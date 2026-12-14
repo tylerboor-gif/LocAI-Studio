@@ -220,7 +220,7 @@ export type TaiRestrictedSource = 'mail' | 'reminders' | 'contacts' | 'shelf' | 
 /** v6.8.8.7 s3 (Gate L2.1): the other sources a turn may carry, marked so that the paid deep brain (and nothing else) can
  *  leave them out unless Ty lets it see them. They change nothing for the private cloud, Cloud Pro or MacGPT (those read
  *  `restrictedSources` only). */
-export type TaiPaidSource = 'calendar' | 'notes' | 'spotlight' | 'desk' | 'look' | 'errand' | 'memory';
+export type TaiPaidSource = 'calendar' | 'notes' | 'spotlight' | 'desk' | 'look' | 'errand' | 'memory' | /** v6.8.8.9 s3 (D3.4) */ 'documents';
 /** What a turn's route says LocAI read or used for it, as paid-brain sources: the host's calendar read or the deep brain's
  *  calendar tool, a look or a picture, the desk, an errand, a recalled or kept memory, a file search. Pure. */
 export function paidSourcesOfRoute(r: Partial<TaiTurnRoute> | undefined): TaiPaidSource[] {
@@ -405,6 +405,8 @@ export interface TaiTurnRoute {
   /** v6.8.8.7 s2 (Gate T2): the tools the deep brain called this turn, the one LocAI ran, and how it went. */
   /** v6.8.8.9 s3 (A3): tools the local seat called while answering after a call (asked with the same tools); LocAI ran none. */
   afterToolCalls?: string[];
+  /** v6.8.8.9 s3 (D3.5, D4.2): what the `document` tool did (the conversation's card reads it): a copy written, a new file, a PDF, or the code it failed with. Paths stay on this Mac. */
+  document?: { op: 'edit' | 'create' | 'export' | 'read'; ok: boolean; name?: string; path?: string; partsChanged?: number; versions?: number; code?: string; line?: string };
   deepTool?: { called: string[]; ran: string | null; outcome?: string; /** v6.8.8.7 s5 (F6): a second Mac command run */ also?: string; /** F6: calls recorded, not run */ notRun?: string[]; /** v6.8.8.8 s6 (T3): a call to open one of his browsers, taken into the browser command */ joined?: string;
     /** v6.8.8.8 s4 (X2): how many of its Mac calls were the same command again (run once) */ repeated?: number;
     /** X2: Mac calls that undo each other on one turn (a set and a cancel of the same timer): none was run */ conflict?: 'set-and-cancel-timer' };

@@ -30,7 +30,8 @@ import { withBrowserInteract } from './browser/browserInteract';   // v6.8.7.1 G
 import { withCloudLanes, createMacGptBrain } from './brains/cloudLane';
 import { withShortcuts, shortcutsForTools } from './ownerShortcuts';
 import { withMacCommands } from './mac/commands';   // v6.8.8.7 s4 (H): his yes to her "Asks first" for a Mac command
-import { turnToolsFor, wordedTools, toolRuleFor } from './turn/tools';
+import { turnToolsFor, wordedTools, toolRuleFor, DOCUMENT_TOOL } from './turn/tools';
+import { withDocuments } from './documents/withDocuments';   // v6.8.8.9 s3 (D3.2)
 import { qwenToolsOn, readLocalSeatStatus, localSeatReadyOf, onQwenTools, releaseKeptLocalWorker } from './brains/localSeat';   // v6.8.8.9 s1 Gate C (C3)
 import { deepToolList, deepToolsOn, toolWordingNow, type DeepSeatBrain } from './router/intents';   // v6.8.8.8 s2 (P1)
 import type { TaiResponderContext } from './responder';   // v6.8.8.9 s2 (A1)
@@ -147,7 +148,10 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     const pictureToCloud = () => !cloudBlockedReason(loadCloudPrefs());
     const senses = opts.senses ?? createSenseContext();   // one sense context for the hybrid and the deep brain's tools
     // v6.8.8.7 s4 (H): her tools and his shortcuts; v6.8.8.8 s2 (P1): each deep brain's own named list (router/intents.ts LIVE_DEEP_TOOL_LIST)
-    const toolsFor = (c: TaiResponderContext | undefined, brain: DeepSeatBrain | undefined) => turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion, screen: brain !== 'paid' || paidMaySee('desk') });
+    /* v6.8.8.9 s3 (D3.2, D3.4): the document tool only on a turn with a document in play, and for the paid brain only with
+       his "your documents" switch; every other turn's list is what it was. */
+    const docTool = (c: TaiResponderContext | undefined, brain: DeepSeatBrain | undefined) => (c?.document && (brain !== 'paid' || paidMaySee('documents')) ? { extra: [DOCUMENT_TOOL] } : {});
+    const toolsFor = (c: TaiResponderContext | undefined, brain: DeepSeatBrain | undefined) => turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion, screen: brain !== 'paid' || paidMaySee('desk'), ...docTool(c, brain) });
     /* v6.8.8.9 s2 (A1): the local seat's tools before any turn (deepSeat.ts askQwen offers the same list when his Deep brain
        is Qwen and her tools are on), so Qwen's first warm read carries them; null with the switch off. */
     const localSeatTools = () => (loadDeepBrain() === 'qwen' && deepToolsOn('local') ? wordedTools(toolsFor(undefined, 'local'), toolWordingNow('local')) as readonly unknown[] : null);   // B1: in her wording
@@ -204,7 +208,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     // v6.8.5 M7: every local option recalls from TAI's one memory (the control keeps its pipeline; its memory is the shared one).
     'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', responder: withActionTruth(withJobs(withScribe(withDesk(deskFirstThenAsk(withObjects(withTriggerNotices(withBrowserInteract(withBrowser(withNavigation(withMicChoice(withReaders(withShelf(withWebLookup(withMacSense(withCalendarRequests(withMacCommands(withShortcuts(withHandoverNote(withMemory(withCloudLanes(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts }) : createQwenResponder({ getSampling: sampling, capabilityFacts }), { voice: true, retireAppleCloud: true })), { mode: 'qwen-local' }))))))))))))))))))) }),
     'apple-intelligence': () => createAppleSpeechAdapter({ mode: 'apple-intelligence', responder: withActionTruth(withJobs(withScribe(withObjects(withTriggerNotices(withBrowserInteract(withBrowser(withNavigation(withMicChoice(withReaders(withShelf(withWebLookup(withMacSense(withCalendarRequests(withMacCommands(withShortcuts(withHandoverNote(withMemory(withCloudLanes(withHostFirstReads(createAppleBrain({ config: apple, tools: true }), opts.senses ?? createSenseContext(), 'apple'), { voice: true, retireAppleCloud: true })), { mode: 'apple-intelligence' }))))))))))))))))) }),   // v6.8.6.3 Gate B: host-first calendar reads
-    'qwen-apple': () => createAppleSpeechAdapter({ mode: 'qwen-apple', responder: withActionTruth(withJobs(withScribe(deskFirstThenAsk(withObjects(withTriggerNotices(withBrowserInteract(withBrowser(withNavigation(withMicChoice(withReaders(withShelf(withWebLookup(withMacSense(withCalendarRequests(withMacCommands(withShortcuts(withHandoverNote(withMemory(withCloudLanes(hybridBrain(), { voice: true, deepIsPcc, retireAppleCloud: true })), { mode: 'qwen-apple' })))))))))))))))))) }),
+    'qwen-apple': () => createAppleSpeechAdapter({ mode: 'qwen-apple', responder: withActionTruth(withJobs(withScribe(deskFirstThenAsk(withObjects(withTriggerNotices(withBrowserInteract(withBrowser(withNavigation(withMicChoice(withReaders(withShelf(withWebLookup(withMacSense(withCalendarRequests(withMacCommands(withShortcuts(withHandoverNote(withMemory(withCloudLanes(withDocuments(hybridBrain()), { voice: true, deepIsPcc, retireAppleCloud: true })), { mode: 'qwen-apple' })))))))))))))))))) }),
     // v6.8.6 Gate B: MacGPT, selected by the owner. Its fallback is the default local brain (Qwen + Apple Intelligence),
     // loaded only if MacGPT fails. Apple voice; nothing here starts a paid provider.
     macgpt: () => createAppleSpeechAdapter({ mode: 'macgpt', responder: withActionTruth(withJobs(withScribe(withObjects(withTriggerNotices(withBrowserInteract(withBrowser(withNavigation(withMicChoice(withReaders(withShelf(withMacSense(withCalendarRequests(withMacCommands(withShortcuts(withHandoverNote(withMemory(withCloudLanes(createMacGptBrain({ fallback: hybridBrain() }), { voice: true, retireAppleCloud: true })), { mode: 'macgpt' })))))))))))))))) }),

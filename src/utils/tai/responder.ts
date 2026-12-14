@@ -113,6 +113,10 @@ export interface TaiResponderContext {
   /** v6.8.8.7 s2 (Gate T2): the tools the private cloud may call this turn (turn/tools.ts), the one rule beside them, and
    *  where each whole call goes. Only the private cloud's responder reads it; Cloud Pro and Qwen take no tools. */
   turnTools?: { tools: readonly unknown[]; rule: string; onCall: (c: { id: string; name: string; arguments: string }) => void };
+  /** v6.8.8.9 s3 (D3.2): the document this turn is about and its first numbered parts (documents/inPlay.ts withDocuments); absent on every other turn. */
+  document?: import('./documents/inPlay').TurnDocument;
+  /** v6.8.8.9 s3 (D3.5): what LocAI did with the document tool on this turn, for her answer after it. */
+  documentDone?: string;
   /** v6.8.8.9 s1 Gate C (C5): this request is the brain's answer after a tool LocAI ran (turn/deepTools.ts), not a turn's first ask. */
   afterTool?: boolean;
   /** v6.8.8.8 s8 (Gate M): build this turn's request exactly as it would be sent (every layer of the real path), hand it

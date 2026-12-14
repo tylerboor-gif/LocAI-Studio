@@ -142,6 +142,19 @@ export const ON_THIS_MAC_NO_SCREEN = fn('on_this_mac', ON_THIS_MAC_TOOL.function
    takes tools, beside the five. */
 export const CALCULATE_TOOL = fn('calculate', `Work out arithmetic exactly. Write the sum with numbers, + - * /, parentheses, % (a number of hundredths: 15% of 80 is 15% * 80) and ^ for powers. LocAI gives you the result to tell ${him}.`,
   { expression: { type: 'string', description: 'The arithmetic only, for example (17 * 23) + 9.' } });
+/* v6.8.8.9 s3 (D3.1): one tool for documents, offered only on a turn with a document in play (documents/inPlay.ts): she reads
+   numbered parts and returns changes to parts; LocAI applies them to a new copy (scripts/locai-doc-service.mjs). She never
+   writes out a whole file and never names a path. */
+export const DOCUMENT_TOOL = Object.freeze({ type: 'function' as const, function: Object.freeze({ name: 'document',
+  description: `Read or change the file ${him} has open with you (LocAI shows it as numbered parts), or make a new one he asks for. kind read: LocAI gives you more parts, from the number you give. kind edit: give only the parts that change, each by its number: its new text, or op insert (a new part after it) or op remove; a sheet cell by its number or by sheet and cell, with a value or a formula. LocAI writes a new copy beside the original and tells you its name. kind create: a new file of the format he wants from a list of parts. kind export: a PDF of the open Word or Markdown file. Never write out the whole file.`,
+  parameters: Object.freeze({ type: 'object' as const, required: Object.freeze(['kind']), properties: Object.freeze({
+    kind: { type: 'string', enum: ['read', 'edit', 'create', 'export'], description: 'What to do.' },
+    from: { type: 'number', description: 'read: the first part number to read.' },
+    changes: { type: 'array', description: 'edit: the changes, one per part.', items: { type: 'object', properties: { part: { type: 'number' }, text: { type: 'string' }, op: { type: 'string', enum: ['text', 'insert', 'remove'] }, sheet: { type: 'string' }, cell: { type: 'string' }, value: { type: 'string' }, formula: { type: 'string' } } } },
+    format: { type: 'string', enum: ['word', 'deck', 'sheet', 'markdown'], description: 'create: the kind of file.' },
+    name: { type: 'string', description: 'create: the file name, without its extension.' },
+    parts: { type: 'array', description: 'create: its parts in order (kind heading, paragraph or bullet; a deck part has slide and kind title or paragraph; a sheet part has sheet, cell and value or formula).', items: { type: 'object', properties: { kind: { type: 'string' }, text: { type: 'string' }, level: { type: 'number' }, slide: { type: 'number' }, sheet: { type: 'string' }, cell: { type: 'string' }, value: { type: 'string' }, formula: { type: 'string' } } } },
+  }) }) }) }) as unknown as TurnTool;   // its parameters hold arrays, which the other tools' helper does not write
 /** v6.8.8.8 s1 (D3): the one line the tools' rule gains for it. */
 export const CALCULATE_RULE = 'For arithmetic, calculate; do not work it out yourself.';
 /* v6.8.8.8 s2 (P1): the tools a deep brain is handed are a per-brain setting (router/intents.ts LIVE_DEEP_TOOL_LIST), one
@@ -169,7 +182,7 @@ export const TOOL_ACT: Readonly<Record<string, TurnAct>> = Object.freeze({ look_
   open_app: 'command', control_media: 'command', run_shortcut: 'command', set_timer: 'command', cancel_timer: 'command', time_left: 'command', /** P2 */ on_this_mac: 'command',
   /** v6.8.8.8 s3 (C3, C5) */ open_in_browser: 'command', add_event: 'command', add_reminder: 'command',
   /** v6.8.8.8 s9 (H1, H2): reading a window is answered from his screen; typing is a command */ read_window: 'answer', private_cloud_reads_window: 'answer', type_in_app: 'command', /** s10 (H1) */ press_in_app: 'command',
-  /** v6.8.8.8 s1 (D3): working out a sum is answering him */ calculate: 'answer' });
+  /** v6.8.8.8 s1 (D3): working out a sum is answering him */ calculate: 'answer', /** v6.8.8.9 s3 (D3.1): a file changed or made */ document: 'command' });
 
 /** v6.8.8.7 s2 (Gate T2): the rule beside the tools when the deep brain answers a turn with them (its persona and the
  *  turn's note already say who she is). */

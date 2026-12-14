@@ -31,8 +31,9 @@ import { packContext } from './context/budget';
 import { cloudProGenerate, cloudProReadiness, CLOUD_PRO_IDENTITY } from './brains/cloudPro';   // v6.8.8.7 s2 (Gate D1)
 import { searchedNothing, searchedNothingLine } from './browser/searchedNow';   // v6.8.8.7 s3 (F6)
 import { paidGenerate, paidReadiness, paidIdentity, type PaidReceipt } from './brains/paidBrain';   // v6.8.8.7 s3 (L1)
-import { paidLaneRow, withheldOf } from './brains/paidSight';   // v6.8.8.7 s3 (L2)
+import { paidLaneRow, paidMaySee, withheldOf } from './brains/paidSight';   // v6.8.8.7 s3 (L2); v6.8.8.9 s3 (D3.4) paidMaySee
 import { claimLocalWorker, keepLocalWorker } from './brains/localSeat';   // v6.8.8.9 s3 (A1)
+import { documentBlock, DOCUMENT_WITHHELD_LINE } from './documents/inPlay';   // v6.8.8.9 s3 (D3)
 import { cloudSafeHistory, type PaidSeeable } from './sourcePolicy';
 
 import { DEFAULT_LOCAL_MODEL, profileOfIdentity } from './localModels';   // v6.8.8.9 s1 Gate A
@@ -140,8 +141,8 @@ export function qwenOwnerWords(content: string): string {
 /** v6.8.8.9 s2 (C3): the line that tells the answer after her call what she already said on this turn. */
 export const saidBeforeLine = (words: string) => `You already said this on this turn, before LocAI ran your tool: "${words}" Do not say it again; say only what LocAI's result adds.`;
 /** This turn's LocAI note: instructions and facts that change on their own. Empty parts are left out. */
-export function qwenTurnNote(p: { working?: WorkingProfile; now: string; facts?: readonly CapabilityFact[]; look?: string; hostRead?: string; /** v6.8.8 U2: the turn continues the one before it */ continued?: boolean; /** v6.8.8 U3: the reply will be read aloud: the persona's spoken-style line */ spoken?: string; /** v6.8.8 U4: LocAI can look this turn up: Qwen's typed hand-up line */ currentFacts?: boolean; /** R4c: nothing runs after this reply */ noLater?: boolean; /** v6.8.8 Gate A2 (A2-3): a question about Ty himself */ aboutTy?: boolean; /** 6B C3: what she just kept (memory/keepTold.ts) */ kept?: string; /** v6.8.8.7 s3 (F6): a search that just ran and found nothing she could use (data) */ searched?: string; /** v6.8.8.8 s1 (D3): the sum LocAI worked out for her calculate tool */ calculated?: string; /** v6.8.8.8 s3 (A1): her look-up read no page */ unread?: string; /** v6.8.8.8 s4 (R4): a Mac command LocAI tried and could not do */ tried?: string; /** v6.8.8.9 s2 (C3): what she already said on this turn */ saidBefore?: string }): string {
-  const parts = [p.working && p.working !== 'conversation' ? workingGuidance(p.working) : '', p.now, (p.facts ?? []).map(f => f.sentence).join(' '), p.look ?? '', p.hostRead ?? '', p.continued ? CONTINUED_TURN_LINE : '', p.spoken ?? '', p.aboutTy ? ABOUT_TY_TURN_LINE : '', p.currentFacts ? QWEN_CURRENT_FACTS_LINE : p.noLater ? NO_LATER_LINE : '', p.kept ?? '', p.searched ?? '', p.calculated ?? '', p.unread ?? '', p.tried ?? '', p.saidBefore ? saidBeforeLine(p.saidBefore) : ''].filter(Boolean);
+export function qwenTurnNote(p: { working?: WorkingProfile; now: string; facts?: readonly CapabilityFact[]; look?: string; hostRead?: string; /** v6.8.8 U2: the turn continues the one before it */ continued?: boolean; /** v6.8.8 U3: the reply will be read aloud: the persona's spoken-style line */ spoken?: string; /** v6.8.8 U4: LocAI can look this turn up: Qwen's typed hand-up line */ currentFacts?: boolean; /** R4c: nothing runs after this reply */ noLater?: boolean; /** v6.8.8 Gate A2 (A2-3): a question about Ty himself */ aboutTy?: boolean; /** 6B C3: what she just kept (memory/keepTold.ts) */ kept?: string; /** v6.8.8.7 s3 (F6): a search that just ran and found nothing she could use (data) */ searched?: string; /** v6.8.8.8 s1 (D3): the sum LocAI worked out for her calculate tool */ calculated?: string; /** v6.8.8.8 s3 (A1): her look-up read no page */ unread?: string; /** v6.8.8.8 s4 (R4): a Mac command LocAI tried and could not do */ tried?: string; /** v6.8.8.9 s2 (C3): what she already said on this turn */ saidBefore?: string; /** v6.8.8.9 s3 (D3.5): what LocAI did with the document tool */ documentDone?: string }): string {
+  const parts = [p.working && p.working !== 'conversation' ? workingGuidance(p.working) : '', p.now, (p.facts ?? []).map(f => f.sentence).join(' '), p.look ?? '', p.hostRead ?? '', p.continued ? CONTINUED_TURN_LINE : '', p.spoken ?? '', p.aboutTy ? ABOUT_TY_TURN_LINE : '', p.currentFacts ? QWEN_CURRENT_FACTS_LINE : p.noLater ? NO_LATER_LINE : '', p.kept ?? '', p.searched ?? '', p.calculated ?? '', p.unread ?? '', p.tried ?? '', p.saidBefore ? saidBeforeLine(p.saidBefore) : '', p.documentDone ?? ''].filter(Boolean);
   return `${QWEN_TURN_NOTE_HEADER}\n${parts.join('\n\n')}`;
 }
 
@@ -497,6 +498,8 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         ...(context.tried ? { tried: context.tried } : {}),
         // v6.8.8.9 s2 (C3): the local seat's answer after her call is told what she already said (the clouds' requests are unchanged).
         ...(!pcc && context.saidThisTurn ? { saidBefore: context.saidThisTurn } : {}),
+        // v6.8.8.9 s3 (D3.5): what the document tool did (a turn with no document in play carries nothing new).
+        ...(context.documentDone ? { documentDone: context.documentDone } : {}),
         // v6.8.8.7 s3 (F6): a search that just ran (this turn, or one of her last three replies) and found nothing she could use.
         ...(() => { const f = look || context.unread ? null : searchedNothing(context.currentTurnId, context.history); return f ? { searched: searchedNothingLine(f) } : {}; })() });
       const said = look ? lookText : userText;
@@ -523,7 +526,11 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const prior = qwenHistory(context.history ?? [], context.currentTurnId, historyFloor, offeredNames(turnTools?.tools)), historyIds = prior.ids;
       if (!dry) historyFloor = prior.floor;
       // K3: a cut-short last reply is noted here, in this turn's own message, never by rewriting the reply.
-      const blocks = [prior.trailingNote ?? '', note, ruleInSystem ? '' : turnTools?.rule ?? '', moveNote && handoverNote ? `${HANDOVER_HEADER}\n${handoverNote}` : '', context.memory?.full.text ?? '', !look && context.hostData ? context.hostData.text : ''].filter(Boolean);
+      /* v6.8.8.9 s3 (D3.2, D3.4): the document in play, as data after the note: its first numbered parts, or (a paid brain
+         without his "your documents" switch) the line that it may not see it. A turn with no document carries nothing. */
+      const docBlock = context.document ? (paid && !paidMaySee('documents') ? DOCUMENT_WITHHELD_LINE : documentBlock(context.document)) : '';
+      if (docBlock && !dry && !(paid && !paidMaySee('documents'))) context.onRoute?.({ answeredBy: 'qwen', paidSources: ['documents'] } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);   // its later turns are a document's, for the paid lane
+      const blocks = [prior.trailingNote ?? '', note, ruleInSystem ? '' : turnTools?.rule ?? '', docBlock, moveNote && handoverNote ? `${HANDOVER_HEADER}\n${handoverNote}` : '', context.memory?.full.text ?? '', !look && context.hostData ? context.hostData.text : ''].filter(Boolean);
       const finalText = blocks.length ? `${blocks.join('\n\n')}\n\n${QWEN_OWNER_LABEL}${said}` : said;
       const messages: Message[] = [...(system ? [{ role: 'system' as const, content: system }] : []), ...prior.messages, { role: 'user', content: finalText }];
       const head = system ? 1 : 0;

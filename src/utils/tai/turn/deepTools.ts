@@ -36,6 +36,7 @@ import { browserNamesNow } from '../mac/browsers';
 import { calculate } from './calculate';
 import { readWindow, screenInstruction, screenData } from '../hands/appHands';
 import { teacherSeat } from '../teacher/seat';
+import { docCall, readDocumentPage, documentDoneLine, documentFailedLine, type DocumentResult } from '../documents/inPlay';   // v6.8.8.9 s3 (D3)
 
 export interface DeepToolCall { id: string; name: string; arguments: string }
 export interface DeepToolDeps {
@@ -46,7 +47,12 @@ export interface DeepToolDeps {
   /** v6.8.8.8 s6 (T3): the browsers on this Mac (default mac/browsers.ts browserNamesNow). */ browsers?: () => readonly string[];
   /** v6.8.8.8 s9 (H1): the window read (default hands/appHands.ts readWindow), and the private cloud's responder that answers
    *  from it when the paid brain may not see his screen (default teacher/seat.ts teacherSeat().pcc). */ readWindow?: typeof readWindow; privateSeat?: () => TaiResponder | null;
+  /** v6.8.8.9 s3 (D3): the launcher's document service and a page of parts (defaults documents/inPlay.ts). */ docCall?: typeof docCall; readPage?: typeof readDocumentPage;
 }
+/** v6.8.8.9 s3 (D3): what she is told, and what LocAI says if she says nothing, when her document call did not run. */
+const NO_DOCUMENT_LINE = 'No file is open with you on this turn, so LocAI changed nothing. Say so in one sentence and ask him to attach the file with + or name it.';
+const DOCUMENT_NOT_DONE_SAID = 'I could not change the file; nothing was changed.';
+const DOCS_NOT_INSTALLED_SAID = 'The document tools are not installed on this Mac yet, so I could not open the file.';
 /** v6.8.8.7 s5 (F9): the seat's line when the keeper did not keep it, and on a later turn that carries the same fact again. */
 const NOT_KEPT_LINE = 'Ty told you something to keep, and it was not kept. LocAI says why right after you. Do not say you kept it; answer him briefly.';
 const KEPT_BEFORE_LINE = "You already kept this in Ty's Memory earlier in this conversation. Say in a few words that you have it, then answer anything else he said.";
@@ -125,6 +131,35 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     return line;
   };
   const called = o.calls.map(c => c.name.slice(0, 40)).slice(0, 4);
+  /* v6.8.8.9 s3 (D3): her document tool. LocAI applies what she asked to the document in play (never a path she names)
+     through the launcher's document service, then she is told what it did (D3.5): the copy's name and where it is, or why
+     nothing changed. With nothing to apply it to, nothing runs and she is told so. */
+  if (call.name === 'document') return said(await runDocument(args, call.name));
+  async function runDocument(a: Record<string, unknown>, name: string): Promise<string> {
+    const kind = String(a.kind ?? '').trim().toLowerCase(), doc = context.document?.inPlay ?? null, conversation = context.sessionId;
+    const tell = (line: string, saidLine: string, why: string) => orLine(seat.respond(text, { ...again, documentDone: line }), saidLine, why);
+    if (kind === 'read' && doc) {
+      const p = await (d.readPage ?? readDocumentPage)(doc, conversation, Math.max(1, Math.round(Number(a.from) || 1)), context.signal);
+      route({ deepTool: { called, ran: name, outcome: 'page' in p ? 'read' : `not-read-${p.code}`.slice(0, 40) }, document: { op: 'read', ok: 'page' in p, ...('page' in p ? {} : { code: p.code }) } } as Partial<TaiTurnRoute>);
+      return 'page' in p ? seat.respond(text, { ...again, document: { inPlay: doc, page: p.page } }) : tell(documentFailedLine(p.code, p.error), DOCUMENT_NOT_DONE_SAID, 'Her document read failed and she said nothing.');
+    }
+    const op = kind === 'edit' || kind === 'create' || kind === 'export' ? kind : null;
+    if (!op || (op !== 'create' && !doc)) {
+      route({ deepTool: { called, ran: null, outcome: op ? 'no-document' : 'unknown-kind' } });
+      return tell(NO_DOCUMENT_LINE, DOCUMENT_NOT_DONE_SAID, 'Her document call had nothing to apply to and she said nothing.');
+    }
+    const fmt = String(a.format ?? '').toLowerCase();
+    const body = op === 'create' ? { kind: fmt === 'word' || fmt === 'deck' || fmt === 'sheet' || fmt === 'markdown' ? fmt : 'word', name: String(a.name ?? 'Document').slice(0, 120), parts: Array.isArray(a.parts) ? a.parts.slice(0, 2000) : [] }
+      : op === 'edit' ? { path: doc!.path, changes: Array.isArray(a.changes) ? a.changes.slice(0, 200) : [] } : { path: doc!.path };
+    const r = await (d.docCall ?? docCall)<DocumentResult>(op, { ...body, ...(conversation ? { conversation } : {}) }, context.signal);
+    if (!r.ok) {
+      route({ deepTool: { called, ran: name, outcome: `failed-${r.code}`.slice(0, 40) }, document: { op, ok: false, code: r.code.slice(0, 40) } } as Partial<TaiTurnRoute>);
+      return tell(documentFailedLine(r.code, r.error), r.code === 'DOCS_NOT_INSTALLED' ? DOCS_NOT_INSTALLED_SAID : DOCUMENT_NOT_DONE_SAID, 'Her document call failed and she said nothing.');
+    }
+    const line = documentDoneLine(r, op);
+    route({ deepTool: { called, ran: name, outcome: 'done' }, document: { op, ok: true, name: r.name, path: r.path, partsChanged: r.partsChanged, ...(r.document ? { versions: r.document.versions } : {}), line } } as Partial<TaiTurnRoute>);
+    return tell(line, line, 'Her document tool ran and she said nothing.');
+  }
   /* v6.8.8.8 s9 (H1): she reads the window in front (or a named app's) and the deep brain answers from its text, as a
      look-up's pages are given: hostRead says what it is, hostData carries it as data; the turn is marked as his screen
      ('desk': s9A D3, his one switch "your desk and screen descriptions"), so a paid brain he has not let see it is refused before anything is sent (qwenResponder.ts) and
