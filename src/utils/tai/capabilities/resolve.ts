@@ -92,11 +92,13 @@ export function readinessOf(d: DeclaredCapability, inp: ResolverInputs): { readi
 }
 
 function accessOf(d: DeclaredCapability, inp: ResolverInputs): TaiCapability['access'] | undefined {
-  if (d.consentFrom.kind !== 'ledger' || d.readinessFrom.kind !== 'native') return undefined;
-  const r = d.readinessFrom, m = inp.native?.apps[r.app]?.modules.find(x => x.id === r.module);
+  /* v6.8.8.9 s3: a ledger-backed write that needs no Mac app (readiness `always`: the save folder, her documents' folders)
+     has its consent read too; it has no macOS permission. Before, its card read Off after he turned it on. */
+  if (d.consentFrom.kind !== 'ledger' || (d.readinessFrom.kind !== 'native' && !(d.readinessFrom.kind === 'always' && (d.consentFrom as { needsScopes?: boolean }).needsScopes))) return undefined;
+  const r = d.readinessFrom.kind === 'native' ? d.readinessFrom : null, m = r ? inp.native?.apps[r.app]?.modules.find(x => x.id === r.module) : undefined;
   const row = inp.consent?.capabilities.find(x => x.id === (d.consentFrom as { id: string }).id);
   const standing = !!(row as { standing?: boolean } | undefined)?.standing && !!row?.armed;
-  return { platform: m && r.permissionKey ? permissionOf(m, r.permissionKey) : null, localConsent: !inp.consent ? 'unknown' : row?.armed ? 'on' : 'off', localExpiresAt: row?.armed ? row.expiresAt ?? null : null,
+  return { platform: m && r?.permissionKey ? permissionOf(m, r.permissionKey) : null, localConsent: !inp.consent ? 'unknown' : row?.armed ? 'on' : 'off', localExpiresAt: row?.armed ? row.expiresAt ?? null : null,
     localKind: row?.kind === 'per-use' ? 'per-use' : standing ? 'standing' : 'temporary',
     canStand: !!(row as { canStand?: boolean } | undefined)?.canStand, localSince: row?.armed ? (row as { armedAt?: number | null }).armedAt ?? null : null, lastUsedAt: (row as { lastUsedAt?: number | null } | undefined)?.lastUsedAt ?? null };
 }
