@@ -59,6 +59,16 @@ export const NOT_CALCULATED_LINE = 'LocAI could not work that out as arithmetic.
    unchanged in this build). */
 export const UNREAD_LINE = 'Answer Ty directly from what you know.';
 const NOT_KEPT_BEFORE_LINE = 'Ty asked you to keep this earlier in this conversation; it was not kept, and LocAI told him why. Do not say you kept it and do not offer to try again; answer anything else he said briefly.';
+/** v6.8.8.9 s2 (C2): LocAI's own spoken line for a keep when the seat said nothing (house rule 4: only what the keeper did). */
+export const keptSaidLine = (outcome: string): string => outcome === 'already' ? 'That is already in your Memory.' : outcome === 'corrected' ? 'Your Memory is corrected.' : outcome === 'removed' ? 'That is out of your Memory now.' : 'Kept in your Memory.';
+export const NOT_CALCULATED_SAID = 'I could not work that out as arithmetic.';
+/** v6.8.8.9 s2 (C3): `rest` without the sentences already said in `words` (case, spaces and quote marks aside). Pure. */
+export function withoutRepeats(words: string, rest: string): string {
+  const key = (x: string) => x.toLowerCase().replace(/[“”"‘’']/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const before = new Set(String(words ?? '').split(/(?<=[.!?])\s+/).map(key).filter(Boolean));
+  if (!before.size) return rest;
+  return String(rest ?? '').split(/(?<=[.!?])\s+/).filter(x => !before.has(key(x))).join(' ').trim();
+}
 /** v6.8.8.7 s5 (F6): the tools that are Mac commands. */
 export const MAC_COMMAND_TOOLS: ReadonlySet<string> = new Set(['open_app', 'control_media', 'run_shortcut', 'set_timer', 'cancel_timer', 'time_left', /** v6.8.8.8 s2 (P2) */ 'on_this_mac', /** v6.8.8.8 s9 (H2) */ 'type_in_app', /** v6.8.8.8 s10 (H1) */ 'press_in_app', /** v6.8.8.8 s3 (C3, C5) */ 'open_in_browser', 'add_event', 'add_reminder']);
 /** A call's arguments as an object (a model's JSON can be broken: then none). Pure. */
@@ -79,8 +89,20 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
   const call = firstKnownCall(o.calls);
   const route = (r: Partial<TaiTurnRoute>) => context.onRoute?.({ answeredBy: 'qwen', ...r } as TaiTurnRoute);
   if (!call) { route({ deepTool: { called: o.calls.map(c => c.name.slice(0, 40)).slice(0, 4), ran: null } }); return words; }
-  const args = toolArgs(call.arguments), again: TaiResponderContext = { ...context, turnTools: undefined, cloudAuto: undefined, afterTool: true };   // v6.8.8.9 s1 Gate C: `afterTool` marks the answer after a call
-  const said = (rest: string) => (words && rest ? `${words} ${rest}` : words || rest);
+  /* v6.8.8.9 s2 (C3): the answer after a call is told what she already said on this turn (`saidThisTurn`; only the local
+     seat's request carries it, qwenResponder.ts), and a sentence of hers already said is not said again (any seat). */
+  const args = toolArgs(call.arguments), again: TaiResponderContext = { ...context, turnTools: undefined, cloudAuto: undefined, afterTool: true, ...(words.trim() ? { saidThisTurn: words.trim().slice(0, 600) } : {}) };   // v6.8.8.9 s1 Gate C: `afterTool` marks the answer after a call
+  const said = (rest: string) => { const r = withoutRepeats(words, rest); return words && r ? `${words} ${r}` : words || r; };
+  /* v6.8.8.9 s2 (C2). Cause (Ty's replay of 12-14 under Qwen, a4: remember ran and the reply was empty): when the seat was
+     asked again after a tool that ran and said nothing (or its answer failed), the turn ended without a spoken line. Now
+     LocAI's own line for that tool is the reply, marked as LocAI's. */
+  const orLine = async (asked: Promise<string>, line: string, why: string): Promise<string> => {
+    const out = await asked.catch(e => { if (context.signal?.aborted || (e as Error)?.name === 'AbortError') throw e; return ''; });
+    if (out.trim()) return out;
+    context.onRoute?.({ answeredBy: 'none', host: { kind: 'status', ...(words ? { tailChars: line.length + 1 } : { whole: true }) }, reason: `${why} LocAI said its own line (C2).` } as TaiTurnRoute);
+    context.onText?.(words ? ` ${line}` : line);
+    return line;
+  };
   const called = o.calls.map(c => c.name.slice(0, 40)).slice(0, 4);
   /* v6.8.8.8 s9 (H1): she reads the window in front (or a named app's) and the deep brain answers from its text, as a
      look-up's pages are given: hostRead says what it is, hostData carries it as data; the turn is marked as his screen
@@ -167,8 +189,9 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       const why = notKeptLine(k);
       if (!why) {
         if (words) return words;
-        // No words yet: the seat says what was kept (the keep's own line, as a turn with a keep gets it today).
-        return seat.respond(text, { ...again, ...(k.line ? { kept: k.line } : {}) });
+        // No words yet: the seat says what was kept (the keep's own line, as a turn with a keep gets it today); C2: if it
+        // says nothing, LocAI's line for the keep is the reply.
+        return orLine(seat.respond(text, { ...again, ...(k.line ? { kept: k.line } : {}) }), keptSaidLine(k.outcome), 'Her remember tool ran and she said nothing.');
       }
       // Not kept: her words (or the seat's, told it was not kept), then LocAI's own line saying why, marked as LocAI's at
       // the end of the reply (route.host.tailChars: never given back to a model as hers).
@@ -190,7 +213,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       // come first (the result has to be said, as a look-up's does).
       const c = calculate(args.expression);
       route({ deepTool: { called, ran: call.name, outcome: c.ok ? 'done' : `refused-${c.why}`, ...(notRun.length ? { notRun } : {}) } });
-      return said(await seat.respond(text, { ...again, calculated: c.ok ? calculatedLine(c.expression, c.text) : NOT_CALCULATED_LINE }));
+      return said(await orLine(seat.respond(text, { ...again, calculated: c.ok ? calculatedLine(c.expression, c.text) : NOT_CALCULATED_LINE }), c.ok ? `${c.expression} is ${c.text}.` : NOT_CALCULATED_SAID, 'Her calculate tool ran and she said nothing.'));
     }
     case 'wait': {
       /* v6.8.8.7 s5 (F10). Cause (Ty's receipts on ffdb8c4c): with words beside the call, they were returned before anything

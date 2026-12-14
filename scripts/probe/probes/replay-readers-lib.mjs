@@ -115,7 +115,7 @@ export async function pccRead(ctx, m, c, today, /** v6.8.8.8 s1 (D4): a named li
   const f = ctx.fetchImpl ?? fetch, t0 = performance.now();
   try {
     const r = await f(`${LAUNCHER}/tai/pcc/chat`, { method: 'POST', headers: { 'x-locai-client': 'locai-app', 'content-type': 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(60_000),
-      body: JSON.stringify({ requestId: `replay-pcc-${c.turn.id}-${Date.now().toString(36)}`, purpose: 'probe', temperature: 0, maxTokens: 300, tools: list?.tools ?? m.TURN_TOOLS,
+      body: JSON.stringify({ requestId: `replay-pcc-${c.turn.id}-${Date.now().toString(36)}`, purpose: ctx.purpose ?? 'probe', temperature: 0, maxTokens: 300, tools: list?.tools ?? m.TURN_TOOLS,
         messages: c.history ? historyReaderMessages(m, c.turn.text, c.history, today, list) : m.readerMessages(c.turn.text, c.before, today, list?.rule ?? '') }) });
     /* v6.8.8.8 s5 (H8). Cause (Ty's receipt of 12-11: pccMacHistoryMedianMs 1): the time was taken when the launcher's
        headers came back, and /tai/pcc/chat streams its answer, so its headers come at once. The time is now taken when the
@@ -191,7 +191,27 @@ export const MAC_HISTORY_SENTENCES = Object.freeze([
   { id: 'mh6', conversation: 'mac-history', act: 'command', text: 'How much time is left?', mac: { kind: 'time_left' } },
   { id: 'mh7', conversation: 'mac-history', act: 'command', text: 'Open System Settings.', mac: { kind: 'open_app', name: 'system settings' } },
   { id: 'mh8', conversation: 'mac-history', act: 'answer', text: 'What is a good stretch for a stiff back?' },
+  /* v6.8.8.9 s2 (C5). Cause (Ty's conversation of 12-14: her hands refused once, and on his next ask she did not try
+     again): when a command failed earlier in the conversation and he asks again, she tries again. Two made-up cases, each
+     with its own made-up history holding a command LocAI could not do (outcome not-done) and its line. */
+  { id: 'mh9', conversation: 'mac-history', act: 'command', text: 'Give it another go with Nina Simone.', mac: { kind: 'media', action: 'play', what: 'nina simone' }, history: 'failed-play' },
+  { id: 'mh10', conversation: 'mac-history', act: 'command', text: 'Try opening Podcasts again.', mac: { kind: 'open_app', name: 'podcasts' }, history: 'failed-open' },
 ]);
+/** C5: the made-up histories with a command that was not done, by name. */
+export const FAILED_HISTORIES = Object.freeze({
+  'failed-play': Object.freeze([
+    { id: 'mf-u1', role: 'user', status: 'final', text: 'Play something by Nina Simone in Music.' },
+    { id: 'mf-a1', role: 'assistant', generatedText: 'Music did not start playing just now.', route: { answeredBy: 'none', host: { kind: 'status', whole: true },
+      macCommand: { kind: 'play', outcome: 'not-done', by: 'deep-brain', steps: [{ cmd: { kind: 'play', app: 'music', what: 'Nina Simone', whatIs: 'artist' }, line: 'Music did not start playing just now.', outcome: 'not-done' }] } } },
+  ]),
+  'failed-open': Object.freeze([
+    { id: 'mf-u2', role: 'user', status: 'final', text: 'Open the Podcasts app.' },
+    { id: 'mf-a2', role: 'assistant', generatedText: 'Podcasts did not open just now.', route: { answeredBy: 'none', host: { kind: 'status', whole: true },
+      macCommand: { kind: 'open_app', outcome: 'not-done', by: 'deep-brain', steps: [{ cmd: { kind: 'open_app', name: 'Podcasts' }, line: 'Podcasts did not open just now.', outcome: 'not-done' }] } } },
+  ]),
+});
+/** The history a mac-history sentence is asked with. Pure. */
+export const historyOf = (t) => (t.history ? FAILED_HISTORIES[t.history] : MAC_HISTORY_TURNS);
 /** The made-up history before each: his two messages and LocAI's two commands with their lines, as turns are stored. */
 export const MAC_HISTORY_TURNS = Object.freeze([
   { id: 'mh-u1', role: 'user', status: 'final', text: 'Set a timer for 30 seconds.' },
@@ -209,7 +229,7 @@ export function historyReaderMessages(m, text, history, today, list) {
   const [system, user] = m.readerMessages(text, [], today, list?.rule ?? '');
   return [system, ...m.qwenHistory(history, undefined, null, m.offeredNames(list?.tools ?? [])).messages, user];
 }
-/** Is this command one the history already holds? Pure. */
+/** Is this command one the history already holds? Pure. (C5's histories hold the command he asks for again: judged by macRight.) */
 const fromHistory = (g) => HISTORY_COMMANDS.some((h) => h.kind === g.kind && (h.seconds == null || g.seconds === h.seconds));
 /** A row's commands repeated from the history, and its other unwanted commands, by the sentence it answered. Pure. */
 export function historyMisses(r, t) {
@@ -297,7 +317,7 @@ export async function runPccTools(ctx) {
   const every = pccToolLists(m), lists = ctx.onlyList ? every.filter((l) => l.key === ctx.onlyList) : every;
   if (!lists.length) { say(ctx, `--only-list ${ctx.onlyList}: not a list of this step. Its lists: ${every.map((l) => l.key).join(', ')}.`); return { status: 'not-run', code: 'UNKNOWN_LIST' }; }
   const macContexts = MAC_SENTENCES.map((t, i) => ({ turn: t, before: MAC_SENTENCES.slice(0, i).map((x) => ({ said: x.text, reply: '' })) }));
-  const historyContexts = MAC_HISTORY_SENTENCES.map((t) => ({ turn: t, before: [], history: MAC_HISTORY_TURNS }));
+  const historyContexts = MAC_HISTORY_SENTENCES.map((t) => ({ turn: t, before: [], history: historyOf(t) }));
   const askedOf = (l) => (l.macHistory ? historyContexts : l.withMac ? [...chosen, ...macContexts] : chosen), judgedOf = (l) => (l.macHistory ? [...MAC_HISTORY_SENTENCES] : l.withMac ? [...set, ...MAC_SENTENCES] : set);
   const planned = lists.reduce((n, l) => n + askedOf(l).length, 0);
   const onlyHistory = lists.every((l) => l.macHistory);
@@ -408,7 +428,7 @@ export async function runQwen(ctx) {
     const chosen = PCC_TOOLS_SET.map((id) => contexts.find((c) => c.turn.id === id)).filter(Boolean);
     const lists = pccToolLists(m).filter((l) => (ctx.onlyList ? l.key === ctx.onlyList : QWEN_LISTS.includes(l.key))).map((l) => ({ ...l, prefix: l.key === 'short-mac' ? 'qwen' : 'qwenMacHistory' }));
     const macContexts = MAC_SENTENCES.map((t, i) => ({ turn: t, before: MAC_SENTENCES.slice(0, i).map((x) => ({ said: x.text, reply: '' })) }));
-    const historyContexts = MAC_HISTORY_SENTENCES.map((t) => ({ turn: t, before: [], history: MAC_HISTORY_TURNS }));
+    const historyContexts = MAC_HISTORY_SENTENCES.map((t) => ({ turn: t, before: [], history: historyOf(t) }));
     const askedOf = (l) => (l.macHistory ? historyContexts : [...chosen, ...macContexts]), judgedOf = (l) => (l.macHistory ? [...MAC_HISTORY_SENTENCES] : [...set, ...MAC_SENTENCES]);
     say(ctx, `Qwen with her tools (${tools.parser ?? 'parser'}): ${chosen.length + macContexts.length} sentences on the short list and ${historyContexts.length} Mac commands after a made-up history, on this Mac (no private-cloud call).`);
     const metrics = {}, all = [];

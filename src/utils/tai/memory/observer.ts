@@ -13,7 +13,7 @@ import { takeRecall, usedMemories, correctionOf, correctedMemory, noteUsedForNex
 import { effectiveRestrictions } from '../sourcePolicy';
 import { deliveredText } from '../brains/appleBrain';
 import { scheduleHandoverNote } from './handoverNote';
-import { summaryToSave, takeRollingSummary, leftOutTurns, wordless } from './rollingSummary';
+import { summaryToSave, takeRollingSummary, leftOutTurns, wordless, actionNotDone } from './rollingSummary';
 import { isEchoOfReply, lastReplyBefore, echoStats } from './echo';
 import { keptInTurn, keepLive } from './keepTold';
 
@@ -37,6 +37,8 @@ function endedTurns(s: TaiSessionV1): EndedTurn[] {
 export function unsureOf(t: TaiSessionV1['turns'][number]): TaiVoiceUnsure | null {
   return t.role === 'user' ? t.transcriptionReceipt?.voiceTiming?.unsure ?? null : null;
 }
+/** What a summary, the noticer and the handover leave out: echoes and wordless turns, and (C4) exchanges not done. */
+const leftOutOf = (s: TaiSessionV1, turns: EndedTurn[]) => { const nd = notDoneIds(s); return leftOutTurns(turns, t => t.text, t => nd.has(t.id)); };
 /** v6.8.7.5 Gate A (item 5): the user turns that are TIA's previous reply heard back (echo.ts), by id. */
 export function echoTurnIds(turns: ReadonlyArray<Pick<EndedTurn, 'id' | 'role' | 'text'>>): Set<string> {
   const out = new Set<string>();
@@ -48,7 +50,9 @@ export function echoTurnIds(turns: ReadonlyArray<Pick<EndedTurn, 'id' | 'role' |
  *  her own reply heard back (an echo) is left out: it is not Ty's, so nothing is noticed from it (Gate A, item 5).
  *  v6.8.8 close (F16, F13): so is a wordless user turn, and every reply that answered either (rollingSummary.ts
  *  leftOutTurns): the episode summary is made from what is given here, so it never holds them either. */
-export function endedSession(s: TaiSessionV1, turns: EndedTurn[] = endedTurns(s), leftOut: ReadonlySet<string> = leftOutTurns(turns, t => t.text)): EndedSession {
+/** v6.8.8.9 s2 (C4): the replies of a session whose action was not done (rollingSummary.ts actionNotDone), by id. */
+export const notDoneIds = (s: TaiSessionV1): Set<string> => new Set(s.turns.filter(t => t.role === 'assistant' && actionNotDone(t.route)).map(t => t.id));
+export function endedSession(s: TaiSessionV1, turns: EndedTurn[] = endedTurns(s), leftOut: ReadonlySet<string> = leftOutOf(s, turns)): EndedSession {
   return { sessionId: s.sessionId, mode: s.mode, startedAt: s.startedAt ?? Date.now(), ...(s.replay ? { replay: true as const } : {}), turns: turns.filter(t => !leftOut.has(t.id)) };   // S1: the noticer skips a replay by its mark
 }
 
@@ -93,7 +97,7 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
         if (sent.has(s.sessionId)) return;
         sent.add(s.sessionId); if (sent.size > 50) sent.delete(sent.values().next().value!);
         // Decision J (Checkpoint A): the rolling summary made during the conversation is what gets saved, when it may be.
-        const all = endedTurns(s), echo = echoTurnIds(all), leftOut = leftOutTurns(all, t => t.text);
+        const all = endedTurns(s), echo = echoTurnIds(all), leftOut = leftOutOf(s, all);   // C4: a not-done exchange is left out of the summary too
         echoStats.ended += echo.size;
         const closed = endedSession(s, all, leftOut), rolling = summaryToSave(takeRollingSummary(), all, undefined, leftOut);
         const session: EndedSession = rolling ? { ...closed, summary: rolling } : closed;

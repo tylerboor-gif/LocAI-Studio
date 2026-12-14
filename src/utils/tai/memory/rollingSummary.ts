@@ -19,7 +19,7 @@ export interface RollingSummary { ids: string[]; summary: string }
 /** A turn with no letter or digit in any script ("." or "…"): there are no words to carry, summarize or notice. */
 export const wordless = (text: string | null | undefined): boolean => !/[\p{L}\p{N}]/u.test(String(text ?? ''));
 /** The turns left out of a carry, a summary and the noticer's input (ids), from the turns in order and each one's delivered words. */
-export function leftOutTurns<T extends { id: string; role: string }>(turns: readonly T[], text: (t: T) => string): Set<string> {
+export function leftOutTurns<T extends { id: string; role: string }>(turns: readonly T[], text: (t: T) => string, /** v6.8.8.9 s2 (C4) */ notDone: (t: T) => boolean = () => false): Set<string> {
   const out = new Set<string>();
   let reply: string | null = null, answering = false;
   for (const t of turns) {
@@ -32,7 +32,23 @@ export function leftOutTurns<T extends { id: string; role: string }>(turns: read
     answering = wordless(said) || isEchoOfReply(said, reply) || (!!reply && isTornEchoOfReply(said, reply));
     if (answering) out.add(t.id);
   }
+  /* v6.8.8.9 s2 (C4). Cause (Ty's conversations of 12-14: "Type milk and eggs in notes." refused by her hands; in a new
+     conversation she said "I can't type for you", because that exchange was carried in as a standing fact): an exchange
+     whose action was not done is left out as an echo is: the reply that says so, the ask it answered and her replies
+     between. In its own conversation it stays, so she can try again when he asks again. */
+  turns.forEach((t, i) => {
+    if (t.role !== 'assistant' || !notDone(t)) return;
+    out.add(t.id);
+    for (let j = i - 1; j >= 0; j--) { const u = turns[j]!; out.add(u.id); if (u.role === 'user') break; }
+  });
   return out;
+}
+/** v6.8.8.9 s2 (C4): a reply's own record says its action was not done: a Mac command (or a step of one) LocAI could not do,
+ *  or a tool of hers that failed. From the record, never from words. Pure. */
+export function actionNotDone(route: unknown): boolean {
+  const r = (route ?? {}) as { macCommand?: { outcome?: unknown; then?: { outcome?: unknown }; steps?: Array<{ outcome?: unknown }> } | null; deepTool?: { outcome?: unknown } | null };
+  const mc = r.macCommand;
+  return (!!mc && [mc.outcome, mc.then?.outcome, ...(mc.steps ?? []).map(s => s?.outcome)].includes('not-done')) || r.deepTool?.outcome === 'failed';
 }
 let latest: RollingSummary | null = null;
 export function noteRollingSummary(s: RollingSummary | null): void { latest = s && s.summary.trim() ? { ids: [...s.ids], summary: s.summary.trim() } : null; }

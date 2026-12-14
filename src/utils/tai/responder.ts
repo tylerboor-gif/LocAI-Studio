@@ -15,6 +15,8 @@ export interface TaiResponderContext {
   currentTurnId?: string;
   /** v6.8.8.9 s2 (A3): the id her reply to this turn is kept under (sessionProtocol.ts replyTurnIdOf), when the adapter knows it. */
   replyTurnId?: string;
+  /** v6.8.8.9 s2 (C3): what she already said on this turn before LocAI ran her tool (the answer after a call). */
+  saidThisTurn?: string;
   /** v6.8.5.3 Gate E corrective — the session this turn belongs to (a pending look choice is bound to it). */
   sessionId?: string;
   behaviorText?: string;

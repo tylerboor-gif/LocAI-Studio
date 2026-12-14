@@ -13,7 +13,7 @@ import { effectiveRestrictions } from '../sourcePolicy';
 import { taiHistoryIndex, loadTaiTranscript, type TaiHistoryIndex, type TaiTranscriptRecord } from '../transcriptStore';
 import { memorySearch } from './client';
 import { clockTime } from './handoverNote';
-import { leftOutTurns } from './rollingSummary';
+import { leftOutTurns, actionNotDone } from './rollingSummary';
 import { modelTurn } from '../hostText';
 import { replayRunning } from '../telemetry/replayGate';
 import { errandsList, type Errand } from '../standing/client';
@@ -108,7 +108,7 @@ export function carryThread(prior: PriorConversation | null, summary: string | n
      CARRIED_TURNS delivered turns were taken blindly, so an echo of her reply (u9) came along as Ty's words. A user turn
      that is wordless or an echo of her reply before it, and every reply that answered one, is never carried
      (rollingSummary.ts leftOutTurns, with echo.ts's measure); the last turns are taken from what is left. */
-  const skip = leftOutTurns(prior.turns.filter(t => !!delivered(t)), delivered);
+  const skip = leftOutTurns(prior.turns.filter(t => !!delivered(t)), delivered, t => t.role === 'assistant' && actionNotDone(t.route));   // v6.8.8.9 s2 (C4)
   // D1: an errand's exchange is never carried as his words (see errandExchanges).
   const errands = errandExchanges(prior.turns);
   const last = prior.turns.filter(t => !!delivered(t) && !skip.has(t.id) && !errands.ids.has(t.id)).slice(-CARRIED_TURNS);

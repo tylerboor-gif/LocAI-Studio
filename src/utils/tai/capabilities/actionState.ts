@@ -44,6 +44,15 @@ export function actionSentence(a: TaiActionRecord): string {
 /** A reply that CLAIMS an action happened ("I've added…", "Done, I scheduled…") when no action ran on this turn. */
 const CLAIM = /\b(?:i(?:'|’)?ve|i have|i just|i went ahead and|done[,!.]?\s+i|all set[,!.]?\s+i|okay[,!.]?\s+i(?:'|’)?ve)\s+(?:gone ahead and\s+)?(added|created|scheduled|booked|put|sent|deleted|removed|cancell?ed|saved|set up|emailed|texted|messaged)\b/i;
 export function claimsAction(reply: string): string | null { const m = CLAIM.exec(reply); return m ? m[1].toLowerCase() : null; }
+/* v6.8.8.9 s2 (C1, house rule 4). Cause (Ty's replay of 12-14 under Qwen, l1: "I've got that down: your brother's name is
+   Oswin." with no remember call and nothing kept, judged right by nothing on the turn): CLAIM above knows the claims of a
+   dispatched action ("I've added …", "I've saved …"), and a keep is said in other forms: "got that down", "noted",
+   "I'll remember that". Under deep brain first no reading of LocAI's own asks for the keep, so a keep happens only when the
+   seat calls remember; a seat that says it kept something without calling it was never caught, whichever seat it was.
+   The form of a keep claim: she says, as done or as hers to do, that she has it down, noted, kept, saved, stored or will
+   remember it. Checked by the caller against the turn's own record of a keep (actionTruth.ts). Her words, never his. */
+const KEEP_CLAIM = /\b(?:i(?:'|’)?ve|i have|i just|i(?:'|’)?ll|i will|i(?:'|’)?m going to)\s+(?:also\s+|now\s+)?(?:got (?:that|it|this) (?:down|noted|saved|written down)|noted (?:that|it|this|down)|made a note|written (?:that|it|this) down|jotted (?:that|it|this) down|stored (?:that|it|this)|kept (?:that|it|this)|saved (?:that|it|this)|(?:remember|remembered|keep|save|note) (?:that|it|this)|committed (?:that|it|this) to memory|added (?:that|it|this) to (?:my|your) memory)\b/i;
+export function claimsKeep(reply: string): boolean { return KEEP_CLAIM.test(reply); }
 /** v6.8.8.1 B5 (house rule 4): a reply that PROMISES an action of TIA's own ("I'll be right back", "I'm going to check…",
  *  "let me go and fetch…"). The same method as CLAIM: the claim's form (here a promise) followed by an action verb, checked
  *  by the caller against what started on the turn. Verbs that also open ordinary turns of phrase ("put it this way",

@@ -1,7 +1,7 @@
 // Model action claims are evidence-gated before they reach speech/text. The deterministic calendar host rule keeps
 // its exact reviewed result. Model sentences claiming a protected action are replaced with canonical dispatcher facts.
 import type { TaiResponder, TaiResponderContext } from '../responder';
-import { actionStatesFor, claimsAction, promisesAction, actionSentence, claimsLook, lookOnTurn, LOOK_NOT_DONE } from './actionState';
+import { actionStatesFor, claimsAction, claimsKeep, promisesAction, actionSentence, claimsLook, lookOnTurn, LOOK_NOT_DONE } from './actionState';
 import { dispatchLog } from './dispatch';
 import { turnMadeSomething } from '../jobs/conversation';
 import { NOTHING_DONE_WORDS, doneOnRoute } from '../../../../scripts/tai-native/turn-done.mjs';
@@ -44,6 +44,8 @@ export function deedSentencesOf(history: TaiResponderContext['history']): Set<st
 }
 /** A line as T1 compares it (case, spaces and quote marks aside). Pure. */
 export const sameLine = (s: string) => s.toLowerCase().replace(/[“”"‘’']/g, '').replace(/\s+/g, ' ').trim();
+/** v6.8.8.9 s2 (C1): said instead of a keep claim on a turn where nothing was kept (LocAI's own words, never hers). */
+export const KEEP_NOT_DONE = 'Correction: nothing was kept in your Memory on this turn. Ask me to remember it and I will.';
 /** T1: said instead of an earlier deed line repeated on a turn where nothing ran (LocAI's own words, never hers). */
 export const DEED_NOT_REPEATED = 'Correction: nothing ran on this turn, so that was not done again just now.';
 /** The actions whose result the turn's own record carries, and the record's word for it done. */
@@ -73,6 +75,16 @@ export function withActionTruth<T extends TaiResponder>(responder: T): T {
       if (look && !lookOnTurn(context.currentTurnId)) {
         context.onRoute?.({ answeredBy: 'none', tier: 'rules', lookClaim: 'replaced', reason: `Look claim replaced: no look ran on this turn (${look}).` } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
         return LOOK_NOT_DONE + (/\s$/.test(sentence) ? ' ' : '');
+      }
+      /* v6.8.8.9 s2 (C1): a keep claim stands only when the turn's record shows a keep (the keeper's outcome, or the
+         learner's memory.remember dispatched on the turn and not refused or failed); until the turn's work has ended that
+         cannot be known, so the sentence waits; with none, LocAI says nothing was kept, for every seat. */
+      if (claimsKeep(sentence)) {
+        const keptHere = done.has('kept') || actionStatesFor(context.currentTurnId ?? '').some(a => a.capabilityId === 'memory.remember' && a.state !== 'failed' && a.state !== 'refused');
+        if (keptHere) return sentence;
+        if (!finished) return null;
+        context.onRoute?.({ keepClaim: 'replaced', reason: 'She said she kept something and nothing was kept on this turn: LocAI said so (C1).' } as unknown as RoutePatch);
+        return KEEP_NOT_DONE + (/\s$/.test(sentence) ? ' ' : '');
       }
       const verb = claimsAction(sentence);
       if (!verb) {
