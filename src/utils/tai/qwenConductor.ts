@@ -5,7 +5,6 @@ import { createQwenResponder } from './qwenResponder';
 import type { TaiResponder, TaiResponderContext } from './responder';
 import { createLocaiSourceAuthority } from '../locaiSourceAuthority';
 import { requestToolApproval } from '../toolApproval';
-import { WEATHER_TOOL_ID, WEATHER_DISCLOSURE, currentWeather } from './freeWeather';
 import { applePromotionOf, loadLab, syncAppleCandidate } from '../governor/store';
 import { currentAppleBuild } from './appleBuild';
 import { previewAudition, runAudition } from '../governor/audition';
@@ -17,8 +16,14 @@ import { fileSearchRequest, spotlightSearch, SPOTLIGHT_TOOL_ID } from './senses/
 import { nativeConsent } from './nativeClient';
 import { dispatchCapability, type ApprovalAnswer } from './capabilities/dispatch';
 
-/* v6.8.6.2 Gate B — each app-directed retrieval is a TAI capability run by the governed dispatcher: weather
-   (`retrieval.weather`), Governor advice (`retrieval.governor-advice`), Spotlight (`sense.spotlight.search`) and LocAI
+/* v6.8.8.8 s10Z (F3): the weather branch is gone from conversation turns, for every brain in the seat. Cause (Ty's 12-13
+   run): "What's the weather today?" matched a v6.8.6 word test here (weather, temperature, forecast), which wraps every brain
+   (host.ts responderOf), and raised the Open-Meteo card asking for a latitude and a longitude before any brain was asked. A
+   weather question is now a turn like any other: the private cloud answers it with her tools (a look-up, or his Weather app
+   read with her Mac tool), and under Cloud Pro it hands off as 9A built. The morning brief keeps its own saved place
+   (triggers/brief.ts, triggers/runner.ts: the trigger's standing approval of its coordinates; no card). The word matches
+   still here (model advice, file search, LocAI source) are carried to v6.8.8.9.
+   v6.8.6.2 Gate B — each app-directed retrieval is a TAI capability run by the governed dispatcher: Governor advice (`retrieval.governor-advice`), Spotlight (`sense.spotlight.search`) and LocAI
    source (`retrieval.locai-source`). Each keeps its existing approval card as the dispatcher's approval flow (the card
    asks even where the policy alone would not: stricter only, for behavior parity). Evidence, receipts, declines and
    failure wording are unchanged. A capability Ty switched off is not run, and the evidence says so. */
@@ -38,18 +43,8 @@ export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceCo
     let readFiles = false;   // v6.8.8.7 s3 (L2.1): Spotlight results rode with this turn
     // v6.8.7.4 D1.1: a head start (context.hold) asks for nothing and retrieves nothing until LocAI has decided who answers.
     const decidedFirst = async () => { if (context.hold) { await context.hold; if (signal.aborted) throw new DOMException('Cancelled', 'AbortError'); } };
-    if (context.hold && (/\b(weather|temperature|forecast)\b/i.test(text) || /\b(which|recommend|choose|best)\b[\s\S]*\b(model|worker)\b|\bmodel\b[\s\S]*\b(hub|build)\b/i.test(text) || fileSearchRequest(text))) await decidedFirst();
-    if (/\b(weather|temperature|forecast)\b/i.test(text)) {
-      const run = await dispatchCapability<Awaited<ReturnType<typeof currentWeather>>>({ id: 'retrieval.weather', args: { latitude: '', longitude: '', nonCommercial: false }, requestedBy: 'conductor', turnId: context.currentTurnId, signal,
-        approve: card(WEATHER_TOOL_ID, context), callerAlwaysAsks: true, exec: async (args) => ({ value: await currentWeather(args, signal, opts.fetchImpl) }) });
-      if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
-      if (run.status === 'ran') {
-        const r = run.result!.value;
-        evidence = JSON.stringify(r); receipts.push(`${scope} · ${r.attribution} · current as of ${new Date(r.conditionsAsOf).toISOString()} · approved coordinates ${r.scope.latitude}, ${r.scope.longitude} · free non-commercial retrieval / local model`);
-      } else if (run.status === 'failed') evidence = `Current weather unavailable: ${String(run.error)}. Do not invent weather from training data.`;
-      else if (run.status === 'refused') evidence = offEvidence(run.reason);
-      else evidence = `No weather retrieval was authorized. Explain that current conditions require an eligible read-only source and Ty's coordinates/approval. ${WEATHER_DISCLOSURE}`;
-    } else if (/\b(which|recommend|choose|best)\b[\s\S]*\b(model|worker)\b|\bmodel\b[\s\S]*\b(hub|build)\b/i.test(text)) {
+    if (context.hold && (/\b(which|recommend|choose|best)\b[\s\S]*\b(model|worker)\b|\bmodel\b[\s\S]*\b(hub|build)\b/i.test(text) || fileSearchRequest(text))) await decidedFirst();
+    if (/\b(which|recommend|choose|best)\b[\s\S]*\b(model|worker)\b|\bmodel\b[\s\S]*\b(hub|build)\b/i.test(text)) {
       const lab = await loadLab();
       const at = Date.now();
       const labCase = { id: `tai-advice-${crypto.randomUUID()}`, title: text.slice(0,120), summary: text,

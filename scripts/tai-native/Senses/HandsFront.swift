@@ -187,11 +187,7 @@ func handsPickWindow(named raw: String?, own: HandsOwnPage) async -> HandsPick {
     if wanted.isEmpty {
         for w in handsLiveWindows() { if let app = handsLiveApp(w.pid) { candidates.append((app, w)) } }
     } else {
-        let apps = handsRunningApps()
-        guard let app = apps.first(where: { nameFold($0.target.name) == wanted }) ?? apps.first(where: { nameFold($0.target.name).hasPrefix(wanted) })
-                ?? (wanted.count >= 3 ? apps.first(where: { nameFold($0.target.name).contains(wanted) }) : nil) else {
-            return .none("no-app", "No app by that name is running.")
-        }
+        guard let app = handsNamedApp(wanted) else { return .none("no-app", "No app by that name is running.") }
         let mine = handsLiveWindows().filter { $0.pid == app.target.pid }
         candidates = mine.isEmpty ? [(app, nil)] : mine.map { w -> (HandsLiveApp, HandsLiveWindow?) in (app, w) }
     }
@@ -210,6 +206,23 @@ func handsPickWindow(named raw: String?, own: HandsOwnPage) async -> HandsPick {
     }
     if skippedOwn { return .none("own-only", "Switch to the window you want me to read.") }
     return wanted.isEmpty ? .none("no-window", "No window is open in front.") : .none("no-window", "\(raw ?? "That app") has no window open.")
+}
+/// B1: the running app he named, by the one name rule (nameFold): the same name, else one starting with it, else (three
+/// letters or more) one holding it. `wanted` is already folded.
+func handsNamedApp(_ wanted: String) -> HandsLiveApp? {
+    guard !wanted.isEmpty else { return nil }
+    let apps = handsRunningApps()
+    return apps.first(where: { nameFold($0.target.name) == wanted }) ?? apps.first(where: { nameFold($0.target.name).hasPrefix(wanted) })
+        ?? (wanted.count >= 3 ? apps.first(where: { nameFold($0.target.name).contains(wanted) }) : nil)
+}
+/// s10Z (F1): a press needs no window. Cause (Ty's 12-13 run): "Open text edit, make a new document and type …" opened
+/// TextEdit with no window, and the press of "File › New" was refused, "Text Edit has no window open.", because the app was
+/// found only through a window (handsPickWindow), though a menu-bar item is found without one (handsMenuItems). The app he
+/// named, running with no window open at all (never one of LocAI's own); nil when it has a window (handsPickWindow finds it).
+func handsWindowlessApp(named raw: String?) -> HandsLiveApp? {
+    guard let app = handsNamedApp(nameFold(raw ?? "")), !app.target.bundleId.lowercased().hasPrefix(handsOwnBundlePrefix),
+          handsFrontWindow(app.target) == nil else { return nil }
+    return app
 }
 /// B7: his never-touch list as the page sends it: the apps he added and the seeds he paused or took off.
 func handsStrings(_ value: Any?) -> [String] { ((value as? [Any]) ?? []).compactMap { $0 as? String }.prefix(100).map { String($0.prefix(200)) } }
@@ -260,6 +273,50 @@ func handsTypingField(_ target: HandsAppTarget) -> (field: AXUIElement?, role: S
     var settable = DarwinBoolean(false)
     guard AXUIElementIsAttributeSettable(field, kAXSelectedTextAttribute as CFString, &settable) == .success, settable.boolValue else { return (nil, role, "no-insertion") }
     return (field, role, nil)
+}
+/// s10Z (F2): the places in a window where she may put the cursor herself (HandsRules.swift handsTypingPlace: a text area or
+/// field, not a search field, not secure or sensitive, enabled, with Accessibility's insertion), visible in the window's frame.
+/// In a browser, only inside the page (its web area), never the address bar. Walked as the read walks (1,500 elements, depth
+/// 24, 1.5 s; a sensitive field's subtree left out); a place's own subtree is not walked; counting stops past
+/// handsTypingPlacesMax. Cause (Ty's 12-13 run, "Type milk and eggs in notes."): handsTypingField took only the element
+/// that already had the focus, and in Notes with nothing clicked that was not the note.
+func handsTypingPlaces(_ target: HandsAppTarget, _ window: AXUIElement) -> [AXUIElement] {
+    let root = handsBrowserBundles().contains(target.bundleId) ? (handsWebArea(window) ?? window) : window
+    let frame = handsRect(window), started = brokerNowMs()
+    var out: [AXUIElement] = [], seen = 0
+    func walk(_ e: AXUIElement, _ depth: Int) {
+        guard depth < 24, seen < 1_500, out.count <= handsTypingPlacesMax, brokerNowMs() - started < 1_500 else { return }
+        seen += 1
+        let role = handsText(e, kAXRoleAttribute), subrole = handsText(e, kAXSubroleAttribute)
+        let identity = handsLabel(e) + " " + handsText(e, kAXDescriptionAttribute) + " " + handsText(e, "AXPlaceholderValue")
+        if subrole == "AXSecureTextField" || handsSensitiveIdentity(identity + " " + subrole) { return }
+        if handsTypingPlaceRoles.contains(role) {
+            if let r = handsRect(e), r.width > 0, r.height > 0, frame.map({ $0.intersects(r) }) ?? true {
+                var settable = DarwinBoolean(false)
+                let insertable = AXUIElementIsAttributeSettable(e, kAXSelectedTextAttribute as CFString, &settable) == .success && settable.boolValue
+                if handsTypingPlace(role: role, subrole: subrole, identity: identity, enabled: (handsAX(e, kAXEnabledAttribute) as? Bool) ?? true, insertable: insertable) { out.append(e) }
+            }
+            return
+        }
+        for child in ((handsAX(e, kAXChildrenAttribute) as? [AXUIElement]) ?? []).prefix(500) { walk(child, depth + 1) }
+    }
+    walk(root, 0)
+    return out
+}
+/// s10Z (F2): she puts the cursor in the one place herself: Accessibility's focus on it (kAXFocusedAttribute), then the
+/// insertion point at the end of its text (kAXSelectedTextRangeAttribute), never a key or mouse event; then up to 0.6 s for
+/// the app to report a usable focused field (handsTypingField). Nil when it did not take.
+@MainActor func handsPlaceCursor(_ target: HandsAppTarget, _ place: AXUIElement) async -> (field: AXUIElement, role: String)? {
+    guard AXUIElementSetAttributeValue(place, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success else { return nil }
+    var end = CFRange(location: ((handsAX(place, kAXValueAttribute) as? String) ?? "").utf16.count, length: 0)
+    if let v = AXValueCreate(.cfRange, &end) { _ = AXUIElementSetAttributeValue(place, kAXSelectedTextRangeAttribute as CFString, v) }
+    let started = brokerNowMs()
+    while true {
+        let f = handsTypingField(target)
+        if let field = f.field { return (field, f.role) }
+        if f.why == "sensitive-field" || brokerNowMs() - started >= 600 { return nil }
+        try? await Task.sleep(nanoseconds: 100_000_000)
+    }
 }
 /// H2.2: insert `text` at the field's insertion point by Accessibility's own insertion (kAXSelectedTextAttribute), never
 /// replacing what is there: a selection is first collapsed to its end. Then the field is read back: `readBack` only when
@@ -333,14 +390,19 @@ func handsInsert(_ field: AXUIElement, _ text: String) -> (code: AXError, readBa
 /// and bind the typing to it before he answers. Reads only; never-touch refused by name.
 @MainActor func handsTargetFront(_ call: BrokerCall) async {
     guard AXIsProcessTrusted() else { call.fail("accessibility", "macOS has not allowed LocAI Senses Accessibility: System Settings › Privacy & Security › Accessibility › LocAI Senses.", .denied); return }
-    let pick = await handsPickWindow(named: (call.args["app"] as? String).map { String($0.prefix(80)) }, own: handsOwnPage(call.args))
-    guard case let .window(found, _, skippedOwn, _) = pick else {
-        if case let .none(code, line) = pick { call.fail(code, line, .refused) }
-        return
+    let named = (call.args["app"] as? String).map { String($0.prefix(80)) }
+    let pick = await handsPickWindow(named: named, own: handsOwnPage(call.args))
+    let found: HandsLiveApp, skippedOwn: Bool
+    switch pick {
+    case let .window(app, _, skipped, _): found = app; skippedOwn = skipped
+    case let .none(code, line):
+        // s10Z (F1): a press is bound to the app he named even with no window open (its menu bar is pressed).
+        guard (call.args["act"] as? String) == "press", code == "no-window", let bare = handsWindowlessApp(named: named) else { call.fail(code, line, .refused); return }
+        found = bare; skippedOwn = false
     }
     let target = found.target
     if handsNeverTouch(bundleId: target.bundleId, added: handsStrings(call.args["neverTouch"]), pausedSeeds: handsStrings(call.args["pausedSeeds"])) {
-        call.fail("never-touch", "\(target.name) is on your never-touch list, so she does not type in it.", .refused); return
+        call.fail("never-touch", "\(target.name) is on your never-touch list, so she does not \((call.args["act"] as? String) == "press" ? "press anything" : "type") in it.", .refused); return
     }
     // s10 (H4): the window's title, for a send or delete card (the app, the window, the control).
     let windowTitle = handsFrontWindow(target).map { String(handsText($0, kAXTitleAttribute).prefix(120)) } ?? ""

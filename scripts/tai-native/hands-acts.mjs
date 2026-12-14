@@ -33,7 +33,8 @@ export const HANDS_PRESSING_DEFAULT = 'ask';
 export const HANDS_CONTROL_SAFETY = Object.freeze({
   pay: Object.freeze(['pay', 'buy', 'purchase', 'checkout', 'check out', 'place order', 'order now', 'subscribe', 'donate', 'book now']),
   send: Object.freeze(['send', 'reply', 'forward', 'post', 'publish', 'share', 'submit']),
-  delete: Object.freeze(['delete', 'remove', 'erase', 'trash', 'discard', 'wipe', 'uninstall', 'revert', 'dont save', 'empty', 'clear']),
+  // s10Z (F7): replace, overwrite, reset, sign out and log out ask on their own card too (each loses what was there).
+  delete: Object.freeze(['delete', 'remove', 'erase', 'trash', 'discard', 'wipe', 'uninstall', 'revert', 'dont save', 'empty', 'clear', 'replace', 'overwrite', 'reset', 'sign out', 'log out']),
 });
 export const HANDS_CONTROL_KINDS = Object.freeze(['pay', 'send', 'delete']);
 /** s10 (H2): at most this many controls are named back when a name matches none or more than one. */
@@ -141,6 +142,22 @@ export function handsTypingRefusal(text) {
   if (cardNumberIn(t)) return 'card-number';
   if (/^\d{4,8}$/.test(t.trim())) return 'one-time-code';
   return null;
+}
+/** s10Z (F2): a place she may put the cursor herself when nothing usable has the focus: a text area or a text field (not a
+ *  search field: that is for searching, not for his text; never a secure one or one whose names make it sensitive), enabled,
+ *  offering Accessibility's own insertion at its selection. Pure (HandsRules.swift handsTypingPlace, held equal). */
+export const HANDS_TYPING_PLACE_ROLES = Object.freeze(['AXTextArea', 'AXTextField']);
+export const HANDS_TYPING_PLACE_SUBROLES_LEFT_OUT = Object.freeze(['AXSearchField', 'AXSecureTextField']);
+export function handsTypingPlace({ role = '', subrole = '', identity = '', enabled = false, insertable = false } = {}) {
+  if (!HANDS_TYPING_PLACE_ROLES.includes(role) || HANDS_TYPING_PLACE_SUBROLES_LEFT_OUT.includes(subrole) || !enabled || !insertable) return false;
+  return !handsSensitiveIdentity(`${identity} ${subrole}`);
+}
+/** s10Z (F2): at most this many places are counted in one window (her line says "more than" past it). */
+export const HANDS_TYPING_PLACES_MAX = 9;
+/** s10Z (F2): her line when the window holds more than one place to type: how many, and that he picks one. Pure. */
+export function handsPlacesLine(count, app) {
+  const n = count > HANDS_TYPING_PLACES_MAX ? `more than ${HANDS_TYPING_PLACES_MAX}` : String(count);
+  return `I found ${n} places to type in the ${app} window. Click the one you want, then ask again. Nothing was typed.`;
 }
 /** H2.2: the text in steps of at most `max` characters, broken after a space where it can be. Pure. */
 export function handsTypeSteps(text, max = HANDS_TYPE_STEP_MAX_CHARS) {

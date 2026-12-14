@@ -340,6 +340,15 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
   // 3. approval
   let approval: Phase2Record['approval'] = { policy: c.approval.policy, by: 'policy', at: Date.now() };
   const mustAsk = policyNeedsAsk(c.approval.policy) || req.callerAlwaysAsks === true;
+  /* v6.8.8.8 s10Z (F6). Ty's 12-13 run: "Remind me to pack tomorrow at 8 PM." again was rightly refused as a duplicate, and
+     her line reached him 14.9 s after his turn closed, 3.5 s of it the read: the reminder's card was put up and waited for
+     his answer (this step 3) before the duplicate guard (step 5) refused what he had just approved. A run that will ask
+     him is checked against the duplicate guard first, so he is never asked to approve what will be refused; the guard
+     runs again immediately before execution, as before (a duplicate queued behind its original is still stopped). */
+  if (mustAsk && duplicateGuard && c.duplicateKey && policyEffect(c.effect) !== 'read' && !req.duplicateConfirmed && !confirmationPending(req.confirmation, c.id)) {
+    const hit = await duplicateGuard(c, args);
+    if (hit) return done('duplicate', `You already have ${hit.title} from ${sayDate(hit.at, { time: true })}. Do it again?`, c, { duplicate: hit });
+  }
   const track = (state: TaiActionState) => { if (req.turnId && recordsActivity(c!.effect)) setActionState({ turnId: req.turnId, capabilityId: c!.id, title: c!.title, state, activityId }); };
   if (mustAsk && !confirmationPending(req.confirmation, c.id)) track('awaiting-approval');
   if (mustAsk) {

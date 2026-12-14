@@ -327,7 +327,8 @@ export async function pressInApp(app: string | null, control: string, ctx: Ctx &
   let bound: { pid: number; bundleId: string } | null = null, windowTitle = '';
   if (!ctx.afterOpen) {
     try {
-      const t = (await invoke<{ pid?: number; bundleId?: string; name?: string; window?: string }>('senses', 'hands', 'target', { ...(app ? { app } : {}), own: ownPage(), ...neverTouchArgs() }, { signal: ctx.signal, deadlineMs: 8000 })).result;
+      // s10Z (F1): asked as a press, so an app he named with no window open is bound too (its menu bar is pressed).
+      const t = (await invoke<{ pid?: number; bundleId?: string; name?: string; window?: string }>('senses', 'hands', 'target', { ...(app ? { app } : {}), act: 'press', own: ownPage(), ...neverTouchArgs() }, { signal: ctx.signal, deadlineMs: 8000 })).result;
       if (Number.isSafeInteger(t?.pid) && typeof t?.bundleId === 'string' && t.bundleId) { bound = { pid: t.pid!, bundleId: t.bundleId }; where = String(t.name ?? where).slice(0, 80); windowTitle = String(t.window ?? '').slice(0, 120); }
     } catch (e) {
       if (ctx.signal?.aborted) throw e;

@@ -49,15 +49,18 @@ const MEDIA_NAME: Record<MediaApp, string> = { music: 'Music', tv: 'TV', spotify
 /** The search engines LocAI holds an address for (v6.8.8.8 s6, T3: moved to mac/macCommand.ts, where the browser command is
  *  made whole from what a brain sent). */
 export { SEARCH_ENGINES } from './macCommand';
-/** What a browser command opens: the web address, the words for her line, and a note when he named an engine LocAI holds
- *  no address for (Google is used, and she says so); or why it is refused (only http and https addresses, never a file,
- *  script or other address). Pure. */
+/** What a browser command opens: the web address and the words for her line; or why it is refused (only http and https
+ *  addresses, never a file, script or other address). v6.8.8.8 s10Z (F5g): a search on an engine LocAI holds no address for
+ *  is refused and she says which engines she can search; it no longer goes to Google in its place (Ty's replay of 12-14,
+ *  h-p09: a search "on Spotify" went to Google). A search naming no engine uses Google, as before. Pure. */
 export function browserTarget(cmd: Extract<MacCommand, { kind: 'browser' }>): { url: string; what: string; note: string | null } | { refused: string } {
   const target = cmd.target.replace(/\s+/g, ' ').trim().slice(0, 300);
   if (!target) return { refused: 'There was nothing to open or search for.' };
   if (cmd.action === 'search') {
-    const named = cmd.engine?.trim() ? SEARCH_ENGINES[engineKey(cmd.engine)] ?? null : null, e = named ?? SEARCH_ENGINES.google!;
-    return { url: `${e.url}${encodeURIComponent(target)}`, what: `${e.name} for “${target}”`, note: cmd.engine?.trim() && !named ? `I don't have an address for ${cmd.engine.trim()}, so I searched Google.` : null };
+    const named = cmd.engine?.trim() ? SEARCH_ENGINES[engineKey(cmd.engine)] ?? null : null;
+    if (cmd.engine?.trim() && !named) return { refused: `I don't have an address for searching ${cmd.engine.trim()}; I can search ${[...new Set(Object.values(SEARCH_ENGINES).map(x => x.name))].join(', ')}` };
+    const e = named ?? SEARCH_ENGINES.google!;
+    return { url: `${e.url}${encodeURIComponent(target)}`, what: `${e.name} for “${target}”`, note: null };
   }
   const raw = /^[a-z][a-z0-9+.-]*:/i.test(target) ? target : `https://${target.replace(/^\/+/, '')}`;
   let u: URL;

@@ -29,13 +29,14 @@ function titleOf(original: string, cut: readonly string[]): string | null {
    read only a day and a clock time, so "in one minute", "in 20 minutes", "in an hour" stayed in the title and the reminder
    had no due time. A length of time from now is a due time: now plus that length, to the nearest minute (Reminders keeps
    minutes), and the card says the exact time it worked out and from when. */
-const COUNT: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+/** The count words a length is said in (s10Z, F5b: also the timer's unit tuned in router/commandRead.ts; one table for both). */
+export const COUNT_WORDS: Readonly<Record<string, number>> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
   fifteen: 15, twenty: 20, 'twenty-five': 25, thirty: 30, forty: 40, 'forty-five': 45, fifty: 50, sixty: 60, ninety: 90 };
 /** "in 20 minutes", "in an hour", "in half an hour", "in an hour and a half", "in 2 hours 30 minutes": minutes from now, and
  *  the words said. Null when the text names no length of time. Pure. */
 export function lengthFromNow(t: string): { minutes: number; said: string } | null {
   // "twenty five" and "twenty-five" alike: a tens word and a unit word add up.
-  const n = (w: string): number | null => { if (/^\d{1,4}$/.test(w)) return Number(w); if (COUNT[w] != null) return COUNT[w]!; const [t, u] = w.split(/[-\s]+/); const tv = t ? COUNT[t] : undefined, uv = u ? COUNT[u] : undefined; return tv != null && uv != null && tv >= 20 && tv % 10 === 0 && uv < 10 ? tv + uv : null; };
+  const n = (w: string): number | null => { if (/^\d{1,4}$/.test(w)) return Number(w); if (COUNT_WORDS[w] != null) return COUNT_WORDS[w]!; const [t, u] = w.split(/[-\s]+/); const tv = t ? COUNT_WORDS[t] : undefined, uv = u ? COUNT_WORDS[u] : undefined; return tv != null && uv != null && tv >= 20 && tv % 10 === 0 && uv < 10 ? tv + uv : null; };
   let m = /\bin\s+(?:about\s+)?half an hour\b/.exec(t);
   if (m) return { minutes: 30, said: m[0] };
   m = /\bin\s+(?:about\s+)?(a|an|one)\s+hour and a half\b/.exec(t);
@@ -51,7 +52,7 @@ const clockOf = (d: Date) => d.toLocaleTimeString(undefined, { hour: 'numeric', 
 
 export type ReminderDraft =
   | { kind: 'draft'; title: string; due: Date | null; allDay: boolean; listName: string | null; /** a length of time from now, as worked out */ workedOut?: string }
-  | { kind: 'unclear'; missing: string[]; sentence: string };
+  | { kind: 'unclear'; missing: string[]; sentence: string; /** s10Z (F5a): what it did read (readOf: its title, day, time) */ read: string[] };
 
 /** The exact reminder Ty asked for, or what is missing. Never writes; never guesses AM/PM or the title. A day with no time
  *  is an all-day reminder; a time with no day is today (said back on the card), or asked about once it has passed. Pure. */
@@ -64,7 +65,8 @@ export function draftReminder(text: string, now = new Date()): ReminderDraft {
   if (!title) missing.push('what the reminder should say');
   if (times?.start === 'ambiguous') missing.push('whether the time is AM or PM');
   // v6.8.8.8 s8 (X2): what she did read is said with what she needs.
-  if (missing.length) return { kind: 'unclear', missing, sentence: unclearLine('I didn’t make a reminder yet', readOf(title, span?.said ?? day?.said, times && times.start !== 'ambiguous' ? times.said : null), missing, '“Remind me to call the venue tomorrow at 3 PM.”') };
+  const read = readOf(title, span?.said ?? day?.said, times && times.start !== 'ambiguous' ? times.said : null);
+  if (missing.length) return { kind: 'unclear', missing, read, sentence: unclearLine('I didn’t make a reminder yet', read, missing, '“Remind me to call the venue tomorrow at 3 PM.”') };
   if (span) {
     const due = new Date(Math.round((now.getTime() + span.minutes * 60_000) / 60_000) * 60_000);   // to the nearest minute (Reminders keeps minutes)
     return { kind: 'draft', title: title!, due, allDay: false, listName, workedOut: `${span.said.replace(/^in\s+/, 'in ')}, from ${clockOf(now)}: ${clockOf(due)}` };
@@ -72,13 +74,13 @@ export function draftReminder(text: string, now = new Date()): ReminderDraft {
   if (!day && !times) return { kind: 'draft', title: title!, due: null, allDay: false, listName };
   const base = day?.day ?? new Date(now.getFullYear(), now.getMonth(), now.getDate());
   if (!times) {
-    if (base.getTime() + DAY <= now.getTime()) return { kind: 'unclear', missing: ['a day that hasn’t passed'], sentence: 'I didn’t make a reminder: that day has already passed.' };
+    if (base.getTime() + DAY <= now.getTime()) return { kind: 'unclear', missing: ['a day that hasn’t passed'], read, sentence: 'I didn’t make a reminder: that day has already passed.' };
     return { kind: 'draft', title: title!, due: base, allDay: true, listName };
   }
   const c = times.start as { h: number; m: number };
   const due = new Date(base.getFullYear(), base.getMonth(), base.getDate(), c.h, c.m);
-  if (due.getTime() < now.getTime() - 60000) return { kind: 'unclear', missing: ['a time that hasn’t passed'], sentence: `I didn’t make a reminder: ${dueWords(due.toISOString(), false, now)} has already passed. Which day did you mean?` };
-  if (due.getTime() - now.getTime() > 2 * 366 * DAY) return { kind: 'unclear', missing: ['a day within two years'], sentence: 'I didn’t make a reminder: that day is more than two years away. Please check the year.' };
+  if (due.getTime() < now.getTime() - 60000) return { kind: 'unclear', missing: ['a time that hasn’t passed'], read, sentence: `I didn’t make a reminder: ${dueWords(due.toISOString(), false, now)} has already passed. Which day did you mean?` };
+  if (due.getTime() - now.getTime() > 2 * 366 * DAY) return { kind: 'unclear', missing: ['a day within two years'], read, sentence: 'I didn’t make a reminder: that day is more than two years away. Please check the year.' };
   return { kind: 'draft', title: title!, due, allDay: false, listName };
 }
 

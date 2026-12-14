@@ -23,3 +23,9 @@ export declare function handsReadBackHolds(before: string, after: string, text: 
 export declare function handsSensitiveIdentity(identity: string): boolean;
 export declare function handsTypingRefusal(text: string): 'empty' | 'card-number' | 'one-time-code' | null;
 export declare function handsTypeSteps(text: string, max?: number): string[];
+// s10Z (F2): a place she may put the cursor herself, and her line when there is more than one.
+export declare const HANDS_TYPING_PLACE_ROLES: readonly string[];
+export declare const HANDS_TYPING_PLACE_SUBROLES_LEFT_OUT: readonly string[];
+export declare function handsTypingPlace(field?: { role?: string; subrole?: string; identity?: string; enabled?: boolean; insertable?: boolean }): boolean;
+export declare const HANDS_TYPING_PLACES_MAX: number;
+export declare function handsPlacesLine(count: number, app: string): string;

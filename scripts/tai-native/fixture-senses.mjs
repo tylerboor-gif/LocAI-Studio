@@ -26,9 +26,9 @@ import { DeskMemory, deskHandZones, encodeClip, decodeClip } from './desk-memory
 import { fixtureClip, SCENES, FIX_W, FIX_H } from './desk-fixtures.mjs';
 import { capabilityFor } from './consent.mjs';
 import { operationsOf, NATIVE_OPERATIONS } from './native-operations.mjs';
-import { MEDIA_SCRIPT_LIMITS } from './media-limits.mjs';
+import { MEDIA_SCRIPT_LIMITS, MEDIA_LAUNCH_LIMITS } from './media-limits.mjs';
 import { libraryCanonical, libraryMatch, libraryNear, LIBRARY_ANY_OF_MAX, nameFold } from './music-library.mjs';
-import { HANDS_READ_MAX_CHARS, HANDS_TYPE_STEP_MAX_CHARS, HANDS_PRESS_NAMES_MAX, HANDS_READ_CONTROLS_MAX, HANDS_PATH_SEPARATOR, handsNeverTouch, handsTypingRefusal, handsControlCategory } from './hands-acts.mjs';
+import { HANDS_READ_MAX_CHARS, HANDS_TYPE_STEP_MAX_CHARS, HANDS_PRESS_NAMES_MAX, HANDS_READ_CONTROLS_MAX, HANDS_PATH_SEPARATOR, handsNeverTouch, handsTypingRefusal, handsControlCategory, handsPlacesLine } from './hands-acts.mjs';
 
 /**
  * v6.8.8.8 s4 (W2): a stand-in obeys the real gate. Its manifest's operations are the one list's (native-operations.mjs),
@@ -935,9 +935,14 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         // v6.8.8.8 s8 (X1): with behave media-hangs, Music does not answer: as MediaModule.swift, the script is ended at the
         // same bound (media-limits.mjs) and Music's search is opened at once, said as out of time; never played late.
         if (app === 'music' && behave.has('media-hangs')) { played.push({ app, what: asked, kind, played: false, endedAtMs: MEDIA_SCRIPT_LIMITS.deadlineMs }); return call.finish({ played: false, searched: true, timedOut: true, app, ...named, fixture: true }); }
-        played.push({ app, what: asked, kind, played: starts });
+        /* s10Z (F4), as MediaModule.swift: behave music-not-running: Music is started and answered first (its own bound,
+           MEDIA_LAUNCH_LIMITS), then the play runs on its own clock and plays; the answer says how long the start took.
+           music-launch-hangs: Music did not answer within that bound: its search, said as out of time; never played late. */
+        if (app === 'music' && behave.has('music-launch-hangs')) { played.push({ app, what: asked, kind, played: false, launchEndedAtMs: MEDIA_LAUNCH_LIMITS.deadlineMs }); return call.finish({ played: false, searched: true, timedOut: true, app, ...named, fixture: true }); }
+        const launched = app === 'music' && behave.has('music-not-running') ? { launchedMs: 2400 } : {};
+        played.push({ app, what: asked, kind, played: starts, ...launched });
         if (hit && !starts) return call.finish({ played: false, found: true, app, title: hit.title, artist: hit.artist, state: 'stopped', ...named, fixture: true });
-        return hit ? call.finish({ played: true, app, title: hit.title, artist: hit.artist, state: 'playing', ...named, fixture: true }) : call.finish({ played: false, searched: true, app, ...named, fixture: true });
+        return hit ? call.finish({ played: true, app, title: hit.title, artist: hit.artist, state: 'playing', ...named, ...launched, fixture: true }) : call.finish({ played: false, searched: true, app, ...named, fixture: true });
       }
       if (call.op !== 'control') return call.fail('unknown-op', `media has no operation ${call.op}.`, 'invalid');
       if (!['music', 'tv', 'spotify'].includes(app) || !['play', 'pause', 'next', 'previous'].includes(action)) return call.fail('invalid', 'She can play, pause, skip or go back in Music, TV or Spotify only.', 'invalid');
@@ -966,7 +971,14 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     { name: 'Terminal', bundleId: 'com.apple.Terminal', text: 'made-up shell text', field: 'AXTextArea', title: 'made-up shell', buttons: [], menus: ['Shell › New Window'] },
   ];
   /* s10 (H2): TextEdit's document: open unless behave no-document (its Open panel then shows); File › New or New Document opens one. */
-  let documentOpen = !behave.has('no-document');
+  let documentOpen = !behave.has('no-document') && !behave.has('no-window');
+  /* s10Z (F1): behave no-window: TextEdit runs with no window at all; a press is still leased (its menu bar), typing is not;
+     File › New opens a window with a new document. */
+  let windowOpen = !behave.has('no-window');
+  const hasWindow = (app) => app.bundleId !== 'com.apple.TextEdit' || windowOpen;
+  /* s10Z (F2): behave focus-elsewhere: nothing usable has the focus and the window holds one place to type (she puts the
+     cursor there); two-places: it holds two (she refuses and says how many). */
+  const placesOf = () => behave.has('two-places') ? 2 : behave.has('focus-elsewhere') ? 1 : 0;
   const buttonsOf = (app) => (app.bundleId === 'com.apple.TextEdit' && !documentOpen ? app.panelButtons : app.buttons) ?? [];
   const foldItems = (name) => String(name ?? '').split(HANDS_PATH_SEPARATOR).map(x => nameFold(x.trim())).filter(Boolean);
   const frontApp = () => desktop.find(a => a.name === (behave.has('front-terminal') ? 'Terminal' : behave.has('front-chrome') ? 'Google Chrome' : 'TextEdit'));
@@ -985,7 +997,10 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       return { code: 'own-only', line: 'Switch to the window you want me to read.' };
     }
     const app = desktop.find(a => nameFold(a.name) === w) ?? desktop.find(a => nameFold(a.name).startsWith(w)) ?? (w.length >= 3 ? desktop.find(a => nameFold(a.name).includes(w)) : undefined);
-    return app ? { app, skippedOwn: false } : { code: 'no-app', line: 'No app by that name is running.' };
+    if (!app) return { code: 'no-app', line: 'No app by that name is running.' };
+    // s10Z (F1), as handsPickWindow and handsWindowlessApp: an app with no window is found only for a press.
+    if (!hasWindow(app) && !(args?.act === 'press' || args?.purpose === 'app-press')) return { code: 'no-window', line: `${String(args?.app ?? 'That app')} has no window open.` };
+    return { app, skippedOwn: false };
   };
   const pidOf = (app) => desktop.indexOf(app) + 100;
   const listOf = (v) => (Array.isArray(v) ? v : []).filter(x => typeof x === 'string');
@@ -1039,10 +1054,14 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         if (neverTouchOf(app, call.args)) return call.fail('refused', `${app.name} is on your never-touch list, so she does not ${pressing ? 'press anything' : 'type'} in it.`, 'refused');
         if (behave.has('front-sensitive') && app === frontApp()) return call.fail('refused', `${app.name}'s window holds a password, payment or other sensitive field, so she will not ${verb} there.`, 'refused', { failure: 'SENSITIVE_FIELD', controls: 0 });
         if (!pressing && app.bundleId === 'com.apple.TextEdit' && !documentOpen) return call.fail('refused', `${app.name} has no document open. Make a new one and ask again.`, 'refused');
+        if (!pressing && !hasWindow(app)) return call.fail('refused', `${app.name} has no window open.`, 'refused');
         if (!pressing && behave.has('no-insertion')) return call.fail('refused', `${app.name} does not let her type there: it offers no text insertion she can use.`, 'refused', { failure: 'AX_ACTION_REFUSED' });
+        // s10Z (F2), as the executor: nothing usable focused, the window's places counted; one is focused, more are refused.
+        const places = pressing ? 0 : placesOf();
+        if (places > 1) return call.fail('refused', handsPlacesLine(places, app.name), 'refused');
         typingLease = { leaseId: `lease-${randomUUID()}`, target: `app-${pidOf(app)}`, app, steps: 0, expiresAt: now() + 60000, act: pressing ? 'press' : 'type' };
         return call.finish({ leaseId: typingLease.leaseId, target: typingLease.target, expiresAt: typingLease.expiresAt, maxSteps: 8, scope: 'app-window', app: app.name, bundleId: app.bundleId, role: app.field,
-          front: true, frontBy: 'activate', readyWaitMs: call.args?.afterOpen === true ? 300 : 120, fixture: true });
+          front: true, frontBy: 'activate', readyWaitMs: call.args?.afterOpen === true ? 300 : 120, window: hasWindow(app), placedCursor: places === 1, fixture: true });
       }
       if (call.op === 'press') return pressStep(call);
       const a = call.args ?? {}, l = typingLease;
@@ -1066,7 +1085,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     const allowed = (name) => { const k = handsControlCategory(name); return k === 'pay' ? `In this build she does not press ${name}: paying and buying stay with you for now. Nothing was pressed.` : (k === 'send' || k === 'delete') && a.card !== true ? `${name} ${k === 'send' ? 'sends' : 'deletes'}, so in this build it needs its own card first. Nothing was pressed.` : null; };
     const first = allowed(a.control); if (first) return call.fail('refused', first, 'refused', { failure: 'AX_ACTION_REFUSED' });
     if (behave.has('front-sensitive') && l.app === frontApp()) return call.fail('refused', `${l.app.name}'s window holds a password, payment or other sensitive field, so she will not press anything there.`, 'refused', { failure: 'SENSITIVE_FIELD', controls: 0 });
-    const want = foldItems(a.control), buttons = buttonsOf(l.app);
+    const want = foldItems(a.control), buttons = hasWindow(l.app) ? buttonsOf(l.app) : [];   // s10Z (F1): no window, menus only
     let matches = want.length === 1 ? buttons.filter(b => nameFold(b) === want[0]).map(b => ({ name: b, path: b, role: 'AXButton' })) : [];
     if (!matches.length) matches = (l.app.menus ?? []).filter(m => { const p = foldItems(m); return want.length === 1 ? p.at(-1) === want[0] : p.length === want.length && p.every((x, i) => x === want[i]); }).map(m => ({ name: m.split(HANDS_PATH_SEPARATOR).at(-1).trim(), path: m, role: 'AXMenuItem' }));
     if (matches.length !== 1) {
@@ -1079,7 +1098,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     if (behave.has('owner-input')) { typingLease = null; return call.fail('refused', 'You moved the mouse or typed, so TIA paused. Nothing was pressed.', 'refused', { failure: 'OWNER_INPUT_PAUSE', pointerInputEvents: 1, keyInputEvents: 0 }); }
     usedActions.add(a.actionId); l.steps++;
     const opensDocument = l.app.bundleId === 'com.apple.TextEdit' && (nameFold(m.path) === nameFold('File › New') || nameFold(m.name) === nameFold('New Document'));
-    if (opensDocument) documentOpen = true;
+    if (opensDocument) { documentOpen = true; windowOpen = true; }
     return call.finish({ attempted: true, pressed: true, axCode: 0, control: m.name, path: m.path, role: m.role, category: handsControlCategory(m.name) ?? '', app: l.app.name,
       front: { title: opensDocument ? 'Untitled' : l.app.title ?? '', newWindow: opensDocument, sheet: false, textReady: opensDocument || l.app.bundleId !== 'com.apple.TextEdit' || documentOpen }, waitedMs: a.then === 'type' ? 300 : 100,
       actionId: a.actionId, transport: 'macos-accessibility', action: 'AXPress', stepsLeft: 8 - l.steps, fixture: true });

@@ -51,6 +51,17 @@ let MEDIA_EVENT_TIMEOUT_SECONDS = 8
 let MEDIA_SCRIPT_DEADLINE_MS = 10_000
 let MEDIA_KILL_GRACE_MS = 1_000
 /// X1: a script's body inside `with timeout`, so no one Apple Event to the app waits longer than the bound. Pure.
+/// s10Z (F4): the bound on starting an app that was not running at the call (media-limits.mjs MEDIA_LAUNCH_LIMITS, held equal).
+let MEDIA_LAUNCH_EVENT_TIMEOUT_SECONDS = 12
+let MEDIA_LAUNCH_DEADLINE_MS = 14_000
+/// s10Z (F4): the apps by bundle id, to see whether one is running before a play (the process table, as her hands read it).
+let MEDIA_APP_BUNDLES: [String: String] = ["music": "com.apple.Music", "tv": "com.apple.TV", "spotify": "com.spotify.client"]
+/// s10Z (F4): the script that starts an app and waits until it answers (Music: until its library answers), bounded on its
+/// own. Pure.
+func mediaLaunchScript(app: String) -> String {
+    let ready = app == "Music" ? "get name of library playlist 1" : "get name"
+    return "tell application \(appleScriptLiteral(app))\n  with timeout of \(MEDIA_LAUNCH_EVENT_TIMEOUT_SECONDS) seconds\n  launch\n  \(ready)\n  end timeout\nend tell"
+}
 func boundedScript(app: String, body: String) -> String {
     "tell application \(appleScriptLiteral(app))\n  with timeout of \(MEDIA_EVENT_TIMEOUT_SECONDS) seconds\n  \(body)\n  end timeout\nend tell"
 }
@@ -111,6 +122,29 @@ final class MediaModule: BrokerModule {
         running = mine
         call.onCancel = { mine?.end("stopped", graceMs: MEDIA_KILL_GRACE_MS) }
     }
+    /// s10Z (F4): when the app was not running at the call, start it and wait until it answers, within its own bound
+    /// (MEDIA_LAUNCH_DEADLINE_MS); then `then` runs with the play's own clock. `launched` is how long it took (-1: it was
+    /// running). Out of time, `then` is not run and `late` is (the play did not start). Main queue.
+    private func ready(_ call: BrokerCall, app: String, _ late: @escaping () -> Void, then: @escaping (Int) -> Void) {
+        guard let bundle = MEDIA_APP_BUNDLES[app], let name = MEDIA_APPS[app] else { then(-1); return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let up = handsRunningApps().contains { $0.target.bundleId == bundle }
+            DispatchQueue.main.async {
+                if up { then(-1); return }
+                let started = brokerNowMs()
+                self.running?.end("stopped", graceMs: MEDIA_KILL_GRACE_MS)
+                var mine: OsaRun?
+                mine = runOsaScript(mediaLaunchScript(app: name), deadlineMs: MEDIA_LAUNCH_DEADLINE_MS, graceMs: MEDIA_KILL_GRACE_MS) { [weak self] r in
+                    if let self, let m = mine, self.running === m { self.running = nil }
+                    if self?.answered(call, r, name) == true { return }
+                    if r.timedOut || r.eventTimedOut { late(); return }
+                    then(Int(brokerNowMs() - started))
+                }
+                self.running = mine
+                call.onCancel = { mine?.end("stopped", graceMs: MEDIA_KILL_GRACE_MS) }
+            }
+        }
+    }
     /// X1: what every media script's outcome means before its own reading; true when the call is answered here.
     private func answered(_ call: BrokerCall, _ r: OsaOutcome, _ name: String) -> Bool {
         if r.failure != nil { call.fail("script", "LocAI could not run that for \(name).", .error); return true }
@@ -127,7 +161,8 @@ final class MediaModule: BrokerModule {
         guard let source = mediaControlScript(app: app, action: action), let name = MEDIA_APPS[app] else {
             call.fail("invalid", "She can play, pause, skip or go back in Music, TV or Spotify only.", .invalid); return
         }
-        run(call, source) { r in
+        // s10Z (F4): a play press in an app that was not running starts it first, then the press runs on its own clock.
+        let press = { (launchedMs: Int) in self.run(call, source) { r in
             if self.answered(call, r, name) { return }
             // X1: out of time: a play press did not start; any other press did not happen.
             if r.timedOut || r.eventTimedOut {
@@ -138,10 +173,12 @@ final class MediaModule: BrokerModule {
             // T2: a play is done only when the app says it is playing.
             if action == "play" {
                 let state = r.text
-                call.finish(["done": state == "playing", "app": app, "action": action, "state": state], receiptExtra: ["count": state == "playing" ? 1 : 0]); return
+                call.finish(["done": state == "playing", "app": app, "action": action, "state": state, "launchedMs": launchedMs], receiptExtra: ["count": state == "playing" ? 1 : 0]); return
             }
             call.finish(["done": true, "app": app, "action": action], receiptExtra: ["count": 1])
-        }
+        } }
+        if action == "play" { ready(call, app: app, { call.finish(["done": false, "app": app, "action": action, "state": "", "timedOut": true, "launchTimedOut": true], receiptExtra: ["count": 0]) }, then: press) }
+        else { press(-1) }
     }
 
     /// v6.8.8.8 s9 (Y3, Y5): his Music library, read-only (MusicLibrary.swift): whether a name is his (`has`), and the top
@@ -187,7 +224,11 @@ final class MediaModule: BrokerModule {
             }
         }
         if app == "spotify" { running?.end("stopped", graceMs: MEDIA_KILL_GRACE_MS); search(false); return }
-        run(call, musicPlayScript(term: term, kind: kind)) { r in
+        // s10Z (F4): Music not running at the call is started and answered first (its own bound); the play's clock starts then.
+        ready(call, app: app, { search(true) }) { launchedMs in
+        let launched: [String: Any] = launchedMs >= 0 ? ["launchedMs": launchedMs] : [:]
+        let tagged: ([String: Any]) -> [String: Any] = { fields in tag(fields).merging(launched) { kept, _ in kept } }
+        self.run(call, musicPlayScript(term: term, kind: kind)) { r in
             if self.answered(call, r, name) { return }
             // X1: it did not start within the bound (a match not on this Mac, or Music not answering): its search, at once.
             if r.timedOut || r.eventTimedOut { search(true); return }
@@ -196,10 +237,11 @@ final class MediaModule: BrokerModule {
             guard parts.count >= 2, !parts[1].isEmpty else { search(false); return }   // not in his library: its search
             // T2: found; played only when Music is playing it.
             let o = playOutcome(parts), artist = parts.count > 2 ? parts[2] : ""
-            if o.playing { call.finish(tag(["played": true, "app": app, "title": parts[1], "artist": artist, "state": o.state]), receiptExtra: ["count": 1]); return }
-            var out = tag(["played": false, "found": true, "app": app, "title": parts[1], "artist": artist, "state": o.state])
+            if o.playing { call.finish(tagged(["played": true, "app": app, "title": parts[1], "artist": artist, "state": o.state]), receiptExtra: ["count": 1]); return }
+            var out = tagged(["played": false, "found": true, "app": app, "title": parts[1], "artist": artist, "state": o.state])
             if !o.cloudStatus.isEmpty { out["cloudStatus"] = o.cloudStatus }
             call.finish(out, receiptExtra: ["count": 0])
+        }
         }
     }
 }

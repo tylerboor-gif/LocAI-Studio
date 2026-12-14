@@ -23,7 +23,7 @@ export function calendarModifyRequest(text: string): boolean {
 
 export type CalendarDraft =
   | { kind: 'draft'; title: string; start: Date; end: Date; assumed: Array<'length'>; said: { day: string; time: string } }
-  | { kind: 'unclear'; missing: string[]; sentence: string };
+  | { kind: 'unclear'; missing: string[]; sentence: string; /** s10Z (F5a): what it did read (readOf: its title, day, time) */ read: string[] };
 
 const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
@@ -151,6 +151,9 @@ function titleOf(original: string): string | null {
 export function readOf(title: string | null, day: string | null | undefined, time: string | null | undefined): string[] {
   return [title ? `“${title}”` : null, day ? day.replace(/[.,!?]+$/, '') : null, time ? time.replace(/[.,!?]+$/, '') : null].filter((x): x is string => !!x);
 }
+/** v6.8.8.8 s10Z (F6): a title said inside one pair of quote marks, whether or not it already carries its own (the duplicate
+ *  guard's title arrives quoted, capabilities/phase2.ts; Ty heard ““Pack”” on 12-13). Pure. */
+export const quotedTitle = (title: string): string => `“${String(title ?? '').trim().replace(/^["“”'‘’]+|["“”'‘’]+$/g, '').trim()}”`;
 /** X2: the line for a draft that lacks a part: what she read, then what she needs; the example only when she read nothing. */
 export function unclearLine(lead: string, read: readonly string[], missing: readonly string[], example: string): string {
   return read.length ? `${lead}: I heard ${read.join(', ')}, and I need ${missing.join(' and ')}.` : `${lead}: I need ${missing.join(' and ')}. For example: ${example}`;
@@ -165,7 +168,8 @@ export function draftCalendarEvent(text: string, now = new Date()): CalendarDraf
   if (!day) missing.push('which day');
   if (!times) missing.push('a start time');
   else if (times.start === 'ambiguous') missing.push('whether the time is AM or PM');
-  if (missing.length) return { kind: 'unclear', missing, sentence: unclearLine('I didn’t add anything', readOf(title, day?.said, times && times.start !== 'ambiguous' ? times.said : null), missing, '“Add Dentist on Friday, November 7 at 3 PM for 30 minutes.”') };
+  const read = readOf(title, day?.said, times && times.start !== 'ambiguous' ? times.said : null);
+  if (missing.length) return { kind: 'unclear', missing, read, sentence: unclearLine('I didn’t add anything', read, missing, '“Add Dentist on Friday, November 7 at 3 PM for 30 minutes.”') };
   const s = times!.start as { h: number; m: number };
   const start = new Date(day!.day.getFullYear(), day!.day.getMonth(), day!.day.getDate(), s.h, s.m);
   const assumed: Array<'length'> = [];
@@ -173,8 +177,8 @@ export function draftCalendarEvent(text: string, now = new Date()): CalendarDraf
   const endC = times!.end && times!.end !== 'ambiguous' ? times!.end : null;
   if (endC) { end = new Date(start.getFullYear(), start.getMonth(), start.getDate(), endC.h, endC.m); if (end <= start) end = new Date(end.getTime() + DAY); }
   else { const len = lengthOf(t); if (len == null) assumed.push('length'); end = new Date(start.getTime() + (len ?? 30) * 60000); }
-  if (start.getTime() < now.getTime() - 60000) return { kind: 'unclear', missing: ['a time that hasn’t passed'], sentence: `I didn’t add anything: ${sayDate(start, { time: true, now })} has already passed.` };
-  if (start.getTime() - now.getTime() > 2 * 366 * DAY) return { kind: 'unclear', missing: ['a day within two years'], sentence: 'I didn’t add anything: that day is more than two years away. Please check the year.' };
-  if (end.getTime() - start.getTime() > DAY) return { kind: 'unclear', missing: ['a length under a day'], sentence: 'I didn’t add anything: an event from a conversation can last at most a day.' };
+  if (start.getTime() < now.getTime() - 60000) return { kind: 'unclear', missing: ['a time that hasn’t passed'], read, sentence: `I didn’t add anything: ${sayDate(start, { time: true, now })} has already passed.` };
+  if (start.getTime() - now.getTime() > 2 * 366 * DAY) return { kind: 'unclear', missing: ['a day within two years'], read, sentence: 'I didn’t add anything: that day is more than two years away. Please check the year.' };
+  if (end.getTime() - start.getTime() > DAY) return { kind: 'unclear', missing: ['a length under a day'], read, sentence: 'I didn’t add anything: an event from a conversation can last at most a day.' };
   return { kind: 'draft', title: title!, start, end, assumed, said: { day: day!.said, time: times!.said.replace(/[.,!?]+$/, '') } };
 }

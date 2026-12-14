@@ -77,9 +77,15 @@ final class HandsExecutorModule: BrokerModule, @unchecked Sendable {
                         guard let pid = pid_t(exactly: raw), let live = handsLiveApp(pid) else { throw HandsError.refused("That app is not running any more, so she typed nothing.") }
                         app = live.target
                     } else {
-                        let pick = await handsPickWindow(named: (call.args["app"] as? String).map { String($0.prefix(80)) }, own: handsOwnPage(call.args))
-                        guard case let .window(found, _, _, _) = pick else { if case let .none(_, line) = pick { throw HandsError.refused(line) }; throw HandsError.refused("No app is in front.") }
-                        app = found.target
+                        let named = (call.args["app"] as? String).map { String($0.prefix(80)) }
+                        let pick = await handsPickWindow(named: named, own: handsOwnPage(call.args))
+                        switch pick {
+                        case let .window(found, _, _, _): app = found.target
+                        case let .none(code, line):
+                            // s10Z (F1): a press is leased in the app he named with no window open: its menu bar is pressed.
+                            guard pressing, code == "no-window", let bare = handsWindowlessApp(named: named) else { throw HandsError.refused(line) }
+                            app = bare.target
+                        }
                     }
                     if let want = call.args["bundleId"] as? String, !want.isEmpty, want != app.bundleId { throw HandsError.stale }
                     if handsNeverTouch(bundleId: app.bundleId, added: added, pausedSeeds: paused) { throw HandsError.refused("\(app.name) is on your never-touch list, so she does not \(pressing ? "press anything" : "type") in it.") }
@@ -97,22 +103,44 @@ final class HandsExecutorModule: BrokerModule, @unchecked Sendable {
                     // s10 (H2): a press needs the app in front, not a text field ready.
                     let ready = await handsBringForward(app, waitMs: (call.args["afterOpen"] as? Bool) == true ? 3_000 : 2_500, needField: !pressing)
                     try Task.checkCancellation()
-                    guard let window = handsFrontWindow(app) else { throw HandsError.refused("\(app.name) has no window open.") }
+                    // s10Z (F1): a press needs no window (a menu-bar item is found without one); typing does. The window's safety
+                    // check runs whenever there is a window.
+                    let window = handsFrontWindow(app)
+                    if window == nil && !pressing { throw HandsError.refused("\(app.name) has no window open.") }
                     // A window holding a sensitive field is not typed or pressed in, in this build (H4: its whole tree is walked; an
                     // incomplete walk is refused). s10 (H2): in a browser the page's own web area is walked, not its tab strip.
-                    let seen = await handsWindowSafety(app, window)
                     let verb = pressing ? "press anything" : "type"
-                    if seen.sensitive { throw HandsError.diagnosed(.sensitiveField, "\(app.name)'s window holds a password, payment or other sensitive field, so she will not \(verb) there.", ["controls": 0]) }
-                    if seen.truncated && seen.visited >= 1_500 { throw HandsError.diagnosed(.treeTruncated, "\(app.name)'s window is too large to check for a sensitive field, so she will not \(verb) there.", ["visited": seen.visited]) }
-                    if !pressing { guard ready.field != nil, ready.why == nil else { throw HandsError.refused(handsNotReadyLine(ready.why ?? "no-focused-field", app.name)) } }
+                    if let window {
+                        let seen = await handsWindowSafety(app, window)
+                        if seen.sensitive { throw HandsError.diagnosed(.sensitiveField, "\(app.name)'s window holds a password, payment or other sensitive field, so she will not \(verb) there.", ["controls": 0]) }
+                        if seen.truncated && seen.visited >= 1_500 { throw HandsError.diagnosed(.treeTruncated, "\(app.name)'s window is too large to check for a sensitive field, so she will not \(verb) there.", ["visited": seen.visited]) }
+                    }
+                    // s10Z (F2): nothing usable has the focus: the places she may type in the window are counted (after the safety
+                    // check above, so never in a window holding a sensitive field).
+                    let focusable: Set<String> = ["no-focused-field", "not-a-text-field", "no-insertion"]
+                    var places: [AXUIElement] = []
+                    if !pressing, ready.field == nil, let why = ready.why, focusable.contains(why), let window {
+                        places = handsTypingPlaces(app, window)
+                        if places.count > 1 { throw HandsError.refused(handsPlacesLine(count: places.count, app: app.name)) }
+                    }
+                    if !pressing && places.isEmpty { guard ready.field != nil, ready.why == nil else { throw HandsError.refused(handsNotReadyLine(ready.why ?? "no-focused-field", app.name)) } }
                     guard leaseEpoch == self.observations.observationRevision, !call.cancelled else { throw HandsError.diagnosed(.ownerInputPause, "You moved the mouse or typed while TIA was starting, so she paused. Nothing was typed.", self.observations.supervisionCounts()) }
+                    // s10Z (F2): exactly one place: she focuses it by Accessibility and sets the insertion point at its end, only
+                    // after his yes, the safety check and the owner-input check. Never a key or mouse event.
+                    var role = ready.role, placed = false
+                    if let place = places.first {
+                        guard let put = await handsPlaceCursor(app, place) else { throw HandsError.refused(handsNotReadyLine(ready.why ?? "no-focused-field", app.name)) }
+                        role = put.role; placed = true
+                        guard leaseEpoch == self.observations.observationRevision, !call.cancelled else { throw HandsError.diagnosed(.ownerInputPause, "You moved the mouse or typed while TIA was starting, so she paused. Nothing was typed.", self.observations.supervisionCounts()) }
+                    }
                     var lease = HandsLease(id: UUID().uuidString, target: "app-\(app.pid)", taskId: taskId, document: "", taskRevision: revision,
                         observationRevision: leaseEpoch, expiresAt: brokerNowMs() + 60000, ownerInputs: leaseInputs)
                     lease.scope = "app-window"; lease.pid = app.pid; lease.bundleId = app.bundleId; lease.neverTouch = added; lease.pausedSeeds = paused; lease.act = pressing ? "press" : "type"
                     self.lease = lease
-                    call.finish(["leaseId": lease.id, "target": lease.target, "expiresAt": lease.expiresAt, "maxSteps": 8, "scope": "app-window", "app": app.name, "bundleId": app.bundleId, "role": ready.role,
+                    call.finish(["leaseId": lease.id, "target": lease.target, "expiresAt": lease.expiresAt, "maxSteps": 8, "scope": "app-window", "app": app.name, "bundleId": app.bundleId, "role": role,
                                  "quietWaitMs": Int(brokerNowMs() - waitStarted), "typeStepMaxChars": handsTypeStepMaxChars,
-                                 "front": ready.front, "frontBy": ready.frontBy, "readyWaitMs": ready.waitedMs]); return
+                                 "front": ready.front, "frontBy": ready.frontBy, "readyWaitMs": ready.waitedMs,
+                                 "window": window != nil, "placedCursor": placed]); return
                 }
                 if call.op == "acquire" {
                     guard self.lease == nil, let document = call.args["document"] as? String, handsFixtureURL(document) else { throw HandsError.refused("Release the previous lease and choose the local rehearsal document.") }
@@ -196,10 +224,14 @@ final class HandsExecutorModule: BrokerModule, @unchecked Sendable {
                     try allowed(control)
                     let app = HandsAppTarget(pid: lease.pid, bundleId: lease.bundleId, name: NSRunningApplication(processIdentifier: lease.pid)?.localizedName ?? lease.bundleId)
                     guard NSRunningApplication(processIdentifier: lease.pid)?.bundleIdentifier == lease.bundleId, !handsNeverTouch(bundleId: lease.bundleId, added: lease.neverTouch, pausedSeeds: lease.pausedSeeds) else { throw HandsError.stale }
-                    guard let window = handsFrontWindow(app) else { throw HandsError.refused("\(app.name) has no window open. Nothing was pressed.") }
-                    let seen = await handsWindowSafety(app, window)
-                    if seen.sensitive { throw HandsError.diagnosed(.sensitiveField, "\(app.name)'s window holds a password, payment or other sensitive field, so she will not press anything there.", ["controls": 0]) }
-                    if seen.truncated && seen.visited >= 1_500 { throw HandsError.diagnosed(.treeTruncated, "\(app.name)'s window is too large to check for a sensitive field, so she will not press anything there.", ["visited": seen.visited]) }
+                    // s10Z (F1): with no window open only the app's menu bar is looked in (handsFindControls with no window); the
+                    // window's safety check runs whenever there is a window.
+                    let window = handsFrontWindow(app)
+                    if let window {
+                        let seen = await handsWindowSafety(app, window)
+                        if seen.sensitive { throw HandsError.diagnosed(.sensitiveField, "\(app.name)'s window holds a password, payment or other sensitive field, so she will not press anything there.", ["controls": 0]) }
+                        if seen.truncated && seen.visited >= 1_500 { throw HandsError.diagnosed(.treeTruncated, "\(app.name)'s window is too large to check for a sensitive field, so she will not press anything there.", ["visited": seen.visited]) }
+                    }
                     let find = handsFindControls(app, window: window, name: control)
                     guard find.matches.count == 1, let matched = find.matches.first else {
                         // The names found go in her line (the message), never in the receipt's diagnostics (codes and numbers only).
@@ -220,7 +252,7 @@ final class HandsExecutorModule: BrokerModule, @unchecked Sendable {
                     if code == .success { after = await handsAfterPress(app, before: before, waitMs: forText ? 2_500 : 600, forText: forText) }
                     let front: [String: Any] = ["title": after.title, "newWindow": after.newWindow, "sheet": after.sheet, "textReady": after.textReady]
                     call.finish(["attempted": true, "pressed": code == .success, "axCode": Int(code.rawValue), "control": matched.name, "path": matched.path, "role": matched.role,
-                                 "category": handsControlCategory(matched.name) ?? "", "app": app.name, "front": front,
+                                 "category": handsControlCategory(matched.name) ?? "", "app": app.name, "front": front, "window": window != nil,
                                  "waitedMs": after.waitedMs, "actionId": actionId, "taskId": taskId, "taskRevision": revision, "transport": "macos-accessibility", "action": "AXPress",
                                  "leaseReleased": code != .success, "stepsLeft": 8 - lease.steps],
                                 receiptExtra: ["actor": "tai", "taskId": taskId, "capability": "hands.press", "currentStep": "press", "outcome": code == .success ? "pressed" : "uncertain", "ownerControl": "stop"]); return

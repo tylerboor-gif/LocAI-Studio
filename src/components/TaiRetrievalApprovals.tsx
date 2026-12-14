@@ -2,9 +2,8 @@
  *  v6.8.6.3 Stage 3 F0.1: also TAI's calendar review (one event from a conversation): the exact title, start and end,
  *  read-only; approving it lets the governed dispatcher create exactly that event (per-use grant bound to these fields). */
 import { useState, useSyncExternalStore } from 'react';
-import { AnchoredPopover, SettingRow, Toggle } from './ui';
+import { AnchoredPopover } from './ui';
 import { getPendingApprovals, subscribeApprovals, settleApproval, type ApprovalRequest } from '../utils/toolApproval';
-import { WEATHER_TOOL_ID, WEATHER_DISCLOSURE } from '../utils/tai/freeWeather';
 import { SPOTLIGHT_TOOL_ID } from '../utils/tai/senses/spotlight';
 import { CALENDAR_REVIEW_TOOL } from '../utils/tai/senses/calendarIntent';
 import { REMINDER_REVIEW_TOOL } from '../utils/tai/senses/reminderCreate';
@@ -12,7 +11,9 @@ import { approvalSummary } from '../utils/tai/origin/approvalSummary';
 import { TYPING_REVIEW_TOOL, PRESS_REVIEW_TOOL, HANDS_STEPS_REVIEW_TOOL, pressKindWord, type HandsStepShown } from '../utils/tai/hands/appHands';
 function Approval({ request: r }: { request: ApprovalRequest }) {
   const [args, setArgs] = useState(r.args);
-  const weather = r.name === WEATHER_TOOL_ID, spotlight = r.name === SPOTLIGHT_TOOL_ID;
+  // v6.8.8.8 s10Z (F3): the weather card (coordinates and a non-commercial switch) is gone: no turn raises it now, and the
+  // morning brief's weather runs on its trigger's standing approval, never a card.
+  const spotlight = r.name === SPOTLIGHT_TOOL_ID;
   if (r.name === CALENDAR_REVIEW_TOOL) {
     const { fields } = approvalSummary({ id: 'sense.calendar.create', title: 'Add a calendar event' }, r.args);
     return <article className="toolcard" data-tai-tool-approval={r.name} data-tai-calendar-review>
@@ -68,15 +69,13 @@ function Approval({ request: r }: { request: ApprovalRequest }) {
   }
   return <article className="toolcard" data-tai-tool-approval={r.name}>
     <strong>{r.name}</strong><p className="tai-fine">{r.providerLabel}</p>
-    {weather ? <><p>{WEATHER_DISCLOSURE}</p>{(['latitude','longitude'] as const).map(k => <label key={k}>{k}<input aria-label={k} type="number" min={k === 'latitude' ? -90 : -180} max={k === 'latitude' ? 90 : 180} step="any" value={String(args[k])} onChange={e => setArgs(a => ({ ...a, [k]: e.target.value === '' ? '' : Number(e.target.value) }))}/></label>)}
-      <SettingRow label="Eligible non-commercial use" help="Send only these coordinates to Open-Meteo." control={<Toggle label="This request is eligible non-commercial use" checked={args.nonCommercial === true} onChange={on => setArgs(a => ({ ...a, nonCommercial: on }))} />} /></>
-      : spotlight ? <>
+    {spotlight ? <>
         <p>Search file <strong>names and details</strong> on this Mac, only in the folders you chose. File contents are never read, and nothing leaves this Mac.</p>
         <label>Name to look for<input aria-label="Name to look for" type="text" maxLength={100} value={String(args.query ?? '')} onChange={e => setArgs(a => ({ ...a, query: e.target.value }))}/></label>
         <p className="tai-fine">Folders (from your Spotlight setting, not editable here): {(Array.isArray(args.folders) ? args.folders as string[] : []).join(' · ') || 'None'}</p></>
       : <div className="tai-approval-scope"><p className="field-label">Exact read-only scope / parameters</p><pre>{JSON.stringify(args,null,2)}</pre></div>}
     <div className="toolcard-actions"><button className="toolcard-btn" onClick={() => settleApproval(r.id,{approved:false,args})}>Decline</button>
-      <button className="toolcard-btn primary" disabled={(weather && (typeof args.latitude !== 'number' || typeof args.longitude !== 'number' || args.nonCommercial !== true)) || (spotlight && String(args.query ?? '').trim().length < 2)} onClick={() => settleApproval(r.id,{approved:true,args})}>Approve this read</button></div>
+      <button className="toolcard-btn primary" disabled={spotlight && String(args.query ?? '').trim().length < 2} onClick={() => settleApproval(r.id,{approved:true,args})}>Approve this read</button></div>
   </article>;
 }
 /** v6.8.8.8 s8 (Gate X4) [Ty, 12-12]: every card here opens as a popover anchored to the composer, over the stage, and

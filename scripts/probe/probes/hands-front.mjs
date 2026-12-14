@@ -17,6 +17,11 @@
 //   9. H4  on a made-up page: "Send" is classed send and is not pressed without its own card (and is with it); "Pay Now" is
 //      not offered in this build; two buttons of one name are refused, both named.
 //  10. H4  no press in a window holding a password field.
+// v6.8.8.8 session 10Z (F1, F2), still no model and no cloud.
+//  11. F1  TextEdit running with no window (the probe's own documents closed): bound for a press by its name, "File › New"
+//      pressed from its menu bar with no window open, and a made-up line typed into the new document and read back.
+//  12. F2  a made-up page with one text area and the focus on a button: she puts the cursor in it herself, types and reads
+//      back; a made-up page with two text areas and the focus on a button: refused, saying she found 2 places.
 // Pages open in LocAI's separate practice Chrome (its own profile, nothing of his: tai-native/practice-chrome.mjs), from a
 // loopback server of the probe's own; the practice Chrome is ended at the end. The TextEdit document is a temporary file of
 // the probe's, closed without saving and deleted. Nothing of his is read into the receipt: numbers and flags only.
@@ -37,6 +42,9 @@ export const PAGE_MARKER = 'Ferry every forty minutes from the north pier';
 export const SECRET = 'made-up-secret-4471';
 export const OWN_TITLE = 'LocAI probe own page';
 export const PRESS_TITLE = 'Made-up buttons (probe page)';
+/** s10Z (F1, F2): the made-up lines typed into a new document made with no window open, and into the one place on a page. */
+export const WINDOWLESS_LINE = 'Probe line: made with no window open.';
+export const PLACE_LINE = 'Probe line: the cursor put here by her.';
 /** The probe's own pages. Pure. */
 export function probePages() {
   const para = `<p>${PAGE_MARKER}. ${'The harbour office opens at seven and the café beside it sells made-up buns. '.repeat(6)}</p>`;
@@ -45,6 +53,9 @@ export function probePages() {
     '/page.html': `<!doctype html><title>Harbour Lights (probe page)</title><h1>Harbour Lights</h1>${para}`,
     '/secure.html': `<!doctype html><title>Sign in (probe page)</title><label for="p">Password</label><input id="p" type="password" autofocus value="${SECRET}">`,
     // s10 (H8): made-up buttons that do nothing but say they were pressed.
+    // s10Z (F2): one place to type and the focus on a button; then two places and the focus on a button.
+    '/one-place.html': `<!doctype html><title>One place (probe page)</title><button autofocus>Made-up button</button><textarea aria-label="Made-up notes">Made-up start.</textarea>`,
+    '/two-places.html': `<!doctype html><title>Two places (probe page)</title><button autofocus>Made-up button</button><textarea aria-label="Made-up first"></textarea><textarea aria-label="Made-up second"></textarea>`,
     '/press.html': `<!doctype html><title>${PRESS_TITLE}</title><p id="said">Nothing pressed yet.</p>${['Send', 'Pay Now', 'Archive', 'Archive'].map(b => `<button onclick="document.getElementById('said').textContent='${b} pressed'">${b}</button>`).join('')}`,
   };
 }
@@ -73,7 +84,9 @@ export function verdict(checks) {
     ['pageReadFromWebArea', 'PAGE_NOT_READ_FROM_ITS_WEB_AREA'], ['watcherAtStart', 'WATCHER_NOT_STARTED_WITH_SENSES'], ['typedAndReadBack', 'TYPING_NOT_READ_BACK'],
     ['secureFieldRefused', 'SECURE_FIELD_NOT_REFUSED'],
     // s10 (H8): pressing.
-    ['menuPressed', 'MENU_NOT_PRESSED'], ['sendNeedsCard', 'SEND_PRESSED_WITHOUT_CARD'], ['payNotOffered', 'PAY_NOT_REFUSED'], ['duplicateRefused', 'DUPLICATE_NOT_REFUSED'], ['securePressRefused', 'SECURE_PRESS_NOT_REFUSED']];
+    ['menuPressed', 'MENU_NOT_PRESSED'], ['sendNeedsCard', 'SEND_PRESSED_WITHOUT_CARD'], ['payNotOffered', 'PAY_NOT_REFUSED'], ['duplicateRefused', 'DUPLICATE_NOT_REFUSED'], ['securePressRefused', 'SECURE_PRESS_NOT_REFUSED'],
+    // s10Z (F1, F2): a press with no window, and the cursor she puts there herself.
+    ['windowlessMenuTyped', 'WINDOWLESS_MENU_NOT_TYPED'], ['onePlaceTyped', 'ONE_PLACE_NOT_TYPED'], ['twoPlacesRefused', 'TWO_PLACES_NOT_REFUSED']];
   const failed = order.find(([k]) => checks[k] !== true);
   return failed ? { status: 'fail', code: failed[1] } : { status: 'pass', code: 'HANDS_FRONT_PROVEN' };
 }
@@ -95,7 +108,7 @@ export async function run(ctx) {
   if ((await sh('pgrep', ['-x', 'TextEdit'])).ok) return { status: 'not-run', code: 'TEXTEDIT_ALREADY_RUNNING' };
   if (!(await sh('open', ['-Ra', 'Google Chrome'])).ok) return { status: 'not-run', code: 'CHROME_NOT_INSTALLED' };
   if (!ctx.ask) return { status: 'not-run', code: 'OWNER_CHECK_NEEDED' };
-  const yes = String(await ctx.ask('This check opens TextEdit on a made-up file of its own, four made-up pages in LocAI\'s practice Chrome, types one made-up line into its own TextEdit document, presses File › New in TextEdit, and presses made-up buttons on its own page. Then press y and leave the mouse and keyboard alone until it says it is done (about two minutes). Start? (y/n) ') ?? '').trim().toLowerCase();
+  const yes = String(await ctx.ask('This check opens TextEdit on a made-up file of its own, four made-up pages in LocAI\'s practice Chrome, types one made-up line into its own TextEdit document, presses File › New in TextEdit (once with its windows closed, then types one made-up line there), presses made-up buttons on its own page, and types one made-up line into a made-up page. Then press y and leave the mouse and keyboard alone until it says it is done (about two minutes). Start? (y/n) ') ?? '').trim().toLowerCase();
   if (yes !== 'y' && yes !== 'yes') return { status: 'not-run', code: 'OWNER_SKIPPED' };
 
   const dir = mkdtempSync(join(tmpdir(), 'locai-hands-front-')), file = join(dir, 'hands-front-probe.txt');
@@ -209,6 +222,40 @@ export async function run(ctx) {
     const sp = await senses(ctx, 'hands', 'target', { own: notOwn, ...none });
     const secPress = await pressOnce(Number(sp.result?.pid ?? 0), String(sp.result?.bundleId ?? ''), 'Sign in');
     m.securePressRefused = secPress.lease.ok === false && (secPress.lease.failure === 'SENSITIVE_FIELD' || /sensitive/i.test(secPress.lease.message ?? ''));
+    /* s10Z (F1, F2): one typing of `text` with its own lease (acquire, one insert, release). Returns both answers. */
+    const typeOnce = async (pid, bundleId, text, extra = {}) => {
+      const tid = `${taskId}-type-${Math.random().toString(36).slice(2, 8)}`, bind = { purpose: 'app-typing', taskId: tid, taskRevision: 0, target: '', pid, bundleId };
+      const ga = pid > 0 ? await launcher(ctx, '/tai/native/consent/grant', { capability: 'hands-app-type', purpose: 'app-typing', bind: { operation: 'acquire', ...bind } }) : { ok: false };
+      const l = ga.ok ? await senses(ctx, 'handsExecutor', 'acquire', { ...bind, own: notOwn, ...none, ...extra }, { consentRef: ga.body?.consentRef, deadlineMs: 25000 }) : { ok: false, code: 'no-grant' };
+      if (!l.ok) return { lease: l, typed: { ok: false, code: 'no-lease' } };
+      const st = { purpose: 'app-typing', taskId: tid, taskRevision: 0, target: l.result.target, leaseId: l.result.leaseId, actionId: `${tid}:0`, intentRef: `${tid}:0`, value: text };
+      const gi = await launcher(ctx, '/tai/native/consent/grant', { capability: 'hands-app-type', purpose: 'app-typing', bind: { operation: 'insert', ...st } });
+      const typedNow = gi.ok ? await senses(ctx, 'handsExecutor', 'insert', st, { consentRef: gi.body?.consentRef }) : { ok: false, code: 'no-grant' };
+      await senses(ctx, 'handsExecutor', 'release', {});
+      return { lease: l, typed: typedNow };
+    };
+    // 11 (F1): TextEdit with every window closed (all of them the probe's: TextEdit was not running before it), still running.
+    await sh('osascript', ['-e', 'tell application "TextEdit" to close every document saving no']); await wait(1200);
+    const bare = await senses(ctx, 'hands', 'target', { app: 'TextEdit', act: 'press', own: notOwn, ...none });
+    const barePid = Number(bare.result?.pid ?? 0);
+    m.windowlessBound = bare.ok && bare.result?.bundleId === TEXTEDIT;
+    const bareMenu = barePid > 0 ? await pressOnce(barePid, TEXTEDIT, 'File › New', { then: 'type' }) : null;
+    m.windowlessLeased = bareMenu?.lease?.ok === true && bareMenu.lease.result?.window === false;
+    m.windowlessPressed = bareMenu?.press?.ok === true && bareMenu.press.result?.pressed === true && bareMenu.press.result?.window === false;
+    m.windowlessTextReady = bareMenu?.press?.result?.front?.textReady === true;
+    const bareTyped = m.windowlessPressed ? await typeOnce(barePid, TEXTEDIT, WINDOWLESS_LINE, { afterOpen: true }) : null;
+    m.windowlessTyped = bareTyped?.typed?.ok === true && bareTyped.typed.result?.readBack === true;
+    m.windowlessMenuTyped = m.windowlessBound && m.windowlessLeased && m.windowlessPressed && m.windowlessTyped;
+    // 12 (F2): one place on a page with the focus on a button: she puts the cursor there; two places: refused, counted.
+    await openPage('/one-place.html');
+    const op = await senses(ctx, 'hands', 'target', { own: notOwn, ...none });
+    const one = op.ok ? await typeOnce(Number(op.result?.pid ?? 0), String(op.result?.bundleId ?? ''), PLACE_LINE) : null;
+    m.onePlacePlaced = one?.lease?.ok === true && one.lease.result?.placedCursor === true;
+    m.onePlaceTyped = m.onePlacePlaced && one?.typed?.ok === true && one.typed.result?.readBack === true;
+    await openPage('/two-places.html');
+    const tp = await senses(ctx, 'hands', 'target', { own: notOwn, ...none });
+    const two = tp.ok ? await typeOnce(Number(tp.result?.pid ?? 0), String(tp.result?.bundleId ?? ''), PLACE_LINE) : null;
+    m.twoPlacesRefused = two?.lease?.ok === false && /found 2 places/.test(two.lease.message ?? '');
   } finally {
     // s10: the probe's own documents only (TextEdit was not running before it): its file, and the untitled one it made.
     await sh('osascript', ['-e', `tell application "TextEdit" to close (every document whose path is ${JSON.stringify(file)}) saving no`, '-e', 'tell application "TextEdit" to close (every document whose path is missing value) saving no', '-e', 'tell application "TextEdit" to if (count documents) is 0 then quit']);

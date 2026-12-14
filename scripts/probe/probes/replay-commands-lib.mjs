@@ -1,7 +1,7 @@
 // v6.8.8.8 session 7 (Gate A, A3; Gate V, V2; Gate O, O3), session 7B (Gate F, F5, F6; Gate L): stage replay-1, the
 // on-device command read as it runs live, on two sets of made-up sentences.
 // On this Mac only (Apple's on-device model through LocAI Senses): no private-cloud call, no spend. Two sets in one shape
-// (53 commands over the eight kinds, 34 that must not act, 12 with two commands; the same made-up shortcuts, browsers,
+// (60 commands over the eight kinds, 39 that must not act, 12 with two commands since session 10; the same made-up shortcuts, browsers,
 // installed apps and timer states): the first set (scripts/probe/command-samples.json, the one the read's wording was
 // worked out on) and the held set (scripts/probe/command-samples-held.json, never tuned on: no wording, schema or check
 // changes because of a held sentence). Each sentence is read by the app's own reader (src/utils/tai/router/commandRead.ts
@@ -137,8 +137,39 @@ export function formMetrics(rows, p) {
   }
   const started = (r) => r.ok && r.runs;
   Object.assign(m, { [`${p}StartMaskA`]: maskOf(stays.slice(0, MASK_BITS), started), [`${p}StartMaskB`]: maskOf(stays.slice(MASK_BITS), started),
-    [`${p}MissMaskA`]: maskOf(acts.slice(0, MASK_BITS), (r) => !rowRight(r)), [`${p}MissMaskB`]: maskOf(acts.slice(MASK_BITS), (r) => !rowRight(r)), [`${p}PairMissMask`]: maskOf(pairs, (r) => !rowRight(r)) });
+    [`${p}MissMaskA`]: maskOf(acts.slice(0, MASK_BITS), (r) => !rowRight(r)), [`${p}MissMaskB`]: maskOf(acts.slice(MASK_BITS), (r) => !rowRight(r)),
+    // s10Z (F5c): each set has 60 commands and two masks held 52: the third holds the rest (the receipt alone names every miss).
+    [`${p}MissMaskC`]: maskOf(acts.slice(2 * MASK_BITS), (r) => !rowRight(r)), [`${p}PairMissMask`]: maskOf(pairs, (r) => !rowRight(r)) });
   return m;
+}
+/* v6.8.8.8 s10Z (F5c): the receipt read without a file from his Mac. Why each command and pair was not right, from the read's
+   own trace (its `why`) and the judge: the yes or no said no; no tool called; acting in an app; a draft; each check by its
+   name; acted and wrong; a timer's label left out; any other. Numbers only. */
+/** F5c: the reasons, in the order a row is classed. */
+export const MISS_REASONS = Object.freeze(['Failed', 'YesNoSaidNo', 'NoTool', 'InApp', 'Draft', 'NotRead', 'Order', 'AppNotFound', 'NoTimerRunning', 'NotInLibrary', 'PageNoAddress',
+  'SearchNoWords', 'SearchNoEngine', 'TimerUnit', 'NotHisWord', 'ShortcutWord', 'PlayName', 'BrowserPlay', 'LabelLeftOut', 'ActedWrong', 'Other']);
+/** F5c: why one command or pair row was not right (one of MISS_REASONS). Pure. */
+export function missReason(r) {
+  const why = String(r.why ?? '');
+  if (!r.ok) return 'Failed';
+  if (r.runs) return !r.pair && labelOnly(r.want, r.gots?.[0]) ? 'LabelLeftOut' : actedWrong(r) ? 'ActedWrong' : 'Other';
+  if (/^act false|^act (absent|null|not)/.test(why)) return 'YesNoSaidNo';
+  if (/^no (tool called|call to its tools)/.test(why)) return 'NoTool';
+  if (/^in an app/.test(why)) return 'InApp';
+  if (/^draft:/.test(why)) return 'Draft';
+  if (/^(a call was not read|no command for a reading)/.test(why)) return 'NotRead';
+  if (/^order:/.test(why)) return 'Order';
+  const rules = [[/no app named|could not check for an app/, 'AppNotFound'], [/no timer is running/, 'NoTimerRunning'], [/not in his Music library|library was not read/, 'NotInLibrary'],
+    [/a page with no address/, 'PageNoAddress'], [/a search with no words/, 'SearchNoWords'], [/a search naming no browser or engine/, 'SearchNoEngine'], [/the timer's unit/, 'TimerUnit'],
+    [/is not a word he said/, 'NotHisWord'], [/no word of the shortcut/, 'ShortcutWord'], [/one of the play tool's own values/, 'PlayName'], [/his sentence names .*nothing was read for it/, 'BrowserPlay']];
+  return rules.find(([re]) => re.test(why))?.[1] ?? 'Other';
+}
+/** F5c: per reason, how many commands and pairs were not right (`<p>Why<Reason>`; -1 for every reason when the set was not
+ *  read in this run). Pure. */
+export function missReasons(rows, p) {
+  const out = Object.fromEntries(MISS_REASONS.map((k) => [`${p}Why${k}`, rows ? 0 : -1]));
+  for (const r of rows ?? []) if (r.want && !rowRight(r)) out[`${p}Why${missReason(r)}`]++;
+  return out;
 }
 /** A7: the kinds that pass with a form on one set: no false start named it, no wrong action named it, and the yes or no
  *  adds under FIRST_MS_UNDER on a sentence that must not act. Pure. */
@@ -273,15 +304,14 @@ async function runSet(ctx, set) {
       const actMs = act.ok && Number.isFinite(act.value.ms) ? act.value.ms : act.wall;
       // O3: his sentence to the command in hand: the yes or no and the reader's whole reply.
       const ms = !yes ? actMs : actMs + readerMs(reader);
-      const why = read.trace?.why ?? '', calls = read.trace?.calls ?? [];
-      const row = { id: c.id, want: c.want, gots: read.readings, runs: read.commands.length > 0, ran: read.commands.length, kinds: read.commands.map((x) => m.READ_KIND_OF[x.kind]), called: calls.length,
-        ok: read.ok, firstMs: actMs, ms, firstPrewarmed: act.ok ? act.value.prewarmed ?? null : null, why,
-        order: read.trace?.order ?? null, notHis: / is not a word he said|is a word he said/.test(why) ? why : null, ...(c.pair ? { pair: true } : {}) };
-      // A1: whether what A1 refused was right as read (a right command it refused).
-      row.readRight = c.pair ? pairRight(c.want, read.readings) : !!c.want && read.readings.length === 1 && readingRight(c.want, read.readings[0]);
+      const calls = read.trace?.calls ?? [];
+      const row = rowOf(m, c, read, { firstMs: actMs, ms, firstPrewarmed: act.ok ? act.value.prewarmed ?? null : null });
       rows[form].push(row);
       records.push({ record: 'read', set, form, id: c.id, kind: c.pair ? 'pair' : c.want ? 'command' : 'stay', ok: read.ok, ...(read.error ? { error: read.error } : {}), right: rowRight(row),
         asked: read.trace?.asked ?? [], calls, ignored: read.trace?.ignored ?? [], order: read.trace?.order ?? null,
+        // s10Z (F5k): what the read changed and the retry it asked, so the file can be read through the read again.
+        ...(read.trace?.retried ? { retried: read.trace.retried } : {}), ...(read.trace?.addKind ? { addKind: read.trace.addKind } : {}), ...(read.trace?.pageIsApp ? { pageIsApp: read.trace.pageIsApp } : {}),
+        ...(read.trace?.timerUnit ? { timerUnit: read.trace.timerUnit } : {}), ...(read.trace?.sameCommand ? { sameCommand: true } : {}),
         named: (read.trace?.named ?? []).map((n) => ({ ...n, command: unsaid(n.command) })), why: read.trace?.why ?? null, commands: read.commands.map(unsaid), tried: read.tried ?? null, firstMs: row.firstMs, ms: row.ms });
     }
     keepTrace(ctx, records, told);
@@ -291,6 +321,45 @@ async function runSet(ctx, set) {
   return { rows, ds, secs, tagged: tags.tagged };
 }
 
+/** One sentence's row, as the judge reads it, from what the read gave (shared by the probe and the answers file read back). */
+export function rowOf(m, c, read, t = {}) {
+  const why = read.trace?.why ?? '', calls = read.trace?.calls ?? [];
+  const row = { id: c.id, want: c.want, gots: read.readings, runs: read.commands.length > 0, ran: read.commands.length, kinds: read.commands.map((x) => m.READ_KIND_OF[x.kind]), called: calls.length,
+    ok: read.ok, firstMs: t.firstMs ?? NaN, ms: t.ms ?? NaN, firstPrewarmed: t.firstPrewarmed ?? null, why,
+    order: read.trace?.order ?? null, notHis: / is not a word he said|is a word he said/.test(why) ? why : null, ...(c.pair ? { pair: true } : {}) };
+  // A1: whether what A1 refused was right as read (a right command it refused).
+  row.readRight = c.pair ? pairRight(c.want, read.readings) : !!c.want && read.readings.length === 1 && readingRight(c.want, read.readings[0]);
+  return row;
+}
+/** A set's cases in the probe's order: its commands, its sentences that must not act, its pairs. Pure. */
+export const casesOf = (ds) => [...ds.commands, ...ds.stays.map((c) => ({ ...c, want: null })), ...(ds.pairs ?? []).map((c) => ({ ...c, pair: true }))];
+/** A set's choices and checks for one sentence, as the probe gives the read them (the made-up Mac). `shortcutWords`: the
+ *  tagger's words (none: the local rule). */
+export function choicesOf(m, ds, c, shortcutWords = {}) {
+  return { shortcuts: ds.shortcuts ?? [], browsers: ds.browsers ?? [], shortcutWords, today: () => new Date(...REPLAY_TODAY),
+    ...(Array.isArray(ds.apps) ? { appFound: (name) => installedApp(ds.apps, name) } : {}), timersRunning: () => c.timers ?? 0,
+    ...(Array.isArray(ds.library) ? { libraryFind: sampleLibraryFind(ds.library, m.playCandidates) } : {}) };
+}
+/* v6.8.8.8 s10Z (F5k): an answers file (`command-read.jsonl`: sentence ids and Apple's answers for the made-up sentences) read
+   back through the read's own path (commandRead.ts readCommand) with each set's choices, as the probe reads, and judged by
+   the probe's own judge (rowRight, formMetrics, missReasons). The yes or no is the answer kept; the reader's answer is the
+   calls kept, in the kept order. `order`: 'model' (the model's own order came), null (it did not), or 'kept' (as the record
+   says: 'model' when its two commands were put in the model's order). A record whose reader was asked again (C5's retry)
+   keeps only the second answer's calls: both asks are answered with them. No model is asked. */
+export async function rereadAnswers(m, records, set, ds, o = {}) {
+  const want = new Map(casesOf(ds).map((c) => [c.id, c])), rows = [];
+  for (const rec of records) {
+    if (rec?.record !== 'read' || rec.set !== set || (rec.form ?? 'simple') !== 'simple' || !want.has(rec.id)) continue;
+    const c = want.get(rec.id), yes = rec.asked?.[0]?.values ?? null;
+    const order = o.order === 'model' ? 'model' : o.order === null ? null : rec.order === 'model' ? 'model' : null;
+    const ask = async () => { if (!yes) throw Object.assign(new Error('no yes or no kept'), { code: 'not-kept' }); return { values: yes, ms: rec.asked[0].ms ?? 0 }; };
+    const askTools = async () => ({ calls: (rec.calls ?? []).map((x) => ({ name: x.name, arguments: x.arguments ?? {}, ...(x.afterAnswer ? { afterAnswer: true } : {}) })), order });
+    const read = await m.readCommand(c.text, { candidate: 'simple', ask, askTools, choices: choicesOf(m, ds, c), now: () => 0 })
+      .then((r) => ({ ok: true, ...r }), (e) => ({ ok: false, error: String(e?.code ?? e?.message ?? 'failed'), readings: [], commands: [], trace: e?.readTrace ?? null }));
+    rows.push(rowOf(m, c, read));
+  }
+  return rows;
+}
 /** One form's step on one set: its numbers from the set's measurement (run here when no earlier step of this run ran it). */
 export const runForm = (form, set = 'first') => async (ctx) => {
   if (ctx.platform !== 'darwin' && !ctx.twin) return { status: 'not-run', code: 'PLATFORM' };
@@ -348,6 +417,11 @@ export const runVerdict = async (ctx) => {
   // Gate L: the kinds live in the app, and how many of them are clean on both sets in this run (open_app and play were ruled
   // live by Ty knowing each had one false start on the held set at 7332773a).
   metrics.cmdLiveKinds = maskOfKinds(live); metrics.cmdLiveKindsClean = live.filter((k) => clean.includes(k)).length;
+  // s10Z (F5c): why each command and pair was not right, per set, from this run's rows (-1: that set was not read in this run).
+  const heldKey = `${traceFileOf(ctx)}|held`, held = RUN_SHARE.sets.has(heldKey) ? await RUN_SHARE.sets.get(heldKey) : null;
+  Object.assign(metrics, missReasons(s.rows.simple, 'cmdWhy'), missReasons(held?.rows?.simple ?? null, 'cmdHeldWhy'));
+  const said = (p) => MISS_REASONS.filter((k) => metrics[`${p}Why${k}`] > 0).map((k) => `${k} ${metrics[`${p}Why${k}`]}`).join(', ') || 'none';
+  say(ctx, `  not right, by reason: first set ${said('cmd')}; held set ${held ? said('cmdHeld') : 'not read in this run'}.`);
   say(ctx, `Command read, the clean kinds on both sets (right commands they hold on both sets): ${clean.join(', ') || 'none'} (${cleanRight(all, 'simple')}).`);
   const notClean = live.filter((k) => !clean.includes(k));
   say(ctx, `  live kinds: ${live.join(', ')}; ${notClean.length ? `not clean in this run: ${notClean.join(', ')} (Ty ruled open_app and play live knowing each had one false start on the held set)` : 'all clean in this run'}.`);

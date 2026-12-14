@@ -12,7 +12,7 @@ import { dispatchCapability, registerCapabilityExecutor, type ApprovalAnswer } f
 import { requestToolApproval } from '../../toolApproval';
 import { actionStatesFor } from '../capabilities/actionState';
 import { nativeConsentGrant, nativeInvoke } from '../nativeClient';
-import { dayOf, timesOf } from './calendarDraft';
+import { dayOf, timesOf, quotedTitle } from './calendarDraft';
 import { tidy, dueWords, draftReminder } from './reminderDraft';
 import { PERSONA_RECORD } from '../personaRecord';
 import { sayDate } from '../dateWords';
@@ -92,17 +92,17 @@ export interface ReminderDeps { dispatch?: typeof dispatchCapability; review?: t
 export async function proposeReminder(preview: ReminderPreview, ctx: { turnId?: string; sessionId?: string; signal?: AbortSignal; why?: string; actionId?: string }, deps: ReminderDeps = {}): Promise<ReminderOutcome> {
   const bind = bindOf(preview);
   const run = await (deps.dispatch ?? dispatchCapability)<MadeReminder>({ id: 'sense.reminders.create', args: bind, requestedBy: 'owner-intent', turnId: ctx.turnId, sessionId: ctx.sessionId, signal: ctx.signal,
-    why: ctx.why ?? `Make the reminder “${preview.title}” (your request)`, approve: reminderReview(preview, ctx.signal, deps.review), ...(ctx.actionId ? { actionId: ctx.actionId } : {}) });
+    why: ctx.why ?? `Make the reminder ${quotedTitle(preview.title)} (your request)`, approve: reminderReview(preview, ctx.signal, deps.review), ...(ctx.actionId ? { actionId: ctx.actionId } : {}) });
   if (run.status === 'cancelled' && ctx.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
-  if (run.status === 'duplicate') return { kind: 'not-made', why: 'duplicate', sentence: `I didn’t make it again: “${run.duplicate?.title ?? preview.title}” was already made${run.duplicate ? ` on ${sayDate(run.duplicate.at, { time: true })}` : ''}.` };
+  if (run.status === 'duplicate') return { kind: 'not-made', why: 'duplicate', sentence: `I didn’t make it again: ${quotedTitle(run.duplicate?.title ?? preview.title)} was already made${run.duplicate ? ` on ${sayDate(run.duplicate.at, { time: true })}` : ''}.` };
   if (run.status === 'declined') {
     const noAnswer = actionStatesFor(ctx.turnId ?? '').some(a => a.capabilityId === 'sense.reminders.create' && a.by === 'no answer');
-    return noAnswer ? { kind: 'not-made', why: 'no-answer', sentence: `Nothing was made: no one approved “${preview.title}” in time.` } : { kind: 'not-made', why: 'declined', sentence: `Okay, I didn’t make “${preview.title}”. Nothing was added to Reminders.` };
+    return noAnswer ? { kind: 'not-made', why: 'no-answer', sentence: `Nothing was made: no one approved ${quotedTitle(preview.title)} in time.` } : { kind: 'not-made', why: 'declined', sentence: `Okay, I didn’t make ${quotedTitle(preview.title)}. Nothing was added to Reminders.` };
   }
-  if (run.status === 'refused') return { kind: 'not-made', why: 'refused', sentence: `I didn’t make “${preview.title}”: ${run.reason}` };
-  if (run.status !== 'ran') return { kind: 'not-made', why: 'failed', sentence: `Making “${preview.title}” failed: ${run.reason} TIA Activity has the record.` };
+  if (run.status === 'refused') return { kind: 'not-made', why: 'refused', sentence: `I didn’t make ${quotedTitle(preview.title)}: ${run.reason}` };
+  if (run.status !== 'ran') return { kind: 'not-made', why: 'failed', sentence: `Making ${quotedTitle(preview.title)} failed: ${run.reason} TIA Activity has the record.` };
   const made = run.result?.value;
-  if (!made?.created) return { kind: 'not-made', why: 'unconfirmed', sentence: `Reminders didn’t confirm that “${preview.title}” was made. I can’t say it’s there; TIA Activity has the record.` };
+  if (!made?.created) return { kind: 'not-made', why: 'unconfirmed', sentence: `Reminders didn’t confirm that ${quotedTitle(preview.title)} was made. I can’t say it’s there; TIA Activity has the record.` };
   // The read back by id: verified, not found (the check ran and did not find it), or not finished within the wait.
   const done = run.pendingVerification ? await Promise.race([run.pendingVerification.then(() => true, () => true), new Promise<false>(r => setTimeout(() => r(false), deps.verifyWaitMs ?? 6000))]) : false;
   const state = actionStatesFor(ctx.turnId ?? '').find(a => a.capabilityId === 'sense.reminders.create' && a.activityId === run.activityId)?.state;
@@ -111,7 +111,7 @@ export async function proposeReminder(preview: ReminderPreview, ctx: { turnId?: 
     : state === 'failed' || (entry?.outcome === 'unverified' && /^Not found/.test(entry.outcomeReason ?? '')) ? 'not-found' : 'not-yet';
   const when = made.due ? `, due ${dueWords(made.due, made.allDay)}` : ', with no due date';
   const tail = checked === 'verified' ? ' I read it back: it’s in Reminders.' : checked === 'not-found' ? ' But when I read it back I couldn’t find it; please look. It’s in TIA Activity.' : ' I haven’t read it back yet; TIA Activity will show the check.';
-  return { kind: 'made', checked, reminder: made, sentence: `Made “${made.title || preview.title}” in ${made.list || preview.list}${when}.${tail}` };
+  return { kind: 'made', checked, reminder: made, sentence: `Made ${quotedTitle(made.title || preview.title)} in ${made.list || preview.list}${when}.${tail}` };
 }
 
 /** The list Ty named, by its name in Reminders (read from LocAI Senses; names only). Null: not found. */

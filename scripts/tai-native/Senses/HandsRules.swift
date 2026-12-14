@@ -86,7 +86,7 @@ let handsControlKinds = ["pay", "send", "delete"]
 let handsControlSafety: [String: [String]] = [
     "pay": ["pay", "buy", "purchase", "checkout", "check out", "place order", "order now", "subscribe", "donate", "book now"],
     "send": ["send", "reply", "forward", "post", "publish", "share", "submit"],
-    "delete": ["delete", "remove", "erase", "trash", "discard", "wipe", "uninstall", "revert", "dont save", "empty", "clear"],
+    "delete": ["delete", "remove", "erase", "trash", "discard", "wipe", "uninstall", "revert", "dont save", "empty", "clear", "replace", "overwrite", "reset", "sign out", "log out"],
 ]
 /// s10 (H2): at most this many controls are named back when a name matches none or more than one.
 let handsPressNamesMax = 5
@@ -139,6 +139,22 @@ func handsPressConsent(category: String?, pressing: String, windowSensitive: Boo
     if category == "pay" { return "not-offered" }
     if category == "send" || category == "delete" { return "card" }
     return pressing == "free" ? "free" : "ask"
+}
+/// s10Z (F2): a place she may put the cursor herself when nothing usable has the focus: a text area or a text field (not a
+/// search field: that is for searching, not for his text; never a secure one or one whose names make it sensitive), enabled,
+/// offering Accessibility's own insertion at its selection. Pure (hands-acts.mjs handsTypingPlace, held equal).
+let handsTypingPlaceRoles = ["AXTextArea", "AXTextField"]
+let handsTypingPlaceSubrolesLeftOut = ["AXSearchField", "AXSecureTextField"]
+func handsTypingPlace(role: String, subrole: String, identity: String, enabled: Bool, insertable: Bool) -> Bool {
+    guard handsTypingPlaceRoles.contains(role), !handsTypingPlaceSubrolesLeftOut.contains(subrole), enabled, insertable else { return false }
+    return !handsSensitiveIdentity(identity + " " + subrole)
+}
+/// s10Z (F2): at most this many places are counted in one window (her line says "more than" past it).
+let handsTypingPlacesMax = 9
+/// s10Z (F2): her line when the window holds more than one place to type: how many, and that he picks one.
+func handsPlacesLine(count: Int, app: String) -> String {
+    let n = count > handsTypingPlacesMax ? "more than \(handsTypingPlacesMax)" : "\(count)"
+    return "I found \(n) places to type in the \(app) window. Click the one you want, then ask again. Nothing was typed."
 }
 /// H2.2: at most this many characters go in at one step (one Accessibility insertion at the selection).
 let handsTypeStepMaxChars = 2000

@@ -15,7 +15,7 @@ import { dispatchCapability, type ApprovalAnswer } from '../capabilities/dispatc
 import { requestToolApproval } from '../../toolApproval';
 import { actionStatesFor } from '../capabilities/actionState';
 import { previewEvent, type CalendarPreview, type CreatedEvent } from './calendar';
-import { calendarModifyRequest, draftCalendarEvent } from './calendarDraft';
+import { calendarModifyRequest, draftCalendarEvent, quotedTitle } from './calendarDraft';
 import { PERSONA_RECORD } from '../personaRecord';
 import { sayDate, sayDateRange } from '../dateWords';
 
@@ -52,7 +52,7 @@ async function create(preview: CalendarPreview, context: TaiResponderContext, du
   const key = context.sessionId ?? '';
   if (run.status === 'cancelled' && context.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
   const span = sayDateRange(preview.start, preview.end, { time: true });   // v6.8.8.8 s7 Gate S: dateWords.ts
-  if (run.status === 'duplicate') { again.set(key, { preview, expiresAt: Date.now() + AGAIN_MS }); return line(`I didn’t add it again: you already have “${run.duplicate?.title ?? preview.title}” from ${run.duplicate ? sayDate(run.duplicate.at, { time: true }) : 'earlier'}. Say “add it again” if you want a second one.`, 'Calendar create stopped by the duplicate guard.'); }
+  if (run.status === 'duplicate') { again.set(key, { preview, expiresAt: Date.now() + AGAIN_MS }); return line(`I didn’t add it again: you already have ${quotedTitle(run.duplicate?.title ?? preview.title)} from ${run.duplicate ? sayDate(run.duplicate.at, { time: true }) : 'earlier'}. Say “add it again” if you want a second one.`, 'Calendar create stopped by the duplicate guard.'); }
   if (run.status === 'declined') {
     const noAnswer = actionStatesFor(context.currentTurnId ?? '').some(a => a.capabilityId === 'sense.calendar.create' && a.by === 'no answer');
     return line(noAnswer ? `Nothing was added: no one approved “${preview.title}” in time.` : `Okay, I didn’t add “${preview.title}”. Nothing was written to your calendar.`, 'Calendar create declined.');
