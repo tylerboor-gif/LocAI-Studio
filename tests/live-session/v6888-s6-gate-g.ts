@@ -23,7 +23,7 @@ import type { MacCommand } from '../../src/utils/tai/mac/macCommand';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { decideSchemaProblem } from '../../scripts/tai-native/apple-decide-kinds.mjs';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
-import { resetCommandKindsForTests } from '../../src/utils/tai/router/commandRead';
+import { resetCommandKindsForTests, COMMAND_READ_BOUND_MS } from '../../src/utils/tai/router/commandRead';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 type Values = Record<string, unknown>;
@@ -271,9 +271,11 @@ await provesAsync({ ...C, id: 'v6888.s6.askToolsBy_opens_one_session_answers_eac
   const s = scriptedInvoke({ chunks: [{ type: 'text', text: 'ignored' }, toolCall('timer', { action: 'set', amount: '30', unit: 'seconds' }, 'c-1'), null, 'junk', toolCall('open', '{"which":"app","target":"Notes"}', 'c-2')], text: 'done' });
   const ids = ['cmd-test-session']; const r = await askToolsBy('A made-up sentence.', s.invoke, { now: clock(), id: () => ids[0]! })('Made-up instructions.', TOOLS);
   assert.deepEqual(s.log.map(l => l.op), ['open', 'respond', 'toolResult', 'toolResult', 'close'], 'open, the reply, each call answered, close');
-  const open = s.of('open')[0]!; assert.equal(open.args.sessionId, 'cmd-test-session'); assert.equal(open.args.instructions, 'Made-up instructions.'); assert.equal(open.args.toolDeadlineMs, 3000); assert.ok(!('toolMode' in open.args), 'no mode is asked for (Gate L: the required reader is gone)'); assert.equal(open.deadlineMs, 15000);
+  const open = s.of('open')[0]!; assert.equal(open.args.sessionId, 'cmd-test-session'); assert.equal(open.args.instructions, 'Made-up instructions.'); assert.equal(open.args.toolDeadlineMs, 3000); assert.ok(!('toolMode' in open.args), 'no mode is asked for (Gate L: the required reader is gone)'); // v6.8.8.9 s1 (rule 19): the open deadline is what is left of COMMAND_READ_BOUND_MS at that moment; the made-up clock moved 7 ms (one reading) since the session began
+  assert.equal(open.deadlineMs, COMMAND_READ_BOUND_MS - 7);
   assert.deepEqual(open.args.tools, TOOLS, 'the tools are sent as they are'); (open.args.tools as typeof TOOLS)[0]!.fields[0]!.choices?.push('mutated'); assert.ok(!TOOLS[0]!.fields[0]!.choices?.includes('mutated'), 'a copy: the session cannot change the app\'s tool list');
-  const respond = s.of('respond')[0]!; assert.deepEqual(respond.args, { sessionId: 'cmd-test-session', prompt: 'A made-up sentence.', stream: true, temperature: 0, maxTokens: 256 }); assert.equal(respond.deadlineMs, 20000);
+  const respond = s.of('respond')[0]!; assert.deepEqual(respond.args, { sessionId: 'cmd-test-session', prompt: 'A made-up sentence.', stream: true, temperature: 0, maxTokens: 256 }); // v6.8.8.9 s1 (rule 19): the reply's deadline is what is left of COMMAND_READ_BOUND_MS, taken once before the reply begins (two clock readings of 7 ms after the session began)
+  assert.equal(respond.deadlineMs, COMMAND_READ_BOUND_MS - 14);
   assert.deepEqual(s.of('toolResult').map(l => l.args), [{ sessionId: 'cmd-test-session', callId: 'c-1', result: 'Noted.' }, { sessionId: 'cmd-test-session', callId: 'c-2', result: 'Noted.' }], 'each call answered "Noted.", nothing run here'); assert.ok(s.of('toolResult').every(l => l.deadlineMs === 5000));
   assert.deepEqual(s.of('close')[0]!.args, { sessionId: 'cmd-test-session' }); assert.equal(s.of('close')[0]!.deadlineMs, 5000);
   assert.deepEqual(r.calls.map(c => c.name), ['timer', 'open'], 'only tool calls, in order; text, null and junk chunks are not calls'); assert.deepEqual(r.calls[0]!.arguments, { action: 'set', amount: '30', unit: 'seconds' }); assert.deepEqual(r.calls[0]!.raw, { action: 'set', amount: '30', unit: 'seconds' });
@@ -294,7 +296,8 @@ await provesAsync({ ...C, id: 'v6888.s6.askToolsBy_keeps_each_calls_arguments_ti
   assert.deepEqual(r.calls.map(c => [c.name, c.arguments, c.raw]), [['a', {}, 'not json'], ['b', {}, ['x']], ['c', {}, null], ['', { k: 1 }, { k: 1 }], ['d', {}, '[1]'], ['e', {}, 'null']], 'a call whose arguments cannot be used is a call with none, and raw keeps what it was');
   assert.deepEqual(s.of('toolResult').map(l => l.args.callId), ['c-a', 'call-b', 'call-c', '', 'call-d', 'call-e'], 'a call with no id is answered with an empty one');
   // atMs: from the reply's start; the made-up clock moves 7 ms for each reading of it
-  const t = scriptedInvoke({ chunks: [toolCall('a', {}), toolCall('b', {})] }); const tr = await askToolsBy('x', t.invoke, { now: clock(), id: () => 's' })('i', TOOLS); assert.deepEqual(tr.calls.map(c => c.atMs), [7, 14], 'when each arrived after the reply began'); assert.equal(tr.ms, 28, 'the whole session, from its start');
+  const t = scriptedInvoke({ chunks: [toolCall('a', {}), toolCall('b', {})] }); const tr = await askToolsBy('x', t.invoke, { now: clock(), id: () => 's' })('i', TOOLS); assert.deepEqual(tr.calls.map(c => c.atMs), [7, 14], 'when each arrived after the reply began'); // v6.8.8.9 s1 (rule 19): two more clock readings (the open's deadline and the reply's) happen before the reply begins, so the session is 28 + 2 * 7 ms
+  assert.equal(tr.ms, 28 + 2 * 7, 'the whole session, from its start');
   // afterAnswer: a second call that arrives before the first is answered, and one that arrives after
   const early = scriptedInvoke({ chunks: [toolCall('a', {}), toolCall('b', {})], slowToolResult: true }); const ep = askToolsBy('x', early.invoke, { now: clock(), id: () => 's' })('i', TOOLS);
   await new Promise<void>(r => setTimeout(r, 0)); early.release(); const er = await ep; assert.deepEqual(er.calls.map(c => c.afterAnswer), [false, false], 'a second call in the first batch comes before the first is answered');
