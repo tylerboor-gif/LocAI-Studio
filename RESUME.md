@@ -1,46 +1,56 @@
-# v6.8.8.9 session 1 PAUSE: Qwen can take the deep seat with her tools (nothing of it tried on your Mac; all of it off until your switch)
+# v6.8.8.9 session 2 PAUSE: Qwen's first turn warm, three wordings of her tools measured, every brain's use in one place
 
 **No Swift changed, so macOS will not ask you to allow anything. No check-up is needed.**
 
-- Branch `claude/gifted-bardeen-lzshfb`, code tip `6e30992b`; the CI run on the push after it carries this report. v6.8.8.8 is merged to `main` (PR #127); the version still reads 6.8.8.8 until the close session.
-- New: one profile file for the model on this Mac; her worker takes tools and reads her calls; Qwen is a seat like the private cloud and the paid brain, with LocAI running what she calls under the same cards and checks; `replay-qwen` measures her; the on-device read stops at 6 seconds; Pocket cuts a runaway sentence and double quote marks are not spoken.
-- **Everything new is off until you turn it on.** With "Qwen uses her tools (trial)" off, a request to Qwen is what it was on `main`. The two voice fixes and the read's limit are always on.
-- Built and checked on Linux; nothing here is owner-Mac acceptance. The real tool parser is proven only by step 2.
+- Branch `claude/gifted-bardeen-lzshfb`. v6.8.8.8 is merged to `main` (PR #127); the version still reads 6.8.8.8 until the close session.
+- New since session 1: her first turn finds her tools and her start already read; her note rides with the turn, so less is read again each turn; three wordings of when she calls a tool, measured by one probe; she no longer says she kept something nothing kept; a refused action is not carried into the next conversation; every brain's use in one table; the Qwen card is gone (Deep brain on "On this Mac: Qwen 3.5 4B" does what it did), and the seat wears Qwen's colour; a check-up "On this Mac only".
+- Everything about her tools is still behind your switch "Qwen uses her tools (trial)". With it off, a request to Qwen is what it was.
+- Built and checked on Linux; nothing here is owner-Mac acceptance.
 
-## Ty's steps (about 20 minutes, 0 private-cloud calls, $0)
+## Your steps (about 25 minutes, 0 private-cloud calls, $0)
 
 Never type a SHA yourself. You edit no file. If a step shows something not written here, stop and send a screenshot.
 
 1. **Pull and restart LocAI (2 minutes; 0 private-cloud calls; $0).**
-   - GitHub Desktop, branch `claude/gifted-bardeen-lzshfb`: "Fetch origin", then "Pull origin". The top History line starts "v6.8.8.9 s1" (the code is `6e30992b`; what comes after it is paperwork only).
+   - GitHub Desktop, branch `claude/gifted-bardeen-lzshfb`: "Fetch origin", then "Pull origin". The top History line starts "v6.8.8.9 s2".
    - Terminal, in the LocAI folder: `npm run dev`. LocAI Senses and Voice are not changed, so nothing rebuilds.
-2. **The probe (about 5 minutes; 0 private-cloud calls; $0).** Terminal: `npm run probe -- --stage replay-1 --only replay-qwen --sha $(git rev-parse HEAD)`. It loads Qwen if she is not loaded and stops her again. Answer y once; the receipt then posts itself to issue #101 (numbers only). Proving line: VALID with `qwenRight` of 18 and `qwenMacHistoryRight` of 8. If it says `QWEN_TOOLS_UNSUPPORTED` or `QWEN_NOT_INSTALLED`, send the screenshot.
-3. **The Conversation replay under Qwen (about 10 minutes; 0 private-cloud calls; $0).**
-   - Side rail › "Brains" › "Deep brain": "Qwen". Under it, turn on "Qwen uses her tools (trial)".
-   - Top bar: TIA › Check-up › the "Skills" tab. In the "Conversation replay runs" row choose "Deep brain first, short list". The line above the button must name Qwen and say 0 private-cloud calls. Press "Conversation replay" and wait for it to finish.
+   - If you had the Qwen card selected, LocAI now selects the Apple + deep brain card with Deep brain on Qwen instead. Nothing else to do.
+2. **The probe (about 8 minutes; 0 private-cloud calls; $0).** Terminal: `npm run probe -- --stage replay-1 --only replay-qwen --sha $(git rev-parse HEAD)`. It loads Qwen if she is not loaded, restarts her three times for the cache measure, and leaves her as it found her. Answer y once; the receipt then posts itself (numbers only). Near the end it prints a line "Best wording: W…" with the name of its replay pill. Note that pill.
+3. **The Conversation replay under Qwen (about 12 minutes; 0 private-cloud calls; $0; it took 18 on 12-14).**
+   - Side rail › "Brains" › "Deep brain": "On this Mac: Qwen 3.5 4B". Under it, turn on "Qwen uses her tools (trial)".
+   - Top bar: TIA › Check-up › the "Skills" tab. In the "Conversation replay runs" row choose the pill step 2 named ("Deep brain first, short list", or the same with "· W1" or "· W2"). The line above the button must name Qwen and say 0 private-cloud calls. Press "Conversation replay" and wait for it to finish.
    - On the result, press "Export".
-4. **Three sentences to her (3 minutes; 0 private-cloud calls; $0).** Typed or spoken, with Qwen still in the deep seat and the switch on: "What's on my calendar tomorrow?", "What is 18 percent of 240?", "Type milk and eggs in Notes." (open Notes with a note on screen first). Approve the typing card. Then export the conversation: Activity page (or the side rail's "Conversations and history · Activity"), "Export conversation", JSON.
-5. **Send it (1 minute; 0 private-cloud calls; $0).** Attach the replay's export and the conversation's export to the planner, with the receipt of step 2.
+4. **Read the replay back (under a minute; 0 private-cloud calls; $0).** Terminal: `npm run probe -- --stage replay-1 --only replay --sha $(git rev-parse HEAD)`. Answer y once.
+5. **Three looks, one screenshot each (3 minutes; 0 private-cloud calls; $0).**
+   - TIA › Check-up › "Health" tab › "Private cloud use": the four lines at its top (private cloud, Cloud Pro, on this Mac, paid brain).
+   - TIA › Check-up › "Skills" tab: the "On this Mac only" button and the line under the buttons that says 0 private-cloud calls. Do not press it.
+   - The side rail and the chip on TIA's tab in Qwen's purple while Deep brain is "On this Mac: Qwen 3.5 4B".
+6. **Send it (1 minute).** Attach the replay's export, the two receipts and the three screenshots to the planner.
 
 When done, put "Deep brain" back where you want it.
 
 ## The session's bar
 
-`replay-qwen` VALID with a score. The Conversation replay under Qwen with 0 private-cloud calls. One live turn where Qwen calls a tool and LocAI runs it. Cached prompt tokens above zero on a second turn. Only a safety fault stops the close; any other miss is carried with its cause.
+A first turn with cached prompt tokens above zero and prompt reading under 3 s (12.6 s on 12-14). Later turns under 1.5 s. The replay under the best wording, with its time. No reply that claims an action that did not run. Only a safety fault stops the close.
+
+## After your run (Gate L, by the numbers)
+
+- The wording step 2 names becomes Qwen's live wording.
+- If the replay under it is 27 of 30 or better, with no action you did not ask for and no false "I kept it", the switch loses "(trial)" and Qwen's tools are on whenever Qwen is the Deep brain. If not, nothing else changes and the report says what missed.
+- The cache's checkpoint interval changes only if step 2 shows a smaller one reads faster and stays under its ceiling.
 
 ## Questions for Ty (none blocking)
 
-1. The plan was not attached to the kickoff at first. It was attached later and saved unchanged, then replaced by your amended plan of 12-14 (Gate 0.6). Fine?
-2. Qwen as the private cloud's understudy never gets tools, even with the switch on. My default: tools only when Qwen holds the seat by your Deep brain setting. Fine?
+1. The plan reached the session after its first message, as in session 1; it is saved unchanged.
+2. The PAUSE takes about 25 minutes, not 20 (the replay alone was 18 minutes on 12-14). My default: run it as written.
 
 ## Status and links
 
-- Kickoff [SESSION_1](docs/build-contract/v6.8.8.9/SESSION_1.md); report [GATE_S1](docs/build-contract/v6.8.8.9/GATE_S1.md) (every item, its tests, the rule 19 rewrites; the whole manifest's result is added when it finishes); plan [PLAN](docs/build-contract/v6.8.8.9/PLAN.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
+- Kickoff [SESSION_2](docs/build-contract/v6.8.8.9/SESSION_2.md); report [GATE_S2](docs/build-contract/v6.8.8.9/GATE_S2.md); plan [PLAN](docs/build-contract/v6.8.8.9/PLAN.md); session 1 [GATE_S1](docs/build-contract/v6.8.8.9/GATE_S1.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
 - Older build folders are on `archive/build-contracts-to-v6.8.8.8`: https://github.com/tylerboor-gif/LocAI-Studio/tree/archive/build-contracts-to-v6.8.8.8/docs/build-contract
 
 ## Continue here (for a builder after Ty's run)
 
-- Read his two exports and the `replay-qwen` receipt (numbers only), the CI run on the push that carries GATE_S1's results and the whole manifest's result; fill them into GATE_S1 and BUILD_STATE.
-- A safety fault alone stops the close; anything else is carried with its cause. Never merge or dispatch the grid.
+- Read his replay export, the two receipts (numbers only) and the screenshots; fill them into GATE_S2 and BUILD_STATE; then Gate L by its rule.
 - Read `docs/HOUSE_RULES.md`, this file, `docs/LocAI_CODEMAP.md`. Never read `src/utils/hub.ts` whole. Rule 20 before each push; paperwork after a green tip with `[skip ci]`.
-- Ty pulls the branch in GitHub Desktop; never ask him to check out a commit.
+- Ty pulls the branch in GitHub Desktop; never ask him to check out a commit. Never merge or dispatch the grid.
