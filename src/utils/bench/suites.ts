@@ -668,6 +668,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6889-s3-pinned-order.ts',
   // v6.8.8.9 s3 Gate 0: W1 is the local seat's live wording (the private cloud and the paid brain stay W0); a silent Conversation replay runs the real voice adapter with no speak command and no acknowledgment, the reply ends text-only with its route's `silent`, the judge counts it as heard, the run line and row say silent or spoken
   'tests/live-session/v6889-s3-gate-0.ts',
+  // v6.8.8.9 s3 Gate D4 mounted: the document card (the file's name and line, Preview and Hide preview, Reveal in Finder posting the path, no card for a document that did not write)
+  'tests/mounted-ui/v6889-s3-gate-d4-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
