@@ -102,9 +102,9 @@ proves({ ...C, id: 'v6888.s3.a0.the_row_marks_what_the_run_held_as_she_is_on_the
 
 proves({ ...C, id: 'v6888.s3.a0.the_run_line_reads_the_arrangement_and_its_calls', sourceRef: 'telemetry/replay.ts replayRunLine' }, () => {
   const seat = { brain: 'pcc' as const, name: "Apple's private cloud", model: null, usdEach: null };
-  assert.equal(replayRunLine('as-is', seat), `This run: Apple's private cloud · As she is · about ${REPLAY_TURNS.length} private-cloud calls`);
-  assert.equal(replayRunLine('on-device-first', seat), `This run: Apple's private cloud · On-device decision first · about ${Math.round(REPLAY_TURNS.length * 0.85)} private-cloud calls`);
-  assert.equal(replayRunLine('deep-first', seat), `This run: Apple's private cloud · Deep brain first, with tools · about ${REPLAY_TURNS.length} private-cloud calls`);
+  assert.equal(replayRunLine('as-is', seat), `This run: Apple's private cloud · As she is · silent · about ${REPLAY_TURNS.length} private-cloud calls`);
+  assert.equal(replayRunLine('on-device-first', seat), `This run: Apple's private cloud · On-device decision first · silent · about ${Math.round(REPLAY_TURNS.length * 0.85)} private-cloud calls`);
+  assert.equal(replayRunLine('deep-first', seat), `This run: Apple's private cloud · Deep brain first, with tools · silent · about ${REPLAY_TURNS.length} private-cloud calls`);
 });
 
 /* ── a run, with stub deps ── */

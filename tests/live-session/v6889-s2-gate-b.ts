@@ -7,7 +7,7 @@
 //   the persona line in the turn's own message; the system message is byte-identical across the three, as is everything in the request but the
 //   tools and the rule; the first warm read carries the wording's tools. The private cloud's body (transport pcc) and the paid brain's (transport
 //   paid) are byte-identical whatever wording a run sets, and as with no run at all. toolWordingNow: W0 always for the private cloud and the paid
-//   brain, the run's wording or LIVE_TOOL_WORDING for the local seat; LIVE_TOOL_WORDING is W0 for all three. No sentence of the replay's script
+//   brain, the run's wording or LIVE_TOOL_WORDING for the local seat; LIVE_TOOL_WORDING is W0 for the private cloud and the paid brain (the local seat's moved to W1 in v6.8.8.9 s3). No sentence of the replay's script
 //   is in any wording of the descriptions, the rules or the persona line.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
@@ -175,11 +175,12 @@ await provesAsync({ ...C, id: 'v6889.s2.b1.the_paid_brains_body_is_byte_identica
 /* ───────────────────────── which wording a seat is given ───────────────────────── */
 proves({ ...C, id: 'v6889.s2.b1.toolWordingNow_is_w0_for_the_private_cloud_and_the_paid_brain_always_and_the_local_seats_is_the_runs_or_the_live_table', sourceRef: 'router/intents.ts toolWordingNow, LIVE_TOOL_WORDING, setArrangementForRun' }, () => {
   setArrangementForRun(null);
-  assert.deepEqual({ ...LIVE_TOOL_WORDING }, { pcc: 'W0', paid: 'W0', local: 'W0' }, 'every seat is on today\'s wording until Gate L chooses');
-  for (const b of ['pcc', 'paid', 'local'] as const) assert.equal(toolWordingNow(b), 'W0', `${b}: no run`);
+  // v6.8.8.9 s3 (0.1): the local seat's live wording is W1 (pinned in v6889-s3-gate-0.ts); here it is read from the table.
+  assert.equal(LIVE_TOOL_WORDING.pcc, 'W0'); assert.equal(LIVE_TOOL_WORDING.paid, 'W0'); assert.ok(WORDINGS.includes(LIVE_TOOL_WORDING.local), 'the local seat\'s live wording is one of the three');
+  for (const b of ['pcc', 'paid', 'local'] as const) assert.equal(toolWordingNow(b), LIVE_TOOL_WORDING[b], `${b}: no run`);
   for (const w of WORDINGS) { run(w); assert.equal(toolWordingNow('local'), w, `local: the run's ${w}`); assert.equal(toolWordingNow('pcc'), 'W0', `pcc: W0 under a run of ${w}`); assert.equal(toolWordingNow('paid'), 'W0', `paid: W0 under a run of ${w}`); }
   setArrangementForRun({ arrangement: 'deep-first', deepTools: true, toolList: 'short' }); assert.equal(toolWordingNow('local'), LIVE_TOOL_WORDING.local, 'a run that sets no wording: the live one');
-  setArrangementForRun(null); assert.equal(toolWordingNow('local'), 'W0', 'the run is cleared');
+  setArrangementForRun(null); assert.equal(toolWordingNow('local'), LIVE_TOOL_WORDING.local, 'the run is cleared');
 });
 
 /* ───────────────────────── no sentence of the replay is in any wording ───────────────────────── */

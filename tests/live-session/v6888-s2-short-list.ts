@@ -187,8 +187,8 @@ proves({ ...C, id: 'v6888.s2.p3.the_run_line_names_the_arrangement_and_every_sen
   const seat = { brain: 'pcc' as const, name: "Apple's private cloud", model: null, usdEach: null };
   const line = replayRunLine('on-device-first', seat);
   assert.ok(line.startsWith("This run: Apple's private cloud · On-device decision first"), line);
-  assert.equal(line, `This run: Apple's private cloud · On-device decision first · about ${replayCalls('on-device-first', seat)} private-cloud calls`); assert.equal(replayCalls('on-device-first', seat), Math.round(REPLAY_TURNS.length * 0.85), 'the older arrangement: Apple answers some sentences alone');
-  assert.equal(replayRunLine('as-is', seat), `This run: Apple's private cloud · As she is · about ${REPLAY_TURNS.length} private-cloud calls`, 'As she is: deep brain first asks every sentence');
+  assert.equal(line, `This run: Apple's private cloud · On-device decision first · silent · about ${replayCalls('on-device-first', seat)} private-cloud calls`); assert.equal(replayCalls('on-device-first', seat), Math.round(REPLAY_TURNS.length * 0.85), 'the older arrangement: Apple answers some sentences alone');
+  assert.equal(replayRunLine('as-is', seat), `This run: Apple's private cloud · As she is · silent · about ${REPLAY_TURNS.length} private-cloud calls`, 'As she is: deep brain first asks every sentence');
   const paid = { brain: 'paid' as const, name: 'Made Up Model', model: 'x', usdEach: 0.01 };
   assert.equal(replayRunLine('on-device-first', paid), replayRunLine('as-is', paid), 'a paid model\'s line for a pill it is not offered is "As she is"');
   const p = { state: 'finished' as const, done: 3, total: 3 };

@@ -28,7 +28,8 @@ import { deepSeatNow, deepToolsOn, turnArrangement, deepToolList, LOCAL_TRIAL, L
 import { deepFirstReadyOf } from '../../src/utils/tai/host';
 import { setPaidChoice, resetPaidChoiceForTests } from '../../src/utils/tai/brains/paidChoice';
 import { createQwenResponder } from '../../src/utils/tai/qwenResponder';
-import { turnToolsFor, TURN_TOOLS_RULE } from '../../src/utils/tai/turn/tools';
+import { turnToolsFor, wordedTools, toolRuleFor, TURN_TOOLS_RULE } from '../../src/utils/tai/turn/tools';
+import { LIVE_TOOL_WORDING } from '../../src/utils/tai/router/intents';
 import { calculatedLine, NOT_CALCULATED_LINE, type DeepToolDeps } from '../../src/utils/tai/turn/deepTools';
 import { rangeOfDays } from '../../src/utils/tai/senses/hostFirst';
 import { typeInApp, TYPING_REVIEW_TOOL, setTypingChoice, resetAppHandsForTests } from '../../src/utils/tai/hands/appHands';
@@ -119,8 +120,8 @@ await provesAsync({ ...C, id: 'v6889.s1.c5.with_the_switch_on_and_qwen_chosen_th
   assert.equal(r.gens.length, 1, 'one request to the worker'); assert.ok(r.urls.every(u => u.startsWith('/launcher/tai/local/')), `only the local worker's routes were asked: ${[...new Set(r.urls)].join(', ')}`);
   assert.equal(r.pccCalls, 0, 'the private cloud was not asked');
   const b = r.gens[0]!;
-  assert.deepEqual(namesOf(b), SHORT, 'the body carries `tools`: the short list, by name, in order'); assert.deepEqual(b.tools, turnToolsFor('short', { screen: true }), 'the list is the short list itself');
-  assert.ok(lastUser(b).includes(TURN_TOOLS_RULE), 'the final message carries the rule line'); assert.match(lastUser(b), /Ty asks: Tell me something\.$/);
+  assert.deepEqual(namesOf(b), SHORT, 'the body carries `tools`: the short list, by name, in order'); assert.deepEqual(b.tools, wordedTools(turnToolsFor('short', { screen: true }), LIVE_TOOL_WORDING.local), 'the list is the short list itself, in the local seat\'s live wording (v6.8.8.9 s3: W1)');
+  assert.ok(lastUser(b).includes(toolRuleFor(LIVE_TOOL_WORDING.local)), 'the final message carries the rule line of the live wording'); assert.match(lastUser(b), /Ty asks: Tell me something\.$/);
   assert.equal(r.out, 'Pixelburg, as I said.');
   const route = r.routes.find(x => x.deepBrain)!; assert.equal(route.deepBrain, 'qwen'); assert.equal(deepToolRoute(r), undefined, 'she called nothing: no deepTool');
 });

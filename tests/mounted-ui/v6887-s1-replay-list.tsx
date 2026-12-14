@@ -8,6 +8,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { InsightsSkills } from '../../src/components/insights/InsightsSkills';
 import { ReplayResults, replayStateLine } from '../../src/components/insights/ConversationReplay';
+import { replayLine } from '../../src/utils/tai/telemetry/replay';
 import type { InsightsTabProps } from '../../src/components/insights/types';
 import { setPccAccountTransportForTests, resetPccAccountForTests } from '../../src/utils/tai/brains/pccAccount';
 import { setInsightsTransportForTests, type InsightsSummary } from '../../src/utils/tai/insights/client';
@@ -66,7 +67,9 @@ await provesAsync({ ...C, id: 'v6887.s1.replay.results_stat_and_each_sentence_po
 });
 
 await provesAsync({ ...C, id: 'v6887.s1.replay.state_line_words', sourceRef: 'src/components/insights/ConversationReplay.tsx replayStateLine' }, async () => {
-  assert.equal(replayStateLine(null, false), 'Conversation replay: about 8 minutes · she speaks each answer.', 'idle line says what a run costs');
+  // v6.8.8.9 s3 (0.2): a replay is silent by default; its line is read from the code (replayLine), the spoken run's line is as it was.
+  assert.equal(replayStateLine(null, false), `Conversation replay: ${replayLine(true)}.`, 'idle line says what a run costs (silent by default)');
+  assert.equal(replayStateLine(null, false, false), 'Conversation replay: about 8 minutes · she speaks each answer.', 'a spoken run says what it costs');
   assert.match(replayStateLine(null, true), /starting/i, 'pressed but no progress yet reads as starting');
   assert.match(replayStateLine({ done: 2, total: 24, state: 'running', part: 'replay' }, true), /sentence 3 of 24/, 'running reads the sentence now being said');
   assert.match(replayStateLine({ done: 24, total: 24, state: 'finished', part: 'replay', elapsedMs: 300_000 }, false), /done: 24 of 24 sentences said\. It took 5\.0 minutes\./, 'finished says how many and how long');
@@ -101,7 +104,7 @@ await provesAsync({ ...C, id: 'v6887.s1.replay.button_in_checkup_row_and_idle_li
     assert.equal((btn!.textContent ?? '').trim(), 'Conversation replay', 'the button says what it is');
     assert.equal(btn!.closest('[data-sk-check-row]'), q(m.host, '[data-sk-check-row="replay"]'), 'it sits in the replay\'s own row (v6.8.8.7 s4 M1; it was in the quick check-up\'s button row)');
     assert.equal((btn as HTMLButtonElement).disabled, false, 'it is ready while nothing else runs');
-    assert.equal(q(m.host, '[data-sk-replay-state]')?.textContent, 'Conversation replay: about 8 minutes · she speaks each answer.', 'the idle line is shown');
+    assert.equal(q(m.host, '[data-sk-replay-state]')?.textContent, `Conversation replay: ${replayLine(true)}.`, 'the idle line is shown (silent by default, v6.8.8.9 s3)');
     assert.equal(q(m.host, '[data-sk-replay-result]'), null, 'no result before a run');
   } finally { await m.unmount(); }
 });

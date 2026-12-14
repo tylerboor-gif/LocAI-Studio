@@ -64,7 +64,7 @@ await provesAsync({ ...C, id: 'v6888.s1.b4.the_line_sits_last_above_the_button_r
   try {
     const row = q(m.host, '[data-sk-check-row="replay"]')!, block = q(row, '[data-sk-replay-arrangement]')!, line = q(row, '[data-sk-replay-this-run]')!;
     assert.equal(qa(row, '[data-sk-replay-this-run]').length, 1, 'one line'); assert.equal(line.getAttribute('data-sk-replay-this-run'), 'next'); assert.equal(line.tagName, 'P'); assert.ok(line.classList.contains('sk-replay-this-run'));
-    const words = `This run: Apple's private cloud · As she is · about ${replayCalls('as-is', replaySeat())} private-cloud calls`;
+    const words = `This run: Apple's private cloud · As she is · silent · about ${replayCalls('as-is', replaySeat())} private-cloud calls`;
     assert.equal(line.textContent, words, 'the brain first, then how, then what it will spend');
     // position: the last thing in the pill block, and that block is directly followed by the button row
     assert.equal(block.lastElementChild, line, 'last in its block'); assert.equal(line.parentElement, block);
@@ -75,7 +75,7 @@ await provesAsync({ ...C, id: 'v6888.s1.b4.the_line_sits_last_above_the_button_r
     assert.equal(q(row, '[data-sk-replay-arrangement]')!.getAttribute('data-sk-replay-seat'), 'pcc');
     // choosing the other arrangement changes the line
     await click(q(row, '[data-segment="deep-first"]'));
-    assert.equal(q(row, '[data-sk-replay-this-run]')!.textContent, `This run: Apple's private cloud · Deep brain first, with tools · about ${REPLAY_TURNS.length} private-cloud calls`);
+    assert.equal(q(row, '[data-sk-replay-this-run]')!.textContent, `This run: Apple's private cloud · Deep brain first, with tools · silent · about ${REPLAY_TURNS.length} private-cloud calls`);
     assert.equal(qa(row, '[data-sk-replay-this-run]').length, 1);
   } finally { await m.unmount(); clean(); }
 });
@@ -91,9 +91,9 @@ await provesAsync({ ...C, id: 'v6888.s1.b4.its_provider_is_hybrid_for_the_privat
       assert.equal(q(m.host, '[data-sk-replay-arrangement]')!.getAttribute('data-sk-replay-seat'), model ? 'paid' : 'pcc');
       assert.equal(line.textContent, replayRunLine('as-is', seat), `${what}: the words are replayRunLine's`);
       if (model) {
-        const label = paidModelOf(model)!.label; assert.match(line.textContent!, new RegExp(`^This run: ${label.replace('.', '\\.')} · As she is · about \\$\\d+\\.\\d\\d$`), 'a paid model: its name and dollars, no calls');
+        const label = paidModelOf(model)!.label; assert.match(line.textContent!, new RegExp(`^This run: ${label.replace('.', '\\.')} · As she is · silent · about \\$\\d+\\.\\d\\d$`), 'a paid model: its name and dollars, no calls');
         assert.equal(replayCalls('as-is', seat), REPLAY_TURNS.length, 'a seat whose arrangement is deep brain first asks every sentence even "As she is"');
-        assert.equal(line.textContent, `This run: ${label} · As she is · about $${(seat.usdEach! * REPLAY_TURNS.length).toFixed(2)}`, 'the dollars are every sentence\'s');
+        assert.equal(line.textContent, `This run: ${label} · As she is · silent · about $${(seat.usdEach! * REPLAY_TURNS.length).toFixed(2)}`, 'the dollars are every sentence\'s');
       } else {
         assert.equal(replayCalls('as-is', seat), REPLAY_TURNS.length, 'the private cloud as she is asks every sentence too (v6.8.8.8 s3 A0: live on deep brain first)');
         assert.ok(replayCalls('on-device-first', seat) < REPLAY_TURNS.length, 'the older arrangement, on-device decision first, asks fewer than every sentence');
@@ -124,7 +124,7 @@ await provesAsync({ ...C, id: 'v6888.s1.b4.the_result_and_the_export_carry_the_l
     const began = replayRunLine('deep-first', replaySeat());
     // the seat changes while the run goes: the line is the one he saw above the button when it began
     const res = await runConversationReplay({ arrangement: 'deep-first', deps: rig(async () => { choose(H); return { state: 'finished', done: REPLAY_TURNS.length, total: REPLAY_TURNS.length }; }) });
-    assert.equal(res.runLine, began); assert.match(res.runLine, /^This run: Claude Sonnet 5\.5 · Deep brain first, with tools · about \$/); assert.equal(res.runSeat.brain, 'paid'); assert.equal(res.runSeat.model, S);
+    assert.equal(res.runLine, began); assert.match(res.runLine, /^This run: Claude Sonnet 5\.5 · Deep brain first, with tools · silent · about \$/); assert.equal(res.runSeat.brain, 'paid'); assert.equal(res.runSeat.model, S);
     assert.equal(replaySeat().model, H, 'the seat did change while it ran');
     const m = await mount(<ReplayResults result={res} />);
     try {

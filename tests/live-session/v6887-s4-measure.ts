@@ -56,11 +56,11 @@ proves({ ...C, id: 'v6887.s4.m3.the_cost_line_says_the_brain_and_the_cost', sour
   clean();
   try {
     const pccSeat = replaySeat();
-    assert.equal(replayRunLine('as-is', pccSeat), `This run: Apple's private cloud · As she is · about ${replayCalls('as-is', pccSeat)} private-cloud calls`);
-    assert.equal(replayRunLine('deep-first', pccSeat), `This run: Apple's private cloud · Deep brain first, with tools · about ${REPLAY_TURNS.length} private-cloud calls`);
+    assert.equal(replayRunLine('as-is', pccSeat), `This run: Apple's private cloud · As she is · silent · about ${replayCalls('as-is', pccSeat)} private-cloud calls`);
+    assert.equal(replayRunLine('deep-first', pccSeat), `This run: Apple's private cloud · Deep brain first, with tools · silent · about ${REPLAY_TURNS.length} private-cloud calls`);
     selectPaidCard(true); const seat = replaySeat(), h = paidModelOf('gemini-4-hydrogen')!;
     const line = replayRunLine('deep-first', seat), dollars = (seat.usdEach! * replayCalls('deep-first', seat)).toFixed(2);
-    assert.equal(line, `This run: ${h.label} · Deep brain first, with tools · about $${dollars}`);
+    assert.equal(line, `This run: ${h.label} · Deep brain first, with tools · silent · about $${dollars}`);
     assert.match(line, /about \$\d+\.\d\d$/, 'dollars, from the record'); assert.doesNotMatch(line, /private-cloud calls/, 'a paid run claims no private-cloud calls');
     assert.match(replayRunLine('as-is', { ...seat, usdEach: null }), /its price is not in its record$/, 'a model with no price says so and invents none');
   } finally { clean(); }

@@ -666,6 +666,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6889-s3-gate-a.ts',
   // v6.8.8.9 s3 Gate A (A1): the worker's PinnedOrder and pin_order: the pinned snapshot is popped last by popitem(last=False) and next(iter()), dropped only when alone
   'tests/live-session/v6889-s3-pinned-order.ts',
+  // v6.8.8.9 s3 Gate 0: W1 is the local seat's live wording (the private cloud and the paid brain stay W0); a silent Conversation replay runs the real voice adapter with no speak command and no acknowledgment, the reply ends text-only with its route's `silent`, the judge counts it as heard, the run line and row say silent or spoken
+  'tests/live-session/v6889-s3-gate-0.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

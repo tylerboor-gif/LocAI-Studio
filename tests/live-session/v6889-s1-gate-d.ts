@@ -65,14 +65,14 @@ proves({ ...C, id: 'v6889.s1.d3.the_run_line_says_zero_private_cloud_calls_and_t
     qwenSeat(); const seat = replaySeat();
     for (const a of ['as-is', 'deep-first-short'] as const) {
       const line = replayRunLine(a, seat), how = a === 'as-is' ? 'As she is' : 'Deep brain first, short list';
-      assert.equal(line, `This run: ${PROFILE.label} on this Mac · ${how} · 0 private-cloud calls`); assert.match(line, /0 private-cloud calls$/); assert.ok(!/about \d+ private-cloud calls|\$/.test(line), 'no estimate of spend');
+      assert.equal(line, `This run: ${PROFILE.label} on this Mac · ${how} · silent · 0 private-cloud calls`); assert.match(line, /0 private-cloud calls$/); assert.ok(!/about \d+ private-cloud calls|\$/.test(line), 'no estimate of spend');
     }
     assert.equal(replayCalls('deep-first-short', seat), REPLAY_TURNS.length, 'deep brain first asks every sentence');
     const row = replayRow(SINCE, { state: 'finished', done: 30, total: 30 }, SINCE + 5, 'deep-first-short');
     assert.equal(row.metrics.localSeat, 1); assert.equal(row.metrics.deepFirst, 1); assert.equal((row.metrics as Record<string, unknown>).shortList, 1); assert.equal((row.metrics as Record<string, unknown>).paidSeat, undefined);
     assert.equal(replayRow(SINCE, { state: 'running', done: 0, total: 30 }, null).metrics.localSeat, 1, 'recorded with no arrangement too');
     globalThis.localStorage.setItem(DEEP_BRAIN_KEY, 'pcc'); assert.equal((replayRow(SINCE, { state: 'finished', done: 30, total: 30 }, SINCE + 5, 'as-is').metrics as Record<string, unknown>).localSeat, undefined, "the private cloud's row carries no mark");
-    assert.match(replayRunLine('as-is', replaySeat()), /^This run: Apple's private cloud · As she is · about \d+ private-cloud calls$/);
+    assert.match(replayRunLine('as-is', replaySeat()), /^This run: Apple's private cloud · As she is · silent · about \d+ private-cloud calls$/);
   } finally { done(); }
 });
 
@@ -96,11 +96,11 @@ await provesAsync({ ...C, id: 'v6889.s1.d3.a_replay_under_the_local_seat_never_c
     qwenSeat(); const seen: Array<string | undefined> = [], rows: Array<Record<string, any>> = [];
     const r = await runConversationReplay({ arrangement: 'deep-first-short', deps: deps({ putRow: async (x) => { rows.push(x); }, run: (async () => { seen.push(deepToolList('pcc')); return { state: 'finished', done: REPLAY_TURNS.length, total: REPLAY_TURNS.length }; }) as never }) });
     assert.deepEqual(requests, [], 'no /tai/pcc/ route (or any request) was made');
-    assert.equal(r.runSeat.brain, 'local'); assert.equal(r.runSeat.name, `${PROFILE.label} on this Mac`); assert.match(r.runLine, /^This run: .* on this Mac · Deep brain first, short list · 0 private-cloud calls$/);
+    assert.equal(r.runSeat.brain, 'local'); assert.equal(r.runSeat.name, `${PROFILE.label} on this Mac`); assert.match(r.runLine, /^This run: .* on this Mac · Deep brain first, short list · silent · 0 private-cloud calls$/);
     assert.equal(r.allowance, null, 'no private-cloud allowance to report'); assert.deepEqual(seen, ['short'], 'the short list while it ran'); assert.equal(deepToolList('pcc'), 'short');
     assert.ok(rows.length >= 2 && rows.every(x => x.metrics.localSeat === 1 && x.metrics.shortList === 1 && x.metrics.deepFirst === 1), 'every row of the run carries the seat and its marks');
     // "As she is" and a pill not offered read the same: as she is, still no private-cloud call
-    for (const arrangement of ['as-is', 'deep-first', 'on-device-first'] as const) { const x = await runConversationReplay({ arrangement, deps: deps() }); assert.match(x.runLine, /As she is · 0 private-cloud calls$/, arrangement); }
+    for (const arrangement of ['as-is', 'deep-first', 'on-device-first'] as const) { const x = await runConversationReplay({ arrangement, deps: deps() }); assert.match(x.runLine, /As she is · silent · 0 private-cloud calls$/, arrangement); }
     assert.deepEqual(requests, [], 'still none');
   } finally { done(); }
 });
