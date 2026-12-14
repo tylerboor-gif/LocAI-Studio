@@ -108,7 +108,10 @@ For the local seat with her tools (`seatTools()` not null: Deep brain on the mod
 
 ## Pushes
 
-(Filled in at each push.)
+| Push | What | CI |
+|---|---|---|
+| `52db30ee`, `11d04d79` | Gates 0, A, B, C, F, E and G saved, the draft report, the code map | `[skip ci]` |
+| `1cb8dc82` | Gate B's tests, and two defects the push check found: the wordings step judged no row (every wording would have scored 0); the start-of-conversation key named Qwen in a private-cloud export (`v6884-a5-no-qwen`), now `localTools` | saved under `[skip ci]`; the CI push follows the push checks |
 
 ## Questions for Ty (none blocking)
 
