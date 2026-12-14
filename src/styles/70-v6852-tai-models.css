@@ -43,6 +43,7 @@
 .taui-control-default{display:flex;align-items:center;gap:4px;font-size:10px;white-space:nowrap}
 .taui-control .locai-pill.on{background:var(--card-accent);border-color:var(--card-accent);color:#fff}
 .taui-control-note{margin:0}
+.taui-control-sub{display:grid;gap:4px;margin-top:6px}   /* v6.8.8.9 s1 Gate C (C2): the switch under the Deep brain selector's Qwen */
 .taui-control-note strong{color:var(--amber,#b45309);font-weight:600}
 .taui-control-foot{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .taui-control-foot code{font-size:10px}

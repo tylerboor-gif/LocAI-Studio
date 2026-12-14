@@ -632,6 +632,10 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6889-s1-gate-a.ts',
   // v6.8.8.9 s1 Gate B: the worker takes her tools: three marker forms, split chunks, dropped and unparsed calls, no markup spoken, a request without tools as before, primes per tools
   'tests/live-session/v6889-s1-gate-b.ts',
+  // v6.8.8.9 s1 Gate C: Qwen uses her tools behind his switch: the local worker's body (short list, rule line), her calls run by LocAI, the switch off byte-for-byte as before, never as the private cloud's understudy, the seat and first-turn truth tables
+  'tests/live-session/v6889-s1-gate-c.ts',
+  // v6.8.8.9 s1 Gate C mounted: "Qwen uses her tools (trial)" shows only while Qwen is chosen, off by default, its label and line, saves 'on' under its key
+  'tests/mounted-ui/v6889-s1-gate-c-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

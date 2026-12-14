@@ -51,7 +51,7 @@ import { lookFor, lookRequest, lookClarifying } from '../senses/look';
 import { loadCloudPrefs, saveCloudPrefs } from '../cloudPrefs';
 import { invalidatePccAccount, setMeanwhileWords } from './pccAccount';
 import { loadDeepFallback, offerDeepChoice, type DeepFallback } from './deepChoice';
-import { deepToolsOn, type DeepSeatBrain } from '../router/intents';
+import { deepToolsOn, setDeepSettingReader, type DeepSeatBrain } from '../router/intents';
 import { TURN_TOOLS, TURN_TOOLS_RULE, CALCULATE_TOOL, errandAnswerTool } from '../turn/tools';
 /** The five, calculate (v6.8.8.8 s1 D3: offered to every deep brain), and the errand's answer while one waits (F4); host.ts
  *  gives the whole list. */
@@ -76,6 +76,8 @@ export type DeepWhy = 'private-cloud' | 'setting' | 'cloud-off' | 'image' | 'ask
   | /** v6.8.8.8 s9 (P1): he pressed Ask Cloud Pro */ 'chosen-cloud-pro' | /** P2: his standing choice, a turn that needed no tool */ 'cloud-pro-chosen'
   | /** P2: his standing choice, a turn that needed a tool: the private cloud's */ 'needs-tool' | /** P1/P2: Cloud Pro could not (the route's cloudProTurn.fellBack says why) */ 'cloud-pro-cannot';
 export const DEEP_BRAIN_KEY = 'locai:tai:deep-brain:v1';
+/* v6.8.8.9 s1 Gate C (C1): router/intents.ts reads his setting through this (deepSeatNow: the local seat while it is Qwen). */
+setDeepSettingReader(() => loadDeepBrain());
 /** v6.8.8.8 s9 (P2): Cloud Pro's line in the selector: what it is and what it is not. */
 export const CLOUD_PRO_OPTION_LINE = 'Cloud Pro: deeper thinking, a whole reply after a wait, no tools; about 50 a day. A question that needs a tool (a look-up, remembering, an errand, a Mac command) goes to the private cloud for that turn; at its limit the private cloud answers.';
 export const DEEP_BRAIN_OPTIONS: ReadonlyArray<{ value: DeepBrainChoice; label: string; line?: string }> = [{ value: 'pcc', label: 'Private cloud' }, { value: 'cloud-pro', label: 'Cloud Pro', line: CLOUD_PRO_OPTION_LINE }, { value: 'qwen', label: 'Qwen' }];
@@ -309,6 +311,21 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
     if (signal.aborted) throw abortError();
   };
 
+  /* v6.8.8.9 s1 Gate C (C4): one path for every brain in the deep seat (the private cloud, the paid brain, a model on this
+     Mac): it is offered its named list (`toolsOffer`), and what it called is run by LocAI (turn/deepTools.ts) with that brain
+     as the seat, under the same checks and cards whoever called. A tool that cannot run leaves her words, or, with none,
+     the same brain answers the turn without tools. */
+  const toolsOffer = (context: TaiResponderContext, brain: DeepSeatBrain, calls: DeepToolCall[]) =>
+    ({ turnTools: { tools: (d.toolList ?? defaultTools)(context, brain), rule: TURN_TOOLS_RULE, onCall: (c: DeepToolCall) => { calls.push(c); } } });
+  async function runWhatItCalled(seat: TaiResponder, text: string, out: string, calls: DeepToolCall[], context: TaiResponderContext, onText: ((t: string) => void) | undefined, signal: AbortSignal): Promise<string> {
+    try { return await (d.runTool ?? runDeepTool)({ text, words: out, calls, context: { ...context, hold: undefined, onText }, seat, ...(d.toolDeps ? { deps: d.toolDeps } : {}) }); }
+    catch (e) {
+      if (signal.aborted || (e as Error)?.name === 'AbortError') throw e;
+      context.onRoute?.({ answeredBy: 'qwen', deepTool: { called: calls.map(c => c.name.slice(0, 40)).slice(0, 4), ran: null, outcome: 'failed' } });
+      return out.trim() ? out : await seat.respond(text, { ...context, hold: undefined, onText });
+    }
+  }
+
   async function askQwen(text: string, context: TaiResponderContext, why: DeepWhy, extra: Record<string, unknown> = {}, lead0 = ''): Promise<string> {
     const signal = context.signal ?? new AbortController().signal;
     context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'qwen', deepWhy: why, ...extra });
@@ -318,7 +335,16 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
     await ensureQwen(signal);
     if (signal.aborted) throw abortError();
     lastBrain = 'qwen'; lastDeep = CANNOT.has(why) ? 'qwen' : 'qwen-chosen';
-    try { return lead + await d.qwen.respond(text, context); } finally { stopQwenLater(); }
+    /* v6.8.8.9 s1 Gate C (C5, C6): Qwen in the seat by his setting, with "Qwen uses her tools (trial)" on, is given the local
+       seat's list, and LocAI runs what she calls as it does for the private cloud. Never as the private cloud's understudy,
+       never on a turn LocAI already read something for. With the switch off this request is exactly as before. */
+    const withTools = setting() === 'qwen' && why !== 'image' && !context.hostRead && !context.hostData && deepToolsOn('local');
+    const calls: DeepToolCall[] = [];
+    try {
+      const out = await d.qwen.respond(text, withTools ? { ...context, ...toolsOffer(context, 'local', calls) } : context);
+      if (!calls.length) return lead + out;
+      return lead + await runWhatItCalled(d.qwen, text, out, calls, context, context.onText, signal);
+    } finally { stopQwenLater(); }
   }
   /** L1.3: the paid brain answers; she says which brain is answering with its first words. A failure before any word is
    *  thrown (the chart goes on); once words are out it is thrown marked `spoke` (nothing more is tried). */
@@ -336,19 +362,14 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
     const calls: DeepToolCall[] = [];
     const onText = (t: string) => { if (t) { if (change && !lead) lead = say(context, change); spoke = true; } context.onText?.(t); };
     try {
-      const out = await d.paid!.respond(text, { ...context, hold: undefined, onText, ...(withTools ? { turnTools: { tools: (d.toolList ?? defaultTools)(context, 'paid'), rule: TURN_TOOLS_RULE, onCall: c => { calls.push(c); } } } : {}) });
+      const out = await d.paid!.respond(text, { ...context, hold: undefined, onText, ...(withTools ? toolsOffer(context, 'paid', calls) : {}) });
       lastBrain = 'paid'; lastDeep = 'paid'; paidNoteSaid = null;
       // Gate M: in the background, never awaited (a failure keeps nothing).
       if (d.teacher) void d.teacher({ text, context, model: name, answer: out, calls: [...calls], pcc: d.pcc, toolRule: TURN_TOOLS_RULE,
         pccTools: (d.tools ?? (() => deepToolsOn('pcc')))() ? (d.toolList ?? defaultTools)(context, 'pcc') : null }).catch(() => undefined);
       if (!calls.length) return lead + out;
       if (change && !lead) lead = say(context, change);
-      try { return lead + await (d.runTool ?? runDeepTool)({ text, words: out, calls, context: { ...context, hold: undefined, onText }, seat: d.paid!, ...(d.toolDeps ? { deps: d.toolDeps } : {}) }); }
-      catch (e) {
-        if (signal.aborted || (e as Error)?.name === 'AbortError') throw e;
-        context.onRoute?.({ answeredBy: 'qwen', deepTool: { called: calls.map(c => c.name.slice(0, 40)).slice(0, 4), ran: null, outcome: 'failed' } });
-        return lead + (out.trim() ? out : await d.paid!.respond(text, { ...context, hold: undefined, onText }));
-      }
+      return lead + await runWhatItCalled(d.paid!, text, out, calls, context, onText, signal);
     } catch (e) { if (spoke || calls.length) Object.assign(e as object, { spoke: true }); throw e; }
   }
   /** D2: the private cloud cannot answer this turn: Cloud Pro if the chart allows it and it can, then Qwen or his choice. */
@@ -598,7 +619,7 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
         const onText = (t: string) => { if (t) { if (handedOff) endWork(PCC_HANDOFF_WORK_ID); if (!spoke && back && pick.why !== 'image') lead = say(context, back); spoke = true; } context.onText?.(t); };
         let out: string;
         try {
-          out = await d.pcc.respond(text, { ...context, hold: undefined, onText, ...(withTools ? { turnTools: { tools: (d.toolList ?? defaultTools)(context, 'pcc'), rule: TURN_TOOLS_RULE, onCall: c => { calls.push(c); } } } : {}) });
+          out = await d.pcc.respond(text, { ...context, hold: undefined, onText, ...(withTools ? toolsOffer(context, 'pcc', calls) : {}) });
           if (pick.why !== 'image') lastDeep = 'pcc';
         } catch (e) {
           if (handedOff) endWork(PCC_HANDOFF_WORK_ID);
@@ -611,13 +632,8 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
         if (handedOff) endWork(PCC_HANDOFF_WORK_ID);
         if (!calls.length) return proLead + lead + out;
         lead = proLead + lead;
-        try { return lead + await (d.runTool ?? runDeepTool)({ text, words: out, calls, context: { ...context, hold: undefined, onText }, seat: d.pcc, ...(d.toolDeps ? { deps: d.toolDeps } : {}) }); }
-        catch (e) {
-          if (signal.aborted || (e as Error)?.name === 'AbortError') throw e;
-          // The tool could not run: her words stand, or the private cloud answers the turn without tools.
-          context.onRoute?.({ answeredBy: 'qwen', deepTool: { called: calls.map(c => c.name.slice(0, 40)).slice(0, 4), ran: null, outcome: 'failed' } });
-          return lead + (out.trim() ? out : await d.pcc.respond(text, { ...context, hold: undefined, onText }));
-        }
+        // The tool could not run: her words stand, or the private cloud answers the turn without tools (runWhatItCalled).
+        return lead + await runWhatItCalled(d.pcc, text, out, calls, context, onText, signal);
       })();
       return paidLead + rest;
   }

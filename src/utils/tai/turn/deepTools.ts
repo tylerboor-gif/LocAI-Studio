@@ -79,7 +79,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
   const call = firstKnownCall(o.calls);
   const route = (r: Partial<TaiTurnRoute>) => context.onRoute?.({ answeredBy: 'qwen', ...r } as TaiTurnRoute);
   if (!call) { route({ deepTool: { called: o.calls.map(c => c.name.slice(0, 40)).slice(0, 4), ran: null } }); return words; }
-  const args = toolArgs(call.arguments), again: TaiResponderContext = { ...context, turnTools: undefined, cloudAuto: undefined };
+  const args = toolArgs(call.arguments), again: TaiResponderContext = { ...context, turnTools: undefined, cloudAuto: undefined, afterTool: true };   // v6.8.8.9 s1 Gate C: `afterTool` marks the answer after a call
   const said = (rest: string) => (words && rest ? `${words} ${rest}` : words || rest);
   const called = o.calls.map(c => c.name.slice(0, 40)).slice(0, 4);
   /* v6.8.8.8 s9 (H1): she reads the window in front (or a named app's) and the deep brain answers from its text, as a

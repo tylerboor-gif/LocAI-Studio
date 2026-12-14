@@ -452,7 +452,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       /* v6.8.8.9 s1 Gate C (C5): a local model in the deep seat with her tools on is given them too (brains/deepSeat.ts hands
          them only then); with the switch off nothing here differs from before. */
       const turnTools = !pro && !look && context.turnTools ? context.turnTools : null;
-      if (!pcc && !dry) primeTools = turnTools?.tools ?? null;   // C5: the warm read after this turn offers the tools the next one will
+      // C5: the warm read after this turn offers the tools the next one will: those of the turn's first ask (an answer after a
+      // tool carries none, and must not clear them).
+      if (!pcc && !dry && !context.afterTool) primeTools = turnTools?.tools ?? null;
       /* v6.8.8.8 s4 (X1): what LocAI did on earlier turns is written as her earlier calls with their results when this request
          carries tools (by the names it offers), and as one plain past-tense line when it carries none (turn/deepHistory.ts). */
       const prior = qwenHistory(context.history ?? [], context.currentTurnId, historyFloor, offeredNames(turnTools?.tools)), historyIds = prior.ids;

@@ -19,6 +19,7 @@ import { accentOfCard } from '../utils/tai/brainAccent';
 import { DEEP_BRAIN_SENTENCE } from '../utils/tai/brains/deepBrainNames';
 import { DEEP_BRAIN_OPTIONS, lastDeepNow, loadDeepBrain, loadDeepBrainChoice, saveDeepBrain, subscribeDeepBrain, subscribeDeepNow, deepBrainRevision, type DeepBrainChoice } from '../utils/tai/brains/deepSeat';
 import { cloudProReadiness, CLOUD_PRO_RECIPE } from '../utils/tai/brains/cloudPro';
+import { QWEN_TOOLS_LABEL, QWEN_TOOLS_LINE, onQwenTools, qwenToolsOn, setQwenTools } from '../utils/tai/brains/localSeat';   // v6.8.8.9 s1 Gate C (C2)
 import { subscribeCloudPrefs, cloudPrefsRevision } from '../utils/tai/cloudPrefs';
 import { TaiPaidCloudSettings } from './TaiPaidCloudSettings';
 import { subscribePaidChoice, paidChoiceRevision } from '../utils/tai/brains/paidChoice';
@@ -130,7 +131,17 @@ function DeepBrainSetting() {
     <p className="tai-fine taui-control-note">{DEEP_BRAIN_HELP}</p>
     {(value === 'cloud-pro' || recipe) && line && <p className="tai-fine taui-control-note" data-tai-cloud-pro-line>{line}</p>}
     {recipe && <p className="tai-fine taui-control-note" role="status" data-tai-cloud-pro-recipe>{`Cloud Pro isn't set up on this Mac, so nothing changed. ${CLOUD_PRO_RECIPE}`}</p>}
+    {value === 'qwen' && <QwenToolsSwitch />}
     <DeepNowLine />
+  </div>;
+}
+/* v6.8.8.9 s1 Gate C (C2): one switch under the Deep brain selector's Qwen, off by default, with one line saying what it does. */
+const subscribeQwenTools = (cb: () => void) => onQwenTools(() => cb());
+function QwenToolsSwitch() {
+  const on = useSyncExternalStore(subscribeQwenTools, qwenToolsOn, qwenToolsOn);
+  return <div className="taui-control-sub" data-tai-qwen-tools={on ? 'on' : 'off'}>
+    <Toggle label={QWEN_TOOLS_LABEL} showLabel checked={on} onChange={setQwenTools} />
+    <p className="tai-fine taui-control-note">{QWEN_TOOLS_LINE}</p>
   </div>;
 }
 /* v6.8.8.6 session 3 (C6): who answers deep turns now, as the last check found it (deepSeat availability), not the setting. */

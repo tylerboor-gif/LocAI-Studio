@@ -31,6 +31,7 @@ import { withCloudLanes, createMacGptBrain } from './brains/cloudLane';
 import { withShortcuts, shortcutsForTools } from './ownerShortcuts';
 import { withMacCommands } from './mac/commands';   // v6.8.8.7 s4 (H): his yes to her "Asks first" for a Mac command
 import { turnToolsFor } from './turn/tools';
+import { qwenToolsOn, readLocalSeatStatus, localSeatReadyOf } from './brains/localSeat';   // v6.8.8.9 s1 Gate C (C3)
 import { deepToolList, deepToolsOn } from './router/intents';   // v6.8.8.8 s2 (P1)
 import { withMicChoice } from './micIntent';
 import { withCalendarRequests } from './senses/calendarIntent';
@@ -92,8 +93,12 @@ setHybridPaid(() => { const c = paidChoice(), m = c ? paidModelOf(c.model) : und
 /** v6.8.8.7 s4 (M2): "deep brain first" applies whenever the deep brain can answer: not while the cloud is blocked (zero
  *  egress); with a paid model selected, when it is ready (its key is there); else the private cloud holds the seat, is not
  *  limited and its launcher is not down. Conversation's reserve holds back checks only, never how she answers. Pure. */
+/* v6.8.8.9 s1 Gate C (C3): with Qwen in the deep seat (no paid model chosen), "deep brain first" applies when his switch "Qwen
+   uses her tools (trial)" is on and the worker is ready or can be started. A cloud block never applies to a model on this
+   Mac. Absent (`localTools` undefined), the local seat never goes first, as before. */
 export function deepFirstReadyOf(i: { blocked: boolean; paidChosen: boolean; paidReady: boolean; deepSetting: 'pcc' | 'qwen';
-  account: { down?: unknown; routes: { pcc: { limited?: unknown } } } | null }): boolean {
+  account: { down?: unknown; routes: { pcc: { limited?: unknown } } } | null; localTools?: boolean; localReady?: boolean }): boolean {
+  if (!i.paidChosen && i.deepSetting === 'qwen') return !!i.localTools && !!i.localReady;
   if (i.blocked) return false;
   if (i.paidChosen) return i.paidReady;
   if (i.deepSetting !== 'pcc') return false;
@@ -159,8 +164,12 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
       /* v6.8.8.7 s4 (M2): "deep brain first" applies whenever the deep brain can answer: a paid model selected (and its key
          there), or the private cloud up and not limited. Conversation's reserve holds back checks only, never how she
          answers (on 12-08 it sent every replay turn to split at 97 of about 140). */
-      deepFirstReady: async () => deepFirstReadyOf({ blocked: !!cloudBlockedReason(loadCloudPrefs()), paidChosen: !!paidChoice(), paidReady: paidReadiness().ready,
-        deepSetting: loadDeepBrain(), account: paidChoice() || loadDeepBrain() !== 'pcc' ? null : await readPccAccount() }) });
+      deepFirstReady: async () => {
+        const local = !paidChoice() && loadDeepBrain() === 'qwen', localTools = local && qwenToolsOn();   // C3: the local seat reads its own worker
+        return deepFirstReadyOf({ blocked: !!cloudBlockedReason(loadCloudPrefs()), paidChosen: !!paidChoice(), paidReady: paidReadiness().ready,
+          deepSetting: loadDeepBrain(), account: paidChoice() || loadDeepBrain() !== 'pcc' ? null : await readPccAccount(),
+          localTools, localReady: localTools ? localSeatReadyOf(await readLocalSeatStatus()) : false });
+      } });
     hybrid.onEvent = opts.onHybridEvent;
     return hybrid;
   };
