@@ -10,7 +10,7 @@ import { exactContractFor, contractsMissingFrom } from './data/exactModelContrac
  * screenshot Ty sent back. `scripts/check-version.mjs` now fails the build if
  * they disagree, because "remember to update both" is not a mechanism.
  */
-export const APP_VERSION = '6.8.8.7';
+export const APP_VERSION = '6.8.8.8';
 
 /** Forge and unComfy are both local image generation, so they share one saved-
  *  prompt shelf rather than four separate ones. Legacy prompts saved under
