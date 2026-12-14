@@ -67,11 +67,18 @@ export function createDocService({ selfRoot, envValue = () => undefined, consent
         clearTimeout(timer);
         let first = null; try { first = JSON.parse(line); } catch { /* below */ }
         if (!first?.port) { stop(); fail(Object.assign(new Error('The document worker did not start.'), { code: 'DOCS_START_FAILED' })); return; }
-        port = first.port; installed = { ok: first.installed?.ok === true, python: true, versions: first.installed?.versions ?? {} };
+        port = first.port; installed = { ok: first.installed?.ok === true, python: true, versions: first.installed?.versions ?? {}, ...(Number.isFinite(first.startMs) ? { startMs: first.startMs } : {}), ...(typeof first.python === 'string' ? { pythonVersion: first.python.slice(0, 20) } : {}) };
         ok();
       });
       c.stderr?.on?.('data', (d) => { lastError = String(d).slice(-300); });
-      c.on('exit', () => { if (child === c) { child = null; port = null; } });
+      /* v6.8.8.9 s3 (CI run 49416679568): a worker that exits before its first line (it could not start: a syntax error on
+         an older Python, a missing module) fails the start at once with its own last error line, instead of waiting out
+         the start bound and saying it was slow. */
+      c.on('exit', (code) => {
+        const started = child === c && !!port;
+        if (child === c) { child = null; port = null; }
+        if (!started) { clearTimeout(timer); const why = (lastError ?? '').trim().split('\n').filter(Boolean).at(-1) ?? `exit ${code}`; fail(Object.assign(new Error(`The document worker could not start: ${why.slice(0, 200)}`), { code: 'DOCS_START_FAILED' })); }
+      });
       c.on('error', (e) => { clearTimeout(timer); if (child === c) { child = null; port = null; } fail(Object.assign(new Error(String(e?.message ?? e)), { code: 'DOCS_START_FAILED' })); });
     }).finally(() => { starting = null; });
     return starting;
@@ -197,7 +204,7 @@ export function createDocService({ selfRoot, envValue = () => undefined, consent
     async status() {
       const pythonThere = existsSync(python);
       if (pythonThere && !installed) await start().catch(() => undefined);
-      return { python: pythonThere, installed: !!installed?.ok, ...(installed?.versions ? { versions: installed.versions } : {}), required: DOCS_LIBRARIES,
+      return { python: pythonThere, installed: !!installed?.ok, ...(installed?.versions ? { versions: installed.versions } : {}), ...(installed?.startMs != null ? { startMs: installed.startMs } : {}), ...(installed?.pythonVersion ? { pythonVersion: installed.pythonVersion } : {}), required: DOCS_LIBRARIES,
         ...(installed?.ok ? {} : { code: 'DOCS_NOT_INSTALLED', line: DOCS_INSTALL_LINE }), writeFolders: writeFolders().length, running: !!port, ...(lastError ? { lastError } : {}) };
     },
     async handle(url, req, json, res, { guardRequest, readBoundedJson }) {

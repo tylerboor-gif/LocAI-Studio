@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v6.8.8.9 session 3, Gate D1 — the document worker.
+"""v6.8.8.9 session 3, Gate D1 — the document worker. Runs on Python 3.9 or later (macOS's own python3 is 3.9).
 
 Reads and writes Word (.docx), PowerPoint (.pptx), Excel (.xlsx), Markdown and text files as numbered parts, for the
 launcher's document service (scripts/locai-doc-service.mjs), which supervises it. Loopback HTTP only, a per-spawn token,
@@ -752,13 +752,17 @@ def export_route():
     return {"textutil": tu, "cupsfilter": cf} if tu and cf else None
 
 
+BULLET = re.compile(r"^\s*[-*+]\s+")
+
+
 def md_html(text):
     import html
     out = []
     for block in [b for b in re.split(r"\n[ \t]*\n+", text) if b.strip()]:
         lines = block.split("\n")
         if all(re.match(r"^\s*[-*+]\s+", ln) for ln in lines):
-            out.append("<ul>" + "".join(f"<li>{html.escape(re.sub(r'^\s*[-*+]\s+', '', ln))}</li>" for ln in lines) + "</ul>")
+            items = [html.escape(BULLET.sub("", ln)) for ln in lines]   # no backslash inside an f-string: Python 3.9 (macOS's own) refuses it
+            out.append("<ul>" + "".join("<li>" + x + "</li>" for x in items) + "</ul>")
             continue
         m = re.match(r"^(#{1,6})\s+(.*)$", block)
         if m and len(lines) == 1:
@@ -803,6 +807,9 @@ def export(path, target=None):
                 f.write(pdf)
         save_new(write, out)
     return {"ok": True, "path": out, "name": os.path.basename(out), "kind": "pdf", "route": used, "bytes": len(pdf)}
+
+
+STARTED = time.perf_counter()   # v6.8.8.9 s3: the worker reports how long its start took (its first line, startMs)
 
 
 # ── the server ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -875,7 +882,7 @@ def serve(token, port=0):
                     return self.send_json(500, {"ok": False, "code": "FAILED", "error": f"{type(e).__name__}: {str(e)[:200]}"})
 
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    print(json.dumps({"protocol": PROTOCOL, "port": server.server_address[1], "installed": lib}), flush=True)
+    print(json.dumps({"protocol": PROTOCOL, "port": server.server_address[1], "installed": lib, "startMs": round((time.perf_counter() - STARTED) * 1000), "python": sys.version.split()[0]}), flush=True)
     server.serve_forever()
 
 
