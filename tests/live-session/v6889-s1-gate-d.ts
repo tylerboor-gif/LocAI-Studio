@@ -2,7 +2,7 @@
 // run line, replayPlan, replayRow, runConversationReplay with injected deps), real router/intents.ts deepSeatNow, real brains/pccAccount.ts
 // behind a trap that fails the test on any /tai/pcc/ request. Made-up records, a fixed clock; no network, no model. $0.
 // Proves: with his Deep brain Qwen ('qwen' under locai:tai:deep-brain:v1) and no paid model, replaySeat() is the local seat named by the
-// profile (scripts/local-models.json), the pills are exactly "As she is" and "Deep brain first, short list", the short pill's settings are
+// profile (scripts/local-models.json), the pills are "As she is", "Deep brain first, short list" and its two wordings (W1, W2; v6.8.8.9 s2), the short pill's settings are
 // deep-first with tools and the short list, any other arrangement reads as "As she is", the run line says 0 private-cloud calls, replayPlan
 // allows without asking the account, replayRow records localSeat, a run under the local seat makes no /tai/pcc/ call (and holds the short
 // list while it runs), a paid model chosen takes the seat back, and the private cloud's pills and line are as they were.
@@ -42,20 +42,20 @@ proves({ ...C, id: 'v6889.s1.d3.with_his_deep_brain_qwen_the_replay_seat_is_the_
   } finally { done(); }
 });
 
-proves({ ...C, id: 'v6889.s1.d3.the_local_seat_has_exactly_two_pills_and_the_short_one_is_deep_first_with_tools_and_the_short_list', sourceRef: 'telemetry/replay.ts REPLAY_ARRANGEMENTS, replayArrangementsFor, offeredArrangement, runSettings' }, () => {
+proves({ ...C, id: 'v6889.s1.d3.the_local_seat_has_four_pills_and_the_short_one_is_deep_first_with_tools_and_the_short_list', sourceRef: 'telemetry/replay.ts REPLAY_ARRANGEMENTS, replayArrangementsFor, offeredArrangement, runSettings' }, () => {
   reset();
   try {
     qwenSeat(); const seat = replaySeat();
-    assert.deepEqual(replayArrangementsFor(seat).map(x => x.id), ['as-is', 'deep-first-short']);
-    assert.deepEqual(replayArrangementsFor(seat).map(x => x.label), ['As she is', 'Deep brain first, short list']);
-    assert.deepEqual(runSettings('deep-first-short', 'local'), { arrangement: 'deep-first', deepTools: true, toolList: 'short' });
+    assert.deepEqual(replayArrangementsFor(seat).map(x => x.id), ['as-is', 'deep-first-short', 'deep-first-short-w1', 'deep-first-short-w2']);   // v6.8.8.9 s2 (rule 19): one pill per wording of her tools, after the short list's own
+    assert.deepEqual(replayArrangementsFor(seat).map(x => x.label), ['As she is', 'Deep brain first, short list', 'Deep brain first, short list · W1', 'Deep brain first, short list · W2']);   // v6.8.8.9 s2 (rule 19)
+    assert.deepEqual(runSettings('deep-first-short', 'local'), { arrangement: 'deep-first', deepTools: true, toolList: 'short', wording: 'W0' });   // v6.8.8.9 s2 (rule 19): the run also holds its wording, today's
     assert.equal(offeredArrangement('deep-first-short', seat), 'deep-first-short');
     for (const a of ['deep-first', 'on-device-first'] as const) assert.equal(offeredArrangement(a, seat), 'as-is', `${a} is not offered to the local seat`);
     // the short pill belongs to the local seat only
     for (const brain of ['pcc', 'paid'] as const) { assert.ok(!replayArrangementsFor({ brain }).some(x => x.id === 'deep-first-short'), `${brain} has no short pill`); assert.equal(offeredArrangement('deep-first-short', { brain }), 'as-is'); }
     assert.deepEqual(replayArrangementsFor({ brain: 'pcc' }).map(x => x.id), ['as-is', 'deep-first', 'on-device-first'], "the private cloud's three pills as before");
     assert.deepEqual(replayArrangementsFor({ brain: 'paid' }).map(x => x.id), ['as-is', 'deep-first'], "the paid model's two pills as before");
-    assert.equal(REPLAY_ARRANGEMENTS.filter(x => x.only?.includes('local')).length, 1, 'one pill is the local seat\'s own');
+    assert.equal(REPLAY_ARRANGEMENTS.filter(x => x.only?.includes('local')).length, 3, 'three pills are the local seat\'s own (the short list and its two wordings; v6.8.8.9 s2, rule 19)');
   } finally { done(); }
 });
 

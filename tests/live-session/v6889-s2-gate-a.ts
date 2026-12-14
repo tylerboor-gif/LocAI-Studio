@@ -13,7 +13,7 @@
 //   the option. warmDifference sees different calls. A3 primeNext renders the next start with her call, its result and
 //   LocAI's line (the same rendering the next request makes); it does nothing without an identity or on the private cloud.
 //   The deep seat hands primeNext the whole reply and the merged route after a tool turn only. 0.1 settingsAtStart records
-//   qwenTools as the switch is set.
+//   localTools as the switch is set.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -268,12 +268,12 @@ await provesAsync({ ...C, id: 'v6889.s2.a3.a_tool_turn_under_qwen_with_tools_on_
 });
 
 /* ───────────────────────── 0.1: the settings at a conversation's start ───────────────────────── */
-proves({ ...C, id: 'v6889.s2.g0.settingsAtStart_records_qwenTools_as_the_switch_is_set', sourceRef: 'turn/sessionSettings.ts settingsAtStart (qwenToolsOn)' }, () => {
+proves({ ...C, id: 'v6889.s2.g0.settingsAtStart_records_localTools_as_the_switch_is_set', sourceRef: 'turn/sessionSettings.ts settingsAtStart (qwenToolsOn)' }, () => {
   reset();
-  assert.equal(settingsAtStart().qwenTools, false, 'off by default');
-  setQwenTools(true); assert.equal(settingsAtStart().qwenTools, true);
-  setQwenTools(false); assert.equal(settingsAtStart().qwenTools, false);
-  assert.ok('deepBrain' in settingsAtStart() && 'qwenTools' in settingsAtStart(), 'beside the Deep brain');
+  assert.equal(settingsAtStart().localTools, false, 'off by default');
+  setQwenTools(true); assert.equal(settingsAtStart().localTools, true);
+  setQwenTools(false); assert.equal(settingsAtStart().localTools, false);
+  assert.ok('deepBrain' in settingsAtStart() && 'localTools' in settingsAtStart(), 'beside the Deep brain');
 });
 
 reset();

@@ -21,7 +21,7 @@ import { vocabularyNow } from '../../src/utils/tai/appleSpeechAdapter';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
-const AT_START = ['deepBrain', 'macCommands', 'musicLibrary', 'neverTouch', 'paidChosen', 'paidMaySee', 'pausedSeeds', 'pressing', 'qwenTools', 'typing']; // v6.8.8.9 s2 (0.1): the trial switch beside deepBrain
+const AT_START = ['deepBrain', 'macCommands', 'musicLibrary', 'neverTouch', 'paidChosen', 'paidMaySee', 'localTools', 'pausedSeeds', 'pressing', 'typing']; // v6.8.8.9 s2 (0.1): the trial switch beside deepBrain
 const requested = (mode = 'qwen-apple'): TaiSessionEvent => ({ type: 'session.requested', epoch: 1, mode, at: 1, egress: 'none' } as never);
 /** Every leaf is a boolean, a number or a short code (no spaces, no long text). */
 const codesOnly = (v: unknown, path = 'atStart'): void => {
@@ -30,7 +30,7 @@ const codesOnly = (v: unknown, path = 'atStart'): void => {
   assert.ok(v && typeof v === 'object' && !Array.isArray(v), `${path} is an object of codes`);
   for (const [k, x] of Object.entries(v as object)) codesOnly(x, `${path}.${k}`);
 };
-const MADE_UP = { macCommands: Object.fromEntries(ALL_READ_KINDS.map(k => [k, 'this-mac'])), typing: 'ask', pressing: 'free', musicLibrary: true, neverTouch: 3, pausedSeeds: 1, deepBrain: 'pcc', qwenTools: false, paidChosen: false, paidMaySee: { desk: true, hands: false } } as Partial<SettingsAtStart>;
+const MADE_UP = { macCommands: Object.fromEntries(ALL_READ_KINDS.map(k => [k, 'this-mac'])), typing: 'ask', pressing: 'free', musicLibrary: true, neverTouch: 3, pausedSeeds: 1, deepBrain: 'pcc', localTools: false, paidChosen: false, paidMaySee: { desk: true, hands: false } } as Partial<SettingsAtStart>;
 
 /* ── E1 ── */
 await provesAsync({ ...C, id: 'v6888.s9a.e1.the_settings_at_the_conversations_start_are_in_its_evidence_snapshot_and_collect_and_kept_by_the_projection', sourceRef: 'sessionEvidence.ts observe (session.requested) → local → settings.atStart; collect; projectEvidence' }, async () => {

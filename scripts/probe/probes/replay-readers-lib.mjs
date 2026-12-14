@@ -658,7 +658,7 @@ export async function runQwenWordings(ctx) {
       const rows = [];
       for (const c of contexts) {
         ctx.event?.(`qwen ${WORDINGS_LIST} ${w} ${c.turn.id}`);
-        const r = await seatAsk(ctx, s, seatRequest(s, w, c.turn.text, c.before, today), `${w}-${c.turn.id}`); rows.push(r); metrics.asked++;
+        const r = await seatAsk(ctx, s, seatRequest(s, w, c.turn.text, c.before, today), c.turn.id); rows.push(r); metrics.asked++;
         if (rows.length >= 3 && rows.every((x) => !x.ok)) break;
       }
       Object.assign(metrics, wordingMetrics(n, rows, script));

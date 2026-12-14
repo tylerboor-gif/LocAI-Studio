@@ -1,6 +1,6 @@
 // v6.8.8.9 session 1, Gate D (D3) mounted: the replay row under the local seat (the Qwen row). The real InsightsSkills (its real replay hook
 // and pills) on a stub launcher, the real runConversationReplay with fake deps; made-up plans, fixed clocks, no model, no network. $0.
-// Proves: with his Deep brain Qwen the replay row has exactly two pills (As she is, Deep brain first, short list), the seat is marked local,
+// Proves: with his Deep brain Qwen the replay row has four pills (As she is, Deep brain first, short list and its W1 and W2 wordings; v6.8.8.9 s2 rule 19), the seat is marked local,
 // the run line names Qwen by its profile and says 0 private-cloud calls (and changes with the short pill), no /tai/pcc/ request is made by
 // mounting or choosing, the private cloud's row still has its three pills, and a paid model takes the Qwen row's pills away.
 import '../support/setup';
@@ -57,13 +57,13 @@ const clean = () => { resetCommandKindsForTests(); resetPaidBrainForTests(); set
 const pills = (row: ParentNode) => qa(row, '[data-sk-replay-arrangement] [data-segment]').map(x => x.getAttribute('data-segment'));
 const qwen = () => globalThis.localStorage.setItem(DEEP_BRAIN_KEY, 'qwen');
 
-await provesAsync({ ...C, id: 'v6889.s1.d3.the_qwen_row_has_two_pills_and_the_run_line_names_qwen_and_says_zero_private_cloud_calls', sourceRef: 'ConversationReplay.tsx ReplayArrangementPills; replay.ts replaySeat, replayArrangementsFor, replayRunLine' }, async () => {
+await provesAsync({ ...C, id: 'v6889.s1.d3.the_qwen_row_has_four_pills_and_the_run_line_names_qwen_and_says_zero_private_cloud_calls', sourceRef: 'ConversationReplay.tsx ReplayArrangementPills; replay.ts replaySeat, replayArrangementsFor, replayRunLine' }, async () => {
   clean(); serve(); qwen();
   const m = await mount(<InsightsSkills {...props} />);
   try {
     const row = q(m.host, '[data-sk-check-row="replay"]')!;
-    assert.deepEqual(pills(row), ['as-is', 'deep-first-short']);
-    assert.deepEqual(qa(row, '[data-sk-replay-arrangement] [data-segment]').map(x => x.textContent!.trim()), ['As she is', 'Deep brain first, short list']);
+    assert.deepEqual(pills(row), ['as-is', 'deep-first-short', 'deep-first-short-w1', 'deep-first-short-w2']);
+    assert.deepEqual(qa(row, '[data-sk-replay-arrangement] [data-segment]').map(x => x.textContent!.trim()), ['As she is', 'Deep brain first, short list', 'Deep brain first, short list · W1', 'Deep brain first, short list · W2']);
     assert.equal(q(row, '[data-sk-replay-arrangement]')!.getAttribute('data-sk-replay-seat'), 'local');
     const line = q(row, '[data-sk-replay-this-run]')!;
     assert.equal(line.textContent, `This run: ${LABEL} on this Mac · As she is · 0 private-cloud calls`); assert.equal(line.textContent, replayRunLine('as-is', replaySeat()));

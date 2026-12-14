@@ -640,14 +640,18 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6889-s1-gate-e.ts',
   // v6.8.8.9 s1 Gate V: a Pocket sentence is cut at 2.0 s + characters / 11 per second (faded, stop set, lengthGuard counted and in the calibration report); double quote marks are not spoken
   'tests/live-session/v6889-s1-gate-v.ts',
-  // v6.8.8.9 s1 Gate D: the replay under the local seat: the seat named by the profile, exactly two pills, deep brain first with the short list, "0 private-cloud calls", the plan asks no account, the row's localSeat, no /tai/pcc/ route
+  // v6.8.8.9 s1 Gate D: the replay under the local seat: the seat named by the profile, four pills (v6.8.8.9 s2), deep brain first with the short list, "0 private-cloud calls", the plan asks no account, the row's localSeat, no /tai/pcc/ route
   'tests/live-session/v6889-s1-gate-d.ts',
-  // v6.8.8.9 s1 Gate D mounted: the Qwen replay row has the two pills and the run line naming Qwen with 0 private-cloud calls; the private cloud and paid rows are as before
+  // v6.8.8.9 s1 Gate D mounted: the Qwen replay row has the four pills and the run line naming Qwen with 0 private-cloud calls; the private cloud and paid rows are as before
   'tests/mounted-ui/v6889-s1-gate-d-ui.tsx',
   // v6.8.8.9 s2 Gate A: the warm read is the start the turn sends (first read, note and system message, next read, switch off, primeNext, deep seat hand-over, settings at start)
   'tests/live-session/v6889-s2-gate-a.ts',
   // v6.8.8.9 s2 Gate A (A4): the launcher's measure launch: checkpointInterval 512, 256 or 128 reaches the spawned worker's env; any other value is refused 422 with nothing spawned; a plain launch is as configured
   'tests/live-session/v6889-s2-qwen-measure-launch.ts',
+  // v6.8.8.9 s2 Gate B: three wordings of her tools per seat: W0 is today's, W1 and W2 on the local seat (descriptions, rule, persona line, system message unchanged); the private cloud's and the paid brain's bodies byte for byte; no replay sentence in a wording
+  'tests/live-session/v6889-s2-gate-b.ts',
+  // v6.8.8.9 s2 Gate B mounted: the local seat's replay row shows four pills (As she is, the short list, W1, W2); the private cloud's row shows no W pill
+  'tests/mounted-ui/v6889-s2-gate-b-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
