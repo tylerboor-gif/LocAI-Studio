@@ -1,3 +1,29 @@
+# v6.8.8.9: session 3 at its PAUSE (Qwen's turns kept warm, documents in the conversation, the replay silent; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
+
+Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md) (Ty's of 12-14, saved unchanged). Kickoff: [SESSION_3](docs/build-contract/v6.8.8.9/SESSION_3.md). Report: [GATE_S3](docs/build-contract/v6.8.8.9/GATE_S3.md). `package.json` still reads 6.8.8.8 until the close session. Starts from `cbd2ad51`; code tip `9cce349c`.
+
+## v6.8.8.9 session 3
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed. Status: at its PAUSE, waiting on Ty's run ([RESUME](RESUME.md)). Every gate's code and tests are pushed; the builder has not read CI for any of these pushes. The private cloud's and the paid brain's requests on a turn with no document are byte for byte `cbd2ad51`'s (one test). Her tools stay behind "Qwen uses her tools (trial)".
+
+| Gate | State |
+|---|---|
+| Gate 0 (W1 live for the local seat; the silent replay, on by default; the sampling measure; the heard-text stand-in and the two vision tests) | code `50ff7385`, tests `f12a9b94` |
+| Gate A (her worker kept loaded between conversations and her start pinned; the tools' rule ends the system message, a turn's own message 299 characters for an 18-character sentence; the same tools after any tool; first and later turns apart) | code `e648650e`, tests `bd5101d2`, `5f7e57a6` |
+| Gate D1 (the document worker and service; Word, deck, sheet, Markdown; copy `v2`, `v3`, read back; PDF out by macOS's `textutil` and `cupsfilter`, unproven on his Mac) | code `496b51cd`, tests `4a4b7427` |
+| Gate D2 (a draft she keeps: one record per document) | code `772e05bd`, tests `9629e3db` |
+| Gate D3 (the `document` tool for whichever brain is in the seat; the paid switch "your documents", off) | code `21b55ef2`, tests `81bc19ea` |
+| Gate D4 ("+" and a drop take Word, deck, sheet, Markdown, text and PDF; the card with Preview and Reveal in Finder) | code `dd03336f`, tests `4ef90e88` |
+| Gate D5 (stage and step `documents-1`: twelve made-up requests, 0 private-cloud calls) | code `8d6039b3`, tests `dabeb2d1` |
+| Abilities › This Mac › "Your documents" | code `d9f694ca`, tests `3073b3bf`, `6e0e3425` |
+| Push-check faults | the card's missing switch, `2fa53b6d`; the consent read for folder-scoped writes (`capabilities/resolve.ts` `accessOf`; the save folder's card too), `54b50465`, tests `9cce349c` |
+| The whole manifest on `9cce349c` | 855 files: 829 passed; 22 Swift or macOS NOT RUN; 1 known (`gallery-radial-preview`, pinned commit); 3 real, found here and not yet fixed: `tai-companion.tsx` (`components/tai/TaiDocumentCard.tsx`'s imports are not on its allowed list), `v6887-s4-checkup-rows.tsx` (the run line now says "· silent ·"), `tai-persona-registry.tsx` (`documents-1.mjs` has no registry entry). Each fails alone too. The first run on `496b51cd` was 850 files, 811 passed, 39 failed |
+| PAUSE | waits on Ty's run (RESUME steps 1 to 5); owner-Mac acceptance pending |
+
+Not done here and not claimed: the speed bar on his Mac (first turn under 3 s, later under 1.5 s), her document calls on his Mac, the PDF route, the silent replay under W1.
+
+Questions (in RESUME): the plan arrived after the kickoff; Qwen stays loaded between conversations; where an attached file's copies go; PDF out unproven; the PAUSE is about 35 minutes.
+
 # v6.8.8.9: session 2 at its PAUSE (Qwen's first turn warm, three wordings measured, every brain's use in one place; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
 
 Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md) (Ty's of 12-14, session 2 rewritten). Kickoff: [SESSION_2](docs/build-contract/v6.8.8.9/SESSION_2.md). Report: [GATE_S2](docs/build-contract/v6.8.8.9/GATE_S2.md). `package.json` still reads 6.8.8.8 until the close session. Starts from `b85ddd33` (session 1's PAUSE, CI run 49347345949 green).
