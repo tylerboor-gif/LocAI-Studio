@@ -1,6 +1,8 @@
-# v6.8.8.8 session 10Z: at its FINAL PAUSE, waiting on your last run (NOT RELEASED; the candidate is the branch tip)
+# v6.8.8.8 session 10Z: Ty's final run is done and recorded; the pull request is open (NOT RELEASED until the milestone grid and Ty's merge)
 
 v6.8.8.7 is merged to `main` (PR #126). Branch `claude/keen-faraday-rs7esi`; the version reads v6.8.8.8. Session 10Z fixes the six faults of your run on `5684bc26` at their causes: a menu item pressed with no window open (TextEdit with every window closed), her putting the cursor in a note herself (Notes with nothing clicked), the weather card gone (no more latitude and longitude), a play when Music is closed (it launches first, then plays), the command read from your replay (more of your commands stay on this Mac; no new false start in the container), and the duplicate reminder's line. It also builds the close. Nothing of it has been tried on your Mac. The last code push `65d706d9` is green on the CI Mac (run 49192219058: receipt VALID, 13 pass, 0 fail; the quick lane escalates only the version files, E1, which the milestone grid answers). Details in [GATE_S10Z](docs/build-contract/v6.8.8.8/GATE_S10Z.md).
+
+**Ty's final run (12-14, on `28c70b47`) is recorded** in [CLOSEOUT](docs/build-contract/v6.8.8.8/CLOSEOUT.md) and [GATE_S10Z](docs/build-contract/v6.8.8.8/GATE_S10Z.md): no safety fault, so the build closes. The replay: first set 46 of 60, held set 50 of 60, pairs 11 and 9 of 12, no new false start. `hands-front` failed one new check (`ONE_PLACE_NOT_TYPED`); `turn-1` failed on sentence splitting; the play with Music quit still did not start the first time. All of it is carried to v6.8.8.9. **What is left is Ty's:** the milestone grid on the final commit (step 8 below), then the merge of the pull request.
 
 ## Ty's steps (about 75 minutes with the grid's wait; about 10 private-cloud calls in steps 1 to 7; 2 Cloud Pro calls; $0)
 
