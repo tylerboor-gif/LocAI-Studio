@@ -8,7 +8,8 @@
 //     2. readiness and the capability's switches (§4.2.1; a switched-off capability is neither used nor offered)
 //     3. the effect-class policy and approval, through the caller's EXISTING approval flow (card, Ask-first answer,
 //        preview confirmation). send/delete ask every run; spend never runs
-//     4. the local duplicate guard (Gate E: Activity Ledger lookup only)
+//     4. the local duplicate guard (Gate E: Activity Ledger lookup only); s10Z (F6): a run that will ask him is checked
+//        against it before the card too, so he is never asked to approve what it would refuse
 //     5. execute through the binding
 //     6. return the result, so TIA can speak
 //   Phase 2 — after the reply, in the background (`pendingVerification`): verification postcheck, the Activity Ledger

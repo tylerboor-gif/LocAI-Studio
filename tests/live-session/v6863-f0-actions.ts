@@ -93,9 +93,10 @@ await provesAsync({ claim: 'v6863.f0_action_authority', id: 'v6863.f0.decline_no
   assert.deepEqual(recs.map(p => p.status), ['declined', 'declined', 'declined']); assert.equal(recs[2].request.origin, 'local');
 });
 
-await provesAsync({ claim: 'v6863.f0_action_authority', id: 'v6863.f0.duplicate_suppression_and_add_again', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'dispatch duplicate guard (after approval, before execution) + calendarIntent "add it again"' }, async () => {
+await provesAsync({ claim: 'v6863.f0_action_authority', id: 'v6863.f0.duplicate_suppression_and_add_again', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'dispatch duplicate guard (before the card and again before execution) + calendarIntent "add it again"' }, async () => {
   await reset();
-  let seen = false; setDuplicateGuard(() => { if (!seen) { seen = true; return null; } return { at: NOW.getTime(), title: 'Test event' }; });
+  // v6.8.8.8 s10Z (F6): the guard is asked before the card and again before execution, so it answers by what was written, not by call count.
+  setDuplicateGuard(() => writes.length ? { at: NOW.getTime(), title: 'Test event' } : null);
   const r = calWith({ now: () => NOW, verifyWaitMs: 10, review: (async (q: { args: Record<string, unknown> }) => ({ approved: true, args: q.args })) as never });
   await r.respond(D5, ctx('t-1')); assert.equal(writes.length, 1);
   const dup = await r.respond(D5, ctx('t-2')); assert.match(dup, /didn’t add it again/); assert.equal(writes.length, 1, 'the duplicate is stopped');

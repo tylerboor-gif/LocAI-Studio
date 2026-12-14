@@ -620,6 +620,14 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6888-s10-gate-p-ui.tsx',
   // v6.8.8.8 s10 Track 2 S1: what the paid brain may see is off by default on a new install, and every switch he saved is read as he saved it
   'tests/live-session/v6888-s10-gate-s.ts',
+  // v6.8.8.8 s10Z Gate F5: the command read's drafts (something read stays), the timer in his unit with its guard, a page that is an app, one thing asked twice, an engine LocAI holds, a timer with no length beside something read, an add call's kind by the drafts
+  'tests/live-session/v6888-s10z-gate-f5.ts',
+  // v6.8.8.8 s10Z Gate F1, F2, F4, F7: a menu press with no window, the cursor she puts there herself, the media launch before a play, the always-ask list widened (stand-in Senses and the Swift as source)
+  'tests/live-session/v6888-s10z-gate-f-hands.ts',
+  // v6.8.8.8 s10Z Gate F3, F6: a weather question reaches the brain as his words (no card), one pair of quote marks, the duplicate guard before the card
+  'tests/live-session/v6888-s10z-gate-f-turns.ts',
+  // v6.8.8.8 s10Z Gate F3 mounted: no weather card (no coordinates, no non-commercial switch); the Spotlight card unchanged
+  'tests/mounted-ui/v6888-s10z-gate-f-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
