@@ -521,8 +521,8 @@ export function askToolsBy(prompt: string, invoke: ToolRouteInvoke, o: { now?: (
     const calls: CommandToolCall[] = [], answers: Promise<unknown>[] = [];
     let answered = 0, reply: string | null = null, order: unknown = null, bound = false;
     try {
-      const began = now();
-      const responding = invoke('respond', { sessionId, prompt, stream: true, temperature: 0, maxTokens: o.maxTokens ?? TOOLS_MAX_TOKENS }, { deadlineMs: Math.min(20000, left()), onChunk: (raw) => {
+      const respondMs = left(), began = now();   // E1: what is left of the bound, taken once, before the reply's clock starts
+      const responding = invoke('respond', { sessionId, prompt, stream: true, temperature: 0, maxTokens: o.maxTokens ?? TOOLS_MAX_TOKENS }, { deadlineMs: Math.min(20000, respondMs), onChunk: (raw) => {
         const c = raw as { type?: unknown; name?: unknown; callId?: unknown; arguments?: unknown } | null;
         if (c?.type !== 'toolCall') return;
         let a: unknown = c.arguments; if (typeof a === 'string') { try { a = JSON.parse(a); } catch { a = {}; } }
@@ -532,7 +532,7 @@ export function askToolsBy(prompt: string, invoke: ToolRouteInvoke, o: { now?: (
       responding.catch(() => null);   // E1: once the bound has passed, its late end is not waited for
       // E1, E2: the answer, or the bound, whichever comes first. At the bound, the calls already received are used, as on an error.
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const limit = new Promise<'bound'>(resolve => { timer = setTimeout(() => resolve('bound'), left()); });
+      const limit = new Promise<'bound'>(resolve => { timer = setTimeout(() => resolve('bound'), respondMs); });
       const r = await Promise.race([responding.then(x => x, e => { if (!calls.length) throw e; return null; }), limit]).finally(() => clearTimeout(timer));
       if (r === 'bound') {
         bound = true;
