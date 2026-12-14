@@ -132,7 +132,7 @@ await provesAsync({ ...C, id: 'v6889.s1.c5.a_look_up_frame_runs_through_runDeepT
     const out = await seat.respond(text, { ...ctx, hostRead: 'A made-up page says the studio opens at noon.' }); return { answered: true, text: out, reason: '', outcome: 'answered' }; }) as never;
   const r = await converse({ on: true, say: 'When does the made-up studio open?', deps: { lookUp }, script: n => n === 1 ? [callFrame('look_up', { query: 'made-up studio opening time' })] : reply('It opens at noon.') });
   assert.equal(r.gens.length, 2, 'the call, then the answer'); assert.deepEqual(namesOf(r.gens[0]!), SHORT);
-  assert.equal(seen.length, 1); assert.equal(seen[0]!.query, 'made-up studio opening time'); assert.equal(seen[0]!.seat, r.qwen, 'the seat is Qwen\'s own responder'); assert.equal('hostRead' in seen[0]!, false, 'no tools in the context it answers from');
+  assert.equal(seen.length, 1); assert.equal(seen[0]!.query, 'made-up studio opening time'); assert.equal(Object.getPrototypeOf(seen[0]!.seat), r.qwen, 'the seat is Qwen\'s own responder (runDeepTool wraps it to flush held sentences, so the lookUp gets an object made from it)'); assert.equal('hostRead' in seen[0]!, false, 'no tools in the context it answers from');
   assert.equal('tools' in r.gens[1]!, false, 'the second request offers no tools'); assert.ok(lastUser(r.gens[1]!).includes('A made-up page says the studio opens at noon.'), 'it carries the read');
   assert.equal(lastUser(r.gens[1]!).includes(TURN_TOOLS_RULE), false, 'and no rule line');
   assert.equal(r.out, 'It opens at noon.'); assert.equal(r.pccCalls, 0);

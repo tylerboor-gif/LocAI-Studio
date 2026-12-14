@@ -309,12 +309,12 @@ await provesAsync({ ...C, id: 'v6888.s3.a2.with_no_keep_on_the_record_the_old_co
   for (const route of [{ kept: { outcome: 'not-kept', refused: 'asked-before' } }, { deepTool: { called: ['remember'], ran: 'remember', outcome: 'done' } }, { macCommand: { outcome: 'done' } }]) {
     const r = await guarded([route]); assert.equal(r.text.trim(), `Got it. ${CORRECTION}`, `${JSON.stringify(route)}: not a keep that was kept`);
   }
-  // a keep AND another action that is still unsettled: the record cannot speak for the other one
-  const mixed = await guarded([{ kept: { outcome: 'kept' } }], { actions: [{ capabilityId: 'memory.remember', title: 'Remember something', state: 'unknown', detail: 'not checked automatically' }, { capabilityId: 'calendar.create', title: 'Test event', state: 'unknown', detail: 'not checked automatically' }] });
-  assert.ok(mixed.text.includes('Correction: Remember something'), mixed.text); assert.ok(mixed.text.includes('Test event'));
-  // an action that failed or was refused is still corrected, whatever the record says
+  // no keep on the route, a memory.remember action whose result is not known AND another action still unsettled: the claim is answered with the keep's own sentence
+  const mixed = await guarded([], { actions: [{ capabilityId: 'memory.remember', title: 'Remember something', state: 'unknown', detail: 'not checked automatically' }, { capabilityId: 'calendar.create', title: 'Test event', state: 'unknown', detail: 'not checked automatically' }] });
+  assert.ok(mixed.text.includes('Correction: Remember something'), mixed.text); assert.ok(!mixed.text.includes('Test event'), 'a keep claim is answered with the keeps on the record only');
+  // a memory.remember action that failed or was refused (and no keep on the route) is corrected in its own words
   for (const state of ['failed', 'refused'] as const) {
-    const r = await guarded([{ kept: { outcome: 'kept' } }], { actions: [{ capabilityId: 'memory.remember', title: 'Remember something', state, detail: 'made-up reason' }] });
+    const r = await guarded([], { actions: [{ capabilityId: 'memory.remember', title: 'Remember something', state, detail: 'made-up reason' }] });
     assert.ok(r.text.includes('Correction: Remember something') && !r.text.includes("I've saved that"), `${state}: ${r.text}`);
   }
   resetActionStatesForTests();

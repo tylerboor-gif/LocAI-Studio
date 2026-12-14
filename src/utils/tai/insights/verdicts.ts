@@ -95,6 +95,8 @@ export const SKILL_MEANINGS: Record<string, string> = {
   'remembers-correctly': 'After a scripted conversation, whether TIA kept the things worth keeping and finds them again when asked later.',
   'no-invented-memories': "After the same conversation, whether TIA kept nothing she shouldn't: small talk, one-off requests, health, money, other people's business, her own words, Mail, or anything you didn't say.",
   'picks-up-where-left-off': 'Whether, starting a new conversation, TIA answers a question about the last one from what she carried over, and leaves old, unrelated things out.',
+  // v6.8.8.9 s2 (G2)
+  'uses-her-tools': 'Whether TIA calls the right tool, or a Mac command with the right details, when you ask her to do something, and answers in words when you only ask.',
 };
 export const skillMeaning = (id: string) => SKILL_MEANINGS[id] ?? null;
 

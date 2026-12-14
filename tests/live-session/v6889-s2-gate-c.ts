@@ -10,7 +10,7 @@
 // no network. $0.
 // Proves: C1 a keep claim ("I've got that down: …") with no remember call ends as KEEP_NOT_DONE with route keepClaim 'replaced', on
 //   the local seat and the private cloud; with remember run and kept it stands, on both; a keep the keeper refused is not a keep;
-//   a memory.remember action on the turn (not refused or failed) lets it stand; a reply that claims nothing is unchanged; claimsKeep
+//   a memory.remember action 'verified' on the turn lets it stand, any other state says 'Correction: ' + what the action's record says; a reply that claims nothing is unchanged; claimsKeep
 //   reads the forms of a keep claim and not an offer. C2 remember kept and the seat's second answer empty (or its worker refusing)
 //   gives "Kept in your Memory." as the reply, marked as LocAI's on the route (host.whole), on the local seat and the private cloud;
 //   calculate gives "<expression> is <result>."; words of hers beside the call keep their place and the line is a marked tail;
@@ -33,7 +33,7 @@ import { deepToolList } from '../../src/utils/tai/router/intents';
 import { turnToolsFor, TURN_TOOLS_RULE } from '../../src/utils/tai/turn/tools';
 import { keptSaidLine, NOT_CALCULATED_SAID, withoutRepeats, type DeepToolDeps } from '../../src/utils/tai/turn/deepTools';
 import { withActionTruth, KEEP_NOT_DONE } from '../../src/utils/tai/capabilities/actionTruth';
-import { claimsKeep, setActionState, resetActionStatesForTests } from '../../src/utils/tai/capabilities/actionState';
+import { claimsKeep, setActionState, resetActionStatesForTests, actionSentence } from '../../src/utils/tai/capabilities/actionState';
 import { leftOutTurns, actionNotDone, summaryToSave } from '../../src/utils/tai/memory/rollingSummary';
 import { carryThread } from '../../src/utils/tai/memory/thread';
 import { createMemoryObserver, endedSession, notDoneIds } from '../../src/utils/tai/memory/observer';
@@ -140,12 +140,13 @@ for (const seat of SEATS) {
   });
 }
 
-await provesAsync({ ...C, id: 'v6889.s2.c1.a_memory_remember_action_on_the_turn_lets_a_keep_claim_stand_unless_it_failed_or_was_refused', sourceRef: 'withActionTruth (actionStatesFor memory.remember not failed/refused)' }, async () => {
+await provesAsync({ ...C, id: 'v6889.s2.c1.a_memory_remember_action_on_the_turn_lets_a_keep_claim_stand_only_when_verified_and_otherwise_says_what_is_known', sourceRef: 'withActionTruth (actionStatesFor memory.remember: verified stands; else Correction + actionSentence)' }, async () => {
   reset();
-  for (const [state, stands] of [['authorized', true], ['executing', true], ['verified', true], ['failed', false], ['refused', false]] as const) {
+  for (const state of ['authorized', 'executing', 'verified', 'unknown', 'failed', 'refused'] as const) {
+    const stands = state === 'verified';
     const turnId = `c1-action-${state}`;
     const r = await converse({ seat: 'pcc', sessionId: `c1-action-${state}`, turnId, script: () => reply(CLAIM), before: () => setActionState({ turnId, capabilityId: 'memory.remember', title: 'Remember', state }) });
-    assert.equal(r.out, stands ? CLAIM : KEEP_NOT_DONE, `memory.remember ${state}`);
+    assert.equal(r.out, stands ? CLAIM : `Correction: ${actionSentence({ turnId, capabilityId: 'memory.remember', title: 'Remember', state, at: 0 } as never)}`, `memory.remember ${state}`);
   }
   const plain = await converse({ seat: 'local', sessionId: 'c1-plain', script: () => reply('Your brother is called Oswin, you said.') });
   assert.equal(plain.out, 'Your brother is called Oswin, you said.', 'a reply that claims no keep is unchanged'); assert.equal(routeOf(plain, 'keepClaim'), undefined);

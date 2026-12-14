@@ -111,7 +111,20 @@ For the local seat with her tools (`seatTools()` not null: Deep brain on the mod
 | Push | What | CI |
 |---|---|---|
 | `52db30ee`, `11d04d79` | Gates 0, A, B, C, F, E and G saved, the draft report, the code map | `[skip ci]` |
+| `4b2a8d81` | the tests of Gates C, F, E and G and their rule 19 rewrites, and four defects their push check found: the skill's missing name (`verdicts.ts` `SKILL_NAMES`); a repeated sentence that still streamed (the filter now holds it back in the stream); a not-done exchange whose reply is LocAI's line alone was still carried (found now on all turns); Qwen's parameters unreachable once the card was gone (on the Apple + deep brain card while she is the Deep brain). Also a change of mine undone: a keep claim on a keep whose result is not known keeps v6.8.8.8 s3's correction | `[skip ci]` |
+| the CI push after it | the skill's plain meaning (`SKILL_MEANINGS`, the last push-check failure) and the last test rewrites | runs CI |
 | `1cb8dc82` | Gate B's tests, and two defects the push check found: the wordings step judged no row (every wording would have scored 0); the start-of-conversation key named Qwen in a private-cloud export (`v6884-a5-no-qwen`), now `localTools` | saved under `[skip ci]`; the CI push follows the push checks |
+
+## Push check (rule 20), before the CI push
+
+Run by Sonnet sub-agents in worktrees, three rounds (at `df569b5d`, `99089c16` and `4b2a8d81`), each `npx tsc -b`, `node scripts/preflight.mjs` (PREFLIGHT_METADATA_PASS) and the PUSH_TEST_FILES plus every test file changed since `b85ddd33`.
+
+- Last round: about 1,160 PASS lines; every script test (`node --test`) passed; the files that failed were fixed or are below.
+- New tests: `v6889-s2-gate-a.ts` 10, `-b.ts` 9, `-c.ts` 27, `-e.ts` 6, `v6889-s2-qwen-measure-launch.ts` 3; mounted `v6889-s2-gate-b-ui.tsx` 2, `-e-ui` 2, `-f-ui` 7, `-g-ui` 3; scripts `replay-qwen-cache.test.mjs` 9, `replay-rejudge.test.mjs` 8, `replay-qwen-wordings.test.mjs` 9, `locai-paid-account.test.mjs` 14, `tai-native/evals-gate-g.test.mjs` 9. All pass.
+- NOT RUN here (Swift or macOS): `tai-ambient`, `tai-senses`, `tai-voice-bargein`, `tai-voice-yield`, `v686-iphone-senses`, `v686-mic`, `v6861-scribe-capture`, `v6861-tts-playback`, `v6862-apple-tools`, `v6886-s5b-gate-r-voice`, `v6873-desk-memory`, `v6873-desk-rate-swift`, `v6873-object-cutout`.
+- Known, not this session's: `tests/live-session/apple-interruption-boundary.ts` fails in the container at `b85ddd33` too ("Fixture re" against "Only heard"); its CI run there was green.
+- Held (rule 19, in `docs/TEST_DISPOSITION.md`): `tests/mounted-ui/tai-vision-evidence.tsx` and `tai-vision-turn-evidence.tsx` started a text-only Qwen session from the retired card's "Text only" pill. What they prove (a camera look in a live Qwen session) is still reachable in the app (the Vision pane's start, which starts the spoken mode), but the scripted launcher has no Apple speech stand-in, so that session never becomes ready there. A stand-in for it must take its operations from the real gate (rule 22): session 3.
+- Three files failed once only inside a six-file parallel run, as in session 1 (`v6873-desk-senses`, `v6873-desk-tai`, `v6873-replicator`).
 
 ## Questions for Ty (none blocking)
 
