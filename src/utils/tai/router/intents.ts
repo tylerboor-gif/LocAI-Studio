@@ -238,7 +238,9 @@ export const LIVE_DEEP_TOOL_LIST: Readonly<Record<DeepSeatBrain, DeepToolListNam
 /* v6.8.8.9 s2 (B1): each seat's wording of its tools (turn/tools.ts TOOL_WORDINGS: three tools' descriptions, the tools'
    rule and, in W2, the persona line), next to its list. The private cloud and the paid brain stay on W0, today's, whatever
    a table or a run says (toolWordingNow); the local seat's live wording is chosen by Gate L from replay-qwen's turns-30. */
-export const LIVE_TOOL_WORDING: Readonly<Record<DeepSeatBrain, ToolWording>> = Object.freeze({ pcc: 'W0', paid: 'W0', local: 'W0' });
+/* v6.8.8.9 s3 (0.1): W1 is the local seat's live wording (Ty's turns-30 of 12-14: W0 26, W1 27, W2 27, W1 with no unwanted
+   wait; B4's rule names W1). The switch keeps "(trial)": no replay has run under W1. */
+export const LIVE_TOOL_WORDING: Readonly<Record<DeepSeatBrain, ToolWording>> = Object.freeze({ pcc: 'W0', paid: 'W0', local: 'W1' });
 /** v6.8.8.9 s1 Gate C (C2): with his switch on, the local seat reads tools on and deep brain first (the list stays short). */
 export const LOCAL_TRIAL = Object.freeze({ tools: true, arrangement: 'deep-first' as TurnArrangement });
 /* C1: his Deep brain setting, registered by brains/deepSeat.ts (loadDeepBrain; it imports this file, so it cannot be

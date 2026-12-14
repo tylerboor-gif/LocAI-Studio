@@ -115,7 +115,7 @@ export function InsightsSkills({ summary, error, reload, model, visible, open }:
         {/* v6.8.8.8 s8 (Gate M2, N1): a lesson he starts, beside the check-ups. */}
         <TeachHer disabled={!idle || replay.running} />
         {/* v6.8.8.8 s8 (R5): his switch for reading Mac commands moved to Abilities › This Mac, one pill per kind. */}
-        <p className="ins-fine" role="status" data-sk-replay-state>{replayStateLine(replay.progress, replay.running)}</p>
+        <p className="ins-fine" role="status" data-sk-replay-state>{replayStateLine(replay.progress, replay.running, replay.silent)}</p>
         {!replay.running && replay.result && <ReplayResults result={replay.result} />}
         {idle && checkup.status?.firstRun && <p className="ins-fine" data-sk-first>The first check-up gets ready first (first time only), so it takes longer.</p>}
         <div className="sk-with-qwen"><span className="ui-setting-label">Also check Qwen</span><Toggle label="Also check Qwen" checked={checkup.withQwen} onChange={checkup.setWithQwen} disabled={!idle} data-sk-with-qwen />

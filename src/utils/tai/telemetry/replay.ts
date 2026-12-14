@@ -30,6 +30,12 @@ import { judgeReplay, replayCsv, REPLAY_SUITE, asIsRunBefore, allowanceOf, type 
 export const REPLAY_TURNS = REPLAY_SCRIPT as unknown as readonly ReplayTurn[];
 /** What Ty is told on the Check-up beside the button (a whole run: 30 answers spoken in full, 15 conversations, since v6.8.8.8 s1 D3). */
 export const REPLAY_LINE = 'about 8 minutes · she speaks each answer';
+/* v6.8.8.9 s3 (0.2): the replay may run silent (on by default): the same turns and records, her answers shown, not spoken
+   (telemetry/replayGate.ts replaySilent; the voice adapter holds each sentence). Ty's spoken runs took 16 and 18 minutes on
+   12-14. The run line, its row and the export say which. */
+export const REPLAY_SILENT_LINE = 'silent: her answers are shown, not spoken';
+/** The line beside the button for a silent or a spoken run. Pure. */
+export const replayLine = (silent: boolean): string => (silent ? `a few minutes · ${REPLAY_SILENT_LINE}` : REPLAY_LINE);
 /* v6.8.8.7 s2 (Gate J3): the replay runs under an arrangement for that run only (router/intents.ts setArrangementForRun):
    "As she is" (today's live settings) or "Deep brain first, with tools" (deep-first, and the deep brain's tools on). Its
    private-cloud calls are estimated per arrangement: about one per sentence, a few more where a look-up or the calendar
@@ -93,10 +99,10 @@ export function replaySeat(): ReplaySeat {
    its export carry the same words. */
 /** "This run: Apple's private cloud · As she is · about 24 private-cloud calls", or with a paid model "This run: Claude
  *  Sonnet 5.5 · Deep brain first, with tools · about $0.30". Pure over the seat. */
-export function replayRunLine(a: ReplayArrangement, seat: ReplaySeat): string {
+export function replayRunLine(a: ReplayArrangement, seat: ReplaySeat, /** 0.2: silent (the default) or spoken */ silent = true): string {
   const how = REPLAY_ARRANGEMENTS.find(x => x.id === offeredArrangement(a, seat))?.label ?? 'As she is', n = replayCalls(a, seat);
   const cost = seat.brain === 'local' ? '0 private-cloud calls' : seat.brain === 'paid' ? (seat.usdEach == null ? 'its price is not in its record' : `about $${(seat.usdEach * n).toFixed(2)}`) : `about ${n} private-cloud calls`;
-  return `This run: ${seat.name} · ${how} · ${cost}`;
+  return `This run: ${seat.name} · ${how} · ${silent ? 'silent' : 'spoken'} · ${cost}`;
 }
 /** What the run will spend and what the account has left, in words; and whether it may start (A4). With the paid model in
  *  the seat no private-cloud call is planned, so the account is not asked (M3). */
@@ -124,12 +130,12 @@ export interface ReplayDeps {
 /** The run's row for the telemetry store (numbers and states only). A0: its marks say what the run truly held (deep brain
  *  first, the short list, the on-device decision first), read from its settings, so "As she is" on the private cloud is
  *  marked deep-first with the short list. Pure. */
-export function replayRow(startedAt: number, p: Pick<SpeedScriptProgress, 'state' | 'done' | 'total'>, endedAt: number | null, arrangement?: ReplayArrangement) {
+export function replayRow(startedAt: number, p: Pick<SpeedScriptProgress, 'state' | 'done' | 'total'>, endedAt: number | null, arrangement?: ReplayArrangement, /** 0.2 */ silent?: boolean) {
   const brain = replaySeat().brain, paid = brain === 'paid', held = arrangement ? runSettings(arrangement, brain) : null;   // D3: the seat the run holds
   return { id: `replay-${startedAt}`, kind: 'probe', suiteId: REPLAY_SUITE, at: startedAt, event: 'replay-run', runId: `replay-${startedAt}`, source: 'checkup', state: p.state,
     metrics: { startedAt, ...(endedAt != null ? { endedAt } : {}), done: p.done, total: p.total, ...(held?.arrangement === 'deep-first' ? { deepFirst: 1 } : {}), ...(held?.arrangement === 'deep-first' && held.deepTools && held.toolList === 'short' ? { shortList: 1 } : {}),
       ...(held?.arrangement === 'split' ? { onDeviceFirst: 1 } : {}), ...(paid ? { paidSeat: 1 } : {}), ...(brain === 'local' ? { localSeat: 1 } : {}),
-      ...(held && 'wording' in held && held.wording ? { wording: Number(held.wording.slice(1)) } : {}) } };   // B5: 0, 1 or 2
+      ...(held && 'wording' in held && held.wording ? { wording: Number(held.wording.slice(1)) } : {}), ...(silent ? { silent: 1 } : {}) } };   // B5: 0, 1 or 2; 0.2
 }
 /** The errands the replay's own sentences started (each once). Pure. */
 export function replayErrands(records: readonly ReplayRecord[], since: number): string[] {
@@ -163,11 +169,12 @@ export function keepRecordOf(memories: readonly TaiMemory[], withdrawnIds: reado
 }
 /** Run the replay, judge it, and leave nothing behind. Never throws; Stop (the signal) ends it. */
 export async function runConversationReplay(o: { signal?: AbortSignal; onProgress?: (p: SpeedScriptProgress) => void; deps?: ReplayDeps; arrangement?: ReplayArrangement;
-  /** v6.8.8.7 s3 (F3): the run was granted on Ty's "Run it anyway"; its grant ends with it. */ override?: boolean } = {}): Promise<ReplayResult> {
+  /** v6.8.8.7 s3 (F3): the run was granted on Ty's "Run it anyway"; its grant ends with it. */ override?: boolean;
+  /** v6.8.8.9 s3 (0.2): her answers shown, not spoken (the default). */ silent?: boolean } = {}): Promise<ReplayResult> {
   const d = o.deps ?? {}, now = d.now ?? (() => Date.now()), since = now();
-  const putRow = d.putRow ?? putBenchRun;
-  const runSeat = replaySeat(), arrangement = offeredArrangement(o.arrangement ?? 'as-is', runSeat), runLine = replayRunLine(arrangement, runSeat);   // B4: the words he saw above the button
-  await putRow(replayRow(since, { state: 'running', done: 0, total: REPLAY_TURNS.length }, null, arrangement)).catch(() => undefined);
+  const putRow = d.putRow ?? putBenchRun, silent = o.silent !== false;
+  const runSeat = replaySeat(), arrangement = offeredArrangement(o.arrangement ?? 'as-is', runSeat), runLine = replayRunLine(arrangement, runSeat, silent);   // B4: the words he saw above the button
+  await putRow(replayRow(since, { state: 'running', done: 0, total: REPLAY_TURNS.length }, null, arrangement, silent)).catch(() => undefined);
   // J3: this run's arrangement, for this run only; the live settings are back the moment it ends, however it ends.
   /* v6.8.8.7 s4 (M5): "As she is" holds today's live settings for the seat in use, so Ty's trial (if on) never colours it. */
   const seat = deepSeatNow();
@@ -176,7 +183,7 @@ export async function runConversationReplay(o: { signal?: AbortSignal; onProgres
   /* v6.8.8.7 s5 (F4): a replay leaves no errand open when it ends, however it ends (finished, stopped or failed): the
      errands its own sentences started are withdrawn here, and no errand question waits for his next turn. */
   let records: ReplayRecord[] = [], allRecords: ReplayRecord[] = [], errandsCancelled = 0, memoriesWithdrawn = 0, actionsWithdrawn = 0, timersCancelled = 0;
-  replayStarted();   // U3: her standing speech waits until the replay ends (telemetry/replayGate.ts)
+  replayStarted({ silent });   // U3: her standing speech waits until the replay ends (telemetry/replayGate.ts); 0.2: silent or spoken
   try { progress = await (d.run ?? runSpeedScript)({ part: 'replay', signal: o.signal, onProgress: o.onProgress }); }
   finally {
     setArrangementForRun(null); if (o.override) await (d.endOverride ?? endPccOverride)('replay'); invalidatePccAccount();
@@ -197,7 +204,7 @@ export async function runConversationReplay(o: { signal?: AbortSignal; onProgres
     for (const t of (await (d.timers ?? readTimers)().catch(() => null)) ?? []) if (t.setAt >= since && t.setAt <= until && await (d.cancelTimer ?? ((id: string) => cancelTimer({ id })))(t.id).then(() => true, () => false)) timersCancelled++;
     replayEnded();
   }
-  await putRow(replayRow(since, progress, now(), arrangement)).catch(() => undefined);
+  await putRow(replayRow(since, progress, now(), arrangement, silent)).catch(() => undefined);
   const judged = judgeReplay(records, REPLAY_TURNS, { ownerName: d.ownerName ?? PERSONA_RECORD.boss.name, since });
   // P5: what the run spent of the private cloud's allowance, beside the last "As she is" run (the private cloud's seat only).
   let allowance: ReplayAllowance | null = null;

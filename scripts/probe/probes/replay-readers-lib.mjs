@@ -13,6 +13,8 @@
 //          Mac-history list, through the local worker (no private-cloud call); loaded when she is not, left as she was.
 // Numbers only on the receipt (right of the replay's sentences, the missed cases as a bitmask, median ms, calls, failures, and for look-up
 // cases how many queries were not his sentence word for word). The made-up sentences and acts print on the terminal.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { bundleApp, senses, appleReady, median, codeOf } from './pickup-lib.mjs';
 import { launcher, LAUNCHER, planCalls, allowanceNotRun } from './launcher-client.mjs';
 import { readTurns } from './onit-lib.mjs';
@@ -591,9 +593,9 @@ export function seatRequest(s, wording, text, before, today) {
   return { messages, tools: s.wordedTools(s.turnToolsFor('short'), wording) };
 }
 /** One ask: the tools she called, her words, the time. */
-async function seatAsk(ctx, s, req, id) {
+async function seatAsk(ctx, s, req, id, /** v6.8.8.9 s3 (0.3): the sampling of the ask; default 0, as B3 asked */ sampling = { temperature: 0 }) {
   const t0 = performance.now();
-  const r = await localStream(ctx, 'generate', { requestId: `replay-qwen-words-${id}-${Date.now().toString(36)}`, temperature: 0, maxTokens: 300, tools: req.tools, messages: req.messages });
+  const r = await localStream(ctx, 'generate', { requestId: `replay-qwen-words-${id}-${Date.now().toString(36)}`, ...sampling, maxTokens: 300, tools: req.tools, messages: req.messages });
   if (!r.ok) return { id, ok: false, code: r.code ?? `http-${r.status}` };
   const tools = []; let text = '', failed = null, ms = null;
   for (const line of r.text.split('\n')) {
@@ -631,9 +633,10 @@ export function bestWording(m) {
   }
   return best.n;
 }
-export async function runQwenWordings(ctx) {
+/** Qwen loaded for one step (and stopped again at its end if this step started her), her tools checked; `body` asks. */
+async function withSeatQwen(ctx, list, body) {
   if (ctx.platform !== 'darwin' && !ctx.twin) return { status: 'not-run', code: 'PLATFORM' };
-  if (otherList(ctx, [WORDINGS_LIST])) return { status: 'not-run', code: 'NOT_SELECTED' };
+  if (otherList(ctx, [list])) return { status: 'not-run', code: 'NOT_SELECTED' };
   let st = await launcher(ctx, '/tai/local/status');
   if (st.notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
   const cfg = st.body?.configured ?? {};
@@ -650,6 +653,11 @@ export async function runQwenWordings(ctx) {
   }
   try {
     if (st.body?.health?.features?.tools?.enabled !== true) return { status: 'not-run', code: 'QWEN_TOOLS_UNSUPPORTED' };
+    return await body();
+  } finally { if (started) await launcher(ctx, '/tai/local/stop', {}).catch(() => undefined); }
+}
+export async function runQwenWordings(ctx) {
+  return withSeatQwen(ctx, WORDINGS_LIST, async () => {
     const s = ctx.seat ?? await seatCode(ctx.root);
     const { script, contexts, withReplies } = await replayContexts(ctx), today = todayIso(ctx);
     say(ctx, `When she calls a tool (${WORDINGS_LIST}): the ${script.length} replay sentences with their conversations, under ${s.TOOL_WORDINGS.join(', ')}, on this Mac (no private-cloud call).`);
@@ -669,5 +677,47 @@ export async function runQwenWordings(ctx) {
     metrics.bestWording = bestWording(metrics);
     say(ctx, `Best wording: W${metrics.bestWording} (the rule: most right of ${script.length}; then fewest unwanted calls; a tie keeps W0). Its replay pill: "${metrics.bestWording === 0 ? 'Deep brain first, short list' : `Deep brain first, short list · W${metrics.bestWording}`}".`);
     return { status: 'pass', code: 'MEASURED', metrics };
-  } finally { if (started) await launcher(ctx, '/tai/local/stop', {}).catch(() => undefined); }
+  });
+}
+
+/* v6.8.8.9 s3 (0.3): what her sampling costs, and how much two runs differ. A measure; no setting changes on it. The 30
+   replay sentences with their conversations, asked as B3 asks them under the live wording (W1), at temperature 0.6
+   (today's, scripts/local-models.json), 0.3 and 0, and 0.6 a second time; top-p as her profile says. Per run: right of
+   30, the missed cases as a bitmask, failures; and how many sentences the two runs at 0.6 judged differently. */
+export const SAMPLING_LIST = 'sampling-30';
+export const SAMPLING_WORDING = 'W1';
+export const SAMPLING_RUNS = Object.freeze([{ key: 't06a', temperature: 0.6 }, { key: 't03', temperature: 0.3 }, { key: 't0', temperature: 0 }, { key: 't06b', temperature: 0.6 }]);
+/** One sampling run's numbers. Pure. */
+export function samplingMetrics(key, rows, script) {
+  const row = (t) => rows.find((r) => r.id === t.id), missed = script.filter((t) => !(row(t)?.ok && row(t).act === t.act)).map((t) => t.id);
+  return { [`${key}Right`]: script.length - missed.length, [`${key}MissMask`]: mask(missed, script), [`${key}Failed`]: rows.filter((r) => !r.ok).length };
+}
+/** How many sentences two runs judged differently (right in one, missed in the other), from their masks. Pure. */
+export const masksDiffer = (a, b) => { let x = ((a >>> 0) ^ (b >>> 0)) >>> 0, n = 0; while (x) { n += x & 1; x >>>= 1; } return n; };
+export async function runQwenSampling(ctx) {
+  return withSeatQwen(ctx, SAMPLING_LIST, async () => {
+    const s = ctx.seat ?? await seatCode(ctx.root);
+    const { script, contexts, withReplies } = await replayContexts(ctx), today = todayIso(ctx);
+    const topP = Number(ctx.topP ?? localProfileSampling(ctx.root).topP);
+    say(ctx, `Her sampling (${SAMPLING_LIST}): the ${script.length} replay sentences under ${SAMPLING_WORDING}, at temperature ${SAMPLING_RUNS.map((r) => r.temperature).join(', ')}, on this Mac (no private-cloud call).`);
+    const metrics = { asked: 0, withHerReplies: withReplies };
+    for (const run of SAMPLING_RUNS) {
+      const rows = [];
+      for (const c of contexts) {
+        ctx.event?.(`qwen ${SAMPLING_LIST} ${run.key} ${c.turn.id}`);
+        rows.push(await seatAsk(ctx, s, seatRequest(s, SAMPLING_WORDING, c.turn.text, c.before, today), c.turn.id, { temperature: run.temperature, ...(run.temperature > 0 && Number.isFinite(topP) ? { topP } : {}) })); metrics.asked++;
+        if (rows.length >= 3 && rows.every((x) => !x.ok)) break;
+      }
+      Object.assign(metrics, samplingMetrics(run.key, rows, script));
+      say(ctx, `  temperature ${run.temperature} (${run.key}): ${metrics[`${run.key}Right`]}/${script.length} right, ${metrics[`${run.key}Failed`]} failed`);
+      if (rows.length && rows.every((x) => !x.ok)) return { status: 'not-run', code: codeOf('QWEN', commonCode(rows)), metrics };
+    }
+    metrics.repeatDiffer = masksDiffer(metrics.t06aMissMask, metrics.t06bMissMask);
+    say(ctx, `The two runs at 0.6 judged ${metrics.repeatDiffer} of ${script.length} sentences differently.`);
+    return { status: 'pass', code: 'MEASURED', metrics };
+  });
+}
+/** Her profile's sampling (scripts/local-models.json, the default model). */
+function localProfileSampling(root) {
+  try { const j = JSON.parse(readFileSync(join(root ?? process.cwd(), 'scripts', 'local-models.json'), 'utf8')); const p = (j.profiles ?? []).find((x) => x.key === j.default) ?? (j.profiles ?? [])[0]; return p?.sampling ?? {}; } catch { return {}; }
 }

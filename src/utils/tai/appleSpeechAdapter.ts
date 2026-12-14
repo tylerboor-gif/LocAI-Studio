@@ -45,6 +45,7 @@ import { loadInterruptionPolicy, type LocalInterruptionPolicy } from './interrup
 import type { TaiInterruptionMark, TaiVoiceTiming, TaiVoiceUnsure } from './sessionProtocol';
 import { quietEndLine, replyTurnIdOf } from './sessionProtocol';
 import { lookState } from './senses/look';
+import { replaySilent, REPLAY_SILENT } from './telemetry/replayGate';
 import { micStartFields, noteMicCapture, noteMicFallback, noteMicStreaming, type MicCapture } from './micPrefs';
 import { attachScribeTransport, noteScribeEvent } from './scribe/scribeSession';
 import { loadTtsPrefs, noteTtsFallback, voiceMenu, appleRateFor, isGeneratedVoice, isPocketVoice, engineOfVoice, usableVoiceId } from './ttsPrefs';
@@ -696,8 +697,15 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       if (ctx === c && r.ok && Array.isArray(r.body.ready)) for (const l of r.body.ready) ackBank.markReady(v, String(l));
     }).catch(() => undefined);
   }
+  /** v6.8.8.9 s3 (0.2): a sentence of a silent conversation replay is shown, not spoken; the reply ends as text only with
+   *  reason REPLAY_SILENT (finishReply), and LocAI Voice is told the reply ended, as for a reply that is only an address. */
+  async function silentSentence(j: Reply, final: boolean) {
+    j.held ??= REPLAY_SILENT; j.heldSentences = (j.heldSentences ?? 0) + 1;
+    if (final) await command({ cmd: 'replyEnd', replyId: j.id }).catch(() => undefined);
+  }
   async function speakSegment(j: Reply, text: string, final = false) {
     if (!current(j)) return;
+    if (replaySilent()) { await silentSentence(j, final); return; }   // 0.2
     if (j.ack) { await answerSoundDue(j); if (!current(j)) return; }
     // v6.8.7.3 D5: TAI never speaks a web address. LocAI Voice gets the cleaned words; what was heard maps back to the
     // sentence as written, so the transcript and "what you heard" keep the model's text. A sentence with nothing left to
@@ -895,7 +903,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     // Checkpoint A (C7): one acknowledgment per owner turn. A reply restarted for the same turn (a revised sentence) says none.
     // The line is chosen from what the turn is doing, so the turn gets a moment (ACK_SETTLE_MS) to say so before any line.
     // v6.8.8.4 A3: no acknowledgment before the decision on a turn LocAI Voice did not settle (it may not be finished).
-    if (!ackSaid.has(turnId) && facts.turnSettled !== false) j.ack = scheduleAcknowledgment({ turnId, endedAt: Math.max(j.endedAt ?? now(), now() - ACK_DEADLINE_MS + ACK_SETTLE_MS), ready: line => ackBank.ready(line), speak: choice => playAck(j, turnId, choice),
+    if (!ackSaid.has(turnId) && facts.turnSettled !== false && !replaySilent() /* 0.2: a silent replay says no line */) j.ack = scheduleAcknowledgment({ turnId, endedAt: Math.max(j.endedAt ?? now(), now() - ACK_DEADLINE_MS + ACK_SETTLE_MS), ready: line => ackBank.ready(line), speak: choice => playAck(j, turnId, choice),
       clock: { now, set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id as ReturnType<typeof setTimeout>) } });
     j.abort.signal.addEventListener('abort', () => j.ack?.cancel(), { once: true });   // Stop, talking over, a newer turn
     emit({ type: 'response.started', at: now(), responseId: j.id, source: responder.source, model: responder.model, ...(opts.mode === 'apple-intelligence' || opts.mode === 'qwen-apple' || opts.mode === 'macgpt' ? { speechSource: 'apple-native' as const } : {}) });
@@ -950,6 +958,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
           finishReply(j);
           return;
         }
+        if (replaySilent()) { activeUtterance = null; await silentSentence(j, true); finishReply(j); return; }   // 0.2
         await answerSoundDue(j); if (!current(j)) return;   // v6.8.7.4 D1.2
         markTurn(j.turnId, 'voiceRequest');
         await command({ cmd: 'speak', utteranceId: j.id, text: j.spoken.text, replyId: j.id, final: true, ...voiceFields(false) });

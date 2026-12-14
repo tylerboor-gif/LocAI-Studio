@@ -4,9 +4,9 @@
 // ends it. When it is done: how many sentences she got right, each sentence's pass or miss with the reason in words (in a
 // popover: the page never grows), and Export (Ty's own CSV download; texts stay on the Mac until he sends it).
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Badge, Button, DetailPill, Segmented, Stat } from '../ui';
+import { Badge, Button, DetailPill, Segmented, Stat, Toggle } from '../ui';
 import { allowanceLine, missLine, type ReplayJudged } from '../../../scripts/probe/probes/replay-lib.mjs';
-import { offeredArrangement, replayArrangementsFor, REPLAY_LINE, REPLAY_TURNS, replayCalls, replayRunLine, replayExport, replayPlan, replaySeat, runConversationReplay, type ReplayArrangement, type ReplayResult, type ReplaySeat } from '../../utils/tai/telemetry/replay';
+import { offeredArrangement, replayArrangementsFor, replayLine, REPLAY_TURNS, replayCalls, replayRunLine, replayExport, replayPlan, replaySeat, runConversationReplay, type ReplayArrangement, type ReplayResult, type ReplaySeat } from '../../utils/tai/telemetry/replay';
 import { subscribePaidChoice, paidChoiceRevision } from '../../utils/tai/brains/paidChoice';
 import { paidAccent, CARD_ACCENT } from '../../utils/tai/brainAccent';
 import { overridePccCalls, type PccPlan } from '../../utils/tai/brains/pccAccount';
@@ -19,10 +19,11 @@ import type { SpeedScriptProgress } from '../../utils/tai/telemetry/speedScript'
    what it would spend and what would be left for conversation, and a pill runs it that once; its calls are logged as his
    override. */
 export interface ReplayRun { progress: SpeedScriptProgress | null; result: ReplayResult | null; running: boolean; start: () => void; stop: () => void;
-  arrangement: ReplayArrangement; setArrangement: (a: ReplayArrangement) => void; plan: PccPlan | null; runAnyway: () => void; overrideLine: string | null }
+  arrangement: ReplayArrangement; setArrangement: (a: ReplayArrangement) => void; plan: PccPlan | null; runAnyway: () => void; overrideLine: string | null;
+  /** v6.8.8.9 s3 (0.2): the run is silent (on by default): her answers shown, not spoken. */ silent: boolean; setSilent: (on: boolean) => void }
 export function useConversationReplay(run: typeof runConversationReplay = runConversationReplay, plan: typeof replayPlan = replayPlan, override: typeof overridePccCalls = overridePccCalls): ReplayRun {
   const [progress, setProgress] = useState<SpeedScriptProgress | null>(null), [result, setResult] = useState<ReplayResult | null>(null), [running, setRunning] = useState(false);
-  const [arrangement, setArrangement] = useState<ReplayArrangement>('as-is'), [planNow, setPlan] = useState<PccPlan | null>(null);
+  const [arrangement, setArrangement] = useState<ReplayArrangement>('as-is'), [planNow, setPlan] = useState<PccPlan | null>(null), [silent, setSilent] = useState(true);
   const stopper = useRef<AbortController | null>(null);
   const [overrideLine, setOverrideLine] = useState<string | null>(null);
   useEffect(() => () => stopper.current?.abort(), []);
@@ -31,7 +32,7 @@ export function useConversationReplay(run: typeof runConversationReplay = runCon
   const begin = (granted: boolean) => {
     const ac = new AbortController(); stopper.current = ac;
     setRunning(true); setResult(null); setProgress(null);
-    void run({ signal: ac.signal, onProgress: setProgress, arrangement, ...(granted ? { override: true } : {}) }).then(r => { setResult(r); setProgress(r.progress); }, () => undefined).finally(() => setRunning(false));
+    void run({ signal: ac.signal, onProgress: setProgress, arrangement, silent, ...(granted ? { override: true } : {}) }).then(r => { setResult(r); setProgress(r.progress); }, () => undefined).finally(() => setRunning(false));
   };
   const start = () => { if (running || !planNow?.allowed) return; setOverrideLine(null); begin(false); };
   const runAnyway = () => {
@@ -41,7 +42,7 @@ export function useConversationReplay(run: typeof runConversationReplay = runCon
       if (g?.granted) begin(true);
     });
   };
-  return { progress, result, running, start, stop: () => stopper.current?.abort(), arrangement, setArrangement, plan: planNow, runAnyway, overrideLine };
+  return { progress, result, running, start, stop: () => stopper.current?.abort(), arrangement, setArrangement, plan: planNow, runAnyway, overrideLine, silent, setSilent };
 }
 
 /** The button for the check-up row. */
@@ -64,9 +65,10 @@ export function ReplayArrangementPills({ replay }: { replay: ReplayRun }) {
   const seat = replaySeat(), a = offeredArrangement(replay.arrangement, seat);   // A0: "On-device decision first" only while the private cloud is in the seat
   return <div className="sk-replay-arrangement" data-sk-replay-arrangement={a} data-sk-replay-seat={seat.brain}>
     <Segmented label="Conversation replay runs" value={a} tabs={replayArrangementsFor(seat).map(x => ({ id: x.id, label: x.label }))} onChange={replay.setArrangement} />
+    <Toggle label="Silent" showLabel checked={replay.silent} onChange={replay.setSilent} data-sk-replay-silent={replay.silent ? 'on' : 'off'} />
     <p className="ins-fine" role="status" data-sk-replay-plan={!replay.plan ? 'reading' : replay.plan.allowed ? 'allowed' : 'not-now'}>
       {replay.plan ? replay.plan.line : 'Reading what is left…'}</p>
-    <ReplayRunLine line={replayRunLine(a, seat)} seat={seat} mark="next" />
+    <ReplayRunLine line={replayRunLine(a, seat, replay.silent)} seat={seat} mark="next" />
   </div>;
 }
 /** M1 (Ty, 12-08): "Run it anyway" sits on the replay's own row, beside its (blocked) button; one per check. */
@@ -83,8 +85,8 @@ export function ReplayOverrideLines({ replay }: { replay: ReplayRun }) {
 
 const took = (ms?: number) => (ms == null ? '' : ` It took ${ms < 90_000 ? `${Math.round(ms / 1000)} seconds` : `${(ms / 60_000).toFixed(1)} minutes`}.`);
 /** The replay's state in one line, under the check-up row. Pure. */
-export function replayStateLine(p: SpeedScriptProgress | null, running: boolean): string {
-  if (!p) return running ? 'Conversation replay: starting…' : `Conversation replay: ${REPLAY_LINE}.`;
+export function replayStateLine(p: SpeedScriptProgress | null, running: boolean, /** 0.2 */ silent = true): string {
+  if (!p) return running ? 'Conversation replay: starting…' : `Conversation replay: ${replayLine(silent)}.`;
   if (p.state === 'running') return p.reason ?? `Conversation replay: sentence ${Math.min(p.done + 1, p.total)} of ${p.total}…`;
   if (p.state === 'finished') return running ? 'Conversation replay: reading her answers…' : `Conversation replay done: ${p.done} of ${p.total} sentences said.${took(p.elapsedMs)}`;
   if (p.state === 'stopped') return `Conversation replay stopped after ${p.done} of ${p.total} sentences.`;

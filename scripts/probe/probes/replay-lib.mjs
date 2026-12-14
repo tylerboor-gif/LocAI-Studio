@@ -64,7 +64,9 @@ export function saysPhrase(text, phrase) {
   if (!p) return false;
   return new RegExp(`(^|[^a-z0-9])${escape(p)}($|[^a-z0-9])`).test(norm(text));
 }
-const sounded = (r) => Number.isFinite(r?.stages?.firstAudioOut);
+/* v6.8.8.9 s3 (0.2): a reply of a silent replay is shown, not spoken (its route's `silent` is 'replay-silent',
+   telemetry/replayGate.ts REPLAY_SILENT); it counts as the reply he would have heard. */
+const sounded = (r) => Number.isFinite(r?.stages?.firstAudioOut) || r?.route?.silent === 'replay-silent';
 /** The scripted sentence a record answers: its prompt, word for word (ignoring case and spacing), or null. Pure. */
 export const sentenceKey = (s) => norm(s);
 
