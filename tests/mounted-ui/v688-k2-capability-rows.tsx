@@ -187,7 +187,7 @@ try {
       await act(async () => { (area as unknown as Record<string, Record<string, (e: unknown) => void>>)[Object.keys(area).find(k => k.startsWith('__reactProps$'))!]!.onChange({ target: { value: '/fixture/docs\n' } }); await settle(); });
       await click(q('[data-tai-folders-save]'));
       assert.deepEqual(writes().map(c => [c.path, c.body?.capability, c.body?.standing, c.body?.scopes]), [['/tai/native/consent/arm', 'documents-write', true, ['/fixture/docs']]]);
-      assert.equal(checked('files.documents'), 'true'); assert.match(rowText('files.documents'), /1 folder chosen/);
+      assert.equal(q('[data-tai-folders-sheet]'), null, 'the sheet closes once it is armed'); assert.deepEqual(ledger['documents-write']!.scopes, ['/fixture/docs']);
     } finally { await unmount(); }
   });
 
