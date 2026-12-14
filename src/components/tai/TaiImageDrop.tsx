@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { RadialSendTo, radialLayout, type RadialContext, type RadialSource, type RehearsalReceipt } from '../RadialSendTo';
 import { createPortal } from 'react-dom';
 import { readTaiLocalImage } from '../../utils/tai/localImage';
 import { taiImageDestinations } from '../../utils/tai/imageDraft';
 import { registerTaiAttach } from './taiAttach';
+import { attachDocument, attachedDocument, clearAttachedDocument, DOCUMENT_ATTACH_TYPES, isDocumentFile, subscribeAttachedDocument } from '../../utils/tai/documents/inPlay';   // v6.8.8.9 s3 (D4.1)
 import { Button, Field } from '../ui';
 
 /** Geometry is bounded by actual stage, composer and viewport, around the actual neural centre. */
@@ -69,8 +70,13 @@ export function TaiImageDrop({enabled,context,children,onOpenDraft,readImage=rea
   useEffect(()=>{if(!enabled)cancel();return()=>{epoch.current++;controller.current?.abort();};},[enabled]);
   // v6.8.5.3 Gate P: the composer's attachment "+" opens this same picker (same validation, same radial hand-off).
   useEffect(()=>enabled?registerTaiAttach(()=>picker.current?.click()):undefined,[enabled]);
+  /* v6.8.8.9 s3 (D4.1): "+" also takes a Word, PowerPoint, Excel, Markdown, text or PDF file: LocAI keeps a working copy
+     (never his original) and it is the document in play for his next message (documents/inPlay.ts). */
+  const doc=useSyncExternalStore(subscribeAttachedDocument,attachedDocument,attachedDocument),[docError,setDocError]=useState('');
+  const takeDocument=async(file:File)=>{setDocError('');const r=await attachDocument(file);if('error' in r)setDocError(r.code==='TOO_LARGE'?'That file is too large.':r.error);};
   const take=async(file?:File)=>{
     if(!enabled||!file)return;
+    if(isDocumentFile(file.name)){cancel();await takeDocument(file);return;}
     cancel();const token=epoch.current,abort=new AbortController();controller.current=abort;setReading(true);
     try{const next=await readImage(file,abort.signal);if(token===epoch.current)setSource(next);}
     catch(e){if(token===epoch.current&&!abort.signal.aborted)setError(e instanceof Error?e.message:'The image could not be read.');}
@@ -106,11 +112,13 @@ export function TaiImageDrop({enabled,context,children,onOpenDraft,readImage=rea
     {children}
     {/* v6.8.5.3 Gate P: nothing floats between TAI and the composer. The picker is reached from the composer's "+";
         the only text is transient (while dragging or reading). */}
-    {enabled&&<input ref={picker} type="file" accept="image/png,image/jpeg,image/webp" aria-label="Choose an image for TIA Send To" hidden onChange={e=>{void take(e.target.files?.[0]);e.target.value='';}}/>}
+    {enabled&&<input ref={picker} type="file" accept={`image/png,image/jpeg,image/webp,${DOCUMENT_ATTACH_TYPES.join(',')}`} aria-label="Choose an image or a document for TIA" hidden onChange={e=>{void take(e.target.files?.[0]);e.target.value='';}}/>}
     {enabled&&(drag||reading)&&!source&&<div className="tai-image-actions" role="status"><span>{reading?'Reading image locally…':'Drop image to choose a destination'}</span>
       {reading&&<button type="button" className="tai-pill" onClick={()=>cancel(true)}>Cancel image</button>}</div>}
     {drag&&<div className="tai-image-target" aria-hidden>Drop image onto TIA<span>PNG · JPEG · WebP · up to 32 MB</span></div>}
     {error&&<p className="tai-image-error" role="alert">{error}</p>}
+    {enabled&&doc&&<div className="tai-image-actions" role="status" data-tai-document-attached><span>{doc.name} goes with your next message</span><button type="button" className="tai-pill" onClick={clearAttachedDocument}>Remove</button></div>}
+    {docError&&<p className="tai-image-error" role="alert">{docError}</p>}
     {menu && (area.current?createPortal(menu,document.body):menu)}
   </div>;
 }

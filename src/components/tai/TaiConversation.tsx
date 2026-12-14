@@ -1,5 +1,6 @@
 import { DetailPill, PillGroup, Popover, SettingRow, Toggle } from '../ui';
 import {taiSessionPresentation} from './sessionPresentation';
+import { TaiDocumentCard } from './TaiDocumentCard';   // v6.8.8.9 s3 (D4.2)
 import { createPortal } from 'react-dom';
 /**
  * TAI's conversation surface (presentation only), v6.8.3.1.
@@ -493,6 +494,8 @@ export function useTaiConversationParts(p: TaiConversationProps) {
     {turn.responseId === lastReplyId && s.voice.warming && <span className="tai-chip tai-voice-warming" data-state="checking" data-tai-voice-warming role="status">TIA’s voice is warming up</span>}
     {turn.speechPlayback?.held && <span className="tai-chip tai-voice-warming" data-state="unknown" data-tai-voice-held={turn.speechPlayback.held} title={`TIA’s voice was not ready in time (${turn.speechPlayback.held}); this reply is text only. An Apple voice stands in only if you turn that on in TIA Voice.`}>Text only · voice not ready</span>}
     {turn.generationReceipt?.image && p.renderVisionEvidence && <button type="button" className="locai-pill tai-vision-turn" data-tai-vision-turn={turn.responseId} aria-haspopup="dialog" onClick={() => setInspect(turn.responseId)}>◉ View vision evidence</button>}
+    {/* v6.8.8.9 s3 (D4.2): what her document tool wrote, with Preview and Reveal in Finder. */}
+    {turn.route?.document && <TaiDocumentCard doc={turn.route.document} turnId={turn.responseId} />}
     {turn.route?.recipe && <div className="tai-recipe" data-tai-recipe={turn.responseId}><div className="tai-recipe-head"><strong>Draft recipe</strong>
       {p.onOpenShortcuts && <button type="button" className="locai-pill tai-pill-tertiary" onClick={p.onOpenShortcuts}>Open in Shortcuts</button>}</div>
       <p className="tai-fine">Action names may differ slightly in the Shortcuts app.</p></div>}

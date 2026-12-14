@@ -35,6 +35,10 @@ export async function docCall<T = Record<string, unknown>>(op: 'inspect' | 'read
 /* D4.1: a file he gave her with "+" becomes LocAI's working copy (the launcher keeps it under .locai/tai/documents/), and
    it is the document in play for his next turn in this window. */
 let attached: DocumentInPlay | null = null;
+const attachListeners = new Set<() => void>();
+const attachChanged = () => { for (const f of [...attachListeners]) { try { f(); } catch { /* a reader never breaks it */ } } };
+/** The composer's line for an attached file follows this (useSyncExternalStore). */
+export const subscribeAttachedDocument = (f: () => void) => { attachListeners.add(f); return () => { attachListeners.delete(f); }; };
 export const DOCUMENT_ATTACH_TYPES = Object.freeze(['.docx', '.pptx', '.xlsx', '.md', '.markdown', '.txt', '.pdf']);
 export const isDocumentFile = (name: string) => DOCUMENT_ATTACH_TYPES.some(x => name.toLowerCase().endsWith(x));
 export async function attachDocument(file: { name: string; arrayBuffer(): Promise<ArrayBuffer> }): Promise<DocumentInPlay | { error: string; code: string }> {
@@ -42,13 +46,13 @@ export async function attachDocument(file: { name: string; arrayBuffer(): Promis
   let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   const r = await docCall<{ path: string; name: string }>('attach', { name: file.name, data: btoa(bin) });
   if (!r.ok) return { error: r.error, code: r.code };
-  attached = { path: r.path, name: r.name, source: 'attached' };
+  attached = { path: r.path, name: r.name, source: 'attached' }; attachChanged();
   return attached;
 }
 /** The file attached for the next turn (taken once), or null. */
-export const takeAttachedDocument = (): DocumentInPlay | null => { const a = attached; attached = null; return a; };
+export const takeAttachedDocument = (): DocumentInPlay | null => { const a = attached; attached = null; if (a) attachChanged(); return a; };
 export const attachedDocument = (): DocumentInPlay | null => attached;
-export const clearAttachedDocument = (): void => { attached = null; };
+export const clearAttachedDocument = (): void => { if (attached) { attached = null; attachChanged(); } };
 
 /** D3.2: a Shelf file whose name (without its extension, four letters or more) his words hold, word for word. */
 export function shelfMatch(text: string, files: ReadonlyArray<{ path: string; name: string }>): { path: string; name: string } | null {
@@ -82,7 +86,23 @@ export async function documentInPlayFor(o: { text: string; sessionId?: string },
 }
 
 /** The first page (or a later one) of the document's numbered parts, for the brain. */
+/* D4.1: a PDF is read here (documentSources.ts parsePdf, the Shelf's bounds), as text blocks; it is never changed. */
+async function readPdfPage(d: DocumentInPlay, from: number, maxChars: number, signal?: AbortSignal): Promise<{ page: DocumentPage } | { code: string; error: string }> {
+  try {
+    const r = await transport(`/launcher/tai/docs/file?path=${encodeURIComponent(d.path)}`, { headers: HEADERS, ...(signal ? { signal } : {}) });
+    if (!r.ok) return { code: `http-${r.status}`, error: 'LocAI could not open the PDF.' };
+    const { parsePdf } = await import('../../documentSources');
+    const { SHELF_LIMITS } = await import('../../knowing/extractionLimits');
+    const text = (await parsePdf(await r.blob(), { maxPages: SHELF_LIMITS.maxPages, maxEntryBytes: SHELF_LIMITS.maxFileBytes * 8, maxTotalBytes: SHELF_LIMITS.maxFileBytes * 16, ...(signal ? { signal } : {}) })).text;
+    const blocks = text.split(/\n[ \t]*\n+/).map(x => x.trim()).filter(Boolean);
+    const parts: DocumentPart[] = []; let used = 0;
+    for (let i = from - 1; i < blocks.length; i++) { const t = blocks[i]!; if (parts.length && used + t.length > maxChars) break; parts.push({ id: i + 1, kind: 'block', text: t.slice(0, maxChars) }); used += t.length; }
+    const next = from + parts.length;
+    return { page: { kind: 'text', parts, total: blocks.length, next: next <= blocks.length ? next : null } };
+  } catch (e) { return { code: 'PDF_READ_FAILED', error: String((e as Error)?.message ?? e).slice(0, 160) }; }
+}
 export async function readDocumentPage(d: DocumentInPlay, conversation: string | undefined, from = 1, signal?: AbortSignal, maxChars?: number): Promise<{ page: DocumentPage } | { code: string; error: string }> {
+  if (/\.pdf$/i.test(d.path)) return readPdfPage(d, from, maxChars ?? 6000, signal);
   const r = await docCall<{ kind: DocumentKind; parts: DocumentPart[]; total: number; next: number | null }>('read', { path: d.path, from, ...(maxChars ? { maxChars } : {}), ...(conversation ? { conversation } : {}) }, signal);
   return r.ok ? { page: { kind: r.kind, parts: r.parts, total: r.total, next: r.next } } : { code: r.code, error: r.error };
 }
