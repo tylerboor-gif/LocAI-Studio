@@ -16,6 +16,7 @@ Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift chang
 | Gate E (the Qwen card retired; the selector's third choice from the profile; the seat's tint) | `6a7769ee`; push check found Qwen's parameters unreachable, fixed in `4b2a8d81` |
 | Gate G ("On this Mac only"; "Uses her tools") | `99089c16`; push check found the skill's missing name, fixed in `4b2a8d81` |
 | The CI push `bc926dd8` | run 49383959701 red on two files: `tai-composer.tsx` (a rehearsal fetched: Gate F's paid rows read themselves on a read; fixed in `7cbc83c8`, focus run 49389418851 green) and `apple-interruption-boundary.ts` (a test whose stand-in's heard text is not what was spoken, failing since session 1's V3; noted, carried to session 3). Everything else green: quick lane 430 of 432, Swift tests 23/23, receipt VALID 13 pass 1 fail |
+| The whole manifest on `bc926dd8` | 850 files: 823 passed; 22 Swift-only NOT RUN; 4 known (the carried test, `gallery-radial-preview` in this checkout, the two held vision tests); 1 real, `tai-composer.tsx`, fixed in `7cbc83c8` |
 | PAUSE | waits on Ty's run (RESUME steps 1 to 6) |
 
 # v6.8.8.9: session 1 at its PAUSE (Qwen takes the deep seat with her tools; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)

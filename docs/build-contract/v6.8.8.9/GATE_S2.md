@@ -132,6 +132,14 @@ Run by Sonnet sub-agents in worktrees, three rounds (at `df569b5d`, `99089c16` a
 - Held (rule 19, in `docs/TEST_DISPOSITION.md`): `tests/mounted-ui/tai-vision-evidence.tsx` and `tai-vision-turn-evidence.tsx` started a text-only Qwen session from the retired card's "Text only" pill. What they prove (a camera look in a live Qwen session) is still reachable in the app (the Vision pane's start, which starts the spoken mode), but the scripted launcher has no Apple speech stand-in, so that session never becomes ready there. A stand-in for it must take its operations from the real gate (rule 22): session 3.
 - Three files failed once only inside a six-file parallel run, as in session 1 (`v6873-desk-senses`, `v6873-desk-tai`, `v6873-replicator`).
 
+## The whole manifest (on `bc926dd8`, in the container)
+
+`node scripts/run-suites.mjs --release current --full --no-cache`, by a Sonnet sub-agent: 850 files, 823 passed, 27 failed.
+
+- 22 need Swift or macOS (NOT RUN: no swiftc here): `tai-ambient`, `tai-senses`, `tai-voice-bargein`, `tai-voice-yield`, `v686-iphone-senses`, `v686-mic`, `v686-shortcuts`, `v6861-scribe-capture`, `v6861-tts-playback`, `v6862-apple-tools`, `v687-hands-rules`, `v6873-desk-memory`, `v6873-desk-rate-swift`, `v6873-object-cutout`, `v6881-shape-math`, `v6884-a6-native`, `v6884-turn-native`, `v6886-s5a-gate-k-voice`, `v6886-s5b-gate-r-voice`, `v6888-s8-gate-v-voice`, `v6888-s9a-b11-voice`, `v6888-s9a-name-fold-native`.
+- 4 known: `apple-interruption-boundary.ts` (the test failure above, carried); `gallery-radial-preview.tsx` (its pinned commit `94815e99` is not in this checkout, as in session 1); the two held vision tests.
+- 1 real: `tests/mounted-ui/tai-composer.tsx`, the fault CI found, fixed in `7cbc83c8` (5 of 5 there in the container; focus run 49389418851 green on the Mac).
+
 ## Questions for Ty (none blocking)
 
 1. The plan reached the session after its first message, as in session 1; it is saved unchanged.
