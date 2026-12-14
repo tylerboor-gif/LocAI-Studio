@@ -68,7 +68,9 @@ export interface EvalsList { skills: EvalSkill[]; subjects: Record<string, strin
   /** v6.8.8.2 Gate A: "Check-up · Private cloud": its time and the calls of Apple's allowance it spends (absent from an older launcher). */
   privateCloud?: { estimateMs: number; calls: number; skills: string[]; /** v6.8.8.7 s2 (A4): whether the account allows it now, in words */ plan?: { allowed: boolean; line: string; /** v6.8.8.7 s3 (F3) */ overridable?: boolean; overrideLine?: string } };
   /** v6.8.8.3 Gate A: what a check-up asks by default, and whether Qwen is loaded now (absent from an older launcher). */
-  defaultSubjects?: string[]; qwenLoaded?: boolean }
+  defaultSubjects?: string[]; qwenLoaded?: boolean;
+  /** v6.8.8.9 s2 (G1): "On this Mac only": its subjects, its time (with Qwen too) and its line, said before he presses it. */
+  onThisMac?: { subjects: string[]; estimateMs: number; withQwenMs: number; pccCalls: number; line: string } }
 export interface EvalsStatus { engine: 'swift' | 'fixture'; ready: boolean; firstRun: boolean; running: EvalProgress | null;
   /** v6.8.8.3 Gate A: the last check-up that failed, kept until Ty dismisses it (v6.8.8.8 s6, T4: read as Z1 reads a run). */
   failed?: EvalProgress | null;

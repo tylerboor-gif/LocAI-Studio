@@ -81,9 +81,12 @@ export function InsightsSkills({ summary, error, reload, model, visible, open }:
         <ButtonRow>
           <Button variant="primary" disabled={!idle || !checkup.status} onClick={() => void checkup.start('quick')} data-sk-start-quick>Quick check-up · {checkup.estimate('quick')}</Button>
           <Button variant="secondary" disabled={!idle || !checkup.status} onClick={() => void checkup.start('full')} data-sk-start-full>Full check-up · {checkup.estimate('full')}</Button>
+          {/* v6.8.8.9 s2 (G1): a check-up that costs nothing: on this Mac only; its line says so before he presses it. */}
+          {checkup.onThisMac && <Button variant="secondary" disabled={!idle || !checkup.status} onClick={() => void checkup.startOnThisMac()} data-sk-start-mac title={checkup.onThisMac.line}>On this Mac only · {checkup.onThisMac.estimate}</Button>}
           {checkup.running && <Button variant="quiet" onClick={() => void checkup.cancel()} data-sk-cancel>Stop</Button>}
           <Button variant="quiet" disabled={!summary.lastCheckup} onClick={() => void downloadTelemetryExport('checkup', 'csv', `locai-tai-checkups-${new Date().toISOString().slice(0, 10)}.csv`)} data-sk-export-all>Export all</Button>
         </ButtonRow>
+        {idle && checkup.onThisMac && <p className="ins-fine" role="status" data-sk-mac-plan>On this Mac only: {checkup.onThisMac.line}</p>}
         {/* v6.8.8.7 s4 (M1, Ty 12-08: two "Run it anyway" buttons, "neither in spots that really make sense"): each check that
             costs private-cloud calls is its own row: its button, "Run it anyway" beside it when the budget refuses it, and
             the cost line under that row. One per check; nothing floats between rows. */}

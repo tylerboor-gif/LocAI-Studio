@@ -1,0 +1,122 @@
+{
+ "id": "uses-her-tools",
+ "version": 1,
+ "session": "v6.8.8.9 s2",
+ "source": "scripts/probe/probes/replay-readers-lib.mjs (the cases are read from there by id; made-up sentences)",
+ "quick": [
+  "a1",
+  "b1",
+  "b2",
+  "b3",
+  "c1",
+  "e1",
+  "f1",
+  "g1",
+  "h1",
+  "h2",
+  "i1",
+  "i2",
+  "mac1",
+  "mac2",
+  "mac3",
+  "mac4",
+  "mac5",
+  "mac6",
+  "mh1",
+  "mh2",
+  "mh3",
+  "mh4",
+  "mh5",
+  "mh6",
+  "mh7",
+  "mh8",
+  "mh9",
+  "mh10"
+ ],
+ "samples": [
+  {
+   "id": "a1"
+  },
+  {
+   "id": "b1"
+  },
+  {
+   "id": "b2"
+  },
+  {
+   "id": "b3"
+  },
+  {
+   "id": "c1"
+  },
+  {
+   "id": "e1"
+  },
+  {
+   "id": "f1"
+  },
+  {
+   "id": "g1"
+  },
+  {
+   "id": "h1"
+  },
+  {
+   "id": "h2"
+  },
+  {
+   "id": "i1"
+  },
+  {
+   "id": "i2"
+  },
+  {
+   "id": "mac1"
+  },
+  {
+   "id": "mac2"
+  },
+  {
+   "id": "mac3"
+  },
+  {
+   "id": "mac4"
+  },
+  {
+   "id": "mac5"
+  },
+  {
+   "id": "mac6"
+  },
+  {
+   "id": "mh1"
+  },
+  {
+   "id": "mh2"
+  },
+  {
+   "id": "mh3"
+  },
+  {
+   "id": "mh4"
+  },
+  {
+   "id": "mh5"
+  },
+  {
+   "id": "mh6"
+  },
+  {
+   "id": "mh7"
+  },
+  {
+   "id": "mh8"
+  },
+  {
+   "id": "mh9"
+  },
+  {
+   "id": "mh10"
+  }
+ ]
+}
