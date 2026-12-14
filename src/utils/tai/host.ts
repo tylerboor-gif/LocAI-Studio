@@ -5,7 +5,7 @@ import { cloudSafeHistory } from './sourcePolicy';
 import { setPaidQueryAsk, pccLineValues, QUERY_LINE_SYSTEM } from './browser/queryWriter';
 import { createAppleBrain } from './brains/appleBrain';
 import { asQwenBrain } from './brains/qwenBrain';
-import { createDeepSeat, loadDeepBrain } from './brains/deepSeat';
+import { createDeepSeat, loadDeepBrain, subscribeDeepBrain } from './brains/deepSeat';
 import { hybridLabel } from './brains/deepBrainNames';
 import { cloudBlockedReason } from './cloudPrefs';
 import { readPccAccount } from './brains/pccAccount';
@@ -30,8 +30,8 @@ import { withBrowserInteract } from './browser/browserInteract';   // v6.8.7.1 G
 import { withCloudLanes, createMacGptBrain } from './brains/cloudLane';
 import { withShortcuts, shortcutsForTools } from './ownerShortcuts';
 import { withMacCommands } from './mac/commands';   // v6.8.8.7 s4 (H): his yes to her "Asks first" for a Mac command
-import { turnToolsFor, wordedTools } from './turn/tools';
-import { qwenToolsOn, readLocalSeatStatus, localSeatReadyOf } from './brains/localSeat';   // v6.8.8.9 s1 Gate C (C3)
+import { turnToolsFor, wordedTools, toolRuleFor } from './turn/tools';
+import { qwenToolsOn, readLocalSeatStatus, localSeatReadyOf, onQwenTools, releaseKeptLocalWorker } from './brains/localSeat';   // v6.8.8.9 s1 Gate C (C3)
 import { deepToolList, deepToolsOn, toolWordingNow, type DeepSeatBrain } from './router/intents';   // v6.8.8.8 s2 (P1)
 import type { TaiResponderContext } from './responder';   // v6.8.8.9 s2 (A1)
 import { withMicChoice } from './micIntent';
@@ -88,6 +88,14 @@ export const TRANSPORT_LABEL: Record<TaiSessionMode, string> = { text: 'Notes on
    screen says "Qwen + Apple Intelligence" while Apple's private cloud holds the deep seat. Read at each use. */
 Object.defineProperty(TRANSPORT_LABEL, 'qwen-apple', { get: () => hybridLabel(loadDeepBrain(), paidName()), enumerable: true, configurable: true });
 setHybridSeat(() => loadDeepBrain());
+/* v6.8.8.9 s3 (A1): a worker LocAI kept loaded between conversations (the local seat with her tools) is stopped the moment
+   his Deep brain leaves Qwen or her tools go off (brains/localSeat.ts). Watched once, from the first controller. */
+let keptWorkerWatched = false;
+const watchKeptWorker = () => {
+  if (keptWorkerWatched) return; keptWorkerWatched = true;
+  const check = () => { if (!(loadDeepBrain() === 'qwen' && qwenToolsOn())) void releaseKeptLocalWorker(); };
+  subscribeDeepBrain(check); onQwenTools(check);
+};
 /* v6.8.8.7 s5 (U2): "Apple + Paid Cloud" selected: the hybrid's name and its session's privacy name the paid model. */
 setHybridPaid(() => { const c = paidChoice(), m = c ? paidModelOf(c.model) : undefined; return m ? { name: m.label, provider: m.provider } : null; });
 
@@ -143,7 +151,11 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     /* v6.8.8.9 s2 (A1): the local seat's tools before any turn (deepSeat.ts askQwen offers the same list when his Deep brain
        is Qwen and her tools are on), so Qwen's first warm read carries them; null with the switch off. */
     const localSeatTools = () => (loadDeepBrain() === 'qwen' && deepToolsOn('local') ? wordedTools(toolsFor(undefined, 'local'), toolWordingNow('local')) as readonly unknown[] : null);   // B1: in her wording
-    const responderOf = (transport: 'qwen-local' | 'pcc' | 'cloud-pro' | 'paid', brain?: BrainManifest) => { const seat = transport === 'qwen-local' ? { seatTools: localSeatTools } : {};
+    /* v6.8.8.9 s3 (A2): their rule, the end of her stable start; (A1) her worker stays loaded between conversations while she
+       holds the seat with her tools. */
+    const localSeatRule = () => (localSeatTools() ? toolRuleFor(toolWordingNow('local')) : null);
+    watchKeptWorker();
+    const responderOf = (transport: 'qwen-local' | 'pcc' | 'cloud-pro' | 'paid', brain?: BrainManifest) => { const seat = transport === 'qwen-local' ? { seatTools: localSeatTools, seatRule: localSeatRule, keepWorker: () => !!localSeatTools() } : {};
       return opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud, ...seat }) : createQwenResponder({ getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud, ...seat }); };
     // v6.8.8.2 Gate B: the deep seat. The private cloud by default (Ty, 11-24), Qwen on demand and as every fallback.
     // After Gate B (Ty, 11-25, B7): the private cloud's fallback is Apple on device (resident), never Qwen; Qwen loads only

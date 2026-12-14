@@ -115,8 +115,24 @@ export function promptReadMetrics(records, script, since = 0) {
   const med = (xs) => { const v = xs.filter(Number.isFinite).sort((a, b) => a - b); if (!v.length) return -1; const k = v.length >> 1; return Math.round(v.length % 2 ? v[k] : (v[k - 1] + v[k]) / 2); };
   const part = (ids) => { const q = ids.flatMap((id) => by.get(id) ?? []).map((r) => r?.qwen).filter((x) => x && (Number.isFinite(x.cachedPromptTokens) || Number.isFinite(x.promptReadMs)));
     return { n: q.length, cached: med(q.map((x) => x.cachedPromptTokens)), readMs: med(q.map((x) => x.promptReadMs)), uncached: q.filter((x) => !(x.cachedPromptTokens > 0)).length }; };
-  const a = part([...first]), b = part(script.map((t) => t.id).filter((id) => !first.has(id)));
-  return { firstTurnsRead: a.n, firstCachedMedian: a.cached, firstReadMsMedian: a.readMs, firstUncached: a.uncached, laterTurnsRead: b.n, laterCachedMedian: b.cached, laterReadMsMedian: b.readMs, laterUncached: b.uncached };
+  const firstIds = [...first], laterIds = script.map((t) => t.id).filter((id) => !first.has(id));
+  const a = part(firstIds), b = part(laterIds);
+  return { firstTurnsRead: a.n, firstCachedMedian: a.cached, firstReadMsMedian: a.readMs, firstUncached: a.uncached, laterTurnsRead: b.n, laterCachedMedian: b.cached, laterReadMsMedian: b.readMs, laterUncached: b.uncached,
+    ...warmReadMetrics('first', firstIds.flatMap((id) => by.get(id) ?? [])), ...warmReadMetrics('later', laterIds.flatMap((id) => by.get(id) ?? [])) };
+}
+/* v6.8.8.9 s3 (A4): for first turns and later turns apart, what the warm read before each turn had become (its state), where
+   the turn's request first differed from it (the kind), whether it carried the turn's tools, and how many had nothing
+   cached. Counts only, from the turn record's `qwen.warmRead` (qwenResponder.ts). Pure. */
+export const WARM_STATES = Object.freeze(['none', 'pending', 'read', 'remembered', 'yielded', 'refused', 'failed']);
+export const WARM_DIFFERS = Object.freeze(['none', 'system-fixed', 'system-slow', 'earlier-owner', 'earlier-reply', 'this-turn']);
+const camel = (s) => s.replace(/-(\w)/g, (_, c) => c.toUpperCase()).replace(/^\w/, (c) => c.toUpperCase());
+export function warmReadMetrics(prefix, records) {
+  const q = records.map((r) => r?.qwen).filter((x) => x && (Number.isFinite(x.cachedPromptTokens) || Number.isFinite(x.promptReadMs) || x.warmRead)), out = {};
+  for (const st of WARM_STATES) out[`${prefix}Warm${camel(st)}`] = q.filter((x) => (x.warmRead?.state ?? 'none') === st).length;
+  for (const k of WARM_DIFFERS) out[`${prefix}Differs${camel(k)}`] = q.filter((x) => x.warmRead?.differs?.kind === k).length;
+  out[`${prefix}ToolsDiffer`] = q.filter((x) => x.warmRead?.differs?.toolsSame === false).length;
+  out[`${prefix}NothingCached`] = q.filter((x) => !(x.cachedPromptTokens > 0)).length;
+  return out;
 }
 /** v6.8.8.9 s2 (0.2, A5): step `replay-rejudge` (part of `replay`): the newest run's prompt reading, first turns and later
  *  turns apart, then the stored runs before it re-judged with this build's judge. No call; numbers only. */

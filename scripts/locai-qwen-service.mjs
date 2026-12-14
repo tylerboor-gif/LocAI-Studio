@@ -342,10 +342,10 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       const timer = setTimeout(() => ctl.abort(), 120_000); timer.unref?.();
       try {
         // v6.8.8.9 s1 Gate B (B7): the tools the next turn will offer go with its prime, so the prefix it reads is that turn's.
-        const r = await workerCall('/prime', { messages, ...(body.tools !== undefined ? { tools: body.tools } : {}) }, ctl.signal);
+        const r = await workerCall('/prime', { messages, ...(body.tools !== undefined ? { tools: body.tools } : {}), ...(body.pin === true ? { pin: true } : {}) }, ctl.signal);   // v6.8.8.9 s3 (A1): the stable start, kept
         const b = await r.json().catch(() => ({}));
         notePrime(messages, r.status, b);
-        if (r.ok) json(200, { ok: true, remembered: b.remembered === true, promptTokens: b.promptTokens, cachedPromptTokens: b.cachedPromptTokens, boundaryTokens: b.boundaryTokens, exactBoundary: b.exactBoundary, ms: b.ms });
+        if (r.ok) json(200, { ok: true, remembered: b.remembered === true, promptTokens: b.promptTokens, cachedPromptTokens: b.cachedPromptTokens, boundaryTokens: b.boundaryTokens, exactBoundary: b.exactBoundary, ms: b.ms, ...(b.pinned === true ? { pinned: true } : {}) });
         else json(r.status, { ok: false, error: b?.error?.message ?? 'Qwen refused the prime.', code: b?.error?.code ?? 'prime-refused' });
       } catch { notePrime(messages, 503, { code: 'prime-interrupted' }); json(503, { ok: false, error: 'The prime did not finish; nothing fell back to a provider.', code: 'prime-interrupted' }); }
       finally { clearTimeout(timer); streams.delete(ctl); primePending = false; }

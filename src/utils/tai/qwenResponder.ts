@@ -32,6 +32,7 @@ import { cloudProGenerate, cloudProReadiness, CLOUD_PRO_IDENTITY } from './brain
 import { searchedNothing, searchedNothingLine } from './browser/searchedNow';   // v6.8.8.7 s3 (F6)
 import { paidGenerate, paidReadiness, paidIdentity, type PaidReceipt } from './brains/paidBrain';   // v6.8.8.7 s3 (L1)
 import { paidLaneRow, withheldOf } from './brains/paidSight';   // v6.8.8.7 s3 (L2)
+import { claimLocalWorker, keepLocalWorker } from './brains/localSeat';   // v6.8.8.9 s3 (A1)
 import { cloudSafeHistory, type PaidSeeable } from './sourcePolicy';
 
 import { DEFAULT_LOCAL_MODEL, profileOfIdentity } from './localModels';   // v6.8.8.9 s1 Gate A
@@ -150,6 +151,11 @@ export interface PrimeNextInput { history?: readonly TaiTurnV1[]; currentTurnId?
 /** v6.8.5.2 — the owner's Qwen card values for one turn (read each turn: a change applies at the next owner turn). */
 export interface QwenSampling { temperature: number; topP: number; maxTokens: number; configId: string }
 export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: number; readyTimeoutMs?: number; now?: () => number; systemPrompt?: string; maxTokens?: number; stopOnClose?: boolean; brain?: BrainManifest; getSampling?: () => QwenSampling;
+  /** v6.8.8.9 s3 (A1): true at a conversation's end when the worker is to stay loaded (the local seat with her tools: her
+   *  stable start's snapshot lives as long as the worker); its stop is handed to brains/localSeat.ts keepLocalWorker. */
+  keepWorker?: () => boolean;
+  /** v6.8.8.9 s3 (A2): the tools' rule of the local seat's turns, read with `seatTools`; it is the end of her stable start. */
+  seatRule?: () => string | null;
   /** v6.8.5.3 Gate B — the native look seam (tests inject; production uses LocAI Senses). */
   lookDeps?: DirectLookDeps;
   /** v6.8.6.2 Gate G — what LocAI can do, from the capability snapshot (the host passes it; tests may omit it). */
@@ -202,8 +208,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
      failure (or a launcher without prime) is ignored. */
   let primed: string | null = null, priming = false, primeAgain = false, primeAbort: AbortController | null = null, unsubscribe: Array<() => void> = [];
   let lastWarm: { state: 'read' | 'remembered' | 'yielded' | 'refused' | 'failed' | 'pending'; history: boolean; at: number; ms?: number; boundaryTokens?: number; messages?: Message[]; /** A2 */ tools?: readonly unknown[] | null } | null = null;
-  const currentPrefix = () => qwenSystemPrefix({ brain: opts.brain, behaviorText: loadTaiBehavior().text,
-    capabilityFacts: (() => { try { return opts.capabilityFacts?.() ?? []; } catch { return []; } })(), handoverNote: stableLayout() ? undefined : lastHandover });   // A2
+  const currentPrefix = () => { const stable = stableLayout(); const text = qwenSystemPrefix({ brain: opts.brain, behaviorText: loadTaiBehavior().text,
+    capabilityFacts: (() => { try { return opts.capabilityFacts?.() ?? []; } catch { return []; } })(), handoverNote: stable ? undefined : lastHandover });   // A2
+    return stable ? withRule(text, seatRule()) : text; };   // v6.8.8.9 s3 (A2): and her tools' rule
   /** After a reply: the next turn's system message and earlier turns, exactly as that turn will send them (qwenHistory). */
   let nextPrefix: Message[] | null = null;
   /** v6.8.8.9 s1 Gate C (C5): the tools the local seat's last turn offered, sent with each warm read so it reads the start
@@ -215,6 +222,13 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
      tools of the last turn's first ask, as before. */
   const seatTools = (): readonly unknown[] | null => { if (pcc || !opts.seatTools) return null; try { return opts.seatTools() ?? null; } catch { return null; } };
   const warmTools = (): readonly unknown[] | null => (opts.seatTools ? seatTools() : primeTools);
+  /* v6.8.8.9 s3 (A2). Cause (Ty's export of 12-14, turn 2: 2,605 of 3,219 tokens cached, 614 read again, `turnChars` 2,489):
+     the tools' rule was sent inside every turn's own message, so it was read again on every turn. For the local seat with
+     her tools it ends her system message instead, after the slow layer: it is the same on every turn of the seat (its
+     wording's rule, turn/tools.ts toolRuleFor), so it is part of the start that never changes and is read once. The
+     private cloud, Cloud Pro and the paid brain keep it in the turn's message, as before. */
+  const seatRule = (): string | null => { if (!opts.seatRule) return null; try { return opts.seatRule() || null; } catch { return null; } };
+  const withRule = (system: string, rule: string | null | undefined) => (rule ? `${system}\n\n${rule}` : system);
   /* v6.8.8.9 s2 (A2). Cause (both exports: `warmRead.differs` system-slow at offset 3416, `noteInWarm` false,
      `noteInRequest` true; `slowChars` 806 then 920): her handover note is fitted to each turn (memory/withHandoverNote.ts
      fitNote) and sat in the system message, so every request differed from the warm read inside the system message and the
@@ -239,11 +253,17 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       messages = [{ role: 'system', content: prefix }];
     }
     priming = true; primed = warmKey(messages[0].content, tools); const ac = primeAbort = new AbortController();
+    /* v6.8.8.9 s3 (A1). Cause (Ty's export of 12-14, turn 1: the warm read "pending", nothing cached, 11,102 ms for 3,166
+       tokens): every conversation read the same start (her fixed persona, her tools and their rule) from nothing, and that
+       read took as long as the turn it was meant to save. The read of the stable start alone (the system message and the
+       seat's tools, no earlier turn) is pinned: the worker keeps its snapshot for as long as it lives, as the last one its
+       cache drops (scripts/locai-qwen-worker.py pin), and a later conversation's warm read of it is remembered at once. */
+    const pin = messages.length === 1 && stableLayout() && !!tools;
     // Checkpoint A (C5): what became of this warm read is kept for the next turn's record (it used to be thrown away, so
     // a refused or failed read looked the same as one that ran).
     const w: NonNullable<typeof lastWarm> = lastWarm = { state: 'pending', history: messages.length > 1, at: Date.now(), messages, tools };   // K3: kept in memory to compare with the next turn; never recorded
     try {
-      const r = await whileOpen('warm', () => call('prime', { messages, ...(tools ? { tools } : {}) }, ac.signal)), b = await r.json().catch(() => null) as { remembered?: boolean; ms?: number; boundaryTokens?: number; code?: string } | null;
+      const r = await whileOpen('warm', () => call('prime', { messages, ...(tools ? { tools } : {}), ...(pin ? { pin: true } : {}) }, ac.signal)), b = await r.json().catch(() => null) as { remembered?: boolean; ms?: number; boundaryTokens?: number; code?: string } | null;
       w.at = Date.now();
       if (r.ok) { w.state = b?.remembered === true ? 'remembered' : 'read'; if (typeof b?.ms === 'number') w.ms = Math.round(b.ms); if (typeof b?.boundaryTokens === 'number') w.boundaryTokens = b.boundaryTokens; }
       else { w.state = b?.code === 'prime-yielded' ? 'yielded' : r.status === 409 || r.status === 503 ? 'refused' : 'failed'; primed = null; }   // not read: the same text may be asked for again
@@ -323,6 +343,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     },
     async prepare(signal) {
       if (pcc) return pccPrepare(signal);
+      claimLocalWorker();   // A1: a conversation holds the worker now (a kept worker is no longer LocAI's to stop on its own)
       const r = await call('launch', {}, signal);
       if (!r.ok) { const body = await r.json().catch(() => ({})); throw new Error(body.error ?? `Local launch refused (HTTP ${r.status}).`); }
       prepared = true;
@@ -352,7 +373,11 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     async close() {
       identity = null; primeAbort?.abort(); for (const u of unsubscribe) u(); unsubscribe = [];
       if (!prepared) return;
-      prepared = false; if (opts.stopOnClose !== false && !pcc) await call('stop', {}).catch(() => undefined);
+      prepared = false;
+      // A1: the local seat with her tools keeps her worker (and its stable start) between conversations; LocAI stops it when
+      // the Deep brain leaves her or her tools go off (brains/localSeat.ts releaseKeptLocalWorker).
+      if (!pcc && opts.keepWorker?.()) { keepLocalWorker(() => call('stop', {})); return; }
+      if (opts.stopOnClose !== false && !pcc) await call('stop', {}).catch(() => undefined);
     },
     async respond(userText: string, context: TaiResponderContext) {
       if (context.continues) userText = context.continues.joined;   // v6.8.8 U2: a continued turn is answered as the whole sentence
@@ -444,7 +469,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const pccHabits = pcc && !pro && !paid ? learnedNow().habits?.pcc : undefined;
       const moveNote = stableLayout();   // A2: the local seat with her tools: the fitted note rides with the turn
       const layers = qwenSystemLayers({ brain: opts.brain, behaviorText: context.behaviorText, capabilityFacts: split.fixed, handoverNote: moveNote ? undefined : handoverNote, systemPrompt: opts.systemPrompt, ...(typeof pccHabits === 'string' ? { habits: pccHabits } : {}) });
-      const system = layers.text;
+      let system = layers.text;
       // C1: a fixed system prompt (the Governor's locked JSON contract, the workbench's none) is sent exactly as it is:
       // no working line, no date line, no LocAI note.
       // v6.8.8 P1b (item 5): the working state this reply runs in is noted for the working-mode control and the turn record.
@@ -487,6 +512,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       /* v6.8.8.9 s1 Gate C (C5): a local model in the deep seat with her tools on is given them too (brains/deepSeat.ts hands
          them only then); with the switch off nothing here differs from before. */
       const turnTools = !pro && !look && context.turnTools ? context.turnTools : null;
+      // v6.8.8.9 s3 (A2): the local seat with her tools carries their rule at the end of her system message, not in the turn's.
+      const ruleInSystem = moveNote && turnTools ? turnTools.rule : '';
+      system = withRule(system, ruleInSystem);
       // C5: the warm read after this turn offers the tools the next one will: those of the turn's first ask (an answer after a
       // tool carries none, and must not clear them).
       if (!pcc && !dry && !context.afterTool) primeTools = turnTools?.tools ?? null;
@@ -495,7 +523,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const prior = qwenHistory(context.history ?? [], context.currentTurnId, historyFloor, offeredNames(turnTools?.tools)), historyIds = prior.ids;
       if (!dry) historyFloor = prior.floor;
       // K3: a cut-short last reply is noted here, in this turn's own message, never by rewriting the reply.
-      const blocks = [prior.trailingNote ?? '', note, turnTools?.rule ?? '', moveNote && handoverNote ? `${HANDOVER_HEADER}\n${handoverNote}` : '', context.memory?.full.text ?? '', !look && context.hostData ? context.hostData.text : ''].filter(Boolean);
+      const blocks = [prior.trailingNote ?? '', note, ruleInSystem ? '' : turnTools?.rule ?? '', moveNote && handoverNote ? `${HANDOVER_HEADER}\n${handoverNote}` : '', context.memory?.full.text ?? '', !look && context.hostData ? context.hostData.text : ''].filter(Boolean);
       const finalText = blocks.length ? `${blocks.join('\n\n')}\n\n${QWEN_OWNER_LABEL}${said}` : said;
       const messages: Message[] = [...(system ? [{ role: 'system' as const, content: system }] : []), ...prior.messages, { role: 'user', content: finalText }];
       const head = system ? 1 : 0;
@@ -533,7 +561,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const began = now();
       const promptSections = { personaChars: system.length, contextChars: note.length, memoryChars: context.memory?.full.text?.length ?? 0, historyChars: historyChars(), turnChars: said.length };
       // v6.8.7.4 D2: the three layers' sizes (turn = the whole final user message: note, memory, host data, the owner's words).
-      const promptLayers = { fixedChars: layers.fixed.length, slowChars: layers.slow.length, turnChars: finalText.length };
+      const promptLayers = { fixedChars: layers.fixed.length, slowChars: layers.slow.length, turnChars: finalText.length, ...(ruleInSystem ? { ruleChars: ruleInSystem.length } : {}) };
       // v6.8.7.1 Gate 4 (D5): the packer's record of this request (what the trimming above kept and left out).
       const contextManifest = packContext({ route: 'qwen', instructions: note ? `${system}\n\n${note}` : system, message: said,
         ...(context.hostData ? { passages: [{ id: 'host-data', kind: 'host-data', text: context.hostData.text }] } : {}),

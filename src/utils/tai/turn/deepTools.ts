@@ -85,7 +85,8 @@ export const firstKnownCall = (calls: readonly DeepToolCall[]): DeepToolCall | n
  * turn (already shown and spoken); `seat` is the private cloud's own responder, asked again only when the result has to be
  * said (with tools off: the second call never calls a tool).
  */
-export async function runDeepTool(o: { text: string; words: string; calls: readonly DeepToolCall[]; context: TaiResponderContext; seat: TaiResponder; deps?: DeepToolDeps }): Promise<string> {
+export async function runDeepTool(o: { text: string; words: string; calls: readonly DeepToolCall[]; context: TaiResponderContext; seat: TaiResponder; deps?: DeepToolDeps;
+  /** v6.8.8.9 s3 (A3): the seat is asked again with the same tools in its prompt (the local seat); a call it makes there is not run. */ keepTools?: boolean }): Promise<string> {
   const { text, words, context } = o, d = o.deps ?? {};
   const call = firstKnownCall(o.calls);
   const route = (r: Partial<TaiTurnRoute>) => context.onRoute?.({ answeredBy: 'qwen', ...r } as TaiTurnRoute);
@@ -103,8 +104,15 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
   } : streamOut;
   const flushHeld = () => { if (held) { const s = held; held = ''; if (!before.has(repeatKey(s))) emit(s); } };
   const seat: TaiResponder = Object.create(o.seat);
-  seat.respond = async (t: string, c: TaiResponderContext) => { try { return await o.seat.respond(t, c); } finally { flushHeld(); } };
-  const args = toolArgs(call.arguments), again: TaiResponderContext = { ...context, turnTools: undefined, cloudAuto: undefined, afterTool: true, ...(words.trim() ? { saidThisTurn: words.trim().slice(0, 600) } : {}), ...(filtered ? { onText: filtered } : {}) };   // v6.8.8.9 s1 Gate C: `afterTool` marks the answer after a call
+  seat.respond = async (t: string, c: TaiResponderContext) => { try { return await o.seat.respond(t, c); } finally { flushHeld(); if (afterCalls.length) route({ afterToolCalls: afterCalls.slice(0, 4) }); } };
+  /* v6.8.8.9 s3 (A3). Cause (Ty's export of 12-14, turn 3: after a look-up, `toolsSame` false, nothing cached, 10,683 ms for
+     2,575 tokens): the answer after a call was asked with no tools, and the tools render at the very start of the local
+     seat's prompt, so everything after them was read again. For the local seat the answer after any tool is asked with the
+     same tools as the turn before it; a call she makes there is recorded on the route (`afterToolCalls`) and LocAI does not run it.
+     The private cloud's and the paid brain's answers after a call are asked with no tools, as before. */
+  const afterCalls: string[] = [];
+  const keptTools = o.keepTools && context.turnTools ? { ...context.turnTools, onCall: (c: DeepToolCall) => { afterCalls.push(c.name.slice(0, 40)); } } : undefined;
+  const args = toolArgs(call.arguments), again: TaiResponderContext = { ...context, turnTools: keptTools, cloudAuto: undefined, afterTool: true, ...(words.trim() ? { saidThisTurn: words.trim().slice(0, 600) } : {}), ...(filtered ? { onText: filtered } : {}) };   // v6.8.8.9 s1 Gate C: `afterTool` marks the answer after a call
   const said = (rest: string) => { const r = withoutRepeats(words, rest); return words && r ? `${words} ${r}` : words || r; };
   /* v6.8.8.9 s2 (C2). Cause (Ty's replay of 12-14 under Qwen, a4: remember ran and the reply was empty): when the seat was
      asked again after a tool that ran and said nothing (or its answer failed), the turn ended without a spoken line. Now

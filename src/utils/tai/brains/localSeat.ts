@@ -32,3 +32,18 @@ export async function readLocalSeatStatus(fetchImpl: typeof fetch = fetch): Prom
   try { const r = await fetchImpl('/launcher/tai/local/status', { headers: { 'X-LocAI-Client': 'locai-app' } }); return r.ok ? await r.json() as LocalSeatStatus : null; }
   catch { return null; }
 }
+
+/* v6.8.8.9 s3 (A1). Cause (Ty's export of 12-14, turn 1): a conversation's end stopped Qwen's worker (qwenResponder.ts
+   close), so every conversation loaded her again and read her stable start from nothing. While Qwen holds the deep seat with
+   her tools, a conversation's end leaves her worker loaded with that start kept (scripts/locai-qwen-worker.py pin); LocAI
+   holds the stop here and uses it the moment his Deep brain leaves Qwen or her tools go off (host.ts watches both). A
+   conversation that prepares her takes the worker back (`claimLocalWorker`), so nothing stops it under a conversation. */
+let keptStop: (() => Promise<unknown>) | null = null;
+/** A conversation ended and left the worker loaded; `stop` stops it. */
+export function keepLocalWorker(stop: () => Promise<unknown>): void { keptStop = stop; }
+/** A conversation prepares the worker: it is not a kept worker any more. */
+export function claimLocalWorker(): void { keptStop = null; }
+/** Is a worker kept between conversations now? */
+export const localWorkerKept = (): boolean => keptStop != null;
+/** Stops a kept worker (nothing when none is kept). */
+export async function releaseKeptLocalWorker(): Promise<void> { const s = keptStop; keptStop = null; if (s) await s().catch(() => undefined); }

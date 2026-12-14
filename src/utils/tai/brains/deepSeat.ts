@@ -334,8 +334,8 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
      paid brain, so their requests are what they were). */
   const toolsOffer = (context: TaiResponderContext, brain: DeepSeatBrain, calls: DeepToolCall[]) => { const w = toolWordingNow(brain);
     return { turnTools: { tools: wordedTools((d.toolList ?? defaultTools)(context, brain), w), rule: toolRuleFor(w), onCall: (c: DeepToolCall) => { calls.push(c); } } }; };
-  async function runWhatItCalled(seat: TaiResponder, text: string, out: string, calls: DeepToolCall[], context: TaiResponderContext, onText: ((t: string) => void) | undefined, signal: AbortSignal): Promise<string> {
-    try { return await (d.runTool ?? runDeepTool)({ text, words: out, calls, context: { ...context, hold: undefined, onText }, seat, ...(d.toolDeps ? { deps: d.toolDeps } : {}) }); }
+  async function runWhatItCalled(seat: TaiResponder, text: string, out: string, calls: DeepToolCall[], context: TaiResponderContext, onText: ((t: string) => void) | undefined, signal: AbortSignal, /** v6.8.8.9 s3 (A3): the local seat */ keepTools = false): Promise<string> {
+    try { return await (d.runTool ?? runDeepTool)({ text, words: out, calls, context: { ...context, hold: undefined, onText }, seat, ...(d.toolDeps ? { deps: d.toolDeps } : {}), ...(keepTools ? { keepTools: true } : {}) }); }
     catch (e) {
       if (signal.aborted || (e as Error)?.name === 'AbortError') throw e;
       context.onRoute?.({ answeredBy: 'qwen', deepTool: { called: calls.map(c => c.name.slice(0, 40)).slice(0, 4), ran: null, outcome: 'failed' } });
@@ -364,7 +364,7 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
     try {
       const out = await d.qwen.respond(text, withTools ? { ...ctx, ...toolsOffer(ctx, 'local', calls) } : ctx);
       if (!calls.length) return lead + out;
-      const reply = lead + await runWhatItCalled(d.qwen, text, out, calls, ctx, ctx.onText, signal);
+      const reply = lead + await runWhatItCalled(d.qwen, text, out, calls, { ...ctx, ...toolsOffer(ctx, 'local', []) }, ctx.onText, signal, true);   // A3: asked again with the same tools
       if (!signal.aborted) (d.qwen as { primeNext?: (o: PrimeNextInput) => void }).primeNext?.({ history: context.history, currentTurnId: context.currentTurnId, ...(context.replyTurnId ? { replyTurnId: context.replyTurnId } : {}), userText: text, reply, route: routeSoFar });
       return reply;
     } finally { stopQwenLater(); }

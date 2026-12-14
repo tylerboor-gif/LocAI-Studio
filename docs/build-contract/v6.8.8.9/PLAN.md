@@ -84,6 +84,8 @@ Session 1's numbers: Qwen 24 of 30 on the conversation replay (the private cloud
 
 Ruled: no document desk. A file comes in through her composer's "+" or from the Shelf. The result comes back on a card in the conversation. Word, decks and spreadsheets together.
 
+- [12-14d] Carried into this session from session 2's numbers: W1 becomes Qwen's live wording (27 of 30 against 26); a silent replay; a temperature measure; and her first turn's speed in the page, which missed its bar (8.3 s of prompt reading on first turns), fixed by its cause.
+- [T 12-14d] She can also start a new Word, deck, sheet or Markdown file. Long term she opens or starts a file of the right kind in the course of a task or a suggestion.
 - **In.** The "+" takes a document as well as a picture. A Shelf file can be named in a sentence.
 - **The edit is by parts.** She is shown the file as numbered parts (paragraphs, table cells, slide text boxes, sheet cells) and returns changes to parts. LocAI applies them to a copy, so fonts, layout and formulas survive and a small local model can do it. She never rewrites a whole file.
 - **A draft she keeps.** One record per document on the launcher, with its versions, so "make the second bullet shorter" three turns later lands on the same file.
@@ -109,6 +111,7 @@ Ruled: no document desk. A file comes in through her composer's "+" or from the 
 
 - Her settings rethought. The planner's mock-up of the whole settings area comes first and Ty approves it before the session starts [T 12-14b: "I don't know where to start on making that more cohesive"; T 12-13, twice: "There are a fucking ton of settings here now and it's easy for me to get lost"]. Gemini's four groups are the starting sketch: brains and spend; hands and this Mac; voice and listening; memory, sleep and learning [G]. The Mac commands card joins the stacked cards.
 - The composer loses "Check readiness" and "Start an errand" [T 12-13]. Today shows today, and "What she changed" moves [T 12-11]. Wide rows [T 12-11]. The Activity card opens beside its rows, and the scan look on window reads [T 12-13].
+- Added by Ty, 12-14 16:48 [12-14d]: the "Private cloud use" pane renamed and rethought for every brain, its bar chart coloured by who answered. The sleep pane stops growing a row per run. Paid and local brains shown in Today and Activity, and a card per brain on the Check-up's overview. The Apple sliders that read "On" and cannot move, relabelled. The paid brain inside the Deep brain selector.
 - The close: version, notes, the full manifest, the check-up, the grid, the map.
 
 ## Moved to v6.8.8.10 [T 12-14: "Agree for now"]

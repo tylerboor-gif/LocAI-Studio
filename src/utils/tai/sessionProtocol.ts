@@ -123,7 +123,7 @@ export interface TaiLocalGenerationReceipt {
    *  how many prompt tokens came from the prefix cache, and history dropped by the token budget. */
   promptSections?: { personaChars: number; contextChars: number; memoryChars: number; historyChars: number; turnChars: number };
   /** v6.8.7.4 D2: characters per prompt layer: the system message's fixed and slow layers, and the final user message. */
-  promptLayers?: { fixedChars: number; slowChars: number; turnChars: number };
+  promptLayers?: { fixedChars: number; slowChars: number; turnChars: number; /** v6.8.8.9 s3 (A2): the tools' rule, in the system message for the local seat with her tools */ ruleChars?: number };
   /** v6.8.7.4 Checkpoint A (C5): the warm read that came before this request. `state`: `read` (Qwen read the text),
    *  `remembered` (already held), `yielded` (a turn arrived), `refused` (Qwen was busy or not ready), `failed`, `pending`
    *  (still running when the turn came) or `none` (none was asked for). `history`: it covered the conversation so far,
@@ -403,6 +403,8 @@ export interface TaiTurnRoute {
   /** L2.3: the paid brain he chose may not see what this turn needs (in words); the next brain in the chart answered. */
   paidWithheld?: string;
   /** v6.8.8.7 s2 (Gate T2): the tools the deep brain called this turn, the one LocAI ran, and how it went. */
+  /** v6.8.8.9 s3 (A3): tools the local seat called while answering after a call (asked with the same tools); LocAI ran none. */
+  afterToolCalls?: string[];
   deepTool?: { called: string[]; ran: string | null; outcome?: string; /** v6.8.8.7 s5 (F6): a second Mac command run */ also?: string; /** F6: calls recorded, not run */ notRun?: string[]; /** v6.8.8.8 s6 (T3): a call to open one of his browsers, taken into the browser command */ joined?: string;
     /** v6.8.8.8 s4 (X2): how many of its Mac calls were the same command again (run once) */ repeated?: number;
     /** X2: Mac calls that undo each other on one turn (a set and a cancel of the same timer): none was run */ conflict?: 'set-and-cancel-timer' };

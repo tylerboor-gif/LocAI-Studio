@@ -15,6 +15,7 @@ always constructs MlxRuntime.
 from __future__ import annotations
 
 import base64
+from collections import OrderedDict
 import binascii
 import gc
 import hashlib
@@ -638,6 +639,42 @@ def cancel_aware_manager(base):
     return CancelAwareAPCManager
 
 
+class PinnedOrder(OrderedDict):
+    """v6.8.8.9 s3 (A1): the prefix cache's snapshots in mlx-vlm 0.7.8 (`APCManager._exact_cache`) are dropped oldest first:
+    `popitem(last=False)` when there are more than `checkpoint_entries`, and, against the 1 GB ceiling, `_make_room` takes the
+    size of `next(iter(...))` and pops it. This order puts the pinned snapshot (the local seat's stable start: her system
+    message and tools, read once) after every other one for both, so it is the last one dropped; the ceiling is not raised.
+    Lookups read `.items()`, which this does not change. `pinned` holds the token ids of the one start kept."""
+    pinned = None
+
+    def _order(self):
+        keys = list(OrderedDict.__iter__(self))
+        if self.pinned is None:
+            return keys
+        held = [k for k in keys if tuple(getattr(OrderedDict.__getitem__(self, k), "token_ids", ()) or ()) == self.pinned]
+        return [k for k in keys if k not in held] + held
+
+    def __iter__(self):
+        return iter(self._order())
+
+    def popitem(self, last=True):
+        order = self._order()
+        if not order:
+            raise KeyError("popitem(): dictionary is empty")
+        k = order[-1] if last else order[0]
+        return k, OrderedDict.pop(self, k)
+
+
+def pin_order(manager):
+    """Install PinnedOrder on an APCManager's snapshots (keeping what it holds). Returns True when installed."""
+    cache = getattr(manager, "_exact_cache", None)
+    if not isinstance(cache, OrderedDict):
+        return False
+    if not isinstance(cache, PinnedOrder):
+        manager._exact_cache = PinnedOrder(cache)
+    return True
+
+
 def load_tool_parser(processor, override=None):
     """v6.8.8.9 s1 Gate B (B3): the runtime's tool-call parser for this model's own chat template (mlx_vlm.tools registry),
     or the profile's override. Returns (module, process_tool_calls, feature); module is None when there is none, and the
@@ -820,6 +857,7 @@ class MlxRuntime:
             # v6.8.7.4 Gate 2: checkpoint spacing and count come from the launcher's configuration (defaults unchanged).
             manager = cancel_aware_manager(mlx_apc.APCManager)(num_blocks=2048, block_size=16, disk=None,
                                          overrides={"memory_max_gb": PREFIX_CACHE_MAX_GB, "checkpoint_entries": s["checkpointEntries"], "checkpoint_interval_tokens": s["checkpointIntervalTokens"]})
+            self.pinnable = pin_order(manager)   # v6.8.8.9 s3 (A1)
             t0 = time.perf_counter()
             base = [{"role": "system", "content": long_text}]
             list(self.generate(base + [{"role": "user", "content": "First question?"}], 2, threading.Event(), _abort=False, _apc=manager))
@@ -901,6 +939,29 @@ class MlxRuntime:
         except Exception:
             return None
 
+    def pin_start(self, messages, tools=None):
+        """v6.8.8.9 s3 (A1): keep the exact snapshot of this start (a system message and tools) as the last one dropped. One
+        start is pinned at a time (a newer stable start replaces it). True when its snapshot is held now."""
+        if self.apc is None or not getattr(self, "pinnable", False):
+            return False
+        plan = self.prime_plan(messages, tools)
+        if not plan["exact"]:
+            return False
+        want = tuple(plan["ids"][:plan["boundaryTokens"]])
+        with self.apc.lock:
+            self.apc._exact_cache.pinned = want
+            return any(tuple(e.token_ids) == want for e in list(self.apc._exact_cache.values()))
+
+    def pinned_state(self):
+        """Numbers only: the pinned start's length in tokens and whether its snapshot is held."""
+        cache = getattr(self.apc, "_exact_cache", None) if self.apc is not None else None
+        want = getattr(cache, "pinned", None)
+        if want is None:
+            return None
+        with self.apc.lock:
+            held = any(tuple(e.token_ids) == want for e in list(cache.values()))
+        return {"tokens": len(want), "held": held}
+
     def prime(self, messages, cancelled, tools=None):
         """Read the start of the next real request into the prefix cache; generate one token and discard it (no text is
         ever produced or sent). Cancelled at the next (short) prefill chunk the moment a real turn arrives."""
@@ -977,6 +1038,12 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
             return
         was = state["prefixCacheMemory"] or {}
         state["prefixCacheMemory"] = {"residentGb": now_gb, "peakGb": max(now_gb, was.get("peakGb") or 0.0), "maxGb": PREFIX_CACHE_MAX_GB}
+        try:   # v6.8.8.9 s3 (A1): the stable start kept (its length in tokens, and whether its snapshot is held)
+            pinned = runtime.pinned_state() if hasattr(runtime, "pinned_state") else None
+        except Exception:
+            pinned = None
+        if pinned is not None:
+            state["prefixCacheMemory"]["pinnedStart"] = pinned
     inference_lock = threading.Lock()
     cancel = threading.Event()
     cancel_at = None
@@ -1148,6 +1215,9 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
             if tools and not ((state["features"] or {}).get("tools") or {}).get("enabled"):
                 return refuse(409, "tools-unsupported", str(((state["features"] or {}).get("tools") or {}).get("reason") or "No tool parser for this model.")[:300])
             offered = {"tools": tools} if tools else {}
+            # v6.8.8.9 s3 (A1): the local seat's stable start (a system message alone, with her tools) is kept for as long as
+            # this worker lives, as the last snapshot its prefix cache drops.
+            pin = body.get("pin") is True and len(messages) == 1 and bool(tools) and hasattr(runtime, "pin_start")
             if state["activeRequestId"] is not None:
                 return refuse(409, "busy-generating", "A reply is being written; nothing was primed.")
             # Gate B (B7): remembered only for the same messages and the same tools (a prime with no tools keys as before).
@@ -1157,8 +1227,9 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
                 resident = runtime.prime_resident(messages, **offered) if hasattr(runtime, "prime_resident") else None
                 if resident is True or (resident is None and seen["requests"] == state["requests"]):
                     p["remembered"] += 1
+                    pinned = bool(pin and runtime.pin_start(messages, **offered))
                     return self.send_json(200, {"ok": True, "remembered": True, "promptTokens": seen["promptTokens"], "cachedPromptTokens": seen["cachedPromptTokens"],
-                                                "boundaryTokens": seen["boundaryTokens"], "exactBoundary": seen["exactBoundary"], "ms": 0})
+                                                "boundaryTokens": seen["boundaryTokens"], "exactBoundary": seen["exactBoundary"], "ms": 0, **({"pinned": True} if pinned else {})})
             if not inference_lock.acquire(blocking=False):
                 return refuse(409, "busy", "Qwen is busy; nothing was primed.")
             prime_cancel.clear()
@@ -1179,13 +1250,20 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
                 p["yielded"] += 1
                 return refuse(409, "prime-yielded", "A real turn arrived; the prime stopped and nothing was kept.")
             numbers = {k: result[k] for k in ("promptTokens", "cachedPromptTokens", "boundaryTokens", "exactBoundary", "ms")}
+            pinned = False
+            if pin:
+                try:
+                    pinned = bool(runtime.pin_start(messages, **offered))
+                except Exception:
+                    pinned = False
+                p["pinned"] = p.get("pinned", 0) + (1 if pinned else 0)
             primed[key] = {**numbers, "requests": state["requests"]}
             while len(primed) > PRIME_REMEMBER:
                 primed.pop(next(iter(primed)))
             p["runs"] += 1
             p["withHistory" if len(messages) > 1 else "systemOnly"] += 1
             p["last"] = {**numbers, "at": time.time() * 1000, "messages": len(messages)}
-            self.send_json(200, {"ok": True, "remembered": False, **numbers})
+            self.send_json(200, {"ok": True, "remembered": False, **numbers, **({"pinned": True} if pinned else {})})
 
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.daemon_threads = True
