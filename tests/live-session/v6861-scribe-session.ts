@@ -40,7 +40,8 @@ proves({ claim: ['v6861.scribe_session'], id: 'v6861.b.start_phrases_and_titles'
   assert.equal(scribeTypedControl("TAI, that's a wrap."), 'stop'); assert.equal(scribeTypedControl('cancel minutes'), 'cancel'); assert.equal(scribeTypedControl('Yes, discard.'), 'confirm'); assert.equal(scribeTypedControl('are you still taking minutes?'), 'status');
   assert.equal(scribeTypedControl('That was a wrap of the old plan'), null);
   assert.equal(notesSendRequest('send the minutes to Notes'), true); assert.equal(notesSendRequest('TAI, save the meeting minutes to Apple Notes please'), true); assert.equal(notesSendRequest('notes about minutes'), false);
-  assert.match(defaultMeetingTitle(Date.parse('2026-10-28T14:00:00')), /^Meeting · Wed Oct 28, 2:00 PM$/);
+  // v6.8.8.8 s7 Gate S (rule 19): the title says its day the one way she says a date (dateWords.ts); a fixed now, never today.
+  assert.equal(defaultMeetingTitle(Date.parse('2026-10-28T14:00:00'), Date.parse('2026-12-12T09:00:00')), 'Meeting · Wednesday, October 28 at 2:00 PM');
 });
 
 const realFetch = globalThis.fetch;

@@ -21,7 +21,7 @@ import type { ResolverInputs } from '../../src/utils/tai/capabilities/resolve';
 import { loadShortcutPrefs } from '../../src/utils/tai/shortcutPrefs';
 import { loadCloudPrefs } from '../../src/utils/tai/cloudPrefs';
 import '../../src/utils/tai/senses/calendar';
-import { withCalendarRequests } from '../../src/utils/tai/senses/calendarIntent';
+import { addEventFromWords } from '../../src/utils/tai/senses/calendarIntent';
 import { resetTurnOriginsForTests } from '../../src/utils/tai/origin/turnOrigin';
 import { resetActionStatesForTests } from '../../src/utils/tai/capabilities/actionState';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
@@ -299,7 +299,7 @@ const brain: TaiResponder = { source: 'qwen-local', model: { requested: 'stand-i
 const D5 = 'Please add a five-minute test event on November 5, 2026 at 2 PM.';
 const calCtx = (turnId: string): TaiResponderContext => ({ turnIndex: 1, origin: 'typed', currentTurnId: turnId, sessionId: 's1' } as TaiResponderContext);
 
-await provesAsync({ ...C, id: 'v6886.s3n.the_calendar_says_not_found_when_the_check_looked_and_did_not_find_it', sourceRef: 'calendarIntent.withCalendarRequests deps.entry: unverified "Not found…" → not-found; verified → verified; else not-yet' }, async () => {
+await provesAsync({ ...C, id: 'v6886.s3n.the_calendar_says_not_found_when_the_check_looked_and_did_not_find_it', sourceRef: 'calendarIntent.addEventFromWords deps.entry: unverified "Not found…" → not-found; verified → verified; else not-yet' }, async () => {
   const phase2: Phase2Record[] = [];
   resetDispatcherForTests(); setDispatchInputsForTests(inputs); resetTurnOriginsForTests(); resetActionStatesForTests();
   let hold = false;
@@ -308,8 +308,9 @@ await provesAsync({ ...C, id: 'v6886.s3n.the_calendar_says_not_found_when_the_ch
   const review = (async (q: { args: Record<string, unknown> }) => ({ approved: true, args: q.args })) as never;
   const seen: string[] = [], reasons: string[] = [];
   const say = async (entryOf: ((id: string) => Promise<{ outcome?: string; outcomeReason?: string }>) | null, turnId: string, o: { verifyWaitMs?: number } = {}) => {
-    const r = withCalendarRequests(brain, { now: () => CAL_NOW, verifyWaitMs: o.verifyWaitMs ?? 2000, review, ...(entryOf ? { entry: async (id: string) => { seen.push(id); return entryOf(id); } } : {}) });
-    const reply = await r.respond(D5, { ...calCtx(turnId), onRoute: (x: { reason: string }) => { reasons.push(x.reason); } } as TaiResponderContext); await new Promise(res => setTimeout(res, 20)); return reply;
+    // v6.8.8.8 s7B Gate L: the event is added by the path the on-device read and the deep brain's add_event tool both take.
+    const r = await addEventFromWords(D5, calCtx(turnId), { now: () => CAL_NOW, verifyWaitMs: o.verifyWaitMs ?? 2000, review, ...(entryOf ? { entry: async (id: string) => { seen.push(id); return entryOf(id); } } : {}) });
+    reasons.push(r.reason); await new Promise(res => setTimeout(res, 20)); return r.text;
   };
   const notFound = await say(async () => ({ outcome: 'unverified', outcomeReason: 'Not found on the calendar when read back.' }), 'cal-nf');
   assert.match(notFound, /^Added “Test event” in Home/); assert.match(notFound, /But when I checked, I couldn’t find it on your calendar; please look\. It’s in TIA Activity\.$/, 'OLD: an unverified check with a "Not found" reason said "I haven’t confirmed it yet"');

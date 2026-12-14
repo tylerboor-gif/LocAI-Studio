@@ -10,7 +10,7 @@
 import { runShortcut, listTaiShortcuts, LANE_SHORTCUTS, SHORTCUT_LIMITS, ShortcutRunError } from '../senses/shortcuts';
 import { looksLikeQuotaError } from './pccQuota';
 import { SHORTCUT_REACHED_CLOUD } from './pccServe';
-import { readPccAccount, invalidatePccAccount } from './pccAccount';
+import { readPccAccount, invalidatePccAccount, type PccAccount } from './pccAccount';
 
 export const CLOUD_PRO_SHORTCUT = LANE_SHORTCUTS['cloud-pro'];
 /** What the stream's `started` line names, and what the responder checks (a shortcut, not fm serve). */
@@ -109,4 +109,17 @@ export async function cloudProAsk(text: string, signal: AbortSignal, conversatio
     if (lost) { const limit = looksLikeQuotaError(lost.result.stderr); if (limit || lost.outcome === 'nonzero-exit' || (SHORTCUT_REACHED_CLOUD as readonly string[]).includes(lost.outcome)) (deps.log ?? logCall)(false, limit, limit ? 'quota' : lost.outcome, conversation); }
     throw e;
   }
+}
+
+/* ── v6.8.8.8 s9 (Track 2, P3): Cloud Pro on the chip on TIA's tab, from the launcher's account ── */
+/** Whether the chip shows Cloud Pro: it is his standing choice, or it was asked in the account's last 24 hours. Pure. */
+export function cloudProOnChip(a: PccAccount | null, chosen: boolean): boolean {
+  const r = a?.routes?.['cloud-pro'];
+  return !!a && (chosen || !!r && (r.answered + (r.refused ?? 0) > 0 || !!r.limited));
+}
+/** Its words on the chip: its answered calls of about its limit ("3 of about 50"), or that it is at its limit. Pure. */
+export function cloudProChipWords(a: PccAccount | null): string {
+  const r = a?.routes?.['cloud-pro'];
+  if (!r) return 'not known';
+  return r.limited ? 'at its limit' : `${r.answered} of about ${r.limit.value}${r.refused ? ` · ${r.refused} refused` : ''}`;
 }

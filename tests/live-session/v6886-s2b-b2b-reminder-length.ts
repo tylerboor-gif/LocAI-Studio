@@ -4,7 +4,7 @@
 // A fixed clock (no test reads today's date); the clock text is formatted the way the page formats it. $0.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { draftReminder, lengthFromNow, previewReminder, withReminderRequests, type ReminderDraft } from '../../src/utils/tai/senses/reminderCreate';
+import { draftReminder, lengthFromNow, previewReminder, addReminderFromWords, type ReminderDraft } from '../../src/utils/tai/senses/reminderCreate';
 import { approvalSummary } from '../../src/utils/tai/origin/approvalSummary';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -72,12 +72,11 @@ proves({ ...C, id: 'v6886.s2b.b2b.the_card_carries_and_shows_what_was_worked_out
   assert.ok(!plain.fields.some(x => x.label === 'Worked out'), 'a clock-time reminder has no Worked out line');
 });
 
-await provesAsync({ ...C, id: 'v6886.s2b.b2b.the_bound_card_includes_workedOut_and_the_exact_due', sourceRef: 'withReminderRequests → proposeReminder bindOf → dispatch args' }, async () => {
+await provesAsync({ ...C, id: 'v6886.s2b.b2b.the_bound_card_includes_workedOut_and_the_exact_due', sourceRef: 'addReminderFromWords → proposeReminder bindOf → dispatch args' }, async () => {
   const seen: Array<Record<string, unknown>> = [];
   const dispatch = (async (req: { args: Record<string, unknown> }) => { seen.push(req.args); return { status: 'declined' }; }) as never;
-  const brain = { respond: async (t: string) => `brain: ${t}` } as unknown as TaiResponder;
   const ctx = { turnIndex: 1, origin: 'typed', currentTurnId: 'b2b-1', sessionId: 's1' } as TaiResponderContext;
-  const reply = await withReminderRequests(brain, { now: () => NOW, dispatch }).respond('Remind me to stretch in one minute', ctx);
+  const reply = (await addReminderFromWords('Remind me to stretch in one minute', ctx, { now: () => NOW, dispatch })).text;   // v6.8.8.8 s7B Gate L: the path the read and the add_reminder tool take
   assert.equal(seen.length, 1, 'one card is proposed (OLD: also one, but with no due time)'); assert.match(reply, /Okay, I didn’t make “Stretch”/, 'the title is clean');
   assert.equal(seen[0]!.title, 'Stretch'); assert.equal(seen[0]!.due, at(15, 23).toISOString(), 'the reviewed args carry the exact due time (the grant binds it)'); assert.equal(seen[0]!.allDay, false);
   assert.equal(seen[0]!.workedOut, `in one minute, from ${clock(NOW)}: ${clock(at(15, 23))}`, 'and what was worked out, so the card can show it');

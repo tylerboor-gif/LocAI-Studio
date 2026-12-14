@@ -109,13 +109,20 @@ export interface TaiResponderContext {
   /** v6.8.8.7 s2 (Gate T2): the tools the private cloud may call this turn (turn/tools.ts), the one rule beside them, and
    *  where each whole call goes. Only the private cloud's responder reads it; Cloud Pro and Qwen take no tools. */
   turnTools?: { tools: readonly unknown[]; rule: string; onCall: (c: { id: string; name: string; arguments: string }) => void };
+  /** v6.8.8.8 s8 (Gate M): build this turn's request exactly as it would be sent (every layer of the real path), hand it
+   *  here at the engine's seam, and send nothing (teacher/teacher.ts: what the private cloud would have been asked). No
+   *  look, no warm-up, no history floor or other state of the responder is touched. */
+  requestOnly?: (request: { messages: readonly unknown[]; tools?: readonly unknown[] }) => void;
+  /** v6.8.8.8 s8 (Gate M2, N3): a paid call made for a lesson Ty started: its cost is a lesson row in the paid spend, not a
+   *  conversation's. */
+  spendAs?: 'lesson';
   /** v6.8.8.7 s2 (Gate T3): the turn went straight to the deep seat (`deep-first`): no on-device decision was asked. */
   deepFirst?: true;
   /** v6.8.8.7 s5 (F4): under deep brain first, the question an errand waits on in this conversation: the deep brain is
    *  given `answer_errand` (turn/tools.ts) and calls it only when his message answers it. */
   errandQuestion?: string;
   /** v6.8.8.7 s2 (Gate D2): he pressed a pill after she asked who should answer (deepChoice.ts): Ask Qwen, or Try again. */
-  deepPick?: 'retry' | 'qwen' | /** v6.8.8.7 s3 (L1.3) */ 'paid';
+  deepPick?: 'retry' | 'qwen' | /** v6.8.8.7 s3 (L1.3) */ 'paid' | /** v6.8.8.8 s9 (P1): he pressed Ask Cloud Pro before this message */ 'cloud-pro';
   /** v6.8.8.7 s3 (L2): the sources LocAI read for this turn (set where the host reads them); the paid deep brain answers it
    *  only when Ty lets it see every one of them. */
   readFrom?: readonly import('./sourcePolicy').PaidSeeable[];
@@ -138,6 +145,16 @@ export interface TaiResponderContext {
   /** v6.8.8.6 session 6B (C3): one line of what she just kept in his Memory (or changed) this turn, to say in a few words
    *  (memory/keepTold.ts). Set by the hybrid brain only. */
   kept?: string;
+  /** v6.8.8.8 s1 (D3): the sum LocAI worked out for her calculate tool this turn, to give him (turn/calculate.ts). Set by
+   *  turn/deepTools.ts only. */
+  calculated?: string;
+  /** v6.8.8.8 s3 (A1): her look-up ran and no page it found could be read; she answers from what she knows and says the
+   *  pages could not be read (turn/deepTools.ts). Set by turn/deepTools.ts only. */
+  unread?: string;
+  /** v6.8.8.8 s4 (R4): a Mac command the on-device read named that LocAI could not carry out for lack of a match (no such
+   *  app, a length it could not read, no browser by that name); the turn went on to the deep brain, which is told what was
+   *  tried (mac/commands.ts runReadCommands, router/commandRead.ts triedLine). Set by the hybrid brain only. */
+  tried?: string;
 }
 
 export interface TaiResponder {

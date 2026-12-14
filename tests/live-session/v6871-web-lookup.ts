@@ -14,6 +14,10 @@ import type { TaiTurnRoute, TaiTurnV1 } from '../../src/utils/tai/sessionProtoco
 import { ttsLauncher } from '../support/v6861-tts-launcher';
 import { startFixtureServer } from '../../scripts/tai-native/browser-fixtures.mjs';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { setArrangementForRun } from '../../src/utils/tai/router/intents';
+// v6.8.8.8 s3 (A0): the private cloud is live on deep brain first with its tools, so this test (about the on-device decision and the
+// split arrangement, with the deep brain's tools off) holds that arrangement, the replay's "On-device decision first".
+setArrangementForRun({ arrangement: 'split', deepTools: false });
 
 const C = { claim: undefined as never };
 setWebEmbedderForTests(null);   // words only here; meaning search is the Shelf's ranker, proven with its own fixtures

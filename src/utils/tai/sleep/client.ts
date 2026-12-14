@@ -3,6 +3,7 @@
 // handover note's rewrite once the pass says the cleaned set is ready. The pass itself runs in the launcher.
 
 import type { NightReport } from '../../../../scripts/tai-store/nightReport.mjs';
+import { sayDate } from '../dateWords';
 
 type Fetch = typeof fetch;
 let fetchImpl: Fetch = (...a) => fetch(...a);
@@ -19,7 +20,12 @@ export interface SleepStatus {
   open: { passId: string; steps: number; done: number } | null;
   lastYield: { at: number; why: string } | null; unseen: number; noteDue: boolean;
   window: { startHour: number; endHour: number; quietMinutes: number; everyHours: number };
+  /** v6.8.8.8 s8 (Gate M): the private-cloud calls a pass may make in any 24 hours, and the teacher's share (absent: an
+   *  older launcher). */
+  cap?: { privateCloud: number; teacher: number; teacherUsed: number };
 }
+/** The cap in words, for Health › Sleep. Pure. */
+export const sleepCapLine = (c: SleepStatus['cap']): string | null => (c ? `Sleep makes at most ${c.privateCloud} private-cloud calls in any 24 hours (fewer when the launcher's account says so); learning from the paid model's answers takes at most ${c.teacher} of them (${c.teacherUsed} used in the last 24 hours).` : null);
 export interface SleepChange {
   id: string; at: number; passId: string; stepId: string; step: string; kind: 'memory-retire' | 'memory-demote' | 'memory-rewrite' | 'routing-pin' | 'decision-lesson' | 'note-rewrite' | 'working-habit' | 'playbook';
   /** v6.8.8.2 Gate S (S3): who proposed the change and who judged it. */
@@ -58,6 +64,8 @@ export interface SleepPass {
     watch: { seen: number; of: number; verdict: string } | null; proven: boolean; undoneAt: number | null; undoneBy: string | null; undoneWhy: string | null }>;
   practice: Array<{ scenario: string | null; passed: boolean; steps: number | null; retries: number | null; why: string | null }>;
   /** v6.8.8.6 session 4 (Gate E/M): null for a light pass; for an overnight-style pass, what its heavier step did. */
+  /** v6.8.8.8 s9 (Y8): the teacher's counts for this pass (absent: it did not run in this pass); s9A (E3) reads its why. */
+  teacher?: { qualified: number; free: number; candidates: number; kept: number; why: string | null; lessonWaiting: boolean } | null;
   heavy?: { asked: boolean; window: boolean; stop: string | null; label?: string | null; candidates?: number; arms?: number; cases?: number; decisions?: number; supported?: number; kept?: number; libraryLookedUp?: number; libraryWritten?: number; hubLessonsRead?: number; proposed?: string } | null;
 }
 export const sleepHistory = (days = 7) => call<{ days: number; watchTurns: number; passes: SleepPass[] }>(`history?days=${days}`).then(r => ({ days: r?.days ?? days, watchTurns: r?.watchTurns ?? 25, passes: Array.isArray(r?.passes) ? r.passes : [] }));
@@ -67,6 +75,13 @@ export interface WorkingHabit { id: string; text: string; category: string | nul
 export const sleepHabits = () => call<{ rev: number; watchTurns: number; habits: WorkingHabit[] }>('habits').then(r => (Array.isArray(r?.habits) ? r.habits : []));
 /** Delete a working habit (it may form again); Undo (sleepUndo) also means "not this one again". */
 export const sleepHabitDelete = (changeId: string) => call<{ ok: boolean; code?: string }>('habit-delete', { changeId });
+/** v6.8.8.8 s2 (S2): every kept change that still stands (those learned from a test run first, `testRun`), and the memories
+ *  and note lines a test run taught, for TIA › Today. Nothing is undone by reading it. */
+export interface SleepKept { changes: Array<SleepChange & { testRun: boolean }>; memories: Array<{ id: string; text: string; kind: string; source: string; createdAt: number }>; noteLines: Array<{ text: string }>; counts: { standing: number; testRun: number } }
+export const sleepKept = () => call<Partial<SleepKept>>('kept').then((r): SleepKept => ({ changes: Array.isArray(r?.changes) ? r.changes : [], memories: Array.isArray(r?.memories) ? r.memories : [], noteLines: Array.isArray(r?.noteLines) ? r.noteLines : [],
+  counts: { standing: r?.counts?.standing ?? 0, testRun: r?.counts?.testRun ?? 0 } }));
+/** Ty's one press beside the per-change Undo: undo everything a test run taught (each by its own Undo). */
+export const sleepUndoTestRuns = () => call<{ ok: boolean; changes: number; memories: number; noteLines: number; failed: Array<{ id: string; code?: string }> }>('undo-test-runs', {});
 export const sleepUndo = (changeId: string) => call<{ ok: boolean; already?: boolean; code?: string }>('undo', { changeId });
 export const sleepSeen = (ids?: string[]) => call<{ ok: boolean; unseen: number }>('seen', ids ? { ids } : {});
 export const sleepPause = (paused: boolean) => call<SleepStatus>('pause', { paused });
@@ -100,7 +115,7 @@ const WHY_WORDS: Record<string, string> = {
   paused: 'paused by you', 'idle-work-off': '“Idle work” is off in What TIA may do without asking', conversation: 'waiting for the conversation to end',
   'memory-critical': 'waiting: memory pressure is critical', 'not-yet': 'next after 30 quiet minutes or overnight', overnight: 'overnight', quiet: 'the Mac has been quiet', asked: 'asked',
 };
-const ago = (t: number, now: number) => { const m = Math.round((now - t) / 60_000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
+const ago = (t: number, now: number) => { const m = Math.round((now - t) / 60_000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : sayDate(t, { now }); };   // v6.8.8.8 s7 Gate S: dateWords.ts
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** Health › "Sleep: last ran …". v6.8.8.2 Gate S (S4): what the pass looked at, its candidates and what it kept, and which
@@ -135,3 +150,12 @@ export async function noteAfterSleep(rewrite: () => Promise<unknown> = async () 
   catch { return 'not-written'; }
   finally { noteRun = null; }
 }
+/** v6.8.8.8 s8 (Gate M, M2's N3): one teacher row kept on this Mac beside the turn's id (scripts/tai-store/sleepTeacher.mjs
+ *  teacherRow): the private cloud's request for the turn, the paid answer and its first tool; for one of Ty's lessons
+ *  (`askedFor`) also the private cloud's own answer then. */
+export interface TeacherRowIn { askedTurnId: string; sessionId?: string; at: number; intent?: string; model: string; reference: { text: string; tool: string | null };
+  request: { messages: readonly unknown[]; tools?: readonly unknown[] }; askedFor?: boolean; free?: { text: string; tool: string | null }; costUsd?: number | null }
+export const keepTeacherRow = (row: TeacherRowIn) => call<{ ok: boolean; askedFor?: boolean }>('teacher', row);
+/** v6.8.8.8 s8 (Gate R3): the week's on-device read on his own sentences (scripts/tai-store/sleepRead.mjs readScoreWeek). */
+export type { ReadWeek } from '../../../../scripts/tai-store/sleepRead.mjs';
+export const sleepReadScore = () => call<{ week: import('../../../../scripts/tai-store/sleepRead.mjs').ReadWeek; perNight: number; wired: boolean }>('read-score');

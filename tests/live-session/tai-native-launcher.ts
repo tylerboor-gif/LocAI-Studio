@@ -92,7 +92,8 @@ await provesAsync({ claim: ['v685.native_client_trace'], id: 'v685.m1.browser_na
     const row = getRequestTrace().at(-1)!; assert.equal(row.provider, 'local-native'); assert.equal(row.usage?.confidence, 'local-zero'); assert.equal(row.usage?.usd, 0); assert.equal(row.status, 'ok');
     const ac = new AbortController(); const p = nativeInvoke('senses', 'system', 'wait', { ms: 3000 }, { signal: ac.signal }); setTimeout(() => ac.abort(), 50);
     await assert.rejects(() => p, (e: any) => e instanceof NativeCallError && e.code === 'cancelled');
-    await assert.rejects(() => nativeInvoke('senses', 'system', 'nope'), (e: any) => e.code === 'unknown-op' && e.receipt?.resultClass === 'invalid');
+    // an unknown operation is refused by the launcher's ledger (v6.8.8.8 s4 W2), before the twin is asked: "system has no governed operation nope."
+    await assert.rejects(() => nativeInvoke('senses', 'system', 'nope'), (e: any) => e.code === 'policy');
     const st = await nativeStatus(); assert.equal(st.mode, 'fixture'); assert.equal(st.apps.senses.state, 'ready');
   } finally { setNativeTransportForTests(null); await tai.native.shutdown(); await srv.close(); }
 });

@@ -1,23 +1,22 @@
 // v6.8.8.7 session 4, Gate M mounted: TIA › Check-up's rows. The real InsightsSkills (with its real replay hook, pills and
-// switch) and the real TiaQuotaChip on a stub launcher: made-up plans, no model, no network, no clock of today. $0.
+// pills hook) and the real TiaQuotaChip on a stub launcher: made-up plans, no model, no network, no clock of today. $0.
 // Proves: M1 each check that costs private-cloud calls is its own row (`data-sk-check-row` pcc and replay); when its plan is
 // refused but overridable the row holds exactly one "Run it anyway" beside its own button and its override line under it, and
 // there is none outside a row; an allowed plan, a limit (not overridable) and a paid seat have no such button; one row refused
-// leaves the other's without; M3 the replay row says which brain sits in the seat and what the run costs; M5 the Check-up's
-// "Deep brain first, with tools: try it" toggle is off, flips the trial, and the chip says "trying deep brain first" only while
-// it is on.
+// leaves the other's without; M3 the replay row says which brain sits in the seat and what the run costs; M5 the Check-up has no
+// command-read switch any more (v6.8.8.8 s8 R5, rule 19: it became one pill per kind on Abilities › This Mac, mounted in
+// tests/mounted-ui/v6888-s8-pills-teach.tsx) and the chip says nothing about it (its trial note is gone), with either card selected.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { InsightsSkills } from '../../src/components/insights/InsightsSkills';
 import { TiaQuotaChip } from '../../src/components/TiaQuotaChip';
-import { DEEP_TRIAL_LABEL } from '../../src/components/insights/DeepTrial';
 import type { InsightsTabProps } from '../../src/components/insights/types';
 import { replayCalls } from '../../src/utils/tai/telemetry/replay';
 import { setPccAccountTransportForTests, resetPccAccountForTests } from '../../src/utils/tai/brains/pccAccount';
 import { setInsightsTransportForTests, type InsightsSummary } from '../../src/utils/tai/insights/client';
-import { deepTrialOn, setDeepTrial } from '../../src/utils/tai/router/intents';
+import { commandKindsNow, LIVE_COMMAND_KINDS, resetCommandKindsForTests } from '../../src/utils/tai/router/commandRead';
 import { resetPaidBrainForTests, selectPaidCard, setPaidKeysForTests } from '../../src/utils/tai/brains/paidBrain';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 const domWindow = document.defaultView!;
@@ -54,7 +53,7 @@ function serve(plans: { pcc: Record<string, unknown>; replay: Record<string, unk
     return { ok: false, status: 404, json: async () => ({}) } as Response;
   }) as typeof fetch);
 }
-const clean = () => { setDeepTrial(false); resetPaidBrainForTests(); setPaidKeysForTests(() => 'made-up-key'); setPccAccountTransportForTests(null); resetPccAccountForTests(); setInsightsTransportForTests(null); };
+const clean = () => { resetCommandKindsForTests(); localStorage.removeItem('locai.tai.commandReadKinds'); resetPaidBrainForTests(); setPaidKeysForTests(() => 'made-up-key'); setPccAccountTransportForTests(null); resetPccAccountForTests(); setInsightsTransportForTests(null); };
 const anyways = (h: ParentNode) => qa(h, 'button').filter(b => /^Run it anyway$/.test((b.textContent ?? '').trim()));
 const rowOf = (h: ParentNode, id: 'pcc' | 'replay') => q(h, `[data-sk-check-row="${id}"]`)!;
 
@@ -101,13 +100,13 @@ await provesAsync({ ...C, id: 'v6887.s4.m1.an_allowed_plan_a_limit_or_one_refuse
   }
 });
 
-await provesAsync({ ...C, id: 'v6887.s4.m3.the_replay_row_names_the_brain_in_the_seat_and_a_paid_seat_has_nothing_to_run_anyway', sourceRef: 'ConversationReplay.tsx ReplayArrangementPills, ReplayRunAnyway; replay.ts replayCostLine, replayPlan' }, async () => {
+await provesAsync({ ...C, id: 'v6887.s4.m3.the_replay_row_names_the_brain_in_the_seat_and_a_paid_seat_has_nothing_to_run_anyway', sourceRef: 'ConversationReplay.tsx ReplayArrangementPills, ReplayRunAnyway; replay.ts replayRunLine, replayPlan' }, async () => {
   clean(); serve({ pcc: OK, replay: OVER(28) });
   let m = await mount(<InsightsSkills {...props} />);
   try {
     const row = rowOf(m.host, 'replay');
     assert.equal(q(row, '[data-sk-replay-arrangement]')!.getAttribute('data-sk-replay-seat'), 'pcc');
-    assert.ok(q(row, '[data-sk-replay-plan]')!.textContent!.includes(`on Apple's private cloud: about ${replayCalls('as-is')} private-cloud calls.`), 'the private cloud: its calls');
+    assert.ok(q(row, '[data-sk-replay-this-run]')!.textContent!.includes(`Apple's private cloud · As she is · about ${replayCalls('as-is')} private-cloud calls`), 'the private cloud: its calls');   // rewritten in v6.8.8.8 s1 B4: the line moved out of the plan words
   } finally { await m.unmount(); }
   // the paid card chosen: the refused account plan is not asked, nothing to run anyway, the line says dollars
   selectPaidCard(true);
@@ -115,48 +114,36 @@ await provesAsync({ ...C, id: 'v6887.s4.m3.the_replay_row_names_the_brain_in_the
   try {
     const row = rowOf(m.host, 'replay');
     assert.equal(q(row, '[data-sk-replay-arrangement]')!.getAttribute('data-sk-replay-seat'), 'paid');
-    const words = q(row, '[data-sk-replay-plan]')!.textContent!;
-    assert.match(words, /on Gemini 4 Hydrogen: about \d+ answers, about \$\d+\.\d\d by its price record; no private-cloud calls\./); assert.match(words, /your own key, not the private cloud's allowance/);
+    const words = q(row, '[data-sk-replay-this-run]')!.textContent!, planWords = q(row, '[data-sk-replay-plan]')!.textContent!;
+    assert.match(words, /Gemini 4 Hydrogen · As she is · about \$\d+\.\d\d$/); assert.doesNotMatch(words, /private-cloud calls/); assert.match(planWords, /your own key, not the private cloud's allowance/);
     assert.equal(q(row, '[data-sk-replay-plan]')!.getAttribute('data-sk-replay-plan'), 'allowed'); assert.equal((q(row, '[data-sk-replay-start]') as HTMLButtonElement).disabled, false, 'it may start');
     assert.equal(anyways(row).length, 0, 'no Run it anyway in the replay row'); assert.equal(q(row, '[data-sk-replay-anyway]'), null);
   } finally { await m.unmount(); clean(); }
 });
 
-await provesAsync({ ...C, id: 'v6887.s4.m5.the_checkup_toggle_is_off_flips_the_trial_and_the_chip_says_so_only_while_it_is_on', sourceRef: 'insights/DeepTrial.tsx DeepTrialSwitch, TiaQuotaChip data-tia-deep-trial' }, async () => {
+await provesAsync({ ...C, id: 'v6887.s4.m5.the_checkup_has_no_command_read_switch_any_more_and_the_chip_has_no_trial_note', sourceRef: 'insights/InsightsSkills.tsx (CommandReadSwitch removed, v6.8.8.8 s8 R5), TiaQuotaChip (no data-tia-deep-trial)' }, async () => {
   clean(); serve({ pcc: OK, replay: OK });
   const m = await mount(<><TiaQuotaChip /><InsightsSkills {...props} /></>);
   try {
-    const sw = () => q(m.host, '[data-sk-deep-trial] [role="switch"]') as HTMLElement;
-    assert.ok(sw(), 'the switch is in the Check-up'); assert.equal(sw().getAttribute('aria-label'), DEEP_TRIAL_LABEL); assert.equal(DEEP_TRIAL_LABEL, 'Deep brain first, with tools: try it');
-    assert.equal(sw().getAttribute('aria-checked'), 'false', 'off to begin with'); assert.equal(q(m.host, '[data-sk-deep-trial]')!.getAttribute('data-sk-deep-trial'), 'off'); assert.equal(deepTrialOn(), false);
-    assert.equal(q(m.host, '[data-tia-deep-trial]'), null, 'the chip says nothing while it is off');
-    assert.equal(sw().closest('[data-sk-check-row="pcc"], [data-sk-check-row="replay"]'), null, 'it is a row of its own, not inside either check');
-    await click(sw());
-    assert.equal(deepTrialOn(), true, 'the switch is the trial'); assert.equal(sw().getAttribute('aria-checked'), 'true'); assert.equal(q(m.host, '[data-sk-deep-trial]')!.getAttribute('data-sk-deep-trial'), 'on');
-    assert.equal(q(m.host, '[data-tia-deep-trial]')?.textContent, ' · trying deep brain first', 'the chip says so while it is on');
-    assert.ok(q(m.host, '[data-tia-quota-chip]')!.contains(q(m.host, '[data-tia-deep-trial]')), 'inside the chip at the top');
-    await click(sw());
-    assert.equal(deepTrialOn(), false); assert.equal(q(m.host, '[data-tia-deep-trial]'), null, 'and the line goes when he turns it off'); assert.equal(sw().getAttribute('aria-checked'), 'false');
-    await act(async () => { setDeepTrial(true); await settle(); });
-    assert.equal(q(m.host, '[data-sk-deep-trial]')!.getAttribute('data-sk-deep-trial'), 'on', 'a change made elsewhere reaches the switch');
+    const chip = () => q(m.host, '[data-tia-deep-trial]');
+    assert.equal(q(m.host, '[data-sk-command-read]'), null, 'the switch is not in the Check-up'); assert.equal(q(m.host, '[data-sk-command-read-line]'), null); assert.equal(qa(m.host, '[role="switch"]').filter(b => /Mac commands/.test(b.textContent ?? b.getAttribute('aria-label') ?? '')).length, 0);
+    assert.ok(!(m.host.textContent ?? '').includes('Read your Mac commands on this Mac'), 'and its label is gone');
+    assert.equal(chip(), null, 'the chip has no trial note'); assert.equal(q(m.host, '[data-tia-pcc-count]') != null, true, 'the chip is there');
+    assert.deepEqual([...commandKindsNow()], [...LIVE_COMMAND_KINDS], 'the read is on its live kinds, untouched by the Check-up');
   } finally { await m.unmount(); clean(); }
 });
 
-await provesAsync({ ...C, id: 'v6887.s5.l4.the_trial_line_names_the_private_cloud_and_the_chip_hides_the_trial_with_the_paid_card_selected', sourceRef: 'insights/DeepTrial.tsx data-sk-deep-trial-line, TiaQuotaChip deepTrialApplies' }, async () => {
+await provesAsync({ ...C, id: 'v6887.s5.l4.the_chip_says_nothing_about_the_command_read_with_the_paid_card_selected_too', sourceRef: 'TiaQuotaChip (no data-tia-deep-trial); v6.8.8.8 s8 R5 (the switch line moved to the pills line, MacCommandPills macCommandsLine)' }, async () => {
+  // rewritten in v6.8.8.8 s8 R5 (rule 19): the Check-up's switch line is gone; the pills' line is proved in v6888-s8-pills-teach.tsx. What stays: whichever brain is selected, the chip has no trial note.
   clean(); serve({ pcc: OK, replay: OK });
   const m = await mount(<><TiaQuotaChip /><InsightsSkills {...props} /></>);
   try {
-    const sw = () => q(m.host, '[data-sk-deep-trial] [role="switch"]') as HTMLElement, line = () => q(m.host, '[data-sk-deep-trial-line]')?.textContent ?? '';
-    for (const on of [false, true]) {
-      if (on) await click(sw());
-      assert.match(line(), /private cloud only/i, `${on ? 'on' : 'off'}: the line says it is for the private cloud only`); assert.match(line(), /Apple \+ Paid Cloud/, 'and that with Apple + Paid Cloud she already works this way'); assert.match(line(), /already works this way/);
-    }
-    assert.equal(q(m.host, '[data-tia-deep-trial]')?.textContent, ' · trying deep brain first', 'trial on, no paid card: the chip says so');
+    const chip = () => q(m.host, '[data-tia-deep-trial]');
+    assert.equal(chip(), null);
     await act(async () => { selectPaidCard(true); await settle(); });
-    assert.equal(deepTrialOn(), true); assert.equal(q(m.host, '[data-tia-deep-trial]'), null, 'trial on with the paid card selected: the chip does not say it (it changes nothing there)');
+    assert.equal(chip(), null, 'with the paid card selected: no trial note'); assert.equal(q(m.host, '[data-sk-command-read-line]'), null, 'and no switch line');
     await act(async () => { selectPaidCard(false); await settle(); });
-    assert.equal(q(m.host, '[data-tia-deep-trial]')?.textContent, ' · trying deep brain first', 'the paid card cleared: the private cloud is in the seat and the chip says so again');
   } finally { await m.unmount(); clean(); }
 });
 
-finishEvidenceSuite('v6.8.8.7 s4 Gate M mounted: the Check-up rows, Run it anyway once per row, the trial switch and the chip');
+finishEvidenceSuite('v6.8.8.7 s4 Gate M mounted: the Check-up rows, Run it anyway once per row, the Check-up without the command-read switch and the chip');

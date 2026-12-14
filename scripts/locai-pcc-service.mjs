@@ -279,8 +279,17 @@ export function callFacts(receipt) {
 export const TOOL_ARGUMENTS_CHARS = 4000;
 /** v6.8.8.7 s1 (P2): at most this many tools, of at most this many characters in all, are passed on to Apple. */
 /* v6.8.8.7 s4 (Gate H, C): her tools grew from five to the five, her Mac commands, his shortcuts and the timer's three (11);
-   the bound rises to fit them. What fm serve accepts at this size is for Ty's run to confirm (the tests' stand-in takes it). */
-export const MAX_TOOLS = 12, MAX_TOOLS_CHARS = 12288;
+   the bound rises to fit them. What fm serve accepts at this size is for Ty's run to confirm (the tests' stand-in takes it).
+   v6.8.8.8 s1 (D3): calculate joins the five, so the whole list (the five, calculate, two Mac commands, the timer's three, his
+   shortcuts, an errand's answer) is 13; the bound rises by that one. The characters' bound is unchanged.
+   v6.8.8.8 s3 (Gate C): the full list gains open_in_browser, add_event and add_reminder (C3, C5), so at most 16 (about 6,800
+   characters with twenty shortcuts and an errand's answer); the bound rises by those three. The characters' bound is
+   unchanged. (The private cloud is handed the short list live, at most 9.)
+   v6.8.8.8 s9 (Gates H1, H2): the full list gains reading the window in front (or the private cloud's read of it) and typing
+   in an app, so at most 18; the bound rises by those two. The characters' bound is unchanged.
+   v6.8.8.8 s10 (H1): and pressing a button or a menu item in an app (press_in_app), so at most 19; the characters' bound is
+   unchanged (the full list with every optional tool stays inside it: v6887-s1-turn-tools). */
+export const MAX_TOOLS = 19, MAX_TOOLS_CHARS = 12288;
 /** v6.8.8.7 s1 (P1): an object in the stream that is not a chat chunk (Apple's error, or anything else): its type or code and
  *  the first MESSAGE_CHARS characters of its message. Pure. */
 export function streamProblem(j) {

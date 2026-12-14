@@ -208,9 +208,9 @@ await provesAsync({ ...C, id: 'v6887.s4.p8.a_tool_call_ends_the_paid_turn_as_a_t
   assert.equal((lines.find(l => l.type === 'completed')!.metrics as { finishReason: string }).finishReason, 'tool_calls'); assert.equal(gc[1]!.signal.aborted, true, 'the engine was stopped at the call: no second round inside it');
   assert.ok(!lines.some(l => l.type === 'error'), 'a call and no more words is no error');
   assert.equal(paidSpend().turns, 2, 'both paid calls are noted');
-  // a second call from a model that makes several: only the first is sent
+  // v6.8.8.8 s7 (O2, rule 19): a model that makes several calls in one answer: each is sent, in its order (it was: only the first); the abort still ends the turn
   const two = (async (a: GArgs) => { try { await a.onFunctionCall('look_up', { query: 'one' }); } catch { /* stopped */ } await a.onFunctionCall('remember', { fact: 'two' }); return { text: '', streamed: true }; }) as never;
-  const l2 = await readStream(await paidGenerate(body({ tools: TURN_TOOLS }), undefined, { gemini: two })); assert.equal(l2.filter(l => l.type === 'tool').length, 1, 'one call is sent'); assert.equal(l2.find(l => l.type === 'tool')!.name, 'look_up');
+  const l2 = await readStream(await paidGenerate(body({ tools: TURN_TOOLS }), undefined, { gemini: two })); assert.deepEqual(l2.filter(l => l.type === 'tool').map(l => [l.id, l.name]), [['call_req-1', 'look_up'], ['call_req-1_2', 'remember']], 'both calls are sent, in order (O2)'); assert.equal((l2.find(l => l.type === 'completed')!.metrics as { finishReason: string }).finishReason, 'tool_calls');
   // Claude
   const s = paidModelOf('claude-sonnet-5-5')!; setPaidChoice({ model: s.id, level: s.defaultLevel, maxOutput: 2048 });
   const cc: Array<Record<string, any>> = [];

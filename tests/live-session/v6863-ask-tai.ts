@@ -15,7 +15,7 @@ import type { ResolverInputs } from '../../src/utils/tai/capabilities/resolve';
 import { loadShortcutPrefs } from '../../src/utils/tai/shortcutPrefs';
 import { loadCloudPrefs } from '../../src/utils/tai/cloudPrefs';
 import '../../src/utils/tai/senses/calendar';
-import { withCalendarRequests } from '../../src/utils/tai/senses/calendarIntent';
+import { withCalendarRequests, addEventFromWords } from '../../src/utils/tai/senses/calendarIntent';
 import { startRemoteRelay } from '../../src/utils/tai/remote/remoteRelay';
 import { bindTurnOrigin, closeTurnOrigin, type TurnOrigin } from '../../src/utils/tai/origin/turnOrigin';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
@@ -47,7 +47,12 @@ const writes: Array<Record<string, unknown>> = [];
 registerCapabilityExecutor('sense.calendar.create', async (args) => { writes.push({ ...args }); return { value: { created: true, calendar: 'Home', eventId: `ev-${writes.length}` } }; });
 const LONG = 'The mix sits well. '.repeat(40).trim();
 const brain = { source: 'qwen-local', model: { requested: 'stand-in', resolved: 'stand-in' }, streaming: false, availability: async () => ({ available: true }),
-  respond: async (text: string) => /long/.test(text) ? LONG : `TAI heard: ${text}` } as unknown as TaiResponder;
+  // v6.8.8.8 s7B Gate L: no word rule takes "add … to my calendar" any more; the on-device read (kind calendar_event) and the deep
+  // brain's add_event tool both reach addEventFromWords, so the stand-in brain does what they do for that sentence.
+  respond: async (text: string, ctx: TaiResponderContext) => {
+    if (/to my calendar/.test(text)) { const r = await addEventFromWords(text, ctx, { verifyWaitMs: 10 }); ctx.onText?.(r.text); return r.text; }
+    return /long/.test(text) ? LONG : `TAI heard: ${text}`;
+  } } as unknown as TaiResponder;
 const tai = withCalendarRequests(brain, { verifyWaitMs: 10 });
 let turns: TaiSessionV1['turns'] = [], submits = 0, seq = 0;
 const session = () => ({ turns, activeResponseId: null } as unknown as TaiSessionV1);

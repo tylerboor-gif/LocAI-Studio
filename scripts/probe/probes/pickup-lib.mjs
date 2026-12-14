@@ -18,14 +18,14 @@ export const codeOf = (prefix, s) => `${prefix}_${upper(s)}`;
  * first streamed chunk is the time a caller would see first words. Returns { ok, result, code, message, firstChunkMs,
  * totalMs, notRunning }.
  */
-export async function senses(ctx, module, op, args = {}, { deadlineMs = 60000, app = 'senses', signal } = {}) {
+export async function senses(ctx, module, op, args = {}, { deadlineMs = 60000, app = 'senses', signal, /** v6.8.8.8 s4 (R2): each streamed chunk, as it comes */ onChunk } = {}) {
   const f = ctx.fetchImpl ?? fetch, t0 = performance.now();
   let firstChunkMs = null;
   try {
     const r = await f(`${LAUNCHER}/tai/native/invoke`, { method: 'POST', headers: H, body: JSON.stringify({ app, module, op, args, deadlineMs }), signal: signal ?? AbortSignal.timeout(deadlineMs + 5000), redirect: 'error' });
     if (!r.ok) { const b = await r.json().catch(() => ({})); return { ok: false, code: String(b.code ?? `http-${r.status}`), message: firstLine(b.error), totalMs: Math.round(performance.now() - t0) }; }
     let last = null, buf = '';
-    const take = (line) => { if (!line.trim()) return; const frame = JSON.parse(line); if (frame.t === 'stream' && firstChunkMs == null) firstChunkMs = Math.round(performance.now() - t0); if (frame.t === 'result' || frame.t === 'error') last = frame; };
+    const take = (line) => { if (!line.trim()) return; const frame = JSON.parse(line); if (frame.t === 'stream') { if (firstChunkMs == null) firstChunkMs = Math.round(performance.now() - t0); try { onChunk?.(frame.chunk); } catch { /* the caller's own fault never breaks the read */ } } if (frame.t === 'result' || frame.t === 'error') last = frame; };
     const reader = r.body?.getReader?.();
     if (reader) {
       const dec = new TextDecoder();

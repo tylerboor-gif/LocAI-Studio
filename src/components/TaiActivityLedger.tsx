@@ -291,9 +291,10 @@ export function TaiActivityLedger({ focusId, onOpenMemory, conversations, jobs, 
         {error && <p className="tai-fine" role="status">{error}</p>}
         {note && <p className="tai-fine" role="status">{note}</p>}
         {entries && !shown.length && !error && <p className="tai-fine">{entries.length ? 'Nothing matches.' : 'Nothing yet. What TIA does appears here as it happens.'}</p>}
+        {/* v6.8.8.8 s9A (F1, Ty 12-13): a selected row's detail card opens above the rows, never below them. */}
+        {selectedEntry && inspector(selectedEntry)}
         {days.slice(0, DAYS_SHOWN).map(dayLine)}
         {days.length > DAYS_SHOWN && <Button variant="secondary" size="sm" className="tai-activity-all-days" onClick={() => setAllDays(true)} data-tai-activity-all-days>All {days.length} days</Button>}
-        {selectedEntry && inspector(selectedEntry)}
       </div>
     </div>
     {allDays && <Popover title="All days" meta={plural(days.length, 'day')} label="All days of activity" onClose={() => setAllDays(false)} className="tai-activity-days-popover" data-tai-activity-days-popover>{days.map(dayLine)}</Popover>}

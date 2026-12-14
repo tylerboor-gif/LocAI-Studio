@@ -11,6 +11,7 @@ import { PccQuotaLine } from '../PccQuotaLine';
 import { NativeCapabilitiesLab } from '../NativeCapabilitiesLab';
 import { PrivateCloudToday } from '../PrivateCloudToday';
 import { PrivateCloudUse } from '../PrivateCloudUse';
+import { MacReadScoreLine } from '../MacReadScore';
 import { Button, ButtonRow, DetailPill, Legend, PageColumns, Readout, ReadoutGrid, Surface, SurfaceHead, Trend, Verdict as VerdictBlock, type VerdictLevel } from '../ui';
 import { getStallSnapshot, startStallMonitor, subscribeStalls } from '../../utils/perf/stallMonitor';
 import { liveHealth, type HardwareSample, type InsightsSummary, type ModelKey, type ProcessReading } from '../../utils/tai/insights/client';
@@ -239,6 +240,7 @@ export function InsightsHealth({ summary, error, model, range, visible, context 
         <OverTime summary={summary} models={shown} />
       </Surface>
 
+      <MacReadScoreLine />{/* v6.8.8.8 s8 (R3) */}
       <Surface data-ins-health-checkups>
         <SurfaceHead title="Check-ups on this Mac" actions={<Button variant="quiet" size="sm" onClick={() => setReads(n => n + 1)} data-ins-receipts-refresh>Read again</Button>} />
         {receiptsError ? <Gap>{receiptsError}</Gap>

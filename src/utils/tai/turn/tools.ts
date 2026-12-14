@@ -18,26 +18,65 @@ const fn = (name: string, description: string, properties: Record<string, { type
   function: Object.freeze({ name, description, parameters: Object.freeze({ type: 'object' as const, properties: Object.freeze(properties), required: Object.freeze(Object.keys(properties).filter(k => !optional.includes(k))) }) }),
 });
 const him = PERSONA_RECORD.boss.name;
+/** D1: when the web is looked up, in one positive rule (the look-up tool's own description, at every engine). */
+export const LOOK_UP_RULE = 'Search the web only for current or changeable facts (news, prices, scores, schedules, weather) or a specific page he names. Answer general knowledge, explanations, and follow-ups from this conversation directly without calling look_up.';
 /** The five tools. No tool at all is the sixth choice: answer him directly. */
 export const TURN_TOOLS = Object.freeze([
-  // v6.8.8.7 s5 (F5): the web is for what may have changed or what she cannot know, not for what she already knows.
-  fn('look_up', 'Search the web for facts that may have changed since you learned them, or that you cannot know yourself. Not for general knowledge you already have.', { query: { type: 'string', description: `What to search for: a short search query, not ${him}'s sentence.` } }),
+  /* v6.8.8.7 s5 (F5): the web is for what may have changed. v6.8.8.8 s9A (D1, Ty 12-13: "she's searching answers that she
+     used to know off the cuff"): six of seven plain questions went to a look-up under the negative ending; one short positive
+     rule, said once (LOOK_UP_RULE). */
+  fn('look_up', LOOK_UP_RULE, { query: { type: 'string', description: `What to search for: a short search query, not ${him}'s sentence.` } }),
   fn('read_calendar', `Read ${him}'s calendar for those days.`, { from: { type: 'string', description: 'The first day, YYYY-MM-DD.' }, to: { type: 'string', description: 'The last day, YYYY-MM-DD.' } }),
   // v6.8.8.7 s5 (F3): anything he asks her to keep or remember, about anyone or anything, not only about himself.
-  fn('remember', `Keep anything ${him} asks you to keep or remember, about anyone or anything. Call this instead of only saying you will remember.`, { fact: { type: 'string', description: 'What to keep, in one short sentence.' } }),
+  /* v6.8.8.8 s3 (A4). Cause (the private cloud's replay of 12-10, e2): a request to stop doing something, with no ask to
+     keep anything, was kept. The tool is for what he asks her to keep for later, and only that. */
+  fn('remember', `Keep something for later only when ${him} asks you to keep or remember it, about anyone or anything. Not for a request about what you are doing now, and never on your own. Call this instead of only saying you will remember.`, { fact: { type: 'string', description: 'What he asked you to keep, in one short sentence.' } }),
   fn('start_errand', `${him} asked you to do something for him that takes steps on a site (book, order, reserve).`, { request: { type: 'string', description: 'What he asked you to do, in one sentence.' } }),
   // v6.8.8.7 s5 (F3): "hold on" calls it; it is not answered in words.
   fn('wait', `${him} asks you to hold on, wait or give him a moment. Call this instead of answering in words.`),
 ]);
 /* v6.8.8.7 s4 (Gate H): her hands on the Mac, as tools for the deep brain (the same commands the on-device command read
-   reads; both run through mac/commands.ts and the dispatcher, whose "Asks first" / "On her own" pill decides). */
+   reads; both run through mac/commands.ts and the dispatcher, whose "Asks first" / "On her own" pill decides).
+   v6.8.8.8 s3 (Gate C): play something he names (C2, control_media's `what`), a page or a search in his browser (C3), an
+   event or a reminder drafted from his words (C5: no arguments; LocAI drafts from what he said, through the same review). */
 export const MAC_TOOLS = Object.freeze([
-  fn('open_app', `Open an app on ${him}'s Mac when he asks you to open it. Never to quit, hide or close one.`, { name: { type: 'string', description: 'The app\'s name, as it shows in Applications.' } }),
-  fn('control_media', `Play, pause, skip to the next or go back to the previous in Music, TV or Spotify when ${him} asks.`, { app: { type: 'string', description: 'music, tv or spotify.' }, action: { type: 'string', description: 'play, pause, next or previous.' } }),
+  /* v6.8.8.8 s5 (H6). Cause (Ty's turns of 12-11 on Claude: a browser he named and a search in it opened the browser only, and
+     a search was sent with his verb in it): the tools did not say which is which. Opening an app is open_app; a page or a
+     search, in a browser he names or his own, is open_in_browser alone, and its search words are only what he wants found. */
+  fn('open_app', `Open an app on ${him}'s Mac when he asks you to open it, and nothing more. Never to quit, hide or close one. When he wants a web page or a search, in a browser he names or his own, that is open_in_browser alone, not this.`, { name: { type: 'string', description: 'The app\'s name, as it shows in Applications.' } }),
+  fn('control_media', `Play, pause, skip to the next or go back to the previous in Music, TV or Spotify when ${him} asks, or play a song, album, artist or playlist he names in Music or Spotify.`, { app: { type: 'string', description: 'music, tv or spotify.' }, action: { type: 'string', description: 'play, pause, next or previous.' },
+    what: { type: 'string', description: 'play only: what he named to play, as he said it. Leave it out for a plain play.' }, what_is: { type: 'string', description: 'With what: artist, album, song, playlist or unsure.' } }, ['what', 'what_is']),
+  fn('open_in_browser', `Open a web page, or search the web, in a browser ${him} names or in his own, when he asks. Naming the browser to open it and look something up in it is one call of this, never open_app as well. You do not read the page back.`, { action: { type: 'string', description: 'open (a web address) or search.' }, target: { type: 'string', description: 'open: the web address. search: only the words for what he wants found; never the search engine\'s name and never his word for searching.' },
+    browser: { type: 'string', description: 'The browser he named, only when he named one.' }, engine: { type: 'string', description: 'search: the search engine he named, only when he named one.' } }, ['browser', 'engine']),
+  fn('add_event', `${him} asks you to add an event to his calendar. LocAI drafts it from his words and he reviews it before anything is written.`),
+  fn('add_reminder', `${him} asks you to add a reminder. LocAI drafts it from his words and he reviews it before anything is written.`),
 ]);
-/* v6.8.8.7 s4 (Gate C1): the timer, as tools for the deep brain (run where the command read's are: mac/commands.ts). */
+/* v6.8.8.8 s9 (Gates H1, H2): her hands in his apps, as tools for the deep brain's full list (on the short list they are
+   on_this_mac's read_window and type_text). read_window's text is his screen, marked 'desk' (s9A D3): a paid brain is
+   handed it only when "your desk and screen descriptions" is on in "What the paid brain may see" (host.ts; "what Hands is
+   doing" no longer gates reading); otherwise it is handed PRIVATE_READ_TOOL, whose call has
+   LocAI's private cloud read the window and answer him (turn/deepTools.ts), so his screen never reaches the paid brain. */
+/* v6.8.8.8 s10 (A4). Ty's run of 12-13: asked "What's on the page in front of me?" again with Terminal in front, the private
+   cloud answered from its earlier reply and never called the read. One positive line, the same at every engine: the window
+   changes between turns, so it is read afresh each time (WINDOW_FRESH_LINE). */
+export const WINDOW_FRESH_LINE = 'The window in front changes between turns, so call this afresh each time he asks what is on screen.';
+export const READ_WINDOW_TOOL = fn('read_window', `Read what is in the window in front of ${him}, or the front window of an app he names, when he asks what is on his screen, in a window or in an app. LocAI gives you its visible text to answer him from. ${WINDOW_FRESH_LINE}`,
+  { app: { type: 'string', description: 'The app he named, only when he named one.' } }, ['app']);
+export const PRIVATE_READ_TOOL = fn('private_cloud_reads_window', `${him}'s screen may not be shown to you. When he asks what is on his screen, in a window or in an app, call this: LocAI's private cloud reads it on his Mac and answers him. ${WINDOW_FRESH_LINE}`,
+  { app: { type: 'string', description: 'The app he named, only when he named one.' } }, ['app']);
+export const TYPE_IN_APP_TOOL = fn('type_in_app', `Type text ${him} asks for where the cursor is in the app he names, or the one in front, when he asks you to write or type it there. LocAI asks him first when he wants that, and never types a password, a card number or a code.`,
+  { text: { type: 'string', description: 'Exactly the text to type.' }, app: { type: 'string', description: 'The app he named, only when he named one.' } }, ['app']);
+/* v6.8.8.8 s10 (H1): pressing a button or a menu item by name, beside typing. Consent by what it does (hands-acts.mjs H4): in
+   this build a send or a delete has its own card and pay or buy is not offered; LocAI says so, so the tool says nothing of it. */
+export const PRESS_IN_APP_TOOL = fn('press_in_app', `Press a button or a menu item by its name in the app ${him} names, or the one in front, when he asks you to press, click or choose it.`,
+  { control: { type: 'string', description: 'The button\'s or menu item\'s name as it shows; a menu item as its path, like File › New.' }, app: { type: 'string', description: 'The app he named, only when he named one.' } }, ['app']);
+/** The hands tools of the full list: reading the window (or the private cloud's read, when his screen may not be shown to
+ *  this brain), typing and (s10) pressing. Pure. */
+export const handsTools = (screen: boolean) => Object.freeze([screen ? READ_WINDOW_TOOL : PRIVATE_READ_TOOL, TYPE_IN_APP_TOOL, PRESS_IN_APP_TOOL]);
+/* v6.8.8.7 s4 (Gate C1): the timer, as tools for the deep brain (run where the command read's are: mac/commands.ts).
+   v6.8.8.8 s3 (C1): a length in the unit he said it in (5 seconds to 24 hours), not minutes only. */
 export const TIMER_TOOLS = Object.freeze([
-  fn('set_timer', `Start a timer when ${him} asks for one.`, { minutes: { type: 'number', description: 'How long, in minutes.' }, label: { type: 'string', description: 'What it is for, only when he said.' } }, ['label']),
+  fn('set_timer', `Start a timer when ${him} asks for one.`, { amount: { type: 'number', description: 'How long, in the unit he said.' }, unit: { type: 'string', description: 'seconds, minutes or hours, as he said it.' }, label: { type: 'string', description: 'What it is for, only when he said.' } }, ['label']),
   fn('cancel_timer', `Cancel a timer when ${him} asks.`, { label: { type: 'string', description: 'Which one, by what it is for, only when he said.' } }, ['label']),
   fn('time_left', `Say how long is left on ${him}'s timers when he asks.`),
 ]);
@@ -55,27 +94,94 @@ export function errandAnswerTool(question: string | null | undefined) {
   return q ? fn('answer_errand', `Call this only when ${him}'s message answers this question LocAI asked him about an errand: "${q}". Not for anything else.`) : null;
 }
 type TurnTool = ReturnType<typeof fn>;
-/** The deep brain's tools this turn: the five, her Mac commands, his shortcuts when he has approved any, and the errand's
- *  answer while one waits. Pure over its inputs. */
-export function turnToolsNow(o: { shortcuts?: ReadonlyArray<{ name: string; approval: 'free' | 'ask' }>; extra?: readonly TurnTool[]; errandQuestion?: string | null } = {}): TurnTool[] {
+/* v6.8.8.8 s2 (P2): her Mac commands and timers as one tool, for a short list. Ty's measure of 12-09: the private cloud
+   with the five and calculate read 12 of 12 with no unwanted look-up; with the full list as it was then (eleven tools, six of them Mac
+   commands and timers) 10 of 12, with two. One tool with a `kind` keeps her Mac on the free path at one tool's cost. It
+   runs through the same reader of a call (turn/deepTools.ts macCommandOf), the same dispatcher and the same marked lines
+   as the six, so no command behaves differently by which list named it. */
+export const ON_THIS_MAC_KINDS = Object.freeze(['open_app', 'media', 'set_timer', 'cancel_timer', 'time_left', /** v6.8.8.8 s3 (C3, C5) */ 'browser', 'add_event', 'add_reminder'] as const);
+export type OnThisMacKind = typeof ON_THIS_MAC_KINDS[number];
+/* v6.8.8.8 s4 (X3): each kind said plainly, with the details it needs, so a cancel is never read as a set and a question
+   about time left is never a new timer. No sentence from the command samples or the replay is in the wording. */
+export const ON_THIS_MAC_TOOL = fn('on_this_mac', `Do one thing on ${him}'s Mac that he asks for in this message. kind says which:
+open_app: open an app by its name (never quit, hide or close one); a web page or a search is browser, not this.
+media: play, pause, skip to the next or go back to the previous in Music, TV or Spotify; with what, play a song, album, artist or playlist he names in Music or Spotify.
+set_timer: start a new timer of the length he says (amount and unit).
+cancel_timer: stop a timer that is running (label only when he says which).
+time_left: say how long is left on his timers.
+browser: open a web address (action open, target the address) or search the web (action search, target only the words for what he wants found, never the engine's name or his word for searching), in the browser he names or his own; naming the browser does not make it open_app as well.
+add_event: add an event to his calendar; LocAI drafts it from his words and he reviews it.
+add_reminder: add a reminder; LocAI drafts it from his words and he reviews it.
+read_window: read what is in the window in front of him, or the front window of an app he names (app), when he asks what is on his screen, in a window or in an app; LocAI gives you its text to answer him from. ${WINDOW_FRESH_LINE}
+type_text: type text he asks for (text, exactly as he wants it) where the cursor is in the app he names (app) or the one in front; LocAI asks him first when he wants that. Never a password, a card number or a code.
+press: press a button or a menu item by its name (control; a menu item as its path, like File › New) in the app he names (app) or the one in front.`, {
+  kind: { type: 'string', description: 'Which one: open_app, media, set_timer, cancel_timer, time_left, browser, add_event, add_reminder, read_window, type_text or press.' },
+  name: { type: 'string', description: 'open_app: the app\'s name, as it shows in Applications.' },
+  app: { type: 'string', description: 'media: music, tv or spotify. read_window, type_text or press: the app he named, only when he named one.' },
+  text: { type: 'string', description: 'type_text: exactly the text to type.' },
+  control: { type: 'string', description: 'press: the button\'s or menu item\'s name as it shows; a menu item as its path.' },
+  action: { type: 'string', description: 'media: play, pause, next or previous. browser: open or search.' },
+  what: { type: 'string', description: 'media play only: what he named to play, as he said it.' },
+  // v6.8.8.8 s5 (H7): what the named thing is, as control_media has it (a named play read its type as unsure before).
+  what_is: { type: 'string', description: 'media, with what: artist, album, song, playlist or unsure.' },
+  amount: { type: 'number', description: 'set_timer: how long, in the unit he said.' },
+  unit: { type: 'string', description: 'set_timer: seconds, minutes or hours.' },
+  target: { type: 'string', description: 'browser: the web address, or the words to search for.' },
+  browser: { type: 'string', description: 'browser: the browser he named, only when he named one.' },
+  engine: { type: 'string', description: 'browser search: the search engine he named, only when he named one.' },
+  label: { type: 'string', description: 'set_timer or cancel_timer: what it is for, only when he said.' },
+}, ['name', 'app', 'text', 'control', 'action', 'what', 'what_is', 'amount', 'unit', 'target', 'browser', 'engine', 'label']);
+/** v6.8.8.8 s9 (H1.3): on_this_mac for a brain that may not see his screen: read_window is not one of its kinds. */
+export const ON_THIS_MAC_NO_SCREEN = fn('on_this_mac', ON_THIS_MAC_TOOL.function.description.replace(/\nread_window: [^\n]*/, '').replace(', read_window, type_text or press', ', type_text or press'),
+  { ...(ON_THIS_MAC_TOOL.function.parameters.properties as Record<string, { type: 'string' | 'number'; description: string }>),
+    kind: { type: 'string', description: 'Which one: open_app, media, set_timer, cancel_timer, time_left, browser, add_event, add_reminder, type_text or press.' },
+    app: { type: 'string', description: 'media: music, tv or spotify. type_text or press: the app he named, only when he named one.' } },
+  ['name', 'app', 'text', 'control', 'action', 'what', 'what_is', 'amount', 'unit', 'target', 'browser', 'engine', 'label']);
+/* v6.8.8.8 s1 (D3): arithmetic is LocAI's. The deep brain hands LocAI the expression; turn/calculate.ts works it out exactly
+   (no eval) and the result is handed back for her to say ("17 times 23, plus 9" was 399). Offered to every deep brain that
+   takes tools, beside the five. */
+export const CALCULATE_TOOL = fn('calculate', `Work out arithmetic exactly. Write the sum with numbers, + - * /, parentheses, % (a number of hundredths: 15% of 80 is 15% * 80) and ^ for powers. LocAI gives you the result to tell ${him}.`,
+  { expression: { type: 'string', description: 'The arithmetic only, for example (17 * 23) + 9.' } });
+/** v6.8.8.8 s1 (D3): the one line the tools' rule gains for it. */
+export const CALCULATE_RULE = 'For arithmetic, calculate; do not work it out yourself.';
+/* v6.8.8.8 s2 (P1): the tools a deep brain is handed are a per-brain setting (router/intents.ts LIVE_DEEP_TOOL_LIST), one
+   of these named lists, kept here in one place. `full`: the five, calculate, her six Mac commands and her three timers (fourteen; v6.8.8.8 s8 T1: it was eleven before add_event and add_reminder and calculate).
+   `short`: the five, calculate and on_this_mac (seven). His approved shortcuts and an errand's answer ride on either. */
+export type DeepToolListName = 'full' | 'short';
+export const DEEP_TOOL_LISTS: readonly DeepToolListName[] = Object.freeze(['full', 'short']);
+const LIST_CORE: Readonly<Record<DeepToolListName, readonly TurnTool[]>> = Object.freeze({ full: Object.freeze([...TURN_TOOLS, CALCULATE_TOOL, ...MAC_TOOLS, ...TIMER_TOOLS]), short: Object.freeze([...TURN_TOOLS, CALCULATE_TOOL, ON_THIS_MAC_TOOL]) });
+type ToolListInputs = { shortcuts?: ReadonlyArray<{ name: string; approval: 'free' | 'ask' }>; extra?: readonly TurnTool[]; errandQuestion?: string | null;
+  /** v6.8.8.8 s9 (H1.3): whether this brain may be given his screen's text (the private cloud: always; the paid brain: his
+   *  "your desk and screen descriptions"). Off: the full list carries the private cloud's read instead. Default on. */ screen?: boolean };
+/** A named list's tools this turn: its core, his shortcuts when he has approved any, and the errand's answer while one
+ *  waits. Pure over its inputs. */
+export function turnToolsFor(list: DeepToolListName, o: ToolListInputs = {}): TurnTool[] {
   const sc = shortcutTool(o.shortcuts ?? []), ea = errandAnswerTool(o.errandQuestion);
-  return [...TURN_TOOLS, ...MAC_TOOLS, ...TIMER_TOOLS, ...(sc ? [sc] : []), ...(ea ? [ea] : []), ...(o.extra ?? [])];
+  const core = LIST_CORE[list] ?? LIST_CORE.full, hands = list === 'short' ? [] : handsTools(o.screen !== false);
+  // H1.3: on the short list, a brain that may not see his screen has on_this_mac without read_window.
+  const shortCore = list === 'short' && o.screen === false ? core.map(t => (t === ON_THIS_MAC_TOOL ? ON_THIS_MAC_NO_SCREEN : t)) : core;
+  return [...shortCore, ...hands, ...(sc ? [sc] : []), ...(ea ? [ea] : []), ...(o.extra ?? [])];
 }
+/** The deep brain's full list this turn (`turnToolsFor('full', …)`). Pure over its inputs. */
+export const turnToolsNow = (o: ToolListInputs = {}): TurnTool[] => turnToolsFor('full', o);
 /** The tool each act is, and back. */
 export const TOOL_ACT: Readonly<Record<string, TurnAct>> = Object.freeze({ look_up: 'look_up', read_calendar: 'calendar', remember: 'remember', start_errand: 'errand', answer_errand: 'errand', wait: 'wait',
-  open_app: 'command', control_media: 'command', run_shortcut: 'command', set_timer: 'command', cancel_timer: 'command', time_left: 'command' });
+  open_app: 'command', control_media: 'command', run_shortcut: 'command', set_timer: 'command', cancel_timer: 'command', time_left: 'command', /** P2 */ on_this_mac: 'command',
+  /** v6.8.8.8 s3 (C3, C5) */ open_in_browser: 'command', add_event: 'command', add_reminder: 'command',
+  /** v6.8.8.8 s9 (H1, H2): reading a window is answered from his screen; typing is a command */ read_window: 'answer', private_cloud_reads_window: 'answer', type_in_app: 'command', /** s10 (H1) */ press_in_app: 'command',
+  /** v6.8.8.8 s1 (D3): working out a sum is answering him */ calculate: 'answer' });
 
 /** v6.8.8.7 s2 (Gate T2): the rule beside the tools when the deep brain answers a turn with them (its persona and the
  *  turn's note already say who she is). */
-export const TURN_TOOLS_RULE = `Use one of your tools only when it is needed; otherwise answer ${him} directly. Answer what you already know yourself; look up only what may have changed or what you cannot know. Never look something up that he only wants to talk about. Never start an errand for a question. When he asks you to keep or remember anything, about anyone, call remember, once for each thing: LocAI says whether it was kept, so never call it again for something he asked earlier. When he asks you to hold on or wait, call wait and answer nothing in words. When he asks you to open an app, play or pause music, set or cancel a timer, or do what one of his shortcuts does, use that tool; when he asks for two of these at once, call both, in his order. A question about apps, music or timers is answered, not acted on.`;
+export const TURN_TOOLS_RULE = `Use one of your tools only when it is needed; otherwise answer ${him} directly. Answer what you already know yourself; look up only what may have changed or what you cannot know. Never look something up that he only wants to talk about. Never start an errand for a question. Call remember only when he asks you to keep or remember something for later, about anyone or anything, once for each thing; never for a request about what you are doing now, and never on your own. LocAI says whether it was kept, so never call it again for something he asked earlier. When he asks you to hold on or wait, call wait and answer nothing in words. When he asks you to open an app, play or pause music or play something he names, set or cancel a timer, open a page or search in his browser, add an event or a reminder, or do what one of his shortcuts does, use that tool; when he asks for two of these at once, call both, in his order. When he asks again for something done earlier in this conversation, it is a new request: call its tool again, because what was done before does not do it now. Opening a browser to search or visit a page in it is one: open_in_browser. A question about apps, music, timers, browsers, his calendar or reminders is answered, not acted on. When he asks what is on his screen, in a window or in an app, read it with your tool and answer from what LocAI gives you; when he asks you to type or write something in an app, use your tool for typing. ${CALCULATE_RULE}`;
 /** The one paragraph beside the tools. */
 export const TURN_TOOLS_INSTRUCTION = `You are ${PERSONA_RECORD.spokenName}, ${him}'s assistant in LocAI. Answer ${him} directly unless a tool is needed. Answer what you already know yourself; look up only what may have changed or what you cannot know. Never look something up that he only wants to talk about. Never start an errand for a question.`;
 
 export interface ReaderTurn { said: string; reply?: string }
 /** The candidate's messages for one turn: the paragraph (with today's date, for the calendar), the turns before it in its
  *  conversation (his words and her replies), then his sentence. Pure. */
-export function readerMessages(text: string, before: readonly ReaderTurn[], today: string): Array<{ role: 'system' | 'user' | 'assistant'; content: string }> {
-  const out: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [{ role: 'system', content: `${TURN_TOOLS_INSTRUCTION} Today is ${today}.` }];
+export function readerMessages(text: string, before: readonly ReaderTurn[], today: string, /** v6.8.8.8 s1 (D4): a line the tools bring (CALCULATE_RULE when calculate is offered) */ rule = ''): Array<{ role: 'system' | 'user' | 'assistant'; content: string }> {
+  const out: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [{ role: 'system', content: `${TURN_TOOLS_INSTRUCTION}${rule ? ` ${rule}` : ''} Today is ${today}.` }];
   for (const t of before) {
     out.push({ role: 'user', content: t.said });
     if (t.reply?.trim()) out.push({ role: 'assistant', content: t.reply });

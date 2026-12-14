@@ -23,7 +23,7 @@ const C = { claim: undefined as never, evidence: ['production-mount', 'productio
 const settle = async (ms = 40) => { await act(async () => { await new Promise(r => setTimeout(r, ms)); }); };
 const box = (left: number, top: number, w = 60, h = 60) => ({ left, top, right: left + w, bottom: top + h, width: w, height: h });
 const change = (): SleepChange => ({ id: 'chg-1', at: 1, passId: 'p', stepId: 's', step: 'merge-duplicate', kind: 'memory-retire', memoryId: 'm2', keptId: 'm1', reason: 'The same as another memory, which stays.', text: 'Ty prefers Logic to Ableton for mixing.' });
-const idea = (): Finding => ({ id: 'f-1', subject: 'cleanup', kind: 'housekeeping', code: 'stale-branch', title: 'Three old branches can go.', summary: 'They were merged weeks ago.', evidence: [{ kind: 'commit', ref: 'abc' }], createdAt: 1, state: 'open', actions: ['dismiss', 'file-as-ticket'] });
+const idea = (): Finding => ({ id: 'f-1', subject: 'cleanup', kind: 'housekeeping', code: 'stale-branch', title: 'Three old branches can go.', summary: 'They were merged weeks ago.', evidence: [{ kind: 'commit', ref: 'abc' }], createdAt: Date.now(), state: 'open', actions: ['dismiss', 'file-as-ticket'] });
 const session = { sessionId: 'sess-1', state: 'listening', mode: 'qwen-apple', activeResponseId: null, turns: [] } as unknown as TaiSessionV1;
 
 /* ── miniDrawer, pure ── */

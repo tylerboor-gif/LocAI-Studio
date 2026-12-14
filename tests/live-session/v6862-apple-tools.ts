@@ -9,6 +9,7 @@ import { strict as assert } from 'node:assert';
 import { createServer } from 'node:http';
 import { createLocalServices } from '../../scripts/locai-local-services.mjs';
 import { runAppleToolsSim } from '../../scripts/tai-native/apple-tools-sim.mjs';
+import { appleToolDeclsProblem } from '../../scripts/tai-native/apple-tool-limits.mjs';
 import { setNativeTransportForTests, nativeConsentArm, nativeConsentDisarm } from '../../src/utils/tai/nativeClient';
 import { createAppleBrain } from '../../src/utils/tai/brains/appleBrain';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
@@ -41,6 +42,8 @@ proves({ ...C, id: 'v6862.d.tool_list_derivation', evidence: 'production-behavio
   assert.deepEqual(t.decls.map(d => d.name), ['calendar_read', 'spotlight_search', 'projects_files_list'], 'LocAI’s read senses, in order');
   assert.equal(t.byName.get('calendar_read'), 'sense.calendar.read');
   assert.deepEqual(t.decls[0].fields.map(f => f.name), ['start', 'end']);
+  // v6.8.8.8 s6 (D6): a tool argument is required unless marked, so her read tools keep today's behaviour by marking every argument optional (she may leave a range, a query or a shortcut's text out)
+  assert.ok(t.decls.every(d => d.fields.length > 0 && d.fields.every(f => f.optional === true)), 'every argument of her read tools is optional'); assert.equal(appleToolDeclsProblem(t.decls), null);
   const names = Array.from({ length: 12 }, (_, i) => `Look Up ${i}`);
   recordShortcutListing([...names, 'Send It', 'Ask Me', 'No Card'], false, 1);
   for (const n of [...names, 'Send It', 'No Card']) setShortcutApproval(n, 'free'); setShortcutApproval('Ask Me', 'ask');

@@ -531,7 +531,7 @@ export function clampThinkingBudget(budget: number | undefined, maxTokens: numbe
  */
 export async function sendClaudeMessage(
   apiKey: string,
-  messages: Array<{ role: string; content: string | Array<{ type: string; text?: string; image_url?: { url: string } }> }>,
+  messages: Array<{ role: string; content: string | Array<{ type: string; text?: string; image_url?: { url: string }; id?: string; name?: string; input?: unknown; tool_use_id?: string; content?: string }> }>,
   opts: ClaudeOptions,
   onChunk: (delta: string) => void,
   onSearching: (searching: boolean, tool?: string) => void,
@@ -573,6 +573,11 @@ export async function sendClaudeMessage(
       const parts: Array<Record<string, unknown>> = [];
       for (const p of m.content) {
         if (p.type === 'text' && p.text) parts.push({ type: 'text', text: p.text });
+        /* v6.8.8.8 s4 (X1): an earlier tool call and its result, in Anthropic's own blocks (TIA's deep seat gives the paid
+           model what LocAI did on earlier turns this way, brains/paidBrain.ts claudeTurns). Dropped before, like any part
+           this converter did not know. */
+        if (p.type === 'tool_use' && p.id && p.name) parts.push({ type: 'tool_use', id: p.id, name: p.name, input: p.input && typeof p.input === 'object' ? p.input : {} });
+        if (p.type === 'tool_result' && p.tool_use_id) parts.push({ type: 'tool_result', tool_use_id: p.tool_use_id, content: typeof p.content === 'string' ? p.content : '' });
         if (p.type === 'image_url' && p.image_url?.url) {
           const url = p.image_url.url;
           const match = /^data:([^;]+);base64,(.+)$/.exec(url);

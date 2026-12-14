@@ -53,6 +53,23 @@ import { speakable, heardAsWritten, type Speakable } from './speakable';
 import { tapSpeechEvent, releaseSpeechStreamHold } from './speechTap';
 import { ECHO_MIN_WORDS, ECHO_SIMILARITY, allWordsHers, echoMeasure, endsHerReply, herLead, isEchoOfReply, isTornEchoOfReply, letterEchoMeasure } from './memory/echo';
 import { queueDecisionRecord } from './telemetry/client';
+import { shortcutsForTools } from './ownerShortcuts';
+import { shortcutFilterCounts } from './senses/shortcuts';
+import { musicTopNames } from './mac/musicLibrary';
+import { macPrefsAttached } from './prefsStore';
+/** v6.8.8.8 s8 (Gate V5): the words LocAI Voice's recognizer should expect: his approved shortcuts' names and, s9 (Y5) when
+ *  his pill "Use my Music library's names" is on and LocAI Senses read it, his library's top names (mac/musicLibrary.ts);
+ *  `loaded` (Y4): whether his Mac-side preferences had loaded when his shortcuts were read (the receipt tells "none
+ *  approved" from "read too early"). */
+export function vocabularyNow(read: () => ReadonlyArray<{ name: string }> = shortcutsForTools, music: () => { playlists: string[]; artists: string[]; albums: string[] } = musicTopNames, loaded: () => boolean = macPrefsAttached,
+  filters: () => Record<string, number> = shortcutFilterCounts):
+  { shortcuts: string[]; playlists: string[]; artists: string[]; albums: string[]; loaded: boolean; leftOut?: Record<string, number> } {
+  let names: string[] = []; try { names = read().map(s => s.name).filter(n => typeof n === 'string' && n.trim()).slice(0, 30); } catch { names = []; }
+  let top = { playlists: [] as string[], artists: [] as string[], albums: [] as string[] }; try { top = music(); } catch { /* none */ }
+  // s9A (E4): how many of his shortcuts each filter left out (counts only; the receipt's turn-start reads them).
+  let leftOut: Record<string, number> | null = null; try { leftOut = filters(); } catch { leftOut = null; }
+  return { shortcuts: names, playlists: top.playlists.slice(0, 20), artists: top.artists.slice(0, 40), albums: top.albums.slice(0, 20), loaded: loaded(), ...(leftOut ? { leftOut } : {}) };
+}
 
 /** v6.8.8.4 A2 — LocAI Voice alone decides when a turn has closed. Ty's sessions tai-mx2bqb69 and tai-mx2bw3w7 (11-29):
  *  both first sentences were answered while he was still speaking, because this page answered a turn LocAI Voice had
@@ -414,6 +431,9 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
   /** v6.8.5.3 Gate E reissue: one record per spoken turn. A turn is replied to ONCE, when settled; a later final for the
    *  same id (same audio, more words) revises it instead of opening a second request. */
   type SpokenTurn = { text: string; responded: boolean; origin: TaiTurnOrigin; closedAt: number; cap: ReturnType<typeof setTimeout> | null; revisions: number;
+    /** v6.8.8.8 s8 (Gate V6.3): LocAI Voice said whether this turn's first sound began inside her own (absent: it did not
+     *  say). False: what he said starts after her sound, so her words at its front are his (a re-ask), never trimmed. */
+    startInHerSound?: boolean;
     /** v6.8.7.4 D1.3: LocAI closed it on a complete request, before LocAI Voice did. */
     early?: boolean;
     /** Round 3 (K1): how many times later words of this turn became a turn of their own, and where its audio ended
@@ -1017,7 +1037,10 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       const { judged, heard: matched } = judgeHer(text, firstWordsAt.get(id) ?? at, at, audio);   // R3: every recent reply
       if (judged?.kind === 'drop') { dropEcho(id, text, at, judged, provisional ? 'provisional' : 'final', false, undefined, matched); return; }
       let cut: SpokenTurn['cut'];
-      if (judged?.kind === 'trim') { cut = { reply: echoReference(matched) }; noteTrim(id, at, judged, provisional ? 'provisional' : 'final'); text = judged.kept; }
+      /* v6.8.8.8 s8 (Gate V6.3). Cause (Ty's first spoken run, 12-12, u12: LocAI Voice closed 70 characters, the transcript
+         had 50, "Add CTA luncheon to " gone): his re-ask began with her last reply's words, and this trim took them as her
+         echo though his sound began after hers had ended. A trim now needs LocAI Voice's word that the turn began in her sound. */
+      if (judged?.kind === 'trim' && e.startInHerSound !== false) { cut = { reply: echoReference(matched) }; noteTrim(id, at, judged, provisional ? 'provisional' : 'final'); text = judged.kept; }
       // v6.8.7.4 D1.3: LocAI Voice's own close (Ty's delay), recorded as the rule that closed the turn.
       const closeMs = timing ? (timing.closedOn === 'final' ? timing.finalTurnDelayMs : timing.partialTurnDelayMs) : undefined;
       const seen = partialFacts.get(id);
@@ -1033,7 +1056,8 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         // (Audio alone is not enough: continuous capture reports cumulative ranges, so a new question also starts inside.)
         : audio && before?.audioEnd != null && audio[0] < before.audioEnd - 50 && repeatsTail(before.text, text) > 0 ? 'overlapping-audio' : undefined;
       if (unsure && timing) timing.unsure = unsure;
-      turn = { text, responded: false, origin: captureAmbient ? (e.engagedFollowUp === true ? 'ambient-follow-up' : 'ambient-wake') : 'active-speech', closedAt: at, cap: null, revisions: 0, ...(unsure ? { unsure } : {}), ...(audio ? { audioStart: audio[0], audioEnd: audio[1] } : {}), ...(cut ? { cut } : {}), ...(provisional ? { settle: { closes: 1, reopens: 0, lastCloseAt: at } } : {}) };
+      turn = { text, responded: false, origin: captureAmbient ? (e.engagedFollowUp === true ? 'ambient-follow-up' : 'ambient-wake') : 'active-speech', closedAt: at, cap: null, revisions: 0, ...(unsure ? { unsure } : {}), ...(audio ? { audioStart: audio[0], audioEnd: audio[1] } : {}), ...(cut ? { cut } : {}), ...(provisional ? { settle: { closes: 1, reopens: 0, lastCloseAt: at } } : {}),
+        ...(typeof e.startInHerSound === 'boolean' ? { startInHerSound: e.startInHerSound } : {}) };   // V6.3
       finals.set(id, turn); if (finals.size > 200) { const first = finals.keys().next().value!; const old = finals.get(first); if (old?.cap) clearTimeout(old.cap); finals.delete(first); }
       emit({ type: 'user.final', at, turnId: id, text, source: 'apple-transcribed', origin: turn.origin, ...(captureAmbient && e.ambient === true ? { nativeAmbientAuthorized: true } : {}), ...(timing ? { voiceTiming: timing } : {}) });
     } else if (turn.early && earlyKey(text) === earlyKey(turn.text)) {
@@ -1291,7 +1315,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     if (!turn.cut) {
       const { judged, heard: matched } = judgeHer(turn.text, firstWordsAt.get(id) ?? turn.closedAt, now(), turn.audioStart != null && turn.audioEnd != null ? [turn.audioStart, turn.audioEnd] : undefined);
       if (judged?.kind === 'drop') { dropEcho(id, turn.text, now(), judged, 'settled', true, turn, matched); return; }
-      if (judged?.kind === 'trim') {
+      if (judged?.kind === 'trim' && turn.startInHerSound !== false) {   // V6.3: only a turn that began in her sound
         turn.cut = { reply: echoReference(matched) }; turn.text = judged.kept; turn.revisions++; noteTrim(id, now(), judged, 'settled');
         emit({ type: 'user.final', at: now(), turnId: id, text: turn.text, source: 'apple-transcribed', revision: true, voiceTiming: { closedOn: 'settled', revisions: turn.revisions } });
       }
@@ -1682,7 +1706,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       // R1: maxSeconds now bounds only ambient listening; a live conversation ends after idleSeconds with nothing said.
       const askedAt = sessionAskedAt ?? Date.now(); sessionAskedAt = null;   // C6: the first capture times from connect, a later one from here
       await command({ cmd: 'start', locale: opts.locale ?? 'en-US', maxSeconds: ambient?.maxSeconds ?? opts.maxCaptureSeconds ?? 300, ...(ambient ? { ambient: { wakePhrases: ambient.wakePhrases } } : { idleSeconds: idleInUse }), ...(opts.mode ? { mode: opts.mode } : {}),
-        askedAt, ...micStartFields() });   // v6.8.6 Gate E: the owner's microphone and echo-cancellation test, read at each mic start
+        askedAt, ...micStartFields(), vocabulary: vocabularyNow() });   // v6.8.6 Gate E: the owner's microphone and echo-cancellation test, read at each mic start
       await applyInterruptionPolicy();
     },
     /** v6.8.5.2 Gate D — send the owner's choice again (it applies from LocAI Voice's next decision). */

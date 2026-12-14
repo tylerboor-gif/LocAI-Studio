@@ -28,7 +28,7 @@ export function laneJobs(env = process.env, cores = typeof availableParallelism 
    planned from the push's "before", so the run was green and tested none of the branch's code. Now
    LOCAI_QUICK_GREEN_BASE is `none` when the branch has no green run whose own lane covered back to where the branch
    left main (scripts/ci-last-failed.mjs), and the lane then plans from that point (`fork`): everything the branch has. */
-export const BASE_WORDS = Object.freeze({ green: 'last green run', before: 'push before', fork: 'where the branch left main' });
+export const BASE_WORDS = Object.freeze({ green: 'last covering run (green, or red with its failures carried)', before: 'push before', fork: 'where the branch left main' });
 export function quickLaneBase(env = process.env, root = process.cwd()) {
   const usable = (sha) => /^[0-9a-f]{40}$/.test(sha) && !/^0+$/.test(sha) && spawnSync('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd: root }).status === 0;
   const green = String(env.LOCAI_QUICK_GREEN_BASE ?? '').trim();

@@ -21,6 +21,12 @@ import { createJobQueue } from '../../src/utils/tai/jobs/queue';
 import { setAnalystBackingForTests, loadAnalyst } from '../../src/utils/tai/analyst/store';
 import { createErrandStore } from '../../scripts/tai-standing/errands.mjs';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { sayDay, sayDays } from '../../src/utils/tai/errands/days';
+
+// v6.8.8.8 s7 Gate S (rule 19): the card says each day the one way she says a date (dateWords.ts). The page measures "this year"
+// from the clock, so the expected words are made by the same function at the same moment: the outcome never turns on today.
+const D11 = sayDay('2026-12-11'), D12 = sayDay('2026-12-12'), D13 = sayDay('2026-12-13');
+const TRIP = sayDays('2026-12-11', '2026-12-13');
 
 const domWindow = document.defaultView!;
 Object.assign(globalThis, { HTMLElement: domWindow.HTMLElement, Element: domWindow.Element, Node: domWindow.Node });
@@ -56,12 +62,12 @@ const base = (o: Partial<Errand> & Pick<Errand, 'id' | 'goal'>): Errand => ({ ki
 const FINDING = base({ id: 'errand-find0001', goal: 'Find my Chicago trip', place: 'Chicago', state: 'finding', fields: { destination: f('Chicago', 'ty', true) } });
 const ASKING = base({ id: 'errand-ask00001', goal: 'Sort out Denver parking', place: 'Denver', state: 'asking',
   fields: { destination: f('Denver', 'ty', true), leaves: f('2026-12-11', 'calendar', false, '2026-12-11'), returns: f('2026-12-13', 'calendar', false, '2026-12-13') },
-  evidence: [{ id: 'calendar:ev1', source: 'calendar', title: 'Flight to Denver', when: 'Fri, Dec 11, 2026 to Sun, Dec 13, 2026', detail: 'Gate 12', at: NOW }, { id: 'shelf:notes:1-4', source: 'shelf', title: 'travel/denver.md', when: 'lines 1–4', detail: 'Denver hotel booked', at: NOW }],
+  evidence: [{ id: 'calendar:ev1', source: 'calendar', title: 'Flight to Denver', when: TRIP, detail: 'Gate 12', at: NOW }, { id: 'shelf:notes:1-4', source: 'shelf', title: 'travel/denver.md', when: 'lines 1–4', detail: 'Denver hotel booked', at: NOW }],
   tried: [{ at: NOW, what: 'Calendar, next 90 days', source: 'calendar', outcome: 'found', detail: '1 event naming Denver' }, { at: NOW, what: 'Mail', source: 'mail', outcome: 'not-approved', detail: 'Reading Mail is off.' }, { at: NOW, what: 'Files', source: 'spotlight', outcome: 'nothing', detail: '0 files' }] });
 const READY = base({ id: 'errand-ready001', goal: 'Plan the Oslo trip', place: 'Oslo', state: 'ready',
   fields: { destination: f('Oslo', 'ty', true), leaves: f('2026-12-12', 'ty', true, '2026-12-12'), returns: f('2026-12-13', 'calendar', true, '2026-12-13') },
   evidence: [{ id: 'calendar:ev2', source: 'calendar', title: 'Oslo conference', when: '', detail: '', at: NOW }], tried: [{ at: NOW, what: 'Calendar', source: 'calendar', outcome: 'found', detail: '1 event' }],
-  revisions: [{ at: NOW, field: 'leaves', from: 'Fri, Dec 11, 2026', to: 'Sat, Dec 12, 2026' }] });
+  revisions: [{ at: NOW, field: 'leaves', from: D11, to: D12 }] });
 const CLOSED = base({ id: 'errand-shut0001', goal: 'Old Paris trip', place: 'Paris', state: 'closed', outcome: 'cancelled', closedAt: NOW, closedBy: 'ty' });
 // A fresh launcher store for each proof (a closed errand never reopens, so ids are not reused across stores).
 const seed = (list: Errand[]) => { tick = NOW; store = createErrandStore({ dir: mkdtempSync(join(tmpdir(), 'locai-today-errands-')), now: () => tick }); for (const e of list) { tick += 1000; store.save({ errand: e }); } tick += 1000; };
@@ -98,11 +104,11 @@ try {
       const b = row(m.host, 'errand-ask00001');
       assert.equal(text(q(b, '[data-tai-errand-state]')), 'Waiting on you'); assert.equal(b.getAttribute('data-state'), 'asking');
       assert.deepEqual(steps(b), ['done:Found the trip', 'now:Confirm the dates', 'ahead:Ready to act']);
-      assert.equal(text(q(b, '[data-tai-errand-terms]')), 'Denver · Fri, Dec 11, 2026 to Sun, Dec 13, 2026', 'the dates she found, each with its year');
+      assert.equal(text(q(b, '[data-tai-errand-terms]')), `Denver · ${D11} to ${D13}`, 'the dates she found, each the one way she says a date');
       // the one ready to act
       const c = row(m.host, 'errand-ready001');
       assert.equal(text(q(c, '[data-tai-errand-state]')), 'Ready to act'); assert.deepEqual(steps(c), ['done:Found the trip', 'done:Confirm the dates', 'done:Ready to act']);
-      assert.equal(text(q(c, '[data-tai-errand-terms]')), 'Oslo · Sat, Dec 12, 2026 to Sun, Dec 13, 2026 · ready to act; she presses nothing yet');
+      assert.equal(text(q(c, '[data-tai-errand-terms]')), `Oslo · ${D12} to ${D13} · ready to act; she presses nothing yet`);
       // two controls and nothing that acts
       for (const r of [a, b, c]) { assert.deepEqual(qa(r, 'button').map(x => text(x)), ['Review', 'Cancel it'], 'Review and Cancel it, nothing else (she presses nothing)'); assert.ok(q(r, '[data-tai-errand-review]') && q(r, '[data-tai-errand-cancel]')); }
       // the readout
@@ -119,10 +125,10 @@ try {
       assert.ok(pop(), 'Review opens over the page'); const detail = q(pop()!, '[data-tai-errand-detail]')!;
       const field = (k: string) => `${text(q(detail, `[data-tai-errand-field="${k}"] .ui-list-title`))} | ${text(q(detail, `[data-tai-errand-field="${k}"] .ui-list-meta`))}`;
       assert.equal(field('destination'), 'Where to: Denver | You said · you confirmed it');
-      assert.equal(field('leaves'), 'The day you leave: Fri, Dec 11, 2026 | Calendar · not confirmed yet', 'a day she found says where from and that he has not confirmed it');
-      assert.equal(field('returns'), 'The day you come back: Sun, Dec 13, 2026 | Calendar · not confirmed yet');
+      assert.equal(field('leaves'), `The day you leave: ${D11} | Calendar · not confirmed yet`, 'a day she found says where from and that he has not confirmed it');
+      assert.equal(field('returns'), `The day you come back: ${D13} | Calendar · not confirmed yet`);
       const ev = qa(detail, '[data-tai-evidence-source]'); assert.deepEqual(ev.map(e => e.getAttribute('data-tai-evidence-source')), ['calendar', 'shelf'], 'each evidence row names its source');
-      assert.equal(text(q(ev[0]!, '.ui-list-title')), 'Calendar Flight to Denver'); assert.equal(text(q(ev[0]!, '.ui-list-meta')), 'Fri, Dec 11, 2026 to Sun, Dec 13, 2026 · Gate 12');
+      assert.equal(text(q(ev[0]!, '.ui-list-title')), 'Calendar Flight to Denver'); assert.equal(text(q(ev[0]!, '.ui-list-meta')), `${TRIP} · Gate 12`);
       assert.equal(text(q(ev[1]!, '.ui-list-title')), 'Shelf travel/denver.md'); assert.equal(text(q(ev[1]!, '.ui-list-meta')), 'lines 1–4 · Denver hotel booked');
       assert.equal(text(q(detail, '[data-tai-errand-tried]')), 'Looked in: Calendar, found · Mail, off, not read · Files, nothing found.', 'including the source that was off');
       assert.equal(q(detail, '[data-tai-errand-revisions]'), null, 'no revisions, none shown');
@@ -132,9 +138,9 @@ try {
       await click(q(q(row(m.host, 'errand-ready001'), '[data-tai-errand-review]')!, 'button.ui-detail-pill'));
       const d2 = q(pop()!, '[data-tai-errand-detail]')!;
       const meta = (k: string) => `${text(q(d2, `[data-tai-errand-field="${k}"] .ui-list-title`))} | ${text(q(d2, `[data-tai-errand-field="${k}"] .ui-list-meta`))}`;
-      assert.equal(meta('leaves'), 'The day you leave: Sat, Dec 12, 2026 | You said · you confirmed it');
-      assert.equal(meta('returns'), 'The day you come back: Sun, Dec 13, 2026 | Calendar · you confirmed it', 'a found day he confirmed keeps its source');
-      assert.equal(text(q(d2, '[data-tai-errand-revisions]')), 'Changed: the day you leave from Fri, Dec 11, 2026 to Sat, Dec 12, 2026.');
+      assert.equal(meta('leaves'), `The day you leave: ${D12} | You said · you confirmed it`);
+      assert.equal(meta('returns'), `The day you come back: ${D13} | Calendar · you confirmed it`, 'a found day he confirmed keeps its source');
+      assert.equal(text(q(d2, '[data-tai-errand-revisions]')), `Changed: the day you leave from ${D11} to ${D12}.`);
     } finally { await m.unmount(); }
   });
 

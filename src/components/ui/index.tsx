@@ -6,7 +6,7 @@
 // expanded/collapsed button.
 import { createPortal } from 'react-dom';
 import {
-  Children, createContext, useContext, useEffect, useId, useRef, useState,
+  Children, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState,
   type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type Ref, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type TextareaHTMLAttributes,
 } from 'react';
 
@@ -511,6 +511,37 @@ export function DetailPill({ title, hint, children, className, defaultOpen: _ope
       {layer && (host ? createPortal(layer, host) : layer)}
     </div>
   );
+}
+/* v6.8.8.8 s8 (Gate X4) [Ty, 12-12, said before: "cards do not move the stage"]. Cause: TIA's review cards (an event, a
+   reminder, a read) were drawn in the page's flow under the composer, so one opening pushed the composer and the stage. */
+/** Content on demand anchored to an element on the page (the first visible match of `anchor`, e.g. the composer): a fixed
+ *  layer that opens above it, over whatever is there, and moves nothing; it follows the anchor as the window changes. With
+ *  no visible anchor, or inside an element marked `data-anchored-inline` (a panel that already floats, like Mini TIA's),
+ *  the content is shown where it stands. Non-modal: the page stays usable while it is open. */
+export function AnchoredPopover({ anchor, label, children, className, gap = 8, width = 380, ...rest }: { anchor: string; label: string; children: ReactNode; className?: string; gap?: number; width?: number } & Omit<HTMLAttributes<HTMLDivElement>, 'children'>) {
+  const spot = useRef<HTMLSpanElement | null>(null);
+  type Place = { left: number; bottom: number; maxH: number; w: number };
+  const [place, setPlace] = useState<Place | 'inline'>('inline');
+  useLayoutEffect(() => {
+    const target = () => [...document.querySelectorAll<HTMLElement>(anchor)].find(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }) ?? null;
+    const measure = () => {
+      const el = !spot.current || spot.current.closest('[data-anchored-inline]') ? null : target();
+      if (!el) { setPlace('inline'); return; }
+      const r = el.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight, w = Math.min(width, vw - 32);
+      const next: Place = { left: Math.round(Math.max(16, Math.min(r.left, vw - w - 16))), bottom: Math.round(vh - r.top + gap), maxH: Math.max(160, Math.round(r.top - gap - 16)), w };
+      setPlace(p => (p !== 'inline' && p.left === next.left && p.bottom === next.bottom && p.maxH === next.maxH && p.w === next.w ? p : next));
+    };
+    measure();
+    const el = target(), ro = el && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    if (ro && el) ro.observe(el);
+    window.addEventListener('resize', measure); window.addEventListener('scroll', measure, true);
+    return () => { ro?.disconnect(); window.removeEventListener('resize', measure); window.removeEventListener('scroll', measure, true); };
+  }, [anchor, gap, width]);
+  if (place === 'inline') return <><span ref={spot} hidden data-anchored-spot /><div role="group" aria-label={label} className={className} {...rest}>{children}</div></>;
+  const host = typeof document !== 'undefined' ? document.querySelector('.app-shell') ?? document.body : null;
+  const layer = <div role="dialog" aria-label={label} className={cx('ui-surface', 'ui-surface--2', 'ui-anchored-popover', className)} data-anchored-popover
+    style={{ left: place.left, bottom: place.bottom, width: place.w, maxHeight: place.maxH }} {...rest}>{children}</div>;
+  return <><span ref={spot} hidden data-anchored-spot />{host ? createPortal(layer, host) : layer}</>;
 }
 /** Compact cards in an auto-fill grid (about 300 px each); each card sizes to its content. */
 export function CardGrid({ children, className, ...rest }: HTMLAttributes<HTMLDivElement>) { return <div className={cx('ui-card-grid', className)} {...rest}>{children}</div>; }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button, ButtonRow, Surface, SurfaceHead } from './ui';
 import { SleepHistory, heavyWords, durationWords } from './SleepHistory';
-import { changesMade, sleepHistory, sleepLine, sleepNight, sleepPause, sleepRunNow, sleepStatus, type SleepStatus } from '../utils/tai/sleep/client';
+import { changesMade, sleepHistory, sleepCapLine, sleepLine, sleepNight, sleepPause, sleepRunNow, sleepStatus, type SleepStatus } from '../utils/tai/sleep/client';
 import { nightWords } from '../../scripts/tai-store/nightReport.mjs';
 import type { NightReport } from '../../scripts/tai-store/nightReport.mjs';
 
@@ -39,6 +39,7 @@ export function SleepHealth() {
       <SurfaceHead title="Sleep" help={HELP} />
       {err ? <p className="ins-fine" role="alert">{err}</p> : <p className="ins-fine" role="status" data-sleep-line>{sleepLine(s)}</p>}
       {note && <p className="ins-fine" data-sleep-note>{note}</p>}
+      {s && sleepCapLine(s.cap) && <p className="ins-fine" data-sleep-cap>{sleepCapLine(s.cap)}</p>}{/* v6.8.8.8 s8 (Gate M) */}
       {s && (
         <ButtonRow>
           <Button size="sm" variant="quiet" onClick={() => void pause(!s.paused)} data-sleep-pause>{s.paused ? 'Resume' : 'Pause'}</Button>

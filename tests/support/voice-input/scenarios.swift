@@ -259,3 +259,26 @@ let afterPause = feed(&pausePick, 8, interfaceRms, 1)
 row("E25-channel-first-all-silent-finds-input-3-after-a-pause", pauseSettled == 0 && pauseSettledPick == "first-all-silent"
     && beforePause == 0 && duringPause == 0 && afterPauseAlmost == 0 && afterPauseAlmostRepicks == 0
     && afterPause == 2 && pausePick.repicks == 1 && pausePick.pick == "repick-silent-channel", ["inputIndex": afterPause])
+
+/* v6.8.8.8 s8 (Gate V1): "listening" on the event, not the clock. With no configuration change seen in the capture it may
+   be shown at once (the first audio has reached the recognizer when armSettled is asked); once macOS changed the capture's
+   setup, the settle wait as before (captureSettleWaitMs, unchanged: INPUT_SETTLE_MS after the last (re)start, none after
+   three restarts). A restart that ends after "listening" is counted (restartsAfterListening), and the capture says which
+   rule showed "listening" (listeningAtFirstAudio). Ty's 12-12 shape: first audio 2,395 ms after he asked, the engine
+   about 100 ms before it, no configuration change: 0 ms to wait (was about 4,000). */
+let v1NoChange = listeningWaitMs(msSinceStart: 100, restartsSoFar: 0, configChanges: 0)
+let v1Changed = listeningWaitMs(msSinceStart: 100, restartsSoFar: 0, configChanges: 1)
+let v1ChangedLate = listeningWaitMs(msSinceStart: 4_500, restartsSoFar: 1, configChanges: 2)
+let v1ThreeRestarts = listeningWaitMs(msSinceStart: 100, restartsSoFar: 3, configChanges: 3)
+var v1Diag = CaptureDiag(); v1Diag.askedAtMs = 1_000
+v1Diag.noteRestart(nowMs: 2_000, audioMs: 0)            // before "listening": not counted after it
+v1Diag.noteSettled(nowMs: 3_395)
+let v1AtFirstAudio = v1Diag.listeningAtFirstAudio
+v1Diag.noteRestart(nowMs: 4_000, audioMs: 500)          // after "listening": counted
+var v1Changing = CaptureDiag(); v1Changing.askedAtMs = 1_000; v1Changing.configChanges = 1; v1Changing.noteSettled(nowMs: 7_000)
+let v1Timing = v1Diag.timing()
+row("V1-listening-at-first-audio-unless-macos-changed-the-setup", v1NoChange == 0 && v1Changed == captureSettleWaitMs(msSinceStart: 100, restartsSoFar: 0) && v1Changed == INPUT_SETTLE_MS + 1 - 100
+    && v1ChangedLate == 0 && v1ThreeRestarts == 0 && v1AtFirstAudio == true && v1Changing.listeningAtFirstAudio == false
+    && v1Diag.restartsAfterListening == 1 && (v1Timing["restartsAfterListening"] as? Int) == 1 && (v1Timing["listeningAtFirstAudio"] as? Bool) == true
+    && (v1Timing["askToSettledMs"] as? Int) == 2_395 && (v1Timing["configChanges"] as? Int) == 0,
+    ["noChangeWaitMs": v1NoChange, "changedWaitMs": v1Changed, "restartsAfterListening": v1Diag.restartsAfterListening])

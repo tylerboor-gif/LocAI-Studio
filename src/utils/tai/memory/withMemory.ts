@@ -113,7 +113,8 @@ export function actionRecordReading(r: BrowserActionRecord): string {
 }
 export function recordedActionLines(query: string, now: number, records: readonly BrowserActionRecord[] = browserActionRecords(), cited: ReadonlySet<string> = new Set()): ActionRecord[] {
   const asked = words4(query);
-  const recent = records.filter(r => now - r.attemptedAt <= ACTION_RECORD_DAYS * 86_400_000 && !cited.has(r.activityId)).sort((a, b) => b.attemptedAt - a.attemptedAt);
+  // v6.8.8.8 s5 (Z2): a record whose effect LocAI withdrew (a replay's keep) is never offered as something that stands.
+  const recent = records.filter(r => !r.withdrawnAt && now - r.attemptedAt <= ACTION_RECORD_DAYS * 86_400_000 && !cited.has(r.activityId)).sort((a, b) => b.attemptedAt - a.attemptedAt);
   const open = recent.filter(r => { const s = browserActionState(r); return (s === 'uncertain' || s === 'in-progress') && now - r.attemptedAt <= ACTION_RECORD_OPEN_MS; });
   const named = recent.filter(r => !open.includes(r) && [...words4(`${r.title} ${r.params}`)].some(w => asked.has(w)));
   return [...open, ...named].slice(0, MAX_ACTION_RECORDS).map(r => ({ id: `action:${r.actionId}`, line: `Action record: ${r.title} (${dayOf(r.attemptedAt)}${r.params ? `; ${r.params.slice(0, 120)}` : ''}). ${actionRecordReading(r)}` }));

@@ -72,7 +72,8 @@ await provesAsync({ ...C, id: 'v6874.d3.note_from_memory_within_bounds_template'
   assert.match(qwen, /plain template/, 'the note says what wrote it');
   assert.ok(!FORBIDDEN.test(qwen) && !FORBIDDEN.test(apple), 'explicit-only, Mail and restricted-source material never appear');
   assert.ok(note.sections.lately.length >= 3 && note.sections.lately.length <= 5, 'Lately: three to five conversations');
-  assert.ok(note.sections.lately.every(l => /^\w{3}, \w{3} \d+: /.test(l.text)), 'one dated line each');
+  // v6.8.8.8 s7 Gate S (rule 19): each line's day is the one way she says a date (full weekday and month; written at T0, so no year).
+  assert.ok(note.sections.lately.every(l => /^[A-Z][a-z]+day, [A-Z][a-z]+ \d{1,2}: /.test(l.text)), 'one dated line each');
   assert.match(note.sections.lately[0]!.text, /projector/, 'newest first');
   assert.match(apple, /Logic Pro/, 'Apple form: About first');
   assert.match(apple, /projector/, 'Apple form: the newest Lately line');

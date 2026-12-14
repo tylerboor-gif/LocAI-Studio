@@ -14,7 +14,8 @@ import { addressedToTai, recognitionLed, MAX_YIELD_MS as DEFAULT_MAX_YIELD_MS } 
 import { connect } from 'node:net';
 import { readFileSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { createSensesTwins } from './fixture-senses.mjs';
+import { createSensesTwins, obeysLedger } from './fixture-senses.mjs';
+import { APPLE_TOOL_LIMITS, appleToolDeclsProblem, appleToolCallProblem } from './apple-tool-limits.mjs';
 import { decideSchemaProblem } from './apple-decide-kinds.mjs';
 import { VOICE_TUNING_DEFAULTS, VOICE_TUNING_PARAMETERS, validateVoiceTuning } from './voice-tuning.mjs';
 
@@ -42,7 +43,8 @@ function makeCall(f) {
   const call = { id: f.id, module: f.module, op: f.op, args: f.args ?? {}, deadline: Number(f.deadline) || 0, startedAt: now(), done: false, seq: 0, onCancel: null };
   call.chunk = (chunk) => { if (!call.done) send({ t: 'stream', id: call.id, seq: ++call.seq, chunk }); };
   call.finish = (result, cls = 'ok') => { if (call.done) return; call.done = true; calls.delete(call.id); send({ t: 'result', id: call.id, result, receipt: receipt(call, cls) }); };
-  call.fail = (code, message, cls = 'error') => { if (call.done) return; call.done = true; calls.delete(call.id); send({ t: 'error', id: call.id, code, message, receipt: receipt(call, cls) }); };
+  // v6.8.8.8 s9 (H2): `details` (fixed codes and numbers only) ride in the receipt as `diagnostics`, as BrokerCore.swift's fail.
+  call.fail = (code, message, cls = 'error', details = null) => { if (call.done) return; call.done = true; calls.delete(call.id); send({ t: 'error', id: call.id, code, message, receipt: receipt(call, cls, details && Object.keys(details).length ? { diagnostics: details } : {}) }); };
   call.cancel = (reason) => { if (call.done) return; call.onCancel?.(); reason === 'deadline' ? call.fail('deadline', 'The call passed its deadline and was cancelled.', 'deadline') : call.fail('cancelled', 'Cancelled by LocAI.', 'cancelled'); };
   return call;
 }
@@ -418,6 +420,8 @@ const voice = {
 //   SCHEMA-INVALID → a decision value outside its choices (the TypeScript side must catch it).
 const appleState = () => behave.has('apple-off') ? { state: 'apple-intelligence-off', detail: 'Apple Intelligence is turned off in System Settings.' } : { state: 'available', detail: "Apple's on-device model is ready." };
 const appleSessions = new Map();
+/** v6.8.8.8 s5 (F8): the instructions a decision session is held prewarmed for (Senses keeps one per instructions). */
+const decideWarm = new Set();
 const FRESH = /\b(weather|news|today|latest|current|price|score|tonight|tomorrow)\b/i;
 const DEEP = /\b(analy[sz]e|compare|plan|design|why|explain|strategy|debug)\b/i;
 // A few plain-language hints so everyday phrasings classify without naming the intent (fixture only; the real
@@ -440,6 +444,7 @@ function fixtureDecision(prompt, fields) {
   }
   for (const f of fields) {
     if (prompt.includes('SCHEMA-INVALID') && f.kind === 'enum') { out[f.name] = 'not-a-choice'; continue; }
+    if (f.optional === true && f.name !== 'summary') continue;   // v6.8.8.8 s5 (F3): the stand-in leaves every optional field out (Senses returns it absent when the model does)
     if (f.kind === 'boolean') out[f.name] = f.name === 'needs_fresh_information' ? FRESH.test(p) : f.name === 'fast_lane_ok' ? (p.length < 160 && !DEEP.test(p) && !FRESH.test(p)) : f.name === 'needs_frontier' ? /\bfrontier|proof|legal|medical\b/.test(p) : false;
     else if (f.kind === 'enum') {
       if (f.name === 'reasoning_depth') out[f.name] = DEEP.test(p) ? 'deep' : p.length > 120 ? 'moderate' : 'light';
@@ -454,19 +459,13 @@ const APPLE_GUARDRAIL_MODES = ['default', 'permissive-content-transformations'];
 // results ≤ 1,500 characters, per-call deadline (default 10 s, 500 ms–30 s), typed results, abort cancels pending.
 // The fixture "model" calls a tool when its prompt carries TOOLCALL:<name>{json} markers (adversarial and limit tests),
 // or, when calendar_read is declared, when the owner asks about the calendar (a YYYY-MM-DD in the prompt is passed).
-const TOOL_LIMITS = { maxTools: 8, maxDescriptionChars: 200, maxCallsPerTurn: 4, maxResultChars: 1500, defaultDeadlineMs: 10000 };
-const toolNameOk = (n) => typeof n === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(n);
+// v6.8.8.8 s4 (Gate R, rule 22): the limits and the check are apple-tool-limits.mjs's, the file the app reads, held equal to
+// AppleToolCalls.swift by test; this stand-in holds no list of its own (it took fields unchecked before).
+const TOOL_LIMITS = APPLE_TOOL_LIMITS;
 function toolDecls(raw) {
-  if (raw == null) return { decls: [] };
-  if (!Array.isArray(raw)) return { problem: 'tools must be a list.' };
-  if (raw.length > TOOL_LIMITS.maxTools) return { problem: `At most ${TOOL_LIMITS.maxTools} tools.` };
-  const seen = new Set();
-  for (const t of raw) {
-    if (!toolNameOk(t?.name) || seen.has(t.name)) return { problem: 'Every tool needs a unique snake_case name.' };
-    if (typeof t.description !== 'string' || !t.description || [...t.description].length > TOOL_LIMITS.maxDescriptionChars) return { problem: `Tool ${t.name}: a description of 1–200 characters.` };
-    seen.add(t.name);
-  }
-  return { decls: raw.map(t => ({ name: t.name, description: t.description, fields: t.fields ?? [] })) };
+  const problem = appleToolDeclsProblem(raw);
+  if (problem) return { problem };
+  return { decls: (raw ?? []).map(t => ({ name: t.name, description: t.description, fields: t.fields ?? [] })) };
 }
 const typed = { unavailable: (r) => JSON.stringify({ status: 'unavailable', reason: r }), refused: (r) => JSON.stringify({ status: 'refused', reason: r }), cancelled: JSON.stringify({ status: 'cancelled' }),
   limit: JSON.stringify({ status: 'unavailable', reason: `This turn already used its ${TOOL_LIMITS.maxCallsPerTurn} tool calls. Answer with what you have.` }) };
@@ -529,7 +528,12 @@ const appleModel = {
       appleSessions.set(a.sessionId, { instructions: a.instructions, turns: 0, overflowEvents: 0, prewarmed: false, permissive, tools: declared.decls, toolDeadlineMs, profiles: profiles === 'native', lightInstructions: a.lightInstructions ?? '', lastProfile: null });
       return call.finish({ opened: true, sessionId: a.sessionId, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrails: mode }), tools: declared.decls.map(t => t.name), workingProfile: profiles === 'native' ? 'turn-profiles' : 'prompt-guidance', ...(behave.has('apple-no-turn-profiles-reply') ? {} : { profiles }) });
     }
-    if (call.op === 'prewarm') { const s = appleSessions.get(a.sessionId); if (s) s.prewarmed = true; return call.finish({ prewarmed: true }); }
+    if (call.op === 'prewarm') {
+      const s = appleSessions.get(a.sessionId); if (s) s.prewarmed = true;
+      // v6.8.8.8 s5 (F8): as Senses, a session held for the next decision with these instructions.
+      else if (a.forDecide === true && typeof a.instructions === 'string') decideWarm.add(`${a.guardrails === 'permissive-content-transformations' ? 'p' : 'd'}|${a.instructions}`);
+      return call.finish({ prewarmed: true });
+    }
     if (call.op === 'close') { appleSessions.delete(a.sessionId); for (const [id, p] of pendingTools) if (p.sessionId === a.sessionId) { clearTimeout(p.timer); pendingTools.delete(id); p.resolve(typed.cancelled); } return call.finish({ closed: true }); }
     // v6.8.8 Gate T corrective (item 4): TypeScript did not use a reply; it is left out of what the model sees (twin of
     // AppleModelModule.swift `discard`). The fixture keeps the keys so a test can read which replies were left out.
@@ -572,6 +576,10 @@ const appleModel = {
       const started = now(); let i = 0, first = null, sent = '', t = null, words = [], cancelledTools = false;
       // v6.8.6.2: tool calls happen before the reply (as Apple's model calls tools mid-generation), one at a time.
       const requests = s.tools?.length ? fixtureToolRequests(prompt, s) : [];
+      // v6.8.8.8 s6 (D6, rule 22): a call Apple's model could not make under these declarations (a required argument left
+      // out, an enum value not among its choices) is refused, never streamed.
+      const impossible = requests.filter(r => s.tools.some(t => t.name === r.name)).map(r => appleToolCallProblem(s.tools, r.name, r.args)).find(Boolean);
+      if (impossible) return call.fail('invalid-call', impossible, 'invalid');
       // P1b: the light profile declares the tools and refuses every call in its hook; the turn ends with that refusal.
       if (s.profiles && profile === 'light' && requests.length) return call.fail('profile-tool-refused', 'The light profile refused a tool call.', 'refused');
       const used = [];
@@ -585,7 +593,14 @@ const appleModel = {
       });
       call.onCancel = () => { cancelledTools = true; clearTimeout(t); for (const [id, p] of pendingTools) if (p.sessionId === a.sessionId) { clearTimeout(p.timer); pendingTools.delete(id); p.resolve(typed.cancelled); } };
       const results = [];
-      for (const req of requests) { if (cancelledTools || call.done) return; results.push({ name: req.name, text: await callTool(req) }); }
+      /* v6.8.8.8 s7 (O1): as LocAI Senses, a batch's calls arrive in any order while the session's record keeps the model's
+         (`toolCallOrder` below). behave apple-tool-calls-reversed delivers a two-call batch second first; apple-no-tool-order
+         stands for a build whose AppleToolOrder.swift did not typecheck (no order sent). */
+      const delivered = behave.has('apple-tool-calls-reversed') && requests.length === 2 ? [requests[1], requests[0]] : requests;
+      /* v6.8.8.8 s7B (F4, rule 22): as Apple's model, the turn's calls are one batch and run at once (no call waits for
+         another's answer). (The batch marks on each chunk went with the first-batch forms in Gate L.) */
+      const texts = await Promise.all(delivered.map(req => callTool(req)));
+      delivered.forEach((req, i) => results.push({ name: req.name, text: texts[i] }));
       if (cancelledTools || call.done) return;
       const toolNote = results.length ? ` (tools: ${results.map(r => `${r.name} → ${r.text.slice(0, 240)}`).join(' | ')})` : '';
       words = `Apple fixture reply${remembered ? ` (remembering: ${remembered})` : ''}${toolNote}: ${asked.replace(/OVERFLOW/g, '').replace(/TOOLCALL:[a-z0-9_]+(\{[^}]*\})?/g, '').trim().slice(0, 80)}`.split(/\s+/);
@@ -594,7 +609,7 @@ const appleModel = {
         if (call.done) return;
         if (i < words.length) { const delta = (i ? ' ' : '') + words[i++]; sent += delta; if (first == null) first = now(); if (a.stream !== false) call.chunk({ delta, chars: sent.length }); t = setTimeout(tick, step); return; }
         s.turns++; if (s.profiles) s.lastProfile = profile;
-        call.finish({ profiles: !!s.profiles, profile: s.profiles ? profile : null, profileSwitched, workingProfile: s.profiles ? 'turn-profiles' : 'prompt-guidance', text: sent, chars: sent.length, estTokens: Math.ceil(sent.length / 4), estimate: 'characters / 4 (no public token count on Tahoe)', ttftMs: first == null ? null : first - started, totalMs: now() - started, prewarmed: s.prewarmed, turn: s.turns, compacted, overflowEvents: s.overflowEvents, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrails: s.permissive ? 'permissive-content-transformations' : 'default' }), fixture: true });
+        call.finish({ profiles: !!s.profiles, profile: s.profiles ? profile : null, profileSwitched, workingProfile: s.profiles ? 'turn-profiles' : 'prompt-guidance', text: sent, chars: sent.length, estTokens: Math.ceil(sent.length / 4), estimate: 'characters / 4 (no public token count on Tahoe)', ttftMs: first == null ? null : first - started, totalMs: now() - started, prewarmed: s.prewarmed, turn: s.turns, compacted, overflowEvents: s.overflowEvents, ...(s.tools?.length ? { toolCallOrder: behave.has('apple-no-tool-order') ? null : requests.slice(0, TOOL_LIMITS.maxCallsPerTurn).map(r => ({ name: r.name, arguments: r.args })) } : {}), ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrails: s.permissive ? 'permissive-content-transformations' : 'default' }), fixture: true });
       };
       t = setTimeout(tick, step); return;
     }
@@ -616,7 +631,9 @@ const appleModel = {
       const decideMode = a.guardrails ?? 'default';
       if (!APPLE_GUARDRAIL_MODES.includes(decideMode)) return call.fail('invalid', `Unknown guardrail mode ${decideMode}.`, 'invalid');
       const started = now();
-      const t = setTimeout(() => call.finish({ values: fixtureDecision(prompt, schema.fields), ms: now() - started, schemaValid: true, queuedMs: 0, setupMs: 0, modelMs: now() - started, fields: schema.fields.length, instructionChars: String(a.instructions ?? '').length, guardrails: decideMode, fixture: true }), behave.has('apple-slow') ? 120 : 4);
+      // F8: the prewarmed session for these instructions, taken and replaced (as Senses).
+      const warmKey = `${decideMode === 'permissive-content-transformations' ? 'p' : 'd'}|${String(a.instructions ?? '')}`, warm = a.useWarm !== false && decideWarm.has(warmKey);   // s6 (D2): useWarm false asks fresh, as Senses
+      const t = setTimeout(() => call.finish({ values: fixtureDecision(prompt, schema.fields), ms: now() - started, schemaValid: true, prewarmed: warm, queuedMs: 0, setupMs: 0, modelMs: now() - started, fields: schema.fields.length, instructionChars: String(a.instructions ?? '').length, guardrails: decideMode, fixture: true }), behave.has('apple-slow') ? 120 : 4);
       call.onCancel = () => clearTimeout(t); return;
     }
     call.fail('unknown-op', `appleModel has no operation ${call.op}.`, 'invalid');
@@ -629,7 +646,11 @@ const senses = createSensesTwins({ behave, socketPath, now });
 // v6.8.7.1: LocAI Browser's twin (loopback fixture pages only when started with --allow-loopback, as the app is).
 // Loaded only for the browser app: voice and senses twins never import linkedom (a copied scripts folder may not have it).
 const browser = app === 'browser' ? (await import('./fixture-browser.mjs')).createBrowserTwin({ socketPath, allowLoopback: argv.includes('--allow-loopback'), acceptCommit: argv.includes('--commit-presses'), emit: (event) => send({ t: 'event', module: 'browser', event }), now }) : null;
-export const FIXTURE_MODULES = { ...(browser ? { browser: [system, browser] } : {}), voice: [voice, system], senses: [system, appleModel, senses.imageSource, senses.vision, senses.language, senses.calendar, senses.spotlight, senses.shortcuts, senses.volume, senses.handPose, senses.objectLift, senses.contacts, senses.privateCloud, senses.notify, senses.reminders] };   // v6.8.8.6 B3: reminders (its create runs through the real launcher in tests)   // v6.8.6.6: volume (Gate 3a), handPose (Gate 6); v6.8.7.3 D7: objectLift
+// v6.8.8.8 s4 (W2): every module here obeys the launcher's ledger and takes its operations from the one list.
+obeysLedger(system); obeysLedger(appleModel);
+obeysLedger(voice, { seams: ['simulate'] });   // his speech, made up, into the simulated microphone
+if (browser) obeysLedger(browser, { seams: ['fixture-owner-input'] });   // his own click on the page
+export const FIXTURE_MODULES = { ...(browser ? { browser: [system, browser] } : {}), voice: [voice, system], senses: [system, appleModel, senses.imageSource, senses.vision, senses.language, senses.calendar, senses.spotlight, senses.shortcuts, senses.volume, senses.handPose, senses.objectLift, senses.contacts, senses.privateCloud, senses.notify, senses.reminders, senses.mail, senses.apps, senses.media, senses.hands, senses.handsExecutor]   /* v6.8.8.8 s9 (H1, H2): her hands in his apps */ };   // v6.8.8.8 s4 (W2): mail, apps and media, as LocAI Senses has them   // v6.8.8.6 B3: reminders (its create runs through the real launcher in tests)   // v6.8.6.6: volume (Gate 3a), handPose (Gate 6); v6.8.7.3 D7: objectLift
 const modules = FIXTURE_MODULES[app] ?? [system];
 
 let welcomed = false, pending = '';

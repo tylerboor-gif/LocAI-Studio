@@ -450,7 +450,7 @@ try {
   provesStatic({ claim: 'v688.gate_a.analyst', id: 'v688.a.no_paid_or_cloud_path_from_analyst', sourceRef: 'src/utils/tai/analyst/** imports' }, () => {
     const dir = join(process.cwd(), 'src/utils/tai/analyst');
     const CORE = new Set(['finding.ts', 'store.ts', 'verify.ts', 'cleanup.ts', 'packet.ts', 'lookInto.ts', 'downtime.ts', 'runs.ts']);
-    const ALLOWED_CORE = /^(?:\.\/[a-zA-Z]+|\.\.\/browser\/webTables|\.\.\/\.\.\/modelDiscovery|\.\.\/\.\.\/researchFindings|\.\.\/\.\.\/idb|\.\.\/standing\/heartbeat)$/;
+    const ALLOWED_CORE = /^(?:\.\/[a-zA-Z]+|\.\.\/browser\/webTables|\.\.\/\.\.\/modelDiscovery|\.\.\/\.\.\/researchFindings|\.\.\/\.\.\/idb|\.\.\/standing\/heartbeat|\.\.\/dateWords)$/;   // v6.8.8.8 s7 Gate S: dateWords is pure (the one way she says a date)
     const FORBIDDEN = /brains\/|\/router\/|cloud|geminiLive|xaiRealtime|qwenResponder|hubCommands|controls\/taiHub|providers?\b|requestUsage|openai|anthropic/i;
     for (const file of readdirSync(dir).filter(f => f.endsWith('.ts'))) {
       const src = readFileSync(join(dir, file), 'utf8');

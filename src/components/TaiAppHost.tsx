@@ -83,6 +83,7 @@ import { TaiVisionEvidence, TaiVisionInspect } from './TaiVisionEvidence';
 import { discardLook, giveLook, lookState, lookUnsupportedReason, lookVision, noteLookSurface, subscribeLook } from '../utils/tai/senses/look';
 import { lookRetainPreference } from '../utils/tai/senses/lookDirect';
 import { SCAN_VISION, scanVisionOn, subscribeScanVision } from '../utils/tai/senses/deskScan';
+import { subscribeWindowScan, windowScanNote } from '../utils/tai/hands/appHands';
 import { TaiLookConsent } from './TaiLookConsent';
 import { VoicePill, ComposerReadiness, type TaiTransportOption, type TaiModelCardView } from './tai/TaiConversation';
 import { MicPill } from './TaiMicPill';
@@ -224,6 +225,20 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const browserStep = actionLine({ execution });
   // v6.8.8.6 Gate V (V1): what she is working on now (one state for every long job), for the stage and Mini TIA's look.
   const work = useSyncExternalStore(subscribeExecution, currentWork, currentWork);
+  /* v6.8.8.8 s10 (H7): her hands' action look, from the execution state (no new setting): typing or pressing while it works,
+     "Yours" for 4 s the instant his mouse or keyboard paused her, then gone. */
+  const [yoursUntil, setYoursUntil] = useState(0);
+  useEffect(() => {
+    if (execution?.environment !== 'native-window' || !execution.act || execution.state !== 'paused') return;
+    const until = execution.updatedAt + 4000; setYoursUntil(until);
+    const t = setTimeout(() => setYoursUntil(0), Math.max(0, until - Date.now()));
+    return () => clearTimeout(t);
+  }, [execution?.taskId, execution?.state, execution?.updatedAt, execution?.environment, execution?.act]);
+  const handsAction = useMemo<import('./tai/TaiCompanion').HandsActionLook | null>(() => {
+    if (execution?.environment !== 'native-window' || !execution.act) return null;
+    if (execution.state === 'working') { const m = /^Pressing (.+) in .+$/.exec(execution.caption); return { act: execution.act, app: execution.title || 'the app', state: 'acting', ...(execution.act === 'press' && m ? { control: m[1] } : {}) }; }
+    return execution.state === 'paused' && yoursUntil > 0 ? { act: execution.act, app: execution.title || 'the app', state: 'yours' } : null;
+  }, [execution, yoursUntil]);
   useEffect(() => watchSleepWork(), []);   // the sleep pass (and practice in it) while this page is open
   const facts = embedded?.facts ?? published;
   const labActive = facts.active;
@@ -532,7 +547,9 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   // v6.8.8.1 C4: while a Desk Lab scan runs, the orb shows the magenta frame-and-sweep of "what's on my screen" (no new
   // colour or shape), for the life of the scan only; otherwise the look's own lifecycle, as before.
   const scanning = useSyncExternalStore(subscribeScanVision, scanVisionOn, scanVisionOn);
-  const vision = useMemo(() => scanning ? SCAN_VISION : lookVision(look), [look, scanning]);
+  // v6.8.8.8 s9A (B10): while she reads a window (hands/appHands.ts readWindow), the same frame-and-sweep, naming the app.
+  const windowScan = useSyncExternalStore(subscribeWindowScan, windowScanNote, windowScanNote);
+  const vision = useMemo(() => scanning ? SCAN_VISION : windowScan ? { ...SCAN_VISION, note: windowScan } : lookVision(look), [look, scanning, windowScan]);
   // v6.8.7.3 D7: the Desk Lab asks TAI to look at an enlarged copy through this conversation (the existing look path).
   const deskTai = useMemo(() => ({
     unavailable: () => !lookSessionLive ? 'Start a conversation with TIA and she’ll look at what you enlarge.' : lookUnsupportedReason(session.mode),
@@ -781,6 +798,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         micStartError={error || undefined}
         nativeBuilding={nativeBuilding}
         working={work}
+        handsAction={handsAction}
         onOpenCompanion={() => requestTestLabView('tai-companion')}
         dockBadge={<TaiJobsBadge />}
         doing={<TaiDoingLine />}

@@ -11,6 +11,7 @@
 // own vectors. Search falls back to keywords, labelled as such, whenever vectors are missing.
 //
 // The "TAI learned" log records what TAI learned and every correction and deletion; a deletion scrubs the text there too.
+import { inWindows, testRunOf, memoryFromTestRun } from './testRun.mjs';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
@@ -621,10 +622,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
   }
   const scriptedOpenNow = () => scriptedWindows().some(w => w.endedAt == null);
   /** Whether a conversation that started at `at` started inside a window (it is a scripted conversation). */
-  function startedScripted(at) {
-    const t = Number(at);
-    return Number.isFinite(t) && scriptedWindows().some(w => t >= w.startedAt && t <= (w.endedAt ?? Infinity));
-  }
+  function startedScripted(at) { return inWindows(at, scriptedWindows()); }   // v6.8.8.8 s2 (S1): testRun.mjs's one test
   const CORRECTION_UNCLEAR = 'You corrected something TIA said, but not which memory, so nothing was changed.';
   const probeRef = (ref) => typeof ref === 'string' && ref.startsWith(PROBE_MARKER);
   /** One "TAI learned" line per refusal: no memory, no text but the fixed line. */
@@ -633,7 +631,8 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
    *  own marked session is never skipped. */
   function scriptedSession(session) {
     const id = String(session?.sessionId ?? '');
-    if (probeRef(id) || !startedScripted(session?.startedAt)) return false;
+    // v6.8.8.8 s2 (S1): a conversation of the replay is skipped by its own mark too, wherever it started.
+    if (probeRef(id) || !(session?.replay === true || startedScripted(session?.startedAt))) return false;
     skipScripted('noticer', `session:${id.slice(0, 110)}`);
     return true;
   }
@@ -1052,7 +1051,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     try {
       if (isGet) {
         if (p === 'status') { json(200, status()); return true; }
-        if (p === 'list') { json(200, { memories: list({ includeDeleted: url.searchParams.get('deleted') === '1', limit: Number(url.searchParams.get('limit')) || 500 }) }); return true; }
+        if (p === 'list') { json(200, { memories: markTestRuns(list({ includeDeleted: url.searchParams.get('deleted') === '1', limit: Number(url.searchParams.get('limit')) || 500 })) }); return true; }
         if (p === 'learned') { json(200, { log: learnedLog(Number(url.searchParams.get('limit')) || 100, { tier: url.searchParams.get('tier') }) }); return true; }
         if (p === 'export') { json(200, exportAll()); return true; }
         if (p === 'handover') { json(200, { note: handoverGet() }); return true; }
@@ -1088,8 +1087,15 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     } catch (e) { json(e.code === 'invalid' ? 422 : e.code === PROBE_AGING_OFF ? 403 : 500, { error: String(e?.message ?? e), code: e.code ?? 'error' }); return true; }
   }
 
+  /* v6.8.8.8 s2 (S2): the launcher's turn records (setTurnSource), so a memory learned from a test run is marked on the
+     list Ty sees (`testRun: true`; testRun.mjs memoryFromTestRun). Nothing is removed here: he undoes it from Today. */
+  let turnSource = () => [];
+  function setTurnSource(f) { turnSource = typeof f === 'function' ? f : () => []; }
+  function testRunNow() { let turns = []; try { turns = turnSource() ?? []; } catch { turns = []; } return testRunOf({ turns, windows: scriptedWindows() }); }
+  function markTestRuns(rows) { const test = testRunNow(); return rows.map(m => (memoryFromTestRun(test, m) ? { ...m, testRun: true } : m)); }
+
   closeLeftOpen();   // F3: the launcher has just started (the store opens once per launcher process)
-  return { handle, setSelfNames, closeLeftOpen, indexWords, handoverGet, handoverPut, put, get, list, update, remove, search, reinforce, noteUse, correct, replaceKept, expire, forgetNoticed, pickedUpCounts, openScripted, closeScripted, scriptedWindows, scriptedOpenNow, startedScripted, scriptedSession, probeExpire, setProbeAging, setBackend, importFiles, status, exportAll, learnedLog, lifeRows, scriptedSkips, retiredByReason, logNotice, noticeLog, sleepRetire, sleepDemote, sleepRestore, sleepRewrite, index, idle: () => indexing ?? Promise.resolve(), close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
+  return { handle, setSelfNames, setTurnSource, testRunNow, markTestRuns, closeLeftOpen, indexWords, handoverGet, handoverPut, put, get, list, update, remove, search, reinforce, noteUse, correct, replaceKept, expire, forgetNoticed, pickedUpCounts, openScripted, closeScripted, scriptedWindows, scriptedOpenNow, startedScripted, scriptedSession, probeExpire, setProbeAging, setBackend, importFiles, status, exportAll, learnedLog, lifeRows, scriptedSkips, retiredByReason, logNotice, noticeLog, sleepRetire, sleepDemote, sleepRestore, sleepRewrite, index, idle: () => indexing ?? Promise.resolve(), close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
 }
 
 /** The marker the pickup-memory probe puts on its scripted session and turn ids (and so on the source refs of every

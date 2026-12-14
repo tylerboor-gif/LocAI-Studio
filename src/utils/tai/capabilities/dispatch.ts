@@ -8,7 +8,8 @@
 //     2. readiness and the capability's switches (§4.2.1; a switched-off capability is neither used nor offered)
 //     3. the effect-class policy and approval, through the caller's EXISTING approval flow (card, Ask-first answer,
 //        preview confirmation). send/delete ask every run; spend never runs
-//     4. the local duplicate guard (Gate E: Activity Ledger lookup only)
+//     4. the local duplicate guard (Gate E: Activity Ledger lookup only); s10Z (F6): a run that will ask him is checked
+//        against it before the card too, so he is never asked to approve what it would refuse
 //     5. execute through the binding
 //     6. return the result, so TIA can speak
 //   Phase 2 — after the reply, in the background (`pendingVerification`): verification postcheck, the Activity Ledger
@@ -36,6 +37,7 @@ import { whileWorking } from '../hands/events';
 import { resolveOrigin, nonLocalInFlight, originLabel, type TurnOrigin } from '../origin/turnOrigin';
 import { ActionIntentError, DuplicateActionError, beginAction, existingActionSentence, findAction, finishAction, isUncertainError, paramsDigest, type ActionRecord } from './actionRecords';
 import { actionClaimTransport, claimAsRecord, claimSentence } from './actionClaims';
+import { sayDate } from '../dateWords';
 
 export type RequestedBy = 'owner-intent' | 'apple-tool-call' | 'conductor' | 'system';
 /** v6.8.6.6 Gate 2a: `uncertain` — the action was attempted and its effect cannot be confirmed (a timeout, a cancel mid-run). */
@@ -339,6 +341,15 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
   // 3. approval
   let approval: Phase2Record['approval'] = { policy: c.approval.policy, by: 'policy', at: Date.now() };
   const mustAsk = policyNeedsAsk(c.approval.policy) || req.callerAlwaysAsks === true;
+  /* v6.8.8.8 s10Z (F6). Ty's 12-13 run: "Remind me to pack tomorrow at 8 PM." again was rightly refused as a duplicate, and
+     her line reached him 14.9 s after his turn closed, 3.5 s of it the read: the reminder's card was put up and waited for
+     his answer (this step 3) before the duplicate guard (step 5) refused what he had just approved. A run that will ask
+     him is checked against the duplicate guard first, so he is never asked to approve what will be refused; the guard
+     runs again immediately before execution, as before (a duplicate queued behind its original is still stopped). */
+  if (mustAsk && duplicateGuard && c.duplicateKey && policyEffect(c.effect) !== 'read' && !req.duplicateConfirmed && !confirmationPending(req.confirmation, c.id)) {
+    const hit = await duplicateGuard(c, args);
+    if (hit) return done('duplicate', `You already have ${hit.title} from ${sayDate(hit.at, { time: true })}. Do it again?`, c, { duplicate: hit });
+  }
   const track = (state: TaiActionState) => { if (req.turnId && recordsActivity(c!.effect)) setActionState({ turnId: req.turnId, capabilityId: c!.id, title: c!.title, state, activityId }); };
   if (mustAsk && !confirmationPending(req.confirmation, c.id)) track('awaiting-approval');
   if (mustAsk) {
@@ -401,7 +412,7 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
     //    queued behind its original sees the original's record.
     if (duplicateGuard && c.duplicateKey && policyEffect(c.effect) !== 'read' && !req.duplicateConfirmed) {
       const hit = await duplicateGuard(c, args);
-      if (hit) return done('duplicate', `You already have ${hit.title} from ${new Date(hit.at).toLocaleString()}. Do it again?`, c, { duplicate: hit }, approval);
+      if (hit) return done('duplicate', `You already have ${hit.title} from ${sayDate(hit.at, { time: true })}. Do it again?`, c, { duplicate: hit }, approval);
     }
     if (req.signal?.aborted) return done('cancelled', 'Cancelled.', c, {}, approval);
     // Corrective TAI02/03/04: authority may expire or be revoked during ANY awaited work, including duplicate checks.

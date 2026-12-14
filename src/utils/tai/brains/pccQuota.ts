@@ -9,6 +9,7 @@
 // prompt or reply text is kept here.
 import { nativeInvoke } from '../nativeClient';
 import { taiPrefGet, taiPrefSet } from '../prefsStore';
+import { sayDate, sayTime, sayWeekday } from '../dateWords';
 
 export type PccLevel = 'plenty' | 'low' | 'spent' | 'unknown';
 export interface PccQuota {
@@ -87,10 +88,11 @@ const resetPhrase = (q: PccQuota) => q.resetAt ? ` until ${resetDay(q.resetAt, q
 export function resetDay(resetAt: number, now: number): string {
   const d = new Date(resetAt), today = new Date(now);
   const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 86_400_000);
-  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  if (days <= 0) return `${time} today`;
+  // v6.8.8.8 s7 Gate S: the day words are the one way she says a date (dateWords.ts); today, tomorrow and a weekday within
+  // the week stay the relative words they are.
+  if (days <= 0) return `${sayTime(d)} today`;
   if (days === 1) return 'tomorrow';
-  return days < 7 ? d.toLocaleDateString(undefined, { weekday: 'long' }) : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return days < 7 ? sayWeekday(d) : sayDate(d, { now });
 }
 /** v6.8.8.4 Gate B (4): the one wording for Apple's own state. v6.8.8.7 s2 (Gate A3): Apple's gauge is for apps that hold
  *  Apple's entitlement and does not count fm serve, so LocAI shows it once, in "Private cloud today", as what it is; the

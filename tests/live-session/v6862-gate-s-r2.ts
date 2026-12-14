@@ -45,8 +45,12 @@ proves({ ...C, id: 'v6862.s2.dates_grounded', evidence: 'production-behavior', s
   assert.match(line, /^Right now it is Sunday, November 1, 2026, 11:58 PM, [A-Za-z_/]+/, `nowLine gave ${JSON.stringify(line.slice(0, 90))}`); assert.match(line, /every date and year you say/);
   assert.match(nowLine(new Date(2026, 10, 2, 0, 1)), /Monday, November 2, 2026, 12:01 AM/, 'built per turn: a session crossing midnight moves with it');
   const ev: CalendarEvent[] = [{ title: 'Mix review', start: new Date(2026, 10, 21, 9).toISOString(), end: new Date(2026, 10, 21, 10).toISOString(), allDay: false, calendar: 'Studio', location: '' }];
-  const text = calendarRangeText(ev, new Date(2026, 10, 21), new Date(2026, 10, 22));
-  assert.match(text, /Nov 21, 2026/, 'the range has its year'); assert.match(text, /- Sat, Nov 21, 2026, 9:00/, 'each event has its year');
+  // v6.8.8.8 s7 Gate S (rule 19): the read's lines say each day the one way she says a date (dateWords.ts): the year only when it
+  // is not this year (the clock line above carries this year). A fixed now, never today.
+  const text = calendarRangeText(ev, new Date(2026, 10, 21), new Date(2026, 10, 22), false, 1500, new Date(2025, 11, 30));
+  assert.match(text, /\(Saturday, November 21, 2026, 1 event\)/, 'another year: the range has its year'); assert.match(text, /- Saturday, November 21, 2026 from 9:00 AM to 10:00 AM: Mix review/, 'another year: each event has its year');
+  const same = calendarRangeText(ev, new Date(2026, 10, 21), new Date(2026, 10, 22), false, 1500, new Date(2026, 10, 1, 12));
+  assert.match(same, /- Saturday, November 21 from 9:00 AM to 10:00 AM: Mix review/, 'this year: no year'); assert.doesNotMatch(same, /2026/);
   const nov = [{ start: new Date(2026, 10, 21).toISOString(), end: new Date(2026, 10, 22).toISOString() }], now = new Date(2026, 10, 1, 12);
   assert.equal(calendarReplyContradicts('On Saturday, November 21, 2026 you have a mix review at 9.', nov, now), null);
   assert.equal(calendarReplyContradicts('Tomorrow, Nov 2, is clear.', [{ start: new Date(2026, 10, 2).toISOString(), end: new Date(2026, 10, 3).toISOString() }], now), null);
@@ -163,7 +167,8 @@ proves({ ...C, id: 'v6862.s2.memories_framed_as_past', evidence: 'production-beh
   assert.match(packMemory([{ memory: { id: 'm1', text: 'Added “LocAI smoke event” to the calendar for Nov 2, 2026, 9:00 AM.' } } as never], 'full').text, /^What you remember about Ty .*never the current state; only LocAI's reads this turn say what is there now:/);
   assert.ok(p.ids.length === 1 && p.chars <= 600, 'still fits Apple’s memory budget');
   const t = verifiedMemoryText({ capability: { id: 'sense.calendar.create', title: 'Add' } as never, request: { id: 'x', requestedBy: 'owner-intent', args: { title: 'Lunch', start: new Date(2026, 10, 5, 12).toISOString() } }, status: 'ran', reason: '', at: new Date(2026, 9, 30, 21, 41).getTime(), ms: 1, approval: null, activityId: 'a' } as never);
-  assert.match(t, /^Added “Lunch” to the calendar for Nov 5, 2026, 12:00 PM \(on Oct 30, 2026, 9:41 PM; a past action: read the calendar for whether it is still there\)\.$/);
+  // v6.8.8.8 s7 Gate S (rule 19): the one way she says a date; a memory is kept, so it always carries its year.
+  assert.match(t, /^Added “Lunch” to the calendar for Thursday, November 5, 2026 at 12:00 PM \(on Friday, October 30, 2026 at 9:41 PM; a past action: read the calendar for whether it is still there\)\.$/);
 });
 
 /* ── launcher-backed: cached dispatch, delete forgets the memory, check 9 ── */

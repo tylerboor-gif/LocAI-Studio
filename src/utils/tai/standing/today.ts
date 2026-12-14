@@ -16,6 +16,7 @@ import type { Finding } from '../analyst/finding';
 import type { BoardNote, LoopOutcome, OpenLoop } from './client';
 import { LOOP_OUTCOME_WORD, stillOnYourList, SUGGESTION_RULES, type Suggestion } from './board';
 import type { AheadItem } from './beat';
+import { sayDate } from '../dateWords';
 
 export type NeedKind = 'yours' | 'suggestion' | 'idea';
 export const NEED_KIND_WORD: Readonly<Record<NeedKind, string>> = { yours: 'Yours', suggestion: 'Suggestion', idea: 'Idea' };
@@ -26,7 +27,7 @@ export interface NeedItem {
   loop?: OpenLoop; suggestion?: Suggestion; finding?: Finding;
 }
 export const LOOP_SOURCE_WORD: Readonly<Record<OpenLoop['from'], string>> = { job: 'From a conversation', noticed: 'Noticed in what you said', minutes: 'From minutes TIA took', 'unfinished-job': 'A restart interrupted it' };
-const dayWord = (t: number) => new Date(t).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+const dayWord = (t: number, now?: number) => sayDate(t, { now });   // v6.8.8.8 s7 Gate S: dateWords.ts
 export const clockWord = (t: number) => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(/\s?(AM|PM)$/i, (_m, p: string) => ` ${p.toLowerCase()}`);
 
 /** A job TIA does for Ty (not a Hub job) that a restart interrupted: its row is in Needs you. */
@@ -45,7 +46,7 @@ export function needsYou(o: { loops: readonly OpenLoop[]; suggestions: readonly 
     const s = rerunFor.get(l.id);
     if (s) used.add(s.id);
     const ask = stillOnYourList(l, o.now) ? ' · Still on your list after three days. Done with it?' : '';
-    out.push({ id: `loop:${l.id}`, kind: 'yours', title: l.what, from: `${LOOP_SOURCE_WORD[l.from]}, ${dayWord(l.createdAt)}${ask}`, loop: l, ...(s ? { suggestion: s } : {}) });
+    out.push({ id: `loop:${l.id}`, kind: 'yours', title: l.what, from: `${LOOP_SOURCE_WORD[l.from]}, ${dayWord(l.createdAt, o.now)}${ask}`, loop: l, ...(s ? { suggestion: s } : {}) });
   }
   const shownLoops = new Set(out.map(n => n.loop!.id));
   for (const s of o.suggestions) {

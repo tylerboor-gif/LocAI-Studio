@@ -11,6 +11,11 @@
 //     freely (it only looks up or creates) runs at once (ownerShortcuts.ts askOrRunShortcut).
 //   · v6.8.8.7 s5 (F6): up to two commands in one message, in his order (runMacCommands), said in one marked line.
 // "Asks first": she asks in one line, and his next yes (the same reading the shortcuts use) runs exactly that, once.
+// v6.8.8.8 s3 (Gate C): a timer of any length he says (C1: one length, said back in his unit); something he names to play
+// in Music, from his library by Music's own scripting, else Music's search, and Spotify's search (C2: `mac.media.play`;
+// never said to be playing unless it is); a page or a search in his browser (C3: `mac.browser.open`, http or https only);
+// an event or a reminder drafted from his words through the same review as ever (C5). (C4, Ty 12-09): opening an app, media
+// control, playing something named and a page or a search run "On her own" unless he set the pill himself.
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiTurnRoute } from '../sessionProtocol';
 import { dispatchCapability, dispatchSnapshot, confirmCapabilityRun, registerCapabilityExecutor, type RequestedBy } from '../capabilities/dispatch';
@@ -19,14 +24,51 @@ import { nativeInvoke } from '../nativeClient';
 import { confirmsRun, declinesRun } from '../shortcutIntents';
 import { askOrRunShortcut } from '../ownerShortcuts';
 
-import { MEDIA_APPS, MEDIA_ACTIONS, cleanAppName, type MacCommand, type MediaApp } from './macCommand';
-import { setTimer, cancelTimer, timersNow, readTimers, leftLine, durationWords } from '../standing/timers';
+import { MEDIA_APPS, MEDIA_ACTIONS, PLAY_APPS, PLAY_KINDS, SEARCH_ENGINES, engineKey, cleanAppName, playWhat, lengthWords, type MacCommand, type MediaApp } from './macCommand';
+import { setTimer, cancelTimer, timersNow, readTimers, leftLine } from '../standing/timers';
+import { addEventFromWords } from '../senses/calendarIntent';
+import { addReminderFromWords } from '../senses/reminderCreate';
+import { PERSONA_RECORD } from '../personaRecord';
+import { typeInApp, pressInApp, typingChoice, pressingChoice, HANDS_STEPS_REVIEW_TOOL, type HandsStepShown } from '../hands/appHands';
+import { handsActConsent, handsControlCategory, handsPressConsent } from '../../../../scripts/tai-native/hands-acts.mjs';
+import { requestToolApproval } from '../../toolApproval';
+import { musicLibraryOn } from './musicLibrary';
+import { MEDIA_PLAY_PAGE_DEADLINE_MS } from '../../../../scripts/tai-native/media-limits.mjs';
 export { MEDIA_APPS, MEDIA_ACTIONS, cleanAppName, type MacCommand, type MediaApp, type MediaAction } from './macCommand';
 export const APP_OPEN_CAPABILITY = 'mac.app.open', MEDIA_CAPABILITY = 'mac.media.control';
+/** v6.8.8.8 s3 (C2, C3): play something he names; open a page or a search in his browser. */
+export const MEDIA_PLAY_CAPABILITY = 'mac.media.play', BROWSER_CAPABILITY = 'mac.browser.open';
 /** v6.8.8.7 s4 (C1): his timers, LocAI's own (effect configure: they change nothing outside LocAI). */
 export const TIMER_SET_CAPABILITY = 'timer.set', TIMER_CANCEL_CAPABILITY = 'timer.cancel';
-type ActCommand = Exclude<MacCommand, { kind: 'shortcut' } | { kind: 'time_left' }>;
+type ActCommand = Exclude<MacCommand, { kind: 'shortcut' } | { kind: 'time_left' } | { kind: 'add_event' } | { kind: 'add_reminder' } | { kind: 'read_window' } | { kind: 'type_text' } | { kind: 'press' }>;
+/** v6.8.8.8 s10 (H1): the per-turn chain of Mac commands, in his order (it was two). */
+export const MAC_CHAIN_MAX = 3;
 const MEDIA_NAME: Record<MediaApp, string> = { music: 'Music', tv: 'TV', spotify: 'Spotify' };
+
+/* ── C3: a page or a search, as a web address (pure) ── */
+/** The search engines LocAI holds an address for (v6.8.8.8 s6, T3: moved to mac/macCommand.ts, where the browser command is
+ *  made whole from what a brain sent). */
+export { SEARCH_ENGINES } from './macCommand';
+/** What a browser command opens: the web address and the words for her line; or why it is refused (only http and https
+ *  addresses, never a file, script or other address). v6.8.8.8 s10Z (F5g): a search on an engine LocAI holds no address for
+ *  is refused and she says which engines she can search; it no longer goes to Google in its place (Ty's replay of 12-14,
+ *  h-p09: a search "on Spotify" went to Google). A search naming no engine uses Google, as before. Pure. */
+export function browserTarget(cmd: Extract<MacCommand, { kind: 'browser' }>): { url: string; what: string; note: string | null } | { refused: string } {
+  const target = cmd.target.replace(/\s+/g, ' ').trim().slice(0, 300);
+  if (!target) return { refused: 'There was nothing to open or search for.' };
+  if (cmd.action === 'search') {
+    const named = cmd.engine?.trim() ? SEARCH_ENGINES[engineKey(cmd.engine)] ?? null : null;
+    if (cmd.engine?.trim() && !named) return { refused: `I don't have an address for searching ${cmd.engine.trim()}; I can search ${[...new Set(Object.values(SEARCH_ENGINES).map(x => x.name))].join(', ')}` };
+    const e = named ?? SEARCH_ENGINES.google!;
+    return { url: `${e.url}${encodeURIComponent(target)}`, what: `${e.name} for “${target}”`, note: null };
+  }
+  const raw = /^[a-z][a-z0-9+.-]*:/i.test(target) ? target : `https://${target.replace(/^\/+/, '')}`;
+  let u: URL;
+  try { u = new URL(raw); } catch { return { refused: 'That is not a web address she can open.' }; }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return { refused: 'She opens web addresses (http or https) only, never a file or script address.' };
+  if (!u.hostname || (!u.hostname.includes('.') && u.hostname !== 'localhost') || u.username || u.password) return { refused: 'That is not a web address she can open.' };
+  return { url: u.toString(), what: `${u.hostname.replace(/^www\./, '')}${u.pathname === '/' ? '' : u.pathname}`, note: null };
+}
 
 /* ── the two executors (the dispatcher runs them; nothing else does) ── */
 registerCapabilityExecutor(APP_OPEN_CAPABILITY, async (args, { signal }) => {
@@ -38,12 +80,36 @@ registerCapabilityExecutor(APP_OPEN_CAPABILITY, async (args, { signal }) => {
 registerCapabilityExecutor(MEDIA_CAPABILITY, async (args, { signal }) => {
   const app = String(args.app ?? ''), action = String(args.action ?? '');
   if (!(MEDIA_APPS as readonly string[]).includes(app) || !(MEDIA_ACTIONS as readonly string[]).includes(action)) throw new Error('She can play, pause, skip or go back in Music, TV or Spotify only.');
-  const { result } = await nativeInvoke<{ done: boolean }>('senses', 'media', 'control', { app, action }, { signal, deadlineMs: 15000 });
-  return { value: result, evidence: { done: result.done === true, app, action } };
+  const { result } = await nativeInvoke<{ done: boolean; state?: string }>('senses', 'media', 'control', { app, action }, { signal, deadlineMs: 15000 });
+  return { value: result, evidence: { done: result.done === true, app, action, ...(result.state ? { state: result.state } : {}) } };
+});
+
+/* C2: something he named to play. Music plays it from his library by its own scripting (LocAI Senses' `media` module, op
+   `play`); when it is not there, Senses opens Music's search for it. Spotify: its search. TV is not offered. */
+registerCapabilityExecutor(MEDIA_PLAY_CAPABILITY, async (args, { signal }) => {
+  const app = String(args.app ?? ''), what = playWhat(args.what), kind = String(args.kind ?? 'unsure');
+  if (!(PLAY_APPS as readonly string[]).includes(app) || !what || !(PLAY_KINDS as readonly string[]).includes(kind)) throw new Error('She can play something you name in Music or Spotify only.');
+  // v6.8.8.8 s8 (X1): LocAI Senses ends Music's script at its own bound (media-limits.mjs), well inside this deadline, and
+  // answers `timedOut` with Music's search opened; so a play that cannot start is said at once and never starts late.
+  /* v6.8.8.8 s9A (C1, C3): with his Music library read (his pill), LocAI Senses plays the library's own spelling of the name
+     (by the one rule; else the one name a letter or two off, by its length; else Music's search, as before) and says which
+     (`name`, `matchedBy`). Without it, as before. */
+  const library = app === 'music' && args.library === true;
+  const { result } = await nativeInvoke<{ played: boolean; searched?: boolean; found?: boolean; timedOut?: boolean; title?: string; artist?: string; state?: string; cloudStatus?: string; name?: string; matchedBy?: string }>('senses', 'media', 'play', { app, what, kind, ...(library ? { library: true } : {}) }, { signal, deadlineMs: MEDIA_PLAY_PAGE_DEADLINE_MS });
+  return { value: result, evidence: { played: result.played === true, searched: result.searched === true, found: result.found === true, app, ...(result.timedOut ? { timedOut: true } : {}), ...(result.state ? { state: result.state } : {}), ...(typeof result.matchedBy === 'string' ? { matchedBy: result.matchedBy.slice(0, 8) } : {}) } };
+});
+/* C3: a page or a search in his browser (LocAI Senses' `apps` module, op `openURL`: his default browser, or the one he
+   named when it is on this Mac). Only an http or https address is ever sent. */
+registerCapabilityExecutor(BROWSER_CAPABILITY, async (args, { signal }) => {
+  const url = String(args.url ?? ''), browser = typeof args.browser === 'string' && args.browser.trim() ? args.browser.trim().slice(0, 80) : null;
+  if (!/^https?:\/\//i.test(url)) throw new Error('She opens web addresses (http or https) only.');
+  const { result } = await nativeInvoke<{ opened: boolean; browser?: string }>('senses', 'apps', 'openURL', { url, ...(browser ? { browser } : {}) }, { signal, deadlineMs: 15000 });
+  return { value: result, evidence: { opened: result.opened === true, ...(result.browser ? { browser: result.browser } : {}) } };
 });
 
 registerCapabilityExecutor(TIMER_SET_CAPABILITY, async (args) => {
-  const r = await setTimer(Number(args.minutes) * 60, typeof args.label === 'string' ? args.label : null);
+  // v6.8.8.8 s3 (C1): one length, in seconds (from the command's milliseconds; 5 seconds to 24 hours).
+  const r = await setTimer(Number(args.seconds), typeof args.label === 'string' ? args.label : null);
   if (!r.ok) throw new Error(r.error);
   return { value: { timer: r.timer }, evidence: { seconds: Math.round((r.timer.endsAt - r.timer.setAt) / 1000), labelled: !!r.timer.label } };
 });
@@ -52,17 +118,33 @@ registerCapabilityExecutor(TIMER_CANCEL_CAPABILITY, async (args) => {
   return { value: r, evidence: { cancelled: r.ok } };
 });
 
-/** The dispatcher's id and arguments for a command (a shortcut and "how long is left" have their own paths). Pure. */
-export function commandCall(cmd: ActCommand): { id: string; args: Record<string, unknown>; asked: string; what: string } {
-  if (cmd.kind === 'set_timer') { const w = durationWords(cmd.minutes * 60_000); return { id: TIMER_SET_CAPABILITY, args: { minutes: cmd.minutes, ...(cmd.label ? { label: cmd.label } : {}) }, asked: `Set a timer for ${w}?`, what: `Set ${cmd.label ? `a ${cmd.label} timer` : 'a timer'} for ${w}` }; }
+/** The dispatcher's id and arguments for a command (a shortcut, "how long is left", an event and a reminder have their own
+ *  paths), or why it cannot be sent. Pure. */
+export function commandCall(cmd: ActCommand): { id: string; args: Record<string, unknown>; asked: string; what: string; refused?: string; note?: string | null } {
+  if (cmd.kind === 'set_timer') { const w = lengthWords(cmd.amount, cmd.unit), t = cmd.label ? `a ${cmd.label} timer` : 'a timer'; return { id: TIMER_SET_CAPABILITY, args: { seconds: Math.round(cmd.ms / 1000), ...(cmd.label ? { label: cmd.label } : {}) }, asked: `Set ${t} for ${w}?`, what: `Set ${t} for ${w}` }; }
   if (cmd.kind === 'cancel_timer') return { id: TIMER_CANCEL_CAPABILITY, args: { ...(cmd.label ? { label: cmd.label } : {}) }, asked: `Cancel ${cmd.label ? `the ${cmd.label} timer` : 'the timer'}?`, what: `Cancel ${cmd.label ? `the ${cmd.label} timer` : 'the timer'}` };
   if (cmd.kind === 'open_app') return { id: APP_OPEN_CAPABILITY, args: { name: cmd.name }, asked: `Open ${cmd.name}?`, what: `Open ${cmd.name}` };
+  if (cmd.kind === 'play') { const app = MEDIA_NAME[cmd.app]; return { id: MEDIA_PLAY_CAPABILITY, args: { app: cmd.app, what: cmd.what, kind: cmd.whatIs, ...(cmd.app === 'music' && musicLibraryOn() ? { library: true } : {}) }, asked: `Play “${cmd.what}” in ${app}?`, what: `Play “${cmd.what}” in ${app}` }; }
+  if (cmd.kind === 'browser') {
+    const t = browserTarget(cmd), where = cmd.browser ?? 'your browser';
+    if ('refused' in t) return { id: BROWSER_CAPABILITY, args: {}, asked: '', what: cmd.action === 'search' ? `Search for “${cmd.target}”` : `Open ${cmd.target}`, refused: t.refused };
+    const verb = cmd.action === 'search' ? 'Search' : 'Open';
+    return { id: BROWSER_CAPABILITY, args: { url: t.url, ...(cmd.browser ? { browser: cmd.browser } : {}) }, asked: `${verb} ${t.what} in ${where}?`, what: `${verb} ${t.what} in ${where}`, note: t.note };
+  }
   const app = MEDIA_NAME[cmd.app], verb = cmd.action === 'next' ? 'Skip to the next one' : cmd.action === 'previous' ? 'Go back to the previous one' : cmd.action === 'play' ? 'Play' : 'Pause';
   return { id: MEDIA_CAPABILITY, args: { app: cmd.app, action: cmd.action }, asked: `${verb} in ${app}?`, what: `${verb} in ${app}` };
 }
+/** T2: Music's own words (a track's cloud status) for a track it holds and can play: any other word is a reason it gave. */
+const PLAYABLE_STATUS: ReadonlySet<string> = new Set(['', 'unknown', 'purchased', 'matched', 'uploaded', 'subscription', 'duplicate']);
+/** T2: a command that ran and did not do what he asked: a named play Music did not start (it found it, or opened its search
+ *  instead), a play press after which the app was not playing. Pure. */
+export function notStarted(cmd: ActCommand, value: Record<string, unknown> | null): boolean {
+  if (cmd.kind === 'play') return value?.played !== true;
+  return cmd.kind === 'media' && cmd.action === 'play' && value?.done === false;
+}
 /** LocAI's line for what happened. Pure. */
 export function doneLine(cmd: ActCommand, value: Record<string, unknown> | null): string {
-  if (cmd.kind === 'set_timer') { const t = value?.timer as { label?: string; endsAt: number; setAt: number } | undefined; const w = durationWords(t ? t.endsAt - t.setAt : cmd.minutes * 60_000); return t?.label ? `${t.label[0]!.toUpperCase()}${t.label.slice(1)} timer set for ${w}.` : `Timer set for ${w}.`; }
+  if (cmd.kind === 'set_timer') { const t = value?.timer as { label?: string } | undefined, w = lengthWords(cmd.amount, cmd.unit), label = t?.label ?? cmd.label; return label ? `${label[0]!.toUpperCase()}${label.slice(1)} timer set for ${w}.` : `Timer set for ${w}.`; }
   if (cmd.kind === 'cancel_timer') {
     const r = value as { ok?: boolean; timer?: { label?: string }; error?: string; timers?: Array<{ label?: string }> } | null;
     if (r?.ok) return r.timer?.label ? `Cancelled the ${r.timer.label} timer.` : 'Cancelled the timer.';
@@ -73,7 +155,31 @@ export function doneLine(cmd: ActCommand, value: Record<string, unknown> | null)
     if (value?.ambiguous && Array.isArray(value.names) && value.names.length) return `Which one: ${(value.names as string[]).slice(0, 4).join(', or ')}?`;
     return `${String(value?.app ?? cmd.name)} is open.`;
   }
+  // C2: playing only when Music said it plays; otherwise its search was opened and she says she could not start it.
+  // T2: "Playing …" only when Music is playing what it found; found and not started is said as that, with Music's own
+  // word for the track when it gave one (its cloud status), and what he can do.
+  if (cmd.kind === 'play') {
+    // s9A (C3): the name LocAI Senses played or searched (the library's own spelling) is the one she says.
+    const named = typeof value?.name === 'string' && value.name.trim() ? value.name.trim() : cmd.what;
+    const app = MEDIA_NAME[cmd.app], title = typeof value?.title === 'string' && value.title ? value.title : named, by = typeof value?.artist === 'string' && value.artist ? ` by ${value.artist}` : '';
+    if (value?.played === true) return `Playing “${title}”${by} in ${app}.`;
+    if (value?.found === true) {
+      const status = typeof value.cloudStatus === 'string' ? value.cloudStatus.trim().toLowerCase() : '';
+      const reason = status && !PLAYABLE_STATUS.has(status) ? ` ${app} lists it as “${status}”; playing it in ${app} itself shows what it needs.` : '';
+      return `${app} found “${title}”${by}, but it didn't start playing.${reason}`;
+    }
+    // X1: out of time (a match not on this Mac, or the app not answering): said at once, with its search opened.
+    if (value?.searched === true && value.timedOut === true) return `I couldn't start “${named}” myself in time, so I opened ${app}'s search for it.`;
+    return value?.searched === true ? `I couldn't start “${named}” myself, so I opened ${app}'s search for it.` : `I couldn't start “${named}” in ${app}.`;
+  }
+  // C3: what she opened, and in which browser (she does not read the page back).
+  if (cmd.kind === 'browser') {
+    const t = browserTarget(cmd), where = typeof value?.browser === 'string' && value.browser ? value.browser : cmd.browser ?? 'your browser';
+    if ('refused' in t) return t.refused;
+    return `${cmd.action === 'search' ? `Searched ${t.what}` : `Opened ${t.what}`} in ${where}.${t.note ? ` ${t.note}` : ''}`;
+  }
   const app = MEDIA_NAME[cmd.app];
+  if (cmd.action === 'play' && value?.done === false) return value.timedOut === true ? `${app} didn't answer in time, so it didn't start playing.` : `${app} didn't start playing.`;   // T2, X1
   return cmd.action === 'play' ? `Playing in ${app}.` : cmd.action === 'pause' ? `Paused ${app}.` : cmd.action === 'next' ? `Next one in ${app}.` : `Back one in ${app}.`;
 }
 
@@ -83,22 +189,30 @@ const pending = new Map<string, { cmd: ActCommand; rest: MacCommand[]; expiresAt
 export const pendingMacCommand = (sessionId: string | undefined, now = Date.now()) => { const p = pending.get(sessionId ?? ''); return p && p.expiresAt > now ? p.cmd : null; };
 export function resetMacCommandsForTests(): void { pending.clear(); }
 
-export interface MacCommandDeps { dispatch?: typeof dispatchCapability; snapshot?: typeof dispatchSnapshot; now?: () => number; askShortcut?: typeof askOrRunShortcut }
+export interface MacCommandDeps { dispatch?: typeof dispatchCapability; snapshot?: typeof dispatchSnapshot; now?: () => number; askShortcut?: typeof askOrRunShortcut;
+  /** C5: an event or a reminder from his words (senses/calendarIntent.ts, senses/reminderCreate.ts). */ addEvent?: typeof addEventFromWords; addReminder?: typeof addReminderFromWords;
+  /** v6.8.8.8 s9 (H2): typing in an app (hands/appHands.ts typeInApp). */ typeIn?: typeof typeInApp;
+  /** v6.8.8.8 s10 (H1, H5): pressing in an app (hands/appHands.ts pressInApp), and the one card of a turn's steps. */ pressIn?: typeof pressInApp; review?: typeof requestToolApproval }
+/** s10 (H5): what a step knows of the chain it is in: an app opened earlier in it (no pre-card target, the bounded wait), his
+ *  one yes on the steps card, and the step after it. */
+interface Chain { afterOpen: boolean; approved: boolean; next: MacCommand | null }
 type Step = { cmd: MacCommand; line: string; outcome: string };
 /** LocAI's own marked line (never given to a model as hers or his), for one command or two in his order. */
 function say(context: TaiResponderContext, line: string, steps: readonly Step[], by: RequestedBy, notRun: MacCommand | null = null): string {
   const [first, then] = steps;
   const via = by === 'owner-intent' ? 'read on this Mac' : "the deep brain's tool";
   context.onRoute?.({ answeredBy: 'none', host: { kind: 'status', whole: true }, macCommand: { kind: first!.cmd.kind, outcome: first!.outcome, by: by === 'owner-intent' ? 'command-read' : 'deep-brain',
-      ...(then ? { then: { kind: then.cmd.kind, outcome: then.outcome } } : {}), ...(notRun ? { notRun: notRun.kind } : {}) },
-    reason: steps.length > 1 ? `Two Mac commands (${first!.cmd.kind}, then ${then!.cmd.kind}), ${via}: LocAI ran each through the dispatcher in his order and said what happened.`
+      ...(then ? { then: { kind: then.cmd.kind, outcome: then.outcome } } : {}), ...(notRun ? { notRun: notRun.kind } : {}),
+      // v6.8.8.8 s4 (X1): each step with its details and its own line: the next deep turn is given it as her earlier call.
+      steps: steps.map(s => ({ cmd: s.cmd, line: s.line.slice(0, 300), outcome: s.outcome })) },
+    reason: steps.length > 1 ? `${steps.length} Mac commands (${steps.map(x => x.cmd.kind).join(', then ')}), ${via}: LocAI ran each through the dispatcher in his order and said what happened.`
       : `A Mac command (${first!.cmd.kind}), ${via}: LocAI ran it through the dispatcher and said what happened.${notRun ? ` The next one (${notRun.kind}) was not run.` : ''}` } as TaiTurnRoute);
   context.onText?.(line);
   return line;
 }
 
 /** One command: run it, or say it asks first when its pill says so (`outcome: 'asked'`). Its line is returned, not said. */
-async function step(cmd: MacCommand, context: TaiResponderContext, by: RequestedBy, deps: MacCommandDeps, confirmation?: string): Promise<Step> {
+async function step(cmd: MacCommand, context: TaiResponderContext, by: RequestedBy, deps: MacCommandDeps, confirmation?: string, chain: Chain = { afterOpen: false, approved: false, next: null }): Promise<Step> {
   if (cmd.kind === 'shortcut') {
     // F8: one he lets run freely runs now; any other asks on its own Ask-first path.
     const r = await (deps.askShortcut ?? askOrRunShortcut)(cmd.name, cmd.input ?? null, context);
@@ -106,7 +220,29 @@ async function step(cmd: MacCommand, context: TaiResponderContext, by: Requested
   }
   // C1: how long is left: a read of LocAI's own timers, said at once.
   if (cmd.kind === 'time_left') { await readTimers().catch(() => null); return { cmd, line: leftLine(timersNow(), (deps.now ?? Date.now)()), outcome: 'done' }; }
+  /* v6.8.8.8 s3 (C5): an event or a reminder: the exact draft from his words, through its own review card (its pill stays
+     as it is); done only when it was written. */
+  if (cmd.kind === 'add_event' || cmd.kind === 'add_reminder') {
+    const r = await (cmd.kind === 'add_event' ? (deps.addEvent ?? addEventFromWords) : (deps.addReminder ?? addReminderFromWords))(cmd.said, context);
+    return { cmd, line: r.text, outcome: r.made ? 'done' : 'not-done' };
+  }
+  /* v6.8.8.8 s9 (H2): typing in an app: its own consent (hands-acts.mjs: his pill "Typing in your apps", a card with exactly
+     the text and the app when it asks first), its own lease in LocAI Senses, and the field read back (hands/appHands.ts). */
+  /* v6.8.8.8 s9A (B6): typing right after she opened the app in the same sentence waits, bounded, for its window and text
+     area (hands/appHands.ts `afterOpen`). */
+  /* s10 (H5): `afterOpen` holds for every step after a done open_app in the same chain (not only the next one), and his one
+     yes on the steps card stands for the step's own card (a send or a delete keeps its own). */
+  const ids = { turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal, ...(chain.afterOpen ? { afterOpen: true } : {}), ...(chain.approved ? { approved: true } : {}) };
+  if (cmd.kind === 'type_text') { const r = await (deps.typeIn ?? typeInApp)(cmd.app, cmd.text, ids); return { cmd, line: r.line, outcome: r.outcome === 'done' ? 'done' : r.outcome === 'uncertain' ? 'uncertain' : 'not-done' }; }
+  // s10 (H1, H2): a button or a menu item pressed by name; typing after it waits (bounded) for the new text area.
+  if (cmd.kind === 'press') { const r = await (deps.pressIn ?? pressInApp)(cmd.app, cmd.control, { ...ids, ...(chain.next?.kind === 'type_text' ? { thenType: true } : {}) }); return { cmd, line: r.line, outcome: r.outcome === 'done' ? 'done' : r.outcome === 'uncertain' ? 'uncertain' : 'not-done' }; }
+  // H1: a window is read for the deep brain to answer from (turn/deepTools.ts); it is never run as a command here.
+  if (cmd.kind === 'read_window') return { cmd, line: '', outcome: 'not-run' };
   const call = commandCall(cmd);
+  // C3: an address she may not open is said, and nothing is sent.
+  if (call.refused) return { cmd, line: `${call.what} didn't happen: ${call.refused.replace(/\.$/, '')}.`, outcome: 'refused' };
+  // s10 (H5): his yes on the steps card is his yes to this step (it was shown there, exactly).
+  if (!confirmation && chain.approved) confirmation = confirmCapabilityRun(call.id, call.args);
   if (!confirmation) {
     const c = (await (deps.snapshot ?? dispatchSnapshot)(call.id).catch(() => null))?.entries.find(e => e.id === call.id);
     if (c && c.readiness === 'ready' && c.enabled && policyNeedsAsk(c.approval.policy)) return { cmd, line: `${call.asked} Say yes, or no.`, outcome: 'asked' };
@@ -114,9 +250,13 @@ async function step(cmd: MacCommand, context: TaiResponderContext, by: Requested
   const run = await (deps.dispatch ?? dispatchCapability)<Record<string, unknown>>({ id: call.id, args: call.args, requestedBy: by, turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal, why: call.what,
     ...(confirmation ? { confirmation } : {}) });
   if (context.signal?.aborted) throw new DOMException('Stopped', 'AbortError');
-  if (run.status === 'ran') return { cmd, line: doneLine(cmd, run.result?.value ?? null), outcome: 'done' };
+  // T2: it ran, and it is done only when what he asked for happened (a play that did not start is not done).
+  if (run.status === 'ran') return { cmd, line: doneLine(cmd, run.result?.value ?? null), outcome: notStarted(cmd, run.result?.value ?? null) ? 'not-done' : 'done' };
   const why = run.status === 'failed' ? String((run.error as Error | undefined)?.message ?? run.reason) : run.reason;
-  return { cmd, line: `${call.what} didn't happen: ${why.replace(/\.$/, '')}.`, outcome: run.status };
+  /* v6.8.8.8 s4 (R4): nothing by that name on this Mac (LocAI Senses' `not-found`: no app, no browser by the name the
+     read gave) is a lack of a match, not a refusal: `no-match`, so the read's turn can go on to the deep brain. */
+  const noMatch = run.status === 'failed' && (run.error as { code?: unknown } | undefined)?.code === 'not-found';
+  return { cmd, line: `${call.what} didn't happen: ${why.replace(/\.$/, '')}.`, outcome: noMatch ? 'no-match' : run.status };
 }
 
 /** v6.8.8.7 s5 (F6): up to two commands, in his order, each through the dispatcher with its own pill, said in one marked
@@ -124,21 +264,69 @@ async function step(cmd: MacCommand, context: TaiResponderContext, by: Requested
  *  not happen stops the rest (the next is recorded as not run). `confirmation` is his yes to the first. Never throws but
  *  for Stop. */
 export async function runMacCommands(cmds: readonly MacCommand[], context: TaiResponderContext, by: RequestedBy = 'owner-intent', deps: MacCommandDeps = {}, confirmation?: string): Promise<string> {
-  const list = cmds.slice(0, 2), steps: Step[] = [], now = deps.now ?? Date.now;
-  let notRun: MacCommand | null = null;
+  const { steps, notRun } = await runSteps(cmds, context, by, deps, confirmation);
+  return say(context, steps.map(x => x.line).join(' '), steps, by, notRun);
+}
+/* v6.8.8.8 s4 (R4). Cause (Ty's 12-11: "Open Chrome and Google Projectors." read as open_app "Chrome and Google Projectors";
+   "There is no app named …" and the turn ended there): a command the on-device read named that LocAI cannot carry out for
+   lack of a match ended the turn with LocAI's line. Now, in the one place the read's commands are run, such a command is
+   not said: what ran before it is said as ever, and the turn goes on to the deep brain, told what was tried, whatever
+   candidate read it. */
+/** The read's commands: run, and said; or, when one could not be done for lack of a match, `tried` for the deep brain (and
+ *  what ran before it, already said, in `said`). Never throws but for Stop. */
+export async function runReadCommands(cmds: readonly MacCommand[], context: TaiResponderContext, deps: MacCommandDeps = {}): Promise<{ said: string; tried: string | null }> {
+  const { steps, notRun } = await runSteps(cmds, context, 'owner-intent', deps);
+  const miss = steps.find(s => s.outcome === 'no-match');
+  if (!miss) return { said: say(context, steps.map(x => x.line).join(' '), steps, 'owner-intent', notRun), tried: null };
+  const done = steps.filter(s => s !== miss);
+  const said = done.length ? say(context, done.map(x => x.line).join(' '), done, 'owner-intent', null) : '';
+  return { said, tried: `On this Mac, LocAI tried what ${PERSONA_RECORD.boss.name} asked and could not: ${miss.line} Nothing was done for it.${notRun ? ' The next thing he asked was not done either.' : ''} Do what he asked with your tools if you can; otherwise say what you need.` };
+}
+/** s10 (H5): a step as the steps card shows it: the act, its exact app, control or text. Pure. */
+export function stepShown(cmd: MacCommand): HandsStepShown {
+  if (cmd.kind === 'type_text') return { act: 'type', app: cmd.app, text: cmd.text };
+  if (cmd.kind === 'press') return { act: 'press', app: cmd.app, control: cmd.control };
+  if (cmd.kind === 'open_app') return { act: 'open', app: cmd.name };
+  const what = cmd.kind === 'shortcut' ? `Run ${cmd.name}` : cmd.kind === 'time_left' ? 'Say how long is left' : cmd.kind === 'add_event' ? 'Add an event (its own card)' : cmd.kind === 'add_reminder' ? 'Add a reminder (its own card)' : cmd.kind === 'read_window' ? 'Read the window' : commandCall(cmd).what;
+  return { act: 'other', app: null, what };
+}
+/** s10 (H5): whether a turn's steps are shown once on one card first: more than one step, at least one of them her hands in an
+ *  app (typing or pressing) whose pill is "Ask first". A send or a delete is not why: it keeps its own card. Pure but for the pills. */
+export function needsStepsCard(list: readonly MacCommand[], typing = typingChoice(), pressing = pressingChoice()): boolean {
+  if (list.length < 2) return false;
+  return list.some(c => (c.kind === 'type_text' && handsActConsent('type', typing) === 'ask') || (c.kind === 'press' && handsPressConsent(handsControlCategory(c.control), pressing) === 'ask'));
+}
+async function runSteps(cmds: readonly MacCommand[], context: TaiResponderContext, by: RequestedBy, deps: MacCommandDeps, confirmation?: string): Promise<{ steps: Step[]; notRun: MacCommand | null }> {
+  const list = cmds.slice(0, MAC_CHAIN_MAX), steps: Step[] = [], now = deps.now ?? Date.now;
+  let notRun: MacCommand | null = null, approved = false;
+  /* s10 (H5) [Ty, 12-13: each multi-step task shown once as its steps before starting]: on "Ask first", one card lists every
+     step in his order with its exact app, control or text; one Approve runs them in turn. */
+  if (!confirmation && needsStepsCard(list)) {
+    const args = { steps: list.map(stepShown) };
+    const s = AbortSignal.any([...(context.signal ? [context.signal] : []), AbortSignal.timeout(120_000)]);
+    const a = await (deps.review ?? requestToolApproval)({ name: HANDS_STEPS_REVIEW_TOOL, args, provider: 'tai-local', providerLabel: `${PERSONA_RECORD.writtenName} · ${list.length} steps on this Mac`, signal: s });
+    if (context.signal?.aborted) throw new DOMException('Stopped', 'AbortError');
+    if (!a.approved || JSON.stringify(a.args) !== JSON.stringify(args)) {
+      const line = s.aborted ? 'Nothing was done: no one approved the steps in time.' : "Okay, I didn't do any of it.";
+      return { steps: [{ cmd: list[0]!, line, outcome: 'declined' }], notRun: list[1] ?? null };
+    }
+    approved = true;
+  }
+  let opened = false;
   for (let i = 0; i < list.length; i++) {
-    const s = await step(list[i]!, context, by, deps, i === 0 ? confirmation : undefined);
-    steps.push(s);
     const next = list[i + 1] ?? null;
+    const s = await step(list[i]!, context, by, deps, i === 0 ? confirmation : undefined, { afterOpen: opened, approved, next });
+    steps.push(s);
+    if (s.cmd.kind === 'open_app' && s.outcome === 'done') opened = true;
     if (s.outcome === 'asked') {
       // A Mac ability waits for his yes with what follows it; a shortcut's question is its own (the rest is not run).
-      if (s.cmd.kind !== 'shortcut') pending.set(context.sessionId ?? '', { cmd: s.cmd as ActCommand, rest: next ? [next] : [], expiresAt: now() + 120_000 });
+      if (s.cmd.kind !== 'shortcut') pending.set(context.sessionId ?? '', { cmd: s.cmd as ActCommand, rest: list.slice(i + 1), expiresAt: now() + 120_000 });
       else notRun = next;
       break;
     }
     if (s.outcome !== 'done') { notRun = next; break; }
   }
-  return say(context, steps.map(x => x.line).join(' '), steps, by, notRun);
+  return { steps, notRun };
 }
 /** Run one Mac command, or ask first when its pill says so; returns LocAI's line (already said). Never throws but for Stop. */
 export const runMacCommand = (cmd: MacCommand, context: TaiResponderContext, by: RequestedBy = 'owner-intent', deps: MacCommandDeps = {}, confirmation?: string): Promise<string> =>
@@ -156,7 +344,7 @@ export function withMacCommands<T extends TaiResponder>(responder: T, deps: MacC
       if (ask.expiresAt > now()) {
         const call = commandCall(ask.cmd);
         if (confirmsRun(text)) return runMacCommands([ask.cmd, ...ask.rest], context, 'owner-intent', deps, confirmCapabilityRun(call.id, call.args));
-        if (declinesRun(text)) return say(context, `Okay, I won't.`, [{ cmd: ask.cmd, line: '', outcome: 'declined' }], 'owner-intent', ask.rest[0] ?? null);
+        if (declinesRun(text)) return say(context, `Okay, I won't.`, [{ cmd: ask.cmd, line: `Okay, I won't.`, outcome: 'declined' }], 'owner-intent', ask.rest[0] ?? null);
       }
     }
     return responder.respond(text, context);

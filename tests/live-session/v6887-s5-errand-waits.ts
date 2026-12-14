@@ -30,6 +30,10 @@ import { REPLAY_SCRIPT } from '../../src/utils/tai/telemetry/speedScript';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import type { TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+// v6.8.8.8 s3 (A0): the private cloud is live on deep brain first with its tools, so this test (about the on-device decision and the
+// split arrangement, with the deep brain's tools off) holds that arrangement, the replay's "On-device decision first".
+const SPLIT = { arrangement: 'split' as const, deepTools: false };
+setArrangementForRun(SPLIT);
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const NOW = new Date(2026, 11, 6, 12).getTime(), T0 = 1_700_000_000_000;
@@ -136,13 +140,13 @@ await provesAsync({ ...C, id: 'v6887.s5.f4.under_deep_brain_first_the_question_a
       const seat = createDeepSeat({ pcc, qwen: other, apple: other, setting: () => 'pcc', fallback: () => 'ask', limit: async () => null, cloudAllowed: () => true, offer: () => {}, tools: () => true, runTool: (async () => 'x') as never, ...(toolList ? { toolList } : {}) } as never);
       return seat.respond('Why is my mix muddy?', { onText: () => {}, onRoute: () => {}, signal: new AbortController().signal, ...c } as unknown as TaiResponderContext).then(() => got[0]!);
     };
-    const FIVE = TURN_TOOLS.map(t => t.function.name);
+    const FIVE = [...TURN_TOOLS.map(t => t.function.name), 'calculate'];   // v6.8.8.8 s1 D3: the five and calculate
     assert.deepEqual(await seatTools({}), FIVE, 'no question: the five'); assert.deepEqual(await seatTools({ errandQuestion: 'Which day do you leave?' }), [...FIVE, 'answer_errand'], 'a question waits: the five and answer_errand');
     const host = (c?: TaiResponderContext) => turnToolsNow({ errandQuestion: c?.errandQuestion });
     assert.ok((await seatTools({ errandQuestion: 'Which day do you leave?' }, host)).includes('answer_errand')); assert.ok(!(await seatTools({}, host)).includes('answer_errand'));
     const tool = errandAnswerTool('Which day do you leave?')!; assert.equal(tool.function.name, 'answer_errand'); assert.ok(tool.function.description.includes('Which day do you leave?'), 'the question is in it as data'); assert.deepEqual([...tool.function.parameters.required], []);
     assert.equal(errandAnswerTool(null), null); assert.equal(errandAnswerTool('  '), null);
-  } finally { setArrangementForRun(null); }
+  } finally { setArrangementForRun(SPLIT); }
 });
 
 await provesAsync({ ...C, id: 'v6887.s5.f4.runDeepTool_answer_errand_revises_the_errand_and_falls_back_to_the_seat_when_it_cannot', sourceRef: 'turn/deepTools.ts runDeepTool case answer_errand (deps.reviseErrand)' }, async () => {

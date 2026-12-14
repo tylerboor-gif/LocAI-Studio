@@ -5,6 +5,7 @@
 // `refused` covers the owner declining (`by: owner`) and a rule refusing (`by: policy`); `unknown` means it ran but LocAI
 // could not confirm the result (or the result could not be checked yet). Kept per turn for the turn's chip, the remote
 // page and the Ask TIA reply; bounded; no arguments or data (titles only).
+import { UNCONFIRMED_WORDS } from '../../../../scripts/tai-native/turn-done.mjs';
 export type TaiActionState = 'proposed' | 'awaiting-approval' | 'authorized' | 'executing' | 'verified' | 'refused' | 'failed' | 'unknown';
 export interface TaiActionRecord { turnId: string; capabilityId: string; title: string; state: TaiActionState; by?: 'owner' | 'policy' | 'no answer' | 'unattended'; detail?: string; activityId?: string; at: number }
 export const ACTION_STATE_LABEL: Record<TaiActionState, string> = {
@@ -33,7 +34,7 @@ export function setActionState(r: Omit<TaiActionRecord, 'at'> & { at?: number })
 export function actionSentence(a: TaiActionRecord): string {
   switch (a.state) {
     case 'verified': return `${a.title}: done, and LocAI checked it.`;
-    case 'unknown': return `${a.title}: it ran, but LocAI hasn’t confirmed the result${a.detail ? ` (${a.detail})` : ''}.`;
+    case 'unknown': return `${a.title}: ${UNCONFIRMED_WORDS}${a.detail ? ` (${a.detail})` : ''}.`;   // v6.8.8.8 s3 (A2): the words the replay's judge reads
     case 'refused': return a.by === 'owner' ? `${a.title}: not done; you declined.` : a.by === 'no answer' ? `${a.title}: not done; no one approved it in time.` : `${a.title}: not done${a.detail ? `: ${a.detail}` : '.'}`;
     case 'failed': return `${a.title}: failed${a.detail ? `: ${a.detail}` : '.'}`;
     case 'awaiting-approval': return `${a.title}: waiting for your approval.`;

@@ -1,6 +1,6 @@
 // v6.8.8.7 session 4, Gate C (C1, C2's words, C3, C5): the countdown. Real standing/timers.ts (the page's side), the real launcher
 // service and timer store (scripts/tai-standing, in a temp folder) behind a stand-in transport, the real live.ts speakUp and
-// startStanding, the real dispatcher with mac/commands.ts, the real command read (commandOf) and deepTools. A stand-in
+// startStanding, the real dispatcher with mac/commands.ts, the real command read (toolOutcome, commandOfReading) and deepTools. A stand-in
 // LocAI Senses records the notifications it is asked to schedule and withdraw; the speech host is a stand-in. Every time is
 // an offset from the moment a test starts or a made-up fixed morning; a timer that rings is planted to end a few tens of
 // milliseconds ahead (nothing reads today's date). $0, no Mac, no model.
@@ -31,8 +31,8 @@ import type { ResolverInputs } from '../../src/utils/tai/capabilities/resolve';
 import { CLOUD_PREF_DEFAULTS } from '../../src/utils/tai/cloudPrefs';
 import { loadShortcutPrefs, resetShortcutPrefsForTests } from '../../src/utils/tai/shortcutPrefs';
 import { runMacCommand, commandCall, doneLine as macDoneLine, resetMacCommandsForTests, TIMER_SET_CAPABILITY, TIMER_CANCEL_CAPABILITY, type MacCommand } from '../../src/utils/tai/mac/commands';
-import { timerMinutes, timerLabel, TIMER_MIN_MINUTES, TIMER_MAX_MINUTES } from '../../src/utils/tai/mac/macCommand';
-import { COMMAND_KINDS, commandFields, commandOf } from '../../src/utils/tai/router/commandRead';
+import { timerLength, timerLabel, TIMER_MIN_MS, TIMER_MAX_MS } from '../../src/utils/tai/mac/macCommand';
+import { READ_KINDS, commandTools, toolOutcome, commandOfReading } from '../../src/utils/tai/router/commandRead';
 import { macCommandOf, runDeepTool, type DeepToolCall } from '../../src/utils/tai/turn/deepTools';
 import { TIMER_TOOLS, TOOL_ACT, turnToolsNow, TURN_TOOLS, MAC_TOOLS } from '../../src/utils/tai/turn/tools';
 import { MAX_TOOLS, MAX_TOOLS_CHARS } from '../../scripts/locai-pcc-service.mjs';
@@ -268,7 +268,7 @@ await provesAsync({ ...C, id: ID('the_standing_layer_rings_his_timers_with_a_chi
 /* ── C1: the commands (the on-device read and the deep brain's tools, one runner) ── */
 const inputs = (): ResolverInputs => ({ asOf: T_FIXED, native: { apps: { senses: { state: 'ready', modules: [] } } } as never, consent: { capabilities: [] } as never, shortcuts: loadShortcutPrefs(), cloud: { ...CLOUD_PREF_DEFAULTS }, reserved: {}, navigator: true });
 const ctx = (sessionId = 's-1') => { const routes: Array<Record<string, any>> = [], said: string[] = []; const c = { turnIndex: 1, currentTurnId: 't-1', sessionId, onRoute: (r: Record<string, any>) => { routes.push(r); }, onText: (t: string) => { said.push(t); } } as unknown as TaiResponderContext; return { c, routes, said }; };
-const SET = (minutes: number, label: string | null = null): MacCommand => ({ kind: 'set_timer', minutes, label });
+const SET = (minutes: number, label: string | null = null): MacCommand => ({ kind: 'set_timer', ms: Math.round(minutes * 60_000), amount: minutes, unit: 'minutes', label });   // v6.8.8.8 s3 (C1): one length, in the unit he said
 
 proves({ ...C, id: ID('two_declared_abilities_for_the_timer_are_free_to_run_and_change_nothing_outside_locai'), sourceRef: 'capabilities/declared.ts timer.set, timer.cancel' }, () => {
   for (const id of [TIMER_SET_CAPABILITY, TIMER_CANCEL_CAPABILITY]) {
@@ -276,21 +276,21 @@ proves({ ...C, id: ID('two_declared_abilities_for_the_timer_are_free_to_run_and_
     assert.equal(d.effect, 'configure', 'LocAI\'s own: nothing outside it changes'); assert.equal(d.egress, null); assert.equal(d.residency, 'this-mac'); assert.deepEqual(d.cost, { basis: 'free' }); assert.equal(d.modelCallable, false); assert.deepEqual(d.consentFrom, { kind: 'none-needed' }); assert.deepEqual(d.readinessFrom, { kind: 'always' });
   }
   const set = DECLARED_CAPABILITIES.find(x => x.id === TIMER_SET_CAPABILITY)!;
-  assert.deepEqual((set.inputs as { fields: Array<{ name: string; required: boolean }> }).fields.map(f => [f.name, f.required]), [['minutes', true], ['label', false]]);
+  assert.deepEqual((set.inputs as { fields: Array<{ name: string; required: boolean }> }).fields.map(f => [f.name, f.required]), [['seconds', true], ['label', false]], 'v6.8.8.8 s3 (C1): the executor takes seconds (was minutes)');
 });
 
 await provesAsync({ ...C, id: ID('set_timer_runs_through_the_dispatcher_and_says_locais_own_line_and_the_timer_is_kept'), sourceRef: 'mac/commands.ts runMacCommand (timer.set executor), commandCall, doneLine' }, async () => {
   const w = world(); setDispatchInputsForTests(inputs);
   try {
     const a = ctx(), line = await runMacCommand(SET(10, 'tea'), a.c, 'owner-intent');
-    assert.equal(line, 'Tea timer set for 10 minutes.'); assert.deepEqual(a.said, [line], 'LocAI says it, once'); assert.deepEqual(a.routes.map(r => r.macCommand), [{ kind: 'set_timer', outcome: 'done', by: 'command-read' }]); assert.equal(a.routes[0]!.answeredBy, 'none');
+    assert.equal(line, 'Tea timer set for 10 minutes.'); assert.deepEqual(a.said, [line], 'LocAI says it, once'); assert.deepEqual(a.routes.map(r => bare(r.macCommand)), [{ kind: 'set_timer', outcome: 'done', by: 'command-read' }]); assert.equal(a.routes[0]!.answeredBy, 'none');
     assert.equal(w.stored().length, 1); assert.equal(w.stored()[0]!.label, 'tea'); assert.equal(w.stored()[0]!.endsAt - w.stored()[0]!.setAt, 600_000); assert.deepEqual(timersNow().map(t => t.label), ['tea']);
-    assert.equal(await runMacCommand(SET(1.5), ctx().c, 'conductor'), 'Timer set for 1 minute 30 seconds.', 'no label: "Timer"; a minute and a half is 90 seconds');
+    assert.equal(await runMacCommand(SET(1.5), ctx().c, 'conductor'), 'Timer set for 1.5 minutes.', 'no label: "Timer"; said in the unit he used (v6.8.8.8 s3 C1; was "1 minute 30 seconds")');
     assert.deepEqual(w.stored().map(t => t.endsAt - t.setAt).sort((x, y) => x - y), [90_000, 600_000]);
     for (let i = 0; i < 3; i++) await runMacCommand(SET(20 + i), ctx().c); const full = ctx(); const refused = await runMacCommand(SET(30, 'sixth'), full.c);
     assert.match(refused, /^Set a sixth timer for 30 minutes didn't happen: .*Five timers are already running/, 'a refusal is said, never claimed as done'); assert.equal(w.stored().length, 5); assert.equal(full.routes[0]!.macCommand.outcome, 'failed');
-    assert.deepEqual(commandCall(SET(10, 'tea')), { id: TIMER_SET_CAPABILITY, args: { minutes: 10, label: 'tea' }, asked: 'Set a timer for 10 minutes?', what: 'Set a tea timer for 10 minutes' });
-    assert.deepEqual(commandCall(SET(0.5)).args, { minutes: 0.5 }, 'no label: no label argument');
+    assert.deepEqual(commandCall(SET(10, 'tea')), { id: TIMER_SET_CAPABILITY, args: { seconds: 600, label: 'tea' }, asked: 'Set a tea timer for 10 minutes?', what: 'Set a tea timer for 10 minutes' });
+    assert.deepEqual(commandCall(SET(0.5)).args, { seconds: 30 }, 'no label: no label argument');
   } finally { off(); }
 });
 
@@ -315,37 +315,42 @@ await provesAsync({ ...C, id: ID('time_left_is_read_from_the_launcher_and_said_a
     assert.equal(await runMacCommand({ kind: 'time_left' }, ctx().c), 'No timer is running.');
     const t = w.plant('tea', 270_000, 600_000); const a = ctx(); const now = t.endsAt - 270_000;
     assert.equal(await runMacCommand({ kind: 'time_left' }, a.c, 'owner-intent', { now: () => now }), '4 minutes 30 seconds left on the tea timer.', 'the timer is read from the launcher, not remembered');
-    assert.deepEqual(a.routes.map(r => r.macCommand), [{ kind: 'time_left', outcome: 'done', by: 'command-read' }]); assert.ok(w.routes.includes('GET timers'));
+    assert.deepEqual(a.routes.map(r => bare(r.macCommand)), [{ kind: 'time_left', outcome: 'done', by: 'command-read' }]); assert.ok(w.routes.includes('GET timers'));
     const { dispatchLog } = await import('../../src/utils/tai/capabilities/dispatch'); assert.equal(dispatchLog().filter(e => /timer/.test(e.id)).length, 0, 'a read of LocAI\'s own list goes through no capability and asks no one');
   } finally { off(); }
 });
 
-proves({ ...C, id: ID('the_command_read_names_the_three_timer_commands_and_refuses_what_cannot_be_one'), sourceRef: 'router/commandRead.ts COMMAND_KINDS, commandFields, commandOf; mac/macCommand.ts timerMinutes, timerLabel' }, () => {
-  for (const k of ['set_timer', 'cancel_timer', 'time_left']) assert.ok((COMMAND_KINDS as readonly string[]).includes(k), `${k} is a kind the read can name`);
-  const f = commandFields(), by = (n: string) => f.find(x => x.name === n)! as { kind: string; description: string };
-  assert.equal(by('minutes').kind, 'string', 'asked as a string: Senses takes no number field (v6.8.8.7 s5 F2; was a number)'); assert.equal(by('timer_label').kind, 'string'); assert.match(by('minutes').description, /a minute and a half is 1\.5/);
-  assert.deepEqual(commandOf({ command: 'set_timer', minutes: 10, timer_label: 'tea' }, []), { kind: 'set_timer', minutes: 10, label: 'tea' });
-  assert.deepEqual(commandOf({ command: 'set_timer', minutes: 1.5, timer_label: '' }), { kind: 'set_timer', minutes: 1.5, label: null }, 'no label is null');
-  assert.deepEqual(commandOf({ command: 'set_timer', minutes: '25', timer_label: 'Pasta Timer' }), { kind: 'set_timer', minutes: 25, label: 'Pasta' }, 'a number as text works; the word "timer" is not part of the label');
-  for (const minutes of [0, -5, 'soon', null, undefined, 1441, Infinity, NaN, 0.05]) assert.equal(commandOf({ command: 'set_timer', minutes }), null, `${String(minutes)} minutes is no timer`);
-  assert.deepEqual(commandOf({ command: 'cancel_timer', timer_label: 'tea' }), { kind: 'cancel_timer', label: 'tea' }); assert.deepEqual(commandOf({ command: 'cancel_timer' }), { kind: 'cancel_timer', label: null }); assert.deepEqual(commandOf({ command: 'time_left' }), { kind: 'time_left' });
-  assert.equal(timerMinutes(TIMER_MIN_MINUTES), TIMER_MIN_MINUTES, 'five seconds is the least'); assert.equal(timerMinutes(TIMER_MIN_MINUTES - 0.001), null); assert.equal(timerMinutes(TIMER_MAX_MINUTES), 1440, 'a day is the most'); assert.equal(timerMinutes(TIMER_MAX_MINUTES + 1), null);
+proves({ ...C, id: ID('the_command_read_names_the_three_timer_commands_and_refuses_what_cannot_be_one'), sourceRef: 'router/commandRead.ts READ_KINDS, commandTools (timer), toolOutcome, commandOfReading (v6.8.8.8 s7: the timer tool); mac/macCommand.ts timerLength, timerLabel' }, () => {
+  assert.ok((READ_KINDS as readonly string[]).includes('timer'), 'timer is a kind the read can name');
+  const q = commandTools({}).find(t => t.name === 'timer')!, by = (n: string) => q.fields.find(x => x.name === n)! as { kind: string; description: string; choices?: string[] };
+  assert.equal(q.fields.length, 4, 'a timer\'s tool has four fields'); assert.deepEqual(by('action').choices, ['set', 'cancel', 'time_left']); assert.deepEqual(by('unit').choices, ['seconds', 'minutes', 'hours']);
+  assert.equal(by('amount').kind, 'string', 'asked as a string: Senses takes no number field (v6.8.8.7 s5 F2; was a number)'); assert.equal(by('label').kind, 'string'); assert.match(by('amount').description, /a minute and a half is 1\.5/);
+  const cmd = (v: Record<string, unknown>) => { const r = toolOutcome('timer', v, {}).reading; return r ? commandOfReading(r) : null; };
+  assert.deepEqual(cmd({ action: 'set', amount: '10', unit: 'minutes', label: 'tea' }), { kind: 'set_timer', ms: 600_000, amount: 10, unit: 'minutes', label: 'tea' });
+  assert.deepEqual(cmd({ action: 'set', amount: '1.5', unit: 'minutes', label: '' }), { kind: 'set_timer', ms: 90_000, amount: 1.5, unit: 'minutes', label: null }, 'no label is null');
+  assert.deepEqual(cmd({ action: 'set', amount: '25', unit: 'minutes', label: 'Pasta Timer' }), { kind: 'set_timer', ms: 1_500_000, amount: 25, unit: 'minutes', label: 'Pasta' }, 'a number as text works; the word "timer" is not part of the label');
+  assert.deepEqual(cmd({ action: 'set', amount: '30', unit: 'seconds' }), { kind: 'set_timer', ms: 30_000, amount: 30, unit: 'seconds', label: null }, 'v6.8.8.8 R2/C1: the unit he said is kept: 30 seconds, not 30 minutes');
+  assert.deepEqual(cmd({ action: 'set', amount: '2', unit: 'hours' }), { kind: 'set_timer', ms: 7_200_000, amount: 2, unit: 'hours', label: null }); assert.deepEqual(cmd({ action: 'set', amount: '5' }), { kind: 'set_timer', ms: 300_000, amount: 5, unit: 'minutes', label: null }, 'no unit: minutes');
+  for (const amount of [0, -5, 'soon', null, undefined, 1441, Infinity, NaN, 0.05, '']) assert.equal(cmd({ action: 'set', amount, unit: 'minutes' }), null, `${String(amount)} minutes is no timer`);
+  assert.equal(cmd({ action: 'set', amount: '2', unit: 'seconds' }), null, 'two seconds is under the least'); assert.equal(cmd({ action: 'set', amount: '25', unit: 'hours' }), null, 'over a day');
+  assert.deepEqual(cmd({ action: 'cancel', label: 'tea' }), { kind: 'cancel_timer', label: 'tea' }); assert.deepEqual(cmd({ action: 'cancel' }), { kind: 'cancel_timer', label: null }); assert.deepEqual(cmd({ action: 'time_left' }), { kind: 'time_left' });
+  assert.equal(timerLength(TIMER_MIN_MS / 1000, 'seconds')?.ms, 5000, 'five seconds is the least'); assert.equal(timerLength(TIMER_MIN_MS / 1000 - 0.001, 'seconds'), null); assert.equal(timerLength(TIMER_MAX_MS / 60_000, 'minutes')?.ms, 86_400_000, 'a day is the most'); assert.equal(timerLength(TIMER_MAX_MS / 60_000 + 1, 'minutes'), null);
   // v6.8.8.7 s5 (F2): the first decimal number of the text is the minutes ("1.5", "10 minutes", ".5"); no number, none.
-  for (const [said, want] of [['1.5', 1.5], ['10 minutes', 10], [' 25 ', 25], ['.5', 0.5], ['0.25', 0.25], ['5 to 10 minutes', 5], ['12min', 12], ['1440', 1440]] as const) assert.equal(timerMinutes(said), want, `"${said}" is ${want} minutes`);
-  for (const said of ['', '  ', 'soon', 'a few', '-5', '0', '0.01', '1441', '1441 minutes', 'minutes 10', '...']) assert.equal(timerMinutes(said), null, `"${said}" is no timer`);
-  assert.deepEqual(commandOf({ command: 'set_timer', minutes: '1.5', timer_label: '' }), { kind: 'set_timer', minutes: 1.5, label: null }, 'the read\'s own string, parsed by LocAI'); assert.deepEqual(commandOf({ command: 'set_timer', minutes: '10 minutes', timer_label: 'tea' }), { kind: 'set_timer', minutes: 10, label: 'tea' });
-  assert.equal(commandOf({ command: 'set_timer', minutes: '', timer_label: 'tea' }), null, 'the empty string the read gives for no time is no timer');
+  for (const [said, want] of [['1.5', 1.5], ['10 minutes', 10], [' 25 ', 25], ['.5', 0.5], ['0.25', 0.25], ['5 to 10 minutes', 5], ['12min', 12], ['1440', 1440]] as const) assert.equal(timerLength(said, 'minutes')?.amount, want, `"${said}" is ${want} minutes`);
+  for (const said of ['', '  ', 'soon', 'a few', '-5', '0', '0.01', '1441', '1441 minutes', 'minutes 10', '...']) assert.equal(timerLength(said, 'minutes'), null, `"${said}" is no timer`);
+  assert.deepEqual(cmd({ action: 'set', amount: '10 minutes', unit: 'minutes', label: 'tea' }), { kind: 'set_timer', ms: 600_000, amount: 10, unit: 'minutes', label: 'tea' }, 'the read\'s own string, parsed by LocAI');
   assert.equal(timerLabel('x'.repeat(60))!.length, 40); assert.equal(timerLabel('   '), null); assert.equal(timerLabel(7), null); assert.equal(timerLabel('  Tea\n timer '), 'Tea');
 });
 
 proves({ ...C, id: ID('the_deep_brains_timer_tools_are_a_shortcut_list_inside_the_launchers_bound_and_each_is_a_command'), sourceRef: 'turn/tools.ts TIMER_TOOLS, turnToolsNow, TOOL_ACT; turn/deepTools.ts macCommandOf' }, () => {
   assert.deepEqual(TIMER_TOOLS.map(t => t.function.name), ['set_timer', 'cancel_timer', 'time_left']);
-  assert.deepEqual(TIMER_TOOLS.map(t => [...t.function.parameters.required]), [['minutes'], [], []], 'only the minutes are required; a label is only when he said');
+  assert.deepEqual(TIMER_TOOLS.map(t => [...t.function.parameters.required]), [['amount', 'unit'], [], []], 'only the length is required (v6.8.8.8 s3 C1: an amount and its unit); a label is only when he said');
   const list = turnToolsNow({ shortcuts: [{ name: 'Morning Mode', approval: 'ask' }] }), json = JSON.stringify(list);
-  assert.equal(list.length, TURN_TOOLS.length + MAC_TOOLS.length + TIMER_TOOLS.length + 1, '11 tools with a shortcut list'); assert.equal(list.length, 11); assert.ok(list.length <= MAX_TOOLS, 'no more than the launcher passes on'); assert.ok(json.length <= MAX_TOOLS_CHARS, `${json.length} characters`);
+  assert.equal(list.length, TURN_TOOLS.length + 1 + MAC_TOOLS.length + TIMER_TOOLS.length + 3 + 1, '18 tools with a shortcut list (the five, calculate, her Mac commands now with the browser, an event and a reminder, the timer\'s three, v6.8.8.8 s3 Gate C; read_window and type_in_app, s9 Gates H1 and H2; press_in_app, s10 Gate H1)'); assert.equal(list.length, 18); assert.ok(list.length <= MAX_TOOLS, 'no more than the launcher passes on'); assert.ok(json.length <= MAX_TOOLS_CHARS, `${json.length} characters`);
   for (const t of ['set_timer', 'cancel_timer', 'time_left']) assert.equal(TOOL_ACT[t], 'command');
-  assert.deepEqual(macCommandOf('set_timer', { minutes: 10, label: 'tea timer' }), { kind: 'set_timer', minutes: 10, label: 'tea' }); assert.deepEqual(macCommandOf('set_timer', { minutes: '5' }), { kind: 'set_timer', minutes: 5, label: null });
-  for (const bad of [{}, { minutes: 0 }, { minutes: 3000 }, { minutes: 'a while' }]) assert.equal(macCommandOf('set_timer', bad), null, JSON.stringify(bad));
+  assert.deepEqual(macCommandOf('set_timer', { amount: 10, unit: 'minutes', label: 'tea timer' }), SET(10, 'tea')); assert.deepEqual(macCommandOf('set_timer', { amount: '5' }), SET(5), 'no unit: minutes');
+  assert.deepEqual(macCommandOf('set_timer', { amount: 2, unit: 'Hours' }), { kind: 'set_timer', ms: 7_200_000, amount: 2, unit: 'hours', label: null }, 'the unit as he said it');
+  for (const bad of [{}, { minutes: 10 }, { amount: 0 }, { amount: 3000 }, { amount: 'a while' }, { amount: 4, unit: 'seconds' }]) assert.equal(macCommandOf('set_timer', bad), null, JSON.stringify(bad));
   assert.deepEqual(macCommandOf('cancel_timer', {}), { kind: 'cancel_timer', label: null }); assert.deepEqual(macCommandOf('cancel_timer', { label: 'pasta' }), { kind: 'cancel_timer', label: 'pasta' }); assert.deepEqual(macCommandOf('time_left', {}), { kind: 'time_left' });
 });
 
@@ -356,9 +361,12 @@ await provesAsync({ ...C, id: ID('a_deep_tool_call_for_a_timer_runs_through_the_
   const mac = (async (cmds: readonly MacCommand[], _c: TaiResponderContext, by: string) => { for (const cmd of cmds) ran.push([cmd, by]); return `Ran ${cmds.map(c => c.kind).join(' then ')}.`; }) as never;   // v6.8.8.7 s5 (F6): the runner takes a list
   const call = (name: string, args: Record<string, unknown> = {}): DeepToolCall => ({ name, arguments: JSON.stringify(args) } as DeepToolCall);
   const run = (calls: DeepToolCall[], words = '') => runDeepTool({ text: 'His sentence.', words, calls, context, seat, deps: { mac } });
-  assert.equal(await run([call('set_timer', { minutes: 10, label: 'tea' })]), 'Ran set_timer.'); assert.equal(await run([call('cancel_timer', { label: 'tea' })], 'Sure.'), 'Sure. Ran cancel_timer.'); assert.equal(await run([call('time_left')]), 'Ran time_left.');
+  assert.equal(await run([call('set_timer', { amount: 10, unit: 'minutes', label: 'tea' })]), 'Ran set_timer.'); assert.equal(await run([call('cancel_timer', { label: 'tea' })], 'Sure.'), 'Sure. Ran cancel_timer.'); assert.equal(await run([call('time_left')]), 'Ran time_left.');
   assert.deepEqual(ran, [[SET(10, 'tea'), 'conductor'], [{ kind: 'cancel_timer', label: 'tea' }, 'conductor'], [{ kind: 'time_left' }, 'conductor']]); assert.deepEqual(seatSaid, [], 'the seat is not asked again');
-  ran.length = 0; assert.equal(await run([call('set_timer', { minutes: 0 })]), 'seat says', 'a timer she cannot read is no command: the seat answers as any turn'); assert.deepEqual(ran, []);
+  ran.length = 0; assert.equal(await run([call('set_timer', { amount: 0, unit: 'minutes' })]), 'seat says', 'a timer she cannot read is no command: the seat answers as any turn'); assert.deepEqual(ran, []);
 });
 
 finishEvidenceSuite('v6887-s4-countdown');
+
+// v6.8.8.8 s4 (X1): the turn record now also carries `steps`; these older proofs compare the fields they always did.
+function bare(m: unknown) { const { steps: _steps, ...rest } = m as Record<string, unknown>; return rest; }

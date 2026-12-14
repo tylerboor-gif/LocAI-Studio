@@ -9,7 +9,7 @@
 // not kept: refused asked-before), while late and failed keeps are not noted; notKeptLine says one plain sentence per reason with
 // no code words; two response.route events on one reply merge LocAI's marks, and the model is given only her words (heard text
 // cut where the tail begins); the tools' rule says once for each thing; wait always routes hold by none, with or without her words, before it returns;
-// the command read stays off with his trial switch on.
+// the command read is off by default and his trial switch turns it on (R4).
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { keepThisTurn, notKeptLine, whyNotKept, askedBefore, noteAsked, resetKeepToldForTests, type KeptTurn } from '../../src/utils/tai/memory/keepTold';
@@ -19,9 +19,9 @@ import { modelTurn, withoutHost } from '../../src/utils/tai/hostText';
 import { newTaiSession, reduceTaiSession, type TaiSessionEvent, type TaiSessionMode, type TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import { commandReadNow } from '../../src/utils/tai/router/commandRead';
 import { readCommandsFirst } from '../../src/utils/tai/router/router';
-import { setDeepTrial } from '../../src/utils/tai/router/intents';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { resetCommandKindsForTests } from '../../src/utils/tai/router/commandRead';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const call = (name: string, args: Record<string, unknown> = {}): DeepToolCall => ({ id: `c-${name}`, name, arguments: JSON.stringify(args) });
@@ -151,15 +151,16 @@ await provesAsync({ ...C, id: 'v6887.s5.f10.wait_always_sets_the_hold_before_ret
   assert.equal(line, 'One moment.'); assert.deepEqual(h.log, ['hold']); assert.equal(hold(h)?.answeredBy, 'none');
 });
 
-await provesAsync({ ...C, id: 'v6887.s5.f13.the_command_read_stays_off_with_his_trial_switch_on', sourceRef: 'router/commandRead.ts commandReadNow; router/router.ts readCommandsFirst default deps' }, async () => {
+await provesAsync({ ...C, id: 'v6887.s5.f13.the_command_read_is_on_by_default_with_simple_and_his_switch_turns_it_off', sourceRef: 'router/commandRead.ts commandReadNow; router/commandRead.ts commandKindsNow, resetCommandKindsForTests (his pills, s8 R5); router/router.ts readCommandsFirst default deps (v6.8.8.8 s7B Gate L)' }, async () => {
+  const asked: string[] = [], ask = (() => async (_i: string, schema: { name: string }) => { asked.push(schema.name); return { values: { act: false } }; }) as never;
   try {
-    setDeepTrial(true);
-    assert.equal(commandReadNow(), null, 'the trial switch does not turn it on');
-    let asked = 0;
-    assert.equal(await readCommandsFirst('Open Music.', undefined, { command: (async () => { asked++; return { values: {} }; }) as never, facts: (async () => { asked++; return { values: {} }; }) as never }), null, 'the default read asks nothing');
-    assert.equal(asked, 0);
-  } finally { setDeepTrial(false); }
-  assert.equal(commandReadNow(), null);
+    resetCommandKindsForTests();
+    assert.equal(commandReadNow(), 'simple', 'on by default, with the one live form');
+    const r = await readCommandsFirst('A made-up sentence.', undefined, { ask, shortcutNames: () => [], browserNames: () => [], prewarm: () => undefined }); assert.equal(r?.way, 'simple'); assert.deepEqual(r?.commands, []); assert.deepEqual(asked, ['TaiMacCommandAct'], 'a turn that is not a command asks the one yes or no');
+    asked.length = 0; resetCommandKindsForTests([]);
+    assert.equal(commandReadNow(), null, 'his switch turns it off'); assert.equal(await readCommandsFirst('Open Music.', undefined, { ask }), null, 'off: the default read asks nothing'); assert.deepEqual(asked, []);
+  } finally { resetCommandKindsForTests(); }
+  assert.equal(commandReadNow(), 'simple', 'and on again');
 });
 
 finishEvidenceSuite('v6887-s5-explicit-keep');

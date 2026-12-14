@@ -63,7 +63,7 @@ await provesAsync({...C,id:'corrective.pause_cancel_claimed_and_queued_work'},as
 });
 await provesAsync({...C,claim:['v6863.a01_dispatcher_queue','v6863.d_remote_tai','v6863.g_triggers'],id:'corrective.expiry_after_queue_and_duplicate_guard'},async()=>{
  const {p}=await pending('race');let release!:()=>void,entered!:()=>void;
- const reached=new Promise<void>(r=>entered=r);setDuplicateGuard(async()=>{entered();await new Promise<void>(r=>release=r);return null;});
+ const reached=new Promise<void>(r=>entered=r);let asks=0;setDuplicateGuard(async()=>{if(++asks<2)return null;/* v6.8.8.8 s10Z (F6): the first ask is before the card; the race is the second, before execution */entered();await new Promise<void>(r=>release=r);return null;});
  // Delete has no duplicate key; create uses the duplicate guard, so exercise remote origin revalidation on that path.
  let permitted=true;bindTurnOrigin('revoked-race',{kind:'remote',deviceId:'test',deviceName:'fixture',lookSenses:false,approve:async()=>({approved:true}),validate:async()=>{if(!permitted)throw new Error('revoked at dispatch');}});
  registerCapabilityExecutor(declaredCapability('sense.calendar.create')!.binding.handler!,async()=>{writes++;return {value:{created:true}};});

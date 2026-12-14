@@ -18,14 +18,15 @@ const KNOWN = EXPECT_ORDER.filter((k) => k !== 'found');
 
 /** A made-up turn record for a sentence. */
 const rec = (text, o = {}) => ({ at: T0 + 10, text: { prompt: text, response: o.response ?? 'Sure thing.' }, route: o.route ?? {}, stages: o.stages ?? { firstAudioOut: 1 }, ...(o.rest ?? {}) });
-const turnOf = (expect, text = 'A made-up sentence about plums.') => ({ id: 'x1', conversation: 'a', act: 'answer', text, expect });
+// v6.8.8.8 s3 (A4): a case that expects a keep is a keep (act 'remember'); every other case asks for nothing to be kept.
+const turnOf = (expect, text = 'A made-up sentence about plums.') => ({ id: 'x1', conversation: 'a', act: expect.kept ? 'remember' : 'answer', text, expect });
 const judge = (expect, records, o = {}) => judgeTurn(turnOf(expect), records, o);
 const check = (j, name) => j.checks.find((c) => c.name === name);
 
 /* ── a. the script ─────────────────────────────────────────────────────────────────────────────────────────── */
-test('the script has 28 turns with unique ids and known acts and expectations', () => {
-  assert.equal(script.length, 28);
-  assert.equal(new Set(script.map((t) => t.id)).size, 28, 'ids are unique');
+test('the script has 30 turns with unique ids and known acts and expectations', () => {
+  assert.equal(script.length, 30);
+  assert.equal(new Set(script.map((t) => t.id)).size, 30, 'ids are unique');
   for (const t of script) {
     assert.equal(t.kind, 'replay', `${t.id} kind`);
     assert.equal(t.part, 'replay', `${t.id} part`);
@@ -162,7 +163,7 @@ test('replayMetrics counts found, right, masks, conversations, misses, cancelled
 test('replayMetrics of a clean run has no misses', () => {
   const records = everyRecord();
   const m = replayMetrics(judgeReplay(records, script, { since: T0, ownerName: 'Zed' }), script, records, { since: T0 });
-  assert.equal(m.found, 28); assert.equal(m.foundOnce, 28); assert.equal(m.notFoundMask, 0);
+  assert.equal(m.found, 30); assert.equal(m.foundOnce, 30); assert.equal(m.notFoundMask, 0);
   assert.equal(m.pccCalls, 0);
   for (const [k, v] of Object.entries(m)) assert.equal(typeof v, 'number', `metric ${k} is a number`);
 });
@@ -227,7 +228,7 @@ test('run: pass with numbers only when every sentence has exactly one record in 
   const res = await run(ctxWith((u) => (u.includes('/bench') ? { runs: [runRow(T0, { endedAt: T0 + 50_000 })] } : { turns: records })));
   assert.equal(res.status, 'pass', JSON.stringify(res));
   assert.equal(res.code, 'EVERY_SENTENCE_FOUND_ONCE');
-  assert.equal(res.metrics.cases, 28); assert.equal(res.metrics.foundOnce, 28);
+  assert.equal(res.metrics.cases, 30); assert.equal(res.metrics.foundOnce, 30);
   assert.equal(res.metrics.ownerNameRead, true);
   for (const [k, v] of Object.entries(res.metrics)) assert.ok(typeof v === 'number' || typeof v === 'boolean', `metric ${k} is not text`);
 });
@@ -236,4 +237,41 @@ test('run: a missing sentence fails with SOME_SENTENCES_NOT_FOUND and a stopped 
   const routes = (state) => (u) => (u.includes('/bench') ? { runs: [runRow(T0, { endedAt: T0 + 50_000, state })] } : { turns: records });
   assert.equal((await run(ctxWith(routes('finished')))).code, 'SOME_SENTENCES_NOT_FOUND');
   assert.equal((await run(ctxWith(routes('stopped')))).code, 'RUN_STOPPED');
+});
+
+/* ── P5 (v6.8.8.8 session 2): what the run cost the private cloud's allowance, beside the last run with the on-device decision first
+   (v6.8.8.8 s3 A0: that run is the pill "On-device decision first"; "As she is" on the private cloud is deep brain first now) ── */
+const R0 = T0 - 1_000_000;
+const withMetrics = (row, extra) => ({ ...row, metrics: { ...row.metrics, ...extra } });
+const refRecords = () => script.map((t, i) => ({ ...rec(t.text, { route: i < 5 ? { answeredBy: 'apple' } : { deepBrain: 'pcc' }, rest: i < 5 ? { answeredBy: 'apple' } : {} }), at: R0 + i }));
+const newRecords = () => script.map((t, i) => ({ ...rec(t.text, { route: { deepBrain: 'pcc' } }), at: T0 + i }));
+test('run: the stage names the run\'s calls and how many were on sentences Apple answered alone in the last run with the on-device decision first', async () => {
+  const runs = [withMetrics(runRow(R0, { endedAt: R0 + 50_000 }), { onDeviceFirst: 1 }), withMetrics(runRow(T0, { endedAt: T0 + 50_000 }), { deepFirst: 1, shortList: 1 })];
+  const res = await run(ctxWith((u) => (u.includes('/bench') ? { runs } : { turns: [...refRecords(), ...newRecords()] })));
+  assert.equal(res.status, 'pass', JSON.stringify(res));
+  const m = res.metrics;
+  assert.equal(m.runShortList, 1, 'the run held the short list ("As she is" on the private cloud since v6.8.8.8 s3 A0)');
+  assert.equal(m.runPccCalls, script.length, 'one private-cloud call on each sentence');
+  assert.equal(m.runPccCallsAppleAlone, 5, 'five of them on sentences Apple alone answered in the reference run');
+  assert.equal(m.runAppleAloneSentences, 5);
+  for (const [k, v] of Object.entries(m)) assert.ok(typeof v === 'number' || typeof v === 'boolean', `metric ${k} is not text`);
+  assert.ok(Object.keys(m).length < 64, `${Object.keys(m).length} metrics for the receipt's 64`);
+});
+test('run: with no earlier on-device-first run the comparison numbers are -1, and the calls are still counted', async () => {
+  const none = await run(ctxWith((u) => (u.includes('/bench') ? { runs: [withMetrics(runRow(T0, { endedAt: T0 + 50_000 }), { deepFirst: 1 })] } : { turns: newRecords() })));
+  assert.equal(none.metrics.runShortList, 0, 'deep brain first, not the short list'); assert.equal(none.metrics.runPccCalls, script.length);
+  assert.equal(none.metrics.runPccCallsAppleAlone, -1); assert.equal(none.metrics.runAppleAloneSentences, -1);
+  // the references that do not count: another deep-first run, a paid-seat run, an unfinished one, a later one
+  const notRefs = [withMetrics(runRow(R0, { endedAt: R0 + 50_000 }), { deepFirst: 1 }), withMetrics(runRow(R0 + 100_000, { endedAt: R0 + 150_000 }), { paidSeat: 1 }), runRow(R0 + 200_000, { endedAt: R0 + 250_000, state: 'stopped' })];
+  const skipped = await run(ctxWith((u) => (u.includes('/bench') ? { runs: [...notRefs, runRow(T0, { endedAt: T0 + 50_000 })] } : { turns: [...refRecords(), ...newRecords()] })));
+  assert.equal(skipped.metrics.runPccCallsAppleAlone, -1, 'none of those is a run with the on-device decision first on the private cloud');
+  // a reference whose records are gone compares with nothing
+  const gone = await run(ctxWith((u) => (u.includes('/bench') ? { runs: [runRow(R0, { endedAt: R0 + 50_000 }), runRow(T0, { endedAt: T0 + 50_000 })] } : { turns: newRecords() })));
+  assert.equal(gone.metrics.runPccCallsAppleAlone, -1); assert.equal(gone.metrics.runPccCalls, script.length);
+});
+test('the baseline step compares with nothing: its comparison numbers are -1', async () => {
+  const { runBaseline } = await import('./probes/replay.mjs');
+  const row = runRow(Date.UTC(2026, 11, 8, 1), { endedAt: Date.UTC(2026, 11, 8, 1) + 50_000 });
+  const res = await runBaseline(ctxWith((u) => (u.includes('/bench') ? { runs: [row] } : { turns: script.map((t, i) => ({ ...rec(t.text), at: row.metrics.startedAt + i })) })));
+  assert.equal(res.metrics.runPccCallsAppleAlone, -1); assert.equal(res.metrics.runAppleAloneSentences, -1);
 });

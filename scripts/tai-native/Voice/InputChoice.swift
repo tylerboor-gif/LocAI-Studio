@@ -178,6 +178,23 @@ func captureSettleWaitMs(msSinceStart: Int, restartsSoFar: Int) -> Int {
     restartsSoFar >= 3 ? 0 : max(0, INPUT_SETTLE_MS + 1 - msSinceStart)
 }
 
+/* v6.8.8.8 s8 (Gate V1). Ty's two runs of 12-12: first audio at the recognizer 2,395 and 3,005 ms after he asked, "listening"
+   at 6,482 and 6,905 ms, and no configuration change and no restart in either: the wait above (INPUT_SETTLE_MS after the
+   engine started) was paid whole for a restart that never came. A settle restart is only ever taken in answer to
+   AVAudioEngineConfigurationChange (configurationChangeAction); C6's (12-06: voice processing binding the built-in path,
+   the format changing after start) came while the capture was starting, and words were lost because "listening" was then
+   shown at engine start, before any audio reached the recognizer. The analyzer and the open turn are not reset by a settle
+   restart (observeConfiguration re-taps or reopens the input only), so words already handed to the recognizer survive one.
+   So the guard waits on the event, not the clock: "listening" once the first audio reaches the recognizer when macOS has
+   not changed this capture's setup; once it has (a configuration change was seen), the settle wait as before. The settle
+   window, the restart rule and INPUT_SETTLE_MS are unchanged. What this gives up: a configuration change that first comes
+   after "listening" restarts the input while he may be speaking (only the restart's own gap is not heard); it is counted
+   (CaptureDiag restartsAfterListening, with firstWordBeforeLastRestart, in turn-1's receipt), never hidden. */
+/// How long, from now, until "listening" may be shown: 0 with no configuration change seen in this capture, else captureSettleWaitMs.
+func listeningWaitMs(msSinceStart: Int, restartsSoFar: Int, configChanges: Int) -> Int {
+    configChanges == 0 ? 0 : captureSettleWaitMs(msSinceStart: msSinceStart, restartsSoFar: restartsSoFar)
+}
+
 /// Whether to try engine.start() again, and after how long. Only an owner-chosen input that is still present gets
 /// retries (a Continuity microphone can take a few seconds to start running); at most 5 attempts, about 6 s in all.
 func engineStartRetryDelayMs(attempt: Int, chosenUID: String?, available: [AudioInputInfo]) -> Int? {
@@ -283,16 +300,21 @@ struct CaptureDiag {
     var lastRestartAudioMs: Int? = nil
     var firstWordAudioMs: Int? = nil
     var settledMs: Int? = nil
+    /// v6.8.8.8 s8 (V1): restarts that ended after "listening" was shown (the risk the event-led wait takes, counted), and
+    /// whether "listening" came at the first audio (no configuration change seen) rather than after the settle window.
+    var restartsAfterListening = 0
+    var listeningAtFirstAudio: Bool? = nil
 
     func sinceAsked(_ nowMs: Double) -> Int? { askedAtMs.map { max(0, Int((nowMs - $0).rounded())) } }
     mutating func noteStage(_ stage: String, nowMs: Double) { if stagesMs.count < 12, let ms = sinceAsked(nowMs) { stagesMs.append((stage, ms)) } }
     mutating func noteRestart(nowMs: Double, audioMs: Int) {
         if restartsMs.count < 16, let ms = sinceAsked(nowMs) { restartsMs.append(ms) }
         lastRestartAudioMs = audioMs
+        if settledMs != nil { restartsAfterListening += 1 }   // V1
     }
     /// The first recognised word of the session only; true when this call recorded it.
     mutating func noteFirstWord(audioMs: Int) -> Bool { guard firstWordAudioMs == nil else { return false }; firstWordAudioMs = audioMs; return true }
-    mutating func noteSettled(nowMs: Double) { if settledMs == nil { settledMs = sinceAsked(nowMs) } }
+    mutating func noteSettled(nowMs: Double) { if settledMs == nil { settledMs = sinceAsked(nowMs); listeningAtFirstAudio = configChanges == 0 } }
     var restartsFirst10s: Int { restartsMs.filter { $0 <= 10_000 }.count }
     /// Whether his first recognised word began before the last restart ended (nil until a word; false with no restart).
     var firstWordBeforeLastRestart: Bool? {
@@ -307,7 +329,8 @@ struct CaptureDiag {
         return ["askedAt": askedAtMs.map { Int($0.rounded()) as Any } ?? NSNull(), "stagesMs": stages,
                 "askToFirstFrameMs": opt(firstFrameMs), "askToSettledMs": opt(settledMs), "restartsMs": restartsMs,
                 "restartsFirst10s": restartsFirst10s, "lastRestartAudioMs": opt(lastRestartAudioMs), "firstWordAudioMs": opt(firstWordAudioMs),
-                "firstWordBeforeLastRestart": firstWordBeforeLastRestart.map { $0 as Any } ?? NSNull()]
+                "firstWordBeforeLastRestart": firstWordBeforeLastRestart.map { $0 as Any } ?? NSNull(),
+                "restartsAfterListening": restartsAfterListening, "listeningAtFirstAudio": listeningAtFirstAudio.map { $0 as Any } ?? NSNull(), "configChanges": configChanges]
     }
 
     mutating func notePlaybackRoute(_ route: String, refused: String?) {

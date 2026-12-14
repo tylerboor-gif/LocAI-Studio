@@ -223,6 +223,15 @@ export const PURE_DATA = /^src\/data\/[^/]+\.(?:ts|json)$/;
 export const GRID_LEFT_MS = 5_000;
 export const GRID_LEFT_WHY = 'left to the grid';
 
+/** Z3: the runtime twin of a type declaration (`x.d.mts` → `x.mjs`, `x.d.ts` → `x.js`) when the twin is a file of the
+ *  repository (`files`: a Set of root-relative paths), else null. Pure. */
+export function declarationTwin(path, files) {
+  const m = /^(.*)\.d\.(m?)ts$/.exec(path);
+  if (!m) return null;
+  const twin = `${m[1]}.${m[2] ? 'mjs' : 'js'}`;
+  return files?.has?.(twin) ? twin : null;
+}
+
 // ── the plan ────────────────────────────────────────────────────────────────────────────────────────────────────
 /**
  * @param changed  [{ path, deleted? }] repository-relative
@@ -271,11 +280,16 @@ export function planQuickLane({ changed, suites, tests, graph, data, budgetMs = 
     }
     // A changed test file always runs (held ones too, as information; milestone ones too, because they changed).
     if (tests.includes(path)) { if (held.has(path)) deferred.set(path, 'held test changed'); else selected.set(path, 'test file changed'); continue; }
+    /* v6.8.8.8 s10Z (Z3). The PAUSE run 49172646709 was ESCALATED (UNCOVERED) only because scripts/tai-native/hands-acts.d.mts
+       changed: a type declaration is planned by its own imports, and no test imports a declaration file (TypeScript
+       resolves `hands-acts.mjs` to it at type-check time; the tests import the .mjs). A declaration (.d.mts, .d.ts) with a
+       runtime twin (.mjs, .js) is planned as its twin: the tests that reach the twin run, and the typecheck checks it. */
+    const at = declarationTwin(path, graph.files) ?? path;
     let hits = 0;   // tests that run in this lane (always-on or change-impact) and touch the file
     for (const t of tests) {
       const runnable = !held.has(t) && tier(t) !== 'milestone';
-      if (direct.get(t).has(path)) { pick(t, `imports ${path}`); if (runnable) hits++; continue; }
-      const tok = [...tokens.get(t)].find(k => tokenCovers(k, path));
+      if (direct.get(t).has(at)) { pick(t, `imports ${at}${at === path ? '' : ` (the runtime twin of ${path})`}`); if (runnable) hits++; continue; }
+      const tok = [...tokens.get(t)].find(k => tokenCovers(k, path) || (at !== path && tokenCovers(k, at)));
       // A folder walk ('src', 'src/styles') selects the test but is not coverage of this file, so E2 can still apply.
       // Exception: a stylesheet has no import graph, so tests that read the whole cascade folder (src/styles) cover it.
       if (tok && PURE_DATA.test(path) && tier(t) === 'change-impact' && !held.has(t) && (data.timingsMs[t] ?? 0) > GRID_LEFT_MS && !transitiveInputs(graph, t, memo).has(path)) {
@@ -286,7 +300,7 @@ export function planQuickLane({ changed, suites, tests, graph, data, budgetMs = 
     }
     const code = CODE_ROOTS.test(path) && CODE.test(path) && !deleted;
     if (code && hits === 0) {
-      const reach = tests.filter(t => !held.has(t) && tier(t) !== 'milestone' && transitiveInputs(graph, t, memo).has(path));
+      const reach = tests.filter(t => !held.has(t) && tier(t) !== 'milestone' && transitiveInputs(graph, t, memo).has(at));
       if (!reach.length && PROBE_STEP.test(path)) notes.push({ code: 'PROBE', path, detail: 'a probe-kit step: covered by the probe kit on Ty\'s Mac, not by a lane test' });
       else if (!reach.length) escalations.push({ code: 'UNCOVERED', path, detail: 'no always-on or change-impact test reaches this file' });
       else if (prePush) { notes.push({ code: 'E2', path, detail: `no direct test; its ${reach.length} transitive tests run on the push` }); for (const t of reach) leave(t, `transitively reaches ${path} (E2)`); }

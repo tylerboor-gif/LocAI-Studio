@@ -9,6 +9,8 @@
 //                        turn as today;
 //   start_errand(request) errands/errand.ts startErrand; its line is LocAI's, host-marked;
 //   wait()               her hold line (floor/holdLine.ts).
+//   calculate(expression) v6.8.8.8 s1 (D3): LocAI works the sum out exactly (turn/calculate.ts, no eval) and hands the result
+//                        back; the seat says it (a second call, as a look-up's answer is), never her own arithmetic.
 // If the model's turn has words and a tool call, her words are the reply and no second call is made, unless the result
 // has to be said (a lookup, the calendar). One tool is run per turn: the first of the five it called (turn/tools.ts
 // actOfToolCalls), the others are recorded, not run. Cloud Pro and Qwen take no tools.
@@ -28,8 +30,12 @@ import type { HybridSenses } from '../senses/senseContext';
 import { keepThisTurn, askedBefore, noteAsked, notKeptLine } from '../memory/keepTold';
 import { startErrand, errandHooks } from '../errands/errand';
 import { sayHold } from '../floor/holdLine';
-import { runMacCommands, cleanAppName, MEDIA_APPS, MEDIA_ACTIONS, type MacCommand, type MediaApp, type MediaAction } from '../mac/commands';
-import { timerMinutes, timerLabel } from '../mac/macCommand';
+import { runMacCommands, MAC_CHAIN_MAX, cleanAppName, MEDIA_APPS, MEDIA_ACTIONS, type MacCommand, type MediaApp, type MediaAction } from '../mac/commands';
+import { timerLength, timerLabel, playWhat, engineName, absentValue, wholeBrowserCommands, PLAY_KINDS, BROWSER_ACTIONS, type BrowserAction, type PlayKind } from '../mac/macCommand';
+import { browserNamesNow } from '../mac/browsers';
+import { calculate } from './calculate';
+import { readWindow, screenInstruction, screenData } from '../hands/appHands';
+import { teacherSeat } from '../teacher/seat';
 
 export interface DeepToolCall { id: string; name: string; arguments: string }
 export interface DeepToolDeps {
@@ -37,13 +43,24 @@ export interface DeepToolDeps {
   keep?: typeof keepThisTurn; startErrand?: typeof startErrand; hold?: typeof sayHold; now?: () => Date;
   /** v6.8.8.7 s4 (H), s5 (F6): her Mac commands (mac/commands.ts runMacCommands: the dispatcher, each pill, LocAI's line). */ mac?: typeof runMacCommands;
   /** v6.8.8.7 s5 (F4): the errand's own read of his answer (errands/errand.ts errandHooks.revise). */ reviseErrand?: (text: string, ctx: TaiResponderContext) => Promise<string | null>;
+  /** v6.8.8.8 s6 (T3): the browsers on this Mac (default mac/browsers.ts browserNamesNow). */ browsers?: () => readonly string[];
+  /** v6.8.8.8 s9 (H1): the window read (default hands/appHands.ts readWindow), and the private cloud's responder that answers
+   *  from it when the paid brain may not see his screen (default teacher/seat.ts teacherSeat().pcc). */ readWindow?: typeof readWindow; privateSeat?: () => TaiResponder | null;
 }
 /** v6.8.8.7 s5 (F9): the seat's line when the keeper did not keep it, and on a later turn that carries the same fact again. */
 const NOT_KEPT_LINE = 'Ty told you something to keep, and it was not kept. LocAI says why right after you. Do not say you kept it; answer him briefly.';
 const KEPT_BEFORE_LINE = "You already kept this in Ty's Memory earlier in this conversation. Say in a few words that you have it, then answer anything else he said.";
+/** v6.8.8.8 s1 (D3): what the seat is handed after her calculate call. */
+export const calculatedLine = (expression: string, result: string) => `LocAI worked out ${expression} exactly: it is ${result}. Give Ty this result; do not work it out again yourself.`;
+export const NOT_CALCULATED_LINE = 'LocAI could not work that out as arithmetic. Do not give a number you worked out yourself; say plainly that you could not calculate it, and what you would need.';
+/** v6.8.8.8 s3 (A1): what the seat is handed after her look-up read no page. */
+/* v6.8.8.8 s10 (A5). Ty's run of 12-13: when no page could be read she answered from what she knew and then spoke of pages
+   she could not read. The search is LocAI's affair: she is told only to answer, in one positive line (LOOK_UP_RULE is
+   unchanged in this build). */
+export const UNREAD_LINE = 'Answer Ty directly from what you know.';
 const NOT_KEPT_BEFORE_LINE = 'Ty asked you to keep this earlier in this conversation; it was not kept, and LocAI told him why. Do not say you kept it and do not offer to try again; answer anything else he said briefly.';
 /** v6.8.8.7 s5 (F6): the tools that are Mac commands. */
-export const MAC_COMMAND_TOOLS: ReadonlySet<string> = new Set(['open_app', 'control_media', 'run_shortcut', 'set_timer', 'cancel_timer', 'time_left']);
+export const MAC_COMMAND_TOOLS: ReadonlySet<string> = new Set(['open_app', 'control_media', 'run_shortcut', 'set_timer', 'cancel_timer', 'time_left', /** v6.8.8.8 s2 (P2) */ 'on_this_mac', /** v6.8.8.8 s9 (H2) */ 'type_in_app', /** v6.8.8.8 s10 (H1) */ 'press_in_app', /** v6.8.8.8 s3 (C3, C5) */ 'open_in_browser', 'add_event', 'add_reminder']);
 /** A call's arguments as an object (a model's JSON can be broken: then none). Pure. */
 export function toolArgs(raw: string): Record<string, unknown> {
   try { const v = JSON.parse(String(raw ?? '')); return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {}; } catch { return {}; }
@@ -65,17 +82,65 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
   const args = toolArgs(call.arguments), again: TaiResponderContext = { ...context, turnTools: undefined, cloudAuto: undefined };
   const said = (rest: string) => (words && rest ? `${words} ${rest}` : words || rest);
   const called = o.calls.map(c => c.name.slice(0, 40)).slice(0, 4);
+  /* v6.8.8.8 s9 (H1): she reads the window in front (or a named app's) and the deep brain answers from its text, as a
+     look-up's pages are given: hostRead says what it is, hostData carries it as data; the turn is marked as his screen
+     ('desk': s9A D3, his one switch "your desk and screen descriptions"), so a paid brain he has not let see it is refused before anything is sent (qwenResponder.ts) and
+     earlier turns that carried it are left out of what a paid brain is sent. When the paid brain may not see his screen it
+     was handed the private cloud's read instead (turn/tools.ts PRIVATE_READ_TOOL): the private cloud answers, said once. */
+  const windowCall = call.name === 'read_window' || call.name === 'private_cloud_reads_window' || (call.name === 'on_this_mac' && String(args.kind ?? '').trim().toLowerCase() === 'read_window');
+  if (windowCall) {
+    const app = cleanAppName(args.app), privately = call.name === 'private_cloud_reads_window';
+    const r = await (d.readWindow ?? readWindow)(app && !absentValue(app) ? app : null, { ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}), ...(context.sessionId ? { sessionId: context.sessionId } : {}), ...(context.signal ? { signal: context.signal } : {}) });
+    route({ deepTool: { called, ran: call.name, outcome: r.ok ? 'read' : `not-read-${r.code}`.slice(0, 40) }, ...(r.ok ? { screenRead: { chars: r.read.chars, sensitiveOmitted: r.read.sensitiveOmitted, pictureRead: r.read.pictureRead } } : {}) } as Partial<TaiTurnRoute>);
+    if (!r.ok) {
+      context.onRoute?.({ answeredBy: 'none', host: { kind: 'status', ...(words ? { tailChars: r.line.length + 1 } : { whole: true }) }, reason: `Her window read was not done (${r.code}): LocAI said why.` } as TaiTurnRoute);
+      context.onText?.(words ? ` ${r.line}` : r.line);
+      return said(r.line);
+    }
+    const answerer = privately ? (d.privateSeat ?? (() => teacherSeat()?.pcc ?? null))() : seat;
+    const lead = privately ? 'The paid brain may not see your screen, so your private cloud read it.' : '';
+    if (!answerer) { const line = "The paid brain may not see your screen, and your private cloud isn't available to read it."; context.onText?.(line); return said(line); }
+    if (lead) { context.onRoute?.({ host: { kind: 'status', tailChars: 0 }, deepBrain: 'pcc', reason: 'The paid brain may not see his screen: the private cloud read the window and answered.' } as TaiTurnRoute); context.onText?.(`${lead} `); }
+    // v6.8.8.8 s9A (D3, Ty 12-13): one switch for his screen: a window read is his desk and screen, marked 'desk' alone.
+    const out = await answerer.respond(text, { ...again, readFrom: [...new Set([...(again.readFrom ?? []), 'desk' as const])], hostRead: screenInstruction(r.read),
+      hostData: { text: screenData(r.read), items: [...(again.hostData?.items ?? []), { id: 'screen-window', kind: 'screen-window', revision: 'unknown', chars: r.read.chars, extent: r.read.truncated ? 'partial' : 'full' }] } });
+    return said(lead ? `${lead} ${out}` : out);
+  }
   // F6: up to two Mac commands, in the order called, when the first known call is one; every other call is not run.
-  const macRun = MAC_COMMAND_TOOLS.has(call.name) ? o.calls.filter(c => MAC_COMMAND_TOOLS.has(c.name)).map(c => ({ c, cmd: macCommandOf(c.name, toolArgs(c.arguments)) })).filter(x => x.cmd).slice(0, 2) : [];
-  const ranNames = macRun.length ? macRun.map(x => x.c) : [call];
-  const notRun = o.calls.filter(c => !ranNames.includes(c)).map(c => c.name.slice(0, 40)).slice(0, 4);
-  route({ deepTool: { called, ran: call.name, ...(macRun.length > 1 ? { also: macRun[1]!.c.name.slice(0, 40) } : {}), ...(notRun.length ? { notRun } : {}) } });
+  // X2: the same command twice (the same kind and details, whichever tool named it) is one; it runs once.
+  const named = MAC_COMMAND_TOOLS.has(call.name) ? o.calls.filter(c => MAC_COMMAND_TOOLS.has(c.name)).map(c => ({ c, cmd: macCommandOf(c.name, toolArgs(c.arguments), text) })).filter(x => x.cmd) : [];
+  /* v6.8.8.8 s6 (T3): LocAI makes the browser command whole from what was sent: an engine named at the start of a search's
+     words is its engine, and opening one of his browsers with a page or a search in it is one browser command in that
+     browser (mac/macCommand.ts wholeBrowserCommands; the on-device read does the same in router/commandRead.ts). */
+  const whole = wholeBrowserCommands(named.map(x => x.cmd!), (d.browsers ?? browserNamesNow)()), joinedCall = whole.joined != null ? named[whole.joined]!.c : null;
+  const read = named.filter((_, i) => i !== whole.joined).map((x, i) => ({ c: x.c, cmd: whole.cmds[i]! }));
+  const once = read.filter((x, i) => read.findIndex(y => sameCommand(y.cmd!, x.cmd!)) === i), repeated = read.length - once.length;
+  // X2: a set and a cancel of the same timer on one turn undo each other: neither is run, and the record says why.
+  const conflict = timerConflict(once.map(x => x.cmd!));
+  // v6.8.8.8 s10 (H1): up to three in his order ("Open TextEdit, make a new document and type …" is one turn).
+  const macRun = conflict ? [] : once.slice(0, MAC_CHAIN_MAX);
+  const ranNames = macRun.length ? macRun.map(x => x.c) : conflict ? [] : [call];
+  const repeatsARun = (c: DeepToolCall) => { const x = read.find(y => y.c === c); return !!x && macRun.some(r => r.c !== c && sameCommand(r.cmd!, x.cmd!)); };
+  const notRun = o.calls.filter(c => c !== joinedCall && !ranNames.includes(c) && !repeatsARun(c)).map(c => c.name.slice(0, 40)).slice(0, 4);
+  route({ deepTool: { called, ran: conflict ? null : call.name, ...(macRun.length > 1 ? { also: macRun[1]!.c.name.slice(0, 40) } : {}), ...(notRun.length ? { notRun } : {}), ...(repeated ? { repeated } : {}), ...(conflict ? { conflict } : {}), ...(joinedCall ? { joined: joinedCall.name.slice(0, 40) } : {}) } });
+  if (conflict) {
+    const line = TIMER_CONFLICT_LINE;
+    context.onRoute?.({ answeredBy: 'none', host: { kind: 'status', ...(words ? { tailChars: line.length + 1 } : { whole: true }) }, reason: 'The deep brain called a set and a cancel of the same timer on one turn: they undo each other, so LocAI ran neither and said so.' } as TaiTurnRoute);
+    context.onText?.(words ? ` ${line}` : line);
+    return words ? `${words} ${line}` : line;
+  }
   switch (call.name) {
     case 'look_up': {
       // The model's own query (bounded); his sentence only when it gave none.
       const query = str(args.query, 300) || freshQuery(text);
-      const r = await (d.lookUp ?? lookUp)(seat, text, query, again);
-      route({ deepTool: { called: [call.name], ran: call.name, outcome: r.outcome } });
+      const r = await (d.lookUp ?? lookUp)(seat, text, query, again, { answerUnread: true });
+      // v6.8.8.8 s1 (B2): the look-up's outcome joins the record of what was called and run (it replaced it before).
+      route({ deepTool: { called, ran: call.name, outcome: r.outcome, ...(notRun.length ? { notRun } : {}) } });
+      /* v6.8.8.8 s3 (A1). Cause (the private cloud's replay of 12-10, b3: "couldn't read those pages" and no answer): a
+         look-up that read no page ended the turn with LocAI's line, and the deep brain that asked for it was never told.
+         Now it is told the pages could not be read and answers from what it knows, saying so in a few words; LocAI's line
+         is not the reply (webLookup.ts answerUnread). The lead she already said stays first. */
+      if (r.outcome === 'nothing-found') return said(`${r.text}${await seat.respond(text, { ...again, unread: UNREAD_LINE })}`);
       if (!r.answered && r.text) context.onText?.(r.text);
       return said(r.text);
     }
@@ -120,6 +185,13 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       context.onText?.(line);
       return line;
     }
+    case 'calculate': {
+      // D3: the sum is LocAI's: worked out exactly here, handed back to the seat to say. Words she said beside the call
+      // come first (the result has to be said, as a look-up's does).
+      const c = calculate(args.expression);
+      route({ deepTool: { called, ran: call.name, outcome: c.ok ? 'done' : `refused-${c.why}`, ...(notRun.length ? { notRun } : {}) } });
+      return said(await seat.respond(text, { ...again, calculated: c.ok ? calculatedLine(c.expression, c.text) : NOT_CALCULATED_LINE }));
+    }
     case 'wait': {
       /* v6.8.8.7 s5 (F10). Cause (Ty's receipts on ffdb8c4c): with words beside the call, they were returned before anything
          held the turn, and without them only her line was said: the hold itself (request hold, answered by none, which the
@@ -132,7 +204,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     }
     /* v6.8.8.7 s4 (H1 to H3): a Mac command the deep brain called runs where the on-device command read's runs
        (mac/commands.ts): through the dispatcher, his "Asks first" / "On her own" pill deciding, LocAI's own marked line. */
-    case 'open_app': case 'control_media': case 'run_shortcut': case 'set_timer': case 'cancel_timer': case 'time_left': {
+    case 'open_app': case 'control_media': case 'run_shortcut': case 'set_timer': case 'cancel_timer': case 'time_left': case 'on_this_mac': case 'open_in_browser': case 'add_event': case 'add_reminder': case 'type_in_app': case 'press_in_app': {
       if (!macRun.length) return words || seat.respond(text, again);   // a call LocAI cannot read: answered as any turn
       const line = await (d.mac ?? runMacCommands)(macRun.map(x => x.cmd!), context, 'conductor');
       return words ? `${words} ${line}` : line;
@@ -148,16 +220,49 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     default: return words;
   }
 }
-/** A Mac tool call's command, or null when its arguments do not name one. Pure. */
-export function macCommandOf(name: string, args: Record<string, unknown>): MacCommand | null {
+/** v6.8.8.8 s4 (X2): two commands are the same command: the same kind and the same details. Pure. */
+export const sameCommand = (a: MacCommand, b: MacCommand): boolean => JSON.stringify(a) === JSON.stringify(b);
+/** X2: a set and a cancel of the same timer (the same label, or both without one) among one turn's commands. Pure. */
+export function timerConflict(cmds: readonly MacCommand[]): 'set-and-cancel-timer' | null {
+  const label = (c: MacCommand) => ('label' in c ? c.label ?? null : null)?.toLowerCase() ?? null;
+  const sets = cmds.filter(c => c.kind === 'set_timer'), cancels = cmds.filter(c => c.kind === 'cancel_timer');
+  return sets.some(st => cancels.some(cn => label(cn) === null || label(cn) === label(st))) ? 'set-and-cancel-timer' : null;
+}
+/** X2: LocAI's line when a set and a cancel of the same timer came on one turn (neither was run). */
+export const TIMER_CONFLICT_LINE = "I didn't set or cancel a timer: I was asked to do both at once. Say which you want.";
+/* v6.8.8.8 s2 (P2): on_this_mac's `kind` names which of the Mac tools it is (media is control_media), and the same reader
+   reads its details, so a command is the same command whichever list offered it. v6.8.8.8 s3 (Gate C): and the browser,
+   an event and a reminder. */
+const ON_THIS_MAC_AS: Readonly<Record<string, string>> = Object.freeze({ open_app: 'open_app', media: 'control_media', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left', browser: 'open_in_browser', add_event: 'add_event', add_reminder: 'add_reminder', /** v6.8.8.8 s9 (H1, H2) */ read_window: 'read_window', type_text: 'type_in_app', /** s10 (H1) */ press: 'press_in_app' });
+/** A Mac tool call's command, or null when its arguments do not name one. `said`: his words (an event or a reminder is
+ *  drafted from them). Pure. */
+export function macCommandOf(name: string, args: Record<string, unknown>, said = ''): MacCommand | null {
+  if (name === 'on_this_mac') { const as = ON_THIS_MAC_AS[String(args.kind ?? '').trim().toLowerCase()]; return as ? macCommandOf(as, args, said) : null; }
   if (name === 'open_app') { const n = cleanAppName(args.name); return n ? { kind: 'open_app', name: n } : null; }
   if (name === 'control_media') {
     const app = String(args.app ?? '').trim().toLowerCase(), action = String(args.action ?? '').trim().toLowerCase();
-    return (MEDIA_APPS as readonly string[]).includes(app) && (MEDIA_ACTIONS as readonly string[]).includes(action) ? { kind: 'media', app: app as MediaApp, action: action as MediaAction } : null;
+    if (!(MEDIA_APPS as readonly string[]).includes(app) || !(MEDIA_ACTIONS as readonly string[]).includes(action)) return null;
+    // C2: a play with something named is a play of that (Music or Spotify; TV is not offered for it).
+    const what = action === 'play' ? playWhat(args.what) : null, is = String(args.what_is ?? '').trim().toLowerCase();
+    if (what) return app === 'tv' ? null : { kind: 'play', app: app as 'music' | 'spotify', what, whatIs: (PLAY_KINDS as readonly string[]).includes(is) ? is as PlayKind : 'unsure' };
+    return { kind: 'media', app: app as MediaApp, action: action as MediaAction };
   }
-  if (name === 'set_timer') { const minutes = timerMinutes(args.minutes); return minutes ? { kind: 'set_timer', minutes, label: timerLabel(args.label) } : null; }
+  if (name === 'set_timer') { const len = timerLength(args.amount, String(args.unit ?? '').trim().toLowerCase()); return len ? { kind: 'set_timer', ...len, label: timerLabel(args.label) } : null; }
   if (name === 'cancel_timer') return { kind: 'cancel_timer', label: timerLabel(args.label) };
   if (name === 'time_left') return { kind: 'time_left' };
   if (name === 'run_shortcut') { const n = str(args.name, 120); return n ? { kind: 'shortcut', name: n, input: str(args.input, 2000) || null } : null; }
+  if (name === 'open_in_browser') {
+    const action = String(args.action ?? '').trim().toLowerCase(), target = str(args.target, 300);
+    // v6.8.8.8 s5 (F3): a browser or an engine written as a stand-in for "none" is absent.
+    const browser = str(args.browser, 80);
+    return (BROWSER_ACTIONS as readonly string[]).includes(action) && target ? { kind: 'browser', action: action as BrowserAction, target, browser: browser && !absentValue(browser) ? browser : null, engine: engineName(args.engine) } : null;
+  }
+  // v6.8.8.8 s9 (H1, H2): a window to read; text to type (exactly as sent, at most 16,000 characters; hands/appHands.ts checks it).
+  if (name === 'read_window' || name === 'private_cloud_reads_window') { const a = cleanAppName(args.app); return { kind: 'read_window', app: a && !absentValue(a) ? a : null }; }
+  // v6.8.8.8 s10 (H1): a button or menu item to press, by its name (at most 200 characters; hands/appHands.ts checks it).
+  if (name === 'press_in_app') { const c = str(args.control, 200), a = cleanAppName(args.app); return c ? { kind: 'press', app: a && !absentValue(a) ? a : null, control: c } : null; }
+  if (name === 'type_in_app') { const t = typeof args.text === 'string' ? args.text.slice(0, 16_000) : '', a = cleanAppName(args.app); return t.trim() ? { kind: 'type_text', app: a && !absentValue(a) ? a : null, text: t } : null; }
+  // C5: no arguments: LocAI drafts from his words, as the word rule and the read do.
+  if (name === 'add_event' || name === 'add_reminder') { const w = str(said, 500); return w ? { kind: name, said: w } : null; }
   return null;
 }

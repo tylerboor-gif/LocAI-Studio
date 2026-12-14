@@ -1,0 +1,117 @@
+v6.8.8.8 SESSION 10 (v2): the last session. Repairs from session 9A's run; her hands press buttons and menus with confirmation cards for send/delete; Cloud Pro by asking for it; then the close of v6.8.8.8. Planner, 12-13 (with review patches). Repeat this line as the first line of your first reply.
+
+START
+- A fresh Opus builder with Sonnet sub-agents. Branch claude/keen-faraday-rs7esi, tip 6f72fe5d (session 9A at its PAUSE; CI run 49150610298 green). Read docs/HOUSE_RULES.md, RESUME.md, docs/build-contract/v6.8.8.8/GATE_S9A.md and GATE_S9A_TRACK2.md, then docs/LocAI_CODEMAP.md. Save this as docs/build-contract/v6.8.8.8/SESSION_10.md; your report is GATE_S10.md, one row per item below, each DONE with file and line, or NOT DONE with the reason. A missing row is a failed build.
+- Order: Gate A first (you, strictly sequential), pushed with a CI run. Then two tracks to PAUSE 1. Track 1 (you): Gate H. Track 2 (a second agent, its own files, [skip ci] pushes): Gates P and S. If Track 2 has no Agent tool, it hands test specs to Track 1's Sonnet agents (rule 18). Gate Z (the close) starts only on Ty's word after his run at PAUSE 1.
+- File walls (no collisions):
+  - Gate A completes all edits in `router/`, `tai-store/`, `mac/musicLibrary.ts`, and `turn/tools.ts` before Track 1 and Track 2 fork.
+  - Track 1 owns `scripts/tai-native/Senses/`, `scripts/tai-native/hands-*.mjs`, `scripts/probe/probes/hands-*.mjs`, `src/utils/tai/hands/`, `src/utils/tai/mac/`, `src/utils/tai/turn/`, `src/components/HandsAbilities.tsx`, `src/components/TaiRetrievalApprovals.tsx`, the stage's looks (`TaiAppHost.tsx` / neural action visual), `RESUME.md`, and `GATE_S10.md`.
+  - Track 2 owns `src/utils/tai/router/`, `src/utils/tai/brains/`, `scripts/tai-store/`, `scripts/probe/probes/night*.mjs`, `scripts/probe/probes/turn-*.mjs`, `scripts/probe/command-samples*.json`, the composer (`TaiDeepChoice.tsx`), and Abilities cards other than `HandsAbilities.tsx`; it writes `GATE_S10_TRACK2.md` for Track 1 to merge.
+- Housekeeping from session 9A:
+  - Every merge commit between tracks MUST carry `[skip ci]` in its title (three wasted CI runs on 12-13).
+  - RESUME's question about the saved conversation's file name is closed: it stays, remove it and do not ask again [Ty, 12-13].
+  - A Sonnet agent checks and reports in one row why each push starts two CI runs on the same commit (two workflows, or one triggered twice) and changes nothing unless one is a plain duplicate.
+
+WHY
+- v6.8.8.8's goal [Ty, 12-09]: "TIA should ultimately work for free with the design and tools at hand." This session ends the build.
+- Session 9A on his Mac (12-13, on 6f72fe5d: export tai-mxm8q15s; receipts hands-front and night-1 on issue #101):
+  - Done on this Mac with 0 private-cloud calls: "Yes, play dance Gavin Dance." (2.6 s) and "Open text edit.". The early command gate hit 9 of 10 turns and was in hand at close on 7 (0 ms wait on 3 turns).
+  - `hands-front`: HANDS_FRONT_PROVEN (7/7). Fresh TextEdit found in 685 ms; front switch seen; LocAI's own page passed over; browser read 524 page chars vs 82 tab chars; background activation (`frontByActivate`), smart-quote typing + read-back, and secure-field refusal all proven.
+  - Listening at 2.8 s; 0 live sentences dropped; 0 echoes answered.
+- What failed in 9A, each a row in Gate A:
+  - "Type session 9 works in text edit." was hijacked locally as `open_app("text edit")` + `calendar_event`, opening TextEdit and asking for an event title/day. The on-device reader has no tool for acting inside an app, and an empty calendar draft was not refused.
+  - "Remind me to pack tomorrow at 8 p.m." failed locally as `first: "timer"`, `why: "no command for a reading"`, bypassing 9A's `C5` retry (which only checked `why.startsWith("check: the timer's unit")`).
+  - "What's on the page in front of me?" asked a second time with Terminal in front: PCC answered from its previous reply without calling `read_window`.
+  - Plain questions still triggered `look_up` on PCC; when pages couldn't be opened, she mentioned unreadable pages even after answering from what she knew.
+  - `night-1`: `readStepPlanned: 0` (`p1ReadEndNotPlanned` through `p4ReadEndNotPlanned`); `read-score` has never been planned on his Mac.
+- Hands policy [Ty, 12-09 & 12-13]: "I don't need an approval simulator for every day work, common sense approval cards and steps for purchases"; each multi-step task shown once as its steps before starting; send/delete/pay actions always ask in this build while we get accustomed to them (framed as current-build policy, never permanent "never" language, so future builds may allow earned autonomy if she performs well).
+
+HOW THE SESSION RUNS
+- House rules 1 to 22. Push each gate when it is whole with `[skip ci]`, except Gate A's push, the push before PAUSE 1, and Gate Z's last push, which run CI. Never wait on a run. Before a CI push: `node scripts/preflight.mjs --runs-ci` and the push check (rule 20).
+- Nobody works on Ty's Mac. Made-up data only in tests and the repo. No paid or private-cloud call from the container or CI. Nothing of his leaves the Mac: a receipt carries counts and codes, never words.
+- Hands' rules hold in every row of v6.8.8.8, proven in tests: Accessibility only, no made-up key or mouse event, no coordinate fallback; no reading, focusing, pressing, or typing in a secure/sensitive field (or pressing/typing in a window holding one, in this build); no typing a password, card number, or one-time code; his mouse or keyboard stops her; never an app on his active never-touch list; "attempted" is not "done".
+- No list of phrases to read what he means. Tables of what LocAI holds (his apps, his library, LocAI's brains, a tool's own declared values) and safety lists (H4's control names) are allowed.
+- The voice path (echo, barge-in, turn ending, capture): nothing in this session touches it.
+- A small model's text is short, positive, said once. What a model is sent is proven at the engine's seam (rule 22). Swift and TypeScript sides of one fact change together; flag every Swift file not compiled in the container.
+- Private-cloud budget for PAUSE 1: ~6 PCC calls for Steps 1–5 (Hands + Cloud Pro), plus ~6 PCC calls for `turn-1` (Step 6, deferred from 9A and needed for close). Step 2 probes cost 0 PCC calls.
+- Nobody merges, dispatches the milestone grid, or creates a branch without Ty's authorization (Z5's archive branch `archive/build-contracts-to-v6.8.8.8` IS authorized by Ty, 12-13).
+
+GATE A: session 9A's run, repaired (first, strictly sequential; this push runs CI)
+- A1 a place for "in an app". `router/commandRead.ts` `commandTools` gains one tool (`in_app`) for acting inside an app (typing text, reading a window, pressing a button or menu). Whenever ANY call in the reader's output is `in_app`—even if paired with `open` (e.g., `"Open TextEdit and type..."` or `"Type session 9 works in TextEdit"`)—NEITHER command runs on this Mac and the ENTIRE turn goes whole to the deep brain with its Hands tools. It has no pill in this build; the lean yes/no (`TaiMacCommandAct`) is unchanged.
+- A2 an event or reminder needs a valid draft (and pair refusal is all-or-nothing). In `router/commandRead.ts`, `add_event` and `add_reminder` pass locally only when LocAI's own draft parser (`senses/calendarDraft.ts` for events; `senses/reminderCreate.ts:77` for reminders) yields a creatable draft (no missing-field error; e.g., an event has title + start time; a reminder has its required title/fields per `reminderCreate.ts`). Otherwise it is refused and the turn goes on. Confirm and document in `GATE_S10.md` that whenever one command of a multi-command batch is refused or not-live, NEITHER runs locally and the whole turn goes to the deep brain (preventing `u8`'s partial `open_app` + broken event).
+- A3 a reminder is not a timer, finished. Broaden 9A's `C5` retry (`commandRead.ts:594`): ask the reader once more without the `timer` tool whenever the first read called `timer`, no valid timer command resulted (whether from Y2's unit check, `"timer amount not read"`, or `"no command for a reading"`), AND `timesOf(said.toLowerCase())` finds a clock time in his sentence. One retry at most.
+- A4 the window is read fresh each time. Add one positive line to `READ_WINDOW_TOOL`, `PRIVATE_READ_TOOL` (`turn/tools.ts:59`), and `ON_THIS_MAC_TOOL`'s `read_window` description: the active window changes between turns, so always call `read_window` fresh whenever he asks what is on screen instead of repeating an earlier reply. Proven at each engine's seam.
+- A5 a look-up that finds nothing. When `look_up` returns `nothing-found` / pages couldn't be opened, she answers from what she knows and says nothing about unreadable pages. Do not reword `LOOK_UP_RULE` again in this build; why PCC looks up trivia goes to v6.8.8.9.
+- A6 the night's score, by its cause (`readStepPlanned: 0` on 4/4 passes). `night-1` reports whether the running launcher has the reader wired (`GET /tai/sleep/read-score` `wired`, `sleep.mjs:1205`) and, per pass, the launcher commit SHA stored on the plan row. Diagnose the exact cause why `read-score` was never planned on `6f72fe5d` (`locai-tai-services.mjs:376`, `sleep.mjs:917`) and fix it so `"Run sleep now"` plans and executes `read-score` on his turns with **0 private-cloud calls**.
+- A7 `&` in `sentenceWords` + sample sets (`replay-commands`, NOT `replay-1`).
+  1. Fix `src/utils/tai/mac/musicLibrary.ts:84` `sentenceWords` so `&` is preserved/folded to `"and"` matching `nameFold` (so bands like `"Of Mice & Men"` match cleanly).
+  2. Add the shapes of his four 9A sentences (typing in an app, reminder with `"8 p.m."`, `"what's in front"` asked twice, a play broken by a comma and `"and"`) to both sample sets (`command-samples.json` and `command-samples-held.json`; held written by an agent that has not opened `src/`).
+  3. **`replay-commands`** (0 private-cloud calls; NEVER `replay-1`) is run at PAUSE 1: state in `GATE_S10.md` the exact 7B baseline numbers it must not fall below (and confirm adding `in_app` keeps 0 false starts on live kinds).
+- A8 duplicate CI runs check (Sonnet agent, report only unless plain duplicate). Report in one row of `GATE_S10.md` why each push triggers two CI runs on the same commit; change nothing unless one is a plain duplicate.
+
+TRACK 1, GATE H: her hands press (owns Senses/, hands-*.mjs, probes/hands-*.mjs, tai/hands/, tai/mac/, tai/turn/, HandsAbilities.tsx, TaiRetrievalApprovals.tsx, stage looks)
+- H1 the act & 3-step chains. Add `press` (press a button or menu item by name, in the app he names or the one in front) to `ON_THIS_MAC_TOOL` (`turn/tools.ts`), `mac/macCommand.ts`, and `mac/commands.ts`. Raise the per-turn Mac command chain cap from 2 to **3** in BOTH `turn/deepTools.ts` AND `mac/commands.ts` (`cmds.slice(0, 3)`), so `"Open TextEdit, make a new document and type: …"` runs in one turn, in his order.
+- H2 what she can press (and Chrome safety-walk fix). `HandsExecutor`'s `app-window` scope gains `press`:
+  - **Buttons:** an enabled `AXButton` (or `AXRadioButton` / `AXPopUpButton` if unambiguous) in that app's front window (including an open sheet or panel of that window, e.g., TextEdit's Open panel `"New Document"`).
+  - **Menus:** a menu item walked from the app's **`kAXMenuBarAttribute`** (not just `handsFrontWindow`) by title or path (normalizing `›`, `>`, `->`, `/` separators and trailing `…`/`...` via `nameFold`, e.g., `"File › New"`).
+  - **Exact unique match:** match by 9A's `nameFold` (`C1`). If 0 or >1 controls match, press nothing and report the names found (up to 5).
+  - **Browser safety-walk fix:** for browser windows (`handsBrowserBundles()`), call `handsAskForTree` and run the sensitive-field check on `handsWebArea(window)` (not the entire multi-tab browser chrome) for both `press` and `insert` so a large tab bar does not trip `TREE_TRUNCATED`.
+  - **Same lease & focus:** same 60 s lease, 8-step cap, once-only action ids, owner-input rule, and `handsBringForward` activation (plus a bounded wait up to 2.5–3 s after a `press` that opens a new document window so a following `type_text` step finds the newly focused `AXTextArea`).
+- H3 the read shows what can be pressed. `handsReadFront` returns, after the window's text, the names of enabled buttons in that window (bounded; state the bound, e.g., up to 25), clearly marked as controls, so the deep brain can answer `"what can I press here"` and name one accurately.
+- H4 consent by what the act does (v6.8.8.8 policy — no permanent absolute language). One rule held equal between `Senses/HandsRules.swift` and `scripts/tai-native/hands-acts.mjs` (tested on Linux), with clear precedence for **this build (v6.8.8.8)** (explicitly noted as current-build policy while Ty gets accustomed to Hands; future builds may allow relaxing high-stakes cards if she proves reliable):
+  1. **Sensitive/payment window:** in this build, a window containing a payment, password, or other sensitive field refuses pressing (`SENSITIVE_FIELD`) and says why.
+  2. **Pay / buy control:** a control whose name matches the pay/buy/checkout safety list is `not-offered` in this build (categorized in the shared safety list so the card path is ready for a future build).
+  3. **Send / delete control:** in this build, a control whose name matches the send or delete safety list always stops at its own confirmation card regardless of the `"Pressing in your apps"` pill, showing the app, window title, exact control name, and category (`send` or `delete`). Document the safety list in `GATE_S10.md`.
+  4. **Every other press:** follows one Abilities pill (`HandsAbilities.tsx`), `"Pressing in your apps"`, starting on `"Ask first"` (default) or `"On her own"`.
+- H5 bundled steps shown once (and closed-app chain fix). On `"Ask first"`, a turn with multiple Hands steps (e.g., `open_app` + `press` + `type_text`) shows **one** popover card (`TaiRetrievalApprovals.tsx` inside `AnchoredPopover`) listing all steps in order with each step's exact app, control name, or text; one `"Approve"` runs them in sequence.
+  - **Critical chain fix:** do NOT call pre-card `hands.target` for any step targeting an app opened earlier in the same chain (otherwise `"Open TextEdit, make a new document and type..."` fails before Step 1 launches TextEdit). Carry `afterOpen: true` across every step after a `done` `open_app` in the same chain (not only `i - 1`).
+  - Any step in the chain that matches H4's `send` or `delete` safety list still pauses on its own confirmation card when reached.
+- H6 honesty & Activity. Her line says `"Pressed …"` only when Accessibility returns `.success` on `kAXPressAction`, followed by what is now in front (window title, new window, or sheet). Every press writes one Activity record (app, act, control name, outcome; never typed text).
+- H7 the Hands action look [Ty, 12-13]. Reading keeps its existing scan look (`SCAN_VISION`). Hands gets a distinct, obvious action visual on the stage in its own tint (clearly different from the read scan), naming the app, accompanied by **TIA's neural network visualization actively firing/pulsing to indicate live action**:
+  - **Typing:** a bold, unmistakable blinking caret standing out clearly as text lands, paired with the neural network firing.
+  - **Pressing:** a crisp ring closing onto a target point, paired with the neural network firing.
+  - **Owner takeover:** the instant his mouse or keyboard pauses her, the action look and neural firing stop immediately and the stage reads `"Yours"`.
+  - Driven from existing execution states (`hands/events.ts` `publishExecution`); no new settings.
+- H8 proof. Linux rules tests for H4 (including precedence: sensitive window → pay `not-offered` → send/delete card → pill); stand-in page tests for 3-step bundled card + closed-app chain; extend the 0-PCC `hands-front` probe (`scripts/probe/probes/hands-front.mjs`) with:
+  1. Pressing `"File › New"` via menu bar in TextEdit (and `"New Document"` button if TextEdit shows its Open panel; report which worked).
+  2. Pressing on a made-up probe window with a `"Send"` button (classed as `send`, card required), a `"Pay Now"` button (`not-offered` in this build), and two buttons of identical name (refused with both names listed).
+  3. Press refused in a window containing a password/secure field.
+
+TRACK 2, GATE P: Cloud Pro by asking (owns router/, brains/, composer, Abilities cards except HandsAbilities)
+- P1 the composer [Ty, 12-13]. Remove `"Ask Cloud Pro"` from the universal composer, big and small (`components/TaiDeepChoice.tsx:16`). Keep Cloud Pro in the Deep brain selector.
+- P2 `"Ask Cloud Pro …"`, said or typed (deterministic brain-table routing, 0 AFM schema bloat). Route turns explicitly addressed to a brain in LocAI's own brain table (Cloud Pro in this build, matching `"Ask Cloud Pro ..."` / `"Use Cloud Pro ..."` by `nameFold`, the same pattern `ASKED_QWEN` uses in `brains/deepSeat.ts:76`) straight to Cloud Pro without adding another tool to the 3B on-device reader. That one turn uses **1 Cloud Pro call and 0 private-cloud calls** (with 9A's `LOCAI_TOOLS_NEEDED` hand-off if it needs a tool), and the next turn returns to the standing Deep brain. Without the `"TAI Cloud Pro"` shortcut, she says how to add it (`CLOUD_PRO_RECIPE`). Proven at the engine's seam.
+- P3 standing choice unchanged; verified in PAUSE 1.
+
+TRACK 2, GATE S: defaults
+- S1 `"All views and capabilities built and available but toggled off by default"` [Ty, 12-13]. Audit every switch in `"What the paid brain may see"` (`brains/paidSight.ts` + its Abilities card): list each switch and its current default in `GATE_S10_TRACK2.md` (explaining which of Ty's 9A `paidMaySee` switches—`hands`, `memory`, `reminders`, `spotlight`, `shelf`—came from defaults vs his own toggles). Change any default that is currently `true` to `false` for a new install, while preserving every switch Ty has already explicitly saved on his Mac.
+
+PAUSE 1 (the push before it runs CI)
+- Write RESUME's steps for Ty with minutes, private-cloud calls, Cloud Pro calls, and dollars first, naming page, tab, control, and proving line. (~35 minutes; ~12 private-cloud calls total [6 for Steps 1–5 + ~6 for `turn-1`], 3 Cloud Pro calls, $0; note that Steps 1–5 can be checked first inside 6 PCC calls before running `turn-1`):
+  1. **Pull and restart** (0 PCC; $0): LocAI Senses and LocAI Voice rebuild; note any macOS permission prompt in order; move the mouse once if a prompt appears before the probe.
+  2. **Zero-PCC Probes** (0 PCC; $0):
+     - Quit TextEdit, then `npm run probe -- --stage hands-front --sha $(git rev-parse HEAD)` (proves menu/button pressing, send/pay/duplicate-button rules, secure-field press refusal, plus all 7 prior Hands checks).
+     - `npm run probe -- --stage replay-commands --sha $(git rev-parse HEAD)` (proves 0-PCC AFM accuracy & 0 false starts with `in_app`, draft check, broadened `C5`, and 9A shapes).
+     - Health › Sleep › `"Run sleep now"` once, then `npm run probe -- --stage night-1 --sha $(git rev-parse HEAD)` (proves `A6` `read-score` is planned and runs with 0 PCC calls).
+  3. **On This Mac + Cloud Pro by Voice** (0 PCC, 1 Cloud Pro; $0): Companion on Apple + Private Cloud, Start fresh.
+     - `"Remind me to pack tomorrow at 8 PM."` → reminder card on this Mac (0 PCC; proves `A3`).
+     - `"Play Dance Gavin Dance."` → plays on this Mac (0 PCC).
+     - `"Ask Cloud Pro, why is the sky orange at sunset?"` → 1 Cloud Pro call, 0 PCC, chip Cloud Pro count +1 (proves `P1`, `P2`).
+  4. **Her Hands — 3-Step Chain, Notes & Fresh Window Reads** (5 PCC; $0): `"Typing in your apps"` and `"Pressing in your apps"` on `"Ask first"`; TextEdit NOT running.
+     - `"Open TextEdit, make a new document and type: session ten works."` → ONE bundled popover card with 3 steps; click approve → TextEdit opens, new doc created, text typed, blinking caret + neural network action look visible, honest confirmation line (1 PCC; proves `A1`, `A2`, `H1`–`H7`).
+     - With a note open in Notes: `"Type milk and eggs in Notes."` → approves and types into Notes (1 PCC; proves Notes typing).
+     - Chrome web page in front (LocAI in another window): `"What's on the page in front of me?"` → reads page; then Terminal in front: same question → refuses Terminal by name; then Chrome page again → reads it fresh again (3 PCC; proves `A4`).
+  5. **Standing Cloud Pro Check** (1 PCC, 2 Cloud Pro; $0): Deep brain → `"Cloud Pro"`. One plain question (Cloud Pro +1, PCC unchanged); `"What's the weather today?"` (hands off to PCC, no raw token spoken, both +1). Switch Deep brain back to `"Private cloud"`.
+  6. **Full `turn-1`** (~6 PCC; $0; ~6 min): `npm run probe -- --stage turn-1 --sha $(git rev-parse HEAD)` (proves `E5` ordinal matching + `C4` `readInHand` + `A5` clean answers).
+  7. **Export & Send** (0 PCC): export the conversation + voice report + `hands-front`, `replay-commands`, `night-1`, and `turn-1` receipts.
+- Read what Ty sends. Any fault found at PAUSE 1 is fixed by cause before Gate Z starts; Gate Z never starts with an open fault.
+
+GATE Z: the close of v6.8.8.8 (starts ONLY on Ty's word after PAUSE 1)
+- Z1 version & release notes: version reads `6.8.8.8` everywhere shown (`package.json:4` and all other version strings; list every file). Plain-word release notes on the Releases page: what she can do now, what stays behind a switch, and what is deferred.
+- Z2 `docs/build-contract/v6.8.8.8/CLOSEOUT.md` (matching v6.8.8.7's structure): the goal and status; what was built session by session (1 to 10, including 7B and 9A); what is live vs built-behind-a-switch with actual numbers; Ty's observed results from his own receipts and exports only; `"Carried to v6.8.8.9"` (`claude/LocAI_v6_8_8_9_SCOPE_DRAFT_2026-12-12.md` plus anything left by Session 10).
+- Z3 milestone grid readiness (session 8's G1 list, `GATE_S8.md:96`): every session 8–10 test file registered in `V688_REGRESSIONS`; every Swift-compiling test in `REQUIRES_SWIFT_TESTS`; `DEVELOPMENT_RELEASE` (`src/utils/bench/suites.ts:682`) updated to `6.8.8.8`; confirm or retire the `502-complete-job` note; state which runner to pick and what `NOT_RUN_MACOS` means. Sonnet agent audits it; nobody dispatches it.
+- Z4 Ty's closing steps in `RESUME.md` (with minutes, calls, and dollars): one check-up (`TIA › Check-up`), the milestone grid (where to copy the SHA on GitHub, the exact phrase `AUTHORIZE_FULL_GRID`, ~40 min), the PR and merge. Ty runs these; no builder does.
+- Z5 archive branch (AUTHORIZED by Ty, 12-13): create **`archive/build-contracts-to-v6.8.8.8`** from commit `286dd812` (following the repo's exact `archive/build-contracts-to-v6.8.8.7` convention) to preserve Sessions 1–5's gate reports cleanly outside the 400 KB build folder, and point all archive links in `RESUME.md`, `GATE_S9A.md`, and `CLOSEOUT.md` to `archive/build-contracts-to-v6.8.8.8`.
+- Z6 `CODEMAP`, `BUILD_STATE`, and `RESUME` true of the tip. The final code push runs CI; record its run number and green status afterwards in a `[skip ci]` paperwork commit.
+
+NOT IN THIS BUILD (v6.8.8.9)
+- Why PCC looks up general knowledge; severely misheard proper nouns (`"gap, and"`); typing and window reads on-device without PCC; multi-step tasks in the Claude app; future earned-autonomy policy for send/delete/pay controls; settings layout overhaul; `"Check readiness"` and `"Start an errand"` off the composer; and everything in `claude/LocAI_v6_8_8_9_SCOPE_DRAFT_2026-12-12.md`.

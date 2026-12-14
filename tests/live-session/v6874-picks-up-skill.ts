@@ -29,7 +29,7 @@ const has = (text: string, alts: string) => alts.toLowerCase().split('|').some(a
 
 function noteOf(s: Sample): HandoverNote {
   return { schema: 'locai-tai-handover/1', writtenAt: local(s.note.writtenAt), by: 'template',
-    sections: templateSections({ about: s.note.about, inProgress: s.note.inProgress, lately: s.note.lately.map(l => ({ at: local(l.at), text: l.text })) }) };
+    sections: templateSections({ about: s.note.about, inProgress: s.note.inProgress, lately: s.note.lately.map(l => ({ at: local(l.at), text: l.text })) }, local(s.now)) };
 }
 function threadOf(s: Sample): Line[] | null {
   const f = s.first!, end = local(f.endedAt);
@@ -44,8 +44,9 @@ proves({ ...C, id: 'v6874.d3.picks_up_dataset_is_the_real_hand_over', sourceRef:
   assert.equal(ds.noteHeader, HANDOVER_HEADER, 'the note follows the persona\'s own header');
   for (const s of ds.samples) {
     const note = noteOf(s);
-    assert.equal(s.handover.qwen, renderNote(note), `${s.id}: Qwen's form is renderNote's output`);
-    assert.equal(s.handover.apple, renderCompactNote(note), `${s.id}: Apple's form is renderCompactNote's output`);
+    // v6.8.8.8 s7 Gate S (rule 19): the note's days are the one way she says a date, measured from the sample's own now (never today).
+    assert.equal(s.handover.qwen, renderNote(note, QWEN_NOTE_CHARS, local(s.now)), `${s.id}: Qwen's form is renderNote's output`);
+    assert.equal(s.handover.apple, renderCompactNote(note, APPLE_NOTE_CHARS, local(s.now)), `${s.id}: Apple's form is renderCompactNote's output`);
     assert.ok(s.handover.qwen.length <= QWEN_NOTE_CHARS && s.handover.apple.length <= APPLE_NOTE_CHARS, `${s.id}: within the bounds`);
     for (const l of [...s.note.about, ...s.note.inProgress, ...s.note.lately.map(x => x.text)]) assert.ok(!explicitOnly(l), `${s.id}: nothing the note could never hold`);
     const gap = local(s.now) - (s.first ? local(s.first.endedAt) : local(s.note.lately[0]!.at));

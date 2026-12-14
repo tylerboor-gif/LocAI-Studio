@@ -52,7 +52,10 @@ final class MailModule: BrokerModule {
     let id = "mail"
     let version = "1"
 
-    private var mailOpen: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: MAIL_BUNDLE_ID).isEmpty }
+    /// v6.8.8.8 s9A (B1's audit): read live from the process table (HandsFront.swift handsRunningApps). NSRunningApplication's
+    /// lists change only while the main run loop runs, and LocAI Senses parks its main thread in dispatchMain, so Mail
+    /// opened after LocAI Senses started read as not open.
+    private var mailOpen: Bool { handsRunningApps().contains { $0.target.bundleId == MAIL_BUNDLE_ID } }
 
     func manifest() -> [String: Any] {
         ["id": id, "version": version, "operations": ["accounts", "list", "message"], "readiness": "ready", "readinessReason": "",

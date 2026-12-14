@@ -73,7 +73,7 @@ function nativeDecisions() {
     if (!String(input).endsWith('/tai/native/invoke')) return new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } });
     const b = JSON.parse(String(init?.body)); if (b.op !== 'decide') return new Response('{}', { status: 404 });
     const schema = String(b.args.schema.name); const values = schema === 'TaiTurnFacts' ? { request: 'none' } : schema === 'TaiTurnAct' ? { act_for_me: false } : { intent: 'unknown', fast_lane_ok: false, needs_fresh_information: false, reasoning_depth: 'moderate', needs_frontier: false, about_ty: false };
-    if (schema !== 'TaiTurnFacts' && schema !== 'TaiTurnAct') decisions.push({ instructions: String(b.args.instructions), schema });   // 6B C4: own-call is live, so its typed call (TaiTurnAct, no lessons) runs beside the decision
+    if (schema === 'TaiTurnRoute') decisions.push({ instructions: String(b.args.instructions), schema });   // only the routing decision (TaiTurnRoute) is counted: the facts, own-call (TaiTurnAct) and the on-device command read (TaiMacCommandAct, live since Gate L) run beside it and carry no lessons
     return new Response(JSON.stringify({ t: 'result', result: { values, ms: 5 }, receipt: {} }) + '\n', { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } });
   }) as typeof fetch;
   return { decisions, f };

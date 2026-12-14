@@ -27,7 +27,7 @@ const C = { claim: 'v6886.gate_v' as never, evidence: ['production-mount', 'prod
 const settle = async (ms = 40) => { await act(async () => { await new Promise(r => setTimeout(r, ms)); }); };
 const at2am = new Date(2026, 10, 25, 2, 10).getTime();
 const change = (o: Partial<SleepChange> = {}): SleepChange => ({ id: 'chg-1', at: at2am, passId: 'p', stepId: 's', step: 'merge-duplicate', kind: 'memory-retire', memoryId: 'm2', keptId: 'm1', reason: 'The same as another memory, which stays.', text: 'Ty prefers Logic to Ableton for mixing.', ...o });
-const idea = (o: Partial<Finding> = {}): Finding => ({ id: 'f-1', subject: 'cleanup', kind: 'housekeeping', code: 'stale-branch', title: 'Three old branches can go.', summary: 'They were merged weeks ago.', evidence: [{ kind: 'commit', ref: 'abc' }, { kind: 'issue', ref: '12' }], createdAt: 1, state: 'open', actions: ['dismiss', 'file-as-ticket'], ...o });
+const idea = (o: Partial<Finding> = {}): Finding => ({ id: 'f-1', subject: 'cleanup', kind: 'housekeeping', code: 'stale-branch', title: 'Three old branches can go.', summary: 'They were merged weeks ago.', evidence: [{ kind: 'commit', ref: 'abc' }, { kind: 'issue', ref: '12' }], createdAt: Date.now(), state: 'open', actions: ['dismiss', 'file-as-ticket'], ...o });
 const session = (): TaiSessionV1 => ({ sessionId: 'sess-1', state: 'listening', mode: 'qwen-apple', activeResponseId: null,
   turns: [{ id: 'u0', role: 'user', text: 'Morning.', source: 'typed' }, { id: 'a1', role: 'assistant', responseId: 'r1', generatedText: 'Morning, Ty.', heardText: 'Morning, Ty.', delivery: 'completed' }] } as unknown as TaiSessionV1);
 

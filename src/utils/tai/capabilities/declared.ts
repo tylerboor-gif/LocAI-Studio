@@ -170,20 +170,35 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     outputs: { type: 'text', maxChars: 600 }, effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'native', app: 'senses', module: 'mail' }, consentFrom: { kind: 'ledger', id: 'mail-read' }, switchFrom: 'not-switchable' },
   /* v6.8.8.7 s4 (Gate H1, H2): her hands on the Mac. Each runs through this dispatcher (mac/commands.ts), whether the
-     on-device command read or the deep brain's tool asked; "Asks first" (the default) or "On her own" is Ty's pill. */
+     on-device command read or the deep brain's tool asked; "Asks first" or "On her own" is Ty's pill. v6.8.8.8 s3 (C4):
+     On her own by default for opening an app, media control, playing something named and a page or a search. */
   { id: 'mac.app.open', title: 'Open an app', description: 'Opens an app on this Mac by its name when you ask. She never quits, hides or closes one.', method: 'native-sense',
     binding: { app: 'senses', module: 'apps', op: 'open', handler: 'mac.app.open' },
     inputs: { type: 'object', fields: [{ name: 'name', kind: 'string', required: true, description: 'The app’s name, as it shows in Applications.', maxChars: 80 }] },
     outputs: { type: 'text', maxChars: 200 }, effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
-    readinessFrom: { kind: 'native', app: 'senses', module: 'apps' }, consentFrom: { kind: 'none-needed' }, defaultChoice: 'ask', switchFrom: 'capability' },
+    readinessFrom: { kind: 'native', app: 'senses', module: 'apps' }, consentFrom: { kind: 'none-needed' }, defaultChoice: 'free', switchFrom: 'capability' },
   { id: 'mac.media.control', title: 'Play and pause music or video', description: 'Play, pause, next and previous in Music, TV or Spotify when you ask; nothing else in those apps. macOS asks you once per app.', method: 'native-sense',
     binding: { app: 'senses', module: 'media', op: 'control', handler: 'mac.media.control' },
     inputs: { type: 'object', fields: [{ name: 'app', kind: 'enum', required: true, description: 'Which app.', choices: ['music', 'tv', 'spotify'] }, { name: 'action', kind: 'enum', required: true, description: 'What to press.', choices: ['play', 'pause', 'next', 'previous'] }] },
     outputs: { type: 'text', maxChars: 200 }, effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
-    readinessFrom: { kind: 'native', app: 'senses', module: 'media' }, consentFrom: { kind: 'none-needed' }, defaultChoice: 'ask', switchFrom: 'capability' },
+    readinessFrom: { kind: 'native', app: 'senses', module: 'media' }, consentFrom: { kind: 'none-needed' }, defaultChoice: 'free', switchFrom: 'capability' },
+  /* v6.8.8.8 s3 (Gate C2): play something he names, in Music from his library (Music's own scripting), else Music's search
+     for it; Spotify: its search. She never says it is playing unless it is. (C3): a page or a search in his browser, http
+     or https only. (C4, Ty 12-09: "I don't know if I need that for turning on a song or googling something"): opening an
+     app, media control, playing something named and a page or a search run On her own by default; a pill he set stands. */
+  { id: 'mac.media.play', title: 'Play something you name', description: 'Plays a song, album, artist or playlist you name from your Music library; if it is not there, or in Spotify, she opens the app\u2019s search for it and says so.', method: 'native-sense',
+    binding: { app: 'senses', module: 'media', op: 'play', handler: 'mac.media.play' },
+    inputs: { type: 'object', fields: [{ name: 'app', kind: 'enum', required: true, description: 'Which app.', choices: ['music', 'spotify'] }, { name: 'what', kind: 'string', required: true, description: 'What you named, as you said it.', maxChars: 120 }, { name: 'kind', kind: 'enum', required: true, description: 'What it is.', choices: ['artist', 'album', 'song', 'playlist', 'unsure'] }] },
+    outputs: { type: 'text', maxChars: 200 }, effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
+    readinessFrom: { kind: 'native', app: 'senses', module: 'media' }, consentFrom: { kind: 'none-needed' }, defaultChoice: 'free', switchFrom: 'capability' },
+  { id: 'mac.browser.open', title: 'Open a page or a search', description: 'Opens a web page or a search in your default browser, or the one you name, when you ask. Web addresses only; she does not read the page back.', method: 'native-sense',
+    binding: { app: 'senses', module: 'apps', op: 'openURL', handler: 'mac.browser.open' },
+    inputs: { type: 'object', fields: [{ name: 'url', kind: 'string', required: true, description: 'The http or https address to open.', maxChars: 2000 }, { name: 'browser', kind: 'string', required: false, description: 'The browser you named.', maxChars: 80 }] },
+    outputs: { type: 'text', maxChars: 200 }, effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
+    readinessFrom: { kind: 'native', app: 'senses', module: 'apps' }, consentFrom: { kind: 'none-needed' }, defaultChoice: 'free', switchFrom: 'capability' },
   /* v6.8.8.7 s4 (Gate C1): his timers, held by the launcher; LocAI's own (configure: free, no Activity row). */
   { id: 'timer.set', title: 'Set a timer', description: 'Sets a timer when you ask (up to five at once); at zero she rings and says so, and a notification shows if LocAI is closed.', method: 'host-rule',
-    binding: { handler: 'timer.set' }, inputs: { type: 'object', fields: [{ name: 'minutes', kind: 'number', required: true, description: 'How long, in minutes.' }, { name: 'label', kind: 'string', required: false, description: 'What it is for.', maxChars: 40 }] },
+    binding: { handler: 'timer.set' }, inputs: { type: 'object', fields: [{ name: 'seconds', kind: 'number', required: true, description: 'How long, in seconds (5 to 86,400); v6.8.8.8 s3 (C1): said back in the unit you used.' }, { name: 'label', kind: 'string', required: false, description: 'What it is for.', maxChars: 40 }] },
     outputs: { type: 'text', maxChars: 200 }, effect: 'configure', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'always' }, consentFrom: { kind: 'none-needed' }, switchFrom: 'capability' },
   { id: 'timer.cancel', title: 'Cancel a timer', description: 'Cancels a running timer when you ask.', method: 'host-rule',

@@ -15,7 +15,9 @@ export interface TaiHistoryEntry { id:string;title:string;mode:string;startedAt:
   /** v6.8.8.3 Gate C: the title Apple's model gave the finished conversation (the noticer's episode), kept with it. */
   summaryTitle?:string;
   /** v6.8.8.3 corrective G2: one line of what the conversation was, from the same episode's summary. */
-  summaryGist?:string }
+  summaryGist?:string;
+  /** v6.8.8.8 s1 (B1): a conversation of the conversation replay (its session's mark); never carried into his next one. */
+  replay?:true }
 export interface TaiHistoryIndex { version:1;preferences:TaiHistoryPreferences;entries:TaiHistoryEntry[];deletedIds:string[] }
 /** v6.8.5.1 #65 — `evidence` is optional and versioned on its own: records retained before it load unchanged. */
 export interface TaiTranscriptRecord { version:1;retainedAt:number;session:TaiSessionV1;rawAudioPersisted:false;evidence?:TaiSessionEvidenceV1;
@@ -66,7 +68,7 @@ export function taiTranscriptRecord(s:TaiSessionV1,at=Date.now(),evidence?:TaiSe
     generatedText:t.generatedText,heardText:t.heardText,heardMs:t.heardMs,delivery:t.delivery,heardBasis:t.heardBasis,startedAt:t.startedAt,updatedAt:t.updatedAt,
     playbackStartedAt:t.playbackStartedAt,stopLatencyMs:t.stopLatencyMs,...(t.endedBy?{endedBy:t.endedBy}:{}),...(t.route?{route:t.route}:{}),...(t.interruptions?{interruptions:t.interruptions}:{}),cancelledRemotely:t.cancelledRemotely,evidenceReceipts:t.evidenceReceipts,governorRecommendation:t.governorRecommendation});
   return structuredClone({version:1,retainedAt:at,rawAudioPersisted:false,restrictionsKept:true,session:{version:s.version,sessionId:s.sessionId,mode:s.mode,voice:s.voice,state:s.state,epoch:s.epoch,
-    startedAt:s.startedAt,endedAt:s.endedAt,inputFormat:s.inputFormat,outputFormat:s.outputFormat,turns,activeResponseId:s.activeResponseId,
+    startedAt:s.startedAt,endedAt:s.endedAt,...(s.replay?{replay:true as const}:{}),inputFormat:s.inputFormat,outputFormat:s.outputFormat,turns,activeResponseId:s.activeResponseId,
     captureActive:s.captureActive,playbackResponseId:s.playbackResponseId,model:s.model,behaviorHash:s.behaviorHash,...(s.interruptionPolicy?{interruptionPolicy:s.interruptionPolicy}:{}),privacy:{...s.privacy,rawAudioPersisted:false},spend:conversationSpendBlock(s.sessionId,s.spend),
     error:s.error,billing:s.billing,providerUsage:s.providerUsage,economicRequestId:s.economicRequestId},...(evidence?{evidence:projectEvidence(evidence)}:{})});
 }
@@ -80,7 +82,7 @@ export async function saveTaiTranscript(s:TaiSessionV1,at=Date.now(),evidence?:T
     const index=decode(values[INDEX]);if(!index.preferences.enabled||index.deletedIds.includes(s.sessionId))return{};
     const first=s.turns.find(t=>t.role==='user');
     const was=index.entries.find(e=>e.id===s.sessionId),kept=was?.summaryTitle,gist=was?.summaryGist;
-    const entry:TaiHistoryEntry={id:s.sessionId,title:first?.role==='user'?first.text.slice(0,96):'TIA conversation',mode:s.mode,startedAt:s.startedAt,updatedAt:at,bytes,state:s.state,brains:conversationBrains(s.turns),...(kept?{summaryTitle:kept}:{}),...(gist?{summaryGist:gist}:{})};
+    const entry:TaiHistoryEntry={id:s.sessionId,title:first?.role==='user'?first.text.slice(0,96):'TIA conversation',mode:s.mode,startedAt:s.startedAt,updatedAt:at,bytes,state:s.state,brains:conversationBrains(s.turns),...(s.replay?{replay:true as const}:{}),...(kept?{summaryTitle:kept}:{}),...(gist?{summaryGist:gist}:{})};
     index.entries=[entry,...index.entries.filter(e=>e.id!==s.sessionId)];
     const writes:Record<string,IdbValue|null>={[key(s.sessionId)]:encoded};prune(index,at,writes);media=pruneMedia(values[LOOK_MEDIA_INDEX],index,at,writes);saved=index.entries.some(e=>e.id===s.sessionId);writes[INDEX]=JSON.stringify(index);return writes;
   });if(saved)changed();if(media)notifyLookMediaChanged();return saved;

@@ -3,7 +3,7 @@
  *  renamed shortcut is a new, unapproved one. Storage failures degrade to "nothing approved", never throw.
  *  The run path (senses/shortcuts.ts `runShortcut`) reads these at the moment of execution: hiding a control is not
  *  the enforcement. */
-import { taiPrefGet, taiPrefSet } from './prefsStore';
+import { taiPrefGet, taiPrefSet, subscribeTaiPrefs } from './prefsStore';
 export type ShortcutApproval = 'ask' | 'free';
 /** v6.8.6.6 Gate 4b: `id` is macOS's stable identifier for the shortcut (when the listing gave one). A different id under the
  *  same name is a different shortcut: its approval is cleared (`replacedAt`). macOS gives LocAI no fingerprint of a
@@ -97,6 +97,11 @@ function save(doc: ShortcutPrefsDoc) {
   for (const f of listeners) f();
 }
 export const subscribeShortcutPrefs = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
+/* v6.8.8.8 s9 (Y4). Cause: the words to expect gave LocAI Voice 0 shortcuts on Ty's Mac. This module kept the first copy it
+   read for the page's whole life; a read before the Mac-side preferences had loaded (prefsStore.ts: the browser's own copy,
+   empty since D3 moved them to the Mac) was kept after they loaded, so his approved shortcuts read as none until a reload.
+   When the Mac-side store attaches (key '*'), the next read takes the Mac's copy (this module is the key's only writer). */
+subscribeTaiPrefs(key => { if (key === '*') { memory = null; revision++; for (const f of listeners) f(); } });
 export const shortcutPrefsRevision = () => revision;
 /** Tests only. */
 export function resetShortcutPrefsForTests() { memory = null; revision++; try { taiPrefSet(KEY, null); } catch { /* none */ } }

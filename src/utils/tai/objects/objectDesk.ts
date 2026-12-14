@@ -7,6 +7,7 @@ import { pngDataUri } from '../senses/objectLift';
 import { turntableViews, type Replica, type ReplicaStage } from '../senses/replicaStage';
 import { attachKeptShape, clearKeptObjects, deleteKeptObject, findKeptObject, fitKeptViews, getKeptObject, keepObject, listKeptObjects, updateKeptObject, type KeptObjectMeta } from './keptObjects';
 import { objectIntentOf } from './objectIntents';
+import { sayDate } from '../dateWords';
 
 export const SHELF_FULL_LINE = 'The shelf is full. Push one away to make room, then put it on the stage again.';
 const THUMBS_MAX = 40;
@@ -15,7 +16,7 @@ const png = (b: Uint8Array) => new Blob([b as BlobPart], { type: 'image/png' });
 const bytes = async (b: Blob) => new Uint8Array(await b.arrayBuffer());
 const q = (s: string) => `“${s}”`;
 /** The plain name a copy is kept under when TIA hasn't named it. */
-export function defaultObjectName(at = new Date()): string { return `Object kept ${at.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}`; }
+export function defaultObjectName(at = new Date(), now?: Date): string { return `Object kept ${sayDate(at, { now })}`; }   // v6.8.8.8 s7 Gate S: dateWords.ts
 /** Files the store could not remove, in words (empty when none were left). */
 const leftWords = (n: number) => n > 0 ? ` ${n} file${n === 1 ? '' : 's'} couldn’t be removed from the Mac.` : '';
 

@@ -19,6 +19,10 @@ import type { LocalBrainPolicy } from '../../src/utils/tai/localBrain';
 import type { TaiTurnRoute, TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { setArrangementForRun } from '../../src/utils/tai/router/intents';
+// v6.8.8.8 s3 (A0): the private cloud is live on deep brain first with its tools, so this test (about the on-device decision and the
+// split arrangement, with the deep brain's tools off) holds that arrangement, the replay's "On-device decision first".
+setArrangementForRun({ arrangement: 'split', deepTools: false });
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const AUTO27: LocalBrainPolicy = { preference: 'automatic', windowBasis: 'runtime-reported' };
@@ -378,9 +382,11 @@ await provesAsync({ ...C, id: 'v6874.d1.early_start_begin_take_discard', sourceR
   assert.equal(runs[0]!.signal.aborted, false, 'work someone adopted keeps its signal');
   // Different words: the earlier work is cancelled and nothing is returned.
   beginEarly('What is the capital of France');
-  const first = runs.at(-1)!;
+  // s9 (Y6, rule 19): each piece of work has its own signal; a taker whose words differ cancels only its own piece.
+  const first = runs.filter(x => x.name === 'a').at(-1)!, second = runs.filter(x => x.name === 'b').at(-1)!;
   assert.equal(takeEarly('a', 'What is the capital of Spain'), null);
   assert.equal(first.signal.aborted, true, 'begun on other words: cancelled');
+  assert.equal(second.signal.aborted, false, 'the other work is not cancelled by a taker that is not its own');
   const discardedBefore = earlyStats.discarded;
   beginEarly('one'); beginEarly('two');
   assert.equal(runs.filter(x => x.text === 'one').every(x => x.signal.aborted), true, 'a new partial replaces the old');

@@ -740,6 +740,9 @@ body:has(.tai-dock[data-tai-whisper-open="true"]) .tai-open-node[data-anchor="mi
 .ui-badge.is-warn { color: var(--ui-amber); background: color-mix(in srgb, var(--ui-amber) 15%, transparent); }
 .ui-badge.is-good { color: var(--ui-green); background: color-mix(in srgb, var(--ui-green) 12%, transparent); }
 
+/* v6.8.8.8 s8 (X4): AnchoredPopover: over the page above its anchor (the composer), moving nothing. */
+.ui-anchored-popover { position: fixed; z-index: 880; display: grid; gap: 10px; align-content: start; overflow-y: auto; padding: 10px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.22); }
+.ui-anchored-popover > * { margin: 0; }
 .ui-popover-layer { position: fixed; inset: 0; z-index: 900; display: grid; place-items: start center; padding: 10vh 16px 16px; }
 .ui-popover-backdrop { position: absolute; inset: 0; background: rgba(15, 15, 15, 0.28); }
 .ui-popover { position: relative; display: flex; flex-direction: column; width: min(480px, 100%); max-height: 76vh; padding: 0; background: var(--bg); outline: none; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.22); }
@@ -871,6 +874,7 @@ body:has(.tai-dock[data-tai-whisper-open="true"]) .tai-open-node[data-anchor="mi
 .tai-day-mark[data-kind="mark"], .tai-day-mark[data-kind="event"], .tai-day-mark[data-kind="reminder"] { background: transparent; border: 2px solid var(--text-dim); }
 .tai-day-mark[data-kind="mark"] { border-color: var(--accent, #3340c4); }
 .tai-job-result p, .tai-approval-scope pre { margin: 0; }
+.tai-typing-text { margin: 6px 0; white-space: pre-wrap; max-height: 12em; overflow: auto; }   /* v6.8.8.8 s9 (H2.3): the exact text on the typing card */
 
 /* v6.8.8.4 Gate B (6): the composer's commands, one line and a pill in the rail; the list opens in a popover. */
 .tl-command-help { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
@@ -911,6 +915,12 @@ body:has(.tai-dock[data-tai-whisper-open="true"]) .tai-open-node[data-anchor="mi
    line under it. M5: Ty's trial switch is a row of its own. */
 .sk-check-row { display: grid; gap: 4px; padding: 8px 0; border-top: 1px solid var(--border); min-width: 0; }
 .sk-check-row .ui-button-row { margin: 0; }
+/* v6.8.8.8 s1 (B4): the replay's "This run" line, in the colour of the brain that answers it (the brain cards' accents,
+   70-v6852-tai-models.css): Apple + Private Cloud's teal, Claude's clay, Gemini's blue. */
+.sk-replay-this-run { margin: 0; font-size: 12px; font-weight: 600; color: var(--text); border-left: 3px solid var(--run-accent, var(--accent)); padding-left: 8px; }
+.sk-replay-this-run[data-provider="hybrid"] { --run-accent: #0e9384; }
+.sk-replay-this-run[data-provider="claude"] { --run-accent: #d97757; }
+.sk-replay-this-run[data-provider="gemini"] { --run-accent: #3b82f6; }
 /* v6.8.8.7 s4 (C2): one visual for anything counting down. The rim drains just outside her horizon (the soonest one); each
    countdown is one pill beside her, as the "ideas" pill. Above the horizon, never over a control. */
 .tai-countdown-rim { position: fixed; z-index: 41; pointer-events: none; overflow: visible; }

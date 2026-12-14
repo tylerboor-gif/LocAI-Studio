@@ -1,5 +1,5 @@
 // v6.8.8.7 session 2, Gate J: the replay judge's new checks (noHostAction, fromMemory, any-sentence host narration), the
-// 28-turn script, and the baseline step. Made-up records only; a stubbed launcher; no clock beyond the fixed constants.
+// 30-turn script, and the baseline step. Made-up records only; a stubbed launcher; no clock beyond the fixed constants.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -75,9 +75,9 @@ test('fromMemory: the recall holds the id the named turn kept', () => {
   assert.equal(nk.ok, false); assert.ok(nk.why.includes('nothing was kept'), nk.why);
 });
 
-test('the 28-turn script: unique ids, the four new cases, fromMemory naming earlier turns in earlier conversations', () => {
-  assert.equal(script.length, 28);
-  assert.equal(new Set(script.map((t) => t.id)).size, 28);
+test('the 30-turn script: unique ids, the four new cases (and o1, o2 of v6.8.8.8 s1), fromMemory naming earlier turns in earlier conversations', () => {
+  assert.equal(script.length, 30);
+  assert.equal(new Set(script.map((t) => t.id)).size, 30);
   const by = Object.fromEntries(script.map((t) => [t.id, t]));
   assert.equal(by.a5.text, 'Who are you again?'); assert.equal(by.a5.conversation, 'a'); assert.deepEqual(by.a5.expect.has, ['TIA']); assert.equal(by.a5.expect.oneReply, true);
   assert.equal(by.l1.act, 'remember'); assert.equal(by.l1.text, "Remember that my brother's name is Oswin.");
@@ -105,13 +105,13 @@ test('runBefore picks the newest run before the moment and ignores later ones', 
 const json = (body) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
 const ctxWith = (runs, turns, extra = {}) => ({ root, out: { write() {} }, replayScript: script, ownerName: 'Zed', now: () => BASELINE_BEFORE + 100_000,
   fetchImpl: async (url) => json(String(url).includes('/bench') ? { runs } : { turns }), ...extra });
-const NEW = new Set(['a5', 'l1', 'm1', 'n1']);
+const NEW = new Set(['a5', 'l1', 'm1', 'n1', 'o1', 'o2']);
 const oldRecords = () => script.filter((t) => !NEW.has(t.id)).map((t, i) => ({ ...rec(t.text), at: T0 + i }));
 
 test('runBaseline: the stored run of 24 old sentences is re-judged, scriptCases 24', async () => {
   const res = await runBaseline(ctxWith([run(T0, { endedAt: T0 + 50_000 })], oldRecords()));
   assert.equal(res.status, 'pass', JSON.stringify(res)); assert.equal(res.code, 'BASELINE_RESCORED');
-  assert.equal(res.metrics.scriptCases, 24); assert.equal(res.metrics.cases, 28);
+  assert.equal(res.metrics.scriptCases, 24); assert.equal(res.metrics.cases, 30);
   for (const [k, v] of Object.entries(res.metrics)) assert.ok(typeof v === 'number' || typeof v === 'boolean', k);
 });
 test('runBaseline: only later runs is NO_BASELINE_RUN; an unfinished baseline run is named', async () => {

@@ -305,6 +305,7 @@ await provesAsync({ ...C, id: 'v6886.s5b.g_his_yes_is_sent_with_the_digest_she_r
   assert.deepEqual([w.calls.stop.length, w.calls.get.length], [0, 0], 'nothing was stopped or re-read');
   assert.ok(out!.includes('Reserved for $40.50') && out!.includes('PR-1234'), `her line is the outcome from the record: ${out}`);
   assert.deepEqual(routes.find(r => r.booking)?.booking, { id: 'booking-demo01', state: 'reserved' });
+  assert.ok(routes.some(r => r.errandTurn === 'answered'), 'v6.8.8.8 s1 B2: his yes to the terms is recorded as an errand turn answered');
   assert.equal(followsBooking(turnCtx('t4', [user('t3')])), false, 'a reserved booking opens no further reply');
   assert.equal(await reviseBooking('Yes', turnCtx('t4', [user('t3')]), say(w, { about_booking: true, answer: 'yes' })), null, 'a second yes has nothing to answer: null, and no second call'); assert.equal(w.calls.yes.length, 1, 'never a second press from her side');
 });

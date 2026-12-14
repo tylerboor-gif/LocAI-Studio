@@ -1,4 +1,4 @@
-// v6.8.8.7 session 1, Gate R mounted: the conversation replay on the Check-up. The result reads "N of 28" with an Export button;
+// v6.8.8.7 session 1, Gate R mounted: the conversation replay on the Check-up. The result reads "N of 30" with an Export button;
 // "Each sentence" opens a popover listing each sentence by numbered conversation with a Pass or Miss badge and, for a miss, the
 // reason in words, never an internal id. The state line reads idle/running/finished/stopped, and the button sits in the
 // check-up's button row with the idle line shown. Made-up data, stubbed launcher, no model.
@@ -22,7 +22,7 @@ const DAY = 86_400_000, NOW = Date.UTC(2026, 10, 12);
 
 const judgedFor = (t: (typeof REPLAY_TURNS)[number], over: Partial<ReplayResult['judged'][number]> = {}) => ({ id: t.id, conversation: t.conversation, act: t.act, found: 0, right: false, checks: [{ name: 'found', ok: false, why: MISS_WORDS.found }], ...over });
 const result = (): ReplayResult => ({
-  progress: { done: 28, total: 28, state: 'finished', part: 'replay', elapsedMs: 300_000 }, since: NOW, records: [], errandsCancelled: 0,
+  progress: { done: REPLAY_TURNS.length, total: REPLAY_TURNS.length, state: 'finished', part: 'replay', elapsedMs: 300_000 }, since: NOW, records: [], errandsCancelled: 0,
   judged: REPLAY_TURNS.map(t => t.id === 'b1' ? judgedFor(t, { found: 1, right: true, checks: [{ name: 'found', ok: true, why: '' }, { name: 'has', ok: true, why: '' }] })
     : t.id === 'a3' ? judgedFor(t, { found: 1, right: false, checks: [{ name: 'found', ok: true, why: '' }, { name: 'noLookup', ok: false, why: MISS_WORDS.noLookup }] })
     : judgedFor(t)),
@@ -41,16 +41,17 @@ await provesAsync({ ...C, id: 'v6887.s1.replay.results_stat_and_each_sentence_po
   const m = await mountNode(<ReplayResults result={result()} />);
   try {
     const root = q(m.host, '[data-sk-replay-result]')!;
-    assert.match(root.textContent ?? '', /1 of 28/, 'the Stat reads how many sentences she got right out of 28');
+    assert.match(root.textContent ?? '', /1 of 30/, 'the Stat reads how many sentences she got right out of 30');
+    assert.equal(REPLAY_TURNS.length, 30, 'the replay is 30 sentences (v6.8.8.8 D3 added o1, o2)');
     assert.ok(q(m.host, '[data-sk-replay-export]'), 'Export sits beside the Stat');
     assert.equal(document.querySelector('[data-sk-replay-list]'), null, 'the list is not on the page until Ty opens it');
     await click(q(m.host, '.ui-detail-pill'));
     const list = document.querySelector('[data-sk-replay-list]') as HTMLElement | null;
     assert.ok(list, 'clicking "Each sentence" opens the list');
     const heads = [...list!.querySelectorAll('h4')].map(h => h.textContent);
-    assert.deepEqual(heads, Array.from({ length: 14 }, (_, i) => `Conversation ${i + 1}`), 'conversations are numbered as they ran');
+    assert.deepEqual(heads, Array.from({ length: new Set(REPLAY_TURNS.map(t => t.conversation)).size }, (_, i) => `Conversation ${i + 1}`), 'conversations are numbered as they ran');
     const rows = [...list!.querySelectorAll('[data-sk-replay-row]')];
-    assert.equal(rows.length, 28, 'every sentence is listed');
+    assert.equal(rows.length, REPLAY_TURNS.length, 'every sentence is listed');
     const pass = rows.find(r => (r.textContent ?? '').includes('What is the tallest mountain in Europe?'))!;
     assert.equal(pass.getAttribute('data-sk-replay-row'), 'pass', 'the answered sentence is a pass');
     assert.match(pass.textContent ?? '', /Pass/, 'it carries a Pass badge');
@@ -59,7 +60,7 @@ await provesAsync({ ...C, id: 'v6887.s1.replay.results_stat_and_each_sentence_po
     const miss = rows.find(r => (r.textContent ?? '').includes('What do you know about me?'))!;
     assert.match(miss.textContent ?? '', /Miss/, 'the other sentence carries a Miss badge');
     assert.equal(miss.querySelector('[data-sk-replay-why]')?.textContent, 'searched the web when she should not have', 'a miss gives its reason in words');
-    assert.equal(list!.querySelectorAll('[data-sk-replay-why]').length, 27, 'the not-found sentences each say why, the pass does not');
+    assert.equal(list!.querySelectorAll('[data-sk-replay-why]').length, REPLAY_TURNS.length - 1, 'the not-found sentences each say why, the pass does not');
     assert.ok(!ID_WORDS.test(`${root.textContent}${list!.textContent}`), 'no internal id or check name shows in the rendered text');
   } finally { await m.unmount(); document.querySelectorAll('.ui-detail-popover').forEach(e => e.remove()); }
 });

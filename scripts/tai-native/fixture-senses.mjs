@@ -19,11 +19,52 @@ import { readFileSync, rmSync, readdirSync, statSync, writeFileSync, existsSync,
 import { spawn } from 'node:child_process';
 import { dirname, join, resolve, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { AnalysisRate } from './analysis-rate.mjs';
 import { deflateSync } from 'node:zlib';
 import { DeskMemory, deskHandZones, encodeClip, decodeClip } from './desk-memory.mjs';
 import { fixtureClip, SCENES, FIX_W, FIX_H } from './desk-fixtures.mjs';
+import { capabilityFor } from './consent.mjs';
+import { operationsOf, NATIVE_OPERATIONS } from './native-operations.mjs';
+import { MEDIA_SCRIPT_LIMITS, MEDIA_LAUNCH_LIMITS } from './media-limits.mjs';
+import { libraryCanonical, libraryMatch, libraryNear, LIBRARY_ANY_OF_MAX, nameFold } from './music-library.mjs';
+import { HANDS_READ_MAX_CHARS, HANDS_TYPE_STEP_MAX_CHARS, HANDS_PRESS_NAMES_MAX, HANDS_READ_CONTROLS_MAX, HANDS_PATH_SEPARATOR, handsNeverTouch, handsTypingRefusal, handsControlCategory, handsPlacesLine } from './hands-acts.mjs';
+
+/**
+ * v6.8.8.8 s4 (W2): a stand-in obeys the real gate. Its manifest's operations are the one list's (native-operations.mjs),
+ * never its own, and before it answers an operation the module has it asks the launcher's ledger function (consent.mjs
+ * `capabilityFor`): one the ledger refuses is refused here in the ledger's words (code `policy`, as the launcher answers
+ * 403), so a test can no longer pass on an operation a real Mac refuses. An operation the module does not have gets the
+ * twin's own refusal (as its Swift module words it) and can never be completed. A seam (`seams`) is not an operation: it stands for what the
+ * owner does at the Mac (speaking into the simulated microphone, his own click on a page), a test sends it to the stand-in
+ * directly, and the ledger refuses it through the launcher (a test proves both). Consent (standing switches, per-use
+ * grants) stays the launcher's: a test that needs it goes through the ledger's `authorize`.
+ */
+export function obeysLedger(twin, { seams = [] } = {}) {
+  const id = twin.manifest().id, ops = operationsOf(id);
+  if (!ops) throw new Error(`No Mac app has a module ${id}; a stand-in may not invent one.`);
+  const real = Object.values(NATIVE_OPERATIONS).flat(), seamSet = new Set(seams);
+  for (const s of seamSet) if (real.includes(s)) throw new Error(`${s} is a real operation, not a seam.`);
+  const manifest = twin.manifest, invoke = twin.invoke;
+  twin.manifest = function () { return { ...manifest.call(this), operations: operationsOf(id) }; };
+  twin.seams = Object.freeze([...seamSet]);
+  twin.invoke = function (call) {
+    const op = String(call.op ?? '');
+    if (seamSet.has(op)) return invoke.call(this, call);
+    /* An operation the module does not have: Senses itself answers it with its own refusal (each module in its own words,
+       which the twin mirrors), and through the launcher the ledger refuses it first. The twin answers with its own refusal
+       and may never complete it: a finish becomes the refusal Senses' broker gives an unknown operation. */
+    if (!ops.includes(op)) {
+      const guarded = new Proxy(call, { get: (t, k) => (k === 'finish' ? () => t.fail('unknown-op', `${id} has no operation ${op.slice(0, 40)}.`, 'invalid') : typeof t[k] === 'function' ? t[k].bind(t) : t[k]), set: (t, k, v) => { t[k] = v; return true; } });
+      return invoke.call(this, guarded);
+    }
+    // An operation it has: the launcher's ledger decides first, as on a real Mac.
+    const need = capabilityFor(id, op, call.args ?? {});
+    if (need && typeof need === 'object') return call.fail('policy', need.refuse, 'refused');
+    return invoke.call(this, call);
+  };
+  return twin;
+}
 
 /** Mirrors TAI_CAMERA_USE in ImageSources.swift and src/utils/tai/cameraPolicy.ts (a test asserts all three agree). */
 export const FIXTURE_TAI_CAMERA_USE = false;
@@ -35,7 +76,10 @@ const LOOK_FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'fixture-loo
 /** v6.8.8.7 s4 (H4): the twin's calendars: id, name, account. */
 export const FIXTURE_CALENDARS = Object.freeze([['cal-studio', 'Studio', 'iCloud'], ['cal-home', 'Home', 'iCloud'], ['cal-travel', 'Travel', 'Gmail']]);
 /** v6.8.8.7 s4 (H1): the twin's apps. */
-export const FIXTURE_APPS = Object.freeze(['Music', 'Safari', 'Notes', 'Calendar', 'Logic Pro', 'Shortcuts', 'TV', 'Spotify', 'Finder']);
+export const FIXTURE_APPS = Object.freeze(['Music', 'Safari', 'Notes', 'Calendar', 'Logic Pro', 'Shortcuts', 'TV', 'Spotify', 'Finder', 'TextEdit']);
+/** v6.8.8.8 s3 (C3): the twin's browsers (the first is the default), and (C2) what its Music library holds (made up). */
+export const FIXTURE_BROWSERS = Object.freeze(['Safari', 'Google Chrome', 'Firefox']);
+export const FIXTURE_LIBRARY = Object.freeze([{ title: 'Paper Lanterns', artist: 'The Quiet Harbors', album: 'Low Tide', playlist: 'Morning Drive' }]);
 export function createSensesTwins({ behave = new Set(), socketPath = '', now = () => Date.now(), calendarDir = socketPath ? dirname(socketPath) : '' } = {}) {
   const exchangeDir = socketPath ? join(dirname(socketPath), 'x') : '';
   const camera = behave.has('no-camera') ? [] : [{ id: 'fixture-camera-1', label: 'FaceTime HD Camera (fixture)', kind: 'built-in' },
@@ -134,7 +178,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
   };
   const LANG_HINTS = [['fr', /\b(le|la|les|bonjour|merci|est|une|des)\b/i], ['es', /\b(el|los|las|hola|gracias|una|está)\b/i], ['de', /\b(der|die|das|und|danke|ist|nicht)\b/i]];
   const language = {
-    manifest: () => ({ id: 'language', version: '1', operations: ['embed', 'identify', 'entities'], readiness: 'ready', readinessReason: '', permission: 'not-required', osGating: { minimum: '26.0' }, fixture: true }),
+    manifest: () => ({ id: 'language', version: '1', operations: ['embed', 'identify', 'entities', 'contentWords'], readiness: 'ready', readinessReason: '', permission: 'not-required', osGating: { minimum: '26.0' }, fixture: true }),
     invoke(call) {
       const a = call.args;
       if (call.op === 'embed') {
@@ -152,6 +196,13 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         const out = [...a.text.matchAll(/(?<=\s)[A-Z][a-z]+(?:\s[A-Z][a-z]+)*/g)].map(m => m[0]).filter((w, i, all) => all.indexOf(w) === i).slice(0, 100)
           .map(text => ({ text, kind: places.has(text) ? 'place' : /Studio|Records|Inc|Labs/.test(text) ? 'organization' : 'person' }));
         return call.finish({ entities: out, fixture: true });
+      }
+      /* v6.8.8.8 s7 (A1, rule 22): stand-in for LocAI Senses' tagger (LanguageModule.swift contentWords: nouns, names and
+         adjectives as lowercased lemmas). Its bounds are the module's; its rule is the stand-in's own: words longer than
+         three letters. */
+      if (call.op === 'contentWords') {
+        if (!Array.isArray(a.texts) || !a.texts.length || a.texts.length > 64 || !a.texts.every(t => typeof t === 'string' && t.length <= 2000)) return call.fail('invalid', 'contentWords needs 1–64 texts of up to 2,000 characters.', 'invalid');
+        return call.finish({ words: a.texts.map(t => [...new Set(t.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 3))]), tagger: `apple-nl/lexical/${a.language ?? 'en'}/fixture`, fixture: true });
       }
       call.fail('unknown-op', `language has no operation ${call.op}.`, 'invalid');
     },
@@ -816,15 +867,32 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
 
   /* v6.8.8.7 s4 (H1, H2): apps (open by name, never quit) and media (play, pause, next, previous in Music, TV, Spotify), as
      AppsModule.swift and MediaModule.swift answer. `opened` and `pressed` are what the twin did (tests read them). */
-  const opened = [], pressed = [];
+  /* v6.8.8.8 s3 (C2, C3): openURL and browsers (http or https only; a named browser must be one of the twin's), and media's
+     play (Music: from the made-up library, else its search; Spotify: its search), refusing what the modules refuse.
+     `browsed` and `played` are what the twin did. */
+  const opened = [], pressed = [], browsed = [], played = [];
+  const webAddress = (s) => { try { const u = new URL(String(s ?? '')); return (u.protocol === 'http:' || u.protocol === 'https:') && u.hostname && !u.username && !u.password && String(s).length <= 2000 ? u : null; } catch { return null; } };
   const apps = {
-    manifest: () => ({ id: 'apps', version: '1', operations: ['open', 'find'], readiness: 'ready', readinessReason: '', permission: {}, osGating: { minimum: '26.0' }, writes: 'opens-an-app-only (never quits, hides or closes one)', fixture: true }),
-    opened,
+    manifest: () => ({ id: 'apps', version: '1', operations: ['open', 'find', 'openURL', 'browsers'], readiness: 'ready', readinessReason: '', permission: {}, osGating: { minimum: '26.0' }, writes: 'opens-an-app-or-a-web-address-only (never quits, hides or closes one)', fixture: true }),
+    opened, browsed,
     invoke(call) {
+      if (call.op === 'browsers') return call.finish({ browsers: FIXTURE_BROWSERS.map(n => ({ name: n, path: `/Applications/${n}.app` })), default: FIXTURE_BROWSERS[0], fixture: true });
+      if (call.op === 'openURL') {
+        const u = webAddress(call.args?.url), named = String(call.args?.browser ?? '').trim(), k = named.toLowerCase();
+        if (!u) return call.fail('invalid', 'She opens web addresses (http or https) only.', 'invalid');
+        if (!named) { browsed.push({ url: u.toString(), browser: FIXTURE_BROWSERS[0] }); return call.finish({ opened: true, browser: FIXTURE_BROWSERS[0], fixture: true }); }
+        const exact = FIXTURE_BROWSERS.find(b => b.toLowerCase() === k), starts = FIXTURE_BROWSERS.filter(b => b.toLowerCase().startsWith(k)), has = FIXTURE_BROWSERS.filter(b => b.toLowerCase().includes(k));
+        const b = named.length > 80 || named.includes('/') ? null : exact ?? (starts.length === 1 ? starts[0] : has.length === 1 ? has[0] : null);
+        if (!b) return call.fail('not-found', `${named} is not a browser on this Mac.`, 'unavailable');
+        browsed.push({ url: u.toString(), browser: b });
+        return call.finish({ opened: true, browser: b, fixture: true });
+      }
       const name = String(call.args?.name ?? '').trim().replace(/\.app$/i, ''), k = name.toLowerCase();
       if (!k || name.length > 80 || name.includes('/')) return call.fail('invalid', 'Which app? Its name is needed.', 'invalid');
-      const exact = FIXTURE_APPS.find(x => x.toLowerCase() === k), found = exact ? [exact] : FIXTURE_APPS.filter(x => x.toLowerCase().startsWith(k));
-      if (call.op === 'find') return call.finish({ matches: found.slice(0, 5).map(n => ({ name: n, path: `/Applications/${n}.app` })), fixture: true });
+      // v6.8.8.8 s9A (C1): as AppsModule.swift appMatches, both by the one name rule (music-library.mjs nameFold).
+      const fk = nameFold(name), exact = fk ? FIXTURE_APPS.find(x => nameFold(x) === fk) : undefined, found = exact ? [exact] : fk ? FIXTURE_APPS.filter(x => nameFold(x).startsWith(fk)) : [];
+      // v6.8.8.8 s9 (H2.4): with a made-up bundle id, as AppsModule.swift's find gives the real one.
+      if (call.op === 'find') return call.finish({ matches: found.slice(0, 5).map(n => ({ name: n, path: `/Applications/${n}.app`, bundleId: `com.fixture.${n.toLowerCase().replace(/[^a-z0-9]+/g, '')}` })), fixture: true });
       if (call.op !== 'open') return call.fail('unknown-op', `apps has no operation ${call.op}.`, 'invalid');
       if (!found.length) return call.fail('not-found', `There is no app named ${name} on this Mac.`, 'unavailable');
       if (found.length > 1) return call.finish({ opened: false, ambiguous: true, names: found.slice(0, 5), fixture: true });
@@ -833,18 +901,211 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     },
   };
   const media = {
-    manifest: () => ({ id: 'media', version: '1', operations: ['control'], apps: ['music', 'spotify', 'tv'], actions: ['next', 'pause', 'play', 'previous'], readiness: 'ready', readinessReason: '', permission: { automation: 'asked-on-first-use, once per app' }, osGating: { minimum: '26.0' }, writes: 'play-pause-next-previous-only', fixture: true }),
-    pressed,
+    manifest: () => ({ id: 'media', version: '1', operations: ['control', 'play', 'library'], apps: ['music', 'spotify', 'tv'], actions: ['next', 'pause', 'play', 'previous'], readiness: 'ready', readinessReason: '', permission: { automation: 'asked-on-first-use, once per app' }, osGating: { minimum: '26.0' }, writes: 'play-pause-next-previous-and-play-something-named-only', fixture: true }),
+    pressed, played,
     invoke(call) {
       const app = String(call.args?.app ?? '').toLowerCase(), action = String(call.args?.action ?? '').toLowerCase();
+      /* v6.8.8.8 s9 (Y3, Y5): his Music library, as Senses/MusicLibrary.swift: counts, whether a name is his (by the one key,
+         music-library.mjs), the top names. behave music-library-refused: macOS refused (unreadable). */
+      if (call.op === 'library') {
+        if (behave.has('music-library-refused')) return call.finish({ compiled: true, readable: false, names: 0, error: 'library-unreadable', fixture: true });
+        const names = [...new Set(FIXTURE_LIBRARY.flatMap(t => [t.title, t.artist, t.album, t.playlist]).filter(Boolean))];
+        // s9A (C1, C2): with the library's own spelling, and the first of several candidates that is his (MusicLibrary.swift).
+        const canonical = typeof call.args?.has === 'string' ? libraryCanonical(names, call.args.has.slice(0, 120)) : undefined;
+        const has = typeof call.args?.has === 'string' ? { has: canonical !== null, ...(canonical !== null ? { canonical } : {}) } : {};
+        const anyOf = Array.isArray(call.args?.anyOf) ? { match: libraryMatch(names, call.args.anyOf.filter(x => typeof x === 'string').slice(0, LIBRARY_ANY_OF_MAX)) } : {};
+        const top = call.args?.top === true ? { top: { playlists: [...new Set(FIXTURE_LIBRARY.map(t => t.playlist))], artists: [...new Set(FIXTURE_LIBRARY.map(t => t.artist))], albums: [...new Set(FIXTURE_LIBRARY.map(t => t.album))] } } : {};
+        return call.finish({ compiled: true, readable: true, names: names.length, ...has, ...anyOf, ...top, fixture: true });
+      }
+      if (call.op === 'play') {
+        const what = String(call.args?.what ?? '').replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim(), kind = String(call.args?.kind ?? 'unsure').toLowerCase();
+        if (!['music', 'spotify'].includes(app) || !what || what.length > 120 || !['artist', 'album', 'song', 'playlist', 'unsure'].includes(kind)) return call.fail('invalid', 'She can play something you name in Music or Spotify only.', 'invalid');
+        if (app === 'music' && behave.has('media-denied')) return call.fail('permission', 'macOS has not allowed LocAI Senses to control Music.', 'denied');
+        // s9A (C1, C3): with `library: true`, as MediaModule.swift, Music is asked for the library's own spelling (exact by
+        // the fold, else the one near name) and the answer says which.
+        const names = [...new Set(FIXTURE_LIBRARY.flatMap(t => [t.title, t.artist, t.album, t.playlist]).filter(Boolean))];
+        const exactName = app === 'music' && call.args?.library === true && !behave.has('music-library-refused') ? libraryCanonical(names, what) : null;
+        const nearName = app === 'music' && call.args?.library === true && !behave.has('music-library-refused') && exactName === null ? libraryNear(names, what) : null;
+        const named = app === 'music' && call.args?.library === true ? { name: exactName ?? nearName ?? what, matchedBy: exactName !== null ? 'exact' : nearName !== null ? 'near' : 'none' } : {};
+        const asked = named.name ?? what;
+        const w = asked.toLowerCase(), hit = app === 'music' ? FIXTURE_LIBRARY.find(t => [t.title, t.artist, t.album, t.playlist].some(x => x.toLowerCase().includes(w))) : null;
+        // v6.8.8.8 s6 (T2): as MediaModule.swift, played only when the player is playing what it found; with behave
+        // media-found-not-playing, it is found and does not start (the player stopped), as a track not authorised on a Mac.
+        const starts = !!hit && !behave.has('media-found-not-playing');
+        // v6.8.8.8 s8 (X1): with behave media-hangs, Music does not answer: as MediaModule.swift, the script is ended at the
+        // same bound (media-limits.mjs) and Music's search is opened at once, said as out of time; never played late.
+        if (app === 'music' && behave.has('media-hangs')) { played.push({ app, what: asked, kind, played: false, endedAtMs: MEDIA_SCRIPT_LIMITS.deadlineMs }); return call.finish({ played: false, searched: true, timedOut: true, app, ...named, fixture: true }); }
+        /* s10Z (F4), as MediaModule.swift: behave music-not-running: Music is started and answered first (its own bound,
+           MEDIA_LAUNCH_LIMITS), then the play runs on its own clock and plays; the answer says how long the start took.
+           music-launch-hangs: Music did not answer within that bound: its search, said as out of time; never played late. */
+        if (app === 'music' && behave.has('music-launch-hangs')) { played.push({ app, what: asked, kind, played: false, launchEndedAtMs: MEDIA_LAUNCH_LIMITS.deadlineMs }); return call.finish({ played: false, searched: true, timedOut: true, app, ...named, fixture: true }); }
+        const launched = app === 'music' && behave.has('music-not-running') ? { launchedMs: 2400 } : {};
+        played.push({ app, what: asked, kind, played: starts, ...launched });
+        if (hit && !starts) return call.finish({ played: false, found: true, app, title: hit.title, artist: hit.artist, state: 'stopped', ...named, fixture: true });
+        return hit ? call.finish({ played: true, app, title: hit.title, artist: hit.artist, state: 'playing', ...named, ...launched, fixture: true }) : call.finish({ played: false, searched: true, app, ...named, fixture: true });
+      }
       if (call.op !== 'control') return call.fail('unknown-op', `media has no operation ${call.op}.`, 'invalid');
       if (!['music', 'tv', 'spotify'].includes(app) || !['play', 'pause', 'next', 'previous'].includes(action)) return call.fail('invalid', 'She can play, pause, skip or go back in Music, TV or Spotify only.', 'invalid');
       if (behave.has('media-denied')) return call.fail('permission', `macOS has not allowed LocAI Senses to control ${app}.`, 'denied');
+      // X1: Music not answering: a play press is not done, out of time; any other press fails, as MediaModule.swift says.
+      if (behave.has('media-hangs')) { if (action === 'play') return call.finish({ done: false, app, action, state: '', timedOut: true, fixture: true }); return call.fail('media-timeout', `${app} did not answer in time.`, 'error'); }
       pressed.push({ app, action });
+      // T2: a play press is done only when the app says it is playing (behave media-not-playing: it stays stopped).
+      if (action === 'play') { const playing = !behave.has('media-not-playing'); return call.finish({ done: playing, app, action, state: playing ? 'playing' : 'stopped', fixture: true }); }
       return call.finish({ done: true, app, action, fixture: true });
     },
   };
-  return { imageSource, vision, language, calendar, spotlight, shortcuts: createShortcutsTwin({ behave, exchangeDir }), reminders, mail, volume, handPose, objectLift, contacts, privateCloud, notify, apps, media };
+  /* v6.8.8.8 s9 (Gates H1, H2): her hands in his apps, as Senses/HandsFront.swift and HandsExecutor.swift's app-window scope,
+     on a made-up desktop: the rules (the never-touch seeds, the read bound, the step bound, the text refusals) are read from
+     hands-acts.mjs, the file the page reads (rule 22). behave: front-terminal (Terminal in front), front-sensitive (a window
+     with a password field), no-accessibility, no-screen-recording, owner-input (his mouse moves after the first step),
+     no-insertion (the focused field offers no insertion at the selection), read-back-misses (the field does not hold it). */
+  const desktop = [
+    /* v6.8.8.8 s10 (H2, H3): each made-up app's enabled buttons and menu paths (the Apple menu is never offered). TextEdit with
+       no document open shows its Open panel's "New Document" and "Cancel"; File › New opens a new document. */
+    { name: 'TextEdit', bundleId: 'com.apple.TextEdit', text: 'Made-up note for the stand-in: oat milk, two lemons, a spare key.', field: 'AXTextArea', title: 'Made-up note.txt',
+      buttons: [], panelButtons: ['New Document', 'Cancel'], menus: ['File › New', 'File › Open…', 'File › Close', 'File › Move to Trash', 'Edit › Delete', 'Format › Font › Bold'] },
+    { name: 'Notes', bundleId: 'com.apple.Notes', text: 'Made-up note: the garden shed needs a new hinge.', field: 'AXTextArea', title: 'Notes', buttons: ['New Note', 'Share'], menus: ['File › New Note', 'Edit › Delete'] },
+    { name: 'Google Chrome', bundleId: 'com.google.Chrome', text: 'Made-up page: Harbour Lights ferry times, every 40 minutes from 7 am.', field: 'AXTextField', title: 'Harbour Lights (made-up title)',
+      buttons: ['Send', 'Pay Now', 'Archive', 'Archive', 'Next'], menus: ['File › New Tab', 'History › Clear Browsing Data…'] },
+    { name: 'Terminal', bundleId: 'com.apple.Terminal', text: 'made-up shell text', field: 'AXTextArea', title: 'made-up shell', buttons: [], menus: ['Shell › New Window'] },
+  ];
+  /* s10 (H2): TextEdit's document: open unless behave no-document (its Open panel then shows); File › New or New Document opens one. */
+  let documentOpen = !behave.has('no-document') && !behave.has('no-window');
+  /* s10Z (F1): behave no-window: TextEdit runs with no window at all; a press is still leased (its menu bar), typing is not;
+     File › New opens a window with a new document. */
+  let windowOpen = !behave.has('no-window');
+  const hasWindow = (app) => app.bundleId !== 'com.apple.TextEdit' || windowOpen;
+  /* s10Z (F2): behave focus-elsewhere: nothing usable has the focus and the window holds one place to type (she puts the
+     cursor there); two-places: it holds two (she refuses and says how many). */
+  const placesOf = () => behave.has('two-places') ? 2 : behave.has('focus-elsewhere') ? 1 : 0;
+  const buttonsOf = (app) => (app.bundleId === 'com.apple.TextEdit' && !documentOpen ? app.panelButtons : app.buttons) ?? [];
+  const foldItems = (name) => String(name ?? '').split(HANDS_PATH_SEPARATOR).map(x => nameFold(x.trim())).filter(Boolean);
+  const frontApp = () => desktop.find(a => a.name === (behave.has('front-terminal') ? 'Terminal' : behave.has('front-chrome') ? 'Google Chrome' : 'TextEdit'));
+  /* v6.8.8.8 s9A (B1, B2, B6), as Senses/HandsFront.swift handsPickWindow: the windows front to back, LocAI's own page passed
+     over. behave front-locai-page: LocAI's page (in Chrome) is in front, the app behind it next; front-locai-only: nothing
+     behind it. The stand-in knows LocAI's page only when the call says what LocAI's page is (`own` with an origin or a
+     title), as the real one compares the page's address and title with them. An app named is found by the one name rule. */
+  const locaiPage = { name: 'Google Chrome', bundleId: 'com.google.Chrome', text: 'LocAI Studio (made-up tab strip and page)', field: 'AXTextField', own: true };
+  const zOrder = () => behave.has('front-locai-only') ? [locaiPage] : behave.has('front-locai-page') ? [locaiPage, frontApp()] : [frontApp()];
+  const saysOwn = (args) => !!(args?.own && (String(args.own.origin ?? '') || String(args.own.title ?? '')));
+  const pickOf = (args) => {
+    const w = nameFold(String(args?.app ?? ''));
+    if (!w) {
+      let skippedOwn = false;
+      for (const a of zOrder()) { if (a.own && saysOwn(args)) { skippedOwn = true; continue; } return { app: a, skippedOwn }; }
+      return { code: 'own-only', line: 'Switch to the window you want me to read.' };
+    }
+    const app = desktop.find(a => nameFold(a.name) === w) ?? desktop.find(a => nameFold(a.name).startsWith(w)) ?? (w.length >= 3 ? desktop.find(a => nameFold(a.name).includes(w)) : undefined);
+    if (!app) return { code: 'no-app', line: 'No app by that name is running.' };
+    // s10Z (F1), as handsPickWindow and handsWindowlessApp: an app with no window is found only for a press.
+    if (!hasWindow(app) && !(args?.act === 'press' || args?.purpose === 'app-press')) return { code: 'no-window', line: `${String(args?.app ?? 'That app')} has no window open.` };
+    return { app, skippedOwn: false };
+  };
+  const pidOf = (app) => desktop.indexOf(app) + 100;
+  const listOf = (v) => (Array.isArray(v) ? v : []).filter(x => typeof x === 'string');
+  const neverTouchOf = (app, args) => handsNeverTouch(app.bundleId, listOf(args?.neverTouch), listOf(args?.pausedSeeds));
+  const typedInto = new Map(desktop.map(a => [a.bundleId, a.text]));
+  const handsCalls = [];
+  const hands = {
+    manifest: () => ({ id: 'hands', version: '1', operations: [...NATIVE_OPERATIONS.hands], readiness: 'ready', readinessReason: '', fixture: true }),
+    calls: handsCalls,
+    invoke(call) {
+      handsCalls.push({ op: call.op, args: { ...call.args } });
+      if (call.op === 'availability') return call.finish({ readiness: 'ready', fixture: true });
+      if (call.op !== 'readFront' && call.op !== 'target') return call.fail('refused', 'The stand-in reads the window in front and finds the app to type in only.', 'refused');
+      if (behave.has('no-accessibility')) return call.fail('accessibility', 'macOS has not allowed LocAI Senses Accessibility: System Settings › Privacy & Security › Accessibility › LocAI Senses.', 'denied');
+      const pick = pickOf(call.args);
+      if (!pick.app) return call.fail(pick.code, pick.line, 'refused');
+      const app = pick.app;
+      if (neverTouchOf(app, call.args)) return call.fail('never-touch', `${app.name} is on your never-touch list, so she does not ${call.op === 'target' ? 'type in' : 'read'} it.`, 'refused');
+      if (call.op === 'target') return call.finish({ pid: pidOf(app), bundleId: app.bundleId, name: app.name, window: app.title ?? '', skippedOwn: pick.skippedOwn, foundBy: 'launch-services', fixture: true });
+      const sensitive = behave.has('front-sensitive') && app === frontApp();
+      // B3: in a browser the read is the window's title and the page; the tab strip and toolbar are counted, never read.
+      const browser = app.bundleId === 'com.google.Chrome', title = browser ? 'Harbour Lights (made-up title)' : '';
+      const page = String(app.own ? app.text : typedInto.get(app.bundleId) ?? '');
+      const text = (browser ? `${title}\n${page}` : page).slice(0, HANDS_READ_MAX_CHARS);
+      const pictureWhy = text.length >= 200 ? 'not-needed' : sensitive ? 'sensitive' : behave.has('no-screen-recording') ? 'screen-recording' : 'read';
+      return call.finish({ app: app.name, bundleId: app.bundleId, chars: text.length, text, truncated: false, sensitiveOmitted: sensitive, pictureRead: pictureWhy === 'read', pictureWhy, pixelsRetained: false, sourceDataTrusted: false,
+        skippedOwn: pick.skippedOwn, browser, pageChars: browser ? page.length : 0, chromeChars: browser ? 64 : 0, readMaxChars: HANDS_READ_MAX_CHARS, foundBy: 'launch-services',
+        controls: [...new Set(buttonsOf(app))].slice(0, HANDS_READ_CONTROLS_MAX), controlsMax: HANDS_READ_CONTROLS_MAX, fixture: true });
+    },
+  };
+  let typingLease = null; const usedActions = new Set();
+  const handsExecutor = {
+    manifest: () => ({ id: 'handsExecutor', version: '1', operations: [...NATIVE_OPERATIONS.handsExecutor], scopes: ['practice', 'app-window'], appActs: ['type', 'press'], pressNamesMax: HANDS_PRESS_NAMES_MAX, typeStepMaxChars: HANDS_TYPE_STEP_MAX_CHARS, maxSteps: 8, readiness: 'ready', readinessReason: '', fixture: true }),
+    get lease() { return typingLease; },
+    invoke(call) {
+      handsCalls.push({ op: `executor.${call.op}`, args: { ...call.args, ...(typeof call.args?.value === 'string' ? { value: `<${call.args.value.length} chars>` } : {}) } });
+      if (call.op === 'availability') return call.finish({ readiness: 'ready', appActs: ['type', 'press'], fixture: true });
+      if (call.op === 'release') { typingLease = null; return call.finish({ released: true }); }
+      const purpose = call.args?.purpose, pressing = purpose === 'app-press';
+      if (purpose !== 'app-typing' && !pressing) return call.fail('refused', 'The stand-in runs the app-typing and app-press scopes only.', 'refused');
+      if (pressing ? !['acquire', 'press'].includes(call.op) : !['acquire', 'insert'].includes(call.op)) return call.fail('refused', 'Typing or pressing in an app takes its own lease and its own steps only.', 'refused');
+      if (call.op === 'acquire') {
+        if (typingLease) return call.fail('refused', 'Release the previous lease first.', 'refused');
+        if (behave.has('no-accessibility')) return call.fail('refused', 'macOS has not allowed LocAI Senses Accessibility: System Settings › Privacy & Security › Accessibility › LocAI Senses.', 'refused');
+        // s9A (B6): the app the page bound before he answered (its pid), else the one she would read.
+        let app;
+        if (Number.isSafeInteger(call.args?.pid)) { app = desktop[call.args.pid - 100]; if (!app) return call.fail('refused', 'That app is not running any more, so she typed nothing.', 'refused'); }
+        else { const pick = pickOf(call.args); if (!pick.app) return call.fail('refused', pick.line, 'refused'); app = pick.app; }
+        if (typeof call.args?.bundleId === 'string' && call.args.bundleId && call.args.bundleId !== app.bundleId) return call.fail('stale-observation', 'Owner input, target mutation or expiry invalidated this action. Inspect again.', 'refused', { failure: 'STALE_OBSERVATION' });
+        const verb = pressing ? 'press anything' : 'type';
+        if (neverTouchOf(app, call.args)) return call.fail('refused', `${app.name} is on your never-touch list, so she does not ${pressing ? 'press anything' : 'type'} in it.`, 'refused');
+        if (behave.has('front-sensitive') && app === frontApp()) return call.fail('refused', `${app.name}'s window holds a password, payment or other sensitive field, so she will not ${verb} there.`, 'refused', { failure: 'SENSITIVE_FIELD', controls: 0 });
+        if (!pressing && app.bundleId === 'com.apple.TextEdit' && !documentOpen) return call.fail('refused', `${app.name} has no document open. Make a new one and ask again.`, 'refused');
+        if (!pressing && !hasWindow(app)) return call.fail('refused', `${app.name} has no window open.`, 'refused');
+        if (!pressing && behave.has('no-insertion')) return call.fail('refused', `${app.name} does not let her type there: it offers no text insertion she can use.`, 'refused', { failure: 'AX_ACTION_REFUSED' });
+        // s10Z (F2), as the executor: nothing usable focused, the window's places counted; one is focused, more are refused.
+        const places = pressing ? 0 : placesOf();
+        if (places > 1) return call.fail('refused', handsPlacesLine(places, app.name), 'refused');
+        typingLease = { leaseId: `lease-${randomUUID()}`, target: `app-${pidOf(app)}`, app, steps: 0, expiresAt: now() + 60000, act: pressing ? 'press' : 'type' };
+        return call.finish({ leaseId: typingLease.leaseId, target: typingLease.target, expiresAt: typingLease.expiresAt, maxSteps: 8, scope: 'app-window', app: app.name, bundleId: app.bundleId, role: app.field,
+          front: true, frontBy: 'activate', readyWaitMs: call.args?.afterOpen === true ? 300 : 120, window: hasWindow(app), placedCursor: places === 1, fixture: true });
+      }
+      if (call.op === 'press') return pressStep(call);
+      const a = call.args ?? {}, l = typingLease;
+      if (!l || l.act !== 'type' || a.leaseId !== l.leaseId || a.target !== l.target || l.steps >= 8 || l.expiresAt <= now() || typeof a.actionId !== 'string' || a.intentRef !== a.actionId || usedActions.has(a.actionId) || typeof a.value !== 'string' || a.value.length > HANDS_TYPE_STEP_MAX_CHARS)
+        return call.fail('refused', 'The lease or the action identity is stale, exhausted or already attempted. Nothing was typed.', 'refused', { failure: 'AX_ACTION_REFUSED' });
+      const why = handsTypingRefusal(a.value);
+      if (why) return call.fail('refused', why === 'card-number' ? 'She never types a card number.' : why === 'one-time-code' ? 'She never types a one-time code.' : 'There was nothing to type.', 'refused', { failure: 'AX_ACTION_REFUSED' });
+      if (behave.has('owner-input') && l.steps >= 1) { typingLease = null; return call.fail('refused', 'You moved the mouse or typed, so TIA paused. Nothing more was typed.', 'refused', { failure: 'OWNER_INPUT_PAUSE', pointerInputEvents: 1, keyInputEvents: 0 }); }
+      usedActions.add(a.actionId); l.steps++;
+      if (!behave.has('read-back-misses')) typedInto.set(l.app.bundleId, `${typedInto.get(l.app.bundleId) ?? ''}${a.value}`);
+      const readBack = !behave.has('read-back-misses');
+      return call.finish({ attempted: true, verified: readBack, readBack, outcome: readBack ? 'done' : 'uncertain', axCode: 0, actionId: a.actionId, attribute: 'AXSelectedText', role: l.app.field, app: l.app.name, stepsLeft: 8 - l.steps, fixture: true });
+    },
+  };
+  /* s10 (H2, H4), as HandsExecutor.swift's app-press step: the same lease rules, the rule from hands-acts.mjs (pay never;
+     send or delete only with `card`), the name matched by the one rule among the window's buttons, then the menu paths. */
+  function pressStep(call) {
+    const a = call.args ?? {}, l = typingLease;
+    if (!l || l.act !== 'press' || a.leaseId !== l.leaseId || a.target !== l.target || l.steps >= 8 || l.expiresAt <= now() || typeof a.actionId !== 'string' || a.intentRef !== a.actionId || usedActions.has(a.actionId) || typeof a.control !== 'string' || !a.control.trim() || a.control.length > 200)
+      return call.fail('refused', 'The lease or the action identity is stale, exhausted or already attempted, or no control was named. Nothing was pressed.', 'refused', { failure: 'AX_ACTION_REFUSED' });
+    const allowed = (name) => { const k = handsControlCategory(name); return k === 'pay' ? `In this build she does not press ${name}: paying and buying stay with you for now. Nothing was pressed.` : (k === 'send' || k === 'delete') && a.card !== true ? `${name} ${k === 'send' ? 'sends' : 'deletes'}, so in this build it needs its own card first. Nothing was pressed.` : null; };
+    const first = allowed(a.control); if (first) return call.fail('refused', first, 'refused', { failure: 'AX_ACTION_REFUSED' });
+    if (behave.has('front-sensitive') && l.app === frontApp()) return call.fail('refused', `${l.app.name}'s window holds a password, payment or other sensitive field, so she will not press anything there.`, 'refused', { failure: 'SENSITIVE_FIELD', controls: 0 });
+    const want = foldItems(a.control), buttons = hasWindow(l.app) ? buttonsOf(l.app) : [];   // s10Z (F1): no window, menus only
+    let matches = want.length === 1 ? buttons.filter(b => nameFold(b) === want[0]).map(b => ({ name: b, path: b, role: 'AXButton' })) : [];
+    if (!matches.length) matches = (l.app.menus ?? []).filter(m => { const p = foldItems(m); return want.length === 1 ? p.at(-1) === want[0] : p.length === want.length && p.every((x, i) => x === want[i]); }).map(m => ({ name: m.split(HANDS_PATH_SEPARATOR).at(-1).trim(), path: m, role: 'AXMenuItem' }));
+    if (matches.length !== 1) {
+      const names = matches.length > 1 ? matches.map(m => m.path) : [...buttons, ...(want.length > 1 ? (l.app.menus ?? []).filter(m => foldItems(m)[0] === want[0]) : [])];
+      const said = names.slice(0, HANDS_PRESS_NAMES_MAX).join('; ');   // in her line, never in the diagnostics (codes and numbers only)
+      return call.fail('refused', matches.length > 1 ? `More than one control in ${l.app.name} is named ${a.control}, so she pressed none. Found: ${said}.` : `Nothing in ${l.app.name} is named ${a.control}, so she pressed nothing.${said ? ` Found: ${said}.` : ''}`, 'refused',
+        { failure: matches.length > 1 ? 'CONTROL_AMBIGUOUS' : 'CONTROL_NOT_FOUND', matches: matches.length, named: Math.min(names.length, HANDS_PRESS_NAMES_MAX) });
+    }
+    const m = matches[0], again = allowed(m.name); if (again) return call.fail('refused', again, 'refused', { failure: 'AX_ACTION_REFUSED' });
+    if (behave.has('owner-input')) { typingLease = null; return call.fail('refused', 'You moved the mouse or typed, so TIA paused. Nothing was pressed.', 'refused', { failure: 'OWNER_INPUT_PAUSE', pointerInputEvents: 1, keyInputEvents: 0 }); }
+    usedActions.add(a.actionId); l.steps++;
+    const opensDocument = l.app.bundleId === 'com.apple.TextEdit' && (nameFold(m.path) === nameFold('File › New') || nameFold(m.name) === nameFold('New Document'));
+    if (opensDocument) { documentOpen = true; windowOpen = true; }
+    return call.finish({ attempted: true, pressed: true, axCode: 0, control: m.name, path: m.path, role: m.role, category: handsControlCategory(m.name) ?? '', app: l.app.name,
+      front: { title: opensDocument ? 'Untitled' : l.app.title ?? '', newWindow: opensDocument, sheet: false, textReady: opensDocument || l.app.bundleId !== 'com.apple.TextEdit' || documentOpen }, waitedMs: a.then === 'type' ? 300 : 100,
+      actionId: a.actionId, transport: 'macos-accessibility', action: 'AXPress', stepsLeft: 8 - l.steps, fixture: true });
+  }
+  const twins = { imageSource, vision, language, calendar, spotlight, shortcuts: createShortcutsTwin({ behave, exchangeDir }), reminders, mail, volume, handPose, objectLift, contacts, privateCloud, notify, apps, media, hands, handsExecutor };
+  for (const t of Object.values(twins)) obeysLedger(t);
+  return twins;
 }
 
 /** v6.8.7.3 D7 — a small synthetic cut-out for the objectLift twin: an ellipse on a transparent ground, its colour set

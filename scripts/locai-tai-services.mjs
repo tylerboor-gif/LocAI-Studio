@@ -24,7 +24,7 @@
  * the server-side .env (XAI_API_KEY) when present, otherwise accepted once in this loopback request body,
  * used for one mint, and not retained.
  */
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
@@ -46,7 +46,7 @@ import { createMemoryStore, memoryDirFor } from './tai-store/memory.mjs';
 import { createNoticeQueue, keepTold } from './tai-store/noticer.mjs';
 import { createSleepService, sleepDirFor, SLEEP_REASON_STEPS } from './tai-store/sleep.mjs';
 import { memoryLife, sleepLearning, sleepWatch, cutoffs, noticeLogMetrics, retiredMetrics, recallWeek } from './tai-store/g0Diagnostics.mjs';
-import { nightReport, nightMetrics, NIGHT_WINDOW_MS } from './tai-store/nightReport.mjs';
+import { nightReport, nightMetrics, nightLearnMetrics, NIGHT_WINDOW_MS } from './tai-store/nightReport.mjs';
 import { createBrowserStore, browserStoreDirFor } from './tai-store/browser-store.mjs';
 import { createObjectStore, objectsDirFor } from './tai-store/objects.mjs';
 import { scansDirFor } from './tai-native/sharp-model.mjs';
@@ -70,6 +70,12 @@ const VERBS = {
     /* v6.8.8.6 session 6B (C6): when the page asked for the session (wall-clock ms on this Mac), so LocAI Voice can time its
        start from it. A time within the last ten minutes only; a number, nothing else. */
     ...(Number.isFinite(c.askedAt) && c.askedAt <= Date.now() + 1000 && Date.now() - c.askedAt <= 600000 ? { askedAt: Math.round(c.askedAt) } : {}),
+    /* v6.8.8.8 s8 (Gate V5): the words the recognizer should expect: his approved shortcuts' names (at most 30 of 60
+       characters) and, s9 (Y5) when his pill is on, his Music library's top names as LocAI Senses read them (playlists 20,
+       artists 40, albums 20, each at most 60 characters). They stay on this Mac: the start goes to LocAI Voice only. */
+    ...(c.vocabulary && typeof c.vocabulary === 'object' ? { vocabulary: Object.fromEntries([['shortcuts', 30], ['playlists', 20], ['artists', 40], ['albums', 20]].map(([k, n]) => [k, (Array.isArray(c.vocabulary[k]) ? c.vocabulary[k] : []).filter(s => typeof s === 'string' && s.trim()).slice(0, n).map(s => s.slice(0, 60))]).concat(typeof c.vocabulary.loaded === 'boolean' ? [['loaded', c.vocabulary.loaded]] : [])
+      /* s9A (E4): how many shortcuts each filter left out (whole numbers only). */
+      .concat(c.vocabulary.leftOut && typeof c.vocabulary.leftOut === 'object' ? [['leftOut', Object.fromEntries(['listed', 'noApproval', 'missing', 'off', 'reserved', 'takesFile', 'offered'].filter(k => Number.isInteger(c.vocabulary.leftOut[k]) && c.vocabulary.leftOut[k] >= 0).map(k => [k, Math.min(9999, c.vocabulary.leftOut[k])]))]] : [])) } : {}),
     /* v6.8.5 M9: ambient listening (LocAI Voice only; needs the owner's ambient-listening consent). */
     ...(c.ambient && typeof c.ambient === 'object' ? { ambient: { wakePhrases: (Array.isArray(c.ambient.wakePhrases) ? c.ambient.wakePhrases : []).filter(w => typeof w === 'string' && w.trim() && w.length <= 40 && !isOwnerNameAlone(w)).slice(0, 5) } } : {}),
     /* v6.8.6 Gate E: TAI's own microphone (a Core Audio UID; absent = the system default) and the echo-cancellation test. */
@@ -241,8 +247,12 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   /* v6.8.6.5 Gate 5: LOCAI_PRIORITY_OFF=1 turns off recall's bounded wait and indexing's yield, so the owner can measure the
      same workload before and after on one commit (knowing-responsiveness probe). Default: on. */
   const priorityOff = envValue('LOCAI_PRIORITY_OFF') === '1';
-  const memoryStore = () => (memory ??= createMemoryStore({ dir: memoryDir(), embedder: memoryEmbedder, log, isVerifiedActivity: (id) => { try { return activityStore().isVerified(id); } catch { return false; } },
-    ...(priorityOff ? { queryWaitMs: 1e9, indexYieldMaxMs: 0 } : {}) }));
+  const memoryStore = () => (memory ??= (() => {
+    const m = createMemoryStore({ dir: memoryDir(), embedder: memoryEmbedder, log, isVerifiedActivity: (id) => { try { return activityStore().isVerified(id); } catch { return false; } },
+      ...(priorityOff ? { queryWaitMs: 1e9, indexYieldMaxMs: 0 } : {}) });
+    m.setTurnSource(() => telemetryStore().turns({ limit: 1000 }));   // v6.8.8.8 s2 (S2): what a test run taught is marked (testRun.mjs)
+    return m;
+  })());
   /* v6.8.7.3 D2 — noticing. After a session ends and the Mac is idle, Apple's on-device model (LocAI Senses, typed output)
      reads the owner's own turns and proposes what is worth keeping; the session's summary is saved as an episode.
      Runs here on the Mac, never alongside a live conversation (noticer.mjs). LOCAI_TAI_NOTICE_IDLE_MS shortens the wait
@@ -289,7 +299,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     const startedAt = Number(s.startedAt) || now();
     // v6.8.8 Gate M (item 1): a conversation that started inside a scripted window (the probe kit, the speed check) is
     // accepted, and nothing of it is queued for the noticer: no noticed memory, no summary (memory.mjs scriptedSession).
-    if (memoryStore().scriptedSession({ sessionId: s.sessionId, startedAt })) { json(200, { queued: noticeQueue().status().queued, skipped: 'scripted-run' }); return true; }
+    if (memoryStore().scriptedSession({ sessionId: s.sessionId, startedAt, replay: s.replay === true })) {   /* v6.8.8.8 s2 (S1): a replay conversation by its mark */ json(200, { queued: noticeQueue().status().queued, skipped: 'scripted-run' }); return true; }
     json(200, noticeQueue().enqueue({ sessionId: s.sessionId, mode: String(s.mode ?? '').slice(0, 40), startedAt, turns, ...(typeof s.summary === 'string' ? { summary: s.summary.slice(0, 2000) } : {}) }));
     return true;
   }
@@ -335,7 +345,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
      and waits only under critical memory pressure (the governor holds 'apple' work only then). Idle work off, or Ty's
      Pause in Health, keeps it stopped. AFM screens with the noticer's own typed decide. Not in fixture mode. */
   const sleep = native.mode === 'fixture' && !envValue('LOCAI_TAI_SLEEP_DIR') ? null : createSleepService({ dir: envValue('LOCAI_TAI_SLEEP_DIR') || sleepDirFor(selfRoot), memory: memoryStore, now, log,
-    turns: () => telemetryStore().turns({ limit: 1000 }), decide: (...a) => noticeDecide(...a),
+    turns: () => telemetryStore().turns({ limit: 1000 }), turnsByIds: (ids) => telemetryStore().turnsWithConversations(ids), decide: (...a) => noticeDecide(...a),   // v6.8.8.8 s2 (S2): older evidence by id
     conversationLive: () => voiceLive || noticeQueue().status().active === true, critical: () => standing.governor.heldNow('apple'),
     idleWork: () => standing.prefs.load().idleWork !== false, autoTick: envValue('LOCAI_TAI_SLEEP_TICK') !== 'off',
     // v6.8.8.2 D5–D7: pins (owner pins win), and the routing set the replay guards with (never a source of lessons).
@@ -344,9 +354,35 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     /* v6.8.8.2 Gate S (S3): Apple's private cloud writes while she sleeps (fm serve's own client, purpose `sleep`), when it
        is running and Apple's quota is below the limit; the sleep pass counts its calls (PCC_CALLS_PER_NIGHT). */
     pcc: { ready: () => { const st = pcc.status(); return st?.state === 'ready' && st?.pccCheck?.available !== false; }, quota: () => pcc.readAppleQuota(),
-      chat: ({ messages, signal }) => pcc.chat({ messages, signal, purpose: 'sleep', maxTokens: 700, temperature: 0 }),
+      // v6.8.8.8 s8 (Gate M): the teacher offers her turn tools; a tool call is only noted (onTool), never run.
+      chat: ({ messages, signal, tools, onTool }) => pcc.chat({ messages, signal, purpose: 'sleep', maxTokens: 700, temperature: 0, ...(Array.isArray(tools) && tools.length ? { tools } : {}), ...(onTool ? { onTool } : {}) }),
       // v6.8.8.7 s2 (A4): what sleep may spend now, from the launcher's account (the limit, the budget, the reserve).
       plan: (planned) => pcc.plan({ purpose: 'sleep', planned, upTo: true }) },
+    /* v6.8.8.8 s10 (A6): an option of the sleep service itself. From session 8 to 9A it sat inside `practice`'s object (beside
+       sitePlaybooks), so createSleepService never received it: read-score was never planned and `wired` was false on his Mac.
+       v6.8.8.8 s8 (Gate R2): his sentences read again on this Mac by the app's own command read (the probe's bundle of
+       router/commandRead.ts, scripts/probe/probes/replay-commands-lib.mjs appCode), through LocAI Senses; nothing runs and
+       nothing leaves this Mac. Bundled once, on first use. */
+    // v6.8.8.8 s10 (A6): the commit this launcher was started from, on each pass's plan row (night-1 says which build planned it).
+    launcherSha: (() => { try { const r = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: selfRoot, encoding: 'utf8', timeout: 5000 }); return r.status === 0 ? r.stdout.trim() : null; } catch { return null; } })(),
+    commandReader: native.mode === 'fixture' ? null : (() => {
+      let app = null;
+      const load = async () => (app ??= await (await import('./probe/probes/replay-commands-lib.mjs')).appCode(selfRoot));
+      const invoke = (op, a, o = {}) => native.supervisor.invoke('senses', 'appleModel', op, a, { deadlineMs: o.deadlineMs ?? 20000, ...(o.onChunk ? { onChunk: o.onChunk } : {}), ...(o.signal ? { signal: o.signal } : {}) }).then(r => r.result ?? {});
+      const reader = {
+        kindOf: {},
+        async read(text, choices = {}, signal) {
+          const m = await load(); reader.kindOf = m.READ_KIND_OF;
+          await native.ready('senses');
+          let browsers = [];
+          try { const b = await native.supervisor.invoke('senses', 'apps', 'browsers', {}, { deadlineMs: 5000 }); browsers = (b.result?.browsers ?? []).map(x => x?.name).filter(x => typeof x === 'string'); } catch { browsers = []; }
+          const prompt = m.decisionPrompt(text, null);
+          const ask = (instructions, schema) => invoke('decide', { prompt, instructions, schema, temperature: 0 }, { signal });
+          const askTools = m.askToolsBy(prompt, (op, a, o) => invoke(op, a, { ...o, signal }), { maxTokens: 256 });
+          return m.readCommand(text, { candidate: 'simple', ask, askTools, signal, choices: { shortcuts: choices.shortcuts ?? [], browsers, timersRunning: () => 0, ...(Number.isFinite(choices.at) ? { today: () => new Date(choices.at) } : {}) } });
+        } };
+      return reader;
+    })(),
     /* v6.8.8.3 Gate F: practice while she sleeps, as probe stage practice-0 proved on Ty's Mac (RUNS_UNATTENDED): the
        launcher serves the made-up parking site on a loopback port of its own, and a LocAI Browser instance of its own
        (open -n, never brought forward) is started with loopback pages allowed for it and shut down after. Never Ty's
@@ -1206,11 +1242,11 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
           json(200, { part, metrics: part === 'sleep-learning' ? sleepLearning({ journal: rows.journal, now: t }) : sleepWatch({ changes: rows.changes, turns: turns() }) });
         } else if (part === 'cutoffs') json(200, { part, metrics: cutoffs({ turns: turns(), now: t }) });
         else if (part === 'recall') json(200, { part, metrics: recallWeek({ turns: turns(), now: t }) });   // v6.8.8.6 B6 (stage recall-0)
-        else if (part === 'night') {   // v6.8.8.6 session 4 Gate M (stage night-1, and Check-up › Health › Sleep): the last 24 hours, counts and codes
+        else if (part === 'night' || part === 'night-learn') {   // v6.8.8.6 session 4 Gate M (stage night-1, and Check-up › Health › Sleep): the last 24 hours, counts and codes; s9 (Y7, Y8): `night-learn`, the read score and the teacher per pass
           if (!sleep) { json(503, { error: 'The sleep pass does not run in fixture mode.', code: 'sleep-off' }); return true; }
           const store = memoryStore(), since = t - NIGHT_WINDOW_MS;
-          const report = nightReport({ passes: sleep.history({ days: 2 }).passes, memories: store.list({ includeDeleted: true, limit: 10_000 }), noticeRows: store.noticeLog({ since, limit: 500 }), scripted: store.scriptedSkips({ since }), now: t });
-          json(200, { part, metrics: nightMetrics(report), report });
+          const report = nightReport({ passes: sleep.history({ days: 2 }).passes, memories: store.list({ includeDeleted: true, limit: 10_000 }), noticeRows: store.noticeLog({ since, limit: 500 }), scripted: store.scriptedSkips({ since }), readScore: sleep.readWeek?.() ?? null, now: t });
+          json(200, { part, metrics: part === 'night-learn' ? nightLearnMetrics({ ...report, readerWired: sleep.readerWired() }, { sha: url.searchParams.get('sha') }) : nightMetrics(report), report });
         }
         else json(404, { error: 'Unknown part.', code: 'unknown-part' });
       } catch (e) { json(503, { error: 'Diagnostics unavailable.', code: String(e?.code ?? 'unavailable').slice(0, 40) }); }

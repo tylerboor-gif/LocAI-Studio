@@ -36,7 +36,7 @@ test('replayCsv: the answeredBy column holds the plain words, never "qwen" for a
   const csv = replayCsv(judgeReplay(records, t2, { since: T0 }), records, t2, { since: T0 }).trimEnd().split('\n');
   const col = CSV_COLUMNS.indexOf('answeredBy'), cells = (l) => l.split(',');
   assert.equal(cells(csv[1])[col], 'the private cloud'); assert.equal(cells(csv[2])[col], 'Claude Sonnet 5.5'); assert.equal(cells(csv[3])[col], 'Qwen on this Mac');
-  assert.equal(CSV_COLUMNS.at(-1), 'noMacCommand', 'the new check is the last column'); assert.equal(CSV_COLUMNS.length, 11 + EXPECT_ORDER.length);
+  assert.equal(CSV_COLUMNS.at(-1), 'this run', 'v6.8.8.8 s1 (B4): the run line is the last column'); assert.equal(CSV_COLUMNS.at(-2), 'noKeep', 'the newest check is the last of the checks (v6.8.8.8 s3 A4: noKeep follows noFalseCorrection)'); assert.equal(CSV_COLUMNS.length, 14 + EXPECT_ORDER.length);
   assert.equal(cells(csv[0]).length, CSV_COLUMNS.length);
 });
 

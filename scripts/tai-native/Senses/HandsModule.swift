@@ -96,7 +96,8 @@ struct HandsTree: @unchecked Sendable {
         let label = handsLabel(element), description = handsText(element, kAXDescriptionAttribute)
         // Conservative: omit the entire sensitive subtree; refuse pixels when one is present.
         let identity = (label + " " + description + " " + subrole).lowercased()
-        if subrole == "AXSecureTextField" || ["password", "credit card", "card number", "security code", "captcha", "verification code"].contains(where: identity.contains) {
+        // v6.8.8.8 s9 (H1, H2): the one list of sensitive names (HandsRules.swift handsSensitiveIdentity; a superset of the earlier six).
+        if subrole == "AXSecureTextField" || handsSensitiveIdentity(identity) {
             sensitive = true; return
         }
         var control: [String: Any] = ["id": path, "evidence": "ax", "role": role, "subrole": subrole,
@@ -130,11 +131,16 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
     private var snapshots: [String: [String: Any]] = [:]
     private var tasks: [String: Task<Void, Never>] = [:]
     func manifest() -> [String: Any] {
-        ["id": id, "version": version, "operations": ["availability", "inspect", "interpret", "verify", "invalidate", "supervision"],
+        ["id": id, "version": version, "operations": ["availability", "inspect", "interpret", "verify", "invalidate", "supervision", "readFront", "target"],
          "readiness": AXIsProcessTrusted() ? "ready" : "permission-required", "permission": AXIsProcessTrusted() ? "granted" : "not-granted",
          "readinessReason": "One owner-selected window. No native actions enabled.", "transport": "macos-accessibility",
-         "observationTTLms": Int(handsObservationTTL), "executor": false, "imageProfile": handsImageProfileAvailable(), "appleModelAvailable": appleModelReadiness().state == "available", "osGating": ["minimum": "26.0"]]
+         "observationTTLms": Int(handsObservationTTL), "executor": false, "inputWatcher": inputPoller != nil, "ownerInputObserved": observedOwnerInput, "imageProfile": handsImageProfileAvailable(), "appleModelAvailable": appleModelReadiness().state == "available", "osGating": ["minimum": "26.0"]]
     }
+    /// v6.8.8.8 s9A (B4). Cause (Ty's 12-13 run): the mouse-and-keyboard watcher was started by the first typing's
+    /// supervision, which read its answer in the same instant, so the first typing after LocAI Senses started was always
+    /// refused ("Move the mouse, then ask again"). The watcher now starts with the module; the guard is unchanged: she
+    /// types only once his input has been seen and he has let go.
+    init() { monitorInput() }
     private func invalidate() { epoch += 1; readEpoch += 1; snapshots.removeAll(); for task in tasks.values { task.cancel() } }
     /// v6.8.7 R3 input policy: owner input makes every existing observation stale for any later action (the action
     /// path re-checks revision and fingerprint, unchanged), but never cancels or invalidates a read in flight.
@@ -267,6 +273,11 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
             }
             return
         }
+        // v6.8.8.8 s9 (H1): the window in front (or a named app's), read when he asks (HandsFront.swift); reads only.
+        // s9A (B4): the watcher is running whenever she reads (it started with the module; this only makes sure).
+        if call.op == "readFront" { monitorInput(); let t = Task { @MainActor in await handsReadFront(call) }; call.onCancel = { t.cancel() }; return }
+        // s9A (B6): the app she would type in, bound by the page before he answers its card (HandsFront.swift); reads only.
+        if call.op == "target" { monitorInput(); let t = Task { @MainActor in await handsTargetFront(call) }; call.onCancel = { t.cancel() }; return }
         guard call.op == "inspect" || call.op == "interpret" || call.op == "verify" else { call.fail("unknown-op", "No native action is enabled by this read-only module.", .refused); return }
         guard let target = call.args["target"] as? String, let taskId = call.args["taskId"] as? String, !taskId.isEmpty, taskId.count <= 100,
               let revision = call.args["taskRevision"] as? Int, revision >= 0 else { call.fail("invalid", "A selected window and task identity/revision are required.", .invalid); return }

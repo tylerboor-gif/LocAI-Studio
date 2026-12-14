@@ -15,6 +15,7 @@ import { calendarRange, calendarReadRequest, calendarChangeRequest, type Calenda
 import { calendarRangeText, type CalendarEvent } from './calendar';
 import { createCalendarReplyGuard, type CalendarRead } from './calendarReplyGuard';
 import type { HybridSenses } from './senseContext';
+import { sayDateRange } from '../dateWords';
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiTurnRoute } from '../sessionProtocol';
 
@@ -48,8 +49,8 @@ export function rangeOfDays(from: string, to: string, now = new Date()): Calenda
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()), a = day(from), b0 = day(to) ?? a;
   if (!a) return { start: today, end: new Date(today.getFullYear(), today.getMonth(), today.getDate() + 7), label: 'the next 7 days', isDefault: true };
   const b = b0 && b0 >= a ? b0 : a, last = new Date(Math.min(b.getTime(), new Date(a.getFullYear(), a.getMonth(), a.getDate() + 30).getTime()));
-  const fmt = (d: Date) => d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-  return { start: a, end: new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1), label: last.getTime() === a.getTime() ? fmt(a) : `${fmt(a)} to ${fmt(last)}`, isDefault: false };
+  // v6.8.8.8 s7 Gate S: the label is the one way she says a span of days (dateWords.ts).
+  return { start: a, end: new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1), label: sayDateRange(a, last, { now }), isDefault: false };
 }
 export async function hostReadCalendarDays(range: CalendarRange, senses: HybridSenses | undefined, signal?: AbortSignal): Promise<HostReadResult> {
   const blocked = senses?.calendarBlocked ? await senses.calendarBlocked().catch(() => null) : null;

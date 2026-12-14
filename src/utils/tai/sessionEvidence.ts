@@ -14,6 +14,7 @@ import { telemetryEnvironment } from './telemetry/client';
 import { LOOK_MODES } from './senses/look';
 import { voiceDiagnostics, type VoiceDiagnostic } from './voiceReadiness';
 import { brainOfTurn } from './conversationBrains';
+import { settingsAtStart, type SettingsAtStart } from './turn/sessionSettings';
 
 export const SESSION_EVIDENCE_SCHEMA = 'locai-tai-session-evidence/1';
 export type EvidenceStatus = 'OBSERVED' | 'NOT RUN' | 'UNSUPPORTED' | 'UNAVAILABLE' | 'WITHHELD' | 'ATTRIBUTION UNKNOWN';
@@ -43,6 +44,9 @@ export interface TaiSessionEvidenceV1 {
   looks: EvidenceSection & { count: number; outcomes: Record<string, number>; responseIds: string[] };
   telemetry: EvidenceSection & { turnRefs: Array<{ turnId: string; at: number; answeredBy: string | null; /** v6.8.8.4 B3: the brain's name, as Conversations shows it (absent before). */ brain?: string | null; cancelledByBargeIn: boolean; endedBy: string | null; delivery: string }> };
   withheld: string[];
+  /** v6.8.8.8 s9A (E1): the settings when the conversation started (turn/sessionSettings.ts; codes and counts only). Optional:
+   *  records kept before this build have none. */
+  settings?: EvidenceSection & { atStart: Partial<SettingsAtStart> };
 }
 
 /** Modes whose microphone and speech run through LocAI Voice (the only source of barge-in and wake counters). */
@@ -93,6 +97,7 @@ export interface SessionEvidenceDeps {
   readEnvironment?: () => Promise<{ locaiCommit: string }>;
   readVoiceDiagnostics?: (since: number) => VoiceDiagnostic[];
   readVoiceLog?: (from: number, to: number) => Promise<VoiceLogReading>;
+  /** s9A (E1): the settings at a conversation's start (default turn/sessionSettings.ts settingsAtStart). */ readSettings?: () => Partial<SettingsAtStart>;
   now?: () => number;
 }
 
@@ -103,12 +108,15 @@ export function createSessionEvidence(deps: SessionEvidenceDeps = {}) {
   const timelines = new Map<string, { events: EvidenceTimelineEvent[]; dropped: number }>();
   const baselines = new Map<string, Promise<RetainedVoiceStats | null>>();
   const collected = new Map<string, TaiSessionEvidenceV1>();
+  const startSettings = new Map<string, Partial<SettingsAtStart>>();
 
   function observe(e: TaiSessionEvent, s: TaiSessionV1) {
     const line = describe(e); if (!line) return;
     const t = timelines.get(s.sessionId) ?? { events: [], dropped: 0 }; timelines.set(s.sessionId, t);
     if (t.events.length < MAX_EVENTS) t.events.push(line); else t.dropped++;
     // The window opens here: one reading of LocAI Voice's launcher-wide counters, to difference at the end.
+    // s9A (E1): what was on when he started this conversation, read once at its request.
+    if (e.type === 'session.requested' && !startSettings.has(s.sessionId)) { try { startSettings.set(s.sessionId, (deps.readSettings ?? settingsAtStart)()); } catch { /* left out */ } if (startSettings.size > 50) startSettings.delete(startSettings.keys().next().value!); }
     if (e.type === 'session.requested' && NATIVE_VOICE_MODES.includes(e.mode) && !baselines.has(s.sessionId))
       baselines.set(s.sessionId, within(readVoice()).catch(() => null));
   }
@@ -136,8 +144,9 @@ export function createSessionEvidence(deps: SessionEvidenceDeps = {}) {
       telemetry: NO_TELEMETRY_MODES.includes(s.mode)
         ? { status: 'UNSUPPORTED', scope: 'none', note: 'Turn telemetry is not recorded in this mode.', turnRefs: [] }
         : !records ? { status: 'NOT RUN', scope: 'none', note: 'No telemetry recorder was attached to this session.', turnRefs: [] }
-        : { status: 'OBSERVED', scope: 'session', note: 'References to this session\'s turn telemetry records (locai-tai-turn/1, kept locally); join on turnId = reply responseId.', turnRefs: records.slice(-MAX_REFS).map(r => ({ turnId: r.turnId, at: r.at, answeredBy: r.answeredBy ?? null, brain: brainOfTurn({ role: 'assistant', source: r.mode, route: { answeredBy: r.answeredBy ?? undefined, deepBrain: (r.route as { deepBrain?: unknown } | null)?.deepBrain } }) ?? (r.answeredBy === 'none' ? 'Rules only' : null), cancelledByBargeIn: r.outcome.cancelledByBargeIn, endedBy: r.outcome.endedBy, delivery: r.outcome.delivery })) },
+        : { status: 'OBSERVED', scope: 'session', note: 'References to this session\'s turn telemetry records (locai-tai-turn/1, kept locally); join on turnId = reply responseId.', turnRefs: records.slice(-MAX_REFS).map(r => ({ turnId: r.turnId, at: r.at, answeredBy: r.answeredBy ?? null, brain: brainOfTurn({ role: 'assistant', source: r.mode, route: { ...(r.route as Record<string, unknown> | null ?? {}), answeredBy: r.answeredBy ?? undefined } }) ?? (r.answeredBy === 'none' ? 'Rules only' : null), cancelledByBargeIn: r.outcome.cancelledByBargeIn, endedBy: r.outcome.endedBy, delivery: r.outcome.delivery })) },
       withheld: WITHHELD.slice(),
+      ...(startSettings.has(s.sessionId) ? { settings: { status: 'OBSERVED' as const, scope: 'session' as const, note: 'The settings when this conversation started: each Mac command\'s pill, typing, his Music library\'s names, the never-touch list (counts), the Deep brain and the paid brain\'s switches. Codes and counts only.', atStart: startSettings.get(s.sessionId)! } } : {}),
     };
   }
 
@@ -200,8 +209,8 @@ export type SessionEvidence = ReturnType<typeof createSessionEvidence>;
 
 /** Explicit projection into the retained record: only these fields can ever be persisted or exported. */
 export function projectEvidence(e: TaiSessionEvidenceV1): TaiSessionEvidenceV1 {
-  const { schema, sessionId, collectedAt, complete, window, build, timeline, turns, voice, speech, voiceLog, calibration, consent, looks, telemetry, withheld } = e;
-  return structuredClone({ schema, sessionId, collectedAt, complete, window, build, timeline, turns, voice, ...(speech ? { speech } : {}), ...(voiceLog ? { voiceLog } : {}), calibration, consent, looks, telemetry, withheld });
+  const { schema, sessionId, collectedAt, complete, window, build, timeline, turns, voice, speech, voiceLog, calibration, consent, looks, telemetry, withheld, settings } = e;
+  return structuredClone({ schema, sessionId, collectedAt, complete, window, build, timeline, turns, voice, ...(speech ? { speech } : {}), ...(voiceLog ? { voiceLog } : {}), calibration, consent, looks, telemetry, withheld, ...(settings ? { settings } : {}) });
 }
 
 /** Markdown "What happened / Diagnostics" for a retained record (old records say so instead of showing zeros). */
@@ -224,6 +233,7 @@ export function evidenceMarkdown(e: unknown): string[] {
     head('Consent', ev.consent), ...ev.consent.actions.map(a => `- ${typeof a.at === 'number' ? when(a.at) : '?'} · ${a.action}${a.capability ? ` · ${a.capability}` : ''}${a.purpose ? ` · ${a.purpose}` : ''}${a.reason ? ` · ${a.reason}` : ''}`),
     head('Looks', ev.looks), ...(ev.looks.count ? [`${ev.looks.count} look(s): ${map(ev.looks.outcomes)}`] : []),
     head('Turn telemetry', ev.telemetry), ...(ev.telemetry.turnRefs.length ? [ev.telemetry.turnRefs.map(r => `${r.turnId}${r.brain !== undefined ? (r.brain ? ` (${r.brain})` : '') : r.answeredBy ? ` (${r.answeredBy})` : ''}${r.cancelledByBargeIn ? ' · cut off by barge-in' : ''}`).join(' · ')] : []),
+    ...(ev.settings ? [head('Settings at the start', ev.settings), JSON.stringify(ev.settings.atStart)] : []),   // s9A (E1)
     '**Withheld** — ' + ev.withheld.join(' '),
   ];
   return out;

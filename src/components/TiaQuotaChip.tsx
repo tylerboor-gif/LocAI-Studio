@@ -8,7 +8,8 @@ import { readPccAccount, accountChipWords, accountLine, subscribePccAccount, pcc
 import { requestLabView } from '../utils/tai/insights/labNav';
 import { paidChoice, paidName, paidModelOf, paidSpendOfModel, paidSpendByModel, paidSpendWords, usdWords, subscribePaidChoice, paidChoiceRevision, subscribePaidSpend, paidSpendRevision } from '../utils/tai/brains/paidBrain';
 import { PROVIDER_GLYPH } from '../providerTints';
-import { deepTrialApplies, subscribeDeepTrial, deepTrialRevision } from '../utils/tai/router/intents';
+import { cloudProOnChip, cloudProChipWords } from '../utils/tai/brains/cloudPro';
+import { loadDeepBrainChoice, subscribeDeepBrain, deepBrainRevision } from '../utils/tai/brains/deepSeat';
 
 export function TiaQuotaChip() {
   const revision = useSyncExternalStore(subscribePccAccount, pccAccountRevision, pccAccountRevision);
@@ -25,21 +26,23 @@ export function TiaQuotaChip() {
   // v6.8.8.7 s3 (L1.4): while a paid model is chosen, the session's spend sits beside the private-cloud count.
   useSyncExternalStore(subscribePaidChoice, paidChoiceRevision, paidChoiceRevision);
   useSyncExternalStore(subscribePaidSpend, paidSpendRevision, paidSpendRevision);
-  // v6.8.8.7 s4 (M5): while his trial of "deep brain first, with tools" is on, the chip says so.
-  useSyncExternalStore(subscribeDeepTrial, deepTrialRevision, deepTrialRevision);
-  const trial = deepTrialApplies();   // L4: only where it changes something (the private cloud's seat)
+  // v6.8.8.8 s7B (Gate L, L1b): the chip's trial note is gone with the trial: the read is live behind his switch.
   /* v6.8.8.7 s5 (U1): the selected model's own dollars beside its own provider's mark (not the run's total); when another
      paid model also answered this run, the hover line lists each with its own figure. */
   const c = paidChoice(), paid = c ? { name: paidName() ?? 'Paid brain', spend: paidSpendOfModel(c.model), glyph: PROVIDER_GLYPH[paidModelOf(c.model)?.provider === 'anthropic' ? 'anthropic' : 'gemini'] } : null;
   const byModel = paid ? paidSpendByModel() : [];
+  /* v6.8.8.8 s9 (P3): Cloud Pro's answered calls beside the private cloud's, with Apple's mark, while it is his Deep brain
+     choice or was asked in the last 24 hours (the launcher's account: its own route). */
+  useSyncExternalStore(subscribeDeepBrain, deepBrainRevision, deepBrainRevision);
+  const pro = cloudProOnChip(a, loadDeepBrainChoice() === 'cloud-pro');
   const eachLine = byModel.some(x => x.model !== c?.model) ? ` This run: ${byModel.map(x => `${paidModelOf(x.model)?.label ?? x.model} ${usdWords(x.spend.usd)}`).join('; ')}.` : '';
   // v6.8.8.7 s3 (F4): the chip's detail leads to Check-up › Health › Private cloud use (nothing else on her main stage).
   return <button type="button" className="tia-quota-chip" onClick={() => requestLabView({ lens: 'tai', tab: 'health' })}
     data-tia-quota-chip={account === 'reading' ? 'reading' : !a ? 'unknown' : a.down ? 'down' : a.routes.pcc.limited ? 'limited' : 'counted'} style={{ whiteSpace: 'nowrap', font: 'inherit', color: 'inherit', background: 'none', border: 0, padding: 0, cursor: 'pointer' }}
-    title={`${account === 'reading' ? "Apple's private cloud: reading LocAI's account of its calls" : accountLine(a)} Every call, day by day: Check-up › Health › Private cloud use.${paid ? ` ${paid.name}: ${paidSpendWords(paid.spend)}, on your own key.${eachLine}` : ''}`}>
+    title={`${account === 'reading' ? "Apple's private cloud: reading LocAI's account of its calls" : accountLine(a)}${pro ? ` ${accountLine(a, Date.now(), 'cloud-pro')}` : ''} Every call, day by day: Check-up › Health › Private cloud use.${paid ? ` ${paid.name}: ${paidSpendWords(paid.spend)}, on your own key.${eachLine}` : ''}`}>
     {/* v6.8.8.7 s4 (P3): the top bar's own marks: Apple's beside the private cloud's count, the paid model's provider's beside its spend. */}
     <span data-tia-pcc-count><span aria-label="Apple's private cloud">{PROVIDER_GLYPH.apple}</span> <strong>{account === 'reading' ? 'checking…' : accountChipWords(a)}</strong></span>
+    {pro && <span data-tia-cloud-pro-count> · <span aria-label="Cloud Pro">{PROVIDER_GLYPH.apple}</span> Cloud Pro <strong>{cloudProChipWords(a)}</strong></span>}
     {/* P2: while "Apple + Paid Cloud" is selected the paid part wears its provider's tint (the shell's --card-accent). */}
-    {paid && <span data-tia-paid-spend style={{ color: 'var(--card-accent)' }}> · <span aria-label={paid.name}>{paid.glyph}</span> <strong>{usdWords(paid.spend.usd)}</strong></span>}
-    {trial && <span data-tia-deep-trial> · trying deep brain first</span>}</button>;
+    {paid && <span data-tia-paid-spend style={{ color: 'var(--card-accent)' }}> · <span aria-label={paid.name}>{paid.glyph}</span> <strong>{usdWords(paid.spend.usd)}</strong></span>}</button>;
 }

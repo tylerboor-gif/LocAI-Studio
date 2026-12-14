@@ -10,7 +10,8 @@ import { ABOUT_TY_TURN_LINE, CONTINUED_TURN_LINE, NO_LATER_LINE, QWEN_CURRENT_FA
 export { qwenCheckupInstructions } from './qwenPrompt';
 import { nowLine } from './now';
 import { PCC_DEEP_MANIFEST } from './brains/manifests';
-import { modelHistory } from './hostText';
+import { learnedNow } from './telemetry/client';
+import { qwenHistory, messageChars, offeredNames, interruptedNote, QWEN_HISTORY_BUDGET_CHARS, QWEN_HISTORY_TRIM_TO, type DeepMessage } from './turn/deepHistory';
 import { loadTaiBehavior, subscribeTaiBehavior } from './behaviorPrefs';
 import { qwenSystemLayers, qwenSystemPrefix } from './qwenPrompt';
 export { qwenSystemLayers, qwenSystemPrefix, type QwenPromptInputs } from './qwenPrompt';
@@ -26,7 +27,7 @@ import { noteLookOnTurn } from './capabilities/actionState';
 import { directLook, readLookChoice, appleLookChoiceReader, type LookChoiceReader, lookChoiceClarification, lookChoiceLapsedText, LOOK_CHOICE_MAX_UNCLEAR, type DirectLookDeps, type LookTargetOption } from './senses/lookDirect';
 import { askApplePictureAnySize, fittedFromDataUri, type ApplePictureOutcome, type PictureImage } from './bench/applePicture';
 import { PERSONA_RECORD } from './personaRecord';
-import { packContext, sliceChars } from './context/budget';
+import { packContext } from './context/budget';
 import { cloudProGenerate, cloudProReadiness, CLOUD_PRO_IDENTITY } from './brains/cloudPro';   // v6.8.8.7 s2 (Gate D1)
 import { searchedNothing, searchedNothingLine } from './browser/searchedNow';   // v6.8.8.7 s3 (F6)
 import { paidGenerate, paidReadiness, paidIdentity, type PaidReceipt } from './brains/paidBrain';   // v6.8.8.7 s3 (L1)
@@ -45,11 +46,12 @@ export const QWEN_RESTART_WAIT_MS = 30_000;
  *  every token, and older turns drop first (whole turns, never the current one). In the hybrid mode Apple's summary of
  *  older turns usually keeps the history well under it.
  *  v6.8.7.1 Gate 4 (D5): the cap is the one packer's history slice for Qwen's 16K window (15%: 7,371 characters). */
-export const QWEN_HISTORY_BUDGET_CHARS = sliceChars('qwen', 'history');
+// v6.8.8.8 s4 (X1): earlier turns are rendered in turn/deepHistory.ts; re-exported here as before.
+export { qwenHistory, interruptedNote, QWEN_HISTORY_BUDGET_CHARS, QWEN_HISTORY_TRIM_TO };
 export const QWEN_LOST_REPLY_LINE = 'I lost that reply because my local model restarted. Ask me again?';
 export const QWEN_LOST_REST_LINE = ' I lost the rest of that reply because my local model restarted. Ask me again?';
 const workerLost = (message: string) => /stream interrupted|worker disconnected|ended without a complete safe answer|Qwen is restarting|Qwen is not ready/i.test(message);
-type Message = { role: 'system' | 'user' | 'assistant'; content: string };
+type Message = DeepMessage;
 type Identity = { id: string; runtime: string; runtimeVersion: string; configSha256: string; fixture: boolean; contextTokens: number };
 const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
 const abortError = () => new DOMException('Local response cancelled', 'AbortError');
@@ -95,42 +97,6 @@ export function warmDifference(primed: readonly Message[], sent: readonly Messag
   }
   return { kind: 'none', message: primed.length, offset: 0, ...notes };
 }
-export const interruptedNote = (heardText: string | undefined) => `[TIA's previous reply was interrupted. Reported spoken text: ${heardText || '(none)'}. The rest may only have been shown.]`;
-function historyMessages(turns: readonly TaiTurnV1[], currentTurnId?: string): { messages: Message[]; ids: string[]; trailingNote: string | null } {
-  const messages: Message[] = [], ids: string[] = [];
-  let note: string | null = null;
-  for (const t of modelHistory(turns)) {   // v6.8.8.2 Gate C (C2): LocAI's own host text is never Qwen's history
-    if (t.id === currentTurnId) continue;
-    if (t.role === 'user' && t.status === 'final') { messages.push({ role: 'user', content: note ? `${note}\n\n${t.text}` : t.text }); ids.push(t.id); note = null; }
-    if (t.role === 'assistant' && t.generatedText) {
-      ids.push(t.id); messages.push({ role: 'assistant', content: t.generatedText });
-      note = t.delivery === 'cancelled' || t.delivery === 'interrupted' ? interruptedNote(t.heardText) : null;
-    }
-  }
-  return { messages, ids, trailingNote: note };
-}
-
-/** v6.8.7.4 D2: earlier turns as Qwen reads them: rendered by historyMessages, then trimmed. Trimming drops whole turns,
- *  oldest first, keeping Apple's summary (`assist-summary`) first until it is all that is left (v6.8.6.4 TAI07). It starts
- *  where the last trim left them (`floor`, when that turn is still here) and, when over budget, goes down to 70% of it, so
- *  the kept history is the same prefix for the next several turns. Pure: the turn and the idle-time prime both use it. */
-export function qwenHistory(turns: readonly TaiTurnV1[], currentTurnId: string | undefined, floor: string | null): { messages: Message[]; ids: string[]; allIds: string[]; dropped: number; floor: string | null; trailingNote: string | null } {
-  const { messages, ids, trailingNote } = historyMessages(turns, currentTurnId), allIds = [...ids];
-  const chars = () => messages.reduce((n, m) => n + m.content.length, 0);
-  const keepFirst = () => ids[0] === 'assist-summary' && ids.length > 1 ? 1 : 0;
-  let dropped = 0;
-  const dropOldest = () => {
-    const at = keepFirst(); messages.splice(at, 1); ids.splice(at, 1); dropped++;
-    while (ids.length > keepFirst() && messages[at]?.role === 'assistant') { messages.splice(at, 1); ids.splice(at, 1); dropped++; }
-  };
-  if (floor && ids.includes(floor)) while (ids.length > keepFirst() && ids[keepFirst()] !== floor) dropOldest();
-  if (chars() > QWEN_HISTORY_BUDGET_CHARS) {
-    while (ids.length > 0 && chars() > QWEN_HISTORY_BUDGET_CHARS * QWEN_HISTORY_TRIM_TO) dropOldest();
-    floor = ids[keepFirst()] ?? null;
-  }
-  return { messages, ids, allIds, dropped, floor, trailingNote };
-}
-
 /* ── v6.8.7.4 D2 — one prompt layout, three layers ─────────────────────────────────────────────────────────────────
    Qwen's prefix cache reuses a request only up to the first token that changed (in 512-token checkpoints). So the system
    message holds only the two stable layers: FIXED (identity, rules, where it runs, what LocAI can do for these settings,
@@ -139,10 +105,6 @@ export function qwenHistory(turns: readonly TaiTurnV1[], currentTurnId: string |
    LocAI's note at the start of the FINAL user message, after the earlier turns, so the system message and the earlier
    history stay byte-identical from turn to turn. Recalled memories and host data follow the note as labelled DATA. */
 export { QWEN_TURN_NOTE_HEADER };
-/** When earlier conversation is over its budget, it is cut down to this share of the budget, oldest whole turns first,
- *  and the cut point is kept on later turns: dropping one turn per turn would shift the whole history every turn and
- *  lose the prefix cache each time. */
-export const QWEN_HISTORY_TRIM_TO = 0.7;
 
 /** v6.8.7.4 D2: the label before the owner's words in Qwen's final user message (after the note, memory and host data). */
 export const QWEN_OWNER_LABEL = 'Ty asks: ';
@@ -169,8 +131,8 @@ export function qwenOwnerWords(content: string): string {
   return at >= 0 ? content.slice(at + 2 + QWEN_OWNER_LABEL.length) : content;
 }
 /** This turn's LocAI note: instructions and facts that change on their own. Empty parts are left out. */
-export function qwenTurnNote(p: { working?: WorkingProfile; now: string; facts?: readonly CapabilityFact[]; look?: string; hostRead?: string; /** v6.8.8 U2: the turn continues the one before it */ continued?: boolean; /** v6.8.8 U3: the reply will be read aloud: the persona's spoken-style line */ spoken?: string; /** v6.8.8 U4: LocAI can look this turn up: Qwen's typed hand-up line */ currentFacts?: boolean; /** R4c: nothing runs after this reply */ noLater?: boolean; /** v6.8.8 Gate A2 (A2-3): a question about Ty himself */ aboutTy?: boolean; /** 6B C3: what she just kept (memory/keepTold.ts) */ kept?: string; /** v6.8.8.7 s3 (F6): a search that just ran and found nothing she could use (data) */ searched?: string }): string {
-  const parts = [p.working && p.working !== 'conversation' ? workingGuidance(p.working) : '', p.now, (p.facts ?? []).map(f => f.sentence).join(' '), p.look ?? '', p.hostRead ?? '', p.continued ? CONTINUED_TURN_LINE : '', p.spoken ?? '', p.aboutTy ? ABOUT_TY_TURN_LINE : '', p.currentFacts ? QWEN_CURRENT_FACTS_LINE : p.noLater ? NO_LATER_LINE : '', p.kept ?? '', p.searched ?? ''].filter(Boolean);
+export function qwenTurnNote(p: { working?: WorkingProfile; now: string; facts?: readonly CapabilityFact[]; look?: string; hostRead?: string; /** v6.8.8 U2: the turn continues the one before it */ continued?: boolean; /** v6.8.8 U3: the reply will be read aloud: the persona's spoken-style line */ spoken?: string; /** v6.8.8 U4: LocAI can look this turn up: Qwen's typed hand-up line */ currentFacts?: boolean; /** R4c: nothing runs after this reply */ noLater?: boolean; /** v6.8.8 Gate A2 (A2-3): a question about Ty himself */ aboutTy?: boolean; /** 6B C3: what she just kept (memory/keepTold.ts) */ kept?: string; /** v6.8.8.7 s3 (F6): a search that just ran and found nothing she could use (data) */ searched?: string; /** v6.8.8.8 s1 (D3): the sum LocAI worked out for her calculate tool */ calculated?: string; /** v6.8.8.8 s3 (A1): her look-up read no page */ unread?: string; /** v6.8.8.8 s4 (R4): a Mac command LocAI tried and could not do */ tried?: string }): string {
+  const parts = [p.working && p.working !== 'conversation' ? workingGuidance(p.working) : '', p.now, (p.facts ?? []).map(f => f.sentence).join(' '), p.look ?? '', p.hostRead ?? '', p.continued ? CONTINUED_TURN_LINE : '', p.spoken ?? '', p.aboutTy ? ABOUT_TY_TURN_LINE : '', p.currentFacts ? QWEN_CURRENT_FACTS_LINE : p.noLater ? NO_LATER_LINE : '', p.kept ?? '', p.searched ?? '', p.calculated ?? '', p.unread ?? '', p.tried ?? ''].filter(Boolean);
   return `${QWEN_TURN_NOTE_HEADER}\n${parts.join('\n\n')}`;
 }
 
@@ -372,11 +334,13 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         context = { ...context, history: safe.history, ...(memoryOn ? {} : { memory: undefined, handoverNote: undefined, handoverNoteCompact: undefined }) };
       }
       const turnId = context.currentTurnId;   // v6.8.7.4 D0: waits and moments named in the turn record
+      const dry = context.requestOnly;   // v6.8.8.8 s8 (Gate M): build the request, send nothing, touch no state
+      if (dry && !pcc) return '';
       // v6.8.7.4 D2: a new turn cancels any warm-up in flight (the launcher also yields a prime to a reply).
-      const warm = lastWarm; lastWarm = null;   // Checkpoint A (C5): the warm read this turn found, for its record
+      const warm = dry ? null : lastWarm; if (!dry) lastWarm = null;   // Checkpoint A (C5): the warm read this turn found, for its record
       const warmRead = warm ? { state: warm.state, history: warm.history, ...(warm.ms != null ? { ms: warm.ms } : {}), ...(warm.boundaryTokens != null ? { boundaryTokens: warm.boundaryTokens } : {}), ...(warm.state === 'pending' ? {} : { agoMs: Math.max(0, Date.now() - warm.at) }) } : { state: 'none' as const };
-      primeAbort?.abort(); nextPrefix = null; primeAgain = false;
-      context = await timedWait(turnId, 'hands-context', withHandsTaskContext(userText, context, 'qwen'));
+      if (!dry) { primeAbort?.abort(); nextPrefix = null; primeAgain = false; }
+      context = dry ? await withHandsTaskContext(userText, context, 'qwen') : await timedWait(turnId, 'hands-context', withHandsTaskContext(userText, context, 'qwen'));
       // v6.8.8.2 B6: with the private cloud a picture can still be answered by Apple on device when fm serve is down.
       if (!identity && !pcc) throw new Error('The local model has not passed readiness. Explicitly start Qwen first.');
       let signal = context.signal ?? new AbortController().signal;
@@ -400,7 +364,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       // turn's own origin still decides authorization (an ambient answer gets the 8-second confirmation).
       // v6.8.8.2 R4: the look reader reads his reply to "Which camera?" (rules, then Apple's on-device model), so noise
       // around an answer still picks the device and the look then runs or truthfully fails.
-      const pending = await timedWait(turnId, 'look-choice-read', readLookChoice(userText, context.sessionId, opts.lookChoiceReader === undefined ? appleLookChoiceReader : opts.lookChoiceReader, signal));
+      // Gate M: a dry request takes no look and reads no look choice (it would answer his pending one).
+      if (dry && (lookFor(userText) || lookClarifying() || lookRequest(userText))) return '';
+      const pending = dry ? { kind: 'none' as const } : await timedWait(turnId, 'look-choice-read', readLookChoice(userText, context.sessionId, opts.lookChoiceReader === undefined ? appleLookChoiceReader : opts.lookChoiceReader, signal));
       if (pending.kind !== 'none') noteLookOnTurn(turnId);
       if ('read' in pending && pending.read === 'model') context.onRoute?.({ answeredBy: 'qwen', lookChoiceRead: 'model' } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
       if (pending.kind === 'cancel') return hostReply("Okay, I won't look. Nothing was captured.", 'Look target choice: owner cancelled; nothing captured.');
@@ -419,7 +385,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       }
       // Corrective round 2 (R2): a look ordered for this sentence (Ty's answer to "What are you asking about?") runs for
       // the question he first asked, on the camera his answer was about.
-      const ordered = !look && !lookFor(userText) ? takeLookOrder(userText) : null;
+      const ordered = !dry && !look && !lookFor(userText) ? takeLookOrder(userText) : null;
       if (ordered) { const said = await runLook(ordered.source, ordered.question, undefined, ordered.subject); if (said !== null) return said; }
       const requested = !look && !lookFor(userText) && lookRequest(userText);
       if (requested === 'ask') { noteLookOnTurn(turnId); askLookSource(); return hostReply('Screen or camera?', 'Look requested without a source: asked which one. Nothing selected or captured.'); }
@@ -428,7 +394,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const rt = deepReceiptRuntime(pcc, paid ? ((identity as { runtimeVersion?: unknown } | null)?.runtimeVersion === 'anthropic' ? 'anthropic' : 'gemini') : null);   // v6.8.8.7 s5 (U2): a paid receipt names its provider   // v6.8.8.7 s2 (D1): a Cloud Pro receipt keeps the private cloud's runtime fields; its modelId names Cloud Pro
       const requestId = `${rt.prefix}-${globalThis.crypto.randomUUID()}`;
       // v6.8.5.1 — an armed look (diagnostics pane → Look) is taken by this turn only: one image, by reference, then gone.
-      look ??= takeLook(userText);
+      if (!dry) look ??= takeLook(userText);
       if (look) signal = AbortSignal.any([signal, lookOperationSignal()]);
       // The local worker accepts exactly one system message, and only first (locai-qwen-worker.py).
       // v6.8.7.4 D2: it holds the fixed and slow layers only; this turn's LocAI note, recalled memory and host data open
@@ -436,15 +402,18 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const snapshotFacts = (() => { try { return opts.capabilityFacts?.() ?? []; } catch { return []; } })();
       const split = splitCapabilityFacts(snapshotFacts);
       const handoverNote = context.handoverNote?.trim() || undefined;
-      if (opts.systemPrompt === undefined) lastHandover = handoverNote;
-      const layers = qwenSystemLayers({ brain: opts.brain, behaviorText: context.behaviorText, capabilityFacts: split.fixed, handoverNote, systemPrompt: opts.systemPrompt });
+      if (opts.systemPrompt === undefined && !dry) lastHandover = handoverNote;
+      /* v6.8.8.8 s8 (M5): the private cloud's prompt carries the habits learned from a paid model's answers (`habits.pcc`);
+         the paid brain's and Cloud Pro's carry only `habits.deep`, which never holds them (sleep.mjs routerExtras). */
+      const pccHabits = pcc && !pro && !paid ? learnedNow().habits?.pcc : undefined;
+      const layers = qwenSystemLayers({ brain: opts.brain, behaviorText: context.behaviorText, capabilityFacts: split.fixed, handoverNote, systemPrompt: opts.systemPrompt, ...(typeof pccHabits === 'string' ? { habits: pccHabits } : {}) });
       const system = layers.text;
       // C1: a fixed system prompt (the Governor's locked JSON contract, the workbench's none) is sent exactly as it is:
       // no working line, no date line, no LocAI note.
       // v6.8.8 P1b (item 5): the working state this reply runs in is noted for the working-mode control and the turn record.
       // Not for a head start: nothing of it counts until it is adopted (its route facts are held by the hybrid until then).
       const working = workingProfileFrom(workingStateOf(context, { look: !!look, hands: handsTaskState() }));
-      if (opts.systemPrompt === undefined) {
+      if (opts.systemPrompt === undefined && !dry) {
         const ran = () => { noteWorkingState(working); context.onRoute?.({ answeredBy: 'qwen', workingState: working }); };
         if (!context.hold) ran(); else void context.hold.then(() => { if (!signal.aborted) ran(); });
       }
@@ -458,8 +427,14 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         ...(context.currentFactsExit && !look && !context.hostRead ? { currentFacts: true } : context.noLaterLine && !look ? { noLater: true } : {}),
         // v6.8.8 Gate A2 (A2-3): a question about Ty himself: answer only from what he told her.
         ...(context.aboutTy && !look ? { aboutTy: true } : {}), ...(context.kept ? { kept: context.kept } : {}),
+        // v6.8.8.8 s1 (D3): the sum LocAI worked out for her calculate tool, handed back for her to say.
+        ...(context.calculated ? { calculated: context.calculated } : {}),
+        // v6.8.8.8 s3 (A1): her look-up read no page: she answers from what she knows (it says so itself, so no `searched` line).
+        ...(context.unread ? { unread: context.unread } : {}),
+        // v6.8.8.8 s4 (R4): a Mac command the read named and LocAI could not do: what was tried, so she does it or says why.
+        ...(context.tried ? { tried: context.tried } : {}),
         // v6.8.8.7 s3 (F6): a search that just ran (this turn, or one of her last three replies) and found nothing she could use.
-        ...(() => { const f = look ? null : searchedNothing(context.currentTurnId, context.history); return f ? { searched: searchedNothingLine(f) } : {}; })() });
+        ...(() => { const f = look || context.unread ? null : searchedNothing(context.currentTurnId, context.history); return f ? { searched: searchedNothingLine(f) } : {}; })() });
       const said = look ? lookText : userText;
       /* v6.8.8.2 B6 (Ty, 11-25): a picture goes to Apple's private cloud when it takes pictures and may be used, otherwise
          to Apple's on-device model, never to Qwen from here. The picture Apple gets is the preview Ty confirmed (its hash
@@ -468,12 +443,14 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       if (pcc && look) context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'pcc', deepWhy: 'image', pictureBy: 'pcc' });
       if (!identity) throw new Error("Apple's private cloud has not passed readiness (fm serve).");
       // v6.8.7.4 D2: the same pure function renders and trims earlier turns for this request and for the idle-time prime.
-      const prior = qwenHistory(context.history ?? [], context.currentTurnId, historyFloor), historyIds = prior.ids;
-      historyFloor = prior.floor;
-      // K3: a cut-short last reply is noted here, in this turn's own message, never by rewriting the reply.
       // v6.8.8.7 s2 (Gate T2): the private cloud (never Cloud Pro, never a look) may be given the deep brain's tools this turn.
       // v6.8.8.7 s4 (P8): the paid brain too, as its engine's client tools (brains/paidBrain.ts paidGenerate).
       const turnTools = pcc && !pro && !look && context.turnTools ? context.turnTools : null;
+      /* v6.8.8.8 s4 (X1): what LocAI did on earlier turns is written as her earlier calls with their results when this request
+         carries tools (by the names it offers), and as one plain past-tense line when it carries none (turn/deepHistory.ts). */
+      const prior = qwenHistory(context.history ?? [], context.currentTurnId, historyFloor, offeredNames(turnTools?.tools)), historyIds = prior.ids;
+      if (!dry) historyFloor = prior.floor;
+      // K3: a cut-short last reply is noted here, in this turn's own message, never by rewriting the reply.
       const blocks = [prior.trailingNote ?? '', note, turnTools?.rule ?? '', context.memory?.full.text ?? '', !look && context.hostData ? context.hostData.text : ''].filter(Boolean);
       const finalText = blocks.length ? `${blocks.join('\n\n')}\n\n${QWEN_OWNER_LABEL}${said}` : said;
       const messages: Message[] = [...(system ? [{ role: 'system' as const, content: system }] : []), ...prior.messages, { role: 'user', content: finalText }];
@@ -482,14 +459,15 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       if (warm?.messages) (warmRead as { differs?: WarmDifference }).differs = warmDifference(warm.messages, messages, layers.fixed.length);
       let clientDroppedMessages = 0;
       const historyBudgetDropped = prior.dropped;
-      const historyChars = () => messages.slice(head, -1).reduce((n, m) => n + m.content.length, 0);
+      const historyChars = () => messages.slice(head, -1).reduce((n, m) => n + messageChars(m), 0);
       /* v6.8.6.4 Gate 4 (TAI07): trimming drops the oldest *conversation* turns first. Apple's summary of older turns
        * (id `assist-summary`, always first) is the most compact context there is and stays until it is the only thing
        * left; dropping it first threw away everything it stood for while keeping verbatim turns it had replaced. */
       const keepFirst = () => historyIds[0] === 'assist-summary' && messages.length > head + 2 ? 1 : 0;
       const dropOldest = () => {
         const at = head + keepFirst(); messages.splice(at, 1); historyIds.splice(at - head, 1);
-        let n = 1; while (messages.length > head + 1 + keepFirst() && messages[at]?.role === 'assistant') { messages.splice(at, 1); historyIds.splice(at - head, 1); n++; }
+        // X1: a turn goes whole (her reply, and her earlier calls with their results, go with his message).
+        let n = 1; while (messages.length > head + 1 + keepFirst() && messages[at] && messages[at]!.role !== 'user') { messages.splice(at, 1); historyIds.splice(at - head, 1); n++; }
         return n;
       };
       const allHistoryIds = [...prior.allIds];
@@ -498,11 +476,15 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         if (messages.length <= head + 1) throw new Error('The current turn and mandatory instructions exceed the local request bound. Shorten the request.');
         clientDroppedMessages += dropOldest();
       }
+      // v6.8.8.8 s8 (Gate M): the engine's seam for a dry request: what the body would carry (messages, tools), sent nowhere.
+      if (dry) { dry({ messages: messages.map(m => ({ ...m })), ...(turnTools ? { tools: turnTools.tools } : {}) }); return ''; }
       const sentHistoryIds = [...historyIds], droppedHistoryIds = allHistoryIds.filter(id => !historyIds.includes(id));
       let requestBody = '', requestSent = false;
       // Structured continuity evidence: how much prior conversation this request carried, by turn id (never its text).
       const sent = messages.slice(head, -1);
-      const history = { messages: sent.length, userTurns: sent.filter(m => m.role === 'user').length, assistantTurns: sent.filter(m => m.role === 'assistant').length, turnIds: historyIds.slice(-64) };
+      // v6.8.8.8 s5 (H4): counted from the messages this request carries, after every bound: his turns, hers, her earlier calls and their results.
+      const history = { messages: sent.length, userTurns: sent.filter(m => m.role === 'user').length, assistantTurns: sent.filter(m => m.role === 'assistant').length,
+        calls: sent.reduce((n, m) => n + (m.role === 'assistant' && m.tool_calls ? m.tool_calls.length : 0), 0), results: sent.filter(m => m.role === 'tool').length, turnIds: historyIds.slice(-64) };
       let text = '', finished = false, firstText: number | undefined, toolCalled = false;
       const began = now();
       const promptSections = { personaChars: system.length, contextChars: note.length, memoryChars: context.memory?.full.text?.length ?? 0, historyChars: historyChars(), turnChars: said.length };
@@ -537,7 +519,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         // v6.8.6.5 R64-06: the summary (message 1) is pinned through the worker's token trim; it goes last, and is reported.
         const keep = historyIds[0] === 'assist-summary' && messages.length > head + 2 ? [head] : undefined;
         // v6.8.8.7 s3 (F4): the conversation's id goes with a private-cloud call, so the use view can count it per conversation.
-        const body = { requestId, messages, ...(pcc && context.sessionId ? { conversation: context.sessionId } : {}), ...(keep ? { keep } : {}), ...(turnTools ? { tools: turnTools.tools } : {}), maxTokens: sampling?.maxTokens ?? opts.maxTokens ?? 512, ...(sampling ? { temperature: sampling.temperature, topP: sampling.topP } : {}),
+        const body = { requestId, messages, ...(pcc && context.sessionId ? { conversation: context.sessionId } : {}), ...(paid && context.spendAs === 'lesson' ? { spendAs: 'lesson' as const } : {}), ...(keep ? { keep } : {}), ...(turnTools ? { tools: turnTools.tools } : {}), maxTokens: sampling?.maxTokens ?? opts.maxTokens ?? 512, ...(sampling ? { temperature: sampling.temperature, topP: sampling.topP } : {}),
           ...(look ? { image: { ref: look.capture.imageRef, sha256: look.capture.sha256 } } : {}), ...(supersedes ? { supersedes } : {}) };
         requestBody = JSON.stringify(body); requestSent = true;
         markTurn(turnId, 'qwenRequestStart');
@@ -574,7 +556,8 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
             finished = true; context.onReceipt?.(receipt); finishLook(refusal.outcome, image, message, { answer: refusal.text, operationId: look.operationId });
             context.onText?.(refusal.text); return refusal.text;
           }
-          throw new Error(message);
+          // v6.8.8.8 s9 (Gate P): Cloud Pro's refusal keeps its code (`limited`: its limit), so the deep seat says why once.
+          throw Object.assign(new Error(message), pro && typeof b.code === 'string' ? { code: b.code } : {});
         }
         reader = r.body.getReader(); let held = false;
         // v6.8.7.4 D1.1: a head start (context.hold) passes on nothing past `started` (no word, no receipt, no look

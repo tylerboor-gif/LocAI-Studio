@@ -49,7 +49,7 @@ export function echoTurnIds(turns: ReadonlyArray<Pick<EndedTurn, 'id' | 'role' |
  *  v6.8.8 close (F16, F13): so is a wordless user turn, and every reply that answered either (rollingSummary.ts
  *  leftOutTurns): the episode summary is made from what is given here, so it never holds them either. */
 export function endedSession(s: TaiSessionV1, turns: EndedTurn[] = endedTurns(s), leftOut: ReadonlySet<string> = leftOutTurns(turns, t => t.text)): EndedSession {
-  return { sessionId: s.sessionId, mode: s.mode, startedAt: s.startedAt ?? Date.now(), turns: turns.filter(t => !leftOut.has(t.id)) };
+  return { sessionId: s.sessionId, mode: s.mode, startedAt: s.startedAt ?? Date.now(), ...(s.replay ? { replay: true as const } : {}), turns: turns.filter(t => !leftOut.has(t.id)) };   // S1: the noticer skips a replay by its mark
 }
 
 export interface MemoryObserverDeps { learn?: typeof learnFromTurn; used?: typeof memoryUsed; correct?: typeof memoryCorrect; ended?: typeof memorySessionEnded; active?: typeof memorySessionActive;
@@ -97,7 +97,9 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
         echoStats.ended += echo.size;
         const closed = endedSession(s, all, leftOut), rolling = summaryToSave(takeRollingSummary(), all, undefined, leftOut);
         const session: EndedSession = rolling ? { ...closed, summary: rolling } : closed;
-        later(async () => { await active(false); if (session.turns.some(t => t.role === 'user')) { await ended(session); void handover().catch(() => undefined); } });
+        /* v6.8.8.8 s1 (B1): no handover note is written from a conversation of the replay (its session's mark). The
+           noticer is still told it ended: the launcher's replay window skips it and counts the skip. */
+        later(async () => { await active(false); if (session.turns.some(t => t.role === 'user')) { await ended(session); if (!s.replay) void handover().catch(() => undefined); } });
         return;
       }
       if (e.type === 'response.completed') {

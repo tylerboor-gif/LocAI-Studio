@@ -9,8 +9,11 @@
 // Every decision is written as a record (inputs, choice, alternatives, timings, outcome later). Never spoken aloud.
 import { nativeInvoke, NativeCallError } from '../nativeClient';
 import { personaWrittenNamePattern, PERSONA_RECORD } from '../personaRecord';
-import { commandReadNow, commandFields, commandSchema, commandsOf, COMMAND_CALL_INSTRUCTIONS, type CommandReadArrangement } from './commandRead';
+import { musicLibraryHas, musicLibraryFind, musicLibraryReady } from '../mac/musicLibrary';
+import { commandReadNow, readKindsNow, setLibraryReady, withinKinds, READ_KIND_OF, readCommand, askToolsBy, actQuestionLean, type CommandAsk, type CommandAskTools, type CommandReadArrangement, type CommandRead } from './commandRead';
+import { timersNow } from '../standing/timers';   // v6.8.8.8 s6 (G4): "time left" and "cancel" need a timer running
 import type { MacCommand } from '../mac/macCommand';
+import { browserNamesNow } from '../mac/browsers';   // v6.8.8.8 s3 (C3): the browsers on this Mac, for the read's browser question
 import { shortcutsForTools } from '../senses/shortcuts';
 import { continuesTopicOf, requestOf, actForMeOf, ACT_CALL, ERRAND_INTENT, ABOUT_HER_INTENT, LIVE_ACT_ARRANGEMENT, type ActArrangement, TURN_FACTS_INSTRUCTIONS, turnFactsSchema, DEFAULT_FAST_SET, DESK_ROUTER_SCHEMA, decisionPrompt, deskLookOf, deskRouterInstructions, hubFieldsOf, hubRouterInstructions, hubRouterSchema, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, type DecisionExchange, type Intent, type TypedRoute } from './intents';
 import { queueDecisionRecord, routingRulesForRouter, onRoutingRulesChanged, learnedNow, learnedRead, type RoutingRules } from '../telemetry/client';
@@ -23,6 +26,7 @@ export const RULES_READ_BOUND_MS = 400;
 import type { RouteDecision, TurnRouter } from '../brains/hybridBrain';
 import type { TaiResponderContext } from '../responder';
 import { calendarReadRequest } from '../senses/calendarRange';
+import { registerEarlyWork, takeEarlyOf, earlyBegun, type EarlyTaken } from '../floor/earlyStart';   // v6.8.8.8 s8 (Gate V2): the read's yes or no on a partial that stopped changing
 
 /** `parts` (v6.8.8 P1b item 3): the decision's time as LocAI Senses split it, and what it ran with.
  *  v6.8.8 Gate A item 7 (C): and what else Apple's model was doing (counts only, from LocAI Senses' own state): Apple replies
@@ -89,13 +93,143 @@ export const appleActCall: ActAsk = async (prompt, signal) => {
 export function errandAnswerField(question: string) {
   return Object.freeze({ name: 'answers_errand', kind: 'boolean', description: `True only if Ty's message answers this question about an errand: "${question.replace(/\s+/g, ' ').trim().slice(0, 300)}". False for anything else, such as a new request, a question, or something he asks ${PERSONA_RECORD.spokenName} to keep.` } as const);
 }
-/** v6.8.8.7 s4 (H5, C5; candidate own-call): his Mac command, read by a typed call of its own beside the decision. */
-export type CommandAsk = (prompt: string, signal: AbortSignal | undefined, shortcuts: readonly string[]) => Promise<{ values: Record<string, unknown>; ms?: number }>;
-export const appleCommandCall: CommandAsk = async (prompt, signal, shortcuts) => {
-  const { result } = await nativeInvoke<{ values: Record<string, unknown>; ms: number }>('senses', 'appleModel', 'decide',
-    { prompt: decisionPrompt(prompt, null), instructions: COMMAND_CALL_INSTRUCTIONS, schema: commandSchema(shortcuts), temperature: 0 }, { signal, deadlineMs: 8000, trace: false });
-  return { values: result.values, ms: result.ms };
+/** v6.8.8.8 s3 (R1): one question of the command read (commandRead.ts), asked of Apple on this Mac about his message. */
+export const appleCommandAsk = (said: string): CommandAsk => async (instructions, schema, signal) => {
+  const { result } = await nativeInvoke<{ values: Record<string, unknown>; ms: number; prewarmed?: boolean }>('senses', 'appleModel', 'decide',
+    { prompt: decisionPrompt(said, null), instructions, schema, temperature: 0 }, { signal, deadlineMs: 8000, trace: false });
+  // v6.8.8.8 s5 (F8): whether Senses ran it on a session prewarmed for its instructions.
+  return { values: result.values, ms: result.ms, ...(typeof result.prewarmed === 'boolean' ? { prewarmed: result.prewarmed } : {}) };
 };
+/** What the command read may choose from now: his approved shortcuts' names, and the browsers on this Mac. */
+/** v6.8.8.8 s6 (G6): the tools session the tool-route candidates ask (gated, agreed, tools), through LocAI Senses: the app's
+ *  own asker (commandRead.ts askToolsBy), as the probe measures it. */
+export const appleCommandAskTools = (said: string): CommandAskTools => askToolsBy(decisionPrompt(said, null), (op, args, o) =>
+  nativeInvoke<Record<string, unknown>>('senses', 'appleModel', op, args, { deadlineMs: o.deadlineMs, trace: false, ...(o.onChunk ? { onChunk: c => o.onChunk!(c) } : {}) }).then(r => r.result));
+/** v6.8.8.8 s6 (G4): whether LocAI Senses finds an app by that name on this Mac (`apps` `find`); null when it could not say. */
+export const appOnThisMac = (name: string): Promise<boolean | null> => nativeInvoke<{ matches?: unknown[] }>('senses', 'apps', 'find', { name }, { deadlineMs: 3000, trace: false })
+  .then(r => (Array.isArray(r.result?.matches) ? r.result.matches.length > 0 : null), () => null);
+export interface CommandReadDeps { commandRead?: () => CommandReadArrangement | null; ask?: (said: string) => CommandAsk; shortcutNames?: () => string[]; browserNames?: () => string[]; now?: () => number;
+  /** G6 */ askTools?: (said: string) => CommandAskTools; /** G6: the kinds it may act on (default readKindsNow: his pills, a play only with his Music library read) */ kinds?: () => readonly import('./commandRead').ReadKind[]; /** G4 */ appFound?: (name: string) => Promise<boolean | null> | boolean | null; /** G4 */ timersRunning?: () => number;
+  /** s7 (A1): his shortcuts' content words, by LocAI Senses' tagger (default shortcutWordsNow) */ shortcutWords?: (names: readonly string[]) => Readonly<Record<string, readonly string[]>>;
+  /** s7B (F3): prewarm the read's yes or no (default prewarmCommandRead) */ prewarm?: () => void;
+  /** s9 (Y3): whether a name is in his Music library (default mac/musicLibrary.ts musicLibraryHas) */ libraryHas?: (name: string) => Promise<boolean | null> | boolean | null;
+  /** s9A (C2): the play's name found from his words (default mac/musicLibrary.ts musicLibraryFind, unless libraryHas is given) */ libraryFind?: (what: string, said: string) => Promise<{ has: boolean | null; canonical?: string }>;
+  /** s8 (V2): the yes or no begun early on his partial words (default: floor/earlyStart.ts takeEarly; null: none) */ early?: Promise<EarlyGate | null> | null }
+/* v6.8.8.8 s7 (A1): a shortcut is held to his words by its content words, as LocAI Senses' tagger reads them (the
+   language module's contentWords, as recall's shared-word check does). His shortcuts' names are tagged once per list, in
+   the background, and kept; a read never waits on it (until the tagger has answered, a shortcut is held to the local rule:
+   its words longer than three letters). */
+let taggedNames = '', taggedWords: Readonly<Record<string, readonly string[]>> = {}, tagging: Promise<void> | null = null;
+/** The tagger's content words of each of his shortcuts' names, by LocAI Senses (one call for the list). */
+export async function tagShortcutNames(names: readonly string[]): Promise<Record<string, string[]>> {
+  const list = names.slice(0, 64).map(n => n.slice(0, 2000));
+  const { result } = await nativeInvoke<{ words?: unknown }>('senses', 'language', 'contentWords', { texts: list, language: 'en' }, { deadlineMs: 10000, trace: false });
+  const words = Array.isArray(result?.words) ? result.words as unknown[] : [];
+  return Object.fromEntries(list.map((n, i) => [n, Array.isArray(words[i]) ? (words[i] as unknown[]).filter((w): w is string => typeof w === 'string') : []]));
+}
+/** His shortcuts' content words as last tagged for exactly these names (empty until tagged; tagging starts here). */
+export function shortcutWordsNow(names: readonly string[], tag: (names: readonly string[]) => Promise<Record<string, string[]>> = tagShortcutNames): Readonly<Record<string, readonly string[]>> {
+  const key = names.join('\n');
+  if (names.length && key !== taggedNames && !tagging) tagging = tag(names).then(w => { taggedWords = w; taggedNames = key; }, () => undefined).finally(() => { tagging = null; });
+  return key === taggedNames ? taggedWords : {};
+}
+export function resetShortcutWordsForTests(): void { taggedNames = ''; taggedWords = {}; tagging = null; }
+/* v6.8.8.8 s7B (F3; Gate L): the read's yes or no is prewarmed once in LocAI Senses, which then keeps one prewarmed session
+   per instructions and puts a new one in place after every decision, so every ask after the first runs prewarmed. Asked in
+   the background; a read never waits on it. (Until 7B the app never prewarmed it: only the probe did.) */
+/* v6.8.8.8 s8 (Gate X6). Cause (Ty's first spoken run, 12-12: the yes or no took 500 to 1,531 ms live against 400 to 450 ms
+   in the probe): a live conversation asked for the prewarm only inside its first read, in the background, so that read
+   raced its own prewarm and ran cold; and once asked, the page never asked again, so a LocAI Senses started since (a
+   rebuild, a restart) held no prewarmed session until a decision found the slot known. Now a conversation's start asks it
+   afresh (brains/hybridBrain.ts prepare), before his first turn, and the route's `commandFirst.firstPrewarmed` says whether
+   the yes or no ran warm. The yes or no's instructions do not name his shortcuts (only its schema does), and LocAI Senses
+   keys the prewarmed session by instructions, so a change of his approved shortcuts needs no new prewarm. */
+let prewarmedReads = new Set<string>();
+/** Prewarm the read's yes or no (`prewarm`: LocAI Senses' `prewarm` op for a decision): once, or afresh with `fresh` (a
+ *  conversation's start: LocAI Senses may have started again since). */
+export function prewarmCommandRead(prewarm: (instructions: string) => Promise<unknown> = (instructions) => nativeInvoke('senses', 'appleModel', 'prewarm', { instructions, forDecide: true }, { deadlineMs: 10000, trace: false }), o: { fresh?: boolean } = {}): void {
+  for (const instructions of [actQuestionLean().instructions]) {
+    if (!o.fresh && prewarmedReads.has(instructions)) continue;
+    prewarmedReads.add(instructions);
+    void prewarm(instructions).catch(() => { prewarmedReads.delete(instructions); });
+  }
+}
+export function resetCommandReadPrewarmForTests(): void { prewarmedReads = new Set(); }
+/* v6.8.8.8 s8 (Gate V2, option b). While LocAI waits to be sure Ty has finished, a partial sentence that has stopped changing
+   starts the turn's read-only work (floor/earlyStart.ts): the routing decision and the memory search, and now the command
+   read's first question, the lean yes or no (actQuestionLean, LocAI Senses' `decide` on its prewarmed session). Only that
+   gate runs on a partial: the reader with the command tools (Apple's tool session, the slower step that holds the Neural
+   Engine) runs only on the turn's final words, so a stale tool session never queues behind the real turn. When the turn
+   closes, the read adopts the early answer only when it was asked the same question (the same instructions and schema:
+   his shortcuts are named in it) about the same words (earlyKey); otherwise the early work was dropped (a changed partial
+   aborts its signal, floor/earlyStart.ts beginEarly) and the read asks afresh. Nothing is run, shown or said before the
+   turn closes: the gate answers a yes or no and acts on nothing; no private-cloud or paid call is ever started early. */
+export const EARLY_COMMAND_GATE = 'command-gate';
+setLibraryReady(musicLibraryReady);   // s9 (Y3)
+/** The yes or no asked on a partial: the question it was asked (instructions and schema), and its answer. */
+export interface EarlyGate { question: string; answer: Awaited<ReturnType<CommandAsk>> }
+const gateQuestion = (instructions: string, schema: unknown): string => `${instructions}\n${JSON.stringify(schema)}`;
+/** The read's yes or no alone, asked of Apple on this Mac about a partial sentence; null when the read is off. */
+export async function earlyCommandGate(text: string, signal: AbortSignal, deps: CommandReadDeps = {}): Promise<EarlyGate | null> {
+  if (!(deps.commandRead ?? commandReadNow)()) return null;
+  const q = actQuestionLean((deps.shortcutNames ?? (() => shortcutsForTools().map(x => x.name)))());
+  const answer = await (deps.ask ?? appleCommandAsk)(text)(q.instructions, q.schema, signal);
+  return { question: gateQuestion(q.instructions, q.schema), answer };
+}
+/** Register the early yes or no for a conversation; `when`: whether this turn would be read on this Mac first (the brain's
+ *  own rule). Returns the unregister function. */
+export function registerEarlyCommandGate(when: (text: string) => boolean, deps: CommandReadDeps = {}): () => void {
+  return registerEarlyWork<EarlyGate | null>(EARLY_COMMAND_GATE, async (text, signal) => (when(text) ? earlyCommandGate(text, signal, deps) : null));
+}
+/** How the read's first question was answered (s9 Y6, for the turn record): `early`, by the yes or no begun on his partial
+ *  words; `inHand`, it had finished before his turn closed; `waitMs`, what the turn waited for it after the close (0 in
+ *  hand); `miss`, why it was not used: none begun, begun on other words, or asked another question. */
+export interface EarlyUse { early: boolean; inHand?: boolean; waitMs?: number; miss?: 'none-begun' | 'other-words' | 'other-question' | 'failed';
+  /** s9A (C4): for `failed`, the failure's own code: `not-asked` (the early work answered nothing: the brain did not ask it for
+   *  this turn), else the early question's error code (`cancelled`, `deadline`, ...). */ missCode?: string }
+/** The read's first question, answered by the early yes or no when that was asked the same question; otherwise asked now.
+ *  `used` says which. Asked once: every later question goes to `ask`. */
+export function withEarlyGate(ask: CommandAsk, early: Promise<EarlyGate | null> | EarlyTaken<EarlyGate | null> | null, used: EarlyUse = { early: false }, now: () => number = () => Date.now()): CommandAsk {
+  if (!early) return ask;
+  const taken: EarlyTaken<EarlyGate | null> = 'result' in early ? early : { result: early, inHand: false };
+  let first = true;
+  return async (instructions, schema, signal) => {
+    const mine = first; first = false;
+    if (mine) {
+      const t0 = now();
+      let code: string | null = null;
+      const got = await taken.result.catch((e: unknown) => { code = String((e as { code?: unknown } | null)?.code ?? (e as Error | null)?.name ?? 'error').slice(0, 40); return null; });
+      if (got && got.question === gateQuestion(instructions, schema)) { used.early = true; used.inHand = taken.inHand; used.waitMs = taken.inHand ? 0 : Math.round(now() - t0); return got.answer; }
+      used.miss = got ? 'other-question' : 'failed';
+      if (!got) used.missCode = code ?? 'not-asked';   // C4: the failure's own code beside the miss
+    }
+    return ask(instructions, schema, signal);
+  };
+}
+const readNow = (text: string, way: CommandReadArrangement, signal: AbortSignal | undefined, deps: CommandReadDeps, used: EarlyUse = { early: false }): Promise<CommandRead> => {
+  (deps.prewarm ?? prewarmCommandRead)();
+  const shortcuts = (deps.shortcutNames ?? (() => shortcutsForTools().map(x => x.name)))();
+  /* V2: the yes or no begun on his partial words. s9 (Y6): taken when they are the same turn's words (floor/earlyStart.ts
+     sameTurnWords): the recognizer re-forms what it settles, and an early yes or no is safe on re-formed words (a yes runs
+     the reader on the final words with every check; a no sends the turn to the deep brain, which has every tool). */
+  const begun = deps.early === undefined && earlyBegun(EARLY_COMMAND_GATE);
+  const early = deps.early !== undefined ? deps.early : takeEarlyOf<EarlyGate | null>(EARLY_COMMAND_GATE, text, { sameTurn: true });
+  if (!early) used.miss = deps.early === undefined && begun ? 'other-words' : 'none-begun';
+  return readCommand(text, { candidate: way, ask: withEarlyGate((deps.ask ?? appleCommandAsk)(text), early, used, deps.now), askTools: (deps.askTools ?? appleCommandAskTools)(text), signal, choices: { shortcuts, browsers: (deps.browserNames ?? (() => browserNamesNow()))(),
+    appFound: deps.appFound ?? appOnThisMac, timersRunning: deps.timersRunning ?? (() => timersNow().length), shortcutWords: (deps.shortcutWords ?? shortcutWordsNow)(shortcuts),
+    libraryHas: deps.libraryHas ?? musicLibraryHas, ...((deps.libraryFind ?? (deps.libraryHas ? null : musicLibraryFind)) ? { libraryFind: deps.libraryFind ?? musicLibraryFind } : {}) }, ...(deps.now ? { now: deps.now } : {}) });
+};
+/** G6, s7 (A8), Gate L: the read, held to the kinds it may act on (LIVE_COMMAND_KINDS), in the one place both
+ *  of the router's reads take it (deep brain first, and the typed decision's): a kind it may not act on is held back and
+ *  the turn goes on as it was said. s8 (V2): `firstEarly`, its yes or no was the one begun on his partial words; s9 (Y6):
+ *  `earlyInHand` (finished before the close), `earlyWaitMs` (what the turn waited for it after the close), `earlyMiss`. */
+export async function readKinds(text: string, way: CommandReadArrangement, signal: AbortSignal | undefined, deps: CommandReadDeps): Promise<CommandRead & { named: string[]; heldBack: boolean; firstEarly?: true; earlyInHand?: boolean; earlyWaitMs?: number; earlyMiss?: EarlyUse['miss']; earlyMissCode?: string }> {
+  const used: EarlyUse = { early: false };
+  const r = await readNow(text, way, signal, deps, used);
+  const named = r.commands.map(c => READ_KIND_OF[c.kind] ?? c.kind), ok = withinKinds(r.commands, (deps.kinds ?? readKindsNow)());
+  return { ...r, commands: ok ? r.commands : [], tried: ok || !r.commands.length ? r.tried : null, named, heldBack: !ok && r.commands.length > 0,
+    ...(used.early ? { firstEarly: true as const, earlyInHand: !!used.inHand, earlyWaitMs: used.waitMs ?? 0 } : {}), ...(used.miss && !used.early ? { earlyMiss: used.miss, ...(used.missCode ? { earlyMissCode: used.missCode } : {}) } : {}) };
+}
 /* v6.8.8 P1b (item 1): the decision runs under Ty's guardrails setting too (before, always Default). LocAI Senses opens
    the decision's session on the model that setting names; if that session cannot give a typed decision it falls back to
    Default once and says so (`parts.guardrails`). Apple documents permissive content transformations for text replies;
@@ -193,15 +327,19 @@ export function effectiveFastSet(r: RoutingRules | null): Set<Intent> {
 
 /** v6.8.8.7 s5 (F7, Ty 12-08): under "deep brain first", with the command read on, an unrecognised turn is read on this
  *  Mac before any deep brain is asked: one after the other, never both at once (no paid or private-cloud call wasted on a
- *  command). Its own call, or the turn-facts call with the read's fields, as the arrangement in use says. Null: the read
- *  is off or failed (the turn goes on). */
-export async function readCommandsFirst(text: string, signal: AbortSignal | undefined, deps: { commandRead?: () => CommandReadArrangement | null; command?: CommandAsk; facts?: Facts; shortcutNames?: () => string[]; now?: () => number } = {}): Promise<{ commands: MacCommand[]; ms: number; way: CommandReadArrangement } | null> {
+ *  command). v6.8.8.8 s7B (Gate L): the read is the live form `simple` (commandRead.ts readCommand). Null: the read is off or its
+ *  first question failed (the turn goes on). */
+export async function readCommandsFirst(text: string, signal: AbortSignal | undefined, deps: CommandReadDeps = {}): Promise<{ commands: MacCommand[]; ms: number; firstMs: number; way: CommandReadArrangement; first: string; /** s4 (R4) */ tried: string | null;
+  /** s6 (G6): the kinds the read named; and whether it was held back (named a kind it may not act on: the turn goes on) */ named: string[]; heldBack: boolean;
+  /** s7 (A1, O1): why it gave no command (a check that failed says which word was not his), and how two were ordered */ why: string | null; order: 'model' | 'words' | 'unknown' | null;
+  /** s8 (X6): whether the yes or no ran on a prewarmed session (null: LocAI Senses did not say) */ firstPrewarmed: boolean | null;
+  /** s8 (V2): the yes or no was the one begun on his partial words (absent otherwise) */ firstEarly?: true;
+  /** s9 (Y6) */ earlyInHand?: boolean; earlyWaitMs?: number; earlyMiss?: EarlyUse['miss']; /** s9A (C4) */ earlyMissCode?: string } | null> {
   const way = (deps.commandRead ?? commandReadNow)();
   if (!way) return null;
-  const names = (deps.shortcutNames ?? (() => shortcutsForTools().map(x => x.name)))(), now = deps.now ?? (() => Date.now()), t0 = now();
   try {
-    const r = way === 'own-call' ? await (deps.command ?? appleCommandCall)(text, signal, names) : await (deps.facts ?? appleTurnFacts)(text, signal, null, commandFields(names));
-    return { commands: commandsOf(r.values, names), ms: Math.round(now() - t0), way };
+    const r = await readKinds(text, way, signal, deps);
+    return { commands: r.commands, ms: r.ms, firstMs: r.firstMs, way, first: r.first, tried: r.tried, named: r.named, heldBack: r.heldBack, why: r.trace?.why ?? null, order: r.trace?.order ?? null, firstPrewarmed: r.firstPrewarmed ?? null, ...(r.firstEarly ? { firstEarly: true, earlyInHand: !!r.earlyInHand, earlyWaitMs: r.earlyWaitMs ?? 0 } : {}), ...(r.earlyMiss ? { earlyMiss: r.earlyMiss, ...(r.earlyMissCode ? { earlyMissCode: r.earlyMissCode } : {}) } : {}) };
   } catch (e) {
     if ((e as NativeCallError)?.code === 'cancelled' || signal?.aborted) throw e;
     return null;
@@ -210,9 +348,9 @@ export async function readCommandsFirst(text: string, signal: AbortSignal | unde
 
 export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?: () => Promise<RoutingRules>; record?: (d: Record<string, unknown>) => void; now?: () => number;
   /** R5: the act arrangement (default LIVE_ACT_ARRANGEMENT) and the own call's asker (default appleActCall). */ actArrangement?: ActArrangement | null; act?: ActAsk;
-  /** v6.8.8.7 s4 (H5, C5): the command read's arrangement now (default commandReadNow: off until Ty's run, on under his
-   *  trial), its own call's asker, and his approved shortcuts' names. */ commandRead?: () => CommandReadArrangement | null; command?: CommandAsk; shortcutNames?: () => string[] } = {}): TurnRouter {
-  const commandNow = deps.commandRead ?? commandReadNow, commandAsk = deps.command ?? appleCommandCall, shortcutNames = deps.shortcutNames ?? (() => shortcutsForTools().map(x => x.name));
+  /** v6.8.8.7 s4 (H5, C5): the command read's form now (default commandReadNow: the live form while his
+   *  switch is on), its asker, and what it may choose from (commandRead.ts readCommand). */ command?: CommandReadDeps } = {}): TurnRouter {
+  const commandDeps = deps.command ?? {}, commandNow = commandDeps.commandRead ?? commandReadNow;
   const arrangement = deps.actArrangement === undefined ? LIVE_ACT_ARRANGEMENT : deps.actArrangement, actAsk = deps.act ?? appleActCall;
   const decide = deps.decide ?? appleDecide, facts = deps.facts ?? appleTurnFacts, getRules = deps.rules ?? routingRulesForRouter, record = deps.record ?? queueDecisionRecord, now = deps.now ?? (() => Date.now());
   let seq = 0;
@@ -260,19 +398,20 @@ export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?
     // K5: the decision reads the learned lessons when it starts; before the first rules read of this page has finished
     // that copy is empty (turn 1 decided with 186 instruction characters, not 375). The first read is awaited (bounded).
     if (!learnedRead()) await bounded;
-    // H5/C5: the command read, beside the decision: its own call, or its fields in the turn-facts call (the measured candidates).
-    const commandWay = commandNow(), names = commandWay ? shortcutNames() : [];
+    // H5/C5: the command read, beside the decision (commandRead.ts readCommand, the live form).
+    const commandWay = commandNow();
     // F4: while an errand waits on his answer, the turn facts also say whether this turn answers its question.
-    const factsExtra = [...(commandWay === 'turn-facts' ? commandFields(names) : []), ...(state.errandQuestion ? [errandAnswerField(state.errandQuestion)] : [])];
+    const factsExtra = state.errandQuestion ? [errandAnswerField(state.errandQuestion)] : [];
     const [d, r, f, a, cm] = await Promise.allSettled([decide(text, context.signal, state.deskFact, state.hub, state.exchange ?? null), bounded, facts(text, context.signal, state.exchange ?? null, factsExtra),
       arrangement === 'own-call' ? actAsk(text, context.signal) : Promise.resolve(null),
-      commandWay === 'own-call' ? commandAsk(text, context.signal, names) : Promise.resolve(null)]);
+      commandWay ? readKinds(text, commandWay, context.signal, commandDeps) : Promise.resolve(null)]);
     // F6: up to two commands, in his order.
-    const commands: MacCommand[] = commandWay === 'own-call' ? (cm.status === 'fulfilled' && cm.value ? commandsOf(cm.value.values, names) : [])
-      : commandWay === 'turn-facts' ? commandsOf(f.status === 'fulfilled' ? f.value.values : null, names) : [];
+    const commands: MacCommand[] = cm.status === 'fulfilled' && cm.value ? cm.value.commands : [];
     const command = commands[0] ?? null, commandThen = commands[1] ?? null;
+    // s4 (R4): a command the read named and could not make (the turn goes on, and its deep brain is told what was tried).
+    const commandTried = !command && cm.status === 'fulfilled' && cm.value?.tried ? cm.value.tried : null;
     const answersErrand = !!state.errandQuestion && f.status === 'fulfilled' && f.value.values?.answers_errand === true;
-    const commandMs = commandWay === 'own-call' && cm.status === 'fulfilled' && cm.value && Number.isFinite(cm.value.ms) ? Math.round(Number(cm.value.ms)) : undefined;
+    const commandMs = cm.status === 'fulfilled' && cm.value && Number.isFinite(cm.value.ms) ? Math.round(Number(cm.value.ms)) : undefined;
     const factValues = f.status === 'fulfilled' ? f.value.values : null, factsMs = f.status === 'fulfilled' && Number.isFinite(f.value.ms) ? Math.round(Number(f.value.ms)) : undefined;
     // R5: act for me, read from the arrangement in use (the facts' `act` request, the own call, or the decision's `errand`).
     const turnRequest = requestOf(factValues), turnContinues = state.exchange ? continuesTopicOf(factValues) : undefined,
@@ -310,7 +449,7 @@ export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?
       : t.needs_fresh_information ? 'Needs fresh information: Qwen answers through its approved tools.'
       : !fast.has(t.intent) ? `${t.intent} is not in the fast lane${rules?.rules.find(x => x.intent === t.intent)?.demoted ? ' (demoted by recorded outcomes)' : ''}.`
       : 'The turn needs more than a short answer.';
-    return finish({ answer, tier: 'apple-model', intent: t.intent, fastLaneOk: t.fast_lane_ok, needsFreshInformation: t.needs_fresh_information, reasoningDepth: t.reasoning_depth, needsFrontier: t.needs_frontier, aboutTy: t.about_ty === true, request: t.request ?? 'none', ...(turnContinues !== undefined ? { continuesTopic: turnContinues } : {}), ...(turnActs ? { actForMe: true } : {}), ...(aboutHer ? { aboutHer: true } : {}), intentFrom, schemaValid: true, reason, ...(state.deskFact ? { needsDeskLook: deskLookOf(d.value.values) } : {}), ...(state.hub ? hubFieldsOf(d.value.values) : {}), ...(d.value.parts ? { decisionParts: d.value.parts } : {}), ...(command ? { command } : {}), ...(commandThen ? { commandThen } : {}), ...(commandWay ? { commandRead: commandWay } : {}), ...(answersErrand ? { answersErrand: true as const } : {}) },
+    return finish({ answer, tier: 'apple-model', intent: t.intent, fastLaneOk: t.fast_lane_ok, needsFreshInformation: t.needs_fresh_information, reasoningDepth: t.reasoning_depth, needsFrontier: t.needs_frontier, aboutTy: t.about_ty === true, request: t.request ?? 'none', ...(turnContinues !== undefined ? { continuesTopic: turnContinues } : {}), ...(turnActs ? { actForMe: true } : {}), ...(aboutHer ? { aboutHer: true } : {}), intentFrom, schemaValid: true, reason, ...(state.deskFact ? { needsDeskLook: deskLookOf(d.value.values) } : {}), ...(state.hub ? hubFieldsOf(d.value.values) : {}), ...(d.value.parts ? { decisionParts: d.value.parts } : {}), ...(command ? { command } : {}), ...(commandThen ? { commandThen } : {}), ...(commandTried ? { commandTried } : {}), ...(commandWay ? { commandRead: commandWay } : {}), ...(answersErrand ? { answersErrand: true as const } : {}) },
       { decideMs: d.value.ms, ...(d.value.parts ? { decisionParts: d.value.parts } : {}), ...(d.value.roundTripMs != null ? { roundTripMs: d.value.roundTripMs } : {}), ...(factsMs != null ? { factsMs } : {}), ...(f.status === 'rejected' ? { factsFailed: true } : {}), ...(commandMs != null ? { commandMs } : {}) });   // Gate A item 7 (C): the decision record carries the parts too
   };
 }

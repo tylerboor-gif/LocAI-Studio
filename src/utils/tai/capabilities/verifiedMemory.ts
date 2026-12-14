@@ -9,9 +9,11 @@ import type { VerificationResult } from './verify';
 import { memoryPut } from '../memory/client';
 import type { TaiMemory } from '../contracts';
 import { loadShortcutPrefs, saveVerifiedMemorySwitch } from '../shortcutPrefs';
+import { sayDate } from '../dateWords';
 
 // Gate S R2: with the year, and calendar memories say they describe the past (Round 2: a deleted event was recalled as current).
-const when = (ms: number) => new Date(ms).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+// v6.8.8.8 s7 Gate S: in the one way she says a date (dateWords.ts); a memory is kept, so it always carries its year.
+const when = (ms: number) => sayDate(ms, { time: true, year: 'always' });
 
 /** The memory's sentence: what LocAI did, verified, in plain words. */
 export function verifiedMemoryText(r: Phase2Record): string {

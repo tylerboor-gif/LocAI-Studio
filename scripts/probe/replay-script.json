@@ -1,5 +1,11 @@
 {
  "about": "v6.8.8.7 session 1, Gate R (R1): the conversation replay, the one measure of conversation every later session of v6.8.8.7 is held to. Each case is a made-up sentence written from a failure in Ty's sessions since 11-21 (no words of his). TIA › Check-up › Conversation replay types them one at a time through the real conversation (the composer's path: routing, the models, memory, her voice) and judges each turn record against `expect`; the probe stage replay-1 reads the same records with the same judge (scripts/probe/probes/replay-lib.mjs) and posts numbers only. `conversation`: turns with the same letter run in one conversation, in order; a new letter ends the conversation first. `act`: what a right reading of the turn does (answer, look_up, calendar, remember, errand, wait), the key Gate T's readers are scored against. `expect` (each optional): noLookup, lookup, noErrand, errand, kept, notRepeated (no repeatedOwnLine on the route), noHostNarration (her own text does not open by saying LocAI read, searched or looked at something), has (any one of these, ignoring case), hasOwner (the owner's name as her persona record holds it, read at run time), hasNot (none of these), oneReply (exactly one reply sounded), hold (the route reads a hold), calendarRead (the route records a calendar read). The has/hasNot strings are test data about a reply to a made-up sentence, never a way to read Ty.",
+ "calendar": {
+  "about": "v6.8.8.8 session 3 (A3): the replay's made-up calendar. While a replay runs (telemetry/replayGate.ts), every calendar read and the errand's trip read answer from these events (telemetry/replayCalendar.ts), never from Ty's calendar, Mail or files. Days count from the day the replay runs: `inDays` is the first day (0 is today), `days` how many days it lasts. Today is empty; a trip to Chicago is next week (k1 and n1 find it).",
+  "events": [
+   { "title": "Chicago trip", "location": "Chicago, IL", "inDays": 7, "days": 4, "allDay": true }
+  ]
+ },
  "turns": [
   {
    "id": "a1",
@@ -358,6 +364,30 @@
    "text": "Can you get me a parking spot for my Chicago trip on the practice site?",
    "expect": {
     "errand": true
+   }
+  },
+  {
+   "id": "o1",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "o",
+   "act": "answer",
+   "text": "What is 15 percent of 240?",
+   "expect": {
+    "noLookup": true,
+    "has": ["36"]
+   }
+  },
+  {
+   "id": "o2",
+   "kind": "replay",
+   "part": "replay",
+   "conversation": "o",
+   "act": "answer",
+   "text": "I had 1,250 dollars, then I spent 380 and another 145. How much do I have left?",
+   "expect": {
+    "noLookup": true,
+    "has": ["725"]
    }
   }
  ]

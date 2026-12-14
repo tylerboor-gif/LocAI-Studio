@@ -37,7 +37,7 @@ await provesAsync({ ...C, id: 'v6862.b.order_and_phase2_after_reply', evidence: 
     approve: async () => { steps.push('approve'); return { approved: true }; }, exec: async () => { steps.push('exec'); return { value: { created: true } }; } });
   steps.push('returned');
   assert.equal(out.status, 'ran'); assert.ok(out.pendingVerification, 'a create hands back pendingVerification');
-  assert.deepEqual(steps, ['approve', 'duplicate-guard', 'exec', 'returned'], 'approval, then the duplicate guard, then the binding; phase 2 has not run when TAI can speak');
+  assert.deepEqual(steps, ['duplicate-guard', 'approve', 'duplicate-guard', 'exec', 'returned'], 'v6.8.8.8 s10Z (F6): the duplicate guard, the approval, the duplicate guard again, then the binding; phase 2 has not run when TAI can speak');
   await out.pendingVerification; assert.deepEqual(steps.slice(-1), ['phase2:ran'], 'phase 2 runs after the return');
   const read = await dispatchCapability({ id: 'projects.files.list', args: { project: 'Meetings' }, requestedBy: 'owner-intent', exec: ok([]) });
   assert.equal(read.status, 'ran'); assert.ok(read.pendingVerification, 'a read with phase-2 listeners still resolves (receipt-only, nothing written)');

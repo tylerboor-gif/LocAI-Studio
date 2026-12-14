@@ -20,7 +20,7 @@ import type { SleepStatus } from '../../src/utils/tai/sleep/client';
 import { idbPutStrict } from '../../src/utils/idb';
 import { saveTaiTransportPreference } from '../../src/utils/tai/voicePrefs';
 import { loadLocalBrainPreference, LOCAL_BRAIN_OPTIONS } from '../../src/utils/tai/localBrain';
-import { loadDeepBrain, DEEP_BRAIN_OPTIONS } from '../../src/utils/tai/brains/deepSeat';
+import { loadDeepBrainChoice, DEEP_BRAIN_OPTIONS } from '../../src/utils/tai/brains/deepSeat';
 import { setActivityTransportForTests, activityAppend, activityList, activityDelete, type ActivityEntryInput } from '../../src/utils/tai/activity/client';
 import { setMemoryTransportForTests } from '../../src/utils/tai/memory/client';
 import { setDispatchInputsForTests, resetDispatcherForTests } from '../../src/utils/tai/capabilities/dispatch';
@@ -163,9 +163,10 @@ try {
       const was = loadLocalBrainPreference(), localPick = other('data-tai-local-brain', was);
       assert.ok(localPick && LOCAL_BRAIN_OPTIONS.some(o => o.value === localPick.dataset.segment));
       await click(localPick); assert.equal(loadLocalBrainPreference(), localPick.dataset.segment, 'choosing a Local brain segment saves it'); assert.notEqual(loadLocalBrainPreference(), was);
-      const deepWas = loadDeepBrain(), deepPick = other('data-tai-deep-brain', deepWas);
+      // v6.8.8.8 s9 (P2, rule 19): the selector holds his choice (Cloud Pro among them), read by loadDeepBrainChoice.
+      const deepWas = loadDeepBrainChoice(), deepPick = other('data-tai-deep-brain', deepWas);
       assert.ok(deepPick && DEEP_BRAIN_OPTIONS.some(o => o.value === deepPick.dataset.segment));
-      await click(deepPick); assert.equal(loadDeepBrain(), deepPick.dataset.segment, 'choosing a Deep brain segment saves it'); assert.notEqual(loadDeepBrain(), deepWas);
+      await click(deepPick); assert.equal(loadDeepBrainChoice(), deepPick.dataset.segment, 'choosing a Deep brain segment saves it'); assert.notEqual(loadDeepBrainChoice(), deepWas);
       assert.equal(m.rail.querySelector('[data-tai-local-brain] [role="radio"][aria-checked="true"]')!.getAttribute('data-segment'), loadLocalBrainPreference(), 'the checked segment follows the saved value');
     });
 

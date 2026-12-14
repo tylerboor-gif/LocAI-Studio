@@ -6,6 +6,7 @@
 // missing day or title are never guessed: the reply says what is missing.
 // D.5 (owner, Nov 4): "add a five-minute test event on November 5, 2026 at 2 PM" was answered by the model's text with no
 // draft, no approval and no write: no conversational path to the preview existed.
+import { sayDate } from '../dateWords';
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const NUM: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15, twenty: 20, thirty: 30, forty: 40, 'forty-five': 45, fortyfive: 45, sixty: 60, ninety: 90 };
@@ -13,13 +14,8 @@ const DAY = 86400000;
 const tidy = (t: string) => t.replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
 const norm = (t: string) => tidy(t).toLowerCase();
 
-/** "Add / create / schedule / book / put … event / meeting / appointment / call / … on my calendar". */
-export function calendarCreateRequest(text: string): boolean {
-  const t = norm(text);
-  if (/\b(move|reschedule|delete|remove|cancel|change|edit|update)\b/.test(t)) return false;
-  return /\b(add|create|schedule|book|put|make|set up)\b[^.?!]{0,80}\b(event|meeting|appointment|call|reminder on my calendar|to (?:my|the) calendar|on (?:my|the) calendar|in (?:my|the) calendar)\b/.test(t)
-    || /\b(add|put)\b[^.?!]{0,80}\b(?:to|on|in) (?:my|the) calendar\b/.test(t);
-}
+/* v6.8.8.8 s7B (Gate L, L1c): `calendarCreateRequest`, the word rule for adding an event, is gone: an event is read on this
+   Mac (router/commandRead.ts, kind calendar_event, live) or by the deep brain's add_event tool; the draft below stays. */
 /** A request to move, change or delete an event (LocAI cannot do that from a conversation; said honestly). */
 export function calendarModifyRequest(text: string): boolean {
   return /\b(move|reschedule|delete|remove|cancel|change|edit|update)\b[^.?!]{0,60}\b(event|meeting|appointment|calendar)\b/.test(norm(text));
@@ -27,7 +23,7 @@ export function calendarModifyRequest(text: string): boolean {
 
 export type CalendarDraft =
   | { kind: 'draft'; title: string; start: Date; end: Date; assumed: Array<'length'>; said: { day: string; time: string } }
-  | { kind: 'unclear'; missing: string[]; sentence: string };
+  | { kind: 'unclear'; missing: string[]; sentence: string; /** s10Z (F5a): what it did read (readOf: its title, day, time) */ read: string[] };
 
 const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
@@ -77,8 +73,15 @@ export function dayOf(t: string, now: Date): { day: Date; said: string } | null 
 }
 
 export type Clock = { h: number; m: number } | 'ambiguous';
+/* v6.8.8.8 s8 (Gate X2). Cause (Ty's first spoken run, 12-12: "Add CTA luncheon to my calendar on Tuesday at 1230 p.m." gave
+   "I need a start time" twice): the recognizer writes a clock time as three or four digits ("930 am", "1230 p.m."), and a
+   time was read only as one or two digits with an optional ":mm". Three or four digits before a meridiem are now a clock
+   time: the last two digits are the minutes. Without a meridiem they stay unread (a year or a count is not a time). The
+   reminder's draft reads its times here too (senses/reminderCreate.ts timesOf); a timer is a length, not a clock time. */
+const CLOCK_NUM = '(\\d{1,2}(?::\\d{2})?|\\d{3,4})';
 function clock(raw: string, mer?: string | null): Clock | null {
-  const [hs, ms = '0'] = raw.split(':'); let h = +hs; const m = +ms;
+  if (/^\d{3,4}$/.test(raw) && !mer) return null;
+  const [hs, ms = '0'] = /^\d{3,4}$/.test(raw) ? [raw.slice(0, -2), raw.slice(-2)] : raw.split(':'); let h = +hs!; const m = +ms;
   if (!Number.isFinite(h) || !Number.isFinite(m) || m > 59) return null;
   const pm = mer ? /^p/.test(mer) : null;
   if (pm === null) { if (h >= 13 && h <= 23) return { h, m }; if (h === 0) return { h: 0, m }; return raw.includes(':') && h <= 12 ? 'ambiguous' : 'ambiguous'; }
@@ -91,13 +94,13 @@ export function timesOf(t: string): { start: Clock; end?: Clock; said: string } 
   if (/\bat noon\b|\bnoon\b/.test(t)) return { start: { h: 12, m: 0 }, said: 'noon' };
   if (/\bat midnight\b/.test(t)) return { start: { h: 0, m: 0 }, said: 'midnight' };
   // "from 2 to 3 pm", "2-3pm", "2pm to 3:30pm", "between 2 and 3 pm"
-  let m = new RegExp(`\\b(?:from |between )?(\\d{1,2}(?::\\d{2})?)\\s*${MER}?\\s*(?:-|–|to|until|and)\\s*(\\d{1,2}(?::\\d{2})?)\\s*${MER}`).exec(t);
+  let m = new RegExp(`\\b(?:from |between )?${CLOCK_NUM}\\s*${MER}?\\s*(?:-|–|to|until|and)\\s*${CLOCK_NUM}\\s*${MER}`).exec(t);
   if (m && /\b(from|between)\b|-|–/.test(m[0])) {
     const endC = clock(m[3], m[4]), startC = clock(m[1], m[2] ?? m[4]);
     if (startC && endC) return { start: startC, end: endC, said: m[0].trim() };
   }
-  m = new RegExp(`\\b(?:at |@ ?)?(\\d{1,2}(?::\\d{2})?)\\s*${MER}(?=\\W|$)`).exec(t);
-  if (m) { const c = clock(m[1], m[2]); if (c) { const u = new RegExp(`\\buntil (\\d{1,2}(?::\\d{2})?)\\s*${MER}?`).exec(t); return { start: c, ...(u ? { end: clock(u[1], u[2] ?? m[2]) ?? undefined } : {}), said: m[0].trim() }; } }
+  m = new RegExp(`\\b(?:at |@ ?)?${CLOCK_NUM}\\s*${MER}(?=\\W|$)`).exec(t);
+  if (m) { const c = clock(m[1], m[2]); if (c) { const u = new RegExp(`\\buntil ${CLOCK_NUM}\\s*${MER}?`).exec(t); return { start: c, ...(u ? { end: clock(u[1], u[2] ?? m[2]) ?? undefined } : {}), said: m[0].trim() }; } }
   m = /\bat (\d{1,2}(?::\d{2})?)\b(?!\s*(?:minutes?|mins?|hours?|days?|%))/.exec(t);
   if (m) { const c = clock(m[1]); if (c) return { start: c, said: m[0] }; }
   m = /\b(\d{1,2}:\d{2})\b/.exec(t);
@@ -143,7 +146,19 @@ function titleOf(original: string): string | null {
   return (phrase[0].toUpperCase() + phrase.slice(1)).slice(0, 200);
 }
 
-const dayWords = (d: Date) => d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+/** v6.8.8.8 s8 (X2): what a draft did read of his words (its name, the day, the time, as he said them), for the line that
+ *  says what is still missing. Pure. */
+export function readOf(title: string | null, day: string | null | undefined, time: string | null | undefined): string[] {
+  return [title ? `“${title}”` : null, day ? day.replace(/[.,!?]+$/, '') : null, time ? time.replace(/[.,!?]+$/, '') : null].filter((x): x is string => !!x);
+}
+/** v6.8.8.8 s10Z (F6): a title said inside one pair of quote marks, whether or not it already carries its own (the duplicate
+ *  guard's title arrives quoted, capabilities/phase2.ts; Ty heard ““Pack”” on 12-13). Pure. */
+export const quotedTitle = (title: string): string => `“${String(title ?? '').trim().replace(/^["“”'‘’]+|["“”'‘’]+$/g, '').trim()}”`;
+/** X2: the line for a draft that lacks a part: what she read, then what she needs; the example only when she read nothing. */
+export function unclearLine(lead: string, read: readonly string[], missing: readonly string[], example: string): string {
+  return read.length ? `${lead}: I heard ${read.join(', ')}, and I need ${missing.join(' and ')}.` : `${lead}: I need ${missing.join(' and ')}. For example: ${example}`;
+}
+
 /** The exact event the owner asked for, or what is missing. Never writes; never guesses AM/PM, the day or the title. */
 export function draftCalendarEvent(text: string, now = new Date()): CalendarDraft {
   const t = norm(text);
@@ -153,7 +168,8 @@ export function draftCalendarEvent(text: string, now = new Date()): CalendarDraf
   if (!day) missing.push('which day');
   if (!times) missing.push('a start time');
   else if (times.start === 'ambiguous') missing.push('whether the time is AM or PM');
-  if (missing.length) return { kind: 'unclear', missing, sentence: `I didn’t add anything: I need ${missing.join(' and ')}. For example: “Add Dentist on Friday, November 7 at 3 PM for 30 minutes.”` };
+  const read = readOf(title, day?.said, times && times.start !== 'ambiguous' ? times.said : null);
+  if (missing.length) return { kind: 'unclear', missing, read, sentence: unclearLine('I didn’t add anything', read, missing, '“Add Dentist on Friday, November 7 at 3 PM for 30 minutes.”') };
   const s = times!.start as { h: number; m: number };
   const start = new Date(day!.day.getFullYear(), day!.day.getMonth(), day!.day.getDate(), s.h, s.m);
   const assumed: Array<'length'> = [];
@@ -161,8 +177,8 @@ export function draftCalendarEvent(text: string, now = new Date()): CalendarDraf
   const endC = times!.end && times!.end !== 'ambiguous' ? times!.end : null;
   if (endC) { end = new Date(start.getFullYear(), start.getMonth(), start.getDate(), endC.h, endC.m); if (end <= start) end = new Date(end.getTime() + DAY); }
   else { const len = lengthOf(t); if (len == null) assumed.push('length'); end = new Date(start.getTime() + (len ?? 30) * 60000); }
-  if (start.getTime() < now.getTime() - 60000) return { kind: 'unclear', missing: ['a time that hasn’t passed'], sentence: `I didn’t add anything: ${dayWords(start)} at ${start.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} has already passed.` };
-  if (start.getTime() - now.getTime() > 2 * 366 * DAY) return { kind: 'unclear', missing: ['a day within two years'], sentence: 'I didn’t add anything: that day is more than two years away. Please check the year.' };
-  if (end.getTime() - start.getTime() > DAY) return { kind: 'unclear', missing: ['a length under a day'], sentence: 'I didn’t add anything: an event from a conversation can last at most a day.' };
+  if (start.getTime() < now.getTime() - 60000) return { kind: 'unclear', missing: ['a time that hasn’t passed'], read, sentence: `I didn’t add anything: ${sayDate(start, { time: true, now })} has already passed.` };
+  if (start.getTime() - now.getTime() > 2 * 366 * DAY) return { kind: 'unclear', missing: ['a day within two years'], read, sentence: 'I didn’t add anything: that day is more than two years away. Please check the year.' };
+  if (end.getTime() - start.getTime() > DAY) return { kind: 'unclear', missing: ['a length under a day'], read, sentence: 'I didn’t add anything: an event from a conversation can last at most a day.' };
   return { kind: 'draft', title: title!, start, end, assumed, said: { day: day!.said, time: times!.said.replace(/[.,!?]+$/, '') } };
 }

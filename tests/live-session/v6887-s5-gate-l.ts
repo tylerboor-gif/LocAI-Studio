@@ -1,60 +1,46 @@
 // v6.8.8.7 session 5, Gate L (Ty's rulings after his second measurement): the paid model's deep brain first with tools is live
-// (L1), his trial changes only the private cloud (L4), and a replay withdraws every memory it kept (L5). Real router/intents.ts,
+// (L1), (L4's trial is gone, v6.8.8.8 s7B Gate L), and a replay withdraws every memory it kept (L5). Real router/intents.ts,
 // brains/paidBrain.ts, telemetry/replay.ts; stub deps; made-up data; no clock, no network, no model. $0.
 // Proves: L1 the records hold the ruled values and stay frozen, with the paid choice selected a turn reads deep-first with tools,
-// for the private cloud split and off; L4 deepTrialApplies is true for the private cloud and false for the paid model, the trial
-// turns the private cloud deep-first with tools and leaves the paid values as they were; L5 replayMemories withdraws a kept and a
+// for the private cloud too since v6.8.8.8 s3 (A0); L5 replayMemories withdraws a kept and a
 // corrected memory of the replay's sentences, never an `already` one, plus a tai-learned memory made inside the run window, never an
 // older one, another source or a deleted one, each id once; runConversationReplay withdraws in its finally (even when the run throws
-// or is stopped), counts only removals that worked, and a removal that rejects does not throw. (L4's switch line and the chip are
-// proved mounted in tests/mounted-ui/v6887-s4-checkup-rows.tsx.)
+// or is stopped), counts only removals that worked, and a removal that rejects does not throw. 
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { LIVE_DEEP_TOOLS, LIVE_TURN_ARRANGEMENT, DEEP_SEAT_BRAINS, deepTrialApplies, deepTrialOn, setDeepTrial, setArrangementForRun, turnArrangement, deepToolsOn } from '../../src/utils/tai/router/intents';
+import { LIVE_DEEP_TOOLS, LIVE_TURN_ARRANGEMENT, DEEP_SEAT_BRAINS, setArrangementForRun, turnArrangement, deepToolsOn } from '../../src/utils/tai/router/intents';
 import { resetPaidBrainForTests, selectPaidCard, setPaidKeysForTests } from '../../src/utils/tai/brains/paidBrain';
 import { replayMemories, runConversationReplay, REPLAY_TURNS, type ReplayDeps } from '../../src/utils/tai/telemetry/replay';
 import type { TaiMemory } from '../../src/utils/tai/contracts/memory';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { resetCommandKindsForTests } from '../../src/utils/tai/router/commandRead';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
-const clean = () => { setArrangementForRun(null); setDeepTrial(false); resetPaidBrainForTests(); localStorage.clear(); setPaidKeysForTests(() => 'made-up-key'); };
+const clean = () => { setArrangementForRun(null); resetCommandKindsForTests(); resetPaidBrainForTests(); localStorage.clear(); setPaidKeysForTests(() => 'made-up-key'); };
 
 proves({ ...C, id: 'v6887.s5.l1.the_records_hold_the_ruled_values_frozen_and_a_turn_reads_them_per_seat', sourceRef: 'router/intents.ts LIVE_TURN_ARRANGEMENT, LIVE_DEEP_TOOLS, deepSeatNow' }, () => {
+  // rewritten in v6.8.8.8 s3 (A0, Ty 12-10): the private cloud's records are deep-first with tools too; the proof is the same (frozen, read per seat)
   clean();
   try {
     assert.deepEqual([...DEEP_SEAT_BRAINS], ['pcc', 'paid']);
-    assert.deepEqual(LIVE_TURN_ARRANGEMENT, { pcc: 'split', paid: 'deep-first' }); assert.deepEqual(LIVE_DEEP_TOOLS, { pcc: false, paid: true });
+    assert.deepEqual(LIVE_TURN_ARRANGEMENT, { pcc: 'deep-first', paid: 'deep-first' }); assert.deepEqual(LIVE_DEEP_TOOLS, { pcc: true, paid: true });
     assert.ok(Object.isFrozen(LIVE_TURN_ARRANGEMENT) && Object.isFrozen(LIVE_DEEP_TOOLS), 'frozen');
-    assert.throws(() => { (LIVE_TURN_ARRANGEMENT as Record<string, string>).pcc = 'deep-first'; }); assert.equal(LIVE_TURN_ARRANGEMENT.pcc, 'split');
+    assert.throws(() => { (LIVE_TURN_ARRANGEMENT as Record<string, string>).pcc = 'split'; }); assert.equal(LIVE_TURN_ARRANGEMENT.pcc, 'deep-first');
     // nothing set, no paid choice: the private cloud is in the seat
-    assert.equal(turnArrangement(), 'split'); assert.equal(deepToolsOn(), false);
-    assert.equal(turnArrangement('pcc'), 'split'); assert.equal(deepToolsOn('pcc'), false);
+    assert.equal(turnArrangement(), 'deep-first'); assert.equal(deepToolsOn(), true);
+    assert.equal(turnArrangement('pcc'), 'deep-first'); assert.equal(deepToolsOn('pcc'), true);
     // the paid card selected: the paid model is in the seat
     selectPaidCard(true);
     assert.equal(turnArrangement(), 'deep-first'); assert.equal(deepToolsOn(), true);
     assert.equal(turnArrangement('paid'), 'deep-first'); assert.equal(deepToolsOn('paid'), true);
-    assert.equal(turnArrangement('pcc'), 'split', 'named, the private cloud still reads its own'); assert.equal(deepToolsOn('pcc'), false);
+    assert.equal(turnArrangement('pcc'), 'deep-first', 'named, the private cloud still reads its own'); assert.equal(deepToolsOn('pcc'), true);
+    // a run that holds the older arrangement beats the records, for either seat
+    setArrangementForRun({ arrangement: 'split', deepTools: false });
+    for (const b of DEEP_SEAT_BRAINS) { assert.equal(turnArrangement(b), 'split'); assert.equal(deepToolsOn(b), false); }
   } finally { clean(); }
 });
 
-proves({ ...C, id: 'v6887.s5.l4.the_trial_applies_only_to_the_private_cloud_and_leaves_the_paid_values', sourceRef: 'router/intents.ts deepTrialApplies, turnArrangement, deepToolsOn' }, () => {
-  clean();
-  try {
-    assert.equal(deepTrialOn(), false); assert.equal(deepTrialApplies('pcc'), false, 'trial off: applies to nothing'); assert.equal(deepTrialApplies('paid'), false); assert.equal(deepTrialApplies(), false);
-    setDeepTrial(true);
-    assert.equal(deepTrialApplies('pcc'), true); assert.equal(deepTrialApplies('paid'), false);
-    assert.equal(turnArrangement('pcc'), 'deep-first'); assert.equal(deepToolsOn('pcc'), true, 'the private cloud: the trial turns both on');
-    assert.equal(turnArrangement('paid'), LIVE_TURN_ARRANGEMENT.paid); assert.equal(deepToolsOn('paid'), LIVE_DEEP_TOOLS.paid); assert.equal(turnArrangement('paid'), 'deep-first'); assert.equal(deepToolsOn('paid'), true, 'the paid model: unchanged');
-    // the seat in use decides when no brain is named
-    assert.equal(deepTrialApplies(), true, 'private cloud in the seat'); selectPaidCard(true); assert.equal(deepTrialApplies(), false, 'paid model in the seat');
-    assert.equal(turnArrangement(), 'deep-first'); assert.equal(deepToolsOn(), true);
-    // a run's held arrangement still beats the trial
-    setArrangementForRun({ arrangement: 'split', deepTools: false }); assert.equal(turnArrangement('pcc'), 'split'); assert.equal(deepToolsOn('pcc'), false); setArrangementForRun(null);
-    setDeepTrial(false); selectPaidCard(false);
-    assert.equal(deepTrialApplies('pcc'), false); assert.equal(turnArrangement('pcc'), 'split'); assert.equal(deepToolsOn('pcc'), false, 'trial off again: the records');
-    assert.deepEqual(LIVE_TURN_ARRANGEMENT, { pcc: 'split', paid: 'deep-first' }, 'no record changed');
-  } finally { clean(); }
-});
+/* v6.8.8.8 s7B Gate L (rule 19): L4's trial test is retired with the trial; his command-read switch changing no arrangement record is proved in v6887-s4-measure.ts. */
 
 /* ── L5 ── */
 const SINCE = 1_000_000, UNTIL = 1_900_000;

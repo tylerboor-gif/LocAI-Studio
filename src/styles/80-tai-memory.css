@@ -3,6 +3,8 @@
 .tmem { display: grid; gap: var(--ui-gap, 14px); min-width: 0; }
 .tmem-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
 .tmem-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 10px; max-height: 26rem; overflow-y: auto; }
+/* v6.8.8.8 s2 (S3): the list of what she remembers is the page's own, never a box that scrolls by itself. */
+.tmem-list.is-whole { max-height: none; overflow: visible; }
 .tmem-list > li { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent); }
 .tmem-list > li:first-child { padding-top: 0; border-top: 0; }
 .tmem-item { display: grid; gap: 2px; min-width: 0; flex: 1 1 16rem; }

@@ -15,6 +15,8 @@
 //   · A failed outcome write is loud: the dispatcher says so on the reply, and `actionRecordIssues` shows it.
 // Recovery reads these records truthfully: nothing shows as done that was not confirmed.
 
+import { sayDate } from '../dateWords';
+
 const KEY = 'locai:tai:action-records:v1';
 const MAX = 500;
 /** One id per page load: an attempt from another page without an outcome is not still running. */
@@ -30,6 +32,9 @@ export interface ActionRecord {
   approval: { by: string; at: number; policy: string } | null;
   attemptedAt: number; pageId: string; turnId: string | null;
   outcome: ActionOutcome | null; outcomeAt: number | null; detail: string | null;
+  /** v6.8.8.8 s5 (Z2): withdrawn (when, and why): what it did was undone by LocAI (a replay's keep it withdrew). The record
+   *  stays, marked, and is never offered to a model as something that stands. */
+  withdrawnAt?: number | null; withdrawn?: string | null;
 }
 export class ActionIntentError extends Error { constructor(message: string) { super(message); this.name = 'ActionIntentError'; } }
 export class DuplicateActionError extends Error { constructor(public readonly existing: ActionRecord) { super(`Action ${existing.actionId} already exists.`); this.name = 'DuplicateActionError'; } }
@@ -102,6 +107,22 @@ export function beginAction(r: Omit<ActionRecord, 'pageId' | 'outcome' | 'outcom
   return rec;
 }
 
+/* v6.8.8.8 s5 (Z2). Cause (12-11: "I remember what you asked me to keep on Wednesday, December 9, and Thursday, December
+   10 … but I don't know the facts"): a keep runs as `memory.remember` and leaves this record; a replay withdrew the
+   memory it kept, and the record stayed, dated, and the memory pack offered it to the model (memory/withMemory.ts
+   recordedActionLines). A record whose effect LocAI itself undid is now marked withdrawn, never deleted (the audit stays),
+   and the pack leaves it out. */
+/** Mark the finished records that match as withdrawn; returns how many were. A record still open is never marked. */
+export function withdrawActions(match: (r: ActionRecord) => boolean, why: string, at: number = Date.now()): number {
+  try {
+    const list = read();
+    let n = 0;
+    const next = list.map(r => { if (r.withdrawnAt || !r.outcome || !match(r)) return r; n++; return { ...r, withdrawnAt: at, withdrawn: why.slice(0, 200) }; });
+    if (n) write(next);
+    return n;
+  } catch { return 0; }
+}
+
 /** After execution. Returns false (and records an issue) when the outcome could not be written: the attempt then reads
  *  as uncertain, which is the truth as far as LocAI can prove it. */
 export function finishAction(actionId: string, outcome: ActionOutcome, detail: string | null): boolean {
@@ -132,7 +153,7 @@ export function isUncertainError(e: unknown): boolean {
 /** The sentence TIA says for a record that already exists (a retry, another tab, after a restart). */
 export function existingActionSentence(r: ActionRecord): string {
   const s = actionState(r);
-  if (s === 'completed') return `${r.title} was already done (${new Date(r.outcomeAt ?? r.attemptedAt).toLocaleString()}). I didn't do it again.`;
+  if (s === 'completed') return `${r.title} was already done (${sayDate(r.outcomeAt ?? r.attemptedAt, { time: true })}). I didn't do it again.`;
   if (s === 'failed') return `${r.title} already ran once and failed${r.detail ? `: ${r.detail}` : '.'} Ask me again if you want a new attempt.`;
   if (s === 'in-progress') return `${r.title} is already running. I didn't start it twice.`;
   return `I can't confirm whether ${r.title} happened${r.detail ? ` (${r.detail})` : ''}, so I didn't try again. Check it first, then tell me what to do.`;

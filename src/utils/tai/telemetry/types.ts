@@ -21,11 +21,24 @@ export type UnheardReason = 'script-ended' | 'owner-stop' | 'talked-over' | 'rep
 /** v6.8.7.4 D0: one named wait in a turn. `before-reply`: after the transcript, before the reply began; `before-routing`:
  *  before LocAI decided who answers (or, with no routing, before the model was asked); `after-routing`: after that. */
 export interface TurnWait { name: string; ms: number; phase: 'before-reply' | 'before-routing' | 'after-routing' }
+/** v6.8.8.8 s8 (Gate V3): the four waits of one turn (TaiTurnRecord.breakdown). */
+export type TurnBreakdownWait = 'lastWordToCloseMs' | 'closeToFirstTextMs' | 'firstTextToPieceMs' | 'pieceToSoundMs';
+export type TurnBreakdown = Partial<Record<TurnBreakdownWait, number>> & { first?: 'text' | 'command'; commandEarly?: true; largest?: TurnBreakdownWait;
+  /** v6.8.8.8 s9 (Y6): a turn the command read asked about: whether its yes or no was in hand when his turn closed, and what the
+   *  turn waited on it after the close (0 in hand; the early answer's remainder; or the whole question asked after the close) */ readInHand?: boolean; readWaitMs?: number };
 
 export interface TaiTurnRecord {
   schema: 'locai-tai-turn/1';
   turnId: string;            // the assistant response id
   sessionId: string;
+  /** v6.8.8.8 s2 (S1): a turn of the conversation replay (its session's mark). Sleep and every other learner skip it
+   *  (scripts/tai-store/testRun.mjs). */
+  replay?: true;
+  /** v6.8.8.8 s8 (Gate M): the id of Ty's turn this reply answered (the page's `currentTurnId`), so what was kept beside it
+   *  on the Mac (the teacher's request, sleepTeacher.mjs) finds its record. */
+  askedTurnId?: string;
+  /** v6.8.8.8 s8 (Gate M1): the private sources this reply derives from, by kind only (never their text); absent: none. */
+  restricted?: string[];
   mode: TaiSessionMode;
   at: number;
   fingerprintId: string | null;
@@ -58,6 +71,13 @@ export interface TaiTurnRecord {
   /** v6.8.8.2 R3: where this reply's sentences played: LocAI Voice's listening engine (the echo canceller's reference) or
    *  its separate engine, a count each, and the last refusal code (voice-processing-off, listening-engine-stopped). */
   playback?: { listening: number; separate: number; refused?: string };
+  /** v6.8.8.8 s8 (Gate V3): where this turn's time went, as four waits in order (ms, from the stages above; a wait whose two
+   *  moments are not both on record is absent): his last words reaching the page (`speechEnd`) to the turn's close
+   *  (`transcriptFinal`); the close to the brain's first text, or the line of the Mac command the read ran (`brainFirstToken`);
+   *  that first text to the first piece cut for speech (`voiceRequest`); that piece to her first sound (`firstAudioOut`).
+   *  `first`: 'command' when the read on this Mac ran a command and no deep brain was asked; `commandEarly`: the read's yes
+   *  or no was the one begun on his partial words (V2); `largest`: the name of the longest wait. */
+  breakdown?: TurnBreakdown;
   /** v6.8.7.4 D1.3: which rule closed Ty's spoken turn, after how much silence (ms). Absent for typed turns. */
   finish?: { rule: 'complete-request' | 'default'; silenceMs: number; early?: { partials: number; held: number; qualified: boolean; finalQualified: boolean; sinceChangeMs: number | null; ambient?: true } };
   route: (Omit<TaiTurnRoute, 'apple' | 'answeredBy'>) | null;

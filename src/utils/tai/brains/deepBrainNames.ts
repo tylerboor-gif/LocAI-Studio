@@ -23,6 +23,20 @@ export function deepBrainOf(route: { deepBrain?: unknown } | null | undefined, f
   return valid(route?.deepBrain) ? route!.deepBrain as DeepBrainValue : fallback ?? null;
 }
 export const deepLabelOf = (route: { deepBrain?: unknown; paidModel?: unknown } | null | undefined, fallback?: DeepBrainValue | null): string | null => { const b = deepBrainOf(route, fallback); return b === 'paid' && typeof route?.paidModel === 'string' && route.paidModel ? route.paidModel : b ? DEEP_BRAIN_LABEL[b] : null; };
+/* v6.8.8.8 s7B (F7): a turn LocAI ran a Mac command on says who read it and who did it. TIA › Activity said "Rules only"
+   for a turn a deep brain read and LocAI ran (answeredBy "none", with a deepBrain): her deep brain read his sentence and
+   called the tool; LocAI ran it and said what happened. One label, read by the Turns tab, Conversations and the session's
+   evidence, for the private cloud, Cloud Pro, the paid brain and the on-device read. */
+/** F7: who read a turn and who did it, when LocAI did it ("Private cloud read it; LocAI did it"; the on-device read: "Apple
+ *  on device read it; LocAI did it"); null for any other turn. Pure. */
+export function whoReadLabel(t: { answeredBy?: string | null; route?: { answeredBy?: string; deepBrain?: unknown; paidModel?: unknown; macCommand?: { by?: unknown } | null } | null }): string | null {
+  if ((t.answeredBy ?? t.route?.answeredBy) !== 'none') return null;
+  const by = t.route?.macCommand?.by, deep = deepLabelOf(t.route);
+  if (by === 'command-read') return 'Apple on device read it; LocAI did it';
+  if (deep) return `${deep} read it; LocAI did it`;
+  if (by === 'deep-brain') return 'The deep brain read it; LocAI did it';
+  return null;
+}
 /** The hybrid's name for the deep brain setting. v6.8.8.7 s5 (U2): with "Apple + Paid Cloud" selected (`paid`, the model's
  *  name), it names the paid model, never the private cloud. */
 export function hybridLabel(setting: 'pcc' | 'qwen', paid?: string | null): string { return paid ? `Apple Intelligence + ${paid}` : setting === 'pcc' ? 'Apple Intelligence + private cloud' : 'Qwen + Apple Intelligence'; }

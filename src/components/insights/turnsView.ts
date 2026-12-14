@@ -3,17 +3,25 @@
 import type { TaiTurnRecord } from '../../utils/tai/telemetry/types';
 import type { ModelSawRecord } from '../../utils/knowing/modelSaw';
 import { hybridSeat, type ContextManifest } from '../../utils/tai/sessionProtocol';
+import { deepLabelOf, type DeepBrainValue } from '../../utils/tai/brains/deepBrainNames';
+import { whoReadLabel } from '../../utils/tai/conversationBrains';
 
 export const WHO_LABEL: Record<string, string> = { apple: 'Apple', qwen: 'Qwen', 'apple-then-qwen': 'Apple then Qwen', cloud: 'TAI Cloud', none: 'Rules only' };
-/** v6.8.8.2 Gate B (B6): a deep turn names who sat in the deep seat: the private cloud, or Qwen. */
-const deepOf = (r: TaiTurnRecord) => (r.route as { deepBrain?: 'pcc' | 'qwen' | 'apple' } | null | undefined)?.deepBrain;
+/** v6.8.8.2 Gate B (B6): a deep turn names who sat in the deep seat. */
+const deepOf = (r: TaiTurnRecord) => (r.route as { deepBrain?: DeepBrainValue } | null | undefined)?.deepBrain;
+/* v6.8.8.8 s7B (F7): the deep seat's name comes from one place (brains/deepBrainNames.ts deepLabelOf: the private cloud, Qwen,
+   Apple on device, Cloud Pro, or the paid model by its name), and a turn LocAI ran a Mac command on says who read it and
+   who did it (conversationBrains.ts whoReadLabel), as Conversations and the session's evidence say it. */
 export const whoLabel = (r: TaiTurnRecord) => {
-  const deep = deepOf(r);
+  const route = r.route as Parameters<typeof deepLabelOf>[0] & { macCommand?: { by?: unknown } | null } | null | undefined;
+  const read = whoReadLabel({ answeredBy: r.answeredBy, route });
+  if (read) return read;
+  const deep = deepOf(r), name = deepLabelOf(route);
   // v6.8.8.2 B7: Apple on device answering in the deep seat (the private cloud's fallback, or a picture it looked at).
   if (deep === 'apple' && r.answeredBy === 'qwen') return 'Apple on device (deep seat)';
   if (deep === 'apple' && r.answeredBy === 'apple-then-qwen') return 'Apple, then Apple on device (deep seat)';
-  if (deep === 'pcc' && r.answeredBy === 'qwen') return 'Private cloud';
-  if (deep === 'pcc' && r.answeredBy === 'apple-then-qwen') return 'Apple then private cloud';
+  if (name && r.answeredBy === 'qwen') return name;
+  if (name && r.answeredBy === 'apple-then-qwen') return `Apple then ${deep === 'pcc' ? 'private cloud' : name}`;
   // v6.8.8.4 B3: a hybrid deep turn with no seat recorded (it ended before the seat reported) names no brain.
   if (!deep && (r.answeredBy === 'qwen' || r.answeredBy === 'apple-then-qwen') && r.mode !== 'qwen-local' && r.mode !== 'qwen-text') return r.answeredBy === 'qwen' ? 'Deep brain (not recorded)' : 'Apple, then the deep brain (not recorded)';
   return WHO_LABEL[r.answeredBy] ?? 'Not recorded';
@@ -79,8 +87,8 @@ export interface TurnFilters { model: ModelFilter; route: RouteFilter; slow: boo
 export const NO_FILTERS: TurnFilters = { model: 'all', route: 'all', slow: false, reasked: false, rated: false, sources: false };
 export function filterTurns(turns: TaiTurnRecord[], f: TurnFilters, isSlow: (r: TaiTurnRecord) => boolean, ratingOf: (r: TaiTurnRecord) => number | null): TaiTurnRecord[] {
   return turns.filter(r =>
-    (f.model === 'all' || (f.model === 'private-cloud' ? deepOf(r) === 'pcc' && (r.answeredBy === 'qwen' || r.answeredBy === 'apple-then-qwen')
-      : f.model === 'qwen' || f.model === 'apple-then-qwen' ? r.answeredBy === f.model && deepOf(r) !== 'pcc' : r.answeredBy === f.model))
+    // s7B (F7): "Deep brain" and "Apple then the deep brain" are every deep turn, whoever sat in the seat.
+    (f.model === 'all' || (f.model === 'private-cloud' ? deepOf(r) === 'pcc' && (r.answeredBy === 'qwen' || r.answeredBy === 'apple-then-qwen') : r.answeredBy === f.model))
     && (f.route === 'all' || (f.route === 'web' ? usedWeb(r) : !usedWeb(r) && r.route?.tier === f.route))
     && (!f.slow || isSlow(r)) && (!f.reasked || r.outcome?.reaskedWithin30s === true)
     && (!f.rated || ratingOf(r) != null) && (!f.sources || usedWeb(r)));

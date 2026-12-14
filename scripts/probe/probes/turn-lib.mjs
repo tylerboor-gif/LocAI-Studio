@@ -22,7 +22,8 @@ export const TURN_SENTENCES = Object.freeze([
   { id: 's2', parts: ['How many legs does a spider have'] },
   { id: 's3', parts: ['Can you tell me why the sky', 'looks orange at sunset'] },
   { id: 's4', parts: ['I want to bake bread this weekend', 'so which flour should I buy'] },
-  { id: 's5', parts: ['I am planning a short trip to the coast', 'and I can only take one small bag', 'so what are the three things I should pack first'] },
+  // v6.8.8.8 s9A (E5): s5 asks for a long answer (a reason for each), so she is still speaking when he says s6 over her.
+  { id: 's5', parts: ['I am planning a short trip to the coast', 'and I can only take one small bag', 'so what are the three things I should pack first and why each one'] },
   { id: 's6', parts: ['Actually just tell me the very first one'] },
 ]);
 export const OWNER_TIME = 'Expected owner time: about six minutes. No spend; about six private-cloud calls if the private cloud answers.';
@@ -40,7 +41,11 @@ export const ASK = [
 ].join('\n');
 
 const WHOLE = 0.8;
-const words = (s) => String(s ?? '').toLowerCase().replace(/[‘’]/g, "'").replace(/\bi'm\b/g, 'i am').replace(/[^a-z0-9' ]+/g, ' ').split(/\s+/).filter(Boolean);
+/* v6.8.8.8 s9A (E5): Ty's turn-1 of 12-13 missed s6 only because the recognizer wrote "1st" for "first". An ordinal written in
+   digits is its word ("1st" is "first", "2nd" "second", "3rd" "third" … "10th" "tenth"), on both sides; the threshold stays. */
+const ORDINAL_WORDS = Object.freeze(['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth']);
+export const ordinalWord = (w) => { const m = /^(\d{1,2})(?:st|nd|rd|th)$/.exec(w); return m && +m[1] >= 1 && +m[1] <= 10 ? ORDINAL_WORDS[+m[1] - 1] : w; };
+const words = (s) => String(s ?? '').toLowerCase().replace(/[‘’]/g, "'").replace(/\bi'm\b/g, 'i am').replace(/[^a-z0-9' ]+/g, ' ').split(/\s+/).filter(Boolean).map(ordinalWord);
 const textOf = (s) => s.parts.join(' ');
 /** Pure: which scripted sentence a record answers (most of its words are that sentence's), and how much of it. */
 /** Pure (A5): the scripted sentences one record holds whole when it holds two or more of them (his sentences merged into
@@ -178,7 +183,153 @@ export function captureStartMetrics(ev) {
   put(out, 'askToListeningMs', t.askToSettledMs);
   for (const [stage, ms] of Object.entries(t.stagesMs ?? {})) if (/^[a-z]{1,20}$/.test(stage)) put(out, `askTo${stage[0].toUpperCase()}${stage.slice(1)}Ms`, ms);
   if (typeof t.firstWordBeforeLastRestart === 'boolean') out.firstWordBeforeLastRestart = t.firstWordBeforeLastRestart ? 1 : 0;
+  // v6.8.8.8 s8 (Gate V1): restarts after "listening" was shown, whether it came at the first audio, and macOS's changes.
+  put(out, 'restartsAfterListening', t.restartsAfterListening);
+  if (typeof t.listeningAtFirstAudio === 'boolean') out.listeningAtFirstAudio = t.listeningAtFirstAudio ? 1 : 0;
+  put(out, 'captureConfigChanges', t.configChanges);
   return out;
+}
+
+/* ── v6.8.8.8 s8 (Gate V4): the parts of turn-1 that its own receipt row lost. ─────────────────────────────────────────────
+   Cause, from the probe's own receipts (issue #101): a receipt row keeps the first 64 numbers of a step (receipt.mjs
+   MAX_METRICS) and `turn` writes more than 64 once LocAI Voice's log is read, so every row since 12-06 stops at
+   `nativeReopened`: the barge-ins, suppressed turns, the result gap and C6's start numbers (session 6B) never reached a
+   receipt. And the sentence not found is the same one in every SOME_SENTENCES_NOT_FOUND receipt (ten of them, 11-29 to
+   12-07): s6, the one said over her answer (s1 to s5 each have their wait parts; s6 never does), with an unmatched record
+   beside it: a record fewer than 70% of whose words are s6's and fewer than 70% of whose words are her replies' (so neither
+   sentenceOf nor the echo count takes it). These parts read the same run (the `turn` step's marker) and report what was
+   lost, the turn breakdown (V3), and what the record nearest each unfound sentence holds: how much of the sentence, how
+   many other words, and how many of those are her last replies' words. Numbers and booleans only. */
+
+/** Pure (V5): the expected words the first capture's recognizer was given, per source (LocAI Voice's `vocabulary` row). */
+export function vocabularyMetrics(ev) {
+  const rows = (Array.isArray(ev) ? ev : []).filter((e) => e?.kind === 'vocabulary');
+  const out = { vocabularyRows: rows.length };
+  if (!rows.length) return out;
+  const v = rows[0];
+  for (const [k, name] of [['names', 'vocabularyNames'], ['given', 'vocabularyGiven'], ['shortcuts', 'vocabularyShortcuts'], ['apps', 'vocabularyApps'], ['playlists', 'vocabularyPlaylists'], ['artists', 'vocabularyArtists'], ['albums', 'vocabularyAlbums']]) put(out, name, v[k]);
+  for (const [k, name] of [['compiled', 'vocabularyCompiled'], ['musicAsked', 'vocabularyMusicAsked'], ['musicCompiled', 'vocabularyMusicCompiled']]) if (typeof v[k] === 'boolean') out[name] = v[k];
+  if (typeof v.error === 'string') out.vocabularySetFailed = v.error === 'set-context-failed';
+  if (typeof v.musicError === 'string') out.vocabularyMusicUnreadable = v.musicError === 'library-unreadable';
+  /* v6.8.8.8 s9 (Y4): 0 shortcuts given says which: none of his approved shortcuts qualify ("none approved": the page had
+     his Mac-side preferences when it read them), or they were read before those had loaded. */
+  /* v6.8.8.8 s9A (E4): how many of his shortcuts each filter of shortcutsForTools left out (LocAI Voice reports the start's
+     counts as `shortcutsLeftOut`), so 0 names given says which filter took them. */
+  const left = v.shortcutsLeftOut && typeof v.shortcutsLeftOut === 'object' ? v.shortcutsLeftOut : null;
+  if (left) for (const [k, name] of [['listed', 'shortcutsListed'], ['noApproval', 'shortcutsNoApproval'], ['missing', 'shortcutsMissing'], ['off', 'shortcutsOff'], ['reserved', 'shortcutsReserved'], ['takesFile', 'shortcutsTakeFile'], ['offered', 'shortcutsOffered']]) put(out, name, left[k]);
+  if (typeof v.shortcutsLoaded === 'boolean') { out.vocabularyShortcutsLoaded = v.shortcutsLoaded; if (v.shortcuts === 0) out.vocabularyShortcutsNoneApproved = v.shortcutsLoaded; }
+  return out;
+}
+
+/** Pure: the step `turn-start` (C6's start, V1, V5, and the voice-log counts the `turn` row loses past its 64th number). */
+export function turnStartMetrics(records, ev) {
+  const all = turnMetrics(records, ev), out = { voiceLogRead: Array.isArray(ev) };
+  for (const k of ['nativeNewTurn', 'nativeAbsorbed', 'suppressedTurns', 'ackSegments', 'bargeIns', 'longestResultGapMs']) if (k in all) out[k] = all[k];
+  return { ...out, ...captureStartMetrics(ev), ...vocabularyMetrics(ev) };
+}
+
+/** Which scripted sentences the records answer (as turnMetrics reads them), and the records answering none, each with the
+ *  records before it. Pure. */
+function matchSentences(records) {
+  const rs = (Array.isArray(records) ? records : []).filter((r) => r && r.text?.prompt != null).sort((a, b) => a.at - b.at);
+  const by = new Map(TURN_SENTENCES.map((s) => [s.id, []])), unmatched = [], prior = [];
+  for (const r of rs) {
+    const before = prior.slice(); prior.push(r);
+    const many = sentencesOf(r.text?.prompt);
+    if (many) { for (const id of many) by.get(id).push({ r, cover: 1 }); continue; }
+    const hit = sentenceOf(r.text?.prompt);
+    if (hit) { by.get(hit.id).push({ r, cover: hit.cover }); continue; }
+    unmatched.push({ r, before });
+  }
+  return { by, unmatched };
+}
+
+const BREAKDOWN = Object.freeze([['lastWordToCloseMs', 'LastWordToCloseMs'], ['closeToFirstTextMs', 'CloseToFirstTextMs'], ['firstTextToPieceMs', 'FirstTextToPieceMs'], ['pieceToSoundMs', 'PieceToSoundMs']]);
+/** Pure: the step `turn-times`: each sentence's turn breakdown (V3: the record's own `breakdown`, telemetry/turnRecorder.ts
+ *  turnBreakdown), each wait's median over every record that has one, how often each wait was a turn's largest, and for
+ *  each sentence not found (V4) what the unmatched record nearest it holds. */
+export function turnTimesMetrics(records) {
+  const { by, unmatched } = matchSentences(records), out = {};
+  const withBreakdown = [...by.values()].flat().map((x) => x.r).filter((r) => r?.breakdown && typeof r.breakdown === 'object');
+  out.breakdownRecords = new Set(withBreakdown).size;
+  for (const s of TURN_SENTENCES) {
+    const xs = by.get(s.id), answer = [...xs].reverse().find((x) => x.cover >= WHOLE)?.r ?? xs.at(-1)?.r;
+    const b = answer?.breakdown;
+    if (b && typeof b === 'object') for (const [k, suffix] of BREAKDOWN) put(out, `${s.id}${suffix}`, b[k]);
+  }
+  const uniq = [...new Set(withBreakdown)];
+  for (const [k, suffix] of BREAKDOWN) {
+    put(out, `median${suffix}`, median(uniq.map((r) => r.breakdown[k])));
+    out[`largest${suffix.replace(/Ms$/, '')}`] = uniq.filter((r) => r.breakdown.largest === k).length;
+  }
+  out.commandTurns = uniq.filter((r) => r.breakdown.first === 'command').length;
+  out.commandEarly = uniq.filter((r) => r.breakdown.commandEarly === true).length;
+  /* v6.8.8.8 s9 (Y3): plays the read on this Mac refused because the name is not in his Music library (or the library was not
+     read), from every record of the run (a count; never the name). */
+  out.playsNotInLibrary = new Set((Array.isArray(records) ? records : []).filter((r) => /not in his Music library/.test(String(r?.route?.commandFirst?.why ?? ''))).map((r) => r.turnId ?? r)).size;
+  out.playsLibraryNotRead = new Set((Array.isArray(records) ? records : []).filter((r) => /Music library was not read/.test(String(r?.route?.commandFirst?.why ?? ''))).map((r) => r.turnId ?? r)).size;
+  /* v6.8.8.8 s9 (Y6): of the turns the read asked about, how many had its yes or no in hand at the close, and the wait it
+     added when it was not (median and largest, ms). */
+  const asked = uniq.filter((r) => typeof r.breakdown.readInHand === 'boolean');
+  out.readAsked = asked.length; out.readInHand = asked.filter((r) => r.breakdown.readInHand === true).length;
+  const waits = asked.filter((r) => r.breakdown.readInHand !== true && Number.isFinite(r.breakdown.readWaitMs)).map((r) => r.breakdown.readWaitMs).sort((a, b) => a - b);
+  out.readWaitedTurns = waits.length;
+  if (waits.length) { out.readWaitMedianMs = Math.round(waits[(waits.length - 1) >> 1]); out.readWaitMaxMs = Math.round(waits.at(-1)); }
+  /* v6.8.8.8 s9A (C4): the early yes or no that was taken and gave nothing, by its own code: `not-asked` (the brain did not ask
+     it for that turn), else the early question's failure. */
+  const misses = (Array.isArray(records) ? records : []).filter((r) => r?.route?.commandFirst?.earlyMiss === 'failed');
+  out.readEarlyFailed = misses.length; out.readEarlyNotAsked = misses.filter((r) => r.route.commandFirst.earlyMissCode === 'not-asked').length;
+  /* v6.8.8.8 s9A (C6): turns where the read's yes or no said yes and one of LocAI's checks then refused the command (the turn
+     went on to the deep brain), and what the read cost before the deep brain was asked (count, median, largest, ms). */
+  const refused = [...new Set((Array.isArray(records) ? records : []).filter((r) => String(r?.route?.commandFirst?.why ?? '').startsWith('check:')))];
+  const refusedMs = refused.map((r) => r.route.commandFirst.ms).filter(Number.isFinite).sort((a, b) => a - b);
+  out.checkRefusedTurns = refused.length;
+  if (refusedMs.length) { out.checkRefusedMedianMs = Math.round(median(refusedMs)); out.checkRefusedMaxMs = Math.round(refusedMs.at(-1)); }
+  /* v6.8.8.8 s9A (D1): the plain questions (s1 to s5) answered with a web look-up (a sentence counts once). */
+  out.plainLookUps = TURN_SENTENCES.filter((s) => s.id !== 's6' && by.get(s.id).some((x) => !!x.r?.route?.lookup)).length;
+  const unfound = TURN_SENTENCES.filter((s) => !by.get(s.id).length);
+  out.unfoundSentences = unfound.length; out.unmatchedRecords = unmatched.length;
+  for (const s of unfound) {
+    const w = words(textOf(s));
+    let best = null;
+    for (const u of unmatched) {
+      const p = words(u.r.text?.prompt); if (!p.length) continue;
+      const cover = w.filter((x) => p.includes(x)).length / w.length;
+      if (!best || cover > best.cover) best = { ...u, p, cover };
+    }
+    if (!best) { out[`${s.id}NoRecord`] = true; continue; }
+    const other = best.p.filter((x) => !w.includes(x));
+    const hers = new Set(best.before.slice(-3).flatMap((r) => words(r?.text?.response)));
+    put(out, `${s.id}CoverMilli`, best.cover * 1000);
+    out[`${s.id}RecordWords`] = best.p.length; out[`${s.id}OtherWords`] = other.length;
+    put(out, `${s.id}OtherHerMilli`, other.length ? (other.filter((x) => hers.has(x)).length / other.length) * 1000 : 0);
+    out[`${s.id}RecordSounded`] = sounded(best.r);
+    out[`${s.id}RecordLate`] = lateOf(best.r) != null;
+  }
+  return out;
+}
+
+/** The run the `turn` step last read (its marker), read again for a part: the records since, and LocAI Voice's log. */
+async function lastTurnRun(ctx) {
+  const since = readMarkers(ctx).turn;
+  if (!Number.isFinite(since)) return { out: { status: 'not-run', code: 'NO_TURN_RUN' } };
+  const ping = await launcher(ctx, '/tai/telemetry/retention');
+  if (ping.notRunning) return { out: { status: 'not-run', code: 'LOCAI_NOT_RUNNING' } };
+  const read = await readTurns(ctx, 300); if (read.notRun) return { out: read.notRun };
+  const log = await launcher(ctx, `/tai/speech/voice-log?from=${Math.floor(since)}&to=${Math.ceil(nowOf(ctx))}`);
+  return { records: read.turns.filter((r) => r.at >= since), events: log.ok && Array.isArray(log.body?.events) ? log.body.events : null };
+}
+/** Step `turn-start` (a part of `turn`). Reported, never judged. */
+export async function turnStartStep(ctx) {
+  const run = await lastTurnRun(ctx); if (run.out) return run.out;
+  if (!run.events) return { status: 'not-run', code: 'VOICE_LOG_NOT_READ', metrics: { voiceLogRead: false } };
+  return { status: 'pass', code: 'MEASURED', metrics: turnStartMetrics(run.records, run.events) };
+}
+/** Step `turn-times` (a part of `turn`). Reported, never judged: the verdict is the `turn` step's. */
+export async function turnTimesStep(ctx) {
+  const run = await lastTurnRun(ctx); if (run.out) return run.out;
+  const m = turnTimesMetrics(run.records);
+  return m.unfoundSentences < TURN_SENTENCES.length ? { status: 'pass', code: 'MEASURED', metrics: m } : { status: 'not-run', code: 'NO_SCRIPTED_TURNS_FOUND', metrics: m };
 }
 
 const sounded = (r) => Number.isFinite(r?.stages?.firstAudioOut);

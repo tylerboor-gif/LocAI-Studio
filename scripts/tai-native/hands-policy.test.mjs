@@ -64,3 +64,79 @@ test('inspection approval cannot drift to another application or document', () =
   const g=l.grant('hands-inspect',{bind});assert.equal(g.ok,true);
   for(const change of [{applicationBundleId:'com.apple.Safari'},{expectedWindowTitle:'Other'},{document:'https://example.com'}])assert.equal(l.authorize('hands','inspect',{...bind,...change},g.consentRef).ok,false);
 });
+
+// v6.8.8.8 session 9 (Gates H1, H2): reading the front window needs nothing; typing in an app is a per-use grant bound to the exact text.
+const acquireArgs = { purpose: 'app-typing', target: '', taskId: 't', taskRevision: 0, app: 'TextEdit' };
+const insertBind = { purpose: 'app-typing', operation: 'insert', target: 'app-100', taskId: 't', taskRevision: 0, leaseId: 'lease-one', actionId: 'action-one', intentRef: 'action-one', value: 'Made-up sentence for the stand-in.' };
+test('H1 reading the front window needs nothing from the ledger', () => {
+  assert.equal(capabilityFor('hands', 'readFront', {}), null);
+  assert.equal(capabilityFor('hands', 'readFront', { app: 'TextEdit' }), null);
+});
+test('H2 acquiring a typing lease and an exact insert need hands-app-type; a bad insert is refused', () => {
+  assert.equal(capabilityFor('handsExecutor', 'acquire', acquireArgs), 'hands-app-type');
+  assert.equal(capabilityFor('handsExecutor', 'insert', insertBind), 'hands-app-type');
+  assert.ok(capabilityFor('handsExecutor', 'insert', { ...insertBind, value: 'x'.repeat(2001) }).refuse, 'over 2000 chars');
+  assert.equal(capabilityFor('handsExecutor', 'insert', { ...insertBind, value: 'x'.repeat(2000) }), 'hands-app-type', 'exactly 2000 chars');
+  assert.ok(capabilityFor('handsExecutor', 'insert', { ...insertBind, intentRef: 'another-action' }).refuse, 'intentRef must be the actionId');
+  assert.ok(capabilityFor('handsExecutor', 'insert', { ...insertBind, value: '' }).refuse, 'empty text');
+  assert.ok(capabilityFor('handsExecutor', 'insert', { ...insertBind, purpose: undefined }).refuse, 'no purpose, no app-typing');
+  assert.ok(capabilityFor('handsExecutor', 'type', insertBind).refuse, 'typing in an app is the insert step, not type');
+});
+test('H2 a typing grant covers only its exact text, lease, action and app; once only', () => {
+  const l = ledger(), g = l.grant('hands-app-type', { purpose: 'app-typing', bind: insertBind });
+  assert.equal(g.ok, true);
+  for (const change of [{ value: 'A different sentence.' }, { leaseId: 'lease-two' }, { actionId: 'action-two', intentRef: 'action-two' }, { target: 'app-101' }, { taskId: 'other' }, { taskRevision: 1 }]) {
+    const a = { ...insertBind, ...change }; assert.equal(l.authorize('handsExecutor', 'insert', a, g.consentRef).ok, false, JSON.stringify(change));
+  }
+  assert.equal(l.authorize('handsExecutor', 'acquire', acquireArgs, g.consentRef).ok, false, 'an insert grant does not open a lease');
+  const ok = l.authorize('handsExecutor', 'insert', insertBind, g.consentRef); assert.equal(ok.ok, true); ok.consume();
+  assert.equal(l.authorize('handsExecutor', 'insert', insertBind, g.consentRef).ok, false, 'consumed');
+});
+test('H2 a lease grant is bound to the app he named and cannot be made without exact binding', () => {
+  const l = ledger(), g = l.grant('hands-app-type', { purpose: 'app-typing', bind: { ...acquireArgs, operation: 'acquire' } });
+  assert.equal(g.ok, true);
+  assert.equal(l.authorize('handsExecutor', 'acquire', { ...acquireArgs, app: 'Notes' }, g.consentRef).ok, false);
+  assert.equal(l.authorize('handsExecutor', 'acquire', acquireArgs, g.consentRef).ok, true);
+  assert.ok(l.grant('hands-app-type', { purpose: 'app-typing', bind: { ...insertBind, value: 'x'.repeat(2001) } }).error);
+  assert.ok(l.grant('hands-app-type', { purpose: 'native-rehearsal', bind: insertBind }).error, 'wrong purpose');
+  assert.ok(l.grant('hands-app-type').error);
+});
+test('H2 the practice scope keeps its own bindings: a practice step is hands-native-action, and an app-typing grant does not authorize it', () => {
+  const practice = { ...request, operation: 'type', leaseId: 'lease-one', observationId: 'observation-one', controlId: '0.1.3', actionId: 'action-one', intentRef: 'action-one', value: 'DUMMY', target: 'window-42' };
+  assert.equal(capabilityFor('handsExecutor', 'type', practice), 'hands-native-action');
+  assert.equal(capabilityFor('handsExecutor', 'acquire', { ...request, operation: 'acquire', document: 'http://127.0.0.1:5173/hands-native-simulation.html' }), 'hands-native-action');
+  const l = ledger(), g = l.grant('hands-app-type', { purpose: 'app-typing', bind: insertBind });
+  assert.equal(l.authorize('handsExecutor', 'type', practice, g.consentRef).ok, false);
+  const n = l.grant('hands-native-action', { purpose: 'native-rehearsal', bind: practice });
+  assert.equal(l.authorize('handsExecutor', 'insert', insertBind, n.consentRef).ok, false, 'a practice grant does not type in an app');
+});
+
+// v6.8.8.8 session 9A (B6): hands.target needs no grant; a typing grant for acquire is bound to the pid the page bound.
+const acquire = { operation: 'acquire', purpose: 'app-typing', target: '', taskId: 'task-one', taskRevision: 3, app: 'TextEdit', bundleId: 'com.apple.TextEdit' };
+test('S9A hands.target goes through the ledger with no grant, like readFront', () => {
+  const l = ledger();
+  assert.equal(capabilityFor('hands', 'target', { own: {}, neverTouch: [], pausedSeeds: [] }), null);
+  assert.equal(capabilityFor('hands', 'readFront', {}), null);
+  assert.equal(l.authorize('hands', 'target', { app: 'Notes' }).ok, true);
+  assert.equal(l.authorize('hands', 'readFront', {}).ok, true);
+});
+test('S9A handsTypingBinding: an acquire grant made for one pid does not authorize another, or none', () => {
+  const l = ledger(), g = l.grant('hands-app-type', { purpose: 'app-typing', bind: { ...acquire, pid: 100 } });
+  assert.equal(g.ok, true);
+  for (const change of [{ pid: 101 }, { pid: undefined }]) { const a = { ...acquire, pid: 100, ...change }; assert.equal(l.authorize('handsExecutor', 'acquire', a, g.consentRef).ok, false, JSON.stringify(change)); }
+  assert.equal(l.authorize('handsExecutor', 'acquire', { ...acquire, pid: 100 }, g.consentRef).ok, true);
+});
+test('S9A handsTypingBinding: a grant made with no pid does not authorize a call that names one', () => {
+  const l = ledger(), g = l.grant('hands-app-type', { purpose: 'app-typing', bind: acquire });
+  assert.equal(g.ok, true);
+  assert.equal(l.authorize('handsExecutor', 'acquire', { ...acquire, pid: 100 }, g.consentRef).ok, false);
+  assert.equal(l.authorize('handsExecutor', 'acquire', acquire, g.consentRef).ok, true);
+});
+test('S9A handsTypingBinding: a non-integer or non-positive pid has no binding, so nothing is granted or authorized', () => {
+  const l = ledger();
+  for (const pid of [0, -1, 1.5, '100', NaN, null]) {
+    assert.ok(l.grant('hands-app-type', { purpose: 'app-typing', bind: { ...acquire, pid } }).error, `grant with ${String(pid)}`);
+    assert.ok(capabilityFor('handsExecutor', 'acquire', { ...acquire, pid }).refuse, `capability with ${String(pid)}`);
+  }
+  assert.equal(capabilityFor('handsExecutor', 'acquire', { ...acquire, pid: 100 }), 'hands-app-type');
+});

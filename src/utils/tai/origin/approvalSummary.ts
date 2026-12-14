@@ -1,19 +1,21 @@
 // ── origin/approvalSummary.ts (v6.8.6.3 Stage 3 F0.1) — what an approval shows, in words, wherever it is answered ──────
 // The Mac card, the remote page and the trigger's pending list all show the SAME exact fields. A calendar event shows its
-// title, day and times in this Mac's time zone with the year; anything else shows its arguments. Bounded, no secrets.
+// title, day and times in this Mac's time zone, in the one way she says a date (dateWords.ts; the year when it is not this
+// year); anything else shows its arguments. Bounded, no secrets.
 import type { TaiCapability } from '../contracts';
+import { sayDate, sayDateRange } from '../dateWords';
 
-const when = (iso: unknown) => { const d = new Date(String(iso)); return Number.isFinite(d.getTime()) ? d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : String(iso ?? ''); };
+const when = (iso: unknown) => sayDate(String(iso), { time: true }) || String(iso ?? '');
 export interface ApprovalField { label: string; value: string }
 export function approvalSummary(capability: Pick<TaiCapability, 'id' | 'title'>, args: Record<string, unknown>): { text: string; fields: ApprovalField[] } {
   if (capability.id === 'sense.calendar.create') {
     const fields = [{ label: 'Title', value: String(args.title ?? '') }, { label: 'Starts', value: when(args.start) }, { label: 'Ends', value: when(args.end) }];
     if (args.notes) fields.push({ label: 'Notes', value: String(args.notes).slice(0, 200) });
-    return { text: `Add “${String(args.title ?? '').slice(0, 120)}” to your calendar: ${when(args.start)} – ${when(args.end)}.`, fields };
+    return { text: `Add “${String(args.title ?? '').slice(0, 120)}” to your calendar: ${sayDateRange(String(args.start), String(args.end), { time: true }) || `${when(args.start)} – ${when(args.end)}`}.`, fields };
   }
   if (capability.id === 'sense.reminders.create') {   // v6.8.8.6 B3
     const allDay = args.allDay === true, due = String(args.due ?? '');
-    const dueText = !due ? 'No due date' : allDay ? new Date(due).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : when(due);
+    const dueText = !due ? 'No due date' : allDay ? sayDate(due) || due : when(due);
     const fields = [{ label: 'Reminder', value: String(args.title ?? '') }, { label: 'Due', value: dueText }, { label: 'List', value: String(args.list ?? '') || (args.listId ? 'The list you named' : 'Your default list') }];
     if (args.workedOut) fields.push({ label: 'Worked out', value: String(args.workedOut).slice(0, 80) });   // v6.8.8.6 2B: "in 20 minutes, from 3:22 PM: 3:42 PM"
     if (args.said) fields.push({ label: 'Said in the meeting', value: `${String(args.said).slice(0, 80)} (not a date TIA could set exactly)` });

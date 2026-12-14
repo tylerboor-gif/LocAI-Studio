@@ -10,8 +10,8 @@ import { overviewView } from '../../utils/tai/insights/view';
 import { skillMeaning } from '../../utils/tai/insights/verdicts';
 import { agreementLine, engineLabel, judgeAgreementOf, keywordResult, skillRows, ROUTING_SKILL, type SkillColumn } from '../../utils/tai/insights/skillsView';
 import { useCheckup, minutes } from './useCheckup';
+import { TeachHer } from './TeachHer';
 import { ReplayArrangementPills, ReplayButton, ReplayOverrideLines, ReplayResults, ReplayRunAnyway, replayStateLine, useConversationReplay } from './ConversationReplay';
-import { DeepTrialSwitch } from './DeepTrial';
 import { Gap, WhatThisMeans, ago, levelOf } from './parts';
 import type { InsightsTabProps } from './types';
 
@@ -109,8 +109,9 @@ export function InsightsSkills({ summary, error, reload, model, visible, open }:
           </ButtonRow>
           <ReplayOverrideLines replay={replay} />
         </div>
-        {/* M5: his own trial of "deep brain first, with tools", for this run of LocAI only. */}
-        <DeepTrialSwitch />
+        {/* v6.8.8.8 s8 (Gate M2, N1): a lesson he starts, beside the check-ups. */}
+        <TeachHer disabled={!idle || replay.running} />
+        {/* v6.8.8.8 s8 (R5): his switch for reading Mac commands moved to Abilities › This Mac, one pill per kind. */}
         <p className="ins-fine" role="status" data-sk-replay-state>{replayStateLine(replay.progress, replay.running)}</p>
         {!replay.running && replay.result && <ReplayResults result={replay.result} />}
         {idle && checkup.status?.firstRun && <p className="ins-fine" data-sk-first>The first check-up gets ready first (first time only), so it takes longer.</p>}
@@ -131,7 +132,7 @@ export function InsightsSkills({ summary, error, reload, model, visible, open }:
         {/* v6.8.8.6 session 6C (K5): a skill that could not run says so in one line, with what its calls got back; it is not scored. */}
         {!checkup.running && (checkup.run?.notRun?.length ?? 0) > 0 && <ul className="ins-fine" data-sk-not-run>
           {checkup.run!.notRun!.map(n => <li key={`${n.skillId}:${n.subject}`} data-sk-not-run-step={`${n.skillId}:${n.subject}`}>
-            {checkup.list?.subjects?.[n.subject] ?? n.subject} · {checkup.list?.skills.find(k => k.id === n.skillId)?.name ?? n.skillId}: {n.reason}.{n.calls?.length ? ` ${n.calls.length} ${n.calls.length === 1 ? 'call' : 'calls'}: ${n.calls.map(callLine).join('; ')}.` : ''}
+            {checkup.list?.subjects?.[n.subject] ?? n.subject} · {checkup.list?.skills.find(k => k.id === n.skillId)?.name ?? n.skillId}: {n.reason.replace(/\.$/, '')}.{n.calls?.length ? ` ${n.calls.length} ${n.calls.length === 1 ? 'call' : 'calls'}: ${n.calls.map(callLine).join('; ')}.` : ''}
           </li>)}
         </ul>}
         {checkup.running && checkup.run && <progress className="sk-progress" max={checkup.run.total ?? 0} value={checkup.run.done} aria-label="Check-up progress" data-sk-progress />}

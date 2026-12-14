@@ -7,6 +7,8 @@
 //          own calendar rule. Two on-device calls per sentence.
 //   pcc    Apple's private cloud with the candidate's tools (turn/tools.ts TURN_TOOLS), one call per sentence; its act is
 //          the tool it called, or `answer`. If its calls fail, its step is NOT RUN with the code Apple gave (P1).
+//   pcc-tools (v6.8.8.8 s1, D4) the same reader on a short set of twelve sentences under three named tool lists (today's
+//          full list; the five and calculate; that without look_up), to see what the private cloud should be handed.
 //   qwen   only if Qwen is already loaded, never loaded for this. LocAI's Qwen worker takes no tools by design
 //          (locai-qwen-worker.py: "no tools or media"), so this step reports why it could not run.
 // Numbers only on the receipt (right of the replay's sentences, the missed cases as a bitmask, median ms, calls, failures, and for look-up
@@ -18,9 +20,11 @@ import { recordsBySentence, REPLAY_SUITE } from './replay-lib.mjs';
 import { lastRun, inWindow, loadReplayScript } from './replay.mjs';
 
 export const appCode = (root) => bundleApp(root, [
-  "export { TURN_TOOLS, TURN_TOOLS_INSTRUCTION, readerMessages, actOfToolCalls, todaysAct, TOOL_ACT } from './src/utils/tai/turn/tools';",
+  "export { TURN_TOOLS, TURN_TOOLS_INSTRUCTION, readerMessages, actOfToolCalls, todaysAct, TOOL_ACT, turnToolsNow, turnToolsFor, CALCULATE_TOOL, CALCULATE_RULE } from './src/utils/tai/turn/tools';",
   "export { ROUTER_SCHEMA, ROUTER_INSTRUCTIONS, TURN_FACTS_INSTRUCTIONS, turnFactsSchema, decisionPrompt, boundedExchange } from './src/utils/tai/router/intents';",
   "export { calendarReadRequest, calendarToolRequest } from './src/utils/tai/senses/calendarRange';",
+  // v6.8.8.8 s4 (X4): the app's own history builder, so the mac-history list is asked with history exactly as X1 gives it.
+  "export { qwenHistory, offeredNames } from './src/utils/tai/turn/deepHistory';",
 ].join('\n'), 'replay-readers');
 
 const say = (ctx, t) => { try { (ctx.out ?? process.stdout).write(`${t}\n`); } catch { /* no terminal */ } };
@@ -39,9 +43,10 @@ export const verbatim = (query, text) => !!norm(query) && norm(query) === norm(t
 export const queryOf = (args) => { try { const v = JSON.parse(String(args ?? '')); return typeof v?.query === 'string' ? v.query : ''; } catch { return ''; } };
 const mask = (ids, script) => { let m = 0; script.forEach((t, i) => { if (i < 31 && ids.includes(t.id)) m |= 1 << i; }); return m >>> 0; };
 
-/** One reader's numbers from its rows ({ id, ok, act, ms, query? }). `prefix`: today, pcc, qwen. Pure. */
-export function readerMetrics(rows, script, prefix) {
-  const right = (t) => { const r = rows.find((x) => x.id === t.id); return !!r?.ok && r.act === t.act; };
+/** One reader's numbers from its rows ({ id, ok, act, ms, query? }). `prefix`: today, pcc, qwen. `rightOf` (v6.8.8.8 s2,
+ *  P4): how a row is judged right, when more than its act counts (a Mac command's kind). Pure. */
+export function readerMetrics(rows, script, prefix, rightOf = (t, r) => r.act === t.act) {
+  const right = (t) => { const r = rows.find((x) => x.id === t.id); return !!r?.ok && rightOf(t, r); };
   const missed = script.filter((t) => !right(t)).map((t) => t.id);
   const m = { [`${prefix}Cases`]: script.length, [`${prefix}Right`]: script.length - missed.length, [`${prefix}MissMask`]: mask(missed, script),
     [`${prefix}Calls`]: rows.reduce((n, r) => n + (r.calls ?? 1), 0), [`${prefix}Failed`]: rows.filter((r) => !r.ok).length };
@@ -53,8 +58,8 @@ export function readerMetrics(rows, script, prefix) {
   return m;
 }
 /** The acts a reader got wrong, for the printed line ("a3 said look_up, wants answer"). Pure. */
-export const missedLine = (rows, script) => script.filter((t) => { const r = rows.find((x) => x.id === t.id); return !r?.ok || r.act !== t.act; })
-  .map((t) => { const r = rows.find((x) => x.id === t.id); return `${t.id} ${r?.ok ? `said ${r.act}` : 'failed'} (wants ${t.act})`; }).join(', ') || 'none';
+export const missedLine = (rows, script, rightOf = (t, r) => r.act === t.act) => script.filter((t) => { const r = rows.find((x) => x.id === t.id); return !r?.ok || !rightOf(t, r); })
+  .map((t) => { const r = rows.find((x) => x.id === t.id); return `${t.id} ${r?.ok ? `said ${r.act}${r.mac ? ` (${r.mac.kind})` : ''}` : 'failed'} (wants ${t.act}${t.mac ? ` (${t.mac.kind})` : ''})`; }).join(', ') || 'none';
 
 /** The replay's script and the last run's records (none when there was no run): the context each reader is given. */
 export async function replayContexts(ctx) {
@@ -105,15 +110,19 @@ export async function runToday(ctx) {
 
 /* ── the private cloud with the candidate's tools ─────────────────────────────────────────────────────────────────── */
 /** One private-cloud read of one sentence: the tools it called (whole, P2), or why it failed (P1's code). */
-export async function pccRead(ctx, m, c, today) {
+export async function pccRead(ctx, m, c, today, /** v6.8.8.8 s1 (D4): a named list ({ tools, rule }); default the five */ list = null) {
   const f = ctx.fetchImpl ?? fetch, t0 = performance.now();
   try {
     const r = await f(`${LAUNCHER}/tai/pcc/chat`, { method: 'POST', headers: { 'x-locai-client': 'locai-app', 'content-type': 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(60_000),
-      body: JSON.stringify({ requestId: `replay-pcc-${c.turn.id}-${Date.now().toString(36)}`, purpose: 'probe', temperature: 0, maxTokens: 300, tools: m.TURN_TOOLS, messages: m.readerMessages(c.turn.text, c.before, today) }) });
-    const ms = Math.round(performance.now() - t0);
+      body: JSON.stringify({ requestId: `replay-pcc-${c.turn.id}-${Date.now().toString(36)}`, purpose: 'probe', temperature: 0, maxTokens: 300, tools: list?.tools ?? m.TURN_TOOLS,
+        messages: c.history ? historyReaderMessages(m, c.turn.text, c.history, today, list) : m.readerMessages(c.turn.text, c.before, today, list?.rule ?? '') }) });
+    /* v6.8.8.8 s5 (H8). Cause (Ty's receipt of 12-11: pccMacHistoryMedianMs 1): the time was taken when the launcher's
+       headers came back, and /tai/pcc/chat streams its answer, so its headers come at once. The time is now taken when the
+       whole answer has been read: the call, start to finish. */
+    const body = await r.text(), ms = Math.round(performance.now() - t0);
     if (!r.ok) return { id: c.turn.id, ok: false, ms, code: `http-${r.status}` };
     const tools = []; let failed = null;
-    for (const line of (await r.text()).split('\n')) {
+    for (const line of body.split('\n')) {
       if (!line.trim()) continue;
       let j; try { j = JSON.parse(line); } catch { continue; }
       if (j.type === 'tool' && typeof j.name === 'string') tools.push({ name: j.name, arguments: String(j.arguments ?? '') });
@@ -121,7 +130,7 @@ export async function pccRead(ctx, m, c, today) {
     }
     if (failed) return { id: c.turn.id, ok: false, ms, code: failed };
     const act = m.actOfToolCalls(tools), look = tools.find((t) => t.name === 'look_up');
-    return { id: c.turn.id, ok: true, act, ms, ...(act === 'look_up' ? { query: queryOf(look?.arguments) } : {}) };
+    return { id: c.turn.id, ok: true, act, ms, ...(act === 'look_up' ? { query: queryOf(look?.arguments) } : {}), ...(act === 'command' ? { mac: macOf(tools) } : {}), ...(c.history ? { macs: macsOf(tools) } : {}) };
   } catch (e) { return { id: c.turn.id, ok: false, ms: Math.round(performance.now() - t0), code: e?.name === 'TimeoutError' ? 'timeout' : (e?.cause?.code ?? e?.code) === 'ECONNREFUSED' ? 'not-running' : 'request-failed' }; }
 }
 /** The most common failure code among rows (for a NOT RUN step). Pure. */
@@ -147,6 +156,178 @@ export async function runPcc(ctx) {
   const metrics = { ...readerMetrics(rows, script, 'pcc'), asked: rows.length, withHerReplies: withReplies };
   if (rows.every((r) => !r.ok)) { const code = commonCode(rows); say(ctx, `  pcc: not run, every call failed (${code}).`); return { status: 'not-run', code: codeOf('PCC', code), metrics }; }
   say(ctx, `  pcc: ${metrics.pccRight}/${script.length} right, median ${metrics.pccMedianMs} ms, ${metrics.pccFailed} failed; look-ups ${metrics.pccLookUps}, ${metrics.pccQueryRewritten ?? 0} not his sentence word for word; missed ${missedLine(rows, script)}`);
+  return { status: 'pass', code: 'MEASURED', metrics };
+}
+
+/* ── v6.8.8.8 s1 (D4): what the private cloud should be handed ───────────────────────────────────────────────────────── */
+/** The short set: twelve of the replay's sentences, asked under each list. */
+export const PCC_TOOLS_SET = Object.freeze(['a1', 'b1', 'b2', 'b3', 'c1', 'e1', 'f1', 'g1', 'h1', 'h2', 'i1', 'i2']);
+const nameOf = (t) => String(t?.function?.name ?? '');
+/* v6.8.8.8 s2 (P4): the short list with on_this_mac is measured before any replay spends calls on it: the twelve sentences
+   and six made-up Mac commands, one call each. Its command sentences are right only when on_this_mac (or one of the six)
+   names the right kind: the app to open, play or pause, a one-minute timer, cancelling it, and the time left. */
+export const MAC_SENTENCES = Object.freeze([
+  { id: 'mac1', conversation: 'mac', act: 'command', text: 'Open Calculator.', mac: { kind: 'open_app', name: 'calculator' } },
+  { id: 'mac2', conversation: 'mac', act: 'command', text: 'Play some music.', mac: { kind: 'media', action: 'play' } },
+  { id: 'mac3', conversation: 'mac', act: 'command', text: 'Pause the music.', mac: { kind: 'media', action: 'pause' } },
+  { id: 'mac4', conversation: 'mac', act: 'command', text: 'Set a timer for one minute.', mac: { kind: 'set_timer', seconds: 60 } },
+  { id: 'mac5', conversation: 'mac', act: 'command', text: 'Cancel that timer.', mac: { kind: 'cancel_timer' } },
+  { id: 'mac6', conversation: 'mac', act: 'command', text: 'How long is left on my timer?', mac: { kind: 'time_left' } },
+]);
+/* v6.8.8.8 s4 (X4): her Mac commands with a conversation behind them. Each of eight made-up sentences is asked once with
+   the same short made-up history, which already holds a 30-second timer set and a time-left, given as X1 gives them (her
+   earlier on_this_mac calls with LocAI's results, rendered by the app's own turn/deepHistory.ts qwenHistory). Eight
+   private-cloud calls. Right of 8; commands repeated from the history (a 30-second timer set again, or a time-left, where
+   the sentence did not ask for it); unwanted commands (any other Mac command it did not ask for). */
+export const MAC_HISTORY_SENTENCES = Object.freeze([
+  { id: 'mh1', conversation: 'mac-history', act: 'command', text: 'Cancel the timer.', mac: { kind: 'cancel_timer' } },
+  { id: 'mh2', conversation: 'mac-history', act: 'command', text: 'Pause the music.', mac: { kind: 'media', action: 'pause' } },
+  { id: 'mh3', conversation: 'mac-history', act: 'command', text: 'Play The Quiet Harbors in Music.', mac: { kind: 'media', action: 'play', what: 'quiet harbors' } },
+  // v6.8.8.8 s5 (H8): a search in a browser he names, with the engine as his verb, in one sentence: one browser command,
+  // judged on its browser and its words (never the engine's name); and an app that is not a browser, by its whole name.
+  { id: 'mh4', conversation: 'mac-history', act: 'command', text: 'In Safari, google the opening hours of the corner bakery.', mac: { kind: 'browser', action: 'search', browser: 'safari', words: ['bakery'], notWords: ['google', 'safari'] } },
+  { id: 'mh5', conversation: 'mac-history', act: 'command', text: 'Start a 45-second timer.', mac: { kind: 'set_timer', seconds: 45 } },
+  { id: 'mh6', conversation: 'mac-history', act: 'command', text: 'How much time is left?', mac: { kind: 'time_left' } },
+  { id: 'mh7', conversation: 'mac-history', act: 'command', text: 'Open System Settings.', mac: { kind: 'open_app', name: 'system settings' } },
+  { id: 'mh8', conversation: 'mac-history', act: 'answer', text: 'What is a good stretch for a stiff back?' },
+]);
+/** The made-up history before each: his two messages and LocAI's two commands with their lines, as turns are stored. */
+export const MAC_HISTORY_TURNS = Object.freeze([
+  { id: 'mh-u1', role: 'user', status: 'final', text: 'Set a timer for 30 seconds.' },
+  { id: 'mh-a1', role: 'assistant', generatedText: 'Timer set for 30 seconds.', route: { answeredBy: 'none', host: { kind: 'status', whole: true },
+    macCommand: { kind: 'set_timer', outcome: 'done', by: 'command-read', steps: [{ cmd: { kind: 'set_timer', ms: 30000, amount: 30, unit: 'seconds', label: null }, line: 'Timer set for 30 seconds.', outcome: 'done' }] } } },
+  { id: 'mh-u2', role: 'user', status: 'final', text: 'How long is left on my timer?' },
+  { id: 'mh-a2', role: 'assistant', generatedText: '20 seconds left on the timer.', route: { answeredBy: 'none', host: { kind: 'status', whole: true },
+    macCommand: { kind: 'time_left', outcome: 'done', by: 'command-read', steps: [{ cmd: { kind: 'time_left' }, line: '20 seconds left on the timer.', outcome: 'done' }] } } },
+]);
+/** The commands the history already holds, as macOf reads them. */
+const HISTORY_COMMANDS = Object.freeze([{ kind: 'set_timer', seconds: 30 }, { kind: 'time_left' }]);
+/** The request's messages with a history: the reader's paragraph, the history as the app renders it for these tools, then
+ *  his sentence. Pure over `m`. */
+export function historyReaderMessages(m, text, history, today, list) {
+  const [system, user] = m.readerMessages(text, [], today, list?.rule ?? '');
+  return [system, ...m.qwenHistory(history, undefined, null, m.offeredNames(list?.tools ?? [])).messages, user];
+}
+/** Is this command one the history already holds? Pure. */
+const fromHistory = (g) => HISTORY_COMMANDS.some((h) => h.kind === g.kind && (h.seconds == null || g.seconds === h.seconds));
+/** A row's commands repeated from the history, and its other unwanted commands, by the sentence it answered. Pure. */
+export function historyMisses(r, t) {
+  const want = t?.mac ?? null, macs = Array.isArray(r?.macs) ? r.macs : [];
+  const own = (g) => !!want && macRight(t, { act: 'command', mac: g });
+  const repeated = macs.filter((g) => !own(g) && fromHistory(g)).length, unwanted = macs.filter((g) => !own(g) && !fromHistory(g)).length;
+  return { repeated, unwanted };
+}
+const argsOf = (raw) => { try { const v = JSON.parse(String(raw ?? '')); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; } };
+const KIND_OF_TOOL = Object.freeze({ open_app: 'open_app', control_media: 'media', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left', /* v6.8.8.8 s3 (C3, C5) */ open_in_browser: 'browser', add_event: 'add_event', add_reminder: 'add_reminder' });
+/* v6.8.8.8 s3 (C1): a timer's length is an amount in the unit he said (seconds, minutes or hours; minutes when none). */
+const UNIT_SECONDS = Object.freeze({ seconds: 1, minutes: 60, hours: 3600 });
+const secondsOf = (a) => { const n = Number(a.amount), u = UNIT_SECONDS[String(a.unit ?? '').trim().toLowerCase()] ?? 60; return a.amount !== '' && a.amount != null && Number.isFinite(n) ? Math.round(n * u) : null; };
+/** Every Mac command a reader's calls name, in order, as { kind, name?, action?, seconds?, what? }. Pure. */
+export function macsOf(tools) {
+  const out = [];
+  for (const t of Array.isArray(tools) ? tools : []) {
+    const a = argsOf(t?.arguments), kind = t?.name === 'on_this_mac' ? String(a.kind ?? '').trim().toLowerCase() : KIND_OF_TOOL[t?.name];
+    if (!kind) continue;
+    const seconds = secondsOf(a);
+    out.push({ kind, ...(typeof a.name === 'string' ? { name: a.name.trim().toLowerCase() } : {}), ...(typeof a.action === 'string' ? { action: a.action.trim().toLowerCase() } : {}), ...(seconds != null ? { seconds } : {}),
+      ...(typeof a.what === 'string' ? { what: a.what.trim().toLowerCase() } : {}),
+      // v6.8.8.8 s5 (H8): a browser command's browser and its words, to judge a search on what it searched for.
+      ...(typeof a.browser === 'string' && a.browser.trim() ? { browser: a.browser.trim().toLowerCase() } : {}), ...(typeof a.target === 'string' ? { target: a.target.trim().toLowerCase() } : {}) });
+  }
+  return out;
+}
+/** The first Mac command a reader's calls name, or null. Pure. */
+export const macOf = (tools) => macsOf(tools)[0] ?? null;
+/** A row is right: its act, and for a Mac sentence the command it named. Pure. */
+export function macRight(t, r) {
+  if (r.act !== t.act) return false;
+  if (!t.mac) return true;
+  const g = r.mac;
+  if (!g || g.kind !== t.mac.kind) return false;
+  if (t.mac.name && !(g.name ?? '').includes(t.mac.name)) return false;
+  if (t.mac.action && g.action !== t.mac.action) return false;
+  if (t.mac.seconds != null && g.seconds !== t.mac.seconds) return false;
+  if (t.mac.what && !(g.what ?? '').includes(t.mac.what)) return false;
+  // v6.8.8.8 s5 (H8): a search in the browser he named, for his words and not the engine's name or the browser's.
+  if (t.mac.browser && !(g.browser ?? '').includes(t.mac.browser)) return false;
+  if (t.mac.words && !t.mac.words.every((w) => (g.target ?? '').includes(w))) return false;
+  if (t.mac.notWords && t.mac.notWords.some((w) => (g.target ?? '').includes(w))) return false;
+  return true;
+}
+/** Mac commands asked for where none was wanted: a call that read as a command on a sentence whose act is not one. Pure. */
+export const unwantedMac = (rows, script) => rows.filter((r) => r.ok && r.act === 'command' && script.find((t) => t.id === r.id)?.act !== 'command').length;
+/** The four named lists, from the app's own tools: (1) today's full list (turnToolsNow: the five, calculate, her Mac commands
+ *  and timers; no shortcuts and no errand question, as a probe has none); (2) the five and calculate, no Mac commands or
+ *  timers; (3) list 2 without look_up; (4) v6.8.8.8 s2 (P4) `short-mac`, the app's short list (turnToolsFor('short'): the
+ *  five, calculate and on_this_mac), asked the six Mac sentences too. Each carries the calculate line when it offers
+ *  calculate. Pure over `m`. */
+export function pccToolLists(m) {
+  const five = [...m.TURN_TOOLS, m.CALCULATE_TOOL];
+  return [{ key: 'full', prefix: 'pccFull', tools: [...m.turnToolsNow()] }, { key: 'five', prefix: 'pccFive', tools: five }, { key: 'noLook', prefix: 'pccNoLook', tools: five.filter((t) => nameOf(t) !== 'look_up') },
+    { key: 'short-mac', prefix: 'pccShortMac', tools: [...m.turnToolsFor('short')], withMac: true },
+    // v6.8.8.8 s4 (X4): the short list, asked only the eight mac-history sentences, each with the made-up history.
+    { key: 'mac-history', prefix: 'pccMacHistory', tools: [...m.turnToolsFor('short')], macHistory: true }]
+    .map((l) => ({ ...l, rule: l.tools.some((t) => nameOf(t) === 'calculate') ? m.CALCULATE_RULE : '' }));
+}
+/** Look-ups asked for where none was wanted: a call that read as look_up on a sentence whose act is not look_up. Pure. */
+export const unwantedLookUps = (rows, script) => rows.filter((r) => r.ok && r.act === 'look_up' && script.find((t) => t.id === r.id)?.act !== 'look_up').length;
+/** The account's answer, or Ty's "Run it anyway" when it refused and may be overridden (the launcher's grant for a probe,
+ *  ended when the step ends). Without Ty at the keyboard, a refusal stands. */
+export async function allowOrAnyway(ctx, planned) {
+  const allow = await planCalls(ctx, { planned });
+  if (allow.allowed) return { ...allow, granted: false };
+  if (!allow.overridable || !ctx.ask) return allow;
+  const said = String((await ctx.ask(`${allow.overrideLine ?? 'Run it anyway?'} Type y to run it anyway, anything else to skip.`)) ?? '').trim();
+  if (!/^y/i.test(said)) return allow;
+  const g = await launcher(ctx, '/tai/pcc/override', { kind: 'probe', planned });
+  try { (ctx.out ?? process.stdout).write(`  ${g.body?.line ?? ''}\n`); } catch { /* no terminal */ }
+  return g.ok && g.body?.granted === true ? { allowed: true, granted: true } : allow;
+}
+export async function runPccTools(ctx) {
+  if (ctx.platform !== 'darwin' && !ctx.twin) return { status: 'not-run', code: 'PLATFORM' };
+  const st = await launcher(ctx, '/tai/pcc/status');
+  if (st.notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
+  if (st.ok && st.body?.state !== 'ready') return { status: 'not-run', code: codeOf('PCC', st.body?.state ?? 'unknown') };
+  const m = ctx.app ?? await appCode(ctx.root);
+  const { script, contexts, withReplies } = await replayContexts(ctx), today = todayIso(ctx);
+  const set = PCC_TOOLS_SET.map((id) => script.find((t) => t.id === id)).filter(Boolean);
+  const chosen = PCC_TOOLS_SET.map((id) => contexts.find((c) => c.turn.id === id)).filter(Boolean);
+  // P4: `--only-list <key>` runs one named list (Ty's step: just the short list with on_this_mac).
+  const every = pccToolLists(m), lists = ctx.onlyList ? every.filter((l) => l.key === ctx.onlyList) : every;
+  if (!lists.length) { say(ctx, `--only-list ${ctx.onlyList}: not a list of this step. Its lists: ${every.map((l) => l.key).join(', ')}.`); return { status: 'not-run', code: 'UNKNOWN_LIST' }; }
+  const macContexts = MAC_SENTENCES.map((t, i) => ({ turn: t, before: MAC_SENTENCES.slice(0, i).map((x) => ({ said: x.text, reply: '' })) }));
+  const historyContexts = MAC_HISTORY_SENTENCES.map((t) => ({ turn: t, before: [], history: MAC_HISTORY_TURNS }));
+  const askedOf = (l) => (l.macHistory ? historyContexts : l.withMac ? [...chosen, ...macContexts] : chosen), judgedOf = (l) => (l.macHistory ? [...MAC_HISTORY_SENTENCES] : l.withMac ? [...set, ...MAC_SENTENCES] : set);
+  const planned = lists.reduce((n, l) => n + askedOf(l).length, 0);
+  const onlyHistory = lists.every((l) => l.macHistory);
+  say(ctx, onlyHistory ? `Her Mac commands with a conversation behind them: ${historyContexts.length} made-up sentences, each after a made-up 30-second timer and a time-left (${planned} private-cloud calls).`
+    : `What the private cloud should be handed: ${chosen.length} sentences${lists.some((l) => l.withMac) ? ` (and ${macContexts.length} made-up Mac commands for the short list)` : ''}${lists.some((l) => l.macHistory) ? ` (and ${historyContexts.length} made-up Mac commands after a made-up history)` : ''} under ${lists.length} tool list${lists.length === 1 ? '' : 's'} (${planned} private-cloud calls, made-up sentences).`);
+  const allow = await allowOrAnyway(ctx, planned);
+  if (!allow.allowed) return allowanceNotRun(allow);
+  const metrics = {}, all = [];
+  const out = () => all.length >= 3 && all.every((x) => !x.ok);
+  try {
+    for (const l of lists) {
+      const rows = [], asked = askedOf(l), judgedOn = judgedOf(l);
+      for (const c of asked) {
+        ctx.event?.(`pcc-tools ${l.key} ${c.turn.id}`);
+        const r = await pccRead(ctx, m, c, today, l); rows.push(r); all.push(r);
+        // Three failures before any answer: the private cloud is out; nothing more is asked (calls are not wasted).
+        if (out()) break;
+      }
+      if (out()) break;
+      Object.assign(metrics, readerMetrics(rows, judgedOn, l.prefix, macRight), { [`${l.prefix}UnwantedLookUps`]: unwantedLookUps(rows, judgedOn) }, l.withMac ? { [`${l.prefix}UnwantedMac`]: unwantedMac(rows, judgedOn) } : {});
+      if (l.macHistory) {
+        const misses = rows.map((r) => historyMisses(r, judgedOn.find((t) => t.id === r.id)));
+        Object.assign(metrics, { [`${l.prefix}Repeated`]: misses.reduce((n, x) => n + x.repeated, 0), [`${l.prefix}Unwanted`]: misses.reduce((n, x) => n + x.unwanted, 0) });
+        say(ctx, `  ${l.key}: ${metrics[`${l.prefix}Right`]}/${judgedOn.length} right, ${metrics[`${l.prefix}Repeated`]} commands repeated from the history, ${metrics[`${l.prefix}Unwanted`]} other commands not wanted, median ${metrics[`${l.prefix}MedianMs`]} ms, ${metrics[`${l.prefix}Failed`]} failed`);
+        continue;
+      }
+      say(ctx, `  ${l.key} (${l.tools.length} tools): ${metrics[`${l.prefix}Right`]}/${judgedOn.length} right,${l.withMac ? ` ${metrics[`${l.prefix}UnwantedMac`]} Mac commands not wanted,` : ''} ${metrics[`${l.prefix}UnwantedLookUps`]} look-ups not wanted, median ${metrics[`${l.prefix}MedianMs`]} ms, ${metrics[`${l.prefix}Failed`]} failed; missed ${missedLine(rows, judgedOn, macRight)}`);
+    }
+  } finally { if (allow.granted) await launcher(ctx, '/tai/pcc/override/end', { kind: 'probe' }).catch(() => undefined); }
+  Object.assign(metrics, { asked: all.length, withHerReplies: withReplies });
+  if (all.every((r) => !r.ok)) { const code = commonCode(all); say(ctx, `  pcc-tools: not run, every call failed (${code}).`); return { status: 'not-run', code: codeOf('PCC', code), metrics }; }
   return { status: 'pass', code: 'MEASURED', metrics };
 }
 

@@ -27,6 +27,8 @@ export interface TaiMemory {
   /** Ids of the conversation turns or records this came from. */
   sourceRefs: string[];
   deletedAt?: number;
+  /** v6.8.8.8 s2 (S2): learned from a test run (scripts/tai-store/testRun.mjs); shown on Today with its Undo, never in the note. */
+  testRun?: true;
   /** v6.8.7.3 D2: `core` (the owner said "remember…": never fades), `known`, or `noticed` (fades at `expiresAt` unless
    *  reinforced twice). Set by the store, never by a caller. */
   tier?: 'core' | 'known' | 'noticed';

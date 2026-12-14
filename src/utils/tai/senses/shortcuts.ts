@@ -43,6 +43,16 @@ export function shortcutsForTools(): Array<{ name: string; approval: ShortcutApp
     // v6.8.8.7 s5 (F8): "free" only when it truly runs at his word (shortcutRunsFreely); every other approval asks.
     .map(s => ({ name: s.name, approval: (shortcutRunsFreely(s.name) ? 'free' : 'ask') as ShortcutApproval })).slice(0, 40);
 }
+/** v6.8.8.8 s9A (E4): how many of his TAI shortcuts each filter of shortcutsForTools left out (in its order: no approval, gone
+ *  from the folder, switched off, one of LocAI's own reserved ones, takes a file), and how many are offered. Counts only. */
+export function shortcutFilterCounts(): { listed: number; noApproval: number; missing: number; off: number; reserved: number; takesFile: number; offered: number } {
+  const all = loadShortcutPrefs().shortcuts, out = { listed: all.length, noApproval: 0, missing: 0, off: 0, reserved: 0, takesFile: 0, offered: 0 };
+  for (const s of all) {
+    if (!s.approval) out.noApproval++; else if (s.missing) out.missing++; else if (s.enabled === false) out.off++;
+    else if (isReservedShortcut(s.name)) out.reserved++; else if (shortcutToolCard(s.name)?.input === 'file') out.takesFile++; else out.offered++;
+  }
+  return out;
+}
 /** A name that can never exist in the folder: the Gate S failure-handling check runs it to see the typed failure. */
 export const SMOKE_MISSING_SHORTCUT = 'LocAI smoke · no such shortcut';
 export const SHORTCUT_LIMITS = Object.freeze({ maxInputChars: 24000, defaultDeadlineMs: 120000, maxDeadlineMs: 300000, watchdogMs: 5000, stderrChars: 4096 });

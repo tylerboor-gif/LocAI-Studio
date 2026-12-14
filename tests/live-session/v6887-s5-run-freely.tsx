@@ -118,12 +118,12 @@ await provesAsync({ ...C, id: 'v6887.s5.f8.by_a_mac_command_and_by_the_deep_brai
   const deps = { askShortcut: ((name: string, input: string | null, c: TaiResponderContext) => askOrRunShortcut(name, input, c, { run: runner })) as never };
   const sc = (name: string, input: string | null = null): MacCommand => ({ kind: 'shortcut', name, input });
   const a = ctx(), line = await runMacCommands([sc('Read It')], a.c, 'owner-intent', deps);
-  assert.equal(line, 'Read It done.'); assert.deepEqual(ran, [{ name: 'Read It', input: null, confirmed: false }], 'it ran at once'); assert.deepEqual(a.said, ['Read It done.'], 'said once, in LocAI\'s one marked line'); assert.deepEqual(a.routes.at(-1)!.macCommand, { kind: 'shortcut', outcome: 'done', by: 'command-read' });
-  for (const name of ['Send It', 'Plain', 'Older']) { ran.length = 0; const b = ctx(), asked = await runMacCommands([sc(name, 'hi')], b.c, 'owner-intent', deps); assert.equal(asked, `Run ${name} with “hi”? Say yes, or tap Run.`, `${name} asks`); assert.deepEqual(ran, [], 'and runs nothing'); assert.deepEqual(b.routes.at(-1)!.macCommand, { kind: 'shortcut', outcome: 'asked', by: 'command-read' }); assert.equal(pendingShortcutQuestion('s1'), name, 'on its own Ask-first path'); }
+  assert.equal(line, 'Read It done.'); assert.deepEqual(ran, [{ name: 'Read It', input: null, confirmed: false }], 'it ran at once'); assert.deepEqual(a.said, ['Read It done.'], 'said once, in LocAI\'s one marked line'); assert.deepEqual(bare(a.routes.at(-1)!.macCommand), { kind: 'shortcut', outcome: 'done', by: 'command-read' });
+  for (const name of ['Send It', 'Plain', 'Older']) { ran.length = 0; const b = ctx(), asked = await runMacCommands([sc(name, 'hi')], b.c, 'owner-intent', deps); assert.equal(asked, `Run ${name} with “hi”? Say yes, or tap Run.`, `${name} asks`); assert.deepEqual(ran, [], 'and runs nothing'); assert.deepEqual(bare(b.routes.at(-1)!.macCommand), { kind: 'shortcut', outcome: 'asked', by: 'command-read' }); assert.equal(pendingShortcutQuestion('s1'), name, 'on its own Ask-first path'); }
   // a name not in his list is asked about as before (never run)
   ran.length = 0; const unknown = await runMacCommands([sc('Nothing Here')], ctx().c, 'owner-intent', deps); assert.deepEqual(ran, []); assert.ok(unknown.length > 0);
   // a free one then another command: both in order, one line
-  ran.length = 0; const c = ctx(); const both = await runMacCommands([sc('Read It'), sc('Read It', 'again')], c.c, 'owner-intent', deps); assert.equal(both, 'Read It done. Read It done.'); assert.deepEqual(ran.map(r => r.input), [null, 'again']); assert.deepEqual(c.routes.at(-1)!.macCommand, { kind: 'shortcut', outcome: 'done', by: 'command-read', then: { kind: 'shortcut', outcome: 'done' } });
+  ran.length = 0; const c = ctx(); const both = await runMacCommands([sc('Read It'), sc('Read It', 'again')], c.c, 'owner-intent', deps); assert.equal(both, 'Read It done. Read It done.'); assert.deepEqual(ran.map(r => r.input), [null, 'again']); assert.deepEqual(bare(c.routes.at(-1)!.macCommand), { kind: 'shortcut', outcome: 'done', by: 'command-read', then: { kind: 'shortcut', outcome: 'done' } });
   // the deep brain's run_shortcut: the same path
   const seat = { respond: async () => 'seat says' } as unknown as TaiResponder, call = (name: string): DeepToolCall => ({ id: 'c1', name: 'run_shortcut', arguments: JSON.stringify({ name }) });
   const mac = ((cmds: readonly MacCommand[], cx: TaiResponderContext, by: never) => runMacCommands(cmds, cx, by, deps)) as never;
@@ -161,3 +161,6 @@ await provesAsync({ ...C, id: 'v6887.s5.f8.the_panel_offers_a_third_pill_says_on
 
 setDispatchInputsForTests(null);
 finishEvidenceSuite('v6887-s5-run-freely');
+
+// v6.8.8.8 s4 (X1): the turn record now also carries `steps`; these older proofs compare the fields they always did.
+function bare(m: unknown) { const { steps: _steps, ...rest } = m as Record<string, unknown>; return rest; }

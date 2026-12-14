@@ -17,7 +17,8 @@ import { LOCAL_BRAIN_OPTIONS, loadLocalBrainPreference, saveLocalBrainPreference
 import { appleContextBasis } from '../utils/tai/appleContext';
 import { accentOfCard } from '../utils/tai/brainAccent';
 import { DEEP_BRAIN_SENTENCE } from '../utils/tai/brains/deepBrainNames';
-import { DEEP_BRAIN_OPTIONS, lastDeepNow, loadDeepBrain, saveDeepBrain, subscribeDeepBrain, subscribeDeepNow, deepBrainRevision, type DeepBrain } from '../utils/tai/brains/deepSeat';
+import { DEEP_BRAIN_OPTIONS, lastDeepNow, loadDeepBrain, loadDeepBrainChoice, saveDeepBrain, subscribeDeepBrain, subscribeDeepNow, deepBrainRevision, type DeepBrainChoice } from '../utils/tai/brains/deepSeat';
+import { cloudProReadiness, CLOUD_PRO_RECIPE } from '../utils/tai/brains/cloudPro';
 import { subscribeCloudPrefs, cloudPrefsRevision } from '../utils/tai/cloudPrefs';
 import { TaiPaidCloudSettings } from './TaiPaidCloudSettings';
 import { subscribePaidChoice, paidChoiceRevision } from '../utils/tai/brains/paidChoice';
@@ -110,14 +111,25 @@ function SectionControls({ section, values, live, startedWith, onSet, onRestore,
 /* v6.8.8.2 after Gate B (Ty, 11-25): B9 makes this the one control for Apple's private cloud (the three-way Apple Cloud
    switch is retired); B7 makes Apple on device its fallback and Qwen on demand; B6 sends pictures to it when it takes them. */
 export const DEEP_BRAIN_HELP = "Private cloud: questions that need thought, and pictures you show her, go to Apple's Private Cloud Compute (through fm serve on this Mac), which may read your Mail, Calendar, Contacts, Reminders, Notes and what TIA sees. When it is at its limit or down, Abilities › Brains & Hub says who answers instead: Cloud Pro, Qwen, or she asks you. Qwen loads only when you pick him here, choose Qwen first, or ask for Qwen. Qwen: everything stays on this Mac. Zero egress keeps everything on this Mac either way.";
-/* RESUME_AFTER_G2 G2b item 4 [T]: a segmented control (Private cloud · Qwen), not a caret menu, with its explanation under it. */
+/* RESUME_AFTER_G2 G2b item 4 [T]: a segmented control (Private cloud · Qwen), not a caret menu, with its explanation under it.
+   v6.8.8.8 s9 (Track 2, P2): Private cloud · Cloud Pro · Qwen. Cloud Pro's line says what it is and is not. When the "TAI Cloud
+   Pro" shortcut is not on this Mac (read afresh when he chooses it), choosing it says how to add it and changes nothing. */
 function DeepBrainSetting() {
   useSyncExternalStore(subscribeCloudPrefs, cloudPrefsRevision);
-  const [value, setValue] = useState<DeepBrain>(() => loadDeepBrain());
+  const [value, setValue] = useState<DeepBrainChoice>(() => loadDeepBrainChoice());
+  const [recipe, setRecipe] = useState(false);
+  const choose = async (v: DeepBrainChoice) => {
+    // Cloud Pro: his shortcuts are read afresh when he chooses it; not on this Mac, it says how to add it and saves nothing.
+    if (v === 'cloud-pro') { const r = await cloudProReadiness({ fresh: true }).catch(() => null); if (r && !r.ready && r.why === 'not-set-up') { setRecipe(true); return; } }
+    setRecipe(false); saveDeepBrain(v); setValue(loadDeepBrainChoice());
+  };
+  const line = DEEP_BRAIN_OPTIONS.find(o => o.value === 'cloud-pro')?.line;
   return <div className="taui-control" data-tai-deep-brain>
     <div className="taui-control-head"><span>Deep brain</span></div>
-    <Segmented label="Deep brain" fill columns={2} value={value} tabs={DEEP_BRAIN_OPTIONS.map(o => ({ id: o.value, label: o.label }))} onChange={v => { saveDeepBrain(v); setValue(loadDeepBrain()); }} />
+    <Segmented label="Deep brain" fill columns={DEEP_BRAIN_OPTIONS.length} value={value} tabs={DEEP_BRAIN_OPTIONS.map(o => ({ id: o.value, label: o.label }))} onChange={v => void choose(v)} />
     <p className="tai-fine taui-control-note">{DEEP_BRAIN_HELP}</p>
+    {(value === 'cloud-pro' || recipe) && line && <p className="tai-fine taui-control-note" data-tai-cloud-pro-line>{line}</p>}
+    {recipe && <p className="tai-fine taui-control-note" role="status" data-tai-cloud-pro-recipe>{`Cloud Pro isn't set up on this Mac, so nothing changed. ${CLOUD_PRO_RECIPE}`}</p>}
     <DeepNowLine />
   </div>;
 }

@@ -12,6 +12,7 @@
 // On a mismatch the rest of the answer is replaced by LocAI's own sentence built from the read (no model), and the
 // mismatch is recorded on the turn's route. Deterministic, local, model-free. Beyond year and month (calendarReplyContradicts).
 import type { CalendarEvent } from './calendar';
+import { sayDate, sayDateRange } from '../dateWords';
 
 const DAY = 86400000;
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
@@ -95,23 +96,23 @@ export function checkSentence(sentence: string, read: CalendarRead, now = new Da
     const title = norm(e.title);
     if (title.length < 3 || !ns.includes(title)) continue;
     const own = eventDay(e);
-    for (const x of dates) if (x.date && key(x.date) !== key(own)) return `it puts “${e.title}” on ${x.text}, but it is on ${own.toDateString()}`;
+    for (const x of dates) if (x.date && key(x.date) !== key(own)) return `it puts “${e.title}” on ${x.text}, but it is on ${sayDate(own, { now })}`;
     for (const m of sentence.matchAll(WEEKDAY_RE)) {
       const wd = WEEKDAYS.findIndex(w => w.startsWith(m[1].toLowerCase().slice(0, 3)));
       if (wd >= 0 && /^[A-Z]/.test(m[1]) && wd !== own.getDay()) return `it puts “${e.title}” on ${m[1]}, but it is on ${WEEKDAYS[own.getDay()][0].toUpperCase()}${WEEKDAYS[own.getDay()].slice(1)}`;
     }
-    for (const [word, d] of [['today', today], ['tomorrow', addDays(today, 1)]] as const) if (new RegExp(`\\b${word}\\b`).test(lower) && key(d) !== key(own)) return `it puts “${e.title}” ${word}, but it is on ${own.toDateString()}`;
+    for (const [word, d] of [['today', today], ['tomorrow', addDays(today, 1)]] as const) if (new RegExp(`\\b${word}\\b`).test(lower) && key(d) !== key(own)) return `it puts “${e.title}” ${word}, but it is on ${sayDate(own, { now })}`;
   }
   return null;
 }
 
 /** LocAI's own sentence(s) for the read: what the correction says instead of the model (no model involved). */
-export function readAnswerText(read: CalendarRead): string {
-  const day = (d: Date) => d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+export function readAnswerText(read: CalendarRead, now = new Date()): string {
+  const day = (d: Date) => sayDate(d, { now });   // v6.8.8.8 s7 Gate S: the one way she says a date (dateWords.ts)
   const days = daysIn(read.start, read.end);
-  const span = days.length <= 1 ? day(days[0] ?? read.start) : `${day(days[0])} to ${day(days[days.length - 1])}`;
+  const span = days.length <= 1 ? day(days[0] ?? read.start) : sayDateRange(days[0], days[days.length - 1], { now });
   if (!read.events.length) return `Here is what your calendar actually shows: nothing on ${span}.`;
-  const item = (e: CalendarEvent) => `${e.title} ${e.allDay ? `on ${day(eventDay(e))} (all day)` : `on ${day(new Date(e.start))} at ${new Date(e.start).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`}`;
+  const item = (e: CalendarEvent) => `${e.title} ${e.allDay ? `on ${day(eventDay(e))} (all day)` : `on ${sayDate(e.start, { time: true, now })}`}`;
   const list = read.events.slice(0, 8).map(item);
   return `Here is what your calendar actually shows for ${span}: ${list.join('; ')}${read.events.length > 8 ? `; and ${read.events.length - 8} more` : ''}.`;
 }
@@ -141,7 +142,7 @@ export function createCalendarReplyGuard(read: CalendarRead, emit: (text: string
     const problem = checkSentence(sentence, read, now);
     if (problem) {
       mismatch = { sentence: sentence.trim().slice(0, 200), problem };
-      const fix = (shown && !/\s$/.test(shown) ? ' ' : '') + readAnswerText(read);
+      const fix = (shown && !/\s$/.test(shown) ? ' ' : '') + readAnswerText(read, now);
       shown += fix; emit(fix); return;
     }
     shown += sentence; emit(sentence);

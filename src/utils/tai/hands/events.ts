@@ -52,6 +52,8 @@ export interface ExecutionView {
   taskId: string; actor: 'TAI'; goal: string; step: number; caption: string;
   environment: 'browser' | 'native-window'; origin: string; title: string; state: ExecutionState;
   frameId: string | null; frameAt: number | null; highlight: ExecutionBox | null; updatedAt: number;
+  /** v6.8.8.8 s10 (H7): what her hands are doing in his app, for the stage's action look (absent: no hands act). */
+  act?: 'type' | 'press';
 }
 let execution: ExecutionView | null = null;
 const executionListeners = new Set<() => void>();

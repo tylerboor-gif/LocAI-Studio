@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { graphFromTexts, buildGraph as buildGraphDirect, listFiles as listFilesDirect } from './import-graph.mjs';
-import { buildGraph, deletedImporters, executableTests, slowestRows, loadSuites, pathTokens, planQuickLane, ROOT, BUDGET_MS, scriptTests, suitesRegistrationOnly, recordSpans, changedRecordIds, namesModelId, CARRIED_WHY, LANE_DEADLINE_FLOOR_MS, laneDeadlineMs, rowsOfLaneProcess, PURE_DATA, GRID_LEFT_MS, GRID_LEFT_WHY } from './quick-lane.mjs';
+import { buildGraph, deletedImporters, executableTests, slowestRows, loadSuites, pathTokens, planQuickLane, ROOT, BUDGET_MS, scriptTests, suitesRegistrationOnly, recordSpans, changedRecordIds, namesModelId, CARRIED_WHY, LANE_DEADLINE_FLOOR_MS, laneDeadlineMs, rowsOfLaneProcess, PURE_DATA, GRID_LEFT_MS, GRID_LEFT_WHY, declarationTwin } from './quick-lane.mjs';
 
 process.chdir(ROOT);
 const suites = await loadSuites();
@@ -467,4 +467,31 @@ test('gridLeft: a non-data path named as text by a slow test still runs', () => 
   assert.ok(files(p).includes(t));
   assert.ok(!p.deferred.some(x => x.file === t));
   assert.ok(!p.notes.some(n => n.code === 'GRID_LEFT'));
+});
+
+// ── v6.8.8.8 session 10Z (Z3): a type declaration is planned as its runtime twin ──────────────────────────────────
+test('declarationTwin: x.d.mts is x.mjs and x.d.ts is x.js when present; no twin or not a declaration is null', () => {
+  const fl = new Set(['scripts/a/x.mjs', 'scripts/a/x.d.mts', 'src/y.js', 'src/y.d.ts', 'src/lonely.d.ts', 'scripts/a/lonely.d.mts', 'src/z.ts']);
+  assert.equal(declarationTwin('scripts/a/x.d.mts', fl), 'scripts/a/x.mjs');
+  assert.equal(declarationTwin('src/y.d.ts', fl), 'src/y.js');
+  assert.equal(declarationTwin('src/lonely.d.ts', fl), null);
+  assert.equal(declarationTwin('scripts/a/lonely.d.mts', fl), null);
+  assert.equal(declarationTwin('src/z.ts', fl), null);
+  assert.equal(declarationTwin('scripts/a/x.mjs', fl), null);
+  assert.equal(declarationTwin('scripts/a/x.d.mts', new Set()), null);
+});
+
+test('planQuickLane: a changed .d.mts whose .mjs twin a test imports is covered by that test, not UNCOVERED', () => {
+  const t = 'tests/twinfake/uses-twin.ts';
+  const fl = ['scripts/twinfake/x.mjs', 'scripts/twinfake/x.d.mts', 'scripts/twinfake/orphan.d.mts', t];
+  const texts = new Map([[t, "import { f } from '../../scripts/twinfake/x.mjs';\nexport {};\n"]]);
+  const fixSuites = { ALWAYS_ON_TESTS: [], MILESTONE_ONLY_TESTS: [], HELD_TESTS: [], KNOWN_FAILING: [], RETIRED_TESTS: [] };
+  const run = path => planQuickLane({ changed: [{ path }], suites: fixSuites, tests: [t], graph: graphFromTexts(fl, texts), data: { timingsMs: {}, protected: {} } });
+  const p = run('scripts/twinfake/x.d.mts');
+  assert.deepEqual(p.escalations, []); assert.equal(p.verdictCap, 'PASS_ELIGIBLE');
+  const sel = p.changeImpact.find(c => c.file === t);
+  assert.ok(sel, 'the importer of the twin is picked');
+  assert.match(sel.why, /imports scripts\/twinfake\/x\.mjs \(the runtime twin of scripts\/twinfake\/x\.d\.mts\)/);
+  // A declaration with no twin is still planned by itself and stays UNCOVERED.
+  assert.equal(run('scripts/twinfake/orphan.d.mts').verdictCap, 'UNCOVERED');
 });

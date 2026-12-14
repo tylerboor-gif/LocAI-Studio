@@ -12,7 +12,7 @@ import { conversationStartRecord } from '../floor/conversationStart';
 import { appleActivity } from './appleActivity';
 import { recentUnheardCause, takeTurnTimings, turnClose } from './turnTimings';
 import { continuityFacts } from './continuity';
-import type { TurnWait, UnheardReason } from './types';
+import type { TurnWait, UnheardReason, TurnBreakdown, TurnBreakdownWait } from './types';
 
 const TERMINAL = new Set(['heard', 'interrupted', 'cancelled', 'text-only']);
 const CORRECTION = /^\s*(no[,.!]|nope\b|that'?s (wrong|not (right|it|what))|wrong\b|i meant\b|actually,|not what i (asked|meant))/i;
@@ -47,6 +47,32 @@ export function unheardReasonFor(t: Pick<TaiAssistantTurnV1, 'delivery' | 'ended
   // Lab uses the same control and says so first.
   if (t.endedBy === 'interrupt-control') return noted ?? 'owner-stop';
   return noted ?? 'unknown';
+}
+
+/** v6.8.8.8 s8 (Gate V3): where a turn's time went, from its stages (types.ts TurnBreakdown): each wait only when both of its
+ *  moments are on record and in order; the read's command counts as the first text when the read ran one and no deep brain
+ *  was asked. Pure. */
+export const TURN_BREAKDOWN_WAITS: readonly TurnBreakdownWait[] = ['lastWordToCloseMs', 'closeToFirstTextMs', 'firstTextToPieceMs', 'pieceToSoundMs'];
+export function turnBreakdown(stages: TaiTurnRecord['stages'], route?: TaiTurnRecord['route'] | null): TurnBreakdown | null {
+  const at = [stages.speechEnd, stages.transcriptFinal, stages.brainFirstToken, stages.voiceRequest, stages.firstAudioOut];
+  const out: TurnBreakdown = {};
+  TURN_BREAKDOWN_WAITS.forEach((name, i) => {
+    const a = at[i], b = at[i + 1];
+    if (typeof a === 'number' && typeof b === 'number' && Number.isFinite(a) && Number.isFinite(b) && b >= a) out[name] = Math.round(b - a);
+  });
+  const waits = TURN_BREAKDOWN_WAITS.filter(n => out[n] != null);
+  if (!waits.length) return null;
+  out.largest = waits.reduce((m, n) => (out[n]! > out[m]! ? n : m));
+  const cf = (route as { commandFirst?: { deepAsked?: boolean; command?: string; firstEarly?: boolean; earlyInHand?: boolean; earlyWaitMs?: number; firstMs?: number } } | null | undefined)?.commandFirst;
+  out.first = cf && cf.deepAsked === false && cf.command && cf.command !== 'none' ? 'command' : 'text';
+  if (cf?.firstEarly === true) out.commandEarly = true;
+  // s9 (Y6): the read's yes or no against his turn's close.
+  if (cf) {
+    out.readInHand = cf.firstEarly === true && cf.earlyInHand === true;
+    const wait = cf.firstEarly === true ? cf.earlyWaitMs : cf.firstMs;
+    if (typeof wait === 'number' && Number.isFinite(wait) && wait >= 0) out.readWaitMs = Math.round(wait);
+  }
+  return out;
 }
 
 export interface TurnRecorderOptions {
@@ -100,6 +126,9 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
       ...(vt?.settleWaitMs != null && vt.settleWaitMs >= 0 ? [{ name: 'provisional-settle', ms: Math.round(vt.settleWaitMs), phase: 'before-reply' as const }] : [])];
     const record: TaiTurnRecord = {
       schema: 'locai-tai-turn/1', turnId: t.responseId, sessionId: s.sessionId, mode: s.mode, at: t.startedAt, fingerprintId: opts.fingerprintId?.() ?? null,
+      ...(s.replay ? { replay: true as const } : {}),   // v6.8.8.8 s2 (S1)
+      // v6.8.8.8 s8 (Gate M): the turn it answered, and its private sources by kind (sleepTeacher.mjs teacherPairs).
+      ...(user ? { askedTurnId: user.id } : {}), ...(t.restrictedSources?.length ? { restricted: [...new Set(t.restrictedSources)] } : {}),
       stages: {
         ...(lastUser?.lastPartialAt ? { speechEnd: lastUser.lastPartialAt } : {}),
         ...(user ? { transcriptFinal: Math.min(user.transcriptionReceipt?.finalAt ?? endedAtOf.get(user.id) ?? user.updatedAt, t.startedAt) } : {}),
@@ -128,6 +157,8 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
       ...(cont?.continuity ? { continuity: { ...cont.continuity } } : {}), ...(cont?.recallQuery ? { recallQuery: { ...cont.recallQuery } } : {}),
       text: { prompt: user?.text ?? '', response: t.generatedText },
     };
+    const breakdown = turnBreakdown(record.stages, record.route);   // v6.8.8.8 s8 (Gate V3)
+    if (breakdown) record.breakdown = breakdown;
     done.set(t.responseId, record); last = record;
     if (done.size > 200) done.delete(done.keys().next().value!);
     queue(record);
@@ -138,7 +169,7 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
   }
   function notesTurn(s: TaiSessionV1, u: TaiUserTurnV1): void {
     if (done.has(u.id)) return;
-    const record: TaiTurnRecord = { schema: 'locai-tai-turn/1', turnId: u.id, sessionId: s.sessionId, mode: s.mode, at: u.startedAt, fingerprintId: opts.fingerprintId?.() ?? null,
+    const record: TaiTurnRecord = { schema: 'locai-tai-turn/1', turnId: u.id, sessionId: s.sessionId, mode: s.mode, at: u.startedAt, fingerprintId: opts.fingerprintId?.() ?? null, ...(s.replay ? { replay: true as const } : {}),
       stages: { turnStart: u.startedAt, turnEnd: u.updatedAt }, route: null, answeredBy: 'none', assists: [], apple: null, qwen: null,
       outcome: { reaskedWithin30s: false, ownerCorrection: false, ownerRating: null, cancelledByBargeIn: false, delivery: 'text-only', endedBy: null }, resources: null, text: { prompt: u.text, response: '' } };
     done.set(u.id, record); queue(record);

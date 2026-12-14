@@ -939,3 +939,47 @@ for row in k3Rows {
     if let data = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) { print(text) }
 }
 
+
+// v6.8.8.8 s8 (Gate V6, cause 1), from Ty's 12-12 apple-u17 (voice log seq 495 to 537; the words here are neutral stand-ins, house
+// rule 1): a turn opened on her reply heard back ("remind", one word of hers, suppressed as echo while r9 played), r9 ended, and
+// about 6 s later he spoke cleanly. Before: the echo turn stayed open, still marked as heard over her, his words joined it, and at
+// its close the K3 rule dropped his first word as the part heard over her ("remind", droppedWords 1, a playback-part note). Now the
+// echo-only turn ends when a result's audio begins after her sound ended, and his words are a turn of their own, whole.
+// tests/live-session/v6888-s8-gate-v-voice.ts asserts the row.
+let v6Her = "Okay. I can remind you about that later today."
+func v6Grow(_ his: [String], from: Double, step: Double, finalAt: Double, start: Double) -> [TTResult] {
+    var out: [TTResult] = []
+    for i in 0..<his.count { let at = from + step * Double(i); out.append(TTResult(at: at, text: his.prefix(i + 1).joined(separator: " "), final: false, start: start, end: (at + 60) / 1000)) }
+    out.append(TTResult(at: finalAt, text: his.joined(separator: " "), final: true, start: start, end: (finalAt - 200) / 1000))
+    return out
+}
+var v6Rows: [[String: Any]] = []
+v6Rows.append(herAudio("V6a-an-echo-only-turn-ends-and-his-words-later-are-whole", summary: "Her word \"remind\" is heard back while r9 plays (suppressed as echo); r9 ends at 8_000; at 14_000 he says \"remind me to water the plants\" at his level: one final with all six words in a turn of its own; the echo-only turn ends as stale (a suppressed note, stale-echo-turn); no playback-part note; the close note says the turn began after her sound (herCheck after-her-sound, startInHerSound false).", endAt: 22_000,
+    voice: [ttBurst(14_000, 16_600, 0.03)],
+    results: [TTResult(at: 5_000, text: "remind", final: false, start: 4.6, end: 5.06)]
+        + v6Grow("remind me to water the plants".split(separator: " ").map(String.init), from: 14_400, step: 400, finalAt: 16_900, start: 14.0),
+    segs: [HerSeg(id: "apple-r9-s1", reply: "apple-r9", text: v6Her, start: 2_000, end: 8_000, final: true)]))
+for row in v6Rows {
+    if let data = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) { print(text) }
+}
+
+// v6.8.8.8 s9A (B11), from Ty's 12-13 log (u4/u5 with 15 voiced buffers, u11 with 51): a turn of hers heard over her playback is judged hers
+// and remembered (an h.heard window); after her playback ended he spoke cleanly, but the recognizer carried a STALE audio start from her
+// finished reply onto his turn, inside that window. Before: dropped her-audio-again whatever the voice. Now: sustained live voice outside her
+// playback (10 or more voiced buffers) keeps it his; with no live voice (late echo of hers) it is still dropped her-audio-again.
+// tests/live-session/v6888-s9a-b11-voice.ts asserts both rows (the words are neutral stand-ins, house rule 1).
+let b11Her = "Okay. I can remind you about that later today."
+let b11His = "remind me to water the plants".split(separator: " ").map(String.init)
+func b11Results() -> [TTResult] {
+    [TTResult(at: 5_000, text: "kind", final: false, start: 1.5, end: 5.06), TTResult(at: 5_400, text: "kine of use", final: false, start: 1.5, end: 5.46)]
+        + v6Grow(b11His, from: 30_400, step: 400, finalAt: 32_900, start: 3.0)   // stale start 3.0: inside the remembered window [1.5, 5.46]
+}
+let b11Segs = [HerSeg(id: "apple-r9-s1", reply: "apple-r9", text: b11Her, start: 2_000, end: 8_000, final: true)]
+var b11Rows: [[String: Any]] = []
+b11Rows.append(herAudio("B11a-live-speech-with-a-stale-audio-start-after-her-end-stays-his", summary: "Her reply plays 2_000 to 8_000 and a turn heard over it is judged hers and remembered; after her end (well past the grace) he says \"remind me to water the plants\" at his level for 2.6 s (about 30 voiced buffers) and the recognizer reports the turn's audio start 3.0, inside the remembered window: one final with all six words, no her-audio-again drop.", endAt: 40_000,
+    voice: [ttBurst(30_000, 32_600, 0.03)], results: b11Results(), segs: b11Segs))
+b11Rows.append(herAudio("B11b-the-same-stale-audio-start-with-no-live-voice-is-still-hers", summary: "The same results with no voiced buffer after her end (a late echo of hers): still dropped her-audio-again, no final.", endAt: 40_000,
+    voice: [], results: b11Results(), segs: b11Segs))
+for row in b11Rows {
+    if let data = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) { print(text) }
+}

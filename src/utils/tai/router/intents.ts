@@ -1,5 +1,6 @@
 // ── router/intents.ts (v6.8.5 M5) — the typed decision Apple's model makes for every turn ──
 // Shared by the router, the Apple probe, the benchmark suites and the launcher's adaptation rules.
+import type { DeepToolListName } from '../turn/tools';
 import { paidChoice } from '../brains/paidChoice';   // v6.8.8.7 s4 (M4): which deep brain the settings are read for
 import { PERSONA_RECORD } from '../personaRecord';
 /* v6.8.8 P1b (item 2): version 2. The needs_fresh_information description changed (below), so decisions and benchmark
@@ -215,37 +216,35 @@ export const DEEP_SEAT_BRAINS: readonly DeepSeatBrain[] = Object.freeze(['pcc', 
  *  (turn/deepTools.ts). Off: it answers as before, with no tools. */
 /* v6.8.8.7 s5 (L1, Ty 12-09, from his second measurement on 5b6719c2): live for the paid model (its replay under "Deep brain
    first, with tools": 26 of 28); the private cloud's stays off (19 of 28). Both values together (LIVE_TURN_ARRANGEMENT). */
-export const LIVE_DEEP_TOOLS: Readonly<Record<DeepSeatBrain, boolean>> = Object.freeze({ pcc: false, paid: true });
+/* v6.8.8.8 s3 (A0, Ty 12-10, from his replay of 12-10 on fbeeea28: 27 of 30 under "Deep brain first, short list", against
+   20 of 30 "As she is"): the private cloud's tools go live too. */
+export const LIVE_DEEP_TOOLS: Readonly<Record<DeepSeatBrain, boolean>> = Object.freeze({ pcc: true, paid: true });
 /** `split` (today): the on-device decision and turn facts read the turn, and the deep seat answers what they send it.
  *  `deep-first`: a turn none of LocAI's own rules owns goes straight to the deep seat with its tools (hybridBrain.ts), when
  *  the deep brain can answer (host.ts deepFirstReady). */
 export type TurnArrangement = 'split' | 'deep-first';
 export const TURN_ARRANGEMENTS: readonly TurnArrangement[] = Object.freeze(['split', 'deep-first']);
-/** L1: deep-first for the paid model (26 of 28); split for the private cloud (19 of 28). */
-export const LIVE_TURN_ARRANGEMENT: Readonly<Record<DeepSeatBrain, TurnArrangement>> = Object.freeze({ pcc: 'split', paid: 'deep-first' });
+/** L1: deep-first for the paid model (26 of 28). v6.8.8.8 s3 (A0, Ty 12-10): deep-first for the private cloud too (27 of 30
+ *  on the short list). The older arrangement stays measurable as the replay's "On-device decision first" pill. */
+export const LIVE_TURN_ARRANGEMENT: Readonly<Record<DeepSeatBrain, TurnArrangement>> = Object.freeze({ pcc: 'deep-first', paid: 'deep-first' });
+/* v6.8.8.8 s2 (P1): which named tool list (turn/tools.ts DEEP_TOOL_LISTS) each deep brain is handed when its tools are on.
+   v6.8.8.8 s3 (A0, Ty 12-10): the private cloud is handed the short list (the five, calculate and on_this_mac); the paid
+   model keeps the full list. */
+export const LIVE_DEEP_TOOL_LIST: Readonly<Record<DeepSeatBrain, DeepToolListName>> = Object.freeze({ pcc: 'short', paid: 'full' });
 /** Which deep brain the two settings are read for now: the paid model while its card is selected, else the private cloud. */
 export const deepSeatNow = (): DeepSeatBrain => (paidChoice() ? 'paid' : 'pcc');
 /* The conversation replay (J3) runs under an arrangement for that run only: it sets this while it runs and clears it after.
    M3: it holds for the whole run, whoever sits in the deep seat (hybridBrain.ts reads `arrangementHeld`). */
-let runArrangement: { arrangement: TurnArrangement; deepTools: boolean } | null = null;
-export function setArrangementForRun(a: { arrangement: TurnArrangement; deepTools: boolean } | null): void { runArrangement = a; }
+let runArrangement: { arrangement: TurnArrangement; deepTools: boolean; /** P1: the replay's list for that run */ toolList?: DeepToolListName } | null = null;
+export function setArrangementForRun(a: { arrangement: TurnArrangement; deepTools: boolean; toolList?: DeepToolListName } | null): void { runArrangement = a; }
 export const arrangementHeld = (): boolean => runArrangement != null;
-/* v6.8.8.7 s4 (M5): Ty's trial switch (TIA › Check-up, "Deep brain first, with tools: try it"): his own conversations run
-   deep-first with the tools, for this run of LocAI only (memory, never saved). It changes no default above. */
-let trial = false, trialRevision = 0;
-const trialListeners = new Set<() => void>();
-export function setDeepTrial(on: boolean): void { trial = on; trialRevision++; for (const f of [...trialListeners]) { try { f(); } catch { /* a reader never breaks the switch */ } } }
-export const deepTrialOn = (): boolean => trial;
-export const subscribeDeepTrial = (f: () => void) => { trialListeners.add(f); return () => { trialListeners.delete(f); }; };
-export const deepTrialRevision = () => trialRevision;
-/* v6.8.8.7 s5 (L4, Ty 12-09): the trial turns on only what is not yet live: for the paid model both settings are live
-   (L1), so it changes nothing there; it is now a trial for the private cloud only, and its line and the chip say so. */
-/** Whether his trial changes anything for this deep brain (on, and something it turns on is not yet live). */
-export const deepTrialApplies = (brain: DeepSeatBrain = deepSeatNow()): boolean => trial && (LIVE_TURN_ARRANGEMENT[brain] !== 'deep-first' || !LIVE_DEEP_TOOLS[brain]);
-/** What a turn runs under now: the replay's arrangement while one runs, else his trial where it applies, else the live
- *  setting of the deep brain in the seat. */
-export const turnArrangement = (brain: DeepSeatBrain = deepSeatNow()): TurnArrangement => runArrangement?.arrangement ?? (deepTrialApplies(brain) ? 'deep-first' : LIVE_TURN_ARRANGEMENT[brain]);
-export const deepToolsOn = (brain: DeepSeatBrain = deepSeatNow()): boolean => runArrangement?.deepTools ?? (deepTrialApplies(brain) ? true : LIVE_DEEP_TOOLS[brain]);
+/* v6.8.8.8 s7B (Gate L, L1b): his one switch for the command read lived here; v6.8.8.8 s8 (Gate R5) replaced it with one pill
+   per kind (router/commandRead.ts commandKindsNow, setCommandKind). */
+/** What a turn runs under now: the replay's arrangement while one runs, else the live setting of the deep brain in the seat. */
+export const turnArrangement = (brain: DeepSeatBrain = deepSeatNow()): TurnArrangement => runArrangement?.arrangement ?? LIVE_TURN_ARRANGEMENT[brain];
+export const deepToolsOn = (brain: DeepSeatBrain = deepSeatNow()): boolean => runArrangement?.deepTools ?? LIVE_DEEP_TOOLS[brain];
+/** P1: the named list this deep brain is handed now: the replay's for its run, else the live one. */
+export const deepToolList = (brain: DeepSeatBrain = deepSeatNow()): DeepToolListName => runArrangement?.toolList ?? LIVE_DEEP_TOOL_LIST[brain];
 /** The needs_fresh_information field in one wording. Pure. */
 export const needsFreshFieldFor = (w: NeedsFreshWording) => ({ name: 'needs_fresh_information', kind: 'boolean', description: NEEDS_FRESH_WORDINGS[w] } as const);
 export const ROUTER_SCHEMA = Object.freeze({

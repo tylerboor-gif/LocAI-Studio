@@ -5,11 +5,12 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
+import { MAX_TOOLS, MAX_TOOLS_CHARS } from '../../scripts/locai-pcc-service.mjs';
 import { proves, provesStatic, finishEvidenceSuite } from '../support/evidence';
-import { TURN_TOOLS, turnToolsNow, TOOL_ACT, TURN_TOOLS_INSTRUCTION, TURN_TOOLS_RULE, TURN_ACTS, readerMessages, actOfToolCalls, todaysAct } from '../../src/utils/tai/turn/tools';
+import { TURN_TOOLS, turnToolsNow, turnToolsFor, TOOL_ACT, TURN_TOOLS_INSTRUCTION, TURN_TOOLS_RULE, TURN_ACTS, readerMessages, actOfToolCalls, todaysAct } from '../../src/utils/tai/turn/tools';
 
 const C = { claim: undefined as never };
-const MAX_TOOLS = 12, MAX_TOOLS_CHARS = 12288;   // the launcher's own limits (scripts/locai-pcc-service.mjs; raised in s4 Gate H for her Mac commands and shortcuts), past which it drops the tools
+// the launcher's own limits (scripts/locai-pcc-service.mjs; raised in s4 Gate H, and to 13 in v6.8.8.8 s1 D3), past which it drops the tools: imported, so this stand-in refuses what the real call refuses
 
 proves({ ...C, id: 'v6887.s1.t1_the_five_tools_have_the_function_shape_and_fit_the_launchers_limits', evidence: 'production-behavior', sourceRef: 'turn/tools.ts TURN_TOOLS' }, () => {
   assert.deepEqual(TURN_TOOLS.map((t) => t.function.name), ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait'], 'five tools, in this order');
@@ -25,12 +26,12 @@ proves({ ...C, id: 'v6887.s1.t1_the_five_tools_have_the_function_shape_and_fit_t
   assert.ok(JSON.stringify(TURN_TOOLS).length <= MAX_TOOLS_CHARS, `under ${MAX_TOOLS_CHARS} characters, or the launcher drops every tool`);
   // v6.8.8.7 s4 (Gate H): her Mac commands and his shortcuts joined the five (MAC_TOOLS, shortcutTool), each mapped to the act 'command'.
   // v6.8.8.7 s5 (F4): and `answer_errand` while an errand's question waits in the conversation (the act 'errand'), never otherwise.
-  const everyList = turnToolsNow({ shortcuts: [{ name: 'Morning', approval: 'free' }], errandQuestion: 'Which day do you leave?' }), everyTool = everyList.map((t) => t.function.name);
+  const everyList = turnToolsNow({ shortcuts: [{ name: 'Morning', approval: 'free' }], errandQuestion: 'Which day do you leave?' }), everyTool = [...everyList, ...turnToolsFor('full', { screen: false }), ...turnToolsFor('short', { shortcuts: [{ name: 'Morning', approval: 'free' }], errandQuestion: 'Which day do you leave?' })].map((t) => t.function.name).filter((n, i, a) => a.indexOf(n) === i);   // v6.8.8.8 s2 (P1): the tools of both named lists (the short list's on_this_mac is in none but it)
   assert.ok(everyList.length <= MAX_TOOLS && JSON.stringify(everyList).length <= MAX_TOOLS_CHARS, 'the whole list, every tool at once, still fits the launcher\'s limits');
   assert.ok(!turnToolsNow({ shortcuts: [{ name: 'Morning', approval: 'free' }] }).some((t) => t.function.name === 'answer_errand'), 'no waiting question: no answer_errand'); assert.ok(!turnToolsNow({ errandQuestion: '   ' }).some((t) => t.function.name === 'answer_errand'), 'a blank question is none');
   for (const [tool, act] of Object.entries(TOOL_ACT)) assert.ok(everyTool.includes(tool) && (TURN_ACTS.includes(act) || act === 'command'), `${tool} is one of her tools and maps to a known act`);
   assert.deepEqual(Object.keys(TOOL_ACT).sort(), [...everyTool].sort(), 'one act for each tool she can be given');
-  assert.deepEqual(Object.entries(TOOL_ACT).filter(([, a]) => a === 'command').map(([t]) => t).sort(), ['cancel_timer', 'control_media', 'open_app', 'run_shortcut', 'set_timer', 'time_left'], 'the Mac commands, the timer\'s three and his shortcuts are the command act');
+  assert.deepEqual(Object.entries(TOOL_ACT).filter(([, a]) => a === 'command').map(([t]) => t).sort(), ['add_event', 'add_reminder', 'cancel_timer', 'control_media', 'on_this_mac', 'open_app', 'open_in_browser', 'press_in_app', 'run_shortcut', 'set_timer', 'time_left', 'type_in_app'], 'the Mac commands, type_in_app (v6.8.8.8 s9 H2), press_in_app (s10 H1), the timer\'s three, on_this_mac (v6.8.8.8 s2 P2), the browser, an event and a reminder (v6.8.8.8 s3 Gate C) and his shortcuts are the command act');
   assert.equal(Object.keys(TOOL_ACT).filter((t) => TURN_TOOLS.some((x) => x.function.name === t)).length, 5, 'one act for each of the five'); assert.equal(TOOL_ACT.answer_errand, 'errand', 'answering an errand\'s question is the errand act');
 });
 
@@ -101,11 +102,11 @@ proves({ ...C, id: 'v6887.s5.f3.no_sentence_of_the_replay_is_in_a_tool_descripti
   for (const sentence of sentences) for (const w of words) assert.ok(!w.includes(sentence), `a tool description or the rule says the replay's own sentence "${sentence}": a model given it would be told its answer`);
   for (const t of script) assert.ok(!words.some((w) => w.includes(t.text.toLowerCase())), `the whole turn "${t.text}" is not in the words either`);
   for (const re of [/remember/, /wait/, /look[ _]up/]) assert.match(TURN_TOOLS_RULE, re, `the rule names ${re}`);   // it says "look up" in words (the tool is look_up)
-  assert.match(TURN_TOOLS_RULE, /call remember/, 'remember is called for anything he asks her to keep, about anyone'); assert.match(TURN_TOOLS_RULE, /call wait and answer nothing in words/, 'wait is called, not answered in words');
+  assert.match(TURN_TOOLS_RULE, /Call remember only when he asks you to keep or remember something for later, about anyone or anything/, 'remember is called when he asks her to keep something, about anyone (v6.8.8.8 s3 A4: only then)'); assert.match(TURN_TOOLS_RULE, /never for a request about what you are doing now, and never on your own/, 'and never for a request about what she is doing, nor on her own'); assert.match(TURN_TOOLS_RULE, /call wait and answer nothing in words/, 'wait is called, not answered in words');
   assert.match(TURN_TOOLS_RULE, /call both, in his order/, 'two commands at once: both, in his order');
   assert.match(TURN_TOOLS_RULE, /Answer what you already know yourself; look up only what may have changed or what you cannot know/); assert.match(TURN_TOOLS_INSTRUCTION, /Answer what you already know yourself; look up only what may have changed or what you cannot know/, 'the paragraph says it too');
   const d = Object.fromEntries(TURN_TOOLS.map((t) => [t.function.name, t.function.description]));
-  assert.match(d.look_up!, /may have changed|cannot know/); assert.match(d.look_up!, /Not for general knowledge/); assert.match(d.remember!, /anyone or anything/); assert.match(d.remember!, /instead of only saying/); assert.match(d.wait!, /hold on, wait or give him a moment/);
+  assert.match(d.look_up!, /current or changeable facts/); assert.match(d.look_up!, /general knowledge.+directly without calling look_up/); assert.match(d.remember!, /anyone or anything/); assert.match(d.remember!, /only when .+ asks you to keep or remember it/); assert.match(d.remember!, /never on your own/); assert.match(d.remember!, /instead of only saying/); assert.match(d.wait!, /hold on, wait or give him a moment/);
 });
 
 provesStatic({ ...C, id: 'v6887.s5.f3.the_replay_script_marks_the_five_general_knowledge_turns_noLookup', sourceRef: 'scripts/probe/replay-script.json (expect.noLookup)' }, () => {

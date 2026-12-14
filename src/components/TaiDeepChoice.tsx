@@ -4,6 +4,9 @@
  * LocAI sends it nothing until its wait has passed) and "Ask Qwen" (on this Mac). Pressing one sends his question again,
  * marked with his pick (brains/deepChoice.ts); the hybrid brain hands that one message to the deep seat. They go away
  * after ten minutes, or once he picks.
+ * v6.8.8.8 session 10 (Track 2, P1; Ty 12-13): "Ask Cloud Pro" is no longer beside the composer, big or small. He asks for
+ * Cloud Pro in his own words ("Ask Cloud Pro, …", said or typed: brains/deepChoice.ts askedBrainOf), and Cloud Pro stays a
+ * choice in the Deep brain selector (TaiModelSettings.tsx). These pills show only while she has asked him who answers.
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { currentDeepOffer, deepChoiceRevision, pickDeep, subscribeDeepChoice } from '../utils/tai/brains/deepChoice';

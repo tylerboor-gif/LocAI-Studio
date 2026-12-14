@@ -364,7 +364,10 @@ final class VoiceTurnEngine {
         for h in herSounds.reversed() {
             let end = h.end ?? now ?? h.start
             if h.heard {
-                if s >= h.start - slack && s < end - slack { return "her-audio-again" }
+                // v6.8.8.8 s9A (B11): Apple's recognizer can carry a finished reply's stale audio start onto a turn he spoke
+                // after her playback ended (Ty's 12-13 log: u4/u5 with 15 voiced buffers, u11 with 51). Once her playback
+                // is over, a turn with sustained live voice outside it is his, not her audio re-reported.
+                if s >= h.start - slack && s < end - slack && !liveSpeechAfterHer() { return "her-audio-again" }
                 continue
             }
             guard s <= end + tail, e >= h.start - slack else { continue }
@@ -373,6 +376,12 @@ final class VoiceTurnEngine {
         }
         return nil
     }
+    /// v6.8.8.8 s9A (B11): voiced buffers counted while she was not playing, at which a turn holds sustained live speech
+    /// of his. Not a tunable or a calibration value: the guard of one rule (`her-audio-again`), proven by the simulation's
+    /// row B11 (live speech with a stale audio start survives; late echo with no live voice is still dropped).
+    static let liveSpeechBuffers = 10
+    /// B11: her playback is over and the turn has sustained live voice of its own, outside her playback.
+    func liveSpeechAfterHer() -> Bool { !playbackActive(at: now()) && turnVoicedOutsideHer >= VoiceTurnEngine.liveSpeechBuffers }
     /// A turn judged hers (or dropped as speech over her): later results that begin inside its audio are hers too.
     private func rememberHerAudio(text: String) {
         // A final's range is the recognised speech; a partial's end is only where the recognizer's clock was. The window
@@ -544,7 +553,7 @@ final class VoiceTurnEngine {
         // v6.8.8.4 A2: while her acknowledgment sounds, the microphone hears her: nothing of it is his voice or his level.
         if ackSounding(at: t) && !playbackActive(at: t) { noteLevel(rms, at: t, voiced: false); return }
         let voicedNow = playbackActive(at: t) ? rms > currentThreshold() : rms > noiseFloor * 2
-        if voicedNow { lastVoicedAt = t; turnVoicedBuffers += 1 }
+        if voicedNow { lastVoicedAt = t; turnVoicedBuffers += 1; if !playbackActive(at: t) { turnVoicedOutsideHer += 1 } }
         // K3: live voice at his level after her playback ended, in a turn that began over her (see turnVoicedAfterPlaybackMs).
         if turnDuringPlayback && !turnBargeConfirmed && !playbackActive(at: t) && rms > hisLevelAfterPlayback() {
             turnVoicedAfterPlaybackMs += durationMs ?? VoiceTurnEngine.referenceBufferMs
@@ -749,6 +758,8 @@ final class VoiceTurnEngine {
     private var turnContinues = false
     /// v6.8.8.4 A2: buffers of this turn at the voiced level (0 = a quiet microphone: the close keeps the timer alone).
     private var turnVoicedBuffers = 0
+    /// B11: the turn's voiced buffers while she was not playing.
+    private var turnVoicedOutsideHer = 0
     /// v6.8.8.4 A6 (item 6): the level of every buffer handed to the recognizer while this turn was open (mean and peak,
     /// per mille of RMS; numbers only, no audio): the baseline a trial of another recognizer is measured against.
     private var turnAsrSum: Float = 0, turnAsrN = 0, turnAsrPeak: Float = 0
@@ -816,6 +827,46 @@ final class VoiceTurnEngine {
         if lastClosed?.turnId == id { lastClosed?.responseStarted = true }
     }
 
+    /// v6.8.8.8 s8 (Gate V6, cause 1): a turn opened over her playback that has heard nothing of his (every result so far was
+    /// her words heard back: the echo branch arms no close timer, so such a turn stays open) is stale once her playback is
+    /// over and a result arrives whose audio starts after her last sentence's sound ended (its end plus herSoundTailMs): that
+    /// result is new speech, not her words re-reported. With no audio range or no measured end of her sound: never (as before,
+    /// so her late words re-reported inside her sound are still caught as echo by the open turn). Pure.
+    static func echoTurnStale(duringPlayback: Bool, heardHis: Bool, playbackNow: Bool, resultStart: Double?, herEnd: Double?) -> Bool {
+        guard duringPlayback, !heardHis, !playbackNow, let s = resultStart, let end = herEnd else { return false }
+        return s > end + herSoundTailMs / 1000
+    }
+
+    /// v6.8.8.8 s8 (Gate V6, cause 3): whether this turn's first audio could be her sound: it began while she played, or its
+    /// audio starts inside one of her sentences (the same windows `fromHer` uses: her sound's end plus herSoundTailMs, the
+    /// clocks' slack at its start). False only when LocAI Voice knows the turn began after her sound: then words at its
+    /// front that are also her words are his own (he repeated her, as "Add CTA luncheon to" after her "I couldn't add
+    /// CTA luncheon to your calendar"), and the page must not cut them as her echo. Sent with the final as startInHerSound.
+    func startInHerSound() -> Bool {
+        if turnBeganInPlayback || turnDuringPlayback { return true }
+        guard let s = turnAudioStart else { return true }   // no range: LocAI Voice cannot say, so the page judges as before
+        let tail = VoiceTurnEngine.herSoundTailMs / 1000, slack = VoiceTurnEngine.audioClockSlackMs / 1000, now = audioClock()
+        return herSounds.contains { h in s >= h.start - slack && s <= (h.end ?? now ?? h.start) + tail }
+    }
+
+    /// v6.8.8.8 s8 (Gate V6, cause 2; diagnostic only, no behaviour): why `fromHer` did not call a turn hers, as one code for
+    /// the close note, so the next voice log names which of its conditions let her late words through (Ty's 12-12 apple-u18:
+    /// her closing words flushed 2.5 s after r10 ended, closed as his with voiced false). Codes only.
+    func herCheck() -> String {
+        if turnDuringPlayback { return "heard-over-her" }
+        if turnBargeConfirmed { return "barge-confirmed" }
+        if turnContinues { return "continues" }
+        if turnRevision != 0 { return "revision" }
+        guard let s = turnAudioStart, let e = turnAudioEnd else { return "no-audio-range" }
+        let mine = herSounds.filter { !$0.heard }
+        if mine.isEmpty { return "no-her-sound" }
+        let tail = VoiceTurnEngine.herSoundTailMs / 1000, slack = VoiceTurnEngine.audioClockSlackMs / 1000, now = audioClock()
+        let over = mine.filter { h in s <= (h.end ?? now ?? h.start) + tail && e >= h.start - slack }
+        if over.isEmpty { return s > (mine.last.map { $0.end ?? now ?? $0.start } ?? s) ? "after-her-sound" : "before-her-sound" }
+        if turnVoicedBuffers == 0 { return "her-sound-unvoiced" }
+        return over.contains { s >= $0.start - slack } ? "voiced-not-her-last-words" : "voiced-began-before-her"
+    }
+
     func newTurn() {
         turnLevelSum = 0; turnLevelN = 0
         turnSeq += 1; turnId = "apple-u\(turnSeq)"; finalized = ""; volatile = ""; turnHeard = false
@@ -823,7 +874,7 @@ final class VoiceTurnEngine {
         turnPlaybackWordCount = 0; turnVoicedAfterPlaybackMs = 0; turnYielded = false
         turnAudioStart = nil; turnRevision = 0; turnResponseStarted = false; turnBeganInPlayback = false
         carriedPrefix = []
-        turnContinues = false; turnVoicedBuffers = 0; closeFallback = nil; closeWaitSince = nil
+        turnContinues = false; turnVoicedBuffers = 0; turnVoicedOutsideHer = 0; closeFallback = nil; closeWaitSince = nil
         turnAsrSum = 0; turnAsrN = 0; turnAsrPeak = 0; turnFinalAudioEnd = nil
         if let a = scoreAsk { a.timer.cancel(); scoreAsk = nil }   // Gate C1: an ask or a hold never outlives its turn
         holding = false; turnSmart = [:]
@@ -834,6 +885,18 @@ final class VoiceTurnEngine {
         let t = now()
         note("result", ["final": isFinal, "chars": text.count, "audioStartMs": msOf(audioStart), "audioEndMs": msOf(audioEnd), "voiced": inputVoiced(at: t)])
         if absorbLateResult(text: text, isFinal: isFinal, audioStart: audioStart, audioEnd: audioEnd, at: t) { return }
+        /* v6.8.8.8 s8 (Gate V6, cause 1; Ty's 12-12 apple-u17, voice log seq 495 to 537). u17 opened on r9's playback heard back
+           (seq 495, suppressed as echo) and stayed open after r9 ended, still marked as heard over her (turnDuringPlayback,
+           turnPlaybackText, turnPlaybackWordCount from the echo). His clean words 6 s later joined it, and at its close the K3
+           rule (hisPartAfterPlayback) took his first word for the part heard over her (seq 536, playback-part, "Remind",
+           droppedWords 1). Such a turn ends when a result arrives whose audio begins after her sound ended: his words start a
+           turn of their own. Nothing of the stale turn was ever shown (echo results send no partial). No timing changed. */
+        if VoiceTurnEngine.echoTurnStale(duringPlayback: turnDuringPlayback, heardHis: turnHeard, playbackNow: playbackActive(at: t), resultStart: audioStart,
+                                         herEnd: herSounds.last(where: { !$0.heard && $0.end != nil })?.end) {
+            bump("staleEchoTurnsEnded")
+            note("suppressed", ["turnId": turnId, "reason": "stale-echo-turn", "chars": cumulative().count])
+            newTurn()
+        }
         let text = withoutCarried(text)
         if finalized.isEmpty && volatile.isEmpty && !turnHeard && turnRevision == 0 { turnBeganInPlayback = playbackActive(at: t) }
         lastResultAt = t
@@ -1141,7 +1204,7 @@ final class VoiceTurnEngine {
         if !turnDuringPlayback, let rule = fromHer(text: text) {
             bump("herTurnsDropped.\(rule)")
             rememberHerAudio(text: text)
-            note("suppressed", ["turnId": turnId, "reason": rule, "chars": text.count, "voicedBuffers": turnVoicedBuffers].merging(asrLevelFields()) { a, _ in a })
+            note("suppressed", ["turnId": turnId, "reason": rule, "chars": text.count, "voicedBuffers": turnVoicedBuffers, "voicedOutsideHer": turnVoicedOutsideHer].merging(asrLevelFields()) { a, _ in a })
             emit("echoSuppressed", ["turnId": turnId, "chars": text.count, "reason": rule])
             newTurn(); return
         }
@@ -1150,6 +1213,8 @@ final class VoiceTurnEngine {
                                      "timing": timingFacts(closedOn: provisional ? "provisional" : "final")]
         if let s = turnAudioStart, let e = turnAudioEnd { fields["audioMs"] = [Int(s * 1000), Int(e * 1000)] }
         if let a = afterPlayback { fields["afterHerPlayback"] = a }   // K3: what was dropped as hers, and the voice after
+        let herStart = startInHerSound(), checked = herCheck()   // v6.8.8.8 s8 (V6 causes 3 and 2)
+        fields["startInHerSound"] = herStart
         let smart = smartFacts()
         fields["smartTurn"] = smart   // Gate C1: scored or not, the score, held or not, how the hold ended
         let voicedAtClose = inputVoiced(at: now())
@@ -1158,6 +1223,7 @@ final class VoiceTurnEngine {
         var closeNote: [String: Any] = ["turnId": turnId, "provisional": provisional, "revision": turnRevision, "chars": text.count,
                                         "audioStartMs": msOf(turnAudioStart), "audioEndMs": msOf(turnAudioEnd), "voiced": voicedAtClose]
         if let f = closeFallback { closeNote["fallback"] = f }
+        closeNote["herCheck"] = checked; closeNote["startInHerSound"] = herStart
         closeNote.merge(smart) { a, _ in a }
         closeNote.merge(asrLevelFields()) { a, _ in a }
         note("close", closeNote)
@@ -1242,6 +1308,8 @@ final class VoiceTurnEngine {
     }
     /// v6.8.8.6 session 6B (C6): the capture's start timing (InputChoice.swift CaptureDiag.timing; numbers only).
     func noteCaptureTiming(_ timing: [String: Any]) { note("captureTiming", timing) }
+    /// v6.8.8.8 s8 (Gate V5): how many expected words this capture's recognizer was given, per source (counts and codes only).
+    func noteVocabulary(_ facts: [String: Any]) { note("vocabulary", facts) }
     private func msOf(_ seconds: Double?) -> Any { if let s = seconds { return Int((s * 1000).rounded()) } else { return NSNull() } }
     /// The input level's bucket, logged when it changes (at most every 400 ms) so a stall can be read against the
     /// sound that was there. `voiced` is the close rule's own reading (A2).
