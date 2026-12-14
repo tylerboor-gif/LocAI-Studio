@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import ts from 'typescript';
 import { runsCiHygieneProblem } from './check-no-artifacts.mjs';
+import { resumeProbeProblems } from './probe/resume-commands.mjs';
 const BASE = '9b9152cf9db157c0ece2f2b65c2d00f630976d09';
 const read = p => readFileSync(p, 'utf8');
 /* v6.8.8.6 session 1 close (Ty, 12-05): the commit meant to run the CI Mac (fb296759) said GitHub's skip marker in its
@@ -203,6 +204,8 @@ export async function runPreflight({ native = false, collectNative = false } = {
     for (const c of current.claims) if (!declared.includes(c)) inherited.push({ path, claim: c, status: 'INHERITED_UNRESOLVED_REGISTRY_BINDING', source: BASE });
   }
   for (const path of baseline.additional_script_tests.map(x => x.path)) if (!existsSync(path)) problems.push('missing script test ' + path);
+  // v6.8.8.9 s1 Gate 0.4: every probe command RESUME.md gives Ty names a real stage and real steps of it.
+  for (const p of resumeProbeProblems()) problems.push('RESUME.md probe command: ' + p);
   if (problems.length) throw new Error('PREFLIGHT_METADATA:\n' + problems.join('\n'));
   const nativeRows = [];
   if (native) {
