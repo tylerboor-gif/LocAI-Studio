@@ -117,7 +117,8 @@ test('the probe list: withCalls must be true or false; the replay-1 steps that s
   const { list } = loadProbeList(KIT_ROOT);
   assert.deepEqual(probeListProblems(list), []);
   const withCalls = Object.entries(list.probes).filter(([, d]) => d.withCalls === true).map(([id]) => id);
-  for (const id of ['replay-today', 'replay-pcc', 'replay-qwen']) assert.ok(withCalls.includes(id), id);
+  for (const id of ['replay-today', 'replay-pcc']) assert.ok(withCalls.includes(id), id);   // v6.8.8.9 s1 Gate D: replay-qwen makes no private-cloud call, so it is not behind --with-calls
+  assert.equal(withCalls.includes('replay-qwen'), false, 'replay-qwen asks no private-cloud call');
   assert.ok(withCalls.some(id => id.startsWith('replay-lane-')), 'the replay lanes');
   assert.ok(Object.entries(list.probes).filter(([, d]) => d.setup === true).every(([id]) => !withCalls.includes(id)), 'a set-up step is never asked for');
 });

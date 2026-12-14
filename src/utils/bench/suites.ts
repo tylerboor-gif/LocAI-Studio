@@ -638,6 +638,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6889-s1-gate-c-ui.tsx',
   // v6.8.8.9 s1 Gate E: the command read is bounded at 6,000 ms, open and respond together; no call at the bound gives no command and says so (trace.bound, readBound on the route)
   'tests/live-session/v6889-s1-gate-e.ts',
+  // v6.8.8.9 s1 Gate V: a Pocket sentence is cut at 2.0 s + characters / 11 per second (faded, stop set, lengthGuard counted and in the calibration report); double quote marks are not spoken
+  'tests/live-session/v6889-s1-gate-v.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

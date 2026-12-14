@@ -309,7 +309,7 @@ test('the steps are in stage replay-1: replay-commands, replay-commands-held and
   const gone = ['simple-required', 'simple-batch', 'simple-required-batch', 'confirm', 'confirm-required', 'confirm-batch', 'confirm-required-batch'].flatMap((g) => [g, `held-${g}`]);
   for (const g of gone) { assert.ok(!(`replay-commands-${g}` in list.probes) && !stage.includes(`replay-commands-${g}`), `${g} is gone`); assert.ok(!existsSync(join(root, 'scripts', 'probe', 'probes', `replay-commands-${g}.mjs`)), `${g}'s file is gone`); }
   assert.deepEqual(readdirSync(join(root, 'scripts', 'probe', 'probes')).filter((n) => n.startsWith('replay-commands')).sort(), ['replay-commands-held.mjs', 'replay-commands-lib.mjs', 'replay-commands-verdict.mjs', 'replay-commands.mjs'], 'the step files and the lib, no more');
-  for (const id of ['replay-today', 'replay-pcc', 'replay-qwen']) assert.equal(list.probes[id].withCalls, true, `${id} still needs --with-calls`);
+  for (const id of ['replay-today', 'replay-pcc']) assert.equal(list.probes[id].withCalls, true, `${id} still needs --with-calls`);   // v6.8.8.9 s1 Gate D: replay-qwen makes no private-cloud call (withCalls false, scripts/probe/replay-qwen.test.mjs)
   assert.deepEqual(probeListProblems(list), [], 'the real list passes the kit\'s checks'); assert.equal(new Set(steps.map((id) => list.probes[id].module)).size, steps.length, 'a module each');
   assert.deepEqual(Object.keys(list.probes).filter((id) => id.startsWith('replay-commands')).sort(), [...steps].sort(), 'no other replay-commands step');
 });

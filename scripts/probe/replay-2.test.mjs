@@ -125,7 +125,8 @@ test('the probe list: replay-baseline in stage replay-1 spends no call; the othe
   assert.ok(list.stages['replay-1'].includes('replay-baseline'));
   assert.ok(list.stages['replay-1'].indexOf('replay-baseline') > list.stages['replay-1'].indexOf('replay'));
   assert.notEqual(list.probes['replay-baseline'].withCalls, true);
-  for (const id of ['replay-today', 'replay-pcc', 'replay-qwen']) assert.equal(list.probes[id].withCalls, true, id);
+  for (const id of ['replay-today', 'replay-pcc']) assert.equal(list.probes[id].withCalls, true, id);   // v6.8.8.9 s1 Gate D: replay-qwen makes no private-cloud call (withCalls false)
+  assert.notEqual(list.probes['replay-qwen'].withCalls, true);
   const lanes = Object.keys(list.probes).filter((k) => k.startsWith('replay-lane'));
   assert.ok(lanes.length > 0);
   for (const id of lanes) assert.equal(list.probes[id].withCalls, true, id);
