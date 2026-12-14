@@ -135,7 +135,7 @@ export function TaiCapabilitiesView({ minutes, group = 'all', below }: { minutes
       if (next && findFiles) { openSheet(); return; }   // On only once a folder is chosen
       void setStanding(c, ledger, next);
     };
-    const control = k || saveFolder
+    const control = k || saveFolder || docs   // v6.8.8.9 s3: her documents' folders have their switch too
       ? <>{findFiles && on && <Button size="sm" variant="quiet" onClick={openSheet} data-tai-folders-change>{saveFolder ? 'Change folder' : 'Change folders'}</Button>}
           <Toggle className="tai-capability-switch" label={`${c.title} on or off`} checked={on} disabled={pending === c.id} onChange={onChange} showState={false} /></>
       : <span className="tai-chip is-passive" title="LocAI needs this one; it has no switch">Always on</span>;
