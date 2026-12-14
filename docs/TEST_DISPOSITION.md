@@ -1345,6 +1345,16 @@ Rule 19: `settingsAtStart` gains `qwenTools`, the replay's f2 and h1 gain checks
 
 ## v6.8.8.9 session 3 (Gate A: her slow turns, by their three causes; Gate D2: the draft she keeps)
 
+Gate D3:
+
+| Test | Disposition | Note |
+|---|---|---|
+| `tests/live-session/v6889-s3-gate-d3.ts` | Keep (new) | D3 at the engine's seam: an edit by the private cloud, the paid brain (with "your documents" on) and the local seat (body carries the `document` tool and the parts block; LocAI posts the edit for the document in play, never her path; route `document`; the answer after is told `documentDoneLine`, and LocAI's line is the reply when she says nothing); no `document` tool on a turn with no document, bodies as at cbd2ad51; paid switch off sends the withheld line and no text; `shelfMatch`. |
+| `tests/live-session/v6887-s1-turn-tools.ts` | Rewrite (two assertions), rule 19 | `TOOL_ACT` now holds `document` (act `command`); the tool list it is checked against includes `DOCUMENT_TOOL`. |
+| `tests/live-session/v6887-s3-paid-sight.ts` | Rewrite (two assertions), rule 19 | `PAID_SEEABLE` is the twelve plus `documents`; the count is read from the code. |
+| `tests/live-session/v6888-s10-gate-s.ts` | Rewrite (three assertions), rule 19 | The card's "0 of N on", "5 of N on" and its switch count read N from `PAID_SEEABLE`. |
+| `tests/mounted-ui/v6887-s3-paid-sight-ui.tsx` | Rewrite (three assertions), rule 19 | The source list and "0 of N", "4 of N on" are read from `PAID_SEEABLE`. |
+
 Gate D2:
 
 | Test | Disposition | Note |

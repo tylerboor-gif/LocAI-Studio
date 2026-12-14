@@ -90,10 +90,10 @@ try {
       const brains = q('[data-tai-paid-sight-card]')!;
       assert.match(brains.textContent ?? '', /What the paid brain may see/);
       assert.deepEqual([...brains.querySelectorAll('[data-tai-paid-sight]')].map(e => e.getAttribute('data-tai-paid-sight')), sourceOrder, 'one row per source, in the source list\'s order');
-      assert.deepEqual([...sourceOrder].sort(), ['calendar', 'contacts', 'desk', 'errand', 'hands', 'look', 'mail', 'memory', 'notes', 'reminders', 'shelf', 'spotlight'], 'twelve sources');
+      assert.deepEqual([...sourceOrder].sort(), PAID_SEEABLE.map(x => x.source).sort(), 'every source the code lists, once'); assert.ok(sourceOrder.length >= 13 && sourceOrder.includes('documents' as never), 'the twelve of v6.8.8.7 and, from v6.8.8.9 s3 D3, documents');
       assert.ok(sourceOrder.every(s => PAID(s)!.getAttribute('data-on') === 'off' && paidSwitch(s)!.getAttribute('aria-checked') === 'false'), 'all off');
       assert.ok(brains.querySelector('[data-tai-paid-sight-all]') || q('[data-tai-paid-sight-all]'), 'one control for every source');
-      assert.match(brains.querySelector('[data-state]')?.textContent ?? '', /^0 of 12 on$/, 'the card says how many are on');
+      assert.match(brains.querySelector('[data-state]')?.textContent ?? '', new RegExp(`^0 of ${PAID_SEEABLE.length} on$`), 'the card says how many are on');
       // each source's own card: only a tag, no toggle
       for (const [source, cap] of CARDS) {
         const card = q(`[data-tai-capability="${cap}"]`); assert.ok(card, `${cap} has a card`);
@@ -122,7 +122,7 @@ try {
       await click(paidSwitch('shelf')); await click(paidSwitch('mail')); await click(paidSwitch('memory'));
       assert.deepEqual(loadPaidSight(), { calendar: true, shelf: true, mail: true, memory: true });
       assert.ok(qa('[data-tai-paid-sight-tag="mail"]').every(t => t.textContent === 'Paid brain: on'), 'every Mail account\'s tag follows');
-      assert.match(q('[data-tai-paid-sight-card] [data-state]')?.textContent ?? '', /^4 of 12 on$/);
+      assert.match(q('[data-tai-paid-sight-card] [data-state]')?.textContent ?? '', new RegExp(`^4 of ${PAID_SEEABLE.length} on$`));
       // the tag leads to the card
       takePaidSightRequest(); await click(tag('notes')); assert.equal(takePaidSightRequest(), true, 'pressing a tag asks for the card'); assert.equal(takePaidSightRequest(), false, 'once');
     } finally { await unmount(); }
