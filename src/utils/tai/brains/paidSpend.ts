@@ -26,11 +26,14 @@ const storageRows = (): PaidSpendRow[] => {
   try { const v = JSON.parse(globalThis.localStorage?.getItem(PAID_SPEND_KEY) ?? '[]'); return Array.isArray(v) ? v.filter(r => r && typeof r.at === 'number' && typeof r.model === 'string') : []; } catch { return []; }
 };
 const movedHere = (): boolean => { try { return globalThis.localStorage?.getItem(PAID_SPEND_MOVED_KEY) === '1'; } catch { return false; } };
+/* v6.8.8.9 s2 (CI run 49383959701, tai-composer.tsx: a rehearsal session made a fetch): reading the rows sends nothing. The
+   launcher is read where use is shown (PrivateCloudUse, the chip: `syncPaidSpend`) and when a paid row is written. */
 function readRows(): PaidSpendRow[] {
   if (launcherRows) return [...launcherRows, ...pending];
-  if (!syncing && Date.now() - lastTry > PAID_SYNC_RETRY_MS && typeof (syncFetch ?? globalThis.fetch) === 'function') void syncPaidSpend();
   return [...(memoryRows ?? storageRows()), ...pending];
 }
+/** Read the launcher's rows unless it was read in the last PAID_SYNC_RETRY_MS (where use is shown). */
+export function refreshPaidSpend(): void { if (!syncing && Date.now() - lastTry > PAID_SYNC_RETRY_MS) void syncPaidSpend(); }
 const fromLauncher = (r: Record<string, unknown>): PaidSpendRow => ({ at: Number(r.at), run: typeof r.run === 'string' ? r.run : '', conversation: typeof r.conversation === 'string' ? r.conversation : null, model: String(r.model),
   usd: typeof r.usd === 'number' && Number.isFinite(r.usd) ? r.usd : null, what: r.what === 'query' || r.what === 'lesson' ? r.what : 'answer' });
 /** F1: read the launcher's rows (moving the browser's there first, once). True when the launcher answered. */

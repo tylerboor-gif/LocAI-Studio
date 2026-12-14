@@ -4,10 +4,10 @@
 // refused, a day is a button), today's numbers first, then a row per day and a row per conversation today in popovers,
 // each by route (private cloud, Cloud Pro) and by what the calls were for (conversation, sleep, check-ups and probes, run
 // anyway, proving its window), and an export (counts only; Ty's own download). Read once when shown; reading sends nothing.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Button, ButtonRow, DetailPill, HueLegend, StackedBars, Stat, StatStrip, Surface, SurfaceHead } from './ui';
 import { readPccUse, useCsv, USE_KINDS, type AccountRoute, type PccUse, type UseCounts, type UseRow } from '../utils/tai/brains/pccAccount';
-import { paidSpendRows, paidDayOf, paidUseWords, spendOf, usdWords, type PaidSpendRow } from '../utils/tai/brains/paidSpend';
+import { paidSpendRows, paidDayOf, paidUseWords, spendOf, usdWords, refreshPaidSpend, subscribePaidSpend, paidSpendRevision, type PaidSpendRow } from '../utils/tai/brains/paidSpend';
 import { paidModelOf, paidName } from '../utils/tai/brains/paidChoice';
 import { readPccAccount, type PccAccount } from '../utils/tai/brains/pccAccount';
 import { readBrainUse, brainUseRows, brainUseLine, type BrainUse } from '../utils/tai/brains/brainUse';   // v6.8.8.9 s2 (F3)
@@ -52,7 +52,10 @@ export function BrainUseList({ readAccount = readPccAccount, readUse = readBrain
 }
 
 export function PrivateCloudUse({ read = readPccUse, paidRows = paidSpendRows, readAccount, readUse }: { read?: typeof readPccUse; paidRows?: () => PaidSpendRow[]; /** F3 */ readAccount?: () => Promise<PccAccount | null>; readUse?: () => Promise<BrainUse | null> }) {
-  const paid = useMemo(() => paidRows(), [paidRows]);
+  // F1: the paid rows are the launcher's; read them when this is shown, and again when they change.
+  const paidRev = useSyncExternalStore(subscribePaidSpend, paidSpendRevision, paidSpendRevision);
+  useEffect(() => { refreshPaidSpend(); }, []);
+  const paid = useMemo(() => paidRows(), [paidRows, paidRev]);
   const paidOnDay = (day: string) => paid.filter(r => paidDayOf(r.at) === day);
   const [use, setUse] = useState<PccUse | null | 'reading'>('reading');
   const [picked, setPicked] = useState<string | null>(null);

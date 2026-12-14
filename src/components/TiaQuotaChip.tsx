@@ -11,6 +11,7 @@ import { PROVIDER_GLYPH } from '../providerTints';
 import { cloudProOnChip, cloudProChipWords } from '../utils/tai/brains/cloudPro';
 import { loadDeepBrainChoice, subscribeDeepBrain, deepBrainRevision } from '../utils/tai/brains/deepSeat';
 import { readBrainUse, brainUseRows, brainUseLine, type BrainUse } from '../utils/tai/brains/brainUse';   // v6.8.8.9 s2 (F3)
+import { refreshPaidSpend } from '../utils/tai/brains/paidSpend';   // F1: the launcher's paid rows, read where use is shown
 import { DEFAULT_LOCAL_MODEL } from '../utils/tai/localModels';
 
 export function TiaQuotaChip() {
@@ -19,7 +20,7 @@ export function TiaQuotaChip() {
   const [use, setUse] = useState<BrainUse | null>(null);   // F3: every brain's line in the chip's hover
   useEffect(() => {
     let live = true;
-    const read = () => { void readPccAccount().then(a => { if (live) setAccount(a); }); void readBrainUse().then(u => { if (live) setUse(u); }); };
+    const read = () => { void readPccAccount().then(a => { if (live) setAccount(a); }); void readBrainUse().then(u => { if (live) setUse(u); }); refreshPaidSpend(); };
     read();
     // The limit's wait ends on its own clock: read again each minute so "at its limit" does not outlive it.
     const t = setInterval(read, 60_000);
