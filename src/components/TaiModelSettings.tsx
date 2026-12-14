@@ -46,7 +46,7 @@ export function TaiModelSettings({ mode, live, startedWith }: { mode: TaiSession
   };
   /* v6.8.8.6 Gate R (Ty, 12-05: "no strays, no orphaned text"): the section has its own heading, and the model's facts
      line is the description under it, not a paragraph floating above the controls. */
-  return <section className="taui-model-settings" data-tai-model-settings={card.id} data-provider={card.id === 'paid-apple' ? accentOfCard('paid-apple') : card.id === 'xai-realtime' ? 'xai' : card.id.startsWith('gemini') ? 'gemini' : card.id === 'qwen-apple' ? 'hybrid' : card.id === 'qwen' ? 'qwen' : 'apple'} aria-label={`${card.title} settings`}>
+  return <section className="taui-model-settings" data-tai-model-settings={card.id} data-provider={accentOfCard(card.id) /* v6.8.8.9 s2 (E4): the brain in the seat's tint */} aria-label={`${card.title} settings`}>
     <h4 className="taui-open-head" id={`tai-params-${card.id}`}>{card.title} · parameters</h4>
     <p className="tai-fine taui-model-facts"><strong>{card.residency}</strong> · {card.egress} · {card.model}. {card.note}</p>
     {/* v6.8.8.7 s4 (P1): the paid model's own settings first, under the list only while its card is selected. */}

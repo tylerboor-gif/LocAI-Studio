@@ -91,7 +91,7 @@ import { openShortcut } from '../utils/tai/senses/shortcuts';
 import { pendingShortcutQuestion } from '../utils/tai/ownerShortcuts';
 import { TaiModelSettings, TaiBrainSettings, TaiModelTools } from './TaiModelSettings';
 import { TaiShortcutsPanel } from './TaiShortcutsPanel';
-import { loadDeepBrain, subscribeDeepBrain, deepBrainRevision } from '../utils/tai/brains/deepSeat';
+import { loadDeepBrain, subscribeDeepBrain, deepBrainRevision, retireQwenCard } from '../utils/tai/brains/deepSeat';
 import { MODEL_CARDS, modelCardFor, cardForMode, cardVoiceLine, configId, modelConfigValues, subscribeModelConfig, modelConfigVersion, type TaiConfigValues } from '../utils/tai/modelConfig';
 import { createTaiController, TRANSPORT_ORDER, TRANSPORT_LABEL } from '../utils/tai/host';
 import { testLabObserver } from '../utils/tai/testLabBridge';
@@ -156,7 +156,7 @@ import { ScribeStrip, ScribeStatusRow, MinutesCards, MinutesViewer, TaiMinutesSe
 
 /** v6.8.5.2 (#69) — the curated model cards as plain data for TAI's conversation view. Provider accents stay in the rail. */
 const CARD_MODES: Record<string, TaiModelCardView['modes']> = {
-  'apple-intelligence': [{ mode: 'apple-intelligence', label: 'Her voice' }], qwen: [{ mode: 'qwen-local', label: 'Spoken' }, { mode: 'qwen-text', label: 'Text only' }],
+  'apple-intelligence': [{ mode: 'apple-intelligence', label: 'Her voice' }],   // v6.8.8.9 s2 (E2): the Qwen card is retired
   'qwen-apple': [{ mode: 'qwen-apple', label: 'Her voice' }], 'paid-apple': [{ mode: 'qwen-apple', label: 'Her voice' }], macgpt: [{ mode: 'macgpt', label: 'Her voice' }], 'xai-realtime': [{ mode: 'xai-realtime', label: 'Grok voice' }],
   'gemini-live-free': [{ mode: 'gemini-live-free', label: 'Gemini voice' }], 'gemini-live-paid': [{ mode: 'gemini-live-paid', label: 'Gemini voice' }],
 };
@@ -284,7 +284,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     return () => { dead = true; clearTimeout(timer); };
   }, []);
 
-  const [preferredMode, setPreferredMode] = useState(loadTaiTransportPreference);
+  const [preferredMode, setPreferredMode] = useState(() => { retireQwenCard(); return loadTaiTransportPreference(); });   // v6.8.8.9 s2 (E2)
   useEffect(() => {
     if (['apple-local', 'qwen-local', 'qwen-apple', 'apple-intelligence', 'macgpt'].includes(preferredMode)) loadVoices(preferredMode);
   }, [preferredMode, loadVoices]);

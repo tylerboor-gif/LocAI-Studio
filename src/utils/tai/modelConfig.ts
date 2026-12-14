@@ -18,7 +18,8 @@ import type { TaiSessionMode, TaiConfigReceiptV1 } from './sessionProtocol';
 export const MODEL_CONFIG_SCHEMA = 'locai.tai.modelConfig/1';
 const STORAGE_KEY = 'locai.tai.modelConfig.v1';
 
-export type TaiModelCardId = 'apple-intelligence' | 'qwen' | 'qwen-apple' | /** v6.8.8.7 s4 (P1) */ 'paid-apple' | 'macgpt' | 'xai-realtime' | 'gemini-live-free' | 'gemini-live-paid';
+/* v6.8.8.9 s2 (E2): the Qwen card is retired (its modes belong to the Apple + deep brain card, `qwen-apple`). */
+export type TaiModelCardId = 'apple-intelligence' | 'qwen-apple' | /** v6.8.8.7 s4 (P1) */ 'paid-apple' | 'macgpt' | 'xai-realtime' | 'gemini-live-free' | 'gemini-live-paid';
 export type TaiConfigSection = 'apple' | 'qwen' | 'geminiFree' | 'geminiPaid';
 export type ControlState = 'wired' | 'fixed' | 'unwired' | 'unsupported' | 'sdk-dependent';
 export type ControlBinding = 'turn' | 'session';
@@ -91,12 +92,6 @@ export const MODEL_CARDS: readonly TaiModelCard[] = [
     sections: ['apple'], note: "Text conversation on this Mac. Selected-window image inspection is in Native capabilities.",
     facts: [{ label: 'Sampling mode', state: 'unwired', value: 'Not offered', basis: 'GenerationOptions(sampling:) exists in the SDK but is not tested on the owner Mac.' }],
     tools: [{ label: 'Model tools', state: 'fixed', value: 'Eligible read tools only', basis: 'LocAI resolves the read tools for each session and validates every call. A tool or working mode never authorizes native execution or a purchase.' }] },
-  { id: 'qwen', title: 'Qwen3.5-4B', family: 'local', residency: 'On this Mac', egress: 'Nothing leaves this Mac', voice: 'Her voice, or text only', model: 'mlx-community/Qwen3.5-4B-MLX-4bit · mlx-vlm 0.7.8',
-    sections: ['qwen'], note: 'Local model that can look at one image you approve.',
-    facts: [{ label: 'Thinking', state: 'fixed', value: 'Off', basis: 'Disabled in the template and stream; no separate thinking budget is demonstrated within the 768-token ceiling.' },
-      { label: 'Context window', state: 'fixed', value: '16,384 tokens', basis: 'Runtime contract; not a casual slider.' },
-      { label: 'Top-K, min-P, repetition penalty', state: 'unwired', value: 'Not offered', basis: 'Not verified against the pinned mlx-vlm 0.7.8 stream.' }],
-    tools: [{ label: 'LocAI tools', state: 'fixed', value: 'App-directed, with approval', basis: 'Read-only retrieval and Spotlight run through LocAI approvals, never model-native tools.' }] },
   { id: 'qwen-apple', title: 'Qwen + Apple', family: 'hybrid', residency: 'On this Mac', egress: 'Stays on this Mac unless Apple Cloud answers (text only)', voice: 'Her voice', model: 'Route: Apple answers quick turns, Qwen the rest; deep ones may go to Apple Cloud',
     sections: ['apple', 'qwen'], note: 'A route between the two local models, not a third model. Each turn records which one answered.',
     facts: [{ label: 'Routing', state: 'fixed', value: 'LocAI typed router', basis: 'Looks and file search always go to Qwen.' }], tools: [] },
@@ -134,7 +129,7 @@ export const MODEL_CARDS: readonly TaiModelCard[] = [
    only as the stand-in while Pocket warms, when that is turned on in TIA Voice, or when the voice chosen is an Apple voice
    (or "System default"). Each card that speaks with her voice says the voice that will speak. Grok and Gemini speak with
    their own voices. Pure: the host passes the voice that effectiveVoice.ts resolves for the card's mode. */
-export const HER_VOICE_CARDS: readonly TaiModelCardId[] = ['apple-intelligence', 'qwen', 'qwen-apple', 'paid-apple', 'macgpt'];
+export const HER_VOICE_CARDS: readonly TaiModelCardId[] = ['apple-intelligence', 'qwen-apple', 'paid-apple', 'macgpt'];
 /** The voice's name: the one given, else the id's last part (`pocket:alba` → Alba; `com.apple.voice.compact.en-US.Samantha` → Samantha). */
 const voiceNameOf = (id: string, name?: string | null) => name?.trim() || (id.split(/[:.]/).pop() || id).replace(/^\w/, c => c.toUpperCase());
 export function cardVoiceLine(cardId: string, o: { voiceId: string | null; voiceName?: string | null; appleWhileWarming: boolean }): string {
@@ -144,14 +139,14 @@ export function cardVoiceLine(cardId: string, o: { voiceId: string | null; voice
   const line = !o.voiceId ? 'System voice (Apple)'
     : engine === 'pocket' ? `${voiceNameOf(o.voiceId, o.voiceName)} (Pocket)${o.appleWhileWarming ? ' · an Apple voice stands in while it warms' : ''}`
     : `${voiceNameOf(o.voiceId, o.voiceName)} (Apple)`;
-  return cardId === 'qwen' ? `${line}, or text only` : line;
+  return line;
 }
 export const controlsFor = (section: TaiConfigSection): readonly TaiControl[] => SECTION_CONTROLS[section];
 export const SECTION_LABEL: Record<TaiConfigSection, string> = { apple: 'Apple Intelligence', qwen: 'Qwen3.5-4B', geminiFree: 'Gemini Live · Free', geminiPaid: 'Gemini Live · Paid' };
 
 /** The card a session mode belongs to (rehearsal and notes have none). */
 export function cardForMode(mode: TaiSessionMode): TaiModelCardId | null {
-  if (mode === 'qwen-local' || mode === 'qwen-text') return 'qwen';
+  if (mode === 'qwen-local' || mode === 'qwen-text') return 'qwen-apple';   // E2: the retired Qwen card's modes
   if (mode === 'qwen-apple' && paidChoice()) return 'paid-apple';   // v6.8.8.7 s4 (P1): the paid card shares the hybrid's mode
   return (['apple-intelligence', 'qwen-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'] as const).find(m => m === mode) ?? null;
 }

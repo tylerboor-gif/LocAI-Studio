@@ -59,6 +59,8 @@ const defaultTools = (c?: TaiResponderContext): TurnToolList => { const ea = err
 type TurnToolList = ReadonlyArray<typeof TURN_TOOLS[number]>;
 import { runDeepTool, type DeepToolCall, type DeepToolDeps } from '../turn/deepTools';
 import type { PrimeNextInput } from '../qwenResponder';   // v6.8.8.9 s2 (A3)
+import { DEFAULT_LOCAL_MODEL } from '../localModels';   // v6.8.8.9 s2 (E3)
+import { loadTaiTransportPreference, saveTaiTransportPreference } from '../voicePrefs';   // v6.8.8.9 s2 (E2)
 import { setQueryWriterChain, type QueryWriterId } from '../browser/queryWriter';
 import { cloudProReadiness, CLOUD_PRO_RECIPE, type CloudProReady } from './cloudPro';
 import { beginWork, endWork } from '../hands/events';
@@ -81,7 +83,19 @@ export const DEEP_BRAIN_KEY = 'locai:tai:deep-brain:v1';
 setDeepSettingReader(() => loadDeepBrain());
 /** v6.8.8.8 s9 (P2): Cloud Pro's line in the selector: what it is and what it is not. */
 export const CLOUD_PRO_OPTION_LINE = 'Cloud Pro: deeper thinking, a whole reply after a wait, no tools; about 50 a day. A question that needs a tool (a look-up, remembering, an errand, a Mac command) goes to the private cloud for that turn; at its limit the private cloud answers.';
-export const DEEP_BRAIN_OPTIONS: ReadonlyArray<{ value: DeepBrainChoice; label: string; line?: string }> = [{ value: 'pcc', label: 'Private cloud' }, { value: 'cloud-pro', label: 'Cloud Pro', line: CLOUD_PRO_OPTION_LINE }, { value: 'qwen', label: 'Qwen' }];
+/* v6.8.8.9 s2 (E3): the third choice is named by the profile of the model on this Mac (scripts/local-models.json), "On this
+   Mac: Qwen 3.5 4B"; his stored value stays `qwen`. */
+export const LOCAL_OPTION_LABEL = `On this Mac: ${DEFAULT_LOCAL_MODEL.label}`;
+export const DEEP_BRAIN_OPTIONS: ReadonlyArray<{ value: DeepBrainChoice; label: string; line?: string }> = [{ value: 'pcc', label: 'Private cloud' }, { value: 'cloud-pro', label: 'Cloud Pro', line: CLOUD_PRO_OPTION_LINE }, { value: 'qwen', label: LOCAL_OPTION_LABEL }];
+/* v6.8.8.9 s2 (E2, Ty 12-14: "Retire the Qwen model card"): the Qwen card left the side rail. A saved choice of it (its
+   modes, spoken or text only) becomes the Apple + deep brain card with Deep brain set to the model on this Mac, once; its
+   settings sections are on that card. Stored conversations and telemetry that name the old modes still read. */
+export function retireQwenCard(): boolean {
+  const saved = loadTaiTransportPreference();
+  if (saved !== 'qwen-local' && saved !== 'qwen-text') return false;
+  saveDeepBrain('qwen'); saveTaiTransportPreference('qwen-apple');
+  return true;
+}
 /** [default] B4: Qwen is stopped after ten minutes unused while the private cloud holds the deep seat. */
 export const QWEN_IDLE_STOP_MS = 10 * 60_000;
 /** B7: said once each time Qwen is loaded for a turn. */
