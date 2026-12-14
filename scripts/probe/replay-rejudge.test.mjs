@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { judgeTurn, MISS_WORDS, EXPECT_ORDER, REPLAY_SUITE } from './probes/replay-lib.mjs';
-import { promptReadMetrics, priorRuns, runRejudge } from './probes/replay.mjs';
+import { promptReadMetrics, priorRuns, runRejudge, warmReadMetrics, WARM_STATES, WARM_DIFFERS } from './probes/replay.mjs';
 import * as step from './probes/replay-rejudge.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -67,14 +67,46 @@ test('promptReadMetrics: first turns of each conversation and later turns apart,
     rec('a2', 1300, { qwen: q(3000, 900) }), rec('a3', 1400, { qwen: q(3200, 700) }), rec('a4', 1500, { qwen: q(0, 5000) }),
     rec('c1', 1600), rec('a5', 900, { qwen: q(9999, 1) }),   // c1 has no reading; a5 is from before the run
     { at: 1700, text: { prompt: 'A sentence that is not in the script.' }, qwen: q(5, 5) }];
-  const m = promptReadMetrics(records, script, SINCE);
+  const m0 = promptReadMetrics(records, script, SINCE);
+  // v6.8.8.9 s3 (A4, rule 19): the result now also holds the warm-read counts (warmReadMetrics, tested below); here, the eight numbers it held before
+  const BASE = ['firstTurnsRead', 'firstCachedMedian', 'firstReadMsMedian', 'firstUncached', 'laterTurnsRead', 'laterCachedMedian', 'laterReadMsMedian', 'laterUncached'];
+  const baseOf = (x) => Object.fromEntries(BASE.map((k) => [k, x[k]]));
+  const m = baseOf(m0);
   assert.deepEqual(m, { firstTurnsRead: 2, firstCachedMedian: 0, firstReadMsMedian: 12500, firstUncached: 2, laterTurnsRead: 3, laterCachedMedian: 3000, laterReadMsMedian: 900, laterUncached: 1 });
-  const none = promptReadMetrics([rec('a1', 1100)], script, SINCE);
+  const none = baseOf(promptReadMetrics([rec('a1', 1100)], script, SINCE));
   assert.deepEqual(none, { firstTurnsRead: 0, firstCachedMedian: -1, firstReadMsMedian: -1, firstUncached: 0, laterTurnsRead: 0, laterCachedMedian: -1, laterReadMsMedian: -1, laterUncached: 0 });
-  assert.deepEqual(promptReadMetrics([], script), none, 'no records, no since');
+  assert.deepEqual(baseOf(promptReadMetrics([], script)), none, 'no records, no since');
   const onlyRead = promptReadMetrics([rec('a2', 1100, { qwen: { promptReadMs: 400 } })], script, 0);
   assert.deepEqual([onlyRead.laterTurnsRead, onlyRead.laterCachedMedian, onlyRead.laterReadMsMedian, onlyRead.laterUncached], [1, -1, 400, 1], 'a reading with no cached count: counted as uncached');
-  for (const v of Object.values(m)) assert.equal(typeof v, 'number', 'numbers only');
+  for (const v of Object.values(m0)) assert.equal(typeof v, 'number', 'numbers only');
+});
+
+const warm = (state, kind, toolsSame, o = {}) => ({ cachedPromptTokens: 0, promptReadMs: 1000, ...o, warmRead: { state, ...(kind ? { differs: { kind, toolsSame } } : {}) } });
+test('warmReadMetrics: the warm read\'s states, the kinds of difference, tools that differed and nothing cached, counted from the turn records', () => {
+  const r = (id, at, qwen) => rec(id, at, { qwen });
+  const first = [r('a1', 1, warm('pending', 'system-slow', true)), r('b1', 2, warm('read', 'none', true))];
+  const later = [r('a2', 3, warm('remembered', 'none', true, { cachedPromptTokens: 3000 })), r('a3', 4, warm('remembered', 'this-turn', false, { cachedPromptTokens: 2600 })), r('a4', 5, warm('failed', 'earlier-reply', false)),
+    r('a5', 6, { cachedPromptTokens: 100, promptReadMs: 50 }),   // no warm read on the record: state none, no kind
+    { at: 7, text: { prompt: 'a record with no Qwen reading' } }];
+  const f = warmReadMetrics('first', first), l = warmReadMetrics('later', later);
+  assert.equal(f.firstWarmPending, 1); assert.equal(f.firstWarmRead, 1); assert.equal(f.firstWarmNone, 0); assert.equal(f.firstDiffersSystemSlow, 1); assert.equal(f.firstDiffersNone, 1);
+  assert.equal(f.firstToolsDiffer, 0); assert.equal(f.firstNothingCached, 2, 'both first turns had nothing cached');
+  assert.equal(l.laterWarmRemembered, 2); assert.equal(l.laterWarmFailed, 1); assert.equal(l.laterWarmNone, 1, 'a reading with no warm read counts as none'); assert.equal(l.laterWarmPending, 0);
+  assert.equal(l.laterDiffersNone, 1); assert.equal(l.laterDiffersThisTurn, 1); assert.equal(l.laterDiffersEarlierReply, 1); assert.equal(l.laterToolsDiffer, 2, 'tools differ on two turns');
+  assert.equal(l.laterNothingCached, 1, 'only the failed warm read left nothing cached'); assert.ok(!Object.keys(f).some((k) => k.startsWith('later')) && !Object.keys(l).some((k) => k.startsWith('first')), 'the prefix keeps first and later apart');
+  // every state and every kind the code holds has its count, and nothing else but the two totals
+  for (const st of WARM_STATES) assert.ok(Object.keys(l).some((k) => k.toLowerCase() === `laterwarm${st.replace(/-/g, '')}`), `a count for state ${st}`);
+  for (const k of WARM_DIFFERS) assert.ok(Object.keys(l).some((n) => n.toLowerCase() === `laterdiffers${k.replace(/-/g, '')}`), `a count for kind ${k}`);
+  assert.equal(Object.keys(l).length, WARM_STATES.length + WARM_DIFFERS.length + 2);
+  for (const v of Object.values(l)) assert.equal(Number.isInteger(v), true, 'counts only');
+  assert.deepEqual(Object.values(warmReadMetrics('x', [])).filter((v) => v !== 0), [], 'no records: all zero');
+  assert.equal(warmReadMetrics('x', [{ at: 1 }, null, { qwen: null }]).xWarmNone, 0, 'a record with no reading is not counted');
+});
+test('promptReadMetrics carries the warm-read counts for first turns and later turns apart', () => {
+  const records = [rec('a1', 1100, { qwen: warm('pending', 'system-slow', true) }), rec('a2', 1300, { qwen: warm('remembered', 'none', true, { cachedPromptTokens: 3000 }) }), rec('a3', 1400, { qwen: warm('remembered', 'none', false, { cachedPromptTokens: 3100 }) })];
+  const m = promptReadMetrics(records, script, 1000);
+  assert.deepEqual([m.firstWarmPending, m.firstDiffersSystemSlow, m.firstNothingCached], [1, 1, 1]); assert.deepEqual([m.laterWarmRemembered, m.laterDiffersNone, m.laterToolsDiffer, m.laterNothingCached], [2, 2, 1, 0]);
+  assert.equal(m.firstTurnsRead, 1); assert.equal(m.laterTurnsRead, 2);
 });
 
 /* ── priorRuns ─────────────────────────────────────────────────────────────────────────────────────────────── */

@@ -126,15 +126,15 @@ await provesAsync({ ...C, id: 'v6889.s1.c5.with_the_switch_on_and_qwen_chosen_th
 });
 
 /* ───────────────────────── C5: what she calls is run by LocAI ───────────────────────── */
-await provesAsync({ ...C, id: 'v6889.s1.c5.a_look_up_frame_runs_through_runDeepTool_with_qwen_as_the_seat_and_the_answer_is_a_second_request_with_no_tools', sourceRef: 'deepSeat.ts runWhatItCalled → turn/deepTools.ts runDeepTool (look_up) over a stand-in lookUp; qwenResponder.ts tool frame' }, async () => {
+await provesAsync({ ...C, id: 'v6889.s1.c5.a_look_up_frame_runs_through_runDeepTool_with_qwen_as_the_seat_and_the_answer_is_a_second_request_with_the_same_tools', sourceRef: 'deepSeat.ts runWhatItCalled → turn/deepTools.ts runDeepTool (look_up) over a stand-in lookUp; qwenResponder.ts tool frame' }, async () => {
   reset(); const seen: Array<{ seat: unknown; query: string; hostRead?: string }> = []; let qwenRef: TaiResponder | null = null;
   const lookUp = (async (seat: TaiResponder, text: string, query: string, ctx: TaiResponderContext) => { seen.push({ seat, query, ...(ctx.turnTools ? { hostRead: 'tools-were-left-on' } : {}) });
     const out = await seat.respond(text, { ...ctx, hostRead: 'A made-up page says the studio opens at noon.' }); return { answered: true, text: out, reason: '', outcome: 'answered' }; }) as never;
   const r = await converse({ on: true, say: 'When does the made-up studio open?', deps: { lookUp }, script: n => n === 1 ? [callFrame('look_up', { query: 'made-up studio opening time' })] : reply('It opens at noon.') });
   assert.equal(r.gens.length, 2, 'the call, then the answer'); assert.deepEqual(namesOf(r.gens[0]!), SHORT);
-  assert.equal(seen.length, 1); assert.equal(seen[0]!.query, 'made-up studio opening time'); assert.equal(Object.getPrototypeOf(seen[0]!.seat), r.qwen, 'the seat is Qwen\'s own responder (runDeepTool wraps it to flush held sentences, so the lookUp gets an object made from it)'); assert.equal('hostRead' in seen[0]!, false, 'no tools in the context it answers from');
-  assert.equal('tools' in r.gens[1]!, false, 'the second request offers no tools'); assert.ok(lastUser(r.gens[1]!).includes('A made-up page says the studio opens at noon.'), 'it carries the read');
-  assert.equal(lastUser(r.gens[1]!).includes(TURN_TOOLS_RULE), false, 'and no rule line');
+  assert.equal(seen.length, 1); assert.equal(seen[0]!.query, 'made-up studio opening time'); assert.equal(Object.getPrototypeOf(seen[0]!.seat), r.qwen, 'the seat is Qwen\'s own responder (runDeepTool wraps it to flush held sentences, so the lookUp gets an object made from it)'); assert.equal('hostRead' in seen[0]!, true, 'the context it answers from keeps her tools (v6.8.8.9 s3 A3: asked again with the same tools)');
+  assert.deepEqual(r.gens[1]!.tools, r.gens[0]!.tools, 'the second request offers the same tools as the first (v6.8.8.9 s3 A3)'); assert.ok(lastUser(r.gens[1]!).includes('A made-up page says the studio opens at noon.'), 'it carries the read');
+  assert.ok(lastUser(r.gens[1]!).includes(TURN_TOOLS_RULE), 'and the rule line, with the tools it goes with (this responder has no seat rule, so it rides in the turn\'s message)');
   assert.equal(r.out, 'It opens at noon.'); assert.equal(r.pccCalls, 0);
   assert.equal(r.routes.find(x => x.deepBrain)!.deepBrain, 'qwen'); assert.deepEqual(deepToolRoute(r), { called: ['look_up'], ran: 'look_up', outcome: 'answered' });
   assert.deepEqual(r.urls.filter(u => !/\/(prime|status|launch|stop|cancel)$/.test(u)).map(u => u.split('/').at(-1)), ['generate', 'generate']);
@@ -148,7 +148,7 @@ await provesAsync({ ...C, id: 'v6889.s1.c5.a_read_calendar_frame_reads_the_named
   const r = await converse({ on: true, say: 'What is on my calendar on the seventh?', deps: { readCalendar }, script: n => n === 1 ? [callFrame('read_calendar', { from: '2031-01-07', to: '2031-01-07' })] : reply('Nothing is on your calendar then.') });
   assert.equal(r.gens.length, 2); assert.deepEqual(namesOf(r.gens[0]!), SHORT); assert.equal(ranges.length, 1);
   assert.equal(ranges[0]!.start.getTime(), rangeOfDays('2031-01-07', '2031-01-07', NOW).start.getTime(), 'the days she named');
-  assert.equal('tools' in r.gens[1]!, false); assert.ok(lastUser(r.gens[1]!).includes('Nothing is on your calendar on that day.'), 'the read is what the second request carries');
+  assert.deepEqual(r.gens[1]!.tools, r.gens[0]!.tools, 'the same tools again (A3)'); assert.ok(lastUser(r.gens[1]!).includes('Nothing is on your calendar on that day.'), 'the read is what the second request carries');
   assert.equal(r.out, 'Nothing is on your calendar then.'); assert.equal(r.pccCalls, 0);
   assert.equal(deepToolRoute(r)!.ran, 'read_calendar'); assert.equal(r.routes.find(x => x.deepBrain)!.deepBrain, 'qwen');
 });
@@ -157,7 +157,7 @@ await provesAsync({ ...C, id: 'v6889.s1.c5.a_calculate_frame_is_worked_out_exact
   reset();
   const r = await converse({ on: true, say: 'What is 15% of 80?', script: n => n === 1 ? [callFrame('calculate', { expression: '15% * 80' })] : reply('That is 12.') });
   assert.equal(r.gens.length, 2); assert.deepEqual(namesOf(r.gens[0]!), SHORT);
-  assert.ok(lastUser(r.gens[1]!).includes(calculatedLine('15% * 80', '12')), 'LocAI\'s own result is what the second request carries'); assert.equal('tools' in r.gens[1]!, false);
+  assert.ok(lastUser(r.gens[1]!).includes(calculatedLine('15% * 80', '12')), 'LocAI\'s own result is what the second request carries'); assert.deepEqual(r.gens[1]!.tools, r.gens[0]!.tools, 'the same tools again (A3)');
   assert.equal(r.out, 'That is 12.'); assert.deepEqual(deepToolRoute(r), { called: ['calculate'], ran: 'calculate', outcome: 'done' }); assert.equal(r.routes.find(x => x.deepBrain)!.deepBrain, 'qwen');
   const bad = await converse({ on: true, say: 'What is the made-up sum?', script: n => n === 1 ? [callFrame('calculate', { expression: 'sin(3)' })] : reply('I could not work that out.') });
   assert.ok(lastUser(bad.gens[1]!).includes(NOT_CALCULATED_LINE), 'a sum LocAI cannot do is said so, never worked out by the model'); assert.match(String(deepToolRoute(bad)!.outcome), /^refused-/);
@@ -240,13 +240,13 @@ await withLauncher(async L => {
 });
 
 /* ───────────────────────── a tool that cannot run ───────────────────────── */
-await provesAsync({ ...C, id: 'v6889.s1.c5.a_tool_that_fails_leaves_her_words_or_qwen_answers_again_with_no_tools', sourceRef: 'deepSeat.ts runWhatItCalled (catch → her words, or seat.respond without tools); route deepTool outcome failed' }, async () => {
+await provesAsync({ ...C, id: 'v6889.s1.c5.a_tool_that_fails_leaves_her_words_or_qwen_answers_again_with_the_same_tools', sourceRef: 'deepSeat.ts runWhatItCalled (catch → her words, or seat.respond without tools); route deepTool outcome failed' }, async () => {
   reset(); const boom = (async () => { throw new Error('made-up look-up failure'); }) as never;
   const withWords = await converse({ on: true, say: 'Look up the made-up studio.', deps: { lookUp: boom }, script: () => [...reply('Let me check. '), callFrame('look_up', { query: 'made-up studio' })] });
   assert.equal(withWords.out.trim(), 'Let me check.', 'her words stand'); assert.equal(withWords.gens.length, 1, 'the worker is not asked again'); assert.deepEqual(deepToolRoute(withWords), { called: ['look_up'], ran: null, outcome: 'failed' });
   assert.equal(withWords.routes.find(x => x.deepBrain)!.deepBrain, 'qwen');
   const noWords = await converse({ on: true, say: 'Look up the made-up studio.', deps: { lookUp: boom }, script: n => (n === 1 ? [callFrame('look_up', { query: 'made-up studio' })] : reply('I could not look that up, but from memory it is a studio.')) });
-  assert.equal(noWords.gens.length, 2); assert.equal('tools' in noWords.gens[1]!, false, 'Qwen answers the turn again with no tools'); assert.equal(noWords.out, 'I could not look that up, but from memory it is a studio.'); assert.deepEqual(deepToolRoute(noWords), { called: ['look_up'], ran: null, outcome: 'failed' });
+  assert.equal(noWords.gens.length, 2); assert.deepEqual(noWords.gens[1]!.tools, noWords.gens[0]!.tools, 'Qwen answers the turn again with the same tools (A3)'); assert.equal(noWords.out, 'I could not look that up, but from memory it is a studio.'); assert.deepEqual(deepToolRoute(noWords), { called: ['look_up'], ran: null, outcome: 'failed' });
   assert.equal(noWords.pccCalls, 0);
 });
 
@@ -336,7 +336,7 @@ await provesAsync({ ...C, id: 'v6889.s1.c5.the_warm_read_after_a_turn_that_offer
 await provesAsync({ ...C, id: 'v6889.s1.c5.the_warm_read_after_a_tool_turn_keeps_the_first_asks_tools_and_a_following_turn_with_the_switch_off_has_none', sourceRef: 'turn/deepTools.ts follow-up context afterTool: true; qwenResponder.ts `if (!pcc && !dry && !context.afterTool) primeTools = ...`' }, async () => {
   reset();
   const on = await converse({ on: true, say: 'What is 15% of 80?', script: n => n === 1 ? [callFrame('calculate', { expression: '15% * 80' })] : reply('That is 12.'), after: async x => { await until(() => x.primes.length > 0); await settle(40); } });
-  assert.equal(on.gens.length, 2, 'the call, then the answer'); assert.deepEqual(namesOf(on.gens[0]!), SHORT, 'the first request carries the short list'); assert.equal('tools' in on.gens[1]!, false, 'the second request has no tools');
+  assert.equal(on.gens.length, 2, 'the call, then the answer'); assert.deepEqual(namesOf(on.gens[0]!), SHORT, 'the first request carries the short list'); assert.deepEqual(on.gens[1]!.tools, on.gens[0]!.tools, 'the second request has the same tools (v6.8.8.9 s3 A3)');
   assert.equal(on.out, 'That is 12.'); assert.ok(on.primes.length >= 1, 'a warm read happened');
   const last = on.primes.at(-1)!; assert.deepEqual(namesOf(last), SHORT, 'the last warm read after the turn carries the short list, not 0 tools'); assert.deepEqual(last.tools, on.gens[0]!.tools, 'the same tools as the first request, byte for byte');
   const off = await converse({ on: false, say: 'Tell me something.', script: () => reply('Something, with no tools.'), after: async x => { await until(() => x.primes.length > 0); await settle(40); } });

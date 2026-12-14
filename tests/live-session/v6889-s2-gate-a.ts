@@ -68,7 +68,7 @@ const turn = (id: string, text: string, route: Record<string, unknown> = {}) => 
 
 type Q = TaiResponder & { primeNext(o: { history?: readonly TaiTurnV1[]; currentTurnId?: string; userText: string; reply: string; route: Record<string, unknown> }): void };
 const make = (L: ReturnType<typeof launcher>, o: { seatTools?: () => readonly unknown[] | null; transport?: 'pcc' } = {}) =>
-  createQwenResponder({ fetchImpl: L.fetchImpl, pollMs: 1, ...(o.seatTools ? { seatTools: o.seatTools } : {}), ...(o.transport ? { transport: o.transport } : {}) } as never) as unknown as Q;
+  createQwenResponder({ fetchImpl: L.fetchImpl, pollMs: 1, ...(o.seatTools ? { seatTools: o.seatTools, seatRule: () => TURN_TOOLS_RULE } : {}), ...(o.transport   /* v6.8.8.9 s3 (A2): the host passes the seat's rule with her tools; it ends her system message */ ? { transport: o.transport } : {}) } as never) as unknown as Q;
 interface Asked { out: string; receipt: Record<string, any> }
 /** One turn straight to the responder: `tools` offers the seat's list (and its rule) as the deep seat does. */
 async function ask(q: Q, say: string, o: { history?: TaiTurnV1[]; note?: string; tools?: boolean; id?: string } = {}): Promise<Asked> {
@@ -103,7 +103,7 @@ await provesAsync({ ...C, id: 'v6889.s2.a2.with_the_switch_on_the_note_is_in_the
   const sys1 = L.gens[0]!.messages[0], fin1 = lastUser(L.gens[0]!);
   assert.equal(sys1.role, 'system'); assert.equal(sys1.content.includes(HANDOVER_HEADER), false, 'the system message holds no handover header'); assert.equal(sys1.content.includes(NOTE_A), false, 'nor the note');
   assert.ok(fin1.includes(`${HANDOVER_HEADER}\n${NOTE_A}`), 'the final user message holds the header and the note');
-  assert.ok(fin1.indexOf(TURN_TOOLS_RULE) >= 0 && fin1.indexOf(TURN_TOOLS_RULE) < fin1.indexOf(HANDOVER_HEADER), 'after the tool rule');
+  assert.ok(sys1.content.endsWith(TURN_TOOLS_RULE) && !fin1.includes(TURN_TOOLS_RULE), 'the tool rule ends the system message, not the turn\'s (v6.8.8.9 s3 A2); the note is in the turn\'s message');
   assert.ok(fin1.indexOf(HANDOVER_HEADER) < fin1.indexOf('Ty asks:') || fin1.indexOf(HANDOVER_HEADER) < fin1.lastIndexOf(SAY), 'and before his words');
   assert.equal(first.out, 'Pixelburg is the capital.');
   await until(() => L.primes.length >= 2); await settle();

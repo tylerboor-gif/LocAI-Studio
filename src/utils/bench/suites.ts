@@ -662,6 +662,10 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6889-s2-gate-e-ui.tsx',
   // v6.8.8.9 s2 Gate G mounted: the check-up's "On this Mac only" button and its line (0 private-cloud calls), and what pressing it runs
   'tests/mounted-ui/v6889-s2-gate-g-ui.tsx',
+  // v6.8.8.9 s3 Gate A: her worker kept between conversations and her stable start pinned (a second conversation's first request starts with what the worker holds), the tools' rule ending her system message (her turn's own message short), the answer after a look-up with the same tools and a call there recorded not run, the private cloud's and the paid brain's bodies byte for byte as at cbd2ad51
+  'tests/live-session/v6889-s3-gate-a.ts',
+  // v6.8.8.9 s3 Gate A (A1): the worker's PinnedOrder and pin_order: the pinned snapshot is popped last by popitem(last=False) and next(iter()), dropped only when alone
+  'tests/live-session/v6889-s3-pinned-order.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

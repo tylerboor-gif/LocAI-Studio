@@ -56,6 +56,7 @@ const until = async (f: () => boolean) => { for (let i = 0; i < 400 && !f(); i++
 const sansId = (b: Body) => { const { requestId: _r, ...rest } = b; return rest; };
 /** A body with the turn's clock line masked (the one sentence that reads the Mac's clock), so two requests compare. */
 const same = (b: Body) => JSON.stringify(sansId(b)).replace(/Right now it is .*?by Ty's Mac clock\./g, 'NOW');
+const sysOf = (b: Body): string => String(b.messages[0].content);
 const lastUser = (b: Body): string => String(b.messages.at(-1).content).replace(/Right now it is .*?by Ty's Mac clock\./g, 'NOW');
 const toolNames = (b: Body): string[] => (b.tools ?? []).map((t: { function: { name: string } }) => t.function.name);
 const descOf = (tools: readonly any[], n: string): string => tools.find(t => t.function.name === n).function.description;
@@ -70,7 +71,7 @@ const toolList = (_c: unknown, brain?: 'pcc' | 'paid' | 'local') => turnToolsFor
 async function localTurn(w: ToolWording) {
   reset(); setQwenTools(true); saveDeepBrain('qwen'); run(w);
   const L = launcher();
-  const qwen = createQwenResponder({ fetchImpl: L.fetchImpl, pollMs: 1, seatTools: () => wordedTools(toolList(undefined, 'local'), toolWordingNow('local')) } as never) as unknown as TaiResponder;
+  const qwen = createQwenResponder({ fetchImpl: L.fetchImpl, pollMs: 1, seatTools: () => wordedTools(toolList(undefined, 'local'), toolWordingNow('local')), seatRule: () => toolRuleFor(toolWordingNow('local')) } as never)   // v6.8.8.9 s3 (A2): the host passes the seat's rule; it ends her system message as unknown as TaiResponder;
   const seat = createDeepSeat({ pcc: other('pcc'), qwen, setting: () => 'qwen', cloudAllowed: () => true, limit: async () => null, preference: () => 'automatic', toolList, idleStopMs: 1 } as never);
   await seat.prepare!(new AbortController().signal); await until(() => L.primes.length >= 1);
   const out = await seat.respond(SAY, ctxOf());
@@ -124,7 +125,7 @@ await provesAsync({ ...C, id: 'v6889.s2.b1.under_w0_the_local_workers_body_carri
   const { L, out } = local.W0!; assert.equal(out, 'Pixelburg is the capital.'); assert.equal(L.gens.length, 1);
   assert.ok(L.urls.every(u => u.startsWith('/launcher/tai/local/')), `only the local worker was asked: ${[...new Set(L.urls)].join(', ')}`);
   assert.deepEqual(L.gens[0]!.tools, LIST, 'today\'s tools, description for description'); assert.equal(JSON.stringify(L.gens[0]!.tools), JSON.stringify(LIST));
-  const fin = lastUser(L.gens[0]!); assert.ok(fin.includes(TURN_TOOLS_RULE), 'the rule is TURN_TOOLS_RULE'); assert.ok(!fin.includes(W1_RULE_LINE) && !fin.includes(TOOLS_PERSONA_LINE), 'with no line of W1 or W2');
+  const sys = sysOf(L.gens[0]!); assert.ok(sys.endsWith(TURN_TOOLS_RULE), 'the rule is TURN_TOOLS_RULE, at the end of her system message (v6.8.8.9 s3 A2)'); assert.ok(!sys.includes(W1_RULE_LINE) && !sys.includes(TOOLS_PERSONA_LINE), 'with no line of W1 or W2'); assert.equal(lastUser(L.gens[0]!).includes(TURN_TOOLS_RULE), false, 'and not in the turn\'s message');
 });
 
 await provesAsync({ ...C, id: 'v6889.s2.b1.under_w1_wait_remember_and_look_up_are_reworded_and_the_rule_gains_its_line', sourceRef: 'turn/tools.ts W1_DESCRIPTIONS, W1_RULE_LINE via brains/deepSeat.ts toolsOffer' }, async () => {
@@ -132,27 +133,26 @@ await provesAsync({ ...C, id: 'v6889.s2.b1.under_w1_wait_remember_and_look_up_ar
   assert.deepEqual(toolNames(b), LIST.map(t => t.function.name)); assert.deepEqual(b.tools, wordedTools(LIST, 'W1'));
   for (const n of REWORDED) assert.notEqual(descOf(b.tools, n), descOf(LIST, n), `${n} is reworded`);
   for (const t of LIST.filter(x => !REWORDED.includes(x.function.name))) assert.deepEqual(b.tools.find((x: any) => x.function.name === t.function.name), t, `${t.function.name} is as it was`);
-  const fin = lastUser(b); assert.ok(fin.includes(`${TURN_TOOLS_RULE} ${W1_RULE_LINE}`), 'the rule with W1\'s line'); assert.ok(!fin.includes(TOOLS_PERSONA_LINE), 'and not W2\'s persona line');
+  const sys = sysOf(b); assert.ok(sys.endsWith(`${TURN_TOOLS_RULE} ${W1_RULE_LINE}`), 'the rule with W1\'s line, ending her system message'); assert.ok(!sys.includes(TOOLS_PERSONA_LINE), 'and not W2\'s persona line');
 });
 
-await provesAsync({ ...C, id: 'v6889.s2.b2.under_w2_the_persona_line_rides_in_the_turns_message_with_the_rule_and_the_tools_are_w1s', sourceRef: 'turn/tools.ts TOOLS_PERSONA_LINE, toolRuleFor(W2) via brains/deepSeat.ts toolsOffer' }, async () => {
+await provesAsync({ ...C, id: 'v6889.s2.b2.under_w2_the_persona_line_rides_in_the_system_message_with_the_rule_and_the_tools_are_w1s', sourceRef: 'turn/tools.ts TOOLS_PERSONA_LINE, toolRuleFor(W2) via brains/deepSeat.ts toolsOffer' }, async () => {
   const { L } = local.W2!; const b = L.gens[0]!;
   assert.deepEqual(b.tools, wordedTools(LIST, 'W2')); assert.deepEqual(b.tools, local.W1!.L.gens[0]!.tools, 'the tools are W1\'s');
-  const fin = lastUser(b); assert.ok(fin.includes(toolRuleFor('W2')), 'the rule, W1\'s line and the persona line, in the turn\'s own message');
-  assert.equal(String(b.messages[0].content).includes(TOOLS_PERSONA_LINE), false, 'not in the system message');
+  assert.ok(sysOf(b).endsWith(toolRuleFor('W2')), 'the rule, W1\'s line and the persona line, ending her system message (v6.8.8.9 s3 A2)');
+  assert.equal(lastUser(b).includes(TOOLS_PERSONA_LINE), false, 'not in the turn\'s own message');
 });
 
-await provesAsync({ ...C, id: 'v6889.s2.b2.the_system_message_is_byte_identical_across_the_three_wordings_and_so_is_all_but_the_tools_and_the_rule', sourceRef: 'qwenResponder.ts stableLayout (the rule rides in the turn\'s message); a wording never costs the warm read' }, async () => {
+await provesAsync({ ...C, id: 'v6889.s2.b2.the_system_message_differs_across_the_three_wordings_by_its_rule_only_and_so_does_all_but_the_tools_while_the_turns_message_is_identical', sourceRef: 'qwenResponder.ts stableLayout (the rule rides in the turn\'s message); a wording never costs the warm read' }, async () => {
   const [a, b, c] = WORDINGS.map(w => local[w]!.L.gens[0]!);
-  assert.equal(JSON.stringify(a!.messages[0]), JSON.stringify(b!.messages[0]), 'W0 and W1'); assert.equal(JSON.stringify(a!.messages[0]), JSON.stringify(c!.messages[0]), 'W0 and W2'); assert.equal(a!.messages[0].role, 'system');
-  assert.equal(JSON.stringify(a!.messages.slice(0, -1)), JSON.stringify(c!.messages.slice(0, -1)), 'every message before the turn\'s own is the same');
-  assert.equal(lastUser(b!).replace(toolRuleFor('W1'), TURN_TOOLS_RULE), lastUser(a!), 'the turn\'s message differs by the rule only (W1)');
-  assert.equal(lastUser(c!).replace(toolRuleFor('W2'), TURN_TOOLS_RULE), lastUser(a!), 'the turn\'s message differs by the rule only (W2)');
+  assert.equal(a!.messages[0].role, 'system'); assert.equal(sysOf(b!).replace(toolRuleFor('W1'), TURN_TOOLS_RULE), sysOf(a!), 'the system message differs by the rule only (W1)');
+  assert.equal(sysOf(c!).replace(toolRuleFor('W2'), TURN_TOOLS_RULE), sysOf(a!), 'the system message differs by the rule only (W2)');
+  assert.equal(lastUser(b!), lastUser(a!), 'the turn\'s own message is the same (W1): the rule is not in it (v6.8.8.9 s3 A2)'); assert.equal(lastUser(c!), lastUser(a!), 'and the same (W2)');
   const { tools: _t0, messages: _m0, ...r0 } = sansId(a!), { tools: _t1, messages: _m1, ...r1 } = sansId(b!), { tools: _t2, messages: _m2, ...r2 } = sansId(c!);
   assert.deepEqual(r1, r0); assert.deepEqual(r2, r0);
   for (const w of WORDINGS) {   // the warm read before the turn carries the wording's tools and the same start
     const { L } = local[w]!; assert.ok(L.primes.length >= 1, `${w}: a warm read`); assert.deepEqual(L.primes[0]!.tools, L.gens[0]!.tools, `${w}: the first warm read carries the wording's tools`);
-    assert.equal(JSON.stringify(L.primes[0]!.messages[0]), JSON.stringify(a!.messages[0]), `${w}: and the same system message`);
+    assert.equal(JSON.stringify(L.primes[0]!.messages[0]), JSON.stringify(L.gens[0]!.messages[0]), `${w}: and the very system message the request starts with`);
   }
 });
 
