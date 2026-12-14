@@ -477,7 +477,7 @@ export function cacheSystem(m) {
 }
 /** One turn's final message, as the local seat's layout writes it: LocAI's changing note, then his words. Pure. */
 export const cacheTurnText = (i, text) => `LocAI's note for this turn:\nIt is ${9 + Math.floor(i / 2)}:${i % 2 ? '30' : '05'} in the morning on a made-up day.\n\nTy asks: ${text}`;
-const localStream = async (ctx, path, body, ms = 120_000) => {
+export const localStream = async (ctx, path, body, ms = 120_000) => {
   const f = ctx.fetchImpl ?? fetch;
   try {
     const r = await f(`${LAUNCHER}/tai/local/${path}`, { method: 'POST', headers: { 'x-locai-client': 'locai-app', 'content-type': 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(ms), body: JSON.stringify(body) });
@@ -634,7 +634,7 @@ export function bestWording(m) {
   return best.n;
 }
 /** Qwen loaded for one step (and stopped again at its end if this step started her), her tools checked; `body` asks. */
-async function withSeatQwen(ctx, list, body) {
+export async function withSeatQwen(ctx, list, body) {
   if (ctx.platform !== 'darwin' && !ctx.twin) return { status: 'not-run', code: 'PLATFORM' };
   if (otherList(ctx, [list])) return { status: 'not-run', code: 'NOT_SELECTED' };
   let st = await launcher(ctx, '/tai/local/status');
