@@ -139,7 +139,8 @@ Line numbers are from the tip `150f1353`.
 | `dc390e3b` | Gates A and B together (they share `scripts/locai-qwen-worker.py`) | run 49338015412 red on one file: `tests/live-session/v6861-minutes-pipeline.ts`, `v6861.c.final_pass_within_worker_limit`, which read `MAX_OUTPUT_TOKENS` from the worker's source. Fixed in `150f1353` by reading the profile (rule 19) |
 | `d4884ec2` | Gate C | `[skip ci]` |
 | `f2dff4bc`, `2e39a5a1`, `8dd5e6f9`, `4e48b541`, `6dd762cd`, `f009f6bf` | Gates D, E and V and the rule 19 rewrites, saved as they went | `[skip ci]`. The stop hook asked for everything to be saved before the push checks were done |
-| `150f1353` | Gates C, D, E and V (the CI-running push; also the `v6888-s6-gate-g.ts` rewrite) | running when this was written; its result is added when it finishes |
+| `150f1353` | Gates C, D, E and V (the CI-running push; also the `v6888-s6-gate-g.ts` rewrite) | run 49343206687 failed on one file, `tests/live-session/v6889-s1-gate-v.ts` (`v6889.s1.v1.runaway_sentence_cut_with_stop`: cut at the bound, within one chunk (0 vs 135272); 3 proofs): the CI Mac's python3 has no numpy and `scripts/locai-pocket-worker.py` `to_pcm16` returned nothing without it, silently. Everything else in that run passed: 361 files, 360 passed, receipt VALID 9 pass 1 fail, Swift tests 23/23, model integration 8/8. The carried file `v6861-minutes-pipeline` passed. Fixed in `6e30992b` |
+| `6e30992b` | V fix (CI): `to_pcm16` converts in plain Python without numpy | push check green: gate-v 7/7, `v6865-keep-ready`, `v6866-pocket-warmup` 4/4, `v6864-pocket-voice` 6/6, `scripts/tai-native/hands-r3.test.mjs` 3/3, and gate-v 7/7 again under a python3 with numpy hidden; tsc and preflight clean. The next CI run is the one on the push that carries this report |
 
 ## Gate A: one profile for the model on this Mac
 
@@ -245,6 +246,7 @@ Tests of Gate V:
 | File | What it proves | Pass |
 |---|---|---|
 | `tests/live-session/v6889-s1-gate-v.ts` | a runaway sentence is cut with `stop` and without it and the metric is set; a normal sentence is not cut; the worker's constants and helpers; the service counts sentences and guarded ones; the calibration report carries `pocketWorker`; double quote marks around a name are not in the spoken text | 7 of 7 |
+| V fix (CI): `to_pcm16` without numpy | CI run 49343206687 on `150f1353` failed this file (`v6889.s1.v1.runaway_sentence_cut_with_stop`, 0 vs 135272): the CI Mac's python3 has no numpy and `to_pcm16` returned nothing without it, silently. Fixed at the cause in `6e30992b` (`to_pcm16` converts in plain Python without numpy). Push check: gate-v 7/7, `v6865-keep-ready`, `v6866-pocket-warmup` 4/4, `v6864-pocket-voice` 6/6, `hands-r3` 3/3, and gate-v 7/7 under a python3 with numpy hidden | 7 of 7 |
 
 ## Rule 19: tests rewritten (each listed in `docs/TEST_DISPOSITION.md`)
 
@@ -273,7 +275,13 @@ Also edited in Gate 0 and the push checks: `tests/live-session/tai-native-broker
 
 ## The whole manifest
 
-Running in the background on d4884ec2; its result is added when it finishes.
+`node scripts/run-suites.mjs --release current --full --no-cache` on `d4884ec2` (Gate C), in the container: 837 files, 806 passed, 31 failed: 22 Swift-only (NOT RUN: no swiftc here; the bench line `NATIVE PREFLIGHT FAILED bargein, ambient, voice-input, shortcuts, screen-geometry, scribe, playback, apple-tools (blocking)` for the same reason) and 9 real. Of the 9:
+
+- Seven were the rule 19 pins (`v6861-minutes-pipeline`, `v6887-s2-deep-tools`, `v6887-s2-replay-arrangement`, `v6887-s4-measure`, `v6887-s5-gate-l`, `v6888-s2-short-list`, `v6888-s3-gate-a`), all rewritten and green on the tip.
+- `tests/mounted-ui/gallery-radial-preview.tsx` failed because its pinned commit `94815e99` is not in this checkout's history (`git show 94815e99...:src/pages/Gallery.tsx` fatal), a container artefact.
+- `tests/hub-execution/v6875-gate9.ts` crashed in the full sequential run (`TypeError: Cannot read properties of undefined (reading 'settings')` in `fullSendState` <- `jobCeilingHit` <- `runJob`) but passes alone on the tip and on main. Carried, cause not named.
+
+A whole run on the final tip was not repeated (it takes about 33 minutes); the tip's own push checks are listed above.
 
 ## Questions for Ty (none blocking)
 

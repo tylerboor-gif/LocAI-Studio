@@ -4,7 +4,7 @@ From `main` after PR #127 (v6.8.8.8 merged). Branch `claude/gifted-bardeen-lzshf
 
 ## v6.8.8.9 session 1
 
-Built and checked on Linux; nothing here is owner-Mac acceptance. Status: at its PAUSE, waiting on Ty's run ([RESUME](RESUME.md)). Everything new is off until his switch "Qwen uses her tools (trial)"; the read's 6,000 ms limit and the two voice fixes are always on. Tip `150f1353`; CI on it was running when this was written (its result, and the whole manifest's on `d4884ec2`, are added to GATE_S1 when they finish). Starts from `eca1f27f` (the merge of v6.8.8.8).
+Built and checked on Linux; nothing here is owner-Mac acceptance. Status: at its PAUSE, waiting on Ty's run ([RESUME](RESUME.md)). Everything new is off until his switch "Qwen uses her tools (trial)"; the read's 6,000 ms limit and the two voice fixes are always on. Code tip `6e30992b`. CI run 49343206687 on `150f1353` failed one file (`v6889-s1-gate-v.ts`: the CI Mac's python3 has no numpy and `to_pcm16` returned nothing), fixed at the cause in `6e30992b`; the next CI run is on the push that carries GATE_S1. The whole manifest on `d4884ec2`: 837 files, 806 passed, 22 Swift-only NOT RUN, 9 real (7 rule 19 pins fixed, 1 container artefact, 1 carried), see GATE_S1. Starts from `eca1f27f` (the merge of v6.8.8.8).
 
 | Gate | State |
 |---|---|
