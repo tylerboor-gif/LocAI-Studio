@@ -7,16 +7,24 @@
 // elsewhere (setQwenTools) is shown without a remount; the selector's three segments are unchanged.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TaiBrainSettings } from '../../src/components/TaiModelSettings';
 import { saveDeepBrain } from '../../src/utils/tai/brains/deepSeat';
-import { QWEN_TOOLS_KEY, QWEN_TOOLS_LABEL, QWEN_TOOLS_LINE, qwenToolsOn, setQwenTools } from '../../src/utils/tai/brains/localSeat';
+import { QWEN_TOOLS_KEY, localToolsLabel, localToolsLine, qwenToolsOn, setQwenTools } from '../../src/utils/tai/brains/localSeat';
+import { seatedLocalModel, DEFAULT_LOCAL_MODEL, LOCAL_MODEL_PROFILES } from '../../src/utils/tai/localModels';
 import { resetCloudProForTests } from '../../src/utils/tai/brains/cloudPro';
 import { resetPccAccountForTests } from '../../src/utils/tai/brains/pccAccount';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
+
+/** v6.8.8.9 s4 (S1): row two lists the models the launcher says are on this Mac; a stand-in status listing every profile of scripts/local-models.json (the file the page reads). */
+const LOCAL_FILE = JSON.parse(readFileSync('scripts/local-models.json', 'utf8')) as { profiles: Array<{ key: string; label: string }> };
+globalThis.fetch = (async (input: RequestInfo | URL) => String(input).endsWith('/tai/local/status')
+  ? new Response(JSON.stringify({ state: 'stopped', configured: { profileKnown: true, pythonExists: true, modelExists: true, profiles: LOCAL_FILE.profiles.map(p => ({ key: p.key, label: p.label, pythonExists: true, modelExists: true })) } }), { status: 200 })
+  : new Response('{}', { status: 404 })) as typeof fetch;
 const C = { claim: undefined as never, evidence: 'production-mount' as const };
 const settle = async (ms = 60) => { await act(async () => { await new Promise(r => setTimeout(r, ms)); }); };
 const ndjson = (lines: unknown[]) => new Response(lines.map(l => JSON.stringify(l)).join('\n') + '\n', { status: 200 });
@@ -40,11 +48,11 @@ await provesAsync({ ...C, id: 'v6889.s1.c2.the_qwen_tools_switch_shows_only_whil
   const m = await mount(<TaiBrainSettings />);
   try {
     const box = q(m.host, '[data-tai-deep-brain]')!; assert.ok(box, 'the Deep brain selector is there');
-    assert.deepEqual([...box.querySelectorAll('[data-segment]')].map(s => s.textContent), ['Private cloud', 'Cloud Pro', 'On this Mac: Qwen 3.5 4B'], 'the selector\'s third segment is named for the model on this Mac (v6.8.8.9 s2, E3)');
+    assert.deepEqual([...box.querySelectorAll('[data-segment]')].map(s => s.textContent), ['Private cloud', 'Cloud Pro', ...LOCAL_MODEL_PROFILES.map(p => p.label)], 'row one, then a segment per model on this Mac, each by its profile\'s label (v6.8.8.9 s4, S1)');
     assert.equal(q(m.host, '[data-tai-qwen-tools]'), null, 'Private cloud chosen: no switch');
     await click(box.querySelector('[data-segment="cloud-pro"]'), 'the Cloud Pro segment'); assert.equal(q(m.host, '[data-tai-qwen-tools]'), null, 'Cloud Pro (or its recipe) shown: no switch');
     await click(box.querySelector('[data-segment="pcc"]'), 'the Private cloud segment');
-    await click(box.querySelector('[data-segment="qwen"]'), 'the Qwen segment');
+    await click(box.querySelector(`[data-segment="${DEFAULT_LOCAL_MODEL.key}"]`), 'the Qwen segment');
     assert.ok(q(m.host, '[data-tai-qwen-tools]'), 'Qwen chosen: the switch is there');
     await click(box.querySelector('[data-segment="pcc"]'), 'the Private cloud segment again'); assert.equal(q(m.host, '[data-tai-qwen-tools]'), null, 'and gone again');
   } finally { await m.unmount(); saveDeepBrain('pcc'); }
@@ -52,14 +60,14 @@ await provesAsync({ ...C, id: 'v6889.s1.c2.the_qwen_tools_switch_shows_only_whil
 
 await provesAsync({ ...C, id: 'v6889.s1.c2.the_switch_is_off_by_default_with_its_label_and_line_and_toggling_saves_on_under_the_key', sourceRef: 'TaiModelSettings.tsx QwenToolsSwitch → brains/localSeat.ts setQwenTools, QWEN_TOOLS_KEY' }, async () => {
   reset(); saveDeepBrain('qwen');
-  assert.equal(QWEN_TOOLS_LABEL, 'Qwen uses her tools (trial)'); assert.equal(QWEN_TOOLS_KEY, 'locai:tai:qwen-tools:v1');
+  assert.equal(localToolsLabel(), `${seatedLocalModel().label} uses her tools (trial)`, 'the label names the seated model (v6.8.8.9 s4, S2)'); assert.equal(QWEN_TOOLS_KEY, 'locai:tai:qwen-tools:v1');
   const m = await mount(<TaiBrainSettings />);
   try {
     const box = q(m.host, '[data-tai-qwen-tools]')!; assert.ok(box);
     const sw = () => q(m.host, '[data-tai-qwen-tools] [role="switch"]')!;
     assert.equal(box.getAttribute('data-tai-qwen-tools'), 'off', 'off by default'); assert.equal(sw().getAttribute('aria-checked'), 'false'); assert.equal(stored(), null, 'nothing stored'); assert.equal(qwenToolsOn(), false);
-    assert.equal(sw().getAttribute('aria-label'), QWEN_TOOLS_LABEL); assert.ok(box.textContent!.includes(QWEN_TOOLS_LABEL), 'the label is shown');
-    assert.ok(box.textContent!.includes(QWEN_TOOLS_LINE), 'and its one line'); assert.match(QWEN_TOOLS_LINE, /Nothing leaves this Mac for it\.$/);
+    assert.equal(sw().getAttribute('aria-label'), localToolsLabel()); assert.ok(box.textContent!.includes(localToolsLabel()), 'the label is shown');
+    assert.ok(box.textContent!.includes(localToolsLine()), 'and its one line'); assert.match(localToolsLine(), /Nothing leaves this Mac for it\.$/);
     await click(sw(), 'the switch');
     assert.equal(stored(), 'on', "pressing it saves 'on' under the key"); assert.equal(qwenToolsOn(), true);
     assert.equal(q(m.host, '[data-tai-qwen-tools]')!.getAttribute('data-tai-qwen-tools'), 'on'); assert.equal(sw().getAttribute('aria-checked'), 'true');

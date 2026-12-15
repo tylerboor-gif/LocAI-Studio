@@ -65,7 +65,7 @@ await provesAsync({ ...C, id: 'v6888.s9.p2.the_selector_offers_cloud_pro_between
   const m = await mount(<TaiBrainSettings />);
   try {
     const box = q(m.host, '[data-tai-deep-brain]')!;
-    assert.deepEqual([...box.querySelectorAll('[data-segment]')].map(s => s.textContent), ['Private cloud', 'Cloud Pro', 'On this Mac: Qwen 3.5 4B']);
+    assert.deepEqual([...box.querySelectorAll('[data-tai-deep-row="cloud"] [data-segment]')].map(s => s.textContent), ['Private cloud', 'Cloud Pro'], 'v6.8.8.9 s4 (S1): row one is Apple\'s cloud; the models on this Mac are row two (v6889-s4-gate-s-ui.tsx)');
     const seg = (id: string) => box.querySelector(`[data-segment="${id}"]`);
     await click(seg('cloud-pro'), 'the Cloud Pro segment');
     assert.equal(loadDeepBrainChoice(), 'pcc', 'not set up: nothing saved'); assert.ok(q(box, '[data-tai-cloud-pro-recipe]')?.textContent?.includes(CLOUD_PRO_RECIPE), 'it says how to add it');

@@ -4,6 +4,7 @@
 // (C6) Brains in the rail: "Deep turns now" names who will answer, as the last availability check found it (data-tai-deep-now).
 // Scripted launcher (the launcher's own route is covered on the CI Mac); no model, microphone or Mac claimed.
 import '../support/setup';
+import { seatedLocalModel } from '../../src/utils/tai/localModels';   // v6.8.8.9 s4 (G3), rule 19: the line names the local model in the seat
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -90,7 +91,7 @@ await provesAsync({ ...C, id: 'v6886.s3c.c6_the_brains_card_names_who_answers_de
     await act(async () => { await seat(false, true).availability!(); }); await settle();
     assert.equal(line().getAttribute('data-tai-deep-now'), 'cloud-pro'); assert.equal(line().textContent, 'Deep turns now: Cloud Pro. The private cloud is not reachable.');
     await act(async () => { await seat(false, false, 'cloud-pro-qwen').availability!(); }); await settle();
-    assert.equal(line().getAttribute('data-tai-deep-now'), 'qwen'); assert.equal(line().textContent, 'Deep turns now: Qwen. The private cloud is not reachable.');
+    assert.equal(line().getAttribute('data-tai-deep-now'), 'qwen'); assert.equal(line().textContent, `Deep turns now: ${seatedLocalModel().label}. The private cloud is not reachable.`);
     await act(async () => { await seat(false, true, 'ask').availability!(); }); await settle();
     assert.equal(line().getAttribute('data-tai-deep-now'), 'none', '"Ask me": nobody is named, she asks'); assert.match(line().textContent!, /^The private cloud is not reachable\. She will ask you who answers/);
     assert.ok(!/Apple Intelligence/.test(line().textContent!), 'Apple on device is not a deep brain');

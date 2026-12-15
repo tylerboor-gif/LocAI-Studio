@@ -40,7 +40,7 @@ await provesAsync({ ...C, id: 'v6888.s10.p1.cloud_pro_is_still_in_the_deep_brain
   const m = await mount(<TaiBrainSettings />);
   try {
     const box = m.host.querySelector('[data-tai-deep-brain]')!; assert.ok(box, 'the Deep brain selector is there');
-    assert.deepEqual([...box.querySelectorAll('[data-segment]')].map(s => s.textContent), ['Private cloud', 'Cloud Pro', 'On this Mac: Qwen 3.5 4B']);
+    assert.deepEqual([...box.querySelectorAll('[data-tai-deep-row="cloud"] [data-segment]')].map(s => s.textContent), ['Private cloud', 'Cloud Pro'], 'v6.8.8.9 s4 (S1): row one is Apple\'s cloud; the models on this Mac are row two (v6889-s4-gate-s-ui.tsx)');
   } finally { await m.unmount(); saveDeepBrain('pcc'); }
 });
 

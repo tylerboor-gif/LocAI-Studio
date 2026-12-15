@@ -14,6 +14,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { MODEL_CARDS, HER_VOICE_CARDS, cardForMode, cardVoiceLine, modelCardFor, controlsFor, SECTION_LABEL } from '../../src/utils/tai/modelConfig';
+import { DEFAULT_LOCAL_MODEL, LOCAL_MODEL_PROFILES } from '../../src/utils/tai/localModels';
 import { DEEP_BRAIN_OPTIONS, LOCAL_OPTION_LABEL, retireQwenCard, saveDeepBrain, loadDeepBrain, loadDeepBrainChoice, DEEP_BRAIN_KEY } from '../../src/utils/tai/brains/deepSeat';
 import { accentOfCard, taiBrainAccent, subscribeTaiBrain, CARD_ACCENT } from '../../src/utils/tai/brainAccent';
 import { loadTaiTransportPreference, saveTaiTransportPreference } from '../../src/utils/tai/voicePrefs';
@@ -52,8 +53,8 @@ proves({ ...C, id: 'v6889.s2.e2.retireQwenCard_turns_a_saved_qwen_choice_into_th
   for (const saved of ['qwen-local', 'qwen-text'] as const) {
     reset(); saveTaiTransportPreference(saved); assert.equal(loadTaiTransportPreference(), saved); assert.equal(loadDeepBrain(), 'pcc');
     assert.equal(retireQwenCard(), true, `a saved ${saved} is retired`);
-    assert.equal(loadTaiTransportPreference(), 'qwen-apple', 'the next session is the Apple + deep brain card'); assert.equal(loadDeepBrain(), 'qwen', 'with Deep brain on the model on this Mac'); assert.equal(loadDeepBrainChoice(), 'qwen');
-    assert.equal(globalThis.localStorage.getItem(DEEP_BRAIN_KEY), 'qwen', 'the stored value is still `qwen`');
+    assert.equal(loadTaiTransportPreference(), 'qwen-apple', 'the next session is the Apple + deep brain card'); assert.equal(loadDeepBrain(), 'qwen', 'with Deep brain on the model on this Mac'); assert.equal(loadDeepBrainChoice(), DEFAULT_LOCAL_MODEL.key, 'by its profile\'s key (v6.8.8.9 s4, G2)');
+    assert.equal(globalThis.localStorage.getItem(DEEP_BRAIN_KEY), DEFAULT_LOCAL_MODEL.key, 'the stored value is the remembered local model\'s key (a stored `qwen` reads the same)');
     // once: he picks the private cloud afterwards and it is not undone
     saveDeepBrain('pcc'); assert.equal(retireQwenCard(), false, 'a second call does nothing'); assert.equal(loadDeepBrain(), 'pcc', 'his later Deep brain choice stands'); assert.equal(loadTaiTransportPreference(), 'qwen-apple');
   }
@@ -66,9 +67,9 @@ proves({ ...C, id: 'v6889.s2.e2.retireQwenCard_turns_a_saved_qwen_choice_into_th
 
 proves({ ...C, id: 'v6889.s2.e3.the_selectors_third_choice_is_named_from_the_profile_and_stays_qwen_underneath', sourceRef: 'brains/deepSeat.ts DEEP_BRAIN_OPTIONS, LOCAL_OPTION_LABEL' }, () => {
   assert.equal(LOCAL_OPTION_LABEL, `On this Mac: ${LABEL}`); assert.equal(LOCAL_OPTION_LABEL, 'On this Mac: Qwen 3.5 4B');
-  assert.deepEqual(DEEP_BRAIN_OPTIONS.map(o => [o.value, o.label]), [['pcc', 'Private cloud'], ['cloud-pro', 'Cloud Pro'], ['qwen', LOCAL_OPTION_LABEL]], 'the stored value is still qwen');
+  assert.deepEqual(DEEP_BRAIN_OPTIONS.map(o => [o.value, o.label]), [['pcc', 'Private cloud'], ['cloud-pro', 'Cloud Pro'], ...LOCAL_MODEL_PROFILES.map(p => [p.key, p.label])], 'v6.8.8.9 s4 (G2): one choice per profile, by its key and its own label');
   assert.match(DEEP_BRAIN_OPTIONS[1]!.line ?? '', /^Cloud Pro: deeper thinking/); assert.equal(DEEP_BRAIN_OPTIONS[0]!.line, undefined);
-  reset(); saveDeepBrain('qwen'); assert.equal(globalThis.localStorage.getItem(DEEP_BRAIN_KEY), 'qwen'); reset();
+  reset(); saveDeepBrain('qwen'); assert.equal(globalThis.localStorage.getItem(DEEP_BRAIN_KEY), DEFAULT_LOCAL_MODEL.key, '`qwen` is stored as the local model he chose last (the default here)'); reset();
 });
 
 proves({ ...C, id: 'v6889.s2.e4.the_tint_of_the_hybrid_card_follows_the_brain_in_the_seat', sourceRef: 'brainAccent.ts accentOfCard, taiBrainAccent' }, () => {

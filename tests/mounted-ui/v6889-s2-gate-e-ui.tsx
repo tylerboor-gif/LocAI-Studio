@@ -7,16 +7,23 @@
 //   while the Deep brain is the model on this Mac and `hybrid` otherwise, and follows a change made while it is open.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TaiModelSettings, TaiBrainSettings } from '../../src/components/TaiModelSettings';
 import { saveDeepBrain, loadDeepBrainChoice, LOCAL_OPTION_LABEL } from '../../src/utils/tai/brains/deepSeat';
+import { DEFAULT_LOCAL_MODEL, LOCAL_MODEL_PROFILES } from '../../src/utils/tai/localModels';
 import { resetCloudProForTests } from '../../src/utils/tai/brains/cloudPro';
 import { resetPccAccountForTests } from '../../src/utils/tai/brains/pccAccount';
 import { resetPaidChoiceForTests } from '../../src/utils/tai/brains/paidChoice';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
+/** v6.8.8.9 s4 (S1): row two lists the models the launcher says are on this Mac; a stand-in status listing every profile of scripts/local-models.json (the file the page reads). */
+const LOCAL_FILE = JSON.parse(readFileSync('scripts/local-models.json', 'utf8')) as { profiles: Array<{ key: string; label: string }> };
+globalThis.fetch = (async (input: RequestInfo | URL) => String(input).endsWith('/tai/local/status')
+  ? new Response(JSON.stringify({ state: 'stopped', configured: { profileKnown: true, pythonExists: true, modelExists: true, profiles: LOCAL_FILE.profiles.map(p => ({ key: p.key, label: p.label, pythonExists: true, modelExists: true })) } }), { status: 200 })
+  : new Response('{}', { status: 404 })) as typeof fetch;
 const C = { claim: undefined as never, evidence: 'production-mount' as const };
 const settle = async (ms = 60) => { await act(async () => { await new Promise(r => setTimeout(r, ms)); }); };
 const ndjson = (lines: unknown[]) => new Response(lines.map(l => JSON.stringify(l)).join('\n') + '\n', { status: 200 });
@@ -38,10 +45,10 @@ await provesAsync({ ...C, id: 'v6889.s2.e3.the_deep_brain_selectors_third_segmen
   const m = await mount(<TaiBrainSettings />);
   try {
     const box = q(m.host, '[data-tai-deep-brain]')!; assert.ok(box, 'the Deep brain selector is there');
-    assert.deepEqual([...box.querySelectorAll('[data-segment]')].map(s => [s.getAttribute('data-segment'), s.textContent]), [['pcc', 'Private cloud'], ['cloud-pro', 'Cloud Pro'], ['qwen', 'On this Mac: Qwen 3.5 4B']]);
-    assert.equal(LOCAL_OPTION_LABEL, 'On this Mac: Qwen 3.5 4B');
-    await act(async () => { (box.querySelector('[data-segment="qwen"]') as HTMLElement).click(); }); await settle(80);
-    assert.equal(loadDeepBrainChoice(), 'qwen', 'choosing it saves `qwen`'); assert.equal(globalThis.localStorage.getItem('locai:tai:deep-brain:v1'), 'qwen');
+    assert.deepEqual([...box.querySelectorAll('[data-segment]')].map(s => [s.getAttribute('data-segment'), s.textContent]), [['pcc', 'Private cloud'], ['cloud-pro', 'Cloud Pro'], ...LOCAL_MODEL_PROFILES.map(p => [p.key, p.label])], 'v6.8.8.9 s4 (S1): row one, then a segment per model on this Mac by its profile\'s key and label');
+    assert.equal(LOCAL_OPTION_LABEL, `On this Mac: ${DEFAULT_LOCAL_MODEL.label}`);
+    await act(async () => { (box.querySelector(`[data-segment="${DEFAULT_LOCAL_MODEL.key}"]`) as HTMLElement).click(); }); await settle(80);
+    assert.equal(loadDeepBrainChoice(), DEFAULT_LOCAL_MODEL.key, 'choosing it saves its profile\'s key'); assert.equal(globalThis.localStorage.getItem('locai:tai:deep-brain:v1'), DEFAULT_LOCAL_MODEL.key);
   } finally { await m.unmount(); await act(async () => { reset(); }); }
 });
 

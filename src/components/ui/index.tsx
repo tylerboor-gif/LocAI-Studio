@@ -405,14 +405,17 @@ export function Tabs<T extends string>({ label, tabs, value, onChange, className
 export function Segmented<T extends string>({ label, tabs, value, onChange, className, fill = false, columns, mark, disabled = false }: Omit<ChoiceProps<T>, 'tabs'> & {
   tabs: ReadonlyArray<{ id: T; label: string; title?: string }>; fill?: boolean; columns?: number; mark?: { id: T; note?: string } | null; disabled?: boolean }) {
   const { refs, current, onKeyDown } = useRoving(tabs, value, onChange);
+  // v6.8.8.9 s4 (S1): a value that names none of the segments selects none (two rows of one choice: the Deep brain selector).
+  // The first segment still takes the keyboard's focus.
+  const selected = tabs.findIndex(t => t.id === value);
   const grid = fill && !!columns;
   return (
     <div role="radiogroup" aria-label={label} aria-disabled={disabled || undefined} className={cx('ui-segmented', fill && 'is-fill', grid && 'is-grid', disabled && 'is-disabled', className)}
       style={grid ? { '--ui-segmented-columns': columns } as CSSProperties : undefined} onKeyDown={disabled ? undefined : onKeyDown}>
       {tabs.map((t, i) => {
         const marked = mark?.id === t.id, name = marked && mark?.note ? `${t.title ?? t.label} · ${mark.note}` : t.title;
-        return <button key={t.id} ref={el => { refs.current[i] = el; }} type="button" role="radio" data-segment={t.id} aria-checked={i === current} title={name} aria-label={name}
-          data-marked={marked || undefined} disabled={disabled} tabIndex={i === current ? 0 : -1} className={cx('ui-segment', i === current && 'is-selected', marked && 'is-marked')}
+        return <button key={t.id} ref={el => { refs.current[i] = el; }} type="button" role="radio" data-segment={t.id} aria-checked={i === selected} title={name} aria-label={name}
+          data-marked={marked || undefined} disabled={disabled} tabIndex={i === current ? 0 : -1} className={cx('ui-segment', i === selected && 'is-selected', marked && 'is-marked')}
           onClick={() => onChange(t.id)}>{t.label}</button>;
       })}
     </div>

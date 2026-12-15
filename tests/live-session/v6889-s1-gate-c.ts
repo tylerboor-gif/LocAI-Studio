@@ -22,7 +22,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createTaiServices } from '../../scripts/locai-tai-services.mjs';
-import { createDeepSeat, saveDeepBrain } from '../../src/utils/tai/brains/deepSeat';
+import { createDeepSeat, saveDeepBrain, localLoadingLine } from '../../src/utils/tai/brains/deepSeat';
 import { QWEN_TOOLS_KEY, qwenToolsOn, setQwenTools, localSeatReadyOf, readLocalSeatStatus } from '../../src/utils/tai/brains/localSeat';
 import { deepSeatNow, deepToolsOn, turnArrangement, deepToolList, LOCAL_TRIAL, LIVE_DEEP_TOOLS, LIVE_TURN_ARRANGEMENT, LIVE_DEEP_TOOL_LIST } from '../../src/utils/tai/router/intents';
 import { deepFirstReadyOf } from '../../src/utils/tai/host';
@@ -303,7 +303,7 @@ await provesAsync({ ...C, id: 'v6889.s1.c6.qwen_as_the_private_clouds_understudy
   // his "Ask Qwen" pick while the seat is the private cloud
   const picked = await converse({ on: true, setting: 'pcc', say, extra: { deepPick: 'qwen' }, script: () => reply('About 12.') });
   assert.equal(qwenToolsOn(), true, 'the switch is on'); assert.equal(picked.gens.length, 1, 'Qwen answered');
-  assert.equal('tools' in picked.gens[0]!, false, 'no tools in the body'); assert.equal(lastUser(picked.gens[0]!).includes(TURN_TOOLS_RULE), false, 'no rule line'); assert.equal(picked.out, 'Loading Qwen. About 12.', 'her loading line (the setting is the private cloud), then Qwen\'s words'); assert.equal(deepToolRoute(picked), undefined); assert.equal(picked.pccCalls, 0);
+  assert.equal('tools' in picked.gens[0]!, false, 'no tools in the body'); assert.equal(lastUser(picked.gens[0]!).includes(TURN_TOOLS_RULE), false, 'no rule line'); assert.equal(picked.out, `${localLoadingLine()} About 12.`, 'her loading line (the setting is the private cloud), then Qwen\'s words'); assert.equal(deepToolRoute(picked), undefined); assert.equal(picked.pccCalls, 0);
   // the cloud not allowed and his standing choice the understudy
   const away = await converse({ on: true, setting: 'pcc', cloudAllowed: false, fallback: 'cloud-pro-qwen', say, script: () => reply('About 12.') });
   assert.equal(away.gens.length, 1, 'Qwen answered as the understudy'); assert.equal('tools' in away.gens[0]!, false); assert.equal(lastUser(away.gens[0]!).includes(TURN_TOOLS_RULE), false); assert.equal(away.pccCalls, 0);

@@ -316,7 +316,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       if (interval !== null && !MEASURE_CHECKPOINT_INTERVALS.includes(interval)) { json(422, { error: `checkpointInterval must be one of ${MEASURE_CHECKPOINT_INTERVALS.join(', ')}.` }); return true; }
       // G2: the profile his choice names; another than the running one stops it first (one local model at a time).
       const want = body?.profile ?? null;
-      if (want !== null && (typeof want !== 'string' || !localModelProfile(want))) { json(422, { error: 'No local model profile by that key in scripts/local-models.json; nothing was started.', code: 'profile-unknown' }); return true; }
+      if (want !== null && (typeof want !== 'string' || !LOCAL_MODELS.profiles.some(p => p.key === want))) { json(422, { error: 'No local model profile by that key in scripts/local-models.json; nothing was started.', code: 'profile-unknown' }); return true; }
       if (want !== null && want !== profileKey) { await stop('switch-model'); select(want); }
       const r = await launch(interval); json(r.code, { ...r.body, profile: profileKey }); return true;
     }

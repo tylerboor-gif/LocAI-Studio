@@ -676,6 +676,10 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6889-s3-gate-d3.ts',
   // v6.8.8.9 s4 Gate D: a document's result is LocAI's to say (a failed edit is LocAI's line and one request to the engine), writing off shows the folder card and on yes arms documents-write for that folder and posts the same edit again (no: nothing posted, "Nothing was written."), the document worker is warmed before the first engine request, no source label on a document turn without web sources, the working caption
   'tests/live-session/v6889-s4-gate-d.ts',
+  // v6.8.8.9 s4 Gate G: a second local profile takes the seat with no code edit (launch names it, its identity is accepted and the other's refused, the /generate body is the first's), the service stops one worker before starting another and refuses an unknown key, a profile with no tool parser refuses her tools, the missing-features line
+  'tests/live-session/v6889-s4-gate-g.ts',
+  // v6.8.8.9 s4 Gate S mounted: the Deep brain selector in two rows (Private cloud and Cloud Pro; a segment per installed local model, its whole label), a missing folder is not shown, choosing the second profile stores its key and changes the accent
+  'tests/mounted-ui/v6889-s4-gate-s-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
