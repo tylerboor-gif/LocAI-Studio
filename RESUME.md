@@ -1,3 +1,4 @@
+Ready: run 49424990570 green on 8f3932f4
 # v6.8.8.9 session 3 PAUSE: Qwen's turns kept warm, documents in the conversation (Word, deck, sheet), the replay silent
 
 **No Swift changed, so macOS will not ask you to allow anything. No check-up is needed.**
@@ -12,6 +13,8 @@
 Terminal, in your home folder, once:
 
 `python3 -m venv ~/locai-docs/.venv && ~/locai-docs/.venv/bin/python -m pip install python-docx==1.2.0 python-pptx==1.0.2 openpyxl==3.1.5`
+
+That venv may use macOS's own `python3` (3.9): the document worker runs on it.
 
 ## Your steps (about 35 minutes, 0 private-cloud calls, $0)
 

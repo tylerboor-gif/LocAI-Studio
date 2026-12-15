@@ -93,6 +93,29 @@ Code `8d6039b3`; tests `dabeb2d1` (`scripts/probe/documents-1.test.mjs`; no test
 1. **The "Your documents" card had no switch.** Its folder sheet could not open, and the card read "Always on". Fixed in `2fa53b6d`; tests `3073b3bf`, `6e0e3425` (the mounted proof asserts the arm call and its folders).
 2. **The consent read for folder-scoped writes.** `capabilities/resolve.ts` `accessOf` read the consent ledger only for a capability that needs a Mac app, so a folder-scoped write that needs none read as not armed. "Your documents" did, and the save folder's card had the same fault. Fixed in `54b50465` (both cards read On once he turns them on); tests `9cce349c` (the card reads On and names its folder count once armed with a folder).
 
+## CI run 49416679568 (on 9cce349c)
+
+Red on six files:
+
+- `tests/mounted-ui/tai-companion.tsx` (`contained_no_authority`).
+- `tests/live-session/tai-persona-registry.tsx` (`every_instruction_site_registered`).
+- `tests/mounted-ui/v6887-s4-checkup-rows.tsx` (the run line's "· silent ·").
+- Three that failed only on the CI Mac: `scripts/tai-store/documents.test.mjs` and `scripts/locai-doc-service.test.mjs` ("The document worker did not start in time."), and `scripts/probe/documents-1.test.mjs` (a Python traceback: "SyntaxError: f-string expression part cannot include a backslash").
+
+Cause of the three: the CI Mac's venv Python is 3.9.6 (macOS's own; "Using .../locai-sandbox-python/bin/python 3.9.6 Pillow 11.3.0"), and `scripts/locai-doc-worker.py` had an f-string expression holding a backslash, which Python before 3.12 refuses. The worker never compiled, `documents-1.test` failed at its import, and the service waited out its 20 s start bound for a first line that never came. Nothing was slow. Ty's `~/locai-docs` venv (made with macOS's `python3`) would have hit the same.
+
+Fixes:
+
+- `780ec1c6` and `a2cec62d`: the card rendered by the host, the image drop's document attach a host prop, `documents-1`'s registry entry.
+- `1d4a6a66`: `v6887-s4-checkup-rows.tsx` rewritten.
+- `8f3932f4`: the worker runs on Python 3.9; a worker that exits before its first line fails the start at once with its own error; the worker reports `startMs` and its Python version. The start bound stays 20 s: the worker's first line under Python 3.9.25 reported `startMs` 22.
+
+The six files pass in the container with Python 3.9.25 first on PATH.
+
+## CI run 49424990570 (on 8f3932f4): green
+
+The run on `1d4a6a66` (49424179209) was cancelled by it. Owner-Mac acceptance is pending Ty's run.
+
 ## Pushes
 
 Code pushes by gate, from `git log --oneline cbd2ad51..9cce349c`:
@@ -108,8 +131,9 @@ Code pushes by gate, from `git log --oneline cbd2ad51..9cce349c`:
 | D5 | `8d6039b3` | `dabeb2d1` |
 | D1.5 in the app | `d9f694ca` | `3073b3bf`, `6e0e3425` |
 | Push-check fixes | `2fa53b6d`, `54b50465` | `9cce349c` |
+| CI run 49416679568 fixes | `780ec1c6`, `a2cec62d`, `1d4a6a66`, `8f3932f4` | `1d4a6a66` (checkup-rows) |
 
-The code tip is `9cce349c`. The test agents' rebases carried the pushes up. CI was not read by the builder for any of them; the paperwork push after this one is `[skip ci]`.
+The code tip is `8f3932f4` (run 49424990570 green). The test agents' rebases carried the pushes up. CI was not read by the builder for any of them; the paperwork push after this one is `[skip ci]`.
 
 ## Push checks (rule 20)
 

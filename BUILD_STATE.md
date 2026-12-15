@@ -1,6 +1,6 @@
 # v6.8.8.9: session 3 at its PAUSE (Qwen's turns kept warm, documents in the conversation, the replay silent; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
 
-Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md) (Ty's of 12-14, saved unchanged). Kickoff: [SESSION_3](docs/build-contract/v6.8.8.9/SESSION_3.md). Report: [GATE_S3](docs/build-contract/v6.8.8.9/GATE_S3.md). `package.json` still reads 6.8.8.8 until the close session. Starts from `cbd2ad51`; code tip `9cce349c`.
+Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md) (Ty's of 12-14, saved unchanged). Kickoff: [SESSION_3](docs/build-contract/v6.8.8.9/SESSION_3.md). Report: [GATE_S3](docs/build-contract/v6.8.8.9/GATE_S3.md). `package.json` still reads 6.8.8.8 until the close session. Starts from `cbd2ad51`; code tip `8f3932f4`.
 
 ## v6.8.8.9 session 3
 
@@ -18,7 +18,8 @@ Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift chang
 | Abilities › This Mac › "Your documents" | code `d9f694ca`, tests `3073b3bf`, `6e0e3425` |
 | Push-check faults | the card's missing switch, `2fa53b6d`; the consent read for folder-scoped writes (`capabilities/resolve.ts` `accessOf`; the save folder's card too), `54b50465`, tests `9cce349c` |
 | The whole manifest on `9cce349c` | 855 files: 829 passed; 22 Swift or macOS NOT RUN; 1 known (`gallery-radial-preview`, pinned commit); 3 real, found here and fixed in this push (`780ec1c6`, `a2cec62d`, and the push's own commit; the push check passed, see GATE_S3): `tai-companion.tsx` (`components/tai/TaiDocumentCard.tsx`'s imports are not on its allowed list), `v6887-s4-checkup-rows.tsx` (the run line now says "· silent ·"), `tai-persona-registry.tsx` (`documents-1.mjs` has no registry entry). Each fails alone too. The first run on `496b51cd` was 850 files, 811 passed, 39 failed |
-| PAUSE | waits on Ty's run (RESUME steps 1 to 5); owner-Mac acceptance pending |
+| CI | run 49424990570 on `8f3932f4`: green (run 49416679568 on `9cce349c` was red on six files, fixed by `780ec1c6`, `a2cec62d`, `1d4a6a66`, `8f3932f4`; see GATE_S3) |
+| PAUSE | waits on Ty's run (RESUME steps 1 to 5); owner-Mac acceptance pending Ty's run |
 
 Not done here and not claimed: the speed bar on his Mac (first turn under 3 s, later under 1.5 s), her document calls on his Mac, the PDF route, the silent replay under W1.
 
