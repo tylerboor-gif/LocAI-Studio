@@ -90,7 +90,7 @@ Code `140861ea`; fix `ff87034f`; tests and fixes `a4b78330`.
 2. An empty profile key was taken for the default. Fixed.
 3. The probe library read `local-models.json` through `import.meta.url`, which broke 7 bundled tests. Fixed.
 
-Tests: `tests/live-session/v6889-s4-gate-g.ts` (9); `tests/mounted-ui/v6889-s4-gate-s-ui.tsx` (4; its layout check is coded but skipped in linkedom). Rule 19 rewrites: `v6882-gate-b.ts`, `v6889-s1-gate-c.ts`, `v6888-s9-gate-p.ts`, `v6889-s2-gate-e.ts`, `v6889-s1-gate-c-ui.tsx`, `v6889-s2-gate-e-ui.tsx`, `v6888-s9-gate-p-ui.tsx`, `v6888-s10-gate-p-ui.tsx`, `v6886-s3-gate-c-cards.tsx`. The facts for this session do not record the push check's file counts for Gates G and S; they are not stated here.
+Tests: `tests/live-session/v6889-s4-gate-g.ts` (9); `tests/mounted-ui/v6889-s4-gate-s-ui.tsx` (4; its layout check is coded but skipped in linkedom). Rule 19 rewrites: `v6882-gate-b.ts`, `v6889-s1-gate-c.ts`, `v6888-s9-gate-p.ts`, `v6889-s2-gate-e.ts`, `v6889-s1-gate-c-ui.tsx`, `v6889-s2-gate-e-ui.tsx`, `v6888-s9-gate-p-ui.tsx`, `v6888-s10-gate-p-ui.tsx`, `v6886-s3-gate-c-cards.tsx`. Push check (Gates G and S, on `a4b78330`): 229 files, 226 pass, 3 NOT RUN (Swift: `tai-senses.ts`, `v686-iphone-senses.ts`, `v687-hands-rules.ts`); all 55 mounted-ui files pass; `npx tsc -b` and `preflight.mjs` pass.
 
 ## Gate A: her first turn after she loads
 
@@ -105,7 +105,7 @@ Tests: `tests/live-session/v6889-s4-gate-g.ts` (9); `tests/mounted-ui/v6889-s4-g
 
 **A2: the worst case.** The wait is the read's remaining time, at most its whole time, bounded at 30 s. The whole time measured on 12-14: the first turn read 3,166 tokens in 11.1 s cold, so about 11,100 ms. The bound is 30,000 ms.
 
-Tests: `tests/live-session/v6889-s4-gate-a.ts` 3 of 3, with `tests/support/qwen-worker-pin-fixture.py` (the real worker `serve()` with a stand-in runtime; the real `createQwenService`). The facts do not record Gate A's push check counts; they are not stated here.
+Tests: `tests/live-session/v6889-s4-gate-a.ts` 3 of 3, with `tests/support/qwen-worker-pin-fixture.py` (the real worker `serve()` with a stand-in runtime; the real `createQwenService`). Push check (Gate A, on `038f7c74`): 15 of 15 files pass; `npx tsc -b` and `preflight.mjs` pass.
 
 ## Gate H: NOT STARTED
 
