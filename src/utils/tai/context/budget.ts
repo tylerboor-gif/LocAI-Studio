@@ -20,19 +20,21 @@ import { appleContextBasis, appleContextTokens } from '../appleContext';
 // v6.8.7.1.1: the manifest's types live in sessionProtocol.ts (the closed pure chain the TAI Companion reads), and are
 // re-exported here unchanged.
 import type { BudgetRoute, ContextWindow, SliceUse, ContextManifest } from '../sessionProtocol';
-import { DEFAULT_LOCAL_MODEL } from '../localModels';
+import { DEFAULT_LOCAL_MODEL, contextOf, seatedLocalModel } from '../localModels';
 export type { BudgetRoute, ContextWindow, SliceUse, ContextManifest };
 export const SHARES = Object.freeze({ task: 0.08, passages: 0.45, memory: 0.08, history: 0.15, output: 0.15 });
 export const MIN_OUTPUT_TOKENS = 512;
 export const CHARS_PER_TOKEN = 3;
 /** The local model's configured window: its profile's (scripts/local-models.json; v6.8.8.9 s1 Gate A). The worker and
  *  qwenResponder.ts accept only an identity with that context. */
-export const QWEN_CONTEXT_TOKENS = DEFAULT_LOCAL_MODEL.contextTokens;
+export const QWEN_CONTEXT_TOKENS = contextOf(DEFAULT_LOCAL_MODEL);
+/** v6.8.8.9 s4 (G3): the window of the local model in the seat (its profile's, or what its config states within the ceiling). */
+export const localContextTokens = (): number => contextOf(seatedLocalModel());
 /** The history slice keeps at least this many of the newest turns verbatim (when they fit at all). */
 export const VERBATIM_TURNS = 2;
 
 export function contextWindow(route: BudgetRoute): ContextWindow {
-  return route === 'apple' ? { route, tokens: appleContextTokens(), basis: appleContextBasis() } : { route, tokens: QWEN_CONTEXT_TOKENS, basis: 'configured' };
+  return route === 'apple' ? { route, tokens: appleContextTokens(), basis: appleContextBasis() } : { route, tokens: localContextTokens(), basis: 'configured' };
 }
 
 /** A native token counter returns a count, or null when it cannot count this text. */

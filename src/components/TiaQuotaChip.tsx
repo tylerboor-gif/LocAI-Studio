@@ -12,7 +12,7 @@ import { cloudProOnChip, cloudProChipWords } from '../utils/tai/brains/cloudPro'
 import { loadDeepBrainChoice, subscribeDeepBrain, deepBrainRevision } from '../utils/tai/brains/deepSeat';
 import { readBrainUse, brainUseRows, brainUseLine, type BrainUse } from '../utils/tai/brains/brainUse';   // v6.8.8.9 s2 (F3)
 import { refreshPaidSpend } from '../utils/tai/brains/paidSpend';   // F1: the launcher's paid rows, read where use is shown
-import { DEFAULT_LOCAL_MODEL } from '../utils/tai/localModels';
+import { seatedLocalModel } from '../utils/tai/localModels';
 
 export function TiaQuotaChip() {
   const revision = useSyncExternalStore(subscribePccAccount, pccAccountRevision, pccAccountRevision);
@@ -43,7 +43,7 @@ export function TiaQuotaChip() {
   // v6.8.8.7 s3 (F4): the chip's detail leads to Check-up › Health › Private cloud use (nothing else on her main stage).
   return <button type="button" className="tia-quota-chip" onClick={() => requestLabView({ lens: 'tai', tab: 'health' })}
     data-tia-quota-chip={account === 'reading' ? 'reading' : !a ? 'unknown' : a.down ? 'down' : a.routes.pcc.limited ? 'limited' : 'counted'} style={{ whiteSpace: 'nowrap', font: 'inherit', color: 'inherit', background: 'none', border: 0, padding: 0, cursor: 'pointer' }}
-    title={`${account === 'reading' ? "Apple's private cloud: reading LocAI's account of its calls" : accountLine(a)}${pro ? ` ${accountLine(a, Date.now(), 'cloud-pro')}` : ''} Every call, day by day: Check-up › Health › Private cloud use.${paid ? ` ${paid.name}: ${paidSpendWords(paid.spend)}, on your own key.${eachLine}` : ''}${use ? ` Every brain: ${brainUseRows(a, use, { local: DEFAULT_LOCAL_MODEL.label, paid: paidName() }).map(brainUseLine).join('. ')}.` : ''}`}>
+    title={`${account === 'reading' ? "Apple's private cloud: reading LocAI's account of its calls" : accountLine(a)}${pro ? ` ${accountLine(a, Date.now(), 'cloud-pro')}` : ''} Every call, day by day: Check-up › Health › Private cloud use.${paid ? ` ${paid.name}: ${paidSpendWords(paid.spend)}, on your own key.${eachLine}` : ''}${use ? ` Every brain: ${brainUseRows(a, use, { local: seatedLocalModel().label, paid: paidName() }).map(brainUseLine).join('. ')}.` : ''}`}>
     {/* v6.8.8.7 s4 (P3): the top bar's own marks: Apple's beside the private cloud's count, the paid model's provider's beside its spend. */}
     <span data-tia-pcc-count><span aria-label="Apple's private cloud">{PROVIDER_GLYPH.apple}</span> <strong>{account === 'reading' ? 'checking…' : accountChipWords(a)}</strong></span>
     {pro && <span data-tia-cloud-pro-count> · <span aria-label="Cloud Pro">{PROVIDER_GLYPH.apple}</span> Cloud Pro <strong>{cloudProChipWords(a)}</strong></span>}

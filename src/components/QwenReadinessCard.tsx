@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createQwenResponder } from '../utils/tai/qwenResponder';
-import { DEFAULT_LOCAL_MODEL } from '../utils/tai/localModels';   // v6.8.8.9 s1 Gate A: the limits are the profile's
+import { contextOf, outputLimitOf, seatedLocalModel } from '../utils/tai/localModels';   // v6.8.8.9 s1 Gate A: the limits are the profile's
 
 /** The same owned worker as TAI. Never auto-start; no second model copy/process. */
 export function QwenReadinessCard() {
@@ -27,7 +27,7 @@ export function QwenReadinessCard() {
     <div className="locai-pill-group"><button className="locai-pill" disabled={busy || status?.state === 'ready'} onClick={() => void act(true)}>Start Qwen locally</button>
       <button className="locai-pill" disabled={busy || !status?.owned} onClick={() => void act(false)}>Stop &amp; release memory</button>
       <button className="locai-pill" disabled={busy} onClick={() => void refresh()}>Refresh</button></div>
-    <p className="hub-fine">{DEFAULT_LOCAL_MODEL.contextTokens.toLocaleString('en-US')}-token total budget · {DEFAULT_LOCAL_MODEL.maxOutputTokens} output tokens · 90 s generation deadline. Full evidence/choices are preserved or refused. Stop also ends any TIA use of this shared worker.</p>
+    <p className="hub-fine">{contextOf(seatedLocalModel()).toLocaleString('en-US')}-token total budget · {outputLimitOf(seatedLocalModel())} output tokens · 90 s generation deadline. Full evidence/choices are preserved or refused. Stop also ends any TIA use of this shared worker.</p>
     <details><summary>Local resource provenance</summary><pre>{JSON.stringify({ state: status?.state, coldStartMs: status?.coldStartMs ?? null, health: status?.health ?? null }, null, 2)}</pre></details>
   </section>;
 }

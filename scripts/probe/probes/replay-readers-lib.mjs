@@ -397,6 +397,25 @@ export function qwenAskMetrics(rows) {
     qwenMlxPeakGb: max(ok.map((r) => r.peakGb)), qwenMlxActiveGb: max(ok.slice(-1).map((r) => r.activeGb)) };
 }
 const until = async (ctx, ms, test) => { const end = Date.now() + ms; for (;;) { const st = await launcher(ctx, '/tai/local/status'); if (test(st) || Date.now() > end) return st; await new Promise((r) => setTimeout(r, ctx.pollMs ?? 1000)); } };
+/* v6.8.8.9 s4 (Gate G5): the local seat's measure runs for the profile in the seat (the one the launcher last ran), or for
+   another installed profile named with --model <key>: that model is loaded, measured, and the seat is left as it was found
+   (the profile that was loaded is loaded again). The receipt keeps the profile's place in scripts/local-models.json
+   (`modelProfile`, 1 = the first) and the step prints its key. */
+const PROFILE_KEYS = Object.freeze(JSON.parse(readFileSync(new URL('../../local-models.json', import.meta.url), 'utf8')).profiles.map((p) => p.key));
+/** The profile this measure is for. Pure. */
+export const measuredModel = (ctx, st) => ctx.localModel ?? st?.body?.configured?.profile ?? PROFILE_KEYS[0];
+/** Is the worker that answered `st` running the measured profile? Pure. */
+const sameModel = (ctx, st) => !ctx.localModel || st?.body?.configured?.profile === ctx.localModel;
+/** A launch body naming the measured profile. Pure. */
+export const modelBody = (ctx, body = {}) => (ctx.localModel ? { ...body, profile: ctx.localModel } : body);
+/** Is the measured profile installed (its Python and model folder)? Pure. */
+const modelInstalled = (ctx, cfg) => { if (!ctx.localModel) return !(cfg.profileKnown === false || cfg.pythonExists === false || cfg.modelExists === false); const p = (cfg.profiles ?? []).find((x) => x.key === ctx.localModel); return !!p && !!p.pythonExists && !!p.modelExists; };
+/** Leave the seat as found: stop what this step started; a different profile that was loaded is loaded again. */
+async function leaveAsFound(ctx, started, prior) {
+  if (started) await launcher(ctx, '/tai/local/stop', {}).catch(() => undefined);
+  if (ctx.localModel && prior.ready && prior.profile && prior.profile !== ctx.localModel) await launcher(ctx, '/tai/local/launch', { profile: prior.profile }).catch(() => undefined);
+}
+const priorOf = (st) => ({ ready: st?.body?.state === 'ready', profile: st?.body?.configured?.profile ?? null });
 /** v6.8.8.9 s2: `--only-list` names one list of the replay-qwen steps; the others say they were not selected. */
 const otherList = (ctx, mine) => !!ctx.onlyList && !mine.includes(ctx.onlyList);
 export async function runQwen(ctx) {
@@ -405,13 +424,13 @@ export async function runQwen(ctx) {
   let st = await launcher(ctx, '/tai/local/status');
   if (st.notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
   const cfg = st.body?.configured ?? {};
-  if (cfg.profileKnown === false || cfg.pythonExists === false || cfg.modelExists === false) { say(ctx, 'Qwen is not installed on this Mac (her Python or her model folder is missing), so she is not asked.'); return { status: 'not-run', code: 'QWEN_NOT_INSTALLED' }; }
+  if (!modelInstalled(ctx, cfg)) { say(ctx, 'Qwen is not installed on this Mac (her Python or her model folder is missing), so she is not asked.'); return { status: 'not-run', code: 'QWEN_NOT_INSTALLED' }; }
   const memBefore = await memoryReading(ctx);
-  const wasLoaded = st.ok && st.body?.state === 'ready';
+  const prior = priorOf(st), wasLoaded = st.ok && st.body?.state === 'ready' && sameModel(ctx, st);
   let started = false;
   if (!wasLoaded) {
     say(ctx, 'Loading Qwen for this step (she is stopped again at its end).');
-    const l = await launcher(ctx, '/tai/local/launch', {});
+    const l = await launcher(ctx, '/tai/local/launch', modelBody(ctx));
     if (l.status === 424) return { status: 'not-run', code: 'QWEN_NOT_INSTALLED' };
     started = l.ok && l.body?.already !== true;
     st = await until(ctx, ctx.loadWaitMs ?? QWEN_LOAD_WAIT_MS, (s) => s.body?.state === 'ready' || s.body?.state === 'failed');
@@ -446,14 +465,15 @@ export async function runQwen(ctx) {
       say(ctx, `  ${l.key}: ${metrics[`${l.prefix}Right`]}/${judgedOn.length} right, median ${metrics[`${l.prefix}MedianMs`]} ms, ${metrics[`${l.prefix}Failed`]} failed; missed ${missedLine(rows, judgedOn, macRight)}`);
       if (all.length >= 3 && all.every((x) => !x.ok)) break;
     }
-    Object.assign(metrics, qwenAskMetrics(all), { asked: all.length, withHerReplies: withReplies, qwenWasLoaded: wasLoaded });
+    Object.assign(metrics, qwenAskMetrics(all), { asked: all.length, withHerReplies: withReplies, qwenWasLoaded: wasLoaded, modelProfile: PROFILE_KEYS.indexOf(measuredModel(ctx, st)) + 1 });   // G5
+    say(ctx, `Measured: ${measuredModel(ctx, st)} (profile ${PROFILE_KEYS.indexOf(measuredModel(ctx, st)) + 1} of scripts/local-models.json).`);
     const memAfter = await memoryReading(ctx);
     for (const [k, v] of Object.entries(memBefore)) metrics[`before${k[0].toUpperCase()}${k.slice(1)}`] = v;
     for (const [k, v] of Object.entries(memAfter)) metrics[`after${k[0].toUpperCase()}${k.slice(1)}`] = v;
     if (all.every((r) => !r.ok)) { const code = commonCode(all); say(ctx, `  qwen: not run, every ask failed (${code}).`); return { status: 'not-run', code: codeOf('QWEN', code), metrics }; }
     say(ctx, `  her numbers: first text ${metrics.qwenMedianFirstTextMs} ms (median), ${metrics.qwenMedianTokensPerSecond} tokens a second, ${metrics.qwenMedianCachedPromptTokens} cached prompt tokens (${metrics.qwenAsksUncached} asks had none), ${metrics.qwenToolUnparsed} unparsed and ${metrics.qwenToolDropped} dropped calls, MLX peak ${metrics.qwenMlxPeakGb} GB`);
     return { status: 'pass', code: 'VALID', metrics };
-  } finally { if (started) await launcher(ctx, '/tai/local/stop', {}).catch(() => undefined); }
+  } finally { await leaveAsFound(ctx, started, prior); }
 }
 
 /* ── v6.8.8.9 s2 (A4): the prefix cache's checkpoint interval, measured; no setting changes on it ─────────────────────────
@@ -525,8 +545,8 @@ export async function runQwenCache(ctx) {
   const st0 = await launcher(ctx, '/tai/local/status');
   if (st0.notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
   const cfg = st0.body?.configured ?? {};
-  if (cfg.profileKnown === false || cfg.pythonExists === false || cfg.modelExists === false) return { status: 'not-run', code: 'QWEN_NOT_INSTALLED' };
-  const wasLoaded = st0.ok && st0.body?.state === 'ready' && st0.body?.configured?.measureInterval == null;
+  if (!modelInstalled(ctx, cfg)) return { status: 'not-run', code: 'QWEN_NOT_INSTALLED' };
+  const prior = priorOf(st0), wasLoaded = st0.ok && st0.body?.state === 'ready' && st0.body?.configured?.measureInterval == null && sameModel(ctx, st0);
   const m = ctx.app ?? await appCode(ctx.root), system = cacheSystem(m), tools = [...m.turnToolsFor('short')];
   say(ctx, `Her prefix cache: ${CACHE_TURNS.length} made-up turns of one conversation under checkpoint intervals ${CACHE_INTERVALS.join(', ')}, Qwen restarted for each (no private-cloud call).`);
   const metrics = {};
@@ -534,7 +554,7 @@ export async function runQwenCache(ctx) {
     for (const interval of CACHE_INTERVALS) {
       ctx.event?.(`qwen cache ${interval}`);
       await launcher(ctx, '/tai/local/stop', {});
-      const l = await launcher(ctx, '/tai/local/launch', { checkpointInterval: interval });
+      const l = await launcher(ctx, '/tai/local/launch', modelBody(ctx, { checkpointInterval: interval }));
       if (!l.ok) return { status: 'not-run', code: codeOf('QWEN', l.body?.code ?? `launch-${l.status}`), metrics };
       const st = await until(ctx, ctx.loadWaitMs ?? QWEN_LOAD_WAIT_MS, (s) => s.body?.state === 'ready' || s.body?.state === 'failed');
       if (st.body?.state !== 'ready') return { status: 'not-run', code: codeOf('QWEN', st.body?.lastError?.code ?? st.body?.state ?? 'not-ready'), metrics };
@@ -563,7 +583,8 @@ export async function runQwenCache(ctx) {
   } finally {
     // She is left as she was found: stopped, or loaded with the configured interval.
     await launcher(ctx, '/tai/local/stop', {}).catch(() => undefined);
-    if (wasLoaded) await launcher(ctx, '/tai/local/launch', {}).catch(() => undefined);
+    if (wasLoaded) await launcher(ctx, '/tai/local/launch', modelBody(ctx)).catch(() => undefined);
+    else await leaveAsFound(ctx, false, prior);   // G5: another profile that was loaded is loaded again
   }
 }
 
@@ -640,12 +661,12 @@ export async function withSeatQwen(ctx, list, body) {
   let st = await launcher(ctx, '/tai/local/status');
   if (st.notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
   const cfg = st.body?.configured ?? {};
-  if (cfg.profileKnown === false || cfg.pythonExists === false || cfg.modelExists === false) return { status: 'not-run', code: 'QWEN_NOT_INSTALLED' };
-  const wasLoaded = st.ok && st.body?.state === 'ready';
+  if (!modelInstalled(ctx, cfg)) return { status: 'not-run', code: 'QWEN_NOT_INSTALLED' };
+  const prior = priorOf(st), wasLoaded = st.ok && st.body?.state === 'ready' && sameModel(ctx, st);
   let started = false;
   if (!wasLoaded) {
     say(ctx, 'Loading Qwen for this step (she is stopped again at its end).');
-    const l = await launcher(ctx, '/tai/local/launch', {});
+    const l = await launcher(ctx, '/tai/local/launch', modelBody(ctx));
     if (l.status === 424) return { status: 'not-run', code: 'QWEN_NOT_INSTALLED' };
     started = l.ok && l.body?.already !== true;
     st = await until(ctx, ctx.loadWaitMs ?? QWEN_LOAD_WAIT_MS, (x) => x.body?.state === 'ready' || x.body?.state === 'failed');
@@ -654,7 +675,7 @@ export async function withSeatQwen(ctx, list, body) {
   try {
     if (st.body?.health?.features?.tools?.enabled !== true) return { status: 'not-run', code: 'QWEN_TOOLS_UNSUPPORTED' };
     return await body();
-  } finally { if (started) await launcher(ctx, '/tai/local/stop', {}).catch(() => undefined); }
+  } finally { await leaveAsFound(ctx, started, prior); }
 }
 export async function runQwenWordings(ctx) {
   return withSeatQwen(ctx, WORDINGS_LIST, async () => {

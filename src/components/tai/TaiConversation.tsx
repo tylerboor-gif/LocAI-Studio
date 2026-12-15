@@ -44,7 +44,7 @@ export interface TaiModelCardView {
   modes: Array<{ mode: TaiSessionMode; label: string }>;
   residency: string; egress: string; voice: string; model: string; note: string;
   /** Provider accent, used only inside the settings rail (never on TAI, the horizon, the backdrop or a composer). */
-  accent: 'apple' | 'qwen' | 'hybrid' | 'xai' | 'gemini' | 'claude';
+  accent: 'apple' | 'qwen' | 'hybrid' | 'xai' | 'gemini' | 'claude' | 'gemma';
   /** v6.8.8.7 s4 (P6): why this card cannot be selected now (Zero-egress for the paid card), shown on it. */
   blocked?: string | null;
 }

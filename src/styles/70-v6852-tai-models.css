@@ -11,6 +11,10 @@
 .taui-model-card[data-provider="apple"],.app-shell[data-tai-brain="apple"]{--card-accent:#d97757}
 .taui-model-card[data-provider="qwen"],.app-shell[data-tai-brain="qwen"]{--card-accent:#7c5cff}
 .taui-model-card[data-provider="hybrid"],.app-shell[data-tai-brain="hybrid"]{--card-accent:#0e9384}
+/* v6.8.8.9 s4 (S3): a tint per local model, named in its profile (scripts/local-models.json `tint`). Qwen keeps his purple;
+   Gemma takes rose, none of the six accents above (the other candidate tried was amber #c98a0b; GATE_S4.md). */
+.taui-model-card[data-provider="gemma"],.app-shell[data-tai-brain="gemma"]{--card-accent:#e0457b}
+@media (prefers-color-scheme: dark){.taui-model-card[data-provider="gemma"],.app-shell[data-tai-brain="gemma"]{--card-accent:#f472a4}}
 .taui-model-card[data-provider="xai"],.app-shell[data-tai-brain="xai"]{--card-accent:#6b7280}
 .taui-model-card[data-provider="gemini"],.app-shell[data-tai-brain="gemini"]{--card-accent:#3b82f6}
 @media (prefers-color-scheme: dark){.taui-model-card[data-provider="xai"],.app-shell[data-tai-brain="xai"]{--card-accent:#9ca3af}.taui-model-card[data-provider="gemini"],.app-shell[data-tai-brain="gemini"]{--card-accent:#60a5fa}}
@@ -79,3 +83,5 @@
 .tai-paid-sight-tag.is-on{border-color:var(--card-accent,var(--accent));color:var(--text)}
 .tai-paid-sight-rows{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px 14px;min-width:0}
 .tai-paid-sight-row{min-width:0}
+/* v6.8.8.9 s4 (S1): the Deep brain selector in two rows, each with its small heading. */
+.taui-deep-row{display:grid;gap:4px;min-width:0}.taui-deep-row .ui-segment{white-space:normal;overflow-wrap:anywhere}

@@ -10,9 +10,10 @@ import { cardForMode, type TaiModelCardId } from './modelConfig';
 import { loadTaiTransportPreference, TAI_TRANSPORT_PREF_KEY } from './voicePrefs';
 import { paidChoice, paidModelOf, subscribePaidChoice } from './brains/paidChoice';
 import { loadDeepBrain, subscribeDeepBrain } from './brains/deepSeat';   // v6.8.8.9 s2 (E4)
+import { seatedLocalModel } from './localModels';   // v6.8.8.9 s4 (S3)
 import type { TaiSessionMode } from './sessionProtocol';
 
-export type TaiBrainAccent = 'apple' | 'qwen' | 'hybrid' | 'xai' | 'gemini' | /** v6.8.8.7 s4 (P2) */ 'claude';
+export type TaiBrainAccent = 'apple' | 'qwen' | 'hybrid' | 'xai' | 'gemini' | /** v6.8.8.7 s4 (P2) */ 'claude' | /** v6.8.8.9 s4 (S3): a local model's own tint */ 'gemma';
 /** Each model card's accent (what `data-provider` on a card says). The paid card's is its provider's (paidAccent). */
 export const CARD_ACCENT: Readonly<Record<TaiModelCardId, TaiBrainAccent>> = { 'apple-intelligence': 'apple', 'qwen-apple': 'hybrid', 'paid-apple': 'gemini', macgpt: 'apple', 'xai-realtime': 'xai', 'gemini-live-free': 'gemini', 'gemini-live-paid': 'gemini' };
 /** P2: the paid card's accent: the provider of the model chosen (Gemini by default, before anything is chosen). */
@@ -21,7 +22,11 @@ export function paidAccent(model: string | null | undefined = paidChoice()?.mode
    the Apple + deep brain card wore the hybrid's colour whoever held the seat. Now, with Deep brain set to the model on this
    Mac, that card, the side rail and the chip take the `qwen` accent, as they take Claude's or Gemini's for the paid card. */
 /** A card's accent: the paid card's by its provider; the Apple + deep brain card's by the brain in the deep seat. */
-export const accentOfCard = (card: TaiModelCardId): TaiBrainAccent => (card === 'paid-apple' ? paidAccent() : card === 'qwen-apple' && loadDeepBrain() === 'qwen' ? 'qwen' : CARD_ACCENT[card]);
+/* v6.8.8.9 s4 (S3): with a model on this Mac in the seat, the accent is that model's tint (its profile's `tint`). */
+export const localAccent = (): TaiBrainAccent => { const t = seatedLocalModel().tint; return (LOCAL_TINTS as readonly string[]).includes(t) ? t as TaiBrainAccent : 'qwen'; };
+/** The tints a local model's profile may name (each has its colour in 70-v6852-tai-models.css). */
+export const LOCAL_TINTS = Object.freeze(['qwen', 'gemma'] as const);
+export const accentOfCard = (card: TaiModelCardId): TaiBrainAccent => (card === 'paid-apple' ? paidAccent() : card === 'qwen-apple' && loadDeepBrain() === 'qwen' ? localAccent() : CARD_ACCENT[card]);
 /** The accent of the card that owns `mode` (default: the saved next-session choice); null for Notes only and the fixtures.
  *  P2: the paid card is chosen for this run only, so while it is selected its accent stands whatever was saved. */
 export function taiBrainAccent(mode: TaiSessionMode = loadTaiTransportPreference()): TaiBrainAccent | null {

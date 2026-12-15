@@ -59,7 +59,7 @@ const defaultTools = (c?: TaiResponderContext): TurnToolList => { const ea = err
 type TurnToolList = ReadonlyArray<typeof TURN_TOOLS[number]>;
 import { runDeepTool, type DeepToolCall, type DeepToolDeps } from '../turn/deepTools';
 import type { PrimeNextInput } from '../qwenResponder';   // v6.8.8.9 s2 (A3)
-import { DEFAULT_LOCAL_MODEL } from '../localModels';   // v6.8.8.9 s2 (E3)
+import { DEFAULT_LOCAL_MODEL, DEEP_BRAIN_KEY, LOCAL_MODEL_PROFILES, localModelKeyNow, localKeyOfStored, rememberLocalModel, seatedLocalModel } from '../localModels';   // v6.8.8.9 s2 (E3); s4 (G2)
 import { loadTaiTransportPreference, saveTaiTransportPreference } from '../voicePrefs';   // v6.8.8.9 s2 (E2)
 import { setQueryWriterChain, type QueryWriterId } from '../browser/queryWriter';
 import { cloudProReadiness, CLOUD_PRO_RECIPE, type CloudProReady } from './cloudPro';
@@ -69,7 +69,7 @@ import { beginWork, endWork } from '../hands/events';
 export type DeepBrain = 'pcc' | 'qwen';
 /** v6.8.8.8 s9 (P2): what he chose in the Deep brain selector. `cloud-pro` keeps the private cloud in the seat (DeepBrain `pcc`)
  *  and hands Cloud Pro the turns that need no tool. */
-export type DeepBrainChoice = DeepBrain | 'cloud-pro';
+export type DeepBrainChoice = DeepBrain | 'cloud-pro' | /** v6.8.8.9 s4 (G2): a local profile's key (scripts/local-models.json) */ (string & {});
 /** Who answered a deep turn: the private cloud, Cloud Pro (D1, when the private cloud cannot), Qwen, or (v6.8.8.7 s3, L1)
  *  the paid brain he chose. */
 export type DeepAnswerer = 'pcc' | 'qwen' | 'cloud-pro' | 'paid';
@@ -78,7 +78,7 @@ export type DeepWhy = 'private-cloud' | 'setting' | 'cloud-off' | 'image' | 'ask
   | /** v6.8.8.7 s3 (L1.3): he chose the paid brain on its card; he pressed "Ask" with its name */ 'paid-chosen' | 'chosen-paid'
   | /** v6.8.8.8 s9 (P1): he pressed Ask Cloud Pro */ 'chosen-cloud-pro' | /** P2: his standing choice, a turn that needed no tool */ 'cloud-pro-chosen'
   | /** P2: his standing choice, a turn that needed a tool: the private cloud's */ 'needs-tool' | /** P1/P2: Cloud Pro could not (the route's cloudProTurn.fellBack says why) */ 'cloud-pro-cannot';
-export const DEEP_BRAIN_KEY = 'locai:tai:deep-brain:v1';
+export { DEEP_BRAIN_KEY };   // v6.8.8.9 s4 (G2): kept in localModels.ts, which reads the local model it names
 /* v6.8.8.9 s1 Gate C (C1): router/intents.ts reads his setting through this (deepSeatNow: the local seat while it is Qwen). */
 setDeepSettingReader(() => loadDeepBrain());
 /** v6.8.8.8 s9 (P2): Cloud Pro's line in the selector: what it is and what it is not. */
@@ -86,7 +86,11 @@ export const CLOUD_PRO_OPTION_LINE = 'Cloud Pro: deeper thinking, a whole reply 
 /* v6.8.8.9 s2 (E3): the third choice is named by the profile of the model on this Mac (scripts/local-models.json), "On this
    Mac: Qwen 3.5 4B"; his stored value stays `qwen`. */
 export const LOCAL_OPTION_LABEL = `On this Mac: ${DEFAULT_LOCAL_MODEL.label}`;
-export const DEEP_BRAIN_OPTIONS: ReadonlyArray<{ value: DeepBrainChoice; label: string; line?: string }> = [{ value: 'pcc', label: 'Private cloud' }, { value: 'cloud-pro', label: 'Cloud Pro', line: CLOUD_PRO_OPTION_LINE }, { value: 'qwen', label: LOCAL_OPTION_LABEL }];
+/* v6.8.8.9 s4 (Gate S1, Ty 12-14): two rows. "Apple's cloud": Private cloud, Cloud Pro. "On this Mac": one choice per local
+   model, by its profile's label and key (TaiModelSettings.tsx shows those whose folder is on this Mac). */
+export const CLOUD_OPTIONS: ReadonlyArray<{ value: DeepBrainChoice; label: string; line?: string }> = [{ value: 'pcc', label: 'Private cloud' }, { value: 'cloud-pro', label: 'Cloud Pro', line: CLOUD_PRO_OPTION_LINE }];
+export const localOptions = (): ReadonlyArray<{ value: DeepBrainChoice; label: string; tint: string }> => LOCAL_MODEL_PROFILES.map(p => ({ value: p.key, label: p.label, tint: p.tint }));
+export const DEEP_BRAIN_OPTIONS: ReadonlyArray<{ value: DeepBrainChoice; label: string; line?: string }> = [...CLOUD_OPTIONS, ...localOptions()];
 /* v6.8.8.9 s2 (E2, Ty 12-14: "Retire the Qwen model card"): the Qwen card left the side rail. A saved choice of it (its
    modes, spoken or text only) becomes the Apple + deep brain card with Deep brain set to the model on this Mac, once; its
    settings sections are on that card. Stored conversations and telemetry that name the old modes still read. */
@@ -99,7 +103,9 @@ export function retireQwenCard(): boolean {
 /** [default] B4: Qwen is stopped after ten minutes unused while the private cloud holds the deep seat. */
 export const QWEN_IDLE_STOP_MS = 10 * 60_000;
 /** B7: said once each time Qwen is loaded for a turn. */
-export const QWEN_LOADING_LINE = 'Loading Qwen.';
+/* v6.8.8.9 s4 (G3): named by the local model in the seat (its profile's label). */
+export const localLoadingLine = (): string => `Loading ${seatedLocalModel().label}.`;
+export const QWEN_LOADING_LINE = `Loading ${DEFAULT_LOCAL_MODEL.label}.`;
 const ASKED_QWEN = /^\s*(ask|use)\s+qwen\b/i;   // the router's own obvious-case rule; the typed decision reads the rest
 
 const store = (): Storage | null => { try { return globalThis.localStorage ?? null; } catch { return null; } };
@@ -112,6 +118,7 @@ export function loadDeepBrain(): DeepBrain {
   try { v = s?.getItem(DEEP_BRAIN_KEY) ?? null; } catch { return 'qwen'; }
   if (v === 'pcc' || v === 'qwen') return v;
   if (v === 'cloud-pro') return 'pcc';   // v6.8.8.8 s9 (P2): Cloud Pro sits on the private cloud's seat
+  if (localKeyOfStored(v)) return 'qwen';   // v6.8.8.9 s4 (G2): a local profile's key: a model on this Mac holds the seat
   if (v != null) return 'qwen';
   const p = loadCloudPrefs();
   if (p.unreadable) return 'qwen';
@@ -124,11 +131,15 @@ export function loadDeepBrain(): DeepBrain {
 /** v6.8.8.8 s9 (P2): his choice as the selector shows it (Cloud Pro, or the seat). */
 export function loadDeepBrainChoice(): DeepBrainChoice {
   try { if (store()?.getItem(DEEP_BRAIN_KEY) === 'cloud-pro') return 'cloud-pro'; } catch { /* read as the seat */ }
-  return loadDeepBrain();
+  const seat = loadDeepBrain();
+  return seat === 'qwen' ? localModelKeyNow() : seat;   // G2: the local model by its key (his stored `qwen` reads as Qwen's)
 }
 export function saveDeepBrain(v: DeepBrainChoice): void {
-  try { store()?.setItem(DEEP_BRAIN_KEY, v); } catch { /* the earlier choice stands */ }
-  saveCloudPrefs({ appleCloud: v !== 'qwen' });   // Cloud Pro is Apple's cloud too
+  // G2: `qwen` (a caller that means "the model on this Mac") stores the local model he chose last; a profile's key is stored as it is.
+  const local = v === 'qwen' ? localModelKeyNow() : localKeyOfStored(v), stored = local ?? v;
+  if (local) rememberLocalModel(local);
+  try { store()?.setItem(DEEP_BRAIN_KEY, stored); } catch { /* the earlier choice stands */ }
+  saveCloudPrefs({ appleCloud: !local });   // Cloud Pro is Apple's cloud too
   deepRevision++; for (const f of [...deepListeners]) f();
 }
 /* v6.8.8.2 U5: what shows the deep brain (the model card, its facts line) follows the setting as it changes. */
@@ -348,7 +359,7 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
     context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'qwen', deepWhy: why, ...extra });
     let lead = lead0 ? say(context, lead0) : '';
     // B7: when Qwen loads, she says so once (a cold load is about 12 s on Ty's Mac). Not when Qwen holds the seat by setting.
-    if (!qwenPrepared && setting() === 'pcc') { lead += say(context, QWEN_LOADING_LINE); context.onRoute?.({ answeredBy: 'qwen', qwenLoaded: true }); }
+    if (!qwenPrepared && setting() === 'pcc') { lead += say(context, localLoadingLine()); context.onRoute?.({ answeredBy: 'qwen', qwenLoaded: true }); }
     await ensureQwen(signal);
     if (signal.aborted) throw abortError();
     lastBrain = 'qwen'; lastDeep = CANNOT.has(why) ? 'qwen' : 'qwen-chosen';

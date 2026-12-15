@@ -48,13 +48,33 @@ def load_profiles(path=PROFILES_PATH):
     return data["default"], {p["key"]: p for p in data["profiles"]}
 
 
+def load_ceilings(path=PROFILES_PATH):
+    """v6.8.8.9 s4 (Gate G1): LocAI's own ceilings for a profile that leaves its context or output limit empty."""
+    c = json.loads(Path(path).read_text(encoding="utf-8")).get("ceilings") or {}
+    return int(c.get("contextTokens", 16384)), int(c.get("maxOutputTokens", 768))
+
+
+def stated_context(profile, model_path=None):
+    """v6.8.8.9 s4 (Gate G1): the context the profile states, else what the model's own config.json states
+    (text_config.max_position_embeddings or max_position_embeddings), within LocAI's ceiling. Never assumed."""
+    ceiling, _ = load_ceilings()
+    if profile.get("contextTokens") is not None:
+        return int(profile["contextTokens"])
+    try:
+        c = json.loads((Path(model_path or profile["modelFolder"]).expanduser() / "config.json").read_text(encoding="utf-8"))
+        stated = config_value(c, "text_config.max_position_embeddings") or config_value(c, "max_position_embeddings")
+        return min(int(stated), ceiling) if stated else ceiling
+    except (OSError, ValueError, TypeError):
+        return ceiling
+
+
 DEFAULT_PROFILE_KEY, PROFILES = load_profiles()
 PROFILE_KEY = os.environ.get("LOCAI_LOCAL_MODEL") or DEFAULT_PROFILE_KEY
 PROFILE = PROFILES.get(PROFILE_KEY)          # None: an unknown key; the runtime refuses to load and names it
 _P = PROFILE or PROFILES[DEFAULT_PROFILE_KEY]
 MODEL = _P["id"]
-CONTEXT_TOKENS = int(_P["contextTokens"])
-MAX_OUTPUT_TOKENS = int(_P["maxOutputTokens"])
+CONTEXT_TOKENS = 0   # set below, once config_value is defined (stated_context)
+MAX_OUTPUT_TOKENS = int(_P["maxOutputTokens"]) if _P.get("maxOutputTokens") is not None else load_ceilings()[1]
 THINKING = bool(_P["thinking"])
 PREFIX_CACHE_MAX_GB = 1.0   # v6.8.6.3: the memory-only prefix cache's ceiling (16 GB Mac; the model stays resident)
 # v6.8.7.4 Gate 2 — the prefix cache's checkpoint settings, from the environment the launcher passes (cache_settings()).
@@ -144,6 +164,9 @@ def config_value(config, dotted):
     return node
 
 
+CONTEXT_TOKENS = stated_context(_P, os.environ.get("LOCAI_QWEN_MODEL_PATH"))   # v6.8.8.9 s4 (G1)
+
+
 def validate_config(path, profile=None):
     """The model folder's config.json against the profile: every value the profile lists must match. Returns the folder,
     the config and the SHA-256 of config.json's bytes (the identity's config hash, as before)."""
@@ -168,7 +191,7 @@ def validate_config(path, profile=None):
 def profile_identity(profile, config_hash):
     """What the worker says it runs: the profile's id, runtime, version and context, and the config hash of the folder."""
     return {"id": profile["id"], "runtime": profile["runtime"], "runtimeVersion": profile["runtimeVersion"], "configSha256": config_hash,
-            "contextTokens": int(profile["contextTokens"]), "fixture": False, "profile": profile["key"]}
+            "contextTokens": CONTEXT_TOKENS if profile is _P else stated_context(profile), "fixture": False, "profile": profile["key"]}
 
 
 def validate_image(raw):

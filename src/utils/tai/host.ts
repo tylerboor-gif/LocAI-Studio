@@ -32,7 +32,8 @@ import { withShortcuts, shortcutsForTools } from './ownerShortcuts';
 import { withMacCommands } from './mac/commands';   // v6.8.8.7 s4 (H): his yes to her "Asks first" for a Mac command
 import { turnToolsFor, wordedTools, toolRuleFor, DOCUMENT_TOOL } from './turn/tools';
 import { withDocuments } from './documents/withDocuments';   // v6.8.8.9 s3 (D3.2)
-import { qwenToolsOn, readLocalSeatStatus, localSeatReadyOf, onQwenTools, releaseKeptLocalWorker } from './brains/localSeat';   // v6.8.8.9 s1 Gate C (C3)
+import { qwenToolsOn, readLocalSeatStatus, localSeatReadyOf, onQwenTools, releaseKeptLocalWorker, keptLocalModel } from './brains/localSeat';
+import { seatedLocalModel } from './localModels';   // v6.8.8.9 s4 (G2)   // v6.8.8.9 s1 Gate C (C3)
 import { deepToolList, deepToolsOn, toolWordingNow, type DeepSeatBrain } from './router/intents';   // v6.8.8.8 s2 (P1)
 import type { TaiResponderContext } from './responder';   // v6.8.8.9 s2 (A1)
 import { withMicChoice } from './micIntent';
@@ -94,7 +95,8 @@ setHybridSeat(() => loadDeepBrain());
 let keptWorkerWatched = false;
 const watchKeptWorker = () => {
   if (keptWorkerWatched) return; keptWorkerWatched = true;
-  const check = () => { if (!(loadDeepBrain() === 'qwen' && qwenToolsOn())) void releaseKeptLocalWorker(); };
+  // v6.8.8.9 s4 (G2): and the moment he chooses another local model (one local model is loaded at a time).
+  const check = () => { const kept = keptLocalModel(); if (!(loadDeepBrain() === 'qwen' && qwenToolsOn()) || (kept && kept !== seatedLocalModel().key)) void releaseKeptLocalWorker(); };
   subscribeDeepBrain(check); onQwenTools(check);
 };
 /* v6.8.8.7 s5 (U2): "Apple + Paid Cloud" selected: the hybrid's name and its session's privacy name the paid model. */

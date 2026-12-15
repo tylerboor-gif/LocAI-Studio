@@ -20,7 +20,7 @@ import { readTimers, cancelTimer, type TaiTimer } from '../standing/timers';
 import { PERSONA_RECORD } from '../personaRecord';
 import type { ToolWording } from '../turn/tools';
 import { setArrangementForRun, deepSeatNow, LIVE_TURN_ARRANGEMENT, LIVE_DEEP_TOOLS, LIVE_DEEP_TOOL_LIST, type DeepSeatBrain } from '../router/intents';
-import { DEFAULT_LOCAL_MODEL } from '../localModels';   // v6.8.8.9 s1 Gate D (D3)
+import { seatedLocalModel } from '../localModels';   // v6.8.8.9 s1 Gate D (D3); s4 (G3)
 import { paidChoice, paidModelOf } from '../brains/paidChoice';
 import { priceFor } from '../../pricing';
 import { estimateTextRequestUsd } from '../../inferenceBroker';
@@ -88,7 +88,7 @@ export interface ReplaySeat { brain: DeepSeatBrain; name: string; model: string 
  *  brain is Qwen and no paid model is chosen; it is named by its profile (scripts/local-models.json). */
 export function replaySeat(): ReplaySeat {
   const c = paidChoice(), m = c ? paidModelOf(c.model) : undefined;
-  if (!m && deepSeatNow() === 'local') return { brain: 'local', name: DEFAULT_LOCAL_MODEL.label + ' on this Mac', model: DEFAULT_LOCAL_MODEL.id, usdEach: null };
+  if (!m && deepSeatNow() === 'local') { const l = seatedLocalModel(); return { brain: 'local', name: l.label + ' on this Mac', model: l.id, usdEach: null }; }   // v6.8.8.9 s4 (G3): the profile in the seat
   if (!m) return { brain: 'pcc', name: "Apple's private cloud", model: null, usdEach: null };
   const usdEach = estimateTextRequestUsd({ inputChars: REPLAY_PAID_INPUT_CHARS, maxOutputTokens: REPLAY_PAID_OUTPUT_TOKENS, rate: priceFor(m.provider, m.id).rate });
   return { brain: 'paid', name: m.label, model: m.id, usdEach };

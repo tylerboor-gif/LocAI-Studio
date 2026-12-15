@@ -36,7 +36,7 @@ import { claimLocalWorker, keepLocalWorker } from './brains/localSeat';   // v6.
 import { documentBlock, DOCUMENT_WITHHELD_LINE } from './documents/inPlay';   // v6.8.8.9 s3 (D3)
 import { cloudSafeHistory, type PaidSeeable } from './sourcePolicy';
 
-import { DEFAULT_LOCAL_MODEL, profileOfIdentity } from './localModels';   // v6.8.8.9 s1 Gate A
+import { DEFAULT_LOCAL_MODEL, profileOfIdentity, seatedLocalModel } from './localModels';   // v6.8.8.9 s1 Gate A; s4 (G2)
 
 /** The default local model's id (scripts/local-models.json, through localModels.ts). */
 export const QWEN_LOCAL_MODEL = DEFAULT_LOCAL_MODEL.id;
@@ -75,6 +75,8 @@ function pccIdentity(value: unknown): boolean {
 function verifiedIdentity(value: unknown): value is Identity {
   return profileOfIdentity(value) !== null;
 }
+/** v6.8.8.9 s4 (G2): a worker running the local model in the seat (another profile's worker is not this seat's). */
+function seatIdentity(value: unknown): value is Identity { return profileOfIdentity(value)?.key === seatedLocalModel().key; }
 
 /** Corrective round 3 (K3): what Qwen is told about a reply that was cut short. It used to replace the reply itself
  *  ("[Previous response interrupted. …]"), but the warm read after a reply reads the reply as written, before anyone knows
@@ -330,8 +332,8 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     return answer;
   }
   return {
-    source: 'qwen-local', label: pcc ? "Apple's Private Cloud Compute · fm serve" : 'Qwen3.5-4B · MLX-VLM on this Mac', streaming: true,
-    get model() { return paid ? { requested: String(identity?.id ?? 'paid').replace(/^paid-/, ''), resolved: identity ? String(identity.id).replace(/^paid-/, '') : null } : pcc ? { requested: PCC_MODEL, resolved: identity ? PCC_MODEL : null } : { requested: QWEN_LOCAL_MODEL, resolved: identity?.id ?? null }; },
+    source: 'qwen-local', get label() { return pcc ? "Apple's Private Cloud Compute · fm serve" : `${seatedLocalModel().label} · ${seatedLocalModel().runtime === 'mlx-vlm' ? 'MLX-VLM' : seatedLocalModel().runtime} on this Mac`; }, streaming: true,
+    get model() { return paid ? { requested: String(identity?.id ?? 'paid').replace(/^paid-/, ''), resolved: identity ? String(identity.id).replace(/^paid-/, '') : null } : pcc ? { requested: PCC_MODEL, resolved: identity ? PCC_MODEL : null } : { requested: seatedLocalModel().id, resolved: identity?.id ?? null }; },   // G3: the seated profile's id
     async availability() {
       if (pcc) { try { await pccPrepare(new AbortController().signal); return { available: true, state: 'ready' as const }; } catch (e) { return { available: false, state: 'unavailable' as const, reason: (e as Error).message }; } }
       try {
@@ -345,7 +347,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     async prepare(signal) {
       if (pcc) return pccPrepare(signal);
       claimLocalWorker();   // A1: a conversation holds the worker now (a kept worker is no longer LocAI's to stop on its own)
-      const r = await call('launch', {}, signal);
+      const r = await call('launch', { profile: seatedLocalModel().key }, signal);   // v6.8.8.9 s4 (G2): his choice picks the profile
       if (!r.ok) { const body = await r.json().catch(() => ({})); throw new Error(body.error ?? `Local launch refused (HTTP ${r.status}).`); }
       prepared = true;
       const end = now() + (opts.readyTimeoutMs ?? 120_000);
@@ -354,7 +356,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         if (s.state === 'failed') throw new Error(s.lastError?.message ?? 'The local runtime could not become ready.');
         if (s.state === 'ready') {
           const i = s.health?.identity as Identity | undefined;
-          if (!verifiedIdentity(i))
+          if (!seatIdentity(i))
             throw new Error('The local runtime identity is incompatible or a fixture. It cannot be presented as Qwen inference.');
           identity = i;
           if (opts.systemPrompt === undefined && !unsubscribe.length) unsubscribe = [subscribeTaiBehavior(() => { void prime(true); }), subscribeInstructionOverrides(() => { void prime(true); }),
@@ -609,7 +611,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           for (;;) {
             if (signal.aborted) throw abortError();
             const st = await status(signal).catch(() => null);
-            if (st?.state === 'ready' && verifiedIdentity(st.health?.identity)) { identity = st.health.identity; break; }
+            if (st?.state === 'ready' && seatIdentity(st.health?.identity)) { identity = st.health.identity; break; }
             if (now() > until || st?.state === 'failed') break;
             await pause(500, signal);
           }

@@ -1,6 +1,10 @@
 {
-  "about": "v6.8.8.9 session 1, Gate A: the local models LocAI can seat on this Mac, one profile each. Read by scripts/locai-qwen-worker.py (what it loads and checks), scripts/locai-qwen-service.mjs (which folder and Python it starts) and the page (src/utils/tai/localModels.ts: which identity it accepts). No other copy. Paths are on Ty's Mac; nothing here is downloaded. `config` lists the config.json values the model folder must hold (a dotted path; a key may also be written with the `_config` suffix, as quantization_config). `toolParser` is empty when the runtime infers the parser from the model's own template.",
+  "about": "v6.8.8.9 session 1, Gate A: the local models LocAI can seat on this Mac, one profile each. Read by scripts/locai-qwen-worker.py (what it loads and checks), scripts/locai-qwen-service.mjs (which folder and Python it starts) and the page (src/utils/tai/localModels.ts: which identity it accepts). No other copy. Paths are on Ty's Mac; nothing here is downloaded. `config` lists the config.json values the model folder must hold (a dotted path; a key may also be written with the `_config` suffix, as quantization_config). `toolParser` is empty when the runtime infers the parser from the model's own template. v6.8.8.9 s4 (Gate G): any profile can take the local seat by his choice (the Deep brain setting names its key). `contextTokens`, `maxOutputTokens` and `memoryGb` are null where the model's own config does not state them: the worker then reads the context from the folder's config.json (text_config.max_position_embeddings or max_position_embeddings) within LocAI's ceilings (`ceilings`), the output limit is the ceiling, and memory is left to the measure (replay-qwen --model). `tint` is the local model's accent in the selector (src/utils/tai/brainAccent.ts).",
   "default": "qwen3.5-4b",
+  "ceilings": {
+    "contextTokens": 16384,
+    "maxOutputTokens": 768
+  },
   "profiles": [
     {
       "key": "qwen3.5-4b",
@@ -22,8 +26,39 @@
       "thinking": false,
       "pictures": true,
       "memoryGb": 4,
-      "sampling": { "temperature": 0.3, "topP": 0.95 },
-      "toolParser": ""
+      "sampling": {
+        "temperature": 0.3,
+        "topP": 0.95
+      },
+      "toolParser": "",
+      "tint": "qwen"
+    },
+    {
+      "key": "gemma4-e4b",
+      "id": "mlx-community/gemma-4-e4b-it-4bit",
+      "label": "Gemma 4 E4B",
+      "modelFolder": "~/locai-models/gemma-4-e4b-it-4bit",
+      "python": "~/locai-qwen/.venv/bin/python",
+      "runtime": "mlx-vlm",
+      "runtimeVersion": "0.7.8",
+      "config": {
+        "model_type": "gemma4",
+        "text_config.num_hidden_layers": 42,
+        "text_config.hidden_size": 2560,
+        "quantization.bits": 4,
+        "quantization.group_size": 64
+      },
+      "contextTokens": null,
+      "maxOutputTokens": null,
+      "thinking": false,
+      "pictures": true,
+      "memoryGb": null,
+      "sampling": {
+        "temperature": 0.3,
+        "topP": 0.95
+      },
+      "toolParser": "",
+      "tint": "gemma"
     }
   ]
 }

@@ -48,10 +48,17 @@ export const CACHE_ENV_KEYS = Object.freeze(['LOCAI_QWEN_APC_CHECKPOINT_INTERVAL
 export const MEASURE_CHECKPOINT_INTERVALS = Object.freeze([512, 256, 128]);
 export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), loadTimeoutMs = 120_000, cancelGraceMs = 2000,
   prefillGraceMs = 4000, drainWaitMs = 3000, autoRestart = true, autoRestartDelayMs = 1500 }) {
-  const profileKey = envValue('LOCAI_LOCAL_MODEL') || LOCAL_MODELS.default;
-  const profile = localModelProfile(profileKey);
-  const python = resolvePath(envValue('LOCAI_QWEN_PYTHON') || profile?.python || '', selfRoot);
-  const modelPath = resolvePath(envValue('LOCAI_QWEN_MODEL_PATH') || profile?.modelFolder || '', selfRoot);
+  /* v6.8.8.9 s4 (Gate G2). Cause: the service started the profile an environment value named, else the default, so his
+     choice in the app could not pick a model. A launch now names the profile (his Deep brain setting); a launch for another
+     profile stops the running worker first, so one local model is loaded at a time. LOCAI_LOCAL_MODEL is the profile used
+     when a launch names none; LOCAI_QWEN_PYTHON and LOCAI_QWEN_MODEL_PATH still override that profile's paths only. */
+  const envKey = envValue('LOCAI_LOCAL_MODEL') || LOCAL_MODELS.default;
+  let profileKey = envKey, profile = null, python = '', modelPath = '';
+  const pathsOf = (p, key) => ({ python: resolvePath((key === envKey && envValue('LOCAI_QWEN_PYTHON')) || p?.python || '', selfRoot), modelPath: resolvePath((key === envKey && envValue('LOCAI_QWEN_MODEL_PATH')) || p?.modelFolder || '', selfRoot) });
+  const select = (key) => { profileKey = key; profile = localModelProfile(key); ({ python, modelPath } = pathsOf(profile, key)); };
+  select(envKey);
+  /** G2/S1: every profile, and whether its Python and model folder are on this Mac (the selector shows the installed). */
+  const installedProfiles = () => LOCAL_MODELS.profiles.map(p => { const x = pathsOf(p, p.key); return { key: p.key, label: p.label, pythonExists: existsSync(x.python), modelExists: existsSync(join(x.modelPath, 'config.json')) }; });
   const configuredPort = Number(envValue('LOCAI_QWEN_PORT') || 0);
   /* v6.8.7.4 Gate 2: the prefix cache's settings, passed to the worker as configured (it validates them, falls back to
      its defaults and reports what ran on /health → cacheSettings). Unset keys are not passed. */
@@ -165,7 +172,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     }
     return { state: child ? health?.state ?? 'starting' : lastError ? 'failed' : 'stopped', owned: !!child, pid: child?.pid ?? null,
       configured: { python, pythonExists: existsSync(python), modelPath, modelExists: existsSync(join(modelPath, 'config.json')), modelId: profile?.id ?? null,
-        profile: profileKey, profileKnown: !!profile, label: profile?.label ?? null,
+        profile: profileKey, profileKnown: !!profile, label: profile?.label ?? null, profiles: installedProfiles(),
         contextTokens: profile?.contextTokens ?? null, runtime: profile?.runtime ?? null, runtimeVersion: profile?.runtimeVersion ?? null, configuredPort, cache: { ...cacheEnv }, measureInterval: child ? measureInterval : null },
       port, launchedAt, readyObservedAt, coldStartMs: readyObservedAt !== null ? readyObservedAt - launchedAt : null, health,
       lastError: health?.error ?? lastError, cancels: cancels.slice(-12),
@@ -307,7 +314,11 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       // A4: a measure's interval, one of three; anything else is refused before anything starts.
       const interval = body?.checkpointInterval ?? null;
       if (interval !== null && !MEASURE_CHECKPOINT_INTERVALS.includes(interval)) { json(422, { error: `checkpointInterval must be one of ${MEASURE_CHECKPOINT_INTERVALS.join(', ')}.` }); return true; }
-      const r = await launch(interval); json(r.code, r.body); return true;
+      // G2: the profile his choice names; another than the running one stops it first (one local model at a time).
+      const want = body?.profile ?? null;
+      if (want !== null && (typeof want !== 'string' || !localModelProfile(want))) { json(422, { error: 'No local model profile by that key in scripts/local-models.json; nothing was started.', code: 'profile-unknown' }); return true; }
+      if (want !== null && want !== profileKey) { await stop('switch-model'); select(want); }
+      const r = await launch(interval); json(r.code, { ...r.body, profile: profileKey }); return true;
     }
     if (url.pathname === '/tai/local/stop') { const r = await stop(); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/local/cancel') { const r = await cancel(body?.requestId, CANCEL_CAUSES.has(body?.cause) ? body.cause : 'browser'); json(r.code, r.body); return true; }
