@@ -32,6 +32,19 @@ export async function docCall<T = Record<string, unknown>>(op: 'inspect' | 'read
   } catch (e) { return { ok: false, code: (e as Error)?.name === 'AbortError' ? 'cancelled' : 'unreachable', error: 'LocAI could not reach its document service.' }; }
 }
 
+/* v6.8.8.9 s4 (D3). Cause (Ty's first try, 12-14: 25 s from his last word to her first sound): the document worker started on
+   the first call that needed it. It now starts the moment a document comes into play (attached with "+", matched on the
+   Shelf, or the conversation's open draft), and the turn's record keeps how long that took. */
+export interface DocumentWorkerStart { ok: boolean; /** the worker was already running */ already: boolean; /** this call's wait (ms) */ ms: number; /** the worker's own start (ms), when it reported one */ startMs?: number; code?: string }
+export async function warmDocumentWorker(signal?: AbortSignal): Promise<DocumentWorkerStart> {
+  const t0 = Date.now();
+  try {
+    const r = await transport('/launcher/tai/docs/warm', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: '{}', ...(signal ? { signal } : {}) });
+    const b = await r.json().catch(() => ({})) as Record<string, unknown>;
+    return { ok: r.ok && b.ok === true, already: b.already === true, ms: Date.now() - t0, ...(Number.isFinite(b.startMs) ? { startMs: Number(b.startMs) } : {}), ...(b.ok === true ? {} : { code: String(b.code ?? `http-${r.status}`).slice(0, 40) }) };
+  } catch (e) { return { ok: false, already: false, ms: Date.now() - t0, code: (e as Error)?.name === 'AbortError' ? 'cancelled' : 'unreachable' }; }
+}
+
 /* D4.1: a file he gave her with "+" becomes LocAI's working copy (the launcher keeps it under .locai/tai/documents/), and
    it is the document in play for his next turn in this window. */
 let attached: DocumentInPlay | null = null;
@@ -47,6 +60,7 @@ export async function attachDocument(file: { name: string; arrayBuffer(): Promis
   const r = await docCall<{ path: string; name: string }>('attach', { name: file.name, data: btoa(bin) });
   if (!r.ok) return { error: r.error, code: r.code };
   attached = { path: r.path, name: r.name, source: 'attached' }; attachChanged();
+  void warmDocumentWorker();   // v6.8.8.9 s4 (D3): a document is in play: the worker starts now, not on her first call
   return attached;
 }
 /** The file attached for the next turn (taken once), or null. */
@@ -132,6 +146,30 @@ export function documentDoneLine(r: DocumentResult, op: 'edit' | 'create' | 'exp
   if (op === 'create') return `LocAI made "${r.name}"${where ? ` in ${where}` : ''} with ${r.partsChanged} part${r.partsChanged === 1 ? '' : 's'}.`;
   return `LocAI changed ${r.partsChanged} part${r.partsChanged === 1 ? '' : 's'} and saved the new copy as "${r.name}"${where ? ` in ${where}` : ''}; the original is unchanged.`;
 }
+/* v6.8.8.9 s4 (D1). Cause (Ty's first try, 12-14: a refused write became "Let me shorten it."): every document result went
+   back to the brain, and LocAI's own line was used only when she said nothing. A result is LocAI's to say: these are what
+   Ty hears, said by LocAI, when the document tool did not do what was asked. Pure. */
+export function documentSaidLine(code: string, error: string): string {
+  if (code === 'DOCS_NOT_INSTALLED') return 'The document tools are not installed on this Mac yet, so I could not open the file. Nothing was changed.';
+  if (code === 'NO_DOCUMENT') return 'No file is open with me on this turn, so nothing was changed. Attach it with + or name it.';
+  if (code === 'DOCUMENTS_WRITE_OFF_DECLINED') return 'Nothing was written.';
+  const why = error.trim().replace(/\s+/g, ' ').slice(0, 160);
+  return `I could not do that to the file${why ? `: ${why.replace(/[.!]?$/, '.')}` : '.'} Nothing was changed.`;
+}
+/* v6.8.8.9 s4 (D2): writing documents is off (no folder approved). The folder the card offers: a Shelf file's or a draft's
+   own folder; a file attached with "+" (LocAI's working copy) gets its copies in his save folder, so that is the folder. */
+export function folderToApprove(doc: DocumentInPlay | null, saveFolder: string | null): string | null {
+  if (doc && doc.source !== 'attached') { const d = doc.path.replace(/\/[^/]*$/, ''); return d || null; }
+  return saveFolder;
+}
+/** D2: the card's name (TaiRetrievalApprovals.tsx renders it; documents/writeAsk.ts asks it). */
+export const DOCUMENTS_FOLDER_REVIEW_TOOL = 'tai_documents_folder';
+/** D2: LocAI's one line when writing is off, said as the card appears. Pure. */
+export function writeOffLine(folder: string | null): string {
+  const name = folder ? folder.split('/').filter(Boolean).pop() ?? folder : null;
+  return name ? `I may not write documents until you approve a folder for them: the card asks you to approve ${name}.` : 'I may not write documents until you approve a folder for them: the card asks you which folder.';
+}
+
 /** What she is told when LocAI could not do it (she says so; no claim without the result). Pure. */
 export function documentFailedLine(code: string, error: string): string {
   if (code === 'DOCS_NOT_INSTALLED') return 'The document tools are not installed on this Mac, so LocAI could not open or change the file. Say so in one sentence.';

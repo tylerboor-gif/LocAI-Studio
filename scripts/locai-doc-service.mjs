@@ -227,6 +227,14 @@ export function createDocService({ selfRoot, envValue = () => undefined, consent
       const { body, error } = await readBoundedJson(req, attaching ? ATTACH_BOUND : BODY_BOUND);
       if (error) { json(error === 'too-large' ? 413 : 400, { ok: false, code: error === 'too-large' ? 'TOO_LARGE' : 'BAD_JSON' }); return true; }
       if (attaching) { const r = attach(body); json(r.status, r.body); return true; }
+      /* v6.8.8.9 s4 (D3): start the worker now (a document came into play), not on her first call. Reads no file. */
+      if (url.pathname === '/tai/docs/warm') {
+        const already = !!(child && port), t0 = now();
+        try { await start(); json(200, { ok: !!installed?.ok, already, ms: now() - t0, ...(installed?.startMs != null ? { startMs: installed.startMs } : {}), ...(installed?.ok ? {} : { code: 'DOCS_NOT_INSTALLED' }) }); }
+        catch (e) { json(200, { ok: false, already: false, ms: now() - t0, code: e?.code ?? 'DOCS_START_FAILED' }); }
+        if (installed?.ok) touch();
+        return true;
+      }
       if (url.pathname === '/tai/docs/reveal') {   // D4: "Reveal in Finder" (macOS); only a file he may read
         const r = readable(body?.path);
         if (r.refuse) { const x = refusal(r.refuse); json(x.status, x.body); return true; }

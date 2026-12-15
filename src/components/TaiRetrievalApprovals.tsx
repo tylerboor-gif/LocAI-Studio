@@ -2,7 +2,8 @@
  *  v6.8.6.3 Stage 3 F0.1: also TAI's calendar review (one event from a conversation): the exact title, start and end,
  *  read-only; approving it lets the governed dispatcher create exactly that event (per-use grant bound to these fields). */
 import { useState, useSyncExternalStore } from 'react';
-import { AnchoredPopover } from './ui';
+import { AnchoredPopover, Field } from './ui';
+import { DOCUMENTS_FOLDER_REVIEW_TOOL } from '../utils/tai/documents/inPlay';
 import { getPendingApprovals, subscribeApprovals, settleApproval, type ApprovalRequest } from '../utils/toolApproval';
 import { SPOTLIGHT_TOOL_ID } from '../utils/tai/senses/spotlight';
 import { CALENDAR_REVIEW_TOOL } from '../utils/tai/senses/calendarIntent';
@@ -55,6 +56,20 @@ function Approval({ request: r }: { request: ApprovalRequest }) {
       <ol className="tai-steps-list">{steps.map((st, i) => <li key={i} data-tai-step={st.act}>{say(st)}{st.act === 'type' && <pre className="tai-typing-text" data-tai-typing-text>{String(st.text ?? '')}</pre>}</li>)}</ol>
       <div className="toolcard-actions"><button className="toolcard-btn" onClick={() => settleApproval(r.id, { approved: false, args: r.args })}>Decline</button>
         <button className="toolcard-btn primary" data-tai-steps-approve onClick={() => settleApproval(r.id, { approved: true, args: r.args })}>Approve</button></div>
+    </article>;
+  }
+  /* v6.8.8.9 s4 (D2): writing documents is off: approve one folder for documents, at the moment. His yes turns on "Your
+     documents" in Abilities with this one folder, and the same change to the file runs; Decline writes nothing. The folder
+     is shown (a Shelf file's own folder, or his save folder for a file attached with +); with none known he types one. */
+  if (r.name === DOCUMENTS_FOLDER_REVIEW_TOOL) {
+    const known = String(r.args.folder ?? ''), folder = String(args.folder ?? ''), file = String(r.args.file ?? '');
+    return <article className="toolcard" data-tai-tool-approval={r.name} data-tai-documents-folder>
+      <strong>Let TIA write documents in this folder?</strong>
+      <p className="tai-fine">{file ? `She makes a new copy of ${file} there ("… v2"), never over a file. ` : 'She makes new copies there ("… v2"), never over a file. '}This turns on “Your documents” in Abilities with this one folder; you can turn it off there.</p>
+      {known ? <dl className="ncl-facts"><dt>Folder</dt><dd data-tai-documents-folder-path>{known}</dd></dl>
+        : <label>Folder<Field width="full" aria-label="Folder for documents" value={folder} onChange={e => setArgs(x => ({ ...x, folder: e.target.value }))} placeholder="/Users/you/Documents" data-tai-documents-folder-input/></label>}
+      <div className="toolcard-actions"><button className="toolcard-btn" onClick={() => settleApproval(r.id, { approved: false, args: r.args })} data-tai-documents-decline>Decline</button>
+        <button className="toolcard-btn primary" disabled={!folder.trim().startsWith('/')} onClick={() => settleApproval(r.id, { approved: true, args: known ? r.args : { ...r.args, folder: folder.trim() } })} data-tai-documents-approve>Approve this folder</button></div>
     </article>;
   }
   // v6.8.8.6 B3: a reminder's review, in the calendar review's block (exact fields, read-only).

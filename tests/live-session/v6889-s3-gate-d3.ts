@@ -7,8 +7,7 @@
 // Proves: 1 an edit by each seat's path (the private cloud, the paid brain with "your documents" on, the local seat with her tools on):
 //   the request body carries the `document` tool and the document's parts block; her call is a `document` edit with one change (and a
 //   path of her own, which LocAI ignores); LocAI posts /launcher/tai/docs/edit with the document in play's path and the change;
-//   the route's `document` names the copy and partsChanged; the answer after the call is told documentDoneLine; and when she says
-//   nothing, LocAI's line is the reply.
+//   the route's `document` names the copy and partsChanged; the answer after the call is asked for one sentence (documentAddLine of documentDoneLine); and LocAI's line ends the reply (after her one sentence, if she gave one; v6.8.8.9 s4 D1); when she says nothing, LocAI's line is the reply.
 //   2 on a turn with no document no seat's tools hold `document` (also the paid brain with its switch on), and the private cloud's and
 //   the paid brain's bodies are what tests/support/v6889-s3-bodies-cbd2ad51.json holds.
 //   3 with "your documents" off and a document in play the paid brain's body holds DOCUMENT_WITHHELD_LINE, none of the parts' text and no
@@ -26,6 +25,7 @@ import { paidMaySee, setPaidMaySee } from '../../src/utils/tai/brains/paidSight'
 import { turnToolsFor, DOCUMENT_TOOL } from '../../src/utils/tai/turn/tools';
 import { deepToolList } from '../../src/utils/tai/router/intents';
 import { loadTaiBehavior } from '../../src/utils/tai/behaviorPrefs';
+import { documentAddLine } from '../../src/utils/tai/turn/deepTools';
 import { withDocuments } from '../../src/utils/tai/documents/withDocuments';
 import { documentBlock, documentDoneLine, shelfMatch, setDocumentTransportForTests, DOCUMENT_WITHHELD_LINE, type DocumentInPlay, type DocumentPage, type DocumentResult } from '../../src/utils/tai/documents/inPlay';
 import { DOCS_KINDS } from '../../scripts/locai-doc-service.mjs';
@@ -157,9 +157,10 @@ for (const kind of SEATS) {
     const doc = t.routes.find(x => x.document)?.document; assert.ok(doc, 'the route records the document call');
     assert.equal(doc.op, 'edit'); assert.equal(doc.ok, true); assert.equal(doc.name, COPY, 'it names the copy'); assert.equal(doc.partsChanged, 1); assert.equal(doc.line, DONE);
     assert.equal(t.routes.find(x => x.deepTool?.ran === 'document')?.deepTool.outcome, 'done');
-    // the answer after the call
-    assert.ok(has(second, DONE), `the answer after the call is told documentDoneLine: ${DONE}`);
-    assert.equal(bare(kind, t.out), 'Done: the lighthouse now opens at one.');
+    // the answer after the call (v6.8.8.9 s4 D1: she said nothing before her call, so she is asked once for one sentence of her own, told what LocAI said; hers comes first, LocAI's line ends the reply)
+    assert.ok(has(second, DONE), `the answer after the call is told what LocAI said: ${DONE}`);
+    assert.ok(has(second, documentAddLine(DONE)), 'and is asked for one sentence (documentAddLine)');
+    assert.equal(bare(kind, t.out), `Done: the lighthouse now opens at one. ${DONE}`);
     await reset();
   });
   await provesAsync({ ...C, id: `v6889.s3.d3.when_the_${kind === 'pcc' ? 'private_cloud' : kind === 'paid' ? 'paid_brain' : 'local_seat'}_says_nothing_after_the_edit_LocAIs_line_is_the_reply`, sourceRef: 'turn/deepTools.ts runDocument (orLine: tell(line, line))' }, async () => {
@@ -167,7 +168,7 @@ for (const kind of SEATS) {
     const svc = docService(), r = await rig(kind, n => n === 1 ? editCall() : reply(''));
     const t = await turn(r, SAY, DOC); await r.stop();
     assert.equal(svc.posts.filter(p => p.op === 'edit').length, 1); assert.equal(r.bodies.length, 2);
-    assert.ok(has(r.bodies[1]!, DONE), 'she was told the line');
+    assert.ok(has(r.bodies[1]!, documentAddLine(DONE)), 'she was told the line and asked for one sentence');
     assert.equal(bare(kind, t.out), DONE, 'her reply is LocAI\'s line'); assert.ok(t.streamed.includes(DONE), 'and it was spoken as the reply');
     assert.ok(t.out.includes(COPY), 'it names the copy'); assert.ok(t.out.includes('the original is unchanged'));
     assert.equal(t.routes.some(x => x.answeredBy === 'none'), true, 'the route marks it LocAI\'s own line');
@@ -208,7 +209,7 @@ await provesAsync({ ...C, id: 'v6889.s3.d3.with_your_documents_off_the_paid_brai
   assert.equal(has(b, 'Marzipan'), false); assert.equal(has(b, 'Pixelburg harbour'), false);
   assert.equal(toolNames(b).includes('document'), false, 'no document tool'); assert.equal(has(b, 'His file "'), false, 'no document block');
   assert.equal(JSON.stringify(b).includes(DOC.path), false, 'and not its path');
-  assert.equal(svc.posts.filter(p => p.op !== 'read').length, 0, 'nothing was changed'); assert.equal(bare('paid', t.out), 'I cannot read it.');
+  assert.equal(svc.posts.filter(p => p.op !== 'read' && p.op !== 'warm').length, 0, 'nothing was changed (the worker\'s warm-up, v6.8.8.9 s4 D3, changes no file)'); assert.equal(bare('paid', t.out), 'I cannot read it.');
   assert.equal(t.routes.some(x => (x.paidSources ?? []).includes('documents')), false, 'the turn is not marked as a document\'s for the paid lane');
   // the switch on: the same turn sends the parts (the line is gone)
   setPaidMaySee('documents', true);
