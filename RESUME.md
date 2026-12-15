@@ -1,4 +1,4 @@
-Not ready: session 4's last code commit is 038f7c74 and its CI run is not read yet; Gate H opens session 5.
+Ready: run 49445866972 green on 038f7c74
 # v6.8.8.9 session 4: a second local model, the selector in two rows, documents' faults fixed (Gate H not started)
 
 **No Swift changed in session 4, so macOS will not ask you to allow anything yet. Gate H (her hands in Notes), in session 5, will.**
@@ -26,7 +26,7 @@ Not ready: session 4's last code commit is 038f7c74 and its CI run is not read y
 
 ## Continue here (for the next builder)
 
-- Read the CI runs of `a4b78330` and `038f7c74` (a Sonnet agent reads each). Runs 49439318818 (Gate 0) and 49444527808 (Gate D) were not read either. A red is fixed in the next gate's push.
+- Session 4's runs are read and green: 49439318818 on `ba2f10fb` (Gate 0), 49445385001 on `a4b78330` (Gates D, G and S; Gate D's own run 49444527808 was replaced while it waited, as expected), 49445866972 on `038f7c74` (Gate A). Gate H opens session 5. A red run is fixed in the next gate's push.
 - Gate H exactly as `SESSION_4.md` says, then the PAUSE as `SESSION_4.md` says: about 25 minutes, 0 private-cloud calls, $0. State the real minutes. The top of this file then says LocAI Senses was rebuilt and macOS may ask Ty to allow it again, with the exact clicks.
 - Owed: the G3 list sorted (seat-facing "Qwen" texts become the profile's) and a screenshot of the two tints for Ty.
 - Ty's rule for the session: push each gate as soon as its code and tests are committed and its push check is clean. Never wait on a run. A Sonnet agent reads each run. A run not started 10 minutes after a push: tell Ty "the CI Mac isn't answering".

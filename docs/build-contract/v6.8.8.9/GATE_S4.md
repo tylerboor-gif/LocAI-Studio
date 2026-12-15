@@ -124,16 +124,16 @@ The code tip is `038f7c74`.
 
 ## CI (rule 20)
 
-The builder started these runs and has not read their results. A Sonnet agent reads each run.
+A Sonnet agent read each run when it finished.
 
 | Run | On | Gate | State when last seen |
 |---|---|---|---|
-| 49439318818 | `ba2f10fb` | 0 | in progress |
-| 49444527808 | `6cb89203` | D | waiting "pending" behind the one above; not cancelled |
-| not yet known | `a4b78330` | G and S | follows |
-| not yet known | `038f7c74` | A | follows |
+| 49439318818 | `ba2f10fb` | 0 | green: 288 of 288 files; queued about 30 minutes before the CI Mac took it, then about 15 minutes |
+| 49444527808 | `6cb89203` | D | waited behind the one above without cancelling it; replaced by the next push before it started (as 0.1 intends); its commit is covered by the next run |
+| 49445385001 | `a4b78330` | D, G and S | green: 351 files planned from `ba2f10fb`, nothing carried |
+| 49445866972 | `038f7c74` | A | green: 50 of 50 files planned from `a4b78330`, nothing carried |
 
-Not ready: no run on the last code commit is read. "Ready" needs a green run on `038f7c74`.
+Ready: run 49445866972 green on `038f7c74`, the last code commit. Gate H opens session 5.
 
 ## Questions for Ty (none blocking)
 
