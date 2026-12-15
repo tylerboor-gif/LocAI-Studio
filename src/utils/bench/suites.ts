@@ -680,6 +680,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6889-s4-gate-g.ts',
   // v6.8.8.9 s4 Gate S mounted: the Deep brain selector in two rows (Private cloud and Cloud Pro; a segment per installed local model, its whole label), a missing folder is not shown, choosing the second profile stores its key and changes the accent
   'tests/mounted-ui/v6889-s4-gate-s-ui.tsx',
+  // v6.8.8.9 s4 Gate A: a turn sent while her pinned stable start is being read waits for it and is answered with cached prompt tokens (an unpinned read is still stopped by a turn); the launcher remembers the pinned start per profile and has a new worker of that profile read it with pin: true at ready, before any page request (another profile: none; primeStats.atReady)
+  'tests/live-session/v6889-s4-gate-a.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
