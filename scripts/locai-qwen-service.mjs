@@ -64,6 +64,31 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
      its defaults and reports what ran on /health → cacheSettings). Unset keys are not passed. */
   const cacheEnv = Object.fromEntries(CACHE_ENV_KEYS.map(k => [k, envValue(k)]).filter(([, v]) => typeof v === 'string' && v.trim() !== '').map(([k, v]) => [k, v.trim().slice(0, 16)]));
   let primePending = false;
+  /* v6.8.8.9 s4 (Gate A1). Cause (Ty's run of 12-14: the one first turn measured came right after the probe had restarted
+     her; its warm read was "pending", nothing cached, 10,383 ms): a new worker held no stable start until a conversation's
+     own warm read asked for it, and that turn arrived during the read. The launcher keeps the last stable start the page
+     pinned for each profile (the system message and her tools; in memory only, never written) and has a new worker of that
+     profile read it the moment it is ready, before any conversation starts. */
+  const pinnedStarts = new Map();
+  async function pinAtReady(mine) {
+    const end = now() + loadTimeoutMs;
+    while (child === mine && now() < end) {
+      await new Promise(r => { const t = setTimeout(r, 500); t.unref?.(); });
+      if (child !== mine || !port) continue;
+      const st = await status().catch(() => null);
+      if (st?.state === 'failed') return;
+      if (st?.state !== 'ready') continue;
+      const start = pinnedStarts.get(profileKey);
+      if (!start || primePending || activeRequest) return;
+      primePending = true; primeStats.atReady = (primeStats.atReady ?? 0) + 1;
+      try {
+        const r = await workerCall('/prime', { messages: start.messages, ...(start.tools !== undefined ? { tools: start.tools } : {}), pin: true }, AbortSignal.timeout(120_000));
+        notePrime(start.messages, r.status, await r.json().catch(() => ({})));
+      } catch { notePrime(start.messages, 503, { code: 'prime-interrupted' }); }
+      finally { primePending = false; }
+      return;
+    }
+  }
   /* Checkpoint A (C5): onit-a read 0 warm reads although first turns arrived partly cached. The worker's counters live in
      the worker and start again at 0 with every worker start (LocAI stops Qwen when a conversation ends unless it is kept
      ready), so a probe run after the conversations read an empty worker. These live in the launcher, per LocAI start:
@@ -228,6 +253,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     });
     readinessTimer = setTimeout(() => { if (child === mine) { lastError = { code: 'readiness-timeout', message: 'Qwen did not establish readiness within the loading deadline.' }; void stop('readiness-timeout', true); } }, loadTimeoutMs);
     readinessTimer.unref?.();
+    void pinAtReady(mine);   // A1
     return { code: 202, body: { ok: true, starting: true } };
   }
   function launch(interval = null) {
@@ -356,6 +382,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
         const r = await workerCall('/prime', { messages, ...(body.tools !== undefined ? { tools: body.tools } : {}), ...(body.pin === true ? { pin: true } : {}) }, ctl.signal);   // v6.8.8.9 s3 (A1): the stable start, kept
         const b = await r.json().catch(() => ({}));
         notePrime(messages, r.status, b);
+        if (r.ok && body.pin === true) pinnedStarts.set(profileKey, { messages, tools: body.tools });   // v6.8.8.9 s4 (A1)
         if (r.ok) json(200, { ok: true, remembered: b.remembered === true, promptTokens: b.promptTokens, cachedPromptTokens: b.cachedPromptTokens, boundaryTokens: b.boundaryTokens, exactBoundary: b.exactBoundary, ms: b.ms, ...(b.pinned === true ? { pinned: true } : {}) });
         else json(r.status, { ok: false, error: b?.error?.message ?? 'Qwen refused the prime.', code: b?.error?.code ?? 'prime-refused' });
       } catch { notePrime(messages, 503, { code: 'prime-interrupted' }); json(503, { ok: false, error: 'The prime did not finish; nothing fell back to a provider.', code: 'prime-interrupted' }); }

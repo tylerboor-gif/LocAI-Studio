@@ -91,6 +91,10 @@ PRIME_TAILS = ("A", "B")      # two one-letter user turns; their renders differ 
 PRIME_GUARD = "A"             # one token after the shared start, so mlx-vlm's final checkpoint lands exactly on it
 PRIME_PREFILL_STEP = 128      # smaller prefill chunks than a turn's 512, so a real turn waits at most one short chunk
 PRIME_YIELD_WAIT_S = 5.0      # a turn that arrives during a prime waits this long (bounded) for it to stop
+# v6.8.8.9 s4 (Gate A2): a turn that arrives while the stable start (the pinned read: the system message and her tools, the
+# very prefix that turn begins with) is being read waits for that read to finish instead of cancelling it and reading it
+# again from nothing; bounded, after which it stops the read as before.
+PIN_WAIT_S = 30.0
 PRIME_REMEMBER = 8            # primes remembered (by content hash) so the same content is not read twice
 # v6.8.5.2 — owner-adjustable sampling (TAI model card), validated here whatever the caller sends. Defaults unchanged.
 DEFAULT_TEMPERATURE, DEFAULT_TOP_P = float(_P["sampling"]["temperature"]), float(_P["sampling"]["topP"])
@@ -1077,6 +1081,12 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
         """A real turn always wins: stop a running prime at its next chunk and take the lock (bounded wait)."""
         if not state["prime"]["inFlight"]:
             return False
+        if state["prime"].get("pinning"):   # A2: the stable start is this turn's own prefix: let it finish
+            t0 = time.perf_counter()
+            if inference_lock.acquire(timeout=PIN_WAIT_S):
+                state["prime"]["waitedForPin"] = state["prime"].get("waitedForPin", 0) + 1
+                state["prime"]["lastPinWaitMs"] = round((time.perf_counter() - t0) * 1000)
+                return True
         prime_cancel.set()
         return inference_lock.acquire(timeout=PRIME_YIELD_WAIT_S)
 
@@ -1257,15 +1267,24 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
                 return refuse(409, "busy", "Qwen is busy; nothing was primed.")
             prime_cancel.clear()
             p["inFlight"] = True
+            p["pinning"] = pin   # A2: a turn that arrives now waits for this read (yield_prime)
             state["phase"], state["phaseStartedAt"] = "prime", time.time() * 1000
+            pinned = False
             try:
                 result = runtime.prime(messages, prime_cancel, **offered)
+                # A2: the stable start is pinned before the lock is released, so a turn waiting for it finds it kept.
+                if pin and not result.get("cancelled"):
+                    try:
+                        pinned = bool(runtime.pin_start(messages, **offered))
+                    except Exception:
+                        pinned = False
             except WorkerError as e:
                 return refuse(e.status, e.code, str(e))
             except Exception as e:
                 return refuse(500, "prime-failed", str(e)[:300])
             finally:
                 p["inFlight"] = False
+                p["pinning"] = False
                 state["phase"] = state["phaseStartedAt"] = None
                 inference_lock.release()
                 note_prefix_cache()
@@ -1273,12 +1292,7 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
                 p["yielded"] += 1
                 return refuse(409, "prime-yielded", "A real turn arrived; the prime stopped and nothing was kept.")
             numbers = {k: result[k] for k in ("promptTokens", "cachedPromptTokens", "boundaryTokens", "exactBoundary", "ms")}
-            pinned = False
             if pin:
-                try:
-                    pinned = bool(runtime.pin_start(messages, **offered))
-                except Exception:
-                    pinned = False
                 p["pinned"] = p.get("pinned", 0) + (1 if pinned else 0)
             primed[key] = {**numbers, "requests": state["requests"]}
             while len(primed) > PRIME_REMEMBER:
