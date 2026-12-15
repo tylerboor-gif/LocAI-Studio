@@ -22,7 +22,7 @@
       "thinking": false,
       "pictures": true,
       "memoryGb": 4,
-      "sampling": { "temperature": 0.6, "topP": 0.95 },
+      "sampling": { "temperature": 0.3, "topP": 0.95 },
       "toolParser": ""
     }
   ]

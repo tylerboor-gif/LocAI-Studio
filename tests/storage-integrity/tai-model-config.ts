@@ -1,5 +1,5 @@
 // v6.8.5.2 Gate C2 — the TAI model configuration contract (`locai.tai.modelConfig/1`). Production modelConfig.ts against a
-// real localStorage shim. Proves: defaults equal the qualified baseline (Qwen 0.6 / 0.95 / 512; Apple and Gemini provider
+// real localStorage shim. Proves: defaults equal the qualified baseline (the default profile's sampling and 512 tokens; Apple and Gemini provider
 // defaults), every write is validated (out of range, off-step, unknown keys and wrong types are REFUSED, never clamped),
 // a damaged section falls back to its defaults and says so, Restore Defaults, a stable settings identity that changes with
 // the values, and Gemini activity detection maps only to the Live API's own fields. No network, provider or Mac claim.
@@ -10,11 +10,12 @@ import {
   DEFAULT_VALUES, MODEL_CARDS, controlsFor, loadModelConfig, modelConfigValues, saveModelSection, restoreSectionDefaults, configReceipt, configId,
   geminiActivityDetection, resetModelConfigForTests, sectionProblems, cardForMode, MODEL_CONFIG_SCHEMA,
 } from '../../src/utils/tai/modelConfig';
+import { DEFAULT_LOCAL_MODEL } from '../../src/utils/tai/localModels';
 import { geminiLiveSetup, geminiActivityProblem } from '../../scripts/gemini-live-wire.mjs';
 
 proves({ claim: ['v6852.model_config_contract'], id: 'v6852.c2.defaults_are_the_qualified_baseline_and_writes_are_validated', evidence: 'production-behavior', sourceRef: 'modelConfig.ts DEFAULT_VALUES / sectionProblems / saveModelSection / loadModelConfig' }, () => {
   resetModelConfigForTests();
-  assert.deepEqual(modelConfigValues().qwen, { temperature: 0.6, topP: 0.95, maxTokens: 512 }, 'the worker\'s qualified values stay the defaults');
+  assert.deepEqual(modelConfigValues().qwen, { temperature: DEFAULT_LOCAL_MODEL.sampling.temperature, topP: DEFAULT_LOCAL_MODEL.sampling.topP, maxTokens: 512 }, 'the default profile\'s sampling (and 512 tokens) are the defaults');
   assert.deepEqual(modelConfigValues().apple, { temperature: null, maxTokens: null, guardrails: 'default' }, 'Apple\'s own defaults (nothing sent)');
   assert.deepEqual(modelConfigValues().geminiFree, { startSensitivity: 'default', endSensitivity: 'default', silenceMs: null, prefixPaddingMs: null });
   // Bounds come from the Gate A matrix; none exceeds a runtime ceiling.

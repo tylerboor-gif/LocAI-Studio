@@ -23,6 +23,7 @@ import { setNativeTransportForTests, nativeInvoke, NativeCallError } from '../..
 import { createQwenResponder } from '../../src/utils/tai/qwenResponder';
 import { createAppleBrain, APPLE_REFUSAL_REPLY, AppleUnavailable } from '../../src/utils/tai/brains/appleBrain';
 import { appleGuardrailSupport, resetModelConfigForTests, configId, DEFAULT_VALUES, geminiActivityDetection, type TaiConfigValues } from '../../src/utils/tai/modelConfig';
+import { DEFAULT_LOCAL_MODEL } from '../../src/utils/tai/localModels';
 import { classifyTaiReply } from '../../src/utils/tai/refusalKinds';
 import { geminiLiveSetup } from '../../scripts/gemini-live-wire.mjs';
 import type { TaiLocalGenerationReceipt, TaiTurnRoute } from '../../src/utils/tai/sessionProtocol';
@@ -52,7 +53,7 @@ try {
     await until(async () => (await (await qcall('status')).json()).state, v => v === 'ready', 'Qwen ready');
     const req = (id: string, extra: Record<string, unknown> = {}) => ({ requestId: id, messages: [{ role: 'user', content: 'Hello' }], maxTokens: 64, ...extra });
     const first = async (r: Response) => JSON.parse((await r.text()).trim().split('\n')[0]);
-    assert.deepEqual((await first(await qcall('generate', req('d')))).sampling, { temperature: 0.6, topP: 0.95, maxTokens: 64 }, 'no settings sent: the unchanged worker defaults run');
+    assert.deepEqual((await first(await qcall('generate', req('d')))).sampling, { temperature: DEFAULT_LOCAL_MODEL.sampling.temperature, topP: DEFAULT_LOCAL_MODEL.sampling.topP, maxTokens: 64 }, 'no settings sent: the default profile\'s sampling runs');
     assert.deepEqual((await first(await qcall('generate', req('s', { temperature: 0.3, topP: 0.8 })))).sampling, { temperature: 0.3, topP: 0.8, maxTokens: 64 });
     for (const bad of [{ temperature: 1.5 }, { temperature: -0.1 }, { topP: 0.2 }, { topP: 1.01 }, { temperature: '0.5' }, { temperature: true }]) {
       const r = await qcall('generate', req(`bad-${Math.random().toString(36).slice(2, 8)}`, bad));
@@ -82,7 +83,7 @@ try {
     assert.deepEqual(receipts.at(-1)!.sampling, { temperature: 0.4, topP: 0.9, maxTokens: 128, configHash: configId('qwen', card) }, 'the receipt holds the worker\'s echo and the settings identity');
     card = { ...DEFAULT_VALUES.qwen };   // Restore defaults applies at the next turn
     await q3.respond('Again', { turnIndex: 2, onReceipt: r => receipts.push(r) });
-    assert.deepEqual(receipts.at(-1)!.sampling, { temperature: 0.6, topP: 0.95, maxTokens: 512, configHash: configId('qwen', DEFAULT_VALUES.qwen) });
+    assert.deepEqual(receipts.at(-1)!.sampling, { ...DEFAULT_VALUES.qwen, configHash: configId('qwen', DEFAULT_VALUES.qwen) });
     // Profanity differential, Qwen side: the same harmless prompt is an ordinary turn (the worker has no moderation layer;
     // what Qwen says comes from the model and TAI's persona). The fixture runtime's reply is not Qwen's quality.
     const said = await q3.respond('Ugh, this damn printer jammed again. Give me a quick fix.', { turnIndex: 3 });

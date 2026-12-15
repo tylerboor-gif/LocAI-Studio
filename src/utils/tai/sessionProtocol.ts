@@ -688,8 +688,10 @@ export interface TaiPrivacyV1 {
   rawAudioPersisted: false;
 }
 
-export interface TaiSessionErrorV1 { reason: string; retryable: boolean; at: number; hint?: string }
+export interface TaiSessionErrorV1 { reason: string; retryable: boolean; at: number; hint?: string; /** v6.8.8.9 s4 (0.2): a code for what failed, where the adapter gave one (e.g. VOICE_SLOW_START) */ code?: string }
 
+/** v6.8.8.9 s4 (0.2): LocAI Voice's helper start for a session (numbers and a code only). */
+export type TaiVoiceStart = { ms: number; tries: 1 | 2 } | { skipped: 'replay-silent' };
 export interface TaiSessionV1 {
   version: typeof TAI_SESSION_VERSION;
   sessionId: string;
@@ -704,6 +706,9 @@ export interface TaiSessionV1 {
   captureActive?: boolean;
   /** Transport exposure and actual capture are independent receipts. */
   connectedAt?: number;
+  /** v6.8.8.9 s4 (0.2): how LocAI Voice's helper started for this session: its ms and tries (a second try when the first
+   *  missed "ready"), or skipped because a silent conversation replay needs neither the helper nor the microphone. */
+  voiceStart?: TaiVoiceStart;
   microphoneStartedAt?: number;
   playbackResponseId?: string | null;
   /** Local preference provenance only; raw owner text is never in session/telemetry. */
@@ -753,7 +758,7 @@ export type TaiSessionEvent =
   | { type: 'permission.result'; epoch: number; microphone: TaiPrivacyV1['microphone']; at: number }
   | { type: 'interruption.mark'; epoch: number; at: number; responseId: string; mark: TaiInterruptionMark }
   | { type: 'voice.policy'; epoch: number; at: number; policy: TaiInterruptionPolicy }
-  | { type: 'session.connected'; epoch: number; at: number; inputFormat?: TaiAudioFormat; outputFormat?: TaiAudioFormat; model?: { requested: string; resolved: string | null; config?: TaiConfigReceiptV1 } }
+  | { type: 'session.connected'; epoch: number; at: number; inputFormat?: TaiAudioFormat; outputFormat?: TaiAudioFormat; model?: { requested: string; resolved: string | null; config?: TaiConfigReceiptV1 }; /** v6.8.8.9 s4 (0.2) */ voiceStart?: TaiVoiceStart }
   | { type:'voice.resolved'; epoch:number; at:number; requestedId:string|null; resolvedId:string|null; label:string|null }
   | { type:'voice.warming'; epoch:number; at:number; warming:boolean; held?: string }
   | { type: 'response.speech-playback'; epoch: number; at: number; responseId: string; playback: TaiSpeechPlayback }
@@ -786,7 +791,7 @@ export type TaiSessionEvent =
   | { type:'provider.usage'; epoch:number; at:number; responseId:string|null; raw:Record<string,unknown>; estimatedUsd:number|null; provenance:string }
   | { type:'session.recovery'; epoch:number; at:number; canResume:boolean; reason:string }
   | { type: 'spend.updated'; epoch: number; at: number; spend: TaiSpendBasisV1 }
-  | { type: 'error'; epoch: number; at: number; reason: string; retryable: boolean; hint?: string }
+  | { type: 'error'; epoch: number; at: number; reason: string; retryable: boolean; hint?: string; /** v6.8.8.9 s4 (0.2) */ code?: string }
   | { type: 'recovering'; epoch: number; at: number; attempt: number }
   | { type: 'session.stopped'; epoch: number; at: number; reason: string; /** R1: why it ended, shown on the stage */ ended?: TaiSessionEnded };
 
@@ -849,7 +854,7 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
         ...(e.microphone === 'granted' ? {} : e.microphone === 'requested' ? {} : { error: { reason: `Microphone ${e.microphone}`, retryable: e.microphone !== 'unavailable', at: e.at, hint: 'Typed conversation still works without a microphone.' } }),
       };
     case 'session.connected':
-      return { ...s, connectedAt: s.connectedAt ?? e.at, state: s.mode.startsWith('gemini-live-') && !s.captureActive ? 'connecting' : 'listening', inputFormat: e.inputFormat ?? s.inputFormat, outputFormat: e.outputFormat ?? s.outputFormat, model: e.model ?? s.model, error: undefined };
+      return { ...s, connectedAt: s.connectedAt ?? e.at, state: s.mode.startsWith('gemini-live-') && !s.captureActive ? 'connecting' : 'listening', inputFormat: e.inputFormat ?? s.inputFormat, outputFormat: e.outputFormat ?? s.outputFormat, model: e.model ?? s.model, error: undefined, ...(e.voiceStart ? { voiceStart: e.voiceStart } : {}) };
     case 'voice.resolved':
       if(e.requestedId!==s.voice.id)return s;
       return {...s,voice:{...s.voice,resolvedId:e.resolvedId,label:e.label}};
@@ -1014,7 +1019,7 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       return { ...s, spend: { ...e.spend } };
     case 'error':
       return { ...s, state: 'error', captureActive: false, playbackResponseId: null, activeResponseId:null,
-        turns:s.turns.map(t=>t.role==='assistant'&&['generated','queued','playing'].includes(t.delivery)?{...t,delivery:t.delivery==='playing'?'interrupted':'cancelled',endedBy:t.endedBy??'error',updatedAt:e.at}:t), error: { reason: e.reason, retryable: e.retryable, at: e.at, hint: e.hint } };
+        turns:s.turns.map(t=>t.role==='assistant'&&['generated','queued','playing'].includes(t.delivery)?{...t,delivery:t.delivery==='playing'?'interrupted':'cancelled',endedBy:t.endedBy??'error',updatedAt:e.at}:t), error: { reason: e.reason, retryable: e.retryable, at: e.at, hint: e.hint, ...(e.code ? { code: e.code } : {}) } };
     case 'recovering':
       return { ...s, state: 'recovering' };
     case 'session.stopped':

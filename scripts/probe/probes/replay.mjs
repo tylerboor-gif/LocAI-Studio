@@ -25,7 +25,8 @@ export const AFTER_END_MS = 60_000;
 export function lastRun(rows) {
   const r = (Array.isArray(rows) ? rows : []).filter((x) => x?.suiteId === REPLAY_SUITE && x?.event === 'replay-run' && Number.isFinite(x?.metrics?.startedAt))
     .sort((a, b) => b.metrics.startedAt - a.metrics.startedAt)[0];
-  return r ? { state: String(r.state ?? 'unknown'), startedAt: r.metrics.startedAt, endedAt: Number.isFinite(r.metrics.endedAt) ? r.metrics.endedAt : null, done: r.metrics.done ?? 0, total: r.metrics.total ?? 0 } : null;
+  return r ? { state: String(r.state ?? 'unknown'), startedAt: r.metrics.startedAt, endedAt: Number.isFinite(r.metrics.endedAt) ? r.metrics.endedAt : null, done: r.metrics.done ?? 0, total: r.metrics.total ?? 0,
+    ...(typeof r.failCode === 'string' && /^[A-Z0-9_]{1,40}$/.test(r.failCode) ? { failCode: r.failCode } : {}) } : null;   // v6.8.8.9 s4 (0.2)
 }
 /** v6.8.8.7 s2 (Gate J2): the stored run the stricter judge is measured on first, with no call: the replay of 12-08 that
  *  ended at about 02:27 UTC on 4039c6ca (21 of 24 under session 1's judge). The newest run that started before this

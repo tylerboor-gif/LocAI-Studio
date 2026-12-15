@@ -11,7 +11,7 @@ import type { TaiSessionController } from './sessionController';
 import type { TaiSessionMode } from './sessionProtocol';
 import { bindTurnOrigin, closeTurnOrigin, originPhrase, type TurnOrigin } from './origin/turnOrigin';
 
-export interface TypedTurnOutcome { accepted: boolean; reason?: string; /** v6.8.6.3 Gate D (the remote relay): the recorded turn and when its responder finished. */ turnId?: string; done?: Promise<void> }
+export interface TypedTurnOutcome { accepted: boolean; reason?: string; /** v6.8.8.9 s4 (0.2): why it was not taken, as a code */ code?: string; /** v6.8.6.3 Gate D (the remote relay): the recorded turn and when its responder finished. */ turnId?: string; done?: Promise<void> }
 /** The options a typed turn may start by itself: the local brains, and MacGPT (the owner's own selected option, $0). */
 export const TYPED_START_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text', 'macgpt']);
 const ENDED = ['idle', 'stopped', 'error'];
@@ -25,17 +25,17 @@ export async function submitTypedTurn(controller: Pick<TaiSessionController, 'ge
   /** v6.8.6.3 Stage 3 F0.2: who asked (the remote relay, the Ask TAI endpoint, a trigger); bound to this turn only. */
   origin?: TurnOrigin;
 }): Promise<TypedTurnOutcome> {
-  if (!text.trim()) return { accepted: false, reason: 'Nothing to send.' };
+  if (!text.trim()) return { accepted: false, reason: 'Nothing to send.', code: 'NOTHING_TO_SEND' };
   let s = controller.getSnapshot();
   if (ENDED.includes(s.state) || s.mode === 'text') {
     const mode = o.preferredMode;
-    if (mode === 'text') return (await controller.say(text)) ? { accepted: true } : { accepted: false, reason: 'Notes did not record it.' };   // Notes only, as chosen
-    if (!TYPED_START_MODES.has(mode)) return { accepted: false, reason: `${o.label ?? mode} needs its own Start (and approval) first.` };
-    if (o.starting.current) return { accepted: false, reason: 'TIA is still starting.' };
+    if (mode === 'text') return (await controller.say(text)) ? { accepted: true } : { accepted: false, reason: 'Notes did not record it.', code: 'NOTES_NOT_RECORDED' };   // Notes only, as chosen
+    if (!TYPED_START_MODES.has(mode)) return { accepted: false, reason: `${o.label ?? mode} needs its own Start (and approval) first.`, code: 'NEEDS_OWN_START' };
+    if (o.starting.current) return { accepted: false, reason: 'TIA is still starting.', code: 'STILL_STARTING' };
     o.starting.current = true;
-    try { await o.start(mode); } catch (e) { return { accepted: false, reason: String((e as Error)?.message ?? e) }; } finally { o.starting.current = false; }
+    try { await o.start(mode); } catch (e) { return { accepted: false, reason: String((e as Error)?.message ?? e), code: typeof (e as { code?: unknown })?.code === 'string' ? (e as { code: string }).code : 'START_FAILED' }; } finally { o.starting.current = false; }
     s = controller.getSnapshot();
-    if (ENDED.includes(s.state) || s.mode !== mode) return { accepted: false, reason: s.error?.reason ?? 'TIA could not start.' };
+    if (ENDED.includes(s.state) || s.mode !== mode) return { accepted: false, reason: s.error?.reason ?? 'TIA could not start.', code: s.error?.code ?? 'START_FAILED' };
   }
   const origin = o.origin ?? { kind: 'local' as const }, from = originPhrase(origin);
   // v6.8.7.4 D0: a newer typed turn, not Ty's Stop. D1.7: a reply already speaking is not stopped by it (the turn waits for
@@ -43,5 +43,5 @@ export async function submitTypedTurn(controller: Pick<TaiSessionController, 'ge
   const now = controller.getSnapshot();
   if (now.activeResponseId && !replySpeaking(now)) noteUnheardCause('replaced');
   const out = await controller.submitTyped(text, { ...(from ? { from } : {}), bind: id => bindTurnOrigin(id, origin), release: closeTurnOrigin });
-  return out.outcome === 'accepted' ? { accepted: true, turnId: out.turnId, done: out.done } : { accepted: false, reason: out.reason };
+  return out.outcome === 'accepted' ? { accepted: true, turnId: out.turnId, done: out.done } : { accepted: false, reason: out.reason, code: 'NOT_TAKEN' };
 }

@@ -378,6 +378,8 @@ export function speechVoiceFields(voiceId: string | null, generated: boolean): R
 }
 
 const READY_TIMEOUT_MS = 8000;
+/** v6.8.8.9 s4 (0.2): a spoken start whose helper missed "ready" twice. */
+export const VOICE_SLOW_START_LINE = `My voice was slow to start: LocAI Voice did not say it was ready within ${READY_TIMEOUT_MS / 1000} s, nor on a second try. Typing to me still works.`;
 const BUILD_TIMEOUT_MS = 240_000;
 
 export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => LocalInterruptionPolicy; bridge?: SpeechBridge; responder?: TaiResponder; mode?: Extract<TaiSessionMode, 'apple-local' | 'qwen-local' | 'apple-intelligence' | 'qwen-apple' | 'macgpt'>; allowFixtureSpeech?: boolean; locale?: string; maxCaptureSeconds?: number; /** R1: the quiet stretch that ends listening (s) */ idleSeconds?: number; now?: () => number; buildPollMs?: number; speechTimeoutMs?: number;
@@ -397,6 +399,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
      it), and whether this capture's LocAI Voice announced captureSettled (micStarted.settles): then "listening" (mic.started)
      waits for it, so the stage never invites words a capture restart could still lose. */
   let sessionAskedAt: number | null = null, awaitingSettle = false;
+  let helperSkipped = false;   // v6.8.8.9 s4 (0.2): this session is a silent replay's and never started LocAI Voice's helper
   type Reply = { id: string; abort: AbortController; context: TaiAdapterConnectContext; heard: string; heardMs: number; started: boolean; sequence: number; error?: unknown;
     /** v6.8.6.1 Gate F: the reply's sentences in order (for the one-sentence lookahead of a Qwen3-TTS voice). */
     texts?: string[]; prefetched?: Set<number>; basis?: 'proportional-estimate' | 'synthesizer-reported-range';
@@ -701,7 +704,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
    *  reason REPLAY_SILENT (finishReply), and LocAI Voice is told the reply ended, as for a reply that is only an address. */
   async function silentSentence(j: Reply, final: boolean) {
     j.held ??= REPLAY_SILENT; j.heldSentences = (j.heldSentences ?? 0) + 1;
-    if (final) await command({ cmd: 'replyEnd', replyId: j.id }).catch(() => undefined);
+    if (final && !helperSkipped) await command({ cmd: 'replyEnd', replyId: j.id }).catch(() => undefined);
   }
   async function speakSegment(j: Reply, text: string, final = false) {
     if (!current(j)) return;
@@ -1626,8 +1629,8 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     }
   }
 
-  async function ensureHelper(requireTranscriber = true) {
-    if (stream) { if (requireTranscriber && !transcriberReady) throw new Error('SpeechTranscriber is not available on this Mac'); return; }
+  async function ensureHelper(requireTranscriber = true): Promise<{ ms: number; tries: 1 | 2 } | null> {
+    if (stream) { if (requireTranscriber && !transcriberReady) throw new Error('SpeechTranscriber is not available on this Mac'); return null; }
     let launched = await bridge.post('/tai/speech/launch');
     /* First run after install or a source change: the launcher builds and caches the helper once (~1 min). */
     for (let waited = 0; launched.ok && launched.body.building === true; waited += 1500) {
@@ -1643,9 +1646,23 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     stream = new AbortController();
     const s = stream;
     void bridge.events(e => { if (stream === s && !s.signal.aborted) onHelper(e); }, s.signal).catch((err) => { if (!s.signal.aborted) emit({ type: 'error', at: now(), reason: `Speech events lost: ${String(err?.message ?? err)}`, retryable: true }); });
-    const ready = waitFor('ready', READY_TIMEOUT_MS);
-    const [r] = await Promise.all([ready, command({ cmd: 'hello' })]);
+    /* v6.8.8.9 s4 (0.2). Cause (Ty's replay of 12-14: "Speech helper did not answer (ready) within 8 s" on its second
+       conversation; under memory pressure one start took 15.3 s, others 2.3 to 3.2 s): a start that misses "ready" is asked
+       once more (hello again, the same bound) before it fails, and the failure says her voice was slow to start. */
+    const t0 = Date.now();
+    let r: HelperEvent, tries: 1 | 2 = 1;
+    try { [r] = await Promise.all([waitFor('ready', READY_TIMEOUT_MS), command({ cmd: 'hello' })]); }
+    catch (e) {
+      if (!(e instanceof Error) || (e as Error).name === 'AbortError' || !/did not answer \(ready\)/.test(e.message)) throw e;
+      tries = 2;
+      try { [r] = await Promise.all([waitFor('ready', READY_TIMEOUT_MS), command({ cmd: 'hello' })]); }
+      catch (e2) {
+        if (e2 instanceof Error && e2.name !== 'AbortError' && /did not answer \(ready\)/.test(e2.message)) throw Object.assign(new Error(VOICE_SLOW_START_LINE), { code: 'VOICE_SLOW_START' });
+        throw e2;
+      }
+    }
     if (requireTranscriber && r.transcriberAvailable !== true) throw new Error('SpeechTranscriber is not available on this Mac');
+    return { ms: Date.now() - t0, tries };
   }
 
   const adapter: TaiVoiceAdapter & { readonly helperRuntime: string | null; setInterruptionPolicy(): Promise<void> } = {
@@ -1692,10 +1709,18 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       ctx = c; voiceId = usableVoiceId(c.voiceId); sessionTag = Math.random().toString(36).slice(2, 8); for (const f of finals.values()) if (f.cap) clearTimeout(f.cap); finals.clear();
       heardReply = null; pastHeard = []; firstWordsAt.clear(); echoReleased.clear(); micAnchor = null; wordlessRecorded.clear();   // v6.8.8 Gate A item 7 (A); A2-6; F13
       clearOpen(); clearRevising(); ackSaid.clear(); startLagMeter(); widenResourceTimings(); lastPartialAt.clear(); partialFacts.clear(); ackBank.drop();   // v6.8.7.4 D1.2: the lines are prepared afresh for this voice below
-      if (isGeneratedVoice(voiceId)) void ensureVoiceWarm(voiceId);   // v6.8.6.3 Gate A: load TAI's voice before his first reply
+      /* v6.8.8.9 s4 (0.2): a silent conversation replay needs neither LocAI Voice's helper nor the microphone (nothing is
+         spoken or heard; its typed turns start with no capture). Its turns and records are as before. */
+      helperSkipped = replaySilent();
+      if (!helperSkipped && isGeneratedVoice(voiceId)) void ensureVoiceWarm(voiceId);   // v6.8.6.3 Gate A: load TAI's voice before his first reply
       await responder.prepare?.(c.signal);
       if (c.signal.aborted) throw new DOMException('Local session setup cancelled', 'AbortError');
-      await ensureHelper();
+      if (helperSkipped) {
+        idleInUse = opts.idleSeconds ?? quietSecondsNow();
+        emit({ type: 'session.connected', at: now(), outputFormat: { channels: 1, sampleRateHz: 0, encoding: 'system' }, model: responder.model, voiceStart: { skipped: REPLAY_SILENT } });
+        return;
+      }
+      const voiceStart = await ensureHelper();
       if(voiceId&&!isGeneratedVoice(voiceId)){   // a Qwen3-TTS or Pocket voice is checked when it speaks (and falls back to Apple, said)
         const got=waitFor('voices',READY_TIMEOUT_MS);const [roster]=await Promise.all([got,command({cmd:'voices'})]);
         if(!Array.isArray(roster.voices)||!roster.voices.some((v:TaiVoice)=>v.id===voiceId))throw new Error('Selected Apple voice is not installed. Choose an available voice and restart; no default was substituted.');
@@ -1706,10 +1731,11 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       idleInUse = opts.idleSeconds ?? quietSecondsNow();   // C5: the length in use for this session, from Ty's setting now
       detachScribe?.(); detachScribe = scribeTransport(c);
       prepareAckLines(c);
-      emit({ type: 'session.connected', at: now(), inputFormat: fmt, outputFormat: { channels: 1, sampleRateHz: 0, encoding: 'system' }, model: responder.model });
+      emit({ type: 'session.connected', at: now(), inputFormat: fmt, outputFormat: { channels: 1, sampleRateHz: 0, encoding: 'system' }, model: responder.model, ...(voiceStart ? { voiceStart } : {}) });
     },
     async startCapture() {
       if (ctx?.signal.aborted) return;
+      if (helperSkipped) return;   // 0.2: a silent replay's session never starts the microphone
       const ambient = ambientCapture(); captureAmbient = !!ambient; acknowledgedEpoch = null; awaitingSettle = false;   // v6.8.5 M9: armed by the owner → LocAI Voice passes on only addressed words
       // mode: a label the launcher keeps beside LocAI Voice's barge-in counts (Gate C); never forwarded to LocAI Voice.
       // R1: maxSeconds now bounds only ambient listening; a live conversation ends after idleSeconds with nothing said.
@@ -1727,8 +1753,10 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     async stop() {
       clearOpen(); clearRevising(); discardEarly();
       reply?.abort.abort();
-      await command({ cmd: 'stop' }).catch(() => undefined);
-      await bridge.post('/tai/speech/stop').catch(() => undefined);
+      if (!helperSkipped) {   // 0.2: a silent replay's session never started the helper
+        await command({ cmd: 'stop' }).catch(() => undefined);
+        await bridge.post('/tai/speech/stop').catch(() => undefined);
+      }
       stream?.abort(); stream = null;
       await responder.close?.();
     },

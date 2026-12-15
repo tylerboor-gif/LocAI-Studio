@@ -45,7 +45,7 @@ export const PART_ESTIMATE: Readonly<Record<SpeedScriptPart, string>> = { speed:
 
 /** What the TAI host offers: the composer's own typed turn, and what the reply under way has done so far. */
 export interface SpeedScriptHost {
-  say(text: string): Promise<{ accepted: boolean; reason?: string; done?: Promise<void> }>;
+  say(text: string): Promise<{ accepted: boolean; reason?: string; /** v6.8.8.9 s4 (0.2) */ code?: string; done?: Promise<void> }>;
   replyActive(): boolean;
   /** v6.8.7.4 Gate 3: end the current conversation (as Ty's Stop does), so the next typed turn starts a new one. */
   endConversation?(): Promise<void>;
@@ -60,7 +60,7 @@ let host: SpeedScriptHost | null = null;
 export function registerSpeedScriptHost(h: SpeedScriptHost | null): void { host = h; }
 export const speedScriptAvailable = () => host != null;
 
-export interface SpeedScriptProgress { done: number; total: number; state: 'running' | 'finished' | 'stopped' | 'failed'; reason?: string; part?: SpeedScriptPart; /** how long the part has run, or took (ms) */ elapsedMs?: number }
+export interface SpeedScriptProgress { done: number; total: number; state: 'running' | 'finished' | 'stopped' | 'failed'; reason?: string; /** v6.8.8.9 s4 (0.2): why a failed run failed, as a code (the replay's row and receipt keep it) */ code?: string; part?: SpeedScriptPart; /** how long the part has run, or took (ms) */ elapsedMs?: number }
 const pause = (ms: number, signal?: AbortSignal) => new Promise<void>(res => { const t = setTimeout(res, ms); signal?.addEventListener('abort', () => { clearTimeout(t); res(); }, { once: true }); });
 
 /** Type one part of the script, one sentence at a time. */
@@ -78,7 +78,7 @@ export async function runSpeedScript(o: { part?: SpeedScriptPart; onProgress?: (
   let secondStarted = false;
   const report = (p: Omit<SpeedScriptProgress, 'part' | 'elapsedMs'>) => { const full = { ...p, part, elapsedMs: now() - began }; o.onProgress?.(full); return full; };
   const h = host;
-  if (!h) return report({ done: 0, total, state: 'failed', reason: 'TIA is not open in this window.' });
+  if (!h) return report({ done: 0, total, state: 'failed', reason: 'TIA is not open in this window.', code: 'TIA_NOT_OPEN' });
   /* v6.8.8 Gate M (item 1): the check's sentences are LocAI's, not Ty's. Cause: TIA's memory kept them as Ty's words
      (sentence 16 came back to Ty on 2026-11-21). A scripted window is open from before the first sentence (so the
      conversation it starts begins inside it) until the part ends or is stopped; the launcher then learns nothing from
@@ -124,8 +124,8 @@ export async function runSpeedScript(o: { part?: SpeedScriptPart; onProgress?: (
       if (o.signal?.aborted) return report({ done, total, state: 'stopped' });
       secondStarted = true;
     }
-    const out = await h.say(turn.text).catch(e => ({ accepted: false, reason: String((e as Error)?.message ?? e) }) as Awaited<ReturnType<SpeedScriptHost['say']>>);
-    if (!out.accepted) return report({ done, total, state: 'failed', reason: out.reason ?? 'TIA did not take the question.' });
+    const out = await h.say(turn.text).catch(e => ({ accepted: false, reason: String((e as Error)?.message ?? e), code: 'SAY_THREW' }) as Awaited<ReturnType<SpeedScriptHost['say']>>);
+    if (!out.accepted) return report({ done, total, state: 'failed', reason: out.reason ?? 'TIA did not take the question.', code: out.code ?? 'NOT_TAKEN' });
     const t0 = now();
     let finished = false; void (out.done?.catch(() => undefined) ?? Promise.resolve()).then(() => { finished = true; });
     await pause(50, o.signal);

@@ -224,7 +224,7 @@ export class TaiSessionController {
         if (capture) await abortable(adapter.startCapture(), signal);
       } catch (err) {
         if (epoch === this.session.epoch && !signal.aborted) {
-          this.dispatch({ type: 'error', epoch, at: this.now(), reason: (err as Error)?.message ?? String(err), retryable: (err as { retryable?: boolean })?.retryable ?? true, hint: 'Typed conversation still works. Nothing falls back to a paid service.' });
+          this.dispatch({ type: 'error', epoch, at: this.now(), reason: (err as Error)?.message ?? String(err), retryable: (err as { retryable?: boolean })?.retryable ?? true, hint: 'Typed conversation still works. Nothing falls back to a paid service.', ...(typeof (err as { code?: unknown })?.code === 'string' ? { code: (err as { code: string }).code } : {}) });
           await this.teardown('connect failed');
         } else if (epoch === this.session.epoch && this.adapter === adapter) {
           await this.teardown('startup cancelled');

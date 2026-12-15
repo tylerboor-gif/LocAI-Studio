@@ -292,7 +292,8 @@ export function allowanceLine(a) {
 export function replayVerdict(m, run) {
   if (!run) return { status: 'not-run', code: 'NO_REPLAY_RUN' };
   if (run.state === 'stopped') return { status: 'fail', code: 'RUN_STOPPED' };
-  if (run.state !== 'finished') return { status: 'fail', code: run.state === 'running' ? 'RUN_NOT_FINISHED' : 'RUN_FAILED' };
+  // v6.8.8.9 s4 (0.2): a failed run names why (its row's failCode, e.g. RUN_FAILED_VOICE_SLOW_START); an older row reads RUN_FAILED.
+  if (run.state !== 'finished') return { status: 'fail', code: run.state === 'running' ? 'RUN_NOT_FINISHED' : run.failCode ? `RUN_FAILED_${run.failCode}` : 'RUN_FAILED' };
   if (m.found < m.cases) return { status: 'fail', code: 'SOME_SENTENCES_NOT_FOUND' };
   if (m.foundOnce < m.cases) return { status: 'fail', code: 'SOME_SENTENCES_ANSWERED_TWICE' };
   return { status: 'pass', code: 'EVERY_SENTENCE_FOUND_ONCE' };

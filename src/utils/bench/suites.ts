@@ -669,6 +669,8 @@ const V688_REGRESSIONS: readonly string[] = [
   // v6.8.8.9 s3 Gate 0: W1 is the local seat's live wording (the private cloud and the paid brain stay W0); a silent Conversation replay runs the real voice adapter with no speak command and no acknowledgment, the reply ends text-only with its route's `silent`, the judge counts it as heard, the run line and row say silent or spoken
   'tests/live-session/v6889-s3-gate-0.ts',
   // v6.8.8.9 s3 Gate D4 mounted: the document card (the file's name and line, Preview and Hide preview, Reveal in Finder posting the path, no card for a document that did not write)
+  // v6.8.8.9 s4 Gate 0: a silent Conversation replay starts no voice helper (no hello, launch, microphone or stop; the session says skipped), a spoken start that misses ready asks twice then says VOICE_SLOW_START, the code reaches the typed turn, the speed script, the replay row and the probe's verdict; ready on the second hello is two tries; the local seat's temperature follows its profile (the old carried default reads as not his; a save writes only saved sections)
+  'tests/live-session/v6889-s4-gate-0.ts',
   'tests/mounted-ui/v6889-s3-gate-d4-ui.tsx',
   // v6.8.8.9 s3 Gate D3: the document tool by each seat's path (private cloud, paid brain with "your documents" on, local seat): body carries the tool and the parts block, LocAI posts the edit for the document in play, the answer is told what was done; absent on a turn with no document (bodies as at cbd2ad51); the paid switch off sends the withheld line and no text; shelfMatch
   'tests/live-session/v6889-s3-gate-d3.ts',

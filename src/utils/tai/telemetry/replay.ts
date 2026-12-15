@@ -130,13 +130,16 @@ export interface ReplayDeps {
 /** The run's row for the telemetry store (numbers and states only). A0: its marks say what the run truly held (deep brain
  *  first, the short list, the on-device decision first), read from its settings, so "As she is" on the private cloud is
  *  marked deep-first with the short list. Pure. */
-export function replayRow(startedAt: number, p: Pick<SpeedScriptProgress, 'state' | 'done' | 'total'>, endedAt: number | null, arrangement?: ReplayArrangement, /** 0.2 */ silent?: boolean) {
+export function replayRow(startedAt: number, p: Pick<SpeedScriptProgress, 'state' | 'done' | 'total'> & Partial<Pick<SpeedScriptProgress, 'code'>>, endedAt: number | null, arrangement?: ReplayArrangement, /** 0.2 */ silent?: boolean) {
   const brain = replaySeat().brain, paid = brain === 'paid', held = arrangement ? runSettings(arrangement, brain) : null;   // D3: the seat the run holds
-  return { id: `replay-${startedAt}`, kind: 'probe', suiteId: REPLAY_SUITE, at: startedAt, event: 'replay-run', runId: `replay-${startedAt}`, source: 'checkup', state: p.state,
+  return { id: `replay-${startedAt}`, kind: 'probe', suiteId: REPLAY_SUITE, at: startedAt, event: 'replay-run', runId: `replay-${startedAt}`, source: 'checkup', state: p.state, ...(p.state === 'failed' ? { failCode: failCodeOf(p.code) } : {}),
     metrics: { startedAt, ...(endedAt != null ? { endedAt } : {}), done: p.done, total: p.total, ...(held?.arrangement === 'deep-first' ? { deepFirst: 1 } : {}), ...(held?.arrangement === 'deep-first' && held.deepTools && held.toolList === 'short' ? { shortList: 1 } : {}),
       ...(held?.arrangement === 'split' ? { onDeviceFirst: 1 } : {}), ...(paid ? { paidSeat: 1 } : {}), ...(brain === 'local' ? { localSeat: 1 } : {}),
       ...(held && 'wording' in held && held.wording ? { wording: Number(held.wording.slice(1)) } : {}), ...(silent ? { silent: 1 } : {}) } };   // B5: 0, 1 or 2; 0.2
 }
+/** v6.8.8.9 s4 (0.2): a failed run's code for its row (and the `replay` receipt): upper case letters, digits and _ only, at
+ *  most 40; UNKNOWN when it gave none. Pure. */
+export const failCodeOf = (code: string | undefined): string => { const c = String(code ?? '').toUpperCase().replace(/[^A-Z0-9_]/g, '_').slice(0, 40); return c || 'UNKNOWN'; };
 /** The errands the replay's own sentences started (each once). Pure. */
 export function replayErrands(records: readonly ReplayRecord[], since: number): string[] {
   const texts = new Set(REPLAY_TURNS.map(t => t.text.trim().toLowerCase()));

@@ -14,6 +14,7 @@ import { taiPrefGet, taiPrefSet } from './prefsStore';
 import { engineOfVoice } from './ttsPrefs';
 import { paidChoice } from './brains/paidChoice';
 import type { TaiSessionMode, TaiConfigReceiptV1 } from './sessionProtocol';
+import { DEFAULT_LOCAL_MODEL } from './localModels';
 
 export const MODEL_CONFIG_SCHEMA = 'locai.tai.modelConfig/1';
 const STORAGE_KEY = 'locai.tai.modelConfig.v1';
@@ -42,8 +43,9 @@ export interface TaiModelConfigV1 { schema: typeof MODEL_CONFIG_SCHEMA; values: 
 const vad = (): GeminiVad => ({ startSensitivity: 'default', endSensitivity: 'default', silenceMs: null, prefixPaddingMs: null });
 export const DEFAULT_VALUES: Readonly<TaiConfigValues> = Object.freeze({
   apple: { temperature: null, maxTokens: null, guardrails: 'default' },
-  // The qualified v6.8.5.1 worker values: the low-latency defaults stay the defaults.
-  qwen: { temperature: 0.6, topP: 0.95, maxTokens: 512 },
+  /* v6.8.8.9 s4 (0.3): the local seat's sampling is its profile's (scripts/local-models.json): temperature 0.3 since 12-14
+     (W1, 30 sentences: 0.6 scored 24 and 24, 0.3 scored 26, 0 scored 27). Maximum output tokens stays 512. */
+  qwen: { temperature: DEFAULT_LOCAL_MODEL.sampling.temperature, topP: DEFAULT_LOCAL_MODEL.sampling.topP, maxTokens: 512 },
   geminiFree: vad(), geminiPaid: vad(),
 }) as TaiConfigValues;
 
@@ -62,8 +64,8 @@ const appleControls: TaiControl[] = [
     basis: "SystemLanguageModel(guardrails:). Permissive relaxes Apple's filter for ordinary text conversation (for example harmless profanity). The routing decision runs under the same setting; the model can still decline; LocAI's own permissions are unchanged. Chosen when a session starts." },
 ];
 const qwenControls: TaiControl[] = [
-  { key: 'temperature', label: 'Temperature', kind: 'number', min: 0, max: 1.2, step: 0.05, defaultValue: 0.6, binding: 'turn', basis: 'mlx-vlm stream_generate temperature (worker default 0.6).' },
-  { key: 'topP', label: 'Top-P', kind: 'number', min: 0.5, max: 1, step: 0.01, defaultValue: 0.95, binding: 'turn', basis: 'mlx-vlm stream_generate top_p (worker default 0.95).' },
+  { key: 'temperature', label: 'Temperature', kind: 'number', min: 0, max: 1.2, step: 0.05, defaultValue: DEFAULT_LOCAL_MODEL.sampling.temperature, binding: 'turn', basis: `mlx-vlm stream_generate temperature (the model's profile: ${DEFAULT_LOCAL_MODEL.sampling.temperature}). 0 gives the same words every time.` },
+  { key: 'topP', label: 'Top-P', kind: 'number', min: 0.5, max: 1, step: 0.01, defaultValue: DEFAULT_LOCAL_MODEL.sampling.topP, binding: 'turn', basis: `mlx-vlm stream_generate top_p (the model's profile: ${DEFAULT_LOCAL_MODEL.sampling.topP}).` },
   { key: 'maxTokens', label: 'Maximum output tokens', kind: 'number', min: 64, max: 768, step: 32, defaultValue: 512, binding: 'turn', basis: 'The worker\'s bounded output (default 512, ceiling 768, unchanged). Longer answers take longer to speak.' },
 ];
 
@@ -178,6 +180,23 @@ export const subscribeModelConfig = (f: () => void) => { listeners.add(f); retur
 export const modelConfigVersion = () => version;
 const emit = () => { version++; cached = null; for (const f of listeners) f(); };
 
+/* v6.8.8.9 s4 (0.3). Until this session a save of any section wrote every section, so a record saved for Apple also held
+   Qwen's old defaults (0.6, 0.95, 512) that he never chose. Those exact values read as not his, and the profile's default
+   applies; any other value he saved is his and is left alone. */
+const LEGACY_QWEN_DEFAULT = JSON.stringify({ temperature: 0.6, topP: 0.95, maxTokens: 512 });
+const carriedLegacyQwen = (v: unknown): boolean => { try { const o = v as Record<string, unknown>; return JSON.stringify({ temperature: o.temperature, topP: o.topP, maxTokens: o.maxTokens }) === LEGACY_QWEN_DEFAULT && Object.keys(o).length === 3; } catch { return false; } };
+/** The sections the saved record holds that read as his (valid, and not a carried legacy default). */
+function savedSections(): Partial<TaiConfigValues> {
+  const loaded = loadModelConfig().config.values, out: Record<string, unknown> = {};
+  try {
+    const raw = taiPrefGet(STORAGE_KEY), doc = raw ? JSON.parse(raw) as Partial<TaiModelConfigV1> : null;
+    if (doc?.schema === MODEL_CONFIG_SCHEMA && doc.values) for (const s of Object.keys(SECTION_CONTROLS) as TaiConfigSection[]) {
+      const v = (doc.values as unknown as Record<string, unknown>)[s];
+      if (v !== undefined && !(s === 'qwen' && carriedLegacyQwen(v)) && v && typeof v === 'object' && !sectionProblems(s, v as Record<string, unknown>).length) out[s] = clone(loaded[s]);
+    }
+  } catch { /* an unreadable record: only the section being saved is written */ }
+  return out as Partial<TaiConfigValues>;
+}
 /** The saved record. A section that fails validation (edited by hand, or from a later schema) falls back to its defaults
  *  and is reported in `restored`; it is never partially used. */
 export function loadModelConfig(): { config: TaiModelConfigV1; restored: string[] } {
@@ -193,7 +212,7 @@ export function loadModelConfig(): { config: TaiModelConfigV1; restored: string[
         savedAt = typeof doc.savedAt === 'number' ? doc.savedAt : null;
         for (const s of Object.keys(SECTION_CONTROLS) as TaiConfigSection[]) {
           const v = (doc.values as unknown as Record<string, unknown>)[s];
-          if (v === undefined) continue;
+          if (v === undefined || (s === 'qwen' && carriedLegacyQwen(v))) continue;   // v6.8.8.9 s4 (0.3)
           if (v && typeof v === 'object' && !sectionProblems(s, v as Record<string, unknown>).length) (values as unknown as Record<string, unknown>)[s] = v;
           else restored.push(s);
         }
@@ -209,7 +228,8 @@ export const modelConfigValues = () => loadModelConfig().config.values;
 export function saveModelSection<S extends TaiConfigSection>(section: S, next: TaiConfigValues[S], at = Date.now()) {
   const problems = sectionProblems(section, next as unknown as Record<string, unknown>);
   if (problems.length) throw new Error(`Not saved: ${problems.join('; ')}`);
-  const values = { ...clone(modelConfigValues()), [section]: clone(next) } as TaiConfigValues;
+  // v6.8.8.9 s4 (0.3): only the sections he saved are written (a section he never saved keeps following its default).
+  const values = { ...savedSections(), [section]: clone(next) } as TaiConfigValues;
   taiPrefSet(STORAGE_KEY, JSON.stringify({ schema: MODEL_CONFIG_SCHEMA, values, savedAt: at } satisfies TaiModelConfigV1));
   emit();
 }

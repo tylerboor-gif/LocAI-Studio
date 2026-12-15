@@ -22,9 +22,13 @@ on:
 permissions:
   contents: read
   actions: read   # v6.8.8.3 G5: read this workflow's own run history (the branch's last green run), nothing else
+# v6.8.8.9 session 4 (Gate 0.1): a running run finishes; GitHub keeps only the newest push waiting behind it (a push that
+# was waiting is cancelled before it starts, so it has no verdict: ci-last-failed.mjs reads neither it as a base nor its
+# failures, and the next run's lane plans from the last finished run that covered the branch, which covers the skipped
+# push's commits too). Session 3 made 13 pushes and each cancelled the run before it.
 concurrency:
   group: locai-sandbox-${{ github.ref }}${{ github.event_name == 'workflow_dispatch' && inputs.focus != '' && '-focus' || '' }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   sandbox-ci:
     # Pushes to this repository's own branches only; never a pull request from a fork.

@@ -24,11 +24,11 @@ try {
     const p = JSON.parse(readFileSync(join(root, 'scripts/local-models.json'), 'utf8')).profiles.find((x: { key: string }) => x.key === JSON.parse(readFileSync(join(root, 'scripts/local-models.json'), 'utf8')).default);
     assert.equal(p.id, 'mlx-community/Qwen3.5-4B-MLX-4bit'); assert.equal(p.runtime, 'mlx-vlm'); assert.equal(p.runtimeVersion, '0.7.8');
     assert.equal(p.contextTokens, 16384); assert.equal(p.maxOutputTokens, 768); assert.equal(p.thinking, false); assert.equal(p.pictures, true);
-    assert.deepEqual(p.sampling, { temperature: 0.6, topP: 0.95 });
+    assert.deepEqual(Object.keys(p.sampling).sort(), ['temperature', 'topP']); assert.ok(p.sampling.temperature >= 0 && p.sampling.temperature <= 1.2); assert.equal(p.sampling.topP, 0.95);
     assert.deepEqual(p.config, { model_type: 'qwen3_5', 'text_config.num_hidden_layers': 32, 'text_config.hidden_size': 2560, 'quantization.bits': 4, 'quantization.group_size': 64 });
     assert.equal(p.modelFolder, '~/locai-qwen/model'); assert.equal(p.python, '~/locai-qwen/.venv/bin/python');
     const r = pyRun(`${loadWorker(workerPath)}print(json.dumps([w.MODEL,w.CONTEXT_TOKENS,w.MAX_OUTPUT_TOKENS,w.THINKING,w.DEFAULT_TEMPERATURE,w.DEFAULT_TOP_P]))`);
-    assert.equal(r.status, 0, r.stderr); assert.deepEqual(JSON.parse(r.stdout), [p.id, 16384, 768, false, 0.6, 0.95]);
+    assert.equal(r.status, 0, r.stderr); assert.deepEqual(JSON.parse(r.stdout), [p.id, 16384, 768, false, p.sampling.temperature, p.sampling.topP]);
     assert.equal(QWEN_MODEL, p.id); assert.equal(LOCAL_MODELS.default, p.key); assert.equal(localModelProfile()?.id, p.id);
     assert.equal(QWEN_LOCAL_MODEL, p.id); assert.equal(QWEN_CONTEXT_TOKENS, 16384); assert.equal(DEFAULT_LOCAL_MODEL.key, p.key); assert.equal(LOCAL_MODEL_PROFILES.length, LOCAL_MODELS.profiles.length);
   });

@@ -55,7 +55,7 @@ Each rule names what it prevents.
 
 ## Sessions
 
-Five is the aim. The two places it could grow are named: an audition, if Qwen 4B falls short of the bar in session 1, and documents, now that decks and spreadsheets come with them.
+Five was the aim; it is six since 12-14 (Gemma's seat and the Notes fix took a session of their own). The two places it could grow are named: an audition, if Qwen 4B falls short of the bar in session 1, and documents, now that decks and spreadsheets come with them.
 
 ### Session 1: Qwen takes the seat (0 private-cloud calls, $0)
 
@@ -96,7 +96,15 @@ Ruled: no document desk. A file comes in through her composer's "+" or from the 
 - No mock-up for the card [T 12-14b].
 - **Proving bar.** His resume edited and opened in Word or Pages with its layout intact. One deck and one spreadsheet edited and opened. A build plan written with her and exported. A made-up resume, deck and sheet scored in tests for each brain.
 
-### Session 4: the on-device read and everyday commands (0 private-cloud calls)
+### Session 4: a second local model, and her hands in Notes [12-14e]
+
+- The check stops cancelling itself; one push per gate with its tests (house rule 20).
+- Any local model takes the seat by his choice; Gemma 4 E4B is the second profile [T 12-14: downloaded]. Everything the local seat has belongs to the profile, not to Qwen.
+- The Deep brain selector in two rows (Apple's cloud; on this Mac), a tint per local model [T 12-14].
+- Her hands in Notes by cause: a refusal records its reason and numbers; a Notes-like case in the probe (Swift, announced).
+- After his stop: the better local model under W1 becomes the default; its tools go on by default at 27 of 30 or better.
+
+### Session 5: the on-device read and everyday commands (0 private-cloud calls) [was session 4]
 
 - The yes or no's misses (ten real commands across the two sets). A timer's length and label. "Play X on YouTube". A stray second call. A reader repeating a call. The one wrong action (c07).
 - Events and reminders: the brain hands a title, a day and a time as fields and LocAI's draft checks them. Times said in words.
@@ -107,7 +115,7 @@ Ruled: no document desk. A file comes in through her composer's "+" or from the 
 - Spoken turns that split (`turn-1` on 12-14: 2 of 6). In its own gate, and only once the cause is named from his voice reports.
 - Proving bar: both replay sets above 46 and 50 with no false start added. The live sentences of 12-13 and 12-14 done in one ask each.
 
-### Session 5: a calmer TIA, and the close
+### Session 6: a calmer TIA, and the close [was session 5]
 
 - Her settings rethought. The planner's mock-up of the whole settings area comes first and Ty approves it before the session starts [T 12-14b: "I don't know where to start on making that more cohesive"; T 12-13, twice: "There are a fucking ton of settings here now and it's easy for me to get lost"]. Gemini's four groups are the starting sketch: brains and spend; hands and this Mac; voice and listening; memory, sleep and learning [G]. The Mac commands card joins the stacked cards.
 - The composer loses "Check readiness" and "Start an errand" [T 12-13]. Today shows today, and "What she changed" moves [T 12-11]. Wide rows [T 12-11]. The Activity card opens beside its rows, and the scan look on window reads [T 12-13].
