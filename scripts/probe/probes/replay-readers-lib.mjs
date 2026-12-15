@@ -14,6 +14,7 @@
 // Numbers only on the receipt (right of the replay's sentences, the missed cases as a bitmask, median ms, calls, failures, and for look-up
 // cases how many queries were not his sentence word for word). The made-up sentences and acts print on the terminal.
 import { readFileSync } from 'node:fs';
+import localModels from '../../local-models.json' with { type: 'json' };   // v6.8.8.9 s4 (G5)
 import { join } from 'node:path';
 import { bundleApp, senses, appleReady, median, codeOf } from './pickup-lib.mjs';
 import { launcher, LAUNCHER, planCalls, allowanceNotRun } from './launcher-client.mjs';
@@ -401,7 +402,7 @@ const until = async (ctx, ms, test) => { const end = Date.now() + ms; for (;;) {
    another installed profile named with --model <key>: that model is loaded, measured, and the seat is left as it was found
    (the profile that was loaded is loaded again). The receipt keeps the profile's place in scripts/local-models.json
    (`modelProfile`, 1 = the first) and the step prints its key. */
-const PROFILE_KEYS = Object.freeze(JSON.parse(readFileSync(new URL('../../local-models.json', import.meta.url), 'utf8')).profiles.map((p) => p.key));
+const PROFILE_KEYS = Object.freeze(localModels.profiles.map((p) => p.key));   // imported, so a bundled copy reads it too
 /** The profile this measure is for. Pure. */
 export const measuredModel = (ctx, st) => ctx.localModel ?? st?.body?.configured?.profile ?? PROFILE_KEYS[0];
 /** Is the worker that answered `st` running the measured profile? Pure. */
