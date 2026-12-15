@@ -1,3 +1,24 @@
+# v6.8.8.9: session 4 (a second local model, the selector in two rows, documents' faults; Gate H not started; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
+
+Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md) (Ty's of 12-14, replaced mid-session; only the session list changed). Kickoff: [SESSION_4](docs/build-contract/v6.8.8.9/SESSION_4.md). Report: [GATE_S4](docs/build-contract/v6.8.8.9/GATE_S4.md). `package.json` still reads 6.8.8.8 until the close session. Code tip `038f7c74`.
+
+## v6.8.8.9 session 4
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed. Status: not ready. The CI runs are not read by the builder yet. Gate H (her hands in Notes, Swift) and the PAUSE open session 5, because the builder reached the context line the kickoff sets. Ty has nothing to run yet ([RESUME](RESUME.md)).
+
+| Gate | State |
+|---|---|
+| Gate 0 (the check stops cancelling itself; the replay that stopped: cause named, a silent replay starts no voice helper, a slow start gets a second try; a failed run's reason code in the receipt; her temperature 0.3) | code `ba2f10fb`; CI run 49439318818 was in progress, result not read |
+| Gate D (a document result is LocAI's line and the brain is not asked again after a failure; writing off is asked for once on a card; the worker warmed; no web label on a document turn; captions while she works) | code `6cb89203`; CI run 49444527808 waited behind the first and was not cancelled, result not read |
+| Gates G and S (profile `gemma4-e4b`; his choice picks the profile; the seat's labels and switch per profile; the probe `--model`; the selector in two rows; Qwen purple kept, Gemma rose) | code `140861ea`, fix `ff87034f`, tests and fixes `a4b78330`; CI run not yet known |
+| Gate A (her stable start read as soon as a new worker is ready; a turn mid-read waits for it, at most 30 s) | code `70f4c440`, tests `038f7c74`; CI run not yet known |
+| Gate H (her hands in Notes) | NOT STARTED; opens session 5 |
+| PAUSE | not reached; after Gate H in session 5 |
+
+Not done and not claimed: the screenshot of the two tints (owed to Ty); the list of seat-facing texts that still say Qwen (G3, owed to session 5); owner-Mac acceptance of anything above.
+
+Questions (in RESUME): Gemma's tint without a screenshot; the G3 list owed.
+
 # v6.8.8.9: session 3 at its PAUSE (Qwen's turns kept warm, documents in the conversation, the replay silent; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
 
 Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md) (Ty's of 12-14, saved unchanged). Kickoff: [SESSION_3](docs/build-contract/v6.8.8.9/SESSION_3.md). Report: [GATE_S3](docs/build-contract/v6.8.8.9/GATE_S3.md). `package.json` still reads 6.8.8.8 until the close session. Starts from `cbd2ad51`; code tip `8f3932f4`.
