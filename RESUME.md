@@ -1,5 +1,5 @@
-Not ready: the last code commit is c99bde18 (Gates H and M); its run has not finished. Gate 0's run is run 50353534897, green; Gate 0b's (3655da54) is run 50356556937.
-# v6.8.8.9 session 6: Stop A (the starts, Gemma, her hands and Music); Gates R and E are being built meanwhile
+Not ready: the last code commit is 16def6b8 (Gates R and E); its run has not finished. Gate 0 (ebf5b1cb) and Gate 0b (3655da54) are green; Gates H and M (c99bde18) are run 50358712654.
+# v6.8.8.9 session 6: Stop A (the starts, Gemma, her hands and Music); Gates R and E pushed; Gates N and Q continue
 
 **LocAI Voice, LocAI Senses and LocAI Browser were rebuilt in this session (Gates 0, H and M).** When you start LocAI after pulling, macOS may ask you to allow LocAI Senses again. If it does, or if typing in an app says it is not allowed: open System Settings › Privacy & Security › Accessibility, find **LocAI Senses** in the list, switch it off and on again (or, if it is missing, press **+**, press Cmd-Shift-G, type the LocAI folder followed by `/.locai/native/LocAI Senses.app`, and add it), then quit and reopen LocAI. If a play asks for Automation, allow LocAI Senses to control Music.
 
@@ -33,6 +33,11 @@ Every command is typed in Terminal, in the LocAI folder. Each probe asks you onc
 
 - Gemma's default sampling becomes the setting with the most right of 30 in step 5 with no action you did not ask for and no false claim (a tie goes to the lower temperature).
 - The default local model is the one with more right of 30 (Qwen's is 26); a tie keeps Qwen. A model's tools go on by default only at 27 of 30 or better.
+
+## Continue here (for the next builder)
+
+- Gates N (she says what she did in her own words) and Q (the seat's four misses, the word matches) are session 6's and not built. Start from "Continue here" in [GATE_S6](docs/build-contract/v6.8.8.9/GATE_S6.md), then Stop B as `SESSION_6.md` writes it.
+- Rules: push each gate with its tests once its push check (`node scripts/preflight.mjs --runs-ci`, run in a clean worktree of the commit) is clean; never wait on a run; paperwork with `[skip ci]`, never as the tip of a code push. This clone is shallow: `git fetch origin 9b9152cf9db157c0ece2f2b65c2d00f630976d09` before preflight.
 
 ## Status and links
 
