@@ -45,7 +45,8 @@ function hands() {
 function responder(first: DeepToolCall[], second: DeepToolCall[]) {
   const seen: TaiResponderContext[] = [];
   const r = { source: 'pcc', label: 'seat', streaming: true, model: { requested: 's', resolved: 's' }, prepare: async () => {}, availability: async () => ({ available: true, state: 'ready' }), close: async () => {},
-    respond: async (_t: string, c: TaiResponderContext) => { seen.push(c); for (const x of seen.length === 1 ? first : second) c.turnTools?.onCall(x); const words = seen.length === 1 ? 'On it.' : 'Let me make a new document, please click File and New.'; c.onText?.(words); return words; } } as unknown as TaiResponder;
+    respond: async (_t: string, c: TaiResponderContext) => { if (c.didThis) return '';   /* s7 (Gate N, rule 19): her one sentence's request is not a round of this gate; it answers nothing, so LocAI's line is said */
+      seen.push(c); for (const x of seen.length === 1 ? first : second) c.turnTools?.onCall(x); const words = seen.length === 1 ? 'On it.' : 'Let me make a new document, please click File and New.'; c.onText?.(words); return words; } } as unknown as TaiResponder;
   return { r, seen };
 }
 const never = (name: string) => ({ source: 'qwen-local', label: name, streaming: true, model: { requested: name, resolved: name }, prepare: async () => {}, availability: async () => ({ available: true, state: 'ready' }), close: async () => {},

@@ -295,9 +295,9 @@ async function step(cmd: MacCommand, context: TaiResponderContext, by: Requested
  *  not happen stops the rest (the next is recorded as not run). `confirmation` is his yes to the first. Never throws but
  *  for Stop. */
 export async function runMacCommands(cmds: readonly MacCommand[], context: TaiResponderContext, by: RequestedBy = 'owner-intent', deps: MacCommandDeps = {}, confirmation?: string): Promise<string> {
-  const ask = askHerFor(cmds, context);   // s7 (N3): beside the act
+  const asking = askHerFor(cmds, context, deps, confirmation);   // s7 (N3): beside the act
   const { steps, notRun } = await runSteps(cmds, context, by, deps, confirmation);
-  return sayHersOrLocai(context, steps, by, notRun, ask);
+  return sayHersOrLocai(context, steps, by, notRun, await asking);
 }
 /* ── v6.8.8.9 s7 (Gate N): she says what she did in her own words (mac/herWords.ts) ─────────────────────────────────────── */
 /** Kinds whose line is itself the information he asked for (how long is left, what a window says): LocAI's line stands. */
@@ -308,8 +308,16 @@ export function doingWhat(cmds: readonly MacCommand[]): string {
 }
 /** N3: her sentence is asked as soon as the commands are known, when a brain phrases this turn and LocAI's line is not the
  *  information itself. */
-export function askHerFor(cmds: readonly MacCommand[], context: TaiResponderContext): HerAsk | null {
+export async function askHerFor(cmds: readonly MacCommand[], context: TaiResponderContext, deps: MacCommandDeps = {}, confirmation?: string): Promise<HerAsk | null> {
   if (!context.phraseDone || !cmds.length || cmds.some(c => SAID_BY_LOCAI.has(c.kind))) return null;
+  /* A first command whose pill is "Asks first" ends the turn with LocAI's question, not an act: she is not asked (the Gate N
+     tests found one request made and dropped there). Read as the run reads it (the dispatcher's snapshot). */
+  const first = cmds[0]!;
+  if (!confirmation && !['shortcut', 'time_left', 'add_event', 'add_reminder', 'read_window', 'type_text', 'press'].includes(first.kind)) {
+    const call = commandCall(first as ActCommand);
+    const c = (await (deps.snapshot ?? dispatchSnapshot)(call.id).catch(() => null))?.entries.find(e => e.id === call.id);
+    if (c && c.readiness === 'ready' && c.enabled && policyNeedsAsk(c.approval.policy)) return null;
+  }
   return askHer(context.phraseDone.phrase, doingWhat(cmds), context.signal);
 }
 /** N2, N5: her sentence when every step was done and it passes the check against the receipt, else LocAI's line. */
@@ -325,8 +333,9 @@ export async function sayHersOrLocai(context: TaiResponderContext, steps: readon
 /** The read's commands: run, and said; or, when one could not be done for lack of a match, `tried` for the deep brain (and
  *  what ran before it, already said, in `said`). Never throws but for Stop. */
 export async function runReadCommands(cmds: readonly MacCommand[], context: TaiResponderContext, deps: MacCommandDeps = {}): Promise<{ said: string; tried: string | null }> {
-  const ask = askHerFor(cmds, context);   // s7 (N3, N6): the seat's phraser, beside the act
+  const asking = askHerFor(cmds, context, deps);   // s7 (N3, N6): the seat's phraser, beside the act
   const { steps, notRun } = await runSteps(cmds, context, 'owner-intent', deps);
+  const ask = await asking;
   /* v6.8.8.9 s6 (H2): a typing refusal she can cure is handed to the deep brain, as a command with no match is: what ran
      before it is said, and the deep brain makes its round with her tools. */
   const cure = curableStep(steps);

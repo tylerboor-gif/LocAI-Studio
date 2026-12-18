@@ -711,6 +711,9 @@ const V688_REGRESSIONS: readonly string[] = [
   // v6.8.8.9 s7 Gate G: a refused warm read keeps its code (the turn's warmRead.code, the launcher's primeStats.codes); her pinned start is proven at its real size (a cache that holds 2,048 and not 3,500 turns the prefix cache off with both numbers, a later prime is refused prime-unsupported; one that holds it all stays on); the composer reads Loading <model> then Resting, did not load with its reason; Top-K is one slider reading Off at its first stop and each sampling control has its line
   'tests/live-session/v6889-s7-gate-g.ts',
   'tests/mounted-ui/v6889-s7-gate-g-ui.tsx',
+  // v6.8.8.9 s7 Gate N: a done command is said in the seat's own words (held, checked against LocAI's receipt: numbers, days, names, two sentences; within 1.5 s past the receipt) with the receipt on the route and one ask carrying didThis and no tools; a refusal, a late or empty sentence is LocAI's line and her request is stopped; Apple's on-device model phrases the read's command with the private cloud in the seat, the local model with the local seat; the deep brain that made the call says it
+  'tests/live-session/v6889-s7-gate-n.ts',
+  'tests/mounted-ui/v6889-s7-gate-n-ui.tsx',
   // v6.8.8.9 s6 Gate M: Music closed and slow to start plays on the first ask with the longer wait and the play's numbers on the route; closeUncertainPlay writes the player's real outcome (verified or failed with its reason, nothing when the read fails); the store's fold gives an uncertain entry its later outcome; media.state is in the one list and the stand-in obeys it
   'tests/live-session/v6889-s6-gate-m.ts',
   // v6.8.8.9 s6 Gate M mounted: a play closed after its turn shows its real outcome in Activity, not "Its check was due"

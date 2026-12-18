@@ -62,7 +62,8 @@ function turn(withTools = true) {
 /** A seat whose respond makes `calls` through the context's tool slot and says words (which must never be said). */
 function seat(calls: DeepToolCall[], words = 'Let me make a new document for you, please click File and New.') {
   const seen: TaiResponderContext[] = [], texts: string[] = [];
-  const s = { source: 'pcc', label: 'seat', streaming: true, model: { requested: 's', resolved: 's' }, respond: async (t: string, c: TaiResponderContext) => { seen.push(c); texts.push(t); for (const x of calls) c.turnTools?.onCall(x); c.onText?.(words); return words; } } as unknown as TaiResponder;
+  const s = { source: 'pcc', label: 'seat', streaming: true, model: { requested: 's', resolved: 's' }, respond: async (t: string, c: TaiResponderContext) => { if (c.didThis) return '';   /* s7 (Gate N, rule 19): her one sentence's request is not a round of this gate; it answers nothing, so LocAI's line is said */
+    seen.push(c); texts.push(t); for (const x of calls) c.turnTools?.onCall(x); c.onText?.(words); return words; } } as unknown as TaiResponder;
   return { s, seen, texts };
 }
 const deepRun = (h: ReturnType<typeof hands>, t: ReturnType<typeof turn>, s: ReturnType<typeof seat>, calls: DeepToolCall[], extra: Partial<DeepToolDeps> = {}, said = 'Open TextEdit, make a new document and type session six works.') =>

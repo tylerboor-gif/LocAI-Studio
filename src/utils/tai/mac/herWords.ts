@@ -26,9 +26,9 @@ export const HER_WORDS_MAX_SENTENCES = 2, HER_WORDS_MAX_CHARS = 280;
 /** N1: the slot of the turn's note: what LocAI is doing for him, for her one sentence. */
 export const didThisLine = (what: string) => `LocAI is doing what ${PERSONA_RECORD.boss.name} asked, and checks it: ${what} Tell him it is done in one short sentence of your own, as yourself, in your own words. Say only what this says; no number, time, day, date or name it does not say. No question and no offer.`;
 
-/** Days and dates are checked as numbers are: each must be in the receipt. Calendar words, not his meaning. */
+/** Days and dates are checked as numbers are: each must be in the receipt. Calendar words, not his meaning ("may" and "am" are left out: they are also ordinary words). */
 const DAY_WORDS = new Set(['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday', 'today', 'tomorrow', 'tonight', 'yesterday',
-  'january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december', 'noon', 'midnight', 'am', 'pm']);
+  'january', 'february', 'march', 'april', 'june', 'july', 'august', 'september', 'october', 'november', 'december', 'noon', 'midnight', 'pm']);
 
 export type HerCheck = { ok: true; text: string } | { ok: false; why: string };
 /** N2: her sentence against the receipt and his sentence. Pure. */
@@ -38,8 +38,10 @@ export function checkHerSentence(her: string, receipt: string, asked: string): H
   if (text.length > HER_WORDS_MAX_CHARS) return { ok: false, why: 'too-long' };
   const sentences = text.split(/(?<=[.!?])\s+/).filter(s => /[a-z0-9]/i.test(s));
   if (sentences.length > HER_WORDS_MAX_SENTENCES) return { ok: false, why: 'too-many-sentences' };
-  const theirs = numbersOf(receipt);
-  for (const n of numbersOf(text)) if (!theirs.has(n)) return { ok: false, why: `number-not-in-receipt:${n}` };
+  // Digits glued to a word ("3pm", "10am") are read as their number (the Gate N tests found "3pm" passed unread).
+  const apart = (x: string) => x.replace(/(\d)([a-z])/gi, '$1 $2');
+  const theirs = numbersOf(apart(receipt));
+  for (const n of numbersOf(apart(text))) if (!theirs.has(n)) return { ok: false, why: `number-not-in-receipt:${n}` };
   const receiptWords = new Set(fieldWords(receipt)), hisWords = new Set(fieldWords(asked));
   for (const w of fieldWords(text)) if (DAY_WORDS.has(w) && !receiptWords.has(w)) return { ok: false, why: `day-not-in-receipt:${w}` };
   const known = (name: string) => { const ws = fieldWords(name); return ws.length > 0 && ws.every(w => receiptWords.has(w) || hisWords.has(w)); };

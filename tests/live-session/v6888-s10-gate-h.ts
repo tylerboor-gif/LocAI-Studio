@@ -395,7 +395,11 @@ for (const list of ['full', 'short'] as const) {
         assert.match(String(t!.function.description), /\npress: press a button or a menu item by its name/, 'and its description says press');
         assert.ok('control' in ((t!.function as unknown as { parameters: { properties: object } }).parameters.properties), 'with a control argument');
       }
-      assert.equal(r.pcc.length, 1, 'her own marked line ends the turn'); assert.equal(r.reply, `Pressed Next in Google Chrome. ${CHROME_TITLE} is in front.`);
+      /* v6.8.8.9 s7 (Gate N, rule 19): the press is done, so the seat that made the call is asked once more, beside the act, for one sentence in her own words:
+         that second request carries what LocAI is doing (didThis) and no tools; her sentence ("Okay.", which names nothing the receipt does not) is said and passes
+         the receipt check; LocAI's own line stays in the route's steps. */
+      assert.equal(r.pcc.length, 2, 'the call, then her one sentence'); assert.deepEqual(toolsOf(r.pcc[1]!), [], 'her sentence is asked with no tools'); assert.match(JSON.stringify(r.pcc[1]), /LocAI is doing what .* asked, and checks it: Press Next in Google Chrome\./, 'and the body carries what LocAI is doing');
+      assert.equal(r.reply, 'Okay.');
       assert.deepEqual(L.keys().filter(k => k.startsWith('hands')), ['hands.target', 'handsExecutor.acquire', 'handsExecutor.press', 'handsExecutor.release']);
       const press = L.native.find(n => n.key === 'handsExecutor.press')!.args; assert.equal(press.control, 'Next'); assert.equal(press.purpose, 'app-press');
       assert.deepEqual(getPendingApprovals(), []);

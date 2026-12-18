@@ -205,7 +205,8 @@ await withLauncher(async L => {
       assert.deepEqual(executorKeys(L), [], 'nothing reached the Mac before his yes'); settleApproval(c!.id, { approved: true, args: c!.args }); void go;
     } });
     assert.deepEqual(namesOf(r.gens[0]!), SHORT); assert.deepEqual(card, wanted, 'the same card (name, args, provider) as typing called directly'); assert.equal(card!.name, TYPING_REVIEW_TOOL); assert.deepEqual(card!.args, { app: 'TextEdit', text: TYPED });
-    assert.equal(r.out, 'Typed it in TextEdit.', 'LocAI\'s own line says what happened'); assert.equal(r.gens.length, 1, 'a command\'s line ends the turn: the worker is not asked again');
+    /* v6.8.8.9 s7 (Gate N, rule 19): the done command is said in the seat's own words: the worker is asked once more, beside the act, for one sentence (the stand-in says "Done.", which names nothing the receipt does not); that request carries what LocAI is doing and no tools. */
+    assert.equal(r.out, 'Done.', 'her sentence, checked against the receipt, is said'); assert.equal(r.gens.length, 2, 'the call, then her one sentence'); assert.deepEqual(namesOf(r.gens[1]!), [], 'no tools in her sentence\'s request'); assert.match(JSON.stringify(r.gens[1]), /LocAI is doing what .* asked, and checks it: Type .*session one works.* in TextEdit\./, 'the body carries what LocAI is doing');
     assert.deepEqual(executorKeys(L), ['handsExecutor.acquire', 'handsExecutor.insert', 'handsExecutor.release']); assert.equal(L.native.find(n => n.key === 'handsExecutor.insert')!.args.value, TYPED);
     assert.deepEqual(getPendingApprovals(), []); assert.equal(r.pccCalls, 0);
     assert.equal(r.routes.find(x => x.deepBrain)!.deepBrain, 'qwen'); assert.equal(deepToolRoute(r)!.ran, 'on_this_mac'); assert.deepEqual(deepToolRoute(r)!.called, ['on_this_mac']);
@@ -230,12 +231,12 @@ await withLauncher(async L => {
     await macRig(L); setCapabilityAsksFirst(APP_OPEN_CAPABILITY, false);
     const r = await converse({ on: true, say: 'Open Notes.', script: macCalls('open_app', { name: 'Notes' }) });
     assert.deepEqual(namesOf(r.gens[0]!), SHORT); assert.deepEqual(L.native.filter(n => n.key === 'apps.open').map(n => n.args.name), ['Notes'], 'LocAI opened it');
-    assert.equal(r.out, 'Notes is open.'); assert.equal(r.gens.length, 1); assert.equal(r.routes.find(x => x.deepBrain)!.deepBrain, 'qwen'); assert.equal(deepToolRoute(r)!.ran, 'on_this_mac'); assert.deepEqual(getPendingApprovals(), []);
+    assert.equal(r.out, 'Done.', 'v6.8.8.9 s7 (N): her sentence, held and checked'); assert.equal(r.gens.length, 2); assert.deepEqual(namesOf(r.gens[1]!), []); assert.match(JSON.stringify(r.gens[1]), /Open Notes\./); assert.equal(r.routes.find(x => x.deepBrain)!.deepBrain, 'qwen'); assert.equal(deepToolRoute(r)!.ran, 'on_this_mac'); assert.deepEqual(getPendingApprovals(), []);
     // on Ask first: she asks in one line (a pending yes-or-no, as for any Mac command) and nothing is opened
     await macRig(L); setCapabilityAsksFirst(APP_OPEN_CAPABILITY, true);
     const asked = await converse({ on: true, say: 'Open Notes.', script: macCalls('open_app', { name: 'Notes' }) });
     assert.match(asked.out, /Say yes, or no\.$/, 'she asks first, in her own line'); assert.match(asked.out, /Notes/); assert.deepEqual(L.keys().filter(k => k === 'apps.open'), [], 'nothing opened before his yes');
-    assert.equal(asked.routes.find(x => x.macCommand)?.macCommand.outcome, 'asked', 'the route says it asked'); assert.equal(asked.routes.find(x => x.deepBrain)!.deepBrain, 'qwen'); assert.equal(asked.gens.length, 1);
+    assert.equal(asked.routes.find(x => x.macCommand)?.macCommand.outcome, 'asked', 'the route says it asked'); assert.equal(asked.routes.find(x => x.deepBrain)!.deepBrain, 'qwen'); assert.equal(asked.gens.length, 1, 'v6.8.8.9 s7 (N3): a first command whose pill asks first ends the turn with LocAI\'s question, so she is not asked for a sentence'); assert.equal(asked.routes.find(x => x.macCommand)?.macCommand.said, undefined, 'not asked: the record is as before');
     resetShortcutPrefsForTests(); resetDispatcherForTests();
   });
 });

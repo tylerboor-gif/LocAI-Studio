@@ -343,8 +343,9 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       const runQuiet = d.macSteps ?? runMacSteps;
       /* v6.8.8.9 s7 (Gate N, N6): the deep brain that made the call says what was done, in its own words: asked beside the act
          (N3), with no tools, its sentence checked against LocAI's receipt before any of it is said (mac/herWords.ts). */
-      const ask = askHerFor(macRun.map(x => x.cmd!), { ...context, phraseDone: { phrase: seatPhraser(o.seat, text, context), asked: text } });
+      const asking = askHerFor(macRun.map(x => x.cmd!), { ...context, phraseDone: { phrase: seatPhraser(o.seat, text, context), asked: text } });
       const first = await runQuiet(macRun.map(x => x.cmd!), context, 'conductor');
+      const ask = await asking;
       const stopped = curableStep(first.steps), doneCount = first.steps.filter(x => x.outcome === 'done').length;
       if (!stopped || !context.turnTools || doneCount >= MAC_CHAIN_MAX) { const line = await sayHersOrLocai(context, first.steps, 'conductor', first.notRun, ask, text); return words ? `${words} ${line}` : line; }
       ask?.stop();   // N5: a refusal she cures is said by LocAI's line (what she tried and what stopped her)
