@@ -80,11 +80,13 @@ const expected = (setName: string, setArgs: Record<string, unknown>, leftName: s
   { role: 'user', content: 'How long is left on my timer?' }, callMsg('a-left', leftName, leftArgs), { role: 'tool', tool_call_id: 'deed_a-left_0', content: LEFT_RESULT }, { role: 'assistant', content: LEFT_LINE },
 ];
 
+/** v6.8.8.9 s6 (H6): each step also carries its time (ms), a number and not a promise. */
+const noMs = (steps: Array<Record<string, unknown>>) => steps.map(({ ms: _ms, ...rest }) => rest);
 /* ── records: runMacCommands says each step with its details and its line ── */
 proves({ ...C, id: 'v6888.s4.x1.the_routes_runMacCommands_reports_carry_each_step_with_its_command_its_line_and_its_outcome', sourceRef: 'mac/commands.ts say (macCommand.steps)' }, () => {
   assert.equal(setRan.line, SET_LINE); assert.equal(leftRan.line, LEFT_LINE, 'the time left, from the launcher\'s timer and the clock');
-  assert.deepEqual(setRan.route.macCommand.steps, [{ cmd: TIMER(30, 'seconds'), line: SET_LINE, outcome: 'done' }]);
-  assert.deepEqual(leftRan.route.macCommand.steps, [{ cmd: { kind: 'time_left' }, line: LEFT_LINE, outcome: 'done' }]);
+  assert.deepEqual(noMs(setRan.route.macCommand.steps), [{ cmd: TIMER(30, 'seconds'), line: SET_LINE, outcome: 'done' }]);
+  assert.deepEqual(noMs(leftRan.route.macCommand.steps), [{ cmd: { kind: 'time_left' }, line: LEFT_LINE, outcome: 'done' }]);
   assert.equal(setRan.route.macCommand.kind, 'set_timer'); assert.equal(setRan.route.macCommand.outcome, 'done'); assert.deepEqual(setRan.said, [SET_LINE]);
   assert.equal(hostDeed(turn('a-set', setRan.line, setRan.route)), SET_LINE, 'the record shows LocAI did it');
 });
@@ -104,10 +106,10 @@ await provesAsync({ ...C, id: 'v6888.s4.x1.two_commands_in_one_turn_are_two_step
     assert.equal((await dispatchSnapshot(BROWSER_CAPABILITY)).entries.find(e => e.id === BROWSER_CAPABILITY)!.approval.policy, 'ask');
     const cmd: MacCommand = { kind: 'browser', browser: null, action: 'search', target: 'projectors', engine: null };
     const asked = ctx('s-ask'), q = await runMacCommands([cmd], asked.c, 'owner-intent');
-    assert.match(q, /Say yes, or no\.$/); assert.deepEqual(asked.routes[0]!.macCommand.steps, [{ cmd, line: q, outcome: 'asked' }]);
+    assert.match(q, /Say yes, or no\.$/); assert.deepEqual(noMs(asked.routes[0]!.macCommand.steps), [{ cmd, line: q, outcome: 'asked' }]);
     const no = ctx('s-ask'), brain = { respond: async () => 'brain said this' } as unknown as TaiResponder;
     assert.equal(await withMacCommands(brain).respond('no', no.c), 'Okay, I won\'t.');
-    assert.deepEqual(no.routes[0]!.macCommand.steps, [{ cmd, line: 'Okay, I won\'t.', outcome: 'declined' }], 'a declined step has her line, not an empty one');
+    assert.deepEqual(noMs(no.routes[0]!.macCommand.steps), [{ cmd, line: 'Okay, I won\'t.', outcome: 'declined' }], 'a declined step has her line, not an empty one');
     assert.equal(no.routes[0]!.macCommand.outcome, 'declined');
     const h = qwenHistory([user('u1', 'Search for projectors'), turn('a1', 'Okay, I won\'t.', no.routes[0]!)], undefined, null, SHORT).messages;
     assert.equal(h.find(m => m.role === 'tool')?.content, told('Not done', 'Okay, I won\'t.'), 'and that is the result the next deep turn is given');

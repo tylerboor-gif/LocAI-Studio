@@ -174,7 +174,7 @@ try {
     assert.ok(senses.length >= 15, 'senses reported its modules');
     for (const m of senses) assert.deepEqual(m.operations, LIST[m.id], `senses module ${m.id}: operations as the list has them`);
     for (const id of ['apps', 'media', 'mail', 'hands', 'handsExecutor']) assert.ok(senses.some(m => m.id === id), `the fixture senses app registers ${id}, as LocAI Senses has it`);
-    assert.deepEqual(senses.find(m => m.id === 'media')!.operations, ['control', 'play', 'library']);   // s9 (Y3, rule 19): media.library, his Music library's counts, whether a name is his and its top names (read-only) assert.deepEqual(senses.find(m => m.id === 'apps')!.operations, ['open', 'find', 'openURL', 'browsers']);
+    assert.deepEqual(senses.find(m => m.id === 'media')!.operations, [...NATIVE_OPERATIONS.media]);   // v6.8.8.9 s6 (rule 19, 22): the list LocAI holds (it gained 'state'), not a copy   // s9 (Y3, rule 19): media.library, his Music library's counts, whether a name is his and its top names (read-only) assert.deepEqual(senses.find(m => m.id === 'apps')!.operations, ['open', 'find', 'openURL', 'browsers']);
     const browserCaps = (caps as unknown as { apps: Record<string, { modules?: Array<{ id: string; operations: string[] }> }> }).apps.browser?.modules ?? [];
     for (const m of browserCaps) assert.deepEqual(m.operations, LIST[m.id], `browser app module ${m.id}`);
   });

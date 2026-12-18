@@ -20,3 +20,9 @@ export const MEDIA_LAUNCH_LIMITS = Object.freeze({ appleEventTimeoutSeconds: 12,
 /** The page's own deadline for a named play: the launch's bound and the play's whole bound, its kill grace and a margin for
  *  the round trip (s10Z, F4: the launch's bound added to it). */
 export const MEDIA_PLAY_PAGE_DEADLINE_MS = 34_000;
+/** v6.8.8.9 s6 (M1). Cause (tai-mxt56ag4-re0ofa, 12-18: Music closed, "Music found … but it didn't start playing", asked again it
+ *  played): after Music was started for this play, its 3 s wait for "playing" ended before Music began. The wait for
+ *  "playing" is `usualSeconds` when the app was already running, and runs to the end of the play's Apple Event bound
+ *  (`afterLaunchSeconds`, one second inside appleEventTimeoutSeconds) when this play started it. Read 0.2 s apart. */
+export const MEDIA_PLAYING_WAIT = Object.freeze({ usualSeconds: 3, afterLaunchSeconds: MEDIA_SCRIPT_LIMITS.appleEventTimeoutSeconds - 1, everySeconds: 0.2 });
+

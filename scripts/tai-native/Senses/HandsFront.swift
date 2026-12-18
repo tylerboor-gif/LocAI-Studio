@@ -327,20 +327,39 @@ func handsTypingPlaces(_ target: HandsAppTarget, _ window: AXUIElement) -> Hands
 /// H2.2: insert `text` at the field's insertion point by Accessibility's own insertion (kAXSelectedTextAttribute), never
 /// replacing what is there: a selection is first collapsed to its end. Then the field is read back: `readBack` only when
 /// its value now holds the text (quotes and dashes folded alike). One Accessibility write; no key or mouse event.
-func handsInsert(_ field: AXUIElement, _ text: String) -> (code: AXError, readBack: Bool, before: String) {
+func handsInsert(_ field: AXUIElement, _ text: String) -> (code: AXError, readBack: Bool, before: String, at: Int) {
     let before = (handsAX(field, kAXValueAttribute) as? String) ?? ""
+    var at = (before as NSString).length   // v6.8.8.9 s6 (H4): the insertion point (UTF-16), the end when the field gives none
     if let r = handsAX(field, kAXSelectedTextRangeAttribute), CFGetTypeID(r) == AXValueGetTypeID() {
         var range = CFRange(location: 0, length: 0)
-        if AXValueGetValue(unsafeBitCast(r, to: AXValue.self), .cfRange, &range), range.length > 0 {
-            var end = CFRange(location: range.location + range.length, length: 0)
-            if let v = AXValueCreate(.cfRange, &end) { _ = AXUIElementSetAttributeValue(field, kAXSelectedTextRangeAttribute as CFString, v) }
+        if AXValueGetValue(unsafeBitCast(r, to: AXValue.self), .cfRange, &range) {
+            at = max(0, min((before as NSString).length, range.location + range.length))
+            if range.length > 0 {
+                var end = CFRange(location: range.location + range.length, length: 0)
+                if let v = AXValueCreate(.cfRange, &end) { _ = AXUIElementSetAttributeValue(field, kAXSelectedTextRangeAttribute as CFString, v) }
+            }
         }
     }
     let code = AXUIElementSetAttributeValue(field, kAXSelectedTextAttribute as CFString, text as CFString)
     let after = (handsAX(field, kAXValueAttribute) as? String) ?? ""
     // s9A (B5): TextEdit and Notes turn straight quotes and "--" into curly quotes and dashes as the text goes in; both
     // sides are folded the same way (HandsRules.swift handsReadBackHolds) and the length check stays.
-    return (code, code == .success && handsReadBackHolds(before: before, after: after, text: text), before)
+    return (code, code == .success && handsReadBackHolds(before: before, after: after, text: text), before, at)
+}
+/// v6.8.8.9 s6 (H4). Cause (hands-front of 12-18, ONE_PLACE_NOT_TYPED: the cursor placed, the insertion's code 0, and the
+/// read-back never showed the text): a web page's text area in Chrome accepts the insertion and discards it. When the
+/// read-back never shows it and the field's value can be set, the whole value is written once through kAXValueAttribute: the
+/// text that was there with hers spliced in at the insertion point. Then it is read back. Called at most once per typing
+/// step (never a third write); no key or mouse event.
+func handsValueSplice(_ field: AXUIElement, before: String, text: String, at: Int) -> (code: AXError, readBack: Bool, settable: Bool) {
+    var settable: DarwinBoolean = false
+    guard AXUIElementIsAttributeSettable(field, kAXValueAttribute as CFString, &settable) == .success, settable.boolValue else { return (.attributeUnsupported, false, false) }
+    let now = (handsAX(field, kAXValueAttribute) as? String) ?? ""
+    if handsReadBackHolds(before: before, after: now, text: text) { return (.success, true, true) }   // it took the text after all: no write
+    let whole = (before as NSString).replacingCharacters(in: NSRange(location: max(0, min((before as NSString).length, at)), length: 0), with: text)
+    let code = AXUIElementSetAttributeValue(field, kAXValueAttribute as CFString, whole as CFString)
+    let after = (handsAX(field, kAXValueAttribute) as? String) ?? ""
+    return (code, code == .success && handsReadBackHolds(before: before, after: after, text: text), true)
 }
 /// v6.8.8.9 s5 (H4): a web page's text area reports its new value to Accessibility a moment after the write (Chrome sends
 /// the page's change to its Accessibility tree from the page's own process). A read-back that missed is read again, at most
@@ -483,6 +502,11 @@ struct HandsReady { var field: AXUIElement? = nil; var role = ""; var why: Strin
             if let w = handsFrontWindow(target) { _ = AXUIElementSetAttributeValue(w, kAXMainAttribute as CFString, kCFBooleanTrue) }
         }
         if elapsed >= waitMs { ready.field = f.field; ready.role = f.role; ready.why = f.why; break }
+        /* v6.8.8.9 s6 (H6). Cause (tai-mxt5exkj-v3qpqu: about 3 s of a command turn's 11 to 13 s was this wait): with the app in
+           front showing a window but no document (Finder, TextEdit's Open panel), no field can appear, yet the wait ran to its
+           end. Once that has held for the settle time (longer right after an open, while a new window may still come), the
+           wait ends, and the readiness below says why. */
+        if needField, ready.front, f.field == nil, elapsed >= (waitMs >= 3_000 ? 1_500 : 600), handsFrontWindow(target) != nil, !handsHasDocument(target) { ready.role = f.role; ready.why = f.why; break }
         try? await Task.sleep(nanoseconds: 100_000_000)
     }
     ready.waitedMs = Int(brokerNowMs() - started)
@@ -500,7 +524,7 @@ func handsNotReadyLine(_ why: String, _ name: String) -> String {
     case "sensitive-field": return "That field is sensitive, so she will not type there."
     case "no-focused-field": return "Nothing in \(name) is ready for text: click where the text should go."
     case "no-window": return "\(name) has no window open."
-    case "no-document": return "\(name) has no document open. Make a new one and ask again."
+    case "no-document": return "\(name) has no document open."   // v6.8.8.9 s6 (H2): she makes one herself first (hands-acts.mjs HANDS_CURABLE_CODES)
     case "dialog": return "\(name) has a dialog open. Close it and ask again."
     // v6.8.8.9 s5 (H3, H5): the walk's own outcome, in one plain clause (scripts/tai-native/hands-acts.mjs handsNotReadyLine)
     case "no-place": return "There was nowhere to type in \(name) that she can use: click where the text should go."

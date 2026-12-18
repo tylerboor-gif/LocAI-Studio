@@ -297,3 +297,14 @@ test('the three HANDS_FAILURES lists (Swift enum order, diagnostics.ts, hands-na
   assert.equal(fromSwift.at(-1), 'NOT_READY_FOR_TEXT');
   assert.equal(new Set(fromSwift).size, fromSwift.length);
 });
+
+// v6.8.8.9 session 6, Gate H2: the codes she can cure go back to her; the others never do; the line no longer tells him to make one.
+test('HANDS_CURABLE_CODES are four ready codes; each has a plain clause naming the app; the codes never sent back have none', async () => {
+  const { HANDS_CURABLE_CODES, HANDS_READY_CODES, handsCureClause, handsNotReadyLine } = await import('./hands-acts.mjs');
+  assert.deepEqual([...HANDS_CURABLE_CODES], ['no-document', 'no-window', 'no-place', 'no-focused-field']);
+  assert.ok(Object.isFrozen(HANDS_CURABLE_CODES)); for (const c of HANDS_CURABLE_CODES) assert.ok(HANDS_READY_CODES.includes(c), c);
+  for (const c of HANDS_CURABLE_CODES) { const t = handsCureClause(c, 'TextEdit'); assert.match(t, /TextEdit/, c); assert.match(t, /nothing was typed/, c); }
+  for (const c of ['sensitive-field', 'dialog', 'places-many']) assert.equal(handsCureClause(c, 'TextEdit'), '', `${c} has no clause: never sent back`);
+  assert.equal(handsNotReadyLine('no-document', 'TextEdit'), 'TextEdit has no document open.');
+  for (const c of HANDS_READY_CODES) assert.doesNotMatch(handsNotReadyLine(c, 'TextEdit'), /make a new one/i, `${c} does not tell him to make one`);
+});

@@ -295,9 +295,11 @@ await provesAsync({ ...C, id: 'v6888.s6.t2.a_play_that_did_not_start_is_not_done
 });
 proves({ ...C, id: 'v6888.s6.t2.MediaModule_swift_play_reads_player_state_the_current_tracks_persistent_id_and_cloud_status_and_control_waits_for_playing_only_for_play', sourceRef: 'Senses MediaModule.swift (read as text: Swift does not compile here)' }, () => {
   const src = readFileSync('scripts/tai-native/Senses/MediaModule.swift', 'utf8');
-  const play = /func musicPlayScript[\s\S]*?\n\}\n/.exec(src)?.[0] ?? '', wait = /let PLAYING_WAIT = "([^"\n]*)"/.exec(src)?.[1] ?? '', ctl = /func mediaControlScript[\s\S]*?\n\}\n/.exec(src)?.[0] ?? '';
+  const play = /func musicPlayScript[\s\S]*?\n\}\n/.exec(src)?.[0] ?? '', wait = /func playingWait\(seconds: Int\) -> String \{ "([^"\n]*)" \}/.exec(src)?.[1] ?? '', ctl = /func mediaControlScript[\s\S]*?\n\}\n/.exec(src)?.[0] ?? '';
   assert.ok(play && wait && ctl, 'the three pieces are found');
-  assert.match(wait, /repeat 15 times[\s\S]*if player state is playing then exit repeat[\s\S]*delay 0\.2/, 'it waits up to three seconds for the player to be playing');
+  // v6.8.8.9 s6 (M1): the wait is built from its seconds (5 reads a second, 0.2 s apart): 3 s usually (15 reads), longer when this play started the app (media-limits.mjs MEDIA_PLAYING_WAIT, held equal in media-limits.test.mjs)
+  assert.match(wait, /repeat \\\(max\(1, seconds \* 5\)\) times[\s\S]*if player state is playing then exit repeat[\s\S]*delay 0\.2/, 'it waits for the player to be playing, a read every 0.2 s');
+  assert.match(src, /let PLAYING_WAIT = playingWait\(seconds: MEDIA_PLAYING_WAIT_USUAL_SECONDS\)/, 'a plain control waits the usual three seconds'); assert.match(src, /let MEDIA_PLAYING_WAIT_USUAL_SECONDS = 3\b/);
   assert.match(play, /PLAYING_WAIT/, 'the named play waits for it'); assert.match(play, /player state as text/, 'then reads the player state');
   assert.match(play, /persistent ID of current track\) is \(persistent ID of want\)/, 'and whether the current track is the one it asked for');
   assert.match(play, /current playlist\) is \(name of want\)/, 'or the current playlist, for a playlist'); assert.match(play, /cloud status of want/, 'and the track\'s cloud status');

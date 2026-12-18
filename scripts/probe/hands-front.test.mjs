@@ -246,7 +246,7 @@ test('probe-list.json: hands-front step and stage', () => {
   assert.equal(step.platform, 'darwin');
   const stages = Object.values(list).map(v => v?.['hands-front']).filter(Array.isArray);
   assert.equal(stages.length, 1);
-  assert.deepEqual(stages[0], ['kit-self-check', 'locai-launcher', 'hands-front']);
+  assert.deepEqual(stages[0], ['kit-self-check', 'locai-launcher', 'hands-front', 'hands-native-notes']);   // v6.8.8.9 s6 (H5, rule 19): the native Notes step follows it
 });
 
 test('run() a Notes-like window that refuses fails NOTES_LIKE_NOT_TYPED, with the refusal as numbers and nothing else failing', async () => {

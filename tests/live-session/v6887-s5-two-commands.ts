@@ -179,11 +179,11 @@ await provesAsync({ ...C, id: 'v6887.s5.f6.the_deep_brain_calls_two_mac_commands
   assert.equal(await run([call('control_media', { app: 'tv', action: 'pause' }), call('open_app', { name: 'Notes' })], 'Sure.'), 'Sure. Ran media then open_app.', 'her words first, then the one line'); assert.deepEqual(batches.at(-1)!.map(c => c.kind), ['media', 'open_app'], 'the order called, not the order of the tools');
   // open_app + look_up: the look-up is not run, and recorded
   const n = batches.length; assert.equal(await run([call('open_app', { name: 'Music' }), call('look_up', { query: 'tea' })]), 'Ran open_app.'); assert.equal(batches.length, n + 1); assert.deepEqual(batches.at(-1), [{ kind: 'open_app', name: 'Music' }]); assert.deepEqual(lookups, [], 'look_up did not run');
-  assert.deepEqual(lastTool(), { called: ['open_app', 'look_up'], ran: 'open_app', notRun: ['look_up'] }, 'recorded as not run');
+  assert.deepEqual(lastTool(), { called: ['open_app', 'look_up'], ran: 'open_app', notRun: ['look_up'], notRunWhy: [{ name: 'look_up', why: 'only one kind of tool runs on a turn, and open_app came first' }] }, 'recorded as not run');
   // a first call that is not a Mac command runs alone: the Mac call after it is not run
-  assert.equal(await run([call('look_up', { query: 'tea' }), call('open_app', { name: 'Music' })]), 'From the pages.'); assert.deepEqual(lookups, ['tea']); assert.equal(batches.length, n + 1, 'no command ran'); assert.deepEqual(lastTool(), { called: ['look_up', 'open_app'], ran: 'look_up', notRun: ['open_app'] });
+  assert.equal(await run([call('look_up', { query: 'tea' }), call('open_app', { name: 'Music' })]), 'From the pages.'); assert.deepEqual(lookups, ['tea']); assert.equal(batches.length, n + 1, 'no command ran'); assert.deepEqual(lastTool(), { called: ['look_up', 'open_app'], ran: 'look_up', notRun: ['open_app'], notRunWhy: [{ name: 'open_app', why: 'only one kind of tool runs on a turn, and look_up came first' }] });   // v6.8.8.9 s6 (H3): each call left out says why
   // s10 (H1): four Mac calls: three run (it was two), the fourth recorded
-  assert.equal(await run([call('open_app', { name: 'A' }), call('open_app', { name: 'B' }), call('set_timer', { amount: 5, unit: 'minutes' }), call('time_left')]), 'Ran open_app then open_app then set_timer.'); assert.deepEqual(lastTool(), { called: ['open_app', 'open_app', 'set_timer', 'time_left'], ran: 'open_app', also: 'open_app', notRun: ['time_left'] }, 'the fourth is recorded as not run (the record names the first and the second; the macCommand route holds all three steps)');
+  assert.equal(await run([call('open_app', { name: 'A' }), call('open_app', { name: 'B' }), call('set_timer', { amount: 5, unit: 'minutes' }), call('time_left')]), 'Ran open_app then open_app then set_timer.'); assert.deepEqual(lastTool(), { called: ['open_app', 'open_app', 'set_timer', 'time_left'], ran: 'open_app', also: 'open_app', notRun: ['time_left'], notRunWhy: [{ name: 'time_left', why: 'more than 3 Mac commands on one turn' }] }, 'the fourth is recorded as not run (the record names the first and the second; the macCommand route holds all three steps)');
   // a Mac call the host cannot read is skipped, not run, and the next readable one runs with the first
   assert.equal(await run([call('open_app', { name: 'Music' }), call('control_media', { app: 'music', action: 'stop' }), call('time_left')]), 'Ran open_app then time_left.', 'an unreadable second is left out'); assert.deepEqual(batches.at(-1)!.map(c => c.kind), ['open_app', 'time_left']);
   // none readable: answered as any turn
@@ -258,4 +258,4 @@ await provesAsync({ ...C, id: 'v6887.s5.f7.with_the_read_off_nothing_is_read_fir
 finishEvidenceSuite('v6887-s5-two-commands');
 
 // v6.8.8.8 s4 (X1): the turn record now also carries `steps`; these older proofs compare the fields they always did.
-function bare(m: unknown) { const { steps: _steps, ...rest } = m as Record<string, unknown>; return rest; }
+function bare(m: unknown) { const { steps: _steps, ms: _ms, ...rest } = m as Record<string, unknown>; return rest; }   // v6.8.8.9 s6 (H6): the turn's time (ms) is a number, not a promise

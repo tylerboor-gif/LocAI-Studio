@@ -30,7 +30,7 @@ import type { HybridSenses } from '../senses/senseContext';
 import { keepThisTurn, askedBefore, noteAsked, notKeptLine } from '../memory/keepTold';
 import { startErrand, errandHooks } from '../errands/errand';
 import { sayHold } from '../floor/holdLine';
-import { runMacCommands, MAC_CHAIN_MAX, cleanAppName, MEDIA_APPS, MEDIA_ACTIONS, type MacCommand, type MediaApp, type MediaAction } from '../mac/commands';
+import { runMacCommands, runMacSteps, sayMacSteps, curableStep, cureLine, triedLine, MAC_CHAIN_MAX, cleanAppName, MEDIA_APPS, MEDIA_ACTIONS, type MacCommand, type MediaApp, type MediaAction } from '../mac/commands';
 import { timerLength, timerLabel, playWhat, engineName, absentValue, wholeBrowserCommands, PLAY_KINDS, BROWSER_ACTIONS, type BrowserAction, type PlayKind } from '../mac/macCommand';
 import { browserNamesNow } from '../mac/browsers';
 import { calculate } from './calculate';
@@ -45,6 +45,7 @@ export interface DeepToolDeps {
   lookUp?: typeof lookUp; readCalendar?: typeof hostReadCalendarDays; answerFromRead?: typeof answerFromHostRead; senses?: HybridSenses;
   keep?: typeof keepThisTurn; startErrand?: typeof startErrand; hold?: typeof sayHold; now?: () => Date;
   /** v6.8.8.7 s4 (H), s5 (F6): her Mac commands (mac/commands.ts runMacCommands: the dispatcher, each pill, LocAI's line). */ mac?: typeof runMacCommands;
+  /** v6.8.8.9 s6 (H2): the same steps run without being said (mac/commands.ts runMacSteps), so a refusal she can cure goes back to her first. */ macSteps?: typeof runMacSteps;
   /** v6.8.8.7 s5 (F4): the errand's own read of his answer (errands/errand.ts errandHooks.revise). */ reviseErrand?: (text: string, ctx: TaiResponderContext) => Promise<string | null>;
   /** v6.8.8.8 s6 (T3): the browsers on this Mac (default mac/browsers.ts browserNamesNow). */ browsers?: () => readonly string[];
   /** v6.8.8.8 s9 (H1): the window read (default hands/appHands.ts readWindow), and the private cloud's responder that answers
@@ -226,7 +227,11 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
   }
   // F6: up to two Mac commands, in the order called, when the first known call is one; every other call is not run.
   // X2: the same command twice (the same kind and details, whichever tool named it) is one; it runs once.
-  const named = MAC_COMMAND_TOOLS.has(call.name) ? o.calls.filter(c => MAC_COMMAND_TOOLS.has(c.name)).map(c => ({ c, cmd: macCommandOf(c.name, toolArgs(c.arguments), text) })).filter(x => x.cmd) : [];
+  /* v6.8.8.9 s6 (H3). Cause (tai-mxt5exkj-v3qpqu: one of two calls dropped, `deepTool.notRun` a bare name): a call LocAI could
+     not make into a command was left out with no reason. Each call left out now says why (which field, which check), on the
+     route (`notRunWhy`) and to the brain in H2's round. */
+  const why: Array<{ name: string; why: string }> = [];
+  const named = MAC_COMMAND_TOOLS.has(call.name) ? o.calls.filter(c => MAC_COMMAND_TOOLS.has(c.name)).map(c => { const r = macCommandWhy(c.name, toolArgs(c.arguments), text); if (!r.cmd) why.push({ name: c.name.slice(0, 40), why: r.why }); return { c, cmd: r.cmd }; }).filter(x => x.cmd) : [];
   /* v6.8.8.8 s6 (T3): LocAI makes the browser command whole from what was sent: an engine named at the start of a search's
      words is its engine, and opening one of his browsers with a page or a search in it is one browser command in that
      browser (mac/macCommand.ts wholeBrowserCommands; the on-device read does the same in router/commandRead.ts). */
@@ -239,8 +244,11 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
   const macRun = conflict ? [] : once.slice(0, MAC_CHAIN_MAX);
   const ranNames = macRun.length ? macRun.map(x => x.c) : conflict ? [] : [call];
   const repeatsARun = (c: DeepToolCall) => { const x = read.find(y => y.c === c); return !!x && macRun.some(r => r.c !== c && sameCommand(r.cmd!, x.cmd!)); };
-  const notRun = o.calls.filter(c => c !== joinedCall && !ranNames.includes(c) && !repeatsARun(c)).map(c => c.name.slice(0, 40)).slice(0, 4);
-  route({ deepTool: { called, ran: conflict ? null : call.name, ...(macRun.length > 1 ? { also: macRun[1]!.c.name.slice(0, 40) } : {}), ...(notRun.length ? { notRun } : {}), ...(repeated ? { repeated } : {}), ...(conflict ? { conflict } : {}), ...(joinedCall ? { joined: joinedCall.name.slice(0, 40) } : {}) } });
+  const notRunCalls = o.calls.filter(c => c !== joinedCall && !ranNames.includes(c) && !repeatsARun(c)), notRun = notRunCalls.map(c => c.name.slice(0, 40)).slice(0, 4);
+  // H3: why each one was not run: its command could not be made (above), the turn's limit, or another kind of tool came first.
+  for (const c of notRunCalls) if (!why.some(w => w.name === c.name.slice(0, 40))) why.push({ name: c.name.slice(0, 40), why: conflict ? 'a set and a cancel of the same timer on one turn' : MAC_COMMAND_TOOLS.has(c.name) && MAC_COMMAND_TOOLS.has(call.name) ? `more than ${MAC_CHAIN_MAX} Mac commands on one turn` : `only one kind of tool runs on a turn, and ${call.name.slice(0, 40)} came first` });
+  const notRunWhy = why.filter(w => notRun.includes(w.name)).slice(0, 4);
+  route({ deepTool: { called, ran: conflict ? null : call.name, ...(macRun.length > 1 ? { also: macRun[1]!.c.name.slice(0, 40) } : {}), ...(notRun.length ? { notRun, notRunWhy } : {}), ...(repeated ? { repeated } : {}), ...(conflict ? { conflict } : {}), ...(joinedCall ? { joined: joinedCall.name.slice(0, 40) } : {}) } });
   if (conflict) {
     const line = TIMER_CONFLICT_LINE;
     context.onRoute?.({ answeredBy: 'none', host: { kind: 'status', ...(words ? { tailChars: line.length + 1 } : { whole: true }) }, reason: 'The deep brain called a set and a cancel of the same timer on one turn: they undo each other, so LocAI ran neither and said so.' } as TaiTurnRoute);
@@ -325,7 +333,28 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
        (mac/commands.ts): through the dispatcher, his "Asks first" / "On her own" pill deciding, LocAI's own marked line. */
     case 'open_app': case 'control_media': case 'run_shortcut': case 'set_timer': case 'cancel_timer': case 'time_left': case 'on_this_mac': case 'open_in_browser': case 'add_event': case 'add_reminder': case 'type_in_app': case 'press_in_app': {
       if (!macRun.length) return words || seat.respond(text, again);   // a call LocAI cannot read: answered as any turn
-      const line = await (d.mac ?? runMacCommands)(macRun.map(x => x.cmd!), context, 'conductor');
+      if (!d.macSteps && d.mac) { const line = await d.mac(macRun.map(x => x.cmd!), context, 'conductor'); return words ? `${words} ${line}` : line; }   // a caller's own runner (tests)
+      /* v6.8.8.9 s6 (H2) [Ty, 12-13: "Hands + type should be able to accomplish that without user intervention."]: a typing
+         refusal she can cure (no document, no window, no place, nothing ready for text) is handed back to the brain that made
+         the call, in one plain clause with her tools, for one more round. Her words in that round are not said; only her
+         calls are taken. Bounded: one round, and MAC_CHAIN_MAX commands done in the turn; the same cards and pills as any
+         press. If that also fails, LocAI's line says what she tried and what stopped her. */
+      const runQuiet = d.macSteps ?? runMacSteps;
+      const first = await runQuiet(macRun.map(x => x.cmd!), context, 'conductor');
+      const stopped = curableStep(first.steps), doneCount = first.steps.filter(x => x.outcome === 'done').length;
+      if (!stopped || !context.turnTools || doneCount >= MAC_CHAIN_MAX) { const line = sayMacSteps(context, first.steps, 'conductor', first.notRun); return words ? `${words} ${line}` : line; }
+      const asked: DeepToolCall[] = [];
+      const clause = `${cureLine(first.steps, stopped)}${notRunWhy.length ? ` Not run before: ${notRunWhy.map(w => `${w.name} (${w.why})`).join('; ')}.` : ''}`;
+      await o.seat.respond(text, { ...context, turnTools: { ...context.turnTools, onCall: (c: DeepToolCall) => { asked.push(c); } }, onText: () => {}, onRoute: undefined, cloudAuto: undefined, afterTool: true, tried: clause })
+        .catch(e => { if (context.signal?.aborted || (e as Error)?.name === 'AbortError') throw e; return ''; });
+      const cureWhy: Array<{ name: string; why: string }> = [];
+      const cureCmds = asked.filter(c => MAC_COMMAND_TOOLS.has(c.name)).map(c => { const r = macCommandWhy(c.name, toolArgs(c.arguments), text); if (!r.cmd) cureWhy.push({ name: c.name.slice(0, 40), why: r.why }); return r.cmd; }).filter((c): c is MacCommand => !!c)
+        .filter((c, i, a) => a.findIndex(x => sameCommand(x, c)) === i).slice(0, MAC_CHAIN_MAX - doneCount);
+      const openedApp = [...first.steps].reverse().find(x => x.openedApp)?.openedApp ?? (first.steps.find(x => x.cmd.kind === 'open_app' && x.outcome === 'done')?.cmd as { name?: string } | undefined)?.name ?? null;
+      const second = cureCmds.length ? await runQuiet(cureCmds, context, 'conductor', {}, { openedApp: openedApp ?? ('app' in stopped.cmd ? stopped.cmd.app : null) }) : { steps: [], notRun: null };
+      const all = [...first.steps.filter(x => x !== stopped), ...second.steps], finished = second.steps.length > 0 && second.steps.every(x => x.outcome === 'done');
+      route({ deepTool: { called, ran: call.name, ...(notRun.length ? { notRun, notRunWhy } : {}), cure: { code: stopped.hands!.ready, asked: asked.map(c => c.name.slice(0, 40)).slice(0, 4), ran: second.steps.length, outcome: finished ? 'done' : second.steps.length ? 'not-done' : 'no-call', ...(cureWhy.length ? { notRunWhy: cureWhy.slice(0, 4) } : {}) } } } as Partial<TaiTurnRoute>);
+      const line = sayMacSteps(context, finished ? all : [...first.steps.filter(x => x !== stopped), ...second.steps, ...(second.steps.length ? [] : [stopped])], 'conductor', second.notRun, finished ? all.map(x => x.line).join(' ') : triedLine([...first.steps.filter(x => x !== stopped), ...(second.steps.length ? second.steps : [stopped])]));
       return words ? `${words} ${line}` : line;
     }
     case 'answer_errand': {
@@ -353,6 +382,23 @@ export const TIMER_CONFLICT_LINE = "I didn't set or cancel a timer: I was asked 
    reads its details, so a command is the same command whichever list offered it. v6.8.8.8 s3 (Gate C): and the browser,
    an event and a reminder. */
 const ON_THIS_MAC_AS: Readonly<Record<string, string>> = Object.freeze({ open_app: 'open_app', media: 'control_media', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left', browser: 'open_in_browser', add_event: 'add_event', add_reminder: 'add_reminder', /** v6.8.8.8 s9 (H1, H2) */ read_window: 'read_window', type_text: 'type_in_app', /** s10 (H1) */ press: 'press_in_app' });
+/** v6.8.8.9 s6 (H3): a Mac tool call's command, or why there is none (which field, which check). Pure. */
+export function macCommandWhy(name: string, args: Record<string, unknown>, said = ''): { cmd: MacCommand; why?: undefined } | { cmd: null; why: string } {
+  const cmd = macCommandOf(name, args, said);
+  if (cmd) return { cmd };
+  const v = (k: string) => String(args[k] ?? '').trim().slice(0, 40);
+  const why = name === 'on_this_mac' ? (ON_THIS_MAC_AS[v('kind').toLowerCase()] ? macCommandWhy(ON_THIS_MAC_AS[v('kind').toLowerCase()]!, args, said).why ?? 'its details were not usable' : `kind "${v('kind')}" is not one of ${Object.keys(ON_THIS_MAC_AS).join(', ')}`)
+    : name === 'open_app' ? 'name: no app was named'
+    : name === 'control_media' ? (!(MEDIA_APPS as readonly string[]).includes(v('app').toLowerCase()) ? `app "${v('app')}" is not one of ${MEDIA_APPS.join(', ')}` : !(MEDIA_ACTIONS as readonly string[]).includes(v('action').toLowerCase()) ? `action "${v('action')}" is not one of ${MEDIA_ACTIONS.join(', ')}` : 'what: TV cannot play a named thing')
+    : name === 'set_timer' ? `amount "${v('amount')}" and unit "${v('unit')}" are not a length`
+    : name === 'run_shortcut' ? 'name: no shortcut was named'
+    : name === 'open_in_browser' ? (!(BROWSER_ACTIONS as readonly string[]).includes(v('action').toLowerCase()) ? `action "${v('action')}" is not one of ${BROWSER_ACTIONS.join(', ')}` : 'target: empty')
+    : name === 'press_in_app' ? 'control: no button or menu item was named'
+    : name === 'type_in_app' ? 'text: empty'
+    : name === 'add_event' || name === 'add_reminder' ? 'his words were empty'
+    : 'not a Mac command';
+  return { cmd: null, why };
+}
 /** A Mac tool call's command, or null when its arguments do not name one. `said`: his words (an event or a reminder is
  *  drafted from them). Pure. */
 export function macCommandOf(name: string, args: Record<string, unknown>, said = ''): MacCommand | null {

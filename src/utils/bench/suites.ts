@@ -702,6 +702,12 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6889-s6-gate-0b.ts',
   // v6.8.8.9 s6 Gate 0b mounted: her parameters wear the seated model's tint with its own defaults and a Top-K control, each model's sliders are its own, a failure of the other model is not under the selector, the error line clears when he changes the Deep brain
   'tests/mounted-ui/v6889-s6-gate-0b-ui.tsx',
+  // v6.8.8.9 s6 Gate H: an open then a type with no app types in the opened app; a no-document refusal gives the brain one more round (its words not said, at most three commands done, a second failure says what she tried and never tells him to do it; sensitive-field, dialog and places-many never go back; the on-device read's hand-off returns `tried`); a dropped call's reason is on the route; a page that discards the insertion gets one value write and the read-back decides; the stand-in obeys the same codes
+  'tests/live-session/v6889-s6-gate-h.ts',
+  // v6.8.8.9 s6 Gate M: Music closed and slow to start plays on the first ask with the longer wait and the play's numbers on the route; closeUncertainPlay writes the player's real outcome (verified or failed with its reason, nothing when the read fails); the store's fold gives an uncertain entry its later outcome; media.state is in the one list and the stand-in obeys it
+  'tests/live-session/v6889-s6-gate-m.ts',
+  // v6.8.8.9 s6 Gate M mounted: a play closed after its turn shows its real outcome in Activity, not "Its check was due"
+  'tests/mounted-ui/v6889-s6-gate-m-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

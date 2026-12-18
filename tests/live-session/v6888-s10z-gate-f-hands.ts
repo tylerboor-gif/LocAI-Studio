@@ -215,7 +215,7 @@ provesStatic(meta('no_key_or_mouse_event_api_in_handsfront_or_handsexecutor', 'H
 });
 provesStatic(meta('mediamodule_play_runs_ready_before_the_play_script_and_the_page_deadline_is_the_one_constant', 'MediaModule.swift play, mediaControl; mac/commands.ts'), () => {
   const ready = at(mediaSwift, 'private func ready(');
-  const named = at(mediaSwift, 'ready(call, app: app, { search(true) })', ready), script = at(mediaSwift, 'self.run(call, musicPlayScript(term: term, kind: kind))', named);
+  const named = at(mediaSwift, 'ready(call, app: app, { search(true) })', ready), script = at(mediaSwift, 'self.run(call, musicPlayScript(term: term, kind: kind, waitSeconds: waitSeconds))', named);
   assert.ok(named < script, 'SOURCE ONLY: the named play runs ready( before musicPlayScript');
   assert.equal(countOf(mediaSwift, 'self.run(call, musicPlayScript('), 1, 'SOURCE ONLY: the play script is run from one place, after ready');
   assert.match(mediaSwift, /if action == "play" \{ ready\(call, app: app,/, 'SOURCE ONLY: the control\'s play runs ready( first');

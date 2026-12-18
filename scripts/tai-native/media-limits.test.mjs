@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MEDIA_SCRIPT_LIMITS, MEDIA_LAUNCH_LIMITS, MEDIA_PLAY_PAGE_DEADLINE_MS } from './media-limits.mjs';
+import { MEDIA_SCRIPT_LIMITS, MEDIA_LAUNCH_LIMITS, MEDIA_PLAY_PAGE_DEADLINE_MS, MEDIA_PLAYING_WAIT } from './media-limits.mjs';
 
 const read = rel => readFileSync(new URL(rel, import.meta.url), 'utf8');
 const media = read('./Senses/MediaModule.swift'), runner = read('./Shared/AppleScriptRunner.swift'), commands = read('../../src/utils/tai/mac/commands.ts');
@@ -27,7 +27,7 @@ test('the launch script is bounded by the launch constant and launches before it
   assert.match(launch, /launch\\n/);
   assert.match(launch, /end timeout/);
   assert.match(media, /runOsaScript\(mediaLaunchScript\(app: name\), deadlineMs: MEDIA_LAUNCH_DEADLINE_MS, graceMs: MEDIA_KILL_GRACE_MS/, 'the launch runs on its own clock');
-  const named = media.indexOf('ready(call, app: app, { search(true) })'), script = media.indexOf('musicPlayScript(term: term, kind: kind)', named);
+  const named = media.indexOf('ready(call, app: app, { search(true) })'), script = media.indexOf('musicPlayScript(term: term, kind: kind, waitSeconds: waitSeconds)', named);
   assert.ok(named > 0 && script > named, 'the named play starts the app first, then runs the play script');
   assert.match(media, /ready\(call, app: app, \{ call\.finish\(\[[^\n]*"launchTimedOut": true/, 'the control play says launchTimedOut when the launch ran out of time');
 });
@@ -81,4 +81,16 @@ test('the page deadline is longer than the whole bound and its kill grace; comma
   const play = commands.split('\n').find(l => l.includes("'media', 'play'")) ?? '';
   assert.match(play, /deadlineMs: MEDIA_PLAY_PAGE_DEADLINE_MS/);
   assert.ok(!/deadlineMs: 20000/.test(commands));
+});
+
+// v6.8.8.9 session 6, Gate M1: the wait for "playing" (usual 3 s; to the end of the play's Apple Event bound when this play started the app) is one set of numbers.
+test('MEDIA_PLAYING_WAIT is frozen, the Swift constants equal it, and the longer wait ends inside the play\'s Apple Event bound', () => {
+  assert.ok(Object.isFrozen(MEDIA_PLAYING_WAIT));
+  assert.equal(constant('MEDIA_PLAYING_WAIT_USUAL_SECONDS'), MEDIA_PLAYING_WAIT.usualSeconds);
+  assert.equal(constant('MEDIA_PLAYING_WAIT_AFTER_LAUNCH_SECONDS'), MEDIA_PLAYING_WAIT.afterLaunchSeconds);
+  assert.ok(MEDIA_PLAYING_WAIT.afterLaunchSeconds > MEDIA_PLAYING_WAIT.usualSeconds, 'longer after a launch');
+  assert.ok(MEDIA_PLAYING_WAIT.afterLaunchSeconds <= MEDIA_SCRIPT_LIMITS.appleEventTimeoutSeconds, 'inside the event bound, so the script ends before the event does');
+  assert.equal(MEDIA_PLAYING_WAIT.everySeconds, 0.2); assert.match(fn(media, 'playingWait'), /delay 0\.2/, 'Swift reads every 0.2 s');
+  assert.match(media, /launchedMs >= 0 \? MEDIA_PLAYING_WAIT_AFTER_LAUNCH_SECONDS : MEDIA_PLAYING_WAIT_USUAL_SECONDS/, 'the longer wait only when this play started the app');
+  assert.match(media, /"playingWaitSeconds": waitSeconds/, 'the answer carries the wait');
 });

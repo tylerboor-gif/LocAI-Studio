@@ -878,6 +878,13 @@
       "platform": "darwin",
       "timeoutSec": 420
     },
+    "hands-native-notes": {
+      "title": "Her hands in Notes itself (v6.8.8.9 session 6 H5, native; no model call, no private-cloud call, $0; about one minute, one y): a practice note named as LocAI's is made in Notes and shown, nothing is clicked in it, she finds where to type, types one made-up line and reads it back, with the readiness code, places, the walk's ms, the write's AX code and the read-back's reads. She never deletes, so the note is named for him to delete. Not run when he answers that Notes is on his never-touch list. Numbers and flags only.",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-native-notes.mjs",
+      "platform": "darwin",
+      "timeoutSec": 120
+    },
     "night1-learn": {
       "title": "The night's read score and teacher (v6.8.8.8 session 9 Y7, Y8; a dry read, no model call): per sleep pass the sentences the read score scored, found labelled and left out as a test run's, and its code; the paid turns the teacher found, its free answers, the differences by kind, its candidates, what it kept, why none was, and whether a lesson waited. Counts and codes only.",
       "kind": "module",
@@ -1343,7 +1350,7 @@
     "sleep-1": ["kit-self-check", "locai-launcher", "sleep1-memories", "sleep1-turns", "sleep1-friction", "sleep1-learning", "sleep1-passes"],
     "recall-0": ["kit-self-check", "locai-launcher", "recall0"],
     "night-1": ["kit-self-check", "locai-launcher", "night1", "night1-learn"],
-    "hands-front": ["kit-self-check", "locai-launcher", "hands-front"],
+    "hands-front": ["kit-self-check", "locai-launcher", "hands-front", "hands-native-notes"],
     "pcc-1": ["kit-self-check", "locai-launcher", "pcc1-serve", "pcc1-speed", "pcc1-size", "pcc1-tools", "pcc1-image", "pcc1-system", "pcc1-qwen-cold", "pcc1-quota"],
     "desk-3-capture-measure": ["kit-self-check", "locai-launcher", "native-apps-build", "desk3-capture-measure", "desk3-capture-measure-closeup"],
     "onit-0": ["kit-self-check", "locai-launcher", "native-apps-build", "evals-package-build", "onit-turns", "onit-turns-thinking", "onit-turns-follow-up", "onit-turns-waits", "onit-week", "onit-week-waits", "onit-typed-output", "insights-hardware-sample", "insights-checkup-quick"],

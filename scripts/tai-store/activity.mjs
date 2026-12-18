@@ -128,7 +128,8 @@ export function createActivityStore({ dir, now = () => Date.now() }) {
     const record = JSON.parse(r.record);
     const events = db.prepare('SELECT seq, at, kind, data FROM events WHERE entry_id = ? ORDER BY seq').all(r.id).map(e => ({ seq: e.seq, at: e.at, kind: e.kind, ...JSON.parse(e.data) }));
     const v = [...events].reverse().find(e => e.kind === 'verification');
-    const outcome = r.status !== 'ran' ? null : v?.outcome ?? 'checking';
+    // v6.8.8.9 s6 (M1b): an uncertain entry closed later with its real outcome (a play read from the player afterwards) has it.
+    const outcome = r.status === 'ran' ? v?.outcome ?? 'checking' : r.status === 'uncertain' && v ? v.outcome : null;
     return { ...record, createdAt: r.created_at, status: r.status, reason: r.reason, outcome, outcomeReason: v?.reason ?? null, evidenceRefs: v?.evidenceRefs ?? [], events };
   }
 

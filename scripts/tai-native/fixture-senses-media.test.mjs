@@ -5,7 +5,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSensesTwins, FIXTURE_LIBRARY } from './fixture-senses.mjs';
-import { MEDIA_SCRIPT_LIMITS, MEDIA_LAUNCH_LIMITS, MEDIA_PLAY_PAGE_DEADLINE_MS } from './media-limits.mjs';
+import { MEDIA_SCRIPT_LIMITS, MEDIA_LAUNCH_LIMITS, MEDIA_PLAY_PAGE_DEADLINE_MS, MEDIA_PLAYING_WAIT } from './media-limits.mjs';
+import { NATIVE_OPERATIONS } from './native-operations.mjs';
 
 const run = (twin, op, args = {}) => new Promise(resolve => twin.invoke({ op, args, finish: v => resolve({ ok: true, value: v }), fail: (code, message, cls) => resolve({ ok: false, code, message, cls }) }));
 const media = (...behave) => createSensesTwins({ behave: new Set(behave), now: () => Date.UTC(2031, 0, 6, 9) }).media;
@@ -158,4 +159,35 @@ test('F4 music-launch-hangs: not played, searched and timedOut, ended at the lau
 });
 test('F4 the page deadline covers the stand-in\'s longest answer: the launch bound, the play bound and their kill graces', () => {
   assert.ok(MEDIA_PLAY_PAGE_DEADLINE_MS > MEDIA_LAUNCH_LIMITS.deadlineMs + MEDIA_SCRIPT_LIMITS.deadlineMs + 2 * MEDIA_SCRIPT_LIMITS.killGraceMs);
+});
+
+// v6.8.8.9 session 6, Gate M (rule 22): the wait for "playing" and the read-only `state` operation come from the one list and the one set of numbers.
+test('M1 behave music-starts-late: Music started by this play begins 4 s after; the longer wait (from media-limits.mjs) catches it on the first ask, with the numbers in the answer', async () => {
+  assert.ok(MEDIA_PLAYING_WAIT.usualSeconds < 4 && MEDIA_PLAYING_WAIT.afterLaunchSeconds >= 4, 'the late start is past the usual wait and inside the longer one');
+  const m = media('music-starts-late');
+  const r = await run(m, 'play', { app: 'music', what: HIT.title, kind: 'song' });
+  assert.equal(r.ok, true); assert.equal(r.value.played, true); assert.equal(r.value.state, 'playing'); assert.equal(r.value.launchedMs, 2400); assert.equal(r.value.playingWaitSeconds, MEDIA_PLAYING_WAIT.afterLaunchSeconds);
+  assert.equal(m.played.length, 1, 'one ask');
+  const usual = await run(media(), 'play', { app: 'music', what: HIT.title, kind: 'song' });
+  assert.equal(usual.value.playingWaitSeconds, MEDIA_PLAYING_WAIT.usualSeconds, 'Music already running: the usual wait'); assert.equal('launchedMs' in usual.value, false);
+});
+test('M1b media.state is in the one list, is read-only, and the stand-in lists and obeys it', async () => {
+  assert.ok(NATIVE_OPERATIONS.media.includes('state'));
+  const m = media(); assert.deepEqual(m.manifest().operations, [...NATIVE_OPERATIONS.media]);
+  const none = await run(m, 'state', { app: 'music' });
+  assert.equal(none.ok, true); assert.equal(none.value.running, false); assert.equal(none.value.state, '');
+  const bad = await run(m, 'state', { app: 'tv' }); assert.equal(bad.ok, false); assert.equal(bad.code, 'invalid');
+  assert.equal(m.played.length, 0, 'reading the player starts and presses nothing');
+  await run(m, 'play', { app: 'music', what: HIT.title, kind: 'song' });
+  const on = await run(m, 'state', { app: 'music' });
+  assert.equal(on.value.running, true); assert.equal(on.value.state, 'playing'); assert.equal(on.value.title, HIT.title); assert.equal(m.played.length, 1, 'still one play: state wrote nothing');
+});
+test('M1b behave music-played-after-stop: a play that did not report started does start, and state says so', async () => {
+  const m = media('music-played-after-stop', 'media-found-not-playing');
+  const r = await run(m, 'play', { app: 'music', what: HIT.title, kind: 'song' });
+  assert.equal(r.value.played, false, 'the play itself did not report it playing');
+  const s = await run(m, 'state', { app: 'music' });
+  assert.equal(s.value.state, 'playing'); assert.equal(s.value.title, HIT.title);
+  const plain = media('media-found-not-playing'); await run(plain, 'play', { app: 'music', what: HIT.title, kind: 'song' });
+  assert.equal((await run(plain, 'state', { app: 'music' })).value.state, 'stopped', 'without the behaviour it stayed stopped');
 });

@@ -42,6 +42,7 @@ import { PERSONA_RECORD } from '../../src/utils/tai/personaRecord';
 import type { TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { createSensesTwins, FIXTURE_BROWSERS, FIXTURE_LIBRARY } from '../../scripts/tai-native/fixture-senses.mjs';
+import { MEDIA_PLAYING_WAIT } from '../../scripts/tai-native/media-limits.mjs';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 /** v6.8.8.8 s7 (rule 19): the read's own readings are the tools' calls now (the kind questions and readingOf are gone). */
@@ -247,7 +248,7 @@ await provesAsync({ ...C, id: 'v6888.s3.c3.against_the_twin_a_script_or_file_is_
 await provesAsync({ ...C, id: 'v6888.s3.c2.against_the_twin_a_library_hit_says_playing_and_a_miss_or_spotify_says_she_opened_the_search', sourceRef: 'mac/commands.ts mac.media.play executor, doneLine; fixture-senses.mjs media twin (play, FIXTURE_LIBRARY)' }, async () => {
   assert.deepEqual(FIXTURE_LIBRARY.map(t => t.title), ['Paper Lanterns']);
   twinRig(); const hit = await playIn('music', 'Paper Lanterns');
-  assert.equal(hit, 'Playing “Paper Lanterns” by The Quiet Harbors in Music.'); assert.deepEqual(twins.media.played, [{ app: 'music', what: 'Paper Lanterns', kind: 'song', played: true }]);
+  assert.equal(hit, 'Playing “Paper Lanterns” by The Quiet Harbors in Music.'); assert.deepEqual(twins.media.played, [{ app: 'music', what: 'Paper Lanterns', kind: 'song', played: true, playingWaitSeconds: MEDIA_PLAYING_WAIT.usualSeconds }]);
   twinRig(); const miss = await playIn('music', 'Not In The Library');
   assert.equal(miss, 'I couldn\'t start “Not In The Library” myself, so I opened Music\'s search for it.'); assert.doesNotMatch(miss, /Playing/); assert.equal(twins.media.played[0]!.played, false);
   twinRig(); const spot = await playIn('spotify', 'Paper Lanterns');

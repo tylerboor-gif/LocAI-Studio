@@ -369,4 +369,4 @@ await provesAsync({ ...C, id: ID('a_deep_tool_call_for_a_timer_runs_through_the_
 finishEvidenceSuite('v6887-s4-countdown');
 
 // v6.8.8.8 s4 (X1): the turn record now also carries `steps`; these older proofs compare the fields they always did.
-function bare(m: unknown) { const { steps: _steps, ...rest } = m as Record<string, unknown>; return rest; }
+function bare(m: unknown) { const { steps: _steps, ms: _ms, ...rest } = m as Record<string, unknown>; return rest; }   // v6.8.8.9 s6 (H6): the turn's time (ms) is a number, not a promise

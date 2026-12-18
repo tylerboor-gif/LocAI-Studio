@@ -121,7 +121,7 @@ provesStatic({ ...C, id: 'v6889.s5.h6.source.a_typing_refusal_is_diagnosed_with_
   const front = read('HandsFront.swift'), executor = read('HandsExecutor.swift'), rules = read('HandsRules.swift');
   assert.match(front, /func handsTypingPlaces\(_ target: HandsAppTarget, _ window: AXUIElement\) -> HandsPlacesWalk/, 'SOURCE ONLY: the walk answers its places and its counts');
   assert.match(front, /struct HandsPlacesWalk \{[^}]*places[^}]*visited[^}]*ms[^}]*cutShort[^}]*byTime/, 'SOURCE ONLY: the walk\'s counts');
-  assert.match(front, /func handsInsert\([^)]*\) -> \(code: AXError, readBack: Bool, before: String\)/, 'SOURCE ONLY: the insert hands back what it read before');
+  assert.match(front, /func handsInsert\([^)]*\) -> \(code: AXError, readBack: Bool, before: String, at: Int\)/, 'SOURCE ONLY: the insert hands back what it read before and where it went in (v6.8.8.9 s6 H4, rule 19)');
   assert.match(front, /func handsReadBackLate\(/, 'SOURCE ONLY: a late read-back exists');
   assert.match(executor, /"readBackTries":/, 'SOURCE ONLY: the insert reports how many reads its read-back took');
   assert.match(rules, /case notReadyForText = "NOT_READY_FOR_TEXT"|notReadyForText = "NOT_READY_FOR_TEXT"/, 'SOURCE ONLY: the failure code');

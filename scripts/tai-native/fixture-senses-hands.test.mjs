@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSensesTwins } from './fixture-senses.mjs';
 import { NATIVE_OPERATIONS } from './native-operations.mjs';
-import { HANDS_TYPE_STEP_MAX_CHARS, HANDS_READ_MAX_CHARS, HANDS_READ_CONTROLS_MAX, handsPlacesLine } from './hands-acts.mjs';
+import { HANDS_TYPE_STEP_MAX_CHARS, HANDS_READ_MAX_CHARS, HANDS_READ_CONTROLS_MAX, handsPlacesLine, HANDS_CURABLE_CODES } from './hands-acts.mjs';
 
 const run = (twin, op, args = {}) => new Promise(resolve => twin.invoke({ op, args, finish: v => resolve({ ok: true, value: v }), fail: (code, message, cls, details) => resolve({ ok: false, code, message, cls, details }) }));
 const twins = (...behave) => createSensesTwins({ behave: new Set(behave), now: () => Date.UTC(2031, 0, 6, 9) });
@@ -234,10 +234,10 @@ test('S9A B6 acquire with no pid reads the window she would read; a skipped LocA
   const l = await run(t.handsExecutor, 'acquire', { ...acq, own: OWN });
   assert.equal(l.ok, true); assert.equal(l.value.app, 'TextEdit');
 });
-test('S9A B4 behave no-document: acquire is refused with "<App> has no document open. Make a new one and ask again."', async () => {
+test('S9A B4 behave no-document: acquire is refused with the one rule\'s line for no-document (v6.8.8.9 s6 H2: it no longer tells him to make one)', async () => {
   const t = twins('no-document');
   const a = await run(t.handsExecutor, 'acquire', { ...acq });
-  assert.equal(a.ok, false); assert.equal(a.message, 'TextEdit has no document open. Make a new one and ask again.'); assert.equal(t.handsExecutor.lease, null);
+  assert.equal(a.ok, false); assert.equal(a.message, handsNotReadyLine('no-document', 'TextEdit')); assert.equal(a.message, 'TextEdit has no document open.'); assert.doesNotMatch(a.message, /make a new one|ask again/i); assert.equal(t.handsExecutor.lease, null);
   // v6.8.8.8 s10: the panel is TextEdit's own (File › New or New Document makes a document), so another app is not refused for it.
   assert.equal((await run(t.handsExecutor, 'acquire', { ...acq, pid: 101 })).ok, true, 'Notes has its own note');
 });
@@ -389,4 +389,39 @@ test('H5 every ready code the stand-in sends is one of HANDS_READY_CODES, and th
     for (const k of ['places', 'visited', 'walkMs', 'waitedMs']) assert.equal(typeof a.details[k], 'number', `${b} ${k}`);
     for (const k of ['cutShort', 'byTime']) assert.equal(typeof a.details[k], 'boolean', `${b} ${k}`);
   }
+});
+
+// v6.8.8.9 session 6, Gate H (rule 22): the stand-in refuses as the executor does, with the code and the line from hands-acts.mjs, and obeys the one value write.
+test('H2 (s6) no-document and no-window refuse with NOT_READY_FOR_TEXT, a ready code the page may hand back, and the one rule\'s line', async () => {
+  for (const behave of ['no-document', 'no-window']) {
+    const t = twins(behave), a = await run(t.handsExecutor, 'acquire', { ...acq }), code = a.details?.ready;   // no-window also has no document, and the stand-in's TextEdit answers for the document first
+    assert.equal(a.ok, false, behave); assert.equal(a.details.failure, 'NOT_READY_FOR_TEXT', behave); assert.equal(a.details.ready, code, behave);
+    assert.ok(HANDS_READY_CODES.includes(a.details.ready) && HANDS_CURABLE_CODES.includes(a.details.ready), `${code} is a ready code she can cure`);
+    assert.equal(a.message, handsNotReadyLine(code, 'TextEdit'), `${behave}: its line is the rule's, equal`);
+    assert.equal(typeof a.details.places, 'number', 'the walk\'s counts are numbers');
+  }
+  for (const code of ['sensitive-field', 'dialog', 'places-many']) assert.ok(!HANDS_CURABLE_CODES.includes(code), `${code} is never sent back`);
+});
+test('H4 (s6) behave page-discards-insert: the insertion is discarded, ONE value write is made, and the read-back decides (it holds)', async () => {
+  const t = twins('page-discards-insert');
+  const l = (await run(t.handsExecutor, 'acquire', { ...acq })).value;
+  const before = (await run(t.hands, 'readFront', {})).value.text;
+  const r = await run(t.handsExecutor, 'insert', ins(l, 1, ' made-up words'));
+  assert.equal(r.ok, true); assert.equal(r.value.valueWrite, true); assert.equal(r.value.valueWriteAxCode, 0); assert.equal(r.value.valueWriteReadBack, true);
+  assert.equal(r.value.readBack, true); assert.equal(r.value.outcome, 'done');
+  const after = (await run(t.hands, 'readFront', {})).value.text;
+  assert.equal(after, `${before} made-up words`, 'the text is in the page once, not twice');
+});
+test('H4 (s6) behave page-refuses-text: it takes neither the insertion nor the one value write: not read back, uncertain, nothing in the page', async () => {
+  const t = twins('page-refuses-text');
+  const l = (await run(t.handsExecutor, 'acquire', { ...acq })).value;
+  const before = (await run(t.hands, 'readFront', {})).value.text;
+  const r = await run(t.handsExecutor, 'insert', ins(l, 1, ' made-up words'));
+  assert.equal(r.ok, true); assert.equal(r.value.valueWrite, true); assert.equal(r.value.valueWriteReadBack, false);
+  assert.equal(r.value.readBack, false); assert.equal(r.value.outcome, 'uncertain');
+  assert.equal((await run(t.hands, 'readFront', {})).value.text, before);
+});
+test('H4 (s6) an insertion that holds makes no value write at all', async () => {
+  const t = twins(), l = (await run(t.handsExecutor, 'acquire', { ...acq })).value, r = await run(t.handsExecutor, 'insert', ins(l, 1, ' plain'));
+  assert.equal(r.value.readBack, true); for (const k of ['valueWrite', 'valueWriteAxCode', 'valueWriteReadBack']) assert.equal(k in r.value, false, k);
 });

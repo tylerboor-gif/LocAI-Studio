@@ -250,4 +250,4 @@ await provesAsync({ ...C, id: 'v6887.s4.h4.the_ledger_always_adds_his_left_out_c
 finishEvidenceSuite('v6.8.8.7 s4 Gate H: her hands on the Mac (open an app, the media controls), his shortcuts as a tool, and the calendars he leaves out');
 
 // v6.8.8.8 s4 (X1): the turn record now also carries `steps`; these older proofs compare the fields they always did.
-function bare(m: unknown) { const { steps: _steps, ...rest } = m as Record<string, unknown>; return rest; }
+function bare(m: unknown) { const { steps: _steps, ms: _ms, ...rest } = m as Record<string, unknown>; return rest; }   // v6.8.8.9 s6 (H6): the turn's time (ms) is a number, not a promise

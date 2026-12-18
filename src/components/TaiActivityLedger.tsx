@@ -44,7 +44,8 @@ export const quietRead = (e: Pick<ActivityEntry, 'effect' | 'status'>) => e.effe
    · no verifier" (grey), and "Uncertain · check it" is kept for a verifier's outcome that was never written. */
 const outcomeKey = (e: ActivityEntry, now = Date.now()) => {
   if (quietRead(e)) return 'read';
-  const k = e.status === 'ran' ? (e.verification.spec ? e.outcome ?? 'checking' : e.outcome && e.outcome !== 'checking' ? e.outcome : 'unverified') : e.status === 'failed' ? 'failed' : e.status;
+  // v6.8.8.9 s6 (M1b): an uncertain entry closed later with its real outcome shows that outcome.
+  const k = e.status === 'ran' ? (e.verification.spec ? e.outcome ?? 'checking' : e.outcome && e.outcome !== 'checking' ? e.outcome : 'unverified') : e.status === 'failed' ? 'failed' : e.status === 'uncertain' && e.outcome && e.outcome !== 'checking' ? e.outcome : e.status;
   return k === 'checking' && !stillChecking(e, now) ? 'uncertain' : k;
 };
 const outcomeLabel = (e: ActivityEntry) => { const k = outcomeKey(e); if (k === 'read') return 'Read'; return k === 'unverified' && !e.verification.spec ? 'Unverified · no verifier' : OUTCOME_CHIP[k]?.label ?? k; };

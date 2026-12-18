@@ -162,6 +162,22 @@ export function handsPlacesLine(count, app) {
 }
 /** v6.8.8.9 s5 (H1): the readiness codes a typing refusal carries (`ready`), as HandsRules.swift handsReadyCodes. */
 export const HANDS_READY_CODES = Object.freeze(['no-focused-field', 'not-a-text-field', 'no-insertion', 'no-window', 'no-document', 'dialog', 'sensitive-field', 'no-place', 'places-many', 'walk-out-of-time', 'cursor-not-placed']);
+/* v6.8.8.9 s6 (H2). Cause (tai-mxt5exkj-v3qpqu: "Finder has no document open. Make a new one and ask again."): a refusal she
+   could cure herself told him to do what he had asked her to do. These readiness codes are handed back, in one plain clause,
+   to the brain that made the call, for one more round of her calls (src/utils/tai/turn/deepTools.ts; the on-device read's
+   hand-off, mac/commands.ts runReadCommands). `sensitive-field`, `dialog` and `places-many` are never sent back. */
+export const HANDS_CURABLE_CODES = Object.freeze(['no-document', 'no-window', 'no-place', 'no-focused-field']);
+/** H2: what the brain is told of a curable refusal, one plain clause (no word of his). Pure. */
+export function handsCureClause(code, app) {
+  const name = String(app || 'the app');
+  switch (code) {
+    case 'no-document': return `${name} had no document open, so nothing was typed.`;
+    case 'no-window': return `${name} had no window open, so nothing was typed.`;
+    case 'no-place': return `there was no place to type in the ${name} window, so nothing was typed.`;
+    case 'no-focused-field': return `nothing in ${name} was ready for text, so nothing was typed.`;
+    default: return '';
+  }
+}
 /** Her line when the app is not ready for text, by the readiness code, as HandsFront.swift handsNotReadyLine (H3, H5: the
  *  walk's outcome in one plain clause). Pure. */
 export function handsNotReadyLine(why, name) {
@@ -169,7 +185,7 @@ export function handsNotReadyLine(why, name) {
     case 'sensitive-field': return 'That field is sensitive, so she will not type there.';
     case 'no-focused-field': return `Nothing in ${name} is ready for text: click where the text should go.`;
     case 'no-window': return `${name} has no window open.`;
-    case 'no-document': return `${name} has no document open. Make a new one and ask again.`;
+    case 'no-document': return `${name} has no document open.`;   // v6.8.8.9 s6 (H2): she makes one herself first (HANDS_CURABLE_CODES)
     case 'dialog': return `${name} has a dialog open. Close it and ask again.`;
     case 'no-place': return `There was nowhere to type in ${name} that she can use: click where the text should go.`;
     case 'walk-out-of-time': return `I ran out of time looking for where to type in ${name}.`;

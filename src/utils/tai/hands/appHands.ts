@@ -239,6 +239,9 @@ export async function typeInApp(app: string | null, text: string, ctx: Ctx & { /
       const line = code === 'never-touch' ? `I don't type in ${app ?? /^(.+?) is on your never-touch list/.exec(String(err?.message ?? ''))?.[1] ?? 'that app'}: it's on your list of apps I never touch.`
         : code === 'own-only' ? 'Switch to the window you want me to type in.' : code === 'accessibility' ? "I can't type in your apps yet: macOS hasn't allowed LocAI Senses Accessibility. It's in System Settings › Privacy & Security › Accessibility." : `${String(err?.message ?? `I couldn't find ${where}`).replace(/\.$/, '')}. Nothing was typed.`;
       void record({ act: 'type', app: app ?? 'an app', status: code === 'never-touch' || code === 'accessibility' ? 'refused' : 'failed', reason: `Not typed (${code}).`, evidence: { code, chars: text.length }, ctx });
+      /* v6.8.8.9 s6 (H2): an app with no window open is refused at the target with LocAI Senses' own code `no-window` (no walk
+         ran); it carries that readiness code, so she gets her one round to open a window, as at the lease. */
+      if (code === 'no-window') return { line, outcome: 'refused', ready: { ready: 'no-window', role: '', places: 0, visited: 0, walkMs: 0, cutShort: false, byTime: false } };
       return { line, outcome: 'refused' };
     }
   }
@@ -259,7 +262,7 @@ export async function typeInApp(app: string | null, text: string, ctx: Ctx & { /
   publishExecution({ taskId, step: 1, caption: `Typing in ${where}`, origin: '', title: where, state: 'working', environment: 'native-window', goal: 'Type in an app', act: 'type' });
   let lease: { leaseId: string; target: string; app?: string; bundleId?: string } | null = null, put = 0, readBack = 0, outcome: TypingOutcome = 'done', line = '';
   let ready: HandsTypingReady | null = null;
-  let name = where;
+  let name = where, pageRefused = false;
   try {
     const acquireArgs = { ...base, target: '', ...(app ? { app } : {}), ...(bound ? { pid: bound.pid, bundleId: bound.bundleId } : {}) };
     const g = await grant('hands-app-type', { purpose: 'app-typing', bind: { operation: 'acquire', ...acquireArgs } });
@@ -270,8 +273,9 @@ export async function typeInApp(app: string | null, text: string, ctx: Ctx & { /
       if (ctx.signal?.aborted) { outcome = 'stopped'; break; }
       const actionId = `${taskId}:${i}`, args = { ...base, target: lease.target, leaseId: lease.leaseId, actionId, intentRef: actionId, value: steps[i]! };
       const sg = await grant('hands-app-type', { purpose: 'app-typing', bind: { operation: 'insert', ...args } });
-      const r = (await invoke<{ readBack?: boolean; outcome?: string }>('senses', 'handsExecutor', 'insert', args, { consentRef: sg.consentRef, signal: ctx.signal, deadlineMs: 15000 })).result;
+      const r = (await invoke<{ readBack?: boolean; outcome?: string; valueWrite?: boolean; valueWriteReadBack?: boolean }>('senses', 'handsExecutor', 'insert', args, { consentRef: sg.consentRef, signal: ctx.signal, deadlineMs: 15000 })).result;
       put++; if (r?.readBack === true) readBack++;
+      if (r?.valueWrite === true && r.valueWriteReadBack !== true) pageRefused = true;   // v6.8.8.9 s6 (H4)
       if (i < steps.length - 1) await new Promise(res => setTimeout(res, deps.pauseMs ?? 150));
     }
   } catch (e) {
@@ -289,6 +293,7 @@ export async function typeInApp(app: string | null, text: string, ctx: Ctx & { /
   if (!line) line = outcome === 'done' ? `Typed it in ${name}.`
     : outcome === 'paused' ? (put ? `I stopped between parts: you moved the mouse or typed. Part of it went in; check ${name}.` : 'I stopped before typing: you moved the mouse or typed. Nothing was typed.')
     : outcome === 'stopped' ? (put ? `Stopped. Part of it went in; check ${name}.` : 'Stopped. Nothing was typed.')
+    : pageRefused ? `${name}'s page did not take the text.`   // s6 (H4): it took neither the insertion nor the one value write
     : `I tried; check it in ${name}.`;
   else if (outcome === 'refused') line = `${line.replace(/\.$/, '')}. Nothing was typed.`;
   // s10 (H7): his mouse or keyboard took over: the stage reads "Yours" at once.

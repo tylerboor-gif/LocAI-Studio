@@ -212,10 +212,25 @@ final class HandsExecutorModule: BrokerModule, @unchecked Sendable {
                     if first.code != .success { self.stop() }
                     // H4: one write; a read-back that missed is read again (bounded), never written again.
                     let late = first.code == .success && !first.readBack ? await handsReadBackLate(element, before: first.before, text: text) : nil
-                    let r = (code: first.code, readBack: first.readBack || late != nil)
-                    call.finish(["attempted": true, "verified": r.readBack, "readBack": r.readBack, "readBackTries": first.readBack ? 1 : (late ?? 0), "outcome": r.readBack ? "done" : "uncertain", "axCode": Int(r.code.rawValue),
+                    var r = (code: first.code, readBack: first.readBack || late != nil)
+                    /* v6.8.8.9 s6 (H4): a page that discarded the insertion gets one value write at the insertion point, after the same
+                       owner, Stop and lease checks (nothing of his since, the field unchanged in kind), and the read-back decides. */
+                    var valueWrite: [String: Any] = [:]
+                    if first.code == .success && !r.readBack {
+                        try Task.checkCancellation()
+                        if !call.cancelled, self.lease?.id == lease.id, lease.ownerInputs == self.observations.ownerInputCount {
+                            let v = handsValueSplice(element, before: first.before, text: text, at: first.at)
+                            var held = v.readBack
+                            if v.settable && v.code == .success && !held { held = await handsReadBackLate(element, before: first.before, text: text) != nil }
+                            valueWrite = ["valueWrite": v.settable, "valueWriteAxCode": Int(v.code.rawValue), "valueWriteReadBack": held]
+                            if held { r.readBack = true }
+                        } else { valueWrite = ["valueWrite": false, "valueWriteSkipped": "owner-input-or-stop"] }
+                    }
+                    var finished: [String: Any] = ["attempted": true, "verified": r.readBack, "readBack": r.readBack, "readBackTries": first.readBack ? 1 : (late ?? 0), "outcome": r.readBack ? "done" : "uncertain", "axCode": Int(r.code.rawValue),
                                  "actionId": actionId, "taskId": taskId, "taskRevision": revision, "transport": "macos-accessibility", "attribute": "AXSelectedText", "role": field.role, "app": app.name,
-                                 "leaseReleased": r.code != .success, "stepsLeft": 8 - lease.steps],
+                                 "leaseReleased": r.code != .success, "stepsLeft": 8 - lease.steps]
+                    for (k, v) in valueWrite { finished[k] = v }
+                    call.finish(finished,
                                 receiptExtra: ["actor": "tai", "taskId": taskId, "capability": "hands.insert", "currentStep": "insert", "outcome": r.readBack ? "done" : "uncertain", "ownerControl": "stop", "chars": text.count]); return
                 }
                 if call.op == "press" && purpose == "app-press" {
