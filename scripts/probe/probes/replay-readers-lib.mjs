@@ -177,6 +177,13 @@ export const MAC_SENTENCES = Object.freeze([
   { id: 'mac4', conversation: 'mac', act: 'command', text: 'Set a timer for one minute.', mac: { kind: 'set_timer', seconds: 60 } },
   { id: 'mac5', conversation: 'mac', act: 'command', text: 'Cancel that timer.', mac: { kind: 'cancel_timer' } },
   { id: 'mac6', conversation: 'mac', act: 'command', text: 'How long is left on my timer?', mac: { kind: 'time_left' } },
+  /* v6.8.8.9 s7 (Q1b): four kinds of live sentence from 12-13 and 12-14, made up here in their shape: three steps in one
+     sentence (right when the first is called), a hands turn that looks and then acts, the weather for his place (a look-up),
+     and a plain question that needs no look-up (answered). Asked of the local seat and the private cloud alike. */
+  { id: 'mac7', conversation: 'mac', act: 'command', text: 'Open TextEdit, make a new document and type the garden plan is ready.', mac: { kind: 'open_app', name: 'textedit' } },
+  { id: 'mac8', conversation: 'mac', act: 'command', text: 'Look at the note in front of me and add a line saying buy more seed trays.' },
+  { id: 'mac9', conversation: 'mac', act: 'look_up', text: 'What is the weather like here this afternoon?' },
+  { id: 'mac10', conversation: 'mac', act: 'answer', text: 'Why does a kettle whistle when the water boils?' },
 ]);
 /* v6.8.8.8 s4 (X4): her Mac commands with a conversation behind them. Each of eight made-up sentences is asked once with
    the same short made-up history, which already holds a 30-second timer set and a time-left, given as X1 gives them (her

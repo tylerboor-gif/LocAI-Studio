@@ -238,10 +238,7 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     binding: { handler: 'retrieval.locai-source' }, inputs: { type: 'object', fields: [{ name: 'tool', kind: 'enum', required: true, description: 'search, list or read', choices: ['locai_source_search', 'locai_source_list', 'locai_source_read'] }] }, outputs: { type: 'text', maxChars: 20000 },
     effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'always' }, consentFrom: { kind: 'card', card: 'the source-inspection approval card' }, switchFrom: 'capability' },
-  { id: 'retrieval.governor-advice', title: 'Model advice from the Governor', description: 'An advisory model recommendation from LocAI’s evidence, after you approve the evidence preview. Nothing is started.', method: 'conductor-retrieval',
-    binding: { handler: 'retrieval.governor-advice' }, inputs: { type: 'unknown', note: 'A frozen evidence preview.' }, outputs: { type: 'text', maxChars: 4000 },
-    effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
-    readinessFrom: { kind: 'always' }, consentFrom: { kind: 'card', card: 'the Governor evidence preview card' }, switchFrom: 'capability' },
+  // v6.8.8.9 s7 (Q2): 'retrieval.governor-advice' is gone from the conversation (it started on a word match); Decision Lab keeps the Governor.
   // ── LocAI Browser (v6.8.7.1, Read tier): TAI's own WebKit browser. Pages load from the internet once the owner arms
   // `browser-read`; nothing is clicked, typed, sent or bought by the Read tier. The host runs it, never a model tool.
   { id: 'browser.open', title: 'Open a web page', description: 'Opens a public web page you name in LocAI Browser, TIA’s own browser window, so you can watch it load. Read only.', method: 'native-sense',

@@ -19,7 +19,12 @@ const fn = (name: string, description: string, properties: Record<string, { type
 });
 const him = PERSONA_RECORD.boss.name;
 /** D1: when the web is looked up, in one positive rule (the look-up tool's own description, at every engine). */
-export const LOOK_UP_RULE = 'Search the web only for current or changeable facts (news, prices, scores, schedules, weather) or a specific page he names. Answer general knowledge, explanations, and follow-ups from this conversation directly without calling look_up.';
+/* v6.8.8.9 s7 (Q1). Cause (the seat's four misses, the same at 0.3 and 0: "When do the Pittsburgh Steelers play next?", "Has
+   Apple released a new MacBook this month?" and its follow-up "What about the iPad?" answered from memory or offered): what
+   she was handed said "current or changeable facts" and nothing of what she cannot know, so a fact she had been trained on
+   (a schedule, a product line) read as hers to answer. The rule now says it by its reason: anything that may have changed
+   since she was trained; the turn's note carries today's date (now.ts nowLine), so "this month" and "next" have a date. */
+export const LOOK_UP_RULE = 'Search the web for anything that may have changed since you were trained: what is current or coming up (news, releases, prices, scores, schedules, weather), and a specific page he names. Your own knowledge stops when you were trained; today\'s date is in LocAI\'s note. Answer general knowledge, explanations, and follow-ups from this conversation directly without calling look_up.';
 /** The five tools. No tool at all is the sixth choice: answer him directly. */
 export const TURN_TOOLS = Object.freeze([
   /* v6.8.8.7 s5 (F5): the web is for what may have changed. v6.8.8.8 s9A (D1, Ty 12-13: "she's searching answers that she
@@ -33,7 +38,9 @@ export const TURN_TOOLS = Object.freeze([
   fn('remember', `Keep something for later only when ${him} asks you to keep or remember it, about anyone or anything. Not for a request about what you are doing now, and never on your own. Call this instead of only saying you will remember.`, { fact: { type: 'string', description: 'What he asked you to keep, in one short sentence.' } }),
   fn('start_errand', `${him} asked you to do something for him that takes steps on a site (book, order, reserve).`, { request: { type: 'string', description: 'What he asked you to do, in one sentence.' } }),
   // v6.8.8.7 s5 (F3): "hold on" calls it; it is not answered in words.
-  fn('wait', `${him} asks you to hold on, wait or give him a moment. Call this instead of answering in words.`),
+  /* v6.8.8.9 s7 (Q1). Cause ("Actually, just the first thing." answered by calling wait): its description named only what it
+     is for; a correction of what he asked is not a pause. */
+  fn('wait', `${him} asks you to hold on, wait or give him a moment before he goes on. Call this instead of answering in words. Not for a correction or a change to what he asked: answer that in words.`),
 ]);
 /* v6.8.8.7 s4 (Gate H): her hands on the Mac, as tools for the deep brain (the same commands the on-device command read
    reads; both run through mac/commands.ts and the dispatcher, whose "Asks first" / "On her own" pill decides).
@@ -213,7 +220,7 @@ export const TURN_TOOLS_RULE = `Use one of your tools only when it is needed; ot
 export type ToolWording = 'W0' | 'W1' | 'W2';
 export const TOOL_WORDINGS: readonly ToolWording[] = Object.freeze(['W0', 'W1', 'W2']);
 const W1_DESCRIPTIONS: Readonly<Record<string, string>> = Object.freeze({
-  wait: `${him} asks you to hold on, wait or give him a moment before he goes on. Call this instead of answering in words. Never for a question, however short: a question is answered in words.`,
+  wait: `${him} asks you to hold on, wait or give him a moment before he goes on. Call this instead of answering in words. Never for a question, however short, nor for a correction or a change to what he asked: those are answered in words.`,
   remember: `Keep something for later only when ${him} asks you to keep or remember it, about anyone or anything. Never for a question: asking what you remember or know is a question, answered in words from what you know. Not for a request about what you are doing now, and never on your own. Call this instead of only saying you will remember.`,
   look_up: `${LOOK_UP_RULE} When an answer needs a look-up, call look_up now instead of offering to look it up.`,
 });
