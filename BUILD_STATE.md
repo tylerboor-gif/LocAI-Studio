@@ -1,3 +1,22 @@
+# v6.8.8.9: session 6 at Stop A (LocAI stops killing its own Voice app and refusing her local models, Gemma her own model, her hands finish the job, Music closed plays; Gates R and E being built; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
+
+Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_6](docs/build-contract/v6.8.8.9/SESSION_6.md). Report: [GATE_S6](docs/build-contract/v6.8.8.9/GATE_S6.md). `package.json` still reads 6.8.8.8 until the close session.
+
+## v6.8.8.9 session 6
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. LocAI Voice, Senses and Browser were rebuilt (Gates 0, H and M). Status: Stop A ([RESUME](RESUME.md)).
+
+| Gate | State |
+|---|---|
+| Gate 0 (heartbeat off the main thread, stuck told from stopped; warm parts bounded; a lost sentence closed with her line; one local model at a time; the room check informs and never refuses; the Diagnostics popover; the cause of the three red spoken tests) | code and tests `ebf5b1cb`; run 50353534897 green |
+| Gate 0b (per-profile parameters, top-k, the profile's own sampling list, one tint table, the selector's line, the seat's names, Skills and use per local model) | code and tests `3655da54`; run 50356556937 |
+| Gates H and M, one push (her hands finish the job; Notes in the probe; Music closed plays; uncertain plays closed) | code and tests `c99bde18`; its run queued behind 0b's |
+| Gates R and E | code written, tests being written |
+| Gates N and Q | not started |
+| Stop A | about 50 minutes, about 6 private-cloud calls, $0 ([RESUME](RESUME.md)) |
+
+Not done and not claimed: owner-Mac acceptance of anything above.
+
 # v6.8.8.9: session 5 at its PAUSE (Gemma in the seat for real, the start brief, her hands in Notes; Gates R, E, Q and M open session 6; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
 
 Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_5](docs/build-contract/v6.8.8.9/SESSION_5.md). Report: [GATE_S5](docs/build-contract/v6.8.8.9/GATE_S5.md). `package.json` still reads 6.8.8.8 until the close session.

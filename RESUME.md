@@ -1,42 +1,40 @@
-Not ready: the last code commit is 5827b3b5 (Gate H); no run has finished since 038f7c74 (the CI Mac was not answering)
-# v6.8.8.9 session 5: Gemma in the seat for real, the start brief, her hands in Notes (Gates R, E, Q and M open session 6)
+Not ready: the last code commit is c99bde18 (Gates H and M); its run has not finished. Gate 0's run is run 50353534897, green; Gate 0b's (3655da54) is run 50356556937.
+# v6.8.8.9 session 6: Stop A (the starts, Gemma, her hands and Music); Gates R and E are being built meanwhile
 
-**LocAI Senses was rebuilt in this session (Gate H).** When you start LocAI after pulling, macOS may ask you to allow it again. If it does, or if typing in an app says it is not allowed: open System Settings › Privacy & Security › Accessibility, find **LocAI Senses** in the list, switch it off and on again (or, if it is missing, press **+**, press Cmd-Shift-G, type the LocAI folder followed by `/.locai/native/LocAI Senses.app`, and add it), then quit and reopen LocAI.
+**LocAI Voice, LocAI Senses and LocAI Browser were rebuilt in this session (Gates 0, H and M).** When you start LocAI after pulling, macOS may ask you to allow LocAI Senses again. If it does, or if typing in an app says it is not allowed: open System Settings › Privacy & Security › Accessibility, find **LocAI Senses** in the list, switch it off and on again (or, if it is missing, press **+**, press Cmd-Shift-G, type the LocAI folder followed by `/.locai/native/LocAI Senses.app`, and add it), then quit and reopen LocAI. If a play asks for Automation, allow LocAI Senses to control Music.
 
 - Branch `claude/gifted-bardeen-lzshfb`. v6.8.8.8 is merged to `main` (PR #127); the version still reads 6.8.8.8 until the close session.
-- Gate 0: LocAI Voice's exit says why (memory, crash, or stopped answering) and does not end the conversation (the reply stays whole as text, typing works, it is started again once). Room is checked before a local model loads. At LocAI's start her voice, LocAI Senses and the seated model load in that order before the microphone opens. No reply or Say of hers is ever spoken in an Apple voice ("Load the voice" and "Use the Apple voice while warming up" are gone). A failed model start says the model, the step and the reason. Her name is the seated model's on the card, the selector, the deep-seat lines and Insights; each local model is counted apart. The documents card has a "Choose a folder" button.
-- Gate B: the start brief delivers what you missed since you last looked at Today, once. It waits for her voice, and is shown on Today, the Companion page and Mini TIA when it cannot be said. A missed reminder no longer leads your next conversation.
-- Gate H: a typing refusal carries its reason as a code and numbers; "I ran out of time looking for where to type"; a Notes-like practice page in `hands-front`.
+- Gate 0: LocAI no longer ends its own Voice app because its main thread is busy (the heartbeat is answered off the main thread; only a main thread stuck for 30 s is ended, as "stuck"). A local model always starts: when macOS says memory is tight you see a note, never a refusal. A model switch waits for the old one to be gone. A sentence lost with LocAI Voice is closed at once and she asks you to say it again. The three red spoken tests had a real cause (a stopped helper's late exit reached the next conversation), fixed.
+- Gate 0b: Gemma has her own parameters (Qwen's saved ones stay Qwen's), a Top-K control (Off for both until her measure), her rose on her sliders and Conversation style, and the selector shows only the chosen model's line.
+- Gates H and M: a typing after "open TextEdit" goes to TextEdit; when there is no document she gets one more round herself (File › New, then type) before LocAI says what stopped her; a web page that drops her typing gets one value write; Notes itself is in the hands probe; with Music closed the first play waits long enough to start; a play left "Needs your look" is closed with what the player said.
 - Built and checked on Linux; nothing here is owner-Mac acceptance.
 
-## PAUSE: one stop for you (about 75 minutes; 0 private-cloud calls; $0)
+## Stop A: about 50 minutes in two parts you can run apart (about 6 private-cloud calls; $0)
 
 Every command is typed in Terminal, in the LocAI folder. Each probe asks you once to answer **y**.
 
-1. **Pull and restart (5 minutes; 0 calls; $0).** GitHub Desktop › Fetch origin › Pull. Quit LocAI and start it again. Allow LocAI Senses if macOS asks (above). Wait until the composer no longer says "Getting ready".
-2. **Her hands, practice pages (5 minutes; 0 calls; $0).** `npm run probe -- --stage hands-front --sha $(git rev-parse HEAD)`. It opens TextEdit and made-up pages in LocAI's practice Chrome, one like Notes. Keep your hands off the mouse and keyboard while it runs.
-3. **Notes by hand (5 minutes; 0 calls; $0).** Open a note in Notes and click nothing in it. In LocAI, type "Type milk and eggs in notes." Do it once with Qwen as Deep brain and once with Gemma (Abilities › Brains & Hub › Deep brain › On this Mac). Export each conversation (TIA › Activity › Conversations › Export).
-4. **The on-device read, both sets (10 minutes; 0 calls; $0).** `npm run probe -- --stage replay-1 --only replay-commands --sha $(git rev-parse HEAD)`, then `npm run probe -- --stage replay-1 --only replay-commands-held --sha $(git rev-parse HEAD)`. Against 46 and 50 (Gate R did not run this session, so the same numbers are expected).
-5. **The conversation replay with Qwen, tools on (15 minutes; 0 calls; $0).** Deep brain: Qwen 3.5 4B, "Qwen uses her tools" on. TIA › Check-up › Conversation replay › Start (silent). Export it when it finishes. Then `npm run probe -- --stage replay-1 --only replay --sha $(git rev-parse HEAD)`.
-6. **Two events and two reminders (5 minutes; 0 calls; $0).** By voice or typing, made-up: two events and two reminders, one with a time in words ("at ten tomorrow"). Then delete them in Calendar and Reminders.
-7. **Documents (8 minutes; 0 calls; $0).** First switch "Your documents" off (Abilities). Attach a made-up resume with **+**, ask to shorten one bullet, press **Choose a folder** on the card, pick a folder, approve, and open the copy. Export the conversation.
-8. **The brief (12 minutes, mostly waiting; 0 calls; $0).** Set a reminder for one minute from now ("Remind me in one minute to stretch"). Quit LocAI for ten minutes. Open it again and listen for the brief (it comes after "Getting ready" ends). Then start a conversation: the reminder must not lead it. TIA › Activity shows one row "The start brief was …".
-9. **Gemma in the seat (15 minutes; 0 calls; $0).** Deep brain: Gemma 4 E4B. A spoken conversation of five turns by hand. Then `npm run probe -- --stage replay-1 --only replay-qwen --model gemma4-e4b --sha $(git rev-parse HEAD)` and `npm run probe -- --stage insights-a --only insights-hardware-sample --sha $(git rev-parse HEAD)` (the memory LocAI Voice and Senses hold, for the stay-up floor). With Music closed, say "Play" and something in your library, once. Export the conversation.
+### Part 1: starts and Gemma (about 30 minutes; about 3 private-cloud calls; $0)
+
+1. **Close the CI VM (1 minute; 0 calls; $0).**
+2. **Pull and restart (5 minutes; 0 calls; $0).** GitHub Desktop › Fetch origin › Pull. Quit LocAI and start it again. Allow LocAI Senses if macOS asks (above). Wait until the composer no longer says "Getting ready"; note what it named while it waited.
+3. **Three starts on each card you use (8 minutes; about 3 calls; $0).** TIA › Companion › side rail › Brains › Deep brain: choose **Private cloud**, start a conversation, say one sentence, end it. Then choose **Qwen 3.5 4B** (the composer says "Getting ready: Qwen 3.5 4B" until she is loaded), the same; then **Gemma 4 E4B**, the same. Every one must start. Export any that does not (TIA › Activity › Conversations › Export).
+4. **Gemma (8 minutes; 0 calls; $0).** With Gemma chosen, look at her sliders in the side rail: they are rose, with a Top-K control reading Off. Then a spoken conversation of five turns. Export it.
+5. **Her four settings (about 10 minutes; 0 calls; $0).** `npm run probe -- --stage replay-1 --only replay-qwen --only-list sampling-30 --model gemma4-e4b --sha $(git rev-parse HEAD)`. It asks Gemma the 30 replay sentences at each of four settings (1.0/0.95/64, 0.6/0.95/64, 0.3/0.95/64, 0.3/0.95/none) on this Mac.
+6. **Memory beside her (2 minutes; 0 calls; $0).** `npm run probe -- --stage insights-a --only insights-hardware-sample --sha $(git rev-parse HEAD)`.
+
+### Part 2: her hands and Music (about 20 minutes; about 3 private-cloud calls; $0)
+
+7. **Her hands, practice pages and Notes (7 minutes; 0 calls; $0).** `npm run probe -- --stage hands-front --sha $(git rev-parse HEAD)`. It asks twice: once for the practice pages and TextEdit, once for Notes (it makes a note named "LocAI practice note (probe, made up)"; she never deletes, so delete that note yourself afterwards; answer **n** if Notes is on your never-touch list). Keep your hands off the mouse and keyboard while it runs.
+8. **TextEdit and Notes by voice (8 minutes; about 3 calls; $0).** Quit TextEdit. With nothing clicked, say "Open TextEdit, make a new document and type session six works." and then, with a note open in Notes and nothing clicked in it, "Type milk and eggs in notes." Do both once with Deep brain on Private cloud and once on Qwen 3.5 4B. Export each conversation.
+9. **Music closed (3 minutes; 0 calls; $0).** Quit Music. Say "Play" and something in your library, once. Export the conversation.
 10. **Open the VM again.**
 
-## Questions for Ty (none blocking)
+## After Stop A, by the numbers (the builder, never guessed)
 
-1. The room LocAI keeps free beside a local model for her voice is 2.0 GB, set from your 12-17 record (her voice lived at 2.7 GB free beside Qwen and died near 1.3 GB beside Gemma). Step 9 measures it.
+- Gemma's default sampling becomes the setting with the most right of 30 in step 5 with no action you did not ask for and no false claim (a tie goes to the lower temperature).
+- The default local model is the one with more right of 30 (Qwen's is 26); a tie keeps Qwen. A model's tools go on by default only at 27 of 30 or better.
 
 ## Status and links
 
-- Kickoff [SESSION_5](docs/build-contract/v6.8.8.9/SESSION_5.md); report [GATE_S5](docs/build-contract/v6.8.8.9/GATE_S5.md); plan [PLAN](docs/build-contract/v6.8.8.9/PLAN.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
-- Older build folders are on `archive/build-contracts-to-v6.8.8.8`: https://github.com/tylerboor-gif/LocAI-Studio/tree/archive/build-contracts-to-v6.8.8.8/docs/build-contract
-
-## Continue here (for the next builder)
-
-- Session 5 stopped at its context line after Gate H. **Gates R, E, Q and M open session 6, ahead of its own work, in that order**, exactly as `SESSION_5.md` writes them. Also owed from Gate 0: the rest of the seat-facing "Qwen" texts (the list in GATE_S5, 0.3), and the Skills table's column and the use pane per local model (0.4).
-- The runs: Gate 0 `8c422e65` (run 50216687923), Gate B `d2421f91` (run 50220305829) and Gate H `5827b3b5` were queued while the CI Mac was not answering; the lane plans from the last green run (`038f7c74`), so the first run that starts covers all three. A Sonnet agent reads them when they finish; a red one is fixed in the next gate's push.
-- Rules for the session: push each gate as soon as its code and tests are committed and its push check is clean; never wait on a run; a run not started 10 minutes after a push: tell Ty "the CI Mac isn't answering".
-- Read `docs/HOUSE_RULES.md`, this file, `docs/LocAI_CODEMAP.md`. Never read `src/utils/hub.ts` whole. Rule 20 before each push; paperwork after a green tip with `[skip ci]`.
-- Ty pulls the branch in GitHub Desktop; never ask him to check out a commit. Never merge or dispatch the grid.
+- Kickoff [SESSION_6](docs/build-contract/v6.8.8.9/SESSION_6.md); report [GATE_S6](docs/build-contract/v6.8.8.9/GATE_S6.md); plan [PLAN](docs/build-contract/v6.8.8.9/PLAN.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
+- Older build folders are on `archive/build-contracts-to-v6.8.8.8`.
