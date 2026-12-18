@@ -120,12 +120,15 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
      the worker and start again at 0 with every worker start (LocAI stops Qwen when a conversation ends unless it is kept
      ready), so a probe run after the conversations read an empty worker. These live in the launcher, per LocAI start:
      every warm read asked for, how it ended, and how many times the worker was started. Numbers only. */
-  const primeStats = { asked: 0, read: 0, remembered: 0, yielded: 0, refusedBusy: 0, refusedNotReady: 0, failed: 0, systemOnly: 0, withHistory: 0, workerStarts: 0, lastAt: null, lastMs: null, lastBoundaryTokens: null, lastCachedTokens: null };
+  /* v6.8.8.9 s7 (G1): `codes` counts every warm read that was not read by its code, so "failed" says which. */
+  const primeStats = { asked: 0, read: 0, remembered: 0, yielded: 0, refusedBusy: 0, refusedNotReady: 0, failed: 0, systemOnly: 0, withHistory: 0, workerStarts: 0, lastAt: null, lastMs: null, lastBoundaryTokens: null, lastCachedTokens: null, codes: {}, lastCode: null };
   const notePrime = (messages, status, b) => {
     primeStats.asked++;
     const code = b?.code ?? b?.error?.code;
     if (status === 200) { if (b?.remembered === true) primeStats.remembered++; else { primeStats.read++; primeStats[messages.length > 1 ? 'withHistory' : 'systemOnly']++; }
       primeStats.lastAt = now(); primeStats.lastMs = Number.isFinite(b?.ms) ? Math.round(b.ms) : null; primeStats.lastBoundaryTokens = Number.isFinite(b?.boundaryTokens) ? b.boundaryTokens : null; primeStats.lastCachedTokens = Number.isFinite(b?.cachedPromptTokens) ? b.cachedPromptTokens : null; }
+    if (status !== 200) { const c = typeof code === 'string' && code ? code.slice(0, 40) : `http-${status}`; primeStats.codes[c] = (primeStats.codes[c] ?? 0) + 1; primeStats.lastCode = c; }
+    if (status === 200) { /* counted above */ }
     else if (code === 'prime-yielded') primeStats.yielded++;
     else if (code === 'busy' || code === 'busy-generating' || code === 'prime-busy') primeStats.refusedBusy++;
     else if (code === 'not-ready' || code === 'restarting') primeStats.refusedNotReady++;
@@ -251,7 +254,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
         contextTokens: profile?.contextTokens ?? null, runtime: profile?.runtime ?? null, runtimeVersion: profile?.runtimeVersion ?? null, configuredPort, cache: { ...cacheEnv }, measureInterval: child ? measureInterval : null },
       port, launchedAt, readyObservedAt, coldStartMs: readyObservedAt !== null ? readyObservedAt - launchedAt : null, health,
       lastError: health?.error ?? lastError, cancels: cancels.slice(-12),
-      restarts: restarts.slice(-10), restarting: restartPending ? { ...restartPending } : null, primeStats: { ...primeStats },
+      restarts: restarts.slice(-10), restarting: restartPending ? { ...restartPending } : null, primeStats: { ...primeStats, codes: { ...primeStats.codes } },
       failedStarts: Object.fromEntries(failedStarts), lastRoom, lastStop, workerLines: workerLines.slice(-20),
       vision: { check: health?.visionCheck ?? null, limits: health?.image ?? null,
         pending: slot ? { source: slot.source, expiresAt: slot.expiresAt, width: slot.meta.width ?? null, height: slot.meta.height ?? null, confirmed: slot.confirmed } : null, lastDiscard } };

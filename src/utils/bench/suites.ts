@@ -704,6 +704,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6889-s6-gate-0b-ui.tsx',
   // v6.8.8.9 s6 Gate H: an open then a type with no app types in the opened app; a no-document refusal gives the brain one more round (its words not said, at most three commands done, a second failure says what she tried and never tells him to do it; sensitive-field, dialog and places-many never go back; the on-device read's hand-off returns `tried`); a dropped call's reason is on the route; a page that discards the insertion gets one value write and the read-back decides; the stand-in obeys the same codes
   'tests/live-session/v6889-s6-gate-h.ts',
+  // v6.8.8.9 s7 Gate V: silence is a kill only at the one bound (30 s) and a shorter one is recorded with its lengths; a launcher tick 5 s late ends nothing and is kept as loop lag; an app that exits is restarted at once; a sentence spoken to a restarted LocAI Voice is a new numbered turn and is answered; voiceSilenceOf and the last ten silences in the export
+  'tests/live-session/v6889-s7-gate-v.ts',
   // v6.8.8.9 s6 Gate M: Music closed and slow to start plays on the first ask with the longer wait and the play's numbers on the route; closeUncertainPlay writes the player's real outcome (verified or failed with its reason, nothing when the read fails); the store's fold gives an uncertain entry its later outcome; media.state is in the one list and the stand-in obeys it
   'tests/live-session/v6889-s6-gate-m.ts',
   // v6.8.8.9 s6 Gate M mounted: a play closed after its turn shows its real outcome in Activity, not "Its check was due"

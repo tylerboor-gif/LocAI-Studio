@@ -105,6 +105,16 @@ export function warmSeatedModel(seat: { key: string; label: string }, model: (si
 /** Resolves when the walk is over (at once when none was started). A voice start waits on this; typing never does. */
 export const warmWalkDone = (): Promise<unknown> => Promise.all([running ?? Promise.resolve(), rewarm ?? Promise.resolve()]);
 /** The composer's line while something is still warming, else null. Pure. */
+/** v6.8.8.9 s7 (G4) [Ty, 12-18: "he saw no loading sign"; "Getting ready" was on the composer's status line only]: the word
+ *  that takes the place of "Resting" in "Mic off · Resting" while the seated local model loads ("Loading Gemma 4 E4B", the
+ *  profile's label), and when it did not load ("Gemma 4 E4B did not load", with the reason for its title). Null otherwise:
+ *  "Resting" stands. Pure. */
+export function modelPostureWord(s: WarmWalkState): { word: string; title?: string } | null {
+  if (!s.modelLabel) return null;
+  if (s.parts.model === 'warming') return { word: `Loading ${s.modelLabel}` };
+  if (s.parts.model === 'failed') return { word: `${s.modelLabel} did not load`, ...(s.reasons.model ? { title: s.reasons.model } : {}) };
+  return null;
+}
 export function warmingLine(s: WarmWalkState): string | null {
   if (s.startedAt == null) return null;
   const failed = (['voice', 'senses', 'model'] as const).filter(p => s.parts[p] === 'failed' && s.reasons[p]).map(p => s.reasons[p]!);

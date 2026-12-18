@@ -89,7 +89,7 @@ await provesAsync({ claim: ['v685.broker_supervision'], id: 'v685.m1.crash_resta
 });
 
 await provesAsync({ claim: ['v685.broker_supervision'], id: 'v685.m1.heartbeat_loss_and_oversize_frame_restart', evidence: 'production-behavior', sourceRef: 'fixture --behave no-pong: missed heartbeats → kill and restart; --behave huge-frame-on-echo: >1 MiB inbound frame closes the connection' }, async () => {
-  const silent = sup({ fixtureArgs: ['--behave', 'no-pong'], heartbeatMs: 50, heartbeatTimeoutMs: 250 });
+  const silent = sup({ fixtureArgs: ['--behave', 'no-pong'], heartbeatMs: 50, heartbeatTimeoutMs: 250, silenceKillMs: 300 });   // s7 V1: only silenceKillMs ends an app
   try {
     await silent.ensure('senses'); const pid = silent.status().apps.senses.pid;
     await waitFor(() => silent.status().apps.senses.pid !== pid && silent.status().apps.senses.restarts >= 1, 'heartbeat restart', 4000);

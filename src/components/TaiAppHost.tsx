@@ -103,7 +103,7 @@ import { testLabObserver } from '../utils/tai/testLabBridge';
 import { createTaiTelemetry } from '../utils/tai/telemetry/session';
 import { createTypedRouter } from '../utils/tai/router/router';
 import { ensureVoiceWarm } from '../utils/tai/voiceReadiness';
-import { runWarmWalk, warmWalkDone, warmWalkState, warmWalkRevision, subscribeWarmWalk, warmingLine, warmSeatedModel } from '../utils/tai/warmWalk';   // v6.8.8.9 s5 (0.1e)
+import { runWarmWalk, warmWalkDone, warmWalkState, warmWalkRevision, subscribeWarmWalk, warmingLine, warmSeatedModel, modelPostureWord } from '../utils/tai/warmWalk';   // v6.8.8.9 s5 (0.1e)
 import { nativeEnsure } from '../utils/tai/nativeClient';
 import { seatedLocalModel, seatedName } from '../utils/tai/localModels';
 import { loadVoicePrefs, saveVoicePrefs, loadTaiTransportPreference, saveTaiTransportPreference, FIXTURE_TRANSPORTS, fixtureTransportsEnabled, setFixtureTransports, subscribeFixtureTransports, type VoicePrefs } from '../utils/tai/voicePrefs';
@@ -752,7 +752,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     : ['text', 'fixture'].includes(composerMode) ? 'No provider call'
     : localModes.includes(composerMode) ? 'Local · Not started' : 'Not checked';
   const stopReply = useCallback(() => { taiJobs.stopAll('owner-stop'); void controller.interrupt('stop-control'); }, [controller]);   // Stage 3 U.3 (LocAI Voice's interrupt also cuts a Say being spoken)
-  const composerLiveStatus=taiSessionPresentation(session,ambient.armed&&!ambient.engaged&&session.captureActive?'hot':null);
+  const composerLiveStatus=taiSessionPresentation(session,ambient.armed&&!ambient.engaged&&session.captureActive?'hot':null,modelPostureWord(warmNow));   // s7 (G4)
   const composerFeedback = <span title={composerStatus} data-composer-readiness-state={composerReport?.checking ? 'checking' : composerReport?.error ? 'failed' : composerReport?.report?.overall ?? 'unchecked'}>{composerCompactStatus}</span>;
   // v6.8.8.6 session 5B (R8): while LocAI's Mac apps build at start, the stage says so (the launcher's own status).
   const [nativeBuilding, setNativeBuilding] = useState<string | null>(null);

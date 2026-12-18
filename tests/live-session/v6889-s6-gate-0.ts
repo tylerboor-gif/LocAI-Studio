@@ -6,7 +6,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createNativeSupervisor } from '../../scripts/tai-native/supervisor.mjs';
-import { HEARTBEAT_MS, HEARTBEAT_TIMEOUT_MS, MAIN_TICK_MS, MAIN_STUCK_MS, mainLagOf, isStuck } from '../../scripts/tai-native/heartbeat.mjs';
+import { HEARTBEAT_MS, HEARTBEAT_TIMEOUT_MS, MAIN_TICK_MS, MAIN_STUCK_MS, SILENCE_KILL_MS, mainLagOf, isStuck } from '../../scripts/tai-native/heartbeat.mjs';
 import { exitCauseOf, memoryWasLow } from '../../scripts/tai-native/exit-record.mjs';
 import { createQwenService, roomNote } from '../../scripts/locai-qwen-service.mjs';
 import { createLocalServices } from '../../scripts/locai-local-services.mjs';
@@ -33,7 +33,7 @@ proves({ ...C, id: 'v6889s6.0_1.the_swift_constant_equals_the_mjs_one_and_the_bo
   const swift = readFileSync('scripts/tai-native/Shared/BrokerCore.swift', 'utf8');
   const m = /let BROKER_MAIN_TICK_MS = (\d+)/.exec(swift);
   assert.ok(m, 'BrokerCore.swift holds BROKER_MAIN_TICK_MS'); assert.equal(Number(m![1]), MAIN_TICK_MS, 'the two lists are one');
-  assert.deepEqual([MAIN_STUCK_MS, HEARTBEAT_MS, HEARTBEAT_TIMEOUT_MS, MAIN_TICK_MS], [30_000, 1000, 3500, 250]);
+  assert.deepEqual([MAIN_STUCK_MS, HEARTBEAT_MS, HEARTBEAT_TIMEOUT_MS, MAIN_TICK_MS, SILENCE_KILL_MS], [30_000, 1000, 3500, 250, 30_000]);   // s7 V1: SILENCE_KILL_MS is the one bound that ends an app
   assert.ok(MAIN_STUCK_MS > 15_300, 'above the longest start seen on his Mac (15.3 s)');
   assert.equal(mainLagOf({ mainLagMs: 4172.4 }), 4172); assert.equal(mainLagOf({}), null); assert.equal(mainLagOf({ mainLagMs: -1 }), null); assert.equal(mainLagOf(null), null);
   assert.equal(isStuck(30_001), true); assert.equal(isStuck(30_000), false); assert.equal(isStuck(null), false); assert.equal(isStuck(2000, 1500), true);
@@ -54,7 +54,7 @@ await provesAsync({ ...C, id: 'v6889s6.0_1.an_app_whose_main_thread_is_busy_6_s_
 });
 
 await provesAsync({ ...C, id: 'v6889s6.0_2.an_app_that_answers_nothing_is_ended_as_heartbeat', sourceRef: 'supervisor.mjs startHeartbeat (no pong) → exitRecord byHeartbeat; fixture --behave no-pong' }, async () => {
-  const s = sup({ fixtureArgs: ['--behave', 'no-pong'], heartbeatMs: 50, heartbeatTimeoutMs: 250 });
+  const s = sup({ fixtureArgs: ['--behave', 'no-pong'], heartbeatMs: 50, heartbeatTimeoutMs: 250, silenceKillMs: 300 });   // s7 V1: only silenceKillMs ends an app
   try {
     const pid = (await s.ensure('senses')).pid;
     await until(() => s.status().apps.senses.exitCount >= 1, 'it is ended', 4000);

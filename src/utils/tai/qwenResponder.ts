@@ -212,7 +212,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
      the fixed + slow system prefix once (POST prime), so the first turn finds it cached. Never awaited by a turn; any
      failure (or a launcher without prime) is ignored. */
   let primed: string | null = null, priming = false, primeAgain = false, primeAbort: AbortController | null = null, unsubscribe: Array<() => void> = [];
-  let lastWarm: { state: 'read' | 'remembered' | 'yielded' | 'refused' | 'failed' | 'pending'; history: boolean; at: number; ms?: number; boundaryTokens?: number; messages?: Message[]; /** A2 */ tools?: readonly unknown[] | null } | null = null;
+  let lastWarm: { state: 'read' | 'remembered' | 'yielded' | 'refused' | 'failed' | 'pending'; history: boolean; at: number; ms?: number; boundaryTokens?: number; messages?: Message[]; /** A2 */ tools?: readonly unknown[] | null; /** s7 (G1): why it was not read */ code?: string } | null = null;
   const currentPrefix = () => { const stable = stableLayout(); const text = qwenSystemPrefix({ brain: opts.brain, behaviorText: loadTaiBehavior().text,
     capabilityFacts: (() => { try { return opts.capabilityFacts?.() ?? []; } catch { return []; } })(), handoverNote: stable ? undefined : lastHandover });   // A2
     return stable ? withRule(text, seatRule()) : text; };   // v6.8.8.9 s3 (A2): and her tools' rule
@@ -269,12 +269,19 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     // a refused or failed read looked the same as one that ran).
     const w: NonNullable<typeof lastWarm> = lastWarm = { state: 'pending', history: messages.length > 1, at: Date.now(), messages, tools };   // K3: kept in memory to compare with the next turn; never recorded
     try {
-      const r = await whileOpen('warm', () => call('prime', { messages, ...(tools ? { tools } : {}), ...(pin ? { pin: true } : {}) }, ac.signal)), b = await r.json().catch(() => null) as { remembered?: boolean; ms?: number; boundaryTokens?: number; code?: string } | null;
+      const r = await whileOpen('warm', () => call('prime', { messages, ...(tools ? { tools } : {}), ...(pin ? { pin: true } : {}) }, ac.signal)), b = await r.json().catch(() => null) as { remembered?: boolean; ms?: number; boundaryTokens?: number; code?: string; error?: { code?: string } } | null;
       w.at = Date.now();
       if (r.ok) { w.state = b?.remembered === true ? 'remembered' : 'read'; if (typeof b?.ms === 'number') w.ms = Math.round(b.ms); if (typeof b?.boundaryTokens === 'number') w.boundaryTokens = b.boundaryTokens; }
-      else { w.state = b?.code === 'prime-yielded' ? 'yielded' : r.status === 409 || r.status === 503 ? 'refused' : 'failed'; primed = null; }   // not read: the same text may be asked for again
+      else {
+        w.state = b?.code === 'prime-yielded' ? 'yielded' : r.status === 409 || r.status === 503 ? 'refused' : 'failed'; primed = null;   // not read: the same text may be asked for again
+        /* v6.8.8.9 s7 (G1). Cause (Ty's Gemma turns of 12-18: `warmRead.state` "refused" each time, and the record could not say
+           why): the launcher's or the worker's code is kept with it (busy-generating, prime-busy, busy, not-ready,
+           prime-interrupted, prime-unsupported, ...). A code only, at most 40 characters. */
+        const code = b?.code ?? b?.error?.code;
+        w.code = typeof code === 'string' && code ? code.slice(0, 40) : `http-${r.status}`;
+      }
     }
-    catch { w.at = Date.now(); w.state = ac.signal.aborted ? 'yielded' : 'failed'; primed = null; /* an optimisation; never fatal */ }
+    catch { w.at = Date.now(); w.state = ac.signal.aborted ? 'yielded' : 'failed'; w.code = ac.signal.aborted ? 'page-yielded' : 'no-answer'; primed = null; /* an optimisation; never fatal */ }
     finally { priming = false; if (primeAbort === ac) primeAbort = null; if (primeAgain && !inFlight && identity) { primeAgain = false; void prime(); } }
   };
   const pause = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
@@ -428,7 +435,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       if (dry && !pcc) return '';
       // v6.8.7.4 D2: a new turn cancels any warm-up in flight (the launcher also yields a prime to a reply).
       const warm = dry ? null : lastWarm; if (!dry) lastWarm = null;   // Checkpoint A (C5): the warm read this turn found, for its record
-      const warmRead = warm ? { state: warm.state, history: warm.history, ...(warm.ms != null ? { ms: warm.ms } : {}), ...(warm.boundaryTokens != null ? { boundaryTokens: warm.boundaryTokens } : {}), ...(warm.state === 'pending' ? {} : { agoMs: Math.max(0, Date.now() - warm.at) }) } : { state: 'none' as const };
+      const warmRead = warm ? { state: warm.state, history: warm.history, ...(warm.code ? { code: warm.code } : {}), ...(warm.ms != null ? { ms: warm.ms } : {}), ...(warm.boundaryTokens != null ? { boundaryTokens: warm.boundaryTokens } : {}), ...(warm.state === 'pending' ? {} : { agoMs: Math.max(0, Date.now() - warm.at) }) } : { state: 'none' as const };
       if (!dry) { primeAbort?.abort(); nextPrefix = null; primeAgain = false; }
       context = dry ? await withHandsTaskContext(userText, context, 'qwen') : await timedWait(turnId, 'hands-context', withHandsTaskContext(userText, context, 'qwen'));
       // v6.8.8.2 B6: with the private cloud a picture can still be answered by Apple on device when fm serve is down.

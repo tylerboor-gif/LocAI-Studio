@@ -26,7 +26,9 @@ export type ControlState = 'wired' | 'fixed' | 'unwired' | 'unsupported' | 'sdk-
 export type ControlBinding = 'turn' | 'session';
 
 /** One adjustable control. `null` means "the model's own default" where the model has one we must not guess. */
-export interface NumberControl { key: string; label: string; kind: 'number'; min: number; max: number; step: number; defaultValue: number | null; unit?: string; binding: ControlBinding; nullLabel?: string; basis: string }
+export interface NumberControl { key: string; label: string; kind: 'number'; min: number; max: number; step: number; defaultValue: number | null; unit?: string; binding: ControlBinding; nullLabel?: string; basis: string;
+  /** v6.8.8.9 s7 (G5): one control, no switch: the slider's first stop (one step below `min`) is `nullLabel` (null). */ offAtStart?: boolean;
+  /** v6.8.8.9 s7 (G5): one plain line under the control saying what it does. */ hint?: string }
 export interface ChoiceControl { key: string; label: string; kind: 'choice'; options: ReadonlyArray<{ value: string; label: string }>; defaultValue: string; binding: ControlBinding; basis: string; sdk?: 'apple-guardrails' }
 export type TaiControl = NumberControl | ChoiceControl;
 /** A setting shown for truth, not adjustment. */
@@ -74,9 +76,9 @@ const appleControls: TaiControl[] = [
 ];
 /** 0b.1, 0b.2: a local profile's controls, its own defaults and basis (pure). Top-K: "Off" when the profile sets none. */
 export const localControls = (p: LocalModelProfile): TaiControl[] => [
-  { key: 'temperature', label: 'Temperature', kind: 'number', min: 0, max: 1.2, step: 0.05, defaultValue: p.sampling.temperature, binding: 'turn', basis: `mlx-vlm stream_generate temperature (${p.label}'s profile: ${p.sampling.temperature}). 0 gives the same words every time.` },
-  { key: 'topP', label: 'Top-P', kind: 'number', min: 0.5, max: 1, step: 0.01, defaultValue: p.sampling.topP, binding: 'turn', basis: `mlx-vlm stream_generate top_p (${p.label}'s profile: ${p.sampling.topP}).` },
-  { key: 'topK', label: 'Top-K', kind: 'number', min: 1, max: 200, step: 1, defaultValue: p.sampling.topK ?? null, binding: 'turn', nullLabel: 'Off', basis: `mlx-vlm top_k: only the K likeliest words are considered (${p.label}'s profile: ${p.sampling.topK ?? 'off'}). Off sends none.` },
+  { key: 'temperature', label: 'Temperature', kind: 'number', min: 0, max: 1.2, step: 0.05, defaultValue: p.sampling.temperature, binding: 'turn', hint: 'How adventurous her wording is.', basis: `mlx-vlm stream_generate temperature (${p.label}'s profile: ${p.sampling.temperature}). 0 gives the same words every time.` },
+  { key: 'topP', label: 'Top-P', kind: 'number', min: 0.5, max: 1, step: 0.01, defaultValue: p.sampling.topP, binding: 'turn', hint: 'Only the likeliest words that together make up this share are considered.', basis: `mlx-vlm stream_generate top_p (${p.label}'s profile: ${p.sampling.topP}).` },
+  { key: 'topK', label: 'Top-K', kind: 'number', min: 1, max: 200, step: 1, defaultValue: p.sampling.topK ?? null, binding: 'turn', nullLabel: 'Off', offAtStart: true, hint: 'Only this many of the likeliest words are considered.', basis: `mlx-vlm top_k: only the K likeliest words are considered (${p.label}'s profile: ${p.sampling.topK ?? 'off'}). Off sends none.` },
   { key: 'maxTokens', label: 'Maximum output tokens', kind: 'number', min: 64, max: 768, step: 32, defaultValue: 512, binding: 'turn', basis: 'The worker\'s bounded output (default 512, ceiling 768, unchanged). Longer answers take longer to speak.' },
 ];
 

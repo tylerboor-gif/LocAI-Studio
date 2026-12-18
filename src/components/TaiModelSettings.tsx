@@ -99,9 +99,14 @@ function SectionControls({ section, values, live, startedWith, onSet, onRestore,
             })}</div>
           : <div className="taui-control-row">
               {/* v6.8.8 Gate C: the shared Toggle in place of a raw checkbox; the same stored value (null = the default). */}
-              {(c.defaultValue === null || !!c.nullLabel) && <Toggle className="taui-control-default" label={c.nullLabel ?? 'Use the default'} showLabel checked={v === null} onChange={on => onSet(c.key, on ? null : snap(c, (c.min + c.max) / 2))} />}
-              <input type="range" aria-label={c.label} min={c.min} max={c.max} step={c.step} disabled={v === null} value={typeof v === 'number' ? v : c.min} onChange={e => onSet(c.key, snap(c, Number(e.target.value)))} />
+              {/* v6.8.8.9 s7 (G5): a control whose first stop is Off is one slider reading "Off" or its number, never a switch
+                  reading On beside a value reading Off. */}
+              {(c.defaultValue === null || !!c.nullLabel) && !c.offAtStart && <Toggle className="taui-control-default" label={c.nullLabel ?? 'Use the default'} showLabel checked={v === null} onChange={on => onSet(c.key, on ? null : snap(c, (c.min + c.max) / 2))} />}
+              {c.offAtStart
+                ? <input type="range" aria-label={c.label} aria-valuetext={fmt(c, v)} data-tai-control-off-at-start min={c.min - c.step} max={c.max} step={c.step} value={typeof v === 'number' ? v : c.min - c.step} onChange={e => { const n = Number(e.target.value); onSet(c.key, n < c.min ? null : snap(c, n)); }} />
+                : <input type="range" aria-label={c.label} min={c.min} max={c.max} step={c.step} disabled={v === null} value={typeof v === 'number' ? v : c.min} onChange={e => onSet(c.key, snap(c, Number(e.target.value)))} />}
             </div>}
+        {c.kind === 'number' && c.hint && <p className="tai-fine taui-control-note" data-tai-control-hint>{c.hint}</p>}
         <p className="tai-fine taui-control-note">{c.binding === 'turn' ? (live ? 'Applies from your next turn.' : 'Applies to each turn.') : pending ? <strong data-tai-control-pending>Pending · this session started with {fmt(c, started![c.key])}; applies when you start a new session.</strong> : 'Chosen when a session starts.'}{sdkBlocked ? ' Permissive needs a LocAI Senses build that reports it (checked when you check readiness).' : ''}</p>
         {c.kind === 'choice' && c.sdk && <p className="tai-fine taui-control-note" data-tai-control-basis>{c.basis}</p>}
       </div>;

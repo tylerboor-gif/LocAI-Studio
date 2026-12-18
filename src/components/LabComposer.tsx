@@ -160,7 +160,7 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
           {presentation&&<button type="button" className="btn btn-ghost taui-attach" data-composer-attach aria-label="Attach image" title="Attach image" disabled={!canAttach||model.busy} onClick={()=>requestTaiAttach()}><span aria-hidden="true">+</span></button>}
           {controls ?? refresh}
           {scribeStrip ?? <div className="taui-composer-status" data-has-live-status={liveStatus?true:undefined} data-has-feedback={liveStatus&&(!!model.error||!!model.notice||!!startNote||!!plan||(slash&&parsed.status!=='ready'))?true:undefined} role="status" aria-live="polite" aria-atomic="true">
-            {liveStatus ? <span className="taui-composer-live" data-composer-live-status data-tai-mic={liveStatus.micOn?'on':'off'} title={liveStatus.description}>
+            {liveStatus ? <span className="taui-composer-live" data-composer-live-status data-tai-mic={liveStatus.micOn?'on':'off'} data-tai-model-loading={liveStatus.loading?'':undefined} title={liveStatus.labelTitle??liveStatus.description}>
               <span className="taui-composer-mic">{liveStatus.micOn?'Mic on':'Mic off'}</span>
               <span className="taui-composer-posture" data-composer-line>{' · '}{liveLine}{liveStatus.destination?` · ${liveStatus.destination}`:''}</span>
               <span className="taui-sr-only">{liveStatus.privacy}</span>

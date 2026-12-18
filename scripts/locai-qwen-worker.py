@@ -1080,6 +1080,41 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
     # v6.8.8.9 s2 (A4): what the prefix cache's snapshots hold in memory now and at most since the worker started, read from
     # mlx-vlm's own count (APCManager.resident_bytes, 0.7.8), against its 1 GB ceiling. Numbers only; None without a cache.
     state["prefixCacheMemory"] = None
+    kept_checked = set()
+    def check_kept(messages, tools, boundary):
+        """v6.8.8.9 s7 (G2). Cause (Ty's 12-18 Gemma turns: 0 cached tokens on all three, her pinned start of 2,764 tokens held,
+        while the load's probe passed at 2,048): the probe read a made-up start, not hers. Once per pinned start, the seat's
+        real stable start (her system message and tools, just pinned) is asked again as a turn would ask it, and the tokens
+        that turn reuses are read. A start not reused (less than its length less one checkpoint interval) cannot be kept on
+        this model: the prefix cache is turned off, with the numbers in its reason, so the selector says "loaded without a
+        kept start" and no warm read is spent on it."""
+        if not isinstance(boundary, int) or boundary <= 0 or getattr(runtime, "apc", None) is None:
+            return
+        key = hashlib.sha256(json.dumps({"messages": messages, "tools": tools}, sort_keys=True).encode()).hexdigest()
+        if key in kept_checked:
+            return
+        kept_checked.add(key)
+        began, cached = time.perf_counter(), 0
+        try:
+            for frame in runtime.generate(list(messages) + [{"role": "user", "content": PRIME_TAILS[0]}], 1, threading.Event(), tools=tools):
+                if frame.get("type") == "metrics":
+                    cached = max(cached, int(frame.get("cachedPromptTokens") or 0))
+        except Exception as e:
+            cached = -1
+            why = f"probe error: {str(e)[:120]}"
+        interval = int((state.get("cacheSettings") or {}).get("checkpointIntervalTokens") or 0)
+        ms = round((time.perf_counter() - began) * 1000)
+        pc = dict((state["features"] or {}).get("prefixCache") or {})
+        pc.update(keptCheck={"boundaryTokens": boundary, "cachedTokens": max(cached, 0), "ms": ms})
+        if cached < max(1, boundary - interval):
+            reason = why if cached < 0 else f"her stable start of {boundary} tokens was kept and a turn reused {cached} of them (the load's probe reused {pc.get('probeCachedTokens', 0)}); a kept start does not work at her size on this Mac"
+            pc.update(enabled=False, reason=reason[:240])
+            runtime.apc = None
+            state["prime"].update(supported=False, reason=reason[:200])
+        state["features"] = {**(state["features"] or {}), "prefixCache": pc}
+        if hasattr(runtime, "features") and isinstance(runtime.features, dict):
+            runtime.features["prefixCache"] = pc
+
     def note_prefix_cache():
         apc = getattr(runtime, "apc", None)
         if apc is None or not hasattr(apc, "resident_bytes"):
@@ -1303,6 +1338,9 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
                         pinned = bool(runtime.pin_start(messages, **offered))
                     except Exception:
                         pinned = False
+                    # v6.8.8.9 s7 (G2): the kept start is proven at its real size, before the lock is released.
+                    if pinned:
+                        check_kept(messages, tools, result.get("boundaryTokens"))
             except WorkerError as e:
                 return refuse(e.status, e.code, str(e))
             except Exception as e:

@@ -224,7 +224,8 @@ export async function closeScriptedWindow(fetchImpl, id) {
   return !!r?.ok;
 }
 
-export async function runStage({ root, stage, list, identity, platform = process.platform, exec = defaultExec, spawnImpl, ask = null, fetchImpl, logDir, overrides = {}, now = () => performance.now(), onResult = () => {}, out, only = null, withCalls = false, onlyList = null }) {
+export async function runStage({ root, stage, list, identity, platform = process.platform, exec = defaultExec, spawnImpl, ask = null, fetchImpl, logDir, overrides = {}, now = () => performance.now(), onResult = () => {}, out, only = null, withCalls = false, onlyList = null, localModel = null }) {
+  /* v6.8.8.9 s7 (G3): `localModel` (--model <key>) reaches every step: a local-seat measure loads that profile and names it. */
   const ids = list.stages[stage];
   if (!ids) throw new Error(`Unknown stage "${stage}". Stages: ${Object.keys(list.stages).join(', ')}`);
   const problem = onlyProblem(list, stage, only);
@@ -249,7 +250,7 @@ export async function runStage({ root, stage, list, identity, platform = process
     else if ((def.requires ?? []).some(tool => !hasTool(tool, exec))) r = { status: 'not-run', code: 'TOOLCHAIN_MISSING' };
     else if (overrides[id]) { try { r = await overrides[id]({ root, identity, platform, exec, ask, fetchImpl, event: () => {}, note: () => {} }); } catch (e) { r = { status: 'fail', code: 'PROBE_THREW', detail: { error: String(e?.message ?? e) } }; } }
     else if (def.kind === 'npm') r = await runNpmProbe(def, { root, logFile: join(logDir, `${id}.log`), spawnImpl });
-    else r = await runModuleProbe(def, { root, identity, platform, exec, ask, fetchImpl, logDir, results: results.map(x => ({ ...x })), ...(out ? { out } : {}), ...(onlyList ? { onlyList } : {}) });   // s6 (D1): logDir, this run's own folder for a step's local file   // v6.8.8.8 s2 (P4)   // `results`: the rows so far (os-diff compares them)
+    else r = await runModuleProbe(def, { root, identity, platform, exec, ask, fetchImpl, logDir, results: results.map(x => ({ ...x })), ...(out ? { out } : {}), ...(onlyList ? { onlyList } : {}), ...(localModel ? { localModel } : {}) });   // s6 (D1): logDir, this run's own folder for a step's local file   // v6.8.8.8 s2 (P4)   // `results`: the rows so far (os-diff compares them)
     const result = { ...r, id, durationMs: now() - t };
     if (def.stopsStageOnFail === true && result.status === 'fail') stoppedBy = id;
     results.push(result);
@@ -279,7 +280,7 @@ export function keepUnposted(path) {
 }
 
 /** Everything up to (not including) posting: identity, probes, receipt, comment, privacy check, outbox. */
-export async function produceReceipt({ root, stage, expectedCommit = null, issue = null, platform = process.platform, exec = defaultExec, spawnImpl, ask, fetchImpl, overrides, clock = () => new Date(), onResult, readList, out, only = null, withCalls = false, onlyList = null }) {
+export async function produceReceipt({ root, stage, expectedCommit = null, issue = null, platform = process.platform, exec = defaultExec, spawnImpl, ask, fetchImpl, overrides, clock = () => new Date(), onResult, readList, out, only = null, withCalls = false, onlyList = null, localModel = null }) {
   const { list, sha256: probeListSha256 } = loadProbeList(root, readList ? { read: readList } : undefined);
   if (!list.stages[stage]) throw new Error(`Unknown stage "${stage}". Stages: ${Object.keys(list.stages).join(', ')}`);
   const problem = onlyProblem(list, stage, only);   // before anything runs or is written
@@ -289,7 +290,7 @@ export async function produceReceipt({ root, stage, expectedCommit = null, issue
   const allowDirty = (list.stageAllowances?.[stage] ?? []).includes('DIRTY_TREE'), statusBefore = allowDirty ? gitStatusLines(root, exec) : null;
   const startedAt = clock().toISOString();
   const logDir = join(root, '.locai', 'probe', 'logs', `${startedAt.replace(/[:.]/g, '-')}-${stage}`);
-  const results = await runStage({ root, stage, list, identity, platform, exec, spawnImpl, ask, fetchImpl, logDir, overrides, onResult, only, withCalls, onlyList, ...(out ? { out } : {}) });
+  const results = await runStage({ root, stage, list, identity, platform, exec, spawnImpl, ask, fetchImpl, logDir, overrides, onResult, only, withCalls, onlyList, localModel, ...(out ? { out } : {}) });
   // Re-read git after the probes: a probe that changed the tree must not produce a VALID receipt.
   const after = gitIdentity(root, { exec });
   if (after.commit !== id.commit || after.dirty) identity.dirty = true;

@@ -438,6 +438,9 @@ export async function runQwen(ctx) {
     if (st.body?.state !== 'ready') { if (started) await launcher(ctx, '/tai/local/stop', {}).catch(() => undefined); return { status: 'not-run', code: codeOf('QWEN', st.body?.lastError?.code ?? st.body?.state ?? 'not-ready') }; }
   }
   try {
+    { const seated = st.body?.configured?.profile ?? null;   // s7 (G3): never the other model, silently
+      if (ctx.localModel && seated && seated !== ctx.localModel) return { status: 'not-run', code: 'MODEL_NOT_SEATED', detail: { asked: ctx.localModel, seated } }; }
+    say(ctx, `Measured: ${measuredModel(ctx, st)}.`);
     const tools = st.body?.health?.features?.tools ?? {};
     if (tools.enabled !== true) {
       const reason = String(tools.reason ?? 'The worker reported no tool parser.').slice(0, 200);
@@ -580,7 +583,7 @@ export async function runQwenCache(ctx) {
     }
     metrics.cacheChoice = cacheChoice(metrics);
     say(ctx, metrics.cacheChoice === 512 ? '  Checkpoint interval: keep 512 (no smaller interval cut prompt reading under the ceiling).' : `  Checkpoint interval: ${metrics.cacheChoice} cut prompt reading and stayed under the ceiling.`);
-    return { status: 'pass', code: 'MEASURED', metrics };
+    return named(ctx, st0, { status: 'pass', code: 'MEASURED', metrics });   // s7 (G3)
   } finally {
     // She is left as she was found: stopped, or loaded with the configured interval.
     await launcher(ctx, '/tai/local/stop', {}).catch(() => undefined);
@@ -655,6 +658,13 @@ export function bestWording(m) {
   }
   return best.n;
 }
+/** v6.8.8.9 s7 (G3): a local-seat measure's result names the profile it measured: `modelProfile` (its place in
+ *  scripts/local-models.json, 1 = the first) in its numbers, and its key said on the terminal. */
+function named(ctx, st, r) {
+  const key = measuredModel(ctx, st), place = PROFILE_KEYS.indexOf(key) + 1;
+  if (r && typeof r === 'object' && place > 0) { r.metrics = { ...(r.metrics ?? {}), modelProfile: place }; say(ctx, `Measured: ${key} (modelProfile ${place}).`); }
+  return r;
+}
 /** Qwen loaded for one step (and stopped again at its end if this step started her), her tools checked; `body` asks. */
 export async function withSeatQwen(ctx, list, body) {
   if (ctx.platform !== 'darwin' && !ctx.twin) return { status: 'not-run', code: 'PLATFORM' };
@@ -675,7 +685,11 @@ export async function withSeatQwen(ctx, list, body) {
   }
   try {
     if (st.body?.health?.features?.tools?.enabled !== true) return { status: 'not-run', code: 'QWEN_TOOLS_UNSUPPORTED' };
-    return await body();
+    /* v6.8.8.9 s7 (G3). Cause (Ty's receipt of 12-18 20:15Z carried Qwen's settings list and did not say which model ran):
+       a step asked for one model that finds another seated never measures the other; and its result names the profile. */
+    const seated = st.body?.configured?.profile ?? null;
+    if (ctx.localModel && seated && seated !== ctx.localModel) return { status: 'not-run', code: 'MODEL_NOT_SEATED', detail: { asked: ctx.localModel, seated } };
+    return named(ctx, st, await body());
   } finally { await leaveAsFound(ctx, started, prior); }
 }
 export async function runQwenWordings(ctx) {
