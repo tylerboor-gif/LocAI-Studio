@@ -10,7 +10,7 @@
 // --behave (tests only): old-protocol · bad-token · no-pong · huge-frame-on-echo · exit-after-hello · slow-hello ·
 //   apple-off (Apple Intelligence turned off) · apple-slow (Apple model streams slowly) · no-camera · calendar-denied ·
 //   screen-denied (M6 senses, fixture-senses.mjs) · main-busy-6s · main-stuck (v6.8.8.9 s6: the main thread held after the first
-//   invoke; pings are still answered with its lag)
+//   invoke; pings are still answered with its lag) · silent-6s (v6.8.8.9 s7 V1: no pong for 6 s from the first ping, then pongs)
 import { addressedToTai, recognitionLed, MAX_YIELD_MS as DEFAULT_MAX_YIELD_MS } from './interruption-words.mjs';
 import { connect } from 'node:net';
 import { readFileSync, rmSync, statSync } from 'node:fs';
@@ -222,6 +222,8 @@ const voice = {
       case 'inputs': return call.finish({ inputs: fixtureInputs(), systemDefault: fixtureInputs().find(i => i.isDefault)?.uid ?? null, chosen: chosenInput, voiceProcessing: voiceProcessingOn, fixture: true });
       case 'start': {
         if (scribe) { voiceEvent('error', { code: 'already-capturing', message: 'Microphone already captured by this helper' }); break; }   // v6.8.6.1: one capture at a time
+        /* v6.8.8.9 s7 (V3): as BargeIn.swift numberFrom, his turns are numbered on from the page's next number (never back). */
+        if (Number.isInteger(c.turnFrom) && c.turnFrom - 1 > turn) turn = c.turnFrom - 1;
         /* v6.8.6 Gate E — twin of Listener.start's input selection and echo-cancellation test (InputChoice.swift rules). */
         const inputs = fixtureInputs(), requested = typeof c.inputUID === 'string' ? c.inputUID : null;
         const found = requested ? inputs.find(i => i.uid === requested) : null;
@@ -660,7 +662,7 @@ let welcomed = false, pending = '';
    the pong carries `mainLagMs`: how long since the main thread last ran. The stand-in's main thread is the work its modules
    do: --behave main-busy-6s (tests only) holds it for 6 s after the first invoke, main-stuck holds it until the app is ended.
    A held main thread runs no invoke (each waits, as on the Mac), and its lag grows; pings are still answered. */
-let mainLastRan = now(), mainHeldUntil = 0;
+let mainLastRan = now(), mainHeldUntil = 0, silentUntil = 0;
 const mainHeld = () => now() < mainHeldUntil;
 setInterval(() => { if (!mainHeld()) mainLastRan = now(); }, MAIN_TICK_MS).unref();
 const holdMain = (ms) => { mainHeldUntil = Math.max(mainHeldUntil, now() + ms); };
@@ -680,7 +682,10 @@ sock.on('data', (d) => {
       if (f.protocol !== PROTOCOL) return exitSoon('version-mismatch');
       welcomed = true; send({ t: 'capabilities', app, modules: modules.map(m => m.manifest()) });
       if (behave.has('exit-after-hello')) setTimeout(() => process.exit(1), 30);
-    } else if (f.t === 'ping') { if (!behave.has('no-pong')) send({ t: 'pong', seq: f.seq ?? 0, inFlight: calls.size, mainLagMs: Math.max(0, now() - mainLastRan) }); }
+    } else if (f.t === 'ping') {
+      /* v6.8.8.9 s7 (V1): --behave silent-6s answers no ping for 6 s from the first, then answers again. */
+      if (behave.has('silent-6s') && !silentUntil) silentUntil = now() + 6000;
+      if (!behave.has('no-pong') && !(silentUntil && now() < silentUntil)) send({ t: 'pong', seq: f.seq ?? 0, inFlight: calls.size, mainLagMs: Math.max(0, now() - mainLastRan) }); }
     else if (f.t === 'capabilities') send({ t: 'capabilities', app, modules: modules.map(m => m.manifest()) });
     else if (f.t === 'invoke' && welcomed) {
       if (behave.has('main-busy-6s') && !mainHeldUntil) holdMain(6000);

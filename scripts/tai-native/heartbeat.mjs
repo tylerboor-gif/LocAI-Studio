@@ -12,15 +12,23 @@
 
 /** The launcher pings each app this often. */
 export const HEARTBEAT_MS = 1000;
-/** No pong for this long: the process or its socket is gone. */
+/** v6.8.8.9 s7 (V1, V2). Cause (tai-mxtevrk6-nh34xu, 12-18: LocAI Voice ended as `heartbeat` with `mainLagMs` 210 as her
+ *  first reply was about to be spoken): a silence of 3.5 s by the launcher's own clock was a kill, and the launcher's own
+ *  loop can stall that long. A silence this long is now only recorded (its length, the app's last `mainLagMs`, the
+ *  launcher's `loopLagMs`, the memory reading); it is never a kill. */
 export const HEARTBEAT_TIMEOUT_MS = 3500;
 /** The app's main queue writes the time it last ran this often (BrokerCore.swift `BROKER_MAIN_TICK_MS`). */
 export const MAIN_TICK_MS = 250;
 /** A main thread that has not run for this long is stuck (measured on his Mac: 4.2 s stalls starting audio, and one 15.3 s
  *  start under memory pressure; 30 s is twice the longest seen). */
 export const MAIN_STUCK_MS = 30_000;
+/** V1: the one bound for silence. An app that has sent no pong for this long is ended (cause `heartbeat`), as a main
+ *  thread stuck this long is (cause `stuck`). A process that exits or a socket that closes is ended at once, as before. */
+export const SILENCE_KILL_MS = MAIN_STUCK_MS;
 
 /** A pong's main-thread lag, checked (a number of ms, 0 or more), else null (an app built before session 6 sends none). */
 export const mainLagOf = (pong) => (Number.isFinite(pong?.mainLagMs) && pong.mainLagMs >= 0 ? Math.round(pong.mainLagMs) : null);
+/** V1: a heartbeat tick that fired more than one interval late: the launcher's loop stalled. Its lateness in ms, else 0. */
+export const tickLateMs = (sinceLastTickMs, intervalMs = HEARTBEAT_MS) => (Number.isFinite(sinceLastTickMs) && sinceLastTickMs > 2 * intervalMs ? Math.round(sinceLastTickMs - intervalMs) : 0);
 /** Is the app stuck, by its last pong's lag. */
 export const isStuck = (lagMs, stuckMs = MAIN_STUCK_MS) => Number.isFinite(lagMs) && lagMs > stuckMs;

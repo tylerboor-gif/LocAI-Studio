@@ -867,6 +867,13 @@ final class VoiceTurnEngine {
         return over.contains { s >= $0.start - slack } ? "voiced-not-her-last-words" : "voiced-began-before-her"
     }
 
+    /// v6.8.8.9 s7 (V3): the page hands the number his next turn takes in this conversation at each capture start, so a
+    /// restarted helper numbers on and never reuses a turn id the page holds (tai-mxtevrk6-nh34xu: a restarted helper's
+    /// `apple-u1` was absorbed as a late revision of the page's own u1). Never numbers back.
+    func numberFrom(_ next: Int) {
+        if next - 1 > turnSeq { turnSeq = next - 1 }
+    }
+
     func newTurn() {
         turnLevelSum = 0; turnLevelN = 0
         turnSeq += 1; turnId = "apple-u\(turnSeq)"; finalized = ""; volatile = ""; turnHeard = false

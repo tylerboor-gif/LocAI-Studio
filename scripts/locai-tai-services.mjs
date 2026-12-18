@@ -74,6 +74,9 @@ const VERBS = {
     /* v6.8.8.6 session 6B (C6): when the page asked for the session (wall-clock ms on this Mac), so LocAI Voice can time its
        start from it. A time within the last ten minutes only; a number, nothing else. */
     ...(Number.isFinite(c.askedAt) && c.askedAt <= Date.now() + 1000 && Date.now() - c.askedAt <= 600000 ? { askedAt: Math.round(c.askedAt) } : {}),
+    /* v6.8.8.9 s7 (V3): the number his next turn takes in this conversation, so a restarted LocAI Voice numbers on and never
+       reuses a turn id the page holds. A whole number, 1 to 1,000,000. */
+    ...(Number.isInteger(c.turnFrom) && c.turnFrom >= 1 && c.turnFrom <= 1_000_000 ? { turnFrom: c.turnFrom } : {}),
     /* v6.8.8.8 s8 (Gate V5): the words the recognizer should expect: his approved shortcuts' names (at most 30 of 60
        characters) and, s9 (Y5) when his pill is on, his Music library's top names as LocAI Senses read them (playlists 20,
        artists 40, albums 20, each at most 60 characters). They stay on this Mac: the start goes to LocAI Voice only. */
@@ -555,6 +558,14 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     }
     voiceWasReady = s.state === 'ready';
   });
+  /* v6.8.8.9 s7 (V2): a silence of LocAI Voice that ended without a kill goes to the page with the Mac's memory then, so the
+     conversation's export says which side stalled (its main thread's lag, the launcher's loop lateness, memory). */
+  native.supervisor.onSilence?.(({ app, silence }) => {
+    void memoryNow().catch(() => null).then((memory) => {
+      silence.availableMb = Number.isFinite(memory?.availableMb) ? memory.availableMb : -1; silence.pressure = memory?.pressure ?? 'unknown';
+      if (app === 'voice') deliver({ type: 'helperSilence', silence: { ...silence } });
+    });
+  });
   /* v6.8.5 M9 — ambient listening ends when its consent ends (timeout, end of day, owner disarm, LocAI closing). */
   let ambientActive = false, ambientTimer = null, endReason = null;
   const clearAmbient = () => { ambientActive = false; if (ambientTimer) clearTimeout(ambientTimer); ambientTimer = null; };
@@ -1013,7 +1024,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       return { state: v.state === 'ready' ? 'running' : n.building || brokerStarting ? 'building' : v.state === 'failed' || brokerError ? 'failed' : 'stopped', owned: v.state === 'ready', pid: v.pid,
         runtime: native.mode === 'fixture' ? 'fixture-broker' : 'apple-speech-broker', path: 'broker', binary: bundlePath(selfRoot, 'voice'),
         built: fresh === 'fresh', freshness: fresh, building: n.building, buildLog: n.lastBuild?.apps?.voice?.error ? [n.lastBuild.apps.voice.error] : [], subscribed: !!subscriber,
-        lastError: brokerError || v.lastError || null, faults: faults.slice(-5), identity: 'local.locai.voice', lastExit: lastVoiceExit,
+        lastError: brokerError || v.lastError || null, faults: faults.slice(-5), identity: 'local.locai.voice', lastExit: lastVoiceExit, silences: v.silences ?? [],   // s7 (V2)
         buildHint: fresh === 'fresh' ? null : platform !== 'darwin' ? 'LocAI Voice builds only on macOS.' : 'Starting Local Apple voice builds and caches LocAI Voice once (about a minute).' };
     },
     launch() {

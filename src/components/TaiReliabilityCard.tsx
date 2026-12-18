@@ -26,7 +26,15 @@ type RoomPoint = { availableMb?: number; pressure?: string; needGb?: number | nu
 type RoomRead = { profile?: string; launch?: RoomPoint | null; ready?: RoomPoint | null };
 const roomText = (r: RoomPoint | null | undefined) => !r ? 'not read' : `${Number.isFinite(r.availableMb) && (r.availableMb as number) >= 0 ? `${((r.availableMb as number) / 1024).toFixed(1)} GB free` : 'memory not read'} · pressure ${r.pressure ?? 'unknown'}${r.needGb != null ? ` · she needs about ${r.needGb} GB` : ''}${r.freed?.length ? ` · LocAI freed: ${r.freed.join(', ')}` : ''}`;
 /** v6.8.8.9 s6 (0.2): each native app's main-thread lag, from the launcher's supervisor. */
-type AppLag = { app: string; state?: string; mainLagMs?: number | null; maxMainLagMs?: number | null; lastExit?: { byStuck?: boolean; byHeartbeat?: boolean; mainLagMs?: number } | null };
+type AppLag = { app: string; state?: string; mainLagMs?: number | null; maxMainLagMs?: number | null; lastExit?: { byStuck?: boolean; byHeartbeat?: boolean; mainLagMs?: number } | null;
+  /** v6.8.8.9 s7 (V2): the launcher's own loop lateness, and the app's silences that ended without a kill */ maxLoopLagMs?: number | null; silences?: Array<{ ms: number; mainLagMs?: number | null; loopLagMs?: number; availableMb?: number; pressure?: string }> };
+/** V2: the longest silence that ended without a kill, said with which side stalled. */
+const silenceText = (a: AppLag) => {
+  const list = Array.isArray(a.silences) ? a.silences : [];
+  if (!list.length) return '';
+  const top = list.reduce((x, y) => (y.ms > x.ms ? y : x));
+  return ` · ${list.length} silence${list.length === 1 ? '' : 's'} without a kill, longest ${ms(top.ms)} (its main thread ${ms(top.mainLagMs)}, LocAI's own loop ${ms(top.loopLagMs ?? 0)} late${Number.isFinite(top.availableMb) && (top.availableMb as number) >= 0 ? `, ${((top.availableMb as number) / 1024).toFixed(1)} GB free` : ''}${top.pressure ? `, pressure ${top.pressure}` : ''})`;
+};
 const APP_NAMES: Record<string, string> = { voice: 'LocAI Voice', senses: 'LocAI Senses', browser: 'LocAI Browser' };
 /** One voice-engine receipt (Kyutai Pocket TTS, scripts/locai-pocket-service.mjs synthesize + the speech path's facts). */
 export interface SynthesisReceipt { id: string; enqueuedAt: number; purpose: string; voice: string; chars: number; outcome: string; jobsAhead?: number; queueWaitMs?: number; loadMs?: number | null; ttfaMs?: number | null; firstChunkMs?: number;
@@ -99,7 +107,7 @@ export function TaiReliabilityCard({ session, voiceId, voiceLabel }: { session: 
       <dt>Recent cancels</dt><dd>{qwen?.cancels?.length ? qwen.cancels.slice(-4).map(c => `${c.cause}: ${c.outcome}${c.prefillWaitMs != null ? ` (waited ${ms(c.prefillWaitMs)} for prefill)` : ''}`).join(' · ') : 'None'}</dd>
       {!!qwen?.lines?.length && <><dt>Its last lines</dt><dd><DetailPill title={`${qwen.lines.length} lines the local model's process wrote`} data-tai-diag-worker-lines={qwen.lines.length}><pre className="tai-fine">{qwen.lines.join('\n')}</pre></DetailPill></dd></>}
       {qwen?.room && <><dt>Memory at her start</dt><dd data-tai-diag-room={qwen.room.launch?.pressure ?? 'unknown'}>{localLabelOf(qwen.room.profile) ?? 'Local model'}: at launch {roomText(qwen.room.launch)}; at ready {qwen.room.ready ? roomText(qwen.room.ready) : 'not yet'}</dd></>}
-      {lags.map(a => <Fragment key={a.app}><dt>{APP_NAMES[a.app] ?? a.app}</dt><dd data-tai-diag-main-lag={a.app} data-max-lag-ms={a.maxMainLagMs ?? ''}>{a.state ?? 'unknown'}{a.maxMainLagMs != null ? ` · longest its main thread was busy since it started: ${ms(a.maxMainLagMs)}` : ''}{a.lastExit?.byStuck ? ` · last ended as stuck (${ms(a.lastExit.mainLagMs)})` : a.lastExit?.byHeartbeat ? ' · last ended after it stopped answering' : ''}</dd></Fragment>)}
+      {lags.map(a => <Fragment key={a.app}><dt>{APP_NAMES[a.app] ?? a.app}</dt><dd data-tai-diag-main-lag={a.app} data-max-lag-ms={a.maxMainLagMs ?? ''}>{a.state ?? 'unknown'}{a.maxMainLagMs != null ? ` · longest its main thread was busy since it started: ${ms(a.maxMainLagMs)}` : ''}{a.lastExit?.byStuck ? ` · last ended as stuck (${ms(a.lastExit.mainLagMs)})` : a.lastExit?.byHeartbeat ? ' · last ended after it stopped answering' : ''}<span data-tai-diag-silences={a.app} data-silence-count={a.silences?.length ?? 0}>{silenceText(a)}</span></dd></Fragment>)}
       <dt>TIA’s voice</dt><dd data-tai-diag-voice={voice?.state ?? 'unknown'}>{voiceReadinessLabel(voice)}</dd>
     </dl>
     {/* Stage 3 U.6: cards in a responsive grid, not wide tables in a narrow column. What matters (what was asked for,

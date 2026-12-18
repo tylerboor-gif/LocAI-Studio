@@ -707,6 +707,19 @@ export type TaiVoiceExit = { cause: 'memory' | 'crash' | 'heartbeat' | 'stuck' |
 /** v6.8.8.9 s5 (0.1c): LocAI Voice ended mid-conversation. The conversation stays open; it is started again once. */
 export type TaiVoiceLost = { at: number; line: string; exit: TaiVoiceExit | null; restart: 'starting' | 'ready' | 'failed' };
 
+/** v6.8.8.9 s7 (V2): a silence of LocAI Voice over the launcher's 3.5 s that ended without a kill: its length, LocAI Voice's
+ *  main-thread lag at the pong that ended it, the launcher's own loop lateness during it, and the Mac's memory then (numbers
+ *  and macOS's pressure word only). Which side stalled is read from these. */
+export type TaiVoiceSilence = { at: number; ms: number; mainLagMs: number | null; loopLagMs: number; availableMb: number; pressure: string };
+/** A launcher event's silence, checked field by field (anything else is null). Pure. */
+export function voiceSilenceOf(v: unknown): TaiVoiceSilence | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>, n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? Math.round(x) : null);
+  const at = n(o.at), ms = n(o.ms);
+  if (at == null || ms == null || ms < 0) return null;
+  return { at, ms, mainLagMs: n(o.mainLagMs), loopLagMs: Math.max(0, n(o.loopLagMs) ?? 0), availableMb: n(o.availableMb) ?? -1, pressure: typeof o.pressure === 'string' ? o.pressure.slice(0, 20) : 'unknown' };
+}
+
 /** v6.8.8.9 s4 (0.2): LocAI Voice's helper start for a session (numbers and a code only). */
 export type TaiVoiceStart = { ms: number; tries: 1 | 2 } | { skipped: 'replay-silent' };
 export interface TaiSessionV1 {
@@ -728,6 +741,8 @@ export interface TaiSessionV1 {
   voiceStart?: TaiVoiceStart;
   /** v6.8.8.9 s5 (0.1c): LocAI Voice ended during this conversation, said why, and was started again once. */
   voiceLost?: TaiVoiceLost;
+  /** v6.8.8.9 s7 (V2): LocAI Voice's silences in this conversation that ended without a kill (the last 10). */
+  voiceSilences?: TaiVoiceSilence[];
   /** v6.8.8.9 s6 (0.6): the local model's launch for this conversation: its profile and the launcher's room reading
    *  (available MB, macOS's pressure, her need; codes and numbers only), and the note shown when memory was tight. */
   localStart?: { profile: string; room: Record<string, unknown> | null; note: string | null };
@@ -785,6 +800,7 @@ export type TaiSessionEvent =
   | { type:'voice.warming'; epoch:number; at:number; warming:boolean; held?: string }
   /** v6.8.8.9 s5 (0.1c) */
   | { type: 'voice.lost'; epoch: number; at: number; line: string; exit: TaiVoiceExit | null; restart: 'starting' | 'ready' | 'failed' }
+  | { type: 'voice.silence'; epoch: number; at: number; silence: TaiVoiceSilence }
   /** v6.8.8.9 s6 (0.6) */
   | { type: 'local.start'; epoch: number; at: number; profile: string; room: Record<string, unknown> | null; note: string | null }
   | { type: 'response.speech-playback'; epoch: number; at: number; responseId: string; playback: TaiSpeechPlayback }
@@ -888,6 +904,8 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       return { ...s, localStart: { profile: e.profile.slice(0, 60), room: e.room, note: e.note ? e.note.slice(0, 300) : null } };
     case 'voice.lost':   // 0.1c: the microphone is down until LocAI Voice is back; nothing else ends
       return { ...s, voiceLost: { at: e.at, line: e.line.slice(0, 200), exit: e.exit, restart: e.restart }, ...(e.restart === 'ready' ? {} : { captureActive: false, state: s.state === 'listening' || s.state === 'transcribing' ? 'idle' : s.state }) };
+    case 'voice.silence':   // s7 (V2): kept for the export, nothing else changes
+      return { ...s, voiceSilences: [...(s.voiceSilences ?? []), e.silence].slice(-10) };
     case 'voice.warming':
       return { ...s, voice: { ...s.voice, warming: e.warming ? { since: s.voice.warming?.since ?? e.at } : null, ...(e.held ? { held: { at: e.at, reason: e.held } } : e.warming ? {} : {}) } };
     case 'response.speech-playback':

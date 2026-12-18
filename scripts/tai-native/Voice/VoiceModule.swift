@@ -1266,7 +1266,9 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             let askedAt = (cmd["askedAt"] as? Double) ?? (cmd["askedAt"] as? Int).map(Double.init)
             // v6.8.8.8 s8 (Gate V5): his approved shortcuts' names and (s9 Y5) his Music library's top names, for the words to expect.
             let vocabulary = VocabularyAsk.from(cmd["vocabulary"])
-            Task { @MainActor in l.vocabularyAsk = vocabulary; await l.start(localeId: locale, maxSeconds: maxSeconds, idleSeconds: idleSeconds, ambientWake: wake, inputUID: inputUID, voiceProcessing: vp, askedAt: askedAt) }
+            // v6.8.8.9 s7 (V3): the number his next turn takes (the launcher passes a whole number from 1 to 1,000,000 only).
+            let turnFrom = (cmd["turnFrom"] as? Int) ?? (cmd["turnFrom"] as? Double).map { Int($0) }
+            Task { @MainActor in if let n = turnFrom, n >= 1, n <= 1_000_000 { l.turns.numberFrom(n) }; l.vocabularyAsk = vocabulary; await l.start(localeId: locale, maxSeconds: maxSeconds, idleSeconds: idleSeconds, ambientWake: wake, inputUID: inputUID, voiceProcessing: vp, askedAt: askedAt) }
         case "stop":
             let l = listener
             Task { @MainActor in await l.stop(reason: "stop") }
