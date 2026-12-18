@@ -66,6 +66,8 @@ export function roomNote(profile, reading) {
 }
 /** 0.2: a line of the worker's own output, kept for the Diagnostics card: bounded, the home folder written as ~. */
 export const workerLine = (line, home = process.env.HOME ?? '') => { let t = String(line).replace(/\s+$/, '').slice(0, 300); if (home) t = t.split(home).join('~'); return t; };
+/** v6.8.8.9 s7 (A2): a generate's bound, room for one 30-second clip beside its messages. */
+export const GENERATE_MAX_JSON = 2 * 1024 * 1024;
 export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), loadTimeoutMs = 120_000, cancelGraceMs = 2000,
   prefillGraceMs = 4000, drainWaitMs = 3000, autoRestart = true, autoRestartDelayMs = 1500, memoryNow = null, freeIdle = null }) {
   /* v6.8.8.9 s5 (0.1b), s6 (0.6): `memoryNow` is the launcher's memory reading (none in tests or with a stand-in worker unless
@@ -404,7 +406,9 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     const g = guardRequest(req, { mutating: !get });
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
     if (get) { json(200, await status()); return true; }
-    const { body, error } = await readBoundedJson(req);
+    /* v6.8.8.9 s7 (A2): a generate may carry one clip (16 kHz mono 16-bit, at most 30 s: about 1.3 MB as base64), measured
+       only in this session (the probe's gemma-audio); every other request keeps the 256 KB bound. */
+    const { body, error } = await readBoundedJson(req, url.pathname === '/tai/local/generate' ? GENERATE_MAX_JSON : undefined);
     if (error) { json(error === 'too-large' ? 413 : 400, { error: 'Invalid or oversized local intelligence request.' }); return true; }
     if (url.pathname === '/tai/local/launch') {
       // A4: a measure's interval, one of three; anything else is refused before anything starts.

@@ -26,6 +26,7 @@
       "maxOutputTokens": 768,
       "thinking": false,
       "pictures": true,
+      "audio": false,
       "memoryGb": 4.98,
       "prefixCacheMaxGiB": 1.0,
       "sampling": {
@@ -64,6 +65,7 @@
       "maxOutputTokens": null,
       "thinking": false,
       "pictures": true,
+      "audio": true,
       "memoryGb": 6.41,
       "prefixCacheMaxGiB": 1.0,
       "sampling": {

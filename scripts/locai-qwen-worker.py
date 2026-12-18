@@ -116,6 +116,10 @@ TOP_K_RANGE = (1, 200)
 IMAGE_FORMATS = {"jpeg": (b"\xff\xd8\xff", "JPEG"), "png": (b"\x89PNG\r\n\x1a\n", "PNG")}
 IMAGE_SOURCES = ("camera", "screen", "given")  # v6.8.8.2 R2: a picture Ty gave her
 IMAGE_MAX_BYTES = 6 * 1024 * 1024
+# v6.8.8.9 s7 (A2): one clip on the current turn: a WAV of 16 kHz mono 16-bit PCM, at most 30 s. Measured only in this session:
+# nothing in a conversation sends one.
+AUDIO_RATE, AUDIO_MAX_SECONDS = 16000, 30
+AUDIO_MAX_BYTES = 44 + AUDIO_RATE * 2 * AUDIO_MAX_SECONDS + 1024
 IMAGE_MAX_BODY = MAX_BODY + (IMAGE_MAX_BYTES * 4) // 3 + 4096   # a text request plus one base64 image
 IMAGE_MIN_SIDE = 32                    # the processor's resize factor (patch 16 x merge 2)
 IMAGE_MAX_SIDE = 8192
@@ -251,6 +255,44 @@ def image_tokens(width, height):
         beta = math.sqrt(IMAGE_MIN_PROCESSOR_PIXELS / (height * width))
         h, w = math.ceil(height * beta / f) * f, math.ceil(width * beta / f) * f
     return (h // f) * (w // f)
+
+
+def validate_audio(raw):
+    """v6.8.8.9 s7 (A2): `{"format": "wav", "data": <base64>}` or None. Returns (bytes, seconds) of a 16 kHz mono 16-bit PCM
+    WAV of at most AUDIO_MAX_SECONDS, else WorkerError. Codes only in the error."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict) or raw.get("format") != "wav" or not isinstance(raw.get("data"), str):
+        raise WorkerError("audio-invalid", "A clip is {format: 'wav', data: base64}.", 422)
+    if len(raw["data"]) > (AUDIO_MAX_BYTES * 4) // 3 + 8:
+        raise WorkerError("audio-too-long", f"A clip is at most {AUDIO_MAX_SECONDS} s.", 422)
+    try:
+        data = base64.b64decode(raw["data"], validate=True)
+    except (binascii.Error, ValueError):
+        raise WorkerError("audio-invalid", "The clip is not base64.", 422)
+    import wave
+    try:
+        with wave.open(io.BytesIO(data), "rb") as w:
+            rate, channels, width, frames = w.getframerate(), w.getnchannels(), w.getsampwidth(), w.getnframes()
+    except (wave.Error, EOFError):
+        raise WorkerError("audio-invalid", "The clip is not a WAV file.", 422)
+    if rate != AUDIO_RATE or channels != 1 or width != 2:
+        raise WorkerError("audio-invalid", "A clip is 16 kHz mono 16-bit PCM.", 422)
+    seconds = frames / float(rate)
+    if seconds <= 0 or seconds > AUDIO_MAX_SECONDS:
+        raise WorkerError("audio-too-long" if seconds > 0 else "audio-invalid", f"A clip is more than 0 and at most {AUDIO_MAX_SECONDS} s.", 422)
+    return data, round(seconds, 2)
+
+
+def made_up_clip(seconds=1.0):
+    """A made-up clip for the load's proof: a quiet 440 Hz tone, 16 kHz mono 16-bit (no voice, nothing of his)."""
+    import wave
+    n = int(AUDIO_RATE * seconds)
+    frames = b"".join(int(3000 * math.sin(2 * math.pi * 440 * i / AUDIO_RATE)).to_bytes(2, "little", signed=True) for i in range(n))
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(AUDIO_RATE); w.writeframes(frames)
+    return buf.getvalue(), seconds
 
 
 def decode_image(spec):
@@ -785,12 +827,13 @@ class MlxRuntime:
         self.tool_module, self.process_tool_calls, self.features["tools"] = load_tool_parser(self.processor, self.profile.get("toolParser") or None)
         self.special_tokens = special_tokens(self.tokenizer)
 
-    def prompt(self, messages, max_tokens, image_tokens=0, keep=(), tools=None):
+    def prompt(self, messages, max_tokens, image_tokens=0, keep=(), tools=None, audio=False):
         # An image's placeholder belongs to the current (last user) turn; its expanded tokens are budgeted here.
         # Gate B (B2): offered tools go to the model's own template (the runtime sorts their keys, so the same tools render
         # the same prefix); they are part of every render counted here, so the budget counts them.
         offered = {"tools": tools} if tools else {}
-        render = lambda selected: self.template(self.processor, self.config, selected, num_images=1 if image_tokens else 0, num_audios=0, enable_thinking=THINKING, **offered)
+        # v6.8.8.9 s7 (A2): a turn with a clip is rendered with num_audios=1 (its placeholder in the current turn).
+        render = lambda selected: self.template(self.processor, self.config, selected, num_images=1 if image_tokens else 0, num_audios=1 if audio else 0, enable_thinking=THINKING, **offered)
         count = lambda selected: len(self.tokenizer.encode(render(selected)))
         selected, n, dropped, retained = fit_messages(messages, count, CONTEXT_TOKENS - image_tokens - max_tokens, keep)
         return render(selected), n, {"dropped": len(dropped), "retainedIndexes": retained, "keptDropped": [i for i in dropped if i in keep]}
@@ -806,7 +849,7 @@ class MlxRuntime:
             raise WorkerError("memory-budget", f"Not enough free model memory for an image ({active:.1f} GB in use, {ceiling:.1f} GB ceiling); nothing was processed.", 507)
         return {"activeGb": round(active, 2), "ceilingGb": round(ceiling, 2), "headroomGb": IMAGE_MEMORY_HEADROOM_GB, "physicalGb": round(total, 1)}
 
-    def generate(self, messages, max_tokens, cancelled, image=None, sampling=None, _abort=None, _apc=None, keep=(), tools=None):
+    def generate(self, messages, max_tokens, cancelled, image=None, sampling=None, _abort=None, _apc=None, keep=(), tools=None, audio=None):
         sampling = sampling or {"temperature": DEFAULT_TEMPERATURE, "topP": DEFAULT_TOP_P, **({"topK": DEFAULT_TOP_K} if DEFAULT_TOP_K is not None else {})}
         use_abort = self.prefill_abort if _abort is None else _abort
         apc = (self.apc if _apc is None else _apc) if image is None else None   # images never enter the prefix cache
@@ -814,11 +857,11 @@ class MlxRuntime:
         budget = self.memory_budget() if pil is not None else None
         if tools and self.tool_module is None:
             raise WorkerError("tools-unsupported", self.features["tools"]["reason"], 409)
-        prompt, count, packing = self.prompt(messages, max_tokens, facts["tokens"] if facts else 0, keep, tools)
+        prompt, count, packing = self.prompt(messages, max_tokens, facts["tokens"] if facts else 0, keep, tools, audio=audio is not None)
         # v6.8.6.5 Gate 4a (R64-06): what this worker actually sent, by request message index, and whether a pinned message
         # (the browser's summary) had to go. The browser maps indexes back to turn ids for the "what the model saw" record.
         context = {"type": "context", "promptTokens": count, "droppedMessages": packing["dropped"], "retainedIndexes": packing["retainedIndexes"], "keptDropped": packing["keptDropped"], "contextTokens": CONTEXT_TOKENS}
-        shared = self.pinned_shared(prompt) if image is None else None
+        shared = self.pinned_shared(prompt) if image is None and audio is None else None
         if shared is not None:
             context["pinnedStart"] = shared
         if facts:
@@ -833,6 +876,11 @@ class MlxRuntime:
         last = None
         begun, first_token = time.perf_counter(), None
         media = {"image": [pil]} if pil is not None else {}
+        clip_path = None
+        if audio is not None:   # v6.8.8.9 s7 (A2): the clip, in a private temp file read by mlx-vlm and removed at the end
+            import tempfile
+            fd, clip_path = tempfile.mkstemp(suffix=".wav"); os.write(fd, audio[0]); os.close(fd); os.chmod(clip_path, 0o600)
+            media["audio"] = [clip_path]
         extra, decoding = {}, False
         if use_abort:
             extra["prompt_cache"] = CancelAwareCache(self.mlx_cache.make_prompt_cache(self.model.language_model, max_kv_size=CONTEXT_TOKENS), cancelled)
@@ -862,6 +910,9 @@ class MlxRuntime:
         finally:
             self._arm_warm_abort(apc, None)
             media.clear(); pil = image = None
+            if clip_path:
+                try: os.remove(clip_path)
+                except OSError: pass
             if facts: gc.collect()
         if last is not None:
             metrics = {"type": "metrics", "promptTokens": last.prompt_tokens, "outputTokens": last.generation_tokens,
@@ -872,6 +923,7 @@ class MlxRuntime:
                        "cachedPromptTokens": int(getattr(last, "cached_tokens", 0) or 0),
                        "finishReason": last.finish_reason}
             if facts: metrics["imageDiscarded"] = True
+            if audio is not None: metrics["audioSeconds"] = audio[1]   # s7 (A2)
             if catcher is not None:
                 yield from catcher.feed("", True)   # a span the reply ended inside is parsed now
                 metrics.update(catcher.metrics())
@@ -941,6 +993,20 @@ class MlxRuntime:
             except Exception as e:
                 self.warm_abort = False
                 self.features["prefixCache"]["warmAbortReason"] = f"probe error: {str(e)[:120]}"
+
+    def probe_audio(self):
+        """v6.8.8.9 s7 (A1): a profile that says it hears is proven at load with a one-second made-up clip (a tone): the clip
+        is read and a real token comes back. Off, with why, otherwise; a profile without `audio` reports it off."""
+        if not _P.get("audio"):
+            self.features["audio"] = {"enabled": False, "reason": "This profile takes no clip (scripts/local-models.json)."}
+            return
+        t0 = time.perf_counter()
+        try:
+            out = list(self.generate([{"role": "user", "content": "What do you hear? One word."}], 2, threading.Event(), _abort=False, _apc=False, audio=made_up_clip(1.0)))
+            ok = any(x["type"] == "metrics" and x.get("outputTokens", 0) >= 1 for x in out)
+            self.features["audio"] = {"enabled": ok, "probeMs": round((time.perf_counter() - t0) * 1000), "reason": "a one-second made-up clip was read" if ok else "the clip produced no token"}
+        except Exception as e:
+            self.features["audio"] = {"enabled": False, "reason": f"clip check error: {str(e)[:160]}"}
 
     def _arm_warm_abort(self, apc, event):
         if apc is not None and apc is not False and hasattr(apc, "cancel_event"):
@@ -1234,11 +1300,19 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
                 if self.path != "/generate":
                     self.send_json(404, {"error": "unknown route"}); return
                 request_id, messages, maximum, image_spec, sampling, keep, tools = validate_request(body)
+                clip = validate_audio(body.get("audio"))   # v6.8.8.9 s7 (A2): one optional clip on the current turn
                 body = None
                 if state["state"] != "ready": raise WorkerError("not-ready", "Model readiness has not been established.", 503)
                 tool_feature = (state["features"] or {}).get("tools") or {"enabled": False, "reason": "This runtime reads no tool calls."}
                 if tools and not tool_feature.get("enabled"):   # Gate B (B3): never answered as if the tools were not there
                     raise WorkerError("tools-unsupported", str(tool_feature.get("reason") or "No tool parser for this model.")[:300], 409)
+                if clip is not None:
+                    if not _P.get("audio"):   # A2: a profile without audio never takes a clip
+                        raise WorkerError("audio-unsupported", f"{_P['label']} hears no clip (scripts/local-models.json).", 409)
+                    if not ((state["features"] or {}).get("audio") or {}).get("enabled"):
+                        raise WorkerError("audio-not-ready", str(((state["features"] or {}).get("audio") or {}).get("reason") or "The clip check did not pass.")[:300], 409)
+                    if image_spec is not None:
+                        raise WorkerError("audio-invalid", "A turn takes a picture or a clip, not both.", 422)
                 prepared = None
                 if image_spec is not None:
                     if not _P["pictures"]:   # Gate A: a profile without pictures never takes one
@@ -1266,7 +1340,7 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
             try:
                 # The sampling this request actually runs with, echoed for the browser's receipt.
                 emit({"type": "started", "identity": state["identity"], "sampling": {**sampling, "maxTokens": maximum}})
-                stream = runtime.generate(messages, maximum, cancel, sampling=sampling, **({"image": prepared} if prepared is not None else {}), **({"keep": keep} if keep else {}), **({"tools": tools} if tools else {}))
+                stream = runtime.generate(messages, maximum, cancel, sampling=sampling, **({"image": prepared} if prepared is not None else {}), **({"audio": clip} if clip is not None else {}), **({"keep": keep} if keep else {}), **({"tools": tools} if tools else {}))
                 for packet in stream:
                     if packet["type"] == "phase":
                         state["phase"], state["phaseStartedAt"] = packet["phase"], time.time() * 1000
@@ -1410,6 +1484,8 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
             step = "probes"
             probe = getattr(runtime, "probe_features", None)
             if probe: probe()
+            hears = getattr(runtime, "probe_audio", None)   # v6.8.8.9 s7 (A1): the clip's proof at load
+            if hears: hears()
             supported = runtime.prime_supported() if hasattr(runtime, "prime_supported") else (hasattr(runtime, "prime"), "")
             state["prime"].update(supported=bool(supported[0]), reason=str(supported[1])[:200])
             state.update(state="ready", identity=runtime.identity, selfCheckMs=(time.perf_counter() - check) * 1000,
