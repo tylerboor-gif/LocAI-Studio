@@ -75,3 +75,17 @@ test('H5 the step is in stage hands-front, native in its name, and its title say
   assert.match(step.title, /native/i); assert.match(step.title, /no model call/);
   const stages = JSON.stringify(list.stages ?? list); assert.match(stages, /"hands-front":\s*\[[^\]]*"hands-native-notes"/);
 });
+
+// v6.8.8.9 session 7, Gate H2: the step's own work is bounded at 60 s (it was 120), and the time its question waited for him is its own number.
+test('H2 the step is bounded at 60 s and reports notesNativeTyWaitMs from the context when it has one (a number, not in the receipt otherwise)', async () => {
+  const list = JSON.parse(readFileSync(new URL('./probe-list.json', import.meta.url), 'utf8'));
+  const step = list.steps?.['hands-native-notes'] ?? Object.values(list).find(v => v && typeof v === 'object' && v['hands-native-notes'])?.['hands-native-notes'];
+  assert.equal(step.timeoutSec, 60);
+  const w = world({ answer: 'y' }); w.ctx.waitedForTyMs = () => 41234.4;
+  const r = await run(w.ctx);
+  assert.equal(r.status, 'pass'); assert.equal(r.metrics.notesNativeTyWaitMs, 41234); assert.equal(typeof r.metrics.notesNativeTyWaitMs, 'number');
+  assert.equal(sanitizeResult('hands-native-notes', r).metrics.notesNativeTyWaitMs, 41234, 'it survives the receipt\'s sanitizer');
+  assert.ok(Object.keys(r.metrics).length < 64);
+  const none = await run(world({ answer: 'y' }).ctx);
+  assert.equal('notesNativeTyWaitMs' in none.metrics, false, 'with no wait to read nothing is invented');
+});

@@ -61,8 +61,10 @@ await provesAsync({ ...C, id: 'v6889s6.0b_1.with_each_model_seated_her_parameter
       const other = FILE.profiles.find(x => x.key !== p.key)!;
       for (const k of ['temperature', 'topP', 'topK']) { const tip = q(card, `[data-tai-control="qwen.${k}"] span[title]`)!.getAttribute('title')!; assert.ok(tip.includes(`${p.label}'s profile`), `${k}: the basis names ${p.label}: ${tip}`); assert.ok(!tip.includes(other.label), 'and not the other model'); }
       const topK = q(card, '[data-tai-control="qwen.topK"]'); assert.ok(topK, 'a Top-K control, the same control as the two above it');
-      assert.equal(q(topK!, '[data-tai-control-value]')!.textContent, 'Off', 'Top-K reads Off with none set'); assert.ok(topK!.textContent!.includes('Off'), 'with the same Off switch the other sliders\' null controls have');
-      assert.equal((q(topK!, 'input[type="range"]') as HTMLInputElement).disabled, true, 'its slider waits for him to turn it on');
+      assert.equal(q(topK!, '[data-tai-control-value]')!.textContent, 'Off', 'Top-K reads Off with none set');
+      // v6.8.8.9 s7 (G5), rule 19: Top-K is one slider whose first stop is Off, no Toggle beside it (it read On beside a value reading Off)
+      assert.equal(q(topK!, '.taui-control-default'), null, 'no switch: Top-K is one control'); assert.equal(topK!.querySelectorAll('input').length, 1);
+      const range = q(topK!, 'input[type="range"]') as HTMLInputElement; assert.equal(range.disabled, false, 'its slider is never waiting on a switch'); assert.equal(Number(range.getAttribute('min')), 0, 'its first stop is one step below the smallest Top-K (1)'); assert.equal(Number(range.value), 0, 'and it rests there, Off')
       assert.equal(q(card, '[data-tai-control="qwen.temperature"] [data-tai-control-value]')!.textContent, String(p.sampling.temperature), 'temperature starts at the profile\'s own');
       assert.equal(q(card, '[data-tai-control="qwen.topP"] [data-tai-control-value]')!.textContent, String(p.sampling.topP));
       ids.push(q(card, '[data-tai-config-section="qwen"]')!.getAttribute('data-tai-config-id')!);

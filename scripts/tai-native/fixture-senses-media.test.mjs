@@ -3,6 +3,7 @@
 // found and not started (state stopped); a control play answers `done` from the player's state (behave media-not-playing: stopped).
 // Fixture twin only (no Mac, no clock, no network); the library is the stand-in's own made-up one.
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { createSensesTwins, FIXTURE_LIBRARY } from './fixture-senses.mjs';
 import { MEDIA_SCRIPT_LIMITS, MEDIA_LAUNCH_LIMITS, MEDIA_PLAY_PAGE_DEADLINE_MS, MEDIA_PLAYING_WAIT } from './media-limits.mjs';
@@ -190,4 +191,30 @@ test('M1b behave music-played-after-stop: a play that did not report started doe
   assert.equal(s.value.state, 'playing'); assert.equal(s.value.title, HIT.title);
   const plain = media('media-found-not-playing'); await run(plain, 'play', { app: 'music', what: HIT.title, kind: 'song' });
   assert.equal((await run(plain, 'state', { app: 'music' })).value.state, 'stopped', 'without the behaviour it stayed stopped');
+});
+
+// v6.8.8.9 session 7, Gate H4 (rule 22): Music takes the track and stays paused until a second play; the play is sent again once a second (every fifth
+// 0.2 s read) to the end of the wait, and the answer says how many plays were sent. Swift-only text is held equal below.
+test('H4 behave music-paused-until-second-play, Music running: played on the first ask, playSent 2; a plain play sent 1; a name not in the library is not found', async () => {
+  const m = media('music-paused-until-second-play');
+  const r = await run(m, 'play', { app: 'music', what: HIT.title, kind: 'song' });
+  assert.equal(r.ok, true); assert.equal(r.value.played, true); assert.equal(r.value.state, 'playing'); assert.equal(r.value.playSent, 2); assert.equal('launchedMs' in r.value, false);
+  assert.equal(m.played.length, 1, 'one ask of Music'); assert.equal(m.played[0].playSent, 2);
+  const plain = await run(media(), 'play', { app: 'music', what: HIT.title, kind: 'song' });
+  assert.equal(plain.value.played, true); assert.equal(plain.value.playSent, 1);
+  const miss = await run(media('music-paused-until-second-play'), 'play', { app: 'music', what: 'A Made-Up Name Not In The Library', kind: 'album' });
+  assert.equal(miss.value.played, false); assert.equal(miss.value.searched, true);
+});
+test('H4 the Swift wait sends play again every fifth read to the end of the wait, only while paused or stopped on what was asked for, and counts the plays', async () => {
+  const swift = readFileSync(new URL('./Senses/MediaModule.swift', import.meta.url), 'utf8');
+  const wait = /func playingWaitAgain[\s\S]*?\n\}\n/.exec(swift)?.[0] ?? '';
+  assert.ok(wait, 'playingWaitAgain is found');
+  assert.match(wait, /repeat \\\(max\(1, seconds \* 5\)\) times/, 'five reads a second to the end of the wait'); assert.match(wait, /delay 0\.2/); assert.equal(MEDIA_PLAYING_WAIT.everySeconds, 0.2);
+  assert.match(wait, /k mod 5 is 0 and \(player state is paused or player state is stopped\)/, 'once a second, only paused or stopped');
+  assert.match(wait, /if \\\(onWanted\) then set again to true/, 'only on what was asked for'); assert.match(wait, /set sent to sent \+ 1/);
+  assert.match(swift, /let PLAYLIST_WAIT = playingWaitAgain\(seconds: waitSeconds, onWanted: "\(name of current playlist\) is \(name of want\)"\)/);
+  assert.match(swift, /let TRACK_WAIT = playingWaitAgain\(seconds: waitSeconds, onWanted: "\(persistent ID of current track\) is \(persistent ID of want\)"\)/);
+  assert.match(swift, /& tab & cs & tab & sent"\)/, 'the track answer returns sent as its 7th field'); assert.ok(swift.includes('& same & tab & \\"\\" & tab & sent'), 'and the playlist answer too');
+  assert.match(swift, /func playOutcome\(_ parts: \[String\]\) -> \(playing: Bool, state: String, cloudStatus: String, sent: Int\)/);
+  assert.equal((swift.match(/"playSent": o\.sent/g) ?? []).length, 2, 'both answers carry playSent');
 });

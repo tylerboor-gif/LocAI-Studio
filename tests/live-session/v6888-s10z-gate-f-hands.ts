@@ -194,12 +194,14 @@ provesStatic(meta('handsPlaceCursor_runs_only_after_the_owner_input_check_and_th
 provesStatic(meta('handsTypingPlaces_skips_search_and_secure_fields_and_sensitive_subtrees_and_walks_the_browsers_web_area', 'HandsFront.swift handsTypingPlaces, handsPlaceCursor'), () => {
   const placesStart = at(front, 'func handsTypingPlaces('), places = front.slice(placesStart, at(front, '@MainActor func handsPlaceCursor', placesStart));
   assert.match(places, /handsBrowserBundles\(\)\.contains\(target\.bundleId\) \? \(handsWebArea\(window\) \?\? window\) : window/, 'SOURCE ONLY: in a browser the walk starts at the page\'s web area');
-  assert.match(places, /if subrole == "AXSecureTextField" \|\| handsSensitiveIdentity\(identity \+ " " \+ subrole\) \{ return \}/, 'SOURCE ONLY: a secure or sensitive element is left out with its whole subtree (the walk returns before its children)');
+  assert.match(places, /if subrole == "AXSecureTextField" \|\| handsSensitiveIdentity\(identity \+ " " \+ subrole\) \{ continue \}/, 'SOURCE ONLY: a secure or sensitive element is left out with its whole subtree (s7 H1, level by level: the walk continues before its children are queued)');
+  assert.ok(at(places, 'handsSensitiveIdentity(') < at(places, 'next.append(contentsOf:'), 'SOURCE ONLY: the children are queued only after the sensitive check, so a skipped element\'s subtree is never walked');
   assert.match(places, /handsTypingPlace\(role: role, subrole: subrole, identity: identity, enabled: [^\n]*insertable: insertable\)/, 'SOURCE ONLY: a place is judged by the one rule (which leaves AXSearchField out)');
   assert.ok(at(places, 'handsSensitiveIdentity(') < at(places, 'handsTypingPlaceRoles.contains'), 'SOURCE ONLY: the sensitive check comes before the role check')
-  assert.match(places, /if brokerNowMs\(\) - started >= 1_500 \{ cut = true; byTime = true; return \}/, 'SOURCE ONLY: bounded in time (v6.8.8.9 s5 H1: a cut by time is recorded as byTime)');
-  assert.match(places, /if seen >= 1_500 \{ cut = true; return \}/, 'SOURCE ONLY: bounded in elements, recorded as cut short');
-  assert.match(places, /guard depth < 24, out\.count <= handsTypingPlacesMax else \{ return \}/, 'SOURCE ONLY: bounded in depth and count');
+  assert.match(places, /if brokerNowMs\(\) - started >= 1_500 \{ cut = true; byTime = true; break walking \}/, 'SOURCE ONLY: bounded in time (v6.8.8.9 s5 H1: a cut by time is recorded as byTime)');
+  assert.match(places, /if seen >= 1_500 \{ cut = true; break walking \}/, 'SOURCE ONLY: bounded in elements, recorded as cut short');
+  assert.match(places, /while !level\.isEmpty && depth < 24/, 'SOURCE ONLY: bounded in depth (level by level)');
+  assert.match(places, /if out\.count > handsTypingPlacesMax \{ break walking \}/, 'SOURCE ONLY: bounded in count');
   assert.match(places, /kAXSelectedTextAttribute as CFString, &settable/, 'SOURCE ONLY: a place must offer Accessibility\'s insertion');
   const rules = read('scripts/tai-native/Senses/HandsRules.swift');
   assert.match(rules, /let handsTypingPlaceSubrolesLeftOut = \["AXSearchField", "AXSecureTextField"\]/, 'SOURCE ONLY: the rule leaves out the search field and the secure field');

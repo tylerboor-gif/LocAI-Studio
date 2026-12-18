@@ -22,7 +22,7 @@ class KeptFixture(base.PinFixture):
     def __init__(self, path):
         super().__init__(path)
         self.apc = object()   # the prefix cache the load probe built
-        self.features = {**base.PinFixture.features, "prefixCache": {"enabled": True, "reason": "probe passed (memory only)", "probeCachedTokens": 2048}}
+        self.features = {**self.features, "prefixCache": {"enabled": True, "reason": "probe passed (memory only)", "probeCachedTokens": 2048}}
 
     def prime_supported(self):
         if self.apc is None:

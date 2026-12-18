@@ -48,19 +48,19 @@ await provesAsync({ ...C, id: 'v6889.s6.m1.music_closed_and_slow_to_start_plays_
   const line = await runMacCommands([PLAY], m.c, 'conductor', r.deps);
   assert.equal(r.seen.length, 1, 'one ask'); assert.equal(r.twins.media.played.length, 1);
   assert.match(line, new RegExp(`Playing “${HIT.title}”`)); assert.equal(m.routes.at(-1)!.macCommand.outcome, 'done');
-  assert.deepEqual(playRecord(m.routes), { launchedMs: 2400, found: true, played: true, state: 'playing', waitSeconds: MEDIA_PLAYING_WAIT.afterLaunchSeconds });
+  assert.deepEqual(playRecord(m.routes), { launchedMs: 2400, found: true, played: true, state: 'playing', waitSeconds: MEDIA_PLAYING_WAIT.afterLaunchSeconds, sent: 1 });
   assert.ok(MEDIA_PLAYING_WAIT.afterLaunchSeconds >= 4 && MEDIA_PLAYING_WAIT.usualSeconds < 4, 'the late start is past the usual wait and inside the longer one');
 });
 await provesAsync({ ...C, id: 'v6889.s6.m1.music_already_running_waits_the_usual_time_and_its_record_says_it_started_nothing', sourceRef: 'mac/commands.ts step (play: launchedMs -1)' }, async () => {
   resetMacCommandsForTests();
   const r = rig(), m = ctx(); await runMacCommands([PLAY], m.c, 'conductor', r.deps);
-  assert.deepEqual(playRecord(m.routes), { launchedMs: -1, found: true, played: true, state: 'playing', waitSeconds: MEDIA_PLAYING_WAIT.usualSeconds });
+  assert.deepEqual(playRecord(m.routes), { launchedMs: -1, found: true, played: true, state: 'playing', waitSeconds: MEDIA_PLAYING_WAIT.usualSeconds, sent: 1 });
 });
 await provesAsync({ ...C, id: 'v6889.s6.m1.a_play_that_did_not_start_is_found_and_not_played_and_says_so_with_its_numbers_and_a_non_play_has_no_play_record', sourceRef: 'mac/commands.ts step, notStarted; behave media-found-not-playing' }, async () => {
   resetMacCommandsForTests();
   const r = rig('media-found-not-playing'), m = ctx(), line = await runMacCommands([PLAY], m.c, 'conductor', r.deps);
   assert.doesNotMatch(line, /^Playing/); assert.equal(m.routes.at(-1)!.macCommand.outcome, 'not-done');
-  assert.deepEqual(playRecord(m.routes), { launchedMs: -1, found: true, played: false, state: 'stopped', waitSeconds: MEDIA_PLAYING_WAIT.usualSeconds });
+  assert.deepEqual(playRecord(m.routes), { launchedMs: -1, found: true, played: false, state: 'stopped', waitSeconds: MEDIA_PLAYING_WAIT.usualSeconds, sent: 1 });
   resetMacCommandsForTests(); const o = ctx(), open = rig();
   await runMacCommands([{ kind: 'open_app', name: 'Music' }], o.c, 'conductor', { ...open.deps, dispatch: (async () => ({ status: 'ran', result: { value: { opened: true, app: 'Music' } } })) as never });
   assert.equal('play' in (o.routes.at(-1)!.macCommand.steps[0] as object), false);

@@ -706,6 +706,11 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6889-s6-gate-h.ts',
   // v6.8.8.9 s7 Gate V: silence is a kill only at the one bound (30 s) and a shorter one is recorded with its lengths; a launcher tick 5 s late ends nothing and is kept as loop lag; an app that exits is restarted at once; a sentence spoken to a restarted LocAI Voice is a new numbered turn and is answered; voiceSilenceOf and the last ten silences in the export
   'tests/live-session/v6889-s7-gate-v.ts',
+  // v6.8.8.9 s7 Gate H: the private cloud's and the paid brain's seats are asked again with turnTools and tried after a no-document refusal (the cure is on the route); a play that landed paused is sent again and the step says how many plays were sent
+  'tests/live-session/v6889-s7-gate-h.ts',
+  // v6.8.8.9 s7 Gate G: a refused warm read keeps its code (the turn's warmRead.code, the launcher's primeStats.codes); her pinned start is proven at its real size (a cache that holds 2,048 and not 3,500 turns the prefix cache off with both numbers, a later prime is refused prime-unsupported; one that holds it all stays on); the composer reads Loading <model> then Resting, did not load with its reason; Top-K is one slider reading Off at its first stop and each sampling control has its line
+  'tests/live-session/v6889-s7-gate-g.ts',
+  'tests/mounted-ui/v6889-s7-gate-g-ui.tsx',
   // v6.8.8.9 s6 Gate M: Music closed and slow to start plays on the first ask with the longer wait and the play's numbers on the route; closeUncertainPlay writes the player's real outcome (verified or failed with its reason, nothing when the read fails); the store's fold gives an uncertain entry its later outcome; media.state is in the one list and the stand-in obeys it
   'tests/live-session/v6889-s6-gate-m.ts',
   // v6.8.8.9 s6 Gate M mounted: a play closed after its turn shows its real outcome in Activity, not "Its check was due"

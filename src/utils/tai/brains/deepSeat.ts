@@ -355,7 +355,8 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
     catch (e) {
       if (signal.aborted || (e as Error)?.name === 'AbortError') throw e;
       context.onRoute?.({ answeredBy: 'qwen', deepTool: { called: calls.map(c => c.name.slice(0, 40)).slice(0, 4), ran: null, outcome: 'failed' } });
-      return out.trim() ? out : await seat.respond(text, { ...context, hold: undefined, onText });
+      // s7 (H3): the cure round's tools are not handed on: a seat other than the local one is asked again with none, as before.
+      return out.trim() ? out : await seat.respond(text, { ...context, ...(keepTools ? {} : { turnTools: undefined }), hold: undefined, onText });
     }
   }
 

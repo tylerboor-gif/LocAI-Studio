@@ -270,7 +270,8 @@ provesStatic({ ...C, id: 'v6889.s6.h.source.handsInsert_returns_where_it_went_in
   assert.equal(executor.split('handsValueSplice(').length - 1, 1, 'SOURCE ONLY: one call site: never a second write');
   for (const k of ['valueWrite', 'valueWriteAxCode', 'valueWriteReadBack']) assert.ok(executor.includes(`"${k}"`), `SOURCE ONLY: the numbers carry ${k}`);
   assert.match(executor, /lease\.ownerInputs == self\.observations\.ownerInputCount/, 'SOURCE ONLY: his input since the first write stops the second');
-  assert.match(front, /!handsHasDocument\(target\)/, 'SOURCE ONLY (H6): the wait for a field ends early when the window has no document');
+  assert.match(front, /if !walk\.cutShort && !walk\.hasDocument \{ ready\.role = f\.role; ready\.why = f\.why; break \}/, 'SOURCE ONLY (H6, s7 H1): the wait for a field ends early when a whole place walk met no text area and no place');
+  assert.ok(!front.includes('handsHasDocument'), 'SOURCE ONLY: the quick look is gone');
 });
 proves({ ...C, id: 'v6889.s6.h2.the_swift_no_document_line_equals_the_rules_and_never_tells_him_to_make_one', sourceRef: 'HandsFront.swift handsNotReadyLine; hands-acts.mjs handsNotReadyLine (source text)' }, () => {
   const front = readFileSync('scripts/tai-native/Senses/HandsFront.swift', 'utf8');

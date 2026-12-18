@@ -11,6 +11,7 @@
 //       What only the owner's Mac can prove: that mlx-vlm's real cache keeps or drops her start at that size.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
@@ -41,7 +42,8 @@ async function until<T>(fn: () => Promise<T> | T, test: (v: T) => boolean, label
 /* ───────────── G1: the responder's record ───────────── */
 const LIST = wordedTools(turnToolsFor(deepToolList('local'), { screen: true }), toolWordingNow('local'));
 const RULE = toolRuleFor(toolWordingNow('local'));
-const IDENTITY = { id: 'qwen-made-up', configSha256: 'a'.repeat(64), runtime: 'mlx', runtimeVersion: '0', contextTokens: 4096, fixture: false };
+const PROFILE = (JSON.parse(readFileSync('scripts/local-models.json', 'utf8')) as { profiles: Array<{ key: string; id: string; runtime: string; runtimeVersion: string; contextTokens: number }> }).profiles.find(p => p.key === 'qwen3.5-4b')!;   // rule 22: the profile file
+const IDENTITY = { id: PROFILE.id, runtime: PROFILE.runtime, runtimeVersion: PROFILE.runtimeVersion, configSha256: 'a'.repeat(64), contextTokens: PROFILE.contextTokens, fixture: false };
 type Body = Record<string, any>;
 /** A launcher whose prime answers as `prime(body)` says; a Response, or a throw for no answer. */
 function launcher(prime: (n: number) => Response) {
@@ -190,10 +192,10 @@ try {
     const again = await w.post('/prime', { messages: [{ role: 'system', content: `${START} Another start.` }], tools: TOOLS, pin: true });
     assert.equal(again.status, 200, 'a later prime is still read'); 
     // the check runs once per pinned start: asking for the same start again leaves the recorded check as it was
-    const first = JSON.stringify(h.features.prefixCache.keptCheck);
+    const first = JSON.stringify((await w.health()).features.prefixCache.keptCheck);
     await w.post('/prime', { messages: [{ role: 'system', content: START }], tools: TOOLS, pin: true });
     const second = (await w.health()).features.prefixCache.keptCheck;
-    assert.equal(second.boundaryTokens, JSON.parse(first).boundaryTokens, 'a start already checked is not asked again, nor is it replaced by another start\'s numbers');
+    assert.equal(JSON.stringify(second), first, 'a start already checked is not asked again: the recorded check is as it was');
   });
 } finally {
   for (const s of servers) { s.closeAllConnections(); await new Promise<void>(r => s.close(() => r())); }
