@@ -151,7 +151,9 @@ final class BrokerConnection: @unchecked Sendable {
     /// Flush pending writes (used before exit).
     func drain() { writeQueue.sync {} }
 
-    func startReading(onFrame: @escaping ([String: Any]) -> Void, onClose: @escaping () -> Void) {
+    /// v6.8.8.9 s6 (0.1): `onPing` runs on the reader thread itself (never the main queue), so an app whose main thread is
+    /// busy starting audio still answers the launcher's heartbeat. Every other frame goes to the main queue as before.
+    func startReading(onPing: (([String: Any]) -> Void)? = nil, onFrame: @escaping ([String: Any]) -> Void, onClose: @escaping () -> Void) {
         let fd = self.fd
         let thread = Thread {
             var pending = Data()
@@ -166,6 +168,7 @@ final class BrokerConnection: @unchecked Sendable {
                     pending.removeSubrange(pending.startIndex...nl)
                     if line.isEmpty { continue }
                     if var obj = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] {
+                        if let onPing = onPing, (obj["t"] as? String) == "ping" { onPing(obj); continue }
                         // v6.8.7.4 round 3 (K4): when the frame arrived, so a call's receipt can say how long it waited
                         // for this app's main thread before its work began.
                         obj["_arrivedMs"] = brokerNowMs()
@@ -262,13 +265,35 @@ protocol BrokerModule: AnyObject {
     func shutdown()
 }
 
-/// The app runtime: connect, handshake, dispatch, heartbeat watchdog. All state is main-queue confined.
+/// v6.8.8.9 s6 (0.1): how often the main queue writes the time it last ran (scripts/tai-native/heartbeat.mjs `MAIN_TICK_MS`;
+/// a test holds the two equal).
+let BROKER_MAIN_TICK_MS = 250
+
+/// v6.8.8.9 s6 (0.1): what the reader thread needs to answer a ping without the main thread: when the launcher last pinged,
+/// when the main queue last ran, and how many calls are in flight. Written on the main queue and the reader thread, read on
+/// both, always under the lock.
+final class BrokerLiveness: @unchecked Sendable {
+    private let lock = NSLock()
+    private var lastPingMs = brokerNowMs()
+    private var lastMainMs = brokerNowMs()
+    private var inFlightCount = 0
+    func pinged() { lock.lock(); lastPingMs = brokerNowMs(); lock.unlock() }
+    func mainRan() { lock.lock(); lastMainMs = brokerNowMs(); lock.unlock() }
+    func setInFlight(_ n: Int) { lock.lock(); inFlightCount = n; lock.unlock() }
+    func sinceLastPingMs() -> Double { lock.lock(); defer { lock.unlock() }; return brokerNowMs() - lastPingMs }
+    /// How long since the main queue last ran, in ms (0 or more).
+    func mainLagMs() -> Int { lock.lock(); defer { lock.unlock() }; return max(0, Int(brokerNowMs() - lastMainMs)) }
+    func inFlight() -> Int { lock.lock(); defer { lock.unlock() }; return inFlightCount }
+}
+
+/// The app runtime: connect, handshake, dispatch, heartbeat watchdog. Call state is main-queue confined; the heartbeat's
+/// answer (BrokerLiveness) is not.
 final class BrokerRuntime: @unchecked Sendable {
     let app: String
     let modules: [BrokerModule]
     private(set) var connection: BrokerConnection?
-    private var calls: [String: BrokerCall] = [:]
-    private var lastPing = brokerNowMs()
+    private var calls: [String: BrokerCall] = [:] { didSet { liveness.setInFlight(calls.count) } }
+    let liveness = BrokerLiveness()
     private var welcomed = false
     static let maxInFlight = 32
 
@@ -299,29 +324,45 @@ final class BrokerRuntime: @unchecked Sendable {
         conn.send(["t": "hello", "protocol": BROKER_PROTOCOL, "app": app, "token": token, "pid": Int(getpid()),
                    "build": ["id": BROKER_BUILD_ID, "bundle": Bundle.main.bundleIdentifier ?? "unbundled"],
                    "os": ["version": brokerOSVersion(), "build": brokerOSBuild()]])
-        conn.startReading(onFrame: { [self] in handle($0) }, onClose: { [self] in terminate("launcher-closed") })
+        /* v6.8.8.9 s6 (0.1). Cause (Ty's conversation of 12-18: LocAI Voice ended as `heartbeat` 3.5 s after he began to speak):
+           the ping was answered on the main queue, and LocAI Voice's main thread is busy for seconds starting audio, so a busy
+           app was read as a dead one. The ping is answered here, on the reader thread, and its pong carries how long since the
+           main queue last ran (`mainLagMs`); the launcher ends an app whose main thread has not run for MAIN_STUCK_MS as
+           `stuck` (scripts/tai-native/heartbeat.mjs). Only the ping before `welcome` is ignored, as before. */
+        conn.startReading(onPing: { [weak self, weak conn] f in
+            guard let self = self, let conn = conn else { return }
+            self.liveness.pinged()
+            conn.send(["t": "pong", "seq": f["seq"] ?? 0, "inFlight": self.liveness.inFlight(), "mainLagMs": self.liveness.mainLagMs()])
+        }, onFrame: { [self] in handle($0) }, onClose: { [self] in terminate("launcher-closed") })
+        // 0.1: the main queue writes the time it last ran, for the pong's lag.
+        let tick = DispatchSource.makeTimerSource(queue: .main)
+        tick.schedule(deadline: .now(), repeating: .milliseconds(BROKER_MAIN_TICK_MS))
+        tick.setEventHandler { [liveness = self.liveness] in liveness.mainRan() }
+        tick.resume()
+        mainTick = tick
         // Orphan protection: the launcher pings every second; silence for 10 s means it is gone.
         let timer = DispatchSource.makeTimerSource(queue: .main)
         timer.schedule(deadline: .now() + 2, repeating: 2)
         timer.setEventHandler { [self] in
-            if brokerNowMs() - lastPing > 10_000 { terminate("heartbeat-lost") }
+            if liveness.sinceLastPingMs() > 10_000 { terminate("heartbeat-lost") }
             for call in Array(calls.values) where call.deadlineMs > 0 && brokerNowMs() > call.deadlineMs { call.cancel(reason: "deadline") }
         }
         timer.resume()
         heartbeat = timer
     }
     private var heartbeat: DispatchSourceTimer?
+    private var mainTick: DispatchSourceTimer?
 
     private func handle(_ f: [String: Any]) {
         switch f["t"] as? String ?? "" {
         case "welcome":
             guard (f["protocol"] as? String) == BROKER_PROTOCOL else { terminate("version-mismatch"); return }
             welcomed = true
-            lastPing = brokerNowMs()
+            liveness.pinged()
             connection?.send(capabilitiesFrame())
-        case "ping":
-            lastPing = brokerNowMs()
-            connection?.send(["t": "pong", "seq": f["seq"] ?? 0, "inFlight": calls.count])
+        case "ping":   // 0.1: answered on the reader thread (above); kept for a connection read without `onPing`
+            liveness.pinged()
+            connection?.send(["t": "pong", "seq": f["seq"] ?? 0, "inFlight": calls.count, "mainLagMs": liveness.mainLagMs()])
         case "capabilities":
             connection?.send(capabilitiesFrame())
         case "invoke":

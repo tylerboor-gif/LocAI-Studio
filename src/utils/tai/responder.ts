@@ -174,6 +174,8 @@ export interface TaiResponder {
   readonly model?: { requested: string; resolved: string | null };
   availability?(): Promise<{ available: boolean; reason?: string; state?: TaiReadiness }>;
   prepare?(signal: AbortSignal): Promise<void>;
+  /** v6.8.8.9 s6 (0.6): a local model's last launch as this responder saw it (its profile and the launcher's room reading). */
+  localStart?(): { profile: string; room: Record<string, unknown> | null; note: string | null } | null;
   /** v6.8.8.9 s5 (0.1e): load a local model and read its stable start before any conversation (the worker stays loaded). */
   warmStart?(signal: AbortSignal): Promise<string>;
   close?(): Promise<void>;

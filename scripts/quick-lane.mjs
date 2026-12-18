@@ -62,6 +62,9 @@ export const slowestRows = (rows, n = 20) => rows.filter(r => Number.isFinite(r.
 /** Files that cannot share the machine, each with its reason. They run alone, after the parallel shards. */
 export const SERIAL_TESTS = Object.freeze({
   'tests/hub-execution/v6821-contained-profile.ts': 'stages and builds the whole source tree with a 3 GiB heap',
+  /* v6.8.8.9 s6 (0.7): run 50223756506 named it `besideOthers` (failed beside the other lane processes, passed alone). Its
+     claim is a wall-clock one: a live turn is answered within 250 ms while background work waits, measured on this machine. */
+  'tests/live-session/v6865-live-beats-background.ts': 'times a live turn against a 250 ms wall-clock bound, which other lane processes on the same cores can push past',
 });
 /** Why a file must run alone, or null. Swift tests compile a Swift program (swiftc uses every core). */
 export const serialReason = (file, requiresSwift = () => false) => SERIAL_TESTS[file] ?? (requiresSwift(file) ? 'builds Swift (swiftc uses every core)' : null);

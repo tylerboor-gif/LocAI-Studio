@@ -201,6 +201,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   const lookBrain = (): LookBrain => !pcc ? 'qwen' : identity && pccTakesPictures && opts.pictureToCloud?.() === true ? 'pcc' : 'apple';
   const now = opts.now ?? (() => Date.now());
   let identity: Identity | null = null, prepared = false;
+  let lastLaunch: { profile: string; room: Record<string, unknown> | null; note: string | null } | null = null;   // s6 (0.6)
   let previousRequest: Promise<void> = Promise.resolve();
   /** v6.8.6.3: the request still in flight (if any). A new turn names it as `supersedes`, so the launcher replaces it cleanly. */
   let inFlight: string | null = null;
@@ -351,16 +352,18 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       claimLocalWorker();   // A1: a conversation holds the worker now (a kept worker is no longer LocAI's to stop on its own)
       const seat = seatedLocalModel();
       const r = await call('launch', { profile: seat.key }, signal);   // v6.8.8.9 s4 (G2): his choice picks the profile
-      /* v6.8.8.9 s5 (0.1b, 0.2): a refused or failed start says the model, the step and the reason (the launcher's record of
-         it); a start that needed room says the numbers. The line stays under her choice in the selector until she starts. */
-      const failWith = (f: LocalFailedStart) => { const line = localFailureLine(f); noteLocalStart(seat.key, { line, failed: true }); return Object.assign(new Error(line), { code: f.code === 'no-room' ? 'LOCAL_NO_ROOM' : 'LOCAL_START_FAILED', localStart: { profile: f.profile, code: f.code, step: f.step, message: f.message.slice(0, 300), ...(f.secondsIn != null ? { secondsIn: f.secondsIn } : {}), lines: (f.lines ?? []).slice(-20) } }); };
+      /* v6.8.8.9 s5 (0.2): a failed start says the model, the step and the reason (the launcher's record of it). The line stays
+         under her choice in the selector until she starts. s6 (0.6): a launch is never refused for room; when macOS's pressure
+         is warning or critical at the launch, the launcher's note is shown (a note, not a failure). */
+      const failWith = (f: LocalFailedStart) => { const line = localFailureLine(f); noteLocalStart(seat.key, { line, failed: true }); return Object.assign(new Error(line), { code: 'LOCAL_START_FAILED', localStart: { profile: f.profile, code: f.code, step: f.step, message: f.message.slice(0, 300), ...(f.secondsIn != null ? { secondsIn: f.secondsIn } : {}), lines: (f.lines ?? []).slice(-20) } }); };
       if (!r.ok) {
         const body = await r.json().catch(() => ({})) as { error?: string; code?: string; room?: Record<string, unknown> };
         const known = failedStartOf(await status(signal).catch(() => null), seat.key);
-        throw failWith(known ?? { profile: seat.key, label: seat.label, code: String(body.code ?? `http-${r.status}`), step: body.code === 'no-room' ? 'room' : body.code === 'missing' ? 'check' : 'start', message: body.error ?? `The launch was refused (HTTP ${r.status}).` });
+        throw failWith(known ?? { profile: seat.key, label: seat.label, code: String(body.code ?? `http-${r.status}`), step: body.code === 'missing' ? 'check' : 'start', message: body.error ?? `The launch was refused (HTTP ${r.status}).` });
       }
-      const launched = await Promise.resolve().then(() => r.json()).catch(() => ({})) as { roomLine?: string };
-      noteLocalStart(seat.key, typeof launched.roomLine === 'string' ? { line: launched.roomLine, failed: false } : null);
+      const launched = await Promise.resolve().then(() => r.json()).catch(() => ({})) as { roomNote?: string; room?: Record<string, unknown> };
+      noteLocalStart(seat.key, typeof launched.roomNote === 'string' ? { line: launched.roomNote, failed: false } : null);
+      lastLaunch = { profile: seat.key, room: launched.room && typeof launched.room === 'object' ? launched.room : null, note: typeof launched.roomNote === 'string' ? launched.roomNote : null };
       prepared = true;
       const end = now() + (opts.readyTimeoutMs ?? 120_000);
       while (!signal.aborted && now() < end) {
@@ -387,6 +390,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     },
     /** v6.8.8.9 s5 (0.1e): at LocAI's start, before he speaks: load the seated local model and read its stable start, then
      *  leave the worker loaded for the first conversation (close keeps it while she holds the seat). The warm read's state. */
+    localStart: () => lastLaunch,
     async warmStart(signal: AbortSignal): Promise<string> {
       if (pcc) return 'not-local';
       await this.prepare!(signal);

@@ -9,7 +9,8 @@
 //
 // --behave (tests only): old-protocol · bad-token · no-pong · huge-frame-on-echo · exit-after-hello · slow-hello ·
 //   apple-off (Apple Intelligence turned off) · apple-slow (Apple model streams slowly) · no-camera · calendar-denied ·
-//   screen-denied (M6 senses, fixture-senses.mjs)
+//   screen-denied (M6 senses, fixture-senses.mjs) · main-busy-6s · main-stuck (v6.8.8.9 s6: the main thread held after the first
+//   invoke; pings are still answered with its lag)
 import { addressedToTai, recognitionLed, MAX_YIELD_MS as DEFAULT_MAX_YIELD_MS } from './interruption-words.mjs';
 import { connect } from 'node:net';
 import { readFileSync, rmSync, statSync } from 'node:fs';
@@ -18,6 +19,7 @@ import { createSensesTwins, obeysLedger } from './fixture-senses.mjs';
 import { APPLE_TOOL_LIMITS, appleToolDeclsProblem, appleToolCallProblem } from './apple-tool-limits.mjs';
 import { decideSchemaProblem } from './apple-decide-kinds.mjs';
 import { VOICE_TUNING_DEFAULTS, VOICE_TUNING_PARAMETERS, validateVoiceTuning } from './voice-tuning.mjs';
+import { MAIN_TICK_MS } from './heartbeat.mjs';   // v6.8.8.9 s6 (0.1, 0.2): the one tick the Swift apps use
 
 const argv = process.argv.slice(2);
 const arg = (k) => { const i = argv.indexOf(`--${k}`); return i === -1 ? null : argv[i + 1]; };
@@ -654,6 +656,14 @@ export const FIXTURE_MODULES = { ...(browser ? { browser: [system, browser] } : 
 const modules = FIXTURE_MODULES[app] ?? [system];
 
 let welcomed = false, pending = '';
+/* v6.8.8.9 s6 (0.1, 0.2): as BrokerCore.swift, the ping is answered on its own (here, at once, beside the "main thread"), and
+   the pong carries `mainLagMs`: how long since the main thread last ran. The stand-in's main thread is the work its modules
+   do: --behave main-busy-6s (tests only) holds it for 6 s after the first invoke, main-stuck holds it until the app is ended.
+   A held main thread runs no invoke (each waits, as on the Mac), and its lag grows; pings are still answered. */
+let mainLastRan = now(), mainHeldUntil = 0;
+const mainHeld = () => now() < mainHeldUntil;
+setInterval(() => { if (!mainHeld()) mainLastRan = now(); }, MAIN_TICK_MS).unref();
+const holdMain = (ms) => { mainHeldUntil = Math.max(mainHeldUntil, now() + ms); };
 function exitSoon(reason) { for (const c of [...calls.values()]) c.cancel('shutdown'); for (const m of modules) m.shutdown(); process.stderr.write(`exiting: ${reason}\n`); setTimeout(() => process.exit(0), 20); }
 sock.on('connect', () => {
   const token = behave.has('bad-token') ? 'not-the-token' : readFileSync(tokenFile, 'utf8').trim();
@@ -670,9 +680,12 @@ sock.on('data', (d) => {
       if (f.protocol !== PROTOCOL) return exitSoon('version-mismatch');
       welcomed = true; send({ t: 'capabilities', app, modules: modules.map(m => m.manifest()) });
       if (behave.has('exit-after-hello')) setTimeout(() => process.exit(1), 30);
-    } else if (f.t === 'ping') { if (!behave.has('no-pong')) send({ t: 'pong', seq: f.seq ?? 0, inFlight: calls.size }); }
+    } else if (f.t === 'ping') { if (!behave.has('no-pong')) send({ t: 'pong', seq: f.seq ?? 0, inFlight: calls.size, mainLagMs: Math.max(0, now() - mainLastRan) }); }
     else if (f.t === 'capabilities') send({ t: 'capabilities', app, modules: modules.map(m => m.manifest()) });
     else if (f.t === 'invoke' && welcomed) {
+      if (behave.has('main-busy-6s') && !mainHeldUntil) holdMain(6000);
+      if (behave.has('main-stuck') && !mainHeldUntil) holdMain(24 * 3600_000);
+      if (mainHeld()) { const frame = f; const t = setInterval(() => { if (mainHeld()) return; clearInterval(t); sock.emit('data', Buffer.from(JSON.stringify(frame) + '\n')); }, 25); continue; }   // waits for the main thread, as a Swift invoke does
       const call = makeCall(f);
       if (calls.has(call.id)) { call.fail('duplicate-id', 'A call with this id is already running.', 'invalid'); continue; }
       if (calls.size >= 32) { call.fail('busy', 'Too many calls in flight.', 'refused'); continue; }

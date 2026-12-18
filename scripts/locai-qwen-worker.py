@@ -79,9 +79,9 @@ THINKING = bool(_P["thinking"])
 def prefix_cache_ceiling(profile, env=os.environ):
     """v6.8.8.9 s5 (0.6): the prefix cache's ceiling in GiB, the unit mlx-vlm 0.7.8 reads `memory_max_gb` in (it multiplies by
     2^30, and `_make_room` evicts oldest-first, the kept stable start last, to stay under it). From the profile
-    (`prefixCacheMaxGiB`), or the launcher's lowered ceiling when room is short (LOCAI_PREFIX_CACHE_MAX_GIB), 0.25 to 4."""
+    (`prefixCacheMaxGiB`), 0.25 to 4. v6.8.8.9 s6 (0.6): never lowered on a memory reading (the launcher's override is gone)."""
     try:
-        v = float(env.get("LOCAI_PREFIX_CACHE_MAX_GIB") or (profile or {}).get("prefixCacheMaxGiB") or 1.0)
+        v = float((profile or {}).get("prefixCacheMaxGiB") or 1.0)
     except (TypeError, ValueError):
         v = 1.0
     return min(4.0, max(0.25, v))

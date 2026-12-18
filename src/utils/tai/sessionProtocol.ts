@@ -698,10 +698,12 @@ export interface TaiPrivacyV1 {
 export interface TaiSessionErrorV1 { reason: string; retryable: boolean; at: number; hint?: string; /** v6.8.8.9 s4 (0.2): a code for what failed, where the adapter gave one (e.g. VOICE_SLOW_START) */ code?: string;
   /** v6.8.8.9 s5 (0.1): how LocAI Voice ended, when it ended the start */ exit?: TaiVoiceExit;
   /** v6.8.8.9 s5 (0.2): a local model's failed start (the launcher's record: code, step, seconds in, its last lines) */ localStart?: { profile: string; code: string; step: string; message: string; secondsIn?: number; lines?: string[] } }
-/** v6.8.8.9 s5 (0.1): how LocAI Voice ended, from the launcher (codes and numbers only). `memory`: macOS ended it (a
- *  JetsamEvent named it, or no crash report while memory was low); `crash`: a crash report newer than its launch;
- *  `heartbeat`: LocAI ended it after it stopped answering; `locai`: LocAI stopped it; `unknown`. */
-export type TaiVoiceExit = { cause: 'memory' | 'crash' | 'heartbeat' | 'locai' | 'unknown'; code: number | null; signal: number | null; availableMb: number; pressure: string; memoryLow: boolean; jetsam?: boolean; uptimeMs?: number };
+/** v6.8.8.9 s5 (0.1), s6 (0.2, 0.6): how LocAI Voice ended, from the launcher (codes and numbers only). `memory`: a
+ *  JetsamEvent report names it (macOS ended it for memory); `crash`: a crash report newer than its launch; `heartbeat`: no
+ *  answer at all (its process or socket was gone); `stuck`: its main thread had not run for the stuck bound; `locai`: LocAI
+ *  stopped it; `unknown` (with `memoryLow` when macOS's pressure was not normal). */
+export type TaiVoiceExit = { cause: 'memory' | 'crash' | 'heartbeat' | 'stuck' | 'locai' | 'unknown'; code: number | null; signal: number | null; availableMb: number; pressure: string; memoryLow: boolean; jetsam?: boolean; uptimeMs?: number;
+  /** v6.8.8.9 s6 (0.2): `stuck`: LocAI ended it because its main thread had not run for this long (ms) */ mainLagMs?: number };
 /** v6.8.8.9 s5 (0.1c): LocAI Voice ended mid-conversation. The conversation stays open; it is started again once. */
 export type TaiVoiceLost = { at: number; line: string; exit: TaiVoiceExit | null; restart: 'starting' | 'ready' | 'failed' };
 
@@ -726,6 +728,9 @@ export interface TaiSessionV1 {
   voiceStart?: TaiVoiceStart;
   /** v6.8.8.9 s5 (0.1c): LocAI Voice ended during this conversation, said why, and was started again once. */
   voiceLost?: TaiVoiceLost;
+  /** v6.8.8.9 s6 (0.6): the local model's launch for this conversation: its profile and the launcher's room reading
+   *  (available MB, macOS's pressure, her need; codes and numbers only), and the note shown when memory was tight. */
+  localStart?: { profile: string; room: Record<string, unknown> | null; note: string | null };
   microphoneStartedAt?: number;
   playbackResponseId?: string | null;
   /** Local preference provenance only; raw owner text is never in session/telemetry. */
@@ -780,6 +785,8 @@ export type TaiSessionEvent =
   | { type:'voice.warming'; epoch:number; at:number; warming:boolean; held?: string }
   /** v6.8.8.9 s5 (0.1c) */
   | { type: 'voice.lost'; epoch: number; at: number; line: string; exit: TaiVoiceExit | null; restart: 'starting' | 'ready' | 'failed' }
+  /** v6.8.8.9 s6 (0.6) */
+  | { type: 'local.start'; epoch: number; at: number; profile: string; room: Record<string, unknown> | null; note: string | null }
   | { type: 'response.speech-playback'; epoch: number; at: number; responseId: string; playback: TaiSpeechPlayback }
   | { type: 'mic.started'; epoch: number; at: number }
   /** v6.8.8.6 session 5B R1: `idle` LocAI Voice ended listening after the quiet stretch (`idleSec`), not on a clock from the start. */
@@ -877,6 +884,8 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
     case 'voice.resolved':
       if(e.requestedId!==s.voice.id)return s;
       return {...s,voice:{...s.voice,resolvedId:e.resolvedId,label:e.label}};
+    case 'local.start':   // s6 (0.6): the room reading, kept for the export
+      return { ...s, localStart: { profile: e.profile.slice(0, 60), room: e.room, note: e.note ? e.note.slice(0, 300) : null } };
     case 'voice.lost':   // 0.1c: the microphone is down until LocAI Voice is back; nothing else ends
       return { ...s, voiceLost: { at: e.at, line: e.line.slice(0, 200), exit: e.exit, restart: e.restart }, ...(e.restart === 'ready' ? {} : { captureActive: false, state: s.state === 'listening' || s.state === 'transcribing' ? 'idle' : s.state }) };
     case 'voice.warming':

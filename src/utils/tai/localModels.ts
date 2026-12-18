@@ -7,7 +7,7 @@ import localModels from '../../../scripts/local-models.json';
 export type LocalModelProfile = {
   key: string; id: string; label: string; /** v6.8.8.9 s5 (0.3): the short name the seat shows and says ("Qwen", "Gemma") */ name?: string; modelFolder: string; python: string; runtime: string; runtimeVersion: string;
   config: Record<string, string | number | boolean>; contextTokens: number | null; maxOutputTokens: number | null; thinking: boolean;
-  pictures: boolean; memoryGb: number | null; /** v6.8.8.9 s5 (0.6): the prefix cache's ceiling in GiB (mlx-vlm's unit) and the lowered one when room is short. */ prefixCacheMaxGiB?: number; prefixCacheTightGiB?: number; sampling: { temperature: number; topP: number }; toolParser: string;
+  pictures: boolean; memoryGb: number | null; /** v6.8.8.9 s5 (0.6): the prefix cache's ceiling in GiB (mlx-vlm's unit). */ prefixCacheMaxGiB?: number; sampling: { temperature: number; topP: number }; toolParser: string;
   /** v6.8.8.9 s4 (G1): null where the model's own config does not state it (the worker reads the context from config.json
    *  within LocAI's ceiling; the output limit is the ceiling). */
   /** v6.8.8.9 s4 (S3): the local model's accent in the selector and the side rail (brainAccent.ts). */ tint: string;
@@ -71,10 +71,9 @@ export function profileOfIdentity(value: unknown, profiles: readonly LocalModelP
    The launcher now keeps the last failed start per profile; this is its one line, used by the conversation, the Deep brain
    selector (under that model's choice, until she next starts), the Diagnostics card and the export. Pure. */
 export type LocalFailedStart = { profile: string; label?: string; code: string; step: string; message: string; secondsIn?: number; at?: number; lines?: string[]; room?: Record<string, unknown> };
-const STEP_WORDS: Record<string, string> = { check: 'checking her files', room: 'checking room in memory', start: 'starting her process', load: 'loading', 'self-check': 'her first check', probes: 'checking what she supports' };
+const STEP_WORDS: Record<string, string> = { check: 'checking her files', start: 'starting her process', load: 'loading', 'self-check': 'her first check', probes: 'checking what she supports' };
 export function localFailureLine(f: Pick<LocalFailedStart, 'profile' | 'label' | 'step' | 'message' | 'secondsIn' | 'code'>): string {
   const label = f.label || localModelOf(f.profile)?.label || f.profile || 'The local model';
-  if (f.code === 'no-room') return f.message;   // the launcher's line already names the numbers and what would make room
   const when = `${STEP_WORDS[f.step] ?? f.step}${Number.isFinite(f.secondsIn) && (f.secondsIn as number) > 0 ? `, ${f.secondsIn} s in` : ''}`;
   return `${label} did not start (${when}): ${String(f.message ?? '').replace(/\s+/g, ' ').trim().slice(0, 220) || 'no reason was given'}`;
 }

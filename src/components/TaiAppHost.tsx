@@ -103,7 +103,7 @@ import { testLabObserver } from '../utils/tai/testLabBridge';
 import { createTaiTelemetry } from '../utils/tai/telemetry/session';
 import { createTypedRouter } from '../utils/tai/router/router';
 import { ensureVoiceWarm } from '../utils/tai/voiceReadiness';
-import { runWarmWalk, warmWalkDone, warmWalkState, warmWalkRevision, subscribeWarmWalk, warmingLine } from '../utils/tai/warmWalk';   // v6.8.8.9 s5 (0.1e)
+import { runWarmWalk, warmWalkDone, warmWalkState, warmWalkRevision, subscribeWarmWalk, warmingLine, warmSeatedModel } from '../utils/tai/warmWalk';   // v6.8.8.9 s5 (0.1e)
 import { nativeEnsure } from '../utils/tai/nativeClient';
 import { seatedLocalModel } from '../utils/tai/localModels';
 import { loadVoicePrefs, saveVoicePrefs, loadTaiTransportPreference, saveTaiTransportPreference, FIXTURE_TRANSPORTS, fixtureTransportsEnabled, setFixtureTransports, subscribeFixtureTransports, type VoicePrefs } from '../utils/tai/voicePrefs';
@@ -706,13 +706,24 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     return () => { clearTimeout(t); ac.abort(); };
   }, [controller]);   // eslint-disable-line react-hooks/exhaustive-deps
   useSyncExternalStore(subscribeWarmWalk, warmWalkRevision, warmWalkRevision);
-  const warmLine = warmingLine(warmWalkState());
+  const warmNow = warmWalkState();
+  /* v6.8.8.9 s6 (0.3): a part that failed says why in the composer until a conversation starts (then the conversation says it). */
+  const warmLine = warmNow.done && !ENDED.includes(session.state) ? null : warmingLine(warmNow);
   // v6.8.6.5 close: keep-ready follows the chosen option and voice; a change prepares the new one (the first run is the delayed start).
   // Keep-ready follows the option the owner actually talks through: the composer's (a live session's own, else the chosen one),
   // and the voice that option resolves to, which may only be known once Pocket's roster arrives (that also kicks a prepare).
   const composerLive = !ENDED.includes(session.state) && session.mode !== 'text';
   useSyncExternalStore(subscribeDeepBrain, deepBrainRevision);   // v6.8.8.2 U5
   const deepBrainNow = loadDeepBrain();
+  /* v6.8.8.9 s6 (0.5): he chose another local model in the side rail after LocAI's start: it is loaded (the launcher stops the
+     first and waits for it to be gone), its stable start read, and the composer says "Getting ready: <model>" until it is. */
+  const seatKeyNow = deepBrainNow === 'qwen' ? seatedLocalModel().key : null;
+  useEffect(() => {
+    if (!seatKeyNow || warmWalkState().startedAt == null) return;   // LocAI's own start walk loads the first
+    const p = seatedLocalModel(), loaded = warmWalkState();
+    if (loaded.modelLabel === p.label && (loaded.parts.model === 'ready' || loaded.parts.model === 'warming')) return;
+    void warmSeatedModel({ key: p.key, label: p.label }, (signal) => controller.warmLocalSeat(signal));
+  }, [seatKeyNow, controller]);
   const composerMode = composerLive ? session.mode : preferredMode;
   const keepReadyMode = composerMode;
   const keepReadyVoice = effectiveVoiceFor(keepReadyMode);

@@ -17,20 +17,23 @@ import type { TaiSessionEvent, TaiSessionV1, TaiVoiceExit } from './sessionProto
 const gbFree = (mb: number) => `${(Math.max(0, mb) / 1024).toFixed(1)} GB free`;
 export function voiceExitLine(x: TaiVoiceExit | null | undefined): string {
   if (!x) return 'LocAI Voice stopped unexpectedly (code unknown)';
-  const low = x.availableMb >= 0 ? `memory was low: ${gbFree(x.availableMb)}` : 'memory was low';
-  if (x.cause === 'memory') return `LocAI Voice was stopped by macOS (${low})`;
-  if (x.cause === 'heartbeat') return `LocAI Voice stopped answering, so LocAI ended it${x.memoryLow ? ` (${low})` : ''}`;
+  /* v6.8.8.9 s6 (0.6): the pressure is said as macOS read it, never as a cause; `memory` only when macOS's own report names
+     LocAI Voice. */
+  const tight = x.memoryLow ? ` (memory pressure was ${x.pressure}${x.availableMb >= 0 ? `, ${gbFree(x.availableMb)}` : ''})` : '';
+  if (x.cause === 'memory') return `LocAI Voice was stopped by macOS for memory${x.availableMb >= 0 ? ` (${gbFree(x.availableMb)})` : ''}`;
+  if (x.cause === 'stuck') return `LocAI Voice was busy for ${x.mainLagMs != null ? `${Math.round(x.mainLagMs / 1000)} s` : 'too long'} without a break, so LocAI ended it${tight}`;
+  if (x.cause === 'heartbeat') return `LocAI Voice stopped answering, so LocAI ended it${tight}`;
   if (x.cause === 'locai') return 'LocAI Voice was stopped by LocAI';
   const code = x.code ?? x.signal;
-  return `LocAI Voice stopped unexpectedly (code ${code ?? 'unknown'})`;
+  return `LocAI Voice stopped unexpectedly (code ${code ?? 'unknown'})${tight}`;
 }
 /** A launcher event's exit, checked field by field (anything else is null). */
 export function voiceExitOf(v: unknown): TaiVoiceExit | null {
   if (!v || typeof v !== 'object') return null;
   const o = v as Record<string, unknown>, int = (n: unknown) => (Number.isInteger(n) ? n as number : null);
-  const cause = (['memory', 'crash', 'heartbeat', 'locai', 'unknown'] as const).find(c => c === o.cause) ?? 'unknown';
+  const cause = (['memory', 'crash', 'heartbeat', 'stuck', 'locai', 'unknown'] as const).find(c => c === o.cause) ?? 'unknown';
   return { cause, code: int(o.code), signal: int(o.signal), availableMb: Number.isFinite(o.availableMb) ? Math.round(o.availableMb as number) : -1, pressure: typeof o.pressure === 'string' ? o.pressure.slice(0, 20) : 'unknown', memoryLow: o.memoryLow === true,
-    ...(o.jetsam === true ? { jetsam: true } : {}), ...(Number.isFinite(o.uptimeMs) ? { uptimeMs: Math.round(o.uptimeMs as number) } : {}) };
+    ...(o.jetsam === true ? { jetsam: true } : {}), ...(Number.isFinite(o.uptimeMs) ? { uptimeMs: Math.round(o.uptimeMs as number) } : {}), ...(Number.isFinite(o.mainLagMs) ? { mainLagMs: Math.round(o.mainLagMs as number) } : {}) };
 }
 const exitEvidence = (x: TaiVoiceExit | null | undefined) => x ? { exitCause: x.cause, exitCode: x.code, exitSignal: x.signal, availableMb: x.availableMb, pressure: x.pressure, memoryLow: x.memoryLow, jetsam: x.jetsam === true } : {};
 

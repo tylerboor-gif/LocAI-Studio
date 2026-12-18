@@ -40,7 +40,6 @@ import { createDocService } from './locai-doc-service.mjs';   // v6.8.8.9 s3 (Ga
 import { endOfToday } from './tai-native/consent.mjs';
 import { bundlePath, APPS } from './tai-native/build.mjs';
 import { exitCauseOf, jetsamSince } from './tai-native/exit-record.mjs';   // v6.8.8.9 s5 (0.1)
-import { STAY_UP_FLOOR_GB } from './locai-qwen-service.mjs';
 const osSignals = osConstants.signals;
 import { createTelemetryStore, telemetryDirFor } from './tai-store/telemetry.mjs';
 import { createEvalsService } from './tai-native/evals.mjs';
@@ -433,6 +432,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const srcDir = join(selfRoot, 'scripts', 'tai-speech');
   const stampFile = `${binary}.source-sha256`;
   let helper = null, lastError = '', subscriber = null, lastMint = 0, building = null;
+  const stoppedByLocAI = new WeakSet();   // v6.8.8.9 s6 (0.7): legacy helpers LocAI asked to stop
   const buildLog = [];
 
   /* v6.8.3 — build once, reuse forever: the cached binary is valid while its source stamp matches. */
@@ -548,7 +548,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       void (async () => {
         const memory = await memoryNow().catch(() => null);
         const jetsam = platform === 'darwin' && exit?.launchedAt ? jetsamSince(APPS.voice.exe, exit.launchedAt) : null;
-        const cause = exitCauseOf({ lastExit: exit, jetsam, memory, floorMb: Math.round(STAY_UP_FLOOR_GB * 1024) });
+        const cause = exitCauseOf({ lastExit: exit, jetsam, memory });
         lastVoiceExit = { at, ...cause };
         deliver({ type: 'helperExited', code: cause.code, signal: cause.signal, reason: brokerError, at, exit: lastVoiceExit });
       })();
@@ -1136,9 +1136,16 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       helper = null;
       if (code !== 0) { lastError = `Speech helper exited (${signal ?? code})`; faults.push({ at: now(), kind: 'helper-exit', code: signal ?? code, message: lastError }); if (faults.length > 12) faults.shift(); }
       const at = now();   // v6.8.8.9 s5 (0.1): the legacy helper is the launcher's child, so its code and signal are known
+      /* v6.8.8.9 s6 (0.7). Cause (CI runs 50216687923 and 50223756506: three spoken tests never reached "listening" or their
+         first answer): session 5 made this event wait for a memory reading, so the exit of a helper LocAI had just stopped
+         reached the NEXT conversation's subscriber while that conversation was starting, and its start failed as "LocAI Voice
+         exited". An exit LocAI asked for (stop) is LocAI's own (`byLocAI`), and an exit is delivered only while no newer
+         helper has been started since: it belongs to the helper that ended, never to the one after it. */
+      const byLocAI = stoppedByLocAI.has(mine); stoppedByLocAI.delete(mine);
       void memoryNow().catch(() => null).then((memory) => {
-        const c = exitCauseOf({ lastExit: { exitCodeKnown: Number.isInteger(code), exitCode: code ?? -1, exitSignal: signal ? osSignals[signal] ?? 0 : 0, crashReportNewer: signal ? signal !== 'SIGKILL' : code !== 0, uptimeMs: -1 }, jetsam: null, memory, floorMb: Math.round(STAY_UP_FLOOR_GB * 1024) });
+        const c = exitCauseOf({ lastExit: { exitCodeKnown: Number.isInteger(code), exitCode: code ?? -1, exitSignal: signal ? osSignals[signal] ?? 0 : 0, crashReportNewer: byLocAI ? false : signal ? signal !== 'SIGKILL' : code !== 0, uptimeMs: -1, byLocAI }, jetsam: null, memory });
         lastVoiceExit = { at, ...c };
+        if (helper && helper !== mine) return;   // a newer helper is running: this exit is not its subscriber's
         deliver({ type: 'helperExited', code, signal, at, exit: lastVoiceExit });
       });
     });
@@ -1188,6 +1195,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (voicePath === 'broker') return broker.stop();
     const mine = helper;
     if (!mine) return { code: 200, body: { ok: true, stopped: false, note: 'No LocAI-started speech helper is running.' } };
+    stoppedByLocAI.add(mine);   // s6 (0.7): its exit is LocAI's own stop, never a lost voice
     safeWrite(mine.stdin, JSON.stringify({ cmd: 'shutdown' }) + '\n', 'helper-stdin');
     const exited = await new Promise((r) => { const t = setTimeout(() => r(false), 3000); mine.once('exit', () => { clearTimeout(t); r(true); }); });
     if (!exited) { try { mine.kill('SIGTERM'); } catch { /* gone */ } }

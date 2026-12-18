@@ -694,6 +694,10 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6889-s5-gate-b-ui.tsx',
   // v6.8.8.9 s5 Gate H: a typing refusal says why: route.macCommand.hands and Activity evidence carry the readiness code and the walk's counts (no place, out of time, many places); a typing that works carries none
   'tests/live-session/v6889-s5-gate-h.ts',
+  // v6.8.8.9 s6 Gate 0: a busy main thread is answered and not ended, a stuck one is ended as stuck with its lag, no pong is heartbeat; BrokerCore.swift's tick equals heartbeat.mjs; a warm part ends at its limit and the walk goes on; a switch starts the second model only after the first process is gone; a launch with far less memory than the need starts at every pressure (note only at warning and critical); an exit with no crash and no Jetsam report is unknown; a turn open when Voice is lost is closed and she asks him to say it again; a stopped helper's late exit never reaches the next conversation
+  'tests/live-session/v6889-s6-gate-0.ts',
+  // v6.8.8.9 s6 Gate 0 mounted: the Diagnostics card's worker lines are a popover pill, its room and main-thread lag rows, and the lost-voice line in the transcript
+  'tests/mounted-ui/v6889-s6-gate-0-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

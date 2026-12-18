@@ -5,7 +5,7 @@ import { createServer, type Server } from 'node:http';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { createQwenService, roomVerdict, workerLine, QWEN_PROTOCOL, STAY_UP_FLOOR_GB } from '../../scripts/locai-qwen-service.mjs';
+import { createQwenService, roomNote, workerLine, QWEN_PROTOCOL } from '../../scripts/locai-qwen-service.mjs';
 import { createQwenResponder } from '../../src/utils/tai/qwenResponder';
 import { failedStartOf, localFailureLine, localStartLineOf, noteLocalStart, seatedLocalModel, type LocalModelProfile } from '../../src/utils/tai/localModels';
 import { checkTaiReadiness, type ReadinessDeps } from '../../src/utils/tai/taiReadiness';
@@ -52,17 +52,18 @@ proves({ ...C, id: 'v6889s5.0_1.exit_cause_by_what_is_known_in_order', sourceRef
   assert.equal(crash.cause, 'crash', 'a crash report wins over memory'); assert.equal(crash.signal, 11);
   const jet = exitCauseOf({ lastExit: base, jetsam: { jetsamNamed: true }, memory: FINE });
   assert.deepEqual([jet.cause, jet.jetsam, jet.memoryLow], ['memory', true, true], 'macOS named it: memory even when it reads fine now');
+  // v6.8.8.9 s6 (0.6): no crash report and no Jetsam report is `unknown`, whatever the pressure says; pressure is noted, never a cause
   const low = exitCauseOf({ lastExit: base, jetsam: { jetsamNamed: false }, memory: LOW });
-  assert.deepEqual([low.cause, low.memoryLow, low.availableMb, low.pressure], ['memory', true, 1300, 'warning'], 'no crash report while memory was low');
+  assert.deepEqual([low.cause, low.memoryLow, low.availableMb, low.pressure], ['unknown', true, 1300, 'warning'], 'no crash report while memory was tight: unknown, with the pressure noted');
   assert.equal(exitCauseOf({ lastExit: base, memory: FINE }).cause, 'unknown');
   assert.equal(exitCauseOf({}).cause, 'unknown', 'nothing known is not guessed');
   const coded = exitCauseOf({ lastExit: { ...base, exitCodeKnown: true, exitCode: 3, crashReportNewer: true } });
   assert.equal(coded.code, 3);
-  // low memory: pressure not normal, or less available than the floor
-  assert.equal(memoryWasLow({ availableMb: 9000, pressure: 'critical' }, 2048), true);
-  assert.equal(memoryWasLow({ availableMb: 2000, pressure: 'normal' }, 2048), true);
-  assert.equal(memoryWasLow({ availableMb: 2100, pressure: 'normal' }, 2048), false);
-  assert.equal(memoryWasLow(null, 2048), false); assert.equal(memoryWasLow({ availableMb: -1, pressure: 'normal' }, 2048), false, 'an unread memory is not low');
+  // low memory is macOS's own pressure only: the available figure and any floor no longer count
+  assert.equal(memoryWasLow({ availableMb: 9000, pressure: 'critical' }), true);
+  assert.equal(memoryWasLow({ availableMb: 9000, pressure: 'warning' }), true);
+  assert.equal(memoryWasLow({ availableMb: 100, pressure: 'normal' }), false, 'little available with normal pressure is not low');
+  assert.equal(memoryWasLow(null), false); assert.equal(memoryWasLow({ availableMb: -1, pressure: 'normal' }), false, 'an unread memory is not low');
 });
 
 proves({ ...C, id: 'v6889s5.0_1.jetsam_report_names_locai_voice_only_when_new_and_naming_it', sourceRef: 'exit-record.mjs jetsamSince' }, () => {
@@ -85,14 +86,18 @@ proves({ ...C, id: 'v6889s5.0_1.jetsam_report_names_locai_voice_only_when_new_an
 
 proves({ ...C, id: 'v6889s5.0_1.the_line_says_macos_and_memory_or_unexpected_with_a_code', sourceRef: 'voiceStartFailure.ts voiceExitLine, voiceExitOf' }, () => {
   const mem: TaiVoiceExit = { cause: 'memory', code: null, signal: null, availableMb: 1536, pressure: 'warning', memoryLow: true };
-  assert.equal(voiceExitLine(mem), 'LocAI Voice was stopped by macOS (memory was low: 1.5 GB free)');
-  assert.equal(voiceExitLine({ ...mem, availableMb: -1 }), 'LocAI Voice was stopped by macOS (memory was low)');
-  assert.equal(voiceExitLine({ ...mem, cause: 'crash', code: 7 }), 'LocAI Voice stopped unexpectedly (code 7)');
-  assert.equal(voiceExitLine({ ...mem, cause: 'crash', code: null, signal: 11 }), 'LocAI Voice stopped unexpectedly (code 11)');
-  assert.equal(voiceExitLine({ ...mem, cause: 'crash' }), 'LocAI Voice stopped unexpectedly (code unknown)');
+  assert.equal(voiceExitLine(mem), 'LocAI Voice was stopped by macOS for memory (1.5 GB free)');
+  assert.equal(voiceExitLine({ ...mem, availableMb: -1 }), 'LocAI Voice was stopped by macOS for memory');
+  // v6.8.8.9 s6 (0.6): pressure is said as macOS read it, never as a cause
+  assert.equal(voiceExitLine({ ...mem, cause: 'crash', code: 7 }), 'LocAI Voice stopped unexpectedly (code 7) (memory pressure was warning, 1.5 GB free)');
+  assert.equal(voiceExitLine({ ...mem, cause: 'crash', code: null, signal: 11, memoryLow: false }), 'LocAI Voice stopped unexpectedly (code 11)');
+  assert.equal(voiceExitLine({ ...mem, cause: 'unknown', memoryLow: false }), 'LocAI Voice stopped unexpectedly (code unknown)');
+  assert.match(voiceExitLine({ ...mem, cause: 'unknown' }), /^LocAI Voice stopped unexpectedly \(code unknown\) \(memory pressure was warning/, 'no crash report and pressure tight: the pressure is said, not a cause');
+  assert.doesNotMatch(voiceExitLine({ ...mem, cause: 'unknown' }), /stopped by macOS/);
   assert.equal(voiceExitLine(null), 'LocAI Voice stopped unexpectedly (code unknown)');
-  assert.match(voiceExitLine({ ...mem, cause: 'heartbeat' }), /stopped answering.*memory was low/);
+  assert.match(voiceExitLine({ ...mem, cause: 'heartbeat' }), /stopped answering.*memory pressure was warning/);
   assert.match(voiceExitLine({ ...mem, cause: 'locai' }), /stopped by LocAI/);
+  assert.match(voiceExitLine({ ...mem, cause: 'stuck', mainLagMs: 31000 }), /^LocAI Voice was busy for 31 s without a break, so LocAI ended it/);
   // read field by field from the launcher's event
   assert.equal(voiceExitOf('x'), null); assert.equal(voiceExitOf(null), null);
   const x = voiceExitOf({ cause: 'memory', code: 'no', signal: 9.5, availableMb: 1300.4, pressure: 'warning', memoryLow: true, jetsam: true, uptimeMs: 12345.6, extra: 'dropped' })!;
@@ -156,7 +161,7 @@ await provesAsync({ ...C, id: 'v6889s5.0_1c.voice_lost_mid_reply_keeps_the_conve
     await until(() => lostEvents(events).some(e => e.restart === 'ready'), 'started again');
     const lost = lostEvents(events);
     assert.deepEqual(lost.map(e => e.restart), ['starting', 'ready']);
-    assert.match(lost[0]!.line, /^LocAI Voice was stopped by macOS \(memory was low: 1\.3 GB free\)/); assert.match(lost[0]!.line, /Starting it again\.$/);
+    assert.match(lost[0]!.line, /^LocAI Voice was stopped by macOS for memory \(1\.3 GB free\)/); assert.match(lost[0]!.line, /Starting it again\.$/);
     assert.equal(lost[0]!.exit?.cause, 'memory');
     assert.equal(events.some(e => e.type === 'error'), false, 'no error ends the session');
     assert.equal(events.some(e => e.type === 'session.stopped'), false);
@@ -227,7 +232,7 @@ await provesAsync({ ...C, id: 'v6889s5.0_1.an_exit_before_the_start_is_over_is_a
     await c.start(SIMPLE, { capture: false }).catch(() => undefined);
     await until(() => events.some(e => e.type === 'error'), 'an error event');
     const err = events.find(e => e.type === 'error') as Extract<TaiSessionEvent, { type: 'error' }>;
-    assert.equal(err.code, 'VOICE_EXITED'); assert.equal(err.reason, 'LocAI Voice was stopped by macOS (memory was low: 1.3 GB free)'); assert.equal(err.exit?.cause, 'memory');
+    assert.equal(err.code, 'VOICE_EXITED'); assert.equal(err.reason, 'LocAI Voice was stopped by macOS for memory (1.3 GB free)'); assert.equal(err.exit?.cause, 'memory');
     assert.equal(lostEvents(events).length, 0, 'before the start is over it is the start\'s failure, not a lost voice');
     assert.equal(h.launches(), 1, 'it is not started again behind a failed start');
     assert.equal(c.getSnapshot().error?.code, 'VOICE_EXITED'); assert.equal(c.getSnapshot().error?.exit?.cause, 'memory');
@@ -236,14 +241,12 @@ await provesAsync({ ...C, id: 'v6889s5.0_1.an_exit_before_the_start_is_over_is_a
 
 
 /* ───────────────────────── the profile list is the file's, never a list of this test's ───────────────────────── */
-type FileProfile = LocalModelProfile & { modelFolder: string; python: string; prefixCacheMaxGiB?: number; prefixCacheTightGiB?: number };
-const FILE = JSON.parse(readFileSync('scripts/local-models.json', 'utf8')) as { default: string; stayUpFloorGb: number; profiles: FileProfile[] };
-const SIZED = FILE.profiles.filter(p => Number.isFinite(p.memoryGb) && Number.isFinite(p.prefixCacheMaxGiB) && Number.isFinite(p.prefixCacheTightGiB) && p.prefixCacheMaxGiB! > p.prefixCacheTightGiB!);
-assert.ok(SIZED.length >= 2, 'every profile in the file states its memory and its two prefix cache ceilings');
+type FileProfile = LocalModelProfile & { modelFolder: string; python: string; prefixCacheMaxGiB?: number };
+const FILE = JSON.parse(readFileSync('scripts/local-models.json', 'utf8')) as { default: string; profiles: FileProfile[] };
+const SIZED = FILE.profiles.filter(p => Number.isFinite(p.memoryGb) && Number.isFinite(p.prefixCacheMaxGiB));
+assert.ok(SIZED.length >= 2, 'every profile in the file states its memory and its prefix cache ceiling');
 assert.equal(SIZED.length, FILE.profiles.length, 'no profile is left unmeasured');
-assert.equal(STAY_UP_FLOOR_GB, FILE.stayUpFloorGb, 'the launcher reads the floor from the file');
-const FLOOR = FILE.stayUpFloorGb, GIB = 1.073741824, r1 = (x: number) => Math.round(x * 10) / 10;
-const loweredBy = (p: FileProfile) => (p.prefixCacheMaxGiB! - p.prefixCacheTightGiB!) * GIB;   // GB given up by lowering the prefix cache
+assert.equal('stayUpFloorGb' in (FILE as object), false, 'v6.8.8.9 s6 (0.6): no stay-up floor in the file'); assert.equal(JSON.stringify(FILE).includes('prefixCacheTightGiB'), false, 'no lowered prefix cache ceiling in the file');
 const mb = (gb: number) => Math.round(gb * 1024);
 
 /* ───────────────────────── 3. the launcher checks room before a local model loads ───────────────────────── */
@@ -275,68 +278,43 @@ async function svcRig(o: { installed?: FileProfile[]; memoryNow?: () => Promise<
 }
 
 try {
-  proves({ ...C, id: 'v6889s5.0_1b.roomVerdict_is_pure_and_says_how_short_in_gb', sourceRef: 'locai-qwen-service.mjs roomVerdict' }, () => {
+  proves({ ...C, id: 'v6889s5.0_1b.roomNote_is_pure_and_says_a_line_only_when_macOS_pressure_is_warning_or_critical', sourceRef: 'locai-qwen-service.mjs roomNote (v6.8.8.9 s6 0.6, replaces roomVerdict)' }, () => {
     const p = SIZED[0]!;
-    const fits = roomVerdict(p, mb(p.memoryGb! + FLOOR + 3));
-    assert.deepEqual([fits.known, fits.fits, fits.floorGb], [true, true, FLOOR]); assert.equal(fits.needGb, r1(p.memoryGb!)); assert.equal(fits.leftGb, r1(FLOOR + 3));
-    const short = roomVerdict(p, mb(p.memoryGb! + FLOOR - 1));
-    assert.deepEqual([short.known, short.fits], [true, false]); assert.equal(short.shortGb, r1(1)); assert.equal(short.availableGb, r1(p.memoryGb! + FLOOR - 1));
-    const exactly = roomVerdict(p, mb(p.memoryGb! + FLOOR)); assert.equal(exactly.fits, true, 'exactly the floor left is enough');
-    const lowered = roomVerdict(p, mb(p.memoryGb! + FLOOR - 1), { loweredGiB: p.prefixCacheMaxGiB! - p.prefixCacheTightGiB! });
-    assert.equal(lowered.needGb, r1(p.memoryGb! - loweredBy(p)), 'a lowered prefix cache lowers what she needs');
-    for (const unknown of [-1, NaN, undefined as unknown as number]) assert.deepEqual([roomVerdict(p, unknown).known, roomVerdict(p, unknown).fits], [false, true], 'a memory not read is "not known": she starts');
-    assert.deepEqual([roomVerdict({ ...p, memoryGb: null }, mb(1)).known, roomVerdict({ ...p, memoryGb: null }, mb(1)).fits], [false, true], 'a profile with no measured need is not refused');
-  });
-
-  await provesAsync({ ...C, id: 'v6889s5.0_1b.a_profile_that_does_not_fit_is_refused_507_no_room_with_the_numbers_and_nothing_is_spawned', sourceRef: 'locai-qwen-service.mjs roomFor, launch → 507, noteFailedStart(room)' }, async () => {
-    for (const p of SIZED) {
-      const available = p.memoryGb! - loweredBy(p) + FLOOR - 1;   // short even with the prefix cache lowered
-      let freed = 0;
-      const { svc, spawned, post } = await svcRig({ memoryNow: async () => ({ availableMb: mb(available), pressure: 'warning' }), freeIdle: async () => { freed++; return []; } });
-      const r = await post('/tai/local/launch', { profile: p.key });
-      assert.equal(r.code, 507, `${p.key}: ${JSON.stringify(r.body)}`); assert.equal(r.body.code, 'no-room');
-      assert.equal(spawned.length, 0, 'nothing was spawned'); assert.equal(freed, 1, 'what is LocAI\'s own was offered first');
-      const room = r.body.room as Record<string, number>;
-      for (const k of ['needGb', 'availableGb', 'floorGb']) assert.ok(Number.isFinite(room[k]), `${k} is a number`);
-      assert.equal(room.floorGb, FLOOR); assert.equal(room.availableGb, r1(available));
-      assert.equal(r.body.room.fits, false);
-      for (const n of [room.needGb, room.availableGb, room.floorGb]) assert.ok(String(r.body.error).includes(`${n} GB`), `the line names ${n} GB: ${r.body.error}`);
-      assert.ok(String(r.body.error).includes(p.label), 'and the model');
-      const st = await svc.status(); const f = st.failedStarts[p.key];
-      assert.deepEqual([f.step, f.code, f.profile], ['room', 'no-room', p.key]); assert.equal(f.message, r.body.error);
-      assert.equal(st.owned, false); svc.shutdown();
+    assert.equal(roomNote(p, { availableMb: 100, pressure: 'normal' }), null, 'little free memory with normal pressure says nothing');
+    assert.equal(roomNote(p, null), null); assert.equal(roomNote(p, { availableMb: -1, pressure: 'unknown' }), null);
+    for (const pressure of ['warning', 'critical']) {
+      const note = roomNote(p, { availableMb: mb(3), pressure })!;
+      assert.match(note, /^Memory is tight right now \(3 GB free; /); assert.ok(note.includes(p.label) && note.includes(`${Math.round(p.memoryGb! * 10) / 10} GB`), note);
+      assert.match(note, /She is starting anyway/); assert.doesNotMatch(note, /not started|needs/i, 'a note, never a refusal');
     }
+    assert.ok(!roomNote(p, { availableMb: -1, pressure: 'warning' })!.includes('GB free'), 'a memory not read says no figure');
   });
 
-  await provesAsync({ ...C, id: 'v6889s5.0_1b.freeing_LocAIs_own_idle_memory_makes_room_and_the_launch_says_so', sourceRef: 'locai-qwen-service.mjs roomFor (freeIdle) → 202 body roomLine' }, async () => {
-    const p = SIZED[0]!; let freedYet = false;
-    const { svc, spawned, post } = await svcRig({ memoryNow: async () => ({ availableMb: mb(freedYet ? p.memoryGb! + FLOOR + 2 : p.memoryGb! + FLOOR - 1), pressure: 'normal' }), freeIdle: async () => { freedYet = true; return ['document-worker']; } });
+  await provesAsync({ ...C, id: 'v6889s5.0_1b.a_launch_with_far_less_memory_than_the_need_always_starts_and_no_room_refusal_exists', sourceRef: 'locai-qwen-service.mjs launchOnce (no 507), roomAt, lastRoom' }, async () => {
+    for (const p of SIZED) {
+      const { svc, spawned, post } = await svcRig({ memoryNow: async () => ({ availableMb: mb(0.5), pressure: 'warning' }), freeIdle: async () => [] });
+      const r = await post('/tai/local/launch', { profile: p.key });
+      assert.equal(r.code, 202, `${p.key}: ${JSON.stringify(r.body)}`); assert.notEqual(r.body.code, 'no-room'); assert.equal(spawned.length, 1, 'her worker was spawned');
+      assert.equal(spawned[0]!.LOCAI_PREFIX_CACHE_MAX_GIB, undefined, 'her prefix cache is never lowered on a memory reading');
+      const st = await svc.status(); assert.equal(st.lastRoom.launch.needGb, p.memoryGb); assert.equal(st.lastRoom.launch.pressure, 'warning');
+      await post('/tai/local/stop', {}); svc.shutdown();
+    }
+    const src = readFileSync('scripts/locai-qwen-service.mjs', 'utf8');
+    for (const gone of ['roomVerdict', 'STAY_UP_FLOOR_GB', 'stayUpFloorGb', 'prefixCacheTightGiB', "'no-room'", '507']) assert.equal(src.includes(gone), false, `${gone} is gone from the launcher`);
+  });
+
+  await provesAsync({ ...C, id: 'v6889s5.0_1b.with_pressure_not_normal_LocAI_frees_what_is_its_own_first_and_says_so_in_the_record', sourceRef: 'locai-qwen-service.mjs roomAt (freeIdle only when pressure is warning or critical)' }, async () => {
+    const p = SIZED[0]!; let freed = 0;
+    const { svc, post } = await svcRig({ memoryNow: async () => ({ availableMb: mb(1), pressure: 'critical' }), freeIdle: async () => { freed++; return ['document-worker']; } });
     const r = await post('/tai/local/launch', { profile: p.key });
-    assert.equal(r.code, 202, JSON.stringify(r.body)); assert.equal(spawned.length, 1);
-    assert.equal(typeof r.body.roomLine, 'string'); assert.deepEqual(r.body.room.freed, ['document-worker']);
-    assert.ok(String(r.body.roomLine).includes(p.label) && /document reader/.test(r.body.roomLine), r.body.roomLine);
-    assert.equal(spawned[0]!.LOCAI_PREFIX_CACHE_MAX_GIB, undefined, 'her prefix cache keeps its ceiling when freeing was enough');
-    assert.equal((await svc.status()).lastRoom.fits, true);
+    assert.equal(r.code, 202, JSON.stringify(r.body)); assert.equal(freed, 1); assert.deepEqual(r.body.room.freed, ['document-worker']);
+    assert.ok(String(r.body.roomNote).includes('Memory is tight'), r.body.roomNote);
     await post('/tai/local/stop', {}); svc.shutdown();
-  });
-
-  await provesAsync({ ...C, id: 'v6889s5.0_1b.when_only_a_lower_prefix_cache_fits_the_worker_starts_with_the_tight_ceiling', sourceRef: 'locai-qwen-service.mjs roomFor (prefixCacheTightGiB) → spawn env LOCAI_PREFIX_CACHE_MAX_GIB' }, async () => {
-    for (const p of SIZED) {
-      const available = p.memoryGb! - loweredBy(p) + FLOOR + 0.05;   // fits only with her prefix cache lowered
-      assert.ok(available < p.memoryGb! + FLOOR, 'the case is one where only the lowering fits');
-      const { svc, spawned, post } = await svcRig({ memoryNow: async () => ({ availableMb: mb(available), pressure: 'normal' }), freeIdle: async () => [] });
-      const r = await post('/tai/local/launch', { profile: p.key });
-      assert.equal(r.code, 202, JSON.stringify(r.body)); assert.equal(spawned.length, 1);
-      assert.equal(spawned[0]!.LOCAI_PREFIX_CACHE_MAX_GIB, String(p.prefixCacheTightGiB), `${p.key}: the lowered ceiling reaches the worker`);
-      assert.deepEqual(r.body.room.freed, ['prefix-cache']); assert.equal(r.body.room.prefixCacheGiB, p.prefixCacheTightGiB);
-      assert.ok(/kept less of her conversation ready/.test(r.body.roomLine), r.body.roomLine);
-      await post('/tai/local/stop', {}); svc.shutdown();
-    }
-    // a Mac with plenty of room, and one whose memory could not be read, both start her with the profile's own ceiling
+    // a Mac with plenty of room, and one whose memory could not be read, both start her and keep no note
     for (const memoryNow of [async () => ({ availableMb: mb(64), pressure: 'normal' }), async () => null, async () => { throw new Error('vm_stat failed'); }]) {
-      const p = SIZED[0]!; const { svc, spawned, post } = await svcRig({ memoryNow });
-      const r = await post('/tai/local/launch', { profile: p.key }); assert.equal(r.code, 202, JSON.stringify(r.body)); assert.equal(spawned[0]!.LOCAI_PREFIX_CACHE_MAX_GIB, undefined);
-      await post('/tai/local/stop', {}); svc.shutdown();
+      const q = await svcRig({ memoryNow, freeIdle: async () => { freed++; return []; } }); const before = freed;
+      const g = await q.post('/tai/local/launch', { profile: SIZED[0]!.key }); assert.equal(g.code, 202, JSON.stringify(g.body)); assert.equal(g.body.roomNote, undefined); assert.equal(freed, before, 'nothing freed when pressure is not tight');
+      await q.post('/tai/local/stop', {}); q.svc.shutdown();
     }
   });
 
@@ -397,7 +375,6 @@ try {
     assert.equal(localFailureLine({ ...f, secondsIn: undefined }).includes(' s in'), false, 'no seconds, none said');
     assert.equal(localFailureLine({ profile: SEAT.key, label: undefined, code: 'x', step: 'load', message: 'm' }).startsWith(`${SEAT.label} did not start`), true, 'the profile\'s own label when none is given');
     assert.match(localFailureLine({ ...f, message: '' }), /no reason was given/);
-    assert.equal(localFailureLine({ ...f, code: 'no-room', message: 'Made Up B was not started: she needs 6.4 GB.' }), 'Made Up B was not started: she needs 6.4 GB.', 'a no-room line is the launcher\'s own, with the numbers');
     const status = { failedStarts: { [SEAT.key]: { code: 'x', step: 'load', message: 'm', secondsIn: 3, label: 'Made Up B', lines: Array.from({ length: 30 }, (_, i) => `l${i}`).concat([5 as unknown as string]) }, bad: { step: 'load' } } };
     const got = failedStartOf(status, SEAT.key)!; assert.deepEqual([got.code, got.step, got.secondsIn, got.label], ['x', 'load', 3, 'Made Up B']); assert.equal(got.lines!.length, 20, 'the last 20 lines, text only'); assert.equal(got.lines!.at(-1), 'l29');
     assert.equal(failedStartOf(status, 'bad'), null, 'a record with no code is not a record'); assert.equal(failedStartOf(null, SEAT.key), null); assert.equal(failedStartOf({}, SEAT.key), null);
@@ -417,17 +394,12 @@ try {
     assert.deepEqual([err!.localStart?.profile, err!.localStart?.code, err!.localStart?.step, err!.localStart?.secondsIn], [SEAT.key, 'x', 'self-check', 2]); assert.deepEqual(err!.localStart?.lines, ['last line of hers']);
     assert.equal(err!.code, 'LOCAL_START_FAILED');
     assert.deepEqual([localStartLineOf(SEAT.key)?.line, localStartLineOf(SEAT.key)?.failed], [err!.message, true]);
-    // a launch the launcher refuses for room: its line, the step "room"
-    const roomLine = `${SEAT.label} was not started: she needs 6.4 GB, 2.9 GB is free, and her voice needs 2 GB beside her.`;
-    const b = make({ state: 'stopped' }, () => json({ error: roomLine, code: 'no-room', room: {} }, 507));
-    const e2 = await b.prepare!(new AbortController().signal).then(() => null, e => e as Error & { localStart?: Record<string, unknown>; code?: string });
-    assert.equal(e2!.message, roomLine); assert.equal(e2!.code, 'LOCAL_NO_ROOM'); assert.deepEqual([e2!.localStart?.step, e2!.localStart?.code], ['room', 'no-room']);
-    // the room it made is said when she starts (a note, not a failure), and a clean start with no room made leaves no note
+    // v6.8.8.9 s6 (0.6): a launch is never refused for room; the code LOCAL_NO_ROOM is gone
     noteLocalStart(SEAT.key, null);
     const identity = { id: SEAT.id, runtime: SEAT.runtime, runtimeVersion: SEAT.runtimeVersion, configSha256: 'a'.repeat(64), contextTokens: SEAT.contextTokens ?? 8192, fixture: false, profile: SEAT.key };
     const started = (launchBody: Record<string, unknown>) => make({ state: 'ready', configured: { profile: SEAT.key }, health: { identity } }, () => json(launchBody, 202));
-    await started({ ok: true, roomLine: 'LocAI made room.' }).prepare!(new AbortController().signal);
-    assert.deepEqual([localStartLineOf(SEAT.key)?.line, localStartLineOf(SEAT.key)?.failed], ['LocAI made room.', false]);
+    await started({ ok: true, roomNote: 'Memory is tight right now (made up).', room: { pressure: 'warning' } }).prepare!(new AbortController().signal);
+    assert.deepEqual([localStartLineOf(SEAT.key)?.line, localStartLineOf(SEAT.key)?.failed], ['Memory is tight right now (made up).', false]);
     await started({ ok: true }).prepare!(new AbortController().signal);
     assert.equal(localStartLineOf(SEAT.key), null, 'a start that needed no room leaves no note');
     noteLocalStart(SEAT.key, null); assert.equal(localStartLineOf(SEAT.key), null);
@@ -506,7 +478,7 @@ try {
       seatedModel: () => null, model: async () => { log.push('model'); return 'ready'; } });
     assert.deepEqual(log, ['voice', 'senses'], 'the model is never loaded when none is seated');
     assert.deepEqual(end.parts, { voice: 'failed', senses: 'failed', model: 'not-needed' }); assert.equal(end.reasons.voice, 'her voice did not load'); assert.match(end.reasons.senses ?? '', /Senses refused/);
-    assert.equal(end.done, true); assert.equal(warmingLine(end), null); await warmWalkDone();
+    assert.equal(end.done, true); assert.equal(warmingLine(end), 'her voice did not load. Senses refused. Typing to her works.', 'v6.8.8.9 s6 (0.3): a done walk with a failed part says why'); await warmWalkDone();
     __resetWarmWalkForTests();
     const failedRead = await runWarmWalk({ voice: async () => ({ ok: true }), senses: async () => ({ ok: true }), seatedModel: () => ({ key: 'k', label: 'Made Up B' }), model: async () => 'failed' });
     assert.equal(failedRead.parts.model, 'failed'); assert.ok(failedRead.reasons.model);
@@ -564,11 +536,11 @@ try {
     const load = `import importlib.util, json\nspec=importlib.util.spec_from_file_location('w', ${JSON.stringify(workerPath)}); w=importlib.util.module_from_spec(spec); spec.loader.exec_module(w)\n`;
     const run = (script: string, env: Record<string, string> = {}) => { const r = spawnSync(python, ['-c', load + script], { encoding: 'utf8', env: { PATH: process.env.PATH ?? '', ...env } }); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout.trim().split('\n').at(-1)!); };
     const p = SIZED[0]!;
-    const j = run(`print(json.dumps([w.prefix_cache_ceiling({"prefixCacheMaxGiB": 1.5}, {}), w.prefix_cache_ceiling({"prefixCacheMaxGiB": 1.5}, {"LOCAI_PREFIX_CACHE_MAX_GIB": "0.5"}), w.prefix_cache_ceiling({"prefixCacheMaxGiB": 1.5}, {"LOCAI_PREFIX_CACHE_MAX_GIB": "0.01"}), w.prefix_cache_ceiling({"prefixCacheMaxGiB": 1.5}, {"LOCAI_PREFIX_CACHE_MAX_GIB": "99"}), w.prefix_cache_ceiling({"prefixCacheMaxGiB": 99}, {}), w.prefix_cache_ceiling({"prefixCacheMaxGiB": 0.01}, {}), w.prefix_cache_ceiling({}, {}), w.prefix_cache_ceiling(None, {}), w.prefix_cache_ceiling({"prefixCacheMaxGiB": 2}, {"LOCAI_PREFIX_CACHE_MAX_GIB": "not a number"}), w.prefix_cache_ceiling({"prefixCacheMaxGiB": 2}, {"LOCAI_PREFIX_CACHE_MAX_GIB": ""})]))`);
-    assert.deepEqual(j, [1.5, 0.5, 0.25, 4, 4, 0.25, 1, 1, 1, 2], 'profile value, env overrides it, both bounded 0.25 to 4; a missing value is 1; a value that is not a number falls to 1; an empty override is none');
+    const j = run(`print(json.dumps([w.prefix_cache_ceiling({"prefixCacheMaxGiB": 1.5}, {}), w.prefix_cache_ceiling({"prefixCacheMaxGiB": 1.5}, {"LOCAI_PREFIX_CACHE_MAX_GIB": "0.5"}), w.prefix_cache_ceiling({"prefixCacheMaxGiB": 99}, {}), w.prefix_cache_ceiling({"prefixCacheMaxGiB": 0.01}, {}), w.prefix_cache_ceiling({}, {}), w.prefix_cache_ceiling(None, {})]))`);
+    assert.deepEqual(j, [1.5, 1.5, 4, 0.25, 1, 1], 'the profile\'s value bounded 0.25 to 4; a missing value is 1; an environment override is no longer read (s6 0.6)');
     // the worker's own ceiling, for each profile in the file, and under the launcher's lowered one
     for (const q of SIZED) assert.equal(run('print(json.dumps(w.PREFIX_CACHE_MAX_GB))', { LOCAI_LOCAL_MODEL: q.key }), Math.min(4, Math.max(0.25, q.prefixCacheMaxGiB!)), `${q.key}: the profile's own ceiling`);
-    assert.equal(run('print(json.dumps(w.PREFIX_CACHE_MAX_GB))', { LOCAI_LOCAL_MODEL: p.key, LOCAI_PREFIX_CACHE_MAX_GIB: String(p.prefixCacheTightGiB) }), p.prefixCacheTightGiB, 'the lowered one the launcher passes');
+    assert.equal(run('print(json.dumps(w.PREFIX_CACHE_MAX_GB))', { LOCAI_LOCAL_MODEL: p.key, LOCAI_PREFIX_CACHE_MAX_GIB: '0.5' }), Math.min(4, Math.max(0.25, p.prefixCacheMaxGiB!)), 'a lowered ceiling in the environment is ignored');
   });
 } finally {
   for (const c of children) { try { c.kill('SIGKILL'); } catch { /* gone */ } }

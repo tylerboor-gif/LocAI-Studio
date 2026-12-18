@@ -41,32 +41,35 @@ const SHA256 = /^[0-9a-f]{64}$/;
  *   drainWaitMs      a new request waits this long for a cancelled one to drain instead of being refused as busy.
  *   autoRestart      a worker lost to the last-resort safeguard or a crash restarts by itself (bounded), quietly. */
 export const AUTO_RESTART_LIMIT = 3, AUTO_RESTART_WINDOW_MS = 10 * 60_000;
+/** v6.8.8.9 s6 (0.5): how long a stop waits for the worker to exit after asking, after SIGTERM and after SIGKILL. */
+export const STOP_ASK_MS = 1500, STOP_TERM_MS = 3000, STOP_KILL_MS = 3000;
 /** v6.8.7.4 Gate 2: the worker's prefix-cache configuration (scripts/locai-qwen-worker.py cache_settings). */
 export const CACHE_ENV_KEYS = Object.freeze(['LOCAI_QWEN_APC_CHECKPOINT_INTERVAL', 'LOCAI_QWEN_APC_CHECKPOINT_ENTRIES', 'LOCAI_QWEN_PRIME_HISTORY']);
 /** v6.8.8.9 s2 (A4): the checkpoint intervals the probe's measure may start a worker with, for that worker only (a launch
  *  without one, an auto-restart included, uses the configured setting). 512 is today's default. */
 export const MEASURE_CHECKPOINT_INTERVALS = Object.freeze([512, 256, 128]);
-/** v6.8.8.9 s5 (0.1b): what must stay available beside a local model for LocAI Voice and LocAI Senses to stay up (GB). */
-export const STAY_UP_FLOOR_GB = Number.isFinite(LOCAL_MODELS.stayUpFloorGb) ? LOCAL_MODELS.stayUpFloorGb : 2;
-const GIB_IN_GB = 1.073741824;
+/* v6.8.8.9 s6 (0.6) [Ty, 12-18: "the check warns and never refuses"]. Cause (12-18: neither Qwen nor Gemma would start, "she
+   needs 4.4 GB, 2.2 GB is free, and her voice needs 2 GB beside her"): session 5's room check refused a launch unless the
+   available memory covered her need plus a 2 GB floor. "Available" (vm_stat free + inactive + speculative + purgeable) leaves
+   out what macOS frees by compressing other apps: on his receipt of 12-18 Qwen loaded and scored 17 of 18 with 3,271 MB
+   available before the load, a start that check refused; and the floor came from one exit whose cause was never proven.
+   A launch now always starts. The reading (available MB, macOS's own pressure, the profile's need) is taken at every launch
+   and again at ready, kept in `lastRoom`, and said only when macOS's pressure reads warning or critical at the launch. */
+export const PRESSURE_TIGHT = Object.freeze(['warning', 'critical']);
 const round1 = (x) => Math.round(x * 10) / 10;
-/** 0.1b: does a profile fit, from a memory reading (available MB). Pure. `loweredGiB` is the prefix cache given up. */
-export function roomVerdict(profile, availableMb, { floorGb = STAY_UP_FLOOR_GB, loweredGiB = 0 } = {}) {
-  const needGb = Number.isFinite(profile?.memoryGb) ? profile.memoryGb - loweredGiB * GIB_IN_GB : null;
-  if (needGb == null || !Number.isFinite(availableMb) || availableMb < 0) return { known: false, fits: true, needGb, floorGb };
-  const availableGb = availableMb / 1024, leftGb = availableGb - needGb;
-  return { known: true, fits: leftGb >= floorGb, needGb: round1(needGb), availableGb: round1(availableGb), leftGb: round1(leftGb), floorGb, shortGb: round1(Math.max(0, floorGb - leftGb)) };
+/** The note shown (not an error) when memory is tight at a launch; null otherwise. Pure. */
+export function roomNote(profile, reading) {
+  if (!reading || !PRESSURE_TIGHT.includes(reading.pressure)) return null;
+  const free = Number.isFinite(reading.availableMb) && reading.availableMb >= 0 ? `${round1(reading.availableMb / 1024)} GB free; ` : '';
+  const need = Number.isFinite(profile?.memoryGb) ? `${profile.label} uses about ${round1(profile.memoryGb)} GB` : `${profile?.label ?? 'she'} is loading`;
+  return `Memory is tight right now (${free}${need}). She is starting anyway, and this Mac may be slow until she is loaded. Closing an app you are not using frees room.`;
 }
 /** 0.2: a line of the worker's own output, kept for the Diagnostics card: bounded, the home folder written as ~. */
 export const workerLine = (line, home = process.env.HOME ?? '') => { let t = String(line).replace(/\s+$/, '').slice(0, 300); if (home) t = t.split(home).join('~'); return t; };
 export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), loadTimeoutMs = 120_000, cancelGraceMs = 2000,
   prefillGraceMs = 4000, drainWaitMs = 3000, autoRestart = true, autoRestartDelayMs = 1500, memoryNow = null, freeIdle = null }) {
-  /* v6.8.8.9 s5 (0.1b). Cause (12-17: Gemma's MLX peak 6.41 GB on a Mac with 2.7 GB available beside Qwen; LocAI Voice died
-     11 s into her first reply): nothing checked room before a load. Before a launch the service reads available memory
-     (`memoryNow`, the launcher's reading; none in tests or with a stand-in worker); when the profile's need would leave less
-     than STAY_UP_FLOOR_GB it first frees what is LocAI's own (`freeIdle`: an idle document worker; the other local worker
-     was stopped on the switch), then lowers her prefix cache's ceiling for this start; if that is still short she is not
-     started and the refusal carries the numbers and what would make room. */
+  /* v6.8.8.9 s5 (0.1b), s6 (0.6): `memoryNow` is the launcher's memory reading (none in tests or with a stand-in worker unless
+     a test passes one) and `freeIdle` what LocAI may free of its own; see roomAt. */
   let room = { memoryNow, freeIdle };
   /* 0.2: the last failed start per profile (code, message, step, seconds in, and the worker's last 20 lines), kept until that
      profile is next ready. Cause: lastError was cleared at the next stop, and the worker's own output was dropped. */
@@ -207,29 +210,17 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     failedStarts.set(profileKey, { profile: profileKey, label: profile?.label ?? profileKey, code, step, message: String(message ?? '').slice(0, 300),
       secondsIn: Number.isFinite(secondsIn) ? secondsIn : launchedAt != null && step !== 'check' && step !== 'room' ? round1((at - launchedAt) / 1000) : 0, at, lines: workerLines.slice(-20), ...(r ? { room: r } : {}), ...(fromWorker ? { fromWorker: true } : {}) });
   }
-  /** 0.1b: room for a profile now, freeing LocAI's own first. Never throws; an unread memory is "not known" (she starts). */
-  async function roomFor(p) {
-    const read = async () => { try { return room.memoryNow ? await room.memoryNow() : null; } catch { return null; } };
-    let m = await read();
-    let v = roomVerdict(p, m?.availableMb ?? -1);
+  /** 0.6: the room reading at a launch: memory, macOS's pressure and her need. With pressure not normal LocAI still frees what
+   *  is its own (an idle document worker); her prefix cache is never lowered on this reading. Never throws, never refuses. */
+  async function roomAt(p, when) {
+    let m = null; try { m = room.memoryNow ? await room.memoryNow() : null; } catch { m = null; }
     const freed = [];
-    const said = (x) => ({ ...x, freed, pressure: m?.pressure ?? 'unknown' });
-    if (!v.known || v.fits) return said(v);
-    const f = room.freeIdle ? await Promise.resolve().then(() => room.freeIdle()).catch(() => []) : [];
-    if (Array.isArray(f) && f.length) { freed.push(...f); m = await read() ?? m; v = roomVerdict(p, m?.availableMb ?? -1); if (v.fits) return { ...said(v), line: roomLine(p, v, freed, true) }; }
-    const lowered = Math.max(0, (p.prefixCacheMaxGiB ?? 1) - (p.prefixCacheTightGiB ?? 0.5));
-    if (lowered > 0) {
-      const w = roomVerdict(p, m?.availableMb ?? -1, { loweredGiB: lowered });
-      if (w.fits) { freed.push('prefix-cache'); return { ...said(w), prefixCacheGiB: p.prefixCacheTightGiB ?? 0.5, line: roomLine(p, w, freed, true) }; }
-      v = w;
+    if (when === 'launch' && m && PRESSURE_TIGHT.includes(m.pressure) && room.freeIdle) {
+      const f = await Promise.resolve().then(() => room.freeIdle()).catch(() => []);
+      if (Array.isArray(f) && f.length) freed.push(...f.map(x => String(x).slice(0, 40)));
     }
-    return { ...said(v), fits: false, line: roomLine(p, v, freed, false) };
-  }
-  const FREED_WORDS = { 'document-worker': 'closed its idle document reader', 'prefix-cache': 'kept less of her conversation ready' };
-  function roomLine(p, v, freed, started) {
-    const did = freed.map(k => FREED_WORDS[k] ?? k).join(' and ');
-    if (started) return `${p.label} needs ${v.needGb} GB and ${v.availableGb} GB is free, so LocAI ${did || 'made room'} to keep ${v.floorGb} GB for her voice.`;
-    return `${p.label} was not started: she needs ${v.needGb} GB, ${v.availableGb} GB is free, and her voice needs ${v.floorGb} GB beside her${did ? ` (LocAI already ${did})` : ''}. Quitting an app you are not using to free ${v.shortGb} GB would make room.`;
+    const reading = { at: now(), when, availableMb: Number.isFinite(m?.availableMb) ? Math.round(m.availableMb) : -1, pressure: typeof m?.pressure === 'string' ? m.pressure.slice(0, 20) : 'unknown', needGb: Number.isFinite(p?.memoryGb) ? p.memoryGb : null, ...(freed.length ? { freed } : {}), known: !!m };
+    return { ...reading, note: when === 'launch' ? roomNote(p, reading) : null };
   }
   const workerCall = async (path, body, signal, timeoutMs = 4000) => {
     if (!child || !port) throw new Error('Qwen worker is not listening.');
@@ -245,7 +236,11 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       if (health?.protocol !== QWEN_PROTOCOL) health = null;
     }
     if (health?.state === 'ready' || health?.state === 'failed') { clearTimeout(readinessTimer); readinessTimer = null; }
-    if (health?.state === 'ready' && readyObservedAt === null) { readyObservedAt = now(); failedStarts.delete(profileKey); }
+    if (health?.state === 'ready' && readyObservedAt === null) {
+      readyObservedAt = now(); failedStarts.delete(profileKey);
+      // 0.6: the reading again at ready, beside the launch's
+      const at = lastRoom, p = profile; if (at && p && at.profile === p.key) void roomAt(p, 'ready').then(r => { if (lastRoom === at) lastRoom = { ...at, ready: r }; });
+    }
     if (health?.state === 'failed' && health.error && !failedStarts.get(profileKey)?.fromWorker) noteFailedStart({ code: String(health.error.code ?? 'runtime-unavailable').slice(0, 40), step: ['load', 'self-check', 'probes'].includes(health.error.step) ? health.error.step : 'load', message: String(health.error.message ?? '').slice(0, 300), secondsIn: Number.isFinite(health.error.secondsIn) ? health.error.secondsIn : undefined, fromWorker: true });
     if (activeRequest && cancelledRequests.has(activeRequest) && health && health.activeRequestId !== activeRequest) {
       cancelledRequests.delete(activeRequest); activeRequest = null;
@@ -257,7 +252,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       port, launchedAt, readyObservedAt, coldStartMs: readyObservedAt !== null ? readyObservedAt - launchedAt : null, health,
       lastError: health?.error ?? lastError, cancels: cancels.slice(-12),
       restarts: restarts.slice(-10), restarting: restartPending ? { ...restartPending } : null, primeStats: { ...primeStats },
-      failedStarts: Object.fromEntries(failedStarts), lastRoom, workerLines: workerLines.slice(-20), stayUpFloorGb: STAY_UP_FLOOR_GB,
+      failedStarts: Object.fromEntries(failedStarts), lastRoom, lastStop, workerLines: workerLines.slice(-20),
       vision: { check: health?.visionCheck ?? null, limits: health?.image ?? null,
         pending: slot ? { source: slot.source, expiresAt: slot.expiresAt, width: slot.meta.width ?? null, height: slot.meta.height ?? null, confirmed: slot.confirmed } : null, lastDiscard } };
   }
@@ -275,12 +270,8 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       noteFailedStart({ code: 'missing', step: 'check', message: `${profile.label}'s ${!existsSync(python) ? 'Python' : 'model folder'} is not on this Mac; nothing was installed or downloaded.` });
       return { code: 424, body: { error: 'The configured Qwen interpreter/model is missing. Set LOCAI_QWEN_PYTHON and LOCAI_QWEN_MODEL_PATH; nothing was installed or downloaded.', code: 'missing' } };
     }
-    const fit = await roomFor(profile);
-    if (!fit.fits) {
-      noteFailedStart({ code: 'no-room', step: 'room', message: fit.line, room: fit });
-      return { code: 507, body: { error: fit.line, code: 'no-room', room: fit } };
-    }
-    lastRoom = fit;
+    const fit = await roomAt(profile, 'launch');   // 0.6: read and kept, never a refusal
+    lastRoom = { profile: profile.key, launch: fit, ready: null };
     if (configuredPort && await portAnswers(configuredPort))
       return { code: 409, body: { error: 'The configured port is occupied. The unrelated process was left alone; use port 0 for automatic selection.' } };
     token = randomBytes(24).toString('hex'); port = null; lastError = null; launchedAt = now(); primeStats.workerStarts++; readyObservedAt = null;
@@ -288,7 +279,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       child = spawnImpl(python, [join(selfRoot, 'scripts/locai-qwen-worker.py')], { cwd: selfRoot, stdio: ['ignore', 'pipe', 'pipe'], detached: false,
         env: { PATH: process.env.PATH, HOME: process.env.HOME, LOCAI_WORKER_TOKEN: token, LOCAI_WORKER_PORT: String(configuredPort), LOCAI_QWEN_MODEL_PATH: modelPath, LOCAI_LOCAL_MODEL: profile.key,
           HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1', HF_HUB_DISABLE_TELEMETRY: '1', PYTHONUNBUFFERED: '1', ...cacheEnv,
-          ...(interval ? { LOCAI_QWEN_APC_CHECKPOINT_INTERVAL: String(interval) } : {}), ...(fit.prefixCacheGiB ? { LOCAI_PREFIX_CACHE_MAX_GIB: String(fit.prefixCacheGiB) } : {}) } });
+          ...(interval ? { LOCAI_QWEN_APC_CHECKPOINT_INTERVAL: String(interval) } : {}) } });
       measureInterval = interval;
     } catch { child = null; noteFailedStart({ code: 'spawn', step: 'start', message: `${profile.label}'s Python could not be started.` }); return { code: 500, body: { error: 'Qwen interpreter could not be started.' } }; }
     workerLines = [];
@@ -321,7 +312,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     readinessTimer = setTimeout(() => { if (child === mine) { lastError = { code: 'readiness-timeout', message: 'Qwen did not establish readiness within the loading deadline.' }; noteFailedStart({ code: 'readiness-timeout', step: 'load', message: `${profile.label} did not finish loading within ${Math.round(loadTimeoutMs / 1000)} s.` }); void stop('readiness-timeout', true); } }, loadTimeoutMs);
     readinessTimer.unref?.();
     void pinAtReady(mine);   // A1
-    return { code: 202, body: { ok: true, starting: true, ...(fit.line ? { roomLine: fit.line, room: fit } : {}) } };
+    return { code: 202, body: { ok: true, starting: true, room: fit, ...(fit.note ? { roomNote: fit.note } : {}) } };
   }
   function launch(interval = null) {
     cancelRestart();   // an explicit (or the scheduled) launch replaces any pending auto-restart
@@ -329,6 +320,17 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     if (launchPending) return launchPending;
     launchPending = launchOnce(interval).finally(() => { launchPending = null; });
     return launchPending;
+  }
+  /** 0.5: the worker's process is gone (asked, then SIGTERM, then SIGKILL; each bounded). Never throws. */
+  let lastStop = null;
+  async function waitGone(proc) {
+    const exited = () => proc.exitCode !== null || proc.signalCode !== null;
+    const wait = (ms) => exited() ? Promise.resolve(true) : new Promise(resolve => { const t = setTimeout(() => resolve(exited()), ms); proc.once('exit', () => { clearTimeout(t); resolve(true); }); });
+    if (await wait(STOP_ASK_MS)) return { gone: true, by: 'asked' };
+    try { proc.kill('SIGTERM'); } catch { /* already exited */ }
+    if (await wait(STOP_TERM_MS)) return { gone: true, by: 'sigterm' };
+    try { proc.kill('SIGKILL'); } catch { /* gone */ }
+    return { gone: await wait(STOP_KILL_MS), by: 'sigkill' };
   }
   async function stop(reason = 'owner-stop', retainError = false) {
     if (reason !== 'cancel-timeout') cancelRestart();   // an owner stop (or shutdown) is never undone by an auto-restart
@@ -341,14 +343,12 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       discardImage('worker-stopped');
       if (!mine) return { code: 200, body: { ok: true, stopped: false } };
       try { await workerCall('/shutdown', {}, undefined, 1000); } catch { /* owned signal fallback */ }
-      if (mine.exitCode === null && mine.signalCode === null) {
-        const done = await new Promise(resolve => { const t = setTimeout(() => resolve(false), 1500); mine.once('exit', () => { clearTimeout(t); resolve(true); }); });
-        if (!done) {
-          try { mine.kill('SIGTERM'); } catch { /* already exited */ }
-          const t = setTimeout(() => { if (mine.exitCode === null && mine.signalCode === null) { try { mine.kill('SIGKILL'); } catch { /* gone */ } } }, 1000);
-          t.unref?.();
-        }
-      }
+      /* v6.8.8.9 s6 (0.5). Cause: the stop waited 1.5 s, signalled the worker and returned without waiting for its exit, so a
+         switch could load the second model while the first still held its memory. The stop now waits for the process to be
+         gone: asked (1.5 s), then SIGTERM (STOP_TERM_MS), then SIGKILL (STOP_KILL_MS); a launch after it starts only then. */
+      const t0 = now();
+      const gone = await waitGone(mine);
+      lastStop = { at: t0, ms: now() - t0, gone: gone.gone, by: gone.by, reason };
       if (child === mine) { child = null; port = null; }
       activeRequest = null; cancelledRequests.clear();
       if (!retainError) lastError = null;

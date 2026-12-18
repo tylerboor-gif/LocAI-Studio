@@ -408,6 +408,8 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
      (an exit before it is the start's failure, with the same line). */
   let voiceDown = false, voiceRestarted = false, connectedNow = false, captureWanted = false;
   const VOICE_LOST = 'voice-lost';
+  /** v6.8.8.9 s6 (0.4): her one line when her voice is back after a sentence of his was lost with LocAI Voice. */
+  const VOICE_LOST_TURN_LINE = 'Sorry, I lost what you just said. Please say it again.';
   const textOnly = () => replaySilent() || voiceDown;
   type Reply = { id: string; abort: AbortController; context: TaiAdapterConnectContext; heard: string; heardMs: number; started: boolean; sequence: number; error?: unknown;
     /** v6.8.6.1 Gate F: the reply's sentences in order (for the one-sentence lookahead of a Qwen3-TTS voice). */
@@ -1626,7 +1628,8 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         break;
       }
       case 'error': reply?.abort.abort(); emit({ type: 'error', at, reason: `Speech helper: ${String(e.message ?? e.code)}`, retryable: e.code !== 'transcriber-unavailable' && e.code !== 'locale-not-installed' }); break;
-      case 'helperExited': void onVoiceLost(voiceExitOf(e.exit)); break;   // v6.8.8.9 s5 (0.1, 0.1c)
+      /* v6.8.8.9 s6 (0.7): an exit LocAI asked for (it stopped the helper) is not a lost voice. */
+      case 'helperExited': { const x = voiceExitOf(e.exit); if (x?.cause !== 'locai') void onVoiceLost(x); break; }   // v6.8.8.9 s5 (0.1, 0.1c)
       case 'ambientEngagement':
         if (ctx && captureAmbient) {
           noteAmbientEngagement(e.engaged === true);
@@ -1659,6 +1662,11 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
        as text, whole (its ttsEnded will not come). */
     { const j = reply; if (whole && j && current(j) && !j.terminal) { j.held ??= VOICE_LOST; if (j.started) j.voiceLost = true; finishReply(j); if (reply === j) reply = null; } }
     for (const cancel of [...cancelledWaiters]) cancel();
+    /* v6.8.8.9 s6 (0.4). Cause (tai-mxt56ag4-re0ofa: LocAI Voice ended 3.5 s after he began to speak, and his sentence then
+       hung for 80 s): the turn he was speaking stayed open, waiting for a close from a helper that was gone. It is closed at
+       once: words shown but never closed leave the screen, and a turn closed on provisional words waiting to settle is not
+       answered on half a sentence. When her voice is back she says one line, so he knows to say it again. */
+    const lostTurn = closeOpenTurns();
     if (voiceRestarted) { emit({ type: 'voice.lost', at: now(), line: `${line}. Typing to her still works.`, exit, restart: 'failed' }); return; }
     voiceRestarted = true;
     emit({ type: 'voice.lost', at: now(), line: `${line}. Starting it again.`, exit, restart: 'starting' });
@@ -1667,12 +1675,21 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       if (ctx !== c || c.signal.aborted) return;
       voiceDown = false;
       emit({ type: 'voice.lost', at: now(), line: `${line}. It was started again.`, exit, restart: 'ready' });
+      if (lostTurn) await sayHostLine(c, VOICE_LOST_TURN_LINE).catch(() => undefined);   // 0.4: before the microphone opens again
       if (captureWanted) await adapter.startCapture();
     } catch {
       if (ctx === c && !c.signal.aborted) emit({ type: 'voice.lost', at: now(), line: `${line}, and did not start again. Typing to her still works.`, exit, restart: 'failed' });
     }
   }
 
+  /** 0.4: close every turn of his that LocAI Voice had not closed when it ended. True when there was one. */
+  function closeOpenTurns(): boolean {
+    let closed = false;
+    const o = open; clearOpen();
+    for (const [id, t] of finals) if (!t.responded) { if (t.cap) { clearTimeout(t.cap); t.cap = null; } t.responded = true; closed = true; emit({ type: 'user.partial-withdrawn', at: now(), turnId: id }); }
+    for (const id of new Set([...firstWordsAt.keys(), ...(o ? [o.id] : [])])) if (!finals.has(id)) { finals.set(id, { text: '', responded: true, origin: 'active-speech', closedAt: now(), cap: null, revisions: 0 }); closed = true; emit({ type: 'user.partial-withdrawn', at: now(), turnId: id }); }
+    return closed;
+  }
   async function ensureHelper(requireTranscriber = true): Promise<{ ms: number; tries: 1 | 2 } | null> {
     if (stream) { if (requireTranscriber && !transcriberReady) throw new Error('SpeechTranscriber is not available on this Mac'); return null; }
     let launched = await bridge.post('/tai/speech/launch');
@@ -1759,6 +1776,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       if (!helperSkipped && isGeneratedVoice(voiceId)) void ensureVoiceWarm(voiceId);   // v6.8.6.3 Gate A: load TAI's voice before his first reply
       await responder.prepare?.(c.signal);
       if (c.signal.aborted) throw new DOMException('Local session setup cancelled', 'AbortError');
+      { const ls = responder.localStart?.(); if (ls) emit({ type: 'local.start', at: now(), profile: ls.profile, room: ls.room, note: ls.note }); }   // s6 (0.6)
       if (helperSkipped) {
         idleInUse = opts.idleSeconds ?? quietSecondsNow();
         emit({ type: 'session.connected', at: now(), outputFormat: { channels: 1, sampleRateHz: 0, encoding: 'system' }, model: responder.model, voiceStart: { skipped: REPLAY_SILENT } });

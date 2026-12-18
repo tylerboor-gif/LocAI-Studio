@@ -512,12 +512,16 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   /* v6.8.8.6 4B: a reply she began and dropped before any sound is folded into the reply that followed; its detail on demand. */
   const foldedPill = (l: { id: string; folded?: string[] }) => l.folded?.length ? <DetailPill title={`${l.folded.length} earlier start${l.folded.length === 1 ? '' : 's'} dropped`} data-tai-folded={l.folded.length}>{l.folded.map((n, i) => <p key={i} className="tai-fine">Began a reply and dropped it before any of it was heard: {n}</p>)}</DetailPill> : null;
   const inspector = inspect && p.renderVisionEvidence ? p.renderVisionEvidence(s, inspect, () => setInspect(null)) : null;
-  const streamer = <ol className="tai-streamer" aria-live="polite" aria-label="Live conversation" data-tai-streamer ref={follow.ref} onScroll={follow.onScroll}>{lines.map(l => <li key={l.id} data-who={l.who}{...(l.who !== 'TAI' && l.label !== l.who ? { 'data-from': l.label.slice(l.who.length + 3) } : {})}><strong>{l.label}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{foldedPill(l)}{turnExtras(l.id)}</li>)}{p.afterTurns}</ol>;
+  /* v6.8.8.9 s6 (0.4): LocAI Voice's exit is said in the conversation, where he is looking, at its place among the turns. */
+  const lostAt = s.voiceLost ? s.turns.filter(t => t.startedAt <= s.voiceLost!.at).length : -1;
+  const lostLine = s.voiceLost ? <li key="voice-lost" data-who="LocAI" data-tai-voice-lost-line={s.voiceLost.restart}><strong>LocAI</strong> <span>{s.voiceLost.line}</span></li> : null;
+  const withLost = (rows: ReactNode[]) => { if (!lostLine) return rows; const k = lines.findIndex(l => s.turns.findIndex(t => t.id === l.id) >= lostAt), i = k === -1 ? rows.length : k; return [...rows.slice(0, i), lostLine, ...rows.slice(i)]; };
+  const streamer = <ol className="tai-streamer" aria-live="polite" aria-label="Live conversation" data-tai-streamer ref={follow.ref} onScroll={follow.onScroll}>{withLost(lines.map(l => <li key={l.id} data-who={l.who}{...(l.who !== 'TAI' && l.label !== l.who ? { 'data-from': l.label.slice(l.who.length + 3) } : {})}><strong>{l.label}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{foldedPill(l)}{turnExtras(l.id)}</li>))}{p.afterTurns}</ol>;
   const transcript = (
     <ol className="tai-transcript" aria-live="polite" aria-label="Conversation transcript">
       {lines.length === 0
         ? <li className="tai-empty">Type below or start a voice session. Plain text talks to TIA; “/” opens a destination.</li>
-        : lines.map((l) => <li key={l.id} data-who={l.who}{...(l.who !== 'TAI' && l.label !== l.who ? { 'data-from': l.label.slice(l.who.length + 3) } : {})}><strong>{l.label}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{foldedPill(l)}{turnExtras(l.id)}</li>)}
+        : withLost(lines.map((l) => <li key={l.id} data-who={l.who}{...(l.who !== 'TAI' && l.label !== l.who ? { 'data-from': l.label.slice(l.who.length + 3) } : {})}><strong>{l.label}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{foldedPill(l)}{turnExtras(l.id)}</li>))}
       {p.afterTurns}
     </ol>
   );
@@ -581,5 +585,5 @@ function LocalStartLine({ since }: { since: number }) {
   useSyncExternalStore(subscribeLocalStart, localStartRevision, localStartRevision);
   const l = localStartLineOf(seatedLocalModel().key);
   if (!l || l.failed || l.at < since - 5000) return null;
-  return <p role="status" className="tai-fine" data-tai-local-room>{l.line}</p>;
+  return <p role="status" className="tai-fine" data-tai-local-room data-failed="false">{l.line}</p>;
 }
