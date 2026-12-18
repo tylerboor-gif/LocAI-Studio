@@ -1,3 +1,24 @@
+# v6.8.8.9: session 7 (her voice holds through a restart, Gemma measured under her own name, Notes and every brain's cure, Music paused played, her own words; all six gates pushed; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
+
+Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_7](docs/build-contract/v6.8.8.9/SESSION_7.md). Report: [GATE_S7](docs/build-contract/v6.8.8.9/GATE_S7.md). `package.json` still reads 6.8.8.8 until the close session.
+
+## v6.8.8.9 session 7
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. LocAI Voice and LocAI Senses were rebuilt (Gates V and H).
+
+| Gate | State |
+|---|---|
+| Gate V (silence under 30 s never a kill; silences recorded; turn ids never reused after a restart) | code `60d5a8f`; tests in `84bfe37`; pushed in `16d24646` (skip marker) |
+| Gate G (warm read's code; kept start proven at her size; `--model` reaches the step; loading word; one Top-K control) | code `84bfe37`; tests `16d24646` (skip marker) |
+| Gate H (level-by-level walk; every brain's cure round; a paused play played again) | code `048f246`; tests and H3's fix `16d24646` (skip marker) |
+| Gate N (her own words, checked against the receipt) | code `9cef7a53`; tests `36c79947` (skip marker) |
+| Gate Q (the look-up and wait descriptions; four measure cases; the word matches removed) | code `d4e4de0a`; tests `46e785e2` |
+| G2 measure (each local turn's shared tokens with the pinned start) | code `ed9c0f74`; tests `46e785e2` |
+| Gate A (Gemma hears a clip, measured only) | code `34ab5117`; tests and three fixes `46e785e2`, the session's last code push: run 50403155365 red (four test files); the fix `6b9e69f1`: run 50408532588 green |
+| Stop for Ty | about 75 minutes in two parts, under 15 private-cloud calls, $0 ([RESUME](RESUME.md)) |
+
+Not done and not claimed: owner-Mac acceptance of anything above.
+
 # v6.8.8.9: session 6 at Stop A (LocAI stops killing its own Voice app and refusing her local models, Gemma her own model, her hands finish the job, Music closed plays; Gates R and E pushed, N and Q continue; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
 
 Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_6](docs/build-contract/v6.8.8.9/SESSION_6.md). Report: [GATE_S6](docs/build-contract/v6.8.8.9/GATE_S6.md). `package.json` still reads 6.8.8.8 until the close session.
