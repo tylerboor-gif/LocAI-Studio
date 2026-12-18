@@ -37,6 +37,7 @@ import { sayHold, type appleHoldWriter } from '../floor/holdLine';
 import { asTurnJob, busyLine, JobBusy } from '../jobs/inTurn';
 import { deskSense, deskPreScreen, deskFactLine, type DeskSense } from '../senses/deskSense';
 import type { Brain } from '../contracts';
+import { seatPhraser, type DonePhraser } from '../mac/herWords';   // v6.8.8.9 s7 (Gate N)
 import type { FreshLookupOutcome, TaiResponder, TaiResponderContext } from '../responder';
 import { noteRecall } from '../memory/usage';
 import { keepThisTurn, takeJustKept } from '../memory/keepTold';
@@ -201,6 +202,13 @@ export function herExchanges(history: readonly TaiTurnV1[], currentTurnId?: stri
   }
   return out;
 }
+/** v6.8.8.9 s7 (N6): who says what LocAI did when the on-device read ran his command and no deep brain was asked: a local
+ *  model in the seat; with any other seat, Apple's on-device model, as the light seat does (free, on this Mac). The private
+ *  cloud and the paid brain are never called only to phrase a result. */
+function phraserFor(qwen: TaiResponder, apple: TaiResponder, text: string, context: TaiResponderContext): DonePhraser {
+  const local = (qwen as { localPhraser?: (t: string, c: TaiResponderContext) => DonePhraser | null }).localPhraser?.(text, context) ?? null;
+  return local ?? seatPhraser(apple, text, context, { light: true });
+}
 export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain; route?: TurnRouter; assists?: boolean; senses?: HybridSenses;
   /** v6.8.7 decision 4: TAI's local brain preference and Apple's window basis, read each turn. Absent: the typed route decides. */
   localBrain?: () => LocalBrainPolicy;
@@ -243,6 +251,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   holdLine?: typeof appleHoldWriter | null;
   /** v6.8.8.2 Gate F (F4): this brain's name as the Deep brain setting reads now (brains/deepBrainNames.ts hybridLabel). */
   label?: () => string }): HybridBrain {
+  /* v6.8.8.9 s7 (N6): the read's commands are said in her words (mac/commands.ts runReadCommands, mac/herWords.ts). */
+  const withPhraser = (text: string, context: TaiResponderContext): TaiResponderContext => ({ ...context, phraseDone: { phrase: phraserFor(opts.qwen, opts.apple, text, context), asked: text } });
   const { qwen, apple } = opts;
   let appleReady = false;
   let summaryCache: { ids: string[]; summary: string; ms: number } | null = null, summarizing: Promise<void> | null = null;
@@ -577,7 +587,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         let tried = first?.commands.length ? null : first?.tried ?? null, before = '';
         if (first?.commands.length) {
           noteTurnPath(id, 'slow'); markTurn(id, 'routeDecided');
-          const ran = await timedWait(id, 'mac-command', (opts.macCommand ?? runReadCommands)(first.commands, context));
+          const ran = await timedWait(id, 'mac-command', (opts.macCommand ?? runReadCommands)(first.commands, withPhraser(text, context)));
           if (!ran.tried) {
             firstRoute(false);
             context.onRoute?.({ decisionId, tier: 'apple-model', turnArrangement: 'deep-first', reason: 'Deep brain first, with the command read on: the turn was read on this Mac first and named a Mac command, so LocAI ran it; no deep brain was asked.' } as import('../sessionProtocol').TaiTurnRoute);
@@ -825,7 +835,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         (speculative as SpeculativeApple | null)?.drop(); (head as SpeculativeQwen | null)?.drop();
         noteTurnPath(id, 'slow'); markTurn(id, 'routeDecided');
         brain.onEvent?.({ type: 'routed', decision });
-        const ran = await timedWait(id, 'mac-command', (opts.macCommand ?? runReadCommands)([decision.command, ...(decision.commandThen ? [decision.commandThen] : [])], context));
+        const ran = await timedWait(id, 'mac-command', (opts.macCommand ?? runReadCommands)([decision.command, ...(decision.commandThen ? [decision.commandThen] : [])], withPhraser(text, context)));
         if (!ran.tried) {
           brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'none' });
           return settle('none', ran.said);

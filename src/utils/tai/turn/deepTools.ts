@@ -30,7 +30,8 @@ import type { HybridSenses } from '../senses/senseContext';
 import { keepThisTurn, askedBefore, noteAsked, notKeptLine } from '../memory/keepTold';
 import { startErrand, errandHooks } from '../errands/errand';
 import { sayHold } from '../floor/holdLine';
-import { runMacCommands, runMacSteps, sayMacSteps, curableStep, cureLine, triedLine, MAC_CHAIN_MAX, cleanAppName, MEDIA_APPS, MEDIA_ACTIONS, type MacCommand, type MediaApp, type MediaAction } from '../mac/commands';
+import { seatPhraser } from '../mac/herWords';   // v6.8.8.9 s7 (Gate N)
+import { runMacCommands, runMacSteps, sayMacSteps, askHerFor, sayHersOrLocai, curableStep, cureLine, triedLine, MAC_CHAIN_MAX, cleanAppName, MEDIA_APPS, MEDIA_ACTIONS, type MacCommand, type MediaApp, type MediaAction } from '../mac/commands';
 import { timerLength, timerLabel, playWhat, engineName, absentValue, wholeBrowserCommands, PLAY_KINDS, BROWSER_ACTIONS, type BrowserAction, type PlayKind } from '../mac/macCommand';
 import { browserNamesNow } from '../mac/browsers';
 import { calculate } from './calculate';
@@ -340,9 +341,13 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
          calls are taken. Bounded: one round, and MAC_CHAIN_MAX commands done in the turn; the same cards and pills as any
          press. If that also fails, LocAI's line says what she tried and what stopped her. */
       const runQuiet = d.macSteps ?? runMacSteps;
+      /* v6.8.8.9 s7 (Gate N, N6): the deep brain that made the call says what was done, in its own words: asked beside the act
+         (N3), with no tools, its sentence checked against LocAI's receipt before any of it is said (mac/herWords.ts). */
+      const ask = askHerFor(macRun.map(x => x.cmd!), { ...context, phraseDone: { phrase: seatPhraser(o.seat, text, context), asked: text } });
       const first = await runQuiet(macRun.map(x => x.cmd!), context, 'conductor');
       const stopped = curableStep(first.steps), doneCount = first.steps.filter(x => x.outcome === 'done').length;
-      if (!stopped || !context.turnTools || doneCount >= MAC_CHAIN_MAX) { const line = sayMacSteps(context, first.steps, 'conductor', first.notRun); return words ? `${words} ${line}` : line; }
+      if (!stopped || !context.turnTools || doneCount >= MAC_CHAIN_MAX) { const line = await sayHersOrLocai(context, first.steps, 'conductor', first.notRun, ask, text); return words ? `${words} ${line}` : line; }
+      ask?.stop();   // N5: a refusal she cures is said by LocAI's line (what she tried and what stopped her)
       const asked: DeepToolCall[] = [];
       const clause = `${cureLine(first.steps, stopped)}${notRunWhy.length ? ` Not run before: ${notRunWhy.map(w => `${w.name} (${w.why})`).join('; ')}.` : ''}`;
       await o.seat.respond(text, { ...context, turnTools: { ...context.turnTools, onCall: (c: DeepToolCall) => { asked.push(c); } }, onText: () => {}, onRoute: undefined, cloudAuto: undefined, afterTool: true, tried: clause })

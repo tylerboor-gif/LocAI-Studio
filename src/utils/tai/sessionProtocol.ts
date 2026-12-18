@@ -380,7 +380,10 @@ export interface TaiTurnRoute {
     /** v6.8.8.8 s4 (X1): each command LocAI ran, asked or declined on this turn, with its details and LocAI's own line for it,
      *  so the next deep turn is given it as an earlier tool call of hers with its result (qwenResponder.ts history). */
     steps?: Array<{ /** the command as mac/macCommand.ts MacCommand shapes it (described here, not imported: this module stays
-     *  a closed pure chain) */ cmd: { kind: string } & Record<string, unknown>; line: string; outcome: string }> };
+     *  a closed pure chain) */ cmd: { kind: string } & Record<string, unknown>; line: string; outcome: string }>;
+    /** v6.8.8.9 s7 (N2): whose sentence was said: hers (checked against the receipt), or LocAI's line with why (`saidWhy`:
+     *  not-done, late, failed, empty, a number, day or name not in the receipt, ...); her time and the wait past the receipt. */
+    said?: 'hers' | 'locai'; saidWhy?: string; herMs?: number; herWaitMs?: number };
   /** v6.8.8.8 s6 (T1): a sentence of hers that was one of LocAI's own deed lines from an earlier turn, said on a turn where
    *  nothing ran, and replaced (capabilities/actionTruth.ts). */
   repeatedDeed?: string;

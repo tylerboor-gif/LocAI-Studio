@@ -35,6 +35,7 @@ import { handsActConsent, handsControlCategory, handsPressConsent, HANDS_CURABLE
 import { requestToolApproval } from '../../toolApproval';
 import { musicLibraryOn } from './musicLibrary';
 import { MEDIA_PLAY_PAGE_DEADLINE_MS } from '../../../../scripts/tai-native/media-limits.mjs';
+import { askHer, herOrLocai, type HerAsk, type HerOutcome } from './herWords';   // v6.8.8.9 s7 (Gate N)
 export { MEDIA_APPS, MEDIA_ACTIONS, cleanAppName, type MacCommand, type MediaApp, type MediaAction } from './macCommand';
 export const APP_OPEN_CAPABILITY = 'mac.app.open', MEDIA_CAPABILITY = 'mac.media.control';
 /** v6.8.8.8 s3 (C2, C3): play something he names; open a page or a search in his browser. */
@@ -201,7 +202,7 @@ export type Step = { cmd: MacCommand; line: string; outcome: string; /** v6.8.8.
   /** s6 (M1): a play's numbers: how long the app took to start (when this play started it), found, the player's state, the wait for "playing" */ play?: { launchedMs: number; found: boolean; played: boolean; state: string; waitSeconds: number };
   /** s6 (H6): how long this step took (ms) */ ms?: number };
 /** LocAI's own marked line (never given to a model as hers or his), for one command or two in his order. */
-function say(context: TaiResponderContext, line: string, steps: readonly Step[], by: RequestedBy, notRun: MacCommand | null = null): string {
+function say(context: TaiResponderContext, line: string, steps: readonly Step[], by: RequestedBy, notRun: MacCommand | null = null, /** s7 (N2) */ her: HerOutcome | null = null): string {
   const [first, then] = steps;
   const via = by === 'owner-intent' ? 'read on this Mac' : "the deep brain's tool";
   context.onRoute?.({ answeredBy: 'none', host: { kind: 'status', whole: true }, macCommand: { kind: first!.cmd.kind, outcome: first!.outcome, by: by === 'owner-intent' ? 'command-read' : 'deep-brain',
@@ -210,7 +211,10 @@ function say(context: TaiResponderContext, line: string, steps: readonly Step[],
       steps: steps.map(s => ({ cmd: s.cmd, line: s.line.slice(0, 300), outcome: s.outcome, ...(s.hands ? { hands: s.hands } : {}), ...(Number.isFinite(s.ms) ? { ms: s.ms } : {}), ...(s.play ? { play: s.play } : {}) })), ...(steps.find(s => s.hands)?.hands ? { hands: steps.find(s => s.hands)!.hands } : {}),
       /* v6.8.8.9 s6 (H6): where a command turn's time goes, from its own steps: each step's ms (steps[].ms) and their sum here;
          the hands' own wait for the window is in `hands.waitedMs`. */
-      ...(steps.some(s => Number.isFinite(s.ms)) ? { ms: steps.reduce((n, s) => n + (Number.isFinite(s.ms) ? s.ms! : 0), 0) } : {}) },
+      ...(steps.some(s => Number.isFinite(s.ms)) ? { ms: steps.reduce((n, s) => n + (Number.isFinite(s.ms) ? s.ms! : 0), 0) } : {}),
+      /* v6.8.8.9 s7 (N2, N4): whose sentence was said (hers, or LocAI's with why), her time and the wait past the receipt; the
+         receipt itself stays in steps[].line, shown under her sentence and never spoken. */
+      ...(her && her.why !== 'not-asked' ? { said: her.said, ...(her.why ? { saidWhy: her.why.slice(0, 60) } : {}), ...(her.herMs != null ? { herMs: her.herMs } : {}), ...(her.waitedMs != null ? { herWaitMs: her.waitedMs } : {}) } : {}) },
     reason: steps.length > 1 ? `${steps.length} Mac commands (${steps.map(x => x.cmd.kind).join(', then ')}), ${via}: LocAI ran each through the dispatcher in his order and said what happened.`
       : `A Mac command (${first!.cmd.kind}), ${via}: LocAI ran it through the dispatcher and said what happened.${notRun ? ` The next one (${notRun.kind}) was not run.` : ''}` } as TaiTurnRoute);
   context.onText?.(line);
@@ -291,8 +295,27 @@ async function step(cmd: MacCommand, context: TaiResponderContext, by: Requested
  *  not happen stops the rest (the next is recorded as not run). `confirmation` is his yes to the first. Never throws but
  *  for Stop. */
 export async function runMacCommands(cmds: readonly MacCommand[], context: TaiResponderContext, by: RequestedBy = 'owner-intent', deps: MacCommandDeps = {}, confirmation?: string): Promise<string> {
+  const ask = askHerFor(cmds, context);   // s7 (N3): beside the act
   const { steps, notRun } = await runSteps(cmds, context, by, deps, confirmation);
-  return say(context, steps.map(x => x.line).join(' '), steps, by, notRun);
+  return sayHersOrLocai(context, steps, by, notRun, ask);
+}
+/* ── v6.8.8.9 s7 (Gate N): she says what she did in her own words (mac/herWords.ts) ─────────────────────────────────────── */
+/** Kinds whose line is itself the information he asked for (how long is left, what a window says): LocAI's line stands. */
+const SAID_BY_LOCAI: ReadonlySet<string> = new Set(['time_left', 'read_window']);
+/** What LocAI is doing, as the steps card shows it, for her one sentence. Pure. */
+export function doingWhat(cmds: readonly MacCommand[]): string {
+  return cmds.map(c => { const s = stepShown(c); return s.act === 'type' ? `Type “${s.text}” in ${s.app}.` : s.act === 'press' ? `Press ${s.control} in ${s.app}.` : s.act === 'open' ? `Open ${s.app}.` : `${s.what}.`; }).join(' ');
+}
+/** N3: her sentence is asked as soon as the commands are known, when a brain phrases this turn and LocAI's line is not the
+ *  information itself. */
+export function askHerFor(cmds: readonly MacCommand[], context: TaiResponderContext): HerAsk | null {
+  if (!context.phraseDone || !cmds.length || cmds.some(c => SAID_BY_LOCAI.has(c.kind))) return null;
+  return askHer(context.phraseDone.phrase, doingWhat(cmds), context.signal);
+}
+/** N2, N5: her sentence when every step was done and it passes the check against the receipt, else LocAI's line. */
+export async function sayHersOrLocai(context: TaiResponderContext, steps: readonly Step[], by: RequestedBy, notRun: MacCommand | null, ask: HerAsk | null, asked: string = context.phraseDone?.asked ?? ''): Promise<string> {
+  const her = await herOrLocai(ask, [...steps.map(x => x.outcome), ...(notRun ? ['not-run'] : [])], steps.map(x => x.line).join(' '), asked);
+  return say(context, her.line, steps, by, notRun, her);
 }
 /* v6.8.8.8 s4 (R4). Cause (Ty's 12-11: "Open Chrome and Google Projectors." read as open_app "Chrome and Google Projectors";
    "There is no app named …" and the turn ended there): a command the on-device read named that LocAI cannot carry out for
@@ -302,16 +325,18 @@ export async function runMacCommands(cmds: readonly MacCommand[], context: TaiRe
 /** The read's commands: run, and said; or, when one could not be done for lack of a match, `tried` for the deep brain (and
  *  what ran before it, already said, in `said`). Never throws but for Stop. */
 export async function runReadCommands(cmds: readonly MacCommand[], context: TaiResponderContext, deps: MacCommandDeps = {}): Promise<{ said: string; tried: string | null }> {
+  const ask = askHerFor(cmds, context);   // s7 (N3, N6): the seat's phraser, beside the act
   const { steps, notRun } = await runSteps(cmds, context, 'owner-intent', deps);
   /* v6.8.8.9 s6 (H2): a typing refusal she can cure is handed to the deep brain, as a command with no match is: what ran
      before it is said, and the deep brain makes its round with her tools. */
   const cure = curableStep(steps);
+  if (cure || steps.some(s => s.outcome === 'no-match')) ask?.stop();   // N5: not done: her words are not used
   if (cure) {
     const done = steps.filter(s => s !== cure), said = done.length ? say(context, done.map(x => x.line).join(' '), done, 'owner-intent', null) : '';
     return { said, tried: cureLine(steps, cure) };
   }
   const miss = steps.find(s => s.outcome === 'no-match');
-  if (!miss) return { said: say(context, steps.map(x => x.line).join(' '), steps, 'owner-intent', notRun), tried: null };
+  if (!miss) return { said: await sayHersOrLocai(context, steps, 'owner-intent', notRun, ask), tried: null };
   const done = steps.filter(s => s !== miss);
   const said = done.length ? say(context, done.map(x => x.line).join(' '), done, 'owner-intent', null) : '';
   return { said, tried: `On this Mac, LocAI tried what ${PERSONA_RECORD.boss.name} asked and could not: ${miss.line} Nothing was done for it.${notRun ? ' The next thing he asked was not done either.' : ''} Do what he asked with your tools if you can; otherwise say what you need.` };

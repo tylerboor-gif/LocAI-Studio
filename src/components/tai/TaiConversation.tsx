@@ -497,6 +497,8 @@ export function useTaiConversationParts(p: TaiConversationProps) {
     const asked = [...s.turns.slice(0, i)].reverse().find(t => t.role === 'user'); return <>
     {/* v6.8.7.3 D5: a web answer's sources, as pills, as soon as LocAI knows them (before and while the reply streams). */}
     <SourcePills sources={turn.route?.webLookup?.sources} turnId={turn.responseId} />
+    {/* v6.8.8.9 s7 (N4): her sentence said what LocAI did; LocAI's exact receipt stays under it, shown, never spoken. */}
+    {turn.route?.macCommand?.said === 'hers' && turn.route.macCommand.steps?.length ? <p className="tai-fine" data-tai-mac-receipt>{turn.route.macCommand.steps.map(x => x.line).join(' ')}</p> : null}
     {asked && p.renderTurnChip?.(asked.id)}
     {/* v6.8.6.3 Gate A (§3.2b): TIA's chosen voice is still loading for this reply, or this reply stayed text-only. */}
     {turn.responseId === lastReplyId && s.voice.warming && <span className="tai-chip tai-voice-warming" data-state="checking" data-tai-voice-warming role="status">TIA’s voice is warming up</span>}

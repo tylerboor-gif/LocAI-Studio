@@ -44,6 +44,7 @@
 //        deep-first turn: when it calls a tool, its turn stands (the look-up, remember, an errand's answer, a Mac command); when
 //        it calls none, its words are held back and Cloud Pro answers instead. If Cloud Pro then cannot (its limit, not set up,
 //        a failure), the private cloud's held words are the answer, so the fallback costs no second call; the limit is said once.
+import { seatPhraser, type DonePhraser } from '../mac/herWords';   // v6.8.8.9 s7 (Gate N)
 import { seatedName } from '../localModels';   // v6.8.8.9 s5 (0.3)
 import { noteDeepChange } from './deepChange';   // v6.8.8.9 s6 (0b.5)
 import type { TaiResponder, TaiResponderContext } from '../responder';
@@ -277,7 +278,7 @@ export interface DeepSeatDeps {
    *  (teacher/teacher.ts keepTeacherAsk; the host wires it). Absent: nothing is kept. */
   teacher?: (i: import('../teacher/teacher').TeacherInput) => Promise<unknown>;
 }
-export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastBrain: DeepAnswerer | null; readonly qwenPrepared: boolean } {
+export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastBrain: DeepAnswerer | null; readonly qwenPrepared: boolean; /** s7 (N6) */ localPhraser(text: string, context: TaiResponderContext): DonePhraser | null } {
   const setting = d.setting ?? loadDeepBrain, preference = d.preference ?? (() => 'automatic' as LocalBrainPreference), fallback = d.fallback ?? loadDeepFallback;
   let pccPrepared = false, qwenPrepared = false, qwenPreparing: Promise<void> | null = null, lastBrain: DeepAnswerer | null = null, idle: ReturnType<typeof setTimeout> | null = null, closed = false;
   /** Who answered the last deep turn, for the one line when that changes; `qwen-chosen` (his setting or his asking) never says one. */
@@ -511,6 +512,13 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
     get model() { const b = seatNow(); return b === 'qwen' ? d.qwen.model : b === 'cloud-pro' && d.cloudPro ? d.cloudPro.model : b === 'paid' && d.paid ? d.paid.model : d.pcc.model; },
     get lastBrain() { return lastBrain; },
     get qwenPrepared() { return qwenPrepared; },
+    /** v6.8.8.9 s7 (N6): when the on-device read ran a command and no deep brain was asked, a local model in the seat says what
+     *  was done; null when the seat is another brain (the caller asks Apple's on-device model: the private cloud and the paid
+     *  brain are never called only to phrase a result). */
+    localPhraser(text: string, context: TaiResponderContext): DonePhraser | null {
+      if (setting() !== 'qwen' || (d.paid && d.paidState?.({ turnIndex: 0, history: lastHistory }).chosen)) return null;
+      return seatPhraser(d.qwen, text, context);
+    },
     /* C6: the truth, in the order respond() would choose: the private cloud (when the cloud is allowed), then the chart:
        Cloud Pro, then Qwen when the chart says so. With "ask", she can still answer every turn (she asks him), so the seat
        is ready and the reason says why. The last answer is kept for the model card (lastDeepNow). */

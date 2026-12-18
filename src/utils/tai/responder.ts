@@ -165,6 +165,12 @@ export interface TaiResponderContext {
    *  app, a length it could not read, no browser by that name); the turn went on to the deep brain, which is told what was
    *  tried (mac/commands.ts runReadCommands, router/commandRead.ts triedLine). Set by the hybrid brain only. */
   tried?: string;
+  /** v6.8.8.9 s7 (Gate N): the brain that says what LocAI did for this turn's commands (mac/herWords.ts), and his sentence
+   *  (her names are checked against it). Set by the hybrid brain (the on-device read's commands) and turn/deepTools.ts (a deep
+   *  brain's own calls). */
+  phraseDone?: { phrase: import('./mac/herWords').DonePhraser; asked: string };
+  /** v6.8.8.9 s7 (N1): the slot of the turn's note: what LocAI is doing, for her one sentence (mac/herWords.ts didThisLine). */
+  didThis?: string;
 }
 
 export interface TaiResponder {
