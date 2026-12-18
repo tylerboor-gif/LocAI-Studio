@@ -137,6 +137,9 @@ export interface TaiLocalGenerationReceipt {
   /** v6.8.6.5 Gate 4a (R64-06): the history turn ids the WORKER actually kept after its token trim (the final prompt), and
    *  whether the pinned summary survived. `history.turnIds` is what the browser sent; this is what the model received. */
   workerHistory?: { turnIds: string[]; summaryRetained: boolean | null };
+  /** v6.8.8.9 s7 (G2): how many leading tokens this turn's prompt shared with the worker's pinned stable start, and where they
+   *  first differed (index, both token ids, the pinned side's piece of LocAI's own system text). Numbers only. */
+  pinnedStart?: { tokens: number; shared: number; firstDiffAt?: number; pinnedToken?: number; turnToken?: number; pinnedPiece?: string };
   requestId: string;
   modelId: string;
   /** v6.8.8.2 Gate F (F4): fm serve on a private-cloud turn (brains/deepBrainNames.ts), mlx-vlm on Qwen's. */

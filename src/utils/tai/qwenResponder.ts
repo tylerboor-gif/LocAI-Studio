@@ -730,6 +730,11 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
               const p = e.paid as PaidReceipt, rec = { provider: p.provider, model: p.model, inputTokens: p.inputTokens, outputTokens: p.outputTokens, costUsd: p.costUsd, ...(p.tools ? { tools: p.tools } : {}) };
               receipt = { ...receipt, paid: rec }; context.onRoute?.({ answeredBy: 'qwen', paidSpend: rec });
             }
+            /* v6.8.8.9 s7 (G2): the worker's measure of this turn against her pinned stable start. */
+            if (e.type === 'context' && e.pinnedStart && typeof e.pinnedStart === 'object') {
+              const ps = e.pinnedStart as Record<string, unknown>, n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? Math.round(x) : undefined);
+              if (n(ps.tokens) != null && n(ps.shared) != null) receipt = { ...receipt, pinnedStart: { tokens: n(ps.tokens)!, shared: n(ps.shared)!, ...(n(ps.firstDiffAt) != null ? { firstDiffAt: n(ps.firstDiffAt), pinnedToken: n(ps.pinnedToken), turnToken: n(ps.turnToken) } : {}), ...(typeof ps.pinnedPiece === 'string' ? { pinnedPiece: ps.pinnedPiece.slice(0, 24) } : {}) } };
+            }
             if (e.type === 'context' && Array.isArray(e.retainedIndexes)) {
               const kept = (e.retainedIndexes as unknown[]).filter((i): i is number => typeof i === 'number' && i >= head && i < head + sentHistoryIds.length).map(i => sentHistoryIds[i - head]);
               receipt = { ...receipt, workerHistory: { turnIds: kept, summaryRetained: sentHistoryIds[0] === 'assist-summary' ? kept.includes('assist-summary') : null } };

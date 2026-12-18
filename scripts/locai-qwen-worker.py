@@ -818,6 +818,9 @@ class MlxRuntime:
         # v6.8.6.5 Gate 4a (R64-06): what this worker actually sent, by request message index, and whether a pinned message
         # (the browser's summary) had to go. The browser maps indexes back to turn ids for the "what the model saw" record.
         context = {"type": "context", "promptTokens": count, "droppedMessages": packing["dropped"], "retainedIndexes": packing["retainedIndexes"], "keptDropped": packing["keptDropped"], "contextTokens": CONTEXT_TOKENS}
+        shared = self.pinned_shared(prompt) if image is None else None
+        if shared is not None:
+            context["pinnedStart"] = shared
         if facts:
             context.update(modality="image", image={**facts, "memoryBudget": budget})
             reset = getattr(self.mx, "reset_peak_memory", None)
@@ -1003,6 +1006,34 @@ class MlxRuntime:
         with self.apc.lock:
             self.apc._exact_cache.pinned = want
             return any(tuple(e.token_ids) == want for e in list(self.apc._exact_cache.values()))
+
+    def pinned_shared(self, prompt):
+        """v6.8.8.9 s7 (G2, the planner's correction). Cause (Ty's Gemma turns: 0 cached tokens with her pinned start of 2,764
+        tokens held, mode exact): whether a real turn's prompt begins with the pinned start, measured on the tokens themselves.
+        Numbers only: the pinned start's length, how many leading tokens this turn shares with it, and where they first differ
+        (the index, both token ids, and the pinned side's piece: LocAI's own system text, never his words). None when nothing is
+        pinned."""
+        cache = getattr(self.apc, "_exact_cache", None) if self.apc is not None else None
+        want = getattr(cache, "pinned", None)
+        if not want:
+            return None
+        try:
+            ids = list(self.tokenizer.encode(prompt))
+        except Exception:
+            return None
+        n = 0
+        for a, b in zip(want, ids):
+            if a != b:
+                break
+            n += 1
+        out = {"tokens": len(want), "shared": n}
+        if n < len(want):
+            out.update(firstDiffAt=n, pinnedToken=int(want[n]), turnToken=int(ids[n]) if n < len(ids) else -1)
+            try:
+                out["pinnedPiece"] = str(self.tokenizer.decode([int(want[n])]))[:24]
+            except Exception:
+                pass
+        return out
 
     def pinned_state(self):
         """Numbers only: the pinned start's length in tokens and whether its snapshot is held."""
