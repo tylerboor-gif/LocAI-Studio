@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { runPccTools, pccRead, pccToolLists, appCode, MAC_HISTORY_SENTENCES, MAC_HISTORY_TURNS, FAILED_HISTORIES, historyOf, historyMisses, historyReaderMessages, macsOf, macOf, macRight } from './probes/replay-readers-lib.mjs';
+import { MAC_SENTENCES, runPccTools, pccRead, pccToolLists, appCode, MAC_HISTORY_SENTENCES, MAC_HISTORY_TURNS, FAILED_HISTORIES, historyOf, historyMisses, historyReaderMessages, macsOf, macOf, macRight } from './probes/replay-readers-lib.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const script = JSON.parse(readFileSync(join(root, 'scripts', 'probe', 'replay-script.json'), 'utf8')).turns;
@@ -137,9 +137,10 @@ test('historyMisses and macsOf: every command of a row, the repeats of the histo
   assert.equal(macRight(play, { act: 'command', mac: { kind: 'media', action: 'play' } }), false, 'a plain play is wrong when one was named');
 });
 
-test('all five lists together stay under the receipt\'s 64 numbers, and the whole run is 64 calls', async () => {
+test('all five lists together stay under the receipt\'s 64 numbers, and the whole run is every list\'s sentences in calls (68 today)', async () => {
   const s = stub({ chat: chatOf() }); const r = await runPccTools(base({ fetchImpl: s.fetchImpl }));
-  assert.equal(r.status, 'pass'); assert.equal(s.log.chat.length, 64); assert.deepEqual(s.log.plan, [{ purpose: 'probe', planned: 64, route: 'pcc' }]);
+  assert.equal(r.status, 'pass'); const calls = 3 * 12 + (12 + MAC_SENTENCES.length) + MAC_HISTORY_SENTENCES.length;   // the three 12-sentence lists, the short list with the Mac sentences, the Mac-history list
+  assert.equal(s.log.chat.length, calls); assert.deepEqual(s.log.plan, [{ purpose: 'probe', planned: calls, route: 'pcc' }]);
   assert.ok(Object.keys(r.metrics).length <= 64, `${Object.keys(r.metrics).length} metrics for the receipt's 64`);
   for (const v of Object.values(r.metrics)) assert.ok(typeof v === 'number' || typeof v === 'boolean', 'numbers only');
   assert.equal(r.metrics.pccMacHistoryCases, 10); assert.ok('pccMacHistoryRepeated' in r.metrics && 'pccMacHistoryUnwanted' in r.metrics);

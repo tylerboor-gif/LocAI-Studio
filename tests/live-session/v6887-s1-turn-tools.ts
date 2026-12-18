@@ -7,7 +7,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { MAX_TOOLS, MAX_TOOLS_CHARS } from '../../scripts/locai-pcc-service.mjs';
 import { proves, provesStatic, finishEvidenceSuite } from '../support/evidence';
-import { TURN_TOOLS, turnToolsNow, turnToolsFor, TOOL_ACT, DOCUMENT_TOOL, TURN_TOOLS_INSTRUCTION, TURN_TOOLS_RULE, TURN_ACTS, readerMessages, actOfToolCalls, todaysAct } from '../../src/utils/tai/turn/tools';
+import { TURN_TOOLS, turnToolsNow, turnToolsFor, TOOL_ACT, DOCUMENT_TOOL, TURN_TOOLS_INSTRUCTION, TURN_TOOLS_RULE, LOOK_UP_RULE, TURN_ACTS, readerMessages, actOfToolCalls, todaysAct } from '../../src/utils/tai/turn/tools';
 
 const C = { claim: undefined as never };
 // the launcher's own limits (scripts/locai-pcc-service.mjs; raised in s4 Gate H, and to 13 in v6.8.8.8 s1 D3), past which it drops the tools: imported, so this stand-in refuses what the real call refuses
@@ -106,7 +106,7 @@ proves({ ...C, id: 'v6887.s5.f3.no_sentence_of_the_replay_is_in_a_tool_descripti
   assert.match(TURN_TOOLS_RULE, /call both, in his order/, 'two commands at once: both, in his order');
   assert.match(TURN_TOOLS_RULE, /Answer what you already know yourself; look up only what may have changed or what you cannot know/); assert.match(TURN_TOOLS_INSTRUCTION, /Answer what you already know yourself; look up only what may have changed or what you cannot know/, 'the paragraph says it too');
   const d = Object.fromEntries(TURN_TOOLS.map((t) => [t.function.name, t.function.description]));
-  assert.match(d.look_up!, /current or changeable facts/); assert.match(d.look_up!, /general knowledge.+directly without calling look_up/); assert.match(d.remember!, /anyone or anything/); assert.match(d.remember!, /only when .+ asks you to keep or remember it/); assert.match(d.remember!, /never on your own/); assert.match(d.remember!, /instead of only saying/); assert.match(d.wait!, /hold on, wait or give him a moment/);
+  for (const re of [/may have changed since you were trained/, /news/, /releases/, /prices/, /scores/, /schedules/, /weather/]) assert.match(d.look_up!, re, `the look_up description names ${re}`); assert.equal(d.look_up, LOOK_UP_RULE, 'the description is the rule, said once'); assert.match(d.look_up!, /general knowledge.+directly without calling look_up/); assert.match(d.remember!, /anyone or anything/); assert.match(d.remember!, /only when .+ asks you to keep or remember it/); assert.match(d.remember!, /never on your own/); assert.match(d.remember!, /instead of only saying/); assert.match(d.wait!, /hold on, wait or give him a moment/);
 });
 
 provesStatic({ ...C, id: 'v6887.s5.f3.the_replay_script_marks_the_five_general_knowledge_turns_noLookup', sourceRef: 'scripts/probe/replay-script.json (expect.noLookup)' }, () => {

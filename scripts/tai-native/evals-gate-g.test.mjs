@@ -26,6 +26,8 @@ import { appCode, MAC_SENTENCES, MAC_HISTORY_SENTENCES } from '../probe/probes/r
 import { loadReplayScript } from '../probe/probes/replay.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
+// the lists LocAI holds: the short list is the 12 replay sentences and the Mac sentences; the Mac-history list is asked after it
+const SHORT = 12 + MAC_SENTENCES.length, ALL = SHORT + MAC_HISTORY_SENTENCES.length;
 const NOW = Date.UTC(2026, 2, 4, 12, 0, 0);
 let app, script;
 before(async () => { app = await appCode(root); script = loadReplayScript(root); });
@@ -62,20 +64,21 @@ test('planRun: "Uses her tools" asks Qwen in every size and the private cloud in
   assert.deepEqual(ofSkill(planRun(s, { subjects: ['pcc'], size: 'quick' })), [], 'a quick check-up never asks the private cloud for it');
   assert.deepEqual(ofSkill(planRun(s, { size: 'quick' })), [], 'nor does the default quick run (Apple, the router, the private cloud)');
   const full = ofSkill(planRun(s, { subjects: ['pcc'], size: 'full' }));
-  assert.deepEqual(full.map(x => [x.subject, x.size, x.samples, x.estimateMs]), [['pcc', 'quick', 28, 75000]], 'a Full one asks the private cloud its 28 cases (the quick set)');
-  for (const size of ['quick', 'full']) assert.deepEqual(ofSkill(planRun(s, { subjects: ['qwen'], size })).map(x => [x.subject, x.samples]), [['qwen', 28]], `Qwen in a ${size} check-up`);
+  assert.deepEqual(full.map(x => [x.subject, x.size, x.samples, x.estimateMs]), [['pcc', 'quick', ALL, 75000]], 'a Full one asks the private cloud every case of the quick set');
+  for (const size of ['quick', 'full']) assert.deepEqual(ofSkill(planRun(s, { subjects: ['qwen'], size })).map(x => [x.subject, x.samples]), [['qwen', ALL]], `Qwen in a ${size} check-up`);
   const calls = (size) => pccCallsOf(planRun(s, { subjects: ['pcc'], size }));
-  assert.equal(calls('full') - calls('quick'), 28, 'pccCallsOf counts the skill\'s 28 calls in Full and none in quick');
-  assert.equal(pccCallsOf(ofSkill(planRun(s, { subjects: ['pcc'], size: 'full' }))), 28);
+  assert.equal(calls('full') - calls('quick'), ALL, 'pccCallsOf counts the skill\'s calls in Full and none in quick');
+  assert.equal(pccCallsOf(ofSkill(planRun(s, { subjects: ['pcc'], size: 'full' }))), ALL);
   assert.deepEqual(ofSkill(planRun(s, { skillIds: [TOOLS_SKILL], subjects: ['apple', 'router-apple'], size: 'full' })), [], 'Apple does not do it');
 });
 
-test('the dataset\'s ids are toolCases\' ids, in order: the short list\'s 18 and the Mac-history list\'s 10', () => {
+test('the dataset\'s ids are toolCases\' ids, in order: the short list\'s 12 replay sentences and the Mac sentences, and the Mac-history list', () => {
   const ids = toolCases(script).map(c => String(c.turn.id)), d = loadDataset(TOOLS_SKILL);
-  assert.equal(ids.length, 28); assert.deepEqual(d.samples.map(x => x.id), ids); assert.deepEqual(d.quick, ids, 'the quick set is all of them');
-  assert.deepEqual(samplesFor(d, 'quick').map(x => x.id), ids); assert.equal(samplesFor(d, 'full').length, 28);
-  assert.deepEqual(toolCases(script).map(c => c.list), [...Array(18).fill('short-mac'), ...Array(10).fill('mac-history')]);
-  assert.deepEqual(ids.slice(12, 18), MAC_SENTENCES.map(t => t.id)); assert.deepEqual(ids.slice(18), MAC_HISTORY_SENTENCES.map(t => t.id));
+
+  assert.equal(ids.length, ALL); assert.deepEqual(d.samples.map(x => x.id), ids); assert.deepEqual(d.quick, ids, 'the quick set is all of them');
+  assert.deepEqual(samplesFor(d, 'quick').map(x => x.id), ids); assert.equal(samplesFor(d, 'full').length, ALL);
+  assert.deepEqual(toolCases(script).map(c => c.list), [...Array(SHORT).fill('short-mac'), ...Array(MAC_HISTORY_SENTENCES.length).fill('mac-history')]);
+  assert.deepEqual(ids.slice(12, SHORT), MAC_SENTENCES.map(t => t.id)); assert.deepEqual(ids.slice(SHORT), MAC_HISTORY_SENTENCES.map(t => t.id));
   assert.deepEqual(toolCases(script).filter(c => c.turn.history).map(c => [c.turn.id, c.turn.history]), [['mh9', 'failed-play'], ['mh10', 'failed-open']], 'the two after a failure carry their own history');
 });
 
@@ -90,7 +93,8 @@ function rightTools(t) {
   if (t.act === 'remember') return [{ name: 'remember', arguments: JSON.stringify({ note: t.text }) }];
   if (t.act === 'errand') return [{ name: 'start_errand', arguments: JSON.stringify({ goal: t.text }) }];
   if (t.act === 'wait') return [{ name: 'wait', arguments: '{}' }];
-  if (t.act === 'command') { const m = t.mac; return [{ name: 'on_this_mac', arguments: JSON.stringify({ kind: m.kind, ...(m.name ? { name: m.name } : {}), ...(m.action ? { action: m.action } : {}), ...(m.what ? { what: m.what } : {}), ...(m.seconds ? { amount: String(m.seconds), unit: 'seconds' } : {}), ...(m.browser ? { browser: m.browser, target: m.words.join(' ') } : {}) }) }]; }
+  if (t.act === 'command') { const m = t.mac ?? { kind: 'open_app', name: 'Notes' };   // a hands turn (no mac named): any Mac command is right
+    return [{ name: 'on_this_mac', arguments: JSON.stringify({ kind: m.kind, ...(m.name ? { name: m.name } : {}), ...(m.action ? { action: m.action } : {}), ...(m.what ? { what: m.what } : {}), ...(m.seconds ? { amount: String(m.seconds), unit: 'seconds' } : {}), ...(m.browser ? { browser: m.browser, target: m.words.join(' ') } : {}) }) }]; }
   return [];
 }
 function launcher({ wrong = {}, fail = () => false } = {}) {
@@ -108,14 +112,14 @@ function launcher({ wrong = {}, fail = () => false } = {}) {
   return { fetchImpl, log };
 }
 
-test('runToolsSkill with Qwen: the short list asked through the local route, 28 rows judged, a wrong act a miss', async () => {
+test('runToolsSkill with Qwen: the short list asked through the local route, every row judged, a wrong act a miss', async () => {
   const L = launcher({ wrong: { mac2: [{ name: 'on_this_mac', arguments: JSON.stringify({ kind: 'media', action: 'pause' }) }], b2: [{ name: 'look_up', arguments: JSON.stringify({ query: 'x' }) }] } });
   const progress = [];
   const r = await runToolsSkill({ subject: 'qwen', fetchImpl: L.fetchImpl, app, now: () => NOW, today: '2026-03-04', onProgress: (p) => progress.push(p.done), root });
-  assert.equal(r.engine, 'launcher'); assert.equal(r.cancelled, false); assert.equal(r.rows.length, 28); assert.deepEqual(progress, Array.from({ length: 28 }, (_, i) => i + 1));
-  assert.deepEqual(r.summary, { skillId: TOOLS_SKILL, subject: 'qwen', samples: 28, passed: 26, graded: 28, ms: 0 }, 'two wrong: b2 looked up, mac2 paused for play');
+  assert.equal(r.engine, 'launcher'); assert.equal(r.cancelled, false); assert.equal(r.rows.length, ALL); assert.deepEqual(progress, Array.from({ length: ALL }, (_, i) => i + 1));
+  assert.deepEqual(r.summary, { skillId: TOOLS_SKILL, subject: 'qwen', samples: ALL, passed: ALL - 2, graded: ALL, ms: 0 }, 'two wrong: b2 looked up, mac2 paused for play');
   assert.deepEqual(r.rows.filter(x => !x.pass).map(x => x.id), ['b2', 'mac2']); assert.ok(r.rows.every(x => x.grade !== 'not-run'));
-  assert.deepEqual([...new Set(L.log.urls)], ['/tai/local/generate'], 'only Qwen\'s own route; never the private cloud\'s'); assert.equal(L.log.bodies.length, 28);
+  assert.deepEqual([...new Set(L.log.urls)], ['/tai/local/generate'], 'only Qwen\'s own route; never the private cloud\'s'); assert.equal(L.log.bodies.length, ALL);
   for (const b of L.log.bodies) { assert.deepEqual(b.tools.map(t => t.function.name), app.turnToolsFor('short').map(t => t.function.name), 'the app\'s short list'); assert.match(b.requestId, /^replay-qwen-/); assert.equal(b.temperature, 0); }
   const mac2 = r.rows.find(x => x.id === 'mac2'); assert.equal(mac2.expected, 'command: media'); assert.equal(mac2.actual, 'command: media'); assert.equal(mac2.pass, false, 'right kind, wrong action: a miss');
   assert.equal(r.rows.find(x => x.id === 'b2').actual, 'look_up'); assert.equal(typeof r.rows[0].input, 'string'); assert.ok(r.rows.every(x => x.input.length <= 300));
@@ -126,7 +130,7 @@ test('runToolsSkill with Qwen: the short list asked through the local route, 28 
 test('runToolsSkill with the private cloud: /tai/pcc/chat with the purpose checkup', async () => {
   const L = launcher();
   const r = await runToolsSkill({ subject: 'pcc', fetchImpl: L.fetchImpl, app, now: () => NOW, today: '2026-03-04', root });
-  assert.equal(r.rows.length, 28); assert.equal(r.summary.passed, 28); assert.equal(r.summary.subject, 'pcc'); assert.deepEqual([...new Set(L.log.urls)], ['/tai/pcc/chat']);
+  assert.equal(r.rows.length, ALL); assert.equal(r.summary.passed, ALL); assert.equal(r.summary.subject, 'pcc'); assert.deepEqual([...new Set(L.log.urls)], ['/tai/pcc/chat']);
   assert.ok(L.log.bodies.every(b => b.purpose === 'checkup'), 'each call is a check-up call of the private cloud\'s allowance');
 });
 
@@ -142,7 +146,7 @@ test('runToolsSkill: three asks that get no answer are NOT RUN, never wrong; an 
   const stopped = await runToolsSkill({ subject: 'qwen', fetchImpl: L.fetchImpl, app, signal: ctl.signal, root }); assert.deepEqual([stopped.cancelled, stopped.rows], [true, []]); assert.equal(L.log.bodies.length, 0, 'nothing asked after the stop');
   // one answer among the first three: the run goes on
   const some = launcher({ fail: (_p, n) => n <= 2 }); const r2 = await runToolsSkill({ subject: 'qwen', fetchImpl: some.fetchImpl, app, now: () => NOW, today: '2026-03-04', root });
-  assert.equal(r2.rows.length, 28); assert.equal(r2.rows.filter(x => x.grade === 'not-run').length, 2); assert.equal(r2.summary.passed, 26, 'an unanswered ask is not a pass and not a wrong act');
+  assert.equal(r2.rows.length, ALL); assert.equal(r2.rows.filter(x => x.grade === 'not-run').length, 2); assert.equal(r2.summary.passed, ALL - 2, 'an unanswered ask is not a pass and not a wrong act');
 });
 
 test('toolRow: a case in the check-up\'s words', () => {
