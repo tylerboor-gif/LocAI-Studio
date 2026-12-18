@@ -408,7 +408,10 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
         pccTools: (d.tools ?? (() => deepToolsOn('pcc')))() ? (d.toolList ?? defaultTools)(context, 'pcc') : null }).catch(() => undefined);
       if (!calls.length) return lead + out;
       if (change && !lead) lead = say(context, change);
-      return lead + await runWhatItCalled(d.paid!, text, out, calls, context, onText, signal);
+      /* v6.8.8.9 s7 (H3). Cause (Ty's 12-18 private-cloud Notes turn had no `cure`; Qwen's had one): only the local seat was
+         handed the turn's tools for the cure round (turn/deepTools.ts skips it without `turnTools`). The paid brain is handed
+         them as the local seat is; its answer after a call is still asked with none (deepTools.ts `again`). */
+      return lead + await runWhatItCalled(d.paid!, text, out, calls, { ...context, ...toolsOffer(context, 'paid', []) }, onText, signal);
     } catch (e) { if (spoke || calls.length) Object.assign(e as object, { spoke: true }); throw e; }
   }
   /** D2: the private cloud cannot answer this turn: Cloud Pro if the chart allows it and it can, then Qwen or his choice. */
@@ -675,7 +678,8 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
         if (!calls.length) return proLead + lead + out;
         lead = proLead + lead;
         // The tool could not run: her words stand, or the private cloud answers the turn without tools (runWhatItCalled).
-        return lead + await runWhatItCalled(d.pcc, text, out, calls, context, onText, signal);
+        // v6.8.8.9 s7 (H3): handed the turn's tools for the cure round, as the local seat is.
+        return lead + await runWhatItCalled(d.pcc, text, out, calls, { ...context, ...toolsOffer(context, 'pcc', []) }, onText, signal);
       })();
       return paidLead + rest;
   }

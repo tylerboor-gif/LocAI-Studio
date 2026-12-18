@@ -113,19 +113,19 @@ test('the list: replay-qwen-sampling is a part of replay-qwen in stage replay-1,
   const stage = list.stages['replay-1']; assert.ok(stage.includes('replay-qwen-sampling')); assert.ok(stage.indexOf('replay-qwen-sampling') > stage.indexOf('replay-qwen'));
 });
 
-test('a profile\'s own list is what the stand-in worker receives: Gemma\'s four settings, whole, top-k only where the profile names one', async () => {
-  const list = profileOf(GEMMA).measure.sampling; assert.equal(list.length, 4);
+test('a profile\'s own list is what the stand-in worker receives: Gemma\'s five settings (s7 G3: temperature 0 last), whole, top-k only where the profile names one', async () => {
+  const list = profileOf(GEMMA).measure.sampling; assert.equal(list.length, 5, 'v6.8.8.9 s7 (G3): four settings and temperature 0 last'); assert.equal(list.at(-1).temperature, 0);
   const s = stub();
   const r = await runQwenSampling(base({ fetchImpl: s.fetchImpl, localModel: GEMMA })), n = script.length, m = r.metrics;
   assert.equal(s.log.launch, 1, 'Qwen was loaded: Gemma is launched by her profile'); assert.equal(s.log.profile, GEMMA);
   assert.deepEqual([r.status, r.code], ['pass', 'MEASURED']);
   assert.equal(s.log.generate.length, list.length * n);
-  const keys = samplingRunsFor(root, GEMMA).map((x) => x.key); assert.deepEqual(keys, ['t10k64', 't06k64', 't03k64', 't03']);
+  const keys = samplingRunsFor(root, GEMMA).map((x) => x.key); assert.deepEqual(keys, ['t10k64', 't06k64', 't03k64', 't03', 't0']);
   list.forEach((x, i) => {
     const run = s.log.generate.slice(i * n, (i + 1) * n);
-    assert.ok(run.every((g) => g.temperature === x.temperature && g.topP === x.topP), `run ${i} sends temperature ${x.temperature}, topP ${x.topP}`);
+    assert.ok(run.every((g) => g.temperature === x.temperature && (x.temperature > 0 ? g.topP === x.topP : !('topP' in g))), `run ${i} sends temperature ${x.temperature}, topP ${x.temperature > 0 ? x.topP : 'none (temperature 0)'}`);
     if (x.topK == null) assert.ok(run.every((g) => !('topK' in g)), `run ${i} sends no topK`); else assert.ok(run.every((g) => g.topK === x.topK), `run ${i} sends topK ${x.topK}`);
-    assert.equal(m[`${keys[i]}Temperature`], x.temperature); assert.equal(m[`${keys[i]}TopP`], x.topP); assert.equal(m[`${keys[i]}TopK`], x.topK ?? -1);
+    assert.equal(m[`${keys[i]}Temperature`], x.temperature); assert.equal(m[`${keys[i]}TopP`], x.temperature > 0 ? x.topP : -1); assert.equal(m[`${keys[i]}TopK`], x.topK ?? -1);
     assert.equal(m[`${keys[i]}Right`], n);
   });
   assert.ok(!('repeatDiffer' in m), 'no setting repeats: no repeat count');

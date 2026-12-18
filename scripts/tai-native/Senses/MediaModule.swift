@@ -73,6 +73,13 @@ let MUSIC_ONLY: [String: String] = ["artist": " only artists", "album": " only a
 let MEDIA_PLAYING_WAIT_USUAL_SECONDS = 3
 let MEDIA_PLAYING_WAIT_AFTER_LAUNCH_SECONDS = 7
 func playingWait(seconds: Int) -> String { "repeat \(max(1, seconds * 5)) times\n    if player state is playing then exit repeat\n    delay 0.2\n  end repeat" }
+/// v6.8.8.9 s7 (H4). Cause (Ty's 12-18 play with Music closed: found, state "paused", wait 7 s): Music took the track and not
+/// the play, and `play want` was sent once. While the player is paused or stopped on what was asked for (`onWanted`, an
+/// AppleScript condition), `play` is sent again, at most once a second (every fifth read 0.2 s apart), to the end of the
+/// bound; `sent` counts every play sent, the first included. Pure text.
+func playingWaitAgain(seconds: Int, onWanted: String) -> String {
+    "set sent to 1\n  set k to 0\n  repeat \(max(1, seconds * 5)) times\n    if player state is playing then exit repeat\n    set k to k + 1\n    if k mod 5 is 0 and (player state is paused or player state is stopped) then\n      set again to false\n      try\n        if \(onWanted) then set again to true\n      end try\n      if again then\n        play\n        set sent to sent + 1\n      end if\n    end if\n    delay 0.2\n  end repeat"
+}
 let PLAYING_WAIT = playingWait(seconds: MEDIA_PLAYING_WAIT_USUAL_SECONDS)
 /// C2: the one script that plays `term` from his Music library: a playlist by its name first (for a playlist, or unsure),
 /// then the library's own search. T2: then it reads what Music did. It returns, tab-separated, the kind, the name, the
@@ -80,12 +87,14 @@ let PLAYING_WAIT = playingWait(seconds: MEDIA_PLAYING_WAIT_USUAL_SECONDS)
 /// cloud status (Music's own word for a track it cannot play, if any); or "" when nothing was found. Pure.
 func musicPlayScript(term: String, kind: String, waitSeconds: Int = MEDIA_PLAYING_WAIT_USUAL_SECONDS) -> String {
     let t = appleScriptLiteral(term), only = MUSIC_ONLY[kind] ?? ""
-    let PLAYING_WAIT = playingWait(seconds: waitSeconds)   // M1: longer when this play started Music
+    // M1: longer when this play started Music. s7 (H4): a play that lands paused on what was asked for is sent again.
+    let PLAYLIST_WAIT = playingWaitAgain(seconds: waitSeconds, onWanted: "(name of current playlist) is (name of want)")
+    let TRACK_WAIT = playingWaitAgain(seconds: waitSeconds, onWanted: "(persistent ID of current track) is (persistent ID of want)")
     let playlist = kind == "playlist" || kind == "unsure"
-        ? "set ps to (every user playlist whose name is \(t))\n  if ps is not {} then\n    set want to item 1 of ps\n    play want\n    \(PLAYING_WAIT)\n    set same to \"0\"\n    try\n      if (name of current playlist) is (name of want) then set same to \"1\"\n    end try\n    return \"playlist\" & tab & (name of want) & tab & \"\" & tab & (player state as text) & tab & same & tab & \"\"\n  end if\n  " : ""
+        ? "set ps to (every user playlist whose name is \(t))\n  if ps is not {} then\n    set want to item 1 of ps\n    play want\n    \(PLAYLIST_WAIT)\n    set same to \"0\"\n    try\n      if (name of current playlist) is (name of want) then set same to \"1\"\n    end try\n    return \"playlist\" & tab & (name of want) & tab & \"\" & tab & (player state as text) & tab & same & tab & \"\" & tab & sent\n  end if\n  " : ""
     // X1: a typed search that finds nothing searches the whole library once (an artist read as a song still matches).
     let wider = only.isEmpty ? "" : "if found is {} then set found to (search library playlist 1 for \(t))\n  "
-    return boundedScript(app: "Music", body: "\(playlist)set found to (search library playlist 1 for \(t)\(only))\n  \(wider)if found is {} then return \"\"\n  set want to item 1 of found\n  play want\n  \(PLAYING_WAIT)\n  set same to \"0\"\n  try\n    if (persistent ID of current track) is (persistent ID of want) then set same to \"1\"\n  end try\n  set cs to \"\"\n  try\n    set cs to (cloud status of want as text)\n  end try\n  return \"track\" & tab & (name of want) & tab & (artist of want) & tab & (player state as text) & tab & same & tab & cs")
+    return boundedScript(app: "Music", body: "\(playlist)set found to (search library playlist 1 for \(t)\(only))\n  \(wider)if found is {} then return \"\"\n  set want to item 1 of found\n  play want\n  \(TRACK_WAIT)\n  set same to \"0\"\n  try\n    if (persistent ID of current track) is (persistent ID of want) then set same to \"1\"\n  end try\n  set cs to \"\"\n  try\n    set cs to (cloud status of want as text)\n  end try\n  return \"track\" & tab & (name of want) & tab & (artist of want) & tab & (player state as text) & tab & same & tab & cs & tab & sent")
 }
 /// T2: a control's script; for play, it then waits for the app to say it is playing and returns the player's state. Pure.
 func mediaControlScript(app: String, action: String) -> String? {
@@ -94,9 +103,9 @@ func mediaControlScript(app: String, action: String) -> String? {
     return boundedScript(app: name, body: "play\n  \(PLAYING_WAIT)\n  return (player state as text)")
 }
 /// T2: what a play script returned, read: whether it is playing what was asked for. Pure.
-func playOutcome(_ parts: [String]) -> (playing: Bool, state: String, cloudStatus: String) {
+func playOutcome(_ parts: [String]) -> (playing: Bool, state: String, cloudStatus: String, sent: Int) {
     let state = parts.count > 3 ? parts[3] : "", same = parts.count > 4 && parts[4] == "1"
-    return (state == "playing" && same, state, parts.count > 5 ? parts[5] : "")
+    return (state == "playing" && same, state, parts.count > 5 ? parts[5] : "", parts.count > 6 ? max(1, Int(parts[6].trimmingCharacters(in: .whitespacesAndNewlines)) ?? 1) : 1)   // s7 (H4): plays sent
 }
 /// C2: the app's own search page for `term`, opened by macOS as a link is. Pure.
 func playSearchURL(app: String, term: String) -> URL? {
@@ -259,8 +268,8 @@ final class MediaModule: BrokerModule {
             guard parts.count >= 2, !parts[1].isEmpty else { search(false); return }   // not in his library: its search
             // T2: found; played only when Music is playing it.
             let o = playOutcome(parts), artist = parts.count > 2 ? parts[2] : ""
-            if o.playing { call.finish(tagged(["played": true, "app": app, "title": parts[1], "artist": artist, "state": o.state]), receiptExtra: ["count": 1]); return }
-            var out = tagged(["played": false, "found": true, "app": app, "title": parts[1], "artist": artist, "state": o.state])
+            if o.playing { call.finish(tagged(["played": true, "app": app, "title": parts[1], "artist": artist, "state": o.state, "playSent": o.sent]), receiptExtra: ["count": 1]); return }
+            var out = tagged(["played": false, "found": true, "app": app, "title": parts[1], "artist": artist, "state": o.state, "playSent": o.sent])
             if !o.cloudStatus.isEmpty { out["cloudStatus"] = o.cloudStatus }
             call.finish(out, receiptExtra: ["count": 0])
         }

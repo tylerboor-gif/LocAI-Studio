@@ -15,6 +15,7 @@
 // --behave (tests only): no-camera · calendar-denied · screen-denied · blank-look ·
 //   shortcuts-no-folder · shortcuts-cli-missing · cloud-slow · cloud-fail · cloud-empty · cloud-hang · cloud-rtf · shortcuts-hb-fast ·
 //   notify-denied · notify-post-fails
+import { placesWalk, walkReadiness, madeUpWindow } from './hands-walk.mjs';   // v6.8.8.9 s7 (H1)
 import { readFileSync, rmSync, readdirSync, statSync, writeFileSync, existsSync, renameSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { dirname, join, resolve, basename } from 'node:path';
@@ -945,10 +946,16 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
            when Music was running, and to the end of the play's event bound when this play started it. behave music-starts-late:
            Music, started by this play, begins playing 4 s after the play (past the usual wait, inside the longer one). */
         const waitSeconds = launched.launchedMs != null ? MEDIA_PLAYING_WAIT.afterLaunchSeconds : MEDIA_PLAYING_WAIT.usualSeconds;
-        const playsNow = starts && (!lateStart || waitSeconds >= 4);
-        played.push({ app, what: asked, kind, played: playsNow, ...launched, playingWaitSeconds: waitSeconds });
-        if (hit && !playsNow) return call.finish({ played: false, found: true, app, title: hit.title, artist: hit.artist, state: 'stopped', ...named, ...launched, playingWaitSeconds: waitSeconds, fixture: true });
-        return hit ? call.finish({ played: true, app, title: hit.title, artist: hit.artist, state: 'playing', ...named, ...launched, playingWaitSeconds: waitSeconds, fixture: true }) : call.finish({ played: false, searched: true, app, ...named, fixture: true });
+        /* v6.8.8.9 s7 (H4), as MediaModule.swift playingWaitAgain: behave music-paused-until-second-play: Music takes the track and
+           stays paused until play is sent a second time; while paused on the wanted track, play is sent again once a second
+           (every fifth read MEDIA_PLAYING_WAIT.everySeconds apart) to the end of the wait. `playSent` counts every play sent. */
+        const pausedFirst = app === 'music' && behave.has('music-paused-until-second-play');
+        const resendEvery = Math.round(1 / MEDIA_PLAYING_WAIT.everySeconds), reads = Math.max(1, Math.round(waitSeconds / MEDIA_PLAYING_WAIT.everySeconds));
+        const playSent = pausedFirst && hit ? (reads >= resendEvery ? 2 : 1) : 1;
+        const playsNow = starts && (!lateStart || waitSeconds >= 4) && (!pausedFirst || playSent >= 2);
+        played.push({ app, what: asked, kind, played: playsNow, ...launched, playingWaitSeconds: waitSeconds, playSent });
+        if (hit && !playsNow) return call.finish({ played: false, found: true, app, title: hit.title, artist: hit.artist, state: pausedFirst ? 'paused' : 'stopped', ...named, ...launched, playingWaitSeconds: waitSeconds, playSent, fixture: true });
+        return hit ? call.finish({ played: true, app, title: hit.title, artist: hit.artist, state: 'playing', ...named, ...launched, playingWaitSeconds: waitSeconds, playSent, fixture: true }) : call.finish({ played: false, searched: true, app, ...named, fixture: true });
       }
       /* v6.8.8.9 s6 (M1b), as MediaModule.swift's `state`: the player now, read only (behave music-played-after-stop: the play
          that ended uncertain did start). */
@@ -1077,8 +1084,13 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         if (!pressing && !hasWindow(app)) return call.fail('refused', handsNotReadyLine('no-window', app.name), 'refused', readyOf('no-window', 0));
         if (!pressing && behave.has('walk-out-of-time')) return call.fail('refused', handsNotReadyLine('walk-out-of-time', app.name), 'refused', readyOf('walk-out-of-time', 0, { visited: 900, walkMs: 1500, cutShort: true, byTime: true }));
         if (!pressing && behave.has('no-insertion')) return call.fail('refused', handsNotReadyLine('no-place', app.name), 'refused', readyOf('no-place', 0));
+        /* v6.8.8.9 s7 (H1), as HandsFront.swift: with a made-up window (behave notes-rows, notes-empty, notes-huge) nothing has
+           the focus and the place walk decides, level by level (hands-walk.mjs, the Swift walk's bounds). */
+        const window = pressing ? null : madeUpWindow(['notes-rows', 'notes-empty', 'notes-huge'].find(k => behave.has(k)));
+        const walk = window ? placesWalk(window) : null, walkWhy = walk ? walkReadiness(walk) : null;
+        if (walk && walkWhy) return call.fail('refused', handsNotReadyLine(walkWhy, app.name), 'refused', { ...readyOf(walkWhy, walk.places, { visited: walk.visited, walkMs: walk.ms, cutShort: walk.cutShort, byTime: walk.byTime }), textAreas: walk.textAreas });
         // s10Z (F2), as the executor: nothing usable focused, the window's places counted; one is focused, more are refused.
-        const places = pressing ? 0 : placesOf();
+        const places = pressing ? 0 : walk ? walk.places : placesOf();
         if (places > 1) return call.fail('refused', handsPlacesLine(places, app.name), 'refused', readyOf('places-many', places));
         typingLease = { leaseId: `lease-${randomUUID()}`, target: `app-${pidOf(app)}`, app, steps: 0, expiresAt: now() + 60000, act: pressing ? 'press' : 'type' };
         return call.finish({ leaseId: typingLease.leaseId, target: typingLease.target, expiresAt: typingLease.expiresAt, maxSteps: 8, scope: 'app-window', app: app.name, bundleId: app.bundleId, role: app.field,

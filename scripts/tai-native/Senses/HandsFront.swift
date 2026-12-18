@@ -283,31 +283,45 @@ func handsTypingField(_ target: HandsAppTarget) -> (field: AXUIElement?, role: S
 /// v6.8.8.9 s5 (H1): what the walk found, as counts: the places, the elements visited, its ms, and whether it was cut short
 /// (by its 1,500 elements, or by its 1.5 s: `byTime`). Cause (12-14: "offers no text insertion she can use" recorded nothing,
 /// so whether the walk found no place or ran out of time on a Mac under memory pressure could not be told).
-struct HandsPlacesWalk { var places: [AXUIElement] = []; var visited = 0; var ms = 0; var cutShort = false; var byTime = false }
+/// v6.8.8.9 s7 (H1): `textAreas` counts every text area the walk met (usable or not), so "no document" is decided by the
+/// walk: a whole walk (not cut short) that met no text area and found no place. `hasDocument` says there is one.
+struct HandsPlacesWalk { var places: [AXUIElement] = []; var visited = 0; var ms = 0; var cutShort = false; var byTime = false; var textAreas = 0
+    var hasDocument: Bool { textAreas > 0 || !places.isEmpty }
+    var numbers: [String: Any] { ["places": places.count, "visited": visited, "walkMs": ms, "cutShort": cutShort, "byTime": byTime, "textAreas": textAreas] } }
+/// v6.8.8.9 s7 (H1). Cause (Ty's 12-18 hands-native-notes: ready `no-document`, places 0, walk 0 ms, with a note showing): the
+/// walk went depth first, so a long list (the notes list) used up its 1,500 elements before the note's text was reached, and a
+/// quicker look (400 elements) decided "no document" before the walk ran at all. It now goes level by level from the front
+/// window (the same bounds: 1,500 elements, depth 24, 1.5 s), so the note's text, a few levels down, is met before the rows'
+/// own contents.
 func handsTypingPlaces(_ target: HandsAppTarget, _ window: AXUIElement) -> HandsPlacesWalk {
     let root = handsBrowserBundles().contains(target.bundleId) ? (handsWebArea(window) ?? window) : window
     let frame = handsRect(window), started = brokerNowMs()
-    var out: [AXUIElement] = [], seen = 0, cut = false, byTime = false
-    func walk(_ e: AXUIElement, _ depth: Int) {
-        if brokerNowMs() - started >= 1_500 { cut = true; byTime = true; return }
-        if seen >= 1_500 { cut = true; return }
-        guard depth < 24, out.count <= handsTypingPlacesMax else { return }
-        seen += 1
-        let role = handsText(e, kAXRoleAttribute), subrole = handsText(e, kAXSubroleAttribute)
-        let identity = handsLabel(e) + " " + handsText(e, kAXDescriptionAttribute) + " " + handsText(e, "AXPlaceholderValue")
-        if subrole == "AXSecureTextField" || handsSensitiveIdentity(identity + " " + subrole) { return }
-        if handsTypingPlaceRoles.contains(role) {
-            if let r = handsRect(e), r.width > 0, r.height > 0, frame.map({ $0.intersects(r) }) ?? true {
-                var settable = DarwinBoolean(false)
-                let insertable = AXUIElementIsAttributeSettable(e, kAXSelectedTextAttribute as CFString, &settable) == .success && settable.boolValue
-                if handsTypingPlace(role: role, subrole: subrole, identity: identity, enabled: (handsAX(e, kAXEnabledAttribute) as? Bool) ?? true, insertable: insertable) { out.append(e) }
+    var out: [AXUIElement] = [], seen = 0, cut = false, byTime = false, areas = 0
+    var level: [AXUIElement] = [root], depth = 0
+    walking: while !level.isEmpty && depth < 24 {
+        var next: [AXUIElement] = []
+        for e in level {
+            if brokerNowMs() - started >= 1_500 { cut = true; byTime = true; break walking }
+            if seen >= 1_500 { cut = true; break walking }
+            if out.count > handsTypingPlacesMax { break walking }
+            seen += 1
+            let role = handsText(e, kAXRoleAttribute), subrole = handsText(e, kAXSubroleAttribute)
+            let identity = handsLabel(e) + " " + handsText(e, kAXDescriptionAttribute) + " " + handsText(e, "AXPlaceholderValue")
+            if subrole == "AXSecureTextField" || handsSensitiveIdentity(identity + " " + subrole) { continue }
+            if role == "AXTextArea" { areas += 1 }
+            if handsTypingPlaceRoles.contains(role) {
+                if let r = handsRect(e), r.width > 0, r.height > 0, frame.map({ $0.intersects(r) }) ?? true {
+                    var settable = DarwinBoolean(false)
+                    let insertable = AXUIElementIsAttributeSettable(e, kAXSelectedTextAttribute as CFString, &settable) == .success && settable.boolValue
+                    if handsTypingPlace(role: role, subrole: subrole, identity: identity, enabled: (handsAX(e, kAXEnabledAttribute) as? Bool) ?? true, insertable: insertable) { out.append(e) }
+                }
+                continue
             }
-            return
+            next.append(contentsOf: ((handsAX(e, kAXChildrenAttribute) as? [AXUIElement]) ?? []).prefix(500))
         }
-        for child in ((handsAX(e, kAXChildrenAttribute) as? [AXUIElement]) ?? []).prefix(500) { walk(child, depth + 1) }
+        level = next; depth += 1
     }
-    walk(root, 0)
-    return HandsPlacesWalk(places: out, visited: seen, ms: Int(brokerNowMs() - started), cutShort: cut, byTime: byTime)
+    return HandsPlacesWalk(places: out, visited: seen, ms: Int(brokerNowMs() - started), cutShort: cut, byTime: byTime, textAreas: areas)
 }
 /// s10Z (F2): she puts the cursor in the one place herself: Accessibility's focus on it (kAXFocusedAttribute), then the
 /// insertion point at the end of its text (kAXSelectedTextRangeAttribute), never a key or mouse event; then up to 0.6 s for
@@ -445,22 +459,6 @@ func handsValueSplice(_ field: AXUIElement, before: String, text: String, at: In
     call.finish(["pid": Int(target.pid), "bundleId": target.bundleId, "name": target.name, "window": windowTitle, "skippedOwn": skippedOwn, "foundBy": found.foundBy],
                 receiptExtra: ["capability": "hands.target", "skippedOwn": skippedOwn])
 }
-/// Whether any of the app's windows (at most 8, 400 elements each) holds a document's text area.
-func handsHasDocument(_ target: HandsAppTarget) -> Bool {
-    let app = AXUIElementCreateApplication(target.pid)
-    AXUIElementSetMessagingTimeout(app, 1.0)
-    for window in ((handsAX(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []).prefix(8) {
-        var seen = 0
-        func has(_ e: AXUIElement, _ depth: Int) -> Bool {
-            guard depth < 18, seen < 400 else { return false }
-            seen += 1
-            if handsText(e, kAXRoleAttribute) == "AXTextArea" { return true }
-            return ((handsAX(e, kAXChildrenAttribute) as? [AXUIElement]) ?? []).prefix(200).contains { has($0, depth + 1) }
-        }
-        if has(window, 0) { return true }
-    }
-    return false
-}
 /// Whether the app's focused field is in a dialog or a sheet (an Open or Save panel): she types in a window's own text.
 func handsFieldInDialog(_ target: HandsAppTarget, _ field: AXUIElement) -> Bool {
     let app = AXUIElementCreateApplication(target.pid)
@@ -476,7 +474,9 @@ func handsFieldInDialog(_ target: HandsAppTarget, _ field: AXUIElement) -> Bool 
 }
 /// What the readiness wait found: the field she may type in (or why none), whether the app came to the front and how
 /// ("already", "activate": NSRunningApplication's activation, "accessibility": the app's AXFrontmost set), and the wait.
-struct HandsReady { var field: AXUIElement? = nil; var role = ""; var why: String? = nil; var front = false; var frontBy = "already"; var waitedMs = 0 }
+struct HandsReady { var field: AXUIElement? = nil; var role = ""; var why: String? = nil; var front = false; var frontBy = "already"; var waitedMs = 0
+    /// v6.8.8.9 s7 (H1): the place walk that decided: its numbers go with a refusal, and the executor uses its places.
+    var walk: HandsPlacesWalk? = nil }
 /// s9A (B6): bring the app forward and wait (bounded) for its focused text area or text field. Clicking "Type it" on
 /// LocAI's card brings LocAI's browser window forward; she asks macOS to activate the app (no key or mouse event), then
 /// sets the app frontmost by Accessibility if that did not take, and polls every 100 ms up to `waitMs` (2.5 s; 3 s right
@@ -486,7 +486,7 @@ struct HandsReady { var field: AXUIElement? = nil; var role = ""; var why: Strin
 /// left to the press itself (TextEdit's Open panel is where "New Document" is pressed).
 @MainActor func handsBringForward(_ target: HandsAppTarget, waitMs: Double, needField: Bool = true) async -> HandsReady {
     let started = brokerNowMs()
-    var ready = HandsReady(), tried = false
+    var ready = HandsReady(), tried = false, lastWalkAt = -1_000.0
     if handsFocusedAppPid() != target.pid {
         ready.frontBy = "activate"
         _ = NSRunningApplication(processIdentifier: target.pid)?.activate()
@@ -506,15 +506,26 @@ struct HandsReady { var field: AXUIElement? = nil; var role = ""; var why: Strin
            front showing a window but no document (Finder, TextEdit's Open panel), no field can appear, yet the wait ran to its
            end. Once that has held for the settle time (longer right after an open, while a new window may still come), the
            wait ends, and the readiness below says why. */
-        if needField, ready.front, f.field == nil, elapsed >= (waitMs >= 3_000 ? 1_500 : 600), handsFrontWindow(target) != nil, !handsHasDocument(target) { ready.role = f.role; ready.why = f.why; break }
+        /* v6.8.8.9 s7 (H1): the same finding as the readiness below (the place walk, read at most twice a second): only a whole
+           walk that met no text area and no place ends the wait early. */
+        if needField, ready.front, f.field == nil, elapsed >= (waitMs >= 3_000 ? 1_500 : 600), brokerNowMs() - lastWalkAt >= 500, let w = handsFrontWindow(target) {
+            lastWalkAt = brokerNowMs()
+            let walk = handsTypingPlaces(target, w); ready.walk = walk
+            if !walk.cutShort && !walk.hasDocument { ready.role = f.role; ready.why = f.why; break }
+        }
         try? await Task.sleep(nanoseconds: 100_000_000)
     }
     ready.waitedMs = Int(brokerNowMs() - started)
     if !needField { return ready }
     if ready.why == "sensitive-field" { return ready }
-    if handsFrontWindow(target) == nil { ready.field = nil; ready.why = "no-window"; return ready }
+    guard let window = handsFrontWindow(target) else { ready.field = nil; ready.why = "no-window"; return ready }
     let inDialog = ready.field.map { handsFieldInDialog(target, $0) } ?? false
-    if (ready.field == nil || inDialog) && !handsHasDocument(target) { ready.field = nil; ready.why = "no-document"; return ready }
+    /* v6.8.8.9 s7 (H1): "no-document" only when the walk finished and met no text area and no place; a walk cut short is
+       `walk-out-of-time`, with its numbers. The walk is read afresh here (the window may have changed during the wait). */
+    if ready.field == nil || inDialog {
+        let walk = handsTypingPlaces(target, window); ready.walk = walk
+        if !walk.hasDocument { ready.field = nil; ready.why = walk.cutShort ? "walk-out-of-time" : "no-document"; return ready }
+    }
     if inDialog { ready.field = nil; ready.why = "dialog" }
     return ready
 }

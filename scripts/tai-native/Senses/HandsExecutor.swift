@@ -122,16 +122,17 @@ final class HandsExecutorModule: BrokerModule, @unchecked Sendable {
                     // v6.8.8.9 s5 (H1): a typing refusal carries its reason code and numbers (codes and counts only): the
                     // readiness code, the focused element's role, the places found, the elements visited, the walk's ms and
                     // whether it was cut short. They reach the turn's record (route.macCommand) and the export.
-                    var walked: HandsPlacesWalk? = nil
+                    // v6.8.8.9 s7 (H1): the readiness's own walk (its numbers: seen, cut short, ms) is used, not walked again.
+                    var walked: HandsPlacesWalk? = ready.walk
                     let numbers = { (code: String) -> [String: Any] in ["ready": code, "role": String(ready.role.prefix(40)), "places": walked?.places.count ?? 0, "visited": walked?.visited ?? 0,
-                        "walkMs": walked?.ms ?? 0, "cutShort": walked?.cutShort ?? false, "byTime": walked?.byTime ?? false, "waitedMs": ready.waitedMs] }
+                        "walkMs": walked?.ms ?? 0, "cutShort": walked?.cutShort ?? false, "byTime": walked?.byTime ?? false, "textAreas": walked?.textAreas ?? 0, "waitedMs": ready.waitedMs] }
                     if !pressing, ready.field == nil, let why = ready.why, focusable.contains(why), let window {
-                        let w = handsTypingPlaces(app, window); walked = w; places = w.places
+                        let w = ready.walk ?? handsTypingPlaces(app, window); walked = w; places = w.places
                         if places.count > 1 { throw HandsError.diagnosed(.notReadyForText, handsPlacesLine(count: places.count, app: app.name), numbers("places-many")) }
                     }
                     if !pressing && places.isEmpty {
                         guard ready.field != nil, ready.why == nil else {
-                            let code = walked.map { $0.byTime ? "walk-out-of-time" : "no-place" } ?? (ready.why ?? "no-focused-field")
+                            let code = ready.why == "no-document" || ready.why == "walk-out-of-time" ? ready.why! : walked.map { $0.cutShort ? "walk-out-of-time" : "no-place" } ?? (ready.why ?? "no-focused-field")
                             throw HandsError.diagnosed(.notReadyForText, handsNotReadyLine(code, app.name), numbers(code))
                         }
                     }

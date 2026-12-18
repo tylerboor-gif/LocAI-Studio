@@ -276,8 +276,8 @@ async function step(cmd: MacCommand, context: TaiResponderContext, by: Requested
   if (context.signal?.aborted) throw new DOMException('Stopped', 'AbortError');
   // T2: it ran, and it is done only when what he asked for happened (a play that did not start is not done).
   if (run.status === 'ran') { const value = run.result?.value ?? null, app = cmd.kind === 'open_app' && typeof (value as { app?: unknown } | null)?.app === 'string' ? (value as { app: string }).app : null;
-    const v = (value ?? {}) as { launchedMs?: unknown; found?: unknown; played?: unknown; state?: unknown; playingWaitSeconds?: unknown };
-    const play = cmd.kind === 'play' ? { launchedMs: Number.isFinite(v.launchedMs) ? Math.round(v.launchedMs as number) : -1, found: v.found === true || v.played === true, played: v.played === true, state: typeof v.state === 'string' ? v.state.slice(0, 20) : '', waitSeconds: Number.isFinite(v.playingWaitSeconds) ? v.playingWaitSeconds as number : -1 } : null;
+    const v = (value ?? {}) as { launchedMs?: unknown; found?: unknown; played?: unknown; state?: unknown; playingWaitSeconds?: unknown; playSent?: unknown };
+    const play = cmd.kind === 'play' ? { launchedMs: Number.isFinite(v.launchedMs) ? Math.round(v.launchedMs as number) : -1, found: v.found === true || v.played === true, played: v.played === true, state: typeof v.state === 'string' ? v.state.slice(0, 20) : '', waitSeconds: Number.isFinite(v.playingWaitSeconds) ? v.playingWaitSeconds as number : -1, /* s7 (H4): plays sent */ sent: Number.isInteger(v.playSent) ? v.playSent as number : 1 } : null;
     return { cmd, line: doneLine(cmd, value), outcome: notStarted(cmd, value) ? 'not-done' : 'done', ...(app ? { openedApp: app.slice(0, 80) } : {}), ...(play ? { play } : {}) }; }
   const why = run.status === 'failed' ? String((run.error as Error | undefined)?.message ?? run.reason) : run.reason;
   /* v6.8.8.8 s4 (R4): nothing by that name on this Mac (LocAI Senses' `not-found`: no app, no browser by the name the

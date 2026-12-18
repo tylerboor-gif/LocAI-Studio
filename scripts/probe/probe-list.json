@@ -883,7 +883,7 @@
       "kind": "module",
       "module": "scripts/probe/probes/hands-native-notes.mjs",
       "platform": "darwin",
-      "timeoutSec": 120
+      "timeoutSec": 60
     },
     "night1-learn": {
       "title": "The night's read score and teacher (v6.8.8.8 session 9 Y7, Y8; a dry read, no model call): per sleep pass the sentences the read score scored, found labelled and left out as a test run's, and its code; the paid turns the teacher found, its free answers, the differences by kind, its candidates, what it kept, why none was, and whether a lesson waited. Counts and codes only.",

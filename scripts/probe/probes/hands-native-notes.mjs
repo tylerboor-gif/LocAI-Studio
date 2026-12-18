@@ -56,6 +56,10 @@ export async function run(ctx) {
   m.notesNativePlaced = lease.ok === true && (lease.result?.placedCursor === true || lease.result?.role === 'AXTextArea');
   m.notesNativeTyped = typed.ok === true && typed.result?.readBack === true;
   Object.assign(m, typingNumbers('notesNative', attempt));
+  /* v6.8.8.9 s7 (H2). Cause (Ty's 12-18 receipt: the step took 242 s): a step's time in the receipt counts the time its
+     question waited for his answer, and its own work is bounded apart from that (now 60 s, probe-list.json). The wait for
+     him is its own number, so the next receipt says which it was. */
+  if (typeof ctx.waitedForTyMs === 'function') m.notesNativeTyWaitMs = Math.round(ctx.waitedForTyMs());
   say(ctx, `The practice note "${PRACTICE_NOTE}" is still in Notes: delete it yourself (she never deletes).`);
   if (!m.notesNativeBound) return { status: 'fail', code: 'NOTES_NOT_BOUND', metrics: m };
   return { status: m.notesNativeTyped ? 'pass' : 'fail', code: m.notesNativeTyped ? 'NOTES_NATIVE_TYPED' : 'NOTES_NATIVE_NOT_TYPED', metrics: m };
