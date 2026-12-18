@@ -1,4 +1,4 @@
-Not ready: Gate H pushed; its run and the runs of Gates 0 and B have not finished (the CI Mac was not answering)
+Not ready: the last code commit is 5827b3b5 (Gate H); no run has finished since 038f7c74 (the CI Mac was not answering)
 # v6.8.8.9 session 5: Gemma in the seat for real, the start brief, her hands in Notes (Gates R, E, Q and M open session 6)
 
 **LocAI Senses was rebuilt in this session (Gate H).** When you start LocAI after pulling, macOS may ask you to allow it again. If it does, or if typing in an app says it is not allowed: open System Settings › Privacy & Security › Accessibility, find **LocAI Senses** in the list, switch it off and on again (or, if it is missing, press **+**, press Cmd-Shift-G, type the LocAI folder followed by `/.locai/native/LocAI Senses.app`, and add it), then quit and reopen LocAI.
@@ -36,7 +36,7 @@ Every command is typed in Terminal, in the LocAI folder. Each probe asks you onc
 ## Continue here (for the next builder)
 
 - Session 5 stopped at its context line after Gate H. **Gates R, E, Q and M open session 6, ahead of its own work, in that order**, exactly as `SESSION_5.md` writes them. Also owed from Gate 0: the rest of the seat-facing "Qwen" texts (the list in GATE_S5, 0.3), and the Skills table's column and the use pane per local model (0.4).
-- The runs: Gate 0 `8c422e65` (run 50216687923), Gate B `d2421f91` (run 50220305829) and Gate H were queued while the CI Mac was not answering. A Sonnet agent reads them when they finish; a red one is fixed in the next gate's push.
+- The runs: Gate 0 `8c422e65` (run 50216687923), Gate B `d2421f91` (run 50220305829) and Gate H `5827b3b5` were queued while the CI Mac was not answering; the lane plans from the last green run (`038f7c74`), so the first run that starts covers all three. A Sonnet agent reads them when they finish; a red one is fixed in the next gate's push.
 - Rules for the session: push each gate as soon as its code and tests are committed and its push check is clean; never wait on a run; a run not started 10 minutes after a push: tell Ty "the CI Mac isn't answering".
 - Read `docs/HOUSE_RULES.md`, this file, `docs/LocAI_CODEMAP.md`. Never read `src/utils/hub.ts` whole. Rule 20 before each push; paperwork after a green tip with `[skip ci]`.
 - Ty pulls the branch in GitHub Desktop; never ask him to check out a commit. Never merge or dispatch the grid.

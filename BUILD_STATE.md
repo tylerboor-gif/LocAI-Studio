@@ -10,7 +10,7 @@ Built and checked on Linux; nothing here is owner-Mac acceptance. LocAI Senses w
 |---|---|
 | Gate 0 (LocAI Voice's exit says why and does not end the conversation; room checked before a local model loads; everything warm at start, never an Apple voice; a failed start says why; the seat's name and counts per local model; the folder chooser; the prefix cache's bar in GiB; the session's model is the seat's) | code and tests `8c422e65`; run 50216687923 queued (CI Mac not answering). Owed: the rest of the seat-facing "Qwen" texts (0.3), the Skills table's column and the use pane per local model (0.4) |
 | Gate B (the start brief delivers what he missed once, waits for her voice, shows on Today, Companion and Mini TIA, one Activity row per start) | code and tests `d2421f91`; run 50220305829 waiting |
-| Gate H (a typing refusal's reason as a code and numbers; the walk's time-out line; the Notes-like practice page; the read-back read again) | see GATE_S5 |
+| Gate H (a typing refusal's reason as a code and numbers; the walk's time-out line; the Notes-like practice page; the read-back read again) | code and tests `5827b3b5`; LocAI Senses rebuilt; its run waits behind the two above |
 | Gates R, E, Q, M | NOT STARTED; open session 6 |
 | PAUSE | about 75 minutes, 0 private-cloud calls, $0 ([RESUME](RESUME.md)) |
 
