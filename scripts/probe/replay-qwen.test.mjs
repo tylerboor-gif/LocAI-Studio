@@ -35,7 +35,7 @@ function rightFrames(t) {
   if (t.act === 'remember') return [{ type: 'tool', id: 'c1', name: 'remember', arguments: JSON.stringify({ note: t.text }) }];
   if (t.act === 'errand') return [{ type: 'tool', id: 'c1', name: 'start_errand', arguments: JSON.stringify({ goal: t.text }) }];
   if (t.act === 'wait') return [{ type: 'tool', id: 'c1', name: 'wait', arguments: '{}' }];
-  if (t.act === 'command') { const m = t.mac, a = { kind: m.kind, ...(m.name ? { name: m.name } : {}), ...(m.action ? { action: m.action } : {}), ...(m.what ? { what: m.what } : {}), ...(m.seconds ? { amount: String(m.seconds), unit: 'seconds' } : {}), ...(m.browser ? { browser: m.browser, target: m.words.join(' ') } : {}) };
+  if (t.act === 'command') { const m = t.mac ?? { kind: 'open_app', name: 'notes' }, a = { kind: m.kind, ...(m.name ? { name: m.name } : {}), ...(m.action ? { action: m.action } : {}), ...(m.what ? { what: m.what } : {}), ...(m.seconds ? { amount: String(m.seconds), unit: 'seconds' } : {}), ...(m.browser ? { browser: m.browser, target: m.words.join(' ') } : {}) };
     return [{ type: 'tool', id: 'c1', name: 'on_this_mac', arguments: JSON.stringify(a) }]; }
   return [];   // an answer: words, no tool
 }
@@ -80,7 +80,7 @@ test('the list: replay-qwen needs no --with-calls (no private-cloud call), is a 
 test('VALID: the score, her numbers, the miss mask, her tools; loaded for the step and stopped at the end; no /tai/pcc/ route', async () => {
   const s = stub(); const r = await runQwen(base({ fetchImpl: s.fetchImpl }));
   assert.equal(r.status, 'pass'); assert.equal(r.code, 'VALID');
-  assert.equal(s.log.generate.length, 12 + 6 + 10, 'twelve sentences, six Mac commands, ten after a history');
+  assert.equal(s.log.generate.length, 12 + MAC_SENTENCES.length + 10, 'twelve sentences, the Mac sentences (s7 Q1b: ten), ten after a history');
   assert.equal(s.log.launch, 1, 'loaded, since she was not ready'); assert.equal(s.log.stop, 1, 'stopped at the end because the step started her'); assert.equal(s.log.urls.at(-1), '/tai/local/stop');
   assert.ok(s.log.urls.indexOf('/tai/local/launch') < s.log.urls.indexOf('/tai/local/generate'), 'launched before the first ask');
   assert.deepEqual(s.log.urls.filter((u) => u.startsWith('/tai/pcc/')), [], 'no private-cloud route, ever');
@@ -88,20 +88,20 @@ test('VALID: the score, her numbers, the miss mask, her tools; loaded for the st
   // her tools: the short list (seven) on both lists, and the rule line in the system paragraph
   for (const b of s.log.generate) { assert.deepEqual(names(b), app.turnToolsFor('short').map((t) => t.function.name)); assert.equal(b.temperature, 0); assert.equal(b.messages[0].role, 'system'); assert.ok(b.messages[0].content.includes('2026-03-04')); }
   const m = r.metrics;
-  assert.equal(m.qwenCases, 18); assert.equal(m.qwenMacHistoryCases, 10);
+  const NASK = 12 + MAC_SENTENCES.length; assert.equal(m.qwenCases, NASK); assert.equal(m.qwenMacHistoryCases, 10);
   // short-mac: wrong on b2 (a look-up where an answer was wanted) and mac2 (pause for play); the rest are right (some of the twelve may be a tool she cannot name: the judge says)
-  assert.equal(typeof m.qwenRight, 'number'); assert.ok(m.qwenRight >= 14 && m.qwenRight <= 16, `qwenRight ${m.qwenRight} of 18`);
+  assert.equal(typeof m.qwenRight, 'number'); assert.ok(m.qwenRight >= NASK - 4 && m.qwenRight <= NASK - 2, `qwenRight ${m.qwenRight} of ${NASK}`);
   assert.equal(m.qwenMissMask, (1 << PCC_TOOLS_SET.indexOf('b2')) | (1 << (PCC_TOOLS_SET.length + MAC_SENTENCES.findIndex((t) => t.id === 'mac2'))), 'the miss mask (bits by position in the twelve then the six Mac sentences) names b2 and mac2 only');
   assert.equal(m.qwenUnwantedLookUps, 1, 'b2 looked up where none was wanted'); assert.equal(m.qwenUnwantedMac, 0);
   assert.equal(m.qwenMacHistoryRight, 9, 'nine of ten: mh2 asked to play when pause was wanted'); assert.equal(m.qwenMacHistoryFailed, 0); assert.equal(m.qwenFailed, 0);
   assert.equal(m.qwenMacHistoryMissMask, 1 << MAC_HISTORY_SENTENCES.findIndex((t) => t.id === 'mh2'), 'the miss mask names mh2 only');
-  // D2: the worker's own numbers over her 28 asks
-  assert.equal(m.asked, 28); assert.equal(m.qwenWasLoaded, false);
+  // D2: the worker's own numbers over her asks
+  assert.equal(m.asked, NASK + 10); assert.equal(m.qwenWasLoaded, false);
   assert.ok(m.qwenMedianFirstTextMs >= 301 && m.qwenMedianFirstTextMs <= 326, `median first text ${m.qwenMedianFirstTextMs}`);
   assert.ok([20, 21, 22].includes(m.qwenMedianTokensPerSecond));
-  assert.ok(m.qwenMedianCachedPromptTokens > 100); assert.equal(m.qwenAsksUncached, 7, 'asks 4, 8, 12, 16, 20, 24, 28 had no cached prompt tokens');
+  assert.ok(m.qwenMedianCachedPromptTokens > 100); assert.equal(m.qwenAsksUncached, Math.floor((NASK + 10) / 4), 'every fourth ask had no cached prompt tokens');
   assert.equal(m.qwenToolUnparsed, 1); assert.equal(m.qwenToolDropped, 2);
-  assert.equal(m.qwenMlxPeakGb, 5.28, 'the highest peak over her asks'); assert.equal(m.qwenMlxActiveGb, 4.5);
+  assert.equal(m.qwenMlxPeakGb, Math.round((5 + (NASK + 10) / 100) * 100) / 100, 'the highest peak over her asks'); assert.equal(m.qwenMlxActiveGb, 4.5);
   assert.equal(m.beforeAvailableMb, 9216); assert.equal(m.afterAvailableMb, 9216); assert.equal(m.beforeFreeMb, 2048); assert.equal(m.afterPressureNormal, true); assert.equal(m.beforePressureKnown, true);
   for (const v of Object.values(m)) assert.ok(typeof v === 'number' || typeof v === 'boolean', 'numbers only');
   assert.ok(Object.keys(m).length < 64, `${Object.keys(m).length} metrics for the receipt's 64`);
@@ -113,11 +113,11 @@ test('already ready: she is neither launched nor stopped, and the step says she 
   assert.deepEqual(s.log.urls.filter((u) => u.startsWith('/tai/pcc/')), []);
 });
 
-test('a perfect Qwen scores all 18 and 10; qwenAskMetrics gives -1 for no answered ask', async () => {
+test('a perfect Qwen scores all of the short list and 10; qwenAskMetrics gives -1 for no answered ask', async () => {
   const s = stub({ ready: true }); const orig = s.fetchImpl;
   const right = async (url, init) => { if (String(url).endsWith('/tai/local/generate')) { const b = JSON.parse(init.body), t = sentenceOf(b); return ndjson([...rightFrames(t), { type: 'metrics', outputTokensPerSecond: 30, cachedPromptTokens: 50 }, { type: 'completed', metrics: { firstVisibleTextMs: 200 } }]); } return orig(url, init); };
   const r = await runQwen(base({ fetchImpl: right }));
-  assert.equal(r.metrics.qwenRight, 18); assert.equal(r.metrics.qwenMissMask, 0); assert.equal(r.metrics.qwenUnwantedLookUps, 0);
+  assert.equal(r.metrics.qwenRight, 12 + MAC_SENTENCES.length); assert.equal(r.metrics.qwenMissMask, 0); assert.equal(r.metrics.qwenUnwantedLookUps, 0);
   assert.equal(r.metrics.qwenMacHistoryRight, 10); assert.equal(r.metrics.qwenMacHistoryMissMask, 0); assert.equal(r.metrics.qwenAsksUncached, 0);
   const none = qwenAskMetrics([{ ok: false }]); assert.deepEqual([none.qwenMedianFirstTextMs, none.qwenMedianTokensPerSecond, none.qwenMlxPeakGb, none.qwenMlxActiveGb], [-1, -1, -1, -1]);
   assert.equal(none.qwenAsksUncached, 0);

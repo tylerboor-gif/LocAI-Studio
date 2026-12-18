@@ -146,7 +146,7 @@ class Mx:
 rt=w.MlxRuntime.__new__(w.MlxRuntime)
 rt.stream=lambda *a, **k: (seen.append(k), iter(()))[1]
 rt.mx=Mx(); rt.model=object(); rt.processor=object(); rt.apc=None; rt.prefill_abort=False; rt.tool_module=None; rt.features={"tools":{}}; rt.special_tokens=[]
-rt.prompt=lambda messages, mt, imgtok, keep, tools: ("p", 3, {"dropped":0,"retainedIndexes":[0],"keptDropped":False})
+rt.prompt=lambda messages, mt, imgtok, keep, tools, audio=False: ("p", 3, {"dropped":0,"retainedIndexes":[0],"keptDropped":False})
 rt._arm_warm_abort=lambda *a, **k: None
 def runtime_got(s):
     seen.clear(); list(rt.generate([{"role":"user","content":"hi"}], 8, threading.Event(), sampling=s, _abort=False, _apc=False))

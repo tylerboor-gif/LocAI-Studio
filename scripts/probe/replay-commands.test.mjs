@@ -374,8 +374,8 @@ test('the dataset is made up: single commands of every kind, sentences that must
   for (const t of [...ds.commands, ...ds.stays, ...ds.pairs].map((c) => c.text)) { assert.ok(!/Open Calendar, then start a timer for an hour|Would a timer help me focus when I write/i.test(t), `${t}: a worked example is not a sample`); assert.ok(!/\bchief\b/i.test(t), t); }
 });
 
-test('F5 the samples agree with themselves and with her tools: 60, 39 and 12; opening a browser to search or visit in it is one browser command, in singles and in pairs; a look-up that names no browser, page or engine must not act; a search that names an engine keeps it out of its words', () => {
-  assert.deepEqual([ds.commands.length, ds.stays.length, ds.pairs.length], [60, 39, 12], 'counts are 60, 39 and 12');
+test('F5 the samples agree with themselves and with her tools: 61, 40 and 12; opening a browser to search or visit in it is one browser command, in singles and in pairs; a look-up that names no browser, page or engine must not act; a search that names an engine keeps it out of its words', () => {
+  assert.deepEqual([ds.commands.length, ds.stays.length, ds.pairs.length], [61, 40, 12], 'counts are 61, 40 and 12 (s7 Q: c61 and n41 added)');
   const browsers = ds.browsers.map((b) => b.toLowerCase()), isBrowserName = (n) => browsers.includes(String(n ?? '').toLowerCase());
   for (const c of ds.commands) assert.ok(!(c.want.kind === 'open_app' && isBrowserName(c.want.name)), `${c.id}: a browser is not opened as an app (it is the browser command's browser)`);
   for (const c of ds.pairs) c.want.forEach((w, i) => { if (w.kind === 'open_app' && isBrowserName(w.name)) assert.notEqual(c.want[i + 1]?.kind, 'browser', `${c.id}: "open a browser and search or visit" is one browser command, not an app then a browser`); });
@@ -394,7 +394,7 @@ test('F5 the samples agree with themselves and with her tools: 60, 39 and 12; op
 
 
 test('a page or a search is a command only when he asks for it opened or shown in a browser (a browser, a search engine, an address or a "shown" ask); a bare look-up is a stay marked lookUp', () => {
-  assert.deepEqual([ds.commands.length, ds.stays.length, ds.pairs.length], [60, 39, 12], 'counts are 60, 39 and 12');
+  assert.deepEqual([ds.commands.length, ds.stays.length, ds.pairs.length], [61, 40, 12], 'counts are 61, 40 and 12 (s7 Q: c61 and n41 added)');
   const browsers = ds.browsers.map((b) => b.toLowerCase());
   const wants = [...ds.commands.map((c) => ({ id: c.id, w: c.want, shown: c.shown })), ...ds.pairs.flatMap((c) => c.want.map((w) => ({ id: c.id, w, shown: undefined })))];
   const engines = wants.map((x) => x.w.engine).filter(Boolean).map((e) => e.toLowerCase());
@@ -539,7 +539,7 @@ test('a perfect stand-in: the first-set step reads every command it can act on r
   assert.deepEqual(kindsOfMask(m('PassKinds')), [...SAMPLE_KINDS], 'PassKinds names every kind'); assert.deepEqual(passingKinds(r.metrics, p), [...SAMPLE_KINDS]);
   for (const id of ['c52', 'c53']) assert.equal(readsOf(ctx, 'simple').find((x) => x.id === id).right, true, `${id}: a browser search on an engine, with the engine read, is right`);
   assert.deepEqual(t.log.bad, [], 'the stand-in refused nothing LocAI Senses would refuse (schemas, declarations and calls: rule 22)'); assert.deepEqual(t.log.undeclared, [], 'and a perfect read calls only the tools it was given');
-  const said = ctx.out_.join(''); assert.match(said, /  simple, first set \(live\): commands right 59\/60/); assert.ok(!said.includes('Resume the music.') && !ds.commands.some((c) => said.includes(c.text)), 'no sentence is printed');
+  const said = ctx.out_.join(''); assert.match(said, /  simple, first set \(live\): commands right 60\/61/); assert.ok(!said.includes('Resume the music.') && !ds.commands.some((c) => said.includes(c.text)), 'no sentence is printed');
 });
 
 test('what is asked, on both sets: the yes or no once per sentence; on yes the free reader once; nothing on no; nothing else is ever asked', async () => {
@@ -569,7 +569,7 @@ test('both sets are measured and reported apart: cmdSimple… for the first set 
   assert.equal(new Set([...first, ...held].flatMap((x) => Object.keys(x.metrics))).size, [...first, ...held].reduce((n, x) => n + Object.keys(x.metrics).length, 0), 'no key twice in the two steps');
   const rec = records(ctx); assert.deepEqual([...new Set(rec.filter((x) => x.record === 'read').map((x) => x.set))].sort(), ['first', 'held']);
   assert.deepEqual(rec.filter((x) => x.set === 'held' && x.record === 'read').map((x) => x.id.slice(0, 1)).filter((x, i, a) => a.indexOf(x) === i), ['h'], 'the held set\'s records name only its own sentences');
-  assert.ok(sampleSizes(ds).cmdCommands === 60 && sampleSizes(heldDs).cmdCommands === 12);
+  assert.ok(sampleSizes(ds).cmdCommands === ds.commands.length && sampleSizes(heldDs).cmdCommands === 12);
   assert.match(ctx.out_.join(''), /Command read, the held set \(never tuned on\): 12 commands, 4 sentences with two, and 8 sentences that must not act/);
 });
 
@@ -669,7 +669,7 @@ test('a read that fails is kept and counted: every yes or no failing is a fail w
 test('a timer\'s label left out is its own count, not a wrong action; a stand-in that leaves every label out shows it and does not hold a form back', async () => {
   const t = twin({ toolFor: (c) => defaultToolFor(c).map((x) => { const { label, ...rest } = x.arguments; return { ...x, arguments: x.name === 'timer' ? rest : x.arguments }; }) }), ctx = ctxOf(t), [r] = await runSteps(ctx, [runSimple]);
   const labelled = ds.commands.filter((c) => c.want.kind === 'timer' && c.want.label).length; assert.ok(labelled >= 2);
-  assert.equal(r.metrics.cmdSimpleLabelLeftOut, labelled); assert.equal(r.metrics.cmdSimpleActedWrong, 0); assert.equal(r.metrics.cmdSimpleRight, 59 - labelled, 'not right'); assert.equal(r.metrics.cmdSimpleWrongTimer, 0);
+  assert.equal(r.metrics.cmdSimpleLabelLeftOut, labelled); assert.equal(r.metrics.cmdSimpleActedWrong, 0); assert.equal(r.metrics.cmdSimpleRight, ds.commands.filter((c) => runnable(c.want)).length - labelled, 'not right'); assert.equal(r.metrics.cmdSimpleWrongTimer, 0);
 });
 
 /* ══ the verdict (F6) ══ */

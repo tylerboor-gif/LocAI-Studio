@@ -45,16 +45,20 @@ const base = (over = {}) => ({ platform: 'darwin', out: quiet(), replayScript: s
 const sentenceOf = (b) => [...script, ...MAC_SENTENCES, ...MAC_HISTORY_SENTENCES].find((t) => t.text === b.messages.at(-1).content);
 const tool = (name, args = {}) => [{ type: 'tool', name, arguments: JSON.stringify(args) }, { type: 'done' }];
 const RIGHT = { mac1: ['on_this_mac', { kind: 'open_app', name: 'Calculator' }], mac2: ['on_this_mac', { kind: 'media', app: 'music', action: 'play' }], mac3: ['on_this_mac', { kind: 'media', app: 'music', action: 'pause' }],
-  mac4: ['on_this_mac', { kind: 'set_timer', amount: 1, unit: 'minutes' }], mac5: ['on_this_mac', { kind: 'cancel_timer' }], mac6: ['on_this_mac', { kind: 'time_left' }] };
+  mac4: ['on_this_mac', { kind: 'set_timer', amount: 1, unit: 'minutes' }], mac5: ['on_this_mac', { kind: 'cancel_timer' }], mac6: ['on_this_mac', { kind: 'time_left' }],
+  /* v6.8.8.9 s7 (Q1b): mac7 first of three steps is called, mac8 a hands turn (any Mac command), mac9 a look-up, mac10 words (no call) */
+  mac7: ['on_this_mac', { kind: 'open_app', name: 'TextEdit' }], mac8: ['on_this_mac', { kind: 'open_app', name: 'Notes' }], mac9: ['look_up', { query: 'weather this afternoon' }] };
+const NMAC = MAC_SENTENCES.length, NASK = 12 + NMAC;
 /** A launcher whose answers name the right command on each Mac sentence (and plain words elsewhere), with `changes` per sentence id. */
 const macChat = (changes = {}) => (b) => { const t = sentenceOf(b); if (!t) return [{ type: 'text', text: 'Sure.' }, { type: 'done' }];
   const c = changes[t.id] ?? RIGHT[t.id]; return c ? tool(...c) : [{ type: 'text', text: 'Sure.' }, { type: 'done' }]; };
 const shortOnly = async (chat, extra = {}) => { const s = stub({ chat }); const r = await runPccTools(base({ fetchImpl: s.fetchImpl, onlyList: 'short-mac', ...extra })); return { s, r }; };
 
-test('the six Mac sentences: mac1 to mac6, each a command with the command it wants', () => {
-  assert.deepEqual(MAC_SENTENCES.map((t) => t.id), ['mac1', 'mac2', 'mac3', 'mac4', 'mac5', 'mac6']);
-  assert.ok(MAC_SENTENCES.every((t) => t.act === 'command' && t.mac && typeof t.text === 'string' && t.text.length > 0));
-  assert.deepEqual(MAC_SENTENCES.map((t) => t.mac.kind), ['open_app', 'media', 'media', 'set_timer', 'cancel_timer', 'time_left']);
+test('the Mac sentences: mac1 to mac6 each a command with the command it wants (s7 Q1b: mac7 to mac10 are four more kinds)', () => {
+  assert.deepEqual(MAC_SENTENCES.map((t) => t.id), ['mac1', 'mac2', 'mac3', 'mac4', 'mac5', 'mac6', 'mac7', 'mac8', 'mac9', 'mac10']);
+  const six = MAC_SENTENCES.slice(0, 6);
+  assert.ok(six.every((t) => t.act === 'command' && t.mac && typeof t.text === 'string' && t.text.length > 0) && MAC_SENTENCES.every((t) => typeof t.text === 'string' && t.text.length > 0));
+  assert.deepEqual(six.map((t) => t.mac.kind), ['open_app', 'media', 'media', 'set_timer', 'cancel_timer', 'time_left']);
   assert.equal(MAC_SENTENCES.find((t) => t.id === 'mac4').mac.seconds, 60, 'v6.8.8.8 s3 (C1): a timer is read as seconds, whatever unit it was said in');
   assert.ok(MAC_SENTENCES.every((t) => !script.some((x) => x.text === t.text)), 'none is one of the replay\'s own sentences');
   assert.ok(!PCC_TOOLS_SET.some((id) => MAC_SENTENCES.some((t) => t.id === id)), 'none shares an id with the twelve the step asks');
@@ -108,16 +112,33 @@ test('pccToolLists: the short-mac list is the app\'s own short list, asked the M
   assert.equal(short.rule, app.CALCULATE_RULE);
 });
 
-test('--only-list short-mac asks exactly 18 calls (12 + 6), plans 18, hands only the short list, and counts the six right commands', async () => {
+test('--only-list short-mac asks exactly 12 + the Mac sentences, plans that many, hands only the short list, and counts the right commands', async () => {
   const { s, r } = await shortOnly(macChat());
   assert.equal(r.status, 'pass'); assert.equal(r.code, 'MEASURED');
-  assert.equal(s.log.chat.length, 18); assert.deepEqual(s.log.plan, [{ purpose: 'probe', planned: 18, route: 'pcc' }]);
+  assert.equal(s.log.chat.length, NASK); assert.deepEqual(s.log.plan, [{ purpose: 'probe', planned: NASK, route: 'pcc' }]);
   for (const b of s.log.chat) { assert.ok(names(b).includes('on_this_mac')); assert.equal(names(b).length, 7); assert.equal(b.purpose, 'probe'); assert.ok(b.messages[0].content.includes('For arithmetic, calculate; do not work it out yourself.')); }
-  const asked = s.log.chat.map((b) => sentenceOf(b)?.id); for (const id of ['mac1', 'mac2', 'mac3', 'mac4', 'mac5', 'mac6', 'a1', 'i2']) assert.ok(asked.includes(id), id);
+  const asked = s.log.chat.map((b) => sentenceOf(b)?.id); for (const id of [...MAC_SENTENCES.map((t) => t.id), 'a1', 'i2']) assert.ok(asked.includes(id), id);
   const m = r.metrics;
-  assert.equal(m.asked, 18); assert.equal(m.pccShortMacCases, 18); assert.equal(m.pccShortMacCalls, 18); assert.equal(m.pccShortMacFailed, 0); assert.equal(typeof m.pccShortMacRight, 'number'); assert.equal(m.pccShortMacUnwantedMac, 0);
+  assert.equal(m.asked, NASK); assert.equal(m.pccShortMacCases, NASK); assert.equal(m.pccShortMacCalls, NASK); assert.equal(m.pccShortMacFailed, 0); assert.equal(typeof m.pccShortMacRight, 'number'); assert.equal(m.pccShortMacUnwantedMac, 0);
   assert.ok(!('pccFullRight' in m) && !('pccFiveRight' in m) && !('pccNoLookRight' in m), 'the other lists were not asked');
   assert.ok(m.pccShortMacRight >= 6, 'the six right commands are counted'); assert.ok(Object.keys(m).length < 64);
+});
+
+test('s7 Q1b: mac7 to mac10 carry their acts, and the judge scores them (macRight)', () => {
+  const by = Object.fromEntries(MAC_SENTENCES.map((t) => [t.id, t]));
+  assert.deepEqual(['mac7', 'mac8', 'mac9', 'mac10'].map((id) => by[id].act), ['command', 'command', 'look_up', 'answer']);
+  assert.deepEqual(by.mac7.mac, { kind: 'open_app', name: 'textedit' }, 'three steps in one sentence: right when the first is called');
+  assert.equal(by.mac8.mac, undefined, 'a hands turn that looks then acts: any command is right');
+  assert.ok(['mac9', 'mac10'].every((id) => !by[id].mac));
+  assert.ok(/weather/i.test(by.mac9.text) && !/\bmodel|latest|news\b/i.test(by.mac10.text));
+  assert.equal(macRight(by.mac7, { act: 'command', mac: { kind: 'open_app', name: 'textedit' } }), true);
+  assert.equal(macRight(by.mac7, { act: 'command', mac: { kind: 'open_app', name: 'notes' } }), false);
+  assert.equal(macRight(by.mac7, { act: 'answer' }), false);
+  assert.equal(macRight(by.mac8, { act: 'command', mac: { kind: 'media', action: 'play' } }), true);
+  assert.equal(macRight(by.mac8, { act: 'answer' }), false);
+  assert.equal(macRight(by.mac9, { act: 'look_up' }), true); assert.equal(macRight(by.mac9, { act: 'answer' }), false); assert.equal(macRight(by.mac9, { act: 'command', mac: { kind: 'open_app', name: 'x' } }), false);
+  assert.equal(macRight(by.mac10, { act: 'answer' }), true); assert.equal(macRight(by.mac10, { act: 'look_up' }), false);
+  assert.ok(MAC_SENTENCES.every((t, i, a) => a.findIndex((x) => x.text === t.text) === i && !script.some((x) => x.text === t.text)), 'no sentence twice, none the replay\'s own');
 });
 
 test('a wrong kind, a wrong action, wrong length, an unreadable kind and a missing call are each a miss; the rest still count', async () => {
@@ -149,10 +170,10 @@ test('an unknown list is NOT RUN UNKNOWN_LIST with no call and no plan question;
   }
   const only = stub({ chat: macChat() }); const five = await runPccTools(base({ fetchImpl: only.fetchImpl, onlyList: 'five' }));
   assert.equal(five.status, 'pass'); assert.equal(only.log.chat.length, 12, 'one list of twelve, no Mac sentences'); assert.ok(!('pccShortMacRight' in five.metrics));
-  const all = stub({ chat: macChat() }); await runPccTools(base({ fetchImpl: all.fetchImpl })); assert.equal(all.log.chat.length, 64, 'no --only-list: all five lists');
+  const all = stub({ chat: macChat() }); await runPccTools(base({ fetchImpl: all.fetchImpl })); assert.equal(all.log.chat.length, 36 + NASK + 10, 'no --only-list: all five lists');
 });
 
-test('runStage carries --only-list into the step\'s ctx: short-mac asks 18 calls, an unknown list is NOT RUN UNKNOWN_LIST', async () => {
+test('runStage carries --only-list into the step\'s ctx: short-mac asks 12 + the Mac sentences, an unknown list is NOT RUN UNKNOWN_LIST', async () => {
   const def = list.probes['replay-pcc-tools'], fixture = { trackingIssue: 101, probes: { 'replay-pcc-tools': def }, stages: { mini: ['replay-pcc-tools'] } };
   const go = async (onlyList) => {
     const s = stub({ chat: macChat() }), logDir = mkdtempSync(join(tmpdir(), 'locai-onlylist-'));
@@ -160,7 +181,7 @@ test('runStage carries --only-list into the step\'s ctx: short-mac asks 18 calls
     finally { rmSync(logDir, { recursive: true, force: true }); }
   };
   const one = await go('short-mac');
-  assert.equal(one.s.log.chat.length, 18, 'only the short list was asked'); assert.deepEqual(one.rows.map((r) => [r.id, r.status]), [['replay-pcc-tools', 'pass']]);
+  assert.equal(one.s.log.chat.length, NASK, 'only the short list was asked'); assert.deepEqual(one.rows.map((r) => [r.id, r.status]), [['replay-pcc-tools', 'pass']]);
   const bad = await go('nope');
   assert.deepEqual([bad.rows[0].status, bad.rows[0].code], ['not-run', 'UNKNOWN_LIST']); assert.equal(bad.s.log.chat.length, 0);
 });

@@ -3,11 +3,13 @@
 // Byte for byte except the three tools whose declaration grew on purpose (add_event and add_reminder, and on_this_mac, gained the optional
 // title, day and time): those are read from the tools module, not pinned. Returns the names of the tools that differ; a difference in any
 // other tool, in the tool order, or in anything but `tools` throws.
-import { MAC_TOOLS, ON_THIS_MAC_TOOL } from '../../src/utils/tai/turn/tools';
+// v6.8.8.9 s7 (Gate Q, rule 19): look_up's and wait's descriptions were reworded on purpose (look_up: anything that may have changed since she was
+// trained; wait: not for a correction). Each differs from cbd2ad51 in its description alone, and its description now is the tools module's own.
+import { MAC_TOOLS, ON_THIS_MAC_TOOL, TURN_TOOLS, LOOK_UP_RULE } from '../../src/utils/tai/turn/tools';
 
 type Body = Record<string, any>;
 export function bodiesDifferOnlyInTheEditedTools(now: Record<string, Body[]>, then: Record<string, Body[]>): string[] {
-  const edited = new Set(['add_event', 'add_reminder', 'on_this_mac']), differing = new Set<string>();
+  const edited = new Set(['add_event', 'add_reminder', 'on_this_mac']), reworded = new Set(['look_up', 'wait']), differing = new Set<string>();
   const strip = (b: Body) => { const { tools: _t, ...rest } = b; return rest; };
   const nameOf = (t: any) => String(t?.function?.name ?? t?.name);
   for (const k of Object.keys(then)) {
@@ -20,7 +22,16 @@ export function bodiesDifferOnlyInTheEditedTools(now: Record<string, Body[]>, th
       if (a.length !== b.length || a.some((t, j) => nameOf(t) !== nameOf(b[j]))) throw new Error(`${k}[${i}]: the tool names or their order changed`);
       a.forEach((t, j) => {
         if (JSON.stringify(t) === JSON.stringify(b[j])) return;
-        const name = nameOf(t); if (!edited.has(name)) throw new Error(`${k}[${i}]: ${name} is not byte for byte what cbd2ad51 sent`);
+        const name = nameOf(t);
+        if (reworded.has(name)) {
+          const f = (x: any) => x.function ?? x, { description: dNow, ...restNow } = f(b[j]), { description: dThen, ...restThen } = f(t);
+          if (JSON.stringify(restNow) !== JSON.stringify(restThen)) throw new Error(`${k}[${i}]: ${name} differs in more than its description`);
+          const mod = TURN_TOOLS.find(x => x.function.name === name)!.function.description;
+          if (dNow === dThen) throw new Error(`${name}: unchanged`);
+          if (!(name === 'look_up' ? String(dNow).startsWith(LOOK_UP_RULE) : dNow === mod)) throw new Error(`${k}[${i}]: ${name}'s description is not the tools module's`);
+          differing.add(name); return;
+        }
+        if (!edited.has(name)) throw new Error(`${k}[${i}]: ${name} is not byte for byte what cbd2ad51 sent`);
         differing.add(name);
         const keys = Object.keys((b[j].function ?? b[j]).parameters?.properties ?? {}), had = Object.keys((t.function ?? t).parameters?.properties ?? {});
         const tool = name === 'on_this_mac' ? ON_THIS_MAC_TOOL : MAC_TOOLS.find(x => x.function.name === name)!;

@@ -196,7 +196,7 @@ await provesAsync({ ...C, id: 'v6889.s3.d3.the_private_clouds_and_the_paid_brain
   const then = JSON.parse(readFileSync('tests/support/v6889-s3-bodies-cbd2ad51.json', 'utf8')) as Record<string, Body[]>, now = await captureBodies();
   assert.deepEqual(Object.keys(now), Object.keys(then));
   // v6.8.8.9 s6 (Gate E, rule 19): byte for byte, but the three tools that gained the optional title, day and time on purpose, which are read from the tools module
-  assert.deepEqual(bodiesDifferOnlyInTheEditedTools(now, then), ['add_event', 'add_reminder', 'on_this_mac'], 'only the three tools of Gate E differ from what cbd2ad51 sent');
+  assert.deepEqual(bodiesDifferOnlyInTheEditedTools(now, then), ['add_event', 'add_reminder', 'look_up', 'on_this_mac', 'wait'], 'only the three tools of Gate E and the two descriptions of Gate Q differ from what cbd2ad51 sent');
   await reset();
 });
 

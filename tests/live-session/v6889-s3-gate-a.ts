@@ -186,7 +186,7 @@ await provesAsync({ ...C, id: 'v6889.s3.a.the_private_clouds_and_the_paid_brains
   const then = JSON.parse(readFileSync('tests/support/v6889-s3-bodies-cbd2ad51.json', 'utf8')) as Record<string, Body[]>, now = await captureBodies();
   assert.deepEqual(Object.keys(now), Object.keys(then)); assert.deepEqual(Object.keys(then), ['pcc-plain', 'pcc-tools-note-history', 'paid-tools-note-history', 'paid-look-up']);
   // v6.8.8.9 s6 (Gate E, rule 19): byte for byte, but the three tools that gained the optional title, day and time on purpose, which are read from the tools module
-  assert.deepEqual(bodiesDifferOnlyInTheEditedTools(now, then), ['add_event', 'add_reminder', 'on_this_mac'], 'only the three tools of Gate E differ from what cbd2ad51 sent');
+  assert.deepEqual(bodiesDifferOnlyInTheEditedTools(now, then), ['add_event', 'add_reminder', 'look_up', 'on_this_mac', 'wait'], 'only the three tools of Gate E and the two descriptions of Gate Q differ from what cbd2ad51 sent');
   assert.equal(then['paid-look-up']!.length, 2); assert.equal('tools' in then['paid-look-up']![1]!, false, 'the paid brain\'s answer after a look-up carries no tools, as before');
   assert.ok(then['pcc-tools-note-history']![0]!.messages.at(-1).content.includes(TURN_TOOLS_RULE), 'and the rule is in the turn\'s message');
   await reset();

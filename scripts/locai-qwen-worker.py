@@ -857,7 +857,7 @@ class MlxRuntime:
         budget = self.memory_budget() if pil is not None else None
         if tools and self.tool_module is None:
             raise WorkerError("tools-unsupported", self.features["tools"]["reason"], 409)
-        prompt, count, packing = self.prompt(messages, max_tokens, facts["tokens"] if facts else 0, keep, tools, audio=audio is not None)
+        prompt, count, packing = self.prompt(messages, max_tokens, facts["tokens"] if facts else 0, keep, tools, **({"audio": True} if audio is not None else {}))
         # v6.8.6.5 Gate 4a (R64-06): what this worker actually sent, by request message index, and whether a pinned message
         # (the browser's summary) had to go. The browser maps indexes back to turn ids for the "what the model saw" record.
         context = {"type": "context", "promptTokens": count, "droppedMessages": packing["dropped"], "retainedIndexes": packing["retainedIndexes"], "keptDropped": packing["keptDropped"], "contextTokens": CONTEXT_TOKENS}
@@ -1079,7 +1079,8 @@ class MlxRuntime:
         Numbers only: the pinned start's length, how many leading tokens this turn shares with it, and where they first differ
         (the index, both token ids, and the pinned side's piece: LocAI's own system text, never his words). None when nothing is
         pinned."""
-        cache = getattr(self.apc, "_exact_cache", None) if self.apc is not None else None
+        apc = getattr(self, "apc", None)
+        cache = getattr(apc, "_exact_cache", None) if apc is not None else None
         want = getattr(cache, "pinned", None)
         if not want:
             return None
@@ -1282,8 +1283,9 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
                     raise WorkerError("body-limit", "A bounded Content-Length is required.", 413)
                 body = json.loads(self.rfile.read(size) or b"{}")
                 if not isinstance(body, dict): raise WorkerError("body", "Object request required.")
-                # Only a request carrying one image may exceed the text bound.
-                if size > MAX_BODY and not (self.path == "/generate" and body.get("image") is not None):
+                # Only a request carrying one image, or (v6.8.8.9 s7, A2) one clip of at most 30 s, may exceed the text bound.
+                clip_sized = self.path == "/generate" and body.get("audio") is not None and size <= MAX_BODY + (AUDIO_MAX_BYTES * 4) // 3 + 4096
+                if size > MAX_BODY and not (self.path == "/generate" and body.get("image") is not None) and not clip_sized:
                     raise WorkerError("body-limit", "A bounded Content-Length is required.", 413)
                 if self.path == "/shutdown":
                     cancel.set(); prime_cancel.set(); self.send_json(200, {"ok": True})

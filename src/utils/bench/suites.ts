@@ -708,8 +708,14 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6889-s7-gate-v.ts',
   // v6.8.8.9 s7 Gate H: the private cloud's and the paid brain's seats are asked again with turnTools and tried after a no-document refusal (the cure is on the route); a play that landed paused is sent again and the step says how many plays were sent
   'tests/live-session/v6889-s7-gate-h.ts',
+  // v6.8.8.9 s7 Gate A: a stand-in worker (the production serve() with a fixture runtime, LOCAI_LOCAL_MODEL set) takes one clip for a profile with audio and refuses it audio-unsupported for one without, with its codes for a malformed or 31-second clip; the launcher's generate takes a 1.4 MB body and every other route keeps 256 KB
+  'tests/live-session/v6889-s7-gate-a.ts',
+  // v6.8.8.9 s7 Gate A and G2: no conversation request to /launcher/tai/local/generate carries `audio`; MlxRuntime.pinned_shared counts the shared prefix and names the first difference; the turn's receipt keeps pinnedStart
+  'tests/live-session/v6889-s7-gate-a-seat.ts',
   // v6.8.8.9 s7 Gate G: a refused warm read keeps its code (the turn's warmRead.code, the launcher's primeStats.codes); her pinned start is proven at its real size (a cache that holds 2,048 and not 3,500 turns the prefix cache off with both numbers, a later prime is refused prime-unsupported; one that holds it all stays on); the composer reads Loading <model> then Resting, did not load with its reason; Top-K is one slider reading Off at its first stop and each sampling control has its line
   'tests/live-session/v6889-s7-gate-g.ts',
+  // v6.8.8.9 s7 Gate Q: the seat's body carries look_up's rule (anything that may have changed since she was trained) and wait's (not for a correction) with today's date line; mac7 to mac10 and c61, n41 in the probe's sets; no word-matched Governor advice in the conversation (retrieval.governor-advice gone); the source tool is read for a named path, else search
+  'tests/live-session/v6889-s7-gate-q.ts',
   'tests/mounted-ui/v6889-s7-gate-g-ui.tsx',
   // v6.8.8.9 s7 Gate N: a done command is said in the seat's own words (held, checked against LocAI's receipt: numbers, days, names, two sentences; within 1.5 s past the receipt) with the receipt on the route and one ask carrying didThis and no tools; a refusal, a late or empty sentence is LocAI's line and her request is stopped; Apple's on-device model phrases the read's command with the private cloud in the seat, the local model with the local seat; the deep brain that made the call says it
   'tests/live-session/v6889-s7-gate-n.ts',

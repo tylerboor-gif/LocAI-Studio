@@ -288,7 +288,7 @@ export function commandOutcome(r: CommandReading, said = '', today: Date = new D
     case 'timer': {
       if (r.action === 'cancel') return is({ kind: 'cancel_timer', label: r.label });
       if (r.action === 'time_left') return is({ kind: 'time_left' });
-      /* v6.8.8.9 s6 (R2). Cause (h-c07 "Timer, five minutes." came back with no amount): the reader left the field empty though
+      /* v6.8.8.9 s6 (R2). Cause (h-c07, a timer with its length in words, came back with no amount): the reader left the field empty though
          his sentence states one number. LocAI's own number reader (numbersSaid, the one table COUNT_WORDS) gives it, only when
          his sentence states exactly one number other than "a" or "an"; anything else is not guessed. */
       const amount = r.amount ?? oneNumberSaid(said);
@@ -692,7 +692,7 @@ async function settle(said: string, calls: readonly CommandToolCall[], order: 'm
     Object.assign(tuned, { timerUnit: { read: `${was.amount} ${was.unit}`, set: `${t.amount} ${t.unit}` } });
   }
   /* v6.8.8.9 s6 (R4). Causes (Ty's answers of 12-14): c16 "Play my Sunday Slow playlist." came back in Spotify, a word he did not
-     say, and the whole command was refused; h-c28 "Hit play on Spotify" came back as opening Spotify and a play of "music" (the
+     say, and the whole command was refused; h-c28, a play pressed in Spotify, came back as opening Spotify and a play of "music" (the
      tool's own word), refused whole; h-c44 an event and a shortcut he never named, refused whole. (1) An app he did not name
      on a play or a control is left empty: LocAI's default (Music) applies. (2) Opening an app and then playing in that same
      app is one command, the play (a play starts its app). (3) A second call that names nothing he said is dropped, and the
