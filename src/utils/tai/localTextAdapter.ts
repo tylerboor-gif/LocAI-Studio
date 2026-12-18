@@ -1,14 +1,15 @@
 /** The existing responder without a microphone or speech backend. Same session/controller/history contract. */
 import type { TaiResponder } from './responder';
+import { seatedName } from './localModels';   // v6.8.8.9 s6 (0b.6): the seat's name
 import { bindSignalToTurn } from './origin/turnOrigin';
 import { replyTurnIdOf } from './sessionProtocol';   // v6.8.8.9 s2 (A3)
 import type { TaiVoiceAdapter, TaiAdapterConnectContext } from './voiceAdapter';
 export function createLocalTextAdapter(responder:TaiResponder):TaiVoiceAdapter {
   let ctx:TaiAdapterConnectContext|null=null,job:AbortController|null=null,active:string|null=null,turn=0,stopped=false;
   const emit:TaiAdapterConnectContext['sink']['emit']=e=>{if(ctx&&!stopped&&!ctx.signal.aborted)ctx.sink.emit(e);};
-  return{mode:'qwen-text',label:'Local Qwen · text only',
+  return{mode:'qwen-text',get label(){return `Local ${seatedName()} · text only`;},
     capabilities:{capture:false,playback:false,responder:'qwen-local',remoteCancel:false,serverTruncate:'unsupported',voiceSelection:false,onDevice:true,bargeIn:'stop-control-only'},
-    disclosure:{egress:'none',provider:'local-qwen',costClass:'local-zero',billingModality:'none',billing:'Qwen runs locally. No provider model charge; read-only retrieval requires separate exact approval.',privacy:'No microphone is opened; typed conversation stays on this Mac except a separately approved read-only retrieval.',ratePerMinuteUsd:null,rateSource:null,rateAsOf:null},
+    disclosure:{egress:'none',provider:'local-qwen',costClass:'local-zero',billingModality:'none',get billing(){return `${seatedName()} runs locally. No provider model charge; read-only retrieval requires separate exact approval.`;},privacy:'No microphone is opened; typed conversation stays on this Mac except a separately approved read-only retrieval.',ratePerMinuteUsd:null,rateSource:null,rateAsOf:null},
     availability:()=>responder.availability?.()??Promise.resolve({available:false,reason:'No local responder installed'}),async voices(){return[];},
     async connect(c){ctx=c;await responder.prepare?.(c.signal);if(c.signal.aborted)throw new DOMException('Cancelled','AbortError');emit({type:'session.connected',at:Date.now(),model:responder.model});},
     async startCapture(){},async stopCapture(){},

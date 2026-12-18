@@ -2,7 +2,7 @@
 // One table replaces four readouts: the last 50 turns' figures, TAI's decisions, what the model saw, and the turn metrics.
 // Turn text is read from the local launcher only and stays on this Mac. Reads happen while this tab is visible (once, and on
 // Refresh); nothing polls. Ty's rating and "Add to test set" are his clicks.
-import { LOCAL_MODEL_PROFILES, nameOf } from '../../utils/tai/localModels';   // v6.8.8.9 s5 (0.4)
+import { LOCAL_MODEL_PROFILES, nameOf, seatedName } from '../../utils/tai/localModels';   // v6.8.8.9 s5 (0.4)
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Button, ButtonRow, DetailPill, PageColumns, Readout, ReadoutGrid, Segmented, Select, Surface, SurfaceHead, TextArea, Toggle, Verdict as VerdictBlock } from '../ui';
 import { flushTelemetry, queueTurnRecord, telemetrySummary, telemetryTurns, type IntelligenceSummary } from '../../utils/tai/telemetry/client';
@@ -107,9 +107,9 @@ export function InsightsTurns({ summary, visible, model }: InsightsTabProps) {
           <Readout label="Asked again within 30 seconds" data-turns-reask
             value={Object.entries(intel.reaskRateByAnswerer).filter(([k]) => k !== 'none').map(([k, v]) => `${whoAggregateLabel(k)} ${pct(v.rate)}`).join(' · ') || 'Not measured yet'}
             hint="Lower is better: asking again can mean the first answer missed." />
-          <Readout label="Qwen time saved" data-turns-saved
+          <Readout label={`${seatedName()} time saved`} data-turns-saved
             value={saved?.perTurnMs != null ? `About ${seconds(saved.perTurnMs)} per Apple answer` : 'Not measured yet'}
-            hint={saved?.perTurnMs != null ? `An estimate, not a measurement: ${seconds(saved.totalMs ?? null)} in all, from ${saved.appleN} Apple answers compared with ${saved.controlN} Qwen-only turns.` : saved?.reason ?? 'Not enough measured turns yet.'} />
+            hint={saved?.perTurnMs != null ? `An estimate, not a measurement: ${seconds(saved.totalMs ?? null)} in all, from ${saved.appleN} Apple answers compared with ${saved.controlN} ${seatedName()}-only turns.` : saved?.reason ?? 'Not enough measured turns yet.'} />
         </ReadoutGrid>
         {modes.length ? modes.map(([m, v]) => <VerdictLine key={m} label={`Median time to first words · ${modeLabel(m)}`} v={verdictFor('first-words', (v.medianMs as number) / 1000, undefined, {})} extra={` · ${v.n} turn${v.n === 1 ? '' : 's'}`} />)
           : <Gap>No time to first words was recorded in these turns yet.</Gap>}

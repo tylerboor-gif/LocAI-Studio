@@ -85,8 +85,8 @@ await provesAsync({ claim: ['v6852.model_cards', 'v6852.model_config_contract', 
     // v6.8.8.9 s2 (rule 19, E2): the Qwen card is retired: no card to pick, no Spoken / Text only pills; its model's values keep their store contract
     assert.equal(rail.querySelector('[data-tai-card-pick="qwen"], [data-tai-model-card="qwen"], [data-tai-model-settings="qwen"]'), null, 'there is no Qwen card');
     assert.equal(rail.querySelector('[data-tai-mode-option="qwen-local"], [data-tai-mode-option="qwen-text"], .taui-model-modes'), null, 'and no speech pills for it');
-    saveModelSection('qwen', { temperature: 0.3, topP: 0.95, maxTokens: 288 }); assert.deepEqual(modelConfigValues().qwen, { temperature: 0.3, topP: 0.95, maxTokens: 288 });
-    assert.throws(() => saveModelSection('qwen', { temperature: 0.3, topP: 0.95, maxTokens: 300 }), 'nothing off-step is stored'); assert.deepEqual(modelConfigValues().qwen, { temperature: 0.3, topP: 0.95, maxTokens: 288 });
+    saveModelSection('qwen', { temperature: 0.3, topP: 0.95, topK: null, maxTokens: 288 }); assert.deepEqual(modelConfigValues().qwen, { temperature: 0.3, topP: 0.95, topK: null, maxTokens: 288 });
+    assert.throws(() => saveModelSection('qwen', { temperature: 0.3, topP: 0.95, topK: null, maxTokens: 300 }), 'nothing off-step is stored'); assert.deepEqual(modelConfigValues().qwen, { temperature: 0.3, topP: 0.95, topK: null, maxTokens: 288 });
     resetModelConfigForTests(); assert.deepEqual(modelConfigValues().qwen, DEFAULT_VALUES.qwen);
 
     // Grok: no invented generation controls; reasoning and tools are stated, not switched.
@@ -146,13 +146,16 @@ provesStatic({ claim: ['v6852.model_cards'], id: 'v6852.c1.provider_accents_are_
   assert.ok(accentRules.length >= 6);
   // v6.8.8 D2 (Ty, 2026-11-20: a switch's "on" colour on TAI's panels follows the selected card): the same colours are also
   // set on the app shell by `data-tai-brain`, and only the switch track reads them there (91-v688-d2.css)
-  for (const r of accentRules) for (const sel of r.trim().replace(/^@media[^{]*\{/, '').split('{')[0]!.split(',')) assert.match(sel.trim(), /^(\.taui-model-(card|settings)|\.taui-style-tint|\.app-shell\[data-tai-brain="[a-z]+"\])/, `accent only on cards/settings and the shell's selected brain: ${sel.trim().slice(0, 80)}`);
+  // v6.8.8.9 s6 (0b.4), rule 19: one tint table. Each accent is written on `[data-provider="x"]` (the card, her parameters, Conversation style and the paid card all carry it) and on the shell's `data-tai-brain`; the default accent's reset is weightless.
+  for (const r of accentRules) for (const sel of r.trim().replace(/^@media[^{]*\{/, '').split('{')[0]!.split(',')) assert.match(sel.trim(), /^(\[data-provider="[a-z]+"\]|\.app-shell\[data-tai-brain="[a-z]+"\])$/, `accent only by the provider attribute and the shell's selected brain: ${sel.trim().slice(0, 80)}`);
+  assert.match(css, /:where\(\.taui-model-card,\.taui-model-settings,\.taui-style-tint\)\{--card-accent:var\(--accent\)\}/, 'a weightless reset on the three surfaces');
   const readers = readdirSync('src/styles').filter(f => f.endsWith('.css') && f !== '70-v6852-tai-models.css').flatMap(f => readFileSync(`src/styles/${f}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').split('}').filter(r => r.includes('var(--card-accent')).map(r => `${f}: ${r.trim().split('{')[0]!.trim()}`));
   // v6.8.8 Gate A item 9 (Ty, 11-22): the working mode's chosen part in her settings rail wears the same tint as the
   // rail's switches. Exactly these two rules read it, both in 91-v688-d2.css; nothing else does.
   // v6.8.8.3 G2b: the brain cards are back to their pre-.3 look, so the card's own mark is in 70-v6852-tai-models.css (the file
   // above) and no other stylesheet reads it for a card: two readers.
-  assert.ok(readers.length === 2 && /^91-v688-d2\.css: .*\.ui-toggle\.is-on \.ui-toggle-track$/.test(readers[0]!) && readers[1] === '91-v688-d2.css: .tai-contextual-settings .ui-segmented.is-fill .ui-segment.is-selected',
+  // v6.8.8.9 s6 (0b.4): and the replay's "This run" line (78-ui-blocks.css), which wears the brain's tint from the same table.
+  assert.ok(readers.length === 3 && /^78-ui-blocks\.css: \.sk-replay-this-run$/.test(readers[0]!) && /^91-v688-d2\.css: .*\.ui-toggle\.is-on \.ui-toggle-track$/.test(readers[1]!) && readers[2] === '91-v688-d2.css: .tai-contextual-settings .ui-segmented.is-fill .ui-segment.is-selected',
     `outside the cards only the switch track and the rail's working-mode choice read it: ${readers.join(' | ')}`);
   assert.doesNotMatch(css, /tai-horizon|surface-field|tai-dock|tl-composer|taui-stage/, 'never TAI, horizon, backdrop, orb or composer');
 });

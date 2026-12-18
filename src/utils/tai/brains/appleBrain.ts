@@ -1,4 +1,5 @@
 import { learnedNow, readLearned } from '../telemetry/client';
+import { seatedName } from '../localModels';   // v6.8.8.9 s6 (0b.6): the seat's name
 import { loadHandoverNote } from '../memory/handoverNote';
 import { withHandsTaskContext, handsTaskState } from '../hands/taskContext';
 import { markTurn, timedWait, noteTurnWait } from '../telemetry/turnTimings';
@@ -76,7 +77,8 @@ export interface AppleBrain extends Brain {
 
 type Invoke = typeof defaultInvoke;
 /** Spoken when Apple's guardrails decline in the standalone mode (the hybrid escalates to Qwen instead). */
-export const APPLE_REFUSAL_REPLY = 'Apple Intelligence declined to answer that. You can ask it another way, or switch to Qwen.';
+/** v6.8.8.9 s6 (0b.6): names the model on this Mac he can switch to. */
+export const appleRefusalReply = (): string => `Apple Intelligence declined to answer that. You can ask it another way, or switch to ${seatedName()}.`;
 
 /** v6.8.5.2 — Apple's model-card settings. `config` is read at each turn (temperature, maximum tokens apply from the next
  *  turn); the guardrail mode in it is read once, when this brain first opens its session (a session-bound choice). */
@@ -567,7 +569,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
         brain.onMetrics?.(lastMetrics);
         // A real guardrail refusal from Apple's filter (resultClass guardrail-refusal), not a model's own decline and not LocAI.
         context.onRoute?.({ answeredBy: refusalAsReply ? 'apple' : 'none', refusal: true, apple: routeApple(lastMetrics), ...appleConfig(opts.config?.()) });
-        if (refusalAsReply) { context.onText?.(APPLE_REFUSAL_REPLY); return APPLE_REFUSAL_REPLY; }
+        if (refusalAsReply) { const line = appleRefusalReply(); context.onText?.(line); return line; }
         throw new AppleGuardrailRefusal();
       }
       if (e instanceof NativeCallError && e.code === 'unavailable') throw new AppleUnavailable('unknown', e.message);

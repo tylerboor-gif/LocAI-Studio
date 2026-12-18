@@ -102,11 +102,15 @@ await provesAsync({ ...C, id: 'v6888.s1.b4.its_provider_is_hybrid_for_the_privat
   }
 });
 
-proves({ ...C, id: 'v6888.s1.b4.the_stylesheet_gives_each_provider_its_own_colour_to_the_line', sourceRef: 'styles/78-ui-blocks.css .sk-replay-this-run' }, () => {
-  const css = readFileSync('src/styles/78-ui-blocks.css', 'utf8');
-  assert.match(css, /\.sk-replay-this-run\s*\{[^}]*var\(--run-accent/, 'the base rule reads the accent');
-  for (const p of ['hybrid', 'claude', 'gemini']) assert.match(css, new RegExp(`\\.sk-replay-this-run\\[data-provider="${p}"\\]\\s*\\{\\s*--run-accent:\\s*#[0-9a-fA-F]{6}`), `${p} has its own colour`);
-  const colours = ['hybrid', 'claude', 'gemini'].map(p => css.match(new RegExp(`\\.sk-replay-this-run\\[data-provider="${p}"\\]\\s*\\{\\s*--run-accent:\\s*(#[0-9a-fA-F]{6})`))![1]!.toLowerCase());
+proves({ ...C, id: 'v6888.s1.b4.the_stylesheet_gives_each_provider_its_own_colour_to_the_line', sourceRef: 'styles/78-ui-blocks.css .sk-replay-this-run; styles/70-v6852-tai-models.css (the one tint table)' }, () => {
+  // v6.8.8.9 s6 (0b.4), rule 19: the line no longer writes its own three colours; it reads --card-accent, which the one tint table (70-v6852-tai-models.css,
+  // by data-provider) sets once per accent, and a weightless reset gives the default accent to a line with no provider.
+  const css = readFileSync('src/styles/78-ui-blocks.css', 'utf8'), table = readFileSync('src/styles/70-v6852-tai-models.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(css, /\.sk-replay-this-run\s*\{[^}]*var\(--card-accent/, 'the base rule reads the accent');
+  assert.match(css, /:where\(\.sk-replay-this-run\)\s*\{\s*--card-accent:\s*var\(--accent\)/, 'a weightless default, so a named accent always wins');
+  assert.doesNotMatch(css, /\.sk-replay-this-run\[data-provider=/, 'no per-line repeat of the colours');
+  const colour = (p: string) => table.match(new RegExp(`(?:^|\\})\\s*\\[data-provider="${p}"\\][^{]*\\{\\s*--card-accent:\\s*(#[0-9a-fA-F]{6})`))?.[1]?.toLowerCase();
+  const colours = ['hybrid', 'claude', 'gemini'].map(p => { const c = colour(p); assert.ok(c, `${p} has its own colour in the table`); return c!; });
   assert.equal(new Set(colours).size, 3, 'three different colours');
 });
 

@@ -11,7 +11,7 @@ import { paidSpendRows, paidDayOf, paidUseWords, spendOf, usdWords, refreshPaidS
 import { paidModelOf, paidName } from '../utils/tai/brains/paidChoice';
 import { readPccAccount, type PccAccount } from '../utils/tai/brains/pccAccount';
 import { readBrainUse, brainUseRows, brainUseLine, type BrainUse } from '../utils/tai/brains/brainUse';   // v6.8.8.9 s2 (F3)
-import { seatedLocalModel } from '../utils/tai/localModels';
+import { seatedLocalModel, localLabelOf } from '../utils/tai/localModels';
 
 const ROUTES: ReadonlyArray<{ route: AccountRoute; label: string }> = [{ route: 'pcc', label: 'Private cloud' }, { route: 'cloud-pro', label: 'Cloud Pro' }];
 const sum = (row: UseRow, f: (c: UseCounts) => number) => ROUTES.reduce((n, r) => n + f(row.routes[r.route]), 0);
@@ -47,7 +47,7 @@ export function BrainUseList({ readAccount = readPccAccount, readUse = readBrain
   const [read, setRead] = useState<{ account: PccAccount | null; use: BrainUse | null } | null>(null);
   useEffect(() => { let live = true; void Promise.all([readAccount().catch(() => null), readUse().catch(() => null)]).then(([account, use]) => { if (live) setRead({ account, use }); }); return () => { live = false; }; }, [readAccount, readUse]);
   if (!read) return <p className="ins-fine" role="status" data-brain-use="reading">Every brain's use: reading…</p>;
-  const rows = brainUseRows(read.account, read.use, { local: seatedLocalModel().label, paid: paidName() });
+  const rows = brainUseRows(read.account, read.use, { local: seatedLocalModel().label, paid: paidName(), localId: seatedLocalModel().id, labelOf: localLabelOf });
   return <ul className="ins-fine" data-brain-use="read" aria-label="Every brain's use">{rows.map(r => <li key={r.brain} data-brain-use-row={r.brain}>{brainUseLine(r)}</li>)}</ul>;
 }
 

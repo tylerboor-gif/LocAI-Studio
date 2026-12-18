@@ -15,16 +15,18 @@ import { geminiLiveSetup, geminiActivityProblem } from '../../scripts/gemini-liv
 
 proves({ claim: ['v6852.model_config_contract'], id: 'v6852.c2.defaults_are_the_qualified_baseline_and_writes_are_validated', evidence: 'production-behavior', sourceRef: 'modelConfig.ts DEFAULT_VALUES / sectionProblems / saveModelSection / loadModelConfig' }, () => {
   resetModelConfigForTests();
-  assert.deepEqual(modelConfigValues().qwen, { temperature: DEFAULT_LOCAL_MODEL.sampling.temperature, topP: DEFAULT_LOCAL_MODEL.sampling.topP, maxTokens: 512 }, 'the default profile\'s sampling (and 512 tokens) are the defaults');
+  assert.deepEqual(modelConfigValues().qwen, { temperature: DEFAULT_LOCAL_MODEL.sampling.temperature, topP: DEFAULT_LOCAL_MODEL.sampling.topP, topK: DEFAULT_LOCAL_MODEL.sampling.topK ?? null, maxTokens: 512 }, 'the default profile\'s sampling (and 512 tokens) are the defaults');
   assert.deepEqual(modelConfigValues().apple, { temperature: null, maxTokens: null, guardrails: 'default' }, 'Apple\'s own defaults (nothing sent)');
   assert.deepEqual(modelConfigValues().geminiFree, { startSensitivity: 'default', endSensitivity: 'default', silenceMs: null, prefixPaddingMs: null });
   // Bounds come from the Gate A matrix; none exceeds a runtime ceiling.
   const q = Object.fromEntries(controlsFor('qwen').map(c => [c.key, c]));
   assert.equal((q.maxTokens as { max: number }).max, 768, 'Qwen output ceiling unchanged');
   for (const [section, bad, why] of [
-    ['qwen', { temperature: 1.3, topP: 0.95, maxTokens: 512 }, /between 0 and 1.2/], ['qwen', { temperature: 0.6, topP: 0.95, maxTokens: 800 }, /between 64 and 768/],
-    ['qwen', { temperature: 0.61, topP: 0.95, maxTokens: 512 }, /steps of 0.05/], ['qwen', { temperature: '0.6', topP: 0.95, maxTokens: 512 }, /must be a number/],
-    ['qwen', { temperature: 0.6, topP: 0.95, maxTokens: 512, topK: 40 }, /not an adjustable setting/], ['apple', { temperature: 1.5, maxTokens: null, guardrails: 'default' }, /between 0 and 1/],
+    // v6.8.8.9 s6 (0b.2), rule 19: a local section has a Top-K (a whole number 1 to 200, or null for none), so top-k 40 is now adjustable and the section is whole only with it
+    ['qwen', { temperature: 1.3, topP: 0.95, topK: null, maxTokens: 512 }, /between 0 and 1.2/], ['qwen', { temperature: 0.6, topP: 0.95, topK: null, maxTokens: 800 }, /between 64 and 768/],
+    ['qwen', { temperature: 0.61, topP: 0.95, topK: null, maxTokens: 512 }, /steps of 0.05/], ['qwen', { temperature: '0.6', topP: 0.95, topK: null, maxTokens: 512 }, /must be a number/],
+    ['qwen', { temperature: 0.6, topP: 0.95, topK: null, maxTokens: 512, topN: 40 }, /not an adjustable setting/], ['qwen', { temperature: 0.6, topP: 0.95, topK: 0, maxTokens: 512 }, /topK: must be between 1 and 200/],
+    ['qwen', { temperature: 0.6, topP: 0.95, topK: 201, maxTokens: 512 }, /between 1 and 200/], ['qwen', { temperature: 0.6, topP: 0.95, topK: 1.5, maxTokens: 512 }, /steps of 1/], ['qwen', { temperature: 0.6, topP: 0.95, maxTokens: 512 }, /topK: must be a number/], ['apple', { temperature: 1.5, maxTokens: null, guardrails: 'default' }, /between 0 and 1/],
     ['apple', { temperature: null, maxTokens: null, guardrails: 'unrestricted' }, /must be one of/], ['geminiPaid', { startSensitivity: 'default', endSensitivity: 'default', silenceMs: 50, prefixPaddingMs: null }, /between 100 and 2000/],
     ['geminiFree', { startSensitivity: 'default', endSensitivity: 'default', silenceMs: null, prefixPaddingMs: null, thinkingLevel: 'high' }, /not an adjustable setting/],
   ] as const) {
@@ -39,17 +41,18 @@ proves({ claim: ['v6852.model_config_contract'], id: 'v6852.c2.defaults_are_the_
 
 proves({ claim: ['v6852.model_config_contract'], id: 'v6852.c2.persisted_versioned_restorable_and_honest_about_damage', evidence: 'production-behavior', sourceRef: 'modelConfig.ts localStorage record locai.tai.modelConfig.v1; restoreSectionDefaults; configReceipt/configId' }, () => {
   resetModelConfigForTests();
-  saveModelSection('qwen', { temperature: 0.3, topP: 0.9, maxTokens: 256 }, 1000);
+  saveModelSection('qwen', { temperature: 0.3, topP: 0.9, topK: null, maxTokens: 256 }, 1000);
   saveModelSection('geminiPaid', { startSensitivity: 'low', endSensitivity: 'high', silenceMs: 700, prefixPaddingMs: 100 }, 1001);
   const raw = JSON.parse(localStorage.getItem('locai.tai.modelConfig.v1')!);
   assert.equal(raw.schema, MODEL_CONFIG_SCHEMA); assert.equal(raw.savedAt, 1001);
   const before = configReceipt('qwen');
   assert.match(before.configId, /^tcfg-[0-9a-f]{16}$/); assert.equal(before.defaults, false);
-  assert.equal(configId('qwen', { temperature: 0.3, topP: 0.9, maxTokens: 256 }), before.configId, 'stable for the same values');
-  assert.notEqual(configId('qwen', DEFAULT_VALUES.qwen), before.configId, 'changes with the values');
+  // v6.8.8.9 s6 (0b.1): the fingerprint names the seated profile
+  assert.equal(configId(`qwen:${DEFAULT_LOCAL_MODEL.key}`, { temperature: 0.3, topP: 0.9, topK: null, maxTokens: 256 }), before.configId, 'stable for the same values');
+  assert.notEqual(configId(`qwen:${DEFAULT_LOCAL_MODEL.key}`, DEFAULT_VALUES.qwen), before.configId, 'changes with the values');
   assert.equal(configReceipt('qwen', DEFAULT_VALUES.qwen).defaults, true);
   // A damaged section (edited by hand) falls back to defaults and is reported; the others are kept.
-  raw.values.qwen.temperature = 9; localStorage.setItem('locai.tai.modelConfig.v1', JSON.stringify(raw));
+  raw.values.local[DEFAULT_LOCAL_MODEL.key].temperature = 9; localStorage.setItem('locai.tai.modelConfig.v1', JSON.stringify(raw));   // v6.8.8.9 s6 (0b.1): the section is the profile's own
   resetCacheOnly();
   const { config, restored } = loadModelConfig();
   assert.deepEqual(restored, ['qwen']); assert.deepEqual(config.values.qwen, DEFAULT_VALUES.qwen);

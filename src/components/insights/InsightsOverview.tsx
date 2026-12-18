@@ -2,6 +2,7 @@
 // The same grid as the Governor Overview: a headline card, one card per model, the latest check-up, skills by type, the
 // Mac right now, and what changed. The Mac strip is read once when the tab opens (no polling here; Health is live).
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { seatedName } from '../../utils/tai/localModels';
 import { Button, ButtonRow, Donut, Surface, SurfaceHead, Verdict as VerdictBlock } from '../ui';
 import { getStallSnapshot, subscribeStalls } from '../../utils/perf/stallMonitor';
 import { liveHealth, type HardwareSample } from '../../utils/tai/insights/client';
@@ -43,7 +44,7 @@ export function InsightsOverview({ summary, error, reload, visible, open }: Insi
       <div className="ins-grid" data-ins-overview data-ins-empty>
         <Surface className="ins-wide">
           <SurfaceHead title="How is TIA doing?" />
-          <p>A check-up asks Apple's on-device model and Qwen a fixed set of questions on this Mac (how well each understands you, follows instructions, uses tools and stays fast) and scores the answers. Nothing leaves the Mac. The quick check-up takes {checkup.estimate('quick')}.</p>
+          <p>A check-up asks Apple's on-device model and {seatedName()} a fixed set of questions on this Mac (how well each understands you, follows instructions, uses tools and stays fast) and scores the answers. Nothing leaves the Mac. The quick check-up takes {checkup.estimate('quick')}.</p>
           {runButton}{runState}
         </Surface>
       </div>

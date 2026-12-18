@@ -698,6 +698,10 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6889-s6-gate-0.ts',
   // v6.8.8.9 s6 Gate 0 mounted: the Diagnostics card's worker lines are a popover pill, its room and main-thread lag rows, and the lost-voice line in the transcript
   'tests/mounted-ui/v6889-s6-gate-0-ui.tsx',
+  // v6.8.8.9 s6 Gate 0b: two profiles' parameters are saved and read apart (an old `qwen` record is Qwen's; a made-up third profile gets its own defaults, basis and Top-K with no code change; the fingerprint names the profile); the worker passes top_k only when set and the page's body carries topK only when set; every tint a profile names has one colour rule; seat-facing names follow the seat; a Skills column and a use row per local model; the Deep brain change's time
+  'tests/live-session/v6889-s6-gate-0b.ts',
+  // v6.8.8.9 s6 Gate 0b mounted: her parameters wear the seated model's tint with its own defaults and a Top-K control, each model's sliders are its own, a failure of the other model is not under the selector, the error line clears when he changes the Deep brain
+  'tests/mounted-ui/v6889-s6-gate-0b-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

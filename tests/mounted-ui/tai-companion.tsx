@@ -398,8 +398,11 @@ proves({ claim: 'plan.35.18', id: "v681.tai.contained_no_authority", evidence: "
        reads the held start brief. Both asserted below. */
     '../../utils/tai/standing/timers', '../../utils/tai/standing/startBrief',
     /* v6.8.8.9 s5 (0.3): the seat names the seated local model (the profile list: data, no authority). */
-    '../../utils/tai/localModels']);
+    '../../utils/tai/localModels',
+    /* v6.8.8.9 s6 (0b.5): when he last changed the Deep brain (a module that imports nothing, checked below). */
+    '../../utils/tai/brains/deepChange']);
   assert.deepEqual(imports.filter((i) => !allowed.test(i) && !v635.has(i)), [], "no navigation, sender, broker, ledger, Hub or Governor imports");
+  assert.equal(/^\s*import\s/m.test(readFileSync('src/utils/tai/brains/deepChange.ts', 'utf8')), false, 'deepChange.ts imports nothing');
   assert.deepEqual([...readFileSync('src/components/tai/stageLayout.ts', 'utf8').matchAll(/from\s+['"]([^'"]+)['"]/g)].map((m) => m[1]), ['react'], 'stageLayout.ts imports React only');
   assert.doesNotMatch(readFileSync('src/components/ui/index.tsx','utf8'), /fetch\(|inferenceFetch|recordLedger|onNavigate|from\s+['"](?!react(?:-dom)?['"])/, 'shared UI blocks are a pure view: React only (react-dom for the popover portal), no transport or navigation');
   // v6.8.8 D2 (Ty, 2026-11-20: one switch on TAI's panels): the switch may import the shared UI blocks, and only them; they

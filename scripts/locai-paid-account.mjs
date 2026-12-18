@@ -54,7 +54,10 @@ const sumLocal = (rows) => rows.reduce((s, r) => ({ turns: s.turns + 1, promptTo
 export function localUseOf(rows, now) {
   const list = (Array.isArray(rows) ? rows : []).filter((r) => Number.isFinite(r?.at) && r.at <= now);
   const today = list.filter((r) => localDay(r.at) === localDay(now)), month = list.filter((r) => localMonth(r.at) === localMonth(now));
-  return { today: { ...sumLocal(today.filter((r) => r.what !== 'probe')), probes: today.filter((r) => r.what === 'probe').length }, month: sumLocal(month.filter((r) => r.what !== 'probe')), usd: 0 };
+  /* v6.8.8.9 s6 (0b.6, session 5's 0.4): each local model's turns today apart (the row's `model`, its profile id). */
+  const turnsToday = today.filter((r) => r.what !== 'probe'), models = [...new Set(turnsToday.map((r) => (typeof r.model === 'string' ? r.model.slice(0, 120) : 'local')))];
+  return { today: { ...sumLocal(turnsToday), probes: today.filter((r) => r.what === 'probe').length }, month: sumLocal(month.filter((r) => r.what !== 'probe')), usd: 0,
+    todayByModel: models.map((m) => ({ model: m, ...sumLocal(turnsToday.filter((r) => (typeof r.model === 'string' ? r.model.slice(0, 120) : 'local') === m)) })) };
 }
 
 /** One brain's log: a JSON line per row, kept BRAIN_USE_KEEP_DAYS days; this process is its only writer. */

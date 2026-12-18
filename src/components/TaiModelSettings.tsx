@@ -72,7 +72,7 @@ export function TaiModelTools({ mode }: { mode: TaiSessionMode }) {
   const cardId = cardForMode(mode), found = MODEL_CARDS.find(c => c.id === cardId), card = found ? modelCardFor(found, loadDeepBrain()) : undefined;
   if (!card) return null;
   return <div className="taui-model-tools" data-tai-model-tools={card.id}>
-    {card.tools.length ? <dl className="taui-model-truth">{card.tools.map(f => <Fact key={f.label} f={f} />)}</dl> : <p className="tai-fine">Same as Qwen and Apple: LocAI actions are app-directed and need your approval.</p>}
+    {card.tools.length ? <dl className="taui-model-truth">{card.tools.map(f => <Fact key={f.label} f={f} />)}</dl> : <p className="tai-fine">{`Same as ${seatedName()} and Apple:`} LocAI actions are app-directed and need your approval.</p>}
   </div>;
 }
 
@@ -99,7 +99,7 @@ function SectionControls({ section, values, live, startedWith, onSet, onRestore,
             })}</div>
           : <div className="taui-control-row">
               {/* v6.8.8 Gate C: the shared Toggle in place of a raw checkbox; the same stored value (null = the default). */}
-              {c.defaultValue === null && <Toggle className="taui-control-default" label={c.nullLabel ?? 'Use the default'} showLabel checked={v === null} onChange={on => onSet(c.key, on ? null : snap(c, (c.min + c.max) / 2))} />}
+              {(c.defaultValue === null || !!c.nullLabel) && <Toggle className="taui-control-default" label={c.nullLabel ?? 'Use the default'} showLabel checked={v === null} onChange={on => onSet(c.key, on ? null : snap(c, (c.min + c.max) / 2))} />}
               <input type="range" aria-label={c.label} min={c.min} max={c.max} step={c.step} disabled={v === null} value={typeof v === 'number' ? v : c.min} onChange={e => onSet(c.key, snap(c, Number(e.target.value)))} />
             </div>}
         <p className="tai-fine taui-control-note">{c.binding === 'turn' ? (live ? 'Applies from your next turn.' : 'Applies to each turn.') : pending ? <strong data-tai-control-pending>Pending · this session started with {fmt(c, started![c.key])}; applies when you start a new session.</strong> : 'Chosen when a session starts.'}{sdkBlocked ? ' Permissive needs a LocAI Senses build that reports it (checked when you check readiness).' : ''}</p>
@@ -148,7 +148,9 @@ function DeepBrainSetting() {
       <Segmented label="Deep brain: Apple's cloud" fill columns={CLOUD_OPTIONS.length} value={cloud ? value : ('' as DeepBrainChoice)} tabs={CLOUD_OPTIONS.map(o => ({ id: o.value, label: o.label }))} onChange={v => void choose(v)} /></div>
     {locals.length > 0 && <div className="taui-deep-row" data-tai-deep-row="local"><p className="field-label">On this Mac</p>
       <Segmented label="Deep brain: on this Mac" fill columns={locals.length} value={!cloud ? value : ('' as DeepBrainChoice)} tabs={locals.map(o => ({ id: o.value, label: o.label }))} onChange={v => void choose(v)} /></div>}
-    {locals.map(o => { const mine = localStartLineOf(o.value), line = mine?.line ?? failed[o.value]; return line ? <p key={o.value} className="tai-fine taui-control-note" role="status" data-tai-local-start={o.value} data-failed={mine ? mine.failed : true}>{line}</p> : null; })}
+    {/* v6.8.8.9 s6 (0b.5): the chosen model's start line only (a failure, or the memory note); another model's last failure
+        stays in the Diagnostics card. */}
+    {locals.filter(o => !cloud && o.value === value).map(o => { const mine = localStartLineOf(o.value), line = mine?.line ?? failed[o.value]; return line ? <p key={o.value} className="tai-fine taui-control-note" role="status" data-tai-local-start={o.value} data-failed={mine ? mine.failed : true}>{line}</p> : null; })}
     {!cloud && <QwenToolsSwitch />}
     {missing && <p className="tai-fine taui-control-note" role="status" data-tai-local-missing>{missing}</p>}
     <p className="tai-fine taui-control-note">{deepBrainHelp()}</p>

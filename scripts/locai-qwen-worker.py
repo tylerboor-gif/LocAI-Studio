@@ -108,6 +108,9 @@ PRIME_REMEMBER = 8            # primes remembered (by content hash) so the same 
 # v6.8.5.2 — owner-adjustable sampling (TAI model card), validated here whatever the caller sends. Defaults unchanged.
 DEFAULT_TEMPERATURE, DEFAULT_TOP_P = float(_P["sampling"]["temperature"]), float(_P["sampling"]["topP"])
 TEMPERATURE_RANGE, TOP_P_RANGE = (0.0, 1.2), (0.5, 1.0)
+# v6.8.8.9 s6 (0b.2): top-k, from the profile (None: none is sent to the runtime) or the request; 1 to 200.
+DEFAULT_TOP_K = _P["sampling"].get("topK")
+TOP_K_RANGE = (1, 200)
 
 # v6.8.5.1 — one still image. Bounds are checked before decoding, while decoding and after.
 IMAGE_FORMATS = {"jpeg": (b"\xff\xd8\xff", "JPEG"), "png": (b"\x89PNG\r\n\x1a\n", "PNG")}
@@ -455,7 +458,20 @@ def validate_sampling(body):
         if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not (bounds[0] <= v <= bounds[1]):
             raise WorkerError("sampling", f"{key} must be a number from {bounds[0]} to {bounds[1]}.")
         return float(v)
-    return {"temperature": number("temperature", DEFAULT_TEMPERATURE, TEMPERATURE_RANGE), "topP": number("topP", DEFAULT_TOP_P, TOP_P_RANGE)}
+    out = {"temperature": number("temperature", DEFAULT_TEMPERATURE, TEMPERATURE_RANGE), "topP": number("topP", DEFAULT_TOP_P, TOP_P_RANGE)}
+    # v6.8.8.9 s6 (0b.2): top-k only when the request or the profile sets one; with none the sampling is exactly as before.
+    k = body.get("topK", DEFAULT_TOP_K)
+    if k is not None:
+        if isinstance(k, bool) or not isinstance(k, int) or not (TOP_K_RANGE[0] <= k <= TOP_K_RANGE[1]):
+            raise WorkerError("sampling", f"topK must be a whole number from {TOP_K_RANGE[0]} to {TOP_K_RANGE[1]}.")
+        out["topK"] = int(k)
+    return out
+
+
+def top_k_kwargs(sampling):
+    """v6.8.8.9 s6 (0b.2): the runtime's top_k, only when set (none set: the call is byte for byte as before)."""
+    k = (sampling or {}).get("topK")
+    return {"top_k": k} if isinstance(k, int) and not isinstance(k, bool) else {}
 
 
 class VisibleText:
@@ -791,7 +807,7 @@ class MlxRuntime:
         return {"activeGb": round(active, 2), "ceilingGb": round(ceiling, 2), "headroomGb": IMAGE_MEMORY_HEADROOM_GB, "physicalGb": round(total, 1)}
 
     def generate(self, messages, max_tokens, cancelled, image=None, sampling=None, _abort=None, _apc=None, keep=(), tools=None):
-        sampling = sampling or {"temperature": DEFAULT_TEMPERATURE, "topP": DEFAULT_TOP_P}
+        sampling = sampling or {"temperature": DEFAULT_TEMPERATURE, "topP": DEFAULT_TOP_P, **({"topK": DEFAULT_TOP_K} if DEFAULT_TOP_K is not None else {})}
         use_abort = self.prefill_abort if _abort is None else _abort
         apc = (self.apc if _apc is None else _apc) if image is None else None   # images never enter the prefix cache
         pil, facts = image if image is not None else (None, None)
@@ -823,7 +839,7 @@ class MlxRuntime:
         try:
             for packet in self.stream(self.model, self.processor, prompt=prompt, max_tokens=max_tokens,
                                       temperature=sampling["temperature"], top_p=sampling["topP"], max_kv_size=CONTEXT_TOKENS,
-                                      prefill_step_size=512, enable_thinking=THINKING, skip_special_tokens=not tools, **media, **extra):
+                                      prefill_step_size=512, enable_thinking=THINKING, skip_special_tokens=not tools, **top_k_kwargs(sampling), **media, **extra):
                 if not decoding:
                     decoding = True
                     yield {"type": "phase", "phase": "decode"}   # internal: prefill is over (never forwarded to the browser)

@@ -1,3 +1,5 @@
+// v6.8.8.9 session 6, Gate 0b (0b.3), rule 19: the list is the measured profile's own (scripts/local-models.json `measure.sampling`), not a fixed four; this file now
+// reads the profile list, proves a stand-in worker receives exactly the profile's settings (top-k only when the profile names one), and a made-up third profile's list runs.
 // v6.8.8.9 session 3, Gate 0 (0.3): the replay-qwen-sampling step (probes/replay-qwen-sampling.mjs, replay-readers-lib.mjs runQwenSampling):
 // the 30 replay sentences asked of Qwen through the local worker under W1 at temperature 0.6, 0.3, 0 and 0.6 again. A stand-in launcher at
 // http://127.0.0.1:8890 (as replay-qwen-wordings.test.mjs), the real app bundle, a fixed clock; $0, no Mac, no model, no network. Made-up rows.
@@ -5,10 +7,11 @@
 // MissMask and Failed, and repeatDiffer; no /tai/pcc/ URL; samplingMetrics and masksDiffer on made-up rows; the probe-list entry.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { runQwenSampling, samplingMetrics, masksDiffer, SAMPLING_RUNS, SAMPLING_LIST, SAMPLING_WORDING, seatCode } from './probes/replay-readers-lib.mjs';
+import { runQwenSampling, samplingMetrics, masksDiffer, samplingKey, samplingRunsOf, samplingRunsFor, samplingOfRun, SAMPLING_RUNS, SAMPLING_LIST, SAMPLING_WORDING, seatCode } from './probes/replay-readers-lib.mjs';
 import * as step from './probes/replay-qwen-sampling.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -18,6 +21,9 @@ const NOW = Date.UTC(2026, 2, 4, 12, 0, 0);
 let seat;
 before(async () => { seat = await seatCode(root); });
 
+const profiles = JSON.parse(readFileSync(join(root, 'scripts', 'local-models.json'), 'utf8'));
+const profileOf = (key) => profiles.profiles.find((p) => p.key === key);
+const QWEN = profiles.default, GEMMA = 'gemma4-e4b';
 const quiet = () => ({ write() {} });
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const ndjson = (lines) => new Response(`${lines.map((l) => JSON.stringify(l)).join('\n')}\n`);
@@ -27,12 +33,12 @@ const sentenceOf = (b) => { const said = b.messages.at(-1).content; return scrip
 const wordingOf = (b) => { const m = b.messages.at(-1).content; return m.includes('You act by calling your tools') ? 2 : m.includes('A question is answered in words') ? 1 : 0; };
 /** Her frames: the right act, but where `wrong(runIndex, t)` names a tool, that tool. `fail(runIndex, t)` makes the ask fail. */
 function stub({ wrong = () => null, fail = () => false, ready = true } = {}) {
-  const log = { urls: [], generate: [], launch: 0, stop: 0 }; let state = ready ? 'ready' : 'stopped';
+  const log = { profile: undefined, urls: [], generate: [], launch: 0, stop: 0 }; let state = ready ? 'ready' : 'stopped';
   const fetchImpl = async (url, init = {}) => {
     const path = String(url).replace('http://127.0.0.1:8890', ''); log.urls.push(path);
     const body = init.body ? JSON.parse(init.body) : null;
-    if (path === '/tai/local/status') return json({ state, configured: { profileKnown: true, pythonExists: true, modelExists: true }, health: state === 'ready' ? { features: { tools: { enabled: true } } } : {} });
-    if (path === '/tai/local/launch') { log.launch++; state = 'ready'; return json({ ok: true }); }
+    if (path === '/tai/local/status') return json({ state, configured: { profileKnown: true, pythonExists: true, modelExists: true, profile: log.profile, profiles: [{ key: QWEN, pythonExists: true, modelExists: true }, { key: GEMMA, pythonExists: true, modelExists: true }] }, health: state === 'ready' ? { features: { tools: { enabled: true } } } : {} });
+    if (path === '/tai/local/launch') { log.launch++; state = 'ready'; log.profile = body?.profile; return json({ ok: true }); }
     if (path === '/tai/local/stop') { log.stop++; state = 'stopped'; return json({ ok: true }); }
     if (path === '/tai/local/generate') {
       const run = Math.floor(log.generate.length / script.length); log.generate.push(body);
@@ -45,7 +51,7 @@ function stub({ wrong = () => null, fail = () => false, ready = true } = {}) {
   };
   return { fetchImpl, log };
 }
-const base = (over = {}) => ({ platform: 'darwin', out: quiet(), replayScript: script, replayRecords: [], seat, root, now: () => NOW, pollMs: 1, topP: 0.95, ...over });
+const base = (over = {}) => ({ platform: 'darwin', out: quiet(), replayScript: script, replayRecords: [], seat, root, now: () => NOW, pollMs: 1, ...over });
 const wait = { name: 'wait', arguments: '{}' };
 const bit = (id) => 1 << script.findIndex((t) => t.id === id);
 
@@ -55,6 +61,8 @@ test('the four runs: temperature 0.6, 0.3, 0, 0.6, each sent, top-p only above 0
   assert.deepEqual([r.status, r.code], ['pass', 'MEASURED']);
   assert.equal(s.log.generate.length, 4 * script.length); assert.equal(r.metrics.asked, 4 * script.length);
   assert.deepEqual(SAMPLING_RUNS.map((x) => x.temperature), [0.6, 0.3, 0, 0.6]);
+  assert.deepEqual(samplingRunsFor(root).map((x) => [x.key, x.temperature, x.topP, x.topK]), profileOf(QWEN).measure.sampling.map((x, i) => [['t06a', 't03', 't0', 't06b'][i], x.temperature, x.topP, x.topK]), 'Qwen\'s runs are read from his profile');
+  assert.ok(s.log.generate.every((g) => !('topK' in g)), 'Qwen\'s requests carry no topK, byte for byte as before');
   assert.equal(SAMPLING_WORDING, 'W1');
   const n = script.length;
   [0.6, 0.3, 0, 0.6].forEach((temp, i) => {
@@ -103,4 +111,39 @@ test('the list: replay-qwen-sampling is a part of replay-qwen in stage replay-1,
   assert.ok(e, 'the entry exists'); assert.equal(e.partOf, 'replay-qwen'); assert.equal(e.withCalls, false); assert.equal(e.platform, 'darwin'); assert.equal(e.kind, 'module'); assert.equal(e.module, 'scripts/probe/probes/replay-qwen-sampling.mjs');
   assert.equal(step.run, runQwenSampling);
   const stage = list.stages['replay-1']; assert.ok(stage.includes('replay-qwen-sampling')); assert.ok(stage.indexOf('replay-qwen-sampling') > stage.indexOf('replay-qwen'));
+});
+
+test('a profile\'s own list is what the stand-in worker receives: Gemma\'s four settings, whole, top-k only where the profile names one', async () => {
+  const list = profileOf(GEMMA).measure.sampling; assert.equal(list.length, 4);
+  const s = stub();
+  const r = await runQwenSampling(base({ fetchImpl: s.fetchImpl, localModel: GEMMA })), n = script.length, m = r.metrics;
+  assert.equal(s.log.launch, 1, 'Qwen was loaded: Gemma is launched by her profile'); assert.equal(s.log.profile, GEMMA);
+  assert.deepEqual([r.status, r.code], ['pass', 'MEASURED']);
+  assert.equal(s.log.generate.length, list.length * n);
+  const keys = samplingRunsFor(root, GEMMA).map((x) => x.key); assert.deepEqual(keys, ['t10k64', 't06k64', 't03k64', 't03']);
+  list.forEach((x, i) => {
+    const run = s.log.generate.slice(i * n, (i + 1) * n);
+    assert.ok(run.every((g) => g.temperature === x.temperature && g.topP === x.topP), `run ${i} sends temperature ${x.temperature}, topP ${x.topP}`);
+    if (x.topK == null) assert.ok(run.every((g) => !('topK' in g)), `run ${i} sends no topK`); else assert.ok(run.every((g) => g.topK === x.topK), `run ${i} sends topK ${x.topK}`);
+    assert.equal(m[`${keys[i]}Temperature`], x.temperature); assert.equal(m[`${keys[i]}TopP`], x.topP); assert.equal(m[`${keys[i]}TopK`], x.topK ?? -1);
+    assert.equal(m[`${keys[i]}Right`], n);
+  });
+  assert.ok(!('repeatDiffer' in m), 'no setting repeats: no repeat count');
+  assert.equal(s.log.urls.filter((u) => u.includes('/tai/pcc/')).length, 0);
+});
+
+test('a made-up third profile\'s list runs with no code change; keys name each setting, a repeat gets a and b; temperature 0 sends no topP', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'locai-s6-measure-')); mkdirSync(join(dir, 'scripts'));
+  const made = [{ temperature: 0.5, topP: 0.9, topK: 40 }, { temperature: 0, topP: 0.9, topK: null }, { temperature: 0.5, topP: 0.9, topK: 40 }];
+  writeFileSync(join(dir, 'scripts', 'local-models.json'), JSON.stringify({ default: 'made-up', profiles: [{ key: 'made-up', measure: { sampling: made } }, { key: 'no-list' }] }));
+  const runs = samplingRunsFor(dir, 'made-up'); assert.deepEqual(runs.map((x) => x.key), ['t05p90k40a', 't0p90', 't05p90k40b']);
+  assert.deepEqual(samplingRunsFor(dir, 'no-list').map((x) => x.key), SAMPLING_RUNS.map((x) => x.key), 'a profile that names no list measures Qwen\'s today');
+  assert.equal(samplingKey({ temperature: 1, topP: 0.95, topK: 64 }), 't10k64'); assert.equal(samplingKey({ temperature: 0.3, topP: 0.95, topK: null }), 't03');
+  assert.deepEqual(samplingOfRun({ temperature: 0, topP: 0.9, topK: 40 }), { temperature: 0, topK: 40 }); assert.deepEqual(samplingOfRun({ temperature: 0.3, topP: 0.95, topK: null }), { temperature: 0.3, topP: 0.95 });
+  assert.deepEqual(samplingRunsOf([]), []);
+  const s = stub(); const r = await runQwenSampling(base({ fetchImpl: s.fetchImpl, samplingRuns: runs })), n = script.length;
+  assert.equal(r.code, 'MEASURED'); assert.equal(s.log.generate.length, 3 * n);
+  assert.ok(s.log.generate.slice(0, n).every((g) => g.temperature === 0.5 && g.topP === 0.9 && g.topK === 40));
+  assert.ok(s.log.generate.slice(n, 2 * n).every((g) => g.temperature === 0 && !('topP' in g) && !('topK' in g)));
+  assert.equal(r.metrics.t05p90k40aTopK, 40); assert.equal(r.metrics.t0p90TopP, -1, 'temperature 0: top-p not sent, receipt says none'); assert.equal(r.metrics.repeatDiffer, 0, 'a repeated setting gets its repeat count');
 });

@@ -21,7 +21,7 @@ import { createLocalServices } from '../../scripts/locai-local-services.mjs';
 import { createNativeServices } from '../../scripts/tai-native/services.mjs';
 import { setNativeTransportForTests, nativeInvoke, NativeCallError } from '../../src/utils/tai/nativeClient';
 import { createQwenResponder } from '../../src/utils/tai/qwenResponder';
-import { createAppleBrain, APPLE_REFUSAL_REPLY, AppleUnavailable } from '../../src/utils/tai/brains/appleBrain';
+import { createAppleBrain, appleRefusalReply, AppleUnavailable } from '../../src/utils/tai/brains/appleBrain';
 import { appleGuardrailSupport, resetModelConfigForTests, configId, DEFAULT_VALUES, geminiActivityDetection, type TaiConfigValues } from '../../src/utils/tai/modelConfig';
 import { DEFAULT_LOCAL_MODEL } from '../../src/utils/tai/localModels';
 import { classifyTaiReply } from '../../src/utils/tai/refusalKinds';
@@ -62,7 +62,7 @@ try {
     assert.equal((await qcall('generate', req('long', { maxTokens: 769 }))).status, 422, 'the 768 ceiling is unchanged');
     // The browser responder: card values per turn; the receipt records what the worker echoed and the settings id.
     const localFetch = ((input: RequestInfo | URL, init?: RequestInit) => realFetch(String(input).replace(/^\/launcher/, `http://127.0.0.1:${Q.port}`), init)) as typeof fetch;
-    let card: TaiConfigValues['qwen'] = { temperature: 0.4, topP: 0.9, maxTokens: 128 };
+    let card: TaiConfigValues['qwen'] = { temperature: 0.4, topP: 0.9, topK: null, maxTokens: 128 };
     const receipts: TaiLocalGenerationReceipt[] = [];
     const sent: Array<Record<string, unknown>> = [];
     const spy = (async (input: RequestInfo | URL, init?: RequestInit) => { if (String(input).endsWith('/generate')) sent.push(JSON.parse(String(init?.body))); return localFetch(input, init); }) as typeof fetch;
@@ -83,7 +83,9 @@ try {
     assert.deepEqual(receipts.at(-1)!.sampling, { temperature: 0.4, topP: 0.9, maxTokens: 128, configHash: configId('qwen', card) }, 'the receipt holds the worker\'s echo and the settings identity');
     card = { ...DEFAULT_VALUES.qwen };   // Restore defaults applies at the next turn
     await q3.respond('Again', { turnIndex: 2, onReceipt: r => receipts.push(r) });
-    assert.deepEqual(receipts.at(-1)!.sampling, { ...DEFAULT_VALUES.qwen, configHash: configId('qwen', DEFAULT_VALUES.qwen) });
+    const { topK: noTopK, ...asEchoed } = DEFAULT_VALUES.qwen;   // v6.8.8.9 s6 (0b.2): a null top-k is not sent, so the worker's echo has none
+    assert.equal(noTopK, null); assert.ok(!('topK' in sent.at(-1)!), 'no top-k on the wire when none is set');
+    assert.deepEqual(receipts.at(-1)!.sampling, { ...asEchoed, configHash: configId('qwen', DEFAULT_VALUES.qwen) });
     // Profanity differential, Qwen side: the same harmless prompt is an ordinary turn (the worker has no moderation layer;
     // what Qwen says comes from the model and TAI's persona). The fixture runtime's reply is not Qwen's quality.
     const said = await q3.respond('Ugh, this damn printer jammed again. Give me a quick fix.', { turnIndex: 3 });
@@ -172,7 +174,7 @@ await provesAsync({ claim: ['v6852.profanity_differential', 'v6852.apple_setting
     assert.deepEqual(def.map(x => x.kind), ['guardrail', 'guardrail', 'guardrail'], 'Default (fixture stand-in): a real guardrail refusal class, not a model answer');
     assert.ok(def.every(x => !x.heuristic));
     assert.deepEqual(perm.map(x => x.kind), ['answered', 'answered', 'answered'], 'Permissive content transformations (fixture stand-in): answered');
-    assert.match(APPLE_REFUSAL_REPLY, /declined/);
+    assert.match(appleRefusalReply(), /declined/);
   } finally { await S.close(); }
   // The four kinds are distinguished; a model-written refusal is labelled heuristic.
   assert.equal(classifyTaiReply({ text: "I'm sorry, but I can't help with that." }).kind, 'model-declined');

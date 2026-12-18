@@ -39,7 +39,7 @@ export function LaneStatus({ lane }: { lane: CloudLane }) {
  *  path ("When I say think harder" already changed nothing: the deep seat read only appleCloud && !zeroEgress). Apple's
  *  private cloud is TIA's deep brain in Qwen + Apple Intelligence, chosen by one control there (Deep brain). This section
  *  says so on the other local cards, with Apple's quota line. Zero egress stays the hard off. */
-export const APPLE_CLOUD_POINTER = 'Apple’s private cloud is TIA’s deep brain in Qwen + Apple Intelligence: choose it there (Deep brain: Private cloud · Qwen). Say “think harder” and that turn goes to the deep brain. The “TAI Cloud” shortcut no longer answers turns.';
+export const APPLE_CLOUD_POINTER = 'Apple’s private cloud is TIA’s deep brain in Apple + the deep brain: choose it there (Deep brain: Private cloud, or a model on this Mac). Say “think harder” and that turn goes to the deep brain. The “TAI Cloud” shortcut no longer answers turns.';
 export function AppleCloudSettings() {
   useSyncExternalStore(subscribeCloudPrefs, cloudPrefsRevision);
   return <div className="taui-model-section tai-cloud-lane" data-tai-cloud-lane="apple-cloud">

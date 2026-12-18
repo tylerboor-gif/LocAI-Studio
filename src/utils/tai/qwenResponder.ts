@@ -153,7 +153,7 @@ export function qwenTurnNote(p: { working?: WorkingProfile; now: string; facts?:
  *  the whole reply as the session keeps it, and its route (merged as the session merges it). */
 export interface PrimeNextInput { history?: readonly TaiTurnV1[]; currentTurnId?: string; /** the id the session keeps the reply under (its call ids are rendered from it) */ replyTurnId?: string; userText: string; reply: string; route: Record<string, unknown> }
 /** v6.8.5.2 — the owner's Qwen card values for one turn (read each turn: a change applies at the next owner turn). */
-export interface QwenSampling { temperature: number; topP: number; maxTokens: number; configId: string }
+export interface QwenSampling { temperature: number; topP: number; /** v6.8.8.9 s6 (0b.2): null: none sent */ topK?: number | null; maxTokens: number; configId: string }
 export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: number; readyTimeoutMs?: number; now?: () => number; systemPrompt?: string; maxTokens?: number; stopOnClose?: boolean; brain?: BrainManifest; getSampling?: () => QwenSampling;
   /** v6.8.8.9 s3 (A1): true at a conversation's end when the worker is to stay loaded (the local seat with her tools: her
    *  stable start's snapshot lives as long as the worker); its stop is handed to brains/localSeat.ts keepLocalWorker. */
@@ -626,7 +626,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         // v6.8.6.5 R64-06: the summary (message 1) is pinned through the worker's token trim; it goes last, and is reported.
         const keep = historyIds[0] === 'assist-summary' && messages.length > head + 2 ? [head] : undefined;
         // v6.8.8.7 s3 (F4): the conversation's id goes with a private-cloud call, so the use view can count it per conversation.
-        const body = { requestId, messages, ...(pcc && context.sessionId ? { conversation: context.sessionId } : {}), ...(paid && context.spendAs === 'lesson' ? { spendAs: 'lesson' as const } : {}), ...(keep ? { keep } : {}), ...(turnTools ? { tools: turnTools.tools } : {}), maxTokens: sampling?.maxTokens ?? opts.maxTokens ?? 512, ...(sampling ? { temperature: sampling.temperature, topP: sampling.topP } : {}),
+        const body = { requestId, messages, ...(pcc && context.sessionId ? { conversation: context.sessionId } : {}), ...(paid && context.spendAs === 'lesson' ? { spendAs: 'lesson' as const } : {}), ...(keep ? { keep } : {}), ...(turnTools ? { tools: turnTools.tools } : {}), maxTokens: sampling?.maxTokens ?? opts.maxTokens ?? 512, ...(sampling ? { temperature: sampling.temperature, topP: sampling.topP, ...(Number.isInteger(sampling.topK) ? { topK: sampling.topK } : {}) } : {}),
           ...(look ? { image: { ref: look.capture.imageRef, sha256: look.capture.sha256 } } : {}), ...(supersedes ? { supersedes } : {}) };
         requestBody = JSON.stringify(body); requestSent = true;
         markTurn(turnId, 'qwenRequestStart');

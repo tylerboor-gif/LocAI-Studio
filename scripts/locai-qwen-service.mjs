@@ -501,6 +501,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
         // dropped here, so a long look turn could trim the summary away first.
         payload = { requestId, messages: body.messages, maxTokens: body.maxTokens, ...(body.keep !== undefined ? { keep: body.keep } : {}),
           ...(body.temperature !== undefined ? { temperature: body.temperature } : {}), ...(body.topP !== undefined ? { topP: body.topP } : {}),
+          ...(body.topK !== undefined ? { topK: body.topK } : {}),   // v6.8.8.9 s6 (0b.2)
           ...(body.tools !== undefined ? { tools: body.tools } : {}),   // v6.8.8.9 s1 Gate B (B7)
           image: { format: image.format, data: image.bytes.toString('base64'), source: image.source, sha256: image.sha256 } };
         image.bytes.fill(0); image = null;

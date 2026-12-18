@@ -256,7 +256,9 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
       const k = `${run.suiteId}|${run.subject}`;
       (skills[k] ??= { skillId: run.suiteId, subject: run.subject, runs: [] }).runs.push({ runId: run.runId, at: run.at, size: run.size, engine: run.engine, judge: run.judge ?? null,
         samples: run.summary?.samples ?? 0, passed: run.summary?.passed ?? 0, graded: run.summary?.graded ?? {}, metrics: run.summary?.metrics ?? null, osBuild: run.fingerprint?.macOS?.build ?? null,
-        failures: (run.samples ?? []).filter((x) => x && x.pass === false).slice(0, 20) });
+        failures: (run.samples ?? []).filter((x) => x && x.pass === false).slice(0, 20),
+        /* v6.8.8.9 s6 (0b.6, session 5's 0.4): which local model a local run measured (absent: Qwen's, the only one then) */
+        ...(run.subject === 'qwen' && typeof run.localModel === 'string' && /^[a-z0-9][a-z0-9._-]{0,40}$/.test(run.localModel) ? { localModel: run.localModel } : {}) });
     }
     const latest = evals[0] ?? null;
     const lastCheckup = latest ? (() => {

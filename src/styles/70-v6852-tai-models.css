@@ -7,17 +7,28 @@
    `data-tai-brain` (the selected card's accent; src/utils/tai/brainAccent.ts), as each provider space's `data-space`
    carries its own accent. Only the switches and the working mode's choices read it (91-v688-d2.css; the choices from
    v6.8.8 Gate A item 9); nothing else of TIA is tinted. */
-.taui-model-card{--card-accent:var(--accent);border-radius:10px;min-width:0}
-.taui-model-card[data-provider="apple"],.app-shell[data-tai-brain="apple"]{--card-accent:#d97757}
-.taui-model-card[data-provider="qwen"],.app-shell[data-tai-brain="qwen"]{--card-accent:#7c5cff}
-.taui-model-card[data-provider="hybrid"],.app-shell[data-tai-brain="hybrid"]{--card-accent:#0e9384}
-/* v6.8.8.9 s4 (S3): a tint per local model, named in its profile (scripts/local-models.json `tint`). Qwen keeps his purple;
-   Gemma takes rose, none of the six accents above (the other candidate tried was amber #c98a0b; GATE_S4.md). */
-.taui-model-card[data-provider="gemma"],.app-shell[data-tai-brain="gemma"]{--card-accent:#e0457b}
-@media (prefers-color-scheme: dark){.taui-model-card[data-provider="gemma"],.app-shell[data-tai-brain="gemma"]{--card-accent:#f472a4}}
-.taui-model-card[data-provider="xai"],.app-shell[data-tai-brain="xai"]{--card-accent:#6b7280}
-.taui-model-card[data-provider="gemini"],.app-shell[data-tai-brain="gemini"]{--card-accent:#3b82f6}
-@media (prefers-color-scheme: dark){.taui-model-card[data-provider="xai"],.app-shell[data-tai-brain="xai"]{--card-accent:#9ca3af}.taui-model-card[data-provider="gemini"],.app-shell[data-tai-brain="gemini"]{--card-accent:#60a5fa}}
+.taui-model-card{border-radius:10px;min-width:0}
+/* v6.8.8.9 s6 (0b.4): ONE tint table. Cause (12-18: Gemma chosen, her sliders were not rose): each accent's colour was
+   written per surface (the card and the app shell, the settings, Conversation style), `gemma` was written for the first only,
+   and the settings' reset to the default accent hid the shell's. Each accent is written once here, on the attribute every
+   tinted surface carries (`data-provider` on the card, her parameters, Conversation style, the paid card; `data-tai-brain` on
+   the app shell, for the side rail and the switches). The reset has no weight (:where), so a named accent always wins. A
+   new local model's tint is one line (its name is in its profile, `tint`, and in brainAccent.ts LOCAL_TINTS). */
+:where(.taui-model-card,.taui-model-settings,.taui-style-tint){--card-accent:var(--accent)}
+[data-provider="apple"],.app-shell[data-tai-brain="apple"]{--card-accent:#d97757}
+[data-provider="qwen"],.app-shell[data-tai-brain="qwen"]{--card-accent:#7c5cff}
+[data-provider="hybrid"],.app-shell[data-tai-brain="hybrid"]{--card-accent:#0e9384}
+/* v6.8.8.9 s4 (S3): Gemma takes rose, none of the other accents (the other candidate tried was amber #c98a0b; GATE_S4.md). */
+[data-provider="gemma"],.app-shell[data-tai-brain="gemma"]{--card-accent:#e0457b}
+[data-provider="xai"],.app-shell[data-tai-brain="xai"]{--card-accent:#6b7280}
+[data-provider="gemini"],.app-shell[data-tai-brain="gemini"]{--card-accent:#3b82f6}
+/* v6.8.8.7 s3 (L1.1), s4 (P2): the paid deep brain's card and rail, Claude's clay */
+[data-provider="claude"],.app-shell[data-tai-brain="claude"]{--card-accent:#d97757}
+@media (prefers-color-scheme: dark){
+  [data-provider="gemma"],.app-shell[data-tai-brain="gemma"]{--card-accent:#f472a4}
+  [data-provider="xai"],.app-shell[data-tai-brain="xai"]{--card-accent:#9ca3af}
+  [data-provider="gemini"],.app-shell[data-tai-brain="gemini"]{--card-accent:#60a5fa}
+}
 .taui-model-pick{display:grid;gap:2px;width:100%;text-align:left;padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--bg2);color:var(--text);cursor:pointer;font:inherit;min-width:0}
 .taui-model-pick:hover{border-color:color-mix(in srgb,var(--card-accent) 55%,var(--border))}
 .taui-model-pick:focus-visible{outline:2px solid var(--card-accent);outline-offset:2px}
@@ -31,11 +42,6 @@
 .taui-model-modes{margin:4px 0 2px 8px}
 .taui-model-other{margin-top:4px}
 .taui-model-settings{display:grid;gap:8px;min-width:0;margin-top:8px;padding-top:8px;border-top:1px solid var(--border)}
-.taui-model-settings{--card-accent:var(--accent)}
-.taui-model-settings[data-provider="apple"]{--card-accent:#d97757}.taui-model-settings[data-provider="qwen"]{--card-accent:#7c5cff}
-/* v6.8.8.7 s3 (L1.1): the paid deep brain's card, Claude's clay */
-.taui-model-settings[data-provider="claude"]{--card-accent:#d97757}
-.taui-model-settings[data-provider="hybrid"]{--card-accent:#0e9384}.taui-model-settings[data-provider="xai"]{--card-accent:#6b7280}.taui-model-settings[data-provider="gemini"]{--card-accent:#3b82f6}
 .taui-model-facts{margin:0}
 .taui-model-section{display:grid;gap:8px;min-width:0}
 .taui-model-section .field-label{margin:0}
@@ -61,9 +67,7 @@
 .taui-model-tools .field-label{margin:0 0 4px}
 @media (max-width:600px){.taui-model-truth{grid-template-columns:minmax(0,1fr)}}
 /* v6.8.8.3 Gate C: Conversation style leads the rail, tinted with the selected brain's provider colour. */
-.taui-style-tint{--card-accent:var(--accent);border-inline-start:3px solid var(--card-accent);background:color-mix(in srgb,var(--card-accent) 9%,transparent);border-radius:10px;padding:6px 6px 6px 8px}
-.taui-style-tint[data-provider="apple"]{--card-accent:#d97757}.taui-style-tint[data-provider="qwen"]{--card-accent:#7c5cff}.taui-style-tint[data-provider="hybrid"]{--card-accent:#0e9384}
-.taui-style-tint[data-provider="xai"]{--card-accent:#6b7280}.taui-style-tint[data-provider="gemini"]{--card-accent:#3b82f6}
+.taui-style-tint{border-inline-start:3px solid var(--card-accent);background:color-mix(in srgb,var(--card-accent) 9%,transparent);border-radius:10px;padding:6px 6px 6px 8px}
 /* v6.8.8.3 Gate C: the setup card's lines wrap inside the rail (they ran off its right edge). */
 .tai-contextual-settings .tai-setup-lines .taui-model-fact{min-width:0}
 .tai-contextual-settings .tai-setup-lines dd{min-width:0;white-space:normal;overflow-wrap:anywhere}
@@ -74,8 +78,6 @@
 .taui-diagnostics .tai-tools-body{display:grid;gap:4px}
 /* v6.8.8.7 s4 (P2): "Apple + Paid Cloud" wears its provider's tint, Gemini cobalt or Claude clay, on its card, on the whole
    side rail (the app shell's data-tai-brain) and on the chip on TIA's tab; another card selected, they return. */
-.taui-model-card[data-provider="claude"],.app-shell[data-tai-brain="claude"]{--card-accent:#d97757}
-.taui-style-tint[data-provider="claude"]{--card-accent:#d97757}.taui-style-tint[data-provider="gemini"]{--card-accent:#3b82f6}
 /* P6: the paid card while Zero-egress is on: it says why and cannot be chosen. */
 .taui-model-card[data-blocked]>.taui-model-pick{opacity:.62;cursor:not-allowed}
 /* P5: the small tag on a source's card, and the rows of the one "What the paid brain may see" card. */

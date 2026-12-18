@@ -1,14 +1,18 @@
 // ── insights/skillsView.ts (v6.8.7.2 D5) — what the Skills tab shows per skill, from the launcher's list and summary ──
 // Pure apart from the keyword checker, which scores LocAI's own rules in the browser (localChecker.ts). Verdicts come from
 // view.ts → verdicts.ts; nothing here decides one.
-import { seatedName } from '../localModels';   // v6.8.8.9 s5 (0.3)
+import { seatedName, seatedLocalModel, localModelOf, nameOf, LEGACY_LOCAL_KEY } from '../localModels';   // v6.8.8.9 s5 (0.3); s6 (0b.6)
 import type { EvalSkill, EvalsList, InsightsSummary, SkillHistory, SkillRun } from './client';
 import { skillName } from './verdicts';
 import { skillView, speedSkillView, SPEED_SKILL, type SkillView } from './view';
 import { checkKeywordRouting, type CheckerResult } from './localChecker';
 
-export type ColumnId = 'apple' | 'qwen' | 'keywords';
-export const COLUMN_NAMES: Record<ColumnId, string> = { apple: 'Apple', get qwen() { return seatedName(); }, keywords: 'Keyword fallback rules' };
+/** v6.8.8.9 s6 (0b.6): `qwen` is the seated local model's column; `qwen:<key>` another local model's, when it has runs. */
+export type ColumnId = 'apple' | 'qwen' | 'keywords' | `qwen:${string}`;
+export const COLUMN_NAMES: Record<'apple' | 'qwen' | 'keywords', string> = { apple: 'Apple', get qwen() { return seatedName(); }, keywords: 'Keyword fallback rules' };
+/** 0b.6: a local run's model (a run with none is Qwen's). Pure. */
+export const localKeyOfRun = (r: SkillRun): string => (typeof r.localModel === 'string' && localModelOf(r.localModel) ? r.localModel : LEGACY_LOCAL_KEY);
+const nameOfColumn = (id: ColumnId): string => (id.startsWith('qwen:') ? (localModelOf(id.slice(5)) ? nameOf(localModelOf(id.slice(5))!) : id.slice(5)) : COLUMN_NAMES[id as 'apple' | 'qwen' | 'keywords']);
 export const ROUTING_SKILL = 'routing-accuracy';
 export const MIN_RATED_TURNS = 10;
 
@@ -41,14 +45,20 @@ export function skillRows(summary: InsightsSummary, list: EvalsList | null, mode
     : [...new Set(summary.skills.map(h => h.skillId))].map(id => ({ id, name: skillName(id), judged: false, quickMs: 0, fullMs: 0, subjects: [...new Set(summary.skills.filter(h => h.skillId === id).map(h => h.subject))] }));
   return skills.map(s => {
     const judged = s.judged;
-    const wanted = [...new Set(s.subjects.map(columnOf).filter((c): c is ColumnId => !!c))]
+    const base0 = [...new Set(s.subjects.map(columnOf).filter((c): c is ColumnId => !!c))]
       .filter(c => model === 'both' || c === model || (c === 'keywords' && model !== 'qwen'));
+    /* v6.8.8.9 s6 (0b.6): the local column is one per local model: the seated one's (`qwen`), and each other with runs. */
+    const seat = seatedLocalModel().key, localStored = summary.skills.find(h => h.skillId === s.id && h.subject === 'qwen');
+    const others = base0.includes('qwen') ? [...new Set((localStored?.runs ?? []).map(localKeyOfRun))].filter(k => k !== seat).map(k => `qwen:${k}` as ColumnId) : [];
+    const wanted: ColumnId[] = [...base0.flatMap(c => (c === 'qwen' ? ['qwen' as ColumnId, ...others] : [c]))];
     const columns = wanted.map(id => {
-      const subject = id === 'keywords' ? 'router-keywords' : s.id === ROUTING_SKILL && id === 'apple' ? 'router-apple' : id;
+      const local = id === 'qwen' || id.startsWith('qwen:'), key = id === 'qwen' ? seat : id.slice(5);
+      const subject = id === 'keywords' ? 'router-keywords' : s.id === ROUTING_SKILL && id === 'apple' ? 'router-apple' : local ? 'qwen' : id;
       const stored = summary.skills.find(h => h.skillId === s.id && h.subject === subject);
-      const history: SkillHistory = id === 'keywords' && keywords ? keywordHistory(keywords, summary.generatedAt) : stored ?? { skillId: s.id, subject, runs: [] };
+      const mine = stored && local ? { ...stored, runs: stored.runs.filter(r => localKeyOfRun(r) === key) } : stored;
+      const history: SkillHistory = id === 'keywords' && keywords ? keywordHistory(keywords, summary.generatedAt) : mine ?? { skillId: s.id, subject, runs: [] };
       const base = skillView(history, judged);
-      return { id, name: s.id === ROUTING_SKILL && id === 'apple' ? "Apple's decision" : COLUMN_NAMES[id], view: s.id === SPEED_SKILL && (id === 'apple' || id === 'qwen') ? speedSkillView(base, summary, id) : base };
+      return { id, name: s.id === ROUTING_SKILL && id === 'apple' ? "Apple's decision" : nameOfColumn(id), view: s.id === SPEED_SKILL && (id === 'apple' || id === 'qwen') ? speedSkillView(base, summary, id) : base };
     });
     const qwenNote = model === 'qwen' && !columns.length ? `${seatedName()} isn't part of this skill.` : null;
     return { skillId: s.id, name: skillName(s.id), judged, columns, qwenNote };

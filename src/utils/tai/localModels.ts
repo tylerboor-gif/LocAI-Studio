@@ -7,7 +7,8 @@ import localModels from '../../../scripts/local-models.json';
 export type LocalModelProfile = {
   key: string; id: string; label: string; /** v6.8.8.9 s5 (0.3): the short name the seat shows and says ("Qwen", "Gemma") */ name?: string; modelFolder: string; python: string; runtime: string; runtimeVersion: string;
   config: Record<string, string | number | boolean>; contextTokens: number | null; maxOutputTokens: number | null; thinking: boolean;
-  pictures: boolean; memoryGb: number | null; /** v6.8.8.9 s5 (0.6): the prefix cache's ceiling in GiB (mlx-vlm's unit). */ prefixCacheMaxGiB?: number; sampling: { temperature: number; topP: number }; toolParser: string;
+  pictures: boolean; memoryGb: number | null; /** v6.8.8.9 s5 (0.6): the prefix cache's ceiling in GiB (mlx-vlm's unit). */ prefixCacheMaxGiB?: number; sampling: { temperature: number; topP: number; /** v6.8.8.9 s6 (0b.2): null (or absent): no top_k is sent */ topK?: number | null }; toolParser: string;
+  /** v6.8.8.9 s6 (0b.3): the settings `replay-qwen-sampling` measures for this profile, in order. */ measure?: { sampling: Array<{ temperature: number; topP: number; topK: number | null }> };
   /** v6.8.8.9 s4 (G1): null where the model's own config does not state it (the worker reads the context from config.json
    *  within LocAI's ceiling; the output limit is the ceiling). */
   /** v6.8.8.9 s4 (S3): the local model's accent in the selector and the side rail (brainAccent.ts). */ tint: string;

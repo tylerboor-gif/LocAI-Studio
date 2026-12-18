@@ -12,6 +12,7 @@ import { submitTypedTurn } from '../../src/utils/tai/typedTurn';
 import { replayVerdict } from '../../scripts/probe/probes/replay-lib.mjs';
 import { lastRun } from '../../scripts/probe/probes/replay.mjs';
 import { DEFAULT_VALUES, modelConfigValues, resetModelConfigForTests, saveModelSection } from '../../src/utils/tai/modelConfig';
+import { DEFAULT_LOCAL_MODEL } from '../../src/utils/tai/localModels';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
 
 // v6.8.8.9 s4 Gate 0: a silent replay starts no helper (0.2); a spoken start that misses "ready" asks twice and names the
@@ -140,9 +141,9 @@ proves({ ...C, id: 'v6889s4.qwen_temperature_follows_the_profile_unless_he_saved
   resetModelConfigForTests();
   assert.equal(modelConfigValues().qwen.temperature, p.temperature, 'no record: the profile'); assert.equal(modelConfigValues().qwen.topP, p.topP); assert.equal(DEFAULT_VALUES.qwen.temperature, p.temperature);
   record({ qwen: { temperature: 0.6, topP: 0.95, maxTokens: 512 } });
-  assert.deepEqual(modelConfigValues().qwen, { temperature: p.temperature, topP: p.topP, maxTokens: 512 }, 'the old carried default reads as not his');
+  assert.deepEqual(modelConfigValues().qwen, { temperature: p.temperature, topP: p.topP, topK: null, maxTokens: 512 }, 'the old carried default reads as not his');
   record({ qwen: { temperature: 0.45, topP: 0.95, maxTokens: 512 } });
-  assert.deepEqual(modelConfigValues().qwen, { temperature: 0.45, topP: 0.95, maxTokens: 512 }, 'any other saved value is kept');
+  assert.deepEqual(modelConfigValues().qwen, { temperature: 0.45, topP: 0.95, topK: null, maxTokens: 512 }, 'any other saved value is kept (the old `qwen` record is the default model\'s; it has no top-k)');
   record({ qwen: { temperature: 0.6, topP: 0.9, maxTokens: 512 } });
   assert.equal(modelConfigValues().qwen.topP, 0.9, 'a record that differs in one value is his');
   resetModelConfigForTests();
@@ -150,8 +151,9 @@ proves({ ...C, id: 'v6889s4.qwen_temperature_follows_the_profile_unless_he_saved
   const saved = JSON.parse(localStorage.getItem(key)!);
   assert.deepEqual(Object.keys(saved.values), ['apple'], 'saving Apple on an empty record writes no Qwen section');
   assert.equal(modelConfigValues().qwen.temperature, p.temperature);
-  saveModelSection('qwen', { temperature: 0.2, topP: 0.95, maxTokens: 512 }, 6);
-  assert.deepEqual(Object.keys(JSON.parse(localStorage.getItem(key)!).values).sort(), ['apple', 'qwen'], 'the saved sections plus the one being saved');
+  saveModelSection('qwen', { temperature: 0.2, topP: 0.95, topK: null, maxTokens: 512 }, 6);
+  assert.deepEqual(Object.keys(JSON.parse(localStorage.getItem(key)!).values).sort(), ['apple', 'local'], 'v6.8.8.9 s6 (0b.1): the saved sections plus the seated local model\'s own section (`local`, by profile key)');
+  assert.deepEqual(Object.keys(JSON.parse(localStorage.getItem(key)!).values.local), [DEFAULT_LOCAL_MODEL.key]);
   resetModelConfigForTests();
 });
 

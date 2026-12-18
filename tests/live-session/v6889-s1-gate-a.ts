@@ -24,7 +24,7 @@ try {
     const p = JSON.parse(readFileSync(join(root, 'scripts/local-models.json'), 'utf8')).profiles.find((x: { key: string }) => x.key === JSON.parse(readFileSync(join(root, 'scripts/local-models.json'), 'utf8')).default);
     assert.equal(p.id, 'mlx-community/Qwen3.5-4B-MLX-4bit'); assert.equal(p.runtime, 'mlx-vlm'); assert.equal(p.runtimeVersion, '0.7.8');
     assert.equal(p.contextTokens, 16384); assert.equal(p.maxOutputTokens, 768); assert.equal(p.thinking, false); assert.equal(p.pictures, true);
-    assert.deepEqual(Object.keys(p.sampling).sort(), ['temperature', 'topP']); assert.ok(p.sampling.temperature >= 0 && p.sampling.temperature <= 1.2); assert.equal(p.sampling.topP, 0.95);
+    assert.deepEqual(Object.keys(p.sampling).sort(), ['temperature', 'topK', 'topP']); assert.equal(p.sampling.topK, null, 'v6.8.8.9 s6 (0b.2), rule 19: a sampling has a top-k; Qwen\'s is none, so nothing new is sent'); assert.ok(p.sampling.temperature >= 0 && p.sampling.temperature <= 1.2); assert.equal(p.sampling.topP, 0.95);
     assert.deepEqual(p.config, { model_type: 'qwen3_5', 'text_config.num_hidden_layers': 32, 'text_config.hidden_size': 2560, 'quantization.bits': 4, 'quantization.group_size': 64 });
     assert.equal(p.modelFolder, '~/locai-qwen/model'); assert.equal(p.python, '~/locai-qwen/.venv/bin/python');
     const r = pyRun(`${loadWorker(workerPath)}print(json.dumps([w.MODEL,w.CONTEXT_TOKENS,w.MAX_OUTPUT_TOKENS,w.THINKING,w.DEFAULT_TEMPERATURE,w.DEFAULT_TOP_P]))`);

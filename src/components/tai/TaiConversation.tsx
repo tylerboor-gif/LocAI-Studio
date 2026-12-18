@@ -11,6 +11,7 @@ import { createPortal } from 'react-dom';
  */
 import { useEffect, useLayoutEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { localStartLineOf, localStartRevision, seatedLocalModel, subscribeLocalStart } from '../../utils/tai/localModels';
+import { deepBrainChangedAt, subscribeDeepChange, deepChangeRevision } from '../../utils/tai/brains/deepChange';   // v6.8.8.9 s6 (0b.5): import-free
 import { postureFor, transcriptLines, READINESS_COPY, type TaiReadiness, type TaiSessionMode, type TaiSessionV1, type TaiTurnRoute } from '../../utils/tai/sessionProtocol';
 import {taiRuntimeVisual} from './taiModel';
 import { useStickToBottom } from './stageLayout';
@@ -458,7 +459,8 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       )}
       {showSessionFacts && s.spend.kind==='gemini-live-tokens' && <p className="tai-fine" data-google-usage>{s.billing?.tier==='free' ? 'Free session' : 'Token billing'} · {s.providerUsage?.length??0} usage reports from Google · session total Unknown until reconciled{s.recovery?.canResume ? ' · resumable with a new approval' : ''}.</p>}
       {/* v6.8.8 Gate A2 (A2-5): a start that could not start says why where Ty pressed, even when another transport is picked now. */}
-      {s.error && (showSessionFacts || !live) && <p role="alert" className="tai-error">{s.error.reason}{s.error.hint ? ` — ${s.error.hint}` : ''}</p>}
+      {/* v6.8.8.9 s6 (0b.5): an error from before he changed the Deep brain is cleared (its brain is no longer his choice). */}
+      {s.error && (showSessionFacts || !live) && !(deepBrainChangedAt() > s.error.at) && <p role="alert" className="tai-error">{s.error.reason}{s.error.hint ? ` — ${s.error.hint}` : ''}</p>}
       {(live || s.error) && <LocalStartLine since={s.startedAt} />}
       {s.voiceLost && <p role="status" className="tai-fine" data-tai-voice-lost={s.voiceLost.restart} data-tai-voice-exit={s.voiceLost.exit?.cause ?? 'unknown'}>{s.voiceLost.line}</p>}
       {s.ended && !s.error && !live && <p role="status" className="tai-fine" data-tai-session-ended={s.ended.why}>{s.ended.line}</p>}
@@ -484,6 +486,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const brainSettingsPanel = p.brainSettings?.(live ? s.mode : picked) ?? null;
   const wakePanel = p.wakePhrases?.(live ? s.mode : picked) ?? null;
 
+  useSyncExternalStore(subscribeDeepChange, deepChangeRevision, deepChangeRevision);   // 0b.5: the error line follows his Deep brain choice
   const lines = transcriptLines(s);
   // v6.8.8.6 4B: the stage transcript follows the newest line while he is at its bottom (stageLayout.ts says why).
   const follow = useStickToBottom<HTMLOListElement>(`${lines.length}:${lines.at(-1)?.text.length ?? 0}:${lines.at(-1)?.note ?? ''}`);
@@ -519,7 +522,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const streamer = <ol className="tai-streamer" aria-live="polite" aria-label="Live conversation" data-tai-streamer ref={follow.ref} onScroll={follow.onScroll}>{withLost(lines.map(l => <li key={l.id} data-who={l.who}{...(l.who !== 'TAI' && l.label !== l.who ? { 'data-from': l.label.slice(l.who.length + 3) } : {})}><strong>{l.label}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{foldedPill(l)}{turnExtras(l.id)}</li>))}{p.afterTurns}</ol>;
   const transcript = (
     <ol className="tai-transcript" aria-live="polite" aria-label="Conversation transcript">
-      {lines.length === 0
+      {lines.length === 0 && !lostLine
         ? <li className="tai-empty">Type below or start a voice session. Plain text talks to TIA; “/” opens a destination.</li>
         : withLost(lines.map((l) => <li key={l.id} data-who={l.who}{...(l.who !== 'TAI' && l.label !== l.who ? { 'data-from': l.label.slice(l.who.length + 3) } : {})}><strong>{l.label}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{foldedPill(l)}{turnExtras(l.id)}</li>))}
       {p.afterTurns}

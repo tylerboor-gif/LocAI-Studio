@@ -10,7 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { createLocalServices } from '../../scripts/locai-local-services.mjs';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
-import { createAppleBrain, AppleGuardrailRefusal, AppleUnavailable, APPLE_REFUSAL_REPLY } from '../../src/utils/tai/brains/appleBrain';
+import { createAppleBrain, AppleGuardrailRefusal, AppleUnavailable, appleRefusalReply } from '../../src/utils/tai/brains/appleBrain';
 import { createHybridBrain, type HybridEvent, type TurnRouter } from '../../src/utils/tai/brains/hybridBrain';
 import { asQwenBrain } from '../../src/utils/tai/brains/qwenBrain';
 import { BRAIN_MANIFESTS } from '../../src/utils/tai/brains/manifests';
@@ -60,7 +60,7 @@ try {
     const over = await brain.respond('OVERFLOW keep going', { turnIndex: 2, behaviorText: 'Be brief.' });
     assert.ok(over.length > 0); assert.equal(brain.lastMetrics!.compacted, true); assert.equal(brain.lastMetrics!.overflowEvents, 1, 'overflow compaction is recorded');
     const routes: unknown[] = [];
-    assert.equal(await brain.respond('GUARDRAIL please', { turnIndex: 3, behaviorText: 'Be brief.', onRoute: r => routes.push(r) }), APPLE_REFUSAL_REPLY, 'standalone: TAI says plainly that Apple declined, the session continues');
+    assert.equal(await brain.respond('GUARDRAIL please', { turnIndex: 3, behaviorText: 'Be brief.', onRoute: r => routes.push(r) }), appleRefusalReply(), 'standalone: TAI says plainly that Apple declined, the session continues');
     assert.equal(brain.lastMetrics!.resultClass, 'guardrail-refusal', 'a guardrail refusal is its own class'); assert.equal((routes.at(-1) as any).refusal, true);
     await assert.rejects(() => createAppleBrain({ refusalAsReply: false }).respond('GUARDRAIL again', { turnIndex: 1, behaviorText: 'Be brief.' }), (e: unknown) => e instanceof AppleGuardrailRefusal, 'the hybrid variant raises it so the turn can escalate');
     const ac = new AbortController(); const p = brain.respond('a long answer please '.repeat(20), { turnIndex: 4, behaviorText: 'Be brief.', signal: ac.signal, onText: () => ac.abort() });

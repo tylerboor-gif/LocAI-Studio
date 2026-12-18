@@ -703,12 +703,31 @@ export async function runQwenWordings(ctx) {
 }
 
 /* v6.8.8.9 s3 (0.3): what her sampling costs, and how much two runs differ. A measure; no setting changes on it. The 30
-   replay sentences with their conversations, asked as B3 asks them under the live wording (W1), at temperature 0.6
-   (today's, scripts/local-models.json), 0.3 and 0, and 0.6 a second time; top-p as her profile says. Per run: right of
-   30, the missed cases as a bitmask, failures; and how many sentences the two runs at 0.6 judged differently. */
+   replay sentences with their conversations, asked as B3 asks them under the live wording (W1).
+   v6.8.8.9 s6 (0b.3): the settings come from the measured profile's `measure.sampling` (scripts/local-models.json): Qwen's is
+   today's (0.6, 0.3, 0, 0.6; top-p 0.95; no top-k), Gemma's Google's 1.0/0.95/64 first, then 0.6/0.95/64, 0.3/0.95/64 and
+   0.3/0.95/none. Top-p is sent above temperature 0 only, as before; top-k only when the setting names one. Each run's key
+   names its setting (`t06`, `t03k64`, `t10k64`; a repeat gets a and b), and its receipt names it whole (Temperature, TopP,
+   TopK, -1 for none). Per run: right of 30, the missed cases as a bitmask, failures; and how many sentences two runs of the
+   same setting judged differently. */
 export const SAMPLING_LIST = 'sampling-30';
 export const SAMPLING_WORDING = 'W1';
-export const SAMPLING_RUNS = Object.freeze([{ key: 't06a', temperature: 0.6 }, { key: 't03', temperature: 0.3 }, { key: 't0', temperature: 0 }, { key: 't06b', temperature: 0.6 }]);
+/** A setting's key: `t` and the temperature in tenths, `p` and top-p in hundredths when not 0.95, `k` and top-k when set. Pure. */
+export const samplingKey = (x) => `t${String(Math.round(x.temperature * 10)).padStart(x.temperature < 1 && x.temperature > 0 ? 2 : 1, '0')}${x.topP != null && Math.round(x.topP * 100) !== 95 ? `p${Math.round(x.topP * 100)}` : ''}${x.topK != null ? `k${x.topK}` : ''}`;
+/** The runs for a profile's list: each with its key (a repeated setting gets a, b, …). Pure. */
+export function samplingRunsOf(list) {
+  const seen = new Map(), base = list.map(samplingKey);
+  return list.map((x, i) => { const k = base[i], twice = base.filter((y) => y === k).length > 1, n = seen.get(k) ?? 0; seen.set(k, n + 1); return { key: twice ? `${k}${'abcdefgh'[n]}` : k, temperature: x.temperature, topP: x.topP ?? null, topK: x.topK ?? null }; });
+}
+/** Qwen's list, today's (kept as the default for a profile that names none). */
+export const SAMPLING_RUNS = Object.freeze(samplingRunsOf([{ temperature: 0.6, topP: 0.95, topK: null }, { temperature: 0.3, topP: 0.95, topK: null }, { temperature: 0, topP: 0.95, topK: null }, { temperature: 0.6, topP: 0.95, topK: null }]));
+/** The measured profile's runs (ctx.localModel, else the default profile). */
+export function samplingRunsFor(root, key = null) {
+  const p = localProfile(root, key);
+  return Array.isArray(p?.measure?.sampling) && p.measure.sampling.length ? samplingRunsOf(p.measure.sampling) : [...SAMPLING_RUNS];
+}
+/** What one ask sends for a run: temperature; top-p above 0; top-k when set. Pure. */
+export const samplingOfRun = (run) => ({ temperature: run.temperature, ...(run.temperature > 0 && Number.isFinite(run.topP) ? { topP: run.topP } : {}), ...(Number.isInteger(run.topK) ? { topK: run.topK } : {}) });
 /** One sampling run's numbers. Pure. */
 export function samplingMetrics(key, rows, script) {
   const row = (t) => rows.find((r) => r.id === t.id), missed = script.filter((t) => !(row(t)?.ok && row(t).act === t.act)).map((t) => t.id);
@@ -720,26 +739,28 @@ export async function runQwenSampling(ctx) {
   return withSeatQwen(ctx, SAMPLING_LIST, async () => {
     const s = ctx.seat ?? await seatCode(ctx.root);
     const { script, contexts, withReplies } = await replayContexts(ctx), today = todayIso(ctx);
-    const topP = Number(ctx.topP ?? localProfileSampling(ctx.root).topP);
-    say(ctx, `Her sampling (${SAMPLING_LIST}): the ${script.length} replay sentences under ${SAMPLING_WORDING}, at temperature ${SAMPLING_RUNS.map((r) => r.temperature).join(', ')}, on this Mac (no private-cloud call).`);
+    const runs = ctx.samplingRuns ?? samplingRunsFor(ctx.root, ctx.localModel);
+    const whole = (r) => `temperature ${r.temperature}, top-p ${r.temperature > 0 && r.topP != null ? r.topP : 'none'}, top-k ${r.topK ?? 'none'}`;
+    say(ctx, `Her sampling (${SAMPLING_LIST}): the ${script.length} replay sentences under ${SAMPLING_WORDING}, at ${runs.map(whole).join('; ')}, on this Mac (no private-cloud call).`);
     const metrics = { asked: 0, withHerReplies: withReplies };
-    for (const run of SAMPLING_RUNS) {
+    for (const run of runs) {
       const rows = [];
       for (const c of contexts) {
         ctx.event?.(`qwen ${SAMPLING_LIST} ${run.key} ${c.turn.id}`);
-        rows.push(await seatAsk(ctx, s, seatRequest(s, SAMPLING_WORDING, c.turn.text, c.before, today), c.turn.id, { temperature: run.temperature, ...(run.temperature > 0 && Number.isFinite(topP) ? { topP } : {}) })); metrics.asked++;
+        rows.push(await seatAsk(ctx, s, seatRequest(s, SAMPLING_WORDING, c.turn.text, c.before, today), c.turn.id, samplingOfRun(run))); metrics.asked++;
         if (rows.length >= 3 && rows.every((x) => !x.ok)) break;
       }
-      Object.assign(metrics, samplingMetrics(run.key, rows, script));
-      say(ctx, `  temperature ${run.temperature} (${run.key}): ${metrics[`${run.key}Right`]}/${script.length} right, ${metrics[`${run.key}Failed`]} failed`);
+      Object.assign(metrics, samplingMetrics(run.key, rows, script), { [`${run.key}Temperature`]: run.temperature, [`${run.key}TopP`]: run.temperature > 0 && run.topP != null ? run.topP : -1, [`${run.key}TopK`]: run.topK ?? -1 });
+      say(ctx, `  ${whole(run)} (${run.key}): ${metrics[`${run.key}Right`]}/${script.length} right, ${metrics[`${run.key}Failed`]} failed`);
       if (rows.length && rows.every((x) => !x.ok)) return { status: 'not-run', code: codeOf('QWEN', commonCode(rows)), metrics };
     }
-    metrics.repeatDiffer = masksDiffer(metrics.t06aMissMask, metrics.t06bMissMask);
-    say(ctx, `The two runs at 0.6 judged ${metrics.repeatDiffer} of ${script.length} sentences differently.`);
+    // Two runs of the same setting (Qwen's two at 0.6): how many sentences they judged differently.
+    const twin = runs.find((r) => /a$/.test(r.key) && runs.some((x) => x.key === `${r.key.slice(0, -1)}b`));
+    if (twin) { const b = `${twin.key.slice(0, -1)}b`; metrics.repeatDiffer = masksDiffer(metrics[`${twin.key}MissMask`], metrics[`${b}MissMask`]); say(ctx, `The two runs at ${whole(twin)} judged ${metrics.repeatDiffer} of ${script.length} sentences differently.`); }
     return { status: 'pass', code: 'MEASURED', metrics };
   });
 }
-/** Her profile's sampling (scripts/local-models.json, the default model). */
-function localProfileSampling(root) {
-  try { const j = JSON.parse(readFileSync(join(root ?? process.cwd(), 'scripts', 'local-models.json'), 'utf8')); const p = (j.profiles ?? []).find((x) => x.key === j.default) ?? (j.profiles ?? [])[0]; return p?.sampling ?? {}; } catch { return {}; }
+/** A profile of scripts/local-models.json (the key given, else the default). */
+function localProfile(root, key = null) {
+  try { const j = JSON.parse(readFileSync(join(root ?? process.cwd(), 'scripts', 'local-models.json'), 'utf8')); return (j.profiles ?? []).find((x) => x.key === (key ?? j.default)) ?? (j.profiles ?? [])[0] ?? null; } catch { return null; }
 }

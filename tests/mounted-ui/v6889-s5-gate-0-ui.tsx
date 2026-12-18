@@ -1,3 +1,4 @@
+// v6.8.8.9 s6 (0b.5) rewrite: a failed start's line is under the chosen model's choice only.
 // v6.8.8.9 session 5, Gate 0 mounted (0.2 a failed start says why, 0.3 names, 0.5 the folder chooser). The real TaiBrainSettings and
 // TaiModelSettings (DeepBrainSetting, QwenToolsSwitch, the hybrid card's facts line) and the real TaiRetrievalApprovals over the real
 // stores; a stand-in launcher: /launcher/tai/local/status lists the profiles of scripts/local-models.json (the file the page reads) and
@@ -80,20 +81,31 @@ await provesAsync({ ...C, id: 'v6889.s5.0_3.with_the_second_model_seated_the_hyb
   }
 });
 
-await provesAsync({ ...C, id: 'v6889.s5.0_2.a_failed_start_in_the_launchers_status_shows_under_that_models_choice_with_its_step_and_seconds', sourceRef: 'TaiModelSettings.tsx DeepBrainSetting (failed ← failedStartOf → localFailureLine); localModels.ts localFailureLine' }, async () => {
-  reset(); saveDeepBrain('pcc');
+await provesAsync({ ...C, id: 'v6889.s5.0_2.a_failed_start_in_the_launchers_status_shows_under_the_chosen_models_selector_with_its_step_and_seconds', sourceRef: 'TaiModelSettings.tsx DeepBrainSetting (failed ← failedStartOf → localFailureLine; v6.8.8.9 s6 0b.5: the chosen model\'s line only)' }, async () => {
+  // v6.8.8.9 s6 (0b.5), rule 19: the line sits under the Deep brain selector for the CHOSEN local model only; another model's last failure stays in the Diagnostics card.
+  reset(); saveDeepBrain(B.key);
   failedStarts = { [B.key]: { code: 'exited', step: 'load', message: 'stopped while loading (code 1).', secondsIn: 4 } };
   const m = await mount(<TaiBrainSettings />);
   try {
-    const line = q(m.host, `[data-tai-local-start="${B.key}"]`); assert.ok(line, `a line under ${B.label}'s choice`);
+    const line = q(m.host, `[data-tai-local-start="${B.key}"]`); assert.ok(line, `a line under ${B.label}'s choice when ${B.label} is chosen`);
     assert.ok(line!.textContent!.includes('did not start (loading, 4 s in)'), line!.textContent!); assert.ok(line!.textContent!.startsWith(B.label), 'it names the model by its label'); assert.ok(line!.textContent!.includes('stopped while loading (code 1).'));
     assert.equal(q(m.host, `[data-tai-local-start="${A.key}"]`), null, 'the other model has none');
   } finally { await m.unmount(); reset(); }
+  // the other model is chosen (or a cloud brain): B's failure is not under the selector
+  for (const chosen of [A.key, 'pcc'] as const) {
+    reset(); saveDeepBrain(chosen as never); failedStarts = { [B.key]: { code: 'exited', step: 'load', message: 'stopped while loading (code 1).', secondsIn: 4 } };
+    const o = await mount(<TaiBrainSettings />);
+    try { assert.equal(q(o.host, '[data-tai-local-start]'), null, `${chosen} chosen: ${B.label}'s failure is not under the selector`); assert.ok(!o.host.textContent!.includes('did not start'), 'nothing of it is shown in the selector'); } finally { await o.unmount(); reset(); }
+  }
+  reset(); saveDeepBrain(A.key);
   const n = await mount(<TaiBrainSettings />);
   try { assert.equal(q(n.host, '[data-tai-local-start]'), null, 'with no failed start nothing is shown'); } finally { await n.unmount(); reset(); }
-  noteLocalStart(A.key, { line: `${A.label} did not start (checking room in memory): made up.`, failed: true });
+  saveDeepBrain(A.key); noteLocalStart(A.key, { line: `${A.label} did not start (checking room in memory): made up.`, failed: true });
   const o = await mount(<TaiBrainSettings />);
-  try { assert.ok(q(o.host, `[data-tai-local-start="${A.key}"]`)!.textContent!.includes('checking room in memory'), 'this page\'s own record of a failed start shows too'); } finally { await o.unmount(); reset(); }
+  try { assert.ok(q(o.host, `[data-tai-local-start="${A.key}"]`)!.textContent!.includes('checking room in memory'), 'this page\'s own record of a failed start shows too, for the chosen model'); } finally { await o.unmount(); reset(); }
+  reset(); saveDeepBrain(B.key); noteLocalStart(A.key, { line: `${A.label} did not start (checking room in memory): made up.`, failed: true });
+  const p = await mount(<TaiBrainSettings />);
+  try { assert.equal(q(p.host, '[data-tai-local-start]'), null, `${B.label} chosen: ${A.label}'s own recorded failure is not under the selector`); } finally { await p.unmount(); reset(); }
 });
 
 /* ───────────────────────── 0.5: the documents folder card ───────────────────────── */

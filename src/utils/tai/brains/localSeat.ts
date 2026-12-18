@@ -7,8 +7,6 @@
 
 import { LEGACY_LOCAL_KEY, seatedLocalModel, type LocalModelProfile } from '../localModels';   // v6.8.8.9 s4 (G3)
 export const QWEN_TOOLS_KEY = 'locai:tai:qwen-tools:v1';
-export const QWEN_TOOLS_LABEL = 'Qwen uses her tools (trial)';
-export const QWEN_TOOLS_LINE = 'Qwen answers first with the short tool list (look-ups, your calendar, sums, this Mac), and LocAI checks and runs what she calls, as it does for the private cloud. Nothing leaves this Mac for it.';
 /* v6.8.8.9 s4 (Gates G3, S2): the switch belongs to the local model in the seat: each profile has its own, off until he turns
    it on (Qwen's keeps its stored key, so his "on" stands). Its label and line name the model. */
 export const toolsKeyOf = (key: string): string => (key === LEGACY_LOCAL_KEY ? QWEN_TOOLS_KEY : `locai:tai:local-tools:${key}:v1`);

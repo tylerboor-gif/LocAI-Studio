@@ -45,6 +45,7 @@
 //        it calls none, its words are held back and Cloud Pro answers instead. If Cloud Pro then cannot (its limit, not set up,
 //        a failure), the private cloud's held words are the answer, so the fallback costs no second call; the limit is said once.
 import { seatedName } from '../localModels';   // v6.8.8.9 s5 (0.3)
+import { noteDeepChange } from './deepChange';   // v6.8.8.9 s6 (0b.5)
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { LocalBrainPreference } from '../localBrain';
 import { lookFor, lookRequest, lookClarifying } from '../senses/look';
@@ -141,8 +142,11 @@ export function saveDeepBrain(v: DeepBrainChoice): void {
   if (local) rememberLocalModel(local);
   try { store()?.setItem(DEEP_BRAIN_KEY, stored); } catch { /* the earlier choice stands */ }
   saveCloudPrefs({ appleCloud: !local });   // Cloud Pro is Apple's cloud too
+  noteDeepChange();   // v6.8.8.9 s6 (0b.5): an error line from before this choice is not his now (deepChange.ts)
   deepRevision++; for (const f of [...deepListeners]) f();
 }
+/** v6.8.8.9 s6 (0b.5): when he last changed the Deep brain in this run of LocAI (deepChange.ts). */
+export { deepBrainChangedAt } from './deepChange';
 /* v6.8.8.2 U5: what shows the deep brain (the model card, its facts line) follows the setting as it changes. */
 let deepRevision = 0;
 const deepListeners = new Set<() => void>();

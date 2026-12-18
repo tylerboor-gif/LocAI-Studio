@@ -33,7 +33,7 @@ import { withMacCommands } from './mac/commands';   // v6.8.8.7 s4 (H): his yes 
 import { turnToolsFor, wordedTools, toolRuleFor, DOCUMENT_TOOL } from './turn/tools';
 import { withDocuments } from './documents/withDocuments';   // v6.8.8.9 s3 (D3.2)
 import { qwenToolsOn, readLocalSeatStatus, localSeatReadyOf, releaseKeptLocalWorker, keptLocalModel } from './brains/localSeat';
-import { seatedLocalModel } from './localModels';   // v6.8.8.9 s4 (G2)   // v6.8.8.9 s1 Gate C (C3)
+import { seatedLocalModel, seatedName } from './localModels';   // v6.8.8.9 s4 (G2)   // v6.8.8.9 s1 Gate C (C3)
 import { deepToolList, deepToolsOn, toolWordingNow, type DeepSeatBrain } from './router/intents';   // v6.8.8.8 s2 (P1)
 import type { TaiResponderContext } from './responder';   // v6.8.8.9 s2 (A1)
 import { withMicChoice } from './micIntent';
@@ -65,7 +65,7 @@ import type { EvidenceContext } from '../governor/evidence';
 import { createGeminiLiveAdapter, type GeminiLiveResumption } from './geminiLiveAdapter';
 import { readGeminiLiveProfiles, geminiLiveCredential } from './geminiLiveProfiles';
 import { geminiLiveBrokerStatus, mintGeminiLiveToken } from './geminiLiveBroker';
-import { modelConfigValues, configReceipt, configId, geminiActivityDetection, type TaiConfigValues } from './modelConfig';
+import { modelConfigValues, configReceipt, geminiActivityDetection, type TaiConfigValues } from './modelConfig';
 import { currentCapabilitySnapshot } from './capabilities/dispatch';
 import { withDeskFirst } from './senses/deskFirst';
 import { withPointingAsk } from './senses/pointingAsk';
@@ -89,6 +89,9 @@ export const TRANSPORT_LABEL: Record<TaiSessionMode, string> = { text: 'Notes on
 /* v6.8.8.2 Gate F (F4): the hybrid's name follows the Deep brain setting (brains/deepBrainNames.ts hybridLabel), so no
    screen says "Qwen + Apple Intelligence" while Apple's private cloud holds the deep seat. Read at each use. */
 Object.defineProperty(TRANSPORT_LABEL, 'qwen-apple', { get: () => hybridLabel(loadDeepBrain(), paidName()), enumerable: true, configurable: true });
+/* v6.8.8.9 s6 (0b.6): the two local-only modes name the model in the seat. */
+Object.defineProperty(TRANSPORT_LABEL, 'qwen-text', { get: () => `Local ${seatedName()} · text only`, enumerable: true, configurable: true });
+Object.defineProperty(TRANSPORT_LABEL, 'qwen-local', { get: () => `${seatedName()} + Apple voice (control)`, enumerable: true, configurable: true });
 setHybridSeat(() => loadDeepBrain());
 /* v6.8.8.9 s3 (A1): a worker LocAI kept loaded between conversations (the local seat with her tools) is stopped the moment
    his Deep brain leaves Qwen or her tools go off (brains/localSeat.ts). Watched once, from the first controller. */
@@ -129,7 +132,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   const route = opts.route ? sharedTurnRouter(opts.route) : undefined;
   const deskFirstThenAsk = deskFirstThenAskWith(route ? (text, context) => route(text, context, { appleReady: true }) : undefined);
   const cfg = opts.getModelConfig ?? modelConfigValues;
-  const sampling = () => { const q = cfg().qwen; return { ...q, configId: configId('qwen', q) }; };
+  const sampling = () => { const q = cfg().qwen; return { ...q, configId: configReceipt('qwen', q).configId }; };   // v6.8.8.9 s6 (0b.1): the fingerprint names the seated profile
   const apple = () => cfg().apple;
   // Opaque provider handles remain memory-only, bound to the exact profile revision and credential.
   const resumptions=new Map<string,{state:GeminiLiveResumption;credential:string}>();

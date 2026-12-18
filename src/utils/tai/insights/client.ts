@@ -30,7 +30,8 @@ export interface HardwareSample {
   osBuild?: string | null; notMeasured?: Record<string, string>; systemSource?: string; model?: string;
 }
 export interface SkillRun { runId: string; at: number; size: 'quick' | 'full'; engine: string; judge: string | null; samples: number; passed: number; graded: Record<string, number>; osBuild: string | null; /** v6.8.7.4: the run's own numbers (e.g. first words per question, ms). */ metrics?: Record<string, number> | null;
-  failures: Array<{ id: string; input?: string; expected?: string; actual?: string; grade?: string }> }
+  failures: Array<{ id: string; input?: string; expected?: string; actual?: string; grade?: string }>;
+  /** v6.8.8.9 s6 (0b.6): the local model a local run measured (absent: Qwen's) */ localModel?: string }
 export interface SkillHistory { skillId: string; subject: string; runs: SkillRun[] }
 export interface InsightsSummary {
   generatedAt: number; range: InsightsRange; since: number; turns: number;
