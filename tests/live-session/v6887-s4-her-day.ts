@@ -14,7 +14,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import {
   startBriefWanted, startBriefFacts, startBriefTemplate, writtenBriefOk, gatherStartBrief, writeStartBrief, showStartBrief, startBriefShown, subscribeStartBrief, startBriefRevision,
-  START_BRIEF_MAX_CHARS, START_BRIEF_PROMPT, LAST_OPEN_KEY, type StartBriefFacts, type StartBriefDeps,
+  START_BRIEF_MAX_CHARS, START_BRIEF_PROMPT, LAST_OPEN_KEY, DELIVERED_KEY, closeStartBrief, type StartBriefFacts, type StartBriefDeps,
 } from '../../src/utils/tai/standing/startBrief';
 import { runStartBrief, resetStartBriefForTests, startStanding, forgetStandingPrefs, modelSaid, markModelSaid, newModelLine, START_BRIEF_DELAY_MS, type StandingHost } from '../../src/utils/tai/standing/live';
 import { quietHoursOf, quietWords } from '../../src/utils/tai/standing/speakUp';
@@ -35,6 +35,7 @@ import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const ID = (s: string) => `v6887.s4.d.${s}`;
+const READY = () => Promise.resolve();   // s5 (B2): the warm walk is not waited for here
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const HOUR = 3_600_000, MIN = 60_000;
 const at = (h: number, m = 0) => new Date(2031, 0, 6, h, m).getTime();   // a made-up local day
@@ -52,16 +53,16 @@ proves({ ...C, id: ID('the_brief_is_wanted_only_when_a_reminder_or_say_came_due_
 
 proves({ ...C, id: ID('the_facts_and_locais_own_wording_name_what_was_gathered_and_stay_within_the_bound'), sourceRef: 'standing/startBrief.ts startBriefFacts, startBriefTemplate' }, () => {
   const f = facts({ missed: ['Stretch', 'Pay rent'], next: 'Mix review at 3:00 PM', waiting: '2 changes overnight', models: ['Gemini 4 Neon'] });
-  assert.equal(startBriefFacts(f), ['Came due while LocAI was closed: Stretch and Pay rent.', 'Next today: Mix review at 3:00 PM.', 'Waiting for you: 2 changes overnight.', 'New model listed: Gemini 4 Neon.'].join('\n'), 'one fact a line');
-  assert.equal(startBriefFacts(facts({ missed: ['a', 'b', 'c', 'd', 'e', 'f'] })), 'Came due while LocAI was closed: a, b, c and d and 2 more.', 'four named, the rest counted');
+  assert.equal(startBriefFacts(f), ['Came due and not yet told: Stretch and Pay rent.', 'Next today: Mix review at 3:00 PM.', 'Waiting for you: 2 changes overnight.', 'New model listed: Gemini 4 Neon.'].join('\n'), 'one fact a line');
+  assert.equal(startBriefFacts(facts({ missed: ['a', 'b', 'c', 'd', 'e', 'f'] })), 'Came due and not yet told: a, b, c and d and 2 more.', 'four named, the rest counted');
   assert.equal(startBriefFacts(facts({ models: ['A', 'B'] })), 'New models listed: A and B.');
   const t = startBriefTemplate(f);
-  assert.equal(t, 'While LocAI was closed, Stretch and Pay rent came due. Next today: Mix review at 3:00 PM. Waiting for you: 2 changes overnight. Gemini 4 Neon is new; it\'s in the Hub when you want it.');
+  assert.equal(t, 'You missed Stretch and Pay rent. Next today: Mix review at 3:00 PM. Waiting for you: 2 changes overnight. Gemini 4 Neon is new; it\'s in the Hub when you want it.');
   assert.ok(t.length <= START_BRIEF_MAX_CHARS); assert.equal(START_BRIEF_MAX_CHARS, 320);
-  assert.equal(startBriefTemplate(facts({ missed: ['a', 'b', 'c', 'd', 'e'], models: ['X', 'Y'] })), 'While LocAI was closed, a, b and c and 2 more came due. X and Y are new; it\'s in the Hub when you want it.', 'two or more models: "are new"');
+  assert.equal(startBriefTemplate(facts({ missed: ['a', 'b', 'c', 'd', 'e'], models: ['X', 'Y'] })), 'You missed a, b and c and 2 more. X and Y are new; it\'s in the Hub when you want it.', 'two or more models: "are new"');
   // however much there is, it stays inside the bound and never cuts a sentence in two
   const big = facts({ missed: Array.from({ length: 8 }, (_, i) => `A reminder with a rather long name number ${i}`), next: `${'An event with a very long name '.repeat(3)}at 3:00 PM`, waiting: '12 changes overnight and 4 ideas', models: ['Gemini 4 Neon', 'GPT 6.2 Sol'] });
-  const bt = startBriefTemplate(big); assert.ok(bt.length > 0 && bt.length <= START_BRIEF_MAX_CHARS, `${bt.length} characters`); assert.ok(bt.endsWith('.'), 'it ends at a whole sentence'); assert.ok(bt.startsWith('While LocAI was closed,'));
+  const bt = startBriefTemplate(big); assert.ok(bt.length > 0 && bt.length <= START_BRIEF_MAX_CHARS, `${bt.length} characters`); assert.ok(bt.endsWith('.'), 'it ends at a whole sentence'); assert.ok(bt.startsWith('You missed '));
   assert.equal(startBriefTemplate(facts()), '', 'no facts, no words');
 });
 
@@ -110,7 +111,7 @@ await provesAsync({ ...C, id: ID('gather_reads_missed_runs_since_last_open_overd
 /* ── D1: runStartBrief on the real host seams ── */
 type Said = Array<[string, { id: string; name: string }]>;
 function rigWorld(o: { quiet?: { start: string; end: string } | null; runs?: Array<{ name: string; scheduledFor: number | null }>; reminders?: Array<{ title: string; due: string }>; events?: Array<{ title: string; start: string; allDay: boolean }>; lastOpen?: number | null } = {}) {
-  resetStartBriefForTests(); resetDispatcherForTests(); resetShortcutPrefsForTests(); forgetStandingPrefs(); __resetWaitingForTests(); __resetDiscoveriesForTests(); __resetIntakeForTests(); localStorage.removeItem('locai.tai.newModelsSaid.v1');
+  resetStartBriefForTests(); resetDispatcherForTests(); resetShortcutPrefsForTests(); forgetStandingPrefs(); __resetWaitingForTests(); __resetDiscoveriesForTests(); __resetIntakeForTests(); localStorage.removeItem('locai.tai.newModelsSaid.v1'); localStorage.removeItem(DELIVERED_KEY);
   try { localStorage.removeItem(LAST_OPEN_KEY); if (o.lastOpen != null) localStorage.setItem(LAST_OPEN_KEY, String(o.lastOpen)); } catch { /* none */ }
   setStandingTransportForTests((async (url: string) => { const path = String(url).replace('/launcher/tai/standing/', ''), ok = (b: unknown) => ({ ok: true, status: 200, json: async () => b }) as Response;
     if (path === 'prefs') return ok({ seeApps: true, speakUp: 'important', quietHours: o.quiet ?? null }); return ok({}); }) as typeof fetch);
@@ -136,13 +137,13 @@ const off = () => { setStandingTransportForTests(null); setTriggersTransportForT
 await provesAsync({ ...C, id: ID('nothing_missed_says_nothing_and_a_second_call_in_the_same_start_does_nothing'), sourceRef: 'standing/live.ts runStartBrief (startBriefDone, startBriefWanted)' }, async () => {
   rigWorld({ lastOpen: at(4), events: [{ title: 'Mix review', start: new Date(at(15)).toISOString(), allDay: false }] }); setWaitingLabel('2 changes overnight'); const h = hostOf();
   try {
-    assert.equal(await runStartBrief(h.host, noModels, at(10)), 'none', 'a next event and a waiting label alone say nothing'); assert.deepEqual(h.said, []); assert.equal(startBriefShown(), null);
+    assert.equal(await runStartBrief(h.host, noModels, at(10), READY), 'none', 'a next event and a waiting label alone say nothing'); assert.deepEqual(h.said, []); assert.equal(startBriefShown(), null);
     rigWorld({ lastOpen: at(4), runs: [{ name: 'Stretch', scheduledFor: at(6) }] });   // the same start: once only (reset below makes a new start)
     assert.ok(Number(localStorage.getItem(LAST_OPEN_KEY)) === at(4));
   } finally { off(); }
   rigWorld({ lastOpen: at(4), runs: [{ name: 'Stretch', scheduledFor: at(6) }] }); const h2 = hostOf();
   try {
-    assert.equal(await runStartBrief(h2.host, noModels, at(10)), 'spoken'); assert.equal(await runStartBrief(h2.host, noModels, at(10)), 'none', 'once per start of LocAI: the second call does nothing'); assert.equal(h2.said.length, 1);
+    assert.equal(await runStartBrief(h2.host, noModels, at(10), READY), 'spoken'); assert.equal(await runStartBrief(h2.host, noModels, at(10), READY), 'none', 'once per start of LocAI: the second call does nothing'); assert.equal(h2.said.length, 1);
   } finally { off(); }
 });
 
@@ -151,9 +152,9 @@ await provesAsync({ ...C, id: ID('a_missed_run_since_last_open_is_said_through_s
     events: [{ title: 'Mix review', start: new Date(at(15)).toISOString(), allDay: false }] });
   setWaitingLabel('2 changes overnight'); const h = hostOf(); const before = Date.now();
   try {
-    assert.equal(await runStartBrief(h.host, noModels, at(10)), 'spoken');
+    assert.equal(await runStartBrief(h.host, noModels, at(10), READY), 'spoken');
     assert.equal(h.said.length, 1, 'said once'); assert.deepEqual(h.said[0]![1], { id: 'start-brief', name: 'TIA' }, 'through the Say path, as a Say');
-    assert.equal(h.said[0]![0], `While LocAI was closed, Stretch and Pay rent came due. Next today: Mix review at ${clockOf(at(15))}. Waiting for you: 2 changes overnight.`, 'only what came due since he last had LocAI open; a run that was not missed is not there');
+    assert.equal(h.said[0]![0], `You missed Stretch and Pay rent. Next today: Mix review at ${clockOf(at(15))}. Waiting for you: 2 changes overnight.`, 'only what came due since he last had LocAI open; a run that was not missed is not there');
     assert.ok(h.said[0]![0].length <= START_BRIEF_MAX_CHARS); assert.deepEqual(h.inConversation, [], 'never sayInConversation: nothing of it enters a conversation\'s transcript'); assert.equal(startBriefShown(), null, 'spoken, so Mini TIA holds nothing');
     const kept = Number(localStorage.getItem(LAST_OPEN_KEY)); assert.ok(kept >= before && kept - before < 10_000, 'LocAI being open is written, so the next start knows what was missed');
   } finally { off(); }
@@ -167,9 +168,10 @@ await provesAsync({ ...C, id: ID('in_quiet_hours_or_a_live_conversation_or_when_
   for (const [why, world, hostO, now] of cases) {
     rigWorld({ ...world, lastOpen: world.lastOpen === at(1) ? at(1) : world.lastOpen, runs: why === 'quiet hours' ? [{ name: 'Stretch', scheduledFor: at(23, 0) }] : runs }); const h = hostOf(hostO); let heard = 0; const un = subscribeStartBrief(() => { heard++; });
     try {
-      assert.equal(await runStartBrief(h.host, noModels, now), 'shown', why);
+      const realNow = Date.now; Date.now = () => now;   // s5: the brief reads the clock after its wait, so quiet hours are read at the test's own time
+      try { assert.equal(await runStartBrief(h.host, noModels, now, READY), 'shown', why); } finally { Date.now = realNow; }
       assert.deepEqual(h.said, [], `${why}: nothing spoken`); assert.deepEqual(h.inConversation, [], `${why}: nothing in a conversation`);
-      const s = startBriefShown(); assert.ok(s, `${why}: Mini TIA holds it`); assert.equal(s!.at, now); assert.match(s!.text, /^While LocAI was closed, Stretch came due\./); assert.ok(heard >= 1, 'and tells whoever shows it');
+      const s = startBriefShown(); assert.ok(s, `${why}: Mini TIA holds it`); assert.equal(s!.at, now); assert.match(s!.text, /^You missed Stretch\./); assert.ok(heard >= 1, 'and tells whoever shows it');
     } finally { un(); off(); }
   }
   assert.equal(startBriefShown(), null, 'reset clears it');
@@ -180,22 +182,22 @@ await provesAsync({ ...C, id: ID('a_written_brief_runs_through_the_host_and_one_
   const mix = new Date(at(15)).toISOString();
   rigWorld({ lastOpen: at(4), runs: [{ name: 'Stretch', scheduledFor: at(6) }], events: [{ title: 'Mix review', start: mix, allDay: false }] }); const prompts: string[] = [];
   const good = hostOf({ compose: async p => { prompts.push(p); return `Stretch came due while you were away. Mix review is at ${clockOf(at(15))}.`; } });
-  try { assert.equal(await runStartBrief(good.host, noModels, at(10)), 'spoken'); assert.deepEqual(good.said.map(s => s[0]), [`Stretch came due while you were away. Mix review is at ${clockOf(at(15))}.`], 'the written text, as it passed'); assert.match(prompts[0]!, /Next today: Mix review at /); } finally { off(); }
+  try { assert.equal(await runStartBrief(good.host, noModels, at(10), READY), 'spoken'); assert.deepEqual(good.said.map(s => s[0]), [`Stretch came due while you were away. Mix review is at ${clockOf(at(15))}.`], 'the written text, as it passed'); assert.match(prompts[0]!, /Next today: Mix review at /); } finally { off(); }
   rigWorld({ lastOpen: at(4), runs: [{ name: 'Stretch', scheduledFor: at(6) }], events: [{ title: 'Mix review', start: mix, allDay: false }] });
   const wrong = hostOf({ compose: async () => 'Stretch came due. Mix review is at 7:07.' });
-  try { await runStartBrief(wrong.host, noModels, at(10)); assert.equal(wrong.said[0]![0], `While LocAI was closed, Stretch came due. Next today: Mix review at ${clockOf(at(15))}.`, 'a time that is not in the facts is never said: LocAI\'s own words'); } finally { off(); }
+  try { await runStartBrief(wrong.host, noModels, at(10), READY); assert.equal(wrong.said[0]![0], `You missed Stretch. Next today: Mix review at ${clockOf(at(15))}.`, 'a time that is not in the facts is never said: LocAI\'s own words'); } finally { off(); }
 });
 
-await provesAsync({ ...C, id: ID('a_new_chat_model_is_in_the_brief_and_marked_said_whether_it_was_spoken_or_shown'), sourceRef: 'standing/live.ts runStartBrief (newModels: freshDiscoveries chat, not modelSaid; markModelSaid)' }, async () => {
+await provesAsync({ ...C, id: ID('a_new_chat_model_is_in_the_brief_and_marked_said_when_it_was_spoken_or_when_the_shown_brief_is_closed'), sourceRef: 'standing/live.ts runStartBrief (newModels: freshDiscoveries chat, not modelSaid; markModelSaid)' }, async () => {
   const fresh = modelsOf({ provider: 'gemini', model: 'gemini-4-neon', name: 'Gemini 4 Neon' }, { provider: 'openai', model: 'gpt-6.2-sol' }, { provider: 'gemini', model: 'imagen-9', name: 'Imagen 9', cls: 'image' }, { provider: 'xai', model: 'grok-9', name: 'Grok 9' });
   rigWorld({ lastOpen: at(4) }); markModelSaid('xai', 'grok-9'); const h = hostOf();
   try {
-    assert.equal(await runStartBrief(h.host, fresh, at(10)), 'spoken', 'nothing came due, but a model is new');
+    assert.equal(await runStartBrief(h.host, fresh, at(10), READY), 'spoken', 'nothing came due, but a model is new');
     assert.equal(h.said[0]![0], 'Gemini 4 Neon and gpt-6.2-sol are new; it\'s in the Hub when you want it.', 'a name it was given, or the id; not an image model; not one she already said');
     assert.equal(modelSaid('gemini', 'gemini-4-neon'), true); assert.equal(modelSaid('openai', 'gpt-6.2-sol'), true, 'marked said'); assert.equal(modelSaid('gemini', 'imagen-9'), false, 'an image model is no news to her here');
   } finally { off(); }
   rigWorld({ lastOpen: at(4) }); localStorage.removeItem('locai.tai.newModelsSaid.v1'); const q = hostOf({ live: true });
-  try { assert.equal(await runStartBrief(q.host, modelsOf({ provider: 'cohere', model: 'command-z', name: 'Command Z' }), at(10)), 'shown'); assert.equal(modelSaid('cohere', 'command-z'), true, 'shown in Mini TIA counts as said: she does not say it again'); assert.deepEqual(q.said, []); } finally { off(); }
+  try { assert.equal(await runStartBrief(q.host, modelsOf({ provider: 'cohere', model: 'command-z', name: 'Command Z' }), at(10), READY), 'shown'); assert.equal(modelSaid('cohere', 'command-z'), false, 's5 (B3): shown is not yet delivered; the model stays unsaid'); closeStartBrief(); assert.equal(modelSaid('cohere', 'command-z'), true, 'closing the shown brief delivers it: she does not say it again'); assert.deepEqual(q.said, []); } finally { off(); }
 });
 
 await provesAsync({ ...C, id: ID('the_standing_layer_runs_the_brief_after_its_delay_folds_the_new_model_into_it_and_looks_per_model_only_afterwards'), sourceRef: 'standing/live.ts startStanding (briefDelayMs → runStartBrief → look, subscribeDiscoveries)' }, async () => {

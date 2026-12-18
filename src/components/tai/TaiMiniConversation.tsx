@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { transcriptLines, type TaiSessionV1 } from '../../utils/tai/sessionProtocol';
 import { miniConversationOpen, setMiniConversationOpen, subscribeMiniConversation } from './deliveryBus';
 import { Button } from '../ui';
-import { startBriefShown, subscribeStartBrief, startBriefRevision, showStartBrief } from '../../utils/tai/standing/startBrief';
+import { startBriefShown, subscribeStartBrief, startBriefRevision, closeStartBrief } from '../../utils/tai/standing/startBrief';
 
 export const MINI_CONVO_IDLE_MS = 120_000;
 /** v6.8.8.4 Gate B (5): how long the preview stays after the last change while she is not speaking. */
@@ -79,6 +79,18 @@ export function MiniBrief() {
   if (!b) return null;
   return <section className="tai-mini-convo tai-mini-brief" data-tai-mini-brief aria-label="Your brief">
     <p className="tai-mini-brief-text"><span className="tai-drawer-who">TIA</span> {b.text}</p>
-    <Button variant="quiet" size="sm" onClick={() => showStartBrief(null)} data-tai-mini-brief-close>Got it</Button>
+    <Button variant="quiet" size="sm" onClick={() => closeStartBrief()} data-tai-mini-brief-close>Got it</Button>
+  </section>;
+}
+
+/** v6.8.8.9 s5 (B2): the start brief that could not be said, at the top of Today and on the Companion page (as in Mini TIA),
+ *  until he closes it; closing it in any place closes it everywhere and delivers it. */
+export function StartBriefCard({ where }: { where: 'today' | 'companion' }) {
+  useSyncExternalStore(subscribeStartBrief, startBriefRevision, startBriefRevision);
+  const b = startBriefShown();
+  if (!b) return null;
+  return <section className="tai-mini-convo tai-mini-brief tai-start-brief" data-tai-start-brief={where} aria-label="Your brief">
+    <p><span className="tai-drawer-who">TIA</span> {b.text}</p>
+    <Button variant="quiet" size="sm" onClick={() => closeStartBrief()} data-tai-start-brief-close>Got it</Button>
   </section>;
 }

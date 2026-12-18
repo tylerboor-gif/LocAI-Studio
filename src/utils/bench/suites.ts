@@ -688,6 +688,10 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6889-s5-gate-0b.ts',
   // v6.8.8.9 s5 Gate 0 mounted: the card, selector, loading line and tools switch name the seated model; a failed start's line under its choice; the documents folder card chooses a folder (no typed path)
   'tests/mounted-ui/v6889-s5-gate-0-ui.tsx',
+  // v6.8.8.9 s5 Gate B: the start brief delivers what he missed: a missed Say (notice and run) said once and consumed, cut short it is shown, held from the conversation and told again; waits for her voice; nothing to say writes one Activity row
+  'tests/live-session/v6889-s5-gate-b.ts',
+  // v6.8.8.9 s5 Gate B mounted: a brief that could not be said shows on Today and the Companion page (and Mini TIA); closing it anywhere closes it everywhere and consumes its notice with basis text-shown
+  'tests/mounted-ui/v6889-s5-gate-b-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

@@ -8,6 +8,7 @@
 import { timedWait } from '../telemetry/turnTimings';
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import { triggerNotices, consumeTriggerNotice, presentTriggerNotice, type TriggerNotice } from './client';
+import { heldNotice } from '../standing/startBrief';   // v6.8.8.9 s5 (B1)
 import { hostFact } from '../hostText';
 import { replayRunning } from '../telemetry/replayGate';
 const GREETING = /^\s*(?:(?:hey|hi|hello|good (?:morning|afternoon|evening)|morning|yo)\b[\s,!.]*(?:tai\b)?|tai)[\s,!.?]*$/i;
@@ -76,7 +77,7 @@ export function withTriggerNotices<T extends TaiResponder>(responder: T, deps: {
     if (offered && REST.test(text)) { const n = offered; offered = null; return say(n, full(n), context); }
     offered = null;
     // C1: a look at the desk takes the list as last read and never waits for a fresh one.
-    const list = (context.lookFirst ? (void fetchNow(), cache?.list ?? []) : await timedWait(context.currentTurnId, 'automation-notices', load())).filter(n => !consumed.has(n.id) && (!n.expiresAt || n.expiresAt > (deps.now?.() ?? Date.now())));
+    const list = (context.lookFirst ? (void fetchNow(), cache?.list ?? []) : await timedWait(context.currentTurnId, 'automation-notices', load())).filter(n => !consumed.has(n.id) && !heldNotice(n.id) /* s5 (B1): the start brief shows it */ && (!n.expiresAt || n.expiresAt > (deps.now?.() ?? Date.now())));
     const greeting = GREETING.test(text);
     const n = ASK.test(text) ? list.find(brief)
       : UPDATES.test(text) ? list.find(status) ?? list.find(n => !brief(n))

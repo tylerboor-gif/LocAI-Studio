@@ -88,3 +88,20 @@ Faults the tests found, fixed: a reply said as one utterance (a responder that d
 Rule 19 rewrites are listed in `docs/TEST_DISPOSITION.md` (13 files).
 
 Push check: `npx tsc -b` and `preflight.mjs` pass; 405 files from `PUSH_TEST_FILES`: all pass but 13 NOT RUN (Swift); `v6875-gate10-candidate-speeds.tsx` and `v684-local-text.ts` pinned the old Qwen-only row and note and were rewritten (rule 19), then pass.
+
+## Gate B: the brief at LocAI's start
+
+| Item | Status | Where |
+|---|---|---|
+| B1 A missed reminder is delivered once | DONE | `standing/startBrief.ts` `gatherStartBrief` (the queued notices are the missed list; a missed run a notice covers is not listed again); `standing/live.ts` `runStartBrief` (`consumeTriggerNotice` with `spoken` or `text-shown`); `triggers/nextConversation.ts` (a notice the shown brief holds leads no conversation) |
+| B2 Said in her voice, shown where he looks | DONE | `runStartBrief` waits for the warm walk (`warmWalkDone`), says it through her Say (no Apple voice); when it is not said it is shown at the top of Today and on the Companion page (`StartBriefCard`) as well as in Mini TIA, until he closes it |
+| B3 What is undelivered since he last looked | DONE | the start is Today's mark (`todaySeenAt`), else when LocAI was last open; notices, missed runs, Reminders due, jobs that finished, new models, what waits; delivered items are kept (`deliveredBriefKeys`) |
+| B4 Its outcome on record | DONE | one TIA Activity row per start (`tia.start-brief`): said, shown or nothing to say, and why |
+
+**B1, the cause.** When a Say or "Remind me" came due with LocAI closed, the launcher recorded the run as missed and queued a notice for his next conversation (`triggers.mjs` `keepSayForNext`). The brief read the missed runs only, so the notice led the first answer of his next conversation, whenever that came (12-13, 12-17). Now the notice is the brief's, consumed when the brief is heard (`spoken`) or when he closes it where it is shown (`text-shown`). While it is shown and not closed, the notice leads no conversation. Cut short, or never closed, it stays for the next brief.
+
+**B2.** The brief is said only after LocAI Voice, her voice, LocAI Senses and the seated model are warm. "Cannot be said" is quiet hours, a conversation already live, his Stop, or her voice not ready: then it is shown on Today, the Companion page and Mini TIA. Closing it anywhere closes it everywhere and delivers it.
+
+**B3.** Nothing is fetched from the web for it.
+
+**Gate B tests.** Push check: `tsc -b` and `preflight.mjs` pass; 481 files from `PUSH_TEST_FILES` (based on the last CI commit, so Gate 0 is in it too) all pass but 11 NOT RUN (Swift). New: `tests/live-session/v6889-s5-gate-b.ts` (5), `tests/mounted-ui/v6889-s5-gate-b-ui.tsx` (2): a missed Say with LocAI closed is in the next start's brief once (its notice and its run are one item), said and consumed, and does not lead the next conversation; cut short it is shown, held from conversations and in the following brief; a brief that cannot be spoken (a live conversation, quiet hours) shows on Today, the Companion page and Mini TIA, and closing it anywhere delivers it; the brief waits for her voice; nothing missed writes one row "nothing to say" and says nothing. Rule 19: `v6887-s4-her-day.ts` (the template's words, the start's mark, delivery on close). A fault the tests found, fixed: a missed run that a notice covered came back in a later brief after the notice was consumed (its key is now delivered with the notice). Quiet hours are read when the brief would be said (after the wait for her voice), on purpose.

@@ -8,6 +8,7 @@
 // Every action Today had before this gate is still here: Done on a loop (Yours, and TIA's own); a suggestion's accept
 // action and Not now; every action of a proposal (Open in Work Queue, Make a draft job, File as a ticket, Dismiss) and
 // its evidence links; each job's controls (TaiJobs' JobRow); "Why" on each item; the brief; the closed list.
+import { StartBriefCard } from './tai/TaiMiniConversation';   // v6.8.8.9 s5 (B2)
 import { useBookings } from './TaiTermsCard';
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactElement } from 'react';
 import { Badge, Button, ButtonRow, ChipFilter, DetailPill, PageColumns, Stat, StatStrip, Surface, SurfaceHead } from './ui';
@@ -132,6 +133,7 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost 
   const pastShown = pastRows.slice(-DAY_PAST_SHOWN);
 
   return <div className="tai-today" data-tai-today>
+    <StartBriefCard where="today" />
     <Surface className="tai-today-head" aria-labelledby="tai-today-h" data-tai-today-head>
       <SurfaceHead id="tai-today-h" level={2} title="Today"
         help={<>{dateWord(now)} · <span data-tai-today-checked>{beat ? `Last checked ${clockWord(beat.at)}` : 'Not checked yet since LocAI opened'}</span> · TIA keeps an eye on things only while LocAI is open.</>}
