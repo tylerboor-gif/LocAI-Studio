@@ -14,7 +14,7 @@ import { taiPrefGet, taiPrefSet } from './prefsStore';
 import { engineOfVoice } from './ttsPrefs';
 import { paidChoice } from './brains/paidChoice';
 import type { TaiSessionMode, TaiConfigReceiptV1 } from './sessionProtocol';
-import { DEFAULT_LOCAL_MODEL } from './localModels';
+import { DEFAULT_LOCAL_MODEL, seatedName, seatedLocalModel } from './localModels';
 
 export const MODEL_CONFIG_SCHEMA = 'locai.tai.modelConfig/1';
 const STORAGE_KEY = 'locai.tai.modelConfig.v1';
@@ -83,11 +83,12 @@ export function modelCardFor(card: TaiModelCard, deep: 'pcc' | 'qwen'): TaiModel
   return deep === 'pcc'
     ? { ...card, title: 'Apple + Private Cloud', residency: "This Mac and Apple's private cloud", egress: "Deep turns go to Apple's Private Cloud Compute (with your Apple sources and pictures)",
         model: "Apple on this Mac answers quick turns; Apple's private cloud answers the rest",
-        note: 'Each turn records which one answered. If the private cloud is unavailable, Apple on this Mac answers; Qwen only when you choose him.',
+        note: 'Each turn records which one answered. If the private cloud is unavailable, Apple on this Mac answers; the model on this Mac only when you choose it.',
         facts: [{ label: 'Routing', state: 'fixed', value: 'LocAI typed router', basis: 'Deep turns, looks and pictures go to the private cloud (Apple on this Mac if it cannot take them).' }] }
-    : { ...card, title: 'Qwen + Apple', residency: 'On this Mac', egress: 'Nothing leaves this Mac', model: 'Apple on this Mac answers quick turns; Qwen answers the rest',
+    // v6.8.8.9 s5 (0.3): the local model in the seat by its own name (12-17: Gemma's card read "Qwen + Apple").
+    : { ...card, title: `${seatedName()} + Apple`, residency: 'On this Mac', egress: 'Nothing leaves this Mac', model: `Apple on this Mac answers quick turns; ${seatedName()} answers the rest`,
         note: 'A route between the two local models, not a third model. Each turn records which one answered.',
-        facts: [{ label: 'Routing', state: 'fixed', value: 'LocAI typed router', basis: 'Deep turns, looks and pictures go to Qwen.' }] };
+        facts: [{ label: 'Routing', state: 'fixed', value: 'LocAI typed router', basis: `Deep turns, looks and pictures go to ${seatedName()}.` }] };
 }
 export const MODEL_CARDS: readonly TaiModelCard[] = [
   { id: 'apple-intelligence', title: 'Apple Intelligence', family: 'local', residency: 'On this Mac', egress: 'Nothing leaves this Mac', voice: 'Her voice', model: "Apple's on-device model (macOS build)",
@@ -134,17 +135,18 @@ export const MODEL_CARDS: readonly TaiModelCard[] = [
 export const HER_VOICE_CARDS: readonly TaiModelCardId[] = ['apple-intelligence', 'qwen-apple', 'paid-apple', 'macgpt'];
 /** The voice's name: the one given, else the id's last part (`pocket:alba` → Alba; `com.apple.voice.compact.en-US.Samantha` → Samantha). */
 const voiceNameOf = (id: string, name?: string | null) => name?.trim() || (id.split(/[:.]/).pop() || id).replace(/^\w/, c => c.toUpperCase());
-export function cardVoiceLine(cardId: string, o: { voiceId: string | null; voiceName?: string | null; appleWhileWarming: boolean }): string {
+/** v6.8.8.9 s5 (0.1e): no Apple voice stands in for hers, so the line no longer says one does. */
+export function cardVoiceLine(cardId: string, o: { voiceId: string | null; voiceName?: string | null }): string {
   const card = MODEL_CARDS.find(c => c.id === cardId);
   if (!(HER_VOICE_CARDS as readonly string[]).includes(cardId)) return card?.voice ?? '';
   const engine = o.voiceId ? engineOfVoice(o.voiceId) : 'apple';
   const line = !o.voiceId ? 'System voice (Apple)'
-    : engine === 'pocket' ? `${voiceNameOf(o.voiceId, o.voiceName)} (Pocket)${o.appleWhileWarming ? ' · an Apple voice stands in while it warms' : ''}`
+    : engine === 'pocket' ? `${voiceNameOf(o.voiceId, o.voiceName)} (Pocket)`
     : `${voiceNameOf(o.voiceId, o.voiceName)} (Apple)`;
   return line;
 }
 export const controlsFor = (section: TaiConfigSection): readonly TaiControl[] => SECTION_CONTROLS[section];
-export const SECTION_LABEL: Record<TaiConfigSection, string> = { apple: 'Apple Intelligence', qwen: 'Qwen3.5-4B', geminiFree: 'Gemini Live · Free', geminiPaid: 'Gemini Live · Paid' };
+export const SECTION_LABEL: Record<TaiConfigSection, string> = { apple: 'Apple Intelligence', get qwen() { return seatedLocalModel().label; } /* s5 (0.3): the seated model's */, geminiFree: 'Gemini Live · Free', geminiPaid: 'Gemini Live · Paid' };
 
 /** The card a session mode belongs to (rehearsal and notes have none). */
 export function cardForMode(mode: TaiSessionMode): TaiModelCardId | null {

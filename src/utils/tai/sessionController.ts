@@ -16,6 +16,7 @@ import {
   newTaiSession, reduceTaiSession, quietEndLine, type TaiSessionEnded,
   type TaiSessionEvent, type TaiSessionMode, type TaiSessionV1, type TaiSpendBasisV1,
   hybridPaid, PAID_EGRESS,   // v6.8.8.7 s5 (U2)
+  type TaiSessionErrorV1,
 } from './sessionProtocol';
 import type { TaiAdapterEvent, TaiVoiceAdapter } from './voiceAdapter';
 
@@ -224,7 +225,7 @@ export class TaiSessionController {
         if (capture) await abortable(adapter.startCapture(), signal);
       } catch (err) {
         if (epoch === this.session.epoch && !signal.aborted) {
-          this.dispatch({ type: 'error', epoch, at: this.now(), reason: (err as Error)?.message ?? String(err), retryable: (err as { retryable?: boolean })?.retryable ?? true, hint: 'Typed conversation still works. Nothing falls back to a paid service.', ...(typeof (err as { code?: unknown })?.code === 'string' ? { code: (err as { code: string }).code } : {}) });
+          this.dispatch({ type: 'error', epoch, at: this.now(), reason: (err as Error)?.message ?? String(err), retryable: (err as { retryable?: boolean })?.retryable ?? true, hint: 'Typed conversation still works. Nothing falls back to a paid service.', ...(typeof (err as { code?: unknown })?.code === 'string' ? { code: (err as { code: string }).code } : {}), ...((err as { localStart?: unknown })?.localStart ? { localStart: (err as { localStart: NonNullable<TaiSessionErrorV1['localStart']> }).localStart } : {}) });
           await this.teardown('connect failed');
         } else if (epoch === this.session.epoch && this.adapter === adapter) {
           await this.teardown('startup cancelled');

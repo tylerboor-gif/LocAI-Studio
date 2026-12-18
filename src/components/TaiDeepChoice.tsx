@@ -8,6 +8,7 @@
  * Cloud Pro in his own words ("Ask Cloud Pro, …", said or typed: brains/deepChoice.ts askedBrainOf), and Cloud Pro stays a
  * choice in the Deep brain selector (TaiModelSettings.tsx). These pills show only while she has asked him who answers.
  */
+import { seatedName } from '../utils/tai/localModels';   // v6.8.8.9 s5 (0.3)
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { currentDeepOffer, deepChoiceRevision, pickDeep, subscribeDeepChoice } from '../utils/tai/brains/deepChoice';
 
@@ -22,7 +23,7 @@ export function DeepChoicePills() {
     {offer.retry && <button type="button" className="btn btn-ghost taui-voice-pill" data-tai-deep-choice="retry" onClick={() => pickDeep('retry')}
       title="Ask Apple's private cloud your question again.">Try again</button>}
     <button type="button" className="btn btn-ghost taui-voice-pill" data-tai-deep-choice="qwen" onClick={() => pickDeep('qwen')}
-      title="Qwen answers your question on this Mac (he loads first if he is not loaded).">Ask Qwen</button>
+      title={`${seatedName()} answers your question on this Mac (she loads first if she is not loaded).`}>Ask {seatedName()}</button>
     {/* v6.8.8.7 s3 (L1.3): the paid model you chose (or the one picked on its card), on your own key. */}
     {offer.paid && <button type="button" className="btn btn-ghost taui-voice-pill" data-tai-deep-choice="paid" onClick={() => pickDeep('paid')}
       title={`${offer.paid} answers your question, on your own key (it costs money).`}>Ask {offer.paid}</button>}

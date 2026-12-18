@@ -32,7 +32,7 @@ import { withShortcuts, shortcutsForTools } from './ownerShortcuts';
 import { withMacCommands } from './mac/commands';   // v6.8.8.7 s4 (H): his yes to her "Asks first" for a Mac command
 import { turnToolsFor, wordedTools, toolRuleFor, DOCUMENT_TOOL } from './turn/tools';
 import { withDocuments } from './documents/withDocuments';   // v6.8.8.9 s3 (D3.2)
-import { qwenToolsOn, readLocalSeatStatus, localSeatReadyOf, onQwenTools, releaseKeptLocalWorker, keptLocalModel } from './brains/localSeat';
+import { qwenToolsOn, readLocalSeatStatus, localSeatReadyOf, releaseKeptLocalWorker, keptLocalModel } from './brains/localSeat';
 import { seatedLocalModel } from './localModels';   // v6.8.8.9 s4 (G2)   // v6.8.8.9 s1 Gate C (C3)
 import { deepToolList, deepToolsOn, toolWordingNow, type DeepSeatBrain } from './router/intents';   // v6.8.8.8 s2 (P1)
 import type { TaiResponderContext } from './responder';   // v6.8.8.9 s2 (A1)
@@ -96,8 +96,9 @@ let keptWorkerWatched = false;
 const watchKeptWorker = () => {
   if (keptWorkerWatched) return; keptWorkerWatched = true;
   // v6.8.8.9 s4 (G2): and the moment he chooses another local model (one local model is loaded at a time).
-  const check = () => { const kept = keptLocalModel(); if (!(loadDeepBrain() === 'qwen' && qwenToolsOn()) || (kept && kept !== seatedLocalModel().key)) void releaseKeptLocalWorker(); };
-  subscribeDeepBrain(check); onQwenTools(check);
+  // v6.8.8.9 s5 (0.1e): she stays loaded while LocAI is open and she holds the seat, her tools on or off.
+  const check = () => { const kept = keptLocalModel(); if (loadDeepBrain() !== 'qwen' || (kept && kept !== seatedLocalModel().key)) void releaseKeptLocalWorker(); };
+  subscribeDeepBrain(check);
 };
 /* v6.8.8.7 s5 (U2): "Apple + Paid Cloud" selected: the hybrid's name and its session's privacy name the paid model. */
 setHybridPaid(() => { const c = paidChoice(), m = c ? paidModelOf(c.model) : undefined; return m ? { name: m.label, provider: m.provider } : null; });
@@ -145,23 +146,26 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   };
   // v6.8.8.2 Gate B (B5): with the private cloud in the deep seat, automatic escalation through the Shortcut stands aside.
   const deepIsPcc = () => loadDeepBrain() === 'pcc' && !cloudBlockedReason(loadCloudPrefs());
+  const pictureToCloud = () => !cloudBlockedReason(loadCloudPrefs());
+  /* v6.8.8.9 s3 (D3.2, D3.4): the document tool only on a turn with a document in play, and for the paid brain only with
+     his "your documents" switch; every other turn's list is what it was. */
+  const docTool = (c: TaiResponderContext | undefined, brain: DeepSeatBrain | undefined) => (c?.document && (brain !== 'paid' || paidMaySee('documents')) ? { extra: [DOCUMENT_TOOL] } : {});
+  const toolsFor = (c: TaiResponderContext | undefined, brain: DeepSeatBrain | undefined) => turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion, screen: brain !== 'paid' || paidMaySee('desk'), ...docTool(c, brain) });
+  /* v6.8.8.9 s2 (A1): the local seat's tools before any turn (deepSeat.ts askQwen offers the same list when his Deep brain
+     is Qwen and her tools are on), so Qwen's first warm read carries them; null with the switch off. */
+  const localSeatTools = () => (loadDeepBrain() === 'qwen' && deepToolsOn('local') ? wordedTools(toolsFor(undefined, 'local'), toolWordingNow('local')) as readonly unknown[] : null);   // B1: in her wording
+  /* v6.8.8.9 s3 (A2): their rule, the end of her stable start; (A1) her worker stays loaded between conversations while she
+     holds the seat with her tools. */
+  const localSeatRule = () => (localSeatTools() ? toolRuleFor(toolWordingNow('local')) : null);
+  /* v6.8.8.9 s5 (0.1e): the local seat's responder, as a conversation builds it (its tools, their rule, its kept worker). */
+  const localSeatResponder = () => { const seat = { seatTools: localSeatTools, seatRule: localSeatRule, keepWorker: () => loadDeepBrain() === 'qwen' };
+    return opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts, transport: 'qwen-local', pictureToCloud, ...seat }) : createQwenResponder({ getSampling: sampling, capabilityFacts, transport: 'qwen-local', pictureToCloud, ...seat }); };
   const hybridBrain = () => {
     // v6.8.8.2 B6: a picture may go to the private cloud only while nothing blocks the cloud (zero egress, unreadable settings).
-    const pictureToCloud = () => !cloudBlockedReason(loadCloudPrefs());
     const senses = opts.senses ?? createSenseContext();   // one sense context for the hybrid and the deep brain's tools
     // v6.8.8.7 s4 (H): her tools and his shortcuts; v6.8.8.8 s2 (P1): each deep brain's own named list (router/intents.ts LIVE_DEEP_TOOL_LIST)
-    /* v6.8.8.9 s3 (D3.2, D3.4): the document tool only on a turn with a document in play, and for the paid brain only with
-       his "your documents" switch; every other turn's list is what it was. */
-    const docTool = (c: TaiResponderContext | undefined, brain: DeepSeatBrain | undefined) => (c?.document && (brain !== 'paid' || paidMaySee('documents')) ? { extra: [DOCUMENT_TOOL] } : {});
-    const toolsFor = (c: TaiResponderContext | undefined, brain: DeepSeatBrain | undefined) => turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion, screen: brain !== 'paid' || paidMaySee('desk'), ...docTool(c, brain) });
-    /* v6.8.8.9 s2 (A1): the local seat's tools before any turn (deepSeat.ts askQwen offers the same list when his Deep brain
-       is Qwen and her tools are on), so Qwen's first warm read carries them; null with the switch off. */
-    const localSeatTools = () => (loadDeepBrain() === 'qwen' && deepToolsOn('local') ? wordedTools(toolsFor(undefined, 'local'), toolWordingNow('local')) as readonly unknown[] : null);   // B1: in her wording
-    /* v6.8.8.9 s3 (A2): their rule, the end of her stable start; (A1) her worker stays loaded between conversations while she
-       holds the seat with her tools. */
-    const localSeatRule = () => (localSeatTools() ? toolRuleFor(toolWordingNow('local')) : null);
     watchKeptWorker();
-    const responderOf = (transport: 'qwen-local' | 'pcc' | 'cloud-pro' | 'paid', brain?: BrainManifest) => { const seat = transport === 'qwen-local' ? { seatTools: localSeatTools, seatRule: localSeatRule, keepWorker: () => !!localSeatTools() } : {};
+    const responderOf = (transport: 'qwen-local' | 'pcc' | 'cloud-pro' | 'paid', brain?: BrainManifest) => { const seat = transport === 'qwen-local' ? { seatTools: localSeatTools, seatRule: localSeatRule, keepWorker: () => loadDeepBrain() === 'qwen' } : {};   // s5 (0.1e): kept while she holds the seat
       return opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud, ...seat }) : createQwenResponder({ getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud, ...seat }); };
     // v6.8.8.2 Gate B: the deep seat. The private cloud by default (Ty, 11-24), Qwen on demand and as every fallback.
     // After Gate B (Ty, 11-25, B7): the private cloud's fallback is Apple on device (resident), never Qwen; Qwen loads only
@@ -230,5 +234,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     opts.observe?.(e, s);
     if (e.type === 'error' && s.state === 'error' && endsOnError.has(s.mode)) queueMicrotask(() => void controller.stop('Adapter connection ended'));
   } });
-  return controller;
+  /* v6.8.8.9 s5 (0.1e): the last step of the warm walk at LocAI's start: the local model in the seat, loaded with its stable
+     start read, left loaded for his first conversation. Not seated: nothing. */
+  return Object.assign(controller, { warmLocalSeat: async (signal: AbortSignal): Promise<string> => (loadDeepBrain() === 'qwen' ? (await localSeatResponder().warmStart?.(signal)) ?? 'none' : 'not-seated') });
 }

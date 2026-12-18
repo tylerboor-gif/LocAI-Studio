@@ -1,4 +1,5 @@
 import { withHandsTaskContext, handsTaskState } from './hands/taskContext';
+import { seatedName } from './localModels';   // v6.8.8.9 s5 (0.3)
 import { deepReceiptRuntime } from './brains/deepBrainNames';
 import { subscribeConversationNote } from './memory/conversationNote';
 import { markTurn, timedWait } from './telemetry/turnTimings';
@@ -36,7 +37,7 @@ import { claimLocalWorker, keepLocalWorker } from './brains/localSeat';   // v6.
 import { documentBlock, DOCUMENT_WITHHELD_LINE } from './documents/inPlay';   // v6.8.8.9 s3 (D3)
 import { cloudSafeHistory, type PaidSeeable } from './sourcePolicy';
 
-import { DEFAULT_LOCAL_MODEL, profileOfIdentity, seatedLocalModel } from './localModels';   // v6.8.8.9 s1 Gate A; s4 (G2)
+import { DEFAULT_LOCAL_MODEL, profileOfIdentity, seatedLocalModel, localFailureLine, failedStartOf, noteLocalStart, type LocalFailedStart } from './localModels';   // v6.8.8.9 s1 Gate A; s4 (G2); s5 (0.2)
 
 /** The default local model's id (scripts/local-models.json, through localModels.ts). */
 export const QWEN_LOCAL_MODEL = DEFAULT_LOCAL_MODEL.id;
@@ -55,7 +56,7 @@ export const QWEN_RESTART_WAIT_MS = 30_000;
 export { qwenHistory, interruptedNote, QWEN_HISTORY_BUDGET_CHARS, QWEN_HISTORY_TRIM_TO };
 export const QWEN_LOST_REPLY_LINE = 'I lost that reply because my local model restarted. Ask me again?';
 export const QWEN_LOST_REST_LINE = ' I lost the rest of that reply because my local model restarted. Ask me again?';
-const workerLost = (message: string) => /stream interrupted|worker disconnected|ended without a complete safe answer|Qwen is restarting|Qwen is not ready/i.test(message);
+const workerLost = (message: string) => /stream interrupted|worker disconnected|ended without a complete safe answer| is restarting; try again| is not ready; (?:explicitly start|start it first)/i.test(message);   // s5 (0.3): the launcher names the profile
 type Message = DeepMessage;
 type Identity = { id: string; runtime: string; runtimeVersion: string; configSha256: string; fixture: boolean; contextTokens: number };
 const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
@@ -243,6 +244,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   const warmKey = (system: string, tools: readonly unknown[] | null | undefined) => `${system}\u0000${tools ? JSON.stringify(tools) : ''}`;
   /** A3: the system message of the last request sent (the next turn's, unless a setting changed). */
   let lastSystem: string | null = null;
+  let primeRun: Promise<void> | null = null;   // v6.8.8.9 s5 (0.1e): the warm read prepare started
   const prime = async (slowChanged = false): Promise<void> => {
     if (opts.systemPrompt !== undefined || !identity || pcc) return;   // the private cloud keeps no warm prefix
     if (slowChanged) nextPrefix = null;   // the system message the next turn sends changed: prime that instead
@@ -338,30 +340,40 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       if (pcc) { try { await pccPrepare(new AbortController().signal); return { available: true, state: 'ready' as const }; } catch (e) { return { available: false, state: 'unavailable' as const, reason: (e as Error).message }; } }
       try {
         const s = await status();
-        if (!s.configured?.pythonExists || !s.configured?.modelExists) return { available: false, state: 'unavailable', reason: 'Qwen runtime/model is not installed at the configured local paths. Nothing was downloaded.' };
+        if (!s.configured?.pythonExists || !s.configured?.modelExists) return { available: false, state: 'unavailable', reason: `${seatedName()} runtime/model is not installed at the configured local paths. Nothing was downloaded.` };
         if (s.state === 'failed') return { available: false, state: 'unavailable', reason: s.lastError?.message ?? 'Local model failed its readiness check.' };
-        if (s.state === 'ready' && !verifiedIdentity(s.health?.identity)) return { available: false, state: 'unavailable', reason: 'Ready worker identity is incompatible or a fixture; it is not qualified Qwen readiness.' };
-        return { available: true, state: s.state === 'ready' ? 'ready' : 'runtime-stopped', reason: s.state === 'ready' ? undefined : 'Start loads and probes Qwen locally. No provider call.' };
+        if (s.state === 'ready' && !verifiedIdentity(s.health?.identity)) return { available: false, state: 'unavailable', reason: `Ready worker identity is incompatible or a fixture; it is not qualified ${seatedName()} readiness.` };
+        return { available: true, state: s.state === 'ready' ? 'ready' : 'runtime-stopped', reason: s.state === 'ready' ? undefined : `Start loads and probes ${seatedName()} locally. No provider call.` };
       } catch { return { available: false, state: 'launcher-offline', reason: 'The LocAI launcher is not reachable. Start LocAI; nothing falls back to a provider.' }; }
     },
     async prepare(signal) {
       if (pcc) return pccPrepare(signal);
       claimLocalWorker();   // A1: a conversation holds the worker now (a kept worker is no longer LocAI's to stop on its own)
-      const r = await call('launch', { profile: seatedLocalModel().key }, signal);   // v6.8.8.9 s4 (G2): his choice picks the profile
-      if (!r.ok) { const body = await r.json().catch(() => ({})); throw new Error(body.error ?? `Local launch refused (HTTP ${r.status}).`); }
+      const seat = seatedLocalModel();
+      const r = await call('launch', { profile: seat.key }, signal);   // v6.8.8.9 s4 (G2): his choice picks the profile
+      /* v6.8.8.9 s5 (0.1b, 0.2): a refused or failed start says the model, the step and the reason (the launcher's record of
+         it); a start that needed room says the numbers. The line stays under her choice in the selector until she starts. */
+      const failWith = (f: LocalFailedStart) => { const line = localFailureLine(f); noteLocalStart(seat.key, { line, failed: true }); return Object.assign(new Error(line), { code: f.code === 'no-room' ? 'LOCAL_NO_ROOM' : 'LOCAL_START_FAILED', localStart: { profile: f.profile, code: f.code, step: f.step, message: f.message.slice(0, 300), ...(f.secondsIn != null ? { secondsIn: f.secondsIn } : {}), lines: (f.lines ?? []).slice(-20) } }); };
+      if (!r.ok) {
+        const body = await r.json().catch(() => ({})) as { error?: string; code?: string; room?: Record<string, unknown> };
+        const known = failedStartOf(await status(signal).catch(() => null), seat.key);
+        throw failWith(known ?? { profile: seat.key, label: seat.label, code: String(body.code ?? `http-${r.status}`), step: body.code === 'no-room' ? 'room' : body.code === 'missing' ? 'check' : 'start', message: body.error ?? `The launch was refused (HTTP ${r.status}).` });
+      }
+      const launched = await Promise.resolve().then(() => r.json()).catch(() => ({})) as { roomLine?: string };
+      noteLocalStart(seat.key, typeof launched.roomLine === 'string' ? { line: launched.roomLine, failed: false } : null);
       prepared = true;
       const end = now() + (opts.readyTimeoutMs ?? 120_000);
       while (!signal.aborted && now() < end) {
         const s = await status(signal);
-        if (s.state === 'failed') throw new Error(s.lastError?.message ?? 'The local runtime could not become ready.');
+        if (s.state === 'failed') throw failWith(failedStartOf(s, seat.key) ?? { profile: seat.key, label: seat.label, code: 'failed', step: 'load', message: s.lastError?.message ?? 'The local runtime could not become ready.' });
         if (s.state === 'ready') {
           const i = s.health?.identity as Identity | undefined;
           if (!seatIdentity(i))
-            throw new Error('The local runtime identity is incompatible or a fixture. It cannot be presented as Qwen inference.');
+            throw new Error(`The local runtime identity is incompatible or a fixture. It cannot be presented as ${seatedName()} inference.`);
           identity = i;
           if (opts.systemPrompt === undefined && !unsubscribe.length) unsubscribe = [subscribeTaiBehavior(() => { void prime(true); }), subscribeInstructionOverrides(() => { void prime(true); }),
             subscribeConversationNote(n => { if (n !== lastHandover) { lastHandover = n; void prime(true); } })];   // K3: a new conversation's note
-          void prime();   // never awaited: readiness does not wait for the warm-up
+          primeRun = prime();   // never awaited here: readiness does not wait for the warm-up (s5 0.1e: warmStart does)
           return;
         }
         await new Promise<void>((resolve, reject) => {
@@ -371,7 +383,17 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         });
       }
       if (signal.aborted) throw abortError();
-      throw new Error('Qwen readiness timed out; no cloud fallback occurred.');
+      throw failWith({ profile: seat.key, label: seat.label, code: 'readiness-timeout', step: 'load', message: `not ready within ${Math.round((opts.readyTimeoutMs ?? 120_000) / 1000)} s; no cloud fallback occurred` });
+    },
+    /** v6.8.8.9 s5 (0.1e): at LocAI's start, before he speaks: load the seated local model and read its stable start, then
+     *  leave the worker loaded for the first conversation (close keeps it while she holds the seat). The warm read's state. */
+    async warmStart(signal: AbortSignal): Promise<string> {
+      if (pcc) return 'not-local';
+      await this.prepare!(signal);
+      await primeRun?.catch(() => undefined);
+      const state = lastWarm?.state ?? 'none';
+      await this.close!();
+      return state;
     },
     async close() {
       identity = null; primeAbort?.abort(); for (const u of unsubscribe) u(); unsubscribe = [];
@@ -406,7 +428,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       if (!dry) { primeAbort?.abort(); nextPrefix = null; primeAgain = false; }
       context = dry ? await withHandsTaskContext(userText, context, 'qwen') : await timedWait(turnId, 'hands-context', withHandsTaskContext(userText, context, 'qwen'));
       // v6.8.8.2 B6: with the private cloud a picture can still be answered by Apple on device when fm serve is down.
-      if (!identity && !pcc) throw new Error('The local model has not passed readiness. Explicitly start Qwen first.');
+      if (!identity && !pcc) throw new Error(`The local model has not passed readiness. Explicitly start ${seatedName()} first.`);
       let signal = context.signal ?? new AbortController().signal;
       if (signal.aborted) throw abortError();
       // v6.8.5.2 — conversational looks. A request naming no source asks "Screen or camera?" and captures nothing; the
@@ -749,7 +771,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
            summary's lineage, recalled memory, host reads; omissions with reasons; a digest of the request. Only a request that
            was actually sent is recorded. */
         if (requestSent) void recordModelSaw({
-          surface: 'tai', label: pro ? 'TIA · Cloud Pro (deep seat)' : paid ? `TIA · ${String(identity?.id ?? 'paid').replace(/^paid-/, '')} (paid deep seat)` : pcc ? "TIA · Apple's private cloud (deep seat)" : 'TIA · Qwen (local)', provider: 'qwen-local', model: identity?.id ?? 'unknown', ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
+          surface: 'tai', label: pro ? 'TIA · Cloud Pro (deep seat)' : paid ? `TIA · ${String(identity?.id ?? 'paid').replace(/^paid-/, '')} (paid deep seat)` : pcc ? "TIA · Apple's private cloud (deep seat)" : `TIA · ${seatedName()} (local)`, provider: 'qwen-local', model: identity?.id ?? 'unknown', ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
           supplied: [
             ...sentHistoryIds.filter(id => !receipt.workerHistory || receipt.workerHistory.turnIds.includes(id)).map(id => ({ id, kind: id === 'assist-summary' ? 'summary' : 'conversation-turn', revision: 'unknown', chars: null, extent: 'full' as const })),
             ...(context.memory?.full.ids ?? []).map(id => ({ id, kind: 'tai-memory', revision: 'unknown', chars: null, extent: 'full' as const })),
@@ -764,7 +786,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
             ...(!receipt.workerHistory ? [{ id: 'worker-trim', kind: 'unknown', reason: 'the worker did not report what it kept; coverage after its trim is unknown' }] : []),
           ],
           budget: { basis: typeof receipt.promptTokens === 'number' ? 'measured' : 'estimated', inputTokens: typeof receipt.promptTokens === 'number' ? receipt.promptTokens : null, chars: promptSections.personaChars + promptSections.contextChars + promptSections.memoryChars + promptSections.historyChars + promptSections.turnChars },
-          destination: { offDevice: false, decision: 'local-only', reason: 'Qwen runs on this Mac.' },
+          destination: { offDevice: false, decision: 'local-only', reason: `${seatedName()} runs on this Mac.` },
           requestDigest: requestBody ? await requestDigest(requestBody) : '', coverage: receipt.workerHistory ? 'itemized' : 'unknown', ...(requestBody ? { body: requestBody } : {}),
         }).catch(() => undefined);
         signal.removeEventListener('abort', cancel);

@@ -44,6 +44,7 @@
 //        deep-first turn: when it calls a tool, its turn stands (the look-up, remember, an errand's answer, a Mac command); when
 //        it calls none, its words are held back and Cloud Pro answers instead. If Cloud Pro then cannot (its limit, not set up,
 //        a failure), the private cloud's held words are the answer, so the fallback costs no second call; the limit is said once.
+import { seatedName } from '../localModels';   // v6.8.8.9 s5 (0.3)
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { LocalBrainPreference } from '../localBrain';
 import { lookFor, lookRequest, lookClarifying } from '../senses/look';
@@ -189,15 +190,15 @@ const cannot = (why: CannotWhy, until: number | null) => why === 'limited' ? `Ap
 /** The one line when the answering brain changes. Pure. */
 export function switchLine(to: DeepAnswerer, why: CannotWhy | null, until: number | null): string {
   if (to === 'pcc' || !why) return "Apple's private cloud is answering again.";
-  return `${cannot(why, until)}, so ${to === 'cloud-pro' ? 'Cloud Pro is answering' : 'Qwen is answering on this Mac'}.`;
+  return `${cannot(why, until)}, so ${to === 'cloud-pro' ? 'Cloud Pro is answering' : `${seatedName()} is answering on this Mac`}.`;
 }
 /** What she says when no brain of the chart could answer and he chooses (the pills are beside the message box). Pure.
  *  v6.8.8.7 s3 (L1.3): with a paid model chosen and able to answer, it is one of the choices, by name. */
 export function askLine(why: CannotWhy, until: number | null, o: { cloudProTried: boolean; retry: boolean; paid?: string | null }): string {
   const head = `${cannot(why, until)}${o.cloudProTried ? ", and Cloud Pro couldn't answer either" : ''}.`;
   const paid = o.paid ? `, or ask ${o.paid} on your own key` : '';
-  return o.retry ? `${head} You can try again, or have Qwen answer on this Mac${paid}: the choice is beside the message box.`
-    : `${head} You can have Qwen answer on this Mac${paid} (the choice is beside the message box)${until ? `, or ask again after about ${clock(until)}` : ''}.`;
+  return o.retry ? `${head} You can try again, or have ${seatedName()} answer on this Mac${paid}: the choice is beside the message box.`
+    : `${head} You can have ${seatedName()} answer on this Mac${paid} (the choice is beside the message box)${until ? `, or ask again after about ${clock(until)}` : ''}.`;
 }
 /* ── L1.3: the paid brain's own lines (LocAI's, host-marked; never given to a model) ── */
 /** Said with its first words when it starts answering (before it answers). Pure. */
@@ -289,7 +290,7 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
   // A3: the chip's "who answers meanwhile", from the chart as it stands.
   setMeanwhileWords(() => {
     const f = fallback(), pro = (f !== 'ask' || cloudProChosen()) && cloudProKnown !== false && !!d.cloudPro;
-    return pro ? 'Cloud Pro answers deep questions meanwhile.' : f === 'cloud-pro-qwen' ? 'Qwen answers deep questions meanwhile, on this Mac.' : 'She asks you meanwhile: try again later, or Qwen on this Mac.';
+    return pro ? 'Cloud Pro answers deep questions meanwhile.' : f === 'cloud-pro-qwen' ? `${seatedName()} answers deep questions meanwhile, on this Mac.` : `She asks you meanwhile: try again later, or ${seatedName()} on this Mac.`;
   });
   /* v6.8.8.7 s3 (F6): the query writer is asked of the chart's brains that can answer now, in the chart's order (the
      private cloud when it is not limited and its launcher says it is up; Cloud Pro when the standing choice allows it and
@@ -356,7 +357,7 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
 
   async function askQwen(text: string, context: TaiResponderContext, why: DeepWhy, extra: Record<string, unknown> = {}, lead0 = ''): Promise<string> {
     const signal = context.signal ?? new AbortController().signal;
-    context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'qwen', deepWhy: why, ...extra });
+    context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'qwen', localModel: seatedLocalModel().key /* s5 (0.4) */, deepWhy: why, ...extra });
     let lead = lead0 ? say(context, lead0) : '';
     // B7: when Qwen loads, she says so once (a cold load is about 12 s on Ty's Mac). Not when Qwen holds the seat by setting.
     if (!qwenPrepared && setting() === 'pcc') { lead += say(context, localLoadingLine()); context.onRoute?.({ answeredBy: 'qwen', qwenLoaded: true }); }
@@ -471,7 +472,7 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
    *  tools; it goes on through the chart with them, and Cloud Pro is not asked again. */
   async function askCloudProPicked(text: string, context: TaiResponderContext, s: DeepBrain, paidCard: boolean): Promise<{ out: string } | { lead: string } | { handOff: true }> {
     const signal = context.signal ?? new AbortController().signal;
-    const to = s === 'qwen' ? 'Qwen is answering on this Mac' : paidCard ? 'the brain you chose is answering' : "Apple's private cloud is answering";
+    const to = s === 'qwen' ? `${seatedName()} is answering on this Mac` : paidCard ? 'the brain you chose is answering' : "Apple's private cloud is answering";
     const not = (why: CloudProCannot, until: number | null = null, extra: Record<string, unknown> = {}) => { fellBack(context, 'picked', why, false, extra); return { lead: say(context, cloudProCannotLine(why, until, to)) }; };
     if (!d.cloudPro) return not('unavailable');
     if (d.cloudAllowed?.() === false) return not('cloud-off');
@@ -493,10 +494,13 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
     return r;
   }
 
+  const seatNow = (): DeepAnswerer | null => lastBrain ?? (loadDeepBrain() === 'qwen' ? 'qwen' : null);
   return {
     source: 'qwen-local', streaming: true,
-    get label() { return lastBrain === 'qwen' ? d.qwen.label : lastBrain === 'cloud-pro' && d.cloudPro ? d.cloudPro.label : lastBrain === 'paid' && d.paid ? d.paid.label : d.pcc.label; },
-    get model() { return lastBrain === 'qwen' ? d.qwen.model : lastBrain === 'cloud-pro' && d.cloudPro ? d.cloudPro.model : lastBrain === 'paid' && d.paid ? d.paid.model : d.pcc.model; },
+    /* v6.8.8.9 s5 (0.7). Cause (12-17: the session's model read "apple-private-cloud-compute" with Gemma seated): before any
+       turn, `lastBrain` is null and the label and model fell to the private cloud. Before a turn they are the seat's. */
+    get label() { const b = seatNow(); return b === 'qwen' ? d.qwen.label : b === 'cloud-pro' && d.cloudPro ? d.cloudPro.label : b === 'paid' && d.paid ? d.paid.label : d.pcc.label; },
+    get model() { const b = seatNow(); return b === 'qwen' ? d.qwen.model : b === 'cloud-pro' && d.cloudPro ? d.cloudPro.model : b === 'paid' && d.paid ? d.paid.model : d.pcc.model; },
     get lastBrain() { return lastBrain; },
     get qwenPrepared() { return qwenPrepared; },
     /* C6: the truth, in the order respond() would choose: the private cloud (when the cloud is allowed), then the chart:
@@ -524,13 +528,13 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
         const f = fallback();
         if ((f !== 'ask' || cloudProChosen()) && cloudAllowed && d.cloudPro) { const p = await check(d.cloudPro); cloudProKnown = p.available; if (p.available) { noteDeepNow('cloud-pro', why); return { available: true, state: 'ready' as const, reason: why }; } }
         if (f === 'cloud-pro-qwen') { const q = await check(d.qwen); if (q.available) { noteDeepNow('qwen', why); return { available: true, state: 'ready' as const, reason: why }; } }
-        const reason = `${why} She will ask you who answers: try again, or Qwen.`;
+        const reason = `${why} She will ask you who answers: try again, or ${seatedName()}.`;
         noteDeepNow(null, reason);
         return { available: true, state: 'ready' as const, reason };
       }
       const q = await check(d.qwen);
-      noteDeepNow(q.available ? 'qwen' : null, q.available ? null : q.reason ?? 'Qwen is not ready.');
-      return q.available ? { available: true, state: q.state ?? 'ready' as const } : { available: false, state: q.state ?? 'unavailable' as const, reason: q.reason ?? 'Qwen is not ready.' };
+      noteDeepNow(q.available ? 'qwen' : null, q.available ? null : q.reason ?? `${seatedName()} is not ready.`);
+      return q.available ? { available: true, state: q.state ?? 'ready' as const } : { available: false, state: q.state ?? 'unavailable' as const, reason: q.reason ?? `${seatedName()} is not ready.` };
     },
     async prepare(signal) {
       closed = false;

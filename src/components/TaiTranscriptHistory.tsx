@@ -8,13 +8,14 @@ import {Surface,SurfaceHead,Disclosure,Button,Field,Popover} from './ui';
 import {memoryList} from '../utils/tai/memory/client';
 import {titleFromSummary,brainOfTurn} from '../utils/tai/conversationBrains';
 import {TRANSPORT_LABEL} from '../utils/tai/host';
+import {isLocalName} from '../utils/tai/brains/deepBrainNames';
 import {TaiVisionInspect} from './TaiVisionEvidence';
 import {SourcePills} from './tai/TaiConversation';
 /** The label under a conversation's title: who answered (from its turns' records). v6.8.8.3 corrective G2: a hybrid
  *  conversation with no reply on record says "TIA", never the mode's "Qwen + Apple Intelligence". */
 export const conversationLabel=(e:{brains?:string[];mode:string})=>e.brains?.length?e.brains.join(' and '):e.mode==='qwen-apple'?'TIA':TRANSPORT_LABEL[e.mode as TaiSessionMode]??e.mode;
 /** The colour of a conversation's dot: the brain that answered most. */
-export const conversationHue=(e:{brains?:string[]})=>{const b=e.brains?.[0]??'';return b==='Private cloud'?'pcc':b==='Apple on device'?'apple':b==='Qwen'?'qwen':b?'cloud':'unknown';};
+export const conversationHue=(e:{brains?:string[]})=>{const b=e.brains?.[0]??'';return b==='Private cloud'?'pcc':b==='Apple on device'?'apple':isLocalName(b)?'qwen':b?'cloud':'unknown';};
 /** Conversations on the page at once; the rest open in the "Show all" popover (the page itself never grows). */
 export const CONVERSATIONS_SHOWN=5;
 type Entry=TaiHistoryIndex['entries'][number];

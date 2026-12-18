@@ -35,7 +35,7 @@ await provesAsync({ ...C, id: 'v6865.close.on_by_default_and_saved', evidence: '
   assert.equal(loadTtsPrefs().keepReady, true, 'on by default');
   saveTtsPrefs({ keepReady: false }); assert.equal(loadTtsPrefs().keepReady, false);
   saveTtsPrefs({ keepReady: true }); assert.equal(loadTtsPrefs().keepReady, true);
-  saveTtsPrefs({ pocketPreload: 'start' }); assert.equal(loadTtsPrefs().keepReady, true, 'other settings never switch it off');
+  saveTtsPrefs({ warmWaitMs: 5000 }); assert.equal(loadTtsPrefs().keepReady, true, 'other settings never switch it off');
   resetTtsPrefsForTests();
 });
 
@@ -323,16 +323,17 @@ for (const [label, saved, expectVoice, source] of [['nothing saved: the manifest
   });
 }
 
-await provesAsync({ ...C, id: 'v6865.b2.genuinely_unavailable_falls_back_to_apple_and_says_why', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'speakGenerated pocket-not-ready branch → fallback reason from the real readiness code' }, async () => {
+await provesAsync({ ...C, id: 'v6865.b2.genuinely_unavailable_is_held_as_text_and_says_why_never_an_apple_voice', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'speakGenerated pocket-not-ready branch → ttsHeld with the real readiness code (v6.8.8.9 s5 0.1e: no Apple stand-in)' }, async () => {
   const L = await ttsLauncher('all-downloaded', { LOCAI_POCKET_FIXTURE: '1', LOCAI_POCKET_FIXTURE_BEHAVE: 'missing-voice:vera' });
   try {
     await L.listen(); await L.bridge.post('/tai/speech/command', { cmd: 'start' });
     await L.bridge.post('/tai/speech/command', { cmd: 'speakGenerated', utteranceId: 'miss1', replyId: 'reply-miss', voiceId: 'pocket:vera', fallbackVoiceId: 'fixture.voice.ava', text: 'This voice is not installed.', whenNotReady: 'apple', final: true });
-    await until(() => L.events.some(e => e.type === 'ttsEnded' && e.utteranceId === 'miss1'), 'apple spoke');
-    const fb = L.events.find(e => e.type === 'ttsFallback' && e.utteranceId === 'miss1') as { reason?: string; detail?: string } | undefined;
-    assert.equal(fb?.reason, 'voice-missing', 'the reason is the real one, not "not loaded yet"'); assert.match(String(fb?.detail), /not installed/i);
+    await until(() => L.events.some(e => e.type === 'ttsHeld' && e.utteranceId === 'miss1'), 'held as text');
+    const held = L.events.find(e => e.type === 'ttsHeld' && e.utteranceId === 'miss1') as { reason?: string; detail?: string } | undefined;
+    assert.equal(held?.reason, 'voice-missing', 'the reason is the real one, not "not loaded yet"'); assert.match(String(held?.detail), /not installed/i);
+    assert.ok(!L.events.some(e => e.type === 'ttsFallback' && e.utteranceId === 'miss1'), 'no fallback event: an Apple voice never stands in');
     const r = (await pk(L, 'status')).receipts.find((x: { utteranceId?: string }) => x.utteranceId === 'miss1');
-    assert.deepEqual([r?.spokenBy, r?.fallbackReason], ['apple', 'voice-missing'], 'the receipt says Apple spoke and why');
+    assert.deepEqual([r?.spokenBy, r?.held], ['text-only', 'voice-missing'], 'the receipt says it was shown, not spoken, and why');
     assert.ok(!(await pk(L, 'readiness?voiceId=pocket:vera')).state.match(/ready/), 'it is never reported ready');
   } finally { await L.close(); }
 });

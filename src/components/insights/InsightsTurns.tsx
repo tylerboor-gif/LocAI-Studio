@@ -2,6 +2,7 @@
 // One table replaces four readouts: the last 50 turns' figures, TAI's decisions, what the model saw, and the turn metrics.
 // Turn text is read from the local launcher only and stays on this Mac. Reads happen while this tab is visible (once, and on
 // Refresh); nothing polls. Ty's rating and "Add to test set" are his clicks.
+import { LOCAL_MODEL_PROFILES, nameOf } from '../../utils/tai/localModels';   // v6.8.8.9 s5 (0.4)
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Button, ButtonRow, DetailPill, PageColumns, Readout, ReadoutGrid, Segmented, Select, Surface, SurfaceHead, TextArea, Toggle, Verdict as VerdictBlock } from '../ui';
 import { flushTelemetry, queueTurnRecord, telemetrySummary, telemetryTurns, type IntelligenceSummary } from '../../utils/tai/telemetry/client';
@@ -21,6 +22,8 @@ import type { InsightsTabProps } from './types';
 
 const MODEL_OPTIONS: ReadonlyArray<{ value: ModelFilter; label: string }> = [
   { value: 'all', label: 'Any model' }, { value: 'apple', label: 'Apple' }, { value: 'qwen', label: whoAggregateLabel('qwen') }, { value: 'apple-then-qwen', label: whoAggregateLabel('apple-then-qwen') }, { value: 'cloud', label: 'TAI Cloud' }, { value: 'private-cloud', label: 'Private cloud' },
+  // v6.8.8.9 s5 (0.4): one choice per local model
+  ...LOCAL_MODEL_PROFILES.map(p => ({ value: `local:${p.key}` as ModelFilter, label: nameOf(p) })),
 ];
 const ROUTE_OPTIONS: ReadonlyArray<{ value: RouteFilter; label: string }> = [
   { value: 'all', label: 'Any route' }, { value: 'rules', label: 'Rules' }, { value: 'apple-model', label: "Apple's decision" }, { value: 'keyword-fallback', label: 'Keyword fallback' }, { value: 'web', label: 'Looked up on the web' },

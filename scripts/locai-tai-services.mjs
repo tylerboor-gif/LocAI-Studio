@@ -26,7 +26,7 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { tmpdir, constants as osConstants } from 'node:os';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -38,12 +38,15 @@ import { createBrainUseService } from './locai-paid-account.mjs';   // v6.8.8.9 
 import { createNativeServices, lookReadyFor } from './tai-native/services.mjs';
 import { createDocService } from './locai-doc-service.mjs';   // v6.8.8.9 s3 (Gate D1)
 import { endOfToday } from './tai-native/consent.mjs';
-import { bundlePath } from './tai-native/build.mjs';
+import { bundlePath, APPS } from './tai-native/build.mjs';
+import { exitCauseOf, jetsamSince } from './tai-native/exit-record.mjs';   // v6.8.8.9 s5 (0.1)
+import { STAY_UP_FLOOR_GB } from './locai-qwen-service.mjs';
+const osSignals = osConstants.signals;
 import { createTelemetryStore, telemetryDirFor } from './tai-store/telemetry.mjs';
 import { createEvalsService } from './tai-native/evals.mjs';
 import { createNativeSupervisor } from './tai-native/supervisor.mjs';
 import { startPracticeServer } from './tai-native/practice-site.mjs';
-import { createHealthSampler } from './tai-native/health.mjs';
+import { createHealthSampler, availableMemory } from './tai-native/health.mjs';
 import { createMemoryStore, memoryDirFor } from './tai-store/memory.mjs';
 import { createNoticeQueue, keepTold } from './tai-store/noticer.mjs';
 import { createSleepService, sleepDirFor, SLEEP_REASON_STEPS } from './tai-store/sleep.mjs';
@@ -204,12 +207,30 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   let voiceLive = false;
   const evalsEngine = envValue('LOCAI_TAI_EVALS_ENGINE') === 'fixture' || native.mode === 'fixture' || platform !== 'darwin' ? 'fixture' : 'swift';
   const health = createHealthSampler({ supervisor: native.supervisor, qwen, telemetry: telemetryStore, platform });
+  /* v6.8.8.9 s5 (0.1, 0.1b): the Mac's memory now, the reading the probe's replay-qwen takes (available MB from vm_stat,
+     pressure from a running LocAI app; never starts one). Used before a local model loads and when LocAI Voice ends. */
+  const memoryNow = async () => {
+    const [avail, res] = await Promise.all([availableMemory({ platform }), native.supervisor.invoke('senses', 'system', 'resources', {}, { deadlineMs: 1500, launch: false }).catch(() => null)]);
+    return { availableMb: Math.round(avail.bytes / 1048576), pressure: String(res?.result?.memoryPressure ?? 'unknown'), basis: avail.basis };
+  };
+  if (platform === 'darwin' && native.mode !== 'fixture' && !envValue('LOCAI_QWEN_PYTHON')) qwen?.useRoom?.({ memoryNow, freeIdle: async () => (docs?.releaseIdle?.() ? ['document-worker'] : []) });
   // v6.8.7.3 D2: the memory skills ask Apple's model the same way noticing does (noticeDecide, below; read at run time).
   // v6.8.8.6 session 6B (C2): on the Mac, Apple's identity cases are asked through LocAI Senses as a light turn asks them.
   const evalsAppleInvoke = evalsEngine === 'swift' ? async (verb, args, opts) => { await native.ready('senses'); return native.supervisor.invoke('senses', 'appleModel', verb, args, opts); } : null;
   const evals = createEvalsService({ selfRoot, engine: evalsEngine, noticeDecide: (...a) => noticeDecide(...a), appleInvoke: evalsAppleInvoke, log, voiceActive: () => voiceLive, idleHeld: () => standing.governor.heldNow('checkup'), telemetry: telemetryStore, sampleNow: (x) => health.record(x),
     // v6.8.8.3 Gate A: the check-up asks Qwen only while he is loaded (or when Ty switches him in).
     qwenLoaded: async () => Number.isInteger((await qwen?.status?.())?.pid),
+    // v6.8.8.9 s5 (0.4): the check-up's local subject runs on the local model it names, loaded here (one at a time)
+    localModels: () => qwen?.installed?.() ?? [],
+    useLocalModel: async (key, signal) => {
+      const r = await qwen?.useProfile?.(key); if (!r || r.code !== 202) return false;
+      for (const end = now() + 180_000; now() < end && !signal?.aborted; await new Promise(res => setTimeout(res, 500))) {
+        const st = await qwen.status().catch(() => null);
+        if (st?.state === 'failed') return false;
+        if (st?.state === 'ready' && st.configured?.profile === key) return true;
+      }
+      return false;
+    },
     // v6.8.8.6 session 6C (K5): the private cloud's kept receipts, so a step whose calls failed says what came back (read at run time).
     pccReceipts: () => { try { return pcc.receipts(); } catch { return []; } },
     // v6.8.8.7 s2 (Gate A4): a run that asks the private cloud checks the account first and says what it will spend.
@@ -514,10 +535,24 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (e.event?.type === 'turnScoreAsk') { answerScore(e.event); return; }
     deliver(e.event);
   });
-  let voiceWasReady = false;
+  let voiceWasReady = false, lastVoiceExit = null;
   native.supervisor.onState((s) => {
     if (s.app !== 'voice') return;
-    if (voiceWasReady && s.state !== 'ready') { brokerError = s.lastError ?? 'LocAI Voice stopped.'; deliver({ type: 'helperExited', code: null, signal: null, reason: brokerError, at: now() }); }
+    if (voiceWasReady && s.state !== 'ready') {
+      brokerError = s.lastError ?? 'LocAI Voice stopped.';
+      /* v6.8.8.9 s5 (0.1). Cause (12-17: "The speech helper exited", nothing said why): the exit's cause and the Mac's memory
+         at that moment go with the event. LaunchServices gives no exit status, so the cause is read from what is known: a
+         heartbeat kill, a crash report newer than its launch (its signal), a JetsamEvent report naming it (macOS ended it for
+         memory), else low memory by the reading. Codes and numbers only. */
+      const exit = s.lastExit ?? null, at = now();
+      void (async () => {
+        const memory = await memoryNow().catch(() => null);
+        const jetsam = platform === 'darwin' && exit?.launchedAt ? jetsamSince(APPS.voice.exe, exit.launchedAt) : null;
+        const cause = exitCauseOf({ lastExit: exit, jetsam, memory, floorMb: Math.round(STAY_UP_FLOOR_GB * 1024) });
+        lastVoiceExit = { at, ...cause };
+        deliver({ type: 'helperExited', code: cause.code, signal: cause.signal, reason: brokerError, at, exit: lastVoiceExit });
+      })();
+    }
     voiceWasReady = s.state === 'ready';
   });
   /* v6.8.5 M9 — ambient listening ends when its consent ends (timeout, end of day, owner disarm, LocAI closing). */
@@ -685,36 +720,24 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     const dueAt = now();
     // Owner rule: never Qwen → Apple inside a reply. Apple may stand in only while nothing of this reply was heard in Qwen.
     const heardInQwen = heardReplies.has(rid);
-    /* v6.8.6.4 Gate 6: a Pocket voice always falls back to Apple at once (no "wait for TAI's voice": that setting is Qwen's,
-       kept while Qwen is selectable as a rollback), but only while nothing of this reply was heard in Pocket. */
-    // A Pocket worker that crashed cannot finish the reply: Apple takes the rest of it (said, with the crash code on the receipt).
+    // A Pocket worker that crashed cannot finish the reply: the rest is shown as text (the crash code on the receipt).
     const pocketCrashed = () => isPocket && job.error?.code === 'worker-crash';
-    let appleAllowed = (isPocket || f.whenNotReady !== 'wait') && (!heardInQwen || pocketCrashed());
+    /* v6.8.8.9 s5 (0.1e) [Ty, 12-17: "we don't give her apple's voice"]: no sentence of her reply is spoken in an Apple voice.
+       Her voice is loaded at LocAI's start (src/utils/tai/warmWalk.ts); a sentence it cannot say in time (or after its worker
+       crashed) is shown as text and held, and she speaks from the next one. */
+    const appleAllowed = false;
     const fallback = async (reason, detail) => {
       if (job.ac.signal.aborted || isStopped(f.replyId)) return;
-      if (pocketCrashed()) appleAllowed = true;   // decided when the failure is known, not when the sentence was due
-      if (!appleAllowed) {
-        jobs.delete(job.id);
-        noteReceipt(job, { held: reason, heldAtMs: now() - dueAt, ...(detail ? { heldDetail: String(detail).slice(0, 160) } : {}) });
-        noteReceipt(job, { spokenBy: 'text-only', ...(heardInQwen && f.whenNotReady !== 'wait' ? { appleRefused: 'reply-already-heard-in-qwen' } : {}) });
-        if (!job.done) {
-          // Checkpoint V: the background synthesis yields at once when another sentence already waits for the worker.
-          if ([...jobs.values()].some(j => j !== job && !j.done)) { noteReceipt(job, { yieldedTo: 'queued' }); job.ac.abort('held-yield-to-queue'); }
-          else { heldJobs.add(job); job.heldTimer = setTimeout(() => { if (!job.done) job.ac.abort('held-background-limit'); }, HELD_BACKGROUND_MS); job.heldTimer.unref?.(); }
-        }
-        tts.noteFallback({ utteranceId: f.utteranceId, voiceId: f.voiceId, reason: `held:${reason}`, detail: detail ? String(detail).slice(0, 200) : undefined });
-        return holdSilent(reason, detail);
+      jobs.delete(job.id);
+      noteReceipt(job, { held: reason, heldAtMs: now() - dueAt, ...(detail ? { heldDetail: String(detail).slice(0, 160) } : {}) });
+      noteReceipt(job, { spokenBy: 'text-only', ...(pocketCrashed() ? { heldBy: 'worker-crash' } : {}) });
+      if (!job.done) {
+        // Checkpoint V: the background synthesis yields at once when another sentence already waits for the worker.
+        if ([...jobs.values()].some(j => j !== job && !j.done)) { noteReceipt(job, { yieldedTo: 'queued' }); job.ac.abort('held-yield-to-queue'); }
+        else { heldJobs.add(job); job.heldTimer = setTimeout(() => { if (!job.done) job.ac.abort('held-background-limit'); }, HELD_BACKGROUND_MS); job.heldTimer.unref?.(); }
       }
-      noteReplyVoice(f.replyId, 'apple');
-      job.ac.abort('apple-fallback'); jobs.delete(job.id);
-      noteReceipt(job, { spokenBy: 'apple', requestedEngine: engine, fallbackAtMs: now() - dueAt, fallbackReason: reason });
-      // Checkpoint V: Apple speaks the rest of this reply, so its prefetched Qwen sentences are cancelled now (owner Mac:
-      // tts-9/tts-10 kept their queue places and then failed busy behind the cancelled tts-8).
-      if (f.replyId) abortReplyJobs(r => r === f.replyId, 'reply-apple');
-      tts.noteFallback({ utteranceId: f.utteranceId, voiceId: f.voiceId, replyId: f.replyId ?? null, reason, atMs: now() - dueAt, detail: detail ? String(detail).slice(0, 200) : undefined });
-      deliver({ type: 'ttsFallback', utteranceId: f.utteranceId, voiceId: f.voiceId, fallbackVoiceId: f.fallbackVoiceId ?? null, replyId: f.replyId ?? null, atMs: now() - dueAt, reason, ...(reason === 'failed-mid-sentence' ? { partial: true } : {}), ...(detail ? { detail: String(detail).slice(0, 200) } : {}), at: now() });
-      try { await voiceInvoke('speak', { ...meta, ...(f.fallbackVoiceId ? { voiceId: f.fallbackVoiceId } : {}), ...(f.rate ? { rate: f.rate } : {}) }); }
-      catch (e) { deliver({ type: 'error', code: 'tts-fallback-failed', message: `The fallback voice could not speak either: ${e.message}`, utteranceId: f.utteranceId, at: now() }); }
+      tts.noteFallback({ utteranceId: f.utteranceId, voiceId: f.voiceId, reason: `held:${reason}`, detail: detail ? String(detail).slice(0, 200) : undefined });
+      return holdSilent(reason, detail);
     };
     const waitFor = (ms) => new Promise(resolve => { const t = setTimeout(() => { job.wake = null; resolve(false); }, ms); job.wake = () => { clearTimeout(t); resolve(true); }; });
     // First audio within the bound, or the fallback speaks the sentence. Wait mode: the reply's FIRST sentence may wait
@@ -990,7 +1013,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       return { state: v.state === 'ready' ? 'running' : n.building || brokerStarting ? 'building' : v.state === 'failed' || brokerError ? 'failed' : 'stopped', owned: v.state === 'ready', pid: v.pid,
         runtime: native.mode === 'fixture' ? 'fixture-broker' : 'apple-speech-broker', path: 'broker', binary: bundlePath(selfRoot, 'voice'),
         built: fresh === 'fresh', freshness: fresh, building: n.building, buildLog: n.lastBuild?.apps?.voice?.error ? [n.lastBuild.apps.voice.error] : [], subscribed: !!subscriber,
-        lastError: brokerError || v.lastError || null, faults: faults.slice(-5), identity: 'local.locai.voice',
+        lastError: brokerError || v.lastError || null, faults: faults.slice(-5), identity: 'local.locai.voice', lastExit: lastVoiceExit,
         buildHint: fresh === 'fresh' ? null : platform !== 'darwin' ? 'LocAI Voice builds only on macOS.' : 'Starting Local Apple voice builds and caches LocAI Voice once (about a minute).' };
     },
     launch() {
@@ -1112,7 +1135,12 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       if (helper !== mine) return;
       helper = null;
       if (code !== 0) { lastError = `Speech helper exited (${signal ?? code})`; faults.push({ at: now(), kind: 'helper-exit', code: signal ?? code, message: lastError }); if (faults.length > 12) faults.shift(); }
-      deliver({ type: 'helperExited', code, signal, at: now() });
+      const at = now();   // v6.8.8.9 s5 (0.1): the legacy helper is the launcher's child, so its code and signal are known
+      void memoryNow().catch(() => null).then((memory) => {
+        const c = exitCauseOf({ lastExit: { exitCodeKnown: Number.isInteger(code), exitCode: code ?? -1, exitSignal: signal ? osSignals[signal] ?? 0 : 0, crashReportNewer: signal ? signal !== 'SIGKILL' : code !== 0, uptimeMs: -1 }, jetsam: null, memory, floorMb: Math.round(STAY_UP_FLOOR_GB * 1024) });
+        lastVoiceExit = { at, ...c };
+        deliver({ type: 'helperExited', code, signal, at, exit: lastVoiceExit });
+      });
     });
     log(`[tai-speech] started ${fixture ? 'fixture' : 'Apple'} speech helper pid ${mine.pid}`);
     return { code: 202, body: { ok: true, pid: mine.pid, runtime: fixture ? 'fixture' : 'apple-speech' } };

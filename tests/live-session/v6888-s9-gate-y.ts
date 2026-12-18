@@ -46,10 +46,12 @@ proves({ ...C, id: 'v6888.s9.y1a.whoReadLabel_says_the_on_device_read_and_that_L
   assert.equal(whoReadLabel({ answeredBy: 'apple' }), null); assert.equal(whoReadLabel({ answeredBy: 'none', route: null }), null, 'nothing recorded says who');
   assert.equal(whoReadLabel({}), null);
 });
-proves({ ...C, evidence: 'source-static', id: 'v6888.s9.y1a.conversationBrains_re_exports_the_same_function_and_deepBrainNames_still_imports_nothing', sourceRef: 'conversationBrains.ts (export { whoReadLabel }), brains/deepBrainNames.ts (no import)' }, () => {
+proves({ ...C, evidence: 'source-static', id: 'v6888.s9.y1a.conversationBrains_re_exports_the_same_function_and_deepBrainNames_imports_only_the_profile_list', sourceRef: 'conversationBrains.ts (export { whoReadLabel }), brains/deepBrainNames.ts (no import)' }, () => {
   assert.equal(whoReadViaConversation, whoReadLabel, 'one function, two doors');
   const src = readFileSync('src/utils/tai/brains/deepBrainNames.ts', 'utf8');
-  assert.ok(!/^\s*import\s/m.test(src) && !/\brequire\(/.test(src) && !/\bimport\(/.test(src), 'deepBrainNames.ts imports nothing');
+  // v6.8.8.9 s5 (0.3): the brain's name reads the seated local model's name, so the one import is the profile list (data: a JSON file and pure reads)
+  assert.deepEqual([...src.matchAll(/^\s*import\s[^;]*from\s+['"]([^'"]+)['"]/gm)].map(m => m[1]), ['../localModels'], 'deepBrainNames.ts imports only the local model profile list');
+  assert.ok(!/\brequire\(/.test(src) && !/\bimport\(/.test(src), 'and nothing dynamic');
 });
 
 /* ── Y2: a timer's unit is his word ── */

@@ -1,13 +1,14 @@
 // ── insights/skillsView.ts (v6.8.7.2 D5) — what the Skills tab shows per skill, from the launcher's list and summary ──
 // Pure apart from the keyword checker, which scores LocAI's own rules in the browser (localChecker.ts). Verdicts come from
 // view.ts → verdicts.ts; nothing here decides one.
+import { seatedName } from '../localModels';   // v6.8.8.9 s5 (0.3)
 import type { EvalSkill, EvalsList, InsightsSummary, SkillHistory, SkillRun } from './client';
 import { skillName } from './verdicts';
 import { skillView, speedSkillView, SPEED_SKILL, type SkillView } from './view';
 import { checkKeywordRouting, type CheckerResult } from './localChecker';
 
 export type ColumnId = 'apple' | 'qwen' | 'keywords';
-export const COLUMN_NAMES: Record<ColumnId, string> = { apple: 'Apple', qwen: 'Qwen', keywords: 'Keyword fallback rules' };
+export const COLUMN_NAMES: Record<ColumnId, string> = { apple: 'Apple', get qwen() { return seatedName(); }, keywords: 'Keyword fallback rules' };
 export const ROUTING_SKILL = 'routing-accuracy';
 export const MIN_RATED_TURNS = 10;
 
@@ -49,7 +50,7 @@ export function skillRows(summary: InsightsSummary, list: EvalsList | null, mode
       const base = skillView(history, judged);
       return { id, name: s.id === ROUTING_SKILL && id === 'apple' ? "Apple's decision" : COLUMN_NAMES[id], view: s.id === SPEED_SKILL && (id === 'apple' || id === 'qwen') ? speedSkillView(base, summary, id) : base };
     });
-    const qwenNote = model === 'qwen' && !columns.length ? "Qwen isn't part of this skill." : null;
+    const qwenNote = model === 'qwen' && !columns.length ? `${seatedName()} isn't part of this skill.` : null;
     return { skillId: s.id, name: skillName(s.id), judged, columns, qwenNote };
   });
 }

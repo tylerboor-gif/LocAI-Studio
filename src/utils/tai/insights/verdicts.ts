@@ -1,6 +1,7 @@
 // ── insights/verdicts.ts (v6.8.7.2 D2/D3/D4/D10) — the ONE module that owns verdicts ──
 // No component computes its own verdict. Pure and deterministic: no model, no storage, no clock unless `now` is passed.
 // House rule 4: every sentence here comes from a fixed table or a template. No model writes them.
+import { seatedName } from '../localModels';   // v6.8.8.9 s5 (0.3)
 import { BANDS, isMetricId, type Band, type MetricId, type NumericBand } from './bands';
 import { PERSONA_RECORD } from '../personaRecord';
 
@@ -283,7 +284,7 @@ export interface ChangeRun {
   value: number;
   macosBuild: string;
 }
-const subjectName = (s?: string) => (s ? ({ apple: 'Apple', qwen: 'Qwen' } as Record<string, string>)[s] ?? s : '');
+const subjectName = (s?: string) => (s ? ({ apple: 'Apple', qwen: seatedName() } as Record<string, string>)[s] ?? s : '');
 
 export function whatChanged(runs: ChangeRun[], opts: { now?: number } = {}): string[] {
   const now = opts.now ?? Date.now();

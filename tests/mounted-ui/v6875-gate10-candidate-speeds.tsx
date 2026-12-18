@@ -1,5 +1,6 @@
 // v6.8.7.5 Gate 10 item 5 — Decision Lab › Governor › Candidates shows reading speed and writing speed per model, side by
 // side, from the turn receipts (the launcher's insights summary). $0: the launcher is a stub; no model runs.
+import { LOCAL_MODEL_PROFILES } from '../../src/utils/tai/localModels';   // v6.8.8.9 s5 (0.4): rule 19
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
@@ -23,7 +24,9 @@ const asked: string[] = [];
 setInsightsTransportForTests((async (u: RequestInfo | URL) => {
   const url = String(u); asked.push(url);
   if (url === '/launcher/tai/insights/summary?range=30d') return new Response(JSON.stringify({ generatedAt: 1, range: '30d', since: 0, turns: 5,
+    // v6.8.8.9 s5 (0.4): the local seat per local model (profile key); the deep seat as a whole stays in models.qwen
     models: { qwen: agg([pt(480), pt(500), pt(520)], [pt(22), pt(24), pt(26)]), apple: agg([], [pt(100, true)]) },
+    localModels: { [LOCAL_MODEL_PROFILES[0]!.key]: agg([pt(480), pt(500), pt(520)], [pt(22), pt(24), pt(26)]) },
     routing: {}, byIntent: {}, skills: [], lastCheckup: null, hardware: [], retentionDays: null }));
   throw new Error(`unexpected insights call ${url}`);
 }) as typeof fetch);
@@ -46,12 +49,12 @@ await provesAsync({ claim: undefined as never, id: 'v6875.gate10.candidates_show
   assert.ok(panel, 'the speeds panel is on the Candidates tab');
   const speed = (model: string, which: 'reading' | 'writing') => textOf(panel.findAll(n => n.props?.['data-speeds-model'] === model)[0].findAll(n => n.props?.['data-speed'] === which && typeof n.type === 'string')[0]);
   // Side by side: each model has its reading and writing speed in one row of readouts.
-  assert.match(speed('qwen', 'reading'), /^Reading speed500tokens\/s3 turns$/);
-  assert.match(speed('qwen', 'writing'), /^Writing speed24tokens\/s3 turns$/);
+  assert.match(speed(LOCAL_MODEL_PROFILES[0]!.key, 'reading'), /^Reading speed500tokens\/s3 turns$/);
+  assert.match(speed(LOCAL_MODEL_PROFILES[0]!.key, 'writing'), /^Writing speed24tokens\/s3 turns$/);
   assert.match(speed('apple', 'reading'), /^Reading speedNot measuredNot measured: Apple reports no prompt token count\.$/, 'nothing borrowed from another model');
   assert.match(speed('apple', 'writing'), /^Writing speed100tokens\/s1 turn · estimate$/);
   const grids = panel.findAll(n => typeof n.type === 'string' && n.props?.className === 'ui-readout-grid');
-  assert.equal(grids.length, 2); for (const g of grids) assert.equal(g.findAll(n => typeof n.type === 'string' && n.props?.['data-speed'] !== undefined).length, 2, 'reading and writing beside each other');
+  assert.equal(grids.length, LOCAL_MODEL_PROFILES.length + 1, 'one row per local model, then Apple'); for (const g of grids) assert.equal(g.findAll(n => typeof n.type === 'string' && n.props?.['data-speed'] !== undefined).length, 2, 'reading and writing beside each other');
   assert.match(textOf(panel), /Luna runs in the cloud/);
   assert.deepEqual(asked, ['/launcher/tai/insights/summary?range=30d'], 'read once, from the receipts summary');
   assert.equal(r.root.findAll(n => n.type === 'select' || (n.type === 'input' && n.props.type === 'checkbox')).length, 0, 'no native dropdowns or raw checkboxes');

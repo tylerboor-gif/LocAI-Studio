@@ -28,6 +28,9 @@ export type TurnBreakdown = Partial<Record<TurnBreakdownWait, number>> & { first
    *  turn waited on it after the close (0 in hand; the early answer's remainder; or the whole question asked after the close) */ readInHand?: boolean; readWaitMs?: number };
 
 export interface TaiTurnRecord {
+  /** v6.8.8.9 s5 (0.4): the local model (profile key) that answered, when the local seat did. A record without one that a
+   *  local model answered is Qwen's (only Qwen existed). */
+  localModel?: string;
   schema: 'locai-tai-turn/1';
   turnId: string;            // the assistant response id
   sessionId: string;

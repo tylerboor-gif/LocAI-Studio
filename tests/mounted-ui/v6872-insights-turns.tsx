@@ -2,6 +2,7 @@
 // "Data on this Mac". Behaviour Ty can see and do; the launcher is a stub fetch and nothing leaves this process.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { InsightsTurns } from '../../src/components/insights/InsightsTurns';
@@ -130,9 +131,11 @@ await provesAsync({ ...C, id: 'v6872.d7.filters', sourceRef: 'src/components/ins
     await click(tog('sources')); assert.deepEqual(rowIds(m.host), ['t-web']); await click(tog('sources'));
     // v6.8.8.8 s7B (F7): the two deep filters are named for the deep seat, whoever sat in it.
     await click([...m.host.querySelectorAll('.ui-select-button')].find(b => (b.getAttribute('aria-label') ?? '').startsWith('Model:')) ?? null);
+    const localNames = (JSON.parse(readFileSync('scripts/local-models.json', 'utf8')) as { profiles: Array<{ key: string; label: string; name?: string }> }).profiles.map(p => p.name || p.label);
     const opts = [...m.host.querySelectorAll('[role="option"]')].map(o => o.textContent ?? '');
     assert.ok(opts.some(o => o.startsWith('Deep brain')) && opts.some(o => o.startsWith('Apple then the deep brain')), `deep filter labels: ${opts.join(' | ')}`);
-    assert.ok(!opts.some(o => /^(Qwen|Apple then Qwen)/.test(o)), 'no Qwen-named filter');
+    assert.ok(!opts.some(o => /^(Qwen|Apple then Qwen)/.test(o) && !localNames.includes(o)), 'the aggregate options are named for the deep seat, not a brain');
+    const localOpts = opts.filter(o => localNames.includes(o)); assert.deepEqual(localOpts, localNames, 'one option per local model, each named for its profile');
     await click([...m.host.querySelectorAll('[role="option"]')].find(o => o.textContent?.startsWith('Any model')) ?? null);
     await pickOption(m.host, 'Model', 'Apple'); assert.deepEqual(rowIds(m.host), ['t-fast']);
     await pickOption(m.host, 'Model', 'Any model'); await pickOption(m.host, 'Route', "Apple's decision"); assert.deepEqual(rowIds(m.host), ['t-slow']);

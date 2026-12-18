@@ -6,20 +6,21 @@ import { cardVoiceLine, HER_VOICE_CARDS, MODEL_CARDS } from '../../src/utils/tai
 import { proves, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: undefined as never };
-const quiet = { appleWhileWarming: false };
+const quiet = {};
 
-proves({ ...C, id: 'v6886.r.pocket_voice_names_itself_and_says_when_an_apple_voice_stands_in', evidence: 'production-behavior', sourceRef: 'modelConfig.ts cardVoiceLine' }, () => {
+proves({ ...C, id: 'v6886.r.pocket_voice_names_itself_and_no_card_says_an_apple_voice_stands_in', evidence: 'production-behavior', sourceRef: 'modelConfig.ts cardVoiceLine' }, () => {
   assert.equal(cardVoiceLine('apple-intelligence', { voiceId: 'pocket:testvoice', voiceName: 'Test Voice', ...quiet }), 'Test Voice (Pocket)');
-  assert.equal(cardVoiceLine('apple-intelligence', { voiceId: 'pocket:testvoice', voiceName: 'Test Voice', appleWhileWarming: true }), 'Test Voice (Pocket) · an Apple voice stands in while it warms');
-  assert.equal(cardVoiceLine('macgpt', { voiceId: 'pocket:testvoice', voiceName: 'Test Voice', appleWhileWarming: true }), 'Test Voice (Pocket) · an Apple voice stands in while it warms');
+  // v6.8.8.9 s5 (0.1e): no Apple voice stands in for hers, so no card says one does
+  assert.doesNotMatch(cardVoiceLine('macgpt', { voiceId: 'pocket:testvoice', voiceName: 'Test Voice' }), /stands in|warm/i);
+  assert.equal(cardVoiceLine('macgpt', { voiceId: 'pocket:testvoice', voiceName: 'Test Voice' }), 'Test Voice (Pocket)');
   assert.equal(cardVoiceLine('qwen-apple', { voiceId: 'pocket:testvoice', voiceName: 'Test Voice', ...quiet }), 'Test Voice (Pocket)');
 });
 
 proves({ ...C, id: 'v6886.r.an_apple_voice_or_no_voice_says_so_and_the_stand_in_setting_does_not_apply', evidence: 'production-behavior', sourceRef: 'modelConfig.ts cardVoiceLine (engineOfVoice)' }, () => {
   assert.equal(cardVoiceLine('apple-intelligence', { voiceId: 'apple:testmaker', voiceName: 'Test Maker', ...quiet }), 'Test Maker (Apple)');
-  assert.equal(cardVoiceLine('apple-intelligence', { voiceId: 'apple:testmaker', voiceName: 'Test Maker', appleWhileWarming: true }), 'Test Maker (Apple)', 'an Apple voice has nothing to stand in for');
+  assert.equal(cardVoiceLine('apple-intelligence', { voiceId: 'apple:testmaker', voiceName: 'Test Maker', }), 'Test Maker (Apple)', 'an Apple voice has nothing to stand in for');
   assert.equal(cardVoiceLine('apple-intelligence', { voiceId: null, ...quiet }), 'System voice (Apple)');
-  assert.equal(cardVoiceLine('macgpt', { voiceId: null, voiceName: 'Ignored', appleWhileWarming: true }), 'System voice (Apple)');
+  assert.equal(cardVoiceLine('macgpt', { voiceId: null, voiceName: 'Ignored', }), 'System voice (Apple)');
 });
 
 proves({ ...C, id: 'v6886.r.the_qwen_card_is_retired_and_no_card_adds_or_text_only', evidence: 'production-behavior', sourceRef: 'modelConfig.ts cardVoiceLine (the Qwen card and its suffix are gone), HER_VOICE_CARDS' }, () => {
@@ -33,7 +34,7 @@ proves({ ...C, id: 'v6886.r.grok_and_gemini_keep_their_own_voice_words_whatever_
   for (const id of ['xai-realtime', 'gemini-live-free', 'gemini-live-paid'] as const) {
     const own = MODEL_CARDS.find(c => c.id === id)!.voice;
     assert.ok(own.length > 0 && !/Her voice|Apple/.test(own), `${id} has its own voice words (${own})`);
-    for (const o of [{ voiceId: 'pocket:testvoice', voiceName: 'Test Voice', appleWhileWarming: true }, { voiceId: 'apple:testmaker', ...quiet }, { voiceId: null, ...quiet }]) assert.equal(cardVoiceLine(id, o), own, `${id}: ${JSON.stringify(o)}`);
+    for (const o of [{ voiceId: 'pocket:testvoice', voiceName: 'Test Voice', }, { voiceId: 'apple:testmaker', ...quiet }, { voiceId: null, ...quiet }]) assert.equal(cardVoiceLine(id, o), own, `${id}: ${JSON.stringify(o)}`);
   }
   assert.equal(cardVoiceLine('no-such-card', { voiceId: 'pocket:testvoice', ...quiet }), '', 'an unknown card says nothing');
 });

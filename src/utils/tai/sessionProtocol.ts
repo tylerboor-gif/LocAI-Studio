@@ -26,6 +26,7 @@
 
 /** v6.8.7.1 Gate 4 (D5): the context packer's record of one model request (context/budget.ts packs it). Defined here so
  * this module stays a closed pure chain (v6.8.7.1.1); budget.ts imports these types from here. */
+import { localLabelOf, seatedLocalModel } from './localModels';   // v6.8.8.9 s5 (0.3)
 import { deepLabelOf, hybridLabel, reasonInBrainTerms, whoReadLabel, type DeepBrainValue } from './brains/deepBrainNames';
 /** v6.8.8.2 Gate F (F4): a route's own reason texts read in the brain that sat in the deep seat (LocAI's text, never hers).
  *  v6.8.8.4 A5 (Ty, 11-30: "Needs fresh information: Qwen answers through its approved tools" on a private-cloud session).
@@ -367,6 +368,9 @@ export interface TaiTurnRoute {
   /** v6.8.8.2 Gate B: who sat in the deep seat for this turn (the private cloud or Qwen), and why. After Gate B (B7):
    *  'apple' is Apple's on-device model answering as the private cloud's fallback (or looking at a picture, B6). */
   deepBrain?: 'pcc' | 'qwen' | 'apple' | 'cloud-pro' | /** v6.8.8.7 s3 (L1) */ 'paid';
+  /** v6.8.8.9 s5 (0.4): with the local seat (deepBrain 'qwen'), the local model's profile key that answered. A record without
+   *  one is Qwen's (only Qwen existed). */
+  localModel?: string;
   /** v6.8.8.7 s3 (L1.4): the paid model that answered (its name), and what it used and cost (the turn's own record). */
   paidModel?: string;
   /** v6.8.8.7 s4 (H5, C5): a Mac command LocAI ran (or asked about): which, what came of it, and who read it (the on-device command read or the deep brain's tool). */
@@ -691,7 +695,15 @@ export interface TaiPrivacyV1 {
   rawAudioPersisted: false;
 }
 
-export interface TaiSessionErrorV1 { reason: string; retryable: boolean; at: number; hint?: string; /** v6.8.8.9 s4 (0.2): a code for what failed, where the adapter gave one (e.g. VOICE_SLOW_START) */ code?: string }
+export interface TaiSessionErrorV1 { reason: string; retryable: boolean; at: number; hint?: string; /** v6.8.8.9 s4 (0.2): a code for what failed, where the adapter gave one (e.g. VOICE_SLOW_START) */ code?: string;
+  /** v6.8.8.9 s5 (0.1): how LocAI Voice ended, when it ended the start */ exit?: TaiVoiceExit;
+  /** v6.8.8.9 s5 (0.2): a local model's failed start (the launcher's record: code, step, seconds in, its last lines) */ localStart?: { profile: string; code: string; step: string; message: string; secondsIn?: number; lines?: string[] } }
+/** v6.8.8.9 s5 (0.1): how LocAI Voice ended, from the launcher (codes and numbers only). `memory`: macOS ended it (a
+ *  JetsamEvent named it, or no crash report while memory was low); `crash`: a crash report newer than its launch;
+ *  `heartbeat`: LocAI ended it after it stopped answering; `locai`: LocAI stopped it; `unknown`. */
+export type TaiVoiceExit = { cause: 'memory' | 'crash' | 'heartbeat' | 'locai' | 'unknown'; code: number | null; signal: number | null; availableMb: number; pressure: string; memoryLow: boolean; jetsam?: boolean; uptimeMs?: number };
+/** v6.8.8.9 s5 (0.1c): LocAI Voice ended mid-conversation. The conversation stays open; it is started again once. */
+export type TaiVoiceLost = { at: number; line: string; exit: TaiVoiceExit | null; restart: 'starting' | 'ready' | 'failed' };
 
 /** v6.8.8.9 s4 (0.2): LocAI Voice's helper start for a session (numbers and a code only). */
 export type TaiVoiceStart = { ms: number; tries: 1 | 2 } | { skipped: 'replay-silent' };
@@ -712,6 +724,8 @@ export interface TaiSessionV1 {
   /** v6.8.8.9 s4 (0.2): how LocAI Voice's helper started for this session: its ms and tries (a second try when the first
    *  missed "ready"), or skipped because a silent conversation replay needs neither the helper nor the microphone. */
   voiceStart?: TaiVoiceStart;
+  /** v6.8.8.9 s5 (0.1c): LocAI Voice ended during this conversation, said why, and was started again once. */
+  voiceLost?: TaiVoiceLost;
   microphoneStartedAt?: number;
   playbackResponseId?: string | null;
   /** Local preference provenance only; raw owner text is never in session/telemetry. */
@@ -764,6 +778,8 @@ export type TaiSessionEvent =
   | { type: 'session.connected'; epoch: number; at: number; inputFormat?: TaiAudioFormat; outputFormat?: TaiAudioFormat; model?: { requested: string; resolved: string | null; config?: TaiConfigReceiptV1 }; /** v6.8.8.9 s4 (0.2) */ voiceStart?: TaiVoiceStart }
   | { type:'voice.resolved'; epoch:number; at:number; requestedId:string|null; resolvedId:string|null; label:string|null }
   | { type:'voice.warming'; epoch:number; at:number; warming:boolean; held?: string }
+  /** v6.8.8.9 s5 (0.1c) */
+  | { type: 'voice.lost'; epoch: number; at: number; line: string; exit: TaiVoiceExit | null; restart: 'starting' | 'ready' | 'failed' }
   | { type: 'response.speech-playback'; epoch: number; at: number; responseId: string; playback: TaiSpeechPlayback }
   | { type: 'mic.started'; epoch: number; at: number }
   /** v6.8.8.6 session 5B R1: `idle` LocAI Voice ended listening after the quiet stretch (`idleSec`), not on a clock from the start. */
@@ -794,7 +810,7 @@ export type TaiSessionEvent =
   | { type:'provider.usage'; epoch:number; at:number; responseId:string|null; raw:Record<string,unknown>; estimatedUsd:number|null; provenance:string }
   | { type:'session.recovery'; epoch:number; at:number; canResume:boolean; reason:string }
   | { type: 'spend.updated'; epoch: number; at: number; spend: TaiSpendBasisV1 }
-  | { type: 'error'; epoch: number; at: number; reason: string; retryable: boolean; hint?: string; /** v6.8.8.9 s4 (0.2) */ code?: string }
+  | { type: 'error'; epoch: number; at: number; reason: string; retryable: boolean; hint?: string; /** v6.8.8.9 s4 (0.2) */ code?: string; /** v6.8.8.9 s5 (0.1) */ exit?: TaiVoiceExit; /** 0.2 */ localStart?: TaiSessionErrorV1['localStart'] }
   | { type: 'recovering'; epoch: number; at: number; attempt: number }
   | { type: 'session.stopped'; epoch: number; at: number; reason: string; /** R1: why it ended, shown on the stage */ ended?: TaiSessionEnded };
 
@@ -861,6 +877,8 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
     case 'voice.resolved':
       if(e.requestedId!==s.voice.id)return s;
       return {...s,voice:{...s.voice,resolvedId:e.resolvedId,label:e.label}};
+    case 'voice.lost':   // 0.1c: the microphone is down until LocAI Voice is back; nothing else ends
+      return { ...s, voiceLost: { at: e.at, line: e.line.slice(0, 200), exit: e.exit, restart: e.restart }, ...(e.restart === 'ready' ? {} : { captureActive: false, state: s.state === 'listening' || s.state === 'transcribing' ? 'idle' : s.state }) };
     case 'voice.warming':
       return { ...s, voice: { ...s.voice, warming: e.warming ? { since: s.voice.warming?.since ?? e.at } : null, ...(e.held ? { held: { at: e.at, reason: e.held } } : e.warming ? {} : {}) } };
     case 'response.speech-playback':
@@ -964,13 +982,14 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
     case 'response.text-only': {
       const a = assistant(s, e.responseId);
       // Only a reply that never started playing: one that played ends through playback.ended; a terminal one stays as it is.
-      if (!a || (a.delivery !== 'generated' && a.delivery !== 'queued')) return s;
+      // v6.8.8.9 s5 (0.1c): a reply whose voice was lost mid-way is shown whole as text (what was heard stays in heardMs).
+      if (!a || (a.delivery !== 'generated' && a.delivery !== 'queued' && !(a.delivery === 'playing' && e.reason === 'voice-lost'))) return s;
       const active = s.activeResponseId === e.responseId;
       return { ...s, activeResponseId: active ? null : s.activeResponseId,
         playbackResponseId: s.playbackResponseId === e.responseId ? null : s.playbackResponseId,
         state: (active || s.activeResponseId === null) && (s.state === 'responding' || s.state === 'speaking' || s.state === 'deciding') ? 'listening' : s.state,
         // v6.8.8.6 session 3 (C3): the turn's route records why nothing was heard.
-        turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: 'text-only', heardText: t.generatedText, heardMs: 0, heardBasis: 'text-shown', textOnlyReason: e.reason.slice(0, 80), ...(t.route ? { route: { ...t.route, silent: e.reason.slice(0, 80) } } : {}), updatedAt: e.at })) };
+        turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: 'text-only', heardText: t.generatedText, heardMs: e.reason === 'voice-lost' ? t.heardMs : 0, heardBasis: 'text-shown', textOnlyReason: e.reason.slice(0, 80), ...(t.route ? { route: { ...t.route, silent: e.reason.slice(0, 80) } } : {}), updatedAt: e.at })) };
     }
     case 'playback.started': {
       const a = assistant(s, e.responseId);
@@ -1022,7 +1041,7 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       return { ...s, spend: { ...e.spend } };
     case 'error':
       return { ...s, state: 'error', captureActive: false, playbackResponseId: null, activeResponseId:null,
-        turns:s.turns.map(t=>t.role==='assistant'&&['generated','queued','playing'].includes(t.delivery)?{...t,delivery:t.delivery==='playing'?'interrupted':'cancelled',endedBy:t.endedBy??'error',updatedAt:e.at}:t), error: { reason: e.reason, retryable: e.retryable, at: e.at, hint: e.hint, ...(e.code ? { code: e.code } : {}) } };
+        turns:s.turns.map(t=>t.role==='assistant'&&['generated','queued','playing'].includes(t.delivery)?{...t,delivery:t.delivery==='playing'?'interrupted':'cancelled',endedBy:t.endedBy??'error',updatedAt:e.at}:t), error: { reason: e.reason, retryable: e.retryable, at: e.at, hint: e.hint, ...(e.code ? { code: e.code } : {}), ...(e.exit ? { exit: e.exit } : {}), ...(e.localStart ? { localStart: e.localStart } : {}) } };
     case 'recovering':
       return { ...s, state: 'recovering' };
     case 'session.stopped':
@@ -1141,7 +1160,7 @@ function transcriptRows(s: TaiSessionV1): TranscriptLine[] {
   return s.turns.map(t => t.role === 'user'
     ? { id: t.id, who: 'You' as const, label: t.from ? `You · ${t.from}` : 'You', text: t.text, note: `${t.source === 'typed' ? 'typed' : t.recognizedOn === 'on-device' ? 'heard on this Mac' : t.source === 'gemini-transcribed' ? 'transcribed by Google' : 'transcribed by xAI'}${t.status === 'partial' ? s.state === 'stopped' || s.state === 'error' ? ' · partial recognition, not confirmed' : ' · listening…' : ''}` }
     : { id: t.id, who: 'TAI' as const, label: 'TIA', text: t.delivery === 'interrupted' || t.delivery === 'cancelled' ? t.heardText : t.heardText || t.generatedText,
-        note: `${t.delivery === 'interrupted' ? `${ENDED_BY_LABEL[t.endedBy ?? 'unknown']} · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? (t.textOnlyReason ? 'shown · text only, voice not ready' : 'shown') : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ` · Qwen3.5-4B on this Mac · ${t.speechSource==='none'?'text only':speechLabel(t)}` : t.route?.answeredBy === 'cloud' && t.route.cloud?.state === 'answered' ? ` · ${speechLabel(t)}` : t.source === 'apple-intelligence' ? ` · Apple Intelligence on this Mac · ${speechLabel(t)}` : t.source === 'qwen-apple' ? (readOnThisMac(t.route) ? ` · ${speechLabel(t)}` : ` · ${sessionModeName(s) ?? hybridModeName()}${sessionModeName(s)?.startsWith('Qwen') ? ' on this Mac' : ''} · ${speechLabel(t)}`) : t.source === 'macgpt' ? ` · ${speechLabel(t)}` : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}${routeChip(t.route) ? ` · ${routeChip(t.route)}` : ''}${interruptionChip(t.interruptions)}` });
+        note: `${t.delivery === 'interrupted' ? `${ENDED_BY_LABEL[t.endedBy ?? 'unknown']} · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? (t.textOnlyReason ? 'shown · text only, voice not ready' : 'shown') : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ` · ${localLabelOf(t.model?.requested) ?? seatedLocalModel().label} on this Mac · ${t.speechSource==='none'?'text only':speechLabel(t)}` : t.route?.answeredBy === 'cloud' && t.route.cloud?.state === 'answered' ? ` · ${speechLabel(t)}` : t.source === 'apple-intelligence' ? ` · Apple Intelligence on this Mac · ${speechLabel(t)}` : t.source === 'qwen-apple' ? (readOnThisMac(t.route) ? ` · ${speechLabel(t)}` : ` · ${sessionModeName(s) ?? hybridModeName()}${sessionModeName(s)?.startsWith('Qwen') ? ' on this Mac' : ''} · ${speechLabel(t)}`) : t.source === 'macgpt' ? ` · ${speechLabel(t)}` : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}${routeChip(t.route) ? ` · ${routeChip(t.route)}` : ''}${interruptionChip(t.interruptions)}` });
 }
 
 /** v6.8.5.2 Gate D — one short note for what other speech did to a reply (nothing when none happened). */

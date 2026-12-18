@@ -11,7 +11,7 @@
 //     working copy, in his save folder (the folder `save-folder` governs) when that folder is one he approved for
 //     documents, else his first approved folder; never over an existing file (the worker links a new file into place).
 // Nothing a file links to is fetched. Numbers, names and paths only in the answers; a part's text only to the page.
-import { spawn } from 'node:child_process';
+import { spawn, execFile as nodeExecFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from 'node:path';
@@ -39,8 +39,21 @@ function real(p) {
 /** A file name with nothing that could leave its folder. Pure. */
 export const cleanName = (n, fallback = 'Document') => String(n ?? '').replace(/[\/\\:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+/, '').slice(0, 120) || fallback;
 
+/* v6.8.8.9 s5 (0.5). Cause (12-17: with a file attached with "+" and no save folder approved, the folder card asked him to
+   type a path): LocAI had no folder chooser (the save folder's sheet is typed too). This is the one: the Mac's own folder
+   chooser (System Events' "choose folder", through osascript), opened by the launcher on his click and answered with the
+   folder's path, or that he cancelled. Nothing is read or written; the path is shown to him before he approves anything. */
+export function chooseFolderWith({ platform = process.platform, execFile = nodeExecFile, prompt = 'Choose the folder TIA may save into' } = {}) {
+  if (platform !== 'darwin') return Promise.resolve({ status: 424, body: { ok: false, code: 'NOT_A_MAC', error: 'The folder chooser opens on a Mac only.' } });
+  const script = `POSIX path of (choose folder with prompt ${JSON.stringify(String(prompt).slice(0, 120))})`;
+  return new Promise((done) => execFile('osascript', ['-e', script], { timeout: 300_000 }, (err, out, errText) => {
+    if (err) return done(/-128|User canceled/i.test(String(errText ?? err.message)) ? { status: 200, body: { ok: true, cancelled: true } } : { status: 500, body: { ok: false, code: 'CHOOSER_FAILED', error: 'The folder chooser did not open.' } });
+    const path = String(out ?? '').trim().replace(/\/$/, '');
+    done(isAbsolute(path) ? { status: 200, body: { ok: true, path } } : { status: 500, body: { ok: false, code: 'CHOOSER_FAILED', error: 'The folder chooser gave no folder.' } });
+  }));
+}
 export function createDocService({ selfRoot, envValue = () => undefined, consent = null, spawnImpl = spawn, fetchImpl = fetch, platform = process.platform, now = () => Date.now(),
-  workDir = null, idleStopMs = 10 * 60_000, opTimeoutMs = 60_000, startTimeoutMs = 20_000, workerPath = null } = {}) {
+  workDir = null, idleStopMs = 10 * 60_000, opTimeoutMs = 60_000, startTimeoutMs = 20_000, workerPath = null, /** 0.5: tests' stand-in for the Mac's folder chooser */ chooseFolder = null } = {}) {
   const python = resolvePath(envValue('LOCAI_DOCS_PYTHON') || DOCS_PYTHON_DEFAULT, selfRoot);
   const worker = workerPath ?? join(selfRoot, 'scripts', 'locai-doc-worker.py');
   const work = resolve(workDir ?? (envValue('LOCAI_TAI_DOCUMENTS_DIR') || join(selfRoot, '.locai', 'tai', 'documents')));
@@ -84,10 +97,11 @@ export function createDocService({ selfRoot, envValue = () => undefined, consent
     return starting;
   }
 
+  let inFlight = 0;
   async function call(op, body) {
     await start();
     if (!installed?.ok) throw Object.assign(new Error(DOCS_INSTALL_LINE), { code: 'DOCS_NOT_INSTALLED', status: 424 });
-    touch();
+    touch(); inFlight++;
     const ac = new AbortController(), t = setTimeout(() => ac.abort(), opTimeoutMs); t.unref?.();
     try {
       const r = await fetchImpl(`http://127.0.0.1:${port}/${op}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-LocAI-Docs-Token': token }, body: JSON.stringify(body), signal: ac.signal });
@@ -96,7 +110,7 @@ export function createDocService({ selfRoot, envValue = () => undefined, consent
     } catch (e) {
       if (ac.signal.aborted) { stop(); return { status: 504, body: { ok: false, code: 'TIMEOUT', error: 'It took too long and was stopped.' } }; }
       stop(); return { status: 503, body: { ok: false, code: 'DOCS_UNREACHABLE', error: 'The document worker stopped.' } };
-    } finally { clearTimeout(t); }
+    } finally { clearTimeout(t); inFlight--; }
   }
 
   /** The folders he approved for documents (the standing consent `documents-write`), resolved; [] when it is off. */
@@ -201,6 +215,8 @@ export function createDocService({ selfRoot, envValue = () => undefined, consent
   return {
     workDir: work, python, store,
     run, attach, stop,
+    /** v6.8.8.9 s5 (0.1b): stop the worker when it is running and doing nothing (a local model needs the room). True when stopped. */
+    releaseIdle() { if (!child || inFlight > 0 || starting) return false; stop(); return true; },
     async status() {
       const pythonThere = existsSync(python);
       if (pythonThere && !installed) await start().catch(() => undefined);
@@ -227,6 +243,7 @@ export function createDocService({ selfRoot, envValue = () => undefined, consent
       const { body, error } = await readBoundedJson(req, attaching ? ATTACH_BOUND : BODY_BOUND);
       if (error) { json(error === 'too-large' ? 413 : 400, { ok: false, code: error === 'too-large' ? 'TOO_LARGE' : 'BAD_JSON' }); return true; }
       if (attaching) { const r = attach(body); json(r.status, r.body); return true; }
+      if (url.pathname === '/tai/docs/choose-folder') { const r = await (chooseFolder ?? chooseFolderWith)({ platform, prompt: typeof body?.prompt === 'string' ? body.prompt : undefined }); json(r.status, r.body); return true; }   // 0.5
       /* v6.8.8.9 s4 (D3): start the worker now (a document came into play), not on her first call. Reads no file. */
       if (url.pathname === '/tai/docs/warm') {
         const already = !!(child && port), t0 = now();

@@ -33,9 +33,6 @@ export interface SayDeps {
   /** v6.8.8 Gate T: load a Kyutai Pocket voice before speaking, and do not speak if it cannot load (a voice audition must
    *  never be an Apple voice passing for the one chosen). Without it a voice that is not loaded falls to Apple at once. */
   warmFirst?: boolean;
-  /** v6.8.8 Gate T corrective (item 3), with `warmFirst`: wait at most this long for the voice to load; if it has not
-   *  loaded by then (or cannot load), an Apple voice speaks the sentence and the result says why (`fallback`). */
-  warmOrAppleMs?: number;
   now?: () => number;
 }
 
@@ -101,14 +98,11 @@ export async function sayAloud(text: string, o: { id: string; name: string }, d:
     let generated = isGeneratedVoice(voiceId) && spoken.text.length <= 400;
     if (d.warmFirst && generated && isPocketVoice(voiceId)) {
       const warm = bridge.post('/tai/pocket/warm', { voiceId, keepWarm: loadTtsPrefs().keepReady }).catch(e => ({ ok: false, status: 0, body: { reason: String((e as Error)?.message ?? e) } as Record<string, unknown> }));
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const w = d.warmOrAppleMs == null ? await warm : await Promise.race([warm, new Promise<null>(r => { timer = setTimeout(() => r(null), d.warmOrAppleMs); })]);
-      clearTimeout(timer);
+      const w = await warm;
       if (ac.signal.aborted) return { outcome: 'stopped', heard: '' };
-      const loaded = !!w && w.ok && w.body.ok === true;
-      if (!loaded && d.warmOrAppleMs == null) return { outcome: 'unavailable', heard: '', voiceFailed: true, detail: String(w!.body.reason ?? w!.body.error ?? `The voice did not load (HTTP ${w!.status}).`) };
-      // Her voice did not load within the wait: an Apple voice says it, and the reason is kept for the caller.
-      if (!loaded) { generated = false; fallback = w ? 'voice-did-not-load' : 'voice-still-loading'; }
+      // v6.8.8.9 s5 (0.1e): her voice did not load: the sentence is not spoken (an Apple voice never stands in; the
+      // "warm or Apple" wait of v6.8.8 Gate T is removed).
+      if (!(w.ok && w.body.ok === true)) return { outcome: 'unavailable', heard: '', voiceFailed: true, detail: String(w.body.reason ?? w.body.error ?? `The voice did not load (HTTP ${w.status}).`) };
     }
     const sent = await bridge.post('/tai/speech/command', { cmd: generated ? 'speakGenerated' : 'speak', utteranceId, replyId: utteranceId, text: spoken.text, final: true, ...speechVoiceFields(voiceId, generated) })
       .catch(e => ({ ok: false, status: 0, body: { error: String((e as Error)?.message ?? e) } as Record<string, unknown> }));

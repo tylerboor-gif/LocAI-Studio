@@ -6,9 +6,10 @@
 // Qwen first sends every turn to Qwen. Qwen also answers a turn that carries an image, a packed request over Apple's
 // window, or when Apple is unavailable or fails — always stated on the reply's route receipt.
 // This is a routing preference only: it grants no tool, egress or execution authority.
+import { seatedName } from './localModels';   // v6.8.8.9 s5 (0.3)
 import { taiPrefGet, taiPrefSet } from './prefsStore';
 export const LOCAL_BRAIN_OPTIONS = [
-  { value: 'automatic', label: 'Automatic' }, { value: 'apple-first', label: 'Apple first' }, { value: 'qwen-first', label: 'Qwen first' },
+  { value: 'automatic', label: 'Automatic' }, { value: 'apple-first', label: 'Apple first' }, { value: 'qwen-first', get label() { return `${seatedName()} first`; } },
 ] as const;
 export type LocalBrainPreference = typeof LOCAL_BRAIN_OPTIONS[number]['value'];
 export type AppleWindowBasis = 'runtime-reported' | 'fallback';
@@ -23,7 +24,7 @@ export function loadLocalBrainPreference(): LocalBrainPreference {
   try { const v = taiPrefGet(KEY); return valid(v) ? v : 'automatic'; } catch { return 'automatic'; }
 }
 export function saveLocalBrainPreference(value: LocalBrainPreference) {
-  if (!valid(value)) throw new Error('Choose Automatic, Apple first or Qwen first.');
+  if (!valid(value)) throw new Error(`Choose Automatic, Apple first or ${seatedName()} first.`);
   taiPrefSet(KEY, value); revision++; for (const fn of listeners) fn();
 }
 
@@ -48,21 +49,21 @@ export function saveQwenHeadStart(on: boolean) { taiPrefSet(HEAD_START_KEY, on ?
 /** Who answers an ordinary turn by the owner's own setting (after LocAI's image, file and calendar rules).
  *  `null`: the typed route decides (Automatic, on every Mac since v6.8.7.3). */
 export function localBrainChoice(p: LocalBrainPolicy, turn: { appleReady: boolean; ownerAskedQwen?: boolean }): { answer: 'apple' | 'qwen'; reason: string } | null {
-  if (p.preference === 'qwen-first') return { answer: 'qwen', reason: "Qwen first (your setting for TIA's local brain): Qwen answers." };
+  if (p.preference === 'qwen-first') return { answer: 'qwen', reason: `${seatedName()} first (your setting for TIA's local brain): ${seatedName()} answers.` };
   if (p.preference !== 'apple-first') return null;
-  if (turn.ownerAskedQwen) return { answer: 'qwen', reason: 'You asked for Qwen for this turn.' };
-  if (!turn.appleReady) return { answer: 'qwen', reason: 'Apple Intelligence is unavailable, so Qwen answered.' };
-  return { answer: 'apple', reason: 'Apple first (your setting): Apple Intelligence answers on this Mac; she hands a question up to Qwen when it needs more.' };
+  if (turn.ownerAskedQwen) return { answer: 'qwen', reason: `You asked for ${seatedName()} for this turn.` };
+  if (!turn.appleReady) return { answer: 'qwen', reason: `Apple Intelligence is unavailable, so ${seatedName()} answered.` };
+  return { answer: 'apple', reason: `Apple first (your setting): Apple Intelligence answers on this Mac; she hands a question up to ${seatedName()} when it needs more.` };
 }
 
 /** v6.8.7.3 D1: the routing rule in force, in plain words (the Routing tab). */
 export function routingRuleInWords(preference: LocalBrainPreference, cloud: { appleCloud: boolean; autoEscalate: boolean; zeroEgress?: boolean; unreadable?: string }): string {
   const cloudOn = cloud.appleCloud && !cloud.zeroEgress && !cloud.unreadable;
   const third = !cloudOn ? "Apple's private cloud is off, so nothing goes there."
-    : cloud.autoEscalate ? "Apple's private cloud comes third: TIA reaches for it by herself when a question is too deep for this Mac or Qwen's answer falls short, and whenever you say \"think harder\". Mail and other private sources never go."
+    : cloud.autoEscalate ? `Apple's private cloud comes third: TIA reaches for it by herself when a question is too deep for this Mac or ${seatedName()}'s answer falls short, and whenever you say "think harder". Mail and other private sources never go.`
     : "Apple's private cloud is used only when you say \"think harder\".";
-  const first = preference === 'qwen-first' ? 'Qwen answers every turn (your setting).'
-    : preference === 'apple-first' ? 'Apple Intelligence answers every ordinary turn (your setting) and hands a question up to Qwen when it needs more.'
-    : 'Apple Intelligence answers quick things: greetings, commands, quick facts, definitions, sums and short writing help. Qwen answers anything that needs explaining or reasoning, and music, technical, advice and planning questions. Your pins below still win.';
+  const first = preference === 'qwen-first' ? `${seatedName()} answers every turn (your setting).`
+    : preference === 'apple-first' ? `Apple Intelligence answers every ordinary turn (your setting) and hands a question up to ${seatedName()} when it needs more.`
+    : `Apple Intelligence answers quick things: greetings, commands, quick facts, definitions, sums and short writing help. ${seatedName()} answers anything that needs explaining or reasoning, and music, technical, advice and planning questions. Your pins below still win.`;
   return `${first} ${third}`;
 }

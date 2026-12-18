@@ -76,7 +76,16 @@ MODEL = _P["id"]
 CONTEXT_TOKENS = 0   # set below, once config_value is defined (stated_context)
 MAX_OUTPUT_TOKENS = int(_P["maxOutputTokens"]) if _P.get("maxOutputTokens") is not None else load_ceilings()[1]
 THINKING = bool(_P["thinking"])
-PREFIX_CACHE_MAX_GB = 1.0   # v6.8.6.3: the memory-only prefix cache's ceiling (16 GB Mac; the model stays resident)
+def prefix_cache_ceiling(profile, env=os.environ):
+    """v6.8.8.9 s5 (0.6): the prefix cache's ceiling in GiB, the unit mlx-vlm 0.7.8 reads `memory_max_gb` in (it multiplies by
+    2^30, and `_make_room` evicts oldest-first, the kept stable start last, to stay under it). From the profile
+    (`prefixCacheMaxGiB`), or the launcher's lowered ceiling when room is short (LOCAI_PREFIX_CACHE_MAX_GIB), 0.25 to 4."""
+    try:
+        v = float(env.get("LOCAI_PREFIX_CACHE_MAX_GIB") or (profile or {}).get("prefixCacheMaxGiB") or 1.0)
+    except (TypeError, ValueError):
+        v = 1.0
+    return min(4.0, max(0.25, v))
+PREFIX_CACHE_MAX_GB = prefix_cache_ceiling(_P)   # GiB (see prefix_cache_ceiling); the name is kept for its readers
 # v6.8.7.4 Gate 2 — the prefix cache's checkpoint settings, from the environment the launcher passes (cache_settings()).
 # Qwen3.5 mixes recurrent (linear-attention) layers with full attention, so mlx-vlm 0.7.8 reuses a prefix only from a
 # whole prompt-cache snapshot ("checkpoint") taken during prefill: at every `interval` tokens (the last `entries - 1` of
@@ -1060,11 +1069,11 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
         if apc is None or not hasattr(apc, "resident_bytes"):
             return
         try:
-            now_gb = round(apc.resident_bytes() / 1e9, 3)
+            now_gb = round(apc.resident_bytes() / (1 << 30), 3)   # 0.6: GiB, the ceiling's own unit (it read 1.05 GB "over" 1 GiB)
         except Exception:
             return
         was = state["prefixCacheMemory"] or {}
-        state["prefixCacheMemory"] = {"residentGb": now_gb, "peakGb": max(now_gb, was.get("peakGb") or 0.0), "maxGb": PREFIX_CACHE_MAX_GB}
+        state["prefixCacheMemory"] = {"residentGb": now_gb, "peakGb": max(now_gb, was.get("peakGb") or 0.0), "maxGb": PREFIX_CACHE_MAX_GB, "unit": "GiB"}
         try:   # v6.8.8.9 s3 (A1): the stable start kept (its length in tokens, and whether its snapshot is held)
             pinned = runtime.pinned_state() if hasattr(runtime, "pinned_state") else None
         except Exception:
@@ -1307,10 +1316,13 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
     print(json.dumps({"protocol": PROTOCOL, "port": server.server_address[1]}), flush=True)
     def load():
         nonlocal runtime
+        step = "load"   # v6.8.8.9 s5 (0.2): the step a failed start stopped at: load, self-check, probes
         try:
             runtime = runtime_factory(model_path)
             state["loadMs"] = (time.perf_counter() - started) * 1000
+            step = "self-check"
             check = time.perf_counter(); runtime.self_check()
+            step = "probes"
             probe = getattr(runtime, "probe_features", None)
             if probe: probe()
             supported = runtime.prime_supported() if hasattr(runtime, "prime_supported") else (hasattr(runtime, "prime"), "")
@@ -1318,7 +1330,8 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
             state.update(state="ready", identity=runtime.identity, selfCheckMs=(time.perf_counter() - check) * 1000,
                          features=dict(getattr(runtime, "features", {}) or {}))
         except Exception as e:
-            state.update(state="failed", error={"code": getattr(e, "code", "runtime-unavailable"), "message": str(e)[:300]})
+            state.update(state="failed", error={"code": getattr(e, "code", "runtime-unavailable"), "message": str(e)[:300], "step": step,
+                                                "secondsIn": round(time.perf_counter() - started, 1)})
     threading.Thread(target=load, daemon=True).start()
     def terminate(_sig, _frame):
         cancel.set()

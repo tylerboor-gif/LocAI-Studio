@@ -201,9 +201,12 @@ await provesAsync({ claim: 'v683.voice.durable_derived_receipt', id: 'v683.p3.vo
 provesStatic({ claim: 'v683.session.controller_host_agnostic', id: 'v683.p0.controller_no_host_authority', sourceRef: 'src/utils/tai/sessionController.ts + sessionProtocol.ts imports' }, () => {
   const sources = ['sessionController', 'sessionProtocol', 'voiceAdapter', 'audioCoordinator', 'fixtureAdapter'].map(f => readFileSync(`src/utils/tai/${f}.ts`, 'utf8')).join('\n');
   const imports = [...sources.matchAll(/from\s+['"]([^'"]+)['"]/g)].map(m => m[1]);
-  assert.deepEqual(imports.filter(i => !/^\.\/(sessionProtocol|voiceAdapter|audioCoordinator|abortable|geminiLiveConsent|conversationBrains|brains\/deepBrainNames)$/.test(i)), [], 'the controller layer imports nothing from Test Lab, React, navigation or brokers');
-  assert.deepEqual([...readFileSync('src/utils/tai/brains/deepBrainNames.ts', 'utf8').matchAll(/from\s+['"]([^'"]+)['"]/g)], [], 'v6.8.8.2 Gate F (F4): the one module the protocol reads brain names from imports nothing');
-  assert.deepEqual([...readFileSync('src/utils/tai/conversationBrains.ts', 'utf8').matchAll(/from\s+['"]([^'"]+)['"]/g)].map(m => m[1]), ['./brains/deepBrainNames'], 'v6.8.8.8 s8 (X3): the protocol\'s routeChip reads who read a turn from conversationBrains.ts, which imports only the brain names');
+  assert.deepEqual(imports.filter(i => !/^\.\/(sessionProtocol|voiceAdapter|audioCoordinator|abortable|geminiLiveConsent|conversationBrains|localModels|brains\/deepBrainNames)$/.test(i)), [], 'the controller layer imports nothing from Test Lab, React, navigation or brokers');
+  // v6.8.8.9 s5 (0.3): the brain names read the seated local model's name, so this module imports the profile list (localModels.ts, which imports only the profile JSON): data, no host authority
+  const importsOf = (f: string) => [...readFileSync(f, 'utf8').matchAll(/from\s+['"]([^'"]+)['"]/g)].map(m => m[1]);
+  assert.deepEqual(importsOf('src/utils/tai/brains/deepBrainNames.ts'), ['../localModels'], 'v6.8.8.2 Gate F (F4): the one module the protocol reads brain names from imports only the local model profile list');
+  assert.deepEqual(importsOf('src/utils/tai/localModels.ts'), ['../../../scripts/local-models.json'], 'and that list imports only the profiles file');
+  assert.deepEqual([...readFileSync('src/utils/tai/conversationBrains.ts', 'utf8').matchAll(/from\s+['"]([^'"]+)['"]/g)].map(m => m[1]), ['./brains/deepBrainNames', './localModels'], 'v6.8.8.8 s8 (X3): the protocol\'s routeChip reads who read a turn from conversationBrains.ts, which imports only the brain names and (v6.8.8.9 s5 0.3) the local model profile list');
   assert.doesNotMatch(sources, /fetch\(|inferenceFetch|navigateLabPlan|recordLedger|emitTestLabEvent/);
 });
 

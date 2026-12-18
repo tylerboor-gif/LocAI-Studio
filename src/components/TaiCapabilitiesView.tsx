@@ -10,6 +10,7 @@
  * (the capability switch and LocAI's standing consent together); Find files is turned on by choosing its folders; a
  * capability the top list already shows (Reminders, Mail, Contacts, web pages) is not listed again.
  */
+import { chooseFolder } from './TaiRetrievalApprovals';   // v6.8.8.9 s5 (0.5)
 import { MacCommandPills, MusicLibraryPill } from './MacCommandPills';   // v6.8.8.8 s8 (R5); s9 (Y5)
 import { NeverTouchCard, PressingPill, TypingPill } from './HandsAbilities';   // v6.8.8.8 s9 (H2.3, H2.4); s10 (H4) pressing
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -151,6 +152,8 @@ export function TaiCapabilitiesView({ minutes, group = 'all', below }: { minutes
         <p className="ui-setting-help">{saveFolder ? 'Choose the one folder TIA may save into when you ask her to save something. She writes Markdown (.md) files there only, never over a file that is already there.' : docs ? 'Choose the folders of the documents TIA may read and change, one per line. She makes a new copy beside the original ("Name v2"), never over a file. A file you attach with + gets its copies in your save folder when it is one of these, otherwise in the first.' : 'Choose the folders TIA may search, one per line. She searches file names and details there only; what is inside a file is never read.'}</p>
         <TextArea width="full" rows={saveFolder ? 1 : 3} aria-label={saveFolder ? 'The folder TIA may save into' : docs ? 'Folders of your documents' : 'Folders TIA may search'} value={folders} onChange={e => setFolders(e.target.value)} placeholder={saveFolder ? '/Users/you/Documents/TIA' : '/Users/you/Documents/Projects'} data-tai-folders />
         <ButtonRow>
+          {/* v6.8.8.9 s5 (0.5): the Mac's own folder chooser (the same one the documents card uses); a typed path still works */}
+          <Button variant="secondary" onClick={() => void chooseFolder(saveFolder ? 'Choose the folder TIA may save into' : 'Choose a folder for TIA').then(r => { if (r.path) setFolders(f => saveFolder || !f?.trim() ? r.path! : `${f.trim()}\n${r.path}`); })} data-tai-folders-choose>Choose a folder</Button>
           <Button variant="primary" disabled={!folderLines.length || pending === c.id} onClick={() => { const chosen = saveFolder ? folderLines.slice(0, 1) : folderLines; setFolders(null); void setStanding(c, ledger!, true, { scopes: chosen }); }} data-tai-folders-save>
             {folderLines.length ? `Turn on with ${plural(folderLines.length, 'folder')}` : 'Choose a folder first'}</Button>
           <Button variant="quiet" onClick={() => setFolders(null)} data-tai-folders-cancel>Cancel</Button>

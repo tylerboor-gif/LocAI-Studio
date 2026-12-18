@@ -2,6 +2,7 @@
 // Run controls first (the time estimate is shown before anything starts; nothing starts without a click), then each skill:
 // verdict, pass rate, trend across runs, and the questions it got wrong so Ty can see why a skill dropped. "Understands
 // what you're asking" also shows LocAI's keyword rules, scored in this browser, beside Apple's decision.
+import { seatedName } from '../../utils/tai/localModels';   // v6.8.8.9 s5 (0.4)
 import { useMemo } from 'react';
 import { Button, ButtonRow, Surface, SurfaceHead, Toggle, Trend, Verdict as VerdictBlock } from '../ui';
 import { downloadTelemetryExport } from '../../utils/tai/telemetry/client';
@@ -83,6 +84,7 @@ export function InsightsSkills({ summary, error, reload, model, visible, open }:
           <Button variant="secondary" disabled={!idle || !checkup.status} onClick={() => void checkup.start('full')} data-sk-start-full>Full check-up · {checkup.estimate('full')}</Button>
           {/* v6.8.8.9 s2 (G1): a check-up that costs nothing: on this Mac only; its line says so before he presses it. */}
           {checkup.onThisMac && <Button variant="secondary" disabled={!idle || !checkup.status} onClick={() => void checkup.startOnThisMac()} data-sk-start-mac title={checkup.onThisMac.line}>On this Mac only · {checkup.onThisMac.estimate}</Button>}
+          {checkup.otherLocal.map(m => <Button key={m.key} variant="secondary" disabled={!idle || !checkup.status} onClick={() => void checkup.startLocalModel(m.key)} data-sk-start-local={m.key} title={`${m.label} on this Mac: 0 private-cloud calls, $0.`}>{m.label} · {checkup.otherLocalEstimate}</Button>)}
           {checkup.running && <Button variant="quiet" onClick={() => void checkup.cancel()} data-sk-cancel>Stop</Button>}
           <Button variant="quiet" disabled={!summary.lastCheckup} onClick={() => void downloadTelemetryExport('checkup', 'csv', `locai-tai-checkups-${new Date().toISOString().slice(0, 10)}.csv`)} data-sk-export-all>Export all</Button>
         </ButtonRow>
@@ -118,8 +120,8 @@ export function InsightsSkills({ summary, error, reload, model, visible, open }:
         <p className="ins-fine" role="status" data-sk-replay-state>{replayStateLine(replay.progress, replay.running, replay.silent)}</p>
         {!replay.running && replay.result && <ReplayResults result={replay.result} />}
         {idle && checkup.status?.firstRun && <p className="ins-fine" data-sk-first>The first check-up gets ready first (first time only), so it takes longer.</p>}
-        <div className="sk-with-qwen"><span className="ui-setting-label">Also check Qwen</span><Toggle label="Also check Qwen" checked={checkup.withQwen} onChange={checkup.setWithQwen} disabled={!idle} data-sk-with-qwen />
-          <span className="ins-fine">{checkup.qwenLoaded ? 'Qwen is loaded now.' : 'Qwen is not loaded; switching this on loads him for the check-up.'}</span></div>
+        <div className="sk-with-qwen"><span className="ui-setting-label">Also check {seatedName()}</span><Toggle label={`Also check ${seatedName()}`} checked={checkup.withQwen} onChange={checkup.setWithQwen} disabled={!idle} data-sk-with-qwen />
+          <span className="ins-fine">{checkup.qwenLoaded ? `${seatedName()} is loaded now.` : `${seatedName()} is not loaded; switching this on loads her for the check-up.`}</span></div>
         {(checkup.stateLine || checkup.error) && <p className="ins-run-state" role="status" data-sk-state>{checkup.error ?? checkup.stateLine}</p>}
         {checkup.failed && <div className="sk-failed" role="alert" data-sk-failed={checkup.failed.runId}>
           <p className="ins-line-label">The last check-up had errors</p>

@@ -682,6 +682,12 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6889-s4-gate-s-ui.tsx',
   // v6.8.8.9 s4 Gate A: a turn sent while her pinned stable start is being read waits for it and is answered with cached prompt tokens (an unpinned read is still stopped by a turn); the launcher remembers the pinned start per profile and has a new worker of that profile read it with pin: true at ready, before any page request (another profile: none; primeStats.atReady)
   'tests/live-session/v6889-s4-gate-a.ts',
+  // v6.8.8.9 s5 Gate 0: LocAI Voice's exit named by cause and survived mid-reply, room checked before a local model loads, a failed start's step, the warm walk's order, no Apple voice for hers, the prefix cache's ceiling.
+  'tests/live-session/v6889-s5-gate-0.ts',
+  // v6.8.8.9 s5 Gate 0 (0.3 to 0.7): two local models' turns are two series in the store and the check-up, the turn record's local model, the seat's model before any turn, the hybrid's names follow the seated model, the folder chooser
+  'tests/live-session/v6889-s5-gate-0b.ts',
+  // v6.8.8.9 s5 Gate 0 mounted: the card, selector, loading line and tools switch name the seated model; a failed start's line under its choice; the documents folder card chooses a folder (no typed path)
+  'tests/mounted-ui/v6889-s5-gate-0-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

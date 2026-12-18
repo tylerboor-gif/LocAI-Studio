@@ -5,7 +5,7 @@
  */
 import { useEffect, useSyncExternalStore } from 'react';
 import { loadTtsPrefs, saveTtsPrefs, subscribeTtsPrefs, ttsPrefsRevision, isQwenVoice, SPEED_MIN, SPEED_MAX, QUIET_MINUTES, type QuietMinutes } from '../utils/tai/ttsPrefs';
-import { Surface, SurfaceHead, SettingRow, Toggle, Select, Button, Segmented } from './ui';
+import { Surface, SurfaceHead, SettingRow, Select, Button, Segmented } from './ui';
 import { checkVoiceReadiness, ensureVoiceWarm, lastVoiceReadiness, subscribeVoiceReadiness, voiceReadinessLabel, voiceReadinessRevision } from '../utils/tai/voiceReadiness';
 
 export function TaiVoiceDelivery({ voiceId }: { voiceId?: string | null }) {
@@ -43,9 +43,6 @@ export function TaiVoiceDelivery({ voiceId }: { voiceId?: string | null }) {
       <SettingRow label="Wait for TIA’s voice" help="How long a reply waits while her voice warms up."
         control={<Select label="How long a reply waits for TIA’s voice" width="sm" value={String(p.warmWaitMs)} onChange={v => saveTtsPrefs({ warmWaitMs: Number(v) })}
           options={[1000, 2000, 3000, 5000, 8000].map(ms => ({ value: String(ms), label: `${ms / 1000} s${ms === 3000 ? ' (default)' : ''}` }))} />} />
-      <SettingRow label="Use the Apple voice while warming up" data-tai-apple-while-warming={p.appleWhileWarming ? 'on' : 'off'}
-        help={p.appleWhileWarming ? 'If TIA’s voice is not ready, an Apple voice speaks that whole reply (a reply never switches voices midway).' : 'Off: if TIA’s voice is not ready in time, that reply is shown as text, and TIA speaks in her own voice from the next one.'}
-        control={<Toggle label="Use the Apple voice while warming up" checked={p.appleWhileWarming} onChange={on => saveTtsPrefs({ appleWhileWarming: on })} />} />
     </>}
   </Surface>;
 }

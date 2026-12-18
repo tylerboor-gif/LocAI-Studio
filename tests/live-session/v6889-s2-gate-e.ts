@@ -14,7 +14,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { MODEL_CARDS, HER_VOICE_CARDS, cardForMode, cardVoiceLine, modelCardFor, controlsFor, SECTION_LABEL } from '../../src/utils/tai/modelConfig';
-import { DEFAULT_LOCAL_MODEL, LOCAL_MODEL_PROFILES } from '../../src/utils/tai/localModels';
+import { DEFAULT_LOCAL_MODEL, LOCAL_MODEL_PROFILES, seatedLocalModel } from '../../src/utils/tai/localModels';
 import { DEEP_BRAIN_OPTIONS, LOCAL_OPTION_LABEL, retireQwenCard, saveDeepBrain, loadDeepBrain, loadDeepBrainChoice, DEEP_BRAIN_KEY } from '../../src/utils/tai/brains/deepSeat';
 import { accentOfCard, taiBrainAccent, subscribeTaiBrain, CARD_ACCENT } from '../../src/utils/tai/brainAccent';
 import { loadTaiTransportPreference, saveTaiTransportPreference } from '../../src/utils/tai/voicePrefs';
@@ -31,11 +31,11 @@ proves({ ...C, id: 'v6889.s2.e2.the_rails_cards_have_no_qwen_card_and_the_voice_
   assert.equal(MODEL_CARDS.some(c => (c.id as string) === 'qwen' || c.title === 'Qwen3.5-4B'), false);
   assert.deepEqual([...HER_VOICE_CARDS], ['apple-intelligence', 'qwen-apple', 'paid-apple', 'macgpt']);
   assert.equal(Object.keys(CARD_ACCENT).length, MODEL_CARDS.length, 'every card has an accent and no more'); assert.ok(MODEL_CARDS.every(c => c.id in CARD_ACCENT));
-  for (const id of HER_VOICE_CARDS) assert.doesNotMatch(cardVoiceLine(id, { voiceId: 'com.apple.voice.compact.en-US.Samantha', appleWhileWarming: false }), /text only/, id);
-  assert.equal(cardVoiceLine('qwen-apple', { voiceId: 'com.apple.voice.compact.en-US.Samantha', appleWhileWarming: false }), 'Samantha (Apple)');
-  assert.equal(cardVoiceLine('qwen-apple', { voiceId: null, appleWhileWarming: false }), 'System voice (Apple)');
+  for (const id of HER_VOICE_CARDS) assert.doesNotMatch(cardVoiceLine(id, { voiceId: 'com.apple.voice.compact.en-US.Samantha' }), /text only/, id);
+  assert.equal(cardVoiceLine('qwen-apple', { voiceId: 'com.apple.voice.compact.en-US.Samantha' }), 'Samantha (Apple)');
+  assert.equal(cardVoiceLine('qwen-apple', { voiceId: null }), 'System voice (Apple)');
   // the parameters of the retired card's model stay on the Apple + deep brain card
-  assert.deepEqual(MODEL_CARDS.find(c => c.id === 'qwen-apple')!.sections, ['apple', 'qwen']); assert.ok(controlsFor('qwen').length > 0); assert.equal(SECTION_LABEL.qwen, 'Qwen3.5-4B');
+  assert.deepEqual(MODEL_CARDS.find(c => c.id === 'qwen-apple')!.sections, ['apple', 'qwen']); assert.ok(controlsFor('qwen').length > 0); assert.equal(SECTION_LABEL.qwen, seatedLocalModel().label, 'the section is labelled from the seated profile');
   assert.equal(modelCardFor(MODEL_CARDS.find(c => c.id === 'qwen-apple')!, 'qwen').title, 'Qwen + Apple', 'with the Deep brain on this Mac the card is named for it');
 });
 

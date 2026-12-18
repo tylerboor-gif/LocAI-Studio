@@ -1,6 +1,6 @@
 // v6.8.6.4 Gate 6 — Kyutai Pocket TTS through the REAL launcher speech path (locai-tai-services speakGenerated → pocket
-// service → fixture Pocket worker → fixture LocAI Voice). Proves: Pocket speaks with an honest receipt; not ready → the
-// Apple voice speaks the WHOLE reply at once (no wait); never a switch mid-reply; Stop/barge-in halts generation and
+// service → fixture Pocket worker → fixture LocAI Voice). Proves: Pocket speaks with an honest receipt; not ready → the sentence is held as text (v6.8.8.9 s5: no Apple voice stands in);
+// never a switch mid-reply; Stop/barge-in halts generation and
 // playback and the worker serves the next reply; the manifest's voices, missing ones and licences; the echo route is
 // passed through and reported. Fixture only: nothing here is evidence about the owner's Mac (the probe kit is).
 import '../support/setup';
@@ -64,66 +64,52 @@ await provesAsync({ ...C, id: 'v6864.p.speaks_in_pocket_with_honest_receipt', ev
   } finally { await L.close(); }
 });
 
-await provesAsync({ ...C, id: 'v6864.p.not_ready_apple_speaks_whole_reply_at_once', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'speakGenerated pocket-not-ready → fallback (no wait) → reply sticks to Apple' }, async () => {
-  const L = await ttsLauncher('all-downloaded', { LOCAI_POCKET_FIXTURE: '1' });
+await provesAsync({ ...C, id: 'v6864.p.not_ready_is_held_as_text_and_no_apple_voice_speaks_any_of_the_reply', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'speakGenerated: a Pocket voice not ready in time → ttsHeld (text), never ttsFallback or an Apple speak (v6.8.8.9 s5 0.1e)' }, async () => {
+  const L = await ttsLauncher('all-downloaded', { LOCAI_POCKET_FIXTURE: '1', LOCAI_POCKET_FIXTURE_BEHAVE: 'slow-load' });
   try {
-    await L.listen();
-    const t0 = Date.now();
-    await L.bridge.post('/tai/speech/command', { cmd: 'speakGenerated', utteranceId: 'cold1', replyId: 'reply-cold', voiceId: 'pocket:anna', fallbackVoiceId: 'fixture.voice.ava', text: 'This reply starts before the voice is loaded.', whenNotReady: 'apple', waitMs: 5000, firstAudioMs: 3000 });
-    await until(() => L.events.some(e => e.type === 'ttsFallback' && e.utteranceId === 'cold1'), 'immediate fallback');
-    const fb = L.events.find(e => e.type === 'ttsFallback' && e.utteranceId === 'cold1')!;
-    assert.equal(fb.reason, 'pocket-not-ready'); assert.ok(Date.now() - t0 < 1500, `no waiting period (${Date.now() - t0} ms)`);
-    assert.ok(!L.events.some(e => e.type === 'ttsWarming'), 'no "wait for TAI’s voice" for Pocket');
-    await until(() => L.events.some(e => e.type === 'ttsEnded' && e.utteranceId === 'cold1'), 'apple sentence ended');
-    assert.equal(L.events.filter(e => e.type === 'ttsStarted' && e.utteranceId === 'cold1').at(-1)?.voiceId, 'fixture.voice.ava');
-    // The voice warms meanwhile, but this reply's next sentence stays Apple: never a switch mid-reply.
-    await untilAsync(async () => (await pocket(L, 'readiness?voiceId=pocket:anna')).state === 'ready', 'warmed in the background');
-    await L.bridge.post('/tai/speech/command', { cmd: 'speakGenerated', utteranceId: 'cold2', replyId: 'reply-cold', voiceId: 'pocket:anna', fallbackVoiceId: 'fixture.voice.ava', text: 'And this is the rest of it.', whenNotReady: 'apple', final: true });
-    await until(() => L.events.some(e => e.type === 'ttsEnded' && e.utteranceId === 'cold2'), 'second sentence ended');
-    assert.equal(L.events.filter(e => e.type === 'ttsStarted' && e.utteranceId === 'cold2').at(-1)?.voiceId, 'fixture.voice.ava', 'the whole reply stays in the Apple voice');
-    const rec = (await pocket(L, 'status')).receipts.find((r: { utteranceId?: string }) => r.utteranceId === 'cold1');
-    assert.ok(!rec || rec.spokenBy !== 'pocket', '"requested Pocket" is never shown as "spoke with Pocket"');
+    await L.listen(); await L.bridge.post('/tai/speech/command', { cmd: 'start' });
+    // the adapter's own fields now: whenNotReady 'wait'; even a caller that still sends 'apple' gets no Apple voice
+    for (const [id, when] of [['cold1', 'wait'], ['cold2', 'apple']] as const)
+      await L.bridge.post('/tai/speech/command', { cmd: 'speakGenerated', utteranceId: id, replyId: `reply-${id}`, voiceId: 'pocket:anna', fallbackVoiceId: 'fixture.voice.ava', text: 'This reply starts before the voice is loaded.', whenNotReady: when, waitMs: 300, firstAudioMs: 300, final: true });
+    await until(() => L.events.some(e => e.type === 'ttsEnded' && e.utteranceId === 'cold1') && L.events.some(e => e.type === 'ttsEnded' && e.utteranceId === 'cold2'), 'both sentences ended', 6000);
+    for (const id of ['cold1', 'cold2']) {
+      const held = L.events.find(e => e.type === 'ttsHeld' && e.utteranceId === id);
+      assert.ok(held, `${id}: held as text`); assert.equal(typeof held.reason, 'string');
+      assert.equal(L.events.find(e => e.type === 'ttsEnded' && e.utteranceId === id)?.held, true, `${id}: ended as a held sentence`);
+      assert.ok(!L.events.some(e => e.type === 'ttsFallback' && e.utteranceId === id), `${id}: no fallback event`);
+      assert.ok(!L.events.some(e => e.type === 'ttsStarted' && e.utteranceId === id && e.voiceId === 'fixture.voice.ava'), `${id}: the Apple voice never spoke it`);
+    }
+    const st = await pocket(L, 'status');
+    for (const id of ['cold1', 'cold2']) { const rec = st.receipts.find((r: { utteranceId?: string }) => r.utteranceId === id); assert.ok(!rec || rec.spokenBy !== 'pocket' && rec.spokenBy !== 'apple', '"requested Pocket" is never shown as spoken'); }
   } finally { await L.close(); }
 });
 
-await provesAsync({ ...C, id: 'v6864.p.first_reply_waits_bounded_for_warming_pocket', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'speakGenerated first reply of a session waits (bounded) for a Pocket voice already warming; later replies unchanged' }, async () => {
-  const speak = (L: Awaited<ReturnType<typeof ttsLauncher>>, id: string, rid: string, extra = {}) => L.bridge.post('/tai/speech/command', { cmd: 'speakGenerated', utteranceId: id, replyId: rid, voiceId: 'pocket:anna', fallbackVoiceId: 'fixture.voice.ava', text: 'Hello there.', whenNotReady: 'apple', firstAudioMs: 3000, ...extra });
-  const ended = (L: Awaited<ReturnType<typeof ttsLauncher>>, id: string) => until(() => L.events.some(e => e.type === 'ttsEnded' && e.utteranceId === id), `${id} ended`);
+await provesAsync({ ...C, id: 'v6864.p.first_reply_waits_bounded_for_warming_pocket_and_a_miss_is_text_not_apple', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'speakGenerated first reply waits (waitMs) for a Pocket voice already warming; a miss is held as text (v6.8.8.9 s5 0.1e)' }, async () => {
+  const speak = (L: Awaited<ReturnType<typeof ttsLauncher>>, id: string, rid: string, extra = {}) => L.bridge.post('/tai/speech/command', { cmd: 'speakGenerated', utteranceId: id, replyId: rid, voiceId: 'pocket:anna', fallbackVoiceId: 'fixture.voice.ava', text: 'Hello there.', whenNotReady: 'wait', waitMs: 4000, firstAudioMs: 3000, final: true, ...extra });
+  const ended = (L: Awaited<ReturnType<typeof ttsLauncher>>, id: string) => until(() => L.events.some(e => e.type === 'ttsEnded' && e.utteranceId === id), `${id} ended`, 6000);
   const voiceOf = (L: Awaited<ReturnType<typeof ttsLauncher>>, id: string) => L.events.filter(e => e.type === 'ttsStarted' && e.utteranceId === id).at(-1)?.voiceId;
   let warmP: Promise<unknown> = Promise.resolve();
   // 1. warms within the bound (fixture load 1200 ms, bound 4000): the first reply is spoken by Pocket, no fallback.
   let L = await ttsLauncher('all-downloaded', { LOCAI_POCKET_FIXTURE: '1', LOCAI_POCKET_FIXTURE_BEHAVE: 'slow-load' });
   try {
     await L.listen(); await L.bridge.post('/tai/speech/command', { cmd: 'start' });
-    warmP = pocket(L, 'warm', { voiceId: 'pocket:anna' }).catch(() => null);   // what the page does at connect
+    warmP = pocket(L, 'warm', { voiceId: 'pocket:anna' }).catch(() => null);   // what LocAI's start does (the warm walk)
     await untilAsync(async () => (await pocket(L, 'readiness?voiceId=pocket:anna')).state === 'warming', 'warming');
     await speak(L, 'w1', 'r-w1'); await ended(L, 'w1');
     assert.equal(voiceOf(L, 'w1'), 'pocket-tts'); assert.ok(!L.events.some(e => e.type === 'ttsFallback'), 'no Apple fallback');
   } finally { await warmP; await L.close(); }
-  // 2. does not warm within the bound (300 ms vs 1200 ms): Apple after the bound; then the next reply is unchanged (once warm, Pocket).
-  L = await ttsLauncher('all-downloaded', { LOCAI_POCKET_FIXTURE: '1', LOCAI_POCKET_FIXTURE_BEHAVE: 'slow-load', LOCAI_TAI_FIRST_REPLY_WARM_WAIT_MS: '300' });
+  // 2. does not warm within the bound (300 ms vs 1200 ms): the sentence is held as text after the bound, never Apple; once warm, the next reply is Pocket.
+  L = await ttsLauncher('all-downloaded', { LOCAI_POCKET_FIXTURE: '1', LOCAI_POCKET_FIXTURE_BEHAVE: 'slow-load' });
   try {
     await L.listen(); await L.bridge.post('/tai/speech/command', { cmd: 'start' });
     warmP = pocket(L, 'warm', { voiceId: 'pocket:anna' }).catch(() => null);
     await untilAsync(async () => (await pocket(L, 'readiness?voiceId=pocket:anna')).state === 'warming', 'warming');
-    const t0 = Date.now(); await speak(L, 'b1', 'r-b1');
-    await until(() => L.events.some(e => e.type === 'ttsFallback' && e.utteranceId === 'b1'), 'fallback after the bound');
-    const dt = Date.now() - t0; assert.ok(dt >= 250 && dt < 1100, `fell back after the bound (${dt} ms)`);
-    await ended(L, 'b1'); assert.equal(voiceOf(L, 'b1'), 'fixture.voice.ava');
+    const t0 = Date.now(); await speak(L, 'b1', 'r-b1', { waitMs: 300, firstAudioMs: 300 });
+    await until(() => L.events.some(e => e.type === 'ttsHeld' && e.utteranceId === 'b1'), 'held after the bound');
+    const dt = Date.now() - t0; assert.ok(dt >= 250 && dt < 1100, `held after the bound (${dt} ms)`);
+    await ended(L, 'b1'); assert.equal(voiceOf(L, 'b1'), undefined, 'nothing of it was spoken'); assert.ok(!L.events.some(e => e.type === 'ttsFallback'), 'no Apple fallback');
     await untilAsync(async () => (await pocket(L, 'readiness?voiceId=pocket:anna')).state === 'ready', 'warm');
-    await speak(L, 'b2', 'r-b2'); await ended(L, 'b2'); assert.equal(voiceOf(L, 'b2'), 'pocket-tts');
-  } finally { await warmP; await L.close(); }
-  // 3. a LATER reply while still warming does not wait: Apple at once.
-  L = await ttsLauncher('all-downloaded', { LOCAI_POCKET_FIXTURE: '1', LOCAI_POCKET_FIXTURE_BEHAVE: 'slow-load', LOCAI_TAI_FIRST_REPLY_WARM_WAIT_MS: '50' });
-  try {
-    await L.listen(); await L.bridge.post('/tai/speech/command', { cmd: 'start' });
-    await speak(L, 'c1', 'r-c1'); await until(() => L.events.some(e => e.type === 'ttsFallback' && e.utteranceId === 'c1'), 'first falls back');
-    await ended(L, 'c1');
-    warmP = pocket(L, 'warm', { voiceId: 'pocket:paul' }).catch(() => null);
-    await untilAsync(async () => (await pocket(L, 'readiness?voiceId=pocket:paul')).state === 'warming', 'warming');
-    const t0 = Date.now(); await speak(L, 'c2', 'r-c2', { voiceId: 'pocket:paul' });
-    await until(() => L.events.some(e => e.type === 'ttsFallback' && e.utteranceId === 'c2'), 'later reply falls back at once');
-    assert.ok(Date.now() - t0 < 600, 'no wait for a later reply');
+    await speak(L, 'b2', 'r-b2'); await ended(L, 'b2'); assert.equal(voiceOf(L, 'b2'), 'pocket-tts', 'she speaks from the next one');
   } finally { await warmP; await L.close(); }
 });
 

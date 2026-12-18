@@ -22,6 +22,7 @@
 //
 // v6.8.8 U2 — a turn that continues the one before it (responder.ts `continues`) is judged, routed and answered as the
 // joined sentence.
+import { hybridLabel } from './deepBrainNames';   // v6.8.8.9 s5 (0.3)
 import { errandHooks, type ErrandHooks } from '../errands/errand';
 import { errandMissed, takeErrandArmed } from '../errands/armed';
 import { takeDeepPick, askedBrainOf, armCloudPro, askWhatLine, type DeepPick } from './deepChoice';
@@ -353,7 +354,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   let unregisterEarly: () => void = () => undefined, unregisterEarlyCommand: () => void = () => undefined;
   const brain: HybridBrain = {
     manifest: BRAIN_MANIFESTS['qwen-apple-hybrid'],
-    source: 'qwen-apple', get label() { return opts.label?.() ?? 'Qwen + Apple Intelligence'; }, streaming: true,   // v6.8.8.2 Gate F (F4): the host names the deep brain
+    source: 'qwen-apple', get label() { return opts.label?.() ?? hybridLabel('qwen'); }, streaming: true,   // v6.8.8.2 Gate F (F4): the host names the deep brain
     get model() { return qwen.model; },
     get appleReady() { return appleReady; },
     async availability() { return qwen.availability ? qwen.availability() : { available: true }; },

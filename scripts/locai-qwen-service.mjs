@@ -46,8 +46,32 @@ export const CACHE_ENV_KEYS = Object.freeze(['LOCAI_QWEN_APC_CHECKPOINT_INTERVAL
 /** v6.8.8.9 s2 (A4): the checkpoint intervals the probe's measure may start a worker with, for that worker only (a launch
  *  without one, an auto-restart included, uses the configured setting). 512 is today's default. */
 export const MEASURE_CHECKPOINT_INTERVALS = Object.freeze([512, 256, 128]);
+/** v6.8.8.9 s5 (0.1b): what must stay available beside a local model for LocAI Voice and LocAI Senses to stay up (GB). */
+export const STAY_UP_FLOOR_GB = Number.isFinite(LOCAL_MODELS.stayUpFloorGb) ? LOCAL_MODELS.stayUpFloorGb : 2;
+const GIB_IN_GB = 1.073741824;
+const round1 = (x) => Math.round(x * 10) / 10;
+/** 0.1b: does a profile fit, from a memory reading (available MB). Pure. `loweredGiB` is the prefix cache given up. */
+export function roomVerdict(profile, availableMb, { floorGb = STAY_UP_FLOOR_GB, loweredGiB = 0 } = {}) {
+  const needGb = Number.isFinite(profile?.memoryGb) ? profile.memoryGb - loweredGiB * GIB_IN_GB : null;
+  if (needGb == null || !Number.isFinite(availableMb) || availableMb < 0) return { known: false, fits: true, needGb, floorGb };
+  const availableGb = availableMb / 1024, leftGb = availableGb - needGb;
+  return { known: true, fits: leftGb >= floorGb, needGb: round1(needGb), availableGb: round1(availableGb), leftGb: round1(leftGb), floorGb, shortGb: round1(Math.max(0, floorGb - leftGb)) };
+}
+/** 0.2: a line of the worker's own output, kept for the Diagnostics card: bounded, the home folder written as ~. */
+export const workerLine = (line, home = process.env.HOME ?? '') => { let t = String(line).replace(/\s+$/, '').slice(0, 300); if (home) t = t.split(home).join('~'); return t; };
 export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), loadTimeoutMs = 120_000, cancelGraceMs = 2000,
-  prefillGraceMs = 4000, drainWaitMs = 3000, autoRestart = true, autoRestartDelayMs = 1500 }) {
+  prefillGraceMs = 4000, drainWaitMs = 3000, autoRestart = true, autoRestartDelayMs = 1500, memoryNow = null, freeIdle = null }) {
+  /* v6.8.8.9 s5 (0.1b). Cause (12-17: Gemma's MLX peak 6.41 GB on a Mac with 2.7 GB available beside Qwen; LocAI Voice died
+     11 s into her first reply): nothing checked room before a load. Before a launch the service reads available memory
+     (`memoryNow`, the launcher's reading; none in tests or with a stand-in worker); when the profile's need would leave less
+     than STAY_UP_FLOOR_GB it first frees what is LocAI's own (`freeIdle`: an idle document worker; the other local worker
+     was stopped on the switch), then lowers her prefix cache's ceiling for this start; if that is still short she is not
+     started and the refusal carries the numbers and what would make room. */
+  let room = { memoryNow, freeIdle };
+  /* 0.2: the last failed start per profile (code, message, step, seconds in, and the worker's last 20 lines), kept until that
+     profile is next ready. Cause: lastError was cleared at the next stop, and the worker's own output was dropped. */
+  const failedStarts = new Map();
+  let workerLines = [];
   /* v6.8.8.9 s4 (Gate G2). Cause: the service started the profile an environment value named, else the default, so his
      choice in the app could not pick a model. A launch now names the profile (his Deep brain setting); a launch for another
      profile stops the running worker first, so one local model is loaded at a time. LOCAI_LOCAL_MODEL is the profile used
@@ -177,6 +201,36 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     return { ready: true, fixture: check.fixture === true || s.health?.identity?.fixture === true };
   }
 
+  let lastRoom = null;
+  function noteFailedStart({ code, step, message, secondsIn, room: r, fromWorker = false }) {
+    const at = now();
+    failedStarts.set(profileKey, { profile: profileKey, label: profile?.label ?? profileKey, code, step, message: String(message ?? '').slice(0, 300),
+      secondsIn: Number.isFinite(secondsIn) ? secondsIn : launchedAt != null && step !== 'check' && step !== 'room' ? round1((at - launchedAt) / 1000) : 0, at, lines: workerLines.slice(-20), ...(r ? { room: r } : {}), ...(fromWorker ? { fromWorker: true } : {}) });
+  }
+  /** 0.1b: room for a profile now, freeing LocAI's own first. Never throws; an unread memory is "not known" (she starts). */
+  async function roomFor(p) {
+    const read = async () => { try { return room.memoryNow ? await room.memoryNow() : null; } catch { return null; } };
+    let m = await read();
+    let v = roomVerdict(p, m?.availableMb ?? -1);
+    const freed = [];
+    const said = (x) => ({ ...x, freed, pressure: m?.pressure ?? 'unknown' });
+    if (!v.known || v.fits) return said(v);
+    const f = room.freeIdle ? await Promise.resolve().then(() => room.freeIdle()).catch(() => []) : [];
+    if (Array.isArray(f) && f.length) { freed.push(...f); m = await read() ?? m; v = roomVerdict(p, m?.availableMb ?? -1); if (v.fits) return { ...said(v), line: roomLine(p, v, freed, true) }; }
+    const lowered = Math.max(0, (p.prefixCacheMaxGiB ?? 1) - (p.prefixCacheTightGiB ?? 0.5));
+    if (lowered > 0) {
+      const w = roomVerdict(p, m?.availableMb ?? -1, { loweredGiB: lowered });
+      if (w.fits) { freed.push('prefix-cache'); return { ...said(w), prefixCacheGiB: p.prefixCacheTightGiB ?? 0.5, line: roomLine(p, w, freed, true) }; }
+      v = w;
+    }
+    return { ...said(v), fits: false, line: roomLine(p, v, freed, false) };
+  }
+  const FREED_WORDS = { 'document-worker': 'closed its idle document reader', 'prefix-cache': 'kept less of her conversation ready' };
+  function roomLine(p, v, freed, started) {
+    const did = freed.map(k => FREED_WORDS[k] ?? k).join(' and ');
+    if (started) return `${p.label} needs ${v.needGb} GB and ${v.availableGb} GB is free, so LocAI ${did || 'made room'} to keep ${v.floorGb} GB for her voice.`;
+    return `${p.label} was not started: she needs ${v.needGb} GB, ${v.availableGb} GB is free, and her voice needs ${v.floorGb} GB beside her${did ? ` (LocAI already ${did})` : ''}. Quitting an app you are not using to free ${v.shortGb} GB would make room.`;
+  }
   const workerCall = async (path, body, signal, timeoutMs = 4000) => {
     if (!child || !port) throw new Error('Qwen worker is not listening.');
     return fetchImpl(`http://127.0.0.1:${port}${path}`, {
@@ -191,7 +245,8 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       if (health?.protocol !== QWEN_PROTOCOL) health = null;
     }
     if (health?.state === 'ready' || health?.state === 'failed') { clearTimeout(readinessTimer); readinessTimer = null; }
-    if (health?.state === 'ready' && readyObservedAt === null) readyObservedAt = now();
+    if (health?.state === 'ready' && readyObservedAt === null) { readyObservedAt = now(); failedStarts.delete(profileKey); }
+    if (health?.state === 'failed' && health.error && !failedStarts.get(profileKey)?.fromWorker) noteFailedStart({ code: String(health.error.code ?? 'runtime-unavailable').slice(0, 40), step: ['load', 'self-check', 'probes'].includes(health.error.step) ? health.error.step : 'load', message: String(health.error.message ?? '').slice(0, 300), secondsIn: Number.isFinite(health.error.secondsIn) ? health.error.secondsIn : undefined, fromWorker: true });
     if (activeRequest && cancelledRequests.has(activeRequest) && health && health.activeRequestId !== activeRequest) {
       cancelledRequests.delete(activeRequest); activeRequest = null;
     }
@@ -202,6 +257,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       port, launchedAt, readyObservedAt, coldStartMs: readyObservedAt !== null ? readyObservedAt - launchedAt : null, health,
       lastError: health?.error ?? lastError, cancels: cancels.slice(-12),
       restarts: restarts.slice(-10), restarting: restartPending ? { ...restartPending } : null, primeStats: { ...primeStats },
+      failedStarts: Object.fromEntries(failedStarts), lastRoom, workerLines: workerLines.slice(-20), stayUpFloorGb: STAY_UP_FLOOR_GB,
       vision: { check: health?.visionCheck ?? null, limits: health?.image ?? null,
         pending: slot ? { source: slot.source, expiresAt: slot.expiresAt, width: slot.meta.width ?? null, height: slot.meta.height ?? null, confirmed: slot.confirmed } : null, lastDiscard } };
   }
@@ -215,8 +271,16 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       return { code: 422, body: { error: 'LOCAI_QWEN_PORT must be 0 (automatic) or an unprivileged port.' } };
     if (!profile)
       return { code: 422, body: { error: `No local model profile named "${profileKey}" in scripts/local-models.json; nothing was started.` } };
-    if (!existsSync(python) || !existsSync(join(modelPath, 'config.json')))
-      return { code: 424, body: { error: 'The configured Qwen interpreter/model is missing. Set LOCAI_QWEN_PYTHON and LOCAI_QWEN_MODEL_PATH; nothing was installed or downloaded.' } };
+    if (!existsSync(python) || !existsSync(join(modelPath, 'config.json'))) {
+      noteFailedStart({ code: 'missing', step: 'check', message: `${profile.label}'s ${!existsSync(python) ? 'Python' : 'model folder'} is not on this Mac; nothing was installed or downloaded.` });
+      return { code: 424, body: { error: 'The configured Qwen interpreter/model is missing. Set LOCAI_QWEN_PYTHON and LOCAI_QWEN_MODEL_PATH; nothing was installed or downloaded.', code: 'missing' } };
+    }
+    const fit = await roomFor(profile);
+    if (!fit.fits) {
+      noteFailedStart({ code: 'no-room', step: 'room', message: fit.line, room: fit });
+      return { code: 507, body: { error: fit.line, code: 'no-room', room: fit } };
+    }
+    lastRoom = fit;
     if (configuredPort && await portAnswers(configuredPort))
       return { code: 409, body: { error: 'The configured port is occupied. The unrelated process was left alone; use port 0 for automatic selection.' } };
     token = randomBytes(24).toString('hex'); port = null; lastError = null; launchedAt = now(); primeStats.workerStarts++; readyObservedAt = null;
@@ -224,14 +288,16 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       child = spawnImpl(python, [join(selfRoot, 'scripts/locai-qwen-worker.py')], { cwd: selfRoot, stdio: ['ignore', 'pipe', 'pipe'], detached: false,
         env: { PATH: process.env.PATH, HOME: process.env.HOME, LOCAI_WORKER_TOKEN: token, LOCAI_WORKER_PORT: String(configuredPort), LOCAI_QWEN_MODEL_PATH: modelPath, LOCAI_LOCAL_MODEL: profile.key,
           HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1', HF_HUB_DISABLE_TELEMETRY: '1', PYTHONUNBUFFERED: '1', ...cacheEnv,
-          ...(interval ? { LOCAI_QWEN_APC_CHECKPOINT_INTERVAL: String(interval) } : {}) } });
+          ...(interval ? { LOCAI_QWEN_APC_CHECKPOINT_INTERVAL: String(interval) } : {}), ...(fit.prefixCacheGiB ? { LOCAI_PREFIX_CACHE_MAX_GIB: String(fit.prefixCacheGiB) } : {}) } });
       measureInterval = interval;
-    } catch { child = null; return { code: 500, body: { error: 'Qwen interpreter could not be started.' } }; }
+    } catch { child = null; noteFailedStart({ code: 'spawn', step: 'start', message: `${profile.label}'s Python could not be started.` }); return { code: 500, body: { error: 'Qwen interpreter could not be started.' } }; }
+    workerLines = [];
     const mine = child;
     mine.on('error', (e) => { if (child === mine) { child = null; port = null; lastError = { code: 'spawn', message: `Qwen process failed (${e.code ?? 'error'}).` }; } });
     mine.stdout?.on('error', () => {}); mine.stderr?.on('error', () => {});
-    // Library warnings can include local paths/content: keep no stdout/stderr tail in receipts.
-    mine.stderr?.resume();
+    // Library warnings can include local paths: kept here (0.2) as the last 20 lines, the home folder as ~, never in receipts.
+    // The worker prints no prompt text (its only print is the protocol line); this is the runtime's own output.
+    createInterface({ input: mine.stderr }).on('line', (l) => { if (child !== mine) return; workerLines.push(workerLine(l)); if (workerLines.length > 20) workerLines.shift(); });
     const lines = createInterface({ input: mine.stdout });
     lines.on('line', line => {
       if (child !== mine || line.length > 2048) return;
@@ -245,16 +311,17 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       const wasReady = readyObservedAt !== null;
       if (code !== 0 && signal !== 'SIGTERM') {
         lastError = { code: 'crash', message: `Qwen process exited (${signal ?? code}). No fallback occurred.` };
+        if (!wasReady) noteFailedStart({ code: signal === 'SIGKILL' ? 'killed' : 'exited', step: 'load', message: signal === 'SIGKILL' ? `${profile?.label ?? 'The local model'} was stopped by macOS while loading (signal 9).` : `${profile?.label ?? 'The local model'} stopped while loading (code ${code ?? signal}).` });
         // v6.8.6.3 Gate A: a worker that had been ready restarts by itself (bounded); the message says which.
         if (wasReady && !stopping && scheduleRestart('crash')) lastError.message += ' LocAI is restarting it.';
         else lastError.message += ' Restart it explicitly.';
       }
       for (const ctl of streams) ctl.abort();
     });
-    readinessTimer = setTimeout(() => { if (child === mine) { lastError = { code: 'readiness-timeout', message: 'Qwen did not establish readiness within the loading deadline.' }; void stop('readiness-timeout', true); } }, loadTimeoutMs);
+    readinessTimer = setTimeout(() => { if (child === mine) { lastError = { code: 'readiness-timeout', message: 'Qwen did not establish readiness within the loading deadline.' }; noteFailedStart({ code: 'readiness-timeout', step: 'load', message: `${profile.label} did not finish loading within ${Math.round(loadTimeoutMs / 1000)} s.` }); void stop('readiness-timeout', true); } }, loadTimeoutMs);
     readinessTimer.unref?.();
     void pinAtReady(mine);   // A1
-    return { code: 202, body: { ok: true, starting: true } };
+    return { code: 202, body: { ok: true, starting: true, ...(fit.line ? { roomLine: fit.line, room: fit } : {}) } };
   }
   function launch(interval = null) {
     cancelRestart();   // an explicit (or the scheduled) launch replaces any pending auto-restart
@@ -358,7 +425,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       json(200, { ok: true, discarded: ref ? discardImage('owner-discarded') : false }); return true;
     }
     if (url.pathname === '/tai/local/vision-check') {
-      if (!child || !port) { json(503, { error: 'Qwen is not ready; start it first.' }); return true; }
+      if (!child || !port) { json(503, { error: `${profile?.label ?? 'The local model'} is not ready; start it first.` }); return true; }
       if (activeRequest) { json(409, { error: 'Qwen is answering; try the check when it is idle.' }); return true; }
       try { const r = await workerCall('/vision-check', {}, undefined, 180_000); json(r.status, await r.json().catch(() => ({ error: 'The vision check returned no result.' }))); }
       catch { json(503, { error: 'The vision check did not finish; nothing fell back to a provider.' }); }
@@ -369,7 +436,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       // with TAI's reply) into Qwen's prefix cache while idle. Never while a reply is being written; a reply that arrives
       // during a prime stops it in the worker (the turn wins). Answers numbers only: no text is generated for anyone.
       const asked = Array.isArray(body?.messages) ? body.messages : [];
-      if (!child || !port) { notePrime(asked, 503, { code: 'not-ready' }); json(503, { ok: false, error: 'Qwen is not ready; nothing was primed.', code: restartPending ? 'restarting' : 'not-ready' }); return true; }
+      if (!child || !port) { notePrime(asked, 503, { code: 'not-ready' }); json(503, { ok: false, error: `${profile?.label ?? 'The local model'} is not ready; nothing was primed.`, code: restartPending ? 'restarting' : 'not-ready' }); return true; }
       if (activeRequest) { notePrime(asked, 409, { code: 'busy-generating' }); json(409, { ok: false, error: 'Qwen is answering; nothing was primed.', code: 'busy-generating' }); return true; }
       if (primePending) { notePrime(asked, 409, { code: 'prime-busy' }); json(409, { ok: false, error: 'A prime is already running.', code: 'prime-busy' }); return true; }
       const messages = body?.messages;
@@ -390,7 +457,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       return true;
     }
     if (url.pathname !== '/tai/local/generate') { json(404, { error: 'Unknown local intelligence route.' }); return true; }
-    if (!res || !child || !port) { json(503, { error: restartPending ? 'Qwen is restarting; try again in a moment.' : 'Qwen is not ready; explicitly start the local session.', code: restartPending ? 'restarting' : 'not-ready' }); return true; }
+    if (!res || !child || !port) { json(503, { error: restartPending ? `${profile?.label ?? 'The local model'} is restarting; try again in a moment.` : `${profile?.label ?? 'The local model'} is not ready; explicitly start the local session.`, code: restartPending ? 'restarting' : 'not-ready' }); return true; }
     // v6.8.6.3 Gate A (§3.1): one in-flight generation; a new request from the same conversation supersedes the old one
     // cleanly. It names the request it replaces (`supersedes`): if that one is still running it is cancelled once (cause
     // "superseded"), and a cancelled request is waited for (bounded) instead of refusing the new one as busy. Anything
@@ -399,7 +466,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     if (activeRequest && cancelledRequests.has(activeRequest)) {
       const until = now() + drainWaitMs;
       while (activeRequest && cancelledRequests.has(activeRequest) && now() < until && child) { await new Promise(r => setTimeout(r, 50)); await status(); }
-      if (!child || !port) { json(503, { error: 'Qwen is restarting; try again in a moment.', code: restartPending ? 'restarting' : 'not-ready' }); return true; }
+      if (!child || !port) { json(503, { error: `${profile?.label ?? 'The local model'} is restarting; try again in a moment.`, code: restartPending ? 'restarting' : 'not-ready' }); return true; }
     }
     if (activeRequest) { json(409, { error: 'One Qwen request at a time; no unbounded queue.', code: 'busy', draining: cancelledRequests.has(activeRequest) }); return true; }
     if (typeof body?.requestId !== 'string' || !/^[a-zA-Z0-9_:-]{1,100}$/.test(body.requestId)) { json(422, { error: 'A bounded request identity is required.' }); return true; }
@@ -499,7 +566,14 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     }
     return true;
   }
-  return { handle, status, launch, stop, cancel, /** v6.8.8.9 s2 (F2) */ setUseSink: (f) => { useSink = typeof f === 'function' ? f : null; }, /** v6.8.6.3 Gate S round 3: a chat generation is in flight (TTS receipts note it). */ busy: () => activeRequest != null, restarts: () => restarts.slice(), vision: { holdImage, discard: (reason = 'discarded') => discardImage(reason), ready: visionReady, /** v6.8.8.2 B6: the private cloud takes a confirmed picture from the same single-use slot */ take: takeImage }, shutdown() {
+  /** v6.8.8.9 s5 (0.4): load a named profile (the check-up's local subject), stopping another first. */
+  async function useProfile(key) {
+    if (!LOCAL_MODELS.profiles.some(p => p.key === key)) return { code: 422, body: { error: 'No local model profile by that key.', code: 'profile-unknown' } };
+    if (key !== profileKey) { await stop('switch-model'); select(key); }
+    return launch();
+  }
+  return { handle, status, launch, stop, cancel, useProfile, /** 0.4: the installed profiles */ installed: () => installedProfiles().filter(p => p.pythonExists && p.modelExists).map(p => ({ key: p.key, label: p.label })),
+    /** v6.8.8.9 s5 (0.1b): the launcher's memory reading and what it may free */ useRoom: (r) => { room = { ...room, ...r }; }, /** v6.8.8.9 s2 (F2) */ setUseSink: (f) => { useSink = typeof f === 'function' ? f : null; }, /** v6.8.6.3 Gate S round 3: a chat generation is in flight (TTS receipts note it). */ busy: () => activeRequest != null, restarts: () => restarts.slice(), vision: { holdImage, discard: (reason = 'discarded') => discardImage(reason), ready: visionReady, /** v6.8.8.2 B6: the private cloud takes a confirmed picture from the same single-use slot */ take: takeImage }, shutdown() {
     cancelRestart();
     clearTimeout(readinessTimer);
     discardImage('launcher-closed');

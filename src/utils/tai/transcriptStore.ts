@@ -70,7 +70,7 @@ export function taiTranscriptRecord(s:TaiSessionV1,at=Date.now(),evidence?:TaiSe
   return structuredClone({version:1,retainedAt:at,rawAudioPersisted:false,restrictionsKept:true,session:{version:s.version,sessionId:s.sessionId,mode:s.mode,voice:s.voice,state:s.state,epoch:s.epoch,
     startedAt:s.startedAt,endedAt:s.endedAt,...(s.replay?{replay:true as const}:{}),inputFormat:s.inputFormat,outputFormat:s.outputFormat,turns,activeResponseId:s.activeResponseId,
     captureActive:s.captureActive,playbackResponseId:s.playbackResponseId,model:s.model,behaviorHash:s.behaviorHash,...(s.interruptionPolicy?{interruptionPolicy:s.interruptionPolicy}:{}),privacy:{...s.privacy,rawAudioPersisted:false},spend:conversationSpendBlock(s.sessionId,s.spend),
-    error:s.error,billing:s.billing,providerUsage:s.providerUsage,economicRequestId:s.economicRequestId},...(evidence?{evidence:projectEvidence(evidence)}:{})});
+    error:s.error,...(s.voiceLost?{voiceLost:s.voiceLost}:{}),billing:s.billing,providerUsage:s.providerUsage,economicRequestId:s.economicRequestId},...(evidence?{evidence:projectEvidence(evidence)}:{})});
 }
 export async function taiHistoryIndex():Promise<TaiHistoryIndex>{return decode(await idbGetStrict(INDEX));}
 export async function saveTaiTranscript(s:TaiSessionV1,at=Date.now(),evidence?:TaiSessionEvidenceV1) {

@@ -3,6 +3,7 @@
 // check-ups saved on this Mac. Side column: what LocAI itself is running, Apple Intelligence, the native apps and Senses.
 // Live values refresh once a second ONLY while this tab is visible: the timer is cleared the moment it is hidden or
 // unmounted. Everything else is read once when the tab becomes visible. Nothing here starts work without Ty's click.
+import { seatedName, localNameOfKey, localModelOf } from '../../utils/tai/localModels';   // v6.8.8.9 s5 (0.3)
 import { FeelsFastCard } from './FeelsFast';
 import { SleepHealth } from '../SleepHealth';
 import { useWhatsRunning } from './WhatsRunning';
@@ -44,7 +45,7 @@ export function receiptWords(r: Pick<ProbeReceiptRow, 'pass' | 'fail' | 'notRun'
 
 // ── small helpers ──
 const gb = (bytes: number | null | undefined) => (bytes == null ? null : bytes < 5e7 ? 'under 0.1 GB' : `${(bytes / 1e9).toFixed(1)} GB`);
-const PROCESSES: ReadonlyArray<readonly [keyof NonNullable<HardwareSample['processes']>, string]> = [['qwen', 'Qwen'], ['voice', 'LocAI Voice'], ['senses', 'LocAI Senses'], ['browser', 'LocAI Browser']];
+const PROCESSES: ReadonlyArray<readonly [keyof NonNullable<HardwareSample['processes']>, string]> = [['qwen', `${seatedName()} (local model)`], ['voice', 'LocAI Voice'], ['senses', 'LocAI Senses'], ['browser', 'LocAI Browser']];
 const fixed = (n: number) => String(Math.round(n * 10) / 10);
 const sum = (xs: number[], unit: string, noun: string) => {
   if (!xs.length) return `No ${noun} in this period.`;
@@ -173,6 +174,9 @@ export function InsightsHealth({ summary, error, model, range, visible, context 
   const mac = macNowView(sample, recentStalls(), flags);
   const shown: ModelKey[] = focus === 'both' ? ['apple', 'qwen'] : [focus];
   const speeds = useMemo(() => (summary ? Object.fromEntries((['apple', 'qwen'] as const).map(m => [m, speedView(summary, m, flags)])) as Record<ModelKey, ReturnType<typeof speedView>> : null), [summary, flags]);
+  /* v6.8.8.9 s5 (0.4): the local seat's speed is one series per local model, each in its tint (an older launcher: the deep
+     seat as a whole). */
+  const localSeries = useMemo(() => (summary?.localModels ? Object.entries(summary.localModels).filter(([, a]) => a.turns > 0 || a.firstWordsMs.length > 0).map(([key, a]) => ({ key, name: localNameOfKey(key), tint: localModelOf(key)?.tint ?? 'qwen', agg: a, speed: speedView({ ...summary, models: { ...summary.models, qwen: a } }, 'qwen', flags) })) : null), [summary, flags]);
   const [openedSenses, setOpenedSenses] = useState(false);
 
   if (error) return <Gap>{error}</Gap>;
@@ -207,19 +211,18 @@ export function InsightsHealth({ summary, error, model, range, visible, context 
 
       <Surface data-ins-health-speed>
         <SurfaceHead title="Speed, per model" help="From your own turns in this period" />
-        {shown.map(m => {
-          const sv = speeds[m], mm = summary.models[m];
+        {shown.flatMap(m => m === 'qwen' && localSeries?.length ? localSeries.map(l => ({ m, key: l.key, name: l.name, tint: l.tint, sv: l.speed, mm: l.agg })) : [{ m, key: m as string, name: MODEL_NAMES[m], tint: m as string, sv: speeds[m], mm: summary.models[m] }]).map(({ m, key, name, tint, sv, mm }) => {
           const words = mm.wordsPerSecond.filter(p => p.at >= summary.since).sort((a, b) => a.at - b.at).map(p => p.value);
           return (
-            <div key={m} className="ins-health-model" data-ins-health-model={m}>
-              <h4 className="ins-health-model-name">{MODEL_NAMES[m]}</h4>
+            <div key={key} className="ins-health-model" data-ins-health-model={m} data-ins-health-local={m === 'qwen' ? key : undefined} data-tint={tint}>
+              <h4 className="ins-health-model-name">{name}</h4>
               <div className="ins-health-speed-row">
                 <VerdictLine label="Time to first words" v={sv.firstWords} />
-                <Trend label={`${MODEL_NAMES[m]} time to first words`} points={sv.trend} summary={sum(sv.trend, 's', 'turns')} data-ins-trend="first-words" />
+                <Trend label={`${name} time to first words`} points={sv.trend} summary={sum(sv.trend, 's', 'turns')} data-ins-trend="first-words" />
               </div>
               <div className="ins-health-speed-row">
                 <VerdictLine label="Writing speed" v={sv.writingSpeed} />
-                <Trend label={`${MODEL_NAMES[m]} writing speed`} points={words} summary={sum(words, 'words/s', 'turns')} data-ins-trend="writing-speed" />
+                <Trend label={`${name} writing speed`} points={words} summary={sum(words, 'words/s', 'turns')} data-ins-trend="writing-speed" />
               </div>
               <div className="ins-health-speed-row" data-ins-whole-turn>
                 <div className="ins-line">
@@ -227,7 +230,7 @@ export function InsightsHealth({ summary, error, model, range, visible, context 
                   <p className="ins-line-meaning">How long a whole answer takes, from your question to the last word. There is no good or poor line for it yet, so read it against its own trend.</p>
                   <p className="ins-line-value">{sv.wholeTurn.seconds == null ? 'Not measured' : `Typically ${fixed(sv.wholeTurn.seconds)} s`}</p>
                 </div>
-                <Trend label={`${MODEL_NAMES[m]} whole-turn time`} points={sv.wholeTurn.trend} summary={sum(sv.wholeTurn.trend, 's', 'turns')} data-ins-trend="whole-turn" />
+                <Trend label={`${name} whole-turn time`} points={sv.wholeTurn.trend} summary={sum(sv.wholeTurn.trend, 's', 'turns')} data-ins-trend="whole-turn" />
               </div>
               <p className="ins-fine">{mm.turns} turn{mm.turns === 1 ? '' : 's'} in this period · last used {ago(mm.lastUsed)}</p>
             </div>

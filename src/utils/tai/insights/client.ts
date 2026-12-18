@@ -35,6 +35,8 @@ export interface SkillHistory { skillId: string; subject: string; runs: SkillRun
 export interface InsightsSummary {
   generatedAt: number; range: InsightsRange; since: number; turns: number;
   models: Record<ModelKey, ModelAggregate>;
+  /** v6.8.8.9 s5 (0.4): the local seat per local model (profile key); absent from an older launcher */
+  localModels?: Record<string, ModelAggregate>;
   routing: { apple: number; appleAssisted: number; qwen: number; web: number; cloud: number; none: number; /** v6.8.8.2 Gate B: of the deep turns, those the private cloud answered (absent before) */ deepPcc?: number; /** v6.8.8.2 B7: of the deep turns, those Apple on device answered as the private cloud's fallback */ deepApple?: number };
   /** Per kind of request (the router's intent) in the range: who answered, re-asks and Ty's ratings. */
   byIntent: Record<string, { n: number; apple: number; qwen: number; web: number; cloud: number; reasked: number; rated: number; ratingSum: number; interact: number }>;
@@ -70,7 +72,8 @@ export interface EvalsList { skills: EvalSkill[]; subjects: Record<string, strin
   /** v6.8.8.3 Gate A: what a check-up asks by default, and whether Qwen is loaded now (absent from an older launcher). */
   defaultSubjects?: string[]; qwenLoaded?: boolean;
   /** v6.8.8.9 s2 (G1): "On this Mac only": its subjects, its time (with Qwen too) and its line, said before he presses it. */
-  onThisMac?: { subjects: string[]; estimateMs: number; withQwenMs: number; pccCalls: number; line: string } }
+  onThisMac?: { subjects: string[]; estimateMs: number; withQwenMs: number; pccCalls: number; line: string };
+  /** v6.8.8.9 s5 (0.4): the installed local models, one check-up subject each */ localModels?: Array<{ key: string; label: string }> }
 export interface EvalsStatus { engine: 'swift' | 'fixture'; ready: boolean; firstRun: boolean; running: EvalProgress | null;
   /** v6.8.8.3 Gate A: the last check-up that failed, kept until Ty dismisses it (v6.8.8.8 s6, T4: read as Z1 reads a run). */
   failed?: EvalProgress | null;
@@ -126,14 +129,14 @@ async function pccTurnForEvals(): Promise<{ system: string; prefix: string; web?
     return t.system.trim() ? { system: t.system.slice(0, 64_000), prefix: t.prefix.slice(0, 8_000), ...(t.web ? { web: { note: t.web.note.slice(0, 8_000), owner: t.web.owner.slice(0, 200) } } : {}) } : undefined;
   } catch { return undefined; }
 }
-export const evalsRun = async (o: { skillIds?: string[]; subjects?: string[]; size: 'quick' | 'full'; /** v6.8.8.7 s3 (F3): Ty's "Run it anyway" */ override?: boolean }) => {
+export const evalsRun = async (o: { skillIds?: string[]; subjects?: string[]; size: 'quick' | 'full'; /** v6.8.8.7 s3 (F3): Ty's "Run it anyway" */ override?: boolean; /** v6.8.8.9 s5 (0.4): the local model the local subject runs on */ localModel?: string }) => {
   const appleLightInstructions = await appleLightForEvals();
   // v6.8.8.2 Gate C (C8b): every check-up runs Qwen (and the private cloud) under her real instructions, as her turns do;
   // before, the app's check-up gave Qwen the short stand-in and only the probe's runs gave the real ones (each result's
   // `instructions` says which).
   const qwenInstructions = o.subjects?.some(s => s === 'qwen' || s === 'pcc') ? await qwenInstructionsForEvals() : undefined;
   const pccTurn = o.subjects?.includes('pcc') ? await pccTurnForEvals() : undefined;
-  return post<EvalProgress>('/tai/evals/run', { skills: o.skillIds, subjects: o.subjects, size: o.size, ...(o.override ? { override: true } : {}), ...(appleLightInstructions ? { appleLightInstructions } : {}), ...(qwenInstructions ? { qwenInstructions } : {}), ...(pccTurn ? { pccTurn } : {}) });
+  return post<EvalProgress>('/tai/evals/run', { skills: o.skillIds, subjects: o.subjects, size: o.size, ...(o.override ? { override: true } : {}), ...(o.localModel && o.subjects?.includes('qwen') ? { localModel: o.localModel } : {}), ...(appleLightInstructions ? { appleLightInstructions } : {}), ...(qwenInstructions ? { qwenInstructions } : {}), ...(pccTurn ? { pccTurn } : {}) });
 };
 export const evalsProgress = (runId: string) => get<EvalProgress>(`/tai/evals/progress?runId=${encodeURIComponent(runId)}`);
 export const evalsDismiss = (runId: string) => post<{ dismissed: boolean }>('/tai/evals/dismiss', { runId });

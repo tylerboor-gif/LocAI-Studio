@@ -9,7 +9,8 @@ import { createPortal } from 'react-dom';
  * (transport, readiness, paid consent, voice) in the side rail. `TaiConversation` composes them stacked, as
  * before. Every consequential act is a host callback; nothing here navigates, sends, spends or opens a microphone.
  */
-import { useEffect, useLayoutEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { localStartLineOf, localStartRevision, seatedLocalModel, subscribeLocalStart } from '../../utils/tai/localModels';
 import { postureFor, transcriptLines, READINESS_COPY, type TaiReadiness, type TaiSessionMode, type TaiSessionV1, type TaiTurnRoute } from '../../utils/tai/sessionProtocol';
 import {taiRuntimeVisual} from './taiModel';
 import { useStickToBottom } from './stageLayout';
@@ -458,8 +459,10 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       {showSessionFacts && s.spend.kind==='gemini-live-tokens' && <p className="tai-fine" data-google-usage>{s.billing?.tier==='free' ? 'Free session' : 'Token billing'} · {s.providerUsage?.length??0} usage reports from Google · session total Unknown until reconciled{s.recovery?.canResume ? ' · resumable with a new approval' : ''}.</p>}
       {/* v6.8.8 Gate A2 (A2-5): a start that could not start says why where Ty pressed, even when another transport is picked now. */}
       {s.error && (showSessionFacts || !live) && <p role="alert" className="tai-error">{s.error.reason}{s.error.hint ? ` — ${s.error.hint}` : ''}</p>}
+      {(live || s.error) && <LocalStartLine since={s.startedAt} />}
+      {s.voiceLost && <p role="status" className="tai-fine" data-tai-voice-lost={s.voiceLost.restart} data-tai-voice-exit={s.voiceLost.exit?.cause ?? 'unknown'}>{s.voiceLost.line}</p>}
       {s.ended && !s.error && !live && <p role="status" className="tai-fine" data-tai-session-ended={s.ended.why}>{s.ended.line}</p>}
-      {showSessionFacts && (s.mode === 'qwen-local' || s.mode === 'qwen-text') && <p className="tai-fine" data-tai-intelligence>Intelligence: Qwen3.5-4B on this Mac · speech: {s.mode==='qwen-text'?'off · no microphone':'Apple'} · read-only retrieval requires approval; recommendations never dispatch.</p>}
+      {showSessionFacts && (s.mode === 'qwen-local' || s.mode === 'qwen-text') && <p className="tai-fine" data-tai-intelligence>Intelligence: {seatedLocalModel().label} on this Mac · speech: {s.mode==='qwen-text'?'off · no microphone':'Apple'} · read-only retrieval requires approval; recommendations never dispatch.</p>}
     </div>
   );
   const diagnosticsPill = hasDiagnostics ? <>
@@ -570,4 +573,13 @@ function SourceDetail({ source: s }: { source: TaiWebSourceView }) {
     {s.passages.length ? s.passages.map((p, i) => <blockquote key={i}>{p}</blockquote>) : <p>TIA summarized the whole page.</p>}
     {href && <a className="ui-button ui-button--secondary ui-button--sm" href={href} target="_blank" rel="noopener noreferrer">Open</a>}
   </div>;
+}
+
+/** v6.8.8.9 s5 (0.1b): the conversation's first line when her start needed room (the numbers and what LocAI freed); a
+ *  failed start is the session's own error line. Shown for this conversation only. */
+function LocalStartLine({ since }: { since: number }) {
+  useSyncExternalStore(subscribeLocalStart, localStartRevision, localStartRevision);
+  const l = localStartLineOf(seatedLocalModel().key);
+  if (!l || l.failed || l.at < since - 5000) return null;
+  return <p role="status" className="tai-fine" data-tai-local-room>{l.line}</p>;
 }

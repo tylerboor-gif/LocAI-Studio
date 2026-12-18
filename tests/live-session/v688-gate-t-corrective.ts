@@ -72,7 +72,7 @@ proves({ claim: ['v688.t2.source_labels_are_not_spoken'], evidence: ['production
   assert.equal(speechText('Press W3 to walk, or see [Wiki].'), 'Press W3 to walk, or see [Wiki].', 'words that only look alike stay');
 });
 
-/* ── item 3: outside a conversation a line waits a bounded time for her voice; Apple only if it does not load ── */
+/* ── item 3: outside a conversation a line waits for her voice; if it does not load it is not spoken (no Apple voice) ── */
 type Posted = { path: string; body: Record<string, unknown> };
 function voiceBridge(o: { warm: 'ok' | 'fails' | 'never' }): { bridge: SpeechBridge; posted: Posted[] } {
   const posted: Posted[] = []; let emit: (e: Record<string, unknown>) => void = () => {};
@@ -88,7 +88,7 @@ function voiceBridge(o: { warm: 'ok' | 'fails' | 'never' }): { bridge: SpeechBri
   };
   return { bridge, posted };
 }
-await provesAsync({ claim: ['v688.t2.a_line_outside_a_conversation_waits_for_her_voice'], evidence: ['production-behavior'], id: 'v688.t2.her_voice_is_loaded_first_and_apple_speaks_only_if_it_does_not', sourceRef: 'triggers/sayAloud.ts warmFirst + warmOrAppleMs; TaiAppHost.tsx sayInHerVoice (HER_VOICE_WAIT_MS, the Today note); standing/live.ts speaksUpAboutJob' }, async () => {
+await provesAsync({ claim: ['v688.t2.a_line_outside_a_conversation_waits_for_her_voice'], evidence: ['production-behavior'], id: 'v688.t2.her_voice_is_loaded_first_and_a_line_is_not_spoken_if_it_does_not_load', sourceRef: 'triggers/sayAloud.ts warmFirst (no warmOrAppleMs: v6.8.8.9 s5 0.1e); TaiAppHost.tsx sayInHerVoice' }, async () => {
   resetTtsPrefsForTests();
   try {
     const voiceId = () => 'pocket:alba', speak = (p: Posted[]) => p.find(x => x.path === '/tai/speech/command' && String(x.body.cmd).startsWith('speak'))!;
@@ -98,24 +98,15 @@ await provesAsync({ claim: ['v688.t2.a_line_outside_a_conversation_waits_for_her
     assert.equal(ra.outcome, 'spoken'); assert.equal(ra.fallback, undefined);
     assert.ok(a.posted.findIndex(x => x.path === '/tai/pocket/warm') < a.posted.indexOf(speak(a.posted)), 'her voice is loaded before the line is asked for');
     assert.equal(speak(a.posted).body.cmd, 'speakGenerated'); assert.equal(speak(a.posted).body.voiceId, 'pocket:alba');
-    // It has not loaded within the wait: an Apple voice says it, and the result says why.
-    resetSayForTests(); const b = voiceBridge({ warm: 'never' }), t0 = Date.now();
-    const rb = await sayAloud('Note written.', { id: 'b', name: 'TIA' }, { bridge: b.bridge, voiceId, warmFirst: true, warmOrAppleMs: 60 });
-    assert.equal(rb.outcome, 'spoken'); assert.equal(rb.fallback, 'voice-still-loading'); assert.ok(Date.now() - t0 >= 55 && Date.now() - t0 < 2000, 'the wait is bounded');
-    assert.equal(speak(b.posted).body.cmd, 'speak'); assert.notEqual(speak(b.posted).body.voiceId, 'pocket:alba');
-    // It cannot load: the same, with its own reason.
+    // v6.8.8.9 s5 (0.1e): it cannot load: the line is not spoken, by no other voice either; the result says why.
     resetSayForTests(); const c = voiceBridge({ warm: 'fails' });
-    const rc = await sayAloud('Note written.', { id: 'c', name: 'TIA' }, { bridge: c.bridge, voiceId, warmFirst: true, warmOrAppleMs: 200 });
-    assert.equal(rc.outcome, 'spoken'); assert.equal(rc.fallback, 'voice-did-not-load'); assert.equal(speak(c.posted).body.cmd, 'speak');
-    // A voice audition is unchanged: no wait given, a voice that cannot load is not spoken by another.
-    resetSayForTests(); const d = voiceBridge({ warm: 'fails' });
-    const rd = await sayAloud('Hey.', { id: 'd', name: 'TIA' }, { bridge: d.bridge, voiceId, warmFirst: true });
-    assert.equal(rd.outcome, 'unavailable'); assert.equal(rd.voiceFailed, true); assert.equal(speak(d.posted), undefined);
+    const rc = await sayAloud('Note written.', { id: 'c', name: 'TIA' }, { bridge: c.bridge, voiceId, warmFirst: true });
+    assert.equal(rc.outcome, 'unavailable'); assert.equal(rc.voiceFailed, true); assert.equal(rc.fallback, undefined); assert.match(String(rc.detail), /no model/);
+    assert.equal(speak(c.posted), undefined, 'no speak command of any kind: no Apple voice');
   } finally { resetTtsPrefsForTests(); resetSayForTests(); }
-  // The host says every line outside a conversation this way, and Today's note names the reason.
+  // The host says every line outside a conversation this way, with no "warm or Apple" wait and no Apple stand-in.
   const host = readFileSync('src/components/TaiAppHost.tsx', 'utf8');
-  assert.match(host, /sayAloud\(text, o, \{ voiceId, warmFirst: true, warmOrAppleMs: HER_VOICE_WAIT_MS \}\)/);
-  assert.match(host, /'voice-still-loading': `TIA’s voice had not loaded after/);
+  assert.match(host, /sayAloud\(text, o, \{ voiceId, warmFirst: true \}\)/); assert.doesNotMatch(host, /warmOrAppleMs|HER_VOICE_WAIT_MS|voice-still-loading/);
 });
 
 /* ── item 5: the tool's name and "check" are not quoted to Apple ── */

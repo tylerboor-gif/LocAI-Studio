@@ -2,7 +2,7 @@
  *  v6.8.6.3 Stage 3 F0.1: also TAI's calendar review (one event from a conversation): the exact title, start and end,
  *  read-only; approving it lets the governed dispatcher create exactly that event (per-use grant bound to these fields). */
 import { useState, useSyncExternalStore } from 'react';
-import { AnchoredPopover, Field } from './ui';
+import { AnchoredPopover } from './ui';
 import { DOCUMENTS_FOLDER_REVIEW_TOOL } from '../utils/tai/documents/inPlay';
 import { getPendingApprovals, subscribeApprovals, settleApproval, type ApprovalRequest } from '../utils/toolApproval';
 import { SPOTLIGHT_TOOL_ID } from '../utils/tai/senses/spotlight';
@@ -67,9 +67,13 @@ function Approval({ request: r }: { request: ApprovalRequest }) {
       <strong>Let TIA write documents in this folder?</strong>
       <p className="tai-fine">{file ? `She makes a new copy of ${file} there ("… v2"), never over a file. ` : 'She makes new copies there ("… v2"), never over a file. '}This turns on “Your documents” in Abilities with this one folder; you can turn it off there.</p>
       {known ? <dl className="ncl-facts"><dt>Folder</dt><dd data-tai-documents-folder-path>{known}</dd></dl>
-        : <label>Folder<Field width="full" aria-label="Folder for documents" value={folder} onChange={e => setArgs(x => ({ ...x, folder: e.target.value }))} placeholder="/Users/you/Documents" data-tai-documents-folder-input/></label>}
+        /* v6.8.8.9 s5 (0.5): no typed path. "Choose a folder" opens the Mac's own folder chooser (the launcher's
+           /tai/docs/choose-folder); the chosen folder is shown before he approves. */
+        : <><dl className="ncl-facts"><dt>Folder</dt><dd data-tai-documents-folder-path={folder || undefined}>{folder || 'None chosen yet'}</dd></dl>
+          <button className="toolcard-btn" data-tai-documents-choose onClick={() => void chooseFolder('Choose the folder TIA may write documents in').then(c => { if (c.path) setArgs(x => ({ ...x, folder: c.path })); else if (c.error) setArgs(x => ({ ...x, chooseError: c.error })); })}>{folder ? 'Choose another folder' : 'Choose a folder'}</button>
+          {typeof args.chooseError === 'string' && <p className="tai-fine" role="status" data-tai-documents-choose-error>{args.chooseError}</p>}</>}
       <div className="toolcard-actions"><button className="toolcard-btn" onClick={() => settleApproval(r.id, { approved: false, args: r.args })} data-tai-documents-decline>Decline</button>
-        <button className="toolcard-btn primary" disabled={!folder.trim().startsWith('/')} onClick={() => settleApproval(r.id, { approved: true, args: known ? r.args : { ...r.args, folder: folder.trim() } })} data-tai-documents-approve>Approve this folder</button></div>
+        <button className="toolcard-btn primary" disabled={!known && !folder.trim().startsWith('/')} onClick={() => settleApproval(r.id, { approved: true, args: known ? r.args : { ...r.args, folder: folder.trim() } })} data-tai-documents-approve>Approve this folder</button></div>
     </article>;
   }
   // v6.8.8.6 B3: a reminder's review, in the calendar review's block (exact fields, read-only).
@@ -100,4 +104,16 @@ export function TaiRetrievalApprovals() {
   const pending = useSyncExternalStore(subscribeApprovals,getPendingApprovals).filter(r => r.provider === 'tai-local');
   if (!pending.length) return null;
   return <AnchoredPopover anchor={APPROVALS_ANCHOR} label="TIA approvals" data-tai-approvals-popover>{pending.map(r => <Approval key={r.id} request={r}/>)}</AnchoredPopover>;
+}
+
+/** v6.8.8.9 s5 (0.5): the Mac's own folder chooser, through the launcher (loopback). Its folder, that he cancelled, or why
+ *  it did not open. Never throws. */
+export async function chooseFolder(prompt: string, fetchImpl: typeof fetch = (...a) => fetch(...a)): Promise<{ path?: string; cancelled?: boolean; error?: string }> {
+  try {
+    const r = await fetchImpl('/launcher/tai/docs/choose-folder', { method: 'POST', headers: { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt }) });
+    const b = await r.json().catch(() => ({})) as { path?: unknown; cancelled?: unknown; error?: unknown };
+    if (r.ok && typeof b.path === 'string') return { path: b.path };
+    if (r.ok && b.cancelled === true) return { cancelled: true };
+    return { error: typeof b.error === 'string' ? b.error : 'The folder chooser did not open.' };
+  } catch { return { error: 'The LocAI launcher is not reachable, so the folder chooser did not open.' }; }
 }

@@ -20,7 +20,7 @@ import { DEEP_BRAIN_SENTENCE } from '../utils/tai/brains/deepBrainNames';
 import { CLOUD_OPTIONS, localOptions, lastDeepNow, loadDeepBrain, loadDeepBrainChoice, saveDeepBrain, subscribeDeepBrain, subscribeDeepNow, deepBrainRevision, type DeepBrainChoice } from '../utils/tai/brains/deepSeat';
 import { cloudProReadiness, CLOUD_PRO_RECIPE } from '../utils/tai/brains/cloudPro';
 import { localToolsLabel, localToolsLine, onQwenTools, qwenToolsOn, setQwenTools, readLocalSeatStatus } from '../utils/tai/brains/localSeat';
-import { localLabelOf, seatedLocalModel } from '../utils/tai/localModels';   // v6.8.8.9 s4 (G4)   // v6.8.8.9 s1 Gate C (C2)
+import { localLabelOf, seatedLocalModel, seatedName, LOCAL_MODEL_PROFILES, failedStartOf, localFailureLine, localStartLineOf, localStartRevision, subscribeLocalStart, type LocalFailedStart } from '../utils/tai/localModels';   // v6.8.8.9 s4 (G4); s1 Gate C (C2); s5 (0.2)
 import { subscribeCloudPrefs, cloudPrefsRevision } from '../utils/tai/cloudPrefs';
 import { TaiPaidCloudSettings } from './TaiPaidCloudSettings';
 import { subscribePaidChoice, paidChoiceRevision } from '../utils/tai/brains/paidChoice';
@@ -55,7 +55,7 @@ export function TaiModelSettings({ mode, live, startedWith }: { mode: TaiSession
     {/* v6.8.8.7 s4 (P1): the paid model's own settings first, under the list only while its card is selected. */}
     {card.id === 'paid-apple' && <TaiPaidCloudSettings />}
     {sections.map(section => <SectionControls key={section} section={section} values={values} live={live} startedWith={startedWith ?? null} onSet={(k, v) => set(section, k, v)} onRestore={() => { try { restoreSectionDefaults(section); setError(''); } catch (e) { setError(String(e)); } }} multiple={sections.length > 1} />)}
-    {sections.length < card.sections.length && <p className="tai-fine" data-tai-qwen-params-elsewhere>Qwen’s parameters show here when Deep brain is set to the model on this Mac; they apply whenever Qwen answers.</p>}
+    {sections.length < card.sections.length && <p className="tai-fine" data-tai-qwen-params-elsewhere>{`${seatedName()}’s parameters show here when Deep brain is set to the model on this Mac; they apply whenever ${seatedName()} answers.`}</p>}
     {!card.sections.length && <p className="tai-fine" data-tai-model-no-controls>No generation settings are adjustable for this model here.</p>}
     {card.facts.length > 0 && <dl className="taui-model-truth" aria-label="Other settings">{card.facts.map(f => <Fact key={f.label} f={f} />)}</dl>}
     {/* v6.8.6 Gate B: TAI's Shortcuts cloud lanes. Apple Cloud is an escalation inside the local modes; MacGPT is its own card. */}
@@ -114,7 +114,8 @@ function SectionControls({ section, values, live, startedWith, onSet, onRestore,
 /** v6.8.8.2 Gate B — who sits in the deep seat of Qwen + Apple. Read at each turn; no new session mode. */
 /* v6.8.8.2 after Gate B (Ty, 11-25): B9 makes this the one control for Apple's private cloud (the three-way Apple Cloud
    switch is retired); B7 makes Apple on device its fallback and Qwen on demand; B6 sends pictures to it when it takes them. */
-export const DEEP_BRAIN_HELP = "Private cloud: questions that need thought, and pictures you show her, go to Apple's Private Cloud Compute (through fm serve on this Mac), which may read your Mail, Calendar, Contacts, Reminders, Notes and what TIA sees. When it is at its limit or down, Abilities › Brains & Hub says who answers instead: Cloud Pro, Qwen, or she asks you. Qwen loads only when you pick him here, choose Qwen first, or ask for Qwen. Qwen: everything stays on this Mac. Zero egress keeps everything on this Mac either way.";
+/** v6.8.8.9 s5 (0.3): the model on this Mac by the seat's name (a function: it follows his choice). */
+export const deepBrainHelp = (n: string = seatedName()) => `Private cloud: questions that need thought, and pictures you show her, go to Apple's Private Cloud Compute (through fm serve on this Mac), which may read your Mail, Calendar, Contacts, Reminders, Notes and what TIA sees. When it is at its limit or down, Abilities › Brains & Hub says who answers instead: Cloud Pro, ${n}, or she asks you. ${n} loads when she holds the seat here, or when you ask for ${n}. ${n}: everything stays on this Mac. Zero egress keeps everything on this Mac either way.`;
 /* RESUME_AFTER_G2 G2b item 4 [T]: a segmented control (Private cloud · Qwen), not a caret menu, with its explanation under it.
    v6.8.8.8 s9 (Track 2, P2): Private cloud · Cloud Pro · Qwen. Cloud Pro's line says what it is and is not. When the "TAI Cloud
    Pro" shortcut is not on this Mac (read afresh when he chooses it), choosing it says how to add it and changes nothing. */
@@ -127,7 +128,12 @@ function DeepBrainSetting() {
      (the launcher's status lists them; until it is read, the one chosen). Each label is the profile's own, whole. */
   const [installed, setInstalled] = useState<readonly string[] | null>(null);
   const [features, setFeatures] = useState<LocalFeatures | null>(null);
-  useEffect(() => { let live = true; void readLocalSeatStatus().then(st => { if (!live) return; const list = st?.configured?.profiles; setInstalled(list ? list.filter(p => p.pythonExists && p.modelExists).map(p => p.key) : null); setFeatures(localFeaturesOf(st)); }); return () => { live = false; }; }, [value]);
+  /* v6.8.8.9 s5 (0.2, 0.1b): each local model's last failed start (the launcher's record, or this page's), under her choice
+     until she next starts; a start that needed room says the numbers there too. */
+  const [failed, setFailed] = useState<Record<string, string>>({});
+  useSyncExternalStore(subscribeLocalStart, localStartRevision, localStartRevision);
+  useEffect(() => { let live = true; void readLocalSeatStatus().then(st => { if (!live) return; const list = st?.configured?.profiles; setInstalled(list ? list.filter(p => p.pythonExists && p.modelExists).map(p => p.key) : null); setFeatures(localFeaturesOf(st));
+    setFailed(Object.fromEntries(LOCAL_MODEL_PROFILES.map(p => [p.key, failedStartOf(st, p.key)]).filter(([, f]) => f).map(([k, f]) => [k as string, localFailureLine(f as LocalFailedStart)]))); }); return () => { live = false; }; }, [value]);
   const choose = async (v: DeepBrainChoice) => {
     // Cloud Pro: his shortcuts are read afresh when he chooses it; not on this Mac, it says how to add it and saves nothing.
     if (v === 'cloud-pro') { const r = await cloudProReadiness({ fresh: true }).catch(() => null); if (r && !r.ready && r.why === 'not-set-up') { setRecipe(true); return; } }
@@ -142,9 +148,10 @@ function DeepBrainSetting() {
       <Segmented label="Deep brain: Apple's cloud" fill columns={CLOUD_OPTIONS.length} value={cloud ? value : ('' as DeepBrainChoice)} tabs={CLOUD_OPTIONS.map(o => ({ id: o.value, label: o.label }))} onChange={v => void choose(v)} /></div>
     {locals.length > 0 && <div className="taui-deep-row" data-tai-deep-row="local"><p className="field-label">On this Mac</p>
       <Segmented label="Deep brain: on this Mac" fill columns={locals.length} value={!cloud ? value : ('' as DeepBrainChoice)} tabs={locals.map(o => ({ id: o.value, label: o.label }))} onChange={v => void choose(v)} /></div>}
+    {locals.map(o => { const mine = localStartLineOf(o.value), line = mine?.line ?? failed[o.value]; return line ? <p key={o.value} className="tai-fine taui-control-note" role="status" data-tai-local-start={o.value} data-failed={mine ? mine.failed : true}>{line}</p> : null; })}
     {!cloud && <QwenToolsSwitch />}
     {missing && <p className="tai-fine taui-control-note" role="status" data-tai-local-missing>{missing}</p>}
-    <p className="tai-fine taui-control-note">{DEEP_BRAIN_HELP}</p>
+    <p className="tai-fine taui-control-note">{deepBrainHelp()}</p>
     {(value === 'cloud-pro' || recipe) && line && <p className="tai-fine taui-control-note" data-tai-cloud-pro-line>{line}</p>}
     {recipe && <p className="tai-fine taui-control-note" role="status" data-tai-cloud-pro-recipe>{`Cloud Pro isn't set up on this Mac, so nothing changed. ${CLOUD_PRO_RECIPE}`}</p>}
     <DeepNowLine />

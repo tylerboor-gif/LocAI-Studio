@@ -12,13 +12,14 @@
  *     (queue wait, model load, first audio against the deadline, generation, playback acknowledgement, Qwen chat at the
  *     same time), with Copy. Timings and labels only: no words, audio or paths.
  */
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { Fragment, useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { TaiSessionV1, TaiSpeechPlayback } from '../utils/tai/sessionProtocol';
 import { loadCloudPrefs, subscribeCloudPrefs, cloudPrefsRevision } from '../utils/tai/cloudPrefs';
 import { pendingSummary, subscribePendingActivity, pendingActivityRevision } from '../utils/tai/capabilities/pendingActivity';
 import { checkVoiceReadiness, voiceReadinessLabel, type VoiceReadiness } from '../utils/tai/voiceReadiness';
+import { LOCAL_MODEL_PROFILES, failedStartOf, localFailureLine, localLabelOf, type LocalFailedStart } from '../utils/tai/localModels';   // v6.8.8.9 s5 (0.2, 0.4)
 
-type QwenStatus = { state?: string; features?: Record<string, { enabled?: boolean; reason?: string; probeCachedTokens?: number }>; restarts?: Array<{ at: number; cause: string; outcome: string }>; cancels?: Array<{ at: number; cause: string; outcome: string; prefillWaitMs?: number }> };
+type QwenStatus = { /** v6.8.8.9 s5 (0.4) */ profile?: string; failed?: LocalFailedStart[]; lines?: string[]; state?: string; features?: Record<string, { enabled?: boolean; reason?: string; probeCachedTokens?: number }>; restarts?: Array<{ at: number; cause: string; outcome: string }>; cancels?: Array<{ at: number; cause: string; outcome: string; prefillWaitMs?: number }> };
 /** One voice-engine receipt (Kyutai Pocket TTS, scripts/locai-pocket-service.mjs synthesize + the speech path's facts). */
 export interface SynthesisReceipt { id: string; enqueuedAt: number; purpose: string; voice: string; chars: number; outcome: string; jobsAhead?: number; queueWaitMs?: number; loadMs?: number | null; ttfaMs?: number | null; firstChunkMs?: number;
   genMs?: number | null; rtf?: number | null; audioSec?: number | null; peakMemoryGb?: number | null; freeMemoryMb?: number; qwenChatActive?: boolean | null; qwenChatActiveAtStart?: boolean; deadlineMs?: number; dueAtMs?: number | null;
@@ -54,7 +55,8 @@ export function TaiReliabilityCard({ session, voiceId, voiceLabel }: { session: 
     try {
       const r = await fetch('/launcher/tai/local/status', { headers: { 'X-LocAI-Client': 'locai-app' } });
       const s = await r.json();
-      setQwen({ state: s.state, features: s.health?.features ?? {}, restarts: s.restarts ?? [], cancels: s.cancels ?? [] });
+      setQwen({ profile: s.configured?.profile, state: s.state, features: s.health?.features ?? {}, restarts: s.restarts ?? [], cancels: s.cancels ?? [],
+        failed: LOCAL_MODEL_PROFILES.map(p => failedStartOf(s, p.key)).filter((f): f is LocalFailedStart => !!f), lines: Array.isArray(s.workerLines) ? s.workerLines.slice(-20) : [] });
     } catch (e) { setError(`Qwen status unavailable: ${String((e as Error).message ?? e).slice(0, 120)}`); }
     try { const t = await (await fetch('/launcher/tai/pocket/status', { headers: { 'X-LocAI-Client': 'locai-app' } })).json(); setReceipts(Array.isArray(t.receipts) ? t.receipts.slice(0, 10) : []); }   // v6.8.6.6 Gate 5d: Pocket's receipts (Qwen3-TTS removed)
     catch { setReceipts(null); }
@@ -76,9 +78,13 @@ export function TaiReliabilityCard({ session, voiceId, voiceLabel }: { session: 
       <dt>Zero-egress</dt><dd data-tai-diag-zero-egress={cloud.zeroEgress ? 'on' : 'off'}>{cloud.zeroEgress ? 'On · nothing leaves this Mac' : 'Off'}</dd>
       <dt>Cloud settings</dt><dd data-tai-diag-cloud={cloud.unreadable ? 'unreadable' : 'ok'}>{cloud.unreadable ? `Unreadable · cloud lanes off (${cloud.unreadable})` : 'Read correctly'}</dd>
       <dt>TIA Activity</dt><dd data-tai-diag-unrecorded={pending.unrecorded}>{pending.unrecorded ? `${pending.unrecorded} ${pending.unrecorded === 1 ? 'action' : 'actions'} not recorded yet (kept on this Mac, retrying)` : 'Every action recorded'}{pending.storageError ? ` · ${pending.storageError}` : ''}</dd>
-      <dt>Qwen</dt><dd data-tai-diag-qwen={qwen?.state ?? 'unknown'}>{qwen?.state ?? 'Checking…'}{f.prefillAbort ? ` · prefill cancel ${f.prefillAbort.enabled ? 'on' : `off (${f.prefillAbort.reason ?? 'not probed'})`}` : ''}{f.prefixCache ? ` · prompt reuse ${f.prefixCache.enabled ? 'on' : `off (${f.prefixCache.reason ?? 'not probed'})`}` : ''}</dd>
-      <dt>Qwen restarts</dt><dd data-tai-diag-restarts={qwen?.restarts?.length ?? 0}>{qwen?.restarts?.length ? qwen.restarts.slice(-3).map(r => `${new Date(r.at).toLocaleTimeString()} ${r.cause} → ${r.outcome}`).join(' · ') : 'None'}</dd>
+      {/* v6.8.8.9 s5 (0.4): one row per local model; the one the launcher holds shows its state and features. 0.2: a model's
+          last failed start, with the step and the reason, until she next starts. */}
+      {LOCAL_MODEL_PROFILES.filter(p => p.key !== (qwen?.profile ?? LOCAL_MODEL_PROFILES[0].key)).map(p => { const fail = qwen?.failed?.find(x => x.profile === p.key); return <Fragment key={p.key}><dt>{p.label}</dt><dd data-tai-diag-local={p.key}>{fail ? localFailureLine(fail) : 'Not loaded'}</dd></Fragment>; })}
+      <dt>{localLabelOf(qwen?.profile) ?? LOCAL_MODEL_PROFILES[0].label}</dt><dd data-tai-diag-qwen={qwen?.state ?? 'unknown'} data-tai-diag-local={qwen?.profile ?? ''}>{qwen?.state ?? 'Checking…'}{(() => { const fail = qwen?.failed?.find(x => x.profile === qwen?.profile); return fail ? ` · ${localFailureLine(fail)}` : ''; })()}{f.prefillAbort ? ` · prefill cancel ${f.prefillAbort.enabled ? 'on' : `off (${f.prefillAbort.reason ?? 'not probed'})`}` : ''}{f.prefixCache ? ` · prompt reuse ${f.prefixCache.enabled ? 'on' : `off (${f.prefixCache.reason ?? 'not probed'})`}` : ''}</dd>
+      <dt>Local model restarts</dt><dd data-tai-diag-restarts={qwen?.restarts?.length ?? 0}>{qwen?.restarts?.length ? qwen.restarts.slice(-3).map(r => `${new Date(r.at).toLocaleTimeString()} ${r.cause} → ${r.outcome}`).join(' · ') : 'None'}</dd>
       <dt>Recent cancels</dt><dd>{qwen?.cancels?.length ? qwen.cancels.slice(-4).map(c => `${c.cause}: ${c.outcome}${c.prefillWaitMs != null ? ` (waited ${ms(c.prefillWaitMs)} for prefill)` : ''}`).join(' · ') : 'None'}</dd>
+      {!!qwen?.lines?.length && <><dt>Its last lines</dt><dd><details data-tai-diag-worker-lines={qwen.lines.length}><summary>{qwen.lines.length} lines the local model's process wrote</summary><pre className="tai-fine">{qwen.lines.join('\n')}</pre></details></dd></>}
       <dt>TIA’s voice</dt><dd data-tai-diag-voice={voice?.state ?? 'unknown'}>{voiceReadinessLabel(voice)}</dd>
     </dl>
     {/* Stage 3 U.6: cards in a responsive grid, not wide tables in a narrow column. What matters (what was asked for,

@@ -3,11 +3,12 @@
 // Pure: summary + (optional) live sample in, plain view models out. Every number leaves here with its verdict from
 // verdicts.ts; no component computes a verdict of its own. "Now" for a speed is the middle of the latest few turns, and
 // it is compared with the turns before them, so a slow afternoon can't hide inside its own normal.
+import { seatedName } from '../localModels';   // v6.8.8.9 s5 (0.3)
 import { verdictFor, headline, whatChanged, skillName, median, worseVerdict, type Verdict, type ContextFlags, type HeadlineItem, type ChangeRun } from './verdicts';
 import type { InsightsSummary, HardwareSample, ModelKey, SpeedPoint, SkillHistory } from './client';
 
 export const RECENT_TURNS = 5;
-export const MODEL_NAMES: Record<ModelKey, string> = { apple: 'Apple on-device', qwen: 'Qwen' };
+export const MODEL_NAMES: Record<ModelKey, string> = { apple: 'Apple on-device', get qwen() { return seatedName(); } };
 export const MODEL_ROLES: Record<ModelKey, string> = {
   apple: 'Answers quick things himself and decides who should answer',
   qwen: 'The specialist for longer thinking and images',
