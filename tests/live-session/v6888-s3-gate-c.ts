@@ -297,7 +297,7 @@ await provesAsync({ ...C, id: 'v6888.s3.c5.add_event_and_add_reminder_reach_the_
   for (const name of ['open_in_browser', 'add_event', 'add_reminder']) { assert.ok(MAC_COMMAND_TOOLS.has(name), `${name} is a Mac command tool`); assert.equal(TOOL_ACT[name], 'command'); }
   for (const k of ['browser', 'add_event', 'add_reminder']) assert.ok((ON_THIS_MAC_KINDS as readonly string[]).includes(k), `on_this_mac has ${k}`);
   assert.deepEqual(['open_in_browser', 'add_event', 'add_reminder'].filter(n => !MAC_TOOLS.some(t => t.function.name === n)), [], 'the three are in the Mac tools');
-  assert.deepEqual(Object.keys(MAC_TOOLS.find(t => t.function.name === 'add_event')!.function.parameters.properties), [], 'add_event has no arguments');
+  { const p = MAC_TOOLS.find(t => t.function.name === 'add_event')!.function.parameters as { properties: Record<string, unknown>; required?: string[] }; assert.deepEqual(Object.keys(p.properties), ['title', 'day', 'time'], 'v6.8.8.9 s6 E1: add_event has the three optional fields (title, day, time), no other argument'); assert.deepEqual(p.required ?? [], [], 'and none is required'); }
 
   // the runner: his words go to the stub, done only when it was made
   const events: string[] = [], reminders: string[] = [];

@@ -127,8 +127,8 @@ async function listNamed(name: string, deps: ReminderDeps): Promise<{ id: string
 export interface ReminderLine { text: string; reason: string; /** the reminder was made */ made: boolean }
 /** C5: a reminder from his words: the exact draft or what it still needs, then the same review and write as ever. LocAI's
  *  line is returned, not said. Never writes without his review. */
-export async function addReminderFromWords(text: string, context: TaiResponderContext, deps: ReminderDeps & { now?: () => Date } = {}): Promise<ReminderLine> {
-  const d = draftReminder(text, (deps.now ?? (() => new Date()))());
+export async function addReminderFromWords(text: string, context: TaiResponderContext, deps: ReminderDeps & { now?: () => Date; /** v6.8.8.9 s6 (E1) */ fields?: import('./draftFields').DraftFields } = {}): Promise<ReminderLine> {
+  const d = draftReminder(text, (deps.now ?? (() => new Date()))(), deps.fields);
   if (d.kind === 'unclear') return { text: d.sentence, reason: `Reminder request: draft incomplete (${d.missing.length} missing).`, made: false };
   let list: { id: string; name: string } | null = null;
   if (d.listName) {

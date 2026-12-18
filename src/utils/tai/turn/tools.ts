@@ -39,6 +39,11 @@ export const TURN_TOOLS = Object.freeze([
    reads; both run through mac/commands.ts and the dispatcher, whose "Asks first" / "On her own" pill decides).
    v6.8.8.8 s3 (Gate C): play something he names (C2, control_media's `what`), a page or a search in his browser (C3), an
    event or a reminder drafted from his words (C5: no arguments; LocAI drafts from what he said, through the same review). */
+/** v6.8.8.9 s6 (E1, E2): an event's or a reminder's fields. */
+const ADD_FIELDS = Object.freeze({
+  title: { type: 'string' as const, description: 'What it is called, in his words.' },
+  day: { type: 'string' as const, description: 'The day he said: today, tomorrow, a weekday or a date.' },
+  time: { type: 'string' as const, description: 'The clock time he said, as hour:minute with AM or PM (at ten tomorrow morning: 10:00 AM). Leave it out when he gives no hour.' } });
 export const MAC_TOOLS = Object.freeze([
   /* v6.8.8.8 s5 (H6). Cause (Ty's turns of 12-11 on Claude: a browser he named and a search in it opened the browser only, and
      a search was sent with his verb in it): the tools did not say which is which. Opening an app is open_app; a page or a
@@ -48,8 +53,10 @@ export const MAC_TOOLS = Object.freeze([
     what: { type: 'string', description: 'play only: what he named to play, as he said it. Leave it out for a plain play.' }, what_is: { type: 'string', description: 'With what: artist, album, song, playlist or unsure.' } }, ['what', 'what_is']),
   fn('open_in_browser', `Open a web page, or search the web, in a browser ${him} names or in his own, when he asks. Naming the browser to open it and look something up in it is one call of this, never open_app as well. You do not read the page back.`, { action: { type: 'string', description: 'open (a web address) or search.' }, target: { type: 'string', description: 'open: the web address. search: only the words for what he wants found; never the search engine\'s name and never his word for searching.' },
     browser: { type: 'string', description: 'The browser he named, only when he named one.' }, engine: { type: 'string', description: 'search: the search engine he named, only when he named one.' } }, ['browser', 'engine']),
-  fn('add_event', `${him} asks you to add an event to his calendar. LocAI drafts it from his words and he reviews it before anything is written.`),
-  fn('add_reminder', `${him} asks you to add a reminder. LocAI drafts it from his words and he reviews it before anything is written.`),
+  /* v6.8.8.9 s6 (E1, E2): the title, day and time as fields; LocAI checks each against his words and the calendar's rules, and
+     drafts from his words what she leaves out. */
+  fn('add_event', `${him} asks you to add an event to his calendar. Give its title, day and time as he said them; LocAI checks them, drafts the event and he reviews it before anything is written.`, ADD_FIELDS, ['title', 'day', 'time']),
+  fn('add_reminder', `${him} asks you to add a reminder. Give what it should say, and its day and time when he says them; LocAI checks them, drafts it and he reviews it before anything is written.`, ADD_FIELDS, ['title', 'day', 'time']),
 ]);
 /* v6.8.8.8 s9 (Gates H1, H2): her hands in his apps, as tools for the deep brain's full list (on the short list they are
    on_this_mac's read_window and type_text). read_window's text is his screen, marked 'desk' (s9A D3): a paid brain is
@@ -130,13 +137,17 @@ press: press a button or a menu item by its name (control; a menu item as its pa
   browser: { type: 'string', description: 'browser: the browser he named, only when he named one.' },
   engine: { type: 'string', description: 'browser search: the search engine he named, only when he named one.' },
   label: { type: 'string', description: 'set_timer or cancel_timer: what it is for, only when he said.' },
-}, ['name', 'app', 'text', 'control', 'action', 'what', 'what_is', 'amount', 'unit', 'target', 'browser', 'engine', 'label']);
+  // v6.8.8.9 s6 (E1)
+  title: { type: 'string', description: 'add_event or add_reminder: what it is called, in his words.' },
+  day: { type: 'string', description: 'add_event or add_reminder: the day he said.' },
+  time: { type: 'string', description: 'add_event or add_reminder: the clock time he said, hour:minute with AM or PM; left out when he gives no hour.' },
+}, ['name', 'app', 'text', 'control', 'action', 'what', 'what_is', 'amount', 'unit', 'target', 'browser', 'engine', 'label', 'title', 'day', 'time']);
 /** v6.8.8.8 s9 (H1.3): on_this_mac for a brain that may not see his screen: read_window is not one of its kinds. */
 export const ON_THIS_MAC_NO_SCREEN = fn('on_this_mac', ON_THIS_MAC_TOOL.function.description.replace(/\nread_window: [^\n]*/, '').replace(', read_window, type_text or press', ', type_text or press'),
   { ...(ON_THIS_MAC_TOOL.function.parameters.properties as Record<string, { type: 'string' | 'number'; description: string }>),
     kind: { type: 'string', description: 'Which one: open_app, media, set_timer, cancel_timer, time_left, browser, add_event, add_reminder, type_text or press.' },
     app: { type: 'string', description: 'media: music, tv or spotify. type_text or press: the app he named, only when he named one.' } },
-  ['name', 'app', 'text', 'control', 'action', 'what', 'what_is', 'amount', 'unit', 'target', 'browser', 'engine', 'label']);
+  ['name', 'app', 'text', 'control', 'action', 'what', 'what_is', 'amount', 'unit', 'target', 'browser', 'engine', 'label', 'title', 'day', 'time']);
 /* v6.8.8.8 s1 (D3): arithmetic is LocAI's. The deep brain hands LocAI the expression; turn/calculate.ts works it out exactly
    (no eval) and the result is handed back for her to say ("17 times 23, plus 9" was 399). Offered to every deep brain that
    takes tools, beside the five. */

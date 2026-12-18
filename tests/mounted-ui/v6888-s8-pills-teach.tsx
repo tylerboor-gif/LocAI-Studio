@@ -49,14 +49,14 @@ await provesAsync({ ...C, id: 'v6888.s8.r5.the_card_has_a_row_for_each_of_the_ei
       assert.deepEqual(qa(row, '[role="radio"]').map(b => b.textContent), [PILL_ON, PILL_DEEP], 'two pills each'); assert.equal(PILL_ON, 'On this Mac'); assert.equal(PILL_DEEP, 'Deep brain');
       assert.deepEqual(sel(k), [live ? 'mac' : 'deep'], `${k}: ${live ? 'on this Mac' : 'the deep brain'} to begin with`); assert.equal(row.getAttribute('data-where'), live ? 'mac' : 'deep');
     }
-    assert.equal(card.querySelector('.ui-card-text')!.textContent, macCommandsLine(LIVE_COMMAND_KINDS)); assert.match(card.textContent!, /6 of 8 kinds are read on this Mac/);
+    assert.equal(card.querySelector('.ui-card-text')!.textContent, macCommandsLine(LIVE_COMMAND_KINDS)); assert.match(card.textContent!, new RegExp(`${LIVE_COMMAND_KINDS.length} of 8 kinds are read on this Mac`));
     // a click on a kind's other pill moves it
-    await click(q(m.host, '[data-tai-mac-kind="media"] [data-segment="mac"]'));
-    assert.ok(commandKindsNow().includes('media'), 'the click is the store'); assert.deepEqual(sel('media'), ['mac']); assert.equal(q(m.host, '[data-tai-mac-kind="media"]')!.getAttribute('data-where'), 'mac');
-    assert.match(card.textContent!, /7 of 8 kinds are read on this Mac/, 'the card\'s line follows'); assert.deepEqual(JSON.parse(localStorage.getItem('locai.tai.commandReadKinds')!), ['open_app', 'media', 'play', 'timer', 'browser', 'calendar_event', 'reminder'], 'kept on this Mac');
+    await click(q(m.host, '[data-tai-mac-kind="shortcut"] [data-segment="mac"]'));   // v6.8.8.9 s6 R8: media is live to begin with; a shortcut is the kind that moves
+    assert.ok(commandKindsNow().includes('shortcut'), 'the click is the store'); assert.deepEqual(sel('shortcut'), ['mac']); assert.equal(q(m.host, '[data-tai-mac-kind="shortcut"]')!.getAttribute('data-where'), 'mac');
+    assert.match(card.textContent!, /8 of 8 kinds are read on this Mac/, 'the card\'s line follows'); assert.deepEqual(JSON.parse(localStorage.getItem('locai.tai.commandReadKinds')!), [...ALL_READ_KINDS], 'kept on this Mac');
     assert.deepEqual(sel('timer'), ['mac'], 'the others did not move');
     await click(q(m.host, '[data-tai-mac-kind="timer"] [data-segment="deep"]'));
-    assert.ok(!commandKindsNow().includes('timer')); assert.deepEqual(sel('timer'), ['deep']); assert.match(card.textContent!, /6 of 8 kinds/);
+    assert.ok(!commandKindsNow().includes('timer')); assert.deepEqual(sel('timer'), ['deep']); assert.match(card.textContent!, /7 of 8 kinds/);
     // pressing the pill already selected changes nothing it should not
     await click(q(m.host, '[data-tai-mac-kind="timer"] [data-segment="deep"]')); assert.deepEqual(sel('timer'), ['deep']);
   } finally { await m.unmount(); clean(); }
@@ -168,15 +168,15 @@ await provesAsync({ ...C, id: 'v6888.s8.r4.todays_idea_is_hidden_when_there_is_n
     try { assert.equal(q(m.host, '[data-tai-today-read-ideas]'), null, `${label}: hidden`); } finally { await m.unmount(); }
   }
   // a slip on a live kind, then a ready kind
-  const w = week({ timer: { right: 30, falseStarts: 1 }, media: { right: 20 } }, none, 160);
+  const w = week({ timer: { right: 30, falseStarts: 1 }, shortcut: { right: 20 } }, none, 160);
   m = await mount(<TaiReadIdeas load={loadOf(w)} />);
   try {
     const ideas = qa(m.host, '[data-tai-read-idea]'); assert.deepEqual(ideas.map(i => i.getAttribute('data-tai-read-idea')), ['slip', 'ready'], 'the slip first');
     assert.match(m.host.textContent!, /An idea about your Mac commands/); assert.match(ideas[0]!.textContent!, /slipped on Timers \(1 false start, 0 wrong\)\./); assert.match(ideas[0]!.textContent!, /Abilities › This Mac › Mac commands/);
-    assert.match(ideas[1]!.textContent!, /Play, pause or skip: 20 right, none wrong, with no false start on 100 sentences that must not act\./);
+    assert.match(ideas[1]!.textContent!, /Your shortcuts: 20 right, none wrong, with no false start on 100 sentences that must not act\./);
     assert.equal(qa(m.host, 'button').length, 0, 'never a switch: words only');
-    // he reads media on this Mac: the ready idea goes; he sends timers to the deep brain: the slip goes
-    await act(async () => { setCommandKind('media', true); await settle(); });
+    // he reads shortcuts on this Mac: the ready idea goes; he sends timers to the deep brain: the slip goes
+    await act(async () => { setCommandKind('shortcut', true); await settle(); });
     assert.deepEqual(qa(m.host, '[data-tai-read-idea]').map(i => i.getAttribute('data-tai-read-idea')), ['slip']);
     await act(async () => { setCommandKind('timer', false); await settle(); });
     assert.equal(q(m.host, '[data-tai-today-read-ideas]'), null, 'with nothing left to say the card goes');

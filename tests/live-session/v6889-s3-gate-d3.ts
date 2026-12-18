@@ -31,6 +31,7 @@ import { documentBlock, documentDoneLine, shelfMatch, setDocumentTransportForTes
 import { DOCS_KINDS } from '../../scripts/locai-doc-service.mjs';
 import { captureBodies } from '../support/v6889-s3-bodies';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
+import { bodiesDifferOnlyInTheEditedTools } from '../support/v6889-s6-bodies-compare';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
@@ -194,7 +195,8 @@ await provesAsync({ ...C, id: 'v6889.s3.d3.the_private_clouds_and_the_paid_brain
   await reset();
   const then = JSON.parse(readFileSync('tests/support/v6889-s3-bodies-cbd2ad51.json', 'utf8')) as Record<string, Body[]>, now = await captureBodies();
   assert.deepEqual(Object.keys(now), Object.keys(then));
-  for (const k of Object.keys(then)) { assert.equal(now[k]!.length, then[k]!.length, `${k}: the same number of requests`); assert.equal(JSON.stringify(now[k]), JSON.stringify(then[k]), `${k}: byte for byte`); }
+  // v6.8.8.9 s6 (Gate E, rule 19): byte for byte, but the three tools that gained the optional title, day and time on purpose, which are read from the tools module
+  assert.deepEqual(bodiesDifferOnlyInTheEditedTools(now, then), ['add_event', 'add_reminder', 'on_this_mac'], 'only the three tools of Gate E differ from what cbd2ad51 sent');
   await reset();
 });
 

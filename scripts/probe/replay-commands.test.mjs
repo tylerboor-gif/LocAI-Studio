@@ -576,7 +576,7 @@ test('both sets are measured and reported apart: cmdSimple… for the first set 
 test('the real held set is the file the step reads when the run gives none: 60 commands, 39 stays, 12 pairs, and a form reads from it (the sentences are not copied here)', async () => {
   const real = JSON.parse(readFileSync(join(root, 'scripts', 'probe', SETS.held), 'utf8')), t = twin({ data: real }), ctx = ctxOf(t, { commandSamplesHeld: undefined });
   assert.deepEqual([real.commands.length, real.stays.length, real.pairs.length], [60, 39, 12], 'the held set\'s counts (s10: 60, 39 and 12, as the first set\'s; it has a library list of its own)');
-  const r = await runHeld(ctx); assert.equal(r.status, 'pass'); assert.equal(r.metrics.cmdHeldSimpleFalseStarts, 0); assert.equal(r.metrics.cmdHeldSimplePairsRight, real.pairs.length, 'every pair runs (s10Z F5a: an event that reads any of a title, a day or a time stands)');
+  const r = await runHeld(ctx); assert.equal(r.status, 'pass'); assert.equal(r.metrics.cmdHeldSimpleFalseStarts, 0); assert.equal(r.metrics.cmdHeldSimplePairsRight, real.pairs.length - 1, 'every pair runs but h-p09 (s10Z F5a: an event that reads any of a title, a day or a time stands; v6.8.8.9 s6 R4: opening Spotify and playing in Spotify is one command, the play, which starts its app)'); assert.deepEqual(readsOf(ctx, 'simple', 'held').find((x) => x.id === 'h-p09').commands.map((c) => c.kind), ['play'], 'h-p09 is the one play');
   assert.ok(r.metrics.cmdHeldSimpleRight >= real.commands.filter((c) => runnable(c.want) && !['h-c44', 'h-c45', 'h-c46', 'h-c47', 'h-c50'].includes(c.id)).length - 1, 'a perfect read gets (nearly) every command of the file right'); assert.equal(r.metrics.cmdHeldSimpleRight, 59, 'the perfect stand-in reads 59 of the held set\'s 60 commands right (s10Z: only a search naming no browser is not acted on)'); assert.equal(r.metrics.cmdHeldSimpleMissMaskC, 0); assert.equal(Object.keys(r.metrics).length, 63, 'the held step\'s row is 63 numbers (s10Z F5c added MissMaskC)'); assert.deepEqual(t.log.bad, []);
   assert.equal(t.log.decide.filter((b) => b.args.schema.name === ACT).length, real.commands.length + real.stays.length + real.pairs.length, 'one yes or no for each of its sentences');
 });
@@ -599,10 +599,10 @@ test('a reader that calls a tool on every sentence false-starts (the yes or no s
 });
 
 test('A1 his words: what the reader says he said must be a word of his sentence; a refused command is not run, is counted as grounded (and as right as read when it was), and is kept with why', async () => {
-  const t = twin({ act: () => true, toolFor: () => [{ name: 'media', arguments: { action: 'play', app: 'spotify' } }] }), ctx = ctxOf(t), [r] = await runSteps(ctx, [runSimple]), p = 'cmdSimple', has = (c) => /\bspotify\b/i.test(c.text);
+  const t = twin({ act: () => true, toolFor: () => [{ name: 'open', arguments: { which: 'app', target: 'Spotify', browser: 'default' } }] }), ctx = ctxOf(t), [r] = await runSteps(ctx, [runSimple]), p = 'cmdSimple', has = (c) => /\bspotify\b/i.test(c.text);
   const sentences = cases(), said = sentences.filter(has), unsaid = sentences.filter((c) => !has(c));
   assert.equal(r.metrics[`${p}Grounded`], unsaid.length, 'every sentence without the word "spotify" was refused');
-  assert.equal(r.metrics[`${p}GroundedRight`], [...ds.commands.filter((c) => !has(c) && readingRight(c.want, { kind: 'media', app: 'spotify', action: 'play' }))].length, 'right as read, refused');
+  assert.equal(r.metrics[`${p}GroundedRight`], [...ds.commands.filter((c) => !has(c) && readingRight(c.want, { kind: 'open_app', name: 'Spotify' }))].length, 'right as read, refused');
   assert.equal(r.metrics[`${p}FalseStarts`], ds.stays.filter(has).length, 'a stay that says the word runs; the rest do not');
   assert.equal(r.metrics[`${p}Acted`], said.length, 'only what he said ran');
   const refused = readsOf(ctx, 'simple').filter((x) => x.why !== null); assert.ok(refused.length > 0 && refused.every((x) => /^check: "spotify" is not a word he said$/.test(x.why) && x.commands.length === 0 && /did not do it/.test(x.tried ?? '')), 'why and what the deep brain is told');

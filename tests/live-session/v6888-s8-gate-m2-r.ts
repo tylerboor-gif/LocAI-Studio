@@ -232,7 +232,7 @@ proves({ ...C, id: 'v6888.s8.r5.the_default_is_the_six_live_kinds_and_any_kind_o
   try {
     cr.resetCommandKindsForTests(); assert.deepEqual([...cr.commandKindsNow()], [...cr.LIVE_COMMAND_KINDS], 'the default: the kinds Ty ruled live'); assert.equal(cr.commandReadNow(), cr.LIVE_COMMAND_READ); assert.equal(cr.commandReadNow(), 'simple');
     assert.deepEqual([...cr.ALL_READ_KINDS], ['open_app', 'media', 'play', 'timer', 'shortcut', 'browser', 'calendar_event', 'reminder'], 'a pill for each of the eight kinds'); assert.equal(cr.ALL_READ_KINDS.length, 8);
-    assert.ok(Object.isFrozen(cr.ALL_READ_KINDS)); assert.deepEqual(cr.ALL_READ_KINDS.filter(k => !cr.LIVE_COMMAND_KINDS.includes(k)), ['media', 'shortcut'], 'media and shortcut start on the deep brain');
+    assert.ok(Object.isFrozen(cr.ALL_READ_KINDS)); assert.deepEqual(cr.ALL_READ_KINDS.filter(k => !cr.LIVE_COMMAND_KINDS.includes(k)), ['shortcut'], 'shortcut starts on the deep brain (media went live in v6.8.8.9 s6 R8)');
     cr.resetCommandKindsForTests(['media']); assert.equal(cr.commandReadNow(), 'simple', 'one kind on is enough'); cr.resetCommandKindsForTests([]); assert.equal(cr.commandReadNow(), null);
     const r = cr.commandKindsRevision(); cr.resetCommandKindsForTests(); assert.ok(cr.commandKindsRevision() > r, 'a reset is a new revision');
   } finally { cr.resetCommandKindsForTests(); }

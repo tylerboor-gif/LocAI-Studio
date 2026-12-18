@@ -202,8 +202,9 @@ await provesAsync({ ...C, id: 'v6888.s3.r4.with_his_switch_on_the_default_read_a
     const cf = cfOf(t.routes); assert.equal(cf.way, 'simple'); assert.equal(cf.first, 'timer'); assert.equal(cf.command, 'set_timer'); assert.deepEqual(cf.named, ['timer']); assert.equal(cf.deepAsked, false); assert.ok(Number.isFinite(cf.ms) && Number.isFinite(cf.firstMs) && cf.firstMs >= 0 && cf.ms >= cf.firstMs, 'the times are numbers');
     // a media command is not a live kind: held back, the turn goes on to the deep seat
     asked.length = 0; heard.name = 'media'; heard.args = { app: 'music', action: 'pause' };
+    // v6.8.8.9 s6 R8: media is a live kind now: the pause runs on this Mac and the deep seat is never asked (the held-back path is covered by the shortcut cases of v6888-s7b-gate-l)
     const m = deepFirstRig(); await m.ready(); const mt = await m.turn('A made-up request to pause the music.');
-    assert.equal(mt.out, 'Deep answers.'); assert.deepEqual(m.batches, [], 'no command ran'); assert.equal(m.privateCloud.calls, 1, 'held back: the deep seat answers'); const mcf = cfOf(mt.routes); assert.equal(mcf.heldBack, true); assert.equal(mcf.command, 'none'); assert.equal(mcf.deepAsked, true);
+    assert.notEqual(mt.out, 'Deep answers.'); assert.deepEqual(m.batches, [[{ kind: 'media', app: 'music', action: 'pause' }]], 'the pause ran'); assert.equal(m.privateCloud.calls, 0, 'no deep seat call'); const mcf = cfOf(mt.routes); assert.notEqual(mcf.heldBack, true); assert.equal(mcf.command, 'media'); assert.equal(mcf.deepAsked, false);
     asked.length = 0; const other = deepFirstRig(); await other.ready(); const ot = await other.turn('A made-up question about gardens.');
     assert.equal(ot.out, 'Deep answers.'); assert.equal(other.privateCloud.calls, 1); assert.deepEqual(asked.map(x => x.name), [FIRST], 'a turn that is not a command asks one question (the yes or no)');
   } finally { setArrangementForRun(null); resetCommandKindsForTests(); setNativeTransportForTests(null); }

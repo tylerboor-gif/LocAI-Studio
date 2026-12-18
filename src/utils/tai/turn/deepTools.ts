@@ -428,6 +428,8 @@ export function macCommandOf(name: string, args: Record<string, unknown>, said =
   if (name === 'press_in_app') { const c = str(args.control, 200), a = cleanAppName(args.app); return c ? { kind: 'press', app: a && !absentValue(a) ? a : null, control: c } : null; }
   if (name === 'type_in_app') { const t = typeof args.text === 'string' ? args.text.slice(0, 16_000) : '', a = cleanAppName(args.app); return t.trim() ? { kind: 'type_text', app: a && !absentValue(a) ? a : null, text: t } : null; }
   // C5: no arguments: LocAI drafts from his words, as the word rule and the read do.
-  if (name === 'add_event' || name === 'add_reminder') { const w = str(said, 500); return w ? { kind: name, said: w } : null; }
+  // v6.8.8.9 s6 (E1): and the title, day and time she read, as fields (each checked against his words in the draft).
+  if (name === 'add_event' || name === 'add_reminder') { const w = str(said, 500), f = { title: str(args.title, 200) || null, day: str(args.day, 60) || null, time: str(args.time, 30) || null };
+    return w ? { kind: name, said: w, ...(f.title || f.day || f.time ? { fields: f } : {}) } : null; }
   return null;
 }

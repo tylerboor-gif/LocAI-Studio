@@ -171,7 +171,7 @@ proves({ ...C, id: 'v6888.s5.f6.commandTools_has_exactly_seven_tools_six_without
   const tools = commandTools(CHOICES), by = (n: string) => tools.find(t => t.name === n)!;
   assert.deepEqual(by('open').fields.map(f => f.name), ['which', 'target', 'browser', 'engine']); assert.deepEqual(by('open').fields.find(f => f.name === 'which')!.choices, [...OPEN_WHICH]);
   assert.deepEqual(by('media').fields.map(f => f.name), ['action', 'app'], 'a control has no name field'); assert.deepEqual(by('play').fields.map(f => f.name), ['what', 'what_is', 'app']); assert.deepEqual(by('timer').fields.map(f => f.name), ['action', 'amount', 'unit', 'label']);
-  assert.deepEqual(by('add').fields.map(f => [f.name, f.kind, f.choices]), [['what', 'enum', ['event', 'reminder']]], 'add: one enum field, an event or a reminder');
+  assert.deepEqual(by('add').fields.map(f => [f.name, f.kind, f.choices]), [['what', 'enum', ['event', 'reminder']], ['title', 'string', undefined], ['day', 'string', undefined], ['time', 'string', undefined]], 'add: one enum field, an event or a reminder, then the optional title, day and time (v6.8.8.9 s6 E1)');
   assert.deepEqual(by('open').fields.find(f => f.name === 'browser')!.choices, ['default', ...BROWSERS], 'his browsers');
   // a tool's call reads as the kind it is: an app, a page or a search, an event, a reminder, the rest as their kinds
   assert.deepEqual(toolReading('open', { which: 'app', target: 'Notes' }, CHOICES), { kind: 'open_app', name: 'Notes' }); assert.deepEqual(toolReading('open', { which: 'page', target: 'example.com', browser: 'Firefox' }, CHOICES), { kind: 'browser', browser: 'Firefox', action: 'open', target: 'example.com', engine: null });

@@ -708,6 +708,10 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6889-s6-gate-m.ts',
   // v6.8.8.9 s6 Gate M mounted: a play closed after its turn shows its real outcome in Activity, not "Its check was due"
   'tests/mounted-ui/v6889-s6-gate-m-ui.tsx',
+  // v6.8.8.9 s6 Gate R: Ty's recorded answers of 12-14 replayed through today's code give 47 of 60 and 53 of 60 (c16, h-c07, h-c28, h-c44 now right, nothing that was right is wrong); the yes or no's question lists what the tools do and calls a story no ask; resume is a media choice and runs as play; a timer with no amount takes the one number he said (not two); an app he did not say is Music, open and a play in one app is one command, a second call is dropped only after an event; media is live and shortcuts are not
+  'tests/live-session/v6889-s6-gate-r.ts',
+  // v6.8.8.9 s6 Gate E: an event or a reminder drafted from the brain's title, day and time equals the draft from his sentence; word times (at ten tomorrow, three thirty on Friday, tonight at eight) read through the time field and a morning with no hour stays a question; a field that is not his word is refused with its reason and read from his sentence; the deep brain's add calls and the read's add tool carry the three optional fields
+  'tests/live-session/v6889-s6-gate-e.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

@@ -23,7 +23,7 @@ export const CALENDAR_REVIEW_TOOL = 'tai_calendar_create';
 const REVIEW_MS = 5 * 60_000, AGAIN_MS = 2 * 60_000;
 const sameArgs = (a: Record<string, unknown> | undefined, b: Record<string, unknown>) => !!a && Object.keys(b).every(k => a[k] === b[k]) && Object.keys(a).every(k => k in b);
 
-export interface CalendarIntentDeps { now?: () => Date; dispatch?: typeof dispatchCapability; review?: typeof requestToolApproval; verifyWaitMs?: number;
+export interface CalendarIntentDeps { now?: () => Date; /** v6.8.8.9 s6 (E1): the brain's title, day and time */ fields?: import('./draftFields').DraftFields; dispatch?: typeof dispatchCapability; review?: typeof requestToolApproval; verifyWaitMs?: number;
   /** the Activity entry's verification outcome, read once the check finished (TIA Activity's own record; reminderCreate.ts's seam) */
   entry?: (activityId: string) => Promise<{ outcome?: string; outcomeReason?: string }> }
 
@@ -78,7 +78,7 @@ async function create(preview: CalendarPreview, context: TaiResponderContext, du
 /** C5: an event from his words: the exact draft (calendarDraft.ts) or what it still needs, then the same review and write
  *  as ever. LocAI's line is returned, not said. Never writes without his review. */
 export async function addEventFromWords(text: string, context: TaiResponderContext, deps: CalendarIntentDeps = {}): Promise<AddedLine> {
-  const d = draftCalendarEvent(text, (deps.now ?? (() => new Date()))());
+  const d = draftCalendarEvent(text, (deps.now ?? (() => new Date()))(), deps.fields);   // v6.8.8.9 s6 (E1): the brain's fields, checked
   if (d.kind === 'unclear') return { text: d.sentence, reason: `Calendar request: draft incomplete (${d.missing.length} missing).`, made: false };
   let preview: CalendarPreview;
   try { preview = previewEvent({ title: d.title, start: d.start, end: d.end }); }

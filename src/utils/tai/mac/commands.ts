@@ -241,7 +241,7 @@ async function step(cmd: MacCommand, context: TaiResponderContext, by: Requested
   /* v6.8.8.8 s3 (C5): an event or a reminder: the exact draft from his words, through its own review card (its pill stays
      as it is); done only when it was written. */
   if (cmd.kind === 'add_event' || cmd.kind === 'add_reminder') {
-    const r = await (cmd.kind === 'add_event' ? (deps.addEvent ?? addEventFromWords) : (deps.addReminder ?? addReminderFromWords))(cmd.said, context);
+    const r = await (cmd.kind === 'add_event' ? (deps.addEvent ?? addEventFromWords) : (deps.addReminder ?? addReminderFromWords))(cmd.said, context, cmd.fields ? { fields: cmd.fields } : {});   // s6 (E1)
     return { cmd, line: r.text, outcome: r.made ? 'done' : 'not-done' };
   }
   /* v6.8.8.8 s9 (H2): typing in an app: its own consent (hands-acts.mjs: his pill "Typing in your apps", a card with exactly
