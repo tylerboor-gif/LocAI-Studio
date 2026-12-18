@@ -160,6 +160,23 @@ export function handsPlacesLine(count, app) {
   const n = count > HANDS_TYPING_PLACES_MAX ? `more than ${HANDS_TYPING_PLACES_MAX}` : String(count);
   return `I found ${n} places to type in the ${app} window. Click the one you want, then ask again. Nothing was typed.`;
 }
+/** v6.8.8.9 s5 (H1): the readiness codes a typing refusal carries (`ready`), as HandsRules.swift handsReadyCodes. */
+export const HANDS_READY_CODES = Object.freeze(['no-focused-field', 'not-a-text-field', 'no-insertion', 'no-window', 'no-document', 'dialog', 'sensitive-field', 'no-place', 'places-many', 'walk-out-of-time', 'cursor-not-placed']);
+/** Her line when the app is not ready for text, by the readiness code, as HandsFront.swift handsNotReadyLine (H3, H5: the
+ *  walk's outcome in one plain clause). Pure. */
+export function handsNotReadyLine(why, name) {
+  switch (why) {
+    case 'sensitive-field': return 'That field is sensitive, so she will not type there.';
+    case 'no-focused-field': return `Nothing in ${name} is ready for text: click where the text should go.`;
+    case 'no-window': return `${name} has no window open.`;
+    case 'no-document': return `${name} has no document open. Make a new one and ask again.`;
+    case 'dialog': return `${name} has a dialog open. Close it and ask again.`;
+    case 'no-place': return `There was nowhere to type in ${name} that she can use: click where the text should go.`;
+    case 'walk-out-of-time': return `I ran out of time looking for where to type in ${name}.`;
+    case 'cursor-not-placed': return `${name} did not take the cursor where she put it: click where the text should go.`;
+    default: return `${name} does not let her type there: it offers no text insertion she can use.`;
+  }
+}
 /** H2.2: the text in steps of at most `max` characters, broken after a space where it can be. Pure. */
 export function handsTypeSteps(text, max = HANDS_TYPE_STEP_MAX_CHARS) {
   const out = [];

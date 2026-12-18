@@ -31,6 +31,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { launcher, sleep as wait } from './launcher-client.mjs';
+import { HANDS_READY_CODES } from '../../tai-native/hands-acts.mjs';   // v6.8.8.9 s5 (H1)
 import { practiceChromeArgs, practiceProfilePath } from '../../tai-native/practice-chrome.mjs';
 
 const KIT_ROOT = new URL('../../../', import.meta.url).pathname;
@@ -55,6 +56,8 @@ export function probePages() {
     // s10 (H8): made-up buttons that do nothing but say they were pressed.
     // s10Z (F2): one place to type and the focus on a button; then two places and the focus on a button.
     '/one-place.html': `<!doctype html><title>One place (probe page)</title><button autofocus>Made-up button</button><textarea aria-label="Made-up notes">Made-up start.</textarea>`,
+    // v6.8.8.9 s5 (H2): like Notes: a list of notes beside one text area, the focus on the list. She must type in the text area.
+    '/notes-like.html': `<!doctype html><title>Notes-like (probe page)</title><div style="display:flex"><ul role="listbox" aria-label="Made-up notes list" tabindex="0" autofocus><li role="option" aria-selected="true">Made-up note</li><li role="option">Another made-up note</li></ul><textarea aria-label="Made-up note body">Made-up body.</textarea></div>`,
     '/two-places.html': `<!doctype html><title>Two places (probe page)</title><button autofocus>Made-up button</button><textarea aria-label="Made-up first"></textarea><textarea aria-label="Made-up second"></textarea>`,
     '/press.html': `<!doctype html><title>${PRESS_TITLE}</title><p id="said">Nothing pressed yet.</p>${['Send', 'Pay Now', 'Archive', 'Archive'].map(b => `<button onclick="document.getElementById('said').textContent='${b} pressed'">${b}</button>`).join('')}`,
   };
@@ -71,13 +74,23 @@ export async function senses(ctx, module, op, args = {}, extra = {}) {
     const frames = text.split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
     const end = frames.reverse().find(x => x.t === 'result' || x.t === 'error');
     if (!end) return { ok: false, code: 'no-result', message: '' };
-    return end.t === 'result' ? { ok: true, result: end.result ?? {} } : { ok: false, code: String(end.code ?? 'error'), message: String(end.message ?? ''), failure: String(end.receipt?.diagnostics?.failure ?? end.details?.failure ?? '') };
+    return end.t === 'result' ? { ok: true, result: end.result ?? {} } : { ok: false, code: String(end.code ?? 'error'), message: String(end.message ?? ''), failure: String(end.receipt?.diagnostics?.failure ?? end.details?.failure ?? ''), details: end.receipt?.diagnostics ?? end.details ?? {} };
   } catch (e) { return { ok: false, code: e?.cause?.code === 'ECONNREFUSED' ? 'not-running' : 'call-failed', message: '' }; }
 }
 const runCmd = (cmd, args) => new Promise(resolve => execFile(cmd, args, { timeout: 15000 }, (err, stdout) => resolve({ ok: !err, out: String(stdout ?? '') })));
 /** Ask (and wait for) one call to succeed, up to `ms`. */
 async function until(ms, fn, every = 250) { const t0 = Date.now(); let last; while (Date.now() - t0 < ms) { last = await fn(); if (last?.ok) return { ...last, ms: Date.now() - t0 }; await wait(every); } return last ?? { ok: false }; }
 
+/** v6.8.8.9 s5 (H1, H4): a typing attempt's numbers: a refusal's readiness code (1-based in HANDS_READY_CODES; 0 none), the
+ *  places found and the walk's ms; the write's AX code and how many reads its
+ *  read-back took (0: it never held). Numbers only. Pure. */
+export function typingNumbers(prefix, attempt) {
+  const d = attempt?.lease?.ok === false ? attempt.lease.details ?? {} : {}, t = attempt?.typed?.ok ? attempt.typed.result ?? {} : {};
+  const n = (v) => (Number.isFinite(v) ? v : -1);
+  // five numbers each (a receipt keeps 64 metrics): a walk cut short by time is its own readiness code (walk-out-of-time)
+  return { [`${prefix}Ready`]: typeof d.ready === 'string' ? HANDS_READY_CODES.indexOf(d.ready) + 1 : 0, [`${prefix}Places`]: n(d.places), [`${prefix}WalkMs`]: n(d.walkMs),
+    [`${prefix}AxCode`]: n(t.axCode), [`${prefix}ReadBackTries`]: n(t.readBackTries) };
+}
 /** The step's verdict from its checks: the first that failed names the code. Pure. */
 export function verdict(checks) {
   const order = [['textEditFoundFresh', 'TEXTEDIT_NOT_FOUND_FRESH'], ['frontSwitchSeen', 'FRONT_SWITCH_NOT_SEEN'], ['ownPagePassedOver', 'OWN_PAGE_NOT_PASSED_OVER'],
@@ -86,7 +99,9 @@ export function verdict(checks) {
     // s10 (H8): pressing.
     ['menuPressed', 'MENU_NOT_PRESSED'], ['sendNeedsCard', 'SEND_PRESSED_WITHOUT_CARD'], ['payNotOffered', 'PAY_NOT_REFUSED'], ['duplicateRefused', 'DUPLICATE_NOT_REFUSED'], ['securePressRefused', 'SECURE_PRESS_NOT_REFUSED'],
     // s10Z (F1, F2): a press with no window, and the cursor she puts there herself.
-    ['windowlessMenuTyped', 'WINDOWLESS_MENU_NOT_TYPED'], ['onePlaceTyped', 'ONE_PLACE_NOT_TYPED'], ['twoPlacesRefused', 'TWO_PLACES_NOT_REFUSED']];
+    ['windowlessMenuTyped', 'WINDOWLESS_MENU_NOT_TYPED'], ['onePlaceTyped', 'ONE_PLACE_NOT_TYPED'], ['twoPlacesRefused', 'TWO_PLACES_NOT_REFUSED'],
+    // v6.8.8.9 s5 (H2): the Notes-like practice window
+    ['notesLikeTyped', 'NOTES_LIKE_NOT_TYPED']];
   const failed = order.find(([k]) => checks[k] !== true);
   return failed ? { status: 'fail', code: failed[1] } : { status: 'pass', code: 'HANDS_FRONT_PROVEN' };
 }
@@ -108,7 +123,7 @@ export async function run(ctx) {
   if ((await sh('pgrep', ['-x', 'TextEdit'])).ok) return { status: 'not-run', code: 'TEXTEDIT_ALREADY_RUNNING' };
   if (!(await sh('open', ['-Ra', 'Google Chrome'])).ok) return { status: 'not-run', code: 'CHROME_NOT_INSTALLED' };
   if (!ctx.ask) return { status: 'not-run', code: 'OWNER_CHECK_NEEDED' };
-  const yes = String(await ctx.ask('This check opens TextEdit on a made-up file of its own, four made-up pages in LocAI\'s practice Chrome, types one made-up line into its own TextEdit document, presses File › New in TextEdit (once with its windows closed, then types one made-up line there), presses made-up buttons on its own page, and types one made-up line into a made-up page. Then press y and leave the mouse and keyboard alone until it says it is done (about two minutes). Start? (y/n) ') ?? '').trim().toLowerCase();
+  const yes = String(await ctx.ask('This check opens TextEdit on a made-up file of its own, made-up pages in LocAI\'s practice Chrome (one like Notes: a list beside one text area), types one made-up line into its own TextEdit document, presses File › New in TextEdit (once with its windows closed, then types one made-up line there), presses made-up buttons on its own page, and types one made-up line into a made-up page. Then press y and leave the mouse and keyboard alone until it says it is done (about two minutes). Start? (y/n) ') ?? '').trim().toLowerCase();
   if (yes !== 'y' && yes !== 'yes') return { status: 'not-run', code: 'OWNER_SKIPPED' };
 
   const dir = mkdtempSync(join(tmpdir(), 'locai-hands-front-')), file = join(dir, 'hands-front-probe.txt');
@@ -252,6 +267,14 @@ export async function run(ctx) {
     const one = op.ok ? await typeOnce(Number(op.result?.pid ?? 0), String(op.result?.bundleId ?? ''), PLACE_LINE) : null;
     m.onePlacePlaced = one?.lease?.ok === true && one.lease.result?.placedCursor === true;
     m.onePlaceTyped = m.onePlacePlaced && one?.typed?.ok === true && one.typed.result?.readBack === true;
+    Object.assign(m, typingNumbers('onePlace', one));   // H4: why, as numbers
+    // 13 (H2): like Notes: a list with the focus, one text area beside it.
+    await openPage('/notes-like.html');
+    const nl = await senses(ctx, 'hands', 'target', { own: notOwn, ...none });
+    const notes = nl.ok ? await typeOnce(Number(nl.result?.pid ?? 0), String(nl.result?.bundleId ?? ''), PLACE_LINE) : null;
+    m.notesLikePlaced = notes?.lease?.ok === true && notes.lease.result?.placedCursor === true;
+    m.notesLikeTyped = m.notesLikePlaced && notes?.typed?.ok === true && notes.typed.result?.readBack === true;
+    Object.assign(m, typingNumbers('notesLike', notes));
     await openPage('/two-places.html');
     const tp = await senses(ctx, 'hands', 'target', { own: notOwn, ...none });
     const two = tp.ok ? await typeOnce(Number(tp.result?.pid ?? 0), String(tp.result?.bundleId ?? ''), PLACE_LINE) : null;

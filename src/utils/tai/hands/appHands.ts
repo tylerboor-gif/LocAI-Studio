@@ -16,7 +16,7 @@ import { activityAppend, type ActivityEntryInput } from '../activity/client';
 import { publishExecution, settleExecution } from './events';
 import { requestToolApproval } from '../../toolApproval';
 import { PERSONA_RECORD } from '../personaRecord';
-import { HANDS_NEVER_TOUCH_SEEDS, HANDS_TYPING_DEFAULT, HANDS_PRESSING_DEFAULT, HANDS_TYPE_STEP_MAX_CHARS, handsActConsent, handsTypingRefusal, handsTypeSteps, handsControlCategory, handsPressConsent } from '../../../../scripts/tai-native/hands-acts.mjs';
+import { HANDS_READY_CODES, HANDS_NEVER_TOUCH_SEEDS, HANDS_TYPING_DEFAULT, HANDS_PRESSING_DEFAULT, HANDS_TYPE_STEP_MAX_CHARS, handsActConsent, handsTypingRefusal, handsTypeSteps, handsControlCategory, handsPressConsent } from '../../../../scripts/tai-native/hands-acts.mjs';
 
 const KEY = 'locai:tai:hands-apps:v1';
 export const TYPING_PILL = 'Typing in your apps', NEVER_TOUCH_CARD = 'Apps she never touches';
@@ -191,6 +191,15 @@ export const screenData = (r: WindowRead): string => `[The ${r.app} window, read
 /* ── H2: type where he asks ── */
 export const TYPING_REVIEW_TOOL = 'tai_hands_type';
 export type TypingOutcome = 'done' | 'uncertain' | 'paused' | 'stopped' | 'refused' | 'declined' | 'not-offered';
+/** v6.8.8.9 s5 (H1): why typing was refused before anything was typed, as LocAI Senses said it: the readiness code
+ *  (hands-acts.mjs HANDS_READY_CODES), the focused element's role, and the walk's counts. Codes and counts only. */
+export type HandsTypingReady = { ready: string; role: string; places: number; visited: number; walkMs: number; cutShort: boolean; byTime: boolean; waitedMs?: number };
+export function typingReadyOf(d: unknown): HandsTypingReady | null {
+  const o = d as Record<string, unknown> | null | undefined;
+  if (!o || o.failure !== 'NOT_READY_FOR_TEXT' || typeof o.ready !== 'string' || !(HANDS_READY_CODES as readonly string[]).includes(o.ready)) return null;
+  const n = (v: unknown) => (Number.isFinite(v) ? Math.max(0, Math.round(v as number)) : 0);
+  return { ready: o.ready, role: typeof o.role === 'string' ? o.role.replace(/[^A-Za-z]/g, '').slice(0, 40) : '', places: n(o.places), visited: n(o.visited), walkMs: n(o.walkMs), cutShort: o.cutShort === true, byTime: o.byTime === true, ...(Number.isFinite(o.waitedMs) ? { waitedMs: n(o.waitedMs) } : {}) };
+}
 /** The size of each step: the text in at most 8 steps of at most HANDS_TYPE_STEP_MAX_CHARS, and at least 80 characters a
  *  step, so a longer line goes in a few steps and his mouse or keyboard can stop her between them. Pure. */
 export function typingStepSize(chars: number, text?: string): number {
@@ -203,7 +212,7 @@ const REVIEW_MS = 120_000;
 /** H2: type `text` at the insertion point of the app he named (or the one in front). Never replaces what is there; read
  *  back after each step. Returns her line (LocAI's own) and the outcome. Never throws but for Stop. */
 export async function typeInApp(app: string | null, text: string, ctx: Ctx & { /** B6: right after she opened the app in the same sentence */ afterOpen?: boolean;
-  /** s10 (H5): his one yes on the bundled card of the turn's steps (its exact text shown there) */ approved?: boolean } = {}, deps: { invoke?: typeof nativeInvoke; grant?: typeof nativeConsentGrant; review?: typeof requestToolApproval; pauseMs?: number; choice?: () => TypingChoice } = {}): Promise<{ line: string; outcome: TypingOutcome }> {
+  /** s10 (H5): his one yes on the bundled card of the turn's steps (its exact text shown there) */ approved?: boolean } = {}, deps: { invoke?: typeof nativeInvoke; grant?: typeof nativeConsentGrant; review?: typeof requestToolApproval; pauseMs?: number; choice?: () => TypingChoice } = {}): Promise<{ line: string; outcome: TypingOutcome; /** v6.8.8.9 s5 (H1) */ ready?: HandsTypingReady }> {
   const invoke = deps.invoke ?? nativeInvoke, grant = deps.grant ?? nativeConsentGrant;
   let where = app ?? 'the app in front';
   const refused = handsTypingRefusal(text);
@@ -249,6 +258,7 @@ export async function typeInApp(app: string | null, text: string, ctx: Ctx & { /
   const taskId = `type-${crypto.randomUUID()}`, base = { purpose: 'app-typing', taskId, taskRevision: 0 };
   publishExecution({ taskId, step: 1, caption: `Typing in ${where}`, origin: '', title: where, state: 'working', environment: 'native-window', goal: 'Type in an app', act: 'type' });
   let lease: { leaseId: string; target: string; app?: string; bundleId?: string } | null = null, put = 0, readBack = 0, outcome: TypingOutcome = 'done', line = '';
+  let ready: HandsTypingReady | null = null;
   let name = where;
   try {
     const acquireArgs = { ...base, target: '', ...(app ? { app } : {}), ...(bound ? { pid: bound.pid, bundleId: bound.bundleId } : {}) };
@@ -269,6 +279,7 @@ export async function typeInApp(app: string | null, text: string, ctx: Ctx & { /
     else {
       const err = e as NativeCallError, failure = String((err?.receipt as { diagnostics?: { failure?: unknown } } | null | undefined)?.diagnostics?.failure ?? '');
       outcome = failure === 'OWNER_INPUT_PAUSE' || failure === 'OWNER_INPUT_WAIT_TIMEOUT' ? 'paused' : put ? 'uncertain' : 'refused';
+      ready = typingReadyOf((err?.receipt as { diagnostics?: unknown } | null | undefined)?.diagnostics);
       if (outcome === 'refused') line = String(err?.message ?? `I couldn't type in ${name}.`).replace(/Nothing was typed\.?$/, '').trim() || `I couldn't type in ${name}.`;
     }
   } finally {
@@ -283,9 +294,9 @@ export async function typeInApp(app: string | null, text: string, ctx: Ctx & { /
   // s10 (H7): his mouse or keyboard took over: the stage reads "Yours" at once.
   publishExecution({ taskId, state: outcome === 'done' ? 'done' : outcome === 'uncertain' ? 'uncertain' : outcome === 'paused' ? 'paused' : 'stopped', caption: outcome === 'paused' ? HANDS_YOURS : line });
   void record({ act: 'type', app: name, status: outcome === 'done' ? 'ran' : outcome === 'uncertain' ? 'uncertain' : outcome === 'refused' ? 'refused' : 'cancelled', reason: `${outcome}: ${put} of ${steps.length} steps put in, ${readBack} read back.`,
-    evidence: { bundleId: lease?.bundleId ?? null, chars: text.length, steps: steps.length, put, readBack, outcome }, ctx, approval });
+    evidence: { bundleId: lease?.bundleId ?? null, chars: text.length, steps: steps.length, put, readBack, outcome, ...(ready ? { ready } : {}) }, ctx, approval });
   if (ctx.signal?.aborted) throw new DOMException('Stopped', 'AbortError');
-  return { line, outcome };
+  return { line, outcome, ...(ready ? { ready } : {}) };
 }
 
 /* ── v6.8.8.8 s10 (H1 to H6): press a button or a menu item by its name ──

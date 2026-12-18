@@ -54,8 +54,12 @@ enum HandsFailure: String {
          ownerInputPause = "OWNER_INPUT_PAUSE", ownerInputWaitTimeout = "OWNER_INPUT_WAIT_TIMEOUT",
          practiceChromeRequired = "PRACTICE_CHROME_REQUIRED", stepFailed = "HANDS_STEP_FAILED",
          // v6.8.8.8 s10 (H2): a press whose name matched no control, or more than one
-         controlNotFound = "CONTROL_NOT_FOUND", controlAmbiguous = "CONTROL_AMBIGUOUS"
+         controlNotFound = "CONTROL_NOT_FOUND", controlAmbiguous = "CONTROL_AMBIGUOUS",
+         // v6.8.8.9 s5 (H1): typing refused before anything was typed; its details carry the readiness code and the walk's counts
+         notReadyForText = "NOT_READY_FOR_TEXT"
 }
+/// v6.8.8.9 s5 (H1): the readiness codes a typing refusal carries (`ready`), as scripts/tai-native/hands-acts.mjs HANDS_READY_CODES.
+let handsReadyCodes = ["no-focused-field", "not-a-text-field", "no-insertion", "no-window", "no-document", "dialog", "sensitive-field", "no-place", "places-many", "walk-out-of-time", "cursor-not-placed"]
 
 /// v6.8.7 R3: the practice Chrome instance is the one started with LocAI's own profile folder. Pure: arguments in, facts out.
 let handsPracticeProfileSuffix = "/.locai/hands/chrome-profile"

@@ -28,7 +28,7 @@ import { capabilityFor } from './consent.mjs';
 import { operationsOf, NATIVE_OPERATIONS } from './native-operations.mjs';
 import { MEDIA_SCRIPT_LIMITS, MEDIA_LAUNCH_LIMITS } from './media-limits.mjs';
 import { libraryCanonical, libraryMatch, libraryNear, LIBRARY_ANY_OF_MAX, nameFold } from './music-library.mjs';
-import { HANDS_READ_MAX_CHARS, HANDS_TYPE_STEP_MAX_CHARS, HANDS_PRESS_NAMES_MAX, HANDS_READ_CONTROLS_MAX, HANDS_PATH_SEPARATOR, handsNeverTouch, handsTypingRefusal, handsControlCategory, handsPlacesLine } from './hands-acts.mjs';
+import { HANDS_READ_MAX_CHARS, HANDS_TYPE_STEP_MAX_CHARS, HANDS_PRESS_NAMES_MAX, HANDS_READ_CONTROLS_MAX, HANDS_PATH_SEPARATOR, handsNeverTouch, handsTypingRefusal, handsNotReadyLine, handsControlCategory, handsPlacesLine } from './hands-acts.mjs';
 
 /**
  * v6.8.8.8 s4 (W2): a stand-in obeys the real gate. Its manifest's operations are the one list's (native-operations.mjs),
@@ -1055,10 +1055,14 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         if (behave.has('front-sensitive') && app === frontApp()) return call.fail('refused', `${app.name}'s window holds a password, payment or other sensitive field, so she will not ${verb} there.`, 'refused', { failure: 'SENSITIVE_FIELD', controls: 0 });
         if (!pressing && app.bundleId === 'com.apple.TextEdit' && !documentOpen) return call.fail('refused', `${app.name} has no document open. Make a new one and ask again.`, 'refused');
         if (!pressing && !hasWindow(app)) return call.fail('refused', `${app.name} has no window open.`, 'refused');
-        if (!pressing && behave.has('no-insertion')) return call.fail('refused', `${app.name} does not let her type there: it offers no text insertion she can use.`, 'refused', { failure: 'AX_ACTION_REFUSED' });
+        // v6.8.8.9 s5 (H1), as the executor: a typing refusal carries the readiness code (hands-acts.mjs HANDS_READY_CODES) and
+        // the walk's counts. behave: no-insertion (nothing focused that takes text and no place found), walk-out-of-time.
+        const readyOf = (code, places, o = {}) => ({ failure: 'NOT_READY_FOR_TEXT', ready: code, role: 'AXOutline', places, visited: o.visited ?? 40, walkMs: o.walkMs ?? 12, cutShort: o.cutShort ?? false, byTime: o.byTime ?? false, waitedMs: 120 });
+        if (!pressing && behave.has('walk-out-of-time')) return call.fail('refused', handsNotReadyLine('walk-out-of-time', app.name), 'refused', readyOf('walk-out-of-time', 0, { visited: 900, walkMs: 1500, cutShort: true, byTime: true }));
+        if (!pressing && behave.has('no-insertion')) return call.fail('refused', handsNotReadyLine('no-place', app.name), 'refused', readyOf('no-place', 0));
         // s10Z (F2), as the executor: nothing usable focused, the window's places counted; one is focused, more are refused.
         const places = pressing ? 0 : placesOf();
-        if (places > 1) return call.fail('refused', handsPlacesLine(places, app.name), 'refused');
+        if (places > 1) return call.fail('refused', handsPlacesLine(places, app.name), 'refused', readyOf('places-many', places));
         typingLease = { leaseId: `lease-${randomUUID()}`, target: `app-${pidOf(app)}`, app, steps: 0, expiresAt: now() + 60000, act: pressing ? 'press' : 'type' };
         return call.finish({ leaseId: typingLease.leaseId, target: typingLease.target, expiresAt: typingLease.expiresAt, maxSteps: 8, scope: 'app-window', app: app.name, bundleId: app.bundleId, role: app.field,
           front: true, frontBy: 'activate', readyWaitMs: call.args?.afterOpen === true ? 300 : 120, window: hasWindow(app), placedCursor: places === 1, fixture: true });

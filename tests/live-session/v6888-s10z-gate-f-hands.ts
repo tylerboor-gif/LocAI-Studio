@@ -187,7 +187,7 @@ provesStatic(meta('handsPlaceCursor_runs_only_after_the_owner_input_check_and_th
   assert.ok(safety < place, 'SOURCE ONLY: handsWindowSafety comes before the cursor is placed');
   assert.match(typingAcquire.slice(epoch, epoch + 300), /ownerInputPause/, 'SOURCE ONLY: that check pauses with the ownerInputPause code');
   assert.match(typingAcquire.slice(place, place + 600), /leaseEpoch == self\.observations\.observationRevision[\s\S]{0,200}ownerInputPause/, 'SOURCE ONLY: and it is checked again after the cursor is placed');
-  assert.match(typingAcquire, /if places\.count > 1 \{ throw HandsError\.refused\(handsPlacesLine\(count: places\.count, app: app\.name\)\) \}/, 'SOURCE ONLY: more than one place is refused with her line');
+  assert.match(typingAcquire, /if places\.count > 1 \{ throw HandsError\.diagnosed\(\.notReadyForText, handsPlacesLine\(count: places\.count, app: app\.name\), numbers\("places-many"\)\) \}/, 'SOURCE ONLY: more than one place is refused with her line (v6.8.8.9 s5 H1: carrying the places-many code and the walk\'s counts)');
   assert.match(typingAcquire, /let focusable: Set<String> = \["no-focused-field", "not-a-text-field", "no-insertion"\]/, 'SOURCE ONLY: places are counted only when nothing usable has the focus, for these reasons');
   assert.match(typingAcquire, /"placedCursor": placed/, 'SOURCE ONLY: the acquire answers placedCursor');
 });
@@ -197,7 +197,9 @@ provesStatic(meta('handsTypingPlaces_skips_search_and_secure_fields_and_sensitiv
   assert.match(places, /if subrole == "AXSecureTextField" \|\| handsSensitiveIdentity\(identity \+ " " \+ subrole\) \{ return \}/, 'SOURCE ONLY: a secure or sensitive element is left out with its whole subtree (the walk returns before its children)');
   assert.match(places, /handsTypingPlace\(role: role, subrole: subrole, identity: identity, enabled: [^\n]*insertable: insertable\)/, 'SOURCE ONLY: a place is judged by the one rule (which leaves AXSearchField out)');
   assert.ok(at(places, 'handsSensitiveIdentity(') < at(places, 'handsTypingPlaceRoles.contains'), 'SOURCE ONLY: the sensitive check comes before the role check')
-  assert.match(places, /guard depth < 24, seen < 1_500, out\.count <= handsTypingPlacesMax, brokerNowMs\(\) - started < 1_500/, 'SOURCE ONLY: bounded in depth, elements, count and time');
+  assert.match(places, /if brokerNowMs\(\) - started >= 1_500 \{ cut = true; byTime = true; return \}/, 'SOURCE ONLY: bounded in time (v6.8.8.9 s5 H1: a cut by time is recorded as byTime)');
+  assert.match(places, /if seen >= 1_500 \{ cut = true; return \}/, 'SOURCE ONLY: bounded in elements, recorded as cut short');
+  assert.match(places, /guard depth < 24, out\.count <= handsTypingPlacesMax else \{ return \}/, 'SOURCE ONLY: bounded in depth and count');
   assert.match(places, /kAXSelectedTextAttribute as CFString, &settable/, 'SOURCE ONLY: a place must offer Accessibility\'s insertion');
   const rules = read('scripts/tai-native/Senses/HandsRules.swift');
   assert.match(rules, /let handsTypingPlaceSubrolesLeftOut = \["AXSearchField", "AXSecureTextField"\]/, 'SOURCE ONLY: the rule leaves out the search field and the secure field');

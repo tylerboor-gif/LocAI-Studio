@@ -119,17 +119,28 @@ final class HandsExecutorModule: BrokerModule, @unchecked Sendable {
                     // check above, so never in a window holding a sensitive field).
                     let focusable: Set<String> = ["no-focused-field", "not-a-text-field", "no-insertion"]
                     var places: [AXUIElement] = []
+                    // v6.8.8.9 s5 (H1): a typing refusal carries its reason code and numbers (codes and counts only): the
+                    // readiness code, the focused element's role, the places found, the elements visited, the walk's ms and
+                    // whether it was cut short. They reach the turn's record (route.macCommand) and the export.
+                    var walked: HandsPlacesWalk? = nil
+                    let numbers = { (code: String) -> [String: Any] in ["ready": code, "role": String(ready.role.prefix(40)), "places": walked?.places.count ?? 0, "visited": walked?.visited ?? 0,
+                        "walkMs": walked?.ms ?? 0, "cutShort": walked?.cutShort ?? false, "byTime": walked?.byTime ?? false, "waitedMs": ready.waitedMs] }
                     if !pressing, ready.field == nil, let why = ready.why, focusable.contains(why), let window {
-                        places = handsTypingPlaces(app, window)
-                        if places.count > 1 { throw HandsError.refused(handsPlacesLine(count: places.count, app: app.name)) }
+                        let w = handsTypingPlaces(app, window); walked = w; places = w.places
+                        if places.count > 1 { throw HandsError.diagnosed(.notReadyForText, handsPlacesLine(count: places.count, app: app.name), numbers("places-many")) }
                     }
-                    if !pressing && places.isEmpty { guard ready.field != nil, ready.why == nil else { throw HandsError.refused(handsNotReadyLine(ready.why ?? "no-focused-field", app.name)) } }
+                    if !pressing && places.isEmpty {
+                        guard ready.field != nil, ready.why == nil else {
+                            let code = walked.map { $0.byTime ? "walk-out-of-time" : "no-place" } ?? (ready.why ?? "no-focused-field")
+                            throw HandsError.diagnosed(.notReadyForText, handsNotReadyLine(code, app.name), numbers(code))
+                        }
+                    }
                     guard leaseEpoch == self.observations.observationRevision, !call.cancelled else { throw HandsError.diagnosed(.ownerInputPause, "You moved the mouse or typed while TIA was starting, so she paused. Nothing was typed.", self.observations.supervisionCounts()) }
                     // s10Z (F2): exactly one place: she focuses it by Accessibility and sets the insertion point at its end, only
                     // after his yes, the safety check and the owner-input check. Never a key or mouse event.
                     var role = ready.role, placed = false
                     if let place = places.first {
-                        guard let put = await handsPlaceCursor(app, place) else { throw HandsError.refused(handsNotReadyLine(ready.why ?? "no-focused-field", app.name)) }
+                        guard let put = await handsPlaceCursor(app, place) else { throw HandsError.diagnosed(.notReadyForText, handsNotReadyLine("cursor-not-placed", app.name), numbers("cursor-not-placed")) }
                         role = put.role; placed = true
                         guard leaseEpoch == self.observations.observationRevision, !call.cancelled else { throw HandsError.diagnosed(.ownerInputPause, "You moved the mouse or typed while TIA was starting, so she paused. Nothing was typed.", self.observations.supervisionCounts()) }
                     }
@@ -197,9 +208,12 @@ final class HandsExecutorModule: BrokerModule, @unchecked Sendable {
                     try Task.checkCancellation()
                     guard !call.cancelled, self.lease?.id == lease.id, lease.ownerInputs == self.observations.ownerInputCount else { throw HandsError.diagnosed(.ownerInputPause, "You moved the mouse or typed, so TIA paused. Nothing more was typed.", self.observations.supervisionCounts()) }
                     self.used.insert(actionId); lease.steps += 1; self.lease = lease
-                    let r = handsInsert(element, text)
-                    if r.code != .success { self.stop() }
-                    call.finish(["attempted": true, "verified": r.readBack, "readBack": r.readBack, "outcome": r.readBack ? "done" : "uncertain", "axCode": Int(r.code.rawValue),
+                    let first = handsInsert(element, text)
+                    if first.code != .success { self.stop() }
+                    // H4: one write; a read-back that missed is read again (bounded), never written again.
+                    let late = first.code == .success && !first.readBack ? await handsReadBackLate(element, before: first.before, text: text) : nil
+                    let r = (code: first.code, readBack: first.readBack || late != nil)
+                    call.finish(["attempted": true, "verified": r.readBack, "readBack": r.readBack, "readBackTries": first.readBack ? 1 : (late ?? 0), "outcome": r.readBack ? "done" : "uncertain", "axCode": Int(r.code.rawValue),
                                  "actionId": actionId, "taskId": taskId, "taskRevision": revision, "transport": "macos-accessibility", "attribute": "AXSelectedText", "role": field.role, "app": app.name,
                                  "leaseReleased": r.code != .success, "stepsLeft": 8 - lease.steps],
                                 receiptExtra: ["actor": "tai", "taskId": taskId, "capability": "hands.insert", "currentStep": "insert", "outcome": r.readBack ? "done" : "uncertain", "ownerControl": "stop", "chars": text.count]); return

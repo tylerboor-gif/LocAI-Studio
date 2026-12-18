@@ -280,12 +280,18 @@ func handsTypingField(_ target: HandsAppTarget) -> (field: AXUIElement?, role: S
 /// 24, 1.5 s; a sensitive field's subtree left out); a place's own subtree is not walked; counting stops past
 /// handsTypingPlacesMax. Cause (Ty's 12-13 run, "Type milk and eggs in notes."): handsTypingField took only the element
 /// that already had the focus, and in Notes with nothing clicked that was not the note.
-func handsTypingPlaces(_ target: HandsAppTarget, _ window: AXUIElement) -> [AXUIElement] {
+/// v6.8.8.9 s5 (H1): what the walk found, as counts: the places, the elements visited, its ms, and whether it was cut short
+/// (by its 1,500 elements, or by its 1.5 s: `byTime`). Cause (12-14: "offers no text insertion she can use" recorded nothing,
+/// so whether the walk found no place or ran out of time on a Mac under memory pressure could not be told).
+struct HandsPlacesWalk { var places: [AXUIElement] = []; var visited = 0; var ms = 0; var cutShort = false; var byTime = false }
+func handsTypingPlaces(_ target: HandsAppTarget, _ window: AXUIElement) -> HandsPlacesWalk {
     let root = handsBrowserBundles().contains(target.bundleId) ? (handsWebArea(window) ?? window) : window
     let frame = handsRect(window), started = brokerNowMs()
-    var out: [AXUIElement] = [], seen = 0
+    var out: [AXUIElement] = [], seen = 0, cut = false, byTime = false
     func walk(_ e: AXUIElement, _ depth: Int) {
-        guard depth < 24, seen < 1_500, out.count <= handsTypingPlacesMax, brokerNowMs() - started < 1_500 else { return }
+        if brokerNowMs() - started >= 1_500 { cut = true; byTime = true; return }
+        if seen >= 1_500 { cut = true; return }
+        guard depth < 24, out.count <= handsTypingPlacesMax else { return }
         seen += 1
         let role = handsText(e, kAXRoleAttribute), subrole = handsText(e, kAXSubroleAttribute)
         let identity = handsLabel(e) + " " + handsText(e, kAXDescriptionAttribute) + " " + handsText(e, "AXPlaceholderValue")
@@ -301,7 +307,7 @@ func handsTypingPlaces(_ target: HandsAppTarget, _ window: AXUIElement) -> [AXUI
         for child in ((handsAX(e, kAXChildrenAttribute) as? [AXUIElement]) ?? []).prefix(500) { walk(child, depth + 1) }
     }
     walk(root, 0)
-    return out
+    return HandsPlacesWalk(places: out, visited: seen, ms: Int(brokerNowMs() - started), cutShort: cut, byTime: byTime)
 }
 /// s10Z (F2): she puts the cursor in the one place herself: Accessibility's focus on it (kAXFocusedAttribute), then the
 /// insertion point at the end of its text (kAXSelectedTextRangeAttribute), never a key or mouse event; then up to 0.6 s for
@@ -321,7 +327,7 @@ func handsTypingPlaces(_ target: HandsAppTarget, _ window: AXUIElement) -> [AXUI
 /// H2.2: insert `text` at the field's insertion point by Accessibility's own insertion (kAXSelectedTextAttribute), never
 /// replacing what is there: a selection is first collapsed to its end. Then the field is read back: `readBack` only when
 /// its value now holds the text (quotes and dashes folded alike). One Accessibility write; no key or mouse event.
-func handsInsert(_ field: AXUIElement, _ text: String) -> (code: AXError, readBack: Bool) {
+func handsInsert(_ field: AXUIElement, _ text: String) -> (code: AXError, readBack: Bool, before: String) {
     let before = (handsAX(field, kAXValueAttribute) as? String) ?? ""
     if let r = handsAX(field, kAXSelectedTextRangeAttribute), CFGetTypeID(r) == AXValueGetTypeID() {
         var range = CFRange(location: 0, length: 0)
@@ -334,7 +340,18 @@ func handsInsert(_ field: AXUIElement, _ text: String) -> (code: AXError, readBa
     let after = (handsAX(field, kAXValueAttribute) as? String) ?? ""
     // s9A (B5): TextEdit and Notes turn straight quotes and "--" into curly quotes and dashes as the text goes in; both
     // sides are folded the same way (HandsRules.swift handsReadBackHolds) and the length check stays.
-    return (code, code == .success && handsReadBackHolds(before: before, after: after, text: text))
+    return (code, code == .success && handsReadBackHolds(before: before, after: after, text: text), before)
+}
+/// v6.8.8.9 s5 (H4): a web page's text area reports its new value to Accessibility a moment after the write (Chrome sends
+/// the page's change to its Accessibility tree from the page's own process). A read-back that missed is read again, at most
+/// `tries` more times 100 ms apart; how many reads it took is reported (`readBackTries`), so a miss names its cause.
+@MainActor func handsReadBackLate(_ field: AXUIElement, before: String, text: String, tries: Int = 5) async -> Int? {
+    for n in 1...tries {
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        let after = (handsAX(field, kAXValueAttribute) as? String) ?? ""
+        if handsReadBackHolds(before: before, after: after, text: text) { return n + 1 }
+    }
+    return nil
 }
 
 /// H1: hands.readFront {app?, own, neverTouch, pausedSeeds} → {app, bundleId, chars, text, truncated, sensitiveOmitted,
@@ -485,6 +502,10 @@ func handsNotReadyLine(_ why: String, _ name: String) -> String {
     case "no-window": return "\(name) has no window open."
     case "no-document": return "\(name) has no document open. Make a new one and ask again."
     case "dialog": return "\(name) has a dialog open. Close it and ask again."
+    // v6.8.8.9 s5 (H3, H5): the walk's own outcome, in one plain clause (scripts/tai-native/hands-acts.mjs handsNotReadyLine)
+    case "no-place": return "There was nowhere to type in \(name) that she can use: click where the text should go."
+    case "walk-out-of-time": return "I ran out of time looking for where to type in \(name)."
+    case "cursor-not-placed": return "\(name) did not take the cursor where she put it: click where the text should go."
     default: return "\(name) does not let her type there: it offers no text insertion she can use."
     }
 }

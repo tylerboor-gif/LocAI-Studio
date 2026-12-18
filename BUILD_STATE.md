@@ -1,3 +1,21 @@
+# v6.8.8.9: session 5 at its PAUSE (Gemma in the seat for real, the start brief, her hands in Notes; Gates R, E, Q and M open session 6; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
+
+Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_5](docs/build-contract/v6.8.8.9/SESSION_5.md). Report: [GATE_S5](docs/build-contract/v6.8.8.9/GATE_S5.md). `package.json` still reads 6.8.8.8 until the close session.
+
+## v6.8.8.9 session 5
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. LocAI Senses was rebuilt (Gate H). Status: at its PAUSE ([RESUME](RESUME.md)). The CI Mac was not answering when Gates 0 and B were pushed; their runs and Gate H's are read when they finish.
+
+| Gate | State |
+|---|---|
+| Gate 0 (LocAI Voice's exit says why and does not end the conversation; room checked before a local model loads; everything warm at start, never an Apple voice; a failed start says why; the seat's name and counts per local model; the folder chooser; the prefix cache's bar in GiB; the session's model is the seat's) | code and tests `8c422e65`; run 50216687923 queued (CI Mac not answering). Owed: the rest of the seat-facing "Qwen" texts (0.3), the Skills table's column and the use pane per local model (0.4) |
+| Gate B (the start brief delivers what he missed once, waits for her voice, shows on Today, Companion and Mini TIA, one Activity row per start) | code and tests `d2421f91`; run 50220305829 waiting |
+| Gate H (a typing refusal's reason as a code and numbers; the walk's time-out line; the Notes-like practice page; the read-back read again) | see GATE_S5 |
+| Gates R, E, Q, M | NOT STARTED; open session 6 |
+| PAUSE | about 75 minutes, 0 private-cloud calls, $0 ([RESUME](RESUME.md)) |
+
+Not done and not claimed: owner-Mac acceptance of anything above; the memory at rest per profile and the stay-up floor (measured at the pause).
+
 # v6.8.8.9: session 4 (a second local model, the selector in two rows, documents' faults; Gate H not started; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
 
 Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md) (Ty's of 12-14, replaced mid-session; only the session list changed). Kickoff: [SESSION_4](docs/build-contract/v6.8.8.9/SESSION_4.md). Report: [GATE_S4](docs/build-contract/v6.8.8.9/GATE_S4.md). `package.json` still reads 6.8.8.8 until the close session. Code tip `038f7c74`.

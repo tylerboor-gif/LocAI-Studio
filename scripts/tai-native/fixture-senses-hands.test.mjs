@@ -104,10 +104,10 @@ test('H2 owner-input: the first insert goes, the second fails OWNER_INPUT_PAUSE 
   assert.equal(two.ok, false); assert.equal(two.details.failure, 'OWNER_INPUT_PAUSE'); assert.equal(t.handsExecutor.lease, null);
   assert.equal((await run(t.handsExecutor, 'insert', ins(l, 3, ' three'))).ok, false, 'nothing more is typed');
 });
-test('H2 no-insertion refuses the lease with AX_ACTION_REFUSED', async () => {
+test('H2 no-insertion refuses the lease with NOT_READY_FOR_TEXT (was AX_ACTION_REFUSED before v6.8.8.9 s5)', async () => {
   const t = twins('no-insertion');
   const a = await run(t.handsExecutor, 'acquire', { ...acq });
-  assert.equal(a.ok, false); assert.equal(a.details.failure, 'AX_ACTION_REFUSED'); assert.equal(t.handsExecutor.lease, null);
+  assert.equal(a.ok, false); assert.equal(a.details.failure, 'NOT_READY_FOR_TEXT'); assert.equal(t.handsExecutor.lease, null);
 });
 test('H2 read-back-misses: the step is attempted, readBack false, outcome uncertain, and the text is not in the app', async () => {
   const t = twins('read-back-misses');
@@ -357,4 +357,36 @@ test('S10Z F2 focus-elsewhere: one place, the acquire is granted with placedCurs
   assert.equal(two.message.match(/Nothing was typed\./g).length, 1);
   const pressing = await run(twins('two-places').handsExecutor, 'acquire', { ...pacq, app: 'TextEdit' });
   assert.equal(pressing.ok, true, 'places are for typing: a press lease is not refused for them');
+});
+
+// v6.8.8.9 s5 (Gate H, rule 22): the typing refusal carries the readiness code and the walk's counts, as the executor does.
+import { HANDS_READY_CODES, handsNotReadyLine } from './hands-acts.mjs';
+test('H5 no-insertion: NOT_READY_FOR_TEXT, ready no-place, her line says there was nowhere to type', async () => {
+  const t = twins('no-insertion');
+  const a = await run(t.handsExecutor, 'acquire', { ...acq, app: 'Notes' });
+  assert.equal(a.ok, false); assert.equal(t.handsExecutor.lease, null);
+  assert.equal(a.details.failure, 'NOT_READY_FOR_TEXT'); assert.equal(a.details.ready, 'no-place'); assert.equal(a.details.places, 0);
+  assert.equal(a.message, handsNotReadyLine('no-place', 'Notes')); assert.match(a.message, /nowhere to type/);
+  assert.ok(HANDS_READY_CODES.includes(a.details.ready));
+});
+test('H5 walk-out-of-time: ready walk-out-of-time, cut short by time, and the ran-out-of-time line', async () => {
+  const t = twins('walk-out-of-time');
+  const a = await run(t.handsExecutor, 'acquire', { ...acq, app: 'Notes' });
+  assert.equal(a.ok, false);
+  assert.equal(a.details.failure, 'NOT_READY_FOR_TEXT'); assert.equal(a.details.ready, 'walk-out-of-time'); assert.equal(a.details.cutShort, true); assert.equal(a.details.byTime, true);
+  assert.equal(a.message, 'I ran out of time looking for where to type in Notes.');
+});
+test('H5 two places: ready places-many, with the count, and her places line', async () => {
+  const t = twins('two-places');
+  const a = await run(t.handsExecutor, 'acquire', { ...acq, app: 'Notes' });
+  assert.equal(a.ok, false); assert.equal(a.details.ready, 'places-many'); assert.equal(a.details.places, 2); assert.equal(a.details.failure, 'NOT_READY_FOR_TEXT');
+  assert.match(a.message, /2 places to type/);
+});
+test('H5 every ready code the stand-in sends is one of HANDS_READY_CODES, and the details carry numbers only', async () => {
+  for (const b of ['no-insertion', 'walk-out-of-time', 'two-places']) {
+    const a = await run(twins(b).handsExecutor, 'acquire', { ...acq, app: 'Notes' });
+    assert.ok(HANDS_READY_CODES.includes(a.details.ready), b);
+    for (const k of ['places', 'visited', 'walkMs', 'waitedMs']) assert.equal(typeof a.details[k], 'number', `${b} ${k}`);
+    for (const k of ['cutShort', 'byTime']) assert.equal(typeof a.details[k], 'boolean', `${b} ${k}`);
+  }
 });

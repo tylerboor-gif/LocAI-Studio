@@ -692,6 +692,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6889-s5-gate-b.ts',
   // v6.8.8.9 s5 Gate B mounted: a brief that could not be said shows on Today and the Companion page (and Mini TIA); closing it anywhere closes it everywhere and consumes its notice with basis text-shown
   'tests/mounted-ui/v6889-s5-gate-b-ui.tsx',
+  // v6.8.8.9 s5 Gate H: a typing refusal says why: route.macCommand.hands and Activity evidence carry the readiness code and the walk's counts (no place, out of time, many places); a typing that works carries none
+  'tests/live-session/v6889-s5-gate-h.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

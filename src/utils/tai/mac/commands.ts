@@ -29,7 +29,7 @@ import { setTimer, cancelTimer, timersNow, readTimers, leftLine } from '../stand
 import { addEventFromWords } from '../senses/calendarIntent';
 import { addReminderFromWords } from '../senses/reminderCreate';
 import { PERSONA_RECORD } from '../personaRecord';
-import { typeInApp, pressInApp, typingChoice, pressingChoice, HANDS_STEPS_REVIEW_TOOL, type HandsStepShown } from '../hands/appHands';
+import { typeInApp, pressInApp, typingChoice, pressingChoice, HANDS_STEPS_REVIEW_TOOL, type HandsStepShown, type HandsTypingReady } from '../hands/appHands';
 import { handsActConsent, handsControlCategory, handsPressConsent } from '../../../../scripts/tai-native/hands-acts.mjs';
 import { requestToolApproval } from '../../toolApproval';
 import { musicLibraryOn } from './musicLibrary';
@@ -196,7 +196,7 @@ export interface MacCommandDeps { dispatch?: typeof dispatchCapability; snapshot
 /** s10 (H5): what a step knows of the chain it is in: an app opened earlier in it (no pre-card target, the bounded wait), his
  *  one yes on the steps card, and the step after it. */
 interface Chain { afterOpen: boolean; approved: boolean; next: MacCommand | null }
-type Step = { cmd: MacCommand; line: string; outcome: string };
+type Step = { cmd: MacCommand; line: string; outcome: string; /** v6.8.8.9 s5 (H1) */ hands?: HandsTypingReady };
 /** LocAI's own marked line (never given to a model as hers or his), for one command or two in his order. */
 function say(context: TaiResponderContext, line: string, steps: readonly Step[], by: RequestedBy, notRun: MacCommand | null = null): string {
   const [first, then] = steps;
@@ -204,7 +204,7 @@ function say(context: TaiResponderContext, line: string, steps: readonly Step[],
   context.onRoute?.({ answeredBy: 'none', host: { kind: 'status', whole: true }, macCommand: { kind: first!.cmd.kind, outcome: first!.outcome, by: by === 'owner-intent' ? 'command-read' : 'deep-brain',
       ...(then ? { then: { kind: then.cmd.kind, outcome: then.outcome } } : {}), ...(notRun ? { notRun: notRun.kind } : {}),
       // v6.8.8.8 s4 (X1): each step with its details and its own line: the next deep turn is given it as her earlier call.
-      steps: steps.map(s => ({ cmd: s.cmd, line: s.line.slice(0, 300), outcome: s.outcome })) },
+      steps: steps.map(s => ({ cmd: s.cmd, line: s.line.slice(0, 300), outcome: s.outcome, ...(s.hands ? { hands: s.hands } : {}) })), ...(steps.find(s => s.hands)?.hands ? { hands: steps.find(s => s.hands)!.hands } : {}) },
     reason: steps.length > 1 ? `${steps.length} Mac commands (${steps.map(x => x.cmd.kind).join(', then ')}), ${via}: LocAI ran each through the dispatcher in his order and said what happened.`
       : `A Mac command (${first!.cmd.kind}), ${via}: LocAI ran it through the dispatcher and said what happened.${notRun ? ` The next one (${notRun.kind}) was not run.` : ''}` } as TaiTurnRoute);
   context.onText?.(line);
@@ -233,7 +233,7 @@ async function step(cmd: MacCommand, context: TaiResponderContext, by: Requested
   /* s10 (H5): `afterOpen` holds for every step after a done open_app in the same chain (not only the next one), and his one
      yes on the steps card stands for the step's own card (a send or a delete keeps its own). */
   const ids = { turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal, ...(chain.afterOpen ? { afterOpen: true } : {}), ...(chain.approved ? { approved: true } : {}) };
-  if (cmd.kind === 'type_text') { const r = await (deps.typeIn ?? typeInApp)(cmd.app, cmd.text, ids); return { cmd, line: r.line, outcome: r.outcome === 'done' ? 'done' : r.outcome === 'uncertain' ? 'uncertain' : 'not-done' }; }
+  if (cmd.kind === 'type_text') { const r = await (deps.typeIn ?? typeInApp)(cmd.app, cmd.text, ids); return { cmd, line: r.line, outcome: r.outcome === 'done' ? 'done' : r.outcome === 'uncertain' ? 'uncertain' : 'not-done', ...(r.ready ? { hands: r.ready } : {}) }; }
   // s10 (H1, H2): a button or a menu item pressed by name; typing after it waits (bounded) for the new text area.
   if (cmd.kind === 'press') { const r = await (deps.pressIn ?? pressInApp)(cmd.app, cmd.control, { ...ids, ...(chain.next?.kind === 'type_text' ? { thenType: true } : {}) }); return { cmd, line: r.line, outcome: r.outcome === 'done' ? 'done' : r.outcome === 'uncertain' ? 'uncertain' : 'not-done' }; }
   // H1: a window is read for the deep brain to answer from (turn/deepTools.ts); it is never run as a command here.
