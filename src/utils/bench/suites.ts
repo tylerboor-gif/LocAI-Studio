@@ -784,6 +784,10 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6889-s9-gate-b2-ui.tsx',
   // v6.8.8.9 s9 Gate S (S9) at the seam: model_advice is in the local seat's tools and the request body only while his switch is on; runDeepTool says the Governor's line or has the seat answer told its note; no call, nothing runs
   'tests/live-session/v6889-s9-gate-s9-seam.ts',
+  // v6.8.8.9 s10 Z3 the contract: the seat hold (open, close, the owner's calls kept alive, another owner refused with seat-held, idle and longest bounds); on the real launcher service the probe's hold refuses the page's launch and stop, a profile switch and an automatic restart, and the page is served once it closes or goes idle
+  'tests/live-session/v6889-s10-seat-hold.ts',
+  // v6.8.8.9 s10 Z3 the page: readiness against the real launcher reads a held seat as a check running (quiet, nothing to prepare again, nothing switched); the replay holds the seat and names its hold; a turn names the model its worker says answered; the replay leaves a sentence another model answered unscored
+  'tests/live-session/v6889-s10-z3-page.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
