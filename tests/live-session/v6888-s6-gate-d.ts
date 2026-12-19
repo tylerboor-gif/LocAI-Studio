@@ -136,7 +136,7 @@ proves({ ...C, id: 'v6888.s6.d6.each_tool_field_keeps_its_own_optional_mark_only
   for (const choices of [CHOICES, { browsers: BROWSERS }, {}]) {
     const tools = commandTools(choices); assert.equal(appleToolDeclsProblem(tools), null);
     const marks = Object.fromEntries(tools.map(t => [t.name, t.fields.filter(f => f.optional === true).map(f => f.name)]));
-    assert.deepEqual(marks, { open: ['engine'], media: [], play: ['app'], timer: ['amount', 'label'], ...(choices.shortcuts ? { shortcut: [] } : {}), add: ['title', 'day', 'time'], in_app: [] }, 'only open\'s engine, the play\'s app (A4), the timer\'s amount and label and the add tool\'s title, day and time (v6.8.8.9 s6 E1) are optional');
+    assert.deepEqual(marks, { open: ['engine'], media: [], play: ['app'], timer: ['amount', 'label'], ...(choices.shortcuts ? { shortcut: [] } : {}), add: ['title', 'day', 'time'], in_app: ['app'] }, 'only open\'s engine, the play\'s app (A4), the timer\'s amount and label, the add tool\'s title, day and time (v6.8.8.9 s6 E1) and the in-app tool\'s app (v6.8.8.9 s9 0.3) are optional');
     for (const t of tools) for (const f of t.fields) assert.ok(f.optional === undefined || f.optional === true, `${t.name}.${f.name}: optional is true or left off, never false`);
     const open = tools.find(t => t.name === 'open')!; for (const n of ['which', 'target', 'browser']) assert.ok(!('optional' in open.fields.find(f => f.name === n)!), `open.${n} carries no optional (required)`);
     const play = tools.find(t => t.name === 'play')!; for (const n of ['what', 'what_is']) assert.ok(!('optional' in play.fields.find(f => f.name === n)!), `play.${n} is required`);

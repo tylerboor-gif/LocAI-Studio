@@ -91,9 +91,9 @@ test('produceReceipt writes the --only key into the outbox entry it posts from',
     const ok = async () => ({ status: 'pass', code: 'OK' });
     const overrides = { 'kit-self-check': ok, 'locai-launcher': ok, 'notification-banner': ok };
     const full = await produceReceipt({ root: dir, stage: 'fixture', platform: 'linux', fetchImpl: refused, overrides });
-    assert.equal(full.entry.key, `probe:${head}:fixture`);
+    assert.match(full.entry.key, new RegExp(`^probe:${head}:fixture:run\\.\\d{8}-\\d{9}$`), 'v6.8.8.9 s9 (0.1): a full run\'s key ends with its run stamp');
     const only = await produceReceipt({ root: dir, stage: 'fixture', platform: 'linux', fetchImpl: refused, overrides, only: ['notification-banner'] });
-    assert.equal(only.entry.key, `probe:${head}:fixture:only.notification-banner`);
+    assert.match(only.entry.key, new RegExp(`^probe:${head}:fixture:only\\.notification-banner:run\\.\\d{8}-\\d{9}$`), 'a --only run names its steps, then its run stamp');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

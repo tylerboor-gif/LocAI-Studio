@@ -30,7 +30,8 @@ const ndjson = (lines) => new Response(`${lines.map((l) => JSON.stringify(l)).jo
 const NAME = { look_up: 'look_up', remember: 'remember', wait: 'wait', calendar: 'read_calendar', errand: 'start_errand' };
 const argsOf = (t) => JSON.stringify(t.act === 'look_up' ? { query: t.text } : t.act === 'remember' ? { note: t.text } : t.act === 'errand' ? { goal: t.text } : {});
 const sentenceOf = (b) => { const said = b.messages.at(-1).content; return script.find((t) => said.endsWith(t.text)); };
-const wordingOf = (b) => { const m = b.messages.at(-1).content; return m.includes('You act by calling your tools') ? 2 : m.includes('A question is answered in words') ? 1 : 0; };
+// v6.8.8.9 s9 (0.10), rule 19: the wording's rule is in the live turn's system message now.
+const wordingOf = (b) => { const m = b.messages[0].content; return m.includes('You act by calling your tools') ? 2 : m.includes('A question is answered in words') ? 1 : 0; };
 /** Her frames: the right act, but where `wrong(runIndex, t)` names a tool, that tool. `fail(runIndex, t)` makes the ask fail. */
 function stub({ wrong = () => null, fail = () => false, ready = true } = {}) {
   const log = { profile: undefined, urls: [], generate: [], launch: 0, stop: 0 }; let state = ready ? 'ready' : 'stopped';
@@ -68,7 +69,8 @@ test('the four runs: temperature 0.6, 0.3, 0, 0.6, each sent, top-p only above 0
   [0.6, 0.3, 0, 0.6].forEach((temp, i) => {
     const run = s.log.generate.slice(i * n, (i + 1) * n);
     assert.ok(run.every((g) => g.temperature === temp), `run ${i} sends temperature ${temp}`);
-    if (temp > 0) assert.ok(run.every((g) => g.topP === 0.95), `run ${i} sends topP`); else assert.ok(run.every((g) => !('topP' in g)), 'temperature 0 sends no topP');
+    // s9 (0.10), rule 19: the sampling is the live turn's (samplingFields): topP rides with every ask, temperature 0 included (greedy ignores it).
+    assert.ok(run.every((g) => g.topP === 0.95 && g.maxTokens === 512), `run ${i} sends topP and the live 512 tokens`);
     assert.ok(run.every((g) => wordingOf(g) === 1), `run ${i} is under W1`);
   });
   assert.deepEqual(s.log.urls.filter((u) => u.includes('/tai/pcc/')), [], 'no private-cloud route, ever');
@@ -123,7 +125,7 @@ test('a profile\'s own list is what the stand-in worker receives: Gemma\'s five 
   const keys = samplingRunsFor(root, GEMMA).map((x) => x.key); assert.deepEqual(keys, ['t10k64', 't06k64', 't03k64', 't03', 't0']);
   list.forEach((x, i) => {
     const run = s.log.generate.slice(i * n, (i + 1) * n);
-    assert.ok(run.every((g) => g.temperature === x.temperature && (x.temperature > 0 ? g.topP === x.topP : !('topP' in g))), `run ${i} sends temperature ${x.temperature}, topP ${x.temperature > 0 ? x.topP : 'none (temperature 0)'}`);
+    assert.ok(run.every((g) => g.temperature === x.temperature && g.topP === (x.topP ?? profileOf(GEMMA).sampling.topP ?? 0.95)), `run ${i} sends temperature ${x.temperature}, topP ${x.topP} (the live turn's fields: topP rides with temperature 0 too)`);
     if (x.topK == null) assert.ok(run.every((g) => !('topK' in g)), `run ${i} sends no topK`); else assert.ok(run.every((g) => g.topK === x.topK), `run ${i} sends topK ${x.topK}`);
     assert.equal(m[`${keys[i]}Temperature`], x.temperature); assert.equal(m[`${keys[i]}TopP`], x.temperature > 0 ? x.topP : -1); assert.equal(m[`${keys[i]}TopK`], x.topK ?? -1);
     assert.equal(m[`${keys[i]}Right`], n);
@@ -144,6 +146,6 @@ test('a made-up third profile\'s list runs with no code change; keys name each s
   const s = stub(); const r = await runQwenSampling(base({ fetchImpl: s.fetchImpl, samplingRuns: runs })), n = script.length;
   assert.equal(r.code, 'MEASURED'); assert.equal(s.log.generate.length, 3 * n);
   assert.ok(s.log.generate.slice(0, n).every((g) => g.temperature === 0.5 && g.topP === 0.9 && g.topK === 40));
-  assert.ok(s.log.generate.slice(n, 2 * n).every((g) => g.temperature === 0 && !('topP' in g) && !('topK' in g)));
+  assert.ok(s.log.generate.slice(n, 2 * n).every((g) => g.temperature === 0 && g.topP === 0.9 && !('topK' in g)), 'temperature 0: the live fields (topP rides, no topK)');
   assert.equal(r.metrics.t05p90k40aTopK, 40); assert.equal(r.metrics.t0p90TopP, -1, 'temperature 0: top-p not sent, receipt says none'); assert.equal(r.metrics.repeatDiffer, 0, 'a repeated setting gets its repeat count');
 });

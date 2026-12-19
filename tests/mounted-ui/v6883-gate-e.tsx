@@ -24,7 +24,8 @@ const pass = (o: Partial<SleepPass> = {}): SleepPass => ({ passId: 'p1', started
 proves({ ...C, id: 'v6883.e4.passLine_and_proofLine_and_durations_in_words', sourceRef: 'SleepHistory.tsx passLine, proofLine, durationWords' }, () => {
   assert.equal(durationWords(null), 'not finished'); assert.equal(durationWords(300), 'under a second'); assert.equal(durationWords(45_000), '45 s'); assert.equal(durationWords(300_000), '5 min');
   const line = passLine(pass());
-  assert.match(line, /^2:10 AM · 45 s · 3 candidates · 1 change · 4 private-cloud calls$/);
+  // v6.8.8.9 s9 (0.6), rule 19: every row now says who started the pass; a pass from before it was recorded says so (the new rows' words are proved in v6889-s9-gate-0-sleep-ui.tsx).
+  assert.match(line, /^2:10 AM · started before this was recorded · 45 s · 3 candidates · 1 change · 4 private-cloud calls$/);
   assert.match(passLine(pass({ quiet: true, changes: [], privateCloud: { available: true, why: null, calls: 0 } })), /quiet \(nothing new since the last pass\) · no change$/);
   assert.match(passLine(pass({ found: { candidates: 1, drafts: 0, unjudgeable: 0, signals: {} }, privateCloud: { available: true, why: null, calls: 1 }, changes: [change(), change({ id: 'c2', undoneAt: 5 })] })), /1 candidate · 1 change, 1 undone · 1 private-cloud call$/);
   assert.match(passLine(pass({ practice: [{ scenario: 'a', passed: true, steps: 5, retries: 0, why: null }, { scenario: 'b', passed: false, steps: 9, retries: 2, why: 'x' }] })), /practice 1 of 2$/, 'practice is empty until Gate F builds it, and says so when it is not');

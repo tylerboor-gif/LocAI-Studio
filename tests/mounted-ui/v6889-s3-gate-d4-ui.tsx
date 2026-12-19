@@ -1,7 +1,6 @@
 // v6.8.8.9 session 3, Gate D4 (D4.2) mounted: the conversation's document card. The real TaiDocumentCard over a made-up route.document,
 // the launcher a stand-in (setDocumentTransportForTests) that records every call. No model, no network. $0.
-// Proves: the card shows the file's name and its one line; Preview reads the parts through the launcher and shows them, and
-// "Hide preview" hides them; "Reveal in Finder" posts /launcher/tai/docs/reveal with the path; a document that did not write shows no card.
+// Proves: the card shows the file's name and its one line; Preview reads the parts through the launcher and hands them to the preview pane (v6.8.8.9 s9: nothing renders in the transcript, no "Hide preview"); "Reveal in Finder" posts /launcher/tai/docs/reveal with the path; a document that did not write shows no card.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
@@ -33,21 +32,23 @@ const serve = () => {
   }) as typeof fetch);
 };
 
-await provesAsync({ ...C, id: 'v6889.s3.d4.the_card_shows_the_files_name_and_its_line_and_preview_shows_its_parts_and_hides_them', sourceRef: 'TaiDocumentCard.tsx preview; inPlay.ts docCall read, partLine' }, async () => {
+await provesAsync({ ...C, id: 'v6889.s3.d4.the_card_shows_the_files_name_and_its_line_and_preview_hands_its_parts_to_the_preview_pane_and_renders_nothing_in_the_transcript', sourceRef: 'TaiDocumentCard.tsx preview (v6.8.8.9 s9 0.5: openPreview); inPlay.ts docCall read, partLine' }, async () => {
+  // v6.8.8.9 s9 (0.5), rule 19: Preview used to render the parts inside the transcript card ("Hide preview"); it opens the slide-out pane now
+  // (the pane itself is proved in tests/mounted-ui/v6889-s9-gate-0-docs-ui.tsx). The card keeps the name, the line and the buttons.
   serve();
-  const m = await mount(<TaiDocumentCard doc={DOC} turnId="t1" />);
+  const opened: Array<Record<string, any>> = [];
+  const m = await mount(<TaiDocumentCard doc={DOC} turnId="t1" open={((t: Record<string, any>) => { opened.push(t); }) as never} />);
   try {
     const card = q(m.host, '[data-tai-document="t1"]')!; assert.ok(card, 'the card is there'); assert.equal(card.getAttribute('data-tai-document-op'), 'edit');
     assert.equal(q(card, 'strong')!.textContent, 'Resume v2.md'); assert.match(card.textContent ?? '', /Changed 1 part of Resume v2\.md/);
-    assert.equal(q(m.host, '[data-tai-document-preview]')!.textContent, 'Preview'); assert.equal(q(m.host, '[data-tai-document-parts]'), null, 'nothing is read before he asks');
-    assert.equal(calls.length, 0);
+    assert.equal(q(m.host, '[data-tai-document-preview]')!.textContent, 'Preview'); assert.equal(calls.length, 0); assert.equal(opened.length, 0, 'nothing is read or opened before he asks');
     await click(q(m.host, '[data-tai-document-preview]'));
     assert.deepEqual(calls.map(c => c.url), ['/launcher/tai/docs/read']); assert.equal(calls[0]!.body.path, PATH);
-    const parts = q(m.host, '[data-tai-document-parts]')!; assert.ok(parts, 'the parts are shown');
-    assert.equal(parts.textContent, '[1] Ty Example\n[2] Builds local-first software.');
-    assert.equal(q(m.host, '[data-tai-document-preview]')!.textContent, 'Hide preview');
-    await click(q(m.host, '[data-tai-document-preview]'));
-    assert.equal(q(m.host, '[data-tai-document-parts]'), null, 'Hide preview hides them'); assert.equal(q(m.host, '[data-tai-document-preview]')!.textContent, 'Preview');
+    assert.equal(opened.length, 1, 'one preview opened'); assert.equal(opened[0]!.kind, 'file'); assert.equal(opened[0]!.name, 'Resume v2.md.txt'); assert.equal(opened[0]!.title, 'Resume v2.md');
+    assert.equal(opened[0]!.text, '[1] Ty Example\n[2] Builds local-first software.', 'the numbered parts, as the pane shows them');
+    assert.equal(q(m.host, '[data-tai-document-parts]'), null, 'nothing renders in the transcript card'); assert.equal(q(m.host, '[data-tai-document-preview]')!.textContent, 'Preview', 'and the button never turns into "Hide preview"');
+    assert.ok(!/Hide preview/.test(m.host.textContent ?? ''));
+    assert.equal(q(m.host, '[role="status"]'), null, 'no failure line when it opened');
   } finally { await m.unmount(); setDocumentTransportForTests(null); }
 });
 

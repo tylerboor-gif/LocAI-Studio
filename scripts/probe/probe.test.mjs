@@ -16,7 +16,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildReceipt, canonical, extractReceipt, payloadHash, privacyFindings, receiptKey, receiptShapeProblems, renderComment, sanitizeResult, sha256, STATUSES } from './receipt.mjs';
-import { gitIdentity, loadProbeList, outboxPath, probeListProblems, produceReceipt, readOutbox, KIT_ROOT } from './kit.mjs';
+import { gitIdentity, loadProbeList, newestOutbox, outboxPath, probeListProblems, produceReceipt, readOutbox, KIT_ROOT } from './kit.mjs';
 import { verifyReceipt, gitFacts } from './verify.mjs';
 import { postEntry } from './post.mjs';
 import { main as probeMain } from './probe.mjs';
@@ -132,7 +132,7 @@ test('clean checkout: VALID receipt, written to the outbox before any post, and 
   const r = repo();
   try {
     const { entry, path } = await produce(r);
-    assert.equal(path, outboxPath(r.dir, r.head, 'fixture'));
+    assert.equal(path, outboxPath(r.dir, r.head, 'fixture', entry.receipt.startedAt), 'v6.8.8.9 s9 (0.1): the outbox file is named for this run (its start time)');
     assert.equal(readOutbox(path).state, 'pending');
     const { receipt } = entry;
     assert.equal(receipt.validity, 'VALID');
@@ -238,7 +238,7 @@ test('verifier reports two comments with one key as DUPLICATE', async () => {
 });
 
 // ── Posting through the existing mutation flow ────────────────────────────────────────────────────────────
-test('duplicate run: the same SHA and stage updates the one comment instead of adding another', async () => {
+test('two runs of the same SHA and stage each post their own comment (0.1); the verifier reads the newest', async () => {
   const r = repo(); const gh = fakeGitHub();
   try {
     const first = await produce(r);
@@ -246,13 +246,22 @@ test('duplicate run: the same SHA and stage updates the one comment instead of a
     assert.equal(a.posted, true); assert.equal(a.updated, false);
     const second = await produce(r);
     assert.notEqual(second.entry.receipt.payloadSha256, first.entry.receipt.payloadSha256, 'a new run, new timings');
-    const b = await postEntry({ service: gh.service, mutations: gh.mutations(), entry: second.entry, confirm: async p => { assert.equal(p.target, a.commentId); return true; } });
-    assert.equal(b.posted, true); assert.equal(b.updated, true); assert.equal(b.commentId, a.commentId);
-    assert.equal(gh.comments.length, 1);
-    assert.deepEqual(gh.writes.map(w => w[0]), ['POST', 'PATCH']);
+    assert.notEqual(second.entry.key, first.entry.key, 'each run has its own comment key, or the second would replace the first');
+    assert.notEqual(second.path, first.path, 'each run has its own outbox file, or the second would replace the first');
+    const b = await postEntry({ service: gh.service, mutations: gh.mutations(), entry: second.entry, confirm: async p => { assert.equal(p.target, null, 'the second run is a new comment, not an edit of the first'); return true; } });
+    assert.equal(b.posted, true); assert.equal(b.updated, false); assert.notEqual(b.commentId, a.commentId);
+    assert.equal(gh.comments.length, 2, 'two runs, two comments');
+    assert.deepEqual(gh.writes.map(w => w[0]), ['POST', 'POST']);
     const v = await verifyReceipt({ sha: r.head, stage: 'fixture', comments: asVerifierComments(gh.comments), facts: gitFacts(r.dir) });
-    assert.equal(v.verdict, 'VERIFIED');
-    assert.equal(extractReceipt(gh.comments[0].body).receipt.payloadSha256, second.entry.receipt.payloadSha256, 'the comment holds the newest run');
+    assert.equal(v.verdict, 'VERIFIED', 'two runs of one commit are not a duplicate');
+    // The verifier is given the comments in the opposite order and still picks the newest run's.
+    const flipped = asVerifierComments(gh.comments).reverse();
+    const v2 = await verifyReceipt({ sha: r.head, stage: 'fixture', comments: flipped, facts: gitFacts(r.dir) });
+    assert.equal(v2.verdict, 'VERIFIED');
+    assert.ok(v2.checks.some(c => c.name === 'comment' && String(c.detail).includes(String(b.commentId))), 'the newest run\'s comment (the second) is the one checked: ' + JSON.stringify(v2.checks[0]));
+    // The same run posted again (a resend) edits its own comment.
+    const again = await postEntry({ service: gh.service, mutations: gh.mutations(), entry: second.entry, confirm: async p => { assert.equal(p.target, b.commentId); return true; } });
+    assert.equal(again.updated, true); assert.equal(gh.comments.length, 2, 'a resend of one run never adds a comment');
   } finally { r.cleanup(); }
 });
 
@@ -308,7 +317,7 @@ test('npm run probe --no-post prints the SHA and saves to the outbox; probe:veri
     const cwd = process.cwd();
     assert.equal(await probeMain(['--stage', 'fixture', '--no-post', '--no-ask'], { root: r.dir, log }), 0);
     assert.ok(lines.some(l => l === `Checked-out commit: ${r.head}`));
-    const entry = readOutbox(outboxPath(r.dir, r.head, 'fixture'));
+    const entry = readOutbox(newestOutbox(r.dir, r.head, 'fixture'));
     assert.equal(entry.state, 'pending');
     const file = join(r.dir, '.locai', 'comment.md');
     writeFileSync(file, entry.comment + '\n\n' + upsertMarker(entry.key));
@@ -330,7 +339,7 @@ test('npm run probe shows the exact text and posts only after a yes', async () =
     const lines = [];
     const answers = ['y'];
     assert.equal(await probeMain(['--stage', 'fixture', '--no-ask'], { root: r.dir, log: l => lines.push(String(l)), prompt: async () => answers.shift(), postWith: async () => ({ service: gh.service, mutations: gh.mutations() }) }), 0);
-    const entry = readOutbox(outboxPath(r.dir, r.head, 'fixture'));
+    const entry = readOutbox(newestOutbox(r.dir, r.head, 'fixture'));
     assert.ok(lines.includes(entry.comment), 'the exact comment was shown');
     assert.equal(entry.state, 'posted');
     assert.equal(gh.comments.length, 1);

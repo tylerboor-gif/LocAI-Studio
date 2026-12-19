@@ -748,6 +748,24 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6889-s8-gate-a.ts',
   // v6.8.8.9 s8 Gate T mounted: the star on her reply (not his turn) reads off and on without colour alone, keeps and removes the example through the real favorites path; Health › Sleep shows one line per student
   'tests/mounted-ui/v6889-s8-gate-t-ui.tsx',
+  // v6.8.8.9 s9 item 0.2: the local loads record (a load row at a worker's first ready health, an off row with the worker's reason, the kept check, the last 50), GET /tai/local/loads, and warmRead.why beside warmRead.code on a refused warm read
+  'tests/live-session/v6889-s9-gate-0-loads.ts',
+  // v6.8.8.9 s9 items 0.3 and 0.4: the read's in_app carries the app he named (checked against his words) to the deep seat; a type or press with no app takes it, never the front app; after a cure step the stopped command runs once more; a yes right after her question skips the on-device read
+  'tests/live-session/v6889-s9-gate-0-act.ts',
+  // v6.8.8.9 s9 item 0.5: a PDF edit says PDF_OFFER_LINE, asks the one PDF card, makes a Word copy with the changes then a new PDF (create, export; at most one folder card); a header, footer and text box are parts; a reply cut at its limit is not carried or summarised
+  'tests/live-session/v6889-s9-gate-0-docs.ts',
+  // v6.8.8.9 s9 item 0.5 mounted: Preview opens the slide-out pane and renders nothing in the transcript; the PDF card shows both names and every change and his yes is bound to them
+  'tests/mounted-ui/v6889-s9-gate-0-docs-ui.tsx',
+  // v6.8.8.9 s9 item 0.6: a pass he started says by you (also when it resumed the open pass, listed at the time he started it); each student taught in a pass is kept
+  'tests/live-session/v6889-s9-gate-0-sleep.ts',
+  // v6.8.8.9 s9 item 0.6 mounted: every history row says who started it; "Run sleep now" makes the list re-read
+  'tests/mounted-ui/v6889-s9-gate-0-sleep-ui.tsx',
+  // v6.8.8.9 s9 item 0.7 mounted: the star is on her reply in the transcript sheet only, not on the stage
+  'tests/mounted-ui/v6889-s9-gate-0-star-ui.tsx',
+  // v6.8.8.9 s9 item 0.8 mounted: the top bar's chip shows the realtime voices' running estimate (est.), the snapshot is kept and a crash is written at the next start once, Gemini Live writes its receipt
+  'tests/mounted-ui/v6889-s9-gate-0-realtime-ui.tsx',
+  // v6.8.8.9 s9 item 0.10: the probe's request body equals the live local seat's for five sentences (messages, tools, sampling); the probe library holds no copy of her wording
+  'tests/live-session/v6889-s9-gate-0-live-request.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

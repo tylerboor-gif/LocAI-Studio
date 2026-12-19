@@ -5,7 +5,7 @@
 // /prime and /generate. The worker's codes are read from scripts/locai-doc-worker.py and the service's from scripts/locai-doc-service.mjs.
 // Made-up files and lines, no Mac, no model, no network. $0.
 // Proves:
-//   1 an edit of a PDF is refused first in LocAI's words (cannotChangeLine), with no folder card and no document call, and the worker's
+//   1 an edit of a PDF is answered first in LocAI's words (s9: PDF_OFFER_LINE; before, cannotChangeLine), with no folder card and no document call, and the worker's
 //     sentence is never said; a file with macros or another kind is the same; with no change lines no offer is made.
 //   2 on his yes to the new-copy card the same path runs a `create` of a Word file named newCopyName with her lines as paragraphs; with
 //     writing off the folder card is asked once, create runs again, and the reply ends with documentDoneLine for create (writeOffLine is not said).
@@ -30,7 +30,7 @@ import { resetPaidChoiceForTests } from '../../src/utils/tai/brains/paidChoice';
 import { turnToolsFor, DOCUMENT_TOOL } from '../../src/utils/tai/turn/tools';
 import { deepToolList } from '../../src/utils/tai/router/intents';
 import { loadTaiBehavior } from '../../src/utils/tai/behaviorPrefs';
-import { documentDoneLine, documentSaidLine, cannotChange, cannotChangeLine, newCopyName, writeOffLine, DOCUMENT_CODES_SAID, documentInPlayFor, documentHeld, attachDocument,
+import { documentDoneLine, documentSaidLine, cannotChange, cannotChangeLine, PDF_OFFER_LINE, newCopyName, writeOffLine, DOCUMENT_CODES_SAID, documentInPlayFor, documentHeld, attachDocument,
   resetDocumentsInPlayForTests, setDocumentTransportForTests, subscribeAttachedDocument, type DocumentInPlay, type DocumentResult } from '../../src/utils/tai/documents/inPlay';
 import { createConsentLedger } from '../../scripts/tai-native/consent.mjs';
 import { createDocService } from '../../scripts/locai-doc-service.mjs';
@@ -42,6 +42,8 @@ type Body = Record<string, any>;
 
 const FOLDER = '/Users/made-up/Documents/Reports';
 const PDF: DocumentInPlay = { path: '/x/made-up.pdf', name: 'made-up.pdf', source: 'attached' };
+/** v6.8.8.9 s9 (0.5): a PDF has its own path now (PDF_OFFER_LINE, askPdfCopy; tests/live-session/v6889-s9-gate-0-docs.ts), so the new-copy card here is proved on a file kind with no path of its own. */
+const ZIP: DocumentInPlay = { path: '/x/made-up.zip', name: 'made-up.zip', source: 'attached' };
 const DOCX: DocumentInPlay = { path: `${FOLDER}/Quarterly plan.docx`, name: 'Quarterly plan.docx', source: 'shelf' };
 const TWO = [{ part: 1, text: 'The lighthouse opened at noon.' }, { part: 2, text: 'Tea was served after the tide table.' }];
 const WORKER_SAYS = 'A PDF is read by the page, not this worker.';
@@ -52,9 +54,9 @@ const json = (x: unknown, status = 200) => new Response(JSON.stringify(x), { sta
 const quietSeat = (): TaiResponder & { asked: number } => { const s = { asked: 0, source: 'qwen-local', label: 'seat', streaming: true, model: { requested: 's', resolved: 's' }, async availability() { return { available: true, state: 'ready' }; }, async prepare() {}, async close() {}, async respond() { s.asked++; return ''; } }; return s as never; };
 interface Turn { out: string; spoken: string; routes: Array<Record<string, any>>; seat: ReturnType<typeof quietSeat> }
 type Ans = { ok: true } & Partial<DocumentResult> | { ok: false; code: string; error: string };
-interface Rig { docCalls: Array<{ op: string; body: Body }>; folderAsks: Array<{ spokenBefore: string; op: string }>; copyAsks: Array<{ lines: readonly string[]; name: string }> }
+interface Rig { docCalls: Array<{ op: string; body: Body }>; folderAsks: Array<{ spokenBefore: string; op: string }>; copyAsks: Array<{ lines: readonly string[]; name: string }>; pdfAsks: number }
 async function turn(doc: DocumentInPlay, args: Record<string, unknown>, o: { doc?: (n: number, op: string, body: Body) => Ans; folder?: boolean; copy?: boolean } = {}): Promise<Turn & Rig> {
-  const rig: Rig = { docCalls: [], folderAsks: [], copyAsks: [] }, routes: Array<Record<string, any>> = [], seat = quietSeat(); let spoken = '';
+  const rig: Rig = { docCalls: [], folderAsks: [], copyAsks: [], pdfAsks: 0 }, routes: Array<Record<string, any>> = [], seat = quietSeat(); let spoken = '';
   const out = await runDeepTool({ text: 'Make it past tense.', words: '', calls: [{ id: 'call_1', name: 'document', arguments: JSON.stringify(args) }], seat,
     context: { turnIndex: 1, origin: 'typed', currentTurnId: 'c-1', sessionId: 's-docs', history: [], signal: new AbortController().signal, document: { inPlay: doc, page: null },
       onText: (t: string) => { spoken += t; }, onRoute: (r: Record<string, any>) => { routes.push(r); } } as unknown as TaiResponderContext,
@@ -63,6 +65,7 @@ async function turn(doc: DocumentInPlay, args: Record<string, unknown>, o: { doc
       docCall: (async (op: string, body: Body) => { rig.docCalls.push({ op, body }); return (o.doc ?? (() => ({ ok: true })))(rig.docCalls.length, op, body); }) as never,
       folderFor: (async () => FOLDER) as never,
       askFolder: (async (a: { op: string }) => { rig.folderAsks.push({ spokenBefore: spoken, op: a.op }); return o.folder ? { approved: true, folder: FOLDER } : { approved: false, folder: FOLDER }; }) as never,
+      askPdfCopy: (async () => { rig.pdfAsks++; return { approved: false, name: '' }; }) as never,   // s9: a PDF is offered the whole path; declined here
       askNewCopy: (async (a: { doc: DocumentInPlay; lines: readonly string[] }) => { rig.copyAsks.push({ lines: a.lines, name: newCopyName(a.doc.name) }); return { approved: !!o.copy, name: newCopyName(a.doc.name) }; }) as never,
     } });
   return { out, spoken, routes, seat, ...rig };
@@ -70,12 +73,14 @@ async function turn(doc: DocumentInPlay, args: Record<string, unknown>, o: { doc
 const writeOffThen = (res: (op: string, body: Body) => Ans) => (n: number, op: string, body: Body): Ans => n === 1 ? { ok: false, code: 'DOCUMENTS_WRITE_OFF', error: 'Writing documents is off.' } : res(op, body);
 
 /* ───────────────────────── 1: a file LocAI cannot change is refused first ───────────────────────── */
-await provesAsync({ ...C, id: 'v6889.s8.0_5.an_edit_of_a_pdf_is_refused_first_in_LocAIs_words_with_no_card_and_no_call_and_the_workers_sentence_is_never_said', sourceRef: 'turn/deepTools.ts runDocument (cannotChange), documents/inPlay.ts cannotChange, cannotChangeLine' }, async () => {
+await provesAsync({ ...C, id: 'v6889.s8.0_5.an_edit_of_a_pdf_is_answered_first_in_LocAIs_words_with_no_folder_card_and_no_call_and_the_workers_sentence_is_never_said', sourceRef: 'turn/deepTools.ts runDocument (cannotChange), documents/inPlay.ts PDF_OFFER_LINE' }, async () => {
+  // v6.8.8.9 s9 (0.5), rule 19: the refusal line "I can't change a PDF ... a new Word file" is now PDF_OFFER_LINE (the whole path in one line, one card);
+  // the path itself is proved in tests/live-session/v6889-s9-gate-0-docs.ts. What stays true here: LocAI's words first, nothing written, the worker's sentence never said.
   const t = await turn(PDF, { kind: 'edit', changes: TWO }, { doc: () => ({ ok: false, code: 'PDF_READ_IN_PAGE', error: WORKER_SAYS }) });
-  assert.equal(t.docCalls.length, 0, 'no document call'); assert.equal(t.folderAsks.length, 0, 'no folder card');
-  assert.equal(t.out, cannotChangeLine('pdf'), 'the reply is cannotChangeLine'); assert.equal(t.spoken, t.out, 'and it was spoken');
+  assert.equal(t.docCalls.length, 0, 'no document call on a decline'); assert.equal(t.folderAsks.length, 0, 'no folder card');
+  assert.equal(t.out, PDF_OFFER_LINE, 'the reply is LocAI\'s offer line'); assert.equal(t.spoken, t.out, 'and it was spoken');
   assert.equal(t.out.includes('read by the page'), false); assert.equal(t.spoken.includes('read by the page'), false);
-  assert.equal(t.copyAsks.length, 1, 'the new Word file is offered'); assert.deepEqual(t.copyAsks[0]!.lines, TWO.map(c => c.text), 'with her changes\' texts, in order'); assert.equal(t.copyAsks[0]!.name, newCopyName('made-up.pdf'));
+  assert.equal(t.pdfAsks, 1, 'the PDF card is asked once'); assert.equal(t.copyAsks.length, 0, 'the old new-Word-file card is not used for a PDF');
   const d = t.routes.find(r => r.document)?.document; assert.equal(d.ok, false); assert.equal(d.code, 'PDF_READ_IN_PAGE'); assert.equal(d.asked, 'no');
   assert.equal(t.seat.asked, 0, 'she is not asked again');
 });
@@ -87,26 +92,27 @@ await provesAsync({ ...C, id: 'v6889.s8.0_5.a_file_with_macros_or_another_kind_i
   assert.equal(m.routes.find(r => r.document)?.document.code, 'MACRO_REFUSED');
   const u = await turn({ path: '/x/a.zip', name: 'a.zip', source: 'attached' }, { kind: 'edit', changes: TWO });
   assert.equal(u.out, cannotChangeLine('unsupported')); assert.equal(u.routes.find(r => r.document)?.document.code, 'UNSUPPORTED_TYPE');
-  const none = await turn(PDF, { kind: 'edit', changes: [] });
-  assert.equal(none.out, cannotChangeLine('pdf')); assert.equal(none.copyAsks.length, 0, 'nothing to put in a new file: no card');
+  const none = await turn(ZIP, { kind: 'edit', changes: [] });
+  assert.equal(none.out, cannotChangeLine('unsupported')); assert.equal(none.copyAsks.length, 0, 'nothing to put in a new file: no card');
+  const nonePdf = await turn(PDF, { kind: 'edit', changes: [] }); assert.equal(nonePdf.out, PDF_OFFER_LINE); assert.equal(nonePdf.pdfAsks, 0, 'no change lines: no PDF card');
 });
 
 /* ───────────────────────── 2: his yes makes the new Word file ───────────────────────── */
 await provesAsync({ ...C, id: 'v6889.s8.0_5.on_his_yes_the_same_path_creates_a_new_word_file_named_newCopyName_with_her_lines_as_paragraphs_and_on_his_no_nothing_else_happens', sourceRef: 'turn/deepTools.ts runDocument (newCopy), documents/writeAsk.ts askNewWordCopy' }, async () => {
-  const no = await turn(PDF, { kind: 'edit', changes: TWO }, { copy: false });
-  assert.equal(no.docCalls.length, 0); assert.equal(no.out, cannotChangeLine('pdf'), 'on no, only the refusal');
-  const yes = await turn(PDF, { kind: 'edit', changes: TWO }, { copy: true, doc: (_n, _op, b) => ({ ...doneRes(String(b.name), 2), ok: true }) });
+  const no = await turn(ZIP, { kind: 'edit', changes: TWO }, { copy: false });
+  assert.equal(no.docCalls.length, 0); assert.equal(no.out, cannotChangeLine('unsupported'), 'on no, only the refusal');
+  const yes = await turn(ZIP, { kind: 'edit', changes: TWO }, { copy: true, doc: (_n, _op, b) => ({ ...doneRes(String(b.name), 2), ok: true }) });
   assert.equal(yes.docCalls.length, 1, 'one document call'); const c = yes.docCalls[0]!;
-  assert.equal(c.op, 'create'); assert.equal(c.body.kind, 'word'); assert.equal(c.body.name, newCopyName('made-up.pdf'));
-  assert.deepEqual(c.body.parts, TWO.map(x => ({ kind: 'paragraph', text: x.text })), 'her two lines as paragraphs'); assert.equal('path' in c.body, false, 'the PDF\'s path is never sent');
+  assert.equal(c.op, 'create'); assert.equal(c.body.kind, 'word'); assert.equal(c.body.name, newCopyName('made-up.zip'));
+  assert.deepEqual(c.body.parts, TWO.map(x => ({ kind: 'paragraph', text: x.text })), 'her two lines as paragraphs'); assert.equal('path' in c.body, false, 'the ZIP\'s path is never sent');
   assert.equal(yes.folderAsks.length, 0, 'writing was on: no folder card');
-  assert.ok(yes.out.startsWith(cannotChangeLine('pdf')), 'LocAI said what it could not do first'); assert.ok(yes.out.endsWith(documentDoneLine(doneRes(newCopyName('made-up.pdf'), 2), 'create')), yes.out);
+  assert.ok(yes.out.startsWith(cannotChangeLine('unsupported')), 'LocAI said what it could not do first'); assert.ok(yes.out.endsWith(documentDoneLine(doneRes(newCopyName('made-up.zip'), 2), 'create')), yes.out);
 });
 await provesAsync({ ...C, id: 'v6889.s8.0_5.with_writing_off_the_new_copy_asks_the_folder_once_then_creates_and_the_write_off_line_is_not_said', sourceRef: 'turn/deepTools.ts runDocument (newCopy then DOCUMENTS_WRITE_OFF), documents/inPlay.ts writeOffLine' }, async () => {
-  const t = await turn(PDF, { kind: 'edit', changes: TWO }, { copy: true, folder: true, doc: writeOffThen((_op, b) => ({ ...doneRes(String(b.name), 2), ok: true })) });
+  const t = await turn(ZIP, { kind: 'edit', changes: TWO }, { copy: true, folder: true, doc: writeOffThen((_op, b) => ({ ...doneRes(String(b.name), 2), ok: true })) });
   assert.deepEqual(t.docCalls.map(c => c.op), ['create', 'create']); assert.equal(JSON.stringify(t.docCalls[1]!.body), JSON.stringify(t.docCalls[0]!.body), 'the same create runs again');
   assert.equal(t.folderAsks.length, 1, 'the folder card is asked once'); assert.equal(t.folderAsks[0]!.op, 'create');
-  const done = documentDoneLine(doneRes(newCopyName('made-up.pdf'), 2), 'create');
+  const done = documentDoneLine(doneRes(newCopyName('made-up.zip'), 2), 'create');
   assert.ok(t.out.endsWith(done), t.out); assert.equal(t.out.includes(writeOffLine(FOLDER)), false); assert.equal(t.out.includes('until you approve a folder'), false);
   assert.equal(t.spoken.includes('until you approve a folder'), false, 'nor was it spoken');
   assert.equal(t.routes.find(r => r.document?.ok === true)?.document.asked, 'yes');

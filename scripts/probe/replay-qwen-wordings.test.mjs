@@ -27,7 +27,8 @@ const NAME = { look_up: 'look_up', remember: 'remember', wait: 'wait', calendar:
 const argsOf = (t) => JSON.stringify(t.act === 'look_up' ? { query: t.text } : t.act === 'remember' ? { note: t.text } : t.act === 'errand' ? { goal: t.text } : {});
 const sentenceOf = (b) => { const said = b.messages.at(-1).content; return script.find((t) => said.endsWith(t.text)); };
 /** Her frames: the right act, but where `wrong(wordingIndex, t)` names a tool, that tool. The wording is read from the request's rule. */
-const wordingOf = (b) => { const m = b.messages.at(-1).content; return m.includes('You act by calling your tools') ? 2 : m.includes('A question is answered in words') ? 1 : 0; };
+// v6.8.8.9 s9 (0.10), rule 19: the wording's rule is part of the live turn's own system message now (turn/liveRequest.ts), not of the last message.
+const wordingOf = (b) => { const m = b.messages[0].content; return m.includes('You act by calling your tools') ? 2 : m.includes('A question is answered in words') ? 1 : 0; };
 function frames(b, wrong) {
   const t = sentenceOf(b); if (!t) return [{ type: 'error', code: 'unknown-sentence' }];
   const w = wordingOf(b), over = wrong(w, t);
@@ -84,22 +85,26 @@ test('bestWording: most right; then fewest unwanted calls; a tie keeps W0; W1 ov
 });
 
 /* ───────────────────────── seatRequest ───────────────────────── */
-test('seatRequest: the app\'s system message, the wording\'s rule in the turn\'s message, and the short list in the wording', () => {
+test('seatRequest: the live turn\'s own request (v6.8.8.9 s9 0.10): her system message holds the wording\'s rule, the history and his ask follow, the short list is reworded in the wording', async () => {
   const before0 = [{ said: 'Hello there.', reply: 'Hi.' }, { said: 'And again.', reply: '  ' }];
-  const r0 = seatRequest(seat, 'W0', 'Do you remember me?', before0, '2026-03-04'), r1 = seatRequest(seat, 'W1', 'Do you remember me?', before0, '2026-03-04'), r2 = seatRequest(seat, 'W2', 'Do you remember me?', before0, '2026-03-04');
-  const sys = seat.qwenSystemLayers({ brain: seat.BRAIN_MANIFESTS.qwen }).text;
-  for (const r of [r0, r1, r2]) { assert.equal(r.messages[0].role, 'system'); assert.equal(r.messages[0].content, sys, 'the app\'s own system message'); }
-  assert.equal(r1.messages[0].content, r0.messages[0].content); assert.equal(r2.messages[0].content, r0.messages[0].content);
+  const sampling = { temperature: 0, topP: 0.95, topK: null, maxTokens: 512 };
+  const [r0, r1, r2] = await Promise.all([0, 1, 2].map((w) => seatRequest(seat, seat.TOOL_WORDINGS[w], 'Do you remember me?', before0, sampling)));
+  for (const r of [r0, r1, r2]) { assert.equal(r.messages[0].role, 'system', 'the seat\'s system message first'); assert.deepEqual(r.sampling, sampling, 'the ask\'s sampling is the one given'); }
+  const sys = (r) => r.messages[0].content;
+  assert.ok(!sys(r0).includes('A question is answered in words') && !sys(r0).includes('You act by calling your tools'));
+  assert.ok(sys(r1).includes('A question is answered in words') && !sys(r1).includes('You act by calling your tools'));
+  assert.ok(sys(r2).includes('A question is answered in words') && sys(r2).includes('You act by calling your tools'));
+  assert.ok(sys(r1).startsWith(sys(r0).slice(0, 2000)), 'the same stable start under every wording; only the tool rule differs');
   assert.deepEqual(r1.messages.slice(1, 4).map((m) => [m.role, m.content]), [['user', 'Hello there.'], ['assistant', 'Hi.'], ['user', 'And again.']], 'a blank reply adds no assistant message');
-  const last = (r) => r.messages.at(-1).content;
-  assert.ok(last(r0).includes(seat.toolRuleFor('W0')) && !last(r0).includes('A question is answered in words'));
-  assert.ok(last(r1).includes(seat.toolRuleFor('W1')) && last(r1).includes('A question is answered in words') && !last(r1).includes('You act by calling your tools'));
-  assert.ok(last(r2).includes(seat.toolRuleFor('W2')) && last(r2).includes('You act by calling your tools'));
-  assert.ok(last(r1).endsWith(`${seat.QWEN_OWNER_LABEL}Do you remember me?`)); assert.ok(last(r1).includes('Today is 2026-03-04.'));
+  const last = r1.messages.at(-1).content;
+  assert.equal(r1.messages.at(-1).role, 'user'); assert.ok(last.endsWith('Do you remember me?'), 'his ask is last'); assert.ok(/LocAI note for this turn/.test(last), 'with the turn\'s own note (its clock line is the live one, not a made-up date)');
   const desc = (r, n) => r.tools.find((t) => t.function.name === n).function.description;
-  assert.deepEqual(r0.tools, seat.turnToolsFor('short'));
   for (const n of ['wait', 'remember', 'look_up']) { assert.notEqual(desc(r1, n), desc(r0, n), `${n} is reworded in W1`); assert.equal(desc(r2, n), desc(r1, n), `and W2 keeps W1's`); }
   assert.deepEqual(r1.tools.map((t) => t.function.name), r0.tools.map((t) => t.function.name), 'the same tools in the same order');
+  // the request the probe sends is the live generate body: messages, tools and the ask's own sampling (512 tokens, the live default)
+  const body = seat.liveGenerateBody(r1, 'rid');
+  assert.deepEqual([body.requestId, body.maxTokens, body.temperature, body.topP], ['rid', 512, 0, 0.95]); assert.deepEqual(body.messages, r1.messages); assert.deepEqual(body.tools, r1.tools); assert.ok(!('topK' in body));
+  assert.ok(!('qwenSystemLayers' in seat) && !('qwenTurnNote' in seat) && !('toolRuleFor' in seat), 'the probe\'s bundle no longer carries a copy of her wording');
 });
 
 /* ───────────────────────── runQwenWordings ───────────────────────── */
@@ -115,7 +120,7 @@ test('MEASURED: 90 asks (30 under each wording), the metrics for w0 to w2 and th
   assert.equal(m.bestWording, 1);
   for (const [k, v] of Object.entries(m)) assert.equal(typeof v, k === 'withHerReplies' ? 'boolean' : 'number', `${k}: numbers only`); assert.equal(m.withHerReplies, false);
   assert.deepEqual(s.log.generate.slice(0, 30).map(wordingOf), Array(30).fill(0)); assert.deepEqual(s.log.generate.slice(30, 60).map(wordingOf), Array(30).fill(1)); assert.deepEqual(s.log.generate.slice(60).map(wordingOf), Array(30).fill(2));
-  assert.ok(s.log.generate.every((g) => g.temperature === 0 && Array.isArray(g.tools) && g.messages[0].role === 'system'));
+  assert.ok(s.log.generate.every((g) => g.temperature === 0 && g.maxTokens === 512 && Array.isArray(g.tools) && g.messages[0].role === 'system'), 'the live body: temperature 0 and 512 tokens (v6.8.8.9 s9 0.10: the ask is the live turn\'s, no longer 300)');
   assert.equal(s.log.launch, 1); assert.equal(s.log.stop, 1, 'she was not loaded: stopped at the end'); assert.equal(s.log.urls.at(-1), '/tai/local/stop');
   assert.deepEqual(s.log.urls.filter((u) => u.includes('/tai/pcc/')), [], 'no private-cloud route, ever');
   assert.deepEqual([...new Set(s.log.urls)].sort(), ['/tai/local/generate', '/tai/local/launch', '/tai/local/status', '/tai/local/stop'], 'only her own worker');
