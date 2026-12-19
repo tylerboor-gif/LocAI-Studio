@@ -140,6 +140,8 @@ export interface TaiLocalGenerationReceipt {
   /** v6.8.8.9 s7 (G2): how many leading tokens this turn's prompt shared with the worker's pinned stable start, and where they
    *  first differed (index, both token ids, the pinned side's piece of LocAI's own system text). Numbers only. */
   pinnedStart?: { tokens: number; shared: number; firstDiffAt?: number; pinnedToken?: number; turnToken?: number; pinnedPiece?: string };
+  /** v6.8.8.9 s10 (Z3): the local model that answered, as its worker said (its own profile key). */
+  answeredProfile?: string;
   requestId: string;
   modelId: string;
   /** v6.8.8.2 Gate F (F4): fm serve on a private-cloud turn (brains/deepBrainNames.ts), mlx-vlm on Qwen's. */
@@ -374,6 +376,11 @@ export interface TaiTurnRoute {
   /** v6.8.8.9 s5 (0.4): with the local seat (deepBrain 'qwen'), the local model's profile key that answered. A record without
    *  one is Qwen's (only Qwen existed). */
   localModel?: string;
+  /** v6.8.8.9 s10 (Z3): the local model the page asked for, when the worker that answered was another (a record answered by
+   *  another model is not scored by the replay or the check-up). Absent when they are the same. */
+  localModelAsked?: string;
+  /** v6.8.8.9 s10 (Z5): the local model's reply was her thinking only (hidden), with no visible text and no call. */
+  thoughtOnly?: true;
   /** v6.8.8.7 s3 (L1.4): the paid model that answered (its name), and what it used and cost (the turn's own record). */
   paidModel?: string;
   /** v6.8.8.7 s4 (H5, C5): a Mac command LocAI ran (or asked about): which, what came of it, and who read it (the on-device command read or the deep brain's tool). */

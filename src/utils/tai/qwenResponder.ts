@@ -39,6 +39,7 @@ import { claimLocalWorker, keepLocalWorker } from './brains/localSeat';   // v6.
 import { documentBlock, DOCUMENT_WITHHELD_LINE } from './documents/inPlay';   // v6.8.8.9 s3 (D3)
 import { cloudSafeHistory, type PaidSeeable } from './sourcePolicy';
 
+import { seatHeldOf, seatHeldLine, seatHoldHeaders } from './brains/seatHold';   // v6.8.8.9 s10 (Z3)
 import { DEFAULT_LOCAL_MODEL, profileOfIdentity, seatedLocalModel, localFailureLine, failedStartOf, noteLocalStart, type LocalFailedStart } from './localModels';   // v6.8.8.9 s1 Gate A; s4 (G2); s5 (0.2)
 
 /** The default local model's id (scripts/local-models.json, through localModels.ts). */
@@ -307,7 +308,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     ? (path === 'generate' ? (pro ? proDeps.generate(body as { requestId: string; messages: Message[] }, signal) : paidDeps.generate(body as { requestId: string; messages: Message[] }, signal))
       : Promise.resolve(new Response(JSON.stringify({ state: 'ready' }), { status: 200 })))   // a shortcut or a provider has no worker to ask or cancel: Stop aborts its run
     : fetchImpl(`/launcher/tai/${pcc ? 'pcc' : 'local'}/${path === 'generate' || !pcc ? path : 'status'}`, {
-    headers: HEADERS, method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal,
+    headers: pcc ? HEADERS : { ...HEADERS, ...seatHoldHeaders() }, method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal,   // s10 (Z3): the page's own hold (the replay), when it holds the seat
   });
   const status = async (signal?: AbortSignal) => {
     const r = await call('status', undefined, signal);
@@ -379,6 +380,10 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const failWith = (f: LocalFailedStart) => { const line = localFailureLine(f); noteLocalStart(seat.key, { line, failed: true }); return Object.assign(new Error(line), { code: 'LOCAL_START_FAILED', localStart: { profile: f.profile, code: f.code, step: f.step, message: f.message.slice(0, 300), ...(f.secondsIn != null ? { secondsIn: f.secondsIn } : {}), lines: (f.lines ?? []).slice(-20) } }); };
       if (!r.ok) {
         const body = await r.json().catch(() => ({})) as { error?: string; code?: string; room?: Record<string, unknown> };
+        /* v6.8.8.9 s10 (Z3): a check holds the seat (the probe kit, the check-up): not a failed start, and nothing is kept
+           against her in the selector; the turn says so plainly. */
+        const held = seatHeldOf(r.status, body);
+        if (held) throw Object.assign(new Error(seatHeldLine(held as never)), { code: 'SEAT_HELD' });
         const known = failedStartOf(await status(signal).catch(() => null), seat.key);
         throw failWith(known ?? { profile: seat.key, label: seat.label, code: String(body.code ?? `http-${r.status}`), step: body.code === 'missing' ? 'check' : 'start', message: body.error ?? `The launch was refused (HTTP ${r.status}).` });
       }
@@ -757,6 +762,12 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
               const p = e.paid as PaidReceipt, rec = { provider: p.provider, model: p.model, inputTokens: p.inputTokens, outputTokens: p.outputTokens, costUsd: p.costUsd, ...(p.tools ? { tools: p.tools } : {}) };
               receipt = { ...receipt, paid: rec }; context.onRoute?.({ answeredBy: 'qwen', paidSpend: rec });
             }
+            /* v6.8.8.9 s10 (Z3): the model that answered, as the worker itself says (its own profile), on the turn's route: a
+               record is named by who answered, never by what the page asked for. */
+            if (!pcc && !paid && !pro && e.type === 'context' && typeof e.profile === 'string' && /^[a-z0-9][a-z0-9._-]{0,40}$/.test(e.profile)) {
+              receipt = { ...receipt, answeredProfile: e.profile };
+              context.onRoute?.({ answeredBy: 'qwen', localModel: e.profile, ...(e.profile !== seatedLocalModel().key ? { localModelAsked: seatedLocalModel().key } : {}) });
+            }
             /* v6.8.8.9 s7 (G2): the worker's measure of this turn against her pinned stable start. */
             if (e.type === 'context' && e.pinnedStart && typeof e.pinnedStart === 'object') {
               const ps = e.pinnedStart as Record<string, unknown>, n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? Math.round(x) : undefined);
@@ -770,6 +781,10 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
             context.onReceipt?.(receipt);
           }
           if (e.type === 'completed') finished = true;
+          /* v6.8.8.9 s10 (Z5): her reply was thinking only (the worker hid it all, and she called nothing). It goes the way an
+             empty reply goes (below: "ended without a complete safe answer"; nothing of it is spoken, kept or summarised), and
+             the turn's record says why. */
+          if (e.type === 'completed' && (e.metrics as { thoughtOnly?: unknown } | undefined)?.thoughtOnly === true) context.onRoute?.({ answeredBy: 'qwen', thoughtOnly: true });
         };
         for (;;) {
           if (signal.aborted) throw abortError();

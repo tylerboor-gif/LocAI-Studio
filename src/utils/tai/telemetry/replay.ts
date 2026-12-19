@@ -122,7 +122,8 @@ export interface ReplayResult { progress: SpeedScriptProgress; since: number; re
   /** v6.8.8.7 s5 (L5): the memories the run kept, withdrawn when it ended. */ memoriesWithdrawn: number;
   /** v6.8.8.8 s5 (Z2): their keeps' action records, marked withdrawn; (Z3) the timers it set, cancelled. */ actionsWithdrawn: number; timersCancelled: number;
   /** v6.8.8.8 s1 (B4): the run's own line as it was said above the button when it started, and the seat it named. */ runLine: string; runSeat: ReplaySeat;
-  /** v6.8.8.8 s2 (P5): its private-cloud calls, and how many Apple on this Mac answered alone in the last "As she is" run (none with the paid model in the seat). */ allowance: ReplayAllowance | null }
+  /** v6.8.8.8 s2 (P5): its private-cloud calls, and how many Apple on this Mac answered alone in the last "As she is" run (none with the paid model in the seat). */ allowance: ReplayAllowance | null;
+  /** v6.8.8.9 s10 (Z3): the sentences another local model answered (its worker said so), left out of `judged`: not scored. */ notScored: string[] }
 export interface ReplayDeps {
   run?: typeof runSpeedScript; turns?: () => Promise<{ turns: ReplayRecord[] }>; flush?: () => Promise<void>;
   putRow?: (row: Record<string, unknown>) => Promise<unknown>; closeErrand?: (id: string) => Promise<unknown>; now?: () => number; ownerName?: string; endOverride?: typeof endPccOverride;
@@ -213,7 +214,11 @@ export async function runConversationReplay(o: { signal?: AbortSignal; onProgres
     replayEnded();
   }
   await putRow(replayRow(since, progress, now(), arrangement, silent)).catch(() => undefined);
-  const judged = judgeReplay(records, REPLAY_TURNS, { ownerName: d.ownerName ?? PERSONA_RECORD.boss.name, since });
+  /* v6.8.8.9 s10 (Z3). Cause (Ty's close-9 run of 12-19): a model seated for a check was swapped under it and rows were scored
+     under the wrong model's name. A sentence any of whose records another local model answered (its worker's own profile,
+     route.localModelAsked) is not scored: it leaves `judged`, and the result names it. */
+  const byOther = new Set(REPLAY_TURNS.filter(t => records.some(r => answeredByOtherModel(r) && String(r.text?.prompt ?? '').trim().toLowerCase() === t.text.trim().toLowerCase())).map(t => t.id));
+  const judged = judgeReplay(records, REPLAY_TURNS, { ownerName: d.ownerName ?? PERSONA_RECORD.boss.name, since }).filter(j => !byOther.has(j.id));
   // P5: what the run spent of the private cloud's allowance, beside the last "As she is" run (the private cloud's seat only).
   let allowance: ReplayAllowance | null = null;
   if (runSeat.brain === 'pcc') {
@@ -221,8 +226,12 @@ export async function runConversationReplay(o: { signal?: AbortSignal; onProgres
     const refRecords = ref ? allRecords.filter(r => r.at >= ref.startedAt && r.at <= (ref.endedAt ?? since) + 60_000 && r.at < since) : [];
     allowance = allowanceOf(records, REPLAY_TURNS, since, ref && refRecords.length ? { records: refRecords, since: ref.startedAt } : null);
   }
-  return { progress, since, records, judged, errandsCancelled, memoriesWithdrawn, actionsWithdrawn, timersCancelled, runLine, runSeat, allowance };
+  return { progress, since, records, judged, errandsCancelled, memoriesWithdrawn, actionsWithdrawn, timersCancelled, runLine, runSeat, allowance, notScored: [...byOther] };
 }
+/** Z3: a turn record answered by another local model than the one the page asked for (its worker's own profile). Pure. */
+export const answeredByOtherModel = (r: { route?: unknown } | null | undefined): boolean => typeof (r?.route as { localModelAsked?: unknown } | null | undefined)?.localModelAsked === 'string';
+/** Z3: the line under a replay's result when sentences were not scored. Pure. */
+export const notScoredLine = (n: number): string | null => (n > 0 ? `${n} ${n === 1 ? 'sentence was' : 'sentences were'} answered by another model than the one seated for this run, and ${n === 1 ? 'is' : 'are'} not scored.` : null);
 
 /** Ty's export: one CSV line per sentence (the sentence, her reply, who answered, the deep brain and why, each check). */
 export const replayExport = (r: Pick<ReplayResult, 'judged' | 'records' | 'since'> & Partial<Pick<ReplayResult, 'runLine'>>): string => replayCsv(r.judged, r.records, REPLAY_TURNS, { since: r.since, ...(r.runLine ? { runLine: r.runLine } : {}) });

@@ -243,7 +243,7 @@ export function onThisMacPlanOf(skills, dir) {
   return { subjects: [...ON_THIS_MAC_SUBJECTS], estimateMs: ms([...ON_THIS_MAC_SUBJECTS]), withQwenMs: ms([...ON_THIS_MAC_SUBJECTS, 'qwen']), pccCalls: calls,
     line: `Apple on this Mac and its routing decision${'' /* Qwen joins with "Also check Qwen" */}: 0 private-cloud calls, $0. Nothing leaves this Mac.` };
 }
-export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide = null, appleInvoke = null, telemetry = null, sampleNow = null, spawnImpl = nodeSpawn, now = () => Date.now(), log = () => {}, behave = new Set(), qwenUrl = '', pccUrl = '', fingerprint = async () => null, voiceActive = () => false, idleHeld = () => false, qwenLoaded = async () => false, /** v6.8.8.9 s5 (0.4): load a local profile for the check-up's local subject (true when ready) */ useLocalModel = null, /** the installed local profiles [{ key, label }] */ localModels = () => [], /** 6C (K5) */ pccReceipts = () => [], /** v6.8.8.9 s2 (G2): tests' stand-in */ toolsRunner = null,
+export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide = null, appleInvoke = null, telemetry = null, sampleNow = null, spawnImpl = nodeSpawn, now = () => Date.now(), log = () => {}, behave = new Set(), qwenUrl = '', pccUrl = '', fingerprint = async () => null, voiceActive = () => false, idleHeld = () => false, qwenLoaded = async () => false, /** v6.8.8.9 s5 (0.4): load a local profile for the check-up's local subject (true when ready) */ useLocalModel = null, /** the installed local profiles [{ key, label }] */ localModels = () => [], /** v6.8.8.9 s10 (Z3): the seat's hold ends with the run */ releaseLocalModel = null, /** s10 (Z3): the profile the worker itself says it runs (null: not known) */ localModelNow = null, /** 6C (K5) */ pccReceipts = () => [], /** v6.8.8.9 s2 (G2): tests' stand-in */ toolsRunner = null,
   /** v6.8.8.7 s2 (Gate A4): may a check-up spend that many private-cloud calls now, in words (the launcher's account). */ pccPlan = null,
   /** v6.8.8.7 s3 (F3): Ty's "Run it anyway" for a check-up the budget refused (a grant for that many calls), and its end. */ pccOverride = null, pccOverrideEnd = null } = {}) {
   const DIR = evalsDirFor(selfRoot);
@@ -400,6 +400,12 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
       run.stepClock = null;
       run.done += step.samples;
       if (r.cancelled) break;
+      /* v6.8.8.9 s10 (Z3): the local subject's answers are scored only when the worker that gave them is the model this run
+         seated (the worker's own profile, read after the step; the seat is held for the run). Otherwise the step is not run. */
+      if (step.subject === 'qwen' && run.localModel && localModelNow && !r.failed && r.notRun !== true) {
+        const answered = await Promise.resolve().then(localModelNow).catch(() => null);
+        if (answered && answered !== run.localModel) { r.notRun = true; r.reason = `SEAT_LOST: answered by ${String(answered).slice(0, 40)}, not ${run.localModel}; not scored.`; }
+      }
       // 6C (K5): a step that could not run is recorded as not run (its line and its failed calls), never as wrong.
       if (r.notRun === true) {
         const nr = { skillId: step.skillId, subject: step.subject, reason: r.reason, ...(r.calls?.length ? { calls: r.calls } : {}), ...(r.noResult ? { noResult: true, code: r.code ?? null, cause: r.cause ?? '' } : {}), at: now() };
@@ -430,6 +436,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
       } catch (e) { log(`[evals] store failed: ${e?.message ?? e}`); }
     }
     if (run.override) { try { pccOverrideEnd?.(); } catch { /* the grant also ends on its own clock */ } }
+    if (run.localModel && releaseLocalModel) { try { await releaseLocalModel(); } catch { /* the hold also ends by itself */ } }   // s10 (Z3)
     if (run.state === 'running') run.state = run.abort.signal.aborted ? (run.yielded ? 'yielded' : 'cancelled') : run.failures.length ? 'failed' : 'done';
     if (run.state === 'failed' && !run.reason) run.reason = failureLine(run.failures);
     run.endedAt = now();

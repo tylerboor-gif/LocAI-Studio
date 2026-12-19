@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { evalsCancel, evalsDismiss, evalsList, evalsProgress, evalsRun, evalsStatus, type EvalProgress, type EvalsList, type EvalsStatus } from '../../utils/tai/insights/client';
 import { ALL, allOf, checkBrains, pickFor, runLine, type CheckBrain, type CheckId } from '../../utils/tai/insights/checkPlan';
 import { seatForRun } from '../../utils/tai/insights/runSeat';
+import { holdSeat, seatHeldLine } from '../../utils/tai/brains/seatHold';   // v6.8.8.9 s10 (Z3)
 import { replayCalls, replayPlan, runConversationReplay, REPLAY_PAID_INPUT_CHARS, REPLAY_PAID_OUTPUT_TOKENS, type ReplayDeps, type ReplayResult, type ReplaySeat } from '../../utils/tai/telemetry/replay';
 import { overridePccCalls, planPccCalls, type PccPlan } from '../../utils/tai/brains/pccAccount';
 import { PCC_ID, type BrainEntry } from '../../utils/tai/brains/brainList';
@@ -19,7 +20,7 @@ export const CHECK_PROGRESS_EVERY_MS = 1500;
 /** One finished (or stopped) run for one brain: what the result tabs show, one row or card per brain (K4). */
 export interface BrainRun { check: CheckId; brainId: string; name: string; at: number; state: 'done' | 'stopped' | 'failed'; checkup?: EvalProgress; replay?: ReplayResult }
 export interface CheckRunDeps {
-  runReplay?: typeof runConversationReplay; replayDeps?: ReplayDeps; seat?: typeof seatForRun; everyMs?: number;
+  runReplay?: typeof runConversationReplay; replayDeps?: ReplayDeps; seat?: typeof seatForRun; /** s10 (Z3) */ hold?: typeof holdSeat; everyMs?: number;
   plan?: typeof planPccCalls; override?: typeof overridePccCalls; now?: () => number;
 }
 const PCC_SEAT: ReplaySeat = { brain: 'pcc', name: "Apple's private cloud", model: null, usdEach: null };
@@ -76,11 +77,15 @@ export function useCheckRun(visible: boolean, brains: readonly BrainEntry[], onF
     const at = (d.current.now ?? Date.now)();
     setNow({ brainId: b.id, name: b.name, index, count });
     if (check === 'replay') {
+      /* v6.8.8.9 s10 (Z3): a replay for a model on this Mac holds the seat for its run, so nothing else (keep-ready, the
+         probe) can swap the model under it; another owner's hold stops the run before it seats anything. */
+      const hold = b.id.startsWith('local:') ? await (d.current.hold ?? holdSeat)('replay') : { release: async () => undefined, held: false };
+      if (!hold) throw new Error(seatHeldLine(null));   // shown as the run's error; nothing was seated
       const putBack = (d.current.seat ?? seatForRun)(b.id);
       try {
         const r = await (d.current.runReplay ?? runConversationReplay)({ signal, onProgress: p => setNow({ brainId: b.id, name: b.name, index, count, replay: p }), arrangement: 'as-is', silent: true, ...(override && b.id === PCC_ID ? { override: true } : {}), ...(d.current.replayDeps ? { deps: d.current.replayDeps } : {}) });
         return { check, brainId: b.id, name: b.name, at, state: r.progress.state === 'finished' ? 'done' : r.progress.state === 'stopped' ? 'stopped' : 'failed', replay: r };
-      } finally { putBack(); }
+      } finally { putBack(); await hold.release(); }
     }
     let p = await evalsRun({ size: check, subjects: b.subjects, ...(b.localModel ? { localModel: b.localModel } : {}), ...(override && b.id === PCC_ID ? { override: true } : {}) });
     current.current = p.runId;

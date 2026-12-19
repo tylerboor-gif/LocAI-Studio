@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { Badge, Button, ButtonRow, DetailPill, Segmented, Stat, Surface, SurfaceHead, Toggle } from '../ui';
 import { allowanceLine, missLine, type ReplayJudged, type ReplayRecord } from '../../../scripts/probe/probes/replay-lib.mjs';
 import { brainName, brainOfRecord } from '../../utils/tai/brains/brainList';
-import { offeredArrangement, replayArrangementsFor, replayLine, REPLAY_TURNS, replayCalls, replayRunLine, replayExport, replayPlan, replaySeat, runConversationReplay, type ReplayArrangement, type ReplayResult, type ReplaySeat } from '../../utils/tai/telemetry/replay';
+import { offeredArrangement, replayArrangementsFor, replayLine, REPLAY_TURNS, replayCalls, replayRunLine, replayExport, replayPlan, notScoredLine, replaySeat, runConversationReplay, type ReplayArrangement, type ReplayResult, type ReplaySeat } from '../../utils/tai/telemetry/replay';
 import { subscribePaidChoice, paidChoiceRevision } from '../../utils/tai/brains/paidChoice';
 import { paidAccent, CARD_ACCENT } from '../../utils/tai/brainAccent';
 import { overridePccCalls, type PccPlan } from '../../utils/tai/brains/pccAccount';
@@ -142,6 +142,7 @@ export function ReplayResults({ result }: { result: ReplayResult }) {
       <Stat label="Conversation replay" value={`${right} of ${total}`} hint="sentences she got right" tone={tone}
         action={<Button variant="quiet" size="sm" onClick={() => download(replayExport(result), `locai-tia-replay-${new Date(result.since).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.csv`)} data-sk-replay-export>Export</Button>} />
       {result.allowance && <p className="ins-fine" data-sk-replay-allowance>{allowanceLine(result.allowance)}</p>}
+      {notScoredLine(result.notScored?.length ?? 0) && <p className="ins-fine" data-sk-replay-not-scored={result.notScored.length}>{notScoredLine(result.notScored.length)}</p>}
       <DetailPill title="Each sentence" hint="Pass or miss, and why" data-sk-replay-each>
         <ReplayList judged={result.judged} records={result.records} />
       </DetailPill>

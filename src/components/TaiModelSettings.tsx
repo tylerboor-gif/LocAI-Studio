@@ -169,16 +169,18 @@ function DeepBrainSetting() {
 /* v6.8.8.9 s4 (G4): what the local model in the seat could not do when it loaded (the worker's probes: its tool parser, the
    prefix cache and its abort, pictures), said in one line where he chooses the model. Nothing is assumed: a feature the
    worker has not reported is not named. */
-type LocalFeatures = { profile: string | null; tools: boolean | null; prefixCache: boolean | null; prefillAbort: boolean | null; pictures: boolean | null };
+type LocalFeatures = { profile: string | null; tools: boolean | null; prefixCache: boolean | null; prefillAbort: boolean | null; pictures: boolean | null; /** v6.8.8.9 s10 (Z6): the worker's own reason the kept start is off */ keptWhy?: string | null };
 const localFeaturesOf = (st: Awaited<ReturnType<typeof readLocalSeatStatus>>): LocalFeatures | null => {
-  const h = (st as { health?: { identity?: { profile?: string }; features?: Record<string, { enabled?: boolean } | undefined>; visionCheck?: { ok?: boolean } | null } } | null)?.health;
+  const x = st as { keptStart?: { why?: unknown } | null; health?: { identity?: { profile?: string }; features?: Record<string, { enabled?: boolean; reason?: unknown } | undefined>; visionCheck?: { ok?: boolean } | null } } | null, h = x?.health;
   if (!h?.features) return null;
   const f = h.features, on = (k: string) => (f[k] ? f[k]!.enabled === true : null);
-  return { profile: h.identity?.profile ?? null, tools: on('tools'), prefixCache: on('prefixCache'), prefillAbort: on('prefillAbort'), pictures: h.visionCheck ? h.visionCheck.ok === true : null };
+  // Z6: the launcher's record of why (it loads her once more first), else the worker's own reason; one short line
+  const why = [x?.keptStart?.why, f.prefixCache?.reason].find((w): w is string => typeof w === 'string' && !!w.trim());
+  return { profile: h.identity?.profile ?? null, tools: on('tools'), prefixCache: on('prefixCache'), prefillAbort: on('prefillAbort'), pictures: h.visionCheck ? h.visionCheck.ok === true : null, keptWhy: why ? why.replace(/\s+/g, ' ').trim().slice(0, 100) : null };
 };
 export function missingFeaturesLine(f: LocalFeatures | null, key: string): string | null {
   if (!f || f.profile !== key) return null;
-  const gone = [f.tools === false && 'her tools (no tool-call parser for this model)', f.prefixCache === false && 'a kept start (no prefix cache)', f.prefillAbort === false && 'stopping mid-read', f.pictures === false && 'pictures'].filter(Boolean);
+  const gone = [f.tools === false && 'her tools (no tool-call parser for this model)', f.prefixCache === false && `a kept start (${f.keptWhy || 'no prefix cache'})`, f.prefillAbort === false && 'stopping mid-read', f.pictures === false && 'pictures'].filter(Boolean);
   return gone.length ? `${localLabelOf(key) ?? 'This model'} loaded without ${gone.join(', ')}.` : null;
 }
 /* v6.8.8.9 s1 Gate C (C2): one switch under the Deep brain selector's local model, off by default, with one line saying what

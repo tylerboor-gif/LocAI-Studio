@@ -219,13 +219,17 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   // v6.8.7.3 D2: the memory skills ask Apple's model the same way noticing does (noticeDecide, below; read at run time).
   // v6.8.8.6 session 6B (C2): on the Mac, Apple's identity cases are asked through LocAI Senses as a light turn asks them.
   const evalsAppleInvoke = evalsEngine === 'swift' ? async (verb, args, opts) => { await native.ready('senses'); return native.supervisor.invoke('senses', 'appleModel', verb, args, opts); } : null;
+  let checkupHold = null;   // s10 (Z3): the check-up's seat hold, while its local subject runs
   const evals = createEvalsService({ selfRoot, engine: evalsEngine, noticeDecide: (...a) => noticeDecide(...a), appleInvoke: evalsAppleInvoke, log, voiceActive: () => voiceLive, idleHeld: () => standing.governor.heldNow('checkup'), telemetry: telemetryStore, sampleNow: (x) => health.record(x),
     // v6.8.8.3 Gate A: the check-up asks Qwen only while he is loaded (or when Ty switches him in).
     qwenLoaded: async () => Number.isInteger((await qwen?.status?.())?.pid),
     // v6.8.8.9 s5 (0.4): the check-up's local subject runs on the local model it names, loaded here (one at a time)
     localModels: () => qwen?.installed?.() ?? [],
+    /* v6.8.8.9 s10 (Z3): the check-up holds the seat while its local subject runs, so nothing else (the page's keep-ready,
+       an automatic restart) can swap the model under it; the hold ends with the run (releaseLocalModel) or by itself. */
     useLocalModel: async (key, signal) => {
-      const r = await qwen?.useProfile?.(key); if (!r || r.code !== 202) return false;
+      if (!checkupHold) { const h = qwen?.seatHold?.open('checkup'); if (h && !h.ok) return false; checkupHold = h?.hold?.id ?? null; }
+      const r = await qwen?.useProfile?.(key, checkupHold); if (!r || r.code !== 202) return false;
       for (const end = now() + 180_000; now() < end && !signal?.aborted; await new Promise(res => setTimeout(res, 500))) {
         const st = await qwen.status().catch(() => null);
         if (st?.state === 'failed') return false;
@@ -233,6 +237,8 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       }
       return false;
     },
+    releaseLocalModel: () => { const id = checkupHold; checkupHold = null; if (id) qwen?.seatHold?.close(id); },
+    localModelNow: async () => { const st = await qwen?.status?.().catch(() => null); return st?.health?.profile ?? st?.configured?.profile ?? null; },
     // v6.8.8.6 session 6C (K5): the private cloud's kept receipts, so a step whose calls failed says what came back (read at run time).
     pccReceipts: () => { try { return pcc.receipts(); } catch { return []; } },
     // v6.8.8.7 s2 (Gate A4): a run that asks the private cloud checks the account first and says what it will spend.
