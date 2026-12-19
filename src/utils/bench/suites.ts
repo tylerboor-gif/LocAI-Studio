@@ -792,6 +792,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6889-s10-lane-u-controls-layout.ts',
   // v6.8.8.9 s10 Z1/Z2 (Lane U) mounted: the Mac commands card is one of This Mac's stacked cards (the shared Card, in no other card, one row of pills); Controls has its own root name and the board's order
   'tests/mounted-ui/v6889-s10-lane-u-this-mac-stack.tsx',
+  // v6.8.8.9 s10 Z7 (Lane H): the clip asked runs from his first word's start to the turn's close on LocAI Voice's clock (Voice's half second lies before his first word), else as before; hear-me asks by the same rule and reports the clip against the turn
+  'tests/live-session/v6889-s10-lane-h-clip.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

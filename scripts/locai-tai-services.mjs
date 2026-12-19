@@ -189,6 +189,11 @@ export function readProbeReceipts({ selfRoot, limit = 5 }) {
   return { receipts: out.sort((a, b) => b.at - a.at).slice(0, n) };
 }
 
+/** v6.8.8.9 s10 (Z7): the longest clip the launcher asks LocAI Voice for, so Voice's answer (asked + 0.5 s of 16 kHz mono 16-bit
+ *  WAV, as base64) fits the native frame's 1 MiB cap (tai-native/supervisor.mjs MAX_FRAME). See the cause at setClipSource. */
+export const CLIP_ASK_MAX_MS = 23_000;
+/** The length asked for a turn's clip: the page's, bounded; none given asks the longest. Pure. */
+export const clipAskMs = (ms) => Math.max(0, Math.min(CLIP_ASK_MAX_MS, Math.round(Number(ms) || CLIP_ASK_MAX_MS)));
 export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), platform = process.platform, qwen = null }) {
   const fixture = envValue('LOCAI_TAI_SPEECH_FIXTURE') === '1';
   // v6.8.6.6 Gate 5d: Qwen3-TTS is removed (retired since v6.8.6.4 Owner Stop B); no rollback switch remains.
@@ -551,11 +556,14 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   /* v6.8.8.9 s8 (A3, A7): his switch "listens when the words look unsure" (the page sends it; off by default): LocAI Voice keeps
      the last 30 s of his input in memory only while it is on. The clip of one turn goes to the local model's request only
      (qwen.setClipSource below): never to the page, the private cloud, a paid brain or a realtime brain. */
+  /* v6.8.8.9 s10 (Z7, Lane H's finding). Cause: a 30 s clip is a 960,044-byte WAV, 1,280,060 characters as base64, over the
+     native frame's 1 MiB cap (tai-native/supervisor.mjs MAX_FRAME), so LocAI Voice's answer was refused and no clip reached her.
+     The asked length is bounded so Voice's clip (asked + 0.5 s) and its frame fit: 23 s → about 1.00 million characters, 45 KB under the cap. */
   let turnClipsOn = false;
   const pushTurnClips = async () => { if (voiceReady()) await native.supervisor.invoke('voice', 'voice', 'turnClips', { enabled: turnClipsOn }, { deadlineMs: 2000, launch: false, record: false }).catch(() => null); };
   qwen?.setClipSource?.(async (turnId, ms) => {
     if (!turnClipsOn || !voiceReady()) return null;
-    const r = await native.supervisor.invoke('voice', 'voice', 'turnClip', { turnId: String(turnId).slice(0, 80), ms: Math.max(0, Math.min(30000, Math.round(Number(ms) || 30000))) }, { deadlineMs: 3000, launch: false, record: false }).catch(() => null);
+    const r = await native.supervisor.invoke('voice', 'voice', 'turnClip', { turnId: String(turnId).slice(0, 80), ms: clipAskMs(ms) }, { deadlineMs: 3000, launch: false, record: false }).catch(() => null);
     const v = r?.result ?? r; return v && v.format === 'wav' && typeof v.data === 'string' ? { format: 'wav', data: v.data, ms: Number(v.ms) || 0 } : null;
   });
   const pushSmartTurn = async () => { if (voiceReady()) await native.supervisor.invoke('voice', 'voice', 'smartTurn', smartTurn.forVoice(), { deadlineMs: 2000, launch: false, record: false }).catch(() => null); };

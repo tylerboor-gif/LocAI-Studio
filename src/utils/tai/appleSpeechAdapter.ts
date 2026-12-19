@@ -8,7 +8,7 @@
  * by default) — never from Laya and never from a paid service unless the owner explicitly selects one.
  * A failure here never falls back to Grok.
  */
-import { noteTurnHeard, noteWordsConfidence } from './heard';   // v6.8.8.9 s8 (Gate A)
+import { clipSpanMs, noteTurnHeard, noteWordsConfidence } from './heard';   // v6.8.8.9 s8 (Gate A); s10 (Z7)
 import { beginTurnTimings, markTurn, noteTurnAck, noteTurnAckFact, noteTurnAckState, noteTurnCutOff, noteTurnFinish, noteTurnWait, noteUnheardCause, noteVoiceStart, noteVoiceRoute, timedWait } from './telemetry/turnTimings';
 import { noteNativeHop, startLagMeter, widenResourceTimings } from './telemetry/pageLoad';
 import { taiJobs } from './jobs/client';
@@ -1037,7 +1037,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
     const closedOn = t.closedOn === 'provisional' || t.closedOn === 'final' || t.closedOn === 'settled' ? t.closedOn : undefined;
     const audio = Array.isArray(e.audioMs) && e.audioMs.length === 2 && e.audioMs.every(x => typeof x === 'number') ? e.audioMs as [number, number] : undefined;
-    if (!provisional) noteTurnHeard(id, audio ? audio[1] - audio[0] : null);   // v6.8.8.9 s8 (A4): its words' least confidence and how long he spoke
+    if (!provisional) noteTurnHeard(id, clipSpanMs(audio, voiceAudioMs(e)?.ms));   // v6.8.8.9 s8 (A4): its words' least confidence; s10 (Z7): the clip from his first word's start to the turn's close, on LocAI Voice's audio clock
     const timing: TaiVoiceTiming | undefined = closedOn ? { closedOn, partialTurnDelayMs: num(t.partialTurnDelayMs), finalTurnDelayMs: num(t.finalTurnDelayMs), appliedRevision: num(t.appliedRevision), pending: t.pending === true,
       ...(typeof e.settledBy === 'string' && SETTLED_BY.has(e.settledBy) ? { settledBy: e.settledBy as TaiVoiceTiming['settledBy'] } : {}), ...(audio ? { audioMs: audio } : {}),
       ...(keptAfterHerPlayback(e.afterHerPlayback) ? { afterHerPlayback: keptAfterHerPlayback(e.afterHerPlayback)! } : {}) } : undefined;

@@ -20,7 +20,7 @@ import { createTaiServices } from '../locai-tai-services.mjs';
 import { NATIVE_OPERATIONS, nativeOperationProblem } from '../tai-native/native-operations.mjs';
 import { runStage, KIT_ROOT } from './kit.mjs';
 import { buildReceipt, receiptShapeProblems, renderComment, privacyFindings, sanitizeResult } from './receipt.mjs';
-import { run, HEAR_SENTENCES, HEAR_ASK, HEAR_SYSTEM, hearWords, wordsHeard, scoreSentence, hearMetrics, clipMsFor, unsureThreshold } from './probes/hear-me.mjs';
+import { run, HEAR_SENTENCES, HEAR_ASK, HEAR_SYSTEM, hearWords, wordsHeard, scoreSentence, hearMetrics, turnClipMs, closeOnAudioClock, unsureThreshold } from './probes/hear-me.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const probeList = JSON.parse(readFileSync(join(root, 'scripts', 'probe', 'probe-list.json'), 'utf8'));
@@ -148,6 +148,8 @@ test('a run end to end: twelve sentences shown, heard, asked with their clips an
   assert.equal(m.keysShown, 24); assert.equal(m.transcriberKeysRight, 20); assert.equal(m.gemmaKeysRight, 21);
   assert.equal(m.askMaxMs >= m.askMedianMs && m.askMedianMs >= 0, true); assert.equal(m.firstWordMedianMs, 700);
   assert.ok(m.clipMedianMs > 3000, 'a clip of his turn with time to spare');
+  // Z7: the stand-in Voice's finals carry no word range, so no turn length is known: each is asked by the sentence's estimate and counted.
+  assert.equal(m.turnsUnstamped, 12); assert.equal(m.turnMedianMs, -1); assert.equal(m.clipOverTurnMedianMs, -1);
   assert.equal(m.confidenceTurns, 0, 'the stand-in Voice says no confidence (as a build without the SDK spelling)');
   assert.equal(m.thresholdMilli, Math.round(unsureThreshold(root) * 1000));
   assert.equal(m.closesLogged, 0, 'the stand-in Voice keeps no voice log');
@@ -277,7 +279,7 @@ test('the scoring on made-up words: in order, case, accents and apostrophes; an 
 
 test('the numbers from rows: the bar, the confidence against right and wrong, the threshold read and never changed, a split, a failed ask', () => {
   const s = HEAR_SENTENCES[0], right = scoreSentence(s.text, s), wrong = scoreSentence(s.text.replace('cardamom', 'cinnamon'), s);
-  const row = (t, g, confidence, extra = {}) => ({ heard: true, split: false, asked: true, ok: true, dropped: true, keysOf: 2, clipMs: 4000, askMs: 900, firstMs: 600, confidence, t, g, ...extra });
+  const row = (t, g, confidence, extra = {}) => ({ heard: true, split: false, asked: true, ok: true, dropped: true, keysOf: 2, clipMs: 4000, turnMs: 3500, askMs: 900, firstMs: 600, confidence, t, g, ...extra });
   const rows = [row(wrong, right, 0.31), row(wrong, right, 0.62), row(wrong, wrong, 0.44), row(wrong, wrong, 0.4), row(right, right, 0.9), row(right, right, 0.55, { split: true }),
     { heard: false, split: false, asked: false, ok: false, dropped: false, keysOf: 2, t: null, g: null, confidence: null }, row(right, null, 0.8, { ok: false, askMs: undefined })];
   const m = hearMetrics(rows, 0.5);
@@ -288,10 +290,20 @@ test('the numbers from rows: the bar, the confidence against right and wrong, th
   assert.equal(m.confidenceWrongMedianMilli, 420); assert.equal(m.confidenceRightMedianMilli, 725);
   assert.equal(m.thresholdMilli, 500); assert.equal(m.wrongUnderThreshold, 3); assert.equal(m.rightUnderThreshold, 0); assert.equal(m.sentUnderThresholdGemmaFixed, 1);
   assert.equal(m.askMedianMs, 900); assert.equal(m.firstWordMedianMs, 600); assert.equal(m.clipMedianMs, 4000);
+  assert.equal(m.turnMedianMs, 3500); assert.equal(m.clipOverTurnMedianMs, 500, 'Voice\'s half second before his first word'); assert.equal(m.turnsUnstamped, 0);
+  const unstamped = hearMetrics([row(right, right, 0.9, { turnMs: null }), row(right, right, 0.9, { turnMs: 2000, clipMs: 2400 })], null);
+  assert.deepEqual([unstamped.turnMedianMs, unstamped.clipOverTurnMedianMs, unstamped.turnsUnstamped], [2000, 400, 1]);
   assert.ok(!('thresholdMilli' in hearMetrics(rows, null)));
   assert.equal(hearMetrics([], null).barMet, 0); assert.equal(hearMetrics([], null).gemmaRightWhereWrongPercent, -1);
   assert.equal(unsureThreshold(root), Number(/HEARD_UNSURE_BELOW = ([0-9.]+)/.exec(readFileSync(join(root, 'src', 'utils', 'tai', 'heard.ts'), 'utf8'))[1]), 'read from heard.ts as it is');
   assert.equal(unsureThreshold(join(root, 'no-such-folder')), null);
-  assert.equal(clipMsFor([{ audioMs: [1000, 3500] }], s), 5500); assert.equal(clipMsFor([{ audioMs: [1000, 2000] }, { audioMs: [2500, 4000] }], s), 6000, 'a split turn: from its first word to its last');
-  assert.equal(clipMsFor([{}], s), hearWords(s.text).length * 600 + 1000 + 3000); assert.equal(clipMsFor([{ audioMs: [0, 60000] }], s), 30000);
+  // Z7: asked as the app asks: from his first word's start to the (last) turn's close, on LocAI Voice's audio clock.
+  assert.deepEqual(turnClipMs([{ audioMs: [1000, 3500], closeMs: 5200 }], s), { ms: 4200, turnMs: 4200 }, 'his words end well before the close: the length runs to the close');
+  assert.deepEqual(turnClipMs([{ audioMs: [1000, 2000], closeMs: 2900 }, { audioMs: [2500, 4000], closeMs: 5600 }], s), { ms: 4600, turnMs: 4600 }, 'a split turn: its first word to the last turn\'s close');
+  assert.deepEqual(turnClipMs([{ audioMs: [1000, 3500] }], s), { ms: 2500, turnMs: null }, 'no close on the clock: his words\' span, as the app falls back');
+  assert.deepEqual(turnClipMs([{ audioMs: [1000, 3500], closeMs: 400 }], s), { ms: 2500, turnMs: null }, 'a close before his first word (the clock restarted): the words\' span');
+  assert.deepEqual(turnClipMs([{ closeMs: 5000 }, {}], s), { ms: hearWords(s.text).length * 600 + 1000 + 3000, turnMs: null }, 'no word range: the sentence\'s estimate, no turn length');
+  assert.equal(closeOnAudioClock({ micAudioMs: 7000, at: 99_000 }, 90_000), 7000, 'Voice\'s own audio clock first');
+  assert.equal(closeOnAudioClock({ at: 99_000 }, 90_000), 9000, 'else its event clock from micStarted');
+  assert.equal(closeOnAudioClock({ at: 99_000 }, null), null, 'no anchor (input reopened, or stopped): unknown');
 });

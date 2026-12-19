@@ -37,15 +37,32 @@ export const setHeardPostForTests = (p: Post | null) => { post = p ?? ((path, bo
 export const pushListens = (on: boolean = localListensOn() && seatHears()) => post('/tai/speech/turn-clips', { enabled: on }).catch(() => undefined);
 export const dropClip = () => post('/tai/speech/turn-clips', { drop: true }).catch(() => undefined);
 
-/* A4: the transcriber's least confidence for each of his turns, and how long he spoke (for the clip's length). */
+/* A4: the transcriber's least confidence for each of his turns, and the length of the clip to ask for. */
 const confidence = new Map<string, number>(), spans = new Map<string, number>();
 let open: number | null = null;
 /** LocAI Voice said how sure it was of a final result's words (the turn they belong to is the next one closed). */
 export function noteWordsConfidence(c: number): void { if (Number.isFinite(c)) open = open == null ? c : Math.min(open, c); }
-/** His turn closed: its words' least confidence (if any was said) and how long he spoke. */
-export function noteTurnHeard(turnId: string, spokeMs: number | null): void {
+/* v6.8.8.9 s10 (Z7). Cause (GATE_S9 Lane H, read in code): the page asked for his words' span (last word's end less first
+   word's start); LocAI Voice keeps the clip at the turn's close and hands over that length plus half a second counted back
+   from its END (VoiceModule.swift `turnClip`), so the silence that closes his turn pushed the cut past his first word.
+   The length asked is now from his first word's start to the turn's close, both on LocAI Voice's audio clock, so Voice's
+   half second lies before his first word. The close is the final's own stamp: BargeIn.swift closeTurn emits the final and
+   keeps the clip (`onClose`) in one call, and the page puts that stamp on the audio clock as it puts her playback there
+   (appleSpeechAdapter.ts THE CLOCK: `micAudioMs` when Voice sends one, else Voice's event clock from micStarted, within
+   VOICE_CLOCK_ERROR_MS; a pause of the audio clock reads the close later, so the clip only starts earlier). No Swift changed. */
+/** Z7: the clip's length to ask for, from the final's word range `audioMs` [first word's start, last word's end] and the
+ *  turn's close `closeMs`, both on LocAI Voice's audio clock. No word range: null (no length is sent, as before). No close
+ *  on that clock, or one before his first word (the clock restarted): his words' span, as before. Pure. */
+export function clipSpanMs(audioMs: readonly number[] | null | undefined, closeMs: number | null | undefined): number | null {
+  if (!audioMs || audioMs.length !== 2 || !audioMs.every(Number.isFinite)) return null;
+  const [first, last] = audioMs as [number, number];
+  if (typeof closeMs === 'number' && Number.isFinite(closeMs) && closeMs >= first) return Math.max(last, closeMs) - first;
+  return last - first;
+}
+/** His turn closed: its words' least confidence (if any was said) and the clip's length to ask for (clipSpanMs). */
+export function noteTurnHeard(turnId: string, clipMs: number | null): void {
   if (open != null) confidence.set(turnId, open); open = null;
-  if (spokeMs != null && Number.isFinite(spokeMs)) spans.set(turnId, Math.max(0, Math.round(spokeMs)));
+  if (clipMs != null && Number.isFinite(clipMs)) spans.set(turnId, Math.max(0, Math.round(clipMs)));
   while (confidence.size > 50) confidence.delete(confidence.keys().next().value!);
   while (spans.size > 50) spans.delete(spans.keys().next().value!);
 }

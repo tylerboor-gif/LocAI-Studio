@@ -11,7 +11,9 @@
 //     its `close` rows are counted), held in memory only for the scoring below;
 //   - the clip: the local model is asked with the turn's clip by reference (`audio: { turnId, ms }`), as the app's turn names
 //     it: the launcher takes it from LocAI Voice once (`turnClip`) and puts it in the worker's request; it never reaches
-//     this probe. "Write exactly what was said", as gemma-audio asks;
+//     this probe. "Write exactly what was said", as gemma-audio asks. v6.8.8.9 s10 (Z7): `ms` is asked as the app asks it
+//     (heard.ts clipSpanMs): from his first word's start to the turn's close on LocAI Voice's audio clock, so Voice's half
+//     second lies before his first word; the clip's length is reported against the turn's;
 //   - both are scored against the shown sentence (words right, in order; the sentence whole; its name and its hard word);
 //   - the clip is dropped (`turnClipDrop`) and the transcript and her answer are let go before the next sentence.
 // At the end the capture stops and the turn-clips setting is put back as it was found. The receipt carries numbers and codes
@@ -94,7 +96,7 @@ export function scoreSentence(heard, sentence) {
 }
 
 /** The receipt's numbers from the per-sentence rows (numbers and booleans only; no words). Pure.
- *  A row: { heard, split, asked, ok, clipMs, askMs, firstMs, confidence, t: score | null, g: score | null }. */
+ *  A row: { heard, split, asked, ok, clipMs, turnMs, askMs, firstMs, confidence, t: score | null, g: score | null }. */
 export function hearMetrics(rows, threshold = null) {
   const heard = rows.filter((r) => r.heard), both = heard.filter((r) => r.t && r.g);
   const pct = (a, b) => (b > 0 ? Math.round((a / b) * 1000) / 10 : -1);
@@ -132,6 +134,13 @@ export function hearMetrics(rows, threshold = null) {
   m.askMaxMs = Math.round(maxAsk);
   m.firstWordMedianMs = Number.isFinite(firstMs) ? Math.round(firstMs) : -1;
   m.clipMedianMs = Number.isFinite(clipMs) ? Math.round(clipMs) : -1;
+  // Z7: the turn's length (his first word's start to its close, LocAI Voice's audio clock) against the clip's: the clip
+  // should be the turn and Voice's half second before his first word. Turns asked without both stamps are counted.
+  const turnMs = median(rows.filter((r) => r.asked && r.turnMs > 0).map((r) => r.turnMs));
+  const over = median(rows.filter((r) => r.asked && r.ok && r.clipMs > 0 && r.turnMs > 0).map((r) => r.clipMs - r.turnMs));
+  m.turnMedianMs = Number.isFinite(turnMs) ? Math.round(turnMs) : -1;
+  m.clipOverTurnMedianMs = Number.isFinite(over) ? Math.round(over) : -1;
+  m.turnsUnstamped = rows.filter((r) => r.asked && !(r.turnMs > 0)).length;
   // The transcriber's own least confidence per turn (LocAI Voice `wordsConfidence`; none when the build did not compile it),
   // against whether it was right: what HEARD_UNSURE_BELOW would have sent. Thousandths.
   const withC = both.filter((r) => Number.isFinite(r.confidence)), milli = (v) => (Number.isFinite(v) ? Math.round(v * 1000) : -1);
@@ -157,13 +166,24 @@ export function unsureThreshold(root) {
   catch { return null; }
 }
 
-/** The clip's length to ask for: his turn's span on the recognizer's clock with 3 s to spare (the turn's clip ends at its
- *  close, which comes after his last word: the close's wait and the recognizer's lag), else an estimate from the shown
- *  sentence's words; at most 30 s. Pure. */
-export function clipMsFor(turns, sentence) {
-  const spans = turns.map((t) => t.audioMs).filter((a) => Array.isArray(a) && a.length === 2 && a.every(Number.isFinite));
-  const span = spans.length ? Math.max(...spans.map((a) => a[1])) - Math.min(...spans.map((a) => a[0])) : hearWords(sentence.text).length * 600 + 1000;
-  return Math.max(1000, Math.min(30000, Math.round(span + 3000)));
+/** Z7: a turn's close on LocAI Voice's audio clock, as the app reads it (appleSpeechAdapter.ts voiceAudioMs): the final's
+ *  `micAudioMs` when Voice sends one, else its own stamp `at` from the microphone's start (`anchor`, micStarted's `at`;
+ *  null after inputRecovered or micStopped); null when neither is known. Pure. */
+export function closeOnAudioClock(e, anchor) {
+  if (Number.isFinite(e?.micAudioMs)) return e.micAudioMs;
+  return anchor != null && Number.isFinite(e?.at) ? e.at - anchor : null;
+}
+/** Z7: the turn's length and the clip's length to ask for, by the app's rule (heard.ts clipSpanMs) over the sentence's
+ *  turns: from the first turn's first word's start to the last turn's close (its clip is the one kept), both on LocAI
+ *  Voice's audio clock; `turnMs` null without both. No close: the words' span, as the app falls back. No word range at all
+ *  (the app would send no length and its turn asks 30 s, whose clip is over the launcher's 1 MiB frame): an estimate from
+ *  the shown sentence's words with 3 s to spare, as before, and counted. At most 30 s. Pure. */
+export function turnClipMs(turns, sentence) {
+  const ranges = turns.map((t) => t.audioMs).filter((a) => Array.isArray(a) && a.length === 2 && a.every(Number.isFinite));
+  if (!ranges.length) return { ms: Math.min(30000, hearWords(sentence?.text).length * 600 + 1000 + 3000), turnMs: null };
+  const first = Math.min(...ranges.map((a) => a[0])), last = Math.max(...ranges.map((a) => a[1])), close = turns.at(-1)?.closeMs;
+  if (Number.isFinite(close) && close >= first) { const turnMs = Math.max(last, close) - first; return { ms: turnMs, turnMs }; }
+  return { ms: last - first, turnMs: null };
 }
 
 /** One ask with the turn's clip by reference. Her text is returned to the caller to score and then let go. */
@@ -222,11 +242,13 @@ export async function run(ctx) {
     const on = await launcher(ctx, '/tai/speech/turn-clips', { enabled: true });
     if (!on.ok || on.body?.enabled !== true) { await launcher(ctx, '/tai/speech/turn-clips', { enabled: wasOn }); return { status: 'fail', code: 'TURN_CLIPS_NOT_ON' }; }
     // LocAI Voice's events: a final's words and turn are held only until its sentence is scored. Nothing else is kept.
-    let ready = false, open = null, finals = [];
+    let ready = false, open = null, finals = [], anchor = null;
     const stream = await voiceEvents(ctx, (e) => {
       if (e?.type === 'ready') ready = true;
+      if (e?.type === 'micStarted') anchor = Number.isFinite(e.at) ? e.at : null;   // Z7: the audio clock's 0, as the app takes it
+      if (e?.type === 'inputRecovered' || e?.type === 'micStopped') anchor = null;
       if (e?.type === 'wordsConfidence' && Number.isFinite(e.confidence)) open = open == null ? e.confidence : Math.min(open, e.confidence);
-      if (e?.type === 'final' && e.ambient !== true && typeof e.turnId === 'string') { finals.push({ turnId: e.turnId, text: String(e.text ?? ''), audioMs: e.audioMs, confidence: open, at: Date.now() }); open = null; }
+      if (e?.type === 'final' && e.ambient !== true && typeof e.turnId === 'string') { finals.push({ turnId: e.turnId, text: String(e.text ?? ''), audioMs: e.audioMs, closeMs: closeOnAudioClock(e, anchor), confidence: open, at: Date.now() }); open = null; }
     });
     if (!stream.ok) { await launcher(ctx, '/tai/speech/turn-clips', { enabled: wasOn }); return stream.notRunning ? { status: 'not-run', code: 'LOCAI_NOT_RUNNING' } : stream.status === 409 ? { status: 'not-run', code: 'SPEECH_STREAM_BUSY' } : { status: 'fail', code: `EVENTS_HTTP_${stream.status}` }; }
     const since = Date.now(), rows = [];
@@ -254,12 +276,13 @@ export async function run(ctx) {
           const conf = turns.map((t) => t.confidence).filter(Number.isFinite);
           row.confidence = conf.length ? Math.min(...conf) : null;
           row.t = scoreSentence(turns.map((t) => t.text).join(' '), s);
-          const a = await askWithClip(ctx, i, turns.at(-1).turnId, clipMsFor(turns, s));
-          row.asked = true; row.ok = a.ok; row.clipMs = a.clipMs; row.askMs = a.askMs; row.firstMs = a.firstMs; row.code = a.code;
+          const span = turnClipMs(turns, s);   // Z7: asked as the app asks
+          const a = await askWithClip(ctx, i, turns.at(-1).turnId, Math.max(0, Math.min(30000, Math.round(span.ms))));
+          row.asked = true; row.ok = a.ok; row.clipMs = a.clipMs; row.turnMs = span.turnMs; row.askMs = a.askMs; row.firstMs = a.firstMs; row.code = a.code;
           if (a.ok) row.g = scoreSentence(a.text, s);
           const drop = await launcher(ctx, '/tai/speech/turn-clips', { drop: true });
           row.dropped = drop.ok;
-          say(ctx, `    heard: transcriber ${row.t.right}/${row.t.of} words, model ${row.g ? `${row.g.right}/${row.g.of}` : `not answered (${a.code})`}${a.ok ? `, ${a.askMs} ms, clip ${a.clipMs} ms` : ''}.`);
+          say(ctx, `    heard: transcriber ${row.t.right}/${row.t.of} words, model ${row.g ? `${row.g.right}/${row.g.of}` : `not answered (${a.code})`}${a.ok ? `, ${a.askMs} ms, clip ${a.clipMs} ms` : ''}${span.turnMs != null ? `, turn ${Math.round(span.turnMs)} ms` : ''}.`);
         } else say(ctx, '    nothing heard within the wait; on to the next.');
         rows.push(row);
         if (rows.length >= 3 && rows.every((r) => r.asked && !r.ok)) break;   // the model refuses every ask: stop asking him
