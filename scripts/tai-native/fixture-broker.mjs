@@ -150,7 +150,7 @@ const fixtureInputs = () => { const phoneDefault = behave.has('mic-iphone-defaul
    segments with wall-clock times, a scribeTail of at most two per second, gaps after 20 s of wordless input, cancel with
    "yes, discard" within 8 s. `simulate {text}` is one finalized utterance; `{text, partial:true}` a volatile one;
    `{gapSec}` a wordless stretch of input. Audio time is the fixture's wall time since the start (or the scripted gap). */
-/** v6.8.8.9 s8 (A3): the stand-in Voice's clip ring (on or off) and the turn whose clip it keeps (none here: no microphone). */
+/** v6.8.8.9 s8 (A3): the stand-in Voice's clip ring (on or off) and the turn whose clip it keeps (s9, 0.9: kept at a simulated turn's close, as LocAI Voice keeps it; its sound is made-up silence). */
 const fixtureClips = { on: false, kept: null };
 export const SCRIBE_PHRASES = {
   stop: ['stop taking minutes', 'that s a wrap', 'thats a wrap', 'that is a wrap', 'end minutes', 'end the minutes'],
@@ -315,7 +315,8 @@ const voice = {
       case 'smartTurn': return call.finish({ enabled: call.args?.enabled === true, available: false, fixture: true });
       // v6.8.8.9 s8 (A3): the clip ring, as LocAI Voice keeps it: on or off; a turn's clip once (a made-up silent clip), then gone.
       case 'turnClips': { fixtureClips.on = call.args?.enabled === true; if (!fixtureClips.on) fixtureClips.kept = null; return call.finish({ enabled: !!fixtureClips.on, seconds: 30, fixture: true }); }
-      case 'turnClip': { const id = String(call.args?.turnId ?? ''); if (!fixtureClips.on || !fixtureClips.kept || fixtureClips.kept !== id) return call.fail('not-found', 'No clip is kept for that turn.');
+      case 'turnClip': { const id = typeof call.args?.turnId === 'string' ? call.args.turnId : ''; if (!id || id.length > 80) return call.fail('invalid', 'turnClip needs turnId', 'invalid');   // s9 (0.9): as VoiceModule.swift
+        if (!fixtureClips.on || !fixtureClips.kept || fixtureClips.kept !== id) return call.fail('not-found', 'No clip is kept for that turn.', 'invalid');
         fixtureClips.kept = null; const ms = Math.max(500, Math.min(30000, (Number(call.args?.ms) || 30000) + 500)), n = ms * 16, b = Buffer.alloc(44 + n * 2);
         b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVE', 8); b.write('fmt ', 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(16000, 24); b.writeUInt32LE(32000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40);
         return call.finish({ format: 'wav', data: b.toString('base64'), ms, fixture: true }); }
@@ -418,7 +419,10 @@ const voice = {
         }
         if (!speaking) bump('owner.levelMilli.15-20');
         for (let i = 1; i <= words.length; i++) voiceEvent('partial', { turnId: id, text: words.slice(0, i).join(' '), cumulative: true });
-        voiceEvent('final', { turnId: id, text: words.join(' ') }); break;
+        voiceEvent('final', { turnId: id, text: words.join(' ') });
+        // v6.8.8.9 s9 (0.9), twin of VoiceModule.swift `t.onClose`: with the clip ring on, the turn's clip is kept at its close (one turn at a time).
+        if (fixtureClips.on) fixtureClips.kept = id;
+        break;
       }
       default: voiceEvent('error', { code: 'unknown-command', message: 'Unsupported verb' }); return call.fail('unknown-op', `voice has no operation ${call.op}.`, 'invalid');
     }
