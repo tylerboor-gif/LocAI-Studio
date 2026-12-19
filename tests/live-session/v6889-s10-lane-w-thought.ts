@@ -115,10 +115,14 @@ const BEFORE = [
 
 proves({ ...C, id: 'v6889.s10.z5.a_model_without_the_thinking_marks_is_byte_for_byte_as_before', sourceRef: 'scripts/locai-qwen-worker.py MlxRuntime.generate, VisibleText, ToolCatcher, thought_marks' }, () => {
   assert.ok(python, 'python3 is here');
+  /* The stand-in parser (tests/support/qwen-worker-tools-fixture.py) names its calls with Python's hash(), which differs between
+     Python versions (run 50549466179 on the CI Mac); the worker passes such an id through unchanged. Every frame is compared byte
+     for byte with that stand-in's own id set aside. */
+  const same = (x: unknown) => JSON.stringify(x).replace(/"id":"call_\d+_\d+"/g, '"id":"call_<stand-in>"');
   const now = drive(BEFORE_CASES);
-  assert.equal(JSON.stringify(now), JSON.stringify(BEFORE), 'the stream call and every frame, byte for byte');
+  assert.equal(same(now), same(BEFORE), 'the stream call and every frame, byte for byte');
   // and with the runtime saying so itself (thought_marks None, as MlxRuntime sets it for such a tokenizer)
-  assert.equal(JSON.stringify(drive(BEFORE_CASES.map(c => ({ ...c, thoughtMarks: null })))), JSON.stringify(BEFORE));
+  assert.equal(same(drive(BEFORE_CASES.map(c => ({ ...c, thoughtMarks: null })))), same(BEFORE));
   const r = spawnSync(python, ['-c', `import importlib.util, json
 spec=importlib.util.spec_from_file_location('w', ${JSON.stringify(WORKER)}); w=importlib.util.module_from_spec(spec); spec.loader.exec_module(w)
 class Tok:

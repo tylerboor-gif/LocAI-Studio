@@ -1,4 +1,4 @@
-Waiting: run 50549466179 is checking the last code commit; these steps are for after it is green (the session says when). No Swift changed since session 8: macOS should not ask again.
+Waiting: run 50549466179 was red on one test whose stand-in named tool calls by Python's hash (it differs on the Mac); its fix is being checked by the next run. These steps are for after it is green (the session says when). No Swift changed since session 8: macOS should not ask again.
 
 # v6.8.8.9 is built: your acceptance, about 55 minutes
 
