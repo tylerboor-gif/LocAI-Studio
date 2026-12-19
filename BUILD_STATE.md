@@ -1,10 +1,35 @@
-# v6.8.8.9: session 9 (Gate 0's proven fixes and the close-9 probe, the Controls, the composer, the Check-up and every brain's rows; Gate Z waits for the addendum; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
+# v6.8.8.9: session 10 (Gate Z and the close: the seat hold, close-9 mended and read, her thinking hidden, the live turn as the measure, the version, the archive; NOT RELEASED; on claude/gifted-bardeen-lzshfb, run [RUN] on [CODE TIP], pull request to `main` for Ty's review)
 
-Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_9](docs/build-contract/v6.8.8.9/SESSION_9.md). Report: [GATE_S9](docs/build-contract/v6.8.8.9/GATE_S9.md). `package.json` still reads 6.8.8.8 until the close session.
+Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_10](docs/build-contract/v6.8.8.9/SESSION_10.md). Report: [GATE_S10](docs/build-contract/v6.8.8.9/GATE_S10.md). Close report: [CLOSEOUT](docs/build-contract/v6.8.8.9/CLOSEOUT.md). `package.json`, `package-lock.json`, `APP_VERSION`, `DEVELOPMENT_RELEASE` and the release entry read 6.8.8.9.
+
+## v6.8.8.9 session 10
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed in sessions 9 and 10 (the last Swift change is session 8's `d9c726fb`). Status: [RESUME](RESUME.md) holds Ty's acceptance; the one run of the session is [RUN] on [CODE TIP]. Starts from `9a44b53f`.
+
+| Gate | State |
+|---|---|
+| The contract (Z3, the seat hold) | `d21f988` |
+| Z3 page side (readiness reads a held seat as a check running; the replay and the check-up hold the seat; a row another model answered is not scored) | `4ab2525` |
+| Lane U (Z1 the Controls page fills its page, Z2 the Mac commands card in the stack, Z9 `useCheckup.ts` removed) | `ab72e2a` |
+| Lane H (Z7 the clip from his first word; no Swift) | `e0e69a4` |
+| The archive (C7, done early: the folder was over the hygiene limit; `archive/build-contracts-to-v6.8.8.9` at `e0e69a4b`) | `b8838c6` |
+| Z8 (the measure is the live turn; three probes retired) | `7ff2cd0` |
+| Lane W (Z3 worker side, Z5 her thinking hidden, Z6 the kept start's accident and one reload) | `50187b1` |
+| Lane P (Z4 close-9 mended; the kit holds the seat; `seat()` returns only on the asked profile) | `c4bf194` |
+| Z1 paperwork (pushed with the skip marker; no run) | `30b8f8d` |
+| Close-9 receipt (issue #101, comment 7875834525, on `30b8f8d3`): VALID, 12 pass, 0 fail, 0 not run | Gate Z2: no code change; R1 neither profile changes, by the planner's ruling (the two settings differ by one reply on Gemma and one case on Qwen, inside the noise of two asks); R2 thought spoken 0 at both Gemma settings; R3 kept start on at every Gemma load; R4 and R5 recorded in CLOSEOUT |
+| Z10 (version 6.8.8.9 in five places and the release entry), C8 (`npm audit`: vite 8.2.4 → 8.2.6, semver, css-what; 0 vulnerabilities), Gate Z2's paperwork, the close's documents | [CODE TIP]; run [RUN] |
+| Stop for Ty (acceptance, about 40 minutes) | [RESUME](RESUME.md) |
+
+Not done and not claimed: owner-Mac acceptance of anything above (it is Ty's acceptance in RESUME, recorded in CLOSEOUT when he reports); the milestone grid (Ty dispatches it on the candidate); the cause of the 12-19 morning's kept start being off (never found; it is now recorded and healed once); the merge (Ty merges).
+
+# v6.8.8.9: session 9 (Gate 0's proven fixes and the close-9 probe, the Controls, the composer, the Check-up and every brain's rows; its Gate Z was built in session 10; NOT RELEASED; part of v6.8.8.9, closed in session 10)
+
+Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_9](docs/build-contract/v6.8.8.9/SESSION_9.md). Report: [GATE_S9](docs/build-contract/v6.8.8.9/GATE_S9.md).
 
 ## v6.8.8.9 session 9
 
-Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed. Status: waiting for Ty's close-9 run and the planner's addendum ([RESUME](RESUME.md)). Last green run: 50434995094 on `d9c726fb`; no run yet in session 9 (every push carries the skip marker). Starts from `86a27d01`.
+Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed. Status: stopped for Ty's close-9 run, which he did; Gate Z was built in session 10 from SESSION_10, not from an addendum. Last green run in session 9: 50434995094 on `d9c726fb` (every session 9 push carries the skip marker). Starts from `86a27d01`.
 
 | Gate | State |
 |---|---|
@@ -17,14 +42,14 @@ Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift chang
 | Across the lanes (who answered on Today and in Activity, the replay export and turns CSV, S9 seam tests) | `b5a292f5` |
 | Rule 19 tests (the Governor's import guard, the seat's tool list) | `bb949a87` |
 | Local lane run (631 files planned from `d9c726fb`, run in the container) | 616 pass; 11 not run (need macOS or Swift); 3 browser layout entries fail only for lack of `window` in Node (a probe drives them, not the lane); 2 tests rewritten (rule 19) |
-| Gate Z (the planner's addendum: Gemma's kept start, her thinking marks, sampling, defaults, tools called in a live turn, her own sentence, realtime turns kept, the read's one-word commands, "Resume.", `LAST_DID_LIVE`) | waiting for SESSION_9_ADDENDUM; nothing built |
-| Stop for Ty | written after Gate Z and a green run |
+| Gate Z (the planner's addendum: Gemma's kept start, her thinking marks, sampling, defaults, tools called in a live turn, her own sentence, realtime turns kept, the read's one-word commands, "Resume.", `LAST_DID_LIVE`) | built in session 10 (see above) |
+| Stop for Ty | written in session 10 ([RESUME](RESUME.md)) |
 
 Not done and not claimed: owner-Mac acceptance of anything above.
 
 # v6.8.8.9: session 8 (what his stop found fixed at their causes, the teacher for the brain on this Mac, Gemma's ears prepared; Gates 0, T and A built; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
 
-Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_8](docs/build-contract/v6.8.8.9/SESSION_8.md). Report: [GATE_S8](docs/build-contract/v6.8.8.9/GATE_S8.md). `package.json` still reads 6.8.8.8 until the close session.
+Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_8](docs/build-contract/v6.8.8.9/SESSION_8.md). Report: [GATE_S8](docs/build-contract/v6.8.8.9/GATE_S8.md).
 
 ## v6.8.8.9 session 8
 
@@ -42,7 +67,7 @@ Not done and not claimed: owner-Mac acceptance of anything above.
 
 # v6.8.8.9: session 7 (her voice holds through a restart, Gemma measured under her own name, Notes and every brain's cure, Music paused played, her own words; all six gates pushed; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
 
-Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_7](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_7.md). Report: [GATE_S7](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S7.md). `package.json` still reads 6.8.8.8 until the close session.
+Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_7](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_7.md). Report: [GATE_S7](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S7.md).
 
 ## v6.8.8.9 session 7
 
@@ -63,7 +88,7 @@ Not done and not claimed: owner-Mac acceptance of anything above.
 
 # v6.8.8.9: session 6 at Stop A (LocAI stops killing its own Voice app and refusing her local models, Gemma her own model, her hands finish the job, Music closed plays; Gates R and E pushed, N and Q continue; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
 
-Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_6](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_6.md). Report: [GATE_S6](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S6.md). `package.json` still reads 6.8.8.8 until the close session.
+Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_6](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_6.md). Report: [GATE_S6](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S6.md).
 
 ## v6.8.8.9 session 6
 
@@ -82,7 +107,7 @@ Not done and not claimed: owner-Mac acceptance of anything above.
 
 # v6.8.8.9: session 5 at its PAUSE (Gemma in the seat for real, the start brief, her hands in Notes; Gates R, E, Q and M open session 6; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
 
-Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_5](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_5.md). Report: [GATE_S5](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S5.md). `package.json` still reads 6.8.8.8 until the close session.
+Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_5](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_5.md). Report: [GATE_S5](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S5.md).
 
 ## v6.8.8.9 session 5
 
@@ -100,7 +125,7 @@ Not done and not claimed: owner-Mac acceptance of anything above; the memory at 
 
 # v6.8.8.9: session 4 (a second local model, the selector in two rows, documents' faults; Gate H not started; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
 
-Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md) (Ty's of 12-14, replaced mid-session; only the session list changed). Kickoff: [SESSION_4](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_4.md). Report: [GATE_S4](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S4.md). `package.json` still reads 6.8.8.8 until the close session. Code tip `038f7c74`.
+Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md) (Ty's of 12-14, replaced mid-session; only the session list changed). Kickoff: [SESSION_4](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_4.md). Report: [GATE_S4](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S4.md). Code tip `038f7c74`.
 
 ## v6.8.8.9 session 4
 
@@ -121,7 +146,7 @@ Questions (in RESUME): Gemma's tint without a screenshot; the G3 list owed.
 
 # v6.8.8.9: session 3 at its PAUSE (Qwen's turns kept warm, documents in the conversation, the replay silent; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
 
-Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md) (Ty's of 12-14, saved unchanged). Kickoff: [SESSION_3](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_3.md). Report: [GATE_S3](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S3.md). `package.json` still reads 6.8.8.8 until the close session. Starts from `cbd2ad51`; code tip `8f3932f4`.
+Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md) (Ty's of 12-14, saved unchanged). Kickoff: [SESSION_3](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_3.md). Report: [GATE_S3](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S3.md). Starts from `cbd2ad51`; code tip `8f3932f4`.
 
 ## v6.8.8.9 session 3
 
@@ -148,7 +173,7 @@ Questions (in RESUME): the plan arrived after the kickoff; Qwen stays loaded bet
 
 # v6.8.8.9: session 2 at its PAUSE (Qwen's first turn warm, three wordings measured, every brain's use in one place; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
 
-Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md) (Ty's of 12-14, session 2 rewritten). Kickoff: [SESSION_2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_2.md). Report: [GATE_S2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S2.md). `package.json` still reads 6.8.8.8 until the close session. Starts from `b85ddd33` (session 1's PAUSE, CI run 49347345949 green).
+Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md) (Ty's of 12-14, session 2 rewritten). Kickoff: [SESSION_2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_2.md). Report: [GATE_S2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S2.md). Starts from `b85ddd33` (session 1's PAUSE, CI run 49347345949 green).
 
 ## v6.8.8.9 session 2
 
@@ -169,7 +194,7 @@ Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift chang
 
 # v6.8.8.9: session 1 at its PAUSE (Qwen takes the deep seat with her tools; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
 
-From `main` after PR #127 (v6.8.8.8 merged). Branch `claude/gifted-bardeen-lzshfb`. Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_1.md). Report: [GATE_S1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S1.md). `package.json` still reads 6.8.8.8 until the close session.
+From `main` after PR #127 (v6.8.8.8 merged). Branch `claude/gifted-bardeen-lzshfb`. Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_1.md). Report: [GATE_S1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S1.md).
 
 ## v6.8.8.9 session 1
 
