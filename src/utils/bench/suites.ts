@@ -766,6 +766,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6889-s9-gate-0-realtime-ui.tsx',
   // v6.8.8.9 s9 item 0.10: the probe's request body equals the live local seat's for five sentences (messages, tools, sampling); the probe library holds no copy of her wording
   'tests/live-session/v6889-s9-gate-0-live-request.ts',
+  // v6.8.8.9 s9 the contract: one list of brains (order, numbers, tint, a new profile, installed, who answered, never Qwen on a Gemma row) and the Controls masters over the switches that exist (remember what was on, Zero-egress inverted, Acts on her own, count, subscribe)
+  'tests/live-session/v6889-s9-contract.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
