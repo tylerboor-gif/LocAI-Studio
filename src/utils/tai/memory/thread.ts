@@ -13,7 +13,7 @@ import { effectiveRestrictions } from '../sourcePolicy';
 import { taiHistoryIndex, loadTaiTranscript, type TaiHistoryIndex, type TaiTranscriptRecord } from '../transcriptStore';
 import { memorySearch } from './client';
 import { clockTime } from './handoverNote';
-import { leftOutTurns, actionNotDone, notDoneExchanges } from './rollingSummary';
+import { leftOutTurns, actionNotDone, cutOffReply, notDoneExchanges } from './rollingSummary';
 import { modelTurn } from '../hostText';
 import { replayRunning } from '../telemetry/replayGate';
 import { errandsList, type Errand } from '../standing/client';
@@ -109,7 +109,7 @@ export function carryThread(prior: PriorConversation | null, summary: string | n
      that is wordless or an echo of her reply before it, and every reply that answered one, is never carried
      (rollingSummary.ts leftOutTurns, with echo.ts's measure); the last turns are taken from what is left. */
   // v6.8.8.9 s2 (C4): and every exchange whose action was not done, found on all its turns (its reply may be LocAI's line alone).
-  const skip = new Set([...leftOutTurns(prior.turns.filter(t => !!delivered(t)), delivered), ...notDoneExchanges(prior.turns, t => t.role === 'assistant' && actionNotDone(t.route))]);
+  const skip = new Set([...leftOutTurns(prior.turns.filter(t => !!delivered(t)), delivered), ...notDoneExchanges(prior.turns, t => t.role === 'assistant' && (actionNotDone(t.route) || cutOffReply(t)))]);   // s9 (0.5): and a reply cut at its limit
   // D1: an errand's exchange is never carried as his words (see errandExchanges).
   const errands = errandExchanges(prior.turns);
   const last = prior.turns.filter(t => !!delivered(t) && !skip.has(t.id) && !errands.ids.has(t.id)).slice(-CARRIED_TURNS);

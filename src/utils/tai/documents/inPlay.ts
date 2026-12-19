@@ -135,9 +135,16 @@ export async function readDocumentPage(d: DocumentInPlay, conversation: string |
 export const KIND_WORDS: Readonly<Record<DocumentKind, string>> = Object.freeze({ word: 'Word file', deck: 'PowerPoint deck', sheet: 'spreadsheet', markdown: 'Markdown file', text: 'text file' });
 /** One part, as the brain reads it: its number, where it is, its text. Pure. */
 export function partLine(p: DocumentPart): string {
-  const at = p.kind === 'cell' && typeof p.sheet === 'string' ? `${p.sheet}!${String(p.cell)}${p.formula ? ', a formula' : ''}`
+  /* v6.8.8.9 s9 (0.5). Cause (Ty's 12-19 Word file: the date he meant was in its header, and the parts were the body's
+     paragraphs and table cells only): a Word file's headers, footers and text boxes are parts now, each marked by where it
+     sits (scripts/locai-doc-worker.py word_units), so the brain can name the one he means. */
+  const sec = typeof p.section === 'number' && p.section > 1 ? ` of section ${p.section}` : '';
+  const where = p.where === 'header' || p.where === 'footer' ? `${p.where}${sec}${typeof p.which === 'string' ? `, ${p.which}` : ''}`
+    : p.where === 'text box' ? `text box${p.in === 'header' || p.in === 'footer' ? ` in the ${String(p.in)}${sec}` : ''}` : '';
+  const inner = p.kind === 'cell' && typeof p.sheet === 'string' ? `${p.sheet}!${String(p.cell)}${p.formula ? ', a formula' : ''}`
     : p.kind === 'cell' && p.table != null ? `table ${String(p.table)}, row ${String(p.row)}, column ${String(p.col)}`
-    : typeof p.slide === 'number' ? `slide ${p.slide}${p.kind === 'notes' ? ', notes' : ''}` : typeof p.style === 'string' && p.style !== 'Normal' ? p.style : '';
+    : typeof p.slide === 'number' ? `slide ${p.slide}${p.kind === 'notes' ? ', notes' : ''}` : !where && typeof p.style === 'string' && p.style !== 'Normal' ? p.style : '';
+  const at = [where, inner].filter(Boolean).join(', ');
   return `[${p.id}]${at ? ` (${at})` : ''} ${p.text}`;
 }
 /** The block the brain is given: the file named, then its parts, as data. Pure. */
@@ -169,6 +176,8 @@ const SAID_FOR_CODE: Readonly<Record<string, string>> = Object.freeze({
   NO_DOCUMENT: 'No file is open with me on this turn, so nothing was changed. Attach it with + or name it.',
   DOCUMENTS_WRITE_OFF_DECLINED: 'Nothing was written: no folder is approved for documents.',
   DOCUMENTS_WRITE_OFF: 'I may not write documents in that folder yet, so nothing was written.',
+  PDF_READ_FAILED: "I couldn't read the PDF's text, so nothing was made.",
+  PDF_TOO_LONG: 'That PDF is too long to copy into a Word file in one go, so nothing was made.',
   ARM_FAILED: 'Your yes could not turn on documents for that folder, so nothing was written.',
   OUTSIDE_APPROVED_FOLDER: 'That file is outside the folder you approved for documents, so nothing was written.',
   PDF_READ_IN_PAGE: "I can't change a PDF. Nothing was changed.",
@@ -219,6 +228,40 @@ export function cannotChange(path: string): 'pdf' | 'macros' | 'unsupported' | n
 export function cannotChangeLine(why: 'pdf' | 'macros' | 'unsupported'): string {
   const what = why === 'pdf' ? "I can't change a PDF." : why === 'macros' ? "I don't change files with macros." : "I can't change that kind of file.";
   return `${what} I can change Word, PowerPoint, Excel, Markdown and text files. I can put those lines, rewritten, into a new Word file if you'd like.`;
+}
+/* v6.8.8.9 s9 (0.5). Cause (Ty's 12-19 PDF: "A PDF edit offers a Word copy and makes no PDF"): his PDF stayed a PDF only
+   as a Word file of rewritten lines. Now LocAI offers the whole path in its own words, and on his yes copies the PDF's text
+   into a Word file with the change made (`create`, its parts edited as they are written), and saves a new PDF from it
+   (`export`). The original is never touched. */
+export const PDF_OFFER_LINE = "I can't change a PDF directly. I can copy its text into a Word file, make that change, and save a new PDF from it. The layout may shift. Want that?";
+/** 0.5: the card that offers it (TaiRetrievalApprovals.tsx renders it as the new-copy card); his yes is bound to these names and changes. */
+export const DOCUMENT_PDF_COPY_TOOL = 'tai_document_pdf_copy';
+/** 0.5: the Word copy's name (the PDF's own name, then "edited"); its PDF takes the same name. Pure. */
+export const pdfCopyName = (name: string) => `${name.replace(/\.[^.]+$/, '').slice(0, 100) || 'Document'} edited`;
+/** 0.5: a PDF's text parts with his changes made, by part number (text, insert after, remove), as a Word file's paragraphs.
+ *  Pure; null when a change names a part the PDF does not have. */
+export function pdfPartsEdited(parts: readonly DocumentPart[], changes: readonly unknown[]): Array<{ kind: 'paragraph'; text: string }> | null {
+  const byId = new Map(parts.map(p => [p.id, p]));
+  const text = new Map<number, string>(), after = new Map<number, string[]>(), gone = new Set<number>();
+  for (const c of changes) {
+    const x = (c && typeof c === 'object' ? c : {}) as { op?: unknown; part?: unknown; text?: unknown };
+    const id = Number(x.part), t = typeof x.text === 'string' ? x.text : '';
+    if (!byId.has(id)) return null;
+    if (x.op === 'remove') gone.add(id);
+    else if (x.op === 'insert') after.set(id, [...(after.get(id) ?? []), t]);
+    else text.set(id, t);
+  }
+  const out: Array<{ kind: 'paragraph'; text: string }> = [];
+  for (const p of parts) {
+    if (!gone.has(p.id)) out.push({ kind: 'paragraph', text: text.get(p.id) ?? p.text });
+    for (const t of after.get(p.id) ?? []) out.push({ kind: 'paragraph', text: t });
+  }
+  return out;
+}
+/** 0.5: LocAI's line once both are made. Pure. */
+export function pdfCopyDoneLine(word: DocumentResult, pdf: DocumentResult): string {
+  const where = pdf.path.split('/').slice(-2, -1)[0] ?? '';
+  return `LocAI copied the PDF's text into "${word.name}", made the change, and saved a new PDF from it as "${pdf.name}"${where ? ` in ${where}` : ''}; the original is unchanged.`;
 }
 /** 0.5: the card that offers the new Word file (TaiRetrievalApprovals.tsx renders it). */
 export const DOCUMENT_NEW_COPY_TOOL = 'tai_document_new_copy';

@@ -10,7 +10,7 @@
 import { nativeInvoke, NativeCallError } from '../nativeClient';
 import { personaWrittenNamePattern, PERSONA_RECORD } from '../personaRecord';
 import { musicLibraryHas, musicLibraryFind, musicLibraryReady } from '../mac/musicLibrary';
-import { commandReadNow, readKindsNow, setLibraryReady, withinKinds, READ_KIND_OF, readCommand, askToolsBy, actQuestionLean, LAST_DID_LIVE, type CommandAsk, type CommandAskTools, type CommandReadArrangement, type CommandRead } from './commandRead';
+import { commandReadNow, readKindsNow, setLibraryReady, withinKinds, READ_KIND_OF, readCommand, askToolsBy, actQuestionLean, LAST_DID_LIVE, inAppOf, type CommandAsk, type CommandAskTools, type CommandReadArrangement, type CommandRead } from './commandRead';
 import { timersNow } from '../standing/timers';   // v6.8.8.8 s6 (G4): "time left" and "cancel" need a timer running
 import type { MacCommand } from '../mac/macCommand';
 import { browserNamesNow } from '../mac/browsers';   // v6.8.8.8 s3 (C3): the browsers on this Mac, for the read's browser question
@@ -339,12 +339,14 @@ export async function readCommandsFirst(text: string, signal: AbortSignal | unde
   /** s8 (V2): the yes or no was the one begun on his partial words (absent otherwise) */ firstEarly?: true;
   /** s9 (Y6) */ earlyInHand?: boolean; earlyWaitMs?: number; earlyMiss?: EarlyUse['miss']; /** s9A (C4) */ earlyMissCode?: string;
   /** v6.8.8.9 s1 Gate E (E2): the read reached its bound */ readBound?: true;
-  /** v6.8.8.9 s8 (0.1): the second tool the read called ('none' when one) */ then: string } | null> {
+  /** v6.8.8.9 s8 (0.1): the second tool the read called ('none' when one) */ then: string;
+  /** v6.8.8.9 s9 (0.3): the app his in_app named, checked against his words (absent when he named none) */ inApp?: string } | null> {
   const way = (deps.commandRead ?? commandReadNow)();
   if (!way) return null;
   try {
     const r = await readKinds(text, way, signal, deps);
-    return { commands: r.commands, ms: r.ms, firstMs: r.firstMs, way, first: r.first, then: r.then, tried: r.tried, named: r.named, heldBack: r.heldBack, why: r.trace?.why ?? null, order: r.trace?.order ?? null, firstPrewarmed: r.firstPrewarmed ?? null, ...(r.trace?.bound ? { readBound: true as const } : {}), ...(r.firstEarly ? { firstEarly: true, earlyInHand: !!r.earlyInHand, earlyWaitMs: r.earlyWaitMs ?? 0 } : {}), ...(r.earlyMiss ? { earlyMiss: r.earlyMiss, ...(r.earlyMissCode ? { earlyMissCode: r.earlyMissCode } : {}) } : {}) };
+    const inApp = inAppOf(r.readings);   // 0.3
+    return { commands: r.commands, ms: r.ms, firstMs: r.firstMs, way, first: r.first, then: r.then, ...(inApp ? { inApp } : {}), tried: r.tried, named: r.named, heldBack: r.heldBack, why: r.trace?.why ?? null, order: r.trace?.order ?? null, firstPrewarmed: r.firstPrewarmed ?? null, ...(r.trace?.bound ? { readBound: true as const } : {}), ...(r.firstEarly ? { firstEarly: true, earlyInHand: !!r.earlyInHand, earlyWaitMs: r.earlyWaitMs ?? 0 } : {}), ...(r.earlyMiss ? { earlyMiss: r.earlyMiss, ...(r.earlyMissCode ? { earlyMissCode: r.earlyMissCode } : {}) } : {}) };
   } catch (e) {
     if ((e as NativeCallError)?.code === 'cancelled' || signal?.aborted) throw e;
     return null;

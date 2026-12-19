@@ -569,7 +569,8 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
        qualified (pairs), the free answers it made, the differences found by kind, the candidates, how many were kept, the
        code for why none was, and whether one of his lessons' rows was waiting. */
     const sum = { qualified: 0, free: 0, diffs: {}, candidates: 0, kept: 0, why: null, lessonWaiting: false };
-    const summed = (out) => { journal.append({ type: 'teacher-sum', passId, at: now(), stepId, student, ...sum, why: sum.kept ? null : sum.why ?? (sum.qualified ? (sum.candidates ? 'not-kept' : 'no-candidate') : 'no-paid-turns') }); return out; };
+    let model = null; if (isLocal) { try { model = local.label?.() ?? null; } catch { model = null; } }   // 0.6: who was asked
+    const summed = (out) => { journal.append({ type: 'teacher-sum', passId, at: now(), stepId, student, ...(model ? { model: String(model).slice(0, 60) } : {}), ...sum, why: sum.kept ? null : sum.why ?? (sum.qualified ? (sum.candidates ? 'not-kept' : 'no-candidate') : 'no-paid-turns') }); return out; };
     let recs = []; try { recs = ownTurns() ?? []; } catch { recs = []; }
     const st = readState(), labels = { ...(st.teacherLabels ?? {}) };
     const say = (verdict, why, extra = {}) => { if (verdict !== 'kept') sum.why = String(why ?? verdict).split(':')[0]; journal.append({ type: 'dream', passId, at: now(), stepId, what: 'teacher', verdict, why, ...extra }); };
@@ -926,6 +927,13 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
   async function pass({ scheduled = true, heavy = false } = {}) {
     const js = journalState();
     let plan = js.open, done = js.done;
+    /* v6.8.8.9 s9 (0.6). Cause (Ty's 12-19: he pressed "Run sleep now"; the line read "Last ran 47 min ago" and the newest row
+       was 9:02 AM): a pass he started resumed the pass left open at 9:02, whose row keeps its own start, and nothing said who
+       started either. Each plan row says who started it (`by`: on its own, or you, or you with the heavier step), and a pass
+       resumed is journaled with who resumed it, so the pane lists it at the time he started it (history's `lastAt`). The
+       pane's list also re-reads when a run it started ends (SleepHealth.tsx). */
+    const startedBy = scheduled ? 'schedule' : heavy ? 'you-heavy' : 'you';
+    if (plan) journal.append({ type: 'resumed', passId: plan.passId, at: now(), by: startedBy });
     if (!plan) {
       if (scheduled && js.lastFinished && now() - js.lastFinished.at < SLEEP_EVERY_MS) return { ran: false, why: 'ran-recently' };
       const store = memory();
@@ -966,7 +974,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
         { id: 'watch', kind: 'watch' }, { id: 'note', kind: 'note' });
       const looked = { turns: mined.turns, memories: mems.filter(m => !m.deletedAt && m.kind !== 'handover').length };
       if (!quiet) writeState({ minedUpTo: now(), lastMined: { turns: mined.turns, candidates: mined.candidates.length, at: now(), windowDays: MINE_WINDOW_DAYS, signals: mined.signals, seen: mined.seen, skipped: mined.skipped } });
-      plan = journal.append({ type: 'plan', passId: `sleep-${dayKey(now())}-${randomBytes(3).toString('hex')}`, at: now(), steps, ...(launcherCommit ? { launcherSha: launcherCommit } : {}),
+      plan = journal.append({ type: 'plan', passId: `sleep-${dayKey(now())}-${randomBytes(3).toString('hex')}`, at: now(), steps, by: startedBy, ...(launcherCommit ? { launcherSha: launcherCommit } : {}),
         summary: { looked, quiet, ...(heavyPlan ? { heavy: heavyPlan } : {}), candidates: quiet ? 0 : mined.candidates.length, drafts: quiet ? 0 : mined.draftable.length, draftsLeft, unjudgeable: mined.unjudgeable, signals: mined.signals, seen: mined.seen, skipped: mined.skipped, privateCloud: { available: cloud.available && !quiet, why: quiet ? 'no-new-turns' : cloud.why } } });
       const may = cloud.available && !quiet, why = quiet ? 'no-new-turns' : cloud.why;
       // v6.8.8.7 s2 (A4): before it starts, what sleep will spend and what is left, in words (the launcher's plan).
@@ -1034,7 +1042,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     for (const r of rows) {
       if (r.type === 'plan' && r.at >= since) {
         const sum = r.summary ?? {};
-        passes.set(r.passId, { passId: r.passId, startedAt: r.at, finishedAt: null, durationMs: null, finished: false, quiet: sum.quiet === true, steps: Array.isArray(r.steps) ? r.steps.length : 0,
+        passes.set(r.passId, { passId: r.passId, startedAt: r.at, lastAt: r.at, by: r.by === 'you' || r.by === 'you-heavy' || r.by === 'schedule' ? r.by : 'unknown', resumed: [], teachers: [], finishedAt: null, durationMs: null, finished: false, quiet: sum.quiet === true, steps: Array.isArray(r.steps) ? r.steps.length : 0,
           looked: { turns: sum.looked?.turns ?? null, memories: sum.looked?.memories ?? null },
           found: { candidates: sum.candidates ?? 0, drafts: sum.drafts ?? 0, unjudgeable: sum.unjudgeable ?? 0, signals: sum.signals ?? {} },
           privateCloud: { available: sum.privateCloud?.available === true, why: sum.privateCloud?.why ?? null, calls: 0 }, verdicts: [], yields: 0, changes: [], practice: [],
@@ -1047,13 +1055,17 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       }
       const p = passes.get(r.passId);
       if (!p) continue;
+      if (Number.isFinite(r.at) && r.at > p.lastAt) p.lastAt = r.at;   // 0.6: the pass's latest activity, for the list's order
+      if (r.type === 'resumed') { p.resumed.push({ at: r.at, by: r.by === 'you' || r.by === 'you-heavy' || r.by === 'schedule' ? r.by : 'unknown' }); continue; }
       if (r.type === 'pcc') p.privateCloud.calls++;
       else if (r.type === 'heavy') p.heavy = { ...(p.heavy ?? { asked: false, window: false }), stop: r.stop ?? null, label: r.label ?? null, candidates: r.candidates ?? 0, arms: r.arms ?? 0, cases: r.cases ?? 0, decisions: r.decisions ?? 0, supported: r.supported ?? 0, kept: r.kept ?? 0, libraryLookedUp: r.libraryLookedUp ?? 0, libraryWritten: r.libraryWritten ?? 0, hubLessonsRead: r.hubLessonsRead ?? 0, proposed: r.proposed ?? 'none' };
       else if (r.type === 'yield') { p.yields++; p.lastYield = String(r.why ?? 'yield').slice(0, 40); }
       else if (r.type === 'done' && p.stepKinds[r.stepId] === 'read-score') p.readDone = { error: r.error ? String(r.error).slice(0, 40) : null };
       // v6.8.8.8 s9 (Y7, Y8): the read-score step's and the teacher's own counts for this pass (codes and numbers only).
       else if (r.type === 'read-score') p.readScore = { scored: r.scored ?? 0, failed: r.failed ?? 0, labelled: r.labelled ?? 0, waiting: r.waiting ?? 0, testRun: r.testRun ?? 0, scriptedSpoken: r.scriptedSpoken ?? 0, code: r.code ?? null };
-      else if (r.type === 'teacher-sum') p.teacher = { qualified: r.qualified ?? 0, free: r.free ?? 0, diffs: r.diffs ?? {}, candidates: r.candidates ?? 0, kept: r.kept ?? 0, why: r.why ?? null, lessonWaiting: r.lessonWaiting === true };
+      else if (r.type === 'teacher-sum') { p.teacher = { qualified: r.qualified ?? 0, free: r.free ?? 0, diffs: r.diffs ?? {}, candidates: r.candidates ?? 0, kept: r.kept ?? 0, why: r.why ?? null, lessonWaiting: r.lessonWaiting === true };
+        // 0.6: every student asked in this pass (the private cloud's and the local model's sums are each kept).
+        p.teachers.push({ student: r.student === 'local' ? 'local' : 'pcc', ...(typeof r.model === 'string' ? { model: r.model.slice(0, 60) } : {}), ...p.teacher }); }
       else if (r.type === 'done' && r.verdict) p.verdicts.push({ kind: p.stepKinds[r.stepId] ?? 'step', kept: r.verdict.keep === true, why: r.verdict.keep === true ? null : String(r.verdict.why ?? 'not-kept').slice(0, 60) });
       else if (r.type === 'practice') p.practice.push({ scenario: r.scenario ?? null, passed: r.passed === true, steps: r.steps ?? null, retries: r.retries ?? null, why: r.why ?? null });
       else if (r.type === 'finished') { p.finished = true; p.finishedAt = r.at; p.durationMs = Math.max(0, r.at - p.startedAt); if (Number.isFinite(r.pccCalls)) p.privateCloud.calls = r.pccCalls; }
@@ -1080,7 +1092,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       p.readStep = { planned, ran, code: String(code).toLowerCase().replace(/[^a-z0-9-]+/g, '-').slice(0, 40) };
       delete p.readDone; delete p.lastYield;
     }
-    return { days, watchTurns: WATCH_TURNS, passes: [...passes.values()].map(({ stepKinds, ...p }) => p).sort((a, b) => b.startedAt - a.startedAt) };
+    return { days, watchTurns: WATCH_TURNS, passes: [...passes.values()].map(({ stepKinds, ...p }) => p).sort((a, b) => (b.lastAt ?? b.startedAt) - (a.lastAt ?? a.startedAt)) };   // 0.6: by latest activity
   }
   /** v6.8.8.3 corrective G2: Ty's current working habits (habits.json), each with the change that made it: its evidence
    *  (which conversations, when) and its watch (turns seen of HABIT_WATCH_TURNS). For Memory › Working habits. */

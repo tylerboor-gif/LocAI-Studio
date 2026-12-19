@@ -611,23 +611,17 @@ export async function runQwenCache(ctx) {
    call. Numbers only on the receipt; her missed acts print on the terminal. */
 export const WORDINGS_LIST = 'turns-30';
 export const seatCode = (root) => bundleApp(root, [
-  "export { wordedTools, toolRuleFor, TOOL_WORDINGS, turnToolsFor, actOfToolCalls } from './src/utils/tai/turn/tools';",
-  "export { qwenSystemLayers } from './src/utils/tai/qwenPrompt';",
-  "export { BRAIN_MANIFESTS } from './src/utils/tai/brains/manifests';",
-  "export { qwenTurnNote, QWEN_OWNER_LABEL } from './src/utils/tai/qwenResponder';",
+  "export { TOOL_WORDINGS, actOfToolCalls } from './src/utils/tai/turn/tools';",
+  // v6.8.8.9 s9 (0.10): the request is the live turn's own (turn/liveRequest.ts); the probe keeps no copy of her wording.
+  "export { liveLocalRequest, liveGenerateBody } from './src/utils/tai/turn/liveRequest';",
 ].join('\n'), 'replay-seat');
-/** The local seat's request for one sentence under one wording, as the app sends it (messages and tools). Pure over `s`. */
-export function seatRequest(s, wording, text, before, today) {
-  const system = s.qwenSystemLayers({ brain: s.BRAIN_MANIFESTS.qwen }).text, note = s.qwenTurnNote({ now: `Today is ${today}.` });
-  const messages = [{ role: 'system', content: system }];
-  for (const t of before) { messages.push({ role: 'user', content: t.said }); if (String(t.reply ?? '').trim()) messages.push({ role: 'assistant', content: t.reply }); }
-  messages.push({ role: 'user', content: `${note}\n\n${s.toolRuleFor(wording)}\n\n${s.QWEN_OWNER_LABEL}${text}` });
-  return { messages, tools: s.wordedTools(s.turnToolsFor('short'), wording) };
-}
+/** The local seat's request for one sentence under one wording and one sampling, built by the live turn's own builder
+ *  (turn/liveRequest.ts liveLocalRequest: her system text, tools, note, history and sampling as a turn has them). */
+export const seatRequest = (s, wording, text, before, sampling) => s.liveLocalRequest({ text, history: before.map((t) => ({ said: t.said, reply: t.reply ?? '' })), toolsOn: true, wording, sampling });
 /** One ask: the tools she called, her words, the time. */
-async function seatAsk(ctx, s, req, id, /** v6.8.8.9 s3 (0.3): the sampling of the ask; default 0, as B3 asked */ sampling = { temperature: 0 }) {
+async function seatAsk(ctx, s, req, id) {
   const t0 = performance.now();
-  const r = await localStream(ctx, 'generate', { requestId: `replay-qwen-words-${id}-${Date.now().toString(36)}`, ...sampling, maxTokens: 300, tools: req.tools, messages: req.messages });
+  const r = await localStream(ctx, 'generate', s.liveGenerateBody(req, `replay-qwen-words-${id}-${Date.now().toString(36)}`));
   if (!r.ok) return { id, ok: false, code: r.code ?? `http-${r.status}` };
   const tools = []; let text = '', failed = null, ms = null;
   for (const line of r.text.split('\n')) {
@@ -709,7 +703,7 @@ export async function runQwenWordings(ctx) {
       const rows = [];
       for (const c of contexts) {
         ctx.event?.(`qwen ${WORDINGS_LIST} ${w} ${c.turn.id}`);
-        const r = await seatAsk(ctx, s, seatRequest(s, w, c.turn.text, c.before, today), c.turn.id); rows.push(r); metrics.asked++;
+        const r = await seatAsk(ctx, s, await seatRequest(s, w, c.turn.text, c.before, liveSampling(ctx.root, ctx.localModel, { temperature: 0, topK: null })), c.turn.id); rows.push(r); metrics.asked++;
         if (rows.length >= 3 && rows.every((x) => !x.ok)) break;
       }
       Object.assign(metrics, wordingMetrics(n, rows, script));
@@ -768,7 +762,7 @@ export async function runQwenSampling(ctx) {
       const rows = [];
       for (const c of contexts) {
         ctx.event?.(`qwen ${SAMPLING_LIST} ${run.key} ${c.turn.id}`);
-        rows.push(await seatAsk(ctx, s, seatRequest(s, SAMPLING_WORDING, c.turn.text, c.before, today), c.turn.id, samplingOfRun(run))); metrics.asked++;
+        rows.push(await seatAsk(ctx, s, await seatRequest(s, SAMPLING_WORDING, c.turn.text, c.before, liveSampling(ctx.root, ctx.localModel, { temperature: run.temperature, ...(Number.isFinite(run.topP) ? { topP: run.topP } : {}), topK: run.topK ?? null })), c.turn.id)); metrics.asked++;
         if (rows.length >= 3 && rows.every((x) => !x.ok)) break;
       }
       Object.assign(metrics, samplingMetrics(run.key, rows, script), { [`${run.key}Temperature`]: run.temperature, [`${run.key}TopP`]: run.temperature > 0 && run.topP != null ? run.topP : -1, [`${run.key}TopK`]: run.topK ?? -1 });
@@ -780,6 +774,12 @@ export async function runQwenSampling(ctx) {
     if (twin) { const b = `${twin.key.slice(0, -1)}b`; metrics.repeatDiffer = masksDiffer(metrics[`${twin.key}MissMask`], metrics[`${b}MissMask`]); say(ctx, `The two runs at ${whole(twin)} judged ${metrics.repeatDiffer} of ${script.length} sentences differently.`); }
     return { status: 'pass', code: 'MEASURED', metrics };
   });
+}
+/** v6.8.8.9 s9 (0.10): an ask's sampling as the live turn sends it: the profile's own (scripts/local-models.json), with the
+ *  values under measure over it (a measured top-k of none sends none). */
+export function liveSampling(root, key, over = {}) {
+  const p = localProfile(root, key)?.sampling ?? {}, t = over.temperature ?? p.temperature ?? 0;
+  return { temperature: t, topP: Number.isFinite(over.topP) ? over.topP : p.topP ?? 0.95, topK: 'topK' in over ? (Number.isInteger(over.topK) ? over.topK : null) : Number.isInteger(p.topK) ? p.topK : null, maxTokens: 512 };   // 512: the live default (modelConfig.ts localDefaults)
 }
 /** A profile of scripts/local-models.json (the key given, else the default). */
 function localProfile(root, key = null) {

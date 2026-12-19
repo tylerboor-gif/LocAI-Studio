@@ -68,7 +68,22 @@ export interface SleepPass {
   /** v6.8.8.6 session 4 (Gate E/M): null for a light pass; for an overnight-style pass, what its heavier step did. */
   /** v6.8.8.8 s9 (Y8): the teacher's counts for this pass (absent: it did not run in this pass); s9A (E3) reads its why. */
   teacher?: { qualified: number; free: number; candidates: number; kept: number; why: string | null; lessonWaiting: boolean } | null;
+  /** v6.8.8.9 s9 (0.6): who started the pass (on its own, or he did, with the heavier step or not); each time it was resumed
+   *  and by whom; its latest activity (the list's order); and every student taught in it (who was asked, how many, what
+   *  differed by category). Absent on passes from before 0.6. */
+  by?: SleepStarter; resumed?: Array<{ at: number; by: SleepStarter }>; lastAt?: number;
+  teachers?: Array<{ student: 'pcc' | 'local'; model?: string; qualified: number; free: number; diffs: Record<string, number>; candidates: number; kept: number; why: string | null }>;
   heavy?: { asked: boolean; window: boolean; stop: string | null; label?: string | null; candidates?: number; arms?: number; cases?: number; decisions?: number; supported?: number; kept?: number; libraryLookedUp?: number; libraryWritten?: number; hubLessonsRead?: number; proposed?: string } | null;
+}
+export type SleepStarter = 'schedule' | 'you' | 'you-heavy' | 'unknown';
+/** 0.6: who started a pass, in words. Pure. */
+export const starterWords = (by: SleepStarter | undefined): string => (by === 'you' ? 'started by you' : by === 'you-heavy' ? 'started by you (heavier step)' : by === 'schedule' ? 'started on its own' : 'started before this was recorded');
+/** 0.6: the student's name in a pass's teaching line. Pure. */
+export const studentName = (t: { student: 'pcc' | 'local'; model?: string }): string => (t.student === 'local' ? (t.model ?? 'the model on this Mac') : 'the private cloud');
+/** 0.6: one teaching line: who was asked, how many, and what differed. Pure. */
+export function teachingLine(t: NonNullable<SleepPass['teachers']>[number]): string {
+  const diffs = Object.entries(t.diffs ?? {}).filter(([, n]) => Number(n) > 0).map(([k, n]) => `${k} ${n}`);
+  return `${studentName(t)} asked ${t.free} of ${t.qualified} · ${diffs.length ? `differed: ${diffs.join(', ')}` : 'no difference'} · ${t.kept} kept${t.why && !t.kept ? ` (${t.why})` : ''}`;
 }
 export const sleepHistory = (days = 7) => call<{ days: number; watchTurns: number; passes: SleepPass[] }>(`history?days=${days}`).then(r => ({ days: r?.days ?? days, watchTurns: r?.watchTurns ?? 25, passes: Array.isArray(r?.passes) ? r.passes : [] }));
 /** v6.8.8.3 corrective G2: Ty's current working habits, for Memory › Working habits. */

@@ -4,7 +4,7 @@
 // so the Linux CI tests can drive it against a temporary repository.
 import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
-import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildReceipt, isSha, isStage, privacyFindings, receiptKey, renderComment, sha256 } from './receipt.mjs';
@@ -260,7 +260,28 @@ export async function runStage({ root, stage, list, identity, platform = process
   }
 }
 
-export const outboxPath = (root, commit, stage) => join(root, '.locai', 'probe', 'outbox', `${commit}-${stage}.json`);
+/* v6.8.8.9 s9 (0.1): every run keeps its own receipt. The outbox file carries the run's start time
+   (`<commit>-<stage>-<YYYYMMDD-HHMMSSmmm>.json`), so a second run of the same commit and stage never replaces the first.
+   `runStamp` is the time's digits only, so the same stamp also ends the run's comment key (receiptKey). */
+export const runStamp = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?Z$/.exec(String(iso ?? '')); return m ? `${m[1]}${m[2]}${m[3]}-${m[4]}${m[5]}${m[6]}${(m[7] ?? '0').padEnd(3, '0')}` : null; };
+export const outboxPath = (root, commit, stage, startedAt) => join(root, '.locai', 'probe', 'outbox', `${commit}-${stage}${runStamp(startedAt) ? `-${runStamp(startedAt)}` : ''}.json`);
+const OUTBOX_RUN = /^-(\d{8}-\d{9})(?:\.unposted-\d+)?\.json$/;
+/** Every saved run of one commit and stage, newest first: [{ path, stamp }]. A file from before 0.1 (no stamp) is the oldest. */
+export function outboxRuns(root, commit, stage) {
+  const dir = join(root, '.locai', 'probe', 'outbox'), head = `${commit}-${stage}`;
+  if (!commit || !existsSync(dir)) return [];
+  const out = [];
+  for (const f of readdirSync(dir)) {
+    if (!f.startsWith(head)) continue;
+    const rest = f.slice(head.length);
+    const m = OUTBOX_RUN.exec(rest);
+    if (m && !rest.includes('.unposted-')) out.push({ path: join(dir, f), stamp: m[1] });
+    else if (rest === '.json') out.push({ path: join(dir, f), stamp: '' });
+  }
+  return out.sort((a, b) => (a.stamp < b.stamp ? 1 : a.stamp > b.stamp ? -1 : 0));
+}
+/** `--resend` sends the newest run of this commit and stage. */
+export const newestOutbox = (root, commit, stage) => outboxRuns(root, commit, stage)[0]?.path ?? null;
 
 /** Write the outbox entry first, so a lost connection loses nothing. Atomic replace. */
 export function writeOutbox(path, entry) {
@@ -296,14 +317,15 @@ export async function produceReceipt({ root, stage, expectedCommit = null, issue
   if (after.commit !== id.commit || after.dirty) identity.dirty = true;
   // v6.8.8.4 C3: a declared allowance excuses a folder that was dirty before the stage, never one the stage changed.
   if (allowDirty && identity.dirty && after.commit === id.commit && statusBefore !== null && gitStatusLines(root, exec) === statusBefore) identity.dirty = false;
-  const receipt = buildReceipt({ identity, stage, probeListSha256, mac: macFacts(root, { exec, platform }), results, startedAt, finishedAt: clock().toISOString(), detailFor: pid => list.probes[pid]?.detail === true ? (list.probes[pid]?.detailOnPass === true ? 'always' : true) : false, freezesFor: pid => list.probes[pid]?.freezes === true });
+  const receipt = buildReceipt({ identity, stage, probeListSha256, mac: macFacts(root, { exec, platform }), results, startedAt, finishedAt: clock().toISOString(), run: { asked: only?.length ? [...only] : list.stages[stage].filter(p => !isSetupStep(list.probes[p])), only: !!only?.length, withCalls: !!withCalls, onlyList: onlyList ?? null, model: localModel ?? null }, detailFor: pid => list.probes[pid]?.detail === true ? (list.probes[pid]?.detailOnPass === true ? 'always' : true) : false, freezesFor: pid => list.probes[pid]?.freezes === true });
   const titles = Object.fromEntries(list.stages[stage].map(p => [p, list.probes[p].title ?? p]));
   const comment = renderComment(receipt, { titles });
   const findings = privacyFindings(comment);
   const target = issue ?? list.trackingIssue;
-  const entry = { receipt, comment, issue: target, key: receiptKey(receipt.commit, stage, only), state: findings.length ? 'blocked-privacy' : 'pending', privacyFindings: findings, logDir };
-  const path = outboxPath(root, receipt.commit, stage);
-  const keptUnposted = keepUnposted(path);
+  // 0.1: the key ends with this run's stamp, so each run posts its own comment (a resend of the same run edits that one).
+  const entry = { receipt, comment, issue: target, key: receiptKey(receipt.commit, stage, only, runStamp(startedAt)), state: findings.length ? 'blocked-privacy' : 'pending', privacyFindings: findings, logDir };
+  const path = outboxPath(root, receipt.commit, stage, startedAt);
+  const keptUnposted = keepUnposted(path);   // a file of this exact run cannot exist already; kept for an injected clock that repeats
   writeOutbox(path, entry);
   return { entry, path, keptUnposted };
 }

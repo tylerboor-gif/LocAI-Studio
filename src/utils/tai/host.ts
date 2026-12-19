@@ -61,7 +61,7 @@ import { createFixtureAdapter } from './fixtureAdapter';
 import { createAppleSpeechAdapter } from './appleSpeechAdapter';
 import { createXaiRealtimeAdapter, launcherBrokerStatus, launcherSecretMinter } from './xaiRealtimeAdapter';
 import { createBrowserAudio } from './browserAudio';
-import { recordVoiceReceipt } from './voiceReceipt';
+import { recordVoiceReceipt, recoverVoiceReceipt } from './voiceReceipt';
 import { withDesk } from './senses/withDesk';
 import { createQwenResponder } from './qwenResponder';
 import { createQwenConductor } from './qwenConductor';
@@ -253,6 +253,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   // v6.8.5: the session controller is frozen authority (v6.8.4.2 preserved hashes), so the new on-device modes get
   // the same "an adapter error ends the session" rule as qwen-local here, from the observer, instead of inside it.
   const endsOnError = new Set<TaiSessionMode>(['apple-intelligence', 'qwen-apple', 'macgpt']);
+  void recoverVoiceReceipt().catch(() => undefined);   // v6.8.8.9 s9 (0.8): a realtime conversation left open by a crash
   const controller: TaiSessionController = new TaiSessionController({ adapters: factories, replayMark: replayRunning /* v6.8.8.8 s1 (B1) */, onClosed: recordVoiceReceipt, egressBlocked: zeroEgressBlocksSession, observe: (e, s) => {
     opts.observe?.(e, s);
     if (e.type === 'error' && s.state === 'error' && endsOnError.has(s.mode)) queueMicrotask(() => void controller.stop('Adapter connection ended'));

@@ -9,7 +9,7 @@ const HELP = 'While the Mac is quiet (overnight, or after 30 minutes with no con
 
 /** v6.8.8.2 Gate D: Health › Sleep. The line, Pause or Resume, and a test button that runs a pass now. */
 export function SleepHealth() {
-  const [s, setS] = useState<SleepStatus | null>(null), [err, setErr] = useState(''), [note, setNote] = useState('');
+  const [s, setS] = useState<SleepStatus | null>(null), [err, setErr] = useState(''), [note, setNote] = useState(''), [ran, setRan] = useState(0);   // 0.6: the list re-reads when a run ends
   const read = useCallback(async () => { try { setS(await sleepStatus()); setErr(''); } catch (e) { setErr((e as Error).message); } }, []);
   useEffect(() => { const t = setTimeout(() => void read(), 0); const i = setInterval(() => void read(), 30_000); return () => { clearTimeout(t); clearInterval(i); }; }, [read]);
   const pause = async (paused: boolean) => { try { setS(await sleepPause(paused)); } catch (e) { setErr((e as Error).message); } };
@@ -17,7 +17,7 @@ export function SleepHealth() {
     setNote('Running…');
     try { const r = await sleepRunNow(); const n = changesMade(r.changes); setNote(r.ran ? (r.finished ? `Done: ${n} change${n === 1 ? '' : 's'}.` : `Stopped: ${r.yielded ?? 'yielded'}; it carries on later.`) : `Not run: ${r.why ?? 'not allowed now'}.`); }
     catch (e) { setNote((e as Error).message); }
-    void read();
+    setRan(n => n + 1); void read();
   };
   /* v6.8.8.6 session 4B: the heavier step on request, as `node scripts/sleep-heavy.mjs` asks for it (POST run-now
      { heavy: true }: the night's caps, never during a conversation). When the pass ends, what it did, in words. */
@@ -32,7 +32,7 @@ export function SleepHealth() {
         setNote([`${r.finished ? 'Done' : `Stopped (${r.yielded ?? 'yielded'}); it carries on later`}: ${durationWords(r.tookMs ?? null)}, ${calls} private-cloud call${calls === 1 ? '' : 's'}, ${n} change${n === 1 ? '' : 's'}.`, heavyWords(pass?.heavy ?? null) ?? 'The heavier step did not run.'].join(' '));
       }
     } catch (e) { setNote((e as Error).message); }
-    void read();
+    setRan(n => n + 1); void read();
   };
   return (
     <Surface data-ins-health-sleep data-sleep-state={s?.state ?? (err ? 'unknown' : 'reading')}>
@@ -49,7 +49,7 @@ export function SleepHealth() {
         </ButtonRow>
       )}
       <SleepNight />
-      <SleepHistory />
+      <SleepHistory refresh={ran} />
     </Surface>
   );
 }

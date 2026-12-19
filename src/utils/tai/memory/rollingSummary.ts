@@ -59,6 +59,21 @@ export function actionNotDone(route: unknown): boolean {
   // v6.8.8.9 s8 (0.1): a turn read as an act where nothing ran (LocAI said so in its own line) is not carried as done.
   return (!!mc && [mc.outcome, mc.then?.outcome, ...(mc.steps ?? []).map(s => s?.outcome)].includes('not-done')) || r.deepTool?.outcome === 'failed' || r.actRan === false;
 }
+/* v6.8.8.9 s9 (0.5). Cause (Ty's 12-19 record: 616 tokens of Gemma's cut-off reasoning went into the next conversation,
+   carried:a-apple-r1-zzudfi): a reply stopped at its output limit, mid-sentence, with no call, was carried as something she
+   said. Such a reply is left out of the carry and the summary as an exchange not done is (with the ask it answered). From
+   its own record (the generation's finish reason, the route's tool) and its last mark; never from its words' meaning. */
+export const LIMIT_FINISH_REASONS = Object.freeze(['length', 'max_tokens', 'MAX_TOKENS', 'max_output_tokens']);
+/** A reply cut at its limit with no finished sentence and no call. Pure. */
+export function cutOffReply(t: { role: string; generationReceipt?: { finishReason?: string; pccCall?: { finishReason?: string | null } } | null; route?: unknown; generatedText?: string; heardText?: string }): boolean {
+  if (t.role !== 'assistant') return false;
+  const why = t.generationReceipt?.finishReason ?? t.generationReceipt?.pccCall?.finishReason ?? null;
+  if (!why || !LIMIT_FINISH_REASONS.includes(why)) return false;
+  const r = (t.route ?? {}) as { deepTool?: unknown; macCommand?: unknown };
+  if (r.deepTool || r.macCommand) return false;
+  const text = String(t.generatedText ?? t.heardText ?? '').replace(/[\s"'’”»)\]]+$/u, '');
+  return !/[.!?…]$/u.test(text);
+}
 let latest: RollingSummary | null = null;
 export function noteRollingSummary(s: RollingSummary | null): void { latest = s && s.summary.trim() ? { ids: [...s.ids], summary: s.summary.trim() } : null; }
 /** The latest rolling summary, removed. */

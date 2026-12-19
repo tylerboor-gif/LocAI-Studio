@@ -9,7 +9,7 @@ import { requestToolApproval } from '../../toolApproval';
 import { nativeConsent, nativeConsentArm } from '../nativeClient';
 import { setCapabilitySwitch } from '../shortcutPrefs';
 import { PERSONA_RECORD } from '../personaRecord';
-import { folderToApprove, DOCUMENTS_FOLDER_REVIEW_TOOL, DOCUMENT_NEW_COPY_TOOL, newCopyName, type DocumentInPlay } from './inPlay';
+import { folderToApprove, DOCUMENTS_FOLDER_REVIEW_TOOL, DOCUMENT_NEW_COPY_TOOL, DOCUMENT_PDF_COPY_TOOL, newCopyName, pdfCopyName, type DocumentInPlay } from './inPlay';
 export { DOCUMENTS_FOLDER_REVIEW_TOOL };
 
 /** The Abilities card the yes turns on (capabilities/declared.ts) and its ledger consent (scripts/tai-native/consent.mjs). */
@@ -40,6 +40,15 @@ export async function askNewWordCopy(o: { doc: DocumentInPlay; lines: readonly s
   const name = newCopyName(o.doc.name), args: Record<string, unknown> = { file: o.doc.name, name, lines: [...o.lines] };
   try {
     const a = await requestToolApproval({ name: DOCUMENT_NEW_COPY_TOOL, args, provider: 'tai-local', providerLabel: `${PERSONA_RECORD.writtenName} · a new Word file on this Mac`, ...(o.signal ? { signal: o.signal } : {}) });
+    return { approved: a.approved && JSON.stringify(a.args) === JSON.stringify(args), name };
+  } catch { return { approved: false, name }; }
+}
+/* v6.8.8.9 s9 (0.5): a PDF edit, on his yes: a Word copy of its text with these changes, and a new PDF from it. The card shows
+   both names and every change (house rule 2: the yes is bound to exactly these). Never throws. */
+export async function askPdfCopy(o: { doc: DocumentInPlay; changes: ReadonlyArray<{ op: string; part: number; text?: string }>; signal?: AbortSignal }): Promise<{ approved: boolean; name: string }> {
+  const name = pdfCopyName(o.doc.name), args: Record<string, unknown> = { file: o.doc.name, word: `${name}.docx`, pdf: `${name}.pdf`, changes: o.changes.map(c => ({ ...c })) };
+  try {
+    const a = await requestToolApproval({ name: DOCUMENT_PDF_COPY_TOOL, args, provider: 'tai-local', providerLabel: `${PERSONA_RECORD.writtenName} · a new Word file and PDF on this Mac`, ...(o.signal ? { signal: o.signal } : {}) });
     return { approved: a.approved && JSON.stringify(a.args) === JSON.stringify(args), name };
   } catch { return { approved: false, name }; }
 }

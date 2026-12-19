@@ -17,7 +17,8 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { guardRequest, readBoundedJson, resolvePath, portAnswers } from './locai-local-services.mjs';
-import localModels from './local-models.json' with { type: 'json' };   // v6.8.8.9 s1 Gate A: the one profile file
+import localModels from './local-models.json' with { type: 'json' };
+import { createLocalLoads, localLoadsPath } from './local-loads.mjs';   // v6.8.8.9 s9 (0.2): the record of every local load   // v6.8.8.9 s1 Gate A: the one profile file
 
 /** v6.8.6.3 Gate A: why the browser cancelled (recorded on the cancel row); anything else is recorded as "browser". */
 const CANCEL_CAUSES = new Set(['browser', 'barge-in', 'superseded', 'new-turn', 'session-end', 'owner-stop']);
@@ -69,7 +70,10 @@ export const workerLine = (line, home = process.env.HOME ?? '') => { let t = Str
 /** v6.8.8.9 s7 (A2): a generate's bound, room for one 30-second clip beside its messages. */
 export const GENERATE_MAX_JSON = 2 * 1024 * 1024;
 export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), loadTimeoutMs = 120_000, cancelGraceMs = 2000,
-  prefillGraceMs = 4000, drainWaitMs = 3000, autoRestart = true, autoRestartDelayMs = 1500, memoryNow = null, freeIdle = null }) {
+  prefillGraceMs = 4000, drainWaitMs = 3000, autoRestart = true, autoRestartDelayMs = 1500, memoryNow = null, freeIdle = null, loadsPath = undefined }) {
+  /* v6.8.8.9 s9 (0.2): every load's features, numbers and memory, and what turned a feature off afterwards, kept on the Mac
+     (`.locai/tai/local-loads.jsonl`, the last 50). Recording only: nothing here changes how the cache or a feature behaves. */
+  const loads = createLocalLoads({ path: loadsPath === undefined ? localLoadsPath(selfRoot) : loadsPath, now });
   /* v6.8.8.9 s5 (0.1b), s6 (0.6): `memoryNow` is the launcher's memory reading (none in tests or with a stand-in worker unless
      a test passes one) and `freeIdle` what LocAI may free of its own; see roomAt. */
   let room = { memoryNow, freeIdle };
@@ -247,6 +251,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       // 0.6: the reading again at ready, beside the launch's
       const at = lastRoom, p = profile; if (at && p && at.profile === p.key) void roomAt(p, 'ready').then(r => { if (lastRoom === at) lastRoom = { ...at, ready: r }; });
     }
+    if (health?.state === 'ready' && child) loads.observe(health, { workerId: child.pid ?? launchedAt, profile: profileKey, launchedAt, readyAt: readyObservedAt, room: lastRoom?.profile === profileKey ? lastRoom.launch : null });
     if (health?.state === 'failed' && health.error && !failedStarts.get(profileKey)?.fromWorker) noteFailedStart({ code: String(health.error.code ?? 'runtime-unavailable').slice(0, 40), step: ['load', 'self-check', 'probes'].includes(health.error.step) ? health.error.step : 'load', message: String(health.error.message ?? '').slice(0, 300), secondsIn: Number.isFinite(health.error.secondsIn) ? health.error.secondsIn : undefined, fromWorker: true });
     if (activeRequest && cancelledRequests.has(activeRequest) && health && health.activeRequestId !== activeRequest) {
       cancelledRequests.delete(activeRequest); activeRequest = null;
@@ -403,9 +408,12 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
 
   async function handle(url, req, json, res) {
     if (!url.pathname.startsWith('/tai/local/')) return false;
-    const get = url.pathname === '/tai/local/status';
+    const loadsRoute = url.pathname === '/tai/local/loads';
+    const get = url.pathname === '/tai/local/status' || loadsRoute;
     const g = guardRequest(req, { mutating: !get });
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
+    // 0.2: the load record's last rows (numbers, codes and the worker's short reasons), for the probe and Diagnostics.
+    if (loadsRoute) { json(200, { rows: loads.rows(Number(url.searchParams.get('limit')) || 10) }); return true; }
     if (get) { json(200, await status()); return true; }
     /* v6.8.8.9 s7 (A2): a generate may carry one clip (16 kHz mono 16-bit, at most 30 s: about 1.3 MB as base64), measured
        only in this session (the probe's gemma-audio); every other request keeps the 256 KB bound. */

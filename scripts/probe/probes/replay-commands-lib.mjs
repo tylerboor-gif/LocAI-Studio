@@ -246,9 +246,9 @@ const samplesOf = (ctx, set) => (set === 'held' ? ctx.commandSamplesHeld : ctx.c
 export const RUN_SHARE = { sets: new Map() };
 
 /** The decide asker of one sentence (LocAI Senses' `decide`, as the app asks it; F3: a prompt of its own when given). */
-const decideOf = (ctx, prompt) => (instructions, schema, _signal, own) => senses(ctx, 'appleModel', 'decide', { prompt: own ?? prompt, instructions, schema: copy(schema), temperature: 0 }, { deadlineMs: 15000 })
+export const decideOf = (ctx, prompt) => (instructions, schema, _signal, own) => senses(ctx, 'appleModel', 'decide', { prompt: own ?? prompt, instructions, schema: copy(schema), temperature: 0 }, { deadlineMs: 15000 })
   .then((r) => (r?.ok ? { values: r.result?.values ?? {}, ms: Number(r.result?.ms ?? NaN), ...(typeof r.result?.prewarmed === 'boolean' ? { prewarmed: r.result.prewarmed } : {}) } : Promise.reject(Object.assign(new Error('decide failed'), { code: r?.code }))));
-const timed = async (f) => { const t = performance.now(); try { return { ok: true, value: await f(), wall: performance.now() - t }; } catch (e) { return { ok: false, error: e, wall: performance.now() - t }; } };
+export const timed = async (f) => { const t = performance.now(); try { return { ok: true, value: await f(), wall: performance.now() - t }; } catch (e) { return { ok: false, error: e, wall: performance.now() - t }; } };
 /** A1: his shortcuts' content words by LocAI Senses' tagger (once per set), or {} when it could not tag them. */
 async function tagShortcuts(ctx, names) {
   if (!names.length) return { words: {}, tagged: false };

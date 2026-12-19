@@ -849,7 +849,7 @@ class MlxRuntime:
             raise WorkerError("memory-budget", f"Not enough free model memory for an image ({active:.1f} GB in use, {ceiling:.1f} GB ceiling); nothing was processed.", 507)
         return {"activeGb": round(active, 2), "ceilingGb": round(ceiling, 2), "headroomGb": IMAGE_MEMORY_HEADROOM_GB, "physicalGb": round(total, 1)}
 
-    def generate(self, messages, max_tokens, cancelled, image=None, sampling=None, _abort=None, _apc=None, keep=(), tools=None, audio=None):
+    def generate(self, messages, max_tokens, cancelled, image=None, sampling=None, _abort=None, _apc=None, keep=(), tools=None, audio=None, marks=None):
         sampling = sampling or {"temperature": DEFAULT_TEMPERATURE, "topP": DEFAULT_TOP_P, **({"topK": DEFAULT_TOP_K} if DEFAULT_TOP_K is not None else {})}
         use_abort = self.prefill_abort if _abort is None else _abort
         apc = (self.apc if _apc is None else _apc) if image is None else None   # images never enter the prefix cache
@@ -890,7 +890,7 @@ class MlxRuntime:
         try:
             for packet in self.stream(self.model, self.processor, prompt=prompt, max_tokens=max_tokens,
                                       temperature=sampling["temperature"], top_p=sampling["topP"], max_kv_size=CONTEXT_TOKENS,
-                                      prefill_step_size=512, enable_thinking=THINKING, skip_special_tokens=not tools, **top_k_kwargs(sampling), **media, **extra):
+                                      prefill_step_size=512, enable_thinking=THINKING, skip_special_tokens=not tools and marks is None, **top_k_kwargs(sampling), **media, **extra):
                 if not decoding:
                     decoding = True
                     yield {"type": "phase", "phase": "decode"}   # internal: prefill is over (never forwarded to the browser)
@@ -899,11 +899,38 @@ class MlxRuntime:
                 if first_token is None and packet.generation_tokens > 0:
                     first_token = time.perf_counter()
                 last = packet
+                if marks is not None:
+                    # v6.8.8.9 s9 (0.11), the probe only (`rawMarks`): which of the model's own special tokens came in the raw
+                    # stream, how often, and whether one came before any visible text; they are then taken out as the
+                    # filter would never have seen them. How a reply is shown, said or parsed does not change.
+                    raw = packet.text or ""
+                    for tok in self.special_tokens:
+                        n = raw.count(tok) if tok else 0
+                        if n:
+                            seen = marks.setdefault("seen", {})
+                            if tok in seen or len(seen) < 16:
+                                seen[tok] = seen.get(tok, 0) + n
+                            if not marks.get("visible"):
+                                marks["beforeText"] = True
+                    if catcher is None:
+                        for tok in self.special_tokens:
+                            if tok:
+                                raw = raw.replace(tok, "")
+                        packet_text = raw
+                    else:
+                        packet_text = packet.text
+                else:
+                    packet_text = packet.text
                 if catcher is not None:
-                    yield from catcher.feed(packet.text, packet.finish_reason is not None)
+                    for out in catcher.feed(packet_text, packet.finish_reason is not None):
+                        if marks is not None and out.get("type") == "text":
+                            marks["visible"] = True
+                        yield out
                     continue
-                text = filt.feed(packet.text, packet.finish_reason is not None)
+                text = filt.feed(packet_text, packet.finish_reason is not None)
                 if text:
+                    if marks is not None:
+                        marks["visible"] = True
                     yield {"type": "text", "text": text}
         except PrefillCancelled:
             last = None   # cancelled at a prefill chunk boundary: nothing was generated
@@ -927,6 +954,8 @@ class MlxRuntime:
             if catcher is not None:
                 yield from catcher.feed("", True)   # a span the reply ended inside is parsed now
                 metrics.update(catcher.metrics())
+            if marks is not None:   # s9 (0.11): the probe's measure only
+                metrics["rawMarks"] = {"seen": dict(marks.get("seen") or {}), "beforeText": bool(marks.get("beforeText"))}
             yield metrics
         self.mx.clear_cache()  # release temporary allocator cache, not the resident model weights
 
@@ -1303,6 +1332,7 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
                     self.send_json(404, {"error": "unknown route"}); return
                 request_id, messages, maximum, image_spec, sampling, keep, tools = validate_request(body)
                 clip = validate_audio(body.get("audio"))   # v6.8.8.9 s7 (A2): one optional clip on the current turn
+                marks = {} if body.get("rawMarks") is True else None   # v6.8.8.9 s9 (0.11): the probe's measure only
                 body = None
                 if state["state"] != "ready": raise WorkerError("not-ready", "Model readiness has not been established.", 503)
                 tool_feature = (state["features"] or {}).get("tools") or {"enabled": False, "reason": "This runtime reads no tool calls."}
@@ -1342,7 +1372,7 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
             try:
                 # The sampling this request actually runs with, echoed for the browser's receipt.
                 emit({"type": "started", "identity": state["identity"], "sampling": {**sampling, "maxTokens": maximum}})
-                stream = runtime.generate(messages, maximum, cancel, sampling=sampling, **({"image": prepared} if prepared is not None else {}), **({"audio": clip} if clip is not None else {}), **({"keep": keep} if keep else {}), **({"tools": tools} if tools else {}))
+                stream = runtime.generate(messages, maximum, cancel, sampling=sampling, **({"image": prepared} if prepared is not None else {}), **({"audio": clip} if clip is not None else {}), **({"keep": keep} if keep else {}), **({"tools": tools} if tools else {}), **({"marks": marks} if marks is not None else {}))
                 for packet in stream:
                     if packet["type"] == "phase":
                         state["phase"], state["phaseStartedAt"] = packet["phase"], time.time() * 1000

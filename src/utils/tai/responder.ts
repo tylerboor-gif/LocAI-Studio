@@ -175,6 +175,9 @@ export interface TaiResponderContext {
    *  deep seat: her words are held, and an answer with nothing run is asked once more (brains/deepSeat.ts actOrSay). Set by
    *  the hybrid brain only. */
   actExpected?: 'in_app';
+  /** v6.8.8.9 s9 (0.3): the app the read's in_app named, checked against his words; it rides with `actExpected`. A
+   *  type_text or press the deep brain calls with no app takes it (turn/deepTools.ts withReadApp). */
+  actApp?: string;
 }
 
 export interface TaiResponder {

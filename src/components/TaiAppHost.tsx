@@ -1,5 +1,4 @@
 import { launcherClaims, registerActionClaimTransport } from '../utils/tai/capabilities/actionClaims';
-import { StarReply } from './StarReply';
 import { readHeyTia, subscribeHeyTia, heyTiaRevision, heyTiaRearms, heyTiaWantsListening, HEY_TIA_MINUTES } from '../utils/tai/ambient/heyTia';   // v6.8.8.7 s4 (D3)
 import { TaiDocumentCard } from './TaiDocumentCard';
 import { attachDocument, attachedDocument, clearAttachedDocument, DOCUMENT_ATTACH_TYPES, isDocumentFile, subscribeAttachedDocument } from '../utils/tai/documents/inPlay';
@@ -158,6 +157,7 @@ import { paidChoice, paidCardBlocked, selectPaidCard, subscribePaidChoice, paidC
 import { dockSummary, takeDockPlacements } from './tai/dockStats';
 import { emitHandsEvent, currentExecution, currentWork, subscribeExecution } from '../utils/tai/hands/events';
 import { watchSleepWork } from '../utils/tai/sleep/sleepWork';
+import { noteRealtimeSession } from '../utils/tai/brains/realtimeSpend';
 /** v6.8.8 D2: how often Mini TAI's placement counts are written (a row only when there were placements). */
 export const DOCK_ROW_MS = 5000;
 import { ScribeStrip, ScribeStatusRow, MinutesCards, MinutesViewer, TaiMinutesSettings } from './TaiMinutes';
@@ -268,6 +268,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const nativeHandsTask = useSyncExternalStore(subscribeNativeExecution, nativeExecutionPresence, nativeExecutionPresence);
   const handsTask = useSyncExternalStore(subscribeHandsPresence, handsPresence, handsPresence);
   const session = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
+  useEffect(() => { noteRealtimeSession(session); }, [session]);   // v6.8.8.9 s9 (0.8): the realtime voices' estimate on the top bar's chip
   useSyncExternalStore(subscribePaidChoice, paidChoiceRevision, paidChoiceRevision);   // v6.8.8.7 s4 (P1): the paid card is selected or left
   const [transportState, setTransportState] = useState<Partial<Record<TaiSessionMode, { available: boolean | null; reason?: string; readiness?: TaiReadiness }>>>({});
   const voiceAdapterFor = useCallback((mode: TaiSessionMode) => controller.adapterFor(mode), [controller]);
@@ -890,7 +891,6 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           shortcutAsk: pendingShortcutQuestion, onOpenShortcuts: () => void openShortcut().catch(() => undefined),
           renderVisionEvidence: (s, responseId, onClose) => <TaiVisionInspect session={s} responseId={responseId} onClose={onClose} />,
           renderDocumentCard: (doc, responseId) => <TaiDocumentCard doc={doc} turnId={responseId} />,   // v6.8.8.9 s3 (D4.2)
-          renderStar: (sess, turnId) => <StarReply session={sess} turnId={turnId} />,
           renderTurnChip: userTurnId => <TaiVerificationChip turnId={userTurnId} onOpen={openActivity} />,
         }}
       />

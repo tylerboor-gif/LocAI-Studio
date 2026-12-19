@@ -9,7 +9,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { REPOSITORY, extractReceipt, isSha, isStage, payloadHash, receiptKey, receiptShapeProblems, sha256 } from './receipt.mjs';
+import { REPOSITORY, extractReceipt, fullStageKeyPattern, isSha, isStage, payloadHash, receiptShapeProblems, sha256 } from './receipt.mjs';
 import { upsertMarker } from '../github/mutations.mjs';
 import { PROBE_LIST_PATH } from './kit.mjs';
 
@@ -23,9 +23,13 @@ export async function verifyReceipt({ sha, stage, comments, facts }) {
   const checks = [];
   const check = (name, ok, detail = null) => { checks.push({ name, ok: !!ok, ...(detail ? { detail } : {}) }); return !!ok; };
   if (!isSha(sha) || !isStage(stage)) return { verdict: 'REJECTED', checks: [{ name: 'arguments', ok: false, detail: 'need a full 40-character --sha and a --stage' }] };
-  const marker = upsertMarker(receiptKey(sha, stage));
-  const matches = comments.filter(c => typeof c.body === 'string' && c.body.includes(marker));
-  if (!matches.length) return { verdict: 'NOT_FOUND', checks: [{ name: 'comment', ok: false, detail: `no comment carries the receipt key for ${sha.slice(0, 12)} / ${stage}` }] };
+  /* v6.8.8.9 s9 (0.1): each run of a commit and stage posts its own comment (its key ends with the run's stamp); the
+     newest run is the one checked. Two comments with the very same key are still a duplicate. */
+  const pattern = fullStageKeyPattern(sha, stage);
+  const found = comments.map(c => { const m = typeof c.body === 'string' ? pattern.exec(c.body) : null; return m ? { c, stamp: m[1] ?? '' } : null; }).filter(Boolean);
+  if (!found.length) return { verdict: 'NOT_FOUND', checks: [{ name: 'comment', ok: false, detail: `no comment carries the receipt key for ${sha.slice(0, 12)} / ${stage}` }] };
+  const newest = found.reduce((a, b) => (b.stamp > a.stamp ? b : a)).stamp;
+  const matches = found.filter(x => x.stamp === newest).map(x => x.c);
   if (matches.length > 1) return { verdict: 'DUPLICATE', checks: [{ name: 'comment', ok: false, detail: `${matches.length} comments carry the same key: ${matches.map(c => c.id).join(', ')}` }] };
   const comment = matches[0];
   check('comment', true, `comment ${comment.id}${comment.author ? ` by ${comment.author}` : ''}`);

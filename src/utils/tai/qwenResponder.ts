@@ -156,6 +156,10 @@ export function qwenTurnNote(p: { working?: WorkingProfile; now: string; facts?:
 export interface PrimeNextInput { history?: readonly TaiTurnV1[]; currentTurnId?: string; /** the id the session keeps the reply under (its call ids are rendered from it) */ replyTurnId?: string; userText: string; reply: string; route: Record<string, unknown> }
 /** v6.8.5.2 — the owner's Qwen card values for one turn (read each turn: a change applies at the next owner turn). */
 export interface QwenSampling { temperature: number; topP: number; /** v6.8.8.9 s6 (0b.2): null: none sent */ topK?: number | null; maxTokens: number; configId: string }
+/** v6.8.8.9 s9 (0.10): a generate body's sampling fields, one place for the live turn and the probe (turn/liveRequest.ts). Pure. */
+export function samplingFields(sampling: Pick<QwenSampling, 'temperature' | 'topP' | 'topK' | 'maxTokens'> | undefined, maxTokens?: number): { maxTokens: number; temperature?: number; topP?: number; topK?: number } {
+  return { maxTokens: sampling?.maxTokens ?? maxTokens ?? 512, ...(sampling ? { temperature: sampling.temperature, topP: sampling.topP, ...(Number.isInteger(sampling.topK) ? { topK: sampling.topK as number } : {}) } : {}) };
+}
 export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: number; readyTimeoutMs?: number; now?: () => number; systemPrompt?: string; maxTokens?: number; stopOnClose?: boolean; brain?: BrainManifest; getSampling?: () => QwenSampling;
   /** v6.8.8.9 s3 (A1): true at a conversation's end when the worker is to stay loaded (the local seat with her tools: her
    *  stable start's snapshot lives as long as the worker); its stop is handed to brains/localSeat.ts keepLocalWorker. */
@@ -217,7 +221,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
      the fixed + slow system prefix once (POST prime), so the first turn finds it cached. Never awaited by a turn; any
      failure (or a launcher without prime) is ignored. */
   let primed: string | null = null, priming = false, primeAgain = false, primeAbort: AbortController | null = null, unsubscribe: Array<() => void> = [];
-  let lastWarm: { state: 'read' | 'remembered' | 'yielded' | 'refused' | 'failed' | 'pending'; history: boolean; at: number; ms?: number; boundaryTokens?: number; messages?: Message[]; /** A2 */ tools?: readonly unknown[] | null; /** s7 (G1): why it was not read */ code?: string } | null = null;
+  let lastWarm: { state: 'read' | 'remembered' | 'yielded' | 'refused' | 'failed' | 'pending'; history: boolean; at: number; ms?: number; boundaryTokens?: number; messages?: Message[]; /** A2 */ tools?: readonly unknown[] | null; /** s7 (G1): why it was not read */ code?: string; /** s9 (0.2): the worker's or launcher's own reason, at most 120 characters */ why?: string } | null = null;
   const currentPrefix = () => { const stable = stableLayout(); const text = qwenSystemPrefix({ brain: opts.brain, behaviorText: loadTaiBehavior().text,
     capabilityFacts: (() => { try { return opts.capabilityFacts?.() ?? []; } catch { return []; } })(), handoverNote: stable ? undefined : lastHandover });   // A2
     return stable ? withRule(text, seatRule()) : text; };   // v6.8.8.9 s3 (A2): and her tools' rule
@@ -274,7 +278,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     // a refused or failed read looked the same as one that ran).
     const w: NonNullable<typeof lastWarm> = lastWarm = { state: 'pending', history: messages.length > 1, at: Date.now(), messages, tools };   // K3: kept in memory to compare with the next turn; never recorded
     try {
-      const r = await whileOpen('warm', () => call('prime', { messages, ...(tools ? { tools } : {}), ...(pin ? { pin: true } : {}) }, ac.signal)), b = await r.json().catch(() => null) as { remembered?: boolean; ms?: number; boundaryTokens?: number; code?: string; error?: { code?: string } } | null;
+      const r = await whileOpen('warm', () => call('prime', { messages, ...(tools ? { tools } : {}), ...(pin ? { pin: true } : {}) }, ac.signal)), b = await r.json().catch(() => null) as { remembered?: boolean; ms?: number; boundaryTokens?: number; code?: string; error?: string | { code?: string; message?: string } } | null;
       w.at = Date.now();
       if (r.ok) { w.state = b?.remembered === true ? 'remembered' : 'read'; if (typeof b?.ms === 'number') w.ms = Math.round(b.ms); if (typeof b?.boundaryTokens === 'number') w.boundaryTokens = b.boundaryTokens; }
       else {
@@ -282,8 +286,12 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         /* v6.8.8.9 s7 (G1). Cause (Ty's Gemma turns of 12-18: `warmRead.state` "refused" each time, and the record could not say
            why): the launcher's or the worker's code is kept with it (busy-generating, prime-busy, busy, not-ready,
            prime-interrupted, prime-unsupported, ...). A code only, at most 40 characters. */
-        const code = b?.code ?? b?.error?.code;
+        const err = b?.error, code = b?.code ?? (typeof err === 'object' ? err?.code : undefined);
         w.code = typeof code === 'string' && code ? code.slice(0, 40) : `http-${r.status}`;
+        /* v6.8.8.9 s9 (0.2): the reason beside the code (`prime-unsupported` said which probe did not pass). The worker's own
+           text about its probes, never anything he said; at most 120 characters. */
+        const why = typeof err === 'string' ? err : err?.message;
+        if (typeof why === 'string' && why.trim()) w.why = why.replace(/\s+/g, ' ').trim().slice(0, 120);
       }
     }
     catch { w.at = Date.now(); w.state = ac.signal.aborted ? 'yielded' : 'failed'; w.code = ac.signal.aborted ? 'page-yielded' : 'no-answer'; primed = null; /* an optimisation; never fatal */ }
@@ -442,7 +450,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       // v6.8.8.9 s8 (Gate T, T1): the local seat builds its request dry too (the teacher's local student), with no worker asked.
       // v6.8.7.4 D2: a new turn cancels any warm-up in flight (the launcher also yields a prime to a reply).
       const warm = dry ? null : lastWarm; if (!dry) lastWarm = null;   // Checkpoint A (C5): the warm read this turn found, for its record
-      const warmRead = warm ? { state: warm.state, history: warm.history, ...(warm.code ? { code: warm.code } : {}), ...(warm.ms != null ? { ms: warm.ms } : {}), ...(warm.boundaryTokens != null ? { boundaryTokens: warm.boundaryTokens } : {}), ...(warm.state === 'pending' ? {} : { agoMs: Math.max(0, Date.now() - warm.at) }) } : { state: 'none' as const };
+      const warmRead = warm ? { state: warm.state, history: warm.history, ...(warm.code ? { code: warm.code } : {}), ...(warm.why ? { why: warm.why } : {}), ...(warm.ms != null ? { ms: warm.ms } : {}), ...(warm.boundaryTokens != null ? { boundaryTokens: warm.boundaryTokens } : {}), ...(warm.state === 'pending' ? {} : { agoMs: Math.max(0, Date.now() - warm.at) }) } : { state: 'none' as const };
       if (!dry) { primeAbort?.abort(); nextPrefix = null; primeAgain = false; }
       context = dry ? await withHandsTaskContext(userText, context, 'qwen') : await timedWait(turnId, 'hands-context', withHandsTaskContext(userText, context, 'qwen'));
       // v6.8.8.2 B6: with the private cloud a picture can still be answered by Apple on device when fm serve is down.
@@ -651,7 +659,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         // v6.8.6.5 R64-06: the summary (message 1) is pinned through the worker's token trim; it goes last, and is reported.
         const keep = historyIds[0] === 'assist-summary' && messages.length > head + 2 ? [head] : undefined;
         // v6.8.8.7 s3 (F4): the conversation's id goes with a private-cloud call, so the use view can count it per conversation.
-        const body = { requestId, messages, ...(pcc && context.sessionId ? { conversation: context.sessionId } : {}), ...(paid && context.spendAs === 'lesson' ? { spendAs: 'lesson' as const } : {}), ...(keep ? { keep } : {}), ...(turnTools ? { tools: turnTools.tools } : {}), maxTokens: sampling?.maxTokens ?? opts.maxTokens ?? 512, ...(sampling ? { temperature: sampling.temperature, topP: sampling.topP, ...(Number.isInteger(sampling.topK) ? { topK: sampling.topK } : {}) } : {}),
+        const body = { requestId, messages, ...(pcc && context.sessionId ? { conversation: context.sessionId } : {}), ...(paid && context.spendAs === 'lesson' ? { spendAs: 'lesson' as const } : {}), ...(keep ? { keep } : {}), ...(turnTools ? { tools: turnTools.tools } : {}), ...samplingFields(sampling, opts.maxTokens),
           ...(look ? { image: { ref: look.capture.imageRef, sha256: look.capture.sha256 } } : {}), ...(supersedes ? { supersedes } : {}),
           ...(heard?.sent && turnId ? { audio: { turnId, ms: heard.ms ?? 30000 } } : {}) };   // s8 (A4): by reference only
         requestBody = JSON.stringify(body); requestSent = true;

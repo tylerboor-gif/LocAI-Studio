@@ -7,7 +7,10 @@ bounded bodies; Python at ~/locai-docs/.venv/bin/python with python-docx 1.2.0, 
 (checked at start: anything missing or another version is DOCS_NOT_INSTALLED).
 
 A file is numbered parts (D1.2):
-  Word   paragraphs of the body, and each table cell (its paragraphs joined by a line break), in reading order;
+  Word   paragraphs of the body, and each table cell (its paragraphs joined by a line break), in reading order; and
+         (v6.8.8.9 s9, 0.5) each section's header and footer paragraphs and cells and every text box's paragraphs, each
+         marked by where it sits ("where": header, footer or text box, with its section): the first section's headers
+         first, then the body, then its footers, then later sections' headers and footers, then text boxes;
   deck   per slide, each text box's paragraphs (in shape order, groups opened), each table cell, then the notes' paragraphs;
   sheet  per sheet, each cell that holds something: its value, or its formula as written ("=SUM(B2:B4)");
   text   Markdown and plain text: blocks separated by blank lines.
@@ -118,14 +121,15 @@ def _docx():
     return docx
 
 
-def word_units(document):
-    """The body's parts in reading order: ("paragraph", paragraph) or ("cell", cell, (table, row, col))."""
+def story_units(story, where=None, table_base=0):
+    """One story's parts in reading order (the body, a header or a footer): ("paragraph", paragraph, meta) or
+    ("cell", cell, meta). `where` marks a header's or a footer's parts; the body's have none."""
     from docx.table import Table
     from docx.text.paragraph import Paragraph
-    out, t = [], 0
-    for block in document.iter_inner_content():
+    out, t = [], table_base
+    for block in story.iter_inner_content():
         if isinstance(block, Paragraph):
-            out.append(("paragraph", block, None))
+            out.append(("paragraph", block, dict(where) if where else None))
         elif isinstance(block, Table):
             t += 1
             seen = set()
@@ -134,7 +138,78 @@ def word_units(document):
                     if id(cell._tc) in seen:   # a merged cell is one part
                         continue
                     seen.add(id(cell._tc))
-                    out.append(("cell", cell, (t, r + 1, c + 1)))
+                    out.append(("cell", cell, {**(where or {}), "table": t, "row": r + 1, "col": c + 1}))
+    return out, t
+
+
+W_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+MC_FALLBACK = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback"
+
+
+def text_box_units(element, parent, where):
+    """v6.8.8.9 s9 (0.5): the paragraphs of every text box in a story (a shape's text, read once: the copy Word keeps for
+    older readers, under mc:Fallback, is left out; a text box inside another is read with the outer one)."""
+    from docx.text.paragraph import Paragraph
+    def under(el, tag, stop):
+        a = el.getparent()
+        while a is not None and a is not stop:
+            if a.tag == tag:
+                return True
+            a = a.getparent()
+        return False
+    out = []
+    for box in element.iter(W_NS + "txbxContent"):
+        if under(box, MC_FALLBACK, element) or under(box, W_NS + "txbxContent", element):
+            continue
+        for p in box.iter(W_NS + "p"):
+            out.append(("paragraph", Paragraph(p, parent), dict(where)))
+    return out
+
+
+def section_stories(document):
+    """Each section's headers and footers that hold their own text (one linked to the section before shows that one's,
+    and is not read again; reading a linked one would add a definition, so it is never touched)."""
+    settings_even = False
+    try:
+        settings_even = bool(document.settings.odd_and_even_pages_header_footer)
+    except Exception:
+        settings_even = False
+    out = []
+    for n, section in enumerate(document.sections, start=1):
+        for side in ("header", "footer"):
+            which = [("default", getattr(section, side))]
+            if section.different_first_page_header_footer:
+                which.append(("first page", getattr(section, f"first_page_{side}")))
+            if settings_even:
+                which.append(("even pages", getattr(section, f"even_page_{side}")))
+            for name, story in which:
+                if story.is_linked_to_previous:
+                    continue
+                out.append((n, side, name, story))
+    return out
+
+
+def word_units(document):
+    """Every part in reading order (D1.2, 0.5): the first section's headers, the body, the first section's footers, later
+    sections' headers and footers, then text boxes (the body's, then the headers' and footers')."""
+    stories = section_stories(document)
+    t = 0
+    out = []
+    def mark(n, side, name):
+        return {"where": side, "section": n, **({"which": name} if name != "default" else {})}
+    for n, side, name, story in stories:
+        if n == 1 and side == "header":
+            units, t = story_units(story, mark(n, side, name), t)
+            out.extend(units)
+    body, t = story_units(document, None, t)
+    out.extend(body)
+    for n, side, name, story in stories:
+        if not (n == 1 and side == "header"):
+            units, t = story_units(story, mark(n, side, name), t)
+            out.extend(units)
+    out.extend(text_box_units(document.element.body, document, {"where": "text box", "in": "body"}))
+    for n, side, name, story in stories:
+        out.extend(text_box_units(story._element, story, {"where": "text box", "in": side, "section": n}))
     return out
 
 
@@ -148,11 +223,15 @@ def word_parts(document):
     for i, u in enumerate(word_units(document), start=1):
         p = {"id": i, "kind": u[0], "text": word_text(u)}
         if u[0] == "paragraph":
-            style = getattr(u[1].style, "name", None)
+            try:
+                style = getattr(u[1].style, "name", None)
+            except Exception:
+                style = None
             if style:
                 p["style"] = style
-        else:
-            p["table"], p["row"], p["col"] = u[2]
+        meta = u[2]
+        if isinstance(meta, dict):
+            p.update(meta)
         parts.append(p)
     return parts
 
@@ -206,13 +285,18 @@ def word_edit(document, changes):
             para = Paragraph(new_p, obj._parent)
             set_paragraph_text(para, ch["text"])
             inserted_after[pid] = para
-            expected_new = {"kind": "paragraph", "text": ch["text"], "after": pid}
+            expected_new = {"kind": "paragraph", "text": ch["text"], "after": pid, **(units[pid - 1][2] or {})}
             expected.append(expected_new)
         elif op == "remove":
             if kind != "paragraph":
                 raise DocError("CANNOT_REMOVE_HERE", "A table cell cannot be removed; give it new text instead.")
-            obj._p.getparent().remove(obj._p)
-            removed.add(pid)
+            container = obj._p.getparent()
+            if units[pid - 1][2] and len([c for c in container if c.tag == obj._p.tag]) <= 1:   # 0.5: a header, footer or text box keeps one paragraph: emptied instead
+                set_paragraph_text(obj, "")
+                expected[pid - 1]["text"] = ""
+            else:
+                container.remove(obj._p)
+                removed.add(pid)
         else:
             raise DocError("BAD_CHANGE", f"Unknown change {op}.")
     return ordered_expected(expected, removed)

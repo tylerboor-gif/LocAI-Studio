@@ -13,7 +13,7 @@ import { takeRecall, usedMemories, correctionOf, correctedMemory, noteUsedForNex
 import { effectiveRestrictions } from '../sourcePolicy';
 import { deliveredText } from '../brains/appleBrain';
 import { scheduleHandoverNote } from './handoverNote';
-import { summaryToSave, takeRollingSummary, leftOutTurns, wordless, actionNotDone, notDoneExchanges } from './rollingSummary';
+import { summaryToSave, takeRollingSummary, leftOutTurns, wordless, actionNotDone, cutOffReply, notDoneExchanges } from './rollingSummary';
 import { isEchoOfReply, lastReplyBefore, echoStats } from './echo';
 import { keptInTurn, keepLive } from './keepTold';
 
@@ -38,7 +38,7 @@ export function unsureOf(t: TaiSessionV1['turns'][number]): TaiVoiceUnsure | nul
   return t.role === 'user' ? t.transcriptionReceipt?.voiceTiming?.unsure ?? null : null;
 }
 /** What a summary, the noticer and the handover leave out: echoes and wordless turns, and (C4) exchanges not done. */
-const leftOutOf = (s: TaiSessionV1, turns: EndedTurn[]) => new Set([...leftOutTurns(turns, t => t.text), ...notDoneExchanges(s.turns, t => t.role === 'assistant' && actionNotDone(t.route))]);
+const leftOutOf = (s: TaiSessionV1, turns: EndedTurn[]) => new Set([...leftOutTurns(turns, t => t.text), ...notDoneExchanges(s.turns, t => t.role === 'assistant' && (actionNotDone(t.route) || cutOffReply(t)))]);   // s9 (0.5)
 /** v6.8.7.5 Gate A (item 5): the user turns that are TIA's previous reply heard back (echo.ts), by id. */
 export function echoTurnIds(turns: ReadonlyArray<Pick<EndedTurn, 'id' | 'role' | 'text'>>): Set<string> {
   const out = new Set<string>();

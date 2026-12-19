@@ -3,7 +3,7 @@
  *  read-only; approving it lets the governed dispatcher create exactly that event (per-use grant bound to these fields). */
 import { useState, useSyncExternalStore } from 'react';
 import { AnchoredPopover } from './ui';
-import { DOCUMENTS_FOLDER_REVIEW_TOOL, DOCUMENT_NEW_COPY_TOOL } from '../utils/tai/documents/inPlay';
+import { DOCUMENTS_FOLDER_REVIEW_TOOL, DOCUMENT_NEW_COPY_TOOL, DOCUMENT_PDF_COPY_TOOL } from '../utils/tai/documents/inPlay';
 import { getPendingApprovals, subscribeApprovals, settleApproval, type ApprovalRequest } from '../utils/toolApproval';
 import { SPOTLIGHT_TOOL_ID } from '../utils/tai/senses/spotlight';
 import { CALENDAR_REVIEW_TOOL } from '../utils/tai/senses/calendarIntent';
@@ -87,6 +87,19 @@ function Approval({ request: r }: { request: ApprovalRequest }) {
       <ol className="tai-steps-list">{lines.map((t, i) => <li key={i}>{t}</li>)}</ol>
       <div className="toolcard-actions"><button className="toolcard-btn" onClick={() => settleApproval(r.id, { approved: false, args: r.args })}>Decline</button>
         <button className="toolcard-btn primary" data-tai-document-new-copy-approve onClick={() => settleApproval(r.id, { approved: true, args: r.args })}>Make the new file</button></div>
+    </article>;
+  }
+  /* v6.8.8.9 s9 (0.5): a PDF edit, on his yes: its text copied into a Word file with exactly these changes, and a new PDF saved
+     from it. Both names and every change are shown; the original PDF stays as it is. Decline writes nothing. */
+  if (r.name === DOCUMENT_PDF_COPY_TOOL) {
+    const changes = (Array.isArray(r.args.changes) ? r.args.changes : []) as Array<{ op?: string; part?: number; text?: string }>;
+    return <article className="toolcard" data-tai-tool-approval={r.name} data-tai-document-pdf-copy={changes.length}>
+      <strong>Copy the PDF into a Word file, make the change, and save a new PDF?</strong>
+      <p className="tai-fine">{String(r.args.file ?? 'The PDF')} stays as it is. The layout may shift.</p>
+      <dl className="ncl-facts"><dt>Word file</dt><dd data-tai-document-pdf-copy-word>{String(r.args.word ?? '')}</dd><dt>New PDF</dt><dd data-tai-document-pdf-copy-pdf>{String(r.args.pdf ?? '')}</dd></dl>
+      <ol className="tai-steps-list">{changes.map((c, i) => <li key={i}>{c.op === 'remove' ? `Remove part ${c.part}` : c.op === 'insert' ? `After part ${c.part}: ${c.text ?? ''}` : `Part ${c.part}: ${c.text ?? ''}`}</li>)}</ol>
+      <div className="toolcard-actions"><button className="toolcard-btn" onClick={() => settleApproval(r.id, { approved: false, args: r.args })}>Decline</button>
+        <button className="toolcard-btn primary" data-tai-document-pdf-copy-approve onClick={() => settleApproval(r.id, { approved: true, args: r.args })}>Make the Word file and the PDF</button></div>
     </article>;
   }
   // v6.8.8.6 B3: a reminder's review, in the calendar review's block (exact fields, read-only).

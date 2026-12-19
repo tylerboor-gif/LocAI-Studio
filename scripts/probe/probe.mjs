@@ -4,7 +4,7 @@
 //
 //   npm run probe -- --stage foundations-a --sha <sha>   run the stage, show the post, ask, then post
 //   npm run probe -- --stage foundations-a --no-post     run and save to the outbox only
-//   npm run probe -- --stage foundations-a --resend      post the saved outbox entry for HEAD again (no re-run)
+//   npm run probe -- --stage foundations-a --resend      post the newest saved run for HEAD again (no re-run; v6.8.8.9 s9 0.1)
 //   options: --issue N (default: trackingIssue in the probe list) · --no-ask (skip owner-observation questions)
 //            --only <step id> (repeatable, v6.8.8 K2): run only that step of the stage, with the stage's set-up steps;
 //            every other step reads NOT RUN · NOT_SELECTED on the receipt
@@ -14,7 +14,7 @@
 // Results go to .locai/probe/outbox/ first. Raw probe output stays in .locai/probe/logs/ on the Mac.
 import { createInterface } from 'node:readline/promises';
 import { pathToFileURL } from 'node:url';
-import { gitIdentity, outboxPath, produceReceipt, readOutbox, writeOutbox } from './kit.mjs';
+import { gitIdentity, newestOutbox, outboxRuns, produceReceipt, readOutbox, writeOutbox } from './kit.mjs';
 import { isSha, isStage } from './receipt.mjs';
 
 const USAGE = 'Usage: npm run probe -- --stage <name> [--sha <40-char sha>] [--only <step id>]... [--only-list <list>] [--model <local profile key>] [--with-calls] [--no-post] [--resend] [--issue N] [--no-ask]';
@@ -36,17 +36,18 @@ export async function main(argv = process.argv.slice(2), { root = process.cwd(),
     let entry, path;
     if (has('resend')) {
       const id = gitIdentity(root);
-      path = id.commit && outboxPath(root, id.commit, stage);
+      path = id.commit && newestOutbox(root, id.commit, stage);   // 0.1: the newest run of this commit and stage
       entry = path && readOutbox(path);
       if (!entry) { log(`Nothing in the outbox for ${id.commit?.slice(0, 12) ?? 'this checkout'} / ${stage}. Run the stage first.`); return 1; }
     } else {
       const id = gitIdentity(root);
       // Corrective round 2 (Q5): a result of this part that was saved and never posted is offered first, never replaced.
-      const savedPath = id.commit && outboxPath(root, id.commit, stage);
-      let saved = null; try { saved = savedPath ? readOutbox(savedPath) : null; } catch { saved = null; }
+      // 0.1: the newest saved run that was never posted (each run has its own file now, so nothing is replaced either way).
+      let saved = null, savedPath = null;
+      for (const run of id.commit ? outboxRuns(root, id.commit, stage) : []) { let e = null; try { e = readOutbox(run.path); } catch { e = null; } if (e?.state === 'pending') { saved = e; savedPath = run.path; break; } }
       if (saved && saved.state === 'pending' && ask && !has('no-post')) {
         log(`An earlier result of ${stage} on this commit was saved and never posted (${saved.receipt?.counts?.pass ?? '?'} pass · ${saved.receipt?.counts?.fail ?? '?'} fail · ${saved.receipt?.counts?.notRun ?? '?'} not run, finished ${saved.receipt?.finishedAt ?? 'earlier'}).`);
-        const a = String(await ask('Post that one now (p), or run the part again and keep the earlier one beside the new one (r)? [p/r]')).trim().toLowerCase();
+        const a = String(await ask('Post that one now (p), or run the part again and keep the earlier one as it is (r)? [p/r]')).trim().toLowerCase();
         if (a === 'p' || a === 'post') { entry = saved; path = savedPath; }
       }
       if (!entry) {
@@ -78,7 +79,7 @@ export async function main(argv = process.argv.slice(2), { root = process.cwd(),
     const { postEntry } = await import('./post.mjs');
     const { service, mutations } = await post();
     const outcome = await postEntry({ service, mutations, entry, confirm: async p => {
-      log(p.target ? `This replaces the earlier receipt comment for the same commit and stage${only.length ? ' and the same steps (--only)' : ''} (comment ${p.target}).` : `This adds one new comment${only.length ? ' for these steps; the stage\'s full receipt is left as it is' : ''}.`);
+      log(p.target ? `This updates this run's own receipt comment (comment ${p.target}); other runs' comments are left as they are.` : `This adds one new comment for this run; earlier runs' comments are left as they are.`);
       const a = String(await ask(`Post it to issue #${entry.issue}? macOS will then ask you to approve the exact write. [y/N]`)).trim().toLowerCase();
       return a === 'y' || a === 'yes';
     } });

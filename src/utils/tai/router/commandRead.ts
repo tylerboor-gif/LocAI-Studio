@@ -133,6 +133,21 @@ export function lastDidOf(history: ReadonlyArray<{ role: string; id?: string; ro
   }
   return null;
 }
+/** v6.8.8.9 s9 (0.4). Cause (Ty's 12-19 records: "Yes." read as opening Messages, "Yes, make that change on this turn." as
+ *  opening Calendar, each right after her own question, refused only by the word check after 2.8 s and 5.3 s): a turn that
+ *  answers her question was read for a Mac command. When her last reply in this conversation ended on a question mark and
+ *  nothing has run since (it is the last reply in the conversation: anything LocAI ran would have a reply after it), the
+ *  read is skipped and the turn goes to the brain that asked. This reads her reply's last mark, never his words. Pure. */
+export function answersHerQuestion(history: ReadonlyArray<{ role: string; id?: string; heardText?: string; generatedText?: string; route?: unknown }> | undefined, currentTurnId?: string): boolean {
+  for (const t of [...(history ?? [])].reverse()) {
+    if (t.id && currentTurnId && t.id === currentTurnId) continue;
+    if (t.role === 'user') continue;
+    if (t.role !== 'assistant') return false;
+    const said = String((t.heardText && t.heardText.trim()) ? t.heardText : t.generatedText ?? '').replace(/[\s"'’”»)\]]+$/u, '');
+    return said.endsWith('?');
+  }
+  return false;
+}
 /* ── 2. (Gate L) the second opinion of 7B (F3) is gone: on his run it said yes on every false start and no on one right
    command a set, so it changed nothing it was there for. ── */
 
@@ -209,7 +224,11 @@ function fieldsOf(name: string, choices: ReadChoices): ToolField[] {
       { name: 'title', kind: 'string', optional: true, description: 'What it is called or should say, in his words.' },
       { name: 'day', kind: 'string', optional: true, description: 'The day he said: today, tomorrow, a weekday or a date. Leave it out when he says none.' },
       { name: 'time', kind: 'string', optional: true, description: 'The clock time he said, as hour:minute with AM or PM (at ten tomorrow morning: 10:00 AM). Leave it out when he gives no hour.' }];
-    case 'in_app': return [{ name: 'act', kind: 'enum', choices: [...IN_APP_ACTS], description: 'type: type text in it. read: read what is in its window. press: press a button or a menu item in it.' }];
+    /* v6.8.8.9 s9 (0.3). Cause (Ty's 12-19 "Type milk and eggs in notes." with Music in front: Gemma's `type_text` came with no
+       app and LocAI typed toward Music): the read's in_app carried no app, so nothing LocAI knew of his words reached the
+       hands. The app he names is a field, checked against his words as open's app is (inAppNamed); empty when he names none. */
+    case 'in_app': return [{ name: 'act', kind: 'enum', choices: [...IN_APP_ACTS], description: 'type: type text in it. read: read what is in its window. press: press a button or a menu item in it.' },
+      { name: 'app', kind: 'string', optional: true, description: 'The app he names to do it in, as he said it. Leave it out when he names none.' }];
     default: return [];
   }
 }
@@ -237,7 +256,7 @@ export type CommandReading =
   | { kind: 'shortcut'; name: string }
   | { kind: 'browser'; browser: string | null; action: BrowserAction; target: string; engine: string | null }
   | { kind: 'calendar_event'; fields?: DraftFields } | { kind: 'reminder'; fields?: DraftFields }
-  | /** s10 (A1): acting inside an app (no command on this Mac) */ { kind: 'in_app'; act: typeof IN_APP_ACTS[number] };
+  | /** s10 (A1): acting inside an app (no command on this Mac); s9 (0.3): the app he named, checked against his words */ { kind: 'in_app'; act: typeof IN_APP_ACTS[number]; app?: string | null };
 const text = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
 const oneOf = <T extends string>(v: unknown, xs: readonly T[]): T | null => ((xs as readonly unknown[]).includes(v) ? v as T : null);
 const valuesOf = (values: unknown): Record<string, unknown> => (values && typeof values === 'object' && !Array.isArray(values) ? values as Record<string, unknown> : {});
@@ -294,7 +313,7 @@ export function toolOutcome(name: string, args: unknown, choices: ReadChoices = 
     case 'shortcut': { const s = typeof v.shortcut === 'string' && (choices.shortcuts ?? []).includes(v.shortcut) ? v.shortcut : null; return s ? { reading: { kind: 'shortcut', name: s }, why: null } : no(fieldWhy(v, 'shortcut', choices.shortcuts ?? [])); }
     case 'add': { const w = oneOf(v.what, ADD_WHAT), f = { title: text(v.title, 200) || null, day: text(v.day, 60) || null, time: text(v.time, 30) || null }, fields = f.title || f.day || f.time ? { fields: f } : {};
       return w === 'event' ? { reading: { kind: 'calendar_event', ...fields }, why: null } : w === 'reminder' ? { reading: { kind: 'reminder', ...fields }, why: null } : no(fieldWhy(v, 'what', ADD_WHAT)); }
-    case 'in_app': return { reading: { kind: 'in_app', act: oneOf(v.act, IN_APP_ACTS) ?? 'type' }, why: null };
+    case 'in_app': return { reading: { kind: 'in_app', act: oneOf(v.act, IN_APP_ACTS) ?? 'type', app: cleanAppName(v.app) }, why: null };
     default: return no('not one of the tools');
   }
 }
@@ -434,6 +453,18 @@ export function groundCheck(cmd: MacCommand, said: string, facts: CommandFacts =
     default: return null;   // time_left, add_event, add_reminder: nothing he named (the drafts read his own words)
   }
 }
+/** v6.8.8.9 s9 (0.3): the app an in_app reading names, kept only when it passes the check open_app's name passes (groundCheck:
+ *  his words, a run of them, or one word of an app LocAI Senses finds); null when he named none or it is not his. */
+export async function inAppNamed(app: string | null | undefined, said: string, choices: ReadChoices = {}): Promise<string | null> {
+  if (!app) return null;
+  const found = choices.appFound ? await Promise.resolve().then(() => choices.appFound!(app)).catch(() => null) : null;
+  return groundCheck({ kind: 'open_app', name: app }, said, { apps: new Map([[app, found]]) }, choices) === null ? app : null;
+}
+/** v6.8.8.9 s9 (0.3): the app of a read's in_app, for the deep seat beside `actExpected`; null when none was named. Pure. */
+export const inAppOf = (readings: readonly CommandReading[] | null | undefined): string | null => {
+  for (const r of readings ?? []) if (r.kind === 'in_app' && r.app) return r.app;
+  return null;
+};
 /* v6.8.8.8 s10Z (F5b, Ty 12-12: "we continue to tune it"). Session 9's unit check refuses "a two hour timer" read as 120
    minutes, the cost its own comment names; the held set showed one right command refused by it (h-c03). The rule added,
    with its guard: when the reader's unit is not a word he said, exactly one of the timer tool's units is (TIMER_UNITS,
@@ -841,7 +872,8 @@ export async function readCommand(said: string, o: ReadOptions): Promise<Command
       /* s10 (A1): a read that names acting inside an app, with anything else or alone, does nothing on this Mac: the whole
          turn goes to the deep brain with its hands, in his order, with nothing said of what was read (it is not a fault). */
       if (kept.some(c => c.name === 'in_app')) {
-        const named = kept.map(c => ({ named: c.name, reading: toolOutcome(c.name, c.arguments ?? {}, choices).reading, why: null, command: null, commandWhy: c.name === 'in_app' ? 'acting inside an app is the deep brain\'s' : 'left with acting inside an app' }));
+        const named = await Promise.all(kept.map(async c => { const reading = toolOutcome(c.name, c.arguments ?? {}, choices).reading;
+          return { named: c.name, reading: (reading?.kind === 'in_app' ? { ...reading, app: await inAppNamed(reading.app, said, choices) } : reading) as CommandReading | null, why: null, command: null, commandWhy: c.name === 'in_app' ? 'acting inside an app is the deep brain\'s' : 'left with acting inside an app' }; }));
         return { readings: named.map(n => n.reading).filter((x): x is CommandReading => !!x), commands: [], first: kept[0]!.name, then: kept[1]?.name ?? 'none', firstMs, ms: Math.round(now() - t0), tried: null, ...warm, trace: { ...trace, named, why: 'in an app: the deep brain acts in his apps' } };
       }
       return { ...(await settle(said, kept.slice(0, 2), r.order ?? null, firstMs, t0, now, trace, choices)), ...warm };
