@@ -206,8 +206,9 @@ try {
     assert.doesNotMatch(conversationLabel({ mode: 'qwen-apple' }), /Qwen|Apple Intelligence/);
     assert.equal(conversationLabel({ mode: 'qwen-apple', brains: ['Private cloud'] }), 'Private cloud');
     assert.equal(conversationLabel({ mode: 'qwen-apple', brains: ['Apple on device', 'Qwen'] }), 'Apple on device and Qwen');
-    assert.equal(conversationHue({ brains: ['Private cloud'] }), 'pcc'); assert.equal(conversationHue({ brains: ['Apple on device'] }), 'apple');
-    assert.equal(conversationHue({ brains: ['Qwen'] }), 'qwen'); assert.equal(conversationHue({}), 'unknown');
+    // v6.8.8.9 s9 (B2), rule 19: each dot wears its brain's own tint from the one list (brainHue): the private cloud and Apple on this Mac share Apple's.
+    assert.equal(conversationHue({ brains: ['Private cloud'] }), 'tint-apple'); assert.equal(conversationHue({ brains: ['Apple on device'] }), 'tint-apple');
+    assert.equal(conversationHue({ brains: ['Qwen'] }), 'tint-qwen'); assert.equal(conversationHue({}), 'unknown');
   });
 
   await provesAsync({ claim: undefined as never, id: 'v6883.c.keep_cards_change_retention_through_the_stores', evidence: ['mounted-ui', 'production-behavior'], sourceRef: 'TaiKeepSettings → transcriptStore.setTaiHistoryPreferences · activity/client.activitySetRetention' }, async () => {

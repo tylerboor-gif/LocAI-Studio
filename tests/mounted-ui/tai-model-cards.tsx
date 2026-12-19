@@ -155,8 +155,12 @@ provesStatic({ claim: ['v6852.model_cards'], id: 'v6852.c1.provider_accents_are_
   // v6.8.8.3 G2b: the brain cards are back to their pre-.3 look, so the card's own mark is in 70-v6852-tai-models.css (the file
   // above) and no other stylesheet reads it for a card: two readers.
   // v6.8.8.9 s6 (0b.4): and the replay's "This run" line (78-ui-blocks.css), which wears the brain's tint from the same table.
-  assert.ok(readers.length === 3 && /^78-ui-blocks\.css: \.sk-replay-this-run$/.test(readers[0]!) && /^91-v688-d2\.css: .*\.ui-toggle\.is-on \.ui-toggle-track$/.test(readers[1]!) && readers[2] === '91-v688-d2.css: .tai-contextual-settings .ui-segmented.is-fill .ui-segment.is-selected',
-    `outside the cards only the switch track and the rail's working-mode choice read it: ${readers.join(' | ')}`);
+  // v6.8.8.9 s9, rule 19: one reader more, on purpose: the Check-up's brain pick wears its own brain's tint from the same table by its own
+  // `data-provider` (79-insights.css, Gate B1). The Controls bar does not wear the seated brain's tint.
+  assert.ok(readers.length === 4 && /^78-ui-blocks\.css: \.sk-replay-this-run$/.test(readers[0]!) && readers[1] === '79-insights.css: .ins-brain-pick[data-provider]:not(.on)'
+    && /^91-v688-d2\.css: .*\.ui-toggle\.is-on \.ui-toggle-track$/.test(readers[2]!) && readers[3] === '91-v688-d2.css: .tai-contextual-settings .ui-segmented.is-fill .ui-segment.is-selected'
+,
+    `outside the cards only the switch track, the rail's working-mode choice, the replay's run line and the Check-up's brain pick read it: ${readers.join(' | ')}`);
   assert.doesNotMatch(css, /tai-horizon|surface-field|tai-dock|tl-composer|taui-stage/, 'never TAI, horizon, backdrop, orb or composer');
 });
 

@@ -8,6 +8,7 @@
 // turn's `expect`. A record's text is read here and never leaves: the screen shows it to Ty on his Mac, the probe posts
 // numbers only. The has/hasNot strings are test data about a reply to a made-up sentence, never a way to read Ty.
 import { doneOnRoute, NOTHING_DONE_WORDS, UNCONFIRMED_WORDS } from '../../tai-native/turn-done.mjs';
+import localModels from '../../local-models.json' with { type: 'json' };   // v6.8.8.9 s9 (B3): the local model's name, from its profile
 
 /** What each expectation's miss says on the screen and in the export. */
 export const MISS_WORDS = Object.freeze({
@@ -303,15 +304,28 @@ export function replayVerdict(m, run) {
 /* v6.8.8.7 s5 (F11). Cause (Ty's 12-08 exports): the answeredBy column was the route's internal value, which reads "qwen"
    for every deep-seat turn (the private cloud's, the paid model's). Now the column says who answered, in plain words. */
 const DEEP_WORDS = Object.freeze({ pcc: 'the private cloud', qwen: 'Qwen on this Mac', apple: 'Apple on this Mac', 'cloud-pro': 'Cloud Pro' });
-/** Who answered a turn, in plain words: Apple on this Mac, the private cloud, the paid model's name, Qwen on this Mac (only
- *  when Qwen did), Cloud Pro, or LocAI's own line. From the record's answeredBy and its route's deep brain. Pure. */
+/* v6.8.8.9 s9 (B3) [Ty, 12-18]: labels follow who answered. `answeredBy: "qwen"` is the local seat, and the seat holds Gemma
+   too: a Gemma row read "Qwen on this Mac". The local model is named from the record's `localModel` (or its route's) through
+   its profile (scripts/local-models.json, `name || label`); a record with no key is Qwen's (only Qwen existed:
+   src/utils/tai/localModels.ts localKeyOfRecord, the legacy rule). */
+const LOCAL_KEY = /^[a-z0-9][a-z0-9._-]{0,40}$/, LEGACY_LOCAL_VALUE = 'qwen';
+/** The local model that answered a record, in plain words ("Gemma on this Mac"). Pure. */
+export function localWords(r) {
+  const key = [r?.localModel, r?.route?.localModel].find((k) => typeof k === 'string' && LOCAL_KEY.test(k));
+  if (!key || key === LEGACY_LOCAL_VALUE) return DEEP_WORDS.qwen;
+  const p = (localModels.profiles ?? []).find((x) => x.key === key || x.id === key);
+  return `${p ? p.name || p.label : key} on this Mac`;
+}
+/** Who answered a turn, in plain words: Apple on this Mac, the private cloud, the paid model's name, the local model on this
+ *  Mac by its name (Qwen only when Qwen did), Cloud Pro, or LocAI's own line. From the record's answeredBy, its route's deep
+ *  brain and its local model. Pure. */
 export function whoAnswered(r) {
-  const route = r?.route ?? {}, by = r?.answeredBy ?? route.answeredBy ?? '';
-  const deep = route.deepBrain === 'paid' ? (typeof route.paidModel === 'string' && route.paidModel ? route.paidModel : 'the paid model') : DEEP_WORDS[route.deepBrain] ?? null;
+  const route = r?.route ?? {}, by = r?.answeredBy ?? route.answeredBy ?? '', local = localWords(r);
+  const deep = route.deepBrain === 'paid' ? (typeof route.paidModel === 'string' && route.paidModel ? route.paidModel : 'the paid model') : route.deepBrain === 'qwen' ? local : DEEP_WORDS[route.deepBrain] ?? null;
   switch (by) {
     case 'apple': return 'Apple on this Mac';
-    case 'qwen': return deep ?? 'Qwen on this Mac';
-    case 'apple-then-qwen': return `Apple on this Mac, then ${deep ?? 'Qwen on this Mac'}`;
+    case 'qwen': return deep ?? local;
+    case 'apple-then-qwen': return `Apple on this Mac, then ${deep ?? local}`;
     case 'cloud': return 'the cloud';
     case 'none': return route.request === 'hold' ? (deep ? `${deep}, holding` : 'Apple on this Mac, holding') : deep && route.deepTool?.ran ? `${deep}, then LocAI's own line` : "LocAI's own line";
     default: return deep ?? '';

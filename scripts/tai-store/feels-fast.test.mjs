@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createTelemetryStore, worstTenth } from './telemetry.mjs';
+import { createTelemetryStore, worstTenth, brainIdOf } from './telemetry.mjs';
 
 const T = Date.UTC(2026, 10, 15, 15, 0, 0), DAY = 86_400_000;
 const store = () => createTelemetryStore({ dir: mkdtempSync(join(tmpdir(), 'locai-feels-')), now: () => T });
@@ -95,6 +95,29 @@ test('v6.8.8.4 B7: the turns CSV carries the routing model\'s own time and the f
   const by = Object.fromEntries(rows.map((r) => [r.split(',')[0], (n) => r.split(',')[cols.indexOf(n)]]));
   assert.deepEqual([by.f1('route.routeMs'), by.f1('route.decideMs'), by.f1('route.factsMs')], ['90', '61', '47']);
   assert.deepEqual([by.f0('route.decideMs'), by.f0('route.factsMs')], ['', ''], 'a record from before has no time here: empty, never 0');
+});
+
+// v6.8.8.9 s9 (B3): `answeredBy` stays the stored value; `whoAnswered` beside it names the brain (brainList.ts brainOfRecord's id).
+test('v6.8.8.9 s9 B3: the turns CSV says who answered beside answeredBy: Gemma, the private cloud and the paid model are never Qwen', () => {
+  const tel = store(), at = T - 2000;
+  tel.putTurns([
+    { ...turn('g1', at, 'qwen', { sound: 2000 }), localModel: 'gemma4-e4b', route: { deepBrain: 'qwen' } },
+    { ...turn('p1', at - 1, 'qwen', { sound: 2000 }), route: { deepBrain: 'pcc' } },
+    { ...turn('c1', at - 2, 'qwen', { sound: 2000 }), route: { deepBrain: 'paid', paidModel: 'made-up-model-1' } },
+    { ...turn('q0', at - 3, 'qwen', { sound: 2000, qwen: { ttftMs: 400 } }), route: null },
+    { ...turn('a1', at - 4, 'apple', { sound: 2000 }) },
+    { ...turn('n1', at - 5, 'none', { sound: 2000 }) },
+    { ...turn('x1', at - 6, 'none', { sound: 2000 }), mode: 'xai-realtime' },
+  ]);
+  const [head, ...rows] = tel.exportData('turns', 'csv').trim().split('\n'), cols = head.split(',');
+  assert.equal(cols[cols.indexOf('answeredBy') + 1], 'whoAnswered', 'beside answeredBy');
+  const by = Object.fromEntries(rows.map((r) => [r.split(',')[0], (n) => r.split(',')[cols.indexOf(n)]]));
+  assert.deepEqual(['g1', 'p1', 'c1', 'q0', 'a1', 'n1', 'x1'].map((id) => by[id]('whoAnswered')), ['local:gemma4-e4b', 'pcc', 'paid:made-up-model-1', 'local:qwen3.5-4b', 'apple', '', 'grok-realtime']);
+  assert.equal(by.g1('answeredBy'), 'qwen', 'answeredBy is kept as it is');
+  assert.equal(brainIdOf({ answeredBy: 'qwen', route: { deepBrain: 'cloud-pro' } }), 'cloud-pro');
+  assert.equal(brainIdOf({ answeredBy: 'qwen', route: { deepBrain: 'paid' } }), 'paid', 'a paid turn with no model');
+  assert.equal(brainIdOf({ answeredBy: 'qwen', mode: 'gemini-live-paid' }), 'gemini-live');
+  assert.equal(brainIdOf({}), null);
 });
 
 test('the check-up export has one line per question with its score and time, and only check-up runs', () => {

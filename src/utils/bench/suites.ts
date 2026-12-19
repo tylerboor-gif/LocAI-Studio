@@ -780,6 +780,10 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6889-s9-gate-s-controls-ui.tsx',
   // v6.8.8.9 s9 Gate C mounted: the composer has neither Start an errand nor Check Readiness and an errand still starts from his sentence (start_errand); readiness is one This Mac card the rail points at; an attached file's line with Remove in the place of "Ask TIA something"; "Mic off · Loading Gemma 4 E4B"; Today shows today only and What she changed is beside the sleep pane; the sleep pane folds each earlier day into one line, his pass stays listed; wide rows; the Activity card beside its rows; the scan look on a window read
   'tests/mounted-ui/v6889-s9-gate-c-ui.tsx',
+  // v6.8.8.9 s9 Gate B follow-ups mounted: Today's "Who answered today" lists every brain (a brain with nothing today by name alone); Activity › Conversations' brain chips filter by who answered and each dot wears its brain's own tint (Gemma never Qwen's purple, a paid brain its provider's)
+  'tests/mounted-ui/v6889-s9-gate-b2-ui.tsx',
+  // v6.8.8.9 s9 Gate S (S9) at the seam: model_advice is in the local seat's tools and the request body only while his switch is on; runDeepTool says the Governor's line or has the seat answer told its note; no call, nothing runs
+  'tests/live-session/v6889-s9-gate-s9-seam.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

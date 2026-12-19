@@ -3,7 +3,7 @@
 // modelText cuts LocAI's closing line. Made-up records only; no clock, no Mac, no model. $0.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { whoAnswered, judgeTurn, replayCsv, judgeReplay, modelText, MISS_WORDS, EXPECT_ORDER, CSV_COLUMNS, COMMAND_ACTS } from './probes/replay-lib.mjs';
+import { whoAnswered, localWords, judgeTurn, replayCsv, judgeReplay, modelText, MISS_WORDS, EXPECT_ORDER, CSV_COLUMNS, COMMAND_ACTS } from './probes/replay-lib.mjs';
 
 const T0 = 5_000_000;
 const rec = (text, o = {}) => ({ at: T0 + 10, text: { prompt: text, response: o.response ?? 'Sure thing.' }, route: o.route ?? {}, stages: o.stages ?? { firstAudioOut: 1 }, ...(o.rest ?? {}) });
@@ -26,16 +26,33 @@ test('whoAnswered: the private cloud, the paid model by name, real Qwen, Apple, 
   for (const deepBrain of ['pcc', 'paid', 'cloud-pro']) assert.doesNotMatch(whoAnswered({ answeredBy: 'qwen', route: { deepBrain, paidModel: 'Some Model' } }), /qwen/i);
 });
 
+// v6.8.8.9 s9 (B3), rule 19: "Qwen on this Mac" was every local-seat row's label, Gemma's too. The local model is named from the
+// record's key through its profile (scripts/local-models.json); a record with no key keeps Qwen's (the legacy rule).
+test('whoAnswered: a Gemma row names Gemma, never Qwen; a record with no key is Qwen\'s', () => {
+  assert.equal(whoAnswered({ answeredBy: 'qwen', localModel: 'gemma4-e4b', route: { deepBrain: 'qwen' } }), 'Gemma on this Mac');
+  assert.equal(whoAnswered({ answeredBy: 'qwen', localModel: 'gemma4-e4b', route: {} }), 'Gemma on this Mac', 'the seat with no deep brain recorded');
+  assert.equal(whoAnswered({ answeredBy: 'qwen', route: { deepBrain: 'qwen', localModel: 'gemma4-e4b' } }), 'Gemma on this Mac', 'the key on the route');
+  assert.equal(whoAnswered({ answeredBy: 'apple-then-qwen', localModel: 'gemma4-e4b', route: { deepBrain: 'qwen' } }), 'Apple on this Mac, then Gemma on this Mac');
+  assert.equal(whoAnswered({ answeredBy: 'none', localModel: 'gemma4-e4b', route: { request: 'hold', deepBrain: 'qwen' } }), 'Gemma on this Mac, holding');
+  for (const r of [{ answeredBy: 'qwen', localModel: 'gemma4-e4b', route: { deepBrain: 'qwen' } }, { answeredBy: 'qwen', localModel: 'gemma4-e4b', route: {} }]) assert.doesNotMatch(whoAnswered(r), /qwen/i);
+  assert.equal(whoAnswered({ answeredBy: 'qwen', localModel: 'qwen3.5-4b', route: { deepBrain: 'qwen' } }), 'Qwen on this Mac');
+  assert.equal(localWords({}), 'Qwen on this Mac', 'no key: Qwen\'s'); assert.equal(localWords({ localModel: 'qwen' }), 'Qwen on this Mac', 'the legacy value');
+  assert.equal(localWords({ localModel: 'made-up-9b' }), 'made-up-9b on this Mac', 'a key with no profile is named by its key, never as Qwen');
+  assert.equal(whoAnswered({ answeredBy: 'qwen', localModel: 'gemma4-e4b', route: { deepBrain: 'pcc' } }), 'the private cloud', 'the deep seat\'s brain wins over a stray key');
+});
+
 test('replayCsv: the answeredBy column holds the plain words, never "qwen" for a private-cloud or paid turn', () => {
-  const t2 = ['p1', 'p2', 'q1'].map((id, i) => ({ id, conversation: 'a', act: 'answer', text: `Made-up sentence number ${i}`, expect: {} }));
+  const t2 = ['p1', 'p2', 'q1', 'g1'].map((id, i) => ({ id, conversation: 'a', act: 'answer', text: `Made-up sentence number ${i}`, expect: {} }));
   const records = [
     { ...rec('Made-up sentence number 0', { route: { answeredBy: 'qwen', deepBrain: 'pcc' } }), answeredBy: 'qwen', at: T0 + 1 },
     { ...rec('Made-up sentence number 1', { route: { answeredBy: 'qwen', deepBrain: 'paid', paidModel: 'Claude Sonnet 5.5' } }), answeredBy: 'qwen', at: T0 + 2 },
     { ...rec('Made-up sentence number 2', { route: { answeredBy: 'qwen', deepBrain: 'qwen' } }), answeredBy: 'qwen', at: T0 + 3 },
+    { ...rec('Made-up sentence number 3', { route: { answeredBy: 'qwen', deepBrain: 'qwen' } }), answeredBy: 'qwen', localModel: 'gemma4-e4b', at: T0 + 4 },
   ];
   const csv = replayCsv(judgeReplay(records, t2, { since: T0 }), records, t2, { since: T0 }).trimEnd().split('\n');
   const col = CSV_COLUMNS.indexOf('answeredBy'), cells = (l) => l.split(',');
   assert.equal(cells(csv[1])[col], 'the private cloud'); assert.equal(cells(csv[2])[col], 'Claude Sonnet 5.5'); assert.equal(cells(csv[3])[col], 'Qwen on this Mac');
+  assert.equal(cells(csv[4])[col], 'Gemma on this Mac', 's9 (B3): a Gemma row names Gemma');
   assert.equal(CSV_COLUMNS.at(-1), 'this run', 'v6.8.8.8 s1 (B4): the run line is the last column'); assert.equal(CSV_COLUMNS.at(-2), 'noKeep', 'the newest check is the last of the checks (v6.8.8.8 s3 A4: noKeep follows noFalseCorrection)'); assert.equal(CSV_COLUMNS.length, 14 + EXPECT_ORDER.length);
   assert.equal(cells(csv[0]).length, CSV_COLUMNS.length);
 });

@@ -83,6 +83,24 @@ export function localKeyOf(rec) {
   const db = rec?.route?.deepBrain;
   return local && (db == null || db === 'qwen') && rec?.mode !== 'apple-intelligence' && rec?.qwen ? LEGACY_LOCAL_KEY : null;
 }
+/** v6.8.8.9 s9 (B3) [Ty, 12-18: labels follow who answered]: who answered a turn record, as the one list's brain id, built as
+ *  src/utils/tai/brains/brainList.ts brainOfRecord builds it: the realtime voices by mode, Apple, the paid model
+ *  (`paid:<model>`), the private cloud, Cloud Pro, the local model (`local:<key>`); null when no brain answered. The turns
+ *  CSV's `whoAnswered` column; `answeredBy` stays the stored value (it reads "qwen" for every deep-seat turn). Pure. */
+export function brainIdOf(rec) {
+  const mode = String(rec?.mode ?? '');
+  if (mode === 'xai-realtime') return 'grok-realtime';
+  if (mode === 'gemini-live-free' || mode === 'gemini-live-paid') return 'gemini-live';
+  const by = rec?.answeredBy, route = rec?.route ?? null, deep = route?.deepBrain;
+  if (by === 'none' || by == null) return null;
+  if (by === 'apple') return 'apple';
+  if (deep === 'paid') { const m = route?.paidModel ?? route?.paidSpend?.model; return typeof m === 'string' && m ? `paid:${m}` : 'paid'; }
+  if (deep === 'pcc') return 'pcc';
+  if (deep === 'cloud-pro') return 'cloud-pro';
+  const local = localKeyOf(rec);
+  if (local) return `local:${local}`;
+  return by === 'pcc' ? 'pcc' : null;
+}
 const NOT_A_WAIT_BEFORE = new Set(['routing-decision', 'web-follow-up', 'end-of-speech-delay']);
 /** v6.8.7.4 D0: why a reply was not heard (src/utils/tai/telemetry/types.ts UnheardReason; Gate 1 adds
  *  `replaced-before-sound` and `late-revision`). The words and the headline rule live in turn-measures.mjs. */
@@ -457,7 +475,8 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     if (kind === 'decisions' || kind === 'all') setSetting('clearedAt:decisions', at);
     return { cleared: kind, clearedAt: at };
   }
-  const CSV_COLS = ['turnId', 'sessionId', 'mode', 'at', 'answeredBy', 'route.tier', 'route.intent', 'route.routeMs', 'route.decideMs', 'route.factsMs', 'apple.ttftMs', 'apple.totalMs', 'qwen.ttftMs', 'qwen.tokensPerSecond', 'outcome.reaskedWithin30s', 'outcome.cancelledByBargeIn', 'fingerprintId',
+  // v6.8.8.9 s9 (B3): `whoAnswered` (brainIdOf) beside the stored `answeredBy`, so a Gemma or private-cloud row never reads as Qwen's.
+  const CSV_COLS = ['turnId', 'sessionId', 'mode', 'at', 'answeredBy', 'whoAnswered', 'route.tier', 'route.intent', 'route.routeMs', 'route.decideMs', 'route.factsMs', 'apple.ttftMs', 'apple.totalMs', 'qwen.ttftMs', 'qwen.tokensPerSecond', 'outcome.reaskedWithin30s', 'outcome.cancelledByBargeIn', 'fingerprintId',
     // v6.8.7.4 D0: the stage times, the named waits and why a reply was not heard.
     'outcome.delivery', 'outcome.unheardReason', 'stages.speechEnd', 'stages.transcriptFinal', 'stages.routeStart', 'stages.routeEnd', 'stages.ackOut', 'stages.pictureCaptured', 'stages.brainRequestStart',
     'stages.brainFirstToken', 'stages.voiceRequest', 'stages.firstAudioOut', 'stages.turnEnd', 'qwen.promptTokens', 'qwen.cachedPromptTokens', 'qwen.promptReadMs', 'waits'];
@@ -508,7 +527,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     const rows = kind === 'bench' ? bench({ limit: 500 }) : turns({ limit: 1000 });
     if (format === 'csv') {
       if (kind === 'bench') return ['id,kind,suiteId,suiteHash,at,fingerprintId', ...rows.map((r) => [r.id, r.kind, r.suiteId, r.suiteHash, r.at, r.fingerprintId].map(csvCell).join(','))].join('\n') + '\n';
-      return [CSV_COLS.join(','), ...rows.map((r) => CSV_COLS.map((c) => csvCell(pick(r, c))).join(','))].join('\n') + '\n';
+      return [CSV_COLS.join(','), ...rows.map((r) => CSV_COLS.map((c) => csvCell(c === 'whoAnswered' ? brainIdOf(r) : pick(r, c))).join(','))].join('\n') + '\n';
     }
     return { schema: 'locai-tai-telemetry-export/1', kind, exportedAt: new Date(now()).toISOString(), fingerprints: fingerprints(), rows };
   }

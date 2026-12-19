@@ -163,7 +163,7 @@ try {
     await act(async () => root.render(<TaiTranscriptHistory session={newTaiSession({ sessionId: 'now', mode: 'text', at })} flush={async () => {}} />)); await settle(150);
     assert.equal(CONVERSATIONS_SHOWN, 5); assert.equal(qa('[data-tai-history-row]').length, 5, 'the page shows five');
     assert.deepEqual(qa('.tai-history-actions', q('[data-tai-history-row]')!).map(a => qa('button', a).map(b => b.textContent)), [['Open', 'Export', 'Delete']], 'one row of three labelled pills');
-    assert.equal(q('[data-tai-history-row] .ui-dot')!.dataset.hue, 'apple', 'the dot is the colour of the brain that answered');
+    assert.equal(q('[data-tai-history-row] .ui-dot')!.dataset.hue, 'tint-apple', 'the dot is the colour of the brain that answered (v6.8.8.9 s9 B2, rule 19: its own tint from the one list)');
     await click(q('[data-tai-history-show-all]'));
     const pop = q('[data-tai-history-popover]')!; assert.ok(pop, 'Show all opens a popover');
     assert.equal(qa('[data-tai-history-row]', pop).length, 9, 'every conversation, in the same rows');

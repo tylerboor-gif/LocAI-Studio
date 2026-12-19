@@ -9,4 +9,4 @@
 .tai-controls-params { margin: 0; padding: 0; list-style: none; }
 .tai-controls-params .ui-list-row { grid-template-columns: minmax(0, 1fr); }
 .tai-controls-bar { display: block; height: 6px; border-radius: 999px; background: var(--ui-glass-border); overflow: hidden; }
-.tai-controls-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--card-accent, var(--accent)); }
+.tai-controls-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--accent);   /* v6.8.8.9 s9: not the seated brain's tint (tai-model-cards: nothing else of TIA is tinted) */ }

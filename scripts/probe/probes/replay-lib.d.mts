@@ -12,6 +12,8 @@ export const MISS_WORDS: Readonly<Record<string, string>>;
 export const EXPECT_ORDER: readonly string[];
 export const ACTS: readonly ReplayAct[];
 export const COMMAND_ACTS: readonly ReplayAct[];
+/** v6.8.8.9 s9 (B3): the local model that answered a record, in plain words ("Gemma on this Mac"; no key: Qwen's). */
+export function localWords(r: ReplayRecord): string;
 export function whoAnswered(r: ReplayRecord): string;
 export const REPLAY_SUITE: string;
 export const CSV_COLUMNS: readonly string[];

@@ -12,11 +12,28 @@ import {TRANSPORT_LABEL} from '../utils/tai/host';
 import {isLocalName} from '../utils/tai/brains/deepBrainNames';
 import {TaiVisionInspect} from './TaiVisionEvidence';
 import {SourcePills} from './tai/TaiConversation';
+import {brainList,localBrainId,paidBrainId,APPLE_ID,PCC_ID,CLOUD_PRO_ID,GROK_ID,GEMINI_LIVE_ID} from '../utils/tai/brains/brainList';
+import {paidModels,paidChoice} from '../utils/tai/brains/paidChoice';
+import {LOCAL_MODEL_PROFILES,nameOf} from '../utils/tai/localModels';
+import {BrainChips,brainHue,ALL_BRAINS} from './insights/BrainRows';
 /** The label under a conversation's title: who answered (from its turns' records). v6.8.8.3 corrective G2: a hybrid
  *  conversation with no reply on record says "TIA", never the mode's "Qwen + Apple Intelligence". */
 export const conversationLabel=(e:{brains?:string[];mode:string})=>e.brains?.length?e.brains.join(' and '):e.mode==='qwen-apple'?'TIA':TRANSPORT_LABEL[e.mode as TaiSessionMode]??e.mode;
-/** The colour of a conversation's dot: the brain that answered most. */
-export const conversationHue=(e:{brains?:string[]})=>{const b=e.brains?.[0]??'';return b==='Private cloud'?'pcc':b==='Apple on device'?'apple':isLocalName(b)?'qwen':b?'cloud':'unknown';};
+/** v6.8.8.9 s9 (B1, B3): a conversation's brain name (conversationBrains.ts brainOfTurn, deepBrainNames.ts whoReadLabel) as
+ *  the one list's brain id (brains/brainList.ts); null for a name no brain of the list carries ("A cloud model"). Pure. */
+const FIXED_BRAIN_IDS:Readonly<Record<string,string>>={'Apple on device':APPLE_ID,'Apple on this Mac':APPLE_ID,'Private cloud':PCC_ID,'Cloud Pro':CLOUD_PRO_ID,'Grok Realtime':GROK_ID,'Gemini Live':GEMINI_LIVE_ID};
+export function brainIdOfName(name:string|null|undefined):string|null{
+  if(!name)return null;
+  const read=/^(.+) read it; LocAI did it$/.exec(name);if(read)return brainIdOfName(read[1]);
+  if(FIXED_BRAIN_IDS[name])return FIXED_BRAIN_IDS[name]!;
+  const local=LOCAL_MODEL_PROFILES.find(p=>nameOf(p)===name||p.label===name);if(local)return localBrainId(local.key);
+  const paid=paidModels().find(m=>m.id===name||m.label===name);return paid?paidBrainId(paid.id):null;
+}
+/** The colour of a conversation's dot: the brain that answered most, in its own tint from the one list (v6.8.8.9 s9 B2:
+ *  Gemma was Qwen's purple and every paid brain amber); a name no brain of the list carries keeps the plain cloud hue. */
+export const conversationHue=(e:{brains?:string[]})=>{const b=e.brains?.[0]??'';if(!b)return 'unknown';const id=brainIdOfName(b),entry=id?brainList({counts:{[id]:1}}).find(x=>x.id===id):null;return entry?brainHue(entry):isLocalName(b)?'qwen':'cloud';};
+/** Conversations per brain id (a conversation counts once for each brain that answered in it). Pure. */
+export const conversationCounts=(entries:ReadonlyArray<{brains?:string[]}>)=>{const out:Record<string,number>={};for(const e of entries)for(const id of new Set((e.brains??[]).map(brainIdOfName).filter((x):x is string=>!!x)))out[id]=(out[id]??0)+1;return out;};
 /** Conversations on the page at once; the rest open in the "Show all" popover (the page itself never grows). */
 export const CONVERSATIONS_SHOWN=5;
 type Entry=TaiHistoryIndex['entries'][number];
@@ -30,6 +47,7 @@ export function TaiTranscriptHistory({session,flush,current}:{session:TaiSession
   const v=useSyncExternalStore(subscribeTaiHistory,transcriptStoreVersion);
   const [index,setIndex]=useState<TaiHistoryIndex|null>(null),[record,setRecord]=useState<TaiTranscriptRecord|null>(null),[error,setError]=useState(''),[reviewOpen,setReviewOpen]=useState(false);
   const [query,setQuery]=useState(''),[deleting,setDeleting]=useState<string|null>(null),[all,setAll]=useState(false);
+  const [pick,setPick]=useState<string>(ALL_BRAINS);   // v6.8.8.9 s9 (B1): the brain picked with the chips
   useEffect(()=>{let live=true;void taiHistoryIndex().then(i=>{if(live)setIndex(i);}).catch(e=>{if(live)setError(String(e));});return()=>{live=false;};},[v]);
   // Titles and gists: the episode the noticer wrote for a conversation names it (its subject; an older one, its summary's
   // first sentence) and says what it was (the summary's first sentence).
@@ -44,7 +62,10 @@ export function TaiTranscriptHistory({session,flush,current}:{session:TaiSession
   const target=record?.session??session;
   const exportChoice=<ExportButton label="Export conversation" formats={['json','markdown']} disabled={!target.turns.length} onExport={format=>exportRecord(format==='json'?'json':'md')} note="Retained text, delivery and diagnostics. No raw audio or captured images. Exporting never replays or reconnects."/>;
   const titleOf=(e:Entry)=>e.summaryTitle||e.title||'TIA conversation';
-  const entries=index?.entries??[];
+  const kept=index?.entries??[];
+  // v6.8.8.9 s9 (B1): every brain of the one list, with the conversations it answered in; picking one shows only those.
+  const brains=brainList({counts:conversationCounts(kept),paidChosen:paidChoice()?.model??null});
+  const entries=pick===ALL_BRAINS||!brains.some(b=>b.id===pick)?kept:kept.filter(e=>(e.brains??[]).some(n=>brainIdOfName(n)===pick));
   const words=query.trim().toLowerCase();
   const matching=entries.filter(e=>!words||`${titleOf(e)} ${e.title} ${e.summaryGist??''}`.toLowerCase().includes(words));
   const row=(e:Entry)=>{const title=titleOf(e);return <li key={e.id} className="tai-history-row" data-tai-history-row={e.id} data-titled={e.summaryTitle?'apple':'first-words'}>
@@ -59,10 +80,12 @@ export function TaiTranscriptHistory({session,flush,current}:{session:TaiSession
     </div>
   </li>;};
   return <Surface className="tai-history" aria-label="Conversations" data-tai-history>
-    <SurfaceHead title="Conversations" actions={<><span className="tai-chip is-passive" data-tai-history-count>{index?`${entries.length} kept`:'Loading…'}</span><Button variant="quiet" size="sm" onClick={()=>{setRecord(null);setReviewOpen(true);}} data-tai-history-current>Current</Button></>}/>
+    <SurfaceHead title="Conversations" actions={<><span className="tai-chip is-passive" data-tai-history-count>{index?`${kept.length} kept`:'Loading…'}</span><Button variant="quiet" size="sm" onClick={()=>{setRecord(null);setReviewOpen(true);}} data-tai-history-current>Current</Button></>}/>
+    {kept.length>0&&<BrainChips brains={brains} value={pick} onChange={setPick} label="Who answered" total={kept.length}/>}
     {error&&<p role="alert" className="ui-alert">{error}</p>}
     <ol className="tai-history-list" aria-label="Recent conversations">{entries.slice(0,CONVERSATIONS_SHOWN).map(row)}</ol>
-    {index&&!entries.length&&<p className="tai-fine">No conversation is kept yet.</p>}
+    {index&&!kept.length&&<p className="tai-fine">No conversation is kept yet.</p>}
+    {kept.length>0&&!entries.length&&<p className="tai-fine" data-tai-history-none-picked>No kept conversation was answered by this brain.</p>}
     {entries.length>CONVERSATIONS_SHOWN&&<Button variant="secondary" size="sm" className="tai-history-all" onClick={()=>setAll(true)} data-tai-history-show-all>Show all {entries.length}</Button>}
     {all&&<Popover title="All conversations" meta={`${entries.length} kept`} label="All conversations" onClose={()=>{setAll(false);setQuery('');}} data-tai-history-popover>
       <Field width="full" type="search" aria-label="Search all conversations" placeholder="Search all conversations" value={query} onChange={e=>setQuery(e.target.value)} data-tai-history-search/>

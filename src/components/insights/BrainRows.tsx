@@ -22,8 +22,8 @@ export function brainsOfRecords(records: ReadonlyArray<Parameters<typeof countBy
 export const pickHas = (pick: string, id: string | null) => pick === ALL_BRAINS || pick === id;
 
 /** One row of chips: All, then each brain with its turns (none shown for a brain with nothing in the period). */
-export function BrainChips({ brains, value, onChange, label = 'Brain' }: { brains: readonly BrainEntry[]; value: string; onChange: (id: string) => void; label?: string }) {
-  const chips = [{ id: ALL_BRAINS, label: 'All', count: brains.reduce((n, b) => n + b.turns, 0) }, ...brains.map(b => ({ id: b.id, label: b.name, ...(b.hasNumbers ? { count: b.turns } : {}), hue: brainHue(b) }))];
+export function BrainChips({ brains, value, onChange, label = 'Brain', total }: { brains: readonly BrainEntry[]; value: string; onChange: (id: string) => void; label?: string; /** All's count when the rows are not turns (a conversation two brains answered counts once) */ total?: number }) {
+  const chips = [{ id: ALL_BRAINS, label: 'All', count: total ?? brains.reduce((n, b) => n + b.turns, 0) }, ...brains.map(b => ({ id: b.id, label: b.name, ...(b.hasNumbers ? { count: b.turns } : {}), hue: brainHue(b) }))];
   return <div className="ins-brain-chips" data-brain-chips={value}><ChipFilter label={label} chips={chips} value={brains.some(b => b.id === value) ? value : ALL_BRAINS} onChange={onChange} /></div>;
 }
 

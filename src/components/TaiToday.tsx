@@ -29,6 +29,8 @@ import { hubRowActions } from '../utils/tai/controls/seam';
 import { dismissJob, loadOpenJobs, taiJobs } from '../utils/tai/jobs/client';
 import type { JobQueue } from '../utils/tai/jobs/queue';
 import { previewReminder, proposeReminder } from '../utils/tai/senses/reminderCreate';
+import { telemetryTurns } from '../utils/tai/telemetry/client';
+import { BrainRows, brainsOfRecords } from './insights/BrainRows';   // v6.8.8.9 s9 (B1)
 
 export const BRIEF_STATUS_WORD: Readonly<Record<BriefSection['status'], string>> = { read: '', off: 'Off, so not included.', failed: 'Didn’t work this time.', empty: 'Nothing to show.' };
 export const PROPOSAL_ACTION_LABEL: Readonly<Record<FindingAction, string>> = {
@@ -50,11 +52,14 @@ export interface TaiTodayProps {
   queue?: JobQueue; proposalHost?: ActionHost;
   /** for tests: the clock (s9 C4: what is "today" is read from it, never from a test's own date) */
   now?: () => number;
+  /** for tests: the turn records (s9 B1: who answered today); the launcher's by default */
+  readTurns?: (limit?: number) => Promise<{ turns: TodayTurn[] }>;
 }
+type TodayTurn = Parameters<typeof brainsOfRecords>[0][number];
 /** v6.8.8.9 s9 (C4) [Ty, 12-11: "Today shows today"]: the start of the day `at` falls in (this Mac's clock). Pure. */
 export const startOfDay = (at: number) => new Date(new Date(at).setHours(0, 0, 0, 0)).getTime();
 
-export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost, now: clock = Date.now }: TaiTodayProps) {
+export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost, now: clock = Date.now, readTurns = telemetryTurns }: TaiTodayProps) {
   // v6.8.8.7 s4 (C4): running timers, read from the launcher when Today opens, ticking each second while any runs.
   useSyncExternalStore(subscribeCountdowns, countdownsRevision, countdownsRevision);
   const timers = timersNow(), [clockNow, setClockNow] = useState(() => clock());
@@ -80,6 +85,9 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost,
   useEffect(() => { void load(); }, [load, beat]);
   useEffect(() => { void standingStatePatch({ todaySeenAt: clock() }).catch(() => undefined); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void loadAnalyst(); if (queue === taiJobs) void loadOpenJobs(); }, [queue]);
+  // v6.8.8.9 s9 (B1): the turn records, read when Today opens and at each beat, for "Who answered today".
+  const [turns, setTurns] = useState<TodayTurn[]>([]);
+  useEffect(() => { let live = true; readTurns(1000).then(r => { if (live) setTurns(r.turns ?? []); }, () => undefined); return () => { live = false; }; }, [readTurns, beat]);
 
   const now = clock();
   /* s9 (C4) [Ty, 12-11]: Today shows today. What he last saw before today is not re-listed: "Since you last looked" and
@@ -160,6 +168,12 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost,
       <Stat data-tai-today-since label={seenToday ? `Since you last looked, ${clockWord(seenToday)}` : 'Since this morning'} value={`${sinceNow.changes} ${sinceNow.changes === 1 ? 'change' : 'changes'}`}
         tone={sinceNow.failed ? 'bad' : 'neutral'} hint={sinceNow.hint} />
     </StatStrip>
+    {/* v6.8.8.9 s9 (B1) [Ty, 12-18: "sensibly"]: every brain he uses, the way three were shown; one with nothing today shows
+        its name with no numbers. "Today" is from Today's own clock. */}
+    <Surface aria-labelledby="tai-today-brains-h" data-tai-today-brains>
+      <SurfaceHead id="tai-today-brains-h" title="Who answered today" />
+      <BrainRows brains={brainsOfRecords(turns, { since: dayStart })} label="Who answered today" empty="Nothing today." />
+    </Surface>
 
     {briefShown && <Surface aria-labelledby="tai-today-brief-h" data-tai-today-brief>
       <SurfaceHead id="tai-today-brief-h" title="Today’s brief" help={brief ? 'Made from what you’ve allowed TIA to read.' : 'Built only when you ask, from what you’ve allowed TIA to read.'}
