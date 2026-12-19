@@ -152,8 +152,9 @@ try {
     await setMaster('files', true);
     assert.deepEqual(swOn('files').sort(), masterOf('files').switches.filter(s => s.byDefault).map(s => s.id).sort(), 'only the by-default ones');
     assert.equal(capabilitySwitchOn('scribe.start'), true, 'scribe.start is by default');
-    // (spending's by-default list is empty; its Hub switch is NOT tested here: see the report, capabilitySwitchOn reads a default-off ability as on)
+    // spending's by-default list is empty, and the Hub (an ability that starts off) reads off on fresh prefs
     assert.deepEqual(masterOf('spending').switches.filter(s => s.byDefault), []);
+    assert.equal(masterOf('spending').switches.find(s => s.id === 'cap:hub.escalate')!.on(), false, 'a default-off ability is on only when it is in the on list');
   });
 
   await provesAsync({ ...C, id: 'v6889.s9.contract.acts_on_her_own_turns_abilities_to_asks_first_and_back', sourceRef: 'capabilities/controls.ts own master' }, async () => {
@@ -186,12 +187,12 @@ try {
     assert.deepEqual(rememberedOf('zero-egress'), []);
   });
 
-  await provesAsync({ ...C, id: 'v6889.s9.contract.zero_egress_with_nothing_on_sets_and_clears_and_off_falls_back_to_the_by_default_switches', sourceRef: 'capabilities/controls.ts setMaster (inverted, none on)' }, async () => {
+  await provesAsync({ ...C, id: 'v6889.s9.contract.zero_egress_with_nothing_on_sets_and_clears_and_off_turns_nothing_back_on', sourceRef: 'capabilities/controls.ts setMaster (inverted, none on)' }, async () => {
     reset();
     saveCloudPrefs({ appleCloud: false, autoEscalate: false, macgptShare: false }); for (const id of ['web.search', 'retrieval.weather']) setCapabilitySwitch(id, false);
     await setMaster('zero-egress', true); assert.equal(loadCloudPrefs().zeroEgress, true);
     await setMaster('zero-egress', false); assert.equal(loadCloudPrefs().zeroEgress, false);
-    assert.equal(loadCloudPrefs().appleCloud, true, 'nothing was on, so nothing was remembered: off falls back to the by-default switches (Apple private cloud), as the file says');
+    assert.equal(loadCloudPrefs().appleCloud, false, 'nothing was on when Zero-egress went on, so turning it off turns nothing back on');
     assert.equal(loadCloudPrefs().autoEscalate, false); assert.equal(loadCloudPrefs().macgptShare, false);
   });
 

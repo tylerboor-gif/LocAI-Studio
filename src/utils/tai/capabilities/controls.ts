@@ -7,7 +7,7 @@
 // pattern inverted: on, it remembers which cloud switches were on and turns them off (and still overrides every cloud switch:
 // capabilities/dispatch.ts, cloudPrefs.ts cloudBlockedReason); off, it restores them. Lane S builds the screen on this and
 // does not change it.
-import { capabilitySwitchOn, setCapabilitySwitch, capabilityOnHerOwn, setCapabilityAsksFirst, letTaiDecide, setLetTaiDecide, subscribeShortcutPrefs, shortcutPrefsRevision } from '../shortcutPrefs';
+import { loadShortcutPrefs, capabilitySwitchOn, setCapabilitySwitch, capabilityOnHerOwn, setCapabilityAsksFirst, letTaiDecide, setLetTaiDecide, subscribeShortcutPrefs, shortcutPrefsRevision } from '../shortcutPrefs';
 import { taiPrefGet, taiPrefSet } from '../prefsStore';
 import { loadCloudPrefs, saveCloudPrefs, subscribeCloudPrefs, cloudPrefsRevision } from '../cloudPrefs';
 import { setZeroEgress, loadPaidSight, setPaidMaySee, subscribePaidSight, paidSightRevision } from '../brains/paidSight';
@@ -24,7 +24,8 @@ export type MasterId = 'zero-egress' | 'spending' | 'files' | 'outside' | 'own' 
 export interface ControlSwitch { id: string; label: string; on: () => boolean; set: (on: boolean, scopes?: readonly string[]) => void | Promise<void>; byDefault: boolean; ledger?: string }
 export interface ControlMaster { id: MasterId; title: string; says: string; changes: string; inverted?: boolean; switches: readonly ControlSwitch[] }
 
-const cap = (id: string, label: string, byDefault = true, ledger?: string): ControlSwitch => ({ id: `cap:${id}`, label, byDefault, ...(ledger ? { ledger } : {}), on: () => capabilitySwitchOn(id),
+// An ability that starts off (the Hub: `defaultOff`, capabilities/resolve.ts switchOf) is on only when its id is in the on list.
+const cap = (id: string, label: string, byDefault = true, ledger?: string): ControlSwitch => ({ id: `cap:${id}`, label, byDefault, ...(ledger ? { ledger } : {}), on: () => (byDefault ? capabilitySwitchOn(id) : (loadShortcutPrefs().capabilitiesOn ?? []).includes(id)),
   set: async (on, scopes) => {
     // as TaiCapabilitiesView.tsx setStanding: on arms the consent first, then the switch; off clears the switch, then disarms
     if (ledger && on) await nativeConsentArm(ledger, { standing: true, ...(scopes?.length ? { scopes: [...scopes] } : {}) });
@@ -93,7 +94,8 @@ export async function setMaster(id: MasterId, on: boolean): Promise<string[]> {
     for (const s of was) await turn(s, false);
   } else {
     if (m.inverted) { try { setZeroEgress(false); } catch { /* unchanged */ } }
-    const remembered = readRemembered()[id], back = remembered?.length ? remembered : m.switches.filter(s => s.byDefault).map(s => ({ id: s.id }));
+    // Zero-egress restores exactly what it turned off (nothing, if nothing was on); another master with nothing remembered turns on its defaults.
+    const remembered = readRemembered()[id], back = remembered && (m.inverted || remembered.length) ? remembered : m.switches.filter(s => s.byDefault).map(s => ({ id: s.id }));
     for (const r of back) { const s = m.switches.find(x => x.id === r.id); if (s && !s.on()) await turn(s, true, (r as { scopes?: string[] }).scopes); }
     const rest = readRemembered(); delete rest[id]; writeRemembered(rest);
   }
