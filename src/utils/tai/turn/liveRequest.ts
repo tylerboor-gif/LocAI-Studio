@@ -11,6 +11,7 @@ import { turnToolsFor, wordedTools, toolRuleFor, DOCUMENT_TOOL } from './tools';
 import { deepToolList, toolWordingNow } from '../router/intents';
 import type { ToolWording } from './tools';
 import type { TaiResponderContext } from '../responder';
+import { loadTaiBehavior } from '../behaviorPrefs';
 import type { TaiTurnV1, TaiTurnRoute } from '../sessionProtocol';
 import type { TurnDocument } from '../documents/inPlay';
 
@@ -57,7 +58,8 @@ export async function liveLocalRequest(a: LiveAsk): Promise<LiveRequest> {
   const responder = createQwenResponder({ transport: 'qwen-local', getSampling: () => ({ ...a.sampling, configId: 'live-request' }), ...(seat ? { seatTools: () => seat.tools, seatRule: () => seat.rule } : {}) });
   let request: { messages: readonly unknown[]; tools?: readonly unknown[] } | null = null;
   const history = liveHistory(a.history);
-  const context: TaiResponderContext = { history, currentTurnId: `live-u${history.length + 1}`, sessionId: 'live-request', signal: new AbortController().signal,
+  // the conversation style he has chosen, as the live adapters pass it (localTextAdapter.ts, appleSpeechAdapter.ts getBehavior)
+  const context: TaiResponderContext = { history, currentTurnId: `live-u${history.length + 1}`, sessionId: 'live-request', signal: new AbortController().signal, behaviorText: loadTaiBehavior().text,
     ...(seat ? { turnTools: { tools: seat.tools, rule: seat.rule, onCall: () => undefined } } : { turnTools: undefined }),
     ...(a.document ? { document: a.document } : {}), ...(a.didThis ? { didThis: a.didThis } : {}), ...(a.tried ? { tried: a.tried } : {}),
     ...(a.lastDid ? { capabilities: [{ id: 'last-did', sentence: `What LocAI last did on this Mac: ${a.lastDid}` }] } : {}),

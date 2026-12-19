@@ -85,7 +85,7 @@ test('recordsMetrics on made-up records: who started each pass, each student\'s 
 test('loadNumbers, framesOf, textKind and judge read the worker\'s own frames; SAY_CASES\' argument checks accept a right call and refuse a wrong one', () => {
   const st = { body: { health: { features: { prefixCache: { enabled: false, probeCachedTokens: 12, keptCheck: { boundaryTokens: 3500, cachedTokens: 0 } }, prefillAbort: { enabled: true }, tools: { enabled: true } } } } };
   const n = lib.loadNumbers('g1', st, { availableMb: 9000.4 }, { availableMb: 7000 });
-  assert.deepEqual(n, { g1Cache: 0, g1Prefill: 1, g1Tools: 1, g1Audio: -1, g1ProbeReused: 12, g1KeptBoundary: 3500, g1KeptCached: 0, g1MemBeforeMb: 9000, g1MemAfterMb: 7000 }, 'on 1, off 0, not reported -1');
+  assert.deepEqual(n, { g1Cache: 0, g1Features: 6, g1ProbeReused: 12, g1KeptBoundary: 3500, g1KeptCached: 0, g1MemBeforeMb: 9000, g1MemAfterMb: 7000 }, 'cache on 1, off 0, not reported -1; features as bits (prefill 2 + tools 4)');
   assert.deepEqual(shapeProblems('x', { metrics: n }), []);
   const text = [{ type: 'started' }, { type: 'context', pinnedStart: { shared: 3000, firstDiffAt: 3001 } }, { type: 'tool', name: 'remember', arguments: '{"note":"Peregrine"}' }, { type: 'text', text: 'Noted.' }, { type: 'metrics', cachedPromptTokens: 2900, outputTokens: 9 }, { type: 'completed', metrics: { firstVisibleTextMs: 410 } }, 'not json'].map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join('\n');
   const fr = lib.framesOf(text);

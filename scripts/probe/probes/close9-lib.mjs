@@ -152,7 +152,9 @@ const on = (f) => (f?.enabled === true ? 1 : f ? 0 : -1);
 /** One load's numbers (each feature, the probe's and the kept check's numbers, memory before and after). Pure. */
 export function loadNumbers(p, st, before, after) {
   const f = st?.body?.health?.features ?? {}, kc = f.prefixCache?.keptCheck;
-  return { [`${p}Cache`]: on(f.prefixCache), [`${p}Prefill`]: on(f.prefillAbort), [`${p}Tools`]: on(f.tools), [`${p}Audio`]: on(f.audio), [`${p}ProbeReused`]: num(f.prefixCache?.probeCachedTokens),
+  // the four features in one number (64 per receipt row): cache 1, prefill stop 2, tools 4, audio 8; -1 when not reported
+  const feats = [f.prefixCache, f.prefillAbort, f.tools, f.audio], bits = feats.every((x) => !x) ? -1 : feats.reduce((m, x, i) => m | (x?.enabled === true ? 1 << i : 0), 0);
+  return { [`${p}Cache`]: on(f.prefixCache), [`${p}Features`]: bits, [`${p}ProbeReused`]: num(f.prefixCache?.probeCachedTokens),
     [`${p}KeptBoundary`]: num(kc?.boundaryTokens), [`${p}KeptCached`]: num(kc?.cachedTokens), [`${p}MemBeforeMb`]: num(before?.availableMb), [`${p}MemAfterMb`]: num(after?.availableMb) };
 }
 async function warmRead(ctx, req) {
@@ -263,7 +265,7 @@ export function textKind(fr) {
   if (!t && !fr.tools.length) return 'empty';
   if (fr.metrics?.finishReason === 'length') return 'cut';
   if (MARKUP.test(t)) return 'markup';
-  if (/^thought\b/i.test(t) || (marks.beforeText && Object.keys(marks.seen ?? {}).some((k) => !/end|eos|eot/i.test(k)))) return 'thought';
+  if (/^thought\b/i.test(t) || (marks.beforeText && Object.keys(marks.seen ?? {}).some((k) => !/end|eos|eot|turn|bos|pad/i.test(k)))) return 'thought';
   return 'clean';
 }
 /** One ask judged. Pure. */
