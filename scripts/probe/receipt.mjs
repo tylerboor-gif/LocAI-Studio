@@ -8,7 +8,7 @@
 import { createHash } from 'node:crypto';
 
 export const RECEIPT_SCHEMA = 'locai.probe-receipt/1';
-export const KIT_VERSION = '1.2.0';   // v6.8.8.9 s9 (0.1): a receipt per run, and its `run`
+export const KIT_VERSION = '1.3.0';   // v6.8.8.9 s9 (0.1): a receipt per run, and its `run`; s10 (Z3): the seat hold and the put-back (`run.seat`)
 export const REPOSITORY = 'tylerboor-gif/LocAI-Studio';
 /* v6.8.8.4 A6 (item 10): 'not-applicable' is a step that cannot apply on this machine by design (the evals package on the
    CI VM, which has the Command Line Tools only); it is neither a pass, a fail, nor something left undone. v6.8.8.5 Gate 0:
@@ -76,10 +76,16 @@ export const fullStageKeyPattern = (commit, stage) => new RegExp(`<!-- locai:ups
    made before it still validates. */
 const STEP_NAME = /^[a-z][a-z0-9-]{1,63}$/;
 const MODEL_KEY = /^[a-z0-9][a-z0-9.-]{1,40}$/;
+/* v6.8.8.9 s10 (Z3): the kit's seat hold for the stage and whether it put back the model that was in the seat (kit.mjs
+   runStage). Codes only; optional, so a receipt from before it still validates. */
+export const SEAT_HOLD_STATES = Object.freeze(['not-needed', 'held', 'refused', 'no-route', 'unreachable', 'none']);
+export const PUT_BACK_CODES = Object.freeze(['as-found', 'relaunched', 'stopped', 'held', 'launch-refused', 'stop-refused', 'not-ready', 'unreachable', 'threw', 'not-needed']);
+const sanitizeSeat = (s) => (s && typeof s === 'object' && !Array.isArray(s) ? { hold: SEAT_HOLD_STATES.includes(s.hold) ? s.hold : 'none', putBack: PUT_BACK_CODES.includes(s.putBack) ? s.putBack : 'not-needed', putBackDone: s.putBackDone === true } : null);
 export function sanitizeRun(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const asked = (Array.isArray(raw.asked) ? raw.asked : []).filter(x => typeof x === 'string' && STEP_NAME.test(x)).slice(0, 64);
-  return { asked, only: raw.only === true, withCalls: raw.withCalls === true, onlyList: typeof raw.onlyList === 'string' && STEP_NAME.test(raw.onlyList) ? raw.onlyList : null, model: typeof raw.model === 'string' && MODEL_KEY.test(raw.model) ? raw.model : null };
+  const seat = sanitizeSeat(raw.seat);
+  return { asked, only: raw.only === true, withCalls: raw.withCalls === true, onlyList: typeof raw.onlyList === 'string' && STEP_NAME.test(raw.onlyList) ? raw.onlyList : null, model: typeof raw.model === 'string' && MODEL_KEY.test(raw.model) ? raw.model : null, ...(seat ? { seat } : {}) };
 }
 
 /** Replace anything that looks personal or secret, drop control characters, cap the length. Idempotent. */
@@ -298,7 +304,7 @@ export function renderComment(receipt, { titles = {} } = {}) {
     ...(receipt.stage === 'sandbox-focus' ? ['', '**FOCUS RUN** (typecheck and the named test files only): not a gate\'s green and not a job\'s CI evidence.'] : []),
     '',
     `macOS ${receipt.mac.macos} (${receipt.mac.build}) · ${receipt.mac.chip} · LocAI ${receipt.mac.locaiVersion} · ${pass} pass · ${fail} fail · ${notRun} not run${notApplicable ? ` · ${notApplicable} not applicable` : ''}`,
-    ...(receipt.run ? ['', `Run started ${receipt.startedAt} · steps asked: ${receipt.run.only ? receipt.run.asked.join(', ') : `the whole stage (${receipt.run.asked.length})`} · settings: --with-calls ${receipt.run.withCalls ? 'on' : 'off'}${receipt.run.onlyList ? ` · --only-list ${receipt.run.onlyList}` : ''}${receipt.run.model ? ` · --model ${receipt.run.model}` : ''}`] : []),
+    ...(receipt.run ? ['', `Run started ${receipt.startedAt} · steps asked: ${receipt.run.only ? receipt.run.asked.join(', ') : `the whole stage (${receipt.run.asked.length})`} · settings: --with-calls ${receipt.run.withCalls ? 'on' : 'off'}${receipt.run.onlyList ? ` · --only-list ${receipt.run.onlyList}` : ''}${receipt.run.model ? ` · --model ${receipt.run.model}` : ''}${receipt.run.seat ? ` · seat hold: ${receipt.run.seat.hold} · put back: ${receipt.run.seat.putBack}${receipt.run.seat.putBackDone ? '' : ' (not done)'}` : ''}`] : []),
     '',
     '| Probe | Result | Code | Time |',
     '|---|---|---|---|',
