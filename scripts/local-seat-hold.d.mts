@@ -1,0 +1,21 @@
+export type SeatHoldOwner = 'probe-kit' | 'checkup' | 'replay';
+export type SeatHoldView = { by: SeatHoldOwner; openedAt: number; endsAt: number };
+export const SEAT_HELD: 'seat-held';
+export const SEAT_HELD_STATUS: 423;
+export const SEAT_LOST: 'SEAT_LOST';
+export const SEAT_HOLD_HEADER: 'x-locai-seat-hold';
+export const SEAT_HOLD_IDLE_MS: number;
+export const SEAT_HOLD_MAX_MS: number;
+export const SEAT_HOLD_OWNERS: readonly SeatHoldOwner[];
+export function seatHeldLine(view: SeatHoldView | null | undefined): string;
+export function createSeatHold(opts?: { now?: () => number; idleMs?: number; maxMs?: number; newId?: () => string }): {
+  open(by: string): { ok: true; hold: { id: string } & SeatHoldView } | { ok: false; code: string; error: string; hold?: SeatHoldView | null };
+  close(id: unknown): { ok: true; closed: boolean };
+  allows(id: unknown): boolean;
+  touch(id: unknown): void;
+  view(): SeatHoldView | null;
+  held(): boolean;
+  lastEnded(): { by: SeatHoldOwner; at: number; how: 'closed' | 'idle' | 'max' | 'replaced' } | null;
+};
+export function seatHeldBody(view: SeatHoldView | null | undefined): { ok: false; code: 'seat-held'; error: string; hold: SeatHoldView | null };
+export function holdIdOf(req: { headers?: Record<string, unknown> } | null | undefined): string | null;

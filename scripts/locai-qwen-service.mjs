@@ -18,7 +18,8 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { guardRequest, readBoundedJson, resolvePath, portAnswers } from './locai-local-services.mjs';
 import localModels from './local-models.json' with { type: 'json' };
-import { createLocalLoads, localLoadsPath } from './local-loads.mjs';   // v6.8.8.9 s9 (0.2): the record of every local load   // v6.8.8.9 s1 Gate A: the one profile file
+import { createLocalLoads, localLoadsPath } from './local-loads.mjs';
+import { createSeatHold, seatHeldBody, holdIdOf, SEAT_HELD_STATUS } from './local-seat-hold.mjs';   // v6.8.8.9 s10 (Z3): one model at a time   // v6.8.8.9 s9 (0.2): the record of every local load   // v6.8.8.9 s1 Gate A: the one profile file
 
 /** v6.8.6.3 Gate A: why the browser cancelled (recorded on the cancel row); anything else is recorded as "browser". */
 const CANCEL_CAUSES = new Set(['browser', 'barge-in', 'superseded', 'new-turn', 'session-end', 'owner-stop']);
@@ -70,10 +71,13 @@ export const workerLine = (line, home = process.env.HOME ?? '') => { let t = Str
 /** v6.8.8.9 s7 (A2): a generate's bound, room for one 30-second clip beside its messages. */
 export const GENERATE_MAX_JSON = 2 * 1024 * 1024;
 export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), loadTimeoutMs = 120_000, cancelGraceMs = 2000,
-  prefillGraceMs = 4000, drainWaitMs = 3000, autoRestart = true, autoRestartDelayMs = 1500, memoryNow = null, freeIdle = null, loadsPath = undefined }) {
+  prefillGraceMs = 4000, drainWaitMs = 3000, autoRestart = true, autoRestartDelayMs = 1500, memoryNow = null, freeIdle = null, loadsPath = undefined, seatHoldIdleMs = null }) {
   /* v6.8.8.9 s9 (0.2): every load's features, numbers and memory, and what turned a feature off afterwards, kept on the Mac
      (`.locai/tai/local-loads.jsonl`, the last 50). Recording only: nothing here changes how the cache or a feature behaves. */
   const loads = createLocalLoads({ path: loadsPath === undefined ? localLoadsPath(selfRoot) : loadsPath, now });
+  /* v6.8.8.9 s10 (Z3): the seat hold (scripts/local-seat-hold.mjs). While a check holds the seat, a launch, a stop, a profile
+     switch or an automatic restart from anyone but its owner is refused with `seat-held`. */
+  const seatHold = createSeatHold({ now, ...(seatHoldIdleMs ? { idleMs: seatHoldIdleMs } : {}) });
   /* v6.8.8.9 s5 (0.1b), s6 (0.6): `memoryNow` is the launcher's memory reading (none in tests or with a stand-in worker unless
      a test passes one) and `freeIdle` what LocAI may free of its own; see roomAt. */
   let room = { memoryNow, freeIdle };
@@ -150,6 +154,8 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
   let restartTimer = null, restartPending = null;
   function scheduleRestart(cause) {
     if (!autoRestart || restartTimer) return false;
+    // Z3: an automatic restart is not the hold's owner: refused while a check holds the seat, and recorded.
+    if (seatHold.held()) { restarts.push({ at: now(), cause, outcome: 'seat-held' }); if (restarts.length > 20) restarts.shift(); return false; }
     const t = now(), recent = restarts.filter(r => t - r.at < AUTO_RESTART_WINDOW_MS && r.outcome !== 'limit-reached');
     if (recent.length >= AUTO_RESTART_LIMIT) { restarts.push({ at: t, cause, outcome: 'limit-reached' }); if (restarts.length > 20) restarts.shift(); return false; }
     restartPending = { at: t, cause };
@@ -262,7 +268,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
         contextTokens: profile?.contextTokens ?? null, runtime: profile?.runtime ?? null, runtimeVersion: profile?.runtimeVersion ?? null, configuredPort, cache: { ...cacheEnv }, measureInterval: child ? measureInterval : null },
       port, launchedAt, readyObservedAt, coldStartMs: readyObservedAt !== null ? readyObservedAt - launchedAt : null, health,
       lastError: health?.error ?? lastError, cancels: cancels.slice(-12),
-      restarts: restarts.slice(-10), restarting: restartPending ? { ...restartPending } : null, primeStats: { ...primeStats, codes: { ...primeStats.codes } },
+      restarts: restarts.slice(-10), restarting: restartPending ? { ...restartPending } : null, seatHold: seatHold.view(), seatHoldEnded: seatHold.lastEnded(), primeStats: { ...primeStats, codes: { ...primeStats.codes } },
       failedStarts: Object.fromEntries(failedStarts), lastRoom, lastStop, workerLines: workerLines.slice(-20),
       vision: { check: health?.visionCheck ?? null, limits: health?.image ?? null,
         pending: slot ? { source: slot.source, expiresAt: slot.expiresAt, width: slot.meta.width ?? null, height: slot.meta.height ?? null, confirmed: slot.confirmed } : null, lastDiscard } };
@@ -412,6 +418,8 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     const get = url.pathname === '/tai/local/status' || loadsRoute;
     const g = guardRequest(req, { mutating: !get });
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
+    const holdId = holdIdOf(req);   // Z3: the owner's calls name its hold and keep it alive
+    seatHold.touch(holdId);
     // 0.2: the load record's last rows (numbers, codes and the worker's short reasons), for the probe and Diagnostics.
     if (loadsRoute) { json(200, { rows: loads.rows(Number(url.searchParams.get('limit')) || 10) }); return true; }
     if (get) { json(200, await status()); return true; }
@@ -419,6 +427,13 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
        only in this session (the probe's gemma-audio); every other request keeps the 256 KB bound. */
     const { body, error } = await readBoundedJson(req, url.pathname === '/tai/local/generate' ? GENERATE_MAX_JSON : undefined);
     if (error) { json(error === 'too-large' ? 413 : 400, { error: 'Invalid or oversized local intelligence request.' }); return true; }
+    if (url.pathname === '/tai/local/hold') {
+      // Z3: the hold's two calls. Open: { action: 'open', by }; close: { action: 'close', id }.
+      if (body?.action === 'open') { const r = seatHold.open(body?.by); json(r.ok ? 200 : r.code === 'seat-held' ? SEAT_HELD_STATUS : 422, r); return true; }
+      if (body?.action === 'close') { json(200, seatHold.close(body?.id)); return true; }
+      json(422, { ok: false, error: 'A seat hold is { action: "open", by } or { action: "close", id }.' }); return true;
+    }
+    if ((url.pathname === '/tai/local/launch' || url.pathname === '/tai/local/stop') && !seatHold.allows(holdId)) { json(SEAT_HELD_STATUS, seatHeldBody(seatHold.view())); return true; }
     if (url.pathname === '/tai/local/launch') {
       // A4: a measure's interval, one of three; anything else is refused before anything starts.
       const interval = body?.checkpointInterval ?? null;
@@ -591,8 +606,9 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     return true;
   }
   /** v6.8.8.9 s5 (0.4): load a named profile (the check-up's local subject), stopping another first. */
-  async function useProfile(key) {
+  async function useProfile(key, holdId = null) {
     if (!LOCAL_MODELS.profiles.some(p => p.key === key)) return { code: 422, body: { error: 'No local model profile by that key.', code: 'profile-unknown' } };
+    if (!seatHold.allows(holdId)) return { code: SEAT_HELD_STATUS, body: seatHeldBody(seatHold.view()) };   // Z3
     if (key !== profileKey) { await stop('switch-model'); select(key); }
     return launch();
   }
@@ -618,7 +634,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     } catch { return null; }
     finally { if (activeRequest === requestId) activeRequest = null; }
   }
-  return { handle, status, launch, stop, cancel, useProfile, askOnce, /** s8 (A3) */ setClipSource: (f) => { clipSource = typeof f === 'function' ? f : null; }, /** s8 (T1) */ loadedNow: () => !!child && !!port, profileNow: () => ({ key: profileKey, label: profile?.label ?? profileKey }), /** 0.4: the installed profiles */ installed: () => installedProfiles().filter(p => p.pythonExists && p.modelExists).map(p => ({ key: p.key, label: p.label })),
+  return { handle, status, launch, stop, cancel, useProfile, askOnce, /** s10 (Z3): the seat hold, in-process (the check-up's local subject) */ seatHold: { open: (by) => seatHold.open(by), close: (id) => seatHold.close(id), view: () => seatHold.view(), allows: (id) => seatHold.allows(id) }, /** s8 (A3) */ setClipSource: (f) => { clipSource = typeof f === 'function' ? f : null; }, /** s8 (T1) */ loadedNow: () => !!child && !!port, profileNow: () => ({ key: profileKey, label: profile?.label ?? profileKey }), /** 0.4: the installed profiles */ installed: () => installedProfiles().filter(p => p.pythonExists && p.modelExists).map(p => ({ key: p.key, label: p.label })),
     /** v6.8.8.9 s5 (0.1b): the launcher's memory reading and what it may free */ useRoom: (r) => { room = { ...room, ...r }; }, /** v6.8.8.9 s2 (F2) */ setUseSink: (f) => { useSink = typeof f === 'function' ? f : null; }, /** v6.8.6.3 Gate S round 3: a chat generation is in flight (TTS receipts note it). */ busy: () => activeRequest != null, restarts: () => restarts.slice(), vision: { holdImage, discard: (reason = 'discarded') => discardImage(reason), ready: visionReady, /** v6.8.8.2 B6: the private cloud takes a confirmed picture from the same single-use slot */ take: takeImage }, shutdown() {
     cancelRestart();
     clearTimeout(readinessTimer);
