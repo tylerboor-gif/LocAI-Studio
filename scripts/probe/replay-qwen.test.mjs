@@ -1,33 +1,48 @@
-// v6.8.8.9 session 1, Gate D (D1, D2): the replay-qwen step (probes/replay-qwen.mjs, replay-readers-lib.mjs runQwen): Qwen with her
-// tools, asked through the local worker as the private cloud is under the short list (twelve of the replay's sentences and six
-// made-up Mac commands) and the Mac-history list (ten made-up Mac commands since v6.8.8.9 session 2: eight, and two asked again after a failure), judged by the same judge. A stand-in launcher at
-// http://127.0.0.1:8890 (as locai-qwen-service.mjs answers), the real app bundle, a fixed clock; $0, no Mac, no model, no network.
+// v6.8.8.9 session 1, Gate D (D1, D2): the replay-qwen step (probes/replay-qwen.mjs, replay-readers-lib.mjs runQwen): the local seat's
+// model with her tools, through the local worker, on the short-list set (twelve of the replay's sentences and the made-up Mac commands) and
+// the Mac-history set (ten made-up Mac commands since v6.8.8.9 session 2: eight, and two asked again after a failure), judged by the private
+// cloud's judge. A stand-in launcher at http://127.0.0.1:8890 (as locai-qwen-service.mjs answers), the real app bundle, a fixed clock for the
+// replay's contexts; $0, no Mac, no model, no network.
+// v6.8.8.9 session 10 (Z8, rule 19): each sentence is now asked with the live turn's own request (turn/liveRequest.ts liveLocalRequest and
+// liveGenerateBody; qwenLiveRead), not under a named list as the private cloud is. Rewritten: the sentence is read from the request's id
+// (the live message carries the turn's note before his words); her tools and the body are the live builder's, not the short list's; the
+// list's date line is gone (the live note carries its own clock, normalised here as the live-request test does).
 // Proves: VALID with the score the judge gives (qwenRight, qwenMissMask, qwenMacHistoryRight, ...), the D2 numbers (median first text,
-// tokens a second, cached prompt tokens and asks with none, unparsed, dropped, MLX peak and active, memory before and after), the
-// tools she is handed by list, she is loaded when not ready and stopped at the end because the step started her (and left alone when she
-// was ready), no request ever goes to /tai/pcc/, QWEN_NOT_INSTALLED, QWEN_TOOLS_UNSUPPORTED with its reason, and the list entry.
+// tokens a second, cached prompt tokens and asks with none, unparsed, dropped, MLX peak and active, memory before and after), every body sent
+// is the live builder's body for that sentence (its earlier sentences, or its made-up history as turns with LocAI's commands), she is loaded
+// when not ready and stopped at the end because the step started her (and left alone when she was ready), no request ever goes to
+// /tai/pcc/, --only-list runs one set, QWEN_NOT_INSTALLED, QWEN_TOOLS_UNSUPPORTED with its reason, and the list entry.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { runQwen, qwenAskMetrics, appCode, readerMetrics, macRight, MAC_SENTENCES, MAC_HISTORY_SENTENCES, PCC_TOOLS_SET, QWEN_LISTS } from './probes/replay-readers-lib.mjs';
+import { runQwen, qwenAskMetrics, readerMetrics, macRight, MAC_SENTENCES, MAC_HISTORY_SENTENCES, PCC_TOOLS_SET, QWEN_LISTS, seatCode, qwenLiveRequest, liveExchangesOf, liveSampling, historyOf, contextsFor, MAC_HISTORY_TURNS } from './probes/replay-readers-lib.mjs';
 import * as step from './probes/replay-qwen.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const script = JSON.parse(readFileSync(join(root, 'scripts', 'probe', 'replay-script.json'), 'utf8')).turns;
 const list = JSON.parse(readFileSync(join(root, 'scripts', 'probe', 'probe-list.json'), 'utf8'));
 const NOW = Date.UTC(2026, 2, 4, 12, 0, 0);
-let app;
-before(async () => { app = await appCode(root); });
+let seat;
+before(async () => { seat = await seatCode(root); });
 
 const quiet = () => ({ write() {} });
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const ndjson = (lines) => new Response(`${lines.map((l) => JSON.stringify(l)).join('\n')}\n`);
 const names = (b) => b.tools.map((t) => t.function.name);
 const ALL = [...script, ...MAC_SENTENCES, ...MAC_HISTORY_SENTENCES];
-const isHistory = (b) => b.messages.some((m) => m.role === 'tool') || b.messages.some((m) => m.tool_calls || m.role === 'assistant');
-const sentenceOf = (b) => { const said = b.messages.at(-1).content; return (isHistory(b) ? MAC_HISTORY_SENTENCES : [...script, ...MAC_SENTENCES]).find((t) => t.text === said); };
+/** The sentence a body asks, by its request id (`replay-qwen-<id>-<stamp>`); the live message ends with his words. */
+const sentenceOf = (b) => { const id = /^replay-qwen-([a-z0-9]+)-/.exec(String(b.requestId ?? ''))?.[1]; const t = ALL.find((x) => x.id === id); return t && String(b.messages.at(-1).content).endsWith(t.text) ? t : undefined; };
+/** The context a sentence is asked with, as runQwen builds it (no replay records here, so no earlier replies). */
+const CONTEXTS = contextsFor(script, []);
+function contextOf(t) {
+  if (MAC_HISTORY_SENTENCES.includes(t)) return { turn: t, before: [], history: historyOf(t) };
+  const i = MAC_SENTENCES.indexOf(t);
+  return i >= 0 ? { turn: t, before: MAC_SENTENCES.slice(0, i).map((x) => ({ said: x.text, reply: '' })) } : CONTEXTS.find((c) => c.turn.id === t.id);
+}
+const CLOCK = /Right now it is [^\n]*?by Ty's Mac clock\./;
+const same = (x) => JSON.stringify(x, (_k, v) => (typeof v === 'string' ? v.replace(CLOCK, 'CLOCK') : v));
 /** The tool frame(s) she makes for a sentence: the right act for each, but for the sentences named in `wrong`. */
 function rightFrames(t) {
   if (t.act === 'look_up') return [{ type: 'tool', id: 'c1', name: 'look_up', arguments: JSON.stringify({ query: t.text }) }];
@@ -67,7 +82,7 @@ function stub({ ready = false, configured = { profileKnown: true, pythonExists: 
   };
   return { fetchImpl, log };
 }
-const base = (over = {}) => ({ platform: 'darwin', out: quiet(), replayScript: script, replayRecords: [], app, lessons: null, now: () => NOW, pollMs: 1, ...over });
+const base = (over = {}) => ({ platform: 'darwin', out: quiet(), replayScript: script, replayRecords: [], seat, root, lessons: null, now: () => NOW, pollMs: 1, ...over });
 
 test('the list: replay-qwen needs no --with-calls (no private-cloud call), is a darwin module and runs runQwen; her two lists', () => {
   const e = list.probes['replay-qwen'];
@@ -85,8 +100,21 @@ test('VALID: the score, her numbers, the miss mask, her tools; loaded for the st
   assert.ok(s.log.urls.indexOf('/tai/local/launch') < s.log.urls.indexOf('/tai/local/generate'), 'launched before the first ask');
   assert.deepEqual(s.log.urls.filter((u) => u.startsWith('/tai/pcc/')), [], 'no private-cloud route, ever');
   assert.deepEqual([...new Set(s.log.urls)].sort(), ['/tai/insights/health', '/tai/local/generate', '/tai/local/launch', '/tai/local/status', '/tai/local/stop', '/tai/native/invoke'], "only her own worker, the memory reading and Senses' wake-up ping");
-  // her tools: the short list (seven) on both lists, and the rule line in the system paragraph
-  for (const b of s.log.generate) { assert.deepEqual(names(b), app.turnToolsFor('short').map((t) => t.function.name)); assert.equal(b.temperature, 0); assert.equal(b.messages[0].role, 'system'); assert.ok(b.messages[0].content.includes('2026-03-04')); }
+  // Z8: every body is the live turn's own for its sentence (the live builder's messages, her live tools and their rule, the sampling at
+  // temperature 0), only its id differing; her tools are hers on every ask, with on_this_mac among them.
+  const sampling = liveSampling(root, null, { temperature: 0, topK: null });
+  const asked = s.log.generate.map(sentenceOf); assert.ok(asked.every(Boolean), 'every ask names its sentence and ends with his words');
+  assert.deepEqual(asked.map((t) => t.id), [...PCC_TOOLS_SET, ...MAC_SENTENCES.map((t) => t.id), ...MAC_HISTORY_SENTENCES.map((t) => t.id)], 'the short-list set, then the Mac-history set, in order');
+  for (const b of s.log.generate) {
+    const live = seat.liveGenerateBody(await qwenLiveRequest(seat, contextOf(sentenceOf(b)), sampling), b.requestId);
+    assert.equal(same(b), same(live), `${sentenceOf(b).id}: the body is the live builder's`);
+    assert.equal(b.temperature, 0); assert.equal(b.maxTokens, 512, 'the live default'); assert.equal(b.messages[0].role, 'system');
+    assert.deepEqual(names(b), names(s.log.generate[0]), 'the same tools on every ask: hers'); assert.ok(names(b).includes('on_this_mac'));
+  }
+  // a Mac-history ask carries the made-up conversation as turns (his words and her line); a short-list ask carries none of it
+  const mh1 = s.log.generate.find((b) => sentenceOf(b).id === 'mh1'), mac1 = s.log.generate.find((b) => sentenceOf(b).id === 'mac1');
+  assert.ok(JSON.stringify(mh1.messages).includes('Timer set for 30 seconds.') && JSON.stringify(mh1.messages).includes('Set a timer for 30 seconds.'), 'the history is in the request');
+  assert.ok(!JSON.stringify(mac1.messages).includes('Timer set for 30 seconds.'));
   const m = r.metrics;
   const NASK = 12 + MAC_SENTENCES.length; assert.equal(m.qwenCases, NASK); assert.equal(m.qwenMacHistoryCases, 10);
   // short-mac: wrong on b2 (a look-up where an answer was wanted) and mac2 (pause for play); the rest are right (some of the twelve may be a tool she cannot name: the judge says)
@@ -146,4 +174,14 @@ test('not running and not a Mac are not run with no ask; three failures before a
   const bad = async (url, init) => (String(url).endsWith('/tai/local/generate') ? (s.log.generate.push(1), ndjson([{ type: 'error', code: 'worker-failed' }])) : orig(url, init));
   const r = await runQwen(base({ fetchImpl: bad }));
   assert.equal(r.status, 'not-run'); assert.match(r.code, /^QWEN_/); assert.equal(s.log.generate.length, 3, 'three asks, not 26'); assert.equal(s.log.stop, 1, 'stopped even when it stopped early');
+});
+
+test('Z8: a made-up history of stored turns becomes the live turn\'s exchanges (his words, her line, what LocAI did); --only-list runs one set', async () => {
+  const x = liveExchangesOf(MAC_HISTORY_TURNS);
+  assert.deepEqual(x.map((e) => [e.said, e.reply, e.route?.macCommand?.kind]), [['Set a timer for 30 seconds.', 'Timer set for 30 seconds.', 'set_timer'], ['How long is left on my timer?', '20 seconds left on the timer.', 'time_left']]);
+  assert.deepEqual(liveExchangesOf([{ id: 'u', role: 'user', text: 'Hello.' }]), [{ said: 'Hello.' }], 'a turn with no reply yet carries his words only');
+  assert.deepEqual(liveExchangesOf(historyOf(MAC_HISTORY_SENTENCES.find((t) => t.id === 'mh9'))).map((e) => e.route.macCommand.outcome), ['not-done'], 'the failed command stays not done');
+  const s = stub({ ready: true }); const r = await runQwen(base({ fetchImpl: s.fetchImpl, onlyList: 'mac-history' }));
+  assert.equal(r.code, 'VALID'); assert.equal(s.log.generate.length, MAC_HISTORY_SENTENCES.length, 'only the Mac-history set');
+  assert.equal(r.metrics.qwenMacHistoryRight, 9); assert.equal(r.metrics.qwenRight, undefined, 'the short-list set was not asked');
 });

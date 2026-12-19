@@ -2,12 +2,16 @@
 // made-up requests is judged right for a made-up right change and wrong for a change to another part. The parts come from the
 // three made-up fixtures read through the real worker (scripts/locai-doc-worker.py, python3 with the three libraries), and the
 // step is in stage documents-1, darwin, withCalls false. $0; no Mac, no model, no clock.
+// v6.8.8.9 session 10 (Z8): the step asks with the live turn's own request (turn/liveRequest.ts, the file in play as its document) and
+// body; proved against a stand-in launcher (made-up answers, the real app bundle): every body sent is the live builder's for its request
+// and file, her document tool is offered, and the receipt's numbers are the same names as before.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { DOCUMENT_REQUESTS, DOCUMENT_FILES, changesOf, judgeRequest } from './probes/documents-1.mjs';
+import { DOCUMENT_REQUESTS, DOCUMENT_FILES, changesOf, judgeRequest, run } from './probes/documents-1.mjs';
+import { seatCode, liveSampling } from './probes/replay-readers-lib.mjs';
 import { loadProbeList } from './kit.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -15,9 +19,10 @@ const PY = "import importlib.util,sys,json\ns=importlib.util.spec_from_file_loca
 const read = (file) => {
   const r = spawnSync('python3', ['-I', '-c', PY, join(root, 'scripts', 'locai-doc-worker.py'), join(root, 'scripts', 'probe', 'fixtures', 'documents', file)], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  return JSON.parse(r.stdout).parts;
+  return JSON.parse(r.stdout);
 };
-const parts = Object.fromEntries(Object.entries(DOCUMENT_FILES).map(([f, file]) => [f, read(file)]));
+const pages = Object.fromEntries(Object.entries(DOCUMENT_FILES).map(([f, file]) => [f, read(file)]));
+const parts = Object.fromEntries(Object.entries(pages).map(([f, page]) => [f, page.parts]));
 /* A right change for each request, as the arguments of her document call (kind edit). */
 const RIGHT = {
   w1: [{ part: 5, op: 'text', text: 'Built the design system for thirty engineers.' }],
@@ -76,4 +81,49 @@ test('documents-1 is in the stage documents-1, darwin, with no private-cloud cal
   assert.equal(p.platform, 'darwin');
   assert.equal(p.withCalls, false);
   assert.equal(p.module, 'scripts/probe/probes/documents-1.mjs');
+});
+
+/* ── Z8: the live turn's request ─────────────────────────────────────────────────────────────────────────────────── */
+const CLOCK = /Right now it is [^\n]*?by Ty's Mac clock\./;
+const same = (x) => JSON.stringify(x, (_k, v) => (typeof v === 'string' ? v.replace(CLOCK, 'CLOCK') : v));
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+/** A launcher stand-in: documents installed, the three made-up files attached and read as the worker reads them, the model ready
+ *  with tools; each generate answers with the right change for its request (by its id) and is recorded. */
+function stub() {
+  const generate = [], byName = Object.fromEntries(Object.entries(DOCUMENT_FILES).map(([f, file]) => [file, f]));
+  const fetchImpl = async (url, init = {}) => {
+    const path = String(url).replace('http://127.0.0.1:8890', ''), body = init.body ? JSON.parse(init.body) : null;
+    if (path === '/tai/docs/status') return json({ installed: true });
+    if (path === '/tai/docs/attach') return json({ path: `/made-up/working/${body.name}` });
+    if (path === '/tai/docs/read') { const p = pages[byName[body.path.split('/').pop()]]; return json({ kind: p.kind, parts: p.parts, total: p.total, next: p.next ?? null }); }
+    if (path === '/tai/local/status') return json({ state: 'ready', configured: { profileKnown: true, pythonExists: true, modelExists: true }, health: { features: { tools: { enabled: true } } } });
+    if (path === '/tai/local/generate') {
+      generate.push(body);
+      const id = /^documents-([a-z0-9]+)-/.exec(body.requestId)?.[1];
+      const frames = [{ type: 'started' }, { type: 'tool', id: 'c1', name: 'document', arguments: JSON.stringify({ kind: 'edit', changes: RIGHT[id] }) }, { type: 'completed', metrics: { completionMs: 200 } }];
+      return new Response(frames.map((f) => JSON.stringify(f)).join('\n') + '\n');
+    }
+    return json({}, 404);
+  };
+  return { fetchImpl, generate };
+}
+
+test('Z8: every request is asked with the live turn\'s own body, the file in play as its document; the receipt keeps its numbers', async () => {
+  const seat = await seatCode(root), s = stub();
+  const r = await run({ platform: 'darwin', root, seat, out: { write() {} }, fetchImpl: s.fetchImpl, pollMs: 1 });
+  assert.deepEqual([r.status, r.code], ['pass', 'MEASURED']);
+  assert.equal(s.generate.length, DOCUMENT_REQUESTS.length);
+  const sampling = liveSampling(root, null, { temperature: 0, topK: null });
+  for (const b of s.generate) {
+    const req = DOCUMENT_REQUESTS.find((x) => b.requestId.startsWith(`documents-${x.id}-`)), file = DOCUMENT_FILES[req.format], p = pages[req.format];
+    const doc = { inPlay: { path: `/made-up/working/${file}`, name: file, source: 'attached' }, page: { kind: p.kind, parts: p.parts, total: p.total, next: p.next ?? null } };
+    const live = seat.liveGenerateBody(await seat.liveLocalRequest({ text: req.text, toolsOn: true, document: doc, sampling }), b.requestId);
+    assert.equal(same(b), same(live), `${req.id}: the body is the live builder's`);
+    assert.ok(b.tools.some((t) => t.function?.name === 'document'), `${req.id}: her document tool is offered`);
+    assert.ok(String(b.messages.at(-1).content).endsWith(req.text), `${req.id}: his words end the turn's message`);
+    assert.equal(b.temperature, 0);
+  }
+  const m = r.metrics;
+  for (const f of Object.keys(DOCUMENT_FILES)) assert.deepEqual([m[`${f}Right`], m[`${f}Asked`], m[`${f}WrongParts`], m[`${f}Failed`], m[`${f}MedianMs`]], [4, 4, 0, 0, 200], f);
+  assert.equal(m.asked, 12); assert.equal(m.missMask, 0);
 });

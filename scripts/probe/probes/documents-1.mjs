@@ -1,16 +1,19 @@
 // v6.8.8.9 session 3, Gate D5: step `documents-1` (0 private-cloud calls, no spend). Three made-up files
 // (scripts/probe/fixtures/documents: a resume, a deck, a budget sheet) and twelve made-up requests, four per format, asked
-// of the model on this Mac (the local seat: Qwen with her tools under the live wording, as the app asks her on a turn with
-// a document in play: her system message and rule, the turn's note, the file's numbered parts, the `document` tool).
+// of the model on this Mac (the local seat with her tools, as the app asks her on a turn with a document in play).
 // Each file is given to LocAI as a working copy (`/tai/docs/attach`, which needs no folder) and read as the app reads it.
 // Her `document` call is judged against what each request wants, without writing anything: right when she calls it with
 // kind edit and every wanted part changes as asked and no other part does. Per format: requests done right, parts changed
 // that should not have been, median ms; and the missed requests as a bitmask. Numbers only on the receipt.
+// v6.8.8.9 s10 (Z8). Cause (0.10: the probe's own request and the page's disagreed): the step built its own request (her
+// system message and rule, the note, the document block, the short list and the document tool, at temperature 0 and 600
+// tokens). Each ask is now the live turn's own request (turn/liveRequest.ts liveLocalRequest, its `document` the file's
+// first page of parts as a turn with a file in play carries it) and the live body (liveGenerateBody), at temperature 0.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { bundleApp, median, codeOf } from './pickup-lib.mjs';
+import { median, codeOf } from './pickup-lib.mjs';
 import { launcher } from './launcher-client.mjs';
-import { localStream, withSeatQwen } from './replay-readers-lib.mjs';
+import { localStream, withSeatQwen, seatCode, liveSampling } from './replay-readers-lib.mjs';
 
 const say = (ctx, t) => { try { (ctx.out ?? process.stdout).write(`${t}\n`); } catch { /* no terminal */ } };
 export const DOCUMENTS_LIST = 'documents-12';
@@ -55,19 +58,10 @@ export function judgeRequest(req, changes, parts) {
     return !w.check || w.check(c.text, c.was); });
   return { right: ok && wrong === 0, wrongParts: wrong, why: ok ? (wrong ? 'changed other parts' : 'right') : 'wanted part not changed as asked' };
 }
-export const seatCode = (root) => bundleApp(root, [
-  "export { wordedTools, toolRuleFor, turnToolsFor, DOCUMENT_TOOL } from './src/utils/tai/turn/tools';",
-  "export { qwenSystemLayers } from './src/utils/tai/qwenPrompt';",
-  "export { BRAIN_MANIFESTS } from './src/utils/tai/brains/manifests';",
-  "export { qwenTurnNote, QWEN_OWNER_LABEL } from './src/utils/tai/qwenResponder';",
-  "export { documentBlock } from './src/utils/tai/documents/inPlay';",
-  "export { LIVE_TOOL_WORDING } from './src/utils/tai/router/intents';",
-].join('\n'), 'documents-seat');
-/** The local seat's request on a turn with this document in play, as the app sends it (A2: the rule ends the system). Pure over `s`. */
-export function documentRequest(s, doc, text, today) {
-  const w = s.LIVE_TOOL_WORDING.local, system = `${s.qwenSystemLayers({ brain: s.BRAIN_MANIFESTS.qwen }).text}\n\n${s.toolRuleFor(w)}`;
-  const user = `${s.qwenTurnNote({ now: `Today is ${today}.` })}\n\n${s.documentBlock(doc)}\n\n${s.QWEN_OWNER_LABEL}${text}`;
-  return { messages: [{ role: 'system', content: system }, { role: 'user', content: user }], tools: s.wordedTools(s.turnToolsFor('short', { extra: [s.DOCUMENT_TOOL] }), w) };
+/** Z8: the live turn's request for one request on a file in play (`doc` a TurnDocument: { inPlay, page }), and its body. */
+export async function documentBody(s, doc, text, sampling, requestId) {
+  const req = await s.liveLocalRequest({ text, toolsOn: true, document: doc, sampling });
+  return s.liveGenerateBody(req, requestId);
 }
 
 export async function run(ctx) {
@@ -77,7 +71,7 @@ export async function run(ctx) {
   if (!st.ok) return { status: 'not-run', code: 'DOCS_UNAVAILABLE' };
   if (st.body?.installed !== true) return { status: 'not-run', code: 'DOCS_NOT_INSTALLED' };
   return withSeatQwen(ctx, DOCUMENTS_LIST, async () => {
-    const s = ctx.seat ?? await seatCode(ctx.root), today = new Date((ctx.now ?? Date.now)()).toISOString().slice(0, 10);
+    const s = ctx.seat ?? await seatCode(ctx.root), sampling = liveSampling(ctx.root, ctx.localModel, { temperature: 0, topK: null });
     const docs = {};
     for (const [format, file] of Object.entries(DOCUMENT_FILES)) {
       const bytes = ctx.fixtureBytes?.[file] ?? readFileSync(join(ctx.root ?? process.cwd(), 'scripts', 'probe', 'fixtures', 'documents', file));
@@ -93,8 +87,8 @@ export async function run(ctx) {
       const reqs = DOCUMENT_REQUESTS.filter((x) => x.format === format), rows = [];
       for (const req of reqs) {
         ctx.event?.(`documents ${req.id}`);
-        const body = documentRequest(s, docs[format], req.text, today), t0 = performance.now();
-        const r = await localStream(ctx, 'generate', { requestId: `documents-${req.id}-${Date.now().toString(36)}`, temperature: 0, maxTokens: 600, tools: body.tools, messages: body.messages });
+        const body = await documentBody(s, docs[format], req.text, sampling, `documents-${req.id}-${Date.now().toString(36)}`), t0 = performance.now();
+        const r = await localStream(ctx, 'generate', body);
         metrics.asked++;
         if (!r.ok) { rows.push({ id: req.id, ok: false, code: r.code ?? `http-${r.status}` }); continue; }
         let call = null, ms = null;

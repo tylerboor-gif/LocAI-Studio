@@ -9,8 +9,9 @@
 //          the tool it called, or `answer`. If its calls fail, its step is NOT RUN with the code Apple gave (P1).
 //   pcc-tools (v6.8.8.8 s1, D4) the same reader on a short set of twelve sentences under three named tool lists (today's
 //          full list; the five and calculate; that without look_up), to see what the private cloud should be handed.
-//   qwen   (v6.8.8.9 s1, Gate D) Qwen with her tools, asked as the private cloud is asked under the short list and the
-//          Mac-history list, through the local worker (no private-cloud call); loaded when she is not, left as she was.
+//   qwen   (v6.8.8.9 s1, Gate D) the local seat's model with her tools, on the short list's sentences and the Mac-history
+//          sentences, through the local worker (no private-cloud call); loaded when she is not, left as she was. Since
+//          v6.8.8.9 s10 (Z8) each sentence is asked with the live turn's own request (turn/liveRequest.ts), not under a named list.
 // Numbers only on the receipt (right of the replay's sentences, the missed cases as a bitmask, median ms, calls, failures, and for look-up
 // cases how many queries were not his sentence word for word). The made-up sentences and acts print on the terminal.
 import { readFileSync } from 'node:fs';
@@ -362,20 +363,48 @@ export async function runPccTools(ctx) {
   return { status: 'pass', code: 'MEASURED', metrics };
 }
 
-/* ── v6.8.8.9 s1 Gate D (D1, D2): Qwen with her tools, asked as the private cloud is ─────────────────────────────────────
-   The short list with the six made-up Mac commands (`short-mac`, judged as `qwen`) and the eight Mac commands after a
-   made-up history (`mac-history`, judged as `qwenMacHistory`), through /tai/local/generate with the tools, judged by the same
-   judge as the private cloud's (readerMetrics, macRight). Qwen is loaded when she is not, and left as she was found. No
-   private-cloud call. Numbers only on the receipt; the made-up sentences and her missed acts print on the terminal. */
+/* ── v6.8.8.9 s1 Gate D (D1, D2): the local seat's model with her tools ─────────────────────────────────────────────────
+   The twelve short-list sentences with the made-up Mac commands (`short-mac`, judged as `qwen`) and the Mac commands after
+   a made-up history (`mac-history`, judged as `qwenMacHistory`), through /tai/local/generate, judged by the same judge as
+   the private cloud's (readerMetrics, macRight). Loaded when she is not, and left as she was found. No private-cloud call.
+   Numbers only on the receipt; the made-up sentences and her missed acts print on the terminal.
+   v6.8.8.9 s10 (Z8). Cause (Ty's 12-19 records, 0.10: the probe's own request and the page's disagreed): each sentence was
+   asked as the private cloud is, under a named list (readerMessages, the list's tools). It is now asked with the live
+   turn's own request (turn/liveRequest.ts liveLocalRequest: her system text, her live tools in her live wording, their
+   rule, the turn's note, the made-up conversation as turns, the sampling; qwenLiveRead), so the measure is the turn she
+   is given. The two names stay as the receipt's two sets of sentences; the tools are hers. `qwenRead` stays only as the
+   check-up skill "Uses her tools"'s reader (scripts/tai-native/tools-evals.mjs), which compares her with the private
+   cloud on the same named lists; no probe step uses it. */
 export const QWEN_LISTS = Object.freeze(['short-mac', 'mac-history']);
 const QWEN_LOAD_WAIT_MS = 180_000;
-/** One local read of one sentence: the tools she called, and the worker's own numbers for the ask. */
+/** A made-up history of stored turns (MAC_HISTORY_TURNS, FAILED_HISTORIES) as the live turn's exchanges: his words, her
+ *  reply, and what LocAI did on that turn (its route, as the page stores it). Pure. */
+export function liveExchangesOf(turns) {
+  const out = [];
+  for (const t of turns ?? []) {
+    if (t.role === 'user') out.push({ said: String(t.text ?? '') });
+    else if (t.role === 'assistant' && out.length) Object.assign(out[out.length - 1], { reply: String(t.generatedText ?? ''), ...(t.route ? { route: t.route } : {}) });
+  }
+  return out;
+}
+/** The live turn's request for one replay-qwen sentence (Z8): its earlier sentences and replies, or its made-up history. */
+export const qwenLiveRequest = (s, c, sampling) => s.liveLocalRequest({ text: c.turn.text, history: c.history ? liveExchangesOf(c.history) : c.before.map((t) => ({ said: t.said, reply: t.reply ?? '' })), toolsOn: true, sampling });
+/** Z8: one local read of one sentence with the live turn's own request and body. */
+export async function qwenLiveRead(ctx, s, c, sampling) {
+  const req = await qwenLiveRequest(s, c, sampling);
+  return qwenAsk(ctx, c, s.liveGenerateBody(req, `replay-qwen-${c.turn.id}-${Date.now().toString(36)}`), s.actOfToolCalls);
+}
+/** The check-up's reader (tools-evals.mjs): one local read of one sentence asked as the private cloud is, under a named list. */
 export async function qwenRead(ctx, m, c, today, list) {
+  return qwenAsk(ctx, c, { requestId: `replay-qwen-${c.turn.id}-${Date.now().toString(36)}`, temperature: 0, maxTokens: 300, tools: list.tools,
+    messages: c.history ? historyReaderMessages(m, c.turn.text, c.history, today, list) : m.readerMessages(c.turn.text, c.before, today, list.rule ?? '') }, m.actOfToolCalls);
+}
+/** One local ask of one sentence with the body given: the tools she called, and the worker's own numbers for the ask. */
+async function qwenAsk(ctx, c, request, actOfToolCalls) {
   const f = ctx.fetchImpl ?? fetch, t0 = performance.now();
   try {
     const r = await f(`${LAUNCHER}/tai/local/generate`, { method: 'POST', headers: { 'x-locai-client': 'locai-app', 'content-type': 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(120_000),
-      body: JSON.stringify({ requestId: `replay-qwen-${c.turn.id}-${Date.now().toString(36)}`, temperature: 0, maxTokens: 300, tools: list.tools,
-        messages: c.history ? historyReaderMessages(m, c.turn.text, c.history, today, list) : m.readerMessages(c.turn.text, c.before, today, list.rule ?? '') }) });
+      body: JSON.stringify(request) });
     const body = await r.text(), ms = Math.round(performance.now() - t0);
     if (!r.ok) { let code = `http-${r.status}`; try { code = JSON.parse(body)?.code ?? JSON.parse(body)?.error?.code ?? code; } catch { /* not JSON */ } return { id: c.turn.id, ok: false, ms, code }; }
     const tools = []; let failed = null, metrics = {}, done = {};
@@ -388,7 +417,7 @@ export async function qwenRead(ctx, m, c, today, list) {
       if (j.type === 'error') failed = String(j.code ?? 'error');
     }
     if (failed) return { id: c.turn.id, ok: false, ms, code: failed };
-    const act = m.actOfToolCalls(tools), look = tools.find((t) => t.name === 'look_up');
+    const act = actOfToolCalls(tools), look = tools.find((t) => t.name === 'look_up');
     const num = (v) => (Number.isFinite(v) ? v : null);
     return { id: c.turn.id, ok: true, act, ms, ...(act === 'look_up' ? { query: queryOf(look?.arguments) } : {}), ...(act === 'command' ? { mac: macOf(tools) } : {}), ...(c.history ? { macs: macsOf(tools) } : {}),
       firstTextMs: num(done.firstVisibleTextMs), tokensPerSecond: num(metrics.outputTokensPerSecond), cachedPromptTokens: num(metrics.cachedPromptTokens) ?? 0,
@@ -454,21 +483,22 @@ export async function runQwen(ctx) {
       say(ctx, `Qwen's runtime has no tool parser for this model: ${reason}`);
       return { status: 'not-run', code: 'QWEN_TOOLS_UNSUPPORTED', detail: { reason } };
     }
-    const m = ctx.app ?? await appCode(ctx.root);
-    const { script, contexts, withReplies } = await replayContexts(ctx), today = todayIso(ctx);
+    // Z8: asked with the live turn's own request (her live tools and wording), at temperature 0 as before (as turns-30 asks).
+    const s = ctx.seat ?? await seatCode(ctx.root), sampling = liveSampling(ctx.root, ctx.localModel, { temperature: 0, topK: null });
+    const { script, contexts, withReplies } = await replayContexts(ctx);
     const set = PCC_TOOLS_SET.map((id) => script.find((t) => t.id === id)).filter(Boolean);
     const chosen = PCC_TOOLS_SET.map((id) => contexts.find((c) => c.turn.id === id)).filter(Boolean);
-    const lists = pccToolLists(m).filter((l) => (ctx.onlyList ? l.key === ctx.onlyList : QWEN_LISTS.includes(l.key))).map((l) => ({ ...l, prefix: l.key === 'short-mac' ? 'qwen' : 'qwenMacHistory' }));
+    const lists = QWEN_LISTS.filter((k) => (ctx.onlyList ? k === ctx.onlyList : true)).map((key) => ({ key, macHistory: key === 'mac-history', prefix: key === 'short-mac' ? 'qwen' : 'qwenMacHistory' }));
     const macContexts = MAC_SENTENCES.map((t, i) => ({ turn: t, before: MAC_SENTENCES.slice(0, i).map((x) => ({ said: x.text, reply: '' })) }));
     const historyContexts = MAC_HISTORY_SENTENCES.map((t) => ({ turn: t, before: [], history: historyOf(t) }));
     const askedOf = (l) => (l.macHistory ? historyContexts : [...chosen, ...macContexts]), judgedOf = (l) => (l.macHistory ? [...MAC_HISTORY_SENTENCES] : [...set, ...MAC_SENTENCES]);
-    say(ctx, `Qwen with her tools (${tools.parser ?? 'parser'}): ${chosen.length + macContexts.length} sentences on the short list and ${historyContexts.length} Mac commands after a made-up history, on this Mac (no private-cloud call).`);
+    say(ctx, `The local seat with her tools (${tools.parser ?? 'parser'}), asked as a turn asks her: ${chosen.length + macContexts.length} sentences (the short-list set) and ${historyContexts.length} Mac commands after a made-up history, on this Mac (no private-cloud call).`);
     const metrics = {}, all = [];
     for (const l of lists) {
       const rows = [];
       for (const c of askedOf(l)) {
         ctx.event?.(`qwen ${l.key} ${c.turn.id}`);
-        const r = await qwenRead(ctx, m, c, today, l); rows.push(r); all.push(r);
+        const r = await qwenLiveRead(ctx, s, c, sampling); rows.push(r); all.push(r);
         if (all.length >= 3 && all.every((x) => !x.ok)) break;   // three failures before any answer: Qwen is out
       }
       const judgedOn = judgedOf(l);
