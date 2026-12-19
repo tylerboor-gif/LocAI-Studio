@@ -290,6 +290,9 @@ proves({ claim: ['governor.production_authority.none', 'plan.35.9'], id: "v681.g
         "src/utils/tai/sessionProtocol.ts": ["../governor/protocol"], // type-only receipt
         // v6.8.5 M8: the loop C acceptance check READS Decision Lab runs (did an Apple audition run on this build?); never adapters.
         "src/utils/tai/acceptance.ts": ["../governor/store", "../governor/protocol"],
+        // v6.8.8.9 s9 (S9): the Governor's model advice returns as a tool of the seat (his switch, off by default): the same advisory audition qwenConductor ran (evidence preview, approved, frozen; nothing started), loaded when a call runs; deepTools.ts holds only its type-only evidence context.
+        "src/utils/tai/capabilities/governorAdvice.ts": ["../../governor/evidence", "../../governor/store", "../../governor/audition", "../../governor/protocol"],
+        "src/utils/tai/turn/deepTools.ts": ["../../governor/evidence"],
       };
       if (taiAdvisoryImports[f]?.includes(spec)) continue;
       offenders.push(`${f} → ${spec}`);
@@ -303,6 +306,7 @@ proves({ claim: ['governor.production_authority.none', 'plan.35.9'], id: "v681.g
   const reverse = files.filter((f) => f.startsWith("src/utils/governor/")).flatMap((f) => importsOf(f).filter((s) => forbidden.test(s)).map((s) => `${f} → ${s}`));
   assert.deepEqual(reverse, [], "Governor modules do not import routing, dispatch or navigation");
   assert.deepEqual(importsOf("src/utils/tai/qwenConductor.ts").filter(s => forbidden.test(s)), [], "TAI advice cannot import production routing, execution or navigation");
+  assert.deepEqual(importsOf("src/utils/tai/capabilities/governorAdvice.ts").filter(s => /(^|\/)governor\//.test(s) ? false : forbidden.test(s) && !/\/(dispatch|toolApproval)$/.test(s)), [], "the Governor's model advice tool cannot import production routing, execution or navigation (its approval and dispatch seams are the capability layer's own)");
   assert.equal(paid, 0);
 });
 
