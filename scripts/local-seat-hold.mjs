@@ -20,19 +20,8 @@
  * Pure: no timers, no I/O; `now` is the clock. */
 import { randomBytes } from 'node:crypto';
 
-export const SEAT_HELD = 'seat-held';
-export const SEAT_HELD_STATUS = 423;
-/** The probe's code for a part whose model was not the one it asked for (close-9 `seat()`). */
-export const SEAT_LOST = 'SEAT_LOST';
-export const SEAT_HOLD_HEADER = 'x-locai-seat-hold';
-export const SEAT_HOLD_IDLE_MS = 5 * 60_000;
-export const SEAT_HOLD_MAX_MS = 3 * 60 * 60_000;
-/** Who may hold the seat: the probe kit, the check-up's local subject, the replay (page). */
-export const SEAT_HOLD_OWNERS = Object.freeze(['probe-kit', 'checkup', 'replay']);
-const ID = /^hold-[0-9a-f]{16}$/;
-
-/** The words the page and the launcher say for a refused call. */
-export const seatHeldLine = (view) => `A check is using the local model${view?.by === 'probe-kit' ? ' (the probe kit)' : view?.by === 'checkup' ? ' (the check-up)' : view?.by === 'replay' ? ' (the conversation replay)' : ''}; nothing was started or stopped. It ends by itself if the check stops.`;
+import { SEAT_HELD, SEAT_HOLD_HEADER, SEAT_HOLD_IDLE_MS, SEAT_HOLD_MAX_MS, SEAT_HOLD_OWNERS, SEAT_HOLD_ID as ID, seatHeldLine } from './local-seat-hold-words.mjs';
+export * from './local-seat-hold-words.mjs';
 
 export function createSeatHold({ now = () => Date.now(), idleMs = SEAT_HOLD_IDLE_MS, maxMs = SEAT_HOLD_MAX_MS, newId = () => `hold-${randomBytes(8).toString('hex')}` } = {}) {
   let hold = null;          // { id, by, openedAt, lastAt }

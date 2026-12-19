@@ -5,6 +5,7 @@
 // brain's settings); "Cloud and paid brains", dimmed with one line while Zero-egress is on. Every master and every pill is
 // the contract's (capabilities/controls.ts): a pill is the same switch as the one on its ability's card, never a copy, and a
 // master off remembers what was on and brings it back. Built from the shared blocks (Card, Toggle, Stat, the chip pill).
+// v6.8.8.9 s10 (Z1): the page fills its page, as the board: the readouts in one row, the masters in a grid across the page.
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Badge, Card, CardGrid, Stat, StatStrip, Toggle, type Tone } from './ui';
 import { masterCount, masterOf, masterOn, rememberedOf, setMaster, subscribeControls, controlsRevision, type ControlMaster, type ControlSwitch, type MasterId } from '../utils/tai/capabilities/controls';
@@ -80,20 +81,22 @@ export function TaiControls() {
       if (on && !remembered && !masterOn(id) && one.length === 1 && !masterOf(id).inverted) await one[0]!.set(true);
       if (masterOn(id) !== on) throw new Error(`${masterOf(id).title} is still ${on ? 'off' : 'on'}: ${on ? 'none of its switches came on. Turn one on by its pill.' : 'a switch could not be turned off.'}`);
     })} onSwitch={s => void flipSwitch(masterOf(id), s)}>{extra}</MasterCard>;
-  return <div className="tai-controls" data-tai-controls>
+  /* v6.8.8.9 s10 (Z1): the page has a root name of its own. `tai-controls` is the side rail's (51-v681-tai.css gives it
+     `flex-wrap: wrap; align-items: center`), which shrank every block of this page to its content in the middle of the page. */
+  return <div className="tai-controls-page" data-tai-controls>
     {problem && <p className="ui-alert" role="alert" data-tai-controls-problem>{problem}</p>}
     <StatStrip className="tai-controls-readouts" data-tai-controls-readouts>
       {readouts.map(r => <Stat key={r.id} label={r.label} value={r.value} tone={r.tone} hint={r.hint} data-tai-readout={r.id} />)}
     </StatStrip>
-    <section className="ui-card-section" data-tai-controls-group="local">
+    <section className="ui-card-section tai-controls-masters" data-tai-controls-group="local">
       <div className="ui-card-section-head"><h3>TIA on this Mac</h3><span>Her free brains: Apple on this Mac and the models on this Mac. These decide what she may do here.</span></div>
-      <CardGrid>{LOCAL_MASTERS.map(id => card(id, false, id === 'microphone' ? <><HeyTiaLine /><QuietHoursRow /></> : id === 'camera' ? <p className="ui-card-text tai-controls-line" data-tai-camera-sources>Your screen, Webcam, iPhone camera and Desk view. A look keeps numbers and a description, never the picture.</p> : null))}</CardGrid>
+      <CardGrid className="tai-controls-grid">{LOCAL_MASTERS.map(id => card(id, false, id === 'microphone' ? <><HeyTiaLine /><QuietHoursRow /></> : id === 'camera' ? <p className="ui-card-text tai-controls-line" data-tai-camera-sources>Your screen, Webcam, iPhone camera and Desk view. A look keeps numbers and a description, never the picture.</p> : null))}</CardGrid>
     </section>
     <BrainInTheSeat />
     <section className={`ui-card-section tai-controls-cloud${zero ? ' is-dimmed' : ''}`} data-tai-controls-group="cloud" data-dimmed={zero ? 'true' : 'false'} aria-disabled={zero || undefined}>
       <div className="ui-card-section-head"><h3>Cloud and paid brains</h3><span>Apple’s private cloud, Cloud Pro, the paid brains and the realtime voices: what leaves the Mac for them, and what they may do.</span></div>
       {zero && <p className="ui-note" role="status" data-tai-cloud-dimmed-line>{ZERO_EGRESS_DIMS_LINE}</p>}
-      <CardGrid className="tai-controls-dim">
+      <CardGrid className="tai-controls-grid tai-controls-dim">
         {card('cloud-see', zero)}
         <CloudMayDo disabled={zero} />
         <Card title="What they may spend" description="What may cost money with a cloud brain. Each paid turn shows its cost; there is no hidden spend." data-tai-cloud-card="spend"
@@ -175,9 +178,9 @@ export function BrainInTheSeat() {
     selectPaidCard(false); saveDeepBrain(id as DeepBrainChoice); setNote('');
   };
   const local = LOCAL_MODEL_PROFILES.find(p => p.key === pick);
-  return <section className="ui-card-section" data-tai-controls-group="seat">
+  return <section className="ui-card-section tai-controls-seat" data-tai-controls-group="seat">
     <div className="ui-card-section-head"><h3>The brain in the seat</h3><span>The same choice the side rail shows.</span></div>
-    <CardGrid>
+    <CardGrid className="tai-controls-grid">
       <Card title="Deep brain" description="Who answers what Apple on this Mac hands on. The paid brains are chosen here with the others." data-tai-seat-choice={pick} foot={seatLine(pick)}>
         <div className="ui-chipfilter tai-controls-pills" role="radiogroup" aria-label="Deep brain">
           {pills.map(p => <button key={p.id} type="button" role="radio" aria-checked={p.id === pick} className={`ui-chip${p.id === pick ? ' is-selected' : ''}`} data-tai-seat-pill={p.id} onClick={() => void choose(p.id)}>{p.label}</button>)}

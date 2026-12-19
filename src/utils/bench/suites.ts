@@ -788,6 +788,10 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6889-s10-seat-hold.ts',
   // v6.8.8.9 s10 Z3 the page: readiness against the real launcher reads a held seat as a check running (quiet, nothing to prepare again, nothing switched); the replay holds the seat and names its hold; a turn names the model its worker says answered; the replay leaves a sentence another model answered unscored
   'tests/live-session/v6889-s10-z3-page.ts',
+  // v6.8.8.9 s10 Z1/Z2 (Lane U) in headless Chrome at 1440 and 2560 px: Controls fills its page (its own root, four readouts in one row, every grid the page's width, masters 4 across), the Mac commands card stacks with This Mac's cards
+  'tests/mounted-ui/v6889-s10-lane-u-controls-layout.ts',
+  // v6.8.8.9 s10 Z1/Z2 (Lane U) mounted: the Mac commands card is one of This Mac's stacked cards (the shared Card, in no other card, one row of pills); Controls has its own root name and the board's order
+  'tests/mounted-ui/v6889-s10-lane-u-this-mac-stack.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

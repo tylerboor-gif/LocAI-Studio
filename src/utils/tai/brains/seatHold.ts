@@ -7,7 +7,7 @@
 //     (`seatHeldOf`, taiReadiness.ts, qwenResponder.ts);
 //   · the conversation replay, which seats a brain for its run, holds the seat itself (`holdSeat('replay')`), and every
 //     call this page makes to the local seat names the page's hold while it is open (`seatHoldHeaders`).
-import { SEAT_HELD, SEAT_HOLD_HEADER, seatHeldLine, type SeatHoldView } from '../../../../scripts/local-seat-hold.mjs';
+import { SEAT_HELD, SEAT_HOLD_HEADER, seatHeldLine, type SeatHoldView } from '../../../../scripts/local-seat-hold-words.mjs';   // no Node import: the browser build reads it
 
 export { SEAT_HELD, seatHeldLine };
 export type { SeatHoldView };

@@ -1,7 +1,7 @@
 // v6.8.8.8 session 8, Gates R3, R4, R5 and M2 mounted: the Abilities card's per-kind command pills (MacCommandPills), "Teach her" on the
 // Check-up (TeachHer), the Health line (MacReadScoreLine) and Today's idea (TaiReadIdeas). The real components and the real command-kind
 // store and paid choice; stub loads and a stub run (no launcher, no paid call, no model, no network, no clock of today). $0.
-// Proves: R5 the card has one row for each of the eight kinds, the right pill selected (the six live kinds on this Mac; media and shortcut
+// Proves: R5 the card has one pill for each of the eight kinds (s10 Z2: one row of pills, lit where read on this Mac), the right pill lit (the six live kinds on this Mac; media and shortcut
 // the deep brain), a click moves a kind, notifies and says so in the card's line, a change made elsewhere reaches the pills, and no kind on
 // this Mac says every command goes to the deep brain; M2 TeachHer says its line with the dollars before pressing (no model, no case, n
 // cases), Start runs the cases with a signal and shows the progress, Stop aborts the signal and says what was kept, and it is held while
@@ -11,7 +11,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { MacCommandPills, KIND_SAID, PILL_ON, PILL_DEEP, macCommandsLine } from '../../src/components/MacCommandPills';
+import { MacCommandPills, KIND_SAID, PILL_ON, PILL_DEEP, MAC_COMMANDS_FOOT, macCommandsChip, macCommandsLine } from '../../src/components/MacCommandPills';
 import { TeachHer } from '../../src/components/insights/TeachHer';
 import { MacReadScoreLine, TaiReadIdeas, readScoreLine } from '../../src/components/MacReadScore';
 import { ALL_READ_KINDS, LIVE_COMMAND_KINDS, commandKindsNow, setCommandKind, resetCommandKindsForTests } from '../../src/utils/tai/router/commandRead';
@@ -36,29 +36,35 @@ const clean = () => { resetCommandKindsForTests(); localStorage.removeItem('loca
 const T0 = Date.UTC(2031, 0, 6, 9, 0, 0);
 
 /* ── R5: the pills ── */
-await provesAsync({ ...C, id: 'v6888.s8.r5.the_card_has_a_row_for_each_of_the_eight_kinds_with_the_right_pill_selected_and_a_click_moves_a_kind', sourceRef: 'MacCommandPills.tsx (data-tai-mac-command-pills, data-tai-mac-kind, Segmented); router/commandRead.ts setCommandKind' }, async () => {
+// v6.8.8.9 s10 (Z2, rule 19): the card's eight kinds are one row of pills (a lit pill is read on this Mac), no longer a row each
+// with a two-way choice; the claim is the same: one per kind, the right one lit, a click moves a kind and the line follows.
+await provesAsync({ ...C, id: 'v6888.s8.r5.the_card_has_a_pill_for_each_of_the_eight_kinds_lit_where_read_on_this_mac_and_a_click_moves_a_kind', sourceRef: 'MacCommandPills.tsx (data-tai-mac-command-pills, data-tai-mac-kind pills, aria-pressed; s10 Z2); router/commandRead.ts setCommandKind' }, async () => {
   clean();
   const m = await mount(<MacCommandPills />);
   try {
     const card = q(m.host, '[data-tai-mac-command-pills]')!; assert.ok(card, 'the card is there'); assert.match(card.textContent!, /Mac commands/);
-    const rows = qa(m.host, '[data-tai-mac-kind]'); assert.deepEqual(rows.map(r => r.getAttribute('data-tai-mac-kind')), [...ALL_READ_KINDS], 'one row for each kind, in order'); assert.equal(rows.length, 8);
-    const sel = (kind: string) => qa(q(m.host, `[data-tai-mac-kind="${kind}"]`)!, '[role="radio"]').filter(b => b.getAttribute('aria-checked') === 'true').map(b => b.getAttribute('data-segment'));
+    const pills = qa(m.host, '[data-tai-mac-kind]'); assert.deepEqual(pills.map(r => r.getAttribute('data-tai-mac-kind')), [...ALL_READ_KINDS], 'one pill for each kind, in order'); assert.equal(pills.length, 8);
+    assert.ok(pills.every(p => p.tagName === 'BUTTON' && p.parentElement === pills[0]!.parentElement), 'one row of pill buttons');
+    assert.equal(q(m.host, '.ui-list'), null, 'no list of setting rows in the card'); assert.equal(qa(m.host, '[role="radio"]').length, 0, 'no two-way choice per kind');
+    const lit = (kind: string) => q(m.host, `[data-tai-mac-kind="${kind}"]`)!.getAttribute('aria-pressed') === 'true';
     for (const k of ALL_READ_KINDS) {
-      const row = q(m.host, `[data-tai-mac-kind="${k}"]`)!, live = LIVE_COMMAND_KINDS.includes(k);
-      assert.ok(row.textContent!.includes(KIND_SAID[k]), `${k} is said as "${KIND_SAID[k]}"`);
-      assert.deepEqual(qa(row, '[role="radio"]').map(b => b.textContent), [PILL_ON, PILL_DEEP], 'two pills each'); assert.equal(PILL_ON, 'On this Mac'); assert.equal(PILL_DEEP, 'Deep brain');
-      assert.deepEqual(sel(k), [live ? 'mac' : 'deep'], `${k}: ${live ? 'on this Mac' : 'the deep brain'} to begin with`); assert.equal(row.getAttribute('data-where'), live ? 'mac' : 'deep');
+      const pill = q(m.host, `[data-tai-mac-kind="${k}"]`)!, live = LIVE_COMMAND_KINDS.includes(k);
+      assert.equal(pill.textContent, KIND_SAID[k], `${k} is said as "${KIND_SAID[k]}"`);
+      assert.equal(lit(k), live, `${k}: ${live ? 'on this Mac (lit)' : 'the deep brain'} to begin with`); assert.equal(pill.getAttribute('data-where'), live ? 'mac' : 'deep');
+      assert.equal(pill.classList.contains('is-selected'), live, `${k}: the black pill only when read on this Mac`); assert.equal(pill.getAttribute('title'), live ? PILL_ON : PILL_DEEP);
     }
+    assert.equal(PILL_ON, 'On this Mac'); assert.equal(PILL_DEEP, 'Deep brain'); assert.equal(q(card, '.ui-card-foot')!.textContent, MAC_COMMANDS_FOOT);
     assert.equal(card.querySelector('.ui-card-text')!.textContent, macCommandsLine(LIVE_COMMAND_KINDS)); assert.match(card.textContent!, new RegExp(`${LIVE_COMMAND_KINDS.length} of 8 kinds are read on this Mac`));
-    // a click on a kind's other pill moves it
-    await click(q(m.host, '[data-tai-mac-kind="shortcut"] [data-segment="mac"]'));   // v6.8.8.9 s6 R8: media is live to begin with; a shortcut is the kind that moves
-    assert.ok(commandKindsNow().includes('shortcut'), 'the click is the store'); assert.deepEqual(sel('shortcut'), ['mac']); assert.equal(q(m.host, '[data-tai-mac-kind="shortcut"]')!.getAttribute('data-where'), 'mac');
+    assert.equal(q(card, '[data-tai-mac-commands-chip]')!.textContent, macCommandsChip(LIVE_COMMAND_KINDS));
+    // a click on a kind's pill moves it
+    await click(q(m.host, '[data-tai-mac-kind="shortcut"]'));   // v6.8.8.9 s6 R8: media is live to begin with; a shortcut is the kind that moves
+    assert.ok(commandKindsNow().includes('shortcut'), 'the click is the store'); assert.ok(lit('shortcut')); assert.equal(q(m.host, '[data-tai-mac-kind="shortcut"]')!.getAttribute('data-where'), 'mac');
     assert.match(card.textContent!, /8 of 8 kinds are read on this Mac/, 'the card\'s line follows'); assert.deepEqual(JSON.parse(localStorage.getItem('locai.tai.commandReadKinds')!), [...ALL_READ_KINDS], 'kept on this Mac');
-    assert.deepEqual(sel('timer'), ['mac'], 'the others did not move');
-    await click(q(m.host, '[data-tai-mac-kind="timer"] [data-segment="deep"]'));
-    assert.ok(!commandKindsNow().includes('timer')); assert.deepEqual(sel('timer'), ['deep']); assert.match(card.textContent!, /7 of 8 kinds/);
-    // pressing the pill already selected changes nothing it should not
-    await click(q(m.host, '[data-tai-mac-kind="timer"] [data-segment="deep"]')); assert.deepEqual(sel('timer'), ['deep']);
+    assert.equal(q(card, '[data-tai-mac-commands-chip]')!.textContent, '8 of 8 on this Mac', 'the chip follows');
+    assert.ok(lit('timer'), 'the others did not move');
+    await click(q(m.host, '[data-tai-mac-kind="timer"]'));
+    assert.ok(!commandKindsNow().includes('timer')); assert.ok(!lit('timer')); assert.match(card.textContent!, /7 of 8 kinds/);
+    assert.deepEqual(ALL_READ_KINDS.filter(k => k !== 'timer').filter(k => !lit(k)), [], 'only the timer moved');
   } finally { await m.unmount(); clean(); }
 });
 await provesAsync({ ...C, id: 'v6888.s8.r5.a_change_made_elsewhere_reaches_the_pills_and_no_kind_on_this_mac_says_every_command_goes_to_the_deep_brain', sourceRef: 'MacCommandPills.tsx (subscribeCommandKinds); macCommandsLine' }, async () => {
@@ -70,6 +76,7 @@ await provesAsync({ ...C, id: 'v6888.s8.r5.a_change_made_elsewhere_reaches_the_p
     await act(async () => { setCommandKind('shortcut', true); await settle(); });
     assert.equal(q(m.host, '[data-tai-mac-kind="shortcut"]')!.getAttribute('data-where'), 'mac'); assert.match(q(m.host, '.ui-card-text')!.textContent!, /^1 of 8 kinds are read on this Mac and done without asking the deep brain; the rest go to the deep brain\.$/);
     assert.equal(macCommandsLine(ALL_READ_KINDS), '8 of 8 kinds are read on this Mac and done without asking the deep brain; the rest go to the deep brain.');
+    assert.equal(macCommandsChip([]), 'All to the deep brain');
   } finally { await m.unmount(); clean(); }
 });
 
