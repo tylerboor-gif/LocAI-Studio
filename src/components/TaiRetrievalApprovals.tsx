@@ -3,7 +3,7 @@
  *  read-only; approving it lets the governed dispatcher create exactly that event (per-use grant bound to these fields). */
 import { useState, useSyncExternalStore } from 'react';
 import { AnchoredPopover } from './ui';
-import { DOCUMENTS_FOLDER_REVIEW_TOOL } from '../utils/tai/documents/inPlay';
+import { DOCUMENTS_FOLDER_REVIEW_TOOL, DOCUMENT_NEW_COPY_TOOL } from '../utils/tai/documents/inPlay';
 import { getPendingApprovals, subscribeApprovals, settleApproval, type ApprovalRequest } from '../utils/toolApproval';
 import { SPOTLIGHT_TOOL_ID } from '../utils/tai/senses/spotlight';
 import { CALENDAR_REVIEW_TOOL } from '../utils/tai/senses/calendarIntent';
@@ -74,6 +74,19 @@ function Approval({ request: r }: { request: ApprovalRequest }) {
           {typeof args.chooseError === 'string' && <p className="tai-fine" role="status" data-tai-documents-choose-error>{args.chooseError}</p>}</>}
       <div className="toolcard-actions"><button className="toolcard-btn" onClick={() => settleApproval(r.id, { approved: false, args: r.args })} data-tai-documents-decline>Decline</button>
         <button className="toolcard-btn primary" disabled={!known && !folder.trim().startsWith('/')} onClick={() => settleApproval(r.id, { approved: true, args: known ? r.args : { ...r.args, folder: folder.trim() } })} data-tai-documents-approve>Approve this folder</button></div>
+    </article>;
+  }
+  /* v6.8.8.9 s8 (0.5): a file LocAI cannot change (a PDF, macros, another kind): her rewritten lines, exactly, as a new Word
+     file of this name. Approve makes it (and asks for a folder if none is approved yet); Decline writes nothing. */
+  if (r.name === DOCUMENT_NEW_COPY_TOOL) {
+    const lines = (Array.isArray(r.args.lines) ? r.args.lines : []).map(x => String(x));
+    return <article className="toolcard" data-tai-tool-approval={r.name} data-tai-document-new-copy={lines.length}>
+      <strong>Put these lines in a new Word file?</strong>
+      <p className="tai-fine">{String(r.args.file ?? 'The file')} can't be changed, so its original stays as it is. Exactly these lines, once, as a new file.</p>
+      <dl className="ncl-facts"><dt>New file</dt><dd data-tai-document-new-copy-name>{String(r.args.name ?? '')}</dd></dl>
+      <ol className="tai-steps-list">{lines.map((t, i) => <li key={i}>{t}</li>)}</ol>
+      <div className="toolcard-actions"><button className="toolcard-btn" onClick={() => settleApproval(r.id, { approved: false, args: r.args })}>Decline</button>
+        <button className="toolcard-btn primary" data-tai-document-new-copy-approve onClick={() => settleApproval(r.id, { approved: true, args: r.args })}>Make the new file</button></div>
     </article>;
   }
   // v6.8.8.6 B3: a reminder's review, in the calendar review's block (exact fields, read-only).

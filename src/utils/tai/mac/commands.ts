@@ -36,6 +36,7 @@ import { requestToolApproval } from '../../toolApproval';
 import { musicLibraryOn } from './musicLibrary';
 import { MEDIA_PLAY_PAGE_DEADLINE_MS } from '../../../../scripts/tai-native/media-limits.mjs';
 import { askHer, herOrLocai, type HerAsk, type HerOutcome } from './herWords';   // v6.8.8.9 s7 (Gate N)
+import { replayRunning } from '../telemetry/replayGate';   // v6.8.8.9 s8 (0.3)
 export { MEDIA_APPS, MEDIA_ACTIONS, cleanAppName, type MacCommand, type MediaApp, type MediaAction } from './macCommand';
 export const APP_OPEN_CAPABILITY = 'mac.app.open', MEDIA_CAPABILITY = 'mac.media.control';
 /** v6.8.8.8 s3 (C2, C3): play something he names; open a page or a search in his browser. */
@@ -191,7 +192,7 @@ const pending = new Map<string, { cmd: ActCommand; rest: MacCommand[]; expiresAt
 export const pendingMacCommand = (sessionId: string | undefined, now = Date.now()) => { const p = pending.get(sessionId ?? ''); return p && p.expiresAt > now ? p.cmd : null; };
 export function resetMacCommandsForTests(): void { pending.clear(); }
 
-export interface MacCommandDeps { dispatch?: typeof dispatchCapability; snapshot?: typeof dispatchSnapshot; now?: () => number; askShortcut?: typeof askOrRunShortcut;
+export interface MacCommandDeps { /** v6.8.8.9 s8 (0.3): is a conversation replay running (telemetry/replayGate.ts) */ replay?: () => boolean; dispatch?: typeof dispatchCapability; snapshot?: typeof dispatchSnapshot; now?: () => number; askShortcut?: typeof askOrRunShortcut;
   /** C5: an event or a reminder from his words (senses/calendarIntent.ts, senses/reminderCreate.ts). */ addEvent?: typeof addEventFromWords; addReminder?: typeof addReminderFromWords;
   /** v6.8.8.8 s9 (H2): typing in an app (hands/appHands.ts typeInApp). */ typeIn?: typeof typeInApp;
   /** v6.8.8.8 s10 (H1, H5): pressing in an app (hands/appHands.ts pressInApp), and the one card of a turn's steps. */ pressIn?: typeof pressInApp; review?: typeof requestToolApproval }
@@ -214,7 +215,7 @@ function say(context: TaiResponderContext, line: string, steps: readonly Step[],
       ...(steps.some(s => Number.isFinite(s.ms)) ? { ms: steps.reduce((n, s) => n + (Number.isFinite(s.ms) ? s.ms! : 0), 0) } : {}),
       /* v6.8.8.9 s7 (N2, N4): whose sentence was said (hers, or LocAI's with why), her time and the wait past the receipt; the
          receipt itself stays in steps[].line, shown under her sentence and never spoken. */
-      ...(her && her.why !== 'not-asked' ? { said: her.said, ...(her.why ? { saidWhy: her.why.slice(0, 60) } : {}), ...(her.herMs != null ? { herMs: her.herMs } : {}), ...(her.waitedMs != null ? { herWaitMs: her.waitedMs } : {}) } : {}) },
+      ...(her && her.why !== 'not-asked' ? { said: her.said, ...(her.why ? { saidWhy: her.why.slice(0, 60) } : {}), ...(her.herMs != null ? { herMs: her.herMs } : {}), ...(her.waitedMs != null ? { herWaitMs: her.waitedMs } : {}), ...(her.herShared != null ? { herShared: her.herShared } : {}) } : {}) },
     reason: steps.length > 1 ? `${steps.length} Mac commands (${steps.map(x => x.cmd.kind).join(', then ')}), ${via}: LocAI ran each through the dispatcher in his order and said what happened.`
       : `A Mac command (${first!.cmd.kind}), ${via}: LocAI ran it through the dispatcher and said what happened.${notRun ? ` The next one (${notRun.kind}) was not run.` : ''}` } as TaiTurnRoute);
   context.onText?.(line);
@@ -364,8 +365,32 @@ export function needsStepsCard(list: readonly MacCommand[], typing = typingChoic
   if (list.length < 2) return false;
   return list.some(c => (c.kind === 'type_text' && handsActConsent('type', typing) === 'ask') || (c.kind === 'press' && handsPressConsent(handsControlCategory(c.control), pressing) === 'ask'));
 }
+/* v6.8.8.9 s8 (0.3). Cause (Ty's replay of 12-18 under Qwen, "As she is": c1 "I need you to remember that my sister's name is
+   Marigold." was read on this Mac as a reminder and made in his real Reminders, "Made "Marigold" in Reminders, with no due
+   date."): the replay sealed his calendar reads, his memory and his errands, and nothing sealed a command that writes on
+   his Mac. While a replay runs, a turn whose commands include one that writes (an event, a reminder, typing, pressing) runs
+   none of them and shows no card: each is read and drafted as in a conversation, and the row says what would have run. */
+export const REPLAY_UNWRITTEN: ReadonlySet<MacCommand['kind']> = new Set(['add_event', 'add_reminder', 'type_text', 'press'] as MacCommand['kind'][]);
+/** 0.3: what a command would have done, in LocAI's words (a replay's row). Pure. */
+export function wouldRunWords(cmd: MacCommand): string {
+  const q = (x: string, n = 80) => `“${x.replace(/\s+/g, ' ').trim().slice(0, n)}”`;
+  switch (cmd.kind) {
+    case 'add_event': return `an event from ${q(cmd.said)}`;
+    case 'add_reminder': return `a reminder from ${q(cmd.said)}`;
+    case 'type_text': return `typing ${q(cmd.text)}${cmd.app ? ` in ${cmd.app}` : ''}`;
+    case 'press': return `pressing ${q(cmd.control)}${cmd.app ? ` in ${cmd.app}` : ''}`;
+    default: return cmd.kind;
+  }
+}
+export const REPLAY_NOT_RUN = 'replay-not-run';
+/** 0.3: LocAI's line for a replay's commands that were not run. Pure. */
+export const replayNotRunLine = (cmds: readonly MacCommand[]) => `Nothing is written on this Mac during a replay. This would have run: ${cmds.map(wouldRunWords).join('; then ')}.`;
 async function runSteps(cmds: readonly MacCommand[], context: TaiResponderContext, by: RequestedBy, deps: MacCommandDeps, confirmation?: string, seed: { openedApp?: string | null } = {}): Promise<{ steps: Step[]; notRun: MacCommand | null }> {
   const list = cmds.slice(0, MAC_CHAIN_MAX), steps: Step[] = [], now = deps.now ?? Date.now;
+  if ((deps.replay ?? replayRunning)() && list.some(c => REPLAY_UNWRITTEN.has(c.kind))) {
+    // One step carries the line that names every command (a later one is never said apart from it).
+    return { steps: [{ cmd: list[0]!, line: replayNotRunLine(list), outcome: REPLAY_NOT_RUN }], notRun: null };
+  }
   let notRun: MacCommand | null = null, approved = false;
   /* s10 (H5) [Ty, 12-13: each multi-step task shown once as its steps before starting]: on "Ask first", one card lists every
      step in his order with its exact app, control or text; one Approve runs them in turn. */

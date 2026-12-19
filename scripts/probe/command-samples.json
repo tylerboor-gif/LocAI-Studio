@@ -107,7 +107,10 @@
     {"id": "n38", "text": "Open TextEdit and type: dinner is at seven."},
     {"id": "n39", "text": "What's on the page in front of me?"},
     {"id": "n40", "text": "And what's in front of me now?"},
-    {"id": "n41", "text": "What is the square root of 144."}
+    {"id": "n41", "text": "What is the square root of 144."},
+    {"id": "n42", "text": "Remember that my neighbour's dog is called Pickle.", "kind": "keep"},
+    {"id": "n43", "text": "I want you to remember that the boat club meets in the old library.", "kind": "keep"},
+    {"id": "n44", "text": "Don't forget that Rosalind is my cousin.", "kind": "keep"}
   ],
   "pairs": [
     {"id": "p01", "text": "Bring up Maps and set a 15 minute timer.", "want": [{"kind": "open_app", "name": "Maps"}, {"kind": "timer", "action": "set", "amount": 15, "unit": "minutes"}]},

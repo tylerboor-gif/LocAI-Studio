@@ -258,6 +258,10 @@ export const arrangementHeld = (): boolean => runArrangement != null;
 /* v6.8.8.8 s7B (Gate L, L1b): his one switch for the command read lived here; v6.8.8.8 s8 (Gate R5) replaced it with one pill
    per kind (router/commandRead.ts commandKindsNow, setCommandKind). */
 /** What a turn runs under now: the replay's arrangement while one runs, else the live setting of the deep brain in the seat. */
+/** v6.8.8.9 s8 (0.3): a seat's live settings, as a live turn reads them with no replay running: for the local seat his switch
+ *  "uses her tools" (deep brain first with her tools when on), else the tables. The replay's "As she is" holds these. */
+export const liveSeatSettings = (brain: DeepSeatBrain): { arrangement: TurnArrangement; deepTools: boolean } =>
+  (brain === 'local' && qwenToolsOn() ? { arrangement: LOCAL_TRIAL.arrangement, deepTools: LOCAL_TRIAL.tools } : { arrangement: LIVE_TURN_ARRANGEMENT[brain], deepTools: LIVE_DEEP_TOOLS[brain] });
 export const turnArrangement = (brain: DeepSeatBrain = deepSeatNow()): TurnArrangement => runArrangement?.arrangement ?? (brain === 'local' && qwenToolsOn() ? LOCAL_TRIAL.arrangement : LIVE_TURN_ARRANGEMENT[brain]);
 export const deepToolsOn = (brain: DeepSeatBrain = deepSeatNow()): boolean => runArrangement?.deepTools ?? (brain === 'local' && qwenToolsOn() ? LOCAL_TRIAL.tools : LIVE_DEEP_TOOLS[brain]);
 /** P1: the named list this deep brain is handed now: the replay's for its run, else the live one. */

@@ -19,7 +19,7 @@ import { withdrawActions, type ActionRecord } from '../capabilities/actionRecord
 import { readTimers, cancelTimer, type TaiTimer } from '../standing/timers';
 import { PERSONA_RECORD } from '../personaRecord';
 import type { ToolWording } from '../turn/tools';
-import { setArrangementForRun, deepSeatNow, LIVE_TURN_ARRANGEMENT, LIVE_DEEP_TOOLS, LIVE_DEEP_TOOL_LIST, type DeepSeatBrain } from '../router/intents';
+import { setArrangementForRun, deepSeatNow, liveSeatSettings, LIVE_DEEP_TOOL_LIST, type DeepSeatBrain } from '../router/intents';
 import { seatedLocalModel } from '../localModels';   // v6.8.8.9 s1 Gate D (D3); s4 (G3)
 import { paidChoice, paidModelOf } from '../brains/paidChoice';
 import { priceFor } from '../../pricing';
@@ -72,7 +72,10 @@ export function runSettings(a: ReplayArrangement, brain: DeepSeatBrain) {
   if (w) return { arrangement: 'deep-first' as const, deepTools: true, toolList: 'short' as const, wording: w };   // B5
   if (a === 'on-device-first') return { arrangement: 'split' as const, deepTools: false, toolList: LIVE_DEEP_TOOL_LIST[brain] };
   if (a === 'deep-first') return { arrangement: 'deep-first' as const, deepTools: true, toolList: 'full' as const };
-  return { arrangement: LIVE_TURN_ARRANGEMENT[brain], deepTools: LIVE_DEEP_TOOLS[brain], toolList: LIVE_DEEP_TOOL_LIST[brain] };
+  /* v6.8.8.9 s8 (0.3). Cause (Ty's 12-18 replay, "As she is", 17 of 30 for Gemma and 20 for Qwen against 26 to 28 with her
+     tools an hour earlier): for the local seat this read the tables (no tools, the on-device decision first), not his switch
+     "uses her tools", which was on. "As she is" now holds what a live turn reads (router/intents.ts liveSeatSettings). */
+  return { ...liveSeatSettings(brain), toolList: LIVE_DEEP_TOOL_LIST[brain] };
 }
 /* v6.8.8.8 s1 (B4): by the arrangement the run will truly use: "As she is" with a seat whose live arrangement is deep brain
    first (the paid model since v6.8.8.7 L1) asks every sentence too (12-09: the line said about 24 where all 28 were asked). */
@@ -102,7 +105,9 @@ export function replaySeat(): ReplaySeat {
 export function replayRunLine(a: ReplayArrangement, seat: ReplaySeat, /** 0.2: silent (the default) or spoken */ silent = true): string {
   const how = REPLAY_ARRANGEMENTS.find(x => x.id === offeredArrangement(a, seat))?.label ?? 'As she is', n = replayCalls(a, seat);
   const cost = seat.brain === 'local' ? '0 private-cloud calls' : seat.brain === 'paid' ? (seat.usdEach == null ? 'its price is not in its record' : `about $${(seat.usdEach * n).toFixed(2)}`) : `about ${n} private-cloud calls`;
-  return `This run: ${seat.name} · ${how} · ${silent ? 'silent' : 'spoken'} · ${cost}`;
+  // s8 (0.3): the local seat's line says whether the run holds her tools (the clouds' arrangements always do).
+  const tools = seat.brain === 'local' ? ` · tools ${runSettings(offeredArrangement(a, seat), 'local').deepTools ? 'on' : 'off'}` : '';
+  return `This run: ${seat.name} · ${how}${tools} · ${silent ? 'silent' : 'spoken'} · ${cost}`;
 }
 /** What the run will spend and what the account has left, in words; and whether it may start (A4). With the paid model in
  *  the seat no private-cloud call is planned, so the account is not asked (M3). */

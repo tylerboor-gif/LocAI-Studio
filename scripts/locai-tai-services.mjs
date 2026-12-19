@@ -572,7 +572,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   async function stopAmbient(reason) {
     if (!ambientActive) return;
     clearAmbient();
-    if (native.status().apps.voice.state === 'ready') await native.supervisor.invoke('voice', 'voice', 'stop', {}, { deadlineMs: 5000 }).catch(() => undefined);
+    if (native.supervisor.status().apps.voice.state === 'ready') await native.supervisor.invoke('voice', 'voice', 'stop', {}, { deadlineMs: 5000 }).catch(() => undefined);
     deliver({ type: 'ambientDisarmed', reason, at: now() });
   }
   function armAmbientTimer() {
@@ -602,7 +602,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   let captureMode = null;   // which local option held the capture these counts belong to (browser-supplied label only)
   const addInto = (t, c) => { for (const [k, v] of Object.entries(c ?? {})) if (typeof v === 'number' && Number.isFinite(v)) t[k] = (t[k] ?? 0) + v; };
   const liveStats = async () => {
-    if (native.status().apps.voice.state !== 'ready') return null;
+    if (native.supervisor.status().apps.voice.state !== 'ready') return null;
     const [b, a] = await Promise.all(['bargeInStats', 'ambientStats'].map(op => native.supervisor.invoke('voice', 'voice', op, {}, { deadlineMs: 2000, launch: false, record: false }).then(r => r.result).catch(() => null)));   // reads (TAI Tuning polls them)
     return { bargeIn: b?.counters ?? {}, ambient: a?.sinceVoiceStarted ?? {} };
   };
@@ -685,7 +685,13 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   let sessionFirstReply = null;   // set at a live session start; .rid = the first reply to speak in that session
   const dueReplies = new Set();   // checkpoint V: replies whose first sentence already came due (heard OR held)
   const noteReplyVoice = (replyId, v) => { if (!replyId) return; replyVoice.set(replyId, v); while (replyVoice.size > 50) replyVoice.delete(replyVoice.keys().next().value); };
-  const voiceInvoke = async (op, args) => { await native.ready('voice'); return native.supervisor.invoke('voice', 'voice', op, args, { deadlineMs: 5000 }); };
+  /* v6.8.8.9 s8 (0.6). Cause (Ty's 12-18 conversation tai-mxtnhkst-yg6gjc: each recorded silence carries `loopLagMs` 2,613 to
+     3,192, the launcher's own loop standing still just before a reply's sound): every speak request asked `native.status()` (a
+     fresh build check of all four apps: their sources hashed, and every 30 s `sw_vers`, `xcrun`, `swiftc --version` and
+     three `git` commands run synchronously on this loop) and every voice call `native.ready('voice')` (the same check). A
+     speech path needs only whether LocAI Voice is running (the supervisor's own state); the build check is the native
+     service's (tai-native/services.mjs, now cheap: build.mjs memoises the platform and the hashes, git refreshes off-loop). */
+  const voiceInvoke = async (op, args) => { if (native.supervisor.status().apps.voice.state !== 'ready') await native.ready('voice'); return native.supervisor.invoke('voice', 'voice', op, args, { deadlineMs: 5000 }); };
   async function speakGenerated(f) {
     if (isStopped(f.replyId)) return;
     if (f.replyId) activeSpeaks.add(f.replyId);
@@ -910,7 +916,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const VOICE_LOG_MAX = 4000;
   const voiceLog = { rows: [], lastSeq: 0, dropped: 0, nativeDropped: 0 };
   async function pullVoiceLog() {
-    if (native.status().apps.voice.state !== 'ready') return false;
+    if (native.supervisor.status().apps.voice.state !== 'ready') return false;
     const r = await native.supervisor.invoke('voice', 'voice', 'voiceLog', { afterSeq: voiceLog.lastSeq }, { deadlineMs: 2000, launch: false, record: false }).then(x => x.result).catch(() => null);
     if (!r || !Array.isArray(r.events)) return false;
     if (Number.isFinite(r.seq) && r.seq < voiceLog.lastSeq) {   // LocAI Voice restarted: its numbering began again
@@ -970,7 +976,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   }
   const calibrationStore = () => (calibration ??= createCalibrationStore({ dir: envValue('LOCAI_TAI_CALIBRATION_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-calibration-')) : calibrationDirFor(selfRoot)) }));
   const tuningState = () => (tuning ??= (() => { const saved = calibrationStore().load(); return { saved, active: { ...saved.values }, source: saved.source === 'saved' ? 'saved' : 'defaults', previous: null, previousSource: null, changedAt: null }; })());
-  const voiceReady = () => voicePath === 'broker' && native.status().apps.voice.state === 'ready';
+  const voiceReady = () => voicePath === 'broker' && native.supervisor.status().apps.voice.state === 'ready';
   async function pushTuning() {
     if (!voiceReady()) return { pushed: false, native: null };
     try { return { pushed: true, native: (await native.supervisor.invoke('voice', 'voice', 'tuning', { values: tuningState().active }, { deadlineMs: 3000, launch: false })).result }; }
@@ -1004,7 +1010,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     } else if (action === 'defaults') {
       if (!sameVoiceTuning(t.active, VOICE_TUNING_DEFAULTS)) set(VOICE_TUNING_DEFAULTS, 'defaults');
     } else if (action === 'save') {
-      const r = calibrationStore().save(t.active, { voiceBuild: native.status().apps?.voice?.hello?.build ?? null, note: typeof body?.note === 'string' ? body.note : '' });
+      const r = calibrationStore().save(t.active, { voiceBuild: native.supervisor.status().apps?.voice?.hello?.build ?? null, note: typeof body?.note === 'string' ? body.note : '' });
       if (!r.ok) return { code: 422, body: { error: r.errors.join('; ') } };
       t.saved = r; t.source = 'saved';
       return { code: 200, body: await readTuning() };
@@ -1045,7 +1051,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       if (verb === 'ackPrepare' || verb === 'ackSpeak') {   // v6.8.7.4 D1.2
         let f; try { f = VERBS[verb](body); } catch (e) { return { code: 422, body: { error: e.message } }; }
         if (brokerStarting) await brokerStarting;
-        if (native.status().apps.voice.state !== 'ready') return { code: 409, body: { error: 'LocAI Voice is not running. Start the session again.' } };
+        if (native.supervisor.status().apps.voice.state !== 'ready') return { code: 409, body: { error: 'LocAI Voice is not running. Start the session again.' } };
         if (verb === 'ackPrepare') return { code: 200, body: { ok: true, ...ackPrepare(f) } };
         ackStats.asked++;
         if (!ackHeld(f)) { ackStats.notHeld++; return { code: 409, body: { error: 'That line is not ready in this voice.', code: 'not-ready' } }; }
@@ -1057,7 +1063,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       if (verb === 'speakGenerated' || verb === 'ttsPrefetch') {
         let f; try { f = VERBS[verb](body); } catch (e) { return { code: 422, body: { error: e.message } }; }
         if (brokerStarting) await brokerStarting;
-        if (native.status().apps.voice.state !== 'ready') return { code: 409, body: { error: 'LocAI Voice is not running. Start the session again.' } };
+        if (native.supervisor.status().apps.voice.state !== 'ready') return { code: 409, body: { error: 'LocAI Voice is not running. Start the session again.' } };
         if (isStopped(f.replyId)) return { code: 202, body: { ok: true, skipped: 'stopped' } };   // the owner stopped this reply
         if (verb === 'ttsPrefetch') { if (!isPocketVoiceId(f.voiceId)) return { code: 202, body: { ok: true, skipped: 'qwen-retired' } }; prefetch(f); return { code: 202, body: { ok: true } }; }
         void speakGenerated(f);
@@ -1073,7 +1079,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       let fields;
       try { fields = buildFields(body); } catch (e) { return { code: 422, body: { error: e.message } }; }
       if (brokerStarting) await brokerStarting;
-      if (native.status().apps.voice.state !== 'ready') return { code: 409, body: { error: 'LocAI Voice is not running. Start the session again.' } };
+      if (native.supervisor.status().apps.voice.state !== 'ready') return { code: 409, body: { error: 'LocAI Voice is not running. Start the session again.' } };
       // v6.8.5 M9: ambient capture only while the owner's ambient-listening consent is armed; its end stops the capture.
       const ambientStart = verb === 'start' && !!fields.ambient;
       if (verb === 'start' && !ambientStart) { clearAmbient(); voiceLive = true; sessionFirstReply = { rid: null }; evals.yieldToVoice(); sleep?.conversationStarted(); }
@@ -1105,7 +1111,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     },
     async stop() {
       abortGenerated('stop'); ackDrop();
-      if (native.status().apps.voice.state !== 'ready') return { code: 200, body: { ok: true, stopped: false, note: 'LocAI Voice is not running.' } };
+      if (native.supervisor.status().apps.voice.state !== 'ready') return { code: 200, body: { ok: true, stopped: false, note: 'LocAI Voice is not running.' } };
       await retain({ ambient: true }); captureMode = null;
       voiceWasReady = false;
       await native.supervisor.stop('voice');

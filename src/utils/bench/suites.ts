@@ -728,6 +728,18 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6889-s6-gate-r.ts',
   // v6.8.8.9 s6 Gate E: an event or a reminder drafted from the brain's title, day and time equals the draft from his sentence; word times (at ten tomorrow, three thirty on Friday, tonight at eight) read through the time field and a morning with no hour stays a question; a field that is not his word is refused with its reason and read from his sentence; the deep brain's add calls and the read's add tool carry the three optional fields
   'tests/live-session/v6889-s6-gate-e.ts',
+  // v6.8.8.9 s8 item 0.1: on a turn read as acting in an app her words are held; with no call she is asked once more with her tools, then LocAI says nothing was done (route actRan false); a typed or paused claim with nothing done becomes LocAI's correction; actionNotDone is true for actRan false
+  'tests/live-session/v6889-s8-gate-0-act.ts',
+  // v6.8.8.9 s8 item 0.2: her one sentence is asked with the seat's tools and the same stable start as a turn (only the note differs); a call in it is dropped and LocAI's line is said (tool-call); herShared reaches the route
+  'tests/live-session/v6889-s8-gate-0-her-words.ts',
+  // v6.8.8.9 s8 (0.3): the replay measures her as she is (her tools by his switch) and never writes; the local seat's no-words line
+  'tests/live-session/v6889-s8-gate-0-replay.ts',
+  // v6.8.8.9 s8 (0.4): the on-device read: a fact to keep is not a reminder (the add tool, the yes or no), the last-did line (off), n42 to n44
+  'tests/live-session/v6889-s8-gate-0-read.ts',
+  // v6.8.8.9 s8 (0.5): a file LocAI cannot change is refused first in its words with an offer of a new Word file; writing off says its line once; every document code is LocAI's to say; a look at the folders leaves the ledger as it was; an attached file stays in play; an attach re-warms the seat with the document turn's tools
+  'tests/live-session/v6889-s8-gate-0-docs.ts',
+  // v6.8.8.9 s8 (0.5) mounted: the new Word file card shows the name and her lines; Make the new file answers yes, Decline no, and a yes with other lines than shown is not approved
+  'tests/mounted-ui/v6889-s8-gate-0-docs-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

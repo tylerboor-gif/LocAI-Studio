@@ -426,6 +426,15 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
       const out = need === 'camera-smoke' || need === 'camera-look' || need === 'desk-lab' || need === 'hands-native-action' ? { ...args, purpose: g.purpose } : args;
       return { ok: true, args: out, capability: need, consume: () => { grants.delete(consentRef); log({ action: 'use', capability: need, op, consentRef }); } };
     },
+    /* v6.8.8.9 s8 (0.5). Cause (Ty's consent record of 12-18 held `refuse save-folder not-armed`, written by a look: the
+       document service asked `authorize` only to read which folders he approved): a read of a standing consent's folders
+       writes nothing. The folders the standing consent for this call holds, or null when it is off; no row is logged. */
+    standingScopes(module, op) {
+      const need = capabilityFor(module, op, {}, { smokeDir });
+      if (typeof need !== 'string' || CONSENT_CAPABILITIES[need]?.kind !== 'standing') return null;
+      const s = expireStanding(need);
+      return s ? [...(s.scopes ?? [])] : null;
+    },
     state() {
       const t = now();
       return Object.entries(CONSENT_CAPABILITIES).map(([id, c]) => {

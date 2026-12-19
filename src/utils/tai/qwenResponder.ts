@@ -186,7 +186,10 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   /** v6.8.8.9 s2 (A1): the tools the local seat's next turn will carry: its list while "Qwen uses her tools (trial)" is on (or
    *  a replay holds tools for it), null when off. The first warm read sends them, so it reads the start the first turn
    *  sends. With it null every warm read and request is what it was before this build. */
-  seatTools?: () => readonly unknown[] | null } = {}): TaiResponder & { primeNext(o: PrimeNextInput): void } {
+  seatTools?: () => readonly unknown[] | null;
+  /** v6.8.8.9 s8 (0.5): told when the seat's tools change before a turn (a file attached with "+" adds the document tool), so
+   *  the warm read is made again with the tools that turn will carry. Returns its unsubscribe. */
+  subscribeSeatTools?: (f: () => void) => () => void } = {}): TaiResponder & { primeNext(o: PrimeNextInput): void } {
   const fetchImpl = opts.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const pro = opts.transport === 'cloud-pro', paid = opts.transport === 'paid';
   const pcc = opts.transport === 'pcc' || pro || paid;   // Cloud Pro and the paid brain get exactly what the private cloud gets
@@ -382,7 +385,8 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
             throw new Error(`The local runtime identity is incompatible or a fixture. It cannot be presented as ${seatedName()} inference.`);
           identity = i;
           if (opts.systemPrompt === undefined && !unsubscribe.length) unsubscribe = [subscribeTaiBehavior(() => { void prime(true); }), subscribeInstructionOverrides(() => { void prime(true); }),
-            subscribeConversationNote(n => { if (n !== lastHandover) { lastHandover = n; void prime(true); } })];   // K3: a new conversation's note
+            subscribeConversationNote(n => { if (n !== lastHandover) { lastHandover = n; void prime(true); } }),   // K3: a new conversation's note
+            ...(opts.subscribeSeatTools ? [opts.subscribeSeatTools(() => { void prime(); })] : [])];   // s8 (0.5): the tools changed: warm read again with them
           primeRun = prime();   // never awaited here: readiness does not wait for the warm-up (s5 0.1e: warmStart does)
           return;
         }

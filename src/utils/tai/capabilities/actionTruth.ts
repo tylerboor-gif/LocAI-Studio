@@ -10,7 +10,7 @@ import { NOTHING_DONE_WORDS, doneOnRoute } from '../../../../scripts/tai-native/
 export const NOTHING_DONE = `Correction: ${NOTHING_DONE_WORDS}. I can only add, send or delete things through an action you approve, and none ran.`;
 /** v6.8.8.1 B5: whether something started on this turn: a capability dispatched (not refused or declined), or what v6.8.7.4
  *  D4's later-promise rule counts (an action, or a job made for this turn; jobs/conversation.ts turnMadeSomething). */
-const startedOnTurn = (turnId: string | undefined) => !!turnId && (dispatchLog().some(e => e.turnId === turnId && e.status !== 'refused' && e.status !== 'declined') || turnMadeSomething(turnId, Number.POSITIVE_INFINITY));
+export const startedOnTurn = (turnId: string | undefined) => !!turnId && (dispatchLog().some(e => e.turnId === turnId && e.status !== 'refused' && e.status !== 'declined') || turnMadeSomething(turnId, Number.POSITIVE_INFINITY));
 /* v6.8.8.8 s1 (D2). Cause (the private cloud's replay of 12-09, c1: "Remember that my sister's name is Marigold." was kept,
    then "Correction: nothing was actually done on this turn"): startedOnTurn counted a dispatched capability or a job, not a
    kept memory or a deep-brain tool LocAI ran, and her sentence was judged as it streamed, before her remember call had

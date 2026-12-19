@@ -386,7 +386,7 @@ export interface TaiTurnRoute {
      *  a closed pure chain) */ cmd: { kind: string } & Record<string, unknown>; line: string; outcome: string }>;
     /** v6.8.8.9 s7 (N2): whose sentence was said: hers (checked against the receipt), or LocAI's line with why (`saidWhy`:
      *  not-done, late, failed, empty, a number, day or name not in the receipt, ...); her time and the wait past the receipt. */
-    said?: 'hers' | 'locai'; saidWhy?: string; herMs?: number; herWaitMs?: number };
+    said?: 'hers' | 'locai'; saidWhy?: string; herMs?: number; herWaitMs?: number; /** v6.8.8.9 s8 (0.2): tokens her request shared with her pinned stable start */ herShared?: number };
   /** v6.8.8.8 s6 (T1): a sentence of hers that was one of LocAI's own deed lines from an earlier turn, said on a turn where
    *  nothing ran, and replaced (capabilities/actionTruth.ts). */
   repeatedDeed?: string;
@@ -415,6 +415,8 @@ export interface TaiTurnRoute {
   /** v6.8.8.7 s2 (Gate T2): the tools the deep brain called this turn, the one LocAI ran, and how it went. */
   /** v6.8.8.9 s3 (A3): tools the local seat called while answering after a call (asked with the same tools); LocAI ran none. */
   afterToolCalls?: string[];
+  /** v6.8.8.9 s8 (0.1): the read named acting in an app; whether anything ran after her answer and the one more round (brains/deepSeat.ts actOrSay). */
+  actExpected?: 'in_app'; actRan?: boolean; rounds?: number;
   /** v6.8.8.9 s3 (D3.5, D4.2): what the `document` tool did (the conversation's card reads it): a copy written, a new file, a PDF, or the code it failed with. Paths stay on this Mac. */
   document?: { op: 'edit' | 'create' | 'export' | 'read'; ok: boolean; name?: string; path?: string; partsChanged?: number; versions?: number; code?: string; line?: string;
     /** v6.8.8.9 s4 (D2): writing was off; he was asked to approve a folder for documents, and answered */ asked?: 'yes' | 'no' | 'failed' };

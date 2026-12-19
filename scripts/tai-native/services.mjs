@@ -42,7 +42,7 @@
 // Same guard as every /tai route (loopback Host and Origin, X-LocAI-Client). The browser never reaches native
 // code any other way. `policy()` is the single gate later milestones extend (consent ledger, camera policy).
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { createNativeSupervisor, NativeError, APP_NAMES, BACKGROUND_APPS } from './supervisor.mjs';
 import { readFileSync, writeFileSync, readdirSync, statSync, lstatSync, rmSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { gzipSync, gunzipSync } from 'node:zlib';
@@ -50,7 +50,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { createConsentLedger, smokeDirFor } from './consent.mjs';
-import { buildNative, freshness, APPS, outDirFor, bundlePath } from './build.mjs';
+import { buildNative, freshness, currentPlatformStamp, APPS, outDirFor, bundlePath } from './build.mjs';
 import { openPracticeChrome, isPracticeUrl } from './practice-chrome.mjs';
 import { createCaptureShield, isScreenCapture } from './capture-shield.mjs';
 import { checkBrowserUrl } from './browser-policy.mjs';
@@ -190,7 +190,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     if (building) return building;
     log(`[tai-native] building ${apps.join(' and ')}${force ? ' (forced)' : ''}…`);
     building = buildNative({ selfRoot, force, apps, platform })
-      .then((r) => { lastBuild = r; log(`[tai-native] build ${r.ok ? 'finished' : 'FAILED'}`); return r; })
+      .then((r) => { lastBuild = r; currentPlatformStamp(platform, true); log(`[tai-native] build ${r.ok ? 'finished' : 'FAILED'}`); return r; })   // s8 (0.6): a build reads the platform afresh
       .catch((e) => { lastBuild = { ok: false, reason: String(e?.message ?? e) }; return lastBuild; })
       .finally(() => { building = null; });
     return building;
@@ -223,9 +223,20 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     return saved;
   }
   /** v6.8.6 — the commit this LocAI runs from (git, cached 30 s); Unknown outside a git checkout. */
-  let sourceCache = null;
+  /* v6.8.8.9 s8 (0.6): read once synchronously (the first status), then refreshed off the launcher's loop (execFile) at most
+     every 30 s, the last value returned meanwhile: three `git` commands (one a `git status` of the whole checkout) ran
+     synchronously on the loop at a speak request. */
+  let sourceCache = null, sourceRefreshing = false;
+  const gitAsync = (args) => new Promise(r => { try { execFile('git', args, { cwd: selfRoot, encoding: 'utf8', timeout: 3000 }, (e, out) => r(e ? null : String(out).trim())); } catch { r(null); } });
   function sourceIdentity() {
     if (sourceCache && Date.now() - sourceCache.at < 30000) return sourceCache.value;
+    if (sourceCache) {
+      if (!sourceRefreshing) { sourceRefreshing = true;
+        void Promise.all([gitAsync(['rev-parse', 'HEAD']), gitAsync(['rev-parse', '--abbrev-ref', 'HEAD']), gitAsync(['status', '--porcelain', '--untracked-files=no'])])
+          .then(([commit, branch, st]) => { sourceCache = { at: Date.now(), value: { commit: commit ?? 'Unknown', branch: branch ?? 'Unknown', dirty: (st ?? '') !== '' } }; })
+          .finally(() => { sourceRefreshing = false; }); }
+      return sourceCache.value;
+    }
     const git = (args) => { try { return execFileSync('git', args, { cwd: selfRoot, encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; } };
     const value = { commit: git(['rev-parse', 'HEAD']) ?? 'Unknown', branch: git(['rev-parse', '--abbrev-ref', 'HEAD']) ?? 'Unknown', dirty: (git(['status', '--porcelain', '--untracked-files=no']) ?? '') !== '' };
     sourceCache = { at: Date.now(), value };

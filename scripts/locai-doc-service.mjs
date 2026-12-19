@@ -114,15 +114,15 @@ export function createDocService({ selfRoot, envValue = () => undefined, consent
   }
 
   /** The folders he approved for documents (the standing consent `documents-write`), resolved; [] when it is off. */
+  /* v6.8.8.9 s8 (0.5): read with the ledger's standingScopes, which records nothing (authorize logged a refusal for a look). */
   function writeFolders() {
     if (!consent) return [];
-    const a = consent.authorize('documents', 'write', {}, null);
-    return a?.ok ? (a.args?.scopes ?? []).filter((x) => typeof x === 'string').map(real) : [];
+    const scopes = consent.standingScopes?.('documents', 'write') ?? null;
+    return (scopes ?? []).filter((x) => typeof x === 'string').map(real);
   }
   /** His save folder (`save-folder`), if he approved it for documents too. */
   function saveFolder(folders) {
-    const a = consent?.authorize?.('files', 'saveMarkdown', {}, null);
-    const f = a?.ok ? a.args?.scopes?.[0] : null;
+    const f = consent?.standingScopes?.('files', 'saveMarkdown')?.[0] ?? null;
     return f && folders.some((w) => inside(real(f), w)) ? real(f) : null;
   }
   const isWorkCopy = (p) => inside(p, real(work));

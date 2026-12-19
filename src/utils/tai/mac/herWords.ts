@@ -60,10 +60,13 @@ export function checkHerSentence(her: string, receipt: string, asked: string): H
   return { ok: true, text };
 }
 
-/** A brain that phrases what was done: handed `didThisLine(what)`, no tools, its words held (never streamed). */
-export type DonePhraser = (what: string, signal: AbortSignal) => Promise<string>;
+/** A brain that phrases what was done: handed `didThisLine(what)`, its words held (never streamed). v6.8.8.9 s8 (0.2): it may
+ *  say why its words are not usable (`tool-call`: it called a tool, which is dropped) and how many leading tokens its request
+ *  shared with her pinned stable start (`shared`, the local worker's measure). */
+export type PhraseResult = { text: string; why?: 'tool-call'; shared?: number };
+export type DonePhraser = (what: string, signal: AbortSignal) => Promise<string | PhraseResult>;
 /** N3: her sentence, asked beside the act. */
-export interface HerAsk { readonly at: number; readonly settled: Promise<void>; text: string | null; failed: boolean; doneAt: number | null; stop(): void }
+export interface HerAsk { readonly at: number; readonly settled: Promise<void>; text: string | null; failed: boolean; doneAt: number | null; stop(): void; /** s8 (0.2) */ why?: 'tool-call'; shared?: number }
 /** N3: ask her now, beside the act. Null when no brain phrases this turn. */
 export function askHer(phrase: DonePhraser | null | undefined, what: string, signal?: AbortSignal, now: () => number = Date.now): HerAsk | null {
   if (!phrase) return null;
@@ -71,14 +74,14 @@ export function askHer(phrase: DonePhraser | null | undefined, what: string, sig
   signal?.addEventListener('abort', onAbort, { once: true });
   const ask: HerAsk = { at: now(), text: null, failed: false, doneAt: null, settled: Promise.resolve(), stop: () => ac.abort() };
   (ask as { settled: Promise<void> }).settled = (async () => {
-    try { ask.text = String(await phrase(what, ac.signal) ?? ''); }
+    try { const r = await phrase(what, ac.signal); if (r && typeof r === 'object') { ask.text = String(r.text ?? ''); if (r.why) ask.why = r.why; if (typeof r.shared === 'number') ask.shared = r.shared; } else ask.text = String(r ?? ''); }
     catch { ask.failed = true; }
     finally { ask.doneAt = now(); signal?.removeEventListener('abort', onAbort); }
   })();
   return ask;
 }
 /** What is said for a turn's commands, and the record of which. */
-export type HerOutcome = { line: string; said: 'hers' | 'locai'; why?: string; herMs?: number; waitedMs?: number };
+export type HerOutcome = { line: string; said: 'hers' | 'locai'; why?: string; herMs?: number; waitedMs?: number; /** s8 (0.2) */ herShared?: number };
 /** N2, N3, N5: her sentence when every step is done, it is whole within the bound past the receipt, and it passes the check;
  *  else LocAI's own line. `locai` is LocAI's line (the receipt). */
 export async function herOrLocai(ask: HerAsk | null, outcomes: readonly string[], locai: string, asked: string, o: { boundMs?: number; now?: () => number } = {}): Promise<HerOutcome> {
@@ -90,15 +93,28 @@ export async function herOrLocai(ask: HerAsk | null, outcomes: readonly string[]
   if (timer) clearTimeout(timer);
   const waitedMs = Math.max(0, Math.round(now() - receiptAt));
   if (late) { ask.stop(); return { line: locai, said: 'locai', why: 'late', waitedMs }; }
-  const herMs = Math.max(0, Math.round((ask.doneAt ?? now()) - ask.at));
-  if (ask.failed) return { line: locai, said: 'locai', why: 'failed', herMs, waitedMs };
+  const herMs = Math.max(0, Math.round((ask.doneAt ?? now()) - ask.at)), shared = ask.shared != null ? { herShared: ask.shared } : {};
+  if (ask.failed) return { line: locai, said: 'locai', why: 'failed', herMs, waitedMs, ...shared };
+  if (ask.why === 'tool-call') return { line: locai, said: 'locai', why: 'tool-call', herMs, waitedMs, ...shared };   // s8 (0.2): her call is dropped
   const c = checkHerSentence(ask.text ?? '', locai, asked);
-  return c.ok ? { line: c.text, said: 'hers', herMs, waitedMs } : { line: locai, said: 'locai', why: c.why, herMs, waitedMs };
+  return c.ok ? { line: c.text, said: 'hers', herMs, waitedMs, ...shared } : { line: locai, said: 'locai', why: c.why, herMs, waitedMs, ...shared };
 }
 
-/** N1, N6: a brain's respond, as a phraser: his sentence, the `didThis` slot, no tools, nothing streamed or routed (her words
- *  are held until the check). `light` (Apple's on-device model, as the light seat): a short answer with no tools. */
-export function seatPhraser(seat: { respond(text: string, context: import('../responder').TaiResponderContext): Promise<string> }, text: string, context: import('../responder').TaiResponderContext, o: { light?: boolean } = {}): DonePhraser {
-  return (what, signal) => seat.respond(text, { ...context, turnTools: undefined, afterTool: true, cloudAuto: undefined, hold: undefined, phraseDone: undefined, tried: undefined,
-    didThis: didThisLine(what), onText: () => {}, onRoute: undefined, signal, ...(o.light ? { light: true, toolScope: 'none' as const } : {}) } as import('../responder').TaiResponderContext);
+/** N1, N6: a brain's respond, as a phraser: his sentence, the `didThis` slot, nothing streamed or routed (her words are held
+ *  until the check). `light` (Apple's on-device model, as the light seat): a short answer with no tools.
+ *  v6.8.8.9 s8 (0.2). Cause (Ty's 12-18 conversation tai-mxtnhkst-yg6gjc: all four command turns `said: "locai"`, `saidWhy:
+ *  "late"`, `herWaitMs` about 1,500): she was asked with no tools; for a local model with her tools on, a request without them
+ *  shares only 766 tokens with her pinned stable start (`pinnedStart.firstDiffAt` 766), so about 1,600 tokens were read from
+ *  nothing, longer than HER_WORDS_BOUND_MS. `tools`: the seat's own tools and rule, as a turn carries them, so her pinned start
+ *  is reused and only the turn's note with `didThis` is read. A call she makes in answer is dropped (`tool-call`) and LocAI's
+ *  line is said. Her request's receipt is read for `shared` and never handed on as the turn's. */
+export function seatPhraser(seat: { respond(text: string, context: import('../responder').TaiResponderContext): Promise<string> }, text: string, context: import('../responder').TaiResponderContext, o: { light?: boolean; tools?: import('../responder').TaiResponderContext['turnTools'] } = {}): DonePhraser {
+  return async (what, signal) => {
+    let called = false, shared: number | undefined;
+    const turnTools = !o.light && o.tools ? { ...o.tools, onCall: () => { called = true; } } : undefined;
+    const out = await seat.respond(text, { ...context, turnTools, afterTool: true, cloudAuto: undefined, hold: undefined, phraseDone: undefined, tried: undefined,
+      didThis: didThisLine(what), onText: () => {}, onRoute: undefined, onReceipt: (r: { pinnedStart?: { shared?: unknown } }) => { if (typeof r?.pinnedStart?.shared === 'number') shared = r.pinnedStart.shared; },
+      signal, ...(o.light ? { light: true, toolScope: 'none' as const } : {}) } as import('../responder').TaiResponderContext);
+    return { text: called ? '' : String(out ?? ''), ...(called ? { why: 'tool-call' as const } : {}), ...(shared != null ? { shared } : {}) };
+  };
 }

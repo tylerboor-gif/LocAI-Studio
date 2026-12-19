@@ -10,7 +10,7 @@
 import { nativeInvoke, NativeCallError } from '../nativeClient';
 import { personaWrittenNamePattern, PERSONA_RECORD } from '../personaRecord';
 import { musicLibraryHas, musicLibraryFind, musicLibraryReady } from '../mac/musicLibrary';
-import { commandReadNow, readKindsNow, setLibraryReady, withinKinds, READ_KIND_OF, readCommand, askToolsBy, actQuestionLean, type CommandAsk, type CommandAskTools, type CommandReadArrangement, type CommandRead } from './commandRead';
+import { commandReadNow, readKindsNow, setLibraryReady, withinKinds, READ_KIND_OF, readCommand, askToolsBy, actQuestionLean, LAST_DID_LIVE, type CommandAsk, type CommandAskTools, type CommandReadArrangement, type CommandRead } from './commandRead';
 import { timersNow } from '../standing/timers';   // v6.8.8.8 s6 (G4): "time left" and "cancel" need a timer running
 import type { MacCommand } from '../mac/macCommand';
 import { browserNamesNow } from '../mac/browsers';   // v6.8.8.8 s3 (C3): the browsers on this Mac, for the read's browser question
@@ -94,9 +94,9 @@ export function errandAnswerField(question: string) {
   return Object.freeze({ name: 'answers_errand', kind: 'boolean', description: `True only if Ty's message answers this question about an errand: "${question.replace(/\s+/g, ' ').trim().slice(0, 300)}". False for anything else, such as a new request, a question, or something he asks ${PERSONA_RECORD.spokenName} to keep.` } as const);
 }
 /** v6.8.8.8 s3 (R1): one question of the command read (commandRead.ts), asked of Apple on this Mac about his message. */
-export const appleCommandAsk = (said: string): CommandAsk => async (instructions, schema, signal) => {
+export const appleCommandAsk = (said: string): CommandAsk => async (instructions, schema, signal, prompt) => {
   const { result } = await nativeInvoke<{ values: Record<string, unknown>; ms: number; prewarmed?: boolean }>('senses', 'appleModel', 'decide',
-    { prompt: decisionPrompt(said, null), instructions, schema, temperature: 0 }, { signal, deadlineMs: 8000, trace: false });
+    { prompt: prompt ?? decisionPrompt(said, null), instructions, schema, temperature: 0 }, { signal, deadlineMs: 8000, trace: false });
   // v6.8.8.8 s5 (F8): whether Senses ran it on a session prewarmed for its instructions.
   return { values: result.values, ms: result.ms, ...(typeof result.prewarmed === 'boolean' ? { prewarmed: result.prewarmed } : {}) };
 };
@@ -114,7 +114,8 @@ export interface CommandReadDeps { commandRead?: () => CommandReadArrangement | 
   /** s7B (F3): prewarm the read's yes or no (default prewarmCommandRead) */ prewarm?: () => void;
   /** s9 (Y3): whether a name is in his Music library (default mac/musicLibrary.ts musicLibraryHas) */ libraryHas?: (name: string) => Promise<boolean | null> | boolean | null;
   /** s9A (C2): the play's name found from his words (default mac/musicLibrary.ts musicLibraryFind, unless libraryHas is given) */ libraryFind?: (what: string, said: string) => Promise<{ has: boolean | null; canonical?: string }>;
-  /** s8 (V2): the yes or no begun early on his partial words (default: floor/earlyStart.ts takeEarly; null: none) */ early?: Promise<EarlyGate | null> | null }
+  /** s8 (V2): the yes or no begun early on his partial words (default: floor/earlyStart.ts takeEarly; null: none) */ early?: Promise<EarlyGate | null> | null;
+  /** v6.8.8.9 s8 (0.4): what LocAI last did on this Mac in this conversation (commandRead.ts lastDidOf) */ lastDid?: string | null }
 /* v6.8.8.8 s7 (A1): a shortcut is held to his words by its content words, as LocAI Senses' tagger reads them (the
    language module's contentWords, as recall's shared-word check does). His shortcuts' names are tagged once per list, in
    the background, and kept; a read never waits on it (until the tagger has answered, a shortcut is held to the local rule:
@@ -213,11 +214,13 @@ const readNow = (text: string, way: CommandReadArrangement, signal: AbortSignal 
      sameTurnWords): the recognizer re-forms what it settles, and an early yes or no is safe on re-formed words (a yes runs
      the reader on the final words with every check; a no sends the turn to the deep brain, which has every tool). */
   const begun = deps.early === undefined && earlyBegun(EARLY_COMMAND_GATE);
-  const early = deps.early !== undefined ? deps.early : takeEarlyOf<EarlyGate | null>(EARLY_COMMAND_GATE, text, { sameTurn: true });
+  // s8 (0.4): a yes or no asked with what LocAI last did is not the one begun early (that was asked without it).
+  const withLine = LAST_DID_LIVE && !!deps.lastDid;
+  const early = withLine ? null : deps.early !== undefined ? deps.early : takeEarlyOf<EarlyGate | null>(EARLY_COMMAND_GATE, text, { sameTurn: true });
   if (!early) used.miss = deps.early === undefined && begun ? 'other-words' : 'none-begun';
   return readCommand(text, { candidate: way, ask: withEarlyGate((deps.ask ?? appleCommandAsk)(text), early, used, deps.now), askTools: (deps.askTools ?? appleCommandAskTools)(text), signal, choices: { shortcuts, browsers: (deps.browserNames ?? (() => browserNamesNow()))(),
     appFound: deps.appFound ?? appOnThisMac, timersRunning: deps.timersRunning ?? (() => timersNow().length), shortcutWords: (deps.shortcutWords ?? shortcutWordsNow)(shortcuts),
-    libraryHas: deps.libraryHas ?? musicLibraryHas, ...((deps.libraryFind ?? (deps.libraryHas ? null : musicLibraryFind)) ? { libraryFind: deps.libraryFind ?? musicLibraryFind } : {}) }, ...(deps.now ? { now: deps.now } : {}) });
+    libraryHas: deps.libraryHas ?? musicLibraryHas, ...((deps.libraryFind ?? (deps.libraryHas ? null : musicLibraryFind)) ? { libraryFind: deps.libraryFind ?? musicLibraryFind } : {}) }, ...(deps.now ? { now: deps.now } : {}), ...(deps.lastDid ? { lastDid: deps.lastDid } : {}) });
 };
 /** G6, s7 (A8), Gate L: the read, held to the kinds it may act on (LIVE_COMMAND_KINDS), in the one place both
  *  of the router's reads take it (deep brain first, and the typed decision's): a kind it may not act on is held back and
@@ -335,12 +338,13 @@ export async function readCommandsFirst(text: string, signal: AbortSignal | unde
   /** s8 (X6): whether the yes or no ran on a prewarmed session (null: LocAI Senses did not say) */ firstPrewarmed: boolean | null;
   /** s8 (V2): the yes or no was the one begun on his partial words (absent otherwise) */ firstEarly?: true;
   /** s9 (Y6) */ earlyInHand?: boolean; earlyWaitMs?: number; earlyMiss?: EarlyUse['miss']; /** s9A (C4) */ earlyMissCode?: string;
-  /** v6.8.8.9 s1 Gate E (E2): the read reached its bound */ readBound?: true } | null> {
+  /** v6.8.8.9 s1 Gate E (E2): the read reached its bound */ readBound?: true;
+  /** v6.8.8.9 s8 (0.1): the second tool the read called ('none' when one) */ then: string } | null> {
   const way = (deps.commandRead ?? commandReadNow)();
   if (!way) return null;
   try {
     const r = await readKinds(text, way, signal, deps);
-    return { commands: r.commands, ms: r.ms, firstMs: r.firstMs, way, first: r.first, tried: r.tried, named: r.named, heldBack: r.heldBack, why: r.trace?.why ?? null, order: r.trace?.order ?? null, firstPrewarmed: r.firstPrewarmed ?? null, ...(r.trace?.bound ? { readBound: true as const } : {}), ...(r.firstEarly ? { firstEarly: true, earlyInHand: !!r.earlyInHand, earlyWaitMs: r.earlyWaitMs ?? 0 } : {}), ...(r.earlyMiss ? { earlyMiss: r.earlyMiss, ...(r.earlyMissCode ? { earlyMissCode: r.earlyMissCode } : {}) } : {}) };
+    return { commands: r.commands, ms: r.ms, firstMs: r.firstMs, way, first: r.first, then: r.then, tried: r.tried, named: r.named, heldBack: r.heldBack, why: r.trace?.why ?? null, order: r.trace?.order ?? null, firstPrewarmed: r.firstPrewarmed ?? null, ...(r.trace?.bound ? { readBound: true as const } : {}), ...(r.firstEarly ? { firstEarly: true, earlyInHand: !!r.earlyInHand, earlyWaitMs: r.earlyWaitMs ?? 0 } : {}), ...(r.earlyMiss ? { earlyMiss: r.earlyMiss, ...(r.earlyMissCode ? { earlyMissCode: r.earlyMissCode } : {}) } : {}) };
   } catch (e) {
     if ((e as NativeCallError)?.code === 'cancelled' || signal?.aborted) throw e;
     return null;

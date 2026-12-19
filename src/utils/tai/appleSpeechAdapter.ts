@@ -727,8 +727,14 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     if (voiceDown && j.started) j.voiceLost = true;
     if (final && !helperSkipped && !voiceDown) await command({ cmd: 'replyEnd', replyId: j.id }).catch(() => undefined);
   }
+  /* v6.8.8.9 s8 (0.6). Cause to find (Ty's 12-18 conversation tai-mxtnhkst-yg6gjc: r1's text whole at 6.8 s and its sound at
+     13.3 s; r2 3.8 s and 6.9 s; r5 4.6 s and 7.7 s): the reply's record said when the voice was asked and heard, not where the
+     time between went. Each spoken reply's `voiceStart` carries five stamps, ms since the reply began: her first sentence
+     whole, her text whole, speech asked, the first audio received from the launcher, playback started. */
+  const stamp = (j: Reply, key: 'firstSentenceWholeMs' | 'textWholeMs' | 'speechAskedMs' | 'audioReceivedMs' | 'playbackStartedMs', at = now()) => { if (j.startedAt != null) noteVoiceStart(j.turnId, { [key]: at - j.startedAt }); };
   async function speakSegment(j: Reply, text: string, final = false) {
     if (!current(j)) return;
+    stamp(j, 'firstSentenceWholeMs');   // s8 (0.6): kept once (noteVoiceStart keeps a fact's first value)
     if (textOnly()) { await silentSentence(j, final); return; }   // 0.2; s5 0.1c: LocAI Voice is down
     if (j.ack) { await answerSoundDue(j); if (!current(j)) return; }
     // v6.8.7.3 D5: TAI never speaks a web address. LocAI Voice gets the cleaned words; what was heard maps back to the
@@ -771,7 +777,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       const generated = isGeneratedVoice(voiceId) && spoken.text.length <= 400;
       markTurn(j.turnId, 'voiceRequest');   // v6.8.7.4 D0: the first request to the voice for this reply
       if (j.voiceAskedAt == null) {   // Checkpoint A (C6): the first sentence's request, and what was true when it was made
-        j.voiceAskedAt = now();
+        j.voiceAskedAt = now(); stamp(j, 'speechAskedMs', j.voiceAskedAt);   // s8 (0.6)
         noteVoiceStart(j.turnId, { ...(j.firstTextAt != null ? { wordsToRequestMs: j.voiceAskedAt - j.firstTextAt } : {}), firstSentenceChars: spoken.text.length, brainStillWriting: !j.textDone, engine: generated ? engineOfVoice(voiceId) : 'apple', ...(j.firstCut?.() ? { firstCut: j.firstCut()! } : {}) });
       }
       void command({ cmd: generated ? 'speakGenerated' : 'speak', utteranceId, text: spoken.text, replyId: j.id, ...(captureAmbient ? { ambientTurnId: j.turnId } : {}), ...(final ? { final: true } : {}),
@@ -952,7 +958,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         onEvidence: (receipts, recommendation) => { if (current(j)) emit({ type: 'response.evidence', at: now(), responseId: j.id, receipts, recommendation }); },
         onRoute: route => { if (current(j)) { routeSoFar = { ...routeSoFar, ...route }; noteHold(turnId, j, routeSoFar); emit({ type: 'response.route', at: now(), responseId: j.id, route }); } },
       });
-      j.textDone = true; j.firstTextAt ??= now();
+      j.textDone = true; j.firstTextAt ??= now(); stamp(j, 'textWholeMs');   // s8 (0.6)
       if (!current(j)) return;
       if (!responder.streaming) {
         emit({ type: 'response.generated', at: now(), responseId: j.id, text, cumulative: true });
@@ -1549,7 +1555,8 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       // long until the audio was ready, whether Qwen was still writing). Kept for the reply's first sentence only.
       case 'ttsTiming': {
         const segment = speech.get(String(e.utteranceId));
-        if (segment && segment.reply.firstAudioAt == null) { const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined);
+        if (segment && segment.reply.firstAudioAt == null) { stamp(segment.reply, 'audioReceivedMs');   // s8 (0.6): the launcher's word that the first audio is ready
+          const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined);
           noteVoiceStart(segment.reply.turnId, { queueWaitMs: n(e.queueWaitMs), synthFirstAudioMs: n(e.audioReadyMs), ...(typeof e.qwenWriting === 'boolean' ? { qwenWritingAtSynth: e.qwenWriting } : {}), ...(e.prefetched === true ? { prefetched: true } : {}) }); }
         break;
       }
@@ -1571,6 +1578,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
           r.audibleAt ??= t;
           { const ft = r.turnId ? finals.get(r.turnId) : undefined; if (ft && current(r)) ft.audibleAt ??= r.audibleAt; }   // A3: the one rule's clock
           if (r.firstAudioAt == null && r.voiceAskedAt != null) noteVoiceStart(r.turnId, { requestToSoundMs: t - r.voiceAskedAt });   // Checkpoint A (C6)
+          if (r.firstAudioAt == null) stamp(r, 'playbackStartedMs', t);   // s8 (0.6)
           if (typeof e.playbackRoute === 'string') noteVoiceRoute(r.turnId, e.playbackRoute, typeof e.routeRefused === 'string' ? e.routeRefused : null);   // v6.8.8.2 R3
           r.firstAudioAt ??= t;
           if (e.generated === true) { r.qwenHeard = true; r.generatedBy = e.voiceId === 'pocket-tts' ? 'pocket' : 'qwen'; }   // checkpoint V: LocAI Voice reports generated audio itself (v6.8.6.4: and which engine made it)

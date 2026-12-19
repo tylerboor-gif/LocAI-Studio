@@ -93,10 +93,21 @@ async function openDraft(sessionId: string): Promise<DocumentInPlay | null> {
   } catch { return null; }
 }
 /** The document this turn is about: attached, then a Shelf file named in his words, then the conversation's draft. */
+/* v6.8.8.9 s8 (0.5, C5). Cause (Ty's 12-18 conversation tai-mxtp4q0x-55o79v: after a document turn that failed, his second
+   ask was answered with no document tool, "I need to know which folder you want me to save the changes to."): a file
+   attached with "+" was in play for one turn only (taken once); with no copy written there was no draft to open, so the
+   next turn had no document and no tool. The file he attached stays in play for the rest of that conversation (after a
+   draft, which is the newer copy); a turn in another conversation lets it go. */
+let held: { sessionId: string; doc: DocumentInPlay } | null = null;
+/** 0.5: a document is with her for this conversation's next turn (attached now, or attached earlier in it). */
+export const documentHeld = (): boolean => attached != null || held != null;
+export function resetDocumentsInPlayForTests(): void { held = null; attached = null; }
 export async function documentInPlayFor(o: { text: string; sessionId?: string }, deps: { shelf?: () => Promise<Array<{ path: string; name: string }>>; draft?: (sessionId: string) => Promise<DocumentInPlay | null> } = {}): Promise<DocumentInPlay | null> {
-  const a = takeAttachedDocument(); if (a) return a;
+  if (held && held.sessionId !== o.sessionId) { held = null; attachChanged(); }
+  const a = takeAttachedDocument(); if (a) { if (o.sessionId) held = { sessionId: o.sessionId, doc: a }; return a; }
   const s = shelfMatch(o.text, await (deps.shelf ?? shelfFiles)()); if (s) return { ...s, source: 'shelf' };
-  return o.sessionId ? (deps.draft ?? openDraft)(o.sessionId) : null;
+  const d = o.sessionId ? await (deps.draft ?? openDraft)(o.sessionId) : null;
+  return d ?? (held && held.sessionId === o.sessionId ? held.doc : null);
 }
 
 /** The first page (or a later one) of the document's numbered parts, for the brain. */
@@ -149,13 +160,70 @@ export function documentDoneLine(r: DocumentResult, op: 'edit' | 'create' | 'exp
 /* v6.8.8.9 s4 (D1). Cause (Ty's first try, 12-14: a refused write became "Let me shorten it."): every document result went
    back to the brain, and LocAI's own line was used only when she said nothing. A result is LocAI's to say: these are what
    Ty hears, said by LocAI, when the document tool did not do what was asked. Pure. */
-export function documentSaidLine(code: string, error: string): string {
-  if (code === 'DOCS_NOT_INSTALLED') return 'The document tools are not installed on this Mac yet, so I could not open the file. Nothing was changed.';
-  if (code === 'NO_DOCUMENT') return 'No file is open with me on this turn, so nothing was changed. Attach it with + or name it.';
-  if (code === 'DOCUMENTS_WRITE_OFF_DECLINED') return 'Nothing was written.';
-  const why = error.trim().replace(/\s+/g, ' ').slice(0, 160);
-  return `I could not do that to the file${why ? `: ${why.replace(/[.!]?$/, '.')}` : '.'} Nothing was changed.`;
+/* v6.8.8.9 s8 (0.5). Cause (Ty's 12-18 conversation tai-mxtp4q0x-55o79v: he heard "I could not do that to the file: A PDF is
+   read by the page, not this worker."): the worker's own sentence was said to him. Every code the worker and the launcher's
+   document service give has a line of LocAI's here; an unknown code says no worker text. The `error` is kept on the route,
+   never said. */
+const SAID_FOR_CODE: Readonly<Record<string, string>> = Object.freeze({
+  DOCS_NOT_INSTALLED: 'The document tools are not installed on this Mac yet, so I could not open the file. Nothing was changed.',
+  NO_DOCUMENT: 'No file is open with me on this turn, so nothing was changed. Attach it with + or name it.',
+  DOCUMENTS_WRITE_OFF_DECLINED: 'Nothing was written: no folder is approved for documents.',
+  DOCUMENTS_WRITE_OFF: 'I may not write documents in that folder yet, so nothing was written.',
+  ARM_FAILED: 'Your yes could not turn on documents for that folder, so nothing was written.',
+  OUTSIDE_APPROVED_FOLDER: 'That file is outside the folder you approved for documents, so nothing was written.',
+  PDF_READ_IN_PAGE: "I can't change a PDF. Nothing was changed.",
+  MACRO_REFUSED: "I don't open files with macros, so nothing was changed.",
+  UNSUPPORTED_TYPE: "I can't change that kind of file. I can change Word, PowerPoint, Excel, Markdown and text files. Nothing was changed.",
+  BAD_KIND: "I can't change that kind of file. Nothing was changed.",
+  NOT_AN_OFFICE_FILE: "The file isn't a Word, PowerPoint or Excel file inside, so I couldn't open it. Nothing was changed.",
+  NOT_FOUND: "I couldn't find that file any more. Nothing was changed.",
+  TOO_LARGE: 'The file is too large for me to change. Nothing was changed.',
+  BAD_CHANGE: "The change I asked for didn't fit the file, so nothing was changed. Say it again and I'll try once more.",
+  BAD_TARGET: "I couldn't name the new copy to match its kind, so nothing was written.",
+  CANNOT_INSERT_HERE: "I can't add a new part there (only after a paragraph), so nothing was changed.",
+  CANNOT_REMOVE_HERE: "I can't remove a table cell; I can only change its text. Nothing was changed.",
+  SHEET_HAS_DRAWINGS: 'That sheet has charts or pictures that would be lost, so I left it as it is.',
+  TARGET_EXISTS: 'A file of that name is already there, and I never write over one. Nothing was written.',
+  READ_BACK_FAILED: 'I checked the new copy and it read back wrong, so I removed it. Nothing was changed.',
+  EXPORT_FAILED: "macOS couldn't make the PDF. Nothing was written.",
+  EXPORT_UNAVAILABLE: "This Mac doesn't have what I need to make a PDF. Nothing was written.",
+  EXPORT_UNSUPPORTED: 'I can make a PDF of a Word or Markdown file only. Nothing was written.',
+  DOCS_START_FAILED: "The document tools didn't start, so nothing was changed.",
+  DOCS_START_TIMEOUT: "The document tools didn't start in time, so nothing was changed.",
+  DOCS_UNREACHABLE: "I couldn't reach the document tools, so nothing was changed.",
+  DOCS_UNAVAILABLE: "The document tools aren't available on this Mac, so nothing was changed.",
+  NOT_A_MAC: 'Documents are changed only on a Mac, so nothing was changed.', NOT_MAC: 'Documents are changed only on a Mac, so nothing was changed.',
+  TIMEOUT: "Changing the file took too long, so I stopped. Nothing was changed.",
+  REPLAY: 'Nothing is written on this Mac during a replay.',
+  NO_SUCH_PART: "The part I named isn't in the file, so nothing was changed. Say it again and I'll look at the file once more.",
+  BAD_PATH: "I couldn't open that file from where it is, so nothing was changed.",
+});
+export const DOCUMENT_CODES_SAID = Object.freeze(Object.keys(SAID_FOR_CODE));
+export function documentSaidLine(code: string, _error = ''): string {
+  return SAID_FOR_CODE[code] ?? "I couldn't do that to the file. Nothing was changed.";
 }
+/* v6.8.8.9 s8 (0.5). Cause (the same conversation: a PDF attached, "two bullets in the past tense"; the folder card came first,
+   he approved a folder, and only then did the worker refuse the PDF): the kind was learnt from the worker after the card.
+   The kind is read from the file's name before anything is asked (the worker's own lists, scripts/locai-doc-worker.py KINDS
+   and MACRO_EXTS); a file LocAI cannot change is refused first, in LocAI's words, with an offer of a new Word file. */
+export const CHANGEABLE_EXTS = Object.freeze(['.docx', '.pptx', '.xlsx', '.md', '.markdown', '.txt']);
+export const MACRO_EXTS = Object.freeze(['.docm', '.dotm', '.pptm', '.potm', '.ppsm', '.xlsm', '.xltm', '.xlam', '.xlsb']);
+/** Why LocAI cannot change this file, from its name, or null when it can. Pure. */
+export function cannotChange(path: string): 'pdf' | 'macros' | 'unsupported' | null {
+  const ext = (/\.[^./]+$/.exec(path.toLowerCase())?.[0]) ?? '';
+  if (ext === '.pdf') return 'pdf';
+  if (MACRO_EXTS.includes(ext)) return 'macros';
+  return CHANGEABLE_EXTS.includes(ext) ? null : 'unsupported';
+}
+/** LocAI's line for an edit it cannot make, with the offer of a new Word file. Pure. */
+export function cannotChangeLine(why: 'pdf' | 'macros' | 'unsupported'): string {
+  const what = why === 'pdf' ? "I can't change a PDF." : why === 'macros' ? "I don't change files with macros." : "I can't change that kind of file.";
+  return `${what} I can change Word, PowerPoint, Excel, Markdown and text files. I can put those lines, rewritten, into a new Word file if you'd like.`;
+}
+/** 0.5: the card that offers the new Word file (TaiRetrievalApprovals.tsx renders it). */
+export const DOCUMENT_NEW_COPY_TOOL = 'tai_document_new_copy';
+/** 0.5: the new Word file's name for a file LocAI could not change: its name, then "rewritten". Pure. */
+export const newCopyName = (name: string) => `${name.replace(/\.[^.]+$/, '').slice(0, 100) || 'Document'} rewritten`;
 /* v6.8.8.9 s4 (D2): writing documents is off (no folder approved). The folder the card offers: a Shelf file's or a draft's
    own folder; a file attached with "+" (LocAI's working copy) gets its copies in his save folder, so that is the folder. */
 export function folderToApprove(doc: DocumentInPlay | null, saveFolder: string | null): string | null {

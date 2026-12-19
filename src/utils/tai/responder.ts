@@ -171,6 +171,10 @@ export interface TaiResponderContext {
   phraseDone?: { phrase: import('./mac/herWords').DonePhraser; asked: string };
   /** v6.8.8.9 s7 (N1): the slot of the turn's note: what LocAI is doing, for her one sentence (mac/herWords.ts didThisLine). */
   didThis?: string;
+  /** v6.8.8.9 s8 (0.1): the on-device read named acting in an app (router/commandRead.ts `in_app`) and handed this turn to the
+   *  deep seat: her words are held, and an answer with nothing run is asked once more (brains/deepSeat.ts actOrSay). Set by
+   *  the hybrid brain only. */
+  actExpected?: 'in_app';
 }
 
 export interface TaiResponder {

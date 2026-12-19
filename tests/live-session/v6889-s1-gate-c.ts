@@ -206,7 +206,7 @@ await withLauncher(async L => {
     } });
     assert.deepEqual(namesOf(r.gens[0]!), SHORT); assert.deepEqual(card, wanted, 'the same card (name, args, provider) as typing called directly'); assert.equal(card!.name, TYPING_REVIEW_TOOL); assert.deepEqual(card!.args, { app: 'TextEdit', text: TYPED });
     /* v6.8.8.9 s7 (Gate N, rule 19): the done command is said in the seat's own words: the worker is asked once more, beside the act, for one sentence (the stand-in says "Done.", which names nothing the receipt does not); that request carries what LocAI is doing and no tools. */
-    assert.equal(r.out, 'Done.', 'her sentence, checked against the receipt, is said'); assert.equal(r.gens.length, 2, 'the call, then her one sentence'); assert.deepEqual(namesOf(r.gens[1]!), [], 'no tools in her sentence\'s request'); assert.match(JSON.stringify(r.gens[1]), /LocAI is doing what .* asked, and checks it: Type .*session one works.* in TextEdit\./, 'the body carries what LocAI is doing');
+    assert.equal(r.out, 'Done.', 'her sentence, checked against the receipt, is said'); assert.equal(r.gens.length, 2, 'the call, then her one sentence'); assert.deepEqual(r.gens[1]!.tools, r.gens[0]!.tools, 'her sentence\'s request carries the seat\'s own tools, as the turn\'s first (v6.8.8.9 s8 0.2)'); assert.match(JSON.stringify(r.gens[1]), /LocAI is doing what .* asked, and checks it: Type .*session one works.* in TextEdit\./, 'the body carries what LocAI is doing');
     assert.deepEqual(executorKeys(L), ['handsExecutor.acquire', 'handsExecutor.insert', 'handsExecutor.release']); assert.equal(L.native.find(n => n.key === 'handsExecutor.insert')!.args.value, TYPED);
     assert.deepEqual(getPendingApprovals(), []); assert.equal(r.pccCalls, 0);
     assert.equal(r.routes.find(x => x.deepBrain)!.deepBrain, 'qwen'); assert.equal(deepToolRoute(r)!.ran, 'on_this_mac'); assert.deepEqual(deepToolRoute(r)!.called, ['on_this_mac']);
@@ -231,7 +231,7 @@ await withLauncher(async L => {
     await macRig(L); setCapabilityAsksFirst(APP_OPEN_CAPABILITY, false);
     const r = await converse({ on: true, say: 'Open Notes.', script: macCalls('open_app', { name: 'Notes' }) });
     assert.deepEqual(namesOf(r.gens[0]!), SHORT); assert.deepEqual(L.native.filter(n => n.key === 'apps.open').map(n => n.args.name), ['Notes'], 'LocAI opened it');
-    assert.equal(r.out, 'Done.', 'v6.8.8.9 s7 (N): her sentence, held and checked'); assert.equal(r.gens.length, 2); assert.deepEqual(namesOf(r.gens[1]!), []); assert.match(JSON.stringify(r.gens[1]), /Open Notes\./); assert.equal(r.routes.find(x => x.deepBrain)!.deepBrain, 'qwen'); assert.equal(deepToolRoute(r)!.ran, 'on_this_mac'); assert.deepEqual(getPendingApprovals(), []);
+    assert.equal(r.out, 'Done.', 'v6.8.8.9 s7 (N): her sentence, held and checked'); assert.equal(r.gens.length, 2); assert.deepEqual(r.gens[1]!.tools, r.gens[0]!.tools, 'the same tools as the first request (s8 0.2)'); assert.match(JSON.stringify(r.gens[1]), /Open Notes\./); assert.equal(r.routes.find(x => x.deepBrain)!.deepBrain, 'qwen'); assert.equal(deepToolRoute(r)!.ran, 'on_this_mac'); assert.deepEqual(getPendingApprovals(), []);
     // on Ask first: she asks in one line (a pending yes-or-no, as for any Mac command) and nothing is opened
     await macRig(L); setCapabilityAsksFirst(APP_OPEN_CAPABILITY, true);
     const asked = await converse({ on: true, say: 'Open Notes.', script: macCalls('open_app', { name: 'Notes' }) });

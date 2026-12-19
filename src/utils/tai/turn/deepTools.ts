@@ -37,9 +37,10 @@ import { browserNamesNow } from '../mac/browsers';
 import { calculate } from './calculate';
 import { readWindow, screenInstruction, screenData } from '../hands/appHands';
 import { teacherSeat } from '../teacher/seat';
-import { docCall, readDocumentPage, documentDoneLine, documentSaidLine, writeOffLine, type DocumentResult } from '../documents/inPlay';   // v6.8.8.9 s3 (D3)
-import { askDocumentsFolder, documentsFolderFor } from '../documents/writeAsk';   // v6.8.8.9 s4 (D2)
+import { docCall, readDocumentPage, documentDoneLine, documentSaidLine, cannotChange, cannotChangeLine, type DocumentResult } from '../documents/inPlay';   // v6.8.8.9 s3 (D3)
+import { askDocumentsFolder, documentsFolderFor, askNewWordCopy } from '../documents/writeAsk';   // v6.8.8.9 s4 (D2); s8 (0.5)
 import { whileWorking } from '../hands/events';   // v6.8.8.9 s4 (D5)
+import { replayRunning } from '../telemetry/replayGate';   // v6.8.8.9 s8 (0.3)
 
 export interface DeepToolCall { id: string; name: string; arguments: string }
 export interface DeepToolDeps {
@@ -53,7 +54,11 @@ export interface DeepToolDeps {
    *  from it when the paid brain may not see his screen (default teacher/seat.ts teacherSeat().pcc). */ readWindow?: typeof readWindow; privateSeat?: () => TaiResponder | null;
   /** v6.8.8.9 s3 (D3): the launcher's document service and a page of parts (defaults documents/inPlay.ts). */ docCall?: typeof docCall; readPage?: typeof readDocumentPage;
   /** v6.8.8.9 s4 (D2): the folder the card offers, and the card that approves it (defaults documents/writeAsk.ts). */ folderFor?: typeof documentsFolderFor; askFolder?: typeof askDocumentsFolder;
+  /** v6.8.8.9 s8 (0.3): is a conversation replay running (telemetry/replayGate.ts): a document is never written during one. */ replay?: () => boolean;
+  /** v6.8.8.9 s8 (0.5): the card offering a new Word file for a file LocAI cannot change (default documents/writeAsk.ts askNewWordCopy). */ askNewCopy?: typeof askNewWordCopy;
 }
+/** s8 (0.3): LocAI's line for a document write during a replay (nothing written, no card). */
+export const replayDocumentLine = (op: 'edit' | 'create' | 'export') => `Nothing is written on this Mac during a replay. This would have ${op === 'create' ? 'made a new file' : op === 'export' ? 'written a PDF copy' : 'written a changed copy of the file'}.`;
 /** v6.8.8.9 s4 (D1): after LocAI said what it did to the file, she may add one sentence of her own: what she is told. */
 export const documentAddLine = (said: string) => `LocAI has just told Ty: "${said}" You may add one short sentence of your own, or nothing. Do not repeat it, and do not say anything was done to the file beyond it.`;
 /** D1: her one sentence (the first; at most 200 characters). Pure. */
@@ -163,22 +168,46 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       route({ deepTool: { called, ran: name, outcome: 'page' in p ? 'read' : `not-read-${p.code}`.slice(0, 40) }, document: { op: 'read', ok: 'page' in p, ...('page' in p ? {} : { code: p.code }) } } as Partial<TaiTurnRoute>);
       return 'page' in p ? seat.respond(text, { ...again, document: { inPlay: doc, page: p.page } }) : fail(p.code, p.error, 'Her document read failed: LocAI said so (D1).');
     }
-    const op = kind === 'edit' || kind === 'create' || kind === 'export' ? kind : null;
+    let op: 'edit' | 'create' | 'export' | null = kind === 'edit' || kind === 'create' || kind === 'export' ? kind : null;
     if (!op || (op !== 'create' && !doc)) {
       route({ deepTool: { called, ran: null, outcome: op ? 'no-document' : 'unknown-kind' } });
       return fail('NO_DOCUMENT', '', 'Her document call had nothing to apply to: LocAI said so (D1).');
     }
+    // s8 (0.3): during a replay nothing is written and no folder card is shown; the row says what would have run.
+    if ((d.replay ?? replayRunning)()) {
+      route({ deepTool: { called, ran: name, outcome: 'replay-not-run' }, document: { op, ok: false, code: 'REPLAY' } } as Partial<TaiTurnRoute>);
+      sayLine(replayDocumentLine(op), 'A document write during a replay: nothing was written (0.3).');
+      return spoken.trim();
+    }
+    /* s8 (0.5): the kind first. An edit of a file LocAI cannot change is refused before any card, in LocAI's words, with the
+       offer of her rewritten lines in a new Word file; his yes on that card makes it (the `create` op, then as any create). */
+    let newCopy: { name: string; parts: Array<{ kind: 'paragraph'; text: string }> } | null = null;
+    const cannot = op === 'edit' && doc ? cannotChange(doc.path) : null;
+    if (cannot) {
+      const lines = (Array.isArray(a.changes) ? a.changes : []).map(c => (c && typeof c === 'object' && typeof (c as { text?: unknown }).text === 'string' ? String((c as { text: string }).text).trim() : '')).filter(Boolean).slice(0, 200);
+      sayLine(cannotChangeLine(cannot), 'An edit of a file LocAI cannot change: refused first, with the offer of a new Word file (0.5).');
+      const offer = lines.length ? await (d.askNewCopy ?? askNewWordCopy)({ doc: doc!, lines, ...(context.signal ? { signal: context.signal } : {}) }) : { approved: false, name: '' };
+      if (!offer.approved) {
+        route({ deepTool: { called, ran: name, outcome: `cannot-change-${cannot}` }, document: { op: 'edit', ok: false, code: cannot === 'pdf' ? 'PDF_READ_IN_PAGE' : cannot === 'macros' ? 'MACRO_REFUSED' : 'UNSUPPORTED_TYPE', asked: lines.length ? 'no' : undefined } } as Partial<TaiTurnRoute>);
+        return spoken.trim();
+      }
+      op = 'create'; newCopy = { name: offer.name, parts: lines.map(text => ({ kind: 'paragraph' as const, text })) };
+    }
     const fmt = String(a.format ?? '').toLowerCase();
-    const body = op === 'create' ? { kind: fmt === 'word' || fmt === 'deck' || fmt === 'sheet' || fmt === 'markdown' ? fmt : 'word', name: String(a.name ?? 'Document').slice(0, 120), parts: Array.isArray(a.parts) ? a.parts.slice(0, 2000) : [] }
+    const body = newCopy ? { kind: 'word', name: newCopy.name, parts: newCopy.parts }
+      : op === 'create' ? { kind: fmt === 'word' || fmt === 'deck' || fmt === 'sheet' || fmt === 'markdown' ? fmt : 'word', name: String(a.name ?? 'Document').slice(0, 120), parts: Array.isArray(a.parts) ? a.parts.slice(0, 2000) : [] }
       : op === 'edit' ? { path: doc!.path, changes: Array.isArray(a.changes) ? a.changes.slice(0, 200) : [] } : { path: doc!.path };
+    const opNow = op;
     const caption = op === 'create' ? `Writing ${String(body.name ?? 'the file')}` : op === 'export' ? 'Writing the PDF' : 'Writing the copy';
-    const once = () => work(caption, () => (d.docCall ?? docCall)<DocumentResult>(op, { ...body, ...(conversation ? { conversation } : {}) }, context.signal));
+    const once = () => work(caption, () => (d.docCall ?? docCall)<DocumentResult>(opNow, { ...body, ...(conversation ? { conversation } : {}) }, context.signal));
     let r = await once(), asked: 'yes' | 'no' | 'failed' | undefined;
     if (!r.ok && r.code === 'DOCUMENTS_WRITE_OFF') {
       // D2: asked once, at the moment; the same operation runs on his yes.
+      /* s8 (0.5). Cause (the same conversation: "I may not write documents until you approve a folder for them: the card asks
+         you which folder." was said, and then the result after his yes): the card's line was said with the card and stayed
+         said once he answered it. The card says it; LocAI says one answer once it is answered. */
       const folder = await (d.folderFor ?? documentsFolderFor)(doc);
-      sayLine(writeOffLine(folder), 'Writing documents is off: LocAI asked him to approve a folder (D2).');
-      const answer = await (d.askFolder ?? askDocumentsFolder)({ doc, op, folder, ...(context.signal ? { signal: context.signal } : {}) });
+      const answer = await (d.askFolder ?? askDocumentsFolder)({ doc, op: opNow, folder, ...(context.signal ? { signal: context.signal } : {}) });
       asked = answer.approved ? 'yes' : answer.failed ? 'failed' : 'no';
       if (answer.approved) r = await once();
       else {
@@ -343,7 +372,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       const runQuiet = d.macSteps ?? runMacSteps;
       /* v6.8.8.9 s7 (Gate N, N6): the deep brain that made the call says what was done, in its own words: asked beside the act
          (N3), with no tools, its sentence checked against LocAI's receipt before any of it is said (mac/herWords.ts). */
-      const asking = askHerFor(macRun.map(x => x.cmd!), { ...context, phraseDone: { phrase: seatPhraser(o.seat, text, context), asked: text } });
+      const asking = askHerFor(macRun.map(x => x.cmd!), { ...context, phraseDone: { phrase: seatPhraser(o.seat, text, context, { tools: context.turnTools }), asked: text } });   // s8 (0.2): with the seat's own tools, as the turn's start
       const first = await runQuiet(macRun.map(x => x.cmd!), context, 'conductor');
       const ask = await asking;
       const stopped = curableStep(first.steps), doneCount = first.steps.filter(x => x.outcome === 'done').length;

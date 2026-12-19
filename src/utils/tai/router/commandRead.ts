@@ -107,11 +107,32 @@ const LEAN_RULE = 'A web page or a web search counts only when he names a browse
    done or seen is no ask. Its list is now the tools' own (TOOL_SAYS), and a story is a "no". One change, for that cause.
    Before: "to play, pause or skip, or play something he names; to set or cancel a timer or say how long is left on one;"
    and "false when he only asks about one of these or how it works, mentions one, or asks for anything else". */
-const LEAN_NOT = 'he only asks about one of these or how it works, mentions one, tells her of something that was done or happened, or asks for anything else';
-const actField = (shortcuts: readonly string[]) => Object.freeze({ name: 'act', kind: 'boolean', description: `true when he asks her, now, to open an app, a web page or a web search; to play, resume, pause, skip ahead or go back, or play something he names; to start a timer of a length, cancel a timer or say how long is left on one;${shortcuts.length ? ` to run one of his shortcuts (${shortcutNames(shortcuts)});` : ''} or to add an event or a reminder. false when ${LEAN_NOT}.` });
+const LEAN_NOT = 'he only asks about one of these or how it works, mentions one, tells her of something that was done or happened, asks her to keep or remember a fact, or asks for anything else';   // s8 (0.4): a fact to keep is not a reminder
+const actField = (shortcuts: readonly string[]) => Object.freeze({ name: 'act', kind: 'boolean', description: `true when he asks her, now, to open an app, a web page or a web search; to play, resume, pause, skip ahead or go back, or play something he names; to start a timer of a length, cancel a timer or say how long is left on one;${shortcuts.length ? ` to run one of his shortcuts (${shortcutNames(shortcuts)});` : ''} or to add an event, or a reminder of something he is to be told of later. false when ${LEAN_NOT}.` });
 /** The yes or no: is he asking her, now, to do one of her commands. `shortcuts`: his approved shortcuts' names. Pure. */
 export const actQuestionLean = (shortcuts: readonly string[] = []) => Object.freeze({ instructions: `Read ${HIM}'s message to ${TIA}. Say only whether he is asking her, now, to do one of these, however he phrases it. ${LEAN_RULE}`,
   schema: Object.freeze({ name: 'TaiMacCommandAct', fields: Object.freeze([actField(shortcuts)]) }) });
+/* v6.8.8.9 s8 (0.4). Cause (Ty's 12-18 conversation, r5: "Resume." after "Pause.", the yes or no said no act, Gemma called
+   `wait` and said "Waiting."; Music stayed paused): the yes or no reads his message alone, so a bare "Resume." has nothing
+   to resume. It may be asked with one line of what LocAI last did on this Mac in this conversation, taken from the turns'
+   records (route.macCommand.steps[].line of a done step), never from his words, as context in the prompt (its instructions,
+   and so its prewarmed session, are the same). It goes live only when his Mac's measure of both sets with and without the
+   line (replay-commands-lib.mjs, `LineYes`) shows no sentence that must not act answered yes with it that was no without. */
+export const LAST_DID_LIVE = false;
+/** The made-up line the measure asks every sentence with (a deed line of LocAI's own form). */
+export const LAST_DID_SAMPLE = 'Paused Music.';
+/** The yes or no's prompt with what LocAI last did (context only). Pure. */
+export const lastDidPrompt = (said: string, lastDid: string) => `What LocAI last did on this Mac in this conversation (context only): ${lastDid}\n\nThe message: ${said}`;
+/** The last done Mac command's line in this conversation, from the turns' records; null when none. Pure. */
+export function lastDidOf(history: ReadonlyArray<{ role: string; id?: string; route?: unknown }> | undefined, currentTurnId?: string): string | null {
+  for (const t of [...(history ?? [])].reverse()) {
+    if (t.role !== 'assistant' || (currentTurnId && t.id === currentTurnId)) continue;
+    const steps = ((t.route ?? {}) as { macCommand?: { steps?: Array<{ line?: unknown; outcome?: unknown }> } }).macCommand?.steps ?? [];
+    const done = steps.filter(x => x?.outcome === 'done' && typeof x.line === 'string' && x.line.trim());
+    if (done.length) return String(done[done.length - 1]!.line).replace(/\s+/g, ' ').trim().slice(0, 200);
+  }
+  return null;
+}
 /* ── 2. (Gate L) the second opinion of 7B (F3) is gone: on his run it said yes on every false start and no on one right
    command a set, so it changed nothing it was there for. ── */
 
@@ -136,7 +157,11 @@ const TOOL_SAYS: Readonly<Record<string, string>> = Object.freeze({
   play: 'Play a song, an album, an artist or a playlist by the name he says, in Music or Spotify.',
   timer: 'Set a timer of the length he says, cancel a timer, or say how long is left on his timers.',
   shortcut: 'Run one of his approved shortcuts, by its name, when what he asks for is what it does.',
-  add: 'Add an event to his calendar or a reminder. LocAI drafts it from his words and he reviews it.',
+  /* v6.8.8.9 s8 (0.4). Cause (Ty's replay of 12-18 under Qwen, c1 "I need you to remember that my sister's name is
+     Marigold." read as a reminder and made in his Reminders): the tool said what it adds, not what a reminder is for. A
+     reminder is something he is told of at a later time; a fact he asks her to keep is hers to remember (the deep brain's
+     `remember`), not a reminder. Said where the tool says what it does (R1), no word list. */
+  add: 'Add an event to his calendar, or a reminder: something he is to be told of at a later time. A fact he asks her to keep or remember is not a reminder. LocAI drafts it from his words and he reviews it.',
   /* v6.8.8.8 s10 (A1). Ty's run of 12-13: "Type session 9 works in text edit." had no tool of its own, so the reader named
      open (TextEdit) and add (an event): TextEdit opened and an event was asked for. Acting inside an app has a place here;
      a read that names it does nothing on this Mac (settle below): the whole turn goes to the deep brain with its hands. */
@@ -180,7 +205,7 @@ function fieldsOf(name: string, choices: ReadChoices): ToolField[] {
       { name: 'app', kind: 'enum', optional: true, choices: [...PLAY_APPS], description: 'The app he names: music for Apple Music or Music, or spotify. Leave it out when he names none.' }];
     case 'shortcut': return [{ name: 'shortcut', kind: 'enum', choices: [...(choices.shortcuts ?? [])], description: 'Which of his shortcuts does what he asks.' }];
     /* v6.8.8.9 s6 (E1, E2): the title, day and time as fields (each checked against his words in the draft, draftFields.ts). */
-    case 'add': return [{ name: 'what', kind: 'enum', choices: [...ADD_WHAT], description: 'event: an event on his calendar. reminder: a reminder.' },
+    case 'add': return [{ name: 'what', kind: 'enum', choices: [...ADD_WHAT], description: 'event: an event on his calendar. reminder: something to be told of at a later time.' },
       { name: 'title', kind: 'string', optional: true, description: 'What it is called or should say, in his words.' },
       { name: 'day', kind: 'string', optional: true, description: 'The day he said: today, tomorrow, a weekday or a date. Leave it out when he says none.' },
       { name: 'time', kind: 'string', optional: true, description: 'The clock time he said, as hour:minute with AM or PM (at ten tomorrow morning: 10:00 AM). Leave it out when he gives no hour.' }];
@@ -495,7 +520,7 @@ export function browserPlayCheck(cmd: MacCommand, cmds: readonly MacCommand[], s
 /* ── 6. the read ── */
 /** One `decide` call: the question's instructions and schema, asked about his message. F8: `prewarmed`, when Senses says
  *  the decision ran on a session prewarmed for its instructions. */
-export type CommandAsk = (instructions: string, schema: { name: string; fields: readonly unknown[] }, signal?: AbortSignal) => Promise<{ values: Record<string, unknown>; ms?: number; prewarmed?: boolean }>;
+export type CommandAsk = (instructions: string, schema: { name: string; fields: readonly unknown[] }, signal?: AbortSignal, /** s8 (0.4): a prompt of its own (the yes or no with what LocAI last did) */ prompt?: string) => Promise<{ values: Record<string, unknown>; ms?: number; prewarmed?: boolean }>;
 /** One tool call as the tool route gave it back. `arguments`: as an object; D1: `raw`, the arguments exactly as Apple's tool
  *  call returned them; `atMs`, when it arrived after the reply began; `afterAnswer`, whether an earlier call of the same
  *  reply had already been answered when it arrived. */
@@ -613,7 +638,8 @@ export interface CommandRead {
    *  told), for the deep brain the turn goes on to; null when nothing was named or everything was done. */ tried: string | null;
   /** D1: what was asked and what came back. */ trace: ReadTrace;
 }
-export interface ReadOptions { candidate: CommandReadArrangement; ask: CommandAsk; askTools?: CommandAskTools; choices?: ReadChoices; signal?: AbortSignal; now?: () => number }
+export interface ReadOptions { candidate: CommandReadArrangement; ask: CommandAsk; askTools?: CommandAskTools; choices?: ReadChoices; signal?: AbortSignal; now?: () => number;
+  /** s8 (0.4): what LocAI last did on this Mac in this conversation (lastDidOf); asked with only while LAST_DID_LIVE */ lastDid?: string | null }
 
 const kindWords = (k: string) => ({ in_app: 'acting inside an app', open_app: 'opening an app', media: 'something in Music, TV or Spotify', play: 'something he named to play', timer: 'a timer', shortcut: 'one of his shortcuts', browser: 'a page or a search in his browser', calendar_event: 'an event to add', reminder: 'a reminder to add', open: 'opening an app, a page or a search', add: 'an event or a reminder to add' } as Record<string, string>)[k] ?? 'a Mac command';
 const errCode = (e: unknown) => String((e as { code?: unknown } | null)?.code ?? (e as Error | null)?.message ?? 'failed').slice(0, 80);
@@ -768,17 +794,17 @@ export async function readCommand(said: string, o: ReadOptions): Promise<Command
   const base = (): Omit<ReadTrace, 'named' | 'why'> => ({ asked, calls: null, ignored });
   const none = (firstMs: number, why: string, extra: Partial<CommandRead> = {}): CommandRead => ({ readings: [], commands: [], first: 'none', then: 'none', firstMs, ms: Math.round(now() - t0), tried: null, ...extra, trace: { ...base(), ...(extra.trace ?? {}), named: [], why } });
   /** One question, kept in the trace with what came back (D1). */
-  const ask = async (q: { instructions: string; schema: { name: string; fields: readonly unknown[] } }) => {
+  const ask = async (q: { instructions: string; schema: { name: string; fields: readonly unknown[] } }, prompt?: string) => {
     const t = now();
     try {
-      const a = await o.ask(q.instructions, q.schema, o.signal);
+      const a = await (prompt ? o.ask(q.instructions, q.schema, o.signal, prompt) : o.ask(q.instructions, q.schema, o.signal));
       asked.push({ question: q.schema.name, values: a.values ?? {}, ms: Number.isFinite(a.ms) ? a.ms! : Math.round(now() - t), prewarmed: a.prewarmed ?? null });
       return a;
     } catch (e) { asked.push({ question: q.schema.name, values: null, ms: Math.round(now() - t), failed: errCode(e) }); throw e; }
   };
   const run = async (): Promise<CommandRead> => {
     // The lean yes or no first, on its prewarmed session.
-    const a = await ask(actQuestionLean(names)), firstMs = Math.round(now() - t0), warm = { firstPrewarmed: a.prewarmed ?? null };
+    const a = await ask(actQuestionLean(names), LAST_DID_LIVE && o.lastDid ? lastDidPrompt(said, o.lastDid) : undefined), firstMs = Math.round(now() - t0), warm = { firstPrewarmed: a.prewarmed ?? null };
     if (a.values?.act !== true) return none(firstMs, a.values?.act === false ? 'act false' : fieldWhy(valuesOf(a.values), 'act'), warm);
     if (!o.askTools) throw new Error('This form needs Apple\'s tool route (askTools).');
     // On yes, the reader, free to call or not; then LocAI's checks (settle).

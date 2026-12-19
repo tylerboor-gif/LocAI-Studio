@@ -10,7 +10,7 @@
 // home folder is shortened to "~".
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, renameSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, renameSync, readdirSync, statSync } from 'node:fs';
 import { homedir, arch as osArch } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,22 +42,34 @@ export const bundlePath = (selfRoot, app) => join(outDirFor(selfRoot), APPS[app]
 const stampPath = (selfRoot, app) => join(outDirFor(selfRoot), `${app}.source-sha256`);
 
 /** Hash of everything that goes into one bundle: its sources, its Info.plist and this build script. */
+/* v6.8.8.9 s8 (0.6): the hash is kept with each file's size and modified time (a stat is cheap; reading and hashing about a
+   megabyte of sources per app on the launcher's loop, at every status read, was not): any change to a file's size or time
+   hashes again. */
+const hashMemo = new Map();
 export function sourceHash(selfRoot, app) {
   const nativeDir = nativeDirFor(selfRoot);
   const files = [...APPS[app].sources(nativeDir), ...(APPS[app].resources?.(nativeDir) ?? []), APPS[app].plist, 'build.mjs', 'build.sh'];
+  let sig = '';
+  try { sig = files.map(f => { const st = statSync(join(nativeDir, f)); return `${f}:${st.size}:${st.mtimeMs}`; }).join('|'); } catch { sig = ''; }
+  const key = `${nativeDir}|${app}`, memo = hashMemo.get(key);
+  if (sig && memo?.sig === sig) return memo.hash;
   const h = createHash('sha256');
   for (const f of files) { h.update(f + '\0'); h.update(readFileSync(join(nativeDir, f))); h.update('\0'); }
-  return h.digest('hex');
+  const hash = h.digest('hex');
+  if (sig) hashMemo.set(key, { sig, hash });
+  return hash;
 }
 
 /* v6.8.6 Gate G — the build stamp also records the macOS build, SDK and compiler a bundle was built with, so an OS (or
    Xcode) upgrade marks both apps stale and the next tai:native-check rebuilds them. */
 export const platformStampOf = (facts) => facts ? { macOSBuild: facts.macOS?.build ?? 'Unknown', sdkVersion: facts.sdkVersion ?? 'Unknown', swiftVersion: facts.swiftVersion ?? 'Unknown' } : null;
 let cachedPlatform = null;
-/** This Mac's macOS build, SDK and compiler now (darwin only; cached 30 s). Null elsewhere: then only sources count. */
-export function currentPlatformStamp(platform = process.platform) {
+/** This Mac's macOS build, SDK and compiler (darwin only). Null elsewhere: then only sources count.
+ *  v6.8.8.9 s8 (0.6): read once per launcher and again when a build asks (`fresh`), not every 30 s: the three commands ran
+ *  synchronously on the launcher's loop at a speak request (a macOS update restarts the Mac, and so the launcher). */
+export function currentPlatformStamp(platform = process.platform, fresh = false) {
   if (platform !== 'darwin') return null;
-  if (cachedPlatform && Date.now() - cachedPlatform.at < 30000) return cachedPlatform.value;
+  if (cachedPlatform && !fresh) return cachedPlatform.value;
   const first = (cmd, args) => { try { return execFileSync(cmd, args, { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'] }).trim().split('\n')[0] || 'Unknown'; } catch { return 'Unknown'; } };
   const value = { macOSBuild: first('sw_vers', ['-buildVersion']), sdkVersion: first('xcrun', ['--show-sdk-version']), swiftVersion: first('swiftc', ['--version']) };
   cachedPlatform = { at: Date.now(), value };

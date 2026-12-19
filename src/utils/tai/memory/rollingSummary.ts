@@ -54,9 +54,10 @@ export function notDoneExchanges<T extends { id: string; role: string }>(turns: 
 /** v6.8.8.9 s2 (C4): a reply's own record says its action was not done: a Mac command (or a step of one) LocAI could not do,
  *  or a tool of hers that failed. From the record, never from words. Pure. */
 export function actionNotDone(route: unknown): boolean {
-  const r = (route ?? {}) as { macCommand?: { outcome?: unknown; then?: { outcome?: unknown }; steps?: Array<{ outcome?: unknown }> } | null; deepTool?: { outcome?: unknown } | null };
+  const r = (route ?? {}) as { macCommand?: { outcome?: unknown; then?: { outcome?: unknown }; steps?: Array<{ outcome?: unknown }> } | null; deepTool?: { outcome?: unknown } | null; actRan?: unknown };
   const mc = r.macCommand;
-  return (!!mc && [mc.outcome, mc.then?.outcome, ...(mc.steps ?? []).map(s => s?.outcome)].includes('not-done')) || r.deepTool?.outcome === 'failed';
+  // v6.8.8.9 s8 (0.1): a turn read as an act where nothing ran (LocAI said so in its own line) is not carried as done.
+  return (!!mc && [mc.outcome, mc.then?.outcome, ...(mc.steps ?? []).map(s => s?.outcome)].includes('not-done')) || r.deepTool?.outcome === 'failed' || r.actRan === false;
 }
 let latest: RollingSummary | null = null;
 export function noteRollingSummary(s: RollingSummary | null): void { latest = s && s.summary.trim() ? { ids: [...s.ids], summary: s.summary.trim() } : null; }

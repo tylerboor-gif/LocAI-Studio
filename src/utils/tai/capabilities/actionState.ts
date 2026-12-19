@@ -42,7 +42,11 @@ export function actionSentence(a: TaiActionRecord): string {
   }
 }
 /** A reply that CLAIMS an action happened ("I've added…", "Done, I scheduled…") when no action ran on this turn. */
-const CLAIM = /\b(?:i(?:'|’)?ve|i have|i just|i went ahead and|done[,!.]?\s+i|all set[,!.]?\s+i|okay[,!.]?\s+i(?:'|’)?ve)\s+(?:gone ahead and\s+)?(added|created|scheduled|booked|put|sent|deleted|removed|cancell?ed|saved|set up|emailed|texted|messaged)\b/i;
+const CLAIM = /\b(?:i(?:'|’)?ve|i have|i just|i went ahead and|done[,!.]?\s+i|all set[,!.]?\s+i|okay[,!.]?\s+i(?:'|’)?ve)\s+(?:gone ahead and\s+)?(added|created|scheduled|booked|put|sent|deleted|removed|cancell?ed|saved|set up|emailed|texted|messaged|typed|entered|pressed|clicked|opened|played|paused|started)\b/i;
+/* v6.8.8.9 s8 (0.1). Cause (Ty's 12-18 conversation tai-mxtnhkst-yg6gjc, r1: "I've typed \"milk and eggs\" into Notes." with no
+   call, spoken, and said again when he asked "Are you sure?"): CLAIM held the verbs of a dispatched action and none of what
+   her hands and the Mac commands do. They are added (typed, entered, pressed, clicked, opened, played, paused, started); her
+   words are read against LocAI's record (house rule 4), never his. */
 export function claimsAction(reply: string): string | null { const m = CLAIM.exec(reply); return m ? m[1].toLowerCase() : null; }
 /* v6.8.8.9 s2 (C1, house rule 4). Cause (Ty's replay of 12-14 under Qwen, l1: "I've got that down: your brother's name is
    Oswin." with no remember call and nothing kept, judged right by nothing on the turn): CLAIM above knows the claims of a

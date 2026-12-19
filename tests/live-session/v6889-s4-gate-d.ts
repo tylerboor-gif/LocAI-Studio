@@ -162,7 +162,8 @@ for (const kind of SEATS) {
     assert.equal(svc.edits().length, 1, 'one edit posted');
     assert.equal(r.bodies.length, 1, 'exactly one request reached the engine: she was not asked again');
     assert.equal(bare(kind, t.out), FAIL, 'LocAI\'s line is the whole reply'); assert.ok(t.out.endsWith(FAIL));
-    assert.ok(t.out.includes(FAIL_ERROR.replace(/\.$/, '')), 'it says why'); assert.ok(t.out.endsWith('Nothing was changed.'));
+    // v6.8.8.9 s8 (0.5), rule 19: the worker's own sentence is never said (it was "it says why"); LocAI's line says what became of the file.
+    assert.equal(t.out.includes(FAIL_ERROR.replace(/\.$/, '')), false, 'the worker\'s sentence is not said'); assert.ok(t.out.endsWith('Nothing was changed.'));
     assert.equal(t.out.includes('shorten'), false); assert.ok(t.streamed.includes(FAIL), 'and it was spoken');
     const status = t.routes.filter(x => x.host?.kind === 'status').at(-1); assert.ok(status, 'the route says the host\'s status line'); const lead = 0;   // the paid seat's own "<name> is answering. " lead (its space inside it) comes first; nothing of hers came before the call, so no extra space
     assert.equal(status.host.whole, undefined, 'never the whole reply: a seat\'s own lead may precede LocAI\'s line'); assert.equal(status.host.tailChars, FAIL.length + lead, 'the last status route marks exactly LocAI\'s line (no extra leading space: nothing of hers came before)');
@@ -190,7 +191,8 @@ for (const kind of TWO) {
       assert.equal(JSON.stringify(edits[1]!.body), JSON.stringify(edits[0]!.body), 'same path and same changes'); assert.equal(edits[1]!.body.path, doc.path); assert.deepEqual(edits[1]!.body.changes, [CHANGE]);
       assert.ok(urls.indexOf('/launcher/tai/native/consent/arm') > urls.indexOf('/launcher/tai/docs/edit'), 'the arm came after the refused edit');
       assert.equal(urls.filter(u => u === '/launcher/tai/docs/edit').length, 2);
-      assert.ok(t.out.includes(writeOffLine(folder)), 'LocAI said what was needed'); assert.ok(t.out.endsWith(DONE), `the reply ends with documentDoneLine: ${t.out}`);
+      // v6.8.8.9 s8 (0.5), rule 19: the card says what is needed; the line was said and stayed said once he answered it. Now one answer is said.
+      assert.equal(t.out.includes(writeOffLine(folder)), false, 'the card\'s line is not said'); assert.equal(t.streamed.includes('until you approve a folder'), false, 'nor spoken'); assert.equal(t.out, DONE, `the reply is one answer, documentDoneLine: ${t.out}`);
       const d = t.routes.find(x => x.document?.ok === true)?.document; assert.ok(d); assert.equal(d.asked, 'yes'); assert.equal(d.line, DONE);
       await reset();
     });
@@ -202,7 +204,7 @@ for (const kind of TWO) {
     const t = await p; await r.stop();
     assert.equal(svc.edits().length, 1, 'no second edit'); assert.equal(svc.arms.length, 0, 'no arm'); assert.equal(urls.includes('/launcher/tai/native/consent/arm'), false);
     assert.equal(capabilitySwitchOn('files.documents'), false, 'the switch stays off');
-    assert.equal(r.bodies.length, 1, 'the brain was not asked again'); assert.ok(t.out.endsWith('Nothing was written.'), t.out); assert.equal(t.out, `${writeOffLine(FOLDER)} Nothing was written.`);
+    assert.equal(r.bodies.length, 1, 'the brain was not asked again'); assert.equal(t.out, documentSaidLine('DOCUMENTS_WRITE_OFF_DECLINED'), t.out); assert.equal(t.out.includes(writeOffLine(FOLDER)), false);   // s8 (0.5): the declined line alone
     assert.equal(t.routes.find(x => x.document)?.document.asked, 'no'); assert.equal(t.routes.find(x => x.document)?.document.code, 'DOCUMENTS_WRITE_OFF');
     assert.equal(getPendingApprovals().length, 0, 'the card is gone');
     await reset();

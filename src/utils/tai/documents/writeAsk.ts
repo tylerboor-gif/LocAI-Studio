@@ -9,7 +9,7 @@ import { requestToolApproval } from '../../toolApproval';
 import { nativeConsent, nativeConsentArm } from '../nativeClient';
 import { setCapabilitySwitch } from '../shortcutPrefs';
 import { PERSONA_RECORD } from '../personaRecord';
-import { folderToApprove, DOCUMENTS_FOLDER_REVIEW_TOOL, type DocumentInPlay } from './inPlay';
+import { folderToApprove, DOCUMENTS_FOLDER_REVIEW_TOOL, DOCUMENT_NEW_COPY_TOOL, newCopyName, type DocumentInPlay } from './inPlay';
 export { DOCUMENTS_FOLDER_REVIEW_TOOL };
 
 /** The Abilities card the yes turns on (capabilities/declared.ts) and its ledger consent (scripts/tai-native/consent.mjs). */
@@ -33,4 +33,13 @@ export async function askDocumentsFolder(o: { doc: DocumentInPlay | null; op: 'e
   try { await nativeConsentArm(DOCUMENTS_CONSENT, { standing: true, scopes: [chosen] }); setCapabilitySwitch(DOCUMENTS_CAPABILITY, true); }
   catch (e) { return { approved: false, folder: chosen, failed: String((e as Error)?.message ?? e).slice(0, 160) }; }
   return { approved: true, folder: chosen };
+}
+/* v6.8.8.9 s8 (0.5): a file LocAI cannot change (a PDF, a file with macros, another kind): the card offers her rewritten lines
+   as a new Word file, exactly these lines and this name (house rule 2: his yes is bound to what was shown). Never throws. */
+export async function askNewWordCopy(o: { doc: DocumentInPlay; lines: readonly string[]; signal?: AbortSignal }): Promise<{ approved: boolean; name: string }> {
+  const name = newCopyName(o.doc.name), args: Record<string, unknown> = { file: o.doc.name, name, lines: [...o.lines] };
+  try {
+    const a = await requestToolApproval({ name: DOCUMENT_NEW_COPY_TOOL, args, provider: 'tai-local', providerLabel: `${PERSONA_RECORD.writtenName} · a new Word file on this Mac`, ...(o.signal ? { signal: o.signal } : {}) });
+    return { approved: a.approved && JSON.stringify(a.args) === JSON.stringify(args), name };
+  } catch { return { approved: false, name }; }
 }
