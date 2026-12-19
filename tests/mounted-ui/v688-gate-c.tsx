@@ -158,6 +158,8 @@ await provesAsync({ claim: 'v688.gatec.minutes_in_discover', id: 'v688.gatec.lis
   const w = await mount(<TaiCapabilitiesWorkspace minutes={<TaiMinutesSettings cloudAvailable />} />);
   try {
     await settle(150);
+    // v6.8.8.9 s9 (S1): Abilities opens on Controls; Take minutes is a card under This Mac
+    await click(w.qa('.tai-ability-tabs [role="tab"]').find(b => b.textContent === 'This Mac')); await settle(150);
     assert.equal(w.qa('[data-tai-minutes-settings]').length, 0, 'v6.8.8.3 G2b: not mounted inline; the card keeps only the ability');
     const row = w.q('[data-tai-capability="scribe.start"]');
     assert.ok(row, 'Discover capabilities lists Take minutes as a capability row');

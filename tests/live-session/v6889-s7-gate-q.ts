@@ -100,9 +100,11 @@ proves({ ...C, id: 'v6889.s7.q1b.the_command_set_holds_resume_and_a_sum_asked_as
 /* ───────────────────────── Q2: the conductor ───────────────────────── */
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
-await provesAsync({ ...C, id: 'v6889.s7.q2.a_model_question_makes_no_governor_advice_and_the_seat_answers_it', sourceRef: 'qwenConductor.respond (the model-advice word match removed); capabilities/declared.ts and capabilityList.ts (retrieval.governor-advice removed)' }, async () => {
-  assert.equal(DECLARED_CAPABILITIES.some(c => c.id === 'retrieval.governor-advice'), false, 'the capability is gone from the declared list');
-  assert.equal('retrieval.governor-advice' in PHRASE, false, 'and from the capability phrases');
+await provesAsync({ ...C, id: 'v6889.s7.q2.a_model_question_makes_no_governor_advice_and_the_seat_answers_it', sourceRef: 'qwenConductor.respond (the model-advice word match removed); capabilities/declared.ts (retrieval.governor-advice behind its switch since v6.8.8.9 s9) and capabilityList.ts' }, async () => {
+  // rewritten for v6.8.8.9 s9 (S9, Ty 12-18): the capability returns, behind its switch (off until he turns it on), as a tool the
+  // deep brain may call (capabilities/governorAdvice.ts); never a word match: a model question here still starts nothing.
+  assert.equal(DECLARED_CAPABILITIES.find(c => c.id === 'retrieval.governor-advice')?.defaultOff, true, 'declared again, off until he turns it on');
+  assert.equal('retrieval.governor-advice' in PHRASE, false, 'not in the capability phrases');
   assert.ok(DECLARED_CAPABILITIES.some(c => c.id === 'retrieval.locai-source') && 'retrieval.locai-source' in PHRASE, 'LocAI Source stays');
   resetLabProjectionForTests(); await loadLab(true);
   const runs0 = getLabState().runs.length;

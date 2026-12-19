@@ -768,6 +768,10 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6889-s9-gate-0-live-request.ts',
   // v6.8.8.9 s9 the contract: one list of brains (order, numbers, tint, a new profile, installed, who answered, never Qwen on a Gemma row) and the Controls masters over the switches that exist (remember what was on, Zero-egress inverted, Acts on her own, count, subscribe)
   'tests/live-session/v6889-s9-contract.ts',
+  // v6.8.8.9 s9 Gate S (S8): an event and a reminder ask first by default and take the pill; on her own no card, a field not in his words is refused (his own words used), she reads it back; an automation or his phone still asks; the event keeps its Undo and its delete is its own card
+  'tests/live-session/v6889-s9-gate-s-own.ts',
+  // v6.8.8.9 s9 Gate S mounted: "All" is "Controls" (four readouts, eight masters, the cloud group); each master throws and restores; a pill and its ability card are one state; Zero-egress dims the cloud group and still overrides; the brain in the seat; "Hey TIA" only on the Microphone card; the Governor tool absent while off; the private cloud's card reads fm serve
+  'tests/mounted-ui/v6889-s9-gate-s-controls-ui.tsx',
   // v6.8.8.9 s9 Gate C mounted: the composer has neither Start an errand nor Check Readiness and an errand still starts from his sentence (start_errand); readiness is one This Mac card the rail points at; an attached file's line with Remove in the place of "Ask TIA something"; "Mic off · Loading Gemma 4 E4B"; Today shows today only and What she changed is beside the sleep pane; the sleep pane folds each earlier day into one line, his pass stays listed; wide rows; the Activity card beside its rows; the scan look on a window read
   'tests/mounted-ui/v6889-s9-gate-c-ui.tsx',
 ];

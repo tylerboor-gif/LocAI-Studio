@@ -1,0 +1,12 @@
+/* v6.8.8.9 s9 (Gate S) — Abilities › Controls (src/components/TaiControls.tsx). The shared blocks carry the look (Card, Stat,
+   the chip pill, the black pill selected); this only spaces the page, dims the cloud group under Zero-egress, and draws the
+   read-only bars of the brain in the seat's settings in that brain's own tint. */
+.tai-controls { display: flex; flex-direction: column; gap: var(--ui-gap, 14px); }
+.tai-controls-pills { flex-wrap: wrap; row-gap: 6px; }
+.tai-controls-pills .ui-chip:disabled { cursor: default; opacity: 0.55; }
+.tai-controls-line { margin: 0; text-wrap: pretty; }
+.tai-controls-cloud.is-dimmed .tai-controls-dim { opacity: 0.45; }
+.tai-controls-params { margin: 0; padding: 0; list-style: none; }
+.tai-controls-params .ui-list-row { grid-template-columns: minmax(0, 1fr); }
+.tai-controls-bar { display: block; height: 6px; border-radius: 999px; background: var(--ui-glass-border); overflow: hidden; }
+.tai-controls-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--card-accent, var(--accent)); }

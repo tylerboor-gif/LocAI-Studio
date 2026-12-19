@@ -24,7 +24,7 @@
 // capabilities that are model-callable, read-class, ready, switched on, auto-approved and while "Let TIA decide" is on —
 // whatever the model names.
 import type { TaiCapability } from '../contracts';
-import { resolveTaiCapabilities, loadCapabilityInputs, navigatorAvailable, type CapabilitySnapshot, type ResolverInputs } from './resolve';
+import { resolveTaiCapabilities, loadCapabilityInputs, navigatorAvailable, OWN_CHOICE_CARD_IDS, type CapabilitySnapshot, type ResolverInputs } from './resolve';
 import { declaredCapability, HUB_CAPABILITY_ID } from './declared';
 import { missingLimit } from '../controls/limits';
 import { loadShortcutPrefs } from '../shortcutPrefs';
@@ -340,7 +340,9 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
   }
   // 3. approval
   let approval: Phase2Record['approval'] = { policy: c.approval.policy, by: 'policy', at: Date.now() };
-  const mustAsk = policyNeedsAsk(c.approval.policy) || req.callerAlwaysAsks === true;
+  /* v6.8.8.9 s9 (S8): an event or a reminder he set to "On her own" runs without its card only on his own turn at the Mac; from
+     an automation or his phone it still asks (the safer reading: "On her own" is his choice for what he says to her here). */
+  const mustAsk = policyNeedsAsk(c.approval.policy) || req.callerAlwaysAsks === true || ((!!trigger || !!remote) && OWN_CHOICE_CARD_IDS.has(c.id));
   /* v6.8.8.8 s10Z (F6). Ty's 12-13 run: "Remind me to pack tomorrow at 8 PM." again was rightly refused as a duplicate, and
      her line reached him 14.9 s after his turn closed, 3.5 s of it the read: the reminder's card was put up and waited for
      his answer (this step 3) before the duplicate guard (step 5) refused what he had just approved. A run that will ask

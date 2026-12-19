@@ -74,18 +74,21 @@ try {
       }
       await click(q('[data-segment="own"]', runs(APP_OPEN_CAPABILITY)!)); assert.equal(picked(MEDIA_CAPABILITY), 'ask', 'one card\'s pill never moves the other\'s'); assert.equal(picked(APP_OPEN_CAPABILITY), 'own');
       // what must not get the pills: another create (the calendar event), a send, a delete
-      assert.equal(runs('sense.calendar.create'), null, 'a calendar event still asks on its own preview card'); assert.equal(calls.filter(c => c.path.includes('/arm')).length, 0, 'choosing a pill writes no consent');
+      // rewritten for v6.8.8.9 s9 (S8, Ty 12-18): a calendar event has the pills too, Asks first (its preview card) by default
+      assert.ok(runs('sense.calendar.create') !== null, 'a calendar event has the pills'); assert.equal(picked('sense.calendar.create'), 'ask', 'Asks first by default'); assert.equal(calls.filter(c => c.path.includes('/arm')).length, 0, 'choosing a pill writes no consent');
     } finally { await unmount(); }
   });
 
-  await provesAsync({ ...C, id: 'v6887.s4.h12.abilityRuns_gives_the_choice_only_to_code_declared_mac_creates_that_may_run_freely_or_ask', sourceRef: 'TaiCapabilitiesView abilityRuns' }, async () => {
+  await provesAsync({ ...C, id: 'v6887.s4.h12.abilityRuns_gives_the_choice_only_to_code_declared_mac_creates_that_may_run_freely_or_ask', sourceRef: 'TaiCapabilitiesView abilityRuns (v6.8.8.9 s9 S8: and an event and a reminder)' }, async () => {
     const of = (id: string) => ({ ...(DECLARED_CAPABILITIES.find(c => c.id === id)!), approval: { policy: 'ask' } }) as unknown as TaiCapability;
     const base = { ...of(APP_OPEN_CAPABILITY), provenance: { declaredBy: 'code' } } as unknown as TaiCapability;
     const as = (o: Record<string, unknown>) => ({ ...base, ...o, approval: { ...(base as { approval: object }).approval, ...(o.approval as object ?? {}) } }) as unknown as TaiCapability;
     assert.deepEqual(abilityRuns(as({}), true), { kind: 'choice', own: false }); assert.deepEqual(abilityRuns(as({ approval: { policy: 'free' } }), true), { kind: 'choice', own: true }); assert.deepEqual(abilityRuns(as({}), false), { kind: 'choice', own: false }, 'Let TIA decide is about her tool calls, not LocAI running his command');
     for (const [why, o] of [['an always-ask policy', { approval: { policy: 'always-ask' } }], ['a send', { effect: 'send' }], ['a delete', { effect: 'delete' }], ['a spend', { effect: 'spend' }]] as Array<[string, Record<string, unknown>]>) assert.deepEqual(abilityRuns(as(o), true), { kind: 'fixed', text: 'Asks every time' }, `${why}: Asks every time, no choice`);
-    assert.equal(abilityRuns(as({ id: 'sense.calendar.create' }), true).kind, 'fixed', 'only ids that start with mac. (his hands on the Mac)'); assert.equal(abilityRuns(as({ provenance: { declaredBy: 'owner' } }), true).kind, 'fixed', 'an ability he declared himself is not given it');
-    assert.equal(of('sense.calendar.create').effect, 'create'); assert.equal(abilityRuns({ ...of('sense.calendar.create'), provenance: { declaredBy: 'code' } } as unknown as TaiCapability, true).kind, 'fixed');
+    // rewritten for v6.8.8.9 s9 (S8, Ty 12-18): an event and a reminder take the same pill (resolve.ts OWN_CHOICE_CARD_IDS); any other id that is not mac.* does not
+    assert.equal(abilityRuns(as({ id: 'minutes.notes-send' }), true).kind, 'fixed', 'only mac.* ids, an event and a reminder'); assert.equal(abilityRuns(as({ provenance: { declaredBy: 'owner' } }), true).kind, 'fixed', 'an ability he declared himself is not given it');
+    assert.equal(of('sense.calendar.create').effect, 'create'); assert.deepEqual(abilityRuns({ ...of('sense.calendar.create'), provenance: { declaredBy: 'code' } } as unknown as TaiCapability, true), { kind: 'choice', own: false }, 'an event: Asks first by default, with the choice');
+    assert.deepEqual(abilityRuns({ ...of('sense.reminders.create'), provenance: { declaredBy: 'code' } } as unknown as TaiCapability, true), { kind: 'choice', own: false }, 'a reminder too');
   });
 
   await provesAsync({ ...C, id: 'v6887.s4.h4.the_calendar_card_shows_the_macs_calendars_as_pills_all_on_and_turning_one_off_re_arms_the_read_without_it', sourceRef: 'TaiReadersPanel CalendarPills → calendarList, nativeConsentArm(calendar-read, { standing, exclude })' }, async () => {

@@ -45,7 +45,7 @@ try {
     try {
       const lines = qa('[data-tai-everyday-line]'); assert.equal(lines.length, 1, 'one line');
       const section = q('[data-tai-ability-group="mac"]'); assert.ok(section, 'the This Mac group'); assert.ok(section!.contains(lines[0]!), 'inside the This Mac group'); assert.equal(lines[0]!.textContent, EVERYDAY_LINE);
-      assert.match(EVERYDAY_LINE, /^Opening an app, music, playing something you name, and a page or a search run when you ask, unless you set one to Asks first\./); assert.match(EVERYDAY_LINE, /An event, a reminder and your shortcuts still ask as before\.$/);
+      assert.match(EVERYDAY_LINE, /^Opening an app, music, playing something you name, and a page or a search run when you ask, unless you set one to Asks first\./); assert.match(EVERYDAY_LINE, /An event and a reminder ask first unless you set them to On her own; your shortcuts still ask as before\.$/, 'v6.8.8.9 s9 (S8): an event and a reminder have the pill');
       for (const id of FOUR) assert.ok(section!.contains(card(id)), `${id}'s card is in the group the line is over`);
       assert.equal(qa('[data-tai-everyday-line]', q('[data-tai-ability-group="web"]') ?? document.createElement('div')).length, 0, 'not repeated in another group');
     } finally { await unmount(); }
@@ -68,11 +68,15 @@ try {
     try { assert.equal(picked(BROWSER_CAPABILITY), 'ask', 'still Asks first'); assert.equal(picked(MEDIA_PLAY_CAPABILITY), 'own'); } finally { await unmount(); }
   });
 
-  await provesAsync({ ...C, id: 'v6888.s3.c4.an_event_and_a_reminder_keep_their_own_review_and_get_no_pill', sourceRef: 'TaiCapabilitiesView abilityRuns (only mac.* creates); calendarIntent / reminderCreate review cards' }, async () => {
+  /* rewritten for v6.8.8.9 s9 (S8, Ty 12-18): an event and a reminder have the same "Asks first / On her own" pill, Asks first by
+     default (their review card); tests/live-session/v6889-s9-gate-s-own.ts proves what each choice does at the dispatcher. */
+  await provesAsync({ ...C, id: 'v6889.s9.s8.an_event_has_the_asks_first_or_on_her_own_pill_and_asks_first_by_default', sourceRef: 'TaiCapabilitiesView abilityRuns (mac.* creates, OWN_CHOICE_CARD_IDS) → setCapabilityAsksFirst; resolve.ts ownerStricter' }, async () => {
     fresh(); await mount();
     try {
-      for (const id of ['sense.calendar.create', 'sense.reminders.create']) { const c = card(id); if (c) assert.equal(q('[role="radiogroup"]', c), null, `${id}: no Asks first / On her own pill`); }
-      assert.equal(q('[role="radiogroup"]', card('sense.calendar.create') ?? document.createElement('div')), null);
+      assert.ok(card('sense.calendar.create'), 'the event card'); assert.equal(picked('sense.calendar.create'), 'ask', 'Asks first by default');
+      await click(q('[data-segment="own"]', q('[role="radiogroup"]', card('sense.calendar.create')!)!)); assert.equal(picked('sense.calendar.create'), 'own');
+      assert.ok((loadShortcutPrefs().capabilitiesFree ?? []).includes('sense.calendar.create'), 'his choice is stored');
+      resetDispatcherForTests(); assert.equal((await dispatchSnapshot('sense.calendar.create')).entries.find(e => e.id === 'sense.calendar.create')!.approval.policy, 'free', 'the dispatcher reads it');
     } finally { await unmount(); }
   });
 } finally { /* each test unmounts its own tree */ }

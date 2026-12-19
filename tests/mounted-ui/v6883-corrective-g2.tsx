@@ -246,7 +246,9 @@ await provesAsync({ claim: undefined as never, id: 'v6883.g2.abilities_cards_tog
     assert.deepEqual(abilityRuns(fakeCap('read', 'auto'), false), { kind: 'fixed', text: 'Only when you ask (Let TIA decide is off)' });
     const del = cardOf('sense.calendar.delete-created')!;
     if (del.querySelector('[role="switch"][aria-checked="true"]')) assert.match(del.textContent!, /Asks every time/, 'a delete card says it asks every time'); else assert.equal(runsGroup('sense.calendar.delete-created'), null, 'a delete never gets the choice');
-    assert.equal(runsGroup('sense.calendar.create'), null, 'nor does a create');
+    // rewritten for v6.8.8.9 s9 (S8, Ty 12-18): an event has the choice, Asks first by default; a create of another kind (Save to Apple Notes) does not
+    assert.ok(runsGroup('sense.calendar.create') !== null, 'an event has the choice'); assert.equal(qa('[role="radio"]', runsGroup('sense.calendar.create')!).find(b => b.getAttribute('aria-checked') === 'true')!.dataset.segment, 'ask', 'Asks first by default');
+    const notes = cardOf('minutes.notes-send'); if (notes) assert.ok(runsGroup('minutes.notes-send') === null, 'Save to Apple Notes gets no choice');
   } finally { await act(async () => root.render(<></>)); setDispatchInputsForTests(null); resetShortcutPrefsForTests(); resetDispatcherForTests(); }
 });
 
