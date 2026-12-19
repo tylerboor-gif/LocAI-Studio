@@ -210,7 +210,10 @@ jobs:
           node scripts/probe/probe.mjs --stage "$stage" --sha "$(cat "$OUT/source.txt")" --no-post --no-ask 2>&1 | tee "$OUT/probe.log"
           code=${PIPESTATUS[0]}
           sha=$(cat "$OUT/source.txt")
-          box=".locai/probe/outbox/${sha}-${stage}.json"
+          # v6.8.8.9 s10: each run keeps its own receipt (kit.mjs outboxPath: <commit>-<stage>-<stamp>.json, since s9 0.1); take this
+          # commit's newest for the stage, else the older unstamped name.
+          box=$(ls -t ".locai/probe/outbox/${sha}-${stage}-"[0-9]*.json 2>/dev/null | head -1)
+          [ -n "$box" ] || box=".locai/probe/outbox/${sha}-${stage}.json"
           if [ -f "$box" ]; then
             cp "$box" "$OUT/receipt.json"
             node -e 'const e=JSON.parse(require("fs").readFileSync(process.argv[1]));console.log(e.comment)' "$box" | tee -a "$GITHUB_STEP_SUMMARY" > "$OUT/receipt.md"

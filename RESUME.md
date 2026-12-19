@@ -1,4 +1,4 @@
-Waiting: run 50549466179 was red on one test whose stand-in named tool calls by Python's hash (it differs on the Mac); its fix is being checked by the next run. These steps are for after it is green (the session says when). No Swift changed since session 8: macOS should not ask again.
+Waiting: runs 50549466179 and 50551641992 were red. The first had one test that named tool calls by Python's hash, which differs on the Mac. Both were also red because the CI workflow looked for the receipt under its name from before session 9. Both are fixed, and the next run checks them. These steps are for after it is green (the session says when). No Swift changed since session 8: macOS should not ask again.
 
 # v6.8.8.9 is built: your acceptance, about 55 minutes
 
