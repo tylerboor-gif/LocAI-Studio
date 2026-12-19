@@ -11,7 +11,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { InsightsSkills } from '../../src/components/insights/InsightsSkills';
+import { ReplayTrialCard } from '../../src/components/insights/ConversationReplay';   // v6.8.8.9 s9 (K2, rule 19): the pills moved to Workbench's trial card
 import { ReplayResults } from '../../src/components/insights/ConversationReplay';
 import type { InsightsTabProps } from '../../src/components/insights/types';
 import { REPLAY_TURNS, replayCalls, replayRunLine, replaySeat, runConversationReplay, type ReplayDeps, type ReplayResult } from '../../src/utils/tai/telemetry/replay';
@@ -59,7 +59,7 @@ const pills = (row: ParentNode) => qa(row, '[data-sk-replay-arrangement] [data-s
 
 await provesAsync({ ...C, id: 'v6888.s2.p3.the_private_cloud_has_three_pills_and_the_third_is_on_device_first_and_changes_the_run_line', sourceRef: 'ConversationReplay.tsx ReplayArrangementPills; replay.ts replayArrangementsFor, replayRunLine' }, async () => {
   clean(); serve();
-  const m = await mount(<InsightsSkills {...props} />);
+  const m = await mount(<ReplayTrialCard />);
   try {
     const row = q(m.host, '[data-sk-check-row="replay"]')!;
     assert.deepEqual(pills(row), ['as-is', 'deep-first', 'on-device-first']);
@@ -78,7 +78,7 @@ await provesAsync({ ...C, id: 'v6888.s2.p3.the_private_cloud_has_three_pills_and
 
 await provesAsync({ ...C, id: 'v6888.s2.p3.a_paid_model_has_exactly_the_two_old_pills_and_an_on_device_first_choice_made_before_reads_as_as_she_is', sourceRef: 'ConversationReplay.tsx ReplayArrangementPills (offeredArrangement)' }, async () => {
   clean(); serve();
-  const m = await mount(<InsightsSkills {...props} />);
+  const m = await mount(<ReplayTrialCard />);
   try {
     const row = q(m.host, '[data-sk-check-row="replay"]')!;
     await click(q(row, '[data-segment="on-device-first"]'));   // chosen while the private cloud is in the seat
@@ -92,7 +92,7 @@ await provesAsync({ ...C, id: 'v6888.s2.p3.a_paid_model_has_exactly_the_two_old_
   } finally { await m.unmount(); clean(); }
   // a paid model from the start
   clean(); serve(); choose();
-  const p = await mount(<InsightsSkills {...props} />);
+  const p = await mount(<ReplayTrialCard />);
   try { assert.deepEqual(pills(q(p.host, '[data-sk-check-row="replay"]')!), ['as-is', 'deep-first']); } finally { await p.unmount(); clean(); }
 });
 

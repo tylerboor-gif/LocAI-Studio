@@ -13,7 +13,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { InsightsSkills } from '../../src/components/insights/InsightsSkills';
+import { ReplayTrialCard } from '../../src/components/insights/ConversationReplay';   // v6.8.8.9 s9 (K2, rule 19): the pills moved to Workbench's trial card
 import { ReplayResults, runAccent } from '../../src/components/insights/ConversationReplay';
 import type { InsightsTabProps } from '../../src/components/insights/types';
 import { REPLAY_TURNS, replayCalls, replayExport, replayRunLine, replaySeat, runConversationReplay, type ReplayDeps, type ReplayResult } from '../../src/utils/tai/telemetry/replay';
@@ -60,7 +60,7 @@ const H = 'gemini-4-hydrogen', S = 'claude-sonnet-5-5';
 
 await provesAsync({ ...C, id: 'v6888.s1.b4.the_line_sits_last_above_the_button_row_and_the_plan_holds_only_its_own_words', sourceRef: 'ConversationReplay.tsx ReplayArrangementPills, ReplayRunLine; InsightsSkills.tsx replay row' }, async () => {
   clean(); serve();
-  const m = await mount(<InsightsSkills {...props} />);
+  const m = await mount(<ReplayTrialCard />);
   try {
     const row = q(m.host, '[data-sk-check-row="replay"]')!, block = q(row, '[data-sk-replay-arrangement]')!, line = q(row, '[data-sk-replay-this-run]')!;
     assert.equal(qa(row, '[data-sk-replay-this-run]').length, 1, 'one line'); assert.equal(line.getAttribute('data-sk-replay-this-run'), 'next'); assert.equal(line.tagName, 'P'); assert.ok(line.classList.contains('sk-replay-this-run'));
@@ -84,7 +84,7 @@ await provesAsync({ ...C, id: 'v6888.s1.b4.its_provider_is_hybrid_for_the_privat
   const seats: Array<[string, string | null, string]> = [['the private cloud', null, 'hybrid'], ['Gemini 4 Hydrogen', H, 'gemini'], ['Claude Sonnet 5.5', S, 'claude']];
   for (const [what, model, provider] of seats) {
     clean(); serve(); if (model) choose(model);
-    const m = await mount(<InsightsSkills {...props} />);
+    const m = await mount(<ReplayTrialCard />);
     try {
       const line = q(m.host, '[data-sk-replay-this-run="next"]')!, seat = replaySeat();
       assert.equal(line.getAttribute('data-provider'), provider, `${what}: its colour`); assert.equal(runAccent(seat), provider);

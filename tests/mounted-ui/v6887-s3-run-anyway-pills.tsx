@@ -7,7 +7,11 @@ import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReplayArrangementPills, ReplayButton, ReplayOverrideLines, ReplayRunAnyway, useConversationReplay } from '../../src/components/insights/ConversationReplay';
-import { InsightsSkills } from '../../src/components/insights/InsightsSkills';
+// v6.8.8.9 s9 (Gate K1; rule 19): the private-cloud check-up is the Check-up's run card with Private cloud picked.
+import { CheckRunCard } from '../../src/components/insights/CheckRunCard';
+import { useCheckRun } from '../../src/components/insights/useCheckRun';
+import { brainList } from '../../src/utils/tai/brains/brainList';
+function Checkup() { const run = useCheckRun(true, brainList()); return <CheckRunCard run={run} />; }
 import type { InsightsTabProps } from '../../src/components/insights/types';
 import { REPLAY_TURNS, replayCalls, type ReplayArrangement, type runConversationReplay } from '../../src/utils/tai/telemetry/replay';
 import { setPccAccountTransportForTests, resetPccAccountForTests, type PccPlan, type PccOverride } from '../../src/utils/tai/brains/pccAccount';
@@ -78,7 +82,7 @@ const summary = (): InsightsSummary => ({ generatedAt: NOW, range: '7d', since: 
   models: { apple: { turns: 5, lastUsed: NOW, firstWordsMs: [], wordsPerSecond: [], wholeTurnMs: [] }, qwen: { turns: 5, lastUsed: NOW, firstWordsMs: [], wordsPerSecond: [], wholeTurnMs: [] } },
   routing: { apple: 1, appleAssisted: 0, qwen: 0, web: 0, cloud: 0, none: 0 }, lastCheckup: { runId: 'r2', at: NOW - DAY, size: 'quick', osBuild: '27A100', graded: {}, skills: 3 },
   hardware: [{ at: NOW, memoryPressure: 'normal', thermalState: 'nominal', lowPowerMode: false, totalMemBytes: null, freeMemBytes: null, otherBytes: null, processes: {}, osBuild: '27A100' }], skills: [] });
-await provesAsync({ ...C, id: 'v6887.s3.f3.the_private_cloud_checkup_shows_run_it_anyway_and_starts_with_override', sourceRef: 'InsightsSkills.tsx data-sk-pcc-run-anyway → useCheckup.startPrivateCloud({ override })' }, async () => {
+await provesAsync({ ...C, id: 'v6887.s3.f3.the_private_cloud_checkup_shows_run_it_anyway_and_starts_with_override', sourceRef: 'CheckRunCard.tsx data-ins-check-run-anyway → useCheckRun.runAnyway (evalsRun override)' }, async () => {
   const posted: any[] = [];
   let plan: Record<string, unknown> = { allowed: false, line: 'The check-up would spend 12 calls, but the checks have 3 left. Nothing was sent.', overridable: true, overrideLine: 'Run it anyway: it would spend 12 calls of Apple\'s private cloud and leave conversation about 90 of about 140.' };
   setPccAccountTransportForTests(((async () => ({ ok: true, status: 200, json: async () => ({ allowed: true, why: null, line: 'Plenty left.' }) }) as Response)) as typeof fetch);
@@ -90,16 +94,19 @@ await provesAsync({ ...C, id: 'v6887.s3.f3.the_private_cloud_checkup_shows_run_i
     return { ok: false, status: 404, json: async () => ({}) } as Response;
   }) as typeof fetch);
   const props: InsightsTabProps = { summary: summary(), error: null, reload: () => undefined, model: 'both', range: '7d', visible: true, open: () => undefined };
-  let m = await mount(<InsightsSkills {...props} />); await act(async () => { await settle(60); });
+  void props;
+  let m = await mount(<Checkup />); await act(async () => { await settle(60); });
   try {
-    assert.equal(q(m.host, '[data-sk-pcc-plan]')?.getAttribute('data-sk-pcc-plan'), 'not-now');
-    assert.match(q(m.host, '[data-sk-pcc-anyway]')?.textContent ?? '', /Run it anyway: it would spend 12 calls of Apple's private cloud and leave conversation about 90 of about 140\./);
-    await click(q(m.host, '[data-sk-pcc-run-anyway]'));
+    await click(q(m.host, '[data-ins-check-brain="pcc"]'));
+    assert.equal(q(m.host, '[data-ins-check-pcc-plan]')?.getAttribute('data-ins-check-pcc-plan'), 'not-now');
+    assert.equal((q(m.host, '[data-ins-check-start]') as HTMLButtonElement).disabled, true, 'Start waits for his override');
+    assert.match(q(m.host, '[data-ins-check-anyway-line]')?.textContent ?? '', /Run it anyway: it would spend 12 calls of Apple's private cloud and leave conversation about 90 of about 140\./);
+    await click(q(m.host, '[data-ins-check-run-anyway]'));
     assert.equal(posted.length, 1); assert.equal(posted[0].override, true); assert.deepEqual(posted[0].subjects, ['pcc']);
   } finally { await m.unmount(); }
   plan = { allowed: false, line: 'Apple\'s private cloud is at its limit.' }; posted.length = 0;
-  m = await mount(<InsightsSkills {...props} />); await act(async () => { await settle(60); });
-  try { assert.equal(q(m.host, '[data-sk-pcc-run-anyway]'), null, 'no pill for a limit'); } finally { await m.unmount(); }
+  m = await mount(<Checkup />); await act(async () => { await settle(60); });
+  try { await click(q(m.host, '[data-ins-check-brain="pcc"]')); assert.equal(q(m.host, '[data-ins-check-run-anyway]'), null, 'no pill for a limit'); } finally { await m.unmount(); }
   setPccAccountTransportForTests(null); resetPccAccountForTests(); setInsightsTransportForTests(null);
 });
 

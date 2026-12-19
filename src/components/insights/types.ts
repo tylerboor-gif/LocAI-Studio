@@ -1,6 +1,8 @@
 // v6.8.7.2 D1 — what every tab of the TAI's models lens receives. Tabs read; only the owner's clicks start anything.
 import type { InsightsRange, InsightsSummary } from '../../utils/tai/insights/client';
 import type { TaiTab } from '../../utils/tai/insights/labNav';
+import type { BrainEntry } from '../../utils/tai/brains/brainList';
+import type { CheckRun } from './useCheckRun';
 
 export type ModelChoice = 'apple' | 'qwen' | 'both';
 export interface InsightsTabProps {
@@ -18,4 +20,11 @@ export interface InsightsTabProps {
   open: (tab: TaiTab, context?: { model?: ModelChoice; prompt?: string; expected?: string }) => void;
   /** Context handed over by `open` (consumed by the receiving tab). */
   context?: { model?: ModelChoice; prompt?: string; expected?: string };
+  /** v6.8.8.9 s9 (Gate B1): the one list of brains for the period (brains/brainList.ts), the brain picked ('all' or its id),
+   *  and how to pick one. Absent (an older caller): every brain, none picked. */
+  brains?: readonly BrainEntry[];
+  brain?: string;
+  pickBrain?: (id: string) => void;
+  /** v6.8.8.9 s9 (Gate K4): the Check-up's run (its results land in each tab, one row or card per brain). */
+  checkRun?: CheckRun;
 }

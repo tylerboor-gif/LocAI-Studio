@@ -35,7 +35,8 @@ function nowAndBefore(points: readonly SpeedPoint[]): { now: number | null; befo
 }
 
 export interface SpeedView { firstWords: Verdict; writingSpeed: Verdict; wholeTurn: { seconds: number | null; trend: number[] }; trend: number[] }
-export function speedView(summary: InsightsSummary, model: ModelKey, flags: ContextFlags = {}): SpeedView {
+/** v6.8.8.9 s9 (B3): `name` is the brain's own name (a local model's from its profile), never the seat's when another model answered. */
+export function speedView(summary: InsightsSummary, model: ModelKey, flags: ContextFlags = {}, name: string = MODEL_NAMES[model]): SpeedView {
   const m = summary.models[model];
   const sec = (p: SpeedPoint): SpeedPoint => ({ ...p, value: p.value / 1000 });
   const fw = nowAndBefore(m.firstWordsMs.map(sec));
@@ -44,8 +45,8 @@ export function speedView(summary: InsightsSummary, model: ModelKey, flags: Cont
   const inRange = (xs: readonly SpeedPoint[]) => xs.filter(p => p.at >= summary.since).sort((a, b) => a.at - b.at).map(p => p.value);
   const whole = inRange(m.wholeTurnMs).map(v => v / 1000);
   return {
-    firstWords: verdictFor('first-words', fw.now, fw.before, { ...opts(fw.current), unmeasuredReason: `${MODEL_NAMES[model]} hasn't answered a voice turn in this period.` }),
-    writingSpeed: verdictFor('writing-speed', ws.now, ws.before, { ...opts(ws.current), estimate: true, unmeasuredReason: `${MODEL_NAMES[model]} hasn't reported a writing speed in this period.` }),
+    firstWords: verdictFor('first-words', fw.now, fw.before, { ...opts(fw.current), unmeasuredReason: `${name} hasn't answered a voice turn in this period.` }),
+    writingSpeed: verdictFor('writing-speed', ws.now, ws.before, { ...opts(ws.current), estimate: true, unmeasuredReason: `${name} hasn't reported a writing speed in this period.` }),
     wholeTurn: { seconds: whole.length ? Math.round(median(whole) * 10) / 10 : null, trend: whole },
     trend: inRange(m.firstWordsMs).map(v => v / 1000),
   };
@@ -120,15 +121,16 @@ export interface OverviewView {
 }
 export const CHECKUP_STALE_DAYS = 9;
 
-export function overviewView(summary: InsightsSummary, live: HardwareSample | null, opts: { stalls?: number | null; judged?: ReadonlySet<string>; currentOsBuild?: string | null; subject?: ModelKey } = {}): OverviewView {
+export function overviewView(summary: InsightsSummary, live: HardwareSample | null, opts: { stalls?: number | null; judged?: ReadonlySet<string>; currentOsBuild?: string | null; subject?: ModelKey; /** s9 (B3): the local card's brain name */ qwenName?: string } = {}): OverviewView {
   const flags = contextFlags(live ?? summary.hardware[summary.hardware.length - 1]);
   const skills = summary.skills.filter(h => h.subject === (opts.subject ?? 'apple') || (opts.subject !== 'qwen' && h.subject === 'router-apple')).map(h => skillView(h, opts.judged?.has(h.skillId)));
   const modelCard = (m: ModelKey) => {
-    const speed = speedView(summary, m, flags);
+    const name = m === 'qwen' && opts.qwenName ? opts.qwenName : MODEL_NAMES[m];
+    const speed = speedView(summary, m, flags, name);
     const mine = summary.skills.filter(h => h.subject === m).map(h => skillView(h));
     const measured = mine.filter(s => s.passRate != null);
     const worst = measured.reduce<Verdict | null>((w, s) => (!w || worseVerdict(w.word, s.verdict.word) === s.verdict.word ? s.verdict : w), null);
-    return { name: MODEL_NAMES[m], role: MODEL_ROLES[m], speed, skills: worst ?? verdictFor('skill-pass', null, undefined, { unmeasuredReason: 'No check-up yet.' }), lastUsed: summary.models[m].lastUsed, turns: summary.models[m].turns };
+    return { name, role: MODEL_ROLES[m], speed, skills: worst ?? verdictFor('skill-pass', null, undefined, { unmeasuredReason: 'No check-up yet.' }), lastUsed: summary.models[m].lastUsed, turns: summary.models[m].turns };
   };
   const models = { apple: modelCard('apple'), qwen: modelCard('qwen') };
   const mac = macNowView(live, opts.stalls ?? null, flags);

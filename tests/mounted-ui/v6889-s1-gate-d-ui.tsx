@@ -8,7 +8,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { InsightsSkills } from '../../src/components/insights/InsightsSkills';
+import { ReplayTrialCard } from '../../src/components/insights/ConversationReplay';   // v6.8.8.9 s9 (K2, rule 19): the pills moved to Workbench's trial card
 import type { InsightsTabProps } from '../../src/components/insights/types';
 import { replayRunLine, replaySeat } from '../../src/utils/tai/telemetry/replay';
 import { DEEP_BRAIN_KEY } from '../../src/utils/tai/brains/deepSeat';
@@ -59,7 +59,7 @@ const qwen = () => globalThis.localStorage.setItem(DEEP_BRAIN_KEY, 'qwen');
 
 await provesAsync({ ...C, id: 'v6889.s1.d3.the_qwen_row_has_four_pills_and_the_run_line_names_qwen_and_says_zero_private_cloud_calls', sourceRef: 'ConversationReplay.tsx ReplayArrangementPills; replay.ts replaySeat, replayArrangementsFor, replayRunLine' }, async () => {
   clean(); serve(); qwen();
-  const m = await mount(<InsightsSkills {...props} />);
+  const m = await mount(<ReplayTrialCard />);
   try {
     const row = q(m.host, '[data-sk-check-row="replay"]')!;
     assert.deepEqual(pills(row), ['as-is', 'deep-first-short', 'deep-first-short-w1', 'deep-first-short-w2']);
@@ -80,10 +80,10 @@ await provesAsync({ ...C, id: 'v6889.s1.d3.the_qwen_row_has_four_pills_and_the_r
 
 await provesAsync({ ...C, id: 'v6889.s1.d3.the_private_cloud_row_keeps_its_three_pills_and_a_paid_model_takes_the_qwen_pills_away', sourceRef: 'ConversationReplay.tsx ReplayArrangementPills (replayArrangementsFor)' }, async () => {
   clean(); serve(); globalThis.localStorage.setItem(DEEP_BRAIN_KEY, 'pcc');
-  const a = await mount(<InsightsSkills {...props} />);
+  const a = await mount(<ReplayTrialCard />);
   try { const row = q(a.host, '[data-sk-replay-arrangement]')!.closest('[data-sk-check-row="replay"]')!; assert.deepEqual(pills(row), ['as-is', 'deep-first', 'on-device-first']); assert.ok(!/short list/.test(row.textContent!), 'no short pill on the private cloud'); } finally { await a.unmount(); clean(); }
   serve(); qwen(); setPaidChoice({ model: 'claude-sonnet-5-5', level: 'low', maxOutput: 2048 });
-  const b = await mount(<InsightsSkills {...props} />);
+  const b = await mount(<ReplayTrialCard />);
   try { const row = q(b.host, '[data-sk-check-row="replay"]')!; assert.deepEqual(pills(row), ['as-is', 'deep-first'], 'a paid model chosen: its two pills, not the Qwen row'); assert.equal(q(row, '[data-sk-replay-arrangement]')!.getAttribute('data-sk-replay-seat'), 'paid'); } finally { await b.unmount(); clean(); }
 });
 

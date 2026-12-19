@@ -7,7 +7,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { InsightsSkills } from '../../src/components/insights/InsightsSkills';
+import { ReplayTrialCard } from '../../src/components/insights/ConversationReplay';   // v6.8.8.9 s9 (K2, rule 19): the pills moved to Workbench's trial card
 import type { InsightsTabProps } from '../../src/components/insights/types';
 import { replayRunLine, replaySeat } from '../../src/utils/tai/telemetry/replay';
 import { DEEP_BRAIN_KEY } from '../../src/utils/tai/brains/deepSeat';
@@ -56,7 +56,7 @@ const W_PILLS = ['deep-first-short-w1', 'deep-first-short-w2'];
 
 await provesAsync({ ...C, id: 'v6889.s2.b5.the_local_seats_replay_row_shows_the_two_wording_pills_after_the_short_list_and_choosing_one_names_it_in_the_run_line', sourceRef: 'ConversationReplay.tsx ReplayArrangementPills; replay.ts REPLAY_ARRANGEMENTS, replayArrangementsFor, replayRunLine' }, async () => {
   clean(); serve(); globalThis.localStorage.setItem(DEEP_BRAIN_KEY, 'qwen');
-  const m = await mount(<InsightsSkills {...props} />);
+  const m = await mount(<ReplayTrialCard />);
   try {
     const row = q(m.host, '[data-sk-check-row="replay"]')!;
     assert.deepEqual(labels(row), ['As she is', 'Deep brain first, short list', 'Deep brain first, short list · W1', 'Deep brain first, short list · W2']);
@@ -74,14 +74,14 @@ await provesAsync({ ...C, id: 'v6889.s2.b5.the_local_seats_replay_row_shows_the_
 
 await provesAsync({ ...C, id: 'v6889.s2.b5.the_private_clouds_row_and_a_paid_models_show_no_w_pills', sourceRef: 'replay.ts REPLAY_ARRANGEMENTS (only: local), replayArrangementsFor' }, async () => {
   clean(); serve(); globalThis.localStorage.setItem(DEEP_BRAIN_KEY, 'pcc');
-  const a = await mount(<InsightsSkills {...props} />);
+  const a = await mount(<ReplayTrialCard />);
   try {
     const row = q(a.host, '[data-sk-check-row="replay"]')!;
     assert.deepEqual(pills(row), ['as-is', 'deep-first', 'on-device-first']); assert.ok(!pills(row).some(p => W_PILLS.includes(p!)), 'no W pill on the private cloud');
     assert.ok(!/ · W[12]/.test(row.textContent!), 'no W label anywhere on its row'); assert.ok(!/short list/.test(row.textContent!));
   } finally { await a.unmount(); clean(); }
   serve(); globalThis.localStorage.setItem(DEEP_BRAIN_KEY, 'qwen'); setPaidChoice({ model: 'claude-sonnet-5-5', level: 'low', maxOutput: 2048 });
-  const b = await mount(<InsightsSkills {...props} />);
+  const b = await mount(<ReplayTrialCard />);
   try { const row = q(b.host, '[data-sk-check-row="replay"]')!; assert.ok(!pills(row).some(p => W_PILLS.includes(p!)), 'no W pill on a paid model\'s row'); assert.ok(!/ · W[12]/.test(row.textContent!)); } finally { await b.unmount(); clean(); }
 });
 

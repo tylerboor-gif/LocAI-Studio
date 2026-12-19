@@ -6,6 +6,7 @@ import type { ModelSawRecord } from '../../utils/knowing/modelSaw';
 import { hybridSeat, type ContextManifest } from '../../utils/tai/sessionProtocol';
 import { deepLabelOf, type DeepBrainValue } from '../../utils/tai/brains/deepBrainNames';
 import { whoReadLabel } from '../../utils/tai/conversationBrains';
+import { paidModelOf } from '../../utils/tai/brains/paidChoice';
 
 export const WHO_LABEL: Record<string, string> = { apple: 'Apple', get qwen() { return seatedName(); }, get 'apple-then-qwen'() { return `Apple then ${seatedName()}`; }, cloud: 'TAI Cloud', none: 'Rules only' };
 /** v6.8.8.2 Gate B (B6): a deep turn names who sat in the deep seat. */
@@ -14,10 +15,14 @@ const deepOf = (r: TaiTurnRecord) => (r.route as { deepBrain?: DeepBrainValue } 
    Apple on device, Cloud Pro, or the paid model by its name), and a turn LocAI ran a Mac command on says who read it and
    who did it (conversationBrains.ts whoReadLabel), as Conversations and the session's evidence say it. */
 export const whoLabel = (r: TaiTurnRecord) => {
-  const route = r.route as Parameters<typeof deepLabelOf>[0] & { macCommand?: { by?: unknown } | null } | null | undefined;
+  /* v6.8.8.9 s9 (Gate B3): the local model the record names (its own `localModel`, from the turn's model when the route has
+     none) is the one the label names: never "Qwen" on a Gemma row. */
+  const route0 = r.route as Parameters<typeof deepLabelOf>[0] & { macCommand?: { by?: unknown } | null } | null | undefined;
+  const route = route0 && route0.localModel == null && typeof r.localModel === 'string' ? { ...route0, localModel: r.localModel } : route0;
   const read = whoReadLabel({ answeredBy: r.answeredBy, route });
   if (read) return read;
-  const deep = deepOf(r), name = deepLabelOf(route);
+  // s9 (B3): a paid turn by its model's name, as the brain list names it (deepLabelOf keeps the id: its module stays light)
+  const deep = deepOf(r), name0 = deepLabelOf(route), name = deep === 'paid' && name0 ? paidModelOf(name0)?.label ?? name0 : name0;
   // v6.8.8.2 B7: Apple on device answering in the deep seat (the private cloud's fallback, or a picture it looked at).
   if (deep === 'apple' && r.answeredBy === 'qwen') return 'Apple on device (deep seat)';
   if (deep === 'apple' && r.answeredBy === 'apple-then-qwen') return 'Apple, then Apple on device (deep seat)';

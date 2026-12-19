@@ -1,11 +1,21 @@
 // ── TaiModelsLens (v6.8.7.2 D1; v6.8.8.3 Gate B: TIA › Check-up) — how TIA's onboard models are doing ──
 //
 // Same look as the Governor lens: the page header row holds the lens control, then the pill tabs; the toolbar holds the
-// Model and time-range choices. The summary is read when the lens opens and when the range changes; nothing polls.
-import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
+// brain chips and the time range. The summary is read when the lens opens and when the range changes; nothing polls.
+// v6.8.8.9 s9 (Gate B1): the brains are the one list (brains/brainList.ts) from the period's turn records, picked with one
+// row of chips; (Gate K1) the run card sits above every tab but Workbench, and its run lives here, so a tab change never
+// stops it; (K4) its results land in the tabs.
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { LocalSurfaceHeader } from '../LocalSurfaceHeader';
 import { Select } from '../ui';
 import { insightsSummary, type InsightsRange, type InsightsSummary } from '../../utils/tai/insights/client';
+import { telemetryTurns } from '../../utils/tai/telemetry/client';
+import { subscribePaidChoice, paidChoiceRevision } from '../../utils/tai/brains/paidChoice';
+import { APPLE_ID, localBrainId, type BrainEntry } from '../../utils/tai/brains/brainList';
+import { seatedLocalModel } from '../../utils/tai/localModels';
+import { BrainChips, brainsOfRecords, ALL_BRAINS } from './BrainRows';
+import { CheckRunCard } from './CheckRunCard';
+import { useCheckRun } from './useCheckRun';
 import { TAI_TABS, type TaiTab } from '../../utils/tai/insights/labNav';
 import type { InsightsTabProps, ModelChoice } from './types';
 import { InsightsOverview } from './InsightsOverview';
@@ -16,11 +26,15 @@ const InsightsRouting = lazy(() => import('./InsightsRouting').then(m => ({ defa
 const InsightsTurns = lazy(() => import('./InsightsTurns').then(m => ({ default: m.InsightsTurns })));
 const InsightsWorkbench = lazy(() => import('./InsightsWorkbench').then(m => ({ default: m.InsightsWorkbench })));
 
-const MODELS: ReadonlyArray<{ value: ModelChoice; label: string }> = [{ value: 'both', label: 'Both' }, { value: 'apple', label: 'Apple on-device' }, { value: 'qwen', label: 'Qwen' }];
+/** The older tabs' model filter for a picked brain: Apple, the local model in the seat, or both (every other pick). Pure. */
+export const modelOfBrain = (brain: string): ModelChoice => (brain === APPLE_ID ? 'apple' : brain === localBrainId(seatedLocalModel().key) ? 'qwen' : 'both');
+const brainOfModel = (m: ModelChoice): string => (m === 'apple' ? APPLE_ID : m === 'qwen' ? localBrainId(seatedLocalModel().key) : ALL_BRAINS);
+type TurnRow = Parameters<typeof brainsOfRecords>[0][number];
 const RANGES: ReadonlyArray<{ value: InsightsRange; label: string }> = [{ value: 'today', label: 'Today' }, { value: '7d', label: '7 days' }, { value: '30d', label: '30 days' }];
 
-export function TaiModelsLens({ active, tab, onTab, context }: { active: boolean; tab: TaiTab; onTab: (tab: TaiTab, context?: InsightsTabProps['context']) => void; context?: InsightsTabProps['context'] }) {
-  const [model, setModel] = useState<ModelChoice>('both');
+export function TaiModelsLens({ active, tab, onTab, context, readTurns = telemetryTurns }: { active: boolean; tab: TaiTab; onTab: (tab: TaiTab, context?: InsightsTabProps['context']) => void; context?: InsightsTabProps['context']; /** tests' stand-in for the turn records */ readTurns?: (limit?: number) => Promise<{ turns: TurnRow[] }> }) {
+  const [brain, setBrain] = useState<string>(ALL_BRAINS);
+  const model = modelOfBrain(brain);
   const [range, setRange] = useState<InsightsRange>('7d');
   const [summary, setSummary] = useState<InsightsSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -33,9 +47,15 @@ export function TaiModelsLens({ active, tab, onTab, context }: { active: boolean
       .catch(e => { if (!ac.signal.aborted) setError(/fetch|network|Failed/i.test(String(e?.message)) ? "LocAI isn't answering, so nothing can be read right now. Start LocAI and open this page again." : String(e?.message ?? e)); });
     return () => ac.abort();
   }, [active, range, nonce]);
-  useEffect(() => { if (context?.model) setModel(context.model); }, [context]);
+  useEffect(() => { if (context?.model) setBrain(brainOfModel(context.model)); }, [context]);
+  // B1: the period's turn records, counted by who answered (read with the summary; nothing polls).
+  const [records, setRecords] = useState<TurnRow[]>([]);
+  useEffect(() => { if (!active) return; let live = true; readTurns(1000).then(r => { if (live) setRecords(r.turns ?? []); }, () => undefined); return () => { live = false; }; }, [active, range, nonce, readTurns]);
+  const paidRev = useSyncExternalStore(subscribePaidChoice, paidChoiceRevision, paidChoiceRevision);
+  const run = useCheckRun(active, useMemo(() => brainsOfRecords([], {}), [paidRev]), reload);
+  const brains: BrainEntry[] = useMemo(() => brainsOfRecords(records, { since: summary?.since, installed: run.list?.localModels?.map(m => m.key) ?? null }), [records, summary?.since, run.list, paidRev]);
 
-  const props: InsightsTabProps = { summary, error, reload, model, range, visible: active, open: (t, c) => onTab(t, c), context };
+  const props: InsightsTabProps = { summary, error, reload, model, range, visible: active, open: (t, c) => onTab(t, c), context, brains, brain, pickBrain: setBrain, checkRun: run };
   const body: Record<TaiTab, ReactNode> = {
     overview: <InsightsOverview {...props} />,
     health: <InsightsHealth {...props} />,
@@ -52,9 +72,10 @@ export function TaiModelsLens({ active, tab, onTab, context }: { active: boolean
         ))}
       </LocalSurfaceHeader>
       <div className="dl-toolbar ins-toolbar" data-ins-toolbar>
-        <Select label="Model" value={model} options={MODELS} onChange={setModel} width="sm" />
+        <BrainChips brains={brains} value={brain} onChange={setBrain} />
         <Select label="Time range" value={range} options={RANGES} onChange={setRange} width="sm" />
       </div>
+      {tab !== 'workbench' && <CheckRunCard run={run} />}
       <Suspense fallback={<p role="status">Opening…</p>}>{body[tab]}</Suspense>
     </section>
   );

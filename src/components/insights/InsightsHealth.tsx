@@ -24,6 +24,9 @@ import { TaiPerfPanel } from '../TaiPerfPanel';
 import { recentStalls } from './InsightsOverview';
 import { Gap, VerdictLine, VerdictMeter, WhatThisMeans, ago } from './parts';
 import type { InsightsTabProps, ModelChoice } from './types';
+import { TeachHer } from './TeachHer';
+import { BrainRows, ALL_BRAINS } from './BrainRows';
+import { brainList } from '../../utils/tai/brains/brainList';
 
 export const LIVE_EVERY_MS = 1000;
 
@@ -136,7 +139,11 @@ export function OverTime({ summary, models }: { summary: InsightsSummary; models
 }
 
 // ── the tab ──
-export function InsightsHealth({ summary, error, model, range, visible, context }: InsightsTabProps) {
+export function InsightsHealth({ summary, error, model, range, visible, context, brains: given, brain = ALL_BRAINS, checkRun }: InsightsTabProps) {
+  const brains = useMemo(() => given ?? brainList(), [given]);
+  // v6.8.8.9 s9 (B1): a local model picked on the Check-up shows its own speed alone; a brain with no speed record (the
+  // private cloud, Cloud Pro, a paid brain, a realtime voice) is a row with its turns, or its name alone.
+  const pickedLocal = brain.startsWith('local:') ? brain.slice(6) : null;
   const whats = useWhatsRunning(visible);
   const [focus, setFocus] = useState<ModelChoice>(context?.model ?? model);
   useEffect(() => { setFocus(model); }, [model]);
@@ -172,17 +179,17 @@ export function InsightsHealth({ summary, error, model, range, visible, context 
   const sample = live ?? summary?.hardware[summary.hardware.length - 1] ?? null;
   const flags = useMemo(() => contextFlags(sample), [sample]);
   const mac = macNowView(sample, recentStalls(), flags);
-  const shown: ModelKey[] = focus === 'both' ? ['apple', 'qwen'] : [focus];
+  const shown: ModelKey[] = brain === 'apple' ? ['apple'] : pickedLocal ? ['qwen'] : brain !== ALL_BRAINS ? [] : focus === 'both' ? ['apple', 'qwen'] : [focus];
   const speeds = useMemo(() => (summary ? Object.fromEntries((['apple', 'qwen'] as const).map(m => [m, speedView(summary, m, flags)])) as Record<ModelKey, ReturnType<typeof speedView>> : null), [summary, flags]);
   /* v6.8.8.9 s5 (0.4): the local seat's speed is one series per local model, each in its tint (an older launcher: the deep
      seat as a whole). */
-  const localSeries = useMemo(() => (summary?.localModels ? Object.entries(summary.localModels).filter(([, a]) => a.turns > 0 || a.firstWordsMs.length > 0).map(([key, a]) => ({ key, name: localNameOfKey(key), tint: localModelOf(key)?.tint ?? 'qwen', agg: a, speed: speedView({ ...summary, models: { ...summary.models, qwen: a } }, 'qwen', flags) })) : null), [summary, flags]);
+  const localSeries = useMemo(() => (summary?.localModels ? Object.entries(summary.localModels).filter(([, a]) => a.turns > 0 || a.firstWordsMs.length > 0).map(([key, a]) => ({ key, name: localNameOfKey(key), tint: localModelOf(key)?.tint ?? 'qwen', agg: a, speed: speedView({ ...summary, models: { ...summary.models, qwen: a } }, 'qwen', flags, localNameOfKey(key)) })) : null), [summary, flags]);
   const [openedSenses, setOpenedSenses] = useState(false);
 
   if (error) return <Gap>{error}</Gap>;
   if (!summary || !speeds) return <Gap>Reading how the Mac is coping…</Gap>;
 
-  const speedFor: ModelKey = shown[0];
+  const speedFor: ModelKey = shown[0] ?? 'apple';
   const meters: Array<[string, ReactNode]> = [
     ['memory', <VerdictMeter key="m" label="Memory" v={mac.memory} />],
     ['heat', <VerdictMeter key="h" label="Heat" v={mac.heat} />],
@@ -211,7 +218,7 @@ export function InsightsHealth({ summary, error, model, range, visible, context 
 
       <Surface data-ins-health-speed>
         <SurfaceHead title="Speed, per model" help="From your own turns in this period" />
-        {shown.flatMap(m => m === 'qwen' && localSeries?.length ? localSeries.map(l => ({ m, key: l.key, name: l.name, tint: l.tint, sv: l.speed, mm: l.agg })) : [{ m, key: m as string, name: MODEL_NAMES[m], tint: m as string, sv: speeds[m], mm: summary.models[m] }]).map(({ m, key, name, tint, sv, mm }) => {
+        {shown.flatMap(m => m === 'qwen' && localSeries?.length ? localSeries.filter(l => !pickedLocal || l.key === pickedLocal).map(l => ({ m, key: l.key, name: l.name, tint: l.tint, sv: l.speed, mm: l.agg })) : [{ m, key: m as string, name: MODEL_NAMES[m], tint: m as string, sv: speeds[m], mm: summary.models[m] }]).map(({ m, key, name, tint, sv, mm }) => {
           const words = mm.wordsPerSecond.filter(p => p.at >= summary.since).sort((a, b) => a.at - b.at).map(p => p.value);
           return (
             <div key={key} className="ins-health-model" data-ins-health-model={m} data-ins-health-local={m === 'qwen' ? key : undefined} data-tint={tint}>
@@ -236,6 +243,13 @@ export function InsightsHealth({ summary, error, model, range, visible, context 
             </div>
           );
         })}
+        <BrainRows brains={brains.filter(b => b.kind !== 'on-device' && b.kind !== 'local')} pick={brain} label="The other brains in this period" empty="Nothing in this period." />
+      </Surface>
+
+      {/* v6.8.8.9 s9 (K4): "Teach her" is its own card here (it sat in the check-up row). */}
+      <Surface data-ins-health-teach>
+        <SurfaceHead title="Teach her" help="A lesson you start: a paid brain answers a few of her hard cases, and she learns from them at her next sleep pass." />
+        <TeachHer disabled={checkRun?.running === true} />
       </Surface>
 
       <Surface data-ins-health-over-time>

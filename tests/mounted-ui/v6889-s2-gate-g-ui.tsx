@@ -1,4 +1,5 @@
-// v6.8.8.9 session 2, Gate G (G1) mounted: the check-up's "On this Mac only" button. The real InsightsSkills and useCheckup over the REAL
+// v6.8.8.9 session 2, Gate G (G1) mounted, rewritten in v6.8.8.9 s9 (Gate K1, rule 19): "On this Mac only" became the run card's
+// brain "Apple on this Mac" under a check-up (and each local model its own brain). Was: the check-up's "On this Mac only" button. The real InsightsSkills and useCheckup over the REAL
 // evals service's own list (scripts/tai-native/evals.mjs createEvalsService on its fixture engine, so the plan the button reads is the
 // one the launcher computes: house rule 22); the run it posts is captured, not run. Made-up summary, no model, no network. $0.
 // Proves: the check-up has a third button "On this Mac only" with its time, and its line (0 private-cloud calls, $0, nothing leaves
@@ -11,8 +12,10 @@ import { strict as assert } from 'node:assert';
 import { EventEmitter } from 'node:events';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { InsightsSkills } from '../../src/components/insights/InsightsSkills';
-import { onThisMacLine } from '../../src/components/insights/useCheckup';
+import { CheckRunCard } from '../../src/components/insights/CheckRunCard';
+import { useCheckRun } from '../../src/components/insights/useCheckRun';
+import { brainList } from '../../src/utils/tai/brains/brainList';
+import { costWords } from '../../src/utils/tai/insights/checkPlan';
 import type { InsightsTabProps } from '../../src/components/insights/types';
 import { setInsightsTransportForTests, type InsightsSummary } from '../../src/utils/tai/insights/client';
 import { setPccAccountTransportForTests, resetPccAccountForTests } from '../../src/utils/tai/brains/pccAccount';
@@ -55,55 +58,47 @@ function serve({ running = false, dropPlan = false }: { running?: boolean; dropP
     const path = String(url).replace('/launcher', ''), res = (code: number, b: unknown) => ({ ok: code < 400, status: code, json: async () => b }) as Response;
     if (path === '/tai/evals/run') { const b = JSON.parse(String(init?.body)); posted.push({ size: b.size, subjects: b.subjects }); return res(202, { runId: 'r9', state: 'running', done: 0, total: 6 }); }
     if (path === '/tai/evals/status') return res(200, { engine: 'swift', ready: true, firstRun: false, running: running ? { runId: 'r8', state: 'running', size: 'quick', engine: 'swift', done: 1, total: 9 } : null });
-    if (path === '/tai/evals/list') { const l = JSON.parse(JSON.stringify(realList)); if (dropPlan) delete l.onThisMac; return res(200, l); }
+    if (path === '/tai/evals/list') { const l = JSON.parse(JSON.stringify(realList)); l.localModels = [{ key: 'gemma4-e4b', label: 'Gemma 4 E4B' }]; if (dropPlan) delete l.onThisMac; return res(200, l); }
+    if (path.startsWith('/tai/evals/progress')) return res(200, { runId: 'r8', state: 'running', size: 'quick', engine: 'swift', done: 2, total: 9 });
     return res(404, {});
   }) as typeof fetch);
 }
 const clean = () => { setPccAccountTransportForTests(null); resetPccAccountForTests(); setInsightsTransportForTests(null); };
 const LINE = 'On this Mac only: Apple on this Mac and its routing decision: 0 private-cloud calls, $0. Nothing leaves this Mac.';
 
-await provesAsync({ ...C, id: 'v6889.s2.g1.the_checkup_shows_on_this_mac_only_with_its_line_saying_0_private_cloud_calls_before_it_is_pressed', sourceRef: 'InsightsSkills.tsx data-sk-start-mac, data-sk-mac-plan; useCheckup.ts onThisMac' }, async () => {
+function Card() { const run = useCheckRun(true, brainList()); return <CheckRunCard run={run} />; }
+void props;
+
+await provesAsync({ ...C, id: 'v6889.s2.g1.the_checkup_shows_apple_on_this_mac_with_0_private_cloud_calls_before_it_is_pressed', sourceRef: 'CheckRunCard.tsx data-ins-check-brain="apple"; checkPlan.ts checkBrains (rewritten s9 K1)' }, async () => {
   serve();
-  const m = await mount(<InsightsSkills {...props} />);
+  const m = await mount(<Card />);
   try {
-    const btn = q(m.host, '[data-sk-start-mac]')!; assert.ok(btn, 'the third button is there');
-    assert.match(btn.textContent ?? '', /^On this Mac only · about \d+ minutes?$/); assert.equal(btn.getAttribute('title'), onThisMacLine(false)); assert.equal((btn as HTMLButtonElement).disabled, false);
-    assert.equal(q(m.host, '[data-sk-mac-plan]')!.textContent, LINE, 'its line is on the page before he presses it'); assert.equal(onThisMacLine(false), 'Apple on this Mac and its routing decision: 0 private-cloud calls, $0. Nothing leaves this Mac.');
-    assert.match(q(m.host, '[data-sk-start-quick]')!.textContent ?? '', /^Quick check-up · /); assert.match(q(m.host, '[data-sk-start-full]')!.textContent ?? '', /^Full check-up · /);
+    const apple = q(m.host, '[data-ins-check-brain="apple"]')!; assert.ok(apple, 'Apple on this Mac is one of the brains');
+    assert.equal(apple.querySelector('[data-ins-check-cost]')!.textContent, costWords({ ms: realList.onThisMac.estimateMs, pccCalls: 0, usd: 0 }), 'its time is the launcher\'s "on this Mac" plan, 0 private-cloud calls, $0');
+    await click(apple);
+    assert.match(q(m.host, '[data-ins-check-line]')!.textContent ?? '', /^Quick check-up · Apple on this Mac · about \d+ minutes? · 0 private-cloud calls · \$0$/, 'said before he presses Start');
     assert.equal(posted.length, 0, 'nothing starts by itself');
   } finally { await m.unmount(); clean(); }
 });
 
-await provesAsync({ ...C, id: 'v6889.s2.g1.pressing_it_runs_apple_and_the_routing_decision_and_qwen_with_also_check_qwen_never_the_private_cloud', sourceRef: 'useCheckup.ts startOnThisMac (list.onThisMac.subjects + withQwen) → evalsRun' }, async () => {
-  // a press starts a run, which takes the page out of its idle state: each case is its own mount
-  serve(); let without = '';
-  const a = await mount(<InsightsSkills {...props} />);
-  try { without = q(a.host, '[data-sk-start-mac]')!.textContent ?? ''; await click(q(a.host, '[data-sk-start-mac]')); } finally { await a.unmount(); }
-  assert.deepEqual(posted, [{ size: 'quick', subjects: ['apple', 'router-apple'] }], 'Apple on this Mac and its routing decision, a quick run, no private cloud');
+await provesAsync({ ...C, id: 'v6889.s2.g1.pressing_start_runs_apple_or_a_local_model_never_the_private_cloud', sourceRef: 'useCheckRun.ts runOne → evalsRun (subjects from checkPlan.ts)' }, async () => {
   serve();
-  const b = await mount(<InsightsSkills {...props} />);
-  try {
-    const sw = q(b.host, '[data-sk-with-qwen]')!; assert.ok(sw, 'the switch is there'); await click(sw);
-    assert.equal(q(b.host, '[data-sk-mac-plan]')!.textContent, 'On this Mac only: Apple on this Mac and its routing decision, and Qwen: 0 private-cloud calls, $0. Nothing leaves this Mac.', 'the line names Qwen with the switch on');
-    assert.equal(q(b.host, '[data-sk-start-mac]')!.getAttribute('title'), onThisMacLine(true)); assert.match(q(b.host, '[data-sk-start-mac]')!.textContent ?? '', /^On this Mac only · about \d+ minutes?$/);
-    assert.notEqual(q(b.host, '[data-sk-start-mac]')!.textContent, without, 'and its time includes Qwen\'s steps');
-    await click(q(b.host, '[data-sk-start-mac]'));
-  } finally { await b.unmount(); }
-  assert.deepEqual(posted, [{ size: 'quick', subjects: ['apple', 'router-apple', 'qwen'] }]); assert.ok(posted.every(p => !p.subjects.includes('pcc')), 'the private cloud is never one of them');
+  const a = await mount(<Card />);
+  try { await click(q(a.host, '[data-ins-check-brain="apple"]')); await click(q(a.host, '[data-ins-check-start]')); } finally { await a.unmount(); }
+  assert.deepEqual(posted, [{ size: 'quick', subjects: ['apple'] }], 'Apple on this Mac (the launcher adds its routing decision), a quick run, no private cloud');
   serve();
-  const c = await mount(<InsightsSkills {...props} />);
-  try { await click(q(c.host, '[data-sk-with-qwen]')); await click(q(c.host, '[data-sk-with-qwen]')); assert.equal(q(c.host, '[data-sk-start-mac]')!.getAttribute('title'), onThisMacLine(false), 'switched on and off again: the line is back'); await click(q(c.host, '[data-sk-start-mac]')); }
-  finally { await c.unmount(); clean(); }
-  assert.deepEqual(posted[0]?.subjects, ['apple', 'router-apple'], 'switched off again: Qwen is not asked');
+  const b = await mount(<Card />);
+  try { await click(q(b.host, '[data-ins-check-brain="local:gemma4-e4b"]')); await click(q(b.host, '[data-ins-check-start]')); } finally { await b.unmount(); clean(); }
+  assert.deepEqual(posted.map(p => p.subjects), [['qwen']], 'a local model: the local subject, on its own'); assert.ok(posted.every(p => !p.subjects.includes('pcc')), 'the private cloud is never one of them');
 });
 
-await provesAsync({ ...C, id: 'v6889.s2.g1.while_a_checkup_runs_the_button_is_off_and_the_line_waits_and_an_older_launcher_shows_none', sourceRef: 'InsightsSkills.tsx (idle, checkup.onThisMac)' }, async () => {
+await provesAsync({ ...C, id: 'v6889.s2.g1.while_a_checkup_runs_start_is_stop_and_an_older_launcher_still_lists_apple', sourceRef: 'useCheckRun.ts watch (a run already going); checkPlan.ts checkupMs from the skills' }, async () => {
   serve({ running: true });
-  const a = await mount(<InsightsSkills {...props} />);
-  try { assert.equal((q(a.host, '[data-sk-start-mac]') as HTMLButtonElement).disabled, true, 'not while one runs'); assert.equal(q(a.host, '[data-sk-mac-plan]'), null, 'the line is for the moment he can press it'); } finally { await a.unmount(); clean(); }
+  const a = await mount(<Card />);
+  try { assert.equal(q(a.host, '[data-ins-check-start]'), null, 'not while one runs'); assert.ok(q(a.host, '[data-ins-check-stop]'), 'its Stop'); assert.ok(q(a.host, '[data-ins-check-brain="apple"]'), 'the brains stay'); } finally { await a.unmount(); clean(); }
   serve({ dropPlan: true });
-  const b = await mount(<InsightsSkills {...props} />);
-  try { assert.equal(q(b.host, '[data-sk-start-mac]'), null, 'a launcher that sends no plan: no button'); assert.equal(q(b.host, '[data-sk-mac-plan]'), null); assert.ok(q(b.host, '[data-sk-start-quick]') && q(b.host, '[data-sk-start-full]'), 'Quick and Full are as they were'); } finally { await b.unmount(); clean(); }
+  const b = await mount(<Card />);
+  try { assert.match(q(b.host, '[data-ins-check-brain="apple"] [data-ins-check-cost]')!.textContent ?? '', / · 0 private-cloud calls · \$0$/, 'a launcher that sends no "on this Mac" plan: Apple is still offered, timed from its skills'); } finally { await b.unmount(); clean(); }
 });
 
-finishEvidenceSuite('v6.8.8.9 s2 Gate G mounted: "On this Mac only" with its line before it starts, and what pressing it runs');
+finishEvidenceSuite('v6.8.8.9 s2 Gate G mounted (rewritten s9 K1): Apple on this Mac with its 0 private-cloud calls before it starts, and what pressing Start runs');

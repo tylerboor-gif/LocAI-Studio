@@ -4,8 +4,9 @@
 // ends it. When it is done: how many sentences she got right, each sentence's pass or miss with the reason in words (in a
 // popover: the page never grows), and Export (Ty's own CSV download; texts stay on the Mac until he sends it).
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Badge, Button, DetailPill, Segmented, Stat, Toggle } from '../ui';
-import { allowanceLine, missLine, type ReplayJudged } from '../../../scripts/probe/probes/replay-lib.mjs';
+import { Badge, Button, ButtonRow, DetailPill, Segmented, Stat, Surface, SurfaceHead, Toggle } from '../ui';
+import { allowanceLine, missLine, type ReplayJudged, type ReplayRecord } from '../../../scripts/probe/probes/replay-lib.mjs';
+import { brainName, brainOfRecord } from '../../utils/tai/brains/brainList';
 import { offeredArrangement, replayArrangementsFor, replayLine, REPLAY_TURNS, replayCalls, replayRunLine, replayExport, replayPlan, replaySeat, runConversationReplay, type ReplayArrangement, type ReplayResult, type ReplaySeat } from '../../utils/tai/telemetry/replay';
 import { subscribePaidChoice, paidChoiceRevision } from '../../utils/tai/brains/paidChoice';
 import { paidAccent, CARD_ACCENT } from '../../utils/tai/brainAccent';
@@ -83,6 +84,13 @@ export function ReplayOverrideLines({ replay }: { replay: ReplayRun }) {
     {replay.overrideLine && <p className="ins-fine" role="status" data-sk-replay-override>{replay.overrideLine}</p>}</>;
 }
 
+/** v6.8.8.9 s9 (Gate B3): who answered a sentence, by the brain that answered its record (brains/brainList.ts), never the
+ *  deep seat's internal name: a Gemma row reads Gemma, a private-cloud row the private cloud. Null when no record names one. */
+export function whoOf(records: readonly ReplayRecord[], sentence: string): string | null {
+  const rs = records.filter(r => (r as { text?: { prompt?: string } }).text?.prompt?.trim() === sentence.trim());
+  for (const r of [...rs].reverse()) { const n = brainName(brainOfRecord(r as Parameters<typeof brainOfRecord>[0])); if (n) return n; }
+  return null;
+}
 const took = (ms?: number) => (ms == null ? '' : ` It took ${ms < 90_000 ? `${Math.round(ms / 1000)} seconds` : `${(ms / 60_000).toFixed(1)} minutes`}.`);
 /** The replay's state in one line, under the check-up row. Pure. */
 export function replayStateLine(p: SpeedScriptProgress | null, running: boolean, /** 0.2 */ silent = true): string {
@@ -94,7 +102,7 @@ export function replayStateLine(p: SpeedScriptProgress | null, running: boolean,
 }
 
 /** Each sentence with its pass or miss and the reason in words, by conversation (numbered as they ran). */
-export function ReplayList({ judged }: { judged: readonly ReplayJudged[] }) {
+export function ReplayList({ judged, records = [] }: { judged: readonly ReplayJudged[]; /** v6.8.8.9 s9 (B3): the run's records, to name who answered each sentence */ records?: readonly ReplayRecord[] }) {
   const groups = useMemo(() => {
     const order = [...new Set(REPLAY_TURNS.map(t => t.conversation))];
     return order.map((c, i) => ({ n: i + 1, rows: REPLAY_TURNS.filter(t => t.conversation === c).map(t => ({ t, j: judged.find(x => x.id === t.id) })) }));
@@ -108,6 +116,7 @@ export function ReplayList({ judged }: { judged: readonly ReplayJudged[] }) {
             {g.rows.map(({ t, j }) => (
               <li key={t.id} data-sk-replay-row={j?.right ? 'pass' : 'miss'}>
                 <Badge tone={j?.right ? 'good' : 'bad'}>{j?.right ? 'Pass' : 'Miss'}</Badge> <span>{t.text}</span>
+                {whoOf(records, t.text) && <span className="ins-fine" data-sk-replay-who> · {whoOf(records, t.text)}</span>}
                 {j && !j.right && <p className="ins-fine" data-sk-replay-why>{missLine(j)}</p>}
               </li>
             ))}
@@ -134,8 +143,32 @@ export function ReplayResults({ result }: { result: ReplayResult }) {
         action={<Button variant="quiet" size="sm" onClick={() => download(replayExport(result), `locai-tia-replay-${new Date(result.since).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.csv`)} data-sk-replay-export>Export</Button>} />
       {result.allowance && <p className="ins-fine" data-sk-replay-allowance>{allowanceLine(result.allowance)}</p>}
       <DetailPill title="Each sentence" hint="Pass or miss, and why" data-sk-replay-each>
-        <ReplayList judged={result.judged} />
+        <ReplayList judged={result.judged} records={result.records} />
       </DetailPill>
     </div>
+  );
+}
+
+/** v6.8.8.9 s9 (Gate K2): the arrangement and wording pills, on Workbench. The Check-up's run is her as she is set up now;
+ *  a trial of another arrangement (or wording of her tools) is run here, with the brain in the seat now, and its result is
+ *  shown under it. Every piece the check-up row held for it is here: the pills, Silent, the plan, the run's line, Run it
+ *  anyway, the state line and the result with its sentences and Export. */
+export function ReplayTrialCard({ replay }: { replay?: ReplayRun }) {
+  const own = useConversationReplay();
+  const r = replay ?? own;
+  return (
+    <Surface data-wb-replay-trial>
+      <SurfaceHead title="Try another arrangement" help="A conversation replay under another arrangement or wording of her tools, with the brain in the seat now. The check on the other tabs runs her as she is." />
+      <div className="sk-check-row" data-sk-check-row="replay">
+        <ReplayArrangementPills replay={r} />
+        <ButtonRow>
+          <ReplayButton replay={r} disabled={false} />
+          <ReplayRunAnyway replay={r} />
+        </ButtonRow>
+        <ReplayOverrideLines replay={r} />
+      </div>
+      <p className="ins-fine" role="status" data-sk-replay-state>{replayStateLine(r.progress, r.running, r.silent)}</p>
+      {!r.running && r.result && <ReplayResults result={r.result} />}
+    </Surface>
   );
 }

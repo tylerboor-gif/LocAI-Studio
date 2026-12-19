@@ -129,22 +129,18 @@ await provesAsync({ ...C, id: 'v6872.d7.filters', sourceRef: 'src/components/ins
     await click(tog('reasked')); assert.deepEqual(rowIds(m.host), ['t-web']); await click(tog('reasked'));
     await click(tog('rated')); assert.deepEqual(rowIds(m.host), ['t-web']); await click(tog('rated'));
     await click(tog('sources')); assert.deepEqual(rowIds(m.host), ['t-web']); await click(tog('sources'));
-    // v6.8.8.8 s7B (F7): the two deep filters are named for the deep seat, whoever sat in it.
-    await click([...m.host.querySelectorAll('.ui-select-button')].find(b => (b.getAttribute('aria-label') ?? '').startsWith('Model:')) ?? null);
-    const localNames = (JSON.parse(readFileSync('scripts/local-models.json', 'utf8')) as { profiles: Array<{ key: string; label: string; name?: string }> }).profiles.map(p => p.name || p.label);
-    const opts = [...m.host.querySelectorAll('[role="option"]')].map(o => o.textContent ?? '');
-    assert.ok(opts.some(o => o.startsWith('Deep brain')) && opts.some(o => o.startsWith('Apple then the deep brain')), `deep filter labels: ${opts.join(' | ')}`);
-    assert.ok(!opts.some(o => /^(Qwen|Apple then Qwen)/.test(o) && !localNames.includes(o)), 'the aggregate options are named for the deep seat, not a brain');
-    const localOpts = opts.filter(o => localNames.includes(o)); assert.deepEqual(localOpts, localNames, 'one option per local model, each named for its profile');
-    await click([...m.host.querySelectorAll('[role="option"]')].find(o => o.textContent?.startsWith('Any model')) ?? null);
-    await pickOption(m.host, 'Model', 'Apple'); assert.deepEqual(rowIds(m.host), ['t-fast']);
-    await pickOption(m.host, 'Model', 'Any model'); await pickOption(m.host, 'Route', "Apple's decision"); assert.deepEqual(rowIds(m.host), ['t-slow']);
+    // v6.8.8.9 s9 (Gate B1; rule 19): the Model choice is the Check-up's brain chips (the lens's pick, one list of brains); the tab
+    // has no Model dropdown of its own. A picked brain narrows the log by who answered.
+    assert.equal([...m.host.querySelectorAll('.ui-select-button')].some(b => (b.getAttribute('aria-label') ?? '').startsWith('Model:')), false, 'no Model dropdown on the tab');
+    await m.rerender(props({ brain: 'apple' })); assert.deepEqual(rowIds(m.host), ['t-fast'], 'Apple on this Mac picked: its turn alone');
+    await m.rerender(props({ brain: 'all' })); await pickOption(m.host, 'Route', "Apple's decision"); assert.deepEqual(rowIds(m.host), ['t-slow']);
     await pickOption(m.host, 'Route', 'Looked up'); assert.deepEqual(rowIds(m.host), ['t-web']);
     await click(tog('slow')); assert.equal(m.host.querySelector('table'), null); assert.match(textOf(m.host), /No turns match these filters/);
     assert.equal(m.host.querySelector('select'), null, 'no native dropdowns');
   } finally { await m.done(); }
-  const q = await mount(props({ model: 'qwen' }));
-  try { assert.deepEqual(rowIds(q.host), ['t-web', 't-slow'], 'the lens model choice narrows the log'); } finally { await q.done(); }
+  // a deep turn whose record names no brain (no deep seat, no local model) belongs to no brain's pick (never a guess)
+  const q = await mount(props({ brain: 'apple' }));
+  try { assert.deepEqual(rowIds(q.host), ['t-fast'], 'the lens brain pick narrows the log from the start'); } finally { await q.done(); }
 });
 
 await provesAsync({ ...C, id: 'v6872.d7.inspector_with_keyboard', sourceRef: 'src/components/insights/InsightsTurns.tsx' }, async () => {

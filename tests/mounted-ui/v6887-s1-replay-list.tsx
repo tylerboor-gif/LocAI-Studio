@@ -6,7 +6,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { InsightsSkills } from '../../src/components/insights/InsightsSkills';
+import { ReplayTrialCard } from '../../src/components/insights/ConversationReplay';   // v6.8.8.9 s9 (K2, rule 19): the replay with its pills is Workbench's trial card; the Check-up's run card proves its own (v6889-s9-gate-k-ui.tsx)
 import { ReplayResults, replayStateLine } from '../../src/components/insights/ConversationReplay';
 import { replayLine } from '../../src/utils/tai/telemetry/replay';
 import type { InsightsTabProps } from '../../src/components/insights/types';
@@ -95,12 +95,12 @@ setInsightsTransportForTests((async (url: string) => {
   return { ok: false, status: 404, json: async () => ({}) } as Response;
 }) as typeof fetch);
 
-await provesAsync({ ...C, id: 'v6887.s1.replay.button_in_checkup_row_and_idle_line', sourceRef: 'src/components/insights/InsightsSkills.tsx' }, async () => {
-  const props: InsightsTabProps = { summary: summary(), error: null, reload: () => undefined, model: 'both', range: '7d', visible: true, open: () => undefined };
-  const m = await mountNode(<InsightsSkills {...props} />);
+await provesAsync({ ...C, id: 'v6887.s1.replay.button_in_checkup_row_and_idle_line', sourceRef: 'src/components/insights/ConversationReplay.tsx ReplayTrialCard' }, async () => {
+  void summary;
+  const m = await mountNode(<ReplayTrialCard />);
   try {
     const btn = q(m.host, '[data-sk-replay-start]');
-    assert.ok(btn, 'the Conversation replay button is on the Skills page');
+    assert.ok(btn, 'the Conversation replay button is on the trial card');
     assert.equal((btn!.textContent ?? '').trim(), 'Conversation replay', 'the button says what it is');
     assert.equal(btn!.closest('[data-sk-check-row]'), q(m.host, '[data-sk-check-row="replay"]'), 'it sits in the replay\'s own row (v6.8.8.7 s4 M1; it was in the quick check-up\'s button row)');
     assert.equal((btn as HTMLButtonElement).disabled, false, 'it is ready while nothing else runs');

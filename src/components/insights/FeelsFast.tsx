@@ -10,7 +10,9 @@ import { SPEED_TARGETS, TARGET_ROWS, UNHEARD_WORDS, WAIT_WORDS, type TargetRow }
 import { Gap } from './parts';
 
 const secs = (ms: number | null) => (ms == null ? '—' : (ms / 1000).toFixed(ms < 9950 ? 1 : 0));
-const WHO: Array<[string, string]> = [['all', 'Every reply'], ['apple', 'Apple answered'], ['qwen', 'Qwen answered'], ['apple-then-qwen', 'Apple, then Qwen'], ['cloud', 'A cloud model answered']];
+/* v6.8.8.9 s9 (Gate B3): the launcher counts the deep seat's replies as `qwen` whoever sat in it (Gemma, the private cloud, a
+   paid brain), so its row says the deep brain, never "Qwen". */
+const WHO: Array<[string, string]> = [['all', 'Every reply'], ['apple', 'Apple answered'], ['qwen', 'The deep brain answered'], ['apple-then-qwen', 'Apple, then the deep brain'], ['cloud', 'A cloud model answered']];
 
 /** One target's line on the card: the measured value, whether it met its target (null: not measured yet) and its words. */
 export interface TargetView { key: TargetRow['key']; label: string; value: string; unit: string; met: boolean | null; hint: string }
@@ -119,7 +121,7 @@ export function FeelsFastCard({ visible = true, days = 7 }: { visible?: boolean;
                 {waits.map(([name, s]) => <li key={name} data-ins-feels-wait={name}>{WAIT_WORDS[name] ?? name}: {secs(s.medianMs)} s typical, {secs(s.worstTenthMs)} s worst tenth ({s.n} turn{s.n === 1 ? '' : 's'})</li>)}
               </ul>
             ) : <Gap>No waits recorded yet. They are recorded from this version on.</Gap>}
-            {data.qwen.turnsReported > 0 && <p className="ins-fine" data-ins-feels-qwen>Qwen read its prompt in {secs(data.qwen.promptRead.medianMs)} s typically; {data.qwen.turnsWithCache} of {data.qwen.turnsReported} turns reused part of an earlier prompt.</p>}
+            {data.qwen.turnsReported > 0 && <p className="ins-fine" data-ins-feels-qwen>The model on this Mac read its prompt in {secs(data.qwen.promptRead.medianMs)} s typically; {data.qwen.turnsWithCache} of {data.qwen.turnsReported} turns reused part of an earlier prompt.</p>}
           </DetailPill>
         </>
       )}

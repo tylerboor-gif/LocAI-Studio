@@ -10,6 +10,7 @@ import { ask, DEFAULT_SETTINGS, LENGTH_TOKENS, ROUTE_FIELDS, STYLE_TEMPERATURE, 
 import { MODEL_NAMES } from '../../utils/tai/insights/view';
 import { levelOf } from './parts';
 import { ApplePictureTrial } from './ApplePictureTrial';
+import { ReplayTrialCard } from './ConversationReplay';   // v6.8.8.9 s9 (K2): the arrangement and wording pills
 import type { InsightsTabProps } from './types';
 
 const MODEL_OPTIONS = [{ value: 'apple' as const, label: 'Apple' }, { value: 'qwen' as const, get label() { return seatedName(); } /* v6.8.8.9 s6 (0b.6) */ }];
@@ -133,6 +134,7 @@ export function InsightsWorkbench({ model: lensModel, context }: InsightsTabProp
           {note && <p className="ins-run-state" role="status" data-wb-note>{note}</p>}
         </Surface>
       )}
+      <ReplayTrialCard />
       <ApplePictureTrial />
     </>
   );

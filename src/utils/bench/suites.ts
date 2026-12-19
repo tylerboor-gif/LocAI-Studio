@@ -768,6 +768,12 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6889-s9-gate-0-live-request.ts',
   // v6.8.8.9 s9 the contract: one list of brains (order, numbers, tint, a new profile, installed, who answered, never Qwen on a Gemma row) and the Controls masters over the switches that exist (remember what was on, Zero-egress inverted, Acts on her own, count, subscribe)
   'tests/live-session/v6889-s9-contract.ts',
+  // v6.8.8.9 s9 Gate K (Lane K) mounted: three checks and the brains each runs for with minutes, private-cloud calls and dollars (from the real evals list), All in turn, a replay seats each brain and puts his choice back, a local replay makes no /tai/pcc/ call, nothing appears or greys out while a run goes, the pills on Workbench
+  'tests/mounted-ui/v6889-s9-gate-k-ui.tsx',
+  // v6.8.8.9 s9 Gate K3/K4 (Lane K) mounted: every element of the old Check-up (K3_OLD_TO_NEW.md) mounted in its new place, results in each tab, Teach her its own card in Health
+  'tests/mounted-ui/v6889-s9-gate-k3-ui.tsx',
+  // v6.8.8.9 s9 Gate B (Lane K) mounted: five stand-in brains listed on every Check-up screen, the use pane and the shared rows; picking one filters; the use pane's bars by who answered in each brain's tint; a Gemma row never reads Qwen
+  'tests/mounted-ui/v6889-s9-gate-b-ui.tsx',
   // v6.8.8.9 s9 Gate S (S8): an event and a reminder ask first by default and take the pill; on her own no card, a field not in his words is refused (his own words used), she reads it back; an automation or his phone still asks; the event keeps its Undo and its delete is its own card
   'tests/live-session/v6889-s9-gate-s-own.ts',
   // v6.8.8.9 s9 Gate S mounted: "All" is "Controls" (four readouts, eight masters, the cloud group); each master throws and restores; a pill and its ability card are one state; Zero-egress dims the cloud group and still overrides; the brain in the seat; "Hey TIA" only on the Microphone card; the Governor tool absent while off; the private cloud's card reads fm serve

@@ -49,3 +49,29 @@
 .sleep-pass-changes { list-style: none; padding: 0; display: grid; gap: 8px; }
 .sleep-pass-changes li { padding: 8px 10px; border-radius: var(--ui-radius-sm); background: var(--ui-glass-2); border: 1px solid var(--ui-glass-border); display: grid; gap: 2px; justify-items: start; }
 .sleep-pass-changes li[data-undone] { opacity: .65; }
+
+/* v6.8.8.9 s9 (Gates K1, B1, B2): the Check-up's run card (board "Check-up › run a check") and every brain in its tint.
+   The tints mirror the one tint table (70-v6852-tai-models.css, `data-provider`): a chart segment and a chip dot carry a
+   `data-hue` of `tint-<tint>`, as the shared blocks colour by `data-hue`. */
+[data-hue="tint-apple"]{--hue:#d97757} [data-hue="tint-qwen"]{--hue:#7c5cff} [data-hue="tint-gemma"]{--hue:#e0457b}
+[data-hue="tint-xai"]{--hue:#6b7280} [data-hue="tint-gemini"]{--hue:#3b82f6} [data-hue="tint-claude"]{--hue:#d97757}
+@media (prefers-color-scheme: dark){ [data-hue="tint-gemma"]{--hue:#f472a4} [data-hue="tint-xai"]{--hue:#9ca3af} [data-hue="tint-gemini"]{--hue:#60a5fa} }
+.ins-check-run{display:grid;gap:16px}
+.ins-check-picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.ins-check-pick,.ins-brain-pick{display:flex;flex-direction:column;gap:4px;text-align:left;font:inherit;color:var(--text);background:transparent;border:1px solid var(--border);border-radius:14px;padding:12px 14px;cursor:pointer;min-height:48px}
+.ins-check-pick{min-height:80px;border-radius:16px}
+.ins-check-pick.on,.ins-brain-pick.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+.ins-check-pick:focus-visible,.ins-brain-pick:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ins-check-pick-name{font-weight:700;font-size:15px}
+.ins-check-pick-says,.ins-brain-pick-cost{font-size:12.5px;opacity:.85;text-wrap:pretty}
+.ins-brain-pick-name{font-weight:600;font-size:14px}
+.ins-brain-pick[data-provider]:not(.on){border-left:3px solid var(--card-accent)}
+.ins-check-brains-wrap{display:grid;gap:8px}
+.ins-check-brains{display:flex;flex-wrap:wrap;gap:8px}
+.ins-check-go{display:flex;flex-wrap:wrap;align-items:center;gap:14px;border-top:1px solid var(--border);padding-top:14px}
+.ins-check-go-words{display:flex;flex-direction:column;gap:3px;flex:1;min-width:260px}
+.ins-check-total{font-weight:700;font-size:15px}
+.ins-brain-chips{min-width:0}
+.ins-brain-rows{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.ins-brain-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px}
+.ins-brain-row-name{font-weight:600}
