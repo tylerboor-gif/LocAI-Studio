@@ -7,6 +7,7 @@ import {subscribeTurnFloor,turnFloor} from '../utils/tai/floor/turnFloor';
  */
 import {useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode} from 'react';
 import { requestTaiAttach, subscribeTaiAttach, taiAttachAvailable } from './tai/taiAttach';
+import { attachedDocument, clearAttachedDocument, subscribeAttachedDocument } from '../utils/tai/documents/inPlay';   // v6.8.8.9 s9 (C2)
 import { createPortal } from 'react-dom';
 import { COMMANDS } from '../utils/testLab/commands';
 import { Button, ButtonRow, Popover } from './ui';
@@ -14,6 +15,9 @@ import { useSurfaceVoid } from '../surface/useSurfaceVoid';
 import type { LabComposerModel } from "../utils/testLab/useLabComposer";
 import { noteComposerMounted, requestTaiStart, requestTaiStop, requestTaiVoice, subscribeTaiStartAction, taiStartAction } from "../utils/tai/sessionStartAction";
 
+/** The composer's empty line, and (s9 C2) what takes its place while a file is attached. */
+export const COMPOSER_PLACEHOLDER = 'Ask TIA something · or /generate-xAI a quiet forest';
+export const attachedWords = (name: string) => `${name} goes with your next message`;
 /** A plain microphone glyph (stroke only, currentColor) for the composer's empty-state Start. */
 const MicIcon = () => <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0" /><path d="M12 18v3" /></svg>;
 /** The conversation's Start needs an approval in the session rail: bring it into view and focus it (it is never ticked for the owner). */
@@ -53,6 +57,10 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
   const deform = useSurfaceVoid(root, !!presentation);
   /* v6.8.5.3 Gate P — "+" reaches TAI's one image hand-off (TaiImageDrop's picker → shared Radial Send-To). */
   const canAttach = useSyncExternalStore(subscribeTaiAttach, taiAttachAvailable, taiAttachAvailable);
+  /* v6.8.8.9 s9 (C2) [board "Composer, after"]: a file attached with "+" says so where "Ask TIA something" was ("… goes with
+     your next message"), with Remove beside it. It was a line on the stage (TaiImageDrop). */
+  const attached = useSyncExternalStore(subscribeAttachedDocument, attachedDocument, attachedDocument);
+  const attachedLine = attached ? attachedWords(attached.name) : null;
   /* v6.8.7.4 D1.8: the line says what TIA is doing ("Looking at the desk", "Checking your calendar"). It re-reads the
      turn's floor when that changes; it never writes it. */
   const [,floorChanged]=useState(0);
@@ -71,14 +79,14 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
   useEffect(() => { if (menu) root.current?.querySelector(`#tl-option-${index}`)?.scrollIntoView?.({ block: 'nearest' }); }, [menu, index]);
   /* Shared pieces: identical ids, labels, ARIA and authority in both layouts. */
   const input = (
-    <div className="tl-composer">
+    <div className="tl-composer" data-composer-attached={attached ? attached.name : undefined}>
       <label htmlFor="tl-command" className={quick ? "tai-composer-label taui-sr-only" : "tai-composer-label"}>Talk to TIA, or type / for a destination</label>
       <textarea
         id="tl-command"
         ref={composerInput}
         value={model.command}
         rows={quick ? 1 : 2}
-        placeholder="Ask TIA something · or /generate-xAI a quiet forest"
+        placeholder={attachedLine ?? COMPOSER_PLACEHOLDER}
         aria-description={conversationHint}
         role="combobox"
         aria-controls="tl-commands"
@@ -91,6 +99,7 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
         onBlur={() => model.setMenu(false)}
         onKeyDown={model.onKeyDown}
       />
+      {attached && <button type="button" className="btn btn-ghost tl-composer-remove" data-composer-attached-remove aria-label={`Remove ${attached.name}`} title={attachedLine ?? undefined} onClick={() => clearAttachedDocument()}>Remove</button>}
       {menu && suggestions.length > 0 && (
         <div className="tl-menu" data-placement={model.placement}>
         <p id="tl-route-help" className="tl-route-help">Choose a destination · draft stays unsent. Arrows choose; Enter selects or opens a ready route; Esc closes.</p>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { RadialSendTo, radialLayout, type RadialContext, type RadialSource, type RehearsalReceipt } from '../RadialSendTo';
 import { createPortal } from 'react-dom';
 import { readTaiLocalImage } from '../../utils/tai/localImage';
@@ -75,7 +75,7 @@ export function TaiImageDrop({enabled,context,children,onOpenDraft,readImage=rea
   useEffect(()=>enabled?registerTaiAttach(()=>picker.current?.click()):undefined,[enabled]);
   /* v6.8.8.9 s3 (D4.1): "+" also takes a Word, PowerPoint, Excel, Markdown, text or PDF file: LocAI keeps a working copy
      (never his original) and it is the document in play for his next message (documents/inPlay.ts). */
-  const doc=useSyncExternalStore(documents.subscribe,documents.attached,documents.attached),[docError,setDocError]=useState('');
+  const [docError,setDocError]=useState('');
   const takeDocument=async(file:File)=>{setDocError('');const r=await documents.attach(file);if('error' in r)setDocError(r.code==='TOO_LARGE'?'That file is too large.':r.error);};
   const take=async(file?:File)=>{
     if(!enabled||!file)return;
@@ -120,7 +120,8 @@ export function TaiImageDrop({enabled,context,children,onOpenDraft,readImage=rea
       {reading&&<button type="button" className="tai-pill" onClick={()=>cancel(true)}>Cancel image</button>}</div>}
     {drag&&<div className="tai-image-target" aria-hidden>Drop image onto TIA<span>PNG · JPEG · WebP · up to 32 MB</span></div>}
     {error&&<p className="tai-image-error" role="alert">{error}</p>}
-    {enabled&&doc&&<div className="tai-image-actions" role="status" data-tai-document-attached><span>{doc.name} goes with your next message</span><button type="button" className="tai-pill" onClick={documents.clear}>Remove</button></div>}
+    {/* v6.8.8.9 s9 (C2): an attached file's line ("… goes with your next message", with Remove) is in the composer now, in
+        the place of "Ask TIA something" (LabComposer.tsx); nothing about it floats on the stage. */}
     {docError&&<p className="tai-image-error" role="alert">{docError}</p>}
     {menu && (area.current?createPortal(menu,document.body):menu)}
   </div>;

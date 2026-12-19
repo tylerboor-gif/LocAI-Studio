@@ -7,7 +7,6 @@ import type { TaiDocumentAttach } from './tai/TaiImageDrop';
 const TAI_DOCUMENT_ATTACH: TaiDocumentAttach = { types: DOCUMENT_ATTACH_TYPES, isDocument: isDocumentFile, attach: f => attachDocument(f), attached: attachedDocument, subscribe: subscribeAttachedDocument, clear: clearAttachedDocument };   // v6.8.8.9 s3 (D4.2)
 import { TaiTermsCards, useBookings, useTermsShown } from './TaiTermsCard';
 import { watchNativeBuilding } from '../utils/tai/nativeBuilding';
-import { ErrandPill } from './TaiErrandPill';
 import { DeepChoicePills } from './TaiDeepChoice';
 import { registerDeepChoiceHost } from '../utils/tai/brains/deepChoice';
 import { taiPrefGet, taiPrefSet } from '../utils/tai/prefsStore';
@@ -73,7 +72,7 @@ import { createMemoryObserver } from '../utils/tai/memory/observer';
 import { armAmbient, getAmbient, armedPhrases, loadWakeSetup } from '../utils/tai/ambient/ambient';
 import { useAmbientLifecycle } from '../utils/tai/ambient/useAmbientLifecycle';
 import { BackgroundPresenceRetiredNotice, AmbientListeningSetting } from './TaiAlwaysOnPanel';
-import { TaiReadinessReport } from './TaiReadinessCheck';
+import { TaiReadinessCheck, TaiReadinessReport } from './TaiReadinessCheck';   // v6.8.8.9 s9 (C1): the one button, in Settings › This Mac
 import { checkTaiReadiness, type ReadinessReport } from '../utils/tai/taiReadiness';
 import { fetchPocketRoster, resolveEffectiveVoice, resolveEffectiveVoiceDetailed, composerVoices, type PocketRoster } from '../utils/tai/effectiveVoice';
 import { createKeepReady, syncKeepWarm, postKeepReadyTrace, partsNotReady, KEEP_READY_MODES, KEEP_READY_START_DELAY_MS } from '../utils/tai/keepReady';
@@ -90,7 +89,7 @@ import { lookRetainPreference } from '../utils/tai/senses/lookDirect';
 import { SCAN_VISION, scanVisionOn, subscribeScanVision } from '../utils/tai/senses/deskScan';
 import { subscribeWindowScan, windowScanNote } from '../utils/tai/hands/appHands';
 import { TaiLookConsent } from './TaiLookConsent';
-import { VoicePill, ComposerReadiness, type TaiTransportOption, type TaiModelCardView } from './tai/TaiConversation';
+import { VoicePill, type TaiTransportOption, type TaiModelCardView } from './tai/TaiConversation';
 import { MicPill } from './TaiMicPill';
 import { openShortcut } from '../utils/tai/senses/shortcuts';
 import { pendingShortcutQuestion } from '../utils/tai/ownerShortcuts';
@@ -616,6 +615,8 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const startSession = async (mode: TaiSessionMode, consent?: TaiPaidConsent, o: { capture?: boolean } = {}) => {
     setSessionBusy(true); setError('');
     setStartedWith(modelConfigValues());
+    // v6.8.8.9 s9 (C1): readiness is checked by itself when a conversation starts (quiet: the status line, the side rail's report and Settings › This Mac show it; it never delays the start)
+    if (mode !== 'text' && mode !== 'fixture') void checkReadiness(mode, { quiet: true }).catch(() => undefined);
     try {
       if (o.capture !== false) await warmWalkDone();   // 0.1e: the microphone opens when her voice, Senses and her model are warm; typing never waits
       await controller.start(mode, { voiceId: effectiveVoiceFor(mode), consent, behavior, ...(o.capture === false ? { capture: false } : {}) }); }
@@ -771,9 +772,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       sessionNote={composerLive ? `Active voice: ${session.voice.label ?? session.voice.id ?? 'default'}. Changes apply when you start a new session.` : undefined} />
       : <button className="btn btn-ghost taui-voice-pill" disabled title="This transport has no spoken voice.">Voice · text only</button>}
     {['qwen-local', 'apple-intelligence', 'qwen-apple', 'macgpt'].includes(composerMode) && <MicPill live={composerLive} />}
-    <ErrandPill where="composer" />
     <DeepChoicePills />
-    <ComposerReadiness mode={composerMode} readiness={composerReport?.checking ? 'checking' : undefined} reason={composerStatus} onProbe={() => void checkReadiness(composerMode).catch(() => undefined)} />
   </>;
 
   /* Back to Test Lab: the slots its context and owner-evaluation panes portal into, a start error, the composer refresh. */
@@ -913,7 +912,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         activity={<div className="tai-activity-workspace" data-tai-activity-workspace><TaiActionsWorkspace focusId={activityFocus} onOpenMemory={openMemory}
           conversations={<TaiTranscriptHistory session={session} flush={recorder.flush} current={recorder.current} />} /></div>}
         onInterruptionPolicy={() => void (controller.currentAdapter as { setInterruptionPolicy?: () => Promise<void> } | null)?.setInterruptionPolicy?.().catch(() => undefined)}
-        native={<><TaiRemoteAccessPanel /><NativeCapabilitiesLab />{<section className="ttune-card" aria-label="Vision preferences" data-tai-vision-preferences><DetailPill title="Vision" hint="What TIA looks at, and the evidence for each look."><div className="ttune-diag-groups" data-ttune-diag-groups><TaiVisionEvidence diagnostics session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} /></div></DetailPill></section>}</>}
+        native={<><TaiReadinessCheck mode={composerMode} modeLabel={TRANSPORT_LABEL[composerMode] ?? composerMode} voiceId={effectiveVoiceFor(composerMode)} check={o => checkReadiness(o.mode)} /><TaiRemoteAccessPanel /><NativeCapabilitiesLab />{<section className="ttune-card" aria-label="Vision preferences" data-tai-vision-preferences><DetailPill title="Vision" hint="What TIA looks at, and the evidence for each look."><div className="ttune-diag-groups" data-ttune-diag-groups><TaiVisionEvidence diagnostics session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} /></div></DetailPill></section>}</>}
         deskLab={<DeskLab tai={deskTai} {...KEPT_OBJECT_SLOTS} />} />, facts.tuningEl)}
     </>
   );

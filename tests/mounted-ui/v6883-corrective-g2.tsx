@@ -63,7 +63,8 @@ const base = (o: Partial<ActivityEntryInput> & { createdAt?: number }): Activity
 const wipeActivity = async () => { const all = await activityList({ limit: 500 }); if (all.length) await activityDelete(all.map(e => e.id)); resetPendingActivityForTests(); };
 const showLedger = async () => { await act(async () => root.render(<TaiActivityLedger />)); await settle(120); };
 /** Open every folded day, in place (a day near midnight may not be today). */
-const openDays = async () => { for (const b of qa('.tai-activity-main > [data-tai-activity-day][data-open="false"] .tai-activity-dayline')) await click(b); };
+// s9 Gate C (C4, rule 19): the days sit in .tai-activity-rows, beside the picked row's card
+const openDays = async () => { for (const b of qa('.tai-activity-rows > [data-tai-activity-day][data-open="false"] .tai-activity-dayline')) await click(b); };
 const badge = (id: string) => q(`[data-tai-activity-entry="${id}"] [data-tai-activity-outcome]`);
 
 try {

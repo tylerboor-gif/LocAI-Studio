@@ -17,7 +17,6 @@ import { ErrandRow, useOpenErrands } from './TaiErrands';
 import { timersNow, readTimers, cancelTimer, clockLeft, subscribeCountdowns, countdownsRevision } from '../utils/tai/standing/timers';   // v6.8.8.7 s4 (C4)
 import { ErrandPill } from './TaiErrandPill';
 import { TaiReadIdeas } from './MacReadScore';
-import { TaiKeptChanges } from './TaiKeptChanges';   // v6.8.8.8 s2 (S2)
 import { standingCount, standingStateGet, standingStatePatch, type BoardNote, type OpenLoop } from '../utils/tai/standing/client';
 import { closeLoop, LOOP_OUTCOME_WORD, loopWhy, SUGGESTION_RULES, type Suggestion } from '../utils/tai/standing/board';
 import { acceptSuggestion, canCheckNow, checkNow, dismissSuggestionKind, lastBeat, subscribeBeat } from '../utils/tai/standing/live';
@@ -49,14 +48,18 @@ export interface TaiTodayProps {
   readAloud?: (text: string) => Promise<unknown>;
   /** for tests: the job board and the proposals' action host */
   queue?: JobQueue; proposalHost?: ActionHost;
+  /** for tests: the clock (s9 C4: what is "today" is read from it, never from a test's own date) */
+  now?: () => number;
 }
+/** v6.8.8.9 s9 (C4) [Ty, 12-11: "Today shows today"]: the start of the day `at` falls in (this Mac's clock). Pure. */
+export const startOfDay = (at: number) => new Date(new Date(at).setHours(0, 0, 0, 0)).getTime();
 
-export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost }: TaiTodayProps) {
+export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost, now: clock = Date.now }: TaiTodayProps) {
   // v6.8.8.7 s4 (C4): running timers, read from the launcher when Today opens, ticking each second while any runs.
   useSyncExternalStore(subscribeCountdowns, countdownsRevision, countdownsRevision);
-  const timers = timersNow(), [clockNow, setClockNow] = useState(() => Date.now());
+  const timers = timersNow(), [clockNow, setClockNow] = useState(() => clock());
   useEffect(() => { void readTimers(); }, []);
-  useEffect(() => { if (!timers.length) return; const t = setInterval(() => setClockNow(Date.now()), 1000); return () => clearInterval(t); }, [timers.length]);
+  useEffect(() => { if (!timers.length) return; const t = setInterval(() => setClockNow(clock()), 1000); return () => clearInterval(t); }, [timers.length]);
   const beat = useSyncExternalStore(subscribeBeat, lastBeat, lastBeat);
   useSyncExternalStore(queue.subscribe, () => queue.version, () => queue.version);
   useSyncExternalStore(subscribeFindings, findingsRevision, findingsRevision);
@@ -75,10 +78,14 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost 
     try { const s = await standingStateGet(); setLoops(s.loops ?? []); setNotes(s.board ?? []); setSeenAt(prev => (prev === undefined ? s.todaySeenAt ?? null : prev)); } catch { /* the launcher is not reachable: nothing to list */ }
   }, []);
   useEffect(() => { void load(); }, [load, beat]);
-  useEffect(() => { void standingStatePatch({ todaySeenAt: Date.now() }).catch(() => undefined); }, []);
+  useEffect(() => { void standingStatePatch({ todaySeenAt: clock() }).catch(() => undefined); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void loadAnalyst(); if (queue === taiJobs) void loadOpenJobs(); }, [queue]);
 
-  const now = Date.now();
+  const now = clock();
+  /* s9 (C4) [Ty, 12-11]: Today shows today. What he last saw before today is not re-listed: "Since you last looked" and
+     Your day start at the later of when he last looked and the start of today, and the closed list is today's. Earlier days
+     are Activity's (what she did, by day). */
+  const dayStart = startOfDay(now), seenToday = seenAt != null && seenAt >= dayStart ? seenAt : null;
   const jobs = queue.jobs();
   const suggestions = (beat?.suggestions ?? []).filter(s => !hidden.includes(s.id));
   const needs = needsYou({ loops, suggestions, proposals: openProposals(findingsNow()), jobs, now });
@@ -89,11 +96,11 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost 
   // An errand she is finding counts as running; one waiting on his answer, or ready to act, as waiting on him.
   const errandsWaiting = errands.filter(e => e.state !== 'finding').length;
   const doing = { total: jobDoing.total + errands.length, running: jobDoing.running + errands.length - errandsWaiting, waiting: jobDoing.waiting + errandsWaiting };
-  const since = seenAt ?? new Date(new Date(now).setHours(0, 0, 0, 0)).getTime();
+  const since = seenToday ?? dayStart;
   const sinceNow = sinceSummary(loops, notes, since);
   const next = nextUp(beat?.ahead, now);
-  const day = seenAt === undefined ? [] : dayLine({ since: seenAt, now, loops, notes, ahead: beat?.ahead });
-  const week = closedThisWeek(loops, now);
+  const day = seenAt === undefined ? [] : dayLine({ since: seenToday, now, loops, notes, ahead: beat?.ahead });
+  const closedToday = closedThisWeek(loops.filter(l => (l.closedAt ?? 0) >= dayStart), now);
 
   // Gate A3: only the loop Ty closed is sent; the launcher merges it by id, and his close wins over any later write.
   const done = async (id: string) => {
@@ -150,7 +157,7 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost 
         hint={next ? next.line : beat ? (beat.aheadRead?.calendar === false ? 'The calendar was not read' : 'for the rest of today') : 'Not checked yet'} />
       <Stat data-tai-today-needs label="Needs you" value={counts.all} tone={counts.all ? 'warn' : 'neutral'} hint={needHint(needs)} />
       <Stat data-tai-today-doing label="TIA is doing" value={doing.total ? `${doing.total} ${doing.total === 1 ? 'thing' : 'things'}` : 'Nothing'} hint={`${doing.running} running · ${doing.waiting} waiting on you`} />
-      <Stat data-tai-today-since label={seenAt ? `Since you last looked, ${clockWord(seenAt)}` : 'Since this morning'} value={`${sinceNow.changes} ${sinceNow.changes === 1 ? 'change' : 'changes'}`}
+      <Stat data-tai-today-since label={seenToday ? `Since you last looked, ${clockWord(seenToday)}` : 'Since this morning'} value={`${sinceNow.changes} ${sinceNow.changes === 1 ? 'change' : 'changes'}`}
         tone={sinceNow.failed ? 'bad' : 'neutral'} hint={sinceNow.hint} />
     </StatStrip>
 
@@ -202,7 +209,7 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost 
           {working.map(j => <JobRow key={j.id} j={j} queue={queue} />)}
         </ul>}
       </Surface>
-      <TaiKeptChanges />{/* v6.8.8.8 s2 (S2): what she changed, and what test runs taught her */}
+      {/* s9 (C4) [Ty, 12-11]: "What she changed" moved to Check-up › Health › Sleep (SleepHealth.tsx), beside the passes that made it. */}
     </>} side={<>
       <Surface aria-labelledby="tai-today-day-h" data-tai-today-day>
         <SurfaceHead id="tai-today-day-h" title="Your day" help="What changed, and what’s ahead." />
@@ -218,12 +225,12 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost 
       </Surface>
 
       <Surface aria-labelledby="tai-today-closed-h" data-tai-today-closed>
-        <SurfaceHead id="tai-today-closed-h" title="Closed this week" />
-        {!week.list.length ? <p className="ui-list-meta" data-tai-today-closed-empty>Nothing closed this week.</p> : <>
-          <div className="tai-today-counts" data-tai-today-closed-counts>{OUTCOME_ORDER.filter(k => week.counts[k]).map(k =>
-            <Badge key={k} tone={OUTCOME_TONE[k]} data-tai-closed-count={k}>{outcomeCountWord(k, week.counts[k]!)}</Badge>)}</div>
-          <DetailPill title={`Show all ${week.list.length}`} data-tai-today-closed-all>
-            <ul className="ui-list">{week.list.map(l => <li key={l.id} className="ui-list-row" data-tai-closed-loop={l.id}>
+        <SurfaceHead id="tai-today-closed-h" title="Closed today" />
+        {!closedToday.list.length ? <p className="ui-list-meta" data-tai-today-closed-empty>Nothing closed today.</p> : <>
+          <div className="tai-today-counts" data-tai-today-closed-counts>{OUTCOME_ORDER.filter(k => closedToday.counts[k]).map(k =>
+            <Badge key={k} tone={OUTCOME_TONE[k]} data-tai-closed-count={k}>{outcomeCountWord(k, closedToday.counts[k]!)}</Badge>)}</div>
+          <DetailPill title={`Show all ${closedToday.list.length}`} data-tai-today-closed-all>
+            <ul className="ui-list">{closedToday.list.map(l => <li key={l.id} className="ui-list-row" data-tai-closed-loop={l.id}>
               <div><div className="ui-list-title">{l.what}</div><p className="ui-list-meta">{loopWhy(l)}</p></div>
               <Badge tone={OUTCOME_TONE[l.outcome ?? 'unknown']} data-tai-loop-outcome={l.outcome ?? 'unknown'}>{LOOP_OUTCOME_WORD[l.outcome ?? 'unknown']}</Badge>
             </li>)}</ul>

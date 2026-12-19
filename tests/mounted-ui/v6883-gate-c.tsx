@@ -83,7 +83,7 @@ try {
     await wipeActivity();
     for (let d = 0; d < 10; d++) await activityAppend(base({ title: `Day ${d} note`, createdAt: NOON - d * DAY, id: `act-day-${d}`, verification: { spec: null, channel: null } }));
     await showLedger();
-    assert.equal(qa('.tai-activity-main > [data-tai-activity-day]').length, 7, 'at most seven days on the page');
+    assert.equal(qa('.tai-activity-rows > [data-tai-activity-day]').length, 7, 'at most seven days on the page');   // s9 Gate C (C4, rule 19): the days sit in .tai-activity-rows
     assert.ok(!q('[data-tai-activity-pager]'), 'no Later/Earlier paging');
     assert.ok(q('[data-tai-activity-entry="act-day-0"]') && !q('[data-tai-activity-entry="act-day-1"]'), 'only today is open; the other days are one summary line each');
     const all = q('[data-tai-activity-all-days]')!; assert.ok(all, 'older days are behind "All 10 days"'); assert.equal(all.textContent, 'All 10 days');

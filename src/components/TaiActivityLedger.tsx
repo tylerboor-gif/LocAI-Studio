@@ -292,10 +292,15 @@ export function TaiActivityLedger({ focusId, onOpenMemory, conversations, jobs, 
         {error && <p className="tai-fine" role="status">{error}</p>}
         {note && <p className="tai-fine" role="status">{note}</p>}
         {entries && !shown.length && !error && <p className="tai-fine">{entries.length ? 'Nothing matches.' : 'Nothing yet. What TIA does appears here as it happens.'}</p>}
-        {/* v6.8.8.8 s9A (F1, Ty 12-13): a selected row's detail card opens above the rows, never below them. */}
-        {selectedEntry && inspector(selectedEntry)}
-        {days.slice(0, DAYS_SHOWN).map(dayLine)}
-        {days.length > DAYS_SHOWN && <Button variant="secondary" size="sm" className="tai-activity-all-days" onClick={() => setAllDays(true)} data-tai-activity-all-days>All {days.length} days</Button>}
+        {/* v6.8.8.9 s9 (C4) [Ty, 12-13: "the Activity card opens beside its rows"]: the rows and a picked row's card side by
+            side (the card first in the reading order, so on a narrow window it sits above the rows, never below them: s9A F1). */}
+        <div className="tai-activity-split" data-tai-activity-split={selectedEntry ? 'beside' : 'rows'}>
+          {selectedEntry && inspector(selectedEntry)}
+          <div className="tai-activity-rows" data-tai-activity-rows>
+            {days.slice(0, DAYS_SHOWN).map(dayLine)}
+            {days.length > DAYS_SHOWN && <Button variant="secondary" size="sm" className="tai-activity-all-days" onClick={() => setAllDays(true)} data-tai-activity-all-days>All {days.length} days</Button>}
+          </div>
+        </div>
       </div>
     </div>
     {allDays && <Popover title="All days" meta={plural(days.length, 'day')} label="All days of activity" onClose={() => setAllDays(false)} className="tai-activity-days-popover" data-tai-activity-days-popover>{days.map(dayLine)}</Popover>}

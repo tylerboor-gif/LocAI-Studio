@@ -36,7 +36,7 @@ const base = (o: Partial<ActivityEntryInput> & { createdAt?: number }): Activity
   inputs: 'text', verification: { spec: 'notes.read · text-match', channel: 'independent' }, duplicateKey: null, undo: null, evidence: null, money: null, globalLedgerRefs: [], ...o } as ActivityEntryInput);
 const wipeActivity = async () => { const all = await activityList({ limit: 500 }); if (all.length) await activityDelete(all.map(e => e.id)); resetPendingActivityForTests(); };
 const showLedger = async () => { await act(async () => root.render(<TaiActivityLedger />)); await settle(120); };
-const openDays = async () => { for (const b of qa('.tai-activity-main > [data-tai-activity-day][data-open="false"] .tai-activity-dayline')) await click(b); };
+const openDays = async () => { for (const b of qa('.tai-activity-rows > [data-tai-activity-day][data-open="false"] .tai-activity-dayline')) await click(b); };   // s9 Gate C (C4, rule 19): the days sit in .tai-activity-rows
 const badge = (id: string) => q(`[data-tai-activity-entry="${id}"] [data-tai-activity-outcome]`);
 
 try {

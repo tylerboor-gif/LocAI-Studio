@@ -221,10 +221,11 @@ export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRef
   </div>;
 }
 
-/** Its passive result lives in the composer's shared horizontal footer. No readiness overlay or session authority. */
-export function ComposerReadiness({ mode, readiness, reason, onProbe }: { mode: TaiSessionMode; readiness?: TaiReadiness; reason?: string; onProbe: () => void }) {
-  return <button type="button" className="btn btn-ghost" data-composer-readiness disabled={readiness==='checking'||['text','fixture'].includes(mode)}
-    title={reason??'Prepares TIA for the selected option (native apps, model, voice) and reports each part. Never starts a session, the microphone, a consent change or a cloud call.'} onClick={onProbe} aria-label="Check Readiness"><span className="taui-label-roomy">Check Readiness</span><span className="taui-label-compact" aria-hidden="true">Check</span></button>;
+/** v6.8.8.9 s9 (C1) [Ty, 12-13, 12-18]: "Check Readiness" has left the composer. Readiness is checked by itself when a
+ *  conversation starts, and its one button is in Settings › This Mac (TaiReadinessCheck). This renders nothing; the host's
+ *  placement is removed with it (kept only so a host that still places it compiles). */
+export function ComposerReadiness(_: { mode: TaiSessionMode; readiness?: TaiReadiness; reason?: string; onProbe: () => void }): null {
+  return null;
 }
 
 export function useTaiConversationParts(p: TaiConversationProps) {

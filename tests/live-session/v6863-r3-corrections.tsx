@@ -35,11 +35,15 @@ const receipts = async (L: { request: (p: string) => Promise<Response> }): Promi
 /* v6.8.6.6 Gate 5d: VOICE-01's Qwen3-TTS receipts and readiness proofs left with Qwen3-TTS (feature removed). Pocket's
    receipts and readiness are proved in v6865-keep-ready.ts and v6866-voice-receipts.ts. */
 /* ── READY-01: one Check Readiness ── */
-await provesAsync({ claim: 'v6863.r3_check_readiness', id: 'v6863.r3.one_check_readiness_control', evidence: ['production-callsite', 'production-behavior', 'production-mount'], sourceRef: 'TaiAppHost checkReadiness (composer ComposerReadiness onProbe) → taiReadiness.checkTaiReadiness(transportAvailability); TaiReadinessReport (rail, no button); readiness is invoked only by the visible composer button' }, async () => {
+await provesAsync({ claim: 'v6863.r3_check_readiness', id: 'v6863.r3.one_check_readiness_control', evidence: ['production-callsite', 'production-behavior', 'production-mount'], sourceRef: 'TaiAppHost checkReadiness (Settings › This Mac TaiReadinessCheck; startSession, quiet) → taiReadiness.checkTaiReadiness(transportAvailability); TaiReadinessReport (rail, no button); readiness is invoked only by the visible composer button' }, async () => {
   const host = readFileSync('src/components/TaiAppHost.tsx', 'utf8');
-  assert.ok(!/<TaiReadinessCheck\b/.test(host), 'the rail no longer mounts a second Check Readiness button');
-  assert.match(host, /<ComposerReadiness [^>]*onProbe=\{\(\) => void checkReadiness\(composerMode\)/, 'the composer button runs the readiness coordinator');
-  assert.match(host, /<TaiReadinessReport report=\{readiness\?\.mode === composerMode/, 'the rail shows the composer button’s report');
+  // v6.8.8.9 s9 Gate C (C1, rule 19) [Ty, 12-13, 12-18]: the button left the composer; its one place is Settings › This Mac
+  // (the host's `native` tab), and readiness is checked by itself when a conversation starts. Still one button.
+  assert.equal((host.match(/<TaiReadinessCheck\b/g) ?? []).length, 1, 'one Check Readiness button');
+  assert.match(host, /native=\{<><TaiReadinessCheck [^>]*check=\{o => checkReadiness\(o\.mode\)\}/, 'it is in Settings › This Mac and runs the readiness coordinator');
+  assert.ok(!/<ComposerReadiness\b/.test(host) && !/<ErrandPill where="composer"/.test(host), 'the composer has neither Check Readiness nor Start an errand');
+  assert.match(host, /if \(mode !== 'text' && mode !== 'fixture'\) void checkReadiness\(mode, \{ quiet: true \}\)/, 'a conversation starting checks readiness by itself, quietly');
+  assert.match(host, /<TaiReadinessReport report=\{readiness\?\.mode === composerMode/, 'the rail shows that check’s report');
   // The coordinator includes the option's own availability (what the composer button used to run alone) as one part.
   let transportCalls = 0;
   const deps: Partial<ReadinessDeps> = {
@@ -60,7 +64,8 @@ await provesAsync({ claim: 'v6863.r3_check_readiness', id: 'v6863.r3.one_check_r
   assert.equal(r.root.findAll(n => n.type === 'button').length, 0, 'the rail view has no button of its own');
   assert.equal(r.root.findAll(n => n.props['data-tai-readiness-item'] !== undefined).length, report.items.length);
   await act(async () => { r.update(<TaiReadinessReport report={null} modeLabel="Qwen + Apple Intelligence" />); });
-  assert.match(JSON.stringify(r.toJSON()), /Check Readiness/, 'unchecked: it points at the composer button');
+  assert.match(JSON.stringify(r.toJSON()), /Check Readiness/, 'unchecked: it names the button');
+  assert.match(JSON.stringify(r.toJSON()), /Settings › This Mac/, 's9 C1: and points at Settings › This Mac, not the composer'); assert.doesNotMatch(JSON.stringify(r.toJSON()), /composer/, 'never at the composer');
   r.unmount();
 });
 

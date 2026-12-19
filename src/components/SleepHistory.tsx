@@ -46,9 +46,22 @@ class RowGuard extends Component<{ children: ReactNode; what: string }, { failed
   render() { return this.state.failed ? <p className="ins-fine" data-sleep-unreadable>{`This ${this.props.what} could not be shown: its record is not in a shape this page knows.`}</p> : this.props.children; }
 }
 
+/** v6.8.8.9 s9 (C4) [Ty, 12-14: "the sleep pane stops growing a row per run"]: a pass he started (on the pane's buttons,
+ *  or resumed by him). Pure. */
+export const startedByHim = (p: SleepPass): boolean => p.by === 'you' || p.by === 'you-heavy' || (p.resumed ?? []).some(x => x.by === 'you' || x.by === 'you-heavy');
+/** s9 (C4): an earlier day's one line: how many passes, what they kept and what they cost. Pure. */
+export function dayFoldLine(list: readonly SleepPass[]): string {
+  const n = list.length, quiet = list.filter(p => p.quiet).length;
+  const kept = list.reduce((a, p) => a + (Array.isArray(p.changes) ? p.changes.filter(c => c && typeof c === 'object' && !c.undoneAt).length : 0), 0);
+  const calls = list.reduce((a, p) => a + (Number(p.privateCloud?.calls) || 0), 0);
+  return [`${n} pass${n === 1 ? '' : 'es'}${quiet ? ` (${quiet} quiet)` : ''}`, kept ? `${kept} change${kept === 1 ? '' : 's'} kept` : 'no change', calls ? `${calls} private-cloud call${calls === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
+}
+
 /** 0.6: `refresh` changes when a run the pane started ends (SleepHealth.tsx), so the pass he started is listed at once; it
- *  also re-reads every 60 s while shown, as the status line does. */
-export function SleepHistory({ refresh = 0 }: { refresh?: number } = {}) {
+ *  also re-reads every 60 s while shown, as the status line does.
+ *  s9 (C4): today's passes are listed one row each; each earlier day folds into one line that opens in place, and a pass he
+ *  started stays listed under its day's line (0.6). `now` is for tests. */
+export function SleepHistory({ refresh = 0, now = Date.now }: { refresh?: number; now?: () => number } = {}) {
   const [passes, setPasses] = useState<SleepPass[] | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState<string | null>(null);
   const read = useCallback(async () => { try { setPasses((await sleepHistory(7)).passes); setErr(''); } catch (e) { setErr((e as Error).message); } }, []);
   useEffect(() => { const t = setTimeout(() => void read(), 0); const i = setInterval(() => void read(), 60_000); return () => { clearTimeout(t); clearInterval(i); }; }, [read, refresh]);
@@ -60,11 +73,21 @@ export function SleepHistory({ refresh = 0 }: { refresh?: number } = {}) {
   // page cannot draw shows one line instead of taking Check-up down (a guard catches only what renders beneath it).
   const days = new Map<string, SleepPass[]>();
   for (const p of passes.filter(x => x && typeof x === 'object')) { const at = Number.isFinite(p.lastAt) ? p.lastAt! : p.startedAt; const d = Number.isFinite(at) ? dayOf(at) : 'Unknown day'; days.set(d, [...(days.get(d) ?? []), p]); }
+  const today = dayOf(now());
+  const row = (p: SleepPass, i: number) => <RowGuard key={typeof p.passId === 'string' ? p.passId : `pass-${i}`} what="pass"><PassRow p={p} busy={busy} undo={id => void undo(id)} /></RowGuard>;
   return <div className="sleep-history" data-sleep-history={passes.length}>
-    {[...days.entries()].map(([day, list]) => <section key={day} className="sleep-history-day" data-sleep-day={day}>
-      <h4 className="ins-sub">{day}</h4>
-      {list.map((p, i) => <RowGuard key={typeof p.passId === 'string' ? p.passId : `pass-${i}`} what="pass"><PassRow p={p} busy={busy} undo={id => void undo(id)} /></RowGuard>)}
-    </section>)}
+    {[...days.entries()].map(([day, list]) => {
+      if (day === today) return <section key={day} className="sleep-history-day" data-sleep-day={day} data-sleep-today>
+        <h4 className="ins-sub">Today</h4>
+        {list.map(row)}
+      </section>;
+      const his = list.filter(p => { try { return startedByHim(p); } catch { return false; } }), rest = list.filter(p => !his.includes(p));
+      return <section key={day} className="sleep-history-day" data-sleep-day={day} data-sleep-folded>
+        {rest.length > 0 ? <Disclosure lazy title={`${day} · ${dayFoldLine(list)}`} className="sleep-day-fold" data-sleep-day-line={day}>{rest.map(row)}</Disclosure>
+          : <h4 className="ins-sub" data-sleep-day-line={day}>{`${day} · ${dayFoldLine(list)}`}</h4>}
+        {his.map(row)}
+      </section>;
+    })}
   </div>;
 }
 

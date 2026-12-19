@@ -240,7 +240,9 @@ await provesAsync({ claim: ['v6852.void_composer', 'v6852.mini_composer'], id: '
     assert.equal(document.querySelectorAll('[data-taui-voice="xai-realtime"] button').length, 1, 'the composer owns the single voice action');
     assert.equal(rail.querySelector('[data-taui-voice]'), null, 'no duplicate sidebar voice selection');
     assert.equal(rail.querySelector('[data-tai-probe]'), null, 'no duplicate sidebar readiness action');
-    await click(bar.querySelector('[data-composer-readiness]'));
+    // v6.8.8.9 s9 Gate C (C1, rule 19) [Ty, 12-13, 12-18]: "Check Readiness" and "Start an errand" have left the composer.
+    assert.equal(bar.querySelector('[data-composer-readiness]'), null, 'no Check Readiness in the composer'); assert.equal(bar.querySelector('[data-tai-errand-pill]'), null, 'no Start an errand in the composer');
+    assert.doesNotMatch(bar.textContent!, /Check Readiness|Start an errand/);
     const feedback=full.querySelector('.taui-composer-status')!;
     assert.ok(feedback && feedback.parentElement===bar, 'buttons and passive status are direct children of one footer');
     assert.equal(feedback.querySelector('details,summary'),null,'no empty disclosure or misleading caret');

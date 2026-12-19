@@ -42,7 +42,7 @@ const mount = async (passes: unknown[]) => {
   const errs: unknown[] = []; const onErr = (e: unknown) => errs.push(e);
   const realError = console.error; console.error = (...a: unknown[]) => { onErr(a[0]); };   // React logs a caught render error; a guard turns it into a line
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
-  try { await act(async () => root.render(<SleepHistory />)); await settle(80); } catch (e) { console.error = realError; throw e; }
+  try { await act(async () => root.render(<SleepHistory now={() => NOON} />)   /* s9 Gate C (C4, rule 19): today is the made-up day, so its passes are listed */); await settle(80); } catch (e) { console.error = realError; throw e; }
   return { host, errs, close: async () => { console.error = realError; await act(async () => root.unmount()); host.remove(); setSleepTransportForTests(null); } };
 };
 

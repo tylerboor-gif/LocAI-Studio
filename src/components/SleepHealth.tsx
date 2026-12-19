@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button, ButtonRow, Surface, SurfaceHead } from './ui';
 import { SleepHistory, heavyWords, durationWords } from './SleepHistory';
+import { TaiKeptChanges } from './TaiKeptChanges';   // v6.8.8.9 s9 (C4): "What she changed" moved here from Today
 import { changesMade, sleepHistory, sleepCapLine, studentLine, sleepLine, sleepNight, sleepPause, sleepRunNow, sleepStatus, type SleepStatus } from '../utils/tai/sleep/client';
 import { nightWords } from '../../scripts/tai-store/nightReport.mjs';
 import type { NightReport } from '../../scripts/tai-store/nightReport.mjs';
 
 const HELP = 'While the Mac is quiet (overnight, or after 30 minutes with no conversation) TIA tidies her memory: she merges repeats, lets an older memory give way to a newer one on the same subject, drops anything she picked up from a test run or from LocAI’s own reminders, and checks what she noticed against your own words. Every change is listed with its reason and can be undone. She stops the moment you start talking, and does nothing while Pause is on or “Idle work” is off.';
 
-/** v6.8.8.2 Gate D: Health › Sleep. The line, Pause or Resume, and a test button that runs a pass now. */
-export function SleepHealth() {
+/** v6.8.8.2 Gate D: Health › Sleep. The line, Pause or Resume, and a test button that runs a pass now.
+ *  v6.8.8.9 s9 (C4): "What she changed" (TaiKeptChanges) sits here, after the passes; the list shows today's passes and
+ *  folds each earlier day into one line (SleepHistory). `now` and `kept` are for tests. */
+export function SleepHealth({ now, kept }: { now?: () => number; kept?: Parameters<typeof TaiKeptChanges>[0] } = {}) {
   const [s, setS] = useState<SleepStatus | null>(null), [err, setErr] = useState(''), [note, setNote] = useState(''), [ran, setRan] = useState(0);   // 0.6: the list re-reads when a run ends
   const read = useCallback(async () => { try { setS(await sleepStatus()); setErr(''); } catch (e) { setErr((e as Error).message); } }, []);
   useEffect(() => { const t = setTimeout(() => void read(), 0); const i = setInterval(() => void read(), 30_000); return () => { clearTimeout(t); clearInterval(i); }; }, [read]);
@@ -34,7 +37,7 @@ export function SleepHealth() {
     } catch (e) { setNote((e as Error).message); }
     setRan(n => n + 1); void read();
   };
-  return (
+  return (<>
     <Surface data-ins-health-sleep data-sleep-state={s?.state ?? (err ? 'unknown' : 'reading')}>
       <SurfaceHead title="Sleep" help={HELP} />
       {err ? <p className="ins-fine" role="alert">{err}</p> : <p className="ins-fine" role="status" data-sleep-line>{sleepLine(s)}</p>}
@@ -49,9 +52,11 @@ export function SleepHealth() {
         </ButtonRow>
       )}
       <SleepNight />
-      <SleepHistory refresh={ran} />
+      <SleepHistory refresh={ran} {...(now ? { now } : {})} />
     </Surface>
-  );
+    {/* beside the pane, not inside it (no card in a card) */}
+    <TaiKeptChanges {...(kept ?? {})} />
+  </>);
 }
 
 /** v6.8.8.6 session 4 (Gate M): the last 24 hours in words (scripts/tai-store/nightReport.mjs nightWords), from the same

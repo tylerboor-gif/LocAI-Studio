@@ -5,6 +5,8 @@
 //     aria-pressed on both, the label says his next message is an errand, and pressing again takes it back,
 //   · taking the mark (the hybrid brain reading it for his next message) puts both pills back without a press,
 //   · it is a plain button and never presses for him: nothing is armed until he presses.
+// v6.8.8.9 s9 Gate C (C1, rule 19) [Ty, 12-13, 12-18]: the composer's pill is gone (ErrandPill where="composer" renders nothing);
+//   Today's pill is the one pill, and these proofs press it where they pressed the composer's.
 // Made-up state; the page's clock is fixed; nothing depends on today's date. $0, no model, no network.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
@@ -62,7 +64,7 @@ await provesAsync({ ...C, id: 'v6886.s5b.r5_today_shows_the_errand_pill_in_its_w
   assert.equal(LIVE_ACT_ARRANGEMENT, null, '6C K1: none is live; an errand starts from the pill, and the pill stays');
   const m = await mount();
   try {
-    assert.equal(qa(m.host, '[data-tai-errand-pill="today"]').length, 1, 'one pill on Today'); assert.equal(qa(m.host, '[data-tai-errand-pill="composer"]').length, 1, 'one beside the composer');
+    assert.equal(qa(m.host, '[data-tai-errand-pill="today"]').length, 1, 'one pill on Today'); assert.equal(qa(m.host, '[data-tai-errand-pill="composer"]').length, 0, 's9 Gate C (C1): "Start an errand" has left the composer (its placement renders nothing)');
     const t = pill(m.host, 'today')!;
     assert.equal(t.tagName, 'BUTTON'); assert.equal(t.getAttribute('type'), 'button'); assert.ok(t.closest('[data-tai-today-working]'), 'it is in the "TIA is working on" surface'); assert.ok(t.closest('.ui-surface-head .ui-surface-actions'), 'in the header\'s action slot');
     assert.match(text(q(m.host, '[data-tai-today-working] .ui-surface-title')), /TIA is working on/);
@@ -70,9 +72,8 @@ await provesAsync({ ...C, id: 'v6886.s5b.r5_today_shows_the_errand_pill_in_its_w
     assert.match(text(q(m.host, '[data-tai-today-working]')), /Nothing right now\./, 'with nothing open the empty line stays');
     await click(t);
     assert.equal(errandArmed(), true, 'pressing it arms his next message'); assert.equal(pill(m.host, 'today')!.getAttribute('aria-pressed'), 'true'); assert.equal(text(pill(m.host, 'today')), 'Errand · your next message'); assert.match(pill(m.host, 'today')!.getAttribute('title') ?? '', /Press again to take it back/);
-    assert.equal(pill(m.host, 'composer')!.getAttribute('aria-pressed'), 'true', 'the pill beside the composer shows the same mark'); assert.equal(text(pill(m.host, 'composer')), 'Errand · your next message');
     await click(pill(m.host, 'today'));
-    assert.equal(errandArmed(), false, 'pressing again takes it back'); assert.equal(pill(m.host, 'today')!.getAttribute('aria-pressed'), 'false'); assert.equal(pill(m.host, 'composer')!.getAttribute('aria-pressed'), 'false'); assert.equal(text(pill(m.host, 'composer')), 'Start an errand');
+    assert.equal(errandArmed(), false, 'pressing again takes it back'); assert.equal(pill(m.host, 'today')!.getAttribute('aria-pressed'), 'false'); assert.equal(pill(m.host, 'today')!.getAttribute('aria-pressed'), 'false'); assert.equal(text(pill(m.host, 'today')), 'Start an errand');
   } finally { await act(async () => { armErrand(false); }); await m.unmount(); }
 });
 
@@ -80,11 +81,11 @@ await provesAsync({ ...C, id: 'v6886.s5b.r5_the_two_pills_share_one_mark_and_the
   armErrand(false);
   const m = await mount();
   try {
-    await click(pill(m.host, 'composer'));
-    assert.equal(errandArmed(), true); assert.equal(pill(m.host, 'composer')!.getAttribute('aria-pressed'), 'true'); assert.equal(pill(m.host, 'today')!.getAttribute('aria-pressed'), 'true', 'pressing the composer\'s pill sets Today\'s too');
+    await click(pill(m.host, 'today'));
+    assert.equal(errandArmed(), true); assert.equal(pill(m.host, 'today')!.getAttribute('aria-pressed'), 'true'); assert.equal(pill(m.host, 'today')!.getAttribute('aria-pressed'), 'true', 'pressing the composer\'s pill sets Today\'s too');
     // his next message: the hybrid brain takes the mark once; both pills go back without a press
     await act(async () => { assert.equal(takeErrandArmed(), true); await settle(20); });
-    assert.equal(pill(m.host, 'composer')!.getAttribute('aria-pressed'), 'false', 'the mark was taken: not pressed any more'); assert.equal(pill(m.host, 'today')!.getAttribute('aria-pressed'), 'false'); assert.equal(text(pill(m.host, 'today')), 'Start an errand');
+    assert.equal(pill(m.host, 'today')!.getAttribute('aria-pressed'), 'false', 'the mark was taken: not pressed any more'); assert.equal(pill(m.host, 'today')!.getAttribute('aria-pressed'), 'false'); assert.equal(text(pill(m.host, 'today')), 'Start an errand');
     await act(async () => { assert.equal(takeErrandArmed(), false, 'once'); await settle(10); });
     // pressed from outside (the revision, not a press, moves the view)
     await act(async () => { armErrand(true); await settle(20); }); assert.equal(pill(m.host, 'today')!.getAttribute('aria-pressed'), 'true');
@@ -117,18 +118,18 @@ await provesAsync({ ...C, id: 'v6886.s6b.e4_a_typed_message_after_the_pill_reach
   };
   try {
     // pill pressed, then TYPED text: it reaches the errand start; the errand read finds none
-    await click(pill(host, 'composer')); assert.equal(errandArmed(), true); assert.equal(pill(host, 'today')!.getAttribute('aria-pressed'), 'true');
+    await click(pill(host, 'today')); assert.equal(errandArmed(), true); assert.equal(pill(host, 'today')!.getAttribute('aria-pressed'), 'true');
     clock += 1_000; await type(TURN1);
     assert.deepEqual(starts, [TURN1], 'the typed text reached the errand start, as a spoken one would');
     assert.deepEqual(lines, ["I couldn't tell what errand you want from that. What would you like me to do?"], 'her asking line shows');
     assert.ok(routes.every(r => r.answeredBy === 'none'), `answered by none: ${JSON.stringify(routes)}`); assert.deepEqual([seen.lookups, seen.decide, seen.apple, seen.qwen], [0, 0, 0, 0], 'no search runs, no decision, no model reply');
-    assert.equal(errandArmed(), true, 'the mark is back'); assert.equal(pill(host, 'composer')!.getAttribute('aria-pressed'), 'true', 'and both pills show it again'); assert.equal(pill(host, 'today')!.getAttribute('aria-pressed'), 'true');
+    assert.equal(errandArmed(), true, 'the mark is back'); assert.equal(pill(host, 'today')!.getAttribute('aria-pressed'), 'true', 'and both pills show it again'); assert.equal(pill(host, 'today')!.getAttribute('aria-pressed'), 'true');
     // the next typed message is read as the errand
     clock += 30_000; await type(TURN2);
     assert.deepEqual(starts, [TURN1, TURN2], 'the next typed message is passed to the errand start'); assert.equal(lines[1], 'Started the Chicago errand.'); assert.equal(seen.decide, 0); assert.equal(errandArmed(), false, 'the errand started: the mark is gone');
-    assert.equal(pill(host, 'today')!.getAttribute('aria-pressed'), 'false', 'both pills are back to unpressed'); assert.equal(pill(host, 'composer')!.getAttribute('aria-pressed'), 'false');
+    assert.equal(pill(host, 'today')!.getAttribute('aria-pressed'), 'false', 'both pills are back to unpressed'); assert.equal(pill(host, 'today')!.getAttribute('aria-pressed'), 'false');
     // a second miss ends it, and the typed message after that is an ordinary turn
-    answers.push(null, null); await click(pill(host, 'composer')); clock += 1_000; await type(TURN1); await type(TURN1);
+    answers.push(null, null); await click(pill(host, 'today')); clock += 1_000; await type(TURN1); await type(TURN1);
     assert.equal(lines[3], "I still couldn't tell what errand you want, so I've left it. Press Start an errand when you want me to take one on.");
     assert.equal(errandArmed(), false); assert.equal(pill(host, 'today')!.getAttribute('aria-pressed'), 'false', 'a second miss ends the mark in the pills too');
     assert.equal(seen.lookups, 0, 'no search ran at any point');

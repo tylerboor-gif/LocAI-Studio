@@ -69,7 +69,7 @@ try {
       assert.doesNotMatch(text(q(m.host, '[data-tai-today-needs-list]')), /long-term commitment/, 'not in Needs you at all');
       assert.doesNotMatch(text(q(m.host, '[data-tai-today-working]')), /long-term commitment/, 'nor in TIA is working on');
       assert.doesNotMatch(text(q(m.host, '[data-tai-today-day]')), /long-term commitment/, 'not a Closed: line of Your day');
-      assert.match(text(q(m.host, '[data-tai-today-since]')), /2 changes/, 'Since counts the two real loops and not the fact (the view is not empty)');
+      assert.match(text(q(m.host, '[data-tai-today-since]')), /1 change(?!s)/, 'Since counts the real loop made today and not the fact (the view is not empty); s9 Gate C (C4, rule 19): Today shows today, so the loop made five days ago is not news here: ' + text(q(m.host, '[data-tai-today-since]')));
       assert.equal(text(q(m.host, '[data-tai-closed-count="not-owed"]')), '1 not something to do');
       const pill = q(m.host, '[data-tai-today-closed-all]')!;
       assert.ok(pill, 'the closed-this-week pill holds it'); assert.match(text(pill), /Show all 1/);

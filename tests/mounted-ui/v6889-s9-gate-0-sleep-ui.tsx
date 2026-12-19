@@ -31,12 +31,14 @@ proves({ ...C, id: 'v6889.s9.0_6.passLine_names_who_started_it_and_a_resumed_pas
   assert.match(passLine(pass({ startedAt: at(9, 2), by: 'schedule', resumed: [{ at: at(9, 30), by: 'you' }, { at: at(9, 49), by: 'you-heavy' }] })), /^9:49 AM \(resumed from 9:02 AM\) · started by you \(heavier step\) · /, 'the latest of his resumes');
 });
 
+// s9 Gate C (C4, rule 19): the list shows today's passes and folds each earlier day into one line, so "today" is given (a fixed made-up day).
+const TODAY = () => new Date(2026, 10, 27, 12).getTime();
 const mountHistory = async (passes: SleepPass[], refresh = 0) => {
   const asked: string[] = [];
   setSleepTransportForTests(async (url) => { asked.push(String(url)); return new Response(JSON.stringify({ days: 7, watchTurns: 25, passes })); });
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
-  await act(async () => root.render(<SleepHistory refresh={refresh} />)); await settle(80);
-  return { host, asked, again: async (n: number) => { await act(async () => root.render(<SleepHistory refresh={n} />)); await settle(80); }, close: async () => { await act(async () => root.unmount()); host.remove(); setSleepTransportForTests(null); } };
+  await act(async () => root.render(<SleepHistory refresh={refresh} now={TODAY} />)); await settle(80);
+  return { host, asked, again: async (n: number) => { await act(async () => root.render(<SleepHistory refresh={n} now={TODAY} />)); await settle(80); }, close: async () => { await act(async () => root.unmount()); host.remove(); setSleepTransportForTests(null); } };
 };
 await provesAsync({ ...C, id: 'v6889.s9.0_6.every_row_says_who_started_it_a_resumed_pass_is_in_the_group_of_the_day_he_started_it_and_each_teacher_is_shown', sourceRef: 'SleepHistory.tsx PassRow, history grouping by lastAt' }, async () => {
   const day = (d: number, h: number, m = 0) => new Date(2026, 10, d, h, m).getTime();
@@ -51,6 +53,8 @@ await provesAsync({ ...C, id: 'v6889.s9.0_6.every_row_says_who_started_it_a_resu
     const days = [...m.host.querySelectorAll('[data-sleep-day]')];
     assert.deepEqual(days.map(d => d.getAttribute('data-sleep-day')!.replace(/,.*/, '')), ['Friday', 'Wednesday'], 'the resumed pass is in Friday\'s group (the day he started it), not Thursday\'s where it was opened: ' + days.map(d => d.getAttribute('data-sleep-day')).join(' | '));
     assert.deepEqual([...days[0]!.querySelectorAll('[data-sleep-pass]')].map(n => n.getAttribute('data-sleep-pass')), ['p-hand', 'p-night']);
+    // C4: Wednesday is an earlier day, folded into one line; it opens in place
+    await act(async () => { m.host.querySelector<HTMLButtonElement>('[data-sleep-day-line] .ui-disclosure-button')!.click(); }); await settle();
     const title = (id: string) => m.host.querySelector(`[data-sleep-pass="${id}"] .ui-disclosure-title`)!.textContent!;
     assert.match(title('p-hand'), /^9:49 AM \(resumed from 11:30 PM\) · started by you · /, title('p-hand')); assert.match(title('p-night'), /^2:10 AM · started on its own · /); assert.match(title('p-old'), /^3:00 AM · started before this was recorded · /);
     await act(async () => { m.host.querySelector<HTMLButtonElement>('[data-sleep-pass="p-hand"] .ui-disclosure-button')!.click(); }); await settle();
@@ -72,7 +76,7 @@ await provesAsync({ ...C, id: 'v6889.s9.0_6.run_sleep_now_makes_the_list_read_ag
   });
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
   try {
-    await act(async () => root.render(<SleepHealth />)); await settle(100);
+    await act(async () => root.render(<SleepHealth now={() => at(12)} />)); await settle(100);
     assert.deepEqual([...host.querySelectorAll('[data-sleep-pass]')].map(n => n.getAttribute('data-sleep-pass')), ['p-night'], 'before: the night\'s pass only');
     const before = urls.filter(u => u.includes('history')).length;
     await act(async () => { host.querySelector<HTMLButtonElement>('[data-sleep-run-now]')!.click(); }); await settle(120);
