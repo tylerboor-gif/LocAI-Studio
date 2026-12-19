@@ -103,6 +103,8 @@ export interface TaiConversationProps {
   renderDocumentCard?: (doc: NonNullable<TaiTurnRoute['document']>, responseId: string) => ReactNode;
   /** v6.8.6.2 Gate E — the host's verification chip for the owner turn this reply answers (inside the turn's own row). */
   renderTurnChip?: (userTurnId: string) => ReactNode;
+  /** v6.8.8.9 s8 (T5): the star on one of her replies (the host supplies it; this view holds no teacher code). */
+  renderStar?: (session: TaiSessionV1, turnId: string) => ReactNode;
   behaviorEditor?: ReactNode;
   /** v6.8.5.2 — curated model cards (replaces the session dropdown) and the host's settings panel for one mode. */
   cards?: TaiModelCardView[];
@@ -499,6 +501,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
     <SourcePills sources={turn.route?.webLookup?.sources} turnId={turn.responseId} />
     {/* v6.8.8.9 s7 (N4): her sentence said what LocAI did; LocAI's exact receipt stays under it, shown, never spoken. */}
     {turn.route?.macCommand?.said === 'hers' && turn.route.macCommand.steps?.length ? <p className="tai-fine" data-tai-mac-receipt>{turn.route.macCommand.steps.map(x => x.line).join(' ')}</p> : null}
+    {p.renderStar?.(s, id)}
     {asked && p.renderTurnChip?.(asked.id)}
     {/* v6.8.6.3 Gate A (§3.2b): TIA's chosen voice is still loading for this reply, or this reply stayed text-only. */}
     {turn.responseId === lastReplyId && s.voice.warming && <span className="tai-chip tai-voice-warming" data-state="checking" data-tai-voice-warming role="status">TIA’s voice is warming up</span>}

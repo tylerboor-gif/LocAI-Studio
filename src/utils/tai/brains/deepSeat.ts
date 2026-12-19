@@ -290,6 +290,8 @@ export interface DeepSeatDeps {
   /** v6.8.8.8 s8 (Gate M): after a paid answer, keep what the private cloud would have been asked for that turn beside it
    *  (teacher/teacher.ts keepTeacherAsk; the host wires it). Absent: nothing is kept. */
   teacher?: (i: import('../teacher/teacher').TeacherInput) => Promise<unknown>;
+  /** v6.8.8.9 s8 (Gate T, T3): keep one example for a student (teacher/teacher.ts keepExample). */
+  example?: (i: import('../teacher/teacher').ExampleInput) => Promise<unknown>;
 }
 export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastBrain: DeepAnswerer | null; readonly qwenPrepared: boolean; /** s7 (N6) */ localPhraser(text: string, context: TaiResponderContext): DonePhraser | null } {
   const setting = d.setting ?? loadDeepBrain, preference = d.preference ?? (() => 'automatic' as LocalBrainPreference), fallback = d.fallback ?? loadDeepFallback;
@@ -364,6 +366,10 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
      paid brain, so their requests are what they were). */
   const toolsOffer = (context: TaiResponderContext, brain: DeepSeatBrain, calls: DeepToolCall[]) => { const w = toolWordingNow(brain);
     return { turnTools: { tools: wordedTools((d.toolList ?? defaultTools)(context, brain), w), rule: toolRuleFor(w), onCall: (c: DeepToolCall) => { calls.push(c); } } }; };
+  /** v6.8.8.9 s8 (Gate T, T1): the local student for this turn: his Deep brain is a model on this Mac (its own responder, its
+   *  tools in her wording when they are on); null otherwise. */
+  const localStudent = (context: TaiResponderContext) => { if (setting() !== 'qwen') return null; const on = deepToolsOn('local'), o = toolsOffer(context, 'local', []);
+    return { seat: d.qwen, tools: on ? o.turnTools.tools : null, rule: o.turnTools.rule }; };
   async function runWhatItCalled(seat: TaiResponder, text: string, out: string, calls: DeepToolCall[], context: TaiResponderContext, onText: ((t: string) => void) | undefined, signal: AbortSignal, /** v6.8.8.9 s3 (A3): the local seat */ keepTools = false): Promise<string> {
     try { return await (d.runTool ?? runDeepTool)({ text, words: out, calls, context: { ...context, hold: undefined, onText }, seat, ...(d.toolDeps ? { deps: d.toolDeps } : {}), ...(keepTools ? { keepTools: true } : {}) }); }
     catch (e) {
@@ -443,8 +449,9 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
       const out = await d.paid!.respond(text, { ...context, hold: undefined, onText: actHeld ? () => {} : onText, ...(withTools ? toolsOffer(context, 'paid', calls) : {}) });
       lastBrain = 'paid'; lastDeep = 'paid'; paidNoteSaid = null;
       // Gate M: in the background, never awaited (a failure keeps nothing).
+      // v6.8.8.9 s8 (T1): with his Deep brain on a model on this Mac, the local seat's request for the turn is kept too.
       if (d.teacher) void d.teacher({ text, context, model: name, answer: out, calls: [...calls], pcc: d.pcc, toolRule: TURN_TOOLS_RULE,
-        pccTools: (d.tools ?? (() => deepToolsOn('pcc')))() ? (d.toolList ?? defaultTools)(context, 'pcc') : null }).catch(() => undefined);
+        pccTools: (d.tools ?? (() => deepToolsOn('pcc')))() ? (d.toolList ?? defaultTools)(context, 'pcc') : null, local: localStudent(context) }).catch(() => undefined);
       if (actHeld) return lead + await actOrSay(d.paid!, 'paid', text, out, calls, context, onText, signal);
       if (!calls.length) return lead + out;
       if (change && !lead) lead = say(context, change);
@@ -723,6 +730,9 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
           return whenPccCannot(text, context, limited ? 'limited' : windowClosed ? 'window-closed' : 'pcc-error', limited, { deepError: String((e as Error)?.message ?? e).slice(0, 160) }, proHandedOff);
         }
         if (handedOff) endWork(PCC_HANDOFF_WORK_ID);
+        /* v6.8.8.9 s8 (T3): his Deep brain is a model on this Mac and the private cloud answered this turn: its answer is a free
+           reference for the local student (in the background; never on a turn with a Mac command). */
+        { const ls = localStudent(context); if (ls && d.example && pick.why !== 'image') void d.example({ text, context, model: 'private cloud', reference: { text: out, tool: calls[0]?.name ?? null }, student: 'local', by: 'pcc', seat: ls }).catch(() => undefined); }
         if (actHeld) return proLead + await actOrSay(d.pcc, 'pcc', text, out, calls, context, onText, signal);
         if (!calls.length) return proLead + lead + out;
         lead = proLead + lead;

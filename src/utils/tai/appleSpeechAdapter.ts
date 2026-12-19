@@ -8,6 +8,7 @@
  * by default) — never from Laya and never from a paid service unless the owner explicitly selects one.
  * A failure here never falls back to Grok.
  */
+import { noteTurnHeard, noteWordsConfidence } from './heard';   // v6.8.8.9 s8 (Gate A)
 import { beginTurnTimings, markTurn, noteTurnAck, noteTurnAckFact, noteTurnAckState, noteTurnCutOff, noteTurnFinish, noteTurnWait, noteUnheardCause, noteVoiceStart, noteVoiceRoute, timedWait } from './telemetry/turnTimings';
 import { noteNativeHop, startLagMeter, widenResourceTimings } from './telemetry/pageLoad';
 import { taiJobs } from './jobs/client';
@@ -1036,6 +1037,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
     const closedOn = t.closedOn === 'provisional' || t.closedOn === 'final' || t.closedOn === 'settled' ? t.closedOn : undefined;
     const audio = Array.isArray(e.audioMs) && e.audioMs.length === 2 && e.audioMs.every(x => typeof x === 'number') ? e.audioMs as [number, number] : undefined;
+    if (!provisional) noteTurnHeard(id, audio ? audio[1] - audio[0] : null);   // v6.8.8.9 s8 (A4): its words' least confidence and how long he spoke
     const timing: TaiVoiceTiming | undefined = closedOn ? { closedOn, partialTurnDelayMs: num(t.partialTurnDelayMs), finalTurnDelayMs: num(t.finalTurnDelayMs), appliedRevision: num(t.appliedRevision), pending: t.pending === true,
       ...(typeof e.settledBy === 'string' && SETTLED_BY.has(e.settledBy) ? { settledBy: e.settledBy as TaiVoiceTiming['settledBy'] } : {}), ...(audio ? { audioMs: audio } : {}),
       ...(keptAfterHerPlayback(e.afterHerPlayback) ? { afterHerPlayback: keptAfterHerPlayback(e.afterHerPlayback)! } : {}) } : undefined;
@@ -1560,6 +1562,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
           noteVoiceStart(segment.reply.turnId, { queueWaitMs: n(e.queueWaitMs), synthFirstAudioMs: n(e.audioReadyMs), ...(typeof e.qwenWriting === 'boolean' ? { qwenWritingAtSynth: e.qwenWriting } : {}), ...(e.prefetched === true ? { prefetched: true } : {}) }); }
         break;
       }
+      case 'wordsConfidence': if (typeof e.confidence === 'number') noteWordsConfidence(e.confidence); break;   // v6.8.8.9 s8 (A4)
       case 'ackReady': if (typeof e.text === 'string') ackBank.markReady(typeof e.voiceId === 'string' ? e.voiceId : null, e.text); break;   // v6.8.7.4 D1.2
       case 'tuningApplied': if (e.values && typeof e.values === 'object') noteTuned(e.values as Record<string, unknown>); break;   // v6.8.7.4 D1.3: Ty's delays
       case 'final': onFinal(e, at); break;

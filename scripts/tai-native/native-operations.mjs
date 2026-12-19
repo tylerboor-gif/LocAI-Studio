@@ -35,7 +35,7 @@ export const NATIVE_OPERATIONS = Object.freeze({
   apps: Object.freeze(['open', 'find', 'openURL', 'browsers']),
   media: Object.freeze(['control', 'play', 'library', /** v6.8.8.9 s6 (M1b): the player now, read only */ 'state']),
   // LocAI Voice (Voice/VoiceModule.swift)
-  voice: Object.freeze(['hello', 'voices', 'inputs', 'start', 'stop', 'speak', 'playAudio', 'replyEnd', 'turnBoundary', 'interrupt', 'bargeIn', 'bargeInStats', 'voiceLog', 'turnTrial', 'smartTurn', 'turnScore', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'scribeStart', 'scribeStop', 'scribeCancel', 'scribeStatus']),
+  voice: Object.freeze(['hello', 'voices', 'inputs', 'start', 'stop', 'speak', 'playAudio', 'replyEnd', 'turnBoundary', 'interrupt', 'bargeIn', 'bargeInStats', 'voiceLog', 'turnTrial', 'smartTurn', 'turnScore', /** v6.8.8.9 s8 (A3) */ 'turnClips', 'turnClip', 'turnClipDrop', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'scribeStart', 'scribeStop', 'scribeCancel', 'scribeStatus']),
   // LocAI Browser (Browser/BrowserModule.swift)
   browser: Object.freeze(['status', 'open', 'navigate', 'back', 'observe', 'stale', 'highlight', 'extract', 'results', 'act', 'snapshot', 'show', 'close', 'fetchPages']),
 });

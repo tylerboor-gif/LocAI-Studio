@@ -1,0 +1,65 @@
+// ── heard.ts (v6.8.8.9 session 8, Gate A) — the local model hears him when the words look unsure ──
+// [Ty, 12-18: Gemma's audio comes into v6.8.8.9; only when the words look unsure. The transcriber stays the ears that run the
+// conversation; nothing of echo, barge-in or turn-ending changes.]
+// A4: a turn's clip is sent only on a turn the local model with `audio: true` answers, with his switch on, never in a replay,
+//     and only when the transcriber was unsure: its own least confidence for the turn's final words (LocAI Voice's
+//     `wordsConfidence`, read only when build.mjs proved the SDK's spelling) under HEARD_UNSURE_BELOW. No list of words.
+//     When the SDK gives no confidence, nothing is sent (why `no-confidence`): another sign is chosen only from his exports.
+// A5: what she is told (HEARD_CLIP_LINE). A6: the clip sits in the turn's own message, after her stable start.
+// A7: the switch, off by default, per local model.
+import { seatedLocalModel, type LocalModelProfile } from './localModels';
+
+/** A4: under this least confidence the words look unsure. Provisional until his `hear-me` numbers set it (GATE_S8.md). */
+export const HEARD_UNSURE_BELOW = 0.5;
+/** A5: what she is told on a turn that carries his recording (a slot of the turn's note; never his words). */
+export const HEARD_CLIP_LINE = 'The recording of him saying this is attached. His words above are how the transcriber heard them: where the recording and the words differ, trust the recording. Do not remark on how he sounds unless he asks.';
+
+/* A7: his switch, per local model, off by default. */
+const keyOf = (k: string) => `locai:tai:local-listens:${k}:v1`;
+const store = (): Storage | null => { try { return globalThis.localStorage ?? null; } catch { return null; } };
+const listeners = new Set<(on: boolean) => void>();
+export const listensLabel = (p: Pick<LocalModelProfile, 'label'> = seatedLocalModel()) => `${p.label} listens when the words look unsure`;
+export const listensLine = 'When the transcriber is unsure of your words, she is given the recording of that turn as well. It stays on this Mac and is dropped when her reply ends.';
+export function localListensOn(key: string = seatedLocalModel().key): boolean { try { return store()?.getItem(keyOf(key)) === 'on'; } catch { return false; } }
+export function setLocalListens(on: boolean, key: string = seatedLocalModel().key): void {
+  try { if (on) store()?.setItem(keyOf(key), 'on'); else store()?.removeItem(keyOf(key)); } catch { /* refused: stays off */ }
+  for (const l of [...listeners]) { try { l(on); } catch { /* a reader never breaks it */ } }
+  void pushListens(on);
+}
+export const onLocalListens = (l: (on: boolean) => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+/** Whether the seated profile can hear a clip (scripts/local-models.json `audio`). */
+export const seatHears = (p: LocalModelProfile = seatedLocalModel()): boolean => (p as { audio?: boolean }).audio === true;
+
+/* The launcher keeps the 30 s ring only while the switch is on (LocAI Voice `turnClips`), and drops a turn's clip at its reply's end. */
+type Post = (path: string, body: unknown) => Promise<unknown>;
+let post: Post = (path, body) => fetch(`/launcher${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-LocAI-Client': 'locai-app' }, body: JSON.stringify(body) });
+export const setHeardPostForTests = (p: Post | null) => { post = p ?? ((path, body) => fetch(`/launcher${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-LocAI-Client': 'locai-app' }, body: JSON.stringify(body) })); };
+export const pushListens = (on: boolean = localListensOn() && seatHears()) => post('/tai/speech/turn-clips', { enabled: on }).catch(() => undefined);
+export const dropClip = () => post('/tai/speech/turn-clips', { drop: true }).catch(() => undefined);
+
+/* A4: the transcriber's least confidence for each of his turns, and how long he spoke (for the clip's length). */
+const confidence = new Map<string, number>(), spans = new Map<string, number>();
+let open: number | null = null;
+/** LocAI Voice said how sure it was of a final result's words (the turn they belong to is the next one closed). */
+export function noteWordsConfidence(c: number): void { if (Number.isFinite(c)) open = open == null ? c : Math.min(open, c); }
+/** His turn closed: its words' least confidence (if any was said) and how long he spoke. */
+export function noteTurnHeard(turnId: string, spokeMs: number | null): void {
+  if (open != null) confidence.set(turnId, open); open = null;
+  if (spokeMs != null && Number.isFinite(spokeMs)) spans.set(turnId, Math.max(0, Math.round(spokeMs)));
+  while (confidence.size > 50) confidence.delete(confidence.keys().next().value!);
+  while (spans.size > 50) spans.delete(spans.keys().next().value!);
+}
+export function resetHeardForTests(): void { confidence.clear(); spans.clear(); open = null; }
+
+export type HeardWhy = 'unsure' | 'sure' | 'no-confidence' | 'switch-off' | 'no-audio' | 'not-local' | 'replay' | 'typed';
+/** A4: whether this turn's clip is sent, and why. Pure over its inputs and the turn's notes. */
+export function heardDecision(o: { turnId: string | undefined; local: boolean; hears: boolean; on: boolean; replay: boolean; spoken: boolean }): { sent: boolean; why: HeardWhy; ms?: number; confidence?: number } {
+  if (!o.local) return { sent: false, why: 'not-local' };
+  if (!o.hears) return { sent: false, why: 'no-audio' };
+  if (!o.on) return { sent: false, why: 'switch-off' };
+  if (o.replay) return { sent: false, why: 'replay' };
+  if (!o.spoken || !o.turnId) return { sent: false, why: 'typed' };
+  const c = confidence.get(o.turnId);
+  if (c == null) return { sent: false, why: 'no-confidence' };
+  return c < HEARD_UNSURE_BELOW ? { sent: true, why: 'unsure', confidence: c, ...(spans.has(o.turnId) ? { ms: spans.get(o.turnId)! } : {}) } : { sent: false, why: 'sure', confidence: c };
+}

@@ -140,6 +140,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
   const streams = new Set();
   const cancelledRequests = new Set();
   let activeRequest = null;
+  let clipSource = null;   // v6.8.8.9 s8 (A3): (turnId, ms) => { format, data, ms } | null, set by the launcher's services
   /* v6.8.6.3 Gate A: restarts the launcher made by itself, and the one it has scheduled. */
   const restarts = [];
   let restartTimer = null, restartPending = null;
@@ -492,6 +493,13 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       }
       image = taken.image;
     }
+    /* v6.8.8.9 s8 (A3, A4): a turn's clip is named by reference (`audio: { turnId, ms }`), never sent by the page: the launcher
+       asks LocAI Voice for it (clipSource) and puts it in the worker's request; with none kept the turn goes on without it. */
+    let clipNote = null;
+    if (body.audio && typeof body.audio === 'object' && typeof body.audio.turnId === 'string') {
+      const c = clipSource ? await clipSource(body.audio.turnId, body.audio.ms).catch(() => null) : null;
+      if (c) { body.audio = { format: 'wav', data: c.data }; clipNote = { clipMs: c.ms }; } else { delete body.audio; clipNote = { clipMs: 0, missing: true }; }
+    }
     const requestId = body.requestId;
     activeRequest = requestId;
     const ctl = new AbortController(); streams.add(ctl);
@@ -524,7 +532,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       }
       payload = null;
       if (!r.ok || !r.body) { json(r.status, await r.json().catch(() => ({ error: 'Local worker refused the request.' }))); return true; }
-      res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' }); res.flushHeaders?.();
+      res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no', ...(clipNote ? { 'X-LocAI-Clip-Ms': String(clipNote.clipMs) } : {}) }); res.flushHeaders?.();   // s8 (A4): how long the clip she heard was (0: none kept)
       const reader = r.body.getReader();
       // v6.8.8.9 s2 (F2): the finished reply's token counts go to the use log (numbers only; a probe's ask marked as one).
       const dec = new TextDecoder(); let lines = '';
@@ -580,7 +588,29 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     if (key !== profileKey) { await stop('switch-model'); select(key); }
     return launch();
   }
-  return { handle, status, launch, stop, cancel, useProfile, /** 0.4: the installed profiles */ installed: () => installedProfiles().filter(p => p.pythonExists && p.modelExists).map(p => ({ key: p.key, label: p.label })),
+  /* v6.8.8.9 s8 (Gate T, T1): one request answered whole, for the night's teacher (sleep.mjs localAsk): her turn tools
+     offered and none run (the first one called is only noted), temperature 0, never while another request runs. Null when
+     the worker is not ready or busy, or the request failed. Nothing leaves this Mac. */
+  async function askOnce({ messages, tools = null, signal, maxTokens = 400 } = {}) {
+    if (!child || !port || activeRequest || !Array.isArray(messages) || !messages.length) return null;
+    const requestId = `sleep-${Date.now().toString(36)}`;
+    activeRequest = requestId;
+    try {
+      const r = await workerCall('/generate', { requestId, messages, maxTokens, temperature: 0, ...(Array.isArray(tools) && tools.length ? { tools } : {}) }, signal ?? AbortSignal.timeout(120_000));
+      if (!r.ok || !r.body) return null;
+      let text = '', tool = null, failed = false;
+      for (const line of (await r.text()).split('\n')) {
+        if (!line.trim()) continue;
+        let e; try { e = JSON.parse(line); } catch { continue; }
+        if (e?.type === 'text' && typeof e.text === 'string') text += e.text;
+        else if (e?.type === 'tool' && typeof e.name === 'string' && !tool) tool = e.name.slice(0, 40);
+        else if (e?.type === 'error') failed = true;
+      }
+      return failed ? null : { text, tool };
+    } catch { return null; }
+    finally { if (activeRequest === requestId) activeRequest = null; }
+  }
+  return { handle, status, launch, stop, cancel, useProfile, askOnce, /** s8 (A3) */ setClipSource: (f) => { clipSource = typeof f === 'function' ? f : null; }, /** s8 (T1) */ loadedNow: () => !!child && !!port, profileNow: () => ({ key: profileKey, label: profile?.label ?? profileKey }), /** 0.4: the installed profiles */ installed: () => installedProfiles().filter(p => p.pythonExists && p.modelExists).map(p => ({ key: p.key, label: p.label })),
     /** v6.8.8.9 s5 (0.1b): the launcher's memory reading and what it may free */ useRoom: (r) => { room = { ...room, ...r }; }, /** v6.8.8.9 s2 (F2) */ setUseSink: (f) => { useSink = typeof f === 'function' ? f : null; }, /** v6.8.6.3 Gate S round 3: a chat generation is in flight (TTS receipts note it). */ busy: () => activeRequest != null, restarts: () => restarts.slice(), vision: { holdImage, discard: (reason = 'discarded') => discardImage(reason), ready: visionReady, /** v6.8.8.2 B6: the private cloud takes a confirmed picture from the same single-use slot */ take: takeImage }, shutdown() {
     cancelRestart();
     clearTimeout(readinessTimer);

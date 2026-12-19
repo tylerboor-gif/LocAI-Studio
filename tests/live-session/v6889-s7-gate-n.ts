@@ -120,7 +120,7 @@ async function hybridRun(o: { localSeat: boolean }) {
   const brain = createHybridBrain({ qwen: qwen as never, apple: apple as never, route: createTypedRouter({ decide: (async () => ({ values: BASE, ms: 1 })) as Decide, facts: (async () => ({ values: { request: 'none' }, ms: 1 })) as Facts,
       command: { commandRead: () => 'simple', ask: () => yesOrNo, askTools: () => reader, kinds: () => READ_KINDS, appFound: () => true, shortcutNames: () => [] }, rules: async () => ({ rules: [] }) as never, record: () => {} }), hub: null,
     localBrain: (() => ({ preference: 'automatic', windowBasis: 'runtime-reported' })) as never, qwenHeadStart: () => false, assists: false, decisionHoldMs: 0, lateDecisionCapMs: 0,
-    macCommand: (async (_cmds: readonly MacCommand[], c: TaiResponderContext) => { const s = await c.phraseDone!.phrase('Open TextEdit.', new AbortController().signal); phrases.push(s); c.onText?.(s); return { said: s, tried: null }; }) as never } as never);
+    macCommand: (async (_cmds: readonly MacCommand[], c: TaiResponderContext) => { const r = await c.phraseDone!.phrase('Open TextEdit.', new AbortController().signal), s = typeof r === 'string' ? r : r.text; phrases.push(s);   /* v6.8.8.9 s8 (0.2, rule 19): a phraser may return { text, why, shared } */ c.onText?.(s); return { said: s, tried: null }; }) as never } as never);
   await (brain as unknown as { prepare(s: AbortSignal): Promise<void> }).prepare(new AbortController().signal);
   const t = turn(), out = await (brain as unknown as TaiResponder).respond('Open TextEdit.', t.base);
   return { out, appleSi, qwenSi, deepAsked, phrases };

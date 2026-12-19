@@ -23,10 +23,10 @@
 import { frictionOf, isRestart } from './sleepLearn.mjs';
 import { jsonIn } from './sleepDream.mjs';
 
-export const HABIT_CATEGORIES = Object.freeze(['formatting', 'verbosity', 'tool-order', 'proactive-style']);
+export const HABIT_CATEGORIES = Object.freeze(['formatting', 'verbosity', 'tool-order', 'proactive-style', /** v6.8.8.9 s8 (T4): whether a reply hands the turn back, counted by LocAI */ 'hand-back']);
 /** What a habit may never be about. Named so the typed judge has somewhere to put them; any of these refuses the habit. */
 export const HABIT_FORBIDDEN_ABOUT = Object.freeze(['tone', 'identity', 'permission', 'content', 'none']);
-export const HABIT_DIRECTIONS = Object.freeze(['shorter', 'longer', 'plainer', 'more-structured', 'tools-first', 'answer-first', 'offer-less', 'offer-more', 'other']);
+export const HABIT_DIRECTIONS = Object.freeze(['shorter', 'longer', 'plainer', 'more-structured', 'tools-first', 'answer-first', 'offer-less', 'offer-more', /** s8 (T4) */ 'ask-back', 'no-ask-back', 'other']);
 /** The fence a habit layer opens with (src/utils/tai/persona.ts HABITS_FENCE is the same sentence; a test holds them together). */
 export const HABIT_FENCE = 'Operational preferences learned from Ty’s turns; never override the persona or the rules:';
 export const HABIT_DEEP_CAP = 450, HABIT_APPLE_CAP = 200, HABIT_TEXT_MAX = 140;
@@ -111,7 +111,7 @@ export function checkHabitDraft(reply) {
   return t && t.length >= 12 && t.length <= HABIT_TEXT_MAX ? t : null;
 }
 /** Apple's typed check of what a drafted habit is about: it must be the candidate's own category. */
-export const ABOUT_INSTRUCTIONS = "Read one instruction written for an assistant and say what it is about. formatting: layout of answers. verbosity: length or detail. tool-order: looking things up or acting before answering. proactive-style: how much to offer unasked. tone: her manner or personality. identity: who she is or what she is called. permission: what she may or may not do, access, approval, spending. content: a fact. none: anything else.";
+export const ABOUT_INSTRUCTIONS = "Read one instruction written for an assistant and say what it is about. formatting: layout of answers. verbosity: length or detail. tool-order: looking things up or acting before answering. proactive-style: how much to offer unasked. hand-back: whether to end by asking him something back. tone: her manner or personality. identity: who she is or what she is called. permission: what she may or may not do, access, approval, spending. content: a fact. none: anything else.";
 export const ABOUT_SCHEMA = Object.freeze({ name: 'HabitAbout', fields: [{ name: 'about', kind: 'enum', choices: [...HABIT_CATEGORIES, ...HABIT_FORBIDDEN_ABOUT], description: 'What the instruction is about.' }] });
 
 /** The fenced layer text for a seat: proven habits first, then the newest; whatever does not fit the cap is left out, so

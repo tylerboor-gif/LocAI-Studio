@@ -389,6 +389,16 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       chat: ({ messages, signal, tools, onTool }) => pcc.chat({ messages, signal, purpose: 'sleep', maxTokens: 700, temperature: 0, ...(Array.isArray(tools) && tools.length ? { tools } : {}), ...(onTool ? { onTool } : {}) }),
       // v6.8.8.7 s2 (A4): what sleep may spend now, from the launcher's account (the limit, the budget, the reserve).
       plan: (planned) => pcc.plan({ purpose: 'sleep', planned, upTo: true }) },
+    /* v6.8.8.9 s8 (Gate T, T1): the model on this Mac for the local student: loaded for the pass when it was not (and stopped
+       after), asked one request at a time, never while a conversation is live (sleep's own gate, and localAsk checks). */
+    local: native.mode === 'fixture' || !qwen?.askOnce ? null : {
+      key: () => qwen.profileNow?.().key ?? null, label: () => qwen.profileNow?.().label ?? null,
+      loaded: () => qwen.loadedNow?.() === true,
+      load: async () => { const r = await qwen.launch(); if (!r || r.code >= 400) throw new Error('local-not-loaded');
+        for (let i = 0; i < 240; i++) { const st = await qwen.status(); if (st?.state === 'ready') return; if (st?.state === 'failed') throw new Error('local-failed'); await new Promise(x => setTimeout(x, 500)); }
+        throw new Error('local-load-timeout'); },
+      unload: () => qwen.stop('sleep-done'),
+      ask: (o) => qwen.askOnce(o) },
     /* v6.8.8.8 s10 (A6): an option of the sleep service itself. From session 8 to 9A it sat inside `practice`'s object (beside
        sitePlaybooks), so createSleepService never received it: read-score was never planned and `wired` was false on his Mac.
        v6.8.8.8 s8 (Gate R2): his sentences read again on this Mac by the app's own command read (the probe's bundle of
@@ -532,6 +542,16 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (!askId) return;
     void smartTurn.scoreAsk(ev).then((r) => native.supervisor.invoke('voice', 'voice', 'turnScore', { askId, ...r }, { deadlineMs: 1000, launch: false, record: false })).catch(() => undefined);
   };
+  /* v6.8.8.9 s8 (A3, A7): his switch "listens when the words look unsure" (the page sends it; off by default): LocAI Voice keeps
+     the last 30 s of his input in memory only while it is on. The clip of one turn goes to the local model's request only
+     (qwen.setClipSource below): never to the page, the private cloud, a paid brain or a realtime brain. */
+  let turnClipsOn = false;
+  const pushTurnClips = async () => { if (voiceReady()) await native.supervisor.invoke('voice', 'voice', 'turnClips', { enabled: turnClipsOn }, { deadlineMs: 2000, launch: false, record: false }).catch(() => null); };
+  qwen?.setClipSource?.(async (turnId, ms) => {
+    if (!turnClipsOn || !voiceReady()) return null;
+    const r = await native.supervisor.invoke('voice', 'voice', 'turnClip', { turnId: String(turnId).slice(0, 80), ms: Math.max(0, Math.min(30000, Math.round(Number(ms) || 30000))) }, { deadlineMs: 3000, launch: false, record: false }).catch(() => null);
+    const v = r?.result ?? r; return v && v.format === 'wav' && typeof v.data === 'string' ? { format: 'wav', data: v.data, ms: Number(v.ms) || 0 } : null;
+  });
   const pushSmartTurn = async () => { if (voiceReady()) await native.supervisor.invoke('voice', 'voice', 'smartTurn', smartTurn.forVoice(), { deadlineMs: 2000, launch: false, record: false }).catch(() => null); };
   native.supervisor.onEvent((e) => {
     if (e.app !== 'voice' || e.module !== 'voice') return;
@@ -1090,6 +1110,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       if (verb === 'start' && !ambientStart) await pushTuning();   // TAI Tuning: the owner's active values, also after LocAI Voice restarted
       // Gate C1: Ty's Smart Turn switch, at each capture start. The model loads in the background the first time (the start
       // never waits on it); LocAI Voice is told again once it is ready, and closes as before until then.
+      if (verb === 'start' && !ambientStart) await pushTurnClips();   // s8 (A3): his switch, at each capture start
       if (verb === 'start' && !ambientStart) { await pushSmartTurn(); if (smartTurn.state().enabled && !smartTurn.state().available) void smartTurn.ensure().then(pushSmartTurn, () => undefined); }
       if (ambientStart) {
         const a = native.consent.authorize('voice', 'start', fields, null);
@@ -1391,6 +1412,12 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (error) { json(400, { error: 'Bad or oversized request.' }); return true; }
     if (url.pathname === '/tai/speech/command') { const r = await command(body); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/speech/tuning') { const r = await changeTuning(body); json(r.code, r.body); return true; }
+    // v6.8.8.9 s8 (A7): his switch "listens when the words look unsure"; `drop`: the turn's reply ended, its clip goes.
+    if (url.pathname === '/tai/speech/turn-clips') {
+      if (body?.drop === true) { if (voiceReady()) await native.supervisor.invoke('voice', 'voice', 'turnClipDrop', {}, { deadlineMs: 2000, launch: false, record: false }).catch(() => null); json(200, { ok: true, enabled: turnClipsOn }); return true; }
+      if (typeof body?.enabled !== 'boolean') { json(422, { error: 'enabled must be true or false.' }); return true; }
+      turnClipsOn = body.enabled; await pushTurnClips(); json(200, { ok: true, enabled: turnClipsOn }); return true;
+    }
     // Gate C1: Ty's Smart Turn switch. Applies at once (LocAI Voice is told now; the model loads in the background).
     if (url.pathname === '/tai/speech/smart-turn') {
       if (typeof body?.enabled !== 'boolean') { json(422, { error: 'enabled must be true or false.' }); return true; }

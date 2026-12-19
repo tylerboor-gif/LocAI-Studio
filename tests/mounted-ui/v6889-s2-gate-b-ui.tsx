@@ -64,10 +64,10 @@ await provesAsync({ ...C, id: 'v6889.s2.b5.the_local_seats_replay_row_shows_the_
     for (const id of W_PILLS) {
       await click(q(row, `[data-segment="${id}"]`));
       assert.equal(q(row, '[data-sk-replay-arrangement]')!.getAttribute('data-sk-replay-arrangement'), id, 'the chosen pill');
-      const line = q(row, '[data-sk-replay-this-run]')!.textContent!; assert.ok(line.endsWith(`${labels(row)[pills(row).indexOf(id)]} · silent · 0 private-cloud calls`), line);
+      const line = q(row, '[data-sk-replay-this-run]')!.textContent!; assert.ok(line.includes(`${labels(row)[pills(row).indexOf(id)]} · tools `) && line.endsWith(' · silent · 0 private-cloud calls'), line);
       assert.equal(line, replayRunLine(id as never, replaySeat()));
     }
-    await click(q(row, '[data-segment="deep-first-short"]')); assert.match(q(row, '[data-sk-replay-this-run]')!.textContent!, /Deep brain first, short list · silent · 0 private-cloud calls$/, 'today\'s wording\'s own line has no W');
+    await click(q(row, '[data-segment="deep-first-short"]')); assert.match(q(row, '[data-sk-replay-this-run]')!.textContent!, /Deep brain first, short list · tools (on|off) · silent · 0 private-cloud calls$/, 'today\'s wording\'s own line has no W');
     assert.deepEqual(pccRequests.filter(u => u.includes('/pcc/') && !u.endsWith('/plan') && !u.endsWith('/status')), [], 'no private-cloud call from the row');
   } finally { await m.unmount(); clean(); }
 });

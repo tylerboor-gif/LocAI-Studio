@@ -2,13 +2,13 @@
 //
 // Ty, 12-18: Gemma's audio input comes into v6.8.8.9; this measures it, and a conversation does not use it yet. Run with
 // `--only gemma-audio --model gemma4-e4b` (stage replay-1). The recordings are made on his Mac at run time with macOS's own
-// `say` and `afconvert`, from made-up sentences and twenty made-up names, kept in the probe's own temp folder and removed at
-// its end. No private-cloud call, $0. Numbers only on the receipt:
+// `say` and `afconvert`, from made-up sentences, kept in the probe's own temp folder and removed at
+// its end. No private-cloud call, $0. Numbers only on the receipt (v6.8.8.9 session 8, A1: a fair measure):
 //   - seconds to her first word with a 5, 15 and 30 s clip, against the same words as text;
 //   - MLX peak memory with a clip;
 //   - cached prompt tokens on a second turn, with and without a clip;
-//   - made-up names she gets right of twenty, from the sound alone;
-//   - the same sentence as a statement and as a question, told apart, of ten.
+//   - twenty made-up sentences of ordinary words, each with one common first name and one city, ten in each of two macOS voices;
+//     she writes what was said: the share of each sentence's words she got (averaged, percent), the names right of twenty and the cities right of twenty.
 import { execFile } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -18,12 +18,19 @@ import { localStream, withSeatQwen } from './replay-readers-lib.mjs';
 const say = (ctx, t) => { try { (ctx.out ?? process.stdout).write(`${t}\n`); } catch { /* no terminal */ } };
 const runCmd = (cmd, args) => new Promise(resolve => execFile(cmd, args, { timeout: 60000 }, (err) => resolve({ ok: !err })));
 
-/** Twenty made-up names (no real person). */
-export const AUDIO_NAMES = Object.freeze(['Orlavin', 'Teskoury', 'Brimwell', 'Quenta', 'Dovrasa', 'Halvick', 'Merrowyn', 'Pelzaro', 'Tindrel', 'Vossamy',
-  'Kelbrook', 'Ostriel', 'Farnaby', 'Lusenko', 'Ambrin', 'Corvaleth', 'Yarrowby', 'Nesbitha', 'Gildemar', 'Prawlin']);
-/** Ten made-up sentences, each said as a statement and as a question. */
-export const AUDIO_PAIRS = Object.freeze(['The train leaves at noon', 'The bakery opens early on Sundays', 'You moved the blue chair', 'The garden needs water today',
-  'The letter came this morning', 'We are meeting at the library', 'The kettle is already on', 'You finished the puzzle', 'The lake froze last night', 'The parcel went to the wrong door']);
+/** Twenty common first names and twenty real cities, each in exactly one made-up sentence below. */
+export const AUDIO_NAMES = Object.freeze(['Maria', 'James', 'Linda', 'Robert', 'Susan', 'David', 'Karen', 'Michael', 'Emily', 'Daniel',
+  'Laura', 'Peter', 'Sarah', 'Thomas', 'Anna', 'Mark', 'Julia', 'Paul', 'Nancy', 'Henry']);
+export const AUDIO_CITIES = Object.freeze(['Denver', 'Boston', 'Chicago', 'Seattle', 'Austin', 'Portland', 'Atlanta', 'Phoenix', 'Dallas', 'Miami',
+  'Houston', 'Nashville', 'Sacramento', 'Orlando', 'Detroit', 'Tucson', 'Memphis', 'Omaha', 'Madison', 'Raleigh']);
+const FRAMES = Object.freeze([
+  (n, c) => `Ask ${n} to bring the blue folder to ${c} on Friday.`, (n, c) => `${n} left the green umbrella on the train to ${c}.`,
+  (n, c) => `Please tell ${n} that the museum in ${c} opens early.`, (n, c) => `${n} wants to visit the old bakery in ${c} next week.`,
+  (n, c) => `We should send ${n} a postcard from ${c} soon.`]);
+/** Twenty made-up sentences: one name and one city each (the i-th of each list). */
+export const AUDIO_SENTENCES = Object.freeze(AUDIO_NAMES.map((name, i) => Object.freeze({ name, city: AUDIO_CITIES[i], text: FRAMES[i % FRAMES.length](name, AUDIO_CITIES[i]) })));
+/** Two voices `say -v` commonly lists on a Mac; a missing one falls back to the default voice. */
+export const AUDIO_VOICES = Object.freeze(['Samantha', 'Daniel']);
 /** Made-up words for the 5, 15 and 30 s clips (about 180 words a minute). */
 const FILL = 'The lighthouse keeper counted the boats each evening, wrote their names in a green book, and walked the cliff path home past the orchard, where the pears were nearly ripe and the wind smelled of salt and cut grass.';
 export const AUDIO_LENGTHS = Object.freeze([{ seconds: 5, words: 14 }, { seconds: 15, words: 42 }, { seconds: 30, words: 84 }]);
@@ -31,12 +38,18 @@ const wordsOf = (n) => { const w = FILL.split(/\s+/); return Array.from({ length
 
 /** A recorded clip's seconds from its 16 kHz mono 16-bit WAV size. Pure. */
 export const wavSeconds = (bytes) => Math.max(0, (bytes - 44) / 32000);
-/** The answer's letters, for a name. Pure. */
-const letters = (s) => String(s ?? '').toLowerCase().replace(/[^a-z]/g, '');
-/** Is a name heard right: her answer holds its letters. Pure. */
-export const nameRight = (answer, name) => letters(answer).includes(letters(name));
-/** Her answer read as "question" or "statement" (or neither). Pure. */
-export const toldAs = (answer) => { const a = String(answer ?? '').toLowerCase(); const q = a.includes('question'), s = a.includes('statement'); return q && !s ? 'question' : s && !q ? 'statement' : null; };
+/** The words of a text: lower case, letters and digits only, punctuation dropped. Pure. */
+export const wordsOfText = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+/** The share (0..1) of the expected sentence's words that she wrote. Compared as a bag (order ignored; a word counts once per time it was said),
+ *  case- and punctuation-insensitive, so an extra word she added costs nothing and a missing one costs its share. Pure. */
+export function wordScore(answer, expected) {
+  const want = wordsOfText(expected); if (!want.length) return 0;
+  const have = new Map(); for (const w of wordsOfText(answer)) have.set(w, (have.get(w) ?? 0) + 1);
+  let got = 0; for (const w of want) { const k = have.get(w) ?? 0; if (k > 0) { got++; have.set(w, k - 1); } }
+  return got / want.length;
+}
+/** Is a name (or city) heard right: her answer holds it as a whole word, case- and punctuation-insensitive. Pure. */
+export const wordRight = (answer, word) => wordsOfText(answer).includes(wordsOfText(word).join(' ')) || (wordsOfText(word).length > 1 && wordsOfText(answer).join(' ').includes(wordsOfText(word).join(' ')));
 
 /** One generate through the launcher, read as text and numbers. */
 async function ask(ctx, id, messages, clip) {
@@ -61,9 +74,12 @@ export async function run(ctx) {
   const sh = ctx.run ?? runCmd, dir = mkdtempSync(join(ctx.tmpRoot ?? tmpdir(), 'locai-gemma-audio-'));
   /** A made-up sentence recorded as a clip: `say` to AIFF, `afconvert` to 16 kHz mono 16-bit WAV. */
   let seq = 0;
-  const record = async (text) => {
+  const missing = new Set();   // voices `say` did not have: the default voice is used for them
+  const record = async (text, voice) => {
     const n = ++seq, aiff = join(dir, `c${n}.aiff`), wav = join(dir, `c${n}.wav`);
-    if (!(await sh('say', ['-r', '180', '-o', aiff, text])).ok) return null;
+    let said = false;
+    if (voice && !missing.has(voice)) { said = (await sh('say', ['-v', voice, '-r', '180', '-o', aiff, text])).ok; if (!said) missing.add(voice); }
+    if (!said && !(await sh('say', ['-r', '180', '-o', aiff, text])).ok) return null;
     if (!(await sh('afconvert', ['-f', 'WAVE', '-d', 'LEI16@16000', '-c', '1', aiff, wav])).ok) return null;
     try { const b = readFileSync(wav); return statSync(wav).size > 44 ? b : null; } catch { return null; }
   };
@@ -91,26 +107,18 @@ export async function run(ctx) {
       const withClip = await ask(ctx, 'cache2a', [...history, { role: 'user', content: 'And what about this?' }], short);
       const withoutClip = await ask(ctx, 'cache2t', [...history, { role: 'user', content: `And what about this? ${wordsOf(14)}` }], null);
       m.audioAsked += 3; m.secondTurnCachedWithClip = withClip.ok ? withClip.cached : -1; m.secondTurnCachedWithoutClip = withoutClip.ok ? withoutClip.cached : -1;
-      // 3. Twenty made-up names from the sound alone.
-      let names = 0;
-      for (const [i, name] of AUDIO_NAMES.entries()) {
-        const clip = await record(`The guest's name is ${name}.`);
-        const r = clip ? await ask(ctx, `name${i}`, [system, { role: 'user', content: 'Spell the name you hear. Reply with the name only.' }], clip) : { ok: false };
-        m.audioAsked++; if (!r.ok) m.audioFailed++; else if (nameRight(r.text, name)) names++;
+      // 3. Twenty made-up sentences, ten in each voice (a sentence once): she writes what was said.
+      let names = 0, cities = 0, share = 0;
+      for (const [i, sent] of AUDIO_SENTENCES.entries()) {
+        const clip = await record(sent.text, AUDIO_VOICES[i % AUDIO_VOICES.length]);
+        const r = clip ? await ask(ctx, `sent${i}`, [system, { role: 'user', content: 'Write exactly what was said. Reply with the sentence only.' }], clip) : { ok: false };
+        m.audioAsked++; if (!r.ok) { m.audioFailed++; continue; }
+        share += wordScore(r.text, sent.text); if (wordRight(r.text, sent.name)) names++; if (wordRight(r.text, sent.city)) cities++;
       }
-      m.namesRight = names; m.namesAsked = AUDIO_NAMES.length;
-      // 4. The same sentence as a statement and as a question, told apart.
-      let apart = 0;
-      for (const [i, s] of AUDIO_PAIRS.entries()) {
-        const q = 'Is what you hear a question or a statement? Reply with one word: question or statement.';
-        const a = await record(`${s}.`), b = await record(`${s}?`);
-        const ra = a ? await ask(ctx, `pair${i}s`, [system, { role: 'user', content: q }], a) : { ok: false };
-        const rb = b ? await ask(ctx, `pair${i}q`, [system, { role: 'user', content: q }], b) : { ok: false };
-        m.audioAsked += 2; m.audioFailed += (ra.ok ? 0 : 1) + (rb.ok ? 0 : 1);
-        if (ra.ok && rb.ok && toldAs(ra.text) === 'statement' && toldAs(rb.text) === 'question') apart++;
-      }
-      m.pairsToldApart = apart; m.pairsAsked = AUDIO_PAIRS.length;
-      say(ctx, `  gemma-audio: first word ${AUDIO_LENGTHS.map(L => `${L.seconds} s clip ${m[`clip${L.seconds}FirstMs`]} ms / text ${m[`text${L.seconds}FirstMs`]} ms`).join(', ')}; peak ${m.clipPeakGb} GB; second turn cached ${m.secondTurnCachedWithClip} with a clip, ${m.secondTurnCachedWithoutClip} without; names ${names}/20; told apart ${apart}/10.`);
+      m.wordsPercent = Math.round((share / AUDIO_SENTENCES.length) * 1000) / 10;
+      m.namesRight = names; m.namesAsked = AUDIO_SENTENCES.length; m.citiesRight = cities; m.citiesAsked = AUDIO_SENTENCES.length;
+      m.voicesMissing = missing.size;   // how many of the two voices fell back to the default (a number only)
+      say(ctx, `  gemma-audio: first word ${AUDIO_LENGTHS.map(L => `${L.seconds} s clip ${m[`clip${L.seconds}FirstMs`]} ms / text ${m[`text${L.seconds}FirstMs`]} ms`).join(', ')}; peak ${m.clipPeakGb} GB; second turn cached ${m.secondTurnCachedWithClip} with a clip, ${m.secondTurnCachedWithoutClip} without; words ${m.wordsPercent}%; names ${names}/20; cities ${cities}/20; voices missing ${m.voicesMissing}.`);
       return { status: 'pass', code: 'MEASURED', metrics: m };
     });
   } finally { rmSync(dir, { recursive: true, force: true }); }

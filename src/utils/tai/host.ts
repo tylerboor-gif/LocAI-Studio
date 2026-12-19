@@ -1,4 +1,6 @@
 import { loadCloudPrefs } from './cloudPrefs';
+import { onTaiTranscriptsDeleted } from './transcriptStore';   // v6.8.8.9 s8 (T7)
+import { forgetConversationExamples } from './sleep/client';   // v6.8.8.9 s8 (T7)
 import { paidAsk, paidChoice, paidName, paidReadiness, paidModelOf } from './brains/paidBrain';   // v6.8.8.7 s3 (L1)
 import { withheldOf, paidLaneRow, paidMaySee } from './brains/paidSight';   // v6.8.8.7 s3 (L2)
 import { cloudSafeHistory } from './sourcePolicy';
@@ -10,8 +12,9 @@ import { hybridLabel } from './brains/deepBrainNames';
 import { cloudBlockedReason } from './cloudPrefs';
 import { readPccAccount } from './brains/pccAccount';
 import { PCC_DEEP_MANIFEST } from './brains/manifests';
-import { keepTeacherAsk } from './teacher/teacher';
-import { setTeacherSeat } from './teacher/seat';
+import { keepTeacherAsk, keepExample } from './teacher/teacher';
+import { startRealtimeExamples } from './teacher/realtime';   // v6.8.8.9 s8 (T4)
+import { setTeacherSeat, teacherSeat } from './teacher/seat';
 import type { BrainManifest } from './contracts';
 import { createHybridBrain, type TurnRouter, type HybridEvent } from './brains/hybridBrain';
 import { loadLocalBrainPreference, appleFirstActive, type LocalBrainPolicy } from './localBrain';
@@ -168,6 +171,16 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   /* v6.8.8.9 s5 (0.1e): the local seat's responder, as a conversation builds it (its tools, their rule, its kept worker). */
   const localSeatResponder = () => { const seat = { seatTools: localSeatTools, seatRule: localSeatRule, keepWorker: () => loadDeepBrain() === 'qwen', subscribeSeatTools: subscribeAttachedDocument };
     return opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts, transport: 'qwen-local', pictureToCloud, ...seat }) : createQwenResponder({ getSampling: sampling, capabilityFacts, transport: 'qwen-local', pictureToCloud, ...seat }); };
+  /* v6.8.8.9 s8 (Gate T): the teacher's seat before any conversation brain is built (a realtime conversation builds none), so
+     his realtime turns and his stars find each student's responder; a conversation's hybrid brain registers its own after. */
+  const teacherToolsFor = (c: TaiResponderContext | undefined, brain: 'pcc' | 'paid' | 'local') => (!deepToolsOn(brain) ? null : brain === 'local' ? wordedTools(toolsFor(c, 'local'), toolWordingNow('local')) as readonly unknown[]
+    : turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion, screen: brain !== 'paid' || paidMaySee('desk') }));
+  const teacherLocalRule = () => toolRuleFor(toolWordingNow('local')), teacherLocalSeated = () => loadDeepBrain() === 'qwen' && !paidChoice();
+  if (!teacherSeat()) { const r = (transport: 'pcc' | 'paid' | 'qwen-local') => createQwenResponder({ getSampling: sampling, capabilityFacts, transport, pictureToCloud, ...(transport === 'qwen-local' ? { seatTools: localSeatTools, seatRule: localSeatRule } : { brain: PCC_DEEP_MANIFEST }) });
+    setTeacherSeat({ pcc: r('pcc'), paid: r('paid'), local: r('qwen-local'), localRule: teacherLocalRule, localSeated: teacherLocalSeated, toolsFor: teacherToolsFor }); }
+  startRealtimeExamples();   // v6.8.8.9 s8 (T4): his realtime conversations' turns become examples for the free student
+  // v6.8.8.9 s8 (T7): a conversation he deletes takes its teaching examples with it (the launcher's sleep store).
+  onTaiTranscriptsDeleted(ids => { for (const id of ids) void forgetConversationExamples(id).catch(() => null); });
   const hybridBrain = () => {
     // v6.8.8.2 B6: a picture may go to the private cloud only while nothing blocks the cloud (zero egress, unreadable settings).
     const senses = opts.senses ?? createSenseContext();   // one sense context for the hybrid and the deep brain's tools
@@ -187,13 +200,15 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     const pccSeat = responderOf('pcc', PCC_DEEP_MANIFEST), paidSeat = responderOf('paid', PCC_DEEP_MANIFEST);
     // v6.8.8.8 s8 (Gate M2): "Teach her" asks through these same responders and tool lists (teacher/seat.ts).
     // v6.8.8.8 s9A (D3, Ty 12-13): the paid brain is handed read_window when "your desk and screen descriptions" alone is on.
-    setTeacherSeat({ pcc: pccSeat, paid: paidSeat, toolsFor: (c, brain) => (deepToolsOn(brain) ? turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion, screen: brain !== 'paid' || paidMaySee('desk') }) : null) });
-    const qwen = asQwenBrain(createDeepSeat({ pcc: pccSeat, qwen: responderOf('qwen-local'), cloudPro: responderOf('cloud-pro', PCC_DEEP_MANIFEST),
+    // v6.8.8.9 s8 (Gate T): and the local seat's own responder (the same one the deep seat holds), in her wording.
+    const localSeat = responderOf('qwen-local');
+    setTeacherSeat({ pcc: pccSeat, paid: paidSeat, local: localSeat, localRule: teacherLocalRule, localSeated: teacherLocalSeated, toolsFor: teacherToolsFor });
+    const qwen = asQwenBrain(createDeepSeat({ pcc: pccSeat, qwen: localSeat, cloudPro: responderOf('cloud-pro', PCC_DEEP_MANIFEST),
       paid: paidSeat, paidState: (c) => { const r = paidReadiness(); return { chosen: !!paidChoice(), name: paidName(), ready: r.ready, ...(r.ready ? {} : { why: r.why }), withheld: withheldOf(c.readFrom)?.words ?? null }; },   // L2: this turn's sources he left off
       // L2: the writer quotes the last exchange; lineage is read over the whole conversation, then the last four turns are checked.
       paidMayWrite: (h) => { const all = h ?? [], recent = new Set(all.slice(-4).map(t => t.id)); return !cloudSafeHistory(all, paidLaneRow(), { paid: true }).withheld.some(w => recent.has(w.id)); },
       preference: () => loadLocalBrainPreference(), limit: async () => (await readPccAccount())?.routes.pcc.limited?.until ?? null,
-      cloudAllowed: () => !cloudBlockedReason(loadCloudPrefs()), toolDeps: { senses }, teacher: keepTeacherAsk,   // v6.8.8.8 s8 (Gate M)
+      cloudAllowed: () => !cloudBlockedReason(loadCloudPrefs()), toolDeps: { senses }, teacher: keepTeacherAsk, example: keepExample,   // v6.8.8.9 s8 (Gate T, T3)   // v6.8.8.8 s8 (Gate M)
       toolList: (c, brain) => toolsFor(c, brain) }));
     // v6.8.7 decision 4: one deterministic local-brain policy for the route and for Apple's over-window refusal.
     const localBrain = (): LocalBrainPolicy => ({ preference: loadLocalBrainPreference(), windowBasis: appleContextBasis() });

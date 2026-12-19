@@ -18,10 +18,10 @@ final class TurnTrialRecorder {
     private let lock = NSLock()
     private(set) var written = 0
 
-    init(dir: URL, rate: Int = 16000) {
+    init(dir: URL, rate: Int = 16000, seconds: Int = TurnTrialRecorder.seconds) {
         self.dir = dir
         self.rate = rate
-        ring = [Int16](repeating: 0, count: TurnTrialRecorder.seconds * rate)
+        ring = [Int16](repeating: 0, count: max(1, seconds) * rate)
     }
 
     /// Mono 16-bit samples at `rate`, in order.
@@ -47,6 +47,12 @@ final class TurnTrialRecorder {
         lock.lock(); defer { lock.unlock() }
         if filled < ring.count { return Array(ring[0..<filled]) }
         return Array(ring[next...] + ring[..<next])
+    }
+
+    /// v6.8.8.9 s8 (A3): the last `ms` of the kept input (at most what is kept), oldest first.
+    func snapshot(lastMs ms: Int) -> [Int16] {
+        let all = snapshot(), want = max(0, min(all.count, ms * rate / 1000))
+        return Array(all.suffix(want))
     }
 
     /// One clip for one close. The name carries the close time (ms) and the turn id, which the script matches to the

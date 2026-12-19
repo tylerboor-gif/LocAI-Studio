@@ -7,6 +7,7 @@ import { Button, ButtonRow } from '../ui';
 import { lessonCases, lessonLine, lessonUsd, runLesson, type LessonCase, type LessonProgress } from '../../utils/tai/teacher/lesson';
 import { paidChoice, paidChoiceRevision, paidModelOf, subscribePaidChoice } from '../../utils/tai/brains/paidChoice';
 import { sleepHistory } from '../../utils/tai/sleep/client';
+import { teacherSeat } from '../../utils/tai/teacher/seat';   // v6.8.8.9 s8 (T6)
 
 /* v6.8.8.8 s9A (E3): her sleep's teacher learns from turns a paid brain answered. When its last pass found none in its window,
    this card says so in one line (the teacher itself is unchanged). */
@@ -27,7 +28,7 @@ export function TeachHer({ disabled = false, load = lessonCases, run = runLesson
   const [nothingYet, setNothingYet] = useState(false);
   useEffect(() => { let live = true; history(2).then(h => { if (live) setNothingYet(teacherFoundNone(h.passes)); }, () => undefined); return () => { live = false; }; }, [history]);
   const usd = model && cases ? lessonUsd(model, cases.length) : null;
-  const line = cases === null ? 'Reading what she could learn…' : lessonLine({ cases: cases.length, model: model?.label ?? null, usd });
+  const line = cases === null ? 'Reading what she could learn…' : lessonLine({ cases: cases.length, model: model?.label ?? null, usd, student: teacherSeat()?.localSeated?.() ? 'local' : 'pcc' /* v6.8.8.9 s8 (T6) */ });
   const start = async () => {
     if (!cases?.length) return;
     const ctl = new AbortController(); stop.current = ctl; setRunning(true); setNote(''); setProgress({ done: 0, total: cases.length, kept: 0, failed: 0 });

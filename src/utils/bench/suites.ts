@@ -742,6 +742,12 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6889-s8-gate-0-docs-ui.tsx',
   // v6.8.8.9 s8 (0.6): a spoken reply's voiceStart carries five stamps in order (first sentence whole, speech asked, audio received, playback started; text whole present); the speech path reads no build check; the build hash and platform stamp are kept; Gemma's sampling is 0.6 / 0.95 / 64
   'tests/live-session/v6889-s8-gate-0-sound.ts',
+  // v6.8.8.9 s8 Gate T: a paid turn keeps the local student's request too (built dry, nothing loaded); a local habit reaches only the local seat's request body; a realtime reply he heard becomes an example and a cancelled one does not; stars kept through the trim and removed on the second press; examples per student, Teach her for the seat in use
+  'tests/live-session/v6889-s8-gate-t.ts',
+  // v6.8.8.9 s8 Gate A: a clip leaves only for a local model that hears, with his switch on, on a spoken unsure turn, never in a replay, by reference (the launcher fetches it from LocAI Voice); dropped at the reply's end; the stable start is kept; the confidence spelling is typechecked before LocAI Voice builds
+  'tests/live-session/v6889-s8-gate-a.ts',
+  // v6.8.8.9 s8 Gate T mounted: the star on her reply (not his turn) reads off and on without colour alone, keeps and removes the example through the real favorites path; Health › Sleep shows one line per student
+  'tests/mounted-ui/v6889-s8-gate-t-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

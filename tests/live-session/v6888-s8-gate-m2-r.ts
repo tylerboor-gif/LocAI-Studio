@@ -105,7 +105,7 @@ await provesAsync({ ...C, id: 'v6888.s8.m2.lessonCases_puts_the_replay_first_add
   const runs = async () => ({ runs: [run(START)] as never }), turns = async () => ({ turns: [rec('a1', START + MIN, { askedTurnId: 'r1' })] as never });
   const both = await lessonCases({ fetch: mkFetch([weekCase('w1'), weekCase('r1', { prompt: 'a duplicate of the replay one' }), weekCase('w2')]), runs, turns });
   assert.deepEqual(both.map(c => [c.askedTurnId, c.from]), [['r1', 'replay'], ['w1', 'week'], ['w2', 'week']], 'the replay first, the week after, a duplicate id once');
-  assert.equal(fetched[0]!.url, '/launcher/tai/sleep/teacher-cases?limit=10'); assert.deepEqual(fetched[0]!.headers, { 'X-LocAI-Client': 'locai-app' });
+  assert.equal(fetched[0]!.url, '/launcher/tai/sleep/teacher-cases?limit=10&brain=pcc', 'with no seat registered: the private cloud\'s cases'); assert.deepEqual(fetched[0]!.headers, { 'X-LocAI-Client': 'locai-app' });
   const many = await lessonCases({ fetch: mkFetch(Array.from({ length: 14 }, (_, i) => weekCase(`w${i}`))), runs, turns });
   assert.equal(many.length, LESSON_MAX_CASES); assert.equal(many[0]!.from, 'replay'); assert.equal(many[1]!.askedTurnId, 'w0');
   // a launcher that fails, a refusal and a failing history are each only an empty part

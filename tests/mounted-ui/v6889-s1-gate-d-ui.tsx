@@ -66,14 +66,14 @@ await provesAsync({ ...C, id: 'v6889.s1.d3.the_qwen_row_has_four_pills_and_the_r
     assert.deepEqual(qa(row, '[data-sk-replay-arrangement] [data-segment]').map(x => x.textContent!.trim()), ['As she is', 'Deep brain first, short list', 'Deep brain first, short list · W1', 'Deep brain first, short list · W2']);
     assert.equal(q(row, '[data-sk-replay-arrangement]')!.getAttribute('data-sk-replay-seat'), 'local');
     const line = q(row, '[data-sk-replay-this-run]')!;
-    assert.equal(line.textContent, `This run: ${LABEL} on this Mac · As she is · silent · 0 private-cloud calls`); assert.equal(line.textContent, replayRunLine('as-is', replaySeat()));
+    assert.equal(line.textContent, replayRunLine('as-is', replaySeat())); assert.ok(line.textContent!.startsWith(`This run: ${LABEL} on this Mac · As she is · tools `) && line.textContent!.endsWith(' · silent · 0 private-cloud calls'), line.textContent!);
     await click(q(row, '[data-segment="deep-first-short"]'));
-    assert.equal(q(row, '[data-sk-replay-this-run]')!.textContent, `This run: ${LABEL} on this Mac · Deep brain first, short list · silent · 0 private-cloud calls`);
+    assert.equal(q(row, '[data-sk-replay-this-run]')!.textContent, replayRunLine('deep-first-short', replaySeat())); assert.ok(q(row, '[data-sk-replay-this-run]')!.textContent!.startsWith(`This run: ${LABEL} on this Mac · Deep brain first, short list · tools `));
     assert.equal(q(row, '[data-sk-replay-arrangement]')!.getAttribute('data-sk-replay-arrangement'), 'deep-first-short', 'the chosen pill');
     assert.equal(qa(row, '[data-sk-replay-this-run]').length, 1);
     assert.ok(!/about \d+ private-cloud calls|\$\d/.test(row.textContent!), 'no private-cloud estimate and no dollar sum on the Qwen row');
     assert.ok(!/On-device decision first|Deep brain first, with tools/.test(row.textContent!), "the other seats' pills are not on the Qwen row");
-    await click(q(row, '[data-segment="as-is"]')); assert.match(q(row, '[data-sk-replay-this-run]')!.textContent!, /As she is · silent · 0 private-cloud calls$/);
+    await click(q(row, '[data-segment="as-is"]')); assert.match(q(row, '[data-sk-replay-this-run]')!.textContent!, /As she is · tools (on|off) · silent · 0 private-cloud calls$/);
     assert.deepEqual(pccRequests.filter(u => u.includes('/pcc/') && !u.endsWith('/plan') && !u.endsWith('/status')), [], 'no private-cloud call from the row');
   } finally { await m.unmount(); clean(); }
 });

@@ -2,10 +2,12 @@
 // (stage replay-1, withCalls, requires say and afconvert, darwin, a module that exists, runs only when named) and its receipt shape.
 // A stand-in launcher at http://127.0.0.1:8890 (status ready, tools enabled, profile gemma4-e4b; generate answers NDJSON with metrics) and a stand-in
 // `ctx.run` that records what `say` was asked and writes a small valid WAV for afconvert's output path. The stand-in hears what the made-up clips say
-// (the clip's first sample is its sentence's number) and gets 18 of 20 names right and 7 of 10 pairs told apart, so the receipt's numbers are checked
-// against the ones the stand-in was built to give. Proves: the metrics hold every number the spec names and only numbers; a conversation-sized request
+// (the clip's first sample is its sentence's number), so the receipt's numbers are checked against the ones the stand-in was built to give. Proves: the metrics hold every number the spec names and only numbers; a conversation-sized request
 // carries `audio` only when it asks with a clip; the probe's temp folder is gone at the end (also when a clip was refused); the worker refusing
 // `audio-unsupported` makes it NOT RUN AUDIO_AUDIO_UNSUPPORTED; say or afconvert failing makes it NOT RUN RECORDING_FAILED; the pure helpers.
+// v6.8.8.9 session 8 (A1): the measure is twenty made-up sentences (one name, one city each), ten in each of two voices, written down from the sound:
+// the stand-in writes 16 sentences right, 2 with the name wrong and 2 with the city wrong, so words percent, names and cities right are checked
+// against what it was built to give. The statement-or-question pairs are gone.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -13,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { runStage, KIT_ROOT } from './kit.mjs';
-import { run, AUDIO_NAMES, AUDIO_PAIRS, AUDIO_LENGTHS, wavSeconds, nameRight, toldAs } from './probes/gemma-audio.mjs';
+import { run, AUDIO_NAMES, AUDIO_CITIES, AUDIO_SENTENCES, AUDIO_VOICES, AUDIO_LENGTHS, wavSeconds, wordScore, wordRight, wordsOfText } from './probes/gemma-audio.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const probeList = JSON.parse(readFileSync(join(root, 'scripts', 'probe', 'probe-list.json'), 'utf8'));
@@ -32,10 +34,14 @@ function wavOf(tag, ms = 100) {
   return Buffer.concat([h, data]);
 }
 /** A stand-in for say and afconvert: `say` is asked for a sentence (kept by its AIFF path), `afconvert` writes a valid WAV for its output path. */
-function recorder({ failSay = false, failAfconvert = false } = {}) {
-  const said = [], byAiff = new Map(), wavs = [];
+function recorder({ failSay = false, failAfconvert = false, missingVoice = null } = {}) {
+  const said = [], voices = [], byAiff = new Map(), wavs = [];
   const exec = async (cmd, args) => {
-    if (cmd === 'say') { if (failSay) return { ok: false }; byAiff.set(args[args.indexOf('-o') + 1], args.at(-1)); said.push(args.at(-1)); return { ok: true }; }
+    if (cmd === 'say') {
+      if (failSay) return { ok: false };
+      const v = args.includes('-v') ? args[args.indexOf('-v') + 1] : null; if (v && v === missingVoice) return { ok: false };
+      byAiff.set(args[args.indexOf('-o') + 1], args.at(-1)); said.push(args.at(-1)); voices.push(v); return { ok: true };
+    }
     if (cmd === 'afconvert') {
       if (failAfconvert) return { ok: false };
       assert.deepEqual(args.slice(0, 6), ['-f', 'WAVE', '-d', 'LEI16@16000', '-c', '1'], 'afconvert writes a 16 kHz mono 16-bit WAV');
@@ -44,7 +50,7 @@ function recorder({ failSay = false, failAfconvert = false } = {}) {
     }
     return { ok: false };
   };
-  return { exec, said, wavs };
+  return { exec, said, voices, wavs };
 }
 /** A stand-in launcher: `refuse` is the worker's refusal code for any clip. Counts what it was sent. */
 function launcher({ rec, refuse = null, profile = GEMMA, seated = true } = {}) {
@@ -60,8 +66,7 @@ function launcher({ rec, refuse = null, profile = GEMMA, seated = true } = {}) {
       const tag = body.audio ? wavSample(body.audio.data) : 0, said = tag ? rec.said[tag - 1] : '';
       const withClip = !!body.audio, id = String(body.requestId);
       let text = 'Fine.';
-      if (/-name\d+-/.test(id)) { const name = AUDIO_NAMES.find((n) => said.includes(n)); text = AUDIO_NAMES.indexOf(name) < 18 ? name : 'Somebody'; }
-      if (/-pair\d+[sq]-/.test(id)) { const k = Number(id.match(/pair(\d+)/)[1]), asked = said.endsWith('?') ? 'question' : 'statement'; text = k < 7 ? asked : 'question statement'; }
+      if (/-sent\d+-/.test(id)) { const k = Number(id.match(/sent(\d+)/)[1]), S = AUDIO_SENTENCES[k]; text = k < 16 ? said : k < 18 ? said.replace(S.name, 'Somebody') : said.replace(S.city, 'Nowhere'); }
       return ndjson([{ type: 'started' }, { type: 'text', text }, { type: 'metrics', firstGeneratedTokenMs: withClip ? 900 + body.audio.data.length % 50 : 400, cachedPromptTokens: /-cache2a-/.test(id) ? 120 : /-cache2t-/.test(id) ? 640 : 0, mlxPeakMemoryGb: withClip ? 7.25 : 6.5, outputTokens: 3 }, { type: 'completed', metrics: { completionMs: 100 } }]);
     }
     return json({}, 404);
@@ -100,25 +105,39 @@ test('through runStage: not named, it does not run (ASKED_FOR_ONLY); named witho
   } finally { rmSync(logDir, { recursive: true, force: true }); }
 });
 
-test('the receipt: every number the spec names, only numbers, the made-up counts the stand-in was built to give, modelProfile 2, and the temp folder gone', async () => {
+test('the receipt: every number the spec names, only numbers, the counts the stand-in was built to give, modelProfile 2, and the temp folder gone', async () => {
   const rec = recorder(), L = launcher({ rec }), tmpRoot = fresh();
   try {
     const r = await run(ctxOf(L, rec, { tmpRoot }));
     assert.deepEqual([r.status, r.code], ['pass', 'MEASURED']);
     const m = r.metrics;
-    for (const k of ['clip5FirstMs', 'clip15FirstMs', 'clip30FirstMs', 'text5FirstMs', 'text15FirstMs', 'text30FirstMs', 'clipPeakGb', 'secondTurnCachedWithClip', 'secondTurnCachedWithoutClip', 'namesRight', 'namesAsked', 'pairsToldApart', 'pairsAsked', 'modelProfile']) assert.ok(k in m, `the receipt has ${k}`);
+    for (const k of ['clip5FirstMs', 'clip15FirstMs', 'clip30FirstMs', 'text5FirstMs', 'text15FirstMs', 'text30FirstMs', 'clipPeakGb', 'secondTurnCachedWithClip', 'secondTurnCachedWithoutClip', 'wordsPercent', 'namesRight', 'namesAsked', 'citiesRight', 'citiesAsked', 'voicesMissing', 'modelProfile']) assert.ok(k in m, `the receipt has ${k}`);
+    for (const k of ['pairsToldApart', 'pairsAsked']) assert.ok(!(k in m), `the receipt no longer has ${k}`);
     for (const [k, v] of Object.entries(m)) assert.ok(typeof v === 'number' && Number.isFinite(v), `${k} is a number, not ${typeof v}`);
-    assert.equal(m.namesAsked, 20); assert.equal(m.namesRight, 18); assert.equal(m.pairsAsked, 10); assert.equal(m.pairsToldApart, 7);
+    assert.ok(Object.keys(m).length <= 64, 'within the receipt\'s metric cap');
+    assert.equal(m.namesAsked, 20); assert.equal(m.namesRight, 18); assert.equal(m.citiesAsked, 20); assert.equal(m.citiesRight, 18); assert.equal(m.voicesMissing, 0);
+    const lost = AUDIO_SENTENCES.map((s, i) => (i >= 16 ? 1 / wordsOfText(s.text).length : 0)).reduce((a, b) => a + b, 0);
+    assert.equal(m.wordsPercent, Math.round(((20 - lost) / 20) * 1000) / 10);
     assert.equal(m.modelProfile, 2); assert.equal(m.modelProfile, profiles.profiles.findIndex((p) => p.key === GEMMA) + 1);
     assert.equal(m.clipPeakGb, 7.25); assert.equal(m.secondTurnCachedWithClip, 120); assert.equal(m.secondTurnCachedWithoutClip, 640);
     for (const L2 of AUDIO_LENGTHS) { assert.ok(m[`clip${L2.seconds}FirstMs`] >= 900 && m[`text${L2.seconds}FirstMs`] === 400, `first word, ${L2.seconds} s`); }
     assert.equal(m.audioFailed, 0);
-    // what was recorded: twenty names, ten sentences each said twice, the three lengths and the second-turn clip
-    assert.equal(rec.said.filter((t) => AUDIO_NAMES.some((n) => t.includes(n))).length, 20);
-    assert.equal(rec.said.filter((t) => AUDIO_PAIRS.some((s) => t === `${s}.`)).length, 10); assert.equal(rec.said.filter((t) => AUDIO_PAIRS.some((s) => t === `${s}?`)).length, 10);
-    assert.equal(rec.wavs.length, rec.said.length); assert.equal(rec.wavs.length, 3 + 1 + 20 + 20);
+    // what was recorded: the twenty sentences, ten in each voice, the three lengths and the second-turn clip
+    assert.deepEqual(AUDIO_SENTENCES.map((s) => s.text).filter((t) => !rec.said.includes(t)), [], 'every sentence was spoken');
+    assert.equal(rec.voices.filter((v) => v === AUDIO_VOICES[0]).length, 10); assert.equal(rec.voices.filter((v) => v === AUDIO_VOICES[1]).length, 10);
+    assert.equal(rec.wavs.length, rec.said.length); assert.equal(rec.wavs.length, 3 + 1 + 20);
     assert.deepEqual(readdirSync(tmpRoot), [], 'the probe\'s temp folder is removed at its end');
     assert.ok(rec.wavs.every((p) => !existsSync(p)));
+    assert.ok(!JSON.stringify(r).match(/Maria|Denver|folder/), 'no sentence, name or city in the receipt');
+  } finally { rmSync(tmpRoot, { recursive: true, force: true }); }
+});
+
+test('a voice `say` does not have falls back to the default voice, and the receipt says how many by a number', async () => {
+  const rec = recorder({ missingVoice: AUDIO_VOICES[1] }), L = launcher({ rec }), tmpRoot = fresh();
+  try {
+    const r = await run(ctxOf(L, rec, { tmpRoot }));
+    assert.deepEqual([r.status, r.code], ['pass', 'MEASURED']); assert.equal(r.metrics.voicesMissing, 1); assert.equal(r.metrics.namesRight, 18);
+    assert.ok(!rec.voices.includes(AUDIO_VOICES[1])); assert.equal(rec.voices.filter((v) => v === null).length, rec.said.length - 10);
   } finally { rmSync(tmpRoot, { recursive: true, force: true }); }
 });
 
@@ -127,7 +146,7 @@ test('what is sent: a clip is { format: wav, data: base64 } of a WAV and only th
   try {
     await run(ctxOf(L, rec, { tmpRoot }));
     const withClip = L.log.generate.filter((b) => 'audio' in b), without = L.log.generate.filter((b) => !('audio' in b));
-    assert.equal(withClip.length, 3 + 1 + 20 + 20); assert.equal(without.length, 3 + 1 + 1, 'three text asks, the first cache turn and the second turn\'s text');
+    assert.equal(withClip.length, 3 + 1 + 20); assert.equal(without.length, 3 + 1 + 1, 'three text asks, the first cache turn and the second turn\'s text');
     for (const b of withClip) { assert.deepEqual(Object.keys(b.audio).sort(), ['data', 'format']); assert.equal(b.audio.format, 'wav'); const bytes = Buffer.from(b.audio.data, 'base64'); assert.equal(bytes.subarray(0, 4).toString(), 'RIFF'); }
     assert.ok(withClip.every((b) => /^gemma-audio-/.test(b.requestId) && b.temperature === 0 && b.maxTokens === 40), 'the measure asks as itself, at temperature 0, a short answer');
     assert.equal(L.log.generate.filter((b) => JSON.stringify(b).includes('"image"')).length, 0);
@@ -163,9 +182,26 @@ test('a model seated that is not the one asked is not measured (MODEL_NOT_SEATED
   assert.deepEqual([r.status, r.code], ['not-run', 'MODEL_NOT_SEATED']); assert.equal(L.log.generate.length, 0);
 });
 
-test('the pure helpers: twenty names, ten pairs, three lengths; wavSeconds; nameRight; toldAs', () => {
-  assert.equal(AUDIO_NAMES.length, 20); assert.equal(new Set(AUDIO_NAMES).size, 20); assert.equal(AUDIO_PAIRS.length, 10); assert.deepEqual(AUDIO_LENGTHS.map((x) => x.seconds), [5, 15, 30]);
+test('the twenty sentences each hold one name and one city from the step\'s own lists', () => {
+  assert.equal(AUDIO_SENTENCES.length, 20); assert.equal(new Set(AUDIO_NAMES).size, 20); assert.equal(new Set(AUDIO_CITIES).size, 20); assert.equal(new Set(AUDIO_SENTENCES.map((s) => s.text)).size, 20);
+  for (const s of AUDIO_SENTENCES) {
+    const w = wordsOfText(s.text);
+    assert.equal(AUDIO_NAMES.filter((n) => w.includes(n.toLowerCase())).length, 1, `one name in ${s.name}'s sentence`); assert.ok(w.includes(s.name.toLowerCase()));
+    assert.equal(AUDIO_CITIES.filter((c) => w.includes(c.toLowerCase())).length, 1, `one city in ${s.city}'s sentence`); assert.ok(w.includes(s.city.toLowerCase()));
+  }
+  assert.equal(AUDIO_VOICES.length, 2);
+});
+
+test('the pure helpers: three lengths; wavSeconds; the word score (exact, a word missing, an extra word, case and punctuation); the name and city right', () => {
+  assert.deepEqual(AUDIO_LENGTHS.map((x) => x.seconds), [5, 15, 30]);
   assert.equal(wavSeconds(44 + 32000 * 5), 5); assert.equal(wavSeconds(44), 0); assert.equal(wavSeconds(10), 0);
-  assert.ok(nameRight('The name is orlavin.', 'Orlavin')); assert.ok(nameRight('O-r-l-a-v-i-n', 'Orlavin')); assert.ok(!nameRight('Orlavan', 'Orlavin')); assert.ok(!nameRight('', 'Orlavin')); assert.ok(!nameRight(null, 'Orlavin'));
-  assert.equal(toldAs('Question.'), 'question'); assert.equal(toldAs(' statement'), 'statement'); assert.equal(toldAs('a question or a statement'), null); assert.equal(toldAs('hm'), null); assert.equal(toldAs(undefined), null);
+  const t = 'Ask Maria to bring the blue folder to Denver on Friday.';
+  assert.equal(wordScore(t, t), 1);
+  assert.equal(wordScore('ask maria to bring the blue folder to denver on friday', t), 1, 'case and punctuation do not count');
+  assert.equal(wordScore('Ask Maria to bring the folder to Denver on Friday.', t), 10 / 11, 'a missing word costs its share');
+  assert.equal(wordScore(`${t} Thank you very much.`, t), 1, 'an extra word costs nothing');
+  assert.equal(wordScore('Friday on Denver to folder blue the bring to Maria Ask', t), 1, 'compared as a bag: order is ignored');
+  assert.equal(wordScore('to to to to', 'to be or not to be'), 2 / 6, 'a word counts once per time it was said');
+  assert.equal(wordScore('', t), 0); assert.equal(wordScore(null, t), 0); assert.equal(wordScore('anything', ''), 0);
+  assert.ok(wordRight('Ask MARIA to bring it.', 'Maria')); assert.ok(!wordRight('Ask Mario to bring it.', 'Maria')); assert.ok(!wordRight('Marianne', 'Maria')); assert.ok(!wordRight('', 'Maria')); assert.ok(!wordRight(null, 'Maria'));
 });

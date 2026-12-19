@@ -1,4 +1,6 @@
 import { withHandsTaskContext, handsTaskState } from './hands/taskContext';
+import { replayRunning } from './telemetry/replayGate';   // v6.8.8.9 s8 (A4)
+import { heardDecision, seatHears, localListensOn, dropClip, pushListens, HEARD_CLIP_LINE } from './heard';   // v6.8.8.9 s8 (Gate A)
 import { seatedName } from './localModels';   // v6.8.8.9 s5 (0.3)
 import { deepReceiptRuntime } from './brains/deepBrainNames';
 import { subscribeConversationNote } from './memory/conversationNote';
@@ -144,8 +146,8 @@ export function qwenOwnerWords(content: string): string {
 /** v6.8.8.9 s2 (C3): the line that tells the answer after her call what she already said on this turn. */
 export const saidBeforeLine = (words: string) => `You already said this on this turn, before LocAI ran your tool: "${words}" Do not say it again; say only what LocAI's result adds.`;
 /** This turn's LocAI note: instructions and facts that change on their own. Empty parts are left out. */
-export function qwenTurnNote(p: { working?: WorkingProfile; now: string; facts?: readonly CapabilityFact[]; look?: string; hostRead?: string; /** v6.8.8 U2: the turn continues the one before it */ continued?: boolean; /** v6.8.8 U3: the reply will be read aloud: the persona's spoken-style line */ spoken?: string; /** v6.8.8 U4: LocAI can look this turn up: Qwen's typed hand-up line */ currentFacts?: boolean; /** R4c: nothing runs after this reply */ noLater?: boolean; /** v6.8.8 Gate A2 (A2-3): a question about Ty himself */ aboutTy?: boolean; /** 6B C3: what she just kept (memory/keepTold.ts) */ kept?: string; /** v6.8.8.7 s3 (F6): a search that just ran and found nothing she could use (data) */ searched?: string; /** v6.8.8.8 s1 (D3): the sum LocAI worked out for her calculate tool */ calculated?: string; /** v6.8.8.8 s3 (A1): her look-up read no page */ unread?: string; /** v6.8.8.8 s4 (R4): a Mac command LocAI tried and could not do */ tried?: string; /** v6.8.8.9 s2 (C3): what she already said on this turn */ saidBefore?: string; /** v6.8.8.9 s3 (D3.5): what LocAI did with the document tool */ documentDone?: string; /** v6.8.8.9 s7 (N1): what LocAI is doing, for her one sentence */ didThis?: string }): string {
-  const parts = [p.working && p.working !== 'conversation' ? workingGuidance(p.working) : '', p.now, (p.facts ?? []).map(f => f.sentence).join(' '), p.look ?? '', p.hostRead ?? '', p.continued ? CONTINUED_TURN_LINE : '', p.spoken ?? '', p.aboutTy ? ABOUT_TY_TURN_LINE : '', p.currentFacts ? QWEN_CURRENT_FACTS_LINE : p.noLater ? NO_LATER_LINE : '', p.kept ?? '', p.searched ?? '', p.calculated ?? '', p.unread ?? '', p.tried ?? '', p.saidBefore ? saidBeforeLine(p.saidBefore) : '', p.documentDone ?? '', p.didThis ?? ''].filter(Boolean);
+export function qwenTurnNote(p: { working?: WorkingProfile; now: string; facts?: readonly CapabilityFact[]; look?: string; hostRead?: string; /** v6.8.8 U2: the turn continues the one before it */ continued?: boolean; /** v6.8.8 U3: the reply will be read aloud: the persona's spoken-style line */ spoken?: string; /** v6.8.8 U4: LocAI can look this turn up: Qwen's typed hand-up line */ currentFacts?: boolean; /** R4c: nothing runs after this reply */ noLater?: boolean; /** v6.8.8 Gate A2 (A2-3): a question about Ty himself */ aboutTy?: boolean; /** 6B C3: what she just kept (memory/keepTold.ts) */ kept?: string; /** v6.8.8.7 s3 (F6): a search that just ran and found nothing she could use (data) */ searched?: string; /** v6.8.8.8 s1 (D3): the sum LocAI worked out for her calculate tool */ calculated?: string; /** v6.8.8.8 s3 (A1): her look-up read no page */ unread?: string; /** v6.8.8.8 s4 (R4): a Mac command LocAI tried and could not do */ tried?: string; /** v6.8.8.9 s2 (C3): what she already said on this turn */ saidBefore?: string; /** v6.8.8.9 s3 (D3.5): what LocAI did with the document tool */ documentDone?: string; /** v6.8.8.9 s7 (N1): what LocAI is doing, for her one sentence */ didThis?: string; /** v6.8.8.9 s8 (A5): his recording is attached */ heardClip?: string }): string {
+  const parts = [p.working && p.working !== 'conversation' ? workingGuidance(p.working) : '', p.now, (p.facts ?? []).map(f => f.sentence).join(' '), p.look ?? '', p.hostRead ?? '', p.continued ? CONTINUED_TURN_LINE : '', p.spoken ?? '', p.aboutTy ? ABOUT_TY_TURN_LINE : '', p.currentFacts ? QWEN_CURRENT_FACTS_LINE : p.noLater ? NO_LATER_LINE : '', p.kept ?? '', p.searched ?? '', p.calculated ?? '', p.unread ?? '', p.tried ?? '', p.saidBefore ? saidBeforeLine(p.saidBefore) : '', p.documentDone ?? '', p.didThis ?? '', p.heardClip ?? ''].filter(Boolean);
   return `${QWEN_TURN_NOTE_HEADER}\n${parts.join('\n\n')}`;
 }
 
@@ -358,6 +360,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       } catch { return { available: false, state: 'launcher-offline', reason: 'The LocAI launcher is not reachable. Start LocAI; nothing falls back to a provider.' }; }
     },
     async prepare(signal) {
+      if (!pcc) void pushListens();   // v6.8.8.9 s8 (A7): LocAI Voice keeps the clip ring only while his switch is on (and the seat hears)
       if (pcc) return pccPrepare(signal);
       claimLocalWorker();   // A1: a conversation holds the worker now (a kept worker is no longer LocAI's to stop on its own)
       const seat = seatedLocalModel();
@@ -436,14 +439,14 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       }
       const turnId = context.currentTurnId;   // v6.8.7.4 D0: waits and moments named in the turn record
       const dry = context.requestOnly;   // v6.8.8.8 s8 (Gate M): build the request, send nothing, touch no state
-      if (dry && !pcc) return '';
+      // v6.8.8.9 s8 (Gate T, T1): the local seat builds its request dry too (the teacher's local student), with no worker asked.
       // v6.8.7.4 D2: a new turn cancels any warm-up in flight (the launcher also yields a prime to a reply).
       const warm = dry ? null : lastWarm; if (!dry) lastWarm = null;   // Checkpoint A (C5): the warm read this turn found, for its record
       const warmRead = warm ? { state: warm.state, history: warm.history, ...(warm.code ? { code: warm.code } : {}), ...(warm.ms != null ? { ms: warm.ms } : {}), ...(warm.boundaryTokens != null ? { boundaryTokens: warm.boundaryTokens } : {}), ...(warm.state === 'pending' ? {} : { agoMs: Math.max(0, Date.now() - warm.at) }) } : { state: 'none' as const };
       if (!dry) { primeAbort?.abort(); nextPrefix = null; primeAgain = false; }
       context = dry ? await withHandsTaskContext(userText, context, 'qwen') : await timedWait(turnId, 'hands-context', withHandsTaskContext(userText, context, 'qwen'));
       // v6.8.8.2 B6: with the private cloud a picture can still be answered by Apple on device when fm serve is down.
-      if (!identity && !pcc) throw new Error(`The local model has not passed readiness. Explicitly start ${seatedName()} first.`);
+      if (!identity && !pcc && !dry) throw new Error(`The local model has not passed readiness. Explicitly start ${seatedName()} first.`);
       let signal = context.signal ?? new AbortController().signal;
       if (signal.aborted) throw abortError();
       // v6.8.5.2 — conversational looks. A request naming no source asks "Screen or camera?" and captures nothing; the
@@ -506,7 +509,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       if (opts.systemPrompt === undefined && !dry) lastHandover = handoverNote;
       /* v6.8.8.8 s8 (M5): the private cloud's prompt carries the habits learned from a paid model's answers (`habits.pcc`);
          the paid brain's and Cloud Pro's carry only `habits.deep`, which never holds them (sleep.mjs routerExtras). */
-      const pccHabits = pcc && !pro && !paid ? learnedNow().habits?.pcc : undefined;
+      /* v6.8.8.9 s8 (T2): the local seat's prompt carries the habits proven on it (`habits.local`); the private cloud's never.
+         A changed line re-pins her stable start once (the warm read primes the new system message). */
+      const pccHabits = pcc && !pro && !paid ? learnedNow().habits?.pcc : !pcc ? learnedNow().habits?.local : undefined;
       const moveNote = stableLayout();   // A2: the local seat with her tools: the fitted note rides with the turn
       const layers = qwenSystemLayers({ brain: opts.brain, behaviorText: context.behaviorText, capabilityFacts: split.fixed, handoverNote: moveNote ? undefined : handoverNote, systemPrompt: opts.systemPrompt, ...(typeof pccHabits === 'string' ? { habits: pccHabits } : {}) });
       let system = layers.text;
@@ -519,6 +524,10 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         const ran = () => { noteWorkingState(working); context.onRoute?.({ answeredBy: 'qwen', workingState: working }); };
         if (!context.hold) ran(); else void context.hold.then(() => { if (!signal.aborted) ran(); });
       }
+      /* v6.8.8.9 s8 (Gate A, A4 to A6): his recording goes with this turn only to the model on this Mac that hears (`audio`), with
+         his switch on, never in a replay, on his spoken turn's first ask, and only when the transcriber was unsure (heard.ts).
+         It is named by reference; the launcher puts it in the worker's request, after her stable start (the turn's own message). */
+      const heard = !pcc && !dry && !context.afterTool && !context.didThis ? heardDecision({ turnId: context.currentTurnId, local: true, hears: seatHears(), on: localListensOn(), replay: replayRunning(), spoken: !!context.origin && context.origin !== 'typed' }) : null;
       const note = opts.systemPrompt !== undefined ? '' : qwenTurnNote({ working, now: nowLine(), facts: [...split.turn, ...(context.capabilities ?? [])],
         ...(look ? { look: lookInstruction(look) } : {}), ...(context.hostRead ? { hostRead: context.hostRead } : {}), ...(context.continues ? { continued: true } : {}),
         // v6.8.8 U3 (item 6): a turn Ty spoke is answered aloud, so the spoken-style line rides with it (see persona.ts spokenStyleLine).
@@ -541,6 +550,8 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         ...(context.documentDone ? { documentDone: context.documentDone } : {}),
         // v6.8.8.9 s7 (N1): what LocAI is doing, for her one sentence (asked with no tools).
         ...(context.didThis ? { didThis: context.didThis } : {}),
+        // v6.8.8.9 s8 (A5): his recording is attached: trust it over the words where they differ.
+        ...(heard?.sent ? { heardClip: HEARD_CLIP_LINE } : {}),
         // v6.8.8.7 s3 (F6): a search that just ran (this turn, or one of her last three replies) and found nothing she could use.
         ...(() => { const f = look || context.unread ? null : searchedNothing(context.currentTurnId, context.history); return f ? { searched: searchedNothingLine(f) } : {}; })() });
       const said = look ? lookText : userText;
@@ -549,7 +560,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
          is the slot's), and the launcher's slot is discarded, so no copy is kept. */
       if (pcc && look && pictureFor !== 'pcc') return answerPictureOnDevice(look, said, context, signal);
       if (pcc && look) context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'pcc', deepWhy: 'image', pictureBy: 'pcc' });
-      if (!identity) throw new Error("Apple's private cloud has not passed readiness (fm serve).");
+      if (!identity && !dry) throw new Error("Apple's private cloud has not passed readiness (fm serve).");
       // v6.8.7.4 D2: the same pure function renders and trims earlier turns for this request and for the idle-time prime.
       // v6.8.8.7 s2 (Gate T2): the private cloud (never Cloud Pro, never a look) may be given the deep brain's tools this turn.
       // v6.8.8.7 s4 (P8): the paid brain too, as its engine's client tools (brains/paidBrain.ts paidGenerate).
@@ -616,6 +627,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         ...(context.memory?.full.text ? { memory: [{ id: 'tai-memory', text: context.memory.full.text }] } : {}),
         history: sent.map((m, i) => ({ id: historyIds[i] ?? `m${i}`, kind: historyIds[i] === 'assist-summary' ? 'summary' : 'turn', text: m.content })) }).manifest;
       contextManifest.omitted.push(...droppedHistoryIds.map(id => ({ id, kind: 'turn', reason: 'history-budget' as const })));
+      if (!identity) throw new Error('The model has not passed readiness.');   // a dry request returned above
       let receipt: TaiLocalGenerationReceipt = { requestId, modelId: identity.id, runtime: rt.runtime, runtimeVersion: rt.runtimeVersion, configSha256: identity.configSha256, contextTokens: identity.contextTokens, clientDroppedMessages, history,
         promptSections, promptLayers, warmRead, contextManifest, ...(historyBudgetDropped ? { historyBudgetDropped } : {}) };
       let image: TaiImageReceipt | null = look ? { source: look.capture.source, ...(look.subject === 'desk' ? { subject: 'desk' as const } : {}), ...(context.origin ? { origin: context.origin } : {}), consent: look.capture.source === 'camera' ? 'camera-look' : look.capture.source === 'given' ? 'owner-image' : 'screen-look', captureMs: look.capture.captureMs,
@@ -640,7 +652,8 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         const keep = historyIds[0] === 'assist-summary' && messages.length > head + 2 ? [head] : undefined;
         // v6.8.8.7 s3 (F4): the conversation's id goes with a private-cloud call, so the use view can count it per conversation.
         const body = { requestId, messages, ...(pcc && context.sessionId ? { conversation: context.sessionId } : {}), ...(paid && context.spendAs === 'lesson' ? { spendAs: 'lesson' as const } : {}), ...(keep ? { keep } : {}), ...(turnTools ? { tools: turnTools.tools } : {}), maxTokens: sampling?.maxTokens ?? opts.maxTokens ?? 512, ...(sampling ? { temperature: sampling.temperature, topP: sampling.topP, ...(Number.isInteger(sampling.topK) ? { topK: sampling.topK } : {}) } : {}),
-          ...(look ? { image: { ref: look.capture.imageRef, sha256: look.capture.sha256 } } : {}), ...(supersedes ? { supersedes } : {}) };
+          ...(look ? { image: { ref: look.capture.imageRef, sha256: look.capture.sha256 } } : {}), ...(supersedes ? { supersedes } : {}),
+          ...(heard?.sent && turnId ? { audio: { turnId, ms: heard.ms ?? 30000 } } : {}) };   // s8 (A4): by reference only
         requestBody = JSON.stringify(body); requestSent = true;
         markTurn(turnId, 'qwenRequestStart');
         let r = await call('generate', body, signal);
@@ -664,6 +677,8 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           await pause(QWEN_BUSY_RETRY_MS, signal);
           r = await call('generate', body, signal);
         }
+        // s8 (A4): what was heard, on the turn's route (its clip's length from the launcher; 0 when none was kept).
+        if (heard && heard.why !== 'switch-off' && heard.why !== 'no-audio') { const got = Number(r.headers?.get?.('X-LocAI-Clip-Ms') ?? ''); context.onRoute?.({ answeredBy: 'qwen', heard: { sent: heard.sent && got > 0, why: heard.sent && !(got > 0) ? 'no-clip' : heard.why, clipMs: heard.sent && got > 0 ? got : 0, ...(heard.confidence != null ? { confidence: heard.confidence } : {}) } } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]); }
         if (!r.ok || !r.body) {
           const b = await r.json().catch(() => ({}));
           const message = typeof b.error === 'string' ? b.error : b.error?.message ?? `Local generation refused (HTTP ${r.status}).`;
@@ -789,6 +804,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         }
         throw e;
       } finally {
+        if (heard && localListensOn()) void dropClip();   // s8 (A3): the turn's clip goes when her reply ends
         /* v6.8.6.5 Gate 4b: "what the model saw" for this call: the history the browser sent and what the worker kept, the
            summary's lineage, recalled memory, host reads; omissions with reasons; a digest of the request. Only a request that
            was actually sent is recorded. */

@@ -124,7 +124,12 @@ export async function deleteTaiTranscripts(ids:string[],currentSessionId?:string
     media=pruneMedia(values[LOOK_MEDIA_INDEX],index,Date.now(),writes);   // deleting a conversation removes its images
     writes[INDEX]=JSON.stringify(index);return writes;
   });changed();if(media)notifyLookMediaChanged();
+  // v6.8.8.9 s8 (T7): whoever keeps something of a conversation elsewhere is told it was deleted (the host: its teaching examples).
+  for(const f of [...deletedListeners]){try{f(ids);}catch{/* a listener never breaks a deletion */}}
 }
+const deletedListeners=new Set<(ids:readonly string[])=>void>();
+/** T7: told the ids of conversations deleted here. Returns the unsubscribe. */
+export const onTaiTranscriptsDeleted=(f:(ids:readonly string[])=>void)=>{deletedListeners.add(f);return()=>{deletedListeners.delete(f);};};
 /** Display a historical active snapshot as interrupted, never as an active transport or completed unheard reply. */
 export function reviewTaiTranscript(record:TaiTranscriptRecord):TaiSessionV1 {
   const s=structuredClone(record.session);s.captureActive=false;s.playbackResponseId=null;s.activeResponseId=null;

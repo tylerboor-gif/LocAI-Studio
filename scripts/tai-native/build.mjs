@@ -213,6 +213,27 @@ export async function speechTimeRangeFlags(selfRoot, app, target, run) {
   const firstError = String((r.stdout ?? '') + (r.stderr ?? '')).split('\n').find(l => /error:/.test(l)) ?? null;
   return r.code === 0 ? { flags: ['-D', 'LOCAI_SPEECH_TIME_RANGE'], checked: true, compiled: true } : { flags: [], checked: true, compiled: false, firstError: firstError ? scrub(firstError).slice(0, 300) : null };
 }
+/** v6.8.8.9 s8 (A4): the transcriber's own confidence for its words (`.transcriptionConfidence` on a result, read per run)
+ *  is a spelling not yet proven on the owner's SDK. It is typechecked by itself first; only if it compiles is
+ *  `-D LOCAI_SPEECH_CONFIDENCE` passed to LocAI Voice, so a wrong spelling never stops it building (it then reports no
+ *  confidence, and the build record says so: `speechConfidence.compiled`). */
+export const SPEECH_CONFIDENCE_CHECK_SOURCE = ['import Speech', '@available(macOS 26.0, *)',
+  'func locaiOptions() -> Set<SpeechTranscriber.ResultAttributeOption> { [.audioTimeRange, .transcriptionConfidence] }',
+  '@available(macOS 26.0, *)',
+  'func locaiLeastConfidence(_ r: SpeechTranscriber.Result) -> Double? {',
+  '    var least: Double? = nil',
+  '    for run in r.text.runs { if let c = run[AttributeScopes.SpeechAttributes.ConfidenceAttribute.self] { least = min(least ?? c, c) } }',
+  '    return least', '}', ''].join('\n');
+export async function speechConfidenceFlags(selfRoot, app, target, run) {
+  if (app !== 'voice') return { flags: [], checked: false };
+  const dir = join(outDirFor(selfRoot), 'build'); mkdirSync(dir, { recursive: true });
+  const file = join(dir, 'speech-confidence-check.swift');
+  writeFileSync(file, SPEECH_CONFIDENCE_CHECK_SOURCE);
+  const r = await run('xcrun', ['swiftc', '-typecheck', '-swift-version', '5', '-target', target, file], { timeout: 120000 });
+  rmSync(file, { force: true });
+  const firstError = String((r.stdout ?? '') + (r.stderr ?? '')).split('\n').find(l => /error:/.test(l)) ?? null;
+  return r.code === 0 ? { flags: ['-D', 'LOCAI_SPEECH_CONFIDENCE'], checked: true, compiled: true } : { flags: [], checked: true, compiled: false, firstError: firstError ? scrub(firstError).slice(0, 300) : null };
+}
 export const OS_UPGRADE_PERMISSION_WARNING = 'macOS or the SDK changed since the last build, so the native apps were rebuilt. With ad-hoc signing, macOS may ask again for microphone, camera, screen recording and other permissions.';
 
 const home = homedir();
@@ -255,13 +276,15 @@ async function buildOne(selfRoot, app, facts, run) {
   const pcc = await pccProfileFlags(selfRoot, app, flags, target, run);   // v6.8.8 P0: the probe-only profile, only if it typechecks
   const turnProfiles = await turnProfileFlags(selfRoot, app, flags, target, run);   // v6.8.8 P1b: the turn profiles, only if they typecheck
   const timeRange = await speechTimeRangeFlags(selfRoot, app, target, run);   // v6.8.8.1 B9: the first word's audio range, only if it typechecks
+  const confidence = await speechConfidenceFlags(selfRoot, app, target, run);   // v6.8.8.9 s8 (A4): the transcriber's confidence, only if it typechecks
   const tables = await visionTablesFlags(selfRoot, app, target, run);   // v6.8.8.6 5A F3: Vision's table reading, only if it typechecks
   const toolOrder = await toolOrderFlags(selfRoot, app, flags, target, run);   // v6.8.8.8 s7 O1: the model's order of a turn's calls, only if it typechecks
   const vocabulary = await speechVocabularyFlags(selfRoot, app, flags, target, run);   // v6.8.8.8 s8 V5: the words to expect (Voice); s9 Y3: his Music library (Senses); each only if it typechecks
-  const compile = await run('swiftc', ['-O', '-swift-version', '5', '-target', target, ...flags, ...pcc.flags, ...turnProfiles.flags, ...timeRange.flags, ...tables.flags, ...toolOrder.flags, ...vocabulary.flags, '-module-name', spec.exe, '-o', join(macos, spec.exe), ...sources], { timeout: 600000 });
+  const compile = await run('swiftc', ['-O', '-swift-version', '5', '-target', target, ...flags, ...pcc.flags, ...turnProfiles.flags, ...timeRange.flags, ...confidence.flags, ...tables.flags, ...toolOrder.flags, ...vocabulary.flags, '-module-name', spec.exe, '-o', join(macos, spec.exe), ...sources], { timeout: 600000 });
   const result = { built: false, sourceHash: sourceHash(selfRoot, app), bundleId: spec.id, target, sdkFlags: flags, ...(pcc.checked ? { pccProfile: { compiled: pcc.compiled, ...(pcc.firstError ? { firstError: pcc.firstError } : {}) } } : {}),
     ...(turnProfiles.checked ? { turnProfiles: { compiled: turnProfiles.compiled, ...(turnProfiles.firstError ? { firstError: turnProfiles.firstError } : {}) } } : {}),
     ...(timeRange.checked ? { speechTimeRange: { compiled: timeRange.compiled, ...(timeRange.firstError ? { firstError: timeRange.firstError } : {}) } } : {}),
+    ...(confidence.checked ? { speechConfidence: { compiled: confidence.compiled, ...(confidence.firstError ? { firstError: confidence.firstError } : {}) } } : {}),
     ...(tables.checked ? { visionTables: { compiled: tables.compiled, ...(tables.firstError ? { firstError: tables.firstError } : {}) } } : {}),
     ...(toolOrder.checked ? { toolOrder: { compiled: toolOrder.compiled, ...(toolOrder.firstError ? { firstError: toolOrder.firstError } : {}) } } : {}),
     ...(vocabulary.checked ? { [app === 'senses' ? 'musicLibrary' : 'speechVocabulary']: vocabulary.files } : {}), platform: platformStampOf(facts), compilerExit: compile.code, compilerOutput: scrub(compile.stdout + compile.stderr + (compile.error ?? '')), ms: 0 };

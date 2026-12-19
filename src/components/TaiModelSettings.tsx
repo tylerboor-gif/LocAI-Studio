@@ -19,6 +19,7 @@ import { accentOfCard } from '../utils/tai/brainAccent';
 import { DEEP_BRAIN_SENTENCE } from '../utils/tai/brains/deepBrainNames';
 import { CLOUD_OPTIONS, localOptions, lastDeepNow, loadDeepBrain, loadDeepBrainChoice, saveDeepBrain, subscribeDeepBrain, subscribeDeepNow, deepBrainRevision, type DeepBrainChoice } from '../utils/tai/brains/deepSeat';
 import { cloudProReadiness, CLOUD_PRO_RECIPE } from '../utils/tai/brains/cloudPro';
+import { listensLabel, listensLine, localListensOn, onLocalListens, seatHears, setLocalListens } from '../utils/tai/heard';   // v6.8.8.9 s8 (A7)
 import { localToolsLabel, localToolsLine, onQwenTools, qwenToolsOn, setQwenTools, readLocalSeatStatus } from '../utils/tai/brains/localSeat';
 import { localLabelOf, seatedLocalModel, seatedName, LOCAL_MODEL_PROFILES, failedStartOf, localFailureLine, localStartLineOf, localStartRevision, subscribeLocalStart, type LocalFailedStart } from '../utils/tai/localModels';   // v6.8.8.9 s4 (G4); s1 Gate C (C2); s5 (0.2)
 import { subscribeCloudPrefs, cloudPrefsRevision } from '../utils/tai/cloudPrefs';
@@ -157,6 +158,7 @@ function DeepBrainSetting() {
         stays in the Diagnostics card. */}
     {locals.filter(o => !cloud && o.value === value).map(o => { const mine = localStartLineOf(o.value), line = mine?.line ?? failed[o.value]; return line ? <p key={o.value} className="tai-fine taui-control-note" role="status" data-tai-local-start={o.value} data-failed={mine ? mine.failed : true}>{line}</p> : null; })}
     {!cloud && <QwenToolsSwitch />}
+    {!cloud && <LocalListensSwitch />}
     {missing && <p className="tai-fine taui-control-note" role="status" data-tai-local-missing>{missing}</p>}
     <p className="tai-fine taui-control-note">{deepBrainHelp()}</p>
     {(value === 'cloud-pro' || recipe) && line && <p className="tai-fine taui-control-note" data-tai-cloud-pro-line>{line}</p>}
@@ -188,6 +190,19 @@ function QwenToolsSwitch() {
   return <div className="taui-control-sub" data-tai-qwen-tools={on ? 'on' : 'off'}>
     <Toggle label={localToolsLabel()} showLabel checked={on} onChange={v => setQwenTools(v)} />
     <p className="tai-fine taui-control-note">{localToolsLine()}</p>
+  </div>;
+}
+/* v6.8.8.9 s8 (Gate A, A7): his second switch for a local model that hears (scripts/local-models.json `audio`), beside "uses her
+   tools", off by default: the recording of a turn goes with it when the transcriber was unsure (heard.ts). Not shown for a
+   model that takes no clip. */
+const subscribeListens = (cb: () => void) => { const a = onLocalListens(() => cb()), b = subscribeDeepBrain(cb); return () => { a(); b(); }; };
+function LocalListensSwitch() {
+  const on = useSyncExternalStore(subscribeListens, () => localListensOn(), () => localListensOn());
+  useSyncExternalStore(subscribeDeepBrain, deepBrainRevision, deepBrainRevision);
+  if (!seatHears()) return null;
+  return <div className="taui-control-sub" data-tai-local-listens={on ? 'on' : 'off'}>
+    <Toggle label={listensLabel()} showLabel checked={on} onChange={v => setLocalListens(v)} />
+    <p className="tai-fine taui-control-note">{listensLine}</p>
   </div>;
 }
 /* v6.8.8.6 session 3 (C6): who answers deep turns now, as the last check found it (deepSeat availability), not the setting. */

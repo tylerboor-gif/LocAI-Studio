@@ -417,6 +417,8 @@ export interface TaiTurnRoute {
   afterToolCalls?: string[];
   /** v6.8.8.9 s8 (0.1): the read named acting in an app; whether anything ran after her answer and the one more round (brains/deepSeat.ts actOrSay). */
   actExpected?: 'in_app'; actRan?: boolean; rounds?: number;
+  /** v6.8.8.9 s8 (A4): whether his recording went with this turn to the model on this Mac, why, its length and the transcriber's least confidence. */
+  heard?: { sent: boolean; why: string; clipMs: number; confidence?: number };
   /** v6.8.8.9 s3 (D3.5, D4.2): what the `document` tool did (the conversation's card reads it): a copy written, a new file, a PDF, or the code it failed with. Paths stay on this Mac. */
   document?: { op: 'edit' | 'create' | 'export' | 'read'; ok: boolean; name?: string; path?: string; partsChanged?: number; versions?: number; code?: string; line?: string;
     /** v6.8.8.9 s4 (D2): writing was off; he was asked to approve a folder for documents, and answered */ asked?: 'yes' | 'no' | 'failed' };

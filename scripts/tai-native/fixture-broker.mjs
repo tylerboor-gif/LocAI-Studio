@@ -150,6 +150,8 @@ const fixtureInputs = () => { const phoneDefault = behave.has('mic-iphone-defaul
    segments with wall-clock times, a scribeTail of at most two per second, gaps after 20 s of wordless input, cancel with
    "yes, discard" within 8 s. `simulate {text}` is one finalized utterance; `{text, partial:true}` a volatile one;
    `{gapSec}` a wordless stretch of input. Audio time is the fixture's wall time since the start (or the scripted gap). */
+/** v6.8.8.9 s8 (A3): the stand-in Voice's clip ring (on or off) and the turn whose clip it keeps (none here: no microphone). */
+const fixtureClips = { on: false, kept: null };
 export const SCRIBE_PHRASES = {
   stop: ['stop taking minutes', 'that s a wrap', 'thats a wrap', 'that is a wrap', 'end minutes', 'end the minutes'],
   cancel: ['cancel minutes', 'cancel the minutes'],
@@ -213,7 +215,7 @@ function scribeSpeech(text) {
   scribeTail('');
 }
 const voice = {
-  manifest: () => ({ id: 'voice', version: '1', protocol: 'locai-tai-speech/1', operations: ['hello', 'voices', 'inputs', 'start', 'stop', 'speak', 'replyEnd', 'turnBoundary', 'interrupt', 'bargeIn', 'bargeInStats', 'voiceLog', 'turnTrial', 'smartTurn', 'turnScore', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'scribeStart', 'scribeStop', 'scribeCancel', 'scribeStatus', 'playAudio', 'simulate'], readiness: 'ready', readinessReason: '', permission: { microphone: 'granted' }, osGating: { minimum: '26.0' }, fixture: true }),
+  manifest: () => ({ id: 'voice', version: '1', protocol: 'locai-tai-speech/1', operations: ['hello', 'voices', 'inputs', 'start', 'stop', 'speak', 'replyEnd', 'turnBoundary', 'interrupt', 'bargeIn', 'bargeInStats', 'voiceLog', 'turnTrial', 'smartTurn', 'turnScore', /** v6.8.8.9 s8 (A3) */ 'turnClips', 'turnClip', 'turnClipDrop', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'scribeStart', 'scribeStop', 'scribeCancel', 'scribeStatus', 'playAudio', 'simulate'], readiness: 'ready', readinessReason: '', permission: { microphone: 'granted' }, osGating: { minimum: '26.0' }, fixture: true }),
   invoke(call) {
     const c = call.args;
     switch (call.op) {
@@ -311,6 +313,13 @@ const voice = {
       case 'turnTrial': return call.finish({ enabled: false, fixture: true });   // v6.8.8.4 A4: no microphone here
       // v6.8.8.6 session 3 (Gate C1): no microphone here, so nothing is ever asked; the switch is acknowledged.
       case 'smartTurn': return call.finish({ enabled: call.args?.enabled === true, available: false, fixture: true });
+      // v6.8.8.9 s8 (A3): the clip ring, as LocAI Voice keeps it: on or off; a turn's clip once (a made-up silent clip), then gone.
+      case 'turnClips': { fixtureClips.on = call.args?.enabled === true; if (!fixtureClips.on) fixtureClips.kept = null; return call.finish({ enabled: !!fixtureClips.on, seconds: 30, fixture: true }); }
+      case 'turnClip': { const id = String(call.args?.turnId ?? ''); if (!fixtureClips.on || !fixtureClips.kept || fixtureClips.kept !== id) return call.fail('not-found', 'No clip is kept for that turn.');
+        fixtureClips.kept = null; const ms = Math.max(500, Math.min(30000, (Number(call.args?.ms) || 30000) + 500)), n = ms * 16, b = Buffer.alloc(44 + n * 2);
+        b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVE', 8); b.write('fmt ', 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(16000, 24); b.writeUInt32LE(32000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40);
+        return call.finish({ format: 'wav', data: b.toString('base64'), ms, fixture: true }); }
+      case 'turnClipDrop': { fixtureClips.kept = null; return call.finish({ dropped: true }); }
       case 'turnScore': return call.finish({ accepted: true, fixture: true });
       case 'voiceLog': return call.finish({ events: [], seq: 0, capacity: 4000, dropped: 0, basis: "LocAI Voice's turn events with times and counts; no words or audio", fixture: true });   // v6.8.8.4 A1: no recognizer here, so no turn events
       case 'interruptionDiagnostics': voiceEvent('interruptionDiagnostics', { enabled: c.enabled === true, maxEvents: 128 }); break;

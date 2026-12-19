@@ -398,7 +398,7 @@ for (const list of ['full', 'short'] as const) {
       /* v6.8.8.9 s7 (Gate N, rule 19): the press is done, so the seat that made the call is asked once more, beside the act, for one sentence in her own words:
          that second request carries what LocAI is doing (didThis) and no tools; her sentence ("Okay.", which names nothing the receipt does not) is said and passes
          the receipt check; LocAI's own line stays in the route's steps. */
-      assert.equal(r.pcc.length, 2, 'the call, then her one sentence'); assert.deepEqual(toolsOf(r.pcc[1]!), [], 'her sentence is asked with no tools'); assert.match(JSON.stringify(r.pcc[1]), /LocAI is doing what .* asked, and checks it: Press Next in Google Chrome\./, 'and the body carries what LocAI is doing');
+      assert.equal(r.pcc.length, 2, 'the call, then her one sentence'); assert.deepEqual(toolsOf(r.pcc[1]!), toolsOf(r.pcc[0]!), 'her sentence is asked with the same tools as the turn (v6.8.8.9 s8 0.2, rule 19: her start is reused)'); assert.match(JSON.stringify(r.pcc[1]), /LocAI is doing what .* asked, and checks it: Press Next in Google Chrome\./, 'and the body carries what LocAI is doing');
       assert.equal(r.reply, 'Okay.');
       assert.deepEqual(L.keys().filter(k => k.startsWith('hands')), ['hands.target', 'handsExecutor.acquire', 'handsExecutor.press', 'handsExecutor.release']);
       const press = L.native.find(n => n.key === 'handsExecutor.press')!.args; assert.equal(press.control, 'Next'); assert.equal(press.purpose, 'app-press');

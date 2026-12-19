@@ -107,7 +107,7 @@ export interface RoutingRules {
   fit?: { minScore: number | null };
   /** v6.8.8.3 Gate E6: working habits the sleep pass learned and proved: the deep seat's lines and, only where the
    *  evidence came from Apple-answered turns, Apple's light answers' lines. Never used by the routing decision. */
-  habits?: { rev: number; deep: string; apple: string; /** v6.8.8.8 s8 (M5): the private cloud's lines: `deep` and the habits learned from a paid model's answers */ pcc?: string };
+  habits?: { rev: number; deep: string; apple: string; /** v6.8.8.8 s8 (M5): the private cloud's lines: `deep` and the habits learned from a paid model's answers */ pcc?: string; /** v6.8.8.9 s8 (T2): the local seat's lines: `deep` and the habits proven on the local seat */ local?: string };
 }
 export const routingRules = () => getJson<RoutingRules>('rules');
 /** v6.8.6.4 Gate 4 (TAI11): the router's light read (no change log). */

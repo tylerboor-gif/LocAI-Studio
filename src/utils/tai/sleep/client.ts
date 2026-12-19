@@ -23,6 +23,8 @@ export interface SleepStatus {
   /** v6.8.8.8 s8 (Gate M): the private-cloud calls a pass may make in any 24 hours, and the teacher's share (absent: an
    *  older launcher). */
   cap?: { privateCloud: number; teacher: number; teacherUsed: number };
+  /** v6.8.8.9 s8 (T8): one line per student: examples kept by who gave them, what it was asked last night, habits proven. */
+  students?: Array<{ student: 'pcc' | 'local'; key?: string | null; label?: string | null; examples: { total: number; paid: number; pcc: number; realtime: number; favorite: number; lesson: number }; askedLastNight: number; habitsProven: number }>;
 }
 /** The cap in words, for Health › Sleep. Pure. */
 export const sleepCapLine = (c: SleepStatus['cap']): string | null => (c ? `Sleep makes at most ${c.privateCloud} private-cloud calls in any 24 hours (fewer when the launcher's account says so); learning from the paid model's answers takes at most ${c.teacher} of them (${c.teacherUsed} used in the last 24 hours).` : null);
@@ -154,8 +156,20 @@ export async function noteAfterSleep(rewrite: () => Promise<unknown> = async () 
  *  teacherRow): the private cloud's request for the turn, the paid answer and its first tool; for one of Ty's lessons
  *  (`askedFor`) also the private cloud's own answer then. */
 export interface TeacherRowIn { askedTurnId: string; sessionId?: string; at: number; intent?: string; model: string; reference: { text: string; tool: string | null };
-  request: { messages: readonly unknown[]; tools?: readonly unknown[] }; askedFor?: boolean; free?: { text: string; tool: string | null }; costUsd?: number | null }
+  request: { messages: readonly unknown[]; tools?: readonly unknown[] }; askedFor?: boolean; free?: { text: string; tool: string | null }; costUsd?: number | null;
+  /** v6.8.8.9 s8 (Gate T): whose request this is (the private cloud's, or the model on this Mac's), who gave the reference, and a star. */
+  student?: 'pcc' | 'local'; by?: 'paid' | 'pcc' | 'realtime' | 'favorite' | 'lesson'; favorite?: boolean }
 export const keepTeacherRow = (row: TeacherRowIn) => call<{ ok: boolean; askedFor?: boolean }>('teacher', row);
+/** v6.8.8.9 s8 (T5): a star pressed again removes its example; (T7) a conversation's examples go with it. */
+export const forgetTeacherRow = (askedTurnId: string, student?: 'pcc' | 'local') => call<{ ok: boolean; removed: number }>('teacher-forget', { askedTurnId, ...(student ? { student } : {}) });
+export const forgetConversationExamples = (sessionId: string) => call<{ ok: boolean; removed: number }>('teacher-forget-conversation', { sessionId });
 /** v6.8.8.8 s8 (Gate R3): the week's on-device read on his own sentences (scripts/tai-store/sleepRead.mjs readScoreWeek). */
 export type { ReadWeek } from '../../../../scripts/tai-store/sleepRead.mjs';
 export const sleepReadScore = () => call<{ week: import('../../../../scripts/tai-store/sleepRead.mjs').ReadWeek; perNight: number; wired: boolean }>('read-score');
+/** v6.8.8.9 s8 (T8): a student's line for Check-up › Health › Sleep ("Gemma 4 E4B: 14 examples kept (6 paid, 3 private cloud,
+ *  4 realtime, 1 favorite) · 9 asked last night · 0 habits proven"). Pure. */
+export function studentLine(s: NonNullable<SleepStatus['students']>[number]): string {
+  const name = s.student === 'local' ? s.label ?? 'The model on this Mac' : 'Private cloud', e = s.examples;
+  const parts = [[e.paid, 'paid'], [e.pcc, 'private cloud'], [e.realtime, 'realtime'], [e.favorite, e.favorite === 1 ? 'favorite' : 'favorites'], [e.lesson, e.lesson === 1 ? 'lesson' : 'lessons']].filter(([n]) => (n as number) > 0).map(([n, w]) => `${n} ${w}`);
+  return `${name}: ${e.total} example${e.total === 1 ? '' : 's'} kept${parts.length ? ` (${parts.join(', ')})` : ''} · ${s.askedLastNight} asked last night · ${s.habitsProven} habit${s.habitsProven === 1 ? '' : 's'} proven`;
+}
