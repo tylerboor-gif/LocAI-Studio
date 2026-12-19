@@ -1,10 +1,10 @@
-# v6.8.8.9: session 10 (Gate Z and the close: the seat hold, close-9 mended and read, her thinking hidden, the live turn as the measure, the version, the archive; NOT RELEASED; on claude/gifted-bardeen-lzshfb, run [RUN] on [CODE TIP], pull request to `main` for Ty's review)
+# v6.8.8.9: session 10 (Gate Z and the close: the seat hold, close-9 mended and read, her thinking hidden, the live turn as the measure, the version, the archive; NOT RELEASED; on claude/gifted-bardeen-lzshfb, run 50552429346 green on `8c0bfd9d`, pull request [#128](https://github.com/tylerboor-gif/LocAI-Studio/pull/128) to `main` for Ty's review)
 
 Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_10](docs/build-contract/v6.8.8.9/SESSION_10.md). Report: [GATE_S10](docs/build-contract/v6.8.8.9/GATE_S10.md). Close report: [CLOSEOUT](docs/build-contract/v6.8.8.9/CLOSEOUT.md). `package.json`, `package-lock.json`, `APP_VERSION`, `DEVELOPMENT_RELEASE` and the release entry read 6.8.8.9.
 
 ## v6.8.8.9 session 10
 
-Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed in sessions 9 and 10 (the last Swift change is session 8's `d9c726fb`). Status: [RESUME](RESUME.md) holds Ty's acceptance; the one run of the session is [RUN] on [CODE TIP]. Starts from `9a44b53f`.
+Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed in sessions 9 and 10 (the last Swift change is session 8's `d9c726fb`). Status: [RESUME](RESUME.md) holds Ty's acceptance; the session's green run is 50552429346 on `8c0bfd9d` (two red runs before it, each read and fixed; see the table). Starts from `9a44b53f`.
 
 | Gate | State |
 |---|---|
@@ -18,7 +18,7 @@ Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift chang
 | Lane P (Z4 close-9 mended; the kit holds the seat; `seat()` returns only on the asked profile) | `c4bf194` |
 | Z1 paperwork (pushed with the skip marker; no run) | `30b8f8d` |
 | Close-9 receipt (issue #101, comment 7875834525, on `30b8f8d3`): VALID, 12 pass, 0 fail, 0 not run | Gate Z2: no code change; R1 neither profile changes, by the planner's ruling (the two settings differ by one reply on Gemma and one case on Qwen, inside the noise of two asks); R2 thought spoken 0 at both Gemma settings; R3 kept start on at every Gemma load; R4 and R5 recorded in CLOSEOUT |
-| Z10 (version 6.8.8.9 in five places and the release entry), C8 (`npm audit`: vite 8.2.4 → 8.2.6, semver, css-what; 0 vulnerabilities), Gate Z2's paperwork, the close's documents | [CODE TIP]; run [RUN] |
+| Z10 (version 6.8.8.9 in five places and the release entry), C8 (`npm audit`: vite 8.2.4 → 8.2.6, semver, css-what; 0 vulnerabilities), Gate Z2's paperwork, the close's documents | `950da0a1` (run 50549466179 red: a test pinned a hash-made id, and the workflow's receipt name); fixes `da05466b` (run 50551641992 red: the receipt name) and `8c0bfd9d` (run 50552429346 **green**) |
 | Stop for Ty (acceptance, about 40 minutes) | [RESUME](RESUME.md) |
 
 Not done and not claimed: owner-Mac acceptance of anything above (it is Ty's acceptance in RESUME, recorded in CLOSEOUT when he reports); the milestone grid (Ty dispatches it on the candidate); the cause of the 12-19 morning's kept start being off (never found; it is now recorded and healed once); the merge (Ty merges).
