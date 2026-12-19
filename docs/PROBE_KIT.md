@@ -114,6 +114,24 @@ Does TIA let Ty finish a sentence? Steps: `kit-self-check`, `locai-launcher`, `n
 
 Steps: `kit-self-check`, `locai-launcher`, `night1`, `night1-learn` (session 9, Y7 and Y8: `scripts/probe/probes/night1-learn.mjs`, `nightReport.mjs` `nightLearnMetrics`; a dry read, no model call: per sleep pass the read score's scored, labelled and test-run counts and its code, and the teacher's qualified paid turns, free answers, differences by kind, candidates, kept, the code for why none was kept and whether a lesson was waiting; numbers and codes only; also `sleep1-dry-run` now reports `teacherPerNight`, `teacherUsed24h`, `teacherRows`), (a dry read of the last 24 hours of sleep, about a minute, no owner step, no model call; `scripts/probe/probes/night1.mjs`, `scripts/tai-store/nightReport.mjs`). Since session 8 it also carries the week's on-device read scored on his own sentences (`nightReport.mjs` `readTotals`, `nightMetrics`): `readSentences`, `readRight`, `readWrong`, `readFalseStarts`, `readMissed`, `readNone`, `readStray`. Numbers only; the per-kind numbers and refusal codes stay on Check-up › Health; no sentence is in the receipt. Since session 9A (E2) `night1-learn` also says, per pass, whether the read's score was planned, ran and how it ended (`readStepPlanned`, `readStepRan`, `p<n>ReadEnd<Code>`: the step's own code, `error-<code>`, `yielded-<why>`, `not-reached` or `not-planned`), so a night where it did not run names why.
 
+## Stage `close-9` (v6.8.8.9 session 9, 0.11)
+
+Steps: `kit-self-check`, `locai-launcher`, then seven steps. About 25 minutes, 0 private-cloud calls, $0. Numbers and codes only. Tests: `scripts/probe/close-9.test.mjs`. Run it: `npm run probe -- --stage close-9 --sha $(git rev-parse HEAD)`.
+
+- `close9-records` (A, no model, under a minute): his Mac's build record, the last six sleep passes and who started each, each student's examples, the realtime turns of the last 24 hours, the last ten local load rows.
+- `close9-loads` (B, about 5 minutes): Gemma's loads three times (from nothing, after Qwen, with a turn sent the instant she is ready) and Qwen's once; each feature on or off, memory, tokens reused.
+- `close9-conversations` (B, about 3 minutes): fifteen one-turn conversations on Gemma; the same readings, the prefix cache's size against its ceiling.
+- `close9-says` (C, about 8 minutes): fifteen made-up cases, twice each, at four settings; right by tool, right by tool and text, each kind of text, the model's own special tokens in the raw stream.
+- `close9-her-words` (D, about 1 minute): three made-up "did this" asks per model; ms to her sentence and how many fit the bound.
+- `close9-read` (E, about 2 minutes): six one-word media commands and four answers to her question, each read three times.
+- `close9-documents` (F, under a minute, no model): a made-up Word file's header, footer and text box; a made-up PDF to a Word file to a new PDF.
+
+The planner writes `SESSION_9_ADDENDUM` from its receipt.
+
+## Stage `turn-1`, step `hear-me` (v6.8.8.9 session 9, 0.9)
+
+`hear-me` runs only when named: `npm run probe -- --stage turn-1 --only hear-me --model gemma4-e4b --sha $(git rev-parse HEAD)`. About 5 minutes, his voice, nothing kept, $0, 0 private-cloud calls. He reads twelve made-up sentences; the transcriber and the model (given each turn's clip) are both scored against the shown sentence. `scripts/probe/probes/hear-me.mjs`.
+
 ## Stage `replay-1` (v6.8.8.7 session 1)
 
 The conversation replay, read back: the one measure of conversation every later session of v6.8.8.7 is held to. Steps: `kit-self-check`, `locai-launcher`, `replay` (`scripts/probe/probes/replay.mjs`; the judge `replay-lib.mjs`, shared with the Check-up screen; tests `scripts/probe/replay-1.test.mjs`). Gates T and C add their parts to the same stage. **About 4 minutes; $0; it says its estimate first.**
@@ -206,9 +224,9 @@ Each comment is a short table followed by a fenced JSON receipt between `<!-- lo
 - **validity** is `INVALID` when the working tree had uncommitted or untracked changes (`DIRTY_TREE`), when HEAD wasn't the SHA given with `--sha` (`HEAD_MISMATCH`), or when the folder isn't a git checkout. A probe that changes the tree while it runs also makes the receipt INVALID. An INVALID receipt can still be posted, but its heading says **INVALID, not evidence of passing**.
 - **payloadSha256** is the sha256 of the receipt as canonical JSON (keys sorted at every level), excluding the `payloadSha256` field itself.
 
-**Duplicates.** One comment per commit and stage. Re-running the same SHA and stage edits that comment instead of adding a new one. The approval preview says which comment it will replace.
+**Duplicates.** Since v6.8.8.9 session 9 each run has its own comment (its key ends with the run's stamp), so a re-run adds a comment instead of replacing the earlier one. `--resend` edits the comment of the run it sends. The approval preview says which comment it will replace.
 
-**Outbox.** Every run is written to `.locai/probe/outbox/<sha>-<stage>.json` before anything is posted, so a lost connection loses nothing. `--resend` posts the saved receipt again.
+**Outbox.** Every run is written to its own file, `.locai/probe/outbox/<sha>-<stage>-<YYYYMMDD-HHMMSSmmm>.json`, before anything is posted, so a lost connection loses nothing and a later run never overwrites an earlier one. Each run has its own comment. `--resend` posts the newest saved receipt again.
 
 ## Checking a receipt (anyone, no Ty needed)
 

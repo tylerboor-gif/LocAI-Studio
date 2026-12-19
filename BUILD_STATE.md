@@ -1,3 +1,27 @@
+# v6.8.8.9: session 9 (Gate 0's proven fixes and the close-9 probe, the Controls, the composer, the Check-up and every brain's rows; Gate Z waits for the addendum; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
+
+Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_9](docs/build-contract/v6.8.8.9/SESSION_9.md). Report: [GATE_S9](docs/build-contract/v6.8.8.9/GATE_S9.md). `package.json` still reads 6.8.8.8 until the close session.
+
+## v6.8.8.9 session 9
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed. Status: waiting for Ty's close-9 run and the planner's addendum ([RESUME](RESUME.md)). Last green run: 50434995094 on `d9c726fb`; no run yet in session 9 (every push carries the skip marker). Starts from `86a27d01`.
+
+| Gate | State |
+|---|---|
+| Gate 0 (0.1 to 0.11: each run keeps its own receipt, the local load record, typing lands in the app he named, a turn that answers her question is not read, Word headers, footers and text boxes as parts, the PDF offer, the sleep pane lists every pass, the star leaves the stage, the realtime chip, `hear-me`, the live request as the measure, the probe `close-9`) | code `0ee24696` (WIP), tests `b5630b42`, fix-ups `115bb4ed` |
+| The contract (one list of brains; the Controls masters over the switches that exist, with remember-what-was-on; a default-off ability reads off; Zero-egress turns back on only what it turned off; `close-9` in the instruction registry) | `89f7b5e9`, `51f3c3b7`, `b431c43a` |
+| Lane H (0.9, `hear-me`) | `1a6e0b10` |
+| Lane C (the composer without its two buttons, the attached file's line, Today today only, wide rows, the sleep pane folded by day) | `b81185a5` |
+| Lane S (Abilities › Controls, Hey TIA on the Microphone card only, events and reminders on her own, the Governor's model advice behind a switch, the private cloud's card) | `80fd8532` |
+| Lane K (the Check-up's three checks, results per brain, every brain the same way, the use pane by who answered) | `31d3f15a` |
+| Across the lanes (who answered on Today and in Activity, the replay export and turns CSV, S9 seam tests) | `b5a292f5` |
+| Rule 19 tests (the Governor's import guard, the seat's tool list) | `bb949a87` |
+| Local lane run (631 files planned from `d9c726fb`, run in the container) | 616 pass; 11 not run (need macOS or Swift); 3 browser layout entries fail only for lack of `window` in Node (a probe drives them, not the lane); 2 tests rewritten (rule 19) |
+| Gate Z (the planner's addendum: Gemma's kept start, her thinking marks, sampling, defaults, tools called in a live turn, her own sentence, realtime turns kept, the read's one-word commands, "Resume.", `LAST_DID_LIVE`) | waiting for SESSION_9_ADDENDUM; nothing built |
+| Stop for Ty | written after Gate Z and a green run |
+
+Not done and not claimed: owner-Mac acceptance of anything above.
+
 # v6.8.8.9: session 8 (what his stop found fixed at their causes, the teacher for the brain on this Mac, Gemma's ears prepared; Gates 0, T and A built; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
 
 Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_8](docs/build-contract/v6.8.8.9/SESSION_8.md). Report: [GATE_S8](docs/build-contract/v6.8.8.9/GATE_S8.md). `package.json` still reads 6.8.8.8 until the close session.

@@ -72,3 +72,32 @@ Built and checked on Linux; nothing here is owner-Mac acceptance. Kickoff [SESSI
 - S9's seam tests (off by default: no `model_advice` in the seat's tools or the request body; on: offered, run, said once; never a word match).
 - The Controls bar does not wear the seated brain's tint (the guard that nothing else of TIA is tinted keeps one new reader only: the Check-up's brain pick, in its own brain's tint).
 - Not done: Lane K's tint values in `79-insights.css` stay copies of the one table (folding them breaks pinned checks of the table); `insights/useCheckup.ts` is unused and goes at the close.
+
+## For Ty
+
+- **The Governor's import guard is narrower (rule 19).** `tests/storage-integrity/governor-evidence-integrity.tsx` used to keep the Governor out of nearly everything. Now the advice tool (`capabilities/governorAdvice.ts`) may import the Governor's evidence, store, audition and protocol files, file by file, and the test checks it reaches no routing or Hub code. `v6887-s1-turn-tools.ts` now counts `model_advice` as one of her tools while his switch is on. Say if you want the old guard back.
+- **Lane K's open point.** A Conversation replay for a local model that is not loaded depends on the turn path loading her on demand. That is not proven here. The replay seats the model and puts your Deep brain and paid choice back, but nobody has watched a cold load happen through it.
+- **Lane H's finding, for Gate Z.** In `hear-me`, the live clip is cut by a length counted from its end, which likely loses the first 0.4 s of what he says. The planner's addendum should say what the cut becomes.
+- **Lane S's choice.** Events and reminders on her own still ask when they come from an automation or from his phone. Only a spoken ask at the Mac runs without a card (`dispatch.ts`). Delete always asks.
+
+## Pushes and runs
+
+All pushes carry the skip marker. No CI run yet in session 9; the last green run is 50434995094 on `d9c726fb`.
+
+| Commit | What |
+|---|---|
+| `0ee24696` | Gate 0 code (WIP before tests) |
+| `b5630b42` | Gate 0 tests |
+| `115bb4ed` | Gate 0 fix-ups (live builder carries his style; close9-loads keeps 64 numbers; a turn token is not a thought) |
+| `89f7b5e9`, `51f3c3b7` | the contract: one list of brains, the Controls masters, close-9 registered, GATE_S9 begun |
+| `1a6e0b10` | Lane H (0.9, `hear-me`) |
+| `b81185a5` | Lane C |
+| `80fd8532` | Lane S |
+| `b431c43a` | Controls contract follow-up (abilities On her own by default, event and reminder, Hey TIA) |
+| `31d3f15a` | Lane K (Gates K and B) |
+| `b5a292f5` | across the lanes: who answered, export and CSV, S9 seam tests |
+| `bb949a87` | rule 19 tests for the Governor tool |
+
+Local lane run (container, no CI): `node scripts/quick-lane.mjs --plan-only --no-budget --committed-only --base d9c726fb --json` planned 631 files, all run locally. 616 pass. 11 not run (they need macOS or Swift). 3 browser layout entries (`tests/support/*-layout/entry.tsx`) fail only because Node has no `window`; a probe drives them, not the lane. 2 tests were rewritten for rule 19 (`v6887-s1-turn-tools.ts`, `governor-evidence-integrity.tsx`). This is not a CI run.
+
+Gate Z: waiting for `SESSION_9_ADDENDUM`; nothing of it is built.
