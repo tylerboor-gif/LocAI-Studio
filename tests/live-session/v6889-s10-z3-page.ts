@@ -149,23 +149,25 @@ proves({ ...C, id: 'v6889.s10.z3.only_a_423_seat_held_body_reads_as_held', sourc
 const PROFILES = (JSON.parse(readFileSync('scripts/local-models.json', 'utf8')) as { profiles: Array<{ key: string; id: string; runtime: string; runtimeVersion: string; contextTokens: number }> }).profiles;
 const QWEN = PROFILES.find(p => p.key === 'qwen3.5-4b')!;
 const IDENTITY = { id: QWEN.id, runtime: QWEN.runtime, runtimeVersion: QWEN.runtimeVersion, configSha256: 'a'.repeat(64), contextTokens: QWEN.contextTokens, fixture: false };
-async function routeOf(workerProfile: string | null): Promise<Record<string, any>> {
+async function routeOf(workerProfile: string | null, thoughtOnly = false): Promise<Record<string, any>> {
   await releaseKeptLocalWorker(); globalThis.localStorage.removeItem(QWEN_TOOLS_KEY); resetPaidChoiceForTests(); saveDeepBrain('qwen');
   const json = (x: unknown) => new Response(JSON.stringify(x), { headers: { 'Content-Type': 'application/json' } });
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input); const body: Record<string, any> = init?.body ? JSON.parse(String(init.body)) : {};
     if (path.endsWith('/status')) return json({ state: 'ready', configured: { pythonExists: true, modelExists: true, profileKnown: true, profile: 'qwen3.5-4b' }, health: { identity: IDENTITY } });
     if (path.endsWith('/launch') || path.endsWith('/stop') || path.endsWith('/cancel') || path.endsWith('/prime')) return json({ ok: true });
-    const frames = [{ type: 'started', identity: IDENTITY }, { type: 'context', promptTokens: 40, ...(workerProfile ? { profile: workerProfile, sampling: { temperature: 0.3, topP: 0.95, topK: null } } : {}) }, { type: 'text', text: 'Fine.' }, { type: 'metrics', outputTokens: 2, promptTokens: 40 }, { type: 'completed', metrics: { completionMs: 3 } }];
+    const frames = thoughtOnly
+      ? [{ type: 'started', identity: IDENTITY }, { type: 'context', promptTokens: 40, profile: 'gemma4-e4b' }, { type: 'error', code: 'empty-response', message: 'The model produced no safe conversational text.', thoughtOnly: true, metrics: { thoughtOnly: true, thought: { spans: 1, hiddenChars: 120, unclosed: false } } }]
+      : [{ type: 'started', identity: IDENTITY }, { type: 'context', promptTokens: 40, ...(workerProfile ? { profile: workerProfile, sampling: { temperature: 0.3, topP: 0.95, topK: null } } : {}) }, { type: 'text', text: 'Fine.' }, { type: 'metrics', outputTokens: 2, promptTokens: 40 }, { type: 'completed', metrics: { completionMs: 3 } }];
     return new Response(frames.map(f => JSON.stringify({ ...f, requestId: body.requestId })).join('\n') + '\n', { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } });
   }) as typeof fetch;
   const q = createQwenResponder({ fetchImpl, pollMs: 1 } as never) as unknown as TaiResponder;
   await q.prepare!(new AbortController().signal);
-  let route: Record<string, any> = {};
+  let route: Record<string, any> = {}, said = '';
   await q.respond('Tell me something made up.', { turnIndex: 1, origin: 'typed', currentTurnId: 'z3-1', sessionId: 's-z3', history: [], signal: new AbortController().signal,
-    onText: () => {}, onReceipt: () => {}, onRoute: (r: Record<string, any>) => { route = { ...route, ...r }; } } as unknown as TaiResponderContext);
+    onText: (t: string) => { said += t; }, onReceipt: () => {}, onRoute: (r: Record<string, any>) => { route = { ...route, ...r }; } } as unknown as TaiResponderContext).catch((e: { code?: string; thoughtOnly?: boolean }) => { route = { ...route, failed: e.code, failedThoughtOnly: e.thoughtOnly }; });
   await q.close!();
-  return route;
+  return { ...route, said };
 }
 await provesAsync({ ...C, id: 'v6889.s10.z3.a_turn_names_the_model_its_worker_says_answered_and_marks_one_the_page_did_not_ask_for', sourceRef: 'src/utils/tai/qwenResponder.ts (context frame profile → route.localModel, localModelAsked)' }, async () => {
   const same = await routeOf('qwen3.5-4b');
@@ -175,6 +177,15 @@ await provesAsync({ ...C, id: 'v6889.s10.z3.a_turn_names_the_model_its_worker_sa
   assert.equal(answeredByOtherModel({ route: other }), true); assert.equal(answeredByOtherModel({ route: same }), false);
   const older = await routeOf(null);
   assert.ok(!('localModelAsked' in older), 'a worker that names no profile marks nothing');
+});
+
+await provesAsync({ ...C, id: 'v6889.s10.z5.a_thought_only_reply_goes_the_empty_reply_way_says_nothing_and_its_turn_says_thought_only', sourceRef: 'src/utils/tai/qwenResponder.ts (the error frame\'s thoughtOnly)' }, async () => {
+  const r = await routeOf(null, true);
+  assert.equal(r.thoughtOnly, true, 'the turn\'s route says thoughtOnly');
+  assert.equal(r.failed, 'empty-response', 'it fails as an empty reply does'); assert.equal(r.failedThoughtOnly, true);
+  assert.equal(r.said, '', 'nothing of it is said');
+  const plain = await routeOf('qwen3.5-4b');
+  assert.ok(!('thoughtOnly' in plain), 'an ordinary reply says nothing of the kind');
 });
 
 await provesAsync({ ...C, id: 'v6889.s10.z3.the_replay_does_not_score_a_sentence_another_model_answered', sourceRef: 'src/utils/tai/telemetry/replay.ts runConversationReplay (notScored)' }, async () => {

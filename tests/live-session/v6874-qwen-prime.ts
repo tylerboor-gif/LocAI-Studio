@@ -167,7 +167,9 @@ try {
   await provesAsync({ ...C, id: 'v6874.qwen.prime_route_numbers_memory_and_warm_first_turn', sourceRef: 'locai-qwen-service.mjs /tai/local/prime → worker /prime → runtime.prime; worker remembers primed content' }, async () => {
     const r = await L.call('prime', { messages: [SYS] }); assert.equal(r.status, 200);
     const b = await r.json();
-    assert.deepEqual(Object.keys(b).sort(), ['boundaryTokens', 'cachedPromptTokens', 'exactBoundary', 'ms', 'ok', 'promptTokens', 'remembered'], 'numbers only, never text');
+    // v6.8.8.9 s10 (Z3): the answer also names the profile that answered (the worker's own key, never text)
+    assert.deepEqual(Object.keys(b).sort(), ['boundaryTokens', 'cachedPromptTokens', 'exactBoundary', 'ms', 'ok', 'profile', 'promptTokens', 'remembered'], 'numbers only, never text');
+    assert.match(b.profile, /^[a-z0-9.-]{1,40}$/, 'a profile key');
     assert.equal(b.ok, true); assert.equal(b.remembered, false); assert.ok(b.promptTokens > 0);
     const again = await (await L.call('prime', { messages: [SYS] })).json();
     assert.deepEqual([again.ok, again.remembered, again.ms], [true, true, 0], 'the same content is answered from memory without reading');

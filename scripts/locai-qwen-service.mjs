@@ -120,7 +120,9 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       primePending = true; primeStats.atReady = (primeStats.atReady ?? 0) + 1;
       try {
         const r = await workerCall('/prime', { messages: start.messages, ...(start.tools !== undefined ? { tools: start.tools } : {}), pin: true }, AbortSignal.timeout(120_000));
-        notePrime(start.messages, r.status, await r.json().catch(() => ({})));
+        const b = await r.json().catch(() => ({}));
+        notePrime(start.messages, r.status, b);
+        if (b?.error?.code === 'prime-unsupported') void noteWarmRefused(b.error.message);   // s10 (Z6)
       } catch { notePrime(start.messages, 503, { code: 'prime-interrupted' }); }
       finally { primePending = false; }
       return;
@@ -144,6 +146,52 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     else if (code === 'not-ready' || code === 'restarting') primeStats.refusedNotReady++;
     else primeStats.failed++;
   };
+  /* v6.8.8.9 s10 (Z6): a warm read refused as unsupported writes a load-record row with the worker's feature states at that
+     moment (read from its health then). One row per worker and reason: the page asks a warm read at every conversation start
+     and after each reply, and 50 rows of the same refusal would push the load rows out of the record. */
+  const warmRefusedSeen = new Set();
+  async function noteWarmRefused(reason) {
+    const k = `${child?.pid ?? launchedAt}|${String(reason ?? '')}`;
+    if (!child || warmRefusedSeen.has(k)) return;
+    warmRefusedSeen.add(k);
+    let health = null;
+    try { const r = await workerCall('/health'); if (r.ok) health = await r.json(); } catch { /* recorded without the states */ }
+    loads.warmRefused({ profile: profileKey, health: health?.protocol === QWEN_PROTOCOL ? health : null, reason });
+  }
+  /* v6.8.8.9 s10 (Z6): her kept start, healed once. A worker that comes up without it (its prefix cache off: the load's own
+     probe failed, or a completed check of her real start failed; a check that errs or is cut short no longer turns it off)
+     has the worker's own reason written to the load record (`reload`) and is loaded once more, once per profile per launcher
+     start. If the second load is the same, it stays, and the status's `keptStart` gives the selector its line and reason. A
+     turn in flight is never interrupted: the reload waits until no reply, warm read, launch or stop is running. It is the
+     launcher healing its own load, not a launch or stop from anyone: it is done while a seat hold is open too, for the profile
+     loaded then (while a hold is open only the hold's owner can have seated it), and it is dropped if the seat changes. While
+     it waits or runs, `keptStart.reloading` says so and a new reply is refused `restarting` once it runs. */
+  const keptReloaded = new Set();
+  let keptReload = null;   // { profile, at, why, state: 'waiting' | 'reloading' }
+  const keptStartOf = (health) => {
+    const pc = health?.features?.prefixCache;
+    if (!pc || typeof pc !== 'object' || typeof pc.enabled !== 'boolean') return { on: null, why: null };
+    return { on: pc.enabled, why: typeof pc.reason === 'string' ? pc.reason.slice(0, 240) : null };
+  };
+  function watchKeptStart(health) {
+    // A real runtime's load only (its identity says fixture: false): a labelled fixture's features are scripted, so loading it
+    // again can only give the same.
+    if (!child || health?.state !== 'ready' || health?.identity?.fixture !== false || keptReload || keptReloaded.has(profileKey) || keptStartOf(health).on !== false) return;
+    keptReloaded.add(profileKey);
+    loads.reload({ profile: profileKey, health });
+    keptReload = { profile: profileKey, at: now(), why: keptStartOf(health).why, state: 'waiting' };
+    void reloadWhenIdle(child, profileKey);
+  }
+  async function reloadWhenIdle(mine, key) {
+    const busy = () => activeRequest || primePending || launchPending || stopping;
+    while (child === mine && profileKey === key && busy()) await new Promise(r => { const t = setTimeout(r, 100); t.unref?.(); });
+    if (child !== mine || profileKey !== key) { keptReload = null; return; }
+    keptReload.state = 'reloading';
+    const mark = { at: now(), cause: 'kept-start-reload' };
+    if (!restartPending) restartPending = mark;
+    try { await stop('kept-start-reload'); if (profileKey === key) await launch(measureInterval); }
+    finally { if (restartPending === mark) restartPending = null; keptReload = null; }
+  }
   let child = null, token = '', port = null, launchedAt = null, readyObservedAt = null, lastError = null, launchPending = null, stopping = null, readinessTimer = null;
   const streams = new Set();
   const cancelledRequests = new Set();
@@ -258,6 +306,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       const at = lastRoom, p = profile; if (at && p && at.profile === p.key) void roomAt(p, 'ready').then(r => { if (lastRoom === at) lastRoom = { ...at, ready: r }; });
     }
     if (health?.state === 'ready' && child) loads.observe(health, { workerId: child.pid ?? launchedAt, profile: profileKey, launchedAt, readyAt: readyObservedAt, room: lastRoom?.profile === profileKey ? lastRoom.launch : null });
+    if (health?.state === 'ready' && child) watchKeptStart(health);   // s10 (Z6)
     if (health?.state === 'failed' && health.error && !failedStarts.get(profileKey)?.fromWorker) noteFailedStart({ code: String(health.error.code ?? 'runtime-unavailable').slice(0, 40), step: ['load', 'self-check', 'probes'].includes(health.error.step) ? health.error.step : 'load', message: String(health.error.message ?? '').slice(0, 300), secondsIn: Number.isFinite(health.error.secondsIn) ? health.error.secondsIn : undefined, fromWorker: true });
     if (activeRequest && cancelledRequests.has(activeRequest) && health && health.activeRequestId !== activeRequest) {
       cancelledRequests.delete(activeRequest); activeRequest = null;
@@ -268,7 +317,11 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
         contextTokens: profile?.contextTokens ?? null, runtime: profile?.runtime ?? null, runtimeVersion: profile?.runtimeVersion ?? null, configuredPort, cache: { ...cacheEnv }, measureInterval: child ? measureInterval : null },
       port, launchedAt, readyObservedAt, coldStartMs: readyObservedAt !== null ? readyObservedAt - launchedAt : null, health,
       lastError: health?.error ?? lastError, cancels: cancels.slice(-12),
-      restarts: restarts.slice(-10), restarting: restartPending ? { ...restartPending } : null, seatHold: seatHold.view(), seatHoldEnded: seatHold.lastEnded(), primeStats: { ...primeStats, codes: { ...primeStats.codes } },
+      restarts: restarts.slice(-10), restarting: restartPending ? { ...restartPending } : null,
+      /* s10 (Z6): her kept start for the seated profile: on (true / false / null: not reported), the worker's reason, whether
+         this profile was already loaded once more for it in this launcher start, and a reload waiting or running. */
+      keptStart: { ...keptStartOf(health), reloaded: keptReloaded.has(profileKey), ...(keptReload?.profile === profileKey ? { reloading: keptReload.state } : {}) },
+      seatHold: seatHold.view(), seatHoldEnded: seatHold.lastEnded(), primeStats: { ...primeStats, codes: { ...primeStats.codes } },
       failedStarts: Object.fromEntries(failedStarts), lastRoom, lastStop, workerLines: workerLines.slice(-20),
       vision: { check: health?.visionCheck ?? null, limits: health?.image ?? null,
         pending: slot ? { source: slot.source, expiresAt: slot.expiresAt, width: slot.meta.width ?? null, height: slot.meta.height ?? null, confirmed: slot.confirmed } : null, lastDiscard } };
@@ -481,13 +534,17 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
         const b = await r.json().catch(() => ({}));
         notePrime(messages, r.status, b);
         if (r.ok && body.pin === true) pinnedStarts.set(profileKey, { messages, tools: body.tools });   // v6.8.8.9 s4 (A1)
-        if (r.ok) json(200, { ok: true, remembered: b.remembered === true, promptTokens: b.promptTokens, cachedPromptTokens: b.cachedPromptTokens, boundaryTokens: b.boundaryTokens, exactBoundary: b.exactBoundary, ms: b.ms, ...(b.pinned === true ? { pinned: true } : {}) });
-        else json(r.status, { ok: false, error: b?.error?.message ?? 'Qwen refused the prime.', code: b?.error?.code ?? 'prime-refused' });
+        // s10 (Z3): the profile that answered, read from the worker; (Z6) a refusal as unsupported is recorded with the worker's states.
+        const answeredBy = typeof b?.profile === 'string' ? { profile: b.profile.slice(0, 40) } : {};
+        if (r.ok) json(200, { ok: true, ...answeredBy, remembered: b.remembered === true, promptTokens: b.promptTokens, cachedPromptTokens: b.cachedPromptTokens, boundaryTokens: b.boundaryTokens, exactBoundary: b.exactBoundary, ms: b.ms, ...(b.pinned === true ? { pinned: true } : {}) });
+        else json(r.status, { ok: false, ...answeredBy, error: b?.error?.message ?? 'Qwen refused the prime.', code: b?.error?.code ?? 'prime-refused' });
+        if (b?.error?.code === 'prime-unsupported') void noteWarmRefused(b.error.message);
       } catch { notePrime(messages, 503, { code: 'prime-interrupted' }); json(503, { ok: false, error: 'The prime did not finish; nothing fell back to a provider.', code: 'prime-interrupted' }); }
       finally { clearTimeout(timer); streams.delete(ctl); primePending = false; }
       return true;
     }
     if (url.pathname !== '/tai/local/generate') { json(404, { error: 'Unknown local intelligence route.' }); return true; }
+    if (keptReload?.state === 'reloading') { json(503, { error: `${profile?.label ?? 'The local model'} is loading again to keep her start; try again in a moment.`, code: 'restarting' }); return true; }   // s10 (Z6)
     if (!res || !child || !port) { json(503, { error: restartPending ? `${profile?.label ?? 'The local model'} is restarting; try again in a moment.` : `${profile?.label ?? 'The local model'} is not ready; explicitly start the local session.`, code: restartPending ? 'restarting' : 'not-ready' }); return true; }
     // v6.8.6.3 Gate A (§3.1): one in-flight generation; a new request from the same conversation supersedes the old one
     // cleanly. It names the request it replaces (`supersedes`): if that one is still running it is cancelled once (cause
@@ -614,7 +671,8 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
   }
   /* v6.8.8.9 s8 (Gate T, T1): one request answered whole, for the night's teacher (sleep.mjs localAsk): her turn tools
      offered and none run (the first one called is only noted), temperature 0, never while another request runs. Null when
-     the worker is not ready or busy, or the request failed. Nothing leaves this Mac. */
+     the worker is not ready or busy, or the request failed. Nothing leaves this Mac. v6.8.8.9 s10 (Z3): `profile`, the
+     profile that answered, read from the worker's own context frame (null when the worker did not say). */
   async function askOnce({ messages, tools = null, signal, maxTokens = 400 } = {}) {
     if (!child || !port || activeRequest || !Array.isArray(messages) || !messages.length) return null;
     const requestId = `sleep-${Date.now().toString(36)}`;
@@ -622,15 +680,16 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     try {
       const r = await workerCall('/generate', { requestId, messages, maxTokens, temperature: 0, ...(Array.isArray(tools) && tools.length ? { tools } : {}) }, signal ?? AbortSignal.timeout(120_000));
       if (!r.ok || !r.body) return null;
-      let text = '', tool = null, failed = false;
+      let text = '', tool = null, failed = false, answeredBy = null;
       for (const line of (await r.text()).split('\n')) {
         if (!line.trim()) continue;
         let e; try { e = JSON.parse(line); } catch { continue; }
+        if (e?.type === 'context' && typeof e.profile === 'string') answeredBy = e.profile.slice(0, 40);   // s10 (Z3): read from the worker
         if (e?.type === 'text' && typeof e.text === 'string') text += e.text;
         else if (e?.type === 'tool' && typeof e.name === 'string' && !tool) tool = e.name.slice(0, 40);
         else if (e?.type === 'error') failed = true;
       }
-      return failed ? null : { text, tool };
+      return failed ? null : { text, tool, profile: answeredBy };
     } catch { return null; }
     finally { if (activeRequest === requestId) activeRequest = null; }
   }

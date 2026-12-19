@@ -734,7 +734,12 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           // 6C (K5): a private-cloud call that did not answer leaves what came back on the turn's receipt (numbers and codes).
           if (e.type === 'error' && pcc && e.call) { const call = pccCallFactsOf(e.call); if (call) { receipt = { ...receipt, pccCall: call }; context.onReceipt?.(receipt); } }
           // v6.8.8.7 s3 (F5): the launcher's code goes with the error, so the deep seat can tell "its Terminal window is not open" from a failed answer.
-          if (e.type === 'error') throw Object.assign(new Error(String(e.message ?? 'Local inference failed.')), typeof e.code === 'string' ? { code: e.code } : {});
+          /* v6.8.8.9 s10 (Z5): her reply was thinking only (the worker hid all of it and she called nothing). The worker sends it
+             the empty-reply way (an `error` frame, `empty-response`, no `completed`): nothing of it is spoken, carried or summarised,
+             and the turn's record says why. */
+          const thoughtOnly = e.type === 'error' && (e.thoughtOnly === true || (e.metrics as { thoughtOnly?: unknown } | undefined)?.thoughtOnly === true);
+          if (thoughtOnly) context.onRoute?.({ answeredBy: 'qwen', thoughtOnly: true });
+          if (e.type === 'error') throw Object.assign(new Error(String(e.message ?? 'Local inference failed.')), typeof e.code === 'string' ? { code: e.code } : {}, thoughtOnly ? { thoughtOnly: true } : {});
           if (e.type === 'cancelled') throw abortError();
           if (e.type === 'text') {
             if (typeof e.text !== 'string' || /<\/?(?:think|tool_call|function|parameter)|<\|/.test(e.text)) throw new Error('Local worker returned unsafe control markup instead of conversational text.');
@@ -781,10 +786,6 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
             context.onReceipt?.(receipt);
           }
           if (e.type === 'completed') finished = true;
-          /* v6.8.8.9 s10 (Z5): her reply was thinking only (the worker hid it all, and she called nothing). It goes the way an
-             empty reply goes (below: "ended without a complete safe answer"; nothing of it is spoken, kept or summarised), and
-             the turn's record says why. */
-          if (e.type === 'completed' && (e.metrics as { thoughtOnly?: unknown } | undefined)?.thoughtOnly === true) context.onRoute?.({ answeredBy: 'qwen', thoughtOnly: true });
         };
         for (;;) {
           if (signal.aborted) throw abortError();

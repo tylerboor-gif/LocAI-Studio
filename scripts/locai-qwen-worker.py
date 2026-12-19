@@ -516,6 +516,62 @@ def top_k_kwargs(sampling):
     return {"top_k": k} if isinstance(k, int) and not isinstance(k, bool) else {}
 
 
+# v6.8.8.9 s10 (Z5): her thinking's own marks. Cause (his conversation tai-mxulvgcu-mxxm51): Gemma 4 writes its thinking as
+# `<|channel>thought … <channel|>`, even with thinking off; VisibleText dropped the two marks as control tokens and kept what
+# lay between, so her reply began "thought" and 512 tokens of it were spoken. A model whose tokenizer has both marks has the
+# span between them hidden like `<think>` (thought_marks); a model without them is byte for byte as before.
+THOUGHT_MARKS = ("<|channel>", "<channel|>")
+
+
+def thought_marks(tokenizer, specials=()):
+    """Z5: THOUGHT_MARKS when the loaded tokenizer has both marks (as special tokens or in its vocabulary), else None."""
+    have = set(specials or ())
+    if not all(m in have for m in THOUGHT_MARKS):
+        try:
+            vocab = tokenizer.get_vocab() or {}
+        except Exception:
+            vocab = {}
+        have |= {m for m in THOUGHT_MARKS if m in vocab}
+    return THOUGHT_MARKS if all(m in have for m in THOUGHT_MARKS) else None
+
+
+def thought_spoken(raw, visible, marks, specials=()):
+    """Z5, the probe's measure only (`rawMarks`): how many characters of her visible text came from inside a thought span,
+    read from the raw stream, independently of VisibleText. The text outside the spans is the raw text less every span (from
+    its open mark to its close mark, or to the end when never closed) and less the model's special tokens. Every filter only
+    deletes, so a visible text that is, in order, a subsequence of that outside text used no thought at all: 0. Otherwise the
+    visible characters not matched against the outside text (difflib's matching blocks), at least 1."""
+    if not visible:
+        return 0
+    o, c = marks
+    parts, i = [], 0
+    while True:
+        a = raw.find(o, i)
+        if a < 0:
+            parts.append(raw[i:])
+            break
+        parts.append(raw[i:a])
+        b = raw.find(c, a + len(o))
+        if b < 0:
+            break
+        i = b + len(c)
+    outside = "".join(parts)
+    for t in sorted(set(specials or ()) | set(marks), key=len, reverse=True):
+        if t:
+            outside = outside.replace(t, "")
+    j = 0
+    for ch in visible:
+        j = outside.find(ch, j)
+        if j < 0:
+            break
+        j += 1
+    else:
+        return 0
+    import difflib
+    matched = sum(b.size for b in difflib.SequenceMatcher(None, outside, visible, autojunk=False).get_matching_blocks())
+    return max(1, len(visible) - matched)
+
+
 class VisibleText:
     """Suppress split thinking/tool/control markup before display or speech.
 
@@ -523,10 +579,16 @@ class VisibleText:
     them is hidden from her voice and kept (up to TOOL_SPAN_MAX characters) for the parser: `take_spans()` returns each
     span once it closes, or at the reply's end. A parser whose call ends at a newline has an empty end marker; its span
     ends at the next newline. `drop`: the model's special tokens, kept in the stream when tools are offered (so a marker
-    that is a special token reaches the parser), never spoken. With neither, the filter is exactly the one before."""
+    that is a special token reaches the parser), never spoken. With neither, the filter is exactly the one before.
+
+    v6.8.8.9 s10 (Z5): `thought` = the model's thinking marks (THOUGHT_MARKS) when its tokenizer has them: the span between
+    them is hidden like `<think>`, kept for nothing; a span never closed is hidden to the reply's end. Counted for the metrics
+    frame (thought_metrics: spans opened, characters hidden in them, spans never closed). With `thought`, a special token that
+    does not begin with "<" is found and dropped too (the raw stream keeps every special token on that model's no-tools path).
+    Without `thought` nothing here changes."""
     LEGACY_CONTROLS = ("<think>", "</think>", "<tool_call>", "</tool_call>", "<function", "</function", "<parameter", "</parameter", "<|")
 
-    def __init__(self, tool=None, drop=()):
+    def __init__(self, tool=None, drop=(), thought=None):
         self.pending = ""
         self.hidden = []            # open spans, innermost last: (end marker or None for "to the end", kept text or None)
         self.spans = []             # closed tool spans not yet taken: (text, complete, overflowed)
@@ -534,10 +596,24 @@ class VisibleText:
         self.opens = {"<think>": "</think>", "<tool_call>": "</tool_call>"}   # hidden as before, whatever the parser
         if tool is not None:
             self.opens[tool[0]] = tool[1] or "\n"
+        self.thought = tuple(thought) if thought else None
+        if self.thought is not None:
+            self.opens[self.thought[0]] = self.thought[1]
         self.closers = set(self.opens.values()) | {"</tool_call>"}
         self.drop = tuple(sorted({d for d in drop if d and d not in self.opens and d not in self.closers}, key=len, reverse=True))
-        markers = tuple(self.opens) + self.drop
+        markers = tuple(self.opens) + self.drop + ((self.thought[1],) if self.thought is not None else ())
         self.controls = self.LEGACY_CONTROLS + markers
+        self.scan = tuple(d for d in self.drop if not d.startswith("<")) if self.thought is not None else ()
+        self.thought_spans = self.thought_hidden = self.thought_unclosed = 0
+
+    def thought_metrics(self):
+        """Z5: None without thinking marks; else spans opened, characters hidden inside them, and spans never closed."""
+        if self.thought is None:
+            return None
+        return {"spans": self.thought_spans, "hiddenChars": self.thought_hidden, "unclosed": self.thought_unclosed}
+
+    def _in_thought(self, end):
+        return self.thought is not None and end == self.thought[1]
 
     def take_spans(self):
         out, self.spans = self.spans, []
@@ -545,12 +621,16 @@ class VisibleText:
 
     def _close(self, complete):
         end, kept = self.hidden.pop()
+        if not complete and self._in_thought(end):
+            self.thought_unclosed += 1
         if kept is not None:
             text, over = kept
             self.spans.append((text, complete, over))
 
     def _keep(self, text):
         end, kept = self.hidden[-1]
+        if self._in_thought(end):
+            self.thought_hidden += len(text)
         if kept is not None:
             body, over = kept
             room = TOOL_SPAN_MAX - len(body)
@@ -579,7 +659,7 @@ class VisibleText:
                 if final:
                     self.pending = ""
                 break
-            starts = [i for i in (self.pending.find("<"), *(self.pending.find(m) for m in self.opens if not m.startswith("<"))) if i >= 0]
+            starts = [i for i in (self.pending.find("<"), *(self.pending.find(m) for m in self.opens if not m.startswith("<")), *(self.pending.find(m) for m in self.scan)) if i >= 0]
             if not starts:
                 out += self.pending
                 self.pending = ""
@@ -590,6 +670,8 @@ class VisibleText:
             opened = next((m for m in sorted(self.opens, key=len, reverse=True) if self.pending.startswith(m)), None)
             if opened is not None:
                 self.pending = self.pending[len(opened):]
+                if self.thought is not None and opened == self.thought[0]:
+                    self.thought_spans += 1
                 self.hidden.append((self.opens[opened], ("", False) if self.tool is not None and opened == self.tool[0] else None))
                 continue
             dropped = next((d for d in self.drop if self.pending.startswith(d)), None)
@@ -630,10 +712,10 @@ class ToolCatcher:
     the stream in order: her words as `text`, each call as `tool` the moment its span closes. A call that names a tool the
     request did not offer is dropped and counted; a span that gives no call is counted as unparsed. Neither is spoken."""
 
-    def __init__(self, module, process, tools, name, drop=()):
+    def __init__(self, module, process, tools, name, drop=(), thought=None):
         self.module, self.process, self.tools, self.name = module, process, tools, name
         self.offered = tool_names(tools)
-        self.filter = VisibleText((module.tool_call_start, module.tool_call_end), drop)
+        self.filter = VisibleText((module.tool_call_start, module.tool_call_end), drop, thought)
         self.calls = self.dropped = self.unparsed = 0
 
     def feed(self, text, final=False):
@@ -826,6 +908,7 @@ class MlxRuntime:
         # override). With none, a request that offers tools is refused (tools-unsupported), never answered without them.
         self.tool_module, self.process_tool_calls, self.features["tools"] = load_tool_parser(self.processor, self.profile.get("toolParser") or None)
         self.special_tokens = special_tokens(self.tokenizer)
+        self.thought_marks = thought_marks(self.tokenizer, self.special_tokens)   # v6.8.8.9 s10 (Z5); None: as before
 
     def prompt(self, messages, max_tokens, image_tokens=0, keep=(), tools=None, audio=False):
         # An image's placeholder belongs to the current (last user) turn; its expanded tokens are budgeted here.
@@ -871,8 +954,14 @@ class MlxRuntime:
         yield context
         # Gate B (B4, B5): with tools, special tokens stay in the stream so a marker that is one reaches the parser; the
         # catcher speaks none of them. Without tools the stream and the filter are exactly as before.
-        catcher = ToolCatcher(self.tool_module, self.process_tool_calls, tools, self.features["tools"].get("parser"), self.special_tokens) if tools else None
-        filt = VisibleText()
+        # v6.8.8.9 s10 (Z5): a model whose tokenizer has her thinking marks keeps its special tokens in the stream on every path
+        # (with tools and without), so the marks reach VisibleText, which hides the span between them and drops every other
+        # special token. A model without them: the stream, the filter and the frames are exactly as before.
+        thought = getattr(self, "thought_marks", None)
+        catcher = ToolCatcher(self.tool_module, self.process_tool_calls, tools, self.features["tools"].get("parser"), self.special_tokens, thought) if tools else None
+        filt = VisibleText(drop=self.special_tokens, thought=thought) if thought else VisibleText()
+        skip_special = (not tools and marks is None) if thought is None else False
+        raw_all, shown_all = ([], []) if marks is not None and thought else (None, None)   # Z5: the probe's independent measure
         last = None
         begun, first_token = time.perf_counter(), None
         media = {"image": [pil]} if pil is not None else {}
@@ -890,7 +979,7 @@ class MlxRuntime:
         try:
             for packet in self.stream(self.model, self.processor, prompt=prompt, max_tokens=max_tokens,
                                       temperature=sampling["temperature"], top_p=sampling["topP"], max_kv_size=CONTEXT_TOKENS,
-                                      prefill_step_size=512, enable_thinking=THINKING, skip_special_tokens=not tools and marks is None, **top_k_kwargs(sampling), **media, **extra):
+                                      prefill_step_size=512, enable_thinking=THINKING, skip_special_tokens=skip_special, **top_k_kwargs(sampling), **media, **extra):
                 if not decoding:
                     decoding = True
                     yield {"type": "phase", "phase": "decode"}   # internal: prefill is over (never forwarded to the browser)
@@ -912,7 +1001,9 @@ class MlxRuntime:
                                 seen[tok] = seen.get(tok, 0) + n
                             if not marks.get("visible"):
                                 marks["beforeText"] = True
-                    if catcher is None:
+                    if raw_all is not None:
+                        raw_all.append(raw)
+                    if catcher is None and thought is None:
                         for tok in self.special_tokens:
                             if tok:
                                 raw = raw.replace(tok, "")
@@ -925,12 +1016,16 @@ class MlxRuntime:
                     for out in catcher.feed(packet_text, packet.finish_reason is not None):
                         if marks is not None and out.get("type") == "text":
                             marks["visible"] = True
+                            if shown_all is not None:
+                                shown_all.append(out["text"])
                         yield out
                     continue
                 text = filt.feed(packet_text, packet.finish_reason is not None)
                 if text:
                     if marks is not None:
                         marks["visible"] = True
+                        if shown_all is not None:
+                            shown_all.append(text)
                     yield {"type": "text", "text": text}
         except PrefillCancelled:
             last = None   # cancelled at a prefill chunk boundary: nothing was generated
@@ -952,10 +1047,23 @@ class MlxRuntime:
             if facts: metrics["imageDiscarded"] = True
             if audio is not None: metrics["audioSeconds"] = audio[1]   # s7 (A2)
             if catcher is not None:
-                yield from catcher.feed("", True)   # a span the reply ended inside is parsed now
+                for out in catcher.feed("", True):   # a span the reply ended inside is parsed now
+                    if shown_all is not None and out.get("type") == "text":
+                        shown_all.append(out["text"])
+                    yield out
                 metrics.update(catcher.metrics())
+            elif thought is not None:
+                tail = filt.feed("", True)   # Z5: a thought span the reply ended inside is closed (hidden) and counted
+                if tail:
+                    if shown_all is not None:
+                        shown_all.append(tail)
+                    yield {"type": "text", "text": tail}
             if marks is not None:   # s9 (0.11): the probe's measure only
                 metrics["rawMarks"] = {"seen": dict(marks.get("seen") or {}), "beforeText": bool(marks.get("beforeText"))}
+            if thought is not None:   # Z5: what was hidden as her thinking (spans, characters, never closed)
+                metrics["thought"] = (catcher.filter if catcher is not None else filt).thought_metrics() or {"spans": 0, "hiddenChars": 0, "unclosed": 0}
+                if raw_all is not None:
+                    metrics["thought"]["spokenChars"] = thought_spoken("".join(raw_all), "".join(shown_all), thought, self.special_tokens)
             yield metrics
         self.mx.clear_cache()  # release temporary allocator cache, not the resident model weights
 
@@ -1192,7 +1300,8 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
     if not token:
         raise WorkerError("auth", "Missing per-spawn worker token.", 403)
     started = time.perf_counter()
-    state = {"state": "starting", "protocol": PROTOCOL, "identity": None, "loadMs": None,
+    # v6.8.8.9 s10 (Z3): `profile`, the worker's own profile key (LOCAI_LOCAL_MODEL): what answers is read from the worker.
+    state = {"state": "starting", "protocol": PROTOCOL, "profile": PROFILE_KEY, "identity": None, "loadMs": None,
              "selfCheckMs": None, "activeRequestId": None, "requests": 0, "lastMetrics": None, "error": None,
              "image": {"protocol": IMAGE_PROTOCOL, "perRequest": 1, "formats": sorted(IMAGE_FORMATS), "sources": list(IMAGE_SOURCES),
                        "maxBytes": IMAGE_MAX_BYTES, "maxPixels": IMAGE_MAX_PIXELS},
@@ -1208,33 +1317,48 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
     # mlx-vlm's own count (APCManager.resident_bytes, 0.7.8), against its 1 GB ceiling. Numbers only; None without a cache.
     state["prefixCacheMemory"] = None
     kept_checked = set()
+    kept_retry = set()   # v6.8.8.9 s10 (Z6): starts whose check was not completed; asked again at their next pin
+    kept_key = lambda messages, tools: hashlib.sha256(json.dumps({"messages": messages, "tools": tools}, sort_keys=True).encode()).hexdigest()
     def check_kept(messages, tools, boundary):
         """v6.8.8.9 s7 (G2). Cause (Ty's 12-18 Gemma turns: 0 cached tokens on all three, her pinned start of 2,764 tokens held,
         while the load's probe passed at 2,048): the probe read a made-up start, not hers. Once per pinned start, the seat's
         real stable start (her system message and tools, just pinned) is asked again as a turn would ask it, and the tokens
         that turn reuses are read. A start not reused (less than its length less one checkpoint interval) cannot be kept on
         this model: the prefix cache is turned off, with the numbers in its reason, so the selector says "loaded without a
-        kept start" and no warm read is spent on it."""
+        kept start" and no warm read is spent on it.
+
+        v6.8.8.9 s10 (Z6). Cause (proven in code): an error in this check's own ask set the reading to -1 and turned the prefix
+        cache off for the whole load, as if her start had been measured and failed. An error, or a check cut short (no reading
+        came back), is "not checked": the cache stays on, the reason is kept in `keptCheck.notChecked` (on /health), and the
+        check runs again at the start's next pin. Only a completed reading below the bar turns the cache off."""
         if not isinstance(boundary, int) or boundary <= 0 or getattr(runtime, "apc", None) is None:
             return
-        key = hashlib.sha256(json.dumps({"messages": messages, "tools": tools}, sort_keys=True).encode()).hexdigest()
+        key = kept_key(messages, tools)
         if key in kept_checked:
             return
         kept_checked.add(key)
-        began, cached = time.perf_counter(), 0
+        began, cached, read, why = time.perf_counter(), 0, False, None
         try:
             for frame in runtime.generate(list(messages) + [{"role": "user", "content": PRIME_TAILS[0]}], 1, threading.Event(), tools=tools):
                 if frame.get("type") == "metrics":
+                    read = True
                     cached = max(cached, int(frame.get("cachedPromptTokens") or 0))
         except Exception as e:
-            cached = -1
-            why = f"probe error: {str(e)[:120]}"
+            why = f"the check's own ask failed: {str(e)[:120]}"
+        if why is None and not read:
+            why = "the check was cut short before its reading came back"
         interval = int((state.get("cacheSettings") or {}).get("checkpointIntervalTokens") or 0)
         ms = round((time.perf_counter() - began) * 1000)
         pc = dict((state["features"] or {}).get("prefixCache") or {})
-        pc.update(keptCheck={"boundaryTokens": boundary, "cachedTokens": max(cached, 0), "ms": ms})
-        if cached < max(1, boundary - interval):
-            reason = why if cached < 0 else f"her stable start of {boundary} tokens was kept and a turn reused {cached} of them (the load's probe reused {pc.get('probeCachedTokens', 0)}); a kept start does not work at her size on this Mac"
+        if why is not None:
+            kept_checked.discard(key)
+            kept_retry.add(key)
+            pc.update(keptCheck={"boundaryTokens": boundary, "cachedTokens": None, "ms": ms, "notChecked": why[:200]})
+        else:
+            kept_retry.discard(key)
+            pc.update(keptCheck={"boundaryTokens": boundary, "cachedTokens": cached, "ms": ms})
+        if why is None and cached < max(1, boundary - interval):
+            reason = f"her stable start of {boundary} tokens was kept and a turn reused {cached} of them (the load's probe reused {pc.get('probeCachedTokens', 0)}); a kept start does not work at her size on this Mac"
             pc.update(enabled=False, reason=reason[:240])
             runtime.apc = None
             state["prime"].update(supported=False, reason=reason[:200])
@@ -1365,6 +1489,7 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
             state["phase"], state["phaseStartedAt"] = "prefill", time.time() * 1000
             begun, first = time.perf_counter(), None
             shown = called = 0
+            said = thought_only = False   # Z5: any visible text that is not blank; a reply that was only her thinking
             self.send_response(200); self.send_header("Content-Type", "application/x-ndjson"); self.send_header("Cache-Control", "no-store"); self.end_headers()
             def emit(packet):
                 self.wfile.write((json.dumps({**packet, "requestId": request_id}) + "\n").encode()); self.wfile.flush()
@@ -1378,8 +1503,12 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
                         state["phase"], state["phaseStartedAt"] = packet["phase"], time.time() * 1000
                         continue
                     if cancel.is_set(): break
+                    if packet["type"] == "context":
+                        # v6.8.8.9 s10 (Z3): which profile answers, and the sampling this request runs with as resolved here.
+                        packet = {**packet, "profile": PROFILE_KEY, "sampling": {"temperature": sampling["temperature"], "topP": sampling["topP"], "topK": sampling.get("topK")}}
                     if packet["type"] == "text":
                         shown += len(packet["text"])
+                        said = said or bool(packet["text"].strip())
                         if shown > 16000: raise WorkerError("output-size", "Generated text exceeded the bounded output size.")
                         if first is None: first = time.perf_counter()
                     if packet["type"] == "metrics": state["lastMetrics"] = packet
@@ -1389,13 +1518,20 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
                 telemetry = {"completionMs": elapsed, "firstVisibleTextMs": None if first is None else (first - begun) * 1000,
                              "cancelLatencyMs": None if cancel_at is None else (time.perf_counter() - cancel_at) * 1000}
                 state["lastMetrics"] = {**(state["lastMetrics"] or {}), **telemetry}
+                # Z5: a reply that, after her thinking was hidden, has no visible text and no call goes the way an empty reply
+                # goes (the `error` frame, code empty-response), and says thoughtOnly (on the frame and its metrics).
+                hid = (state["lastMetrics"] or {}).get("thought")
+                if not cancel.is_set() and called == 0 and not said and isinstance(hid, dict) and hid.get("spans", 0) > 0:
+                    thought_only = True
+                    state["lastMetrics"] = {**state["lastMetrics"], "thoughtOnly": True}
+                    raise WorkerError("empty-response", "The model produced no safe conversational text.")
                 if not cancel.is_set() and shown == 0 and called == 0: raise WorkerError("empty-response", "The model produced no safe conversational text.")
                 emit({"type": "cancelled" if cancel.is_set() else "completed", "metrics": state["lastMetrics"]})
                 state["requests"] += 1
             except (BrokenPipeError, ConnectionResetError):
                 cancel.set()
             except Exception as e:
-                try: emit({"type": "error", "code": getattr(e, "code", "inference"), "message": str(e)[:300]})
+                try: emit({"type": "error", "code": getattr(e, "code", "inference"), "message": str(e)[:300], **({"thoughtOnly": True, "metrics": state["lastMetrics"]} if thought_only else {})})
                 except (BrokenPipeError, ConnectionResetError): pass
             finally:
                 if prepared is not None and stream is not None:
@@ -1429,7 +1565,7 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
             """v6.8.7.4 Gate 2: read the start of the next turn into the prefix cache while idle. Never while a turn is
             answered; a turn that arrives meanwhile stops it (yield_prime). Answers numbers only, never text."""
             p = state["prime"]
-            refuse = lambda status, code, message: self.send_json(status, {"ok": False, "error": {"code": code, "message": message}})
+            refuse = lambda status, code, message: self.send_json(status, {"ok": False, "profile": PROFILE_KEY, "error": {"code": code, "message": message}})
             if state["state"] != "ready":
                 return refuse(503, "not-ready", "Model readiness has not been established.")
             if not hasattr(runtime, "prime"):
@@ -1453,12 +1589,15 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
             # Gate B (B7): remembered only for the same messages and the same tools (a prime with no tools keys as before).
             key = hashlib.sha256(json.dumps({"messages": messages, "tools": tools} if tools else messages, sort_keys=True).encode()).hexdigest()
             seen = primed.get(key)
+            # v6.8.8.9 s10 (Z6): a pinned start whose kept check was not completed is read and checked again, not remembered.
+            if seen is not None and pin and getattr(runtime, "apc", None) is not None and kept_key(messages, tools) in kept_retry:
+                seen = None
             if seen is not None:
                 resident = runtime.prime_resident(messages, **offered) if hasattr(runtime, "prime_resident") else None
                 if resident is True or (resident is None and seen["requests"] == state["requests"]):
                     p["remembered"] += 1
                     pinned = bool(pin and runtime.pin_start(messages, **offered))
-                    return self.send_json(200, {"ok": True, "remembered": True, "promptTokens": seen["promptTokens"], "cachedPromptTokens": seen["cachedPromptTokens"],
+                    return self.send_json(200, {"ok": True, "profile": PROFILE_KEY, "remembered": True, "promptTokens": seen["promptTokens"], "cachedPromptTokens": seen["cachedPromptTokens"],
                                                 "boundaryTokens": seen["boundaryTokens"], "exactBoundary": seen["exactBoundary"], "ms": 0, **({"pinned": True} if pinned else {})})
             if not inference_lock.acquire(blocking=False):
                 return refuse(409, "busy", "Qwen is busy; nothing was primed.")
@@ -1500,7 +1639,7 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
             p["runs"] += 1
             p["withHistory" if len(messages) > 1 else "systemOnly"] += 1
             p["last"] = {**numbers, "at": time.time() * 1000, "messages": len(messages)}
-            self.send_json(200, {"ok": True, "remembered": False, **numbers, **({"pinned": True} if pinned else {})})
+            self.send_json(200, {"ok": True, "profile": PROFILE_KEY, "remembered": False, **numbers, **({"pinned": True} if pinned else {})})
 
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.daemon_threads = True

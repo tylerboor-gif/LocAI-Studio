@@ -794,6 +794,12 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6889-s10-lane-u-this-mac-stack.tsx',
   // v6.8.8.9 s10 Z7 (Lane H): the clip asked runs from his first word's start to the turn's close on LocAI Voice's clock (Voice's half second lies before his first word), else as before; hear-me asks by the same rule and reports the clip against the turn
   'tests/live-session/v6889-s10-lane-h-clip.ts',
+  // v6.8.8.9 s10 Z5 (Lane W): her thinking (<|channel> … <channel|>) is never spoken, closed, open or before a tool call (the call still parsed); spoken thought measured from the raw text; a thought-only reply goes the empty-reply way and says thoughtOnly; a model without the marks is byte for byte as before
+  'tests/live-session/v6889-s10-lane-w-thought.ts',
+  // v6.8.8.9 s10 Z6 (Lane W): a kept check that errs or is cut short leaves the cache on and is asked again at the next pin; only a completed reading below the bar turns it off; a load without a kept start is recorded and reloaded once, never twice, never under a turn in flight; the reload and warm-refused rows
+  'tests/live-session/v6889-s10-lane-w-kept.ts',
+  // v6.8.8.9 s10 Z3 (Lane W): every worker answer names the profile that answered and the sampling it resolved; the launcher's prime and askOnce pass it on
+  'tests/live-session/v6889-s10-lane-w-profile.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
