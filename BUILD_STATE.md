@@ -1,3 +1,21 @@
+# v6.8.8.9: session 8 (what his stop found fixed at their causes, the teacher for the brain on this Mac, Gemma's ears prepared; Gates 0, T and A built; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
+
+Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_8](docs/build-contract/v6.8.8.9/SESSION_8.md). Report: [GATE_S8](docs/build-contract/v6.8.8.9/GATE_S8.md). `package.json` still reads 6.8.8.8 until the close session.
+
+## v6.8.8.9 session 8
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. LocAI Voice was rebuilt (Gate A). Status: at its stop for Ty ([RESUME](RESUME.md)); run 50434995094 on d9c726fb.
+
+| Gate | State |
+|---|---|
+| Gate 0 (she never says she did what she did not, by what the turn was; her own words in time; the replay as she is and never writing; the on-device read's two misses; documents at their causes; the launcher's 3 s stop before her sound; Gemma's sampling 0.6/0.95/64) | code `fc3ea07f`; tests `0ce73ad9` (skip marker) |
+| Gate T (the teacher for the local seat: `habits.local`, the night's local asks, realtime conversations and stars as examples, `locai-tai-example/1`, the Health line per student) | in the session's last code push, d9c726fb |
+| Gate A (Gemma hears a clip when the words look unsure: the clip ring, the transcriber's confidence, the clip in the turn's message, the switch off by default; `gemma-audio` rewritten) | in the session's last code push, d9c726fb |
+| Not built | A2 `hear-me` (so A7's switch stays off and `HEARD_UNSURE_BELOW` 0.5 is provisional); 0.4's held-set per-id list (needs his two outbox files); the last-did line is built but not live |
+| Stop for Ty | about 80 minutes in two parts, a few private-cloud calls, cents on the paid card ([RESUME](RESUME.md)) |
+
+Not done and not claimed: owner-Mac acceptance of anything above.
+
 # v6.8.8.9: session 7 (her voice holds through a restart, Gemma measured under her own name, Notes and every brain's cure, Music paused played, her own words; all six gates pushed; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
 
 Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_7](docs/build-contract/v6.8.8.9/SESSION_7.md). Report: [GATE_S7](docs/build-contract/v6.8.8.9/GATE_S7.md). `package.json` still reads 6.8.8.8 until the close session.
