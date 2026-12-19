@@ -8,9 +8,9 @@ Built and checked on Linux; nothing here is owner-Mac acceptance. Kickoff [SESSI
 |---|---|---|
 | Order 1, the contract: the seat hold | built as written | `scripts/local-seat-hold.mjs` (its words and codes, with no Node import, in `local-seat-hold-words.mjs`): two calls, `POST /tai/local/hold` `{ action: 'open', by }` and `{ action: 'close', id }`; the refusal code `seat-held` (HTTP 423); the owner names its hold on each call (`x-locai-seat-hold`), which keeps it alive; it ends when closed, after 5 minutes unused, or after 3 hours at most; the same kind of owner replaces its own dead hold. Wired in `locai-qwen-service.mjs` (launch, stop, profile switch, automatic restart, the check-up's `useProfile`). Test `tests/live-session/v6889-s10-seat-hold.ts` |
 | Order 2, Z1 in lanes | built as written | Lanes W, P, U, H and D as sub-agents, each in its own files; every diff read before it landed; the files two lanes needed (`suites.ts`, `planIntent.ts`, `probe-list.json`'s shared entries, `PROBE_KIT.md`, the instruction registry) changed by the builder only. Z8 was given its own lane (it lives in `scripts/probe/`, beside Lane P) |
-| Order 3, Z1 pushed with the skip marker | [FILL] | |
-| Order 4, the words to Ty | [FILL] | |
-| Order 5, Z2 from the receipt | [FILL] | |
+| Order 3, Z1 pushed with the skip marker | built as written | `30b8f8d3` (no run started). Its push check: `npx tsc -b` clean; `node scripts/preflight.mjs --runs-ci` in a clean worktree (its base read the unpushed commits, so the list was recomputed from the last run's commit `d9c726fb`: 623 test files reading 254 changed files); a Sonnet agent ran the 612 that are not support files: 600 pass, 12 need the Swift toolchain (each fails only on `NOT RUN: Swift toolchain missing`), 0 real failures |
+| Order 4, the words to Ty | built as written | the kickoff's words with N = 25; the command checked against `probe-list.json` (`close-9`'s twelve steps) |
+| Order 5, Z2 from the receipt | built as written | receipt issue #101 comment 7875834525 on `30b8f8d3`: VALID, 12 pass, 0 fail, 0 not run, seat hold held, put back as found; every setting's 34 asks answered by its own model with its own sampling (`Own` 34, `SamplingOwn` 34, `Other` 0). No part was not run, so no step is asked again. R1 to R5 below; no code change came of them |
 | Order 6, one run | [FILL] | |
 | Order 7, his acceptance | [FILL] | |
 | Order 8, 65% of context | [FILL] | |
@@ -23,21 +23,21 @@ Built and checked on Linux; nothing here is owner-Mac acceptance. Kickoff [SESSI
 | Z7 The clip starts before his first word | built as written, no Swift (Lane H) | the turn's close already reaches the page on LocAI Voice's clock (BargeIn.swift emits the final and keeps the clip in one call; the page's THE CLOCK puts the final's stamp on the audio clock); the page asks (close − first word's start) (`heard.ts` `clipSpanMs`), so Voice's half second lies before his first word; `hear-me` asks by the same rule and reports the clip's length against the turn's. Found: a 30 s clip (1,280,060 base64 characters) was over the native frame's 1 MiB cap, so no clip reached her; the launcher now asks for at most 23 s (`clipAskMs`, `scripts/tai-native/clip-frame.test.mjs`). The listening switch stays off |
 | Z8 The measure is the live turn | built as written (Z8 lane) | `replay-qwen`'s list step and `documents-1` build each ask through `turn/liveRequest.ts`; `hands-local-model-eval`, `onit-a-apple-picture` and `onit-typed-output` retired (a fixed classifier prompt or a picture, not a turn), their pinned tests removed (rule 19). Not converted: the check-up's "uses her tools" skill (`tools-evals.mjs` through `qwenRead`), not a probe step |
 | Z9 `useCheckup.ts` removed | built as written (Lane U) | no test or source imported it |
-| Z10 The version | [FILL] | |
-| R1 Sampling | [FILL] | |
-| R2 Thinking | [FILL] | |
-| R3 Her kept start | [FILL] | |
-| R4 The carried counts | [FILL] | |
-| R5 Part A | [FILL] | |
+| Z10 The version | built as written, five places | `package.json` and `package-lock.json` (twice) 6.8.8.9; `src/types.ts` `APP_VERSION`; `src/utils/bench/suites.ts` `DEVELOPMENT_RELEASE` (the fifth place) and a 6.8.8.9 release manifest; the release entry in `src/pages/Releases.tsx` (its label passes `tests/mounted-ui/app-root.tsx`). The native apps' own versions unchanged |
+| R1 Sampling | not changed, by the planner's ruling | right of 17 by tool and text: Gemma 0.3 / 0.95 / none 8 (clean 34 of 34), Gemma 0.6 / 0.95 / 64 8 (clean 33 of 34: one reply was thinking only); Qwen 0.3 / 0.95 / none 11, Qwen 0.6 / 0.95 / none 12. By the rule alone Gemma would take 0.3 (fewer replies not clean) and Qwen 0.6. The planner ruled (12-19): the two settings differ by one reply on Gemma and one case on Qwen, inside the noise of two asks; neither profile changes. Gemma stays 0.6 / 0.95 / 64, Qwen 0.3 / 0.95 / none; `scripts/local-models.json` unchanged |
+| R2 Thinking | met | thought spoken 0 at both Gemma settings (measured on 34 of 34 asks each); hidden 6 at each; one span left open at 0.6, hidden; one thought-only reply at 0.6 (`empty-response`). No hole in Z5 |
+| R3 Her kept start | met | every Gemma load on (three loads, `probe passed (memory only)`, none reloaded), kept check 2,453 of 2,453 where read; the fifteen conversations reused 2,453 (median) each, 15 answered by Gemma; 14 warm reads remembered, 1 refused `prime-busy` (a warm read still running when the next was asked). The kept check reads -1 on the second Gemma load and Qwen's load: their warm read was refused `prime-busy`, so no pin was made to check. Carried in CLOSEOUT |
+| R4 The carried counts | recorded, no change | in CLOSEOUT under "Carried to v6.8.8.10" with each case and what she called instead. Tool markup as text: 0 of 136 replies |
+| R5 Part A | recorded | `speechConfidence.compiled` not recorded, why-code 3 (the last native build skipped LocAI Voice, its sources unchanged, and the build record keeps only the newest build, so the compile's reading was replaced); the newest sleep pass was started by the schedule, the five before it were planned by launchers from before session 9 recorded who starts a pass (86a27d01, da1020ab), all six have their row; one realtime turn in the last 24 hours, heard, with both sides' text, kept as an example (so no first reason to name) |
 | Stop 1 to 8 (Ty's acceptance) | [FILL] | |
-| C1 Every new test registered | [FILL] | |
+| C1 Every new test registered | built as written | the nine TS tests in `suites.ts`, the claim `v6889.s10.z1.controls_fills_its_page` in `planIntent.ts`, the script tests by their glob; `TEST_DISPOSITION.md`'s session 10 section; `node scripts/preflight.mjs` passes |
 | C2 The whole manifest | [FILL] | |
 | C3 The native simulations | answered | run 50434995094 on `d9c726fb` (the last Swift change of this build; session 9 and 10 changed none) ran `ci-native-bargein` 11,006 ms, `ci-native-ambient` 2,571 ms, `ci-native-voice-input` 2,710 ms, `ci-native-shortcuts` 10,774 ms, each PASS (its artifact's receipt). Session 10 changes `scripts/tai-native/`, so the session's run runs them again: [FILL] |
 | C4 Release notes | [FILL] | |
 | C5 CLOSEOUT | [FILL] | |
 | C6 Master documents | [FILL] | |
 | C7 The archive | built as written, early | done before Z1's push: the build folder was already 427 KB against the 400 KB limit, which fails the push check. `archive/build-contracts-to-v6.8.8.9` pushed at `e0e69a4b` and confirmed by `git ls-remote` before anything was removed; v6.8.8.9's sessions 1 to 7 and v6.8.8.8's whole folder moved; their links rewritten to the archive branch; no code or test read a moved file. Kept: PLAN, SESSION_8 to 10, GATE_S8 to 10, TEST_DISPOSITION, K3_OLD_TO_NEW (and CLOSEOUT to come) |
-| C8 `npm audit` | [FILL] | |
+| C8 `npm audit` | built as written | `vite` 8.2.4 → 8.2.6 (critical GHSA-p4f5-76q4-ffq7; 8.2.5 was never published; rolldown 1.2.6 → 1.2.19 in its line), `semver` 6.3.1 → 6.3.2 and 7.8.5 → 7.8.6, `css-what` 8.0.0 → 8.1.0 (moderate, lockfile only). `npm audit`: 0 vulnerabilities. `npm run build` passes with 8.2.6 |
 | C9 The pull request | [FILL] | |
 | C10 The words to Ty | [FILL] | |
 

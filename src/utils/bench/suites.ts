@@ -871,7 +871,7 @@ const V6863_REGRESSIONS: readonly string[] = [
 //   milestone      only in the milestone lane (before a merge, after an escalated quick lane, or on request)
 
 /** The release this branch is developing. `npm test` (--release current) and preflight use this manifest. */
-export const DEVELOPMENT_RELEASE = '6.8.8.8';   // v6.8.8.8 s10Z (Z3): the release this branch develops
+export const DEVELOPMENT_RELEASE = '6.8.8.9';   // v6.8.8.8 s10Z (Z3); v6.8.8.9 s10 (Z10): the release this branch develops
 
 export type TestTier = 'always-on' | 'change-impact' | 'milestone';
 
@@ -1033,8 +1033,8 @@ export const KNOWN_FAILING: readonly { file: string; until: string; reason: stri
      (twice the shown estimate, never above 25% of the job's ceiling), and v6821-contained-profile stages a small temporary repository from its commit. */
 ];
 
-/** v6.8.8.8 s10Z (Z3): the regressions the development manifests carry, from v6.8.6.1 to v6.8.8.8 (one list, read by the
- *  6.8.7 manifest and by 6.8.8.8's, the release this branch develops). */
+/** v6.8.8.8 s10Z (Z3): the regressions the development manifests carry, from v6.8.6.1 on (one list, read by the 6.8.7
+ *  manifest, by 6.8.8.8's and by 6.8.8.9's, the release this branch develops; v6.8.8.9's own files are in V688_REGRESSIONS). */
 const DEVELOPMENT_REGRESSIONS = (): string[] => [
       ...V6861_REGRESSIONS, ...V6862_REGRESSIONS, ...V6863_REGRESSIONS,
       ...V6864_REGRESSIONS, ...V6865_REGRESSIONS, ...V6866_REGRESSIONS, ...V6871_REGRESSIONS, ...V6873_REGRESSIONS, ...V6874_REGRESSIONS, ...V6875_REGRESSIONS, ...V688_REGRESSIONS,
@@ -1054,6 +1054,12 @@ const DEVELOPMENT_REGRESSIONS = (): string[] => [
 ].filter(f => !isRetiredTest(f));
 
 export const RELEASE_MANIFESTS: ReleaseManifest[] = [
+  {
+    version: '6.8.8.9',
+    note: 'v6.8.8.9: the close (session 10). A model on this Mac in the deep seat with her tools (Qwen 3.5 4B, Gemma 4 E4B), documents in the conversation, one model at a time, her thinking never spoken. NOT RELEASED until Ty\'s acceptance and the milestone grid on the candidate.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: DEVELOPMENT_REGRESSIONS(),
+  },
   {
     version: '6.8.8.8',
     note: 'v6.8.8.8: the close (session 10Z). Her hands press by name and type where she can find the place; the command read on this Mac from his replay; Cloud Pro by asking. NOT RELEASED until Ty\'s run and the milestone grid on the candidate.',

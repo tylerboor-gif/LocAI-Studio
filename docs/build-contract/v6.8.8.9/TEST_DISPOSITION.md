@@ -1,4 +1,36 @@
-# v6.8.8.9 session 9: test disposition (rule 19)
+# v6.8.8.9: test disposition (rule 19), sessions 9 and 10
+
+Sessions 4 to 8 of this build have no rule-19 lines in any `TEST_DISPOSITION` file: the root `docs/TEST_DISPOSITION.md` stops at session 3 and this file held session 9 only (their gate reports are on `archive/build-contracts-to-v6.8.8.9`). That gap is named in CLOSEOUT and not rebuilt from memory.
+
+# Session 10
+
+No test file was deleted. New tests (Keep, change-impact; registered in `src/utils/bench/suites.ts` V688_REGRESSIONS, or script tests run by their glob):
+
+- `tests/live-session/v6889-s10-seat-hold.ts` (Z3 contract), `v6889-s10-z3-page.ts` (Z3 page, Z5 page), `v6889-s10-lane-w-thought.ts` (Z5), `v6889-s10-lane-w-kept.ts` (Z6), `v6889-s10-lane-w-profile.ts` (Z3 worker), `v6889-s10-lane-h-clip.ts` (Z7); `tests/mounted-ui/v6889-s10-lane-u-controls-layout.ts` (Z1, headless Chromium at 1,440 and 2,560 px; its entry `tests/support/controls-layout/`), `v6889-s10-lane-u-this-mac-stack.tsx` (Z2).
+- `scripts/tai-native/evals-seat-hold.test.mjs` (Z3, the check-up), `scripts/tai-native/clip-frame.test.mjs` (Z7, the clip's frame), `scripts/probe/close-9-seat.test.mjs` (Z3, the kit's hold on the real launcher service).
+
+Rewritten (rule 19):
+
+- `tests/live-session/v6874-qwen-prime.ts` (Lane W): the launcher's prime answer carries `profile`.
+- `scripts/probe/close-9.test.mjs` (Lane P): thinking is judged by her own marks, not tool tokens or text; seventeen cases; records read where kept; the put-back moved to the kit; ten steps.
+- `scripts/probe/gate-m.test.mjs` (Lane P, builder): the stand-in launcher answers the seat hold and its status reads; its model step carries `seatsModel`.
+- `scripts/probe/ci-model-integration.test.mjs` (Lane P): the close-9 detail steps.
+
+### Z8, the measure is the live turn
+- `scripts/probe/replay-qwen.test.mjs` (rewritten): replay-qwen asks each sentence with the live turn's own request (turn/liveRequest.ts), not under the short list as the private cloud is; every body is held equal to the live builder's (clock line normalised), her tools are her live tools; added: the made-up history as live exchanges, and `--only-list` runs one set.
+- `scripts/probe/documents-1.test.mjs` (one test added): each request is the live turn's own body with the file in play as its document; the receipt's numbers are unchanged.
+- `scripts/probe/hands-native.test.mjs` (three tests removed): step `hands-local-model-eval` retired (a fixed classifier prompt to Apple's model and Qwen, not a turn).
+- `scripts/probe/onit-a-picture.test.mjs` (six tests removed): step `onit-a-apple-picture` retired (a fixed picture question to Apple's model, not a turn); the pictures' and the fixture twin's tests stay.
+- `scripts/probe/onit.test.mjs` (one test removed): step `onit-typed-output` retired (the check-up's classifier prompt in two wordings, not a turn).
+- Retired steps: `hands-local-model-eval` (stages hands-native, hands-b; module deleted); `onit-a-apple-picture` (stages onit-a-desk, onit-b-desk; module and its -lib deleted); `onit-typed-output` (stage onit-0; module deleted). None was run by Ty in this build.
+### Lane U
+- `tests/mounted-ui/v6888-s8-pills-teach.tsx` (rewritten, Z2): the Mac commands card is a card of pills, lit where read on this Mac, not eight rows with a two-way choice.
+- `src/components/insights/useCheckup.ts` deleted (Z9): no test pinned it.
+### Lane H
+- `scripts/probe/hear-me.test.mjs` (rewritten, Z7): `clipMsFor` became `turnClipMs` and `closeOnAudioClock` (the clip from his first word's start to the turn's close).
+
+
+# Session 9
 
 No test file was deleted. Each test below was rewritten because the code it pinned changed. Pushes carry the skip marker; no CI run yet.
 
