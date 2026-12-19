@@ -107,7 +107,7 @@ export function errandAnswerTool(question: string | null | undefined) {
   const q = String(question ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
   return q ? fn('answer_errand', `Call this only when ${him}'s message answers this question LocAI asked him about an errand: "${q}". Not for anything else.`) : null;
 }
-type TurnTool = ReturnType<typeof fn>;
+export type TurnTool = ReturnType<typeof fn>;
 /* v6.8.8.8 s2 (P2): her Mac commands and timers as one tool, for a short list. Ty's measure of 12-09: the private cloud
    with the five and calculate read 12 of 12 with no unwanted look-up; with the full list as it was then (eleven tools, six of them Mac
    commands and timers) 10 of 12, with two. One tool with a `kind` keeps her Mac on the free path at one tool's cost. It
@@ -200,7 +200,7 @@ export const TOOL_ACT: Readonly<Record<string, TurnAct>> = Object.freeze({ look_
   open_app: 'command', control_media: 'command', run_shortcut: 'command', set_timer: 'command', cancel_timer: 'command', time_left: 'command', /** P2 */ on_this_mac: 'command',
   /** v6.8.8.8 s3 (C3, C5) */ open_in_browser: 'command', add_event: 'command', add_reminder: 'command',
   /** v6.8.8.8 s9 (H1, H2): reading a window is answered from his screen; typing is a command */ read_window: 'answer', private_cloud_reads_window: 'answer', type_in_app: 'command', /** s10 (H1) */ press_in_app: 'command',
-  /** v6.8.8.8 s1 (D3): working out a sum is answering him */ calculate: 'answer', /** v6.8.8.9 s3 (D3.1): a file changed or made */ document: 'command' });
+  /** v6.8.8.8 s1 (D3): working out a sum is answering him */ calculate: 'answer', /** v6.8.8.9 s9 (S9): the Governor's model advice, behind his switch */ model_advice: 'answer', /** v6.8.8.9 s3 (D3.1): a file changed or made */ document: 'command' });
 
 /** v6.8.8.7 s2 (Gate T2): the rule beside the tools when the deep brain answers a turn with them (its persona and the
  *  turn's note already say who she is). */

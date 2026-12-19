@@ -7,8 +7,9 @@
 // pattern inverted: on, it remembers which cloud switches were on and turns them off (and still overrides every cloud switch:
 // capabilities/dispatch.ts, cloudPrefs.ts cloudBlockedReason); off, it restores them. Lane S builds the screen on this and
 // does not change it.
-import { loadShortcutPrefs, capabilitySwitchOn, setCapabilitySwitch, capabilityOnHerOwn, setCapabilityAsksFirst, letTaiDecide, setLetTaiDecide, subscribeShortcutPrefs, shortcutPrefsRevision } from '../shortcutPrefs';
+import { loadShortcutPrefs, capabilitySwitchOn, setCapabilitySwitch, capabilityOnHerOwn, capabilityAsksFirst, setCapabilityAsksFirst, letTaiDecide, setLetTaiDecide, subscribeShortcutPrefs, shortcutPrefsRevision } from '../shortcutPrefs';
 import { taiPrefGet, taiPrefSet } from '../prefsStore';
+import { declaredCapability } from './declared';
 import { loadCloudPrefs, saveCloudPrefs, subscribeCloudPrefs, cloudPrefsRevision } from '../cloudPrefs';
 import { setZeroEgress, loadPaidSight, setPaidMaySee, subscribePaidSight, paidSightRevision } from '../brains/paidSight';
 import { PAID_SEEABLE } from '../sourcePolicy';
@@ -32,7 +33,10 @@ const cap = (id: string, label: string, byDefault = true, ledger?: string): Cont
     setCapabilitySwitch(id, on);
     if (ledger && !on) await nativeConsentDisarm(ledger);
   } });
-const free = (id: string, label: string): ControlSwitch => ({ id: `own:${id}`, label, byDefault: true, on: () => capabilityOnHerOwn(id), set: on => setCapabilityAsksFirst(id, !on) });
+/* Lane S's finding: an ability declared On her own by default (the four Mac commands) reads on until he sets Asks first, as its
+   card shows it; one that asks by default (an event, a reminder: S8) is on only when he set On her own. */
+const free = (id: string, label: string, byDefault = true): ControlSwitch => ({ id: `own:${id}`, label, byDefault,
+  on: () => capabilityOnHerOwn(id) || (!capabilityAsksFirst(id) && declaredCapability(id)?.defaultChoice === 'free'), set: on => setCapabilityAsksFirst(id, !on) });
 const cloudPref = (k: 'appleCloud' | 'autoEscalate' | 'macgptShare', label: string, byDefault: boolean): ControlSwitch => ({ id: `cloud:${k}`, label, byDefault, on: () => loadCloudPrefs()[k] === true, set: on => { saveCloudPrefs({ [k]: on }); } });
 const sight = (x: typeof PAID_SEEABLE[number]): ControlSwitch => ({ id: `see:${x.source}`, label: x.label, byDefault: false, on: () => (loadPaidSight() as Record<string, boolean>)[x.source] === true, set: on => { setPaidMaySee(x.source, on); } });
 
@@ -48,13 +52,14 @@ export const CONTROL_MASTERS: readonly ControlMaster[] = Object.freeze([
   { id: 'outside', title: 'Outside contact', says: 'Reaching anyone or anything outside LocAI. A send always shows you its own card first.', changes: 'Web, Accounts.',
     switches: [cap('browser.act', 'Type and press on a web page'), cap('browser.open', 'Open a web page', true, 'browser-read'), cap('web.fetch', 'Read web pages', true, 'browser-read'), cap('mac.browser.open', 'Open a page or a search')] },
   { id: 'own', title: 'Acts on her own', says: 'Off: she asks before everything. On: the ones lit here run without a card, and she tells you what she did. The rest still ask first.', changes: 'every ability’s Asks first / On her own.',
-    switches: [free('mac.app.open', 'Open an app'), free('mac.media.control', 'Play and pause'), free('mac.media.play', 'Play music'), free('mac.browser.open', 'Open a page'),
+    switches: [free('mac.app.open', 'Open an app'), free('mac.media.control', 'Play and pause'), free('mac.media.play', 'Play music'), free('mac.browser.open', 'Open a page'), free('sense.calendar.create', 'Add an event', false), free('sense.reminders.create', 'Make a reminder', false),
       { id: 'pref:letTaiDecide', label: 'Read on her own', byDefault: true, on: letTaiDecide, set: setLetTaiDecide }] },
   { id: 'hands', title: 'Her hands in your apps', says: 'Typing and pressing in apps on this Mac, through Accessibility only. Your own typing or mouse stops her at once.', changes: 'This Mac. Never-touch list: kept.',
     switches: [{ id: 'hands:typing', label: 'Type in an app', byDefault: false, on: () => typingChoice() === 'free', set: on => setTypingChoice(on ? 'free' : 'ask') },
       { id: 'hands:pressing', label: 'Press a control', byDefault: false, on: () => pressingChoice() === 'free', set: on => setPressingChoice(on ? 'free' : 'ask') }, cap('mac.app.open', 'Open apps')] },
   { id: 'microphone', title: 'Microphone always on', says: 'She listens while LocAI is open and wakes on “Hey TIA”, so you never start a mic session. Audio is not stored.', changes: 'Voice.',
-    switches: [{ id: 'mic:hey-tia', label: 'Wake on “Hey TIA”', byDefault: false, ledger: 'hey-tia', on: heyTiaOn, set: on => setHeyTia(on) }] },
+    // its one switch is what turning the master on means (nothing remembered: Hey TIA on)
+    switches: [{ id: 'mic:hey-tia', label: 'Wake on “Hey TIA”', byDefault: true, ledger: 'hey-tia', on: heyTiaOn, set: on => setHeyTia(on) }] },
   { id: 'camera', title: 'Camera and screen', says: 'What she may look at. Pick one camera and she checks it first. Pick more than one and she asks which, as she does today.', changes: 'This Mac.',
     switches: [cap('sense.look', 'Your screen and cameras'), { id: 'desk:see', label: 'Desk view', byDefault: false, on: deskSeeAllowed, set: on => setDeskSeeAllowed(on) }] },
   { id: 'cloud-see', title: 'What they may see', says: 'Your private sources handed to a cloud brain with a turn. Apple’s private cloud reads them all; a paid brain sees only what is on here.', changes: 'the “paid brain may see” row on each ability.',

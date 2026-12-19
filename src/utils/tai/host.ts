@@ -62,6 +62,8 @@ import { createAppleSpeechAdapter } from './appleSpeechAdapter';
 import { createXaiRealtimeAdapter, launcherBrokerStatus, launcherSecretMinter } from './xaiRealtimeAdapter';
 import { createBrowserAudio } from './browserAudio';
 import { recordVoiceReceipt, recoverVoiceReceipt } from './voiceReceipt';
+import { governorAdviceTools } from './capabilities/governorAdvice';   // v6.8.8.9 s9 (S9)
+import type { TurnTool } from './turn/tools';
 import { withDesk } from './senses/withDesk';
 import { createQwenResponder } from './qwenResponder';
 import { createQwenConductor } from './qwenConductor';
@@ -157,7 +159,9 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   /* v6.8.8.9 s3 (D3.2, D3.4): the document tool only on a turn with a document in play, and for the paid brain only with
      his "your documents" switch; every other turn's list is what it was. */
   const docTool = (c: TaiResponderContext | undefined, brain: DeepSeatBrain | undefined) => (c?.document && (brain !== 'paid' || paidMaySee('documents')) ? { extra: [DOCUMENT_TOOL] } : {});
-  const toolsFor = (c: TaiResponderContext | undefined, brain: DeepSeatBrain | undefined) => turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion, screen: brain !== 'paid' || paidMaySee('desk'), ...docTool(c, brain) });
+  // v6.8.8.9 s9 (S9): the Governor's model advice is a tool she may call only while his switch is on (off by default; never a word match)
+  const toolsFor = (c: TaiResponderContext | undefined, brain: DeepSeatBrain | undefined) => { const doc = docTool(c, brain) as { extra?: readonly TurnTool[] }, extra = [...(doc.extra ?? []), ...(governorAdviceTools() as unknown as readonly TurnTool[])];
+    return turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion, screen: brain !== 'paid' || paidMaySee('desk'), ...(extra.length ? { extra } : {}) }); };
   /* v6.8.8.9 s2 (A1): the local seat's tools before any turn (deepSeat.ts askQwen offers the same list when his Deep brain
      is Qwen and her tools are on), so Qwen's first warm read carries them; null with the switch off. */
   /* v6.8.8.9 s8 (0.5). Cause (Ty's 12-18 document turns: first word at 19 s, `cachedPromptTokens` 0, `warmRead.differs.toolsSame`
@@ -208,7 +212,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
       // L2: the writer quotes the last exchange; lineage is read over the whole conversation, then the last four turns are checked.
       paidMayWrite: (h) => { const all = h ?? [], recent = new Set(all.slice(-4).map(t => t.id)); return !cloudSafeHistory(all, paidLaneRow(), { paid: true }).withheld.some(w => recent.has(w.id)); },
       preference: () => loadLocalBrainPreference(), limit: async () => (await readPccAccount())?.routes.pcc.limited?.until ?? null,
-      cloudAllowed: () => !cloudBlockedReason(loadCloudPrefs()), toolDeps: { senses }, teacher: keepTeacherAsk, example: keepExample,   // v6.8.8.9 s8 (Gate T, T3)   // v6.8.8.8 s8 (Gate M)
+      cloudAllowed: () => !cloudBlockedReason(loadCloudPrefs()), toolDeps: { senses, ...(opts.getEvidenceContext ? { evidence: opts.getEvidenceContext } : {}) }, teacher: keepTeacherAsk, example: keepExample,   // v6.8.8.9 s8 (Gate T, T3)   // v6.8.8.8 s8 (Gate M)
       toolList: (c, brain) => toolsFor(c, brain) }));
     // v6.8.7 decision 4: one deterministic local-brain policy for the route and for Apple's over-window refusal.
     const localBrain = (): LocalBrainPolicy => ({ preference: loadLocalBrainPreference(), windowBasis: appleContextBasis() });

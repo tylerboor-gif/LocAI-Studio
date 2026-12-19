@@ -42,11 +42,13 @@ import { askDocumentsFolder, documentsFolderFor, askNewWordCopy, askPdfCopy } fr
 import { whileWorking } from '../hands/events';   // v6.8.8.9 s4 (D5)
 import { replayRunning } from '../telemetry/replayGate';   // v6.8.8.9 s8 (0.3)
 import { groundCheck } from '../router/commandRead';   // v6.8.8.9 s9 (0.3)
+import { runGovernorAdvice, GOVERNOR_ADVICE_TOOL_NAME, GOVERNOR_OFF_NOTE } from '../capabilities/governorAdvice';   // v6.8.8.9 s9 (S9)
 
 export interface DeepToolCall { id: string; name: string; arguments: string }
 export interface DeepToolDeps {
   lookUp?: typeof lookUp; readCalendar?: typeof hostReadCalendarDays; answerFromRead?: typeof answerFromHostRead; senses?: HybridSenses;
   keep?: typeof keepThisTurn; startErrand?: typeof startErrand; hold?: typeof sayHold; now?: () => Date;
+  /** v6.8.8.9 s9 (S9): what the Governor's model advice reads (the host's evidence context), and its runner (tests) */ evidence?: () => import('../../governor/evidence').EvidenceContext; governorAdvice?: typeof runGovernorAdvice;
   /** v6.8.8.7 s4 (H), s5 (F6): her Mac commands (mac/commands.ts runMacCommands: the dispatcher, each pill, LocAI's line). */ mac?: typeof runMacCommands;
   /** v6.8.8.9 s6 (H2): the same steps run without being said (mac/commands.ts runMacSteps), so a refusal she can cure goes back to her first. */ macSteps?: typeof runMacSteps;
   /** v6.8.8.7 s5 (F4): the errand's own read of his answer (errands/errand.ts errandHooks.revise). */ reviseErrand?: (text: string, ctx: TaiResponderContext) => Promise<string | null>;
@@ -388,6 +390,15 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       route({ host: { kind: 'status', whole: true }, reason: 'The deep brain started an errand: LocAI said so.' });
       context.onText?.(line);
       return line;
+    }
+    /* v6.8.8.9 s9 (S9) [Ty, 12-18]: the Governor's model advice returns behind his switch (off by default): a tool she may call,
+       its evidence card as before; never a word match. What it says is LocAI's advisory answer; refused or declined, she is told. */
+    case GOVERNOR_ADVICE_TOOL_NAME: {
+      if (!d.evidence) { route({ deepTool: { called, ran: call.name, outcome: 'refused-no-evidence' } }); return said(await orLine(seat.respond(text, { ...again, tried: GOVERNOR_OFF_NOTE }), 'The Governor\'s advice is not available here.', 'The Governor could not run: no evidence context.')); }
+      const r = await (d.governorAdvice ?? runGovernorAdvice)({ task: String(args.task ?? text), kind: typeof args.kind === 'string' ? args.kind : undefined, context, getEvidenceContext: d.evidence });
+      route({ deepTool: { called, ran: call.name, outcome: r.ran ? 'done' : 'refused' } });
+      if (r.ran) { context.onText?.(r.said); return said(r.said); }
+      return said(await orLine(seat.respond(text, { ...again, tried: r.note }), 'The Governor\'s model advice did not run.', 'The Governor did not run: she said why.'));
     }
     case 'calculate': {
       // D3: the sum is LocAI's: worked out exactly here, handed back to the seat to say. Words she said beside the call
