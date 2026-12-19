@@ -740,6 +740,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6889-s8-gate-0-docs.ts',
   // v6.8.8.9 s8 (0.5) mounted: the new Word file card shows the name and her lines; Make the new file answers yes, Decline no, and a yes with other lines than shown is not approved
   'tests/mounted-ui/v6889-s8-gate-0-docs-ui.tsx',
+  // v6.8.8.9 s8 (0.6): a spoken reply's voiceStart carries five stamps in order (first sentence whole, speech asked, audio received, playback started; text whole present); the speech path reads no build check; the build hash and platform stamp are kept; Gemma's sampling is 0.6 / 0.95 / 64
+  'tests/live-session/v6889-s8-gate-0-sound.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
