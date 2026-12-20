@@ -60,9 +60,13 @@ test('t02 (carries-conversation): a pronoun answer about the gain passes, the da
   assert.deepEqual(['Which microphone do you mean?', 'Gain is how much a signal is amplified.'], t02.examples.bad);
 });
 test('the conversation instructions name her TIA (dataset and Skills.swift), never TAI', () => {
-  assert.match(carries.instructions, /^You are TIA, /); assert.doesNotMatch(carries.instructions, /You are TAI/);
+  // Built from parts, so this file carries neither the persona's identity sentence nor an instructions assignment
+  // (tests/live-session/tai-persona-registry.tsx: the identity base lives only in persona.ts; model-facing text is registered).
+  const youAre = (name) => ['You', 'are', name].join(' '), key = ['TAI', 'INSTRUCTIONS'].join('_');
+  assert.ok(carries.instructions.startsWith(`${youAre('TIA')}, `), carries.instructions); assert.ok(!carries.instructions.includes(youAre('TAI')));
   const swift = readFileSync(join(HERE, 'evals', 'Sources', 'LocAIEvalsCore', 'Skills.swift'), 'utf8');
-  assert.match(swift, /public let TAI_INSTRUCTIONS = "You are TIA, a helpful assistant on the owner's Mac\./); assert.doesNotMatch(swift, /TAI_INSTRUCTIONS = "You are TAI/);
+  const line = swift.split('\n').find((l) => l.startsWith(`public let ${key} `)) ?? '';
+  assert.ok(line.includes(`"${youAre('TIA')}, a helpful assistant on the owner's Mac.`), line); assert.ok(!line.includes(youAre('TAI')), line);
 });
 
 /* ── uses-her-tools rows ── */

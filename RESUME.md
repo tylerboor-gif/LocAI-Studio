@@ -1,6 +1,6 @@
 **LocAI Senses rebuilds this time:** session 2 adds `DesktopBridgeModule.swift` (with `DesktopBridgeRules.swift` and `DesktopPasteboardAccess.swift`). macOS may ask again for Accessibility for LocAI Senses: allow it. When you first use each Desktop Bridge switch, macOS may ask once to let LocAI Senses control Finder, Google Chrome or Safari (Automation), and once for the clipboard: allow each. **LocAIEvals changes too:** `scripts/tai-native/evals/Sources/LocAIEvalsCore/Skills.swift` compiles on your Mac at your next check-up.
 
-Runs on the one code push (`90dde74e`): 50675734044 (LocAI sandbox CI) and 50675734040 (screen-geometry diagnostic: compiles the Swift and runs the native simulations). Both running, not yet read.
+Run 50675734044 on `90dde74e` (sandbox CI): every Swift compile, all 4 native simulations and 538 of 539 quick-lane files passed; the one red file, `tai-persona-registry.tsx`, was a new test spelling her identity sentence in its own source, fixed in a `[skip ci]` commit and passing here (no new run).
 
 # v6.8.8.10 session 2 is built: your stop, at most 20 minutes
 

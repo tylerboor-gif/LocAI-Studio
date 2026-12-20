@@ -46,7 +46,7 @@ A finding of the Gate A tests, fixed before the push: the three desktop capabili
 
 ## Pushes and runs
 
-The one CI push is `90dde74e` (no skip marker); Gates 0, A and B before it went up with the skip marker, and the lane plans from the last run that covered the branch (`f5675f64`), so they are covered. Runs: 50675734044 (LocAI sandbox CI, self-hosted Mac) and 50675734040 (screen-geometry diagnostic). Both running; not waited for (rule 20) and not read. Nothing is claimed green.
+The one CI push is `90dde74e` (no skip marker); Gates 0, A and B before it went up with the skip marker, and the lane plans from the last run that covered the branch (`f5675f64`), so they are covered. Runs: 50675734044 (LocAI sandbox CI, self-hosted Mac) and 50675734040 (screen-geometry diagnostic). Read by Ty (12-20): sandbox CI on `90dde74e` passed every Swift compile, all 4 native simulations and 538 of 539 quick-lane files. The one red file was `tests/live-session/tai-persona-registry.tsx` (`v685.m2.identity_only_in_persona` and `v685.m2.every_instruction_site_registered`, 2 production assertions). Cause: the new Gate B test `scripts/tai-native/evals-v68810-b.test.mjs` wrote the persona's identity sentence ("You are TIA, …") and an `_INSTRUCTIONS =` assignment literally in its own source, and the registry test scans every `.ts`, `.tsx` and `.mjs` under `src/` and `scripts/` (not `.swift` or `.json`, so `Skills.swift` and the dataset were not what it caught). Fix (`[skip ci]`, by Ty's word): the test builds both from parts and checks the same lines; the registry test and its allowlist are unchanged. Run here after the fix: `tai-persona-registry.tsx` passes, `evals-v68810-b.test.mjs` 10 of 10. No new CI run.
 
 ## Noted, not changed
 
@@ -55,5 +55,5 @@ The one CI push is `90dde74e` (no skip marker); Gates 0, A and B before it went 
 
 ## Questions for Ty
 
-1. The Desktop Bridge's Controls switches sit under **Camera and screen** ("What she may look at"). Do you want them as their own master instead?
+1. The Desktop Bridge's Controls switches sit under **Camera and screen**. Ty (12-20): keep them there.
 2. `mh5`: the next Gemma CSV's `actual` will say what she sent; if it is not the unit, is a follow-up fix wanted in session 3?

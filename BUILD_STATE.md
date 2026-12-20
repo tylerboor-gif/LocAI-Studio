@@ -1,4 +1,4 @@
-# v6.8.8.10: session 2 (Gate 0 session 1's follow-ups, Gate A the Desktop Bridge, Gate B check-up and memory upkeep; NOT RELEASED; on claude/optimistic-dirac-hcs5bn, runs 50675734044 and 50675734040 running on `90dde74e`)
+# v6.8.8.10: session 2 (Gate 0 session 1's follow-ups, Gate A the Desktop Bridge, Gate B check-up and memory upkeep; NOT RELEASED; on claude/optimistic-dirac-hcs5bn, run 50675734044 on `90dde74e`: 538 of 539, the one red test fixed with the skip marker)
 
 Kickoff: [SESSION_2](docs/build-contract/v6.8.8.10/SESSION_2.md). Report: [GATE_S2](docs/build-contract/v6.8.8.10/GATE_S2.md). Starts from `e28f0564`; session 1's run 50661750964 is green on `f5675f64`.
 
@@ -12,7 +12,7 @@ Built and checked on Linux; nothing here is owner-Mac acceptance. Swift changed:
 | Gate 0 (0.1 about him beside action records, 0.2 the acknowledgment bound, 0.3 document shapes and lines, the examples' pin, primes, 0.4 per-run Export CSV and `localModel`) | `93cb9e3d` code, `34e93c55` tests (skip marker) |
 | Gate A (the Desktop Bridge: LocAI Senses `desktopBridge`, three standing reads off by default, `desktop_context`, the paid source `desktop`) | `34e93c55` code (skip marker), `90dde74e` tests |
 | Gate B (w03, t02, TIA in the instructions, uses-her-tools reasons, timer units, Prune test-era memories, skipped builds keep their checks) | `32fe44d3` code (skip marker), `90dde74e` tests |
-| The session's one CI push | `90dde74e`: runs 50675734044 (sandbox CI) and 50675734040 (screen-geometry) running, not read |
+| The session's one CI push | `90dde74e`: run 50675734044 (sandbox CI, read by Ty): all Swift, 4 of 4 native simulations, 538 of 539 quick-lane files; red `tai-persona-registry.tsx` (a new test spelled her identity sentence), fixed with the skip marker and passing here |
 | Stop for Ty (at most 20 minutes) | [RESUME](RESUME.md) |
 
 Not done and not claimed: owner-Mac acceptance; the Swift compile and the native simulations (the CI Mac runs them; not read); the rest of PUSH_TEST_FILES (Ty's kickoff: no container sweep; the CI Mac's lane runs them); `mh5`'s cause (the next Gemma CSV names it); the merge (Ty merges).
