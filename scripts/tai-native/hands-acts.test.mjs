@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import {
   HANDS_CONTROL_SAFETY, HANDS_CONTROL_KINDS, HANDS_PRESS_NAMES_MAX, HANDS_READ_CONTROLS_MAX, HANDS_PRESSING_DEFAULT, HANDS_PATH_SEPARATOR,
-  handsControlWords, handsControlCategory, handsPressConsent,
+  handsControlWords, handsControlCategory, handsPressConsent, HANDS_RELAXABLE, handsRelaxedKinds,
   HANDS_ACT_CONSENT, HANDS_TYPE_STEP_MAX_CHARS, HANDS_READ_MAX_CHARS, HANDS_NEVER_TOUCH_SEEDS, HANDS_SENSITIVE_NAMES,
   HANDS_TYPING_PLACE_ROLES, HANDS_TYPING_PLACE_SUBROLES_LEFT_OUT, HANDS_TYPING_PLACES_MAX, handsTypingPlace, handsPlacesLine,
   handsActConsent, handsNeverTouch, handsReadBackFold, handsReadBackHolds, handsSensitiveIdentity, handsTypingRefusal, handsTypeSteps,
@@ -307,4 +307,36 @@ test('HANDS_CURABLE_CODES are four ready codes; each has a plain clause naming t
   for (const c of ['sensitive-field', 'dialog', 'places-many']) assert.equal(handsCureClause(c, 'TextEdit'), '', `${c} has no clause: never sent back`);
   assert.equal(handsNotReadyLine('no-document', 'TextEdit'), 'TextEdit has no document open.');
   for (const c of HANDS_READY_CODES) assert.doesNotMatch(handsNotReadyLine(c, 'TextEdit'), /make a new one/i, `${c} does not tell him to make one`);
+});
+
+// v6.8.8.10 session 1 (Gate B, earned autonomy): his own pills may free sending and deleting; nothing else.
+test('HandsRules.swift handsRelaxable equals HANDS_RELAXABLE: sending and deleting only (the Swift function runs in the hands-rules sim)', () => {
+  assert.deepEqual(HANDS_RELAXABLE, ['send', 'delete']); assert.ok(Object.isFrozen(HANDS_RELAXABLE));
+  assert.deepEqual(swiftList('handsRelaxable'), [...HANDS_RELAXABLE]);
+  assert.match(swift, /func handsPressConsent\(category: String\?, pressing: String, windowSensitive: Bool, relaxed: \[String\] = \[\]\) -> String/, 'the Swift rule takes relaxed, empty by default');
+});
+test('handsRelaxedKinds: a list or { send, delete } of ask or free; an unknown kind or value frees nothing', () => {
+  assert.deepEqual(handsRelaxedKinds(['send']), ['send']); assert.deepEqual(handsRelaxedKinds(['delete', 'send']), ['send', 'delete']);
+  assert.deepEqual(handsRelaxedKinds(['pay', 'x']), []); assert.deepEqual(handsRelaxedKinds([]), []);
+  assert.deepEqual(handsRelaxedKinds({ send: 'free', delete: 'ask' }), ['send']); assert.deepEqual(handsRelaxedKinds({ send: 'free', delete: 'free', pay: 'free' }), ['send', 'delete']);
+  assert.deepEqual(handsRelaxedKinds({ send: 'x', delete: true }), []);
+  assert.deepEqual(handsRelaxedKinds(undefined), []); assert.deepEqual(handsRelaxedKinds(null), []); assert.deepEqual(handsRelaxedKinds({}), []);
+});
+test('press consent with relaxed: the whole table (pill x relaxed x category x window)', () => {
+  const RELAXED = [[], ['send'], ['delete'], ['send', 'delete'], ['pay'], ['x']];
+  for (const pill of ['ask', 'free', 'x']) for (const relaxed of RELAXED) {
+    const tag = `${pill} ${JSON.stringify(relaxed)}`;
+    for (const cat of [null, 'pay', 'send', 'delete']) assert.equal(handsPressConsent(cat, pill, true, relaxed), 'refused', `sensitive window ${cat} ${tag}`);
+    assert.equal(handsPressConsent('pay', pill, false, relaxed), 'not-offered', `pay ${tag}`);
+    assert.equal(handsPressConsent('send', pill, false, relaxed), relaxed.includes('send') ? 'free' : 'card', `send ${tag}`);
+    assert.equal(handsPressConsent('delete', pill, false, relaxed), relaxed.includes('delete') ? 'free' : 'card', `delete ${tag}`);
+    assert.equal(handsPressConsent(null, pill, false, relaxed), pill === 'free' ? 'free' : 'ask', `plain ${tag}: relaxed never changes a plain press`);
+  }
+});
+test('press consent with relaxed: the object form works; an unknown kind or value frees nothing; three arguments are unchanged', () => {
+  assert.equal(handsPressConsent('send', 'ask', false, { send: 'free' }), 'free'); assert.equal(handsPressConsent('delete', 'ask', false, { send: 'free' }), 'card');
+  assert.equal(handsPressConsent('delete', 'ask', false, { delete: 'free' }), 'free'); assert.equal(handsPressConsent('send', 'free', false, { send: 'ask', delete: 'free' }), 'card');
+  assert.equal(handsPressConsent('pay', 'free', false, { pay: 'free', send: 'free' }), 'not-offered'); assert.equal(handsPressConsent('send', 'free', true, { send: 'free' }), 'refused');
+  assert.equal(handsPressConsent('send', 'free', false, { x: 'free' }), 'card'); assert.equal(handsPressConsent('send', 'free', false, ['x', 'pay']), 'card');
+  assert.equal(handsPressConsent('send', 'free', false, null), 'card'); assert.equal(handsPressConsent('send', 'free'), 'card'); assert.equal(handsPressConsent('delete', 'ask', false), 'card');
 });

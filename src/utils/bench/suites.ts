@@ -814,6 +814,20 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v68810-s1-skills-export.tsx',
   // v6.8.8.10 s1 Gate 0 (0.5 lane) mounted: the preview pane tells the void lattice to measure again whenever it opens, closes or finishes a resize drag, now and on the next frame
   'tests/mounted-ui/v68810-s1-preview-lattice.tsx',
+  // v6.8.8.10 s1 Gate A1: the acknowledgment row is larger, never one of the last four lines, never the same twice running; a fired line records what it said it was doing; the look-up bridge says nothing after her own words or a looking-up acknowledgment
+  'tests/live-session/v68810-s1-a1-acks.ts',
+  // v6.8.8.10 s1 Gate A2: the on-device yes or no is asked with what LocAI last did only after a play or a media command, and a command of another kind read with the line is not run; his fixture replays to the same sets
+  'tests/live-session/v68810-s1-a2-last-did.ts',
+  // v6.8.8.10 s1 Gate A3: her thinking is split from the reply by the worker, kept apart by the reducer and the responder, sent by the paid brain as thought frames, never spoken and never in the next turn's history
+  'tests/live-session/v68810-s1-a3-thought.ts',
+  // v6.8.8.10 s1 Gate A3 mounted: a Thought pill under a reply with thinking only, its words only in the popover after a click
+  'tests/mounted-ui/v68810-s1-a3-thought-ui.tsx',
+  // v6.8.8.10 s1 Gate A4: his starred replies ride in the local seat's slow layer only (never the private cloud or a paid brain), under 200 tokens, and her start is read again only when a star changed
+  'tests/live-session/v68810-s1-a4-style-examples.ts',
+  // v6.8.8.10 s1 Gate B: pressTrust (10 clean earned, 9 not, an undo or a failed check undoes, an uncertain press breaks the run); pressInApp with his send and delete pills (a freed send has no card, relaxed in the press args, "On her own (sending)"; a delete still carded; pay never offered); a stand-in Senses deciding by hands-acts.mjs; the hands master off and on over hands:send and hands:delete
+  'tests/live-session/v68810-s1-b-earned.ts',
+  // v6.8.8.10 s1 Gate B mounted: the pressing card's trust line and its Sending and Deleting rows, each stored at once with 0 presses; an earned count changes no pill
+  'tests/mounted-ui/v68810-s1-b-relax-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

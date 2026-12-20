@@ -118,11 +118,16 @@ proves({ ...C, id: 'v6889.s10.z5.a_model_without_the_thinking_marks_is_byte_for_
   /* The stand-in parser (tests/support/qwen-worker-tools-fixture.py) names its calls with Python's hash(), which differs between
      Python versions (run 50549466179 on the CI Mac); the worker passes such an id through unchanged. Every frame is compared byte
      for byte with that stand-in's own id set aside. */
+  // v6.8.8.10 s1 (A3) rewrite: a `<think>` block on such a model is now sent as its own `thought` frame (shown, never spoken); every other frame, and the
+  // visible text, are byte for byte as before. The thought frames are set aside here and proved in v68810-s1-a3-thought.ts.
   const same = (x: unknown) => JSON.stringify(x).replace(/"id":"call_\d+_\d+"/g, '"id":"call_<stand-in>"');
+  const noThought = (x: unknown) => JSON.parse(JSON.stringify(x), (_k, v) => (Array.isArray(v) ? v.filter(f => !(f && typeof f === 'object' && (f as { type?: string }).type === 'thought')) : v));
   const now = drive(BEFORE_CASES);
-  assert.equal(same(now), same(BEFORE), 'the stream call and every frame, byte for byte');
+  assert.equal(same(noThought(now)), same(BEFORE), 'the stream call and every frame but a thought frame, byte for byte');
+  const thoughts = (JSON.parse(JSON.stringify(now)) as Array<{ frames: Array<{ type: string; text?: string }> }>).flatMap(c => c.frames.filter(f => f.type === 'thought'));
+  assert.deepEqual(thoughts, [{ type: 'thought', text: 'secret' }], 'the one <think> block is a thought frame, nothing else is');
   // and with the runtime saying so itself (thought_marks None, as MlxRuntime sets it for such a tokenizer)
-  assert.equal(same(drive(BEFORE_CASES.map(c => ({ ...c, thoughtMarks: null })))), same(BEFORE));
+  assert.equal(same(noThought(drive(BEFORE_CASES.map(c => ({ ...c, thoughtMarks: null }))))), same(BEFORE));
   const r = spawnSync(python, ['-c', `import importlib.util, json
 spec=importlib.util.spec_from_file_location('w', ${JSON.stringify(WORKER)}); w=importlib.util.module_from_spec(spec); spec.loader.exec_module(w)
 class Tok:

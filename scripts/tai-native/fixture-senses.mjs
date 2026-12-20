@@ -29,7 +29,7 @@ import { capabilityFor } from './consent.mjs';
 import { operationsOf, NATIVE_OPERATIONS } from './native-operations.mjs';
 import { MEDIA_SCRIPT_LIMITS, MEDIA_LAUNCH_LIMITS, MEDIA_PLAYING_WAIT } from './media-limits.mjs';
 import { libraryCanonical, libraryMatch, libraryNear, LIBRARY_ANY_OF_MAX, nameFold } from './music-library.mjs';
-import { HANDS_READ_MAX_CHARS, HANDS_TYPE_STEP_MAX_CHARS, HANDS_PRESS_NAMES_MAX, HANDS_READ_CONTROLS_MAX, HANDS_PATH_SEPARATOR, handsNeverTouch, handsTypingRefusal, handsNotReadyLine, handsControlCategory, handsPlacesLine } from './hands-acts.mjs';
+import { HANDS_READ_MAX_CHARS, HANDS_TYPE_STEP_MAX_CHARS, HANDS_PRESS_NAMES_MAX, HANDS_READ_CONTROLS_MAX, HANDS_PATH_SEPARATOR, handsNeverTouch, handsTypingRefusal, handsNotReadyLine, handsControlCategory, handsPressConsent, handsPlacesLine } from './hands-acts.mjs';
 
 /**
  * v6.8.8.8 s4 (W2): a stand-in obeys the real gate. Its manifest's operations are the one list's (native-operations.mjs),
@@ -1120,7 +1120,9 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     const a = call.args ?? {}, l = typingLease;
     if (!l || l.act !== 'press' || a.leaseId !== l.leaseId || a.target !== l.target || l.steps >= 8 || l.expiresAt <= now() || typeof a.actionId !== 'string' || a.intentRef !== a.actionId || usedActions.has(a.actionId) || typeof a.control !== 'string' || !a.control.trim() || a.control.length > 200)
       return call.fail('refused', 'The lease or the action identity is stale, exhausted or already attempted, or no control was named. Nothing was pressed.', 'refused', { failure: 'AX_ACTION_REFUSED' });
-    const allowed = (name) => { const k = handsControlCategory(name); return k === 'pay' ? `In this build she does not press ${name}: paying and buying stay with you for now. Nothing was pressed.` : (k === 'send' || k === 'delete') && a.card !== true ? `${name} ${k === 'send' ? 'sends' : 'deletes'}, so in this build it needs its own card first. Nothing was pressed.` : null; };
+    // v6.8.8.10 s1 (Gate B, rule 22): decided by handsPressConsent with `relaxed` (his send and delete pills), as HandsExecutor.swift does.
+    const relaxed = Array.isArray(a.relaxed) ? a.relaxed.filter(x => typeof x === 'string') : [];
+    const allowed = (name) => { const k = handsControlCategory(name), need = handsPressConsent(k, 'ask', false, relaxed); return need === 'not-offered' ? `In this build she does not press ${name}: paying and buying stay with you for now. Nothing was pressed.` : need === 'card' && a.card !== true ? `${name} ${k === 'send' ? 'sends' : 'deletes'}, so it needs its own card first. Nothing was pressed.` : null; };
     const first = allowed(a.control); if (first) return call.fail('refused', first, 'refused', { failure: 'AX_ACTION_REFUSED' });
     if (behave.has('front-sensitive') && l.app === frontApp()) return call.fail('refused', `${l.app.name}'s window holds a password, payment or other sensitive field, so she will not press anything there.`, 'refused', { failure: 'SENSITIVE_FIELD', controls: 0 });
     const want = foldItems(a.control), buttons = hasWindow(l.app) ? buttonsOf(l.app) : [];   // s10Z (F1): no window, menus only
