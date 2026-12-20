@@ -19,6 +19,7 @@ export function createLocalTextAdapter(responder:TaiResponder):TaiVoiceAdapter {
       emit({type:'response.started',at:Date.now(),responseId:id,source:'qwen-local',model:responder.model,speechSource:'none'});
       bindSignalToTurn(signal,turnId);try{const answer=await responder.respond(text,{turnIndex:turn,origin:'typed',currentTurnId:turnId,replyTurnId:replyTurnIdOf(id),sessionId:c.sessionId,onDelivery:(_text,delivered)=>{deliveries.push(()=>delivered('text-shown'));},history:c.getConversation?.(),behaviorText:(c.getBehavior?.()??c.behavior)?.text,signal,
         onText:delta=>{if(!signal.aborted&&job===mine)emit({type:'response.generated',at:Date.now(),responseId:id,text:delta,cumulative:false});},
+        onThought:delta=>{if(!signal.aborted&&job===mine&&delta)emit({type:'response.thought',at:Date.now(),responseId:id,text:delta});},   // v6.8.8.10 s1 (A3)
         onReceipt:receipt=>{if(!signal.aborted&&job===mine)emit({type:'response.local-receipt',at:Date.now(),responseId:id,receipt});},
         onEvidence:(receipts,recommendation)=>{if(!signal.aborted&&job===mine)emit({type:'response.evidence',at:Date.now(),responseId:id,receipts,recommendation});},
       });if(signal.aborted||job!==mine)return;if(!responder.streaming)emit({type:'response.generated',at:Date.now(),responseId:id,text:answer,cumulative:true});emit({type:'response.completed',at:Date.now(),responseId:id,audible:false});for(const delivered of deliveries)delivered();}

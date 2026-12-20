@@ -12,6 +12,7 @@ import {
   readPreviewWidth, savePreviewWidth, PREVIEW_MIN_W, type PreviewTarget,
 } from '../utils/preview';
 import { MessageContent } from './MessageContent';
+import { SURFACE_LAYOUT_EVENT } from '../surface/useSurfaceVoid';
 import { loadProjectSource, loadStructuredSource, type StructuredSource } from '../utils/documentSources';
 
 function CodeLines({ text, diff = false }: { text: string; diff?: boolean }) {
@@ -154,7 +155,11 @@ export function PreviewPane() {
     if (!shell) return;
     shell.style.setProperty('--preview-w', `${width}px`);
     shell.setAttribute('data-preview', target ? 'on' : 'off');
-    return () => { shell.setAttribute('data-preview', 'off'); };
+    /* v6.8.8.10 s1 (0.5). Cause (Ty 12-20): the pane resizes the shell by CSS alone, so the void lattice kept its old measure and stayed behind the composer after the pane closed. Tell it now and once the layout has settled. */
+    const relayout = () => window.dispatchEvent(new Event(SURFACE_LAYOUT_EVENT));
+    relayout();
+    const frame = requestAnimationFrame(relayout);
+    return () => { cancelAnimationFrame(frame); shell.setAttribute('data-preview', 'off'); relayout(); requestAnimationFrame(relayout); };
   }, [width, target]);
 
   const onGripDown = useCallback((e: React.PointerEvent) => {
@@ -171,6 +176,7 @@ export function PreviewPane() {
   const onGripUp = useCallback(() => {
     if (!startRef.current) return;
     startRef.current = null; setDragging(false); savePreviewWidth(width);
+    window.dispatchEvent(new Event(SURFACE_LAYOUT_EVENT)); requestAnimationFrame(() => window.dispatchEvent(new Event(SURFACE_LAYOUT_EVENT)));   // v6.8.8.10 s1 (0.5): the drag is done, so the lattice measures again
   }, [width]);
 
   if (!target) return null;

@@ -460,6 +460,9 @@ export interface ClaudeOptions {
    * auto-execute path here to accidentally rely on.
    */
   onClientTool?: (name: string, args: Record<string, unknown>) => Promise<string>;
+  /** v6.8.8.10 s1 (A3): the model's thinking as it streams (thinking_delta), for a surface that shows it apart from the
+   *  answer (TIA's transcript, folded). Never mixed into onChunk. */
+  onThinking?: (delta: string) => void;
   onToolEvent?: (event: ChatToolEvent) => void;
   /** Hard ceiling on tool round trips in one turn. Bounded by construction. */
   maxToolRounds?: number;
@@ -1090,6 +1093,7 @@ export async function sendClaudeMessage(
             // has to be echoed back on the next tool round (see closeBlock).
             if (evt.delta?.type === 'thinking_delta' && evt.delta.thinking && acc.cur) {
               acc.cur.thinking += evt.delta.thinking;
+              try { opts.onThinking?.(evt.delta.thinking); } catch { /* a viewer never breaks the stream */ }   // A3
             }
             if (evt.delta?.type === 'signature_delta' && evt.delta.signature && acc.cur) {
               acc.cur.signature += evt.delta.signature;

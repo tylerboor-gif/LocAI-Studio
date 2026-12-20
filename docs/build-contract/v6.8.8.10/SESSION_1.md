@@ -102,3 +102,15 @@
    - **Check-up › Skills**: confirm per-brain **Export** button sits directly on Skills with the brain clearly named.
    - **Abilities › This Mac › Pressing in your apps**: confirm the earned-streak readout and immediately toggleable `Ask first` / `On her own` controls for Send and Delete (and that toggling the Hands master off/on remembers them).
    - Brief Grok Realtime check (2 turns, a few cents): confirm user transcripts save complete sentences instead of 3-word truncations.
+
+---
+
+## Addendum (Ty, 12-20, during session 1)
+
+5. **Execution & parallelism rules (no sitting idle):**
+   - **Pipeline code and tests in parallel:** As soon as Gate 0 code is written, spawn Sonnet sub-agents in parallel to write and run Gate 0's tests (`tests/live-session/`, `tests/mounted-ui/`, `scripts/**/*.test.mjs`) while you **immediately start coding Gate A**—never sit idle waiting for a test sub-agent unless a file wall overlaps. Do the same between Gate A and Gate B.
+   - **Independent file walls for parallel lanes:** Inside Gate 0, UI papercuts (`InsightsSkills.tsx`, `PreviewPane.tsx`) and Grok Realtime (`xaiRealtimeAdapter.ts`) share no files with local-model/router fixes and can run concurrently on parallel sub-agents as long as you read every diff before committing.
+   - **One CI run for the whole session:** Push Gate 0 and Gate A with `[skip ci]` once their code + Sonnet tests pass locally. Only the final code push after Gate B (holding Gate 0 + A + B code and tests) omits `[skip ci]` to trigger **one single CI run**. Paperwork commits carry `[skip ci]`.
+   - **Context guard:** At 65% context, stop cleanly at the current gate and write "Continue here" in `GATE_S1.md`.
+   - **Swift notice:** Gate B modifies `scripts/tai-native/Senses/HandsRules.swift` (Rule 22 parity with `hands-acts.mjs`). Announce this at the top of `RESUME.md` because macOS may re-prompt for Accessibility.
+   - **Zero voice-path drift & zero downloads:** Do NOT touch echo cancellation, barge-in thresholds, or turn-ending tunables. Keep `mlx-vlm 0.7.8` and existing local weights untouched.

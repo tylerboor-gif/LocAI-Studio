@@ -53,7 +53,8 @@ const clockOf = (d: Date) => d.toLocaleTimeString(undefined, { hour: 'numeric', 
 
 export type ReminderDraft =
   | { kind: 'draft'; title: string; due: Date | null; allDay: boolean; listName: string | null; /** a length of time from now, as worked out */ workedOut?: string; /** s6 (E1) */ refused?: FieldRefusal[] }
-  | { kind: 'unclear'; missing: string[]; sentence: string; /** s10Z (F5a): what it did read (readOf: its title, day, time) */ read: string[]; /** s6 (E1) */ refused?: FieldRefusal[] };
+  | { kind: 'unclear'; missing: string[]; sentence: string; /** s10Z (F5a): what it did read (readOf: its title, day, time) */ read: string[]; /** s6 (E1) */ refused?: FieldRefusal[];
+      /** v6.8.8.10 s1 (0.1): whether a day, a time or a length from now was read from his words; absent: yes */ when?: boolean };
 
 /** The exact reminder Ty asked for, or what is missing. Never writes; never guesses AM/PM or the title. A day with no time
  *  is an all-day reminder; a time with no day is today (said back on the card), or asked about once it has passed. Pure. */
@@ -70,7 +71,7 @@ export function draftReminder(text: string, now = new Date(), fields?: DraftFiel
   if (times?.start === 'ambiguous') missing.push('whether the time is AM or PM');
   // v6.8.8.8 s8 (X2): what she did read is said with what she needs.
   const read = readOf(title, span?.said ?? day?.said, times && times.start !== 'ambiguous' ? times.said : null);
-  if (missing.length) return { kind: 'unclear', missing, read, sentence: unclearLine('I didn’t make a reminder yet', read, missing, '“Remind me to call the venue tomorrow at 3 PM.”'), ...extra };
+  if (missing.length) return { kind: 'unclear', missing, read, sentence: unclearLine('I didn’t make a reminder yet', read, missing, '“Remind me to call the venue tomorrow at 3 PM.”'), when: !!(span || day || times), ...extra };
   if (span) {
     const due = new Date(Math.round((now.getTime() + span.minutes * 60_000) / 60_000) * 60_000);   // to the nearest minute (Reminders keeps minutes)
     return { kind: 'draft', title: title!, due, allDay: false, listName, workedOut: `${span.said.replace(/^in\s+/, 'in ')}, from ${clockOf(now)}: ${clockOf(due)}`, ...extra };

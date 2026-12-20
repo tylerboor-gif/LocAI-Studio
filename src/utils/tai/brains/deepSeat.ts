@@ -60,7 +60,7 @@ import { TURN_TOOLS, TURN_TOOLS_RULE, CALCULATE_TOOL, errandAnswerTool, wordedTo
  *  gives the whole list. */
 const defaultTools = (c?: TaiResponderContext): TurnToolList => { const ea = errandAnswerTool(c?.errandQuestion); return [...TURN_TOOLS, CALCULATE_TOOL, ...(ea ? [ea] : [])]; };
 type TurnToolList = ReadonlyArray<typeof TURN_TOOLS[number]>;
-import { runDeepTool, firstKnownCall, type DeepToolCall, type DeepToolDeps } from '../turn/deepTools';
+import { runDeepTool, firstKnownCall, NO_WORDS_LINE, type DeepToolCall, type DeepToolDeps } from '../turn/deepTools';
 import { startedOnTurn } from '../capabilities/actionTruth';   // v6.8.8.9 s8 (0.1)
 import type { PrimeNextInput } from '../qwenResponder';   // v6.8.8.9 s2 (A3)
 import { DEFAULT_LOCAL_MODEL, DEEP_BRAIN_KEY, LOCAL_MODEL_PROFILES, localModelKeyNow, localKeyOfStored, rememberLocalModel, seatedLocalModel } from '../localModels';   // v6.8.8.9 s2 (E3); s4 (G2)
@@ -248,7 +248,7 @@ export const ACT_ROUND_LINE = 'You answered without calling a tool, so nothing w
 /* v6.8.8.9 s8 (0.3). Cause (Ty's 12-18 replay under Gemma, "As she is", c1: the row's reply was empty): session 2's C2 gave
    LocAI's line after a tool that ran and said nothing; the local seat answering with no call and no words left the turn
    silent. Now LocAI says so in its own line, marked as LocAI's. */
-export const NO_WORDS_LINE = "I don't have an answer for that. Say it another way and I'll try again.";
+export { NO_WORDS_LINE } from '../turn/deepTools';   // v6.8.8.10 s1 (0.3): defined beside the tool runner, which says it too
 export const NOT_ACTED_LINE = "I didn't do that. Nothing was typed or pressed on this turn.";
 export const isHandOff = (reply: string): boolean => reply.trim().replace(/^[\s"'`“”‘’*_]+|[\s"'`“”‘’*_.!?,;:…]+$/gu, '') === CLOUD_PRO_HANDOFF_TOKEN;
 /** D2: the stage's line while the private cloud takes a turn Cloud Pro handed over. */
@@ -388,7 +388,7 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
     if (firstKnownCall(calls)) { context.onRoute?.({ answeredBy: 'qwen', actExpected: 'in_app', rounds: 0 }); return runWhatItCalled(seat, text, '', calls, asWords(context), onText, signal, keepTools); }
     if (startedOnTurn(context.currentTurnId)) { if (out) onText?.(out); return out; }   // something ran on the turn by another path: her words stand
     const asked: DeepToolCall[] = [];
-    await seat.respond(text, { ...context, ...toolsOffer(context, brain, asked), onText: () => {}, onRoute: undefined, cloudAuto: undefined, hold: undefined, afterTool: true, tried: ACT_ROUND_LINE })
+    await seat.respond(text, { ...context, ...toolsOffer(context, brain, asked), onText: () => {}, onThought: undefined, onRoute: undefined, cloudAuto: undefined, hold: undefined, afterTool: true, tried: ACT_ROUND_LINE })
       .catch(e => { if (signal.aborted || (e as Error)?.name === 'AbortError') throw e; return ''; });
     if (signal.aborted) throw abortError();
     if (firstKnownCall(asked)) { context.onRoute?.({ answeredBy: 'qwen', actExpected: 'in_app', actRan: true, rounds: 1 }); return runWhatItCalled(seat, text, '', asked, asWords(context), onText, signal, keepTools); }

@@ -12,7 +12,7 @@
 // text. Nothing read is kept: the window's text is handed to the deep brain for this turn only.
 import { nativeInvoke, nativeConsentGrant, NativeCallError } from '../nativeClient';
 import { taiPrefGet, taiPrefSet, subscribeTaiPrefs } from '../prefsStore';
-import { activityAppend, type ActivityEntryInput } from '../activity/client';
+import { activityAppend, type ActivityEntry, type ActivityEntryInput } from '../activity/client';
 import { publishExecution, settleExecution } from './events';
 import { requestToolApproval } from '../../toolApproval';
 import { PERSONA_RECORD } from '../personaRecord';
@@ -27,7 +27,8 @@ export type TypingChoice = 'ask' | 'free';
 export interface NeverTouchApp { bundleId: string; name: string; paused?: boolean }
 /** s9A (B7): a starting app he paused or took off the list (a seed taken off is hidden until he puts the four back). */
 type SeedState = 'paused' | 'off';
-interface Prefs { typing: TypingChoice; /** s10 (H4) */ pressing: TypingChoice; neverTouch: NeverTouchApp[]; seeds: Record<string, SeedState> }
+interface Prefs { typing: TypingChoice; /** s10 (H4) */ pressing: TypingChoice; neverTouch: NeverTouchApp[]; seeds: Record<string, SeedState>;
+  /** v6.8.8.10 s1 (Gate B): his pill for a press that sends, and one that deletes: 'ask' (its own card; the default) or 'free' */ send?: TypingChoice; delete?: TypingChoice }
 
 let revision = 0;
 const listeners = new Set<() => void>();
@@ -46,8 +47,8 @@ function load(): Prefs {
       .slice(0, 100).map(a => ({ bundleId: a.bundleId, name: a.name.slice(0, 80), ...(a.paused === true ? { paused: true } : {}) }));
     const seeds: Record<string, SeedState> = {};
     for (const [id, st] of Object.entries(v?.seeds && typeof v.seeds === 'object' ? v.seeds : {})) if (SEED_IDS.has(id) && (st === 'paused' || st === 'off')) seeds[id] = st;
-    return { typing, pressing, neverTouch, seeds };
-  } catch { return { typing: HANDS_TYPING_DEFAULT, pressing: HANDS_PRESSING_DEFAULT, neverTouch: [], seeds: {} }; }
+    return { typing, pressing, neverTouch, seeds, send: v?.send === 'free' ? 'free' : 'ask', delete: v?.delete === 'free' ? 'free' : 'ask' };
+  } catch { return { typing: HANDS_TYPING_DEFAULT, pressing: HANDS_PRESSING_DEFAULT, neverTouch: [], seeds: {}, send: 'ask', delete: 'ask' }; }
 }
 const save = (p: Prefs) => { try { taiPrefSet(KEY, JSON.stringify({ version: 1, ...p })); } catch { /* the earlier choice stands */ } changed(); };
 /** His pill for typing: 'ask' (Ask first) until he sets 'free' (On her own). */
@@ -57,6 +58,28 @@ export const setTypingChoice = (c: TypingChoice): void => save({ ...load(), typi
  *  whatever it says, and pay or buy is not offered, in this build. */
 export const pressingChoice = (): TypingChoice => load().pressing;
 export const setPressingChoice = (c: TypingChoice): void => save({ ...load(), pressing: c === 'free' ? 'free' : 'ask' });
+/* v6.8.8.10 s1 (Gate B, Ty 12-19/12-20: earned autonomy, his to change at once whatever the count). A press that sends and one
+   that deletes each have his own pill: "Ask first" (its own card every time; the default) or "On her own". Paying or buying,
+   a never-touch app and a window with a password or payment field stay refused whatever these say. */
+export type RelaxKind = 'send' | 'delete';
+/** Gate B: his pill for a press of this kind. */
+export const relaxChoice = (kind: RelaxKind): TypingChoice => (load()[kind] === 'free' ? 'free' : 'ask');
+export const setRelaxChoice = (kind: RelaxKind, c: TypingChoice): void => save({ ...load(), [kind]: c === 'free' ? 'free' : 'ask' });
+/** Gate B: the kinds he set to "On her own" (hands-acts.mjs handsPressConsent's `relaxed`, and LocAI Senses' press argument). */
+export const relaxedKinds = (): RelaxKind[] => (['send', 'delete'] as const).filter(k => relaxChoice(k) === 'free');
+/** Gate B: what the Activity Ledger says of her presses: done ones nothing undid or failed (`clean`), ones undone or failed
+ *  (`undone`), uncertain ones, and the run of clean presses since the last one that was not (`streak`). `earned`: a streak of
+ *  EARNED_STREAK or more with nothing undone. A count only: it never changes a pill (Ty: his pills change at once). Pure. */
+export const EARNED_STREAK = 10;
+export interface PressTrust { clean: number; undone: number; uncertain: number; streak: number; earned: boolean }
+export function pressTrust(entries: ReadonlyArray<Pick<ActivityEntry, 'capabilityId' | 'status' | 'createdAt' | 'outcome' | 'events' | 'evidence'>>): PressTrust {
+  const presses = entries.filter(e => e.capabilityId === 'hands.app.press' && (e.status === 'ran' || e.status === 'uncertain')).sort((a, b) => b.createdAt - a.createdAt);
+  const undoneOf = (e: (typeof presses)[number]) => (e.events ?? []).some(x => x.kind === 'undo') || e.outcome === 'failed' || e.outcome === 'unverified';
+  const cleanOf = (e: (typeof presses)[number]) => e.status === 'ran' && (e.evidence as { outcome?: unknown } | null)?.outcome === 'done' && !undoneOf(e);
+  let streak = 0; for (const e of presses) { if (!cleanOf(e)) break; streak++; }
+  const clean = presses.filter(cleanOf).length, undone = presses.filter(undoneOf).length, uncertain = presses.filter(e => e.status === 'uncertain').length;
+  return { clean, undone, uncertain, streak, earned: streak >= EARNED_STREAK && undone === 0 };
+}
 /** H2.4, s9A B7 [Ty, 12-13: "the never-touch list is his"]: the four starting apps still on his list (each on or paused). */
 export const neverTouchSeeds = (): NeverTouchApp[] => { const st = load().seeds; return HANDS_NEVER_TOUCH_SEEDS.filter(s => st[s.bundleId] !== 'off').map(s => ({ bundleId: s.bundleId, name: s.name, ...(st[s.bundleId] === 'paused' ? { paused: true } : {}) })); };
 /** How many of the four starting apps he took off the list (the card offers to put them back). */
@@ -329,12 +352,12 @@ export const pressKindWord = (category: string | null): string | null => (catego
  *  `afterOpen`: she opened the app earlier in this chain (no pre-card target: it may still be coming up); `approved`: his yes
  *  on the bundled card of the turn's steps (a send or a delete still has its own card); `thenType`: typing follows, so LocAI
  *  Senses waits (bounded) for a text area after the press. Never throws but for Stop. */
-export async function pressInApp(app: string | null, control: string, ctx: Ctx & { afterOpen?: boolean; approved?: boolean; thenType?: boolean } = {}, deps: { invoke?: typeof nativeInvoke; grant?: typeof nativeConsentGrant; review?: typeof requestToolApproval; choice?: () => TypingChoice } = {}): Promise<{ line: string; outcome: PressOutcome; front?: PressFront }> {
+export async function pressInApp(app: string | null, control: string, ctx: Ctx & { afterOpen?: boolean; approved?: boolean; thenType?: boolean } = {}, deps: { invoke?: typeof nativeInvoke; grant?: typeof nativeConsentGrant; review?: typeof requestToolApproval; choice?: () => TypingChoice; /** Gate B */ relaxed?: () => RelaxKind[] } = {}): Promise<{ line: string; outcome: PressOutcome; front?: PressFront }> {
   const invoke = deps.invoke ?? nativeInvoke, grant = deps.grant ?? nativeConsentGrant;
   const name = control.replace(/\s+/g, ' ').trim().slice(0, 200);
   let where = app ?? 'the app in front';
   if (!name) return { line: 'Which button or menu item? Nothing was pressed.', outcome: 'refused' };
-  const category = handsControlCategory(name), consent = handsPressConsent(category, (deps.choice ?? pressingChoice)());
+  const relaxed = (deps.relaxed ?? relaxedKinds)(), category = handsControlCategory(name), consent = handsPressConsent(category, (deps.choice ?? pressingChoice)(), false, relaxed);   // Gate B
   if (consent === 'not-offered') {
     void record({ act: 'press', ...(category === 'send' || category === 'delete' ? { effect: category } : {}), app: where, control: name, status: 'refused', reason: 'Not offered in this build (pay or buy).', evidence: { category, outcome: 'not-offered' }, ctx });
     return { line: `In this build I don't press ${name}: paying and buying stay with you for now.`, outcome: 'not-offered' };
@@ -355,7 +378,8 @@ export async function pressInApp(app: string | null, control: string, ctx: Ctx &
       return { line, outcome: 'refused' };
     }
   }
-  let approval: ActivityEntryInput['approval'] = { policy: 'On her own', by: 'owner (standing pill)', at: Date.now(), what: `${name} in ${where}` };
+  // Gate B: a send or a delete pressed on her own says which of his pills let it.
+  let approval: ActivityEntryInput['approval'] = { policy: consent === 'free' && (category === 'send' || category === 'delete') ? `On her own (${category === 'send' ? 'sending' : 'deleting'})` : 'On her own', by: 'owner (standing pill)', at: Date.now(), what: `${name} in ${where}` };
   const card = consent === 'card';
   if (card || (consent === 'ask' && !ctx.approved)) {
     const s = AbortSignal.any([...(ctx.signal ? [ctx.signal] : []), AbortSignal.timeout(REVIEW_MS)]), args = { app: where, window: windowTitle, control: name, category: category ?? '' };
@@ -378,7 +402,7 @@ export async function pressInApp(app: string | null, control: string, ctx: Ctx &
     lease = (await invoke<{ leaseId: string; target: string; app?: string; bundleId?: string }>('senses', 'handsExecutor', 'acquire', { ...acquireArgs, own: ownPage(), ...neverTouchArgs(), ...(ctx.afterOpen ? { afterOpen: true } : {}) }, { consentRef: g.consentRef, signal: ctx.signal, deadlineMs: 25000 })).result;
     shown = lease.app ?? where;
     publishExecution({ taskId, caption: `Pressing ${name} in ${shown}`, title: shown });
-    const actionId = `${taskId}:0`, args = { ...base, target: lease.target, leaseId: lease.leaseId, actionId, intentRef: actionId, control: name, ...(card ? { card: true } : {}), ...(ctx.thenType ? { then: 'type' } : {}) };
+    const actionId = `${taskId}:0`, args = { ...base, target: lease.target, leaseId: lease.leaseId, actionId, intentRef: actionId, control: name, ...(card ? { card: true } : {}), ...(relaxed.length ? { relaxed } : {}), ...(ctx.thenType ? { then: 'type' } : {}) };   // Gate B: LocAI Senses checks a send or a delete by the same rule
     const sg = await grant('hands-app-press', { purpose: 'app-press', bind: { operation: 'press', ...args } });
     const r = (await invoke<{ pressed?: boolean; control?: string; axCode?: number; front?: Partial<PressFront> }>('senses', 'handsExecutor', 'press', args, { consentRef: sg.consentRef, signal: ctx.signal, deadlineMs: 15000 })).result;
     axCode = Number.isFinite(r?.axCode) ? r!.axCode! : null;

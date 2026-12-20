@@ -6,7 +6,7 @@
 // Apple for a short answer (path `light`) waits until 3.0 s instead, so a light turn answered in time gets none; if it
 // is handed up (path `slow`) after 1.2 s, the line comes at once. Nothing is said once the answer's first sound was
 // requested, after Stop, an interruption or a newer turn, or when the line's audio is not ready (never a synthesis on the
-// turn). Never the same line twice running, across turns.
+// turn). Never the same line twice running, across turns; since v6.8.8.10 s1 (A1), never one of the last four.
 //
 // This module holds the table, the choice of line and the timing, with an injectable clock; the voice path plays it.
 import { subscribeTurnFloor, turnFloor, type TurnDoing, type TurnFloorState } from './turnFloor';
@@ -14,42 +14,55 @@ import { subscribeTurnFloor, turnFloor, type TurnDoing, type TurnFloorState } fr
 export const ACK_LINES: Readonly<Record<TurnDoing, readonly string[]>> = {
   // v6.8.8 Gate T (item 6, Ty's ask): four more ways to say it. Rotation and voicing ahead are unchanged; every line is
   // voiced again when her voice changes (ackVoice.ts).
-  thinking: ['Thinking about that.', 'Let me think.', 'One moment.', 'Give me a second.', 'Hmm, let me think.', 'Okay, one sec.', 'Let me work that out.'],
-  looking: ['Looking at it.', 'Let me take a look.'],
-  calendar: ['Checking your calendar.', 'Let me check your calendar.'],
-  'looking-up': ['Let me look that up.', 'Looking that up.'],
-  'private-cloud': ["Asking Apple's private cloud.", "Let me ask Apple's private cloud."],
+  /* v6.8.8.10 s1 (A1, Ty 12-19: "an Alexa device"): the same few lines came back turn after turn. Each row has more of the
+     short, casual ways he talks, every one still true of what the turn is doing (house rule 4: none says she has done or
+     found anything), and the choice never repeats any of the last ACK_RECENT lines said (across rows and turns). */
+  thinking: ['Thinking about that.', 'Let me think.', 'One moment.', 'Give me a second.', 'Hmm, let me think.', 'Okay, one sec.', 'Let me work that out.',
+    'Just a sec.', 'Hang on.', 'Let me see.', 'Okay, let me think.', 'Mm, one second.', 'Sure, one sec.', 'Right, give me a moment.'],
+  looking: ['Looking at it.', 'Let me take a look.', 'Taking a look.', 'Let me see.', 'One sec, looking.'],
+  calendar: ['Checking your calendar.', 'Let me check your calendar.', 'Pulling up your calendar.', 'One sec, checking your calendar.'],
+  'looking-up': ['Let me look that up.', 'Looking that up.', 'Let me check on that.', 'One sec, looking it up.', 'Checking on that.'],
+  'private-cloud': ["Asking Apple's private cloud.", "Let me ask Apple's private cloud.", "One sec, asking Apple's private cloud."],
 };
-/** Every line, for preparing the voice once. */
-export const ALL_ACK_LINES: readonly string[] = Object.values(ACK_LINES).flat();
+/** Every line, for preparing the voice once (a line in two rows is prepared once). */
+export const ALL_ACK_LINES: readonly string[] = [...new Set(Object.values(ACK_LINES).flat())];
 /** After the turn ends: the acknowledgment's deadline, and the later one for a light turn. */
 export const ACK_DEADLINE_MS = 1200;
 export const ACK_LIGHT_DEADLINE_MS = 3000;
+/** A1: how many of the lines said last are never said again next (across rows and turns). */
+export const ACK_RECENT = 4;
 
 export interface AckChoice { doing: TurnDoing; line: number; text: string }
 let lastSpoken: string | null = null;
-const rotation: Partial<Record<TurnDoing, number>> = {};
-/** The line for what the turn is doing: the next in that row, never the line said last (across turns). Pure apart from
- *  the rotation; `last` defaults to the last line actually said. */
+/** A1: the lines asked for last, newest last (at most ACK_RECENT). */
+let recent: string[] = [];
+/** A1: what each recent turn's line said it was doing (the look-up bridge reads it, lookupBridge.ts). */
+const firedFor = new Map<string, TurnDoing>();
+let pick: (n: number) => number = n => Math.floor(Math.random() * n);
+/** A1: tests fix the pick (index of n). */
+export function setAckPickForTests(f: ((n: number) => number) | null): void { pick = f ?? (n => Math.floor(Math.random() * n)); }
+const noteRecent = (text: string) => { recent = [...recent.filter(x => x !== text), text].slice(-ACK_RECENT); };
+/** The line for what the turn is doing: one of the row's lines whose audio is held, never one of the last ACK_RECENT said
+ *  (A1), chosen at random among those; when every ready line is recent, the least recent one that is not the line said
+ *  last. `last` defaults to the last line actually said. */
 export function chooseAckLine(doing: TurnDoing, last?: string | null): AckChoice;
 export function chooseAckLine(doing: TurnDoing, last: string | null, ready: (text: string) => boolean): AckChoice | null;
 export function chooseAckLine(doing: TurnDoing, last: string | null = lastSpoken, ready?: (text: string) => boolean): AckChoice | null {
   const row = ACK_LINES[doing] ? doing : 'thinking', lines = ACK_LINES[row];
-  const start = (rotation[row] ?? 0) % lines.length;
-  // Checkpoint A (C7): the next line of the row whose audio is held, never the line said last. Before, one line that was
-  // not ready yet meant no acknowledgment at all, although the row's other lines were ready.
-  for (let k = 0; k < lines.length; k++) {
-    const i = (start + k) % lines.length;
-    if (lines[i] === last && lines.length > 1) continue;
-    if (ready && !ready(lines[i])) continue;
-    rotation[row] = i + 1;
-    return { doing: row, line: i, text: lines[i] };
-  }
-  if (!ready) { rotation[row] = start + 1; return { doing: row, line: start, text: lines[start] }; }
+  const usable = lines.map((text, i) => ({ text, i })).filter(x => (!ready || ready(x.text)) && !(x.text === last && lines.length > 1));
+  const fresh = usable.filter(x => !recent.includes(x.text));
+  // Checkpoint A (C7): a line of the row whose audio is held; one line not ready never means no acknowledgment.
+  const at = fresh.length ? fresh[Math.min(fresh.length - 1, Math.max(0, pick(fresh.length)))]!
+    : usable.sort((a, b) => recent.indexOf(a.text) - recent.indexOf(b.text))[0];
+  if (at) { noteRecent(at.text); return { doing: row, line: at.i, text: at.text }; }
+  if (!ready) { noteRecent(lines[0]!); return { doing: row, line: 0, text: lines[0]! }; }
   // No line of this row is ready: "One moment." is true of any turn (it claims nothing about what he is doing).
   const any = ACK_LINES.thinking.indexOf(GENERIC_ACK_LINE);
-  return any >= 0 && GENERIC_ACK_LINE !== last && ready(GENERIC_ACK_LINE) ? { doing: 'thinking', line: any, text: GENERIC_ACK_LINE } : null;
+  if (any >= 0 && GENERIC_ACK_LINE !== last && ready(GENERIC_ACK_LINE)) { noteRecent(GENERIC_ACK_LINE); return { doing: 'thinking', line: any, text: GENERIC_ACK_LINE }; }
+  return null;
 }
+/** A1: what this turn's acknowledgment said it was doing, when one was asked for on it (else null). */
+export const ackFiredFor = (turnId: string | undefined | null): TurnDoing | null => (turnId ? firedFor.get(turnId) ?? null : null);
 /** The line that is true whatever the turn is doing. */
 export const GENERIC_ACK_LINE = 'One moment.';
 /** The line was really said (its first sound played). */
@@ -84,6 +97,7 @@ export function scheduleAcknowledgment(o: { turnId: string; endedAt: number; rea
     const choice = chooseAckLine(floor(o.turnId)?.doing ?? 'thinking', lastSpoken, o.ready);
     if (!choice) { settle('not-ready'); return; }   // never a synthesis on the turn: no line at all
     lastSpoken = choice.text;   // asked for: the next turn's line is a different one even if this one's sound is never reported
+    firedFor.set(o.turnId, choice.doing); while (firedFor.size > 16) firedFor.delete(firedFor.keys().next().value!);   // A1
     settle('fired');
     try { o.speak(choice); } catch { /* the acknowledgment never breaks a turn */ }
   };
@@ -103,4 +117,4 @@ export function scheduleAcknowledgment(o: { turnId: string; endedAt: number; rea
     get state() { return state; },
   };
 }
-export function resetAcknowledgmentForTests(): void { lastSpoken = null; for (const k of Object.keys(rotation)) delete rotation[k as TurnDoing]; }
+export function resetAcknowledgmentForTests(): void { lastSpoken = null; recent = []; firedFor.clear(); pick = n => Math.floor(Math.random() * n); }

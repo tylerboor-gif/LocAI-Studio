@@ -83,14 +83,14 @@ try {
     assert.deepEqual(receipts.at(-1)!.sampling, { temperature: 0.4, topP: 0.9, maxTokens: 128, configHash: configId('qwen', card) }, 'the receipt holds the worker\'s echo and the settings identity');
     card = { ...DEFAULT_VALUES.qwen };   // Restore defaults applies at the next turn
     await q3.respond('Again', { turnIndex: 2, onReceipt: r => receipts.push(r) });
-    const { topK: noTopK, ...asEchoed } = DEFAULT_VALUES.qwen;   // v6.8.8.9 s6 (0b.2): a null top-k is not sent, so the worker's echo has none
-    assert.equal(noTopK, null); assert.ok(!('topK' in sent.at(-1)!), 'no top-k on the wire when none is set');
+    const { topK: noTopK, ...asEchoed } = DEFAULT_VALUES.qwen;   // v6.8.8.10 s1 (0.3): a null top-k is sent as null and the worker's echo has none
+    assert.equal(noTopK, null); assert.equal(sent.at(-1)!.topK, null, 'an explicit top-k null on the wire when none is set (v6.8.8.10 s1 0.3, rule 19)');
     assert.deepEqual(receipts.at(-1)!.sampling, { ...asEchoed, configHash: configId('qwen', DEFAULT_VALUES.qwen) });
     // Profanity differential, Qwen side: the same harmless prompt is an ordinary turn (the worker has no moderation layer;
     // what Qwen says comes from the model and TAI's persona). The fixture runtime's reply is not Qwen's quality.
     const said = await q3.respond('Ugh, this damn printer jammed again. Give me a quick fix.', { turnIndex: 3 });
     assert.equal(classifyTaiReply({ text: said }).kind, 'answered');
-    assert.deepEqual(Object.keys(sent.at(-1)!).sort(), ['maxTokens', 'messages', 'requestId', 'temperature', 'topP'], 'no moderation or tool field exists on the wire');
+    assert.deepEqual(Object.keys(sent.at(-1)!).sort(), ['maxTokens', 'messages', 'requestId', 'temperature', 'topK', 'topP'], 'no moderation or tool field exists on the wire (topK: null since v6.8.8.10 s1, rule 19)');
   });
 } finally { local.shutdown(); await Q.close(); rmSync(dir, { recursive: true, force: true }); }
 

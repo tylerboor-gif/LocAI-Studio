@@ -14,7 +14,7 @@ import { loadCloudPrefs, saveCloudPrefs, subscribeCloudPrefs, cloudPrefsRevision
 import { setZeroEgress, loadPaidSight, setPaidMaySee, subscribePaidSight, paidSightRevision } from '../brains/paidSight';
 import { PAID_SEEABLE } from '../sourcePolicy';
 import { paidChoice, selectPaidCard, subscribePaidChoice, paidChoiceRevision } from '../brains/paidChoice';
-import { typingChoice, setTypingChoice, pressingChoice, setPressingChoice, subscribeAppHands, appHandsRevision } from '../hands/appHands';
+import { typingChoice, setTypingChoice, pressingChoice, setPressingChoice, relaxChoice, setRelaxChoice, subscribeAppHands, appHandsRevision } from '../hands/appHands';
 import { heyTiaOn, setHeyTia, subscribeHeyTia, heyTiaRevision } from '../ambient/heyTia';
 import { deskSeeAllowed, setDeskSeeAllowed, subscribeDeskSee } from '../senses/deskSense';
 import { nativeConsent, nativeConsentArm, nativeConsentDisarm } from '../nativeClient';
@@ -56,7 +56,10 @@ export const CONTROL_MASTERS: readonly ControlMaster[] = Object.freeze([
       { id: 'pref:letTaiDecide', label: 'Read on her own', byDefault: true, on: letTaiDecide, set: setLetTaiDecide }] },
   { id: 'hands', title: 'Her hands in your apps', says: 'Typing and pressing in apps on this Mac, through Accessibility only. Your own typing or mouse stops her at once.', changes: 'This Mac. Never-touch list: kept.',
     switches: [{ id: 'hands:typing', label: 'Type in an app', byDefault: false, on: () => typingChoice() === 'free', set: on => setTypingChoice(on ? 'free' : 'ask') },
-      { id: 'hands:pressing', label: 'Press a control', byDefault: false, on: () => pressingChoice() === 'free', set: on => setPressingChoice(on ? 'free' : 'ask') }, cap('mac.app.open', 'Open apps')] },
+      { id: 'hands:pressing', label: 'Press a control', byDefault: false, on: () => pressingChoice() === 'free', set: on => setPressingChoice(on ? 'free' : 'ask') },
+      /* v6.8.8.10 s1 (Gate B): his pills for a press that sends and one that deletes; the master off holds them on "Ask first" and back on restores them. */
+      { id: 'hands:send', label: 'Send on her own', byDefault: false, on: () => relaxChoice('send') === 'free', set: on => setRelaxChoice('send', on ? 'free' : 'ask') },
+      { id: 'hands:delete', label: 'Delete on her own', byDefault: false, on: () => relaxChoice('delete') === 'free', set: on => setRelaxChoice('delete', on ? 'free' : 'ask') }, cap('mac.app.open', 'Open apps')] },
   { id: 'microphone', title: 'Microphone always on', says: 'She listens while LocAI is open and wakes on “Hey TIA”, so you never start a mic session. Audio is not stored.', changes: 'Voice.',
     // its one switch is what turning the master on means (nothing remembered: Hey TIA on)
     switches: [{ id: 'mic:hey-tia', label: 'Wake on “Hey TIA”', byDefault: true, ledger: 'hey-tia', on: heyTiaOn, set: on => setHeyTia(on) }] },

@@ -118,7 +118,8 @@ export function CheckResults({ run }: { run: CheckRun }) {
           {subjectName(n.subject)} · {skillNameOf(n.skillId)}: {n.reason.replace(/\.$/, '')}.{n.calls?.length ? ` ${n.calls.length} ${n.calls.length === 1 ? 'call' : 'calls'}: ${n.calls.map(callLine).join('; ')}.` : ''}
         </li>)}
       </ul>}
-      {replays.map(r => <div key={r.brainId} data-sk-replay-brain={r.brainId}><ReplayResults result={r.replay!} /></div>)}
+      {/* v6.8.8.10 s1 (0.5). Cause (Ty 12-20): each brain's replay result says which brain ran it, with its own Export CSV beside it. */}
+      {replays.map(r => <div key={r.brainId} data-sk-replay-brain={r.brainId}><p className="ins-line-label" data-sk-replay-brain-name>{r.name} · Conversation replay · {r.state === 'done' ? 'finished' : r.state === 'stopped' ? 'stopped' : 'finished with errors'}</p><ReplayResults result={r.replay!} brain={r.name} /></div>)}
     </div>
   );
 }

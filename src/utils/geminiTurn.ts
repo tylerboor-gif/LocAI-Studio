@@ -94,6 +94,8 @@ export interface GeminiTurnResult {
   /** Settled USD from the exact dated rate. `null` = the model's price is unknown (never borrowed). `undefined` = compat lane (caller prices it). */
   costUsd?: number | null;
   usageReceipt?: UsageReceipt;
+  /** v6.8.8.10 s1 (A3): the thought summaries the provider returned in this turn's steps (shown folded by TIA; never the answer). */
+  thoughts?: string[];
   /** True when `onChunk` already delivered the text incrementally — the caller must not emit it again. */
   streamed: boolean;
   transport: GeminiTransportDecision;
@@ -183,6 +185,16 @@ export function needsForTurn(o: GeminiTurnOptions): GeminiNeed[] {
 
 /* ── the turn ───────────────────────────────────────────────────────────────── */
 
+/** A3: the text of each `thought` step's summary, as the Interactions API returns it (read-only; the steps are never changed). Pure. */
+export function thoughtsOf(steps: unknown): string[] {
+  const out: string[] = [];
+  for (const st of Array.isArray(steps) ? steps : []) {
+    const x = st as { type?: unknown; summary?: unknown };
+    if (x?.type !== 'thought') continue;
+    for (const p of Array.isArray(x.summary) ? x.summary : []) { const q = p as { type?: unknown; text?: unknown }; if (q?.type === 'text' && typeof q.text === 'string' && q.text.trim()) out.push(q.text); }
+  }
+  return out;
+}
 export async function geminiTurn(o: GeminiTurnOptions): Promise<GeminiTurnResult> {
   const exact = geminiExact(o.model);
   let toolsNote = '';
@@ -287,5 +299,6 @@ export async function geminiTurn(o: GeminiTurnOptions): Promise<GeminiTurnResult
     grounding: result.grounding, codeExecution: result.codeExecution, searchSuggestions: result.searchSuggestions,
     usage: result.usage, costUsd: result.costUsd, usageReceipt: result.usageReceipt, streamed: streaming,
     transport: result.transport, receipt: transportReceipt(result.transport, { interactionId: result.interactionId }),
+    ...(() => { const t = thoughtsOf(result.envelope?.steps); return t.length ? { thoughts: t } : {}; })(),
   };
 }

@@ -242,10 +242,39 @@ def validate_image(raw):
     return {"format": fmt, "bytes": raw_bytes, "source": source}
 
 
-def image_tokens(width, height):
-    """Language-model tokens one image costs: the Qwen3-VL processor's own resize arithmetic (multiples of 32 px, one
-    token per 32 x 32), with this worker's pixel ceiling and the larger known pixel floor, so small images are not
-    under-budgeted."""
+# v6.8.8.10 s1 (0.4). Cause (read in the code, 12-20): every profile's picture was budgeted by Qwen3-VL's 32 x 32 arithmetic
+# (up to about 980 tokens), while Gemma's vision tower gives each picture a fixed number of soft tokens, which its own
+# config.json states. A profile whose model states a fixed count (Gemma: `vision_soft_tokens_per_image`, or the older
+# `mm_tokens_per_image`) is budgeted by it; a profile that states none (Qwen) keeps Qwen's exact arithmetic. Never assumed:
+# when a Gemma folder states none, Qwen's arithmetic stands, which over-budgets (the history is trimmed sooner, never over).
+FIXED_IMAGE_TOKEN_KEYS = ("vision_soft_tokens_per_image", "mm_tokens_per_image", "text_config.vision_soft_tokens_per_image")
+
+
+def stated_image_tokens(profile, model_path=None):
+    """The fixed soft tokens per picture the model's config.json states (Gemma), or None (Qwen: computed per picture)."""
+    if profile.get("config", {}).get("model_type") == "qwen3_5":
+        return None
+    try:
+        c = json.loads((Path(model_path or profile["modelFolder"]).expanduser() / "config.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return None
+    for key in FIXED_IMAGE_TOKEN_KEYS:
+        v = config_value(c, key)
+        if isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= 4096:
+            return v
+    return None
+
+
+FIXED_IMAGE_TOKENS = stated_image_tokens(_P, os.environ.get("LOCAI_QWEN_MODEL_PATH"))
+
+
+def image_tokens(width, height, fixed=None):
+    """Language-model tokens one image costs: the model's own fixed count when its config states one (0.4); else the
+    Qwen3-VL processor's own resize arithmetic (multiples of 32 px, one token per 32 x 32), with this worker's pixel
+    ceiling and the larger known pixel floor, so small images are not under-budgeted."""
+    fixed = FIXED_IMAGE_TOKENS if fixed is None else fixed
+    if fixed:
+        return int(fixed)
     f = IMAGE_TOKEN_SIDE
     h, w = max(f, round(height / f) * f), max(f, round(width / f) * f)
     if h * w > IMAGE_MAX_PIXELS:
@@ -441,8 +470,10 @@ def validate_prime(body, allow_history):
     if len(messages) > 1:
         if not allow_history:
             raise WorkerError("prime-history-off", "Priming the conversation so far is turned off on this worker.", 409)
-        if len(messages) > 63 or messages[-1]["role"] != "assistant":
-            raise WorkerError("prime-messages", "A primed conversation ends with TAI's reply.")
+        # v6.8.8.10 s1 (0.3). Cause (Ty's 12-20 records: prime-messages after a tool turn): a turn whose last step was a
+        # tool's result is the next turn's start as sent (her call, then its result), so a prime may end on it too.
+        if len(messages) > 63 or messages[-1]["role"] not in ("assistant", "tool"):
+            raise WorkerError("prime-messages", "A primed conversation ends with TAI's reply or a tool's result.")
     return messages
 
 
@@ -521,6 +552,10 @@ def top_k_kwargs(sampling):
 # lay between, so her reply began "thought" and 512 tokens of it were spoken. A model whose tokenizer has both marks has the
 # span between them hidden like `<think>` (thought_marks); a model without them is byte for byte as before.
 THOUGHT_MARKS = ("<|channel>", "<channel|>")
+# v6.8.8.10 s1 (A3, Ty 12-19: "thinking visible in the transcript, never spoken"): what was hidden as her thinking is sent as
+# its own `thought` frames, at most this many characters a reply, and never inside a `text` frame (the page's
+# src/utils/tai/sessionProtocol.ts THOUGHT_MAX_CHARS is the same number).
+THOUGHT_MAX_CHARS = 4000
 
 
 def thought_marks(tokenizer, specials=()):
@@ -605,6 +640,13 @@ class VisibleText:
         self.controls = self.LEGACY_CONTROLS + markers
         self.scan = tuple(d for d in self.drop if not d.startswith("<")) if self.thought is not None else ()
         self.thought_spans = self.thought_hidden = self.thought_unclosed = 0
+        self.thought_text, self.thought_kept, self.thought_head = "", 0, None   # v6.8.8.10 s1 (A3): her thinking, kept for the transcript (bounded)
+
+    def take_thought(self):
+        """A3: the thinking kept since the last take (text inside `<think>` or the model's thought marks), at most
+        THOUGHT_MAX_CHARS for the whole reply. Never part of what feed() returns: it is shown, never spoken."""
+        out, self.thought_text = self.thought_text, ""
+        return out
 
     def thought_metrics(self):
         """Z5: None without thinking marks; else spans opened, characters hidden inside them, and spans never closed."""
@@ -620,7 +662,11 @@ class VisibleText:
         return out
 
     def _close(self, complete):
-        end, kept = self.hidden.pop()
+        end, kept = self.hidden[-1]
+        if self._in_thought(end) and self.thought_head is not None:   # A3: a short span's head, kept now
+            head, self.thought_head = self.thought_head, None
+            self._think(re.sub(r"^\s*thought\b[ \t]*\n?", "", head))
+        self.hidden.pop()
         if not complete and self._in_thought(end):
             self.thought_unclosed += 1
         if kept is not None:
@@ -635,6 +681,21 @@ class VisibleText:
             body, over = kept
             room = TOOL_SPAN_MAX - len(body)
             self.hidden[-1] = (end, (body + text[:max(room, 0)], over or len(text) > room))
+        elif text and (end == "</think>" or self._in_thought(end)):   # A3: her thinking, kept for the transcript
+            if self._in_thought(end) and self.thought_head is not None:
+                # Gemma's span opens with its channel's name ("thought"), which is a label, not her thinking.
+                self.thought_head += text
+                if len(self.thought_head) < 12 and "\n" not in self.thought_head:
+                    return
+                text, self.thought_head = re.sub(r"^\s*thought\b[ \t]*\n?", "", self.thought_head), None
+            self._think(text)
+
+    def _think(self, text):
+        """A3: keep her thinking, at most THOUGHT_MAX_CHARS for the reply."""
+        if text and self.thought_kept < THOUGHT_MAX_CHARS:
+            part = text[:THOUGHT_MAX_CHARS - self.thought_kept]
+            self.thought_text += part
+            self.thought_kept += len(part)
 
     def feed(self, text, final=False):
         self.pending += text
@@ -672,6 +733,7 @@ class VisibleText:
                 self.pending = self.pending[len(opened):]
                 if self.thought is not None and opened == self.thought[0]:
                     self.thought_spans += 1
+                    self.thought_head = ""   # A3: the channel's name may come first
                 self.hidden.append((self.opens[opened], ("", False) if self.tool is not None and opened == self.tool[0] else None))
                 continue
             dropped = next((d for d in self.drop if self.pending.startswith(d)), None)
@@ -721,6 +783,9 @@ class ToolCatcher:
     def feed(self, text, final=False):
         frames = []
         spoken = self.filter.feed(text, final)
+        thought = self.filter.take_thought()   # A3: shown, never spoken
+        if thought:
+            frames.append({"type": "thought", "text": thought})
         if spoken:
             frames.append({"type": "text", "text": spoken})
         for body, complete, overflowed in self.filter.take_spans():
@@ -1021,6 +1086,9 @@ class MlxRuntime:
                         yield out
                     continue
                 text = filt.feed(packet_text, packet.finish_reason is not None)
+                thought_part = filt.take_thought()   # A3: her thinking, its own frame, never a text frame
+                if thought_part:
+                    yield {"type": "thought", "text": thought_part}
                 if text:
                     if marks is not None:
                         marks["visible"] = True
@@ -1054,6 +1122,9 @@ class MlxRuntime:
                 metrics.update(catcher.metrics())
             elif thought is not None:
                 tail = filt.feed("", True)   # Z5: a thought span the reply ended inside is closed (hidden) and counted
+                thought_part = filt.take_thought()   # A3
+                if thought_part:
+                    yield {"type": "thought", "text": thought_part}
                 if tail:
                     if shown_all is not None:
                         shown_all.append(tail)

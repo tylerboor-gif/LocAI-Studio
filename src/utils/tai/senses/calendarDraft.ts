@@ -24,7 +24,8 @@ export function calendarModifyRequest(text: string): boolean {
 
 export type CalendarDraft =
   | { kind: 'draft'; title: string; start: Date; end: Date; assumed: Array<'length'>; said: { day: string; time: string }; /** s6 (E1) */ refused?: FieldRefusal[]; fromFields?: Array<'title' | 'day' | 'time'> }
-  | { kind: 'unclear'; missing: string[]; sentence: string; /** s10Z (F5a): what it did read (readOf: its title, day, time) */ read: string[]; /** s6 (E1) */ refused?: FieldRefusal[] };
+  | { kind: 'unclear'; missing: string[]; sentence: string; /** s10Z (F5a): what it did read (readOf: its title, day, time) */ read: string[]; /** s6 (E1) */ refused?: FieldRefusal[];
+      /** v6.8.8.10 s1 (0.1): whether a day or a time was read from his words (an AM/PM question counts: he said a time); absent: yes */ when?: boolean };
 
 const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
@@ -175,7 +176,7 @@ export function draftCalendarEvent(text: string, now = new Date(), fields?: Draf
   if (!times) missing.push('a start time');
   else if (times.start === 'ambiguous') missing.push('whether the time is AM or PM');
   const read = readOf(title, day?.said, times && times.start !== 'ambiguous' ? times.said : null);
-  if (missing.length) return { kind: 'unclear', missing, read, sentence: unclearLine('I didn’t add anything', read, missing, '“Add Dentist on Friday, November 7 at 3 PM for 30 minutes.”'), ...extra };
+  if (missing.length) return { kind: 'unclear', missing, read, sentence: unclearLine('I didn’t add anything', read, missing, '“Add Dentist on Friday, November 7 at 3 PM for 30 minutes.”'), when: !!(day || times), ...extra };
   const s = times!.start as { h: number; m: number };
   const start = new Date(day!.day.getFullYear(), day!.day.getMonth(), day!.day.getDate(), s.h, s.m);
   const assumed: Array<'length'> = [];

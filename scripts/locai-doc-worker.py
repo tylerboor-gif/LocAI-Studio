@@ -679,22 +679,52 @@ def read_back(out, kind, expected, before_count, changed):
     return {"ok": True, "path": out, "name": os.path.basename(out), "kind": kind, "partsBefore": before_count, "partsAfter": count, "partsChanged": changed}
 
 
+# v6.8.8.10 s1 (0.4). Cause (Ty's 12-20 Gemma edit, BAD_CHANGE twice): a small model names a change's fields its own way
+# (new_text, part_id) or writes the list out as JSON text. Those harmless forms are read as the schema's own, the same names
+# the page reads (src/utils/tai/turn/tools.ts DOCUMENT_CHANGE_ALIASES); an alias is used only when the field itself is absent.
+# A refusal now says which change and which field, never the document's text.
+CHANGE_ALIASES = {"part": ("part_id", "partId", "id", "number", "index"), "text": ("new_text", "newText", "content", "replacement")}
+OP_ALIASES = {"replace": "text", "edit": "text", "update": "text", "change": "text", "delete": "remove", "add": "insert"}
+
+
+def change_list(changes):
+    """The changes as a list: as given, from JSON text, or one change given alone."""
+    if isinstance(changes, str):
+        try:
+            changes = json.loads(changes)
+        except ValueError:
+            raise DocError("BAD_CHANGE", "The changes came as text that is not a list.")
+    if isinstance(changes, dict):
+        changes = [changes]
+    return changes
+
+
 def clean_changes(changes, kind):
+    changes = change_list(changes)
     if not isinstance(changes, list) or not changes or len(changes) > MAX_CHANGES:
         raise DocError("BAD_CHANGE", f"An edit is a list of 1 to {MAX_CHANGES} changes.")
     out = []
-    for ch in changes:
+    for i, ch in enumerate(changes, 1):
         if not isinstance(ch, dict):
-            raise DocError("BAD_CHANGE", "Each change is an object.")
-        op = ch.get("op", "text")
+            raise DocError("BAD_CHANGE", f"Change {i} is not an object.")
+        ch = dict(ch)
+        for own, others in CHANGE_ALIASES.items():
+            if ch.get(own) is None:
+                for a in others:
+                    if ch.get(a) is not None:
+                        ch[own] = ch[a]
+                        break
+        op = ch.get("op") or "text"
+        op = OP_ALIASES.get(op.lower(), op) if isinstance(op, str) else op
         if op not in ("text", "insert", "remove"):
-            raise DocError("BAD_CHANGE", f"Unknown change {str(op)[:20]}.")
+            raise DocError("BAD_CHANGE", f"Change {i}: unknown op {str(op)[:20]}.")
         c = {"op": op}
         if kind != "sheet" or ch.get("part") is not None:
             try:
                 c["part"] = int(ch.get("part"))
             except (TypeError, ValueError):
-                raise DocError("BAD_CHANGE", "A change names its part by number.")
+                keys = ", ".join(sorted(str(k)[:20] for k in ch.keys())[:8]) or "none"
+                raise DocError("BAD_CHANGE", f"Change {i} names no part by number (its fields: {keys}).")
         for k in ("sheet", "cell", "formula"):
             if ch.get(k) is not None:
                 c[k] = str(ch[k])[:MAX_PART_CHARS]
@@ -703,7 +733,7 @@ def clean_changes(changes, kind):
         if op != "remove" and kind != "sheet":
             t = ch.get("text")
             if not isinstance(t, str):
-                raise DocError("BAD_CHANGE", "A change gives its new text.")
+                raise DocError("BAD_CHANGE", f"Change {i} (part {c.get('part')}) gives no new text.")
             c["text"] = t[:MAX_PART_CHARS]
         elif op != "remove" and "value" not in c and "formula" not in c:
             t = ch.get("text")

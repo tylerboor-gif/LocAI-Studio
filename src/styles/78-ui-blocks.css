@@ -448,7 +448,9 @@ h4.ui-surface-title { font-size: 13.5px; }
 /* v6.8.8.6 session 4B: the transcript's bottom stays clear of the composer's top, measured live (tai/stageLayout.ts sets
    --taui-composer-clear on the stage); the summary display above it moves with it. */
 .tai-panel[data-taui] .tai-streamer { bottom: max(32px, var(--taui-composer-clear, 0px)); }
-.tai-panel[data-taui] .taui-live-pop { position: absolute; left: 12px; bottom: calc(max(32px, var(--taui-composer-clear, 0px)) + 8px + min(clamp(120px, 22vh, 220px), 55%)); z-index: 2; width: min(70%, 18rem); max-height: 45%; overflow: auto; pointer-events: auto; }
+/* v6.8.8.10 s1 (0.5). Cause (Ty 12-20): with the preview pane open the stage narrows and its height is shared with the transcript: the card's fixed 45% height could reach down over it. Its height now stops at the transcript's top edge, and it is a little narrower beside the preview. */
+.tai-panel[data-taui] .taui-live-pop { --live-pop-bottom: calc(max(32px, var(--taui-composer-clear, 0px)) + 8px + min(clamp(120px, 22vh, 220px), 55%)); position: absolute; left: 12px; bottom: var(--live-pop-bottom); z-index: 1; width: min(70%, 18rem); max-height: min(45%, calc(100% - var(--live-pop-bottom) - 8px)); overflow: auto; pointer-events: auto; }
+.app-shell[data-preview="on"] .tai-panel[data-taui] .taui-live-pop { width: min(60%, 14rem); }
 .tai-panel[data-taui] .taui-live-pop:empty { display: none; }
 .tai-panel[data-taui] .taui-live-pop .tai-live-view { max-width: none; }
 .tai-summary-label { color: var(--text-dim); font-weight: 600; }
@@ -960,3 +962,6 @@ body:has(.tai-dock[data-tai-whisper-open="true"]) .tai-open-node[data-anchor="mi
 /* v6.8.8.7 s4 (D2): the start brief in Mini TIA's dialog during quiet hours. */
 .tai-mini-brief { display: grid; gap: 6px; }
 .tai-mini-brief-text { margin: 0; font-size: 13px; line-height: 1.45; text-wrap: pretty; }
+/* v6.8.8.10 s1 (A3): her thinking, under the reply as one quiet pill; its text keeps the model's line breaks in the popover. */
+.tai-thought .ui-detail-pill { opacity: 0.72; font-style: italic; }
+.tai-thought-text { white-space: pre-wrap; }

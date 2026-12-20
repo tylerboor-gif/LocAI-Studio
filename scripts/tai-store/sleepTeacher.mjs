@@ -65,6 +65,23 @@ const studentOf = (x) => (x === 'local' ? 'local' : 'pcc');
 /** A row's key: one example per turn and student. Pure. */
 export const exampleKey = (row) => `${studentOf(row?.student)}|${row?.askedTurnId ?? ''}`;
 
+/* v6.8.8.10 s1 (A4, Ty 12-19: her replies he starred teach her tone). The newest of his starred replies (at most
+   STYLE_EXAMPLES_MAX, at most STYLE_EXAMPLES_CHARS in all), each its reply's text only, oldest first so the list reads the
+   same until a star is added or removed. A restricted source is never kept as an example (teacherRow), so never read here. */
+export const STYLE_EXAMPLES_MAX = 3, STYLE_EXAMPLES_CHARS = 600;
+/** A4: his starred replies' texts, for the local seat's slow layer. Pure. */
+export function styleExamples(rows, { max = STYLE_EXAMPLES_MAX, maxChars = STYLE_EXAMPLES_CHARS } = {}) {
+  const seen = new Set(), picked = [];
+  for (const r of [...(rows ?? [])].filter(r => r?.favorite === true && r.kind !== 'forget').sort((a, b) => (b.keptAt ?? 0) - (a.keptAt ?? 0))) {
+    const text = clean(r.reference?.text).replace(/\s+/g, ' ').trim();
+    if (!text || seen.has(r.askedTurnId)) continue;
+    seen.add(r.askedTurnId); picked.push({ text, keptAt: r.keptAt ?? 0 });
+    if (picked.length >= max) break;
+  }
+  const out = []; let left = maxChars;
+  for (const p of picked) { if (left < 40) break; const t = p.text.length > left ? `${p.text.slice(0, left - 1).trimEnd()}…` : p.text; out.push({ text: t, keptAt: p.keptAt }); left -= t.length; }
+  return out.sort((a, b) => a.keptAt - b.keptAt).map(x => x.text);
+}
 /** A row the page sent, as kept: or null when it is not one. Pure. */
 export function teacherRow(body, now) {
   const b = body ?? {}, request = b.request ?? null;

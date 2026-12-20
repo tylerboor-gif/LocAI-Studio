@@ -330,6 +330,9 @@ export interface TaiAssistantTurnV1 {
   /** Everything the responder produced, whether or not it was played. */
   speechSource?: 'none'|'apple-native'|'google-native'|'xai-native';
   generatedText: string;
+  /** v6.8.8.10 s1 (A3): her thinking for this reply, as the model or the paid provider gave it (at most THOUGHT_MAX_CHARS).
+   *  Shown folded in the transcript only: never spoken, never in heardText, a summary, the noticer or the next turn's history. */
+  thoughtText?: string;
   /** Only what a playback receipt says was audibly delivered (or shown, for text-only). */
   heardText: string;
   heardMs: number;
@@ -386,7 +389,7 @@ export interface TaiTurnRoute {
   /** v6.8.8.7 s4 (H5, C5): a Mac command LocAI ran (or asked about): which, what came of it, and who read it (the on-device command read or the deep brain's tool). */
   /** v6.8.8.7 s5 (F7): under deep brain first, the on-device command read asked before the deep brain: how, its time, what it named. */
   /** v6.8.8.9 s9 (0.4): the on-device read was skipped because this turn answers her question (her last reply ended on one) */
-  commandFirstSkipped?: 'answers-her-question';
+  commandFirstSkipped?: 'answers-her-question' | /** v6.8.8.10 s1 (0.1) */ 'document-in-play';
   commandFirst?: { /** v6.8.8.8 s4 (Gate R), s7 (A3), s7B (Gate L): router/commandRead.ts COMMAND_READ_CANDIDATES, the live form only (named here: this module imports nothing) */ way: 'simple'; ms: number; command: string; /** v6.8.8.8 s6 (G6): the kinds it named, held back (a kind it may not act on), and whether a deep brain was asked */ named?: string[]; heldBack?: boolean; deepAsked?: boolean; /** s7 (A1, O1): why there was no command (which word was not his), and how two were put in his order */ why?: string; order?: 'model' | 'words' | 'unknown'; /** v6.8.8.8 s3 (R1): the first question's own time, and the kind it named */ firstMs?: number; first?: string; /** v6.8.8.8 s8 (X6): whether that yes or no ran on a session prewarmed for it (absent: LocAI Senses did not say) */ firstPrewarmed?: boolean; /** v6.8.8.8 s8 (V2): the yes or no was asked on his partial while he finished (floor/earlyStart.ts) */ firstEarly?: boolean; /** s9 (Y6): it had finished before the close; what the turn waited for it after the close; why none was used */ earlyInHand?: boolean; earlyWaitMs?: number; earlyMiss?: 'none-begun' | 'other-words' | 'other-question' | 'failed'; /** s9A (C4): for `failed`, its own code (`not-asked`, or the early question's error code) */ earlyMissCode?: string; /** v6.8.8.9 s1 Gate E (E2): the read reached its bound (router/commandRead.ts COMMAND_READ_BOUND_MS) */ readBound?: boolean };
   macCommand?: { kind: string; outcome: string; by: 'command-read' | 'deep-brain'; /** v6.8.8.9 s5 (H1): a typing refusal's code and counts */ hands?: { ready: string; role: string; places: number; visited: number; walkMs: number; cutShort: boolean; byTime: boolean; waitedMs?: number }; /** v6.8.8.7 s5 (F6): the second command, in his order */ then?: { kind: string; outcome: string }; /** F6: a second command not run (after a question or a failure) */ notRun?: string;
     /** v6.8.8.8 s4 (X1): each command LocAI ran, asked or declined on this turn, with its details and LocAI's own line for it,
@@ -430,7 +433,8 @@ export interface TaiTurnRoute {
   heard?: { sent: boolean; why: string; clipMs: number; confidence?: number };
   /** v6.8.8.9 s3 (D3.5, D4.2): what the `document` tool did (the conversation's card reads it): a copy written, a new file, a PDF, or the code it failed with. Paths stay on this Mac. */
   document?: { op: 'edit' | 'create' | 'export' | 'read'; ok: boolean; name?: string; path?: string; partsChanged?: number; versions?: number; code?: string; line?: string;
-    /** v6.8.8.9 s4 (D2): writing was off; he was asked to approve a folder for documents, and answered */ asked?: 'yes' | 'no' | 'failed' };
+    /** v6.8.8.9 s4 (D2): writing was off; he was asked to approve a folder for documents, and answered */ asked?: 'yes' | 'no' | 'failed';
+    /** v6.8.8.10 s1 (0.4): a failure's reason, the worker's own sentence (at most 160 characters, never the document's text) */ why?: string };
   /** v6.8.8.9 s4 (D3): the document worker's start as the document came into play (this turn's wait, the worker's own). */
   documentWorker?: { ok: boolean; already: boolean; ms: number; startMs?: number; code?: string };
   deepTool?: { called: string[]; ran: string | null; outcome?: string; /** v6.8.8.7 s5 (F6): a second Mac command run */ also?: string; /** F6: calls recorded, not run */ notRun?: string[]; /** v6.8.8.8 s6 (T3): a call to open one of his browsers, taken into the browser command */ joined?: string;
@@ -839,6 +843,7 @@ export type TaiSessionEvent =
   | { type: 'response.route'; epoch: number; at: number; responseId: string; route: TaiTurnRoute }
   | { type: 'response.evidence'; epoch: number; at: number; responseId: string; receipts: string[]; recommendation?: import('../governor/protocol').AuditionResult }
   | { type: 'response.generated'; epoch: number; at: number; responseId: string; text: string; cumulative: boolean }
+  | /** v6.8.8.10 s1 (A3): a piece of her thinking for this reply (shown folded, never spoken) */ { type: 'response.thought'; epoch: number; at: number; responseId: string; text: string }
   | { type: 'response.completed'; epoch: number; at: number; responseId: string; audible: boolean }
   | { type: 'playback.started'; epoch: number; at: number; responseId: string }
   /** v6.8.6.3 Gate S round 2 (CORR-01): a reply that was going to be spoken ended without any audio (every sentence held).
@@ -893,6 +898,8 @@ function assistant(s: TaiSessionV1, responseId: string): TaiAssistantTurnV1 | un
 const bounded = (turns: TaiTurnV1[]) => (turns.length > MAX_TURNS ? turns.slice(-MAX_TURNS) : turns);
 
 /** Is this event from the current connection? Stale epochs never mutate a session. */
+/** v6.8.8.10 s1 (A3): the most of her thinking one reply keeps (the worker sends at most this much too). */
+export const THOUGHT_MAX_CHARS = 4000;
 export const isCurrentEpoch = (s: TaiSessionV1, e: TaiSessionEvent) => e.epoch === s.epoch;
 
 /**
@@ -1015,6 +1022,14 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       const a = assistant(s, e.responseId);
       if (!a || e.responseId !== s.activeResponseId || a.delivery === 'cancelled' || a.delivery === 'interrupted') return s;
       return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, generatedText: e.cumulative ? e.text : t.generatedText + e.text, updatedAt: e.at })) };
+    }
+    case 'response.thought': {
+      // A3: kept apart from generatedText and heardText; bounded; a cancelled reply keeps what it had.
+      const a = assistant(s, e.responseId);
+      if (!a || !e.text) return s;
+      const had = a.thoughtText ?? '';
+      if (had.length >= THOUGHT_MAX_CHARS) return s;
+      return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, thoughtText: (had + e.text).slice(0, THOUGHT_MAX_CHARS), updatedAt: e.at })) };
     }
     case 'response.completed': {
       const a = assistant(s, e.responseId);

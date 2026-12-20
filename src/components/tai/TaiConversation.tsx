@@ -498,6 +498,10 @@ export function useTaiConversationParts(p: TaiConversationProps) {
     const asked = [...s.turns.slice(0, i)].reverse().find(t => t.role === 'user'); return <>
     {/* v6.8.7.3 D5: a web answer's sources, as pills, as soon as LocAI knows them (before and while the reply streams). */}
     <SourcePills sources={turn.route?.webLookup?.sources} turnId={turn.responseId} />
+    {/* v6.8.8.10 s1 (A3, Ty 12-19: her thinking visible in the transcript, never spoken): one quiet pill under the reply; her
+        thinking opens on demand in the shared popover (no caret fold on TIA's pages). It is never part of the reply's text. */}
+    {turn.thoughtText?.trim() ? <DetailPill title="Thought" hint={`${turn.thoughtText.trim().split(/\s+/).length} words`} className="tai-thought" data-tai-thought={turn.responseId}>
+      <p className="tai-fine tai-thought-text">{turn.thoughtText.trim()}</p></DetailPill> : null}
     {/* v6.8.8.9 s7 (N4): her sentence said what LocAI did; LocAI's exact receipt stays under it, shown, never spoken. */}
     {turn.route?.macCommand?.said === 'hers' && turn.route.macCommand.steps?.length ? <p className="tai-fine" data-tai-mac-receipt>{turn.route.macCommand.steps.map(x => x.line).join(' ')}</p> : null}
     {/* v6.8.8.9 s9 (0.7) [Ty, 12-19: the star does not belong on the stage]: a reply is starred in Activity › Conversations only (TaiTranscriptHistory.tsx). */}

@@ -54,7 +54,8 @@ import { openWaiting, waitingLine, waitingLabel } from '../delivery/waiting';
 import { saveThis, type SaveThis } from '../save/saveThis';
 import { localBrainChoice, conversationRoutingActive, type LocalBrainPolicy } from '../localBrain';
 import { deterministicIntent, readCommandsFirst, prewarmCommandRead, registerEarlyCommandGate } from '../router/router';
-import { commandReadNow, lastDidOf, answersHerQuestion } from '../router/commandRead';
+import { commandReadNow, lastMediaDidOf, answersHerQuestion } from '../router/commandRead';
+import { documentHeld } from '../documents/inPlay';   // v6.8.8.10 s1 (0.1)
 import { followsQwen, staysWithThread, completeRequest, clarifyingReply, endsAsking, createReplyGate, nonAnswer, sameLine, earlierLinesFor, DECISION_HOLD_MS, LATE_DECISION_CAP_MS, type NonAnswer, type RoutingArrangement } from '../router/conversation';
 import type { HybridSenses, SenseTurn } from '../senses/senseContext';
 import { lookFor, lookRequest, lookClarifying } from '../senses/look';
@@ -263,7 +264,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   const route = opts.route ?? qwenOnlyRouter;
   /** E3: the deep seat writes a document from this conversation (the conversation as context; nothing shown or spoken). */
   const writeWithDeepSeat = async (prompt: string, context: TaiResponderContext, signal?: AbortSignal): Promise<string> =>
-    String(await qwen.respond(prompt, { ...context, onText: undefined, onRoute: undefined, ...(signal ? { signal } : {}), currentTurnId: `${context.currentTurnId ?? 'save'}-write` } as TaiResponderContext) ?? '');
+    String(await qwen.respond(prompt, { ...context, onText: undefined, onThought: undefined, onRoute: undefined, ...(signal ? { signal } : {}), currentTurnId: `${context.currentTurnId ?? 'save'}-write` } as TaiResponderContext) ?? '');
   /* v6.8.7.3 D1: who answered the previous turn (a follow-up to a turn Qwen answered is flagged for the typed decision),
      and whether TAI's last reply was a clarifying question (never two in a row). Reset when the session closes. */
   let lastAnsweredBy: AnsweredBy | null = null, lastWasClarifying = false;
@@ -336,6 +337,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   /** V2, Y6: a turn the command read's yes or no is begun early for (it would be read on this Mac first, deep brain first). */
   const earlyGateWhen = (text: string): boolean => !opts.commandFirst && appleReady && commandReadNow() != null && turnArrangement() === 'deep-first' && !!opts.deepFirstReady && !deterministicIntent(text)
     && !askedBrainOf(text)   // s10 (P2): a brain he asks for by name is never read on this Mac
+    && !documentHeld()   // v6.8.8.10 s1 (0.1): a turn with a document in play is not read on this Mac (below), so no yes or no is begun early for it
     && !(calendarReadRequest(text) || calendarToolRequest(text) || lookFor(text) || lookRequest(text) || lookClarifying() || fileSearchRequest(text));
   /* v6.8.8.8 s9A (C4). Cause (reproduced: the page builds a hybrid for a mode it only shows or checks — TaiAppHost's
      transports list, the readiness check and the probe each call adapterFor(mode) and dispose it unprepared): this brain
@@ -580,9 +582,12 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
            on TIA › Check-up › Skills is on (the default). Off, readCommandsFirst returns null at once and the deep
            brain's tools run his commands. A turn the read ran a command on asks no deep brain (no private-cloud call). */
         // v6.8.8.9 s9 (0.4): a turn that answers her question is not read for a command; it goes to the deep brain that asked.
-        const answering = answersHerQuestion(context.history, context.currentTurnId);
-        if (answering) context.onRoute?.({ commandFirstSkipped: 'answers-her-question' } as import('../sessionProtocol').TaiTurnRoute);
-        const first = context.turnSettled !== false && !answering ? await timedWait(id, 'command-first', (opts.commandFirst ?? readCommandsFirst)(text, context.signal, { lastDid: lastDidOf(context.history, context.currentTurnId) })).catch(e => { if (context.signal?.aborted) throw e; return null; }) : null;
+        /* v6.8.8.10 s1 (0.1). Cause (Ty's 12-20 records: with a Word file in play the read sat 4.9 to 5.2 s and gave `in_app`,
+           before Qwen or Gemma began): a turn with a document in play (documents/withDocuments.ts set context.document) is
+           about that document, and only the deep seat's `document` tool acts on it. It is not read for a Mac command. */
+        const answering = answersHerQuestion(context.history, context.currentTurnId), docInPlay = !!context.document;
+        if (answering || docInPlay) context.onRoute?.({ commandFirstSkipped: docInPlay ? 'document-in-play' : 'answers-her-question' } as import('../sessionProtocol').TaiTurnRoute);
+        const first = context.turnSettled !== false && !answering && !docInPlay ? await timedWait(id, 'command-first', (opts.commandFirst ?? readCommandsFirst)(text, context.signal, { lastDid: lastMediaDidOf(context.history, context.currentTurnId) }   /* v6.8.8.10 s1 (A2): only after a play or a media command */)).catch(e => { if (context.signal?.aborted) throw e; return null; }) : null;
         // v6.8.8.8 s6 (G6): the record says the read ran, what it named, whether it was held back, and whether a deep brain was asked.
         // One record, written once it is known whether a deep brain is asked.
         const firstRoute = (deepAsked: boolean) => first && context.onRoute?.({ commandFirst: { way: first.way, ms: first.ms, firstMs: first.firstMs, first: first.first, command: first.commands[0]?.kind ?? 'none', named: first.named, ...(first.heldBack ? { heldBack: true } : {}), ...(first.why ? { why: first.why } : {}), ...(first.order ? { order: first.order } : {}), ...(typeof first.firstPrewarmed === 'boolean' ? { firstPrewarmed: first.firstPrewarmed } : {}), ...(first.firstEarly ? { firstEarly: true, earlyInHand: !!first.earlyInHand, earlyWaitMs: first.earlyWaitMs ?? 0 } : {}), ...(first.earlyMiss ? { earlyMiss: first.earlyMiss, ...(first.earlyMissCode ? { earlyMissCode: first.earlyMissCode } : {}) } : {}), ...(first.readBound ? { readBound: true } : {}), deepAsked } } as import('../sessionProtocol').TaiTurnRoute);

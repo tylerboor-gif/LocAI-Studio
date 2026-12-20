@@ -21,6 +21,7 @@ import { storedAuxiliaryCredentials } from '../../providerConnections';
 import type { BudgetRef } from '../../inferenceBroker';
 import type { Effort } from '../../modelCapabilities';
 import { plainDeeds, type DeepMessage } from '../turn/deepHistory';
+import { THOUGHT_MAX_CHARS } from '../sessionProtocol';   // v6.8.8.10 s1 (A3)
 
 export * from './paidChoice';
 import { paidModelOf, paidToolOffers, paidChoice, providerName, notePaidChoiceChanged, resetPaidChoiceForTests, type PaidProvider, type PaidModel } from './paidChoice';
@@ -121,6 +122,10 @@ export async function paidGenerate(body: { requestId: string; messages: Message[
       send({ type: 'started', identity: paidIdentity(m) });
       const t0 = Date.now(); let first: number | null = null, text = '';
       const onChunk = (t: string) => { if (!t) return; if (first === null) first = Date.now() - t0; text += t; send({ type: 'text', text: t }); };
+      /* v6.8.8.10 s1 (A3): the provider's thinking, when it returns any, as the same `thought` frames the local worker sends:
+         shown folded in the transcript, never spoken (qwenResponder.ts sends it to onThought only). Bounded per reply. */
+      let thought = 0;
+      const onThinking = (t: string) => { const part = t ? t.slice(0, Math.max(0, THOUGHT_MAX_CHARS - thought)) : ''; if (part) { thought += part.length; send({ type: 'thought', text: part }); } };
       const trace = { actionId: newActionId('tia-paid'), surface: 'tia-deep', kind: 'initial' as const, budget: paidBudget() };
       // P8: the engine's own signal, so LocAI can end the paid turn at her tool call (Stop still ends it as before).
       const own = new AbortController(), onStop = () => own.abort();
@@ -144,6 +149,7 @@ export async function paidGenerate(body: { requestId: string; messages: Message[
             const r = await (engines.gemini ?? geminiTurn)({ key, model: m.id, credentialTier: loadGeminiKeyTier(), contents: turns.map(x => ({ role: x.role === 'assistant' ? 'model' as const : 'user' as const, parts: [{ text: x.content }] })),
               ...(system ? { systemInstruction: system } : {}), thinkingLevel: c.level as never, maxOutputTokens: c.maxOutput, stream: true, onChunk, signal: own.signal, identity: { singleShot: true }, trace,
               ...Object.fromEntries(hosted.map(t => [t, true])), ...(fns.length ? { functionDeclarations: fns, onFunctionCall: (n: string, a: Record<string, unknown>) => onCall(n, a) } : {}) });
+            if (r.thoughts?.length) onThinking(r.thoughts.join('\n\n'));   // A3: Gemini's summaries come with its steps
             if (!r.streamed && r.text) onChunk(r.text);
             if (r.usage?.googleSearchQueries) use('googleSearch', r.usage.googleSearchQueries);
             if (r.codeExecution?.length) use('codeExecution', r.codeExecution.length);
@@ -153,7 +159,7 @@ export async function paidGenerate(body: { requestId: string; messages: Message[
           } else {
             type ClaudeUsage = { inputTokens: number; outputTokens: number; cost: number; estimated?: boolean; missing?: boolean };
             const got: { usage: ClaudeUsage | null } = { usage: null };
-            await (engines.claude ?? sendClaudeMessage)(key, claudeTurns(rest), { model: m.id, systemPrompt: system, maxTokens: c.maxOutput, temperature: 1, effort: claudeEffort(c.level), thinkingMode: 'adaptive', trace,
+            await (engines.claude ?? sendClaudeMessage)(key, claudeTurns(rest), { model: m.id, systemPrompt: system, maxTokens: c.maxOutput, temperature: 1, effort: claudeEffort(c.level), thinkingMode: 'adaptive', trace, onThinking,
               ...Object.fromEntries(hosted.map(t => [t, true])), ...(fns.length ? { clientTools: fns, onClientTool: (n: string, a: Record<string, unknown>) => onCall(n, a), maxToolRounds: 2 } : {}),
               onToolEvent: (ev: { tool: string; title?: string }) => { if (ev.tool !== 'function_call') use(ev.tool === 'web_search' ? 'webSearch' : ev.tool === 'code_interpreter' ? 'codeInterpreter' : ev.tool); } },
               onChunk, () => undefined, (u) => { got.usage = u; }, own.signal);

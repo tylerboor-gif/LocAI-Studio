@@ -113,7 +113,7 @@ export function seatPhraser(seat: { respond(text: string, context: import('../re
     let called = false, shared: number | undefined;
     const turnTools = !o.light && o.tools ? { ...o.tools, onCall: () => { called = true; } } : undefined;
     const out = await seat.respond(text, { ...context, turnTools, afterTool: true, cloudAuto: undefined, hold: undefined, phraseDone: undefined, tried: undefined,
-      didThis: didThisLine(what), onText: () => {}, onRoute: undefined, onReceipt: (r: { pinnedStart?: { shared?: unknown } }) => { if (typeof r?.pinnedStart?.shared === 'number') shared = r.pinnedStart.shared; },
+      didThis: didThisLine(what), onText: () => {}, /* v6.8.8.10 s1 (A3): her held sentence's thinking is not the reply's */ onThought: undefined, onRoute: undefined, onReceipt: (r: { pinnedStart?: { shared?: unknown } }) => { if (typeof r?.pinnedStart?.shared === 'number') shared = r.pinnedStart.shared; },
       signal, ...(o.light ? { light: true, toolScope: 'none' as const } : {}) } as import('../responder').TaiResponderContext);
     return { text: called ? '' : String(out ?? ''), ...(called ? { why: 'tool-call' as const } : {}), ...(shared != null ? { shared } : {}) };
   };

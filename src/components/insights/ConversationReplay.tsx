@@ -133,14 +133,15 @@ function download(text: string, name: string) {
 }
 
 /** The result under the check-up row once a replay has finished or stopped (B4: with the run's own line). */
-export function ReplayResults({ result }: { result: ReplayResult }) {
+/* v6.8.8.10 s1 (0.5). Cause (Ty 12-20): the Export on the Skills tab did not say whose result it was: `brain` names it (title, label) and the button reads Export CSV. */
+export function ReplayResults({ result, brain }: { result: ReplayResult; brain?: string }) {
   const right = result.judged.filter(j => j.right).length, total = result.judged.length;
   const tone = right === total ? 'good' : right * 2 >= total ? 'warn' : 'bad';
   return (
     <div className="sk-replay" data-sk-replay-result={`${right}/${total}`}>
       {result.runLine && result.runSeat && <ReplayRunLine line={result.runLine} seat={result.runSeat} mark="result" />}
       <Stat label="Conversation replay" value={`${right} of ${total}`} hint="sentences she got right" tone={tone}
-        action={<Button variant="quiet" size="sm" onClick={() => download(replayExport(result), `locai-tia-replay-${new Date(result.since).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.csv`)} data-sk-replay-export>Export</Button>} />
+        action={<Button variant="quiet" size="sm" onClick={() => download(replayExport(result), `locai-tia-replay-${new Date(result.since).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.csv`)} title={brain ? `Export ${brain}'s replay as CSV` : undefined} aria-label={brain ? `Export CSV, ${brain}` : undefined} data-sk-replay-export>Export CSV</Button>} />
       {result.allowance && <p className="ins-fine" data-sk-replay-allowance>{allowanceLine(result.allowance)}</p>}
       {notScoredLine(result.notScored?.length ?? 0) && <p className="ins-fine" data-sk-replay-not-scored={result.notScored.length}>{notScoredLine(result.notScored.length)}</p>}
       <DetailPill title="Each sentence" hint="Pass or miss, and why" data-sk-replay-each>

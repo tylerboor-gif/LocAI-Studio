@@ -32,7 +32,7 @@ import { PCC_CALLS_PER_NIGHT, PCC_NIGHT_MS, privateCloudFor, brainsWords, mergeM
 import { playbookStore, practiceStep, playbookWatch, PRACTICE_TASK, WATCH_RUNS as PLAYBOOK_WATCH_RUNS } from './sleepPractice.mjs';
 import { practiceShape } from '../tai-native/practice-shape.mjs';
 import { steeringPairs, steerPrompt, steerKey, habitCandidates, habitMessages, checkHabitDraft, habitsSlice, dreamTest, habitWatch, STEER_INSTRUCTIONS, STEER_SCHEMA, HABIT_DRAFT_INSTRUCTIONS, HABIT_DRAFT_SCHEMA, ABOUT_INSTRUCTIONS, ABOUT_SCHEMA, DREAM_ANSWER_SCHEMA, JUDGE_INSTRUCTIONS, JUDGE_SCHEMA, HABIT_FENCE, HABIT_WINDOW_DAYS, HABITS_PER_PASS, HABIT_LABELS_PER_PASS, HABIT_WATCH_TURNS, HABIT_MIN_CONVERSATIONS } from './sleepHabits.mjs';
-import { exampleKey, examplesKept, examplesCount, countedDifference, LOCAL_TEACHER_PER_NIGHT } from './sleepTeacher.mjs';   // v6.8.8.9 s8 (Gate T)
+import { exampleKey, examplesKept, examplesCount, countedDifference, LOCAL_TEACHER_PER_NIGHT, styleExamples } from './sleepTeacher.mjs';   // v6.8.8.9 s8 (Gate T)
 import { teacherRow, teacherPairs, toolDirection, referenceLabel, referenceHabitMessages, referenceDreamTest, teacherBudget, diffPrompt, DIFF_INSTRUCTIONS, DIFF_SCHEMA, REF_JUDGE_INSTRUCTIONS, REF_JUDGE_SCHEMA, TEACHER_FREE_PER_NIGHT, TEACHER_HABITS_PER_PASS, TEACHER_CALLS_PER_NIGHT, TEACHER_ROWS_KEPT, TEACHER_DREAM_SOURCES } from './sleepTeacher.mjs';
 import { readLabelOf, scoreRead, readScoreWeek, READ_SCORE_PER_NIGHT } from './sleepRead.mjs';
 export { PCC_CALLS_PER_NIGHT, TEACHER_CALLS_PER_NIGHT };
@@ -1270,6 +1270,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     if (isGet && p === 'habits') { json(200, habitsView()); return true; }
     if (isGet && p === 'read-score') { json(200, { week: readWeek(), perNight: READ_SCORE_PER_NIGHT, wired: !!commandReader }); return true; }   // v6.8.8.8 s8 (R3)
     if (isGet && p === 'teacher-cases') { json(200, { cases: teacherCases({ limit: Math.min(10, Number(url.searchParams.get('limit')) || 10), brain: url.searchParams.get('brain') === 'qwen' ? 'qwen' : 'pcc' }) }); return true; }   // v6.8.8.8 s8 (N2)
+    if (isGet && p === 'style-examples') { json(200, { examples: styleExamples(teacher.rows()) }); return true; }   // v6.8.8.10 s1 (A4): his starred replies, for the local seat only
     if (isGet && p === 'kept') { json(200, keptView()); return true; }   // v6.8.8.8 s2 (S2): TIA › Today   // v6.8.8.3 corrective G2: Memory › Working habits
     if (isGet && p === 'dry-run') { json(200, await dryRun()); return true; }   // S0: counts only; changes nothing
     if (isGet && p === 'changes') { const unseenOnly = url.searchParams.get('unseen') === '1'; json(200, { changes: (unseenOnly ? unseen() : changeList({ limit: Number(url.searchParams.get('limit')) || 100 })).map(({ snapshot, ...c }) => ({ ...c, text: snapshot?.text ?? null })) }); return true; }

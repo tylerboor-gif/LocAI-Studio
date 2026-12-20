@@ -20,6 +20,7 @@ import { askWhichIfUnclear } from './askWhich';
 import { pointingSentence, recallQuery, topicLine, topicAfter, noteNextTopic, upcomingTopic } from './recallTopic';
 import { noteTurnRecallQuery } from '../telemetry/continuity';
 import { learnedNow } from '../telemetry/client';
+import { PERSONA_RECORD } from '../personaRecord';
 
 /** A verified memory of a calendar action TIA performed (it cites the event id). */
 export const isCalendarActionMemory = (m: Pick<TaiMemory, 'source' | 'sourceRefs' | 'text'>) =>
@@ -188,6 +189,20 @@ export async function aboutHimRecall(signal?: AbortSignal, turnId?: string, list
   } catch { return null; }   // an unreachable store never blocks a turn
 }
 
+/* v6.8.8.10 s1 (0.2). Cause (Ty's 12-20 records, Qwen and Gemma: "Who am I and what do you remember about me?" recalled 0,
+   reason 'no content words'): aboutHimRecall ran only on a turn Apple's routing decision called about_ty, and under deep
+   brain first that decision is never asked. The store's own tagger already says the turn names no topic (no noun, name or
+   adjective once her and his names are set aside: memory.mjs turnGate). Such a turn is about him when it speaks of him:
+   a first-person word of his (the closed set below, grammar and not a reading of what he means) or his name. Then her
+   memories of him are supplied, as the decision's about_ty supplies them. A greeting ("Hey, what's up?") speaks of no one,
+   and "Thanks." is a simple turn that recalls nothing. */
+const HIS_OWN_WORDS = Object.freeze(['i', 'me', 'my', 'mine', 'myself']);
+/** 0.2: whether a turn the tagger found no content words in speaks of him (a first-person word, or his name). Pure. */
+export function speaksOfHim(text: string, names: readonly string[] = [PERSONA_RECORD.boss.name]): boolean {
+  const words = String(text ?? '').toLowerCase().replace(/[’']/g, "'").split(/[^a-z']+/).map(w => w.replace(/'(m|s|ve|d|ll)$/, '')).filter(Boolean);
+  const his = new Set([...HIS_OWN_WORDS, ...names.map(n => n.toLowerCase())]);
+  return words.some(w => his.has(w));
+}
 /** Checkpoint A (C4): the longest a turn waits for memory (ms). The search normally starts on the half-finished sentence
  *  and takes about 60 ms; with the Desk Lab running it took 3.6–7.6 s and held TIA's answer. Past this the turn goes on
  *  without memory (as it does when the store is unreachable) and the record says so (`memory-recall-gave-up`). */
@@ -205,7 +220,7 @@ export function gateOf(r: { gate?: string; tagFailed?: string; noContentWords?: 
 }
 export const noRecall = (ms: number, gaveUp: boolean): NonNullable<TaiTurnRoute['memory']> =>
   ({ recalled: 0, basis: 'none', ms: Math.round(ms), ids: [], scores: [], ...(gaveUp ? { gaveUpAfterMs: Math.round(ms) } : {}) });
-export function withMemory<T extends TaiResponder>(responder: T, opts: { search?: typeof memorySearch; waitMs?: number } = {}): T {
+export function withMemory<T extends TaiResponder>(responder: T, opts: { search?: typeof memorySearch; waitMs?: number; /** 0.2 */ aboutHim?: typeof aboutHimRecall } = {}): T {
   const wrapped = Object.create(responder) as T;
   // v6.8.7.4 D1.4: the memory search may begin on a partial transcript that has stopped changing (floor/earlyStart.ts).
   // It only reads. The turn uses it when the final words say the same; the recall itself (packing, the record of what
@@ -260,6 +275,17 @@ export function withMemory<T extends TaiResponder>(responder: T, opts: { search?
     if (!run) { noteTurnWait(context.currentTurnId, 'memory-recall-gave-up', waitMs); closeRecall(context.currentTurnId); }   // D2: a recall landing after this is discarded
     const memory = run && run.status === 'ran' ? run.result!.value : null;
     let noted = false;
+    // 0.2: a turn that names no topic and speaks of him is given her memories of him (aboutHimRecall), within the same wait.
+    const seenGate = gate as GateSeen | null;
+    if (!memory && run && seenGate?.reason === 'no content words' && speaksOfHim(text)) {
+      let t2: ReturnType<typeof setTimeout> | undefined;
+      const about = await timedWait(context.currentTurnId, 'memory-about-him', Promise.race([(opts.aboutHim ?? aboutHimRecall)(context.signal, context.currentTurnId).catch(() => null), new Promise<null>(r => { t2 = setTimeout(() => r(null), waitMs); })]));
+      clearTimeout(t2);
+      if (about && !context.signal?.aborted) {
+        const aboutRoute = { recalled: about.full.ids.length, basis: 'keyword' as const, ms: about.ms, aboutHim: true as const, ...seenGate, ids: about.full.ids.slice(0, 12).map(id => String(id).slice(0, 80)), scores: recallScores(about.full.ids.slice(0, 12), {}) };
+        return responder.respond(text, { ...context, memory: about, recallRan: true, onRoute: route => { context.onRoute?.(noted ? route : { ...route, memory: route.memory ?? aboutRoute }); noted = true; } });
+      }
+    }
     if (!memory) {
       const none = { ...noRecall(run ? performance.now() - t0 : waitMs, !run), ...(gate ?? {}) };
       return responder.respond(text, { ...context, ...(run && run.status === 'ran' ? { recallRan: true } : {}), onRoute: route => { context.onRoute?.(noted ? route : { ...route, memory: route.memory ?? none }); noted = true; } });

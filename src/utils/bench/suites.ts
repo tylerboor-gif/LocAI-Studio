@@ -800,6 +800,20 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6889-s10-lane-w-kept.ts',
   // v6.8.8.9 s10 Z3 (Lane W): every worker answer names the profile that answered and the sampling it resolved; the launcher's prime and askOnce pass it on
   'tests/live-session/v6889-s10-lane-w-profile.ts',
+  // v6.8.8.10 s1 Gate 0 (0.1): a question about a plan or a "type ... in notes" the reader called an event or a reminder is no command and tells the deep brain nothing; asked-for events and reminders stay commands; Ty's fixture replays as before (47 and 53, false starts 0 and 2); a turn with a document in play is not read for a command
+  'tests/live-session/v68810-s1-gate-0-read.ts',
+  // v6.8.8.10 s1 Gate 0 (0.2): a turn the store found no content words in that speaks of him (I, me, my, his name) is given her memories of him; a greeting, a simple turn and a turn with content words are not
+  'tests/live-session/v68810-s1-gate-0-about-him.ts',
+  // v6.8.8.10 s1 Gate 0 (0.3, 0.4): two warm reads of one start reach the worker once (shared) and a different one is refused; a top-k of none is sent as null; a busy warm read is asked once more; the worker takes a prime ending on a tool result and reads topK none; a Mac call LocAI cannot read never ends silent; an image costs its model's stated tokens
+  'tests/live-session/v68810-s1-gate-0-prime.ts',
+  // v6.8.8.10 s1 Gate 0 (0.4): a document edit sent as aliases or JSON text is read as meant and equals the worker's reading (rule 22); a failed edit keeps the service's sentence on the route; the tool's change items require a part
+  'tests/live-session/v68810-s1-gate-0-docs.ts',
+  // v6.8.8.10 s1 Gate 0 (0.5 lane): several transcription snapshots of one Grok Realtime item give one full user.final
+  'tests/live-session/v68810-s1-grok-transcript.ts',
+  // v6.8.8.10 s1 Gate 0 (0.5 lane) mounted: Check-up > Skills shows each brain's latest Conversation replay with its own Export CSV, named by the brain; the run card's finish line names the brains that ran
+  'tests/mounted-ui/v68810-s1-skills-export.tsx',
+  // v6.8.8.10 s1 Gate 0 (0.5 lane) mounted: the preview pane tells the void lattice to measure again whenever it opens, closes or finishes a resize drag, now and on the next frame
+  'tests/mounted-ui/v68810-s1-preview-lattice.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

@@ -6,9 +6,10 @@
 // 12-13]: the four it starts with (Passwords, Keychain Access, System Settings, Terminal) and the ones he adds, each of
 // which he can pause or take off, and the four he can put back; LocAI Senses checks the list by bundle id at every read and
 // every typing. A secure or sensitive field is never read or typed in, whatever is on the list.
-import { useState, useSyncExternalStore } from 'react';
-import { Button, ButtonRow, Card, Field, PillGroup, Segmented } from './ui';
-import { NEVER_TOUCH_CARD, TYPING_PILL, PRESSING_PILL, pressingChoice, setPressingChoice, addNeverTouch, appHandsRevision, neverTouchAdded, neverTouchSeeds, neverTouchSeedsOff, removeNeverTouch, restoreNeverTouchSeeds, setNeverTouchPaused, setTypingChoice, subscribeAppHands, typingChoice, type NeverTouchApp, type TypingChoice } from '../utils/tai/hands/appHands';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { Button, ButtonRow, Card, Field, PillGroup, Segmented, SettingRow } from './ui';
+import { activityList } from '../utils/tai/activity/client';
+import { NEVER_TOUCH_CARD, TYPING_PILL, PRESSING_PILL, pressingChoice, setPressingChoice, addNeverTouch, appHandsRevision, neverTouchAdded, neverTouchSeeds, neverTouchSeedsOff, removeNeverTouch, restoreNeverTouchSeeds, setNeverTouchPaused, setTypingChoice, subscribeAppHands, typingChoice, relaxChoice, setRelaxChoice, pressTrust, EARNED_STREAK, type NeverTouchApp, type TypingChoice, type RelaxKind, type PressTrust } from '../utils/tai/hands/appHands';
 
 const TYPING_TABS: ReadonlyArray<{ id: TypingChoice; label: string }> = [{ id: 'ask', label: 'Ask first' }, { id: 'free', label: 'On her own' }];
 /** The typing card's line. Pure. */
@@ -24,14 +25,32 @@ export function TypingPill() {
 }
 /** v6.8.8.8 s10 (H4): the pressing card's line, said as this build's policy (a later build may let her earn more). Pure. */
 export function pressingLine(c: TypingChoice): string {
-  const kinds = 'In this build, a button that sends or deletes always shows its own card first, and she does not press anything that pays or buys, or anything in a window with a password or payment field.';
+  const kinds = 'A button that sends or deletes follows its own row below; she never presses anything that pays or buys, or anything in a window with a password or payment field.';
   return c === 'free' ? `She presses the button or menu item you name, then says what is in front. ${kinds}`
     : `Before she presses, a card shows the app and exactly the button or menu item; she presses only after your yes. ${kinds}`;
 }
+/* v6.8.8.10 s1 (Gate B, Ty 12-19/12-20: earned autonomy). Under the pressing pill, one row each for a press that sends and
+   one that deletes, his to change at once whatever the count, with what the Activity Ledger says of her presses beside
+   them: done ones nothing undid, ones undone, and her run of clean presses (earned at EARNED_STREAK with nothing undone).
+   The count never changes a pill. Paying or buying stays off, whatever these say. */
+export function trustLine(t: PressTrust | null): string {
+  if (!t) return 'Reading her presses from Activity…';
+  const base = `${t.clean} clean ${t.clean === 1 ? 'press' : 'presses'} · ${t.undone} undone${t.uncertain ? ` · ${t.uncertain} uncertain` : ''}`;
+  return t.earned ? `${base} · earned: ${t.streak} in a row` : `${base} · ${t.streak} in a row (earned at ${EARNED_STREAK} with none undone)`;
+}
+const RELAX_ROWS: ReadonlyArray<{ kind: RelaxKind; label: string; free: string; ask: string }> = [
+  { kind: 'send', label: 'Sending', free: 'A button that sends is pressed on her own.', ask: 'A button that sends shows its own card first.' },
+  { kind: 'delete', label: 'Deleting', free: 'A button that deletes is pressed on her own.', ask: 'A button that deletes shows its own card first.' },
+];
 export function PressingPill() {
   useSyncExternalStore(subscribeAppHands, appHandsRevision, appHandsRevision);
-  const c = pressingChoice();
-  return <Card title={PRESSING_PILL} description={pressingLine(c)} control={<Segmented<TypingChoice> label={PRESSING_PILL} tabs={TYPING_TABS} value={c} onChange={setPressingChoice} />} data-tai-pressing-pill />;
+  const c = pressingChoice(), [trust, setTrust] = useState<PressTrust | null>(null);
+  useEffect(() => { let live = true; activityList({ limit: 500 }).then(es => { if (live) setTrust(pressTrust(es)); }, () => { if (live) setTrust(pressTrust([])); }); return () => { live = false; }; }, [appHandsRevision()]);
+  return <Card title={PRESSING_PILL} description={pressingLine(c)} control={<Segmented<TypingChoice> label={PRESSING_PILL} tabs={TYPING_TABS} value={c} onChange={setPressingChoice} />} data-tai-pressing-pill>
+    <p className="tai-fine" role="status" data-tai-press-trust={trust ? `${trust.clean}/${trust.undone}/${trust.streak}` : 'reading'} data-earned={trust?.earned ? 'yes' : 'no'}>{trustLine(trust)}</p>
+    {RELAX_ROWS.map(r => { const v = relaxChoice(r.kind); return <SettingRow key={r.kind} label={r.label} help={v === 'free' ? r.free : r.ask}
+      control={<Segmented<TypingChoice> label={r.label} tabs={TYPING_TABS} value={v} onChange={x => setRelaxChoice(r.kind, x)} />} data-tai-relax={r.kind} />; })}
+  </Card>;
 }
 export function NeverTouchCard() {
   useSyncExternalStore(subscribeAppHands, appHandsRevision, appHandsRevision);

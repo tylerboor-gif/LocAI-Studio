@@ -59,7 +59,7 @@ export async function pccRequestFor(pcc: TaiResponder, text: string, context: Ta
   let request: { messages: readonly unknown[]; tools?: readonly unknown[] } | null = null;
   const signal = new AbortController().signal;
   if (o.prepare !== false) await pcc.prepare?.(signal);
-  await pcc.respond(text, { ...context, hold: undefined, onText: undefined, onRoute: undefined, onReceipt: undefined, onEvidence: undefined, onDelivery: undefined, signal,
+  await pcc.respond(text, { ...context, hold: undefined, onText: undefined, onThought: undefined, onRoute: undefined, onReceipt: undefined, onEvidence: undefined, onDelivery: undefined, signal,
     ...(tools?.length ? { turnTools: { tools, rule, onCall: () => undefined } } : { turnTools: undefined }), requestOnly: r => { request = r; } });
   return request;
 }

@@ -158,6 +158,7 @@ await provesAsync({claim:undefined as never,id:'v6835.r11.xai_shorter_final_reac
   const partial='synthetic deterministic long recognition '.repeat(500),final='Authoritative final fixture.';
   socket.server({type:'conversation.item.input_audio_transcription.updated',item_id:'short-final',transcript:partial});
   socket.server({type:'conversation.item.input_audio_transcription.completed',item_id:'short-final',transcript:final});
+  socket.server({type:'response.created',response:{id:'resp_sf'}}); // v6.8.8.10 s1: the user turn closes at response.created, not at the first completed snapshot
   const turn=c.getSnapshot().turns.find(t=>t.id==='short-final');assert.ok(turn?.role==='user');assert.equal(turn.text,final,'adapter never clips or combines final');assert.equal(turn.transcriptionReceipt?.partialChars,partial.length);assert.equal(turn.transcriptionReceipt?.finalChars,final.length);assert.equal(turn.transcriptionReceipt?.shorterFinal,true);
  }finally{await c.stop('fixture complete');}
 });

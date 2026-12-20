@@ -87,12 +87,20 @@ export function handsControlCategory(name) {
 }
 /** s10 (H2): the separators of a menu path ("File › New", "File > New", "File -> New", "File / New"). */
 export const HANDS_PATH_SEPARATOR = /\s*(?:\u203a|->|>|\/)\s*/;
-/** s10 (H4): what a press needs in this build, in H4's order: 'refused' (a sensitive window), 'not-offered' (pay), 'card'
- *  (send or delete: its own card, whatever the pill), else his pressing pill ('ask' or 'free'). Pure. */
-export function handsPressConsent(category, pressing = HANDS_PRESSING_DEFAULT, windowSensitive = false) {
+/* v6.8.8.10 s1 (Gate B, Ty 12-19/12-20: earned autonomy, "immediately toggleable regardless of count"). Sending and deleting
+   each have his own pill: 'ask' (its own card every time, as before; the default) or 'free' (on her own). Only those two
+   kinds can be relaxed (HANDS_RELAXABLE): a sensitive window is refused first and pay or buy is never offered, whatever any
+   pill says; a never-touch app and a secure or sensitive field are refused before any press (LocAI Senses). */
+export const HANDS_RELAXABLE = Object.freeze(['send', 'delete']);
+/** Gate B: his pill per relaxable kind, as a list of the kinds he set to 'free' (an unknown kind is never freed). Pure. */
+export const handsRelaxedKinds = (relaxed) => (Array.isArray(relaxed) ? HANDS_RELAXABLE.filter((k) => relaxed.includes(k)) : HANDS_RELAXABLE.filter((k) => relaxed?.[k] === 'free'));
+/** s10 (H4): what a press needs, in H4's order: 'refused' (a sensitive window), 'not-offered' (pay), for send or delete
+ *  'card' (its own card) unless his pill for that kind is 'free' (Gate B: `relaxed`, { send?: 'ask' | 'free', delete?: … } or
+ *  the list of kinds set free), else his pressing pill ('ask' or 'free'). Pure. (HandsRules.swift handsPressConsent, held equal.) */
+export function handsPressConsent(category, pressing = HANDS_PRESSING_DEFAULT, windowSensitive = false, relaxed = {}) {
   if (windowSensitive) return 'refused';
   if (category === 'pay') return 'not-offered';
-  if (category === 'send' || category === 'delete') return 'card';
+  if (category === 'send' || category === 'delete') return handsRelaxedKinds(relaxed).includes(category) ? 'free' : 'card';
   return pressing === 'free' ? 'free' : 'ask';
 }
 /** Whether an app (by bundle id) is one she never touches: a seed he has not paused or taken off, or one he added. Pure.

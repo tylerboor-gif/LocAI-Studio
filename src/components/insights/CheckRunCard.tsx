@@ -67,6 +67,8 @@ export function CheckRunCard({ run }: { run: CheckRun }) {
       </div>
       {run.running && run.now?.checkup && <progress className="sk-progress" max={run.now.checkup.total ?? 0} value={run.now.checkup.done} aria-label="Check progress" data-ins-check-progress />}
       {run.running && run.now?.replay && <progress className="sk-progress" max={run.now.replay.total} value={run.now.replay.done} aria-label="Replay progress" data-ins-check-progress />}
+      {/* v6.8.8.10 s1 (0.5). Cause (Ty 12-20): the finish line named no brain; it names each brain that ran, as the brain list does. */}
+      {!run.running && run.runs.length > 0 && <p className="ins-fine" role="status" data-ins-check-done>{run.runs.map(r => `${r.name}: ${r.state === 'done' ? 'finished' : r.state === 'stopped' ? 'stopped' : 'failed'}`).join(' · ')}</p>}
       {!run.running && run.status?.firstRun && run.check !== 'replay' && <p className="ins-fine" data-sk-first>The first check-up gets ready first (first time only), so it takes longer.</p>}
     </Surface>
   );

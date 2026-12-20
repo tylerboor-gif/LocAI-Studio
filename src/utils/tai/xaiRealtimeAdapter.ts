@@ -114,6 +114,16 @@ export function createXaiRealtimeAdapter(opts: {
   /** Per response: transcript so far, audio received, done/cancelled flags. */
   const responses = new Map<string, { transcript: string; receivedMs: number; done: boolean; cancelled: boolean; playing: boolean }>();
   let active: string | null = null;
+  /* v6.8.8.10 s1 (0.5). Cause (12-19/12-20 exports): the first transcription `.completed` snapshot was locked as user.final, so his turns (and the Sleep Teacher examples) were chopped to 3-5 words. xAI sends several growing/corrected snapshots per item_id. Now each item is buffered (latest wins) and ONE user.final goes out when the turn closes: response.created, a newer user item, or session close. A completed snapshot that arrives after the turn closed (xAI may answer before its transcription ends) revises that same turn (the reducer's `revision`: one turn, updated text), never a second turn; a late partial changes nothing. */
+  const pendingUser = new Map<string, { text: string; completed: boolean }>();
+  const finalizedUser = new Map<string, string>();   // item_id -> the text last sent as his final
+  const flushUser = (at: number, except?: string) => {
+    for (const [id, p] of [...pendingUser]) {
+      if (id === except) continue;
+      pendingUser.delete(id);
+      if (p.text.trim()) { finalizedUser.set(id, p.text); emit({ type: 'user.final', at, turnId: id, text: p.text, source: 'xai-transcribed' }); }
+    }
+  };
 
   const emit: TaiAdapterConnectContext['sink']['emit'] = (e) => { if (ctx && !ctx.signal.aborted) ctx.sink.emit(e); };
   const send = (event: Record<string, unknown>) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(event)); };
@@ -143,11 +153,27 @@ export function createXaiRealtimeAdapter(opts: {
       }
       case 'conversation.created': conversationId = String((ev.conversation as { id?: string })?.id ?? '') || null; break;
       case 'input_audio_buffer.speech_started': emit({ type: 'user.speech-started', at }); break; // controller decides barge-in
-      case 'conversation.item.input_audio_transcription.updated':
-        emit({ type: 'user.partial', at, turnId: String(ev.item_id), text: String(ev.transcript ?? ''), source: 'xai-transcribed', cumulative: true }); break;
-      case 'conversation.item.input_audio_transcription.completed':
-        emit({ type: 'user.final', at, turnId: String(ev.item_id), text: String(ev.transcript ?? ''), source: 'xai-transcribed' }); break;
+      case 'conversation.item.input_audio_transcription.updated': {
+        const id = String(ev.item_id), text = String(ev.transcript ?? '');
+        if (finalizedUser.has(id)) break;
+        flushUser(at, id);
+        const p = pendingUser.get(id) ?? { text: '', completed: false };
+        if (!p.completed) p.text = text;                              // a completed snapshot is not overwritten by a stale partial
+        pendingUser.set(id, p);
+        emit({ type: 'user.partial', at, turnId: id, text, source: 'xai-transcribed', cumulative: true }); break;
+      }
+      case 'conversation.item.input_audio_transcription.completed': {
+        const id = String(ev.item_id), text = String(ev.transcript ?? '');
+        if (finalizedUser.has(id)) {
+          if (text.trim() && text !== finalizedUser.get(id)) { finalizedUser.set(id, text); emit({ type: 'user.final', at, turnId: id, text, source: 'xai-transcribed', revision: true }); }
+          break;
+        }
+        flushUser(at, id);
+        pendingUser.set(id, { text, completed: true });               // latest completed snapshot wins; emitted when the turn closes
+        break;
+      }
       case 'response.created': {
+        flushUser(at);                                                // his full sentence precedes her turn
         const id = String((ev.response as { id?: string })?.id ?? '');
         if (!id) break;
         responses.set(id, { transcript: '', receivedMs: 0, done: false, cancelled: false, playing: false });
@@ -237,6 +263,7 @@ export function createXaiRealtimeAdapter(opts: {
         socket.onclose = (e) => {
           clearTimeout(timer);
           if (!acknowledged) { reject(new Error(`Grok voice closed before the session started (${e.code})`)); return; }
+          flushUser(now());
           if (!closingByOwner) {
             opts.audio.stopCapture(); opts.audio.clear(null);
             emit({ type: 'mic.stopped', at: now(), reason: 'error' });
@@ -267,11 +294,12 @@ export function createXaiRealtimeAdapter(opts: {
       if (active === id) active = null;
     },
     async stop() {
+      flushUser(now());
       closingByOwner = true;
       opts.audio.stopCapture(); opts.audio.clear(null);
       if (ws && ws.readyState <= 1) ws.close(1000, 'owner stopped the session');
       ws = null;
     },
-    dispose() { closingByOwner = true; try { ws?.close(1000, 'disposed'); } catch { /* closed */ } ws = null; opts.audio.dispose(); ctx = null; responses.clear(); },
+    dispose() { flushUser(now()); pendingUser.clear(); finalizedUser.clear(); closingByOwner = true; try { ws?.close(1000, 'disposed'); } catch { /* closed */ } ws = null; opts.audio.dispose(); ctx = null; responses.clear(); },
   };
 }

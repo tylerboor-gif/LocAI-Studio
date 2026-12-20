@@ -118,7 +118,15 @@ export const actQuestionLean = (shortcuts: readonly string[] = []) => Object.fre
    records (route.macCommand.steps[].line of a done step), never from his words, as context in the prompt (its instructions,
    and so its prewarmed session, are the same). It goes live only when his Mac's measure of both sets with and without the
    line (replay-commands-lib.mjs, `LineYes`) shows no sentence that must not act answered yes with it that was no without. */
-export const LAST_DID_LIVE = false;
+/* v6.8.8.10 s1 (A2, Ty 12-19: "Pause.", "Resume.", "Skip." and "Stop." after a play went to the deep brain, slow, and Gemma's
+   "Pause." ended silent): the line goes live for one kind of turn only. His 12-19 measure gave every sentence the line and
+   it added false starts; live, the line is given only on a turn after a play or a media command that LocAI did
+   (lastMediaDidOf: the last done step's command is of LAST_DID_KINDS), and a yes asked with it may act only as one of those
+   kinds (readCommand: anything else read with it goes on to the deep brain). His 12-14 answers file holds no answer asked
+   with the line, so its replay cannot show the line's effect; the Mac's `replay-commands-line` step measures it. */
+export const LAST_DID_LIVE = true;
+/** A2: the kinds of done command whose line the yes or no may be asked with, and the only kinds such a yes may act as. */
+export const LAST_DID_KINDS: readonly string[] = Object.freeze(['play', 'media']);
 /** The made-up line the measure asks every sentence with (a deed line of LocAI's own form). */
 export const LAST_DID_SAMPLE = 'Paused Music.';
 /** The yes or no's prompt with what LocAI last did (context only). Pure. */
@@ -130,6 +138,19 @@ export function lastDidOf(history: ReadonlyArray<{ role: string; id?: string; ro
     const steps = ((t.route ?? {}) as { macCommand?: { steps?: Array<{ line?: unknown; outcome?: unknown }> } }).macCommand?.steps ?? [];
     const done = steps.filter(x => x?.outcome === 'done' && typeof x.line === 'string' && x.line.trim());
     if (done.length) return String(done[done.length - 1]!.line).replace(/\s+/g, ' ').trim().slice(0, 200);
+  }
+  return null;
+}
+/** A2: the line of the last done Mac command in this conversation when that command was a play or a media control
+ *  (LAST_DID_KINDS); null when none, or when the last done command was of another kind. Pure. */
+export function lastMediaDidOf(history: ReadonlyArray<{ role: string; id?: string; route?: unknown }> | undefined, currentTurnId?: string): string | null {
+  for (const t of [...(history ?? [])].reverse()) {
+    if (t.role !== 'assistant' || (currentTurnId && t.id === currentTurnId)) continue;
+    const steps = ((t.route ?? {}) as { macCommand?: { steps?: Array<{ line?: unknown; outcome?: unknown; cmd?: { kind?: unknown } }> } }).macCommand?.steps ?? [];
+    const done = steps.filter(x => x?.outcome === 'done' && typeof x.line === 'string' && x.line.trim());
+    if (!done.length) continue;
+    const last = done[done.length - 1]!;
+    return LAST_DID_KINDS.includes(String(last.cmd?.kind ?? '')) ? String(last.line).replace(/\s+/g, ' ').trim().slice(0, 200) : null;
   }
   return null;
 }
@@ -320,7 +341,7 @@ export function toolOutcome(name: string, args: unknown, choices: ReadChoices = 
 /** A tool's call read, or null. Pure. */
 export const toolReading = (name: string, args: unknown, choices: ReadChoices = {}): CommandReading | null => toolOutcome(name, args, choices).reading;
 /** A reading's command, or why LocAI has none for it. */
-export type CommandOutcome = { command: MacCommand; why: null } | { command: null; why: string };
+export type CommandOutcome = { command: MacCommand; why: null } | { command: null; why: string; /** v6.8.8.10 s1 (0.1): not a command he gave, so the deep brain is told nothing of it */ quiet?: true };
 /** The command LocAI runs for a reading, or why it has none (the turn then goes on to the deep brain). `said`: his words
  *  (an event or a reminder is drafted from them). Pure. */
 export function commandOutcome(r: CommandReading, said = '', today: Date = new Date()): CommandOutcome {
@@ -349,21 +370,43 @@ export function commandOutcome(r: CommandReading, said = '', today: Date = new D
     /* v6.8.8.8 s10Z (F5a, session 10's question 1 at the planner's default): an event or a reminder whose draft read any one
        of a title, a day or a time stays on this Mac; her line says what she read and what she needs, as before session 10
        (calendarIntent.ts, reminderCreate.ts). It goes on to the deep brain only when the draft read none of the three. */
+    /* v6.8.8.10 s1 (0.1). Cause (Ty's replays of 12-20: g1 "I want to bake bread this weekend. What flour should I buy?" was
+       made an event on both; "Type milk and eggs in notes." became a reminder titled with his whole sentence on Gemma): F5a
+       kept any draft that read one part, and a title alone is any sentence. An event or a reminder stays on this Mac when his
+       sentence names the kind by the add tool's own words (addNamed), or its draft read a day, a time or a length from now;
+       a question (his sentence's last mark) that names neither kind needs a whole draft with its day or time. Otherwise the
+       turn goes on to the deep brain, which has add_event and add_reminder and answers a question. */
     case 'calendar_event': case 'reminder': {
       if (!said.trim()) return not('nothing said to draft from');
-      const fields = r.fields ? { fields: r.fields } : {};
+      const fields = r.fields ? { fields: r.fields } : {}, noun = r.kind === 'calendar_event' ? 'event' : 'reminder';
       const d = draftOf(r.kind, said, today, r.fields), cmd: MacCommand = r.kind === 'calendar_event' ? { kind: 'add_event', said: said.trim().slice(0, 500), ...fields } : { kind: 'add_reminder', said: said.trim().slice(0, 500), ...fields };
-      return d.whole || d.read > 0 ? is(cmd) : not(`the ${r.kind === 'calendar_event' ? 'event' : 'reminder'}'s draft read no title, day or time`);
+      const quiet = (why: string): CommandOutcome => ({ command: null, why, quiet: true }), named = addNamed(r.kind, said);
+      // A draft that read nothing is never a command; it is told to the deep brain only when he named the kind (0.1).
+      if (!d.whole && d.read === 0) return named ? not(`the ${noun}'s draft read no title, day or time`) : quiet(`the ${noun}'s draft read no title, day or time, and he names no ${noun}`);
+      if (named) return is(cmd);
+      if (endsAsQuestion(said)) return d.whole && d.when ? is(cmd) : quiet(`a question that names no ${noun}, and its draft is not whole`);
+      return d.when ? is(cmd) : quiet(`the ${noun}'s draft read no day or time, and he names no ${noun}`);
     }
     case 'in_app': return not('acting inside an app is the deep brain\'s');
   }
 }
 /** s10Z (F5a, F5i): what LocAI's own draft of his words makes of an event or a reminder: whole, or how many of a title, a day
- *  and a time it read (readOf). Pure. */
-export function draftOf(kind: 'calendar_event' | 'reminder', said: string, today: Date = new Date(), fields?: DraftFields | null): { whole: boolean; read: number } {
-  const d = kind === 'calendar_event' ? draftCalendarEvent(said, today, fields) : draftReminder(said, today, fields);
-  return d.kind === 'draft' ? { whole: true, read: 3 } : { whole: false, read: d.read.length };
+ *  and a time it read (readOf); v6.8.8.10 s1 (0.1): `when`, whether it read a day, a time or a length from now (a whole
+ *  event always has both; a whole reminder may be a title alone). Pure. */
+export function draftOf(kind: 'calendar_event' | 'reminder', said: string, today: Date = new Date(), fields?: DraftFields | null): { whole: boolean; read: number; when: boolean } {
+  if (kind === 'calendar_event') { const d = draftCalendarEvent(said, today, fields); return d.kind === 'draft' ? { whole: true, read: 3, when: true } : { whole: false, read: d.read.length, when: d.when ?? true }; }
+  const d = draftReminder(said, today, fields);
+  return d.kind === 'draft' ? { whole: true, read: 3, when: d.due != null } : { whole: false, read: d.read.length, when: d.when ?? true };
 }
+/** v6.8.8.10 s1 (0.1): the add tool's own words for each kind (its `what` choice, and the word its description and the
+ *  kind's own command use: "an event on his calendar", "a reminder", "remind"). Not a reading of his meaning: whether his
+ *  sentence names the kind he would be adding, as F5h asks whether it names the timer tool or one of its units. */
+export const ADD_OWN_WORDS: Readonly<Record<'calendar_event' | 'reminder', readonly string[]>> = Object.freeze({ calendar_event: Object.freeze(['event', 'calendar']), reminder: Object.freeze(['reminder', 'remind']) });
+/** 0.1: whether his sentence names the kind by the add tool's own words (singular or plural, as every word here). Pure. */
+export const addNamed = (kind: 'calendar_event' | 'reminder', said: string): boolean => { const w = wordsOf(said); return ADD_OWN_WORDS[kind].some(k => hasWord(w, k)); };
+/** 0.1: whether his sentence ends on a question mark (its last mark, closing quotes and brackets aside), as
+ *  answersHerQuestion reads hers. Pure. */
+export const endsAsQuestion = (said: string): boolean => String(said ?? '').replace(/[\s"'’”»)\]]+$/u, '').endsWith('?');
 /* v6.8.8.8 s10Z (F5i). Ty's replay of 12-14 (h-c54, a reminder with a day and a clock time; held sentences are named by id only, v6.8.8.9 s1): the reader called
    `add` event; the event's draft lacks a title, and the reminder's draft of the same words is whole. An `add` call's kind
    is decided by LocAI's own drafts, in this order: the named kind's draft is whole: that kind; else, when it is the answer's
@@ -716,7 +759,9 @@ async function settle(said: string, calls: readonly CommandToolCall[], order: 'm
   if (!all.length) {
     // s10 (A2): an event or a reminder whose draft is not whole says what it lacks, for the deep brain the turn goes on to.
     const draft = got.length === named.length ? cmds.findIndex((c, i) => !c?.command && (readings[i]!.kind === 'calendar_event' || readings[i]!.kind === 'reminder')) : -1;
-    if (draft >= 0) return result([], got, `draft: ${cmds[draft]!.why}`, checkedLine(readings[draft]!.kind, cmds[draft]!.why!));
+    // v6.8.8.10 s1 (0.1): a draft that was no command he gave (a question, or no day or time in a sentence naming no event or
+    // reminder) goes on with nothing said of it, so the deep brain is not steered to add what he did not ask for.
+    if (draft >= 0) { const c = cmds[draft] as Extract<CommandOutcome, { command: null }>; return result([], got, `draft: ${c.why}`, c.quiet ? null : checkedLine(readings[draft]!.kind, c.why)); }
     return result([], got, got.length < named.length ? 'a call was not read' : 'no command for a reading', triedLine(named, readings, said, today));
   }
   /* s6 (T3): the browser command made whole (mac/macCommand.ts wholeBrowserCommands): an engine named at the start of a
@@ -835,7 +880,8 @@ export async function readCommand(said: string, o: ReadOptions): Promise<Command
   };
   const run = async (): Promise<CommandRead> => {
     // The lean yes or no first, on its prewarmed session.
-    const a = await ask(actQuestionLean(names), LAST_DID_LIVE && o.lastDid ? lastDidPrompt(said, o.lastDid) : undefined), firstMs = Math.round(now() - t0), warm = { firstPrewarmed: a.prewarmed ?? null };
+    const withLine = LAST_DID_LIVE && !!o.lastDid;
+    const a = await ask(actQuestionLean(names), withLine ? lastDidPrompt(said, o.lastDid!) : undefined), firstMs = Math.round(now() - t0), warm = { firstPrewarmed: a.prewarmed ?? null };
     if (a.values?.act !== true) return none(firstMs, a.values?.act === false ? 'act false' : fieldWhy(valuesOf(a.values), 'act'), warm);
     if (!o.askTools) throw new Error('This form needs Apple\'s tool route (askTools).');
     // On yes, the reader, free to call or not; then LocAI's checks (settle).
@@ -893,6 +939,12 @@ export async function readCommand(said: string, o: ReadOptions): Promise<Command
     }
     return read;
   };
-  try { return await run(); }
+  /* A2: a yes asked with what LocAI last did acts only as a play or a media control (LAST_DID_KINDS); a command of another
+     kind read on such a turn is not run on this Mac, and the turn goes on to the deep brain with nothing said of it. */
+  const held = (r: CommandRead): CommandRead => {
+    if (!(LAST_DID_LIVE && o.lastDid) || !r.commands.length || r.commands.every(c => LAST_DID_KINDS.includes(c.kind))) return r;
+    return { ...r, commands: [], tried: null, trace: { ...r.trace, why: `with the last-did line: ${r.commands.map(c => c.kind).join(', ')} is not a play or a media control` } };
+  };
+  try { return held(await run()); }
   catch (e) { if (e && typeof e === 'object') (e as { readTrace?: ReadTrace }).readTrace = { ...base(), named: [], why: `failed: ${errCode(e)}` }; throw e; }
 }

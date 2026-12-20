@@ -168,11 +168,38 @@ export const DOCUMENT_TOOL = Object.freeze({ type: 'function' as const, function
   parameters: Object.freeze({ type: 'object' as const, required: Object.freeze(['kind']), properties: Object.freeze({
     kind: { type: 'string', enum: ['read', 'edit', 'create', 'export'], description: 'What to do.' },
     from: { type: 'number', description: 'read: the first part number to read.' },
-    changes: { type: 'array', description: 'edit: the changes, one per part.', items: { type: 'object', properties: { part: { type: 'number' }, text: { type: 'string' }, op: { type: 'string', enum: ['text', 'insert', 'remove'] }, sheet: { type: 'string' }, cell: { type: 'string' }, value: { type: 'string' }, formula: { type: 'string' } } } },
+    /* v6.8.8.10 s1 (0.4). Cause (Ty's 12-20 Gemma edit: two `document` edit calls, both BAD_CHANGE): every field of a change was
+       optional and undescribed, so a small model filled in names of its own. Each change now names its part (required) and
+       says what each field is; harmless other names are read as these (documentChangesOf below, and the worker's clean_changes). */
+    changes: { type: 'array', description: 'edit: the changes, one per part, as a list of objects (not text).', items: { type: 'object', required: ['part'], properties: {
+      part: { type: 'number', description: 'The number of the part to change, as LocAI numbered it.' },
+      op: { type: 'string', enum: ['text', 'insert', 'remove'], description: 'text: replace the part\'s text (the default). insert: add a new part after it. remove: delete it.' },
+      text: { type: 'string', description: 'For text and insert: the whole new text of the part.' },
+      sheet: { type: 'string', description: 'A spreadsheet cell: its sheet.' }, cell: { type: 'string', description: 'A spreadsheet cell: its address, such as B3.' },
+      value: { type: 'string', description: 'A spreadsheet cell: its new value.' }, formula: { type: 'string', description: 'A spreadsheet cell: its new formula.' } } } },
     format: { type: 'string', enum: ['word', 'deck', 'sheet', 'markdown'], description: 'create: the kind of file.' },
     name: { type: 'string', description: 'create: the file name, without its extension.' },
     parts: { type: 'array', description: 'create: its parts in order (kind heading, paragraph or bullet; a deck part has slide and kind title or paragraph; a sheet part has sheet, cell and value or formula).', items: { type: 'object', properties: { kind: { type: 'string' }, text: { type: 'string' }, level: { type: 'number' }, slide: { type: 'number' }, sheet: { type: 'string' }, cell: { type: 'string' }, value: { type: 'string' }, formula: { type: 'string' } } } },
   }) }) }) }) as unknown as TurnTool;   // its parameters hold arrays, which the other tools' helper does not write
+/** v6.8.8.10 s1 (0.4): other names a model gives a change's fields, read as the schema's own (the worker's clean_changes
+ *  reads the same, scripts/locai-doc-worker.py CHANGE_ALIASES). */
+export const DOCUMENT_CHANGE_ALIASES: Readonly<Record<string, readonly string[]>> = Object.freeze({ part: Object.freeze(['part_id', 'partId', 'id', 'number', 'index']), text: Object.freeze(['new_text', 'newText', 'content', 'replacement']) });
+const OP_ALIASES: Readonly<Record<string, string>> = Object.freeze({ replace: 'text', edit: 'text', update: 'text', change: 'text', delete: 'remove', add: 'insert' });
+/** 0.4: a `document` call's changes as a list: a list as given, or a list a small model wrote out as JSON text; each change
+ *  with the schema's own field names (an alias is read only when the field itself is absent). Anything else: []. Pure. */
+export function documentChangesOf(v: unknown): Array<Record<string, unknown>> {
+  let list: unknown = v;
+  if (typeof list === 'string') { try { list = JSON.parse(list); } catch { return []; } }
+  if (list && typeof list === 'object' && !Array.isArray(list)) list = [list];   // one change given alone
+  if (!Array.isArray(list)) return [];
+  return list.slice(0, 200).map(c => {
+    if (!c || typeof c !== 'object' || Array.isArray(c)) return {};
+    const x: Record<string, unknown> = { ...(c as Record<string, unknown>) };
+    for (const [own, others] of Object.entries(DOCUMENT_CHANGE_ALIASES)) if (x[own] === undefined) { const a = others.find(k => x[k] !== undefined); if (a) x[own] = x[a]; }
+    if (typeof x.op === 'string' && OP_ALIASES[x.op.toLowerCase()]) x.op = OP_ALIASES[x.op.toLowerCase()];
+    return x;
+  });
+}
 /** v6.8.8.8 s1 (D3): the one line the tools' rule gains for it. */
 export const CALCULATE_RULE = 'For arithmetic, calculate; do not work it out yourself.';
 /* v6.8.8.8 s2 (P1): the tools a deep brain is handed are a per-brain setting (router/intents.ts LIVE_DEEP_TOOL_LIST), one
