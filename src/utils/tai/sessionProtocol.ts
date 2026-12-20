@@ -226,7 +226,7 @@ export type TaiRestrictedSource = 'mail' | 'reminders' | 'contacts' | 'shelf' | 
 /** v6.8.8.7 s3 (Gate L2.1): the other sources a turn may carry, marked so that the paid deep brain (and nothing else) can
  *  leave them out unless Ty lets it see them. They change nothing for the private cloud, Cloud Pro or MacGPT (those read
  *  `restrictedSources` only). */
-export type TaiPaidSource = 'calendar' | 'notes' | 'spotlight' | 'desk' | 'look' | 'errand' | 'memory' | /** v6.8.8.9 s3 (D3.4) */ 'documents';
+export type TaiPaidSource = 'calendar' | 'notes' | 'spotlight' | 'desk' | 'look' | 'errand' | 'memory' | /** v6.8.8.9 s3 (D3.4) */ 'documents' | /** v6.8.8.10 s2 (Gate A): the Desktop Bridge */ 'desktop';
 /** What a turn's route says LocAI read or used for it, as paid-brain sources: the host's calendar read or the deep brain's
  *  calendar tool, a look or a picture, the desk, an errand, a recalled or kept memory, a file search. Pure. */
 export function paidSourcesOfRoute(r: Partial<TaiTurnRoute> | undefined): TaiPaidSource[] {
@@ -236,6 +236,7 @@ export function paidSourcesOfRoute(r: Partial<TaiTurnRoute> | undefined): TaiPai
   if (r.pictureBy || r.intent === 'look') out.add('look');
   if (typeof r.intent === 'string' && r.intent.startsWith('desk')) out.add('desk');
   if (r.errand) out.add('errand');
+  if (r.desktopRead?.ok) out.add('desktop');   // v6.8.8.10 s2 (Gate A)
   if ((r.memory?.recalled ?? 0) > 0 || (r.kept && r.kept.outcome !== 'not-kept' && r.kept.outcome !== 'failed' && r.kept.outcome !== 'late')) out.add('memory');
   return [...out];
 }
@@ -372,6 +373,10 @@ export interface TaiConfigReceiptV1 { schema: 'locai.tai.modelConfig/1'; section
 export interface TaiWebSource { labels: string[]; site: string; title: string; url: string; fetchedAt: number; passages: string[] }
 /** v6.8.5 M3–M5 — routing facts for one turn. Apple's model reports no confidence; none is invented here. */
 export interface TaiTurnRoute {
+  /** v6.8.8.10 s2 (Gate A): what the Desktop Bridge read for this turn (its `desktop_context` tool): which, whether it was
+   *  read, and counts only (never a path, an address or the clipboard's text). The paid brain counts it as `desktop`; the
+   *  noticer never learns from the turn (memory/observer.ts). */
+  desktopRead?: { kind: 'finder' | 'browser_tab' | 'clipboard'; ok: boolean; status?: string; chars?: number; count?: number };
   answeredBy: 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
   /** v6.8.8.2 Gate B: who sat in the deep seat for this turn (the private cloud or Qwen), and why. After Gate B (B7):
    *  'apple' is Apple's on-device model answering as the private cloud's fallback (or looking at a picture, B6). */

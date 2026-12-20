@@ -62,14 +62,14 @@ await provesAsync({ ...C, id: 'v68810.s1.0_4.an_edit_sent_as_aliases_or_json_tex
   assert.deepEqual(sent.map(c => [c.part, c.text, c.op]), [[2, 'Tea follows the tide table.', undefined], [3, undefined, 'remove']]); assert.equal(a.ops[0]!.body.path, DOC.path);
   const t = await edit({ kind: 'edit', changes: '[{"part": 1, "text": "From JSON text."}]' }, () => done());
   assert.deepEqual((t.ops[0]!.body.changes as Body[]).map(c => [c.part, c.text]), [[1, 'From JSON text.']]);
-  const junk = await edit({ kind: 'edit', changes: 'oops' }, () => done()); assert.deepEqual(junk.ops[0]!.body.changes, [], 'junk goes on as no changes, and the service refuses it by name');
+  const junk = await edit({ kind: 'edit', changes: 'oops' }, () => done()); assert.equal(junk.ops.length, 0, 'junk is no change: it is not sent, and LocAI refuses it by name (v6.8.8.10 s2 0.3; Rule 19)'); assert.equal(junk.doc!.code, 'BAD_CHANGE');
 });
 await provesAsync({ ...C, id: 'v68810.s1.0_4.a_failed_edit_puts_the_workers_sentence_on_the_route_and_says_it_to_him', sourceRef: 'turn/deepTools.ts runDeepTool (docWhy on route.document)' }, async () => {
   const WHY = 'Change 2 names no part by number (its fields: position, replacement_words).';
   const f = await edit({ kind: 'edit', changes: [{ position: 2, replacement_words: 'x' }] }, () => ({ ok: false, code: 'BAD_CHANGE', error: WHY }));
-  assert.equal(f.doc!.ok, false); assert.equal(f.doc!.code, 'BAD_CHANGE'); assert.equal(f.doc!.why, WHY, 'the worker\'s sentence is kept'); assert.ok(f.out.length > 0, 'something was said to him');
-  const long = await edit({ kind: 'edit', changes: [{ part: 1, text: 'x' }] }, () => ({ ok: false, code: 'BAD_CHANGE', error: 'e'.repeat(500) })); assert.equal(long.doc!.why.length, 160, 'at most 160 characters');
-  const bare = await edit({ kind: 'edit', changes: [{ part: 1, text: 'x' }] }, () => ({ ok: false, code: 'BAD_CHANGE' })); assert.ok(!('why' in bare.doc!), 'no sentence: no why');
+  assert.equal(f.doc!.ok, false); assert.equal(f.doc!.code, 'BAD_CHANGE'); assert.equal(f.doc!.why, `${WHY.replace(/[.\s]+$/, "")} (args keys: kind, changes)`, 'the worker\'s sentence is kept, with the call\'s key names (v6.8.8.10 s2 0.3; Rule 19)'); assert.ok(f.out.length > 0, 'something was said to him');
+  const long = await edit({ kind: 'edit', changes: [{ part: 1, text: 'x' }] }, () => ({ ok: false, code: 'BAD_CHANGE', error: 'e'.repeat(500) })); assert.ok(long.doc!.why.length <= 160 && long.doc!.why.endsWith('(args keys: kind, changes)'), 'at most 160 characters, the keys kept (s2 0.3; Rule 19)');
+  const bare = await edit({ kind: 'edit', changes: [{ part: 1, text: 'x' }] }, () => ({ ok: false, code: 'BAD_CHANGE' })); assert.equal(bare.doc!.why, '(args keys: kind, changes)', 'no sentence: the key names alone (s2 0.3; Rule 19)');
   const ok = await edit({ kind: 'edit', changes: [{ part: 1, text: 'x' }] }, () => done()); assert.equal(ok.doc!.ok, true); assert.ok(!('why' in ok.doc!));
 });
 

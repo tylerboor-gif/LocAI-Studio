@@ -1,0 +1,94 @@
+// ── senses/desktopBridge.ts (v6.8.8.10 session 2, Gate A) — "this" on his Mac, read only, only when a turn asks ──
+//
+// Ty (12-20): "Summarize this page", "What did I just copy?", "What files do I have selected?" should work with any brain,
+// with no trigger phrase and nothing read in the background. Three reads in LocAI Senses (module desktopBridge,
+// scripts/tai-native/Senses/DesktopBridgeModule.swift), each off until he turns it on (Abilities › This Mac; the launcher's
+// consent ledger: desktop-finder, desktop-browser, desktop-clipboard), each through the governed dispatcher as a read. The
+// brain asks with one tool, `desktop_context` (turn/tools.ts), offered only while at least one of the three is on. What
+// comes back is labelled data, never his words: the Activity Ledger keeps counts only (never the clipboard's text or an
+// address), and the noticer never keeps it as something he said (turn/deepTools.ts marks the turn `desktop`).
+import { nativeInvoke, nativeConsent } from '../nativeClient';
+import { currentCapabilitySnapshot, dispatchCapability, registerCapabilityExecutor } from '../capabilities/dispatch';
+import { neverTouchArgs } from '../hands/appHands';
+import { DESKTOP_PAGE_DEADLINE_MS } from '../../../../scripts/tai-native/desktop-bridge.mjs';
+
+export type DesktopKind = 'finder' | 'browser_tab' | 'clipboard';
+export const DESKTOP_KINDS: readonly DesktopKind[] = Object.freeze(['finder', 'browser_tab', 'clipboard']);
+/** Each kind's capability (declared.ts), LocAI Senses operation and standing consent. */
+export const DESKTOP_KIND_OF: Readonly<Record<DesktopKind, { capability: string; op: string; ledger: string; title: string }>> = Object.freeze({
+  finder: { capability: 'sense.desktop.finder', op: 'finderSelection', ledger: 'desktop-finder', title: 'Your Finder selection' },
+  browser_tab: { capability: 'sense.desktop.browser', op: 'browserTab', ledger: 'desktop-browser', title: 'Your active browser tab' },
+  clipboard: { capability: 'sense.desktop.clipboard', op: 'clipboard', ledger: 'desktop-clipboard', title: 'Your clipboard' },
+});
+export const DESKTOP_CAPABILITY_IDS: readonly string[] = Object.freeze(DESKTOP_KINDS.map(k => DESKTOP_KIND_OF[k].capability));
+
+export interface FinderSelection { running: boolean; items: Array<{ path: string; name: string }>; total: number; truncated: boolean }
+export interface BrowserTab { browser: string | null; bundleId?: string; url?: string; title?: string; private?: boolean; reason?: string }
+export interface ClipboardRead { text?: string; chars?: number; truncated?: boolean; kind?: 'text' | 'url'; empty?: boolean }
+
+/** The kinds he has on now: the capability's switch set and its standing consent armed (the snapshot the dispatcher reads).
+ *  Pure over the snapshot. */
+export function desktopKindsOn(entries: ReadonlyArray<{ id: string; enabled?: boolean; access?: { localConsent?: string } }> = currentCapabilitySnapshot().entries): DesktopKind[] {
+  return DESKTOP_KINDS.filter(k => { const e = entries.find(x => x.id === DESKTOP_KIND_OF[k].capability); return !!e?.enabled && e.access?.localConsent === 'on'; });
+}
+
+const deadline = { deadlineMs: DESKTOP_PAGE_DEADLINE_MS };
+registerCapabilityExecutor('sense.desktop.finder', async (_args, { signal }) => {
+  const { result } = await nativeInvoke<FinderSelection>('senses', 'desktopBridge', 'finderSelection', {}, { signal, ...deadline });
+  return { value: result, evidence: { count: result.items?.length ?? 0 } };   // counts only: never a path
+});
+registerCapabilityExecutor('sense.desktop.browser', async (_args, { signal }) => {
+  const { result } = await nativeInvoke<BrowserTab>('senses', 'desktopBridge', 'browserTab', { ...neverTouchArgs() }, { signal, ...deadline });
+  return { value: result, evidence: { count: result.url ? 1 : 0 } };   // never the address
+});
+registerCapabilityExecutor('sense.desktop.clipboard', async (_args, { signal }) => {
+  const { result } = await nativeInvoke<ClipboardRead>('senses', 'desktopBridge', 'clipboard', {}, { signal, ...deadline });
+  return { value: result, evidence: { chars: result.chars ?? 0 } };   // never the text
+});
+
+/** The folders he approved for documents (the launcher's documents-write consent), to say whether a selected file is inside
+ *  one. Empty when off or unreachable. */
+async function approvedFolders(): Promise<string[]> {
+  try { return (await nativeConsent()).capabilities.find(c => c.id === 'documents-write')?.scopes ?? []; } catch { return []; }
+}
+const inside = (path: string, folders: readonly string[]) => folders.some(f => path === f || path.startsWith(f.endsWith('/') ? f : `${f}/`));
+
+/** What one read gives the brain: labelled data, plain lines. Pure over its inputs. */
+export function desktopDataText(kind: DesktopKind, value: unknown, folders: readonly string[] = []): string {
+  if (kind === 'finder') {
+    const v = value as FinderSelection;
+    if (!v?.running) return 'Finder selection (data, from his Mac): Finder is not running, so nothing is selected.';
+    if (!v.items?.length) return 'Finder selection (data, from his Mac): nothing is selected in Finder.';
+    const lines = v.items.map(i => `- ${i.name} (${i.path})${folders.length ? (inside(i.path, folders) ? ' [in a folder he approved for documents]' : ' [not in a folder he approved for documents]') : ''}`);
+    return `Finder selection (data, from his Mac; names and places only, never the files' contents): ${v.total} selected${v.truncated ? `, the first ${v.items.length} listed` : ''}.\n${lines.join('\n')}`;
+  }
+  if (kind === 'browser_tab') {
+    const v = value as BrowserTab;
+    if (!v?.browser) return 'Active browser tab (data, from his Mac): no Chrome or Safari window is open.';
+    if (v.private) return `Active browser tab (data, from his Mac): the ${v.browser} window in front is private, so it was not read.`;
+    if (!v.url) return `Active browser tab (data, from his Mac): the ${v.browser} tab in front is not a web page (${v.reason ?? 'no address'}).`;
+    return `Active browser tab (data, from his Mac; the address and title only, not the page): ${v.browser}\nTitle: ${v.title || '(none)'}\nAddress: ${v.url}\nTo say what the page says, open or look it up (look_up, or LocAI Browser) only if he asks.`;
+  }
+  const v = value as ClipboardRead;
+  if (v?.empty || !v?.text) return 'Clipboard (data, from his Mac): the clipboard holds no text.';
+  return `Clipboard (data he copied, not his own words; read once, never kept)${v.truncated ? `, the first ${v.text.length} of ${v.chars} characters` : ''}:\n"""\n${v.text}\n"""`;
+}
+/** A read LocAI Senses refused, in LocAI's words. Pure. */
+export function desktopRefusedText(kind: DesktopKind, reason: string): string {
+  return `${DESKTOP_KIND_OF[kind].title} (data, from his Mac): not read. ${reason.replace(/\s+/g, ' ').trim().slice(0, 240)}`;
+}
+
+/** Read one kind for a turn, through the dispatcher. `text` is what the brain is given; `ok` whether it was read. */
+export async function readDesktop(kind: DesktopKind, o: { turnId?: string; sessionId?: string; signal?: AbortSignal; why?: string } = {},
+  deps: { dispatch?: typeof dispatchCapability; folders?: () => Promise<string[]> } = {}): Promise<{ ok: boolean; text: string; status: string; chars?: number; count?: number }> {
+  const spec = DESKTOP_KIND_OF[kind];
+  const run = await (deps.dispatch ?? dispatchCapability)<FinderSelection | BrowserTab | ClipboardRead>({ id: spec.capability, requestedBy: 'conductor', args: {},
+    ...(o.turnId ? { turnId: o.turnId } : {}), ...(o.sessionId ? { sessionId: o.sessionId } : {}), ...(o.signal ? { signal: o.signal } : {}), why: o.why ?? spec.title });
+  if (run.status !== 'ran' || !run.result) {
+    const reason = run.error ? String((run.error as Error)?.message ?? run.error) : run.reason;
+    return { ok: false, status: run.status, text: desktopRefusedText(kind, reason || 'It is switched off.') };
+  }
+  const folders = kind === 'finder' ? await (deps.folders ?? approvedFolders)() : [];
+  const v = run.result.value as FinderSelection & ClipboardRead;
+  return { ok: true, status: 'ran', text: desktopDataText(kind, run.result.value, folders), ...(kind === 'clipboard' ? { chars: v.chars ?? 0 } : {}), ...(kind === 'finder' ? { count: v.items?.length ?? 0 } : {}) };
+}

@@ -72,4 +72,5 @@ export function withheldOf(sources: readonly PaidSeeable[] | undefined, row: Sou
 export const PAID_SIGHT_OF_CAPABILITY: Readonly<Record<string, PaidSeeable>> = Object.freeze({
   'sense.calendar.read': 'calendar', 'sense.mail.read': 'mail', 'sense.reminders.read': 'reminders', 'sense.contacts.read': 'contacts',
   'notes.read': 'notes', 'sense.spotlight.search': 'spotlight', 'sense.desk.look': 'desk', 'sense.look': 'look', 'memory.recall': 'memory',
+  /* v6.8.8.10 s2 (Gate A) */ 'sense.desktop.finder': 'desktop', 'sense.desktop.browser': 'desktop', 'sense.desktop.clipboard': 'desktop',
 });

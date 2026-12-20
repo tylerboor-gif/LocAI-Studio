@@ -23,6 +23,7 @@ import { shortPointingQuestion } from '../../src/utils/tai/floor/finishRule';
 import { REPLY_RELEASE_MS } from '../../src/utils/tai/appleSpeechAdapter';
 import { noteReplacingCause, replySpeaking, setReplySpeakingProbe } from '../../src/utils/tai/floor/replySpeaking';
 import { ttsLauncher } from '../support/v6861-tts-launcher';
+import { ackPrepareProblem } from '../../scripts/tai-native/ack-limits.mjs';   // v6.8.8.10 s2 (0.2)
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const until = async (f: () => boolean, label: string, ms = 5000) => { const end = Date.now() + ms; while (!f()) { if (Date.now() > end) throw new Error(`Timed out: ${label}`); await sleep(5); } };
@@ -130,6 +131,8 @@ const bridge: SpeechBridge = {
       if (b.cmd === 'hello') setTimeout(() => send({ type: 'ready', transcriberAvailable: true, fixture: true, ...(boundaryCapable ? { turnBoundary: 1 } : {}) }), 1);
       if (b.cmd === 'start') setTimeout(() => send({ type: 'micStarted' }), 1);
       if (b.cmd === 'ackPrepare') {
+        // v6.8.8.10 s2 (0.2, rule 22): the stand-in obeys the real launcher's gate (scripts/tai-native/ack-limits.mjs); it held no bound, so the 16-line refusal went unseen.
+        const problem = ackPrepareProblem(b.lines); if (problem) return { ok: false, status: 422, body: { error: problem } };
         const v = String(b.voiceId), lines = b.lines as string[], have = kept.get(v) ?? new Set<string>();
         if (!kept.has(v)) { kept.clear(); kept.set(v, have); }   // another voice: the old one's audio is dropped
         setTimeout(() => { for (const text of lines) if (kept.get(v) === have && !have.has(text)) { synthesised.push({ voiceId: v, text }); have.add(text); send({ type: 'ackReady', voiceId: v, text }); } }, warmMs);

@@ -181,6 +181,18 @@ export const DOCUMENT_TOOL = Object.freeze({ type: 'function' as const, function
     name: { type: 'string', description: 'create: the file name, without its extension.' },
     parts: { type: 'array', description: 'create: its parts in order (kind heading, paragraph or bullet; a deck part has slide and kind title or paragraph; a sheet part has sheet, cell and value or formula).', items: { type: 'object', properties: { kind: { type: 'string' }, text: { type: 'string' }, level: { type: 'number' }, slide: { type: 'number' }, sheet: { type: 'string' }, cell: { type: 'string' }, value: { type: 'string' }, formula: { type: 'string' } } } },
   }) }) }) }) as unknown as TurnTool;   // its parameters hold arrays, which the other tools' helper does not write
+/* v6.8.8.10 s2 (Gate A): what "this" is on his Mac, read only (senses/desktopBridge.ts). Offered only while at least one of
+   the three Desktop Bridge switches is on, and only with the kinds that are on (no prompt tokens while all are off). */
+export const DESKTOP_CONTEXT_TOOL_NAME = 'desktop_context';
+const DESKTOP_KIND_WORDS: Readonly<Record<string, string>> = Object.freeze({ finder: 'finder: the files he has selected in Finder (names and places)', browser_tab: 'browser_tab: the address and title of the tab in front in his browser', clipboard: 'clipboard: the text he just copied' });
+/** The tool with the kinds that are on, or null when none is. Pure. */
+export function desktopContextTool(kinds: readonly string[]): TurnTool | null {
+  const on = ['finder', 'browser_tab', 'clipboard'].filter(k => kinds.includes(k));
+  if (!on.length) return null;
+  return Object.freeze({ type: 'function' as const, function: Object.freeze({ name: DESKTOP_CONTEXT_TOOL_NAME,
+    description: `See what ${him} means by "this" on his Mac, when he points at it ("this page", "these files", "what I just copied"). LocAI reads it now, once, and gives it to you as data. ${on.map(k => DESKTOP_KIND_WORDS[k]).join('; ')}.`,
+    parameters: Object.freeze({ type: 'object' as const, required: Object.freeze(['kind']), properties: Object.freeze({ kind: { type: 'string', enum: on, description: 'Which to read.' } }) }) }) }) as unknown as TurnTool;
+}
 /** v6.8.8.10 s1 (0.4): other names a model gives a change's fields, read as the schema's own (the worker's clean_changes
  *  reads the same, scripts/locai-doc-worker.py CHANGE_ALIASES). */
 export const DOCUMENT_CHANGE_ALIASES: Readonly<Record<string, readonly string[]>> = Object.freeze({ part: Object.freeze(['part_id', 'partId', 'id', 'number', 'index']), text: Object.freeze(['new_text', 'newText', 'content', 'replacement']) });
@@ -208,7 +220,7 @@ export function documentChangesOf(v: unknown): Array<Record<string, unknown>> {
 /** The other names a model gives the list of changes, read only when `changes` gives none. */
 export const DOCUMENT_CHANGES_KEYS: readonly string[] = Object.freeze(['edits', 'change', 'updates', 'modifications']);
 /** The call's own fields, never part of a flat edit. */
-const DOCUMENT_CALL_FIELDS: ReadonlySet<string> = new Set(['kind', 'from', 'format', 'name', 'parts', 'changes', ...DOCUMENT_CHANGES_KEYS]);
+const DOCUMENT_CALL_FIELDS: ReadonlySet<string> = new Set(['kind', 'from', 'format', 'name', 'parts', 'changes', 'path', 'target', 'conversation', ...DOCUMENT_CHANGES_KEYS]);   // the worker's CALL_FIELDS
 /** A `document` call's top-level key names (letters, digits, `_`, `-`; at most 10; never a value). Pure. */
 export const documentArgKeys = (args: Record<string, unknown>): string[] =>
   Object.keys(args ?? {}).filter(k => /^[\w-]{1,30}$/.test(k)).slice(0, 10);
@@ -250,7 +262,7 @@ export const TOOL_ACT: Readonly<Record<string, TurnAct>> = Object.freeze({ look_
   open_app: 'command', control_media: 'command', run_shortcut: 'command', set_timer: 'command', cancel_timer: 'command', time_left: 'command', /** P2 */ on_this_mac: 'command',
   /** v6.8.8.8 s3 (C3, C5) */ open_in_browser: 'command', add_event: 'command', add_reminder: 'command',
   /** v6.8.8.8 s9 (H1, H2): reading a window is answered from his screen; typing is a command */ read_window: 'answer', private_cloud_reads_window: 'answer', type_in_app: 'command', /** s10 (H1) */ press_in_app: 'command',
-  /** v6.8.8.8 s1 (D3): working out a sum is answering him */ calculate: 'answer', /** v6.8.8.9 s9 (S9): the Governor's model advice, behind his switch */ model_advice: 'answer', /** v6.8.8.9 s3 (D3.1): a file changed or made */ document: 'command' });
+  /** v6.8.8.8 s1 (D3): working out a sum is answering him */ calculate: 'answer', /** v6.8.8.9 s9 (S9): the Governor's model advice, behind his switch */ model_advice: 'answer', /** v6.8.8.9 s3 (D3.1): a file changed or made */ document: 'command', /** v6.8.8.10 s2 (Gate A): what "this" is, read for her answer */ desktop_context: 'answer' });
 
 /** v6.8.8.7 s2 (Gate T2): the rule beside the tools when the deep brain answers a turn with them (its persona and the
  *  turn's note already say who she is). */

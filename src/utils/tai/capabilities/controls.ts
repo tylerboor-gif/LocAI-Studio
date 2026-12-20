@@ -18,6 +18,7 @@ import { typingChoice, setTypingChoice, pressingChoice, setPressingChoice, relax
 import { heyTiaOn, setHeyTia, subscribeHeyTia, heyTiaRevision } from '../ambient/heyTia';
 import { deskSeeAllowed, setDeskSeeAllowed, subscribeDeskSee } from '../senses/deskSense';
 import { nativeConsent, nativeConsentArm, nativeConsentDisarm } from '../nativeClient';
+import { DESKTOP_KINDS, DESKTOP_KIND_OF, desktopKindsOn, type DesktopKind } from '../senses/desktopBridge';   // v6.8.8.10 s2 (Gate A)
 
 export type MasterId = 'zero-egress' | 'spending' | 'files' | 'outside' | 'own' | 'hands' | 'microphone' | 'camera' | 'cloud-see';
 /** One switch that exists today, as Controls reads and writes it. `ledger`: a standing consent in the launcher goes with it
@@ -25,6 +26,7 @@ export type MasterId = 'zero-egress' | 'spending' | 'files' | 'outside' | 'own' 
 export interface ControlSwitch { id: string; label: string; on: () => boolean; set: (on: boolean, scopes?: readonly string[]) => void | Promise<void>; byDefault: boolean; ledger?: string }
 export interface ControlMaster { id: MasterId; title: string; says: string; changes: string; inverted?: boolean; switches: readonly ControlSwitch[] }
 
+const DESKTOP_CONTROL_LABEL: Readonly<Record<DesktopKind, string>> = { finder: 'Your Finder selection', browser_tab: 'The tab in front', clipboard: 'Your clipboard, when you ask' };
 // An ability that starts off (the Hub: `defaultOff`, capabilities/resolve.ts switchOf) is on only when its id is in the on list.
 const cap = (id: string, label: string, byDefault = true, ledger?: string): ControlSwitch => ({ id: `cap:${id}`, label, byDefault, ...(ledger ? { ledger } : {}), on: () => (byDefault ? capabilitySwitchOn(id) : (loadShortcutPrefs().capabilitiesOn ?? []).includes(id)),
   set: async (on, scopes) => {
@@ -63,8 +65,12 @@ export const CONTROL_MASTERS: readonly ControlMaster[] = Object.freeze([
   { id: 'microphone', title: 'Microphone always on', says: 'She listens while LocAI is open and wakes on “Hey TIA”, so you never start a mic session. Audio is not stored.', changes: 'Voice.',
     // its one switch is what turning the master on means (nothing remembered: Hey TIA on)
     switches: [{ id: 'mic:hey-tia', label: 'Wake on “Hey TIA”', byDefault: true, ledger: 'hey-tia', on: heyTiaOn, set: on => setHeyTia(on) }] },
-  { id: 'camera', title: 'Camera and screen', says: 'What she may look at. Pick one camera and she checks it first. Pick more than one and she asks which, as she does today.', changes: 'This Mac.',
-    switches: [cap('sense.look', 'Your screen and cameras'), { id: 'desk:see', label: 'Desk view', byDefault: false, on: deskSeeAllowed, set: on => setDeskSeeAllowed(on) }] },
+  { id: 'camera', title: 'Camera and screen', says: 'What she may look at. Pick one camera and she checks it first. Pick more than one and she asks which, as she does today. Your Finder selection, the tab in front and your clipboard are read only when you ask.', changes: 'This Mac.',
+    switches: [cap('sense.look', 'Your screen and cameras'), { id: 'desk:see', label: 'Desk view', byDefault: false, on: deskSeeAllowed, set: on => setDeskSeeAllowed(on) },
+      // v6.8.8.10 s2 (Gate A): the Desktop Bridge, off until he turns each on; on only when its switch is set and its standing
+      // consent is armed (senses/desktopBridge.ts desktopKindsOn), so a row never reads on while the launcher would refuse it.
+      ...DESKTOP_KINDS.map((k): ControlSwitch => { const d = DESKTOP_KIND_OF[k], c = cap(d.capability, DESKTOP_CONTROL_LABEL[k], true, d.ledger);
+        return { ...c, byDefault: false, on: () => desktopKindsOn().includes(k) }; })] },
   { id: 'cloud-see', title: 'What they may see', says: 'Your private sources handed to a cloud brain with a turn. Apple’s private cloud reads them all; a paid brain sees only what is on here.', changes: 'the “paid brain may see” row on each ability.',
     switches: PAID_SEEABLE.map(sight) },
 ] as ControlMaster[]);

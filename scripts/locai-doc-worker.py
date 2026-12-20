@@ -699,6 +699,32 @@ def change_list(changes):
     return changes
 
 
+# v6.8.8.10 s2 (0.3). Cause (Ty's 12-20 Gemma edit, tai-mxw7ucne: three edits refused "An edit is a list of 1 to 200
+# changes."): the call gave no `changes` list. The page reads the other list names and one flat edit as the list
+# (src/utils/tai/turn/tools.ts documentCallChanges); this reads the same, so the two never disagree.
+CHANGES_KEYS = ("edits", "change", "updates", "modifications")
+CALL_FIELDS = frozenset(("kind", "from", "format", "name", "parts", "changes", "path", "target", "conversation") + CHANGES_KEYS)
+
+
+def call_changes(body):
+    """A call's changes: `changes`, else the first other list name that gives any, else one flat edit made of the call's own
+    part and text fields (a part named by `part` or one of its aliases). Nothing found: None (clean_changes refuses it)."""
+    if not isinstance(body, dict):
+        return None
+    for k in ("changes",) + CHANGES_KEYS:
+        if body.get(k) is None:
+            continue
+        try:
+            got = change_list(body[k])
+        except DocError:
+            continue
+        if isinstance(got, list) and got:
+            return got
+    if not any(body.get(k) is not None for k in ("part",) + CHANGE_ALIASES["part"]):
+        return body.get("changes")
+    return [{k: v for k, v in body.items() if k not in CALL_FIELDS}]
+
+
 def clean_changes(changes, kind):
     changes = change_list(changes)
     if not isinstance(changes, list) or not changes or len(changes) > MAX_CHANGES:
@@ -933,7 +959,7 @@ def handle(op, body):
     if op == "read":
         return read(str(body["path"]), body.get("from", 1), body.get("maxChars", MAX_READ_CHARS))
     if op == "edit":
-        return edit(str(body["path"]), body.get("changes"), body.get("target"))
+        return edit(str(body["path"]), call_changes(body), body.get("target"))   # v6.8.8.10 s2 (0.3)
     if op == "create":
         return create(str(body["target"]), str(body.get("kind", "")), body.get("parts"))
     if op == "export":

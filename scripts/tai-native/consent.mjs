@@ -21,13 +21,14 @@ import { join, resolve } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { HANDS_TYPE_STEP_MAX_CHARS } from './hands-acts.mjs';
 import { nativeOperationProblem } from './native-operations.mjs';
+import { DESKTOP_CONSENT_OF } from './desktop-bridge.mjs';   // v6.8.8.10 s2 (Gate A)
 
 export const PER_USE_TTL_MS = 2 * 60 * 1000;
 /** v6.8.7.1 Gate 5: the longest a per-task approval (browser-interact) can last when its task does not end first. */
 export const TASK_TTL_MS = 30 * 60 * 1000;
 const MAX_STANDING_MINUTES = 24 * 60;
 /** v6.8.6.3 Gate B: the read senses that may stay on until the owner turns them off. Never create/send/delete. */
-export const STANDING_READS = Object.freeze(['calendar-read', 'spotlight', 'reminders-read', 'mail-read', 'contacts-read', 'browser-read']);
+export const STANDING_READS = Object.freeze(['calendar-read', 'spotlight', 'reminders-read', 'mail-read', 'contacts-read', 'browser-read', /** v6.8.8.10 s2 (Gate A): the Desktop Bridge */ 'desktop-finder', 'desktop-browser', 'desktop-clipboard']);
 /** v6.8.6.4 Gate 7: the Mail account kinds the reader can be switched on for. iCloud first; Gmail can be switched on once
  *  Ty has added it to the Mail app (no LocAI update needed). Any other account is never read in this build. */
 export const MAIL_KINDS = Object.freeze(['icloud', 'gmail']);
@@ -84,6 +85,11 @@ export const CONSENT_CAPABILITIES = Object.freeze({
   'browser-interact': { kind: 'per-use', label: 'Let TIA type and press on one site for one task', how: 'Asked once per task and site; ends with the task. Paying, sending, posting, deleting and signing in are never done by TIA', perTask: true },
   // v6.8.8.7 s4 (D3): his one yes to "Hey TIA" while LocAI is open, kept as a standing consent (a record of his choice; it
   // reads nothing). While it stands, LocAI arms ambient listening at start and again when it ends.
+  // v6.8.8.10 s2 (Gate A): the Desktop Bridge, read only, each off until he turns it on (LocAI Senses desktopBridge;
+  // scripts/tai-native/desktop-bridge.mjs). Nothing is read at start or in the background: only when a turn asks.
+  'desktop-finder':    { kind: 'standing', label: 'See your Finder selection', how: 'Only when you ask: the names and places of the files you selected, never their contents' },
+  'desktop-browser':   { kind: 'standing', label: 'See your active browser tab address', how: 'Only when you ask: the address and title of the tab in front in Chrome or Safari, never the page and never a private window' },
+  'desktop-clipboard': { kind: 'standing', label: 'Read your clipboard when you ask', how: 'Only when you ask, never in the background; a card number, a code or a password is never read' },
   'hey-tia': { kind: 'standing', label: 'Listen for "Hey TIA" while LocAI is open', how: 'Until you turn it off; ambient listening is armed again whenever it ends while LocAI is open' },
   'ambient-listening': { kind: 'standing', label: 'Ambient listening: TIA hears "Hey TIA" while armed', how: 'You arm it each time; it turns off after 30 minutes (or your choice), when Test Lab is hidden, when LocAI closes and at the end of the day', defaultMinutes: 30 },
 });
@@ -229,6 +235,7 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
     // v6.8.8.8 s4 (W1): so every operation they have (open, find, openURL, browsers; control, play) needs nothing here;
     // what they do not have was refused above.
     case 'apps': case 'media': return null;
+    case 'desktopBridge': return DESKTOP_CONSENT_OF[op] ?? { refuse: `desktopBridge has no governed operation ${String(op).slice(0, 20)}.` };   // v6.8.8.10 s2 (Gate A)
     case 'files': return op === 'saveMarkdown' ? 'save-folder' : { refuse: `files has no governed operation ${op}.` };   // v6.8.8.2 E3
     case 'documents': return op === 'write' ? 'documents-write' : { refuse: `documents has no governed operation ${op}.` };   // v6.8.8.9 s3 (D1.5)
     case 'spotlight': {

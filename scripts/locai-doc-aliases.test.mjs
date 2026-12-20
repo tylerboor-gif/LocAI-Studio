@@ -64,3 +64,38 @@ test('the worker names its alias lists, part and text', { skip: !pythonPath }, (
   const aliases = run([{ changes: [{ part: 1, text: 'x' }] }]).aliases;
   assert.deepEqual(Object.keys(aliases).sort(), ['part', 'text']); for (const v of Object.values(aliases)) assert.ok(v.length >= 3);
 });
+
+// v6.8.8.10 s2 (0.3): call_changes reads a whole `document` call: `changes`, else another list name, else one flat edit (Ty's 12-20 Gemma
+// edit gave no `changes` list at all). The same reading is on the page (turn/tools.ts documentCallChanges; parity is tested in
+// tests/live-session/v68810-s2-gate-0-docs.ts).
+const CALL_SCRIPT = `
+import importlib.util, sys, json
+spec = importlib.util.spec_from_file_location("d", sys.argv[1]); d = importlib.util.module_from_spec(spec); spec.loader.exec_module(d)
+out = []
+for c in json.loads(sys.stdin.read()):
+    try: out.append({"ok": d.clean_changes(d.call_changes(c), "word")})
+    except d.DocError as e: out.append({"code": e.code, "message": str(e)})
+print(json.dumps(out))
+`;
+const call = (bodies) => {
+  const r = spawnSync(pythonPath, ['-I', '-c', CALL_SCRIPT, join(selfRoot, 'scripts/locai-doc-worker.py')], { input: JSON.stringify(bodies), encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout.trim().split('\n').at(-1));
+};
+
+test('call_changes: `changes` wins, then the other list names, then one flat edit', { skip: !pythonPath }, () => {
+  const [own, named, flat, aliased, both] = call([
+    { changes: [{ part: 1, text: 'Own.' }], edits: [{ part: 9, text: 'Other.' }] }, { updates: [{ part: 3, text: 'Via updates.' }] },
+    { part: 2, text: 'Flat.' }, { part_id: 4, new_text: 'Flat aliases.' }, { changes: [], modifications: [{ part: 5, text: 'Next name.' }] },
+  ]);
+  assert.deepEqual(own.ok, [{ op: 'text', part: 1, text: 'Own.' }]); assert.deepEqual(named.ok, [{ op: 'text', part: 3, text: 'Via updates.' }]);
+  assert.deepEqual(flat.ok, [{ op: 'text', part: 2, text: 'Flat.' }]); assert.deepEqual(aliased.ok, [{ op: 'text', part: 4, text: 'Flat aliases.' }]);
+  assert.deepEqual(both.ok, [{ op: 'text', part: 5, text: 'Next name.' }], 'an empty `changes` gives way to the next list name');
+});
+
+test('call_changes: the call\'s own fields are never part of a flat edit, and a call naming no change is refused', { skip: !pythonPath }, () => {
+  const [own, none, nopart, junk] = call([{ kind: 'edit', path: '/made/up.docx', name: 'N', from: 2, format: 'word', target: 'x', part: 7, text: 'Only these.' }, { kind: 'edit' }, { kind: 'edit', text: 'no part' }, { kind: 'edit', changes: 'oops' }]);
+  assert.deepEqual(own.ok, [{ op: 'text', part: 7, text: 'Only these.' }]);
+  for (const r of [none, nopart]) { assert.equal(r.code, 'BAD_CHANGE'); assert.match(r.message, /list of 1 to \d+ changes/); }
+  assert.equal(junk.code, 'BAD_CHANGE');
+});

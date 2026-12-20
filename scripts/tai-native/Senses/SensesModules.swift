@@ -7,9 +7,10 @@
 // v6.8.8.6 Gate V (V3): notify (NotifyModule.swift), PROBE ONLY: ask for notification permission and post one local notification.
 // v6.8.8.7 s4 (Gate H1, H2): apps (AppsModule.swift: open an app by its name) and media (MediaModule.swift: play, pause, next,
 // previous in Music, TV and Spotify through the one script runner, Shared/AppleScriptRunner.swift).
+// v6.8.8.10 s2 (Gate A): desktopBridge (DesktopBridgeModule.swift): the Finder selection, the front browser tab and the clipboard, read only.
 import Foundation
 
 func sensesModules() -> [BrokerModule] {
     let hands = HandsModule()
-    return [SystemModule(app: "senses"), AppleModelModule(), ImageSourceModule(), VisionModule(), hands, HandsExecutorModule(observations: hands), LanguageModule(), CalendarModule(), SpotlightModule(), ShortcutsModule(), RemindersModule(), MailModule(), VolumeModule(), HandPoseModule(), ContactsModule(), PrivateCloudQuotaModule(), ObjectLiftModule(), NotifyModule(), AFM2ProbeModule(), AppsModule(), MediaModule()]
+    return [SystemModule(app: "senses"), AppleModelModule(), ImageSourceModule(), VisionModule(), hands, HandsExecutorModule(observations: hands), LanguageModule(), CalendarModule(), SpotlightModule(), ShortcutsModule(), RemindersModule(), MailModule(), VolumeModule(), HandPoseModule(), ContactsModule(), PrivateCloudQuotaModule(), ObjectLiftModule(), NotifyModule(), AFM2ProbeModule(), AppsModule(), MediaModule(), DesktopBridgeModule()]
 }

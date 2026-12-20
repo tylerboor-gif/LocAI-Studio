@@ -828,6 +828,16 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v68810-s1-b-earned.ts',
   // v6.8.8.10 s1 Gate B mounted: the pressing card's trust line and its Sending and Deleting rows, each stored at once with 0 presses; an earned count changes no pill
   'tests/mounted-ui/v68810-s1-b-relax-ui.tsx',
+  // v6.8.8.10 s2 Gate 0 (0.1): a turn the store found no content words in that speaks of him is given her memories of him even when LocAI's own action records were recalled; the records ride along beside the memories (route.memory aboutHim, recalled the memories, actionRecords the records); a recall holding a real memory never asks
+  'tests/live-session/v68810-s2-gate-0-about-him.ts',
+  // v6.8.8.10 s2 Gate 0 (0.2): the launcher's one bound on acknowledgment lines (scripts/tai-native/ack-limits.mjs) accepts all of the page's lines and refuses more; the warm order (One moment. first, then each row's first), batches, the bank's refusal, a ready line said on a slow turn, and the real launcher taking every line and refusing 49 with 422
+  'tests/live-session/v68810-s2-gate-0-acks.ts',
+  // v6.8.8.10 s2 Gate 0 (0.3): a document edit read from `changes`, another list name or one flat edit (equal to the worker's call_changes); an edit naming no change is never sent and the record names the call's key names, never values; a worker BAD_CHANGE gains the keys; the BAD_CHANGE line is never the same twice running and always says nothing changed
+  'tests/live-session/v68810-s2-gate-0-docs.ts',
+  // v6.8.8.10 s2 Gate 0 (0.3): the warm start never ends on his message (primeMessagesOf, primeNext), waits a bounded time for his starred examples (styleExamplesReady), and a start refused busy and then a different one each get their own second ask
+  'tests/live-session/v68810-s2-gate-0-prime.ts',
+  // v6.8.8.10 s2 Gate 0 (0.4) mounted: each finished check-up row in Latest results has its own Export CSV for that run, named locai-tia-checkup-<brain>-<local time>.csv; a failed row has none
+  'tests/mounted-ui/v68810-s2-checkup-export.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

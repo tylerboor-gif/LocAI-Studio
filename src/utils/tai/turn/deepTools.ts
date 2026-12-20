@@ -23,7 +23,8 @@
 // always sets the hold, with or without her words.
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiTurnRoute } from '../sessionProtocol';
-import { TOOL_ACT, documentCallChanges, documentArgKeys } from './tools';
+import { TOOL_ACT, documentCallChanges, documentArgKeys, DESKTOP_CONTEXT_TOOL_NAME } from './tools';
+import { DESKTOP_KINDS, desktopKindsOn, readDesktop, type DesktopKind } from '../senses/desktopBridge';   // v6.8.8.10 s2 (Gate A)
 import { lookUp, freshQuery } from '../browser/webLookup';
 import { rangeOfDays, hostReadCalendarDays, answerFromHostRead, HOST_READ_FAILED } from '../senses/hostFirst';
 import type { HybridSenses } from '../senses/senseContext';
@@ -49,6 +50,7 @@ export interface DeepToolDeps {
   lookUp?: typeof lookUp; readCalendar?: typeof hostReadCalendarDays; answerFromRead?: typeof answerFromHostRead; senses?: HybridSenses;
   keep?: typeof keepThisTurn; startErrand?: typeof startErrand; hold?: typeof sayHold; now?: () => Date;
   /** v6.8.8.9 s9 (S9): what the Governor's model advice reads (the host's evidence context), and its runner (tests) */ evidence?: () => import('../../governor/evidence').EvidenceContext; governorAdvice?: typeof runGovernorAdvice;
+  /** v6.8.8.10 s2 (Gate A): the Desktop Bridge's read and which kinds are on (tests) */ readDesktop?: typeof readDesktop; desktopOn?: () => DesktopKind[];
   /** v6.8.8.7 s4 (H), s5 (F6): her Mac commands (mac/commands.ts runMacCommands: the dispatcher, each pill, LocAI's line). */ mac?: typeof runMacCommands;
   /** v6.8.8.9 s6 (H2): the same steps run without being said (mac/commands.ts runMacSteps), so a refusal she can cure goes back to her first. */ macSteps?: typeof runMacSteps;
   /** v6.8.8.7 s5 (F4): the errand's own read of his answer (errands/errand.ts errandHooks.revise). */ reviseErrand?: (text: string, ctx: TaiResponderContext) => Promise<string | null>;
@@ -101,6 +103,12 @@ const str = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/\s+/g
    was said to him but not kept on the record. It is kept as `why`: the worker's own sentence about the call (which field,
    which change), at most 160 characters; the worker never puts the document's text in it. */
 export const docWhy = (error: unknown): { why?: string } => { const w = typeof error === 'string' ? error.replace(/\s+/g, ' ').trim().slice(0, 160) : ''; return w ? { why: w } : {}; };
+/** v6.8.8.10 s2 (Gate A): what the seat is told when she asked for a Desktop Bridge read he has not switched on, and
+ *  LocAI's own lines when she says nothing after a read. */
+export const DESKTOP_OFF_NOTE = 'LocAI did not read that: he has not switched it on (Abilities › This Mac). Say so plainly and do not guess what it is.';
+export const DESKTOP_OFF_SAID = "I can't see that yet: turn it on in Abilities › This Mac and ask me again.";
+export const DESKTOP_READ_SAID = "I looked, but I don't have anything to add. Ask me again in other words?";
+export const DESKTOP_NOT_READ_SAID = "I couldn't read that on your Mac just now.";
 /* v6.8.8.9 s8 (0.3), moved here in v6.8.8.10 s1 (0.3): LocAI's own line when a turn would end with no words (brains/deepSeat.ts re-exports it). */
 export const NO_WORDS_LINE = "I don't have an answer for that. Say it another way and I'll try again.";
 /** The call LocAI runs: the first one that is one of the five. Pure. */
@@ -278,7 +286,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     }
     if (!r.ok) {
       // 0.3: a change the worker refused also names the call's key names (never a value), so the shape is on the record.
-      const why = r.code === 'BAD_CHANGE' ? docWhy(`${String(r.error ?? '').replace(/\s+/g, ' ').trim().slice(0, 100)} (args keys: ${documentArgKeys(a).join(', ') || 'none'})`) : docWhy(r.error);
+      const why = r.code === 'BAD_CHANGE' ? docWhy(`${String(r.error ?? '').replace(/\s+/g, ' ').trim().slice(0, 100).replace(/[.\s]+$/, '')} (args keys: ${documentArgKeys(a).join(', ') || 'none'})`) : docWhy(r.error);
       route({ deepTool: { called, ran: name, outcome: `failed-${r.code}`.slice(0, 40) }, document: { op, ok: false, code: r.code.slice(0, 40), ...why, ...(asked ? { asked } : {}) } } as Partial<TaiTurnRoute>);
       return fail(r.code, r.error, 'Her document call failed: LocAI said so, and she was not asked again (D1).');
     }
@@ -413,6 +421,20 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       route({ deepTool: { called, ran: call.name, outcome: r.ran ? 'done' : 'refused' } });
       if (r.ran) { context.onText?.(r.said); return said(r.said); }
       return said(await orLine(seat.respond(text, { ...again, tried: r.note }), 'The Governor\'s model advice did not run.', 'The Governor did not run: she said why.'));
+    }
+    /* v6.8.8.10 s2 (Gate A): what "this" is on his Mac, read once through the governed dispatcher (senses/desktopBridge.ts)
+       and handed back to the seat as labelled data (the host's read), never as his words. The route keeps counts only; the
+       turn is marked `desktop` (the paid brain's packing) and the noticer never learns from it (memory/observer.ts). A kind he
+       has not switched on is not read: she is told it is off. */
+    case DESKTOP_CONTEXT_TOOL_NAME: {
+      const kind = String(args.kind ?? '').trim().toLowerCase() as DesktopKind, on = (d.desktopOn ?? desktopKindsOn)();
+      if (!DESKTOP_KINDS.includes(kind) || !on.includes(kind)) {
+        route({ deepTool: { called, ran: call.name, outcome: 'refused-off' } });
+        return said(await orLine(seat.respond(text, { ...again, tried: DESKTOP_OFF_NOTE }), DESKTOP_OFF_SAID, 'Her desktop_context call named a read that is off.'));
+      }
+      const r = await (d.readDesktop ?? readDesktop)(kind, { ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}), ...(context.sessionId ? { sessionId: context.sessionId } : {}), ...(context.signal ? { signal: context.signal } : {}), why: `What he has open: ${kind}` });
+      route({ deepTool: { called, ran: call.name, outcome: r.ok ? 'read' : `not-read-${r.status}`.slice(0, 40) }, desktopRead: { kind, ok: r.ok, status: r.status, ...(r.chars != null ? { chars: r.chars } : {}), ...(r.count != null ? { count: r.count } : {}) } } as Partial<TaiTurnRoute>);
+      return said(await orLine(seat.respond(text, { ...again, readFrom: [...new Set([...(again.readFrom ?? []), 'desktop' as const])], hostRead: r.text }), r.ok ? DESKTOP_READ_SAID : DESKTOP_NOT_READ_SAID, 'Her desktop_context read ran and she said nothing.'));
     }
     case 'calculate': {
       // D3: the sum is LocAI's: worked out exactly here, handed back to the seat to say. Words she said beside the call

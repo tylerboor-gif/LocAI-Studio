@@ -16,7 +16,7 @@ import { DECLARED_CAPABILITIES } from '../utils/tai/capabilities/declared';
 import { nativeInvoke } from '../utils/tai/nativeClient';
 
 /** consent.mjs STANDING_READS: the reads that may stay on until Ty turns them off. arm() refuses every other one. */
-export const STANDING_READS = Object.freeze(['calendar-read', 'spotlight', 'reminders-read', 'mail-read', 'contacts-read', 'browser-read'] as const);
+export const STANDING_READS = Object.freeze(['calendar-read', 'spotlight', 'reminders-read', 'mail-read', 'contacts-read', 'browser-read', /** v6.8.8.10 s2 (Gate A) */ 'desktop-finder', 'desktop-browser', 'desktop-clipboard'] as const);
 /** The ledger ids whose rows are in the top list (TaiReadersPanel); the list below does not repeat them. */
 export const TOP_LIST_LEDGERS = Object.freeze(['reminders-read', 'mail-read', 'contacts-read', 'browser-read']);
 
