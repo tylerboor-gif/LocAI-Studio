@@ -492,7 +492,9 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
   /* v6.8.8.6 session 6C (K5): a step's failed private-cloud calls (`calls`: code, HTTP status, finish reason, bytes received,
      ms, one call per `;`), a sample whose call failed (grade `not-run`) and a step that could not run (grade `not-run`,
      its line in `actual`). Numbers and codes only. */
-  const CHECKUP_COLS = ['runId', 'at', 'size', 'skillId', 'subject', 'engine', 'judge', 'runSamples', 'runPassed', 'runMs', 'runMetrics', 'sampleId', 'pass', 'grade', 'ms', 'scores', 'judgeMissing', 'firstWordsMs', 'judgeMs', 'input', 'expected', 'actual', 'calls'];
+  // v6.8.8.10 s2 (0.4): `localModel` (the local profile a run of the local subject ran on, e.g. gemma4-e4b), so a Gemma run is
+  // never read as Qwen's (Ty's 12-20 CSV: every local row said only `subject: qwen`). Empty for a row of another subject.
+  const CHECKUP_COLS = ['runId', 'at', 'size', 'skillId', 'subject', 'localModel', 'engine', 'judge', 'runSamples', 'runPassed', 'runMs', 'runMetrics', 'sampleId', 'pass', 'grade', 'ms', 'scores', 'judgeMissing', 'firstWordsMs', 'judgeMs', 'input', 'expected', 'actual', 'calls'];
   const callsCell = (calls) => (Array.isArray(calls) && calls.length ? calls.map((c) => `code=${c?.code ?? 'error'} status=${c?.httpStatus ?? 'none'} finish=${c?.finishReason ?? 'none'} bytes=${c?.bytes ?? 0} ms=${c?.ms ?? 'none'}`).join('; ') : null);
   const textCell = (v) => (typeof v === 'string' ? v.slice(0, 2000) : v == null ? null : JSON.stringify(v).slice(0, 2000));
   // v6.8.8.3 corrective G2: `runId` keeps one check-up run (Check-up › Skills › "Export this run").
@@ -501,7 +503,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     const out = [];
     for (const run of benchByKind({ kind: 'evaluation', limit: 1000 })) {
       if (!ofRun(run, runId)) continue;
-      const head = { runId: run.runId ?? run.id, at: run.at, size: run.size ?? null, skillId: run.suiteId, subject: run.subject ?? null, engine: run.engine ?? null, judge: run.judge ?? null,
+      const head = { runId: run.runId ?? run.id, at: run.at, size: run.size ?? null, skillId: run.suiteId, subject: run.subject ?? null, localModel: typeof run.localModel === 'string' ? run.localModel : null, engine: run.engine ?? null, judge: run.judge ?? null,
         runSamples: run.summary?.samples ?? null, runPassed: run.summary?.passed ?? null, runMs: run.timing?.totalMs ?? run.timing?.ms ?? null,
         runMetrics: run.summary?.metrics && typeof run.summary.metrics === 'object' ? Object.entries(run.summary.metrics).filter(([, v]) => typeof v === 'number' || typeof v === 'boolean').map(([k, v]) => `${k}=${v}`).join(' ') || null : null,
         calls: callsCell(run.calls) };
@@ -515,7 +517,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     }
     for (const step of benchByKind({ kind: 'evaluation-not-run', limit: 200 })) {
       if (!ofRun(step, runId)) continue;
-      out.push({ runId: step.runId ?? step.id, at: step.at, size: step.size ?? null, skillId: step.suiteId, subject: step.subject ?? null, engine: step.engine ?? null, grade: 'not-run', actual: textCell(step.reason), calls: callsCell(step.calls) });
+      out.push({ runId: step.runId ?? step.id, at: step.at, size: step.size ?? null, skillId: step.suiteId, subject: step.subject ?? null, localModel: typeof step.localModel === 'string' ? step.localModel : null, engine: step.engine ?? null, grade: 'not-run', actual: textCell(step.reason), calls: callsCell(step.calls) });
     }
     return out;
   }

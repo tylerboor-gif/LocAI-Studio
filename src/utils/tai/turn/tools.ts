@@ -200,6 +200,29 @@ export function documentChangesOf(v: unknown): Array<Record<string, unknown>> {
     return x;
   });
 }
+/* v6.8.8.10 s2 (0.3). Cause (Ty's 12-20 Gemma edit, tai-mxw7ucne: three `document` edit calls, each BAD_CHANGE "An edit is a
+   list of 1 to 200 changes."): the call carried no `changes` list at all. A small model gives its edit under another list
+   name, or as one flat edit in the call itself ({kind: "edit", part, text}). Both are read as the schema's list; the worker
+   reads the same (scripts/locai-doc-worker.py call_changes). When nothing is found, the call's top-level key names (never a
+   value) go on the record, so the next miss shows its exact shape. */
+/** The other names a model gives the list of changes, read only when `changes` gives none. */
+export const DOCUMENT_CHANGES_KEYS: readonly string[] = Object.freeze(['edits', 'change', 'updates', 'modifications']);
+/** The call's own fields, never part of a flat edit. */
+const DOCUMENT_CALL_FIELDS: ReadonlySet<string> = new Set(['kind', 'from', 'format', 'name', 'parts', 'changes', ...DOCUMENT_CHANGES_KEYS]);
+/** A `document` call's top-level key names (letters, digits, `_`, `-`; at most 10; never a value). Pure. */
+export const documentArgKeys = (args: Record<string, unknown>): string[] =>
+  Object.keys(args ?? {}).filter(k => /^[\w-]{1,30}$/.test(k)).slice(0, 10);
+/** 0.3: a `document` call's changes: `changes`, else the first other list name that gives any, else one flat edit made of
+ *  the call's own part and text fields (a part named by `part` or one of its aliases). Pure. */
+export function documentCallChanges(args: Record<string, unknown>): Array<Record<string, unknown>> {
+  const a = args && typeof args === 'object' ? args : {};
+  for (const k of ['changes', ...DOCUMENT_CHANGES_KEYS]) { if (a[k] === undefined) continue; const got = documentChangesOf(a[k]); if (got.length) return got; }
+  const partKeys = ['part', ...DOCUMENT_CHANGE_ALIASES.part!];
+  if (!partKeys.some(k => a[k] !== undefined)) return [];
+  const flat: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(a)) if (!DOCUMENT_CALL_FIELDS.has(k)) flat[k] = v;
+  return documentChangesOf([flat]);
+}
 /** v6.8.8.8 s1 (D3): the one line the tools' rule gains for it. */
 export const CALCULATE_RULE = 'For arithmetic, calculate; do not work it out yourself.';
 /* v6.8.8.8 s2 (P1): the tools a deep brain is handed are a per-brain setting (router/intents.ts LIVE_DEEP_TOOL_LIST), one

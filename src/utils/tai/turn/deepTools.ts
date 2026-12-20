@@ -23,7 +23,7 @@
 // always sets the hold, with or without her words.
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiTurnRoute } from '../sessionProtocol';
-import { TOOL_ACT, documentChangesOf } from './tools';
+import { TOOL_ACT, documentCallChanges, documentArgKeys } from './tools';
 import { lookUp, freshQuery } from '../browser/webLookup';
 import { rangeOfDays, hostReadCalendarDays, answerFromHostRead, HOST_READ_FAILED } from '../senses/hostFirst';
 import type { HybridSenses } from '../senses/senseContext';
@@ -196,7 +196,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     /* v6.8.8.9 s9 (0.5): a PDF edit. LocAI offers the whole path in one line and one card; on his yes the PDF's text is copied
        into a Word file with the change made (create), and a new PDF is saved from it (export): one folder card at most. */
     if (cannot === 'pdf') {
-      const changes = documentChangesOf(a.changes).map(c => { const x = (c && typeof c === 'object' ? c : {}) as { op?: unknown; part?: unknown; text?: unknown }; return { op: x.op === 'insert' || x.op === 'remove' ? String(x.op) : 'text', part: Math.round(Number(x.part) || 0), ...(typeof x.text === 'string' ? { text: x.text.slice(0, 20_000) } : {}) }; });
+      const changes = documentCallChanges(a).map(c => { const x = (c && typeof c === 'object' ? c : {}) as { op?: unknown; part?: unknown; text?: unknown }; return { op: x.op === 'insert' || x.op === 'remove' ? String(x.op) : 'text', part: Math.round(Number(x.part) || 0), ...(typeof x.text === 'string' ? { text: x.text.slice(0, 20_000) } : {}) }; });
       sayLine(PDF_OFFER_LINE, 'A PDF edit: LocAI offered a Word copy with the change and a new PDF from it (0.5).');
       const offer = changes.length ? await (d.askPdfCopy ?? askPdfCopy)({ doc: doc!, changes, ...(context.signal ? { signal: context.signal } : {}) }) : { approved: false, name: '' };
       if (!offer.approved) {
@@ -239,7 +239,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       return spoken.trim();
     }
     if (cannot) {
-      const lines = documentChangesOf(a.changes).map(c => (c && typeof c === 'object' && typeof (c as { text?: unknown }).text === 'string' ? String((c as { text: string }).text).trim() : '')).filter(Boolean).slice(0, 200);
+      const lines = documentCallChanges(a).map(c => (c && typeof c === 'object' && typeof (c as { text?: unknown }).text === 'string' ? String((c as { text: string }).text).trim() : '')).filter(Boolean).slice(0, 200);
       sayLine(cannotChangeLine(cannot), 'An edit of a file LocAI cannot change: refused first, with the offer of a new Word file (0.5).');
       const offer = lines.length ? await (d.askNewCopy ?? askNewWordCopy)({ doc: doc!, lines, ...(context.signal ? { signal: context.signal } : {}) }) : { approved: false, name: '' };
       if (!offer.approved) {
@@ -251,8 +251,14 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     const fmt = String(a.format ?? '').toLowerCase();
     const body = newCopy ? { kind: 'word', name: newCopy.name, parts: newCopy.parts }
       : op === 'create' ? { kind: fmt === 'word' || fmt === 'deck' || fmt === 'sheet' || fmt === 'markdown' ? fmt : 'word', name: String(a.name ?? 'Document').slice(0, 120), parts: Array.isArray(a.parts) ? a.parts.slice(0, 2000) : [] }
-      : op === 'edit' ? { path: doc!.path, changes: documentChangesOf(a.changes) } : { path: doc!.path };
+      : op === 'edit' ? { path: doc!.path, changes: documentCallChanges(a) } : { path: doc!.path };
     const opNow = op;
+    /* v6.8.8.10 s2 (0.3): an edit that gives no change is not sent: the record names the call's key names (never a value),
+       and LocAI says so in its own words. */
+    if (op === 'edit' && !newCopy && !(body as { changes?: unknown[] }).changes?.length) {
+      route({ deepTool: { called, ran: name, outcome: 'failed-BAD_CHANGE' }, document: { op, ok: false, code: 'BAD_CHANGE', why: `no changes (args keys: ${documentArgKeys(a).join(', ') || 'none'})`.slice(0, 160) } } as Partial<TaiTurnRoute>);
+      return fail('BAD_CHANGE', '', 'Her edit named no change: nothing was sent, LocAI said so (0.3).');
+    }
     const caption = op === 'create' ? `Writing ${String(body.name ?? 'the file')}` : op === 'export' ? 'Writing the PDF' : 'Writing the copy';
     const once = () => work(caption, () => (d.docCall ?? docCall)<DocumentResult>(opNow, { ...body, ...(conversation ? { conversation } : {}) }, context.signal));
     let r = await once(), asked: 'yes' | 'no' | 'failed' | undefined;
@@ -271,7 +277,9 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       }
     }
     if (!r.ok) {
-      route({ deepTool: { called, ran: name, outcome: `failed-${r.code}`.slice(0, 40) }, document: { op, ok: false, code: r.code.slice(0, 40), ...docWhy(r.error), ...(asked ? { asked } : {}) } } as Partial<TaiTurnRoute>);
+      // 0.3: a change the worker refused also names the call's key names (never a value), so the shape is on the record.
+      const why = r.code === 'BAD_CHANGE' ? docWhy(`${String(r.error ?? '').replace(/\s+/g, ' ').trim().slice(0, 100)} (args keys: ${documentArgKeys(a).join(', ') || 'none'})`) : docWhy(r.error);
+      route({ deepTool: { called, ran: name, outcome: `failed-${r.code}`.slice(0, 40) }, document: { op, ok: false, code: r.code.slice(0, 40), ...why, ...(asked ? { asked } : {}) } } as Partial<TaiTurnRoute>);
       return fail(r.code, r.error, 'Her document call failed: LocAI said so, and she was not asked again (D1).');
     }
     const line = documentDoneLine(r, op);

@@ -40,6 +40,7 @@ import { createDocService } from './locai-doc-service.mjs';   // v6.8.8.9 s3 (Ga
 import { endOfToday } from './tai-native/consent.mjs';
 import { bundlePath, APPS } from './tai-native/build.mjs';
 import { exitCauseOf, jetsamSince } from './tai-native/exit-record.mjs';   // v6.8.8.9 s5 (0.1)
+import { ackPrepareProblem, ACK_LINE_MAX_CHARS } from './tai-native/ack-limits.mjs';   // v6.8.8.10 s2 (0.2)
 const osSignals = osConstants.signals;
 import { createTelemetryStore, telemetryDirFor } from './tai-store/telemetry.mjs';
 import { createEvalsService } from './tai-native/evals.mjs';
@@ -146,13 +147,15 @@ const VERBS = {
      path) and kept in memory; `ackSpeak` replays one as a sentence of the reply (same playback, Stop and barge-in). */
   ackPrepare: (c) => {
     if (typeof c.voiceId !== 'string' || !isPocketVoiceId(c.voiceId)) throw new Error('ackPrepare needs a Kyutai Pocket TTS voice id');
-    if (!Array.isArray(c.lines) || !c.lines.length || c.lines.length > 16 || !c.lines.every(l => typeof l === 'string' && l.trim() && l.length <= 80)) throw new Error('ackPrepare needs 1–16 short lines');
+    // v6.8.8.10 s2 (0.2): the bound is the one the page's warm-up reads (tai-native/ack-limits.mjs); it was 16 here while
+    // the page sent 33 lines, so every warm-up was refused and no line was ever said.
+    const problem = ackPrepareProblem(c.lines); if (problem) throw new Error(problem);
     return { voiceId: c.voiceId, lines: [...new Set(c.lines)] };
   },
   ackSpeak: (c) => {
     const base = VERBS.speak(c);
     if (typeof c.voiceId !== 'string' || !isPocketVoiceId(c.voiceId)) throw new Error('ackSpeak needs a Kyutai Pocket TTS voice id');
-    if (c.text.length > 80) throw new Error('ackSpeak replays one short line');
+    if (c.text.length > ACK_LINE_MAX_CHARS) throw new Error('ackSpeak replays one short line');
     return { ...base, voiceId: c.voiceId, ...(typeof c.speed === 'number' && c.speed >= 0.75 && c.speed <= 1.5 && c.speed !== 1 ? { speed: c.speed } : {}) };
   },
   scribeStop: () => ({}),

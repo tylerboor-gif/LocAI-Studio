@@ -10,6 +10,8 @@ export const STYLE_EXAMPLES_MAX = 3, STYLE_EXAMPLES_CHARS = 600;
 type Fetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 let fetchImpl: Fetch = (...a) => fetch(...a);
 let examples: readonly string[] = Object.freeze([]), started = false, revision = 0;
+/** v6.8.8.10 s2 (0.3): the first read since start (settles when it answers or fails). */
+let firstRead: Promise<unknown> | null = null;
 const listeners = new Set<() => void>();
 /** The examples now (empty until read, or when he has starred none). */
 export const styleExamplesNow = (): readonly string[] => examples;
@@ -41,7 +43,14 @@ export async function refreshStyleExamples(): Promise<readonly string[]> {
 export function startStyleExamples(): void {
   if (started) return;
   started = true;
-  void refreshStyleExamples();
+  firstRead = refreshStyleExamples();
   subscribeFavorites(() => { void refreshStyleExamples(); });
 }
-export function setStyleExamplesForTests(xs: readonly string[] | null, f?: Fetch | null): void { examples = Object.freeze([...(xs ?? [])]); revision++; if (f !== undefined) fetchImpl = f ?? ((...a) => fetch(...a)); started = false; listeners.clear(); }
+/** v6.8.8.10 s2 (0.3): resolves once the first read since start has answered, or after `ms`, whichever is first (at
+ *  once when it never started). Never rejects. */
+export function styleExamplesReady(ms: number): Promise<void> {
+  if (!firstRead) return Promise.resolve();
+  let t: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([firstRead.then(() => undefined, () => undefined), new Promise<void>(r => { t = setTimeout(r, Math.max(0, ms)); })]).finally(() => clearTimeout(t));
+}
+export function setStyleExamplesForTests(xs: readonly string[] | null, f?: Fetch | null): void { examples = Object.freeze([...(xs ?? [])]); revision++; if (f !== undefined) fetchImpl = f ?? ((...a) => fetch(...a)); started = false; firstRead = null; listeners.clear(); }

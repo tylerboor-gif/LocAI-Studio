@@ -17,7 +17,7 @@ import { learnedNow } from './telemetry/client';
 import { qwenHistory, messageChars, offeredNames, interruptedNote, QWEN_HISTORY_BUDGET_CHARS, QWEN_HISTORY_TRIM_TO, type DeepMessage } from './turn/deepHistory';
 import { loadTaiBehavior, subscribeTaiBehavior } from './behaviorPrefs';
 import { qwenSystemLayers, qwenSystemPrefix } from './qwenPrompt';
-import { styleExamplesNow, startStyleExamples, subscribeStyleExamples } from './teacher/styleExamples';   // v6.8.8.10 s1 (A4)
+import { styleExamplesNow, startStyleExamples, subscribeStyleExamples, styleExamplesReady } from './teacher/styleExamples';   // v6.8.8.10 s1 (A4)
 export { qwenSystemLayers, qwenSystemPrefix, type QwenPromptInputs } from './qwenPrompt';
 import { subscribeInstructionOverrides } from '../instructions/store';
 import type { CapabilityFact } from './contracts';
@@ -51,6 +51,8 @@ export const QWEN_LOCAL_MODEL = DEFAULT_LOCAL_MODEL.id;
 export const QWEN_SETTLE_WAIT_MS = 4000, QWEN_BUSY_RETRY_MS = 300, QWEN_BUSY_RETRY_TOTAL_MS = 4500;
 /** v6.8.8.10 s1 (0.3): how long after a busy refusal a warm read is asked once more (a stopped request ends in under a second). */
 export const QWEN_PRIME_RETRY_MS = 1000;
+/** v6.8.8.10 s2 (0.3): the longest the first pin waits for the first read of his starred examples (a launcher read on this Mac). */
+export const QWEN_EXAMPLES_WAIT_MS = 1500;
 /** v6.8.6.3 Gate A (§3.1): how long a turn waits for a worker LocAI is restarting by itself, and the one line TAI says
  *  when a reply was lost to a worker loss (only then; a cancellation the owner caused says nothing). */
 export const QWEN_RESTART_WAIT_MS = 30_000;
@@ -64,6 +66,21 @@ export const QWEN_LOST_REPLY_LINE = 'I lost that reply because my local model re
 export const QWEN_LOST_REST_LINE = ' I lost the rest of that reply because my local model restarted. Ask me again?';
 const workerLost = (message: string) => /stream interrupted|worker disconnected|ended without a complete safe answer| is restarting; try again| is not ready; (?:explicitly start|start it first)/i.test(message);   // s5 (0.3): the launcher names the profile
 type Message = DeepMessage;
+/* v6.8.8.10 s2 (0.3). Cause (Ty's 12-20 Gemma conversation tai-mxw7ucne, replies 4 and 5: `warmRead.code` prime-messages):
+   a turn whose reply did not do what was asked is left out of the history the next turn sends (memory/rollingSummary.ts
+   actionNotDone), so the next turn's start, rendered by qwenHistory, ended on his message, and the worker reads a start only
+   when it ends on her reply or a tool's result (locai-qwen-worker.py validate_prime). The start read ahead is the one the
+   next turn sends with its trailing messages of his set aside (they are not part of it: the next turn sends its own), or
+   her system message alone when what is left does not end on her reply or a tool's result. Pure. */
+/** The most messages one warm read may hold (the worker's own bound). */
+export const QWEN_PRIME_MAX_MESSAGES = 63;
+export function primeMessagesOf(system: string, history: readonly Message[]): Message[] {
+  const h = [...history];
+  while (h.length && h[h.length - 1]!.role === 'user') h.pop();
+  const last = h[h.length - 1];
+  if (!last || (last.role !== 'assistant' && last.role !== 'tool') || h.length + 1 > QWEN_PRIME_MAX_MESSAGES) return [{ role: 'system', content: system }];
+  return [{ role: 'system', content: system }, ...h];
+}
 type Identity = { id: string; runtime: string; runtimeVersion: string; configSha256: string; fixture: boolean; contextTokens: number };
 const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
 const abortError = () => new DOMException('Local response cancelled', 'AbortError');
@@ -203,7 +220,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   seatTools?: () => readonly unknown[] | null;
   /** v6.8.8.9 s8 (0.5): told when the seat's tools change before a turn (a file attached with "+" adds the document tool), so
    *  the warm read is made again with the tools that turn will carry. Returns its unsubscribe. */
-  subscribeSeatTools?: (f: () => void) => () => void } = {}): TaiResponder & { primeNext(o: PrimeNextInput): void } {
+  subscribeSeatTools?: (f: () => void) => () => void;
+  /** v6.8.8.10 s2 (0.3): waits for the first read of his starred examples (tests inject; production: teacher/styleExamples.ts). */
+  styleExamplesReady?: (ms: number) => Promise<void> } = {}): TaiResponder & { primeNext(o: PrimeNextInput): void } {
   const fetchImpl = opts.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const pro = opts.transport === 'cloud-pro', paid = opts.transport === 'paid';
   const pcc = opts.transport === 'pcc' || pro || paid;   // Cloud Pro and the paid brain get exactly what the private cloud gets
@@ -228,7 +247,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   /* v6.8.7.4 D2 warm-up: after readiness, and again in idle time when the slow layer changes, LocAI asks the worker to read
      the fixed + slow system prefix once (POST prime), so the first turn finds it cached. Never awaited by a turn; any
      failure (or a launcher without prime) is ignored. */
-  let primed: string | null = null, priming = false, primeAgain = false, /** 0.3: one more ask after a busy refusal */ retriedBusy = false, primeAbort: AbortController | null = null, unsubscribe: Array<() => void> = [];
+  let primed: string | null = null, priming = false, primeAgain = false, /** 0.3: one more ask after a busy refusal; v6.8.8.10 s2 (0.3): per start asked (its warm key) */ retriedBusy: string | null = null, primeAbort: AbortController | null = null, unsubscribe: Array<() => void> = [];
   let lastWarm: { state: 'read' | 'remembered' | 'yielded' | 'refused' | 'failed' | 'pending'; history: boolean; at: number; ms?: number; boundaryTokens?: number; messages?: Message[]; /** A2 */ tools?: readonly unknown[] | null; /** s7 (G1): why it was not read */ code?: string; /** s9 (0.2): the worker's or launcher's own reason, at most 120 characters */ why?: string } | null = null;
   /* v6.8.8.10 s1 (A4): his starred replies, as examples of tone, for the model on this Mac only (never sent to the private
      cloud or a paid brain: house rule 1). In the slow layer, so they are read once into her kept start. */
@@ -315,8 +334,13 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
          more, the same messages, after the launcher's drain wait (never while a reply runs). */
       const busy = w.state === 'refused' && (w.code === 'busy-generating' || w.code === 'prime-busy' || w.code === 'busy');
       if (busy && fromNext && !nextPrefix) nextPrefix = messages;
-      if (busy && !retriedBusy) { retriedBusy = true; const t = setTimeout(() => { if (!inFlight && !priming && identity) void prime(); }, QWEN_PRIME_RETRY_MS); (t as { unref?: () => void }).unref?.(); }
-      else if (!busy) retriedBusy = false;
+      /* v6.8.8.10 s2 (0.3). Cause (Ty's 12-20 Qwen turn 1: `pinnedStart.firstDiffAt` 2628, her pinned start 3,017 tokens without
+         her starred examples): the examples arrive just after readiness, while the launcher's own read at readiness runs; the
+         start with them was refused busy, and the one retry had already been spent on the start without them, so the pin
+         with them was never asked again. The retry is per start asked: a different start (a new slow layer) gets its own. */
+      const askedKey = warmKey(messages[0].content, tools) + (messages.length > 1 ? `\u0000${messages.length}` : '');
+      if (busy && retriedBusy !== askedKey) { retriedBusy = askedKey; const t = setTimeout(() => { if (!inFlight && !priming && identity) void prime(); }, QWEN_PRIME_RETRY_MS); (t as { unref?: () => void }).unref?.(); }
+      else if (!busy) retriedBusy = null;
       if (primeAgain && !inFlight && identity) { primeAgain = false; void prime(); }
     }
   };
@@ -427,7 +451,10 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
             ...(!pcc ? [subscribeStyleExamples(() => { void prime(true); })] : []),   // A4: a star changes her slow layer once
             subscribeConversationNote(n => { if (n !== lastHandover) { lastHandover = n; void prime(true); } }),   // K3: a new conversation's note
             ...(opts.subscribeSeatTools ? [opts.subscribeSeatTools(() => { void prime(); })] : [])];   // s8 (0.5): the tools changed: warm read again with them
-          primeRun = prime();   // never awaited here: readiness does not wait for the warm-up (s5 0.1e: warmStart does)
+          /* v6.8.8.10 s2 (0.3): the first warm read (the pin of her stable start) waits for the first read of his starred
+             examples, at most QWEN_EXAMPLES_WAIT_MS, so the start pinned is the one her turns send (a later change re-pins). */
+          const examplesFirst = !pcc && opts.systemPrompt === undefined ? (opts.styleExamplesReady ?? styleExamplesReady)(QWEN_EXAMPLES_WAIT_MS) : Promise.resolve();
+          primeRun = examplesFirst.catch(() => undefined).then(() => prime());   // never awaited here: readiness does not wait for the warm-up (s5 0.1e: warmStart does)
           return;
         }
         await new Promise<void>((resolve, reject) => {
@@ -895,7 +922,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
             const mine = turns.some(t => t.id === context.currentTurnId) ? [] : [{ id: context.currentTurnId ?? 'current', role: 'user', source: 'typed', recognizedOn: 'none', text: userText, status: 'final', startedAt: 0, updatedAt: 0, revisions: 0 } as TaiTurnV1];
             const reply = { id: `${requestId}-reply`, role: 'assistant', generatedText: text, delivery: 'completed' } as unknown as TaiTurnV1;
             const h = qwenHistory([...turns, ...mine, reply], undefined, historyFloor, offeredNames(warmTools() ?? undefined));   // C5, A1: rendered as the next turn will render it
-            nextPrefix = [{ role: 'system', content: system }, ...h.messages];
+            nextPrefix = primeMessagesOf(system, h.messages);   // v6.8.8.10 s2 (0.3)
             if (!inFlight) void prime();
           } catch { nextPrefix = null; /* the warm-up is an optimisation: never fails a turn */ }
           else if (primeAgain && !inFlight) { primeAgain = false; void prime(); }
@@ -917,7 +944,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         const mine = turns.some(t => t.id === id) ? [] : [{ id, role: 'user', source: 'typed', recognizedOn: 'none', text: o.userText, status: 'final', startedAt: 0, updatedAt: 0, revisions: 0 } as TaiTurnV1];
         const reply = { id: o.replyTurnId ?? `${id}-reply`, role: 'assistant', generatedText: o.reply, delivery: 'completed', route: o.route } as unknown as TaiTurnV1;
         const h = qwenHistory([...turns, ...mine, reply], undefined, historyFloor, offeredNames(warmTools() ?? undefined));
-        nextPrefix = [{ role: 'system', content: lastSystem }, ...h.messages];
+        nextPrefix = primeMessagesOf(lastSystem, h.messages);   // v6.8.8.10 s2 (0.3): never a start ending on his message
         primeAbort?.abort();   // a warm read of the same turn without its call is no longer the next turn's start
         if (!inFlight && !priming) void prime(); else primeAgain = true;
       } catch { nextPrefix = null; /* an optimisation: never fails a turn */ }

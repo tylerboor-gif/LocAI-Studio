@@ -410,7 +410,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
       if (r.notRun === true) {
         const nr = { skillId: step.skillId, subject: step.subject, reason: r.reason, ...(r.calls?.length ? { calls: r.calls } : {}), ...(r.noResult ? { noResult: true, code: r.code ?? null, cause: r.cause ?? '' } : {}), at: now() };
         run.notRun.push(nr);
-        try { tel()?.putBench({ id: `${run.runId}:${step.skillId}:${step.subject}:not-run`, kind: 'evaluation-not-run', suiteId: step.skillId, at: nr.at, runId: run.runId, size: step.size ?? run.size, engine, ...nr, fingerprintId: fp?.id ?? null }); }
+        try { tel()?.putBench({ id: `${run.runId}:${step.skillId}:${step.subject}:not-run`, kind: 'evaluation-not-run', suiteId: step.skillId, at: nr.at, runId: run.runId, size: step.size ?? run.size, engine, ...nr, ...(step.subject === 'qwen' && run.localModel ? { localModel: run.localModel } : {}) /* v6.8.8.10 s2 (0.4) */, fingerprintId: fp?.id ?? null }); }
         catch (e) { log(`[evals] store failed: ${e?.message ?? e}`); }
         continue;
       }
