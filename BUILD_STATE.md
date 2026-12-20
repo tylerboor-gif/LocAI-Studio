@@ -1,3 +1,9 @@
+# v6.8.8.10: session 2 (Gate 0 session 1's follow-ups, Gate A the Desktop Bridge, Gate B check-up and memory upkeep; NOT RELEASED; on claude/optimistic-dirac-hcs5bn)
+
+Kickoff: [SESSION_2](docs/build-contract/v6.8.8.10/SESSION_2.md). Report: [GATE_S2](docs/build-contract/v6.8.8.10/GATE_S2.md). Starts from `e28f0564`; session 1's run 50661750964 is green on `f5675f64`.
+
+Ty's session 1 rulings (12-20): the Sending and Deleting rows under Pressing in your apps are approved as built (no mock-up); the `Thought` popover pill is approved as built; the media-only last-did line stays live.
+
 # v6.8.8.10: session 1 (Gate 0 the .9 closeout fixes, Gate A her voice and thinking, Gate B pressing trust; NOT RELEASED; on claude/optimistic-dirac-hcs5bn, runs 50661750964 and 50661750931 running on `f5675f64`)
 
 Plan: [PLAN](docs/build-contract/v6.8.8.10/PLAN.md). Kickoff: [SESSION_1](docs/build-contract/v6.8.8.10/SESSION_1.md). Report: [GATE_S1](docs/build-contract/v6.8.8.10/GATE_S1.md).
