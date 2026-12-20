@@ -45,7 +45,7 @@ const RELAX_ROWS: ReadonlyArray<{ kind: RelaxKind; label: string; free: string; 
 export function PressingPill() {
   useSyncExternalStore(subscribeAppHands, appHandsRevision, appHandsRevision);
   const c = pressingChoice(), [trust, setTrust] = useState<PressTrust | null>(null);
-  useEffect(() => { let live = true; activityList({ limit: 500 }).then(es => { if (live) setTrust(pressTrust(es)); }, () => { if (live) setTrust(pressTrust([])); }); return () => { live = false; }; }, [appHandsRevision()]);
+  useEffect(() => { let live = true; activityList({ limit: 500 }).catch(() => []).then(es => { if (live) setTrust(pressTrust(es)); }); return () => { live = false; }; }, [appHandsRevision()]);
   return <Card title={PRESSING_PILL} description={pressingLine(c)} control={<Segmented<TypingChoice> label={PRESSING_PILL} tabs={TYPING_TABS} value={c} onChange={setPressingChoice} />} data-tai-pressing-pill>
     <p className="tai-fine" role="status" data-tai-press-trust={trust ? `${trust.clean}/${trust.undone}/${trust.streak}` : 'reading'} data-earned={trust?.earned ? 'yes' : 'no'}>{trustLine(trust)}</p>
     {RELAX_ROWS.map(r => { const v = relaxChoice(r.kind); return <SettingRow key={r.kind} label={r.label} help={v === 'free' ? r.free : r.ask}

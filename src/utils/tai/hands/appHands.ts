@@ -72,8 +72,11 @@ export const relaxedKinds = (): RelaxKind[] => (['send', 'delete'] as const).fil
  *  EARNED_STREAK or more with nothing undone. A count only: it never changes a pill (Ty: his pills change at once). Pure. */
 export const EARNED_STREAK = 10;
 export interface PressTrust { clean: number; undone: number; uncertain: number; streak: number; earned: boolean }
-export function pressTrust(entries: ReadonlyArray<Pick<ActivityEntry, 'capabilityId' | 'status' | 'createdAt' | 'outcome' | 'events' | 'evidence'>>): PressTrust {
-  const presses = entries.filter(e => e.capabilityId === 'hands.app.press' && (e.status === 'ran' || e.status === 'uncertain')).sort((a, b) => b.createdAt - a.createdAt);
+type TrustEntry = Pick<ActivityEntry, 'capabilityId' | 'status' | 'createdAt' | 'outcome' | 'events' | 'evidence'>;
+export function pressTrust(entries: ReadonlyArray<TrustEntry> | null | undefined): PressTrust {
+  // A ledger that answered with no list (an older launcher, nothing kept) reads as no presses.
+  const list: ReadonlyArray<TrustEntry> = Array.isArray(entries) ? entries : [];
+  const presses = list.filter(e => e.capabilityId === 'hands.app.press' && (e.status === 'ran' || e.status === 'uncertain')).sort((a, b) => b.createdAt - a.createdAt);
   const undoneOf = (e: (typeof presses)[number]) => (e.events ?? []).some(x => x.kind === 'undo') || e.outcome === 'failed' || e.outcome === 'unverified';
   const cleanOf = (e: (typeof presses)[number]) => e.status === 'ran' && (e.evidence as { outcome?: unknown } | null)?.outcome === 'done' && !undoneOf(e);
   let streak = 0; for (const e of presses) { if (!cleanOf(e)) break; streak++; }
