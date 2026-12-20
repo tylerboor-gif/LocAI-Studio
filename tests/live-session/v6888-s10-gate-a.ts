@@ -143,7 +143,8 @@ proves({ ...C, id: 'v6888.s10.a1.commandTools_names_in_app_with_one_act_enum_and
   const tools = commandTools({ shortcuts: ['Made Up'] });
   assert.ok(tools.some(t => t.name === 'in_app'), `in_app is a tool (${tools.map(t => t.name).join(', ')})`);
   const t = tools.find(x => x.name === 'in_app')!;
-  assert.equal(t.fields.length, 1); assert.equal(t.fields[0]!.name, 'act'); assert.equal(t.fields[0]!.kind, 'enum'); assert.deepEqual(t.fields[0]!.choices, [...IN_APP_ACTS]); assert.deepEqual([...IN_APP_ACTS], ['type', 'read', 'press']);
+  // v6.8.8.9 s9 (0.3), rule 19: in_app also carries the app he names (optional, a string); the act enum is still first and still one.
+  assert.deepEqual(t.fields.map(f => f.name), ['act', 'app']); assert.equal(t.fields[0]!.name, 'act'); assert.equal(t.fields[0]!.kind, 'enum'); assert.deepEqual([t.fields[1]!.kind, t.fields[1]!.optional], ['string', true]); assert.deepEqual(t.fields[0]!.choices, [...IN_APP_ACTS]); assert.deepEqual([...IN_APP_ACTS], ['type', 'read', 'press']);
   assert.equal(appleToolDeclsProblem(commandTools({ shortcuts: ['Made Up'] })), null);
   assert.equal(appleToolDeclsProblem(commandTools({})), null);
   assert.deepEqual(KIND_COVERS.in_app, []);

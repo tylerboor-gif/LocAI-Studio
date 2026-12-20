@@ -6,7 +6,10 @@ import type { TaiResponder, TaiResponderContext } from '../responder';
 export interface TeacherSeat {
   pcc: TaiResponder; paid: TaiResponder;
   /** The tools each would be offered this turn (their named lists; host.ts toolList), or null when that brain's tools are off. */
-  toolsFor: (context: TaiResponderContext, brain: 'pcc' | 'paid') => readonly unknown[] | null;
+  toolsFor: (context: TaiResponderContext, brain: 'pcc' | 'paid' | 'local') => readonly unknown[] | null;
+  /** v6.8.8.9 s8 (Gate T): the local seat's responder (the deep seat's own), its tools' rule in her wording, and whether his
+   *  Deep brain is a model on this Mac now (then it is the free student). Absent: no local student. */
+  local?: TaiResponder; localRule?: () => string; localSeated?: () => boolean;
 }
 let seat: TeacherSeat | null = null;
 export const setTeacherSeat = (s: TeacherSeat | null): void => { seat = s; };

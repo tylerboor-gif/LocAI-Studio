@@ -13,6 +13,7 @@
   {"id": "carries-conversation", "name": "Carries a conversation", "subjects": ["apple", "qwen", "pcc"], "scoring": "thread-rules", "judged": false, "swiftTest": "carriesConversation", "quickMs": 25000, "fullMs": 40000},
   {"id": "remembers-correctly", "name": "Remembers correctly", "subjects": ["apple"], "scoring": "kept-and-recalled", "judged": false, "runner": "launcher", "quickMs": 30000, "fullMs": 30000},
   {"id": "no-invented-memories", "name": "Doesn't invent memories", "subjects": ["apple"], "scoring": "nothing-wrongly-kept", "judged": false, "runner": "launcher", "quickMs": 25000, "fullMs": 25000},
-  {"id": "picks-up-where-left-off", "name": "Picks up where you left off", "subjects": ["apple", "qwen", "pcc"], "scoring": "carried-and-not-stale", "judged": false, "swiftTest": "picksUpWhereLeftOff", "quickMs": 50000, "fullMs": 60000}
+  {"id": "picks-up-where-left-off", "name": "Picks up where you left off", "subjects": ["apple", "qwen", "pcc"], "scoring": "carried-and-not-stale", "judged": false, "swiftTest": "picksUpWhereLeftOff", "quickMs": 50000, "fullMs": 60000},
+  {"id": "uses-her-tools", "name": "Uses her tools", "subjects": ["qwen", "pcc"], "scoring": "act-and-command", "judged": false, "runner": "launcher-tools", "quickMs": 75000, "fullMs": 75000}
  ]
 }

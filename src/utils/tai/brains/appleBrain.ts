@@ -1,4 +1,5 @@
 import { learnedNow, readLearned } from '../telemetry/client';
+import { seatedName } from '../localModels';   // v6.8.8.9 s6 (0b.6): the seat's name
 import { loadHandoverNote } from '../memory/handoverNote';
 import { withHandsTaskContext, handsTaskState } from '../hands/taskContext';
 import { markTurn, timedWait, noteTurnWait } from '../telemetry/turnTimings';
@@ -76,7 +77,8 @@ export interface AppleBrain extends Brain {
 
 type Invoke = typeof defaultInvoke;
 /** Spoken when Apple's guardrails decline in the standalone mode (the hybrid escalates to Qwen instead). */
-export const APPLE_REFUSAL_REPLY = 'Apple Intelligence declined to answer that. You can ask it another way, or switch to Qwen.';
+/** v6.8.8.9 s6 (0b.6): names the model on this Mac he can switch to. */
+export const appleRefusalReply = (): string => `Apple Intelligence declined to answer that. You can ask it another way, or switch to ${seatedName()}.`;
 
 /** v6.8.5.2 — Apple's model-card settings. `config` is read at each turn (temperature, maximum tokens apply from the next
  *  turn); the guardrail mode in it is read once, when this brain first opens its session (a session-bound choice). */
@@ -473,8 +475,8 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       const linesInInstructions = profiled && isLight && !!s.turnLine && turnLines.length > 0;
       const exitInInstructions = linesInInstructions && !!context.appleExit;
       const prompt = isLight
-        ? appleLightPrompt({ catchUp, dateLine: lightDateLine(userText), notNow, hostRead: context.hostRead, memory: context.memory?.compact.text, hostData: context.hostData?.text, working: workingMode === 'conversation' ? '' : working, continues: !!context.continues, aboutTy: !!context.aboutTy && !linesInInstructions, appleExit: !!context.appleExit && !exitInInstructions, ...(context.kept ? { kept: context.kept } : {}) }, userText)
-        : `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? `${shortNowLine()}\n\n` : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${notNow ? `${notNow}\n\n` : ''}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}${working ? `${working}\n\n` : ''}${context.continues ? `${CONTINUED_TURN_LINE}\n\n` : ''}${context.aboutTy ? `${ABOUT_TY_TURN_LINE}\n\n` : ''}${context.appleExit ? `${APPLE_EXIT_LINE}\n\n` : ''}${context.kept ? `${context.kept}\n\n` : ''}Ty says: ${userText}`;
+        ? appleLightPrompt({ catchUp, dateLine: lightDateLine(userText), notNow, hostRead: context.hostRead, memory: context.memory?.compact.text, hostData: context.hostData?.text, working: workingMode === 'conversation' ? '' : working, continues: !!context.continues, aboutTy: !!context.aboutTy && !linesInInstructions, appleExit: !!context.appleExit && !exitInInstructions, ...(context.kept ?? context.didThis ? { kept: context.kept ?? context.didThis } : {}) }, userText)   /* s7 (N6): what LocAI did, for her one sentence */
+        : `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? `${shortNowLine()}\n\n` : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${notNow ? `${notNow}\n\n` : ''}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}${working ? `${working}\n\n` : ''}${context.continues ? `${CONTINUED_TURN_LINE}\n\n` : ''}${context.aboutTy ? `${ABOUT_TY_TURN_LINE}\n\n` : ''}${context.appleExit ? `${APPLE_EXIT_LINE}\n\n` : ''}${context.kept ?? context.didThis ? `${context.kept ?? context.didThis}\n\n` : ''}Ty says: ${userText}`;
       const requestBudget = estimateAppleRequest({ prompt, instructions: linesInInstructions ? `${instructions}\n\n${turnLines.join('\n\n')}` : instructions, tools: tools.decls, outputTokens: gen?.maxTokens ?? undefined });
       if (requestBudget.currentRequestOverBudget && opts.refuseOverWindow?.()) throw new AppleOverWindow(requestBudget.inputTokens + requestBudget.reservedOutputTokens, requestBudget.contextTokens);
       // v6.8.6.5 Gate 5: an owner-facing Apple reply goes ahead of background summaries on Apple's model.
@@ -567,7 +569,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
         brain.onMetrics?.(lastMetrics);
         // A real guardrail refusal from Apple's filter (resultClass guardrail-refusal), not a model's own decline and not LocAI.
         context.onRoute?.({ answeredBy: refusalAsReply ? 'apple' : 'none', refusal: true, apple: routeApple(lastMetrics), ...appleConfig(opts.config?.()) });
-        if (refusalAsReply) { context.onText?.(APPLE_REFUSAL_REPLY); return APPLE_REFUSAL_REPLY; }
+        if (refusalAsReply) { const line = appleRefusalReply(); context.onText?.(line); return line; }
         throw new AppleGuardrailRefusal();
       }
       if (e instanceof NativeCallError && e.code === 'unavailable') throw new AppleUnavailable('unknown', e.message);

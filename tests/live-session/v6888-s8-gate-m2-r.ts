@@ -105,7 +105,7 @@ await provesAsync({ ...C, id: 'v6888.s8.m2.lessonCases_puts_the_replay_first_add
   const runs = async () => ({ runs: [run(START)] as never }), turns = async () => ({ turns: [rec('a1', START + MIN, { askedTurnId: 'r1' })] as never });
   const both = await lessonCases({ fetch: mkFetch([weekCase('w1'), weekCase('r1', { prompt: 'a duplicate of the replay one' }), weekCase('w2')]), runs, turns });
   assert.deepEqual(both.map(c => [c.askedTurnId, c.from]), [['r1', 'replay'], ['w1', 'week'], ['w2', 'week']], 'the replay first, the week after, a duplicate id once');
-  assert.equal(fetched[0]!.url, '/launcher/tai/sleep/teacher-cases?limit=10'); assert.deepEqual(fetched[0]!.headers, { 'X-LocAI-Client': 'locai-app' });
+  assert.equal(fetched[0]!.url, '/launcher/tai/sleep/teacher-cases?limit=10&brain=pcc', 'with no seat registered: the private cloud\'s cases'); assert.deepEqual(fetched[0]!.headers, { 'X-LocAI-Client': 'locai-app' });
   const many = await lessonCases({ fetch: mkFetch(Array.from({ length: 14 }, (_, i) => weekCase(`w${i}`))), runs, turns });
   assert.equal(many.length, LESSON_MAX_CASES); assert.equal(many[0]!.from, 'replay'); assert.equal(many[1]!.askedTurnId, 'w0');
   // a launcher that fails, a refusal and a failing history are each only an empty part
@@ -232,7 +232,7 @@ proves({ ...C, id: 'v6888.s8.r5.the_default_is_the_six_live_kinds_and_any_kind_o
   try {
     cr.resetCommandKindsForTests(); assert.deepEqual([...cr.commandKindsNow()], [...cr.LIVE_COMMAND_KINDS], 'the default: the kinds Ty ruled live'); assert.equal(cr.commandReadNow(), cr.LIVE_COMMAND_READ); assert.equal(cr.commandReadNow(), 'simple');
     assert.deepEqual([...cr.ALL_READ_KINDS], ['open_app', 'media', 'play', 'timer', 'shortcut', 'browser', 'calendar_event', 'reminder'], 'a pill for each of the eight kinds'); assert.equal(cr.ALL_READ_KINDS.length, 8);
-    assert.ok(Object.isFrozen(cr.ALL_READ_KINDS)); assert.deepEqual(cr.ALL_READ_KINDS.filter(k => !cr.LIVE_COMMAND_KINDS.includes(k)), ['media', 'shortcut'], 'media and shortcut start on the deep brain');
+    assert.ok(Object.isFrozen(cr.ALL_READ_KINDS)); assert.deepEqual(cr.ALL_READ_KINDS.filter(k => !cr.LIVE_COMMAND_KINDS.includes(k)), ['shortcut'], 'shortcut starts on the deep brain (media went live in v6.8.8.9 s6 R8)');
     cr.resetCommandKindsForTests(['media']); assert.equal(cr.commandReadNow(), 'simple', 'one kind on is enough'); cr.resetCommandKindsForTests([]); assert.equal(cr.commandReadNow(), null);
     const r = cr.commandKindsRevision(); cr.resetCommandKindsForTests(); assert.ok(cr.commandKindsRevision() > r, 'a reset is a new revision');
   } finally { cr.resetCommandKindsForTests(); }

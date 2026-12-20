@@ -1,4 +1,7 @@
 import { withHandsTaskContext, handsTaskState } from './hands/taskContext';
+import { replayRunning } from './telemetry/replayGate';   // v6.8.8.9 s8 (A4)
+import { heardDecision, seatHears, localListensOn, dropClip, pushListens, HEARD_CLIP_LINE } from './heard';   // v6.8.8.9 s8 (Gate A)
+import { seatedName } from './localModels';   // v6.8.8.9 s5 (0.3)
 import { deepReceiptRuntime } from './brains/deepBrainNames';
 import { subscribeConversationNote } from './memory/conversationNote';
 import { markTurn, timedWait } from './telemetry/turnTimings';
@@ -31,10 +34,16 @@ import { packContext } from './context/budget';
 import { cloudProGenerate, cloudProReadiness, CLOUD_PRO_IDENTITY } from './brains/cloudPro';   // v6.8.8.7 s2 (Gate D1)
 import { searchedNothing, searchedNothingLine } from './browser/searchedNow';   // v6.8.8.7 s3 (F6)
 import { paidGenerate, paidReadiness, paidIdentity, type PaidReceipt } from './brains/paidBrain';   // v6.8.8.7 s3 (L1)
-import { paidLaneRow, withheldOf } from './brains/paidSight';   // v6.8.8.7 s3 (L2)
+import { paidLaneRow, paidMaySee, withheldOf } from './brains/paidSight';   // v6.8.8.7 s3 (L2); v6.8.8.9 s3 (D3.4) paidMaySee
+import { claimLocalWorker, keepLocalWorker } from './brains/localSeat';   // v6.8.8.9 s3 (A1)
+import { documentBlock, DOCUMENT_WITHHELD_LINE } from './documents/inPlay';   // v6.8.8.9 s3 (D3)
 import { cloudSafeHistory, type PaidSeeable } from './sourcePolicy';
 
-export const QWEN_LOCAL_MODEL = 'mlx-community/Qwen3.5-4B-MLX-4bit';
+import { seatHeldOf, seatHeldLine, seatHoldHeaders } from './brains/seatHold';   // v6.8.8.9 s10 (Z3)
+import { DEFAULT_LOCAL_MODEL, profileOfIdentity, seatedLocalModel, localFailureLine, failedStartOf, noteLocalStart, type LocalFailedStart } from './localModels';   // v6.8.8.9 s1 Gate A; s4 (G2); s5 (0.2)
+
+/** The default local model's id (scripts/local-models.json, through localModels.ts). */
+export const QWEN_LOCAL_MODEL = DEFAULT_LOCAL_MODEL.id;
 /** v6.8.5.3 Gate E reissue — a new request waits (bounded) for this responder's previous request to end, then retries a
  *  "busy" refusal while the launcher drains a cancelled request. One request at a time stays the worker's rule; this is
  *  not a queue: one waiter, bounded, and it gives up with the launcher's own refusal. */
@@ -50,7 +59,7 @@ export const QWEN_RESTART_WAIT_MS = 30_000;
 export { qwenHistory, interruptedNote, QWEN_HISTORY_BUDGET_CHARS, QWEN_HISTORY_TRIM_TO };
 export const QWEN_LOST_REPLY_LINE = 'I lost that reply because my local model restarted. Ask me again?';
 export const QWEN_LOST_REST_LINE = ' I lost the rest of that reply because my local model restarted. Ask me again?';
-const workerLost = (message: string) => /stream interrupted|worker disconnected|ended without a complete safe answer|Qwen is restarting|Qwen is not ready/i.test(message);
+const workerLost = (message: string) => /stream interrupted|worker disconnected|ended without a complete safe answer| is restarting; try again| is not ready; (?:explicitly start|start it first)/i.test(message);   // s5 (0.3): the launcher names the profile
 type Message = DeepMessage;
 type Identity = { id: string; runtime: string; runtimeVersion: string; configSha256: string; fixture: boolean; contextTokens: number };
 const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
@@ -66,12 +75,12 @@ function pccIdentity(value: unknown): boolean {
   const i = value as Partial<Identity> | null;
   return !!i && i.id === PCC_IDENTITY.id && i.runtime === PCC_IDENTITY.runtime && i.fixture === false;
 }
+/** v6.8.8.9 s1 Gate A: a worker identity is accepted only when it equals a profile of scripts/local-models.json. */
 function verifiedIdentity(value: unknown): value is Identity {
-  if (!value || typeof value !== 'object') return false;
-  const i = value as Partial<Identity>;
-  return i.id === QWEN_LOCAL_MODEL && i.runtime === 'mlx-vlm' && i.runtimeVersion === '0.7.8' && i.fixture === false
-    && typeof i.configSha256 === 'string' && /^[a-f0-9]{64}$/.test(i.configSha256) && i.contextTokens === 16384;
+  return profileOfIdentity(value) !== null;
 }
+/** v6.8.8.9 s4 (G2): a worker running the local model in the seat (another profile's worker is not this seat's). */
+function seatIdentity(value: unknown): value is Identity { return profileOfIdentity(value)?.key === seatedLocalModel().key; }
 
 /** Corrective round 3 (K3): what Qwen is told about a reply that was cut short. It used to replace the reply itself
  *  ("[Previous response interrupted. …]"), but the warm read after a reply reads the reply as written, before anyone knows
@@ -81,18 +90,23 @@ function verifiedIdentity(value: unknown): value is Identity {
 /** K3: where a request first differs from the warm read before it. `none`: every message the warm read held is the start
  *  of this request (all of it can be reused). Otherwise the layer the first different character is in, the message's
  *  index and the character offset in it. Numbers and a kind only. */
-export interface WarmDifference { kind: 'none' | 'system-fixed' | 'system-slow' | 'earlier-owner' | 'earlier-reply' | 'this-turn'; message: number; offset: number; noteInWarm: boolean; noteInRequest: boolean }
+export interface WarmDifference { kind: 'none' | 'system-fixed' | 'system-slow' | 'earlier-owner' | 'earlier-reply' | 'this-turn'; message: number; offset: number; noteInWarm: boolean; noteInRequest: boolean; /** v6.8.8.9 s2 (A2): the warm read carried this request's tools */ toolsSame?: boolean }
 /** v6.8.8.1 B1 (F5, the carried check): whether her handover note was in the system text of the warm read and of the request.
  *  A difference at the note's first character then says which side lacked it (true/false only, never text). */
-const hasNote = (m: readonly Message[]) => m[0]?.role === 'system' && m[0].content.includes(HANDOVER_HEADER);
+/* v6.8.8.9 s2 (A2): for the local seat with her tools the note rides in the turn's own message (the last), so it is looked for
+   there too. */
+const hasNote = (m: readonly Message[]) => (m[0]?.role === 'system' && m[0].content.includes(HANDOVER_HEADER)) || (m.length > 1 && m[m.length - 1]!.role === 'user' && m[m.length - 1]!.content.includes(HANDOVER_HEADER));
+/** v6.8.8.9 s2 (A2): two messages are the same only when their calls and the call a result answers are too. Pure. */
+const sameMessage = (a: Message, b: Message | undefined) => !!b && a.role === b.role && a.content === b.content
+  && JSON.stringify(a.tool_calls ?? null) === JSON.stringify(b.tool_calls ?? null) && (a.tool_call_id ?? null) === (b.tool_call_id ?? null);
 export function warmDifference(primed: readonly Message[], sent: readonly Message[], fixedChars: number): WarmDifference {
   const notes = { noteInWarm: hasNote(primed), noteInRequest: hasNote(sent) };
   for (let i = 0; i < primed.length; i++) {
     const a = primed[i]!, b = sent[i];
-    if (b && a.role === b.role && a.content === b.content) continue;
+    if (sameMessage(a, b)) continue;
     let k = 0; const x = a.content, y = b?.content ?? ''; while (k < x.length && k < y.length && x[k] === y[k]) k++;
     const last = i === sent.length - 1;
-    const kind: WarmDifference['kind'] = !b || last ? 'this-turn' : a.role === 'system' ? (k < fixedChars ? 'system-fixed' : 'system-slow') : a.role === 'assistant' ? 'earlier-reply' : 'earlier-owner';
+    const kind: WarmDifference['kind'] = !b || last ? 'this-turn' : a.role === 'system' ? (k < fixedChars ? 'system-fixed' : 'system-slow') : a.role === 'assistant' || a.role === 'tool' ? 'earlier-reply' : 'earlier-owner';
     return { kind, message: i, offset: k, ...notes };
   }
   return { kind: 'none', message: primed.length, offset: 0, ...notes };
@@ -130,15 +144,29 @@ export function qwenOwnerWords(content: string): string {
   const at = content.lastIndexOf(`\n\n${QWEN_OWNER_LABEL}`);
   return at >= 0 ? content.slice(at + 2 + QWEN_OWNER_LABEL.length) : content;
 }
+/** v6.8.8.9 s2 (C3): the line that tells the answer after her call what she already said on this turn. */
+export const saidBeforeLine = (words: string) => `You already said this on this turn, before LocAI ran your tool: "${words}" Do not say it again; say only what LocAI's result adds.`;
 /** This turn's LocAI note: instructions and facts that change on their own. Empty parts are left out. */
-export function qwenTurnNote(p: { working?: WorkingProfile; now: string; facts?: readonly CapabilityFact[]; look?: string; hostRead?: string; /** v6.8.8 U2: the turn continues the one before it */ continued?: boolean; /** v6.8.8 U3: the reply will be read aloud: the persona's spoken-style line */ spoken?: string; /** v6.8.8 U4: LocAI can look this turn up: Qwen's typed hand-up line */ currentFacts?: boolean; /** R4c: nothing runs after this reply */ noLater?: boolean; /** v6.8.8 Gate A2 (A2-3): a question about Ty himself */ aboutTy?: boolean; /** 6B C3: what she just kept (memory/keepTold.ts) */ kept?: string; /** v6.8.8.7 s3 (F6): a search that just ran and found nothing she could use (data) */ searched?: string; /** v6.8.8.8 s1 (D3): the sum LocAI worked out for her calculate tool */ calculated?: string; /** v6.8.8.8 s3 (A1): her look-up read no page */ unread?: string; /** v6.8.8.8 s4 (R4): a Mac command LocAI tried and could not do */ tried?: string }): string {
-  const parts = [p.working && p.working !== 'conversation' ? workingGuidance(p.working) : '', p.now, (p.facts ?? []).map(f => f.sentence).join(' '), p.look ?? '', p.hostRead ?? '', p.continued ? CONTINUED_TURN_LINE : '', p.spoken ?? '', p.aboutTy ? ABOUT_TY_TURN_LINE : '', p.currentFacts ? QWEN_CURRENT_FACTS_LINE : p.noLater ? NO_LATER_LINE : '', p.kept ?? '', p.searched ?? '', p.calculated ?? '', p.unread ?? '', p.tried ?? ''].filter(Boolean);
+export function qwenTurnNote(p: { working?: WorkingProfile; now: string; facts?: readonly CapabilityFact[]; look?: string; hostRead?: string; /** v6.8.8 U2: the turn continues the one before it */ continued?: boolean; /** v6.8.8 U3: the reply will be read aloud: the persona's spoken-style line */ spoken?: string; /** v6.8.8 U4: LocAI can look this turn up: Qwen's typed hand-up line */ currentFacts?: boolean; /** R4c: nothing runs after this reply */ noLater?: boolean; /** v6.8.8 Gate A2 (A2-3): a question about Ty himself */ aboutTy?: boolean; /** 6B C3: what she just kept (memory/keepTold.ts) */ kept?: string; /** v6.8.8.7 s3 (F6): a search that just ran and found nothing she could use (data) */ searched?: string; /** v6.8.8.8 s1 (D3): the sum LocAI worked out for her calculate tool */ calculated?: string; /** v6.8.8.8 s3 (A1): her look-up read no page */ unread?: string; /** v6.8.8.8 s4 (R4): a Mac command LocAI tried and could not do */ tried?: string; /** v6.8.8.9 s2 (C3): what she already said on this turn */ saidBefore?: string; /** v6.8.8.9 s3 (D3.5): what LocAI did with the document tool */ documentDone?: string; /** v6.8.8.9 s7 (N1): what LocAI is doing, for her one sentence */ didThis?: string; /** v6.8.8.9 s8 (A5): his recording is attached */ heardClip?: string }): string {
+  const parts = [p.working && p.working !== 'conversation' ? workingGuidance(p.working) : '', p.now, (p.facts ?? []).map(f => f.sentence).join(' '), p.look ?? '', p.hostRead ?? '', p.continued ? CONTINUED_TURN_LINE : '', p.spoken ?? '', p.aboutTy ? ABOUT_TY_TURN_LINE : '', p.currentFacts ? QWEN_CURRENT_FACTS_LINE : p.noLater ? NO_LATER_LINE : '', p.kept ?? '', p.searched ?? '', p.calculated ?? '', p.unread ?? '', p.tried ?? '', p.saidBefore ? saidBeforeLine(p.saidBefore) : '', p.documentDone ?? '', p.didThis ?? '', p.heardClip ?? ''].filter(Boolean);
   return `${QWEN_TURN_NOTE_HEADER}\n${parts.join('\n\n')}`;
 }
 
+/** v6.8.8.9 s2 (A3): a finished turn the next warm read is rendered from: the history the turn was sent, its id, his words,
+ *  the whole reply as the session keeps it, and its route (merged as the session merges it). */
+export interface PrimeNextInput { history?: readonly TaiTurnV1[]; currentTurnId?: string; /** the id the session keeps the reply under (its call ids are rendered from it) */ replyTurnId?: string; userText: string; reply: string; route: Record<string, unknown> }
 /** v6.8.5.2 — the owner's Qwen card values for one turn (read each turn: a change applies at the next owner turn). */
-export interface QwenSampling { temperature: number; topP: number; maxTokens: number; configId: string }
+export interface QwenSampling { temperature: number; topP: number; /** v6.8.8.9 s6 (0b.2): null: none sent */ topK?: number | null; maxTokens: number; configId: string }
+/** v6.8.8.9 s9 (0.10): a generate body's sampling fields, one place for the live turn and the probe (turn/liveRequest.ts). Pure. */
+export function samplingFields(sampling: Pick<QwenSampling, 'temperature' | 'topP' | 'topK' | 'maxTokens'> | undefined, maxTokens?: number): { maxTokens: number; temperature?: number; topP?: number; topK?: number } {
+  return { maxTokens: sampling?.maxTokens ?? maxTokens ?? 512, ...(sampling ? { temperature: sampling.temperature, topP: sampling.topP, ...(Number.isInteger(sampling.topK) ? { topK: sampling.topK as number } : {}) } : {}) };
+}
 export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: number; readyTimeoutMs?: number; now?: () => number; systemPrompt?: string; maxTokens?: number; stopOnClose?: boolean; brain?: BrainManifest; getSampling?: () => QwenSampling;
+  /** v6.8.8.9 s3 (A1): true at a conversation's end when the worker is to stay loaded (the local seat with her tools: her
+   *  stable start's snapshot lives as long as the worker); its stop is handed to brains/localSeat.ts keepLocalWorker. */
+  keepWorker?: () => boolean;
+  /** v6.8.8.9 s3 (A2): the tools' rule of the local seat's turns, read with `seatTools`; it is the end of her stable start. */
+  seatRule?: () => string | null;
   /** v6.8.5.3 Gate B — the native look seam (tests inject; production uses LocAI Senses). */
   lookDeps?: DirectLookDeps;
   /** v6.8.6.2 Gate G — what LocAI can do, from the capability snapshot (the host passes it; tests may omit it). */
@@ -161,7 +189,14 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   /** v6.8.8.2 B6: a picture made ready for Apple's bound (tests inject; production: fittedFromDataUri). */
   fitPicture?: (dataUri: string) => Promise<{ image: PictureImage } | null>;
   /** v6.8.8.2 R4: reads Ty's reply to "Which camera?" when the rules cannot (tests inject; null: rules only). */
-  lookChoiceReader?: LookChoiceReader | null } = {}): TaiResponder {
+  lookChoiceReader?: LookChoiceReader | null;
+  /** v6.8.8.9 s2 (A1): the tools the local seat's next turn will carry: its list while "Qwen uses her tools (trial)" is on (or
+   *  a replay holds tools for it), null when off. The first warm read sends them, so it reads the start the first turn
+   *  sends. With it null every warm read and request is what it was before this build. */
+  seatTools?: () => readonly unknown[] | null;
+  /** v6.8.8.9 s8 (0.5): told when the seat's tools change before a turn (a file attached with "+" adds the document tool), so
+   *  the warm read is made again with the tools that turn will carry. Returns its unsubscribe. */
+  subscribeSeatTools?: (f: () => void) => () => void } = {}): TaiResponder & { primeNext(o: PrimeNextInput): void } {
   const fetchImpl = opts.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const pro = opts.transport === 'cloud-pro', paid = opts.transport === 'paid';
   const pcc = opts.transport === 'pcc' || pro || paid;   // Cloud Pro and the paid brain get exactly what the private cloud gets
@@ -176,6 +211,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   const lookBrain = (): LookBrain => !pcc ? 'qwen' : identity && pccTakesPictures && opts.pictureToCloud?.() === true ? 'pcc' : 'apple';
   const now = opts.now ?? (() => Date.now());
   let identity: Identity | null = null, prepared = false;
+  let lastLaunch: { profile: string; room: Record<string, unknown> | null; note: string | null } | null = null;   // s6 (0.6)
   let previousRequest: Promise<void> = Promise.resolve();
   /** v6.8.6.3: the request still in flight (if any). A new turn names it as `supersedes`, so the launcher replaces it cleanly. */
   let inFlight: string | null = null;
@@ -186,33 +222,80 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
      the fixed + slow system prefix once (POST prime), so the first turn finds it cached. Never awaited by a turn; any
      failure (or a launcher without prime) is ignored. */
   let primed: string | null = null, priming = false, primeAgain = false, primeAbort: AbortController | null = null, unsubscribe: Array<() => void> = [];
-  let lastWarm: { state: 'read' | 'remembered' | 'yielded' | 'refused' | 'failed' | 'pending'; history: boolean; at: number; ms?: number; boundaryTokens?: number; messages?: Message[] } | null = null;
-  const currentPrefix = () => qwenSystemPrefix({ brain: opts.brain, behaviorText: loadTaiBehavior().text,
-    capabilityFacts: (() => { try { return opts.capabilityFacts?.() ?? []; } catch { return []; } })(), handoverNote: lastHandover });
+  let lastWarm: { state: 'read' | 'remembered' | 'yielded' | 'refused' | 'failed' | 'pending'; history: boolean; at: number; ms?: number; boundaryTokens?: number; messages?: Message[]; /** A2 */ tools?: readonly unknown[] | null; /** s7 (G1): why it was not read */ code?: string; /** s9 (0.2): the worker's or launcher's own reason, at most 120 characters */ why?: string } | null = null;
+  const currentPrefix = () => { const stable = stableLayout(); const text = qwenSystemPrefix({ brain: opts.brain, behaviorText: loadTaiBehavior().text,
+    capabilityFacts: (() => { try { return opts.capabilityFacts?.() ?? []; } catch { return []; } })(), handoverNote: stable ? undefined : lastHandover });   // A2
+    return stable ? withRule(text, seatRule()) : text; };   // v6.8.8.9 s3 (A2): and her tools' rule
   /** After a reply: the next turn's system message and earlier turns, exactly as that turn will send them (qwenHistory). */
   let nextPrefix: Message[] | null = null;
+  /** v6.8.8.9 s1 Gate C (C5): the tools the local seat's last turn offered, sent with each warm read so it reads the start
+   *  the next turn (offering the same tools) will send. Null with her tools off: a warm read is then exactly as before. */
+  let primeTools: readonly unknown[] | null = null;
+  /* v6.8.8.9 s2 (A1). Cause (Ty's exports of 12-14: `cachedPromptTokens` 0 and about 12.6 s of prompt reading on each first
+     turn): `primeTools` was set only by a turn, so the warm read before the first turn carried no tools and read a prompt
+     that turn never sends. The seat's tools are known before any turn (`seatTools`); a responder without it keeps the
+     tools of the last turn's first ask, as before. */
+  const seatTools = (): readonly unknown[] | null => { if (pcc || !opts.seatTools) return null; try { return opts.seatTools() ?? null; } catch { return null; } };
+  const warmTools = (): readonly unknown[] | null => (opts.seatTools ? seatTools() : primeTools);
+  /* v6.8.8.9 s3 (A2). Cause (Ty's export of 12-14, turn 2: 2,605 of 3,219 tokens cached, 614 read again, `turnChars` 2,489):
+     the tools' rule was sent inside every turn's own message, so it was read again on every turn. For the local seat with
+     her tools it ends her system message instead, after the slow layer: it is the same on every turn of the seat (its
+     wording's rule, turn/tools.ts toolRuleFor), so it is part of the start that never changes and is read once. The
+     private cloud, Cloud Pro and the paid brain keep it in the turn's message, as before. */
+  const seatRule = (): string | null => { if (!opts.seatRule) return null; try { return opts.seatRule() || null; } catch { return null; } };
+  const withRule = (system: string, rule: string | null | undefined) => (rule ? `${system}\n\n${rule}` : system);
+  /* v6.8.8.9 s2 (A2). Cause (both exports: `warmRead.differs` system-slow at offset 3416, `noteInWarm` false,
+     `noteInRequest` true; `slowChars` 806 then 920): her handover note is fitted to each turn (memory/withHandoverNote.ts
+     fitNote) and sat in the system message, so every request differed from the warm read inside the system message and the
+     whole conversation after it was read again. For the local seat with her tools the system message holds only what is
+     stable across a conversation, and the fitted note rides in the turn's own message with its note, rule and memory. The
+     private cloud, Cloud Pro, the paid brain, and Qwen with her tools off are sent exactly what they were. */
+  const stableLayout = () => !pcc && opts.systemPrompt === undefined && !!seatTools();
+  /** What a warm read or a request made warm: its system text and the tools it carried. */
+  const warmKey = (system: string, tools: readonly unknown[] | null | undefined) => `${system}\u0000${tools ? JSON.stringify(tools) : ''}`;
+  /** A3: the system message of the last request sent (the next turn's, unless a setting changed). */
+  let lastSystem: string | null = null;
+  let primeRun: Promise<void> | null = null;   // v6.8.8.9 s5 (0.1e): the warm read prepare started
   const prime = async (slowChanged = false): Promise<void> => {
     if (opts.systemPrompt !== undefined || !identity || pcc) return;   // the private cloud keeps no warm prefix
     if (slowChanged) nextPrefix = null;   // the system message the next turn sends changed: prime that instead
     if (inFlight || priming) { primeAgain = true; return; }
     let messages: Message[];
+    const tools = warmTools();   // A1
     if (nextPrefix) { messages = nextPrefix; nextPrefix = null; }
     else {
       let prefix: string; try { prefix = currentPrefix(); } catch { return; }
-      if (prefix === primed) return;
+      if (warmKey(prefix, tools) === primed) return;
       messages = [{ role: 'system', content: prefix }];
     }
-    priming = true; primed = messages[0].content; const ac = primeAbort = new AbortController();
+    priming = true; primed = warmKey(messages[0].content, tools); const ac = primeAbort = new AbortController();
+    /* v6.8.8.9 s3 (A1). Cause (Ty's export of 12-14, turn 1: the warm read "pending", nothing cached, 11,102 ms for 3,166
+       tokens): every conversation read the same start (her fixed persona, her tools and their rule) from nothing, and that
+       read took as long as the turn it was meant to save. The read of the stable start alone (the system message and the
+       seat's tools, no earlier turn) is pinned: the worker keeps its snapshot for as long as it lives, as the last one its
+       cache drops (scripts/locai-qwen-worker.py pin), and a later conversation's warm read of it is remembered at once. */
+    const pin = messages.length === 1 && stableLayout() && !!tools;
     // Checkpoint A (C5): what became of this warm read is kept for the next turn's record (it used to be thrown away, so
     // a refused or failed read looked the same as one that ran).
-    const w: NonNullable<typeof lastWarm> = lastWarm = { state: 'pending', history: messages.length > 1, at: Date.now(), messages };   // K3: kept in memory to compare with the next turn; never recorded
+    const w: NonNullable<typeof lastWarm> = lastWarm = { state: 'pending', history: messages.length > 1, at: Date.now(), messages, tools };   // K3: kept in memory to compare with the next turn; never recorded
     try {
-      const r = await whileOpen('warm', () => call('prime', { messages }, ac.signal)), b = await r.json().catch(() => null) as { remembered?: boolean; ms?: number; boundaryTokens?: number; code?: string } | null;
+      const r = await whileOpen('warm', () => call('prime', { messages, ...(tools ? { tools } : {}), ...(pin ? { pin: true } : {}) }, ac.signal)), b = await r.json().catch(() => null) as { remembered?: boolean; ms?: number; boundaryTokens?: number; code?: string; error?: string | { code?: string; message?: string } } | null;
       w.at = Date.now();
       if (r.ok) { w.state = b?.remembered === true ? 'remembered' : 'read'; if (typeof b?.ms === 'number') w.ms = Math.round(b.ms); if (typeof b?.boundaryTokens === 'number') w.boundaryTokens = b.boundaryTokens; }
-      else { w.state = b?.code === 'prime-yielded' ? 'yielded' : r.status === 409 || r.status === 503 ? 'refused' : 'failed'; primed = null; }   // not read: the same text may be asked for again
+      else {
+        w.state = b?.code === 'prime-yielded' ? 'yielded' : r.status === 409 || r.status === 503 ? 'refused' : 'failed'; primed = null;   // not read: the same text may be asked for again
+        /* v6.8.8.9 s7 (G1). Cause (Ty's Gemma turns of 12-18: `warmRead.state` "refused" each time, and the record could not say
+           why): the launcher's or the worker's code is kept with it (busy-generating, prime-busy, busy, not-ready,
+           prime-interrupted, prime-unsupported, ...). A code only, at most 40 characters. */
+        const err = b?.error, code = b?.code ?? (typeof err === 'object' ? err?.code : undefined);
+        w.code = typeof code === 'string' && code ? code.slice(0, 40) : `http-${r.status}`;
+        /* v6.8.8.9 s9 (0.2): the reason beside the code (`prime-unsupported` said which probe did not pass). The worker's own
+           text about its probes, never anything he said; at most 120 characters. */
+        const why = typeof err === 'string' ? err : err?.message;
+        if (typeof why === 'string' && why.trim()) w.why = why.replace(/\s+/g, ' ').trim().slice(0, 120);
+      }
     }
-    catch { w.at = Date.now(); w.state = ac.signal.aborted ? 'yielded' : 'failed'; primed = null; /* an optimisation; never fatal */ }
+    catch { w.at = Date.now(); w.state = ac.signal.aborted ? 'yielded' : 'failed'; w.code = ac.signal.aborted ? 'page-yielded' : 'no-answer'; primed = null; /* an optimisation; never fatal */ }
     finally { priming = false; if (primeAbort === ac) primeAbort = null; if (primeAgain && !inFlight && identity) { primeAgain = false; void prime(); } }
   };
   const pause = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
@@ -225,7 +308,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     ? (path === 'generate' ? (pro ? proDeps.generate(body as { requestId: string; messages: Message[] }, signal) : paidDeps.generate(body as { requestId: string; messages: Message[] }, signal))
       : Promise.resolve(new Response(JSON.stringify({ state: 'ready' }), { status: 200 })))   // a shortcut or a provider has no worker to ask or cancel: Stop aborts its run
     : fetchImpl(`/launcher/tai/${pcc ? 'pcc' : 'local'}/${path === 'generate' || !pcc ? path : 'status'}`, {
-    headers: HEADERS, method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal,
+    headers: pcc ? HEADERS : { ...HEADERS, ...seatHoldHeaders() }, method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal,   // s10 (Z3): the page's own hold (the replay), when it holds the seat
   });
   const status = async (signal?: AbortSignal) => {
     const r = await call('status', undefined, signal);
@@ -273,35 +356,54 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     return answer;
   }
   return {
-    source: 'qwen-local', label: pcc ? "Apple's Private Cloud Compute · fm serve" : 'Qwen3.5-4B · MLX-VLM on this Mac', streaming: true,
-    get model() { return paid ? { requested: String(identity?.id ?? 'paid').replace(/^paid-/, ''), resolved: identity ? String(identity.id).replace(/^paid-/, '') : null } : pcc ? { requested: PCC_MODEL, resolved: identity ? PCC_MODEL : null } : { requested: QWEN_LOCAL_MODEL, resolved: identity?.id ?? null }; },
+    source: 'qwen-local', get label() { return pcc ? "Apple's Private Cloud Compute · fm serve" : `${seatedLocalModel().label} · ${seatedLocalModel().runtime === 'mlx-vlm' ? 'MLX-VLM' : seatedLocalModel().runtime} on this Mac`; }, streaming: true,
+    get model() { return paid ? { requested: String(identity?.id ?? 'paid').replace(/^paid-/, ''), resolved: identity ? String(identity.id).replace(/^paid-/, '') : null } : pcc ? { requested: PCC_MODEL, resolved: identity ? PCC_MODEL : null } : { requested: seatedLocalModel().id, resolved: identity?.id ?? null }; },   // G3: the seated profile's id
     async availability() {
       if (pcc) { try { await pccPrepare(new AbortController().signal); return { available: true, state: 'ready' as const }; } catch (e) { return { available: false, state: 'unavailable' as const, reason: (e as Error).message }; } }
       try {
         const s = await status();
-        if (!s.configured?.pythonExists || !s.configured?.modelExists) return { available: false, state: 'unavailable', reason: 'Qwen runtime/model is not installed at the configured local paths. Nothing was downloaded.' };
+        if (!s.configured?.pythonExists || !s.configured?.modelExists) return { available: false, state: 'unavailable', reason: `${seatedName()} runtime/model is not installed at the configured local paths. Nothing was downloaded.` };
         if (s.state === 'failed') return { available: false, state: 'unavailable', reason: s.lastError?.message ?? 'Local model failed its readiness check.' };
-        if (s.state === 'ready' && !verifiedIdentity(s.health?.identity)) return { available: false, state: 'unavailable', reason: 'Ready worker identity is incompatible or a fixture; it is not qualified Qwen readiness.' };
-        return { available: true, state: s.state === 'ready' ? 'ready' : 'runtime-stopped', reason: s.state === 'ready' ? undefined : 'Start loads and probes Qwen locally. No provider call.' };
+        if (s.state === 'ready' && !verifiedIdentity(s.health?.identity)) return { available: false, state: 'unavailable', reason: `Ready worker identity is incompatible or a fixture; it is not qualified ${seatedName()} readiness.` };
+        return { available: true, state: s.state === 'ready' ? 'ready' : 'runtime-stopped', reason: s.state === 'ready' ? undefined : `Start loads and probes ${seatedName()} locally. No provider call.` };
       } catch { return { available: false, state: 'launcher-offline', reason: 'The LocAI launcher is not reachable. Start LocAI; nothing falls back to a provider.' }; }
     },
     async prepare(signal) {
+      if (!pcc) void pushListens();   // v6.8.8.9 s8 (A7): LocAI Voice keeps the clip ring only while his switch is on (and the seat hears)
       if (pcc) return pccPrepare(signal);
-      const r = await call('launch', {}, signal);
-      if (!r.ok) { const body = await r.json().catch(() => ({})); throw new Error(body.error ?? `Local launch refused (HTTP ${r.status}).`); }
+      claimLocalWorker();   // A1: a conversation holds the worker now (a kept worker is no longer LocAI's to stop on its own)
+      const seat = seatedLocalModel();
+      const r = await call('launch', { profile: seat.key }, signal);   // v6.8.8.9 s4 (G2): his choice picks the profile
+      /* v6.8.8.9 s5 (0.2): a failed start says the model, the step and the reason (the launcher's record of it). The line stays
+         under her choice in the selector until she starts. s6 (0.6): a launch is never refused for room; when macOS's pressure
+         is warning or critical at the launch, the launcher's note is shown (a note, not a failure). */
+      const failWith = (f: LocalFailedStart) => { const line = localFailureLine(f); noteLocalStart(seat.key, { line, failed: true }); return Object.assign(new Error(line), { code: 'LOCAL_START_FAILED', localStart: { profile: f.profile, code: f.code, step: f.step, message: f.message.slice(0, 300), ...(f.secondsIn != null ? { secondsIn: f.secondsIn } : {}), lines: (f.lines ?? []).slice(-20) } }); };
+      if (!r.ok) {
+        const body = await r.json().catch(() => ({})) as { error?: string; code?: string; room?: Record<string, unknown> };
+        /* v6.8.8.9 s10 (Z3): a check holds the seat (the probe kit, the check-up): not a failed start, and nothing is kept
+           against her in the selector; the turn says so plainly. */
+        const held = seatHeldOf(r.status, body);
+        if (held) throw Object.assign(new Error(seatHeldLine(held as never)), { code: 'SEAT_HELD' });
+        const known = failedStartOf(await status(signal).catch(() => null), seat.key);
+        throw failWith(known ?? { profile: seat.key, label: seat.label, code: String(body.code ?? `http-${r.status}`), step: body.code === 'missing' ? 'check' : 'start', message: body.error ?? `The launch was refused (HTTP ${r.status}).` });
+      }
+      const launched = await Promise.resolve().then(() => r.json()).catch(() => ({})) as { roomNote?: string; room?: Record<string, unknown> };
+      noteLocalStart(seat.key, typeof launched.roomNote === 'string' ? { line: launched.roomNote, failed: false } : null);
+      lastLaunch = { profile: seat.key, room: launched.room && typeof launched.room === 'object' ? launched.room : null, note: typeof launched.roomNote === 'string' ? launched.roomNote : null };
       prepared = true;
       const end = now() + (opts.readyTimeoutMs ?? 120_000);
       while (!signal.aborted && now() < end) {
         const s = await status(signal);
-        if (s.state === 'failed') throw new Error(s.lastError?.message ?? 'The local runtime could not become ready.');
+        if (s.state === 'failed') throw failWith(failedStartOf(s, seat.key) ?? { profile: seat.key, label: seat.label, code: 'failed', step: 'load', message: s.lastError?.message ?? 'The local runtime could not become ready.' });
         if (s.state === 'ready') {
           const i = s.health?.identity as Identity | undefined;
-          if (!verifiedIdentity(i))
-            throw new Error('The local runtime identity is incompatible or a fixture. It cannot be presented as Qwen inference.');
+          if (!seatIdentity(i))
+            throw new Error(`The local runtime identity is incompatible or a fixture. It cannot be presented as ${seatedName()} inference.`);
           identity = i;
           if (opts.systemPrompt === undefined && !unsubscribe.length) unsubscribe = [subscribeTaiBehavior(() => { void prime(true); }), subscribeInstructionOverrides(() => { void prime(true); }),
-            subscribeConversationNote(n => { if (n !== lastHandover) { lastHandover = n; void prime(true); } })];   // K3: a new conversation's note
-          void prime();   // never awaited: readiness does not wait for the warm-up
+            subscribeConversationNote(n => { if (n !== lastHandover) { lastHandover = n; void prime(true); } }),   // K3: a new conversation's note
+            ...(opts.subscribeSeatTools ? [opts.subscribeSeatTools(() => { void prime(); })] : [])];   // s8 (0.5): the tools changed: warm read again with them
+          primeRun = prime();   // never awaited here: readiness does not wait for the warm-up (s5 0.1e: warmStart does)
           return;
         }
         await new Promise<void>((resolve, reject) => {
@@ -311,12 +413,27 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         });
       }
       if (signal.aborted) throw abortError();
-      throw new Error('Qwen readiness timed out; no cloud fallback occurred.');
+      throw failWith({ profile: seat.key, label: seat.label, code: 'readiness-timeout', step: 'load', message: `not ready within ${Math.round((opts.readyTimeoutMs ?? 120_000) / 1000)} s; no cloud fallback occurred` });
+    },
+    /** v6.8.8.9 s5 (0.1e): at LocAI's start, before he speaks: load the seated local model and read its stable start, then
+     *  leave the worker loaded for the first conversation (close keeps it while she holds the seat). The warm read's state. */
+    localStart: () => lastLaunch,
+    async warmStart(signal: AbortSignal): Promise<string> {
+      if (pcc) return 'not-local';
+      await this.prepare!(signal);
+      await primeRun?.catch(() => undefined);
+      const state = lastWarm?.state ?? 'none';
+      await this.close!();
+      return state;
     },
     async close() {
       identity = null; primeAbort?.abort(); for (const u of unsubscribe) u(); unsubscribe = [];
       if (!prepared) return;
-      prepared = false; if (opts.stopOnClose !== false && !pcc) await call('stop', {}).catch(() => undefined);
+      prepared = false;
+      // A1: the local seat with her tools keeps her worker (and its stable start) between conversations; LocAI stops it when
+      // the Deep brain leaves her or her tools go off (brains/localSeat.ts releaseKeptLocalWorker).
+      if (!pcc && opts.keepWorker?.()) { keepLocalWorker(() => call('stop', {})); return; }
+      if (opts.stopOnClose !== false && !pcc) await call('stop', {}).catch(() => undefined);
     },
     async respond(userText: string, context: TaiResponderContext) {
       if (context.continues) userText = context.continues.joined;   // v6.8.8 U2: a continued turn is answered as the whole sentence
@@ -335,14 +452,14 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       }
       const turnId = context.currentTurnId;   // v6.8.7.4 D0: waits and moments named in the turn record
       const dry = context.requestOnly;   // v6.8.8.8 s8 (Gate M): build the request, send nothing, touch no state
-      if (dry && !pcc) return '';
+      // v6.8.8.9 s8 (Gate T, T1): the local seat builds its request dry too (the teacher's local student), with no worker asked.
       // v6.8.7.4 D2: a new turn cancels any warm-up in flight (the launcher also yields a prime to a reply).
       const warm = dry ? null : lastWarm; if (!dry) lastWarm = null;   // Checkpoint A (C5): the warm read this turn found, for its record
-      const warmRead = warm ? { state: warm.state, history: warm.history, ...(warm.ms != null ? { ms: warm.ms } : {}), ...(warm.boundaryTokens != null ? { boundaryTokens: warm.boundaryTokens } : {}), ...(warm.state === 'pending' ? {} : { agoMs: Math.max(0, Date.now() - warm.at) }) } : { state: 'none' as const };
+      const warmRead = warm ? { state: warm.state, history: warm.history, ...(warm.code ? { code: warm.code } : {}), ...(warm.why ? { why: warm.why } : {}), ...(warm.ms != null ? { ms: warm.ms } : {}), ...(warm.boundaryTokens != null ? { boundaryTokens: warm.boundaryTokens } : {}), ...(warm.state === 'pending' ? {} : { agoMs: Math.max(0, Date.now() - warm.at) }) } : { state: 'none' as const };
       if (!dry) { primeAbort?.abort(); nextPrefix = null; primeAgain = false; }
       context = dry ? await withHandsTaskContext(userText, context, 'qwen') : await timedWait(turnId, 'hands-context', withHandsTaskContext(userText, context, 'qwen'));
       // v6.8.8.2 B6: with the private cloud a picture can still be answered by Apple on device when fm serve is down.
-      if (!identity && !pcc) throw new Error('The local model has not passed readiness. Explicitly start Qwen first.');
+      if (!identity && !pcc && !dry) throw new Error(`The local model has not passed readiness. Explicitly start ${seatedName()} first.`);
       let signal = context.signal ?? new AbortController().signal;
       if (signal.aborted) throw abortError();
       // v6.8.5.2 — conversational looks. A request naming no source asks "Screen or camera?" and captures nothing; the
@@ -405,9 +522,12 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       if (opts.systemPrompt === undefined && !dry) lastHandover = handoverNote;
       /* v6.8.8.8 s8 (M5): the private cloud's prompt carries the habits learned from a paid model's answers (`habits.pcc`);
          the paid brain's and Cloud Pro's carry only `habits.deep`, which never holds them (sleep.mjs routerExtras). */
-      const pccHabits = pcc && !pro && !paid ? learnedNow().habits?.pcc : undefined;
-      const layers = qwenSystemLayers({ brain: opts.brain, behaviorText: context.behaviorText, capabilityFacts: split.fixed, handoverNote, systemPrompt: opts.systemPrompt, ...(typeof pccHabits === 'string' ? { habits: pccHabits } : {}) });
-      const system = layers.text;
+      /* v6.8.8.9 s8 (T2): the local seat's prompt carries the habits proven on it (`habits.local`); the private cloud's never.
+         A changed line re-pins her stable start once (the warm read primes the new system message). */
+      const pccHabits = pcc && !pro && !paid ? learnedNow().habits?.pcc : !pcc ? learnedNow().habits?.local : undefined;
+      const moveNote = stableLayout();   // A2: the local seat with her tools: the fitted note rides with the turn
+      const layers = qwenSystemLayers({ brain: opts.brain, behaviorText: context.behaviorText, capabilityFacts: split.fixed, handoverNote: moveNote ? undefined : handoverNote, systemPrompt: opts.systemPrompt, ...(typeof pccHabits === 'string' ? { habits: pccHabits } : {}) });
+      let system = layers.text;
       // C1: a fixed system prompt (the Governor's locked JSON contract, the workbench's none) is sent exactly as it is:
       // no working line, no date line, no LocAI note.
       // v6.8.8 P1b (item 5): the working state this reply runs in is noted for the working-mode control and the turn record.
@@ -417,6 +537,10 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         const ran = () => { noteWorkingState(working); context.onRoute?.({ answeredBy: 'qwen', workingState: working }); };
         if (!context.hold) ran(); else void context.hold.then(() => { if (!signal.aborted) ran(); });
       }
+      /* v6.8.8.9 s8 (Gate A, A4 to A6): his recording goes with this turn only to the model on this Mac that hears (`audio`), with
+         his switch on, never in a replay, on his spoken turn's first ask, and only when the transcriber was unsure (heard.ts).
+         It is named by reference; the launcher puts it in the worker's request, after her stable start (the turn's own message). */
+      const heard = !pcc && !dry && !context.afterTool && !context.didThis ? heardDecision({ turnId: context.currentTurnId, local: true, hears: seatHears(), on: localListensOn(), replay: replayRunning(), spoken: !!context.origin && context.origin !== 'typed' }) : null;
       const note = opts.systemPrompt !== undefined ? '' : qwenTurnNote({ working, now: nowLine(), facts: [...split.turn, ...(context.capabilities ?? [])],
         ...(look ? { look: lookInstruction(look) } : {}), ...(context.hostRead ? { hostRead: context.hostRead } : {}), ...(context.continues ? { continued: true } : {}),
         // v6.8.8 U3 (item 6): a turn Ty spoke is answered aloud, so the spoken-style line rides with it (see persona.ts spokenStyleLine).
@@ -433,6 +557,14 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         ...(context.unread ? { unread: context.unread } : {}),
         // v6.8.8.8 s4 (R4): a Mac command the read named and LocAI could not do: what was tried, so she does it or says why.
         ...(context.tried ? { tried: context.tried } : {}),
+        // v6.8.8.9 s2 (C3): the local seat's answer after her call is told what she already said (the clouds' requests are unchanged).
+        ...(!pcc && context.saidThisTurn ? { saidBefore: context.saidThisTurn } : {}),
+        // v6.8.8.9 s3 (D3.5): what the document tool did (a turn with no document in play carries nothing new).
+        ...(context.documentDone ? { documentDone: context.documentDone } : {}),
+        // v6.8.8.9 s7 (N1): what LocAI is doing, for her one sentence (asked with no tools).
+        ...(context.didThis ? { didThis: context.didThis } : {}),
+        // v6.8.8.9 s8 (A5): his recording is attached: trust it over the words where they differ.
+        ...(heard?.sent ? { heardClip: HEARD_CLIP_LINE } : {}),
         // v6.8.8.7 s3 (F6): a search that just ran (this turn, or one of her last three replies) and found nothing she could use.
         ...(() => { const f = look || context.unread ? null : searchedNothing(context.currentTurnId, context.history); return f ? { searched: searchedNothingLine(f) } : {}; })() });
       const said = look ? lookText : userText;
@@ -441,22 +573,34 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
          is the slot's), and the launcher's slot is discarded, so no copy is kept. */
       if (pcc && look && pictureFor !== 'pcc') return answerPictureOnDevice(look, said, context, signal);
       if (pcc && look) context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'pcc', deepWhy: 'image', pictureBy: 'pcc' });
-      if (!identity) throw new Error("Apple's private cloud has not passed readiness (fm serve).");
+      if (!identity && !dry) throw new Error("Apple's private cloud has not passed readiness (fm serve).");
       // v6.8.7.4 D2: the same pure function renders and trims earlier turns for this request and for the idle-time prime.
       // v6.8.8.7 s2 (Gate T2): the private cloud (never Cloud Pro, never a look) may be given the deep brain's tools this turn.
       // v6.8.8.7 s4 (P8): the paid brain too, as its engine's client tools (brains/paidBrain.ts paidGenerate).
-      const turnTools = pcc && !pro && !look && context.turnTools ? context.turnTools : null;
+      /* v6.8.8.9 s1 Gate C (C5): a local model in the deep seat with her tools on is given them too (brains/deepSeat.ts hands
+         them only then); with the switch off nothing here differs from before. */
+      const turnTools = !pro && !look && context.turnTools ? context.turnTools : null;
+      // v6.8.8.9 s3 (A2): the local seat with her tools carries their rule at the end of her system message, not in the turn's.
+      const ruleInSystem = moveNote && turnTools ? turnTools.rule : '';
+      system = withRule(system, ruleInSystem);
+      // C5: the warm read after this turn offers the tools the next one will: those of the turn's first ask (an answer after a
+      // tool carries none, and must not clear them).
+      if (!pcc && !dry && !context.afterTool) primeTools = turnTools?.tools ?? null;
       /* v6.8.8.8 s4 (X1): what LocAI did on earlier turns is written as her earlier calls with their results when this request
          carries tools (by the names it offers), and as one plain past-tense line when it carries none (turn/deepHistory.ts). */
       const prior = qwenHistory(context.history ?? [], context.currentTurnId, historyFloor, offeredNames(turnTools?.tools)), historyIds = prior.ids;
       if (!dry) historyFloor = prior.floor;
       // K3: a cut-short last reply is noted here, in this turn's own message, never by rewriting the reply.
-      const blocks = [prior.trailingNote ?? '', note, turnTools?.rule ?? '', context.memory?.full.text ?? '', !look && context.hostData ? context.hostData.text : ''].filter(Boolean);
+      /* v6.8.8.9 s3 (D3.2, D3.4): the document in play, as data after the note: its first numbered parts, or (a paid brain
+         without his "your documents" switch) the line that it may not see it. A turn with no document carries nothing. */
+      const docBlock = context.document ? (paid && !paidMaySee('documents') ? DOCUMENT_WITHHELD_LINE : documentBlock(context.document)) : '';
+      if (docBlock && !dry && !(paid && !paidMaySee('documents'))) context.onRoute?.({ answeredBy: 'qwen', paidSources: ['documents'] } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);   // its later turns are a document's, for the paid lane
+      const blocks = [prior.trailingNote ?? '', note, ruleInSystem ? '' : turnTools?.rule ?? '', docBlock, moveNote && handoverNote ? `${HANDOVER_HEADER}\n${handoverNote}` : '', context.memory?.full.text ?? '', !look && context.hostData ? context.hostData.text : ''].filter(Boolean);
       const finalText = blocks.length ? `${blocks.join('\n\n')}\n\n${QWEN_OWNER_LABEL}${said}` : said;
       const messages: Message[] = [...(system ? [{ role: 'system' as const, content: system }] : []), ...prior.messages, { role: 'user', content: finalText }];
       const head = system ? 1 : 0;
       // K3: where this request first differs from the warm read before it (layer, message and offset; never text).
-      if (warm?.messages) (warmRead as { differs?: WarmDifference }).differs = warmDifference(warm.messages, messages, layers.fixed.length);
+      if (warm?.messages) (warmRead as { differs?: WarmDifference }).differs = { ...warmDifference(warm.messages, messages, layers.fixed.length), toolsSame: JSON.stringify(warm.tools ?? null) === JSON.stringify(turnTools?.tools ?? null) };   // A2: and whether it carried this request's tools
       let clientDroppedMessages = 0;
       const historyBudgetDropped = prior.dropped;
       const historyChars = () => messages.slice(head, -1).reduce((n, m) => n + messageChars(m), 0);
@@ -489,13 +633,14 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const began = now();
       const promptSections = { personaChars: system.length, contextChars: note.length, memoryChars: context.memory?.full.text?.length ?? 0, historyChars: historyChars(), turnChars: said.length };
       // v6.8.7.4 D2: the three layers' sizes (turn = the whole final user message: note, memory, host data, the owner's words).
-      const promptLayers = { fixedChars: layers.fixed.length, slowChars: layers.slow.length, turnChars: finalText.length };
+      const promptLayers = { fixedChars: layers.fixed.length, slowChars: layers.slow.length, turnChars: finalText.length, ...(ruleInSystem ? { ruleChars: ruleInSystem.length } : {}) };
       // v6.8.7.1 Gate 4 (D5): the packer's record of this request (what the trimming above kept and left out).
       const contextManifest = packContext({ route: 'qwen', instructions: note ? `${system}\n\n${note}` : system, message: said,
         ...(context.hostData ? { passages: [{ id: 'host-data', kind: 'host-data', text: context.hostData.text }] } : {}),
         ...(context.memory?.full.text ? { memory: [{ id: 'tai-memory', text: context.memory.full.text }] } : {}),
         history: sent.map((m, i) => ({ id: historyIds[i] ?? `m${i}`, kind: historyIds[i] === 'assist-summary' ? 'summary' : 'turn', text: m.content })) }).manifest;
       contextManifest.omitted.push(...droppedHistoryIds.map(id => ({ id, kind: 'turn', reason: 'history-budget' as const })));
+      if (!identity) throw new Error('The model has not passed readiness.');   // a dry request returned above
       let receipt: TaiLocalGenerationReceipt = { requestId, modelId: identity.id, runtime: rt.runtime, runtimeVersion: rt.runtimeVersion, configSha256: identity.configSha256, contextTokens: identity.contextTokens, clientDroppedMessages, history,
         promptSections, promptLayers, warmRead, contextManifest, ...(historyBudgetDropped ? { historyBudgetDropped } : {}) };
       let image: TaiImageReceipt | null = look ? { source: look.capture.source, ...(look.subject === 'desk' ? { subject: 'desk' as const } : {}), ...(context.origin ? { origin: context.origin } : {}), consent: look.capture.source === 'camera' ? 'camera-look' : look.capture.source === 'given' ? 'owner-image' : 'screen-look', captureMs: look.capture.captureMs,
@@ -519,8 +664,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         // v6.8.6.5 R64-06: the summary (message 1) is pinned through the worker's token trim; it goes last, and is reported.
         const keep = historyIds[0] === 'assist-summary' && messages.length > head + 2 ? [head] : undefined;
         // v6.8.8.7 s3 (F4): the conversation's id goes with a private-cloud call, so the use view can count it per conversation.
-        const body = { requestId, messages, ...(pcc && context.sessionId ? { conversation: context.sessionId } : {}), ...(paid && context.spendAs === 'lesson' ? { spendAs: 'lesson' as const } : {}), ...(keep ? { keep } : {}), ...(turnTools ? { tools: turnTools.tools } : {}), maxTokens: sampling?.maxTokens ?? opts.maxTokens ?? 512, ...(sampling ? { temperature: sampling.temperature, topP: sampling.topP } : {}),
-          ...(look ? { image: { ref: look.capture.imageRef, sha256: look.capture.sha256 } } : {}), ...(supersedes ? { supersedes } : {}) };
+        const body = { requestId, messages, ...(pcc && context.sessionId ? { conversation: context.sessionId } : {}), ...(paid && context.spendAs === 'lesson' ? { spendAs: 'lesson' as const } : {}), ...(keep ? { keep } : {}), ...(turnTools ? { tools: turnTools.tools } : {}), ...samplingFields(sampling, opts.maxTokens),
+          ...(look ? { image: { ref: look.capture.imageRef, sha256: look.capture.sha256 } } : {}), ...(supersedes ? { supersedes } : {}),
+          ...(heard?.sent && turnId ? { audio: { turnId, ms: heard.ms ?? 30000 } } : {}) };   // s8 (A4): by reference only
         requestBody = JSON.stringify(body); requestSent = true;
         markTurn(turnId, 'qwenRequestStart');
         let r = await call('generate', body, signal);
@@ -530,7 +676,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           for (;;) {
             if (signal.aborted) throw abortError();
             const st = await status(signal).catch(() => null);
-            if (st?.state === 'ready' && verifiedIdentity(st.health?.identity)) { identity = st.health.identity; break; }
+            if (st?.state === 'ready' && seatIdentity(st.health?.identity)) { identity = st.health.identity; break; }
             if (now() > until || st?.state === 'failed') break;
             await pause(500, signal);
           }
@@ -544,6 +690,8 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           await pause(QWEN_BUSY_RETRY_MS, signal);
           r = await call('generate', body, signal);
         }
+        // s8 (A4): what was heard, on the turn's route (its clip's length from the launcher; 0 when none was kept).
+        if (heard && heard.why !== 'switch-off' && heard.why !== 'no-audio') { const got = Number(r.headers?.get?.('X-LocAI-Clip-Ms') ?? ''); context.onRoute?.({ answeredBy: 'qwen', heard: { sent: heard.sent && got > 0, why: heard.sent && !(got > 0) ? 'no-clip' : heard.why, clipMs: heard.sent && got > 0 ? got : 0, ...(heard.confidence != null ? { confidence: heard.confidence } : {}) } } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]); }
         if (!r.ok || !r.body) {
           const b = await r.json().catch(() => ({}));
           const message = typeof b.error === 'string' ? b.error : b.error?.message ?? `Local generation refused (HTTP ${r.status}).`;
@@ -576,7 +724,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           if (finished || !['started','context','text','metrics','completed','error','cancelled', ...(turnTools ? ['tool'] : [])].includes(e.type)) throw new Error('Unexpected local stream state.');
           // T2: a whole tool call (the launcher sends it once its arguments are complete); LocAI runs it after the stream.
           if (e.type === 'tool') { if (typeof e.name === 'string' && e.name) { toolCalled = true; turnTools?.onCall({ id: String(e.id ?? `call_${requestId}`).slice(0, 64), name: e.name.slice(0, 64), arguments: String(e.arguments ?? '').slice(0, 4000) }); } return; }
-          if (e.type === 'started' && (pcc ? !(pro ? e.identity?.id === CLOUD_PRO_IDENTITY.id && e.identity?.fixture === false : paid ? e.identity?.id === identity?.id && e.identity?.fixture === false : pccIdentity(e.identity)) : (e.identity?.id !== identity?.id || e.identity?.configSha256 !== identity?.configSha256 || e.identity?.runtime !== 'mlx-vlm' || e.identity?.runtimeVersion !== '0.7.8' || e.identity?.fixture !== false)))
+          if (e.type === 'started' && (pcc ? !(pro ? e.identity?.id === CLOUD_PRO_IDENTITY.id && e.identity?.fixture === false : paid ? e.identity?.id === identity?.id && e.identity?.fixture === false : pccIdentity(e.identity)) : (e.identity?.id !== identity?.id || e.identity?.configSha256 !== identity?.configSha256 || e.identity?.runtime !== identity?.runtime || e.identity?.runtimeVersion !== identity?.runtimeVersion || e.identity?.fixture !== false)))
             throw new Error('Local generation identity changed after readiness.');
           if (e.type === 'started' && e.sampling && typeof e.sampling === 'object') {
             // What the worker actually runs with (it validates; nothing is assumed from what was asked).
@@ -586,7 +734,12 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           // 6C (K5): a private-cloud call that did not answer leaves what came back on the turn's receipt (numbers and codes).
           if (e.type === 'error' && pcc && e.call) { const call = pccCallFactsOf(e.call); if (call) { receipt = { ...receipt, pccCall: call }; context.onReceipt?.(receipt); } }
           // v6.8.8.7 s3 (F5): the launcher's code goes with the error, so the deep seat can tell "its Terminal window is not open" from a failed answer.
-          if (e.type === 'error') throw Object.assign(new Error(String(e.message ?? 'Local inference failed.')), typeof e.code === 'string' ? { code: e.code } : {});
+          /* v6.8.8.9 s10 (Z5): her reply was thinking only (the worker hid all of it and she called nothing). The worker sends it
+             the empty-reply way (an `error` frame, `empty-response`, no `completed`): nothing of it is spoken, carried or summarised,
+             and the turn's record says why. */
+          const thoughtOnly = e.type === 'error' && (e.thoughtOnly === true || (e.metrics as { thoughtOnly?: unknown } | undefined)?.thoughtOnly === true);
+          if (thoughtOnly) context.onRoute?.({ answeredBy: 'qwen', thoughtOnly: true });
+          if (e.type === 'error') throw Object.assign(new Error(String(e.message ?? 'Local inference failed.')), typeof e.code === 'string' ? { code: e.code } : {}, thoughtOnly ? { thoughtOnly: true } : {});
           if (e.type === 'cancelled') throw abortError();
           if (e.type === 'text') {
             if (typeof e.text !== 'string' || /<\/?(?:think|tool_call|function|parameter)|<\|/.test(e.text)) throw new Error('Local worker returned unsafe control markup instead of conversational text.');
@@ -613,6 +766,17 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
             if (paid && e.type === 'metrics' && e.paid && typeof e.paid === 'object') {
               const p = e.paid as PaidReceipt, rec = { provider: p.provider, model: p.model, inputTokens: p.inputTokens, outputTokens: p.outputTokens, costUsd: p.costUsd, ...(p.tools ? { tools: p.tools } : {}) };
               receipt = { ...receipt, paid: rec }; context.onRoute?.({ answeredBy: 'qwen', paidSpend: rec });
+            }
+            /* v6.8.8.9 s10 (Z3): the model that answered, as the worker itself says (its own profile), on the turn's route: a
+               record is named by who answered, never by what the page asked for. */
+            if (!pcc && !paid && !pro && e.type === 'context' && typeof e.profile === 'string' && /^[a-z0-9][a-z0-9._-]{0,40}$/.test(e.profile)) {
+              receipt = { ...receipt, answeredProfile: e.profile };
+              context.onRoute?.({ answeredBy: 'qwen', localModel: e.profile, ...(e.profile !== seatedLocalModel().key ? { localModelAsked: seatedLocalModel().key } : {}) });
+            }
+            /* v6.8.8.9 s7 (G2): the worker's measure of this turn against her pinned stable start. */
+            if (e.type === 'context' && e.pinnedStart && typeof e.pinnedStart === 'object') {
+              const ps = e.pinnedStart as Record<string, unknown>, n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? Math.round(x) : undefined);
+              if (n(ps.tokens) != null && n(ps.shared) != null) receipt = { ...receipt, pinnedStart: { tokens: n(ps.tokens)!, shared: n(ps.shared)!, ...(n(ps.firstDiffAt) != null ? { firstDiffAt: n(ps.firstDiffAt), pinnedToken: n(ps.pinnedToken), turnToken: n(ps.turnToken) } : {}), ...(typeof ps.pinnedPiece === 'string' ? { pinnedPiece: ps.pinnedPiece.slice(0, 24) } : {}) } };
             }
             if (e.type === 'context' && Array.isArray(e.retainedIndexes)) {
               const kept = (e.retainedIndexes as unknown[]).filter((i): i is number => typeof i === 'number' && i >= head && i < head + sentHistoryIds.length).map(i => sentHistoryIds[i - head]);
@@ -664,11 +828,12 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         }
         throw e;
       } finally {
+        if (heard && localListensOn()) void dropClip();   // s8 (A3): the turn's clip goes when her reply ends
         /* v6.8.6.5 Gate 4b: "what the model saw" for this call: the history the browser sent and what the worker kept, the
            summary's lineage, recalled memory, host reads; omissions with reasons; a digest of the request. Only a request that
            was actually sent is recorded. */
         if (requestSent) void recordModelSaw({
-          surface: 'tai', label: pro ? 'TIA · Cloud Pro (deep seat)' : paid ? `TIA · ${String(identity?.id ?? 'paid').replace(/^paid-/, '')} (paid deep seat)` : pcc ? "TIA · Apple's private cloud (deep seat)" : 'TIA · Qwen (local)', provider: 'qwen-local', model: identity?.id ?? 'unknown', ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
+          surface: 'tai', label: pro ? 'TIA · Cloud Pro (deep seat)' : paid ? `TIA · ${String(identity?.id ?? 'paid').replace(/^paid-/, '')} (paid deep seat)` : pcc ? "TIA · Apple's private cloud (deep seat)" : `TIA · ${seatedName()} (local)`, provider: 'qwen-local', model: identity?.id ?? 'unknown', ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
           supplied: [
             ...sentHistoryIds.filter(id => !receipt.workerHistory || receipt.workerHistory.turnIds.includes(id)).map(id => ({ id, kind: id === 'assist-summary' ? 'summary' : 'conversation-turn', revision: 'unknown', chars: null, extent: 'full' as const })),
             ...(context.memory?.full.ids ?? []).map(id => ({ id, kind: 'tai-memory', revision: 'unknown', chars: null, extent: 'full' as const })),
@@ -683,7 +848,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
             ...(!receipt.workerHistory ? [{ id: 'worker-trim', kind: 'unknown', reason: 'the worker did not report what it kept; coverage after its trim is unknown' }] : []),
           ],
           budget: { basis: typeof receipt.promptTokens === 'number' ? 'measured' : 'estimated', inputTokens: typeof receipt.promptTokens === 'number' ? receipt.promptTokens : null, chars: promptSections.personaChars + promptSections.contextChars + promptSections.memoryChars + promptSections.historyChars + promptSections.turnChars },
-          destination: { offDevice: false, decision: 'local-only', reason: 'Qwen runs on this Mac.' },
+          destination: { offDevice: false, decision: 'local-only', reason: `${seatedName()} runs on this Mac.` },
           requestDigest: requestBody ? await requestDigest(requestBody) : '', coverage: receipt.workerHistory ? 'itemized' : 'unknown', ...(requestBody ? { body: requestBody } : {}),
         }).catch(() => undefined);
         signal.removeEventListener('abort', cancel);
@@ -694,7 +859,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         // v6.8.7.4 D2: this request read its own system prefix, so that is warm now; a slow-layer change that came during
         // the reply is primed now that no reply runs.
         if (requestSent && opts.systemPrompt === undefined) {
-          primed = system;
+          primed = warmKey(system, turnTools?.tools ?? null); lastSystem = system;
           // v6.8.7.4 D2: the worker never caches reply tokens, so after a finished reply LocAI primes, in idle time, the
           // next turn's prefix: this system message and the earlier turns including this one, rendered by the same
           // qwenHistory the next turn uses (this turn's note is not part of it: it belongs only to a current message).
@@ -702,7 +867,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
             const turns = (context.history ?? []).filter(t => !String(t.id ?? '').startsWith('sense-'));
             const mine = turns.some(t => t.id === context.currentTurnId) ? [] : [{ id: context.currentTurnId ?? 'current', role: 'user', source: 'typed', recognizedOn: 'none', text: userText, status: 'final', startedAt: 0, updatedAt: 0, revisions: 0 } as TaiTurnV1];
             const reply = { id: `${requestId}-reply`, role: 'assistant', generatedText: text, delivery: 'completed' } as unknown as TaiTurnV1;
-            const h = qwenHistory([...turns, ...mine, reply], undefined, historyFloor);
+            const h = qwenHistory([...turns, ...mine, reply], undefined, historyFloor, offeredNames(warmTools() ?? undefined));   // C5, A1: rendered as the next turn will render it
             nextPrefix = [{ role: 'system', content: system }, ...h.messages];
             if (!inFlight) void prime();
           } catch { nextPrefix = null; /* the warm-up is an optimisation: never fails a turn */ }
@@ -711,6 +876,24 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         else if (primeAgain && !inFlight) { primeAgain = false; void prime(); }
         ended();
       }
+    },
+    /* v6.8.8.9 s2 (A3). Cause (both exports: `warmRead.state` "none" on the turn after one that ran a tool): a warm read ran
+       only after a reply with words, and a tool turn's first ask often has none, while the call and its result exist only
+       once LocAI has run it. The deep seat hands the finished turn here (its whole reply and its route, as the session keeps
+       them), and the next turn's start is read as after any reply: rendered by the same qwenHistory, with the call and its
+       result where the next request offers tools. */
+    primeNext(o: PrimeNextInput) {
+      if (opts.systemPrompt !== undefined || pcc || !identity || !lastSystem || !o.reply.trim()) return;
+      try {
+        const turns = (o.history ?? []).filter(t => !String(t.id ?? '').startsWith('sense-'));
+        const id = o.currentTurnId ?? 'current';
+        const mine = turns.some(t => t.id === id) ? [] : [{ id, role: 'user', source: 'typed', recognizedOn: 'none', text: o.userText, status: 'final', startedAt: 0, updatedAt: 0, revisions: 0 } as TaiTurnV1];
+        const reply = { id: o.replyTurnId ?? `${id}-reply`, role: 'assistant', generatedText: o.reply, delivery: 'completed', route: o.route } as unknown as TaiTurnV1;
+        const h = qwenHistory([...turns, ...mine, reply], undefined, historyFloor, offeredNames(warmTools() ?? undefined));
+        nextPrefix = [{ role: 'system', content: lastSystem }, ...h.messages];
+        primeAbort?.abort();   // a warm read of the same turn without its call is no longer the next turn's start
+        if (!inFlight && !priming) void prime(); else primeAgain = true;
+      } catch { nextPrefix = null; /* an optimisation: never fails a turn */ }
     },
   };
 }

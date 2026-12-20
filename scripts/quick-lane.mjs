@@ -34,7 +34,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BROAD_TRIGGERS, CRITICAL_TRIGGERS } from './test-impact.mjs';
-import { CODE, SCAN_ROOTS, stripComments, listFiles as listFilesIn, buildGraph as buildGraphIn, graphFromTexts, directInputs, transitiveInputs } from './import-graph.mjs';
+import { CODE, SCAN_ROOTS, stripComments, listFiles as listFilesIn, buildGraph as buildGraphIn, graphFromTexts, directInputs, transitiveInputs, processInputs } from './import-graph.mjs';
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const BUDGET_MS = 240_000;
@@ -62,6 +62,9 @@ export const slowestRows = (rows, n = 20) => rows.filter(r => Number.isFinite(r.
 /** Files that cannot share the machine, each with its reason. They run alone, after the parallel shards. */
 export const SERIAL_TESTS = Object.freeze({
   'tests/hub-execution/v6821-contained-profile.ts': 'stages and builds the whole source tree with a 3 GiB heap',
+  /* v6.8.8.9 s6 (0.7): run 50223756506 named it `besideOthers` (failed beside the other lane processes, passed alone). Its
+     claim is a wall-clock one: a live turn is answered within 250 ms while background work waits, measured on this machine. */
+  'tests/live-session/v6865-live-beats-background.ts': 'times a live turn against a 250 ms wall-clock bound, which other lane processes on the same cores can push past',
 });
 /** Why a file must run alone, or null. Swift tests compile a Swift program (swiftc uses every core). */
 export const serialReason = (file, requiresSwift = () => false) => SERIAL_TESTS[file] ?? (requiresSwift(file) ? 'builds Swift (swiftc uses every core)' : null);
@@ -114,7 +117,7 @@ export function deletedImporters(deleted, tests, base, root = ROOT) {
 // ── import graph: scripts/import-graph.mjs (one graph, shared with the code map); ROOT is the default root here ──
 export const listFiles = (root = ROOT, dirs = SCAN_ROOTS) => listFilesIn(root, dirs);
 export const buildGraph = (root = ROOT, files = listFiles(root)) => buildGraphIn(root, files);
-export { directInputs, transitiveInputs };
+export { directInputs, transitiveInputs, processInputs };
 
 /** Repository paths a test names in string literals (comments stripped): 'docs/x.md', 'src/styles', join('scripts','tai-native') …
  *  A bare top folder ('src', 'scripts', …) counts only where the test walks it (readdirSync/walk/files/glob). */
@@ -246,6 +249,7 @@ export function planQuickLane({ changed, suites, tests, graph, data, budgetMs = 
   const isProtected = f => (data.protected[f] ?? []).length > 0;
   const memo = new Map();
   const direct = new Map(tests.map(t => [t, directInputs(graph, t)]));
+  const started = new Map(tests.map(t => [t, processInputs(graph, t, direct.get(t))]));   // Gate 0 (0.2): processes a test starts
   // Script tests (*.test.mjs) carry paths as fixture data, so they are selected by import only.
   const tokens = new Map(tests.map(t => [t, t.endsWith('.test.mjs') ? new Set() : pathTokens(graph.text.get(t) ?? '')]));
   const selected = new Map();   // test → reason
@@ -289,6 +293,9 @@ export function planQuickLane({ changed, suites, tests, graph, data, budgetMs = 
     for (const t of tests) {
       const runnable = !held.has(t) && tier(t) !== 'milestone';
       if (direct.get(t).has(at)) { pick(t, `imports ${at}${at === path ? '' : ` (the runtime twin of ${path})`}`); if (runnable) hits++; continue; }
+      // v6.8.9 s1 Gate 0 (0.2): a file of a process the test starts (directly or through a file it imports) selects the
+      // test; it is not direct coverage, so E2 still runs the file's transitive set when nothing imports it.
+      if (started.get(t).has(at)) { pick(t, `starts a process that reaches ${at}`); continue; }
       const tok = [...tokens.get(t)].find(k => tokenCovers(k, path) || (at !== path && tokenCovers(k, at)));
       // A folder walk ('src', 'src/styles') selects the test but is not coverage of this file, so E2 can still apply.
       // Exception: a stylesheet has no import graph, so tests that read the whole cascade folder (src/styles) cover it.

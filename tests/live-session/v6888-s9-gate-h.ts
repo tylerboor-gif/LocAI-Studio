@@ -411,7 +411,7 @@ await withLauncher([], async L => {
 for (const [flag, expect, why] of [
   ['front-terminal', /^I don't type in Terminal: it's on your list of apps I never touch\.$/, 'the app in front is Terminal (no app named)'],
   ['front-sensitive', /holds a password, payment or other sensitive field, so she will not type there\. Nothing was typed\.$/, 'a sensitive window'],
-  ['no-insertion', /does not let her type there: it offers no text insertion she can use\. Nothing was typed\.$/, 'an app with no insertion at the selection (no fallback)'],
+  ['no-insertion', /^There was nowhere to type in TextEdit that she can use: click where the text should go\. Nothing was typed\.$/, 'an app with no insertion at the selection and no place to type (v6.8.8.9 s5 H5: her line names the walk\'s outcome)'],
   ['no-accessibility', /macOS hasn't allowed LocAI Senses Accessibility/, 'no Accessibility'],
 ] as const) await withLauncher([flag], async L => {
   reset(); setTypingChoice('free');

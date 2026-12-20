@@ -24,6 +24,8 @@ export type PreviewTarget =
       fileId?: string;
       mime?: string;
       processingWarning?: string;
+      /** v6.8.8.9 s9 (0.5): the file's own bytes, in hand (a copy TIA wrote on this Mac); the pane opens on its original view. */
+      original?: Blob;
     }
   | { kind: 'image'; title: string; src: string; source?: string }
   | { kind: 'diff'; title: string; diff: string; source?: string };

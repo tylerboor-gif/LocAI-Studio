@@ -34,8 +34,8 @@ await provesAsync({ ...C, id: 'v6888.s10.s1.a_new_install_has_every_paid_source_
   for (const x of PAID_SEEABLE) assert.equal(paidMaySee(x.source), false, `${x.source} is off`);
   const m = await mountCard();
   try {
-    assert.ok(m.host.textContent!.includes('0 of 12 on'), `the card reads 0 of 12 on (${m.host.textContent!.slice(0, 120)})`);
-    const rows = [...m.host.querySelectorAll('[data-tai-paid-sight] [role=switch]')]; assert.equal(rows.length, 12, 'one switch for each of twelve sources');
+    assert.ok(m.host.textContent!.includes(`0 of ${PAID_SEEABLE.length} on`), `the card reads 0 of ${PAID_SEEABLE.length} on (${m.host.textContent!.slice(0, 120)})`);
+    const rows = [...m.host.querySelectorAll('[data-tai-paid-sight] [role=switch]')]; assert.equal(rows.length, PAID_SEEABLE.length, 'one switch for each source');
     for (const r of rows) assert.equal(r.getAttribute('aria-checked'), 'false');
     assert.equal(switchOf(m.host.querySelector('[data-tai-paid-sight-all]')).getAttribute('aria-checked'), 'false', 'the all switch is off');
   } finally { await m.unmount(); }
@@ -47,7 +47,7 @@ await provesAsync({ ...C, id: 'v6888.s10.s1.his_saved_row_is_read_as_he_saved_it
     assert.deepEqual(loadPaidSight(), Object.fromEntries(FIVE.map(k => [k, true]))); assert.equal(paidMaySee('calendar' as never), false);
     const m = await mountCard();
     try {
-      assert.ok(m.host.textContent!.includes('5 of 12 on'));
+      assert.ok(m.host.textContent!.includes(`5 of ${PAID_SEEABLE.length} on`));
       const on = [...m.host.querySelectorAll('[data-tai-paid-sight][data-on="on"]')].map(e => e.getAttribute('data-tai-paid-sight')).sort();
       assert.deepEqual(on, [...FIVE].sort());
     } finally { await m.unmount(); }

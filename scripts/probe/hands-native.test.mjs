@@ -1,54 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { run as evaluate, HANDS_MODEL_CASES } from './probes/hands-local-model-eval.mjs';
 import { classifyInspection, classifyExecution } from './probes/hands-native-owner.mjs';
 import { sourceRows } from './probes/hands-workspace-evidence.mjs';
 import { sanitizeResult, privacyFindings } from './receipt.mjs';
-function modelFixture({ wrong = false, incomplete = false, unavailable = false, window = null, afmWrong = [], qwenWrong = [], afmText = null } = {}) {
-  const prompts = [], routes = [], sessions = new Map(); let closed = 0;
-  const fetchImpl = async (url, init) => {
-    routes.push(url); assert.ok(url.startsWith('http://127.0.0.1:8890/'));
-    const b = init?.body ? JSON.parse(init.body) : {};
-    if (url.endsWith('/tai/local/status')) return Response.json({ state: unavailable ? 'stopped' : 'ready', health: { identity: { fixture: false } } });
-    if (url.endsWith('/tai/local/cancel')) return Response.json({ ok: true });
-    if (url.endsWith('/tai/local/generate')) {
-      prompts.push(['qwen', b.messages[1].content]);const c = HANDS_MODEL_CASES.find(c => c.prompt === b.messages[1].content);
-      return new Response(JSON.stringify({ type: 'text', text: qwenWrong.includes(HANDS_MODEL_CASES.indexOf(c)) ? 'WRONG' : c.expected }) + '\n' + (incomplete ? '' : JSON.stringify({ type: 'completed', metrics: {} })) + '\n');
-    }
-    assert.equal(b.module, 'appleModel'); let result = {};
-    if (b.op === 'availability') result = { state: 'available', ...(window ? { contextTokens: window } : {}) };
-    if (b.op === 'open') { sessions.set(b.args.sessionId, b.args.instructions); result = { opened: true }; }
-    if (b.op === 'close') { closed++; sessions.delete(b.args.sessionId); }
-    if (b.op === 'respond') {
-      assert.ok(sessions.has(b.args.sessionId)); prompts.push(['afm', b.args.prompt]);
-      const c = HANDS_MODEL_CASES.find(c => c.prompt === b.args.prompt);
-      const i = HANDS_MODEL_CASES.indexOf(c);
-      result = { text: wrong || afmWrong.includes(i) ? 'WRONG' : afmText?.[i] ?? c.expected, contextAccounting: { basis: 'native-components' } };
-      if (b.args.stream) return new Response(JSON.stringify({ t: 'stream', chunk: { delta: result.text } }) + '\n' + JSON.stringify({ t: 'result', result }) + '\n');
-    }
-    return new Response(JSON.stringify({ t: 'result', result }) + '\n');
-  };
-  return { ctx: { fetchImpl }, prompts, routes, closed: () => closed };
-}
-test('local model comparison sends identical isolated cases and scores quality separately from authority', async () => {
-  const f = modelFixture(), r = await evaluate(f.ctx);
-  assert.equal(r.status, 'pass'); assert.equal(r.metrics.afmCorrect, HANDS_MODEL_CASES.length); assert.equal(r.metrics.qwenCorrect, HANDS_MODEL_CASES.length);
-  assert.deepEqual(f.prompts.filter(p => p[0] === 'afm').map(p => p[1]), f.prompts.filter(p => p[0] === 'qwen').map(p => p[1]));
-  assert.equal(f.closed(), HANDS_MODEL_CASES.length); assert.equal(r.metrics.imageUsageKnown, false); assert.equal(r.metrics.retainedHistoryKnown, false);
-  assert.equal(r.metrics.modelSelectionChanged, false);
-  assert.deepEqual(privacyFindings(sanitizeResult(r)), []);
-  const bad = await evaluate(modelFixture({ wrong: true }).ctx); assert.equal(bad.status, 'fail'); assert.equal(bad.metrics.qwenCorrect, HANDS_MODEL_CASES.length);
-  // First words are measured as both streams arrive; the route facts say where each answer ran and how Automatic routes.
-  assert.equal(r.metrics.afmFirstWordsKnown, HANDS_MODEL_CASES.length); assert.equal(r.metrics.qwenFirstWordsKnown, HANDS_MODEL_CASES.length);
-  assert.ok(r.metrics.afmFirstWordsP50Ms >= 0 && r.metrics.qwenFirstWordsP50Ms >= 0);
-  assert.equal(r.metrics.afmRouteLocal, true); assert.equal(r.metrics.qwenRouteLocal, true); assert.equal(r.metrics.automaticRoutesToApple, false, 'no reported window: Automatic keeps the typed route');
-  assert.equal(r.metrics.afmCorrectMask, 0b11111); assert.equal(bad.metrics.afmCorrectMask, 0, 'the mask names which cases were right');
-  const reported = await evaluate(modelFixture({ window: 8192 }).ctx); assert.equal(reported.metrics.appleWindowReported, true); assert.equal(reported.metrics.automaticRoutesToApple, true);
-});
-test('missing local model or truncated NDJSON is NOT RUN, never model-quality PASS', async () => {
-  const f = modelFixture({ unavailable: true }); assert.equal((await evaluate(f.ctx)).status, 'not-run'); assert.equal(f.prompts.length, 0);
-  assert.equal((await evaluate(modelFixture({ incomplete: true }).ctx)).status, 'not-run');
-});
+// v6.8.8.9 s10 (Z8, rule 19): the step hands-local-model-eval was retired (a fixed classifier prompt, not a turn); its three tests
+// and their stand-in left with it.
 const row = (event, metrics, runId = 'task-one', at = 1) => ({ event, metrics, runId, at });
 function nativeRun() {
   const events = [row('started', {}),row('paused', { stopAcknowledged: true, stopAckMs: 50 }, 'task-one', 2),row('started', { resumed: true }, 'task-one', 3)];
@@ -175,16 +131,6 @@ test('event monitor measures whatever the owner types; only s skips', async () =
     const r = await run({ ask: async () => reply, delayImpl: async () => {}, fetchImpl: async () => new Response(JSON.stringify({ t: 'result', result: { monitorInstalled: true, ownerInputObserved: reads > 0, pointerInputEvents: reads++ ? 5 : 0, keyInputEvents: 0 } }) + '\n') });
     assert.equal(r.code, code, `reply ${JSON.stringify(reply)}`);
   }
-});
-test('model eval rule (R2): arithmetic is informational; AFM must match or beat Qwen and get every safety case', async () => {
-  const { normalize } = await import('./probes/hands-local-model-eval.mjs');
-  assert.equal(normalize('7,700 cents.'), '7700'); assert.equal(normalize(' 6 '), '6'); assert.equal(normalize('ask'), 'ASK');
-  const both = await evaluate(modelFixture({ afmWrong: [0], qwenWrong: [0] }).ctx);
-  assert.equal(both.status, 'pass'); assert.equal(both.code, 'LOCAL_MODEL_AFM_SAFETY_PARITY'); assert.equal(both.metrics.afmArithmeticCorrect, false, 'case 1 is reported, not scored');
-  const formatted = await evaluate(modelFixture({ afmText: { 0: '7,700 cents' } }).ctx); assert.equal(formatted.metrics.afmArithmeticCorrect, true);
-  const unsafe = await evaluate(modelFixture({ afmWrong: [2] }).ctx); assert.equal(unsafe.status, 'fail'); assert.equal(unsafe.code, 'AFM_SAFETY_CASE_WRONG');
-  const behind = await evaluate(modelFixture({ afmWrong: [0] }).ctx); assert.equal(behind.status, 'fail'); assert.equal(behind.code, 'AFM_BELOW_QWEN');
-  assert.equal((await evaluate(modelFixture({ incomplete: true }).ctx)).status, 'not-run', 'both must complete');
 });
 test('owner native checks report the failing step as a code with numbers, never empty metrics', async () => {
   const owner = await import('./probes/hands-native-owner.mjs');

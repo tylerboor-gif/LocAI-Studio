@@ -92,7 +92,7 @@ jobs:
             command -v "$py" >/dev/null 2>&1 || continue
             rm -rf "$VENV"
             "$py" -m venv "$VENV" 2>/dev/null || { note "skip $py: cannot make a virtual environment"; continue; }
-            if "$VENV/bin/python" -m pip install --quiet --only-binary=:all: 'Pillow==11.3.0'; then
+            if "$VENV/bin/python" -m pip install --quiet --only-binary=:all: 'Pillow==11.3.0' 'python-docx==1.2.0' 'python-pptx==1.0.2' 'openpyxl==3.1.5'; then
               note "ok   $("$VENV/bin/python" -c 'import sys, PIL; print(sys.executable, sys.version.split()[0], "Pillow", PIL.__version__)')"
               [ -z "${GITHUB_PATH:-}" ] || echo "$VENV/bin" >> "$GITHUB_PATH"
               chosen=1; break

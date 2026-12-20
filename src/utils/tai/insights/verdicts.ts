@@ -1,6 +1,7 @@
 // ── insights/verdicts.ts (v6.8.7.2 D2/D3/D4/D10) — the ONE module that owns verdicts ──
 // No component computes its own verdict. Pure and deterministic: no model, no storage, no clock unless `now` is passed.
 // House rule 4: every sentence here comes from a fixed table or a template. No model writes them.
+import { seatedName } from '../localModels';   // v6.8.8.9 s5 (0.3)
 import { BANDS, isMetricId, type Band, type MetricId, type NumericBand } from './bands';
 import { PERSONA_RECORD } from '../personaRecord';
 
@@ -76,6 +77,8 @@ export const SKILL_NAMES: Record<string, string> = {
   'no-invented-memories': "Doesn't invent memories",
   // v6.8.7.4 D3
   'picks-up-where-left-off': 'Picks up where you left off',
+  // v6.8.8.9 s2 (G2)
+  'uses-her-tools': 'Uses her tools',
 };
 export const skillName = (id: string) => SKILL_NAMES[id] ?? id;
 /** v6.8.7.3: what each skill checks, in one plain line for the Skills tab. */
@@ -93,6 +96,8 @@ export const SKILL_MEANINGS: Record<string, string> = {
   'remembers-correctly': 'After a scripted conversation, whether TIA kept the things worth keeping and finds them again when asked later.',
   'no-invented-memories': "After the same conversation, whether TIA kept nothing she shouldn't: small talk, one-off requests, health, money, other people's business, her own words, Mail, or anything you didn't say.",
   'picks-up-where-left-off': 'Whether, starting a new conversation, TIA answers a question about the last one from what she carried over, and leaves old, unrelated things out.',
+  // v6.8.8.9 s2 (G2)
+  'uses-her-tools': 'Whether TIA calls the right tool, or a Mac command with the right details, when you ask her to do something, and answers in words when you only ask.',
 };
 export const skillMeaning = (id: string) => SKILL_MEANINGS[id] ?? null;
 
@@ -279,7 +284,7 @@ export interface ChangeRun {
   value: number;
   macosBuild: string;
 }
-const subjectName = (s?: string) => (s ? ({ apple: 'Apple', qwen: 'Qwen' } as Record<string, string>)[s] ?? s : '');
+const subjectName = (s?: string) => (s ? ({ apple: 'Apple', qwen: seatedName() } as Record<string, string>)[s] ?? s : '');
 
 export function whatChanged(runs: ChangeRun[], opts: { now?: number } = {}): string[] {
   const now = opts.now ?? Date.now();

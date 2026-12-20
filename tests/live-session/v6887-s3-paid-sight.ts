@@ -53,8 +53,8 @@ proves({ ...C, id: 'v6887.s3.l2.every_toggle_is_off_by_default_and_unreadable_st
   clearSight();
   assert.deepEqual(loadPaidSight(), {}, 'nothing is on until he turns it on'); assert.deepEqual(paidLaneRow(), {});
   for (const s of PAID_SEEABLE) assert.equal(paidMaySee(s.source), false, `${s.source} is off`);
-  assert.equal(PAID_SEEABLE.length, 12, 'twelve sources, each with words for him');
-  assert.deepEqual(PAID_SEEABLE.map(s => s.source), ['calendar', 'mail', 'reminders', 'contacts', 'notes', 'spotlight', 'shelf', 'hands', 'desk', 'look', 'errand', 'memory']);
+  assert.ok(PAID_SEEABLE.length >= 12, 'at least the twelve sources of v6.8.8.7, each with words for him'); assert.equal(new Set(PAID_SEEABLE.map(s => s.source)).size, PAID_SEEABLE.length, 'each source once');
+  assert.deepEqual(PAID_SEEABLE.map(s => s.source).slice(0, 12), ['calendar', 'mail', 'reminders', 'contacts', 'notes', 'spotlight', 'shelf', 'hands', 'desk', 'look', 'errand', 'memory'], 'the first twelve are in their order'); assert.equal(PAID_SEEABLE.at(-1)!.source, 'documents', 'and v6.8.8.9 s3 D3 adds "your documents" after them');
   assert.ok(PAID_SEEABLE.every(s => s.label.length > 3 && paidSourceLabel(s.source) === s.label));
   for (const bad of ['not json', '[1,2]', 'null', '{"calendar":"yes","mail":1,"nonsense":true}', '{"calendar":false}']) { taiPrefSet(PAID_SIGHT_KEY, bad); assert.deepEqual(loadPaidSight(), {}, `${bad}: reads all off`); }
   taiPrefSet(PAID_SIGHT_KEY, '{"calendar":true,"mail":"true","nonsense":true}'); assert.deepEqual(loadPaidSight(), { calendar: true }, 'only a true value of a known source counts');

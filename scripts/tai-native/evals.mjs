@@ -26,6 +26,7 @@ import { swiftEnv } from './toolchain.mjs';
 import { evalsDirFor, loadSkills, runFixtureSkill, samplesFor, loadDataset, threadVerdict } from './fixture-evals.mjs';
 import { runMemorySkill } from './memory-evals.mjs';
 import { callFacts } from '../locai-pcc-service.mjs';
+import { runToolsSkill } from './tools-evals.mjs';   // v6.8.8.9 s2 (G2)
 
 export const SUBJECTS = Object.freeze(['apple', 'qwen', 'pcc', 'router-apple', 'router-keywords']);
 export const SUBJECT_NAMES = Object.freeze({ apple: 'Apple on-device', qwen: 'Qwen', pcc: "Apple's private cloud", 'router-apple': "Apple's routing decision", 'router-keywords': 'Keyword fallback rules' });
@@ -177,6 +178,8 @@ export function planRun(skills, { skillIds, subjects, size }, dir) {
     // The keyword fallback rules are LocAI's own TypeScript: the app scores them (insights/localChecker.ts), not this service.
     const subs = s.subjects.filter(x => x !== 'router-keywords' && (wantSubjects.has(x) || (x === 'router-apple' && (wantSubjects.has('apple') || wantSubjects.has('qwen')))));
     for (const subject of subs) {
+      // v6.8.8.9 s2 (G2): "Uses her tools" asks the private cloud in a Full check-up only (Qwen, free, in every size).
+      if (s.runner === 'launcher-tools' && subject === 'pcc' && size !== 'full') continue;
       // Each private-cloud answer spends one call of Apple's allowance, so the private cloud is asked the quick set even in a full check-up.
       const stepSize = subject === 'pcc' && !PCC_SIZES.includes(size) ? 'quick' : size;
       steps.push({ skillId: s.id, subject, size: stepSize, samples: samplesFor(loadDataset(s.id, dir), stepSize).length, estimateMs: stepSize === 'full' ? s.fullMs : s.quickMs });
@@ -231,12 +234,22 @@ export function withIdentityRows(r, identity) {
   return { ...r, rows, summary: { ...(r.summary ?? {}), samples: rows.length, passed: rows.filter(x => x?.pass === true).length, graded } };
 }
 
-export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide = null, appleInvoke = null, telemetry = null, sampleNow = null, spawnImpl = nodeSpawn, now = () => Date.now(), log = () => {}, behave = new Set(), qwenUrl = '', pccUrl = '', fingerprint = async () => null, voiceActive = () => false, idleHeld = () => false, qwenLoaded = async () => false, /** 6C (K5) */ pccReceipts = () => [],
+/** v6.8.8.9 s2 (G1): the "On this Mac only" check-up: Apple on this Mac and its routing decision, and Qwen when "Also check
+ *  Qwen" is on; never the private cloud. Its plan says 0 private-cloud calls before he presses it. Pure over the skills. */
+export const ON_THIS_MAC_SUBJECTS = Object.freeze(['apple', 'router-apple']);
+export function onThisMacPlanOf(skills, dir) {
+  const ms = (subjects) => planRun(skills, { subjects, size: 'quick' }, dir).reduce((n, st) => n + st.estimateMs, 0);
+  const calls = pccCallsOf(planRun(skills, { subjects: [...ON_THIS_MAC_SUBJECTS, 'qwen'], size: 'quick' }, dir));
+  return { subjects: [...ON_THIS_MAC_SUBJECTS], estimateMs: ms([...ON_THIS_MAC_SUBJECTS]), withQwenMs: ms([...ON_THIS_MAC_SUBJECTS, 'qwen']), pccCalls: calls,
+    line: `Apple on this Mac and its routing decision${'' /* Qwen joins with "Also check Qwen" */}: 0 private-cloud calls, $0. Nothing leaves this Mac.` };
+}
+export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide = null, appleInvoke = null, telemetry = null, sampleNow = null, spawnImpl = nodeSpawn, now = () => Date.now(), log = () => {}, behave = new Set(), qwenUrl = '', pccUrl = '', fingerprint = async () => null, voiceActive = () => false, idleHeld = () => false, qwenLoaded = async () => false, /** v6.8.8.9 s5 (0.4): load a local profile for the check-up's local subject (true when ready) */ useLocalModel = null, /** the installed local profiles [{ key, label }] */ localModels = () => [], /** v6.8.8.9 s10 (Z3): the seat's hold ends with the run */ releaseLocalModel = null, /** s10 (Z3): the profile the worker itself says it runs (null: not known) */ localModelNow = null, /** 6C (K5) */ pccReceipts = () => [], /** v6.8.8.9 s2 (G2): tests' stand-in */ toolsRunner = null,
   /** v6.8.8.7 s2 (Gate A4): may a check-up spend that many private-cloud calls now, in words (the launcher's account). */ pccPlan = null,
   /** v6.8.8.7 s3 (F3): Ty's "Run it anyway" for a check-up the budget refused (a grant for that many calls), and its end. */ pccOverride = null, pccOverrideEnd = null } = {}) {
   const DIR = evalsDirFor(selfRoot);
   let loaded = null;   // read on first use, so a launcher (or a bundled test copy) never fails at start-up over them
   const skillsList = () => (loaded ??= loadSkills(DIR));
+  const onThisMacPlan = () => onThisMacPlanOf(skillsList(), DIR);   // v6.8.8.9 s2 (G1)
   const tel = () => { try { return typeof telemetry === 'function' ? telemetry() : telemetry; } catch { return null; } };   // lazy: the store opens on first use
   let current = null;              // the run in progress
   const recent = new Map();        // runId → finished run (memory; the store keeps them too)
@@ -356,11 +369,21 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
       const step = run.steps[run.stepIndex];
       run.stepDone = 0;
       if (run.abort.signal.aborted) break;
+      // 0.4: the named local model is loaded before the local subject's first step (one at a time; never another's worker)
+      if (step.subject === 'qwen' && run.localModel && !run.localReady && useLocalModel) {
+        run.localReady = await Promise.resolve().then(() => useLocalModel(run.localModel, run.abort.signal)).catch(() => false);
+        if (!run.localReady) { run.failures.push({ skillId: step.skillId, subject: step.subject, reason: `${localModels().find(m => m.key === run.localModel)?.label ?? run.localModel} could not be loaded for the check-up.`, at: now() }); break; }
+      }
       const fixtureAt = now();
-      const inLauncher = skillsList().find(s => s.id === step.skillId)?.runner === 'launcher';
+      const runner = skillsList().find(s => s.id === step.skillId)?.runner;
+      const inLauncher = runner === 'launcher' || runner === 'launcher-tools';
       const onProgress = (p) => { run.stepDone = p.done; };
       // The memory skills: Apple's model decides on the Mac (swift engine); the scripted twin decides everywhere else.
-      const r = inLauncher
+      // v6.8.8.9 s2 (G2): "Uses her tools" asks Qwen or the private cloud through the launcher's own routes.
+      const r = runner === 'launcher-tools'
+        ? await (toolsRunner ?? runToolsSkill)({ subject: step.subject, size: step.size ?? run.size, signal: run.abort.signal, now, onProgress })
+            .then(x => ({ ...x, frameworkEngine: x.engine }), e => ({ failed: true, reason: String(e?.message ?? e).slice(0, 200) }))
+        : inLauncher
         ? await runMemorySkill({ dir: DIR, skillId: step.skillId, subject: step.subject, size: step.size ?? run.size, signal: run.abort.signal, now, onProgress, decide: engine === 'swift' ? noticeDecide : null })
             .then(x => ({ ...x, frameworkEngine: x.engine }), e => ({ failed: true, reason: String(e?.message ?? e).slice(0, 200) }))
         : engine === 'swift'
@@ -377,6 +400,12 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
       run.stepClock = null;
       run.done += step.samples;
       if (r.cancelled) break;
+      /* v6.8.8.9 s10 (Z3): the local subject's answers are scored only when the worker that gave them is the model this run
+         seated (the worker's own profile, read after the step; the seat is held for the run). Otherwise the step is not run. */
+      if (step.subject === 'qwen' && run.localModel && localModelNow && !r.failed && r.notRun !== true) {
+        const answered = await Promise.resolve().then(localModelNow).catch(() => null);
+        if (answered && answered !== run.localModel) { r.notRun = true; r.reason = `SEAT_LOST: answered by ${String(answered).slice(0, 40)}, not ${run.localModel}; not scored.`; }
+      }
       // 6C (K5): a step that could not run is recorded as not run (its line and its failed calls), never as wrong.
       if (r.notRun === true) {
         const nr = { skillId: step.skillId, subject: step.subject, reason: r.reason, ...(r.calls?.length ? { calls: r.calls } : {}), ...(r.noResult ? { noResult: true, code: r.code ?? null, cause: r.cause ?? '' } : {}), at: now() };
@@ -395,17 +424,19 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
         continue;
       }
       const instructions = instructionsFor(step, run.qwenInstructions, run.pccTurn);
+      const lm = step.subject === 'qwen' && run.localModel ? { localModel: run.localModel } : {};   // 0.4
       const result = { runId: run.runId, skillId: step.skillId, subject: step.subject, size: step.size ?? run.size, ...(instructions ? { instructions } : {}), engine: inLauncher ? r.frameworkEngine : engine === 'swift' ? (r.frameworkEngine ?? 'apple-evaluations') : 'fixture',
         judge: (skillsList().find(s => s.id === step.skillId)?.judged ? (r.judge ?? 'apple-on-device') : null), summary: r.summary, samples: r.rows, timing: r.timing ?? null, at: now(),
         ...(r.notRun?.length ? { notRun: r.notRun } : {}), ...(r.calls?.length ? { calls: r.calls } : {}) };
-      run.results.push({ skillId: step.skillId, subject: step.subject, ...(instructions ? { instructions } : {}), passed: r.summary?.passed ?? 0, samples: r.summary?.samples ?? r.rows.length, graded: r.summary?.graded ?? null, engine: result.engine, timing: result.timing,
+      run.results.push({ skillId: step.skillId, subject: step.subject, ...lm, ...(instructions ? { instructions } : {}), passed: r.summary?.passed ?? 0, samples: r.summary?.samples ?? r.rows.length, graded: r.summary?.graded ?? null, engine: result.engine, timing: result.timing,
         ...(r.notRun?.length ? { notRun: r.notRun.length } : {}), ...(r.calls?.length ? { calls: r.calls } : {}) });
       try {
         tel()?.putBench({ id: `${run.runId}:${step.skillId}:${step.subject}`, kind: 'evaluation', suiteId: step.skillId, at: now(), runId: run.runId,
-          subject: step.subject, size: result.size, ...(instructions ? { instructions } : {}), engine: result.engine, judge: result.judge, summary: result.summary, samples: result.samples, timing: result.timing, ...(result.notRun ? { notRun: result.notRun } : {}), ...(result.calls ? { calls: result.calls } : {}), fingerprint: fp, fingerprintId: fp?.id ?? null });
+          subject: step.subject, ...lm, size: result.size, ...(instructions ? { instructions } : {}), engine: result.engine, judge: result.judge, summary: result.summary, samples: result.samples, timing: result.timing, ...(result.notRun ? { notRun: result.notRun } : {}), ...(result.calls ? { calls: result.calls } : {}), fingerprint: fp, fingerprintId: fp?.id ?? null });
       } catch (e) { log(`[evals] store failed: ${e?.message ?? e}`); }
     }
     if (run.override) { try { pccOverrideEnd?.(); } catch { /* the grant also ends on its own clock */ } }
+    if (run.localModel && releaseLocalModel) { try { await releaseLocalModel(); } catch { /* the hold also ends by itself */ } }   // s10 (Z3)
     if (run.state === 'running') run.state = run.abort.signal.aborted ? (run.yielded ? 'yielded' : 'cancelled') : run.failures.length ? 'failed' : 'done';
     if (run.state === 'failed' && !run.reason) run.reason = failureLine(run.failures);
     run.endedAt = now();
@@ -449,6 +480,10 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
       const web = t.web && typeof t.web === 'object' && typeof t.web.note === 'string' && t.web.note.trim() && t.web.note.length <= PCC_TURN_MAX.prefix && typeof t.web.owner === 'string' && t.web.owner.length <= 200 ? { note: t.web.note, owner: t.web.owner } : null;
       pccTurn = { system: t.system, prefix: t.prefix, ...(web ? { web } : {}) };
     }
+    /* v6.8.8.9 s5 (0.4): the local subject ('qwen') runs on the local model the body names (`localModel`, an installed profile's
+       key), loaded before its first step; each of its results says which. One local model per run: the other is its own run. */
+    const localModel = typeof body?.localModel === 'string' ? body.localModel : null;
+    if (localModel !== null && !localModels().some(m => m.key === localModel)) return { code: 422, body: { error: 'No installed local model by that key.', code: 'local-model' } };
     if (voiceActive()) return { code: 409, body: { error: 'TIA is in a voice conversation; start the check-up when it ends.', code: 'voice-active' } };
     // v6.8.7.4 Gate 5 (the memory governor): a check-up nobody asked for waits while memory is under pressure. One Ty starts runs.
     if (body?.startedBy === 'idle' && idleHeld()) return { code: 409, body: { error: 'Memory is under pressure; TIA\'s own check-up waits until it is normal.', code: 'memory-pressure' } };
@@ -479,7 +514,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
         steps = rest; pccNeeded = 0; pccPlanLine = `Apple's private cloud is left out of this check-up. ${p?.line ?? ''}`.trim();
       } else pccPlanLine = [pccPlanLine, p.line].filter(Boolean).join(' ') || null;
     }
-    const run = { runId: `eval-${now()}-${randomUUID().slice(0, 8)}`, state: 'running', size, engine, startedAt: now(), steps, stepIndex: 0, stepDone: 0, done: 0,
+    const run = { runId: `eval-${now()}-${randomUUID().slice(0, 8)}`, state: 'running', size, engine, startedAt: now(), steps, stepIndex: 0, stepDone: 0, done: 0, ...(localModel ? { localModel } : {}),
       total: steps.reduce((n, s) => n + s.samples, 0), estimateMs: steps.reduce((n, s) => n + s.estimateMs, 0), pccCalls: pccNeeded, ...(pccPlanLine ? { pccPlanLine } : {}), ...(overridden ? { override: true } : {}), results: [], failures: [], notRun: [], abort: new AbortController(), child: null, qwenInstructions, appleLight, pccTurn };
     current = run;
     void execute(run).catch((e) => { run.state = 'failed'; run.reason = String(e?.message ?? e).slice(0, 200); run.endedAt = now(); if (current === run) current = null; recent.set(run.runId, run); keepFailure(run); });
@@ -522,7 +557,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
     const p = url.pathname.slice('/tai/evals/'.length);
     if (isGet) {
       if (p === 'status') { const kept = storedFailureRead(lastFailed(), failureLine); json(200, { engine, ready: engine === 'fixture' || packageBuilt(), firstRun: engine === 'swift' && !packageBuilt(), running: current ? progressOf(current) : null, failed: kept.failed, ...(kept.last ? { last: kept.last } : {}) }); return true; }   // s6 (T4)
-      if (p === 'list') { json(200, { skills: skillsList().map(s => ({ id: s.id, name: s.name, subjects: s.subjects, judged: s.judged, quickMs: s.quickMs, fullMs: s.fullMs, ...(s.runner ? { runner: s.runner } : {}) })), subjects: SUBJECT_NAMES, defaultSubjects: DEFAULT_SUBJECTS, qwenLoaded: await Promise.resolve().then(qwenLoaded).catch(() => false) === true, estimates: { quick: planRun(skillsList(), { size: 'quick' }, DIR).reduce((n, s) => n + s.estimateMs, 0), full: planRun(skillsList(), { size: 'full' }, DIR).reduce((n, s) => n + s.estimateMs, 0) },
+      if (p === 'list') { json(200, { onThisMac: onThisMacPlan(), skills: skillsList().map(s => ({ id: s.id, name: s.name, subjects: s.subjects, judged: s.judged, quickMs: s.quickMs, fullMs: s.fullMs, ...(s.runner ? { runner: s.runner } : {}) })), subjects: SUBJECT_NAMES, defaultSubjects: DEFAULT_SUBJECTS, localModels: localModels(), qwenLoaded: await Promise.resolve().then(qwenLoaded).catch(() => false) === true, estimates: { quick: planRun(skillsList(), { size: 'quick' }, DIR).reduce((n, s) => n + s.estimateMs, 0), full: planRun(skillsList(), { size: 'full' }, DIR).reduce((n, s) => n + s.estimateMs, 0) },
         // v6.8.8.2 Gate A: "Check-up · Private cloud" shows its time and the calls it spends before it starts.
         privateCloud: await (async () => { const steps = planRun(skillsList(), { subjects: ['pcc'], size: 'quick' }, DIR), calls = pccCallsOf(steps);
           // v6.8.8.7 s2 (A4): and whether the account allows it now, in words.

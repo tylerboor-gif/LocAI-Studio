@@ -58,7 +58,8 @@ await provesAsync({ ...C, id: 'v6872.g4.workbench.nothing_runs_without_a_click',
     // settings are real blocks with plain labels
     for (const l of ['Model', 'Use TIA\'s personality', 'Warm up first', 'Answer format', 'Style', 'Length']) assert.match(m.host.textContent ?? '', new RegExp(l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
     assert.equal(m.host.querySelectorAll('input[type="checkbox"], select').length, 0);
-    assert.equal(m.host.querySelectorAll('[role="switch"]').length, 2);
+    // v6.8.8.9 s9 (K2; rule 19): the replay trial card (its Silent switch) joined Workbench; the settings keep their two switches
+    assert.equal(m.host.querySelectorAll('[data-wb-settings] [role="switch"]').length, 2);
     await click(q(m.host, '[data-wb-ask-one]'));
     assert.equal(asks.length, 1); assert.equal(asks[0].model, 'apple'); assert.equal(asks[0].ask.prompt, 'what is the weather in Lisbon');
     assert.deepEqual(asks[0].ask.settings, { personality: true, warm: true, format: 'text', style: 'balanced', length: 'medium' });

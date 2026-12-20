@@ -16,7 +16,7 @@ const list = () => ({
   trackingIssue: 101,
   probes: {
     'kit-self-check': { kind: 'module', module: 'scripts/probe/probes/self-check.mjs', platform: 'any', timeoutSec: 30, setup: true },
-    'step-a': { kind: 'module', module: 'scripts/probe/probes/a.mjs', platform: 'any', timeoutSec: 20 },
+    'step-a': { kind: 'module', module: 'scripts/probe/probes/a.mjs', platform: 'any', timeoutSec: 20, seatsModel: true },   // s10 (Z3): a step that seats a local model, so the kit holds the seat
     'step-b': { kind: 'module', module: 'scripts/probe/probes/b.mjs', platform: 'any', timeoutSec: 20 },
   },
   stages: { mini: ['kit-self-check', 'step-a', 'step-b'] },
@@ -26,11 +26,14 @@ const stage = async ({ fetchImpl, overrides, listOf = list }) => {
   try { return await runStage({ root: KIT_ROOT, stage: 'mini', list: listOf(), identity: {}, platform: 'linux', logDir, overrides, fetchImpl }); }
   finally { rmSync(logDir, { recursive: true, force: true }); }
 };
-/** A launcher stand-in that records the scripted-window calls in order with the steps. */
+/** A launcher stand-in that records the scripted-window calls in order with the steps. v6.8.8.9 s10 (Z3): it also answers the
+ *  kit's seat hold (opened after the window, closed before it) and the status reads around it (an empty seat, put back as found). */
 const launcherLog = (log) => async (url, init) => {
-  const body = JSON.parse(init?.body ?? '{}');
-  assert.equal(new URL(url).pathname, '/tai/memory/scripted');
+  const body = JSON.parse(init?.body ?? '{}'), path = new URL(url).pathname;
   assert.equal(init.headers['x-locai-client'], 'locai-app');
+  if (path === '/tai/local/hold') { log.push(body.action === 'open' ? `hold-open:${body.by}` : `hold-close:${body.id}`); return new Response(JSON.stringify(body.action === 'open' ? { ok: true, hold: { id: 'hold-0123456789abcdef', by: body.by } } : { ok: true, closed: true })); }
+  if (path === '/tai/local/status') { log.push('status'); return new Response(JSON.stringify({ state: 'stopped', configured: { profile: 'qwen3.5-4b' } })); }
+  assert.equal(path, '/tai/memory/scripted');
   log.push(body.action === 'open' ? `open:${body.by}` : `close:${body.id}`);
   return new Response(JSON.stringify(body.action === 'open' ? { window: { id: 'sw-kit', by: body.by, startedAt: 1, endedAt: null } } : { window: { id: body.id, endedAt: 2 } }));
 };
@@ -39,7 +42,7 @@ test('a stage opens a scripted window before its first step and closes it after 
   const log = [];
   const step = id => async () => { log.push(id); return { status: 'pass', code: 'OK' }; };
   const rows = await stage({ fetchImpl: launcherLog(log), overrides: { 'kit-self-check': step('kit-self-check'), 'step-a': step('step-a'), 'step-b': step('step-b') } });
-  assert.deepEqual(log, ['open:probe-kit', 'kit-self-check', 'step-a', 'step-b', 'close:sw-kit']);
+  assert.deepEqual(log, ['open:probe-kit', 'hold-open:probe-kit', 'status', 'kit-self-check', 'step-a', 'step-b', 'status', 'hold-close:hold-0123456789abcdef', 'close:sw-kit'], 's10 (Z3): the seat hold inside the window, the seat read before and put back after');
   assert.deepEqual(rows.map(r => r.status), ['pass', 'pass', 'pass'], 'the window adds no row to the receipt');
 });
 
@@ -47,7 +50,7 @@ test('the window is closed even when a step throws', async () => {
   const log = [];
   const rows = await stage({ fetchImpl: launcherLog(log), overrides: { 'kit-self-check': async () => ({ status: 'pass', code: 'OK' }), 'step-a': async () => { throw new Error('boom'); }, 'step-b': async () => ({ status: 'pass', code: 'OK' }) } });
   assert.equal(rows[1].code, 'PROBE_THREW');
-  assert.deepEqual([log[0], log.at(-1)], ['open:probe-kit', 'close:sw-kit']);
+  assert.deepEqual([log[0], log.at(-2), log.at(-1)], ['open:probe-kit', 'hold-close:hold-0123456789abcdef', 'close:sw-kit']);
 });
 
 test('an unreachable launcher (Linux CI) never fails the stage', async () => {
@@ -55,7 +58,7 @@ test('an unreachable launcher (Linux CI) never fails the stage', async () => {
   const refused = async () => { calls++; const e = new TypeError('fetch failed'); e.cause = { code: 'ECONNREFUSED' }; throw e; };
   const rows = await stage({ fetchImpl: refused, overrides: { 'kit-self-check': async () => ({ status: 'pass', code: 'OK' }), 'step-a': async () => ({ status: 'pass', code: 'OK' }), 'step-b': async () => ({ status: 'pass', code: 'OK' }) } });
   assert.deepEqual(rows.map(r => [r.id, r.status]), [['kit-self-check', 'pass'], ['step-a', 'pass'], ['step-b', 'pass']]);
-  assert.equal(calls, 1, 'tried to open once; no window, so nothing to close');
+  assert.equal(calls, 2, 'tried to open the window once and the seat hold once (s10, Z3); neither opened, so nothing to close or put back');
   // A launcher that answers with an error is the same.
   const rows2 = await stage({ fetchImpl: async () => new Response('{}', { status: 500 }), overrides: { 'kit-self-check': async () => ({ status: 'pass', code: 'OK' }), 'step-a': async () => ({ status: 'pass', code: 'OK' }), 'step-b': async () => ({ status: 'pass', code: 'OK' }) } });
   assert.equal(rows2.length, 3);
@@ -91,9 +94,9 @@ test('produceReceipt writes the --only key into the outbox entry it posts from',
     const ok = async () => ({ status: 'pass', code: 'OK' });
     const overrides = { 'kit-self-check': ok, 'locai-launcher': ok, 'notification-banner': ok };
     const full = await produceReceipt({ root: dir, stage: 'fixture', platform: 'linux', fetchImpl: refused, overrides });
-    assert.equal(full.entry.key, `probe:${head}:fixture`);
+    assert.match(full.entry.key, new RegExp(`^probe:${head}:fixture:run\\.\\d{8}-\\d{9}$`), 'v6.8.8.9 s9 (0.1): a full run\'s key ends with its run stamp');
     const only = await produceReceipt({ root: dir, stage: 'fixture', platform: 'linux', fetchImpl: refused, overrides, only: ['notification-banner'] });
-    assert.equal(only.entry.key, `probe:${head}:fixture:only.notification-banner`);
+    assert.match(only.entry.key, new RegExp(`^probe:${head}:fixture:only\\.notification-banner:run\\.\\d{8}-\\d{9}$`), 'a --only run names its steps, then its run stamp');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

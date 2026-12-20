@@ -3,6 +3,7 @@
 // on-device command read (router/commandRead.ts) can ask whether his words make a reminder before it acts, without the
 // dispatcher, the review or LocAI Senses. reminderCreate.ts re-exports what it exported before. Nothing here writes.
 import { dayOf, timesOf, readOf, unclearLine } from './calendarDraft';
+import { checkFields, type DraftFields, type FieldRefusal } from './draftFields';   // v6.8.8.9 s6 (Gate E)
 import { sayDate } from '../dateWords';
 
 const DAY = 86400000;
@@ -51,36 +52,39 @@ export function lengthFromNow(t: string): { minutes: number; said: string } | nu
 const clockOf = (d: Date) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
 export type ReminderDraft =
-  | { kind: 'draft'; title: string; due: Date | null; allDay: boolean; listName: string | null; /** a length of time from now, as worked out */ workedOut?: string }
-  | { kind: 'unclear'; missing: string[]; sentence: string; /** s10Z (F5a): what it did read (readOf: its title, day, time) */ read: string[] };
+  | { kind: 'draft'; title: string; due: Date | null; allDay: boolean; listName: string | null; /** a length of time from now, as worked out */ workedOut?: string; /** s6 (E1) */ refused?: FieldRefusal[] }
+  | { kind: 'unclear'; missing: string[]; sentence: string; /** s10Z (F5a): what it did read (readOf: its title, day, time) */ read: string[]; /** s6 (E1) */ refused?: FieldRefusal[] };
 
 /** The exact reminder Ty asked for, or what is missing. Never writes; never guesses AM/PM or the title. A day with no time
  *  is an all-day reminder; a time with no day is today (said back on the card), or asked about once it has passed. Pure. */
-export function draftReminder(text: string, now = new Date()): ReminderDraft {
+export function draftReminder(text: string, now = new Date(), fields?: DraftFields | null): ReminderDraft {
   const t = tidy(text).toLowerCase();
-  const span = lengthFromNow(t), day = span ? null : dayOf(t, now), times = span ? null : timesOf(t);
+  // v6.8.8.9 s6 (E1, E2): the brain's fields first, each checked (draftFields.ts); empty or refused: read from his words.
+  const f = checkFields(fields, text, now, { dayOf, timesOf, norm: (x: string) => tidy(x).toLowerCase() });
+  const span = f.day || f.time ? null : lengthFromNow(t), day = span ? null : f.day ?? dayOf(t, now), times = span ? null : f.time ?? timesOf(t);
   const listName = /\b(?:on|to|in) (?:my|the) ([\w ]{1,30}?) list\b/i.exec(tidy(text))?.[1]?.trim() ?? null;
-  const title = titleOf(text, [span?.said, day?.said, times?.said, listName ? `${listName} list` : undefined].filter((x): x is string => !!x));
+  const title = f.title ?? titleOf(text, [span?.said, day?.said, times?.said, listName ? `${listName} list` : undefined].filter((x): x is string => !!x));
+  const extra = f.refused.length ? { refused: f.refused } : {};
   const missing: string[] = [];
   if (!title) missing.push('what the reminder should say');
   if (times?.start === 'ambiguous') missing.push('whether the time is AM or PM');
   // v6.8.8.8 s8 (X2): what she did read is said with what she needs.
   const read = readOf(title, span?.said ?? day?.said, times && times.start !== 'ambiguous' ? times.said : null);
-  if (missing.length) return { kind: 'unclear', missing, read, sentence: unclearLine('I didn’t make a reminder yet', read, missing, '“Remind me to call the venue tomorrow at 3 PM.”') };
+  if (missing.length) return { kind: 'unclear', missing, read, sentence: unclearLine('I didn’t make a reminder yet', read, missing, '“Remind me to call the venue tomorrow at 3 PM.”'), ...extra };
   if (span) {
     const due = new Date(Math.round((now.getTime() + span.minutes * 60_000) / 60_000) * 60_000);   // to the nearest minute (Reminders keeps minutes)
-    return { kind: 'draft', title: title!, due, allDay: false, listName, workedOut: `${span.said.replace(/^in\s+/, 'in ')}, from ${clockOf(now)}: ${clockOf(due)}` };
+    return { kind: 'draft', title: title!, due, allDay: false, listName, workedOut: `${span.said.replace(/^in\s+/, 'in ')}, from ${clockOf(now)}: ${clockOf(due)}`, ...extra };
   }
-  if (!day && !times) return { kind: 'draft', title: title!, due: null, allDay: false, listName };
+  if (!day && !times) return { kind: 'draft', title: title!, due: null, allDay: false, listName, ...extra };
   const base = day?.day ?? new Date(now.getFullYear(), now.getMonth(), now.getDate());
   if (!times) {
     if (base.getTime() + DAY <= now.getTime()) return { kind: 'unclear', missing: ['a day that hasn’t passed'], read, sentence: 'I didn’t make a reminder: that day has already passed.' };
-    return { kind: 'draft', title: title!, due: base, allDay: true, listName };
+    return { kind: 'draft', title: title!, due: base, allDay: true, listName, ...extra };
   }
   const c = times.start as { h: number; m: number };
   const due = new Date(base.getFullYear(), base.getMonth(), base.getDate(), c.h, c.m);
   if (due.getTime() < now.getTime() - 60000) return { kind: 'unclear', missing: ['a time that hasn’t passed'], read, sentence: `I didn’t make a reminder: ${dueWords(due.toISOString(), false, now)} has already passed. Which day did you mean?` };
   if (due.getTime() - now.getTime() > 2 * 366 * DAY) return { kind: 'unclear', missing: ['a day within two years'], read, sentence: 'I didn’t make a reminder: that day is more than two years away. Please check the year.' };
-  return { kind: 'draft', title: title!, due, allDay: false, listName };
+  return { kind: 'draft', title: title!, due, allDay: false, listName, ...extra };
 }
 

@@ -16,7 +16,7 @@ generate_audio_stream(state, text) yielding float tensors, and model.sample_rate
 falls back to generate_audio() and sends the result in 0.2 s chunks (first audio is then the whole sentence: reported as
 streaming: false in the metrics, never hidden).
 """
-import base64, json, os, re, resource, sys, threading, time
+import array, base64, inspect, json, os, re, resource, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PROTOCOL = "locai-pocket/1"
@@ -29,6 +29,45 @@ LANGUAGE = os.environ.get("LOCAI_POCKET_LANGUAGE", "english_2026-10")
 # `gen` is taken NON-blocking by /synthesize, so "one generation at a time" is one atomic acquire, not a check-then-set.
 state = {"model": None, "voices": {}, "warmed": set(), "warm_fail": {}, "busy": None, "cancel": set(), "lock": threading.Lock(), "gen": threading.Lock()}
 WARMUP_TEXT = "Ready."
+
+# v6.8.8.9 s1 Gate V (V1): a sentence's audio is bounded. Cause (the screech of 12-12): one sentence ran 8.8 s where its twin
+# ran 3.2 s. Pocket TTS 4.0.1 stops a sentence that never reaches its own end of speech only at tokens / 3 per second + 2 s
+# (pocket_tts/models/tts_model.py _TOKENS_PER_SECOND_ESTIMATE, _GEN_SECONDS_PADDING) and only logs a warning; this worker
+# sent every chunk. Source of the bound: 93 replies Ty heard between 12-11 and 12-14; all 92 normal ones pass with 22% to
+# spare measured on whole replies, and the screech reply is over. At the bound the generation is stopped (the stream's own
+# `stop` event when its signature takes one; otherwise this worker stops reading chunks, as a cancel does), the audio ends
+# with a 30 ms fade, and the metrics line says lengthGuard: true.
+LENGTH_GUARD_BASE_S = 2.0
+LENGTH_GUARD_CHARS_PER_S = 11.0
+LENGTH_GUARD_FADE_S = 0.03
+
+
+def length_bound_samples(text, rate):
+    """The most audio one sentence may make, in samples: 2.0 s + characters / 11 per second."""
+    return int((LENGTH_GUARD_BASE_S + len(text) / LENGTH_GUARD_CHARS_PER_S) * rate)
+
+
+def takes_stop(fn):
+    """Whether the stream API takes a `stop` event (pocket-tts 4.0.1's generate_audio_stream does); checked, not assumed."""
+    try:
+        return "stop" in inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return False
+
+
+def faded(pcm, rate):
+    """The last 30 ms of a little-endian 16-bit chunk faded to silence (a cut sentence never ends on a click)."""
+    a = array.array("h")
+    a.frombytes(pcm[: len(pcm) - len(pcm) % 2])
+    if sys.byteorder != "little":
+        a.byteswap()
+    n = min(len(a), max(1, int(LENGTH_GUARD_FADE_S * rate)))
+    for i in range(n):
+        j = len(a) - n + i
+        a[j] = int(a[j] * (n - 1 - i) / n)
+    if sys.byteorder != "little":
+        a.byteswap()
+    return a.tobytes()
 
 
 def rss_mb():
@@ -126,11 +165,22 @@ def load_report(voice, load_ms, warm_ms, **extra):
 
 
 def to_pcm16(chunk):
+    """A float chunk (-1..1) as little-endian 16-bit PCM. v6.8.8.9 s1: without numpy (a Python other than the Pocket venv) the
+    same conversion is done in plain Python; before, a missing numpy turned every chunk into nothing, silently."""
     try:
         import numpy as np
-        a = chunk.detach().cpu().numpy() if hasattr(chunk, "detach") else np.asarray(chunk)
-        a = np.clip(a.reshape(-1), -1.0, 1.0)
-        return (a * 32767).astype("<i2").tobytes()
+    except ImportError:
+        np = None
+    try:
+        if np is not None:
+            a = chunk.detach().cpu().numpy() if hasattr(chunk, "detach") else np.asarray(chunk)
+            a = np.clip(a.reshape(-1), -1.0, 1.0)
+            return (a * 32767).astype("<i2").tobytes()
+        vals = chunk.detach().cpu().reshape(-1).tolist() if hasattr(chunk, "detach") else chunk.tolist() if hasattr(chunk, "tolist") else list(chunk)
+        out = array.array("h", (int(max(-1.0, min(1.0, float(v))) * 32767) for v in vals))
+        if sys.byteorder != "little":
+            out.byteswap()
+        return out.tobytes()
     except Exception:
         return b""
 
@@ -239,13 +289,15 @@ class Handler(BaseHTTPRequestHandler):
             state["gen"].release()
             return
         t0 = time.time()
-        seq, samples, first, cancel_at, streaming = 0, 0, None, None, True
+        seq, samples, first, cancel_at, streaming, guarded = 0, 0, None, None, True, False
+        stop = threading.Event()
         try:
             with state["lock"]:
                 load_ms = load_voice(str(b.get("voice", "")), b.get("prompt"))
             model, vstate = state["model"], state["voices"][str(b.get("voice", ""))]
             rate = int(getattr(model, "sample_rate", 24000))
             text = str(b.get("text", ""))[:400]
+            bound = length_bound_samples(text, rate)
             gen = getattr(model, "generate_audio_stream", None)
             if gen is None:
                 streaming = False
@@ -254,23 +306,33 @@ class Handler(BaseHTTPRequestHandler):
                 step = int(0.2 * rate) * 2
                 parts = (pcm[i:i + step] for i in range(0, len(pcm), step))
             else:
-                parts = (to_pcm16(c) for c in gen(vstate, text))
+                parts = (to_pcm16(c) for c in (gen(vstate, text, stop=stop) if takes_stop(gen) else gen(vstate, text)))
             for pcm in parts:
                 if job in state["cancel"]:
                     cancel_at = time.time()
                     break
                 if not pcm:
                     continue
+                if samples + len(pcm) // 2 > bound:
+                    # V1: past the sentence's bound: what is left of it goes out faded, and the generation stops.
+                    room = max(0, bound - samples) * 2
+                    pcm = faded(pcm[:room], rate) if room else b""
+                    guarded = True
+                    stop.set()
+                    if not pcm:
+                        break
                 if first is None:
                     first = int((time.time() - t0) * 1000) - load_ms
                 seq += 1
                 samples += len(pcm) // 2
                 self._line({"type": "audio", "seq": seq, "sampleRate": rate, "pcm16": base64.b64encode(pcm).decode()})
+                if guarded:
+                    break
             gen_ms = int((time.time() - t0) * 1000) - load_ms
             audio_sec = samples / rate if rate else 0
             cancelled = job in state["cancel"]
             self._line({"type": "metrics", "loadMs": load_ms, "ttfaMs": first, "genMs": gen_ms, "audioSec": audio_sec, "rtf": (gen_ms / 1000) / audio_sec if audio_sec else None,
-                        "rssMb": rss_mb(), "streaming": streaming, **({"cancelled": True, "cancelToStopMs": int((time.time() - cancel_at) * 1000) if cancel_at else 0, "cancelGranularity": "chunk"} if cancelled else {})})
+                        "rssMb": rss_mb(), "streaming": streaming, **({"lengthGuard": True} if guarded else {}), **({"cancelled": True, "cancelToStopMs": int((time.time() - cancel_at) * 1000) if cancel_at else 0, "cancelGranularity": "chunk"} if cancelled else {})})
             if not cancelled:
                 if samples:   # a real sentence that produced audio proves generation works for this voice
                     state["warmed"].add(str(b.get("voice", "")))

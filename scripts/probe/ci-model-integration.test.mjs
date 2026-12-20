@@ -101,12 +101,13 @@ test('a model named twice is listed once, in its first place; at most 12 models 
   } finally { rmSync(dup, { recursive: true, force: true }); rmSync(many, { recursive: true, force: true }); }
 });
 
-test('the real tree: every model the source names has a result, and ci-model-integration is the only probe with detailOnPass', async () => {
+test('the real tree: every model the source names has a result, and ci-model-integration (with close-9\'s detail steps) are the only probes with detailOnPass', async () => {
   const names = [...new Set(requestShapeEntries(KIT_ROOT).flatMap(e => e.models))].slice(0, 12);
   const r = await run({ root: KIT_ROOT }, { runFile: outcomes({}) });
   names.forEach((m, i) => { assert.equal(r.detail[`model${i + 1}`], m); assert.equal(r.detail[`model${i + 1}Result`], 'passed'); });
   const { list } = loadProbeList(KIT_ROOT);
-  assert.deepEqual(Object.entries(list.probes).filter(([, p]) => p.detailOnPass).map(([id]) => id), ['ci-model-integration'], 'only this probe keeps detail on a pass');
+  // v6.8.8.9 s9 (0.11), rule 19: the close-9 probe's four detail steps keep their detail on a pass too (the planner's addendum is written from it); no other probe does.
+  assert.deepEqual(Object.entries(list.probes).filter(([, p]) => p.detailOnPass).map(([id]) => id).sort(), ['ci-model-integration', 'close9-conversations', 'close9-documents', 'close9-her-words', 'close9-loads', 'close9-records', 'close9-says', 'close9-says-g06', 'close9-says-q03', 'close9-says-q06'], 'only this probe and close-9\'s detail steps keep detail on a pass (s10 Z4: its codes and tools by name in every part)');
   assert.equal(list.probes['ci-model-integration'].detail, true);
   assert.ok(list.probes['ci-typecheck'].detail === true && !list.probes['ci-typecheck'].detailOnPass, 'a plain detail probe (the typecheck) keeps its detail for a failure only');
 });

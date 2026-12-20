@@ -17,7 +17,7 @@ import { idbGetStrict, idbPutStrict, idbAtomicUpdate } from '../../src/utils/idb
 import { newTaiSession, reduceTaiSession, type TaiSessionV1, type TaiSessionEvent } from '../../src/utils/tai/sessionProtocol';
 import { showCapture, confirmLook, lookState, resetLookForTests, type LookCapture } from '../../src/utils/tai/senses/look';
 
-let network = 0; globalThis.fetch = (async () => { network++; throw Error('No network'); }) as typeof fetch;
+let network = 0; globalThis.fetch = (async (url?: unknown) => { if (!String(url).startsWith('/launcher/tai/use/')) network++; throw Error('No network'); }) as typeof fetch; // v6.8.8.9 s2 (rule 19, F1): saving a conversation reads its paid spend, which reads the launcher's own rows once (/launcher/tai/use/paid/rows, loopback, numbers): that is not a network call
 const jpeg = readFileSync('scripts/tai-native/fixture-look/camera.jpg');
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
 const day = 86_400_000, t0 = Date.parse('2026-10-20T09:00:00Z');

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { graphFromTexts, buildGraph as buildGraphDirect, listFiles as listFilesDirect } from './import-graph.mjs';
+import { graphFromTexts, spawnTargets, buildGraph as buildGraphDirect, listFiles as listFilesDirect } from './import-graph.mjs';
 import { buildGraph, deletedImporters, executableTests, slowestRows, loadSuites, pathTokens, planQuickLane, ROOT, BUDGET_MS, scriptTests, suitesRegistrationOnly, recordSpans, changedRecordIds, namesModelId, CARRIED_WHY, LANE_DEADLINE_FLOOR_MS, laneDeadlineMs, rowsOfLaneProcess, PURE_DATA, GRID_LEFT_MS, GRID_LEFT_WHY, declarationTwin } from './quick-lane.mjs';
 
 process.chdir(ROOT);
@@ -494,4 +494,55 @@ test('planQuickLane: a changed .d.mts whose .mjs twin a test imports is covered 
   assert.match(sel.why, /imports scripts\/twinfake\/x\.mjs \(the runtime twin of scripts\/twinfake\/x\.d\.mts\)/);
   // A declaration with no twin is still planned by itself and stays UNCOVERED.
   assert.equal(run('scripts/twinfake/orphan.d.mts').verdictCap, 'UNCOVERED');
+});
+
+// ── v6.8.8.9 s1 Gate 0 (0.2): a file a script starts as a process is an input of that script ──
+test('real repo: a fixture the native broker supervisor starts selects the broker test, as a process input', () => {
+  assert.ok(graph.spawns.get('scripts/tai-native/supervisor.mjs')?.includes('scripts/tai-native/fixture-broker.mjs'));
+  const p = plan(['scripts/tai-native/fixture-senses.mjs'], { budgetMs: Infinity });
+  const row = p.changeImpact.find(c => c.file === 'tests/live-session/tai-native-broker.ts');
+  assert.ok(row, 'the broker test is selected');
+  assert.match(row.why, /starts a process/);
+});
+
+test('spawnTargets: a path computed beside the file, an injected spawn from the root, and a constant', () => {
+  const all = () => true;
+  assert.deepEqual(spawnTargets('scripts/tai-native/supervisor.mjs', "const c = spawn(process.execPath, [join(nativeDirFor(root), 'fixture-broker.mjs')]);", all), ['scripts/tai-native/fixture-broker.mjs']);
+  assert.deepEqual(spawnTargets('scripts/x.mjs', "spawnImpl(python, [join(selfRoot, 'scripts/locai-qwen-worker.py')]);", all), ['scripts/locai-qwen-worker.py']);
+  assert.deepEqual(spawnTargets('scripts/y/run.mjs', "const WORKER = resolve(here, 'w.py');\nspawn(py, [WORKER]);", all), ['scripts/y/w.py']);
+});
+
+test('spawnTargets: a bare name, a comment, or a non-file gives nothing', () => {
+  const all = () => true;
+  assert.deepEqual(spawnTargets('scripts/a.mjs', "const n = 'x.mjs';\nconsole.log(n);", all), []);
+  assert.deepEqual(spawnTargets('scripts/a.mjs', "// spawn(process.execPath, ['scripts/x.mjs'])\n/* spawn('scripts/x.mjs') */\nexport {};", all), []);
+  assert.deepEqual(spawnTargets('scripts/a.mjs', "spawn(process.execPath, ['scripts/x.mjs']);", () => false), []);
+});
+
+const spawnFix = (withDirect) => {
+  const t = 'tests/spawnfake/uses-a.ts';
+  const t2 = 'tests/spawnfake/uses-c.ts';
+  const fl = ['scripts/a.mjs', 'scripts/b.mjs', 'scripts/c.mjs', t, t2];
+  const texts = new Map([
+    [t, "import { a } from '../../scripts/a.mjs';\nexport {};\n"],
+    ['scripts/a.mjs', "import { spawn } from 'node:child_process';\nspawn(process.execPath, ['scripts/b.mjs']);\n"],
+    ['scripts/b.mjs', "import { c } from './c.mjs';\nexport {};\n"],
+    ['scripts/c.mjs', 'export const c = 1;\n'],
+  ]);
+  if (withDirect) texts.set(t2, "import { c } from '../../scripts/c.mjs';\nexport {};\n");
+  const tl = withDirect ? [t, t2] : [t];
+  const fixSuites = { ALWAYS_ON_TESTS: [], MILESTONE_ONLY_TESTS: [], HELD_TESTS: [], KNOWN_FAILING: [], RETIRED_TESTS: [] };
+  const g = graphFromTexts(fl, texts, { exists: p => fl.includes(p) });
+  return { t, g, run: path => planQuickLane({ changed: [{ path }], suites: fixSuites, tests: tl, graph: g, data: { timingsMs: {}, protected: {} } }) };
+};
+
+test('planQuickLane: a test that imports a script which spawns another is selected by a change to that process\'s import', () => {
+  const { t, g, run } = spawnFix(false);
+  assert.deepEqual(g.spawns.get('scripts/a.mjs'), ['scripts/b.mjs']);
+  assert.ok(run('scripts/c.mjs').changeImpact.some(c => c.file === t));
+});
+
+test('planQuickLane: a file reached only through a process is not direct coverage, so E2 still applies', () => {
+  assert.ok(spawnFix(false).run('scripts/c.mjs').notes.some(n => n.code === 'E2'));
+  assert.ok(!spawnFix(true).run('scripts/c.mjs').notes.some(n => n.code === 'E2'), 'a direct importer removes E2');
 });

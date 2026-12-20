@@ -1,17 +1,20 @@
 import { loadCloudPrefs } from './cloudPrefs';
+import { onTaiTranscriptsDeleted } from './transcriptStore';   // v6.8.8.9 s8 (T7)
+import { forgetConversationExamples } from './sleep/client';   // v6.8.8.9 s8 (T7)
 import { paidAsk, paidChoice, paidName, paidReadiness, paidModelOf } from './brains/paidBrain';   // v6.8.8.7 s3 (L1)
 import { withheldOf, paidLaneRow, paidMaySee } from './brains/paidSight';   // v6.8.8.7 s3 (L2)
 import { cloudSafeHistory } from './sourcePolicy';
 import { setPaidQueryAsk, pccLineValues, QUERY_LINE_SYSTEM } from './browser/queryWriter';
 import { createAppleBrain } from './brains/appleBrain';
 import { asQwenBrain } from './brains/qwenBrain';
-import { createDeepSeat, loadDeepBrain } from './brains/deepSeat';
+import { createDeepSeat, loadDeepBrain, subscribeDeepBrain } from './brains/deepSeat';
 import { hybridLabel } from './brains/deepBrainNames';
 import { cloudBlockedReason } from './cloudPrefs';
 import { readPccAccount } from './brains/pccAccount';
 import { PCC_DEEP_MANIFEST } from './brains/manifests';
-import { keepTeacherAsk } from './teacher/teacher';
-import { setTeacherSeat } from './teacher/seat';
+import { keepTeacherAsk, keepExample } from './teacher/teacher';
+import { startRealtimeExamples } from './teacher/realtime';   // v6.8.8.9 s8 (T4)
+import { setTeacherSeat, teacherSeat } from './teacher/seat';
 import type { BrainManifest } from './contracts';
 import { createHybridBrain, type TurnRouter, type HybridEvent } from './brains/hybridBrain';
 import { loadLocalBrainPreference, appleFirstActive, type LocalBrainPolicy } from './localBrain';
@@ -30,8 +33,13 @@ import { withBrowserInteract } from './browser/browserInteract';   // v6.8.7.1 G
 import { withCloudLanes, createMacGptBrain } from './brains/cloudLane';
 import { withShortcuts, shortcutsForTools } from './ownerShortcuts';
 import { withMacCommands } from './mac/commands';   // v6.8.8.7 s4 (H): his yes to her "Asks first" for a Mac command
-import { turnToolsFor } from './turn/tools';
-import { deepToolList, deepToolsOn } from './router/intents';   // v6.8.8.8 s2 (P1)
+import { turnToolsFor, wordedTools, toolRuleFor, DOCUMENT_TOOL } from './turn/tools';
+import { withDocuments } from './documents/withDocuments';   // v6.8.8.9 s3 (D3.2)
+import { qwenToolsOn, readLocalSeatStatus, localSeatReadyOf, releaseKeptLocalWorker, keptLocalModel } from './brains/localSeat';
+import { seatedLocalModel, seatedName } from './localModels';   // v6.8.8.9 s4 (G2)   // v6.8.8.9 s1 Gate C (C3)
+import { deepToolList, deepToolsOn, toolWordingNow, type DeepSeatBrain } from './router/intents';   // v6.8.8.8 s2 (P1)
+import type { TaiResponderContext } from './responder';   // v6.8.8.9 s2 (A1)
+import { documentHeld, subscribeAttachedDocument } from './documents/inPlay';   // v6.8.8.9 s8 (0.5)
 import { withMicChoice } from './micIntent';
 import { withCalendarRequests } from './senses/calendarIntent';
 import { withActionTruth } from './capabilities/actionTruth';
@@ -53,7 +61,9 @@ import { createFixtureAdapter } from './fixtureAdapter';
 import { createAppleSpeechAdapter } from './appleSpeechAdapter';
 import { createXaiRealtimeAdapter, launcherBrokerStatus, launcherSecretMinter } from './xaiRealtimeAdapter';
 import { createBrowserAudio } from './browserAudio';
-import { recordVoiceReceipt } from './voiceReceipt';
+import { recordVoiceReceipt, recoverVoiceReceipt } from './voiceReceipt';
+import { governorAdviceTools } from './capabilities/governorAdvice';   // v6.8.8.9 s9 (S9)
+import type { TurnTool } from './turn/tools';
 import { withDesk } from './senses/withDesk';
 import { createQwenResponder } from './qwenResponder';
 import { createQwenConductor } from './qwenConductor';
@@ -61,7 +71,7 @@ import type { EvidenceContext } from '../governor/evidence';
 import { createGeminiLiveAdapter, type GeminiLiveResumption } from './geminiLiveAdapter';
 import { readGeminiLiveProfiles, geminiLiveCredential } from './geminiLiveProfiles';
 import { geminiLiveBrokerStatus, mintGeminiLiveToken } from './geminiLiveBroker';
-import { modelConfigValues, configReceipt, configId, geminiActivityDetection, type TaiConfigValues } from './modelConfig';
+import { modelConfigValues, configReceipt, geminiActivityDetection, type TaiConfigValues } from './modelConfig';
 import { currentCapabilitySnapshot } from './capabilities/dispatch';
 import { withDeskFirst } from './senses/deskFirst';
 import { withPointingAsk } from './senses/pointingAsk';
@@ -85,15 +95,32 @@ export const TRANSPORT_LABEL: Record<TaiSessionMode, string> = { text: 'Notes on
 /* v6.8.8.2 Gate F (F4): the hybrid's name follows the Deep brain setting (brains/deepBrainNames.ts hybridLabel), so no
    screen says "Qwen + Apple Intelligence" while Apple's private cloud holds the deep seat. Read at each use. */
 Object.defineProperty(TRANSPORT_LABEL, 'qwen-apple', { get: () => hybridLabel(loadDeepBrain(), paidName()), enumerable: true, configurable: true });
+/* v6.8.8.9 s6 (0b.6): the two local-only modes name the model in the seat. */
+Object.defineProperty(TRANSPORT_LABEL, 'qwen-text', { get: () => `Local ${seatedName()} · text only`, enumerable: true, configurable: true });
+Object.defineProperty(TRANSPORT_LABEL, 'qwen-local', { get: () => `${seatedName()} + Apple voice (control)`, enumerable: true, configurable: true });
 setHybridSeat(() => loadDeepBrain());
+/* v6.8.8.9 s3 (A1): a worker LocAI kept loaded between conversations (the local seat with her tools) is stopped the moment
+   his Deep brain leaves Qwen or her tools go off (brains/localSeat.ts). Watched once, from the first controller. */
+let keptWorkerWatched = false;
+const watchKeptWorker = () => {
+  if (keptWorkerWatched) return; keptWorkerWatched = true;
+  // v6.8.8.9 s4 (G2): and the moment he chooses another local model (one local model is loaded at a time).
+  // v6.8.8.9 s5 (0.1e): she stays loaded while LocAI is open and she holds the seat, her tools on or off.
+  const check = () => { const kept = keptLocalModel(); if (loadDeepBrain() !== 'qwen' || (kept && kept !== seatedLocalModel().key)) void releaseKeptLocalWorker(); };
+  subscribeDeepBrain(check);
+};
 /* v6.8.8.7 s5 (U2): "Apple + Paid Cloud" selected: the hybrid's name and its session's privacy name the paid model. */
 setHybridPaid(() => { const c = paidChoice(), m = c ? paidModelOf(c.model) : undefined; return m ? { name: m.label, provider: m.provider } : null; });
 
 /** v6.8.8.7 s4 (M2): "deep brain first" applies whenever the deep brain can answer: not while the cloud is blocked (zero
  *  egress); with a paid model selected, when it is ready (its key is there); else the private cloud holds the seat, is not
  *  limited and its launcher is not down. Conversation's reserve holds back checks only, never how she answers. Pure. */
+/* v6.8.8.9 s1 Gate C (C3): with Qwen in the deep seat (no paid model chosen), "deep brain first" applies when his switch "Qwen
+   uses her tools (trial)" is on and the worker is ready or can be started. A cloud block never applies to a model on this
+   Mac. Absent (`localTools` undefined), the local seat never goes first, as before. */
 export function deepFirstReadyOf(i: { blocked: boolean; paidChosen: boolean; paidReady: boolean; deepSetting: 'pcc' | 'qwen';
-  account: { down?: unknown; routes: { pcc: { limited?: unknown } } } | null }): boolean {
+  account: { down?: unknown; routes: { pcc: { limited?: unknown } } } | null; localTools?: boolean; localReady?: boolean }): boolean {
+  if (!i.paidChosen && i.deepSetting === 'qwen') return !!i.localTools && !!i.localReady;
   if (i.blocked) return false;
   if (i.paidChosen) return i.paidReady;
   if (i.deepSetting !== 'pcc') return false;
@@ -111,7 +138,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   const route = opts.route ? sharedTurnRouter(opts.route) : undefined;
   const deskFirstThenAsk = deskFirstThenAskWith(route ? (text, context) => route(text, context, { appleReady: true }) : undefined);
   const cfg = opts.getModelConfig ?? modelConfigValues;
-  const sampling = () => { const q = cfg().qwen; return { ...q, configId: configId('qwen', q) }; };
+  const sampling = () => { const q = cfg().qwen; return { ...q, configId: configReceipt('qwen', q).configId }; };   // v6.8.8.9 s6 (0b.1): the fingerprint names the seated profile
   const apple = () => cfg().apple;
   // Opaque provider handles remain memory-only, bound to the exact profile revision and credential.
   const resumptions=new Map<string,{state:GeminiLiveResumption;credential:string}>();
@@ -128,11 +155,43 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   };
   // v6.8.8.2 Gate B (B5): with the private cloud in the deep seat, automatic escalation through the Shortcut stands aside.
   const deepIsPcc = () => loadDeepBrain() === 'pcc' && !cloudBlockedReason(loadCloudPrefs());
+  const pictureToCloud = () => !cloudBlockedReason(loadCloudPrefs());
+  /* v6.8.8.9 s3 (D3.2, D3.4): the document tool only on a turn with a document in play, and for the paid brain only with
+     his "your documents" switch; every other turn's list is what it was. */
+  const docTool = (c: TaiResponderContext | undefined, brain: DeepSeatBrain | undefined) => (c?.document && (brain !== 'paid' || paidMaySee('documents')) ? { extra: [DOCUMENT_TOOL] } : {});
+  // v6.8.8.9 s9 (S9): the Governor's model advice is a tool she may call only while his switch is on (off by default; never a word match)
+  const toolsFor = (c: TaiResponderContext | undefined, brain: DeepSeatBrain | undefined) => { const doc = docTool(c, brain) as { extra?: readonly TurnTool[] }, extra = [...(doc.extra ?? []), ...(governorAdviceTools() as unknown as readonly TurnTool[])];
+    return turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion, screen: brain !== 'paid' || paidMaySee('desk'), ...(extra.length ? { extra } : {}) }); };
+  /* v6.8.8.9 s2 (A1): the local seat's tools before any turn (deepSeat.ts askQwen offers the same list when his Deep brain
+     is Qwen and her tools are on), so Qwen's first warm read carries them; null with the switch off. */
+  /* v6.8.8.9 s8 (0.5). Cause (Ty's 12-18 document turns: first word at 19 s, `cachedPromptTokens` 0, `warmRead.differs.toolsSame`
+     false): the warm read carried the tools of a turn without a document. While a document is with her (attached for the next
+     turn, or held in this conversation) her seat's tools carry the document tool, as that turn's will, and attaching one
+     makes the warm read again (subscribeSeatTools). */
+  const localSeatTools = () => (loadDeepBrain() === 'qwen' && deepToolsOn('local') ? wordedTools(toolsFor(documentHeld() ? ({ document: true } as unknown as TaiResponderContext) : undefined, 'local'), toolWordingNow('local')) as readonly unknown[] : null);   // B1: in her wording
+  /* v6.8.8.9 s3 (A2): their rule, the end of her stable start; (A1) her worker stays loaded between conversations while she
+     holds the seat with her tools. */
+  const localSeatRule = () => (localSeatTools() ? toolRuleFor(toolWordingNow('local')) : null);
+  /* v6.8.8.9 s5 (0.1e): the local seat's responder, as a conversation builds it (its tools, their rule, its kept worker). */
+  const localSeatResponder = () => { const seat = { seatTools: localSeatTools, seatRule: localSeatRule, keepWorker: () => loadDeepBrain() === 'qwen', subscribeSeatTools: subscribeAttachedDocument };
+    return opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts, transport: 'qwen-local', pictureToCloud, ...seat }) : createQwenResponder({ getSampling: sampling, capabilityFacts, transport: 'qwen-local', pictureToCloud, ...seat }); };
+  /* v6.8.8.9 s8 (Gate T): the teacher's seat before any conversation brain is built (a realtime conversation builds none), so
+     his realtime turns and his stars find each student's responder; a conversation's hybrid brain registers its own after. */
+  const teacherToolsFor = (c: TaiResponderContext | undefined, brain: 'pcc' | 'paid' | 'local') => (!deepToolsOn(brain) ? null : brain === 'local' ? wordedTools(toolsFor(c, 'local'), toolWordingNow('local')) as readonly unknown[]
+    : turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion, screen: brain !== 'paid' || paidMaySee('desk') }));
+  const teacherLocalRule = () => toolRuleFor(toolWordingNow('local')), teacherLocalSeated = () => loadDeepBrain() === 'qwen' && !paidChoice();
+  if (!teacherSeat()) { const r = (transport: 'pcc' | 'paid' | 'qwen-local') => createQwenResponder({ getSampling: sampling, capabilityFacts, transport, pictureToCloud, ...(transport === 'qwen-local' ? { seatTools: localSeatTools, seatRule: localSeatRule } : { brain: PCC_DEEP_MANIFEST }) });
+    setTeacherSeat({ pcc: r('pcc'), paid: r('paid'), local: r('qwen-local'), localRule: teacherLocalRule, localSeated: teacherLocalSeated, toolsFor: teacherToolsFor }); }
+  startRealtimeExamples();   // v6.8.8.9 s8 (T4): his realtime conversations' turns become examples for the free student
+  // v6.8.8.9 s8 (T7): a conversation he deletes takes its teaching examples with it (the launcher's sleep store).
+  onTaiTranscriptsDeleted(ids => { for (const id of ids) void forgetConversationExamples(id).catch(() => null); });
   const hybridBrain = () => {
     // v6.8.8.2 B6: a picture may go to the private cloud only while nothing blocks the cloud (zero egress, unreadable settings).
-    const pictureToCloud = () => !cloudBlockedReason(loadCloudPrefs());
     const senses = opts.senses ?? createSenseContext();   // one sense context for the hybrid and the deep brain's tools
-    const responderOf = (transport: 'qwen-local' | 'pcc' | 'cloud-pro' | 'paid', brain?: BrainManifest) => opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud }) : createQwenResponder({ getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud });
+    // v6.8.8.7 s4 (H): her tools and his shortcuts; v6.8.8.8 s2 (P1): each deep brain's own named list (router/intents.ts LIVE_DEEP_TOOL_LIST)
+    watchKeptWorker();
+    const responderOf = (transport: 'qwen-local' | 'pcc' | 'cloud-pro' | 'paid', brain?: BrainManifest) => { const seat = transport === 'qwen-local' ? { seatTools: localSeatTools, seatRule: localSeatRule, keepWorker: () => loadDeepBrain() === 'qwen', subscribeSeatTools: subscribeAttachedDocument } : {};   // s5 (0.1e): kept while she holds the seat
+      return opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud, ...seat }) : createQwenResponder({ getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud, ...seat }); };
     // v6.8.8.2 Gate B: the deep seat. The private cloud by default (Ty, 11-24), Qwen on demand and as every fallback.
     // After Gate B (Ty, 11-25, B7): the private cloud's fallback is Apple on device (resident), never Qwen; Qwen loads only
     // when Ty picks him. B9: the one control (Deep brain) decides; zero egress or unreadable settings keep everything here.
@@ -145,22 +204,28 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     const pccSeat = responderOf('pcc', PCC_DEEP_MANIFEST), paidSeat = responderOf('paid', PCC_DEEP_MANIFEST);
     // v6.8.8.8 s8 (Gate M2): "Teach her" asks through these same responders and tool lists (teacher/seat.ts).
     // v6.8.8.8 s9A (D3, Ty 12-13): the paid brain is handed read_window when "your desk and screen descriptions" alone is on.
-    setTeacherSeat({ pcc: pccSeat, paid: paidSeat, toolsFor: (c, brain) => (deepToolsOn(brain) ? turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion, screen: brain !== 'paid' || paidMaySee('desk') }) : null) });
-    const qwen = asQwenBrain(createDeepSeat({ pcc: pccSeat, qwen: responderOf('qwen-local'), cloudPro: responderOf('cloud-pro', PCC_DEEP_MANIFEST),
+    // v6.8.8.9 s8 (Gate T): and the local seat's own responder (the same one the deep seat holds), in her wording.
+    const localSeat = responderOf('qwen-local');
+    setTeacherSeat({ pcc: pccSeat, paid: paidSeat, local: localSeat, localRule: teacherLocalRule, localSeated: teacherLocalSeated, toolsFor: teacherToolsFor });
+    const qwen = asQwenBrain(createDeepSeat({ pcc: pccSeat, qwen: localSeat, cloudPro: responderOf('cloud-pro', PCC_DEEP_MANIFEST),
       paid: paidSeat, paidState: (c) => { const r = paidReadiness(); return { chosen: !!paidChoice(), name: paidName(), ready: r.ready, ...(r.ready ? {} : { why: r.why }), withheld: withheldOf(c.readFrom)?.words ?? null }; },   // L2: this turn's sources he left off
       // L2: the writer quotes the last exchange; lineage is read over the whole conversation, then the last four turns are checked.
       paidMayWrite: (h) => { const all = h ?? [], recent = new Set(all.slice(-4).map(t => t.id)); return !cloudSafeHistory(all, paidLaneRow(), { paid: true }).withheld.some(w => recent.has(w.id)); },
       preference: () => loadLocalBrainPreference(), limit: async () => (await readPccAccount())?.routes.pcc.limited?.until ?? null,
-      cloudAllowed: () => !cloudBlockedReason(loadCloudPrefs()), toolDeps: { senses }, teacher: keepTeacherAsk,   // v6.8.8.8 s8 (Gate M)
-      toolList: (c, brain) => turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion, screen: brain !== 'paid' || paidMaySee('desk') }) }));   // v6.8.8.7 s4 (H): her tools and his shortcuts; v6.8.8.8 s2 (P1): each deep brain's own named list (router/intents.ts LIVE_DEEP_TOOL_LIST)
+      cloudAllowed: () => !cloudBlockedReason(loadCloudPrefs()), toolDeps: { senses, ...(opts.getEvidenceContext ? { evidence: opts.getEvidenceContext } : {}) }, teacher: keepTeacherAsk, example: keepExample,   // v6.8.8.9 s8 (Gate T, T3)   // v6.8.8.8 s8 (Gate M)
+      toolList: (c, brain) => toolsFor(c, brain) }));
     // v6.8.7 decision 4: one deterministic local-brain policy for the route and for Apple's over-window refusal.
     const localBrain = (): LocalBrainPolicy => ({ preference: loadLocalBrainPreference(), windowBasis: appleContextBasis() });
     const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'hybrid', refusalAsReply: false, config: apple, tools: true, refuseOverWindow: () => appleFirstActive(localBrain()) }), route, senses, localBrain, label: () => hybridLabel(loadDeepBrain(), paidName()),   // v6.8.8.2 Gate F (F4)
       /* v6.8.8.7 s4 (M2): "deep brain first" applies whenever the deep brain can answer: a paid model selected (and its key
          there), or the private cloud up and not limited. Conversation's reserve holds back checks only, never how she
          answers (on 12-08 it sent every replay turn to split at 97 of about 140). */
-      deepFirstReady: async () => deepFirstReadyOf({ blocked: !!cloudBlockedReason(loadCloudPrefs()), paidChosen: !!paidChoice(), paidReady: paidReadiness().ready,
-        deepSetting: loadDeepBrain(), account: paidChoice() || loadDeepBrain() !== 'pcc' ? null : await readPccAccount() }) });
+      deepFirstReady: async () => {
+        const local = !paidChoice() && loadDeepBrain() === 'qwen', localTools = local && qwenToolsOn();   // C3: the local seat reads its own worker
+        return deepFirstReadyOf({ blocked: !!cloudBlockedReason(loadCloudPrefs()), paidChosen: !!paidChoice(), paidReady: paidReadiness().ready,
+          deepSetting: loadDeepBrain(), account: paidChoice() || loadDeepBrain() !== 'pcc' ? null : await readPccAccount(),
+          localTools, localReady: localTools ? localSeatReadyOf(await readLocalSeatStatus()) : false });
+      } });
     hybrid.onEvent = opts.onHybridEvent;
     return hybrid;
   };
@@ -176,7 +241,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     // v6.8.5 M7: every local option recalls from TAI's one memory (the control keeps its pipeline; its memory is the shared one).
     'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', responder: withActionTruth(withJobs(withScribe(withDesk(deskFirstThenAsk(withObjects(withTriggerNotices(withBrowserInteract(withBrowser(withNavigation(withMicChoice(withReaders(withShelf(withWebLookup(withMacSense(withCalendarRequests(withMacCommands(withShortcuts(withHandoverNote(withMemory(withCloudLanes(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts }) : createQwenResponder({ getSampling: sampling, capabilityFacts }), { voice: true, retireAppleCloud: true })), { mode: 'qwen-local' }))))))))))))))))))) }),
     'apple-intelligence': () => createAppleSpeechAdapter({ mode: 'apple-intelligence', responder: withActionTruth(withJobs(withScribe(withObjects(withTriggerNotices(withBrowserInteract(withBrowser(withNavigation(withMicChoice(withReaders(withShelf(withWebLookup(withMacSense(withCalendarRequests(withMacCommands(withShortcuts(withHandoverNote(withMemory(withCloudLanes(withHostFirstReads(createAppleBrain({ config: apple, tools: true }), opts.senses ?? createSenseContext(), 'apple'), { voice: true, retireAppleCloud: true })), { mode: 'apple-intelligence' }))))))))))))))))) }),   // v6.8.6.3 Gate B: host-first calendar reads
-    'qwen-apple': () => createAppleSpeechAdapter({ mode: 'qwen-apple', responder: withActionTruth(withJobs(withScribe(deskFirstThenAsk(withObjects(withTriggerNotices(withBrowserInteract(withBrowser(withNavigation(withMicChoice(withReaders(withShelf(withWebLookup(withMacSense(withCalendarRequests(withMacCommands(withShortcuts(withHandoverNote(withMemory(withCloudLanes(hybridBrain(), { voice: true, deepIsPcc, retireAppleCloud: true })), { mode: 'qwen-apple' })))))))))))))))))) }),
+    'qwen-apple': () => createAppleSpeechAdapter({ mode: 'qwen-apple', responder: withActionTruth(withJobs(withScribe(deskFirstThenAsk(withObjects(withTriggerNotices(withBrowserInteract(withBrowser(withNavigation(withMicChoice(withReaders(withShelf(withWebLookup(withMacSense(withCalendarRequests(withMacCommands(withShortcuts(withHandoverNote(withMemory(withCloudLanes(withDocuments(hybridBrain()), { voice: true, deepIsPcc, retireAppleCloud: true })), { mode: 'qwen-apple' })))))))))))))))))) }),
     // v6.8.6 Gate B: MacGPT, selected by the owner. Its fallback is the default local brain (Qwen + Apple Intelligence),
     // loaded only if MacGPT fails. Apple voice; nothing here starts a paid provider.
     macgpt: () => createAppleSpeechAdapter({ mode: 'macgpt', responder: withActionTruth(withJobs(withScribe(withObjects(withTriggerNotices(withBrowserInteract(withBrowser(withNavigation(withMicChoice(withReaders(withShelf(withMacSense(withCalendarRequests(withMacCommands(withShortcuts(withHandoverNote(withMemory(withCloudLanes(createMacGptBrain({ fallback: hybridBrain() }), { voice: true, retireAppleCloud: true })), { mode: 'macgpt' })))))))))))))))) }),
@@ -192,9 +257,12 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   // v6.8.5: the session controller is frozen authority (v6.8.4.2 preserved hashes), so the new on-device modes get
   // the same "an adapter error ends the session" rule as qwen-local here, from the observer, instead of inside it.
   const endsOnError = new Set<TaiSessionMode>(['apple-intelligence', 'qwen-apple', 'macgpt']);
+  void recoverVoiceReceipt().catch(() => undefined);   // v6.8.8.9 s9 (0.8): a realtime conversation left open by a crash
   const controller: TaiSessionController = new TaiSessionController({ adapters: factories, replayMark: replayRunning /* v6.8.8.8 s1 (B1) */, onClosed: recordVoiceReceipt, egressBlocked: zeroEgressBlocksSession, observe: (e, s) => {
     opts.observe?.(e, s);
     if (e.type === 'error' && s.state === 'error' && endsOnError.has(s.mode)) queueMicrotask(() => void controller.stop('Adapter connection ended'));
   } });
-  return controller;
+  /* v6.8.8.9 s5 (0.1e): the last step of the warm walk at LocAI's start: the local model in the seat, loaded with its stable
+     start read, left loaded for his first conversation. Not seated: nothing. */
+  return Object.assign(controller, { warmLocalSeat: async (signal: AbortSignal): Promise<string> => (loadDeepBrain() === 'qwen' ? (await localSeatResponder().warmStart?.(signal)) ?? 'none' : 'not-seated') });
 }

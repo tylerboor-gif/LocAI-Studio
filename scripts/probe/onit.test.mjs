@@ -1,14 +1,12 @@
 // v6.8.7.4 onit-0 — the "On It" probes: what they count from turn records, and the Desk Lab's batched readings.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { scriptTurns, turnMetrics, waitMetrics, kindResult, setScriptSince, loadScript } from './probes/onit-lib.mjs';
 import { run as weekRun } from './probes/onit-week.mjs';
 import { run as waitsRun } from './probes/onit-turns-waits.mjs';
 import { run as turnsRun, ASK } from './probes/onit-turns.mjs';
-import { compare } from './probes/onit-typed-output.mjs';
 import { sourceRows, unpackSamples } from './probes/hands-workspace-evidence.mjs';
 import { sanitizeResult } from './receipt.mjs';
 
@@ -95,17 +93,8 @@ test('the seven-day medians: per answerer, only the last seven days, LocAI\'s ow
   assert.deepEqual([empty.status, empty.code], ['not-run', 'NO_TURNS_IN_SEVEN_DAYS']);
 });
 
-test('Qwen "follows instructions": harness or model, from the two wordings', () => {
-  const schema = JSON.parse(readFileSync(join(ROOT, 'scripts/tai-native/evals/datasets/typed-output.json'), 'utf8')).router.schema;
-  // v6.8.8 Gate A2 (A2-3): the router's schema gained about_ty, so a valid decision carries it (the check reads every field).
-  const good = (intent) => JSON.stringify({ intent, fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false, about_ty: false, request: 'none' });
-  const same = Array(5).fill(good('unknown')), varied = ['small-talk', 'math', 'weather', 'definition', 'advice'].map(good);
-  assert.equal(compare(same, varied, schema).code, 'HARNESS_OLD_WORDING_WAS_THE_CAUSE');
-  assert.equal(compare(same, same, schema).code, 'MODEL_ONE_FORM_EVEN_WITH_VALUES_LISTED');
-  assert.equal(compare(varied, ['{"intent":"chatting"}', ...varied.slice(1)], schema).code, 'MODEL_INVALID_WITH_VALUES_LISTED');
-  assert.equal(compare(varied, varied, schema).code, 'BOTH_WORDINGS_FINE');
-  assert.deepEqual(compare(same, varied, schema).metrics, { messages: 5, oldValid: 5, oldDistinct: 1, oldEmpty: 0, newValid: 5, newDistinct: 5, newEmpty: 0 });
-});
+// v6.8.8.9 s10 (Z8, rule 19): the step onit-typed-output was retired (the check-up's classifier prompt in two wordings, not a
+// turn); its test of `compare` left with it.
 
 test('the Desk Lab\'s ten-second batches are unpacked into the per-second rows the desk probes read', () => {
   const identity = { commit: 'c', tree: 't' }, source = { commit: 'c', tree: 't', dirty: false }, now = Date.now();

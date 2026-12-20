@@ -158,17 +158,11 @@ test('runPcc: not ready, not running and not a Mac are not run, with no call', a
   assert.deepEqual([linux.status, linux.code], ['not-run', 'PLATFORM'], 'not a Mac');
 });
 
-/* ── runQwen ──────────────────────────────────────────────────────────────────────────────────────────────── */
-test('runQwen: never loads Qwen; the two codes', async () => {
-  for (const [local, code] of [[{ state: 'stopped' }, 'QWEN_NOT_LOADED'], [{}, 'QWEN_NOT_LOADED'], [{ state: 'loading', pid: 4 }, 'QWEN_NOT_LOADED'], [{ state: 'ready', pid: 4321 }, 'QWEN_TAKES_NO_TOOLS']]) {
-    stub.local = local; const s = stub();
-    const r = await runQwen(base({ fetchImpl: s.fetchImpl }));
-    assert.deepEqual([r.status, r.code], ['not-run', code], `${JSON.stringify(local)}`);
-    assert.deepEqual(s.log.urls, ['/tai/local/status'], 'only the status was read: no load, no chat, no tool call');
-  }
-  stub.local = undefined;
+/* ── runQwen: v6.8.8.9 s1 Gate D retired the old test (Qwen takes no tools; never loaded) in the same gate (rule 19); the step is proved in replay-qwen.test.mjs ── */
+test('runQwen: only the not-running and not-a-Mac answers are the older ones (the rest is replay-qwen.test.mjs)', async () => {
   const down = await runQwen(base({ fetchImpl: async () => { throw Object.assign(new TypeError('x'), { cause: { code: 'ECONNREFUSED' } }); } }));
   assert.equal(down.code, 'LOCAI_NOT_RUNNING');
+  assert.equal((await runQwen(base({ platform: 'linux', fetchImpl: stub().fetchImpl }))).code, 'PLATFORM');
 });
 
 /* ── runToday ─────────────────────────────────────────────────────────────────────────────────────────────── */

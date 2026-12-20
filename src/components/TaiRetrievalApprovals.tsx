@@ -3,6 +3,7 @@
  *  read-only; approving it lets the governed dispatcher create exactly that event (per-use grant bound to these fields). */
 import { useState, useSyncExternalStore } from 'react';
 import { AnchoredPopover } from './ui';
+import { DOCUMENTS_FOLDER_REVIEW_TOOL, DOCUMENT_NEW_COPY_TOOL, DOCUMENT_PDF_COPY_TOOL } from '../utils/tai/documents/inPlay';
 import { getPendingApprovals, subscribeApprovals, settleApproval, type ApprovalRequest } from '../utils/toolApproval';
 import { SPOTLIGHT_TOOL_ID } from '../utils/tai/senses/spotlight';
 import { CALENDAR_REVIEW_TOOL } from '../utils/tai/senses/calendarIntent';
@@ -57,6 +58,50 @@ function Approval({ request: r }: { request: ApprovalRequest }) {
         <button className="toolcard-btn primary" data-tai-steps-approve onClick={() => settleApproval(r.id, { approved: true, args: r.args })}>Approve</button></div>
     </article>;
   }
+  /* v6.8.8.9 s4 (D2): writing documents is off: approve one folder for documents, at the moment. His yes turns on "Your
+     documents" in Abilities with this one folder, and the same change to the file runs; Decline writes nothing. The folder
+     is shown (a Shelf file's own folder, or his save folder for a file attached with +); with none known he types one. */
+  if (r.name === DOCUMENTS_FOLDER_REVIEW_TOOL) {
+    const known = String(r.args.folder ?? ''), folder = String(args.folder ?? ''), file = String(r.args.file ?? '');
+    return <article className="toolcard" data-tai-tool-approval={r.name} data-tai-documents-folder>
+      <strong>Let TIA write documents in this folder?</strong>
+      <p className="tai-fine">{file ? `She makes a new copy of ${file} there ("… v2"), never over a file. ` : 'She makes new copies there ("… v2"), never over a file. '}This turns on “Your documents” in Abilities with this one folder; you can turn it off there.</p>
+      {known ? <dl className="ncl-facts"><dt>Folder</dt><dd data-tai-documents-folder-path>{known}</dd></dl>
+        /* v6.8.8.9 s5 (0.5): no typed path. "Choose a folder" opens the Mac's own folder chooser (the launcher's
+           /tai/docs/choose-folder); the chosen folder is shown before he approves. */
+        : <><dl className="ncl-facts"><dt>Folder</dt><dd data-tai-documents-folder-path={folder || undefined}>{folder || 'None chosen yet'}</dd></dl>
+          <button className="toolcard-btn" data-tai-documents-choose onClick={() => void chooseFolder('Choose the folder TIA may write documents in').then(c => { if (c.path) setArgs(x => ({ ...x, folder: c.path })); else if (c.error) setArgs(x => ({ ...x, chooseError: c.error })); })}>{folder ? 'Choose another folder' : 'Choose a folder'}</button>
+          {typeof args.chooseError === 'string' && <p className="tai-fine" role="status" data-tai-documents-choose-error>{args.chooseError}</p>}</>}
+      <div className="toolcard-actions"><button className="toolcard-btn" onClick={() => settleApproval(r.id, { approved: false, args: r.args })} data-tai-documents-decline>Decline</button>
+        <button className="toolcard-btn primary" disabled={!known && !folder.trim().startsWith('/')} onClick={() => settleApproval(r.id, { approved: true, args: known ? r.args : { ...r.args, folder: folder.trim() } })} data-tai-documents-approve>Approve this folder</button></div>
+    </article>;
+  }
+  /* v6.8.8.9 s8 (0.5): a file LocAI cannot change (a PDF, macros, another kind): her rewritten lines, exactly, as a new Word
+     file of this name. Approve makes it (and asks for a folder if none is approved yet); Decline writes nothing. */
+  if (r.name === DOCUMENT_NEW_COPY_TOOL) {
+    const lines = (Array.isArray(r.args.lines) ? r.args.lines : []).map(x => String(x));
+    return <article className="toolcard" data-tai-tool-approval={r.name} data-tai-document-new-copy={lines.length}>
+      <strong>Put these lines in a new Word file?</strong>
+      <p className="tai-fine">{String(r.args.file ?? 'The file')} can't be changed, so its original stays as it is. Exactly these lines, once, as a new file.</p>
+      <dl className="ncl-facts"><dt>New file</dt><dd data-tai-document-new-copy-name>{String(r.args.name ?? '')}</dd></dl>
+      <ol className="tai-steps-list">{lines.map((t, i) => <li key={i}>{t}</li>)}</ol>
+      <div className="toolcard-actions"><button className="toolcard-btn" onClick={() => settleApproval(r.id, { approved: false, args: r.args })}>Decline</button>
+        <button className="toolcard-btn primary" data-tai-document-new-copy-approve onClick={() => settleApproval(r.id, { approved: true, args: r.args })}>Make the new file</button></div>
+    </article>;
+  }
+  /* v6.8.8.9 s9 (0.5): a PDF edit, on his yes: its text copied into a Word file with exactly these changes, and a new PDF saved
+     from it. Both names and every change are shown; the original PDF stays as it is. Decline writes nothing. */
+  if (r.name === DOCUMENT_PDF_COPY_TOOL) {
+    const changes = (Array.isArray(r.args.changes) ? r.args.changes : []) as Array<{ op?: string; part?: number; text?: string }>;
+    return <article className="toolcard" data-tai-tool-approval={r.name} data-tai-document-pdf-copy={changes.length}>
+      <strong>Copy the PDF into a Word file, make the change, and save a new PDF?</strong>
+      <p className="tai-fine">{String(r.args.file ?? 'The PDF')} stays as it is. The layout may shift.</p>
+      <dl className="ncl-facts"><dt>Word file</dt><dd data-tai-document-pdf-copy-word>{String(r.args.word ?? '')}</dd><dt>New PDF</dt><dd data-tai-document-pdf-copy-pdf>{String(r.args.pdf ?? '')}</dd></dl>
+      <ol className="tai-steps-list">{changes.map((c, i) => <li key={i}>{c.op === 'remove' ? `Remove part ${c.part}` : c.op === 'insert' ? `After part ${c.part}: ${c.text ?? ''}` : `Part ${c.part}: ${c.text ?? ''}`}</li>)}</ol>
+      <div className="toolcard-actions"><button className="toolcard-btn" onClick={() => settleApproval(r.id, { approved: false, args: r.args })}>Decline</button>
+        <button className="toolcard-btn primary" data-tai-document-pdf-copy-approve onClick={() => settleApproval(r.id, { approved: true, args: r.args })}>Make the Word file and the PDF</button></div>
+    </article>;
+  }
   // v6.8.8.6 B3: a reminder's review, in the calendar review's block (exact fields, read-only).
   if (r.name === REMINDER_REVIEW_TOOL) {
     const { fields } = approvalSummary({ id: 'sense.reminders.create', title: 'Make a reminder' }, r.args);
@@ -85,4 +130,16 @@ export function TaiRetrievalApprovals() {
   const pending = useSyncExternalStore(subscribeApprovals,getPendingApprovals).filter(r => r.provider === 'tai-local');
   if (!pending.length) return null;
   return <AnchoredPopover anchor={APPROVALS_ANCHOR} label="TIA approvals" data-tai-approvals-popover>{pending.map(r => <Approval key={r.id} request={r}/>)}</AnchoredPopover>;
+}
+
+/** v6.8.8.9 s5 (0.5): the Mac's own folder chooser, through the launcher (loopback). Its folder, that he cancelled, or why
+ *  it did not open. Never throws. */
+export async function chooseFolder(prompt: string, fetchImpl: typeof fetch = (...a) => fetch(...a)): Promise<{ path?: string; cancelled?: boolean; error?: string }> {
+  try {
+    const r = await fetchImpl('/launcher/tai/docs/choose-folder', { method: 'POST', headers: { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt }) });
+    const b = await r.json().catch(() => ({})) as { path?: unknown; cancelled?: unknown; error?: unknown };
+    if (r.ok && typeof b.path === 'string') return { path: b.path };
+    if (r.ok && b.cancelled === true) return { cancelled: true };
+    return { error: typeof b.error === 'string' ? b.error : 'The folder chooser did not open.' };
+  } catch { return { error: 'The LocAI launcher is not reachable, so the folder chooser did not open.' }; }
 }

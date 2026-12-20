@@ -19,7 +19,12 @@ const fn = (name: string, description: string, properties: Record<string, { type
 });
 const him = PERSONA_RECORD.boss.name;
 /** D1: when the web is looked up, in one positive rule (the look-up tool's own description, at every engine). */
-export const LOOK_UP_RULE = 'Search the web only for current or changeable facts (news, prices, scores, schedules, weather) or a specific page he names. Answer general knowledge, explanations, and follow-ups from this conversation directly without calling look_up.';
+/* v6.8.8.9 s7 (Q1). Cause (the seat's four misses, the same at 0.3 and 0: "When do the Pittsburgh Steelers play next?", "Has
+   Apple released a new MacBook this month?" and its follow-up "What about the iPad?" answered from memory or offered): what
+   she was handed said "current or changeable facts" and nothing of what she cannot know, so a fact she had been trained on
+   (a schedule, a product line) read as hers to answer. The rule now says it by its reason: anything that may have changed
+   since she was trained; the turn's note carries today's date (now.ts nowLine), so "this month" and "next" have a date. */
+export const LOOK_UP_RULE = 'Search the web for anything that may have changed since you were trained: what is current or coming up (news, releases, prices, scores, schedules, weather), and a specific page he names. Your own knowledge stops when you were trained; today\'s date is in LocAI\'s note. Answer general knowledge, explanations, and follow-ups from this conversation directly without calling look_up.';
 /** The five tools. No tool at all is the sixth choice: answer him directly. */
 export const TURN_TOOLS = Object.freeze([
   /* v6.8.8.7 s5 (F5): the web is for what may have changed. v6.8.8.8 s9A (D1, Ty 12-13: "she's searching answers that she
@@ -33,12 +38,19 @@ export const TURN_TOOLS = Object.freeze([
   fn('remember', `Keep something for later only when ${him} asks you to keep or remember it, about anyone or anything. Not for a request about what you are doing now, and never on your own. Call this instead of only saying you will remember.`, { fact: { type: 'string', description: 'What he asked you to keep, in one short sentence.' } }),
   fn('start_errand', `${him} asked you to do something for him that takes steps on a site (book, order, reserve).`, { request: { type: 'string', description: 'What he asked you to do, in one sentence.' } }),
   // v6.8.8.7 s5 (F3): "hold on" calls it; it is not answered in words.
-  fn('wait', `${him} asks you to hold on, wait or give him a moment. Call this instead of answering in words.`),
+  /* v6.8.8.9 s7 (Q1). Cause ("Actually, just the first thing." answered by calling wait): its description named only what it
+     is for; a correction of what he asked is not a pause. */
+  fn('wait', `${him} asks you to hold on, wait or give him a moment before he goes on. Call this instead of answering in words. Not for a correction or a change to what he asked: answer that in words.`),
 ]);
 /* v6.8.8.7 s4 (Gate H): her hands on the Mac, as tools for the deep brain (the same commands the on-device command read
    reads; both run through mac/commands.ts and the dispatcher, whose "Asks first" / "On her own" pill decides).
    v6.8.8.8 s3 (Gate C): play something he names (C2, control_media's `what`), a page or a search in his browser (C3), an
    event or a reminder drafted from his words (C5: no arguments; LocAI drafts from what he said, through the same review). */
+/** v6.8.8.9 s6 (E1, E2): an event's or a reminder's fields. */
+const ADD_FIELDS = Object.freeze({
+  title: { type: 'string' as const, description: 'What it is called, in his words.' },
+  day: { type: 'string' as const, description: 'The day he said: today, tomorrow, a weekday or a date.' },
+  time: { type: 'string' as const, description: 'The clock time he said, as hour:minute with AM or PM (at ten tomorrow morning: 10:00 AM). Leave it out when he gives no hour.' } });
 export const MAC_TOOLS = Object.freeze([
   /* v6.8.8.8 s5 (H6). Cause (Ty's turns of 12-11 on Claude: a browser he named and a search in it opened the browser only, and
      a search was sent with his verb in it): the tools did not say which is which. Opening an app is open_app; a page or a
@@ -48,8 +60,10 @@ export const MAC_TOOLS = Object.freeze([
     what: { type: 'string', description: 'play only: what he named to play, as he said it. Leave it out for a plain play.' }, what_is: { type: 'string', description: 'With what: artist, album, song, playlist or unsure.' } }, ['what', 'what_is']),
   fn('open_in_browser', `Open a web page, or search the web, in a browser ${him} names or in his own, when he asks. Naming the browser to open it and look something up in it is one call of this, never open_app as well. You do not read the page back.`, { action: { type: 'string', description: 'open (a web address) or search.' }, target: { type: 'string', description: 'open: the web address. search: only the words for what he wants found; never the search engine\'s name and never his word for searching.' },
     browser: { type: 'string', description: 'The browser he named, only when he named one.' }, engine: { type: 'string', description: 'search: the search engine he named, only when he named one.' } }, ['browser', 'engine']),
-  fn('add_event', `${him} asks you to add an event to his calendar. LocAI drafts it from his words and he reviews it before anything is written.`),
-  fn('add_reminder', `${him} asks you to add a reminder. LocAI drafts it from his words and he reviews it before anything is written.`),
+  /* v6.8.8.9 s6 (E1, E2): the title, day and time as fields; LocAI checks each against his words and the calendar's rules, and
+     drafts from his words what she leaves out. */
+  fn('add_event', `${him} asks you to add an event to his calendar. Give its title, day and time as he said them; LocAI checks them, drafts the event and he reviews it before anything is written.`, ADD_FIELDS, ['title', 'day', 'time']),
+  fn('add_reminder', `${him} asks you to add a reminder. Give what it should say, and its day and time when he says them; LocAI checks them, drafts it and he reviews it before anything is written.`, ADD_FIELDS, ['title', 'day', 'time']),
 ]);
 /* v6.8.8.8 s9 (Gates H1, H2): her hands in his apps, as tools for the deep brain's full list (on the short list they are
    on_this_mac's read_window and type_text). read_window's text is his screen, marked 'desk' (s9A D3): a paid brain is
@@ -93,7 +107,7 @@ export function errandAnswerTool(question: string | null | undefined) {
   const q = String(question ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
   return q ? fn('answer_errand', `Call this only when ${him}'s message answers this question LocAI asked him about an errand: "${q}". Not for anything else.`) : null;
 }
-type TurnTool = ReturnType<typeof fn>;
+export type TurnTool = ReturnType<typeof fn>;
 /* v6.8.8.8 s2 (P2): her Mac commands and timers as one tool, for a short list. Ty's measure of 12-09: the private cloud
    with the five and calculate read 12 of 12 with no unwanted look-up; with the full list as it was then (eleven tools, six of them Mac
    commands and timers) 10 of 12, with two. One tool with a `kind` keeps her Mac on the free path at one tool's cost. It
@@ -130,18 +144,35 @@ press: press a button or a menu item by its name (control; a menu item as its pa
   browser: { type: 'string', description: 'browser: the browser he named, only when he named one.' },
   engine: { type: 'string', description: 'browser search: the search engine he named, only when he named one.' },
   label: { type: 'string', description: 'set_timer or cancel_timer: what it is for, only when he said.' },
-}, ['name', 'app', 'text', 'control', 'action', 'what', 'what_is', 'amount', 'unit', 'target', 'browser', 'engine', 'label']);
+  // v6.8.8.9 s6 (E1)
+  title: { type: 'string', description: 'add_event or add_reminder: what it is called, in his words.' },
+  day: { type: 'string', description: 'add_event or add_reminder: the day he said.' },
+  time: { type: 'string', description: 'add_event or add_reminder: the clock time he said, hour:minute with AM or PM; left out when he gives no hour.' },
+}, ['name', 'app', 'text', 'control', 'action', 'what', 'what_is', 'amount', 'unit', 'target', 'browser', 'engine', 'label', 'title', 'day', 'time']);
 /** v6.8.8.8 s9 (H1.3): on_this_mac for a brain that may not see his screen: read_window is not one of its kinds. */
 export const ON_THIS_MAC_NO_SCREEN = fn('on_this_mac', ON_THIS_MAC_TOOL.function.description.replace(/\nread_window: [^\n]*/, '').replace(', read_window, type_text or press', ', type_text or press'),
   { ...(ON_THIS_MAC_TOOL.function.parameters.properties as Record<string, { type: 'string' | 'number'; description: string }>),
     kind: { type: 'string', description: 'Which one: open_app, media, set_timer, cancel_timer, time_left, browser, add_event, add_reminder, type_text or press.' },
     app: { type: 'string', description: 'media: music, tv or spotify. type_text or press: the app he named, only when he named one.' } },
-  ['name', 'app', 'text', 'control', 'action', 'what', 'what_is', 'amount', 'unit', 'target', 'browser', 'engine', 'label']);
+  ['name', 'app', 'text', 'control', 'action', 'what', 'what_is', 'amount', 'unit', 'target', 'browser', 'engine', 'label', 'title', 'day', 'time']);
 /* v6.8.8.8 s1 (D3): arithmetic is LocAI's. The deep brain hands LocAI the expression; turn/calculate.ts works it out exactly
    (no eval) and the result is handed back for her to say ("17 times 23, plus 9" was 399). Offered to every deep brain that
    takes tools, beside the five. */
 export const CALCULATE_TOOL = fn('calculate', `Work out arithmetic exactly. Write the sum with numbers, + - * /, parentheses, % (a number of hundredths: 15% of 80 is 15% * 80) and ^ for powers. LocAI gives you the result to tell ${him}.`,
   { expression: { type: 'string', description: 'The arithmetic only, for example (17 * 23) + 9.' } });
+/* v6.8.8.9 s3 (D3.1): one tool for documents, offered only on a turn with a document in play (documents/inPlay.ts): she reads
+   numbered parts and returns changes to parts; LocAI applies them to a new copy (scripts/locai-doc-service.mjs). She never
+   writes out a whole file and never names a path. */
+export const DOCUMENT_TOOL = Object.freeze({ type: 'function' as const, function: Object.freeze({ name: 'document',
+  description: `Read or change the file ${him} has open with you (LocAI shows it as numbered parts), or make a new one he asks for. kind read: LocAI gives you more parts, from the number you give. kind edit: give only the parts that change, each by its number: its new text, or op insert (a new part after it) or op remove; a sheet cell by its number or by sheet and cell, with a value or a formula. LocAI writes a new copy beside the original and tells you its name. kind create: a new file of the format he wants from a list of parts. kind export: a PDF of the open Word or Markdown file. Never write out the whole file.`,
+  parameters: Object.freeze({ type: 'object' as const, required: Object.freeze(['kind']), properties: Object.freeze({
+    kind: { type: 'string', enum: ['read', 'edit', 'create', 'export'], description: 'What to do.' },
+    from: { type: 'number', description: 'read: the first part number to read.' },
+    changes: { type: 'array', description: 'edit: the changes, one per part.', items: { type: 'object', properties: { part: { type: 'number' }, text: { type: 'string' }, op: { type: 'string', enum: ['text', 'insert', 'remove'] }, sheet: { type: 'string' }, cell: { type: 'string' }, value: { type: 'string' }, formula: { type: 'string' } } } },
+    format: { type: 'string', enum: ['word', 'deck', 'sheet', 'markdown'], description: 'create: the kind of file.' },
+    name: { type: 'string', description: 'create: the file name, without its extension.' },
+    parts: { type: 'array', description: 'create: its parts in order (kind heading, paragraph or bullet; a deck part has slide and kind title or paragraph; a sheet part has sheet, cell and value or formula).', items: { type: 'object', properties: { kind: { type: 'string' }, text: { type: 'string' }, level: { type: 'number' }, slide: { type: 'number' }, sheet: { type: 'string' }, cell: { type: 'string' }, value: { type: 'string' }, formula: { type: 'string' } } } },
+  }) }) }) }) as unknown as TurnTool;   // its parameters hold arrays, which the other tools' helper does not write
 /** v6.8.8.8 s1 (D3): the one line the tools' rule gains for it. */
 export const CALCULATE_RULE = 'For arithmetic, calculate; do not work it out yourself.';
 /* v6.8.8.8 s2 (P1): the tools a deep brain is handed are a per-brain setting (router/intents.ts LIVE_DEEP_TOOL_LIST), one
@@ -169,11 +200,41 @@ export const TOOL_ACT: Readonly<Record<string, TurnAct>> = Object.freeze({ look_
   open_app: 'command', control_media: 'command', run_shortcut: 'command', set_timer: 'command', cancel_timer: 'command', time_left: 'command', /** P2 */ on_this_mac: 'command',
   /** v6.8.8.8 s3 (C3, C5) */ open_in_browser: 'command', add_event: 'command', add_reminder: 'command',
   /** v6.8.8.8 s9 (H1, H2): reading a window is answered from his screen; typing is a command */ read_window: 'answer', private_cloud_reads_window: 'answer', type_in_app: 'command', /** s10 (H1) */ press_in_app: 'command',
-  /** v6.8.8.8 s1 (D3): working out a sum is answering him */ calculate: 'answer' });
+  /** v6.8.8.8 s1 (D3): working out a sum is answering him */ calculate: 'answer', /** v6.8.8.9 s9 (S9): the Governor's model advice, behind his switch */ model_advice: 'answer', /** v6.8.8.9 s3 (D3.1): a file changed or made */ document: 'command' });
 
 /** v6.8.8.7 s2 (Gate T2): the rule beside the tools when the deep brain answers a turn with them (its persona and the
  *  turn's note already say who she is). */
 export const TURN_TOOLS_RULE = `Use one of your tools only when it is needed; otherwise answer ${him} directly. Answer what you already know yourself; look up only what may have changed or what you cannot know. Never look something up that he only wants to talk about. Never start an errand for a question. Call remember only when he asks you to keep or remember something for later, about anyone or anything, once for each thing; never for a request about what you are doing now, and never on your own. LocAI says whether it was kept, so never call it again for something he asked earlier. When he asks you to hold on or wait, call wait and answer nothing in words. When he asks you to open an app, play or pause music or play something he names, set or cancel a timer, open a page or search in his browser, add an event or a reminder, or do what one of his shortcuts does, use that tool; when he asks for two of these at once, call both, in his order. When he asks again for something done earlier in this conversation, it is a new request: call its tool again, because what was done before does not do it now. Opening a browser to search or visit a page in it is one: open_in_browser. A question about apps, music, timers, browsers, his calendar or reminders is answered, not acted on. When he asks what is on his screen, in a window or in an app, read it with your tool and answer from what LocAI gives you; when he asks you to type or write something in an app, use your tool for typing. ${CALCULATE_RULE}`;
+/* ── v6.8.8.9 s2 (B1, B2): a seat's own wording of three tools, of the tools' rule and of one persona line ──────────────
+   Cause (Ty's replay of 12-14 under Qwen): her calls parsed and ran; when she called was the gap. `wait` was called on short
+   questions and `remember` on a question about what she remembers; a look-up was offered, not made. Her persona was written
+   when she had no tools (it says only LocAI acts, and to offer a capability "or ask for it"). Three wordings, measured
+   (replay-qwen's `turns-30`) before one goes live for the local seat (router/intents.ts LIVE_TOOL_WORDING):
+     W0  today's: every description and the rule as they are; the private cloud and the paid brain stay on it.
+     W1  wait and remember say what they are not for (a question is answered in words; asking what she remembers is a
+         question); look_up says the look-up is made, not offered; the rule gains the same in one line.
+     W2  W1, and the persona line for a seat with tools: she acts by calling her tools, LocAI runs them and tells her what
+         happened, and a tool that could not do something says so for that moment only.
+   The persona line rides with the rule in the turn's own message (the private cloud's and Qwen's system message are the same
+   under every wording, so a wording never costs the warm read). No sentence of the replay or the command samples is here. */
+export type ToolWording = 'W0' | 'W1' | 'W2';
+export const TOOL_WORDINGS: readonly ToolWording[] = Object.freeze(['W0', 'W1', 'W2']);
+const W1_DESCRIPTIONS: Readonly<Record<string, string>> = Object.freeze({
+  wait: `${him} asks you to hold on, wait or give him a moment before he goes on. Call this instead of answering in words. Never for a question, however short, nor for a correction or a change to what he asked: those are answered in words.`,
+  remember: `Keep something for later only when ${him} asks you to keep or remember it, about anyone or anything. Never for a question: asking what you remember or know is a question, answered in words from what you know. Not for a request about what you are doing now, and never on your own. Call this instead of only saying you will remember.`,
+  look_up: `${LOOK_UP_RULE} When an answer needs a look-up, call look_up now instead of offering to look it up.`,
+});
+/** W1's line added to the tools' rule. */
+export const W1_RULE_LINE = 'A question is answered in words: never with wait, and never with remember, even when it asks what you remember. When an answer needs a look-up, make it now; do not offer it.';
+/** W2's persona line, for a seat with tools. */
+export const TOOLS_PERSONA_LINE = `You act by calling your tools: LocAI runs what you call and tells you what happened, and you tell ${him}. When LocAI says a tool could not do something, that was true for that moment only: when he asks again, call it again.`;
+/** The tools with a wording's descriptions (W0: the very same objects). Pure. */
+export function wordedTools<T extends TurnTool>(tools: readonly T[], wording: ToolWording): T[] {
+  if (wording === 'W0') return [...tools];
+  return tools.map(t => { const d = W1_DESCRIPTIONS[t.function.name]; return d ? { ...t, function: { ...t.function, description: d } } as T : t; });
+}
+/** The tools' rule in a wording (W0: TURN_TOOLS_RULE exactly). Pure. */
+export const toolRuleFor = (wording: ToolWording): string => (wording === 'W0' ? TURN_TOOLS_RULE : wording === 'W1' ? `${TURN_TOOLS_RULE} ${W1_RULE_LINE}` : `${TURN_TOOLS_RULE} ${W1_RULE_LINE} ${TOOLS_PERSONA_LINE}`);
 /** The one paragraph beside the tools. */
 export const TURN_TOOLS_INSTRUCTION = `You are ${PERSONA_RECORD.spokenName}, ${him}'s assistant in LocAI. Answer ${him} directly unless a tool is needed. Answer what you already know yourself; look up only what may have changed or what you cannot know. Never look something up that he only wants to talk about. Never start an errand for a question.`;
 

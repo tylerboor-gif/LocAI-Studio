@@ -70,7 +70,7 @@ export function taiTranscriptRecord(s:TaiSessionV1,at=Date.now(),evidence?:TaiSe
   return structuredClone({version:1,retainedAt:at,rawAudioPersisted:false,restrictionsKept:true,session:{version:s.version,sessionId:s.sessionId,mode:s.mode,voice:s.voice,state:s.state,epoch:s.epoch,
     startedAt:s.startedAt,endedAt:s.endedAt,...(s.replay?{replay:true as const}:{}),inputFormat:s.inputFormat,outputFormat:s.outputFormat,turns,activeResponseId:s.activeResponseId,
     captureActive:s.captureActive,playbackResponseId:s.playbackResponseId,model:s.model,behaviorHash:s.behaviorHash,...(s.interruptionPolicy?{interruptionPolicy:s.interruptionPolicy}:{}),privacy:{...s.privacy,rawAudioPersisted:false},spend:conversationSpendBlock(s.sessionId,s.spend),
-    error:s.error,billing:s.billing,providerUsage:s.providerUsage,economicRequestId:s.economicRequestId},...(evidence?{evidence:projectEvidence(evidence)}:{})});
+    error:s.error,...(s.voiceLost?{voiceLost:s.voiceLost}:{}),...(s.voiceSilences?.length?{voiceSilences:s.voiceSilences}:{}),...(s.localStart?{localStart:s.localStart}:{}),billing:s.billing,providerUsage:s.providerUsage,economicRequestId:s.economicRequestId},...(evidence?{evidence:projectEvidence(evidence)}:{})});
 }
 export async function taiHistoryIndex():Promise<TaiHistoryIndex>{return decode(await idbGetStrict(INDEX));}
 export async function saveTaiTranscript(s:TaiSessionV1,at=Date.now(),evidence?:TaiSessionEvidenceV1) {
@@ -124,7 +124,12 @@ export async function deleteTaiTranscripts(ids:string[],currentSessionId?:string
     media=pruneMedia(values[LOOK_MEDIA_INDEX],index,Date.now(),writes);   // deleting a conversation removes its images
     writes[INDEX]=JSON.stringify(index);return writes;
   });changed();if(media)notifyLookMediaChanged();
+  // v6.8.8.9 s8 (T7): whoever keeps something of a conversation elsewhere is told it was deleted (the host: its teaching examples).
+  for(const f of [...deletedListeners]){try{f(ids);}catch{/* a listener never breaks a deletion */}}
 }
+const deletedListeners=new Set<(ids:readonly string[])=>void>();
+/** T7: told the ids of conversations deleted here. Returns the unsubscribe. */
+export const onTaiTranscriptsDeleted=(f:(ids:readonly string[])=>void)=>{deletedListeners.add(f);return()=>{deletedListeners.delete(f);};};
 /** Display a historical active snapshot as interrupted, never as an active transport or completed unheard reply. */
 export function reviewTaiTranscript(record:TaiTranscriptRecord):TaiSessionV1 {
   const s=structuredClone(record.session);s.captureActive=false;s.playbackResponseId=null;s.activeResponseId=null;

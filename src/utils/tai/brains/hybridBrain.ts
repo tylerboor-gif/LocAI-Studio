@@ -22,6 +22,7 @@
 //
 // v6.8.8 U2 — a turn that continues the one before it (responder.ts `continues`) is judged, routed and answered as the
 // joined sentence.
+import { hybridLabel } from './deepBrainNames';   // v6.8.8.9 s5 (0.3)
 import { errandHooks, type ErrandHooks } from '../errands/errand';
 import { errandMissed, takeErrandArmed } from '../errands/armed';
 import { takeDeepPick, askedBrainOf, armCloudPro, askWhatLine, type DeepPick } from './deepChoice';
@@ -36,6 +37,7 @@ import { sayHold, type appleHoldWriter } from '../floor/holdLine';
 import { asTurnJob, busyLine, JobBusy } from '../jobs/inTurn';
 import { deskSense, deskPreScreen, deskFactLine, type DeskSense } from '../senses/deskSense';
 import type { Brain } from '../contracts';
+import { seatPhraser, type DonePhraser } from '../mac/herWords';   // v6.8.8.9 s7 (Gate N)
 import type { FreshLookupOutcome, TaiResponder, TaiResponderContext } from '../responder';
 import { noteRecall } from '../memory/usage';
 import { keepThisTurn, takeJustKept } from '../memory/keepTold';
@@ -52,7 +54,7 @@ import { openWaiting, waitingLine, waitingLabel } from '../delivery/waiting';
 import { saveThis, type SaveThis } from '../save/saveThis';
 import { localBrainChoice, conversationRoutingActive, type LocalBrainPolicy } from '../localBrain';
 import { deterministicIntent, readCommandsFirst, prewarmCommandRead, registerEarlyCommandGate } from '../router/router';
-import { commandReadNow } from '../router/commandRead';
+import { commandReadNow, lastDidOf, answersHerQuestion } from '../router/commandRead';
 import { followsQwen, staysWithThread, completeRequest, clarifyingReply, endsAsking, createReplyGate, nonAnswer, sameLine, earlierLinesFor, DECISION_HOLD_MS, LATE_DECISION_CAP_MS, type NonAnswer, type RoutingArrangement } from '../router/conversation';
 import type { HybridSenses, SenseTurn } from '../senses/senseContext';
 import { lookFor, lookRequest, lookClarifying } from '../senses/look';
@@ -200,6 +202,13 @@ export function herExchanges(history: readonly TaiTurnV1[], currentTurnId?: stri
   }
   return out;
 }
+/** v6.8.8.9 s7 (N6): who says what LocAI did when the on-device read ran his command and no deep brain was asked: a local
+ *  model in the seat; with any other seat, Apple's on-device model, as the light seat does (free, on this Mac). The private
+ *  cloud and the paid brain are never called only to phrase a result. */
+function phraserFor(qwen: TaiResponder, apple: TaiResponder, text: string, context: TaiResponderContext): DonePhraser {
+  const local = (qwen as { localPhraser?: (t: string, c: TaiResponderContext) => DonePhraser | null }).localPhraser?.(text, context) ?? null;
+  return local ?? seatPhraser(apple, text, context, { light: true });
+}
 export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain; route?: TurnRouter; assists?: boolean; senses?: HybridSenses;
   /** v6.8.7 decision 4: TAI's local brain preference and Apple's window basis, read each turn. Absent: the typed route decides. */
   localBrain?: () => LocalBrainPolicy;
@@ -218,7 +227,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
    *  mac/commands.ts runReadCommands: what LocAI said, and what it tried and could not do for lack of a match. */
   macCommand?: (cmds: readonly import('../mac/macCommand').MacCommand[], context: TaiResponderContext) => Promise<{ said: string; tried: string | null }>;
   /** v6.8.8.7 s5 (F7): the on-device command read asked first under deep brain first (default router/router.ts readCommandsFirst). */
-  commandFirst?: (text: string, signal?: AbortSignal) => ReturnType<typeof readCommandsFirst>;
+  commandFirst?: (text: string, signal?: AbortSignal, /** s8 (0.4) */ o?: { lastDid?: string | null }) => ReturnType<typeof readCommandsFirst>;
   /** v6.8.8.8 s8 (X6): prewarm the command read's yes or no at the conversation's start, while the read is on (default
    *  router/router.ts prewarmCommandRead, afresh). */
   prewarmCommandRead?: () => void;
@@ -242,6 +251,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   holdLine?: typeof appleHoldWriter | null;
   /** v6.8.8.2 Gate F (F4): this brain's name as the Deep brain setting reads now (brains/deepBrainNames.ts hybridLabel). */
   label?: () => string }): HybridBrain {
+  /* v6.8.8.9 s7 (N6): the read's commands are said in her words (mac/commands.ts runReadCommands, mac/herWords.ts). */
+  const withPhraser = (text: string, context: TaiResponderContext): TaiResponderContext => ({ ...context, phraseDone: { phrase: phraserFor(opts.qwen, opts.apple, text, context), asked: text } });
   const { qwen, apple } = opts;
   let appleReady = false;
   let summaryCache: { ids: string[]; summary: string; ms: number } | null = null, summarizing: Promise<void> | null = null;
@@ -353,7 +364,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   let unregisterEarly: () => void = () => undefined, unregisterEarlyCommand: () => void = () => undefined;
   const brain: HybridBrain = {
     manifest: BRAIN_MANIFESTS['qwen-apple-hybrid'],
-    source: 'qwen-apple', get label() { return opts.label?.() ?? 'Qwen + Apple Intelligence'; }, streaming: true,   // v6.8.8.2 Gate F (F4): the host names the deep brain
+    source: 'qwen-apple', get label() { return opts.label?.() ?? hybridLabel('qwen'); }, streaming: true,   // v6.8.8.2 Gate F (F4): the host names the deep brain
     get model() { return qwen.model; },
     get appleReady() { return appleReady; },
     async availability() { return qwen.availability ? qwen.availability() : { available: true }; },
@@ -568,15 +579,18 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
            v6.8.8.8 s7B (Gate L): the read is live (router/commandRead.ts, form simple) for the kinds Ty ruled, while his switch
            on TIA › Check-up › Skills is on (the default). Off, readCommandsFirst returns null at once and the deep
            brain's tools run his commands. A turn the read ran a command on asks no deep brain (no private-cloud call). */
-        const first = context.turnSettled !== false ? await timedWait(id, 'command-first', (opts.commandFirst ?? readCommandsFirst)(text, context.signal)).catch(e => { if (context.signal?.aborted) throw e; return null; }) : null;
+        // v6.8.8.9 s9 (0.4): a turn that answers her question is not read for a command; it goes to the deep brain that asked.
+        const answering = answersHerQuestion(context.history, context.currentTurnId);
+        if (answering) context.onRoute?.({ commandFirstSkipped: 'answers-her-question' } as import('../sessionProtocol').TaiTurnRoute);
+        const first = context.turnSettled !== false && !answering ? await timedWait(id, 'command-first', (opts.commandFirst ?? readCommandsFirst)(text, context.signal, { lastDid: lastDidOf(context.history, context.currentTurnId) })).catch(e => { if (context.signal?.aborted) throw e; return null; }) : null;
         // v6.8.8.8 s6 (G6): the record says the read ran, what it named, whether it was held back, and whether a deep brain was asked.
         // One record, written once it is known whether a deep brain is asked.
-        const firstRoute = (deepAsked: boolean) => first && context.onRoute?.({ commandFirst: { way: first.way, ms: first.ms, firstMs: first.firstMs, first: first.first, command: first.commands[0]?.kind ?? 'none', named: first.named, ...(first.heldBack ? { heldBack: true } : {}), ...(first.why ? { why: first.why } : {}), ...(first.order ? { order: first.order } : {}), ...(typeof first.firstPrewarmed === 'boolean' ? { firstPrewarmed: first.firstPrewarmed } : {}), ...(first.firstEarly ? { firstEarly: true, earlyInHand: !!first.earlyInHand, earlyWaitMs: first.earlyWaitMs ?? 0 } : {}), ...(first.earlyMiss ? { earlyMiss: first.earlyMiss, ...(first.earlyMissCode ? { earlyMissCode: first.earlyMissCode } : {}) } : {}), deepAsked } } as import('../sessionProtocol').TaiTurnRoute);
+        const firstRoute = (deepAsked: boolean) => first && context.onRoute?.({ commandFirst: { way: first.way, ms: first.ms, firstMs: first.firstMs, first: first.first, command: first.commands[0]?.kind ?? 'none', named: first.named, ...(first.heldBack ? { heldBack: true } : {}), ...(first.why ? { why: first.why } : {}), ...(first.order ? { order: first.order } : {}), ...(typeof first.firstPrewarmed === 'boolean' ? { firstPrewarmed: first.firstPrewarmed } : {}), ...(first.firstEarly ? { firstEarly: true, earlyInHand: !!first.earlyInHand, earlyWaitMs: first.earlyWaitMs ?? 0 } : {}), ...(first.earlyMiss ? { earlyMiss: first.earlyMiss, ...(first.earlyMissCode ? { earlyMissCode: first.earlyMissCode } : {}) } : {}), ...(first.readBound ? { readBound: true } : {}), deepAsked } } as import('../sessionProtocol').TaiTurnRoute);
         // v6.8.8.8 s4 (R4): what the read named and LocAI could not do (no match), told to the deep brain the turn goes on to.
         let tried = first?.commands.length ? null : first?.tried ?? null, before = '';
         if (first?.commands.length) {
           noteTurnPath(id, 'slow'); markTurn(id, 'routeDecided');
-          const ran = await timedWait(id, 'mac-command', (opts.macCommand ?? runReadCommands)(first.commands, context));
+          const ran = await timedWait(id, 'mac-command', (opts.macCommand ?? runReadCommands)(first.commands, withPhraser(text, context)));
           if (!ran.tried) {
             firstRoute(false);
             context.onRoute?.({ decisionId, tier: 'apple-model', turnArrangement: 'deep-first', reason: 'Deep brain first, with the command read on: the turn was read on this Mac first and named a Mac command, so LocAI ran it; no deep brain was asked.' } as import('../sessionProtocol').TaiTurnRoute);
@@ -588,7 +602,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         noteTurnPath(id, 'slow'); markTurn(id, 'routeDecided');
         firstRoute(true);
         context.onRoute?.({ decisionId, answeredBy: 'qwen', tier: 'rules', turnArrangement: 'deep-first', reason: tried ? 'Deep brain first, with the command read on: the read named a Mac command LocAI could not do (no match), so the deep brain answers, told what was tried.' : "Deep brain first: no rule of LocAI's owns this turn, so the deep brain answers it, with its tools; no on-device decision was asked." } as import('../sessionProtocol').TaiTurnRoute);
-        const out = await qwen.respond(text, await assisted({ ...context, cloudAuto: undefined, deepFirst: true, ...(errandQ ? { errandQuestion: errandQ } : {}), ...(tried ? { tried } : {}) }));
+        const actExpected = first && (first.first === 'in_app' || first.then === 'in_app') ? { actExpected: 'in_app' as const, ...(first.inApp ? { actApp: first.inApp } : {}) } : {};   // s9 (0.3): with the app he named   // v6.8.8.9 s8 (0.1): the read named an act in an app
+        const out = await qwen.respond(text, await assisted({ ...context, cloudAuto: undefined, deepFirst: true, ...(errandQ ? { errandQuestion: errandQ } : {}), ...(tried ? { tried } : {}), ...actExpected }));
         brain.onEvent?.({ type: 'answered', decisionId, by: 'qwen' });
         return settle('qwen', before && out ? `${before} ${out}` : before || out);
       }
@@ -824,7 +839,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         (speculative as SpeculativeApple | null)?.drop(); (head as SpeculativeQwen | null)?.drop();
         noteTurnPath(id, 'slow'); markTurn(id, 'routeDecided');
         brain.onEvent?.({ type: 'routed', decision });
-        const ran = await timedWait(id, 'mac-command', (opts.macCommand ?? runReadCommands)([decision.command, ...(decision.commandThen ? [decision.commandThen] : [])], context));
+        const ran = await timedWait(id, 'mac-command', (opts.macCommand ?? runReadCommands)([decision.command, ...(decision.commandThen ? [decision.commandThen] : [])], withPhraser(text, context)));
         if (!ran.tried) {
           brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'none' });
           return settle('none', ran.said);

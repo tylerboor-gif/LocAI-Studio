@@ -68,7 +68,9 @@ proves({ ...C, id: 'v6882.a.private_cloud_today_line', sourceRef: 'brains/pccAcc
 /* ── the shortcut lane's usage note ── */
 interface Note { url: string; method: string | undefined; body: unknown }
 const notes: Note[] = [];
-const recording = (async (url: string, init?: RequestInit) => { notes.push({ url: String(url), method: init?.method, body: JSON.parse(String(init?.body ?? 'null')) }); return new Response('{}', { status: 200 }); }) as unknown as typeof fetch;
+// v6.8.8.9 s9 (S10): the capability list also reads fm serve's state (GET /launcher/tai/pcc/status, a read: nothing reaches
+// Apple); the notes counted here are the usage posts, each a private-cloud call.
+const recording = (async (url: string, init?: RequestInit) => { if (init?.method === 'POST') notes.push({ url: String(url), method: init?.method, body: JSON.parse(String(init?.body ?? 'null')) }); return new Response('{}', { status: 200 }); }) as unknown as typeof fetch;
 
 proves({ ...C, id: 'v6882.a.shortcut_note_posts_via_shortcut_and_ok', sourceRef: 'brains/pccServe.ts notePccShortcutCall → /launcher/tai/pcc/usage' }, () => {
   notes.length = 0; setPccServeTransportForTests(recording);

@@ -121,44 +121,25 @@ try {
     assert.equal(applePromotionOf().stage, 'advisory');
   });
 
-  await provesAsync({ claim: ['v685.apple_governor', 'v685.governor_preferences'], id: 'v685.m8.conductor_shadow_and_first_pass', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'qwenConductor governor branch → firstPassCandidate → previewAudition/runAudition (Qwen mocked wire, Apple fixture) → role first-pass | escalation | shadow' }, async () => {
+  await provesAsync({ claim: ['v685.apple_governor', 'v685.governor_preferences'], id: 'v685.m8.conductor_no_longer_advises_decision_lab_keeps_shadow_and_first_pass', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'qwenConductor (v6.8.8.9 s7 Q2: the model-advice word match is removed) → seat answers; previewAudition/runAudition/firstPassCandidate (Decision Lab) keep the Governor' }, async () => {
+    // Rule 19 (v6.8.8.9 s7 Q2): the conductor's "which ... model" Governor branch is gone, so its shadow / first-pass / escalation proofs through the conversation are retired.
+    // What is proved now: a turn that used to start it makes no card, no audition run and no Governor call; the Governor itself (Decision Lab's path) still runs, with Apple's shadow and first pass.
     resetLabProjectionForTests(); await loadLab(true);
-    const ask = async (text: string) => {
-      const c = createQwenConductor({ getEvidenceContext: () => governorContext }); await c.prepare!(new AbortController().signal);
-      const reply = c.respond(text, { turnIndex: 1, currentTurnId: 't' });
-      for (let i = 0; i < 100; i++) { const p = getPendingApprovals().find(x => x.name === 'tai_governor_advice'); if (p) { settleApproval(p.id, { approved: true, args: p.args }); } await new Promise(r => setTimeout(r, 10)); if (!getPendingApprovals().some(x => x.name === 'tai_governor_advice') && (await Promise.race([reply.then(() => true), new Promise(r => setTimeout(() => r(false), 5))]))) break; }
-      const out = await reply; await c.close!(); return out;
-    };
     const runs = () => getLabState().runs;
-    // Advisory (default): exactly as before — Qwen only, no Apple run.
-    const n0 = runs().length, q0 = qwenCalls;
-    assert.match(await ask('Which model should I use for a quick code build?'), /Qwen: use the offered worker/);
-    assert.equal(qwenCalls, q0 + 1); assert.equal(runs().length, n0 + 1); assert.ok(!runs().slice(n0).some(r => r.candidate.id === APPLE.id), 'no Apple run while advisory');
-    // Shadow: Apple decides the same case beside Qwen; recorded, acting on nothing.
+    const c = createQwenConductor({ getEvidenceContext: () => governorContext }); await c.prepare!(new AbortController().signal);
+    const n0 = runs().length, q0 = qwenCalls; let cards = 0;
+    const watch = setInterval(() => { for (const p of getPendingApprovals()) { if (/governor/i.test(p.name)) cards++; settleApproval(p.id, { approved: true, args: p.args }); } }, 5);
+    let out: string; try { out = await c.respond('Which model should I use for a quick code build?', { turnIndex: 1, currentTurnId: 't' }); } finally { clearInterval(watch); await c.close!(); }
+    assert.equal(out, 'TAI: these are the eligible options.', 'answered by the seat as any question is');
+    assert.equal(cards, 0, 'no Governor evidence card'); assert.equal(runs().length, n0, 'no audition run'); assert.equal(qwenCalls, q0 + 1, 'the seat was asked once, as for any question');
+    // Decision Lab keeps the Governor: Qwen's advisory run, and Apple's shadow of the same case, recorded and acting on nothing.
+    const labCase = seedCases()[0];
+    const advice = await runAudition(previewAudition([labCase], governorContext, QWEN.id), {});
+    assert.equal(advice.results[0].status, 'completed'); assert.match(advice.results[0].explanation ?? '', /Qwen: use the offered worker/);
     await setApplePromotion('shadow', { ownerAccepted: true });
-    const answer = await ask('Which model should I use for a quick code build?');
-    assert.match(answer, /Qwen: use the offered worker/, 'the answer is still Qwen\'s');
-    for (let i = 0; i < 100 && !runs().some(r => r.role === 'shadow' && r.status !== 'running'); i++) await new Promise(r => setTimeout(r, 20));
-    const shadow = runs().find(r => r.role === 'shadow')!;
-    assert.equal(shadow.candidate.id, APPLE.id); assert.ok(shadow.shadowOf); assert.equal(shadow.results[0].status, 'completed');
-    // Default first pass + Apple chosen: Apple answers first; when it abstains, "ask" (the default) holds for the owner.
-    await setApplePromotion('default-first-pass', { ownerAccepted: true });
-    await updateLab(s => { s.preferences.policy = { ...s.preferences.policy, firstPass: 'apple-on-device' }; });
-    const q1 = qwenCalls;
-    const first = await ask('Which model should I use for a quick code build?');
-    const fp = runs().filter(r => r.role === 'first-pass').at(-1)!;
-    assert.equal(fp.candidate.id, APPLE.id);
-    if (fp.results[0].answers.some(a => a.refused)) { assert.match(first, /Apple Intelligence \(first pass\) was not sure/); assert.equal(qwenCalls, q1, 'no silent switch to Qwen'); }
-    else assert.equal(qwenCalls, q1, 'Apple answered; Qwen was not asked');
-    // "Escalate to Qwen": after Apple abstains, Qwen decides (after its own approval), recorded as an escalation.
-    await updateLab(s => { s.preferences.policy = { ...s.preferences.policy, whenUnsure: 'escalate-qwen' }; });
-    const esc = await ask('Which model should I use for a GUARDRAIL build?');   // the fixture's guardrail marker makes Apple decline
-    assert.match(esc, /Qwen: use the offered worker/);
-    const er = runs().find(r => r.role === 'escalation')!; assert.equal(er.candidate.id, QWEN.id); assert.ok(er.shadowOf);
-    // Rules only: no model judges.
-    await updateLab(s => { s.preferences.policy = { ...s.preferences.policy, firstPass: 'rules-only' }; });
-    const before = runs().length; await ask('Which model should I use for a quick code build?');
-    assert.equal(runs().length, before, 'rules only: no audition run');
+    const shadow = await runAudition({ ...previewAudition([labCase], governorContext, APPLE.id), role: 'shadow', shadowOf: advice.id }, {});
+    assert.equal(shadow.role, 'shadow'); assert.equal(shadow.candidate.id, APPLE.id); assert.equal(shadow.shadowOf, advice.id); assert.equal(shadow.results[0].status, 'completed');
+    await setApplePromotion('advisory', { ownerAccepted: true });
   });
 
   await provesAsync({ claim: ['v685.native_capabilities_lab'], id: 'v685.m8.micro_benches_and_compose_test', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'microbench.MICRO_BENCHES / composeVisionQuestion → nativeInvoke (fixture twins) → putBenchRun (micro-bench) in the telemetry store' }, async () => {

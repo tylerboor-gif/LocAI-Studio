@@ -22,9 +22,13 @@ on:
 permissions:
   contents: read
   actions: read   # v6.8.8.3 G5: read this workflow's own run history (the branch's last green run), nothing else
+# v6.8.8.9 session 4 (Gate 0.1): a running run finishes; GitHub keeps only the newest push waiting behind it (a push that
+# was waiting is cancelled before it starts, so it has no verdict: ci-last-failed.mjs reads neither it as a base nor its
+# failures, and the next run's lane plans from the last finished run that covered the branch, which covers the skipped
+# push's commits too). Session 3 made 13 pushes and each cancelled the run before it.
 concurrency:
   group: locai-sandbox-${{ github.ref }}${{ github.event_name == 'workflow_dispatch' && inputs.focus != '' && '-focus' || '' }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   sandbox-ci:
     # Pushes to this repository's own branches only; never a pull request from a fork.
@@ -151,6 +155,7 @@ jobs:
           node-version: '24'
       - name: Install locked dependencies (no provider/native postinstall)
         run: npm ci --ignore-scripts --no-audit --no-fund
+      # v6.8.8.9 s3 (Gate D1): the document worker's tests need python-docx, python-pptx and openpyxl, installed beside Pillow.
       # v6.8.7.1.2: the Qwen-fixture tests (v684-qwen-runtime, tai-qwen-vision, tai-model-config-wire) spawn `python3`
       # from PATH and need Pillow: a fresh venv, Pillow pinned, its bin first on PATH. Nothing outside the runner's temp
       # folder is changed.
@@ -166,7 +171,7 @@ jobs:
             command -v "$py" >/dev/null 2>&1 || continue
             rm -rf "$VENV"
             "$py" -m venv "$VENV" 2>/dev/null || continue
-            if "$VENV/bin/python" -m pip install --quiet --only-binary=:all: 'Pillow==11.3.0'; then
+            if "$VENV/bin/python" -m pip install --quiet --only-binary=:all: 'Pillow==11.3.0' 'python-docx==1.2.0' 'python-pptx==1.0.2' 'openpyxl==3.1.5'; then
               "$VENV/bin/python" -c 'import sys, PIL; print("Using", sys.executable, sys.version.split()[0], "Pillow", PIL.__version__)'
               echo "$VENV/bin" >> "$GITHUB_PATH"
               exit 0
@@ -205,7 +210,10 @@ jobs:
           node scripts/probe/probe.mjs --stage "$stage" --sha "$(cat "$OUT/source.txt")" --no-post --no-ask 2>&1 | tee "$OUT/probe.log"
           code=${PIPESTATUS[0]}
           sha=$(cat "$OUT/source.txt")
-          box=".locai/probe/outbox/${sha}-${stage}.json"
+          # v6.8.8.9 s10: each run keeps its own receipt (kit.mjs outboxPath: <commit>-<stage>-<stamp>.json, since s9 0.1); take this
+          # commit's newest for the stage, else the older unstamped name.
+          box=$(ls -t ".locai/probe/outbox/${sha}-${stage}-"[0-9]*.json 2>/dev/null | head -1)
+          [ -n "$box" ] || box=".locai/probe/outbox/${sha}-${stage}.json"
           if [ -f "$box" ]; then
             cp "$box" "$OUT/receipt.json"
             node -e 'const e=JSON.parse(require("fs").readFileSync(process.argv[1]));console.log(e.comment)' "$box" | tee -a "$GITHUB_STEP_SUMMARY" > "$OUT/receipt.md"

@@ -5,7 +5,7 @@
 // other request answers 404. Nothing is captured or sent.
 import '../../../src/index.css';
 import { createRoot } from 'react-dom/client';
-import { TaiCapabilitiesWorkspace } from '../../../src/components/TaiCapabilitiesWorkspace';
+import { TaiCapabilitiesView } from '../../../src/components/TaiCapabilitiesView';
 import { setDispatchInputsForTests } from '../../../src/utils/tai/capabilities/dispatch';
 import type { ResolverInputs } from '../../../src/utils/tai/capabilities/resolve';
 import { loadShortcutPrefs } from '../../../src/utils/tai/shortcutPrefs';
@@ -53,4 +53,5 @@ async function run() {
   };
 }
 (window as unknown as { capLayout: unknown }).capLayout = { run };
-createRoot(document.getElementById('root')!).render(<main data-page style={{ padding: 24, boxSizing: 'border-box', background: 'var(--bg)' }}><TaiCapabilitiesWorkspace /></main>);
+// v6.8.8.9 s9 (S1): the workspace opens on Controls (the masters, no ability card); every area's cards are the view with no group.
+createRoot(document.getElementById('root')!).render(<main data-page style={{ padding: 24, boxSizing: 'border-box', background: 'var(--bg)' }}><TaiCapabilitiesView /></main>);

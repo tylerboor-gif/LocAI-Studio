@@ -25,7 +25,7 @@ await provesAsync({claim:['v684.e02','v684.e05'],id:'v684.local.text_intelligenc
   await c.say('Explain local inference.');let a=c.getSnapshot().turns[1];assert.equal(a.role,'assistant');if(a.role==='assistant'){
     assert.equal(a.source,'qwen-local');assert.equal(a.speechSource,'none');assert.equal(a.delivery,'text-only');assert.equal(a.heardBasis,'text-shown');assert.equal(a.model?.resolved,identity.id);assert.equal(a.generationReceipt?.outputTokens,12);
   }
-  assert.match(transcriptLines(c.getSnapshot())[1].note,/Qwen3.5-4B.*text only/);assert.equal(c.getSnapshot().privacy.egress,'none');
+  assert.match(transcriptLines(c.getSnapshot())[1].note,/Qwen 3\.5 4B.*text only/);assert.equal(c.getSnapshot().privacy.egress,'none');
   await c.say('What did you just say?');const request=calls.filter(c=>c.path.endsWith('/generate')).at(-1)!.body;
   assert.ok(request.messages.some((m:any)=>m.role==='assistant'&&m.content.startsWith('A genuine local text path')));
   hold=true;const sent=nextGenerate();const waiting=c.say('A slow response.');await sent;

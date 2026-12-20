@@ -6,7 +6,7 @@
 // card stays visible and another choice is only the NEXT session (nothing reconnects). Provider accents live only in the
 // settings rail. Scripted launcher; no provider, microphone, Mac or visual-quality claim.
 import '../support/setup';
-import { setFixtureTransports } from '../../src/utils/tai/voicePrefs';
+import { setFixtureTransports, saveTaiTransportPreference } from '../../src/utils/tai/voicePrefs';
 import { strict as assert } from 'node:assert';
 import { readdirSync, readFileSync } from 'node:fs';
 import { act } from 'react';
@@ -17,7 +17,7 @@ import { TaiModelSettings } from '../../src/components/TaiModelSettings';
 import { TaiConversation, type TaiTransportOption } from '../../src/components/tai/TaiConversation';
 import { newTaiSession } from '../../src/utils/tai/sessionProtocol';
 import { idbPutStrict } from '../../src/utils/idb';
-import { modelConfigValues, resetModelConfigForTests, noteAppleGuardrailModes, saveModelSection, DEFAULT_VALUES } from '../../src/utils/tai/modelConfig';
+import { modelConfigValues, resetModelConfigForTests, noteAppleGuardrailModes, saveModelSection, DEFAULT_VALUES, cardForMode } from '../../src/utils/tai/modelConfig';
 import { provesAsync, provesStatic, finishEvidenceSuite } from '../support/evidence';
 const domStartBlocked = (el: Element | null) => !el || (el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true';
 
@@ -53,7 +53,7 @@ await provesAsync({ claim: ['v6852.model_cards', 'v6852.model_config_contract', 
     const group = rail.querySelector('[data-tai-mode-selector]')!;
     assert.ok(group, 'the model cards are in the settings rail'); assert.equal(group.getAttribute('role'), 'radiogroup');
     assert.equal(rail.querySelector('select[data-tai-mode-selector]'), null, 'no dropdown');
-    assert.deepEqual([...rail.querySelectorAll('[data-tai-model-card]')].map(c => c.getAttribute('data-tai-model-card')), ['apple-intelligence', 'qwen', 'qwen-apple', 'paid-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid']);   // v6.8.6 Gate B: MacGPT; v6.8.8.7 s4 P1: Apple + Paid Cloud directly after Qwen + Apple
+    assert.deepEqual([...rail.querySelectorAll('[data-tai-model-card]')].map(c => c.getAttribute('data-tai-model-card')), ['apple-intelligence', 'qwen-apple', 'paid-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid']);   // v6.8.8.9 s2 (rule 19, E2): the Qwen card is retired   // v6.8.6 Gate B: MacGPT; v6.8.8.7 s4 P1: Apple + Paid Cloud directly after Qwen + Apple
     /* v6.8.8.2 U5 (Ty, 11-25): with Deep brain on the private cloud (the default) the hybrid card says so; "Qwen + Apple" is for Qwen in the seat (modelCardFor, v6882-ui-notes.tsx). */
     assert.match(rail.querySelector('[data-tai-model-card="qwen-apple"]')!.textContent!, /Apple \+ Private Cloud/); assert.doesNotMatch(rail.querySelector('[data-tai-model-card="qwen-apple"]')!.textContent!, /Qwen \+ Apple/);
     // v6.8.5.3 Gate E: Notes stays; the rehearsal transports left the rail and return only through the diagnostics switch.
@@ -82,20 +82,12 @@ await provesAsync({ claim: ['v6852.model_cards', 'v6852.model_config_contract', 
     assert.match(panel.querySelector('h4')!.textContent!, /^Apple Intelligence · parameters$/, 'the parameters section names its card');
     assert.match(rail.querySelector('section[data-tai-tools] [data-tai-model-tools="apple-intelligence"]')!.textContent!, /Eligible read tools only/, 'tool truth: Apple is offered validated read tools (v6.8.6.2 Gate D), nothing more is invented');
 
-    // Qwen: sliders write validated values, the settings id changes, Restore Defaults returns to the baseline.
-    await click(rail.querySelector('[data-tai-card-pick="qwen"]'));   // v6.8.8.3 G2b: the Qwen card's speech pills (Spoken / Text only) show only while it is chosen
-    assert.ok(rail.querySelector('.taui-model-modes [data-tai-mode-option="qwen-local"]'));
-    panel = rail.querySelector('[data-tai-model-settings="qwen"]')!;
-    const id0 = panel.querySelector('[data-tai-config-section="qwen"]')!.getAttribute('data-tai-config-id');
-    await act(async () => props(panel.querySelector('[data-tai-control="qwen.temperature"] input[type=range]')!).onChange!({ target: { value: '0.3' } })); await settle();
-    await act(async () => props(panel.querySelector('[data-tai-control="qwen.maxTokens"] input[type=range]')!).onChange!({ target: { value: '300' } })); await settle();
-    assert.deepEqual(modelConfigValues().qwen, { temperature: 0.3, topP: 0.95, maxTokens: 288 }, '300 snaps to the nearest 32-token step from 64 (288); nothing off-step or out of bounds is stored');
-    assert.notEqual(rail.querySelector('[data-tai-config-section="qwen"]')!.getAttribute('data-tai-config-id'), id0);
-    assert.match(rail.querySelector('[data-tai-control="qwen.temperature"]')!.textContent!, /Applies to each turn/);
-    assert.match(rail.querySelector('[data-tai-model-settings="qwen"]')!.textContent!, /Thinking.*Fixed.*Off/s, 'thinking is stated fixed, not offered');
-    await click(rail.querySelector('[data-tai-restore-defaults="qwen"]'));
-    assert.deepEqual(modelConfigValues().qwen, DEFAULT_VALUES.qwen);
-    assert.ok(rail.querySelector('[data-tai-mode-option="qwen-text"]'), 'Qwen speech choice: spoken or text only');
+    // v6.8.8.9 s2 (rule 19, E2): the Qwen card is retired: no card to pick, no Spoken / Text only pills; its model's values keep their store contract
+    assert.equal(rail.querySelector('[data-tai-card-pick="qwen"], [data-tai-model-card="qwen"], [data-tai-model-settings="qwen"]'), null, 'there is no Qwen card');
+    assert.equal(rail.querySelector('[data-tai-mode-option="qwen-local"], [data-tai-mode-option="qwen-text"], .taui-model-modes'), null, 'and no speech pills for it');
+    saveModelSection('qwen', { temperature: 0.3, topP: 0.95, topK: null, maxTokens: 288 }); assert.deepEqual(modelConfigValues().qwen, { temperature: 0.3, topP: 0.95, topK: null, maxTokens: 288 });
+    assert.throws(() => saveModelSection('qwen', { temperature: 0.3, topP: 0.95, topK: null, maxTokens: 300 }), 'nothing off-step is stored'); assert.deepEqual(modelConfigValues().qwen, { temperature: 0.3, topP: 0.95, topK: null, maxTokens: 288 });
+    resetModelConfigForTests(); assert.deepEqual(modelConfigValues().qwen, DEFAULT_VALUES.qwen);
 
     // Grok: no invented generation controls; reasoning and tools are stated, not switched.
     await click(rail.querySelector('[data-tai-mode-option="xai-realtime"]'));
@@ -115,35 +107,13 @@ await provesAsync({ claim: ['v6852.model_cards', 'v6852.model_config_contract', 
   }
 });
 
-await provesAsync({ claim: ['v6852.model_cards'], id: 'v6852.c1.live_session_keeps_the_active_card_and_never_switches', evidence: ['production-mount', 'production-callsite'], sourceRef: 'TestLab live qwen-text session → cards: active marked; another card = next session only; TaiModelSettings pending for session-bound values' }, async () => {
-  resetModelConfigForTests(); localStorage.clear(); qwenState = 'stopped';
-  const host = document.createElement('div'), rail = document.createElement('div'), usage = document.createElement('div'); document.body.append(host, rail, usage);
-  const root = createRoot(host);
-  try {
-    await act(async () => root.render(<><BannerSlot /><TestLab active settingsRailEl={rail} usageRailEl={usage} onNavigate={async () => { throw Error('No automatic navigation'); }} /></>)); await settle();
-    assert.equal(rail.querySelector('.taui-model-modes'), null, 'no Qwen speech pills until the Qwen card is chosen');
-    await click(rail.querySelector('[data-tai-card-pick="qwen"]'));
-    await click(rail.querySelector('[data-tai-mode-option="qwen-text"]'));
-    await until(() => !domStartBlocked(document.querySelector('[data-tai-session="start"]')), 'Qwen text can start');
-    await click(document.querySelector('[data-tai-session="start"]'));
-    await until(() => !!document.querySelector('[data-tai-session="stop"]'), 'live');
-    const card = () => rail.querySelector('[data-tai-model-card="qwen"]')!;
-    assert.match(card().className, /active/); assert.ok(card().querySelector('[data-tai-model-active]'), 'the active model stays visible during the session');
-    const before = calls.length;
-    await click(rail.querySelector('[data-tai-mode-option="gemini-live-free"]'));
-    assert.ok(rail.querySelector('[data-tai-model-card="gemini-live-free"] [data-tai-model-next]'), 'the other choice is marked Next session');
-    assert.match(rail.textContent!, /Next session: Gemini Live · Free profile — stop this session to switch; nothing switches on its own/);
-    assert.match(card().className, /active/, 'the live session is untouched');
-    const composerBar = host.querySelector('.taui-composer-bar')!;
-    assert.match(composerBar.textContent!, /Voice · text only/, 'the composer stays with the ACTIVE Qwen text transport, not the next Gemini card');
-    await click(composerBar.querySelector('[data-composer-readiness]'));
-    assert.ok(host.querySelector('.taui-composer-status [data-composer-readiness-state]'), 'active transport readiness reaches the reserved inline feedback');
-    assert.equal(document.querySelector('[data-tai-session="start"]'), null, 'no start while live');
-    assert.ok(!calls.slice(before).some(c => /gemini/.test(c)), 'choosing a cloud card while live contacts nothing');
-    await click(document.querySelector('[data-tai-session="stop"]'));
-  } finally {
-    await act(async () => root.unmount()); host.remove(); rail.remove(); usage.remove();
-  }
+/* v6.8.8.9 s2 (rule 19, E2): the Qwen card is retired, so a text-only Qwen session can no longer be started from the rail (nothing in the rail starts one:
+   Notes only, Apple, the hybrid, MacGPT and the cloud cards remain); a stored session of the retired modes (qwen-local, qwen-text) still reads as the Apple + deep
+   brain card's, which is the card its live settings show. The live-session rail itself (the active card marked, another card "Next session") is proved by the
+   hybrid card in v6886-gate-r-rail-order.tsx and by TaiModelSettings below. */
+await provesAsync({ claim: ['v6852.model_cards'], id: 'v6852.c1.live_session_keeps_the_active_card_and_never_switches', evidence: ['production-mount', 'production-callsite'], sourceRef: 'modelConfig.ts cardForMode (qwen-local, qwen-text → qwen-apple); TaiModelSettings pending for session-bound values' }, async () => {
+  resetModelConfigForTests(); localStorage.clear();
+  for (const mode of ['qwen-local', 'qwen-text'] as const) assert.equal(cardForMode(mode), 'qwen-apple', `${mode}: a stored session reads as the Apple + deep brain card`);
   // Session-bound values changed during a session show as pending against what the session started with.
   resetModelConfigForTests();
   const started = structuredClone(modelConfigValues());
@@ -176,14 +146,21 @@ provesStatic({ claim: ['v6852.model_cards'], id: 'v6852.c1.provider_accents_are_
   assert.ok(accentRules.length >= 6);
   // v6.8.8 D2 (Ty, 2026-11-20: a switch's "on" colour on TAI's panels follows the selected card): the same colours are also
   // set on the app shell by `data-tai-brain`, and only the switch track reads them there (91-v688-d2.css)
-  for (const r of accentRules) for (const sel of r.trim().replace(/^@media[^{]*\{/, '').split('{')[0]!.split(',')) assert.match(sel.trim(), /^(\.taui-model-(card|settings)|\.taui-style-tint|\.app-shell\[data-tai-brain="[a-z]+"\])/, `accent only on cards/settings and the shell's selected brain: ${sel.trim().slice(0, 80)}`);
+  // v6.8.8.9 s6 (0b.4), rule 19: one tint table. Each accent is written on `[data-provider="x"]` (the card, her parameters, Conversation style and the paid card all carry it) and on the shell's `data-tai-brain`; the default accent's reset is weightless.
+  for (const r of accentRules) for (const sel of r.trim().replace(/^@media[^{]*\{/, '').split('{')[0]!.split(',')) assert.match(sel.trim(), /^(\[data-provider="[a-z]+"\]|\.app-shell\[data-tai-brain="[a-z]+"\])$/, `accent only by the provider attribute and the shell's selected brain: ${sel.trim().slice(0, 80)}`);
+  assert.match(css, /:where\(\.taui-model-card,\.taui-model-settings,\.taui-style-tint\)\{--card-accent:var\(--accent\)\}/, 'a weightless reset on the three surfaces');
   const readers = readdirSync('src/styles').filter(f => f.endsWith('.css') && f !== '70-v6852-tai-models.css').flatMap(f => readFileSync(`src/styles/${f}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').split('}').filter(r => r.includes('var(--card-accent')).map(r => `${f}: ${r.trim().split('{')[0]!.trim()}`));
   // v6.8.8 Gate A item 9 (Ty, 11-22): the working mode's chosen part in her settings rail wears the same tint as the
   // rail's switches. Exactly these two rules read it, both in 91-v688-d2.css; nothing else does.
   // v6.8.8.3 G2b: the brain cards are back to their pre-.3 look, so the card's own mark is in 70-v6852-tai-models.css (the file
   // above) and no other stylesheet reads it for a card: two readers.
-  assert.ok(readers.length === 2 && /^91-v688-d2\.css: .*\.ui-toggle\.is-on \.ui-toggle-track$/.test(readers[0]!) && readers[1] === '91-v688-d2.css: .tai-contextual-settings .ui-segmented.is-fill .ui-segment.is-selected',
-    `outside the cards only the switch track and the rail's working-mode choice read it: ${readers.join(' | ')}`);
+  // v6.8.8.9 s6 (0b.4): and the replay's "This run" line (78-ui-blocks.css), which wears the brain's tint from the same table.
+  // v6.8.8.9 s9, rule 19: one reader more, on purpose: the Check-up's brain pick wears its own brain's tint from the same table by its own
+  // `data-provider` (79-insights.css, Gate B1). The Controls bar does not wear the seated brain's tint.
+  assert.ok(readers.length === 4 && /^78-ui-blocks\.css: \.sk-replay-this-run$/.test(readers[0]!) && readers[1] === '79-insights.css: .ins-brain-pick[data-provider]:not(.on)'
+    && /^91-v688-d2\.css: .*\.ui-toggle\.is-on \.ui-toggle-track$/.test(readers[2]!) && readers[3] === '91-v688-d2.css: .tai-contextual-settings .ui-segmented.is-fill .ui-segment.is-selected'
+,
+    `outside the cards only the switch track, the rail's working-mode choice, the replay's run line and the Check-up's brain pick read it: ${readers.join(' | ')}`);
   assert.doesNotMatch(css, /tai-horizon|surface-field|tai-dock|tl-composer|taui-stage/, 'never TAI, horizon, backdrop, orb or composer');
 });
 

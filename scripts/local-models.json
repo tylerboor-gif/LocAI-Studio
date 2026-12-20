@@ -1,0 +1,89 @@
+{
+  "about": "v6.8.8.9 session 1, Gate A: the local models LocAI can seat on this Mac, one profile each. Read by scripts/locai-qwen-worker.py (what it loads and checks), scripts/locai-qwen-service.mjs (which folder and Python it starts) and the page (src/utils/tai/localModels.ts: which identity it accepts). No other copy. Paths are on Ty's Mac; nothing here is downloaded. `config` lists the config.json values the model folder must hold (a dotted path; a key may also be written with the `_config` suffix, as quantization_config). `toolParser` is empty when the runtime infers the parser from the model's own template. v6.8.8.9 s4 (Gate G): any profile can take the local seat by his choice (the Deep brain setting names its key). `contextTokens`, `maxOutputTokens` and `memoryGb` are null where the model's own config does not state them: the worker then reads the context from the folder's config.json (text_config.max_position_embeddings or max_position_embeddings) within LocAI's ceilings (`ceilings`), the output limit is the ceiling, and memory is left to the measure (replay-qwen --model). `tint` is the local model's accent in the selector (src/utils/tai/brainAccent.ts). v6.8.8.9 s5 (0.1b, 0.6): `memoryGb` is the profile's measured need (MLX peak on a first turn with the kept stable start, from replay-qwen --model; Qwen 4.98 on 12-18, Gemma 6.41 on 12-17). `prefixCacheMaxGiB` is the prefix cache's ceiling in GiB, as mlx-vlm 0.7.8 reads `memory_max_gb` (it multiplies by 2^30 and evicts oldest-first to stay under it, the kept stable start last) (v6.8.8.9 s6, 0.6: never lowered on a memory reading; a launch always starts, and `memoryGb` is said in the note shown when macOS's pressure is warning or critical). v6.8.8.9 s6 (0b.2, 0b.3): `sampling.topK` is sent to the runtime as top_k when set (1 to 200; null sends none); `measure.sampling` is the list `replay-qwen-sampling` runs for the profile (Gemma: Google's 1.0/0.95/64 first, then today's 0.3/0.95 with none, and since v6.8.8.9 s7 (G3) 0/0.95/none last: five settings). v6.8.8.9 s5 (0.3): `name` is the short name the seat shows and says while the profile holds it (\"Qwen + Apple\", \"Gemma answers the rest\"); `label` is the whole name the selector shows.",
+  "default": "qwen3.5-4b",
+  "ceilings": {
+    "contextTokens": 16384,
+    "maxOutputTokens": 768
+  },
+  "profiles": [
+    {
+      "key": "qwen3.5-4b",
+      "id": "mlx-community/Qwen3.5-4B-MLX-4bit",
+      "label": "Qwen 3.5 4B",
+      "name": "Qwen",
+      "modelFolder": "~/locai-qwen/model",
+      "python": "~/locai-qwen/.venv/bin/python",
+      "runtime": "mlx-vlm",
+      "runtimeVersion": "0.7.8",
+      "config": {
+        "model_type": "qwen3_5",
+        "text_config.num_hidden_layers": 32,
+        "text_config.hidden_size": 2560,
+        "quantization.bits": 4,
+        "quantization.group_size": 64
+      },
+      "contextTokens": 16384,
+      "maxOutputTokens": 768,
+      "thinking": false,
+      "pictures": true,
+      "audio": false,
+      "memoryGb": 4.98,
+      "prefixCacheMaxGiB": 1.0,
+      "sampling": {
+        "temperature": 0.3,
+        "topP": 0.95,
+        "topK": null
+      },
+      "measure": {
+        "sampling": [
+          { "temperature": 0.6, "topP": 0.95, "topK": null },
+          { "temperature": 0.3, "topP": 0.95, "topK": null },
+          { "temperature": 0, "topP": 0.95, "topK": null },
+          { "temperature": 0.6, "topP": 0.95, "topK": null }
+        ]
+      },
+      "toolParser": "",
+      "tint": "qwen"
+    },
+    {
+      "key": "gemma4-e4b",
+      "id": "mlx-community/gemma-4-e4b-it-4bit",
+      "label": "Gemma 4 E4B",
+      "name": "Gemma",
+      "modelFolder": "~/locai-models/gemma-4-e4b-it-4bit",
+      "python": "~/locai-qwen/.venv/bin/python",
+      "runtime": "mlx-vlm",
+      "runtimeVersion": "0.7.8",
+      "config": {
+        "model_type": "gemma4",
+        "text_config.num_hidden_layers": 42,
+        "text_config.hidden_size": 2560,
+        "quantization.bits": 4,
+        "quantization.group_size": 64
+      },
+      "contextTokens": null,
+      "maxOutputTokens": null,
+      "thinking": false,
+      "pictures": true,
+      "audio": true,
+      "memoryGb": 6.41,
+      "prefixCacheMaxGiB": 1.0,
+      "sampling": {
+        "temperature": 0.6,
+        "topP": 0.95,
+        "topK": 64
+      },
+      "measure": {
+        "sampling": [
+          { "temperature": 1.0, "topP": 0.95, "topK": 64 },
+          { "temperature": 0.6, "topP": 0.95, "topK": 64 },
+          { "temperature": 0.3, "topP": 0.95, "topK": 64 },
+          { "temperature": 0.3, "topP": 0.95, "topK": null },
+          { "temperature": 0, "topP": 0.95, "topK": null }
+        ]
+      },
+      "toolParser": "",
+      "tint": "gemma"
+    }
+  ]
+}

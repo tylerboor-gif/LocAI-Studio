@@ -216,7 +216,8 @@ test('the step reads turns and the voice log; the receipt keeps every metric and
 test('the stage list', () => {
   const { list } = loadProbeList(KIT_ROOT);
   // v6.8.8.8 s8 (Gate V4, rule 19): the two parts of `turn` (turn-start, turn-times) follow it; turn-1-parts.test.mjs tests them.
-  assert.deepEqual(list.stages['turn-1'], ['kit-self-check', 'locai-launcher', 'native-apps-build', 'turn', 'turn-start', 'turn-times']);
+  // v6.8.8.9 s9 (0.9): `hear-me` follows them, a step run only when named (hear-me.test.mjs tests it).
+  assert.deepEqual(list.stages['turn-1'], ['kit-self-check', 'locai-launcher', 'native-apps-build', 'turn', 'turn-start', 'turn-times', 'hear-me']);
   assert.equal(list.probes.turn.module, 'scripts/probe/probes/turn.mjs'); assert.equal(list.probes.turn.platform, 'darwin');
 });
 

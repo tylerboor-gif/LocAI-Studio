@@ -96,6 +96,12 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     binding: { handler: 'files.save-folder' }, inputs: { type: 'object', fields: [{ name: 'name', kind: 'string', required: true, description: 'File name.' }] }, outputs: { type: 'object', fields: [{ name: 'path', kind: 'string', required: true, description: 'Where it was saved.' }] },
     effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, undo: { kind: 'manual', instructions: 'Delete the file from the folder.' }, provenance: code,
     readinessFrom: { kind: 'always' }, consentFrom: { kind: 'ledger', id: 'save-folder', needsScopes: true }, defaultChoice: 'free', switchFrom: 'not-switchable' },
+  /* v6.8.8.9 s3 (D1.5): her document tool reads and makes copies of his documents only in the folders he chose here (standing
+     consent `documents-write`, scoped to them; scripts/locai-doc-service.mjs): a new copy beside the original, never over a file. */
+  { id: 'files.documents', title: 'Your documents', description: 'Reads and makes copies of Word, PowerPoint, Excel, Markdown and text files in the folders you choose: a new copy beside the original ("Name v2"), never over a file.', method: 'host-rule',
+    binding: { handler: 'files.documents' }, inputs: { type: 'object', fields: [{ name: 'path', kind: 'string', required: true, description: 'The document.' }] }, outputs: { type: 'object', fields: [{ name: 'path', kind: 'string', required: true, description: 'Where the copy was saved.' }] },
+    effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, undo: { kind: 'manual', instructions: 'Delete the copy; the original was never changed.' }, provenance: code,
+    readinessFrom: { kind: 'always' }, consentFrom: { kind: 'ledger', id: 'documents-write', needsScopes: true }, defaultChoice: 'free', switchFrom: 'not-switchable' },
   { id: 'minutes.notes-send', title: 'Save to Apple Notes', description: 'Copies text into Apple Notes through your “TAI Save to Notes” shortcut.', method: 'shortcut',
     binding: { app: 'senses', module: 'shortcuts', op: 'run', shortcutName: 'TAI Save to Notes', handler: 'minutes.notes-send' }, inputs: { type: 'text', maxChars: 24000 }, outputs: { type: 'unknown', note: 'The shortcut decides.' },
     effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: notesVerify,
@@ -119,7 +125,7 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     inputs: { type: 'object', fields: [{ name: 'start', kind: 'date', required: false, description: 'First day, YYYY-MM-DD. Default today.' }, { name: 'end', kind: 'date', required: false, description: 'Last day, YYYY-MM-DD. Default 7 days after the start.' }] },
     outputs: { type: 'text', maxChars: 1500 }, effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: true, verification: null, provenance: code,
     readinessFrom: { kind: 'native', app: 'senses', module: 'calendar', permissionKey: 'calendar' }, consentFrom: { kind: 'ledger', id: 'calendar-read' }, switchFrom: 'capability' },
-  { id: 'sense.calendar.create', title: 'Add a calendar event', description: 'Adds one event after you confirm its preview card.', method: 'native-sense',
+  { id: 'sense.calendar.create', title: 'Add a calendar event', description: 'Adds one event after you confirm its preview card, or, set to On her own, with no card: its title, day and time still come from your words and she reads it back.', method: 'native-sense',
     binding: { app: 'senses', module: 'calendar', op: 'create', handler: 'sense.calendar.create' },
     inputs: { type: 'object', fields: [{ name: 'title', kind: 'string', required: true, description: 'Event title.', maxChars: 200 }, { name: 'start', kind: 'date', required: true, description: 'Start, ISO 8601.' }, { name: 'end', kind: 'date', required: true, description: 'End, ISO 8601.' }] },
     outputs: { type: 'object', fields: [{ name: 'eventId', kind: 'string', required: false, description: 'The created event.' }] }, effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' },
@@ -140,7 +146,7 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     outputs: { type: 'text', maxChars: 1500 }, effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: true, verification: null, provenance: code,
     readinessFrom: { kind: 'native', app: 'senses', module: 'reminders', permissionKey: 'reminders' }, consentFrom: { kind: 'ledger', id: 'reminders-read' }, switchFrom: 'capability' },
   // v6.8.8.6 session 2 (Gate B3): one reminder Ty confirmed on a review card, read back by its id. Nothing else is written.
-  { id: 'sense.reminders.create', title: 'Make a reminder', description: 'Makes one reminder in Reminders after you confirm its review card (title, list, due time).', method: 'native-sense',
+  { id: 'sense.reminders.create', title: 'Make a reminder', description: 'Makes one reminder in Reminders after you confirm its review card (title, list, due time), or, set to On her own, with no card: its words still come from yours and she reads it back.', method: 'native-sense',
     binding: { app: 'senses', module: 'reminders', op: 'create', handler: 'sense.reminders.create' },
     inputs: { type: 'object', fields: [{ name: 'title', kind: 'string', required: true, description: 'What the reminder says.', maxChars: 200 }, { name: 'listId', kind: 'string', required: false, description: 'The list; empty means the default list.', maxChars: 200 },
       { name: 'due', kind: 'string', required: false, description: 'Due time, ISO 8601; empty for none.', maxChars: 40 }, { name: 'allDay', kind: 'boolean', required: false, description: 'A due day without a time.' }] },
@@ -232,10 +238,13 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     binding: { handler: 'retrieval.locai-source' }, inputs: { type: 'object', fields: [{ name: 'tool', kind: 'enum', required: true, description: 'search, list or read', choices: ['locai_source_search', 'locai_source_list', 'locai_source_read'] }] }, outputs: { type: 'text', maxChars: 20000 },
     effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'always' }, consentFrom: { kind: 'card', card: 'the source-inspection approval card' }, switchFrom: 'capability' },
-  { id: 'retrieval.governor-advice', title: 'Model advice from the Governor', description: 'An advisory model recommendation from LocAI’s evidence, after you approve the evidence preview. Nothing is started.', method: 'conductor-retrieval',
+  // v6.8.8.9 s7 (Q2): 'retrieval.governor-advice' left the conversation (it started on a word match); Decision Lab keeps the Governor.
+  // v6.8.8.9 s9 (S9, Ty 12-18): it returns as a tool the deep brain may call (capabilities/governorAdvice.ts), never a word match,
+  // behind its switch under Brains & Hub, off until he turns it on, with its evidence card as before.
+  { id: 'retrieval.governor-advice', title: 'Model advice from the Governor', description: 'When you ask her which model would suit a task, she may ask LocAI’s Governor. You approve its evidence first; the answer is advice only and starts nothing.', method: 'conductor-retrieval',
     binding: { handler: 'retrieval.governor-advice' }, inputs: { type: 'unknown', note: 'A frozen evidence preview.' }, outputs: { type: 'text', maxChars: 4000 },
     effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
-    readinessFrom: { kind: 'always' }, consentFrom: { kind: 'card', card: 'the Governor evidence preview card' }, switchFrom: 'capability' },
+    readinessFrom: { kind: 'always' }, consentFrom: { kind: 'card', card: 'the Governor evidence preview card' }, switchFrom: 'capability', defaultOff: true },
   // ── LocAI Browser (v6.8.7.1, Read tier): TAI's own WebKit browser. Pages load from the internet once the owner arms
   // `browser-read`; nothing is clicked, typed, sent or bought by the Read tier. The host runs it, never a model tool.
   { id: 'browser.open', title: 'Open a web page', description: 'Opens a public web page you name in LocAI Browser, TIA’s own browser window, so you can watch it load. Read only.', method: 'native-sense',

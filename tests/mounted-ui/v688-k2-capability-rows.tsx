@@ -21,7 +21,7 @@ const settle = (ms = 60) => new Promise(r => setTimeout(r, ms));
 
 // ── a stand-in launcher: LocAI's consent ledger, Reminders lists, Mail accounts, macOS's answers ──────────────────
 type Row = { id: string; kind: 'standing'; armed: boolean; standing?: boolean; canStand: boolean; scopes?: string[] | null; accounts?: string[] | null; exclude?: string[] | null; armedAt?: number | null; lastUsedAt?: number | null; expiresAt: null };
-const STANDING = ['calendar-read', 'spotlight', 'reminders-read', 'mail-read', 'contacts-read', 'browser-read'];
+const STANDING = ['calendar-read', 'spotlight', 'reminders-read', 'mail-read', 'contacts-read', 'browser-read', 'documents-write'];
 let ledger: Record<string, Row> = {}, calls: Array<{ path: string; body?: Record<string, unknown> }> = [], perm: Record<string, string> = {};
 const reset = (armed: Record<string, Partial<Row>> = {}, p: Record<string, string> = {}) => {
   ledger = Object.fromEntries(STANDING.map(id => [id, { id, kind: 'standing', armed: false, canStand: true, expiresAt: null, ...(armed[id] ? { armed: true, standing: true, armedAt: 1_700_000_000_000, ...armed[id] } : {}) } as Row]));
@@ -37,7 +37,7 @@ setNativeTransportForTests((async (url: string, init?: RequestInit) => {
   if (path === '/tai/native/consent/arm') {
     const cap = String(body.capability);
     if (!STANDING.includes(cap)) return json({ error: 'asked each time' }, 400);
-    if (cap === 'spotlight' && !(body.scopes?.length)) return json({ error: 'Choose at least one folder.' }, 400);
+    if ((cap === 'spotlight' || cap === 'documents-write') && !(body.scopes?.length)) return json({ error: 'Choose at least one folder.' }, 400);
     ledger[cap] = { ...ledger[cap]!, armed: true, standing: !!body.standing, armedAt: 1_700_000_100_000, ...(body.scopes ? { scopes: body.scopes } : {}), ...(body.accounts ? { accounts: body.accounts } : {}), ...(body.exclude ? { exclude: body.exclude } : {}) };
     return json({ ok: true, expiresAt: null, standing: true });
   }
@@ -172,6 +172,23 @@ try {
       assert.deepEqual(writes().map(c => [c.path, c.body?.capability, c.body?.standing, c.body?.scopes]), [['/tai/native/consent/arm', 'spotlight', true, ['/fixture/one', '/fixture/two']]]);
       assert.equal(checked('sense.spotlight.search'), 'true'); assert.match(rowText('sense.spotlight.search'), /2 folders chosen/);
       assert.ok(q('[data-tai-folders-change]'), 'its folders can be changed');
+    } finally { await unmount(); }
+  });
+
+  await provesAsync({ ...C, id: 'v6889.s3.your_documents_is_on_only_once_a_folder_is_chosen_through_documents_write', sourceRef: 'TaiCapabilitiesView Your documents → folder sheet → nativeConsentArm(documents-write, { scopes, standing })' }, async () => {
+    fresh();
+    await mount();
+    try {
+      await click(sw('files.documents'));
+      const sheet = q('[data-tai-folders-sheet][role="dialog"]');
+      assert.ok(sheet, 'switching it on opens the folder sheet'); assert.match(sheet!.textContent ?? '', /Folders of your documents/);
+      assert.equal(writes().length, 0, 'nothing is armed before a folder is chosen'); assert.equal(checked('files.documents'), 'false');
+      const area = q('[data-tai-folders]')!;
+      await act(async () => { (area as unknown as Record<string, Record<string, (e: unknown) => void>>)[Object.keys(area).find(k => k.startsWith('__reactProps$'))!]!.onChange({ target: { value: '/fixture/docs\n' } }); await settle(); });
+      await click(q('[data-tai-folders-save]'));
+      assert.deepEqual(writes().map(c => [c.path, c.body?.capability, c.body?.standing, c.body?.scopes]), [['/tai/native/consent/arm', 'documents-write', true, ['/fixture/docs']]]);
+      assert.equal(q('[data-tai-folders-sheet]'), null, 'the sheet closes once it is armed'); assert.deepEqual(ledger['documents-write']!.scopes, ['/fixture/docs']);
+      assert.equal(checked('files.documents'), 'true', 'once armed with a folder its card reads On'); assert.match(rowText('files.documents'), /1 folder chosen/);
     } finally { await unmount(); }
   });
 

@@ -20,7 +20,7 @@ import { bundleApp, senses, appleReady, median } from './pickup-lib.mjs';
 import { nameFold, libraryMatch } from '../../tai-native/music-library.mjs';
 
 export const appCode = (root) => bundleApp(root, [
-  "export { COMMAND_READ_CANDIDATES, LIVE_COMMAND_READ, LIVE_COMMAND_KINDS, KIND_COVERS, READ_KIND_OF, commandTools, readCommand, actQuestionLean, askToolsBy, TOOLS_INSTRUCTIONS, TOOLS_MAX_TOKENS as APP_TOOLS_MAX_TOKENS } from './src/utils/tai/router/commandRead';",
+  "export { COMMAND_READ_CANDIDATES, LIVE_COMMAND_READ, LIVE_COMMAND_KINDS, KIND_COVERS, READ_KIND_OF, commandTools, readCommand, actQuestionLean, lastDidPrompt, LAST_DID_SAMPLE, askToolsBy, TOOLS_INSTRUCTIONS, TOOLS_MAX_TOKENS as APP_TOOLS_MAX_TOKENS } from './src/utils/tai/router/commandRead';",
   "export { PERSONA_RECORD } from './src/utils/tai/personaRecord';",
   "export { decisionPrompt } from './src/utils/tai/router/intents';",
   "export { playCandidates } from './src/utils/tai/mac/musicLibrary';",
@@ -246,9 +246,9 @@ const samplesOf = (ctx, set) => (set === 'held' ? ctx.commandSamplesHeld : ctx.c
 export const RUN_SHARE = { sets: new Map() };
 
 /** The decide asker of one sentence (LocAI Senses' `decide`, as the app asks it; F3: a prompt of its own when given). */
-const decideOf = (ctx, prompt) => (instructions, schema, _signal, own) => senses(ctx, 'appleModel', 'decide', { prompt: own ?? prompt, instructions, schema: copy(schema), temperature: 0 }, { deadlineMs: 15000 })
+export const decideOf = (ctx, prompt) => (instructions, schema, _signal, own) => senses(ctx, 'appleModel', 'decide', { prompt: own ?? prompt, instructions, schema: copy(schema), temperature: 0 }, { deadlineMs: 15000 })
   .then((r) => (r?.ok ? { values: r.result?.values ?? {}, ms: Number(r.result?.ms ?? NaN), ...(typeof r.result?.prewarmed === 'boolean' ? { prewarmed: r.result.prewarmed } : {}) } : Promise.reject(Object.assign(new Error('decide failed'), { code: r?.code }))));
-const timed = async (f) => { const t = performance.now(); try { return { ok: true, value: await f(), wall: performance.now() - t }; } catch (e) { return { ok: false, error: e, wall: performance.now() - t }; } };
+export const timed = async (f) => { const t = performance.now(); try { return { ok: true, value: await f(), wall: performance.now() - t }; } catch (e) { return { ok: false, error: e, wall: performance.now() - t }; } };
 /** A1: his shortcuts' content words by LocAI Senses' tagger (once per set), or {} when it could not tag them. */
 async function tagShortcuts(ctx, names) {
   if (!names.length) return { words: {}, tagged: false };
@@ -287,6 +287,11 @@ async function runSet(ctx, set) {
     const records = [];
     const act = await timed(() => decide(actQ.instructions, actQ.schema)); spent.act += act.wall;
     const yes = act.ok && act.value.values?.act === true;
+    /* v6.8.8.9 s8 (0.4): the same yes or no asked once more with a made-up line of what LocAI last did (commandRead.ts
+       LAST_DID_SAMPLE), as context in its prompt; its answer is only counted (LineYes), never read for a command. */
+    const line = m.lastDidPrompt && m.LAST_DID_SAMPLE ? await timed(() => decide(actQ.instructions, actQ.schema, undefined, m.lastDidPrompt(c.text, m.LAST_DID_SAMPLE))) : null;
+    if (line) spent.act += line.wall;
+    const lineYes = line ? line.ok && line.value.values?.act === true : null;
     const reader = yes ? await timed(() => asker(m.TOOLS_INSTRUCTIONS, tools)) : null;
     if (reader) spent.reader += reader.wall;
     for (const form of FORMS) {
@@ -305,7 +310,7 @@ async function runSet(ctx, set) {
       // O3: his sentence to the command in hand: the yes or no and the reader's whole reply.
       const ms = !yes ? actMs : actMs + readerMs(reader);
       const calls = read.trace?.calls ?? [];
-      const row = rowOf(m, c, read, { firstMs: actMs, ms, firstPrewarmed: act.ok ? act.value.prewarmed ?? null : null });
+      const row = rowOf(m, c, read, { firstMs: actMs, ms, firstPrewarmed: act.ok ? act.value.prewarmed ?? null : null, yes: act.ok ? yes : null, lineYes });
       rows[form].push(row);
       records.push({ record: 'read', set, form, id: c.id, kind: c.pair ? 'pair' : c.want ? 'command' : 'stay', ok: read.ok, ...(read.error ? { error: read.error } : {}), right: rowRight(row),
         asked: read.trace?.asked ?? [], calls, ignored: read.trace?.ignored ?? [], order: read.trace?.order ?? null,
@@ -326,6 +331,7 @@ export function rowOf(m, c, read, t = {}) {
   const why = read.trace?.why ?? '', calls = read.trace?.calls ?? [];
   const row = { id: c.id, want: c.want, gots: read.readings, runs: read.commands.length > 0, ran: read.commands.length, kinds: read.commands.map((x) => m.READ_KIND_OF[x.kind]), called: calls.length,
     ok: read.ok, firstMs: t.firstMs ?? NaN, ms: t.ms ?? NaN, firstPrewarmed: t.firstPrewarmed ?? null, why,
+    /* s8 (0.4) */ yes: t.yes ?? null, lineYes: t.lineYes ?? null,
     order: read.trace?.order ?? null, notHis: / is not a word he said|is a word he said/.test(why) ? why : null, ...(c.pair ? { pair: true } : {}) };
   // A1: whether what A1 refused was right as read (a right command it refused).
   row.readRight = c.pair ? pairRight(c.want, read.readings) : !!c.want && read.readings.length === 1 && readingRight(c.want, read.readings[0]);
@@ -382,6 +388,28 @@ export const runForm = (form, set = 'first') => async (ctx) => {
   return { status: 'pass', code: 'MEASURED', metrics };
 };
 
+/** v6.8.8.9 s8 (0.4): the yes or no without and with the line of what LocAI last did, on one set's rows: yes on commands,
+ *  yes on sentences that must not act, and those that must not act answered yes with the line and no without it (a new
+ *  start risked). Its own receipt row (the read's step holds 63 of its 64 numbers). Pure. */
+export function lineMetrics(rows, p) {
+  const acts = rows.filter((r) => !r.pair && r.want), stays = rows.filter((r) => !r.pair && !r.want);
+  return { [`${p}YesCmd`]: acts.filter((r) => r.yes === true).length, [`${p}YesStay`]: stays.filter((r) => r.yes === true).length,
+    [`${p}LineYesCmd`]: acts.filter((r) => r.lineYes === true).length, [`${p}LineYesStay`]: stays.filter((r) => r.lineYes === true).length,
+    [`${p}LineNewYesStay`]: stays.filter((r) => r.lineYes === true && r.yes !== true).length, [`${p}LineAsked`]: rows.filter((r) => typeof r.lineYes === 'boolean').length };
+}
+/** s8 (0.4): the step `replay-commands-line` (a part of replay-commands): both sets' yes or no with and without the line. */
+export const runLine = async (ctx) => {
+  if (ctx.platform !== 'darwin' && !ctx.twin) return { status: 'not-run', code: 'PLATFORM' };
+  const notReady = await appleReady(ctx); if (notReady) return notReady;
+  const m = ctx.app ?? await appCode(ctx.root); ctx.app = m;
+  const metrics = {};
+  for (const set of ['first', 'held']) {
+    const s = await measureSet(ctx, set), p = `${prefixOf(FORMS[0], set)}`;
+    Object.assign(metrics, lineMetrics(s.rows[FORMS[0]], p));
+    say(ctx, `  the yes or no with "${m.LAST_DID_SAMPLE}" as what LocAI last did, ${set === 'held' ? 'held set' : 'first set'}: yes on ${metrics[`${p}LineYesCmd`]} commands (${metrics[`${p}YesCmd`]} without), yes on ${metrics[`${p}LineYesStay`]} that must not act (${metrics[`${p}YesStay`]} without; ${metrics[`${p}LineNewYesStay`]} new).`);
+  }
+  return { status: 'pass', code: 'MEASURED', metrics };
+};
 /** The held set's numbers when it ran as its own command before this one: from this commit's replay-1 receipts in the outbox
  *  (the posted one and any kept unposted), the latest that carries them; {} when none does. */
 export function heldFromOutbox(ctx) {

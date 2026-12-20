@@ -95,7 +95,11 @@ proves({ ...C, id: 'v6862.a.consent_drives_read_policy', evidence: 'production-b
   assert.equal(byId(on, 'sense.calendar.delete-created').approval.policy, 'always-ask');
   assert.equal(byId(on, 'mic.choose').approval.policy, 'free', 'the v6.8.6.1 behavior is the declared default');
   assert.equal(byId(on, 'hub.escalate').approval.policy, 'refused');
-  assert.equal(byId(resolveTaiCapabilities(inputs({ cloud: { ...CLOUD_PREF_DEFAULTS, appleCloud: false } })), 'cloud.apple-cloud').approval.policy, 'refused');
+  // rewritten for v6.8.8.9 s9 (S10): Apple Cloud off is its switch (enabled false, refused at the dispatcher as switched off), not a
+  // consent that "needs setting up"; Zero-egress is what refuses it.
+  const appleOff = byId(resolveTaiCapabilities(inputs({ cloud: { ...CLOUD_PREF_DEFAULTS, appleCloud: false } })), 'cloud.apple-cloud');
+  assert.equal(appleOff.enabled, false); assert.notEqual(appleOff.approval.policy, 'refused');
+  assert.equal(byId(resolveTaiCapabilities(inputs({ cloud: { ...CLOUD_PREF_DEFAULTS, zeroEgress: true } })), 'cloud.apple-cloud').approval.policy, 'refused', 'Zero-egress refuses it');
 });
 
 resetShortcutPrefsForTests();

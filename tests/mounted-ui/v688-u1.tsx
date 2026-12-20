@@ -19,6 +19,7 @@ import { actionLine } from '../../src/components/TaiDelivery';
 import { AppleCloudSettings, MacGptSettings, APPLE_CLOUD_POINTER } from '../../src/components/TaiCloudLanes';
 import { loadDeepBrain, saveDeepBrain, DEEP_BRAIN_KEY } from '../../src/utils/tai/brains/deepSeat';
 import { TaiCapabilitiesWorkspace } from '../../src/components/TaiCapabilitiesWorkspace';
+import { TaiCapabilitiesView } from '../../src/components/TaiCapabilitiesView';   // v6.8.8.9 s9 (S1)
 import { TaiTriggersPanel } from '../../src/components/TaiTriggersPanel';
 import { TaiActionsWorkspace } from '../../src/components/TaiActionsWorkspace';
 import { createJobQueue, type Job } from '../../src/utils/tai/jobs/queue';
@@ -172,13 +173,15 @@ await provesAsync({ claim: 'v688.u1.said_in_automations', id: 'v688.u1.said_move
   const w = await mount(<TaiCapabilitiesWorkspace vision={<section data-tai-vision-preferences>Vision</section>} />);
   try {
     const tab = (label: string) => w.qa('.tai-ability-tabs [role="tab"]').find(b => b.textContent === label);
-    assert.equal(w.qa('[data-tai-vision-preferences]').length, 1, 'the main space: the Vision fold, once');
+    // v6.8.8.9 s9 (S1): Abilities opens on Controls; the Vision fold is under This Mac, once
+    assert.equal(w.qa('[data-tai-vision-preferences]').length, 0, 'not on Controls'); await click(tab('This Mac')); await settle();
+    assert.equal(w.qa('[data-tai-vision-preferences]').length, 1, 'This Mac: the Vision fold, once');
     await click(tab('Automations')); await settle();
     assert.ok(w.q('[data-tai-triggers]'), 'Automations is open'); assert.equal(w.q('[data-tai-vision-preferences]'), null, 'no second Vision fold under Automations');
     await click(tab('Files she can read')); await settle();
     assert.equal(w.q('[data-tai-vision-preferences]'), null, 'nor under Files she can read');
-    await click(tab('All')); await settle();
-    assert.equal(w.qa('[data-tai-vision-preferences]').length, 1, 'back on the main space: there it is');
+    await click(tab('This Mac')); await settle();
+    assert.equal(w.qa('[data-tai-vision-preferences]').length, 1, 'back on This Mac: there it is');
   } finally { await w.unmount(); setDispatchInputsForTests(null); }
 });
 
@@ -212,7 +215,14 @@ await provesAsync({ claim: 'v688.u1.current_toggles', id: 'v688.u1.old_switches_
   } finally { await g.unmount(); saveCloudPrefs({ ...CLOUD_PREF_DEFAULTS }); }
   resetDispatcherForTests(); resetShortcutPrefsForTests();
   setDispatchInputsForTests((): ResolverInputs => ({ asOf: Date.now(), native: null, consent: null, shortcuts: loadShortcutPrefs(), cloud: loadCloudPrefs(), reserved: {}, navigator: true }));
-  const w = await mount(<TaiCapabilitiesWorkspace />);
+  // v6.8.8.9 s9 (S1): Abilities opens on Controls (TaiControls: every master is the shared Toggle too); the ability cards are its areas
+  const ctl = await mount(<TaiCapabilitiesWorkspace />);
+  try {
+    await settle(150); const masters = ctl.qa('[data-tai-controls] [role="switch"]');
+    assert.ok(masters.length >= 8 && masters.every(s => s.tagName === 'BUTTON' && s.classList.contains('ui-toggle')), 'every master on Controls is the shared Toggle');
+    assert.equal(ctl.qa('input[type="checkbox"], .gp-switch-track').length, 0);
+  } finally { await ctl.unmount(); }
+  const w = await mount(<TaiCapabilitiesView />);
   try {
     await settle(150);
     assert.equal(w.qa('input[type="checkbox"], .gp-switch-track').length, 0, 'no raw-checkbox switches on What TAI can do');

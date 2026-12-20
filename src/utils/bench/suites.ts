@@ -628,6 +628,178 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6888-s10z-gate-f-turns.ts',
   // v6.8.8.8 s10Z Gate F3 mounted: no weather card (no coordinates, no non-commercial switch); the Spotlight card unchanged
   'tests/mounted-ui/v6888-s10z-gate-f-ui.tsx',
+  // v6.8.8.9 s1 Gate A: one profile for the local model (real profile = today's constants, a made-up profile loads, unknown key refused, page identity)
+  'tests/live-session/v6889-s1-gate-a.ts',
+  // v6.8.8.9 s1 Gate B: the worker takes her tools: three marker forms, split chunks, dropped and unparsed calls, no markup spoken, a request without tools as before, primes per tools
+  'tests/live-session/v6889-s1-gate-b.ts',
+  // v6.8.8.9 s1 Gate C: Qwen uses her tools behind his switch: the local worker's body (short list, rule line), her calls run by LocAI, the switch off byte-for-byte as before, never as the private cloud's understudy, the seat and first-turn truth tables
+  'tests/live-session/v6889-s1-gate-c.ts',
+  // v6.8.8.9 s1 Gate C mounted: "Qwen uses her tools (trial)" shows only while Qwen is chosen, off by default, its label and line, saves 'on' under its key
+  'tests/mounted-ui/v6889-s1-gate-c-ui.tsx',
+  // v6.8.8.9 s1 Gate E: the command read is bounded at 6,000 ms, open and respond together; no call at the bound gives no command and says so (trace.bound, readBound on the route)
+  'tests/live-session/v6889-s1-gate-e.ts',
+  // v6.8.8.9 s1 Gate V: a Pocket sentence is cut at 2.0 s + characters / 11 per second (faded, stop set, lengthGuard counted and in the calibration report); double quote marks are not spoken
+  'tests/live-session/v6889-s1-gate-v.ts',
+  // v6.8.8.9 s1 Gate D: the replay under the local seat: the seat named by the profile, four pills (v6.8.8.9 s2), deep brain first with the short list, "0 private-cloud calls", the plan asks no account, the row's localSeat, no /tai/pcc/ route
+  'tests/live-session/v6889-s1-gate-d.ts',
+  // v6.8.8.9 s1 Gate D mounted: the Qwen replay row has the four pills and the run line naming Qwen with 0 private-cloud calls; the private cloud and paid rows are as before
+  'tests/mounted-ui/v6889-s1-gate-d-ui.tsx',
+  // v6.8.8.9 s2 Gate A: the warm read is the start the turn sends (first read, note and system message, next read, switch off, primeNext, deep seat hand-over, settings at start)
+  'tests/live-session/v6889-s2-gate-a.ts',
+  // v6.8.8.9 s2 Gate A (A4): the launcher's measure launch: checkpointInterval 512, 256 or 128 reaches the spawned worker's env; any other value is refused 422 with nothing spawned; a plain launch is as configured
+  'tests/live-session/v6889-s2-qwen-measure-launch.ts',
+  // v6.8.8.9 s2 Gate B: three wordings of her tools per seat: W0 is today's, W1 and W2 on the local seat (descriptions, rule, persona line, system message unchanged); the private cloud's and the paid brain's bodies byte for byte; no replay sentence in a wording
+  'tests/live-session/v6889-s2-gate-b.ts',
+  // v6.8.8.9 s2 Gate B mounted: the local seat's replay row shows four pills (As she is, the short list, W1, W2); the private cloud's row shows no W pill
+  'tests/mounted-ui/v6889-s2-gate-b-ui.tsx',
+  // v6.8.8.9 s2 Gate C: a keep claim stands only on a keep the turn's record shows (local seat and private cloud, behind the action-truth guard), LocAI's own line when a tool ran and she said nothing, a sentence said once (the said-before line on the local transport only, other bodies byte-identical), a not-done exchange not carried or summarised, two Mac-history cases after a failure
+  'tests/live-session/v6889-s2-gate-c.ts',
+  // v6.8.8.9 s2 Gate F mounted: the use list shows a row per brain (private cloud, Cloud Pro, on this Mac, paid) with its words; the paid spend moves the browser's rows once and then reads the launcher's
+  'tests/mounted-ui/v6889-s2-gate-f-ui.tsx',
+  // v6.8.8.9 s2 Gate E: the Qwen card is retired (a saved choice of it becomes the Apple + deep brain card with Deep brain on this Mac, once), the selector's third label, the tint follows the Deep brain, a stored session of mode qwen-local still reads
+  'tests/live-session/v6889-s2-gate-e.ts',
+  // v6.8.8.9 s2 Gate E mounted: the Deep brain selector's third segment named for the model on this Mac, a stored qwen session's settings on the hybrid card in the seat's tint, following a change made while it is open
+  'tests/mounted-ui/v6889-s2-gate-e-ui.tsx',
+  // v6.8.8.9 s2 Gate G mounted: the check-up's "On this Mac only" button and its line (0 private-cloud calls), and what pressing it runs
+  'tests/mounted-ui/v6889-s2-gate-g-ui.tsx',
+  // v6.8.8.9 s3 Gate A: her worker kept between conversations and her stable start pinned (a second conversation's first request starts with what the worker holds), the tools' rule ending her system message (her turn's own message short), the answer after a look-up with the same tools and a call there recorded not run, the private cloud's and the paid brain's bodies byte for byte as at cbd2ad51
+  'tests/live-session/v6889-s3-gate-a.ts',
+  // v6.8.8.9 s3 Gate A (A1): the worker's PinnedOrder and pin_order: the pinned snapshot is popped last by popitem(last=False) and next(iter()), dropped only when alone
+  'tests/live-session/v6889-s3-pinned-order.ts',
+  // v6.8.8.9 s3 Gate 0: W1 is the local seat's live wording (the private cloud and the paid brain stay W0); a silent Conversation replay runs the real voice adapter with no speak command and no acknowledgment, the reply ends text-only with its route's `silent`, the judge counts it as heard, the run line and row say silent or spoken
+  'tests/live-session/v6889-s3-gate-0.ts',
+  // v6.8.8.9 s3 Gate D4 mounted: the document card (the file's name and line, Preview and Hide preview, Reveal in Finder posting the path, no card for a document that did not write)
+  // v6.8.8.9 s4 Gate 0: a silent Conversation replay starts no voice helper (no hello, launch, microphone or stop; the session says skipped), a spoken start that misses ready asks twice then says VOICE_SLOW_START, the code reaches the typed turn, the speed script, the replay row and the probe's verdict; ready on the second hello is two tries; the local seat's temperature follows its profile (the old carried default reads as not his; a save writes only saved sections)
+  'tests/live-session/v6889-s4-gate-0.ts',
+  'tests/mounted-ui/v6889-s3-gate-d4-ui.tsx',
+  // v6.8.8.9 s3 Gate D3: the document tool by each seat's path (private cloud, paid brain with "your documents" on, local seat): body carries the tool and the parts block, LocAI posts the edit for the document in play, the answer is told what was done; absent on a turn with no document (bodies as at cbd2ad51); the paid switch off sends the withheld line and no text; shelfMatch
+  'tests/live-session/v6889-s3-gate-d3.ts',
+  // v6.8.8.9 s4 Gate D: a document's result is LocAI's to say (a failed edit is LocAI's line and one request to the engine), writing off shows the folder card and on yes arms documents-write for that folder and posts the same edit again (no: nothing posted, "Nothing was written."), the document worker is warmed before the first engine request, no source label on a document turn without web sources, the working caption
+  'tests/live-session/v6889-s4-gate-d.ts',
+  // v6.8.8.9 s4 Gate G: a second local profile takes the seat with no code edit (launch names it, its identity is accepted and the other's refused, the /generate body is the first's), the service stops one worker before starting another and refuses an unknown key, a profile with no tool parser refuses her tools, the missing-features line
+  'tests/live-session/v6889-s4-gate-g.ts',
+  // v6.8.8.9 s4 Gate S mounted: the Deep brain selector in two rows (Private cloud and Cloud Pro; a segment per installed local model, its whole label), a missing folder is not shown, choosing the second profile stores its key and changes the accent
+  'tests/mounted-ui/v6889-s4-gate-s-ui.tsx',
+  // v6.8.8.9 s4 Gate A: a turn sent while her pinned stable start is being read waits for it and is answered with cached prompt tokens (an unpinned read is still stopped by a turn); the launcher remembers the pinned start per profile and has a new worker of that profile read it with pin: true at ready, before any page request (another profile: none; primeStats.atReady)
+  'tests/live-session/v6889-s4-gate-a.ts',
+  // v6.8.8.9 s5 Gate 0: LocAI Voice's exit named by cause and survived mid-reply, room checked before a local model loads, a failed start's step, the warm walk's order, no Apple voice for hers, the prefix cache's ceiling.
+  'tests/live-session/v6889-s5-gate-0.ts',
+  // v6.8.8.9 s5 Gate 0 (0.3 to 0.7): two local models' turns are two series in the store and the check-up, the turn record's local model, the seat's model before any turn, the hybrid's names follow the seated model, the folder chooser
+  'tests/live-session/v6889-s5-gate-0b.ts',
+  // v6.8.8.9 s5 Gate 0 mounted: the card, selector, loading line and tools switch name the seated model; a failed start's line under its choice; the documents folder card chooses a folder (no typed path)
+  'tests/mounted-ui/v6889-s5-gate-0-ui.tsx',
+  // v6.8.8.9 s5 Gate B: the start brief delivers what he missed: a missed Say (notice and run) said once and consumed, cut short it is shown, held from the conversation and told again; waits for her voice; nothing to say writes one Activity row
+  'tests/live-session/v6889-s5-gate-b.ts',
+  // v6.8.8.9 s5 Gate B mounted: a brief that could not be said shows on Today and the Companion page (and Mini TIA); closing it anywhere closes it everywhere and consumes its notice with basis text-shown
+  'tests/mounted-ui/v6889-s5-gate-b-ui.tsx',
+  // v6.8.8.9 s5 Gate H: a typing refusal says why: route.macCommand.hands and Activity evidence carry the readiness code and the walk's counts (no place, out of time, many places); a typing that works carries none
+  'tests/live-session/v6889-s5-gate-h.ts',
+  // v6.8.8.9 s6 Gate 0: a busy main thread is answered and not ended, a stuck one is ended as stuck with its lag, no pong is heartbeat; BrokerCore.swift's tick equals heartbeat.mjs; a warm part ends at its limit and the walk goes on; a switch starts the second model only after the first process is gone; a launch with far less memory than the need starts at every pressure (note only at warning and critical); an exit with no crash and no Jetsam report is unknown; a turn open when Voice is lost is closed and she asks him to say it again; a stopped helper's late exit never reaches the next conversation
+  'tests/live-session/v6889-s6-gate-0.ts',
+  // v6.8.8.9 s6 Gate 0 mounted: the Diagnostics card's worker lines are a popover pill, its room and main-thread lag rows, and the lost-voice line in the transcript
+  'tests/mounted-ui/v6889-s6-gate-0-ui.tsx',
+  // v6.8.8.9 s6 Gate 0b: two profiles' parameters are saved and read apart (an old `qwen` record is Qwen's; a made-up third profile gets its own defaults, basis and Top-K with no code change; the fingerprint names the profile); the worker passes top_k only when set and the page's body carries topK only when set; every tint a profile names has one colour rule; seat-facing names follow the seat; a Skills column and a use row per local model; the Deep brain change's time
+  'tests/live-session/v6889-s6-gate-0b.ts',
+  // v6.8.8.9 s6 Gate 0b mounted: her parameters wear the seated model's tint with its own defaults and a Top-K control, each model's sliders are its own, a failure of the other model is not under the selector, the error line clears when he changes the Deep brain
+  'tests/mounted-ui/v6889-s6-gate-0b-ui.tsx',
+  // v6.8.8.9 s6 Gate H: an open then a type with no app types in the opened app; a no-document refusal gives the brain one more round (its words not said, at most three commands done, a second failure says what she tried and never tells him to do it; sensitive-field, dialog and places-many never go back; the on-device read's hand-off returns `tried`); a dropped call's reason is on the route; a page that discards the insertion gets one value write and the read-back decides; the stand-in obeys the same codes
+  'tests/live-session/v6889-s6-gate-h.ts',
+  // v6.8.8.9 s7 Gate V: silence is a kill only at the one bound (30 s) and a shorter one is recorded with its lengths; a launcher tick 5 s late ends nothing and is kept as loop lag; an app that exits is restarted at once; a sentence spoken to a restarted LocAI Voice is a new numbered turn and is answered; voiceSilenceOf and the last ten silences in the export
+  'tests/live-session/v6889-s7-gate-v.ts',
+  // v6.8.8.9 s7 Gate H: the private cloud's and the paid brain's seats are asked again with turnTools and tried after a no-document refusal (the cure is on the route); a play that landed paused is sent again and the step says how many plays were sent
+  'tests/live-session/v6889-s7-gate-h.ts',
+  // v6.8.8.9 s7 Gate A: a stand-in worker (the production serve() with a fixture runtime, LOCAI_LOCAL_MODEL set) takes one clip for a profile with audio and refuses it audio-unsupported for one without, with its codes for a malformed or 31-second clip; the launcher's generate takes a 1.4 MB body and every other route keeps 256 KB
+  'tests/live-session/v6889-s7-gate-a.ts',
+  // v6.8.8.9 s7 Gate A and G2: no conversation request to /launcher/tai/local/generate carries `audio`; MlxRuntime.pinned_shared counts the shared prefix and names the first difference; the turn's receipt keeps pinnedStart
+  'tests/live-session/v6889-s7-gate-a-seat.ts',
+  // v6.8.8.9 s7 Gate G: a refused warm read keeps its code (the turn's warmRead.code, the launcher's primeStats.codes); her pinned start is proven at its real size (a cache that holds 2,048 and not 3,500 turns the prefix cache off with both numbers, a later prime is refused prime-unsupported; one that holds it all stays on); the composer reads Loading <model> then Resting, did not load with its reason; Top-K is one slider reading Off at its first stop and each sampling control has its line
+  'tests/live-session/v6889-s7-gate-g.ts',
+  // v6.8.8.9 s7 Gate Q: the seat's body carries look_up's rule (anything that may have changed since she was trained) and wait's (not for a correction) with today's date line; mac7 to mac10 and c61, n41 in the probe's sets; no word-matched Governor advice in the conversation (retrieval.governor-advice gone); the source tool is read for a named path, else search
+  'tests/live-session/v6889-s7-gate-q.ts',
+  'tests/mounted-ui/v6889-s7-gate-g-ui.tsx',
+  // v6.8.8.9 s7 Gate N: a done command is said in the seat's own words (held, checked against LocAI's receipt: numbers, days, names, two sentences; within 1.5 s past the receipt) with the receipt on the route and one ask carrying didThis and no tools; a refusal, a late or empty sentence is LocAI's line and her request is stopped; Apple's on-device model phrases the read's command with the private cloud in the seat, the local model with the local seat; the deep brain that made the call says it
+  'tests/live-session/v6889-s7-gate-n.ts',
+  'tests/mounted-ui/v6889-s7-gate-n-ui.tsx',
+  // v6.8.8.9 s6 Gate M: Music closed and slow to start plays on the first ask with the longer wait and the play's numbers on the route; closeUncertainPlay writes the player's real outcome (verified or failed with its reason, nothing when the read fails); the store's fold gives an uncertain entry its later outcome; media.state is in the one list and the stand-in obeys it
+  'tests/live-session/v6889-s6-gate-m.ts',
+  // v6.8.8.9 s6 Gate M mounted: a play closed after its turn shows its real outcome in Activity, not "Its check was due"
+  'tests/mounted-ui/v6889-s6-gate-m-ui.tsx',
+  // v6.8.8.9 s6 Gate R: Ty's recorded answers of 12-14 replayed through today's code give 47 of 60 and 53 of 60 (c16, h-c07, h-c28, h-c44 now right, nothing that was right is wrong); the yes or no's question lists what the tools do and calls a story no ask; resume is a media choice and runs as play; a timer with no amount takes the one number he said (not two); an app he did not say is Music, open and a play in one app is one command, a second call is dropped only after an event; media is live and shortcuts are not
+  'tests/live-session/v6889-s6-gate-r.ts',
+  // v6.8.8.9 s6 Gate E: an event or a reminder drafted from the brain's title, day and time equals the draft from his sentence; word times (at ten tomorrow, three thirty on Friday, tonight at eight) read through the time field and a morning with no hour stays a question; a field that is not his word is refused with its reason and read from his sentence; the deep brain's add calls and the read's add tool carry the three optional fields
+  'tests/live-session/v6889-s6-gate-e.ts',
+  // v6.8.8.9 s8 item 0.1: on a turn read as acting in an app her words are held; with no call she is asked once more with her tools, then LocAI says nothing was done (route actRan false); a typed or paused claim with nothing done becomes LocAI's correction; actionNotDone is true for actRan false
+  'tests/live-session/v6889-s8-gate-0-act.ts',
+  // v6.8.8.9 s8 item 0.2: her one sentence is asked with the seat's tools and the same stable start as a turn (only the note differs); a call in it is dropped and LocAI's line is said (tool-call); herShared reaches the route
+  'tests/live-session/v6889-s8-gate-0-her-words.ts',
+  // v6.8.8.9 s8 (0.3): the replay measures her as she is (her tools by his switch) and never writes; the local seat's no-words line
+  'tests/live-session/v6889-s8-gate-0-replay.ts',
+  // v6.8.8.9 s8 (0.4): the on-device read: a fact to keep is not a reminder (the add tool, the yes or no), the last-did line (off), n42 to n44
+  'tests/live-session/v6889-s8-gate-0-read.ts',
+  // v6.8.8.9 s8 (0.5): a file LocAI cannot change is refused first in its words with an offer of a new Word file; writing off says its line once; every document code is LocAI's to say; a look at the folders leaves the ledger as it was; an attached file stays in play; an attach re-warms the seat with the document turn's tools
+  'tests/live-session/v6889-s8-gate-0-docs.ts',
+  // v6.8.8.9 s8 (0.5) mounted: the new Word file card shows the name and her lines; Make the new file answers yes, Decline no, and a yes with other lines than shown is not approved
+  'tests/mounted-ui/v6889-s8-gate-0-docs-ui.tsx',
+  // v6.8.8.9 s8 (0.6): a spoken reply's voiceStart carries five stamps in order (first sentence whole, speech asked, audio received, playback started; text whole present); the speech path reads no build check; the build hash and platform stamp are kept; Gemma's sampling is 0.6 / 0.95 / 64
+  'tests/live-session/v6889-s8-gate-0-sound.ts',
+  // v6.8.8.9 s8 Gate T: a paid turn keeps the local student's request too (built dry, nothing loaded); a local habit reaches only the local seat's request body; a realtime reply he heard becomes an example and a cancelled one does not; stars kept through the trim and removed on the second press; examples per student, Teach her for the seat in use
+  'tests/live-session/v6889-s8-gate-t.ts',
+  // v6.8.8.9 s8 Gate A: a clip leaves only for a local model that hears, with his switch on, on a spoken unsure turn, never in a replay, by reference (the launcher fetches it from LocAI Voice); dropped at the reply's end; the stable start is kept; the confidence spelling is typechecked before LocAI Voice builds
+  'tests/live-session/v6889-s8-gate-a.ts',
+  // v6.8.8.9 s8 Gate T mounted: the star on her reply (not his turn) reads off and on without colour alone, keeps and removes the example through the real favorites path; Health › Sleep shows one line per student
+  'tests/mounted-ui/v6889-s8-gate-t-ui.tsx',
+  // v6.8.8.9 s9 item 0.2: the local loads record (a load row at a worker's first ready health, an off row with the worker's reason, the kept check, the last 50), GET /tai/local/loads, and warmRead.why beside warmRead.code on a refused warm read
+  'tests/live-session/v6889-s9-gate-0-loads.ts',
+  // v6.8.8.9 s9 items 0.3 and 0.4: the read's in_app carries the app he named (checked against his words) to the deep seat; a type or press with no app takes it, never the front app; after a cure step the stopped command runs once more; a yes right after her question skips the on-device read
+  'tests/live-session/v6889-s9-gate-0-act.ts',
+  // v6.8.8.9 s9 item 0.5: a PDF edit says PDF_OFFER_LINE, asks the one PDF card, makes a Word copy with the changes then a new PDF (create, export; at most one folder card); a header, footer and text box are parts; a reply cut at its limit is not carried or summarised
+  'tests/live-session/v6889-s9-gate-0-docs.ts',
+  // v6.8.8.9 s9 item 0.5 mounted: Preview opens the slide-out pane and renders nothing in the transcript; the PDF card shows both names and every change and his yes is bound to them
+  'tests/mounted-ui/v6889-s9-gate-0-docs-ui.tsx',
+  // v6.8.8.9 s9 item 0.6: a pass he started says by you (also when it resumed the open pass, listed at the time he started it); each student taught in a pass is kept
+  'tests/live-session/v6889-s9-gate-0-sleep.ts',
+  // v6.8.8.9 s9 item 0.6 mounted: every history row says who started it; "Run sleep now" makes the list re-read
+  'tests/mounted-ui/v6889-s9-gate-0-sleep-ui.tsx',
+  // v6.8.8.9 s9 item 0.7 mounted: the star is on her reply in the transcript sheet only, not on the stage
+  'tests/mounted-ui/v6889-s9-gate-0-star-ui.tsx',
+  // v6.8.8.9 s9 item 0.8 mounted: the top bar's chip shows the realtime voices' running estimate (est.), the snapshot is kept and a crash is written at the next start once, Gemini Live writes its receipt
+  'tests/mounted-ui/v6889-s9-gate-0-realtime-ui.tsx',
+  // v6.8.8.9 s9 item 0.10: the probe's request body equals the live local seat's for five sentences (messages, tools, sampling); the probe library holds no copy of her wording
+  'tests/live-session/v6889-s9-gate-0-live-request.ts',
+  // v6.8.8.9 s9 the contract: one list of brains (order, numbers, tint, a new profile, installed, who answered, never Qwen on a Gemma row) and the Controls masters over the switches that exist (remember what was on, Zero-egress inverted, Acts on her own, count, subscribe)
+  'tests/live-session/v6889-s9-contract.ts',
+  // v6.8.8.9 s9 Gate K (Lane K) mounted: three checks and the brains each runs for with minutes, private-cloud calls and dollars (from the real evals list), All in turn, a replay seats each brain and puts his choice back, a local replay makes no /tai/pcc/ call, nothing appears or greys out while a run goes, the pills on Workbench
+  'tests/mounted-ui/v6889-s9-gate-k-ui.tsx',
+  // v6.8.8.9 s9 Gate K3/K4 (Lane K) mounted: every element of the old Check-up (K3_OLD_TO_NEW.md) mounted in its new place, results in each tab, Teach her its own card in Health
+  'tests/mounted-ui/v6889-s9-gate-k3-ui.tsx',
+  // v6.8.8.9 s9 Gate B (Lane K) mounted: five stand-in brains listed on every Check-up screen, the use pane and the shared rows; picking one filters; the use pane's bars by who answered in each brain's tint; a Gemma row never reads Qwen
+  'tests/mounted-ui/v6889-s9-gate-b-ui.tsx',
+  // v6.8.8.9 s9 Gate S (S8): an event and a reminder ask first by default and take the pill; on her own no card, a field not in his words is refused (his own words used), she reads it back; an automation or his phone still asks; the event keeps its Undo and its delete is its own card
+  'tests/live-session/v6889-s9-gate-s-own.ts',
+  // v6.8.8.9 s9 Gate S mounted: "All" is "Controls" (four readouts, eight masters, the cloud group); each master throws and restores; a pill and its ability card are one state; Zero-egress dims the cloud group and still overrides; the brain in the seat; "Hey TIA" only on the Microphone card; the Governor tool absent while off; the private cloud's card reads fm serve
+  'tests/mounted-ui/v6889-s9-gate-s-controls-ui.tsx',
+  // v6.8.8.9 s9 Gate C mounted: the composer has neither Start an errand nor Check Readiness and an errand still starts from his sentence (start_errand); readiness is one This Mac card the rail points at; an attached file's line with Remove in the place of "Ask TIA something"; "Mic off · Loading Gemma 4 E4B"; Today shows today only and What she changed is beside the sleep pane; the sleep pane folds each earlier day into one line, his pass stays listed; wide rows; the Activity card beside its rows; the scan look on a window read
+  'tests/mounted-ui/v6889-s9-gate-c-ui.tsx',
+  // v6.8.8.9 s9 Gate B follow-ups mounted: Today's "Who answered today" lists every brain (a brain with nothing today by name alone); Activity › Conversations' brain chips filter by who answered and each dot wears its brain's own tint (Gemma never Qwen's purple, a paid brain its provider's)
+  'tests/mounted-ui/v6889-s9-gate-b2-ui.tsx',
+  // v6.8.8.9 s9 Gate S (S9) at the seam: model_advice is in the local seat's tools and the request body only while his switch is on; runDeepTool says the Governor's line or has the seat answer told its note; no call, nothing runs
+  'tests/live-session/v6889-s9-gate-s9-seam.ts',
+  // v6.8.8.9 s10 Z3 the contract: the seat hold (open, close, the owner's calls kept alive, another owner refused with seat-held, idle and longest bounds); on the real launcher service the probe's hold refuses the page's launch and stop, a profile switch and an automatic restart, and the page is served once it closes or goes idle
+  'tests/live-session/v6889-s10-seat-hold.ts',
+  // v6.8.8.9 s10 Z3 the page: readiness against the real launcher reads a held seat as a check running (quiet, nothing to prepare again, nothing switched); the replay holds the seat and names its hold; a turn names the model its worker says answered; the replay leaves a sentence another model answered unscored
+  'tests/live-session/v6889-s10-z3-page.ts',
+  // v6.8.8.9 s10 Z1/Z2 (Lane U) in headless Chrome at 1440 and 2560 px: Controls fills its page (its own root, four readouts in one row, every grid the page's width, masters 4 across), the Mac commands card stacks with This Mac's cards
+  'tests/mounted-ui/v6889-s10-lane-u-controls-layout.ts',
+  // v6.8.8.9 s10 Z1/Z2 (Lane U) mounted: the Mac commands card is one of This Mac's stacked cards (the shared Card, in no other card, one row of pills); Controls has its own root name and the board's order
+  'tests/mounted-ui/v6889-s10-lane-u-this-mac-stack.tsx',
+  // v6.8.8.9 s10 Z7 (Lane H): the clip asked runs from his first word's start to the turn's close on LocAI Voice's clock (Voice's half second lies before his first word), else as before; hear-me asks by the same rule and reports the clip against the turn
+  'tests/live-session/v6889-s10-lane-h-clip.ts',
+  // v6.8.8.9 s10 Z5 (Lane W): her thinking (<|channel> … <channel|>) is never spoken, closed, open or before a tool call (the call still parsed); spoken thought measured from the raw text; a thought-only reply goes the empty-reply way and says thoughtOnly; a model without the marks is byte for byte as before
+  'tests/live-session/v6889-s10-lane-w-thought.ts',
+  // v6.8.8.9 s10 Z6 (Lane W): a kept check that errs or is cut short leaves the cache on and is asked again at the next pin; only a completed reading below the bar turns it off; a load without a kept start is recorded and reloaded once, never twice, never under a turn in flight; the reload and warm-refused rows
+  'tests/live-session/v6889-s10-lane-w-kept.ts',
+  // v6.8.8.9 s10 Z3 (Lane W): every worker answer names the profile that answered and the sampling it resolved; the launcher's prime and askOnce pass it on
+  'tests/live-session/v6889-s10-lane-w-profile.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
@@ -699,7 +871,7 @@ const V6863_REGRESSIONS: readonly string[] = [
 //   milestone      only in the milestone lane (before a merge, after an escalated quick lane, or on request)
 
 /** The release this branch is developing. `npm test` (--release current) and preflight use this manifest. */
-export const DEVELOPMENT_RELEASE = '6.8.8.8';   // v6.8.8.8 s10Z (Z3): the release this branch develops
+export const DEVELOPMENT_RELEASE = '6.8.8.9';   // v6.8.8.8 s10Z (Z3); v6.8.8.9 s10 (Z10): the release this branch develops
 
 export type TestTier = 'always-on' | 'change-impact' | 'milestone';
 
@@ -861,8 +1033,8 @@ export const KNOWN_FAILING: readonly { file: string; until: string; reason: stri
      (twice the shown estimate, never above 25% of the job's ceiling), and v6821-contained-profile stages a small temporary repository from its commit. */
 ];
 
-/** v6.8.8.8 s10Z (Z3): the regressions the development manifests carry, from v6.8.6.1 to v6.8.8.8 (one list, read by the
- *  6.8.7 manifest and by 6.8.8.8's, the release this branch develops). */
+/** v6.8.8.8 s10Z (Z3): the regressions the development manifests carry, from v6.8.6.1 on (one list, read by the 6.8.7
+ *  manifest, by 6.8.8.8's and by 6.8.8.9's, the release this branch develops; v6.8.8.9's own files are in V688_REGRESSIONS). */
 const DEVELOPMENT_REGRESSIONS = (): string[] => [
       ...V6861_REGRESSIONS, ...V6862_REGRESSIONS, ...V6863_REGRESSIONS,
       ...V6864_REGRESSIONS, ...V6865_REGRESSIONS, ...V6866_REGRESSIONS, ...V6871_REGRESSIONS, ...V6873_REGRESSIONS, ...V6874_REGRESSIONS, ...V6875_REGRESSIONS, ...V688_REGRESSIONS,
@@ -882,6 +1054,12 @@ const DEVELOPMENT_REGRESSIONS = (): string[] => [
 ].filter(f => !isRetiredTest(f));
 
 export const RELEASE_MANIFESTS: ReleaseManifest[] = [
+  {
+    version: '6.8.8.9',
+    note: 'v6.8.8.9: the close (session 10). A model on this Mac in the deep seat with her tools (Qwen 3.5 4B, Gemma 4 E4B), documents in the conversation, one model at a time, her thinking never spoken. NOT RELEASED until Ty\'s acceptance and the milestone grid on the candidate.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: DEVELOPMENT_REGRESSIONS(),
+  },
   {
     version: '6.8.8.8',
     note: 'v6.8.8.8: the close (session 10Z). Her hands press by name and type where she can find the place; the command read on this Mac from his replay; Cloud Pro by asking. NOT RELEASED until Ty\'s run and the milestone grid on the candidate.',

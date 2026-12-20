@@ -4,15 +4,16 @@
  * "Cloud Pro, then Qwen". Cloud Pro is the "TAI Cloud Pro" shortcut: when it is not on this Mac the card says how to add
  * it, and the chart skips it.
  */
+import { seatedName } from '../utils/tai/localModels';   // v6.8.8.9 s5 (0.3)
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Card, Segmented } from './ui';
 import { DEEP_FALLBACK_OPTIONS, deepChoiceRevision, loadDeepFallback, saveDeepFallback, subscribeDeepChoice, type DeepFallback } from '../utils/tai/brains/deepChoice';
 import { cloudProReadiness, CLOUD_PRO_RECIPE, type CloudProReady } from '../utils/tai/brains/cloudPro';
 
 const WHAT: Readonly<Record<DeepFallback, string>> = {
-  ask: 'She tells you the private cloud cannot answer and you choose: try again, or Qwen on this Mac.',
-  'cloud-pro-ask': 'Cloud Pro answers. If it cannot either, she tells you and you choose: try again, or Qwen on this Mac.',
-  'cloud-pro-qwen': 'Cloud Pro answers. If it cannot either, Qwen answers on this Mac (he loads first, about 12 seconds).',
+  ask: `She tells you the private cloud cannot answer and you choose: try again, or ${seatedName()} on this Mac.`,
+  'cloud-pro-ask': `Cloud Pro answers. If it cannot either, she tells you and you choose: try again, or ${seatedName()} on this Mac.`,
+  'cloud-pro-qwen': `Cloud Pro answers. If it cannot either, ${seatedName()} answers on this Mac (she loads first if she is not loaded).`,
 };
 /** Cloud Pro's state in words. Pure. */
 export function cloudProWords(r: CloudProReady | null): string {

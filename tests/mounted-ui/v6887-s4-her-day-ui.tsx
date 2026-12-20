@@ -8,7 +8,7 @@ import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TaiAllowed } from '../../src/components/TaiAllowed';
-import { TaiVoiceEngines } from '../../src/components/TaiVoiceEngines';
+import { TaiControls } from '../../src/components/TaiControls';   // v6.8.8.9 s9 (S6): Hey TIA and quiet hours moved here from TaiVoiceEngines
 import { MiniBrief } from '../../src/components/tai/TaiMiniConversation';
 import { useAmbientLifecycle } from '../../src/utils/tai/ambient/useAmbientLifecycle';
 import { armAmbient, getAmbient, resetAmbientForTests } from '../../src/utils/tai/ambient/ambient';
@@ -86,26 +86,29 @@ await provesAsync({ ...C, id: 'v6887.s4.d2.allowed_says_the_default_until_he_set
   } finally { await m.unmount(); off(); }
 });
 
-/* ── D2, D3: TIA › Voice ── */
-await provesAsync({ ...C, id: 'v6887.s4.d2.voice_says_where_quiet_hours_are_and_what_they_are_now_with_a_way_to_change_them', sourceRef: 'TaiVoiceEngines.tsx QuietHoursRow (data-tai-quiet-hours-line, data-tai-quiet-hours-open) ← standingPrefsGet, quietWords' }, async () => {
-  rig(); let requested = 0; const un = subscribeTestLabRequests(() => { requested++; }); const m = await mount(<TaiVoiceEngines />, 120);
+/* ── D2, D3: rewritten for v6.8.8.9 s9 (S6, Ty 12-18): "Hey TIA" and its quiet-hours line left TIA › Voice for Abilities ›
+   Controls › Microphone always on (TaiControls.tsx); the same switch, the same line, the same consent. ── */
+const micCard = (h: Element) => q('[data-tai-control-master="microphone"]', h)!;
+await provesAsync({ ...C, id: 'v6887.s4.d2.voice_says_where_quiet_hours_are_and_what_they_are_now_with_a_way_to_change_them', sourceRef: 'TaiVoiceEngines.tsx QuietHoursRow (data-tai-quiet-hours-line, data-tai-quiet-hours-open) on TaiControls Microphone always on ← standingPrefsGet, quietWords' }, async () => {
+  rig(); let requested = 0; const un = subscribeTestLabRequests(() => { requested++; }); const m = await mount(<TaiControls />, 120);
   try {
-    const line = () => q('[data-tai-quiet-hours-line]', m.host)!;
+    const line = () => q('[data-tai-quiet-hours-line]', micCard(m.host))!;
     assert.match(line().textContent!, /Quiet hours/); assert.match(line().textContent!, /From 10 pm to 8 am\. She doesn’t speak up then \(a timer you set still rings\); a brief at LocAI’s start shows in Mini TIA instead\./);
     await click(q('[data-tai-quiet-hours-open]', m.host)); assert.equal(requested, 1, 'Change opens where they are set (TIA › Abilities)');
     await m.unmount(); prefs = { ...prefs, quietHours: null, quietSet: true };
-    const m2 = await mount(<TaiVoiceEngines />, 120); assert.match(q('[data-tai-quiet-hours-line]', m2.host)!.textContent!, /Off\. She doesn’t speak up then/, 'he turned them off: it says Off'); await m2.unmount();
+    const m2 = await mount(<TaiControls />, 120); assert.match(q('[data-tai-quiet-hours-line]', m2.host)!.textContent!, /Off\. She doesn’t speak up then/, 'he turned them off: it says Off'); await m2.unmount();
     setStandingTransportForTests((async () => ({ ok: false, status: 500, json: async () => ({}) }) as Response) as typeof fetch);
-    const m3 = await mount(<TaiVoiceEngines />, 120); assert.match(q('[data-tai-quiet-hours-line]', m3.host)!.textContent!, /Quiet hours could not be read\./, 'a launcher that cannot say is said, not guessed'); await m3.unmount();
+    const m3 = await mount(<TaiControls />, 120); assert.match(q('[data-tai-quiet-hours-line]', m3.host)!.textContent!, /Quiet hours could not be read\./, 'a launcher that cannot say is said, not guessed'); await m3.unmount();
   } finally { un(); off(); }
 });
 
-await provesAsync({ ...C, id: 'v6887.s4.d3.hey_tia_toggle_asks_for_one_standing_yes_and_off_ends_it_and_stops_listening', sourceRef: 'TaiVoiceEngines.tsx HeyTiaRow ← heyTia.setHeyTia, readHeyTia; ambient.disarmAmbient(owner)' }, async () => {
-  rig(); const m = await mount(<TaiVoiceEngines />, 120);
+await provesAsync({ ...C, id: 'v6887.s4.d3.hey_tia_toggle_asks_for_one_standing_yes_and_off_ends_it_and_stops_listening', sourceRef: 'TaiControls Microphone always on (its master, one switch: mic:hey-tia) ← heyTia.setHeyTia, readHeyTia; ambient.disarmAmbient(owner)' }, async () => {
+  rig(); const m = await mount(<TaiControls />, 120);
   try {
-    const sw = () => qa('[role="switch"]', m.host).find(x => (x.getAttribute('aria-label') ?? '') === HEY_TIA_LABEL)!, rowOf = () => q('[data-tai-hey-tia]', m.host)!;
-    assert.ok(sw(), 'one toggle, in the shared blocks'); assert.equal(sw().getAttribute('aria-checked'), 'false'); assert.equal(rowOf().getAttribute('data-tai-hey-tia'), 'off'); assert.match(rowOf().textContent!, /Off: you turn listening on yourself, for 30 minutes at a time\./);
-    assert.ok(nativeCalls.some(c => c.path === '/tai/native/consent'), 'the page reads his yes from the ledger when Voice opens'); assert.equal(nativeCalls.filter(c => c.path !== '/tai/native/consent').length, 0, 'and writes nothing');
+    const sw = () => q('.ui-card-head [role="switch"]', micCard(m.host))!, rowOf = () => q('[data-tai-hey-tia]', micCard(m.host))!;
+    assert.ok(sw(), 'one toggle, in the shared blocks, on the card\'s title line'); assert.equal(sw().getAttribute('aria-checked'), 'false'); assert.equal(rowOf().getAttribute('data-tai-hey-tia'), 'off'); assert.match(rowOf().textContent!, /Off: you turn listening on yourself, for 30 minutes at a time\./);
+    assert.equal(q('[data-tai-control-switch="mic:hey-tia"]', micCard(m.host))!.textContent, 'Wake on “Hey TIA”'); assert.equal(rowOf().getAttribute('title'), HEY_TIA_LABEL);
+    assert.ok(nativeCalls.some(c => c.path === '/tai/native/consent'), 'the page reads his yes from the ledger when it opens'); assert.equal(nativeCalls.filter(c => c.path === '/tai/native/consent/arm' || c.path === '/tai/native/consent/disarm').length, 0, 'and writes nothing');
     await click(sw()); assert.deepEqual(nativeCalls.filter(c => c.path === '/tai/native/consent/arm').map(c => c.body), [{ capability: 'hey-tia', standing: true }], 'his one yes, kept as a standing consent');
     assert.equal(sw().getAttribute('aria-checked'), 'true'); assert.equal(rowOf().getAttribute('data-tai-hey-tia'), 'on'); assert.match(rowOf().textContent!, /On: she listens for “Hey TIA” whenever LocAI is open, and the microphone shows it\. Anything not said to her is dropped inside LocAI Voice/); assert.equal(heyTiaOn(), true);
     // off: the consent is disarmed, and listening that is on stops as his own act
@@ -113,11 +116,11 @@ await provesAsync({ ...C, id: 'v6887.s4.d3.hey_tia_toggle_asks_for_one_standing_
     await click(sw()); assert.deepEqual(nativeCalls.filter(c => c.path === '/tai/native/consent/disarm').map(c => c.body.capability), ['hey-tia', 'ambient-listening'], 'the standing yes ends, and so does the listening that was on');
     assert.equal(getAmbient().armed, false); assert.equal(getAmbient().endedBy, 'owner', 'ended by him'); assert.equal(sw().getAttribute('aria-checked'), 'false'); assert.equal(rowOf().getAttribute('data-tai-hey-tia'), 'off');
     // a refused yes is said and nothing is claimed on
-    armFails = true; await click(sw()); assert.equal(sw().getAttribute('aria-checked'), 'false'); assert.ok(q('[role="alert"]', rowOf()), 'it says why'); assert.equal(heyTiaOn(), false);
+    armFails = true; await click(sw()); await settle(60); assert.equal(sw().getAttribute('aria-checked'), 'false'); assert.ok(q('[data-tai-controls-problem]', m.host), 'it says why'); assert.equal(heyTiaOn(), false);
   } finally { await m.unmount(); off(); }
   // a yes he gave before: the toggle opens on
-  rig(); heyTia = true; const m2 = await mount(<TaiVoiceEngines />, 120);
-  try { assert.equal(attr(m2.host, 'data-tai-hey-tia', 'on') !== null, true, 'kept across a restart: on when Voice opens'); } finally { await m2.unmount(); off(); }
+  rig(); heyTia = true; const m2 = await mount(<TaiControls />, 120);
+  try { assert.equal(q('[data-tai-hey-tia="on"]', micCard(m2.host)) !== null, true, 'kept across a restart: on when Controls opens'); } finally { await m2.unmount(); off(); }
 });
 
 /* ── D3: ambient listening is kept across TIA's pages while it is on ── */

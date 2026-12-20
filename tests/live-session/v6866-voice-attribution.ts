@@ -39,21 +39,21 @@ await provesAsync({ ...C, id: 'v6866.attr.launcher_marks_buffered_events_as_repl
   const L = await ttsLauncher('all-downloaded', { LOCAI_POCKET_FIXTURE: '1', LOCAI_POCKET_FIXTURE_BEHAVE: 'slow-first' });
   const ac = new AbortController();
   try {
-    // No one is subscribed: the fallback (with its reason and reply) is buffered by the launcher.
+    // No one is subscribed: the held sentence (ttsHeld, with its reason and reply; v6.8.8.9 s5: no Apple fallback) is buffered by the launcher.
     await L.bridge.post('/tai/speech/launch', {}); await L.bridge.post('/tai/speech/command', { cmd: 'start' });
     await L.fetcher('/launcher/tai/pocket/warm', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-LocAI-Client': 'locai-app' }, body: JSON.stringify({ voiceId: 'pocket:jean' }) });
-    await L.bridge.post('/tai/speech/command', { cmd: 'speakGenerated', utteranceId: 'h1', replyId: 'apple-r1-old', voiceId: 'pocket:jean', fallbackVoiceId: 'fixture.voice.ava', text: 'This one is slow to start.', whenNotReady: 'apple', firstAudioMs: 400, waitMs: 400, final: true });
+    await L.bridge.post('/tai/speech/command', { cmd: 'speakGenerated', utteranceId: 'h1', replyId: 'apple-r1-old', voiceId: 'pocket:jean', fallbackVoiceId: 'fixture.voice.ava', text: 'This one is slow to start.', whenNotReady: 'wait', firstAudioMs: 400, waitMs: 400, final: true });
     await new Promise(r => setTimeout(r, 3500));
     const res = await L.fetcher('/launcher/tai/speech/events', { headers: { 'X-LocAI-Client': 'locai-app' }, signal: ac.signal });
     const reader = res.body!.getReader(), dec = new TextDecoder(); let buf = ''; const seen: Array<Record<string, unknown>> = [];
     const pump = (async () => { for (;;) { const { value, done } = await reader.read(); if (done) return; buf += dec.decode(value); let i; while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); if (line.trim()) seen.push(JSON.parse(line)); } } })().catch(() => undefined);
-    await until(() => seen.some(e => e.type === 'ttsFallback'), 'the buffered fallback is replayed');
-    const fb = seen.find(e => e.type === 'ttsFallback')!;
+    await until(() => seen.some(e => e.type === 'ttsHeld'), 'the buffered held-sentence event is replayed');
+    const fb = seen.find(e => e.type === 'ttsHeld')!;
     assert.equal(fb.replayed, true, 'a buffered event is marked replayed'); assert.equal(fb.reason, 'slow-first-audio'); assert.equal(fb.replyId, 'apple-r1-old');
     // An event that happens after the subscriber is connected is live: not marked.
-    await L.bridge.post('/tai/speech/command', { cmd: 'speakGenerated', utteranceId: 'h2', replyId: 'apple-r1-new', voiceId: 'pocket:jean', fallbackVoiceId: 'fixture.voice.ava', text: 'Another slow one.', whenNotReady: 'apple', firstAudioMs: 400, waitMs: 400, final: true });
-    await until(() => seen.some(e => e.type === 'ttsFallback' && e.utteranceId === 'h2'), 'the live fallback');
-    assert.equal(seen.find(e => e.type === 'ttsFallback' && e.utteranceId === 'h2')!.replayed, undefined, 'a live event is not marked');
+    await L.bridge.post('/tai/speech/command', { cmd: 'speakGenerated', utteranceId: 'h2', replyId: 'apple-r1-new', voiceId: 'pocket:jean', fallbackVoiceId: 'fixture.voice.ava', text: 'Another slow one.', whenNotReady: 'wait', firstAudioMs: 400, waitMs: 400, final: true });
+    await until(() => seen.some(e => e.type === 'ttsHeld' && e.utteranceId === 'h2'), 'the live held-sentence event');
+    assert.equal(seen.find(e => e.type === 'ttsHeld' && e.utteranceId === 'h2')!.replayed, undefined, 'a live event is not marked');
     void pump;
   } finally { ac.abort(); await L.close(); }
 });

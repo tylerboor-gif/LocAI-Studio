@@ -41,14 +41,13 @@ await provesAsync({ claim: ['v688.t.voice_card_audition_no_carets'], id: 'v688.t
     assert.match(text(alba), /This voice did not load: The alba voice is not in the Hugging Face cache\./);
     await act(async () => { buttons(marius)[1].props.onClick(); });
     assert.deepEqual(used, ['pocket:marius']);
-    // No caret dropdown, no caret fold: the preload choice is a radiogroup, the credits are plain text that is already there.
+    // No caret dropdown, no caret fold: the credits are plain text that is already there.
     assert.equal(r.root.findAll(n => n.type === 'select' || n.type === 'details' || n.type === 'summary').length, 0);
     assert.equal(r.root.findAll(n => n.type === 'button' && n.props['aria-expanded'] !== undefined).length, 0, 'nothing folds');
-    const seg = r.root.findAll(n => n.props?.role === 'radiogroup' && n.props['aria-label'] === 'When Kyutai Pocket TTS loads' && typeof n.type === 'string')[0];
-    assert.ok(seg, 'the preload choice is a segmented control');
-    const start = seg.findAll(n => n.type === 'button' && n.props['data-segment'] === 'start')[0];
-    await act(async () => { start.props.onClick(); });
-    assert.equal(loadTtsPrefs().pocketPreload, 'start');
+    // v6.8.8.9 s5 (0.1e): "Load the voice" is gone (her voice loads when LocAI starts, always): no preload choice, and no stored one is read.
+    assert.equal(r.root.findAll(n => n.props?.role === 'radiogroup' && n.props['aria-label'] === 'When Kyutai Pocket TTS loads').length, 0, 'no preload choice');
+    assert.ok(!/Load the voice/.test(text(r.root)));
+    assert.equal('pocketPreload' in loadTtsPrefs(), false);
     assert.match(text(r.root), /Credits and licences · pocket-tts 4\.0\.1/);
     assert.match(text(r.root), /Marius: voice-donations \(Selfie\.wav\), CC0/);
     assert.match(text(r.root), /Cosette: Expresso ex04, CC BY-NC 4\.0/);

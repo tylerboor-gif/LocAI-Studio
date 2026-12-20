@@ -1,18 +1,239 @@
-# v6.8.8.8: session 10Z at its FINAL PAUSE (Gate F's six faults fixed at their causes and the command read from Ty's replay, Gate Z built; CI on the last code push; NOT RELEASED; in progress on claude/keen-faraday-rs7esi)
+# v6.8.8.9: session 10 (Gate Z and the close: the seat hold, close-9 mended and read, her thinking hidden, the live turn as the measure, the version, the archive; NOT RELEASED; on claude/gifted-bardeen-lzshfb, run 50552429346 green on `8c0bfd9d`, pull request [#128](https://github.com/tylerboor-gif/LocAI-Studio/pull/128) to `main` for Ty's review)
+
+Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_10](docs/build-contract/v6.8.8.9/SESSION_10.md). Report: [GATE_S10](docs/build-contract/v6.8.8.9/GATE_S10.md). Close report: [CLOSEOUT](docs/build-contract/v6.8.8.9/CLOSEOUT.md). `package.json`, `package-lock.json`, `APP_VERSION`, `DEVELOPMENT_RELEASE` and the release entry read 6.8.8.9.
+
+## v6.8.8.9 session 10
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed in sessions 9 and 10 (the last Swift change is session 8's `d9c726fb`). Status: [RESUME](RESUME.md) holds Ty's acceptance; the session's green run is 50552429346 on `8c0bfd9d` (two red runs before it, each read and fixed; see the table). Starts from `9a44b53f`.
+
+| Gate | State |
+|---|---|
+| The contract (Z3, the seat hold) | `d21f988` |
+| Z3 page side (readiness reads a held seat as a check running; the replay and the check-up hold the seat; a row another model answered is not scored) | `4ab2525` |
+| Lane U (Z1 the Controls page fills its page, Z2 the Mac commands card in the stack, Z9 `useCheckup.ts` removed) | `ab72e2a` |
+| Lane H (Z7 the clip from his first word; no Swift) | `e0e69a4` |
+| The archive (C7, done early: the folder was over the hygiene limit; `archive/build-contracts-to-v6.8.8.9` at `e0e69a4b`) | `b8838c6` |
+| Z8 (the measure is the live turn; three probes retired) | `7ff2cd0` |
+| Lane W (Z3 worker side, Z5 her thinking hidden, Z6 the kept start's accident and one reload) | `50187b1` |
+| Lane P (Z4 close-9 mended; the kit holds the seat; `seat()` returns only on the asked profile) | `c4bf194` |
+| Z1 paperwork (pushed with the skip marker; no run) | `30b8f8d` |
+| Close-9 receipt (issue #101, comment 7875834525, on `30b8f8d3`): VALID, 12 pass, 0 fail, 0 not run | Gate Z2: no code change; R1 neither profile changes, by the planner's ruling (the two settings differ by one reply on Gemma and one case on Qwen, inside the noise of two asks); R2 thought spoken 0 at both Gemma settings; R3 kept start on at every Gemma load; R4 and R5 recorded in CLOSEOUT |
+| Z10 (version 6.8.8.9 in five places and the release entry), C8 (`npm audit`: vite 8.2.4 → 8.2.6, semver, css-what; 0 vulnerabilities), Gate Z2's paperwork, the close's documents | `950da0a1` (run 50549466179 red: a test pinned a hash-made id, and the workflow's receipt name); fixes `da05466b` (run 50551641992 red: the receipt name) and `8c0bfd9d` (run 50552429346 **green**) |
+| Stop for Ty (acceptance, about 40 minutes) | [RESUME](RESUME.md) |
+
+Not done and not claimed: owner-Mac acceptance of anything above (it is Ty's acceptance in RESUME, recorded in CLOSEOUT when he reports); the milestone grid (Ty dispatches it on the candidate); the cause of the 12-19 morning's kept start being off (never found; it is now recorded and healed once); the merge (Ty merges).
+
+# v6.8.8.9: session 9 (Gate 0's proven fixes and the close-9 probe, the Controls, the composer, the Check-up and every brain's rows; its Gate Z was built in session 10; NOT RELEASED; part of v6.8.8.9, closed in session 10)
+
+Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_9](docs/build-contract/v6.8.8.9/SESSION_9.md). Report: [GATE_S9](docs/build-contract/v6.8.8.9/GATE_S9.md).
+
+## v6.8.8.9 session 9
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed. Status: stopped for Ty's close-9 run, which he did; Gate Z was built in session 10 from SESSION_10, not from an addendum. Last green run in session 9: 50434995094 on `d9c726fb` (every session 9 push carries the skip marker). Starts from `86a27d01`.
+
+| Gate | State |
+|---|---|
+| Gate 0 (0.1 to 0.11: each run keeps its own receipt, the local load record, typing lands in the app he named, a turn that answers her question is not read, Word headers, footers and text boxes as parts, the PDF offer, the sleep pane lists every pass, the star leaves the stage, the realtime chip, `hear-me`, the live request as the measure, the probe `close-9`) | code `0ee24696` (WIP), tests `b5630b42`, fix-ups `115bb4ed` |
+| The contract (one list of brains; the Controls masters over the switches that exist, with remember-what-was-on; a default-off ability reads off; Zero-egress turns back on only what it turned off; `close-9` in the instruction registry) | `89f7b5e9`, `51f3c3b7`, `b431c43a` |
+| Lane H (0.9, `hear-me`) | `1a6e0b10` |
+| Lane C (the composer without its two buttons, the attached file's line, Today today only, wide rows, the sleep pane folded by day) | `b81185a5` |
+| Lane S (Abilities › Controls, Hey TIA on the Microphone card only, events and reminders on her own, the Governor's model advice behind a switch, the private cloud's card) | `80fd8532` |
+| Lane K (the Check-up's three checks, results per brain, every brain the same way, the use pane by who answered) | `31d3f15a` |
+| Across the lanes (who answered on Today and in Activity, the replay export and turns CSV, S9 seam tests) | `b5a292f5` |
+| Rule 19 tests (the Governor's import guard, the seat's tool list) | `bb949a87` |
+| Local lane run (631 files planned from `d9c726fb`, run in the container) | 616 pass; 11 not run (need macOS or Swift); 3 browser layout entries fail only for lack of `window` in Node (a probe drives them, not the lane); 2 tests rewritten (rule 19) |
+| Gate Z (the planner's addendum: Gemma's kept start, her thinking marks, sampling, defaults, tools called in a live turn, her own sentence, realtime turns kept, the read's one-word commands, "Resume.", `LAST_DID_LIVE`) | built in session 10 (see above) |
+| Stop for Ty | written in session 10 ([RESUME](RESUME.md)) |
+
+Not done and not claimed: owner-Mac acceptance of anything above.
+
+# v6.8.8.9: session 8 (what his stop found fixed at their causes, the teacher for the brain on this Mac, Gemma's ears prepared; Gates 0, T and A built; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
+
+Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_8](docs/build-contract/v6.8.8.9/SESSION_8.md). Report: [GATE_S8](docs/build-contract/v6.8.8.9/GATE_S8.md).
+
+## v6.8.8.9 session 8
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. LocAI Voice was rebuilt (Gate A). Status: at its stop for Ty ([RESUME](RESUME.md)); run 50434995094 on d9c726fb.
+
+| Gate | State |
+|---|---|
+| Gate 0 (she never says she did what she did not, by what the turn was; her own words in time; the replay as she is and never writing; the on-device read's two misses; documents at their causes; the launcher's 3 s stop before her sound; Gemma's sampling 0.6/0.95/64) | code `fc3ea07f`; tests `0ce73ad9` (skip marker) |
+| Gate T (the teacher for the local seat: `habits.local`, the night's local asks, realtime conversations and stars as examples, `locai-tai-example/1`, the Health line per student) | in the session's last code push, d9c726fb |
+| Gate A (Gemma hears a clip when the words look unsure: the clip ring, the transcriber's confidence, the clip in the turn's message, the switch off by default; `gemma-audio` rewritten) | in the session's last code push, d9c726fb |
+| Not built | A2 `hear-me` (so A7's switch stays off and `HEARD_UNSURE_BELOW` 0.5 is provisional); 0.4's held-set per-id list (needs his two outbox files); the last-did line is built but not live |
+| Stop for Ty | about 80 minutes in two parts, a few private-cloud calls, cents on the paid card ([RESUME](RESUME.md)) |
+
+Not done and not claimed: owner-Mac acceptance of anything above.
+
+# v6.8.8.9: session 7 (her voice holds through a restart, Gemma measured under her own name, Notes and every brain's cure, Music paused played, her own words; all six gates pushed; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
+
+Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_7](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_7.md). Report: [GATE_S7](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S7.md).
+
+## v6.8.8.9 session 7
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. LocAI Voice and LocAI Senses were rebuilt (Gates V and H).
+
+| Gate | State |
+|---|---|
+| Gate V (silence under 30 s never a kill; silences recorded; turn ids never reused after a restart) | code `60d5a8f`; tests in `84bfe37`; pushed in `16d24646` (skip marker) |
+| Gate G (warm read's code; kept start proven at her size; `--model` reaches the step; loading word; one Top-K control) | code `84bfe37`; tests `16d24646` (skip marker) |
+| Gate H (level-by-level walk; every brain's cure round; a paused play played again) | code `048f246`; tests and H3's fix `16d24646` (skip marker) |
+| Gate N (her own words, checked against the receipt) | code `9cef7a53`; tests `36c79947` (skip marker) |
+| Gate Q (the look-up and wait descriptions; four measure cases; the word matches removed) | code `d4e4de0a`; tests `46e785e2` |
+| G2 measure (each local turn's shared tokens with the pinned start) | code `ed9c0f74`; tests `46e785e2` |
+| Gate A (Gemma hears a clip, measured only) | code `34ab5117`; tests and three fixes `46e785e2`, the session's last code push: run 50403155365 red (four test files); the fix `6b9e69f1`: run 50408532588 green |
+| Stop for Ty | about 75 minutes in two parts, under 15 private-cloud calls, $0 ([RESUME](RESUME.md)) |
+
+Not done and not claimed: owner-Mac acceptance of anything above.
+
+# v6.8.8.9: session 6 at Stop A (LocAI stops killing its own Voice app and refusing her local models, Gemma her own model, her hands finish the job, Music closed plays; Gates R and E pushed, N and Q continue; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
+
+Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_6](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_6.md). Report: [GATE_S6](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S6.md).
+
+## v6.8.8.9 session 6
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. LocAI Voice, Senses and Browser were rebuilt (Gates 0, H and M). Status: Stop A ([RESUME](RESUME.md)).
+
+| Gate | State |
+|---|---|
+| Gate 0 (heartbeat off the main thread, stuck told from stopped; warm parts bounded; a lost sentence closed with her line; one local model at a time; the room check informs and never refuses; the Diagnostics popover; the cause of the three red spoken tests) | code and tests `ebf5b1cb`; run 50353534897 green |
+| Gate 0b (per-profile parameters, top-k, the profile's own sampling list, one tint table, the selector's line, the seat's names, Skills and use per local model) | code and tests `3655da54`; run 50356556937 green |
+| Gates H and M, one push (her hands finish the job; Notes in the probe; Music closed plays; uncertain plays closed) | code and tests `c99bde18`; run 50358712654 |
+| Gates R and E, one push (the read's misses by cause: 47 and 53 of 60 on his fixture, no false start added; media live; events and reminders as fields) | code and tests `16def6b8`; its run queued |
+| Gates N and Q | not started: "Continue here" in GATE_S6 |
+| Stop A | about 50 minutes, about 6 private-cloud calls, $0 ([RESUME](RESUME.md)) |
+
+Not done and not claimed: owner-Mac acceptance of anything above.
+
+# v6.8.8.9: session 5 at its PAUSE (Gemma in the seat for real, the start brief, her hands in Notes; Gates R, E, Q and M open session 6; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
+
+Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_5](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_5.md). Report: [GATE_S5](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S5.md).
+
+## v6.8.8.9 session 5
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. LocAI Senses was rebuilt (Gate H). Status: at its PAUSE ([RESUME](RESUME.md)). The CI Mac was not answering when Gates 0 and B were pushed; their runs and Gate H's are read when they finish.
+
+| Gate | State |
+|---|---|
+| Gate 0 (LocAI Voice's exit says why and does not end the conversation; room checked before a local model loads; everything warm at start, never an Apple voice; a failed start says why; the seat's name and counts per local model; the folder chooser; the prefix cache's bar in GiB; the session's model is the seat's) | code and tests `8c422e65`; run 50216687923 queued (CI Mac not answering). Owed: the rest of the seat-facing "Qwen" texts (0.3), the Skills table's column and the use pane per local model (0.4) |
+| Gate B (the start brief delivers what he missed once, waits for her voice, shows on Today, Companion and Mini TIA, one Activity row per start) | code and tests `d2421f91`; run 50220305829 waiting |
+| Gate H (a typing refusal's reason as a code and numbers; the walk's time-out line; the Notes-like practice page; the read-back read again) | code and tests `5827b3b5`; LocAI Senses rebuilt; its run waits behind the two above |
+| Gates R, E, Q, M | NOT STARTED; open session 6 |
+| PAUSE | about 75 minutes, 0 private-cloud calls, $0 ([RESUME](RESUME.md)) |
+
+Not done and not claimed: owner-Mac acceptance of anything above; the memory at rest per profile and the stay-up floor (measured at the pause).
+
+# v6.8.8.9: session 4 (a second local model, the selector in two rows, documents' faults; Gate H not started; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
+
+Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md) (Ty's of 12-14, replaced mid-session; only the session list changed). Kickoff: [SESSION_4](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_4.md). Report: [GATE_S4](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S4.md). Code tip `038f7c74`.
+
+## v6.8.8.9 session 4
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed. Status: ready: run 49445866972 green on `038f7c74` (session 4's last code commit; runs 49439318818 on `ba2f10fb` and 49445385001 on `a4b78330` green too). Gate H (her hands in Notes, Swift) and the PAUSE open session 5, because the builder reached the context line the kickoff sets. Ty has nothing to run yet ([RESUME](RESUME.md)).
+
+| Gate | State |
+|---|---|
+| Gate 0 (the check stops cancelling itself; the replay that stopped: cause named, a silent replay starts no voice helper, a slow start gets a second try; a failed run's reason code in the receipt; her temperature 0.3) | code `ba2f10fb`; run 49439318818 green |
+| Gate D (a document result is LocAI's line and the brain is not asked again after a failure; writing off is asked for once on a card; the worker warmed; no web label on a document turn; captions while she works) | code `6cb89203`; its run 49444527808 waited behind the first, then was replaced by the next push before it started; covered by run 49445385001, green |
+| Gates G and S (profile `gemma4-e4b`; his choice picks the profile; the seat's labels and switch per profile; the probe `--model`; the selector in two rows; Qwen purple kept, Gemma rose) | code `140861ea`, fix `ff87034f`, tests and fixes `a4b78330`; green (runs 49439318818 / 49445385001) |
+| Gate A (her stable start read as soon as a new worker is ready; a turn mid-read waits for it, at most 30 s) | code `70f4c440`, tests `038f7c74`; run 49445866972 green |
+| Gate H (her hands in Notes) | NOT STARTED; opens session 5 |
+| PAUSE | not reached; after Gate H in session 5 |
+
+Not done and not claimed: the screenshot of the two tints (owed to Ty); the list of seat-facing texts that still say Qwen (G3, owed to session 5); owner-Mac acceptance of anything above.
+
+Questions (in RESUME): Gemma's tint without a screenshot; the G3 list owed.
+
+# v6.8.8.9: session 3 at its PAUSE (Qwen's turns kept warm, documents in the conversation, the replay silent; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
+
+Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md) (Ty's of 12-14, saved unchanged). Kickoff: [SESSION_3](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_3.md). Report: [GATE_S3](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S3.md). Starts from `cbd2ad51`; code tip `8f3932f4`.
+
+## v6.8.8.9 session 3
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed. Status: at its PAUSE, waiting on Ty's run ([RESUME](RESUME.md)). Every gate's code and tests are pushed; the builder has not read CI for any of these pushes. The private cloud's and the paid brain's requests on a turn with no document are byte for byte `cbd2ad51`'s (one test). Her tools stay behind "Qwen uses her tools (trial)".
+
+| Gate | State |
+|---|---|
+| Gate 0 (W1 live for the local seat; the silent replay, on by default; the sampling measure; the heard-text stand-in and the two vision tests) | code `50ff7385`, tests `f12a9b94` |
+| Gate A (her worker kept loaded between conversations and her start pinned; the tools' rule ends the system message, a turn's own message 299 characters for an 18-character sentence; the same tools after any tool; first and later turns apart) | code `e648650e`, tests `bd5101d2`, `5f7e57a6` |
+| Gate D1 (the document worker and service; Word, deck, sheet, Markdown; copy `v2`, `v3`, read back; PDF out by macOS's `textutil` and `cupsfilter`, unproven on his Mac) | code `496b51cd`, tests `4a4b7427` |
+| Gate D2 (a draft she keeps: one record per document) | code `772e05bd`, tests `9629e3db` |
+| Gate D3 (the `document` tool for whichever brain is in the seat; the paid switch "your documents", off) | code `21b55ef2`, tests `81bc19ea` |
+| Gate D4 ("+" and a drop take Word, deck, sheet, Markdown, text and PDF; the card with Preview and Reveal in Finder) | code `dd03336f`, tests `4ef90e88` |
+| Gate D5 (stage and step `documents-1`: twelve made-up requests, 0 private-cloud calls) | code `8d6039b3`, tests `dabeb2d1` |
+| Abilities › This Mac › "Your documents" | code `d9f694ca`, tests `3073b3bf`, `6e0e3425` |
+| Push-check faults | the card's missing switch, `2fa53b6d`; the consent read for folder-scoped writes (`capabilities/resolve.ts` `accessOf`; the save folder's card too), `54b50465`, tests `9cce349c` |
+| The whole manifest on `9cce349c` | 855 files: 829 passed; 22 Swift or macOS NOT RUN; 1 known (`gallery-radial-preview`, pinned commit); 3 real, found here and fixed in this push (`780ec1c6`, `a2cec62d`, and the push's own commit; the push check passed, see GATE_S3): `tai-companion.tsx` (`components/tai/TaiDocumentCard.tsx`'s imports are not on its allowed list), `v6887-s4-checkup-rows.tsx` (the run line now says "· silent ·"), `tai-persona-registry.tsx` (`documents-1.mjs` has no registry entry). Each fails alone too. The first run on `496b51cd` was 850 files, 811 passed, 39 failed |
+| CI | run 49424990570 on `8f3932f4`: green (run 49416679568 on `9cce349c` was red on six files, fixed by `780ec1c6`, `a2cec62d`, `1d4a6a66`, `8f3932f4`; see GATE_S3) |
+| PAUSE | waits on Ty's run (RESUME steps 1 to 5); owner-Mac acceptance pending Ty's run |
+
+Not done here and not claimed: the speed bar on his Mac (first turn under 3 s, later under 1.5 s), her document calls on his Mac, the PDF route, the silent replay under W1.
+
+Questions (in RESUME): the plan arrived after the kickoff; Qwen stays loaded between conversations; where an attached file's copies go; PDF out unproven; the PAUSE is about 35 minutes.
+
+# v6.8.8.9: session 2 at its PAUSE (Qwen's first turn warm, three wordings measured, every brain's use in one place; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
+
+Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md) (Ty's of 12-14, session 2 rewritten). Kickoff: [SESSION_2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_2.md). Report: [GATE_S2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S2.md). Starts from `b85ddd33` (session 1's PAUSE, CI run 49347345949 green).
+
+## v6.8.8.9 session 2
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed. Status: at its PAUSE, waiting on Ty's run ([RESUME](RESUME.md)). Her tools stay behind "Qwen uses her tools (trial)"; with it off a request to Qwen is what it was. The private cloud's and the paid brain's requests are unchanged (tested per gate).
+
+| Gate | State |
+|---|---|
+| Gate 0 (the trial switch at a conversation's start; the judge's two holes, the 12-14 run re-judged 22 of 30; the Evaluations pre-flight line not new) | saved `52db30ee` `[skip ci]`; CI with the session's code push |
+| Gate A (the first warm read carries her tools; her fitted note rides with the turn; the next start read after a tool turn; the checkpoint-interval measure; first and later turns apart) | as above |
+| Gate B (three wordings per seat, their pills, `turns-30`, the fixed rule) | as above; push check found two defects, fixed in `1cb8dc82` |
+| Gate C (keep claims checked for every seat; LocAI's line when she says nothing after a tool; a sentence once; a not-done exchange not carried) | `6353e2bd`; push check found two defects, fixed in `4b2a8d81` |
+| Gate F (paid and local use in the launcher, moved once; a row per brain; a paid receipt's fields) | `75bb59b7` |
+| Gate E (the Qwen card retired; the selector's third choice from the profile; the seat's tint) | `6a7769ee`; push check found Qwen's parameters unreachable, fixed in `4b2a8d81` |
+| Gate G ("On this Mac only"; "Uses her tools") | `99089c16`; push check found the skill's missing name, fixed in `4b2a8d81` |
+| The CI push `bc926dd8` | run 49383959701 red on two files: `tai-composer.tsx` (a rehearsal fetched: Gate F's paid rows read themselves on a read; fixed in `7cbc83c8`, focus run 49389418851 green) and `apple-interruption-boundary.ts` (a test whose stand-in's heard text is not what was spoken, failing since session 1's V3; noted, carried to session 3). Everything else green: quick lane 430 of 432, Swift tests 23/23, receipt VALID 13 pass 1 fail |
+| The whole manifest on `bc926dd8` | 850 files: 823 passed; 22 Swift-only NOT RUN; 4 known (the carried test, `gallery-radial-preview` in this checkout, the two held vision tests); 1 real, `tai-composer.tsx`, fixed in `7cbc83c8` |
+| PAUSE | waits on Ty's run (RESUME steps 1 to 6) |
+
+# v6.8.8.9: session 1 at its PAUSE (Qwen takes the deep seat with her tools; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
+
+From `main` after PR #127 (v6.8.8.8 merged). Branch `claude/gifted-bardeen-lzshfb`. Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_1.md). Report: [GATE_S1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S1.md).
+
+## v6.8.8.9 session 1
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. Status: at its PAUSE, waiting on Ty's run ([RESUME](RESUME.md)). Everything new is off until his switch "Qwen uses her tools (trial)"; the read's 6,000 ms limit and the two voice fixes are always on. Code tip `6e30992b`. CI run 49343206687 on `150f1353` failed one file (`v6889-s1-gate-v.ts`: the CI Mac's python3 has no numpy and `to_pcm16` returned nothing), fixed at the cause in `6e30992b`; the next CI run is on the push that carries GATE_S1. The whole manifest on `d4884ec2`: 837 files, 806 passed, 22 Swift-only NOT RUN, 9 real (7 rule 19 pins fixed, 1 container artefact, 1 carried), see GATE_S1. Starts from `eca1f27f` (the merge of v6.8.8.8).
+
+| Gate | State |
+|---|---|
+| Gate 0 (a file a script starts as a process is an input of that script; the sweep of spawn, fork and execFile targets; Ty's probe commands checked by preflight; the stale `tai-native-broker.ts` fixed; the amended plan saved) | `b4953653`; CI run 49333417856 green (quick lane PASS 40/40, receipt VALID) |
+| Gate A (one profile file, `scripts/local-models.json`, read by the worker, the service and the page) and Gate B (the worker takes her tools: the runtime's own parser from mlx-vlm 0.7.8, calls caught from the stream, special-token markers, bad calls counted, the service forwards tools) | `dc390e3b`; CI run 49338015412 red on one file (`v6861-minutes-pipeline.ts`, read `MAX_OUTPUT_TOKENS` from the worker's source), fixed in `150f1353` by reading the profile (rule 19); push check 72 files, 71 pass, 1 Swift-only NOT RUN |
+| Gate C (`local` is a seat: tables, the switch, ready, one path for all three brains, the page's request, LocAI's checks run her calls) | `d4884ec2` `[skip ci]`, then `150f1353` runs CI |
+| Gate D (`replay-qwen` runs, her receipt, the Conversation replay under Qwen with 0 private-cloud calls) | saved `[skip ci]`; `150f1353` runs CI |
+| Gate E (the on-device read bounded at 6,000 ms, `readBound` on the route and in the night's count; Ty's file re-read: 46/60, 50/60, false starts 0 and 2, c07 unchanged) | saved `[skip ci]`; `150f1353` runs CI |
+| Gate V (Pocket's length guard `2.0 s + characters / 11 per second`, its count on the calibration report, double quote marks not spoken) | saved `[skip ci]`; `150f1353` runs CI |
+| The whole manifest (`node scripts/run-suites.mjs --release current --full --no-cache`) | running in the background on `d4884ec2`; its result is added when it finishes |
+| PAUSE | waits on Ty's run (RESUME steps 1 to 5) |
+
+Found and fixed: a tool-less second request reset the prime's tools (`turn/deepTools.ts` marks its follow-up `afterTool`; `qwenResponder.ts` keeps the first ask's tools); `scripts/probe/command-samples-held.test.mjs` failed on `main` already (two held sentences quoted whole in comments of `router/commandRead.ts`; now named by id). Three tests failed once inside the 800-file parallel check runs and pass alone on the tip: `tests/mounted-ui/v6873-desk-tai.tsx`, `tests/mounted-ui/v6873-replicator.tsx`, `tests/hub-execution/v6875-gate9.ts`.
+
+New files: `scripts/local-models.json`, `src/utils/tai/localModels.ts`, `src/utils/tai/brains/localSeat.ts`, tests `tests/live-session/v6889-s1-gate-a.ts`, `-b.ts`, `-c.ts`, `-d.ts`, `-e.ts`, `-v.ts`, `tests/mounted-ui/v6889-s1-gate-c-ui.tsx`, `v6889-s1-gate-d-ui.tsx`, `tests/support/qwen-worker-tools-fixture.py`, `scripts/probe/replay-qwen.test.mjs`, `scripts/probe/command-read-bound.test.mjs`, `scripts/tai-store/sleep-read-bound.test.mjs`. Rule 19 rewrites are listed in `docs/TEST_DISPOSITION.md` ("v6.8.8.9 session 1").
+
+No Swift changed. Not done here and not claimed: the real tool parser on Ty's Mac, a live Qwen tool turn, the cached prompt tokens on a second turn.
+
+Questions (in RESUME): the plan arrived after the kickoff; Qwen as the private cloud's understudy never gets tools.
+
+# v6.8.8.8: closed in session 10Z (merged to `main` by Ty, PR #127; older sessions below)
 
 **FINAL PAUSE run (Ty, 12-14, `28c70b47`):** recorded in CLOSEOUT and GATE_S10Z; no safety fault; replay 46/60 and 50/60 (pairs 11 and 9), `hands-front` 1 fail (`ONE_PLACE_NOT_TYPED`), `turn-1` 1 fail (`SENTENCES_SPLIT`), F4 not proven; carried to v6.8.8.9. The pull request to `main` is open; the milestone grid and the merge are Ty's.
 
-From `main` after PR #126 (v6.8.8.7 merged). Branch `claude/keen-faraday-rs7esi`. Plan: [PLAN](docs/build-contract/v6.8.8.8/PLAN.md). Kickoffs: [SESSION_1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/SESSION_1.md), [SESSION_2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/SESSION_2.md), [SESSION_3](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/SESSION_3.md), [SESSION_4](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/SESSION_4.md), SESSION_5 to [SESSION_7](docs/build-contract/v6.8.8.8/SESSION_7.md), [SESSION_7B](docs/build-contract/v6.8.8.8/SESSION_7B.md), [SESSION_8](docs/build-contract/v6.8.8.8/SESSION_8.md), [SESSION_9](docs/build-contract/v6.8.8.8/SESSION_9.md), [SESSION_9A](docs/build-contract/v6.8.8.8/SESSION_9A.md), [SESSION_10](docs/build-contract/v6.8.8.8/SESSION_10.md), [SESSION_10Z](docs/build-contract/v6.8.8.8/SESSION_10Z.md). Reports: [GATE_S1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S1.md), [GATE_S2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S2.md), [GATE_S3](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S3.md), [GATE_S4](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S4.md), GATE_S5 and GATE_S6 in the same folder, [GATE_S7](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S7.md), [GATE_S8](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S8.md) (with Track 2's [GATE_S8_TRACK2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S8_TRACK2.md)), [GATE_S9](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S9.md) (with Track 2's [GATE_S9_TRACK2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S9_TRACK2.md)), [GATE_S9A](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S9A.md) (with Track 2's [GATE_S9A_TRACK2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S9A_TRACK2.md)), [GATE_S10](docs/build-contract/v6.8.8.8/GATE_S10.md) (with Track 2's [GATE_S10_TRACK2](docs/build-contract/v6.8.8.8/GATE_S10_TRACK2.md)). [GATE_S10Z](docs/build-contract/v6.8.8.8/GATE_S10Z.md); close report [CLOSEOUT](docs/build-contract/v6.8.8.8/CLOSEOUT.md). No builder merges. `package.json` reads 6.8.8.8.
+From `main` after PR #126 (v6.8.8.7 merged). Branch `claude/keen-faraday-rs7esi`. Plan: [PLAN](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.8/PLAN.md). Kickoffs: [SESSION_1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/SESSION_1.md), [SESSION_2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/SESSION_2.md), [SESSION_3](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/SESSION_3.md), [SESSION_4](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/SESSION_4.md), SESSION_5 to [SESSION_7](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.8/SESSION_7.md), [SESSION_7B](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.8/SESSION_7B.md), [SESSION_8](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.8/SESSION_8.md), [SESSION_9](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.8/SESSION_9.md), [SESSION_9A](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.8/SESSION_9A.md), [SESSION_10](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.8/SESSION_10.md), [SESSION_10Z](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.8/SESSION_10Z.md). Reports: [GATE_S1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S1.md), [GATE_S2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S2.md), [GATE_S3](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S3.md), [GATE_S4](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S4.md), GATE_S5 and GATE_S6 in the same folder, [GATE_S7](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S7.md), [GATE_S8](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S8.md) (with Track 2's [GATE_S8_TRACK2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S8_TRACK2.md)), [GATE_S9](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S9.md) (with Track 2's [GATE_S9_TRACK2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S9_TRACK2.md)), [GATE_S9A](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S9A.md) (with Track 2's [GATE_S9A_TRACK2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S9A_TRACK2.md)), [GATE_S10](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.8/GATE_S10.md) (with Track 2's [GATE_S10_TRACK2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.8/GATE_S10_TRACK2.md)). [GATE_S10Z](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.8/GATE_S10Z.md); close report [CLOSEOUT](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.8/CLOSEOUT.md). No builder merges. `package.json` reads 6.8.8.8.
 
 ## Session 10Z
 
-Built and checked on Linux; nothing here is owner-Mac acceptance. Status: at its FINAL PAUSE, waiting on Ty's last run ([RESUME](RESUME.md)); the last code push `65d706d9`: CI run 49192219058 is green (receipt VALID, 13 pass, 0 fail; the quick lane 477 of 478 files with 1 flaky, ESCALATED on E1 only: the version and the development manifest; Gate F's run 49190716926 was cancelled by it, and this run covers both gates). Starts from `5684bc26` (session 10's PAUSE paperwork; CI run 49172646709 green on `140e6e0a`). Kickoff: [SESSION_10Z](docs/build-contract/v6.8.8.8/SESSION_10Z.md) (with its addendum). Report: [GATE_S10Z](docs/build-contract/v6.8.8.8/GATE_S10Z.md). Close report: [CLOSEOUT](docs/build-contract/v6.8.8.8/CLOSEOUT.md). Gate F: commits `ad46e31e`, `024cd501` and `90a0f7bf` `[skip ci]`; the CI push `2b19655f`, run 49190716926 (running when this was written; its result is in GATE_S10Z).
+Built and checked on Linux; nothing here is owner-Mac acceptance. Status: closed (Ty's final run is recorded in CLOSEOUT; merged in PR #127); the last code push `65d706d9`: CI run 49192219058 is green (receipt VALID, 13 pass, 0 fail; the quick lane 477 of 478 files with 1 flaky, ESCALATED on E1 only: the version and the development manifest; Gate F's run 49190716926 was cancelled by it, and this run covers both gates). Starts from `5684bc26` (session 10's PAUSE paperwork; CI run 49172646709 green on `140e6e0a`). Kickoff: [SESSION_10Z](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.8/SESSION_10Z.md) (with its addendum). Report: [GATE_S10Z](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.8/GATE_S10Z.md). Close report: [CLOSEOUT](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.8/CLOSEOUT.md). Gate F: commits `ad46e31e`, `024cd501` and `90a0f7bf` `[skip ci]`; the CI push `2b19655f`, run 49190716926 (running when this was written; its result is in GATE_S10Z).
 
 | Gate | State |
 |---|---|
 | Gate F (F1 a menu item pressed with no window open; F2 she puts the cursor in the one place to type, or asks him to click when there are several; F3 the weather card and its word match gone for every brain; F4 a play when Music is closed launches it first, then plays; F5a to F5k the command read from his replay: an event or reminder with something read stays on this Mac, a timer in his own unit, the miss reasons per set, a page that is an app, one thing asked twice asked once, an engine LocAI holds, an empty timer beside something read, an `add` call's kind by LocAI's own drafts, and the reconstructed answers fixture; F6 the duplicate reminder's line and its wait; F7 the always-ask list widened) | `2b19655f` runs CI; push check: 167 of 169 test files pass, `tai-senses.ts` not run (needs macOS), the replicator passed alone |
-| Gate Z (Z1 version 6.8.8.8 in `package.json`, the lock, `APP_VERSION` and the release notes; Z2 [CLOSEOUT](docs/build-contract/v6.8.8.8/CLOSEOUT.md); Z3 `DEVELOPMENT_RELEASE` 6.8.8.8 and the quick lane's declaration twin; Z4 RESUME's FINAL PAUSE steps; Z5 `archive/build-contracts-to-v6.8.8.8` and the folders trimmed; Z6 this paperwork) | `65d706d9`; CI run 49192219058 green (quick lane E1 only, for the grid) |
-| FINAL PAUSE | waits on Ty's run, the milestone grid and his merge |
+| Gate Z (Z1 version 6.8.8.8 in `package.json`, the lock, `APP_VERSION` and the release notes; Z2 [CLOSEOUT](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.8/CLOSEOUT.md); Z3 `DEVELOPMENT_RELEASE` 6.8.8.8 and the quick lane's declaration twin; Z4 RESUME's FINAL PAUSE steps; Z5 `archive/build-contracts-to-v6.8.8.8` and the folders trimmed; Z6 this paperwork) | `65d706d9`; CI run 49192219058 green (quick lane E1 only, for the grid) |
+| FINAL PAUSE | Ty's run recorded in CLOSEOUT; merged to `main` (PR #127) |
 
 New files: tests `tests/live-session/v6888-s10z-gate-f5.ts`, `v6888-s10z-gate-f-hands.ts`, `v6888-s10z-gate-f-turns.ts`, `tests/mounted-ui/v6888-s10z-gate-f-ui.tsx`, `scripts/probe/command-read-reread.test.mjs` and its fixture `scripts/probe/fixtures/command-read-s10z-addendum.jsonl` (reconstructed from the addendum, not Ty's file; F5k's whole-file numbers are NOT DONE for want of his answers file).
 
@@ -22,7 +243,7 @@ Deviations and questions (in RESUME): the Apple menu is never offered and Quit a
 
 ## Session 10
 
-Built and checked on Linux; nothing here is owner-Mac acceptance. Status: closed at PAUSE 1 (Ty's run was read in session 10Z); CI on the PAUSE push `140e6e0a`: run 49172646709, green (13 pass, 0 fail, 1 not run, 3 not applicable; quick lane 281 of 281 files; Swift tests 22 of 22; preflight 829). Starts from `6f72fe5d` (session 9A's PAUSE; CI run 49150610298 green). Kickoff: [SESSION_10](docs/build-contract/v6.8.8.8/SESSION_10.md). Report: [GATE_S10](docs/build-contract/v6.8.8.8/GATE_S10.md), with Track 2's [GATE_S10_TRACK2](docs/build-contract/v6.8.8.8/GATE_S10_TRACK2.md). Gate Z (the close) starts only on Ty's word after PAUSE 1; its six rows are NOT DONE on purpose.
+Built and checked on Linux; nothing here is owner-Mac acceptance. Status: closed at PAUSE 1 (Ty's run was read in session 10Z); CI on the PAUSE push `140e6e0a`: run 49172646709, green (13 pass, 0 fail, 1 not run, 3 not applicable; quick lane 281 of 281 files; Swift tests 22 of 22; preflight 829). Starts from `6f72fe5d` (session 9A's PAUSE; CI run 49150610298 green). Kickoff: [SESSION_10](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.8/SESSION_10.md). Report: [GATE_S10](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.8/GATE_S10.md), with Track 2's [GATE_S10_TRACK2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.8/GATE_S10_TRACK2.md). Gate Z (the close) starts only on Ty's word after PAUSE 1; its six rows are NOT DONE on purpose.
 
 | Gate | State |
 |---|---|
@@ -39,7 +260,7 @@ Deviations and questions (in RESUME): events and reminders with a draft that lac
 
 ## Session 9A
 
-Built and checked on Linux; nothing here is owner-Mac acceptance. Status: closed at its PAUSE; Ty's run on `6f72fe5d` was read in session 10 (CI run 49150610298 green). Starts from `4b0ac734` (session 9's PAUSE; CI run 49066740998 was red on one file, Gate A). Kickoff: [SESSION_9A](docs/build-contract/v6.8.8.8/SESSION_9A.md). Report: [GATE_S9A](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S9A.md), with Track 2's [GATE_S9A_TRACK2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S9A_TRACK2.md). Every row of the kickoff has a row; one is NOT DONE: E2's cause (its per-pass report is built, and his next `night-1` names the cause). B1 is named from code and proven only by the new `hands-front` probe on his Mac; no Swift that needs AppKit was compiled in the container.
+Built and checked on Linux; nothing here is owner-Mac acceptance. Status: closed at its PAUSE; Ty's run on `6f72fe5d` was read in session 10 (CI run 49150610298 green). Starts from `4b0ac734` (session 9's PAUSE; CI run 49066740998 was red on one file, Gate A). Kickoff: [SESSION_9A](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.8/SESSION_9A.md). Report: [GATE_S9A](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S9A.md), with Track 2's [GATE_S9A_TRACK2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S9A_TRACK2.md). Every row of the kickoff has a row; one is NOT DONE: E2's cause (its per-pass report is built, and his next `night-1` names the cause). B1 is named from code and proven only by the new `hands-front` probe on his Mac; no Swift that needs AppKit was compiled in the container.
 
 | Gate | State |
 |---|---|
@@ -59,7 +280,7 @@ Slips: commit `6a91cf25` added the second builder's worktree as a gitlink (remov
 
 ## Session 9
 
-Built and checked on Linux; nothing here is owner-Mac acceptance. Status: at its PAUSE, waiting on Ty's run ([RESUME](RESUME.md)); CI on the PAUSE push (its SHA and result are filled in after it). Starts from `7548858b` (session 8's PAUSE). Kickoff: [SESSION_9](docs/build-contract/v6.8.8.8/SESSION_9.md). Report: [GATE_S9](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S9.md), with Track 2's [GATE_S9_TRACK2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S9_TRACK2.md). Every row of the kickoff is DONE; none is NOT DONE. Notes typing is not proven; no Swift was compiled in the container.
+Built and checked on Linux; nothing here is owner-Mac acceptance. Status: at its PAUSE, waiting on Ty's run ([RESUME](RESUME.md)); CI on the PAUSE push (its SHA and result are filled in after it). Starts from `7548858b` (session 8's PAUSE). Kickoff: [SESSION_9](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.8/SESSION_9.md). Report: [GATE_S9](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S9.md), with Track 2's [GATE_S9_TRACK2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S9_TRACK2.md). Every row of the kickoff is DONE; none is NOT DONE. Notes typing is not proven; no Swift was compiled in the container.
 
 | Gate | State |
 |---|---|
@@ -76,7 +297,7 @@ Deviations and questions (in RESUME): the paid brain sees his screen only with b
 
 ## Session 8
 
-Built and checked on Linux; nothing here is owner-Mac acceptance. Status: at its PAUSE, waiting on Ty's run ([RESUME](RESUME.md)); CI on the PAUSE push (its SHA and result are filled in after it). Starts from `172b4262` (session 7B's green tip). Kickoff: [SESSION_8](docs/build-contract/v6.8.8.8/SESSION_8.md). Report: [GATE_S8](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S8.md), with Track 2's [GATE_S8_TRACK2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S8_TRACK2.md). Every row of the kickoff is DONE; none is NOT DONE.
+Built and checked on Linux; nothing here is owner-Mac acceptance. Status: at its PAUSE, waiting on Ty's run ([RESUME](RESUME.md)); CI on the PAUSE push (its SHA and result are filled in after it). Starts from `172b4262` (session 7B's green tip). Kickoff: [SESSION_8](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.8/SESSION_8.md). Report: [GATE_S8](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S8.md), with Track 2's [GATE_S8_TRACK2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S8_TRACK2.md). Every row of the kickoff is DONE; none is NOT DONE.
 
 | Gate | State |
 |---|---|
@@ -95,7 +316,7 @@ Swift not compiled in the container: Senses `MediaModule.swift` and `Shared/Appl
 
 ## Session 7B
 
-Built and checked on Linux; nothing here is owner-Mac acceptance. Status: closed at Gate L; CI is green on `172b4262` ([run 49030620120](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/49030620120); [RESUME](RESUME.md)). Starts from `aa873011` (session 7 at its PAUSE). Kickoff: [SESSION_7B](docs/build-contract/v6.8.8.8/SESSION_7B.md). Report: [GATE_S7](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S7.md), "Session 7B". The command read is live as `simple` for timer, browser, calendar_event, reminder, open_app and play (`LIVE_COMMAND_READ`, `LIVE_COMMAND_KINDS`), behind his switch (on by default). Nothing of Gate L was tried on Ty's Mac.
+Built and checked on Linux; nothing here is owner-Mac acceptance. Status: closed at Gate L; CI is green on `172b4262` ([run 49030620120](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/49030620120); [RESUME](RESUME.md)). Starts from `aa873011` (session 7 at its PAUSE). Kickoff: [SESSION_7B](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.8/SESSION_7B.md). Report: [GATE_S7](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S7.md), "Session 7B". The command read is live as `simple` for timer, browser, calendar_event, reminder, open_app and play (`LIVE_COMMAND_READ`, `LIVE_COMMAND_KINDS`), behind his switch (on by default). Nothing of Gate L was tried on Ty's Mac.
 
 | Gate | State |
 |---|---|
@@ -115,7 +336,7 @@ Swift not compiled in the container: `AppleModelModule.swift` and `AppleToolOrde
 
 ## Session 7
 
-Built and checked on Linux; nothing here is owner-Mac acceptance. Status: at its PAUSE, waiting on Ty's run ([RESUME](RESUME.md)). Base `05924cb0` (session 6's close). Kickoff: [SESSION_7](docs/build-contract/v6.8.8.8/SESSION_7.md) (version 2 of 12-12 10:25 ET, with the planner's two notes of 11:35). Report: [GATE_S7](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S7.md). The command read stays off live (`LIVE_COMMAND_READ` null); `TRIAL_COMMAND_KINDS` is empty.
+Built and checked on Linux; nothing here is owner-Mac acceptance. Status: at its PAUSE, waiting on Ty's run ([RESUME](RESUME.md)). Base `05924cb0` (session 6's close). Kickoff: [SESSION_7](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.8/SESSION_7.md) (version 2 of 12-12 10:25 ET, with the planner's two notes of 11:35). Report: [GATE_S7](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S7.md). The command read stays off live (`LIVE_COMMAND_READ` null); `TRIAL_COMMAND_KINDS` is empty.
 
 | Gate | State |
 |---|---|
@@ -129,7 +350,7 @@ Swift not compiled in the container: `AppleModelModule.swift` and `AppleToolOrde
 
 ## Session 6
 
-Built and checked on Linux; nothing here is owner-Mac acceptance. Status: closed on Ty's word before pause 1's file came: Gates D and T pushed; Gate G's G3, G4, G6 live path and G7 built as work in progress with tests; G1, G2, G5 NOT DONE (session 7, from Ty's answers file). Base `c4e3e32f`. Kickoff: [SESSION_6](docs/build-contract/v6.8.8.8/SESSION_6.md). Report: [GATE_S6](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S6.md).
+Built and checked on Linux; nothing here is owner-Mac acceptance. Status: closed on Ty's word before pause 1's file came: Gates D and T pushed; Gate G's G3, G4, G6 live path and G7 built as work in progress with tests; G1, G2, G5 NOT DONE (session 7, from Ty's answers file). Base `c4e3e32f`. Kickoff: [SESSION_6](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.8/SESSION_6.md). Report: [GATE_S6](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.8/docs/build-contract/v6.8.8.8/GATE_S6.md).
 
 | Gate | State |
 |---|---|

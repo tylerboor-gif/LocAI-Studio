@@ -19,7 +19,7 @@ type Shot = { width: number; scrollWidth: number; rows: Row[]; rawPills: number;
 type Result = { notRun?: string; failed?: string; errors?: string[]; w1440?: Shot; w2560?: Shot };
 
 const S = { claim: 'v688.k2.one_row_per_capability', evidence: ['production-mount', 'production-behavior'] as Array<'production-mount' | 'production-behavior'>, id: 'v688.k2.capability_rows_line_up_at_1440_and_2560_px',
-  sourceRef: 'TaiCapabilitiesWorkspace → TaiCapabilitiesView + TaiReadersPanel → ui SettingRow (chips, helpFull; .ui-setting-chips, .ui-setting-wide in 78-ui-blocks.css); headless Chrome at 1440 and 2560 px' };
+  sourceRef: 'TaiCapabilitiesView (every area; v6.8.8.9 s9: the workspace opens on Controls) + TaiReadersPanel → ui SettingRow (chips, helpFull; .ui-setting-chips, .ui-setting-wide in 78-ui-blocks.css); headless Chrome at 1440 and 2560 px' };
 const run = spawnSync(process.execPath, [join(process.cwd(), 'tests/support/capability-rows-layout/run.mjs')], { encoding: 'utf8', timeout: 180_000, maxBuffer: 1 << 24 });
 const line = run.stdout.trim().split('\n').filter(l => l.startsWith('{')).at(-1);
 let r: Result = {};

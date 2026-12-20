@@ -14,6 +14,7 @@ import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import { testLabFactFor } from '../../src/utils/tai/testLabBridge';
 import { type TaiAssistantTurnV1, transcriptLines } from '../../src/utils/tai/sessionProtocol';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { DEFAULT_LOCAL_MODEL } from '../../src/utils/tai/localModels';
 
 const realFetch = globalThis.fetch;
 const services = createLocalServices({ selfRoot: process.cwd(), envValue: (k: string) => k === 'LOCAI_TAI_SPEECH_FIXTURE' ? '1' : undefined });
@@ -72,7 +73,7 @@ try {
     assert.equal(a.delivery, 'heard'); assert.equal(a.heardText, 'Hello. Another sentence.');
     assert.equal(a.heardBasis, 'synthesizer-reported-range'); assert.equal(a.generationReceipt?.outputTokens, 7);
     assert.equal(a.generationReceipt?.modelId, identity.id); assert.equal(a.generationReceipt?.contextTokens, 16384);
-    assert.match(transcriptLines(c.getSnapshot())[1].note, /Qwen3.5-4B on this Mac.*Apple speech/);
+    assert.equal(transcriptLines(c.getSnapshot())[1].note.includes(`${DEFAULT_LOCAL_MODEL.label} on this Mac`), true, 'the note names the seated local model (v6.8.8.9 s5 0.3: its label from scripts/local-models.json)'); assert.match(transcriptLines(c.getSnapshot())[1].note, /on this Mac.*Apple speech/);
     block = false; first = 'The previous greeting '; second = 'is in this session.';
     await c.say('What did you just say?');
     const bodies = requests.filter(x => x.path.endsWith('/generate')).map(x => x.body);

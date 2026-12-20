@@ -2,6 +2,7 @@
 // Nothing runs until Ty clicks Ask or Ask both. The answer streams into a Surface, then Readouts show Ready, First words,
 // Total time, Writing speed and Length. A routing decision shows as labelled fields with a valid / not valid verdict.
 import { useEffect, useRef, useState } from 'react';
+import { seatedName } from '../../utils/tai/localModels';
 import { Button, ButtonRow, DetailPill, PageColumns, Readout, ReadoutGrid, Select, SettingRow, Surface, SurfaceHead, TextArea, Toggle, Verdict as VerdictBlock } from '../ui';
 import { verdictFor, type Verdict } from '../../utils/tai/insights/verdicts';
 import { addToTestSet } from '../../utils/tai/insights/ownerSet';
@@ -9,9 +10,10 @@ import { ask, DEFAULT_SETTINGS, LENGTH_TOKENS, ROUTE_FIELDS, STYLE_TEMPERATURE, 
 import { MODEL_NAMES } from '../../utils/tai/insights/view';
 import { levelOf } from './parts';
 import { ApplePictureTrial } from './ApplePictureTrial';
+import { ReplayTrialCard } from './ConversationReplay';   // v6.8.8.9 s9 (K2): the arrangement and wording pills
 import type { InsightsTabProps } from './types';
 
-const MODEL_OPTIONS = [{ value: 'apple' as const, label: 'Apple' }, { value: 'qwen' as const, label: 'Qwen' }];
+const MODEL_OPTIONS = [{ value: 'apple' as const, label: 'Apple' }, { value: 'qwen' as const, get label() { return seatedName(); } /* v6.8.8.9 s6 (0b.6) */ }];
 const FORMAT_OPTIONS = [{ value: 'text' as const, label: 'Free text' }, { value: 'route' as const, label: 'Routing decision' }];
 const STYLE_OPTIONS = [{ value: 'precise' as const, label: 'Precise' }, { value: 'balanced' as const, label: 'Balanced' }, { value: 'creative' as const, label: 'Creative' }];
 const LENGTH_OPTIONS = [{ value: 'short' as const, label: 'Short' }, { value: 'medium' as const, label: 'Medium' }, { value: 'long' as const, label: 'Long' }];
@@ -132,6 +134,7 @@ export function InsightsWorkbench({ model: lensModel, context }: InsightsTabProp
           {note && <p className="ins-run-state" role="status" data-wb-note>{note}</p>}
         </Surface>
       )}
+      <ReplayTrialCard />
       <ApplePictureTrial />
     </>
   );

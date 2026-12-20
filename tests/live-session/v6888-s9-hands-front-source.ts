@@ -51,9 +51,14 @@ provesStatic(meta2('app_typing_path_has_no_key_mouse_or_press', 'HandsExecutor.s
   assert.doesNotMatch(typingFront, forbidden, 'SOURCE ONLY: HandsFront.swift (the typing field and the insert, before the s10 press section) never posts an event nor presses');
   const acquire = executor.slice(at(executor, 'if call.op == "acquire" && (purpose == "app-typing" || purpose == "app-press")'), at(executor, 'if call.op == "acquire" {'));
   assert.doesNotMatch(acquire, forbidden, 'SOURCE ONLY: the app-typing and app-press acquire never post an event nor press');
-  const handsInsertBody = front.slice(at(front, 'func handsInsert('), at(front, '/// H1: hands.readFront'));
+  // v6.8.8.9 s6 (H4, rule 19): the insertion itself still never replaces the value; the one value write is its own function (handsValueSplice), called once from the insert step.
+  const handsInsertBody = front.slice(at(front, 'func handsInsert('), at(front, 'func handsValueSplice('));
+  const spliceBody = front.slice(at(front, 'func handsValueSplice('), at(front, '/// v6.8.8.9 s5 (H4): a web page'));
+  assert.equal(spliceBody.split('AXUIElementSetAttributeValue(field, kAXValueAttribute').length - 1, 1, 'SOURCE ONLY: the splice writes the value once');
+  assert.equal(executor.split('handsValueSplice(').length - 1, 1, 'SOURCE ONLY: the insert step calls the value write from one place (never a second write)');
+  assert.doesNotMatch(spliceBody, forbidden, 'SOURCE ONLY: the value write posts no key or mouse event');
   assert.equal(handsInsertBody.split('kAXSelectedTextAttribute as CFString, text as CFString').length - 1, 1, 'SOURCE ONLY: the text goes in by one set of kAXSelectedTextAttribute');
-  assert.doesNotMatch(handsInsertBody, /AXUIElementSetAttributeValue\(field, kAXValueAttribute/, 'SOURCE ONLY: the field\'s whole value is never replaced');
+  assert.doesNotMatch(handsInsertBody, /AXUIElementSetAttributeValue\(field, kAXValueAttribute/, 'SOURCE ONLY: the insertion never replaces the field\'s whole value');
 });
 provesStatic(meta2('practice_scope_acquire_and_steps_unchanged', 'HandsExecutor.swift practice acquire and its press/type/select/scroll steps'), () => {
   const acquire = executor.slice(at(executor, 'if call.op == "acquire" {'), ownerPre);

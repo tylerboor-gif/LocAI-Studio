@@ -1,7 +1,7 @@
 // Model action claims are evidence-gated before they reach speech/text. The deterministic calendar host rule keeps
 // its exact reviewed result. Model sentences claiming a protected action are replaced with canonical dispatcher facts.
 import type { TaiResponder, TaiResponderContext } from '../responder';
-import { actionStatesFor, claimsAction, promisesAction, actionSentence, claimsLook, lookOnTurn, LOOK_NOT_DONE } from './actionState';
+import { actionStatesFor, claimsAction, claimsKeep, promisesAction, actionSentence, claimsLook, lookOnTurn, LOOK_NOT_DONE } from './actionState';
 import { dispatchLog } from './dispatch';
 import { turnMadeSomething } from '../jobs/conversation';
 import { NOTHING_DONE_WORDS, doneOnRoute } from '../../../../scripts/tai-native/turn-done.mjs';
@@ -10,7 +10,7 @@ import { NOTHING_DONE_WORDS, doneOnRoute } from '../../../../scripts/tai-native/
 export const NOTHING_DONE = `Correction: ${NOTHING_DONE_WORDS}. I can only add, send or delete things through an action you approve, and none ran.`;
 /** v6.8.8.1 B5: whether something started on this turn: a capability dispatched (not refused or declined), or what v6.8.7.4
  *  D4's later-promise rule counts (an action, or a job made for this turn; jobs/conversation.ts turnMadeSomething). */
-const startedOnTurn = (turnId: string | undefined) => !!turnId && (dispatchLog().some(e => e.turnId === turnId && e.status !== 'refused' && e.status !== 'declined') || turnMadeSomething(turnId, Number.POSITIVE_INFINITY));
+export const startedOnTurn = (turnId: string | undefined) => !!turnId && (dispatchLog().some(e => e.turnId === turnId && e.status !== 'refused' && e.status !== 'declined') || turnMadeSomething(turnId, Number.POSITIVE_INFINITY));
 /* v6.8.8.8 s1 (D2). Cause (the private cloud's replay of 12-09, c1: "Remember that my sister's name is Marigold." was kept,
    then "Correction: nothing was actually done on this turn"): startedOnTurn counted a dispatched capability or a job, not a
    kept memory or a deep-brain tool LocAI ran, and her sentence was judged as it streamed, before her remember call had
@@ -44,6 +44,8 @@ export function deedSentencesOf(history: TaiResponderContext['history']): Set<st
 }
 /** A line as T1 compares it (case, spaces and quote marks aside). Pure. */
 export const sameLine = (s: string) => s.toLowerCase().replace(/[“”"‘’']/g, '').replace(/\s+/g, ' ').trim();
+/** v6.8.8.9 s2 (C1): said instead of a keep claim on a turn where nothing was kept (LocAI's own words, never hers). */
+export const KEEP_NOT_DONE = 'Correction: nothing was kept in your Memory on this turn. Ask me to remember it and I will.';
 /** T1: said instead of an earlier deed line repeated on a turn where nothing ran (LocAI's own words, never hers). */
 export const DEED_NOT_REPEATED = 'Correction: nothing ran on this turn, so that was not done again just now.';
 /** The actions whose result the turn's own record carries, and the record's word for it done. */
@@ -73,6 +75,18 @@ export function withActionTruth<T extends TaiResponder>(responder: T): T {
       if (look && !lookOnTurn(context.currentTurnId)) {
         context.onRoute?.({ answeredBy: 'none', tier: 'rules', lookClaim: 'replaced', reason: `Look claim replaced: no look ran on this turn (${look}).` } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
         return LOOK_NOT_DONE + (/\s$/.test(sentence) ? ' ' : '');
+      }
+      /* v6.8.8.9 s2 (C1): a keep claim stands only when the turn's record shows a keep (the keeper's outcome, or the
+         learner's memory.remember dispatched on the turn and not refused or failed); until the turn's work has ended that
+         cannot be known, so the sentence waits; with none, LocAI says nothing was kept, for every seat. */
+      if (claimsKeep(sentence)) {
+        const keeps = actionStatesFor(context.currentTurnId ?? '').filter(a => a.capabilityId === 'memory.remember');
+        if (done.has('kept') || keeps.some(a => a.state === 'verified')) return sentence;
+        if (!finished) return null;
+        // A keep that ran and whose result is not known is said as it is (v6.8.8.8 s3 A2's correction); none at all: not kept.
+        const fact = keeps.length ? `Correction: ${keeps.map(actionSentence).join(' ')}` : KEEP_NOT_DONE;
+        context.onRoute?.({ keepClaim: 'replaced', reason: 'She said she kept something and the turn records no keep done: LocAI said what it knows (C1).' } as unknown as RoutePatch);
+        return fact + (/\s$/.test(sentence) ? ' ' : '');
       }
       const verb = claimsAction(sentence);
       if (!verb) {

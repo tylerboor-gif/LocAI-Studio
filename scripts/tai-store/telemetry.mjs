@@ -73,6 +73,34 @@ export const worstTenth = (xs) => { const a = xs.filter((x) => Number.isFinite(x
 const soundMs = (r) => { const s = r.stages ?? {}; const start = s.speechEnd ?? s.transcriptFinal; const ends = [s.ackOut, s.firstAudioOut].filter((x) => Number.isFinite(x)); const end = ends.length ? Math.min(...ends) : null; return Number.isFinite(start) && end != null && end >= start ? end - start : null; };
 /** v6.8.7.4 D0: timed and named, but not part of "what he waited for before routing": the routing decision itself, and
  *  steps that answer the turn themselves (a follow-up from web pages already read). */
+/** v6.8.8.9 s5 (0.4): the local model a turn record belongs to: its `localModel` key; a turn the local seat answered with no
+ *  key (before keys existed) is Qwen's, the default profile; null for any other turn (the private cloud in the deep seat,
+ *  Cloud Pro, the paid brain, Apple). The record's field names (`qwen.ttftMs` and the rest) stay, so old exports still read. */
+export const LEGACY_LOCAL_KEY = 'qwen3.5-4b';
+export function localKeyOf(rec) {
+  if (typeof rec?.localModel === 'string' && /^[a-z0-9][a-z0-9._-]{0,40}$/.test(rec.localModel)) return rec.localModel;
+  const local = rec?.answeredBy === 'qwen' || rec?.answeredBy === 'apple-then-qwen';
+  const db = rec?.route?.deepBrain;
+  return local && (db == null || db === 'qwen') && rec?.mode !== 'apple-intelligence' && rec?.qwen ? LEGACY_LOCAL_KEY : null;
+}
+/** v6.8.8.9 s9 (B3) [Ty, 12-18: labels follow who answered]: who answered a turn record, as the one list's brain id, built as
+ *  src/utils/tai/brains/brainList.ts brainOfRecord builds it: the realtime voices by mode, Apple, the paid model
+ *  (`paid:<model>`), the private cloud, Cloud Pro, the local model (`local:<key>`); null when no brain answered. The turns
+ *  CSV's `whoAnswered` column; `answeredBy` stays the stored value (it reads "qwen" for every deep-seat turn). Pure. */
+export function brainIdOf(rec) {
+  const mode = String(rec?.mode ?? '');
+  if (mode === 'xai-realtime') return 'grok-realtime';
+  if (mode === 'gemini-live-free' || mode === 'gemini-live-paid') return 'gemini-live';
+  const by = rec?.answeredBy, route = rec?.route ?? null, deep = route?.deepBrain;
+  if (by === 'none' || by == null) return null;
+  if (by === 'apple') return 'apple';
+  if (deep === 'paid') { const m = route?.paidModel ?? route?.paidSpend?.model; return typeof m === 'string' && m ? `paid:${m}` : 'paid'; }
+  if (deep === 'pcc') return 'pcc';
+  if (deep === 'cloud-pro') return 'cloud-pro';
+  const local = localKeyOf(rec);
+  if (local) return `local:${local}`;
+  return by === 'pcc' ? 'pcc' : null;
+}
 const NOT_A_WAIT_BEFORE = new Set(['routing-decision', 'web-follow-up', 'end-of-speech-delay']);
 /** v6.8.7.4 D0: why a reply was not heard (src/utils/tai/telemetry/types.ts UnheardReason; Gate 1 adds
  *  `replaced-before-sound` and `late-revision`). The words and the headline rule live in turn-measures.mjs. */
@@ -187,12 +215,27 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
        not measured; writing = estimated output tokens over the time after first words (an estimate). */
     const blank = () => ({ turns: 0, lastUsed: null, firstWordsMs: [], wordsPerSecond: [], wholeTurnMs: [], readingTokensPerSecond: [], writingTokensPerSecond: [] });
     const models = { apple: blank(), qwen: blank() };
+    /* v6.8.8.9 s5 (0.4) [Ty, 12-17: wherever Qwen is measured or shown, Gemma is measured and shown apart]: the local seat's
+       numbers per local model. `models.qwen` stays the deep seat as a whole (old readers); `localModels` holds one series per
+       profile key. A record with no key that a local model answered is Qwen's (only Qwen existed). */
+    const localModels = {};
     const routing = { apple: 0, appleAssisted: 0, qwen: 0, web: 0, cloud: 0, none: 0, deepPcc: 0, deepApple: 0 };   // v6.8.8.2 Gate B: deepPcc counts the deep seat's private-cloud turns inside qwen/appleAssisted/web; after Gate B (B7): deepApple, Apple on device in the deep seat
     let inRange = 0;
     const byIntent = {};
     for (const rec of rows) {
       const m = modelOf(rec);
       const point = (value) => ({ value, at: rec.at, model: m, mode: rec.mode, macosBuild: osOf.get(rec.fingerprintId) ?? 'unknown' });
+      const lk = localKeyOf(rec), lm = lk ? (localModels[lk] ??= blank()) : null;
+      if (lm) {
+        const fw = firstWordMs(rec); if (fw != null && fw >= 0) lm.firstWordsMs.push(point(fw));
+        const q = rec.qwen, round1 = (x) => Math.round(x * 10) / 10, read = (q?.promptTokens ?? 0) - (q?.cachedPromptTokens ?? 0);
+        if (q && Number.isFinite(q.promptReadMs) && q.promptReadMs > 0 && read > 0) lm.readingTokensPerSecond.push(point(round1(read / (q.promptReadMs / 1000))));
+        if (q && Number.isFinite(q.tokensPerSecond) && q.tokensPerSecond > 0) lm.writingTokensPerSecond.push(point(round1(q.tokensPerSecond)));
+        if (q && Number.isFinite(q.tokensPerSecond) && q.tokensPerSecond > 0) lm.wordsPerSecond.push({ ...point(Math.round(q.tokensPerSecond * 0.75 * 10) / 10), estimate: true });
+        const st = rec.stages ?? {}, from = st.transcriptFinal ?? st.routeStart ?? st.turnStart;
+        if (Number.isFinite(from) && Number.isFinite(st.turnEnd) && st.turnEnd >= from) lm.wholeTurnMs.push(point(st.turnEnd - from));
+        if (rec.at >= since) { lm.turns++; lm.lastUsed = rec.at; }
+      }
       if (m) {
         const fw = firstWordMs(rec); if (fw != null && fw >= 0) models[m].firstWordsMs.push(point(fw));
         const s = rec.stages ?? {}; const start = s.transcriptFinal ?? s.routeStart ?? s.turnStart;
@@ -231,7 +274,9 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
       const k = `${run.suiteId}|${run.subject}`;
       (skills[k] ??= { skillId: run.suiteId, subject: run.subject, runs: [] }).runs.push({ runId: run.runId, at: run.at, size: run.size, engine: run.engine, judge: run.judge ?? null,
         samples: run.summary?.samples ?? 0, passed: run.summary?.passed ?? 0, graded: run.summary?.graded ?? {}, metrics: run.summary?.metrics ?? null, osBuild: run.fingerprint?.macOS?.build ?? null,
-        failures: (run.samples ?? []).filter((x) => x && x.pass === false).slice(0, 20) });
+        failures: (run.samples ?? []).filter((x) => x && x.pass === false).slice(0, 20),
+        /* v6.8.8.9 s6 (0b.6, session 5's 0.4): which local model a local run measured (absent: Qwen's, the only one then) */
+        ...(run.subject === 'qwen' && typeof run.localModel === 'string' && /^[a-z0-9][a-z0-9._-]{0,40}$/.test(run.localModel) ? { localModel: run.localModel } : {}) });
     }
     const latest = evals[0] ?? null;
     const lastCheckup = latest ? (() => {
@@ -240,7 +285,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
       for (const x of inRun) for (const [g, n] of Object.entries(x.summary?.graded ?? {})) graded[g] = (graded[g] ?? 0) + n;
       return { runId: latest.runId, at: latest.at, size: latest.size, osBuild: latest.fingerprint?.macOS?.build ?? null, graded, skills: inRun.length };
     })() : null;
-    return { generatedAt: t, range: r, since, turns: inRange, models, routing, byIntent, skills: Object.values(skills), lastCheckup,
+    return { generatedAt: t, range: r, since, turns: inRange, models, localModels, routing, byIntent, skills: Object.values(skills), lastCheckup,
       hardware: samples({ since, limit: 2000 }), retentionDays: setting('retentionDays', null) };
   }
 
@@ -261,7 +306,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
       ['firstWordsToVoiceRequest', 'brainFirstToken', 'voiceRequest'], ['voiceRequestToFirstSound', 'voiceRequest', 'firstAudioOut'], ['firstWordsToFirstSound', 'brainFirstToken', 'firstAudioOut'],
       ['endOfSpeechToAcknowledgment', 'speechEnd', 'ackOut'], ['endOfSpeechToPicture', 'speechEnd', 'pictureCaptured']];
     const splits = Object.fromEntries(splitKeys.map(([k]) => [k, []])), waits = {}, beforeRouting = [];
-    let withCache = 0, qwenTurns = 0; const promptReadMs = [], cachedTokens = [];
+    let withCache = 0, qwenTurns = 0; const promptReadMs = [], cachedTokens = [], byLocal = {};   // s5 (0.4): byLocal per local model
     for (const r of rows) {
       const ms = soundMs(r);
       if (ms != null) { (toSound[r.answeredBy] ??= []).push(ms); all.push(ms); }
@@ -274,6 +319,8 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
         if ((w.phase === 'before-routing' || w.phase === 'before-reply') && !NOT_A_WAIT_BEFORE.has(w.name)) before += w.ms;
       }
       if (Array.isArray(r.waits)) beforeRouting.push(before);
+      const lk = localKeyOf(r);
+      if (lk && r.qwen) { const b = (byLocal[lk] ??= { turns: 0, promptReadMs: [], cachedTokens: [], withCache: 0 }); b.turns++; if (Number.isFinite(r.qwen.promptReadMs)) b.promptReadMs.push(r.qwen.promptReadMs); if (Number.isFinite(r.qwen.cachedPromptTokens)) { b.cachedTokens.push(r.qwen.cachedPromptTokens); if (r.qwen.cachedPromptTokens > 0) b.withCache++; } }
       if (r.qwen) {
         qwenTurns++;
         if (Number.isFinite(r.qwen.promptReadMs)) promptReadMs.push(r.qwen.promptReadMs);
@@ -295,7 +342,8 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
         earlyRoute: routes.filter((x) => x.earlyRoute === true).length, escalated: routes.filter((x) => typeof x.escalationReason === 'string' && x.escalationReason).length },
       waits: Object.fromEntries(Object.entries(waits).map(([k, xs]) => [k, stat(xs)])), beforeRouting: stat(beforeRouting),
       splits: Object.fromEntries(Object.entries(splits).map(([k, xs]) => [k, stat(xs)])),
-      qwen: { turns: qwenTurns, promptRead: stat(promptReadMs), medianCachedTokens: median(cachedTokens), turnsReported: cachedTokens.length, turnsWithCache: withCache } };
+      qwen: { turns: qwenTurns, promptRead: stat(promptReadMs), medianCachedTokens: median(cachedTokens), turnsReported: cachedTokens.length, turnsWithCache: withCache },
+      localModels: Object.fromEntries(Object.entries(byLocal).map(([k, b]) => [k, { turns: b.turns, promptRead: stat(b.promptReadMs), medianCachedTokens: median(b.cachedTokens), turnsReported: b.cachedTokens.length, turnsWithCache: b.withCache }])) };
   }
 
   function putFingerprint(fp) {
@@ -427,7 +475,8 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     if (kind === 'decisions' || kind === 'all') setSetting('clearedAt:decisions', at);
     return { cleared: kind, clearedAt: at };
   }
-  const CSV_COLS = ['turnId', 'sessionId', 'mode', 'at', 'answeredBy', 'route.tier', 'route.intent', 'route.routeMs', 'route.decideMs', 'route.factsMs', 'apple.ttftMs', 'apple.totalMs', 'qwen.ttftMs', 'qwen.tokensPerSecond', 'outcome.reaskedWithin30s', 'outcome.cancelledByBargeIn', 'fingerprintId',
+  // v6.8.8.9 s9 (B3): `whoAnswered` (brainIdOf) beside the stored `answeredBy`, so a Gemma or private-cloud row never reads as Qwen's.
+  const CSV_COLS = ['turnId', 'sessionId', 'mode', 'at', 'answeredBy', 'whoAnswered', 'route.tier', 'route.intent', 'route.routeMs', 'route.decideMs', 'route.factsMs', 'apple.ttftMs', 'apple.totalMs', 'qwen.ttftMs', 'qwen.tokensPerSecond', 'outcome.reaskedWithin30s', 'outcome.cancelledByBargeIn', 'fingerprintId',
     // v6.8.7.4 D0: the stage times, the named waits and why a reply was not heard.
     'outcome.delivery', 'outcome.unheardReason', 'stages.speechEnd', 'stages.transcriptFinal', 'stages.routeStart', 'stages.routeEnd', 'stages.ackOut', 'stages.pictureCaptured', 'stages.brainRequestStart',
     'stages.brainFirstToken', 'stages.voiceRequest', 'stages.firstAudioOut', 'stages.turnEnd', 'qwen.promptTokens', 'qwen.cachedPromptTokens', 'qwen.promptReadMs', 'waits'];
@@ -478,7 +527,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     const rows = kind === 'bench' ? bench({ limit: 500 }) : turns({ limit: 1000 });
     if (format === 'csv') {
       if (kind === 'bench') return ['id,kind,suiteId,suiteHash,at,fingerprintId', ...rows.map((r) => [r.id, r.kind, r.suiteId, r.suiteHash, r.at, r.fingerprintId].map(csvCell).join(','))].join('\n') + '\n';
-      return [CSV_COLS.join(','), ...rows.map((r) => CSV_COLS.map((c) => csvCell(pick(r, c))).join(','))].join('\n') + '\n';
+      return [CSV_COLS.join(','), ...rows.map((r) => CSV_COLS.map((c) => csvCell(c === 'whoAnswered' ? brainIdOf(r) : pick(r, c))).join(','))].join('\n') + '\n';
     }
     return { schema: 'locai-tai-telemetry-export/1', kind, exportedAt: new Date(now()).toISOString(), fingerprints: fingerprints(), rows };
   }

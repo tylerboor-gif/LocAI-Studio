@@ -40,6 +40,7 @@ import { setActivityTransportForTests, activityList, type ActivityEntry } from '
 import { setTimersTransportForTests, resetTimersForTests } from '../../src/utils/tai/standing/timers';
 import { getPendingApprovals, settleApproval } from '../../src/utils/toolApproval';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
+import { handsNotReadyLine } from '../../scripts/tai-native/hands-acts.mjs';
 import { provesAsync, provesStatic, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
@@ -236,7 +237,7 @@ await withLauncher(['no-document'], async L => {
   await provesAsync({ ...C, id: 'v6888.s9a.b6c.an_app_with_no_document_open_is_her_line_and_nothing_is_typed', sourceRef: 'appHands.ts typeInApp (acquire refusal line); stand-in behave no-document' }, async () => {
     reset(); setTypingChoice('free');
     const r = await typeInApp('TextEdit', TYPED, ctx(), { pauseMs: 0 });
-    assert.equal(r.outcome, 'refused'); assert.ok(r.line.startsWith('TextEdit has no document open. Make a new one and ask again.'), r.line); assert.ok(r.line.endsWith('Nothing was typed.'), r.line);
+    assert.equal(r.outcome, 'refused'); assert.ok(r.line.startsWith(handsNotReadyLine('no-document', 'TextEdit')), r.line); assert.doesNotMatch(r.line, /make a new one|ask again/i, 'v6.8.8.9 s6 (H2): she no longer tells him to do what he asked her to do'); assert.ok(r.line.endsWith('Nothing was typed.'), r.line);
     assert.ok(!L.keys().includes('handsExecutor.insert') && !L.keys().includes('handsExecutor.release'), 'nothing typed, no lease to release'); noText(await handsRecords(1));
   });
 });

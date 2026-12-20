@@ -8,7 +8,7 @@
 import { createHash } from 'node:crypto';
 
 export const RECEIPT_SCHEMA = 'locai.probe-receipt/1';
-export const KIT_VERSION = '1.1.0';
+export const KIT_VERSION = '1.3.0';   // v6.8.8.9 s9 (0.1): a receipt per run, and its `run`; s10 (Z3): the seat hold and the put-back (`run.seat`)
 export const REPOSITORY = 'tylerboor-gif/LocAI-Studio';
 /* v6.8.8.4 A6 (item 10): 'not-applicable' is a step that cannot apply on this machine by design (the evals package on the
    CI VM, which has the Command Line Tools only); it is neither a pass, a fail, nor something left undone. v6.8.8.5 Gate 0:
@@ -58,12 +58,34 @@ export function payloadHash(receipt) {
  *  step replaced the stage's full receipt for that commit. With `only` the key also names the selected steps (sorted;
  *  a short hash of them when the names do not fit the 120-character key). A full stage run keeps today's key. */
 export const RECEIPT_KEY_MAX = 120;
-export function receiptKey(commit, stage, only = null) {
+/* v6.8.8.9 s9 (0.1): with a run stamp the key ends `:run.<stamp>`, so every run posts its own comment and two runs of the
+   same commit and stage never replace each other. Without one (a receipt from before 0.1) the key is as it was. */
+export const RUN_STAMP = /^\d{8}-\d{9}$/;
+export function receiptKey(commit, stage, only = null, stamp = null) {
   const base = `probe:${commit}:${stage}`;
+  const run = typeof stamp === 'string' && RUN_STAMP.test(stamp) ? `:run.${stamp}` : '';
   const steps = [...new Set((Array.isArray(only) ? only : []).map(s => String(s).trim()).filter(Boolean))].sort();
-  if (!steps.length) return base;
-  const named = `${base}:only.${steps.join('.')}`;
-  return named.length <= RECEIPT_KEY_MAX ? named : `${base}:only.${sha256(steps.join(',')).slice(0, 16)}`;
+  if (!steps.length) return base + run;
+  const named = `${base}:only.${steps.join('.')}${run}`;
+  return named.length <= RECEIPT_KEY_MAX ? named : `${base}:only.${sha256(steps.join(',')).slice(0, 16)}${run}`;
+}
+/** The full-stage keys of one commit and stage, as a pattern over a comment's upsert marker (with or without a run stamp). */
+export const fullStageKeyPattern = (commit, stage) => new RegExp(`<!-- locai:upsert:probe:${commit}:${stage.replace(/[-]/g, '\\-')}(?::run\\.(\\d{8}-\\d{9}))? -->`);
+
+/* 0.1: the receipt names the steps asked for and the settings in force (the kit's own flags). Optional, so every receipt
+   made before it still validates. */
+const STEP_NAME = /^[a-z][a-z0-9-]{1,63}$/;
+const MODEL_KEY = /^[a-z0-9][a-z0-9.-]{1,40}$/;
+/* v6.8.8.9 s10 (Z3): the kit's seat hold for the stage and whether it put back the model that was in the seat (kit.mjs
+   runStage). Codes only; optional, so a receipt from before it still validates. */
+export const SEAT_HOLD_STATES = Object.freeze(['not-needed', 'held', 'refused', 'no-route', 'unreachable', 'none']);
+export const PUT_BACK_CODES = Object.freeze(['as-found', 'relaunched', 'stopped', 'held', 'launch-refused', 'stop-refused', 'not-ready', 'unreachable', 'threw', 'not-needed']);
+const sanitizeSeat = (s) => (s && typeof s === 'object' && !Array.isArray(s) ? { hold: SEAT_HOLD_STATES.includes(s.hold) ? s.hold : 'none', putBack: PUT_BACK_CODES.includes(s.putBack) ? s.putBack : 'not-needed', putBackDone: s.putBackDone === true } : null);
+export function sanitizeRun(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const asked = (Array.isArray(raw.asked) ? raw.asked : []).filter(x => typeof x === 'string' && STEP_NAME.test(x)).slice(0, 64);
+  const seat = sanitizeSeat(raw.seat);
+  return { asked, only: raw.only === true, withCalls: raw.withCalls === true, onlyList: typeof raw.onlyList === 'string' && STEP_NAME.test(raw.onlyList) ? raw.onlyList : null, model: typeof raw.model === 'string' && MODEL_KEY.test(raw.model) ? raw.model : null, ...(seat ? { seat } : {}) };
 }
 
 /** Replace anything that looks personal or secret, drop control characters, cap the length. Idempotent. */
@@ -167,7 +189,7 @@ export function countResults(results) {
  * Build a receipt. `identity` comes from git: { commit, tree, dirty, head, expectedCommit }.
  * The receipt is INVALID (and says why) when the tree is dirty or HEAD is not the commit the stage names.
  */
-export function buildReceipt({ identity, stage, probeListSha256, mac, results, startedAt, finishedAt, detailFor = () => false, freezesFor = () => false }) {
+export function buildReceipt({ identity, stage, probeListSha256, mac, results, startedAt, finishedAt, detailFor = () => false, freezesFor = () => false, run = null }) {
   const reasons = [];
   if (!isSha(identity?.commit)) reasons.push('NOT_A_GIT_CHECKOUT');
   if (identity?.dirty) reasons.push('DIRTY_TREE');
@@ -189,6 +211,7 @@ export function buildReceipt({ identity, stage, probeListSha256, mac, results, s
     finishedAt,
     results: clean,
     counts: countResults(clean),
+    ...(sanitizeRun(run) ? { run: sanitizeRun(run) } : {}),
   };
   clean = fitResults(clean, rs => renderComment({ ...receipt, results: rs, payloadSha256: '0'.repeat(64) }).length);
   receipt.results = clean;
@@ -201,7 +224,8 @@ export function receiptShapeProblems(r) {
   const p = [];
   if (!r || typeof r !== 'object' || Array.isArray(r)) return ['NOT_AN_OBJECT'];
   const keys = ['schema', 'repo', 'commit', 'expectedCommit', 'tree', 'stage', 'kitVersion', 'probeListSha256', 'validity', 'invalidReasons', 'mac', 'startedAt', 'finishedAt', 'results', 'counts', 'payloadSha256'];
-  for (const k of Object.keys(r)) if (!keys.includes(k)) p.push(`UNKNOWN_FIELD:${k}`);
+  for (const k of Object.keys(r)) if (!keys.includes(k) && k !== 'run') p.push(`UNKNOWN_FIELD:${k}`);
+  if ('run' in r && JSON.stringify(sanitizeRun(r.run)) !== JSON.stringify(r.run)) p.push('RUN_SHAPE');
   for (const k of keys) if (!(k in r)) p.push(`MISSING_FIELD:${k}`);
   if (r.schema !== RECEIPT_SCHEMA) p.push('SCHEMA');
   if (r.repo !== REPOSITORY) p.push('REPO');
@@ -280,6 +304,7 @@ export function renderComment(receipt, { titles = {} } = {}) {
     ...(receipt.stage === 'sandbox-focus' ? ['', '**FOCUS RUN** (typecheck and the named test files only): not a gate\'s green and not a job\'s CI evidence.'] : []),
     '',
     `macOS ${receipt.mac.macos} (${receipt.mac.build}) · ${receipt.mac.chip} · LocAI ${receipt.mac.locaiVersion} · ${pass} pass · ${fail} fail · ${notRun} not run${notApplicable ? ` · ${notApplicable} not applicable` : ''}`,
+    ...(receipt.run ? ['', `Run started ${receipt.startedAt} · steps asked: ${receipt.run.only ? receipt.run.asked.join(', ') : `the whole stage (${receipt.run.asked.length})`} · settings: --with-calls ${receipt.run.withCalls ? 'on' : 'off'}${receipt.run.onlyList ? ` · --only-list ${receipt.run.onlyList}` : ''}${receipt.run.model ? ` · --model ${receipt.run.model}` : ''}${receipt.run.seat ? ` · seat hold: ${receipt.run.seat.hold} · put back: ${receipt.run.seat.putBack}${receipt.run.seat.putBackDone ? '' : ' (not done)'}` : ''}`] : []),
     '',
     '| Probe | Result | Code | Time |',
     '|---|---|---|---|',

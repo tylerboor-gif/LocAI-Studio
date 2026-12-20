@@ -34,15 +34,16 @@ export function lessonUsd(model: Pick<PaidModel, 'provider' | 'id'>, n: number, 
   return r ? n * (LESSON_TOKENS.input * r[0] + LESSON_TOKENS.output * r[1]) / 1_000_000 : null;
 }
 /** N1: the line before he presses. Pure. */
-export function lessonLine(o: { cases: number; model: string | null; usd: number | null }): string {
+export function lessonLine(o: { cases: number; model: string | null; usd: number | null; /** v6.8.8.9 s8 (T6) */ student?: 'pcc' | 'local' }): string {
   if (!o.model) return 'Choose a paid model on the “Apple + Paid Cloud” card to teach her.';
-  if (!o.cases) return `Nothing to teach right now: her private cloud has no missed replay sentence and nothing you re-asked or corrected this week.`;
+  if (!o.cases) return `Nothing to teach right now: ${o.student === 'local' ? 'the model on this Mac' : 'her private cloud'} has no missed replay sentence and nothing you re-asked or corrected this week.`;
   return `${o.cases} case${o.cases === 1 ? '' : 's'}, answered by ${o.model}, about ${o.usd == null ? 'an unknown amount (no price record)' : `$${o.usd < 0.01 ? o.usd.toFixed(4) : o.usd.toFixed(2)}`}. She uses the lesson at her next sleep pass.`;
 }
 
 /** N2 (replay): the last finished private-cloud replay's missed sentences the private cloud answered, from its own records.
  *  Pure over its inputs. */
-export function replayMissCases(runs: ReadonlyArray<Record<string, unknown>>, records: readonly ReplayRecord[]): LessonCase[] {
+/* v6.8.8.9 s8 (T6): for the seat in use: the private cloud's misses (`pcc`), or the model on this Mac's (`qwen`, the local seat's route). */
+export function replayMissCases(runs: ReadonlyArray<Record<string, unknown>>, records: readonly ReplayRecord[], brain: 'pcc' | 'qwen' = 'pcc'): LessonCase[] {
   const run = [...runs].filter(r => r?.suiteId === REPLAY_SUITE && r?.event === 'replay-run' && r?.state === 'finished' && !(r.metrics as { paidSeat?: number } | undefined)?.paidSeat
     && Number.isFinite((r.metrics as { startedAt?: number } | undefined)?.startedAt)).sort((a, b) => (b.metrics as { startedAt: number }).startedAt - (a.metrics as { startedAt: number }).startedAt)[0];
   if (!run) return [];
@@ -53,7 +54,7 @@ export function replayMissCases(runs: ReadonlyArray<Record<string, unknown>>, re
   for (const j of judged) {
     if (j.right) continue;
     const t = REPLAY_TURNS.find(x => x.id === j.id), key = (s: string) => s.trim().toLowerCase();
-    const r = [...inRun].reverse().find(x => key(String(x.text?.prompt ?? '')) === key(String(t?.text ?? '')) && x.route?.deepBrain === 'pcc');
+    const r = [...inRun].reverse().find(x => key(String(x.text?.prompt ?? '')) === key(String(t?.text ?? '')) && x.route?.deepBrain === brain);
     if (!r || (r.restricted?.length ?? 0) > 0 || !String(r.text?.response ?? '').trim()) continue;
     const before = inRun.filter(x => x.sessionId === r.sessionId && x.at < r.at).sort((a, b) => a.at - b.at).slice(-4).map(x => ({ prompt: String(x.text?.prompt ?? ''), response: String(x.text?.response ?? '') }));
     out.push({ askedTurnId: r.askedTurnId ?? `replay-${since}-${j.id}`, sessionId: r.sessionId ?? null, at: r.at, intent: r.route?.intent ?? 'unknown', prompt: String(r.text?.prompt ?? ''), response: String(r.text?.response ?? ''),
@@ -64,12 +65,13 @@ export function replayMissCases(runs: ReadonlyArray<Record<string, unknown>>, re
 
 const HEADERS = { 'X-LocAI-Client': 'locai-app' };
 /** N2: both kinds, the replay's first, at most LESSON_MAX_CASES. */
-export async function lessonCases(d: { fetch?: typeof fetch; runs?: () => Promise<{ runs: Array<Record<string, unknown>> }>; turns?: () => Promise<{ turns: unknown[] }> } = {}): Promise<LessonCase[]> {
+export async function lessonCases(d: { fetch?: typeof fetch; runs?: () => Promise<{ runs: Array<Record<string, unknown>> }>; turns?: () => Promise<{ turns: unknown[] }>; /** T6: the seat in use (default: from the teacher's seat) */ student?: 'pcc' | 'local' } = {}): Promise<LessonCase[]> {
+  const student = d.student ?? (teacherSeat()?.localSeated?.() ? 'local' : 'pcc'), brain = student === 'local' ? 'qwen' : 'pcc';
   const [runs, turns, week] = await Promise.all([
     (d.runs ?? (() => benchRuns(REPLAY_SUITE)))().catch(() => ({ runs: [] })),
     (d.turns ?? (() => telemetryTurns(1000)))().catch(() => ({ turns: [] })),
-    (d.fetch ?? fetch)('/launcher/tai/sleep/teacher-cases?limit=10', { headers: HEADERS }).then(r => (r.ok ? r.json() : { cases: [] })).catch(() => ({ cases: [] })) as Promise<{ cases?: Array<Omit<LessonCase, 'from'>> }>]);
-  const replay = replayMissCases(runs.runs ?? [], (turns.turns ?? []) as ReplayRecord[]);
+    (d.fetch ?? fetch)(`/launcher/tai/sleep/teacher-cases?limit=10&brain=${brain}`, { headers: HEADERS }).then(r => (r.ok ? r.json() : { cases: [] })).catch(() => ({ cases: [] })) as Promise<{ cases?: Array<Omit<LessonCase, 'from'>> }>]);
+  const replay = replayMissCases(runs.runs ?? [], (turns.turns ?? []) as ReplayRecord[], brain);
   const seen = new Set(replay.map(c => c.askedTurnId));
   return [...replay, ...(week.cases ?? []).filter(c => !seen.has(c.askedTurnId)).map(c => ({ ...c, from: 'week' as const }))].slice(0, LESSON_MAX_CASES);
 }
@@ -94,10 +96,13 @@ export async function runLesson(cases: readonly LessonCase[], o: { signal?: Abor
       const calls: string[] = [], paidTools = seat.toolsFor(context, 'paid');
       const answer = await seat.paid.respond(c.prompt, { ...context, ...(paidTools?.length ? { turnTools: { tools: paidTools, rule: TURN_TOOLS_RULE, onCall: k => { calls.push(k.name); } } } : {}) });
       if (o.signal?.aborted) break;
-      const request = await pccRequestFor(seat.pcc, c.prompt, context, seat.toolsFor(context, 'pcc'), TURN_TOOLS_RULE);
+      // T6: the request is the seat in use's: the model on this Mac's when his Deep brain is one (built dry, nothing loaded).
+      const local = !!seat.local && seat.localSeated?.() === true;
+      const request = local ? await pccRequestFor(seat.local!, c.prompt, context, seat.toolsFor(context, 'local'), seat.localRule?.() ?? TURN_TOOLS_RULE, { prepare: false })
+        : await pccRequestFor(seat.pcc, c.prompt, context, seat.toolsFor(context, 'pcc'), TURN_TOOLS_RULE);
       if (!request || (!String(answer ?? '').trim() && !calls.length)) { p.failed++; }
       else {
-        await (o.keep ?? keepTeacherRow)({ askedTurnId: c.askedTurnId, ...(c.sessionId ? { sessionId: c.sessionId } : {}), at: (o.now ?? Date.now)(), intent: c.intent, model, askedFor: true,
+        await (o.keep ?? keepTeacherRow)({ askedTurnId: c.askedTurnId, ...(c.sessionId ? { sessionId: c.sessionId } : {}), at: (o.now ?? Date.now)(), intent: c.intent, model, askedFor: true, ...(local ? { student: 'local' as const } : {}), by: 'lesson',
           reference: { text: String(answer ?? '').slice(0, 4000), tool: calls[0]?.slice(0, 40) ?? null }, free: { text: c.response, tool: c.tool }, request });
         p.kept++;
       }

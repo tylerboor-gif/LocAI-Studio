@@ -10,7 +10,7 @@
 // home folder is shortened to "~".
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, renameSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, renameSync, readdirSync, statSync } from 'node:fs';
 import { homedir, arch as osArch } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,22 +42,34 @@ export const bundlePath = (selfRoot, app) => join(outDirFor(selfRoot), APPS[app]
 const stampPath = (selfRoot, app) => join(outDirFor(selfRoot), `${app}.source-sha256`);
 
 /** Hash of everything that goes into one bundle: its sources, its Info.plist and this build script. */
+/* v6.8.8.9 s8 (0.6): the hash is kept with each file's size and modified time (a stat is cheap; reading and hashing about a
+   megabyte of sources per app on the launcher's loop, at every status read, was not): any change to a file's size or time
+   hashes again. */
+const hashMemo = new Map();
 export function sourceHash(selfRoot, app) {
   const nativeDir = nativeDirFor(selfRoot);
   const files = [...APPS[app].sources(nativeDir), ...(APPS[app].resources?.(nativeDir) ?? []), APPS[app].plist, 'build.mjs', 'build.sh'];
+  let sig = '';
+  try { sig = files.map(f => { const st = statSync(join(nativeDir, f)); return `${f}:${st.size}:${st.mtimeMs}`; }).join('|'); } catch { sig = ''; }
+  const key = `${nativeDir}|${app}`, memo = hashMemo.get(key);
+  if (sig && memo?.sig === sig) return memo.hash;
   const h = createHash('sha256');
   for (const f of files) { h.update(f + '\0'); h.update(readFileSync(join(nativeDir, f))); h.update('\0'); }
-  return h.digest('hex');
+  const hash = h.digest('hex');
+  if (sig) hashMemo.set(key, { sig, hash });
+  return hash;
 }
 
 /* v6.8.6 Gate G — the build stamp also records the macOS build, SDK and compiler a bundle was built with, so an OS (or
    Xcode) upgrade marks both apps stale and the next tai:native-check rebuilds them. */
 export const platformStampOf = (facts) => facts ? { macOSBuild: facts.macOS?.build ?? 'Unknown', sdkVersion: facts.sdkVersion ?? 'Unknown', swiftVersion: facts.swiftVersion ?? 'Unknown' } : null;
 let cachedPlatform = null;
-/** This Mac's macOS build, SDK and compiler now (darwin only; cached 30 s). Null elsewhere: then only sources count. */
-export function currentPlatformStamp(platform = process.platform) {
+/** This Mac's macOS build, SDK and compiler (darwin only). Null elsewhere: then only sources count.
+ *  v6.8.8.9 s8 (0.6): read once per launcher and again when a build asks (`fresh`), not every 30 s: the three commands ran
+ *  synchronously on the launcher's loop at a speak request (a macOS update restarts the Mac, and so the launcher). */
+export function currentPlatformStamp(platform = process.platform, fresh = false) {
   if (platform !== 'darwin') return null;
-  if (cachedPlatform && Date.now() - cachedPlatform.at < 30000) return cachedPlatform.value;
+  if (cachedPlatform && !fresh) return cachedPlatform.value;
   const first = (cmd, args) => { try { return execFileSync(cmd, args, { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'] }).trim().split('\n')[0] || 'Unknown'; } catch { return 'Unknown'; } };
   const value = { macOSBuild: first('sw_vers', ['-buildVersion']), sdkVersion: first('xcrun', ['--show-sdk-version']), swiftVersion: first('swiftc', ['--version']) };
   cachedPlatform = { at: Date.now(), value };
@@ -201,6 +213,27 @@ export async function speechTimeRangeFlags(selfRoot, app, target, run) {
   const firstError = String((r.stdout ?? '') + (r.stderr ?? '')).split('\n').find(l => /error:/.test(l)) ?? null;
   return r.code === 0 ? { flags: ['-D', 'LOCAI_SPEECH_TIME_RANGE'], checked: true, compiled: true } : { flags: [], checked: true, compiled: false, firstError: firstError ? scrub(firstError).slice(0, 300) : null };
 }
+/** v6.8.8.9 s8 (A4): the transcriber's own confidence for its words (`.transcriptionConfidence` on a result, read per run)
+ *  is a spelling not yet proven on the owner's SDK. It is typechecked by itself first; only if it compiles is
+ *  `-D LOCAI_SPEECH_CONFIDENCE` passed to LocAI Voice, so a wrong spelling never stops it building (it then reports no
+ *  confidence, and the build record says so: `speechConfidence.compiled`). */
+export const SPEECH_CONFIDENCE_CHECK_SOURCE = ['import Speech', '@available(macOS 26.0, *)',
+  'func locaiOptions() -> Set<SpeechTranscriber.ResultAttributeOption> { [.audioTimeRange, .transcriptionConfidence] }',
+  '@available(macOS 26.0, *)',
+  'func locaiLeastConfidence(_ r: SpeechTranscriber.Result) -> Double? {',
+  '    var least: Double? = nil',
+  '    for run in r.text.runs { if let c = run[AttributeScopes.SpeechAttributes.ConfidenceAttribute.self] { least = min(least ?? c, c) } }',
+  '    return least', '}', ''].join('\n');
+export async function speechConfidenceFlags(selfRoot, app, target, run) {
+  if (app !== 'voice') return { flags: [], checked: false };
+  const dir = join(outDirFor(selfRoot), 'build'); mkdirSync(dir, { recursive: true });
+  const file = join(dir, 'speech-confidence-check.swift');
+  writeFileSync(file, SPEECH_CONFIDENCE_CHECK_SOURCE);
+  const r = await run('xcrun', ['swiftc', '-typecheck', '-swift-version', '5', '-target', target, file], { timeout: 120000 });
+  rmSync(file, { force: true });
+  const firstError = String((r.stdout ?? '') + (r.stderr ?? '')).split('\n').find(l => /error:/.test(l)) ?? null;
+  return r.code === 0 ? { flags: ['-D', 'LOCAI_SPEECH_CONFIDENCE'], checked: true, compiled: true } : { flags: [], checked: true, compiled: false, firstError: firstError ? scrub(firstError).slice(0, 300) : null };
+}
 export const OS_UPGRADE_PERMISSION_WARNING = 'macOS or the SDK changed since the last build, so the native apps were rebuilt. With ad-hoc signing, macOS may ask again for microphone, camera, screen recording and other permissions.';
 
 const home = homedir();
@@ -243,13 +276,15 @@ async function buildOne(selfRoot, app, facts, run) {
   const pcc = await pccProfileFlags(selfRoot, app, flags, target, run);   // v6.8.8 P0: the probe-only profile, only if it typechecks
   const turnProfiles = await turnProfileFlags(selfRoot, app, flags, target, run);   // v6.8.8 P1b: the turn profiles, only if they typecheck
   const timeRange = await speechTimeRangeFlags(selfRoot, app, target, run);   // v6.8.8.1 B9: the first word's audio range, only if it typechecks
+  const confidence = await speechConfidenceFlags(selfRoot, app, target, run);   // v6.8.8.9 s8 (A4): the transcriber's confidence, only if it typechecks
   const tables = await visionTablesFlags(selfRoot, app, target, run);   // v6.8.8.6 5A F3: Vision's table reading, only if it typechecks
   const toolOrder = await toolOrderFlags(selfRoot, app, flags, target, run);   // v6.8.8.8 s7 O1: the model's order of a turn's calls, only if it typechecks
   const vocabulary = await speechVocabularyFlags(selfRoot, app, flags, target, run);   // v6.8.8.8 s8 V5: the words to expect (Voice); s9 Y3: his Music library (Senses); each only if it typechecks
-  const compile = await run('swiftc', ['-O', '-swift-version', '5', '-target', target, ...flags, ...pcc.flags, ...turnProfiles.flags, ...timeRange.flags, ...tables.flags, ...toolOrder.flags, ...vocabulary.flags, '-module-name', spec.exe, '-o', join(macos, spec.exe), ...sources], { timeout: 600000 });
+  const compile = await run('swiftc', ['-O', '-swift-version', '5', '-target', target, ...flags, ...pcc.flags, ...turnProfiles.flags, ...timeRange.flags, ...confidence.flags, ...tables.flags, ...toolOrder.flags, ...vocabulary.flags, '-module-name', spec.exe, '-o', join(macos, spec.exe), ...sources], { timeout: 600000 });
   const result = { built: false, sourceHash: sourceHash(selfRoot, app), bundleId: spec.id, target, sdkFlags: flags, ...(pcc.checked ? { pccProfile: { compiled: pcc.compiled, ...(pcc.firstError ? { firstError: pcc.firstError } : {}) } } : {}),
     ...(turnProfiles.checked ? { turnProfiles: { compiled: turnProfiles.compiled, ...(turnProfiles.firstError ? { firstError: turnProfiles.firstError } : {}) } } : {}),
     ...(timeRange.checked ? { speechTimeRange: { compiled: timeRange.compiled, ...(timeRange.firstError ? { firstError: timeRange.firstError } : {}) } } : {}),
+    ...(confidence.checked ? { speechConfidence: { compiled: confidence.compiled, ...(confidence.firstError ? { firstError: confidence.firstError } : {}) } } : {}),
     ...(tables.checked ? { visionTables: { compiled: tables.compiled, ...(tables.firstError ? { firstError: tables.firstError } : {}) } } : {}),
     ...(toolOrder.checked ? { toolOrder: { compiled: toolOrder.compiled, ...(toolOrder.firstError ? { firstError: toolOrder.firstError } : {}) } } : {}),
     ...(vocabulary.checked ? { [app === 'senses' ? 'musicLibrary' : 'speechVocabulary']: vocabulary.files } : {}), platform: platformStampOf(facts), compilerExit: compile.code, compilerOutput: scrub(compile.stdout + compile.stderr + (compile.error ?? '')), ms: 0 };

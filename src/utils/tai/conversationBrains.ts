@@ -3,12 +3,13 @@
 // whoever answered. The label now follows the turns' own records: each reply's route says which brain answered
 // (`answeredBy`, and `deepBrain` for the deep seat, brains/deepBrainNames.ts). Read from fields, never from her words.
 import { deepLabelOf, whoReadLabel } from './brains/deepBrainNames';
+import { localNameOfKey, seatedName } from './localModels';   // v6.8.8.9 s5 (0.3)
 
 type TurnLike = { role?: string; source?: string; route?: { answeredBy?: string; deepBrain?: unknown; paidModel?: unknown; cloud?: { state?: string } | null; macCommand?: { by?: unknown } | null } | null };
 /* v6.8.8.8 s7B (F7): who read a turn LocAI did. The label lives in brains/deepBrainNames.ts (v6.8.8.8 s9 Y1: the session
    protocol reads it, and that chain may import only the pure names module); it is re-exported here for the Turns tab. */
 export { whoReadLabel };
-const BY_SOURCE: Readonly<Record<string, string>> = { 'gemini-live': 'Gemini Live', 'xai-realtime': 'Grok Realtime', macgpt: 'MacGPT', 'apple-intelligence': 'Apple on device', 'qwen-local': 'Qwen' };
+const BY_SOURCE: Readonly<Record<string, string>> = { 'gemini-live': 'Gemini Live', 'xai-realtime': 'Grok Realtime', macgpt: 'MacGPT', 'apple-intelligence': 'Apple on device', get 'qwen-local'() { return seatedName(); } };
 
 /** The brain that answered one reply, as a short label; null when the turn does not say (a user turn, a rehearsal line). */
 export function brainOfTurn(t: TurnLike): string | null {
@@ -18,7 +19,7 @@ export function brainOfTurn(t: TurnLike): string | null {
   if (by === 'apple') return 'Apple on device';
   if (by === 'none') return whoReadLabel(t);
   // v6.8.8.4 B3: the seat's own record, else the turn's source when it can only be Qwen (a Qwen-only session); else none.
-  if (by === 'qwen' || by === 'apple-then-qwen') return deepLabelOf(t.route) ?? (t.source === 'qwen-local' ? 'Qwen' : null);
+  if (by === 'qwen' || by === 'apple-then-qwen') return deepLabelOf(t.route) ?? (t.source === 'qwen-local' ? localNameOfKey((t.route as { localModel?: string } | undefined)?.localModel ?? null) : null);   // s5 (0.3)
   return t.source ? BY_SOURCE[t.source] ?? null : null;
 }
 /** The brains that answered in a conversation, most replies first. Empty when no reply says. */

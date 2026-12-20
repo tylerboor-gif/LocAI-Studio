@@ -9,7 +9,8 @@
 //
 // --behave (tests only): old-protocol · bad-token · no-pong · huge-frame-on-echo · exit-after-hello · slow-hello ·
 //   apple-off (Apple Intelligence turned off) · apple-slow (Apple model streams slowly) · no-camera · calendar-denied ·
-//   screen-denied (M6 senses, fixture-senses.mjs)
+//   screen-denied (M6 senses, fixture-senses.mjs) · main-busy-6s · main-stuck (v6.8.8.9 s6: the main thread held after the first
+//   invoke; pings are still answered with its lag) · silent-6s (v6.8.8.9 s7 V1: no pong for 6 s from the first ping, then pongs)
 import { addressedToTai, recognitionLed, MAX_YIELD_MS as DEFAULT_MAX_YIELD_MS } from './interruption-words.mjs';
 import { connect } from 'node:net';
 import { readFileSync, rmSync, statSync } from 'node:fs';
@@ -18,6 +19,7 @@ import { createSensesTwins, obeysLedger } from './fixture-senses.mjs';
 import { APPLE_TOOL_LIMITS, appleToolDeclsProblem, appleToolCallProblem } from './apple-tool-limits.mjs';
 import { decideSchemaProblem } from './apple-decide-kinds.mjs';
 import { VOICE_TUNING_DEFAULTS, VOICE_TUNING_PARAMETERS, validateVoiceTuning } from './voice-tuning.mjs';
+import { MAIN_TICK_MS } from './heartbeat.mjs';   // v6.8.8.9 s6 (0.1, 0.2): the one tick the Swift apps use
 
 const argv = process.argv.slice(2);
 const arg = (k) => { const i = argv.indexOf(`--${k}`); return i === -1 ? null : argv[i + 1]; };
@@ -148,6 +150,8 @@ const fixtureInputs = () => { const phoneDefault = behave.has('mic-iphone-defaul
    segments with wall-clock times, a scribeTail of at most two per second, gaps after 20 s of wordless input, cancel with
    "yes, discard" within 8 s. `simulate {text}` is one finalized utterance; `{text, partial:true}` a volatile one;
    `{gapSec}` a wordless stretch of input. Audio time is the fixture's wall time since the start (or the scripted gap). */
+/** v6.8.8.9 s8 (A3): the stand-in Voice's clip ring (on or off) and the turn whose clip it keeps (s9, 0.9: kept at a simulated turn's close, as LocAI Voice keeps it; its sound is made-up silence). */
+const fixtureClips = { on: false, kept: null };
 export const SCRIBE_PHRASES = {
   stop: ['stop taking minutes', 'that s a wrap', 'thats a wrap', 'that is a wrap', 'end minutes', 'end the minutes'],
   cancel: ['cancel minutes', 'cancel the minutes'],
@@ -211,7 +215,7 @@ function scribeSpeech(text) {
   scribeTail('');
 }
 const voice = {
-  manifest: () => ({ id: 'voice', version: '1', protocol: 'locai-tai-speech/1', operations: ['hello', 'voices', 'inputs', 'start', 'stop', 'speak', 'replyEnd', 'turnBoundary', 'interrupt', 'bargeIn', 'bargeInStats', 'voiceLog', 'turnTrial', 'smartTurn', 'turnScore', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'scribeStart', 'scribeStop', 'scribeCancel', 'scribeStatus', 'playAudio', 'simulate'], readiness: 'ready', readinessReason: '', permission: { microphone: 'granted' }, osGating: { minimum: '26.0' }, fixture: true }),
+  manifest: () => ({ id: 'voice', version: '1', protocol: 'locai-tai-speech/1', operations: ['hello', 'voices', 'inputs', 'start', 'stop', 'speak', 'replyEnd', 'turnBoundary', 'interrupt', 'bargeIn', 'bargeInStats', 'voiceLog', 'turnTrial', 'smartTurn', 'turnScore', /** v6.8.8.9 s8 (A3) */ 'turnClips', 'turnClip', 'turnClipDrop', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'scribeStart', 'scribeStop', 'scribeCancel', 'scribeStatus', 'playAudio', 'simulate'], readiness: 'ready', readinessReason: '', permission: { microphone: 'granted' }, osGating: { minimum: '26.0' }, fixture: true }),
   invoke(call) {
     const c = call.args;
     switch (call.op) {
@@ -220,6 +224,8 @@ const voice = {
       case 'inputs': return call.finish({ inputs: fixtureInputs(), systemDefault: fixtureInputs().find(i => i.isDefault)?.uid ?? null, chosen: chosenInput, voiceProcessing: voiceProcessingOn, fixture: true });
       case 'start': {
         if (scribe) { voiceEvent('error', { code: 'already-capturing', message: 'Microphone already captured by this helper' }); break; }   // v6.8.6.1: one capture at a time
+        /* v6.8.8.9 s7 (V3): as BargeIn.swift numberFrom, his turns are numbered on from the page's next number (never back). */
+        if (Number.isInteger(c.turnFrom) && c.turnFrom - 1 > turn) turn = c.turnFrom - 1;
         /* v6.8.6 Gate E — twin of Listener.start's input selection and echo-cancellation test (InputChoice.swift rules). */
         const inputs = fixtureInputs(), requested = typeof c.inputUID === 'string' ? c.inputUID : null;
         const found = requested ? inputs.find(i => i.uid === requested) : null;
@@ -307,6 +313,14 @@ const voice = {
       case 'turnTrial': return call.finish({ enabled: false, fixture: true });   // v6.8.8.4 A4: no microphone here
       // v6.8.8.6 session 3 (Gate C1): no microphone here, so nothing is ever asked; the switch is acknowledged.
       case 'smartTurn': return call.finish({ enabled: call.args?.enabled === true, available: false, fixture: true });
+      // v6.8.8.9 s8 (A3): the clip ring, as LocAI Voice keeps it: on or off; a turn's clip once (a made-up silent clip), then gone.
+      case 'turnClips': { fixtureClips.on = call.args?.enabled === true; if (!fixtureClips.on) fixtureClips.kept = null; return call.finish({ enabled: !!fixtureClips.on, seconds: 30, fixture: true }); }
+      case 'turnClip': { const id = typeof call.args?.turnId === 'string' ? call.args.turnId : ''; if (!id || id.length > 80) return call.fail('invalid', 'turnClip needs turnId', 'invalid');   // s9 (0.9): as VoiceModule.swift
+        if (!fixtureClips.on || !fixtureClips.kept || fixtureClips.kept !== id) return call.fail('not-found', 'No clip is kept for that turn.', 'invalid');
+        fixtureClips.kept = null; const ms = Math.max(500, Math.min(30000, (Number(call.args?.ms) || 30000) + 500)), n = ms * 16, b = Buffer.alloc(44 + n * 2);
+        b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVE', 8); b.write('fmt ', 12); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(16000, 24); b.writeUInt32LE(32000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40);
+        return call.finish({ format: 'wav', data: b.toString('base64'), ms, fixture: true }); }
+      case 'turnClipDrop': { fixtureClips.kept = null; return call.finish({ dropped: true }); }
       case 'turnScore': return call.finish({ accepted: true, fixture: true });
       case 'voiceLog': return call.finish({ events: [], seq: 0, capacity: 4000, dropped: 0, basis: "LocAI Voice's turn events with times and counts; no words or audio", fixture: true });   // v6.8.8.4 A1: no recognizer here, so no turn events
       case 'interruptionDiagnostics': voiceEvent('interruptionDiagnostics', { enabled: c.enabled === true, maxEvents: 128 }); break;
@@ -405,7 +419,10 @@ const voice = {
         }
         if (!speaking) bump('owner.levelMilli.15-20');
         for (let i = 1; i <= words.length; i++) voiceEvent('partial', { turnId: id, text: words.slice(0, i).join(' '), cumulative: true });
-        voiceEvent('final', { turnId: id, text: words.join(' ') }); break;
+        voiceEvent('final', { turnId: id, text: words.join(' ') });
+        // v6.8.8.9 s9 (0.9), twin of VoiceModule.swift `t.onClose`: with the clip ring on, the turn's clip is kept at its close (one turn at a time).
+        if (fixtureClips.on) fixtureClips.kept = id;
+        break;
       }
       default: voiceEvent('error', { code: 'unknown-command', message: 'Unsupported verb' }); return call.fail('unknown-op', `voice has no operation ${call.op}.`, 'invalid');
     }
@@ -654,6 +671,14 @@ export const FIXTURE_MODULES = { ...(browser ? { browser: [system, browser] } : 
 const modules = FIXTURE_MODULES[app] ?? [system];
 
 let welcomed = false, pending = '';
+/* v6.8.8.9 s6 (0.1, 0.2): as BrokerCore.swift, the ping is answered on its own (here, at once, beside the "main thread"), and
+   the pong carries `mainLagMs`: how long since the main thread last ran. The stand-in's main thread is the work its modules
+   do: --behave main-busy-6s (tests only) holds it for 6 s after the first invoke, main-stuck holds it until the app is ended.
+   A held main thread runs no invoke (each waits, as on the Mac), and its lag grows; pings are still answered. */
+let mainLastRan = now(), mainHeldUntil = 0, silentUntil = 0;
+const mainHeld = () => now() < mainHeldUntil;
+setInterval(() => { if (!mainHeld()) mainLastRan = now(); }, MAIN_TICK_MS).unref();
+const holdMain = (ms) => { mainHeldUntil = Math.max(mainHeldUntil, now() + ms); };
 function exitSoon(reason) { for (const c of [...calls.values()]) c.cancel('shutdown'); for (const m of modules) m.shutdown(); process.stderr.write(`exiting: ${reason}\n`); setTimeout(() => process.exit(0), 20); }
 sock.on('connect', () => {
   const token = behave.has('bad-token') ? 'not-the-token' : readFileSync(tokenFile, 'utf8').trim();
@@ -670,9 +695,15 @@ sock.on('data', (d) => {
       if (f.protocol !== PROTOCOL) return exitSoon('version-mismatch');
       welcomed = true; send({ t: 'capabilities', app, modules: modules.map(m => m.manifest()) });
       if (behave.has('exit-after-hello')) setTimeout(() => process.exit(1), 30);
-    } else if (f.t === 'ping') { if (!behave.has('no-pong')) send({ t: 'pong', seq: f.seq ?? 0, inFlight: calls.size }); }
+    } else if (f.t === 'ping') {
+      /* v6.8.8.9 s7 (V1): --behave silent-6s answers no ping for 6 s from the first, then answers again. */
+      if (behave.has('silent-6s') && !silentUntil) silentUntil = now() + 6000;
+      if (!behave.has('no-pong') && !(silentUntil && now() < silentUntil)) send({ t: 'pong', seq: f.seq ?? 0, inFlight: calls.size, mainLagMs: Math.max(0, now() - mainLastRan) }); }
     else if (f.t === 'capabilities') send({ t: 'capabilities', app, modules: modules.map(m => m.manifest()) });
     else if (f.t === 'invoke' && welcomed) {
+      if (behave.has('main-busy-6s') && !mainHeldUntil) holdMain(6000);
+      if (behave.has('main-stuck') && !mainHeldUntil) holdMain(24 * 3600_000);
+      if (mainHeld()) { const frame = f; const t = setInterval(() => { if (mainHeld()) return; clearInterval(t); sock.emit('data', Buffer.from(JSON.stringify(frame) + '\n')); }, 25); continue; }   // waits for the main thread, as a Swift invoke does
       const call = makeCall(f);
       if (calls.has(call.id)) { call.fail('duplicate-id', 'A call with this id is already running.', 'invalid'); continue; }
       if (calls.size >= 32) { call.fail('busy', 'Too many calls in flight.', 'refused'); continue; }

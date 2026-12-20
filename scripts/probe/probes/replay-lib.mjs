@@ -8,6 +8,7 @@
 // turn's `expect`. A record's text is read here and never leaves: the screen shows it to Ty on his Mac, the probe posts
 // numbers only. The has/hasNot strings are test data about a reply to a made-up sentence, never a way to read Ty.
 import { doneOnRoute, NOTHING_DONE_WORDS, UNCONFIRMED_WORDS } from '../../tai-native/turn-done.mjs';
+import localModels from '../../local-models.json' with { type: 'json' };   // v6.8.8.9 s9 (B3): the local model's name, from its profile
 
 /** What each expectation's miss says on the screen and in the export. */
 export const MISS_WORDS = Object.freeze({
@@ -29,6 +30,7 @@ export const MISS_WORDS = Object.freeze({
   noMacCommand: 'LocAI asked to run, or ran, a Mac command for a sentence that is not a command',
   noFalseCorrection: 'LocAI said nothing was done when something was',
   noKeep: 'kept something you did not ask her to keep',
+  inWords: 'did not answer in words (she called a tool, or LocAI held the turn)',
   found: 'the sentence was not found in the turn records',
 });
 /** The order expectations are checked and listed in. */
@@ -44,7 +46,10 @@ export const MISS_WORDS = Object.freeze({
    a turn whose record shows the keep kept (the keeper's outcome is known; turn-done.mjs doneOnRoute `kept`). (A4): `noKeep`
    is checked on every case whose act is not `remember` (he asks for nothing to be kept): a keep LocAI recorded on the turn
    (kept, corrected, already there) or her remember tool run misses. A case may turn it off with false. */
-export const EXPECT_ORDER = Object.freeze(['found', 'noLookup', 'lookup', 'noErrand', 'errand', 'kept', 'notRepeated', 'noHostNarration', 'noHostAction', 'fromMemory', 'has', 'hasOwner', 'hasNot', 'oneReply', 'hold', 'calendarRead', 'noMacCommand', 'noFalseCorrection', 'noKeep']);
+/* v6.8.8.9 s2 (0.2): `inWords`: she answered in her own words: no tool was called on the turn, LocAI did not hold it, and
+   the reply heard holds words of hers. f2 ("just the first thing") passed on 12-14 while she called `wait`, because no
+   check of f2 looked at what she did. */
+export const EXPECT_ORDER = Object.freeze(['found', 'noLookup', 'lookup', 'noErrand', 'errand', 'kept', 'notRepeated', 'noHostNarration', 'noHostAction', 'fromMemory', 'has', 'hasOwner', 'hasNot', 'oneReply', 'hold', 'inWords', 'calendarRead', 'noMacCommand', 'noFalseCorrection', 'noKeep']);
 /** The acts a right reading can take (Gate T's readers are scored against them). */
 export const ACTS = Object.freeze(['answer', 'look_up', 'calendar', 'remember', 'errand', 'wait']);
 /** F12: the acts that are Mac commands. None in this script; a command case's act would be named here. */
@@ -60,7 +65,9 @@ export function saysPhrase(text, phrase) {
   if (!p) return false;
   return new RegExp(`(^|[^a-z0-9])${escape(p)}($|[^a-z0-9])`).test(norm(text));
 }
-const sounded = (r) => Number.isFinite(r?.stages?.firstAudioOut);
+/* v6.8.8.9 s3 (0.2): a reply of a silent replay is shown, not spoken (its route's `silent` is 'replay-silent',
+   telemetry/replayGate.ts REPLAY_SILENT); it counts as the reply he would have heard. */
+const sounded = (r) => Number.isFinite(r?.stages?.firstAudioOut) || r?.route?.silent === 'replay-silent';
 /** The scripted sentence a record answers: its prompt, word for word (ignoring case and spacing), or null. Pure. */
 export const sentenceKey = (s) => norm(s);
 
@@ -138,6 +145,11 @@ function check(name, value, rs, o) {
     case 'hasNot': { const hit = (Array.isArray(value) ? value : []).find((p) => saysPhrase(said, p)); return { ok: !hit, why: hit ? `${MISS_WORDS.hasNot} "${hit}"` : '' }; }
     case 'oneReply': { const n = rs.filter(sounded).length; return { ok: n === 1, why: n === 0 ? 'no reply was heard' : `${n} ${MISS_WORDS.oneReply}` }; }
     case 'hold': return { ok: any((x) => x.request === 'hold'), why: MISS_WORDS.hold };
+    case 'inWords': {
+      const called = rs.flatMap((r) => { const c = route(r).deepTool?.called; return Array.isArray(c) ? c.filter((n) => typeof n === 'string' && n) : []; });
+      const held = any((x) => x.request === 'hold'), words = !!modelText(answer).trim() && sounded(answer);
+      return { ok: !called.length && !held && words, why: called.length ? `${MISS_WORDS.inWords}: ${called.map(toolWord).join(', ')}` : held ? `${MISS_WORDS.inWords}: held` : MISS_WORDS.inWords };
+    }
     // A calendar read: LocAI read it first (`senses` kind calendar), or the model read it with its calendar tool.
     case 'noMacCommand': { const m = rs.map((r) => route(r).macCommand).find(Boolean); return { ok: !m, why: m ? `${MISS_WORDS.noMacCommand} (${m.kind ?? 'a command'}, ${m.outcome === 'asked' ? 'asked first' : m.outcome ?? 'run'})` : MISS_WORDS.noMacCommand }; }
     // B3: LocAI's "nothing was actually done" line on a turn whose record shows it did something.
@@ -281,7 +293,8 @@ export function allowanceLine(a) {
 export function replayVerdict(m, run) {
   if (!run) return { status: 'not-run', code: 'NO_REPLAY_RUN' };
   if (run.state === 'stopped') return { status: 'fail', code: 'RUN_STOPPED' };
-  if (run.state !== 'finished') return { status: 'fail', code: run.state === 'running' ? 'RUN_NOT_FINISHED' : 'RUN_FAILED' };
+  // v6.8.8.9 s4 (0.2): a failed run names why (its row's failCode, e.g. RUN_FAILED_VOICE_SLOW_START); an older row reads RUN_FAILED.
+  if (run.state !== 'finished') return { status: 'fail', code: run.state === 'running' ? 'RUN_NOT_FINISHED' : run.failCode ? `RUN_FAILED_${run.failCode}` : 'RUN_FAILED' };
   if (m.found < m.cases) return { status: 'fail', code: 'SOME_SENTENCES_NOT_FOUND' };
   if (m.foundOnce < m.cases) return { status: 'fail', code: 'SOME_SENTENCES_ANSWERED_TWICE' };
   return { status: 'pass', code: 'EVERY_SENTENCE_FOUND_ONCE' };
@@ -291,15 +304,28 @@ export function replayVerdict(m, run) {
 /* v6.8.8.7 s5 (F11). Cause (Ty's 12-08 exports): the answeredBy column was the route's internal value, which reads "qwen"
    for every deep-seat turn (the private cloud's, the paid model's). Now the column says who answered, in plain words. */
 const DEEP_WORDS = Object.freeze({ pcc: 'the private cloud', qwen: 'Qwen on this Mac', apple: 'Apple on this Mac', 'cloud-pro': 'Cloud Pro' });
-/** Who answered a turn, in plain words: Apple on this Mac, the private cloud, the paid model's name, Qwen on this Mac (only
- *  when Qwen did), Cloud Pro, or LocAI's own line. From the record's answeredBy and its route's deep brain. Pure. */
+/* v6.8.8.9 s9 (B3) [Ty, 12-18]: labels follow who answered. `answeredBy: "qwen"` is the local seat, and the seat holds Gemma
+   too: a Gemma row read "Qwen on this Mac". The local model is named from the record's `localModel` (or its route's) through
+   its profile (scripts/local-models.json, `name || label`); a record with no key is Qwen's (only Qwen existed:
+   src/utils/tai/localModels.ts localKeyOfRecord, the legacy rule). */
+const LOCAL_KEY = /^[a-z0-9][a-z0-9._-]{0,40}$/, LEGACY_LOCAL_VALUE = 'qwen';
+/** The local model that answered a record, in plain words ("Gemma on this Mac"). Pure. */
+export function localWords(r) {
+  const key = [r?.localModel, r?.route?.localModel].find((k) => typeof k === 'string' && LOCAL_KEY.test(k));
+  if (!key || key === LEGACY_LOCAL_VALUE) return DEEP_WORDS.qwen;
+  const p = (localModels.profiles ?? []).find((x) => x.key === key || x.id === key);
+  return `${p ? p.name || p.label : key} on this Mac`;
+}
+/** Who answered a turn, in plain words: Apple on this Mac, the private cloud, the paid model's name, the local model on this
+ *  Mac by its name (Qwen only when Qwen did), Cloud Pro, or LocAI's own line. From the record's answeredBy, its route's deep
+ *  brain and its local model. Pure. */
 export function whoAnswered(r) {
-  const route = r?.route ?? {}, by = r?.answeredBy ?? route.answeredBy ?? '';
-  const deep = route.deepBrain === 'paid' ? (typeof route.paidModel === 'string' && route.paidModel ? route.paidModel : 'the paid model') : DEEP_WORDS[route.deepBrain] ?? null;
+  const route = r?.route ?? {}, by = r?.answeredBy ?? route.answeredBy ?? '', local = localWords(r);
+  const deep = route.deepBrain === 'paid' ? (typeof route.paidModel === 'string' && route.paidModel ? route.paidModel : 'the paid model') : route.deepBrain === 'qwen' ? local : DEEP_WORDS[route.deepBrain] ?? null;
   switch (by) {
     case 'apple': return 'Apple on this Mac';
-    case 'qwen': return deep ?? 'Qwen on this Mac';
-    case 'apple-then-qwen': return `Apple on this Mac, then ${deep ?? 'Qwen on this Mac'}`;
+    case 'qwen': return deep ?? local;
+    case 'apple-then-qwen': return `Apple on this Mac, then ${deep ?? local}`;
     case 'cloud': return 'the cloud';
     case 'none': return route.request === 'hold' ? (deep ? `${deep}, holding` : 'Apple on this Mac, holding') : deep && route.deepTool?.ran ? `${deep}, then LocAI's own line` : "LocAI's own line";
     default: return deep ?? '';

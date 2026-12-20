@@ -117,6 +117,13 @@ export function PreviewPane() {
   // A new target opens on the current version, rendered.
   useEffect(() => {
     setRevision(0); setViewMode('rendered'); setSearch(''); setStructured(null); setOriginal(null);
+    // v6.8.8.9 s9 (0.5): bytes handed over (TIA's document card): shown as the original, no project store asked.
+    if (target?.kind === 'file' && target.original) {
+      const typed = target.name.toLowerCase().endsWith('.pdf') && target.original.type !== 'application/pdf' ? target.original.slice(0, target.original.size, 'application/pdf') : target.original;
+      const url = URL.createObjectURL(typed);
+      setOriginal({ blob: typed, url }); setViewMode('original');
+      return () => { URL.revokeObjectURL(url); };
+    }
     if (target?.kind !== 'file' || !target.fileId) return;
     let live = true;
     let objectUrl: string | undefined;

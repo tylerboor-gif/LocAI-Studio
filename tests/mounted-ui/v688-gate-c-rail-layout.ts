@@ -68,7 +68,7 @@ if (r.notRun) notRun(D2, `headless Chrome not available: ${r.notRun}`);
 else proves(D2, () => {
   assert.equal(r.failed, undefined, r.failed);
   // the selected card's accent, as App.tsx puts it on the shell (data-tai-brain)
-  assert.deepEqual(['qwen-apple', 'qwen-local', 'qwen-text', 'apple-intelligence', 'macgpt', 'xai-realtime', 'gemini-live-paid', 'text'].map(m => taiBrainAccent(m as never)), ['hybrid', 'qwen', 'qwen', 'apple', 'apple', 'xai', 'gemini', null]);
+  assert.deepEqual(['qwen-apple', 'qwen-local', 'qwen-text', 'apple-intelligence', 'macgpt', 'xai-realtime', 'gemini-live-paid', 'text'].map(m => taiBrainAccent(m as never)), ['hybrid', 'hybrid', 'hybrid', 'apple', 'apple', 'xai', 'gemini', null]);   // v6.8.8.9 s2 (rule 19, E2, E4): the Qwen card is retired, so its two modes read as the hybrid card, in the tint of the brain in the seat (private cloud: hybrid; the model on this Mac: qwen, proved in v6889-s2-gate-e.ts)
   for (const scheme of ['light', 'dark'] as const) {
     const sw = Object.fromEntries((r[scheme]?.switches ?? []).map(x => [x.name, x]));
     assert.deepEqual(Object.keys(sw).sort(), ['ambient-off', 'ambient-on', 'calm-on', 'elsewhere-on', 'toggle-on'], `${scheme}: every switch measured`);

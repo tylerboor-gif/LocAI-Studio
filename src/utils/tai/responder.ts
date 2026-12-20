@@ -13,6 +13,10 @@ export interface TaiResponderContext {
   /** Current-epoch turns only; no external file or dormant session context. */
   history?: readonly TaiTurnV1[];
   currentTurnId?: string;
+  /** v6.8.8.9 s2 (A3): the id her reply to this turn is kept under (sessionProtocol.ts replyTurnIdOf), when the adapter knows it. */
+  replyTurnId?: string;
+  /** v6.8.8.9 s2 (C3): what she already said on this turn before LocAI ran her tool (the answer after a call). */
+  saidThisTurn?: string;
   /** v6.8.5.3 Gate E corrective — the session this turn belongs to (a pending look choice is bound to it). */
   sessionId?: string;
   behaviorText?: string;
@@ -109,6 +113,12 @@ export interface TaiResponderContext {
   /** v6.8.8.7 s2 (Gate T2): the tools the private cloud may call this turn (turn/tools.ts), the one rule beside them, and
    *  where each whole call goes. Only the private cloud's responder reads it; Cloud Pro and Qwen take no tools. */
   turnTools?: { tools: readonly unknown[]; rule: string; onCall: (c: { id: string; name: string; arguments: string }) => void };
+  /** v6.8.8.9 s3 (D3.2): the document this turn is about and its first numbered parts (documents/inPlay.ts withDocuments); absent on every other turn. */
+  document?: import('./documents/inPlay').TurnDocument;
+  /** v6.8.8.9 s3 (D3.5): what LocAI did with the document tool on this turn, for her answer after it. */
+  documentDone?: string;
+  /** v6.8.8.9 s1 Gate C (C5): this request is the brain's answer after a tool LocAI ran (turn/deepTools.ts), not a turn's first ask. */
+  afterTool?: boolean;
   /** v6.8.8.8 s8 (Gate M): build this turn's request exactly as it would be sent (every layer of the real path), hand it
    *  here at the engine's seam, and send nothing (teacher/teacher.ts: what the private cloud would have been asked). No
    *  look, no warm-up, no history floor or other state of the responder is touched. */
@@ -155,6 +165,19 @@ export interface TaiResponderContext {
    *  app, a length it could not read, no browser by that name); the turn went on to the deep brain, which is told what was
    *  tried (mac/commands.ts runReadCommands, router/commandRead.ts triedLine). Set by the hybrid brain only. */
   tried?: string;
+  /** v6.8.8.9 s7 (Gate N): the brain that says what LocAI did for this turn's commands (mac/herWords.ts), and his sentence
+   *  (her names are checked against it). Set by the hybrid brain (the on-device read's commands) and turn/deepTools.ts (a deep
+   *  brain's own calls). */
+  phraseDone?: { phrase: import('./mac/herWords').DonePhraser; asked: string };
+  /** v6.8.8.9 s7 (N1): the slot of the turn's note: what LocAI is doing, for her one sentence (mac/herWords.ts didThisLine). */
+  didThis?: string;
+  /** v6.8.8.9 s8 (0.1): the on-device read named acting in an app (router/commandRead.ts `in_app`) and handed this turn to the
+   *  deep seat: her words are held, and an answer with nothing run is asked once more (brains/deepSeat.ts actOrSay). Set by
+   *  the hybrid brain only. */
+  actExpected?: 'in_app';
+  /** v6.8.8.9 s9 (0.3): the app the read's in_app named, checked against his words; it rides with `actExpected`. A
+   *  type_text or press the deep brain calls with no app takes it (turn/deepTools.ts withReadApp). */
+  actApp?: string;
 }
 
 export interface TaiResponder {
@@ -164,6 +187,10 @@ export interface TaiResponder {
   readonly model?: { requested: string; resolved: string | null };
   availability?(): Promise<{ available: boolean; reason?: string; state?: TaiReadiness }>;
   prepare?(signal: AbortSignal): Promise<void>;
+  /** v6.8.8.9 s6 (0.6): a local model's last launch as this responder saw it (its profile and the launcher's room reading). */
+  localStart?(): { profile: string; room: Record<string, unknown> | null; note: string | null } | null;
+  /** v6.8.8.9 s5 (0.1e): load a local model and read its stable start before any conversation (the worker stays loaded). */
+  warmStart?(signal: AbortSignal): Promise<string>;
   close?(): Promise<void>;
   /** v6.8.5 — warm the model when the owner starts speaking (Apple Intelligence brains). Never required. */
   prewarm?(): Promise<void>;

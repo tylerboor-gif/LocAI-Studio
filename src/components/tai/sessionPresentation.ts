@@ -2,17 +2,20 @@ import {postureFor,egressWords,type TaiSessionV1} from '../../utils/tai/sessionP
 import {taiRuntimeVisual,escalationLabel} from './taiModel';
 const COPY={rest:'Resting',listening:'Listening',thinking:'Thinking',speaking:'Speaking',interrupted:'Interrupted',error:'Needs attention'} as const;
 /** Passive projection of the existing session. Readiness/selection never means microphone capture. */
-export function taiSessionPresentation(s:TaiSessionV1,ambientMic?:'hot'|'armed'|null){
+// v6.8.8.9 s7 (G4): `modelWord` (warmWalk.ts modelPostureWord) takes the place of "Resting" while the local model loads or
+// when it did not, in the same style; its reason is the line's title. Any other word stands.
+export function taiSessionPresentation(s:TaiSessionV1,ambientMic?:'hot'|'armed'|null,modelWord?:{word:string;title?:string}|null){
  const runtime=taiRuntimeVisual(s),posture=postureFor(s.state),live=!['idle','stopped','error'].includes(s.state)&&s.mode!=='text';
  const pending=live&&s.privacy.microphone==='requested'&&!runtime.micOn;
  // v6.8.6.3 Stage 3 U.3: "Listening" only with real capture evidence. A live session whose microphone is off and that
  // is between turns is waiting (owner report: "Mic off · Listening" while typing).
- const label=pending?'Permission pending':runtime.escalation?escalationLabel(runtime.escalation):posture==='listening'&&!runtime.micOn&&!s.captureActive?'Waiting':COPY[posture];
+ const word=pending?'Permission pending':runtime.escalation?escalationLabel(runtime.escalation):posture==='listening'&&!runtime.micOn&&!s.captureActive?'Waiting':COPY[posture];
+ const loading=word===COPY.rest&&modelWord?modelWord:null,label=loading?loading.word:word;
  // v6.8.8.7 s5 (U2): the paid deep brain sends text, not audio: the audio stays on this Mac.
  const audioTo=s.privacy.egress==='google-live'?'Google':s.privacy.egress==='xai-realtime'?'xAI':null;
  const destination=runtime.micOn?(audioTo??'Local'):'';
  const privacy=runtime.micOn?`${ambientMic==='hot'&&['listening','rest','transcribing'].includes(runtime.state)?'Ambient microphone on · waiting for your wake phrase':'Microphone on'} · ${audioTo?`audio is sent to ${audioTo}`:`audio stays on this Mac${s.privacy.egress.startsWith('paid-')?` · ${egressWords(s.privacy.egress)}`:''}`}`:s.mode==='fixture'?'Rehearsal · simulated events · no audio':live?s.connectedAt!=null?'Transport connected · microphone off':'Connecting · microphone off':s.mode==='text'?'Typing only · microphone off':'No live session · microphone off';
- return {micOn:runtime.micOn,posture,label,destination,privacy,description:`${label} · ${runtime.micOn?'Mic on':'Mic off'}${destination?` · ${destination}`:''}. ${privacy}${pending?'. Awaiting microphone permission.':''}${runtime.fixture?'. Simulated session.':''}`};
+ return {micOn:runtime.micOn,posture,label,destination,privacy,...(loading?{loading:true,labelTitle:loading.title??loading.word}:{}),description:`${label} · ${runtime.micOn?'Mic on':'Mic off'}${destination?` · ${destination}`:''}. ${privacy}${pending?'. Awaiting microphone permission.':''}${runtime.fixture?'. Simulated session.':''}`};
 }
 export type TaiComposerStatus=ReturnType<typeof taiSessionPresentation>;
 /** v6.8.6.3 Stage 3 U.3: TIA is producing a reply right now (the composer's control is Stop reply, not End session). */

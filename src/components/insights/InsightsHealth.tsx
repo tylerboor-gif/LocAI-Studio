@@ -3,6 +3,7 @@
 // check-ups saved on this Mac. Side column: what LocAI itself is running, Apple Intelligence, the native apps and Senses.
 // Live values refresh once a second ONLY while this tab is visible: the timer is cleared the moment it is hidden or
 // unmounted. Everything else is read once when the tab becomes visible. Nothing here starts work without Ty's click.
+import { seatedName, localNameOfKey, localModelOf } from '../../utils/tai/localModels';   // v6.8.8.9 s5 (0.3)
 import { FeelsFastCard } from './FeelsFast';
 import { SleepHealth } from '../SleepHealth';
 import { useWhatsRunning } from './WhatsRunning';
@@ -23,6 +24,9 @@ import { TaiPerfPanel } from '../TaiPerfPanel';
 import { recentStalls } from './InsightsOverview';
 import { Gap, VerdictLine, VerdictMeter, WhatThisMeans, ago } from './parts';
 import type { InsightsTabProps, ModelChoice } from './types';
+import { TeachHer } from './TeachHer';
+import { BrainRows, ALL_BRAINS } from './BrainRows';
+import { brainList } from '../../utils/tai/brains/brainList';
 
 export const LIVE_EVERY_MS = 1000;
 
@@ -44,7 +48,7 @@ export function receiptWords(r: Pick<ProbeReceiptRow, 'pass' | 'fail' | 'notRun'
 
 // ── small helpers ──
 const gb = (bytes: number | null | undefined) => (bytes == null ? null : bytes < 5e7 ? 'under 0.1 GB' : `${(bytes / 1e9).toFixed(1)} GB`);
-const PROCESSES: ReadonlyArray<readonly [keyof NonNullable<HardwareSample['processes']>, string]> = [['qwen', 'Qwen'], ['voice', 'LocAI Voice'], ['senses', 'LocAI Senses'], ['browser', 'LocAI Browser']];
+const PROCESSES: ReadonlyArray<readonly [keyof NonNullable<HardwareSample['processes']>, string]> = [['qwen', `${seatedName()} (local model)`], ['voice', 'LocAI Voice'], ['senses', 'LocAI Senses'], ['browser', 'LocAI Browser']];
 const fixed = (n: number) => String(Math.round(n * 10) / 10);
 const sum = (xs: number[], unit: string, noun: string) => {
   if (!xs.length) return `No ${noun} in this period.`;
@@ -135,7 +139,11 @@ export function OverTime({ summary, models }: { summary: InsightsSummary; models
 }
 
 // ── the tab ──
-export function InsightsHealth({ summary, error, model, range, visible, context }: InsightsTabProps) {
+export function InsightsHealth({ summary, error, model, range, visible, context, brains: given, brain = ALL_BRAINS, checkRun }: InsightsTabProps) {
+  const brains = useMemo(() => given ?? brainList(), [given]);
+  // v6.8.8.9 s9 (B1): a local model picked on the Check-up shows its own speed alone; a brain with no speed record (the
+  // private cloud, Cloud Pro, a paid brain, a realtime voice) is a row with its turns, or its name alone.
+  const pickedLocal = brain.startsWith('local:') ? brain.slice(6) : null;
   const whats = useWhatsRunning(visible);
   const [focus, setFocus] = useState<ModelChoice>(context?.model ?? model);
   useEffect(() => { setFocus(model); }, [model]);
@@ -171,14 +179,17 @@ export function InsightsHealth({ summary, error, model, range, visible, context 
   const sample = live ?? summary?.hardware[summary.hardware.length - 1] ?? null;
   const flags = useMemo(() => contextFlags(sample), [sample]);
   const mac = macNowView(sample, recentStalls(), flags);
-  const shown: ModelKey[] = focus === 'both' ? ['apple', 'qwen'] : [focus];
+  const shown: ModelKey[] = brain === 'apple' ? ['apple'] : pickedLocal ? ['qwen'] : brain !== ALL_BRAINS ? [] : focus === 'both' ? ['apple', 'qwen'] : [focus];
   const speeds = useMemo(() => (summary ? Object.fromEntries((['apple', 'qwen'] as const).map(m => [m, speedView(summary, m, flags)])) as Record<ModelKey, ReturnType<typeof speedView>> : null), [summary, flags]);
+  /* v6.8.8.9 s5 (0.4): the local seat's speed is one series per local model, each in its tint (an older launcher: the deep
+     seat as a whole). */
+  const localSeries = useMemo(() => (summary?.localModels ? Object.entries(summary.localModels).filter(([, a]) => a.turns > 0 || a.firstWordsMs.length > 0).map(([key, a]) => ({ key, name: localNameOfKey(key), tint: localModelOf(key)?.tint ?? 'qwen', agg: a, speed: speedView({ ...summary, models: { ...summary.models, qwen: a } }, 'qwen', flags, localNameOfKey(key)) })) : null), [summary, flags]);
   const [openedSenses, setOpenedSenses] = useState(false);
 
   if (error) return <Gap>{error}</Gap>;
   if (!summary || !speeds) return <Gap>Reading how the Mac is coping…</Gap>;
 
-  const speedFor: ModelKey = shown[0];
+  const speedFor: ModelKey = shown[0] ?? 'apple';
   const meters: Array<[string, ReactNode]> = [
     ['memory', <VerdictMeter key="m" label="Memory" v={mac.memory} />],
     ['heat', <VerdictMeter key="h" label="Heat" v={mac.heat} />],
@@ -207,19 +218,18 @@ export function InsightsHealth({ summary, error, model, range, visible, context 
 
       <Surface data-ins-health-speed>
         <SurfaceHead title="Speed, per model" help="From your own turns in this period" />
-        {shown.map(m => {
-          const sv = speeds[m], mm = summary.models[m];
+        {shown.flatMap(m => m === 'qwen' && localSeries?.length ? localSeries.filter(l => !pickedLocal || l.key === pickedLocal).map(l => ({ m, key: l.key, name: l.name, tint: l.tint, sv: l.speed, mm: l.agg })) : [{ m, key: m as string, name: MODEL_NAMES[m], tint: m as string, sv: speeds[m], mm: summary.models[m] }]).map(({ m, key, name, tint, sv, mm }) => {
           const words = mm.wordsPerSecond.filter(p => p.at >= summary.since).sort((a, b) => a.at - b.at).map(p => p.value);
           return (
-            <div key={m} className="ins-health-model" data-ins-health-model={m}>
-              <h4 className="ins-health-model-name">{MODEL_NAMES[m]}</h4>
+            <div key={key} className="ins-health-model" data-ins-health-model={m} data-ins-health-local={m === 'qwen' ? key : undefined} data-tint={tint}>
+              <h4 className="ins-health-model-name">{name}</h4>
               <div className="ins-health-speed-row">
                 <VerdictLine label="Time to first words" v={sv.firstWords} />
-                <Trend label={`${MODEL_NAMES[m]} time to first words`} points={sv.trend} summary={sum(sv.trend, 's', 'turns')} data-ins-trend="first-words" />
+                <Trend label={`${name} time to first words`} points={sv.trend} summary={sum(sv.trend, 's', 'turns')} data-ins-trend="first-words" />
               </div>
               <div className="ins-health-speed-row">
                 <VerdictLine label="Writing speed" v={sv.writingSpeed} />
-                <Trend label={`${MODEL_NAMES[m]} writing speed`} points={words} summary={sum(words, 'words/s', 'turns')} data-ins-trend="writing-speed" />
+                <Trend label={`${name} writing speed`} points={words} summary={sum(words, 'words/s', 'turns')} data-ins-trend="writing-speed" />
               </div>
               <div className="ins-health-speed-row" data-ins-whole-turn>
                 <div className="ins-line">
@@ -227,12 +237,19 @@ export function InsightsHealth({ summary, error, model, range, visible, context 
                   <p className="ins-line-meaning">How long a whole answer takes, from your question to the last word. There is no good or poor line for it yet, so read it against its own trend.</p>
                   <p className="ins-line-value">{sv.wholeTurn.seconds == null ? 'Not measured' : `Typically ${fixed(sv.wholeTurn.seconds)} s`}</p>
                 </div>
-                <Trend label={`${MODEL_NAMES[m]} whole-turn time`} points={sv.wholeTurn.trend} summary={sum(sv.wholeTurn.trend, 's', 'turns')} data-ins-trend="whole-turn" />
+                <Trend label={`${name} whole-turn time`} points={sv.wholeTurn.trend} summary={sum(sv.wholeTurn.trend, 's', 'turns')} data-ins-trend="whole-turn" />
               </div>
               <p className="ins-fine">{mm.turns} turn{mm.turns === 1 ? '' : 's'} in this period · last used {ago(mm.lastUsed)}</p>
             </div>
           );
         })}
+        <BrainRows brains={brains.filter(b => b.kind !== 'on-device' && b.kind !== 'local')} pick={brain} label="The other brains in this period" empty="Nothing in this period." />
+      </Surface>
+
+      {/* v6.8.8.9 s9 (K4): "Teach her" is its own card here (it sat in the check-up row). */}
+      <Surface data-ins-health-teach>
+        <SurfaceHead title="Teach her" help="A lesson you start: a paid brain answers a few of her hard cases, and she learns from them at her next sleep pass." />
+        <TeachHer disabled={checkRun?.running === true} />
       </Surface>
 
       <Surface data-ins-health-over-time>

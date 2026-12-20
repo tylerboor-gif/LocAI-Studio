@@ -84,7 +84,8 @@ try {
     assert.equal((await call('stop', {})).status, 200, 'stop is idempotent');
   });
   await provesAsync({ claim: ['v684.a01', 'v684.a02', 'v684.a04'], id: 'v684.runtime.discovery_collision_and_safety', evidence: 'production-behavior', sourceRef: 'Qwen path discovery and existing portAnswers; Python config/markup validators' }, async () => {
-    const missing = createLocalServices({ selfRoot: root, envValue: (k: string) => k === 'LOCAI_QWEN_PORT' ? undefined : '/does/not/exist' });
+    // v6.8.8.9 s1 Gate A: LOCAI_LOCAL_MODEL names a profile, not a path (rule 19)
+    const missing = createLocalServices({ selfRoot: root, envValue: (k: string) => k === 'LOCAI_QWEN_PORT' || k === 'LOCAI_LOCAL_MODEL' ? undefined : '/does/not/exist' });
     assert.equal((await missing.qwen.launch()).code, 424); missing.shutdown();
     const occupied = createLocalServices({ ...opts, envValue: (k: string) => k === 'LOCAI_QWEN_PORT' ? String(port) : opts.envValue(k) });
     assert.equal((await occupied.qwen.launch()).code, 409); occupied.shutdown();

@@ -22,8 +22,8 @@ proves({ ...C, id: 'v6887.s5.l1.the_records_hold_the_ruled_values_frozen_and_a_t
   // rewritten in v6.8.8.8 s3 (A0, Ty 12-10): the private cloud's records are deep-first with tools too; the proof is the same (frozen, read per seat)
   clean();
   try {
-    assert.deepEqual([...DEEP_SEAT_BRAINS], ['pcc', 'paid']);
-    assert.deepEqual(LIVE_TURN_ARRANGEMENT, { pcc: 'deep-first', paid: 'deep-first' }); assert.deepEqual(LIVE_DEEP_TOOLS, { pcc: true, paid: true });
+    assert.deepEqual([...DEEP_SEAT_BRAINS], ['pcc', 'paid', 'local']);   // v6.8.8.9 s1 (rule 19): the local seat joins
+    assert.deepEqual(LIVE_TURN_ARRANGEMENT, { pcc: 'deep-first', paid: 'deep-first', local: 'split' }); assert.deepEqual(LIVE_DEEP_TOOLS, { pcc: true, paid: true, local: false });   // v6.8.8.9 s1 (rule 19): plus the local seat
     assert.ok(Object.isFrozen(LIVE_TURN_ARRANGEMENT) && Object.isFrozen(LIVE_DEEP_TOOLS), 'frozen');
     assert.throws(() => { (LIVE_TURN_ARRANGEMENT as Record<string, string>).pcc = 'split'; }); assert.equal(LIVE_TURN_ARRANGEMENT.pcc, 'deep-first');
     // nothing set, no paid choice: the private cloud is in the seat

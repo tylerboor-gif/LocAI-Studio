@@ -9,8 +9,8 @@
  * preload choice is a Segmented control and the credits are shown open: no caret dropdown and no caret fold.
  */
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { Surface, SurfaceHead, SettingRow, Segmented, Button } from './ui';
-import { loadTtsPrefs, saveTtsPrefs, subscribeTtsPrefs, ttsPrefsRevision } from '../utils/tai/ttsPrefs';
+import { Surface, SurfaceHead, Button } from './ui';
+import { subscribeTtsPrefs, ttsPrefsRevision } from '../utils/tai/ttsPrefs';
 import { lastVoiceReadiness, subscribeVoiceReadiness, voiceReadinessRevision, voiceReadinessLabel, checkVoiceReadiness } from '../utils/tai/voiceReadiness';
 import { PERSONA_RECORD } from '../utils/tai/personaRecord';
 import { auditionVoice, stopAudition } from '../utils/tai/voiceAudition';
@@ -45,7 +45,6 @@ export function TaiPocketVoices({ activeVoiceId, onUse }: { activeVoiceId?: stri
     setNotes(n => ({ ...n, [id]: r.ok ? '' : r.note ?? '' }));
     setPlaying(p => (p === id ? null : p));
   };
-  const p = loadTtsPrefs();
   const listed = Array.isArray(roster?.voices) ? roster!.voices : [], installed = listed.filter(v => v.installed), missing = listed.filter(v => !v.installed);   // an answer without a voice list never crashes the page
   const active = activeVoiceId?.startsWith('pocket:') ? lastVoiceReadiness(activeVoiceId) : null;
   return (
@@ -78,9 +77,7 @@ export function TaiPocketVoices({ activeVoiceId, onUse }: { activeVoiceId?: stri
           </li>))}
         {!installed.length && !missing.length && <li className="ui-list-row"><span className="ui-list-meta">Your voice manifest lists no voices.</span></li>}
       </ul>}
-      <SettingRow label="Load the voice" help="It stays loaded until your idle-unload time."
-        control={<Segmented label="When Kyutai Pocket TTS loads" fill value={p.pocketPreload} onChange={v => saveTtsPrefs({ pocketPreload: v })}
-          tabs={[{ id: 'first-session', label: 'First voice session', title: 'With my first voice session' }, { id: 'start', label: 'LocAI start', title: 'When LocAI starts' }]} />} />
+      {/* v6.8.8.9 s5 (0.1e): "Load the voice" is removed: her voice loads when LocAI starts, always (warmWalk.ts). */}
       {roster?.ok && <div className="ui-credits" data-pocket-credits>
         <div className="ui-list-title">Credits and licences{roster.version ? ` · pocket-tts ${roster.version}` : ''}</div>
         <p className="ui-list-meta" data-pocket-credit>{roster.credit} {installed.map(v => `${v.name}: ${v.source ?? 'source unknown'}, ${v.license ?? 'licence unknown'}`).join('; ')}.</p>

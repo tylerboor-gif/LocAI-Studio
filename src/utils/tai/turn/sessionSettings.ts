@@ -9,6 +9,7 @@ import { handsSettingsSnapshot } from '../hands/appHands';
 import { loadDeepBrainChoice } from '../brains/deepSeat';
 import { paidChoice } from '../brains/paidChoice';
 import { loadPaidSight } from '../brains/paidSight';
+import { qwenToolsOn } from '../brains/localSeat';
 
 /** The settings at a conversation's start, as codes and counts. */
 export interface SettingsAtStart {
@@ -18,6 +19,8 @@ export interface SettingsAtStart {
   /** "Use my Music library's names". */ musicLibrary: boolean;
   /** "Apps she never touches": how many, and how many of the seeds he paused. */ neverTouch: number; pausedSeeds: number;
   /** The Deep brain chosen (Private cloud, Cloud Pro or Qwen). */ deepBrain: string;
+  /** v6.8.8.9 s2 (0.1): the local seat's tools switch ("Qwen uses her tools (trial)"), beside the Deep brain. Named for the
+   *  seat, not the model: a private-cloud conversation's export never names Qwen (v6884-a5). */ localTools: boolean;
   /** The "Apple + Paid Cloud" card chosen for this run, and "What the paid brain may see", switch by switch. */ paidChosen: boolean; paidMaySee: Record<string, boolean>;
 }
 /** What is on now (each part read on its own: one that cannot be read is left out, never guessed). */
@@ -28,6 +31,7 @@ export function settingsAtStart(): Partial<SettingsAtStart> {
   part(() => { const h = handsSettingsSnapshot(); out.typing = String(h.typing).slice(0, 12); out.pressing = String(h.pressing).slice(0, 12); out.neverTouch = h.neverTouch; out.pausedSeeds = h.pausedSeeds; });
   part(() => { out.musicLibrary = musicLibraryOn(); });
   part(() => { out.deepBrain = String(loadDeepBrainChoice()).slice(0, 16); });
+  part(() => { out.localTools = qwenToolsOn(); });
   part(() => { out.paidChosen = !!paidChoice(); });
   part(() => { const s = loadPaidSight() as Record<string, unknown>; out.paidMaySee = Object.fromEntries(Object.entries(s).filter(([, v]) => typeof v === 'boolean').map(([k, v]) => [k.slice(0, 24), v as boolean])); });
   return out;

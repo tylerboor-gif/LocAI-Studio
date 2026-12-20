@@ -7,6 +7,7 @@
 // D.5 (owner, Nov 4): "add a five-minute test event on November 5, 2026 at 2 PM" was answered by the model's text with no
 // draft, no approval and no write: no conversational path to the preview existed.
 import { sayDate } from '../dateWords';
+import { checkFields, type DraftFields, type FieldRefusal } from './draftFields';   // v6.8.8.9 s6 (Gate E)
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const NUM: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15, twenty: 20, thirty: 30, forty: 40, 'forty-five': 45, fortyfive: 45, sixty: 60, ninety: 90 };
@@ -22,8 +23,8 @@ export function calendarModifyRequest(text: string): boolean {
 }
 
 export type CalendarDraft =
-  | { kind: 'draft'; title: string; start: Date; end: Date; assumed: Array<'length'>; said: { day: string; time: string } }
-  | { kind: 'unclear'; missing: string[]; sentence: string; /** s10Z (F5a): what it did read (readOf: its title, day, time) */ read: string[] };
+  | { kind: 'draft'; title: string; start: Date; end: Date; assumed: Array<'length'>; said: { day: string; time: string }; /** s6 (E1) */ refused?: FieldRefusal[]; fromFields?: Array<'title' | 'day' | 'time'> }
+  | { kind: 'unclear'; missing: string[]; sentence: string; /** s10Z (F5a): what it did read (readOf: its title, day, time) */ read: string[]; /** s6 (E1) */ refused?: FieldRefusal[] };
 
 const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
@@ -160,16 +161,21 @@ export function unclearLine(lead: string, read: readonly string[], missing: read
 }
 
 /** The exact event the owner asked for, or what is missing. Never writes; never guesses AM/PM, the day or the title. */
-export function draftCalendarEvent(text: string, now = new Date()): CalendarDraft {
+export function draftCalendarEvent(text: string, now = new Date(), fields?: DraftFields | null): CalendarDraft {
   const t = norm(text);
-  const day = dayOf(t, now), times = timesOf(t), title = titleOf(text);
+  /* v6.8.8.9 s6 (E1, E2, E2b): the brain's fields first, each checked (draftFields.ts); a field left empty or refused is read
+     from his sentence as before (titleOf's patterns are used only then). */
+  const f = checkFields(fields, text, now, { dayOf, timesOf, norm });
+  const day = f.day ?? dayOf(t, now), times: { start: Clock; end?: Clock; said: string } | null = f.time ?? timesOf(t), title = f.title ?? titleOf(text);
+  const fromFields = ([f.title ? 'title' : null, f.day ? 'day' : null, f.time ? 'time' : null] as const).filter((x): x is 'title' | 'day' | 'time' => !!x);
+  const extra = { ...(f.refused.length ? { refused: f.refused } : {}) };
   const missing: string[] = [];
   if (!title) missing.push('what to call it');
   if (!day) missing.push('which day');
   if (!times) missing.push('a start time');
   else if (times.start === 'ambiguous') missing.push('whether the time is AM or PM');
   const read = readOf(title, day?.said, times && times.start !== 'ambiguous' ? times.said : null);
-  if (missing.length) return { kind: 'unclear', missing, read, sentence: unclearLine('I didn’t add anything', read, missing, '“Add Dentist on Friday, November 7 at 3 PM for 30 minutes.”') };
+  if (missing.length) return { kind: 'unclear', missing, read, sentence: unclearLine('I didn’t add anything', read, missing, '“Add Dentist on Friday, November 7 at 3 PM for 30 minutes.”'), ...extra };
   const s = times!.start as { h: number; m: number };
   const start = new Date(day!.day.getFullYear(), day!.day.getMonth(), day!.day.getDate(), s.h, s.m);
   const assumed: Array<'length'> = [];
@@ -180,5 +186,5 @@ export function draftCalendarEvent(text: string, now = new Date()): CalendarDraf
   if (start.getTime() < now.getTime() - 60000) return { kind: 'unclear', missing: ['a time that hasn’t passed'], read, sentence: `I didn’t add anything: ${sayDate(start, { time: true, now })} has already passed.` };
   if (start.getTime() - now.getTime() > 2 * 366 * DAY) return { kind: 'unclear', missing: ['a day within two years'], read, sentence: 'I didn’t add anything: that day is more than two years away. Please check the year.' };
   if (end.getTime() - start.getTime() > DAY) return { kind: 'unclear', missing: ['a length under a day'], read, sentence: 'I didn’t add anything: an event from a conversation can last at most a day.' };
-  return { kind: 'draft', title: title!, start, end, assumed, said: { day: day!.said, time: times!.said.replace(/[.,!?]+$/, '') } };
+  return { kind: 'draft', title: title!, start, end, assumed, said: { day: day!.said, time: times!.said.replace(/[.,!?]+$/, '') }, ...extra, ...(fromFields.length ? { fromFields } : {}) };
 }

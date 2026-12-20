@@ -8,6 +8,10 @@ import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { InsightsSkills } from '../../src/components/insights/InsightsSkills';
+// v6.8.8.9 s9 (Gate K4; rule 19): the Skills tab shows the run's results from the page's one run hook, as the lens mounts it.
+import { useCheckRun } from '../../src/components/insights/useCheckRun';
+import { brainList } from '../../src/utils/tai/brains/brainList';
+function SkillsPage(p: InsightsTabProps) { const run = useCheckRun(p.visible, brainList(), p.reload); return <InsightsSkills {...p} checkRun={run} />; }
 import type { InsightsTabProps } from '../../src/components/insights/types';
 import { setInsightsTransportForTests, type InsightsSummary } from '../../src/utils/tai/insights/client';
 import { storedFailureRead, NO_RESULT_LINE } from '../../scripts/tai-native/evals.mjs';
@@ -45,7 +49,7 @@ const answer = (kept: ReturnType<typeof storedFailureRead>) => setInsightsTransp
 const mount = async () => {
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
   const props: InsightsTabProps = { summary: summary(), error: null, reload: () => undefined, model: 'both', range: '7d', visible: true, open: () => undefined };
-  await act(async () => { root.render(<InsightsSkills {...props} />); await settle(); });
+  await act(async () => { root.render(<SkillsPage {...props} />); await settle(); });
   return { host, unmount: async () => { await act(async () => root.unmount()); host.remove(); } };
 };
 

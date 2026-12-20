@@ -40,7 +40,7 @@ const CASES: Array<{ id: string; kind: ReadKind; said: string; call: Call; live:
   { id: 'a reminder', kind: 'reminder', said: 'Remind me to call the venue tomorrow at 3 PM', call: { name: 'add', arguments: { what: 'reminder' } }, live: true, command: 'add_reminder' },
   { id: 'an app', kind: 'open_app', said: 'A made-up request to open Notes.', call: { name: 'open', arguments: { which: 'app', target: 'Notes', browser: 'default' } }, live: true, command: 'open_app' },
   { id: 'a play', kind: 'play', said: 'A made-up request to play the album Paper Lanterns.', call: { name: 'play', arguments: { what: 'Paper Lanterns', what_is: 'album', app: 'music' } }, live: true, command: 'play' },
-  { id: 'a media control', kind: 'media', said: 'A made-up request to pause the music.', call: { name: 'media', arguments: { action: 'pause', app: 'music' } }, live: false, command: 'media' },
+  { id: 'a media control', kind: 'media', said: 'A made-up request to pause the music.', call: { name: 'media', arguments: { action: 'pause', app: 'music' } }, live: true, command: 'media' },   // v6.8.8.9 s6 R8: media went live
   { id: 'a shortcut', kind: 'shortcut', said: 'A made-up request to run Morning Mode.', call: { name: 'shortcut', arguments: { shortcut: 'Morning Mode' } }, live: false, command: 'shortcut' },
 ];
 const deps = (call: Call | null, o: Record<string, unknown> = {}) => ({ ask: () => (async () => ({ values: { act: call != null }, ms: 1 })) as CommandAsk, askTools: () => (async () => ({ calls: call ? [call] : [], ms: 1, order: 'model' as const })) as CommandAskTools,
@@ -48,9 +48,9 @@ const deps = (call: Call | null, o: Record<string, unknown> = {}) => ({ ask: () 
 
 proves({ ...C, id: 'v6888.s7b.l1.simple_is_the_one_live_form_and_the_six_kinds_are_the_live_kinds', sourceRef: 'router/commandRead.ts COMMAND_READ_CANDIDATES, LIVE_COMMAND_READ, LIVE_COMMAND_KINDS, commandKindsNow' }, () => {
   assert.deepEqual([...COMMAND_READ_CANDIDATES], ['simple']); assert.equal(LIVE_COMMAND_READ, 'simple');
-  assert.deepEqual([...LIVE_COMMAND_KINDS], ['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play'], 'the six, in the order Ty named them'); assert.deepEqual([...commandKindsNow()], [...LIVE_COMMAND_KINDS]);
+  assert.deepEqual([...LIVE_COMMAND_KINDS], ['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play', 'media'], 'the six, in the order Ty named them, then media (v6.8.8.9 s6 R8)'); assert.deepEqual([...commandKindsNow()], [...LIVE_COMMAND_KINDS]);
   assert.ok(Object.isFrozen(LIVE_COMMAND_KINDS), 'data in the code, never changed at run time'); assert.ok(LIVE_COMMAND_KINDS.every(k => (READ_KINDS as readonly string[]).includes(k)));
-  assert.deepEqual(READ_KINDS.filter(k => !LIVE_COMMAND_KINDS.includes(k)), ['media', 'shortcut'], 'the two that go to the deep brain');
+  assert.deepEqual(READ_KINDS.filter(k => !LIVE_COMMAND_KINDS.includes(k)), ['shortcut'], 'the one that goes to the deep brain (media went live in v6.8.8.9 s6 R8)');
   for (const c of CASES) assert.equal(LIVE_COMMAND_KINDS.includes(c.kind), c.live, `${c.id}: live ${c.live}`);
 });
 
@@ -79,12 +79,12 @@ await provesAsync({ ...C, id: 'v6888.s7b.l1.with_the_live_pills_on_each_of_the_s
     else { assert.deepEqual([r!.commands, r!.heldBack, r!.tried], [[], true, null], `${c.id}: read on this Mac but held back, and nothing said it failed`); }
   }
   // the pair: one live and one held back is held back whole
-  const pair = await readCommandsFirst('A made-up request to open Notes and pause the music.', undefined, { ...deps(null), askTools: () => (async () => ({ calls: [CASES[4]!.call, CASES[6]!.call], ms: 1, order: 'model' as const })) as CommandAskTools, ask: () => (async () => ({ values: { act: true }, ms: 1 })) as CommandAsk });
+  const pair = await readCommandsFirst('A made-up request to open Notes and run Morning Mode.', undefined, { ...deps(null), askTools: () => (async () => ({ calls: [CASES[4]!.call, CASES[7]!.call], ms: 1, order: 'model' as const })) as CommandAskTools, ask: () => (async () => ({ values: { act: true }, ms: 1 })) as CommandAsk });
   assert.deepEqual([pair!.commands, pair!.heldBack], [[], true], 'a pair with one held-back kind is held back whole');
   // the typed router's own decision takes the same kinds
   const BASE = { intent: 'quick-fact', fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false };
   const route = (call: Call, said: string) => createTypedRouter({ decide: (async () => ({ values: BASE, ms: 1 })) as unknown as Decide, facts: (async () => ({ values: { request: 'none' }, ms: 1 })) as Facts, command: { ...deps(call), commandRead: undefined }, rules: async () => ({ rules: [] }) as never, record: () => {} })(said, { turnIndex: 1, currentTurnId: 'l1' } as never, { appleReady: true } as never);
-  assert.deepEqual((await route(CASES[4]!.call, CASES[4]!.said)).command, { kind: 'open_app', name: 'Notes' }, 'typed decision: an app is run'); assert.equal((await route(CASES[6]!.call, CASES[6]!.said)).command, undefined, 'typed decision: media is not');
+  assert.deepEqual((await route(CASES[4]!.call, CASES[4]!.said)).command, { kind: 'open_app', name: 'Notes' }, 'typed decision: an app is run'); assert.equal((await route(CASES[7]!.call, CASES[7]!.said)).command, undefined, 'typed decision: a shortcut is not'); assert.deepEqual((await route(CASES[6]!.call, CASES[6]!.said)).command, { kind: 'media', app: 'music', action: 'pause' }, 'typed decision: media is (v6.8.8.9 s6 R8)');
 });
 
 /** The hybrid brain under deep brain first with the real readCommandsFirst on the app's own switch and kinds, a stub deep seat and runner. */
@@ -105,12 +105,12 @@ function rig(call: Call | null) {
 await provesAsync({ ...C, id: 'v6888.s7b.l1.the_turn_runs_an_app_and_a_play_without_the_deep_brain_and_goes_on_to_it_for_media_a_shortcut_or_with_every_pill_on_the_deep_brain', sourceRef: 'brains/hybridBrain.ts deep-first branch (commandFirst → macCommand | qwen.respond); router/router.ts readCommandsFirst (commandReadNow null → null)' }, async () => {
   try {
     setArrangementForRun({ arrangement: 'deep-first', deepTools: true }); resetCommandKindsForTests();
-    for (const id of ['an app', 'a play']) {
+    for (const id of ['an app', 'a play', 'a media control']) {
       const c = CASES.find(x => x.id === id)!, h = rig(c.call); await h.ready(); const t = await h.turn(c.said);
       assert.equal(t.out, `Ran ${c.command}.`, `${id}: LocAI's line is the answer`); assert.deepEqual(h.order, ['read', `mac:${c.command}`], `${id}: the read, then the command; the deep brain is never asked`); assert.deepEqual(h.deepCtx, []);
-      assert.equal(t.last.deepAsked, false); assert.equal(t.last.way, 'simple'); assert.equal(t.last.command, c.command === 'open_app' ? 'open_app' : 'play'); assert.ok(!('heldBack' in t.last));
+      assert.equal(t.last.deepAsked, false); assert.equal(t.last.way, 'simple'); assert.equal(t.last.command, c.command); assert.ok(!('heldBack' in t.last));
     }
-    for (const id of ['a media control', 'a shortcut']) {
+    for (const id of ['a shortcut']) {
       const c = CASES.find(x => x.id === id)!, h = rig(c.call); await h.ready(); const t = await h.turn(c.said);
       assert.equal(t.out, 'Deep answers.', `${id}: the deep brain answers`); assert.deepEqual(h.order, ['read', 'deep'], `${id}: read on this Mac, held back, then the deep brain once`); assert.deepEqual(h.ran, [], 'no command ran'); assert.equal(h.deepCtx[0]!.tried, undefined, 'the deep brain is not told the read failed');
       assert.deepEqual([t.last.heldBack, t.last.deepAsked, t.last.command, t.last.named], [true, true, 'none', [c.kind]], `${id}: the record says what was named, that it was held back and that a deep brain was asked`);
@@ -123,7 +123,7 @@ await provesAsync({ ...C, id: 'v6888.s7b.l1.the_turn_runs_an_app_and_a_play_with
 });
 
 proves({ ...C, id: 'v6888.s7b.l1.the_pills_line_counts_the_kinds_on_this_mac_and_says_every_command_goes_to_the_deep_brain_with_none', sourceRef: 'components/MacCommandPills.tsx macCommandsLine (s8 R5)' }, () => {
-  const on = macCommandsLine(LIVE_COMMAND_KINDS); assert.match(on, /^6 of 8 kinds are read on this Mac and done without asking the deep brain; the rest go to the deep brain\.$/);
+  const on = macCommandsLine(LIVE_COMMAND_KINDS); assert.match(on, new RegExp(`^${LIVE_COMMAND_KINDS.length} of 8 kinds are read on this Mac and done without asking the deep brain; the rest go to the deep brain\\.$`));
   assert.equal(macCommandsLine([]), 'Every command goes to the deep brain.');
   assert.match(macCommandsLine(['timer']), /^1 of 8 kinds are read/); assert.match(macCommandsLine(ALL_READ_KINDS), /^8 of 8 kinds are read/);
 });

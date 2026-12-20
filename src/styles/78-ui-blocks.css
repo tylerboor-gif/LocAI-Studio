@@ -806,6 +806,23 @@ body:has(.tai-dock[data-tai-whisper-open="true"]) .tai-open-node[data-anchor="mi
 .tai-activity-all-days { justify-self: center; }
 .tai-activity-workspace .tai-activity-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
+/* ── v6.8.8.9 s9 (C4) — a calmer TIA [Ty, 12-11, 12-13]. Wide rows, fixed for a 36-inch display: a row's actions, outcome and
+   time sit beside its words (never at the far edge of a wide window), and the Activity card opens beside its rows. ── */
+.tai-activity-main { container-type: inline-size; }
+.tai-activity-split { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); align-items: start; min-width: 0; }
+.tai-activity-rows { display: grid; gap: 12px; align-content: start; min-width: 0; max-width: 1080px; }
+.tai-activity-split[data-tai-activity-split="beside"] { grid-template-columns: minmax(0, 1080px) minmax(300px, 440px); justify-content: start; }
+.tai-activity-split[data-tai-activity-split="beside"] > .tai-activity-inspector { grid-column: 2; grid-row: 1; position: sticky; top: 20px; }
+.tai-activity-split[data-tai-activity-split="beside"] > .tai-activity-rows { grid-column: 1; grid-row: 1; }
+@container (max-width: 820px) {
+  .tai-activity-split[data-tai-activity-split="beside"] { grid-template-columns: minmax(0, 1fr); }
+  .tai-activity-split[data-tai-activity-split="beside"] > .tai-activity-inspector, .tai-activity-split[data-tai-activity-split="beside"] > .tai-activity-rows { grid-column: auto; grid-row: auto; position: static; }
+}
+.tai-today .ui-list-row, [data-tai-today-kept] .ui-list-row { grid-template-columns: minmax(0, 72ch) auto; justify-content: start; }
+/* C2: the attached file's Remove sits on the composer's first line, where its words are */
+.tl-composer[data-composer-attached] textarea { padding-right: 92px; }
+.tl-composer .tl-composer-remove { position: absolute; top: 2px; right: 2px; min-height: 32px; padding: 0 12px; }
+
 .tai-activity-conversations .tai-history { display: grid; gap: 10px; }
 .tai-history .tai-history-list, .ui-popover .tai-history-list { max-height: none; overflow: visible; margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .tai-history .tai-history-row, .ui-popover .tai-history-row { display: grid; gap: 5px; padding: 9px 10px; border-radius: 12px; }
@@ -917,10 +934,9 @@ body:has(.tai-dock[data-tai-whisper-open="true"]) .tai-open-node[data-anchor="mi
 .sk-check-row .ui-button-row { margin: 0; }
 /* v6.8.8.8 s1 (B4): the replay's "This run" line, in the colour of the brain that answers it (the brain cards' accents,
    70-v6852-tai-models.css): Apple + Private Cloud's teal, Claude's clay, Gemini's blue. */
-.sk-replay-this-run { margin: 0; font-size: 12px; font-weight: 600; color: var(--text); border-left: 3px solid var(--run-accent, var(--accent)); padding-left: 8px; }
-.sk-replay-this-run[data-provider="hybrid"] { --run-accent: #0e9384; }
-.sk-replay-this-run[data-provider="claude"] { --run-accent: #d97757; }
-.sk-replay-this-run[data-provider="gemini"] { --run-accent: #3b82f6; }
+.sk-replay-this-run { margin: 0; font-size: 12px; font-weight: 600; color: var(--text); border-left: 3px solid var(--card-accent, var(--accent)); padding-left: 8px; }
+/* v6.8.8.9 s6 (0b.4): its colour is the one tint table's (70-v6852-tai-models.css, by its data-provider). */
+:where(.sk-replay-this-run) { --card-accent: var(--accent); }
 /* v6.8.8.7 s4 (C2): one visual for anything counting down. The rim drains just outside her horizon (the soonest one); each
    countdown is one pill beside her, as the "ideas" pill. Above the horizon, never over a control. */
 .tai-countdown-rim { position: fixed; z-index: 41; pointer-events: none; overflow: visible; }

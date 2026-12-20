@@ -25,13 +25,14 @@ await provesAsync({claim:['v684.b02','v684.b03','v684.b04','v684.b07','v6841.int
   try{
     await c.start('apple-local');await c.say('A question');
     const speak=h.commands.find(x=>x.cmd==='speak');assert.ok(speak);
-    h.emit({type:'ttsStarted',utteranceId:speak.utteranceId});h.emit({type:'ttsProgress',utteranceId:speak.utteranceId,heardText:'Only heard',heardMs:50});
+    const heard=String(speak.text).slice(0,10);   // what the stand-in heard is the start of what it was told to speak (v6.8.8.9 s3 0.4)
+    h.emit({type:'ttsStarted',utteranceId:speak.utteranceId});h.emit({type:'ttsProgress',utteranceId:speak.utteranceId,heardText:heard,heardMs:50});
     const before=h.commands.filter(x=>x.cmd==='interrupt').length;
     h.emit({type:'speechStarted',turnId:'bleed'});h.emit({type:'partial',turnId:'bleed',text:'possible speech'});
     assert.equal(h.commands.filter(x=>x.cmd==='interrupt').length,before);assert.equal(c.getSnapshot().playbackResponseId,speak.utteranceId);
     h.emit({type:'bargeIn',turnId:'actual',cause:'speech'});await until(()=>h.commands.filter(x=>x.cmd==='interrupt').length===before+1);
-    h.emit({type:'ttsEnded',utteranceId:speak.utteranceId,heardText:'Only heard',heardMs:50,completed:false});
-    const turn=c.getSnapshot().turns.find(t=>t.role==='assistant');assert.ok(turn&&turn.role==='assistant');assert.equal(turn.heardText,'Only heard');assert.notEqual(turn.generatedText,turn.heardText);assert.equal(turn.delivery,'interrupted');
+    h.emit({type:'ttsEnded',utteranceId:speak.utteranceId,heardText:heard,heardMs:50,completed:false});
+    const turn=c.getSnapshot().turns.find(t=>t.role==='assistant');assert.ok(turn&&turn.role==='assistant');assert.equal(turn.heardText,heard);assert.ok(turn.generatedText.startsWith(turn.heardText),'heard is the start of the written reply');assert.notEqual(turn.generatedText,turn.heardText);assert.equal(turn.delivery,'interrupted');
     h.emit({type:'final',turnId:'after-output',text:'A genuine final question'});await until(()=>h.commands.filter(x=>x.cmd==='speak').length===2);assert.equal(c.getSnapshot().turns.filter(t=>t.id==='after-output').length,1);
     await c.interrupt('stop-control');await c.stop();assert.equal(c.audio.holder('microphone'),undefined);assert.equal(c.audio.holder('playback'),undefined);
     const stopped=c.getSnapshot();h.emit({type:'final',turnId:'stale',text:'Too late'});assert.equal(c.getSnapshot(),stopped);

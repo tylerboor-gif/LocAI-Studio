@@ -30,23 +30,43 @@ import type { HybridSenses } from '../senses/senseContext';
 import { keepThisTurn, askedBefore, noteAsked, notKeptLine } from '../memory/keepTold';
 import { startErrand, errandHooks } from '../errands/errand';
 import { sayHold } from '../floor/holdLine';
-import { runMacCommands, MAC_CHAIN_MAX, cleanAppName, MEDIA_APPS, MEDIA_ACTIONS, type MacCommand, type MediaApp, type MediaAction } from '../mac/commands';
+import { seatPhraser } from '../mac/herWords';   // v6.8.8.9 s7 (Gate N)
+import { runMacCommands, runMacSteps, sayMacSteps, askHerFor, sayHersOrLocai, curableStep, cureLine, triedLine, MAC_CHAIN_MAX, cleanAppName, MEDIA_APPS, MEDIA_ACTIONS, type MacCommand, type MediaApp, type MediaAction } from '../mac/commands';
 import { timerLength, timerLabel, playWhat, engineName, absentValue, wholeBrowserCommands, PLAY_KINDS, BROWSER_ACTIONS, type BrowserAction, type PlayKind } from '../mac/macCommand';
 import { browserNamesNow } from '../mac/browsers';
 import { calculate } from './calculate';
 import { readWindow, screenInstruction, screenData } from '../hands/appHands';
 import { teacherSeat } from '../teacher/seat';
+import { docCall, readDocumentPage, documentDoneLine, documentSaidLine, cannotChange, cannotChangeLine, PDF_OFFER_LINE, pdfPartsEdited, pdfCopyDoneLine, type DocumentResult } from '../documents/inPlay';   // v6.8.8.9 s3 (D3)
+import { askDocumentsFolder, documentsFolderFor, askNewWordCopy, askPdfCopy } from '../documents/writeAsk';   // v6.8.8.9 s4 (D2); s8 (0.5)
+import { whileWorking } from '../hands/events';   // v6.8.8.9 s4 (D5)
+import { replayRunning } from '../telemetry/replayGate';   // v6.8.8.9 s8 (0.3)
+import { groundCheck } from '../router/commandRead';   // v6.8.8.9 s9 (0.3)
+import { runGovernorAdvice, GOVERNOR_ADVICE_TOOL_NAME, GOVERNOR_OFF_NOTE } from '../capabilities/governorAdvice';   // v6.8.8.9 s9 (S9)
 
 export interface DeepToolCall { id: string; name: string; arguments: string }
 export interface DeepToolDeps {
   lookUp?: typeof lookUp; readCalendar?: typeof hostReadCalendarDays; answerFromRead?: typeof answerFromHostRead; senses?: HybridSenses;
   keep?: typeof keepThisTurn; startErrand?: typeof startErrand; hold?: typeof sayHold; now?: () => Date;
+  /** v6.8.8.9 s9 (S9): what the Governor's model advice reads (the host's evidence context), and its runner (tests) */ evidence?: () => import('../../governor/evidence').EvidenceContext; governorAdvice?: typeof runGovernorAdvice;
   /** v6.8.8.7 s4 (H), s5 (F6): her Mac commands (mac/commands.ts runMacCommands: the dispatcher, each pill, LocAI's line). */ mac?: typeof runMacCommands;
+  /** v6.8.8.9 s6 (H2): the same steps run without being said (mac/commands.ts runMacSteps), so a refusal she can cure goes back to her first. */ macSteps?: typeof runMacSteps;
   /** v6.8.8.7 s5 (F4): the errand's own read of his answer (errands/errand.ts errandHooks.revise). */ reviseErrand?: (text: string, ctx: TaiResponderContext) => Promise<string | null>;
   /** v6.8.8.8 s6 (T3): the browsers on this Mac (default mac/browsers.ts browserNamesNow). */ browsers?: () => readonly string[];
   /** v6.8.8.8 s9 (H1): the window read (default hands/appHands.ts readWindow), and the private cloud's responder that answers
    *  from it when the paid brain may not see his screen (default teacher/seat.ts teacherSeat().pcc). */ readWindow?: typeof readWindow; privateSeat?: () => TaiResponder | null;
+  /** v6.8.8.9 s3 (D3): the launcher's document service and a page of parts (defaults documents/inPlay.ts). */ docCall?: typeof docCall; readPage?: typeof readDocumentPage;
+  /** v6.8.8.9 s4 (D2): the folder the card offers, and the card that approves it (defaults documents/writeAsk.ts). */ folderFor?: typeof documentsFolderFor; askFolder?: typeof askDocumentsFolder;
+  /** v6.8.8.9 s8 (0.3): is a conversation replay running (telemetry/replayGate.ts): a document is never written during one. */ replay?: () => boolean;
+  /** v6.8.8.9 s8 (0.5): the card offering a new Word file for a file LocAI cannot change (default documents/writeAsk.ts askNewWordCopy). */ askNewCopy?: typeof askNewWordCopy;
+  /** v6.8.8.9 s9 (0.5): the card offering a Word copy and a new PDF for a PDF edit (default documents/writeAsk.ts askPdfCopy). */ askPdfCopy?: typeof askPdfCopy;
 }
+/** s8 (0.3): LocAI's line for a document write during a replay (nothing written, no card). */
+export const replayDocumentLine = (op: 'edit' | 'create' | 'export') => `Nothing is written on this Mac during a replay. This would have ${op === 'create' ? 'made a new file' : op === 'export' ? 'written a PDF copy' : 'written a changed copy of the file'}.`;
+/** v6.8.8.9 s4 (D1): after LocAI said what it did to the file, she may add one sentence of her own: what she is told. */
+export const documentAddLine = (said: string) => `LocAI has just told Ty: "${said}" You may add one short sentence of your own, or nothing. Do not repeat it, and do not say anything was done to the file beyond it.`;
+/** D1: her one sentence (the first; at most 200 characters). Pure. */
+export function firstSentence(text: string): string { const t = text.trim(), m = /^[\s\S]*?[.!?]["”’)]*(?=\s|$)/.exec(t); return (m ? m[0] : t).slice(0, 200).trim(); }
 /** v6.8.8.7 s5 (F9): the seat's line when the keeper did not keep it, and on a later turn that carries the same fact again. */
 const NOT_KEPT_LINE = 'Ty told you something to keep, and it was not kept. LocAI says why right after you. Do not say you kept it; answer him briefly.';
 const KEPT_BEFORE_LINE = "You already kept this in Ty's Memory earlier in this conversation. Say in a few words that you have it, then answer anything else he said.";
@@ -59,6 +79,17 @@ export const NOT_CALCULATED_LINE = 'LocAI could not work that out as arithmetic.
    unchanged in this build). */
 export const UNREAD_LINE = 'Answer Ty directly from what you know.';
 const NOT_KEPT_BEFORE_LINE = 'Ty asked you to keep this earlier in this conversation; it was not kept, and LocAI told him why. Do not say you kept it and do not offer to try again; answer anything else he said briefly.';
+/** v6.8.8.9 s2 (C2): LocAI's own spoken line for a keep when the seat said nothing (house rule 4: only what the keeper did). */
+export const keptSaidLine = (outcome: string): string => outcome === 'already' ? 'That is already in your Memory.' : outcome === 'corrected' ? 'Your Memory is corrected.' : outcome === 'removed' ? 'That is out of your Memory now.' : 'Kept in your Memory.';
+export const NOT_CALCULATED_SAID = 'I could not work that out as arithmetic.';
+/** v6.8.8.9 s2 (C3): `rest` without the sentences already said in `words` (case, spaces and quote marks aside). Pure. */
+/** C3: a sentence as a repeat is recognised (case, quote marks, spaces and marks aside). Pure. */
+export const repeatKey = (x: string) => x.toLowerCase().replace(/[“”"‘’']/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+export function withoutRepeats(words: string, rest: string): string {
+  const before = new Set(String(words ?? '').split(/(?<=[.!?])\s+/).map(repeatKey).filter(Boolean));
+  if (!before.size) return rest;
+  return String(rest ?? '').split(/(?<=[.!?])\s+/).filter(x => !before.has(repeatKey(x))).join(' ').trim();
+}
 /** v6.8.8.7 s5 (F6): the tools that are Mac commands. */
 export const MAC_COMMAND_TOOLS: ReadonlySet<string> = new Set(['open_app', 'control_media', 'run_shortcut', 'set_timer', 'cancel_timer', 'time_left', /** v6.8.8.8 s2 (P2) */ 'on_this_mac', /** v6.8.8.8 s9 (H2) */ 'type_in_app', /** v6.8.8.8 s10 (H1) */ 'press_in_app', /** v6.8.8.8 s3 (C3, C5) */ 'open_in_browser', 'add_event', 'add_reminder']);
 /** A call's arguments as an object (a model's JSON can be broken: then none). Pure. */
@@ -74,14 +105,181 @@ export const firstKnownCall = (calls: readonly DeepToolCall[]): DeepToolCall | n
  * turn (already shown and spoken); `seat` is the private cloud's own responder, asked again only when the result has to be
  * said (with tools off: the second call never calls a tool).
  */
-export async function runDeepTool(o: { text: string; words: string; calls: readonly DeepToolCall[]; context: TaiResponderContext; seat: TaiResponder; deps?: DeepToolDeps }): Promise<string> {
-  const { text, words, context, seat } = o, d = o.deps ?? {};
+export async function runDeepTool(o: { text: string; words: string; calls: readonly DeepToolCall[]; context: TaiResponderContext; seat: TaiResponder; deps?: DeepToolDeps;
+  /** v6.8.8.9 s3 (A3): the seat is asked again with the same tools in its prompt (the local seat); a call it makes there is not run. */ keepTools?: boolean }): Promise<string> {
+  const { text, words, context } = o, d = o.deps ?? {};
   const call = firstKnownCall(o.calls);
   const route = (r: Partial<TaiTurnRoute>) => context.onRoute?.({ answeredBy: 'qwen', ...r } as TaiTurnRoute);
   if (!call) { route({ deepTool: { called: o.calls.map(c => c.name.slice(0, 40)).slice(0, 4), ran: null } }); return words; }
-  const args = toolArgs(call.arguments), again: TaiResponderContext = { ...context, turnTools: undefined, cloudAuto: undefined };
-  const said = (rest: string) => (words && rest ? `${words} ${rest}` : words || rest);
+  /* v6.8.8.9 s2 (C3): the answer after a call is told what she already said on this turn (`saidThisTurn`; only the local
+     seat's request carries it, qwenResponder.ts), and a sentence of hers already said is not said again (any seat). */
+  /* C3: the answer after a call streams too, so a sentence she already said is held back as it streams (sentence by sentence;
+     the rest after the seat's answer ends), not only from the text returned. */
+  const before = new Set(String(words ?? '').split(/(?<=[.!?])\s+/).map(repeatKey).filter(Boolean)), streamOut = context.onText;
+  let held = '', first = true;
+  const emit = (x: string) => { if (!x) return; if (first && words && !/\s$/.test(words) && !/^\s/.test(x)) x = ` ${x}`; first = false; streamOut?.(x); };
+  const filtered = before.size && streamOut ? (dlt: string) => {
+    held += dlt;
+    for (let m = /[.!?]["”’)]*\s+/.exec(held); m; m = /[.!?]["”’)]*\s+/.exec(held)) { const cut = m.index + m[0].length, s = held.slice(0, cut); held = held.slice(cut); if (!before.has(repeatKey(s))) emit(s); }
+  } : streamOut;
+  const flushHeld = () => { if (held) { const s = held; held = ''; if (!before.has(repeatKey(s))) emit(s); } };
+  const seat: TaiResponder = Object.create(o.seat);
+  seat.respond = async (t: string, c: TaiResponderContext) => { try { return await o.seat.respond(t, c); } finally { flushHeld(); if (afterCalls.length) route({ afterToolCalls: afterCalls.slice(0, 4) }); } };
+  /* v6.8.8.9 s3 (A3). Cause (Ty's export of 12-14, turn 3: after a look-up, `toolsSame` false, nothing cached, 10,683 ms for
+     2,575 tokens): the answer after a call was asked with no tools, and the tools render at the very start of the local
+     seat's prompt, so everything after them was read again. For the local seat the answer after any tool is asked with the
+     same tools as the turn before it; a call she makes there is recorded on the route (`afterToolCalls`) and LocAI does not run it.
+     The private cloud's and the paid brain's answers after a call are asked with no tools, as before. */
+  const afterCalls: string[] = [];
+  const keptTools = o.keepTools && context.turnTools ? { ...context.turnTools, onCall: (c: DeepToolCall) => { afterCalls.push(c.name.slice(0, 40)); } } : undefined;
+  const args = toolArgs(call.arguments), again: TaiResponderContext = { ...context, turnTools: keptTools, cloudAuto: undefined, afterTool: true, ...(words.trim() ? { saidThisTurn: words.trim().slice(0, 600) } : {}), ...(filtered ? { onText: filtered } : {}) };   // v6.8.8.9 s1 Gate C: `afterTool` marks the answer after a call
+  const said = (rest: string) => { const r = withoutRepeats(words, rest); return words && r ? `${words} ${r}` : words || r; };
+  /* v6.8.8.9 s2 (C2). Cause (Ty's replay of 12-14 under Qwen, a4: remember ran and the reply was empty): when the seat was
+     asked again after a tool that ran and said nothing (or its answer failed), the turn ended without a spoken line. Now
+     LocAI's own line for that tool is the reply, marked as LocAI's. */
+  const orLine = async (asked: Promise<string>, line: string, why: string): Promise<string> => {
+    const out = await asked.catch(e => { if (context.signal?.aborted || (e as Error)?.name === 'AbortError') throw e; return ''; });
+    if (out.trim()) return out;
+    context.onRoute?.({ answeredBy: 'none', host: { kind: 'status', ...(words ? { tailChars: line.length + 1 } : { whole: true }) }, reason: `${why} LocAI said its own line (C2).` } as TaiTurnRoute);
+    context.onText?.(words ? ` ${line}` : line);
+    return line;
+  };
   const called = o.calls.map(c => c.name.slice(0, 40)).slice(0, 4);
+  /* v6.8.8.9 s3 (D3): her document tool. LocAI applies what she asked to the document in play (never a path she names)
+     through the launcher's document service.
+     v6.8.8.9 s4 (D1). Cause (Ty's first try of 12-14: a refused write became "Let me shorten it."): every result went back
+     to the brain and LocAI's own line was used only when she said nothing. A result is LocAI's to say. A failure: LocAI's
+     line is the reply, and the brain is not asked again. A success: LocAI's line and the card are the reply; she may add
+     one sentence (asked only when she said nothing before her call; her sentence comes first, LocAI's line ends the reply).
+     (D2) Writing switched off: LocAI says what is needed in one line and shows the card that approves a folder; his yes runs
+     the same operation, his no writes nothing. (D5) While an operation runs her working look shows, with its caption. */
+  if (call.name === 'document') return said(await runDocument(args, call.name));
+  async function runDocument(a: Record<string, unknown>, name: string): Promise<string> {
+    const kind = String(a.kind ?? '').trim().toLowerCase(), doc = context.document?.inPlay ?? null, conversation = context.sessionId;
+    let spoken = '';
+    /** LocAI's line, said now and marked as LocAI's at the reply's end (or the whole reply when she said nothing). */
+    const sayLine = (line: string, why: string) => {
+      const before = words + spoken;
+      spoken += before ? ` ${line}` : line;
+      // Its own tail only: a seat may have said a lead of its own before this tool ran ("… is answering."), which is not LocAI's line.
+      context.onRoute?.({ answeredBy: 'none', host: { kind: 'status', tailChars: line.length + (before ? 1 : 0) }, reason: why } as TaiTurnRoute);
+      context.onText?.(before ? ` ${line}` : line);
+    };
+    const fail = (code: string, error: string, why: string) => { sayLine(documentSaidLine(code, error), why); return spoken.trim(); };
+    const work = <T,>(caption: string, f: () => Promise<T>) => whileWorking(`document:${context.currentTurnId ?? 'turn'}`, caption, f);
+    if (kind === 'read' && doc) {
+      const p = await work(`Reading ${doc.name}`, () => (d.readPage ?? readDocumentPage)(doc, conversation, Math.max(1, Math.round(Number(a.from) || 1)), context.signal));
+      route({ deepTool: { called, ran: name, outcome: 'page' in p ? 'read' : `not-read-${p.code}`.slice(0, 40) }, document: { op: 'read', ok: 'page' in p, ...('page' in p ? {} : { code: p.code }) } } as Partial<TaiTurnRoute>);
+      return 'page' in p ? seat.respond(text, { ...again, document: { inPlay: doc, page: p.page } }) : fail(p.code, p.error, 'Her document read failed: LocAI said so (D1).');
+    }
+    let op: 'edit' | 'create' | 'export' | null = kind === 'edit' || kind === 'create' || kind === 'export' ? kind : null;
+    if (!op || (op !== 'create' && !doc)) {
+      route({ deepTool: { called, ran: null, outcome: op ? 'no-document' : 'unknown-kind' } });
+      return fail('NO_DOCUMENT', '', 'Her document call had nothing to apply to: LocAI said so (D1).');
+    }
+    // s8 (0.3): during a replay nothing is written and no folder card is shown; the row says what would have run.
+    if ((d.replay ?? replayRunning)()) {
+      route({ deepTool: { called, ran: name, outcome: 'replay-not-run' }, document: { op, ok: false, code: 'REPLAY' } } as Partial<TaiTurnRoute>);
+      sayLine(replayDocumentLine(op), 'A document write during a replay: nothing was written (0.3).');
+      return spoken.trim();
+    }
+    /* s8 (0.5): the kind first. An edit of a file LocAI cannot change is refused before any card, in LocAI's words, with the
+       offer of her rewritten lines in a new Word file; his yes on that card makes it (the `create` op, then as any create). */
+    let newCopy: { name: string; parts: Array<{ kind: 'paragraph'; text: string }> } | null = null;
+    const cannot = op === 'edit' && doc ? cannotChange(doc.path) : null;
+    /* v6.8.8.9 s9 (0.5): a PDF edit. LocAI offers the whole path in one line and one card; on his yes the PDF's text is copied
+       into a Word file with the change made (create), and a new PDF is saved from it (export): one folder card at most. */
+    if (cannot === 'pdf') {
+      const changes = (Array.isArray(a.changes) ? a.changes : []).slice(0, 200).map(c => { const x = (c && typeof c === 'object' ? c : {}) as { op?: unknown; part?: unknown; text?: unknown }; return { op: x.op === 'insert' || x.op === 'remove' ? String(x.op) : 'text', part: Math.round(Number(x.part) || 0), ...(typeof x.text === 'string' ? { text: x.text.slice(0, 20_000) } : {}) }; });
+      sayLine(PDF_OFFER_LINE, 'A PDF edit: LocAI offered a Word copy with the change and a new PDF from it (0.5).');
+      const offer = changes.length ? await (d.askPdfCopy ?? askPdfCopy)({ doc: doc!, changes, ...(context.signal ? { signal: context.signal } : {}) }) : { approved: false, name: '' };
+      if (!offer.approved) {
+        route({ deepTool: { called, ran: name, outcome: 'cannot-change-pdf' }, document: { op: 'edit', ok: false, code: 'PDF_READ_IN_PAGE', asked: changes.length ? 'no' : undefined } } as Partial<TaiTurnRoute>);
+        return spoken.trim();
+      }
+      const all = await (d.readPage ?? readDocumentPage)(doc!, conversation, 1, context.signal, 400_000);
+      const whole = 'page' in all && all.page.next == null;   // a PDF longer than one read is not copied in part
+      const parts = 'page' in all && whole ? pdfPartsEdited(all.page.parts, changes) : null;
+      if (!parts || !parts.length) {
+        const code = !('page' in all) ? 'PDF_READ_FAILED' : !whole ? 'PDF_TOO_LONG' : 'NO_SUCH_PART';
+        route({ deepTool: { called, ran: name, outcome: 'pdf-copy-not-read' }, document: { op: 'create', ok: false, code, asked: 'yes' } } as Partial<TaiTurnRoute>);
+        return fail(code, '', 'The PDF could not be copied as asked: LocAI said so (0.5).');
+      }
+      const call1 = <T,>(o: 'create' | 'export', b: Record<string, unknown>) => work(o === 'create' ? `Writing ${offer.name}` : 'Writing the PDF', () => (d.docCall ?? docCall)<T>(o, { ...b, ...(conversation ? { conversation } : {}) }, context.signal));
+      let made = await call1<DocumentResult>('create', { kind: 'word', name: offer.name, parts }), asked: 'yes' | 'no' | 'failed' | undefined;
+      if (!made.ok && made.code === 'DOCUMENTS_WRITE_OFF') {
+        const answer = await (d.askFolder ?? askDocumentsFolder)({ doc, op: 'create', folder: await (d.folderFor ?? documentsFolderFor)(doc), ...(context.signal ? { signal: context.signal } : {}) });
+        asked = answer.approved ? 'yes' : answer.failed ? 'failed' : 'no';
+        if (!answer.approved) {
+          route({ deepTool: { called, ran: name, outcome: 'failed-DOCUMENTS_WRITE_OFF' }, document: { op: 'create', ok: false, code: 'DOCUMENTS_WRITE_OFF', asked } } as Partial<TaiTurnRoute>);
+          return fail(answer.failed ? 'ARM_FAILED' : 'DOCUMENTS_WRITE_OFF_DECLINED', answer.failed ?? '', 'He declined the folder: nothing was written (0.5).');
+        }
+        made = await call1<DocumentResult>('create', { kind: 'word', name: offer.name, parts });
+      }
+      if (!made.ok) {
+        route({ deepTool: { called, ran: name, outcome: `failed-${made.code}`.slice(0, 40) }, document: { op: 'create', ok: false, code: made.code.slice(0, 40), ...(asked ? { asked } : {}) } } as Partial<TaiTurnRoute>);
+        return fail(made.code, made.error, 'The Word copy of the PDF failed: LocAI said so (0.5).');
+      }
+      const pdf = await call1<DocumentResult>('export', { path: made.path });
+      if (!pdf.ok) {
+        const line = `${documentDoneLine(made, 'create')} ${documentSaidLine(pdf.code, pdf.error)}`;
+        route({ deepTool: { called, ran: name, outcome: `failed-${pdf.code}`.slice(0, 40) }, document: { op: 'create', ok: true, name: made.name, path: made.path, partsChanged: made.partsChanged, line, pdf: { ok: false, code: pdf.code.slice(0, 40) }, ...(asked ? { asked } : {}) } } as Partial<TaiTurnRoute>);
+        sayLine(line, 'The Word copy was made and its PDF failed: LocAI said both (0.5).');
+        return spoken.trim();
+      }
+      const line = pdfCopyDoneLine(made, pdf);
+      route({ deepTool: { called, ran: name, outcome: 'done' }, document: { op: 'export', ok: true, name: pdf.name, path: pdf.path, partsChanged: changes.length, line, word: { name: made.name, path: made.path }, ...(asked ? { asked } : {}) } } as Partial<TaiTurnRoute>);
+      sayLine(line, 'A PDF edit: the Word copy with the change and a new PDF from it were made (0.5).');
+      return spoken.trim();
+    }
+    if (cannot) {
+      const lines = (Array.isArray(a.changes) ? a.changes : []).map(c => (c && typeof c === 'object' && typeof (c as { text?: unknown }).text === 'string' ? String((c as { text: string }).text).trim() : '')).filter(Boolean).slice(0, 200);
+      sayLine(cannotChangeLine(cannot), 'An edit of a file LocAI cannot change: refused first, with the offer of a new Word file (0.5).');
+      const offer = lines.length ? await (d.askNewCopy ?? askNewWordCopy)({ doc: doc!, lines, ...(context.signal ? { signal: context.signal } : {}) }) : { approved: false, name: '' };
+      if (!offer.approved) {
+        route({ deepTool: { called, ran: name, outcome: `cannot-change-${cannot}` }, document: { op: 'edit', ok: false, code: cannot === 'macros' ? 'MACRO_REFUSED' : 'UNSUPPORTED_TYPE', asked: lines.length ? 'no' : undefined } } as Partial<TaiTurnRoute>);
+        return spoken.trim();
+      }
+      op = 'create'; newCopy = { name: offer.name, parts: lines.map(text => ({ kind: 'paragraph' as const, text })) };
+    }
+    const fmt = String(a.format ?? '').toLowerCase();
+    const body = newCopy ? { kind: 'word', name: newCopy.name, parts: newCopy.parts }
+      : op === 'create' ? { kind: fmt === 'word' || fmt === 'deck' || fmt === 'sheet' || fmt === 'markdown' ? fmt : 'word', name: String(a.name ?? 'Document').slice(0, 120), parts: Array.isArray(a.parts) ? a.parts.slice(0, 2000) : [] }
+      : op === 'edit' ? { path: doc!.path, changes: Array.isArray(a.changes) ? a.changes.slice(0, 200) : [] } : { path: doc!.path };
+    const opNow = op;
+    const caption = op === 'create' ? `Writing ${String(body.name ?? 'the file')}` : op === 'export' ? 'Writing the PDF' : 'Writing the copy';
+    const once = () => work(caption, () => (d.docCall ?? docCall)<DocumentResult>(opNow, { ...body, ...(conversation ? { conversation } : {}) }, context.signal));
+    let r = await once(), asked: 'yes' | 'no' | 'failed' | undefined;
+    if (!r.ok && r.code === 'DOCUMENTS_WRITE_OFF') {
+      // D2: asked once, at the moment; the same operation runs on his yes.
+      /* s8 (0.5). Cause (the same conversation: "I may not write documents until you approve a folder for them: the card asks
+         you which folder." was said, and then the result after his yes): the card's line was said with the card and stayed
+         said once he answered it. The card says it; LocAI says one answer once it is answered. */
+      const folder = await (d.folderFor ?? documentsFolderFor)(doc);
+      const answer = await (d.askFolder ?? askDocumentsFolder)({ doc, op: opNow, folder, ...(context.signal ? { signal: context.signal } : {}) });
+      asked = answer.approved ? 'yes' : answer.failed ? 'failed' : 'no';
+      if (answer.approved) r = await once();
+      else {
+        route({ deepTool: { called, ran: name, outcome: 'failed-DOCUMENTS_WRITE_OFF' }, document: { op, ok: false, code: 'DOCUMENTS_WRITE_OFF', asked } } as Partial<TaiTurnRoute>);
+        return fail(answer.failed ? 'ARM_FAILED' : 'DOCUMENTS_WRITE_OFF_DECLINED', answer.failed ?? '', answer.failed ? 'His yes could not turn on documents: LocAI said why (D2).' : 'He declined the folder: nothing was written (D2).');
+      }
+    }
+    if (!r.ok) {
+      route({ deepTool: { called, ran: name, outcome: `failed-${r.code}`.slice(0, 40) }, document: { op, ok: false, code: r.code.slice(0, 40), ...(asked ? { asked } : {}) } } as Partial<TaiTurnRoute>);
+      return fail(r.code, r.error, 'Her document call failed: LocAI said so, and she was not asked again (D1).');
+    }
+    const line = documentDoneLine(r, op);
+    route({ deepTool: { called, ran: name, outcome: 'done' }, document: { op, ok: true, name: r.name, path: r.path, partsChanged: r.partsChanged, ...(r.document ? { versions: r.document.versions } : {}), line, ...(asked ? { asked } : {}) } } as Partial<TaiTurnRoute>);
+    // D1: she may add one sentence, asked only when she said nothing before her call (and nothing was said for the card).
+    if (!words.trim() && !spoken) {
+      let held = '';
+      const own = await seat.respond(text, { ...again, documentDone: documentAddLine(line), onText: (x: string) => { held += x; } }).catch(e => { if (context.signal?.aborted || (e as Error)?.name === 'AbortError') throw e; return ''; });
+      const one = firstSentence(own || held);
+      if (one) { spoken = one; context.onText?.(one); }
+    }
+    sayLine(line, 'Her document tool ran: LocAI said what it did (D1).');
+    return spoken.trim();
+  }
   /* v6.8.8.8 s9 (H1): she reads the window in front (or a named app's) and the deep brain answers from its text, as a
      look-up's pages are given: hostRead says what it is, hostData carries it as data; the turn is marked as his screen
      ('desk': s9A D3, his one switch "your desk and screen descriptions"), so a paid brain he has not let see it is refused before anything is sent (qwenResponder.ts) and
@@ -108,7 +306,11 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
   }
   // F6: up to two Mac commands, in the order called, when the first known call is one; every other call is not run.
   // X2: the same command twice (the same kind and details, whichever tool named it) is one; it runs once.
-  const named = MAC_COMMAND_TOOLS.has(call.name) ? o.calls.filter(c => MAC_COMMAND_TOOLS.has(c.name)).map(c => ({ c, cmd: macCommandOf(c.name, toolArgs(c.arguments), text) })).filter(x => x.cmd) : [];
+  /* v6.8.8.9 s6 (H3). Cause (tai-mxt5exkj-v3qpqu: one of two calls dropped, `deepTool.notRun` a bare name): a call LocAI could
+     not make into a command was left out with no reason. Each call left out now says why (which field, which check), on the
+     route (`notRunWhy`) and to the brain in H2's round. */
+  const why: Array<{ name: string; why: string }> = [];
+  const named = MAC_COMMAND_TOOLS.has(call.name) ? o.calls.filter(c => MAC_COMMAND_TOOLS.has(c.name)).map(c => { const r = macCommandWhy(c.name, toolArgs(c.arguments), text); if (!r.cmd) why.push({ name: c.name.slice(0, 40), why: r.why }); return { c, cmd: r.cmd ? withReadApp(r.cmd, context.actApp, text) : r.cmd }; }).filter(x => x.cmd) : [];
   /* v6.8.8.8 s6 (T3): LocAI makes the browser command whole from what was sent: an engine named at the start of a search's
      words is its engine, and opening one of his browsers with a page or a search in it is one browser command in that
      browser (mac/macCommand.ts wholeBrowserCommands; the on-device read does the same in router/commandRead.ts). */
@@ -121,8 +323,11 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
   const macRun = conflict ? [] : once.slice(0, MAC_CHAIN_MAX);
   const ranNames = macRun.length ? macRun.map(x => x.c) : conflict ? [] : [call];
   const repeatsARun = (c: DeepToolCall) => { const x = read.find(y => y.c === c); return !!x && macRun.some(r => r.c !== c && sameCommand(r.cmd!, x.cmd!)); };
-  const notRun = o.calls.filter(c => c !== joinedCall && !ranNames.includes(c) && !repeatsARun(c)).map(c => c.name.slice(0, 40)).slice(0, 4);
-  route({ deepTool: { called, ran: conflict ? null : call.name, ...(macRun.length > 1 ? { also: macRun[1]!.c.name.slice(0, 40) } : {}), ...(notRun.length ? { notRun } : {}), ...(repeated ? { repeated } : {}), ...(conflict ? { conflict } : {}), ...(joinedCall ? { joined: joinedCall.name.slice(0, 40) } : {}) } });
+  const notRunCalls = o.calls.filter(c => c !== joinedCall && !ranNames.includes(c) && !repeatsARun(c)), notRun = notRunCalls.map(c => c.name.slice(0, 40)).slice(0, 4);
+  // H3: why each one was not run: its command could not be made (above), the turn's limit, or another kind of tool came first.
+  for (const c of notRunCalls) if (!why.some(w => w.name === c.name.slice(0, 40))) why.push({ name: c.name.slice(0, 40), why: conflict ? 'a set and a cancel of the same timer on one turn' : MAC_COMMAND_TOOLS.has(c.name) && MAC_COMMAND_TOOLS.has(call.name) ? `more than ${MAC_CHAIN_MAX} Mac commands on one turn` : `only one kind of tool runs on a turn, and ${call.name.slice(0, 40)} came first` });
+  const notRunWhy = why.filter(w => notRun.includes(w.name)).slice(0, 4);
+  route({ deepTool: { called, ran: conflict ? null : call.name, ...(macRun.length > 1 ? { also: macRun[1]!.c.name.slice(0, 40) } : {}), ...(notRun.length ? { notRun, notRunWhy } : {}), ...(repeated ? { repeated } : {}), ...(conflict ? { conflict } : {}), ...(joinedCall ? { joined: joinedCall.name.slice(0, 40) } : {}) } });
   if (conflict) {
     const line = TIMER_CONFLICT_LINE;
     context.onRoute?.({ answeredBy: 'none', host: { kind: 'status', ...(words ? { tailChars: line.length + 1 } : { whole: true }) }, reason: 'The deep brain called a set and a cancel of the same timer on one turn: they undo each other, so LocAI ran neither and said so.' } as TaiTurnRoute);
@@ -167,8 +372,9 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       const why = notKeptLine(k);
       if (!why) {
         if (words) return words;
-        // No words yet: the seat says what was kept (the keep's own line, as a turn with a keep gets it today).
-        return seat.respond(text, { ...again, ...(k.line ? { kept: k.line } : {}) });
+        // No words yet: the seat says what was kept (the keep's own line, as a turn with a keep gets it today); C2: if it
+        // says nothing, LocAI's line for the keep is the reply.
+        return orLine(seat.respond(text, { ...again, ...(k.line ? { kept: k.line } : {}) }), keptSaidLine(k.outcome), 'Her remember tool ran and she said nothing.');
       }
       // Not kept: her words (or the seat's, told it was not kept), then LocAI's own line saying why, marked as LocAI's at
       // the end of the reply (route.host.tailChars: never given back to a model as hers).
@@ -185,12 +391,21 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       context.onText?.(line);
       return line;
     }
+    /* v6.8.8.9 s9 (S9) [Ty, 12-18]: the Governor's model advice returns behind his switch (off by default): a tool she may call,
+       its evidence card as before; never a word match. What it says is LocAI's advisory answer; refused or declined, she is told. */
+    case GOVERNOR_ADVICE_TOOL_NAME: {
+      if (!d.evidence) { route({ deepTool: { called, ran: call.name, outcome: 'refused-no-evidence' } }); return said(await orLine(seat.respond(text, { ...again, tried: GOVERNOR_OFF_NOTE }), 'The Governor\'s advice is not available here.', 'The Governor could not run: no evidence context.')); }
+      const r = await (d.governorAdvice ?? runGovernorAdvice)({ task: String(args.task ?? text), kind: typeof args.kind === 'string' ? args.kind : undefined, context, getEvidenceContext: d.evidence });
+      route({ deepTool: { called, ran: call.name, outcome: r.ran ? 'done' : 'refused' } });
+      if (r.ran) { context.onText?.(r.said); return said(r.said); }
+      return said(await orLine(seat.respond(text, { ...again, tried: r.note }), 'The Governor\'s model advice did not run.', 'The Governor did not run: she said why.'));
+    }
     case 'calculate': {
       // D3: the sum is LocAI's: worked out exactly here, handed back to the seat to say. Words she said beside the call
       // come first (the result has to be said, as a look-up's does).
       const c = calculate(args.expression);
       route({ deepTool: { called, ran: call.name, outcome: c.ok ? 'done' : `refused-${c.why}`, ...(notRun.length ? { notRun } : {}) } });
-      return said(await seat.respond(text, { ...again, calculated: c.ok ? calculatedLine(c.expression, c.text) : NOT_CALCULATED_LINE }));
+      return said(await orLine(seat.respond(text, { ...again, calculated: c.ok ? calculatedLine(c.expression, c.text) : NOT_CALCULATED_LINE }), c.ok ? `${c.expression} is ${c.text}.` : NOT_CALCULATED_SAID, 'Her calculate tool ran and she said nothing.'));
     }
     case 'wait': {
       /* v6.8.8.7 s5 (F10). Cause (Ty's receipts on ffdb8c4c): with words beside the call, they were returned before anything
@@ -206,7 +421,42 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
        (mac/commands.ts): through the dispatcher, his "Asks first" / "On her own" pill deciding, LocAI's own marked line. */
     case 'open_app': case 'control_media': case 'run_shortcut': case 'set_timer': case 'cancel_timer': case 'time_left': case 'on_this_mac': case 'open_in_browser': case 'add_event': case 'add_reminder': case 'type_in_app': case 'press_in_app': {
       if (!macRun.length) return words || seat.respond(text, again);   // a call LocAI cannot read: answered as any turn
-      const line = await (d.mac ?? runMacCommands)(macRun.map(x => x.cmd!), context, 'conductor');
+      if (!d.macSteps && d.mac) { const line = await d.mac(macRun.map(x => x.cmd!), context, 'conductor'); return words ? `${words} ${line}` : line; }   // a caller's own runner (tests)
+      /* v6.8.8.9 s6 (H2) [Ty, 12-13: "Hands + type should be able to accomplish that without user intervention."]: a typing
+         refusal she can cure (no document, no window, no place, nothing ready for text) is handed back to the brain that made
+         the call, in one plain clause with her tools, for one more round. Her words in that round are not said; only her
+         calls are taken. Bounded: one round, and MAC_CHAIN_MAX commands done in the turn; the same cards and pills as any
+         press. If that also fails, LocAI's line says what she tried and what stopped her. */
+      const runQuiet = d.macSteps ?? runMacSteps;
+      /* v6.8.8.9 s7 (Gate N, N6): the deep brain that made the call says what was done, in its own words: asked beside the act
+         (N3), with no tools, its sentence checked against LocAI's receipt before any of it is said (mac/herWords.ts). */
+      const asking = askHerFor(macRun.map(x => x.cmd!), { ...context, phraseDone: { phrase: seatPhraser(o.seat, text, context, { tools: context.turnTools }), asked: text } });   // s8 (0.2): with the seat's own tools, as the turn's start
+      const first = await runQuiet(macRun.map(x => x.cmd!), context, 'conductor');
+      const ask = await asking;
+      const stopped = curableStep(first.steps), doneCount = first.steps.filter(x => x.outcome === 'done').length;
+      if (!stopped || !context.turnTools || doneCount >= MAC_CHAIN_MAX) { const line = await sayHersOrLocai(context, first.steps, 'conductor', first.notRun, ask, text); return words ? `${words} ${line}` : line; }
+      ask?.stop();   // N5: a refusal she cures is said by LocAI's line (what she tried and what stopped her)
+      const asked: DeepToolCall[] = [];
+      const clause = `${cureLine(first.steps, stopped)}${notRunWhy.length ? ` Not run before: ${notRunWhy.map(w => `${w.name} (${w.why})`).join('; ')}.` : ''}`;
+      await o.seat.respond(text, { ...context, turnTools: { ...context.turnTools, onCall: (c: DeepToolCall) => { asked.push(c); } }, onText: () => {}, onRoute: undefined, cloudAuto: undefined, afterTool: true, tried: clause })
+        .catch(e => { if (context.signal?.aborted || (e as Error)?.name === 'AbortError') throw e; return ''; });
+      const cureWhy: Array<{ name: string; why: string }> = [];
+      const cureCmds = asked.filter(c => MAC_COMMAND_TOOLS.has(c.name)).map(c => { const r = macCommandWhy(c.name, toolArgs(c.arguments), text); if (!r.cmd) cureWhy.push({ name: c.name.slice(0, 40), why: r.why }); return r.cmd; }).filter((c): c is MacCommand => !!c)
+        .filter((c, i, a) => a.findIndex(x => sameCommand(x, c)) === i).slice(0, MAC_CHAIN_MAX - doneCount);
+      const openedApp = [...first.steps].reverse().find(x => x.openedApp)?.openedApp ?? (first.steps.find(x => x.cmd.kind === 'open_app' && x.outcome === 'done')?.cmd as { name?: string } | undefined)?.name ?? null;
+      const cured = cureCmds.length ? await runQuiet(cureCmds, context, 'conductor', {}, { openedApp: openedApp ?? ('app' in stopped.cmd ? stopped.cmd.app : null) }) : { steps: [], notRun: null };
+      /* v6.8.8.9 s9 (0.3). Cause (Ty's 12-19 record: asked again, the cure round opened Notes and nothing typed): after the
+         cure's own step succeeded nothing ran the stopped command again. When every step of the cure is done and none of
+         them was the stopped command's kind, LocAI runs the stopped command again itself, once, in the app the cure left in
+         front (else the app it named). One line is said at the end: the stopped command's own. */
+      const redoApp = [...cured.steps].reverse().find(x => x.openedApp)?.openedApp ?? ('app' in stopped.cmd ? stopped.cmd.app : null) ?? openedApp;
+      const redoes = cured.steps.length > 0 && cured.steps.every(x => x.outcome === 'done') && !cured.steps.some(x => x.cmd.kind === stopped.cmd.kind) && (stopped.cmd.kind === 'type_text' || stopped.cmd.kind === 'press');
+      const redo = redoes ? await runQuiet([{ ...stopped.cmd, app: redoApp ?? null } as MacCommand], context, 'conductor', {}, { openedApp: redoApp ?? null }) : null;
+      const second = redo ? { steps: [...cured.steps, ...redo.steps], notRun: redo.notRun ?? cured.notRun } : cured;
+      const all = [...first.steps.filter(x => x !== stopped), ...second.steps], finished = second.steps.length > 0 && second.steps.every(x => x.outcome === 'done');
+      route({ deepTool: { called, ran: call.name, ...(notRun.length ? { notRun, notRunWhy } : {}), cure: { code: stopped.hands!.ready, asked: asked.map(c => c.name.slice(0, 40)).slice(0, 4), ran: second.steps.length, outcome: finished ? 'done' : second.steps.length ? 'not-done' : 'no-call', ...(redo ? { again: redo.steps[0]?.outcome === 'done' ? 'done' : 'not-done' } : {}), ...(cureWhy.length ? { notRunWhy: cureWhy.slice(0, 4) } : {}) } } } as Partial<TaiTurnRoute>);
+      const doneLine = redo && finished ? redo.steps.map(x => x.line).join(' ') : all.map(x => x.line).join(' ');
+      const line = sayMacSteps(context, finished ? all : [...first.steps.filter(x => x !== stopped), ...second.steps, ...(second.steps.length ? [] : [stopped])], 'conductor', second.notRun, finished ? doneLine : triedLine([...first.steps.filter(x => x !== stopped), ...(second.steps.length ? second.steps : [stopped])]));
       return words ? `${words} ${line}` : line;
     }
     case 'answer_errand': {
@@ -219,6 +469,14 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     }
     default: return words;
   }
+}
+/** v6.8.8.9 s9 (0.3): a type_text or press the deep brain called with no app takes the app the read's in_app named (his
+ *  words, checked). With an app that is not his word while the read named one, the read's app is used: LocAI never types
+ *  into the app in front, or another, when he named where. With no app read, the command is as called. Pure. */
+export function withReadApp(cmd: MacCommand, readApp: string | null | undefined, said = ''): MacCommand {
+  if (!readApp || (cmd.kind !== 'type_text' && cmd.kind !== 'press')) return cmd;
+  if (!cmd.app) return { ...cmd, app: readApp };
+  return cmd.app === readApp || groundCheck({ kind: 'open_app', name: cmd.app }, said) === null ? cmd : { ...cmd, app: readApp };
 }
 /** v6.8.8.8 s4 (X2): two commands are the same command: the same kind and the same details. Pure. */
 export const sameCommand = (a: MacCommand, b: MacCommand): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -234,6 +492,23 @@ export const TIMER_CONFLICT_LINE = "I didn't set or cancel a timer: I was asked 
    reads its details, so a command is the same command whichever list offered it. v6.8.8.8 s3 (Gate C): and the browser,
    an event and a reminder. */
 const ON_THIS_MAC_AS: Readonly<Record<string, string>> = Object.freeze({ open_app: 'open_app', media: 'control_media', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left', browser: 'open_in_browser', add_event: 'add_event', add_reminder: 'add_reminder', /** v6.8.8.8 s9 (H1, H2) */ read_window: 'read_window', type_text: 'type_in_app', /** s10 (H1) */ press: 'press_in_app' });
+/** v6.8.8.9 s6 (H3): a Mac tool call's command, or why there is none (which field, which check). Pure. */
+export function macCommandWhy(name: string, args: Record<string, unknown>, said = ''): { cmd: MacCommand; why?: undefined } | { cmd: null; why: string } {
+  const cmd = macCommandOf(name, args, said);
+  if (cmd) return { cmd };
+  const v = (k: string) => String(args[k] ?? '').trim().slice(0, 40);
+  const why = name === 'on_this_mac' ? (ON_THIS_MAC_AS[v('kind').toLowerCase()] ? macCommandWhy(ON_THIS_MAC_AS[v('kind').toLowerCase()]!, args, said).why ?? 'its details were not usable' : `kind "${v('kind')}" is not one of ${Object.keys(ON_THIS_MAC_AS).join(', ')}`)
+    : name === 'open_app' ? 'name: no app was named'
+    : name === 'control_media' ? (!(MEDIA_APPS as readonly string[]).includes(v('app').toLowerCase()) ? `app "${v('app')}" is not one of ${MEDIA_APPS.join(', ')}` : !(MEDIA_ACTIONS as readonly string[]).includes(v('action').toLowerCase()) ? `action "${v('action')}" is not one of ${MEDIA_ACTIONS.join(', ')}` : 'what: TV cannot play a named thing')
+    : name === 'set_timer' ? `amount "${v('amount')}" and unit "${v('unit')}" are not a length`
+    : name === 'run_shortcut' ? 'name: no shortcut was named'
+    : name === 'open_in_browser' ? (!(BROWSER_ACTIONS as readonly string[]).includes(v('action').toLowerCase()) ? `action "${v('action')}" is not one of ${BROWSER_ACTIONS.join(', ')}` : 'target: empty')
+    : name === 'press_in_app' ? 'control: no button or menu item was named'
+    : name === 'type_in_app' ? 'text: empty'
+    : name === 'add_event' || name === 'add_reminder' ? 'his words were empty'
+    : 'not a Mac command';
+  return { cmd: null, why };
+}
 /** A Mac tool call's command, or null when its arguments do not name one. `said`: his words (an event or a reminder is
  *  drafted from them). Pure. */
 export function macCommandOf(name: string, args: Record<string, unknown>, said = ''): MacCommand | null {
@@ -263,6 +538,8 @@ export function macCommandOf(name: string, args: Record<string, unknown>, said =
   if (name === 'press_in_app') { const c = str(args.control, 200), a = cleanAppName(args.app); return c ? { kind: 'press', app: a && !absentValue(a) ? a : null, control: c } : null; }
   if (name === 'type_in_app') { const t = typeof args.text === 'string' ? args.text.slice(0, 16_000) : '', a = cleanAppName(args.app); return t.trim() ? { kind: 'type_text', app: a && !absentValue(a) ? a : null, text: t } : null; }
   // C5: no arguments: LocAI drafts from his words, as the word rule and the read do.
-  if (name === 'add_event' || name === 'add_reminder') { const w = str(said, 500); return w ? { kind: name, said: w } : null; }
+  // v6.8.8.9 s6 (E1): and the title, day and time she read, as fields (each checked against his words in the draft).
+  if (name === 'add_event' || name === 'add_reminder') { const w = str(said, 500), f = { title: str(args.title, 200) || null, day: str(args.day, 60) || null, time: str(args.time, 30) || null };
+    return w ? { kind: name, said: w, ...(f.title || f.day || f.time ? { fields: f } : {}) } : null; }
   return null;
 }

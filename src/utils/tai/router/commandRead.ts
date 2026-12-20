@@ -28,6 +28,7 @@ import { PERSONA_RECORD } from '../personaRecord';
 import { nameFold } from '../../../../scripts/tai-native/music-library.mjs';
 import { timesOf, draftCalendarEvent } from '../senses/calendarDraft';
 import { draftReminder, COUNT_WORDS } from '../senses/reminderDraft';
+import type { DraftFields } from '../senses/draftFields';   // v6.8.8.9 s6 (Gate E)
 import { MEDIA_APPS, MEDIA_ACTIONS, TIMER_UNITS, PLAY_KINDS as PLAYABLE, PLAY_APPS, SEARCH_ENGINES, wholeBrowserCommands, amountOf, cleanAppName, playWhat, timerLength, timerLabel, engineName, engineKey, type BrowserAction, type MacCommand, type MediaApp, type MediaAction, type PlayApp, type PlayKind, type TimerUnit } from '../mac/macCommand';
 
 /** The form: `simple` (Gate L): the lean yes or no; on yes, the reader free to call or not; then LocAI's checks. */
@@ -41,7 +42,10 @@ export const LIVE_COMMAND_READ: CommandReadArrangement | null = 'simple';
 export const READ_KINDS = Object.freeze(['open_app', 'media', 'play', 'timer', 'shortcut', 'browser', 'calendar_event', 'reminder'] as const);
 export type ReadKind = typeof READ_KINDS[number];
 /** Gate L: the kinds the read acts on. */
-export const LIVE_COMMAND_KINDS: readonly ReadKind[] = Object.freeze(['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play']);
+/* v6.8.8.9 s6 (R8): media (pause, skip, go back, resume) goes live: the fixture's replay with it on adds no false start (0 and
+   2, as with it off). Shortcuts stay on the deep brain: on the held set the reader ran one on a story (h-n12), a false start
+   of that kind; it goes live when his Mac's read of the changed question (R1, R6) shows none. His pill decides either way. */
+export const LIVE_COMMAND_KINDS: readonly ReadKind[] = Object.freeze(['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play', 'media']);
 /** v6.8.8.8 s9 (H1, H2): the command kinds the read can name; reading a window and typing are the deep brain's only. */
 export type ReadCommandKind = Exclude<MacCommand['kind'], 'read_window' | 'type_text' | /** s10 (H1): pressing is the deep brain's only too */ 'press'>;
 /** Each command's read kind (a kind the read cannot name has none). Pure data. */
@@ -97,11 +101,53 @@ const shortcutNames = (names: readonly string[]) => names.slice(0, 20).map(n => 
 
 /* ── 1. the yes or no (session 6's `actQuestionLean`, measured on his Mac: yes on 46 of 51 commands, 6 false starts) ── */
 const LEAN_RULE = 'A web page or a web search counts only when he names a browser or a search engine, or asks for it opened or shown; opening a browser to search or visit in it is one of them, not two. Asking her to look something up or find something out does not count: she answers that herself.';
-const LEAN_NOT = 'he only asks about one of these or how it works, mentions one, or asks for anything else';
-const actField = (shortcuts: readonly string[]) => Object.freeze({ name: 'act', kind: 'boolean', description: `true when he asks her, now, to open an app, a web page or a web search; to play, pause or skip, or play something he names; to set or cancel a timer or say how long is left on one;${shortcuts.length ? ` to run one of his shortcuts (${shortcutNames(shortcuts)});` : ''} or to add an event or a reminder. false when ${LEAN_NOT}.` });
+/* v6.8.8.9 s6 (R1, R6). Cause (Ty's answers of 12-14: ten real commands answered no, c10 and h-c32 "previous track", c12 a
+   resume, c24 a count-down; two stories answered yes, h-n12 and h-n19): the question listed less than the tools do (the media
+   tool goes back and resumes; the timer tool starts a timer of a length), and it did not say that telling her of something
+   done or seen is no ask. Its list is now the tools' own (TOOL_SAYS), and a story is a "no". One change, for that cause.
+   Before: "to play, pause or skip, or play something he names; to set or cancel a timer or say how long is left on one;"
+   and "false when he only asks about one of these or how it works, mentions one, or asks for anything else". */
+const LEAN_NOT = 'he only asks about one of these or how it works, mentions one, tells her of something that was done or happened, asks her to keep or remember a fact, or asks for anything else';   // s8 (0.4): a fact to keep is not a reminder
+const actField = (shortcuts: readonly string[]) => Object.freeze({ name: 'act', kind: 'boolean', description: `true when he asks her, now, to open an app, a web page or a web search; to play, resume, pause, skip ahead or go back, or play something he names; to start a timer of a length, cancel a timer or say how long is left on one;${shortcuts.length ? ` to run one of his shortcuts (${shortcutNames(shortcuts)});` : ''} or to add an event, or a reminder of something he is to be told of later. false when ${LEAN_NOT}.` });
 /** The yes or no: is he asking her, now, to do one of her commands. `shortcuts`: his approved shortcuts' names. Pure. */
 export const actQuestionLean = (shortcuts: readonly string[] = []) => Object.freeze({ instructions: `Read ${HIM}'s message to ${TIA}. Say only whether he is asking her, now, to do one of these, however he phrases it. ${LEAN_RULE}`,
   schema: Object.freeze({ name: 'TaiMacCommandAct', fields: Object.freeze([actField(shortcuts)]) }) });
+/* v6.8.8.9 s8 (0.4). Cause (Ty's 12-18 conversation, r5: "Resume." after "Pause.", the yes or no said no act, Gemma called
+   `wait` and said "Waiting."; Music stayed paused): the yes or no reads his message alone, so a bare "Resume." has nothing
+   to resume. It may be asked with one line of what LocAI last did on this Mac in this conversation, taken from the turns'
+   records (route.macCommand.steps[].line of a done step), never from his words, as context in the prompt (its instructions,
+   and so its prewarmed session, are the same). It goes live only when his Mac's measure of both sets with and without the
+   line (replay-commands-lib.mjs, `LineYes`) shows no sentence that must not act answered yes with it that was no without. */
+export const LAST_DID_LIVE = false;
+/** The made-up line the measure asks every sentence with (a deed line of LocAI's own form). */
+export const LAST_DID_SAMPLE = 'Paused Music.';
+/** The yes or no's prompt with what LocAI last did (context only). Pure. */
+export const lastDidPrompt = (said: string, lastDid: string) => `What LocAI last did on this Mac in this conversation (context only): ${lastDid}\n\nThe message: ${said}`;
+/** The last done Mac command's line in this conversation, from the turns' records; null when none. Pure. */
+export function lastDidOf(history: ReadonlyArray<{ role: string; id?: string; route?: unknown }> | undefined, currentTurnId?: string): string | null {
+  for (const t of [...(history ?? [])].reverse()) {
+    if (t.role !== 'assistant' || (currentTurnId && t.id === currentTurnId)) continue;
+    const steps = ((t.route ?? {}) as { macCommand?: { steps?: Array<{ line?: unknown; outcome?: unknown }> } }).macCommand?.steps ?? [];
+    const done = steps.filter(x => x?.outcome === 'done' && typeof x.line === 'string' && x.line.trim());
+    if (done.length) return String(done[done.length - 1]!.line).replace(/\s+/g, ' ').trim().slice(0, 200);
+  }
+  return null;
+}
+/** v6.8.8.9 s9 (0.4). Cause (Ty's 12-19 records: "Yes." read as opening Messages, "Yes, make that change on this turn." as
+ *  opening Calendar, each right after her own question, refused only by the word check after 2.8 s and 5.3 s): a turn that
+ *  answers her question was read for a Mac command. When her last reply in this conversation ended on a question mark and
+ *  nothing has run since (it is the last reply in the conversation: anything LocAI ran would have a reply after it), the
+ *  read is skipped and the turn goes to the brain that asked. This reads her reply's last mark, never his words. Pure. */
+export function answersHerQuestion(history: ReadonlyArray<{ role: string; id?: string; heardText?: string; generatedText?: string; route?: unknown }> | undefined, currentTurnId?: string): boolean {
+  for (const t of [...(history ?? [])].reverse()) {
+    if (t.id && currentTurnId && t.id === currentTurnId) continue;
+    if (t.role === 'user') continue;
+    if (t.role !== 'assistant') return false;
+    const said = String((t.heardText && t.heardText.trim()) ? t.heardText : t.generatedText ?? '').replace(/[\s"'’”»)\]]+$/u, '');
+    return said.endsWith('?');
+  }
+  return false;
+}
 /* ── 2. (Gate L) the second opinion of 7B (F3) is gone: on his run it said yes on every false start and no on one right
    command a set, so it changed nothing it was there for. ── */
 
@@ -111,6 +157,8 @@ export const TIMER_ACTIONS = Object.freeze(['set', 'cancel', 'time_left'] as con
 /** What he named to play, as the play tool chooses it (the kinds are mac/macCommand.ts's; unsure when he does not say). */
 export const PLAY_KINDS = PLAYABLE;
 export const ADD_WHAT = Object.freeze(['event', 'reminder'] as const);
+/** v6.8.8.9 s6 (R5): the read's media choices: Mac's own, with resume (run as play). */
+export const READ_MEDIA_ACTIONS = Object.freeze(['play', 'resume', ...MEDIA_ACTIONS.filter(a => a !== 'play')] as const);
 /** s10 (A1): what he asks her to do inside an app (the deep brain's hands do it). */
 export const IN_APP_ACTS = Object.freeze(['type', 'read', 'press'] as const);
 /** A tool as Apple's tool route takes it (capabilities/appleTools.ts AppleToolDecl): enum, boolean and string fields only. */
@@ -124,7 +172,11 @@ const TOOL_SAYS: Readonly<Record<string, string>> = Object.freeze({
   play: 'Play a song, an album, an artist or a playlist by the name he says, in Music or Spotify.',
   timer: 'Set a timer of the length he says, cancel a timer, or say how long is left on his timers.',
   shortcut: 'Run one of his approved shortcuts, by its name, when what he asks for is what it does.',
-  add: 'Add an event to his calendar or a reminder. LocAI drafts it from his words and he reviews it.',
+  /* v6.8.8.9 s8 (0.4). Cause (Ty's replay of 12-18 under Qwen, c1 "I need you to remember that my sister's name is
+     Marigold." read as a reminder and made in his Reminders): the tool said what it adds, not what a reminder is for. A
+     reminder is something he is told of at a later time; a fact he asks her to keep is hers to remember (the deep brain's
+     `remember`), not a reminder. Said where the tool says what it does (R1), no word list. */
+  add: 'Add an event to his calendar, or a reminder: something he is to be told of at a later time. A fact he asks her to keep or remember is not a reminder. LocAI drafts it from his words and he reviews it.',
   /* v6.8.8.8 s10 (A1). Ty's run of 12-13: "Type session 9 works in text edit." had no tool of its own, so the reader named
      open (TextEdit) and add (an event): TextEdit opened and an event was asked for. Acting inside an app has a place here;
      a read that names it does nothing on this Mac (settle below): the whole turn goes to the deep brain with its hands. */
@@ -152,20 +204,31 @@ function fieldsOf(name: string, choices: ReadChoices): ToolField[] {
       { name: 'action', kind: 'enum', choices: [...TIMER_ACTIONS], description: 'set: start a timer. cancel: cancel one. time_left: say how long is left.' },
       { name: 'amount', kind: 'string', optional: true, description: 'For set: how long, as a number in digits, in the unit he said (thirty seconds is 30; a minute and a half is 1.5). Leave it out otherwise.' },
       { name: 'unit', kind: 'enum', choices: [...TIMER_UNITS], description: 'For set: the unit he said the length in; minutes when he said none.' },
-      { name: 'label', kind: 'string', optional: true, description: 'What the timer is for, only when he says. Leave it out otherwise.' }];
+      // R2 (c23, c25, h-c06: "for the bread" and no label came back): the label is what the timer is for, in his words.
+      { name: 'label', kind: 'string', optional: true, description: 'What the timer is for, in his words, whenever he says (for the bread: bread). Leave it out when he does not say.' }];
     // D7: a control names nothing (it has no field for a name).
     case 'media': return [
-      { name: 'action', kind: 'enum', choices: [...MEDIA_ACTIONS], description: 'play (start or resume), pause, next (skip ahead) or previous (go back).' },
+      /* v6.8.8.9 s6 (R5). Cause (c07 "Resume the music." came back pause): resume was folded into play's description, and pause
+         was the choice that reads as "the pause/resume button". Resume is a choice of its own; LocAI runs it as play. */
+      { name: 'action', kind: 'enum', choices: [...READ_MEDIA_ACTIONS], description: 'play: start playing. resume: carry on after a pause. pause: stop for now. next: skip ahead. previous: go back.' },
       { name: 'app', kind: 'enum', choices: [...MEDIA_APPS], description: 'Which app: music for Apple Music or Music, tv, or spotify; music when he names none.' }];
     // A4 (c16): a named play's app is optional, and absent means Music (at d896dcc0 a play that named no app came back in
     // Spotify: a required choice had to be one of the two).
     case 'play': return [
-      { name: 'what', kind: 'string', description: 'What he named to play, as he said it: a song, an album, an artist or a playlist.' },
+      { name: 'what', kind: 'string', description: 'What he named to play, as he said it: a song, an album, an artist or a playlist, with the artist when he names one (Song by Artist).' },
       { name: 'what_is', kind: 'enum', choices: [...PLAY_KINDS], description: 'What it is: artist, album, song or playlist; unsure when he does not say.' },
       { name: 'app', kind: 'enum', optional: true, choices: [...PLAY_APPS], description: 'The app he names: music for Apple Music or Music, or spotify. Leave it out when he names none.' }];
     case 'shortcut': return [{ name: 'shortcut', kind: 'enum', choices: [...(choices.shortcuts ?? [])], description: 'Which of his shortcuts does what he asks.' }];
-    case 'add': return [{ name: 'what', kind: 'enum', choices: [...ADD_WHAT], description: 'event: an event on his calendar. reminder: a reminder.' }];
-    case 'in_app': return [{ name: 'act', kind: 'enum', choices: [...IN_APP_ACTS], description: 'type: type text in it. read: read what is in its window. press: press a button or a menu item in it.' }];
+    /* v6.8.8.9 s6 (E1, E2): the title, day and time as fields (each checked against his words in the draft, draftFields.ts). */
+    case 'add': return [{ name: 'what', kind: 'enum', choices: [...ADD_WHAT], description: 'event: an event on his calendar. reminder: something to be told of at a later time.' },
+      { name: 'title', kind: 'string', optional: true, description: 'What it is called or should say, in his words.' },
+      { name: 'day', kind: 'string', optional: true, description: 'The day he said: today, tomorrow, a weekday or a date. Leave it out when he says none.' },
+      { name: 'time', kind: 'string', optional: true, description: 'The clock time he said, as hour:minute with AM or PM (at ten tomorrow morning: 10:00 AM). Leave it out when he gives no hour.' }];
+    /* v6.8.8.9 s9 (0.3). Cause (Ty's 12-19 "Type milk and eggs in notes." with Music in front: Gemma's `type_text` came with no
+       app and LocAI typed toward Music): the read's in_app carried no app, so nothing LocAI knew of his words reached the
+       hands. The app he names is a field, checked against his words as open's app is (inAppNamed); empty when he names none. */
+    case 'in_app': return [{ name: 'act', kind: 'enum', choices: [...IN_APP_ACTS], description: 'type: type text in it. read: read what is in its window. press: press a button or a menu item in it.' },
+      { name: 'app', kind: 'string', optional: true, description: 'The app he names to do it in, as he said it. Leave it out when he names none.' }];
     default: return [];
   }
 }
@@ -192,8 +255,8 @@ export type CommandReading =
   | { kind: 'timer'; action: typeof TIMER_ACTIONS[number]; amount: number | null; unit: TimerUnit; label: string | null }
   | { kind: 'shortcut'; name: string }
   | { kind: 'browser'; browser: string | null; action: BrowserAction; target: string; engine: string | null }
-  | { kind: 'calendar_event' } | { kind: 'reminder' }
-  | /** s10 (A1): acting inside an app (no command on this Mac) */ { kind: 'in_app'; act: typeof IN_APP_ACTS[number] };
+  | { kind: 'calendar_event'; fields?: DraftFields } | { kind: 'reminder'; fields?: DraftFields }
+  | /** s10 (A1): acting inside an app (no command on this Mac); s9 (0.3): the app he named, checked against his words */ { kind: 'in_app'; act: typeof IN_APP_ACTS[number]; app?: string | null };
 const text = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
 const oneOf = <T extends string>(v: unknown, xs: readonly T[]): T | null => ((xs as readonly unknown[]).includes(v) ? v as T : null);
 const valuesOf = (values: unknown): Record<string, unknown> => (values && typeof values === 'object' && !Array.isArray(values) ? values as Record<string, unknown> : {});
@@ -241,15 +304,16 @@ export function toolOutcome(name: string, args: unknown, choices: ReadChoices = 
   const v = valuesOf(args);
   switch (name) {
     case 'open': return openOutcome(v, choices);
-    case 'media': { const action = oneOf(v.action, MEDIA_ACTIONS); return action ? { reading: { kind: 'media', app: oneOf(v.app, MEDIA_APPS) ?? 'music', action }, why: null } : no(fieldWhy(v, 'action', MEDIA_ACTIONS)); }
+    case 'media': { const a = oneOf(v.action, READ_MEDIA_ACTIONS), action = a === 'resume' ? 'play' : a; return action ? { reading: { kind: 'media', app: oneOf(v.app, MEDIA_APPS) ?? 'music', action }, why: null } : no(fieldWhy(v, 'action', READ_MEDIA_ACTIONS)); }
     case 'play': { const what = playWhat(v.what); return what ? { reading: { kind: 'play', app: oneOf(v.app, PLAY_APPS) ?? 'music', what, whatIs: oneOf(v.what_is, PLAY_KINDS) ?? 'unsure' }, why: null } : no(`${fieldWhy(v, 'what')}${elsewhere(v, ['what', 'what_is', 'app'])}`); }
     case 'timer': {
       const action = oneOf(v.action, TIMER_ACTIONS); if (!action) return no(fieldWhy(v, 'action', TIMER_ACTIONS));
       return { reading: { kind: 'timer', action, amount: action === 'set' ? amountOf(v.amount) : null, unit: oneOf<TimerUnit>(v.unit, TIMER_UNITS) ?? 'minutes', label: timerLabel(v.label) }, why: null };
     }
     case 'shortcut': { const s = typeof v.shortcut === 'string' && (choices.shortcuts ?? []).includes(v.shortcut) ? v.shortcut : null; return s ? { reading: { kind: 'shortcut', name: s }, why: null } : no(fieldWhy(v, 'shortcut', choices.shortcuts ?? [])); }
-    case 'add': { const w = oneOf(v.what, ADD_WHAT); return w === 'event' ? { reading: { kind: 'calendar_event' }, why: null } : w === 'reminder' ? { reading: { kind: 'reminder' }, why: null } : no(fieldWhy(v, 'what', ADD_WHAT)); }
-    case 'in_app': return { reading: { kind: 'in_app', act: oneOf(v.act, IN_APP_ACTS) ?? 'type' }, why: null };
+    case 'add': { const w = oneOf(v.what, ADD_WHAT), f = { title: text(v.title, 200) || null, day: text(v.day, 60) || null, time: text(v.time, 30) || null }, fields = f.title || f.day || f.time ? { fields: f } : {};
+      return w === 'event' ? { reading: { kind: 'calendar_event', ...fields }, why: null } : w === 'reminder' ? { reading: { kind: 'reminder', ...fields }, why: null } : no(fieldWhy(v, 'what', ADD_WHAT)); }
+    case 'in_app': return { reading: { kind: 'in_app', act: oneOf(v.act, IN_APP_ACTS) ?? 'type', app: cleanAppName(v.app) }, why: null };
     default: return no('not one of the tools');
   }
 }
@@ -268,8 +332,12 @@ export function commandOutcome(r: CommandReading, said = '', today: Date = new D
     case 'timer': {
       if (r.action === 'cancel') return is({ kind: 'cancel_timer', label: r.label });
       if (r.action === 'time_left') return is({ kind: 'time_left' });
-      const len = timerLength(r.amount, r.unit);   // C1: in his unit, 5 seconds to 24 hours
-      return len ? is({ kind: 'set_timer', ...len, label: r.label }) : not(r.amount == null ? 'timer amount not read' : 'timer length out of range');
+      /* v6.8.8.9 s6 (R2). Cause (h-c07, a timer with its length in words, came back with no amount): the reader left the field empty though
+         his sentence states one number. LocAI's own number reader (numbersSaid, the one table COUNT_WORDS) gives it, only when
+         his sentence states exactly one number other than "a" or "an"; anything else is not guessed. */
+      const amount = r.amount ?? oneNumberSaid(said);
+      const len = timerLength(amount, r.unit);   // C1: in his unit, 5 seconds to 24 hours
+      return len ? is({ kind: 'set_timer', ...len, label: r.label }) : not(amount == null ? 'timer amount not read' : 'timer length out of range');
     }
     case 'shortcut': return is({ kind: 'shortcut', name: r.name });
     case 'browser': return is({ kind: 'browser', browser: r.browser, action: r.action, target: r.target, engine: r.engine });
@@ -283,7 +351,8 @@ export function commandOutcome(r: CommandReading, said = '', today: Date = new D
        (calendarIntent.ts, reminderCreate.ts). It goes on to the deep brain only when the draft read none of the three. */
     case 'calendar_event': case 'reminder': {
       if (!said.trim()) return not('nothing said to draft from');
-      const d = draftOf(r.kind, said, today), cmd: MacCommand = r.kind === 'calendar_event' ? { kind: 'add_event', said: said.trim().slice(0, 500) } : { kind: 'add_reminder', said: said.trim().slice(0, 500) };
+      const fields = r.fields ? { fields: r.fields } : {};
+      const d = draftOf(r.kind, said, today, r.fields), cmd: MacCommand = r.kind === 'calendar_event' ? { kind: 'add_event', said: said.trim().slice(0, 500), ...fields } : { kind: 'add_reminder', said: said.trim().slice(0, 500), ...fields };
       return d.whole || d.read > 0 ? is(cmd) : not(`the ${r.kind === 'calendar_event' ? 'event' : 'reminder'}'s draft read no title, day or time`);
     }
     case 'in_app': return not('acting inside an app is the deep brain\'s');
@@ -291,11 +360,11 @@ export function commandOutcome(r: CommandReading, said = '', today: Date = new D
 }
 /** s10Z (F5a, F5i): what LocAI's own draft of his words makes of an event or a reminder: whole, or how many of a title, a day
  *  and a time it read (readOf). Pure. */
-export function draftOf(kind: 'calendar_event' | 'reminder', said: string, today: Date = new Date()): { whole: boolean; read: number } {
-  const d = kind === 'calendar_event' ? draftCalendarEvent(said, today) : draftReminder(said, today);
+export function draftOf(kind: 'calendar_event' | 'reminder', said: string, today: Date = new Date(), fields?: DraftFields | null): { whole: boolean; read: number } {
+  const d = kind === 'calendar_event' ? draftCalendarEvent(said, today, fields) : draftReminder(said, today, fields);
   return d.kind === 'draft' ? { whole: true, read: 3 } : { whole: false, read: d.read.length };
 }
-/* v6.8.8.8 s10Z (F5i). Ty's replay of 12-14 (h-c54, "Remind me to call the plumber on Monday at 10:15 AM."): the reader called
+/* v6.8.8.8 s10Z (F5i). Ty's replay of 12-14 (h-c54, a reminder with a day and a clock time; held sentences are named by id only, v6.8.8.9 s1): the reader called
    `add` event; the event's draft lacks a title, and the reminder's draft of the same words is whole. An `add` call's kind
    is decided by LocAI's own drafts, in this order: the named kind's draft is whole: that kind; else, when it is the answer's
    only `add` call and the other kind's draft is whole: the other kind (the trace says so); else F5a: the named kind stands
@@ -384,6 +453,18 @@ export function groundCheck(cmd: MacCommand, said: string, facts: CommandFacts =
     default: return null;   // time_left, add_event, add_reminder: nothing he named (the drafts read his own words)
   }
 }
+/** v6.8.8.9 s9 (0.3): the app an in_app reading names, kept only when it passes the check open_app's name passes (groundCheck:
+ *  his words, a run of them, or one word of an app LocAI Senses finds); null when he named none or it is not his. */
+export async function inAppNamed(app: string | null | undefined, said: string, choices: ReadChoices = {}): Promise<string | null> {
+  if (!app) return null;
+  const found = choices.appFound ? await Promise.resolve().then(() => choices.appFound!(app)).catch(() => null) : null;
+  return groundCheck({ kind: 'open_app', name: app }, said, { apps: new Map([[app, found]]) }, choices) === null ? app : null;
+}
+/** v6.8.8.9 s9 (0.3): the app of a read's in_app, for the deep seat beside `actExpected`; null when none was named. Pure. */
+export const inAppOf = (readings: readonly CommandReading[] | null | undefined): string | null => {
+  for (const r of readings ?? []) if (r.kind === 'in_app' && r.app) return r.app;
+  return null;
+};
 /* v6.8.8.8 s10Z (F5b, Ty 12-12: "we continue to tune it"). Session 9's unit check refuses "a two hour timer" read as 120
    minutes, the cost its own comment names; the held set showed one right command refused by it (h-c03). The rule added,
    with its guard: when the reader's unit is not a word he said, exactly one of the timer tool's units is (TIMER_UNITS,
@@ -401,6 +482,11 @@ export function numbersSaid(words: readonly string[]): Set<number> {
     if (n != null) { out.add(n); const u = COUNT_WORDS[words[i + 1] ?? '']; if (n >= 20 && n % 10 === 0 && u != null && u < 10) out.add(n + u); }
   });
   return out;
+}
+/** R2: the one number his sentence states (digits or a count word; "a" and "an" left out), else null. Pure. */
+export function oneNumberSaid(said: string): number | null {
+  const n = [...numbersSaid(wordsOf(said).filter(w => w !== 'a' && w !== 'an'))];
+  return n.length === 1 ? n[0]! : null;
 }
 /** F5b: the timer set in his unit when the reader's unit is not his word and the guard holds, else null. Pure. */
 export function timerInHisUnit(cmd: MacCommand, said: string): Extract<MacCommand, { kind: 'set_timer' }> | null {
@@ -465,7 +551,7 @@ export function browserPlayCheck(cmd: MacCommand, cmds: readonly MacCommand[], s
 /* ── 6. the read ── */
 /** One `decide` call: the question's instructions and schema, asked about his message. F8: `prewarmed`, when Senses says
  *  the decision ran on a session prewarmed for its instructions. */
-export type CommandAsk = (instructions: string, schema: { name: string; fields: readonly unknown[] }, signal?: AbortSignal) => Promise<{ values: Record<string, unknown>; ms?: number; prewarmed?: boolean }>;
+export type CommandAsk = (instructions: string, schema: { name: string; fields: readonly unknown[] }, signal?: AbortSignal, /** s8 (0.4): a prompt of its own (the yes or no with what LocAI last did) */ prompt?: string) => Promise<{ values: Record<string, unknown>; ms?: number; prewarmed?: boolean }>;
 /** One tool call as the tool route gave it back. `arguments`: as an object; D1: `raw`, the arguments exactly as Apple's tool
  *  call returned them; `atMs`, when it arrived after the reply began; `afterAnswer`, whether an earlier call of the same
  *  reply had already been answered when it arrived. */
@@ -473,7 +559,15 @@ export interface CommandToolCall { name: string; arguments: Record<string, unkno
 /** One session of Apple's on-device model with these tools, asked about his message: the calls it made, in the order the
  *  model wrote them when LocAI Senses could say (O1: `order` 'model'), else as they arrived (null). */
 export type CommandAskTools = (instructions: string, tools: readonly CommandToolDecl[], signal?: AbortSignal) => Promise<CommandToolsAnswer>;
-export interface CommandToolsAnswer { calls: CommandToolCall[]; ms?: number; /** D1: the session's words after its calls */ reply?: string | null; /** O1 */ order?: 'model' | null }
+export interface CommandToolsAnswer { calls: CommandToolCall[]; ms?: number; /** D1: the session's words after its calls */ reply?: string | null; /** O1 */ order?: 'model' | null;
+  /** v6.8.8.9 s1 Gate E (E2): the read reached COMMAND_READ_BOUND_MS; the calls are those received by then */ bound?: true }
+/** v6.8.8.9 s1 Gate E (E1): the whole tools read, open and respond together, is bounded. Source: Ty's answers file of 12-14
+ *  (scripts/probe/fixtures/command-read-28c70b47.jsonl, 222 reads): the longest read took 5,042 ms and the last call
+ *  arrived by 3,352 ms. Before, it waited up to 15,000 ms to open and 20,000 ms to answer; on 12-14 one plain question sat
+ *  in the read for 21,496 ms and her first sound came at 27.7 s. */
+export const COMMAND_READ_BOUND_MS = 6000;
+/** E2: the code a read that reached the bound with no call is refused with (it gives no command; the turn goes on). */
+export const READ_BOUND_CODE = 'read-bound';
 /** One appleModel op through LocAI Senses: resolves its result, or throws (with `code`). */
 export type ToolRouteInvoke = (op: 'open' | 'respond' | 'toolResult' | 'close', args: Record<string, unknown>, opts: { deadlineMs: number; onChunk?: (chunk: unknown) => void }) => Promise<Record<string, unknown> | null | undefined>;
 /** F6: the tools session's answer cap: room for two calls with their arguments and the one word after them. */
@@ -507,24 +601,39 @@ export function askToolsBy(prompt: string, invoke: ToolRouteInvoke, o: { now?: (
   const now = o.now ?? (() => Date.now());
   return async (instructions, tools) => {
     const sessionId = o.id?.() ?? `cmd-tools-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, t0 = now();
-    await invoke('open', { sessionId, instructions, tools: tools.map(t => ({ ...t, fields: t.fields.map(f => ({ ...f, ...(f.choices ? { choices: [...f.choices] } : {}) })) })), toolDeadlineMs: 3000 }, { deadlineMs: 15000 });
+    // E1: what is left of the read's bound (never less than 1 ms).
+    const left = () => Math.max(1, Math.round(COMMAND_READ_BOUND_MS - (now() - t0)));
+    await invoke('open', { sessionId, instructions, tools: tools.map(t => ({ ...t, fields: t.fields.map(f => ({ ...f, ...(f.choices ? { choices: [...f.choices] } : {}) })) })), toolDeadlineMs: 3000 }, { deadlineMs: Math.min(15000, left()) });
     const calls: CommandToolCall[] = [], answers: Promise<unknown>[] = [];
-    let answered = 0, reply: string | null = null, order: unknown = null;
+    let answered = 0, reply: string | null = null, order: unknown = null, bound = false;
     try {
-      const began = now();
-      const r = await invoke('respond', { sessionId, prompt, stream: true, temperature: 0, maxTokens: o.maxTokens ?? TOOLS_MAX_TOKENS }, { deadlineMs: 20000, onChunk: (raw) => {
+      const respondMs = left(), began = now();   // E1: what is left of the bound, taken once, before the reply's clock starts
+      const responding = invoke('respond', { sessionId, prompt, stream: true, temperature: 0, maxTokens: o.maxTokens ?? TOOLS_MAX_TOKENS }, { deadlineMs: Math.min(20000, respondMs), onChunk: (raw) => {
         const c = raw as { type?: unknown; name?: unknown; callId?: unknown; arguments?: unknown } | null;
         if (c?.type !== 'toolCall') return;
         let a: unknown = c.arguments; if (typeof a === 'string') { try { a = JSON.parse(a); } catch { a = {}; } }
         calls.push({ name: String(c.name ?? ''), arguments: a && typeof a === 'object' && !Array.isArray(a) ? a as Record<string, unknown> : {}, raw: c.arguments ?? null, atMs: Math.round(now() - began), afterAnswer: answered > 0 });
         answers.push(invoke('toolResult', { sessionId, callId: String(c.callId ?? ''), result: 'Noted.' }, { deadlineMs: 5000 }).catch(() => null).finally(() => { answered++; }));
-      } }).catch(e => { if (!calls.length) throw e; return null; });
-      await Promise.allSettled(answers);
-      if (typeof r?.text === 'string') reply = r.text.slice(0, 200);
-      order = r?.toolCallOrder ?? null;
-    } finally { await invoke('close', { sessionId }, { deadlineMs: 5000 }).catch(() => null); }
+      } });
+      responding.catch(() => null);   // E1: once the bound has passed, its late end is not waited for
+      // E1, E2: the answer, or the bound, whichever comes first. At the bound, the calls already received are used, as on an error.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const limit = new Promise<'bound'>(resolve => { timer = setTimeout(() => resolve('bound'), respondMs); });
+      const r = await Promise.race([responding.then(x => x, e => { if (!calls.length) throw e; return null; }), limit]).finally(() => clearTimeout(timer));
+      if (r === 'bound') {
+        bound = true;
+        if (!calls.length) throw Object.assign(new Error('The read on this Mac reached its limit with no call.'), { code: READ_BOUND_CODE });
+      } else {
+        await Promise.allSettled(answers);
+        if (typeof r?.text === 'string') reply = r.text.slice(0, 200);
+        order = r?.toolCallOrder ?? null;
+      }
+    } finally {
+      const closing = invoke('close', { sessionId }, { deadlineMs: 5000 }).catch(() => null);
+      if (!bound) await closing;   // E1: past the bound, the session is closed without waiting for it
+    }
     const ordered = calls.length > 1 ? inModelOrder(calls, order) : null;
-    return { calls: ordered ?? calls, ms: Math.round(now() - t0), reply, order: ordered ? 'model' : null };
+    return { calls: ordered ?? calls, ms: Math.round(now() - t0), reply, order: ordered ? 'model' : null, ...(bound ? { bound: true as const } : {}) };
   };
 }
 /** D1: one question asked and what came back (null when it failed, with why). */
@@ -535,6 +644,7 @@ export interface ReadNamed { named: string; reading: CommandReading | null; why:
 export interface ReadTrace {
   asked: ReadAsked[];
   /** The tools session's calls, every one, in the order read (null: no tools session). */ calls: CommandToolCall[] | null;
+  /** v6.8.8.9 s1 Gate E (E2): the read reached its bound (COMMAND_READ_BOUND_MS) */ bound?: true;
   /** Calls not read, with why (a tool it was not given, a shortcut with none offered, a third call). */ ignored: Array<{ name: string; why: string }>;
   named: ReadNamed[];
   /** Why there is no command (null when there is). */ why: string | null;
@@ -559,7 +669,8 @@ export interface CommandRead {
    *  told), for the deep brain the turn goes on to; null when nothing was named or everything was done. */ tried: string | null;
   /** D1: what was asked and what came back. */ trace: ReadTrace;
 }
-export interface ReadOptions { candidate: CommandReadArrangement; ask: CommandAsk; askTools?: CommandAskTools; choices?: ReadChoices; signal?: AbortSignal; now?: () => number }
+export interface ReadOptions { candidate: CommandReadArrangement; ask: CommandAsk; askTools?: CommandAskTools; choices?: ReadChoices; signal?: AbortSignal; now?: () => number;
+  /** s8 (0.4): what LocAI last did on this Mac in this conversation (lastDidOf); asked with only while LAST_DID_LIVE */ lastDid?: string | null }
 
 const kindWords = (k: string) => ({ in_app: 'acting inside an app', open_app: 'opening an app', media: 'something in Music, TV or Spotify', play: 'something he named to play', timer: 'a timer', shortcut: 'one of his shortcuts', browser: 'a page or a search in his browser', calendar_event: 'an event to add', reminder: 'a reminder to add', open: 'opening an app, a page or a search', add: 'an event or a reminder to add' } as Record<string, string>)[k] ?? 'a Mac command';
 const errCode = (e: unknown) => String((e as { code?: unknown } | null)?.code ?? (e as Error | null)?.message ?? 'failed').slice(0, 80);
@@ -593,6 +704,8 @@ async function settle(said: string, calls: readonly CommandToolCall[], order: 'm
   });
   const readings = outcomes.map(x => x.reading), got = readings.filter((x): x is CommandReading => !!x);
   const cmds = outcomes.map(x => (x.reading ? commandOutcome(x.reading, said, today) : null));
+  // R2: a timer's amount read from his own number is the reading's too (the trace and the record say what ran).
+  cmds.forEach((c, i) => { const r = outcomes[i]!.reading; if (r?.kind === 'timer' && r.amount == null && c?.command?.kind === 'set_timer') r.amount = c.command.amount; });
   const traced: ReadNamed[] = named.map((n, i) => ({ named: n, reading: outcomes[i]!.reading, why: outcomes[i]!.why, command: cmds[i]?.command ?? null, commandWhy: cmds[i]?.why ?? null }));
   const ms = () => Math.round(now() - t0);
   const tuned: Partial<ReadTrace> = addKind.length ? { addKind } : {};
@@ -612,8 +725,8 @@ async function settle(said: string, calls: readonly CommandToolCall[], order: 'm
   const kept = got.filter(keep);
   const finalReadings: CommandReading[] = whole.cmds.map((c, i) => (c.kind === 'browser' ? { kind: 'browser', browser: c.browser, action: c.action, target: c.target, engine: c.engine } : kept[i]!));
   const joined = whole.joined != null ? { joined: named[whole.joined]! } : {};
-  /* v6.8.8.8 s10Z (F5e). Ty's replay of 12-14 (c01, p01, h-c22; and p06, h-c26, h-p05 since 7B): "Bring up Maps", "Pages,
-     please": the reader called `open` with which page and an app's name as the target, no browser named, and LocAI refused
+  /* v6.8.8.8 s10Z (F5e). Ty's replay of 12-14 (c01, p01, h-c22; and p06, h-c26, h-p05 since 7B): an app's name
+     alone, or with "bring up" (held sentences are named by id only, v6.8.8.9 s1): the reader called `open` with which page and an app's name as the target, no browser named, and LocAI refused
      it as "a page with no address". A browser `open` with no browser named, whose target is not a web address and is the
      name of an app LocAI Senses finds on this Mac (choices.appFound), is `open_app` of that name; the trace says so. A
      target that is no app stays refused as today. */
@@ -635,6 +748,31 @@ async function settle(said: string, calls: readonly CommandToolCall[], order: 'm
     if (r?.kind === 'timer') finalReadings[i] = { ...r, amount: t.amount, unit: t.unit };
     Object.assign(tuned, { timerUnit: { read: `${was.amount} ${was.unit}`, set: `${t.amount} ${t.unit}` } });
   }
+  /* v6.8.8.9 s6 (R4). Causes (Ty's answers of 12-14): c16 "Play my Sunday Slow playlist." came back in Spotify, a word he did not
+     say, and the whole command was refused; h-c28, a play pressed in Spotify, came back as opening Spotify and a play of "music" (the
+     tool's own word), refused whole; h-c44 an event and a shortcut he never named, refused whole. (1) An app he did not name
+     on a play or a control is left empty: LocAI's default (Music) applies. (2) Opening an app and then playing in that same
+     app is one command, the play (a play starts its app). (3) A second call that names nothing he said is dropped, and the
+     first stands; the trace says which. No list of his words: his words are the check (notHisWord), as A1. */
+  const ownWords = wordsOf(said), r4: string[] = [];
+  whole.cmds = whole.cmds.map((c, i) => {
+    if ((c.kind === 'play' || c.kind === 'media') && c.app !== 'music' && notHisWord(c.app, ownWords)) { r4.push(`app ${c.app} left out`); const r = finalReadings[i]; if (r && (r.kind === 'play' || r.kind === 'media')) finalReadings[i] = { ...r, app: 'music' } as CommandReading; return { ...c, app: 'music' } as MacCommand; }
+    return c;
+  });
+  if (whole.cmds.length === 2 && whole.cmds[0]!.kind === 'open_app') {
+    const open = whole.cmds[0] as Extract<MacCommand, { kind: 'open_app' }>, then = whole.cmds[1]!;
+    const sameApp = (then.kind === 'play' || then.kind === 'media') && nameFold(open.name) === nameFold(then.app);
+    if (sameApp && then.kind === 'play' && playNameCheck(then, choices)) { whole.cmds = [{ kind: 'media', app: then.app, action: 'play' }]; finalReadings.splice(0, 2, { kind: 'media', app: then.app, action: 'play' }); r4.push('open and a play naming only the tool\'s values: a play press'); }
+    else if (sameApp) { whole.cmds = [then]; finalReadings.splice(0, 1); r4.push('open of the app the play uses: one command'); }
+  }
+  if (whole.cmds.length === 2) {
+    const second = whole.cmds[1]!, own = groundCheck(second, said, {}, choices) ?? playNameCheck(second, choices);
+    // Only after an event or a reminder: their content is LocAI's own draft of his words, so an invented second call does not
+    // taint it (n19: a search before an invented shortcut is the reader's, and is refused whole as before).
+    const drafted = whole.cmds[0]!.kind === 'add_event' || whole.cmds[0]!.kind === 'add_reminder';
+    if (own && drafted) { whole.cmds = [whole.cmds[0]!]; finalReadings.splice(1); r4.push(`second call dropped: ${own}`); }
+  }
+  if (r4.length) Object.assign(tuned, { r4 });
   // G4, A2, A1, F1 and F2: LocAI checks what was named before it acts; what fails is not a command.
   const facts = await commandFacts(whole.cmds, choices, said);
   const failed = whole.cmds.map(c => commandCheck(c, facts) ?? groundCheck(c, said, facts, choices) ?? playNameCheck(c, choices) ?? browserPlayCheck(c, whole.cmds, said, choices)), bad = failed.findIndex(Boolean);
@@ -687,22 +825,27 @@ export async function readCommand(said: string, o: ReadOptions): Promise<Command
   const base = (): Omit<ReadTrace, 'named' | 'why'> => ({ asked, calls: null, ignored });
   const none = (firstMs: number, why: string, extra: Partial<CommandRead> = {}): CommandRead => ({ readings: [], commands: [], first: 'none', then: 'none', firstMs, ms: Math.round(now() - t0), tried: null, ...extra, trace: { ...base(), ...(extra.trace ?? {}), named: [], why } });
   /** One question, kept in the trace with what came back (D1). */
-  const ask = async (q: { instructions: string; schema: { name: string; fields: readonly unknown[] } }) => {
+  const ask = async (q: { instructions: string; schema: { name: string; fields: readonly unknown[] } }, prompt?: string) => {
     const t = now();
     try {
-      const a = await o.ask(q.instructions, q.schema, o.signal);
+      const a = await (prompt ? o.ask(q.instructions, q.schema, o.signal, prompt) : o.ask(q.instructions, q.schema, o.signal));
       asked.push({ question: q.schema.name, values: a.values ?? {}, ms: Number.isFinite(a.ms) ? a.ms! : Math.round(now() - t), prewarmed: a.prewarmed ?? null });
       return a;
     } catch (e) { asked.push({ question: q.schema.name, values: null, ms: Math.round(now() - t), failed: errCode(e) }); throw e; }
   };
   const run = async (): Promise<CommandRead> => {
     // The lean yes or no first, on its prewarmed session.
-    const a = await ask(actQuestionLean(names)), firstMs = Math.round(now() - t0), warm = { firstPrewarmed: a.prewarmed ?? null };
+    const a = await ask(actQuestionLean(names), LAST_DID_LIVE && o.lastDid ? lastDidPrompt(said, o.lastDid) : undefined), firstMs = Math.round(now() - t0), warm = { firstPrewarmed: a.prewarmed ?? null };
     if (a.values?.act !== true) return none(firstMs, a.values?.act === false ? 'act false' : fieldWhy(valuesOf(a.values), 'act'), warm);
     if (!o.askTools) throw new Error('This form needs Apple\'s tool route (askTools).');
     // On yes, the reader, free to call or not; then LocAI's checks (settle).
     const readWith = async (tools: CommandToolDecl[], extra: Partial<ReadTrace> = {}): Promise<CommandRead> => {
-      const r = await o.askTools!(TOOLS_INSTRUCTIONS, tools, o.signal), all = r.calls ?? [], offered = new Set(tools.map(t => t.name));
+      // E2: a read that reached its bound with no call gives no command, and says so; the turn goes on as when the read fails.
+      const r = await o.askTools!(TOOLS_INSTRUCTIONS, tools, o.signal).catch((e: unknown) => {
+        if ((e as { code?: unknown })?.code === READ_BOUND_CODE) return { calls: [] as CommandToolCall[], bound: true } as CommandToolsAnswer;
+        throw e;
+      }), all = r.calls ?? [], offered = new Set(tools.map(t => t.name));
+      if (r.bound) extra = { ...extra, bound: true };
       const calls = all.filter(c => {
         // s9A (C5's retry withholds the timer tool, so a call to a tool not offered is ignored); a shortcut call with none
         // offered keeps its own reason, checked first (commandTools leaves the shortcut tool out when there are none).
@@ -729,7 +872,8 @@ export async function readCommand(said: string, o: ReadOptions): Promise<Command
       /* s10 (A1): a read that names acting inside an app, with anything else or alone, does nothing on this Mac: the whole
          turn goes to the deep brain with its hands, in his order, with nothing said of what was read (it is not a fault). */
       if (kept.some(c => c.name === 'in_app')) {
-        const named = kept.map(c => ({ named: c.name, reading: toolOutcome(c.name, c.arguments ?? {}, choices).reading, why: null, command: null, commandWhy: c.name === 'in_app' ? 'acting inside an app is the deep brain\'s' : 'left with acting inside an app' }));
+        const named = await Promise.all(kept.map(async c => { const reading = toolOutcome(c.name, c.arguments ?? {}, choices).reading;
+          return { named: c.name, reading: (reading?.kind === 'in_app' ? { ...reading, app: await inAppNamed(reading.app, said, choices) } : reading) as CommandReading | null, why: null, command: null, commandWhy: c.name === 'in_app' ? 'acting inside an app is the deep brain\'s' : 'left with acting inside an app' }; }));
         return { readings: named.map(n => n.reading).filter((x): x is CommandReading => !!x), commands: [], first: kept[0]!.name, then: kept[1]?.name ?? 'none', firstMs, ms: Math.round(now() - t0), tried: null, ...warm, trace: { ...trace, named, why: 'in an app: the deep brain acts in his apps' } };
       }
       return { ...(await settle(said, kept.slice(0, 2), r.order ?? null, firstMs, t0, now, trace, choices)), ...warm };

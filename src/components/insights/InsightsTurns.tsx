@@ -2,6 +2,7 @@
 // One table replaces four readouts: the last 50 turns' figures, TAI's decisions, what the model saw, and the turn metrics.
 // Turn text is read from the local launcher only and stays on this Mac. Reads happen while this tab is visible (once, and on
 // Refresh); nothing polls. Ty's rating and "Add to test set" are his clicks.
+import { seatedName } from '../../utils/tai/localModels';   // v6.8.8.9 s5 (0.4)
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Button, ButtonRow, DetailPill, PageColumns, Readout, ReadoutGrid, Segmented, Select, Surface, SurfaceHead, TextArea, Toggle, Verdict as VerdictBlock } from '../ui';
 import { flushTelemetry, queueTurnRecord, telemetrySummary, telemetryTurns, type IntelligenceSummary } from '../../utils/tai/telemetry/client';
@@ -18,10 +19,11 @@ import { downloadTaiTranscript } from '../../utils/tai/transcriptExport';
 import { ExportButton } from '../ExportButton';
 import { NO_FILTERS, budgetView, filterTurns, firstWords, firstWordsSeconds, givenView, modeLabel, routeLabel, seconds, slowStage, stageSegments, usedWeb, webSources, whoAggregateLabel, whoLabel, type ModelFilter, type RouteFilter } from './turnsView';
 import type { InsightsTabProps } from './types';
+import { ALL_BRAINS, pickHas } from './BrainRows';
+import { brainOfRecord } from '../../utils/tai/brains/brainList';
 
-const MODEL_OPTIONS: ReadonlyArray<{ value: ModelFilter; label: string }> = [
-  { value: 'all', label: 'Any model' }, { value: 'apple', label: 'Apple' }, { value: 'qwen', label: whoAggregateLabel('qwen') }, { value: 'apple-then-qwen', label: whoAggregateLabel('apple-then-qwen') }, { value: 'cloud', label: 'TAI Cloud' }, { value: 'private-cloud', label: 'Private cloud' },
-];
+/* v6.8.8.9 s9 (Gate B1): the Model choice became the Check-up's brain chips (one list of brains, picked the same way on every
+   tab): a picked brain shows its turns alone, by who answered (brains/brainList.ts brainOfRecord). */
 const ROUTE_OPTIONS: ReadonlyArray<{ value: RouteFilter; label: string }> = [
   { value: 'all', label: 'Any route' }, { value: 'rules', label: 'Rules' }, { value: 'apple-model', label: "Apple's decision" }, { value: 'keyword-fallback', label: 'Keyword fallback' }, { value: 'web', label: 'Looked up on the web' },
 ];
@@ -30,11 +32,11 @@ const pct = (x: number | null | undefined) => (x == null ? 'Not measured yet' : 
 const when = (at: number) => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const MAX_TURNS = 300;
 
-export function InsightsTurns({ summary, visible, model }: InsightsTabProps) {
+export function InsightsTurns({ summary, visible, brain = ALL_BRAINS }: InsightsTabProps) {
   const [turns, setTurns] = useState<TaiTurnRecord[] | null>(null);
   const [intel, setIntel] = useState<IntelligenceSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [filters, setFilters] = useState({ ...NO_FILTERS, model: (model === 'both' ? 'all' : model) as ModelFilter });
+  const [filters, setFilters] = useState({ ...NO_FILTERS, model: 'all' as ModelFilter });
   const [selected, setSelected] = useState<string | null>(null);
   const [ratings, setRatings] = useState<Record<string, number | null>>({});
   const [ratingNote, setRatingNote] = useState('');
@@ -54,7 +56,6 @@ export function InsightsTurns({ summary, visible, model }: InsightsTabProps) {
     listModelSaw({ limit: 500 }).then(r => { if (mine === token.current) setSaw(r); }).catch(() => undefined);
   }, []);
   useEffect(() => { if (visible) load(); return () => { token.current++; }; }, [visible, load]);
-  useEffect(() => { setFilters(f => ({ ...f, model: (model === 'both' ? 'all' : model) as ModelFilter })); }, [model]);
 
   const verdicts = useMemo(() => {
     const m = new Map<string, Verdict>();
@@ -62,7 +63,7 @@ export function InsightsTurns({ summary, visible, model }: InsightsTabProps) {
     return m;
   }, [turns]);
   const ratingOf = useCallback((r: TaiTurnRecord) => (r.turnId in ratings ? ratings[r.turnId] : r.outcome?.ownerRating ?? null), [ratings]);
-  const inRange = useMemo(() => (turns ?? []).filter(r => !summary?.since || r.at >= summary.since), [turns, summary?.since]);
+  const inRange = useMemo(() => (turns ?? []).filter(r => (!summary?.since || r.at >= summary.since) && pickHas(brain, brainOfRecord(r))), [turns, summary?.since, brain]);
   const shown = useMemo(() => filterTurns(inRange, filters, r => { const w = verdicts.get(r.turnId)?.word; return w === 'OK' || w === 'Struggling'; }, ratingOf), [inRange, filters, verdicts, ratingOf]);
   const turn = useMemo(() => (selected ? (turns ?? []).find(r => r.turnId === selected) ?? null : null), [turns, selected]);
   const set = <K extends keyof typeof filters>(k: K, v: (typeof filters)[K]) => setFilters(f => ({ ...f, [k]: v }));
@@ -104,9 +105,9 @@ export function InsightsTurns({ summary, visible, model }: InsightsTabProps) {
           <Readout label="Asked again within 30 seconds" data-turns-reask
             value={Object.entries(intel.reaskRateByAnswerer).filter(([k]) => k !== 'none').map(([k, v]) => `${whoAggregateLabel(k)} ${pct(v.rate)}`).join(' · ') || 'Not measured yet'}
             hint="Lower is better: asking again can mean the first answer missed." />
-          <Readout label="Qwen time saved" data-turns-saved
+          <Readout label={`${seatedName()} time saved`} data-turns-saved
             value={saved?.perTurnMs != null ? `About ${seconds(saved.perTurnMs)} per Apple answer` : 'Not measured yet'}
-            hint={saved?.perTurnMs != null ? `An estimate, not a measurement: ${seconds(saved.totalMs ?? null)} in all, from ${saved.appleN} Apple answers compared with ${saved.controlN} Qwen-only turns.` : saved?.reason ?? 'Not enough measured turns yet.'} />
+            hint={saved?.perTurnMs != null ? `An estimate, not a measurement: ${seconds(saved.totalMs ?? null)} in all, from ${saved.appleN} Apple answers compared with ${saved.controlN} ${seatedName()}-only turns.` : saved?.reason ?? 'Not enough measured turns yet.'} />
         </ReadoutGrid>
         {modes.length ? modes.map(([m, v]) => <VerdictLine key={m} label={`Median time to first words · ${modeLabel(m)}`} v={verdictFor('first-words', (v.medianMs as number) / 1000, undefined, {})} extra={` · ${v.n} turn${v.n === 1 ? '' : 's'}`} />)
           : <Gap>No time to first words was recorded in these turns yet.</Gap>}
@@ -118,7 +119,6 @@ export function InsightsTurns({ summary, visible, model }: InsightsTabProps) {
     <Surface data-turns-table>
       <SurfaceHead title="Turns" help={`${shown.length} of ${inRange.length} in this period. Choose one to see how it went.`} />
       <div className="ins-toolbar" data-turns-filters>
-        <Select label="Model" value={filters.model} options={MODEL_OPTIONS} onChange={v => set('model', v)} />
         <Select label="Route" value={filters.route} options={ROUTE_OPTIONS} onChange={v => set('route', v)} />
         <Toggle label="Slow to start only" checked={filters.slow} onChange={v => set('slow', v)} showLabel data-filter="slow" />
         <Toggle label="Asked again only" checked={filters.reasked} onChange={v => set('reasked', v)} showLabel data-filter="reasked" />

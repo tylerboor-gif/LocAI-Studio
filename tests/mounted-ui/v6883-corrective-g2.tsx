@@ -63,7 +63,8 @@ const base = (o: Partial<ActivityEntryInput> & { createdAt?: number }): Activity
 const wipeActivity = async () => { const all = await activityList({ limit: 500 }); if (all.length) await activityDelete(all.map(e => e.id)); resetPendingActivityForTests(); };
 const showLedger = async () => { await act(async () => root.render(<TaiActivityLedger />)); await settle(120); };
 /** Open every folded day, in place (a day near midnight may not be today). */
-const openDays = async () => { for (const b of qa('.tai-activity-main > [data-tai-activity-day][data-open="false"] .tai-activity-dayline')) await click(b); };
+// s9 Gate C (C4, rule 19): the days sit in .tai-activity-rows, beside the picked row's card
+const openDays = async () => { for (const b of qa('.tai-activity-rows > [data-tai-activity-day][data-open="false"] .tai-activity-dayline')) await click(b); };
 const badge = (id: string) => q(`[data-tai-activity-entry="${id}"] [data-tai-activity-outcome]`);
 
 try {
@@ -162,7 +163,7 @@ try {
     await act(async () => root.render(<TaiTranscriptHistory session={newTaiSession({ sessionId: 'now', mode: 'text', at })} flush={async () => {}} />)); await settle(150);
     assert.equal(CONVERSATIONS_SHOWN, 5); assert.equal(qa('[data-tai-history-row]').length, 5, 'the page shows five');
     assert.deepEqual(qa('.tai-history-actions', q('[data-tai-history-row]')!).map(a => qa('button', a).map(b => b.textContent)), [['Open', 'Export', 'Delete']], 'one row of three labelled pills');
-    assert.equal(q('[data-tai-history-row] .ui-dot')!.dataset.hue, 'apple', 'the dot is the colour of the brain that answered');
+    assert.equal(q('[data-tai-history-row] .ui-dot')!.dataset.hue, 'tint-apple', 'the dot is the colour of the brain that answered (v6.8.8.9 s9 B2, rule 19: its own tint from the one list)');
     await click(q('[data-tai-history-show-all]'));
     const pop = q('[data-tai-history-popover]')!; assert.ok(pop, 'Show all opens a popover');
     assert.equal(qa('[data-tai-history-row]', pop).length, 9, 'every conversation, in the same rows');
@@ -245,7 +246,9 @@ await provesAsync({ claim: undefined as never, id: 'v6883.g2.abilities_cards_tog
     assert.deepEqual(abilityRuns(fakeCap('read', 'auto'), false), { kind: 'fixed', text: 'Only when you ask (Let TIA decide is off)' });
     const del = cardOf('sense.calendar.delete-created')!;
     if (del.querySelector('[role="switch"][aria-checked="true"]')) assert.match(del.textContent!, /Asks every time/, 'a delete card says it asks every time'); else assert.equal(runsGroup('sense.calendar.delete-created'), null, 'a delete never gets the choice');
-    assert.equal(runsGroup('sense.calendar.create'), null, 'nor does a create');
+    // rewritten for v6.8.8.9 s9 (S8, Ty 12-18): an event has the choice, Asks first by default; a create of another kind (Save to Apple Notes) does not
+    assert.ok(runsGroup('sense.calendar.create') !== null, 'an event has the choice'); assert.equal(qa('[role="radio"]', runsGroup('sense.calendar.create')!).find(b => b.getAttribute('aria-checked') === 'true')!.dataset.segment, 'ask', 'Asks first by default');
+    const notes = cardOf('minutes.notes-send'); if (notes) assert.ok(runsGroup('minutes.notes-send') === null, 'Save to Apple Notes gets no choice');
   } finally { await act(async () => root.render(<></>)); setDispatchInputsForTests(null); resetShortcutPrefsForTests(); resetDispatcherForTests(); }
 });
 

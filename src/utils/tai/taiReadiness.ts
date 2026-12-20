@@ -18,6 +18,8 @@
 // check, which loads nothing, when it is false), (b) Apple's on-device model prewarmed, and (c) a stagger between the heavy
 // parts so startup and the UI stay responsive. The guarantees above are unchanged and stated in the report.
 import { loadDeepBrain } from './brains/deepSeat';
+import { seatedLocalModel } from './localModels';
+import { heldByOther, seatHeldLine, seatHeldOf, seatHoldHeaders } from './brains/seatHold';   // v6.8.8.9 s10 (Z3)
 import { loadCloudPrefs, cloudBlockedReason } from './cloudPrefs';
 import { hybridSeat, type TaiSessionMode } from './sessionProtocol';
 import { isQwenVoice, isPocketVoice } from './ttsPrefs';
@@ -40,8 +42,12 @@ export interface ReadinessDeps {
   nativeEnsure: (app: NativeApp) => Promise<NativeAppStatus>;
   nativeConsent: () => Promise<{ capabilities: NativeConsentCapability[] }>;
   /** Qwen: current state, and launch (loading continues on the launcher after this returns). */
-  qwenStatus: () => Promise<{ state?: string; configured?: { pythonExists?: boolean; modelExists?: boolean }; lastError?: { message?: string } | null }>;
-  qwenLaunch: () => Promise<void>;
+  qwenStatus: () => Promise<{ state?: string; configured?: { pythonExists?: boolean; modelExists?: boolean; profile?: string }; lastError?: { message?: string } | null; failedStarts?: Record<string, { message?: string; step?: string }>; /** s10 (Z3): who holds the seat for a check */ seatHold?: { by?: string } | null }>;
+  /** v6.8.8.9 s5 (0.1d): launch names the seated profile (an empty body started whichever profile the launcher last held). */
+  /** v6.8.8.9 s10 (Z3): 'held' when the launcher refused it because a check holds the seat (seat-held). */
+  qwenLaunch: (profile: string) => Promise<void | 'held'>;
+  /** 0.1d: the local model that holds (or is for) the seat: its key and label. */
+  seatedLocal?: () => { key: string; label: string };
   /** v6.8.8.2 Gate B (B4): does Apple's private cloud hold the hybrid's deep seat now? Then Qwen is on demand. */
   deepIsPcc?: () => boolean;
   appleAvailability: () => Promise<{ available: boolean; reason?: string }>;
@@ -62,9 +68,10 @@ export interface ReadinessDeps {
 const HEADERS = { 'X-LocAI-Client': 'locai-app' };
 const productionDeps = (): ReadinessDeps => ({
   nativeStatus, nativeEnsure, nativeConsent,
-  qwenStatus: async () => { const r = await fetch('/launcher/tai/local/status', { headers: HEADERS }); if (!r.ok) throw new Error(`Qwen status HTTP ${r.status}`); return r.json(); },
+  qwenStatus: async () => { const r = await fetch('/launcher/tai/local/status', { headers: HEADERS }); if (!r.ok) throw new Error(`Local model status HTTP ${r.status}`); return r.json(); },
   deepIsPcc: () => { try { const p = loadCloudPrefs(); return loadDeepBrain() === 'pcc' && p.appleCloud && !cloudBlockedReason(p); } catch { return false; } },
-  qwenLaunch: async () => { const r = await fetch('/launcher/tai/local/launch', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: '{}' }); if (!r.ok) { const b = await r.json().catch(() => ({})); throw new Error(String(b.error ?? `Qwen launch HTTP ${r.status}`)); } },
+  qwenLaunch: async (profile) => { const r = await fetch('/launcher/tai/local/launch', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json', ...seatHoldHeaders() }, body: JSON.stringify(profile ? { profile } : {}) }); if (!r.ok) { const b = await r.json().catch(() => ({})); if (seatHeldOf(r.status, b)) return 'held'; throw new Error(String(b.error ?? `Local model launch HTTP ${r.status}`)); } },
+  seatedLocal: () => { const p = seatedLocalModel(); return { key: p.key, label: p.label }; },
   appleAvailability: async () => {
     const { createAppleBrain } = await import('./brains/appleBrain');   // availability only: no Apple session is opened
     return createAppleBrain().availability!();
@@ -125,27 +132,38 @@ export async function checkTaiReadiness(opts: { mode: TaiSessionMode; voiceId: s
   // v6.8.8.2 Gate B (B4): with Apple's private cloud in the hybrid's deep seat, Qwen is loaded on demand (an image turn, a
   // fallback, Ty's choice), never held ready here, and stopped after ten minutes unused (brains/deepSeat.ts).
   const qwenOnDemand = mode === 'qwen-apple' && (d.deepIsPcc?.() ?? false);
+  const seat = d.seatedLocal?.() ?? { key: '', label: 'Qwen' };
+  const localRow = `${seat.label} (local model)`;   // 0.1d: the row is the seated model's
   const pocketVoice = VOICE_MODES.has(mode) && isPocketVoice(opts.voiceId);
   const slotVoiceApp = claim(VOICE_MODES.has(mode)), slotVoice = claim(pocketVoice || (VOICE_MODES.has(mode) && isQwenVoice(opts.voiceId))), slotApple = claim(APPLE_MODES.has(mode)), slotQwen = claim(QWEN_MODES.has(mode) && !qwenOnDemand);
   const [voiceApp, qwen, apple, ttsVoice, calendar] = await Promise.all([
     VOICE_MODES.has(mode) ? staggered(slotVoiceApp, () => native('voice', 'LocAI Voice')) : Promise.resolve(notNeeded('voice-app', 'LocAI Voice', 'Text only: TIA does not speak in this option.')),
-    qwenOnDemand ? Promise.resolve(notNeeded('qwen', 'Qwen (local model)', "Loaded only when needed: Apple's private cloud answers deep turns.")) :
+    qwenOnDemand ? Promise.resolve(notNeeded('qwen', localRow, "Loaded only when needed: Apple's private cloud answers deep turns.")) :
     QWEN_MODES.has(mode) ? staggered(slotQwen, () => timed(async (): Promise<Omit<ReadinessItem, 'ms'>> => {
       const s0 = await within(d.qwenStatus(), dl.consentMs);
-      if (!s0.ok) return { id: 'qwen', label: 'Qwen (local model)', state: 'unavailable', reason: s0.timeout ? 'The launcher did not answer.' : s0.error, action: 'Start LocAI with npm run dev.' };
-      if (s0.value.configured && (!s0.value.configured.pythonExists || !s0.value.configured.modelExists)) return { id: 'qwen', label: 'Qwen (local model)', state: 'unavailable', reason: 'Qwen is not installed at the configured paths. Nothing was downloaded.' };
-      if (s0.value.state === 'ready') return { id: 'qwen', label: 'Qwen (local model)', state: 'ready', reason: 'Already loaded.' };
-      if (s0.value.state !== 'starting' && s0.value.state !== 'loading') {
-        const l = await within(d.qwenLaunch(), dl.consentMs);
-        if (!l.ok) return { id: 'qwen', label: 'Qwen (local model)', state: 'unavailable', reason: l.timeout ? 'The launch did not answer.' : l.error };
+      if (!s0.ok) return { id: 'qwen', label: localRow, state: 'unavailable', reason: s0.timeout ? 'The launcher did not answer.' : s0.error, action: 'Start LocAI with npm run dev.' };
+      const mine = (v: { configured?: { profile?: string } }) => !seat.key || !v.configured?.profile || v.configured.profile === seat.key;   // 0.1d: another profile's worker is not hers
+      const failed = (v: { failedStarts?: Record<string, { message?: string }> }) => v.failedStarts?.[seat.key]?.message;
+      /* v6.8.8.9 s10 (Z3): a check (the probe kit, the check-up) holds the seat: it is not hers to load now. Said quietly, as a
+         part not needed, so no error card and no keep-ready retry; the next light recheck after the check sees her again. */
+      const quietHeld = (by?: string): Omit<ReadinessItem, 'ms'> => ({ id: 'qwen', label: localRow, state: 'not-needed', reason: seatHeldLine(by ? { by } as never : null) });
+      const held0 = heldByOther(s0.value as { seatHold?: unknown });
+      if (held0) return quietHeld(held0.by);
+      if (mine(s0.value) && s0.value.configured && (!s0.value.configured.pythonExists || !s0.value.configured.modelExists)) return { id: 'qwen', label: localRow, state: 'unavailable', reason: `${seat.label} is not installed at the configured paths. Nothing was downloaded.` };
+      if (s0.value.state === 'ready' && mine(s0.value)) return { id: 'qwen', label: localRow, state: 'ready', reason: 'Already loaded.' };
+      if (!mine(s0.value) || (s0.value.state !== 'starting' && s0.value.state !== 'loading')) {
+        const l = await within(d.qwenLaunch(seat.key), dl.consentMs);
+        if (!l.ok) return { id: 'qwen', label: localRow, state: 'unavailable', reason: l.timeout ? 'The launch did not answer.' : l.error };
+        if (l.value === 'held') return quietHeld();   // Z3: held between the status read and the launch
       }
       for (const end = d.now() + dl.qwenMs; d.now() < end; await d.sleep(250)) {
         const s = await within(d.qwenStatus(), dl.consentMs);
-        if (s.ok && s.value.state === 'ready') return { id: 'qwen', label: 'Qwen (local model)', state: 'ready', reason: 'Loaded now.', started: true };
-        if (s.ok && s.value.state === 'failed') return { id: 'qwen', label: 'Qwen (local model)', state: 'unavailable', reason: s.value.lastError?.message ?? 'Qwen failed its readiness check.' };
+        if (s.ok && heldByOther(s.value as { seatHold?: unknown })) return quietHeld(heldByOther(s.value as { seatHold?: unknown })!.by);
+        if (s.ok && s.value.state === 'ready' && mine(s.value)) return { id: 'qwen', label: localRow, state: 'ready', reason: 'Loaded now.', started: true };
+        if (s.ok && mine(s.value) && s.value.state === 'failed') return { id: 'qwen', label: localRow, state: 'unavailable', reason: failed(s.value) ?? s.value.lastError?.message ?? `${seat.label} failed its readiness check.` };
       }
-      return { id: 'qwen', label: 'Qwen (local model)', state: 'warming', reason: `Still loading after ${Math.round(dl.qwenMs / 1000)} s; it keeps loading in the background.`, started: true };
-    })) : Promise.resolve(notNeeded('qwen', 'Qwen (local model)', mode === 'macgpt' ? 'Loaded only if MacGPT fails.' : 'This option does not use it.')),
+      return { id: 'qwen', label: localRow, state: 'warming', reason: `Still loading after ${Math.round(dl.qwenMs / 1000)} s; it keeps loading in the background.`, started: true };
+    })) : Promise.resolve(notNeeded('qwen', localRow, mode === 'macgpt' ? 'Loaded only if MacGPT fails.' : 'This option does not use it.')),
     APPLE_MODES.has(mode) ? staggered(slotApple, () => timed(async (): Promise<Omit<ReadinessItem, 'ms'>> => {
       if (senses.state !== 'ready') return { id: 'apple', label: 'Apple Intelligence', state: 'unavailable', reason: 'It answers through LocAI Senses, which is not running.', action: 'Fix LocAI Senses first.' };
       const a = await within(d.appleAvailability(), dl.appleMs);
@@ -155,7 +173,7 @@ export async function checkTaiReadiness(opts: { mode: TaiSessionMode; voiceId: s
         return { id: 'apple', label: 'Apple Intelligence', state: 'ready', reason: w.ok ? 'Prepared.' : 'Available; its prewarm did not complete.' };
       }
       return a.value.available ? { id: 'apple', label: 'Apple Intelligence', state: 'ready' }
-        : { id: 'apple', label: 'Apple Intelligence', state: mode === 'qwen-apple' ? 'degraded' : 'unavailable', reason: a.value.reason, ...(mode === 'qwen-apple' ? { action: hybridSeat() === 'qwen' ? 'Qwen answers every turn until Apple Intelligence is available.' : 'The deep brain answers every turn until Apple Intelligence is available.' } : {}) };
+        : { id: 'apple', label: 'Apple Intelligence', state: mode === 'qwen-apple' ? 'degraded' : 'unavailable', reason: a.value.reason, ...(mode === 'qwen-apple' ? { action: hybridSeat() === 'qwen' ? `${seat.label} answers every turn until Apple Intelligence is available.` : 'The deep brain answers every turn until Apple Intelligence is available.' } : {}) };
     })) : Promise.resolve(notNeeded('apple', 'Apple Intelligence', 'This option does not use it.')),
     pocketVoice ? staggered(slotVoice, () => timed(async (): Promise<Omit<ReadinessItem, 'ms'>> => {
       // v6.8.6.5 close: Kyutai Pocket TTS reports its real state (it was shown as "an Apple voice is selected" before).

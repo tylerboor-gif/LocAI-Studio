@@ -24,7 +24,8 @@ const pass = (o: Partial<SleepPass> = {}): SleepPass => ({ passId: 'p1', started
 proves({ ...C, id: 'v6883.e4.passLine_and_proofLine_and_durations_in_words', sourceRef: 'SleepHistory.tsx passLine, proofLine, durationWords' }, () => {
   assert.equal(durationWords(null), 'not finished'); assert.equal(durationWords(300), 'under a second'); assert.equal(durationWords(45_000), '45 s'); assert.equal(durationWords(300_000), '5 min');
   const line = passLine(pass());
-  assert.match(line, /^2:10 AM · 45 s · 3 candidates · 1 change · 4 private-cloud calls$/);
+  // v6.8.8.9 s9 (0.6), rule 19: every row now says who started the pass; a pass from before it was recorded says so (the new rows' words are proved in v6889-s9-gate-0-sleep-ui.tsx).
+  assert.match(line, /^2:10 AM · started before this was recorded · 45 s · 3 candidates · 1 change · 4 private-cloud calls$/);
   assert.match(passLine(pass({ quiet: true, changes: [], privateCloud: { available: true, why: null, calls: 0 } })), /quiet \(nothing new since the last pass\) · no change$/);
   assert.match(passLine(pass({ found: { candidates: 1, drafts: 0, unjudgeable: 0, signals: {} }, privateCloud: { available: true, why: null, calls: 1 }, changes: [change(), change({ id: 'c2', undoneAt: 5 })] })), /1 candidate · 1 change, 1 undone · 1 private-cloud call$/);
   assert.match(passLine(pass({ practice: [{ scenario: 'a', passed: true, steps: 5, retries: 0, why: null }, { scenario: 'b', passed: false, steps: 9, retries: 2, why: 'x' }] })), /practice 1 of 2$/, 'practice is empty until Gate F builds it, and says so when it is not');
@@ -52,7 +53,8 @@ await provesAsync({ ...C, id: 'v6883.e4.the_history_is_grouped_by_day_newest_fir
   });
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
   try {
-    await act(async () => root.render(<SleepHistory />)); await settle(80);
+    // s9 Gate C (C4, rule 19): the made-up Friday is today (its passes listed); Thursday is folded into one line that opens in place
+    await act(async () => root.render(<SleepHistory now={() => NOON} />)); await settle(80);
     assert.deepEqual(calls, ['GET /launcher/tai/sleep/history?days=7'], 'one read, seven days');
     const days = [...host.querySelectorAll('[data-sleep-day]')];
     assert.equal(days.length, 2, 'grouped by day'); assert.match(days[0]!.getAttribute('data-sleep-day')!, /Friday, Nov 27/); assert.match(days[1]!.getAttribute('data-sleep-day')!, /Thursday, Nov 26/);
@@ -75,6 +77,9 @@ await provesAsync({ ...C, id: 'v6883.e4.the_history_is_grouped_by_day_newest_fir
     // a quiet pass changed nothing; an older pass shows the habit, proven, and a private cloud that was not used
     await act(async () => { row('p-new-quiet').querySelector<HTMLButtonElement>('.ui-disclosure-button')!.click(); await new Promise(r => setTimeout(r, 20)); });
     assert.match(row('p-new-quiet').textContent!, /Nothing new, so nothing was mined\./); assert.match(row('p-new-quiet').textContent!, /It changed nothing\./);
+    assert.equal(row('p-older'), null, 'an earlier day is folded: its passes are not drawn until it is opened');
+    assert.match(days[1]!.querySelector('[data-sleep-day-line]')!.textContent!, /^Thursday, Nov 26 · 1 pass · 1 change kept/, 'its one line');
+    await act(async () => { days[1]!.querySelector<HTMLButtonElement>('[data-sleep-day-line] .ui-disclosure-button')!.click(); await new Promise(r => setTimeout(r, 20)); });
     await act(async () => { row('p-older').querySelector<HTMLButtonElement>('.ui-disclosure-button')!.click(); await new Promise(r => setTimeout(r, 20)); });
     const h = row('p-older').querySelector('[data-sleep-change="chg-habit"]')!;
     assert.match(h.textContent!, /Working habit · writing · proven/); assert.match(h.textContent!, /Keep answers to two sentences/); assert.match(h.textContent!, /Dream test: the answer with the habit won 3 of 3/); assert.match(h.textContent!, /Watch: 25 of 25 turns seen, proven\./);

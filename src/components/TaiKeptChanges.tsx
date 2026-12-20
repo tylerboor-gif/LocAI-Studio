@@ -1,4 +1,6 @@
-// ── TaiKeptChanges.tsx (v6.8.8.8 session 2, S2) — TIA › Today, "What she changed" ──
+// ── TaiKeptChanges.tsx (v6.8.8.8 session 2, S2) — "What she changed" (Check-up › Health › Sleep since v6.8.8.9 s9 C4) ──
+// v6.8.8.9 s9 (C4) [Ty, 12-11]: it moved off Today (Today shows today) to the sleep pane, beside the passes that made the
+// changes (SleepHealth.tsx). Its rows, Undo and "Undo all learned from test runs" are unchanged.
 // Every change the sleep pass kept that still stands, each with its Why and its own Undo, and what test runs already
 // taught her (a habit, a lesson, a memory or a line of her note whose evidence is all from the replay or another scripted
 // run: scripts/tai-store/testRun.mjs), listed first and marked "Learned from a test run". One control beside the
@@ -49,8 +51,8 @@ export function TaiKeptChanges({ load = sleepKept, unseen = unseenChanges }: { l
   if (kept === undefined) return null;
   const line = kept ? testRunLine(kept) : null;
   const marked = kept ? kept.changes.filter(c => c.testRun) : [], rest = kept ? kept.changes.filter(c => !c.testRun) : [];
-  return <Surface aria-labelledby="tai-today-kept-h" data-tai-today-kept>
-    <SurfaceHead id="tai-today-kept-h" title="What she changed" help={help}
+  return <Surface aria-labelledby="tai-kept-h" data-tai-today-kept>
+    <SurfaceHead id="tai-kept-h" title="What she changed" help={help}
       actions={line ? <Button size="sm" variant="danger" disabled={busy !== null} onClick={() => void undoAll()} data-tai-undo-test-runs>{UNDO_ALL_WORDS}</Button> : undefined} />
     {kept === null && <p className="ui-list-meta" data-tai-today-kept-unread>Her sleep pass is not reachable, so what she changed can’t be read right now.</p>}
     {line && <p className="ui-list-meta" data-tai-test-run-line>{line}</p>}

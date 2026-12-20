@@ -5,7 +5,7 @@
 // and the private-cloud calls it used.
 import { Component, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Button, Disclosure } from './ui';
-import { sleepHistory, sleepUndo, type SleepPass } from '../utils/tai/sleep/client';
+import { sleepHistory, sleepUndo, starterWords, teachingLine, type SleepPass } from '../utils/tai/sleep/client';
 import { proofLine as proofFor } from '../utils/tai/sleep/proof';
 
 const dayOf = (ms: number) => new Date(ms).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
@@ -16,7 +16,9 @@ const BRAIN: Record<string, string> = { rules: 'LocAI’s rules', afm: 'Apple on
 /** The one-line summary of a pass (the row's title). Pure. */
 export function passLine(p: SleepPass): string {
   const all = (Array.isArray(p.changes) ? p.changes : []).filter(c => c && typeof c === 'object');   // 2B: an unreadable change is not counted
-  const kept = all.filter(c => !c.undoneAt).length, parts = [timeOf(p.startedAt), durationWords(p.durationMs)];
+  // v6.8.8.9 s9 (0.6): a pass he resumed is shown at the time he started it, and every row says who started it.
+  const mine = [...(p.resumed ?? [])].reverse().find(x => x.by === 'you' || x.by === 'you-heavy');
+  const kept = all.filter(c => !c.undoneAt).length, parts = [mine ? `${timeOf(mine.at)} (resumed from ${timeOf(p.startedAt)})` : timeOf(p.startedAt), mine ? starterWords(mine.by) : starterWords(p.by), durationWords(p.durationMs)];
   parts.push(p.quiet ? 'quiet (nothing new since the last pass)' : `${p.found.candidates} candidate${p.found.candidates === 1 ? '' : 's'}`);
   parts.push(all.length ? `${kept} change${kept === 1 ? '' : 's'}${kept !== all.length ? `, ${all.length - kept} undone` : ''}` : 'no change');
   if (p.privateCloud.calls) parts.push(`${p.privateCloud.calls} private-cloud call${p.privateCloud.calls === 1 ? '' : 's'}`);
@@ -44,10 +46,25 @@ class RowGuard extends Component<{ children: ReactNode; what: string }, { failed
   render() { return this.state.failed ? <p className="ins-fine" data-sleep-unreadable>{`This ${this.props.what} could not be shown: its record is not in a shape this page knows.`}</p> : this.props.children; }
 }
 
-export function SleepHistory() {
+/** v6.8.8.9 s9 (C4) [Ty, 12-14: "the sleep pane stops growing a row per run"]: a pass he started (on the pane's buttons,
+ *  or resumed by him). Pure. */
+export const startedByHim = (p: SleepPass): boolean => p.by === 'you' || p.by === 'you-heavy' || (p.resumed ?? []).some(x => x.by === 'you' || x.by === 'you-heavy');
+/** s9 (C4): an earlier day's one line: how many passes, what they kept and what they cost. Pure. */
+export function dayFoldLine(list: readonly SleepPass[]): string {
+  const n = list.length, quiet = list.filter(p => p.quiet).length;
+  const kept = list.reduce((a, p) => a + (Array.isArray(p.changes) ? p.changes.filter(c => c && typeof c === 'object' && !c.undoneAt).length : 0), 0);
+  const calls = list.reduce((a, p) => a + (Number(p.privateCloud?.calls) || 0), 0);
+  return [`${n} pass${n === 1 ? '' : 'es'}${quiet ? ` (${quiet} quiet)` : ''}`, kept ? `${kept} change${kept === 1 ? '' : 's'} kept` : 'no change', calls ? `${calls} private-cloud call${calls === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ');
+}
+
+/** 0.6: `refresh` changes when a run the pane started ends (SleepHealth.tsx), so the pass he started is listed at once; it
+ *  also re-reads every 60 s while shown, as the status line does.
+ *  s9 (C4): today's passes are listed one row each; each earlier day folds into one line that opens in place, and a pass he
+ *  started stays listed under its day's line (0.6). `now` is for tests. */
+export function SleepHistory({ refresh = 0, now = Date.now }: { refresh?: number; now?: () => number } = {}) {
   const [passes, setPasses] = useState<SleepPass[] | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState<string | null>(null);
   const read = useCallback(async () => { try { setPasses((await sleepHistory(7)).passes); setErr(''); } catch (e) { setErr((e as Error).message); } }, []);
-  useEffect(() => { const t = setTimeout(() => void read(), 0); return () => clearTimeout(t); }, [read]);
+  useEffect(() => { const t = setTimeout(() => void read(), 0); const i = setInterval(() => void read(), 60_000); return () => { clearTimeout(t); clearInterval(i); }; }, [read, refresh]);
   const undo = async (id: string) => { setBusy(id); try { await sleepUndo(id); await read(); } catch (e) { setErr((e as Error).message); } finally { setBusy(null); } };
   if (err) return <p className="ins-fine" role="alert" data-sleep-history-error>{err}</p>;
   if (!passes) return <p className="ins-fine" role="status">Reading the sleep history…</p>;
@@ -55,12 +72,22 @@ export function SleepHistory() {
   // v6.8.8.6 2B (H2 item 1): each pass and each change renders in its own component, inside its guard, so a record this
   // page cannot draw shows one line instead of taking Check-up down (a guard catches only what renders beneath it).
   const days = new Map<string, SleepPass[]>();
-  for (const p of passes.filter(x => x && typeof x === 'object')) { const d = Number.isFinite(p.startedAt) ? dayOf(p.startedAt) : 'Unknown day'; days.set(d, [...(days.get(d) ?? []), p]); }
+  for (const p of passes.filter(x => x && typeof x === 'object')) { const at = Number.isFinite(p.lastAt) ? p.lastAt! : p.startedAt; const d = Number.isFinite(at) ? dayOf(at) : 'Unknown day'; days.set(d, [...(days.get(d) ?? []), p]); }
+  const today = dayOf(now());
+  const row = (p: SleepPass, i: number) => <RowGuard key={typeof p.passId === 'string' ? p.passId : `pass-${i}`} what="pass"><PassRow p={p} busy={busy} undo={id => void undo(id)} /></RowGuard>;
   return <div className="sleep-history" data-sleep-history={passes.length}>
-    {[...days.entries()].map(([day, list]) => <section key={day} className="sleep-history-day" data-sleep-day={day}>
-      <h4 className="ins-sub">{day}</h4>
-      {list.map((p, i) => <RowGuard key={typeof p.passId === 'string' ? p.passId : `pass-${i}`} what="pass"><PassRow p={p} busy={busy} undo={id => void undo(id)} /></RowGuard>)}
-    </section>)}
+    {[...days.entries()].map(([day, list]) => {
+      if (day === today) return <section key={day} className="sleep-history-day" data-sleep-day={day} data-sleep-today>
+        <h4 className="ins-sub">Today</h4>
+        {list.map(row)}
+      </section>;
+      const his = list.filter(p => { try { return startedByHim(p); } catch { return false; } }), rest = list.filter(p => !his.includes(p));
+      return <section key={day} className="sleep-history-day" data-sleep-day={day} data-sleep-folded>
+        {rest.length > 0 ? <Disclosure lazy title={`${day} · ${dayFoldLine(list)}`} className="sleep-day-fold" data-sleep-day-line={day}>{rest.map(row)}</Disclosure>
+          : <h4 className="ins-sub" data-sleep-day-line={day}>{`${day} · ${dayFoldLine(list)}`}</h4>}
+        {his.map(row)}
+      </section>;
+    })}
   </div>;
 }
 
@@ -75,6 +102,7 @@ function PassRow({ p, busy, undo }: { p: SleepPass; busy: string | null; undo: (
       {p.practice.length > 0 && <div><dt>Practice</dt><dd data-sleep-practice>{p.practice.filter(x => x.passed).length} of {p.practice.length} passed<ul className="sleep-pass-missed">{p.practice.map((x, i) => <li key={i}>{x.scenario ?? 'scenario'}: {x.passed ? 'passed' : `failed (${x.why ?? 'unknown'})`}{x.steps != null ? ` · ${x.steps} steps` : ''}{x.retries ? ` · ${x.retries} retries` : ''}</li>)}</ul></dd></div>}
       {heavyWords(p.heavy) && <div><dt>Heavier step</dt><dd data-sleep-heavy={p.heavy?.stop ?? ''}>{heavyWords(p.heavy)}</dd></div>}
       {p.yields > 0 && <div><dt>Stopped for you</dt><dd>{p.yields} time{p.yields === 1 ? '' : 's'}</dd></div>}
+      {(p.teachers ?? []).length > 0 && <div><dt>Teaching</dt><dd>{(p.teachers ?? []).map((t, i) => <p key={i} className="ins-fine" data-sleep-teaching={t.student}>{teachingLine(t)}</p>)}</dd></div>}
     </dl>
     {changes.length === 0 ? <p className="ins-fine">It changed nothing.</p> : <ul className="sleep-pass-changes">{changes.map((c, i) => <RowGuard key={c && typeof c.id === 'string' ? c.id : `change-${i}`} what="change"><ChangeRow c={c} busy={busy} undo={undo} /></RowGuard>)}</ul>}
   </Disclosure>;

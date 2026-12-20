@@ -15,6 +15,7 @@
 // --behave (tests only): no-camera · calendar-denied · screen-denied · blank-look ·
 //   shortcuts-no-folder · shortcuts-cli-missing · cloud-slow · cloud-fail · cloud-empty · cloud-hang · cloud-rtf · shortcuts-hb-fast ·
 //   notify-denied · notify-post-fails
+import { placesWalk, walkReadiness, madeUpWindow } from './hands-walk.mjs';   // v6.8.8.9 s7 (H1)
 import { readFileSync, rmSync, readdirSync, statSync, writeFileSync, existsSync, renameSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { dirname, join, resolve, basename } from 'node:path';
@@ -26,9 +27,9 @@ import { DeskMemory, deskHandZones, encodeClip, decodeClip } from './desk-memory
 import { fixtureClip, SCENES, FIX_W, FIX_H } from './desk-fixtures.mjs';
 import { capabilityFor } from './consent.mjs';
 import { operationsOf, NATIVE_OPERATIONS } from './native-operations.mjs';
-import { MEDIA_SCRIPT_LIMITS, MEDIA_LAUNCH_LIMITS } from './media-limits.mjs';
+import { MEDIA_SCRIPT_LIMITS, MEDIA_LAUNCH_LIMITS, MEDIA_PLAYING_WAIT } from './media-limits.mjs';
 import { libraryCanonical, libraryMatch, libraryNear, LIBRARY_ANY_OF_MAX, nameFold } from './music-library.mjs';
-import { HANDS_READ_MAX_CHARS, HANDS_TYPE_STEP_MAX_CHARS, HANDS_PRESS_NAMES_MAX, HANDS_READ_CONTROLS_MAX, HANDS_PATH_SEPARATOR, handsNeverTouch, handsTypingRefusal, handsControlCategory, handsPlacesLine } from './hands-acts.mjs';
+import { HANDS_READ_MAX_CHARS, HANDS_TYPE_STEP_MAX_CHARS, HANDS_PRESS_NAMES_MAX, HANDS_READ_CONTROLS_MAX, HANDS_PATH_SEPARATOR, handsNeverTouch, handsTypingRefusal, handsNotReadyLine, handsControlCategory, handsPlacesLine } from './hands-acts.mjs';
 
 /**
  * v6.8.8.8 s4 (W2): a stand-in obeys the real gate. Its manifest's operations are the one list's (native-operations.mjs),
@@ -901,7 +902,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     },
   };
   const media = {
-    manifest: () => ({ id: 'media', version: '1', operations: ['control', 'play', 'library'], apps: ['music', 'spotify', 'tv'], actions: ['next', 'pause', 'play', 'previous'], readiness: 'ready', readinessReason: '', permission: { automation: 'asked-on-first-use, once per app' }, osGating: { minimum: '26.0' }, writes: 'play-pause-next-previous-and-play-something-named-only', fixture: true }),
+    manifest: () => ({ id: 'media', version: '1', operations: ['control', 'play', 'library', 'state'], apps: ['music', 'spotify', 'tv'], actions: ['next', 'pause', 'play', 'previous'], readiness: 'ready', readinessReason: '', permission: { automation: 'asked-on-first-use, once per app' }, osGating: { minimum: '26.0' }, writes: 'play-pause-next-previous-and-play-something-named-only', fixture: true }),
     pressed, played,
     invoke(call) {
       const app = String(call.args?.app ?? '').toLowerCase(), action = String(call.args?.action ?? '').toLowerCase();
@@ -939,10 +940,31 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
            MEDIA_LAUNCH_LIMITS), then the play runs on its own clock and plays; the answer says how long the start took.
            music-launch-hangs: Music did not answer within that bound: its search, said as out of time; never played late. */
         if (app === 'music' && behave.has('music-launch-hangs')) { played.push({ app, what: asked, kind, played: false, launchEndedAtMs: MEDIA_LAUNCH_LIMITS.deadlineMs }); return call.finish({ played: false, searched: true, timedOut: true, app, ...named, fixture: true }); }
-        const launched = app === 'music' && behave.has('music-not-running') ? { launchedMs: 2400 } : {};
-        played.push({ app, what: asked, kind, played: starts, ...launched });
-        if (hit && !starts) return call.finish({ played: false, found: true, app, title: hit.title, artist: hit.artist, state: 'stopped', ...named, fixture: true });
-        return hit ? call.finish({ played: true, app, title: hit.title, artist: hit.artist, state: 'playing', ...named, ...launched, fixture: true }) : call.finish({ played: false, searched: true, app, ...named, fixture: true });
+        const lateStart = app === 'music' && behave.has('music-starts-late');
+        const launched = app === 'music' && (behave.has('music-not-running') || lateStart) ? { launchedMs: 2400 } : {};
+        /* v6.8.8.9 s6 (M1), as MediaModule.swift: the wait for "playing" (media-limits.mjs MEDIA_PLAYING_WAIT) is the usual one
+           when Music was running, and to the end of the play's event bound when this play started it. behave music-starts-late:
+           Music, started by this play, begins playing 4 s after the play (past the usual wait, inside the longer one). */
+        const waitSeconds = launched.launchedMs != null ? MEDIA_PLAYING_WAIT.afterLaunchSeconds : MEDIA_PLAYING_WAIT.usualSeconds;
+        /* v6.8.8.9 s7 (H4), as MediaModule.swift playingWaitAgain: behave music-paused-until-second-play: Music takes the track and
+           stays paused until play is sent a second time; while paused on the wanted track, play is sent again once a second
+           (every fifth read MEDIA_PLAYING_WAIT.everySeconds apart) to the end of the wait. `playSent` counts every play sent. */
+        const pausedFirst = app === 'music' && behave.has('music-paused-until-second-play');
+        const resendEvery = Math.round(1 / MEDIA_PLAYING_WAIT.everySeconds), reads = Math.max(1, Math.round(waitSeconds / MEDIA_PLAYING_WAIT.everySeconds));
+        const playSent = pausedFirst && hit ? (reads >= resendEvery ? 2 : 1) : 1;
+        const playsNow = starts && (!lateStart || waitSeconds >= 4) && (!pausedFirst || playSent >= 2);
+        played.push({ app, what: asked, kind, played: playsNow, ...launched, playingWaitSeconds: waitSeconds, playSent });
+        if (hit && !playsNow) return call.finish({ played: false, found: true, app, title: hit.title, artist: hit.artist, state: pausedFirst ? 'paused' : 'stopped', ...named, ...launched, playingWaitSeconds: waitSeconds, playSent, fixture: true });
+        return hit ? call.finish({ played: true, app, title: hit.title, artist: hit.artist, state: 'playing', ...named, ...launched, playingWaitSeconds: waitSeconds, playSent, fixture: true }) : call.finish({ played: false, searched: true, app, ...named, fixture: true });
+      }
+      /* v6.8.8.9 s6 (M1b), as MediaModule.swift's `state`: the player now, read only (behave music-played-after-stop: the play
+         that ended uncertain did start). */
+      if (call.op === 'state') {
+        if (!['music', 'spotify'].includes(app)) return call.fail('invalid', 'She can read the player of Music or Spotify only.', 'invalid');
+        const last = [...played].reverse().find(p => p.app === app);
+        const playing = !!last && (last.played || behave.has('music-played-after-stop'));
+        const hit = last ? FIXTURE_LIBRARY.find(t => [t.title, t.artist, t.album, t.playlist].some(x => x.toLowerCase().includes(String(last.what).toLowerCase()))) : null;
+        return call.finish({ app, running: !!last, state: playing ? 'playing' : last ? 'stopped' : '', title: playing ? hit?.title ?? '' : '', artist: playing ? hit?.artist ?? '' : '', fixture: true });
       }
       if (call.op !== 'control') return call.fail('unknown-op', `media has no operation ${call.op}.`, 'invalid');
       if (!['music', 'tv', 'spotify'].includes(app) || !['play', 'pause', 'next', 'previous'].includes(action)) return call.fail('invalid', 'She can play, pause, skip or go back in Music, TV or Spotify only.', 'invalid');
@@ -972,6 +994,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
   ];
   /* s10 (H2): TextEdit's document: open unless behave no-document (its Open panel then shows); File › New or New Document opens one. */
   let documentOpen = !behave.has('no-document') && !behave.has('no-window');
+  let valueWrites = 0;   // v6.8.8.9 s6 (H4): value writes made, for tests (never more than one per typing step)
   /* s10Z (F1): behave no-window: TextEdit runs with no window at all; a press is still leased (its menu bar), typing is not;
      File › New opens a window with a new document. */
   let windowOpen = !behave.has('no-window');
@@ -1053,12 +1076,22 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         const verb = pressing ? 'press anything' : 'type';
         if (neverTouchOf(app, call.args)) return call.fail('refused', `${app.name} is on your never-touch list, so she does not ${pressing ? 'press anything' : 'type'} in it.`, 'refused');
         if (behave.has('front-sensitive') && app === frontApp()) return call.fail('refused', `${app.name}'s window holds a password, payment or other sensitive field, so she will not ${verb} there.`, 'refused', { failure: 'SENSITIVE_FIELD', controls: 0 });
-        if (!pressing && app.bundleId === 'com.apple.TextEdit' && !documentOpen) return call.fail('refused', `${app.name} has no document open. Make a new one and ask again.`, 'refused');
-        if (!pressing && !hasWindow(app)) return call.fail('refused', `${app.name} has no window open.`, 'refused');
-        if (!pressing && behave.has('no-insertion')) return call.fail('refused', `${app.name} does not let her type there: it offers no text insertion she can use.`, 'refused', { failure: 'AX_ACTION_REFUSED' });
+        // v6.8.8.9 s5 (H1), as the executor: a typing refusal carries the readiness code (hands-acts.mjs HANDS_READY_CODES) and
+        // the walk's counts. behave: no-insertion (nothing focused that takes text and no place found), walk-out-of-time.
+        const readyOf = (code, places, o = {}) => ({ failure: 'NOT_READY_FOR_TEXT', ready: code, role: o.role ?? 'AXOutline', places, visited: o.visited ?? 40, walkMs: o.walkMs ?? 12, cutShort: o.cutShort ?? false, byTime: o.byTime ?? false, waitedMs: 120 });
+        // v6.8.8.9 s6 (H2): no document and no window carry their codes and the line of the one rule (hands-acts.mjs), as Swift.
+        if (!pressing && app.bundleId === 'com.apple.TextEdit' && !documentOpen) return call.fail('refused', handsNotReadyLine('no-document', app.name), 'refused', readyOf('no-document', 0, { role: 'AXList' }));
+        if (!pressing && !hasWindow(app)) return call.fail('refused', handsNotReadyLine('no-window', app.name), 'refused', readyOf('no-window', 0));
+        if (!pressing && behave.has('walk-out-of-time')) return call.fail('refused', handsNotReadyLine('walk-out-of-time', app.name), 'refused', readyOf('walk-out-of-time', 0, { visited: 900, walkMs: 1500, cutShort: true, byTime: true }));
+        if (!pressing && behave.has('no-insertion')) return call.fail('refused', handsNotReadyLine('no-place', app.name), 'refused', readyOf('no-place', 0));
+        /* v6.8.8.9 s7 (H1), as HandsFront.swift: with a made-up window (behave notes-rows, notes-empty, notes-huge) nothing has
+           the focus and the place walk decides, level by level (hands-walk.mjs, the Swift walk's bounds). */
+        const window = pressing ? null : madeUpWindow(['notes-rows', 'notes-empty', 'notes-huge'].find(k => behave.has(k)));
+        const walk = window ? placesWalk(window) : null, walkWhy = walk ? walkReadiness(walk) : null;
+        if (walk && walkWhy) return call.fail('refused', handsNotReadyLine(walkWhy, app.name), 'refused', { ...readyOf(walkWhy, walk.places, { visited: walk.visited, walkMs: walk.ms, cutShort: walk.cutShort, byTime: walk.byTime }), textAreas: walk.textAreas });
         // s10Z (F2), as the executor: nothing usable focused, the window's places counted; one is focused, more are refused.
-        const places = pressing ? 0 : placesOf();
-        if (places > 1) return call.fail('refused', handsPlacesLine(places, app.name), 'refused');
+        const places = pressing ? 0 : walk ? walk.places : placesOf();
+        if (places > 1) return call.fail('refused', handsPlacesLine(places, app.name), 'refused', readyOf('places-many', places));
         typingLease = { leaseId: `lease-${randomUUID()}`, target: `app-${pidOf(app)}`, app, steps: 0, expiresAt: now() + 60000, act: pressing ? 'press' : 'type' };
         return call.finish({ leaseId: typingLease.leaseId, target: typingLease.target, expiresAt: typingLease.expiresAt, maxSteps: 8, scope: 'app-window', app: app.name, bundleId: app.bundleId, role: app.field,
           front: true, frontBy: 'activate', readyWaitMs: call.args?.afterOpen === true ? 300 : 120, window: hasWindow(app), placedCursor: places === 1, fixture: true });
@@ -1071,9 +1104,14 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       if (why) return call.fail('refused', why === 'card-number' ? 'She never types a card number.' : why === 'one-time-code' ? 'She never types a one-time code.' : 'There was nothing to type.', 'refused', { failure: 'AX_ACTION_REFUSED' });
       if (behave.has('owner-input') && l.steps >= 1) { typingLease = null; return call.fail('refused', 'You moved the mouse or typed, so TIA paused. Nothing more was typed.', 'refused', { failure: 'OWNER_INPUT_PAUSE', pointerInputEvents: 1, keyInputEvents: 0 }); }
       usedActions.add(a.actionId); l.steps++;
-      if (!behave.has('read-back-misses')) typedInto.set(l.app.bundleId, `${typedInto.get(l.app.bundleId) ?? ''}${a.value}`);
-      const readBack = !behave.has('read-back-misses');
-      return call.finish({ attempted: true, verified: readBack, readBack, outcome: readBack ? 'done' : 'uncertain', axCode: 0, actionId: a.actionId, attribute: 'AXSelectedText', role: l.app.field, app: l.app.name, stepsLeft: 8 - l.steps, fixture: true });
+      /* v6.8.8.9 s6 (H4), as HandsExecutor.swift: behave page-discards-insert (a web page takes no insertion; its value is
+         settable: one value write at the insertion point, then the read-back decides) and page-refuses-text (it takes neither). */
+      const discards = behave.has('page-discards-insert') || behave.has('page-refuses-text');
+      if (!behave.has('read-back-misses') && !discards) typedInto.set(l.app.bundleId, `${typedInto.get(l.app.bundleId) ?? ''}${a.value}`);
+      const valueWrite = discards ? { valueWrite: true, valueWriteAxCode: 0, valueWriteReadBack: behave.has('page-discards-insert') } : {};
+      if (behave.has('page-discards-insert')) { valueWrites = (valueWrites ?? 0) + 1; typedInto.set(l.app.bundleId, `${typedInto.get(l.app.bundleId) ?? ''}${a.value}`); }
+      const readBack = !behave.has('read-back-misses') && (!discards || behave.has('page-discards-insert'));
+      return call.finish({ attempted: true, verified: readBack, readBack, readBackTries: readBack && !discards ? 1 : 0, outcome: readBack ? 'done' : 'uncertain', axCode: 0, ...valueWrite, actionId: a.actionId, attribute: 'AXSelectedText', role: l.app.field, app: l.app.name, stepsLeft: 8 - l.steps, fixture: true });
     },
   };
   /* s10 (H2, H4), as HandsExecutor.swift's app-press step: the same lease rules, the rule from hands-acts.mjs (pay never;

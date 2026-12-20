@@ -1,3 +1,5 @@
+import { isLocalName } from '../utils/tai/brains/deepBrainNames';
+import { seatedName } from '../utils/tai/localModels';
 import type {TaiSessionV1} from '../utils/tai/sessionProtocol';
 import {geminiLiveRatesLabel} from '../utils/tai/geminiLiveProtocol';
 import {brainOfTurn} from '../utils/tai/conversationBrains';
@@ -14,7 +16,7 @@ export function TaiSessionUsage({session:s}:{session:TaiSessionV1}) {
   const observations=s.providerUsage??[];
   /* v6.8.8.3 corrective G2: the fields of the brain that answered the last reply (brainOfTurn: route.answeredBy and
      deepBrain). MLX's memory belongs to Qwen only; a private-cloud or Apple reply never shows "MLX peak allocation". */
-  const brain=last?brainOfTurn(last):null,qwen=brain==='Qwen'||(!brain&&(s.mode==='qwen-local'||s.mode==='qwen-text'));
+  const brain=last?brainOfTurn(last):null,qwen=isLocalName(brain)||(!brain&&(s.mode==='qwen-local'||s.mode==='qwen-text'));
   const who=brain==='Private cloud'?'Apple\u2019s private cloud':brain==='Apple on device'?'Apple\u2019s model on this Mac':brain??(s.mode==='qwen-apple'?'TIA':TRANSPORT_LABEL[s.mode]??s.mode);
   return <section className="srail-group tai-session-usage" aria-label="TIA session usage" data-tai-usage-session={s.sessionId}>
     <h3 className="srail-group-head">TIA session usage</h3>
@@ -25,7 +27,7 @@ export function TaiSessionUsage({session:s}:{session:TaiSessionV1}) {
         ?<><strong data-tai-usage-paid>{brain} · on your own key · {money(r?.paid?.costUsd)}</strong><p className="srail-fine">{r?.paid?`${r.paid.inputTokens??'Unknown'} tokens in, ${r.paid.outputTokens??'Unknown'} out for the last reply. `:''}{r?.paid?.tools?.used.length?`Its tools: ${r.paid.tools.used.map(t=>`${paidToolWord(t.tool)} ×${t.count}`).join(', ')}, ${r.paid.tools.usd==null?'their cost not reported':money(r.paid.tools.usd)}. `:''}Paid deep brain: {paidSpendWords(paidSpend())}.</p></>
       :local?(brain==='Private cloud'
         ?<><strong>Apple’s private cloud · $0 to LocAI</strong><p className="srail-fine">Apple’s daily limit applies; its quota and status are in Check-up › Health.</p></>
-        :qwen?<><strong>Qwen on this Mac · zero external inference API charge</strong><p className="srail-fine">Hardware energy/compute costs are not measured or claimed free.</p><dl><dt>Output tokens</dt><dd>{r?.outputTokens??'Unknown'}</dd><dt>First generated token</dt><dd>{r?.firstGeneratedTokenMs==null?'Unknown':`${r.firstGeneratedTokenMs} ms`}</dd><dt>Completion</dt><dd>{r?.completionMs==null?'Unknown':`${r.completionMs} ms`}</dd><dt>MLX peak allocation</dt><dd data-tai-usage-mlx>{r?.mlxPeakMemoryGb==null?'Unknown':`${r.mlxPeakMemoryGb} GB`}</dd></dl></>
+        :qwen?<><strong>{brain && isLocalName(brain) ? brain : seatedName()} on this Mac · zero external inference API charge</strong><p className="srail-fine">Hardware energy/compute costs are not measured or claimed free.</p><dl><dt>Output tokens</dt><dd>{r?.outputTokens??'Unknown'}</dd><dt>First generated token</dt><dd>{r?.firstGeneratedTokenMs==null?'Unknown':`${r.firstGeneratedTokenMs} ms`}</dd><dt>Completion</dt><dd>{r?.completionMs==null?'Unknown':`${r.completionMs} ms`}</dd><dt>MLX peak allocation</dt><dd data-tai-usage-mlx>{r?.mlxPeakMemoryGb==null?'Unknown':`${r.mlxPeakMemoryGb} GB`}</dd></dl></>
         :<><strong>On this Mac · zero external inference API charge</strong><p className="srail-fine">Hardware energy/compute costs are not measured or claimed free.</p></>):
         s.mode==='xai-realtime'?<><strong>{money(s.spend.estimateUsd)} · derived base estimate</strong><p className="srail-fine">{elapsed(s.spend.elapsedMs)} elapsed · {money(s.spend.ratePerMinuteUsd)}/minute. Rate × elapsed time, not an actual invoice.</p><p className="srail-fine">Tools {s.spend.toolsEnabled.length?s.spend.toolsEnabled.join(', '):'off'} · separate tool charges: {money(s.spend.toolChargesUsd)}. Duration limit is not a billing ceiling.</p></>:
         google?<><strong>Session total: Unknown</strong><p className="srail-fine">{s.billing?.tier==='free'?'Dedicated Free profile · entitlement unverified':'Paid profile · invoice unreconciled'}. {geminiLiveRatesLabel(s.billing?.tier==='free'?'free':'paid')}</p><p className="srail-fine">{observations.length} provider-reported usage observations. Snapshots may be cumulative; no sum is presented as a session charge. Duration is a resource limit, not a billing ceiling.</p>

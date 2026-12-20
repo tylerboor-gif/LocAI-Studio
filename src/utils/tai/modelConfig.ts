@@ -14,17 +14,21 @@ import { taiPrefGet, taiPrefSet } from './prefsStore';
 import { engineOfVoice } from './ttsPrefs';
 import { paidChoice } from './brains/paidChoice';
 import type { TaiSessionMode, TaiConfigReceiptV1 } from './sessionProtocol';
+import { seatedName, seatedLocalModel, localModelOf, LEGACY_LOCAL_KEY, type LocalModelProfile } from './localModels';
 
 export const MODEL_CONFIG_SCHEMA = 'locai.tai.modelConfig/1';
 const STORAGE_KEY = 'locai.tai.modelConfig.v1';
 
-export type TaiModelCardId = 'apple-intelligence' | 'qwen' | 'qwen-apple' | /** v6.8.8.7 s4 (P1) */ 'paid-apple' | 'macgpt' | 'xai-realtime' | 'gemini-live-free' | 'gemini-live-paid';
+/* v6.8.8.9 s2 (E2): the Qwen card is retired (its modes belong to the Apple + deep brain card, `qwen-apple`). */
+export type TaiModelCardId = 'apple-intelligence' | 'qwen-apple' | /** v6.8.8.7 s4 (P1) */ 'paid-apple' | 'macgpt' | 'xai-realtime' | 'gemini-live-free' | 'gemini-live-paid';
 export type TaiConfigSection = 'apple' | 'qwen' | 'geminiFree' | 'geminiPaid';
 export type ControlState = 'wired' | 'fixed' | 'unwired' | 'unsupported' | 'sdk-dependent';
 export type ControlBinding = 'turn' | 'session';
 
 /** One adjustable control. `null` means "the model's own default" where the model has one we must not guess. */
-export interface NumberControl { key: string; label: string; kind: 'number'; min: number; max: number; step: number; defaultValue: number | null; unit?: string; binding: ControlBinding; nullLabel?: string; basis: string }
+export interface NumberControl { key: string; label: string; kind: 'number'; min: number; max: number; step: number; defaultValue: number | null; unit?: string; binding: ControlBinding; nullLabel?: string; basis: string;
+  /** v6.8.8.9 s7 (G5): one control, no switch: the slider's first stop (one step below `min`) is `nullLabel` (null). */ offAtStart?: boolean;
+  /** v6.8.8.9 s7 (G5): one plain line under the control saying what it does. */ hint?: string }
 export interface ChoiceControl { key: string; label: string; kind: 'choice'; options: ReadonlyArray<{ value: string; label: string }>; defaultValue: string; binding: ControlBinding; basis: string; sdk?: 'apple-guardrails' }
 export type TaiControl = NumberControl | ChoiceControl;
 /** A setting shown for truth, not adjustment. */
@@ -32,17 +36,27 @@ export interface TaiFact { label: string; state: Exclude<ControlState, 'wired'>;
 
 export interface TaiConfigValues {
   apple: { temperature: number | null; maxTokens: number | null; guardrails: 'default' | 'permissive-content-transformations' };
-  qwen: { temperature: number; topP: number; maxTokens: number };
+  /** v6.8.8.9 s6 (0b.1): the seated local model's own values (each local profile has its own saved section, keyed by its
+   *  profile key; this is the one in or for the seat). `topK` null: none is sent (0b.2). */
+  qwen: { temperature: number; topP: number; topK: number | null; maxTokens: number };
   geminiFree: GeminiVad; geminiPaid: GeminiVad;
 }
 export interface GeminiVad { startSensitivity: 'default' | 'high' | 'low'; endSensitivity: 'default' | 'high' | 'low'; silenceMs: number | null; prefixPaddingMs: number | null }
 export interface TaiModelConfigV1 { schema: typeof MODEL_CONFIG_SCHEMA; values: TaiConfigValues; savedAt: number | null }
 
 const vad = (): GeminiVad => ({ startSensitivity: 'default', endSensitivity: 'default', silenceMs: null, prefixPaddingMs: null });
+/* v6.8.8.9 s6 (0b.1). Cause (12-18: Gemma's parameters were Qwen's): one section, `qwen`, served whichever local model was
+   seated, and its defaults read DEFAULT_LOCAL_MODEL. Each local profile now has its own saved section (the record's `local`,
+   keyed by profile key; his saved `qwen` section becomes Qwen's), and the defaults, the ranges' basis text and the heading
+   come from the seated profile (scripts/local-models.json). Changing one model's sliders never changes the other's. */
+export type LocalSamplingValues = TaiConfigValues['qwen'];
+/** A local profile's defaults: its profile's sampling, and 512 output tokens. Pure. */
+export const localDefaults = (p: LocalModelProfile): LocalSamplingValues => ({ temperature: p.sampling.temperature, topP: p.sampling.topP, topK: p.sampling.topK ?? null, maxTokens: 512 });
 export const DEFAULT_VALUES: Readonly<TaiConfigValues> = Object.freeze({
   apple: { temperature: null, maxTokens: null, guardrails: 'default' },
-  // The qualified v6.8.5.1 worker values: the low-latency defaults stay the defaults.
-  qwen: { temperature: 0.6, topP: 0.95, maxTokens: 512 },
+  /* v6.8.8.9 s4 (0.3), s6 (0b.1): the seated profile's sampling (Qwen: temperature 0.3 since 12-14, W1: 0.6 scored 24 and 24,
+     0.3 scored 26, 0 scored 27). Maximum output tokens stays 512. */
+  get qwen() { return localDefaults(seatedLocalModel()); },
   geminiFree: vad(), geminiPaid: vad(),
 }) as TaiConfigValues;
 
@@ -60,13 +74,15 @@ const appleControls: TaiControl[] = [
     options: [{ value: 'default', label: 'Default' }, { value: 'permissive-content-transformations', label: 'Permissive content transformations' }], defaultValue: 'default',
     basis: "SystemLanguageModel(guardrails:). Permissive relaxes Apple's filter for ordinary text conversation (for example harmless profanity). The routing decision runs under the same setting; the model can still decline; LocAI's own permissions are unchanged. Chosen when a session starts." },
 ];
-const qwenControls: TaiControl[] = [
-  { key: 'temperature', label: 'Temperature', kind: 'number', min: 0, max: 1.2, step: 0.05, defaultValue: 0.6, binding: 'turn', basis: 'mlx-vlm stream_generate temperature (worker default 0.6).' },
-  { key: 'topP', label: 'Top-P', kind: 'number', min: 0.5, max: 1, step: 0.01, defaultValue: 0.95, binding: 'turn', basis: 'mlx-vlm stream_generate top_p (worker default 0.95).' },
+/** 0b.1, 0b.2: a local profile's controls, its own defaults and basis (pure). Top-K: "Off" when the profile sets none. */
+export const localControls = (p: LocalModelProfile): TaiControl[] => [
+  { key: 'temperature', label: 'Temperature', kind: 'number', min: 0, max: 1.2, step: 0.05, defaultValue: p.sampling.temperature, binding: 'turn', hint: 'How adventurous her wording is.', basis: `mlx-vlm stream_generate temperature (${p.label}'s profile: ${p.sampling.temperature}). 0 gives the same words every time.` },
+  { key: 'topP', label: 'Top-P', kind: 'number', min: 0.5, max: 1, step: 0.01, defaultValue: p.sampling.topP, binding: 'turn', hint: 'Only the likeliest words that together make up this share are considered.', basis: `mlx-vlm stream_generate top_p (${p.label}'s profile: ${p.sampling.topP}).` },
+  { key: 'topK', label: 'Top-K', kind: 'number', min: 1, max: 200, step: 1, defaultValue: p.sampling.topK ?? null, binding: 'turn', nullLabel: 'Off', offAtStart: true, hint: 'Only this many of the likeliest words are considered.', basis: `mlx-vlm top_k: only the K likeliest words are considered (${p.label}'s profile: ${p.sampling.topK ?? 'off'}). Off sends none.` },
   { key: 'maxTokens', label: 'Maximum output tokens', kind: 'number', min: 64, max: 768, step: 32, defaultValue: 512, binding: 'turn', basis: 'The worker\'s bounded output (default 512, ceiling 768, unchanged). Longer answers take longer to speak.' },
 ];
 
-const SECTION_CONTROLS: Record<TaiConfigSection, TaiControl[]> = { apple: appleControls, qwen: qwenControls, geminiFree: geminiControls(), geminiPaid: geminiControls() };
+const SECTION_CONTROLS: Record<TaiConfigSection, TaiControl[]> = { apple: appleControls, get qwen() { return localControls(seatedLocalModel()); }, geminiFree: geminiControls(), geminiPaid: geminiControls() };
 
 export interface TaiModelCard {
   id: TaiModelCardId; title: string; family: 'local' | 'hybrid' | 'cloud'; residency: string; egress: string; voice: string; model: string;
@@ -80,23 +96,18 @@ export function modelCardFor(card: TaiModelCard, deep: 'pcc' | 'qwen'): TaiModel
   return deep === 'pcc'
     ? { ...card, title: 'Apple + Private Cloud', residency: "This Mac and Apple's private cloud", egress: "Deep turns go to Apple's Private Cloud Compute (with your Apple sources and pictures)",
         model: "Apple on this Mac answers quick turns; Apple's private cloud answers the rest",
-        note: 'Each turn records which one answered. If the private cloud is unavailable, Apple on this Mac answers; Qwen only when you choose him.',
+        note: 'Each turn records which one answered. If the private cloud is unavailable, Apple on this Mac answers; the model on this Mac only when you choose it.',
         facts: [{ label: 'Routing', state: 'fixed', value: 'LocAI typed router', basis: 'Deep turns, looks and pictures go to the private cloud (Apple on this Mac if it cannot take them).' }] }
-    : { ...card, title: 'Qwen + Apple', residency: 'On this Mac', egress: 'Nothing leaves this Mac', model: 'Apple on this Mac answers quick turns; Qwen answers the rest',
+    // v6.8.8.9 s5 (0.3): the local model in the seat by its own name (12-17: Gemma's card read "Qwen + Apple").
+    : { ...card, title: `${seatedName()} + Apple`, residency: 'On this Mac', egress: 'Nothing leaves this Mac', model: `Apple on this Mac answers quick turns; ${seatedName()} answers the rest`,
         note: 'A route between the two local models, not a third model. Each turn records which one answered.',
-        facts: [{ label: 'Routing', state: 'fixed', value: 'LocAI typed router', basis: 'Deep turns, looks and pictures go to Qwen.' }] };
+        facts: [{ label: 'Routing', state: 'fixed', value: 'LocAI typed router', basis: `Deep turns, looks and pictures go to ${seatedName()}.` }] };
 }
 export const MODEL_CARDS: readonly TaiModelCard[] = [
   { id: 'apple-intelligence', title: 'Apple Intelligence', family: 'local', residency: 'On this Mac', egress: 'Nothing leaves this Mac', voice: 'Her voice', model: "Apple's on-device model (macOS build)",
     sections: ['apple'], note: "Text conversation on this Mac. Selected-window image inspection is in Native capabilities.",
     facts: [{ label: 'Sampling mode', state: 'unwired', value: 'Not offered', basis: 'GenerationOptions(sampling:) exists in the SDK but is not tested on the owner Mac.' }],
     tools: [{ label: 'Model tools', state: 'fixed', value: 'Eligible read tools only', basis: 'LocAI resolves the read tools for each session and validates every call. A tool or working mode never authorizes native execution or a purchase.' }] },
-  { id: 'qwen', title: 'Qwen3.5-4B', family: 'local', residency: 'On this Mac', egress: 'Nothing leaves this Mac', voice: 'Her voice, or text only', model: 'mlx-community/Qwen3.5-4B-MLX-4bit · mlx-vlm 0.7.8',
-    sections: ['qwen'], note: 'Local model that can look at one image you approve.',
-    facts: [{ label: 'Thinking', state: 'fixed', value: 'Off', basis: 'Disabled in the template and stream; no separate thinking budget is demonstrated within the 768-token ceiling.' },
-      { label: 'Context window', state: 'fixed', value: '16,384 tokens', basis: 'Runtime contract; not a casual slider.' },
-      { label: 'Top-K, min-P, repetition penalty', state: 'unwired', value: 'Not offered', basis: 'Not verified against the pinned mlx-vlm 0.7.8 stream.' }],
-    tools: [{ label: 'LocAI tools', state: 'fixed', value: 'App-directed, with approval', basis: 'Read-only retrieval and Spotlight run through LocAI approvals, never model-native tools.' }] },
   { id: 'qwen-apple', title: 'Qwen + Apple', family: 'hybrid', residency: 'On this Mac', egress: 'Stays on this Mac unless Apple Cloud answers (text only)', voice: 'Her voice', model: 'Route: Apple answers quick turns, Qwen the rest; deep ones may go to Apple Cloud',
     sections: ['apple', 'qwen'], note: 'A route between the two local models, not a third model. Each turn records which one answered.',
     facts: [{ label: 'Routing', state: 'fixed', value: 'LocAI typed router', basis: 'Looks and file search always go to Qwen.' }], tools: [] },
@@ -134,37 +145,38 @@ export const MODEL_CARDS: readonly TaiModelCard[] = [
    only as the stand-in while Pocket warms, when that is turned on in TIA Voice, or when the voice chosen is an Apple voice
    (or "System default"). Each card that speaks with her voice says the voice that will speak. Grok and Gemini speak with
    their own voices. Pure: the host passes the voice that effectiveVoice.ts resolves for the card's mode. */
-export const HER_VOICE_CARDS: readonly TaiModelCardId[] = ['apple-intelligence', 'qwen', 'qwen-apple', 'paid-apple', 'macgpt'];
+export const HER_VOICE_CARDS: readonly TaiModelCardId[] = ['apple-intelligence', 'qwen-apple', 'paid-apple', 'macgpt'];
 /** The voice's name: the one given, else the id's last part (`pocket:alba` → Alba; `com.apple.voice.compact.en-US.Samantha` → Samantha). */
 const voiceNameOf = (id: string, name?: string | null) => name?.trim() || (id.split(/[:.]/).pop() || id).replace(/^\w/, c => c.toUpperCase());
-export function cardVoiceLine(cardId: string, o: { voiceId: string | null; voiceName?: string | null; appleWhileWarming: boolean }): string {
+/** v6.8.8.9 s5 (0.1e): no Apple voice stands in for hers, so the line no longer says one does. */
+export function cardVoiceLine(cardId: string, o: { voiceId: string | null; voiceName?: string | null }): string {
   const card = MODEL_CARDS.find(c => c.id === cardId);
   if (!(HER_VOICE_CARDS as readonly string[]).includes(cardId)) return card?.voice ?? '';
   const engine = o.voiceId ? engineOfVoice(o.voiceId) : 'apple';
   const line = !o.voiceId ? 'System voice (Apple)'
-    : engine === 'pocket' ? `${voiceNameOf(o.voiceId, o.voiceName)} (Pocket)${o.appleWhileWarming ? ' · an Apple voice stands in while it warms' : ''}`
+    : engine === 'pocket' ? `${voiceNameOf(o.voiceId, o.voiceName)} (Pocket)`
     : `${voiceNameOf(o.voiceId, o.voiceName)} (Apple)`;
-  return cardId === 'qwen' ? `${line}, or text only` : line;
+  return line;
 }
 export const controlsFor = (section: TaiConfigSection): readonly TaiControl[] => SECTION_CONTROLS[section];
-export const SECTION_LABEL: Record<TaiConfigSection, string> = { apple: 'Apple Intelligence', qwen: 'Qwen3.5-4B', geminiFree: 'Gemini Live · Free', geminiPaid: 'Gemini Live · Paid' };
+export const SECTION_LABEL: Record<TaiConfigSection, string> = { apple: 'Apple Intelligence', get qwen() { return seatedLocalModel().label; } /* s5 (0.3), s6 (0b.1): the seated model's */, geminiFree: 'Gemini Live · Free', geminiPaid: 'Gemini Live · Paid' };
 
 /** The card a session mode belongs to (rehearsal and notes have none). */
 export function cardForMode(mode: TaiSessionMode): TaiModelCardId | null {
-  if (mode === 'qwen-local' || mode === 'qwen-text') return 'qwen';
+  if (mode === 'qwen-local' || mode === 'qwen-text') return 'qwen-apple';   // E2: the retired Qwen card's modes
   if (mode === 'qwen-apple' && paidChoice()) return 'paid-apple';   // v6.8.8.7 s4 (P1): the paid card shares the hybrid's mode
   return (['apple-intelligence', 'qwen-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'] as const).find(m => m === mode) ?? null;
 }
 
 // ── validation ──────────────────────────────────────────────────────────────────────────────────────
 /** Problems with one section's values, against its controls. Nothing is clamped: an invalid value is refused. */
-export function sectionProblems(section: TaiConfigSection, values: Record<string, unknown>): string[] {
-  const controls = SECTION_CONTROLS[section], out: string[] = [];
+export function sectionProblems(section: TaiConfigSection, values: Record<string, unknown>, profile?: LocalModelProfile): string[] {
+  const controls = section === 'qwen' && profile ? localControls(profile) : SECTION_CONTROLS[section], out: string[] = [];
   for (const k of Object.keys(values)) if (!controls.some(c => c.key === k)) out.push(`${section}.${k}: not an adjustable setting`);
   for (const c of controls) {
     const v = values[c.key];
     if (c.kind === 'choice') { if (!c.options.some(o => o.value === v)) out.push(`${section}.${c.key}: must be one of ${c.options.map(o => o.value).join(', ')}`); continue; }
-    if (v === null && c.defaultValue === null) continue;
+    if (v === null && (c.defaultValue === null || ('nullLabel' in c && !!c.nullLabel))) continue;   // s6 (0b.2): "Off" stays a choice when a profile's default is a number
     if (typeof v !== 'number' || !Number.isFinite(v)) { out.push(`${section}.${c.key}: must be a number${c.defaultValue === null ? ' or the model default' : ''}`); continue; }
     if (v < c.min || v > c.max) out.push(`${section}.${c.key}: must be between ${c.min} and ${c.max}`);
     else if (Math.abs(Math.round((v - c.min) / c.step) * c.step + c.min - v) > 1e-9) out.push(`${section}.${c.key}: must be in steps of ${c.step}`);
@@ -183,46 +195,96 @@ export const subscribeModelConfig = (f: () => void) => { listeners.add(f); retur
 export const modelConfigVersion = () => version;
 const emit = () => { version++; cached = null; for (const f of listeners) f(); };
 
+/* v6.8.8.9 s4 (0.3). Until this session a save of any section wrote every section, so a record saved for Apple also held
+   Qwen's old defaults (0.6, 0.95, 512) that he never chose. Those exact values read as not his, and the profile's default
+   applies; any other value he saved is his and is left alone. */
+const LEGACY_QWEN_DEFAULT = JSON.stringify({ temperature: 0.6, topP: 0.95, maxTokens: 512 });
+const carriedLegacyQwen = (v: unknown): boolean => { try { const o = v as Record<string, unknown>; return JSON.stringify({ temperature: o.temperature, topP: o.topP, maxTokens: o.maxTokens }) === LEGACY_QWEN_DEFAULT && Object.keys(o).length === 3; } catch { return false; } };
+type StoredDoc = Partial<TaiModelConfigV1> & { values?: Partial<Record<TaiConfigSection, unknown>> & { local?: Record<string, unknown> } };
+const readDoc = (): StoredDoc | null => { try { const raw = taiPrefGet(STORAGE_KEY); return raw ? JSON.parse(raw) as StoredDoc : null; } catch { return null; } };
+/** 0b.1: a saved local section, as its profile reads it (a record from before top-k has none: the profile's top-k). */
+const asLocal = (p: LocalModelProfile, v: unknown): LocalSamplingValues | null => {
+  if (!v || typeof v !== 'object') return null;
+  const o = { ...(v as Record<string, unknown>) };
+  if (!('topK' in o)) o.topK = p.sampling.topK ?? null;
+  return sectionProblems('qwen', o, p).length ? null : o as unknown as LocalSamplingValues;
+};
+/** 0b.1: every local profile's saved section that reads as his, by key. The old `qwen` section is Qwen's (its legacy key). */
+function savedLocal(doc: StoredDoc | null): Record<string, LocalSamplingValues> {
+  const out: Record<string, LocalSamplingValues> = {};
+  if (doc?.schema !== MODEL_CONFIG_SCHEMA || !doc.values) return out;
+  const legacy = doc.values.qwen, qwenProfile = localModelOf(LEGACY_LOCAL_KEY);
+  if (legacy !== undefined && qwenProfile && !carriedLegacyQwen(legacy)) { const v = asLocal(qwenProfile, legacy); if (v) out[qwenProfile.key] = v; }
+  for (const [k, v] of Object.entries(doc.values.local ?? {})) { const p = localModelOf(k), x = p ? asLocal(p, v) : null; if (x) out[k] = x; }
+  return out;
+}
+/** The other sections the saved record holds that read as his (valid). */
+function savedSections(doc: StoredDoc | null): Partial<Record<Exclude<TaiConfigSection, 'qwen'>, unknown>> {
+  const out: Record<string, unknown> = {};
+  if (doc?.schema === MODEL_CONFIG_SCHEMA && doc.values) for (const s of Object.keys(SECTION_CONTROLS) as TaiConfigSection[]) {
+    if (s === 'qwen') continue;
+    const v = doc.values[s];
+    if (v && typeof v === 'object' && !sectionProblems(s, v as Record<string, unknown>).length) out[s] = clone(v);
+  }
+  return out;
+}
 /** The saved record. A section that fails validation (edited by hand, or from a later schema) falls back to its defaults
- *  and is reported in `restored`; it is never partially used. */
+ *  and is reported in `restored`; it is never partially used. `qwen` is the seated local model's own section (0b.1). */
 export function loadModelConfig(): { config: TaiModelConfigV1; restored: string[] } {
-  if (cached) return cached;
-  const values = clone(DEFAULT_VALUES) as TaiConfigValues, restored: string[] = [];
+  const seat = seatedLocalModel();
+  if (cached && cachedSeat === seat.key) return cached;
+  const values = { ...clone({ ...DEFAULT_VALUES, qwen: localDefaults(seat) }) } as TaiConfigValues, restored: string[] = [];
   let savedAt: number | null = null;
+  const doc = readDoc();
   try {
     const raw = taiPrefGet(STORAGE_KEY);
-    if (raw) {
-      const doc = JSON.parse(raw) as Partial<TaiModelConfigV1>;
+    if (raw && !doc) restored.push('all: unreadable record');
+    else if (doc) {
       if (doc.schema !== MODEL_CONFIG_SCHEMA || !doc.values) restored.push('all: unsupported record');
       else {
         savedAt = typeof doc.savedAt === 'number' ? doc.savedAt : null;
         for (const s of Object.keys(SECTION_CONTROLS) as TaiConfigSection[]) {
-          const v = (doc.values as unknown as Record<string, unknown>)[s];
+          if (s === 'qwen') continue;
+          const v = doc.values[s];
           if (v === undefined) continue;
           if (v && typeof v === 'object' && !sectionProblems(s, v as Record<string, unknown>).length) (values as unknown as Record<string, unknown>)[s] = v;
           else restored.push(s);
         }
+        const mine = savedLocal(doc)[seat.key];
+        const stored = seat.key === LEGACY_LOCAL_KEY && doc.values.local?.[seat.key] === undefined ? doc.values.qwen : doc.values.local?.[seat.key];
+        if (mine) values.qwen = mine; else if (stored !== undefined && !(seat.key === LEGACY_LOCAL_KEY && carriedLegacyQwen(stored))) restored.push('qwen');
       }
     }
   } catch { restored.push('all: unreadable record'); }
-  cached = { config: { schema: MODEL_CONFIG_SCHEMA, values, savedAt }, restored };
+  cached = { config: { schema: MODEL_CONFIG_SCHEMA, values, savedAt }, restored }; cachedSeat = seat.key;
   return cached;
 }
+let cachedSeat: string | null = null;
 export const modelConfigValues = () => loadModelConfig().config.values;
+/** 0b.1: one local profile's values (saved, else its own defaults), whether or not it is seated. */
+export function localValuesFor(key: string): LocalSamplingValues | null {
+  const p = localModelOf(key); if (!p) return null;
+  return savedLocal(readDoc())[key] ?? localDefaults(p);
+}
 
-/** Save one section. Refuses (throws) instead of clamping; on success every listener sees the new values. */
+/** Save one section. Refuses (throws) instead of clamping; on success every listener sees the new values. `qwen` is saved
+ *  as the seated local model's own section (0b.1). */
 export function saveModelSection<S extends TaiConfigSection>(section: S, next: TaiConfigValues[S], at = Date.now()) {
-  const problems = sectionProblems(section, next as unknown as Record<string, unknown>);
+  const seat = seatedLocalModel();
+  const problems = sectionProblems(section, next as unknown as Record<string, unknown>, section === 'qwen' ? seat : undefined);
   if (problems.length) throw new Error(`Not saved: ${problems.join('; ')}`);
-  const values = { ...clone(modelConfigValues()), [section]: clone(next) } as TaiConfigValues;
-  taiPrefSet(STORAGE_KEY, JSON.stringify({ schema: MODEL_CONFIG_SCHEMA, values, savedAt: at } satisfies TaiModelConfigV1));
+  // v6.8.8.9 s4 (0.3): only the sections he saved are written (a section he never saved keeps following its default).
+  const doc = readDoc(), local = savedLocal(doc);
+  if (section === 'qwen') local[seat.key] = clone(next) as unknown as LocalSamplingValues;
+  const values = { ...savedSections(doc), ...(section === 'qwen' ? {} : { [section]: clone(next) }), ...(Object.keys(local).length ? { local } : {}) };
+  taiPrefSet(STORAGE_KEY, JSON.stringify({ schema: MODEL_CONFIG_SCHEMA, values, savedAt: at }));
   emit();
 }
 export const restoreSectionDefaults = (section: TaiConfigSection, at = Date.now()) => saveModelSection(section, clone(DEFAULT_VALUES[section]), at);
 
 // ── identity and receipts ───────────────────────────────────────────────────────────────────────────
 /** FNV-1a 64-bit of the canonical JSON: an identity for receipts (not a security hash). */
-export function configId(section: TaiConfigSection, values: unknown): string {
+export function configId(section: TaiConfigSection | `qwen:${string}`, values: unknown): string {
   const text = `${MODEL_CONFIG_SCHEMA}|${section}|${JSON.stringify(values, Object.keys(values as object).sort())}`;
   let h = 0xcbf29ce484222325n; const p = 0x100000001b3n;
   for (let i = 0; i < text.length; i++) { h ^= BigInt(text.charCodeAt(i)); h = (h * p) & 0xffffffffffffffffn; }
@@ -231,7 +293,9 @@ export function configId(section: TaiConfigSection, values: unknown): string {
 export type TaiConfigReceipt = TaiConfigReceiptV1;
 export function configReceipt<S extends TaiConfigSection>(section: S, values: TaiConfigValues[S] = modelConfigValues()[section]): TaiConfigReceipt {
   const v = clone(values) as unknown as Record<string, string | number | null>;
-  return { schema: MODEL_CONFIG_SCHEMA, section, configId: configId(section, v), values: v, defaults: JSON.stringify(v) === JSON.stringify(DEFAULT_VALUES[section]) };
+  // 0b.1: the local section's fingerprint names the profile, so Qwen's and Gemma's settings never share one
+  const named = section === 'qwen' ? `qwen:${seatedLocalModel().key}` as const : section;
+  return { schema: MODEL_CONFIG_SCHEMA, section, configId: configId(named, v), values: v, defaults: JSON.stringify(v) === JSON.stringify(DEFAULT_VALUES[section]), ...(section === 'qwen' ? { profile: seatedLocalModel().key } : {}) };
 }
 
 // ── what the installed native build reports (Apple guardrails are SDK-dependent) ────────────────────────
@@ -258,4 +322,4 @@ export function geminiActivityDetection(v: GeminiVad): Record<string, string | n
 }
 
 /** Tests only. */
-export function resetModelConfigForTests() { cached = null; appleGuardrailModes = null; try { taiPrefSet(STORAGE_KEY, null); } catch { /* no storage */ } }
+export function resetModelConfigForTests() { cached = null; cachedSeat = null; appleGuardrailModes = null; try { taiPrefSet(STORAGE_KEY, null); } catch { /* no storage */ } }

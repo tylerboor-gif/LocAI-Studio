@@ -115,7 +115,7 @@ await provesAsync({ claim: 'v688.gatec.rail_order', id: 'v6883.c.every_brain_car
     assert.equal(style.getAttribute('data-provider'), (rail.querySelector('[data-tai-model-card].on') as HTMLElement).getAttribute('data-provider'), 'the style panel is tinted with the chosen brain\'s provider');
     assert.equal(rail.querySelector('[data-tai-other-voices]'), null, 'no Other voices fold');
     const ids = [...brain.querySelectorAll('[data-tai-model-card]')].map(c => c.getAttribute('data-tai-model-card')!);
-    assert.ok(['apple-intelligence', 'qwen', 'qwen-apple', 'xai-realtime'].every(id => ids.includes(id)) && ids.some(id => id.startsWith('gemini')), `every card is shown: ${ids}`);
+    assert.ok(['apple-intelligence', 'qwen-apple', 'xai-realtime'].every(id => ids.includes(id)) && ids.some(id => id.startsWith('gemini')) && !ids.includes('qwen'), `every card is shown, and the retired Qwen card is not (v6.8.8.9 s2, E2): ${ids}`);
     assert.ok(ids.indexOf('xai-realtime') > ids.indexOf('qwen-apple'), 'the cloud cards follow the local ones, as ordinary cards');
     const grok = brain.querySelector('[data-tai-model-card][data-provider="xai"] .taui-model-pick') as HTMLButtonElement;
     await click(grok); assert.equal(brain.getAttribute('data-tai-picked'), 'xai-realtime', 'selecting a cloud card picks it');
@@ -158,6 +158,8 @@ await provesAsync({ claim: 'v688.gatec.minutes_in_discover', id: 'v688.gatec.lis
   const w = await mount(<TaiCapabilitiesWorkspace minutes={<TaiMinutesSettings cloudAvailable />} />);
   try {
     await settle(150);
+    // v6.8.8.9 s9 (S1): Abilities opens on Controls; Take minutes is a card under This Mac
+    await click(w.qa('.tai-ability-tabs [role="tab"]').find(b => b.textContent === 'This Mac')); await settle(150);
     assert.equal(w.qa('[data-tai-minutes-settings]').length, 0, 'v6.8.8.3 G2b: not mounted inline; the card keeps only the ability');
     const row = w.q('[data-tai-capability="scribe.start"]');
     assert.ok(row, 'Discover capabilities lists Take minutes as a capability row');

@@ -161,7 +161,7 @@ test('the voice-log counts the turn row loses past its 64th number are what turn
 test('probe-list: turn-start and turn-times are darwin parts of turn, in stage turn-1 right after it', () => {
   const { list } = loadProbeList(KIT_ROOT);
   const stage = list.stages['turn-1'], i = stage.indexOf('turn');
-  assert.deepEqual(stage.slice(i), ['turn', 'turn-start', 'turn-times']);
+  assert.deepEqual(stage.slice(i, i + 3), ['turn', 'turn-start', 'turn-times']);   // v6.8.8.9 s9 (0.9): `hear-me` may follow
   for (const id of ['turn-start', 'turn-times']) {
     const d = list.probes[id];
     assert.equal(d.partOf, 'turn'); assert.equal(d.kind, 'module'); assert.equal(d.platform, 'darwin'); assert.equal(d.module, `scripts/probe/probes/${id}.mjs`);

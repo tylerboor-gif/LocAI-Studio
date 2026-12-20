@@ -4,7 +4,8 @@
 // Real modules; the launcher and both brains are stand-ins. $0, no network.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { chooseDeep, createDeepSeat, loadDeepBrain, saveDeepBrain, DEEP_BRAIN_KEY, QWEN_LOADING_LINE } from '../../src/utils/tai/brains/deepSeat';
+import { chooseDeep, createDeepSeat, loadDeepBrain, saveDeepBrain, DEEP_BRAIN_KEY, localLoadingLine } from '../../src/utils/tai/brains/deepSeat';
+import { seatedLocalModel, DEFAULT_LOCAL_MODEL } from '../../src/utils/tai/localModels';   // v6.8.8.9 s4 (G2/G3), rule 19
 import { loadCloudPrefs, setCloudPrefsIsolation } from '../../src/utils/tai/cloudPrefs';
 import { createQwenResponder, PCC_IDENTITY } from '../../src/utils/tai/qwenResponder';
 import { SOURCE_CLOUD_PERMISSIONS } from '../../src/utils/tai/brains/cloudLane';
@@ -77,12 +78,12 @@ await provesAsync({ ...C, id: 'v6882.b1_b2_b4.deep_seat_answers_and_falls_back',
   assert.ok(!b.calls.some(c => c.startsWith('qwen')));
 });
 
-await provesAsync({ ...C, id: 'v6882.b7.qwen_loading_line_with_host_mark', sourceRef: 'brains/deepSeat.ts QWEN_LOADING_LINE' }, async () => {
+await provesAsync({ ...C, id: 'v6882.b7.qwen_loading_line_with_host_mark', sourceRef: 'brains/deepSeat.ts localLoadingLine' }, async () => {
   const b = brains(); const seat = createDeepSeat({ pcc: b.pcc, qwen: b.qwen, cloudPro: b.pro, setting: () => 'pcc' });
   const routes: Array<Record<string, unknown>> = [], said: string[] = [];
-  assert.equal(await seat.respond('Ask Qwen why?', ctx(routes, said)), `${QWEN_LOADING_LINE} qwen says hi`);
-  assert.equal(QWEN_LOADING_LINE, 'Loading Qwen.');
-  assert.equal(said[0], `${QWEN_LOADING_LINE} `);
+  assert.equal(await seat.respond('Ask Qwen why?', ctx(routes, said)), `${localLoadingLine()} qwen says hi`);
+  assert.equal(localLoadingLine(), `Loading ${seatedLocalModel().label}.`, 'the line names the local model in the seat (its profile\'s label)');
+  assert.equal(said[0], `${localLoadingLine()} `);
   assert.ok(routes.some(r => (r.host as { kind?: string } | undefined)?.kind === 'status'), 'her own words, host-marked');
   // Typed decision naming Qwen
   const b2 = brains(); const seat2 = createDeepSeat({ pcc: b2.pcc, qwen: b2.qwen, cloudPro: b2.pro, setting: () => 'pcc' });
@@ -92,7 +93,7 @@ await provesAsync({ ...C, id: 'v6882.b7.qwen_loading_line_with_host_mark', sourc
   const b3 = brains(); const seat3 = createDeepSeat({ pcc: b3.pcc, qwen: b3.qwen, cloudPro: b3.pro, setting: () => 'qwen' });
   const said3: string[] = [];
   assert.equal(await seat3.respond('Why?', ctx([], said3)), 'qwen says hi');
-  assert.ok(!said3.some(t => t.includes(QWEN_LOADING_LINE)));
+  assert.ok(!said3.some(t => t.includes(localLoadingLine())));
 });
 
 proves({ ...C, id: 'v6882.b9.deep_brain_migrates_from_cloud_prefs', sourceRef: 'brains/deepSeat.ts loadDeepBrain / saveDeepBrain' }, () => {
@@ -105,7 +106,7 @@ proves({ ...C, id: 'v6882.b9.deep_brain_migrates_from_cloud_prefs', sourceRef: '
     ls.setItem(DEEP_BRAIN_KEY, 'banana'); assert.equal(loadDeepBrain(), 'qwen', 'a garbage stored value reads Qwen');
     // Saving the one control also sets the Apple Cloud consent to match.
     setCloudPrefsIsolation({ prefs: { appleCloud: true } });
-    saveDeepBrain('qwen'); assert.equal(loadCloudPrefs().appleCloud, false); assert.equal(ls.getItem(DEEP_BRAIN_KEY), 'qwen');
+    saveDeepBrain('qwen'); assert.equal(loadCloudPrefs().appleCloud, false); assert.equal(ls.getItem(DEEP_BRAIN_KEY), DEFAULT_LOCAL_MODEL.key, 'saving `qwen` stores the local model he chose last (v6.8.8.9 s4, G2)');
     saveDeepBrain('pcc'); assert.equal(loadCloudPrefs().appleCloud, true); assert.equal(ls.getItem(DEEP_BRAIN_KEY), 'pcc');
     // Nothing saved yet: Apple Cloud off migrates to Qwen (and is saved); on migrates to Private cloud.
     ls.removeItem(DEEP_BRAIN_KEY); setCloudPrefsIsolation({ prefs: { appleCloud: false } });
@@ -142,7 +143,7 @@ await provesAsync({ ...C, id: 'v6882.b4.qwen_stopped_after_idle', sourceRef: 'br
   const said: string[] = [];
   await seat.respond('Ask Qwen about it.', ctx([], said));
   assert.equal(seat.qwenPrepared, true);
-  assert.equal(said[0], `${QWEN_LOADING_LINE} `, 'v6.8.8.2 B7 (Ty, 11-25): she says so when Qwen loads');
+  assert.equal(said[0], `${localLoadingLine()} `, 'v6.8.8.2 B7 (Ty, 11-25): she says so when Qwen loads');
   await new Promise(r => setTimeout(r, 60));
   assert.equal(seat.qwenPrepared, false); assert.ok(b.calls.includes('qwen:close'), 'stopped after the idle time');
 });

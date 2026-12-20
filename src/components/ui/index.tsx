@@ -34,7 +34,8 @@ export function ButtonRow({ children, className, ...rest }: HTMLAttributes<HTMLD
 
 /* ── Icon button (v6.8.7.1) ──────────────────────────────────────────────────────────────────────────────────────── */
 /** A small square action with an icon. `label` is both the accessible name and the tooltip, so meaning is never icon-only. */
-export type IconName = 'move' | 'restore' | 'close' | 'lock' | 'eye' | 'eye-off' | 'pause' | 'play' | 'stop' | 'hand';
+export type IconName = 'move' | 'restore' | 'close' | 'lock' | 'eye' | 'eye-off' | 'pause' | 'play' | 'stop' | 'hand' | 'star' | 'star-filled';
+const STAR_PATH = 'M8 1.8l1.9 4 4.3.5-3.2 3 .9 4.3L8 11.4l-3.9 2.2.9-4.3-3.2-3 4.3-.5z';
 const ICON_PATHS: Record<IconName, string> = {
   move: 'M8 1.5v13M1.5 8h13M8 1.5 6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2',
   restore: 'M2.5 6V2.5H6M13.5 10v3.5H10M2.5 2.5 7 7M13.5 13.5 9 9',
@@ -45,10 +46,12 @@ const ICON_PATHS: Record<IconName, string> = {
   pause: 'M5 3v10M11 3v10',
   play: 'M5 3.5v9l7.5-4.5z',
   stop: 'M4 4h8v8H4z',
+  star: STAR_PATH,
+  'star-filled': STAR_PATH,
   hand: 'M5 8V3.5a1 1 0 0 1 2 0V7M7 7V2.5a1 1 0 0 1 2 0V7M9 7V3.5a1 1 0 0 1 2 0V9c0 3-1.5 5-4 5S3.5 12.5 3 11L2 8.5a1 1 0 0 1 1.8-.8L5 9.5',
 };
 export function Icon({ name }: { name: IconName }) {
-  return <svg className="ui-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d={ICON_PATHS[name]} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+  return <svg className="ui-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d={ICON_PATHS[name]} fill={name === 'star-filled' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
 export function IconButton({ icon, label, className, type = 'button', title, ref, ...rest }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & { icon: IconName; label: string; ref?: Ref<HTMLButtonElement> }) {
   return <button ref={ref} type={type} className={cx('ui-icon-button', className)} aria-label={rest['aria-label'] ?? label} title={title ?? label} {...rest}><Icon name={icon} /></button>;
@@ -405,14 +408,17 @@ export function Tabs<T extends string>({ label, tabs, value, onChange, className
 export function Segmented<T extends string>({ label, tabs, value, onChange, className, fill = false, columns, mark, disabled = false }: Omit<ChoiceProps<T>, 'tabs'> & {
   tabs: ReadonlyArray<{ id: T; label: string; title?: string }>; fill?: boolean; columns?: number; mark?: { id: T; note?: string } | null; disabled?: boolean }) {
   const { refs, current, onKeyDown } = useRoving(tabs, value, onChange);
+  // v6.8.8.9 s4 (S1): a value that names none of the segments selects none (two rows of one choice: the Deep brain selector).
+  // The first segment still takes the keyboard's focus.
+  const selected = tabs.findIndex(t => t.id === value);
   const grid = fill && !!columns;
   return (
     <div role="radiogroup" aria-label={label} aria-disabled={disabled || undefined} className={cx('ui-segmented', fill && 'is-fill', grid && 'is-grid', disabled && 'is-disabled', className)}
       style={grid ? { '--ui-segmented-columns': columns } as CSSProperties : undefined} onKeyDown={disabled ? undefined : onKeyDown}>
       {tabs.map((t, i) => {
         const marked = mark?.id === t.id, name = marked && mark?.note ? `${t.title ?? t.label} · ${mark.note}` : t.title;
-        return <button key={t.id} ref={el => { refs.current[i] = el; }} type="button" role="radio" data-segment={t.id} aria-checked={i === current} title={name} aria-label={name}
-          data-marked={marked || undefined} disabled={disabled} tabIndex={i === current ? 0 : -1} className={cx('ui-segment', i === current && 'is-selected', marked && 'is-marked')}
+        return <button key={t.id} ref={el => { refs.current[i] = el; }} type="button" role="radio" data-segment={t.id} aria-checked={i === selected} title={name} aria-label={name}
+          data-marked={marked || undefined} disabled={disabled} tabIndex={i === current ? 0 : -1} className={cx('ui-segment', i === selected && 'is-selected', marked && 'is-marked')}
           onClick={() => onChange(t.id)}>{t.label}</button>;
       })}
     </div>

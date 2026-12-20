@@ -5,6 +5,12 @@ import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { InsightsSkills } from '../../src/components/insights/InsightsSkills';
+// v6.8.8.9 s9 (Gates K1, K4; rule 19): the run controls are the page's run card (the lens renders it above the tab with one run
+// hook); the Skills tab shows the results. Mounted here as the lens mounts them.
+import { CheckRunCard } from '../../src/components/insights/CheckRunCard';
+import { useCheckRun } from '../../src/components/insights/useCheckRun';
+import { brainList } from '../../src/utils/tai/brains/brainList';
+function SkillsPage(p: InsightsTabProps) { const run = useCheckRun(p.visible, brainList(), p.reload); return <><CheckRunCard run={run} /><InsightsSkills {...p} checkRun={run} /></>; }
 import type { InsightsTabProps } from '../../src/components/insights/types';
 import { setInsightsTransportForTests, type InsightsSummary, type SkillRun } from '../../src/utils/tai/insights/client';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -52,27 +58,30 @@ const opened: Array<[string, unknown]> = [];
 const mount = async (s: InsightsSummary, over: Partial<InsightsTabProps> = {}) => {
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
   const props: InsightsTabProps = { summary: s, error: null, reload: () => undefined, model: 'both', range: '7d', visible: true, open: (t, c) => { opened.push([t, c]); }, ...over };
-  await act(async () => { root.render(<InsightsSkills {...props} />); await settle(); });
+  await act(async () => { root.render(<SkillsPage {...props} />); await settle(); });
   return { host, unmount: async () => { await act(async () => root.unmount()); host.remove(); } };
 };
 const q = (h: Element, sel: string) => h.querySelector(sel) as HTMLElement | null;
 const text = (h: Element, sel: string) => q(h, sel)?.textContent ?? '';
 const click = async (el: Element | null) => { assert.ok(el); await act(async () => { (el as HTMLElement).click(); await settle(); }); };
 
-await provesAsync({ ...C, id: 'v6872.g4.skills.controls_estimate_before_click', sourceRef: 'src/components/insights/InsightsSkills.tsx' }, async () => {
+await provesAsync({ ...C, id: 'v6872.g4.skills.controls_estimate_before_click', sourceRef: 'src/components/insights/CheckRunCard.tsx, useCheckRun.ts (rewritten s9 K1)' }, async () => {
   const m = await mount(summary({ lastAt: NOW - DAY }));
   try {
-    assert.match(text(m.host, '[data-sk-start-quick]'), /Quick check-up · about 2 minutes/); assert.match(text(m.host, '[data-sk-start-full]'), /Full check-up · about 10 minutes/);
+    assert.match(text(m.host, '[data-ins-check-brain="all"] [data-ins-check-cost]'), /^about 2 minutes · 0 private-cloud calls · \$0$/, 'the quick check-up for every brain: its time before he clicks');
+    assert.match(text(m.host, '[data-ins-check-brain="apple"] [data-ins-check-cost]'), /^about 1 minute · /);
+    await click(q(m.host, '[data-ins-check="full"]')); assert.match(text(m.host, '[data-ins-check-brain="apple"] [data-ins-check-cost]'), /^about 3 minutes · /, 'and the full one\'s');
+    await click(q(m.host, '[data-ins-check="quick"]')); await click(q(m.host, '[data-ins-check-brain="apple"]'));
     assert.match(text(m.host, '[data-sk-first]'), /first time only/i);
     assert.equal(calls.some(c => c.path === '/tai/evals/run'), false, 'nothing starts by itself');
-    assert.equal(q(m.host, '[data-sk-cancel]'), null);
-    await click(q(m.host, '[data-sk-start-quick]'));
+    assert.equal(q(m.host, '[data-ins-check-stop]'), null);
+    await click(q(m.host, '[data-ins-check-start]'));
     const posted = calls.find(c => c.path === '/tai/evals/run')!; assert.equal(JSON.parse(posted.body!).size, 'quick');
-    assert.match(text(m.host, '[data-sk-state]'), /Getting ready \(first time only\)/);
-    assert.equal((q(m.host, '[data-sk-start-quick]') as HTMLButtonElement).disabled, true, 'one run at a time');
-    await click(q(m.host, '[data-sk-cancel]'));
+    assert.match(text(m.host, '[data-ins-check-line]'), /getting ready \(first time only\)/);
+    assert.equal(q(m.host, '[data-ins-check-start]'), null, 'one run at a time: Start is Stop');
+    await click(q(m.host, '[data-ins-check-stop]'));
     assert.ok(calls.some(c => c.path === '/tai/evals/cancel'), 'Stop cancels the run');
-    assert.match(text(m.host, '[data-sk-state]'), /stopped/i);
+    assert.match(text(m.host, '[data-sk-run-row="apple"]'), /stopped/i);
   } finally { await m.unmount(); }
 });
 
@@ -139,11 +148,11 @@ await provesAsync({ ...C, id: 'v6872.g4.skills.checkup_due_notice', sourceRef: '
   let m = await mount(summary({ lastAt: NOW - DAY }));
   try { assert.equal(q(m.host, '[data-sk-due]'), null, 'a recent check-up on the same macOS is not nagged about'); } finally { await m.unmount(); }
   m = await mount(summary({ lastAt: NOW - 10 * DAY }));
-  try { assert.match(text(m.host, '[data-sk-due]'), /10 days ago/); assert.ok(q(m.host, '[data-sk-start-quick]')); } finally { await m.unmount(); }
+  try { assert.match(text(m.host, '[data-sk-due]'), /10 days ago/); assert.ok(q(m.host, '[data-ins-check-start]')); } finally { await m.unmount(); }
   m = await mount(summary({ lastAt: NOW - DAY, osBuild: '27A050' }));
   try { assert.match(text(m.host, '[data-sk-due]'), /macOS changed since the last check-up/); } finally { await m.unmount(); }
   m = await mount(null as never, { summary: null, error: "LocAI isn't answering." });
-  try { assert.match(m.host.textContent ?? '', /LocAI isn't answering/); assert.equal(q(m.host, '[data-sk-start-quick]'), null); } finally { await m.unmount(); }
+  try { assert.match(m.host.textContent ?? '', /LocAI isn't answering/); assert.equal(q(m.host, '[data-sk-results]'), null, 'no results without a summary'); } finally { await m.unmount(); }
 });
 
 finishEvidenceSuite('v6872-insights-skills');

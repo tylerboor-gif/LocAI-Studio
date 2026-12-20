@@ -268,3 +268,43 @@ test('HandsRules.swift holds the same typing-place lists, bound and line as hand
   assert.match(fn, /handsTypingPlaceRoles\.contains\(role\), !handsTypingPlaceSubrolesLeftOut\.contains\(subrole\), enabled, insertable/);
   assert.match(fn, /!handsSensitiveIdentity\(identity \+ " " \+ subrole\)/, 'the same sensitive check as hands-acts.mjs (identity then subrole)');
 });
+
+// v6.8.8.9 s5 (Gate H): the readiness codes, her not-ready lines and the failure list are held equal across Swift, the stand-in, the page and the probe.
+test('HandsRules.swift handsReadyCodes equals HANDS_READY_CODES, and every code has its own line', async () => {
+  const { HANDS_READY_CODES, handsNotReadyLine } = await import('./hands-acts.mjs');
+  assert.deepEqual(swiftList('handsReadyCodes'), [...HANDS_READY_CODES]);
+  assert.equal(new Set(HANDS_READY_CODES).size, HANDS_READY_CODES.length);
+  for (const code of ['no-place', 'walk-out-of-time', 'cursor-not-placed', 'places-many']) assert.ok(HANDS_READY_CODES.includes(code), code);
+  assert.match(handsNotReadyLine('no-place', 'Notes'), /nowhere to type/);
+  assert.equal(handsNotReadyLine('walk-out-of-time', 'Notes'), 'I ran out of time looking for where to type in Notes.');
+});
+test('HandsFront.swift handsNotReadyLine holds the same lines as hands-acts.mjs handsNotReadyLine', async () => {
+  const { handsNotReadyLine } = await import('./hands-acts.mjs');
+  const front = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'Senses', 'HandsFront.swift'), 'utf8');
+  const fn = front.match(/func handsNotReadyLine\(_ why: String, _ name: String\) -> String \{[\s\S]*?\n\}/)?.[0] ?? '';
+  assert.ok(fn, 'handsNotReadyLine is in HandsFront.swift');
+  const cases = [...fn.matchAll(/(?:case "([a-z-]+)"|default): return "((?:[^"\\]|\\.)*)"/g)].map(m => [m[1] ?? 'default', m[2].replace(/\\\(name\)/g, 'NAME')]);
+  assert.equal(cases.length, 9, 'eight codes and the default');
+  for (const [code, line] of cases) assert.equal(handsNotReadyLine(code === 'default' ? 'no-insertion' : code, 'NAME'), line, code);
+});
+test('the three HANDS_FAILURES lists (Swift enum order, diagnostics.ts, hands-native-owner.mjs) are equal and end with NOT_READY_FOR_TEXT', async () => {
+  const dir = dirname(fileURLToPath(import.meta.url));
+  const enumBlock = swift.match(/enum HandsFailure: String \{([\s\S]*?)\n\}/)?.[1] ?? '';
+  const fromSwift = [...enumBlock.matchAll(/= "([A-Z_]+)"/g)].map(m => m[1]);
+  const listOf = (path) => [...readFileSync(join(dir, '..', '..', path), 'utf8').match(/HANDS_FAILURES = \[([^\]]+)\]/)[1].matchAll(/'([A-Z_]+)'/g)].map(m => m[1]);
+  const page = listOf('src/utils/tai/hands/diagnostics.ts'), probe = listOf('scripts/probe/probes/hands-native-owner.mjs');
+  assert.deepEqual(page, fromSwift); assert.deepEqual(probe, fromSwift);
+  assert.equal(fromSwift.at(-1), 'NOT_READY_FOR_TEXT');
+  assert.equal(new Set(fromSwift).size, fromSwift.length);
+});
+
+// v6.8.8.9 session 6, Gate H2: the codes she can cure go back to her; the others never do; the line no longer tells him to make one.
+test('HANDS_CURABLE_CODES are four ready codes; each has a plain clause naming the app; the codes never sent back have none', async () => {
+  const { HANDS_CURABLE_CODES, HANDS_READY_CODES, handsCureClause, handsNotReadyLine } = await import('./hands-acts.mjs');
+  assert.deepEqual([...HANDS_CURABLE_CODES], ['no-document', 'no-window', 'no-place', 'no-focused-field']);
+  assert.ok(Object.isFrozen(HANDS_CURABLE_CODES)); for (const c of HANDS_CURABLE_CODES) assert.ok(HANDS_READY_CODES.includes(c), c);
+  for (const c of HANDS_CURABLE_CODES) { const t = handsCureClause(c, 'TextEdit'); assert.match(t, /TextEdit/, c); assert.match(t, /nothing was typed/, c); }
+  for (const c of ['sensitive-field', 'dialog', 'places-many']) assert.equal(handsCureClause(c, 'TextEdit'), '', `${c} has no clause: never sent back`);
+  assert.equal(handsNotReadyLine('no-document', 'TextEdit'), 'TextEdit has no document open.');
+  for (const c of HANDS_READY_CODES) assert.doesNotMatch(handsNotReadyLine(c, 'TextEdit'), /make a new one/i, `${c} does not tell him to make one`);
+});

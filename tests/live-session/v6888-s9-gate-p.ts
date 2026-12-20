@@ -19,6 +19,7 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
+import { LOCAL_MODEL_PROFILES } from '../../src/utils/tai/localModels';
 import { createDeepSeat, saveDeepBrain, CLOUD_PRO_HANDOFF_TOKEN, loadDeepBrain, loadDeepBrainChoice, DEEP_BRAIN_OPTIONS, CLOUD_PRO_THINKING, cloudProCannotLine } from '../../src/utils/tai/brains/deepSeat';
 import { armCloudPro, resetDeepChoiceForTests } from '../../src/utils/tai/brains/deepChoice';
 import { cloudProGenerate, cloudProReadiness, resetCloudProForTests, CLOUD_PRO_SHORTCUT, CLOUD_PRO_RECIPE } from '../../src/utils/tai/brains/cloudPro';
@@ -124,7 +125,7 @@ function fresh(choice: 'pcc' | 'cloud-pro') {
 const Q1 = 'Why does my mix sound muddy when the pads come in?', Q2 = 'And what about the vocals?', Q3 = 'What is twelve times seven?';
 
 proves({ ...C, id: 'v6888.s9.p2.cloud_pro_sits_between_private_cloud_and_qwen_with_its_line_and_keeps_the_private_cloud_in_the_seat', sourceRef: 'brains/deepSeat.ts DEEP_BRAIN_OPTIONS, loadDeepBrain, loadDeepBrainChoice, saveDeepBrain' }, () => {
-  assert.deepEqual(DEEP_BRAIN_OPTIONS.map(o => o.value), ['pcc', 'cloud-pro', 'qwen']);
+  assert.deepEqual(DEEP_BRAIN_OPTIONS.map(o => o.value), ['pcc', 'cloud-pro', ...LOCAL_MODEL_PROFILES.map(p => p.key)], 'v6.8.8.9 s4 (G2): the local choices are the profiles LocAI holds, by key');
   const line = DEEP_BRAIN_OPTIONS[1]!.line ?? '';
   for (const part of [/deeper thinking/, /whole reply after a wait/, /no tools/, /about 50 a day/]) assert.match(line, part);
   saveDeepBrain('cloud-pro');

@@ -16,7 +16,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createRoot } from 'react-dom/client';
 import { act } from 'react';
-import { TaiToday } from '../../src/components/TaiToday';
+import { TaiToday, startOfDay } from '../../src/components/TaiToday';
 import { setStandingTransportForTests, type BoardNote, type MacReading, type OpenLoop, type StandingState } from '../../src/utils/tai/standing/client';
 import { startStanding, lastBeat, checkNow } from '../../src/utils/tai/standing/live';
 import { taiJobs, registerJobRerun } from '../../src/utils/tai/jobs/client';
@@ -528,13 +528,16 @@ try {
   });
 
   /* h ─ Closed this week ───────────────────────────────────────────────────────────────────────────────────────────── */
-  await provesAsync({ ...C, id: 'v6886.s3t.h_closed_this_week_counts_by_outcome_and_the_list_in_a_pill', sourceRef: 'TaiToday closed Surface ← today.closedThisWeek, outcomeCountWord' }, async () => {
-    await prepare({ loops: [closedLoop('job:h1', 'Find the tide table', 'done', DAY), closedLoop('job:h2', 'Book the table', 'done', 2 * DAY), closedLoop('job:h3', 'Look up train times', 'failed', 3 * DAY), closedLoop('job:h4', 'Plan the trip', 'cancelled', 4 * DAY),
-      closedLoop('job:h5', 'Check the old invoice', 'unknown', 5 * DAY), closedLoop('noticed:h6', 'Ty is in a long-term commitment.', 'not-owed', 6 * DAY), closedLoop('job:h7', 'Eight days ago', 'done', 8 * DAY)] });
+  /* s9 Gate C (C4, rule 19) [Ty, 12-11: "Today shows today"]: the closed list is today's; a loop closed before today is Activity's. */
+  await provesAsync({ ...C, id: 'v6886.s3t.h_closed_today_counts_by_outcome_and_the_list_in_a_pill', sourceRef: 'TaiToday closed Surface (Closed today) ← today.closedThisWeek on loops closed since startOfDay, outcomeCountWord' }, async () => {
+    const SOD = startOfDay(NOW), ago = (k: number) => Math.round((NOW - SOD) * k / 8);
+    await prepare({ loops: [closedLoop('job:h1', 'Find the tide table', 'done', ago(1)), closedLoop('job:h2', 'Book the table', 'done', ago(2)), closedLoop('job:h3', 'Look up train times', 'failed', ago(3)), closedLoop('job:h4', 'Plan the trip', 'cancelled', ago(4)),
+      closedLoop('job:h5', 'Check the old invoice', 'unknown', ago(5)), closedLoop('noticed:h6', 'Ty is in a long-term commitment.', 'not-owed', ago(6)), closedLoop('job:h0', 'Yesterday evening', 'done', NOW - SOD + HOUR), closedLoop('job:h7', 'Eight days ago', 'done', 8 * DAY)] });
     const m = await mount();
     try {
+      assert.match(text(q(m.host, '#tai-today-closed-h')!), /^Closed today/, 'the list is today\'s');
       const counts = qa(m.host, '[data-tai-closed-count]');
-      assert.deepEqual(counts.map(c => [c.getAttribute('data-tai-closed-count'), text(c)]), [['done', '2 done'], ['failed', '1 failed'], ['cancelled', '1 cancelled'], ['unknown', '1 ended, outcome not recorded'], ['not-owed', '1 not something to do']], 'a badge per outcome, in order; a loop closed eight days ago is not this week');
+      assert.deepEqual(counts.map(c => [c.getAttribute('data-tai-closed-count'), text(c)]), [['done', '2 done'], ['failed', '1 failed'], ['cancelled', '1 cancelled'], ['unknown', '1 ended, outcome not recorded'], ['not-owed', '1 not something to do']], 'a badge per outcome, in order; a loop closed yesterday or eight days ago is not today');
       assert.ok(counts[1]!.className.includes('is-bad') && counts[3]!.className.includes('is-warn'));
       const pill = q(m.host, '[data-tai-today-closed-all]')!;
       assert.equal(text(pillOf(pill)), 'Show all 6');
@@ -554,7 +557,7 @@ try {
   await provesAsync({ ...C, id: 'v6886.s3t.i_every_action_today_had_before_is_reachable', sourceRef: 'TaiToday (all)' }, async () => {
     const undo = registerJobRerun('s3-kind', () => undefined);
     const stopped_i = fnd(stopped);
-    await prepare({ bigApp: true, findings: [fnd(addressed), stopped_i], loops: [mk({ id: 'noticed:a', what: 'Call the bank' }), mk({ id: 'minutes:1', what: 'Send Sam the figures', owner: 'tai', from: 'minutes' }), closedLoop('job:z1', 'Old thing', 'done', DAY)] });
+    await prepare({ bigApp: true, findings: [fnd(addressed), stopped_i], loops: [mk({ id: 'noticed:a', what: 'Call the bank' }), mk({ id: 'minutes:1', what: 'Send Sam the figures', owner: 'tai', from: 'minutes' }), closedLoop('job:z1', 'Old thing', 'done', Math.round((NOW - startOfDay(NOW)) / 2))   /* s9 C4: closed today, so the closed list is there */] });
     const queue = createJobQueue({ persist: () => undefined });
     queue.adopt([job({ id: 'rr', title: 'Look up bus times', kind: 's3-kind', state: 'waiting-on-you', startedAt: null }), job({ id: 'dn', title: 'Find the tide table', state: 'done', result: 'r', endedAt: NOW - MIN })]);
     queue.submit<string>({ kind: 's3-kind', title: 'Running one', origin: 'conversation', heavy: false }, () => new Promise<string>(() => undefined));

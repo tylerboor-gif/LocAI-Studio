@@ -21,6 +21,7 @@ import type { TaiTurnRoute } from '../sessionProtocol';
 import { dispatchCapability, dispatchSnapshot, confirmCapabilityRun, registerCapabilityExecutor, type RequestedBy } from '../capabilities/dispatch';
 import { policyNeedsAsk } from '../capabilities/policy';
 import { nativeInvoke } from '../nativeClient';
+import { activityEvent } from '../activity/client';   // v6.8.8.9 s6 (M1b)
 import { confirmsRun, declinesRun } from '../shortcutIntents';
 import { askOrRunShortcut } from '../ownerShortcuts';
 
@@ -29,11 +30,13 @@ import { setTimer, cancelTimer, timersNow, readTimers, leftLine } from '../stand
 import { addEventFromWords } from '../senses/calendarIntent';
 import { addReminderFromWords } from '../senses/reminderCreate';
 import { PERSONA_RECORD } from '../personaRecord';
-import { typeInApp, pressInApp, typingChoice, pressingChoice, HANDS_STEPS_REVIEW_TOOL, type HandsStepShown } from '../hands/appHands';
-import { handsActConsent, handsControlCategory, handsPressConsent } from '../../../../scripts/tai-native/hands-acts.mjs';
+import { typeInApp, pressInApp, typingChoice, pressingChoice, HANDS_STEPS_REVIEW_TOOL, type HandsStepShown, type HandsTypingReady } from '../hands/appHands';
+import { handsActConsent, handsControlCategory, handsPressConsent, HANDS_CURABLE_CODES, handsCureClause } from '../../../../scripts/tai-native/hands-acts.mjs';
 import { requestToolApproval } from '../../toolApproval';
 import { musicLibraryOn } from './musicLibrary';
 import { MEDIA_PLAY_PAGE_DEADLINE_MS } from '../../../../scripts/tai-native/media-limits.mjs';
+import { askHer, herOrLocai, type HerAsk, type HerOutcome } from './herWords';   // v6.8.8.9 s7 (Gate N)
+import { replayRunning } from '../telemetry/replayGate';   // v6.8.8.9 s8 (0.3)
 export { MEDIA_APPS, MEDIA_ACTIONS, cleanAppName, type MacCommand, type MediaApp, type MediaAction } from './macCommand';
 export const APP_OPEN_CAPABILITY = 'mac.app.open', MEDIA_CAPABILITY = 'mac.media.control';
 /** v6.8.8.8 s3 (C2, C3): play something he names; open a page or a search in his browser. */
@@ -189,28 +192,48 @@ const pending = new Map<string, { cmd: ActCommand; rest: MacCommand[]; expiresAt
 export const pendingMacCommand = (sessionId: string | undefined, now = Date.now()) => { const p = pending.get(sessionId ?? ''); return p && p.expiresAt > now ? p.cmd : null; };
 export function resetMacCommandsForTests(): void { pending.clear(); }
 
-export interface MacCommandDeps { dispatch?: typeof dispatchCapability; snapshot?: typeof dispatchSnapshot; now?: () => number; askShortcut?: typeof askOrRunShortcut;
+export interface MacCommandDeps { /** v6.8.8.9 s8 (0.3): is a conversation replay running (telemetry/replayGate.ts) */ replay?: () => boolean; dispatch?: typeof dispatchCapability; snapshot?: typeof dispatchSnapshot; now?: () => number; askShortcut?: typeof askOrRunShortcut;
   /** C5: an event or a reminder from his words (senses/calendarIntent.ts, senses/reminderCreate.ts). */ addEvent?: typeof addEventFromWords; addReminder?: typeof addReminderFromWords;
   /** v6.8.8.8 s9 (H2): typing in an app (hands/appHands.ts typeInApp). */ typeIn?: typeof typeInApp;
   /** v6.8.8.8 s10 (H1, H5): pressing in an app (hands/appHands.ts pressInApp), and the one card of a turn's steps. */ pressIn?: typeof pressInApp; review?: typeof requestToolApproval }
 /** s10 (H5): what a step knows of the chain it is in: an app opened earlier in it (no pre-card target, the bounded wait), his
  *  one yes on the steps card, and the step after it. */
 interface Chain { afterOpen: boolean; approved: boolean; next: MacCommand | null }
-type Step = { cmd: MacCommand; line: string; outcome: string };
+export type Step = { cmd: MacCommand; line: string; outcome: string; /** v6.8.8.9 s5 (H1) */ hands?: HandsTypingReady; /** v6.8.8.9 s6 (H1): the app an open_app opened, by its own name */ openedApp?: string;
+  /** s6 (M1): a play's numbers: how long the app took to start (when this play started it), found, the player's state, the wait for "playing" */ play?: { launchedMs: number; found: boolean; played: boolean; state: string; waitSeconds: number };
+  /** s6 (H6): how long this step took (ms) */ ms?: number };
 /** LocAI's own marked line (never given to a model as hers or his), for one command or two in his order. */
-function say(context: TaiResponderContext, line: string, steps: readonly Step[], by: RequestedBy, notRun: MacCommand | null = null): string {
+function say(context: TaiResponderContext, line: string, steps: readonly Step[], by: RequestedBy, notRun: MacCommand | null = null, /** s7 (N2) */ her: HerOutcome | null = null): string {
   const [first, then] = steps;
   const via = by === 'owner-intent' ? 'read on this Mac' : "the deep brain's tool";
   context.onRoute?.({ answeredBy: 'none', host: { kind: 'status', whole: true }, macCommand: { kind: first!.cmd.kind, outcome: first!.outcome, by: by === 'owner-intent' ? 'command-read' : 'deep-brain',
       ...(then ? { then: { kind: then.cmd.kind, outcome: then.outcome } } : {}), ...(notRun ? { notRun: notRun.kind } : {}),
       // v6.8.8.8 s4 (X1): each step with its details and its own line: the next deep turn is given it as her earlier call.
-      steps: steps.map(s => ({ cmd: s.cmd, line: s.line.slice(0, 300), outcome: s.outcome })) },
+      steps: steps.map(s => ({ cmd: s.cmd, line: s.line.slice(0, 300), outcome: s.outcome, ...(s.hands ? { hands: s.hands } : {}), ...(Number.isFinite(s.ms) ? { ms: s.ms } : {}), ...(s.play ? { play: s.play } : {}) })), ...(steps.find(s => s.hands)?.hands ? { hands: steps.find(s => s.hands)!.hands } : {}),
+      /* v6.8.8.9 s6 (H6): where a command turn's time goes, from its own steps: each step's ms (steps[].ms) and their sum here;
+         the hands' own wait for the window is in `hands.waitedMs`. */
+      ...(steps.some(s => Number.isFinite(s.ms)) ? { ms: steps.reduce((n, s) => n + (Number.isFinite(s.ms) ? s.ms! : 0), 0) } : {}),
+      /* v6.8.8.9 s7 (N2, N4): whose sentence was said (hers, or LocAI's with why), her time and the wait past the receipt; the
+         receipt itself stays in steps[].line, shown under her sentence and never spoken. */
+      ...(her && her.why !== 'not-asked' ? { said: her.said, ...(her.why ? { saidWhy: her.why.slice(0, 60) } : {}), ...(her.herMs != null ? { herMs: her.herMs } : {}), ...(her.waitedMs != null ? { herWaitMs: her.waitedMs } : {}), ...(her.herShared != null ? { herShared: her.herShared } : {}) } : {}) },
     reason: steps.length > 1 ? `${steps.length} Mac commands (${steps.map(x => x.cmd.kind).join(', then ')}), ${via}: LocAI ran each through the dispatcher in his order and said what happened.`
       : `A Mac command (${first!.cmd.kind}), ${via}: LocAI ran it through the dispatcher and said what happened.${notRun ? ` The next one (${notRun.kind}) was not run.` : ''}` } as TaiTurnRoute);
   context.onText?.(line);
   return line;
 }
 
+/** M1b: an uncertain play's real outcome, from the player (read once, 3 s after; nothing is started or pressed). Never throws. */
+export async function closeUncertainPlay(cmd: Extract<MacCommand, { kind: 'play' }>, activityId: string, deps: { invoke?: typeof nativeInvoke; event?: typeof activityEvent; wait?: (ms: number) => Promise<void> } = {}): Promise<'verified' | 'failed' | null> {
+  try {
+    await (deps.wait ?? (ms => new Promise<void>(r => setTimeout(r, ms))))(3000);
+    const { result } = await (deps.invoke ?? nativeInvoke)<{ running?: boolean; state?: string; title?: string; artist?: string }>('senses', 'media', 'state', { app: cmd.app }, { deadlineMs: 12000 });
+    const fold = (x: unknown) => String(x ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), what = fold(cmd.what);
+    const playing = result.running === true && result.state === 'playing' && !!what && [result.title, result.artist].some(x => fold(x).includes(what) || (!!fold(x) && what.includes(fold(x))));
+    const outcome = playing ? 'verified' as const : 'failed' as const;
+    await (deps.event ?? activityEvent)(activityId, 'verification', { outcome, reason: playing ? `${MEDIA_NAME[cmd.app]} was playing it when LocAI read the player afterwards.` : result.running ? `${MEDIA_NAME[cmd.app]} was ${result.state || 'not playing'} when LocAI read the player afterwards: it did not start.` : `${MEDIA_NAME[cmd.app]} was not running when LocAI read the player afterwards: it did not start.`, basis: 'deterministic' });
+    return outcome;
+  } catch { return null; }
+}
 /** One command: run it, or say it asks first when its pill says so (`outcome: 'asked'`). Its line is returned, not said. */
 async function step(cmd: MacCommand, context: TaiResponderContext, by: RequestedBy, deps: MacCommandDeps, confirmation?: string, chain: Chain = { afterOpen: false, approved: false, next: null }): Promise<Step> {
   if (cmd.kind === 'shortcut') {
@@ -223,7 +246,7 @@ async function step(cmd: MacCommand, context: TaiResponderContext, by: Requested
   /* v6.8.8.8 s3 (C5): an event or a reminder: the exact draft from his words, through its own review card (its pill stays
      as it is); done only when it was written. */
   if (cmd.kind === 'add_event' || cmd.kind === 'add_reminder') {
-    const r = await (cmd.kind === 'add_event' ? (deps.addEvent ?? addEventFromWords) : (deps.addReminder ?? addReminderFromWords))(cmd.said, context);
+    const r = await (cmd.kind === 'add_event' ? (deps.addEvent ?? addEventFromWords) : (deps.addReminder ?? addReminderFromWords))(cmd.said, context, cmd.fields ? { fields: cmd.fields } : {});   // s6 (E1)
     return { cmd, line: r.text, outcome: r.made ? 'done' : 'not-done' };
   }
   /* v6.8.8.8 s9 (H2): typing in an app: its own consent (hands-acts.mjs: his pill "Typing in your apps", a card with exactly
@@ -233,7 +256,7 @@ async function step(cmd: MacCommand, context: TaiResponderContext, by: Requested
   /* s10 (H5): `afterOpen` holds for every step after a done open_app in the same chain (not only the next one), and his one
      yes on the steps card stands for the step's own card (a send or a delete keeps its own). */
   const ids = { turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal, ...(chain.afterOpen ? { afterOpen: true } : {}), ...(chain.approved ? { approved: true } : {}) };
-  if (cmd.kind === 'type_text') { const r = await (deps.typeIn ?? typeInApp)(cmd.app, cmd.text, ids); return { cmd, line: r.line, outcome: r.outcome === 'done' ? 'done' : r.outcome === 'uncertain' ? 'uncertain' : 'not-done' }; }
+  if (cmd.kind === 'type_text') { const r = await (deps.typeIn ?? typeInApp)(cmd.app, cmd.text, ids); return { cmd, line: r.line, outcome: r.outcome === 'done' ? 'done' : r.outcome === 'uncertain' ? 'uncertain' : 'not-done', ...(r.ready ? { hands: r.ready } : {}) }; }
   // s10 (H1, H2): a button or a menu item pressed by name; typing after it waits (bounded) for the new text area.
   if (cmd.kind === 'press') { const r = await (deps.pressIn ?? pressInApp)(cmd.app, cmd.control, { ...ids, ...(chain.next?.kind === 'type_text' ? { thenType: true } : {}) }); return { cmd, line: r.line, outcome: r.outcome === 'done' ? 'done' : r.outcome === 'uncertain' ? 'uncertain' : 'not-done' }; }
   // H1: a window is read for the deep brain to answer from (turn/deepTools.ts); it is never run as a command here.
@@ -249,9 +272,18 @@ async function step(cmd: MacCommand, context: TaiResponderContext, by: Requested
   }
   const run = await (deps.dispatch ?? dispatchCapability)<Record<string, unknown>>({ id: call.id, args: call.args, requestedBy: by, turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal, why: call.what,
     ...(confirmation ? { confirmation } : {}) });
+  /* v6.8.8.9 s6 (M1b). Cause (seven plays in Activity as "Needs your look": "Its check was due, and no outcome was recorded
+     within two minutes"): a play is written "uncertain" when its turn was stopped or interrupted while it ran (the turn's
+     signal: his Stop, a newer turn of his, the conversation ending first) or its page deadline passed, and nothing read what
+     the player then did. It is closed now with its real outcome: the player is read (media.state, read only) a moment after,
+     and the entry gets its outcome, played or not, with what the player said. */
+  if (run.status === 'uncertain' && cmd.kind === 'play') void closeUncertainPlay(cmd, run.activityId);
   if (context.signal?.aborted) throw new DOMException('Stopped', 'AbortError');
   // T2: it ran, and it is done only when what he asked for happened (a play that did not start is not done).
-  if (run.status === 'ran') return { cmd, line: doneLine(cmd, run.result?.value ?? null), outcome: notStarted(cmd, run.result?.value ?? null) ? 'not-done' : 'done' };
+  if (run.status === 'ran') { const value = run.result?.value ?? null, app = cmd.kind === 'open_app' && typeof (value as { app?: unknown } | null)?.app === 'string' ? (value as { app: string }).app : null;
+    const v = (value ?? {}) as { launchedMs?: unknown; found?: unknown; played?: unknown; state?: unknown; playingWaitSeconds?: unknown; playSent?: unknown };
+    const play = cmd.kind === 'play' ? { launchedMs: Number.isFinite(v.launchedMs) ? Math.round(v.launchedMs as number) : -1, found: v.found === true || v.played === true, played: v.played === true, state: typeof v.state === 'string' ? v.state.slice(0, 20) : '', waitSeconds: Number.isFinite(v.playingWaitSeconds) ? v.playingWaitSeconds as number : -1, /* s7 (H4): plays sent */ sent: Number.isInteger(v.playSent) ? v.playSent as number : 1 } : null;
+    return { cmd, line: doneLine(cmd, value), outcome: notStarted(cmd, value) ? 'not-done' : 'done', ...(app ? { openedApp: app.slice(0, 80) } : {}), ...(play ? { play } : {}) }; }
   const why = run.status === 'failed' ? String((run.error as Error | undefined)?.message ?? run.reason) : run.reason;
   /* v6.8.8.8 s4 (R4): nothing by that name on this Mac (LocAI Senses' `not-found`: no app, no browser by the name the
      read gave) is a lack of a match, not a refusal: `no-match`, so the read's turn can go on to the deep brain. */
@@ -264,8 +296,35 @@ async function step(cmd: MacCommand, context: TaiResponderContext, by: Requested
  *  not happen stops the rest (the next is recorded as not run). `confirmation` is his yes to the first. Never throws but
  *  for Stop. */
 export async function runMacCommands(cmds: readonly MacCommand[], context: TaiResponderContext, by: RequestedBy = 'owner-intent', deps: MacCommandDeps = {}, confirmation?: string): Promise<string> {
+  const asking = askHerFor(cmds, context, deps, confirmation);   // s7 (N3): beside the act
   const { steps, notRun } = await runSteps(cmds, context, by, deps, confirmation);
-  return say(context, steps.map(x => x.line).join(' '), steps, by, notRun);
+  return sayHersOrLocai(context, steps, by, notRun, await asking);
+}
+/* ── v6.8.8.9 s7 (Gate N): she says what she did in her own words (mac/herWords.ts) ─────────────────────────────────────── */
+/** Kinds whose line is itself the information he asked for (how long is left, what a window says): LocAI's line stands. */
+const SAID_BY_LOCAI: ReadonlySet<string> = new Set(['time_left', 'read_window']);
+/** What LocAI is doing, as the steps card shows it, for her one sentence. Pure. */
+export function doingWhat(cmds: readonly MacCommand[]): string {
+  return cmds.map(c => { const s = stepShown(c); return s.act === 'type' ? `Type “${s.text}” in ${s.app}.` : s.act === 'press' ? `Press ${s.control} in ${s.app}.` : s.act === 'open' ? `Open ${s.app}.` : `${s.what}.`; }).join(' ');
+}
+/** N3: her sentence is asked as soon as the commands are known, when a brain phrases this turn and LocAI's line is not the
+ *  information itself. */
+export async function askHerFor(cmds: readonly MacCommand[], context: TaiResponderContext, deps: MacCommandDeps = {}, confirmation?: string): Promise<HerAsk | null> {
+  if (!context.phraseDone || !cmds.length || cmds.some(c => SAID_BY_LOCAI.has(c.kind))) return null;
+  /* A first command whose pill is "Asks first" ends the turn with LocAI's question, not an act: she is not asked (the Gate N
+     tests found one request made and dropped there). Read as the run reads it (the dispatcher's snapshot). */
+  const first = cmds[0]!;
+  if (!confirmation && !['shortcut', 'time_left', 'add_event', 'add_reminder', 'read_window', 'type_text', 'press'].includes(first.kind)) {
+    const call = commandCall(first as ActCommand);
+    const c = (await (deps.snapshot ?? dispatchSnapshot)(call.id).catch(() => null))?.entries.find(e => e.id === call.id);
+    if (c && c.readiness === 'ready' && c.enabled && policyNeedsAsk(c.approval.policy)) return null;
+  }
+  return askHer(context.phraseDone.phrase, doingWhat(cmds), context.signal);
+}
+/** N2, N5: her sentence when every step was done and it passes the check against the receipt, else LocAI's line. */
+export async function sayHersOrLocai(context: TaiResponderContext, steps: readonly Step[], by: RequestedBy, notRun: MacCommand | null, ask: HerAsk | null, asked: string = context.phraseDone?.asked ?? ''): Promise<string> {
+  const her = await herOrLocai(ask, [...steps.map(x => x.outcome), ...(notRun ? ['not-run'] : [])], steps.map(x => x.line).join(' '), asked);
+  return say(context, her.line, steps, by, notRun, her);
 }
 /* v6.8.8.8 s4 (R4). Cause (Ty's 12-11: "Open Chrome and Google Projectors." read as open_app "Chrome and Google Projectors";
    "There is no app named …" and the turn ended there): a command the on-device read named that LocAI cannot carry out for
@@ -275,9 +334,19 @@ export async function runMacCommands(cmds: readonly MacCommand[], context: TaiRe
 /** The read's commands: run, and said; or, when one could not be done for lack of a match, `tried` for the deep brain (and
  *  what ran before it, already said, in `said`). Never throws but for Stop. */
 export async function runReadCommands(cmds: readonly MacCommand[], context: TaiResponderContext, deps: MacCommandDeps = {}): Promise<{ said: string; tried: string | null }> {
+  const asking = askHerFor(cmds, context, deps);   // s7 (N3, N6): the seat's phraser, beside the act
   const { steps, notRun } = await runSteps(cmds, context, 'owner-intent', deps);
+  const ask = await asking;
+  /* v6.8.8.9 s6 (H2): a typing refusal she can cure is handed to the deep brain, as a command with no match is: what ran
+     before it is said, and the deep brain makes its round with her tools. */
+  const cure = curableStep(steps);
+  if (cure || steps.some(s => s.outcome === 'no-match')) ask?.stop();   // N5: not done: her words are not used
+  if (cure) {
+    const done = steps.filter(s => s !== cure), said = done.length ? say(context, done.map(x => x.line).join(' '), done, 'owner-intent', null) : '';
+    return { said, tried: cureLine(steps, cure) };
+  }
   const miss = steps.find(s => s.outcome === 'no-match');
-  if (!miss) return { said: say(context, steps.map(x => x.line).join(' '), steps, 'owner-intent', notRun), tried: null };
+  if (!miss) return { said: await sayHersOrLocai(context, steps, 'owner-intent', notRun, ask), tried: null };
   const done = steps.filter(s => s !== miss);
   const said = done.length ? say(context, done.map(x => x.line).join(' '), done, 'owner-intent', null) : '';
   return { said, tried: `On this Mac, LocAI tried what ${PERSONA_RECORD.boss.name} asked and could not: ${miss.line} Nothing was done for it.${notRun ? ' The next thing he asked was not done either.' : ''} Do what he asked with your tools if you can; otherwise say what you need.` };
@@ -296,13 +365,39 @@ export function needsStepsCard(list: readonly MacCommand[], typing = typingChoic
   if (list.length < 2) return false;
   return list.some(c => (c.kind === 'type_text' && handsActConsent('type', typing) === 'ask') || (c.kind === 'press' && handsPressConsent(handsControlCategory(c.control), pressing) === 'ask'));
 }
-async function runSteps(cmds: readonly MacCommand[], context: TaiResponderContext, by: RequestedBy, deps: MacCommandDeps, confirmation?: string): Promise<{ steps: Step[]; notRun: MacCommand | null }> {
+/* v6.8.8.9 s8 (0.3). Cause (Ty's replay of 12-18 under Qwen, "As she is": c1 "I need you to remember that my sister's name is
+   Marigold." was read on this Mac as a reminder and made in his real Reminders, "Made "Marigold" in Reminders, with no due
+   date."): the replay sealed his calendar reads, his memory and his errands, and nothing sealed a command that writes on
+   his Mac. While a replay runs, a turn whose commands include one that writes (an event, a reminder, typing, pressing) runs
+   none of them and shows no card: each is read and drafted as in a conversation, and the row says what would have run. */
+export const REPLAY_UNWRITTEN: ReadonlySet<MacCommand['kind']> = new Set(['add_event', 'add_reminder', 'type_text', 'press'] as MacCommand['kind'][]);
+/** 0.3: what a command would have done, in LocAI's words (a replay's row). Pure. */
+export function wouldRunWords(cmd: MacCommand): string {
+  const q = (x: string, n = 80) => `“${x.replace(/\s+/g, ' ').trim().slice(0, n)}”`;
+  switch (cmd.kind) {
+    case 'add_event': return `an event from ${q(cmd.said)}`;
+    case 'add_reminder': return `a reminder from ${q(cmd.said)}`;
+    case 'type_text': return `typing ${q(cmd.text)}${cmd.app ? ` in ${cmd.app}` : ''}`;
+    case 'press': return `pressing ${q(cmd.control)}${cmd.app ? ` in ${cmd.app}` : ''}`;
+    default: return cmd.kind;
+  }
+}
+export const REPLAY_NOT_RUN = 'replay-not-run';
+/** 0.3: LocAI's line for a replay's commands that were not run. Pure. */
+export const replayNotRunLine = (cmds: readonly MacCommand[]) => `Nothing is written on this Mac during a replay. This would have run: ${cmds.map(wouldRunWords).join('; then ')}.`;
+async function runSteps(cmds: readonly MacCommand[], context: TaiResponderContext, by: RequestedBy, deps: MacCommandDeps, confirmation?: string, seed: { openedApp?: string | null } = {}): Promise<{ steps: Step[]; notRun: MacCommand | null }> {
   const list = cmds.slice(0, MAC_CHAIN_MAX), steps: Step[] = [], now = deps.now ?? Date.now;
+  if ((deps.replay ?? replayRunning)() && list.some(c => REPLAY_UNWRITTEN.has(c.kind))) {
+    // One step carries the line that names every command (a later one is never said apart from it).
+    return { steps: [{ cmd: list[0]!, line: replayNotRunLine(list), outcome: REPLAY_NOT_RUN }], notRun: null };
+  }
   let notRun: MacCommand | null = null, approved = false;
   /* s10 (H5) [Ty, 12-13: each multi-step task shown once as its steps before starting]: on "Ask first", one card lists every
      step in his order with its exact app, control or text; one Approve runs them in turn. */
   if (!confirmation && needsStepsCard(list)) {
-    const args = { steps: list.map(stepShown) };
+    // s6 (H1): the card shows a type or press with no app in the app opened before it (the name he asked).
+    const shown = list.map((c, i) => { const o = list.slice(0, i).reverse().find(x => x.kind === 'open_app') as Extract<MacCommand, { kind: 'open_app' }> | undefined; return o && (c.kind === 'type_text' || c.kind === 'press') && !c.app ? { ...c, app: o.name } : c; });
+    const args = { steps: shown.map(stepShown) };
     const s = AbortSignal.any([...(context.signal ? [context.signal] : []), AbortSignal.timeout(120_000)]);
     const a = await (deps.review ?? requestToolApproval)({ name: HANDS_STEPS_REVIEW_TOOL, args, provider: 'tai-local', providerLabel: `${PERSONA_RECORD.writtenName} · ${list.length} steps on this Mac`, signal: s });
     if (context.signal?.aborted) throw new DOMException('Stopped', 'AbortError');
@@ -312,12 +407,18 @@ async function runSteps(cmds: readonly MacCommand[], context: TaiResponderContex
     }
     approved = true;
   }
-  let opened = false;
+  /* v6.8.8.9 s6 (H1). Cause (tai-mxt5exkj-v3qpqu: "Open TextEdit … and type …": the type named no app and went to Finder,
+     "Finder has no document open"): the chain kept only that an app was opened, not which. A type or press with no app,
+     after a done open_app in the same turn, goes to the app that open opened (the name its result gave, else the one asked). */
+  let opened = !!seed.openedApp, openedApp: string | null = seed.openedApp ?? null;   // s6 (H2): a cure round continues the turn's chain
   for (let i = 0; i < list.length; i++) {
-    const next = list[i + 1] ?? null;
-    const s = await step(list[i]!, context, by, deps, i === 0 ? confirmation : undefined, { afterOpen: opened, approved, next });
+    const next = list[i + 1] ?? null, given = list[i]!;
+    const cmd: MacCommand = openedApp && (given.kind === 'type_text' || given.kind === 'press') && !given.app ? { ...given, app: openedApp } : given;
+    const t0 = now();
+    const ran: Step = await step(cmd, context, by, deps, i === 0 ? confirmation : undefined, { afterOpen: opened, approved, next });
+    const s: Step = { ...ran, ms: Math.max(0, now() - t0) };
     steps.push(s);
-    if (s.cmd.kind === 'open_app' && s.outcome === 'done') opened = true;
+    if (s.cmd.kind === 'open_app' && s.outcome === 'done') { opened = true; openedApp = s.openedApp ?? s.cmd.name; }
     if (s.outcome === 'asked') {
       // A Mac ability waits for his yes with what follows it; a shortcut's question is its own (the rest is not run).
       if (s.cmd.kind !== 'shortcut') pending.set(context.sessionId ?? '', { cmd: s.cmd as ActCommand, rest: list.slice(i + 1), expiresAt: now() + 120_000 });
@@ -327,6 +428,30 @@ async function runSteps(cmds: readonly MacCommand[], context: TaiResponderContex
     if (s.outcome !== 'done') { notRun = next; break; }
   }
   return { steps, notRun };
+}
+/* v6.8.8.9 s6 (H2): the steps run without being said, so the deep brain can be handed a refusal she can cure before anything
+   is said; then said once (sayMacSteps). */
+export const runMacSteps = (cmds: readonly MacCommand[], context: TaiResponderContext, by: RequestedBy = 'conductor', deps: MacCommandDeps = {}, seed: { openedApp?: string | null } = {}) => runSteps(cmds, context, by, deps, undefined, seed);
+export const sayMacSteps = (context: TaiResponderContext, steps: readonly Step[], by: RequestedBy, notRun: MacCommand | null = null, line: string = steps.map(x => x.line).join(' ')) => say(context, line, steps, by, notRun);
+/** H2: the step a curable readiness code stopped (the last one, not done), or null. Pure. */
+export function curableStep(steps: readonly Step[]): Step | null {
+  const last = steps.at(-1);
+  return last && last.outcome !== 'done' && last.hands && (HANDS_CURABLE_CODES as readonly string[]).includes(last.hands.ready) ? last : null;
+}
+/** H2: the app a stopped step was in (its own app, else the one opened before it). Pure. */
+export const appOfStep = (steps: readonly Step[], s: Step): string | null => ('app' in s.cmd && typeof s.cmd.app === 'string' && s.cmd.app) || [...steps].reverse().find(x => x.openedApp)?.openedApp || null;
+/** H2: what the brain that made the call is told, in one plain clause, for its one more round. Pure. */
+export const cureLine = (steps: readonly Step[], s: Step): string =>
+  `On this Mac, LocAI ran your calls: ${handsCureClause(s.hands!.ready, appOfStep(steps, s))} You may make one more round of calls to finish what ${PERSONA_RECORD.boss.name} asked (for example press a menu item, then type); your words in that round are not said. If you cannot, make no call.`;
+const doneWords = (s: Step): string => s.cmd.kind === 'open_app' ? `opened ${s.openedApp ?? s.cmd.name}` : s.cmd.kind === 'press' ? `pressed “${s.cmd.control}”` : s.cmd.kind === 'type_text' ? `typed in ${s.cmd.app ?? 'the app'}` : s.line.replace(/[.!?]+$/, '');
+const triedWords = (s: Step): string => s.cmd.kind === 'type_text' ? 'type there' : s.cmd.kind === 'press' ? `press “${s.cmd.control}”` : s.cmd.kind === 'open_app' ? `open ${s.cmd.name}` : 'do it';
+/** H2: LocAI's line when her round did not finish it: what she did, and what stopped her, from the steps' own records; it
+ *  never tells him to do it himself. Pure. */
+export function triedLine(steps: readonly Step[]): string {
+  const done = steps.filter(x => x.outcome === 'done'), stop = [...steps].reverse().find(x => x.outcome !== 'done');
+  if (!stop) return steps.map(x => x.line).join(' ');
+  const did = done.map(doneWords), list = did.length > 1 ? `${did.slice(0, -1).join(', ')} and ${did.at(-1)}` : did[0];
+  return `${list ? `I ${list}, but I` : 'I'} could not ${triedWords(stop)}: ${stop.line.replace(/^\s+/, '')}`;
 }
 /** Run one Mac command, or ask first when its pill says so; returns LocAI's line (already said). Never throws but for Stop. */
 export const runMacCommand = (cmd: MacCommand, context: TaiResponderContext, by: RequestedBy = 'owner-intent', deps: MacCommandDeps = {}, confirmation?: string): Promise<string> =>

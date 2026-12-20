@@ -74,7 +74,6 @@ function assertOrder(within: Element, sels: string[], what: string) {
 
 const CARDS = [
   { name: 'Apple Intelligence', id: 'apple-intelligence', pick: '[data-tai-model-card="apple-intelligence"] .taui-model-pick', title: 'Apple Intelligence', ambient: true },
-  { name: 'Qwen', id: 'qwen', pick: '[data-tai-card-pick="qwen"]', title: 'Qwen3.5-4B', ambient: true },
   { name: 'Apple + Private Cloud', id: 'qwen-apple', pick: '[data-tai-model-card="qwen-apple"] .taui-model-pick', title: 'Apple + Private Cloud', ambient: true, brains: true },
   { name: 'MacGPT', id: 'macgpt', pick: '[data-tai-model-card="macgpt"] .taui-model-pick', title: 'MacGPT', ambient: false },
   { name: 'Grok Realtime', id: 'xai-realtime', pick: '[data-tai-model-card="xai-realtime"] .taui-model-pick', title: 'Grok Realtime', ambient: false },
@@ -127,7 +126,7 @@ try {
       assert.equal(!!rail.querySelector('[data-tai-wake-phrases]'), has.wake, fail('Wake phrases only for the ambient modes'));
       assert.equal(!!rail.querySelector('[data-tai-disclosure]'), has.start, fail('the cost and privacy text is absent for Notes only'));
       if (has.start) assert.ok(rail.querySelector('[data-taui-session="start"] [data-tai-disclosure]'), fail('the disclosure is in the start part'));
-      assert.match(rail.querySelector('[data-tai-mode-selector]')!.getAttribute('data-tai-picked') ?? '', card.id === 'qwen' ? /^qwen/ : new RegExp(`^${card.id ?? 'text'}$`), fail('the chosen card is the picked one'));
+      assert.match(rail.querySelector('[data-tai-mode-selector]')!.getAttribute('data-tai-picked') ?? '', new RegExp(`^${card.id ?? 'text'}$`), fail('the chosen card is the picked one'));
 
       // The parameters section names its card.
       if (card.id) {
@@ -170,7 +169,7 @@ try {
   }
 
   await provesAsync({ claim: undefined as never, id: 'v6886.r.her_voice_cards_never_say_apple_voice_on_their_subtext', evidence: ['production-mount'], sourceRef: 'TaiAppHost taiCards ← cardVoiceLine; TaiConversation brainCard' }, async () => {
-    for (const id of ['apple-intelligence', 'qwen', 'qwen-apple', 'macgpt']) {
+    for (const id of ['apple-intelligence', 'qwen-apple', 'macgpt']) {   // v6.8.8.9 s2 (rule 19, E2): the Qwen card is retired
       const el = m.rail.querySelector(`[data-tai-model-card="${id}"]`)!;
       assert.ok(el, `${id} is shown`);
       assert.doesNotMatch(html(el), /Apple voice/, `${id}: the card line names the voice, not "Apple voice"`);

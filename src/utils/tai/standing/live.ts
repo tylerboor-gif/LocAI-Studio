@@ -27,8 +27,10 @@ import { decideSpeakUp, DUE_SOON_MIN, inQuiet, notificationText, speaksFor, type
 import { afterReplay } from '../telemetry/replayGate';
 import { createDueClock, dueLine, dueNotice, notifyId, type NativeEvent } from './dueClock';
 import { startTimers, chime, noteDueCountdown } from './timers';   // v6.8.8.7 s4 (Gate C)
-import { gatherStartBrief, writeStartBrief, startBriefWanted, showStartBrief, LAST_OPEN_KEY } from './startBrief';   // v6.8.8.7 s4 (Gate D1)
-import { triggersView } from '../triggers/client';
+import { gatherStartBrief, writeStartBrief, startBriefWanted, showStartBrief, deliveredBriefKeys, noteBriefDelivered, LAST_OPEN_KEY } from './startBrief';   // v6.8.8.7 s4 (Gate D1); s5 (B1-B4)
+import { warmWalkDone } from '../warmWalk';   // v6.8.8.9 s5 (B2)
+import { activityAppend } from '../activity/client';
+import { triggersView, triggerNotices, consumeTriggerNotice } from '../triggers/client';
 import { waitingLabel } from '../delivery/waiting';
 import { recordNotify, recordWithdrawn } from './notifyActivity';
 import { nativeInvoke } from '../nativeClient';
@@ -142,30 +144,59 @@ const ran = async <T,>(id: string, args: Record<string, unknown>, why: string): 
 /** v6.8.8.7 s4 (D1): the start brief comes this long after LocAI opens (the page settles; what is waiting is known). */
 export const START_BRIEF_DELAY_MS = 12_000;
 let startBriefDone = false;
-/** D1: once per start of LocAI, only when something was missed: gathered by the host, written on device, said through the
- *  Say path (never in a conversation's transcript). D2: in quiet hours, or while a conversation is live, Mini TIA shows it. */
-export async function runStartBrief(host: StandingHost, md: Pick<typeof import('../../modelDiscovery'), 'freshDiscoveries'>, now = Date.now()): Promise<'spoken' | 'shown' | 'none'> {
+/** v6.8.8.9 s5 (B4): one row in TIA Activity per start of LocAI: said, shown or nothing to say, and why. */
+export type StartBriefOutcome = 'spoken' | 'shown' | 'none';
+async function recordBriefRow(outcome: StartBriefOutcome, why: string, items: number, at: number): Promise<void> {
+  const title = outcome === 'spoken' ? 'The start brief was said' : outcome === 'shown' ? 'The start brief was shown' : 'The start brief had nothing to say';
+  await activityAppend({ id: `act-start-brief-${at}`, createdAt: at, capabilityId: 'tia.start-brief', title, method: 'locai', effect: 'read', status: 'ran', reason: why,
+    why: { turnId: null, sessionId: null, paraphrase: 'LocAI started.', requestedBy: 'system', origin: 'local' }, where: { app: null, shortcut: null, module: null }, approval: null,
+    inputs: `${items} item${items === 1 ? '' : 's'}`, verification: { spec: null, channel: null }, duplicateKey: null, undo: null, money: null, globalLedgerRefs: [], evidence: { outcome, items } }, AbortSignal.timeout(3000)).catch(() => undefined);
+}
+/** D1: once per start of LocAI, only when something is undelivered: gathered by the host, written on device, said through
+ *  the Say path (never in a conversation's transcript). D2: in quiet hours, while a conversation is live, or when it was not
+ *  heard whole (Stop, her voice not ready), it is shown on Today, the Companion page and Mini TIA until he closes it.
+ *  v6.8.8.9 s5 (B1 to B4): its list is what is undelivered since he last looked; it waits for LocAI's warm walk (her voice
+ *  loaded) before it is said; each item is delivered (a notice consumed, a run or reminder kept as told, a model marked said)
+ *  only when the brief was heard, or shown and closed; one row in TIA Activity says what happened. */
+export async function runStartBrief(host: StandingHost, md: Pick<typeof import('../../modelDiscovery'), 'freshDiscoveries'>, now = Date.now(),
+  o: { ready?: () => Promise<unknown> } = {}): Promise<StartBriefOutcome> {
   if (startBriefDone) return 'none';
   startBriefDone = true;
   const lastOpen = readLastOpen();
   keepLastOpen();
-  const { facts, modelKeys } = await gatherStartBrief({
+  const { facts, modelKeys, items } = await gatherStartBrief({
     now: () => now, lastOpenAt: () => lastOpen,
-    missedRuns: async () => (await triggersView()).runs.filter(r => r.status === 'missed').map(r => ({ name: r.name, scheduledFor: r.scheduledFor, finishedAt: r.finishedAt })),
-    remindersDue: async (from, to) => ((await ran<RemindersRead>('sense.reminders.read', { scope: 'overdue' }, 'The start brief: reminders that came due while LocAI was closed'))?.items ?? [])
-      .filter(i => i.due && !i.allDay && Date.parse(i.due) >= from && Date.parse(i.due) <= to).map(i => i.title),
+    lastLookedAt: async () => { const v = (await standingStateGet()).todaySeenAt; return typeof v === 'number' && v > 0 ? v : null; },
+    notices: async () => (await triggerNotices('next')).map(n => ({ id: n.id, triggerId: n.triggerId, name: n.name, at: n.at, ...(n.kind ? { kind: n.kind } : {}) })),
+    missedRuns: async () => (await triggersView()).runs.filter(r => r.status === 'missed').map(r => ({ id: r.id, triggerId: r.triggerId, name: r.name, scheduledFor: r.scheduledFor, finishedAt: r.finishedAt })),
+    remindersDue: async (from, to) => ((await ran<RemindersRead>('sense.reminders.read', { scope: 'overdue' }, 'The start brief: reminders that came due since you last looked'))?.items ?? [])
+      .filter(i => i.due && !i.allDay && Date.parse(i.due) >= from && Date.parse(i.due) <= to).map(i => ({ title: i.title, due: String(i.due) })),
+    finishedJobs: async since => ((await standingStateGet()).loops ?? []).filter(l => l.state === 'closed' && l.outcome !== 'not-owed' && (l.closedAt ?? 0) > since).length,
+    deliveredKeys: () => deliveredBriefKeys(),
     calendarToday: async () => (await ran<{ events: CalendarEvent[] }>('sense.calendar.read', { start: isoDay(now), end: isoDay(now) }, 'The start brief: what is next today'))?.events ?? null,
     waiting: () => waitingLabel(),
     newModels: () => md.freshDiscoveries().filter(d => d.modelClass === 'chat' && !modelSaid(d.provider, d.model)).map(d => ({ name: d.facts?.displayName || d.model, key: `${d.provider}:${d.model}` })),
   });
-  if (!startBriefWanted(facts)) return 'none';
+  if (!startBriefWanted(facts)) { await recordBriefRow('none', 'Nothing was missed since you last looked.', 0, now); return 'none'; }
   const { text } = await writeStartBrief(facts, host.composeBrief);
-  if (!text) return 'none';
+  if (!text) { await recordBriefRow('none', 'Nothing could be written for it.', items.length, now); return 'none'; }
   await afterReplay();   // U3: the brief waits out a replay
+  await (o.ready ?? warmWalkDone)();   // B2: her voice is loaded before the brief is said
+  const deliver = (basis: 'spoken' | 'text-shown') => {
+    for (const i of items) if (i.noticeId) void consumeTriggerNotice(i.noticeId, basis).catch(() => undefined);
+    noteBriefDelivered(items.flatMap(i => [...(i.noticeId ? [] : [i.key]), ...(i.alsoKeys ?? [])]));
+    for (const k of modelKeys) { const [provider, ...rest] = k.split(':'); markModelSaid(provider!, rest.join(':')); }
+  };
   const p = await prefs(), c = host.conversation();
-  const said = !inQuiet(p.quietHours ?? null, new Date(now)) && !c.live && (await host.say(text, { id: 'start-brief', name: 'TIA' }).catch(() => 'unavailable')) === 'spoken';
-  if (!said) showStartBrief(text, now);
-  for (const k of modelKeys) { const [provider, ...rest] = k.split(':'); markModelSaid(provider!, rest.join(':')); }
+  // quiet hours at the moment it would be said (after the wait for her voice), not when LocAI started
+  const quiet = inQuiet(p.quietHours ?? null, new Date(Date.now())), live = c.live;
+  const outcome = quiet || live ? null : await host.say(text, { id: 'start-brief', name: 'TIA' }).catch(() => 'unavailable' as const);
+  const said = outcome === 'spoken';
+  if (said) deliver('spoken');
+  else showStartBrief(text, now, { onClose: () => deliver('text-shown'), holds: items.flatMap(i => (i.noticeId ? [i.noticeId] : [])) });
+  const why = said ? 'It was said in her voice.' : quiet ? 'It was your quiet time, so it was shown, not said.' : live ? 'A conversation was going, so it was shown, not said.'
+    : outcome === 'stopped' ? 'You stopped it, so it was shown until you close it.' : `Her voice could not say it (${outcome ?? 'unavailable'}), so it was shown.`;
+  await recordBriefRow(said ? 'spoken' : 'shown', why, items.length, now);
   standingCount(said ? 'startBriefSpoken' : 'startBriefShown');
   return said ? 'spoken' : 'shown';
 }

@@ -1,8 +1,12 @@
 import { launcherClaims, registerActionClaimTransport } from '../utils/tai/capabilities/actionClaims';
 import { readHeyTia, subscribeHeyTia, heyTiaRevision, heyTiaRearms, heyTiaWantsListening, HEY_TIA_MINUTES } from '../utils/tai/ambient/heyTia';   // v6.8.8.7 s4 (D3)
+import { TaiDocumentCard } from './TaiDocumentCard';
+import { attachDocument, attachedDocument, clearAttachedDocument, DOCUMENT_ATTACH_TYPES, isDocumentFile, subscribeAttachedDocument } from '../utils/tai/documents/inPlay';
+import type { TaiDocumentAttach } from './tai/TaiImageDrop';
+/** v6.8.8.9 s3 (D4.1): the composer's document attach, handed to TIA's image drop (components/tai calls no launcher). */
+const TAI_DOCUMENT_ATTACH: TaiDocumentAttach = { types: DOCUMENT_ATTACH_TYPES, isDocument: isDocumentFile, attach: f => attachDocument(f), attached: attachedDocument, subscribe: subscribeAttachedDocument, clear: clearAttachedDocument };   // v6.8.8.9 s3 (D4.2)
 import { TaiTermsCards, useBookings, useTermsShown } from './TaiTermsCard';
 import { watchNativeBuilding } from '../utils/tai/nativeBuilding';
-import { ErrandPill } from './TaiErrandPill';
 import { DeepChoicePills } from './TaiDeepChoice';
 import { registerDeepChoiceHost } from '../utils/tai/brains/deepChoice';
 import { taiPrefGet, taiPrefSet } from '../utils/tai/prefsStore';
@@ -68,10 +72,10 @@ import { createMemoryObserver } from '../utils/tai/memory/observer';
 import { armAmbient, getAmbient, armedPhrases, loadWakeSetup } from '../utils/tai/ambient/ambient';
 import { useAmbientLifecycle } from '../utils/tai/ambient/useAmbientLifecycle';
 import { BackgroundPresenceRetiredNotice, AmbientListeningSetting } from './TaiAlwaysOnPanel';
-import { TaiReadinessReport } from './TaiReadinessCheck';
+import { TaiReadinessCheck, TaiReadinessReport } from './TaiReadinessCheck';   // v6.8.8.9 s9 (C1): the one button, in Settings › This Mac
 import { checkTaiReadiness, type ReadinessReport } from '../utils/tai/taiReadiness';
 import { fetchPocketRoster, resolveEffectiveVoice, resolveEffectiveVoiceDetailed, composerVoices, type PocketRoster } from '../utils/tai/effectiveVoice';
-import { createKeepReady, syncKeepWarm, postKeepReadyTrace, partsNotReady } from '../utils/tai/keepReady';
+import { createKeepReady, syncKeepWarm, postKeepReadyTrace, partsNotReady, KEEP_READY_MODES, KEEP_READY_START_DELAY_MS } from '../utils/tai/keepReady';
 import { submitTypedTurn, TYPED_START_MODES } from '../utils/tai/typedTurn';
 import { startRemoteRelay } from '../utils/tai/remote/remoteRelay';
 import { resolveTaiCapabilities, loadCapabilityInputs } from '../utils/tai/capabilities/resolve';
@@ -85,19 +89,22 @@ import { lookRetainPreference } from '../utils/tai/senses/lookDirect';
 import { SCAN_VISION, scanVisionOn, subscribeScanVision } from '../utils/tai/senses/deskScan';
 import { subscribeWindowScan, windowScanNote } from '../utils/tai/hands/appHands';
 import { TaiLookConsent } from './TaiLookConsent';
-import { VoicePill, ComposerReadiness, type TaiTransportOption, type TaiModelCardView } from './tai/TaiConversation';
+import { VoicePill, type TaiTransportOption, type TaiModelCardView } from './tai/TaiConversation';
 import { MicPill } from './TaiMicPill';
 import { openShortcut } from '../utils/tai/senses/shortcuts';
 import { pendingShortcutQuestion } from '../utils/tai/ownerShortcuts';
 import { TaiModelSettings, TaiBrainSettings, TaiModelTools } from './TaiModelSettings';
 import { TaiShortcutsPanel } from './TaiShortcutsPanel';
-import { loadDeepBrain, subscribeDeepBrain, deepBrainRevision } from '../utils/tai/brains/deepSeat';
+import { loadDeepBrain, subscribeDeepBrain, deepBrainRevision, retireQwenCard } from '../utils/tai/brains/deepSeat';
 import { MODEL_CARDS, modelCardFor, cardForMode, cardVoiceLine, configId, modelConfigValues, subscribeModelConfig, modelConfigVersion, type TaiConfigValues } from '../utils/tai/modelConfig';
 import { createTaiController, TRANSPORT_ORDER, TRANSPORT_LABEL } from '../utils/tai/host';
 import { testLabObserver } from '../utils/tai/testLabBridge';
 import { createTaiTelemetry } from '../utils/tai/telemetry/session';
 import { createTypedRouter } from '../utils/tai/router/router';
 import { ensureVoiceWarm } from '../utils/tai/voiceReadiness';
+import { runWarmWalk, warmWalkDone, warmWalkState, warmWalkRevision, subscribeWarmWalk, warmingLine, warmSeatedModel, modelPostureWord } from '../utils/tai/warmWalk';   // v6.8.8.9 s5 (0.1e)
+import { nativeEnsure } from '../utils/tai/nativeClient';
+import { seatedLocalModel, seatedName } from '../utils/tai/localModels';
 import { loadVoicePrefs, saveVoicePrefs, loadTaiTransportPreference, saveTaiTransportPreference, FIXTURE_TRANSPORTS, fixtureTransportsEnabled, setFixtureTransports, subscribeFixtureTransports, type VoicePrefs } from '../utils/tai/voicePrefs';
 import { CapabilitySwitch } from './CapabilitySwitch';
 import { READINESS_COPY, type TaiReadiness, type TaiSessionMode } from '../utils/tai/sessionProtocol';
@@ -108,7 +115,6 @@ import { KEPT_OBJECT_SLOTS } from './desklab/KeptObjects';
 import { TaiVoiceDelivery } from './TaiVoiceDelivery';
 import { TaiPocketVoices } from './TaiPocketVoices';
 import { personaVoice, setPersonaVoice } from '../utils/tai/personaRecord';
-import { boardNote } from '../utils/tai/standing/client';
 import { DEFAULT_WAKE_PHRASES } from '../utils/tai/ambient/ambient';
 import { TaiReliabilityCard } from './TaiReliabilityCard';
 import { TaiTuningWorkspace, type TuningArea } from './TaiTuningWorkspace';
@@ -150,13 +156,14 @@ import { paidChoice, paidCardBlocked, selectPaidCard, subscribePaidChoice, paidC
 import { dockSummary, takeDockPlacements } from './tai/dockStats';
 import { emitHandsEvent, currentExecution, currentWork, subscribeExecution } from '../utils/tai/hands/events';
 import { watchSleepWork } from '../utils/tai/sleep/sleepWork';
+import { noteRealtimeSession } from '../utils/tai/brains/realtimeSpend';
 /** v6.8.8 D2: how often Mini TAI's placement counts are written (a row only when there were placements). */
 export const DOCK_ROW_MS = 5000;
 import { ScribeStrip, ScribeStatusRow, MinutesCards, MinutesViewer, TaiMinutesSettings } from './TaiMinutes';
 
 /** v6.8.5.2 (#69) — the curated model cards as plain data for TAI's conversation view. Provider accents stay in the rail. */
 const CARD_MODES: Record<string, TaiModelCardView['modes']> = {
-  'apple-intelligence': [{ mode: 'apple-intelligence', label: 'Her voice' }], qwen: [{ mode: 'qwen-local', label: 'Spoken' }, { mode: 'qwen-text', label: 'Text only' }],
+  'apple-intelligence': [{ mode: 'apple-intelligence', label: 'Her voice' }],   // v6.8.8.9 s2 (E2): the Qwen card is retired
   'qwen-apple': [{ mode: 'qwen-apple', label: 'Her voice' }], 'paid-apple': [{ mode: 'qwen-apple', label: 'Her voice' }], macgpt: [{ mode: 'macgpt', label: 'Her voice' }], 'xai-realtime': [{ mode: 'xai-realtime', label: 'Grok voice' }],
   'gemini-live-free': [{ mode: 'gemini-live-free', label: 'Gemini voice' }], 'gemini-live-paid': [{ mode: 'gemini-live-paid', label: 'Gemini voice' }],
 };
@@ -171,18 +178,10 @@ const startConfigId = (mode: TaiSessionMode, v: TaiConfigValues) => { const card
    launcher's rule for a Pocket voice that is not loaded at that instant is "the Apple voice speaks now"
    (locai-tai-services.mjs, `pocket-not-ready`), the rule built for a live reply, where a wait is silence in the middle of
    talking. Outside a conversation nothing has loaded her voice, so Apple spoke every time. Here the line waits for her
-   voice to load, at most HER_VOICE_WAIT_MS; an Apple voice speaks only if it has not loaded by then, and Today gets one
-   note that says why. A live reply's rule is unchanged. */
-const HER_VOICE_WAIT_MS = 20_000;
-const FALLBACK_WHY: Record<string, string> = {
-  'voice-still-loading': `TIA’s voice had not loaded after ${HER_VOICE_WAIT_MS / 1000} seconds.`,
-  'voice-did-not-load': 'TIA’s voice could not be loaded.',
-};
-const sayInHerVoice = async (text: string, o: { id: string; name: string }, voiceId: () => string | null) => {
-  const r = await sayAloud(text, o, { voiceId, warmFirst: true, warmOrAppleMs: HER_VOICE_WAIT_MS });
-  if (r.fallback) void boardNote({ kind: 'notice', text: 'An Apple voice spoke that line instead of TIA’s voice.', why: FALLBACK_WHY[r.fallback] ?? `LocAI Voice’s reason: ${r.fallback}.` }).catch(() => undefined);
-  return r;
-};
+   voice to load (v6.8.8.9 s5: with no Apple stand-in, below). */
+/* v6.8.8.9 s5 (0.1e) [Ty, 12-17: "we don't give her apple's voice"]: a line of hers waits for her voice to load (it is loaded
+   at LocAI's start) and is not spoken if it cannot load; an Apple voice never says it. */
+const sayInHerVoice = async (text: string, o: { id: string; name: string }, voiceId: () => string | null) => sayAloud(text, o, { voiceId, warmFirst: true });
 const AMBIENT_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local']);
 /** The local ways of talking to her: they all speak in the persona record's voice (v6.8.8 Gate T). */
 const LOCAL_VOICE_MODES = ['apple-local', 'qwen-local', 'qwen-apple', 'apple-intelligence', 'macgpt'] as const;
@@ -268,6 +267,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const nativeHandsTask = useSyncExternalStore(subscribeNativeExecution, nativeExecutionPresence, nativeExecutionPresence);
   const handsTask = useSyncExternalStore(subscribeHandsPresence, handsPresence, handsPresence);
   const session = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
+  useEffect(() => { noteRealtimeSession(session); }, [session]);   // v6.8.8.9 s9 (0.8): the realtime voices' estimate on the top bar's chip
   useSyncExternalStore(subscribePaidChoice, paidChoiceRevision, paidChoiceRevision);   // v6.8.8.7 s4 (P1): the paid card is selected or left
   const [transportState, setTransportState] = useState<Partial<Record<TaiSessionMode, { available: boolean | null; reason?: string; readiness?: TaiReadiness }>>>({});
   const voiceAdapterFor = useCallback((mode: TaiSessionMode) => controller.adapterFor(mode), [controller]);
@@ -284,7 +284,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     return () => { dead = true; clearTimeout(timer); };
   }, []);
 
-  const [preferredMode, setPreferredMode] = useState(loadTaiTransportPreference);
+  const [preferredMode, setPreferredMode] = useState(() => { retireQwenCard(); return loadTaiTransportPreference(); });   // v6.8.8.9 s2 (E2)
   useEffect(() => {
     if (['apple-local', 'qwen-local', 'qwen-apple', 'apple-intelligence', 'macgpt'].includes(preferredMode)) loadVoices(preferredMode);
   }, [preferredMode, loadVoices]);
@@ -435,7 +435,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     stop: async () => { taiJobs.stopAll('owner-stop'); stopSaying(); noteUnheardCause('owner-stop'); await controller.interrupt('stop-control'); },
     capabilities: async () => resolveTaiCapabilities(await loadCapabilityInputs()).entries.map(c => ({ id: c.id, title: c.title, effect: c.effect, enabled: c.enabled, readiness: c.readiness })),
   }), [controller]);
-  const composerHint = session.mode === 'text' ? (preferredMode === 'text' ? 'Notes mode records text without a model. Select and start Local Qwen text/Apple voice, Grok or Gemini Live for replies.'
+  const composerHint = session.mode === 'text' ? (preferredMode === 'text' ? `Notes mode records text without a model. Select and start Local ${seatedName()} text/Apple voice, Grok or Gemini Live for replies.`
     : TYPED_START_MODES.has(preferredMode) ? `Enter starts ${TRANSPORT_LABEL[preferredMode] ?? preferredMode} for typing (the microphone stays off) and sends this to TIA.` : `Start ${TRANSPORT_LABEL[preferredMode] ?? preferredMode} first; typing does not start a paid or Live session.`) : 'Enter sends this to TIA in the current session.';
 
   /* v6.8.5.1 #57 — TAI's saved look: this browser's copy of the saved file restores it on launch without any request. */
@@ -526,7 +526,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           mode: e.target?.mode ?? m, composerMode: m, preferredMode: preferredModeRef.current, voiceId: e.target?.voiceId ?? d?.voiceId ?? null, voiceSource: d?.source ?? 'none', rosterLoaded: !!pocketRosterRef.current, keepReadyOn: keepReadyState.current.on });
       },
     });
-    keepReadyRef.current = k; k.kick('start');
+    keepReadyRef.current = k; if (warmWalkState().done) k.kick('start');   // 0.1e: otherwise the warm walk kicks it when it ends
     return () => { k.stop(); keepReadyRef.current = null; };
   }, [checkReadiness]);
   // Mount sends nothing to the launcher (it learns the flag with the Pocket load and each spoken sentence); only a change does.
@@ -615,7 +615,11 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const startSession = async (mode: TaiSessionMode, consent?: TaiPaidConsent, o: { capture?: boolean } = {}) => {
     setSessionBusy(true); setError('');
     setStartedWith(modelConfigValues());
-    try { await controller.start(mode, { voiceId: effectiveVoiceFor(mode), consent, behavior, ...(o.capture === false ? { capture: false } : {}) }); }
+    // v6.8.8.9 s9 (C1): readiness is checked by itself when a conversation starts (quiet: the status line, the side rail's report and Settings › This Mac show it; it never delays the start)
+    if (mode !== 'text' && mode !== 'fixture') void checkReadiness(mode, { quiet: true }).catch(() => undefined);
+    try {
+      if (o.capture !== false) await warmWalkDone();   // 0.1e: the microphone opens when her voice, Senses and her model are warm; typing never waits
+      await controller.start(mode, { voiceId: effectiveVoiceFor(mode), consent, behavior, ...(o.capture === false ? { capture: false } : {}) }); }
     catch (e) { setError(String(e instanceof Error ? e.message : e)); }
     finally { setSessionBusy(false); }
   };
@@ -688,13 +692,41 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   useLayoutEffect(() => { hostVoiceRef.current = () => personaVoice() ?? effectiveVoiceRef.current(preferredModeRef.current) ?? effectiveVoiceRef.current('qwen-apple'); });
   // …and at LocAI start, when the preferred mode already has one. A Pocket voice loads at start only when the owner chose
   // "at LocAI start"; otherwise with the first voice session (the adapter warms it on connect).
-  useEffect(() => { const id = effectiveVoiceFor(preferredMode); if (isQwenVoice(id) || (isPocketVoice(id) && loadTtsPrefs().pocketPreload === 'start')) void ensureVoiceWarm(id); /* once per mode change */ }, [preferredMode]);   // eslint-disable-line react-hooks/exhaustive-deps
+  /* v6.8.8.9 s5 (0.1e): at LocAI's start, in order, each ready before the next: LocAI Voice with her voice loaded, LocAI
+     Senses, then the local model in the seat with its stable start read (warmWalk.ts). "Load the voice" is removed: her voice
+     loads at start, always. Keep-ready's own first pass follows the walk, so nothing loads beside it. */
+  useEffect(() => {
+    if (!KEEP_READY_MODES.has(preferredModeRef.current)) { keepReadyRef.current?.kick('start'); return; }
+    const ac = new AbortController();
+    const t = setTimeout(() => { void runWarmWalk({
+      voice: async () => { const v = await nativeEnsure('voice'); if (v.state !== 'ready') return { ok: false, reason: v.lastError ?? `LocAI Voice is ${v.state}.` };
+        const id = hostVoiceRef.current?.() ?? null; if (!isPocketVoice(id)) return { ok: true };
+        const w = await ensureVoiceWarm(id); return w.state === 'ready' ? { ok: true } : { ok: false, reason: w.reason ?? `Her voice is ${w.state}.` }; },
+      senses: async () => { const v = await nativeEnsure('senses'); return v.state === 'ready' ? { ok: true } : { ok: false, reason: v.lastError ?? `LocAI Senses is ${v.state}.` }; },
+      seatedModel: () => { if (loadDeepBrain() !== 'qwen') return null; const p = seatedLocalModel(); return { key: p.key, label: p.label }; },
+      model: (signal) => controller.warmLocalSeat(signal),
+    }, ac.signal).finally(() => keepReadyRef.current?.kick('start')); }, KEEP_READY_START_DELAY_MS);
+    return () => { clearTimeout(t); ac.abort(); };
+  }, [controller]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useSyncExternalStore(subscribeWarmWalk, warmWalkRevision, warmWalkRevision);
+  const warmNow = warmWalkState();
+  /* v6.8.8.9 s6 (0.3): a part that failed says why in the composer until a conversation starts (then the conversation says it). */
+  const warmLine = warmNow.done && !ENDED.includes(session.state) ? null : warmingLine(warmNow);
   // v6.8.6.5 close: keep-ready follows the chosen option and voice; a change prepares the new one (the first run is the delayed start).
   // Keep-ready follows the option the owner actually talks through: the composer's (a live session's own, else the chosen one),
   // and the voice that option resolves to, which may only be known once Pocket's roster arrives (that also kicks a prepare).
   const composerLive = !ENDED.includes(session.state) && session.mode !== 'text';
   useSyncExternalStore(subscribeDeepBrain, deepBrainRevision);   // v6.8.8.2 U5
   const deepBrainNow = loadDeepBrain();
+  /* v6.8.8.9 s6 (0.5): he chose another local model in the side rail after LocAI's start: it is loaded (the launcher stops the
+     first and waits for it to be gone), its stable start read, and the composer says "Getting ready: <model>" until it is. */
+  const seatKeyNow = deepBrainNow === 'qwen' ? seatedLocalModel().key : null;
+  useEffect(() => {
+    if (!seatKeyNow || warmWalkState().startedAt == null) return;   // LocAI's own start walk loads the first
+    const p = seatedLocalModel(), loaded = warmWalkState();
+    if (loaded.modelLabel === p.label && (loaded.parts.model === 'ready' || loaded.parts.model === 'warming')) return;
+    void warmSeatedModel({ key: p.key, label: p.label }, (signal) => controller.warmLocalSeat(signal));
+  }, [seatKeyNow, controller]);
   const composerMode = composerLive ? session.mode : preferredMode;
   const keepReadyMode = composerMode;
   const keepReadyVoice = effectiveVoiceFor(keepReadyMode);
@@ -710,7 +742,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const composerHasVoice = ['apple-local', 'qwen-local', 'apple-intelligence', 'qwen-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'].includes(composerMode);
   const localModes = ['qwen-local', 'qwen-text', 'qwen-apple', 'apple-intelligence', 'apple-local', 'macgpt'];
   const notReadyParts = composerReport?.report?.items.filter(i => i.state !== 'ready' && i.state !== 'not-needed' && i.id !== 'microphone').map(i => `${i.label}: ${i.reason ?? i.state}`) ?? [];
-  const composerStatus = composerReport?.checking ? READINESS_COPY.checking
+  const composerStatus = warmLine ? warmLine : composerReport?.checking ? READINESS_COPY.checking
     : composerReport?.error ? `Check Readiness failed · ${composerReport.error}`
     : composerReport?.report ? `${REPORT_COPY[composerReport.report.overall]}${notReadyParts.length ? ` · ${notReadyParts.join(' · ')}` : ''} · Microphone not opened`
     : composerReadiness?.readiness
@@ -718,12 +750,12 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     : ['text', 'fixture'].includes(composerMode) ? composerMode === 'fixture' ? 'No provider call · Fixture (diagnostics)' : 'No provider call · Notes only'
     : localModes.includes(composerMode) ? 'Loads locally on Start · No provider call'
     : 'Readiness not checked · No session started';
-  const composerCompactStatus = composerReport?.checking ? READINESS_COPY.checking : composerReport?.error ? 'Check failed' : composerReport?.report ? REPORT_COPY[composerReport.report.overall]
+  const composerCompactStatus = warmLine ? warmLine : composerReport?.checking ? READINESS_COPY.checking : composerReport?.error ? 'Check failed' : composerReport?.report ? REPORT_COPY[composerReport.report.overall]
     : composerReadiness?.readiness ? READINESS_COPY[composerReadiness.readiness]
     : ['text', 'fixture'].includes(composerMode) ? 'No provider call'
     : localModes.includes(composerMode) ? 'Local · Not started' : 'Not checked';
   const stopReply = useCallback(() => { taiJobs.stopAll('owner-stop'); void controller.interrupt('stop-control'); }, [controller]);   // Stage 3 U.3 (LocAI Voice's interrupt also cuts a Say being spoken)
-  const composerLiveStatus=taiSessionPresentation(session,ambient.armed&&!ambient.engaged&&session.captureActive?'hot':null);
+  const composerLiveStatus=taiSessionPresentation(session,ambient.armed&&!ambient.engaged&&session.captureActive?'hot':null,modelPostureWord(warmNow));   // s7 (G4)
   const composerFeedback = <span title={composerStatus} data-composer-readiness-state={composerReport?.checking ? 'checking' : composerReport?.error ? 'failed' : composerReport?.report?.overall ?? 'unchecked'}>{composerCompactStatus}</span>;
   // v6.8.8.6 session 5B (R8): while LocAI's Mac apps build at start, the stage says so (the launcher's own status).
   const [nativeBuilding, setNativeBuilding] = useState<string | null>(null);
@@ -740,9 +772,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       sessionNote={composerLive ? `Active voice: ${session.voice.label ?? session.voice.id ?? 'default'}. Changes apply when you start a new session.` : undefined} />
       : <button className="btn btn-ghost taui-voice-pill" disabled title="This transport has no spoken voice.">Voice · text only</button>}
     {['qwen-local', 'apple-intelligence', 'qwen-apple', 'macgpt'].includes(composerMode) && <MicPill live={composerLive} />}
-    <ErrandPill where="composer" />
     <DeepChoicePills />
-    <ComposerReadiness mode={composerMode} readiness={composerReport?.checking ? 'checking' : undefined} reason={composerStatus} onProbe={() => void checkReadiness(composerMode).catch(() => undefined)} />
   </>;
 
   /* Back to Test Lab: the slots its context and owner-evaluation panes portal into, a start error, the composer refresh. */
@@ -811,7 +841,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         renderSettings={facts.settingsRailEl && labActive ? node => createPortal(node, facts.settingsRailEl!) : undefined}
         workingMode={<TaiWorkingMode local={['apple-intelligence', 'qwen-apple', 'qwen-local', 'qwen-text'].includes(composerMode)} />}
         setup={<TaiSetupCard session={session} local={['apple-intelligence', 'qwen-apple', 'qwen-local', 'qwen-text'].includes(composerMode)} onOpenCapabilities={() => facts.requestView?.('tai-capabilities')} />}
-        imageDraft={onTaiImageDraft ? { context: radialContext, onOpenDraft: onTaiImageDraft, onReadText: readImageText, onAskTai: text => { noteReplacingCause('replaced'); void controller.say(`Here is text read from an image I gave you:\n\n${text.slice(0, 4000)}`); },
+        imageDraft={onTaiImageDraft ? { context: radialContext, onOpenDraft: onTaiImageDraft, onReadText: readImageText, documents: TAI_DOCUMENT_ATTACH, onAskTai: text => { noteReplacingCause('replaced'); void controller.say(`Here is text read from an image I gave you:\n\n${text.slice(0, 4000)}`); },
           // v6.8.8.2 R2: "Ask TIA" about the picture itself: armed as a look (giveLook), then his typed question or next turn takes it.
           onAskImage: async (uri, name, question) => {
             const why = !lookSessionLive ? 'Start a conversation with TIA first, then ask her about the picture.' : lookUnsupportedReason(session.mode);
@@ -833,7 +863,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         conversation={{
           session, transports, voices, voiceDiscovery, voiceIds, preferredMode, qwenOnlyVoices, onSelectMode: (mode, o) => { setPreferredMode(mode); if (!o?.sessionOnly) saveTaiTransportPreference(mode); }, busy: sessionBusy,
           paidSelected: !!paidChoice(), onSelectPaid: on => { try { selectPaidCard(on); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } },
-          cards: taiCards(deepBrainNow, (cardId, mode) => { const id = effectiveVoiceFor(mode); return cardVoiceLine(cardId, { voiceId: id, voiceName: id ? voices[mode]?.find(v => v.id === id)?.label ?? pocketRoster?.voices.find(v => v.id === id)?.label : null, appleWhileWarming: loadTtsPrefs().appleWhileWarming }); }),
+          cards: taiCards(deepBrainNow, (cardId, mode) => { const id = effectiveVoiceFor(mode); return cardVoiceLine(cardId, { voiceId: id, voiceName: id ? voices[mode]?.find(v => v.id === id)?.label ?? pocketRoster?.voices.find(v => v.id === id)?.label : null }); }),
           modelSettings: (mode, isLive) => <TaiModelSettings mode={mode} live={isLive} startedWith={isLive ? startedWith : null} />,
           modelTools: mode => <TaiModelTools mode={mode} />,
           brainSettings: mode => mode === 'qwen-apple' ? <TaiBrainSettings /> : null,
@@ -859,6 +889,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           onSay: text => { noteReplacingCause('replaced'); void controller.say(text); },
           shortcutAsk: pendingShortcutQuestion, onOpenShortcuts: () => void openShortcut().catch(() => undefined),
           renderVisionEvidence: (s, responseId, onClose) => <TaiVisionInspect session={s} responseId={responseId} onClose={onClose} />,
+          renderDocumentCard: (doc, responseId) => <TaiDocumentCard doc={doc} turnId={responseId} />,   // v6.8.8.9 s3 (D4.2)
           renderTurnChip: userTurnId => <TaiVerificationChip turnId={userTurnId} onOpen={openActivity} />,
         }}
       />
@@ -867,7 +898,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       {facts.tuningView && labActive && portal(<TaiTuningWorkspace session={session} tuningSession={tuningSession} area={(facts.settingsArea ?? 'voice') as TuningArea}
         voiceEngines={<><section className="ttune-card" aria-label="Voice engines" data-tai-voice-engines-home><header className="ttune-card-head"><h3>Voice engines</h3></header><TaiVoiceEngines onChange={() => { for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true); }} /></section>
           {/* v6.8.7.2 D9: this session's voice reliability and the rehearsal transports live with TAI's voice. */}
-          <section className="ttune-card" aria-label="Voice reliability" data-tai-voice-reliability><DetailPill title="Voice reliability" hint="Is Qwen ready, is the voice ready, and the last replies' speech receipts."><TaiReliabilityCard session={session} voiceId={voiceIds[preferredMode] ?? null} voiceLabel={id => Object.values(voices).flatMap(v => v ?? []).find(v => v.id === id)?.label ?? null} /></DetailPill></section>
+          <section className="ttune-card" aria-label="Voice reliability" data-tai-voice-reliability><DetailPill title="Voice reliability" hint={`Is ${seatedName()} ready, is the voice ready, and the last replies' speech receipts.`}><TaiReliabilityCard session={session} voiceId={voiceIds[preferredMode] ?? null} voiceLabel={id => Object.values(voices).flatMap(v => v ?? []).find(v => v.id === id)?.label ?? null} /></DetailPill></section>
           <section className="ttune-card" aria-label="Rehearsal sessions" data-ttune-fixtures><header className="ttune-card-head"><h3>Rehearsal sessions</h3></header><p className="tai-fine">Scripted conversations with no model, for trying TIA's screens.</p>
             <div ref={setRehearsalEl} data-tai-rehearsal-slot />
             <CapabilitySwitch glyph="◇" label="Rehearsal sessions" blurb="Scripted conversations, no model" hint="Lists the rehearsal sessions in TIA's session rail. Real conversations never need them." on={fixtures} onToggle={setFixtureTransports} />
@@ -881,7 +912,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         activity={<div className="tai-activity-workspace" data-tai-activity-workspace><TaiActionsWorkspace focusId={activityFocus} onOpenMemory={openMemory}
           conversations={<TaiTranscriptHistory session={session} flush={recorder.flush} current={recorder.current} />} /></div>}
         onInterruptionPolicy={() => void (controller.currentAdapter as { setInterruptionPolicy?: () => Promise<void> } | null)?.setInterruptionPolicy?.().catch(() => undefined)}
-        native={<><TaiRemoteAccessPanel /><NativeCapabilitiesLab />{<section className="ttune-card" aria-label="Vision preferences" data-tai-vision-preferences><DetailPill title="Vision" hint="What TIA looks at, and the evidence for each look."><div className="ttune-diag-groups" data-ttune-diag-groups><TaiVisionEvidence diagnostics session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} /></div></DetailPill></section>}</>}
+        native={<><TaiReadinessCheck mode={composerMode} modeLabel={TRANSPORT_LABEL[composerMode] ?? composerMode} voiceId={effectiveVoiceFor(composerMode)} check={o => checkReadiness(o.mode)} /><TaiRemoteAccessPanel /><NativeCapabilitiesLab />{<section className="ttune-card" aria-label="Vision preferences" data-tai-vision-preferences><DetailPill title="Vision" hint="What TIA looks at, and the evidence for each look."><div className="ttune-diag-groups" data-ttune-diag-groups><TaiVisionEvidence diagnostics session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} /></div></DetailPill></section>}</>}
         deskLab={<DeskLab tai={deskTai} {...KEPT_OBJECT_SLOTS} />} />, facts.tuningEl)}
     </>
   );

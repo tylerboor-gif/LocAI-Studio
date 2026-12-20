@@ -7,7 +7,9 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { MAX_TOOLS, MAX_TOOLS_CHARS } from '../../scripts/locai-pcc-service.mjs';
 import { proves, provesStatic, finishEvidenceSuite } from '../support/evidence';
-import { TURN_TOOLS, turnToolsNow, turnToolsFor, TOOL_ACT, TURN_TOOLS_INSTRUCTION, TURN_TOOLS_RULE, TURN_ACTS, readerMessages, actOfToolCalls, todaysAct } from '../../src/utils/tai/turn/tools';
+// v6.8.8.9 s9 (S9): model_advice is a tool of the seat only while his switch is on, so the list of every tool takes it with the switch on
+import { governorAdviceTools } from '../../src/utils/tai/capabilities/governorAdvice';
+import { TURN_TOOLS, turnToolsNow, turnToolsFor, TOOL_ACT, DOCUMENT_TOOL, TURN_TOOLS_INSTRUCTION, TURN_TOOLS_RULE, LOOK_UP_RULE, TURN_ACTS, readerMessages, actOfToolCalls, todaysAct } from '../../src/utils/tai/turn/tools';
 
 const C = { claim: undefined as never };
 // the launcher's own limits (scripts/locai-pcc-service.mjs; raised in s4 Gate H, and to 13 in v6.8.8.8 s1 D3), past which it drops the tools: imported, so this stand-in refuses what the real call refuses
@@ -26,12 +28,12 @@ proves({ ...C, id: 'v6887.s1.t1_the_five_tools_have_the_function_shape_and_fit_t
   assert.ok(JSON.stringify(TURN_TOOLS).length <= MAX_TOOLS_CHARS, `under ${MAX_TOOLS_CHARS} characters, or the launcher drops every tool`);
   // v6.8.8.7 s4 (Gate H): her Mac commands and his shortcuts joined the five (MAC_TOOLS, shortcutTool), each mapped to the act 'command'.
   // v6.8.8.7 s5 (F4): and `answer_errand` while an errand's question waits in the conversation (the act 'errand'), never otherwise.
-  const everyList = turnToolsNow({ shortcuts: [{ name: 'Morning', approval: 'free' }], errandQuestion: 'Which day do you leave?' }), everyTool = [...everyList, ...turnToolsFor('full', { screen: false }), ...turnToolsFor('short', { shortcuts: [{ name: 'Morning', approval: 'free' }], errandQuestion: 'Which day do you leave?' })].map((t) => t.function.name).filter((n, i, a) => a.indexOf(n) === i);   // v6.8.8.8 s2 (P1): the tools of both named lists (the short list's on_this_mac is in none but it)
+  const everyList = turnToolsNow({ shortcuts: [{ name: 'Morning', approval: 'free' }], errandQuestion: 'Which day do you leave?' }), everyTool = [...everyList, ...turnToolsFor('full', { screen: false }), ...turnToolsFor('short', { shortcuts: [{ name: 'Morning', approval: 'free' }], errandQuestion: 'Which day do you leave?' }), DOCUMENT_TOOL, ...governorAdviceTools(true)].map((t) => t.function.name).filter((n, i, a) => a.indexOf(n) === i);   // v6.8.8.8 s2 (P1): the tools of both named lists (the short list's on_this_mac is in none but it)
   assert.ok(everyList.length <= MAX_TOOLS && JSON.stringify(everyList).length <= MAX_TOOLS_CHARS, 'the whole list, every tool at once, still fits the launcher\'s limits');
   assert.ok(!turnToolsNow({ shortcuts: [{ name: 'Morning', approval: 'free' }] }).some((t) => t.function.name === 'answer_errand'), 'no waiting question: no answer_errand'); assert.ok(!turnToolsNow({ errandQuestion: '   ' }).some((t) => t.function.name === 'answer_errand'), 'a blank question is none');
   for (const [tool, act] of Object.entries(TOOL_ACT)) assert.ok(everyTool.includes(tool) && (TURN_ACTS.includes(act) || act === 'command'), `${tool} is one of her tools and maps to a known act`);
   assert.deepEqual(Object.keys(TOOL_ACT).sort(), [...everyTool].sort(), 'one act for each tool she can be given');
-  assert.deepEqual(Object.entries(TOOL_ACT).filter(([, a]) => a === 'command').map(([t]) => t).sort(), ['add_event', 'add_reminder', 'cancel_timer', 'control_media', 'on_this_mac', 'open_app', 'open_in_browser', 'press_in_app', 'run_shortcut', 'set_timer', 'time_left', 'type_in_app'], 'the Mac commands, type_in_app (v6.8.8.8 s9 H2), press_in_app (s10 H1), the timer\'s three, on_this_mac (v6.8.8.8 s2 P2), the browser, an event and a reminder (v6.8.8.8 s3 Gate C) and his shortcuts are the command act');
+  assert.deepEqual(Object.entries(TOOL_ACT).filter(([, a]) => a === 'command').map(([t]) => t).sort(), ['add_event', 'add_reminder', 'cancel_timer', 'control_media', 'document', 'on_this_mac', 'open_app', 'open_in_browser', 'press_in_app', 'run_shortcut', 'set_timer', 'time_left', 'type_in_app'], 'the Mac commands, type_in_app (v6.8.8.8 s9 H2), press_in_app (s10 H1), the timer\'s three, on_this_mac (v6.8.8.8 s2 P2), the browser, an event and a reminder (v6.8.8.8 s3 Gate C) his shortcuts and the document tool (v6.8.8.9 s3 D3) are the command act');
   assert.equal(Object.keys(TOOL_ACT).filter((t) => TURN_TOOLS.some((x) => x.function.name === t)).length, 5, 'one act for each of the five'); assert.equal(TOOL_ACT.answer_errand, 'errand', 'answering an errand\'s question is the errand act');
 });
 
@@ -106,7 +108,7 @@ proves({ ...C, id: 'v6887.s5.f3.no_sentence_of_the_replay_is_in_a_tool_descripti
   assert.match(TURN_TOOLS_RULE, /call both, in his order/, 'two commands at once: both, in his order');
   assert.match(TURN_TOOLS_RULE, /Answer what you already know yourself; look up only what may have changed or what you cannot know/); assert.match(TURN_TOOLS_INSTRUCTION, /Answer what you already know yourself; look up only what may have changed or what you cannot know/, 'the paragraph says it too');
   const d = Object.fromEntries(TURN_TOOLS.map((t) => [t.function.name, t.function.description]));
-  assert.match(d.look_up!, /current or changeable facts/); assert.match(d.look_up!, /general knowledge.+directly without calling look_up/); assert.match(d.remember!, /anyone or anything/); assert.match(d.remember!, /only when .+ asks you to keep or remember it/); assert.match(d.remember!, /never on your own/); assert.match(d.remember!, /instead of only saying/); assert.match(d.wait!, /hold on, wait or give him a moment/);
+  for (const re of [/may have changed since you were trained/, /news/, /releases/, /prices/, /scores/, /schedules/, /weather/]) assert.match(d.look_up!, re, `the look_up description names ${re}`); assert.equal(d.look_up, LOOK_UP_RULE, 'the description is the rule, said once'); assert.match(d.look_up!, /general knowledge.+directly without calling look_up/); assert.match(d.remember!, /anyone or anything/); assert.match(d.remember!, /only when .+ asks you to keep or remember it/); assert.match(d.remember!, /never on your own/); assert.match(d.remember!, /instead of only saying/); assert.match(d.wait!, /hold on, wait or give him a moment/);
 });
 
 provesStatic({ ...C, id: 'v6887.s5.f3.the_replay_script_marks_the_five_general_knowledge_turns_noLookup', sourceRef: 'scripts/probe/replay-script.json (expect.noLookup)' }, () => {

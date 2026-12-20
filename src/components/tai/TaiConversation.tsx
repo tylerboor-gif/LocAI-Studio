@@ -9,7 +9,9 @@ import { createPortal } from 'react-dom';
  * (transport, readiness, paid consent, voice) in the side rail. `TaiConversation` composes them stacked, as
  * before. Every consequential act is a host callback; nothing here navigates, sends, spends or opens a microphone.
  */
-import { useEffect, useLayoutEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { localStartLineOf, localStartRevision, seatedLocalModel, subscribeLocalStart } from '../../utils/tai/localModels';
+import { deepBrainChangedAt, subscribeDeepChange, deepChangeRevision } from '../../utils/tai/brains/deepChange';   // v6.8.8.9 s6 (0b.5): import-free
 import { postureFor, transcriptLines, READINESS_COPY, type TaiReadiness, type TaiSessionMode, type TaiSessionV1, type TaiTurnRoute } from '../../utils/tai/sessionProtocol';
 import {taiRuntimeVisual} from './taiModel';
 import { useStickToBottom } from './stageLayout';
@@ -44,7 +46,7 @@ export interface TaiModelCardView {
   modes: Array<{ mode: TaiSessionMode; label: string }>;
   residency: string; egress: string; voice: string; model: string; note: string;
   /** Provider accent, used only inside the settings rail (never on TAI, the horizon, the backdrop or a composer). */
-  accent: 'apple' | 'qwen' | 'hybrid' | 'xai' | 'gemini' | 'claude';
+  accent: 'apple' | 'qwen' | 'hybrid' | 'xai' | 'gemini' | 'claude' | 'gemma';
   /** v6.8.8.7 s4 (P6): why this card cannot be selected now (Zero-egress for the paid card), shown on it. */
   blocked?: string | null;
 }
@@ -96,6 +98,9 @@ export interface TaiConversationProps {
   vision?: ReactNode;
   /** v6.8.5.2 — the host's read-only evidence panel for one look turn (the conversation holds no evidence UI of its own). */
   renderVisionEvidence?: (session: TaiSessionV1, responseId: string, onClose: () => void) => ReactNode;
+  /** v6.8.8.9 s3 (D4.2): what her document tool wrote, as a card (the host renders TaiDocumentCard: the conversation itself
+   *  holds no launcher call). */
+  renderDocumentCard?: (doc: NonNullable<TaiTurnRoute['document']>, responseId: string) => ReactNode;
   /** v6.8.6.2 Gate E — the host's verification chip for the owner turn this reply answers (inside the turn's own row). */
   renderTurnChip?: (userTurnId: string) => ReactNode;
   behaviorEditor?: ReactNode;
@@ -216,10 +221,11 @@ export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRef
   </div>;
 }
 
-/** Its passive result lives in the composer's shared horizontal footer. No readiness overlay or session authority. */
-export function ComposerReadiness({ mode, readiness, reason, onProbe }: { mode: TaiSessionMode; readiness?: TaiReadiness; reason?: string; onProbe: () => void }) {
-  return <button type="button" className="btn btn-ghost" data-composer-readiness disabled={readiness==='checking'||['text','fixture'].includes(mode)}
-    title={reason??'Prepares TIA for the selected option (native apps, model, voice) and reports each part. Never starts a session, the microphone, a consent change or a cloud call.'} onClick={onProbe} aria-label="Check Readiness"><span className="taui-label-roomy">Check Readiness</span><span className="taui-label-compact" aria-hidden="true">Check</span></button>;
+/** v6.8.8.9 s9 (C1) [Ty, 12-13, 12-18]: "Check Readiness" has left the composer. Readiness is checked by itself when a
+ *  conversation starts, and its one button is in Settings › This Mac (TaiReadinessCheck). This renders nothing; the host's
+ *  placement is removed with it (kept only so a host that still places it compiles). */
+export function ComposerReadiness(_: { mode: TaiSessionMode; readiness?: TaiReadiness; reason?: string; onProbe: () => void }): null {
+  return null;
 }
 
 export function useTaiConversationParts(p: TaiConversationProps) {
@@ -454,9 +460,12 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       )}
       {showSessionFacts && s.spend.kind==='gemini-live-tokens' && <p className="tai-fine" data-google-usage>{s.billing?.tier==='free' ? 'Free session' : 'Token billing'} · {s.providerUsage?.length??0} usage reports from Google · session total Unknown until reconciled{s.recovery?.canResume ? ' · resumable with a new approval' : ''}.</p>}
       {/* v6.8.8 Gate A2 (A2-5): a start that could not start says why where Ty pressed, even when another transport is picked now. */}
-      {s.error && (showSessionFacts || !live) && <p role="alert" className="tai-error">{s.error.reason}{s.error.hint ? ` — ${s.error.hint}` : ''}</p>}
+      {/* v6.8.8.9 s6 (0b.5): an error from before he changed the Deep brain is cleared (its brain is no longer his choice). */}
+      {s.error && (showSessionFacts || !live) && !(deepBrainChangedAt() > s.error.at) && <p role="alert" className="tai-error">{s.error.reason}{s.error.hint ? ` — ${s.error.hint}` : ''}</p>}
+      {(live || s.error) && <LocalStartLine since={s.startedAt} />}
+      {s.voiceLost && <p role="status" className="tai-fine" data-tai-voice-lost={s.voiceLost.restart} data-tai-voice-exit={s.voiceLost.exit?.cause ?? 'unknown'}>{s.voiceLost.line}</p>}
       {s.ended && !s.error && !live && <p role="status" className="tai-fine" data-tai-session-ended={s.ended.why}>{s.ended.line}</p>}
-      {showSessionFacts && (s.mode === 'qwen-local' || s.mode === 'qwen-text') && <p className="tai-fine" data-tai-intelligence>Intelligence: Qwen3.5-4B on this Mac · speech: {s.mode==='qwen-text'?'off · no microphone':'Apple'} · read-only retrieval requires approval; recommendations never dispatch.</p>}
+      {showSessionFacts && (s.mode === 'qwen-local' || s.mode === 'qwen-text') && <p className="tai-fine" data-tai-intelligence>Intelligence: {seatedLocalModel().label} on this Mac · speech: {s.mode==='qwen-text'?'off · no microphone':'Apple'} · read-only retrieval requires approval; recommendations never dispatch.</p>}
     </div>
   );
   const diagnosticsPill = hasDiagnostics ? <>
@@ -478,6 +487,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const brainSettingsPanel = p.brainSettings?.(live ? s.mode : picked) ?? null;
   const wakePanel = p.wakePhrases?.(live ? s.mode : picked) ?? null;
 
+  useSyncExternalStore(subscribeDeepChange, deepChangeRevision, deepChangeRevision);   // 0b.5: the error line follows his Deep brain choice
   const lines = transcriptLines(s);
   // v6.8.8.6 4B: the stage transcript follows the newest line while he is at its bottom (stageLayout.ts says why).
   const follow = useStickToBottom<HTMLOListElement>(`${lines.length}:${lines.at(-1)?.text.length ?? 0}:${lines.at(-1)?.note ?? ''}`);
@@ -488,11 +498,16 @@ export function useTaiConversationParts(p: TaiConversationProps) {
     const asked = [...s.turns.slice(0, i)].reverse().find(t => t.role === 'user'); return <>
     {/* v6.8.7.3 D5: a web answer's sources, as pills, as soon as LocAI knows them (before and while the reply streams). */}
     <SourcePills sources={turn.route?.webLookup?.sources} turnId={turn.responseId} />
+    {/* v6.8.8.9 s7 (N4): her sentence said what LocAI did; LocAI's exact receipt stays under it, shown, never spoken. */}
+    {turn.route?.macCommand?.said === 'hers' && turn.route.macCommand.steps?.length ? <p className="tai-fine" data-tai-mac-receipt>{turn.route.macCommand.steps.map(x => x.line).join(' ')}</p> : null}
+    {/* v6.8.8.9 s9 (0.7) [Ty, 12-19: the star does not belong on the stage]: a reply is starred in Activity › Conversations only (TaiTranscriptHistory.tsx). */}
     {asked && p.renderTurnChip?.(asked.id)}
     {/* v6.8.6.3 Gate A (§3.2b): TIA's chosen voice is still loading for this reply, or this reply stayed text-only. */}
     {turn.responseId === lastReplyId && s.voice.warming && <span className="tai-chip tai-voice-warming" data-state="checking" data-tai-voice-warming role="status">TIA’s voice is warming up</span>}
     {turn.speechPlayback?.held && <span className="tai-chip tai-voice-warming" data-state="unknown" data-tai-voice-held={turn.speechPlayback.held} title={`TIA’s voice was not ready in time (${turn.speechPlayback.held}); this reply is text only. An Apple voice stands in only if you turn that on in TIA Voice.`}>Text only · voice not ready</span>}
     {turn.generationReceipt?.image && p.renderVisionEvidence && <button type="button" className="locai-pill tai-vision-turn" data-tai-vision-turn={turn.responseId} aria-haspopup="dialog" onClick={() => setInspect(turn.responseId)}>◉ View vision evidence</button>}
+    {/* v6.8.8.9 s3 (D4.2): what her document tool wrote, with Preview and Reveal in Finder. */}
+    {turn.route?.document && p.renderDocumentCard?.(turn.route.document, turn.responseId)}
     {turn.route?.recipe && <div className="tai-recipe" data-tai-recipe={turn.responseId}><div className="tai-recipe-head"><strong>Draft recipe</strong>
       {p.onOpenShortcuts && <button type="button" className="locai-pill tai-pill-tertiary" onClick={p.onOpenShortcuts}>Open in Shortcuts</button>}</div>
       <p className="tai-fine">Action names may differ slightly in the Shortcuts app.</p></div>}
@@ -504,12 +519,16 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   /* v6.8.8.6 4B: a reply she began and dropped before any sound is folded into the reply that followed; its detail on demand. */
   const foldedPill = (l: { id: string; folded?: string[] }) => l.folded?.length ? <DetailPill title={`${l.folded.length} earlier start${l.folded.length === 1 ? '' : 's'} dropped`} data-tai-folded={l.folded.length}>{l.folded.map((n, i) => <p key={i} className="tai-fine">Began a reply and dropped it before any of it was heard: {n}</p>)}</DetailPill> : null;
   const inspector = inspect && p.renderVisionEvidence ? p.renderVisionEvidence(s, inspect, () => setInspect(null)) : null;
-  const streamer = <ol className="tai-streamer" aria-live="polite" aria-label="Live conversation" data-tai-streamer ref={follow.ref} onScroll={follow.onScroll}>{lines.map(l => <li key={l.id} data-who={l.who}{...(l.who !== 'TAI' && l.label !== l.who ? { 'data-from': l.label.slice(l.who.length + 3) } : {})}><strong>{l.label}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{foldedPill(l)}{turnExtras(l.id)}</li>)}{p.afterTurns}</ol>;
+  /* v6.8.8.9 s6 (0.4): LocAI Voice's exit is said in the conversation, where he is looking, at its place among the turns. */
+  const lostAt = s.voiceLost ? s.turns.filter(t => t.startedAt <= s.voiceLost!.at).length : -1;
+  const lostLine = s.voiceLost ? <li key="voice-lost" data-who="LocAI" data-tai-voice-lost-line={s.voiceLost.restart}><strong>LocAI</strong> <span>{s.voiceLost.line}</span></li> : null;
+  const withLost = (rows: ReactNode[]) => { if (!lostLine) return rows; const k = lines.findIndex(l => s.turns.findIndex(t => t.id === l.id) >= lostAt), i = k === -1 ? rows.length : k; return [...rows.slice(0, i), lostLine, ...rows.slice(i)]; };
+  const streamer = <ol className="tai-streamer" aria-live="polite" aria-label="Live conversation" data-tai-streamer ref={follow.ref} onScroll={follow.onScroll}>{withLost(lines.map(l => <li key={l.id} data-who={l.who}{...(l.who !== 'TAI' && l.label !== l.who ? { 'data-from': l.label.slice(l.who.length + 3) } : {})}><strong>{l.label}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{foldedPill(l)}{turnExtras(l.id)}</li>))}{p.afterTurns}</ol>;
   const transcript = (
     <ol className="tai-transcript" aria-live="polite" aria-label="Conversation transcript">
-      {lines.length === 0
+      {lines.length === 0 && !lostLine
         ? <li className="tai-empty">Type below or start a voice session. Plain text talks to TIA; “/” opens a destination.</li>
-        : lines.map((l) => <li key={l.id} data-who={l.who}{...(l.who !== 'TAI' && l.label !== l.who ? { 'data-from': l.label.slice(l.who.length + 3) } : {})}><strong>{l.label}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{foldedPill(l)}{turnExtras(l.id)}</li>)}
+        : withLost(lines.map((l) => <li key={l.id} data-who={l.who}{...(l.who !== 'TAI' && l.label !== l.who ? { 'data-from': l.label.slice(l.who.length + 3) } : {})}><strong>{l.label}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{foldedPill(l)}{turnExtras(l.id)}</li>))}
       {p.afterTurns}
     </ol>
   );
@@ -565,4 +584,13 @@ function SourceDetail({ source: s }: { source: TaiWebSourceView }) {
     {s.passages.length ? s.passages.map((p, i) => <blockquote key={i}>{p}</blockquote>) : <p>TIA summarized the whole page.</p>}
     {href && <a className="ui-button ui-button--secondary ui-button--sm" href={href} target="_blank" rel="noopener noreferrer">Open</a>}
   </div>;
+}
+
+/** v6.8.8.9 s5 (0.1b): the conversation's first line when her start needed room (the numbers and what LocAI freed); a
+ *  failed start is the session's own error line. Shown for this conversation only. */
+function LocalStartLine({ since }: { since: number }) {
+  useSyncExternalStore(subscribeLocalStart, localStartRevision, localStartRevision);
+  const l = localStartLineOf(seatedLocalModel().key);
+  if (!l || l.failed || l.at < since - 5000) return null;
+  return <p role="status" className="tai-fine" data-tai-local-room data-failed="false">{l.line}</p>;
 }

@@ -212,9 +212,9 @@ await provesAsync({ ...C, id: 'v6888.s7.a8.readKinds_holds_back_a_kind_that_is_n
   const pairD = await routerOf(deps([OPEN_NOTES, TIMER_5], ['timer']))('Open Notes and set a timer for five minutes.', CTX, { appleReady: true } as never); assert.equal(pairD.command, undefined, 'a pair outside the kinds: none of it'); assert.equal(pairD.commandThen, undefined);
   const missD = await routerOf(deps(app, ['open_app'], { appFound: () => false }))(said1, CTX, { appleReady: true } as never); assert.equal(missD.command, undefined); assert.match(String(missD.commandTried), /no app named Notes on this Mac/, 'a check that failed goes on with what was tried');
   // the default kinds (the six live ones, Gate L): an app is acted on, a media control is held back, on both paths
-  assert.deepEqual([...LIVE_COMMAND_KINDS], ['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play']); assert.equal(LIVE_COMMAND_READ, 'simple');
+  assert.deepEqual([...LIVE_COMMAND_KINDS].filter(k => k !== 'media'), ['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play']); assert.ok(LIVE_COMMAND_KINDS.includes('media'), 'v6.8.8.9 s6 R8'); assert.equal(LIVE_COMMAND_READ, 'simple');
   const dflt = await readKinds(said1, 'simple', undefined, { ...deps(app, []), kinds: undefined as never }); assert.deepEqual([dflt.commands.length, dflt.heldBack], [1, false]);
-  const pauseCall: Call = { name: 'media', arguments: { action: 'pause', app: 'music' } }; const dm = await readKinds('Pause the music please.', 'simple', undefined, { ...deps([pauseCall], []), kinds: undefined as never }); assert.deepEqual([dm.commands, dm.heldBack, dm.named], [[], true, ['media']]);
+  const scCall: Call = { name: 'shortcut', arguments: { shortcut: 'Quiet Mode' } }; const dm = await readKinds('Run Quiet Mode please.', 'simple', undefined, { ...deps([scCall], []), kinds: undefined as never }); assert.deepEqual([dm.commands, dm.heldBack, dm.named], [[], true, ['shortcut']], 'a shortcut is the kind the default kinds hold back (v6.8.8.9 s6 R8: media is live)');
 });
 
 /* ── shortcutWordsNow: tagged once, in the background, never awaited ── */

@@ -28,19 +28,20 @@ await provesAsync({ ...C, id: 'v6866.g1a.receipt_has_three_timings_threads_and_e
   } finally { await L.close(); }
 });
 
-await provesAsync({ ...C, id: 'v6866.g1c.slow_first_audio_says_where_the_time_went', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'speakGenerated deadline → slowPhase/deadlineFrom → Apple fallback with reason' }, async () => {
+await provesAsync({ ...C, id: 'v6866.g1c.slow_first_audio_is_held_as_text_and_says_where_the_time_went', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'speakGenerated deadline → slowPhase/deadlineFrom → held as text with reason (v6.8.8.9 s5: no Apple fallback)' }, async () => {
   const L = await ttsLauncher('all-downloaded', { LOCAI_POCKET_FIXTURE: '1', LOCAI_POCKET_FIXTURE_BEHAVE: 'slow-first' });
   try {
     await L.listen(); await L.bridge.post('/tai/speech/command', { cmd: 'start' });
     await L.fetcher('/launcher/tai/pocket/warm', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-LocAI-Client': 'locai-app' }, body: JSON.stringify({ voiceId: 'pocket:jean' }) });
-    await L.bridge.post('/tai/speech/command', { cmd: 'speakGenerated', utteranceId: 's1', replyId: 'rs', voiceId: 'pocket:jean', fallbackVoiceId: 'fixture.voice.ava', text: 'This one is slow to start.', whenNotReady: 'apple', final: true, firstAudioMs: 1500 });
-    await until(() => L.events.some(e => e.type === 'ttsFallback' && e.utteranceId === 's1'), 'fallback', 8000);
-    const fb = L.events.find(e => e.type === 'ttsFallback' && e.utteranceId === 's1')!;
-    assert.equal(fb.reason, 'slow-first-audio', 'the fallback states its reason');
+    await L.bridge.post('/tai/speech/command', { cmd: 'speakGenerated', utteranceId: 's1', replyId: 'rs', voiceId: 'pocket:jean', fallbackVoiceId: 'fixture.voice.ava', text: 'This one is slow to start.', whenNotReady: 'wait', final: true, firstAudioMs: 1500, waitMs: 1500 });
+    await until(() => L.events.some(e => e.type === 'ttsHeld' && e.utteranceId === 's1'), 'held as text', 8000);
+    const fb = L.events.find(e => e.type === 'ttsHeld' && e.utteranceId === 's1')!;
+    assert.equal(fb.reason, 'slow-first-audio', 'the held sentence states its reason');
+    assert.ok(!L.events.some(e => e.type === 'ttsFallback'), 'no Apple fallback');
     const r = (await receipt(L, 's1'))!;
-    assert.equal(r.spokenBy, 'apple'); assert.equal(r.fallbackReason, 'slow-first-audio');
+    assert.equal(r.spokenBy, 'text-only'); assert.equal(r.held, 'slow-first-audio');
     assert.equal(r.slowPhase, 'synthesizing', 'the worker had started: the time went to synthesis, not to waiting');
-    assert.equal(r.deadlineFrom, 'job-start');
+    assert.equal(r.deadlineFrom, 'due');
     assert.ok(typeof r.timings?.waitForWorkerMs === 'number');
   } finally { await L.close(); }
 });

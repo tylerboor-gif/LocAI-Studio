@@ -4,11 +4,11 @@
 // so the Linux CI tests can drive it against a temporary repository.
 import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
-import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildReceipt, isSha, isStage, privacyFindings, receiptKey, renderComment, sha256 } from './receipt.mjs';
-import { launcher } from './probes/launcher-client.mjs';   // v6.8.8 Gate M: the scripted window
+import { launcher, setSeatHold, priorOf, putBack, sleep as realSleep } from './probes/launcher-client.mjs';   // v6.8.8 Gate M: the scripted window; v6.8.8.9 s10 (Z3): the seat hold
 
 export const KIT_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 export const PROBE_LIST_PATH = 'scripts/probe/probe-list.json';
@@ -224,15 +224,65 @@ export async function closeScriptedWindow(fetchImpl, id) {
   return !!r?.ok;
 }
 
-export async function runStage({ root, stage, list, identity, platform = process.platform, exec = defaultExec, spawnImpl, ask = null, fetchImpl, logDir, overrides = {}, now = () => performance.now(), onResult = () => {}, out, only = null, withCalls = false, onlyList = null }) {
+/* v6.8.8.9 session 10 (Z3) — one model at a time, the kit's side. Cause (Ty's close-9 run of 12-19, issue #101 comment
+   7873467927): while the probe seated Gemma the open LocAI page started its own chosen brain again, and most rows labelled
+   Gemma were Qwen's. Beside its scripted window the kit takes the launcher's seat hold (`POST /tai/local/hold`, by
+   `probe-kit`; scripts/local-seat-hold.mjs) and sets it in the launcher client, so every launcher call of the stage names it
+   (`x-locai-seat-hold`): the probe's own launches and stops are served, anyone else's are refused with `seat-held`. A call
+   every SEAT_HOLD_KEEPALIVE_MS keeps it alive while a step waits (for Ty, or on a long read), under the hold's own idle bound,
+   so a kit that dies stops keeping it and the hold ends by itself. Refused (another owner holds the seat): the hold is not
+   taken and a step that seats a model is NOT RUN · SEAT_HELD. An older launcher without the route (404) or none at all:
+   the stage carries on without one. At the stage's end the kit puts back the model that was in the seat when it started and
+   waits (bounded) until it is ready, then closes the hold; `onSeat` hears what happened ({ hold, putBack, putBackDone }), and
+   the receipt's `run.seat` carries it. */
+export const SEAT_HOLD_KEEPALIVE_MS = 60_000;
+/** Z3: does a step this run will run seat a local model itself? (only: the steps asked, and their parts). Pure. */
+export function stageSeatsModel(list, stage, only = null, withCalls = false) {
+  return (list.stages[stage] ?? []).some((id) => {
+    const d = list.probes[id], named = !!only?.length && (only.includes(id) || (!!d?.partOf && only.includes(d.partOf)));
+    if (d?.seatsModel !== true || (only?.length && !named)) return false;
+    return !(d.withCalls === true && !withCalls && !named);   // a step that runs only when named or with --with-calls (runSteps' rule)
+  });
+}
+export async function openSeatHold(fetchImpl) {
+  const r = await launcher({ fetchImpl }, '/tai/local/hold', { action: 'open', by: 'probe-kit' }, SCRIPTED_WINDOW_TIMEOUT_MS).catch(() => null);
+  if (r?.ok && typeof r.body?.hold?.id === 'string') return { state: 'held', id: r.body.hold.id, by: 'probe-kit' };
+  if (r?.status === 423) return { state: 'refused', id: null, by: typeof r.body?.hold?.by === 'string' ? r.body.hold.by : null };
+  if (r?.status === 404) return { state: 'no-route', id: null, by: null };
+  return { state: 'unreachable', id: null, by: null };
+}
+export async function closeSeatHold(fetchImpl, id) {
+  if (!id) return false;
+  const r = await launcher({ fetchImpl }, '/tai/local/hold', { action: 'close', id }, SCRIPTED_WINDOW_TIMEOUT_MS).catch(() => null);
+  return r?.body?.closed === true;
+}
+
+export async function runStage({ root, stage, list, identity, platform = process.platform, exec = defaultExec, spawnImpl, ask = null, fetchImpl, logDir, overrides = {}, now = () => performance.now(), onResult = () => {}, out, only = null, withCalls = false, onlyList = null, localModel = null, onSeat = () => {}, seatSleep = realSleep, putBackReadyMs }) {
+  /* v6.8.8.9 s7 (G3): `localModel` (--model <key>) reaches every step: a local-seat measure loads that profile and names it. */
   const ids = list.stages[stage];
   if (!ids) throw new Error(`Unknown stage "${stage}". Stages: ${Object.keys(list.stages).join(', ')}`);
   const problem = onlyProblem(list, stage, only);
   if (problem) throw new Error(problem);
   mkdirSync(logDir, { recursive: true, mode: 0o700 });
   const windowId = await openScriptedWindow(fetchImpl);
+  /* Z3: the seat is held only when a step this run will run seats a local model itself (`seatsModel` in probe-list.json).
+     A stage whose steps go through the page's own conversation (turn-1, the voice stages) must let the page load its brain. */
+  const held = stageSeatsModel(list, stage, only, withCalls) ? await openSeatHold(fetchImpl) : { state: 'not-needed', id: null, by: null };
+  setSeatHold(held);
+  const seatCtx = { fetchImpl, sleep: seatSleep };
+  const prior = held.state === 'held' || held.state === 'no-route' ? await priorOf(seatCtx).catch(() => null) : null;
+  const keep = held.id ? setInterval(() => { void launcher(seatCtx, '/tai/local/status', undefined, SCRIPTED_WINDOW_TIMEOUT_MS).catch(() => undefined); }, SEAT_HOLD_KEEPALIVE_MS) : null;
+  keep?.unref?.();
   try { return await runSteps(); }
-  finally { await closeScriptedWindow(fetchImpl, windowId); }
+  finally {
+    clearInterval(keep);
+    const back = prior?.reachable ? await putBack(seatCtx, prior, putBackReadyMs ? { readyMs: putBackReadyMs } : undefined).catch(() => ({ done: false, how: 'threw' })) : null;
+    if (back && back.how !== 'as-found') { try { (out ?? process.stdout).write(`  The local model in the seat before the stage: ${back.done ? 'put back' : `not put back (${back.how})`}.\n`); } catch { /* no terminal */ } }
+    await closeSeatHold(fetchImpl, held.id);
+    setSeatHold(null);
+    try { onSeat({ hold: held.state, putBack: back ? back.how : 'not-needed', putBackDone: back ? back.done === true : true }); } catch { /* a listener never fails the stage */ }
+    await closeScriptedWindow(fetchImpl, windowId);
+  }
   async function runSteps() {
   const results = [];
   /* v6.8.8.4 Gate H (H3): a step marked `stopsStageOnFail` (the typecheck) that fails ends the stage: the steps after it
@@ -249,7 +299,7 @@ export async function runStage({ root, stage, list, identity, platform = process
     else if ((def.requires ?? []).some(tool => !hasTool(tool, exec))) r = { status: 'not-run', code: 'TOOLCHAIN_MISSING' };
     else if (overrides[id]) { try { r = await overrides[id]({ root, identity, platform, exec, ask, fetchImpl, event: () => {}, note: () => {} }); } catch (e) { r = { status: 'fail', code: 'PROBE_THREW', detail: { error: String(e?.message ?? e) } }; } }
     else if (def.kind === 'npm') r = await runNpmProbe(def, { root, logFile: join(logDir, `${id}.log`), spawnImpl });
-    else r = await runModuleProbe(def, { root, identity, platform, exec, ask, fetchImpl, logDir, results: results.map(x => ({ ...x })), ...(out ? { out } : {}), ...(onlyList ? { onlyList } : {}) });   // s6 (D1): logDir, this run's own folder for a step's local file   // v6.8.8.8 s2 (P4)   // `results`: the rows so far (os-diff compares them)
+    else r = await runModuleProbe(def, { root, identity, platform, exec, ask, fetchImpl, logDir, results: results.map(x => ({ ...x })), ...(out ? { out } : {}), ...(onlyList ? { onlyList } : {}), ...(localModel ? { localModel } : {}) });   // s6 (D1): logDir, this run's own folder for a step's local file   // v6.8.8.8 s2 (P4)   // `results`: the rows so far (os-diff compares them)
     const result = { ...r, id, durationMs: now() - t };
     if (def.stopsStageOnFail === true && result.status === 'fail') stoppedBy = id;
     results.push(result);
@@ -259,7 +309,28 @@ export async function runStage({ root, stage, list, identity, platform = process
   }
 }
 
-export const outboxPath = (root, commit, stage) => join(root, '.locai', 'probe', 'outbox', `${commit}-${stage}.json`);
+/* v6.8.8.9 s9 (0.1): every run keeps its own receipt. The outbox file carries the run's start time
+   (`<commit>-<stage>-<YYYYMMDD-HHMMSSmmm>.json`), so a second run of the same commit and stage never replaces the first.
+   `runStamp` is the time's digits only, so the same stamp also ends the run's comment key (receiptKey). */
+export const runStamp = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?Z$/.exec(String(iso ?? '')); return m ? `${m[1]}${m[2]}${m[3]}-${m[4]}${m[5]}${m[6]}${(m[7] ?? '0').padEnd(3, '0')}` : null; };
+export const outboxPath = (root, commit, stage, startedAt) => join(root, '.locai', 'probe', 'outbox', `${commit}-${stage}${runStamp(startedAt) ? `-${runStamp(startedAt)}` : ''}.json`);
+const OUTBOX_RUN = /^-(\d{8}-\d{9})(?:\.unposted-\d+)?\.json$/;
+/** Every saved run of one commit and stage, newest first: [{ path, stamp }]. A file from before 0.1 (no stamp) is the oldest. */
+export function outboxRuns(root, commit, stage) {
+  const dir = join(root, '.locai', 'probe', 'outbox'), head = `${commit}-${stage}`;
+  if (!commit || !existsSync(dir)) return [];
+  const out = [];
+  for (const f of readdirSync(dir)) {
+    if (!f.startsWith(head)) continue;
+    const rest = f.slice(head.length);
+    const m = OUTBOX_RUN.exec(rest);
+    if (m && !rest.includes('.unposted-')) out.push({ path: join(dir, f), stamp: m[1] });
+    else if (rest === '.json') out.push({ path: join(dir, f), stamp: '' });
+  }
+  return out.sort((a, b) => (a.stamp < b.stamp ? 1 : a.stamp > b.stamp ? -1 : 0));
+}
+/** `--resend` sends the newest run of this commit and stage. */
+export const newestOutbox = (root, commit, stage) => outboxRuns(root, commit, stage)[0]?.path ?? null;
 
 /** Write the outbox entry first, so a lost connection loses nothing. Atomic replace. */
 export function writeOutbox(path, entry) {
@@ -279,7 +350,7 @@ export function keepUnposted(path) {
 }
 
 /** Everything up to (not including) posting: identity, probes, receipt, comment, privacy check, outbox. */
-export async function produceReceipt({ root, stage, expectedCommit = null, issue = null, platform = process.platform, exec = defaultExec, spawnImpl, ask, fetchImpl, overrides, clock = () => new Date(), onResult, readList, out, only = null, withCalls = false, onlyList = null }) {
+export async function produceReceipt({ root, stage, expectedCommit = null, issue = null, platform = process.platform, exec = defaultExec, spawnImpl, ask, fetchImpl, overrides, clock = () => new Date(), onResult, readList, out, only = null, withCalls = false, onlyList = null, localModel = null, seatSleep = null }) {
   const { list, sha256: probeListSha256 } = loadProbeList(root, readList ? { read: readList } : undefined);
   if (!list.stages[stage]) throw new Error(`Unknown stage "${stage}". Stages: ${Object.keys(list.stages).join(', ')}`);
   const problem = onlyProblem(list, stage, only);   // before anything runs or is written
@@ -289,20 +360,22 @@ export async function produceReceipt({ root, stage, expectedCommit = null, issue
   const allowDirty = (list.stageAllowances?.[stage] ?? []).includes('DIRTY_TREE'), statusBefore = allowDirty ? gitStatusLines(root, exec) : null;
   const startedAt = clock().toISOString();
   const logDir = join(root, '.locai', 'probe', 'logs', `${startedAt.replace(/[:.]/g, '-')}-${stage}`);
-  const results = await runStage({ root, stage, list, identity, platform, exec, spawnImpl, ask, fetchImpl, logDir, overrides, onResult, only, withCalls, onlyList, ...(out ? { out } : {}) });
+  let seat = null;   // v6.8.8.9 s10 (Z3): the seat hold and the put-back, for the receipt's run
+  const results = await runStage({ root, stage, list, identity, platform, exec, spawnImpl, ask, fetchImpl, logDir, overrides, onResult, only, withCalls, onlyList, localModel, onSeat: (x) => { seat = x; }, ...(seatSleep ? { seatSleep } : {}), ...(out ? { out } : {}) });
   // Re-read git after the probes: a probe that changed the tree must not produce a VALID receipt.
   const after = gitIdentity(root, { exec });
   if (after.commit !== id.commit || after.dirty) identity.dirty = true;
   // v6.8.8.4 C3: a declared allowance excuses a folder that was dirty before the stage, never one the stage changed.
   if (allowDirty && identity.dirty && after.commit === id.commit && statusBefore !== null && gitStatusLines(root, exec) === statusBefore) identity.dirty = false;
-  const receipt = buildReceipt({ identity, stage, probeListSha256, mac: macFacts(root, { exec, platform }), results, startedAt, finishedAt: clock().toISOString(), detailFor: pid => list.probes[pid]?.detail === true ? (list.probes[pid]?.detailOnPass === true ? 'always' : true) : false, freezesFor: pid => list.probes[pid]?.freezes === true });
+  const receipt = buildReceipt({ identity, stage, probeListSha256, mac: macFacts(root, { exec, platform }), results, startedAt, finishedAt: clock().toISOString(), run: { asked: only?.length ? [...only] : list.stages[stage].filter(p => !isSetupStep(list.probes[p])), only: !!only?.length, withCalls: !!withCalls, onlyList: onlyList ?? null, model: localModel ?? null, ...(seat ? { seat } : {}) }, detailFor: pid => list.probes[pid]?.detail === true ? (list.probes[pid]?.detailOnPass === true ? 'always' : true) : false, freezesFor: pid => list.probes[pid]?.freezes === true });
   const titles = Object.fromEntries(list.stages[stage].map(p => [p, list.probes[p].title ?? p]));
   const comment = renderComment(receipt, { titles });
   const findings = privacyFindings(comment);
   const target = issue ?? list.trackingIssue;
-  const entry = { receipt, comment, issue: target, key: receiptKey(receipt.commit, stage, only), state: findings.length ? 'blocked-privacy' : 'pending', privacyFindings: findings, logDir };
-  const path = outboxPath(root, receipt.commit, stage);
-  const keptUnposted = keepUnposted(path);
+  // 0.1: the key ends with this run's stamp, so each run posts its own comment (a resend of the same run edits that one).
+  const entry = { receipt, comment, issue: target, key: receiptKey(receipt.commit, stage, only, runStamp(startedAt)), state: findings.length ? 'blocked-privacy' : 'pending', privacyFindings: findings, logDir };
+  const path = outboxPath(root, receipt.commit, stage, startedAt);
+  const keptUnposted = keepUnposted(path);   // a file of this exact run cannot exist already; kept for an injected clock that repeats
   writeOutbox(path, entry);
   return { entry, path, keptUnposted };
 }

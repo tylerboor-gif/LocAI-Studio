@@ -115,7 +115,7 @@ test('E6: the persona never changes: it stays forbidden, a habit is a separate a
   assert.ok(FORBIDDEN_CHANGES.includes('persona')); assert.ok(!ALLOWED_CHANGES.includes('persona'));
   assert.throws(() => assertAllowed('persona'), (e) => e.code === 'forbidden-change');
   assert.equal(assertAllowed('working-habit'), 'working-habit'); assert.ok(ALLOWED_CHANGES.includes('working-habit'));
-  assert.deepEqual([...HABIT_CATEGORIES], ['formatting', 'verbosity', 'tool-order', 'proactive-style']);
+  assert.deepEqual([...HABIT_CATEGORIES], ['formatting', 'verbosity', 'tool-order', 'proactive-style', 'hand-back']);
   const pair = { intent: 'writing', seat: 'apple' };
   for (const category of ['tone', 'identity', 'permission', 'content', 'none']) assert.equal(steerKey(pair, { steers: true, category, direction: 'shorter' }), null, category);
   assert.equal(steerKey(pair, { steers: false, category: 'verbosity', direction: 'shorter' }), null, 'not steering');

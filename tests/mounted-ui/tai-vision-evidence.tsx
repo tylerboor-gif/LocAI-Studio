@@ -22,6 +22,9 @@ import { lookPreferredTarget } from '../../src/utils/tai/senses/lookDirect';
 import { acceptanceSnapshot } from '../../src/utils/tai/acceptanceStore';
 import { taiHistoryIndex, loadTaiTranscript } from '../../src/utils/tai/transcriptStore';
 import { taiTranscriptJson, taiTranscriptMarkdown } from '../../src/utils/tai/transcriptExport';
+import { saveDeepBrain } from '../../src/utils/tai/brains/deepSeat';
+import { nativeOperationProblem } from '../../scripts/tai-native/native-operations.mjs';
+import { speechStandIn } from '../support/launcherSpeechStandIn';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 const domStartBlocked = (el: Element | null) => !el || (el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true';
 
@@ -32,6 +35,7 @@ const calls: Array<{ path: string; method: string; body?: Record<string, any> }>
 let qwenState = 'stopped', captures = 0, held: string | null = null;
 let delayedCapture: Promise<void> | null = null;
 const stages: string[] = [];
+const voice = speechStandIn();   // v6.8.8.9 s3 (0.4): the spoken start's LocAI Voice, its commands from the real gate (native-operations.mjs)
 horizon.publish({});   // the bus exists before Test Lab mounts
 const ndjson = (lines: object[]) => new Response(lines.map(l => JSON.stringify(l) + '\n').join(''), { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } });
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -39,11 +43,13 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const path = url.replace(/^\/launcher/, '').split('?')[0], method = init?.method ?? 'GET';
   const body = init?.body ? JSON.parse(String(init.body)) : undefined;
   calls.push({ path, method, body });
+  const spoken = voice.handle(path, init); if (spoken) return spoken;
   if (path === '/tai/local/status') return Response.json({ state: qwenState, configured: { pythonExists: true, modelExists: true }, health: qwenState === 'ready' ? { identity } : null,
     vision: { check: null, limits: { protocol: 'locai-qwen-image/1', perRequest: 1, formats: ['jpeg', 'png'], sources: ['camera', 'screen'], maxBytes: 6291456, maxPixels: 1003520 }, pending: null, lastDiscard: null } });
   if (path === '/tai/local/launch') { qwenState = 'ready'; return Response.json({ ok: true, starting: true }, { status: 202 }); }
   if (path === '/tai/local/vision-check') return Response.json({ passed: true, cases: [{ id: 'shapes', answer: 'circle=red, square=blue', passed: true, ms: 900, imageTokens: 192 }, { id: 'blank-control', answer: 'No', passed: true, ms: 700, imageTokens: 192 }], mlxPeakMemoryGb: 3.9, fixture: false, at: Date.now(), ms: 1650 });
   if (path === '/tai/native/consent/grant') return Response.json({ ok: true, consentRef: `consent-${body.capability}-0001`, expiresAt: Date.now() + 120_000 });
+  if (path === '/tai/native/invoke') assert.equal(nativeOperationProblem(body.module, body.op), null, `the real gate refuses ${body.module}.${body.op}`);   // rule 22
   if (path === '/tai/native/invoke' && body.op === 'cameras') return ndjson([{ t: 'result', result: { cameras: [{ id: 'cam-1', label: 'Studio Display Camera', kind: 'external' }], permission: 'granted', taiCameraUse: false }, receipt: { callId: 'c1', module: 'imageSource', op: 'cameras', resultClass: 'ok', ms: 2 } }]);
   if (path === '/tai/native/invoke' && body.op === 'targets') return ndjson([{ t: 'result', result: { targets: [{ id: 'window-1', label: 'LocAI window', kind: 'window' }], permission: 'granted' }, receipt: { callId: 'screen-1', module: 'screen', op: 'targets', resultClass: 'ok', ms: 2 } }]);
   if (path === '/tai/native/look') { if (delayedCapture) await delayedCapture; captures++; held = `img-${String(captures).padStart(18, '0')}`; return Response.json({ imageRef: held, expiresAt: Date.now() + 120_000, sha256, preview, source: 'camera', width: 320, height: 240, bytes: jpeg.length, captureMs: 41, cameraStopped: true, meanLuminance: 120, luminanceSpread: 40, kept: false, fixture: false }); }
@@ -109,9 +115,11 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     await click(document.querySelector('[data-tai-session="stop"]'), 'stop the rehearsal'); await settle(120);
 
     // Local Qwen text: "TAI, visual analysis" → "Screen or camera?" (nothing selected or captured) → "camera" → the pane.
-    await act(async () => { (rail.querySelector('[data-tai-card-pick="qwen"]') as HTMLElement).click(); }); await settle(40);   // v6.8.8.3 G2b: Qwen's speech pills show only once its card is chosen
-    await act(async () => { (rail.querySelector('[data-tai-mode-option="qwen-text"]') as HTMLElement).click(); }); await settle(120);
-    await until(() => !domStartBlocked(document.querySelector('[data-tai-session="start"]')), 'Qwen text can start');
+    // v6.8.8.9 s3 (0.4): the Qwen card is retired; the start the app offers is Apple + deep brain with Deep brain on this Mac
+    // (modelCardFor, TaiAppHost CARD_MODES 'qwen-apple': "Her voice"), a spoken session whose look runs through Qwen.
+    await act(async () => saveDeepBrain('qwen')); await settle(40);
+    await act(async () => { (rail.querySelector('[data-tai-mode-option="qwen-apple"]') as HTMLElement).click(); }); await settle(120);
+    await until(() => !domStartBlocked(document.querySelector('[data-tai-session="start"]')), 'the spoken Qwen start can start');
     await click(document.querySelector('[data-tai-session="start"]'));
     await until(() => !!rail.querySelector('[data-tai-session="stop"]') || !!document.querySelector('[data-tai-session="stop"]'), 'session live');
     await say('TAI, visual analysis');
@@ -121,7 +129,9 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     // reads privateCloud.quota through the native bridge. That read captures nothing, so it is not counted here; every
     // other native call (a look, a consent, any other invoke) still is.
     const pccQuotaRead = (c: { path: string; body?: unknown }) => c.path === '/tai/native/invoke' && (c.body as { module?: string; op?: string } | undefined)?.module === 'privateCloud' && (c.body as { op?: string }).op === 'quota';
-    assert.equal(calls.filter(c => /\/tai\/native\/(look|consent\/grant|invoke)/.test(c.path) && !pccQuotaRead(c)).length, 0, 'the clarification captures nothing');
+    // v6.8.8.9 s3 (0.4): the spoken start also reads Apple's model availability and the Mac's resources (reads; nothing is captured).
+    const startRead = (c: { path: string; body?: unknown }) => c.path === '/tai/native/invoke' && ['appleModel.availability', 'system.resources'].includes(`${(c.body as { module?: string } | undefined)?.module}.${(c.body as { op?: string } | undefined)?.op}`);
+    assert.equal(calls.filter(c => /\/tai\/native\/(look|consent\/grant|invoke)/.test(c.path) && !pccQuotaRead(c) && !startRead(c)).length, 0, 'the clarification captures nothing');
     assert.equal(horizon.state.visionStage, 'none');
     // v6.8.5.3 Gate B: the typed answer IS the authorization — one grant, one capture, the automatic SHA binding and one
     // local analysis on this turn. No selection pane and no "Show TAI this image" card.
@@ -147,7 +157,7 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
 
     // The transcript keeps the answer and the scalar receipt, never the image.
     await settle(400);   // the transcript recorder checkpoints the live session locally
-    const index = await taiHistoryIndex(), retained = await loadTaiTranscript(index.entries.find(e => e.mode === 'qwen-text')!.id);
+    const index = await taiHistoryIndex(), retained = await loadTaiTranscript(index.entries.find(e => e.mode === 'qwen-apple')!.id);
     assert.ok(retained, 'the look session was retained as text');
     const rec2 = retained!, json = taiTranscriptJson(rec2), md = taiTranscriptMarkdown(rec2);
     assert.ok(!json.includes(jpeg.toString('base64').slice(0, 32)) && !md.includes('data:image'), 'no pixels in transcript exports');

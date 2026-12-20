@@ -10,10 +10,17 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { InsightsSkills } from '../../src/components/insights/InsightsSkills';
+// v6.8.8.9 s9 (Gates K1, K2; rule 19): the private-cloud check is the Check-up's run card (CheckRunCard with its real hook, All
+// picked under Quick check-up, which runs the private cloud), and the replay's row with its pills is Workbench's trial card.
+// Each still has exactly one "Run it anyway" beside its own button and its line under it.
+import { CheckRunCard } from '../../src/components/insights/CheckRunCard';
+import { ReplayTrialCard } from '../../src/components/insights/ConversationReplay';
+import { useCheckRun } from '../../src/components/insights/useCheckRun';
+import { brainList } from '../../src/utils/tai/brains/brainList';
+function Checkup() { const run = useCheckRun(true, brainList()); return <><CheckRunCard run={run} /><ReplayTrialCard /></>; }
 import { TiaQuotaChip } from '../../src/components/TiaQuotaChip';
 import type { InsightsTabProps } from '../../src/components/insights/types';
-import { replayCalls } from '../../src/utils/tai/telemetry/replay';
+import { replayRunLine, replaySeat } from '../../src/utils/tai/telemetry/replay';
 import { setPccAccountTransportForTests, resetPccAccountForTests } from '../../src/utils/tai/brains/pccAccount';
 import { setInsightsTransportForTests, type InsightsSummary } from '../../src/utils/tai/insights/client';
 import { commandKindsNow, LIVE_COMMAND_KINDS, resetCommandKindsForTests } from '../../src/utils/tai/router/commandRead';
@@ -55,28 +62,28 @@ function serve(plans: { pcc: Record<string, unknown>; replay: Record<string, unk
 }
 const clean = () => { resetCommandKindsForTests(); localStorage.removeItem('locai.tai.commandReadKinds'); resetPaidBrainForTests(); setPaidKeysForTests(() => 'made-up-key'); setPccAccountTransportForTests(null); resetPccAccountForTests(); setInsightsTransportForTests(null); };
 const anyways = (h: ParentNode) => qa(h, 'button').filter(b => /^Run it anyway$/.test((b.textContent ?? '').trim()));
-const rowOf = (h: ParentNode, id: 'pcc' | 'replay') => q(h, `[data-sk-check-row="${id}"]`)!;
+const rowOf = (h: ParentNode, id: 'pcc' | 'replay') => (id === 'pcc' ? q(h, '[data-ins-check-run]') : q(h, `[data-sk-check-row="${id}"]`))!;
 
 await provesAsync({ ...C, id: 'v6887.s4.m1.each_check_is_its_own_row_with_one_run_it_anyway_beside_its_button_and_its_line_under_it', sourceRef: 'InsightsSkills.tsx data-sk-check-row, ReplayRunAnyway, ReplayOverrideLines' }, async () => {
   clean(); serve({ pcc: OVER(12), replay: OVER(28) });
-  const m = await mount(<InsightsSkills {...props} />);
+  const m = await mount(<Checkup />);
   try {
     const pcc = rowOf(m.host, 'pcc'), replay = rowOf(m.host, 'replay');
     assert.ok(pcc && replay && pcc !== replay, 'the private-cloud check and the replay are two rows');
     const all = anyways(m.host);
     assert.equal(all.length, 2, 'two checks refused: exactly two "Run it anyway" in the whole Check-up, one each');
-    assert.ok(all.every(b => b.closest('[data-sk-check-row]')), 'none sits outside a row');
+    assert.ok(all.every(b => b.closest('[data-sk-check-row], [data-ins-check-run]')), 'none sits outside a row');
     assert.deepEqual([anyways(pcc).length, anyways(replay).length], [1, 1], 'exactly one in each row');
-    assert.equal(anyways(pcc)[0], q(pcc, '[data-sk-pcc-run-anyway]')); assert.equal(anyways(replay)[0], q(replay, '[data-sk-replay-run-anyway]'));
+    assert.equal(anyways(pcc)[0], q(pcc, '[data-ins-check-run-anyway]')); assert.equal(anyways(replay)[0], q(replay, '[data-sk-replay-run-anyway]'));
     // beside its own button: the same button group
-    assert.equal(q(pcc, '[data-sk-pcc-run-anyway]')!.parentElement, q(pcc, '[data-sk-start-pcc]')!.parentElement, 'the private-cloud button and its anyway share a group');
+    assert.equal(q(pcc, '[data-ins-check-run-anyway]')!.parentElement, q(pcc, '[data-ins-check-start]')!.parentElement, 'the private-cloud button and its anyway share a group');
     assert.equal(q(replay, '[data-sk-replay-run-anyway]')!.parentElement, q(replay, '[data-sk-replay-start]')!.parentElement, 'the replay button and its anyway share a group');
-    assert.equal((q(pcc, '[data-sk-start-pcc]') as HTMLButtonElement).disabled, true, 'the refused plan\'s own button is blocked'); assert.equal((q(replay, '[data-sk-replay-start]') as HTMLButtonElement).disabled, true);
+    assert.equal((q(pcc, '[data-ins-check-start]') as HTMLButtonElement).disabled, true, 'the refused plan\'s own button is blocked'); assert.equal((q(replay, '[data-sk-replay-start]') as HTMLButtonElement).disabled, true);
     // its line under it, in its row, each saying its own numbers
-    assert.match(q(pcc, '[data-sk-pcc-anyway]')?.textContent ?? '', /it would spend 12 calls/); assert.match(q(replay, '[data-sk-replay-anyway]')?.textContent ?? '', /it would spend 28 calls/);
-    assert.equal(q(m.host, '[data-sk-pcc-anyway]')?.closest('[data-sk-check-row]'), pcc); assert.equal(q(m.host, '[data-sk-replay-anyway]')?.closest('[data-sk-check-row]'), replay);
-    assert.equal(qa(m.host, '[data-sk-pcc-anyway]').length + qa(m.host, '[data-sk-replay-anyway]').length, 2, 'one line per row');
-    const buttonsAt = (row: HTMLElement) => qa(row, 'button').map(b => b.getAttribute('data-sk-start-pcc') !== null || b.getAttribute('data-sk-replay-start') !== null ? 'check' : /^Run it anyway$/.test(b.textContent!.trim()) ? 'anyway' : 'other');
+    assert.match(q(pcc, '[data-ins-check-anyway-line]')?.textContent ?? '', /it would spend 12 calls/); assert.match(q(replay, '[data-sk-replay-anyway]')?.textContent ?? '', /it would spend 28 calls/);
+    assert.equal(q(m.host, '[data-ins-check-anyway-line]')?.closest('[data-sk-check-row], [data-ins-check-run]'), pcc); assert.equal(q(m.host, '[data-sk-replay-anyway]')?.closest('[data-sk-check-row], [data-ins-check-run]'), replay);
+    assert.equal(qa(m.host, '[data-ins-check-anyway-line]').length + qa(m.host, '[data-sk-replay-anyway]').length, 2, 'one line per row');
+    const buttonsAt = (row: HTMLElement) => qa(row, 'button').map(b => b.getAttribute('data-ins-check-start') !== null || b.getAttribute('data-sk-replay-start') !== null ? 'check' : /^Run it anyway$/.test(b.textContent!.trim()) ? 'anyway' : 'other');
     assert.deepEqual(buttonsAt(pcc).filter(x => x !== 'other'), ['check', 'anyway'], 'the check, then its anyway'); assert.deepEqual(buttonsAt(replay).filter(x => x !== 'other'), ['check', 'anyway']);
   } finally { await m.unmount(); clean(); }
 });
@@ -90,32 +97,32 @@ await provesAsync({ ...C, id: 'v6887.s4.m1.an_allowed_plan_a_limit_or_one_refuse
   ];
   for (const [what, plans, want] of cases) {
     clean(); serve(plans);
-    const m = await mount(<InsightsSkills {...props} />);
+    const m = await mount(<Checkup />);
     try {
       assert.deepEqual([anyways(rowOf(m.host, 'pcc')).length, anyways(rowOf(m.host, 'replay')).length], [want.pcc, want.replay], `${what}: the buttons in their rows`);
       assert.equal(anyways(m.host).length, want.pcc + want.replay, `${what}: and none anywhere else`);
-      assert.equal(qa(m.host, '[data-sk-pcc-anyway], [data-sk-replay-anyway]').length, want.pcc + want.replay, `${what}: an override line only with its button`);
-      if (want.pcc === 0 && want.replay === 0) assert.equal(qa(m.host, '[data-sk-pcc-run-anyway], [data-sk-replay-run-anyway]').length, 0);
+      assert.equal(qa(m.host, '[data-ins-check-anyway-line], [data-sk-replay-anyway]').length, want.pcc + want.replay, `${what}: an override line only with its button`);
+      if (want.pcc === 0 && want.replay === 0) assert.equal(qa(m.host, '[data-ins-check-run-anyway], [data-sk-replay-run-anyway]').length, 0);
     } finally { await m.unmount(); clean(); }
   }
 });
 
 await provesAsync({ ...C, id: 'v6887.s4.m3.the_replay_row_names_the_brain_in_the_seat_and_a_paid_seat_has_nothing_to_run_anyway', sourceRef: 'ConversationReplay.tsx ReplayArrangementPills, ReplayRunAnyway; replay.ts replayRunLine, replayPlan' }, async () => {
   clean(); serve({ pcc: OK, replay: OVER(28) });
-  let m = await mount(<InsightsSkills {...props} />);
+  let m = await mount(<Checkup />);
   try {
     const row = rowOf(m.host, 'replay');
     assert.equal(q(row, '[data-sk-replay-arrangement]')!.getAttribute('data-sk-replay-seat'), 'pcc');
-    assert.ok(q(row, '[data-sk-replay-this-run]')!.textContent!.includes(`Apple's private cloud · As she is · about ${replayCalls('as-is')} private-cloud calls`), 'the private cloud: its calls');   // rewritten in v6.8.8.8 s1 B4: the line moved out of the plan words
+    assert.ok(q(row, '[data-sk-replay-this-run]')!.textContent!.includes(replayRunLine('as-is', replaySeat())), 'the private cloud: its calls');   // rewritten in v6.8.8.8 s1 B4: the line moved out of the plan words
   } finally { await m.unmount(); }
   // the paid card chosen: the refused account plan is not asked, nothing to run anyway, the line says dollars
   selectPaidCard(true);
-  m = await mount(<InsightsSkills {...props} />);
+  m = await mount(<Checkup />);
   try {
     const row = rowOf(m.host, 'replay');
     assert.equal(q(row, '[data-sk-replay-arrangement]')!.getAttribute('data-sk-replay-seat'), 'paid');
     const words = q(row, '[data-sk-replay-this-run]')!.textContent!, planWords = q(row, '[data-sk-replay-plan]')!.textContent!;
-    assert.match(words, /Gemini 4 Hydrogen · As she is · about \$\d+\.\d\d$/); assert.doesNotMatch(words, /private-cloud calls/); assert.match(planWords, /your own key, not the private cloud's allowance/);
+    assert.match(words, /Gemini 4 Hydrogen · As she is · (silent|spoken) · about \$\d+\.\d\d$/); assert.doesNotMatch(words, /private-cloud calls/); assert.match(planWords, /your own key, not the private cloud's allowance/);
     assert.equal(q(row, '[data-sk-replay-plan]')!.getAttribute('data-sk-replay-plan'), 'allowed'); assert.equal((q(row, '[data-sk-replay-start]') as HTMLButtonElement).disabled, false, 'it may start');
     assert.equal(anyways(row).length, 0, 'no Run it anyway in the replay row'); assert.equal(q(row, '[data-sk-replay-anyway]'), null);
   } finally { await m.unmount(); clean(); }
@@ -123,7 +130,7 @@ await provesAsync({ ...C, id: 'v6887.s4.m3.the_replay_row_names_the_brain_in_the
 
 await provesAsync({ ...C, id: 'v6887.s4.m5.the_checkup_has_no_command_read_switch_any_more_and_the_chip_has_no_trial_note', sourceRef: 'insights/InsightsSkills.tsx (CommandReadSwitch removed, v6.8.8.8 s8 R5), TiaQuotaChip (no data-tia-deep-trial)' }, async () => {
   clean(); serve({ pcc: OK, replay: OK });
-  const m = await mount(<><TiaQuotaChip /><InsightsSkills {...props} /></>);
+  const m = await mount(<><TiaQuotaChip /><Checkup /></>);
   try {
     const chip = () => q(m.host, '[data-tia-deep-trial]');
     assert.equal(q(m.host, '[data-sk-command-read]'), null, 'the switch is not in the Check-up'); assert.equal(q(m.host, '[data-sk-command-read-line]'), null); assert.equal(qa(m.host, '[role="switch"]').filter(b => /Mac commands/.test(b.textContent ?? b.getAttribute('aria-label') ?? '')).length, 0);
@@ -136,7 +143,7 @@ await provesAsync({ ...C, id: 'v6887.s4.m5.the_checkup_has_no_command_read_switc
 await provesAsync({ ...C, id: 'v6887.s5.l4.the_chip_says_nothing_about_the_command_read_with_the_paid_card_selected_too', sourceRef: 'TiaQuotaChip (no data-tia-deep-trial); v6.8.8.8 s8 R5 (the switch line moved to the pills line, MacCommandPills macCommandsLine)' }, async () => {
   // rewritten in v6.8.8.8 s8 R5 (rule 19): the Check-up's switch line is gone; the pills' line is proved in v6888-s8-pills-teach.tsx. What stays: whichever brain is selected, the chip has no trial note.
   clean(); serve({ pcc: OK, replay: OK });
-  const m = await mount(<><TiaQuotaChip /><InsightsSkills {...props} /></>);
+  const m = await mount(<><TiaQuotaChip /><Checkup /></>);
   try {
     const chip = () => q(m.host, '[data-tia-deep-trial]');
     assert.equal(chip(), null);

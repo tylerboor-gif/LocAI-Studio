@@ -32,8 +32,9 @@ export type MacCommand =
   /** C3: a page or a search in his browser (null: his default). `engine`: the search engine he named, if any. */
   | { kind: 'browser'; browser: string | null; action: BrowserAction; target: string; engine: string | null }
   /** C5: an event or a reminder, drafted from his words (`said`) by the exact drafts, through the same approval as today. */
-  | { kind: 'add_event'; said: string }
-  | { kind: 'add_reminder'; said: string }
+  /** v6.8.8.9 s6 (Gate E): `fields`, the title, day and time the brain read (senses/draftFields.ts checks each) */
+  | { kind: 'add_event'; said: string; fields?: import('../senses/draftFields').DraftFields }
+  | { kind: 'add_reminder'; said: string; fields?: import('../senses/draftFields').DraftFields }
   /** v6.8.8.8 s9 (H1): read the window in front, or the front window of the app he named (null: the one in front). The deep
    *  brain's only (the on-device read does not take it); its text is handed back to the deep brain to answer from. */
   | { kind: 'read_window'; app: string | null }

@@ -12,10 +12,59 @@ export interface PaidSpend { usd: number; turns: number; unpriced: number }
 export const RUN_STAMP = Date.now().toString(36);
 const spendListeners = new Set<() => void>(); let spendRevision = 0;
 let memoryRows: PaidSpendRow[] | null = null;   // where storage is refused, this run's rows are kept here
-function readRows(): PaidSpendRow[] {
-  if (memoryRows) return memoryRows;
+/* ── v6.8.8.9 s2 (Gate F1): the rows live in the launcher, beside the private cloud's (scripts/locai-paid-account.mjs,
+   `.locai/tai/paid/usage.jsonl`). The browser's rows are moved there once (`/tai/use/paid/move`; the launcher keeps a
+   marker, so a second move counts nothing twice) and then read from there; each new paid call is written there. Until the
+   launcher has answered once, or while it cannot be reached, the browser's own rows stand in, as before. ── */
+export const PAID_SPEND_MOVED_KEY = 'locai:tai:paid-spend:moved:v1';
+const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
+let launcherRows: PaidSpendRow[] | null = null, syncing: Promise<boolean> | null = null, syncFetch: typeof fetch | null = null, lastTry = 0;
+/** Rows noted this run that the launcher has not taken yet (shown with the rest; sent again at the next sync). */
+const pending: PaidSpendRow[] = [];
+export const PAID_SYNC_RETRY_MS = 30_000;
+const storageRows = (): PaidSpendRow[] => {
   try { const v = JSON.parse(globalThis.localStorage?.getItem(PAID_SPEND_KEY) ?? '[]'); return Array.isArray(v) ? v.filter(r => r && typeof r.at === 'number' && typeof r.model === 'string') : []; } catch { return []; }
+};
+const movedHere = (): boolean => { try { return globalThis.localStorage?.getItem(PAID_SPEND_MOVED_KEY) === '1'; } catch { return false; } };
+/* v6.8.8.9 s2 (CI run 49383959701, tai-composer.tsx: a rehearsal session made a fetch): reading the rows sends nothing. The
+   launcher is read where use is shown (PrivateCloudUse, the chip: `syncPaidSpend`) and when a paid row is written. */
+function readRows(): PaidSpendRow[] {
+  if (launcherRows) return [...launcherRows, ...pending];
+  return [...(memoryRows ?? storageRows()), ...pending];
 }
+/** Read the launcher's rows unless it was read in the last PAID_SYNC_RETRY_MS (where use is shown). */
+export function refreshPaidSpend(): void { if (!syncing && Date.now() - lastTry > PAID_SYNC_RETRY_MS) void syncPaidSpend(); }
+const fromLauncher = (r: Record<string, unknown>): PaidSpendRow => ({ at: Number(r.at), run: typeof r.run === 'string' ? r.run : '', conversation: typeof r.conversation === 'string' ? r.conversation : null, model: String(r.model),
+  usd: typeof r.usd === 'number' && Number.isFinite(r.usd) ? r.usd : null, what: r.what === 'query' || r.what === 'lesson' ? r.what : 'answer' });
+/** F1: read the launcher's rows (moving the browser's there first, once). True when the launcher answered. */
+export function syncPaidSpend(fetchImpl: typeof fetch = syncFetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a))): Promise<boolean> {
+  syncFetch = fetchImpl; lastTry = Date.now();
+  syncing ??= (async () => {
+    try {
+      const read = async () => { const r = await fetchImpl('/launcher/tai/use/paid/rows', { headers: HEADERS }); return r.ok ? await r.json() as { rows?: Array<Record<string, unknown>>; moved?: boolean } : null; };
+      let got = await read();
+      if (!got) return false;
+      const local = storageRows();
+      if (!movedHere() && local.length) {
+        const m = await fetchImpl('/launcher/tai/use/paid/move', { method: 'POST', headers: HEADERS, body: JSON.stringify({ rows: local }) });
+        if (m.ok || m.status === 409) { try { globalThis.localStorage?.setItem(PAID_SPEND_MOVED_KEY, '1'); globalThis.localStorage?.removeItem(PAID_SPEND_KEY); } catch { /* storage refused */ } got = await read() ?? got; }
+      } else if (!movedHere()) { try { globalThis.localStorage?.setItem(PAID_SPEND_MOVED_KEY, '1'); } catch { /* storage refused */ } }
+      launcherRows = (got.rows ?? []).filter(r => r && typeof r.at === 'number' && typeof r.model === 'string').map(fromLauncher);
+      for (const row of pending.splice(0)) void postRow(row);   // rows noted before the launcher answered, or not taken
+      spendRevision++; for (const f of [...spendListeners]) { try { f(); } catch { /* never breaks a turn */ } }
+      return true;
+    } catch { return false; } finally { syncing = null; }
+  })();
+  return syncing;
+}
+/** Sends one row; shown at once (launcherRows when the launcher took it, `pending` until it does). */
+const postRow = async (row: PaidSpendRow): Promise<void> => {
+  pending.push(row);
+  try {
+    const r = await (syncFetch ?? fetch)('/launcher/tai/use/paid', { method: 'POST', headers: HEADERS, body: JSON.stringify({ row }) });
+    if (r.ok && launcherRows) { const i = pending.indexOf(row); if (i >= 0) pending.splice(i, 1); launcherRows.push(row); }
+  } catch { /* kept in `pending`, sent at the next sync */ }
+};
 /** Every paid row kept (oldest first). */
 export const paidSpendRows = (): PaidSpendRow[] => readRows();
 /** A sum of rows: dollars, how many, and how many had no price. Pure. */
@@ -39,15 +88,19 @@ export const paidSpendRevision = () => spendRevision;
 export function noteSpend(usd: number | null | undefined, o: { conversation?: string | null; model: string; what: PaidSpendRow['what']; at?: number }): void {
   const at = o.at ?? Date.now();
   const row: PaidSpendRow = { at, run: RUN_STAMP, conversation: o.conversation ?? null, model: o.model, usd: typeof usd === 'number' && Number.isFinite(usd) ? usd : null, what: o.what };
-  const rows = [...readRows().filter(r => at - r.at < PAID_SPEND_DAYS * 86_400_000), row].slice(-PAID_SPEND_ROWS);
-  try { globalThis.localStorage?.setItem(PAID_SPEND_KEY, JSON.stringify(rows)); memoryRows = null; } catch { memoryRows = rows; }
+  if (launcherRows) void postRow(row);   // F1: kept in the launcher
+  else if (movedHere()) { pending.push(row); void syncPaidSpend(); }   // sent when the launcher answers
+  else {
+    const rows = [...storageRows().filter(r => at - r.at < PAID_SPEND_DAYS * 86_400_000), row].slice(-PAID_SPEND_ROWS);
+    try { globalThis.localStorage?.setItem(PAID_SPEND_KEY, JSON.stringify(rows)); memoryRows = null; } catch { memoryRows = rows; }
+  }
   spendRevision++; for (const f of [...spendListeners]) { try { f(); } catch { /* never breaks a turn */ } }
 }
 /** The chip's words: "$0.04 this session" (and how many turns had no price). Pure. */
 export const paidSpendWords = (s: PaidSpend): string => `${usdWords(s.usd)} this session${s.unpriced ? ` · ${s.unpriced} turn${s.unpriced === 1 ? '' : 's'} without a price` : ''}`;
 /** Dollars as she shows them: four places under a cent, else two. Pure. */
 export const usdWords = (usd: number): string => `$${usd < 0.01 && usd > 0 ? usd.toFixed(4) : usd.toFixed(2)}`;
-export function resetPaidSpendForTests(): void { memoryRows = null; try { globalThis.localStorage?.removeItem(PAID_SPEND_KEY); } catch { /* none */ } spendRevision = 0; }
+export function resetPaidSpendForTests(): void { memoryRows = null; launcherRows = null; syncing = null; syncFetch = null; pending.length = 0; try { globalThis.localStorage?.removeItem(PAID_SPEND_KEY); globalThis.localStorage?.removeItem(PAID_SPEND_MOVED_KEY); } catch { /* none */ } spendRevision = 0; }
 
 /** P9: a conversation's spend block as its transcript keeps it. A conversation in which a paid model answered carries its
  *  spend (never "$0" or "local"); any other keeps the block it had. Pure over the rows. */

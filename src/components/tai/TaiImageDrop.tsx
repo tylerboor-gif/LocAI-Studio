@@ -18,8 +18,12 @@ export function taiImageRadialPlacement(frame:DOMRect,neural:DOMRect,viewport:{w
   const maxHeight=Math.max(0,Math.min(viewport.height*.55,viewport.height-bottom-64));
   return {x,y,side,compact,width,left:Math.max(8,Math.min(x-width/2,viewport.width-width-8)),bottom,maxHeight};
 }
+/** v6.8.8.9 s3 (D4.1): the host's document attach (documents/inPlay.ts): this view calls no launcher itself. */
+export interface TaiDocumentAttach { types:readonly string[]; isDocument:(name:string)=>boolean; attach:(file:File)=>Promise<{error:string;code:string}|{name:string}>; attached:()=>{name:string}|null; subscribe:(f:()=>void)=>()=>void; clear:()=>void }
+const NO_DOCS:TaiDocumentAttach={types:[],isDocument:()=>false,attach:async()=>({error:'Documents are not available here.',code:'unavailable'}),attached:()=>null,subscribe:()=>()=>{},clear:()=>{}};
 export interface TaiImageDropProps {
   enabled:boolean; context:RadialContext; children:ReactNode;
+  /** v6.8.8.9 s3 (D4.1) */ documents?:TaiDocumentAttach;
   onOpenDraft:(receipt:RehearsalReceipt,source:RadialSource)=>void|Promise<void>;
   /** Deterministic file/resource seam; the production path validates and decodes locally. */
   readImage?:typeof readTaiLocalImage;
@@ -32,7 +36,7 @@ export interface TaiImageDropProps {
   onAskImage?:(uri:string,name:string,question:string)=>Promise<void>;
 }
 function TaiImageRadialCard({children}:{children:ReactNode}) { return <div data-radial-host-stage>{children}</div>; }
-export function TaiImageDrop({enabled,context,children,onOpenDraft,readImage=readTaiLocalImage,onReadText,onAskTai,onAskImage}:TaiImageDropProps){
+export function TaiImageDrop({enabled,context,children,onOpenDraft,readImage=readTaiLocalImage,onReadText,onAskTai,onAskImage,documents=NO_DOCS}:TaiImageDropProps){
   const [source,setSource]=useState<RadialSource|null>(null),[error,setError]=useState(''),[reading,setReading]=useState(false),[drag,setDrag]=useState(false);
   const [ocr,setOcr]=useState<{state:'reading'|'done'|'failed';text:string;lines:number}|null>(null);
   const [ask,setAsk]=useState(''),[asking,setAsking]=useState<'idle'|'sending'|'failed'>('idle'),[askError,setAskError]=useState('');
@@ -69,8 +73,13 @@ export function TaiImageDrop({enabled,context,children,onOpenDraft,readImage=rea
   useEffect(()=>{if(!enabled)cancel();return()=>{epoch.current++;controller.current?.abort();};},[enabled]);
   // v6.8.5.3 Gate P: the composer's attachment "+" opens this same picker (same validation, same radial hand-off).
   useEffect(()=>enabled?registerTaiAttach(()=>picker.current?.click()):undefined,[enabled]);
+  /* v6.8.8.9 s3 (D4.1): "+" also takes a Word, PowerPoint, Excel, Markdown, text or PDF file: LocAI keeps a working copy
+     (never his original) and it is the document in play for his next message (documents/inPlay.ts). */
+  const [docError,setDocError]=useState('');
+  const takeDocument=async(file:File)=>{setDocError('');const r=await documents.attach(file);if('error' in r)setDocError(r.code==='TOO_LARGE'?'That file is too large.':r.error);};
   const take=async(file?:File)=>{
     if(!enabled||!file)return;
+    if(documents.isDocument(file.name)){cancel();await takeDocument(file);return;}
     cancel();const token=epoch.current,abort=new AbortController();controller.current=abort;setReading(true);
     try{const next=await readImage(file,abort.signal);if(token===epoch.current)setSource(next);}
     catch(e){if(token===epoch.current&&!abort.signal.aborted)setError(e instanceof Error?e.message:'The image could not be read.');}
@@ -106,11 +115,14 @@ export function TaiImageDrop({enabled,context,children,onOpenDraft,readImage=rea
     {children}
     {/* v6.8.5.3 Gate P: nothing floats between TAI and the composer. The picker is reached from the composer's "+";
         the only text is transient (while dragging or reading). */}
-    {enabled&&<input ref={picker} type="file" accept="image/png,image/jpeg,image/webp" aria-label="Choose an image for TIA Send To" hidden onChange={e=>{void take(e.target.files?.[0]);e.target.value='';}}/>}
+    {enabled&&<input ref={picker} type="file" accept={['image/png','image/jpeg','image/webp',...documents.types].join(',')} aria-label="Choose an image or a document for TIA" hidden onChange={e=>{void take(e.target.files?.[0]);e.target.value='';}}/>}
     {enabled&&(drag||reading)&&!source&&<div className="tai-image-actions" role="status"><span>{reading?'Reading image locally…':'Drop image to choose a destination'}</span>
       {reading&&<button type="button" className="tai-pill" onClick={()=>cancel(true)}>Cancel image</button>}</div>}
     {drag&&<div className="tai-image-target" aria-hidden>Drop image onto TIA<span>PNG · JPEG · WebP · up to 32 MB</span></div>}
     {error&&<p className="tai-image-error" role="alert">{error}</p>}
+    {/* v6.8.8.9 s9 (C2): an attached file's line ("… goes with your next message", with Remove) is in the composer now, in
+        the place of "Ask TIA something" (LabComposer.tsx); nothing about it floats on the stage. */}
+    {docError&&<p className="tai-image-error" role="alert">{docError}</p>}
     {menu && (area.current?createPortal(menu,document.body):menu)}
   </div>;
 }

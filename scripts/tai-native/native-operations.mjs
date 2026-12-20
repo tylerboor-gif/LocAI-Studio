@@ -33,19 +33,21 @@ export const NATIVE_OPERATIONS = Object.freeze({
   notify: Object.freeze(['status', 'post', 'show', 'cancel', 'pending']),
   afm2Probe: Object.freeze(['pccProfile']),
   apps: Object.freeze(['open', 'find', 'openURL', 'browsers']),
-  media: Object.freeze(['control', 'play', 'library']),
+  media: Object.freeze(['control', 'play', 'library', /** v6.8.8.9 s6 (M1b): the player now, read only */ 'state']),
   // LocAI Voice (Voice/VoiceModule.swift)
-  voice: Object.freeze(['hello', 'voices', 'inputs', 'start', 'stop', 'speak', 'playAudio', 'replyEnd', 'turnBoundary', 'interrupt', 'bargeIn', 'bargeInStats', 'voiceLog', 'turnTrial', 'smartTurn', 'turnScore', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'scribeStart', 'scribeStop', 'scribeCancel', 'scribeStatus']),
+  voice: Object.freeze(['hello', 'voices', 'inputs', 'start', 'stop', 'speak', 'playAudio', 'replyEnd', 'turnBoundary', 'interrupt', 'bargeIn', 'bargeInStats', 'voiceLog', 'turnTrial', 'smartTurn', 'turnScore', /** v6.8.8.9 s8 (A3) */ 'turnClips', 'turnClip', 'turnClipDrop', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'scribeStart', 'scribeStop', 'scribeCancel', 'scribeStatus']),
   // LocAI Browser (Browser/BrowserModule.swift)
   browser: Object.freeze(['status', 'open', 'navigate', 'back', 'observe', 'stale', 'highlight', 'extract', 'results', 'act', 'snapshot', 'show', 'close', 'fetchPages']),
 });
 
 /** The launcher's own steps, decided by the same ledger but never sent to a Mac app under these names: a picture Ty gave
- *  her (services.mjs /tai/native/give), the lifted cut-out's look (/tai/native/lift-look) and a saved note (files). */
+ *  her (services.mjs /tai/native/give), the lifted cut-out's look (/tai/native/lift-look), a saved note (files) and a
+ *  document's copy (documents, v6.8.8.9 s3). */
 export const LAUNCHER_STEPS = Object.freeze({
   imageSource: Object.freeze(['give']),
   objectLift: Object.freeze(['look']),
   files: Object.freeze(['saveMarkdown']),
+  documents: Object.freeze(['write']),   // v6.8.8.9 s3 (D1.5): the document worker's copies (scripts/locai-doc-service.mjs)
 });
 
 /** The operations a module has (its Swift manifest's), or null for a module no Mac app has. */

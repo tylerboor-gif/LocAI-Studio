@@ -130,4 +130,10 @@ check(handsPlacesLine(count: 2, app: "Notes") == "I found 2 places to type in th
 check(handsPlacesLine(count: 9, app: "Notes") == "I found 9 places to type in the Notes window. Click the one you want, then ask again. Nothing was typed.", "nine is counted")
 check(handsPlacesLine(count: 10, app: "Notes") == "I found more than 9 places to type in the Notes window. Click the one you want, then ask again. Nothing was typed.", "past nine she says more than 9")
 
+// v6.8.8.9 session 5 (H1): the readiness codes a typing refusal carries, and the failure code that carries them (the same lists as scripts/tai-native/hands-acts.test.mjs).
+check(handsReadyCodes == ["no-focused-field", "not-a-text-field", "no-insertion", "no-window", "no-document", "dialog", "sensitive-field", "no-place", "places-many", "walk-out-of-time", "cursor-not-placed"], "the readiness codes are the agreed eleven, in order")
+check(Set(handsReadyCodes).count == handsReadyCodes.count, "no readiness code is listed twice")
+check(HandsFailure.notReadyForText.rawValue == "NOT_READY_FOR_TEXT" && HandsFailure(rawValue: "NOT_READY_FOR_TEXT") == .notReadyForText, "NOT_READY_FOR_TEXT is a failure code")
+check(HandsFailure(rawValue: "CONTROL_AMBIGUOUS") == .controlAmbiguous && HandsFailure(rawValue: "made-up") == nil, "the older codes are still there and an unknown one is not a code")
+
 print(failures.isEmpty ? "OK" : failures.joined(separator: "\n"))

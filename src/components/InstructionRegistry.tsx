@@ -6,7 +6,7 @@ import { subscribeInstructionOverrides } from '../utils/instructions/store';
 import { subscribeLab } from '../utils/governor/store';
 
 const AREAS: Array<{ area: InstructionArea; title: string; note: string }> = [
-  { area: 'tai', title: 'TIA — one persona for every brain', note: 'Qwen, Apple Intelligence, Grok and Gemini all receive this same persona, rendered full, compact or for realtime voice: a fixed layer (identity, rules, what LocAI can do, boundaries), then a slow layer (your preferences). Per-turn text (time, readiness, memories, senses) is added with each turn.' },
+  { area: 'tai', title: 'TIA — one persona for every brain', note: 'The models on this Mac, Apple Intelligence, Grok and Gemini all receive this same persona, rendered full, compact or for realtime voice: a fixed layer (identity, rules, what LocAI can do, boundaries), then a slow layer (your preferences). Per-turn text (time, readiness, memories, senses) is added with each turn.' },
   { area: 'governor', title: 'Governor', note: 'Instructions every Governor candidate receives in Decision Lab. Editing a question starts a new question revision.' },
   { area: 'router', title: 'Router', note: 'How TIA decides who answers a turn.' },
   { area: 'inventory', title: 'Every other place that sends instructions (read-only)', note: 'Listed so nothing reaches a model without being visible here.' },

@@ -28,6 +28,9 @@ export type TurnBreakdown = Partial<Record<TurnBreakdownWait, number>> & { first
    *  turn waited on it after the close (0 in hand; the early answer's remainder; or the whole question asked after the close) */ readInHand?: boolean; readWaitMs?: number };
 
 export interface TaiTurnRecord {
+  /** v6.8.8.9 s5 (0.4): the local model (profile key) that answered, when the local seat did. A record without one that a
+   *  local model answered is Qwen's (only Qwen existed). */
+  localModel?: string;
   schema: 'locai-tai-turn/1';
   turnId: string;            // the assistant response id
   sessionId: string;
@@ -90,7 +93,7 @@ export interface TaiTurnRecord {
     /** v6.8.7.4 D2: characters in the system message's fixed and slow layers, and in the final user message. */
     promptLayers?: { fixedChars: number; slowChars: number; turnChars: number };
     /** Checkpoint A (C5): the warm read before this request (sessionProtocol.ts `warmRead`). */
-    warmRead?: { state: string; history?: boolean; ms?: number; boundaryTokens?: number; agoMs?: number; differs?: { kind: string; message: number; offset: number; noteInWarm?: boolean; noteInRequest?: boolean } } } | null;
+    warmRead?: { state: string; history?: boolean; code?: string; /** v6.8.8.9 s9 (0.2) */ why?: string; ms?: number; boundaryTokens?: number; agoMs?: number; differs?: { kind: string; message: number; offset: number; noteInWarm?: boolean; noteInRequest?: boolean } } } | null;
   outcome: { reaskedWithin30s: boolean; ownerCorrection: boolean; ownerCorrectionBasis?: 'phrase-heuristic'; ownerRating: number | null; cancelledByBargeIn: boolean; delivery: string; endedBy: string | null;
     /** v6.8.7.4 D0: set only when the reply ended interrupted or cancelled. */
     unheardReason?: UnheardReason;

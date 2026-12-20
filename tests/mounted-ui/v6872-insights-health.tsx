@@ -229,7 +229,7 @@ await provesAsync({ ...C, id: 'v6874.d0.health_feels_fast_card_and_speed_check',
     const card = q(m.host, '[data-ins-feels-fast]')!;
     assert.equal(count('/tai/telemetry/feels-fast?days=7') >= 1, true, 'read from the turn records when Health opens');
     assert.match(q(card, '[data-ins-feels-who="all"]')!.textContent!, /Every reply10s.*Worst tenth 31 s · 112 replies/);
-    assert.match(q(card, '[data-ins-feels-who="apple"]')!.textContent!, /Apple answered3\.2s/); assert.match(q(card, '[data-ins-feels-who="qwen"]')!.textContent!, /Qwen answered15s.*Worst tenth 55 s/);
+    assert.match(q(card, '[data-ins-feels-who="apple"]')!.textContent!, /Apple answered3\.2s/); assert.match(q(card, '[data-ins-feels-who="qwen"]')!.textContent!, /The deep brain answered15s.*Worst tenth 55 s/);
     assert.equal(q(card, '[data-ins-feels-who="cloud"]'), null, 'a model that answered nothing has no row');
     // v6.8.7.4 D1: each target, measured against it in plain words; met and missed read differently; nothing provisional.
     const met = (k: string) => q(card, `[data-ins-feels-measure="${k}"]`)!.dataset.insFeelsMet;
@@ -246,7 +246,7 @@ await provesAsync({ ...C, id: 'v6874.d0.health_feels_fast_card_and_speed_check',
     await click(q(card, '[data-ins-feels-waits] .ui-detail-pill'));
     assert.deepEqual(qa(document, '[data-ins-feels-wait]').map(li => li.dataset.insFeelsWait), ['desk-look', 'memory-recall'], 'the slowest wait first');
     assert.match(q(document, '[data-ins-feels-wait="desk-look"]')!.textContent!, /Looking at the desk \(whole look\): 34 s typical, 55 s worst tenth \(6 turns\)/);
-    assert.match(q(document, '[data-ins-feels-qwen]')!.textContent!, /Qwen read its prompt in 5\.9 s typically; 0 of 40 turns reused part of an earlier prompt/);
+    assert.match(q(document, '[data-ins-feels-qwen]')!.textContent!, /The model on this Mac read its prompt in 5\.9 s typically; 0 of 40 turns reused part of an earlier prompt/);
     await click(q(document, '.ui-detail-popover button[aria-label="Close"]')); assert.equal(q(document, '[data-ins-feels-wait]'), null, 'closing unmounts the waits');
     // The speed check button: with TAI not open here it says so, and nothing is typed.
     registerSpeedScriptHost(null);

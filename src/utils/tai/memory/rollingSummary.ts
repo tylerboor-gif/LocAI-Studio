@@ -19,7 +19,7 @@ export interface RollingSummary { ids: string[]; summary: string }
 /** A turn with no letter or digit in any script ("." or "…"): there are no words to carry, summarize or notice. */
 export const wordless = (text: string | null | undefined): boolean => !/[\p{L}\p{N}]/u.test(String(text ?? ''));
 /** The turns left out of a carry, a summary and the noticer's input (ids), from the turns in order and each one's delivered words. */
-export function leftOutTurns<T extends { id: string; role: string }>(turns: readonly T[], text: (t: T) => string): Set<string> {
+export function leftOutTurns<T extends { id: string; role: string }>(turns: readonly T[], text: (t: T) => string, /** v6.8.8.9 s2 (C4) */ notDone: (t: T) => boolean = () => false): Set<string> {
   const out = new Set<string>();
   let reply: string | null = null, answering = false;
   for (const t of turns) {
@@ -32,7 +32,47 @@ export function leftOutTurns<T extends { id: string; role: string }>(turns: read
     answering = wordless(said) || isEchoOfReply(said, reply) || (!!reply && isTornEchoOfReply(said, reply));
     if (answering) out.add(t.id);
   }
+  /* v6.8.8.9 s2 (C4). Cause (Ty's conversations of 12-14: "Type milk and eggs in notes." refused by her hands; in a new
+     conversation she said "I can't type for you", because that exchange was carried in as a standing fact): an exchange
+     whose action was not done is left out as an echo is: the reply that says so, the ask it answered and her replies
+     between. In its own conversation it stays, so she can try again when he asks again. */
+  for (const id of notDoneExchanges(turns, notDone)) out.add(id);
   return out;
+}
+/** C4: the ids of each exchange whose reply was not done: the reply, the ask it answered and her replies between. Give it
+ *  every turn of the conversation, those with no words of hers included: a command LocAI could not do is answered by
+ *  LocAI's line alone (`host.whole`), which a list of her delivered words leaves out. Pure. */
+export function notDoneExchanges<T extends { id: string; role: string }>(turns: readonly T[], notDone: (t: T) => boolean): Set<string> {
+  const out = new Set<string>();
+  turns.forEach((t, i) => {
+    if (t.role !== 'assistant' || !notDone(t)) return;
+    out.add(t.id);
+    for (let j = i - 1; j >= 0; j--) { const u = turns[j]!; out.add(u.id); if (u.role === 'user') break; }
+  });
+  return out;
+}
+/** v6.8.8.9 s2 (C4): a reply's own record says its action was not done: a Mac command (or a step of one) LocAI could not do,
+ *  or a tool of hers that failed. From the record, never from words. Pure. */
+export function actionNotDone(route: unknown): boolean {
+  const r = (route ?? {}) as { macCommand?: { outcome?: unknown; then?: { outcome?: unknown }; steps?: Array<{ outcome?: unknown }> } | null; deepTool?: { outcome?: unknown } | null; actRan?: unknown };
+  const mc = r.macCommand;
+  // v6.8.8.9 s8 (0.1): a turn read as an act where nothing ran (LocAI said so in its own line) is not carried as done.
+  return (!!mc && [mc.outcome, mc.then?.outcome, ...(mc.steps ?? []).map(s => s?.outcome)].includes('not-done')) || r.deepTool?.outcome === 'failed' || r.actRan === false;
+}
+/* v6.8.8.9 s9 (0.5). Cause (Ty's 12-19 record: 616 tokens of Gemma's cut-off reasoning went into the next conversation,
+   carried:a-apple-r1-zzudfi): a reply stopped at its output limit, mid-sentence, with no call, was carried as something she
+   said. Such a reply is left out of the carry and the summary as an exchange not done is (with the ask it answered). From
+   its own record (the generation's finish reason, the route's tool) and its last mark; never from its words' meaning. */
+export const LIMIT_FINISH_REASONS = Object.freeze(['length', 'max_tokens', 'MAX_TOKENS', 'max_output_tokens']);
+/** A reply cut at its limit with no finished sentence and no call. Pure. */
+export function cutOffReply(t: { role: string; generationReceipt?: { finishReason?: string; pccCall?: { finishReason?: string | null } } | null; route?: unknown; generatedText?: string; heardText?: string }): boolean {
+  if (t.role !== 'assistant') return false;
+  const why = t.generationReceipt?.finishReason ?? t.generationReceipt?.pccCall?.finishReason ?? null;
+  if (!why || !LIMIT_FINISH_REASONS.includes(why)) return false;
+  const r = (t.route ?? {}) as { deepTool?: unknown; macCommand?: unknown };
+  if (r.deepTool || r.macCommand) return false;
+  const text = String(t.generatedText ?? t.heardText ?? '').replace(/[\s"'’”»)\]]+$/u, '');
+  return !/[.!?…]$/u.test(text);
 }
 let latest: RollingSummary | null = null;
 export function noteRollingSummary(s: RollingSummary | null): void { latest = s && s.summary.trim() ? { ids: [...s.ids], summary: s.summary.trim() } : null; }

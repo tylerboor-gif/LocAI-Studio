@@ -83,7 +83,7 @@ try {
     await wipeActivity();
     for (let d = 0; d < 10; d++) await activityAppend(base({ title: `Day ${d} note`, createdAt: NOON - d * DAY, id: `act-day-${d}`, verification: { spec: null, channel: null } }));
     await showLedger();
-    assert.equal(qa('.tai-activity-main > [data-tai-activity-day]').length, 7, 'at most seven days on the page');
+    assert.equal(qa('.tai-activity-rows > [data-tai-activity-day]').length, 7, 'at most seven days on the page');   // s9 Gate C (C4, rule 19): the days sit in .tai-activity-rows
     assert.ok(!q('[data-tai-activity-pager]'), 'no Later/Earlier paging');
     assert.ok(q('[data-tai-activity-entry="act-day-0"]') && !q('[data-tai-activity-entry="act-day-1"]'), 'only today is open; the other days are one summary line each');
     const all = q('[data-tai-activity-all-days]')!; assert.ok(all, 'older days are behind "All 10 days"'); assert.equal(all.textContent, 'All 10 days');
@@ -206,8 +206,9 @@ try {
     assert.doesNotMatch(conversationLabel({ mode: 'qwen-apple' }), /Qwen|Apple Intelligence/);
     assert.equal(conversationLabel({ mode: 'qwen-apple', brains: ['Private cloud'] }), 'Private cloud');
     assert.equal(conversationLabel({ mode: 'qwen-apple', brains: ['Apple on device', 'Qwen'] }), 'Apple on device and Qwen');
-    assert.equal(conversationHue({ brains: ['Private cloud'] }), 'pcc'); assert.equal(conversationHue({ brains: ['Apple on device'] }), 'apple');
-    assert.equal(conversationHue({ brains: ['Qwen'] }), 'qwen'); assert.equal(conversationHue({}), 'unknown');
+    // v6.8.8.9 s9 (B2), rule 19: each dot wears its brain's own tint from the one list (brainHue): the private cloud and Apple on this Mac share Apple's.
+    assert.equal(conversationHue({ brains: ['Private cloud'] }), 'tint-apple'); assert.equal(conversationHue({ brains: ['Apple on device'] }), 'tint-apple');
+    assert.equal(conversationHue({ brains: ['Qwen'] }), 'tint-qwen'); assert.equal(conversationHue({}), 'unknown');
   });
 
   await provesAsync({ claim: undefined as never, id: 'v6883.c.keep_cards_change_retention_through_the_stores', evidence: ['mounted-ui', 'production-behavior'], sourceRef: 'TaiKeepSettings → transcriptStore.setTaiHistoryPreferences · activity/client.activitySetRetention' }, async () => {

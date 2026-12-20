@@ -26,7 +26,7 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { tmpdir, constants as osConstants } from 'node:os';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -34,14 +34,18 @@ import { guardRequest, readBoundedJson } from './locai-local-services.mjs';
 import { createStandingService } from './tai-standing/service.mjs';
 import { createPocketService, isPocketVoiceId } from './locai-pocket-service.mjs';
 import { createPccService } from './locai-pcc-service.mjs';
+import { createBrainUseService } from './locai-paid-account.mjs';   // v6.8.8.9 s2 (Gate F)
 import { createNativeServices, lookReadyFor } from './tai-native/services.mjs';
+import { createDocService } from './locai-doc-service.mjs';   // v6.8.8.9 s3 (Gate D1)
 import { endOfToday } from './tai-native/consent.mjs';
-import { bundlePath } from './tai-native/build.mjs';
+import { bundlePath, APPS } from './tai-native/build.mjs';
+import { exitCauseOf, jetsamSince } from './tai-native/exit-record.mjs';   // v6.8.8.9 s5 (0.1)
+const osSignals = osConstants.signals;
 import { createTelemetryStore, telemetryDirFor } from './tai-store/telemetry.mjs';
 import { createEvalsService } from './tai-native/evals.mjs';
 import { createNativeSupervisor } from './tai-native/supervisor.mjs';
 import { startPracticeServer } from './tai-native/practice-site.mjs';
-import { createHealthSampler } from './tai-native/health.mjs';
+import { createHealthSampler, availableMemory } from './tai-native/health.mjs';
 import { createMemoryStore, memoryDirFor } from './tai-store/memory.mjs';
 import { createNoticeQueue, keepTold } from './tai-store/noticer.mjs';
 import { createSleepService, sleepDirFor, SLEEP_REASON_STEPS } from './tai-store/sleep.mjs';
@@ -70,6 +74,9 @@ const VERBS = {
     /* v6.8.8.6 session 6B (C6): when the page asked for the session (wall-clock ms on this Mac), so LocAI Voice can time its
        start from it. A time within the last ten minutes only; a number, nothing else. */
     ...(Number.isFinite(c.askedAt) && c.askedAt <= Date.now() + 1000 && Date.now() - c.askedAt <= 600000 ? { askedAt: Math.round(c.askedAt) } : {}),
+    /* v6.8.8.9 s7 (V3): the number his next turn takes in this conversation, so a restarted LocAI Voice numbers on and never
+       reuses a turn id the page holds. A whole number, 1 to 1,000,000. */
+    ...(Number.isInteger(c.turnFrom) && c.turnFrom >= 1 && c.turnFrom <= 1_000_000 ? { turnFrom: c.turnFrom } : {}),
     /* v6.8.8.8 s8 (Gate V5): the words the recognizer should expect: his approved shortcuts' names (at most 30 of 60
        characters) and, s9 (Y5) when his pill is on, his Music library's top names as LocAI Senses read them (playlists 20,
        artists 40, albums 20, each at most 60 characters). They stay on this Mac: the start goes to LocAI Voice only. */
@@ -182,6 +189,11 @@ export function readProbeReceipts({ selfRoot, limit = 5 }) {
   return { receipts: out.sort((a, b) => b.at - a.at).slice(0, n) };
 }
 
+/** v6.8.8.9 s10 (Z7): the longest clip the launcher asks LocAI Voice for, so Voice's answer (asked + 0.5 s of 16 kHz mono 16-bit
+ *  WAV, as base64) fits the native frame's 1 MiB cap (tai-native/supervisor.mjs MAX_FRAME). See the cause at setClipSource. */
+export const CLIP_ASK_MAX_MS = 23_000;
+/** The length asked for a turn's clip: the page's, bounded; none given asks the longest. Pure. */
+export const clipAskMs = (ms) => Math.max(0, Math.min(CLIP_ASK_MAX_MS, Math.round(Number(ms) || CLIP_ASK_MAX_MS)));
 export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), platform = process.platform, qwen = null }) {
   const fixture = envValue('LOCAI_TAI_SPEECH_FIXTURE') === '1';
   // v6.8.6.6 Gate 5d: Qwen3-TTS is removed (retired since v6.8.6.4 Owner Stop B); no rollback switch remains.
@@ -202,12 +214,36 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   let voiceLive = false;
   const evalsEngine = envValue('LOCAI_TAI_EVALS_ENGINE') === 'fixture' || native.mode === 'fixture' || platform !== 'darwin' ? 'fixture' : 'swift';
   const health = createHealthSampler({ supervisor: native.supervisor, qwen, telemetry: telemetryStore, platform });
+  /* v6.8.8.9 s5 (0.1, 0.1b): the Mac's memory now, the reading the probe's replay-qwen takes (available MB from vm_stat,
+     pressure from a running LocAI app; never starts one). Used before a local model loads and when LocAI Voice ends. */
+  const memoryNow = async () => {
+    const [avail, res] = await Promise.all([availableMemory({ platform }), native.supervisor.invoke('senses', 'system', 'resources', {}, { deadlineMs: 1500, launch: false }).catch(() => null)]);
+    return { availableMb: Math.round(avail.bytes / 1048576), pressure: String(res?.result?.memoryPressure ?? 'unknown'), basis: avail.basis };
+  };
+  if (platform === 'darwin' && native.mode !== 'fixture' && !envValue('LOCAI_QWEN_PYTHON')) qwen?.useRoom?.({ memoryNow, freeIdle: async () => (docs?.releaseIdle?.() ? ['document-worker'] : []) });
   // v6.8.7.3 D2: the memory skills ask Apple's model the same way noticing does (noticeDecide, below; read at run time).
   // v6.8.8.6 session 6B (C2): on the Mac, Apple's identity cases are asked through LocAI Senses as a light turn asks them.
   const evalsAppleInvoke = evalsEngine === 'swift' ? async (verb, args, opts) => { await native.ready('senses'); return native.supervisor.invoke('senses', 'appleModel', verb, args, opts); } : null;
+  let checkupHold = null;   // s10 (Z3): the check-up's seat hold, while its local subject runs
   const evals = createEvalsService({ selfRoot, engine: evalsEngine, noticeDecide: (...a) => noticeDecide(...a), appleInvoke: evalsAppleInvoke, log, voiceActive: () => voiceLive, idleHeld: () => standing.governor.heldNow('checkup'), telemetry: telemetryStore, sampleNow: (x) => health.record(x),
     // v6.8.8.3 Gate A: the check-up asks Qwen only while he is loaded (or when Ty switches him in).
     qwenLoaded: async () => Number.isInteger((await qwen?.status?.())?.pid),
+    // v6.8.8.9 s5 (0.4): the check-up's local subject runs on the local model it names, loaded here (one at a time)
+    localModels: () => qwen?.installed?.() ?? [],
+    /* v6.8.8.9 s10 (Z3): the check-up holds the seat while its local subject runs, so nothing else (the page's keep-ready,
+       an automatic restart) can swap the model under it; the hold ends with the run (releaseLocalModel) or by itself. */
+    useLocalModel: async (key, signal) => {
+      if (!checkupHold) { const h = qwen?.seatHold?.open('checkup'); if (h && !h.ok) return false; checkupHold = h?.hold?.id ?? null; }
+      const r = await qwen?.useProfile?.(key, checkupHold); if (!r || r.code !== 202) return false;
+      for (const end = now() + 180_000; now() < end && !signal?.aborted; await new Promise(res => setTimeout(res, 500))) {
+        const st = await qwen.status().catch(() => null);
+        if (st?.state === 'failed') return false;
+        if (st?.state === 'ready' && st.configured?.profile === key) return true;
+      }
+      return false;
+    },
+    releaseLocalModel: () => { const id = checkupHold; checkupHold = null; if (id) qwen?.seatHold?.close(id); },
+    localModelNow: async () => { const st = await qwen?.status?.().catch(() => null); return st?.health?.profile ?? st?.configured?.profile ?? null; },
     // v6.8.8.6 session 6C (K5): the private cloud's kept receipts, so a step whose calls failed says what came back (read at run time).
     pccReceipts: () => { try { return pcc.receipts(); } catch { return []; } },
     // v6.8.8.7 s2 (Gate A4): a run that asks the private cloud checks the account first and says what it will spend.
@@ -310,6 +346,12 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const pcc = createPccService({ selfRoot, envValue, platform, log, ...(envValue('LOCAI_TAI_PCC_DIR') ? { dir: envValue('LOCAI_TAI_PCC_DIR') } : {}),
     takeImage: (ref, sha256) => qwen?.vision?.take?.(ref, sha256) ?? { error: 'image-expired' },   // v6.8.8.2 B6
     readQuota: async () => { await native.ready('senses'); return (await native.supervisor.invoke('senses', 'privateCloud', 'quota', {}, { deadlineMs: 4000 })).result; } });
+  /* v6.8.8.9 s2 (Gate F): the paid brain's and the model on this Mac's use, kept beside the private cloud's
+     (locai-paid-account.mjs); the local worker's finished replies are written there by the launcher itself. */
+  const brainUse = createBrainUseService({ dir: envValue('LOCAI_TAI_USE_DIR') || join(selfRoot, '.locai', 'tai'), now, guardRequest, readBoundedJson });
+  try { qwen?.setUseSink?.((row) => { try { brainUse.local.append(row); } catch { /* use is kept best effort */ } }); } catch { /* an older qwen service */ }
+  /* v6.8.8.9 s3 (Gate D1): the document worker (scripts/locai-doc-service.mjs), governed by the ledger's documents-write. */
+  const docs = createDocService({ selfRoot, envValue, consent: native.consent, platform, now });
   const pocket = createPocketService({ selfRoot, envValue, now, concurrency: () => ({ qwenChatActive: typeof qwen?.busy === 'function' ? qwen.busy() : undefined }) });
   const tts = createSpeechFallbackLog({ now });
   /* v6.8.7.4 Gates 5–6: TAI's standing layer (the Mac sense, the memory governor, quitting an app; the heartbeat's state).
@@ -358,6 +400,16 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       chat: ({ messages, signal, tools, onTool }) => pcc.chat({ messages, signal, purpose: 'sleep', maxTokens: 700, temperature: 0, ...(Array.isArray(tools) && tools.length ? { tools } : {}), ...(onTool ? { onTool } : {}) }),
       // v6.8.8.7 s2 (A4): what sleep may spend now, from the launcher's account (the limit, the budget, the reserve).
       plan: (planned) => pcc.plan({ purpose: 'sleep', planned, upTo: true }) },
+    /* v6.8.8.9 s8 (Gate T, T1): the model on this Mac for the local student: loaded for the pass when it was not (and stopped
+       after), asked one request at a time, never while a conversation is live (sleep's own gate, and localAsk checks). */
+    local: native.mode === 'fixture' || !qwen?.askOnce ? null : {
+      key: () => qwen.profileNow?.().key ?? null, label: () => qwen.profileNow?.().label ?? null,
+      loaded: () => qwen.loadedNow?.() === true,
+      load: async () => { const r = await qwen.launch(); if (!r || r.code >= 400) throw new Error('local-not-loaded');
+        for (let i = 0; i < 240; i++) { const st = await qwen.status(); if (st?.state === 'ready') return; if (st?.state === 'failed') throw new Error('local-failed'); await new Promise(x => setTimeout(x, 500)); }
+        throw new Error('local-load-timeout'); },
+      unload: () => qwen.stop('sleep-done'),
+      ask: (o) => qwen.askOnce(o) },
     /* v6.8.8.8 s10 (A6): an option of the sleep service itself. From session 8 to 9A it sat inside `practice`'s object (beside
        sitePlaybooks), so createSleepService never received it: read-score was never planned and `wired` was false on his Mac.
        v6.8.8.8 s8 (Gate R2): his sentences read again on this Mac by the app's own command read (the probe's bundle of
@@ -404,6 +456,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const srcDir = join(selfRoot, 'scripts', 'tai-speech');
   const stampFile = `${binary}.source-sha256`;
   let helper = null, lastError = '', subscriber = null, lastMint = 0, building = null;
+  const stoppedByLocAI = new WeakSet();   // v6.8.8.9 s6 (0.7): legacy helpers LocAI asked to stop
   const buildLog = [];
 
   /* v6.8.3 — build once, reuse forever: the cached binary is valid while its source stamp matches. */
@@ -500,17 +553,52 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (!askId) return;
     void smartTurn.scoreAsk(ev).then((r) => native.supervisor.invoke('voice', 'voice', 'turnScore', { askId, ...r }, { deadlineMs: 1000, launch: false, record: false })).catch(() => undefined);
   };
+  /* v6.8.8.9 s8 (A3, A7): his switch "listens when the words look unsure" (the page sends it; off by default): LocAI Voice keeps
+     the last 30 s of his input in memory only while it is on. The clip of one turn goes to the local model's request only
+     (qwen.setClipSource below): never to the page, the private cloud, a paid brain or a realtime brain. */
+  /* v6.8.8.9 s10 (Z7, Lane H's finding). Cause: a 30 s clip is a 960,044-byte WAV, 1,280,060 characters as base64, over the
+     native frame's 1 MiB cap (tai-native/supervisor.mjs MAX_FRAME), so LocAI Voice's answer was refused and no clip reached her.
+     The asked length is bounded so Voice's clip (asked + 0.5 s) and its frame fit: 23 s → about 1.00 million characters, 45 KB under the cap. */
+  let turnClipsOn = false;
+  const pushTurnClips = async () => { if (voiceReady()) await native.supervisor.invoke('voice', 'voice', 'turnClips', { enabled: turnClipsOn }, { deadlineMs: 2000, launch: false, record: false }).catch(() => null); };
+  qwen?.setClipSource?.(async (turnId, ms) => {
+    if (!turnClipsOn || !voiceReady()) return null;
+    const r = await native.supervisor.invoke('voice', 'voice', 'turnClip', { turnId: String(turnId).slice(0, 80), ms: clipAskMs(ms) }, { deadlineMs: 3000, launch: false, record: false }).catch(() => null);
+    const v = r?.result ?? r; return v && v.format === 'wav' && typeof v.data === 'string' ? { format: 'wav', data: v.data, ms: Number(v.ms) || 0 } : null;
+  });
   const pushSmartTurn = async () => { if (voiceReady()) await native.supervisor.invoke('voice', 'voice', 'smartTurn', smartTurn.forVoice(), { deadlineMs: 2000, launch: false, record: false }).catch(() => null); };
   native.supervisor.onEvent((e) => {
     if (e.app !== 'voice' || e.module !== 'voice') return;
     if (e.event?.type === 'turnScoreAsk') { answerScore(e.event); return; }
     deliver(e.event);
   });
-  let voiceWasReady = false;
+  let voiceWasReady = false, lastVoiceExit = null;
   native.supervisor.onState((s) => {
     if (s.app !== 'voice') return;
-    if (voiceWasReady && s.state !== 'ready') { brokerError = s.lastError ?? 'LocAI Voice stopped.'; deliver({ type: 'helperExited', code: null, signal: null, reason: brokerError, at: now() }); }
+    if (voiceWasReady && s.state !== 'ready') {
+      brokerError = s.lastError ?? 'LocAI Voice stopped.';
+      /* v6.8.8.9 s5 (0.1). Cause (12-17: "The speech helper exited", nothing said why): the exit's cause and the Mac's memory
+         at that moment go with the event. LaunchServices gives no exit status, so the cause is read from what is known: a
+         heartbeat kill, a crash report newer than its launch (its signal), a JetsamEvent report naming it (macOS ended it for
+         memory), else low memory by the reading. Codes and numbers only. */
+      const exit = s.lastExit ?? null, at = now();
+      void (async () => {
+        const memory = await memoryNow().catch(() => null);
+        const jetsam = platform === 'darwin' && exit?.launchedAt ? jetsamSince(APPS.voice.exe, exit.launchedAt) : null;
+        const cause = exitCauseOf({ lastExit: exit, jetsam, memory });
+        lastVoiceExit = { at, ...cause };
+        deliver({ type: 'helperExited', code: cause.code, signal: cause.signal, reason: brokerError, at, exit: lastVoiceExit });
+      })();
+    }
     voiceWasReady = s.state === 'ready';
+  });
+  /* v6.8.8.9 s7 (V2): a silence of LocAI Voice that ended without a kill goes to the page with the Mac's memory then, so the
+     conversation's export says which side stalled (its main thread's lag, the launcher's loop lateness, memory). */
+  native.supervisor.onSilence?.(({ app, silence }) => {
+    void memoryNow().catch(() => null).then((memory) => {
+      silence.availableMb = Number.isFinite(memory?.availableMb) ? memory.availableMb : -1; silence.pressure = memory?.pressure ?? 'unknown';
+      if (app === 'voice') deliver({ type: 'helperSilence', silence: { ...silence } });
+    });
   });
   /* v6.8.5 M9 — ambient listening ends when its consent ends (timeout, end of day, owner disarm, LocAI closing). */
   let ambientActive = false, ambientTimer = null, endReason = null;
@@ -518,7 +606,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   async function stopAmbient(reason) {
     if (!ambientActive) return;
     clearAmbient();
-    if (native.status().apps.voice.state === 'ready') await native.supervisor.invoke('voice', 'voice', 'stop', {}, { deadlineMs: 5000 }).catch(() => undefined);
+    if (native.supervisor.status().apps.voice.state === 'ready') await native.supervisor.invoke('voice', 'voice', 'stop', {}, { deadlineMs: 5000 }).catch(() => undefined);
     deliver({ type: 'ambientDisarmed', reason, at: now() });
   }
   function armAmbientTimer() {
@@ -548,7 +636,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   let captureMode = null;   // which local option held the capture these counts belong to (browser-supplied label only)
   const addInto = (t, c) => { for (const [k, v] of Object.entries(c ?? {})) if (typeof v === 'number' && Number.isFinite(v)) t[k] = (t[k] ?? 0) + v; };
   const liveStats = async () => {
-    if (native.status().apps.voice.state !== 'ready') return null;
+    if (native.supervisor.status().apps.voice.state !== 'ready') return null;
     const [b, a] = await Promise.all(['bargeInStats', 'ambientStats'].map(op => native.supervisor.invoke('voice', 'voice', op, {}, { deadlineMs: 2000, launch: false, record: false }).then(r => r.result).catch(() => null)));   // reads (TAI Tuning polls them)
     return { bargeIn: b?.counters ?? {}, ambient: a?.sinceVoiceStarted ?? {} };
   };
@@ -631,7 +719,13 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   let sessionFirstReply = null;   // set at a live session start; .rid = the first reply to speak in that session
   const dueReplies = new Set();   // checkpoint V: replies whose first sentence already came due (heard OR held)
   const noteReplyVoice = (replyId, v) => { if (!replyId) return; replyVoice.set(replyId, v); while (replyVoice.size > 50) replyVoice.delete(replyVoice.keys().next().value); };
-  const voiceInvoke = async (op, args) => { await native.ready('voice'); return native.supervisor.invoke('voice', 'voice', op, args, { deadlineMs: 5000 }); };
+  /* v6.8.8.9 s8 (0.6). Cause (Ty's 12-18 conversation tai-mxtnhkst-yg6gjc: each recorded silence carries `loopLagMs` 2,613 to
+     3,192, the launcher's own loop standing still just before a reply's sound): every speak request asked `native.status()` (a
+     fresh build check of all four apps: their sources hashed, and every 30 s `sw_vers`, `xcrun`, `swiftc --version` and
+     three `git` commands run synchronously on this loop) and every voice call `native.ready('voice')` (the same check). A
+     speech path needs only whether LocAI Voice is running (the supervisor's own state); the build check is the native
+     service's (tai-native/services.mjs, now cheap: build.mjs memoises the platform and the hashes, git refreshes off-loop). */
+  const voiceInvoke = async (op, args) => { if (native.supervisor.status().apps.voice.state !== 'ready') await native.ready('voice'); return native.supervisor.invoke('voice', 'voice', op, args, { deadlineMs: 5000 }); };
   async function speakGenerated(f) {
     if (isStopped(f.replyId)) return;
     if (f.replyId) activeSpeaks.add(f.replyId);
@@ -677,36 +771,24 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     const dueAt = now();
     // Owner rule: never Qwen → Apple inside a reply. Apple may stand in only while nothing of this reply was heard in Qwen.
     const heardInQwen = heardReplies.has(rid);
-    /* v6.8.6.4 Gate 6: a Pocket voice always falls back to Apple at once (no "wait for TAI's voice": that setting is Qwen's,
-       kept while Qwen is selectable as a rollback), but only while nothing of this reply was heard in Pocket. */
-    // A Pocket worker that crashed cannot finish the reply: Apple takes the rest of it (said, with the crash code on the receipt).
+    // A Pocket worker that crashed cannot finish the reply: the rest is shown as text (the crash code on the receipt).
     const pocketCrashed = () => isPocket && job.error?.code === 'worker-crash';
-    let appleAllowed = (isPocket || f.whenNotReady !== 'wait') && (!heardInQwen || pocketCrashed());
+    /* v6.8.8.9 s5 (0.1e) [Ty, 12-17: "we don't give her apple's voice"]: no sentence of her reply is spoken in an Apple voice.
+       Her voice is loaded at LocAI's start (src/utils/tai/warmWalk.ts); a sentence it cannot say in time (or after its worker
+       crashed) is shown as text and held, and she speaks from the next one. */
+    const appleAllowed = false;
     const fallback = async (reason, detail) => {
       if (job.ac.signal.aborted || isStopped(f.replyId)) return;
-      if (pocketCrashed()) appleAllowed = true;   // decided when the failure is known, not when the sentence was due
-      if (!appleAllowed) {
-        jobs.delete(job.id);
-        noteReceipt(job, { held: reason, heldAtMs: now() - dueAt, ...(detail ? { heldDetail: String(detail).slice(0, 160) } : {}) });
-        noteReceipt(job, { spokenBy: 'text-only', ...(heardInQwen && f.whenNotReady !== 'wait' ? { appleRefused: 'reply-already-heard-in-qwen' } : {}) });
-        if (!job.done) {
-          // Checkpoint V: the background synthesis yields at once when another sentence already waits for the worker.
-          if ([...jobs.values()].some(j => j !== job && !j.done)) { noteReceipt(job, { yieldedTo: 'queued' }); job.ac.abort('held-yield-to-queue'); }
-          else { heldJobs.add(job); job.heldTimer = setTimeout(() => { if (!job.done) job.ac.abort('held-background-limit'); }, HELD_BACKGROUND_MS); job.heldTimer.unref?.(); }
-        }
-        tts.noteFallback({ utteranceId: f.utteranceId, voiceId: f.voiceId, reason: `held:${reason}`, detail: detail ? String(detail).slice(0, 200) : undefined });
-        return holdSilent(reason, detail);
+      jobs.delete(job.id);
+      noteReceipt(job, { held: reason, heldAtMs: now() - dueAt, ...(detail ? { heldDetail: String(detail).slice(0, 160) } : {}) });
+      noteReceipt(job, { spokenBy: 'text-only', ...(pocketCrashed() ? { heldBy: 'worker-crash' } : {}) });
+      if (!job.done) {
+        // Checkpoint V: the background synthesis yields at once when another sentence already waits for the worker.
+        if ([...jobs.values()].some(j => j !== job && !j.done)) { noteReceipt(job, { yieldedTo: 'queued' }); job.ac.abort('held-yield-to-queue'); }
+        else { heldJobs.add(job); job.heldTimer = setTimeout(() => { if (!job.done) job.ac.abort('held-background-limit'); }, HELD_BACKGROUND_MS); job.heldTimer.unref?.(); }
       }
-      noteReplyVoice(f.replyId, 'apple');
-      job.ac.abort('apple-fallback'); jobs.delete(job.id);
-      noteReceipt(job, { spokenBy: 'apple', requestedEngine: engine, fallbackAtMs: now() - dueAt, fallbackReason: reason });
-      // Checkpoint V: Apple speaks the rest of this reply, so its prefetched Qwen sentences are cancelled now (owner Mac:
-      // tts-9/tts-10 kept their queue places and then failed busy behind the cancelled tts-8).
-      if (f.replyId) abortReplyJobs(r => r === f.replyId, 'reply-apple');
-      tts.noteFallback({ utteranceId: f.utteranceId, voiceId: f.voiceId, replyId: f.replyId ?? null, reason, atMs: now() - dueAt, detail: detail ? String(detail).slice(0, 200) : undefined });
-      deliver({ type: 'ttsFallback', utteranceId: f.utteranceId, voiceId: f.voiceId, fallbackVoiceId: f.fallbackVoiceId ?? null, replyId: f.replyId ?? null, atMs: now() - dueAt, reason, ...(reason === 'failed-mid-sentence' ? { partial: true } : {}), ...(detail ? { detail: String(detail).slice(0, 200) } : {}), at: now() });
-      try { await voiceInvoke('speak', { ...meta, ...(f.fallbackVoiceId ? { voiceId: f.fallbackVoiceId } : {}), ...(f.rate ? { rate: f.rate } : {}) }); }
-      catch (e) { deliver({ type: 'error', code: 'tts-fallback-failed', message: `The fallback voice could not speak either: ${e.message}`, utteranceId: f.utteranceId, at: now() }); }
+      tts.noteFallback({ utteranceId: f.utteranceId, voiceId: f.voiceId, reason: `held:${reason}`, detail: detail ? String(detail).slice(0, 200) : undefined });
+      return holdSilent(reason, detail);
     };
     const waitFor = (ms) => new Promise(resolve => { const t = setTimeout(() => { job.wake = null; resolve(false); }, ms); job.wake = () => { clearTimeout(t); resolve(true); }; });
     // First audio within the bound, or the fallback speaks the sentence. Wait mode: the reply's FIRST sentence may wait
@@ -868,7 +950,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const VOICE_LOG_MAX = 4000;
   const voiceLog = { rows: [], lastSeq: 0, dropped: 0, nativeDropped: 0 };
   async function pullVoiceLog() {
-    if (native.status().apps.voice.state !== 'ready') return false;
+    if (native.supervisor.status().apps.voice.state !== 'ready') return false;
     const r = await native.supervisor.invoke('voice', 'voice', 'voiceLog', { afterSeq: voiceLog.lastSeq }, { deadlineMs: 2000, launch: false, record: false }).then(x => x.result).catch(() => null);
     if (!r || !Array.isArray(r.events)) return false;
     if (Number.isFinite(r.seq) && r.seq < voiceLog.lastSeq) {   // LocAI Voice restarted: its numbering began again
@@ -928,7 +1010,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   }
   const calibrationStore = () => (calibration ??= createCalibrationStore({ dir: envValue('LOCAI_TAI_CALIBRATION_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-calibration-')) : calibrationDirFor(selfRoot)) }));
   const tuningState = () => (tuning ??= (() => { const saved = calibrationStore().load(); return { saved, active: { ...saved.values }, source: saved.source === 'saved' ? 'saved' : 'defaults', previous: null, previousSource: null, changedAt: null }; })());
-  const voiceReady = () => voicePath === 'broker' && native.status().apps.voice.state === 'ready';
+  const voiceReady = () => voicePath === 'broker' && native.supervisor.status().apps.voice.state === 'ready';
   async function pushTuning() {
     if (!voiceReady()) return { pushed: false, native: null };
     try { return { pushed: true, native: (await native.supervisor.invoke('voice', 'voice', 'tuning', { values: tuningState().active }, { deadlineMs: 3000, launch: false })).result }; }
@@ -962,7 +1044,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     } else if (action === 'defaults') {
       if (!sameVoiceTuning(t.active, VOICE_TUNING_DEFAULTS)) set(VOICE_TUNING_DEFAULTS, 'defaults');
     } else if (action === 'save') {
-      const r = calibrationStore().save(t.active, { voiceBuild: native.status().apps?.voice?.hello?.build ?? null, note: typeof body?.note === 'string' ? body.note : '' });
+      const r = calibrationStore().save(t.active, { voiceBuild: native.supervisor.status().apps?.voice?.hello?.build ?? null, note: typeof body?.note === 'string' ? body.note : '' });
       if (!r.ok) return { code: 422, body: { error: r.errors.join('; ') } };
       t.saved = r; t.source = 'saved';
       return { code: 200, body: await readTuning() };
@@ -982,7 +1064,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       return { state: v.state === 'ready' ? 'running' : n.building || brokerStarting ? 'building' : v.state === 'failed' || brokerError ? 'failed' : 'stopped', owned: v.state === 'ready', pid: v.pid,
         runtime: native.mode === 'fixture' ? 'fixture-broker' : 'apple-speech-broker', path: 'broker', binary: bundlePath(selfRoot, 'voice'),
         built: fresh === 'fresh', freshness: fresh, building: n.building, buildLog: n.lastBuild?.apps?.voice?.error ? [n.lastBuild.apps.voice.error] : [], subscribed: !!subscriber,
-        lastError: brokerError || v.lastError || null, faults: faults.slice(-5), identity: 'local.locai.voice',
+        lastError: brokerError || v.lastError || null, faults: faults.slice(-5), identity: 'local.locai.voice', lastExit: lastVoiceExit, silences: v.silences ?? [],   // s7 (V2)
         buildHint: fresh === 'fresh' ? null : platform !== 'darwin' ? 'LocAI Voice builds only on macOS.' : 'Starting Local Apple voice builds and caches LocAI Voice once (about a minute).' };
     },
     launch() {
@@ -1003,7 +1085,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       if (verb === 'ackPrepare' || verb === 'ackSpeak') {   // v6.8.7.4 D1.2
         let f; try { f = VERBS[verb](body); } catch (e) { return { code: 422, body: { error: e.message } }; }
         if (brokerStarting) await brokerStarting;
-        if (native.status().apps.voice.state !== 'ready') return { code: 409, body: { error: 'LocAI Voice is not running. Start the session again.' } };
+        if (native.supervisor.status().apps.voice.state !== 'ready') return { code: 409, body: { error: 'LocAI Voice is not running. Start the session again.' } };
         if (verb === 'ackPrepare') return { code: 200, body: { ok: true, ...ackPrepare(f) } };
         ackStats.asked++;
         if (!ackHeld(f)) { ackStats.notHeld++; return { code: 409, body: { error: 'That line is not ready in this voice.', code: 'not-ready' } }; }
@@ -1015,7 +1097,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       if (verb === 'speakGenerated' || verb === 'ttsPrefetch') {
         let f; try { f = VERBS[verb](body); } catch (e) { return { code: 422, body: { error: e.message } }; }
         if (brokerStarting) await brokerStarting;
-        if (native.status().apps.voice.state !== 'ready') return { code: 409, body: { error: 'LocAI Voice is not running. Start the session again.' } };
+        if (native.supervisor.status().apps.voice.state !== 'ready') return { code: 409, body: { error: 'LocAI Voice is not running. Start the session again.' } };
         if (isStopped(f.replyId)) return { code: 202, body: { ok: true, skipped: 'stopped' } };   // the owner stopped this reply
         if (verb === 'ttsPrefetch') { if (!isPocketVoiceId(f.voiceId)) return { code: 202, body: { ok: true, skipped: 'qwen-retired' } }; prefetch(f); return { code: 202, body: { ok: true } }; }
         void speakGenerated(f);
@@ -1031,7 +1113,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       let fields;
       try { fields = buildFields(body); } catch (e) { return { code: 422, body: { error: e.message } }; }
       if (brokerStarting) await brokerStarting;
-      if (native.status().apps.voice.state !== 'ready') return { code: 409, body: { error: 'LocAI Voice is not running. Start the session again.' } };
+      if (native.supervisor.status().apps.voice.state !== 'ready') return { code: 409, body: { error: 'LocAI Voice is not running. Start the session again.' } };
       // v6.8.5 M9: ambient capture only while the owner's ambient-listening consent is armed; its end stops the capture.
       const ambientStart = verb === 'start' && !!fields.ambient;
       if (verb === 'start' && !ambientStart) { clearAmbient(); voiceLive = true; sessionFirstReply = { rid: null }; evals.yieldToVoice(); sleep?.conversationStarted(); }
@@ -1042,6 +1124,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       if (verb === 'start' && !ambientStart) await pushTuning();   // TAI Tuning: the owner's active values, also after LocAI Voice restarted
       // Gate C1: Ty's Smart Turn switch, at each capture start. The model loads in the background the first time (the start
       // never waits on it); LocAI Voice is told again once it is ready, and closes as before until then.
+      if (verb === 'start' && !ambientStart) await pushTurnClips();   // s8 (A3): his switch, at each capture start
       if (verb === 'start' && !ambientStart) { await pushSmartTurn(); if (smartTurn.state().enabled && !smartTurn.state().available) void smartTurn.ensure().then(pushSmartTurn, () => undefined); }
       if (ambientStart) {
         const a = native.consent.authorize('voice', 'start', fields, null);
@@ -1063,7 +1146,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     },
     async stop() {
       abortGenerated('stop'); ackDrop();
-      if (native.status().apps.voice.state !== 'ready') return { code: 200, body: { ok: true, stopped: false, note: 'LocAI Voice is not running.' } };
+      if (native.supervisor.status().apps.voice.state !== 'ready') return { code: 200, body: { ok: true, stopped: false, note: 'LocAI Voice is not running.' } };
       await retain({ ambient: true }); captureMode = null;
       voiceWasReady = false;
       await native.supervisor.stop('voice');
@@ -1104,7 +1187,19 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       if (helper !== mine) return;
       helper = null;
       if (code !== 0) { lastError = `Speech helper exited (${signal ?? code})`; faults.push({ at: now(), kind: 'helper-exit', code: signal ?? code, message: lastError }); if (faults.length > 12) faults.shift(); }
-      deliver({ type: 'helperExited', code, signal, at: now() });
+      const at = now();   // v6.8.8.9 s5 (0.1): the legacy helper is the launcher's child, so its code and signal are known
+      /* v6.8.8.9 s6 (0.7). Cause (CI runs 50216687923 and 50223756506: three spoken tests never reached "listening" or their
+         first answer): session 5 made this event wait for a memory reading, so the exit of a helper LocAI had just stopped
+         reached the NEXT conversation's subscriber while that conversation was starting, and its start failed as "LocAI Voice
+         exited". An exit LocAI asked for (stop) is LocAI's own (`byLocAI`), and an exit is delivered only while no newer
+         helper has been started since: it belongs to the helper that ended, never to the one after it. */
+      const byLocAI = stoppedByLocAI.has(mine); stoppedByLocAI.delete(mine);
+      void memoryNow().catch(() => null).then((memory) => {
+        const c = exitCauseOf({ lastExit: { exitCodeKnown: Number.isInteger(code), exitCode: code ?? -1, exitSignal: signal ? osSignals[signal] ?? 0 : 0, crashReportNewer: byLocAI ? false : signal ? signal !== 'SIGKILL' : code !== 0, uptimeMs: -1, byLocAI }, jetsam: null, memory });
+        lastVoiceExit = { at, ...c };
+        if (helper && helper !== mine) return;   // a newer helper is running: this exit is not its subscriber's
+        deliver({ type: 'helperExited', code, signal, at, exit: lastVoiceExit });
+      });
     });
     log(`[tai-speech] started ${fixture ? 'fixture' : 'Apple'} speech helper pid ${mine.pid}`);
     return { code: 202, body: { ok: true, pid: mine.pid, runtime: fixture ? 'fixture' : 'apple-speech' } };
@@ -1152,6 +1247,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (voicePath === 'broker') return broker.stop();
     const mine = helper;
     if (!mine) return { code: 200, body: { ok: true, stopped: false, note: 'No LocAI-started speech helper is running.' } };
+    stoppedByLocAI.add(mine);   // s6 (0.7): its exit is LocAI's own stop, never a lost voice
     safeWrite(mine.stdin, JSON.stringify({ cmd: 'shutdown' }) + '\n', 'helper-stdin');
     const exited = await new Promise((r) => { const t = setTimeout(() => r(false), 3000); mine.once('exit', () => { clearTimeout(t); r(true); }); });
     if (!exited) { try { mine.kill('SIGTERM'); } catch { /* gone */ } }
@@ -1217,6 +1313,8 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname.startsWith('/tai/tts/')) return tts.handle(url, req, json, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/pocket/')) return pocket.handle(url, req, json, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/pcc/')) return pcc.handle(url, req, json, res);
+    if (url.pathname.startsWith('/tai/use/')) return brainUse.handle(url, req, json);   // v6.8.8.9 s2 (Gate F)
+    if (url.pathname.startsWith('/tai/docs/')) return docs.handle(url, req, json, res, { guardRequest, readBoundedJson });   // v6.8.8.9 s3 (Gate D1)
     if (url.pathname.startsWith('/tai/evals/')) return evals.handle(url, req, json);
     if (url.pathname.startsWith('/tai/standing/')) return standing.handle(url, req, json);
     /* v6.8.8.3 Gate 0 (G0.3): probe stage g0's dry reads. GET only; numbers and flags, computed from the stores here
@@ -1328,6 +1426,12 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (error) { json(400, { error: 'Bad or oversized request.' }); return true; }
     if (url.pathname === '/tai/speech/command') { const r = await command(body); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/speech/tuning') { const r = await changeTuning(body); json(r.code, r.body); return true; }
+    // v6.8.8.9 s8 (A7): his switch "listens when the words look unsure"; `drop`: the turn's reply ended, its clip goes.
+    if (url.pathname === '/tai/speech/turn-clips') {
+      if (body?.drop === true) { if (voiceReady()) await native.supervisor.invoke('voice', 'voice', 'turnClipDrop', {}, { deadlineMs: 2000, launch: false, record: false }).catch(() => null); json(200, { ok: true, enabled: turnClipsOn }); return true; }
+      if (typeof body?.enabled !== 'boolean') { json(422, { error: 'enabled must be true or false.' }); return true; }
+      turnClipsOn = body.enabled; await pushTurnClips(); json(200, { ok: true, enabled: turnClipsOn }); return true;
+    }
     // Gate C1: Ty's Smart Turn switch. Applies at once (LocAI Voice is told now; the model loads in the background).
     if (url.pathname === '/tai/speech/smart-turn') {
       if (typeof body?.enabled !== 'boolean') { json(422, { error: 'enabled must be true or false.' }); return true; }

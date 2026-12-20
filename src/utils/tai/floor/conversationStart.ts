@@ -20,7 +20,7 @@ export function errorCode(reason: string | undefined): string | null {
   if (/microphone disconnected|device-lost/.test(r)) return 'mic-device-lost';
   if (/microphone fallback/.test(r)) return 'mic-fallback-failed';
   if (/microphone|permission/.test(r)) return 'mic-permission';
-  if (/speech helper exited/.test(r)) return 'helper-exited';
+  if (/speech helper exited|^locai voice (was stopped|stopped)/.test(r)) return 'helper-exited';   // v6.8.8.9 s5 (0.1): the exit's own line
   if (/speech events lost|event stream unavailable/.test(r)) return 'events-lost';
   if (/did not answer \(ready\)|helper could not start|building the speech helper/.test(r)) return 'helper-start';
   if (/already listening to the speech helper/.test(r)) return 'stream-taken';

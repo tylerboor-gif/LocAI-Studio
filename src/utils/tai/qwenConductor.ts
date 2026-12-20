@@ -1,14 +1,11 @@
 /** Bounded application-owned retrieval, not a model-agent framework. All actions remain advisory/read-only. */
 import { paidMaySee } from './brains/paidSight';   // v6.8.8.7 s3 (L2)
+import { seatedName } from './localModels';   // v6.8.8.9 s6 (0b.6): the seat's name
 import { paidSourceLabel } from './sourcePolicy';
 import { createQwenResponder } from './qwenResponder';
 import type { TaiResponder, TaiResponderContext } from './responder';
 import { createLocaiSourceAuthority } from '../locaiSourceAuthority';
 import { requestToolApproval } from '../toolApproval';
-import { applePromotionOf, loadLab, syncAppleCandidate } from '../governor/store';
-import { currentAppleBuild } from './appleBuild';
-import { previewAudition, runAudition } from '../governor/audition';
-import { APPLE, QWEN, firstPassCandidate, governorFirstPass } from '../governor/protocol';
 import type { EvidenceContext } from '../governor/evidence';
 import { lookFor, lookRequest, lookClarifying } from './senses/look';
 import { lookChoiceOwnsTurn } from './senses/lookDirect';
@@ -23,16 +20,16 @@ import { dispatchCapability, type ApprovalAnswer } from './capabilities/dispatch
    read with her Mac tool), and under Cloud Pro it hands off as 9A built. The morning brief keeps its own saved place
    (triggers/brief.ts, triggers/runner.ts: the trigger's standing approval of its coordinates; no card). The word matches
    still here (model advice, file search, LocAI source) are carried to v6.8.8.9.
-   v6.8.6.2 Gate B — each app-directed retrieval is a TAI capability run by the governed dispatcher: Governor advice (`retrieval.governor-advice`), Spotlight (`sense.spotlight.search`) and LocAI
+   v6.8.6.2 Gate B — each app-directed retrieval is a TAI capability run by the governed dispatcher: Spotlight (`sense.spotlight.search`) and LocAI
    source (`retrieval.locai-source`). Each keeps its existing approval card as the dispatcher's approval flow (the card
    asks even where the policy alone would not: stricter only, for behavior parity). Evidence, receipts, declines and
    failure wording are unchanged. A capability Ty switched off is not run, and the evidence says so. */
 const offEvidence = (reason: string) => `${reason} Nothing was retrieved; do not invent it.`;
 
-export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceContext; /** v6.8.8.2 Gate B; v6.8.8.7 s2 D1: cloud-pro */ transport?: 'qwen-local' | 'pcc' | 'cloud-pro' | /** v6.8.8.7 s3 (L1) */ 'paid'; /** v6.8.8.2 B6 */ pictureToCloud?: () => boolean; fetchImpl?: typeof fetch; brain?: import('./contracts').BrainManifest; getSampling?: () => import('./qwenResponder').QwenSampling; capabilityFacts?: () => readonly import('./contracts').CapabilityFact[] }): TaiResponder {
-  const base = createQwenResponder({ fetchImpl: opts.fetchImpl, brain: opts.brain, getSampling: opts.getSampling, capabilityFacts: opts.capabilityFacts, transport: opts.transport, pictureToCloud: opts.pictureToCloud });
+export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceContext; /** v6.8.8.2 Gate B; v6.8.8.7 s2 D1: cloud-pro */ transport?: 'qwen-local' | 'pcc' | 'cloud-pro' | /** v6.8.8.7 s3 (L1) */ 'paid'; /** v6.8.8.2 B6 */ pictureToCloud?: () => boolean; fetchImpl?: typeof fetch; brain?: import('./contracts').BrainManifest; getSampling?: () => import('./qwenResponder').QwenSampling; capabilityFacts?: () => readonly import('./contracts').CapabilityFact[]; /** v6.8.8.9 s2 (A1) */ seatTools?: () => readonly unknown[] | null; /** v6.8.8.9 s3 (A2) */ seatRule?: () => string | null; /** v6.8.8.9 s3 (A1) */ keepWorker?: () => boolean }): TaiResponder & { primeNext(o: import('./qwenResponder').PrimeNextInput): void } {
+  const base = createQwenResponder({ fetchImpl: opts.fetchImpl, brain: opts.brain, getSampling: opts.getSampling, capabilityFacts: opts.capabilityFacts, transport: opts.transport, pictureToCloud: opts.pictureToCloud, ...(opts.seatTools ? { seatTools: opts.seatTools } : {}), ...(opts.seatRule ? { seatRule: opts.seatRule } : {}), ...(opts.keepWorker ? { keepWorker: opts.keepWorker } : {}) });
   const ask = (name: string, args: Record<string, unknown>, context: TaiResponderContext) => requestToolApproval({ name, args,
-    provider: 'tai-local', providerLabel: 'TIA · local Qwen · read only / $0 model charge', signal: context.signal });
+    provider: 'tai-local', providerLabel: `TIA · ${seatedName()} on this Mac · read only / $0 model charge`, signal: context.signal });
   const card = (name: string, context: TaiResponderContext) => async (_c: unknown, args: Record<string, unknown>): Promise<ApprovalAnswer> => { const a = await ask(name, args, context); return { approved: a.approved, args: a.args, by: 'owner (approval card)' }; };
   return { ...base, get model() { return base.model; }, async respond(text, context) {
     // v6.8.5.1: a look turn is about the one image the owner shared; no keyword retrieval or Governor advice rides on it.
@@ -43,59 +40,12 @@ export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceCo
     let readFiles = false;   // v6.8.8.7 s3 (L2.1): Spotlight results rode with this turn
     // v6.8.7.4 D1.1: a head start (context.hold) asks for nothing and retrieves nothing until LocAI has decided who answers.
     const decidedFirst = async () => { if (context.hold) { await context.hold; if (signal.aborted) throw new DOMException('Cancelled', 'AbortError'); } };
-    if (context.hold && (/\b(which|recommend|choose|best)\b[\s\S]*\b(model|worker)\b|\bmodel\b[\s\S]*\b(hub|build)\b/i.test(text) || fileSearchRequest(text))) await decidedFirst();
-    if (/\b(which|recommend|choose|best)\b[\s\S]*\b(model|worker)\b|\bmodel\b[\s\S]*\b(hub|build)\b/i.test(text)) {
-      const lab = await loadLab();
-      const at = Date.now();
-      const labCase = { id: `tai-advice-${crypto.randomUUID()}`, title: text.slice(0,120), summary: text,
-        source: 'what-if' as const, taskType: /\b(build|code|coding)\b/i.test(text) ? 'artifact_build' as const : 'unknown' as const, requiresWrite: /\b(build|code|coding)\b/i.test(text),
-        createdAt: at, evidenceAsOf: at, origin: 'test-lab' as const, sourceRefs: [] };
-      // v6.8.5 M8 — first pass per the owner's Governor preferences; Apple only after its promotion reaches default first pass.
-      const pass = governorFirstPass(lab.preferences.policy), stage = applePromotionOf(lab).stage, chosen = firstPassCandidate(lab.preferences.policy, stage);
-      if (chosen === 'rules-only' || chosen === 'luna') {
-        const why = chosen === 'rules-only' ? 'Ty set the Governor to rules only: describe the eligible options from LocAI\'s evidence without recommending one.' : 'Ty prefers Luna for the first pass. A Luna audition is paid and needs its own approval in Decision Lab; say so and do not recommend a model.';
-        return base.respond(`${text}\n\n[LocAI note: ${why}]`, context);
-      }
-      const firstId = chosen;
-      if (stage !== 'advisory') await syncAppleCandidate(await currentAppleBuild()).catch(() => false);   // Apple previews name the build that runs them
-      const preview = previewAudition([labCase], opts.getEvidenceContext(), firstId);
-      const params = { scope, previewId: preview.id, eligibleModels: preview.results[0].snapshot.eligibleModels.map(m => m.id), evidence: preview.results[0].projection?.payload };
-      const run = await dispatchCapability<string>({ id: 'retrieval.governor-advice', args: params, requestedBy: 'conductor', turnId: context.currentTurnId, signal, callerAlwaysAsks: true,
-        approve: card('tai_governor_advice', context),
-        exec: async (approvedArgs) => {
-          // The approved preview is frozen. Editable approval data never replaces its authority/choices.
-          if (JSON.stringify(approvedArgs) !== JSON.stringify(params))
-            throw new Error('Governor preview changed; request a new recommendation.');
-          let run = await runAudition(firstId === APPLE.id ? { ...preview, role: 'first-pass' } : preview, { signal }); let r = run.results[0];
-          if (firstId === APPLE.id && (r.status !== 'completed' || r.answers.some(a => a.refused))) {
-            // Apple was unsure or could not answer: the owner's "when unsure" preference decides, never a silent switch.
-            if (pass.whenUnsure !== 'escalate-qwen') {
-              const unsure = r.status !== 'completed' ? (r.error ?? 'it could not answer') : `it abstained on ${r.answers.filter(a => a.refused).map(a => a.questionId).join(', ')}`;
-              const answer = `Apple Intelligence (first pass) was not sure: ${unsure}. ${pass.whenUnsure === 'escalate-luna' ? 'A Luna audition is paid and needs its own approval in Decision Lab.' : 'Ask me to try Qwen, or open Decision Lab to audition another candidate.'} Advisory only; nothing was started.`;
-              context.onEvidence?.([`${scope} · Governor ${r.snapshot.id} · Apple first pass unsure · $0 provider charge`], r);
-              return { value: answer };
-            }
-            const escalation = previewAudition([labCase], opts.getEvidenceContext(), QWEN.id);
-            const ok = await ask('tai_governor_advice', { scope, previewId: escalation.id, eligibleModels: escalation.results[0].snapshot.eligibleModels.map(m => m.id), evidence: escalation.results[0].projection?.payload }, context);
-            if (!ok.approved) { const answer = 'Apple was unsure and you declined sending the evidence to Qwen. Nothing was started.'; return { value: answer }; }
-            run = await runAudition({ ...escalation, role: 'escalation', shadowOf: run.id }, { signal }); r = run.results[0];
-          }
-          if (r.status !== 'completed' || !r.explanation) throw new Error(r.error ?? 'Qwen could not produce a valid recommendation. No dispatch occurred.');
-          // Shadow: Apple decides the same case beside Qwen, recorded in Decision Lab, acting on nothing (local, $0).
-          if (firstId === QWEN.id && (stage === 'shadow' || stage === 'default-first-pass')) {
-            try { const shadow = previewAudition([labCase], opts.getEvidenceContext(), APPLE.id); void runAudition({ ...shadow, role: 'shadow', shadowOf: run.id }, {}).catch(() => undefined); } catch { /* a shadow never affects the answer */ }
-          }
-          const answer = `${r.explanation}\nAdvisory only. ${r.answers.map(a => `${a.questionId}: ${a.refused ? 'abstained' : a.value}`).join('; ')}. No Hub execution or provider call was started.`;
-          context.onEvidence?.([`${scope} · Governor ${r.snapshot.id} · ${r.evidenceRefs?.join(', ')} · $0 provider charge`], r);
-          return { value: answer };
-      
-        } });
-      if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
-      if (run.status === 'ran') { const answer = run.result!.value; context.onText?.(answer); return answer; }
-      if (run.status === 'failed') throw run.error;
-      if (run.status === 'refused') return base.respond(`${text}\n\n[LocAI note: ${run.reason} Do not recommend a model.]`, context);
-      evidence = 'Ty declined the Governor evidence preview. Do not invent available models or pricing; ask for clarification or an approved audition.';
-    } else if (fileSearchRequest(text)) {
+    /* v6.8.8.9 s7 (Q2). House rule: no word lists to read what he means. Removed: the Governor's model advice that a match of
+       "which|recommend|choose|best … model|worker" or "model … hub|build" started on any turn (with "build|code|coding" for its
+       task type). It is asked for where he asks for it, in Decision Lab; a conversation's question about models is answered
+       as any question is. */
+    if (context.hold && fileSearchRequest(text)) await decidedFirst();
+    if (fileSearchRequest(text)) {
       // v6.8.5.1 (D1): Spotlight, app-directed like the routes above. It runs only on the owner's approval card, only in
       // the folders the owner armed (the launcher's consent ledger fills and enforces them) and reads names and details,
       // never contents. Off, nothing runs and TAI says how to turn it on.
@@ -138,8 +88,10 @@ export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceCo
       if (source.enabled) {
         if (context.hold) await decidedFirst();   // without a hold, no extra tick before the approval card
         const path = text.match(/\b(?:src|scripts|docs)\/[\w./-]+/)?.[0];
-        const tool = path && /\b(read|inspect|show)\b/i.test(text) ? 'locai_source_read' : /\b(list)\b/i.test(text) ? 'locai_source_list' : 'locai_source_search';
-        const parameters = tool === 'locai_source_read' ? { path, start: 1, end: 120 } : tool === 'locai_source_list' ? { path: path ?? '' } : { query: text.slice(0,500), scope: '' };
+        /* v6.8.8.9 s7 (Q2): the tool by what he named, not by his words ("read|inspect|show", "list"): a path he named is read,
+           anything else is searched. */
+        const tool = path ? 'locai_source_read' : 'locai_source_search';
+        const parameters = tool === 'locai_source_read' ? { path, start: 1, end: 120 } : { query: text.slice(0,500), scope: '' };
         let approvedArgs: Record<string, unknown> | null = null;
         const run = await dispatchCapability<string>({ id: 'retrieval.locai-source', args: { tool }, requestedBy: 'conductor', turnId: context.currentTurnId, signal, callerAlwaysAsks: true,
           approve: async () => { const a = await ask(tool, parameters, context); approvedArgs = a.args; return { approved: a.approved, by: 'owner (approval card)' }; },

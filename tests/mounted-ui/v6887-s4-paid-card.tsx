@@ -64,7 +64,7 @@ await provesAsync({ ...C, id: 'v6887.s4.p1.the_paid_card_follows_apple_private_c
   const picked = (id: string) => rail.querySelector(`[data-tai-model-card="${id}"] [role="radio"]`)?.getAttribute('aria-checked');
   try {
     await act(async () => root.render(<><BannerSlot /><TestLab active settingsRailEl={rail} usageRailEl={usage} onNavigate={async () => { throw Error('No automatic navigation'); }} /></>)); await settle();
-    assert.deepEqual(cards().slice(2, 5), ['qwen-apple', 'paid-apple', 'macgpt'], 'directly after Apple + Private Cloud');
+    assert.deepEqual(cards().slice(1, 4), ['qwen-apple', 'paid-apple', 'macgpt'], 'directly after Apple + Private Cloud (v6.8.8.9 s2, E2: the Qwen card before it is retired)');
     assert.match(rail.querySelector('[data-tai-model-card="paid-apple"]')!.textContent!, /Apple \+ Paid Cloud/); assert.match(rail.querySelector('[data-tai-model-card="qwen-apple"]')!.textContent!, /Apple \+ Private Cloud/);
     assert.equal(picked('apple-intelligence'), 'true'); assert.equal(picked('paid-apple'), 'false'); assert.equal(paidChoice(), null); assert.equal(rail.querySelector('[data-tai-paid-settings]'), null, 'its settings are not shown until it is selected');
     // choose the paid card: the choice is set, the card is the one chosen, the saved next-session card stays
@@ -217,7 +217,7 @@ await provesAsync({ ...C, id: 'v6887.s4.p9.the_use_page_shows_paid_brain_dollars
     assert.doesNotMatch(convs.map(c => c.textContent).join(' '), /sess-only|sess-aaa/, 'an id is never shown as words');
   } finally { await m.unmount(); document.querySelectorAll('.ui-popover').forEach(p => p.remove()); fresh(); }
   const none = await mount(<PrivateCloudUse read={async () => USE} paidRows={() => []} />, 120);
-  try { assert.equal(q(none.host, '[data-use-today-paid]'), null); assert.doesNotMatch(none.host.textContent!, /Paid brain/, 'no paid row, no word of it'); } finally { await none.unmount(); }
+  try { assert.equal(q(none.host, '[data-use-today-paid]'), null); const detail = none.host.cloneNode(true) as HTMLElement; detail.querySelector('[data-brain-use]')?.remove(); assert.doesNotMatch(detail.textContent!, /Paid brain/, 'no paid row, no word of it in the private cloud\'s own days and conversations (v6.8.8.9 s2, F3: the every-brain list above names the paid brain as not read)'); } finally { await none.unmount(); }
 });
 
 finishEvidenceSuite('v6.8.8.7 s4 Gate P mounted: Apple + Paid Cloud (the card, its settings, the chip, Zero-egress, the cost lines)');

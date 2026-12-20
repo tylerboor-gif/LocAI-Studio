@@ -83,8 +83,8 @@ const INTENTS: Intent[] = [
   { id: 'an event', said: EVENT_SAID, wants: [{ kind: 'calendar_event' }], commands: [{ kind: 'add_event', said: EVENT_SAID }] },
   { id: 'a reminder', said: REMIND_SAID, wants: [{ kind: 'reminder' }], commands: [{ kind: 'add_reminder', said: REMIND_SAID }] },
   { id: 'a shortcut', said: 'A made-up request to run Morning Mode.', wants: [{ kind: 'shortcut', v: { shortcut: 'Morning Mode' } }], commands: [{ kind: 'shortcut', name: 'Morning Mode' }] },
-  { id: 'two in his order', said: 'A made-up request to open Spotify then play.', wants: [{ kind: 'open_app', v: { name: 'Spotify' } }, { kind: 'media', v: { action: 'play', app: 'spotify' } }],
-    commands: [{ kind: 'open_app', name: 'Spotify' }, { kind: 'media', app: 'spotify', action: 'play' }] },
+  { id: 'two in his order', said: 'A made-up request to open Notes then play.', wants: [{ kind: 'open_app', v: { name: 'Notes' } }, { kind: 'media', v: { action: 'play', app: 'music' } }],   // v6.8.8.9 s6 R4: open Spotify then play in Spotify is one command now
+    commands: [{ kind: 'open_app', name: 'Notes' }, { kind: 'media', app: 'music', action: 'play' }] },
   { id: 'two of one kind', said: 'A made-up request to open Maps and Photos.', wants: [{ kind: 'open_app', v: { name: 'Maps' } }, { kind: 'open_app', v: { name: 'Photos' } }], commands: [{ kind: 'open_app', name: 'Maps' }, { kind: 'open_app', name: 'Photos' }] },
   { id: 'not a command', said: 'A made-up remark about the weather.', wants: [], commands: [] },
 ];
@@ -197,7 +197,7 @@ await provesAsync({ ...C, id: 'v6888.s4.r2.every_decide_schema_a_form_sends_pass
     assert.deepEqual(tools.find(t => t.name === 'open')!.fields.find(f => f.name === 'browser')!.choices, ['default', ...(choices.browsers ?? [])], 'his browsers, however many');
   }
   assert.deepEqual(commandTools(CHOICES).map(t => t.name), ['open', 'media', 'play', 'timer', 'shortcut', 'add', 'in_app']);
-  assert.deepEqual(commandTools(CHOICES).find(t => t.name === 'add')!.fields.map(f => [f.name, f.kind, f.choices]), [['what', 'enum', ['event', 'reminder']]], 'an event or a reminder: one enum argument');
+  assert.deepEqual(commandTools(CHOICES).find(t => t.name === 'add')!.fields.map(f => [f.name, f.kind, f.choices]), [['what', 'enum', ['event', 'reminder']], ['title', 'string', undefined], ['day', 'string', undefined], ['time', 'string', undefined]], 'an event or a reminder: one enum argument, then the optional title, day and time (v6.8.8.9 s6 E1)');
 });
 
 proves({ ...C, id: 'v6888.s4.r2.KIND_COVERS_covers_every_tool_every_kind_the_tools_reach_and_the_read_is_simple_on_six_kinds', sourceRef: 'router/commandRead.ts KIND_COVERS, READ_KINDS, commandTools; LIVE_COMMAND_READ, LIVE_COMMAND_KINDS, commandReadNow' }, () => {
@@ -208,7 +208,7 @@ proves({ ...C, id: 'v6888.s4.r2.KIND_COVERS_covers_every_tool_every_kind_the_too
   const covered = (ns: string[], map: Readonly<Record<string, readonly string[]>>) => new Set(ns.flatMap(n => [...(map[n] ?? [])]));
   assert.deepEqual([...covered(commandTools(CHOICES).map(t => t.name), KIND_COVERS)].sort(), [...sample].sort(), 'tools: every read kind is reachable');
   // the read is live (Gate L): simple, on six kinds, until his switch turns it off; every live kind is one the tools reach
-  assert.equal(LIVE_COMMAND_READ, 'simple'); assert.deepEqual([...LIVE_COMMAND_KINDS], ['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play']); assert.ok(LIVE_COMMAND_KINDS.every(k => sample.has(k)));
+  assert.equal(LIVE_COMMAND_READ, 'simple'); for (const k of ['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play', 'media']) assert.ok(LIVE_COMMAND_KINDS.includes(k as never), `${k} is live (v6.8.8.9 s6 R8 added media)`); assert.ok(!LIVE_COMMAND_KINDS.includes('shortcut' as never)); assert.ok(LIVE_COMMAND_KINDS.every(k => sample.has(k)));
   try { resetCommandKindsForTests(); assert.equal(commandReadNow(), 'simple'); resetCommandKindsForTests([]); assert.equal(commandReadNow(), null, 'off with his switch'); } finally { resetCommandKindsForTests(); }
 });
 

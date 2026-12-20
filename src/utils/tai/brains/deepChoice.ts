@@ -18,6 +18,7 @@
 //   is added to the on-device reader's tools, and no model reads his words to decide it. "Ask Cloud Pro." with nothing
 //   after it marks his next message (armCloudPro), as the pill did.
 import { taiPrefGet, taiPrefSet } from '../prefsStore';
+import { seatedName } from '../localModels';   // v6.8.8.9 s6 (0b.6): the seat's name
 import { nameFold } from '../../../../scripts/tai-native/music-library.mjs';
 import { DEEP_BRAIN_LABEL } from './deepBrainNames';
 
@@ -25,7 +26,7 @@ export type DeepFallback = 'ask' | 'cloud-pro-ask' | 'cloud-pro-qwen';
 export const DEEP_FALLBACK_KEY = 'locai:tai:deep-fallback:v1';
 export const DEFAULT_DEEP_FALLBACK: DeepFallback = 'cloud-pro-ask';
 export const DEEP_FALLBACK_OPTIONS: ReadonlyArray<{ value: DeepFallback; label: string }> = Object.freeze([
-  { value: 'ask', label: 'Ask me' }, { value: 'cloud-pro-ask', label: 'Cloud Pro, then ask' }, { value: 'cloud-pro-qwen', label: 'Cloud Pro, then Qwen' }]);
+  { value: 'ask', label: 'Ask me' }, { value: 'cloud-pro-ask', label: 'Cloud Pro, then ask' }, { value: 'cloud-pro-qwen', get label() { return `Cloud Pro, then ${seatedName()}`; } }]);
 const FALLBACKS = new Set<string>(DEEP_FALLBACK_OPTIONS.map(o => o.value));
 
 let revision = 0;

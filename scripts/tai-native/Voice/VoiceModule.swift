@@ -565,10 +565,17 @@ final class Listener: @unchecked Sendable {
     /// v6.8.8.6 session 3 (Gate C1): the last 8 s for Smart Turn in the close, in memory only (never written; the
     /// recorder's writeClip is not called on it). Present only while Ty's switch is on and the launcher can score.
     var smartRing: TurnTrialRecorder?
+    /// v6.8.8.9 s8 (A3): while his switch "listens when the words look unsure" is on, the last 30 s of exactly what the
+    /// recognizer hears (16 kHz mono), in memory only; at each turn close the input up to the close is kept for that turn,
+    /// one turn at a time (the next close replaces it). Handed to the launcher only when it asks for that turn (`turnClip`),
+    /// then dropped; `turnClipDrop` drops it at the reply's end. Never written to disk here.
+    var clipRing: TurnTrialRecorder?
+    var keptClip: (turnId: String, samples: [Int16])?
+    static let clipSeconds = 30
     lazy var turns: VoiceTurnEngine = {
         let t = VoiceTurnEngine(now: nowMs, schedule: { ms, body in MainQueueTimer(ms, body) }, emit: { type, fields in emit(type, fields) })
         t.audioClock = { micAudioClockMs?().map { Double($0) / 1000 } }   // v6.8.8.4 A6: her sound on the recognizer's clock
-        t.onClose = { [weak self] id, at in self?.turnTrial?.writeClip(turnId: id, at: at) }
+        t.onClose = { [weak self] id, at in self?.turnTrial?.writeClip(turnId: id, at: at); if let r = self?.clipRing { self?.keptClip = (id, r.snapshot()) } }   // s8 (A3)
         t.smartAudio = { [weak self] in self?.smartRing?.snapshot() }
         t.trace = { [weak self] reason, playback, recognized, count, echo, age, emitted in
             self?.traceInterruption(reason, playback: playback, recognized: recognized, count: count, echo: echo, energyAge: age, emitted: emitted)
@@ -753,7 +760,7 @@ final class Listener: @unchecked Sendable {
 
     func makeTranscriber(locale: Locale, scribe: Bool) -> SpeechTranscriber {
         // v6.8.8.1 B9 (F11): live captures ask for each word's audio range too, so a final says where speech began.
-        SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [.audioTimeRange])
+        SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: speechAttributeOptions())
     }
 
     /// One analyzer's results. Scribe results carry the audio already covered by earlier analyzers (offsetSec), so segment
@@ -765,12 +772,15 @@ final class Listener: @unchecked Sendable {
                     self?.withDiag { $0.recognizerResults += 1 }   // round 4: how many results the recognizer produced
                     let text = String(r.text.characters)
                     let (start, end) = audioRangeSeconds(r)
+                    let least = r.isFinal ? leastConfidence(r) : nil   // s8 (A4)
                     DispatchQueue.main.async {
                         guard let self, self.captureEpoch == epoch, self.running || self.scribeStopping else { return }
                         if let s = self.scribe { s.result(text: text, isFinal: r.isFinal, audioStart: start.map { $0 + offsetSec }, audioEnd: end.map { $0 + offsetSec }) }   // scribe: segments, never turns
                         else if let a = self.ambient { a.result(text: text, isFinal: r.isFinal, audioStart: start, audioEnd: end) }   // ambient: only addressed words leave
                         else {
                             self.turns.result(text: text, isFinal: r.isFinal, audioStart: start, audioEnd: end); self.noteActivity()   // R1: he spoke
+                            // v6.8.8.9 s8 (A4): the transcriber's least confidence for a final result's words (a number only, no words).
+                            if let least, least.isFinite { emit("wordsConfidence", ["confidence": (least * 1000).rounded() / 1000]) }
                             // C6: where his first recognised word began, against the last capture restart (the voice log).
                             if let start, text.contains(where: { !$0.isWhitespace }) {
                                 var first = false; let ms = Int((start * 1000).rounded())
@@ -1077,6 +1087,10 @@ final class Listener: @unchecked Sendable {
             let n = Int(out.frameLength)
             if let p = out.int16ChannelData?[0] { trial.append(int16: p, count: n) } else if let p = out.floatChannelData?[0] { trial.append(float: p, count: n) }
         }
+        if let ring = clipRing, Int(out.format.sampleRate) == ring.rate, out.format.channelCount == 1 {   // s8 (A3): the same input
+            let n = Int(out.frameLength)
+            if let p = out.int16ChannelData?[0] { ring.append(int16: p, count: n) } else if let p = out.floatChannelData?[0] { ring.append(float: p, count: n) }
+        }
         if let ring = smartRing, Int(out.format.sampleRate) == ring.rate, out.format.channelCount == 1 {   // Gate C1: the same input
             let n = Int(out.frameLength)
             if let p = out.int16ChannelData?[0] { ring.append(int16: p, count: n) } else if let p = out.floatChannelData?[0] { ring.append(float: p, count: n) }
@@ -1171,6 +1185,26 @@ final class Listener: @unchecked Sendable {
 
 /// VERIFY (SDK 26.5): SpeechTranscriber.Result exposes `range: CMTimeRange` (SpeechModuleResult). The only place it is read;
 /// if it does not compile, return (nil, nil) here and the engine falls back to matching the words of the closed turn.
+/// v6.8.8.9 s8 (A4): the result's attributes: its audio range, and (when the SDK spells it as build.mjs proved) its confidence.
+@available(macOS 26.0, *)
+func speechAttributeOptions() -> Set<SpeechTranscriber.ResultAttributeOption> {
+    #if LOCAI_SPEECH_CONFIDENCE
+    return [.audioTimeRange, .transcriptionConfidence]
+    #else
+    return [.audioTimeRange]
+    #endif
+}
+/// A4: the least confidence of a final result's words (0…1), or nil when the SDK gives none.
+@available(macOS 26.0, *)
+func leastConfidence(_ r: SpeechTranscriber.Result) -> Double? {
+    #if LOCAI_SPEECH_CONFIDENCE
+    var least: Double? = nil
+    for run in r.text.runs { if let c = run[AttributeScopes.SpeechAttributes.ConfidenceAttribute.self] { least = min(least ?? c, c) } }
+    return least
+    #else
+    return nil
+    #endif
+}
 func audioRangeSeconds(_ r: SpeechTranscriber.Result) -> (Double?, Double?) {
     var start = r.range.start.seconds
     let end = r.range.end.seconds
@@ -1224,7 +1258,7 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
 
     func manifest() -> [String: Any] {
         ["id": id, "version": version, "protocol": PROTOCOL,
-         "operations": ["hello", "voices", "inputs", "start", "stop", "speak", "playAudio", "replyEnd", "turnBoundary", "interrupt", "bargeIn", "bargeInStats", "voiceLog", "turnTrial", "smartTurn", "turnScore", "ambientStats", "interruptionDiagnostics", "tuning", "levels", "interruptionPolicy", "scribeStart", "scribeStop", "scribeCancel", "scribeStatus"],
+         "operations": ["hello", "voices", "inputs", "start", "stop", "speak", "playAudio", "replyEnd", "turnBoundary", "interrupt", "bargeIn", "bargeInStats", "voiceLog", "turnTrial", "smartTurn", "turnScore", "turnClips", "turnClip", "turnClipDrop", "ambientStats", "interruptionDiagnostics", "tuning", "levels", "interruptionPolicy", "scribeStart", "scribeStop", "scribeCancel", "scribeStatus"],
          "readiness": SpeechTranscriber.isAvailable ? "ready" : "unavailable",
          "readinessReason": SpeechTranscriber.isAvailable ? "" : "SpeechTranscriber is not available on this Mac",
          "permission": ["microphone": microphoneState()], "osGating": ["minimum": "26.0"]]
@@ -1266,7 +1300,9 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             let askedAt = (cmd["askedAt"] as? Double) ?? (cmd["askedAt"] as? Int).map(Double.init)
             // v6.8.8.8 s8 (Gate V5): his approved shortcuts' names and (s9 Y5) his Music library's top names, for the words to expect.
             let vocabulary = VocabularyAsk.from(cmd["vocabulary"])
-            Task { @MainActor in l.vocabularyAsk = vocabulary; await l.start(localeId: locale, maxSeconds: maxSeconds, idleSeconds: idleSeconds, ambientWake: wake, inputUID: inputUID, voiceProcessing: vp, askedAt: askedAt) }
+            // v6.8.8.9 s7 (V3): the number his next turn takes (the launcher passes a whole number from 1 to 1,000,000 only).
+            let turnFrom = (cmd["turnFrom"] as? Int) ?? (cmd["turnFrom"] as? Double).map { Int($0) }
+            Task { @MainActor in if let n = turnFrom, n >= 1, n <= 1_000_000 { l.turns.numberFrom(n) }; l.vocabularyAsk = vocabulary; await l.start(localeId: locale, maxSeconds: maxSeconds, idleSeconds: idleSeconds, ambientWake: wake, inputUID: inputUID, voiceProcessing: vp, askedAt: askedAt) }
         case "stop":
             let l = listener
             Task { @MainActor in await l.stop(reason: "stop") }
@@ -1345,6 +1381,24 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             listener.turns.smartTurn = !on ? .off : able ? .on : .unavailable(why)
             if on && able { if listener.smartRing == nil { listener.smartRing = TurnTrialRecorder(dir: URL(fileURLWithPath: "/dev/null")) } } else { listener.smartRing = nil }
             call.finish(["enabled": on, "available": on && able, "waitMs": VoiceTurnEngine.smartTurnWaitMs, "holdMs": VoiceTurnEngine.smartTurnHoldMs]); return
+        // v6.8.8.9 s8 (A3): his switch "listens when the words look unsure": the 30 s ring on (kept in memory) or off (dropped).
+        case "turnClips":
+            if (cmd["enabled"] as? Bool) == true { if listener.clipRing == nil { listener.clipRing = TurnTrialRecorder(dir: URL(fileURLWithPath: "/dev/null"), seconds: Listener.clipSeconds) } }
+            else { listener.clipRing = nil; listener.keptClip = nil }
+            call.finish(["enabled": listener.clipRing != nil, "seconds": Listener.clipSeconds]); return
+        // A3: the clip of one turn, its last `ms` (his turn's length as the page knows it, plus half a second), once: handed
+        // over as a 16 kHz mono 16-bit WAV and dropped here.
+        case "turnClip":
+            guard let id = cmd["turnId"] as? String, id.count <= 80 else { call.fail("invalid", "turnClip needs turnId", .invalid); return }
+            guard let kept = listener.keptClip, kept.turnId == id else { call.fail("not-found", "No clip is kept for that turn.", .invalid); return }
+            let ms = max(500, min(Listener.clipSeconds * 1000, ((cmd["ms"] as? Int) ?? Listener.clipSeconds * 1000) + 500))
+            let samples = Array(kept.samples.suffix(ms * 16))
+            listener.keptClip = nil
+            guard !samples.isEmpty else { call.fail("empty", "The kept clip is empty.", .invalid); return }
+            call.finish(["format": "wav", "data": TurnTrialRecorder.wav(samples, rate: 16000).base64EncodedString(), "ms": samples.count / 16]); return
+        case "turnClipDrop":
+            listener.keptClip = nil
+            call.finish(["dropped": true]); return
         // Gate C1: the launcher's answer to one `turnScoreAsk`: P(complete), or why it could not score.
         case "turnScore":
             guard let ask = cmd["askId"] as? String, ask.count <= 80 else { call.fail("invalid", "turnScore needs askId", .invalid); return }

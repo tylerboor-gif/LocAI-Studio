@@ -29,3 +29,9 @@ export declare const HANDS_TYPING_PLACE_SUBROLES_LEFT_OUT: readonly string[];
 export declare function handsTypingPlace(field?: { role?: string; subrole?: string; identity?: string; enabled?: boolean; insertable?: boolean }): boolean;
 export declare const HANDS_TYPING_PLACES_MAX: number;
 export declare function handsPlacesLine(count: number, app: string): string;
+/** v6.8.8.9 s5 (H1) */
+export const HANDS_READY_CODES: readonly string[];
+export function handsNotReadyLine(why: string, name: string): string;
+/** v6.8.8.9 s6 (H2): the readiness codes handed back to the brain for one more round. */
+export const HANDS_CURABLE_CODES: readonly string[];
+export function handsCureClause(code: string, app: string | null | undefined): string;

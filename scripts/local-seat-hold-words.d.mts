@@ -1,0 +1,11 @@
+export type SeatHoldOwner = 'probe-kit' | 'checkup' | 'replay';
+export type SeatHoldView = { by: SeatHoldOwner; openedAt: number; endsAt: number };
+export const SEAT_HELD: 'seat-held';
+export const SEAT_HELD_STATUS: 423;
+export const SEAT_LOST: 'SEAT_LOST';
+export const SEAT_HOLD_HEADER: 'x-locai-seat-hold';
+export const SEAT_HOLD_IDLE_MS: number;
+export const SEAT_HOLD_MAX_MS: number;
+export const SEAT_HOLD_OWNERS: readonly SeatHoldOwner[];
+export const SEAT_HOLD_ID: RegExp;
+export function seatHeldLine(view: SeatHoldView | null | undefined): string;

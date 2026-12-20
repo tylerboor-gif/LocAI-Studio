@@ -18,6 +18,7 @@ import { tmpdir, constants as osConstants } from 'node:os';
 import { join } from 'node:path';
 import { bundlePath, nativeDirFor, APPS } from './build.mjs';
 import { crashReportSince, exitRecord, CRASH_REPORT_DIR } from './exit-record.mjs';
+import { HEARTBEAT_MS, HEARTBEAT_TIMEOUT_MS, MAIN_STUCK_MS, SILENCE_KILL_MS, mainLagOf, isStuck, tickLateMs } from './heartbeat.mjs';   // v6.8.8.9 s6 (0.1, 0.2), s7 (V1)
 
 export const PROTOCOL = 'locai-broker/1';
 export const MAX_FRAME = 1 << 20;
@@ -28,8 +29,8 @@ export const MAX_DEADLINE_MS = 120000;
 /** v6.8.6 Gate A: a shortcut run may take up to 300 s (its own deadline), plus 10 s for the runner to report. */
 export const MODULE_MAX_DEADLINE_MS = Object.freeze({ shortcuts: 310000, handPose: 600000 });   // v6.8.6.6: a Desk Lab run streams for up to 10 minutes
 export const DEADLINE_GRACE_MS = 1500;
-export const HEARTBEAT_MS = 1000;
-export const HEARTBEAT_TIMEOUT_MS = 3500;
+/* v6.8.8.9 s6 (0.1, 0.2): the heartbeat's bounds live in heartbeat.mjs (the stand-in app reads the same file). */
+export { HEARTBEAT_MS, HEARTBEAT_TIMEOUT_MS, MAIN_STUCK_MS, SILENCE_KILL_MS };
 export const HELLO_TIMEOUT_MS = 15000;
 export const BACKOFF = Object.freeze({ initialMs: 500, maxMs: 30000, resetAfterMs: 60000, maxRestarts: 6, windowMs: 120000 });
 export const SOCKET_PATH_LIMIT = 104;
@@ -77,7 +78,10 @@ export function makeSocketDir(root = tmpdir()) {
 
 export function createNativeSupervisor({
   selfRoot, mode = 'native', log = () => {}, now = () => Date.now(), tmpRoot = tmpdir(),
-  launchImpl = null, fixtureArgs = [], heartbeatMs = HEARTBEAT_MS, heartbeatTimeoutMs = HEARTBEAT_TIMEOUT_MS,
+  launchImpl = null, fixtureArgs = [], heartbeatMs = HEARTBEAT_MS, heartbeatTimeoutMs = HEARTBEAT_TIMEOUT_MS, mainStuckMs = MAIN_STUCK_MS,
+  /* v6.8.8.9 s7 (V1, V2): `heartbeatTimeoutMs` is now the silence worth recording; `silenceKillMs` the one silence that ends an
+     app (heartbeat.mjs SILENCE_KILL_MS, 30 s). */
+  silenceKillMs = SILENCE_KILL_MS,
   helloTimeoutMs = HELLO_TIMEOUT_MS, backoff = BACKOFF, platform = process.platform, crashReportDir = CRASH_REPORT_DIR,
   browserLoopback = false,
   /* v6.8.8.6 session 6B (E5): LocAI Browser honours a step the host calls `commit` only when its own launcher started it for
@@ -90,11 +94,11 @@ export function createNativeSupervisor({
   const apps = new Map();          // name → state
   const calls = new Map();         // id → pending call
   const receipts = [];             // ring of the last 200 receipts
-  const eventListeners = new Set(), receiptListeners = new Set(), stateListeners = new Set();
+  const eventListeners = new Set(), receiptListeners = new Set(), stateListeners = new Set(), silenceListeners = new Set();
 
   const appState = (name) => {
     if (!APP_NAMES.includes(name)) throw new NativeError('unknown-app', `No native app named ${name}.`);
-    if (!apps.has(name)) apps.set(name, { name, state: 'stopped', pid: null, conn: null, manifest: null, hello: null, restarts: [], backoffMs: backoff.initialMs, lastError: null, lastPongAt: null, lastPingAt: null, readySince: null, token: null, tokenFile: null, waiters: [], intentional: false, launchingPid: null, restartTimer: null, heartbeat: null, launchedAt: null, rttMs: null, exits: [], heartbeatKilled: false, childExit: null });
+    if (!apps.has(name)) apps.set(name, { name, state: 'stopped', pid: null, conn: null, manifest: null, hello: null, restarts: [], backoffMs: backoff.initialMs, lastError: null, lastPongAt: null, lastPingAt: null, readySince: null, token: null, tokenFile: null, waiters: [], intentional: false, launchingPid: null, restartTimer: null, heartbeat: null, launchedAt: null, rttMs: null, exits: [], heartbeatKilled: false, childExit: null, mainLagMs: null, maxMainLagMs: null, stuckKilled: null, silences: [], quietFrom: null, silenceLoopLagMs: 0, loopLagMs: null, maxLoopLagMs: null });
     return apps.get(name);
   };
   const notify = (s) => { for (const fn of [...stateListeners]) { try { fn(publicState(s)); } catch { /* listener */ } } };
@@ -167,8 +171,18 @@ export function createNativeSupervisor({
         if (s.state !== 'ready') { s.readySince = now(); setState(s, 'ready', null); startHeartbeat(s); }
         settle(s); notify(s);
         return;
-      case 'pong':
-        s.lastPongAt = now(); if (s.lastPingAt) s.rttMs = now() - s.lastPingAt; return;
+      case 'pong': {
+        const gap = s.lastPongAt != null ? now() - s.lastPongAt : 0;
+        s.lastPongAt = now(); s.quietFrom = s.lastPongAt; if (s.lastPingAt) s.rttMs = now() - s.lastPingAt;
+        /* 0.1: how long since the app's main thread last ran (answered off the main thread, so a busy one still answers). */
+        const lag = mainLagOf(f);
+        if (lag != null) { s.mainLagMs = lag; s.maxMainLagMs = Math.max(s.maxMainLagMs ?? 0, lag); }
+        /* v6.8.8.9 s7 (V2): a silence longer than `heartbeatTimeoutMs` that ended without a kill is kept, with what says which
+           side stalled: the app's main-thread lag at its pong and the launcher's own loop lateness during it. Numbers only. */
+        if (gap > heartbeatTimeoutMs) noteSilence(s, { at: s.lastPongAt, ms: Math.round(gap), mainLagMs: lag, loopLagMs: s.silenceLoopLagMs || 0 });
+        s.silenceLoopLagMs = 0;
+        return;
+      }
       case 'event':
         for (const fn of [...eventListeners]) { try { fn({ app: s.name, module: String(f.module ?? ''), event: f.event ?? {} }); } catch { /* listener */ } }
         return;
@@ -200,12 +214,35 @@ export function createNativeSupervisor({
     if (err) c.reject(err); else c.resolve(value);
   }
 
+  /** V2: one silence that ended without a kill (the last 10 per app); listeners may add the memory reading to it. */
+  function noteSilence(s, silence) {
+    s.silences.push(silence); if (s.silences.length > 10) s.silences.shift();
+    for (const fn of [...silenceListeners]) { try { fn({ app: s.name, silence }); } catch { /* listener */ } }
+  }
+
   function startHeartbeat(s) {
     clearInterval(s.heartbeat);
-    let n = 0;
+    let n = 0, lastTickAt = now();
+    s.quietFrom = s.lastPongAt ?? now(); s.silenceLoopLagMs = 0;
     s.heartbeat = setInterval(() => {
+      /* v6.8.8.9 s7 (V1): a tick that itself fired late (the launcher's own loop stalled) does not count the time before it as
+         the app's silence: the app could not be pinged, nor its pong read, while the launcher stood still. Its lateness is
+         kept (`loopLagMs`). */
+      const tickAt = now(), late = tickLateMs(tickAt - lastTickAt, heartbeatMs); lastTickAt = tickAt;
+      if (late > 0) { s.loopLagMs = late; s.maxLoopLagMs = Math.max(s.maxLoopLagMs ?? 0, late); s.silenceLoopLagMs = Math.max(s.silenceLoopLagMs, late); s.quietFrom = Math.max(s.quietFrom ?? 0, tickAt); }
       if (!s.conn || s.conn.destroyed) return;
-      if (now() - (s.lastPongAt ?? 0) > heartbeatTimeoutMs) {
+      /* 0.2: "stopped" and "stuck" are two things. Pongs that keep coming with a main thread that has not run for
+         MAIN_STUCK_MS: the app is stuck, and it is ended with cause `stuck` and the lag on its exit record. */
+      if (isStuck(s.mainLagMs, mainStuckMs)) {
+        log(`[tai-native] ${s.name}'s main thread has not run for ${s.mainLagMs} ms; ending it`);
+        s.lastError = `Its main thread did not run for ${Math.round(s.mainLagMs / 1000)} s.`;
+        s.stuckKilled = { mainLagMs: s.mainLagMs };
+        if (s.pid) { try { process.kill(s.pid, 'SIGKILL'); } catch { /* gone */ } }
+        s.conn.destroy(); return;
+      }
+      /* V1: silence under `silenceKillMs` (30 s) is never a kill; a process that exits or a socket that closes is still ended
+         and restarted at once (onClosed). */
+      if (now() - (s.quietFrom ?? s.lastPongAt ?? 0) > silenceKillMs) {
         log(`[tai-native] ${s.name} missed heartbeats for ${now() - s.lastPongAt} ms; restarting it`);
         s.lastError = `No heartbeat for ${now() - s.lastPongAt} ms.`;
         s.heartbeatKilled = true;   // v6.8.7 R3: recorded on the exit
@@ -220,9 +257,10 @@ export function createNativeSupervisor({
 
   function onClosed(s) {
     // v6.8.7 R3: why it exited (numbers only). A fixture child reports its own code/signal; LaunchServices apps cannot.
-    s.exits.push(exitRecord({ at: now(), launchedAt: s.launchedAt, byHeartbeat: s.heartbeatKilled, byLocAI: s.intentional, exitCode: s.childExit?.code, signal: s.childExit?.signal }));
+    s.exits.push(exitRecord({ at: now(), launchedAt: s.launchedAt, byHeartbeat: s.heartbeatKilled, byLocAI: s.intentional, exitCode: s.childExit?.code, signal: s.childExit?.signal,
+      byStuck: !!s.stuckKilled, mainLagMs: s.stuckKilled?.mainLagMs ?? s.mainLagMs, maxMainLagMs: s.maxMainLagMs }));
     if (s.exits.length > 10) s.exits.shift();
-    s.heartbeatKilled = false; s.childExit = null;
+    s.heartbeatKilled = false; s.childExit = null; s.stuckKilled = null; s.mainLagMs = null;
     clearInterval(s.heartbeat); s.heartbeat = null; s.conn = null; s.pid = null;
     for (const c of [...calls.values()]) if (c.app === s.name) finish(c, new NativeError('broker-exited', `LocAI ${s.name} stopped before answering.`, launcherReceipt(c, 'error')));
     if (s.intentional || s.state === 'failed') { if (s.state !== 'failed') setState(s, 'stopped'); s.intentional = false; return; }
@@ -269,7 +307,7 @@ export function createNativeSupervisor({
     s.tokenFile = join(dir, `${s.name}-${++launchSeq}.token`);
     writeFileSync(s.tokenFile, s.token, { mode: 0o600 });
     chmodSync(s.tokenFile, 0o600);
-    s.launchedAt = now(); s.intentional = false;
+    s.launchedAt = now(); s.intentional = false; s.mainLagMs = null; s.maxMainLagMs = null;   // 0.2: the largest lag since this start
     setState(s, 'launching');
     const ready = waitReady(s);
     const attempt = launchSeq;
@@ -385,6 +423,10 @@ export function createNativeSupervisor({
   function publicState(s) {
     return { app: s.name, state: s.state, pid: s.pid, lastError: s.lastError, restarts: s.restarts.length, nextBackoffMs: s.backoffMs,
       heartbeatAgeMs: s.lastPongAt ? now() - s.lastPongAt : null, rttMs: s.rttMs, hello: s.hello, manifest: s.manifest,
+      /* 0.2: its main thread's lag at the last pong and the largest since it started (null: an app that sends none). */
+      mainLagMs: s.mainLagMs, maxMainLagMs: s.maxMainLagMs,
+      /* v6.8.8.9 s7 (V1, V2): the launcher's own loop lateness (last and largest), and the silences that ended without a kill. */
+      loopLagMs: s.loopLagMs, maxLoopLagMs: s.maxLoopLagMs, silences: s.silences.map(x => ({ ...x })),
       // v6.8.7 R3: exits since this launcher started, and the last one with any crash report newer than its launch.
       exitCount: s.exits.length, lastExit: s.exits.length ? { ...s.exits.at(-1), ...(platform === 'darwin' && APPS[s.name] ? crashReportSince(APPS[s.name].exe, s.exits.at(-1).launchedAt, crashReportDir) : { crashReportNewer: false, crashSignal: 0 }) } : null,
       inFlight: [...calls.values()].filter(c => c.app === s.name).length };
@@ -397,6 +439,8 @@ export function createNativeSupervisor({
     onEvent: (fn) => { eventListeners.add(fn); return () => eventListeners.delete(fn); },
     onReceipt: (fn) => { receiptListeners.add(fn); return () => receiptListeners.delete(fn); },
     onState: (fn) => { stateListeners.add(fn); return () => stateListeners.delete(fn); },
+    /** v6.8.8.9 s7 (V2): `{ app, silence }` for each silence over `heartbeatTimeoutMs` that ended without a kill. */
+    onSilence: (fn) => { silenceListeners.add(fn); return () => silenceListeners.delete(fn); },
     socketDir: () => dir,
     /** `<socket dir>/x` (0700): large inputs such as a dropped image, read once and deleted by the app. */
     exchangeDir: async () => { await ensureServer(); return join(dir, 'x'); },

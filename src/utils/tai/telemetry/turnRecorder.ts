@@ -7,6 +7,7 @@
 import { turnLoad } from './pageLoad';
 import type { TaiAssistantTurnV1, TaiSessionEvent, TaiSessionV1, TaiUserTurnV1, TaiSessionMode } from '../sessionProtocol';
 import type { TaiTurnRecord } from './types';
+import { LOCAL_MODEL_PROFILES } from '../localModels';
 import { queueDecisionRecord, queueTurnRecord } from './client';
 import { conversationStartRecord } from '../floor/conversationStart';
 import { appleActivity } from './appleActivity';
@@ -24,6 +25,14 @@ export function isReask(previous: string, next: string): boolean {
   let inter = 0; for (const w of a) if (b.has(w)) inter++;
   return inter / (a.size + b.size - inter) >= 0.6;
 }
+/** v6.8.8.9 s5 (0.4): which local model answered: the route's key (the local seat in the hybrid), else the profile whose id
+ *  is the turn's model (a session on a local model alone). Undefined for every other turn. */
+const localModelOf = (t: TaiAssistantTurnV1): string | undefined => {
+  const r = t.route as { localModel?: unknown; deepBrain?: unknown } | undefined;
+  if (typeof r?.localModel === 'string') return r.localModel;
+  if (r?.deepBrain && r.deepBrain !== 'qwen') return undefined;
+  return LOCAL_MODEL_PROFILES.find(p => p.id === t.model?.requested)?.key;
+};
 const answeredByFor = (mode: TaiSessionMode, t: TaiAssistantTurnV1): TaiTurnRecord['answeredBy'] => {
   if (t.route?.answeredBy) return t.route.answeredBy;
   if (mode === 'apple-intelligence') return 'apple';
@@ -148,6 +157,7 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
       ...(load ? { load } : {}),
       route: r ? (({ apple: _a, answeredBy: _b, assists: _c, ...rest }) => rest)(r) : null,
       answeredBy: answeredByFor(s.mode, t),
+      ...(answeredByFor(s.mode, t) === 'qwen' && localModelOf(t) ? { localModel: localModelOf(t) } : {}),
       assists: r?.assists ?? [],
       apple: r?.apple ? { ...r.apple, estimateBasis: 'Apple reports no token count on Tahoe: estTokens = characters ÷ 4.' } : null,
       qwen: rec ? { ttftMs: rec.firstVisibleTextMs ?? rec.firstGeneratedTokenMs ?? null, tokensPerSecond: rec.outputTokensPerSecond ?? null, promptTokens: rec.promptTokens ?? null, outputTokens: rec.outputTokens ?? null, contextTokens: rec.contextTokens ?? null,
