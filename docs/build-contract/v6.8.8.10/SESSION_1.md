@@ -114,3 +114,11 @@
    - **Context guard:** At 65% context, stop cleanly at the current gate and write "Continue here" in `GATE_S1.md`.
    - **Swift notice:** Gate B modifies `scripts/tai-native/Senses/HandsRules.swift` (Rule 22 parity with `hands-acts.mjs`). Announce this at the top of `RESUME.md` because macOS may re-prompt for Accessibility.
    - **Zero voice-path drift & zero downloads:** Do NOT touch echo cancellation, barge-in thresholds, or turn-ending tunables. Keep `mlx-vlm 0.7.8` and existing local weights untouched.
+
+---
+
+## Second addendum (Ty, 12-20, during session 1)
+
+Ty, in his words: "when re-running tests for pre-push or failed CI runs, only make changes where the failure was from the code and not a stale test. Note failed stale tests, do not re-run them. Only re run tests that are applicable to new or changed code. Every single test in the pre-push or CI suite are not always applicable"
+
+It came after this session's push check; the three fixes from that check (`f5675f64`) were already made.

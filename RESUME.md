@@ -1,25 +1,31 @@
-Ready: run 50552429346 is green on the last code commit (8c0bfd9d); the paperwork after it carries the skip marker. No Swift changed since session 8: macOS should not ask again.
+LocAI Senses rebuilds this time: `HandsRules.swift` and `HandsExecutor.swift` changed. macOS may ask again for Accessibility for LocAI Senses: allow it.
 
-# v6.8.8.9 is built: your acceptance, about 55 minutes
+Runs on the one code push (`f5675f64`): 50661750964 (LocAI sandbox CI) and 50661750931 (screen-geometry diagnostic): both running, not yet read.
 
-This accepts the finished build; it is not a measure, and no step is asked twice. Each step says its minutes, private-cloud calls and dollars. In all: 0 private-cloud calls; a few cents to the realtime voice's provider in step 8.
+# v6.8.8.10 session 1 is built: your stop, at most 20 minutes
 
-**Close the CI VM.** (1 minute; 0 private-cloud calls; $0)
+0 private-cloud calls; $0 apart from a few cents of the realtime voice's provider in step 6. Each step says its minutes, calls and dollars.
 
-1. GitHub Desktop: **Fetch origin**, then **Pull**. In Terminal, in the LocAI folder: `npm install`. Quit LocAI and start it again; wait for "Getting ready" to end. Allow the LocAI apps if macOS asks. (5 minutes; 0 calls; $0)
-2. TIA › Abilities, the **Controls** tab, with the window as wide as it goes: the four readouts sit in one row and the cards fill the width. Turn **Acts on her own** off, then on. Turn **Zero-egress** on, then off. (3 minutes; 0 calls; $0)
-3. On the Controls tab's **Deep brain** card press **Qwen 3.5 4B**. Open Music, and a note in Notes. Start a spoken conversation (the microphone in the composer) and say: "Play something." Then "Pause." Then "Resume." Then "Type milk and eggs in Notes." (8 minutes; 0 calls; $0)
-4. A Word file with a date in its header: press **+** beside the message box, choose the file, and ask for the date changed; on her card press **Preview** (it opens the slide-out). Then a PDF: ask for one line changed and say yes (a new PDF is made beside it). (6 minutes; 0 calls; $0)
-5. On the **Deep brain** card press **Gemma 4 E4B**. If the card says Gemma "loaded without a kept start", note the words after it; no such line means her kept start is on. Say the same four things as in step 3, and ask for the header date once. (6 minutes; 0 calls; $0)
-6. On the **Deep brain** card press **Qwen 3.5 4B** again. Then TIA › Check-up, the **Run a check** card: pick **Conversation replay**, then **Gemma**, and press **Start** with Qwen still in the seat (this proves Gemma loads on demand). About 7 minutes. Then the same with **Qwen**, about 7 minutes. On the **Skills** tab press **Export** under each brain's replay, and send both files to the planner. (16 minutes; 0 private-cloud calls; $0)
-7. In Terminal: `npm run probe -- --stage turn-1 --only hear-me --model gemma4-e4b --sha $(git rev-parse HEAD)`. Read the twelve made-up sentences aloud as it shows them; nothing is kept. Answer **y** when it asks to post. (5 minutes; 0 calls; $0)
-8. Start a realtime voice (**Grok Realtime**) for three turns and read the top bar's chip: an estimate marked "est.", a few cents. Then TIA › Check-up, the **Health** tab, Sleep: press **Run sleep now**; its row appears in the list and says who started it. (6 minutes; 0 private-cloud calls; a few cents)
+1. GitHub Desktop: **Fetch origin**, then **Pull**. In Terminal, in the LocAI folder: `npm install`. Quit LocAI and start it again; wait for "Getting ready" to end. (3 minutes; 0 calls; $0)
+2. TIA › Abilities › Controls: on the **Deep brain** card press **Qwen 3.5 4B**. Start a spoken conversation (the microphone in the composer) and say: "Who am I and what do you remember about me?" Then "Play Dance Gavin Dance." Then "Pause." Then "Resume." Then "Type milk and eggs in Notes." (5 minutes; 0 calls; $0)
+3. Press **Gemma 4 E4B**. Say "Type milk and eggs in Notes." and "Pause." Then press **+** beside the message box, choose a Word file with a date in its header, and ask for the date changed. **Preview** opens; close it and the stage's lattice goes back around the composer. (5 minutes; 0 calls; $0)
+4. TIA › Check-up › **Skills**: press **Export CSV** under each brain's replay; the brain is named above each one. (2 minutes; 0 calls; $0)
+5. TIA › Abilities › This Mac › **Pressing in your apps**: read the trust line; see the **Sending** and **Deleting** rows (Ask first / On her own); turn **Her hands in your apps** off, then on, and see the rows remembered. (2 minutes; 0 calls; $0)
+6. Start a **Grok Realtime** voice for 2 turns: the saved sentences are full sentences, not 3-word cuts. (3 minutes; 0 private-cloud calls; a few cents)
 
-**Open the VM again.** Tell the session "done", with anything that did not work and the words of any line in step 5.
+Also look for a quiet **Thought** pill under a reply when the model thinks; it is never spoken.
+
+Optional, the tested form of the last-did line (Apple's on-device model only; 0 private-cloud calls; $0; a few minutes):
+
+```
+npm run probe -- --stage replay-1 --only replay-commands-line --sha $(git rev-parse HEAD)
+```
+
+Tell the session "done", with anything that did not work.
 
 ## Status and links
 
-- Branch `claude/gifted-bardeen-lzshfb`. Candidate: its tip (`git rev-parse HEAD` after you Pull). Pull request to `main`: open for your review, not merged. You dispatch the milestone grid on the candidate, with the VM open, after the planner has run the whole manifest; you merge.
-- Close report [CLOSEOUT](docs/build-contract/v6.8.8.9/CLOSEOUT.md); gate report [GATE_S10](docs/build-contract/v6.8.8.9/GATE_S10.md); kickoff [SESSION_10](docs/build-contract/v6.8.8.9/SESSION_10.md); plan [PLAN](docs/build-contract/v6.8.8.9/PLAN.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
+- Branch `claude/optimistic-dirac-hcs5bn`, from `main` at `1a9398ed`. Not released; no pull request yet.
+- Plan [PLAN](docs/build-contract/v6.8.8.10/PLAN.md); kickoff [SESSION_1](docs/build-contract/v6.8.8.10/SESSION_1.md); report [GATE_S1](docs/build-contract/v6.8.8.10/GATE_S1.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
 - Older build folders are on `archive/build-contracts-to-v6.8.8.9` and the earlier archive branches.
-- Questions for Ty: in CLOSEOUT.
+- Questions for Ty: in GATE_S1.

@@ -1,3 +1,22 @@
+# v6.8.8.10: session 1 (Gate 0 the .9 closeout fixes, Gate A her voice and thinking, Gate B pressing trust; NOT RELEASED; on claude/optimistic-dirac-hcs5bn, runs 50661750964 and 50661750931 running on `f5675f64`)
+
+Plan: [PLAN](docs/build-contract/v6.8.8.10/PLAN.md). Kickoff: [SESSION_1](docs/build-contract/v6.8.8.10/SESSION_1.md). Report: [GATE_S1](docs/build-contract/v6.8.8.10/GATE_S1.md).
+
+## v6.8.8.10 session 1
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. Swift changed: `HandsRules.swift` and `HandsExecutor.swift` (LocAI Senses rebuilds; macOS may ask again for Accessibility). Status: [RESUME](RESUME.md) holds Ty's stop; the one CI push is `f5675f64`, its runs (50661750964, 50661750931) are running and not read. Starts from `1a9398ed` (the #128 merge).
+
+| Gate | State |
+|---|---|
+| The plan and kickoff | `0e748abc` (skip marker) |
+| Gate 0 (0.1 command read, 0.2 memory about him, 0.3 Qwen warm read, 0.4 documents and image tokens, 0.5 Export per brain, Preview lattice, live card, Grok full sentences); Gate A and B code rode along untested | `50df0b61` (skip marker) |
+| Gate A (A1 acknowledgments, A2 media last-did line, A3 thinking shown as a Thought pill, A4 starred replies as tone examples) and Gate B (Sending and Deleting pills, trust line, Swift parity), their tests, Gate 0's last fix | `85d82fab` |
+| The push check's three findings (pressTrust with no list, style-examples registry entry, v6888-s4-gate-r told line), fixed | `f5675f64` (the session's one CI push; runs 50661750964 and 50661750931 running) |
+| Push check at `85d82fab` | 497 files: 474 TS and 610 script tests pass; 14 Swift files not run on Linux; 3 regressions fixed in `f5675f64` |
+| Stop for Ty (at most 20 minutes) | [RESUME](RESUME.md) |
+
+Not done and not claimed: owner-Mac acceptance of anything above; Swift compile and native simulations (the CI Mac runs them; not read); the media last-did line's effect (measure on the Mac with `replay-commands-line`); the boot check's two "no ability cards to measure" lines (pre-existing at `1a9398ed`); a mock-up for the Sending and Deleting rows; the merge (Ty merges).
+
 # v6.8.8.9: session 10 (Gate Z and the close: the seat hold, close-9 mended and read, her thinking hidden, the live turn as the measure, the version, the archive; NOT RELEASED; on claude/gifted-bardeen-lzshfb, run 50552429346 green on `8c0bfd9d`, pull request [#128](https://github.com/tylerboor-gif/LocAI-Studio/pull/128) to `main` for Ty's review)
 
 Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_10](docs/build-contract/v6.8.8.9/SESSION_10.md). Report: [GATE_S10](docs/build-contract/v6.8.8.9/GATE_S10.md). Close report: [CLOSEOUT](docs/build-contract/v6.8.8.9/CLOSEOUT.md). `package.json`, `package-lock.json`, `APP_VERSION`, `DEVELOPMENT_RELEASE` and the release entry read 6.8.8.9.
