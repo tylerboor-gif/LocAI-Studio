@@ -18,7 +18,7 @@ import { TaiReadersPanel, CalendarPills } from './TaiReadersPanel';   // v6.8.6.
 import { DeepFallbackCard } from './TaiDeepFallback';
 import { PaidSightTag, TaiPaidSightCard } from './TaiPaidSight';   // v6.8.8.7 s4 (P5): one card, and a tag on each source's card
 import { PAID_SIGHT_OF_CAPABILITY, setZeroEgress } from '../utils/tai/brains/paidSight';   // v6.8.8.7 s2 (Gate D2): the depth chart's standing choice
-import { Button, ButtonRow, Card, CardGrid, Popover, Segmented, TextArea, Toggle } from './ui';
+import { Button, ButtonRow, Card, CardGrid, Popover, onShell, Segmented, TextArea, Toggle } from './ui';
 import { AbilityStatus, MacAccessNote, capabilityFacts, inTopList, standingReadOf } from './TaiCapabilityRow';
 import type { TaiCapability } from '../utils/tai/contracts';
 import { currentCapabilitySnapshot, refreshCapabilityInputs } from '../utils/tai/capabilities/dispatch';
@@ -155,7 +155,10 @@ export function TaiCapabilitiesView({ minutes, group, below }: { minutes?: React
       {/* v6.8.8.7 s4 (H4): which calendars she reads, as pills; all on until he turns one off. */}
       {on && c.id === 'sense.calendar.read' && <CalendarPills onChanged={() => void refresh()} />}
       {c.access && <MacAccessNote c={c} onAsked={() => void refresh()} />}
-      {findFiles && folders !== null && foldersFor === ledger && <Popover title={saveFolder ? 'The folder TIA may save into' : docs ? 'Folders of your documents' : 'Folders TIA may search'} label={saveFolder ? 'The folder TIA may save into' : docs ? 'Folders of your documents' : 'Folders TIA may search'} onClose={() => setFolders(null)} className="tai-folders-sheet" data-tai-folders-sheet>
+      {/* v6.8.8.10 s3 (0.4). Cause (Ty's 12-20 Abilities › This Mac, image_aaba1f: "Folders TIA may search" opened inside the
+          narrow card, its text box squeezed mid-word over the card's text): the sheet was rendered in the card's own glass
+          surface, which traps a fixed layer and sizes it to the card. It is placed on the app shell, as DetailPill's is. */}
+      {findFiles && folders !== null && foldersFor === ledger && onShell(<Popover title={saveFolder ? 'The folder TIA may save into' : docs ? 'Folders of your documents' : 'Folders TIA may search'} label={saveFolder ? 'The folder TIA may save into' : docs ? 'Folders of your documents' : 'Folders TIA may search'} onClose={() => setFolders(null)} className="tai-folders-sheet" data-tai-folders-sheet>
         <p className="ui-setting-help">{saveFolder ? 'Choose the one folder TIA may save into when you ask her to save something. She writes Markdown (.md) files there only, never over a file that is already there.' : docs ? 'Choose the folders of the documents TIA may read and change, one per line. She makes a new copy beside the original ("Name v2"), never over a file. A file you attach with + gets its copies in your save folder when it is one of these, otherwise in the first.' : 'Choose the folders TIA may search, one per line. She searches file names and details there only; what is inside a file is never read.'}</p>
         <TextArea width="full" rows={saveFolder ? 1 : 3} aria-label={saveFolder ? 'The folder TIA may save into' : docs ? 'Folders of your documents' : 'Folders TIA may search'} value={folders} onChange={e => setFolders(e.target.value)} placeholder={saveFolder ? '/Users/you/Documents/TIA' : '/Users/you/Documents/Projects'} data-tai-folders />
         <ButtonRow>
@@ -165,7 +168,7 @@ export function TaiCapabilitiesView({ minutes, group, below }: { minutes?: React
             {folderLines.length ? `Turn on with ${plural(folderLines.length, 'folder')}` : 'Choose a folder first'}</Button>
           <Button variant="quiet" onClick={() => setFolders(null)} data-tai-folders-cancel>Cancel</Button>
         </ButtonRow>
-      </Popover>}
+      </Popover>)}
       {minutes && c.id === MINUTES_ROW && minutesPill(() => setMinutesOpen(true))}
     </Card>;
   };

@@ -53,7 +53,8 @@ const extraOf = (document: boolean) => { const extra = [...(document ? [DOCUMENT
 /** The tools the local seat offers a turn, in her live wording, and their rule (host.ts localSeatTools, localSeatRule). Pure. */
 export function liveSeatTools(document: boolean, wording?: ToolWording): { tools: readonly unknown[]; rule: string } {
   const w = wording ?? toolWordingNow('local');
-  return { tools: wordedTools(turnToolsFor(deepToolList('local'), { shortcuts: [], screen: true, ...extraOf(document) }), w) as readonly unknown[], rule: toolRuleFor(w) };
+  const tools = wordedTools(turnToolsFor(deepToolList('local'), { shortcuts: [], screen: true, ...extraOf(document) }), w) as readonly unknown[];
+  return { tools, rule: toolRuleFor(w, tools) };
 }
 /** The local seat's request for one made-up ask, built by the live turn's own builder; nothing is sent. */
 export async function liveLocalRequest(a: LiveAsk): Promise<LiveRequest> {

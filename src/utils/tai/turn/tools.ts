@@ -184,13 +184,17 @@ export const DOCUMENT_TOOL = Object.freeze({ type: 'function' as const, function
 /* v6.8.8.10 s2 (Gate A): what "this" is on his Mac, read only (senses/desktopBridge.ts). Offered only while at least one of
    the three Desktop Bridge switches is on, and only with the kinds that are on (no prompt tokens while all are off). */
 export const DESKTOP_CONTEXT_TOOL_NAME = 'desktop_context';
+/* v6.8.8.10 s3 (0.1). Cause (Ty's 12-20 tai-mxwh9j88: four turns asking what file he had selected, what he copied, what page
+   he had open, with desktop_context offered on each, and no call made): the description named only "this", never the plain
+   questions he asks. Each kind now names the questions it answers, and the tools' rule says so while the tool is offered. */
+const DESKTOP_ASKS: Readonly<Record<string, string>> = Object.freeze({ finder: 'which file or folder he has selected in Finder', browser_tab: 'which page or tab he has open in Chrome or Safari', clipboard: 'what he copied, or what is on his clipboard' });
 const DESKTOP_KIND_WORDS: Readonly<Record<string, string>> = Object.freeze({ finder: 'finder: the files he has selected in Finder (names and places)', browser_tab: 'browser_tab: the address and title of the tab in front in his browser', clipboard: 'clipboard: the text he just copied' });
 /** The tool with the kinds that are on, or null when none is. Pure. */
 export function desktopContextTool(kinds: readonly string[]): TurnTool | null {
   const on = ['finder', 'browser_tab', 'clipboard'].filter(k => kinds.includes(k));
   if (!on.length) return null;
   return Object.freeze({ type: 'function' as const, function: Object.freeze({ name: DESKTOP_CONTEXT_TOOL_NAME,
-    description: `See what ${him} means by "this" on his Mac, when he points at it ("this page", "these files", "what I just copied"). LocAI reads it now, once, and gives it to you as data. ${on.map(k => DESKTOP_KIND_WORDS[k]).join('; ')}.`,
+    description: `Read what is open or copied on ${him}'s Mac right now: ${on.map(k => DESKTOP_ASKS[k]).join('; ')}. Call this whenever he asks about one of these or points at it ("this page", "these files", "what I just copied"); you cannot know it any other way. LocAI reads it now, once, and gives it to you as data. ${on.map(k => DESKTOP_KIND_WORDS[k]).join('; ')}.`,
     parameters: Object.freeze({ type: 'object' as const, required: Object.freeze(['kind']), properties: Object.freeze({ kind: { type: 'string', enum: on, description: 'Which to read.' } }) }) }) }) as unknown as TurnTool;
 }
 /** v6.8.8.10 s1 (0.4): other names a model gives a change's fields, read as the schema's own (the worker's clean_changes
@@ -296,7 +300,12 @@ export function wordedTools<T extends TurnTool>(tools: readonly T[], wording: To
   return tools.map(t => { const d = W1_DESCRIPTIONS[t.function.name]; return d ? { ...t, function: { ...t.function, description: d } } as T : t; });
 }
 /** The tools' rule in a wording (W0: TURN_TOOLS_RULE exactly). Pure. */
-export const toolRuleFor = (wording: ToolWording): string => (wording === 'W0' ? TURN_TOOLS_RULE : wording === 'W1' ? `${TURN_TOOLS_RULE} ${W1_RULE_LINE}` : `${TURN_TOOLS_RULE} ${W1_RULE_LINE} ${TOOLS_PERSONA_LINE}`);
+export const toolRuleFor = (wording: ToolWording, tools?: readonly unknown[]): string => { const base = wording === 'W0' ? TURN_TOOLS_RULE : wording === 'W1' ? `${TURN_TOOLS_RULE} ${W1_RULE_LINE}` : `${TURN_TOOLS_RULE} ${W1_RULE_LINE} ${TOOLS_PERSONA_LINE}`;
+  return offersDesktop(tools) ? `${base} ${DESKTOP_RULE_LINE}` : base; };
+/** v6.8.8.10 s3 (0.1): the rule's one line while desktop_context is offered (never otherwise, so no tokens while it is off). */
+export const DESKTOP_RULE_LINE = `When ${him} asks which file he has selected, which page he has open, or what he copied, call desktop_context and answer from what LocAI gives you; never guess it and never answer from memory.`;
+/** Whether a list of tools holds desktop_context. Pure. */
+export const offersDesktop = (tools?: readonly unknown[]): boolean => !!tools?.some(t => (t as { function?: { name?: string } } | null)?.function?.name === DESKTOP_CONTEXT_TOOL_NAME);
 /** The one paragraph beside the tools. */
 export const TURN_TOOLS_INSTRUCTION = `You are ${PERSONA_RECORD.spokenName}, ${him}'s assistant in LocAI. Answer ${him} directly unless a tool is needed. Answer what you already know yourself; look up only what may have changed or what you cannot know. Never look something up that he only wants to talk about. Never start an errand for a question.`;
 

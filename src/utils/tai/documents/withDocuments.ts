@@ -38,6 +38,7 @@ export function withDocuments<T extends TaiResponder>(responder: T, deps: { inPl
     if (context.document || context.afterTool) return responder.respond(text, context);
     const inPlay = await (deps.inPlay ?? documentInPlayFor)({ text, ...(context.sessionId ? { sessionId: context.sessionId } : {}) }).catch(() => null);
     if (!inPlay) return responder.respond(text, context);
+    context.onRoute?.({ documentInPlay: true } as Partial<TaiTurnRoute> as TaiTurnRoute);   // v6.8.8.10 s3 (0.2): read by actionTruth.ts
     // D3: the worker starts as the document comes into play, beside the first read (an attached file's started at "+").
     const warm = (deps.warm ?? warmDocumentWorker)(context.signal).then(w => { context.onRoute?.({ documentWorker: w } as Partial<TaiTurnRoute> as TaiTurnRoute); return w; }).catch(() => null);
     const r = await (deps.read ?? ((d, c) => readDocumentPage(d, c, 1, context.signal, TURN_DOCUMENT_CHARS)))(inPlay, context.sessionId).catch(() => ({ code: 'unreachable', error: '' }));

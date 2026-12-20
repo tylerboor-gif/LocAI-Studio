@@ -175,7 +175,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   const localSeatTools = () => (loadDeepBrain() === 'qwen' && deepToolsOn('local') ? wordedTools(toolsFor(documentHeld() ? ({ document: true } as unknown as TaiResponderContext) : undefined, 'local'), toolWordingNow('local')) as readonly unknown[] : null);   // B1: in her wording
   /* v6.8.8.9 s3 (A2): their rule, the end of her stable start; (A1) her worker stays loaded between conversations while she
      holds the seat with her tools. */
-  const localSeatRule = () => (localSeatTools() ? toolRuleFor(toolWordingNow('local')) : null);
+  const localSeatRule = () => { const t = localSeatTools(); return t ? toolRuleFor(toolWordingNow('local'), t) : null; };   // s3 (0.1): with desktop_context's line while it is offered
   /* v6.8.8.9 s5 (0.1e): the local seat's responder, as a conversation builds it (its tools, their rule, its kept worker). */
   const localSeatResponder = () => { const seat = { seatTools: localSeatTools, seatRule: localSeatRule, keepWorker: () => loadDeepBrain() === 'qwen', subscribeSeatTools: subscribeAttachedDocument };
     return opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts, transport: 'qwen-local', pictureToCloud, ...seat }) : createQwenResponder({ getSampling: sampling, capabilityFacts, transport: 'qwen-local', pictureToCloud, ...seat }); };
@@ -183,7 +183,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
      his realtime turns and his stars find each student's responder; a conversation's hybrid brain registers its own after. */
   const teacherToolsFor = (c: TaiResponderContext | undefined, brain: 'pcc' | 'paid' | 'local') => (!deepToolsOn(brain) ? null : brain === 'local' ? wordedTools(toolsFor(c, 'local'), toolWordingNow('local')) as readonly unknown[]
     : turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion, screen: brain !== 'paid' || paidMaySee('desk') }));
-  const teacherLocalRule = () => toolRuleFor(toolWordingNow('local')), teacherLocalSeated = () => loadDeepBrain() === 'qwen' && !paidChoice();
+  const teacherLocalRule = () => toolRuleFor(toolWordingNow('local'), toolsFor(undefined, 'local')), teacherLocalSeated = () => loadDeepBrain() === 'qwen' && !paidChoice();
   if (!teacherSeat()) { const r = (transport: 'pcc' | 'paid' | 'qwen-local') => createQwenResponder({ getSampling: sampling, capabilityFacts, transport, pictureToCloud, ...(transport === 'qwen-local' ? { seatTools: localSeatTools, seatRule: localSeatRule } : { brain: PCC_DEEP_MANIFEST }) });
     setTeacherSeat({ pcc: r('pcc'), paid: r('paid'), local: r('qwen-local'), localRule: teacherLocalRule, localSeated: teacherLocalSeated, toolsFor: teacherToolsFor }); }
   startRealtimeExamples();   // v6.8.8.9 s8 (T4): his realtime conversations' turns become examples for the free student

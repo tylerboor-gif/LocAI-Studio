@@ -203,12 +203,32 @@ export async function aboutHimRecall(signal?: AbortSignal, turnId?: string, list
    a first-person word of his (the closed set below, grammar and not a reading of what he means) or his name. Then her
    memories of him are supplied, as the decision's about_ty supplies them. A greeting ("Hey, what's up?") speaks of no one,
    and "Thanks." is a simple turn that recalls nothing. */
-const HIS_OWN_WORDS = Object.freeze(['i', 'me', 'my', 'mine', 'myself']);
-/** 0.2: whether a turn the tagger found no content words in speaks of him (a first-person word, or his name). Pure. */
+/* v6.8.8.10 s3 (0.1). Cause (Ty's 12-20 tai-mxwh9j88, "Can you summarize what I just copied?"): any first-person word
+   counted, so a request in which he is only the one acting ("I just copied", "do I have", "help me") was given her memories
+   of him, unrelated studio memories on a clipboard request. A turn speaks of him only when he is what the question is
+   about: his name; "my name"; "me" or "myself" after "about", "of" or "on", or after a verb of knowing or describing ("know me",
+   "remember me", "describe me"); "who am I" or "who I am"; "am I" that ends its clause ("Who am I?", "What am I like?").
+   Grammar, a closed set; never a reading of what he means. "What am I holding?" and "What file do I have selected?" speak
+   of what he holds and has, not of him. */
+const ABOUT_WORDS = Object.freeze(['about', 'of', 'on']);
+const KNOWING_VERBS = Object.freeze(['know', 'remember', 'recall', 'describe', 'recognize', 'recognise']);
+const CLAUSE_ENDS_AFTER_AM_I = Object.freeze(['', 'and', 'like', 'really', 'to', 'for']);
+/** 0.1/0.2: whether a turn the tagger found no content words in speaks of him (see above). Pure. */
 export function speaksOfHim(text: string, names: readonly string[] = [PERSONA_RECORD.boss.name]): boolean {
-  const words = String(text ?? '').toLowerCase().replace(/[’']/g, "'").split(/[^a-z']+/).map(w => w.replace(/'(m|s|ve|d|ll)$/, '')).filter(Boolean);
-  const his = new Set([...HIS_OWN_WORDS, ...names.map(n => n.toLowerCase())]);
-  return words.some(w => his.has(w));
+  const clauses = String(text ?? '').toLowerCase().replace(/[’']/g, "'").split(/[.?!;,]+/);
+  const his = new Set(names.map(n => n.toLowerCase()).filter(Boolean));
+  return clauses.some(clause => {
+    const w = clause.split(/[^a-z']+/).map(x => x.replace(/'(m|s|ve|d|ll)$/, '')).filter(Boolean);
+    return w.some((x, i) => {
+      if (his.has(x)) return true;
+      const before = w[i - 1] ?? '', after = w[i + 1] ?? '';
+      if ((x === 'me' || x === 'myself') && (ABOUT_WORDS.includes(before) || KNOWING_VERBS.includes(before))) return true;
+      if (x === 'i' && before === 'am' && (w[i - 2] === 'who' || CLAUSE_ENDS_AFTER_AM_I.includes(after))) return true;
+      if (x === 'i' && before === 'who' && after === 'am') return true;
+      if (x === 'my' && after === 'name') return true;
+      return false;
+    });
+  });
 }
 /** Checkpoint A (C4): the longest a turn waits for memory (ms). The search normally starts on the half-finished sentence
  *  and takes about 60 ms; with the Desk Lab running it took 3.6–7.6 s and held TIA's answer. Past this the turn goes on

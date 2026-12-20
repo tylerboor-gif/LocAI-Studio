@@ -500,6 +500,13 @@ export function Popover({ title, meta, onClose, children, className, label, ...r
     </div>
   );
 }
+/** A layer placed on the app shell, out of any glass surface or card (a backdrop filter would trap a fixed layer, and a
+ *  card's grid would size it): every Popover opened from inside a card goes through this. v6.8.8.10 s3 (0.4): shared by
+ *  DetailPill and the folder sheets of Abilities. */
+export function onShell(layer: ReactNode): ReactNode {
+  const host = typeof document !== 'undefined' ? document.querySelector('.app-shell') ?? document.body : null;
+  return host ? createPortal(layer, host) : layer;
+}
 /** v6.8.8.3 G2b — detail on demand without a caret (docs/DESIGN_RULES.md: no caret folds on TIA's pages). A labelled pill
  *  that opens its content in a Popover; the content mounts only while open, so nothing is read until Ty asks. It takes a
  *  Disclosure's props (`defaultOpen` and `lazy` have no meaning here: a fold that should start open is shown instead).
@@ -509,12 +516,11 @@ export function DetailPill({ title, hint, children, className, defaultOpen: _ope
   const label = typeof title === 'string' ? title : 'Details';
   const close = () => { setOpen(false); pill.current?.focus(); };
   const layer = open ? <Popover title={title} meta={hint} label={label} onClose={close} className="ui-detail-popover">{children}</Popover> : null;
-  const host = typeof document !== 'undefined' ? document.querySelector('.app-shell') ?? document.body : null;
   return (
     <div className={cx('ui-detail', className)} {...rest}>
       <button ref={pill} type="button" className="ui-detail-pill" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>{title}</button>
       {hint && <span className="ui-detail-hint">{hint}</span>}
-      {layer && (host ? createPortal(layer, host) : layer)}
+      {layer && onShell(layer)}
     </div>
   );
 }

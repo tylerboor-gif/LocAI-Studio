@@ -365,7 +365,8 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
   /* v6.8.8.9 s2 (B1): in the seat's own wording (router/intents.ts toolWordingNow; W0, today's, for the private cloud and the
      paid brain, so their requests are what they were). */
   const toolsOffer = (context: TaiResponderContext, brain: DeepSeatBrain, calls: DeepToolCall[]) => { const w = toolWordingNow(brain);
-    return { turnTools: { tools: wordedTools((d.toolList ?? defaultTools)(context, brain), w), rule: toolRuleFor(w), onCall: (c: DeepToolCall) => { calls.push(c); } } }; };
+    const tools = wordedTools((d.toolList ?? defaultTools)(context, brain), w);   // s3 (0.1): the rule names desktop_context while it is offered
+    return { turnTools: { tools, rule: toolRuleFor(w, tools), onCall: (c: DeepToolCall) => { calls.push(c); } } }; };
   /** v6.8.8.9 s8 (Gate T, T1): the local student for this turn: his Deep brain is a model on this Mac (its own responder, its
    *  tools in her wording when they are on); null otherwise. */
   const localStudent = (context: TaiResponderContext) => { if (setting() !== 'qwen') return null; const on = deepToolsOn('local'), o = toolsOffer(context, 'local', []);

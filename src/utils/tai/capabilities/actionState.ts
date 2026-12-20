@@ -48,6 +48,22 @@ const CLAIM = /\b(?:i(?:'|’)?ve|i have|i just|i went ahead and|done[,!.]?\s+i|
    her hands and the Mac commands do. They are added (typed, entered, pressed, clicked, opened, played, paused, started); her
    words are read against LocAI's record (house rule 4), never his. */
 export function claimsAction(reply: string): string | null { const m = CLAIM.exec(reply); return m ? m[1].toLowerCase() : null; }
+/* v6.8.8.10 s3 (0.2). Cause (Ty's 12-20 tai-mxwfkv1c, Gemma, a Word file attached: "Shall I proceed?", "Yes, please.", then
+   "I've updated the header in 'Test Document for TIA1.docx' to read December 19th, 2026." with no call, spoken and then
+   noticed into his memory): CLAIM above holds no verb of a change to a file (updated, changed, edited), so the claim was
+   never checked. On a turn with a document in play, a sentence of hers that says she changed, edited, saved or exported
+   it is a document claim, checked by the caller against the turn's own record of the document tool (actionTruth.ts). Her
+   words, never his. `noun` says the sentence names a part of a file (so nothing else on the turn can lend it truth). */
+const DOC_CLAIM = /\b(?:i(?:'|’)?ve|i have|i just|i went ahead and|done[,!.]?\s+i|all set[,!.]?\s+i|okay[,!.]?\s+i(?:'|’)?ve)\s+(?:also\s+|now\s+)?(?:gone ahead and\s+)?(updated|changed|edited|modified|revised|rewritten|rewrote|replaced|renamed|exported|corrected|fixed|reformatted|made (?:the|that|those|these|your) (?:change|changes|edit|edits)|applied (?:the|that|those|these|your) (?:change|changes|edit|edits)|saved|inserted|added|removed|deleted)\b/i;
+const DOC_SPECIFIC = /^(?:updated|changed|edited|modified|revised|rewritten|rewrote|replaced|renamed|exported|corrected|fixed|reformatted|made|applied)/;
+const DOC_NOUN = /\b(?:file|document|doc|docx|copy|header|footer|title|heading|paragraph|bullet|slide|sheet|cell|table|section|page|line|sentence|word|date|text|pdf|deck|spreadsheet)s?\b/i;
+/** 0.2: a document claim in her sentence (the verb, and whether it names a part of a file), or null. Pure. */
+export function claimsDocumentEdit(reply: string): { verb: string; noun: boolean } | null {
+  const m = DOC_CLAIM.exec(reply);
+  if (!m) return null;
+  const verb = m[1].toLowerCase(), noun = DOC_NOUN.test(reply.slice(m.index));
+  return DOC_SPECIFIC.test(verb) || noun ? { verb, noun } : null;
+}
 /* v6.8.8.9 s2 (C1, house rule 4). Cause (Ty's replay of 12-14 under Qwen, l1: "I've got that down: your brother's name is
    Oswin." with no remember call and nothing kept, judged right by nothing on the turn): CLAIM above knows the claims of a
    dispatched action ("I've added …", "I've saved …"), and a keep is said in other forms: "got that down", "noted",

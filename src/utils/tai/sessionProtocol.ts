@@ -26,7 +26,7 @@
 
 /** v6.8.7.1 Gate 4 (D5): the context packer's record of one model request (context/budget.ts packs it). Defined here so
  * this module stays a closed pure chain (v6.8.7.1.1); budget.ts imports these types from here. */
-import { localLabelOf, seatedLocalModel } from './localModels';   // v6.8.8.9 s5 (0.3)
+import { localLabelOf, localNameOfKey, seatedLocalModel } from './localModels';   // v6.8.8.9 s5 (0.3); v6.8.8.10 s3 (0.3)
 import { deepLabelOf, hybridLabel, reasonInBrainTerms, whoReadLabel, type DeepBrainValue } from './brains/deepBrainNames';
 /** v6.8.8.2 Gate F (F4): a route's own reason texts read in the brain that sat in the deep seat (LocAI's text, never hers).
  *  v6.8.8.4 A5 (Ty, 11-30: "Needs fresh information: Qwen answers through its approved tools" on a private-cloud session).
@@ -65,6 +65,19 @@ export function sessionModeName(s: Pick<TaiSessionV1, 'mode' | 'turns'>): string
   for (const t of s.turns) if (t.role === 'assistant') { const r = t.route as { deepBrain?: unknown; paidModel?: unknown } | undefined, b = r?.deepBrain; if (b === 'pcc' || b === 'qwen' || b === 'apple' || b === 'cloud-pro' || b === 'paid') { seat = b; paid = b === 'paid' && typeof r?.paidModel === 'string' ? r.paidModel : null; } }
   if (seat === 'paid') return hybridLabel('pcc', paid ?? hybridPaid()?.name ?? 'paid model');
   return hybridLabel(seat == null ? hybridSeat() : seat === 'qwen' ? 'qwen' : 'pcc', seat == null ? hybridPaid()?.name : null);
+}
+/* v6.8.8.10 s3 (0.3). Cause (Ty's 12-20 stage, image_a959bb: after he moved his Deep brain from Qwen to Gemma, the earlier
+   Qwen replies read "Gemma + Apple Intelligence · … · Rules → Qwen"): each reply's line named the session (the latest seat,
+   and for a local seat the model chosen now, hybridLabel's seatedName), not the brain that reply recorded. A reply names the
+   brain its own route records (deepBrain, localModel, paidModel; a local record with no key is Qwen's); a reply that
+   recorded none names the session's, as before. Pure but for that fallback. */
+export function turnModeName(t: Pick<TaiAssistantTurnV1, 'route'>, s: Pick<TaiSessionV1, 'mode' | 'turns'>): { name: string; onThisMac: boolean } {
+  const r = t.route as { deepBrain?: unknown; localModel?: unknown; paidModel?: unknown } | undefined, b = r?.deepBrain;
+  if (b === 'qwen') return { name: `${localNameOfKey(typeof r?.localModel === 'string' ? r.localModel : null)} + Apple Intelligence`, onThisMac: true };
+  if (b === 'paid') return { name: hybridLabel('pcc', typeof r?.paidModel === 'string' ? r.paidModel : hybridPaid()?.name ?? 'paid model'), onThisMac: false };
+  if (b === 'pcc' || b === 'apple' || b === 'cloud-pro') return { name: hybridLabel('pcc', null), onThisMac: false };
+  const name = sessionModeName(s) ?? hybridModeName();
+  return { name, onThisMac: hybridSeat() === 'qwen' && !hybridPaid() && !name.startsWith('Apple Intelligence') };
 }
 export type BudgetRoute = 'apple' | 'qwen';
 export interface ContextWindow { route: BudgetRoute; tokens: number; basis: 'runtime-reported' | 'configured' | 'fallback' }
@@ -442,6 +455,9 @@ export interface TaiTurnRoute {
     /** v6.8.8.10 s1 (0.4): a failure's reason, the worker's own sentence (at most 160 characters, never the document's text) */ why?: string };
   /** v6.8.8.9 s4 (D3): the document worker's start as the document came into play (this turn's wait, the worker's own). */
   documentWorker?: { ok: boolean; already: boolean; ms: number; startMs?: number; code?: string };
+  /** v6.8.8.10 s3 (0.2): a document was in play on this turn (documents/withDocuments.ts); her claim to have changed it is
+   *  checked against `document` (capabilities/actionTruth.ts), and `documentClaim` says when it was replaced. */
+  documentInPlay?: true; documentClaim?: 'replaced';
   deepTool?: { called: string[]; ran: string | null; outcome?: string; /** v6.8.8.7 s5 (F6): a second Mac command run */ also?: string; /** F6: calls recorded, not run */ notRun?: string[]; /** v6.8.8.8 s6 (T3): a call to open one of his browsers, taken into the browser command */ joined?: string;
     /** v6.8.8.8 s4 (X2): how many of its Mac calls were the same command again (run once) */ repeated?: number;
     /** X2: Mac calls that undo each other on one turn (a set and a cancel of the same timer): none was run */ conflict?: 'set-and-cancel-timer' };
@@ -1226,7 +1242,7 @@ function transcriptRows(s: TaiSessionV1): TranscriptLine[] {
   return s.turns.map(t => t.role === 'user'
     ? { id: t.id, who: 'You' as const, label: t.from ? `You · ${t.from}` : 'You', text: t.text, note: `${t.source === 'typed' ? 'typed' : t.recognizedOn === 'on-device' ? 'heard on this Mac' : t.source === 'gemini-transcribed' ? 'transcribed by Google' : 'transcribed by xAI'}${t.status === 'partial' ? s.state === 'stopped' || s.state === 'error' ? ' · partial recognition, not confirmed' : ' · listening…' : ''}` }
     : { id: t.id, who: 'TAI' as const, label: 'TIA', text: t.delivery === 'interrupted' || t.delivery === 'cancelled' ? t.heardText : t.heardText || t.generatedText,
-        note: `${t.delivery === 'interrupted' ? `${ENDED_BY_LABEL[t.endedBy ?? 'unknown']} · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? (t.textOnlyReason ? 'shown · text only, voice not ready' : 'shown') : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ` · ${localLabelOf(t.model?.requested) ?? seatedLocalModel().label} on this Mac · ${t.speechSource==='none'?'text only':speechLabel(t)}` : t.route?.answeredBy === 'cloud' && t.route.cloud?.state === 'answered' ? ` · ${speechLabel(t)}` : t.source === 'apple-intelligence' ? ` · Apple Intelligence on this Mac · ${speechLabel(t)}` : t.source === 'qwen-apple' ? (readOnThisMac(t.route) ? ` · ${speechLabel(t)}` : ` · ${sessionModeName(s) ?? hybridModeName()}${sessionModeName(s)?.startsWith('Qwen') ? ' on this Mac' : ''} · ${speechLabel(t)}`) : t.source === 'macgpt' ? ` · ${speechLabel(t)}` : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}${routeChip(t.route) ? ` · ${routeChip(t.route)}` : ''}${interruptionChip(t.interruptions)}` });
+        note: `${t.delivery === 'interrupted' ? `${ENDED_BY_LABEL[t.endedBy ?? 'unknown']} · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? (t.textOnlyReason ? 'shown · text only, voice not ready' : 'shown') : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ` · ${localLabelOf(t.model?.requested) ?? seatedLocalModel().label} on this Mac · ${t.speechSource==='none'?'text only':speechLabel(t)}` : t.route?.answeredBy === 'cloud' && t.route.cloud?.state === 'answered' ? ` · ${speechLabel(t)}` : t.source === 'apple-intelligence' ? ` · Apple Intelligence on this Mac · ${speechLabel(t)}` : t.source === 'qwen-apple' ? (readOnThisMac(t.route) ? ` · ${speechLabel(t)}` : (m => ` · ${m.name}${m.onThisMac ? ' on this Mac' : ''} · ${speechLabel(t)}`)(turnModeName(t, s))) : t.source === 'macgpt' ? ` · ${speechLabel(t)}` : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}${routeChip(t.route) ? ` · ${routeChip(t.route)}` : ''}${interruptionChip(t.interruptions)}` });
 }
 
 /** v6.8.5.2 Gate D — one short note for what other speech did to a reply (nothing when none happened). */
