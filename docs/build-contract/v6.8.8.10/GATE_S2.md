@@ -10,7 +10,7 @@ Branch `claude/optimistic-dirac-hcs5bn`, started at `e28f0564` (session 1's pape
 
 ## Commits
 
-`a4f02a35` kickoff and rulings (skip marker); `93cb9e3d` Gate 0 code (skip marker); `34e93c55` Gate 0 tests and Gate A code (skip marker); `32fe44d3` Gate B code (skip marker); COMMITS_LATE.
+`a4f02a35` kickoff and rulings (skip marker); `93cb9e3d` Gate 0 code (skip marker); `34e93c55` Gate 0 tests and Gate A code (skip marker); `32fe44d3` Gate B code (skip marker); `90dde74e` Gate A and B tests, the desktop capabilities' `defaultOff`, RESUME and this report (the session's one CI push).
 
 ## Scope
 
@@ -46,7 +46,7 @@ A finding of the Gate A tests, fixed before the push: the three desktop capabili
 
 ## Pushes and runs
 
-RUNS_LATE
+The one CI push is `90dde74e` (no skip marker); Gates 0, A and B before it went up with the skip marker, and the lane plans from the last run that covered the branch (`f5675f64`), so they are covered. Runs: 50675734044 (LocAI sandbox CI, self-hosted Mac) and 50675734040 (screen-geometry diagnostic). Both running; not waited for (rule 20) and not read. Nothing is claimed green.
 
 ## Noted, not changed
 

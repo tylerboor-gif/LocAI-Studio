@@ -1,8 +1,21 @@
-# v6.8.8.10: session 2 (Gate 0 session 1's follow-ups, Gate A the Desktop Bridge, Gate B check-up and memory upkeep; NOT RELEASED; on claude/optimistic-dirac-hcs5bn)
+# v6.8.8.10: session 2 (Gate 0 session 1's follow-ups, Gate A the Desktop Bridge, Gate B check-up and memory upkeep; NOT RELEASED; on claude/optimistic-dirac-hcs5bn, runs 50675734044 and 50675734040 running on `90dde74e`)
 
 Kickoff: [SESSION_2](docs/build-contract/v6.8.8.10/SESSION_2.md). Report: [GATE_S2](docs/build-contract/v6.8.8.10/GATE_S2.md). Starts from `e28f0564`; session 1's run 50661750964 is green on `f5675f64`.
 
 Ty's session 1 rulings (12-20): the Sending and Deleting rows under Pressing in your apps are approved as built (no mock-up); the `Thought` popover pill is approved as built; the media-only last-did line stays live.
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. Swift changed: `DesktopBridgeModule.swift`, `DesktopBridgeRules.swift`, `DesktopPasteboardAccess.swift` (LocAI Senses rebuilds) and `evals/…/Skills.swift` (compiles at his next check-up).
+
+| Gate | State |
+|---|---|
+| Kickoff and Ty's rulings | `a4f02a35` (skip marker) |
+| Gate 0 (0.1 about him beside action records, 0.2 the acknowledgment bound, 0.3 document shapes and lines, the examples' pin, primes, 0.4 per-run Export CSV and `localModel`) | `93cb9e3d` code, `34e93c55` tests (skip marker) |
+| Gate A (the Desktop Bridge: LocAI Senses `desktopBridge`, three standing reads off by default, `desktop_context`, the paid source `desktop`) | `34e93c55` code (skip marker), `90dde74e` tests |
+| Gate B (w03, t02, TIA in the instructions, uses-her-tools reasons, timer units, Prune test-era memories, skipped builds keep their checks) | `32fe44d3` code (skip marker), `90dde74e` tests |
+| The session's one CI push | `90dde74e`: runs 50675734044 (sandbox CI) and 50675734040 (screen-geometry) running, not read |
+| Stop for Ty (at most 20 minutes) | [RESUME](RESUME.md) |
+
+Not done and not claimed: owner-Mac acceptance; the Swift compile and the native simulations (the CI Mac runs them; not read); the rest of PUSH_TEST_FILES (Ty's kickoff: no container sweep; the CI Mac's lane runs them); `mh5`'s cause (the next Gemma CSV names it); the merge (Ty merges).
 
 # v6.8.8.10: session 1 (Gate 0 the .9 closeout fixes, Gate A her voice and thinking, Gate B pressing trust; NOT RELEASED; on claude/optimistic-dirac-hcs5bn, runs 50661750964 and 50661750931 running on `f5675f64`)
 
