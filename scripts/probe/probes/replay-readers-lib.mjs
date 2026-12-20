@@ -14,6 +14,7 @@
 //          v6.8.8.9 s10 (Z8) each sentence is asked with the live turn's own request (turn/liveRequest.ts), not under a named list.
 // Numbers only on the receipt (right of the replay's sentences, the missed cases as a bitmask, median ms, calls, failures, and for look-up
 // cases how many queries were not his sentence word for word). The made-up sentences and acts print on the terminal.
+import { timerUnitOf } from '../../tai-native/timer-units.mjs';   // v6.8.8.10 s2 (B1)
 import { readFileSync } from 'node:fs';
 import localModels from '../../local-models.json' with { type: 'json' };   // v6.8.8.9 s4 (G5)
 import { join } from 'node:path';
@@ -253,7 +254,7 @@ const argsOf = (raw) => { try { const v = JSON.parse(String(raw ?? '')); return 
 const KIND_OF_TOOL = Object.freeze({ open_app: 'open_app', control_media: 'media', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left', /* v6.8.8.8 s3 (C3, C5) */ open_in_browser: 'browser', add_event: 'add_event', add_reminder: 'add_reminder' });
 /* v6.8.8.8 s3 (C1): a timer's length is an amount in the unit he said (seconds, minutes or hours; minutes when none). */
 const UNIT_SECONDS = Object.freeze({ seconds: 1, minutes: 60, hours: 3600 });
-const secondsOf = (a) => { const n = Number(a.amount), u = UNIT_SECONDS[String(a.unit ?? '').trim().toLowerCase()] ?? 60; return a.amount !== '' && a.amount != null && Number.isFinite(n) ? Math.round(n * u) : null; };
+const secondsOf = (a) => { const n = Number(a.amount), u = UNIT_SECONDS[timerUnitOf(a.unit) ?? 'minutes']; return a.amount !== '' && a.amount != null && Number.isFinite(n) ? Math.round(n * u) : null; };   // v6.8.8.10 s2 (B1): the app's own reading of the unit
 /** Every Mac command a reader's calls name, in order, as { kind, name?, action?, seconds?, what? }. Pure. */
 export function macsOf(tools) {
   const out = [];
@@ -270,6 +271,24 @@ export function macsOf(tools) {
 }
 /** The first Mac command a reader's calls name, or null. Pure. */
 export const macOf = (tools) => macsOf(tools)[0] ?? null;
+/** v6.8.8.10 s2 (B1): why a row is wrong, in a few words (the first difference, the values compared), or null when it is
+ *  right. Cause (Ty's 12-20 Gemma check-up: mh3 and mh5 showed `command: media` and `command: set_timer` both expected and
+ *  read, and failed, with nothing saying why). Pure. */
+export function macWrongWhy(t, r) {
+  if (r.act !== t.act) return `act ${r.act}, wanted ${t.act}`;
+  if (!t.mac) return null;
+  const g = r.mac, q = (v) => (v == null || v === '' ? 'none' : `"${String(v).slice(0, 60)}"`);
+  if (!g) return `no command named, wanted ${t.mac.kind}`;
+  if (g.kind !== t.mac.kind) return `kind ${g.kind}, wanted ${t.mac.kind}`;
+  if (t.mac.name && !(g.name ?? '').includes(t.mac.name)) return `name ${q(g.name)}, wanted ${q(t.mac.name)}`;
+  if (t.mac.action && g.action !== t.mac.action) return `action ${q(g.action)}, wanted ${q(t.mac.action)}`;
+  if (t.mac.seconds != null && g.seconds !== t.mac.seconds) return `${g.seconds ?? 'no'} seconds, wanted ${t.mac.seconds}`;
+  if (t.mac.what && !(g.what ?? '').includes(t.mac.what)) return `what ${q(g.what)}, wanted ${q(t.mac.what)}`;
+  if (t.mac.browser && !(g.browser ?? '').includes(t.mac.browser)) return `browser ${q(g.browser)}, wanted ${q(t.mac.browser)}`;
+  if (t.mac.words && !t.mac.words.every((w) => (g.target ?? '').includes(w))) return `target ${q(g.target)}, wanted ${t.mac.words.join(' ')}`;
+  if (t.mac.notWords && t.mac.notWords.some((w) => (g.target ?? '').includes(w))) return `target ${q(g.target)} names ${t.mac.notWords.find((w) => (g.target ?? '').includes(w))}`;
+  return null;
+}
 /** A row is right: its act, and for a Mac sentence the command it named. Pure. */
 export function macRight(t, r) {
   if (r.act !== t.act) return false;

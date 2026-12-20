@@ -337,6 +337,19 @@ export function writeReportSection(selfRoot, key, value) {
   return path;
 }
 
+/* v6.8.8.10 s2 (B3). Cause (the .9 close report, part A, R5): a build that skipped an unchanged app wrote its entry afresh
+   ({built, skipped, …}), so the last compile's own checks (whether each unproven spelling compiled: speechConfidence,
+   speechTimeRange, speechVocabulary, musicLibrary, toolOrder, visionTables, turnProfiles, pccProfile, pasteboardAccess) were
+   lost from report.json, and the probe read them as never checked. A skipped app now keeps them from the last report, only
+   when that report's entry is of the same sources (its sourceHash). */
+export const COMPILE_CHECK_KEYS = Object.freeze(['speechConfidence', 'speechTimeRange', 'speechVocabulary', 'musicLibrary', 'toolOrder', 'visionTables', 'turnProfiles', 'pccProfile', 'pasteboardAccess', 'sdkFlags', 'target']);
+/** The last build's compile checks for this app, when they are of these sources; else {}. Never throws. */
+export function keptCompileChecks(selfRoot, app, hash) {
+  let last = null;
+  try { last = JSON.parse(readFileSync(join(outDirFor(selfRoot), 'report.json'), 'utf8'))?.build?.apps?.[app] ?? null; } catch { return {}; }
+  if (!last || typeof last !== 'object' || !hash || last.sourceHash !== hash) return {};
+  return Object.fromEntries(COMPILE_CHECK_KEYS.filter(k => last[k] !== undefined).map(k => [k, last[k]]));
+}
 /** Build both bundles (or the named ones) when their sources changed. Never throws; the report says what happened. */
 export async function buildNative({ selfRoot, force = false, apps = Object.keys(APPS), run = defaultRun, platform = process.platform } = {}) {
   const at = new Date().toISOString();
@@ -350,7 +363,7 @@ export async function buildNative({ selfRoot, force = false, apps = Object.keys(
   const platformNow = platformStampOf(facts);
   for (const app of apps) {
     const fresh = freshness(selfRoot, app, platformNow), why = staleReason(selfRoot, app, platformNow);
-    if (!force && fresh === 'fresh') { report.apps[app] = { built: true, skipped: true, reason: 'sources unchanged', sourceHash: sourceHash(selfRoot, app), bundleId: APPS[app].id }; continue; }
+    if (!force && fresh === 'fresh') { const hash = sourceHash(selfRoot, app); report.apps[app] = { built: true, skipped: true, reason: 'sources unchanged', sourceHash: hash, bundleId: APPS[app].id, ...keptCompileChecks(selfRoot, app, hash) }; continue; }
     report.apps[app] = { ...(await buildOne(selfRoot, app, facts, run)), ...(why && why !== 'unstamped' ? { rebuildReason: why } : {}) };
     // v6.8.6 Gate G: an OS or SDK upgrade rebuilt the apps; ad-hoc-signed bundles may be asked about permissions again.
     if (why === 'os' || why === 'sdk') report.warnings = [...new Set([...(report.warnings ?? []), OS_UPGRADE_PERMISSION_WARNING])];

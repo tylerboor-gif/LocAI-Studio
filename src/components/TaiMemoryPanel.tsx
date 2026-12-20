@@ -7,7 +7,7 @@
 // a memory. Built from the shared blocks. Reads once when opened, on Refresh and when the log filter changes; no polling.
 import { useCallback, useEffect, useState } from 'react';
 import type { TaiMemory } from '../utils/tai/contracts';
-import { handoverGet, learnedLog, memoryExport, memoryForgetNoticed, memoryPickedUpCounts, type PickedUpCounts, memoryList, memoryPut, memoryRemove, memorySearch, memorySetBackend, memorySetProbeAging, memoryStatus, memoryUpdate, type LearnedEntry, type MemoryStatus } from '../utils/tai/memory/client';
+import { handoverGet, learnedLog, memoryExport, memoryForgetNoticed, memoryPickedUpCounts, type PickedUpCounts, memoryTestEraCounts, memoryPruneTestEra, type TestEraCounts, memoryList, memoryPut, memoryRemove, memorySearch, memorySetBackend, memorySetProbeAging, memoryStatus, memoryUpdate, type LearnedEntry, type MemoryStatus } from '../utils/tai/memory/client';
 import { Button, ButtonRow, Card, CardGrid, ChipFilter, Field, Segmented, Stat, StatStrip, Surface, SurfaceHead, Tabs, TextArea, Toggle, Verdict } from './ui';
 import { sleepHabits, sleepHabitDelete, sleepUndo, type WorkingHabit } from '../utils/tai/sleep/client';
 import { TaiHandoverNote } from './TaiHandoverNote';   // v6.8.7.4 D3
@@ -15,6 +15,13 @@ import { TaiHandoverNote } from './TaiHandoverNote';   // v6.8.7.4 D3
 const ACTION: Record<LearnedEntry['action'], string> = { learned: 'Learned', noticed: 'Noticed', reinforced: 'Came up again', promoted: 'Now known', corrected: 'Corrected', superseded: 'Replaced', expired: 'Faded', deleted: 'Deleted', skipped: 'Skipped', consolidated: 'Tidied while asleep', demoted: 'Now fades', restored: 'Put back', unclear: 'Not sure which' };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 /** v6.8.8 Gate M (item 2): what the forget button removes, counted before Ty presses it. */
+/** v6.8.8.10 s2 (B2): what "Prune test-era memories" would remove, by why, in words. Pure. */
+export function testEraLine(c: TestEraCounts | null): string {
+  if (!c) return 'Counting the memories test runs left behind…';
+  if (!c.count) return 'No memories from test runs: nothing to remove.';
+  const parts = [c.by.testRun ? `${plural(c.by.testRun, 'learned in a test run', 'learned in test runs')}` : '', c.by.probe ? `${plural(c.by.probe, 'kept by the memory probe', 'kept by the memory probe')}` : '', c.by.replayKeep ? `${plural(c.by.replayKeep, 'kept by a conversation replay', 'kept by conversation replays')}` : ''].filter(Boolean);
+  return `${plural(c.count, 'memory', 'memories')} came from test runs, not from you (${parts.join('; ')}). Your own and imported memories are not touched.`;
+}
 export function forgetLine(c: PickedUpCounts): string {
   return `This deletes everything TIA picked up by herself: ${c.noticed} noticed, ${c.known} now counted as known, and ${plural(c.episodes, 'conversation summary', 'conversation summaries')}. What you told her to remember, what you added, what was imported and verified records stay. It can't be undone.`;
 }
@@ -58,6 +65,7 @@ export function TaiMemoryPanel() {
   const [draft, setDraft] = useState(''), [note, setNote] = useState(''), [error, setError] = useState('');
   const [confirmForget, setConfirmForget] = useState(false);
   const [pickedUp, setPickedUp] = useState<PickedUpCounts | null>(null);
+  const [testEra, setTestEra] = useState<TestEraCounts | null>(null), [confirmPrune, setConfirmPrune] = useState(false);   // v6.8.8.10 s2 (B2)
   const [handover, setHandover] = useState<import('../utils/tai/memory/handoverNote').HandoverNote | null | undefined>(undefined);
   const refresh = useCallback(async () => {
     try {
@@ -168,6 +176,18 @@ export function TaiMemoryPanel() {
         })}
           {!log.length && <li><span>{filter === 'all' ? 'Nothing learned yet.' : 'Nothing here for this filter.'}</span></li>}</ol>
         <ButtonRow><Button variant="danger" disabled={!pickedUpTotal || confirmForget} onClick={() => { setConfirmForget(true); void memoryPickedUpCounts().then(c => setPickedUp(c), () => undefined); }} data-tai-forget-noticed>Forget everything TIA picked up by herself</Button></ButtonRow>
+        {/* v6.8.8.10 s2 (B2): the memories test runs left behind (a test run taught them, the memory probe marked them, or a replay
+            kept one that stayed), counted first, removed only on his press; his own and imported memories are never among them. */}
+        <ButtonRow><Button variant="quiet" disabled={confirmPrune} onClick={() => { setConfirmPrune(true); void memoryTestEraCounts().then(c => setTestEra(c), () => setTestEra(null)); }} data-tai-prune-test-era>Prune test-era memories</Button></ButtonRow>
+        {confirmPrune && (
+          <div role="alertdialog" aria-label="Confirm pruning test-era memories" className="tai-activity-confirm" data-tai-prune-confirm>
+            <p data-tai-prune-counts>{testEraLine(testEra)}</p>
+            <ButtonRow>
+              <Button variant="danger" disabled={!testEra?.count} onClick={() => { setConfirmPrune(false); void act(async () => { const r = await memoryPruneTestEra(); setNote(`Removed ${plural(r.removed, 'memory', 'memories')} left by test runs.`); }); }} data-tai-prune-go>Remove them</Button>
+              <Button variant="quiet" onClick={() => setConfirmPrune(false)} data-tai-prune-cancel>Keep them</Button>
+            </ButtonRow>
+          </div>
+        )}
         {confirmForget && (
           <div role="alertdialog" aria-label="Confirm forgetting" className="tai-activity-confirm" data-tai-forget-confirm>
             <p data-tai-forget-counts>{forgetLine(counts)}</p>

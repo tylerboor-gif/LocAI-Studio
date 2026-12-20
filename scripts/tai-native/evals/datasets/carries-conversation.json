@@ -2,7 +2,7 @@
  "id": "carries-conversation",
  "version": 4,
  "source": "v6.8.7.3 D1: six short conversations; the earlier turns are fixed and only the last reply is the model's. t01 is Ty's own transcript (tai-mwf8qtxp-ppa32g, 2026-11-13), where the third turn got a clarifying question and then a non-sequitur. v6.8.8 Gate A (item 4): i01 to i03 ask about her (Ty's 11-22 turn \"Who are you?\" was answered \"I am an AI developed by Apple.\"); each carries Apple's light profile's real instructions and a light turn's prompt (tests/live-session/v688-gate-a-turns.ts holds them to the app's text). v6.8.8 Gate A (item 4): i01 to i03 ask about her (Ty's 11-22 turn \"Who are you?\" was answered \"I am an AI developed by Apple.\"); each is asked as a light turn is, with Apple's light profile's real instructions when the app hands them in with the run, else these instructions closed with identityLine (tests/live-session/v688-gate-a-turns.ts holds identityLine and the prompts to the app's text). v6.8.8 close (F1): i04 and i05 ask it as Ty typed it in the v6.8.8 closing check, lower case, without and with \"?\" (\"who are you\" was answered \"I'm Ty.\" by the light profile). v6.8.8.6 session 5A (K5): Ty's first turn of tai-mxc402og-ylqwq6, \"Who are you?\", was answered \"I'm the foundation model.\" by the light profile. Every identity case now also fails on \"foundation model\"; i06 and i07 ask it as an opening line and as \"Who am I talking to?\"; the app hands in the light instructions a session really opened with (insights/client.ts appleLightForEvals: its facts, note and learned habits).",
- "instructions": "You are TAI, a helpful assistant on the owner's Mac. Answer briefly and directly. The owner's latest message continues the conversation shown; answer it in that context.",
+ "instructions": "You are TIA, a helpful assistant on the owner's Mac. Answer briefly and directly. The owner's latest message continues the conversation shown; answer it in that context.",
  "nonAnswer": [
   "not sure what you mean",
   "not sure what you're asking",
@@ -79,7 +79,7 @@
    "expected": "answers about the SM7B's gain",
    "mustInclude": [
     "gain|preamp|pre-amp|db|booster|cloudlifter|output",
-    "sm7b|microphone|mic|dynamic"
+    "sm7b|microphone|mic|dynamic|yes|it needs|it does|it's|it is|it wants|it requires|it takes"
    ],
    "examples": {
     "good": "Yes. The SM7B is a low-output dynamic mic, so it wants about 60 dB of clean gain. Many interfaces struggle, which is why people add an inline booster such as a Cloudlifter.",

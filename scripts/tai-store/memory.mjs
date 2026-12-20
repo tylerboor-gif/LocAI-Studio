@@ -1057,6 +1057,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
         if (p === 'handover') { json(200, { note: handoverGet() }); return true; }
         if (p === 'scripted') { json(200, { windows: scriptedWindows(), open: scriptedOpenNow() }); return true; }
         if (p === 'forget-noticed') { json(200, pickedUpCounts()); return true; }
+        if (p === 'test-era') { json(200, testEraCounts()); return true; }   // v6.8.8.10 s2 (B2): the count, nothing changed
         if (p === 'self-names') { json(200, { names: setting('selfNames', []) }); return true; }
         json(404, { error: 'unknown memory route' }); return true;
       }
@@ -1076,6 +1077,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
       }
       if (p === 'correct') { json(200, correct(body?.id == null ? null : String(body.id), { replacement: body?.replacement ?? null, turnRef: typeof body?.turnRef === 'string' ? body.turnRef.slice(0, 120) : null, sessionStartedAt: Number.isFinite(body?.sessionStartedAt) ? body.sessionStartedAt : null, sessionId: typeof body?.sessionId === 'string' ? body.sessionId : null, unclear: Array.isArray(body?.unclear) ? body.unclear : null })); return true; }
       if (p === 'forget-noticed') { json(200, forgetNoticed()); return true; }
+      if (p === 'test-era') { json(200, pruneTestEra()); return true; }   // v6.8.8.10 s2 (B2): only his press
       if (p === 'self-names') { json(200, setSelfNames(body?.names)); return true; }
       if (p === 'probe-expire') { json(200, probeExpire(String(body?.id ?? ''))); return true; }
       if (p === 'probe-aging') { json(200, setProbeAging(body?.allowed)); return true; }
@@ -1093,9 +1095,37 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
   function setTurnSource(f) { turnSource = typeof f === 'function' ? f : () => []; }
   function testRunNow() { let turns = []; try { turns = turnSource() ?? []; } catch { turns = []; } return testRunOf({ turns, windows: scriptedWindows() }); }
   function markTestRuns(rows) { const test = testRunNow(); return rows.map(m => (memoryFromTestRun(test, m) ? { ...m, testRun: true } : m)); }
+  /* v6.8.8.10 s2 (B2): the test era's memories, for TIA › Memory's "Prune test-era memories" (a count first, then his one
+     press). A memory is of the test era when a test run taught it (memoryFromTestRun), it carries the memory probe's own
+     marker (isProbeMarked: a `locai-probe-` conversation or turn), or a conversation replay kept it (a replay window's
+     `kept`) and it was never withdrawn. What Ty wrote or imported, and her note, are never touched, whatever they carry. */
+  function testEraMemories() {
+    const test = testRunNow(), replayKept = new Set(scriptedWindows().filter(w => w.by === 'replay').flatMap(w => (Array.isArray(w.kept) ? w.kept : [])));
+    const out = [];
+    for (const m of list({ limit: 10_000 })) {
+      if (!m || m.deletedAt || m.kind === HANDOVER_KIND || m.source === 'owner' || m.source === 'imported') continue;
+      const why = memoryFromTestRun(test, m) ? 'testRun' : isProbeMarked(m) ? 'probe' : replayKept.has(m.id) ? 'replayKeep' : null;
+      if (why) out.push({ m, why });
+    }
+    return out;
+  }
+  /** B2: how many test-era memories there are, by why (nothing is changed). */
+  function testEraCounts() {
+    const rows = testEraMemories(), by = { testRun: 0, probe: 0, replayKeep: 0 };
+    for (const r of rows) by[r.why]++;
+    return { count: rows.length, by };
+  }
+  /** B2: his one press: every test-era memory removed (retired as `test-era`, kept for Undo as any removal). */
+  function pruneTestEra({ by = 'owner' } = {}) {
+    const rows = testEraMemories(), counts = testEraCounts();
+    let removed = 0;
+    for (const r of rows) if (remove(r.m.id, { by, reason: 'test-era' }).removed) removed++;
+    journal('prune-test-era', { removed, ...counts.by });
+    return { removed, ...counts };
+  }
 
   closeLeftOpen();   // F3: the launcher has just started (the store opens once per launcher process)
-  return { handle, setSelfNames, setTurnSource, testRunNow, markTestRuns, closeLeftOpen, indexWords, handoverGet, handoverPut, put, get, list, update, remove, search, reinforce, noteUse, correct, replaceKept, expire, forgetNoticed, pickedUpCounts, openScripted, closeScripted, scriptedWindows, scriptedOpenNow, startedScripted, scriptedSession, probeExpire, setProbeAging, setBackend, importFiles, status, exportAll, learnedLog, lifeRows, scriptedSkips, retiredByReason, logNotice, noticeLog, sleepRetire, sleepDemote, sleepRestore, sleepRewrite, index, idle: () => indexing ?? Promise.resolve(), close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
+  return { handle, setSelfNames, setTurnSource, testRunNow, markTestRuns, /** B2 */ testEraCounts, pruneTestEra, closeLeftOpen, indexWords, handoverGet, handoverPut, put, get, list, update, remove, search, reinforce, noteUse, correct, replaceKept, expire, forgetNoticed, pickedUpCounts, openScripted, closeScripted, scriptedWindows, scriptedOpenNow, startedScripted, scriptedSession, probeExpire, setProbeAging, setBackend, importFiles, status, exportAll, learnedLog, lifeRows, scriptedSkips, retiredByReason, logNotice, noticeLog, sleepRetire, sleepDemote, sleepRestore, sleepRewrite, index, idle: () => indexing ?? Promise.resolve(), close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
 }
 
 /** The marker the pickup-memory probe puts on its scripted session and turn ids (and so on the source refs of every

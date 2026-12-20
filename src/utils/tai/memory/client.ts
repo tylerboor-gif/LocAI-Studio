@@ -50,6 +50,11 @@ export interface PickedUpCounts { noticed: number; known: number; episodes: numb
 export const memoryPickedUpCounts = () => call<PickedUpCounts>('forget-noticed');
 /** One button: forget everything TIA picked up by herself (noticed, now known, and conversation summaries). */
 export const memoryForgetNoticed = () => call<{ removed: number } & PickedUpCounts>('forget-noticed', {});
+/** v6.8.8.10 s2 (B2): the test era's memories (a test run taught it, the memory probe's own marker, or a replay's keep that
+ *  stayed), by why. Nothing is changed by the count; his press removes them (never his own or imported memories). */
+export interface TestEraCounts { count: number; by: { testRun: number; probe: number; replayKeep: number } }
+export const memoryTestEraCounts = () => call<TestEraCounts>('test-era');
+export const memoryPruneTestEra = () => call<{ removed: number } & TestEraCounts>('test-era', {});
 /** v6.8.8 Gate M (item 1): a scripted run (the speed check) opens a window while it types, and closes it when it ends. */
 /** v6.8.8.7 session 1 (Gate R): `replay` (the conversation replay) lets his explicit "remember…" in, records each memory it
  *  let in (`kept`), and removes them when it closes (`removed`: how many; memory.mjs). */
