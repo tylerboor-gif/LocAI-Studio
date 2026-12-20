@@ -121,8 +121,8 @@ test('runToolsSkill with Qwen: the short list asked through the local route, eve
   assert.deepEqual(r.rows.filter(x => !x.pass).map(x => x.id), ['b2', 'mac2']); assert.ok(r.rows.every(x => x.grade !== 'not-run'));
   assert.deepEqual([...new Set(L.log.urls)], ['/tai/local/generate'], 'only Qwen\'s own route; never the private cloud\'s'); assert.equal(L.log.bodies.length, ALL);
   for (const b of L.log.bodies) { assert.deepEqual(b.tools.map(t => t.function.name), app.turnToolsFor('short').map(t => t.function.name), 'the app\'s short list'); assert.match(b.requestId, /^replay-qwen-/); assert.equal(b.temperature, 0); }
-  const mac2 = r.rows.find(x => x.id === 'mac2'); assert.equal(mac2.expected, 'command: media'); assert.equal(mac2.actual, 'command: media'); assert.equal(mac2.pass, false, 'right kind, wrong action: a miss');
-  assert.equal(r.rows.find(x => x.id === 'b2').actual, 'look_up'); assert.equal(typeof r.rows[0].input, 'string'); assert.ok(r.rows.every(x => x.input.length <= 300));
+  const mac2 = r.rows.find(x => x.id === 'mac2'); assert.equal(mac2.expected, 'command: media'); assert.equal(mac2.actual, 'command: media (action "pause", wanted "play")', 'v6.8.8.10 s2 (B1): a wrong row says why'); assert.equal(mac2.pass, false, 'right kind, wrong action: a miss');
+  assert.equal(r.rows.find(x => x.id === 'b2').actual, 'look_up (act look_up, wanted answer)', 'v6.8.8.10 s2 (B1): a wrong row says why'); assert.equal(typeof r.rows[0].input, 'string'); assert.ok(r.rows.every(x => x.input.length <= 300));
   // the two histories are asked with their own made-up history
   const mh9 = L.log.bodies.find(b => b.messages.at(-1).content === MAC_HISTORY_SENTENCES.find(t => t.id === 'mh9').text); assert.ok(mh9.messages.some(m => m.role === 'tool' && /^Not done on that turn/.test(m.content)), 'mh9 after a command that was not done');
 });

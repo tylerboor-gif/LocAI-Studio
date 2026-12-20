@@ -838,6 +838,14 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v68810-s2-gate-0-prime.ts',
   // v6.8.8.10 s2 Gate 0 (0.4) mounted: each finished check-up row in Latest results has its own Export CSV for that run, named locai-tia-checkup-<brain>-<local time>.csv; a failed row has none
   'tests/mounted-ui/v68810-s2-checkup-export.tsx',
+  // v6.8.8.10 s2 Gate A: the Desktop Bridge on the page: desktopKindsOn (switch set and consent armed), each read's data text (labelled data, never his words), readDesktop and the three executors (counts only in the evidence, nothing asked while off), desktop_context (only the kinds on), runDeepTool handing the read back (route keeps counts only; an off kind never read), the paid brain's 'desktop' source, the noticer's restricted mark, the camera master's three off switches, the declared reads under This Mac
+  'tests/live-session/v68810-s2-gate-a-bridge.ts',
+  // v6.8.8.10 s2 Gate A (rule 22): Senses/DesktopBridgeRules.swift (desktopClipboardRefusal, desktopWebUrl, desktopLine) answers as desktop-bridge.mjs does over a list of made-up strings; compiled with swiftc where there is one, NOT RUN without
+  'tests/live-session/v68810-s2-gate-a-swift.ts',
+  // v6.8.8.10 s2 Gate B1: a timer's unit has one reading in the app and the check-up's judge ("second", "Seconds", "sec" are seconds; a unit LocAI does not hold still reads minutes)
+  'tests/live-session/v68810-s2-gate-b-timer-unit.ts',
+  // v6.8.8.10 s2 Gate B2 mounted: TIA > Memory > What she learned > Prune test-era memories (count first from GET /tai/memory/test-era, Keep them posts nothing, Remove them posts once and says how many; own and imported memories stay)
+  'tests/mounted-ui/v68810-s2-test-era-prune.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
@@ -1054,6 +1062,7 @@ export const REQUIRES_SWIFT_TESTS: readonly string[] = [
   'tests/live-session/v6888-s8-gate-v-voice.ts',   // v6.8.8.8 s8 Gate V (V6): the barge-in simulation's V6a row
   'tests/live-session/v6888-s9a-name-fold-native.ts',   // v6.8.8.8 s9A C1, C3: Swift nameFold and libraryNear equal the JS twins
   'tests/live-session/v6888-s9a-b11-voice.ts',   // v6.8.8.8 s9A B11: the barge-in simulation's B11a and B11b rows  'tests/live-session/v6881-shape-math.ts',   // v6.8.8.8 s10Z (Z3): compiles Shape/ShapeMath.swift with spawnSync(swiftc); NOT RUN without a toolchain, so it was missing here
+  'tests/live-session/v68810-s2-gate-a-swift.ts',   // v6.8.8.10 s2 Gate A: Senses/DesktopBridgeRules.swift equals desktop-bridge.mjs (swiftc)
 ];
 export const requiresSwift = (path: string) => REQUIRES_SWIFT_TESTS.includes(path.replace(/\\/g, '/'));
 

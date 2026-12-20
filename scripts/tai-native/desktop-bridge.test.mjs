@@ -1,0 +1,171 @@
+// v6.8.8.10 session 2, Gate A: the Desktop Bridge's one set of rules (scripts/tai-native/desktop-bridge.mjs), its three standing
+// consents (consent.mjs), the one list of operations, the stand-in (fixture-senses.mjs, which obeys the ledger) and the build's
+// pasteboard typecheck (build.mjs pasteboardAccessFlags). The Swift twin (Senses/DesktopBridgeRules.swift) is held equal by source
+// text here and by running it in tests/live-session/v68810-s2-gate-a-swift.ts (NOT RUN without swiftc). Made-up text only; no Mac.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  DESKTOP_BRIDGE_OPS, DESKTOP_CONSENT_OF, DESKTOP_FINDER_MAX_ITEMS, DESKTOP_CLIPBOARD_MAX_CHARS, DESKTOP_SCRIPT_DEADLINE_MS, DESKTOP_NAME_MAX_CHARS,
+  DESKTOP_BROWSERS, DESKTOP_SECRET_PATTERNS, desktopClipboardRefusal, desktopWebUrl, desktopLine,
+} from './desktop-bridge.mjs';
+import { STANDING_READS, CONSENT_CAPABILITIES, capabilityFor, createConsentLedger } from './consent.mjs';
+import { NATIVE_OPERATIONS, operationsOf } from './native-operations.mjs';
+import { createSensesTwins } from './fixture-senses.mjs';
+import { pasteboardAccessFlags, PASTEBOARD_ACCESS_SOURCE } from './build.mjs';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const read = (p) => readFileSync(join(ROOT, p), 'utf8');
+const KINDS = ['desktop-finder', 'desktop-browser', 'desktop-clipboard'];
+
+test('clipboard text: a card number, a code, a secret is refused; plain text is not', () => {
+  assert.equal(desktopClipboardRefusal('4111 1111 1111 1111'), 'card-number');
+  assert.equal(desktopClipboardRefusal('482913'), 'one-time-code');
+  assert.equal(desktopClipboardRefusal('1234'), 'one-time-code');
+  assert.equal(desktopClipboardRefusal('12345678'), 'one-time-code');
+  assert.equal(desktopClipboardRefusal('your code is 482913'), 'one-time-code');
+  assert.equal(desktopClipboardRefusal('Verification: 5521'), 'one-time-code');
+  for (const s of ['sk-proj-abcdefghijklmnopqrstuv', 'token ghp_abcdefghijklmnopqrstuvwx', 'github_pat_abcdefghijklmnopqrstuvwxyz', 'xoxb-1234567890-abcdef',
+    'id AKIAABCDEFGHIJKLMNOP here', 'AIzaSyA-abcdefghijklmnopqrstuvwxyz0123456', '-----BEGIN RSA PRIVATE KEY-----\nabc', 'password: hunter2x', 'Secret = abcd1234'])
+    assert.equal(desktopClipboardRefusal(s), 'secret', s);
+  for (const s of ['The meeting moved to Thursday at three.', 'the task-runner', 'meeting at 1530 in room 12', 'Remember to buy 3 apples', '', null, undefined, 'skeleton-key-of-the-tower is a skit'])
+    assert.equal(desktopClipboardRefusal(s), null, String(s));
+  // a long text with a code word and digits is not "short", so not refused as a code
+  assert.equal(desktopClipboardRefusal(`The postal code is 12345. ${'Plain words here. '.repeat(10)}`), null);
+});
+
+test('web address: http and https only, at most 2000 characters, one token', () => {
+  assert.equal(desktopWebUrl('https://example.com/a?b=1'), 'https://example.com/a?b=1');
+  assert.equal(desktopWebUrl('  HTTP://example.com  '), 'HTTP://example.com');
+  for (const u of ['file:///Users/x/a.txt', 'chrome://settings', 'javascript:alert(1)', 'data:text/html,hi', 'about:blank', 'https://a b.com', '', null, 'https://' + 'a'.repeat(2000)])
+    assert.equal(desktopWebUrl(u), null, String(u).slice(0, 30));
+  assert.equal(desktopWebUrl('https://example.com/' + 'a'.repeat(1900)) !== null, true);
+});
+
+test('desktopLine: one line, control characters gone, at most 300 characters', () => {
+  assert.equal(desktopLine('a\n\tb   c\u0000d'), 'a b c d');
+  assert.equal(desktopLine('x'.repeat(500)).length, DESKTOP_NAME_MAX_CHARS);
+  assert.equal(desktopLine(null), '');
+});
+
+test('the three consents are standing, off by default, may stay on, and the capability maps to them', () => {
+  assert.deepEqual(Object.values(DESKTOP_CONSENT_OF).sort(), [...KINDS].sort());
+  for (const id of KINDS) {
+    assert.equal(CONSENT_CAPABILITIES[id].kind, 'standing', id);
+    assert.ok(!CONSENT_CAPABILITIES[id].defaultArmed, `${id} is never armed by default`);
+    assert.ok(STANDING_READS.includes(id), `${id} may stay on`);
+  }
+  for (const op of DESKTOP_BRIDGE_OPS) assert.equal(capabilityFor('desktopBridge', op), DESKTOP_CONSENT_OF[op]);
+  const refused = capabilityFor('desktopBridge', 'writeClipboard');
+  assert.equal(typeof refused, 'object'); assert.match(refused.refuse, /no governed operation/);
+});
+
+test('the real ledger: an unarmed read is refused, an armed one authorized, standing allowed', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'locai-desktop-ledger-'));
+  try {
+    let t = 1_800_000_000_000;
+    const ledger = createConsentLedger({ selfRoot: dir, now: () => t, write: false, persist: false });
+    for (const op of DESKTOP_BRIDGE_OPS) {
+      const off = ledger.authorize('desktopBridge', op, {}, undefined);
+      assert.equal(off.ok, false, `${op} unarmed`); assert.equal(off.code, 'consent');
+    }
+    const armed = ledger.arm('desktop-clipboard', { standing: true });
+    assert.equal(armed.ok, true); assert.equal(armed.standing, true);
+    assert.equal(ledger.authorize('desktopBridge', 'clipboard', {}, undefined).ok, true);
+    assert.equal(ledger.authorize('desktopBridge', 'finderSelection', {}, undefined).ok, false, 'only the one armed');
+    assert.equal(ledger.authorize('desktopBridge', 'nope', {}, undefined).ok, false, 'an unknown op');
+    const st = ledger.state().find((c) => c.id === 'desktop-clipboard');
+    assert.equal(st.canStand, true); assert.equal(st.armed, true); assert.equal(st.standing, true);
+    for (const id of ['desktop-finder', 'desktop-browser']) { const s = ledger.state().find((c) => c.id === id); assert.equal(s.armed, false, id); assert.equal(s.canStand, true); }
+    ledger.disarm('desktop-clipboard');
+    assert.equal(ledger.authorize('desktopBridge', 'clipboard', {}, undefined).ok, false);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the one list of operations has desktopBridge exactly as the module says; the page row holds the same standing reads', () => {
+  assert.deepEqual([...NATIVE_OPERATIONS.desktopBridge], [...DESKTOP_BRIDGE_OPS]);
+  assert.deepEqual([...operationsOf('desktopBridge')], ['finderSelection', 'browserTab', 'clipboard']);
+  const row = read('src/components/TaiCapabilityRow.tsx');
+  const list = /export const STANDING_READS = Object\.freeze\(\[([^\]]*)\] as const\)/.exec(row)?.[1] ?? '';
+  const names = [...list.matchAll(/'([a-z-]+)'/g)].map((m) => m[1]);
+  assert.deepEqual(names, [...STANDING_READS], 'TaiCapabilityRow STANDING_READS equals consent.mjs');
+  const swift = read('scripts/tai-native/Senses/DesktopBridgeModule.swift');
+  assert.match(swift, /let id = "desktopBridge"/);
+  assert.deepEqual([...(/"operations":\s*\[([^\]]*)\]/.exec(swift)?.[1] ?? '').matchAll(/"(\w+)"/g)].map((m) => m[1]), [...DESKTOP_BRIDGE_OPS], 'the Swift manifest');
+});
+
+/* ── the stand-in ── */
+const twinOf = (...behave) => createSensesTwins({ behave: new Set(behave) }).desktopBridge;
+const ask = (twin, op, args = {}) => { const seen = []; twin.invoke({ op, args, finish: (v) => seen.push(['finished', v]), fail: (code, message, cls, extra) => seen.push(['failed', code, message, cls, extra]) }); return seen[0]; };
+
+test('the stand-in: its manifest is the list, an operation it lacks is refused and never finished', () => {
+  const t = twinOf();
+  assert.deepEqual([...t.manifest().operations], [...DESKTOP_BRIDGE_OPS]);
+  assert.equal(t.manifest().id, 'desktopBridge');
+  const r = ask(t, 'setClipboard'); assert.equal(r[0], 'failed'); assert.notEqual(r[0], 'finished');
+});
+
+test('the stand-in, Finder: two items, none, and many (twenty named, truncated, total 23)', () => {
+  const two = ask(twinOf(), 'finderSelection')[1]; assert.equal(two.items.length, 2); assert.equal(two.total, 2); assert.equal(two.truncated, false); assert.equal(two.running, true);
+  const none = ask(twinOf('desktop-finder-none'), 'finderSelection')[1]; assert.deepEqual(none.items, []); assert.equal(none.total, 0);
+  const many = ask(twinOf('desktop-finder-many'), 'finderSelection')[1];
+  assert.equal(many.items.length, DESKTOP_FINDER_MAX_ITEMS); assert.equal(DESKTOP_FINDER_MAX_ITEMS, 20); assert.equal(many.total, 23); assert.equal(many.truncated, true);
+});
+
+test('the stand-in, browser: the tab, none, private, internal, never-touch (behave flag and the args list)', () => {
+  const tab = ask(twinOf(), 'browserTab')[1]; assert.equal(tab.browser, 'Google Chrome'); assert.match(tab.url, /^https:\/\//); assert.ok(tab.title);
+  assert.equal(ask(twinOf('desktop-browser-none'), 'browserTab')[1].browser, null);
+  const priv = ask(twinOf('desktop-browser-private'), 'browserTab')[1]; assert.equal(priv.private, true); assert.equal(priv.url, undefined);
+  const internal = ask(twinOf('desktop-browser-internal'), 'browserTab')[1]; assert.equal(internal.reason, 'not-a-web-page'); assert.equal(internal.url, undefined);
+  const flagged = ask(twinOf('desktop-browser-never-touch'), 'browserTab'); assert.deepEqual(flagged.slice(0, 2), ['failed', 'NEVER_TOUCH']);
+  const listed = ask(twinOf(), 'browserTab', { neverTouch: ['com.google.Chrome'] }); assert.deepEqual(listed.slice(0, 2), ['failed', 'NEVER_TOUCH']);
+});
+
+test('the stand-in, clipboard: text, empty, a code, a secret, denied, long (4000 characters, truncated)', () => {
+  const ok = ask(twinOf(), 'clipboard')[1]; assert.equal(ok.kind, 'text'); assert.equal(ok.truncated, false); assert.equal(ok.chars, ok.text.length);
+  assert.equal(ask(twinOf('desktop-clipboard-empty'), 'clipboard')[1].empty, true);
+  const otp = ask(twinOf('desktop-clipboard-otp'), 'clipboard'); assert.deepEqual(otp.slice(0, 2), ['failed', 'SENSITIVE_CLIPBOARD']); assert.match(otp[2], /one-time code/); assert.equal(otp[4].why, 'one-time-code');
+  const secret = ask(twinOf('desktop-clipboard-secret'), 'clipboard'); assert.deepEqual(secret.slice(0, 2), ['failed', 'SENSITIVE_CLIPBOARD']); assert.match(secret[2], /password or a key/);
+  assert.doesNotMatch(JSON.stringify(secret), /sk-proj/, 'the refusal never repeats the secret');
+  assert.deepEqual(ask(twinOf('desktop-clipboard-denied'), 'clipboard').slice(0, 2), ['failed', 'CLIPBOARD_DENIED']);
+  const long = ask(twinOf('desktop-clipboard-long'), 'clipboard')[1]; assert.equal(long.text.length, DESKTOP_CLIPBOARD_MAX_CHARS); assert.equal(long.chars, 7000); assert.equal(long.truncated, true);
+});
+
+/* ── Swift parity by source text (the functions themselves run in v68810-s2-gate-a-swift.ts) ── */
+test('DesktopBridgeRules.swift holds the same constants, browsers and secret marks as desktop-bridge.mjs', () => {
+  const swift = read('scripts/tai-native/Senses/DesktopBridgeRules.swift');
+  const num = (name) => Number(new RegExp(`let ${name} = (\\d+)`).exec(swift)?.[1]);
+  assert.equal(num('DESKTOP_FINDER_MAX_ITEMS'), DESKTOP_FINDER_MAX_ITEMS);
+  assert.equal(num('DESKTOP_CLIPBOARD_MAX_CHARS'), DESKTOP_CLIPBOARD_MAX_CHARS);
+  assert.equal(num('DESKTOP_SCRIPT_DEADLINE_MS'), DESKTOP_SCRIPT_DEADLINE_MS);
+  assert.equal(num('DESKTOP_NAME_MAX_CHARS'), DESKTOP_NAME_MAX_CHARS);
+  const browsers = Object.fromEntries([...(/DESKTOP_BROWSERS: \[String: String\] = \[([^\]]*)\]/.exec(swift)?.[1] ?? '').matchAll(/"([^"]+)":\s*"([^"]+)"/g)].map((m) => [m[1], m[2]]));
+  assert.deepEqual(browsers, { ...DESKTOP_BROWSERS });
+  // each secret pattern: the JS source string, with each backslash doubled for a Swift string literal, appears in order
+  const block = /DESKTOP_SECRET_PATTERNS: \[\(String, Bool\)\] = \[([\s\S]*?)\n\]/.exec(swift)?.[1] ?? '';
+  const swiftPatterns = [...block.matchAll(/\("((?:[^"\\]|\\.)*)",\s*(true|false)\)/g)].map((m) => ({ src: m[1].replace(/\\\\/g, '\\'), caseless: m[2] === 'true' }));
+  assert.equal(swiftPatterns.length, DESKTOP_SECRET_PATTERNS.length);
+  DESKTOP_SECRET_PATTERNS.forEach((p, i) => { assert.equal(swiftPatterns[i].src, p.source.replace(/\\\//g, '/'), `pattern ${i}`); assert.equal(swiftPatterns[i].caseless, p.flags.includes('i'), `pattern ${i} case`); });
+  // the module's script reads the browsers it names
+  const module = read('scripts/tai-native/Senses/DesktopBridgeModule.swift');
+  for (const id of Object.keys(DESKTOP_BROWSERS)) assert.ok(module.includes(`"${id}"`) || module.includes(`application id "${id}"`), id);
+});
+
+/* ── the build's pasteboard typecheck ── */
+const fake = (answer) => { const calls = []; return { calls, run: async (cmd, args, opts) => { calls.push({ cmd, args, opts }); return answer; } }; };
+test('pasteboardAccessFlags: compiles gives the flag; a compile error gives none and its first error; other apps are not checked', async () => {
+  const ok = fake({ code: 0, stdout: '', stderr: '' });
+  const r = await pasteboardAccessFlags(ROOT, 'senses', ['-D', 'LOCAI_SDK_27'], 'arm64-apple-macosx26.0', ok.run);
+  assert.deepEqual(r, { flags: ['-D', 'LOCAI_PASTEBOARD_ACCESS'], checked: true, compiled: true });
+  const { cmd, args } = ok.calls[0];
+  assert.equal(cmd, 'xcrun'); assert.ok(args.includes('-typecheck')); assert.deepEqual(args.filter((a) => a.endsWith('.swift')), [join(ROOT, 'scripts/tai-native', PASTEBOARD_ACCESS_SOURCE)], 'that file alone');
+  const bad = await pasteboardAccessFlags(ROOT, 'senses', [], 'arm64-apple-macosx26.0', fake({ code: 1, stdout: '', stderr: "x.swift:1:2: error: type 'NSPasteboard' has no member 'accessBehavior'\nx.swift:3: error: other\n" }).run);
+  assert.deepEqual(bad.flags, []); assert.equal(bad.checked, true); assert.equal(bad.compiled, false);
+  assert.match(bad.firstError, /accessBehavior/); assert.doesNotMatch(bad.firstError, /other/);
+  const silent = await pasteboardAccessFlags(ROOT, 'senses', [], 't', fake({ code: 1, stdout: '', stderr: '' }).run);
+  assert.equal(silent.compiled, false); assert.equal(silent.firstError, null);
+  for (const app of ['voice', 'browser']) { const f = fake({ code: 0, stdout: '', stderr: '' }); assert.deepEqual(await pasteboardAccessFlags(ROOT, app, [], 't', f.run), { flags: [], checked: false }); assert.equal(f.calls.length, 0, `${app}: the compiler is not run`); }
+});

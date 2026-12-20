@@ -56,7 +56,8 @@ const mod = (id: string, extra: Record<string, unknown> = {}) => ({ id, version:
 let pcc: ResolverInputs['pcc'] = { state: 'ready', reason: null };
 const inputs = (): ResolverInputs => ({ asOf: 1_900_000_000_000, native: { apps: { senses: { state: 'ready', modules: [
   mod('calendar', { operations: ['calendars', 'upcoming', 'create', 'deleteCreated', 'requestAccess'], permission: { calendar: 'granted' } }), mod('apps', { operations: ['open', 'find', 'openURL', 'browsers'] }), mod('media', { operations: ['control', 'play'] })] } } } as never,
-  consent: { capabilities: [] } as never, shortcuts: loadShortcutPrefs(), cloud: loadCloudPrefs(), reserved: { 'TAI Save to Notes': true, 'TAI Read Note': true, 'TAI Cloud': true, 'TAI ChatGPT': false }, navigator: true, pcc });
+  consent: { capabilities: [...armed.keys()].map(id => ({ id, kind: 'standing', armed: true, standing: true, canStand: true })) } as never, shortcuts: loadShortcutPrefs(), cloud: loadCloudPrefs(),   // v6.8.8.10 s2 (Gate A, rule 19): the stand-in ledger's armed consents are what the snapshot reads (the three Desktop Bridge switches are on only with theirs armed)
+   reserved: { 'TAI Save to Notes': true, 'TAI Read Note': true, 'TAI Cloud': true, 'TAI ChatGPT': false }, navigator: true, pcc });
 
 function fresh() {
   localStorage.clear(); resetShortcutPrefsForTests(); resetPaidChoiceForTests(); resetHeyTiaForTests(); resetAmbientForTests(); saveCloudPrefs({ ...CLOUD_PREF_DEFAULTS });
