@@ -6,6 +6,7 @@
 // quit), at the next start from the last snapshot kept here. Numbers and names only; never his words.
 import type { TaiSessionV1, TaiSessionMode } from '../sessionProtocol';
 import type { LedgerRow } from '../../ledger';
+import { paidDayOf } from './paidSpend';   // v6.8.8.10 s5 (0.6): one day key, not one built by hand
 
 export const REALTIME_MODES: readonly TaiSessionMode[] = Object.freeze(['xai-realtime', 'gemini-live-free', 'gemini-live-paid']);
 export const isRealtimeMode = (m: TaiSessionMode | null | undefined): boolean => !!m && REALTIME_MODES.includes(m);
@@ -82,7 +83,8 @@ export function recoverRealtimeReceipt(record: (row: Omit<LedgerRow, 'id' | 'at'
 export const PAID_REALTIME_MODES: readonly TaiSessionMode[] = Object.freeze(['xai-realtime', 'gemini-live-paid']);
 export const REALTIME_TODAY_KEY = 'locai-tai-realtime-today-v1';
 const labelOfMode = (m: TaiSessionMode) => (m === 'xai-realtime' ? 'Grok Realtime' : 'Gemini Live');
-const dayOf = (t: number) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+/** The local day a total belongs to: the same stored key the paid brain's day uses (paidSpend.ts paidDayOf), never words. */
+const dayOf = (t: number) => paidDayOf(t);
 type DayTotals = { day: string; byMode: Partial<Record<TaiSessionMode, number>> };
 const readDay = (store: Store, now: number): DayTotals => {
   try { const raw = store?.getItem(REALTIME_TODAY_KEY); const v = raw ? JSON.parse(raw) as DayTotals : null; if (v && v.day === dayOf(now) && v.byMode && typeof v.byMode === 'object') return v; } catch { /* damaged: a new day */ }

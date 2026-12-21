@@ -44,6 +44,16 @@ Defects the tests found, fixed before the push: the Gallery never rendered the s
 
 Checked here, as the kickoff asked (no container sweep): `npx tsc -b` clean; `node scripts/preflight.mjs --runs-ci` PREFLIGHT_METADATA_PASS (it lists 329 push files; the CI Mac runs them); `tai-persona-registry.tsx` and every new and rewritten test pass, run one file at a time, with the existing tests the test agents found reading the changed files (about 220, among them every test of `turn/deepTools.ts` and of TaiCompanion); the design lint passes; the boot check visits 63 views with 0 failed (its two "no ability cards to measure" notes are the same as at `1a9398ed`, GATE_S1). The two Swift-only voice tests report NOT RUN here (no Swift toolchain).
 
+## The follow-up: run 50878456321's three red files (Ty, 12-21)
+
+Run 50878456321 on `957dc0d2`: typecheck, build, the design lint, all Swift, 4 of 4 native simulations, 9 of 9 model integration; quick lane 850 of 853. Each of the three fixed at its cause:
+
+1. `tests/mounted-ui/tai-companion.tsx` (`v681.tai.contained_no_authority`): `components/tai/` had gained imports outside its presentation-only list (Gate C's `./docWork`, and the earlier `brains/realtimeSpend` and a type import of `./TaiCompanion`, which the test's list had been widened for). The host now computes Mini TIA's dock dollars (`sessionSpendUsd`) and hands them to TaiCompanion as a plain number (`dockSpendUsd`); the hands look's type lives in `taiModel.ts`. The list loses `realtimeSpend` and `./TaiCompanion` and gains only `./docWork`, with a new assertion that `docWork.ts` imports nothing.
+2. `tests/live-session/v6888-s7-date-words.ts`: `brains/realtimeSpend.ts` built its day key by hand; it uses the one stored day key, `paidSpend.ts` `paidDayOf`.
+3. `tests/mounted-ui/v68810-s5-gate-b-ui.tsx` (`new_entry_pinned_first…`): reproduced here only under load (three copies on busy CPUs): the wall showed 0 cards right after Randomize. Cause, in Gallery.tsx: every archive read set `loading`, which replaced the whole wall with "Loading archive…", and the read also runs by itself 250 ms after any new entry is written (`subscribeArchive`). So each entry arriving while the Gallery was open blanked the wall and lost its scroll place. Only the first read, before any record is known, shows the line now; a later read refreshes the wall in place. Under the same load, six runs of the file pass.
+
+Checked here: `npx tsc -b` clean; `node scripts/preflight.mjs --runs-ci` PREFLIGHT_METADATA_PASS; the three files, every session 5 test, `tai-persona-registry.tsx` and the tests that read the files these fixes touch (realtimeSpend, voiceReceipt, taiModel, visualPreview, TaiCompanion's mounts, the Gallery's) pass, one file at a time. The fix push is the follow-up's one CI run, named in RESUME.
+
 ## Not proven here
 
 Everything on Ty's Mac: the drawer and the preview on his screen and GPU (the screenshots here are headless Chromium), the Document work look during a real document edit, the Gallery's flight on his archive, the realtime voices seeded on the real cards, the chip's total over a real day, the paid look's evidence with Claude's real answer, "Loading <model>" after a real restart on a Live card, and session 4's untested web errands (RESUME steps 5 and 6).

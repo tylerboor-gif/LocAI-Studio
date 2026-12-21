@@ -2068,7 +2068,12 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
         )}
       </div>
 
-      {loading ? (
+      {/* v6.8.8.10 s5 (Gate B follow-up, CI run 50878456321). Cause: every archive read set `loading`, and `loading` replaced
+          the whole wall with "Loading archive…". The read also runs on its own after any new entry is written
+          (subscribeArchive, 250 ms after the write), so each entry that arrived while the Gallery was open blanked the wall,
+          lost its scroll place and, in Randomize, dropped the cards under his click. Only the first read, before any record
+          is known, shows the line; a later read refreshes the wall in place. */}
+      {loading && records.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '56px 0', color: 'var(--text-dimmer)', fontSize: 13 }}>Loading archive…</div>
       ) : filtered.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '64px 0' }}>

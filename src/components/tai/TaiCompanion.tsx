@@ -1,7 +1,6 @@
-import type { HandsPresence } from './taiModel';
+import type { HandsPresence, HandsActionLook } from './taiModel';
 import { replyInProgress } from './sessionPresentation';
 import { hybridModeName } from '../../utils/tai/sessionProtocol';
-import { sessionSpendUsd } from '../../utils/tai/brains/realtimeSpend';   // v6.8.8.10 s5 (0.7)
 import { CapabilitySwitch } from '../CapabilitySwitch';
 import { Card, DetailPill, IconButton, Segmented, Select, SettingRow, Surface } from '../ui';
 import { StageReadoutDrawer } from './StageReadoutDrawer';   // v6.8.8.10 s5 (Gate A)
@@ -244,6 +243,9 @@ export interface TaiCompanionProps {
   handsAction?: HandsActionLook | null;
   /** v6.8.8.10 s5 (Gate C2): a document tool is running (documents/docWorkSignal.ts): her Document work look. */
   documentWork?: boolean;
+  /** v6.8.8.10 s5 (0.7): the running session's dollars as the top bar's chip reads them (the host computes it: brains/realtimeSpend.ts
+   *  sessionSpendUsd), so Mini TIA's dock and the chip agree; null when no price is known. A plain number: no spend module here. */
+  dockSpendUsd?: number | null;
 }
 
 /** v6.8.8 A2-5 — Mini TIA's line by the mic control: the host's start error, else why the last voice session ended with an
@@ -257,7 +259,7 @@ export function micStartLine(s: TaiConversationProps['session'] | undefined, hos
 }
 
 /** s10 (H7): what the stage's action look shows. */
-export interface HandsActionLook { act: 'type' | 'press'; app: string; state: 'acting' | 'yours'; control?: string }
+export type { HandsActionLook } from './taiModel';
 /** s10 (H7): the action look over the stage: her own tint, distinct from the read's scan; a bold blinking caret while she
  *  types, a ring closing on its point while she presses, and "Yours" (still, no firing) once he took over. */
 export function HandsActionOverlay({ look }: { look: HandsActionLook }) {
@@ -267,7 +269,7 @@ export function HandsActionOverlay({ look }: { look: HandsActionLook }) {
     <span className="tai-hands-act-label">{yours ? 'Yours' : look.act === 'type' ? `Typing in ${look.app}` : `Pressing${look.control ? ` ${look.control}` : ''} in ${look.app}`}</span>
   </div>;
 }
-export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, liveView, active, stageVisible = true, stageHost, selected, onOpenCompanion, createRenderer, webgl, lifecycle, conversation, imageDraft, renderSettings, workingMode, setup, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey, micStartError, nativeBuilding = null, working: work = null, handsAction: handsActionLive = null, documentWork = false }: TaiCompanionProps) {
+export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, liveView, active, stageVisible = true, stageHost, selected, onOpenCompanion, createRenderer, webgl, lifecycle, conversation, imageDraft, renderSettings, workingMode, setup, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey, micStartError, nativeBuilding = null, working: work = null, handsAction: handsActionLive = null, documentWork = false, dockSpendUsd = null }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   /* v6.8.8.10 s5 (Gate A4): the Visual-State Previewer. While a state plays, the scene, the horizon, a look's aperture and her
      hands' look are drawn from it (visualPreview.ts previewLook) instead of the session; a session that draws anything but
@@ -931,9 +933,9 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
             <span className="tai-dock-live" role="status" data-tai-dock-live>
               {ambientMic === 'hot' ? `● Ambient microphone on · listening for "${ambient!.wakePhrase}"` : ambientMic === 'armed' && !runtime.micOn ? `◌ Ambient armed · microphone off` : runtime.micOn ? `● Mic on${conversation.session.privacy.egress === 'google-live' ? ' · Google' : conversation.session.privacy.egress === 'xai-realtime' ? ' · xAI' : ''}` : runtime.fixture ? 'Rehearsal · no audio' : 'Mic off'} · {ambient?.armed && !ambient?.engaged && (runtime.state === 'listening' || runtime.state === 'rest') ? 'ambient' : runtime.state === 'listening' && !runtime.micOn ? 'waiting' : runtime.state}
               {/* v6.8.5.3 Gate A — a session that continues across routes keeps its spend state visible too. */}
-              {/* v6.8.8.10 s5 (0.7): the same figure as the top bar's chip (realtimeSpend.ts sessionSpendUsd: a Gemini Live session's
-                 usage, which its meter's estimateUsd never holds), so Mini-TIA and the chip never disagree. */}
-              {metered ? (() => { const usd = sessionSpendUsd(conversation.session); return <span data-tai-dock-spend> · {usd != null ? `~$${usd.toFixed(2)} est.` : 'spend unknown'}</span>; })() : null}
+              {/* v6.8.8.10 s5 (0.7): the same figure as the top bar's chip, handed in by the host (dockSpendUsd: a Gemini Live
+                 session's usage, which its meter's estimateUsd never holds), so Mini-TIA and the chip never disagree. */}
+              {metered ? <span data-tai-dock-spend> · {dockSpendUsd != null ? `~$${dockSpendUsd.toFixed(2)} est.` : 'spend unknown'}</span> : null}
             </span>
           )}
           {startLine && <span className="tai-dock-status" role="alert" data-tai-dock-start-error title={startLine}>{startLine}</span>}

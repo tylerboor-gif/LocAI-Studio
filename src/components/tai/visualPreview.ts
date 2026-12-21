@@ -3,9 +3,8 @@
 // presentation-only override: Play draws TIA's orb and horizon (Full stage and Mini) in the chosen state until Stop, or until
 // a real live session takes over. It opens no microphone, sends nothing and holds no session authority: it only replaces
 // what the scene and the horizon are told to draw. Plain module state (one TIA in the app), no React.
-import type { TaiRuntimeVisual } from './taiModel';
+import type { TaiRuntimeVisual, HandsActionLook } from './taiModel';
 import type { HorizonVisionKind, HorizonVisionStage } from './horizon/horizonBus';
-import type { HandsActionLook } from './TaiCompanion';
 
 export type VisualPreviewId = 'rest' | 'listening' | 'ambient' | 'thinking' | 'speaking' | 'interrupted' | 'scribing' | 'camera-look' | 'screen-look' | 'hands-typing' | 'hands-pressing' | 'document-work';
 /** Every state the previewer offers, in Ty's order (12-21). */

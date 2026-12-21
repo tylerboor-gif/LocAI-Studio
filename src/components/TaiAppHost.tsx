@@ -159,7 +159,7 @@ import { documentWorkActive, subscribeDocumentWork, documentWorkRevision } from 
 import { dockSummary, takeDockPlacements } from './tai/dockStats';
 import { emitHandsEvent, currentExecution, currentWork, subscribeExecution } from '../utils/tai/hands/events';
 import { watchSleepWork } from '../utils/tai/sleep/sleepWork';
-import { noteRealtimeSession, noteRealtimeSelected } from '../utils/tai/brains/realtimeSpend';
+import { noteRealtimeSession, noteRealtimeSelected, sessionSpendUsd } from '../utils/tai/brains/realtimeSpend';
 import { isRealtimeVoiceMode, realtimeVoiceFor, realtimeVoiceRoster, REALTIME_VOICE_MODES } from '../utils/tai/realtimeVoices';   // v6.8.8.10 s5 (0.8)
 /** v6.8.8 D2: how often Mini TAI's placement counts are written (a row only when there were placements). */
 export const DOCK_ROW_MS = 5000;
@@ -854,6 +854,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         working={work}
         handsAction={handsAction}
         documentWork={documentWorkNow}   // v6.8.8.10 s5 (Gate C2): her Document work look while a document tool runs
+        dockSpendUsd={sessionSpendUsd(session)}   // v6.8.8.10 s5 (0.7): Mini TIA's dock reads the chip's own figure, computed here
         onOpenCompanion={() => requestTestLabView('tai-companion')}
         dockBadge={<TaiJobsBadge />}
         doing={<TaiDoingLine />}
