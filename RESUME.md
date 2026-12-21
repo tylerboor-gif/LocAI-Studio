@@ -17,6 +17,6 @@ Tell the session "done", with anything that did not work.
 
 ## Status and links
 
-- Branch `claude/great-pascal-xgebkz`, continued from session 3's tip `12a8c55e`. Not released; no pull request. Run 50724532559 on `c8594752`: all Swift, 4 of 4 native simulations, 9 of 9 model integration, three stale mounted tests (fixed). The session's last CI run is on the push that carries this page, named in BUILD_STATE once read.
+- Branch `claude/great-pascal-xgebkz`, continued from session 3's tip `12a8c55e`. Not released; no pull request. Run 50724532559 on `c8594752`: all Swift, 4 of 4 native simulations, 9 of 9 model integration, three stale mounted tests (fixed). The session's last CI run: 50822923710 (sandbox CI) on `9cfd3234`, running when this was written; its verdict is read from GitHub Actions.
 - Plan [PLAN](docs/build-contract/v6.8.8.10/PLAN.md); kickoff [SESSION_4](docs/build-contract/v6.8.8.10/SESSION_4.md); report [GATE_S4](docs/build-contract/v6.8.8.10/GATE_S4.md); earlier [GATE_S3](docs/build-contract/v6.8.8.10/GATE_S3.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
 - Questions for Ty: in GATE_S4 (mh5, carried).

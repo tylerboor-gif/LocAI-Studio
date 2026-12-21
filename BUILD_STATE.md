@@ -15,8 +15,8 @@ Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift chang
 | Gate A (plain stop reasons, term sources, keep-signed-in reopen, the general web errand) | `661f936a` code, `b080e22f` tests (skip marker) |
 | Gate B (Browser computer use switch; the LocAI Browser driver; Claude's browser toolset and Gemini's computer use; web_errand) | `94ea3807` code (skip marker); tests in the CI push |
 | Gate C1 (a Qwen or Gemma check-up scores only that brain) | `c8594752` |
-| Gate C2, C3 (the judge reads LocAI's own made-whole commands; four desk and document cases; three replay checks, no new turn), the three stale tests from run 50724532559, the plain "Browser computer use" label | the follow-up CI push (Ty, 12-21) |
-| CI runs | 50724532559 on `c8594752`: all Swift, 4 of 4 native simulations, 9 of 9 model integration, three stale mounted tests (fixed in the follow-up); the follow-up push's run named in RESUME |
+| Gate C2, C3 (the judge reads LocAI's own made-whole commands; four desk and document cases; three replay checks, no new turn), the three stale tests from run 50724532559, the plain "Browser computer use" label | `9cfd3234` (Ty, 12-21) |
+| CI runs | 50724532559 on `c8594752`: all Swift, 4 of 4 native simulations, 9 of 9 model integration, three stale mounted tests (fixed in the follow-up); the follow-up's run 50822923710 on `9cfd3234` (pushed; verdict not yet read) |
 
 Not done and not claimed: owner-Mac acceptance; anything spoken; every provider's acceptance of the new request shapes (no network call was made); the four new check-up cases measured on Ty's Mac; the merge (Ty merges).
 
