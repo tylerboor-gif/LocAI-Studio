@@ -1,6 +1,6 @@
 # v6.8.8.10 "Everyday TIA, her desk and her eyes" - close
 
-**NOT RELEASED. Candidate.** Closed in one final pass (Gate Z.0, then Gate Z) on `claude/focused-faraday-4ijoxk`, continued from session 5's tip `31da05e7` (its run 50889664451 on `9ea3d0e8`, green). The close's one CI push and its run are named in RESUME and BUILD_STATE; the candidate is that push's tip, and Ty merges (one pull request into `main`, his approval first).
+**NOT RELEASED. Candidate.** Closed in one final pass (Gate Z.0, then Gate Z) on `claude/focused-faraday-4ijoxk`, continued from session 5's tip `31da05e7` (its run 50889664451 on `9ea3d0e8`, green). The close's one CI push is `1fb6e08e` (run 50929018204, its verdict read from GitHub Actions); pull request tylerboor-gif/LocAI-Studio#129, open; the candidate is that push's tip, and Ty merges (one pull request into `main`, his approval first).
 
 Built and checked on Linux. Every owner-Mac number below is Ty's, from his 12-20 and 12-21 exports; nothing here claims a Mac result this close did not see.
 

@@ -18,6 +18,7 @@ Then, if it all holds: approve the pull request `v6.8.8.10` into `main` and merg
 
 ## Status and links
 
-- Candidate: the tip of `claude/focused-faraday-4ijoxk` after the close's push. Not released. The closing CI run: named below once pushed.
+- Candidate: the tip of `claude/focused-faraday-4ijoxk` (the close's code push `1fb6e08e` and this paperwork, skip marker). Not released. The closing CI run: 50929018204 (sandbox CI) on `1fb6e08e`, running when this was written; pull only once it shows green.
+- Pull request: [tylerboor-gif/LocAI-Studio#129](https://github.com/tylerboor-gif/LocAI-Studio/pull/129) `v6.8.8.10` into `main`, open for your approval (not merged).
 - Close report [CLOSEOUT](docs/build-contract/v6.8.8.10/CLOSEOUT.md); plan [PLAN](docs/build-contract/v6.8.8.10/PLAN.md); last report [GATE_S5](docs/build-contract/v6.8.8.10/GATE_S5.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
 - Questions for Ty: the archive branch (CLOSEOUT).

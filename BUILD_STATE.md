@@ -15,7 +15,7 @@ Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift chang
 | Z1 The version 6.8.8.10 in five places; native versions unchanged | Built as written |
 | Z2 CLOSEOUT | Written (Ty's 12-20 and 12-21 numbers only) |
 | Z3 Releases entry, BUILD_STATE, AGENTS, the code map, TEST_DISPOSITION, RESUME | Written |
-| Z4 The one closing CI push; the pull request | Named in RESUME |
+| Z4 The one closing CI push; the pull request | `1fb6e08e`, run 50929018204 (pushed; verdict not yet read); pull request [tylerboor-gif/LocAI-Studio#129](https://github.com/tylerboor-gif/LocAI-Studio/pull/129), open, not merged |
 
 Not done and not claimed: owner-Mac acceptance of Gate Z.0; the milestone grid (Ty dispatches it); the archive branch (Ty's word, CLOSEOUT); the merge (Ty merges).
 
