@@ -8,6 +8,7 @@
 // answers. The real components and stores; the launcher is a stand-in transport (the consent ledger, made up); no Mac, no
 // model, no network, nothing reads today's date. $0.
 import '../support/setup';
+import { setPaidBrainAllowed } from '../../src/utils/tai/brains/paidBrainPrefs';
 import { strict as assert } from 'node:assert';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -180,6 +181,7 @@ try {
       assert.equal(qa('input', m.host).length, 0, 'read here; nothing that cannot move is drawn as a slider');
       await click(q('[data-tai-seat-pill="pcc"]', m.host)); assert.equal(loadDeepBrainChoice(), 'pcc');
       assert.equal(q('[data-tai-seat-params="none"] .ui-card-text', m.host)!.textContent, 'Set by Apple. Nothing here can move.');
+      setPaidBrainAllowed(true);   // v6.8.8.10 s5 (0.1, rule 19): a paid card is chosen only while his Paid brain permission is on
       await click(q('[data-tai-seat-pill="paid:anthropic"]', m.host)); assert.equal(paidChoice() !== null, true, 'the paid brain chosen');
       assert.equal(q('[role="radio"][aria-checked="true"]', m.host)!.dataset.taiSeatPill, 'paid:anthropic');
       assert.match(q('[data-tai-seat-params="none"] .ui-card-text', m.host)!.textContent!, /on its card in Accounts/);

@@ -882,6 +882,18 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v68810-s5-gate-0.ts',
   // v6.8.8.10 s5 Gate 0 mounted: the ability card's title line (title, status, one switch; Change folders in the body; the paid tag under the title), the vision evidence for a paid look, the run card's score and Export CSV
   'tests/mounted-ui/v68810-s5-gate-0-ui.tsx',
+  // v6.8.8.10 s5 Gate A: where the Visuals drawer sits under the readout (drawerPlace), the Visual-State Previewer's twelve states in Ty's order, what each draws (previewLook), the one-preview store (choose, Play, Stop, subscribers) and that a live session ends it
+  'tests/live-session/v68810-s5-gate-a.ts',
+  // v6.8.8.10 s5 Gate A mounted: no left pane, the readout's Visuals handle, the drawer opens pinned on the shell, Unpin and leave closes it after the grace, Escape (not from a popover or list) and the handle close it, no Minimize or Close, one Motion card, the three sliders on one Look card, the previewer's Play/Stop on the scene's state and a live session taking over
+  'tests/mounted-ui/v68810-s5-gate-a-ui.tsx',
+  // v6.8.8.10 s5 Gate B: galleryShuffle (a seeded permutation, new entries pinned first newest first, the view and order kept across reads), buildFlatRowModel (headers only when entries are pinned), shootPlace and the shootout hook (140 ms intent, 200 ms grace, focus, Open and Redo)
+  'tests/live-session/v68810-s5-gate-b.tsx',
+  // v6.8.8.10 s5 Gate B mounted: Gallery's Timeline by default with the action pills, Randomize reshuffles and recedes the spine, the toggle back, a new entry pinned until the next shuffle, the view kept across a remount, the card shootout on hover and focus
+  'tests/mounted-ui/v68810-s5-gate-b-ui.tsx',
+  // v6.8.8.10 s5 Gate C: Document work (Ty 12-21): the dot-font words, the 2.6 s word / 2.8 s cascade clock, a fresh word each cycle, the horizon's document-edit state, the docWorkSignal bracket and a real runDeepTool edit and read being document work (on during the service call, off after a throw).
+  'tests/live-session/v68810-s5-gate-c.ts',
+  // v6.8.8.10 s5 Gate C mounted: the real TaiScene draws Document work for six seconds, flies into the word and returns to the sphere (reduced motion does not fly); TaiCompanion draws document-edit over rest, keeps speaking, the previewer plays it and real document work ends a preview.
+  'tests/mounted-ui/v68810-s5-gate-c-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

@@ -2132,6 +2132,7 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
         </>
       )}
 
+      {shoot.node /* v6.8.8.10 s5 (B5): the hover shootout, placed on document.body */}
       {/* Detail overlay — the prompt-retrieval workflow */}
       {detail && !fullView && (
         <div onClick={() => setDetail(null)}

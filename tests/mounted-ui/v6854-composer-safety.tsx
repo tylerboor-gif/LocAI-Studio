@@ -109,7 +109,9 @@ await provesAsync({claim:undefined as never,id:'v6854.c.real_session_emergency_s
   assert.equal(diagnostics.querySelectorAll('.ui-popover-body button').length,6,'the six previews');
   const deliberate=[...diagnostics.querySelectorAll('button')].find(b=>b.textContent==='Deliberate')!;
   await act(async()=>deliberate.click());await settle();
-  assert.match(host.querySelector('[data-reaction-source=rehearsal]')?.textContent??'',/Rehearsal: audition deliberating/,'preview remains labelled and logged');
+  // v6.8.8.10 s5 (Gate A, rule 19): the reaction log moved from the left pane into the Visuals drawer's "What TIA reacted to" pill (both mount only while open).
+  await click('[data-taui-drawer-handle]');await act(async()=>(document.querySelector('[data-taui-drawer] [data-taui-reactions] .ui-detail-pill') as HTMLButtonElement).click());await settle();
+  assert.match(document.querySelector('[data-reaction-source=rehearsal]')?.textContent??'',/Rehearsal: audition deliberating/,'preview remains labelled and logged');
   assert.equal(foreign,0);
  } finally {await act(async()=>root.unmount());host.remove();setFixtureTransports(original);globalThis.fetch=oldFetch;}
 });

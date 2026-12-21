@@ -6,6 +6,7 @@
 // Ctrl+Shift+Space, never hover), only one composer is ever mounted, opening it sends/spends nothing and keeps the stage's
 // space, and Escape returns focus to the orb. Scripted launcher; no WebGL here (deformation is browser evidence, E1 docs).
 import '../support/setup';
+import { deskPresence } from '../../src/utils/tai/senses/deskPresence';
 import { prohibitedLauncherCalls } from '../support/launcherRoutes';   // v6.8.6.6 Gate 5c: route-aware, not a total count
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -264,7 +265,10 @@ await provesAsync({ claim: ['v6852.void_composer', 'v6852.mini_composer'], id: '
     await act(async()=>props(textarea).onChange!({target:{value:retained}}));await settle();
 
     // Minimise: the TAI docks; the composer stays on the stage until summoned.
-    await click(document.querySelector('[data-tai-action="minimize"]'), 'minimize');
+    // v6.8.8.10 s5 (Gate A, Ty 12-21): the stage has no Minimize button. The one way left to dock her with the stage still up is a Desk Lab run
+    // (deskPresence: full → minimized, and back on stop); that is what docks her here.
+    assert.equal(document.querySelector('[data-tai-action="minimize"]'), null, 'no Minimize button on the stage');
+    await act(async () => { deskPresence.start({ stage: () => null, record: () => {} }); }); await settle(120);
     const summon = document.querySelector('[data-tai-summon]') as HTMLButtonElement;
     assert.ok(summon, 'the docked orb can summon the composer');
     assert.equal(summon.getAttribute('aria-expanded'), 'false');
@@ -336,7 +340,7 @@ await provesAsync({ claim: ['v6852.void_composer', 'v6852.mini_composer'], id: '
     assert.equal(document.querySelector('[data-tai-whisper]'), null, 'and dismisses it');
     assert.equal(prohibitedLauncherCalls(calls).length, before, 'nothing was sent at any point');
 
-    await click(document.querySelector('[data-tai-action="restore"]'), 'restore');
+    await act(async () => { deskPresence.stop(); }); await settle(120);   // the run ends: she goes back to the stage
     await key(window, { key: ' ', code: 'Space', ctrlKey: true, shiftKey: true });
     assert.equal(document.querySelector('[data-tai-whisper]'), null, 'the Mini exists only while TAI is docked');
   } finally {

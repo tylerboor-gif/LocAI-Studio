@@ -1,4 +1,3 @@
-import { createPortal } from "react-dom";
 import { TestLabShell } from "../components/TestLabShell";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { NavigationPlan } from "../utils/testLab/commands";
@@ -70,12 +69,7 @@ export function TestLab({
   useLayoutEffect(() => { if (hostedTai) testLabFacts.set(facts); }, [hostedTai, facts]);
   useLayoutEffect(() => () => { if (hostedTai) testLabFacts.set({ ...TEST_LAB_DEFAULTS }); }, [hostedTai]);
 
-  const contextNode = (
-    <div className="taui-context" data-taui-context>
-      <h2 className="taui-title">{COMPANION.name}</h2>
-      <p>Talk or type to TIA; “/” prepares a destination draft. Nothing sends, spends or acts on its own.</p>
-    </div>
-  );
+  // v6.8.8.10 s5 (Gate A): the stage has no left pane, so the Companion's context lines are gone with it.
   return (
     <TestLabShell active={active} view={selected} name={VIEWS.find(v => v.id === selected)?.name ?? COMPANION.name} companion={companion}>
       {host.error && <div role="alert" className="tl-error">{host.error}</div>}
@@ -85,8 +79,7 @@ export function TestLab({
       {hostedTai ? <>
         <div ref={setStageEl} data-tai-stage-slot style={{ display: "contents" }} />
         {tuningView && <div ref={setTuningEl} data-tai-tuning-slot style={{ display: "contents" }} />}
-        {companion && host.contextEl && createPortal(contextNode, host.contextEl)}
-      </> : <TaiAppHost embedded={{ facts, context: contextNode }}
+      </> : <TaiAppHost embedded={{ facts }}
         onNavigate={onNavigate} xaiApiKey={xaiApiKey} radialContext={radialContext} onTaiImageDraft={onTaiImageDraft} />}
     </TestLabShell>
   );

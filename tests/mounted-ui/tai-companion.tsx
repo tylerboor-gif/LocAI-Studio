@@ -193,14 +193,19 @@ await provesAsync({ claim: 'plan.35.18', id: "v681.tai.modes_single_canvas", evi
   await act(async () => { window.dispatchEvent(Object.assign(new Event("keydown"), { key: "Escape" })); }); await settle();
   assert.ok(q(".tai-slot")!.contains(host), "Escape leaves the panel as it was");
   assert.equal(host.querySelector("canvas"), canvas, "same canvas — no remount, no new WebGL context");
-  await press("minimize");
+  // v6.8.8.10 s5 (Gate A, Ty 12-21): the panel has no Minimize or Close button any more. TIA docks when her page is left (selected false)
+  // and the dock's own Restore / Close remain.
+  assert.equal(q('[data-tai-action="minimize"]'), null, "no Minimize button"); assert.equal(q(".tai-panel [data-tai-action=\"close\"]"), null, "no Close button on the panel");
+  await m.render({ active: true, selected: false });
   assert.ok(q(".tai-dock-orb")!.contains(host), "minimized: docked in the corner");
   assert.ok(q("[data-tai-dock]"), "dock rendered");
-  await press("restore");
-  assert.ok(q(".tai-slot")!.contains(host), "restore brings it back to the panel");
+  await m.render({ active: true, selected: true });
+  assert.ok(q(".tai-slot")!.contains(host), "coming back to her page brings it back to the panel");
   assert.equal(host.querySelector("canvas"), canvas, "still the same canvas after the full round trip");
   assert.equal(m.gl.calls.dispose, 0, "nothing was torn down while changing modes");
-  await press("close");
+  await m.render({ active: true, selected: false });
+  await press("close");   // the Mini dock's own Close
+  await m.render({ active: true, selected: true });
   assert.equal(m.gl.calls.dispose, 1, "close releases the renderer");
   assert.equal(q("[data-tai-dock]"), null); assert.equal(q(".tai-overlay"), null);
   assert.ok(q('[data-tai-action="wake"]'), "closed: the panel offers Wake TAI");
@@ -295,7 +300,11 @@ await provesAsync({ claim: 'plan.35.18', id: "v681.tai.fallback_and_accessibilit
   assert.equal(host.getAttribute("role"), "application"); assert.equal(host.getAttribute("tabindex"), "0");
   assert.match(host.getAttribute("aria-label")!, /not model internals/);
   host.dispatchEvent(key("keydown", { key: "ArrowLeft", bubbles: true }));
-  for (const a of ["minimize", "close"]) assert.ok(q(`[data-tai-action="${a}"]`)?.tagName === "BUTTON", `${a} is a real keyboard-reachable button`);
+  // v6.8.8.10 s5 (Gate A): Minimize and Close left the panel; the Mini dock's own Restore / Close are real buttons.
+  for (const a of ["minimize", "close"]) assert.equal(q(`.tai-panel [data-tai-action="${a}"]`), null, `${a} is not on the panel`);
+  await m.render({ active: true, selected: false });
+  for (const a of ["restore", "close"]) assert.ok(q(`[data-tai-dock] [data-tai-action="${a}"]`)?.tagName === "BUTTON", `the dock's ${a} is a real keyboard-reachable button`);
+  await m.render({ active: true, selected: true });
   assert.equal(q('[data-tai-action="expand"]'), null, "v6.8.8.3 Gate B: Expand is retired");
   const calm = q('[role="switch"][aria-label^="Calm motion:"]') as HTMLButtonElement;
   assert.ok(calm && calm.getAttribute("role") === "switch" && !calm.hasAttribute("disabled"), "Calm motion is an owner control (reduced-motion behaviour itself is proven in v681.tai.scene_lifecycle)");
@@ -349,8 +358,6 @@ await provesAsync({ claim: 'plan.35.18', id: "v681.tai.test_lab_integration", ev
   active = true; await act(async () => r.update(page())); await settle();
   assert.equal(r.root.find((n) => n.type === TaiCompanion), instance);
   assert.equal(r.root.findAll(n=>n.type==='textarea'&&n.props.id==='tl-command').length, 1);
-  const logText=JSON.stringify(r.root.findByProps({className:'tai-reactions'}).findAll(n=>n.type==='span').map(n=>n.children.join('')));
-  assert.match(logText,/Universal Composer resolved/);assert.match(logText,/Generate cluster lit/,'actual Composer destination reaches persistent TAI across leave/return');
   // The TAI proposal is TAI's, not the Composer's.
   const plan = promotionPlan({ id: "tai-companion", status: "owner-tested", note: "Smooth", updatedAt: 1 });
   assert.match(plan, /^# TAI Companion — production implementation proposal/);
@@ -358,6 +365,19 @@ await provesAsync({ claim: 'plan.35.18', id: "v681.tai.test_lab_integration", ev
   assert.equal(proposalFileName("tai-companion"), "TAI-Companion-production-proposal.md");
   assert.equal(proposalFileName("universal-composer"), "Universal-Composer-production-proposal.md");
   off(); await act(async () => r.unmount());
+  /* v6.8.8.10 s5 (Gate A, rule 19): the reaction log moved from the left pane into the Visuals drawer's "What TIA reacted to" pill (both
+     mount only while open, on the app shell: a portal the test renderer cannot draw). Same composer → destination → log chain, in the DOM. */
+  const el = document.createElement("div"); document.body.append(el); const dom = createRoot(el);
+  try {
+    await act(async () => dom.render(page())); await settle(80);
+    const area = document.querySelector("textarea#tl-command") as HTMLTextAreaElement;
+    const reactProps = (n: Element) => (n as unknown as Record<string, any>)[Object.keys(n).find((k) => k.startsWith("__reactProps"))!];
+    await act(async () => reactProps(area).onChange({ target: { value: "/generate-xai" } })); await settle();
+    await act(async () => (document.querySelector("[data-taui-drawer-handle]") as HTMLButtonElement).click()); await settle(40);
+    await act(async () => (document.querySelector("[data-taui-drawer] [data-taui-reactions] .ui-detail-pill") as HTMLButtonElement).click()); await settle(40);
+    const logText = document.querySelector(".tai-reactions")!.textContent!;
+    assert.match(logText, /Universal Composer resolved/); assert.match(logText, /Generate cluster lit/, "actual Composer destination reaches persistent TAI across leave/return");
+  } finally { await act(async () => dom.unmount()); el.remove(); }
 });
 
 // ── Containment: one persistent host mounts TAI; TAI itself holds no authority ─────────
@@ -402,7 +422,11 @@ proves({ claim: 'plan.35.18', id: "v681.tai.contained_no_authority", evidence: "
     /* v6.8.8.9 s5 (0.3): the seat names the seated local model (the profile list: data, no authority). */
     '../../utils/tai/localModels',
     /* v6.8.8.9 s6 (0b.5): when he last changed the Deep brain (a module that imports nothing, checked below). */
-    '../../utils/tai/brains/deepChange']);
+    '../../utils/tai/brains/deepChange',
+    /* v6.8.8.10 s5 (Gate A): the stage's Visuals drawer (a view: layout and open/pinned state) and the Visual-State Previewer's module state (presentation only; no session, microphone or network). */
+    './StageReadoutDrawer', './visualPreview',
+    /* v6.8.8.10 s5 (0.7): Mini TIA's spend line reads the one dollar figure of a running session (a pure reader; no transport or ledger). visualPreview.ts names the hands look's type (type-only). */
+    '../../utils/tai/brains/realtimeSpend', './TaiCompanion']);
   assert.deepEqual(imports.filter((i) => !allowed.test(i) && !v635.has(i)), [], "no navigation, sender, broker, ledger, Hub or Governor imports");
   assert.equal(/^\s*import\s/m.test(readFileSync('src/utils/tai/brains/deepChange.ts', 'utf8')), false, 'deepChange.ts imports nothing');
   assert.deepEqual([...readFileSync('src/components/tai/stageLayout.ts', 'utf8').matchAll(/from\s+['"]([^'"]+)['"]/g)].map((m) => m[1]), ['react'], 'stageLayout.ts imports React only');

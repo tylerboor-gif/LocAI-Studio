@@ -5,6 +5,8 @@
 .tai-panel[data-taui][data-taui-settings="contextual"] { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 1000px) { .tai-panel[data-taui], .tai-panel[data-taui][data-taui-settings="contextual"] { grid-template-columns: minmax(0, 1fr); } }
 .tai-panel[data-taui] > .taui-center { grid-column: 1; }
+/* The app shell places the one stage over a layout anchor with the same columns (62-v684-tai-context.css): one column now. */
+.test-lab { --tai-stage-columns: minmax(0, 1fr); --tai-stage-column: 1 / -1; }
 
 /* What she is doing (a simulation and its Stop, a native build): over the stage's upper left, never a grid row. */
 .tai-panel[data-taui] .taui-center > .taui-status-slot { position: absolute; top: 0; left: 0; z-index: 5; display: grid; gap: 4px; justify-items: start; max-width: min(420px, 45%); pointer-events: auto; }

@@ -124,7 +124,7 @@ export function ringTint(state: HorizonState, micOn: boolean): [number, number, 
   // Ambient armed with the microphone off keeps its calm teal. A HOT ambient microphone is shown by the ring itself (a
   // restrained red ring and a 12 o'clock dot, shader `u_hot`); the core stays calm (TaiCompanion), unlike live listening.
   // v6.8.6: the live microphone's red applies only to listening (and rest); every other state shows its own tint.
-  const rc: [number, number, number] = state === 'ambient' ? [0.25, 0.95, 0.72] : state === 'scribing' ? SCRIBING_TINT : micOn && (state === 'listening' || state === 'rest') ? [1, 0.04, 0.09] : state === 'speaking' ? [1, 0.72, 0.2]
+  const rc: [number, number, number] = state === 'ambient' ? [0.25, 0.95, 0.72] : state === 'scribing' ? SCRIBING_TINT : state === 'document-edit' ? DOCUMENT_TINT /* s5 (Gate C) */ : micOn && (state === 'listening' || state === 'rest') ? [1, 0.04, 0.09] : state === 'speaking' ? [1, 0.72, 0.2]
     : state === 'deliberating' ? [0.28, 0.66, 1] : state === 'processing' ? [0.75, 0.4, 1] : state === 'transcribing' ? [0.2, 1, 0.85]
     : state === 'interrupted' ? [1, 0.48, 0.15] : state === 'error' ? [0.4, 0.42, 0.48] : [0.42, 0.62, 1];
   return [0.85 + rc[0] * 0.15, 0.85 + rc[1] * 0.15, 0.85 + rc[2] * 0.15];

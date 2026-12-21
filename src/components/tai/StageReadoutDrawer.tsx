@@ -12,8 +12,9 @@ export const DRAWER_CLOSE_GRACE_MS = 200;
 type Place = { top: number; right: number; maxH: number };
 /** Where the drawer sits under the readout's box: its right edge on the readout's, its top just below, within the window. Pure. */
 export function drawerPlace(readout: { top: number; bottom: number; right: number }, view: { width: number; height: number }, gap = 8): Place {
-  const top = Math.round(Math.max(8, readout.bottom + gap)), right = Math.round(Math.max(8, view.width - readout.right));
-  return { top, right, maxH: Math.max(200, Math.round(view.height - top - 12)) };
+  const n = (v: number, d: number) => (Number.isFinite(v) ? v : d);   // a window with no size (a test DOM) places it at the corner
+  const top = Math.round(Math.max(8, n(readout.bottom, 0) + gap)), right = Math.round(Math.max(8, n(view.width, 0) - n(readout.right, 0)));
+  return { top, right, maxH: Math.max(200, Math.round(n(view.height, 0) - top - 12)) };
 }
 
 export function StageReadoutDrawer({ hud, children, title = 'Visuals' }: { hud: ReactNode; children: ReactNode; title?: string }) {

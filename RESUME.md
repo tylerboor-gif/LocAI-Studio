@@ -1,22 +1,53 @@
-No Swift changed: no rebuild, no macOS permission prompts.
+No Swift changed: no rebuild, no macOS permission prompts. Stopped before Gate Z: no version bump, no CLOSEOUT, no Releases entry, no pull request.
 
-# v6.8.8.10 session 4 is built (Gates 0, A, B and C): your stop, at most 20 minutes
+# v6.8.8.10 session 5 is built (Gates 0, A, B and C): the final .10 walkthrough, about 45 minutes
 
-0 private-cloud calls. The Paid Cloud and Live steps cost a few cents; everything else $0. Each step says its minutes, calls and dollars.
+0 private-cloud (PCC) calls in every step. Dollars: steps 5 and 6 only, about $0.06 together; everything else $0. Each step names the card, the switches, the minutes, the calls and the dollars.
 
-1. GitHub Desktop: **Fetch origin**, then **Pull**. In Terminal, in the LocAI folder: `npm install`. Quit LocAI and start it again; wait for "Getting ready" to end. (3 minutes; 0 calls; $0)
-2. TIA › Abilities › Controls. Under **Spending money** (and **Zero-egress**) you now see **Cloud voice sessions**, **Tools in cloud voice sessions** and **Browser computer use**; **What they may see** holds only your sources; **Camera and screen** has no Gemini switch. Turn on all three, and under What they may see turn on **pictures and looks**. (1 minute; 0 calls; $0)
-3. Pick **Apple + Paid Cloud** (Claude or Gemini) and ask "What am I holding?" with something in front of the camera. The reply's details say the picture went to the paid brain (`pictureBy: paid`), not the private cloud. (2 minutes; 0 calls; a few cents)
-4. Open the **Gemini Live** card with **Live 1** picked: its profile line says **tools on (N)**, not "tools off". Start a session, say two separate things, then ask "What am I holding?": the transcript shows two separate turns of yours, and she answers from the photo the first time. Stop. (3 minutes; 0 calls; a few cents)
-5. ParkRDU: ask for parking at RDU for a trip. At the sign-in card, turn on **Keep me signed in**: her window reopens on the same page. Sign in yourself, press **I've signed in**, and stop at the payment step (pay nothing). Quit LocAI, start it again, start the errand once more: you are still signed in. (5 minutes; 0 calls; $0)
-6. With Apple + Paid Cloud: "Use LocAI Browser to check the opening hours on https://www.ncmuseumofart.org". She works the page in her window and tells you the hours. Then ask her to do something final on a site (for example press a "Book" or "Sign in" button): she stops, brings her window forward and says it is yours to press. (3 minutes; 0 calls; a few cents)
-7. Only if you have two minutes more (outside the 20): start Gemini Live 1 or Grok and ask the same opening-hours question by voice (web_errand). (2 minutes; 0 calls; a few cents)
-8. TIA › Check-up › Skills, Deep brain on **Qwen 3.5 4B** (or Gemma): run a **Quick** check-up. Its plan has no "Apple's routing decision" step, and "Uses her tools" lists 36 cases, the last four dc1, dc2, doc1, doc2 (Finder selection, clipboard, a file edit, the next part). mh4 ("In Safari, google…") no longer misses when she searches Safari for the bakery's hours. (3 minutes; 0 calls; $0)
+## Step 1: pull and restart (3 minutes; 0 PCC; $0)
 
-Tell the session "done", with anything that did not work.
+GitHub Desktop: **Fetch origin**, then **Pull**. In Terminal, in the LocAI folder: `npm install`. Quit LocAI and start it again. Wait until the composer's "Getting ready" line is gone.
+
+## Step 2: Gate 0's fixes (6 minutes; 0 PCC; $0)
+
+1. TIA › Abilities › Controls, with **Qwen + Apple** (Qwen 3.5 4B) as her card. Under **Spending money**, turn **Paid brain** on: the side rail still shows Qwen + Apple chosen (nothing switches). Click the **Apple + Paid Cloud** card: it is chosen. Turn **Paid brain** off: she leaves the paid card, and the paid card now says "Paid brain is off. Turn it on in Abilities › Controls › Spending money…". Turn it back on for step 5.
+2. Abilities › **This Mac**: the **Find files** and **Your documents** cards have a clean title line (title, status, switch); "Paid brain: on/off" sits on its own line under the title; **Change folders** is a button inside the card. The tab strip (Controls, Decides, …) shows every pill whole.
+3. Choose **Gemini Live · Paid** (Model **Live 1**) and quit and restart LocAI on it. Then click **Qwen + Apple** (or **Gemma + Apple** with Gemma 4 E4B seated): the composer says **"Loading Qwen 3.5 4B"** (or Gemma 4 E4B) until she is ready.
+4. Click **Gemini Live · Paid** (Live 1), then **Grok Realtime**, without starting a session: the composer's voice pill shows a voice at once (your last one, else Despina for Gemini Live and Eve for Grok), never "Voice · Loading…". The top bar shows that card's total for today ("Gemini Live ≈ $0.00 today", "Grok Realtime ≈ $0.00 today").
+5. TIA › Check-up › **Health**: the run card's finish line (after step 7's run) reads "Qwen 3.5 4B: finished · N / M passed" with **Export CSV** beside it.
+
+## Step 3: the stage drawer and the visual-state preview (5 minutes; 0 PCC; $0)
+
+1. TIA › Companion: no left pane; TIA and the composer sit in the middle of the stage.
+2. Hover the readout at the upper right (QUALITY · FRAME RATE · ENERGY · FOCUS · BLOOM): a **Visuals ▾** handle shows. Click it: the drawer slides out under the readout, **Pinned**, and the orb does not move. There is no Minimize or Close. **Motion** is one card (Auto, High, Balanced, Low, with Calm motion); **Volatility**, **Horizon intensity** and **Black point** are on one card. Press **Pinned** (it reads **Unpinned**) and move the mouse away: the drawer closes. Escape closes it too.
+3. In the drawer, **Visual state preview**: choose **Document work** and press **Play**. Her web forms a word (DRAFT, EDIT, FORMAT…) in warm light with a scan left to right, then springs back into her sphere with bright waves running through it, and loops. Leave the Companion page: Mini TIA does the same. Come back, preview two or three other states (Speaking, Camera look, Hands typing), then press **Stop**.
+
+## Step 4: Gallery Timeline, Randomize and the hover card (4 minutes; 0 PCC; $0)
+
+1. Open **Gallery**: the action pills (Sort Compare runs, Favorite selected, Backup, Import, Wipe archive) are crisp and lift on hover; **Randomize** and its switch sit beside them.
+2. Rest the mouse on an entry: after a moment a thin wire runs to a frosted card with Prompt, Model, Mode, Space and Created, and **Open** and **Redo**. Scroll: it goes.
+3. Press **Randomize**: the date spine folds away and the cards fly to new places. Press it again: a new shuffle. Go to another page and back: the same view and order. Turn the switch to **Timeline**: the spine and the day headers come back.
+
+## Step 5: everyday local, live document work, vision evidence (7 minutes; 0 PCC; about $0.01)
+
+1. **Qwen + Apple** (Qwen 3.5 4B). Attach a `.docx` with **+** and ask her to change a date or a line in its header: while she works, her web shows **Document work**; she returns a new versioned copy. Then ask "What file do I have selected?", "What page do I have open?" and "Summarize what I just copied" (Desktop Bridge switches on under Abilities › Controls › Camera and screen). ($0)
+2. **Apple + Paid Cloud**, Claude Sonnet 5.5, with **What they may see › pictures and looks** on. Hold something up and ask "What am I holding?". Open **View vision evidence**: it says "Sent to Claude Sonnet 5.5 on your paid key; local capture slot discarded." and gives the real size in pixels and bytes, never "On this Mac only". (about $0.01)
+
+## Step 6: session 4's web errands, browser computer use and Grok (10 minutes; 0 PCC; about $0.05)
+
+1. **Qwen + Apple**: "Book parking on ParkRDU for a trip leaving January 15th and coming back January 18th." At the sign-in card turn **Keep me signed in** on (her window reopens on the same page), sign in yourself, press **I've signed in**, and stop at payment (pay nothing). Quit LocAI, start it, start the errand again: you are still signed in. ($0)
+2. **Apple + Paid Cloud** (Claude Sonnet 5.5 or Gemini 4 Hydrogen) with **Browser computer use** on (Controls › Spending money): "Use LocAI Browser to check the opening hours on https://www.ncmuseumofart.org." She reads the hours; ask her to press a Sign in or Book button: she stops and brings her window forward. (a few cents)
+3. **Grok Realtime** with **Cloud voice sessions** and **Tools in cloud voice sessions** on: start, ask "What's on my calendar tomorrow?" and one more question that needs a tool. Leave the Companion page: Mini TIA's spend matches the top bar's. Stop. The top bar keeps "Grok Realtime ≈ $X today". Optional: the same on **Gemini Live · Paid** (Live 1). (a few cents)
+
+## Step 7: VM-off check-ups and replays (about 10 minutes of yours, longer unattended; 0 PCC; $0)
+
+1. **Quit the macOS CI VM completely.**
+2. TIA › Check-up › **Health**: **Full check-up** on **Qwen 3.5 4B**, then on **Gemma 4 E4B**. Each finish line shows the score and **Export CSV** right there: download both.
+3. **Conversation replay** on Qwen 3.5 4B and on Gemma 4 E4B; Export CSV beside each.
+4. Start the CI VM again and send the session the CSVs and anything that did not work: that starts Gate Z (the 6.8.8.10 version, CLOSEOUT, Releases notes, the docs, the pull request for your approval).
 
 ## Status and links
 
-- Branch `claude/great-pascal-xgebkz`, continued from session 3's tip `12a8c55e`. Not released; no pull request. Run 50724532559 on `c8594752`: all Swift, 4 of 4 native simulations, 9 of 9 model integration, three stale mounted tests (fixed). The session's last CI run: 50822923710 (sandbox CI) on `9cfd3234`, running when this was written; its verdict is read from GitHub Actions.
-- Plan [PLAN](docs/build-contract/v6.8.8.10/PLAN.md); kickoff [SESSION_4](docs/build-contract/v6.8.8.10/SESSION_4.md); report [GATE_S4](docs/build-contract/v6.8.8.10/GATE_S4.md); earlier [GATE_S3](docs/build-contract/v6.8.8.10/GATE_S3.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
-- Questions for Ty: in GATE_S4 (mh5, carried).
+- Branch `claude/focused-faraday-4ijoxk`, continued from session 4's green tip `f12f8ad9`. Not released; no pull request. The session's one CI run is named in [BUILD_STATE](BUILD_STATE.md).
+- Plan [PLAN](docs/build-contract/v6.8.8.10/PLAN.md); kickoff [SESSION_5](docs/build-contract/v6.8.8.10/SESSION_5.md); report [GATE_S5](docs/build-contract/v6.8.8.10/GATE_S5.md); earlier [GATE_S4](docs/build-contract/v6.8.8.10/GATE_S4.md).
+- Questions for Ty: none open (`mh5` closed 12-21).

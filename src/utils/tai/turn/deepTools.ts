@@ -21,6 +21,7 @@
 // v6.8.8.7 s5 (F9): remember carries his explicit ask to the keeper; a keep not kept gets LocAI's own line saying why (at
 // the reply's end, host-marked), and the same fact is not carried to the keeper again in that conversation. (F10): wait
 // always sets the hold, with or without her words.
+import { withDocumentWork, type DocumentWorkOp } from '../documents/docWorkSignal';   // v6.8.8.10 s5 (Gate C2)
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiTurnRoute } from '../sessionProtocol';
 import { TOOL_ACT, documentCallChanges, documentArgKeys, DESKTOP_CONTEXT_TOOL_NAME } from './tools';
@@ -180,9 +181,11 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       context.onText?.(before ? ` ${line}` : line);
     };
     const fail = (code: string, error: string, why: string) => { sayLine(documentSaidLine(code, error), why); return spoken.trim(); };
-    const work = <T,>(caption: string, f: () => Promise<T>) => whileWorking(`document:${context.currentTurnId ?? 'turn'}`, caption, f);
+    // v6.8.8.10 s5 (Gate C2): each operation that runs is document work (documents/docWorkSignal.ts), her Document work look on
+    // while it runs and off in its `finally`.
+    const work = <T,>(caption: string, f: () => Promise<T>, op: DocumentWorkOp) => whileWorking(`document:${context.currentTurnId ?? 'turn'}`, caption, () => withDocumentWork(op, f));
     if (kind === 'read' && doc) {
-      const p = await work(`Reading ${doc.name}`, () => (d.readPage ?? readDocumentPage)(doc, conversation, Math.max(1, Math.round(Number(a.from) || 1)), context.signal));
+      const p = await work(`Reading ${doc.name}`, () => (d.readPage ?? readDocumentPage)(doc, conversation, Math.max(1, Math.round(Number(a.from) || 1)), context.signal), 'read');
       route({ deepTool: { called, ran: name, outcome: 'page' in p ? 'read' : `not-read-${p.code}`.slice(0, 40) }, document: { op: 'read', ok: 'page' in p, ...('page' in p ? {} : { code: p.code, ...docWhy(p.error) }) } } as Partial<TaiTurnRoute>);
       return 'page' in p ? seat.respond(text, { ...again, document: { inPlay: doc, page: p.page } }) : fail(p.code, p.error, 'Her document read failed: LocAI said so (D1).');
     }
@@ -219,7 +222,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
         route({ deepTool: { called, ran: name, outcome: 'pdf-copy-not-read' }, document: { op: 'create', ok: false, code, asked: 'yes' } } as Partial<TaiTurnRoute>);
         return fail(code, '', 'The PDF could not be copied as asked: LocAI said so (0.5).');
       }
-      const call1 = <T,>(o: 'create' | 'export', b: Record<string, unknown>) => work(o === 'create' ? `Writing ${offer.name}` : 'Writing the PDF', () => (d.docCall ?? docCall)<T>(o, { ...b, ...(conversation ? { conversation } : {}) }, context.signal));
+      const call1 = <T,>(o: 'create' | 'export', b: Record<string, unknown>) => work(o === 'create' ? `Writing ${offer.name}` : 'Writing the PDF', () => (d.docCall ?? docCall)<T>(o, { ...b, ...(conversation ? { conversation } : {}) }, context.signal), o);
       let made = await call1<DocumentResult>('create', { kind: 'word', name: offer.name, parts }), asked: 'yes' | 'no' | 'failed' | undefined;
       if (!made.ok && made.code === 'DOCUMENTS_WRITE_OFF') {
         const answer = await (d.askFolder ?? askDocumentsFolder)({ doc, op: 'create', folder: await (d.folderFor ?? documentsFolderFor)(doc), ...(context.signal ? { signal: context.signal } : {}) });
@@ -268,7 +271,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       return fail('BAD_CHANGE', '', 'Her edit named no change: nothing was sent, LocAI said so (0.3).');
     }
     const caption = op === 'create' ? `Writing ${String(body.name ?? 'the file')}` : op === 'export' ? 'Writing the PDF' : 'Writing the copy';
-    const once = () => work(caption, () => (d.docCall ?? docCall)<DocumentResult>(opNow, { ...body, ...(conversation ? { conversation } : {}) }, context.signal));
+    const once = () => work(caption, () => (d.docCall ?? docCall)<DocumentResult>(opNow, { ...body, ...(conversation ? { conversation } : {}) }, context.signal), opNow);
     let r = await once(), asked: 'yes' | 'no' | 'failed' | undefined;
     if (!r.ok && r.code === 'DOCUMENTS_WRITE_OFF') {
       // D2: asked once, at the moment; the same operation runs on his yes.

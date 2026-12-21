@@ -29,15 +29,17 @@ await provesAsync({claim:['v6842.r1.rail_transcripts','v6842.tai_controls','v684
     assert.ok(rail.querySelector('[data-tai-transport="gemini-live-free"]'));assert.ok(rail.querySelector('[data-tai-transport="gemini-live-paid"]'));
     // v6.8.6.3 Stage 3 U.5 (rewrite R-21): the conversation library moved from this rail to TAI Activity; the rail keeps one link.
     assert.equal(rail.querySelector('[data-tai-history]'),null,'the library is not in the companion rail');assert.ok(rail.querySelector('[data-tai-history-link]'));assert.ok(usage.querySelector('[data-tai-usage-session]'));assert.match(usage.textContent!,/Idle \/ No current TIA usage/ /* v6.8.8 Gate A item 9 (Ty's ruling, 11-22: her spaces read TIA) */);
-    assert.equal(rail.querySelector('[data-taui-visual-controls]'),null,'graphics controls leave the conversation rail');assert.equal(host.querySelectorAll('[data-taui-visual-controls]').length,1,'one existing graphics control owner');
-    const volatility=[...host.querySelectorAll('.taui-rail-context label.tai-range')].find(n=>n.textContent?.includes('Volatility'))?.querySelector('input[type="range"]');
-    assert.ok(volatility,'accepted volatility control remains in its associated label in the left Test Lab context');
+    assert.equal(rail.querySelector('[data-taui-visual-controls]'),null,'graphics controls leave the conversation rail');
+    await act(async()=>{(host.querySelector('[data-taui-drawer-handle]') as HTMLButtonElement).click();});await settle();   // v6.8.8.10 s5 (Gate A): the graphics live in the Visuals drawer, opened from the readout's handle
+    assert.equal(host.querySelector('.taui-rail-context'),null,'no left pane');assert.equal(document.querySelectorAll('[data-taui-visual-controls]').length,1,'one existing graphics control owner');
+    const volatility=[...document.querySelectorAll('[data-taui-drawer] label.tai-range')].find(n=>n.textContent?.includes('Volatility'))?.querySelector('input[type="range"]');
+    assert.ok(volatility,'accepted volatility control remains in its associated label in the Visuals drawer');
     assert.equal(volatility!.getAttribute('min'),'0');assert.equal(volatility!.getAttribute('max'),'100');
     const propsKey=Object.keys(volatility!).find(k=>k.startsWith('__reactProps'))!;await act(async()=>{(volatility as any)[propsKey].onChange({target:{value:'37'}});});
     assert.deepEqual(prohibitedLauncherCalls(launcherCalls),[],'render/selection does not open a mic or provider session');
     active=false;await act(async()=>root.render(page()));await settle();assert.equal(rail.querySelector('[data-tai-contextual-settings]'),null,'hidden KeepAlive Test Lab never portals controls');assert.equal(usage.querySelector('[data-tai-usage-session]'),null);
     assert.equal(host.querySelector('[data-taui]'),null,'stage remains Test Lab contained');
-    active=true;await act(async()=>root.render(page()));await settle();assert.ok(rail.querySelector('[data-tai-contextual-settings]'));const restored=[...host.querySelectorAll('.taui-rail-context label.tai-range')].find(n=>n.textContent?.includes('Volatility'))!.querySelector('input')!;assert.equal(restored.getAttribute('value'),'37','relocation/leave-return preserves the session graphics value');assert.deepEqual(prohibitedLauncherCalls(launcherCalls),[]);
+    active=true;await act(async()=>root.render(page()));await settle();assert.ok(rail.querySelector('[data-tai-contextual-settings]'));await act(async()=>{(host.querySelector('[data-taui-drawer-handle]') as HTMLButtonElement).click();});await settle();const restored=[...document.querySelectorAll('[data-taui-drawer] label.tai-range')].find(n=>n.textContent?.includes('Volatility'))!.querySelector('input')!;assert.equal(restored.getAttribute('value'),'37','relocation/leave-return preserves the session graphics value');assert.deepEqual(prohibitedLauncherCalls(launcherCalls),[]);
     // The same library checks, in TAI Activity (opened from the rail's link), last (this harness has no header pills to come back).
     await act(async()=>(rail.querySelector('[data-tai-history-link]') as HTMLButtonElement).click());await settle();
     // v6.8.8.3 corrective G2: Conversations (one row per conversation: titled, its brains, Open · Export · Delete) sit beside the Activity list, as a separate record; what is kept moved to Abilities.

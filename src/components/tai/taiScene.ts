@@ -58,7 +58,10 @@ export interface TaiSceneOptions {
 
 const VS = 'attribute float aSize;attribute vec3 aColor;attribute float aAlpha;varying vec3 vC;varying float vA;uniform float uDist;uniform float uR;uniform float uPx;void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);float d=max(-mv.z,20.0);float rel=clamp((d-uDist)/uR*0.5+0.5,0.0,1.0);float f=1.0-rel*0.75;vC=aColor;vA=aAlpha*f;gl_PointSize=min(aSize*uPx*(420.0/d)*(0.55+0.45*f),150.0*uPx);gl_Position=projectionMatrix*mv;}';
 const FS = 'varying vec3 vC;varying float vA;void main(){vec2 p=gl_PointCoord-0.5;float r=length(p)*2.0;if(r>1.0)discard;float g=(1.0-smoothstep(0.0,0.3,r))+(1.0-smoothstep(0.0,1.0,r))*0.3;gl_FragColor=vec4(vC,g*vA);}';
+import { docPhaseAt, docWordFor, wordDots, dotOfNode, DOC_CASCADE_FRONTS, DOC_CASCADE_STAGGER_S } from './docWork';   // v6.8.8.10 s5 (Gate C)
 const RADIUS = 130, RW = 143, CAM_Z = 420;
+/** v6.8.8.10 s5 (Gate C): Document work's warm parchment gold (the horizon's DOCUMENT_TINT). */
+const DOC_RGB: readonly [number, number, number] = [1, 0.82, 0.52];
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 interface PointsBuf { p: Float32Array; c: Float32Array; s: Float32Array; a: Float32Array; g: THREE.BufferGeometry; m: THREE.Points }
@@ -96,6 +99,10 @@ export class TaiScene {
   private focus = -1; private deliberate: number[] = [];
   private energy = 0.1; private charge = 0;
   private runtime:TaiRuntimeVisual={micOn:false,speaking:false,state:'rest',fixture:false};
+  /* v6.8.8.10 s5 (Gate C): Document work. docT: seconds since it began; docMix: how far her nodes are into the word (a spring,
+     so entering and leaving never snap); docWord: each node's place in the word (local x, y, z) and its scan place u. */
+  private docT = 0; private docMix = 0; private docVel = 0; private docCycle = -1; private docFired = 0; private docSeed = Math.floor(Math.random() * 8);
+  private docWord: Float32Array | null = null; private docU: Float32Array | null = null; private qInv = new THREE.Quaternion(); private docV = new THREE.Vector3();
   private handoff: { t: number; dest: number; boom: boolean } | null = null;
   private facing = 0; private faceDest = 0;
   private scale = 1; private zoom = 0; private flash = 0;
@@ -404,6 +411,26 @@ export class TaiScene {
   private kick(n: number) { if (!this.opts.reducedMotion) this.energy = Math.min(ENERGY_MAX, this.energy + n); }
   private randIn(c: number): number { const l: number[] = []; for (let i = 0; i < this.g.n; i++) if (c < 0 || this.g.cluster[i] === c) l.push(i); return l[Math.floor(Math.random() * l.length)] ?? 0; }
   private walk(a: number, n: number) { for (let k = 0; k < n; k++) { const nb = this.g.adj[a]; a = nb[Math.floor(Math.random() * nb.length)]; } return a; }
+  /** s5 (Gate C): the word's spring (slightly under critical damping: it settles without a snap or a wobble). */
+  private docSpring(target: number, dt: number) {
+    const k = 34, c = 2 * Math.sqrt(k) * 0.92;
+    this.docVel += (k * (target - this.docMix) - c * this.docVel) * dt; this.docMix = Math.max(0, Math.min(1, this.docMix + this.docVel * dt));
+    if (target === 0 && this.docMix < 0.002) { this.docMix = 0; this.docVel = 0; }
+  }
+  /** s5 (Gate C): each node's place in a word, with a little depth so the glyph stays alive. */
+  private setDocWord(word: string) {
+    const N = this.g.n, dots = wordDots(word), pos = this.docWord ?? new Float32Array(N * 3), u = this.docU ?? new Float32Array(N);
+    for (let i = 0; i < N; i++) { const d = dots[dotOfNode(i, dots.length)]; const extra = dots.length && i >= dots.length ? 1 : 0;
+      pos[i * 3] = d ? d.x : 0; pos[i * 3 + 1] = d ? d.y : 0; pos[i * 3 + 2] = (this.g.phase[i] % 1) * 10 - 5 - extra * 14; u[i] = d ? d.u : 0.5; }
+    this.docWord = pos; this.docU = u;
+  }
+  /** s5 (Gate C): one wave-front of the cascade: a ripple from a node of one region, its pathways lit, a pulse along each. */
+  private docFront(k: number) {
+    const C = TAI_CLUSTERS.length, seed = this.randIn((this.docCycle * 3 + k * 2) % C);
+    this.ripple(seed); this.fl[seed] = 1; this.kick(0.22);
+    for (const nb of this.g.adj[seed]) if (this.pulses.length < this.cfg.maxPulses) this.pulses.push({ a: seed, b: nb, t: 0, sp: 1.8 + Math.random() * 0.6, hops: 8 });
+    this.addArc(-1, seed, 0.35); if (Math.random() < 0.7) this.addArc(seed, this.walk(seed, 4), 0.3);
+  }
   private ripple(src: number) { this.ripples.push({ d: hopDistances(this.g, src), t: 0 }); if (this.ripples.length > 4) this.ripples.shift(); }
   private addArc(a: number, b: number, life?: number) { if (this.opts.reducedMotion || !this.cfg.maxArcs) return; if (this.arcs.length >= this.cfg.maxArcs) this.arcs.shift(); this.arcs.push({ a, b, t: 0, life: life ?? 0.1 + Math.random() * 0.25 }); }
   private spawn(n: number, burst: boolean) {
@@ -496,7 +523,7 @@ export class TaiScene {
     if (!reduce) {
       this.misAcc += dt * (0.4 + e * 9) * VOL * (this.opts.compact ? 0.3 : 1);
       while (this.misAcc > 1) { this.misAcc -= 1; const mf = Math.floor(Math.random() * N); this.fl[mf] = Math.max(this.fl[mf], 0.6 + Math.random() * 0.4); if (Math.random() < 0.5) this.addArc(mf, this.walk(mf, 3)); }
-      this.arcAcc += dt * (0.4 + e * 7) * (0.25 + VOL) * (this.opts.compact ? 0.25 : 1);
+      this.arcAcc += dt * (0.4 + e * 7) * (0.25 + VOL) * (this.opts.compact ? 0.25 : 1) * (1 - 0.9 * this.docMix);   // s5 (Gate C): no stray arcs across the word
       while (this.arcAcc > 1) { this.arcAcc -= 1; if (hi >= 0 && Math.random() < 0.6) this.addArc(-1, this.randIn(hi)); else { const a0 = Math.floor(Math.random() * N); this.addArc(Math.random() < 0.3 ? -1 : a0, this.walk(a0, 3 + Math.floor(Math.random() * 3))); } }
     }
     const amp = reduce ? 0 : (1 + (2 + 14 * Math.min(1.6, e)) * VOL);
@@ -505,6 +532,30 @@ export class TaiScene {
       const off = w * amp + this.fl[i] * 9 * VOL;
       for (let a = 0; a < 3; a++) this.dpos[i * 3 + a] = g.pos[i * 3 + a] + g.dir[i * 3 + a] * off;
       for (let a = 0; a < 3; a++) this.nodes.p[i * 3 + a] = this.dpos[i * 3 + a];
+    }
+    /* v6.8.8.10 s5 (Gate C, Ty 12-21 locked): Document work. The word phase springs her nodes into the cycle's word, facing
+       the camera whatever her turn, with a scan running left to right; the cascade phase springs them back into the sphere
+       and fires wave-fronts through several regions. Leaving the state springs back to her sphere. Reduced motion: no
+       flight; her core holds a warm, steady glow. */
+    const docOn = this.runtime.state === 'document-edit' && !reduce;
+    let docScan = -1;
+    if (docOn) {
+      this.docT += dt;
+      const ph = docPhaseAt(this.docT);
+      if (ph.cycle !== this.docCycle || !this.docWord) { this.docCycle = ph.cycle; this.docFired = 0; this.setDocWord(docWordFor(ph.cycle, this.docSeed)); }
+      if (ph.phase === 'word') docScan = ph.scan;
+      else while (this.docFired < DOC_CASCADE_FRONTS && ph.inPhase >= this.docFired * DOC_CASCADE_STAGGER_S) this.docFront(this.docFired++);
+      this.docSpring(ph.phase === 'word' ? 1 : 0, dt);
+    } else { this.docT = 0; this.docCycle = -1; this.docSpring(0, dt); }
+    const dm = this.docMix;
+    if (dm > 0.002 && this.docWord) {
+      this.qInv.copy(this.net.quaternion).invert();
+      for (let i = 0; i < N; i++) {
+        this.docV.set(this.docWord[i * 3]!, this.docWord[i * 3 + 1]!, this.docWord[i * 3 + 2]!).applyQuaternion(this.qInv);
+        this.dpos[i * 3] += (this.docV.x - this.dpos[i * 3]) * dm; this.dpos[i * 3 + 1] += (this.docV.y - this.dpos[i * 3 + 1]) * dm; this.dpos[i * 3 + 2] += (this.docV.z - this.dpos[i * 3 + 2]) * dm;
+        for (let a = 0; a < 3; a++) this.nodes.p[i * 3 + a] = this.dpos[i * 3 + a];
+        if (docScan >= 0 && this.docU && Math.abs(this.docU[i]! - docScan) < 0.07) this.fl[i] = Math.max(this.fl[i], 0.55 * dm);
+      }
     }
     const hw = this.width / 2, hh = this.height / 2;
     for (let i = 0; i < N; i++) {
@@ -535,9 +586,11 @@ export class TaiScene {
       this.fl[i] = Math.max(this.fl[i] * Math.exp(-dt * 3.2), reduce ? 0 : rf);
       const c3 = g.cluster[i], h = this.hl[i], f2 = this.fl[i], dp = this.depth[i], cc = TAI_CLUSTERS[c3].color, boost = hi >= 0 && c3 === hi ? 1 + this.charge * 0.9 : 1;
       const rr = TAI_BASE_COLOR[0] * (1 - h) + cc[0] * h, gg = TAI_BASE_COLOR[1] * (1 - h) + cc[1] * h, bb = TAI_BASE_COLOR[2] * (1 - h) + cc[2] * h;
-      this.nodes.c[i * 3] = rr + (1 - rr) * f2 * 0.6; this.nodes.c[i * 3 + 1] = gg + (1 - gg) * f2 * 0.6; this.nodes.c[i * 3 + 2] = bb + (1 - bb) * f2 * 0.6;
-      this.nodes.s[i] = (2 + 2.6 * dp + h * 2.4 + f2 * 6 + (i === this.hovered ? 5 : 0)) * boost * (this.opts.compact ? 0.8 : 1);
-      this.nodes.a[i] = Math.min(1, 0.3 + 0.45 * dp + h * 0.4 + f2);
+      // s5 (Gate C): the word's glyphs are warm and luminous; a cascade's wave-front reads warm too while she works
+      const dmx = this.runtime.state === 'document-edit' ? Math.max(this.docMix, 0.25) : this.docMix, R0 = rr + (DOC_RGB[0] - rr) * dmx * 0.85, G0 = gg + (DOC_RGB[1] - gg) * dmx * 0.85, B0 = bb + (DOC_RGB[2] - bb) * dmx * 0.85;
+      this.nodes.c[i * 3] = R0 + (1 - R0) * f2 * 0.6; this.nodes.c[i * 3 + 1] = G0 + (1 - G0) * f2 * 0.6; this.nodes.c[i * 3 + 2] = B0 + (1 - B0) * f2 * 0.6;
+      this.nodes.s[i] = (2 + 2.6 * dp + h * 2.4 + f2 * 6 + (i === this.hovered ? 5 : 0)) * boost * (this.opts.compact ? 0.8 : 1) * (1 + 1.3 * this.docMix);
+      this.nodes.a[i] = Math.min(1, 0.3 + 0.45 * dp + h * 0.4 + f2 + 0.6 * this.docMix);   // s5 (Gate C): the word's glyphs at full light
     }
     /* v6.8.8.2 U3 (Ty, 11-25): what is waiting is part of the network, not a sticker on it. While something is open its
        neuron glows and grows, its pathways to its neighbours light up, and when its items change, signal travels out along
@@ -564,7 +617,7 @@ export class TaiScene {
     for (let k = 0; k < E; k++) {
       const ea = g.edges[k * 2], eb = g.edges[k * 2 + 1];
       for (let a = 0; a < 3; a++) { this.ePos[k * 6 + a] = this.dpos[ea * 3 + a]; this.ePos[k * 6 + 3 + a] = this.dpos[eb * 3 + a]; }
-      const de = (this.depth[ea] + this.depth[eb]) / 2, he = (this.hl[ea] + this.hl[eb]) / 2, fe = this.fl[ea] + this.fl[eb], inten = Math.min(1.2, (0.05 + 0.15 * de) * (1 + he * 2.6 + fe * 2));
+      const de = (this.depth[ea] + this.depth[eb]) / 2, he = (this.hl[ea] + this.hl[eb]) / 2, fe = this.fl[ea] + this.fl[eb], inten = Math.min(1.2, (0.05 + 0.15 * de) * (1 + he * 2.6 + fe * 2)) * (1 - this.docMix) * (1 - this.docMix);   /* s5 (Gate C): the word reads crisp: its pathways (drawn additively, so a thousand faint lines in one band add up) fade out while it holds */
       for (let a = 0; a < 3; a++) { this.eCol[k * 6 + a] = this.nodes.c[ea * 3 + a] * inten; this.eCol[k * 6 + 3 + a] = this.nodes.c[eb * 3 + a] * inten; }
       for (const kind of ['ideas', 'changes'] as const) { const C = lit[kind]; if (C && (ea === this.openIdx[kind] || eb === this.openIdx[kind])) { const pi = Math.max(0.45, inten * 2.4); for (let a = 0; a < 3; a++) { this.eCol[k * 6 + a] = C[a]! * pi; this.eCol[k * 6 + 3 + a] = C[a]! * pi * 0.6; } } }   // U3: its pathways
     }
@@ -608,11 +661,11 @@ export class TaiScene {
     // v6.8.6 Gate C: the live microphone's red core belongs to listening only; deliberating, speaking, processing,
     // transcribing and interrupted show their own colour while the horizon's 12 o'clock marker says the mic is live.
     const st = this.runtime.state, listeningHot = this.runtime.micOn && (st === 'listening' || st === 'rest');
-    const rc = st==='scribing' ? [0.94,0.58,0.82] : st==='deliberating' ? [0.28,0.66,1] : listeningHot ? [1,0.04,0.09] : this.runtime.speaking ? [1,0.72,0.2] : this.runtime.state==='processing' ? [0.75,0.4,1] : this.runtime.state==='transcribing' ? [0.2,1,0.85] : this.runtime.state==='interrupted' ? [1,0.48,0.15] : this.runtime.state==='error' ? [0.4,0.42,0.48] : hc;
+    const rc = st==='document-edit' ? DOC_RGB : st==='scribing' ? [0.94,0.58,0.82] : st==='deliberating' ? [0.28,0.66,1] : listeningHot ? [1,0.04,0.09] : this.runtime.speaking ? [1,0.72,0.2] : this.runtime.state==='processing' ? [0.75,0.4,1] : this.runtime.state==='transcribing' ? [0.2,1,0.85] : this.runtime.state==='interrupted' ? [1,0.48,0.15] : this.runtime.state==='error' ? [0.4,0.42,0.48] : hc;
     // Deliberating: a slow orbit and a slow, deep swell instead of speech's quick pulse (a bridge line may be playing).
     const deliberating = st === 'deliberating';
     const speechPulse=reduce ? 0 : deliberating ? 0.07*Math.sin(this.time*1.3) : this.runtime.speaking ? 0.12*Math.sin(this.time*8) : 0;
-    this.core.scale.setScalar(1 + speechPulse + 0.06 * Math.sin(this.time * 4) * (reduce ? 0 : 1) + Math.min(1.6, e) * 0.22 + this.charge * 0.3);
+    this.core.scale.setScalar((1 + speechPulse + 0.06 * Math.sin(this.time * 4) * (reduce ? 0 : 1) + Math.min(1.6, e) * 0.22 + this.charge * 0.3) * (1 - 0.9 * this.docMix));   // s5 (Gate C): the core steps back behind the word
     const spin = reduce ? 0 : deliberating ? 0.4 : 1;
     this.icoA.rotation.x += dt * (0.3 + e * 2.2) * spin; this.icoA.rotation.y += dt * (0.2 + e * 1.5) * spin;
     this.icoB.rotation.x -= dt * (0.5 + e * 3) * spin; this.icoB.rotation.z += dt * (0.4 + e * 2) * spin;
@@ -620,7 +673,7 @@ export class TaiScene {
     (this.icoB.material as THREE.LineBasicMaterial).color.setRGB(rc[0], rc[1], rc[2]);
     (this.icoA.material as THREE.LineBasicMaterial).opacity = 0.35 + Math.min(0.5, e * 0.3);
     this.glow.c.set(listeningHot ? rc : [rc[0] * 0.7 + 0.3, rc[1] * 0.7 + 0.3, rc[2] * 0.7 + 0.3], 0);
-    this.glow.s[0] = 40 + Math.min(1.6, e) * 45 + Math.sin(this.time * 6) * 4 * spin; this.glow.a[0] = 0.55 + Math.min(0.45, e * 0.3);
+    this.glow.s[0] = (40 + Math.min(1.6, e) * 45 + Math.sin(this.time * 6) * 4 * spin) * (1 - 0.6 * this.docMix); this.glow.a[0] = 0.55 + Math.min(0.45, e * 0.3);
     for (const rg of this.rings) {
       rg.m.rotation.z += dt * rg.spin * (1 + e * 3 + this.charge * 6) * spin;
       const br = 0.35 + Math.min(0.6, e * 0.35) + (!reduce && Math.random() < e * VOL * 0.08 ? 0.4 : 0);

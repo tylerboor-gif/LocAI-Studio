@@ -155,6 +155,7 @@ import { accentOfCard } from '../utils/tai/brainAccent';
 import { paidChoice, selectPaidCard, subscribePaidChoice, paidChoiceRevision } from '../utils/tai/brains/paidChoice';
 import { paidCardBlockedNow, subscribePaidBrainAllowed, paidBrainAllowedRevision } from '../utils/tai/brains/paidBrainPrefs';   // v6.8.8.10 s5 (0.1)
 import { readLocalSeatStatus } from '../utils/tai/brains/localSeat';   // v6.8.8.10 s5 (0.2)
+import { documentWorkActive, subscribeDocumentWork, documentWorkRevision } from '../utils/tai/documents/docWorkSignal';   // v6.8.8.10 s5 (Gate C2)
 import { dockSummary, takeDockPlacements } from './tai/dockStats';
 import { emitHandsEvent, currentExecution, currentWork, subscribeExecution } from '../utils/tai/hands/events';
 import { watchSleepWork } from '../utils/tai/sleep/sleepWork';
@@ -270,7 +271,9 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const nativeHandsTask = useSyncExternalStore(subscribeNativeExecution, nativeExecutionPresence, nativeExecutionPresence);
   const handsTask = useSyncExternalStore(subscribeHandsPresence, handsPresence, handsPresence);
   const session = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
-  useEffect(() => { noteRealtimeSession(session); }, [session]);   // v6.8.8.9 s9 (0.8): the realtime voices' estimate on the top bar's chip
+  useEffect(() => { noteRealtimeSession(session); }, [session]);
+  useSyncExternalStore(subscribeDocumentWork, documentWorkRevision, documentWorkRevision);   // v6.8.8.10 s5 (Gate C2)
+  const documentWorkNow = documentWorkActive();   // v6.8.8.9 s9 (0.8): the realtime voices' estimate on the top bar's chip
   useSyncExternalStore(subscribePaidChoice, paidChoiceRevision, paidChoiceRevision);   // v6.8.8.7 s4 (P1): the paid card is selected or left
   useSyncExternalStore(subscribePaidBrainAllowed, paidBrainAllowedRevision, paidBrainAllowedRevision);   // v6.8.8.10 s5 (0.1): his Paid brain switch blocks or frees the card
   const [transportState, setTransportState] = useState<Partial<Record<TaiSessionMode, { available: boolean | null; reason?: string; readiness?: TaiReadiness }>>>({});
@@ -850,6 +853,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         nativeBuilding={nativeBuilding}
         working={work}
         handsAction={handsAction}
+        documentWork={documentWorkNow}   // v6.8.8.10 s5 (Gate C2): her Document work look while a document tool runs
         onOpenCompanion={() => requestTestLabView('tai-companion')}
         dockBadge={<TaiJobsBadge />}
         doing={<TaiDoingLine />}

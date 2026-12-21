@@ -242,6 +242,8 @@ export interface TaiCompanionProps {
   /** v6.8.8.8 s10 (H7): her hands acting in his app (typing or pressing; "yours" the moment his mouse or keyboard took over),
    *  from the execution state (hands/events.ts publishExecution). Null: no hands act. */
   handsAction?: HandsActionLook | null;
+  /** v6.8.8.10 s5 (Gate C2): a document tool is running (documents/docWorkSignal.ts): her Document work look. */
+  documentWork?: boolean;
 }
 
 /** v6.8.8 A2-5 — Mini TIA's line by the mic control: the host's start error, else why the last voice session ended with an
@@ -265,14 +267,14 @@ export function HandsActionOverlay({ look }: { look: HandsActionLook }) {
     <span className="tai-hands-act-label">{yours ? 'Yours' : look.act === 'type' ? `Typing in ${look.app}` : `Pressing${look.control ? ` ${look.control}` : ''} in ${look.app}`}</span>
   </div>;
 }
-export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, liveView, active, stageVisible = true, stageHost, selected, onOpenCompanion, createRenderer, webgl, lifecycle, conversation, imageDraft, renderSettings, workingMode, setup, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey, micStartError, nativeBuilding = null, working: work = null, handsAction: handsActionLive = null }: TaiCompanionProps) {
+export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, liveView, active, stageVisible = true, stageHost, selected, onOpenCompanion, createRenderer, webgl, lifecycle, conversation, imageDraft, renderSettings, workingMode, setup, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey, micStartError, nativeBuilding = null, working: work = null, handsAction: handsActionLive = null, documentWork = false }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   /* v6.8.8.10 s5 (Gate A4): the Visual-State Previewer. While a state plays, the scene, the horizon, a look's aperture and her
      hands' look are drawn from it (visualPreview.ts previewLook) instead of the session; a session that draws anything but
      rest (a voice session listening, a reply, minutes, a look, her hands) takes over and the preview stops. Presentation
      only: nothing here reaches the session, the microphone or the network. */
   useSyncExternalStore(subscribeVisualPreview, visualPreviewRevision, visualPreviewRevision);
-  const sessionDraws = taiRuntimeVisual(conversation?.session).state !== 'rest' || !!scribing || !!handsActionLive || !!(vision && vision.stage !== 'none') || !!(hands && HANDS_LIVE.includes(hands.state));
+  const sessionDraws = taiRuntimeVisual(conversation?.session).state !== 'rest' || documentWork || !!scribing || !!handsActionLive || !!(vision && vision.stage !== 'none') || !!(hands && HANDS_LIVE.includes(hands.state));
   const liveNow = sessionDraws;
   useEffect(() => { previewYieldsTo(sessionDraws); }, [sessionDraws]);
   const previewPlaying = visualPreviewPlaying(), previewChosen = visualPreviewChosen();
@@ -592,7 +594,10 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
   const acting = handsAction?.state === 'acting' && !handsRuntime.speaking;
   const runtimeLive = acting ? { ...handsRuntime, state: 'processing' as const } : handsAction?.state === 'yours' && handsRuntime.state === 'processing' && !work ? { ...handsRuntime, state: 'rest' as const }
     : work && handsRuntime.state === 'rest' && !handsRuntime.micOn ? { ...handsRuntime, state: 'processing' as const } : handsRuntime;
-  const runtime = vpLook ? vpLook.runtime : runtimeLive;   // s5 (A4)
+  /* v6.8.8.10 s5 (Gate C2): while a document tool runs she is in Document work, over processing, deliberating and rest;
+     speaking, an interruption and an error keep their own look. */
+  const runtimeDoc = documentWork && !runtimeLive.speaking && runtimeLive.state !== 'interrupted' && runtimeLive.state !== 'error' ? { ...runtimeLive, state: 'document-edit' as const } : runtimeLive;
+  const runtime = vpLook ? vpLook.runtime : runtimeDoc;   // s5 (A4)
   /* v6.8.8 U1 (item 1) — the status spot says what TIA is really doing. It showed the Hands simulation's line whenever the
      host had one, and the host keeps a finished one (pilot.ts handsPresence: any started task; nativeExecution keeps its
      last view), so Mini TAI said "Simulation · completed" with "Stop simulation" while she was doing real work. Now the
@@ -610,7 +615,7 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
     sceneRef.current?.setRuntime(ambientMic==='hot'?{...runtime,micOn:false,state:work?'processing':'rest'}:runtime);
     host.dataset.taiRuntime=runtime.state;host.dataset.taiMic=runtime.micOn?'on':'off';
     host.dataset.taiAmbient=ambientMic==='hot'?'hot':ambient?.armed?'on':'off';
-  },[conversation?.session,stats,host,ambient?.armed,ambientMic,scribingNow,hands,work,previewPlaying,sessionDraws]);   // s5 (A4): the preview's state too
+  },[conversation?.session,stats,host,ambient?.armed,ambientMic,scribingNow,hands,work,previewPlaying,sessionDraws,documentWork]);   // s5 (A4): the preview's state too
   useEffect(() => { sceneRef.current?.setActive(running); }, [running, stats]);
   // v6.8.3.5 — event horizon V4: publishes TAI's existing facts; owns no authority.
   const horizonFault = useTaiHorizon({ active, selected, running, visualReady: canWebgl && !failed && firstFrame, host, mode, runtime, reduced, settings: hz, sceneRef, frameRef, dockRef, dockEl, session: conversation?.session, ambient: vpLook ? vpLook.ambient : !!ambient?.armed && !ambient?.engaged });
