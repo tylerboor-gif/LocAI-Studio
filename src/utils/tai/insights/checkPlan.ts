@@ -37,7 +37,8 @@ export function checkupMs(list: EvalsList | null, subjects: readonly string[], s
   const want = new Set(subjects);
   let ms = 0;
   for (const s of list.skills as Array<EvalsList['skills'][number] & { runner?: string }>) {
-    const subs = s.subjects.filter(x => x !== 'router-keywords' && (want.has(x) || (x === 'router-apple' && (want.has('apple') || want.has('qwen')))));
+    // v6.8.8.10 s4 (Gate C1): as planRun: the router is Apple's, so a Qwen or Gemma check-up no longer carries it
+    const subs = s.subjects.filter(x => x !== 'router-keywords' && (want.has(x) || (x === 'router-apple' && want.has('apple'))));
     for (const subject of subs) {
       if (s.runner === 'launcher-tools' && subject === 'pcc' && size !== 'full') continue;
       const stepSize = subject === 'pcc' && !PCC_SIZES.includes(size) ? 'quick' : size;

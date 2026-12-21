@@ -57,6 +57,17 @@ test('onThisMacPlanOf: Apple on this Mac and its routing decision, 0 private-clo
   assert.ok(withQwen.some(s => s.skillId === TOOLS_SKILL && s.subject === 'qwen'), 'and "Uses her tools" is one of them');
 });
 
+test('planRun: a Qwen or Gemma check-up scores Qwen only; the router rides with Apple (v6.8.8.10 s4 C1)', () => {
+  const s = skills();
+  const q = planRun(s, { subjects: ['qwen'], size: 'quick' });
+  assert.ok(q.length > 0 && q.every(x => x.subject === 'qwen') && !q.some(x => x.subject === 'router-apple'), 'qwen alone: no router-apple step');
+  const a = planRun(s, { subjects: ['apple'], size: 'quick' });
+  assert.ok(a.some(x => x.subject === 'router-apple') && a.some(x => x.subject === 'apple'), 'apple still runs the routing skill as router-apple');
+  const both = planRun(s, { subjects: ['apple', 'qwen'], size: 'quick' });
+  assert.ok(['apple', 'router-apple', 'qwen'].every(k => both.some(x => x.subject === k)), 'apple and qwen: both');
+  assert.ok(planRun(s, { subjects: ['router-apple'], size: 'quick' }).every(x => x.subject === 'router-apple'), 'named, it still runs');
+});
+
 test('planRun: "Uses her tools" asks Qwen in every size and the private cloud in a Full check-up only, counted in its calls', () => {
   const s = skills(), skill = s.find(x => x.id === TOOLS_SKILL);
   assert.deepEqual({ runner: skill.runner, subjects: skill.subjects, judged: skill.judged, scoring: skill.scoring }, { runner: 'launcher-tools', subjects: ['qwen', 'pcc'], judged: false, scoring: 'act-and-command' });

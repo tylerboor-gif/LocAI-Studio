@@ -174,9 +174,11 @@ export function planRun(skills, { skillIds, subjects, size }, dir) {
   const steps = [];
   for (const s of skills) {
     if (wantSkills && !wantSkills.has(s.id)) continue;
-    // A routing skill is about the router: asking for "Apple" or "Qwen" runs both router variants.
+    // A routing skill is about the router, which is Apple on this Mac: asking for "Apple" runs its router variant too.
+    // v6.8.8.10 s4 (Gate C1): a check-up of a local deep brain (Qwen, Gemma: subject 'qwen') scores that brain only; under
+    // deep-first the router is not the deep brain's, so its misses no longer land on (or slow) a Qwen or Gemma check-up.
     // The keyword fallback rules are LocAI's own TypeScript: the app scores them (insights/localChecker.ts), not this service.
-    const subs = s.subjects.filter(x => x !== 'router-keywords' && (wantSubjects.has(x) || (x === 'router-apple' && (wantSubjects.has('apple') || wantSubjects.has('qwen')))));
+    const subs = s.subjects.filter(x => x !== 'router-keywords' && (wantSubjects.has(x) || (x === 'router-apple' && wantSubjects.has('apple'))));
     for (const subject of subs) {
       // v6.8.8.9 s2 (G2): "Uses her tools" asks the private cloud in a Full check-up only (Qwen, free, in every size).
       if (s.runner === 'launcher-tools' && subject === 'pcc' && size !== 'full') continue;

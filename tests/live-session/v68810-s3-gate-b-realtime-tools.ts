@@ -7,7 +7,7 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import {
-  realtimeToolList, realtimeSchema, runRealtimeTool, relayText, NOT_OFFERED_LINE, LATER_LINE, type RealtimeToolSources,
+  realtimeToolList, realtimeSchema, runRealtimeTool, relayText, NOT_OFFERED_LINE, type RealtimeToolSources,
 } from '../../src/utils/tai/brains/realtimeTools';
 import { REALTIME_TOOL_NAMES, realtimeToolsProblem } from '../../scripts/tai-native/realtime-tools.mjs';
 import { geminiLiveSetup } from '../../scripts/gemini-live-wire.mjs';
@@ -16,6 +16,7 @@ import { geminiLiveConsentProblem } from '../../src/utils/tai/geminiLiveConsent'
 import { TaiSessionController, type TaiPaidConsent } from '../../src/utils/tai/sessionController';
 import { createFixtureAdapter } from '../../src/utils/tai/fixtureAdapter';
 import { realtimeConsentTools, saveRealtimePrefs } from '../../src/utils/tai/realtimePrefs';
+import { setBrowserUse } from '../../src/utils/tai/browser/browserUsePrefs';   // s4 (B4), rule 19
 import { setCapabilitySwitch } from '../../src/utils/tai/shortcutPrefs';
 import { setPaidMaySee } from '../../src/utils/tai/brains/paidSight';
 import { saveCloudPrefs } from '../../src/utils/tai/cloudPrefs';
@@ -61,8 +62,9 @@ proves({ ...C, id: 'v68810.s3.b.look_camera_needs_tools_the_one_picture_policy_a
 });
 
 proves({ ...C, id: 'v68810.s3.b.every_declaration_passes_the_wire_check_and_keeps_only_the_schema_fields_a_provider_takes', sourceRef: 'realtime-tools.mjs realtimeToolsProblem; brains/realtimeTools.ts realtimeSchema' }, () => {
-  const all = realtimeToolList(src({ look: true, maySee: () => true, desktopKinds: ['finder', 'browser_tab', 'clipboard'] }));
-  assert.deepEqual(names(all), ['look_up', 'read_calendar', 'remember', 'desktop_context', 'on_this_mac', 'look_camera']);
+  // s4 (B4), rule 19: web_errand joins the one list, declared when his Browser computer use switch is on as well (browser: true)
+  const all = realtimeToolList(src({ look: true, browser: true, maySee: () => true, desktopKinds: ['finder', 'browser_tab', 'clipboard'] }));
+  assert.deepEqual(names(all), ['look_up', 'read_calendar', 'remember', 'desktop_context', 'on_this_mac', 'look_camera', 'web_errand']);
   assert.deepEqual(names(all).slice().sort(), [...REALTIME_TOOL_NAMES].sort(), 'exactly the one list');
   assert.equal(realtimeToolsProblem(all), null);
   const allowed = new Set(['type', 'description', 'properties', 'items', 'required', 'enum']);
@@ -110,9 +112,9 @@ await provesAsync({ ...C, id: 'v68810.s3.b.a_call_for_a_name_not_offered_never_r
   r = await refuse('', offeredAll); assert.equal(r.output, NOT_OFFERED_LINE);
   // a name in the tool list but not offered this session, each of them
   for (const n of ['read_calendar', 'remember', 'desktop_context', 'on_this_mac', 'look_camera']) { r = await refuse(n, ['look_up']); assert.equal(r.ok, false, n); assert.equal(r.output, NOT_OFFERED_LINE, n); }
-  // session 4's errand: named, never run, its own line
-  r = await refuse('web_errand', ['web_errand', ...offeredAll]);
-  assert.equal(r.ok, false); assert.equal(r.output, LATER_LINE); assert.equal(r.outcome, 'not-offered-yet'); assert.equal((r.route as any).realtimeTools[0].outcome, 'not-offered-yet');
+  // s4 (B4), rule 19: web_errand is on the list now (no LATER name is left): not offered this session means the same plain refusal as any other
+  r = await refuse('web_errand', offeredAll);
+  assert.equal(r.ok, false); assert.equal(r.output, NOT_OFFERED_LINE); assert.equal(r.outcome, 'not-offered');
   assert.deepEqual(calls, [], 'no stand-in dependency was ever called');
   // look_camera offered but no look function given: LocAI says it could not
   r = await runRealtimeTool({ id: 'k', name: 'look_camera', args: {} }, { offered: ['look_camera'], text: 'x', deps });
@@ -216,7 +218,7 @@ proves({ ...C, id: 'v68810.s3.b.xai_session_update_carries_no_tools_unless_given
   assert.deepEqual(u[0], { type: 'function', name: tools[0]!.name, description: tools[0]!.description, parameters: tools[0]!.parameters });
   assert.deepEqual(xaiTools([]), []);
   assert.throws(() => xaiTools([{ name: 'run_shell', description: 'x', parameters: { type: 'object' } }]), /Grok tools: .*not a realtime tool/);
-  assert.throws(() => sessionUpdate({ ...base, tools: [{ name: 'web_errand', description: 'x', parameters: { type: 'object' } }] }), /Grok tools/);
+  assert.throws(() => sessionUpdate({ ...base, tools: [{ name: 'web_search', description: 'x', parameters: { type: 'object' } }] }), /Grok tools/);
   assert.throws(() => xaiTools([tools[0]!, tools[0]!]), /declared twice/);
   assert.equal(XAI_SERVER_EVENTS['response.function_call_arguments.done'], 'handled');
   assert.equal(XAI_SERVER_EVENTS['response.function_call_arguments.delta'], 'ignored-known');
@@ -230,7 +232,7 @@ proves({ ...C, id: 'v68810.s3.b.the_gemini_consent_accepts_realtime_tool_names_a
   assert.equal(geminiLiveConsentProblem(consent([...REALTIME_TOOL_NAMES]), subject, 'Kore'), null);
   assert.equal(geminiLiveConsentProblem(consent(['look_up', 'remember']), subject, 'Kore'), null);
   assert.match(geminiLiveConsentProblem(consent(['run_shell']), subject, 'Kore')!, /never offers/);
-  assert.match(geminiLiveConsentProblem(consent(['look_up', 'web_errand']), subject, 'Kore')!, /never offers/);
+  assert.match(geminiLiveConsentProblem(consent(['look_up', 'web_search']), subject, 'Kore')!, /never offers/);
 });
 
 await provesAsync({ ...C, id: 'v68810.s3.b.the_controller_refuses_an_unknown_tool_for_grok_and_accepts_look_up', sourceRef: 'sessionController.ts start (xai-realtime, consent.tools)' }, async () => {
@@ -239,7 +241,7 @@ await provesAsync({ ...C, id: 'v68810.s3.b.the_controller_refuses_an_unknown_too
   const mk = () => new TaiSessionController({ adapters: { 'xai-realtime': () => grok } as never, timers: { setInterval: () => 0, clearInterval: () => {} } });
   const consent = (t: string[]): TaiPaidConsent => ({ acknowledgedRatePerMinuteUsd: 0.05, capMs: 60_000, tools: t });
   let c = mk();
-  for (const bad of [['run_shell'], ['look_up', 'web_search'], ['web_errand']]) await assert.rejects(() => c.start('xai-realtime', { consent: consent(bad) }), /never offers/);
+  for (const bad of [['run_shell'], ['look_up', 'web_search'], ['web_fetch']]) await assert.rejects(() => c.start('xai-realtime', { consent: consent(bad) }), /never offers/);
   await c.start('xai-realtime', { consent: consent(['look_up']) }); assert.equal(c.getSnapshot().state, 'listening'); await c.stop();
   c = mk(); await c.start('xai-realtime', { consent: consent([]) }); assert.equal(c.getSnapshot().state, 'listening'); await c.stop();
 });
@@ -250,10 +252,11 @@ await provesAsync({ ...C, id: 'v68810.s3.b.realtime_consent_tools_follow_his_swi
   saveRealtimePrefs({ voices: false, tools: true }); assert.deepEqual(realtimeConsentTools({ vision: true }), [], 'voices off');
   saveRealtimePrefs({ voices: true, tools: false }); assert.deepEqual(realtimeConsentTools({ vision: true }), [], 'voices on, tools off: nothing');
   saveRealtimePrefs({ tools: true });
-  const nonCamera = REALTIME_TOOL_NAMES.filter(n => n !== 'look_camera');
+  const nonCamera = REALTIME_TOOL_NAMES.filter(n => n !== 'look_camera' && n !== 'web_errand');   // s4 (B4), rule 19: web_errand follows his Browser computer use switch
   assert.deepEqual(realtimeConsentTools({ vision: false }), nonCamera); assert.deepEqual(realtimeConsentTools({ vision: true }), nonCamera, 'picture policy off: no look_camera');
   setCapabilitySwitch('sense.look', true); setPaidMaySee('look', true);   // the one picture policy: her camera ability and pictures and looks
   assert.deepEqual(realtimeConsentTools({ vision: true }), [...nonCamera, 'look_camera']); assert.deepEqual(realtimeConsentTools({ vision: false }), nonCamera, 'the model cannot be sent a snapshot');
+  setBrowserUse(true); assert.deepEqual(realtimeConsentTools({ vision: true }), [...nonCamera, 'look_camera', 'web_errand'], 'the Browser computer use switch adds web_errand'); setBrowserUse(false);
   saveRealtimePrefs({ tools: false }); assert.deepEqual(realtimeConsentTools({ vision: true }), [], 'tools off: nothing, not even look_camera');
   saveRealtimePrefs({ tools: true }); saveCloudPrefs({ zeroEgress: true }); assert.deepEqual(realtimeConsentTools({ vision: true }), [], 'Zero-egress on');
   saveCloudPrefs({ zeroEgress: false }); setPaidMaySee('look', false); localStorage.clear();

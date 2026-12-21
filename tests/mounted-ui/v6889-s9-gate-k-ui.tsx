@@ -96,6 +96,8 @@ await provesAsync({ ...C, id: 'v6889.s9.k1.each_check_shows_the_brains_it_can_ru
     // house rule 22: Apple's minutes are the launcher's own "on this Mac" plan, and the private cloud's calls its own count
     assert.equal(checkupMs(realList, ['apple'], 'quick'), realList.onThisMac.estimateMs, 'the planner sums as the launcher does');
     assert.equal(checkupMs(realList, ['pcc'], 'quick'), realList.privateCloud.estimateMs);
+    // v6.8.8.10 s4 (C1): a Qwen or Gemma check-up (subject qwen) scores Qwen only: no router-apple step rides along
+    assert.equal(checkupMs(realList, ['qwen'], 'quick'), realList.onThisMac.withQwenMs - realList.onThisMac.estimateMs, 'Qwen alone is the plan\'s Qwen steps');
     assert.equal(costOf(m.host, 'apple'), costWords({ ms: realList.onThisMac.estimateMs, pccCalls: 0, usd: 0 }));
     assert.match(costOf(m.host, 'apple'), /^about \d+ minutes? · 0 private-cloud calls · \$0$/);
     assert.equal(costOf(m.host, 'pcc'), costWords({ ms: realList.privateCloud.estimateMs, pccCalls: realList.privateCloud.calls, usd: 0 }));

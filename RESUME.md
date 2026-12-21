@@ -1,25 +1,22 @@
 No Swift changed: no rebuild, no macOS permission prompts.
 
-# v6.8.8.10 session 3 is built: your stop, at most 20 minutes
+# v6.8.8.10 session 4 is built (Gates 0, A, B and C1): your stop, at most 20 minutes
 
-0 private-cloud calls. The Live and Paid smokes cost a few cents; everything else $0. Each step says its minutes, calls and dollars.
+0 private-cloud calls. The Paid Cloud and Live steps cost a few cents; everything else $0. Each step says its minutes, calls and dollars.
 
 1. GitHub Desktop: **Fetch origin**, then **Pull**. In Terminal, in the LocAI folder: `npm install`. Quit LocAI and start it again; wait for "Getting ready" to end. (3 minutes; 0 calls; $0)
-2. TIA › Abilities › Controls, **Deep brain** card: press **Qwen 3.5 4B**. Start a conversation and ask: "What file do I have selected?", "Can you summarize what I just copied?", "What page do I have open?". Three questions, three answers: a desktop tool call fires each time, and the clipboard turn brings up no unrelated memories. (3 minutes; 0 calls; $0)
-3. TIA › Abilities › **This Mac**: press **Find files**. The "Folders TIA may search" sheet opens as a proper popover over the page, not squeezed inside the card. Close it. (1 minute; 0 calls; $0)
-4. Back on the **Deep brain** card, with a conversation open: press **Gemma 4 E4B**. The composer shows "Loading Gemma 4 E4B" at once. Press **Qwen 3.5 4B** again: "Loading Qwen 3.5 4B". Older replies on the stage keep the brain name they were made with. (2 minutes; 0 calls; $0)
-5. With Gemma on, press **+** beside the message box, choose the Word file with a date in its header and ask for the date changed. If she claims an edit without making it, LocAI says "Correction: nothing was changed in the file on this turn. Ask me again and I will make the change." (2 minutes; 0 calls; $0)
-6. TIA › Abilities › Controls › **Zero-egress** and **Spending money**: turn on **Realtime cloud voices (Gemini Live, Grok)**. Under **What they may see**: turn on **Realtime tools (Gemini Live 1, Grok)** and allow the calendar. Under **Camera and screen**: turn on **Camera snapshots in Gemini Live**. (1 minute; 0 calls; $0)
-7. In the side rail, open the **Gemini Live Free** card, then the **Paid** card. Each shows **Model** `3.8 Live | Live 1` and **Thinking level** pills (Live 1 only). Pick **Live 1** on one of them. There is no orange approval box any more. (1 minute; 0 calls; $0)
-8. Start a Live 1 session. Ask "What's on my calendar tomorrow?", then "What am I holding?" with something in front of the camera. Watch the top-bar spend chip move. Stop the session. (3 minutes; 0 calls; a few cents)
-9. Open the **Grok** card, start a session and take 2 turns that use a tool (for example "What's on my calendar tomorrow?"). Stop it. (2 minutes; 0 calls; a few cents)
-10. Pick **Apple + Paid Cloud** and Claude or Gemini. Under **What the paid brain may see**, turn on **pictures and looks**. Ask "What am I holding?": the paid brain answers from the camera. Turn **pictures and looks** off and ask again: Apple on this Mac answers the look. (2 minutes; 0 calls; a few cents)
+2. TIA › Abilities › Controls. Under **Spending money** (and **Zero-egress**) you now see **Cloud voice sessions**, **Tools in cloud voice sessions** and **Browser computer use (Paid brain)**; **What they may see** holds only your sources; **Camera and screen** has no Gemini switch. Turn on all three, and under What they may see turn on **pictures and looks**. (1 minute; 0 calls; $0)
+3. Pick **Apple + Paid Cloud** (Claude or Gemini) and ask "What am I holding?" with something in front of the camera. The reply's details say the picture went to the paid brain (`pictureBy: paid`), not the private cloud. (2 minutes; 0 calls; a few cents)
+4. Open the **Gemini Live** card with **Live 1** picked: its profile line says **tools on (N)**, not "tools off". Start a session, say two separate things, then ask "What am I holding?": the transcript shows two separate turns of yours, and she answers from the photo the first time. Stop. (3 minutes; 0 calls; a few cents)
+5. ParkRDU: ask for parking at RDU for a trip. At the sign-in card, turn on **Keep me signed in**: her window reopens on the same page. Sign in yourself, press **I've signed in**, and stop at the payment step (pay nothing). Quit LocAI, start it again, start the errand once more: you are still signed in. (5 minutes; 0 calls; $0)
+6. With Apple + Paid Cloud: "Use LocAI Browser to check the opening hours on https://www.ncmuseumofart.org". She works the page in her window and tells you the hours. Then ask her to do something final on a site (for example press a "Book" or "Sign in" button): she stops, brings her window forward and says it is yours to press. (4 minutes; 0 calls; a few cents)
+7. Optional: start Gemini Live 1 or Grok and ask the same opening-hours question by voice (web_errand). (2 minutes; 0 calls; a few cents)
 
 Tell the session "done", with anything that did not work.
 
 ## Status and links
 
-- Branch `claude/wonderful-dijkstra-0c9gdm`, continued from session 2's tip `107b2739` on `claude/optimistic-dirac-hcs5bn`. Not released; no pull request yet. The session's one CI run: 50704989028 (sandbox CI) on `762e9d05`, running when this was written; its verdict is read from GitHub Actions.
-- Plan [PLAN](docs/build-contract/v6.8.8.10/PLAN.md); kickoff [SESSION_3](docs/build-contract/v6.8.8.10/SESSION_3.md); report [GATE_S3](docs/build-contract/v6.8.8.10/GATE_S3.md); earlier sessions [GATE_S2](docs/build-contract/v6.8.8.10/GATE_S2.md), [GATE_S1](docs/build-contract/v6.8.8.10/GATE_S1.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
-- Older build folders are on `archive/build-contracts-to-v6.8.8.9` and the earlier archive branches.
-- Questions for Ty: in GATE_S3.
+- Branch `claude/great-pascal-xgebkz`, continued from session 3's tip `12a8c55e`. Not released; no pull request. The session's one CI run is on the push that carries this page; its verdict is read from GitHub Actions.
+- Not built: Gate C2 and C3 (the check-up's tool cases and the replay notes); "Continue here" in [GATE_S4](docs/build-contract/v6.8.8.10/GATE_S4.md). The Quick check-up step waits for them.
+- Plan [PLAN](docs/build-contract/v6.8.8.10/PLAN.md); kickoff [SESSION_4](docs/build-contract/v6.8.8.10/SESSION_4.md); report [GATE_S4](docs/build-contract/v6.8.8.10/GATE_S4.md); earlier [GATE_S3](docs/build-contract/v6.8.8.10/GATE_S3.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
+- Questions for Ty: in GATE_S4 (screenshots kept, a final action's card, mh5).

@@ -165,25 +165,25 @@ export function createComputerUseDriver(ops: BrowserOps, o: { maxSteps?: number 
             const wall = stepWall(e, 'type', url); if (wall) return stop(wall);
             focus = e.ref; return { ok: true, text: `Focused ${REF_OF(e.ref)} "${clip(e.name, 60)}".`, url };
           }
-          return act(e, 'press');
+          return await act(e, 'press');
         }
         case 'type': {
           if (a.target) { const e = await elementOf(a.target); if (typeof e === 'string') return { ok: false, error: e }; focus = e.ref; }
           const o = obs ?? await fresh(), e = focus ? o.elements.find(x => x.ref === focus) : null;
           if (!e) return { ok: false, error: 'Error: no field has focus. Click a text field first.' };
-          return act(e, 'type', String(a.text ?? '').slice(0, 500));
+          return await act(e, 'type', String(a.text ?? '').slice(0, 500));
         }
         case 'form_input': {
           const e = await elementOf(a.target!); if (typeof e === 'string') return { ok: false, error: e };
-          if (typeof a.value === 'boolean' || ['checkbox', 'radio'].includes(String(e.inputType))) return act(e, 'press');
-          return act(e, e.tag === 'select' ? 'select' : 'type', String(a.value ?? '').slice(0, 500));
+          if (typeof a.value === 'boolean' || ['checkbox', 'radio'].includes(String(e.inputType))) return await act(e, 'press');
+          return await act(e, e.tag === 'select' ? 'select' : 'type', String(a.value ?? '').slice(0, 500));
         }
         case 'key': {
           const k = String(a.text ?? '').trim().toLowerCase();
           if (k !== 'enter' && k !== 'return') return { ok: false, error: 'Error: LocAI Browser takes no raw keys. Press the button by its ref instead.' };
           const o = obs ?? await fresh(), f = focus ? o.elements.find(x => x.ref === focus) : null;
           const sub = f?.form ? o.elements.find(x => x.submit && x.form && JSON.stringify(x.form) === JSON.stringify(f.form)) : null;
-          return sub ? act(sub, 'press') : { ok: false, error: 'Error: the focused field has no button to submit it. Press the page\'s button by its ref.' };
+          return sub ? await act(sub, 'press') : { ok: false, error: 'Error: the focused field has no button to submit it. Press the page\'s button by its ref.' };
         }
         default: return { ok: false, error: `Error: ${clip(a.kind, 30)} is not available in LocAI Browser.` };
       }

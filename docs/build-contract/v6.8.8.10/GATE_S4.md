@@ -1,6 +1,6 @@
-# v6.8.8.10 session 4: report (in progress)
+# v6.8.8.10 session 4: report (Gates 0, A and B; Gate C1; Continue here at C2)
 
-Work continues from `12a8c55e` (session 3's tip on `claude/wonderful-dijkstra-0c9gdm`; its run 50704989028 on `762e9d05`) on `claude/great-pascal-xgebkz`. Built and checked on Linux; nothing here is owner-Mac acceptance.
+Work continued from `12a8c55e` (session 3's tip on `claude/wonderful-dijkstra-0c9gdm`; its run 50704989028 on `762e9d05`) on `claude/great-pascal-xgebkz`. Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed. The session stopped at its context guard inside Gate C: see "Continue here".
 
 ## Ty's session 3 rulings (12-20)
 
@@ -9,3 +9,50 @@ Work continues from `12a8c55e` (session 3's tip on `claude/wonderful-dijkstra-0c
 3. Session 3's 0.2 truthful correction line for a false document edit (no silent retry): approved.
 
 His 12-20 ruling on the model-named switches is this session's Gate 0.5.
+
+## Commits
+
+All carry the skip marker except the session's one CI push (named in RESUME). `6e2e7c6f` Gate 0 code; `661f936a` Gate A code; `b080e22f` Gate 0 and A tests, the fixes their reports found, B1's switch; `94ea3807` Gate B code; then Gate B's tests, C1 and this report in the CI push.
+
+## Scope
+
+| Item | State |
+|---|---|
+| 0.1 A paid brain's look keeps `deepBrain` and `pictureBy` 'paid' (the private-cloud route is an `else if`) | Built as written |
+| 0.2 The Gemini Live profile line says `tools on (N)` or `tools off` from what the session's model takes (`TaiAdapterDisclosure.takes`, a fact of the adapter) and his switches | Built at the cause |
+| 0.3 Gemini Live 1's spoken turn ends on her answer, a tool call, `turnComplete` or Stop (`flushInput`, as Grok's `flushUser`); `geminiLiveTerms(tier, model)` carries Live 1's own source and date (2026-12-16). The test agent found Stop's flush lost through the controller (it aborts the session's signal before stopping the adapter); the abort itself now carries his last words to the sink | Built at the cause |
+| 0.4 `look_camera`'s frame rides inside its own `toolResponse` as a FunctionResponsePart (`camera_snapshot`, `$ref`); no separate `realtimeInput.video` | Built as written |
+| 0.5 No model names on a switch: "Cloud voice sessions" and "Tools in cloud voice sessions" under Spending money and Zero-egress; What they may see holds data sources only; the camera switch is gone: every cloud brain that takes pictures reads one policy (`cloudLookAllowed`: her camera ability and pictures and looks); whether a voice's model takes pictures is the adapter's fact. Every user-facing line renamed | Built as written |
+| A1 Why she stopped, in plain words (`whyWords`; the host code stays on the record) on her lines, the terms card's Why line and its failure note | Built as written |
+| A1 `termSource`: every term reads "from the page", with what it was matched to (your lot when she chose it by the page's name; the days from Calendar or from you) | Built as written |
+| A1 Keep me signed in: cause found. The window was opened before he could flip the switch (the card offers it at the sign-in), so his sign-in went into the forgotten store. At a sign-in, `show` reopens the window on the same page with the store his choice asks for; the card's switch brings it forward after saving. `service.mjs` → `booking.mjs` → `BrowserModule.swift` pass the origin as before (audited, unchanged) | Built at the cause |
+| A1 `errand.ts`: an errand that needs no trip goes to the paid brain in LocAI Browser with Browser computer use on (`siteInWords` for the start page); the trip path is unchanged | Built (with Gate B's driver) |
+| B1 "Browser computer use (Paid brain)", off by default, under Spending money and Zero-egress; the paid card says which | Built as written |
+| B2 `browser/computerUseDriver.ts`: refs LocAI handed out (ref_N from observe's eN) or points hit-tested to the smallest observed control (screenshot pixels scaled to 1180x820, or Gemini's 0-999 grid); never a coordinate click; commit-rules.mjs on each press, type and select (and again in the page): sign-in, payment and final actions stop for Ty, her window forward; https only; no tabs, scripts, uploads or raw keys (Enter presses the field's own submit, classified); 12 actions a run | Built; a commit press is Ty's own in her window (see Questions) |
+| B3 Claude: `browser_toolset_20260801` (GA, no beta header, no name; members LocAI Browser does not run switched off, the four optional ones among them) through `anthropic.ts` `onToolset` (ordered batch, `toolset_name` echoed, the API's halt text after a failure, image results). Gemini: `computer_use` (browser, prompt-injection detection) through the Interactions engine's `onComputerUse`; Google's confirmation request is a stop | Built; no network call made here |
+| B3 Screenshots: at most 2 a run sent as pictures | Built differently from the kickoff (see Questions) |
+| B4 `web_errand` in `realtime-tools.mjs`, declared with Tools in cloud voice sessions and Browser computer use on; the paid brain's `start_errand` covers a task on a site while the switch is on | Built as written |
+| C1 A Qwen or Gemma check-up no longer pulls in Apple's router (`planRun`, `checkupMs`) | Built as written |
+| C2, C3 | Not started: Continue here |
+
+## Tests
+
+New: `tests/live-session/v68810-s4-gate-0.ts`, `-gate-a.ts`, `-gate-b.ts` (registered); cases added to `scripts/tai-standing/booking.test.mjs` (show reopens with the kept store), `scripts/tai-native/evals-gate-g.test.mjs` and `tests/mounted-ui/v6889-s9-gate-k-ui.tsx` (C1), `v68810-s3-gate-c-cloud-picture.ts` (the paid look's route). Rule 19 rewrites, each in TEST_DISPOSITION: the session 3 realtime, look_camera, Controls and rail tests (the renamed switches, the camera switch gone, the frame inside its toolResponse, web_errand in the one list), and the errand and terms-card tests (plain stop reasons, term sources, the keep-signed-in switch's show).
+
+Defects the tests found, fixed before the push: Stop's last words lost through the controller (0.3); the driver returned a press without awaiting it, so an in-page refusal (commit-tier, payment-is-his, excluded-field) escaped as a failure instead of a stop (B2); `browser/computerUse.ts`'s errand line had no entry in the instruction registry.
+
+Checked here, as the kickoff asked (no container sweep): `npx tsc -b` clean; `node scripts/preflight.mjs` PREFLIGHT_METADATA_PASS; `tai-persona-registry.tsx` and every new and touched test pass, run one file at a time. The CI Mac is the lane.
+
+## Continue here
+
+Gate C2 and C3 are not built. C2: the probe's judge reads a call's raw arguments (`macsOf`), not the app's own reading (`turn/deepTools.ts` `macCommandOf`); aligning mac2, mh3 and mh4 at that cause means judging on the app's reading (bundling `macCommandOf` into `replay-readers-lib.mjs` `appCode`, if it bundles cleanly), measured against the next Gemma CSV rows; then the four new cases (two `desktop_context`, two `document`) in `MAC_SENTENCES` or a new list, `uses-her-tools.json` and the tests pinning its count. C3: the replay's a3/a4 notes or a sealed extension, keeping pinned ids and counts.
+
+## Not proven here
+
+Everything spoken; Google's acceptance of the FunctionResponsePart frame and of `computer_use` on the paid models; Anthropic's acceptance of the toolset request and results; LocAI Browser driven by a provider on the Mac; ParkRDU's sign-in reopening with the kept store.
+
+## Questions for Ty
+
+1. The kickoff asked for the newest two screenshots kept in the model's rolling history. That edits earlier messages, and Claude's thinking is bound to the conversation as sent (an edited prefix can be refused), so the bound is on what is sent: at most two pictures a run, then a line asking her to read the page (refs). Keep that, or prune and accept the risk?
+2. A final action (book, reserve, send…) stops for you and you press it yourself in her window, rather than a new digest-bound card she presses once after your yes. Keep, or build the card (as the ParkRDU booking card does)?
+3. Session 2's open question `mh5` (the unit of a timer, the next Gemma CSV's `actual`) is carried.

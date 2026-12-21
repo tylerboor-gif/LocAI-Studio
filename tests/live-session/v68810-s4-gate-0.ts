@@ -143,7 +143,7 @@ proves({ ...C, id: 'v68810.s4.0.realtime_prefs_default_off_ignore_a_stored_camer
   setPaidMaySee('look', true); saveCloudPrefs({ zeroEgress: true }); assert.equal(cloudLookAllowed(), false, 'Zero-egress on');
   saveCloudPrefs({ zeroEgress: false });
   // consent tools
-  const rest = REALTIME_TOOL_NAMES.filter(n => n !== 'look_camera');
+  const rest = REALTIME_TOOL_NAMES.filter(n => n !== 'look_camera' && n !== 'web_errand');   // s4 (B4), rule 19: web_errand follows his Browser computer use switch
   assert.ok(!realtimeConsentTools({ vision: false }).includes('look_camera'), 'vision false: never look_camera'); assert.deepEqual(realtimeConsentTools({ vision: false }), rest);
   assert.ok(realtimeConsentTools({ vision: true }).includes('look_camera'), 'vision true with the picture policy on');
   setPaidMaySee('look', false); assert.ok(!realtimeConsentTools({ vision: true }).includes('look_camera'), 'vision true but the picture policy off'); assert.deepEqual(realtimeConsentTools({ vision: true }), rest);
