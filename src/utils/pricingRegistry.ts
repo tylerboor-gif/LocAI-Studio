@@ -21,7 +21,7 @@ import {ALIBABA_TEXT_CONTRACTS,ALIBABA_EVIDENCE_DATE} from '../data/alibabaContr
 import { EXACT_MODEL_CONTRACTS } from '../data/exactModelContracts';
 import { XAI_VIDEO_LITE } from '../data/xaiVideoContracts';
 import { GENERATIVE_MODEL_CONTRACTS, type GenerativeModelContract } from '../data/generativeModelContracts';
-import { GEMINI_TEXT_PRICING, GEMINI_IMAGE_PRICING, GEMINI_OMNI_PRICING, GEMINI_LIVE_PRICING, VEO_31_PRICING, VEO_MODEL_TIER } from '../data/geminiPricing';
+import { GEMINI_TEXT_PRICING, GEMINI_IMAGE_PRICING, GEMINI_OMNI_PRICING, GEMINI_LIVE_PRICINGS, VEO_31_PRICING, VEO_MODEL_TIER } from '../data/geminiPricing';
 import { OPENAI_CHAT_PRICING, OPENAI_CACHED_INPUT_PRICING, OPENAI_AUDIO_PRICING, OPENAI_IMAGE_TOKEN_RATES, OPENAI_RETIRED_CODEX_PRICING } from './openai';
 import { CLAUDE_PRICING, CLAUDE_EXACT_CACHE_RATES, claudeCacheReadMultiplier } from './anthropic';
 import { KIMI_PRICING, KIMI_CACHED_INPUT_PRICING, KIMI_CACHE_WRITE_PRICING, KIMI_CACHE_WRITE_SOURCE } from './kimi';
@@ -119,10 +119,14 @@ export function exactPriceRecords(date = new Date().toISOString().slice(0,10)): 
       ...(g.verifiedOn ? {checkedAt:g.verifiedOn,effectiveFrom:g.verifiedOn,authority:'provider docs' as const,sourceEndpoint:g.source ?? 'https://ai.google.dev/gemini-api/docs/pricing',datedPrices:g.periods.map(p=>({from:p.from,until:p.until,input:p.rates.input,output:p.rates.output,cachedInput:p.rates.cache}))} : {}),
       note: g.cacheMode==='implicit-only' ? `Paid API only · implicit-cache hits only · no explicit cache storage · output includes thinking · verified ${g.verifiedOn}` : r.audioInput !== undefined && r.audioInput !== r.input ? `Audio input $${r.audioInput}/MTok.` : undefined, sourceTable: 'data/geminiPricing.ts' }));
   }
-  for (const modality of ['text','audio'] as const) add(P('gemini', GEMINI_LIVE_PRICING.model, modality, modality === 'text' ? 'text-tokens' : 'audio-tokens', {
-    ...GEMINI_LIVE_PRICING.paid[modality], checkedAt: GEMINI_LIVE_PRICING.asOf, authority: 'provider docs', sourceEndpoint: GEMINI_LIVE_PRICING.source,
-    accountScope: 'Paid Live endpoint only', sourceTable: 'data/geminiPricing.ts GEMINI_LIVE_PRICING',
-    note: 'Dedicated TAI Live transport; eligible Free-tier model rates are $0, subject to actual project eligibility. Search/tools disabled. Usage/invoice completeness is separate from published rates.',
+  /* v6.8.8.10 s3 (Gate A1): each Live model's paid rates by modality (gemini-live-1 adds cached input and image and video
+     input). A rate a model's record does not publish is absent here, never a neighbour's. */
+  const LIVE_UNIT = { text: 'text-tokens', audio: 'audio-tokens', image: 'image-tokens', video: 'video-tokens' } as const;
+  for (const live of GEMINI_LIVE_PRICINGS) for (const [modality, rates] of Object.entries(live.paid) as Array<[keyof typeof LIVE_UNIT, { input: number; output?: number; cachedInput?: number }]>) add(P('gemini', live.model, modality, LIVE_UNIT[modality], {
+    input: rates.input, ...(rates.output !== undefined ? { output: rates.output } : {}), ...(rates.cachedInput !== undefined ? { cachedInput: rates.cachedInput } : {}),
+    checkedAt: live.asOf, authority: 'provider docs', sourceEndpoint: live.source,
+    accountScope: 'Paid Live endpoint only', sourceTable: `data/geminiPricing.ts ${live.model === 'gemini-3.8-live' ? 'GEMINI_LIVE_PRICING' : 'GEMINI_LIVE_1_PRICING'}`,
+    note: `Dedicated TAI Live transport; eligible Free-tier model rates are $0, subject to actual project eligibility. ${live.model === 'gemini-live-1' ? 'Implicit caching only (cached input 95% off); output includes thinking; image and video are input only. Functions only when his Realtime tools switch is on.' : 'Search/tools disabled.'} Usage/invoice completeness is separate from published rates.`,
   }));
   for (const img of GEMINI_IMAGE_PRICING) add(P('gemini', img.model, 'image', 'per-image', { points: Object.entries(img.standard.perImage).map(([label, usd]) => ({ label, usd })), sourceTable: 'data/geminiPricing.ts', note: img.lifecycle === 'deprecated' ? `deprecated — shuts ${img.sunsetAt}` : undefined }));
   for (const o of GEMINI_OMNI_PRICING) add(P('gemini', o.model, 'video', 'video-tokens', { input: o.inputPerM, output: o.videoOutputPerM, sourceTable: 'data/geminiPricing.ts', note: `Video output $${o.videoOutputPerM}/MTok (${o.videoTokensPerSecond720p} tokens per second of 720p ≈ $${(o.videoTokensPerSecond720p * o.videoOutputPerM / 1e6).toFixed(4)}/s); text output $${o.textOutputPerM}/MTok. No official conversion for other resolutions — settled from returned usage tokens.${o.lifecycle === 'shutdown' ? ` Shut down ${o.sunsetAt}.` : ''}` }));

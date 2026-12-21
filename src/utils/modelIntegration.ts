@@ -61,6 +61,10 @@ export const CHAT_SURFACES: readonly ModelSurface[] = ['interact', 'projects', '
 export const REQUEST_SHAPE_TESTS: ReadonlyArray<{ file: string; provider: Provider; models: readonly string[] }> = [
   { file: 'tests/exact-models/v687-fable52-terra-contracts.ts', provider: 'anthropic', models: ['claude-fable-5-2'] },
   { file: 'tests/exact-models/v687-fable52-terra-contracts.ts', provider: 'openai', models: ['gpt-6.1-terra'] },
+  /* v6.8.8.10 s3 (Gate A1): Gemini Live 1 has no chat record (a realtime model: its price is its record, geminiPricing.ts
+     GEMINI_LIVE_1_PRICING); its test builds the Live setup through the wire the broker locks into the token, and the
+     page's request to the broker. */
+  { file: 'tests/provider-wire/v68810-gemini-live-1.ts', provider: 'gemini', models: ['gemini-live-1'] },
   /* v6.8.8.5 session 4 (Gate M): a model's record names its request-shape test (`requestShapeTest`). */
   ...EXACT_MODEL_CONTRACTS.flatMap(c => c.requestShapeTest ? [{ file: c.requestShapeTest, provider: c.provider as Provider, models: [c.model] }] : []),
   ...[...new Set(GEMINI_EXACT_CONTRACTS.flatMap(c => c.requestShapeTest ? [c.requestShapeTest] : []))].map(file => ({ file, provider: 'gemini' as Provider, models: GEMINI_EXACT_CONTRACTS.filter(c => c.requestShapeTest === file).map(c => c.id) })),

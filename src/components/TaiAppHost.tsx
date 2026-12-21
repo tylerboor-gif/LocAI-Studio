@@ -96,7 +96,7 @@ import { pendingShortcutQuestion } from '../utils/tai/ownerShortcuts';
 import { TaiModelSettings, TaiBrainSettings, TaiModelTools } from './TaiModelSettings';
 import { TaiShortcutsPanel } from './TaiShortcutsPanel';
 import { loadDeepBrain, subscribeDeepBrain, deepBrainRevision, retireQwenCard } from '../utils/tai/brains/deepSeat';
-import { MODEL_CARDS, modelCardFor, cardForMode, cardVoiceLine, configId, modelConfigValues, subscribeModelConfig, modelConfigVersion, type TaiConfigValues } from '../utils/tai/modelConfig';
+import { MODEL_CARDS, modelCardFor, liveCardFor, cardForMode, cardVoiceLine, configId, modelConfigValues, subscribeModelConfig, modelConfigVersion, type TaiConfigValues } from '../utils/tai/modelConfig';
 import { createTaiController, TRANSPORT_ORDER, TRANSPORT_LABEL } from '../utils/tai/host';
 import { testLabObserver } from '../utils/tai/testLabBridge';
 import { createTaiTelemetry } from '../utils/tai/telemetry/session';
@@ -169,7 +169,7 @@ const CARD_MODES: Record<string, TaiModelCardView['modes']> = {
 };
 /** v6.8.8.2 U5: the hybrid card follows the Deep brain setting (modelCardFor). v6.8.8.6 Gate R: each card's voice line is
  *  the voice that will speak for its first mode (`voiceLine`, from effectiveVoice.ts and TIA Voice's stand-in setting). */
-const taiCards = (deep: 'pcc' | 'qwen', voiceLine: (cardId: TaiModelCardView['id'], mode: TaiSessionMode) => string = (id) => MODEL_CARDS.find(c => c.id === id)?.voice ?? ''): TaiModelCardView[] => MODEL_CARDS.map(x => modelCardFor(x, deep)).map(c => ({ id: c.id, title: c.title, family: c.family, modes: CARD_MODES[c.id], residency: c.residency, egress: c.egress, voice: voiceLine(c.id, CARD_MODES[c.id][0].mode), model: c.model, note: c.note, accent: accentOfCard(c.id), ...(c.id === 'paid-apple' ? { blocked: paidCardBlocked(loadCloudPrefs()) } : {}) }));
+const taiCards = (deep: 'pcc' | 'qwen', voiceLine: (cardId: TaiModelCardView['id'], mode: TaiSessionMode) => string = (id) => MODEL_CARDS.find(c => c.id === id)?.voice ?? ''): TaiModelCardView[] => MODEL_CARDS.map(x => liveCardFor(modelCardFor(x, deep), modelConfigValues())).map(c => ({ id: c.id, title: c.title, family: c.family, modes: CARD_MODES[c.id], residency: c.residency, egress: c.egress, voice: voiceLine(c.id, CARD_MODES[c.id][0].mode), model: c.model, note: c.note, accent: accentOfCard(c.id), ...(c.id === 'paid-apple' ? { blocked: paidCardBlocked(loadCloudPrefs()) } : {}) }));
 /** Identity of the settings a mode would start with (an approval for a paid or Live session is bound to it). */
 const startConfigId = (mode: TaiSessionMode, v: TaiConfigValues) => { const card = MODEL_CARDS.find(c => c.id === cardForMode(mode)); return card?.sections.length ? card.sections.map(s => configId(s, v[s])).join('+') : undefined; };
 /** v6.8.5 M9 — local voice options that can listen ambiently (LocAI Voice). */

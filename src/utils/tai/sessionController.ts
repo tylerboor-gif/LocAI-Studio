@@ -64,7 +64,8 @@ export interface TaiSessionControllerOptions {
   meterMs?: number;
   /** v6.8.6.3 Gate A (A04): the host's Zero-egress check. A sentence means a session that would leave this Mac (any
    *  adapter whose egress is not 'none') must not connect; null means it may. The controller itself reads no settings. */
-  egressBlocked?: () => string | null;
+  /** v6.8.8.10 s3 (Gate A3): told the session's egress, so a realtime cloud voice can be held to his standing switch. */
+  egressBlocked?: (egress: string) => string | null;
 }
 
 const defaultTimers: TaiTimers = {
@@ -178,7 +179,7 @@ export class TaiSessionController {
       if (adapter) {
         const d = adapter.disclosure;
         // v6.8.6.3 Gate A (A04): Zero-egress means nothing leaves this Mac, so a cloud voice session does not connect.
-        const egressBlocked = d.egress !== 'none' ? this.opts.egressBlocked?.() ?? null : null;
+        const egressBlocked = d.egress !== 'none' ? this.opts.egressBlocked?.(d.egress) ?? null : null;
         if (egressBlocked) throw new Error(egressBlocked);
         const gemini = d.egress === 'google-live';
         if (gemini) {

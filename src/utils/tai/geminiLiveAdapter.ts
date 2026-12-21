@@ -6,13 +6,15 @@ import type { MinimalSocket, RealtimeAudioIO } from './xaiRealtimeAdapter';
 import type { GeminiLiveProfile } from './geminiLiveProfiles';
 import { recordGeminiLiveValidation } from './geminiLiveProfiles';
 import { geminiLiveTerms } from '../exactPricing';
-import { GEMINI_LIVE_MODEL, GEMINI_LIVE_SOCKET, geminiLiveSetup, googlePcmEncode, googlePcmDecode, geminiLiveUsageEstimate, googleUsageFacts, geminiLiveRatesLabel, GEMINI_LIVE_VOICES } from './geminiLiveProtocol';
+import { GEMINI_LIVE_MODEL, GEMINI_LIVE_LABELS, GEMINI_LIVE_SOCKET, geminiLiveSetup, googlePcmEncode, googlePcmDecode, geminiLiveUsageEstimate, googleUsageFacts, geminiLiveRatesLabel, GEMINI_LIVE_VOICES } from './geminiLiveProtocol';
 import { settleGeminiLiveToken, markGeminiLiveActive, type GeminiLiveToken } from './geminiLiveBroker';
 import { geminiLiveConsentProblem } from './geminiLiveConsent';
 
-export interface GeminiLiveResumption { handle:string;profileId:string;revision:number;at:number;voiceId?:string|null }
-export function compatibleGeminiResumption(r:GeminiLiveResumption|null|undefined,p:GeminiLiveProfile,at=Date.now(),voiceId?:string|null):r is GeminiLiveResumption {
-  return !!r && r.profileId===p.id && r.revision===p.revision && r.at<=at && at-r.at<2*3600000 && !!r.handle && (voiceId===undefined||(r.voiceId??null)===voiceId);
+/** v6.8.8.10 s3 (Gate A3): a handle names the model it was given under (absent: 3.8 Live, the only model before). */
+export interface GeminiLiveResumption { handle:string;profileId:string;revision:number;at:number;voiceId?:string|null;model?:string }
+export function compatibleGeminiResumption(r:GeminiLiveResumption|null|undefined,p:GeminiLiveProfile,at=Date.now(),voiceId?:string|null,model:string=GEMINI_LIVE_MODEL):r is GeminiLiveResumption {
+  // s3 (A3): a 3.8 Live handle is never replayed onto Live 1, nor the other way
+  return !!r && r.profileId===p.id && r.revision===p.revision && r.at<=at && at-r.at<2*3600000 && !!r.handle && (voiceId===undefined||(r.voiceId??null)===voiceId) && (r.model??GEMINI_LIVE_MODEL)===model;
 }
 export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCredential:()=>boolean;
   readiness:()=>ReturnType<typeof import('./geminiLiveBroker').geminiLiveBrokerStatus>;
@@ -21,8 +23,11 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
   getResumption?:()=>GeminiLiveResumption|null;setResumption?:(r:GeminiLiveResumption|null)=>void;
   /** v6.8.5.2 — this session's activity-detection settings (fixed at session start) and their receipt for the session record. */
   activity?:Record<string,string|number>;config?:import('./sessionProtocol').TaiConfigReceiptV1;
+  /** v6.8.8.10 s3 (Gate A3): the session's Live model (GEMINI_LIVE_MODELS; default 3.8 Live) and Live 1's thinking level. */
+  model?:string;thinkingLevel?:string;
 }):TaiVoiceAdapter {
   const now=opts.now??Date.now,p=opts.profile,terms=geminiLiveTerms(p.tier);
+  const model=opts.model??GEMINI_LIVE_MODEL,thinkingLevel=opts.thinkingLevel??'',modelLabel=(GEMINI_LIVE_LABELS as Record<string,string>)[model]??model;
   let ctx:TaiAdapterConnectContext|null=null,ws:MinimalSocket|null=null,token:GeminiLiveToken|null=null;
   let closing=false,attempted=false,setupAccepted=false,capture=false,active:string|null=null,outputTurn:string|null=null,seq=0,inputId:string|null=null,inputText='';
   let stopTask:Promise<void>|null=null, cancelSetup:(()=>void)|null=null;
@@ -39,7 +44,7 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
     if(responses.size>=200)throw new Error('Google response count bound reached');
     const id=`google-${++seq}`;outputTurn=id;active=id;
     responses.set(id,{text:'',receivedMs:0,cancelled:false,generatedDone:false,playing:false});
-    emit({type:'response.started',at:now(),responseId:id,source:'gemini-live',model:{requested:GEMINI_LIVE_MODEL,resolved:GEMINI_LIVE_MODEL,...(opts.config?{config:opts.config}:{})}});return id;
+    emit({type:'response.started',at:now(),responseId:id,source:'gemini-live',model:{requested:model,resolved:model,...(opts.config?{config:opts.config}:{})}});return id;
   };
   const clearResponse=(id:string,remote:boolean)=>{
     const r=responses.get(id);if(!r||r.cancelled)return;
@@ -67,14 +72,14 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
     })();return stopTask;
   }
   return {
-    mode:p.tier==='free'?'gemini-live-free':'gemini-live-paid',label:`Gemini 3.8 Live · ${p.tier} profile`,
+    mode:p.tier==='free'?'gemini-live-free':'gemini-live-paid',label:`Gemini ${modelLabel} · ${p.tier} profile`,
     capabilities:{capture:true,playback:true,responder:'gemini-live',remoteCancel:false,serverTruncate:'unsupported',voiceSelection:true,onDevice:false,bargeIn:'natural'},
-    disclosure:{egress:'google-live',costClass:p.tier==='free'?'conditional-free':'paid',provider:'gemini',profileId:p.id,profileRevision:p.revision,tier:p.tier,billingModality:'tokens',tokenRatesLabel:geminiLiveRatesLabel(p.tier),
+    disclosure:{egress:'google-live',costClass:p.tier==='free'?'conditional-free':'paid',provider:'gemini',profileId:p.id,profileRevision:p.revision,tier:p.tier,billingModality:'tokens',tokenRatesLabel:geminiLiveRatesLabel(p.tier,model),
       billing:p.tier==='free'?'Eligible Free model input/output is $0. LocAI can\'t verify this project\'s billing tier (unverified), so usage is recorded as Unknown, never as a free invoice.': 'Paid token session, billed at the published rates below. The session total is unbounded until Google reports usage, so Hard Stop cannot admit it.',
       privacy:`Audio and conversation go to Google. ${terms.privacy} Profile: ${p.label}. Billing tier is owner-declared, not independently verified.`,
       ratePerMinuteUsd:null,rateSource:terms.source,rateAsOf:terms.asOf},
     async availability(){if(!opts.hasCredential())return{available:false,state:'credential-missing',reason:'Configure this exact profile in Gemini Accounts; no default/fallback key.'};return opts.readiness();},
-    resumptionAvailable(voiceId=null){const r=opts.getResumption?.();return compatibleGeminiResumption(r,p,now(),voiceId)?{expiresAt:r.at+2*3600000}:null;},
+    resumptionAvailable(voiceId=null){const r=opts.getResumption?.();return compatibleGeminiResumption(r,p,now(),voiceId,model)?{expiresAt:r.at+2*3600000}:null;},
     async voices(){return GEMINI_LIVE_VOICES.map(v=>({...v}));}, // Official prebuilt roster; no live/provider request.
     async connect(c){
       if(ctx)throw new Error('Live adapter is single-use; explicitly Start a new connection');
@@ -85,8 +90,8 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
       if(c.signal.aborted){await stop('cancelled before setup');throw new DOMException('Cancelled','AbortError');}
       try{
         let resume='';
-        if(approval!.resume){const r=opts.getResumption?.();if(!compatibleGeminiResumption(r,p,now(),c.voiceId))throw new Error('No compatible current resumption handle; start a fresh approved session.');resume=r.handle;}
-        const expected=geminiLiveSetup({persona:personaFor(BRAIN_MANIFESTS['gemini-live'],c.behavior?.text).text,resumeHandle:resume,voiceName:c.voiceId??'',activity:opts.activity??{}});
+        if(approval!.resume){const r=opts.getResumption?.();if(!compatibleGeminiResumption(r,p,now(),c.voiceId,model))throw new Error('No compatible current resumption handle; start a fresh approved session.');resume=r.handle;}
+        const expected=geminiLiveSetup({persona:personaFor(BRAIN_MANIFESTS['gemini-live'],c.behavior?.text).text,resumeHandle:resume,voiceName:c.voiceId??'',activity:opts.activity??{},model,thinkingLevel});
         token=await opts.mint(c,resume);
         if(c.signal.aborted||closing){await settleGeminiLiveToken(token,p,0,true);token=null;throw new DOMException('Cancelled','AbortError');}
         if(token.newSessionExpiresAt<=now()||token.expiresAt<=now())throw new Error('Ephemeral token expired before connection; deliberate new Start required');
@@ -112,12 +117,12 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
             const message=JSON.parse(raw);
             if(message.error){finish(new Error('Google Live provider error'));fail('Google Live provider error; no fallback.');return;}
             if(message.setupComplete){if(setupAccepted)return;setupAccepted=true;recordGeminiLiveValidation(p.id,p.revision);
-              emit({type:'session.connected',at:now(),inputFormat:{channels:1,sampleRateHz:16000,encoding:'pcm16'},outputFormat:{channels:1,sampleRateHz:24000,encoding:'pcm16'},model:{requested:GEMINI_LIVE_MODEL,resolved:GEMINI_LIVE_MODEL,...(opts.config?{config:opts.config}:{})}});
+              emit({type:'session.connected',at:now(),inputFormat:{channels:1,sampleRateHz:16000,encoding:'pcm16'},outputFormat:{channels:1,sampleRateHz:24000,encoding:'pcm16'},model:{requested:model,resolved:model,...(opts.config?{config:opts.config}:{})}});
               lifetime=setTimeout(()=>fail('Google ephemeral token connection lifetime reached'),Math.max(1,token!.expiresAt-now()));finish();}
             if(!setupAccepted)return;
             if(message.sessionResumptionUpdate){const r=message.sessionResumptionUpdate;
               const valid=r.resumable===true&&typeof r.newHandle==='string'&&r.newHandle.length>0&&r.newHandle.length<=4096;
-              opts.setResumption?.(valid?{handle:r.newHandle,profileId:p.id,revision:p.revision,at:now(),voiceId:c.voiceId}:null);
+              opts.setResumption?.(valid?{handle:r.newHandle,profileId:p.id,revision:p.revision,at:now(),voiceId:c.voiceId,model}:null);
               emit({type:'session.recovery',at:now(),canResume:valid,reason:valid?'Provider supplied a resumable state. A new connection requires fresh explicit approval; no automatic reconnect.':'Provider state is not resumable.'});}
             if(message.goAway){emit({type:'session.recovery',at:now(),canResume:!!opts.getResumption?.(),reason:'Google GoAway received; connection stopped. Resume only with deliberate approval and a compatible handle.'});fail('Google requested connection renewal (GoAway); stopped without reconnect.');return;}
             if(message.toolCall){fail('Google requested a tool despite tools being disabled. Nothing executed.');return;}
@@ -144,7 +149,7 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
               }
             }
             if(message.usageMetadata){if(++observations>200)throw new Error('Google usage observation bound reached');const u=googleUsageFacts(message.usageMetadata);
-              emit({type:'provider.usage',at:now(),responseId:outputTurn??active,raw:u,estimatedUsd:p.tier==='paid'?geminiLiveUsageEstimate(u):null,
+              emit({type:'provider.usage',at:now(),responseId:outputTurn??active,raw:u,estimatedUsd:p.tier==='paid'?geminiLiveUsageEstimate(u,model):null,
                 provenance:'Actual Google usageMetadata observation; modality counts are provider-reported. Per-observation cost uses canonical paid rates; aggregate/session invoice semantics and Free entitlement unverified.'});}
           }).catch(err=>{finish(err instanceof Error?err:new Error('Invalid Live event'));fail('Google Live event could not be safely processed; session stopped.');});};
         });

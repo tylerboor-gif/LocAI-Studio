@@ -19,6 +19,7 @@ import { heyTiaOn, setHeyTia, subscribeHeyTia, heyTiaRevision } from '../ambient
 import { deskSeeAllowed, setDeskSeeAllowed, subscribeDeskSee } from '../senses/deskSense';
 import { nativeConsent, nativeConsentArm, nativeConsentDisarm } from '../nativeClient';
 import { DESKTOP_KINDS, DESKTOP_KIND_OF, desktopKindsOn, type DesktopKind } from '../senses/desktopBridge';   // v6.8.8.10 s2 (Gate A)
+import { loadRealtimePrefs, saveRealtimePrefs, subscribeRealtimePrefs, realtimePrefsRevision, type RealtimePrefs } from '../realtimePrefs';   // v6.8.8.10 s3
 
 export type MasterId = 'zero-egress' | 'spending' | 'files' | 'outside' | 'own' | 'hands' | 'microphone' | 'camera' | 'cloud-see';
 /** One switch that exists today, as Controls reads and writes it. `ledger`: a standing consent in the launcher goes with it
@@ -40,15 +41,18 @@ const cap = (id: string, label: string, byDefault = true, ledger?: string): Cont
 const free = (id: string, label: string, byDefault = true): ControlSwitch => ({ id: `own:${id}`, label, byDefault,
   on: () => capabilityOnHerOwn(id) || (!capabilityAsksFirst(id) && declaredCapability(id)?.defaultChoice === 'free'), set: on => setCapabilityAsksFirst(id, !on) });
 const cloudPref = (k: 'appleCloud' | 'autoEscalate' | 'macgptShare', label: string, byDefault: boolean): ControlSwitch => ({ id: `cloud:${k}`, label, byDefault, on: () => loadCloudPrefs()[k] === true, set: on => { saveCloudPrefs({ [k]: on }); } });
+/* v6.8.8.10 s3 (Gates A3, B1, C1): his standing realtime switches (realtimePrefs.ts), off by default. */
+const realtime = (k: keyof RealtimePrefs, label: string): ControlSwitch => ({ id: `realtime:${k}`, label, byDefault: false, on: () => loadRealtimePrefs()[k], set: on => { saveRealtimePrefs({ [k]: on }); } });
+const REALTIME_VOICES = realtime('voices', 'Realtime cloud voices (Gemini Live, Grok)');
 const sight = (x: typeof PAID_SEEABLE[number]): ControlSwitch => ({ id: `see:${x.source}`, label: x.label, byDefault: false, on: () => (loadPaidSight() as Record<string, boolean>)[x.source] === true, set: on => { setPaidMaySee(x.source, on); } });
 
 export const CONTROL_MASTERS: readonly ControlMaster[] = Object.freeze([
   { id: 'zero-egress', title: 'Zero-egress', inverted: true, says: 'Nothing she does leaves this Mac. Switching it on turns off every way out, listed here. Switch it off and the ones that were on come back.', changes: 'Brains & Hub, Web.',
     switches: [cloudPref('appleCloud', 'Apple private cloud', true), cloudPref('autoEscalate', 'Cloud Pro', false), cloudPref('macgptShare', 'MacGPT', false),
       { id: 'paid:card', label: 'Paid brain', byDefault: false, on: () => !!paidChoice(), set: on => selectPaidCard(on) },
-      cap('web.search', 'Web search and pages', true, 'browser-read'), cap('retrieval.weather', 'Weather')] },
+      cap('web.search', 'Web search and pages', true, 'browser-read'), cap('retrieval.weather', 'Weather'), REALTIME_VOICES] },
   { id: 'spending', title: 'Spending money', says: 'What may cost money. Every use is recorded with its cost, and paying for something always asks you first.', changes: 'Brains & Hub.',
-    switches: [cap('hub.escalate', 'Hub jobs, within your limits', false), { id: 'paid:card', label: 'Paid brain', byDefault: false, on: () => !!paidChoice(), set: on => selectPaidCard(on) }] },
+    switches: [cap('hub.escalate', 'Hub jobs, within your limits', false), { id: 'paid:card', label: 'Paid brain', byDefault: false, on: () => !!paidChoice(), set: on => selectPaidCard(on) }, REALTIME_VOICES] },
   { id: 'files', title: 'Writing and editing files', says: 'Where she may save or change a file. She writes a new copy beside the original and never over it.', changes: 'This Mac, Accounts.',
     switches: [cap('files.save-folder', 'Your save folder', true, 'save-folder'), cap('files.documents', 'Word, decks and sheets', true, 'documents-write'), cap('minutes.notes-send', 'Apple Notes'), cap('scribe.start', 'Minutes')] },
   { id: 'outside', title: 'Outside contact', says: 'Reaching anyone or anything outside LocAI. A send always shows you its own card first.', changes: 'Web, Accounts.',
@@ -70,9 +74,10 @@ export const CONTROL_MASTERS: readonly ControlMaster[] = Object.freeze([
       // v6.8.8.10 s2 (Gate A): the Desktop Bridge, off until he turns each on; on only when its switch is set and its standing
       // consent is armed (senses/desktopBridge.ts desktopKindsOn), so a row never reads on while the launcher would refuse it.
       ...DESKTOP_KINDS.map((k): ControlSwitch => { const d = DESKTOP_KIND_OF[k], c = cap(d.capability, DESKTOP_CONTROL_LABEL[k], true, d.ledger);
-        return { ...c, byDefault: false, on: () => desktopKindsOn().includes(k) }; })] },
+        return { ...c, byDefault: false, on: () => desktopKindsOn().includes(k) }; }),
+      realtime('camera', 'Camera snapshots in Gemini Live')] },
   { id: 'cloud-see', title: 'What they may see', says: 'Your private sources handed to a cloud brain with a turn. Apple’s private cloud reads them all; a paid brain sees only what is on here.', changes: 'the “paid brain may see” row on each ability.',
-    switches: PAID_SEEABLE.map(sight) },
+    switches: [...PAID_SEEABLE.map(sight), realtime('tools', 'Realtime tools (Gemini Live 1, Grok)')] },
 ] as ControlMaster[]);
 
 export const masterOf = (id: MasterId): ControlMaster => CONTROL_MASTERS.find(m => m.id === id)!;
@@ -121,9 +126,9 @@ export async function setMaster(id: MasterId, on: boolean): Promise<string[]> {
 let rev = 0; const listeners = new Set<() => void>();
 function changed() { rev++; for (const f of [...listeners]) { try { f(); } catch { /* one listener never stops the rest */ } } }
 let wired: Array<() => void> | null = null;
-export const controlsRevision = () => `${rev}.${shortcutPrefsRevision()}.${cloudPrefsRevision()}.${paidSightRevision()}.${paidChoiceRevision()}.${appHandsRevision()}.${heyTiaRevision()}`;
+export const controlsRevision = () => `${rev}.${shortcutPrefsRevision()}.${cloudPrefsRevision()}.${paidSightRevision()}.${paidChoiceRevision()}.${appHandsRevision()}.${heyTiaRevision()}.${realtimePrefsRevision()}`;
 export function subscribeControls(f: () => void): () => void {
   listeners.add(f);
-  wired ??= [subscribeShortcutPrefs(changed), subscribeCloudPrefs(changed), subscribePaidSight(changed), subscribePaidChoice(changed), subscribeAppHands(changed), subscribeHeyTia(changed), subscribeDeskSee(changed)];
+  wired ??= [subscribeShortcutPrefs(changed), subscribeCloudPrefs(changed), subscribePaidSight(changed), subscribePaidChoice(changed), subscribeAppHands(changed), subscribeHeyTia(changed), subscribeDeskSee(changed), subscribeRealtimePrefs(changed)];
   return () => { listeners.delete(f); if (!listeners.size && wired) { for (const u of wired) u(); wired = null; } };
 }

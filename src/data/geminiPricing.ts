@@ -28,6 +28,21 @@ export const GEMINI_LIVE_PRICING = {
   paidPrivacy: 'Published Paid-tier terms say submitted content is not used to improve Google products.',
 } as const;
 
+/** v6.8.8.10 s3 (Gate A1): Gemini Live 1 (`gemini-live-1`), the same Live endpoint, Free and Paid tiers. Paid rates per 1M
+ *  tokens from Google AI Studio, verified 2026-12-16: output includes thinking; implicit caching only, cached input at 95% off
+ *  (text $0.0375, audio $0.15, image and video $0.05); image and video input (video at 1 frame a second) $1.00, input only.
+ *  Paid tier context 131,072 tokens, longest reply 65,536 tokens. */
+export const GEMINI_LIVE_1_PRICING = {
+  model: 'gemini-live-1', asOf: '2026-12-16', source: 'https://aistudio.google.com/docs/pricing',
+  paid: { text: { input: 0.75, output: 4.50, cachedInput: 0.0375 }, audio: { input: 3, output: 12, cachedInput: 0.15 }, image: { input: 1, cachedInput: 0.05 }, video: { input: 1, cachedInput: 0.05 } },
+  free: { input: 0, output: 0, condition: 'Eligible Free project; owner declaration is not independent billing verification' },
+  contextTokens: 131_072, maxOutputTokens: 65_536, cacheMode: 'implicit-only',
+  freePrivacy: 'Google may use submitted audio and content to improve its products.',
+  paidPrivacy: 'Published Paid-tier terms say submitted content is not used to improve Google products.',
+} as const;
+/** Every Live model's price record, by id (the page's estimate and the price registry read this list). */
+export const GEMINI_LIVE_PRICINGS = [GEMINI_LIVE_PRICING, GEMINI_LIVE_1_PRICING] as const;
+
 /** A dated rate period. `until` is inclusive (last day the rate applies). */
 export interface GeminiTextRates {
   input: number;

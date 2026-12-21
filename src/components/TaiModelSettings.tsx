@@ -6,7 +6,7 @@
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
-  MODEL_CARDS, modelCardFor, SECTION_LABEL, DEFAULT_VALUES, cardForMode, controlsFor, configReceipt, saveModelSection, restoreSectionDefaults,
+  MODEL_CARDS, modelCardFor, liveCardFor, controlOffWhy, SECTION_LABEL, DEFAULT_VALUES, cardForMode, controlsFor, configReceipt, saveModelSection, restoreSectionDefaults,
   modelConfigValues, loadModelConfig, subscribeModelConfig, modelConfigVersion, appleGuardrailSupport, subscribeModelCapabilities, modelCapabilitiesVersion,
   type TaiConfigSection, type TaiConfigValues, type TaiControl, type TaiFact,
 } from '../utils/tai/modelConfig';
@@ -36,7 +36,7 @@ export function TaiModelSettings({ mode, live, startedWith }: { mode: TaiSession
   useSyncExternalStore(subscribeModelCapabilities, modelCapabilitiesVersion);
   useSyncExternalStore(subscribeDeepBrain, deepBrainRevision);
   useSyncExternalStore(subscribePaidChoice, paidChoiceRevision);   // v6.8.8.7 s4 (P1): the paid card selected or left
-  const cardId = cardForMode(mode), found = MODEL_CARDS.find(c => c.id === cardId), card = found ? modelCardFor(found, loadDeepBrain()) : undefined;   // v6.8.8.2 U5
+  const cardId = cardForMode(mode), found = MODEL_CARDS.find(c => c.id === cardId), card = found ? liveCardFor(modelCardFor(found, loadDeepBrain()), modelConfigValues()) : undefined;   // v6.8.8.2 U5; v6.8.8.10 s3 (A3): a Gemini card as its chosen model reads
   const [error, setError] = useState('');
   if (!card) return <section className="taui-model-settings" data-tai-model-settings="none"><p className="tai-fine">{mode === 'text' ? 'Notes only: no model, nothing to configure.' : 'Rehearsal: fixture dialogue, nothing to configure.'}</p></section>;
   const values = modelConfigValues(), restored = loadModelConfig().restored;
@@ -70,7 +70,8 @@ export function TaiModelSettings({ mode, live, startedWith }: { mode: TaiSession
  *  separate "Model tools" block in the parameters, beside a second "Tools" section). Same facts, same words. */
 export function TaiModelTools({ mode }: { mode: TaiSessionMode }) {
   useSyncExternalStore(subscribeDeepBrain, deepBrainRevision);
-  const cardId = cardForMode(mode), found = MODEL_CARDS.find(c => c.id === cardId), card = found ? modelCardFor(found, loadDeepBrain()) : undefined;
+  useSyncExternalStore(subscribeModelConfig, modelConfigVersion);   // v6.8.8.10 s3 (A3): Live 1's tools follow its model choice
+  const cardId = cardForMode(mode), found = MODEL_CARDS.find(c => c.id === cardId), card = found ? liveCardFor(modelCardFor(found, loadDeepBrain()), modelConfigValues()) : undefined;
   if (!card) return null;
   return <div className="taui-model-tools" data-tai-model-tools={card.id}>
     {card.tools.length ? <dl className="taui-model-truth">{card.tools.map(f => <Fact key={f.label} f={f} />)}</dl> : <p className="tai-fine">{`Same as ${seatedName()} and Apple:`} LocAI actions are app-directed and need your approval.</p>}
@@ -91,12 +92,13 @@ function SectionControls({ section, values, live, startedWith, onSet, onRestore,
     {controlsFor(section).map(c => {
       const v = current[c.key], pending = live && c.binding === 'session' && started !== undefined && JSON.stringify(started[c.key]) !== JSON.stringify(v);
       const sdkBlocked = c.kind === 'choice' && c.sdk === 'apple-guardrails' && !guardrailModes?.includes('permissive-content-transformations');
+      const offWhy = controlOffWhy(c, current);   // v6.8.8.10 s3 (A3): Live 1's thinking level while 3.8 Live is chosen
       return <div key={c.key} className="taui-control" data-tai-control={`${section}.${c.key}`} data-binding={c.binding}>
         <div className="taui-control-head"><span title={c.basis}>{c.label}</span><strong data-tai-control-value>{fmt(c, v)}</strong></div>
         {c.kind === 'choice'
           ? <div className="locai-pill-group" role="radiogroup" aria-label={c.label}>{c.options.map(o => {
-              const off = sdkBlocked && o.value !== 'default';
-              return <button key={o.value} type="button" role="radio" aria-checked={v === o.value} disabled={off} className={`locai-pill${v === o.value ? ' on' : ''}`} title={off ? 'This LocAI Senses build has not reported this mode. Rebuild LocAI Senses on this Mac, then check readiness.' : undefined} onClick={() => onSet(c.key, o.value)}>{o.label}</button>;
+              const off = (sdkBlocked && o.value !== 'default') || !!offWhy;
+              return <button key={o.value} type="button" role="radio" aria-checked={v === o.value} disabled={off} className={`locai-pill${v === o.value ? ' on' : ''}`} title={offWhy ?? (off ? 'This LocAI Senses build has not reported this mode. Rebuild LocAI Senses on this Mac, then check readiness.' : undefined)} onClick={() => onSet(c.key, o.value)}>{o.label}</button>;
             })}</div>
           : <div className="taui-control-row">
               {/* v6.8.8 Gate C: the shared Toggle in place of a raw checkbox; the same stored value (null = the default). */}
@@ -110,6 +112,7 @@ function SectionControls({ section, values, live, startedWith, onSet, onRestore,
         {c.kind === 'number' && c.hint && <p className="tai-fine taui-control-note" data-tai-control-hint>{c.hint}</p>}
         <p className="tai-fine taui-control-note">{c.binding === 'turn' ? (live ? 'Applies from your next turn.' : 'Applies to each turn.') : pending ? <strong data-tai-control-pending>Pending · this session started with {fmt(c, started![c.key])}; applies when you start a new session.</strong> : 'Chosen when a session starts.'}{sdkBlocked ? ' Permissive needs a LocAI Senses build that reports it (checked when you check readiness).' : ''}</p>
         {c.kind === 'choice' && c.sdk && <p className="tai-fine taui-control-note" data-tai-control-basis>{c.basis}</p>}
+        {offWhy && <p className="tai-fine taui-control-note" data-tai-control-off>{offWhy}</p>}
       </div>;
     })}
     <div className="taui-control-foot"><Button variant="quiet" size="sm" data-tai-restore-defaults={section} disabled={isDefault} onClick={onRestore}>Restore defaults</Button>

@@ -1,4 +1,12 @@
 export const GEMINI_LIVE_MODEL: 'gemini-3.8-live';
+export type GeminiLiveModelId = 'gemini-3.8-live' | 'gemini-live-1';
+export const GEMINI_LIVE_MODELS: readonly GeminiLiveModelId[];
+export const GEMINI_LIVE_LABELS: Readonly<Record<GeminiLiveModelId, string>>;
+export type GeminiLiveThinking = 'minimal' | 'low' | 'medium' | 'high';
+export const GEMINI_LIVE_THINKING: Readonly<Partial<Record<GeminiLiveModelId, readonly GeminiLiveThinking[]>>>;
+export const GEMINI_LIVE_TOOL_MODELS: readonly GeminiLiveModelId[];
+export function geminiLiveDeepThinking(level: string): boolean;
+export function geminiLiveActionLine(tools: boolean): string;
 export const GEMINI_LIVE_VOICES: readonly {id:string;label:string}[];
-export function geminiLiveSetup(opts?: { persona?: string; resumeHandle?: string; voiceName?:string; activity?: Record<string, string | number> }): Record<string, unknown>;
+export function geminiLiveSetup(opts?: { persona?: string; resumeHandle?: string; voiceName?:string; activity?: Record<string, string | number>; model?: string; thinkingLevel?: string; tools?: ReadonlyArray<import('./tai-native/realtime-tools.d.mts').RealtimeToolDeclaration> }): Record<string, unknown>;
 export function geminiActivityProblem(activity: unknown): string | null;

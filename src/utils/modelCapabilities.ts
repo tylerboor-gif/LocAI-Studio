@@ -1,3 +1,4 @@
+import { GEMINI_LIVE_THINKING } from '../../scripts/gemini-live-wire.mjs';   // v6.8.8.10 s3 (Gate A1)
 import { exactContractFor } from '../data/exactModelContracts';
 import { GEMINI_ARGON, GEMINI_EXACT_CONTRACTS, geminiExact } from '../data/geminiArgonContract';
 /* ── Model capabilities (v5.0.2) ──────────────────────────────────────────────
@@ -195,6 +196,8 @@ export const GEMINI_THINKING_MATRIX: Readonly<Record<string, GeminiThinkingRow>>
   /* v6.8.8.5 session 4 (Gate M): every Gemini model with a record takes its ladder and default from it (Argon, Carbon,
      Hydrogen were hand rows here; Hydrogen's xhigh and High default are its own, not Carbon's). */
   ...Object.fromEntries(GEMINI_EXACT_CONTRACTS.map(c => [c.id, { levels: c.thinkingLevels, defaultLevel: c.defaultThinking }])),
+  /* v6.8.8.10 s3 (Gate A1): Gemini Live 1's levels, read from the wire the launcher locks into each session's token. */
+  'gemini-live-1':               { levels: [...GEMINI_LIVE_THINKING['gemini-live-1']!],  defaultLevel: 'minimal' },
   'gemini-3.8-flash':            { levels: ['low', 'medium', 'high'],                defaultLevel: 'medium' },
   'gemini-3.7-flash':            { levels: ['low', 'medium', 'high'],                defaultLevel: 'medium' },
   'gemini-3.6-flash':            { levels: ['minimal', 'low', 'medium', 'high'],     defaultLevel: 'medium' },

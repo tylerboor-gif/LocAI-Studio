@@ -72,7 +72,8 @@ import type { EvidenceContext } from '../governor/evidence';
 import { createGeminiLiveAdapter, type GeminiLiveResumption } from './geminiLiveAdapter';
 import { readGeminiLiveProfiles, geminiLiveCredential } from './geminiLiveProfiles';
 import { geminiLiveBrokerStatus, mintGeminiLiveToken } from './geminiLiveBroker';
-import { modelConfigValues, configReceipt, geminiActivityDetection, type TaiConfigValues } from './modelConfig';
+import { modelConfigValues, configReceipt, geminiActivityDetection, geminiLiveSessionOf, type TaiConfigValues } from './modelConfig';
+import { realtimeVoicesBlockedReason } from './realtimePrefs';   // v6.8.8.10 s3 (A3)
 import { currentCapabilitySnapshot } from './capabilities/dispatch';
 import { withDeskFirst } from './senses/deskFirst';
 import { withPointingAsk } from './senses/pointingAsk';
@@ -146,8 +147,9 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   const google=(tier:'free'|'paid')=>{
     const profile=readGeminiLiveProfiles().find(p=>p.tier===tier)!, credential=geminiLiveCredential(profile.id);
     const section=tier==='free'?'geminiFree' as const:'geminiPaid' as const, vad=cfg()[section], activity=geminiActivityDetection(vad);
-    return createGeminiLiveAdapter({profile,hasCredential:()=>!!credential&&geminiLiveCredential(profile.id)===credential,activity,config:configReceipt(section,vad),
-      readiness:()=>geminiLiveBrokerStatus(!!credential),mint:(ctx,handle)=>{if(!credential||geminiLiveCredential(profile.id)!==credential)throw new Error('Selected Live credential changed; reselect and review consent.');return mintGeminiLiveToken(profile,credential,ctx,handle,undefined,activity);},
+    const live=geminiLiveSessionOf(vad);   // v6.8.8.10 s3 (A3): the model and Live 1's thinking level, fixed at Start
+    return createGeminiLiveAdapter({profile,hasCredential:()=>!!credential&&geminiLiveCredential(profile.id)===credential,activity,config:configReceipt(section,vad),model:live.model,thinkingLevel:live.thinkingLevel,
+      readiness:()=>geminiLiveBrokerStatus(!!credential),mint:(ctx,handle)=>{if(!credential||geminiLiveCredential(profile.id)!==credential)throw new Error('Selected Live credential changed; reselect and review consent.');return mintGeminiLiveToken(profile,credential,ctx,handle,undefined,activity,{model:live.model,thinkingLevel:live.thinkingLevel});},
       socket:url=>new WebSocket(url) as unknown as import('./xaiRealtimeAdapter').MinimalSocket,
       audio:createBrowserAudio({inputSampleRateHz:16000,outputSampleRateHz:24000,precisePlayback:true}),
       getResumption:()=>{const r=resumptions.get(profile.id);return r&&r.credential===credential&&r.state.revision===profile.revision?r.state:null;},
@@ -262,7 +264,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   // the same "an adapter error ends the session" rule as qwen-local here, from the observer, instead of inside it.
   const endsOnError = new Set<TaiSessionMode>(['apple-intelligence', 'qwen-apple', 'macgpt']);
   void recoverVoiceReceipt().catch(() => undefined);   // v6.8.8.9 s9 (0.8): a realtime conversation left open by a crash
-  const controller: TaiSessionController = new TaiSessionController({ adapters: factories, replayMark: replayRunning /* v6.8.8.8 s1 (B1) */, onClosed: recordVoiceReceipt, egressBlocked: zeroEgressBlocksSession, observe: (e, s) => {
+  const controller: TaiSessionController = new TaiSessionController({ adapters: factories, replayMark: replayRunning /* v6.8.8.8 s1 (B1) */, onClosed: recordVoiceReceipt, egressBlocked: egress => zeroEgressBlocksSession() ?? (egress === 'google-live' || egress === 'xai-realtime' ? realtimeVoicesBlockedReason() : null) /* v6.8.8.10 s3 (A3): his standing Realtime cloud voices switch */, observe: (e, s) => {
     opts.observe?.(e, s);
     if (e.type === 'error' && s.state === 'error' && endsOnError.has(s.mode)) queueMicrotask(() => void controller.stop('Adapter connection ended'));
   } });
