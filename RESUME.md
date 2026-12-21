@@ -19,7 +19,7 @@ Tell the session "done", with anything that did not work.
 
 ## Status and links
 
-- Branch `claude/wonderful-dijkstra-0c9gdm`, continued from session 2's tip `107b2739` on `claude/optimistic-dirac-hcs5bn`. Not released; no pull request yet. CI: run <id> on <sha>
+- Branch `claude/wonderful-dijkstra-0c9gdm`, continued from session 2's tip `107b2739` on `claude/optimistic-dirac-hcs5bn`. Not released; no pull request yet. The session's one CI run: 50704989028 (sandbox CI) on `762e9d05`, running when this was written; its verdict is read from GitHub Actions.
 - Plan [PLAN](docs/build-contract/v6.8.8.10/PLAN.md); kickoff [SESSION_3](docs/build-contract/v6.8.8.10/SESSION_3.md); report [GATE_S3](docs/build-contract/v6.8.8.10/GATE_S3.md); earlier sessions [GATE_S2](docs/build-contract/v6.8.8.10/GATE_S2.md), [GATE_S1](docs/build-contract/v6.8.8.10/GATE_S1.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
 - Older build folders are on `archive/build-contracts-to-v6.8.8.9` and the earlier archive branches.
 - Questions for Ty: in GATE_S3.

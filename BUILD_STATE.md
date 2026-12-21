@@ -1,4 +1,4 @@
-# v6.8.8.10: session 3 (Gate 0 session 2 smoke fixes, Gate A Gemini Live 1 and the standing realtime switch, Gate B realtime tools, Gate C Live 1 camera and paid vision; NOT RELEASED; on claude/wonderful-dijkstra-0c9gdm, continued from `107b2739`; CI run <id> on <sha> not yet read)
+# v6.8.8.10: session 3 (Gate 0 session 2 smoke fixes, Gate A Gemini Live 1 and the standing realtime switch, Gate B realtime tools, Gate C Live 1 camera and paid vision; NOT RELEASED; on claude/wonderful-dijkstra-0c9gdm, continued from `107b2739`; CI run 50704989028 on 762e9d05 not yet read)
 
 Kickoff: [SESSION_3](docs/build-contract/v6.8.8.10/SESSION_3.md). Report: [GATE_S3](docs/build-contract/v6.8.8.10/GATE_S3.md). Starts from `107b2739` (session 2's tip on `claude/optimistic-dirac-hcs5bn`); this session could push only to `claude/wonderful-dijkstra-0c9gdm`.
 
@@ -11,7 +11,7 @@ Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift chang
 | Gate A (`gemini-live-1` through the records, the model-aware Live estimate, Model and Thinking level pills, the standing Realtime cloud voices switch replacing the per-session boxes) | `266a177c` code, `8627a1fc` tests (skip marker) |
 | Gate B (realtime tools for Gemini Live 1 and Grok, off until his switch, through `runDeepTool` with a relay seat) | `f9c6fc4a` code (skip marker); two defects its tests found fixed in `8c9efc40` |
 | Gate C (Live 1's `look_camera`; the paid brain sees a look with "pictures and looks" on) | `8c9efc40` code (skip marker) |
-| The session's one CI push | not yet made or read (see [RESUME](RESUME.md)) |
+| The session's one CI push | run 50704989028 on `762e9d05` (pushed; verdict not yet read) |
 | Stop for Ty (at most 20 minutes) | [RESUME](RESUME.md) |
 
 Not done and not claimed: owner-Mac acceptance; everything spoken; Google's acceptance of `gemini-live-1`'s setup, thinking and function declarations and xAI's function-calling events (no network call was made); the camera snapshot and paid vision on the Mac; the composer "Loading" cause on Ty's Mac; the merge (Ty merges). `tests/mounted-ui/v688-k2-capability-rows-layout.ts` fails in the container at `107b2739` too and passed on the CI Mac in run 50675734044.
