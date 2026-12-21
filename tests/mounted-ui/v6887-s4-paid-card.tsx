@@ -120,7 +120,10 @@ await provesAsync({ ...C, id: 'v6887.s4.p4.settings_show_the_lineup_as_pills_hyd
     // the record's own tools, from the record, all off
     const toolIds = () => [...m.host.querySelectorAll('[data-tai-paid-tool]')].map(b => b.getAttribute('data-tai-paid-tool'));
     assert.deepEqual(toolIds(), ['googleSearch', 'urlContext', 'codeExecution', 'mapsGrounding']); assert.ok([...m.host.querySelectorAll('[data-tai-paid-tool]')].every(t => switchOf(t).getAttribute('aria-checked') === 'false'), 'all off');
-    assert.deepEqual(paidChoice()!.tools, []); assert.ok(!/Computer use/i.test(m.host.textContent!), 'computer use is never offered');
+    assert.deepEqual(paidChoice()!.tools, []); // v6.8.8.10 s4 (rule 19): computer use is still never one of the provider's own hosted tool toggles (ids above, unchanged); the card carries one line that says Browser computer use is off by default and where to turn it on
+    assert.ok(!toolIds().some(id => /computer/i.test(id ?? '')), 'computer use is never one of the hosted tool toggles');
+    const browserLine = q(m.host, '[data-tai-paid-browser-use]'); assert.equal(browserLine.getAttribute('data-tai-paid-browser-use'), 'off', 'off with no switch set');
+    assert.match(browserLine.textContent!, /Browser computer use: off\. Turn on Browser computer use under Abilities › Controls › Spending money/);
     await click(switchOf(q(m.host, '[data-tai-paid-tool="googleSearch"]')), 'Google Search');
     assert.deepEqual(paidChoice()!.tools, ['googleSearch'], 'the toggle sets the choice\'s tools'); assert.equal(switchOf(q(m.host, '[data-tai-paid-tool="googleSearch"]')).getAttribute('aria-checked'), 'true');
     assert.equal(switchOf(q(m.host, '[data-tai-paid-tool="urlContext"]')).getAttribute('aria-checked'), 'false', 'no other tool moved');

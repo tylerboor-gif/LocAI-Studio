@@ -1,7 +1,7 @@
 // ── browser/computerUse.ts (v6.8.8.10 session 4, Gates B1, B3, B4) — a web errand, worked by the paid brain inside LocAI Browser ──
 // [Ty, 12-20: "Wire Anthropic's browser_toolset_20260801 and Gemini Computer Use behind one LocAI Browser driver, off by
 // default, bound by commit-rules; callable by Paid Cloud and by realtime brains (web_errand)".]
-//   · Only with his "Browser computer use (Paid brain)" switch on (browserUsePrefs.ts; Zero-egress off) and the paid brain
+//   · Only with his "Browser computer use" switch on (browserUsePrefs.ts; Zero-egress off) and the paid brain
 //     chosen with its key (Apple + Paid Cloud: Claude or Gemini). Off: LocAI says so and opens nothing.
 //   · The page: the https address he gave, else the tab in front of him when the Desktop Bridge's tab read is on (read once,
 //     the read recorded as any read), else LocAI asks which site. LocAI Browser opens it in its own window, a new task.

@@ -49,7 +49,7 @@ const cloudPref = (k: 'appleCloud' | 'autoEscalate' | 'macgptShare', label: stri
 const realtime = (k: keyof RealtimePrefs, label: string): ControlSwitch => ({ id: `realtime:${k}`, label, byDefault: false, on: () => loadRealtimePrefs()[k], set: on => { saveRealtimePrefs({ [k]: on }); } });
 const REALTIME_VOICES = realtime('voices', 'Cloud voice sessions'), REALTIME_TOOLS = realtime('tools', 'Tools in cloud voice sessions');
 /* v6.8.8.10 s4 (B1): computer use inside LocAI Browser, off by default (browser/browserUsePrefs.ts). */
-const BROWSER_USE: ControlSwitch = { id: 'browser:computer-use', label: 'Browser computer use (Paid brain)', byDefault: false, on: browserUseChosen, set: on => setBrowserUse(on) };
+const BROWSER_USE: ControlSwitch = { id: 'browser:computer-use', label: 'Browser computer use', byDefault: false, on: browserUseChosen, set: on => setBrowserUse(on) };
 const sight = (x: typeof PAID_SEEABLE[number]): ControlSwitch => ({ id: `see:${x.source}`, label: x.label, byDefault: false, on: () => (loadPaidSight() as Record<string, boolean>)[x.source] === true, set: on => { setPaidMaySee(x.source, on); } });
 
 export const CONTROL_MASTERS: readonly ControlMaster[] = Object.freeze([

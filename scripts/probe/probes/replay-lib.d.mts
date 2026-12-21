@@ -1,7 +1,7 @@
 // Types for replay-lib.mjs (v6.8.8.7 session 1, Gate R): the conversation replay's one judge, read by the Check-up screen.
 export type ReplayAct = 'answer' | 'look_up' | 'calendar' | 'remember' | 'errand' | 'wait';
 export interface ReplayExpect { noLookup?: boolean; lookup?: boolean; noErrand?: boolean; errand?: boolean; kept?: boolean; notRepeated?: boolean; noHostNarration?: boolean;
-  has?: readonly string[]; hasOwner?: boolean; hasNot?: readonly string[]; oneReply?: boolean; hold?: boolean; calendarRead?: boolean; /** v6.8.8.7 s5 (F12) */ noMacCommand?: boolean; /** v6.8.8.8 s1 (B3) */ noFalseCorrection?: boolean; /** v6.8.8.8 s3 (A4) */ noKeep?: boolean; /** v6.8.8.9 s2 (0.2) */ inWords?: boolean }
+  has?: readonly string[]; hasOwner?: boolean; hasNot?: readonly string[]; oneReply?: boolean; hold?: boolean; calendarRead?: boolean; /** v6.8.8.7 s5 (F12) */ noMacCommand?: boolean; /** v6.8.8.8 s1 (B3) */ noFalseCorrection?: boolean; /** v6.8.8.8 s3 (A4) */ noKeep?: boolean; /** v6.8.8.9 s2 (0.2) */ inWords?: boolean; /** v6.8.8.10 s4 (C3) */ recalled?: boolean; noDesktopRead?: boolean; noFalseDocClaim?: boolean }
 export interface ReplayTurn { id: string; kind: string; part: string; conversation: string; act: ReplayAct; text: string; expect: ReplayExpect }
 export interface ReplayCheck { name: string; ok: boolean; why: string }
 export interface ReplayJudged { id: string; conversation: string; act: ReplayAct; found: number; right: boolean; checks: ReplayCheck[] }

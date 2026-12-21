@@ -337,7 +337,7 @@ await provesAsync({ ...C, id: 'v68810.s4.b.siteInWords_reads_an_address_and_star
 /* ───────────── controls row and the offered start_errand ───────────── */
 await provesAsync({ ...C, id: 'v68810.s4.b.the_controls_row_sits_under_zero_egress_and_spending_and_start_errand_changes_wording_only_for_the_paid_brain_with_the_switch_on', sourceRef: 'capabilities/controls.ts browser:computer-use; brains/deepSeat.ts defaultTools; turn/tools.ts START_ERRAND_WEB' }, async () => {
   clean(); setPaidKeysForTests(() => 'made-up-key'); setPaidChoice(draftFor('anthropic'));
-  for (const m of ['zero-egress', 'spending'] as const) assert.deepEqual(masterOf(m).switches.filter(s => s.id === 'browser:computer-use').map(s => [s.label, s.on()]), [['Browser computer use (Paid brain)', false]], m);
+  for (const m of ['zero-egress', 'spending'] as const) assert.deepEqual(masterOf(m).switches.filter(s => s.id === 'browser:computer-use').map(s => [s.label, s.on()]), [['Browser computer use', false]], m);
   for (const m of CONTROL_MASTERS.filter(m => !['zero-egress', 'spending'].includes(m.id))) assert.ok(!m.switches.some(s => s.id === 'browser:computer-use'), `${m.id} holds no browser row`);
   const row = masterOf('spending').switches.find(s => s.id === 'browser:computer-use')!; await row.set(true); assert.equal(browserUseAllowed(), true); await row.set(false); assert.equal(browserUseAllowed(), false);
   const errandOf = async (setting: 'pcc' | 'paid') => {

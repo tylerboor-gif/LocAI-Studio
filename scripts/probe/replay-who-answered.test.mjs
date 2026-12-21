@@ -53,7 +53,7 @@ test('replayCsv: the answeredBy column holds the plain words, never "qwen" for a
   const col = CSV_COLUMNS.indexOf('answeredBy'), cells = (l) => l.split(',');
   assert.equal(cells(csv[1])[col], 'the private cloud'); assert.equal(cells(csv[2])[col], 'Claude Sonnet 5.5'); assert.equal(cells(csv[3])[col], 'Qwen on this Mac');
   assert.equal(cells(csv[4])[col], 'Gemma on this Mac', 's9 (B3): a Gemma row names Gemma');
-  assert.equal(CSV_COLUMNS.at(-1), 'this run', 'v6.8.8.8 s1 (B4): the run line is the last column'); assert.equal(CSV_COLUMNS.at(-2), 'noKeep', 'the newest check is the last of the checks (v6.8.8.8 s3 A4: noKeep follows noFalseCorrection)'); assert.equal(CSV_COLUMNS.length, 14 + EXPECT_ORDER.length);
+  assert.equal(CSV_COLUMNS.at(-1), 'this run', 'v6.8.8.8 s1 (B4): the run line is the last column'); assert.deepEqual(CSV_COLUMNS.slice(-5, -1), ['noKeep', 'recalled', 'noDesktopRead', 'noFalseDocClaim'], 'the newest checks are the last of the checks (v6.8.8.10 s4 C3: recalled, noDesktopRead and noFalseDocClaim follow noKeep)'); assert.equal(CSV_COLUMNS.length, 14 + EXPECT_ORDER.length);
   assert.equal(cells(csv[0]).length, CSV_COLUMNS.length);
 });
 

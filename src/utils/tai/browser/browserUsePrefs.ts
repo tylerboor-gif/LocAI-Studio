@@ -1,6 +1,6 @@
 // ── browser/browserUsePrefs.ts (v6.8.8.10 session 4, Gate B1) — his standing switch for computer use inside LocAI Browser ──
-// [Ty, 12-20: "Provider Computer Use strictly inside LocAI Browser, off by default".] One switch, "Browser computer use
-// (Paid brain)", off until he turns it on, kept locally (a choice, never content), under Abilities › Controls › Spending
+// [Ty, 12-20: "Provider Computer Use strictly inside LocAI Browser, off by default".] One switch, "Browser computer use"
+// (no brain named on it, as the s4 0.5 switches; Ty 12-21), off until he turns it on, kept locally (a choice, never content), under Abilities › Controls › Spending
 // money and Zero-egress (Zero-egress turns it off and restores it). With it on, the paid brain (Claude or Gemini on Apple +
 // Paid Cloud) may work through a web errand in LocAI Browser (browser/computerUse.ts), and a realtime voice may ask for one
 // (web_errand) when Tools in cloud voice sessions is on too. What it may do there is fixed in code, not by this switch:

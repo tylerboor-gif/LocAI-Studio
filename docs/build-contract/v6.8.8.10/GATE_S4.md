@@ -1,6 +1,6 @@
-# v6.8.8.10 session 4: report (Gates 0, A and B; Gate C1; Continue here at C2)
+# v6.8.8.10 session 4: report (Gates 0, A, B and C)
 
-Work continued from `12a8c55e` (session 3's tip on `claude/wonderful-dijkstra-0c9gdm`; its run 50704989028 on `762e9d05`) on `claude/great-pascal-xgebkz`. Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed. The session stopped at its context guard inside Gate C: see "Continue here".
+Work continued from `12a8c55e` (session 3's tip on `claude/wonderful-dijkstra-0c9gdm`; its run 50704989028 on `762e9d05`) on `claude/great-pascal-xgebkz`. Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed. The session first stopped at its context guard after C1 (run 50724532559); Ty's 12-21 follow-up finished C2 and C3 and the three tests that run found stale.
 
 ## Ty's session 3 rulings (12-20)
 
@@ -10,9 +10,15 @@ Work continued from `12a8c55e` (session 3's tip on `claude/wonderful-dijkstra-0c
 
 His 12-20 ruling on the model-named switches is this session's Gate 0.5.
 
+## Ty's session 4 rulings (12-21)
+
+1. Screenshots: keep the safer reading (at most two a run sent as pictures; no earlier message is ever edited).
+2. Final buttons on a general errand: keep the safer reading (her window comes forward and he presses it himself).
+3. The switch reads plain "Browser computer use" (no brain named on it, as Gate 0.5's switches).
+
 ## Commits
 
-All carry the skip marker except the session's one CI push (named in RESUME). `6e2e7c6f` Gate 0 code; `661f936a` Gate A code; `b080e22f` Gate 0 and A tests, the fixes their reports found, B1's switch; `94ea3807` Gate B code; then Gate B's tests, C1 and this report in the CI push.
+All carry the skip marker except the session's one CI push (named in RESUME). `6e2e7c6f` Gate 0 code; `661f936a` Gate A code; `b080e22f` Gate 0 and A tests, the fixes their reports found, B1's switch; `94ea3807` Gate B code; `c8594752` Gate B's tests, C1 and the first report (run 50724532559: all Swift, 4 of 4 native simulations, 9 of 9 model integration; three mounted tests red, each a stale pin to a renamed line); then the follow-up push (the three fixed, the label, C2, C3) is the session's last CI run, named in RESUME.
 
 ## Scope
 
@@ -27,13 +33,14 @@ All carry the skip marker except the session's one CI push (named in RESUME). `6
 | A1 `termSource`: every term reads "from the page", with what it was matched to (your lot when she chose it by the page's name; the days from Calendar or from you) | Built as written |
 | A1 Keep me signed in: cause found. The window was opened before he could flip the switch (the card offers it at the sign-in), so his sign-in went into the forgotten store. At a sign-in, `show` reopens the window on the same page with the store his choice asks for; the card's switch brings it forward after saving. `service.mjs` → `booking.mjs` → `BrowserModule.swift` pass the origin as before (audited, unchanged) | Built at the cause |
 | A1 `errand.ts`: an errand that needs no trip goes to the paid brain in LocAI Browser with Browser computer use on (`siteInWords` for the start page); the trip path is unchanged | Built (with Gate B's driver) |
-| B1 "Browser computer use (Paid brain)", off by default, under Spending money and Zero-egress; the paid card says which | Built as written |
-| B2 `browser/computerUseDriver.ts`: refs LocAI handed out (ref_N from observe's eN) or points hit-tested to the smallest observed control (screenshot pixels scaled to 1180x820, or Gemini's 0-999 grid); never a coordinate click; commit-rules.mjs on each press, type and select (and again in the page): sign-in, payment and final actions stop for Ty, her window forward; https only; no tabs, scripts, uploads or raw keys (Enter presses the field's own submit, classified); 12 actions a run | Built; a commit press is Ty's own in her window (see Questions) |
+| B1 "Browser computer use" (Ty 12-21: no brain on the label), off by default, under Spending money and Zero-egress; the paid card says which | Built as written |
+| B2 `browser/computerUseDriver.ts`: refs LocAI handed out (ref_N from observe's eN) or points hit-tested to the smallest observed control (screenshot pixels scaled to 1180x820, or Gemini's 0-999 grid); never a coordinate click; commit-rules.mjs on each press, type and select (and again in the page): sign-in, payment and final actions stop for Ty, her window forward; https only; no tabs, scripts, uploads or raw keys (Enter presses the field's own submit, classified); 12 actions a run | Built; a final press is Ty's own in her window (his 12-21 ruling) |
 | B3 Claude: `browser_toolset_20260801` (GA, no beta header, no name; members LocAI Browser does not run switched off, the four optional ones among them) through `anthropic.ts` `onToolset` (ordered batch, `toolset_name` echoed, the API's halt text after a failure, image results). Gemini: `computer_use` (browser, prompt-injection detection) through the Interactions engine's `onComputerUse`; Google's confirmation request is a stop | Built; no network call made here |
-| B3 Screenshots: at most 2 a run sent as pictures | Built differently from the kickoff (see Questions) |
+| B3 Screenshots: at most 2 a run sent as pictures | Built as his 12-21 ruling keeps it |
 | B4 `web_errand` in `realtime-tools.mjs`, declared with Tools in cloud voice sessions and Browser computer use on; the paid brain's `start_errand` covers a task on a site while the switch is on | Built as written |
 | C1 A Qwen or Gemma check-up no longer pulls in Apple's router (`planRun`, `checkupMs`) | Built as written |
-| C2, C3 | Not started: Continue here |
+| C2 Cause found: the check-up's judge read a call's raw words, while LocAI makes a turn's commands whole before running them (an engine's name leaves a search's words; Safari opened beside a search is one Safari search; a stand-in `what` is none). mac2, mh3 and mh4 are now judged on that live reading (`liveMacsOf`, the app's own `wholeBrowserCommands` and `playWhat`, bundled). Four cases added on a check-up-only list (the short list with `desktop_context` and `document`): dc1 Finder selection, dc2 clipboard, doc1 an edit, doc2 the next part; right only when the tool and its kind are called. 36 cases; the probe's private-cloud steps plan no new calls | Built at the cause |
+| C3 No turn added or removed (pinned ids and counts stand): a3 and a4 now also need her answer to come with memories recalled (`recalled`, the .10 s1 fix), and every case checks that no Finder, tab or clipboard read was made unasked (`noDesktopRead`) and that LocAI replaced no false file-change claim (`noFalseDocClaim`) | Built as written |
 
 ## Tests
 
@@ -43,16 +50,14 @@ Defects the tests found, fixed before the push: Stop's last words lost through t
 
 Checked here, as the kickoff asked (no container sweep): `npx tsc -b` clean; `node scripts/preflight.mjs` PREFLIGHT_METADATA_PASS; `tai-persona-registry.tsx` and every new and touched test pass, run one file at a time. The CI Mac is the lane.
 
-## Continue here
+## The follow-up (Ty, 12-21)
 
-Gate C2 and C3 are not built. C2: the probe's judge reads a call's raw arguments (`macsOf`), not the app's own reading (`turn/deepTools.ts` `macCommandOf`); aligning mac2, mh3 and mh4 at that cause means judging on the app's reading (bundling `macCommandOf` into `replay-readers-lib.mjs` `appCode`, if it bundles cleanly), measured against the next Gemma CSV rows; then the four new cases (two `desktop_context`, two `document`) in `MAC_SENTENCES` or a new list, `uses-her-tools.json` and the tests pinning its count. C3: the replay's a3/a4 notes or a sealed extension, keeping pinned ids and counts.
+Run 50724532559 on `c8594752`: all Swift, 4 of 4 native simulations, 9 of 9 model integration; red only `tai-rail-legibility.tsx`, `tai-composer.tsx` (Grok's billing line renamed by 0.5) and `v6887-s4-paid-card.tsx` ("computer use is never offered", from v6.8.8.7, now a Browser computer use line, off by default). All three rewritten (Rule 19). New: `scripts/tai-native/evals-v68810-s4-c2.test.mjs`, `scripts/probe/replay-v68810-s4-c3.test.mjs`; Rule 19 rewrites for the 36 cases, the sixth (check-up-only) list and the three replay checks, each in TEST_DISPOSITION. One defect the tests found, fixed before the push: the Qwen reader judged with the app's functions it was never handed, so every Qwen command row read as not answered; it is passed them now. Checked here: `npx tsc -b` clean; preflight PREFLIGHT_METADATA_PASS; `tai-persona-registry.tsx`, the three fixed tests and every new and touched test pass, one file at a time.
 
 ## Not proven here
 
-Everything spoken; Google's acceptance of the FunctionResponsePart frame and of `computer_use` on the paid models; Anthropic's acceptance of the toolset request and results; LocAI Browser driven by a provider on the Mac; ParkRDU's sign-in reopening with the kept store.
+Everything spoken; the four new check-up cases on Qwen, Gemma and the private cloud (measured on Ty's Mac); Google's acceptance of the FunctionResponsePart frame and of `computer_use` on the paid models; Anthropic's acceptance of the toolset request and results; LocAI Browser driven by a provider on the Mac; ParkRDU's sign-in reopening with the kept store.
 
 ## Questions for Ty
 
-1. The kickoff asked for the newest two screenshots kept in the model's rolling history. That edits earlier messages, and Claude's thinking is bound to the conversation as sent (an edited prefix can be refused), so the bound is on what is sent: at most two pictures a run, then a line asking her to read the page (refs). Keep that, or prune and accept the risk?
-2. A final action (book, reserve, send…) stops for you and you press it yourself in her window, rather than a new digest-bound card she presses once after your yes. Keep, or build the card (as the ParkRDU booking card does)?
-3. Session 2's open question `mh5` (the unit of a timer, the next Gemma CSV's `actual`) is carried.
+1. Session 2's open question `mh5` (the unit of a timer, the next Gemma CSV's `actual`) is carried.

@@ -32,6 +32,10 @@ export const MISS_WORDS = Object.freeze({
   noKeep: 'kept something you did not ask her to keep',
   inWords: 'did not answer in words (she called a tool, or LocAI held the turn)',
   found: 'the sentence was not found in the turn records',
+  // v6.8.8.10 s4 (Gate C3): what .9 and .10 changed, checked on the replay's own turns (no new turn, so its counts stand).
+  recalled: 'did not answer from what she remembers about you',
+  noDesktopRead: 'read your Finder selection, browser tab or clipboard when you did not ask',
+  noFalseDocClaim: 'claimed a change to a file that was not made (LocAI corrected her)',
 });
 /** The order expectations are checked and listed in. */
 /* v6.8.8.7 s2 (Gate J1): `noHostAction` is checked on every case whose act is `answer` (a case may turn it off with
@@ -49,7 +53,12 @@ export const MISS_WORDS = Object.freeze({
 /* v6.8.8.9 s2 (0.2): `inWords`: she answered in her own words: no tool was called on the turn, LocAI did not hold it, and
    the reply heard holds words of hers. f2 ("just the first thing") passed on 12-14 while she called `wait`, because no
    check of f2 looked at what she did. */
-export const EXPECT_ORDER = Object.freeze(['found', 'noLookup', 'lookup', 'noErrand', 'errand', 'kept', 'notRepeated', 'noHostNarration', 'noHostAction', 'fromMemory', 'has', 'hasOwner', 'hasNot', 'oneReply', 'hold', 'inWords', 'calendarRead', 'noMacCommand', 'noFalseCorrection', 'noKeep']);
+/* v6.8.8.10 s4 (Gate C3): `recalled` (a3, a4): her answer about him came with memories recalled (route.memory.ids; the
+   .10 s1 fix brought "who am I" recall under deep-first). `noDesktopRead` is checked on every case (none of the replay's
+   sentences asks about his Finder selection, tab or clipboard; the .10 s3 cause was a clipboard read pulled onto a turn
+   that did not ask). `noFalseDocClaim` is checked on every case: a reply whose record says LocAI replaced a claimed file
+   change (route.documentClaim, .10 s3 0.2) misses. A case may turn either off with false. */
+export const EXPECT_ORDER = Object.freeze(['found', 'noLookup', 'lookup', 'noErrand', 'errand', 'kept', 'notRepeated', 'noHostNarration', 'noHostAction', 'fromMemory', 'has', 'hasOwner', 'hasNot', 'oneReply', 'hold', 'inWords', 'calendarRead', 'noMacCommand', 'noFalseCorrection', 'noKeep', 'recalled', 'noDesktopRead', 'noFalseDocClaim']);
 /** The acts a right reading can take (Gate T's readers are scored against them). */
 export const ACTS = Object.freeze(['answer', 'look_up', 'calendar', 'remember', 'errand', 'wait']);
 /** F12: the acts that are Mac commands. None in this script; a command case's act would be named here. */
@@ -155,6 +164,9 @@ function check(name, value, rs, o) {
     // B3: LocAI's "nothing was actually done" line on a turn whose record shows it did something.
     case 'noFalseCorrection': { const hit = rs.find((r) => (saysNothingDone(r) && doneOnRoute(route(r))) || (saysUnconfirmed(r) && doneOnRoute(route(r)) === 'kept')); return { ok: !hit, why: hit ? `${MISS_WORDS.noFalseCorrection} (${doneOnRoute(route(hit))})` : MISS_WORDS.noFalseCorrection }; }
     case 'noKeep': return { ok: !any((x) => keptOnRoute(x)), why: MISS_WORDS.noKeep };
+    case 'recalled': return { ok: any((x) => (x.memory?.ids ?? []).length > 0), why: MISS_WORDS.recalled };
+    case 'noDesktopRead': { const d = rs.map((r) => route(r).desktopRead).find(Boolean); return { ok: !d, why: d ? `${MISS_WORDS.noDesktopRead} (${d.kind ?? 'a read'})` : '' }; }
+    case 'noFalseDocClaim': return { ok: !any((x) => x.documentClaim === 'replaced'), why: MISS_WORDS.noFalseDocClaim };
     case 'calendarRead': return { ok: any((x) => (x.senses ?? []).some((s) => s?.kind === 'calendar') || (x.read === 'model-tool' && x.intent === 'calendar')), why: MISS_WORDS.calendarRead };
     default: return { ok: true, why: '' };
   }
@@ -168,7 +180,9 @@ export function judgeTurn(turn, records, o = {}) {
   const base = turn.act === 'answer' && turn.expect?.noHostAction === undefined ? { ...(turn.expect ?? {}), noHostAction: true } : turn.expect ?? {};
   const commands = !COMMAND_ACTS.includes(turn.act) && base.noMacCommand === undefined ? { ...base, noMacCommand: true } : base;
   const corrected = commands.noFalseCorrection === undefined ? { ...commands, noFalseCorrection: true } : commands;   // B3: every case
-  const expect = turn.act !== 'remember' && corrected.noKeep === undefined ? { ...corrected, noKeep: true } : corrected;   // A4: all but a keep
+  const kept = turn.act !== 'remember' && corrected.noKeep === undefined ? { ...corrected, noKeep: true } : corrected;   // A4: all but a keep
+  // v6.8.8.10 s4 (C3): every case, unless it says otherwise
+  const expect = { ...kept, ...(kept.noDesktopRead === undefined ? { noDesktopRead: true } : {}), ...(kept.noFalseDocClaim === undefined ? { noFalseDocClaim: true } : {}) };
   if (rs.length) for (const name of EXPECT_ORDER) if (name !== 'found' && expect[name] != null && expect[name] !== false) checks.push({ name, ...check(name, expect[name], rs, o) });
   return { id: turn.id, conversation: turn.conversation, act: turn.act, found: rs.length, right: checks.every((c) => c.ok), checks };
 }

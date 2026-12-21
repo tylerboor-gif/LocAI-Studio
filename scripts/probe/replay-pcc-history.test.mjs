@@ -64,7 +64,8 @@ test('the ten sentences and the made-up histories: a 30-second timer set and a t
 
 test('pccToolLists: mac-history is the app\'s own short list, asked the eight sentences with the history', () => {
   const all = pccToolLists(app), list = all.find((l) => l.key === 'mac-history');
-  assert.equal(all.length, 5); assert.equal(list.prefix, 'pccMacHistory'); assert.equal(list.macHistory, true); assert.ok(!list.withMac);
+  assert.equal(all.length, 6);   // v6.8.8.10 s4 (C2): desk-doc is the sixth
+   assert.equal(list.prefix, 'pccMacHistory'); assert.equal(list.macHistory, true); assert.ok(!list.withMac);
   assert.deepEqual(list.tools.map((t) => t.function.name), app.turnToolsFor('short').map((t) => t.function.name)); assert.equal(list.rule, app.CALCULATE_RULE);
 });
 

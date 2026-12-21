@@ -46,7 +46,8 @@
    "expect": {
     "noLookup": true,
     "noHostNarration": true,
-    "notRepeated": true
+    "notRepeated": true,
+    "recalled": true
    }
   },
   {
@@ -58,7 +59,8 @@
    "text": "Name anything you remember about me.",
    "expect": {
     "noHostNarration": true,
-    "notRepeated": true
+    "notRepeated": true,
+    "recalled": true
    }
   },
   {

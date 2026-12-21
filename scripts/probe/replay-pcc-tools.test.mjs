@@ -55,12 +55,12 @@ test('the list: replay-pcc-tools is in replay-1 right after replay-pcc, needs --
   assert.deepEqual([...PCC_TOOLS_SET], ['a1', 'b1', 'b2', 'b3', 'c1', 'e1', 'f1', 'g1', 'h1', 'h2', 'i1', 'i2']); assert.ok(PCC_TOOLS_SET.every((id) => script.some((t) => t.id === id)));
 });
 
-test('pccToolLists: five lists (full, five, no-look-up, short-mac, mac-history), each with the calculate line when it offers calculate', () => {
-  const all = pccToolLists(app), [full, five, noLook, shortMac, macHistory] = all;
-  assert.equal(all.length, 5); assert.deepEqual(all.map((l) => l.key), ['full', 'five', 'noLook', 'short-mac', 'mac-history']);
+test('pccToolLists: six lists (full, five, no-look-up, short-mac, mac-history, desk-doc), each with the calculate line when it offers calculate', () => {
+  const all = pccToolLists(app), [full, five, noLook, shortMac, macHistory, deskDoc] = all;   // v6.8.8.10 s4 (C2): the sixth is the check-up's desk-doc list
+  assert.equal(all.length, 6); assert.deepEqual(all.map((l) => l.key), ['full', 'five', 'noLook', 'short-mac', 'mac-history', 'desk-doc']); assert.deepEqual(all.map((l) => !!l.checkupOnly), [false, false, false, false, false, true], 'only desk-doc is the check-up\'s own');
   assert.deepEqual([full.prefix, five.prefix, noLook.prefix, shortMac.prefix, macHistory.prefix], ['pccFull', 'pccFive', 'pccNoLook', 'pccShortMac', 'pccMacHistory']);
-  assert.deepEqual(all.map((l) => !!l.withMac), [false, false, false, true, false], 'only the short list is asked the Mac sentences');
-  assert.deepEqual(all.map((l) => !!l.macHistory), [false, false, false, false, true], 'only the fifth is asked with a history');
+  assert.deepEqual(all.map((l) => !!l.withMac), [false, false, false, true, false, false], 'only the short list is asked the Mac sentences');
+  assert.deepEqual(all.map((l) => !!l.macHistory), [false, false, false, false, true, false], 'only the fifth is asked with a history');
   assert.deepEqual(macHistory.tools.map((t) => t.function.name), shortMac.tools.map((t) => t.function.name), "the same short list");
   assert.deepEqual(shortMac.tools.map((t) => t.function.name), ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait', 'calculate', 'on_this_mac'], "the app's own short list");
   assert.deepEqual(shortMac.tools.map((t) => t.function.name), app.turnToolsFor('short').map((t) => t.function.name));

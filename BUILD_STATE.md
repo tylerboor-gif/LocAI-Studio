@@ -1,6 +1,8 @@
-# v6.8.8.10: session 4 (Gate 0 session 3's follow-ups, Gate A web errands closeout, Gate B computer use inside LocAI Browser, Gate C1 check-up scoping; Continue here at C2; NOT RELEASED; on claude/great-pascal-xgebkz, continued from `12a8c55e`)
+# v6.8.8.10: session 4 (Gate 0 session 3's follow-ups, Gate A web errands closeout, Gate B computer use inside LocAI Browser, Gate C check-up and replay relevancy; NOT RELEASED; on claude/great-pascal-xgebkz, continued from `12a8c55e`)
 
 Kickoff: [SESSION_4](docs/build-contract/v6.8.8.10/SESSION_4.md). Report: [GATE_S4](docs/build-contract/v6.8.8.10/GATE_S4.md). Starts from `12a8c55e` (session 3's tip on `claude/wonderful-dijkstra-0c9gdm`; its run 50704989028 on `762e9d05`).
+
+Ty's session 4 rulings (12-21): keep the safer readings (at most two screenshots a run, no earlier message edited; a final button on a general errand is his own press); the switch reads plain "Browser computer use".
 
 Ty's session 3 rulings (12-20): the realtime switches stay under the existing Controls masters; Live 1's Minimal thinking is omitted on the wire (Google's default), approved; session 3's 0.2 truthful correction line for a false document edit (no silent retry), approved. His 12-20 ruling on the per-model switches is Gate 0.5.
 
@@ -12,11 +14,11 @@ Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift chang
 | Gate 0 (0.1 paid look route, 0.2 tools on (N), 0.3 Live 1 turns and its pricing date, 0.4 the camera frame inside its toolResponse, 0.5 model-agnostic switches and one picture policy) | `6e2e7c6f` code, `b080e22f` tests and fixes (skip marker) |
 | Gate A (plain stop reasons, term sources, keep-signed-in reopen, the general web errand) | `661f936a` code, `b080e22f` tests (skip marker) |
 | Gate B (Browser computer use switch; the LocAI Browser driver; Claude's browser toolset and Gemini's computer use; web_errand) | `94ea3807` code (skip marker); tests in the CI push |
-| Gate C1 (a Qwen or Gemma check-up scores only that brain) | in the CI push |
-| Gate C2, C3 | not started: Continue here in GATE_S4 |
-| The session's one CI push | run 50724532559 on `c8594752` (pushed; verdict not yet read) |
+| Gate C1 (a Qwen or Gemma check-up scores only that brain) | `c8594752` |
+| Gate C2, C3 (the judge reads LocAI's own made-whole commands; four desk and document cases; three replay checks, no new turn), the three stale tests from run 50724532559, the plain "Browser computer use" label | the follow-up CI push (Ty, 12-21) |
+| CI runs | 50724532559 on `c8594752`: all Swift, 4 of 4 native simulations, 9 of 9 model integration, three stale mounted tests (fixed in the follow-up); the follow-up push's run named in RESUME |
 
-Not done and not claimed: owner-Mac acceptance; anything spoken; every provider's acceptance of the new request shapes (no network call was made); Gate C2 and C3; the merge (Ty merges).
+Not done and not claimed: owner-Mac acceptance; anything spoken; every provider's acceptance of the new request shapes (no network call was made); the four new check-up cases measured on Ty's Mac; the merge (Ty merges).
 
 # v6.8.8.10: session 3 (Gate 0 session 2 smoke fixes, Gate A Gemini Live 1 and the standing realtime switch, Gate B realtime tools, Gate C Live 1 camera and paid vision; NOT RELEASED; on claude/wonderful-dijkstra-0c9gdm, continued from `107b2739`; CI run 50704989028 on 762e9d05 not yet read)
 

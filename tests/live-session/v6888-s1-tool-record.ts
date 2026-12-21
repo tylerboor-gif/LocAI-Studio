@@ -140,7 +140,7 @@ proves({ ...C, id: 'v6888.s1.b2.when_the_metrics_pass_64_the_receipt_keeps_the_r
 
 proves({ ...C, id: 'v6888.s1.b2.the_csv_gains_asked_for_and_ran_after_deep_error_and_this_run_last', sourceRef: 'replay-lib.mjs CSV_COLUMNS, replayCsv, toolCells' }, () => {
   const cols = [...CSV_COLUMNS]; const at = (n: string) => cols.indexOf(n);
-  assert.equal(at('asked for'), at('deepError') + 1); assert.equal(at('LocAI ran'), at('deepError') + 2); assert.equal(at('right'), at('LocAI ran') + 1); assert.equal(cols.at(-1), 'this run'); assert.equal(at('noKeep'), cols.length - 2, 'the new check is the last of the checks (v6.8.8.8 s3 A4: noKeep follows noFalseCorrection)'); assert.equal(at('noFalseCorrection'), at('noKeep') - 1);
+  assert.equal(at('asked for'), at('deepError') + 1); assert.equal(at('LocAI ran'), at('deepError') + 2); assert.equal(at('right'), at('LocAI ran') + 1); assert.equal(cols.at(-1), 'this run'); assert.equal(at('noFalseDocClaim'), cols.length - 2, 'the newest check is the last of the checks (v6.8.8.10 s4 C3: recalled, noDesktopRead and noFalseDocClaim follow noKeep)'); assert.equal(at('noKeep'), cols.length - 5); assert.equal(at('noFalseCorrection'), at('noKeep') - 1);
   const first = SCRIPT[0]!, errand = SCRIPT.find(t => t.act === 'errand')!;
   const records = [rec(first.text, deepRoute(['look_up', 'remember'], 'look_up')), rec(errand.text, { errandTurn: 'started' })];
   const judged = judgeReplay(records, SCRIPT, { since: T0 });

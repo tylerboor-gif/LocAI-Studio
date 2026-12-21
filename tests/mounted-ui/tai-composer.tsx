@@ -94,7 +94,7 @@ await provesAsync({ claim: ["v683.composer.paid_consent_ui", "v683.composer.no_s
   await settle(80);
   await act(async () => byData("data-tai-mode-option", "xai-realtime").props.onClick()); await settle(60);
   const disclosure = txt(byData("data-tai-disclosure", "xai-realtime"));
-  assert.match(disclosure, /Paid session/); assert.match(disclosure, /\$0\.08 per session minute/); assert.match(disclosure, /her tools only with Realtime tools on in Controls/);   // v6.8.8.10 s3 (Gate B), rule 19: tools are no longer "OFF" outright; they follow his Realtime tools switch
+  assert.match(disclosure, /Paid session/); assert.match(disclosure, /\$0\.08 per session minute/); assert.match(disclosure, /her tools only with Tools in cloud voice sessions on in Controls/);   // v6.8.8.10 s3 (Gate B), rule 19: tools are no longer "OFF" outright; they follow his Tools in cloud voice sessions switch
   // v6.8.8.10 s3 (A3), rule 19: the per-session approval switch is gone; his standing "Cloud voice sessions" switch (Controls) is the approval.
   assert.equal(startBlocked(byData("data-tai-session", "start").props), true, "no paid start while the standing switch is off");
   await act(async () => { saveRealtimePrefs({ voices: true }); }); await settle(10);
