@@ -1,3 +1,21 @@
+# v6.8.8.10: session 3 (Gate 0 session 2 smoke fixes, Gate A Gemini Live 1 and the standing realtime switch, Gate B realtime tools, Gate C Live 1 camera and paid vision; NOT RELEASED; on claude/wonderful-dijkstra-0c9gdm, continued from `107b2739`; CI run <id> on <sha> not yet read)
+
+Kickoff: [SESSION_3](docs/build-contract/v6.8.8.10/SESSION_3.md). Report: [GATE_S3](docs/build-contract/v6.8.8.10/GATE_S3.md). Starts from `107b2739` (session 2's tip on `claude/optimistic-dirac-hcs5bn`); this session could push only to `claude/wonderful-dijkstra-0c9gdm`.
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed.
+
+| Gate | State |
+|---|---|
+| Kickoff | `53aa55ed` (skip marker) |
+| Gate 0 (0.1 `desktop_context` steering and `speaksOfHim`, 0.2 a claimed document edit checked against the tool's record, 0.3 each reply's own brain and "Loading <model>" between turns, 0.4 the folders sheet on the app shell) | `30de9d7d` code, `18216964` tests (skip marker) |
+| Gate A (`gemini-live-1` through the records, the model-aware Live estimate, Model and Thinking level pills, the standing Realtime cloud voices switch replacing the per-session boxes) | `266a177c` code, `8627a1fc` tests (skip marker) |
+| Gate B (realtime tools for Gemini Live 1 and Grok, off until his switch, through `runDeepTool` with a relay seat) | `f9c6fc4a` code (skip marker); two defects its tests found fixed in `8c9efc40` |
+| Gate C (Live 1's `look_camera`; the paid brain sees a look with "pictures and looks" on) | `8c9efc40` code (skip marker) |
+| The session's one CI push | not yet made or read (see [RESUME](RESUME.md)) |
+| Stop for Ty (at most 20 minutes) | [RESUME](RESUME.md) |
+
+Not done and not claimed: owner-Mac acceptance; everything spoken; Google's acceptance of `gemini-live-1`'s setup, thinking and function declarations and xAI's function-calling events (no network call was made); the camera snapshot and paid vision on the Mac; the composer "Loading" cause on Ty's Mac; the merge (Ty merges). `tests/mounted-ui/v688-k2-capability-rows-layout.ts` fails in the container at `107b2739` too and passed on the CI Mac in run 50675734044.
+
 # v6.8.8.10: session 2 (Gate 0 session 1's follow-ups, Gate A the Desktop Bridge, Gate B check-up and memory upkeep; NOT RELEASED; on claude/optimistic-dirac-hcs5bn, run 50675734044 on `90dde74e`: 538 of 539, the one red test fixed with the skip marker)
 
 Kickoff: [SESSION_2](docs/build-contract/v6.8.8.10/SESSION_2.md). Report: [GATE_S2](docs/build-contract/v6.8.8.10/GATE_S2.md). Starts from `e28f0564`; session 1's run 50661750964 is green on `f5675f64`.

@@ -278,7 +278,7 @@ try {
     const reach = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(d => d.isDirectory() ? reach(join(dir, d.name)) : /\.(ts|tsx)$/.test(d.name) && /source: 'camera'(?!\s*\|)|nativeConsentGrant\('camera-(?:smoke|look)'/.test(readFileSync(join(dir, d.name), 'utf8')) ? [join(dir, d.name)] : []);
     /* v6.8.6: lookDirect.ts (the owner's spoken Look choosing an iPhone camera, Gate F) captures through look.ts
        captureLook, so the camera-look consent grant still gates it. */
-    assert.deepEqual(reach('src').sort(), ['src/utils/tai/acceptance.ts', 'src/utils/tai/senses/look.ts', 'src/utils/tai/senses/lookDirect.ts'], 'only the Acceptance smoke and the owner\'s Look request a camera capture');
+    assert.deepEqual(reach('src').sort(), ['src/utils/tai/acceptance.ts', 'src/utils/tai/host.ts', 'src/utils/tai/senses/look.ts', 'src/utils/tai/senses/lookDirect.ts'], 'only the Acceptance smoke and the owner\'s Look request a camera capture (v6.8.8.10 s3 Gate C1, Rule 19: host.ts asks the same direct look, with its per-use camera grant, when he asks Gemini Live 1 to look)');
     for (const f of ['src/utils/tai/senses/lookDirect.ts']) assert.doesNotMatch(readFileSync(f, 'utf8'), /nativeConsentGrant|nativeLook\(/, `${f} captures only through look.ts`);
     assert.match(swift, /let CAMERA_LOOK_PURPOSE = "owner-look"/); assert.match(swift, /purpose == CAMERA_SMOKE_PURPOSE \|\| purpose == CAMERA_LOOK_PURPOSE/);
   });

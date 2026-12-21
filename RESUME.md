@@ -1,23 +1,25 @@
-**LocAI Senses rebuilds this time:** session 2 adds `DesktopBridgeModule.swift` (with `DesktopBridgeRules.swift` and `DesktopPasteboardAccess.swift`). macOS may ask again for Accessibility for LocAI Senses: allow it. When you first use each Desktop Bridge switch, macOS may ask once to let LocAI Senses control Finder, Google Chrome or Safari (Automation), and once for the clipboard: allow each. **LocAIEvals changes too:** `scripts/tai-native/evals/Sources/LocAIEvalsCore/Skills.swift` compiles on your Mac at your next check-up.
+No Swift changed: no rebuild, no macOS permission prompts.
 
-Run 50675734044 on `90dde74e` (sandbox CI): every Swift compile, all 4 native simulations and 538 of 539 quick-lane files passed; the one red file, `tai-persona-registry.tsx`, was a new test spelling her identity sentence in its own source, fixed in a `[skip ci]` commit and passing here (no new run).
+# v6.8.8.10 session 3 is built: your stop, at most 20 minutes
 
-# v6.8.8.10 session 2 is built: your stop, at most 20 minutes
+0 private-cloud calls. The Live and Paid smokes cost a few cents; everything else $0. Each step says its minutes, calls and dollars.
 
-0 private-cloud calls; $0. Each step says its minutes, calls and dollars.
-
-1. GitHub Desktop: **Fetch origin**, then **Pull**. In Terminal, in the LocAI folder: `npm install`. Quit LocAI and start it again; wait for "Getting ready" to end. Allow Accessibility for LocAI Senses if macOS asks. (3 minutes; 0 calls; $0)
-2. TIA › Abilities › Controls: on the **Deep brain** card press **Qwen 3.5 4B**. Start a spoken conversation and say: "Who am I and what do you remember about me?" She answers from your real memories even right after a few commands. Listen for a short line ("One moment.", "Let me think.") when she takes more than a second; the lines change from turn to turn. (3 minutes; 0 calls; $0)
-3. Press **Gemma 4 E4B**. Press **+** beside the message box, choose the Word file with a date in its header, and ask for the date changed. Either the copy is made, or she says it did not work in different words each time; the turn's record then names the call's key names (`route.document.why`). (4 minutes; 0 calls; $0)
-4. TIA › Abilities › **This Mac**: turn on **See your Finder selection**, **See your active browser tab address** and **Read your clipboard when you ask**. Select a file in Finder, open a page in Chrome, copy a harmless sentence. Ask TIA: "What file do I have selected?", "What page do I have open?", "Summarize what I just copied." Optionally copy `482913` and ask again: she says the clipboard was not read. (5 minutes; 0 calls; $0)
-5. TIA › Check-up › **Skills**: run a **Quick check-up** on **Gemma** (0 private-cloud calls). Under **Latest results**, press **Export CSV** beside Gemma's row: the file is named `locai-tia-checkup-gemma4-e4b-…csv` and has a `localModel` column. Look for `w03`, `t02`, `i01` and `i04` passing. (4 minutes; 0 calls; $0)
-6. TIA › **Memory**: press **Prune test-era memories**. It shows how many memories test runs left and why; press **Remove them** only if you want them gone (your own and imported memories are never among them). (1 minute; 0 calls; $0)
+1. GitHub Desktop: **Fetch origin**, then **Pull**. In Terminal, in the LocAI folder: `npm install`. Quit LocAI and start it again; wait for "Getting ready" to end. (3 minutes; 0 calls; $0)
+2. TIA › Abilities › Controls, **Deep brain** card: press **Qwen 3.5 4B**. Start a conversation and ask: "What file do I have selected?", "Can you summarize what I just copied?", "What page do I have open?". Three questions, three answers: a desktop tool call fires each time, and the clipboard turn brings up no unrelated memories. (3 minutes; 0 calls; $0)
+3. TIA › Abilities › **This Mac**: press **Find files**. The "Folders TIA may search" sheet opens as a proper popover over the page, not squeezed inside the card. Close it. (1 minute; 0 calls; $0)
+4. Back on the **Deep brain** card, with a conversation open: press **Gemma 4 E4B**. The composer shows "Loading Gemma 4 E4B" at once. Press **Qwen 3.5 4B** again: "Loading Qwen 3.5 4B". Older replies on the stage keep the brain name they were made with. (2 minutes; 0 calls; $0)
+5. With Gemma on, press **+** beside the message box, choose the Word file with a date in its header and ask for the date changed. If she claims an edit without making it, LocAI says "Correction: nothing was changed in the file on this turn. Ask me again and I will make the change." (2 minutes; 0 calls; $0)
+6. TIA › Abilities › Controls › **Zero-egress** and **Spending money**: turn on **Realtime cloud voices (Gemini Live, Grok)**. Under **What they may see**: turn on **Realtime tools (Gemini Live 1, Grok)** and allow the calendar. Under **Camera and screen**: turn on **Camera snapshots in Gemini Live**. (1 minute; 0 calls; $0)
+7. In the side rail, open the **Gemini Live Free** card, then the **Paid** card. Each shows **Model** `3.8 Live | Live 1` and **Thinking level** pills (Live 1 only). Pick **Live 1** on one of them. There is no orange approval box any more. (1 minute; 0 calls; $0)
+8. Start a Live 1 session. Ask "What's on my calendar tomorrow?", then "What am I holding?" with something in front of the camera. Watch the top-bar spend chip move. Stop the session. (3 minutes; 0 calls; a few cents)
+9. Open the **Grok** card, start a session and take 2 turns that use a tool (for example "What's on my calendar tomorrow?"). Stop it. (2 minutes; 0 calls; a few cents)
+10. Pick **Apple + Paid Cloud** and Claude or Gemini. Under **What the paid brain may see**, turn on **pictures and looks**. Ask "What am I holding?": the paid brain answers from the camera. Turn **pictures and looks** off and ask again: Apple on this Mac answers the look. (2 minutes; 0 calls; a few cents)
 
 Tell the session "done", with anything that did not work.
 
 ## Status and links
 
-- Branch `claude/optimistic-dirac-hcs5bn`. Not released; no pull request yet. Session 1's run 50661750964 was green on `f5675f64`.
-- Plan [PLAN](docs/build-contract/v6.8.8.10/PLAN.md); kickoff [SESSION_2](docs/build-contract/v6.8.8.10/SESSION_2.md); report [GATE_S2](docs/build-contract/v6.8.8.10/GATE_S2.md); session 1 [GATE_S1](docs/build-contract/v6.8.8.10/GATE_S1.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
+- Branch `claude/wonderful-dijkstra-0c9gdm`, continued from session 2's tip `107b2739` on `claude/optimistic-dirac-hcs5bn`. Not released; no pull request yet. CI: run <id> on <sha>
+- Plan [PLAN](docs/build-contract/v6.8.8.10/PLAN.md); kickoff [SESSION_3](docs/build-contract/v6.8.8.10/SESSION_3.md); report [GATE_S3](docs/build-contract/v6.8.8.10/GATE_S3.md); earlier sessions [GATE_S2](docs/build-contract/v6.8.8.10/GATE_S2.md), [GATE_S1](docs/build-contract/v6.8.8.10/GATE_S1.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
 - Older build folders are on `archive/build-contracts-to-v6.8.8.9` and the earlier archive branches.
-- Questions for Ty: in GATE_S2.
+- Questions for Ty: in GATE_S3.

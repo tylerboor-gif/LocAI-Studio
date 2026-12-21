@@ -864,6 +864,14 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v68810-s3-gate-a-controls.ts',
   // v6.8.8.10 s3 Gate A3 mounted: no per-session approval toggles; Start follows his standing Realtime cloud voices switch and builds the same consent; the Model pills and the disabled Thinking pills on both Gemini cards
   'tests/mounted-ui/v68810-s3-gate-a-ui.tsx',
+  // v6.8.8.10 s3 Gate B: her tools for a realtime voice: realtimeToolList by his switches and sources (look_camera Gemini only), runRealtimeTool (not offered / web_errand never run, look_up, remember, desktop_context), the Gemini setup's tools (Live 1 only, NON_BLOCKING above minimal, system line), the xAI session update and event table, consent, the controller, realtimeConsentTools, liveCardFor
+  'tests/live-session/v68810-s3-gate-b-realtime-tools.ts',
+  // v6.8.8.10 s3 Gate B: the Gemini Live 1 and Grok adapters over stand-in sockets: declared = consented, toolCall run once and answered (no scheduling), cancellation and stop, not-offered, usage observation
+  'tests/live-session/v68810-s3-gate-b-adapters.ts',
+  // v6.8.8.10 s3 Gate C: cloudPictureOf (hash-bound, preview-mismatch / preview-missing / too-large), the single-use handover, pictureFacts without bytes, LOOK_BRAINS cloud, lookUnsupportedReason for Gemini Live and Grok, and paidGenerate with a frame (Gemini inlineData on the last user content, Claude image block first, receipt counts only, switch off or hash mismatch sends nothing and discards)
+  'tests/live-session/v68810-s3-gate-c-cloud-picture.ts',
+  // v6.8.8.10 s3 Gate C1: look_camera through the Gemini Live 1 adapter with the real runRealtimeTool: one look, the video frame before the toolResponse, discard, liveLook counts only; a failed look sends no frame; a look finishing after stop is discarded
+  'tests/live-session/v68810-s3-gate-c-look-camera.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

@@ -386,6 +386,8 @@ proves({ claim: 'plan.35.18', id: "v681.tai.contained_no_authority", evidence: "
     '../../utils/tai/senses/deskPresence',
     /* v6.8.8 D2: the dock counts its placements in a module that imports nothing (checked below); the host writes the row. */
     './dockStats',
+    /* v6.8.8.10 s3 Gate A3 (Rule 19): the cards read his standing Realtime cloud voices switch and the cloud prefs' revision to re-render (preference readers; no transport, ledger or navigation). */
+    '../../utils/tai/realtimePrefs', '../../utils/tai/cloudPrefs',
     /* v6.8.7.1 D6: the shared UI blocks (IconButton for Move / Restore / Close). A pure view module, checked below. */
     '../ui',
     /* v6.8.8.2 U3/U4: the delivery layer's shared state (plain module state, imports nothing) and Mini TIA's conversation

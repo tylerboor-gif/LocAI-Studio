@@ -207,7 +207,7 @@ proves({ ...C, evidence: 'source-static', id: 'v68810.s3.a3.the_hosts_rule_refus
   const src = readFileSync('src/utils/tai/host.ts', 'utf8');
   const rule = /egressBlocked:\s*egress\s*=>\s*zeroEgressBlocksSession\(\)\s*\?\?\s*\(egress === 'google-live' \|\| egress === 'xai-realtime' \? realtimeVoicesBlockedReason\(\) : null\)/;
   assert.match(src, rule, 'the host asks Zero-egress first, then the standing switch for exactly the two realtime cloud voices');
-  assert.match(src, /import \{ realtimeVoicesBlockedReason \} from '\.\/realtimePrefs'/);
+  assert.match(src, /import \{ realtimeVoicesBlockedReason(?:, liveCameraAllowed)? \} from '\.\/realtimePrefs'/);
   // the same rule, evaluated with the real functions
   reset(); saveCloudPrefs({ zeroEgress: false });
   const zero = () => loadCloudPrefs().zeroEgress ? 'zero' : null;
