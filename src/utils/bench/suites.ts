@@ -846,6 +846,16 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v68810-s2-gate-b-timer-unit.ts',
   // v6.8.8.10 s2 Gate B2 mounted: TIA > Memory > What she learned > Prune test-era memories (count first from GET /tai/memory/test-era, Keep them posts nothing, Remove them posts once and says how many; own and imported memories stay)
   'tests/mounted-ui/v68810-s2-test-era-prune.tsx',
+  // v6.8.8.10 s3 Gate 0 (0.1): desktop_context names the plain question of each kind that is on (none of a kind off); toolRuleFor is the old rule without it and ends with DESKTOP_RULE_LINE with it (W0, W1, W2); offersDesktop; liveSeatTools's rule matches its tools
+  'tests/live-session/v68810-s3-gate-0-desktop.ts',
+  // v6.8.8.10 s3 Gate 0 (0.1): speaksOfHim reads him only as the subject of the question (who am I, about me, my name), never a request he makes (what I just copied, what file do I have selected, what am I holding)
+  'tests/live-session/v68810-s3-gate-0-about-him.ts',
+  // v6.8.8.10 s3 Gate 0 (0.2): with a document in play a claim to have changed it is DOCUMENT_NOT_CHANGED (route actRan false, documentClaim replaced) unless the route records an edit that succeeded; a read does not make it true; no document, no rule; actionNotDone for actRan false
+  'tests/live-session/v68810-s3-gate-0-doc-claims.ts',
+  // v6.8.8.10 s3 Gate 0 (0.3): each reply's note names the model its own route records whatever is seated now (turnModeName, transcriptLines); "Loading <model>" takes the place of Resting, Waiting and Listening, not of thinking
+  'tests/live-session/v68810-s3-gate-0-stage.ts',
+  // v6.8.8.10 s3 Gate 0 (0.4) mounted: the "Folders TIA may search" and documents sheets open on the app shell (body without one), outside the capability card, and still arm
+  'tests/mounted-ui/v68810-s3-folders-sheet.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

@@ -31,8 +31,8 @@ async function turn(text: string, search: Search, aboutHim: (() => Promise<TurnM
 }
 
 proves({ ...C, id: 'v68810.s1.0_2.speaksOfHim_reads_a_first_person_word_of_his_or_his_name_and_nothing_else', sourceRef: 'memory/withMemory.ts speaksOfHim' }, () => {
-  for (const yes of ['Who am I?', "What's my name?", 'What do you know about Ty?', 'Tell me about myself.', "I'm tired.", "Who am I and what do you remember about me?", 'Is that mine?']) assert.equal(speaksOfHim(yes), true, yes);
-  for (const no of ['Hey, what\'s up?', 'How are you?', 'Thanks.', 'Who are you?', 'What is it?', 'Tell a story.', '']) assert.equal(speaksOfHim(no), false, no);
+  for (const yes of ['Who am I?', "What's my name?", 'What do you know about Ty?', 'Tell me about myself.', "Who am I and what do you remember about me?"]) assert.equal(speaksOfHim(yes), true, yes);
+  for (const no of ['Hey, what\'s up?', 'How are you?', 'Thanks.', 'Who are you?', 'What is it?', 'Tell a story.', '', "I'm tired.", 'Is that mine?']) assert.equal(speaksOfHim(no), false, no);   // v6.8.8.10 s3 (0.1): he is read only as the subject of the question
   assert.equal(speaksOfHim('What do you know about Robin?', ['Robin']), true, 'a name given is his name'); assert.equal(speaksOfHim('What do you know about Ty?', ['Robin']), false);
 });
 
