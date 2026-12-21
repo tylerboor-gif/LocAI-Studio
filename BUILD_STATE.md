@@ -11,7 +11,8 @@ Ty's rulings (12-21): the Stage Readout Drawer (with the Visual-State Previewer)
 | Gate A (no left pane; the readout's Visuals drawer; one Motion card; the three sliders; the Visual-State Previewer) | `0a8a1c05` code (skip marker), `957dc0d2` tests and the stage's full width |
 | Gate B (Gallery Timeline and Randomize, pinned new entries, the kept view, the flight, the hover shootout) | `1cf4ab3e` code (skip marker), `957dc0d2` tests and the shootout rendered |
 | Gate C (the Document work state and its live signal) | `957dc0d2` |
-| The session's one CI push | run 50878456321 on `957dc0d2` (pushed; verdict not yet read) |
+| The session's one CI push | run 50878456321 on `957dc0d2`: typecheck, build, design lint, all Swift, 4 of 4 native simulations, 9 of 9 model integration, quick lane 850 of 853 (red: the stage's import list, a day key built by hand, the Gallery's blanked wall) |
+| The follow-up (Ty, 12-21: the three fixed at their causes) | `9ea3d0e8`, run 50889664451 (pushed; verdict not yet read) |
 | Stop for Ty before Gate Z (the final .10 walkthrough, about 45 minutes) | [RESUME](RESUME.md) |
 
 Not done and not claimed: owner-Mac acceptance; Gate Z (the version, CLOSEOUT, Releases, the archive branch, the pull request: Ty's word first); the merge (Ty merges).
