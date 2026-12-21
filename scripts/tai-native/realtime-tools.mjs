@@ -1,10 +1,10 @@
 // v6.8.8.10 s3 (Gate B): the tools a realtime voice (Gemini Live 1, Grok Realtime) may be offered, by name, in ONE place.
 // The page's bridge (src/utils/tai/brains/realtimeTools.ts) declares and runs only these; the Gemini Live wire
 // (scripts/gemini-live-wire.mjs), which the launcher's broker locks into the single-use token, refuses any other name; the
-// xAI session update is built from the same list. A stand-in reads this file too (house rule 22). `web_errand` is session
-// 4's: named here so the bridge can say it is not offered yet; it is never declared until its own build adds it.
-export const REALTIME_TOOL_NAMES = Object.freeze(['look_up', 'read_calendar', 'remember', 'desktop_context', 'on_this_mac', 'look_camera']);
-export const REALTIME_TOOLS_LATER = Object.freeze(['web_errand']);
+// xAI session update is built from the same list. A stand-in reads this file too (house rule 22). v6.8.8.10 s4 (B4):
+// `web_errand` joins the list: declared only while his Browser computer use switch is on as well (browser/computerUse.ts).
+export const REALTIME_TOOL_NAMES = Object.freeze(['look_up', 'read_calendar', 'remember', 'desktop_context', 'on_this_mac', 'look_camera', 'web_errand']);
+export const REALTIME_TOOLS_LATER = Object.freeze([]);
 export const REALTIME_TOOL_MAX = 8;
 /** A declaration's description at most (on_this_mac's, her longest, is about 1,700 characters: each kind on its line). */
 export const REALTIME_TOOL_DESCRIPTION_MAX = 2400;

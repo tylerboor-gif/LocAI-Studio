@@ -26,6 +26,9 @@ const him = PERSONA_RECORD.boss.name;
    since she was trained; the turn's note carries today's date (now.ts nowLine), so "this month" and "next" have a date. */
 export const LOOK_UP_RULE = 'Search the web for anything that may have changed since you were trained: what is current or coming up (news, releases, prices, scores, schedules, weather), and a specific page he names. Your own knowledge stops when you were trained; today\'s date is in LocAI\'s note. Answer general knowledge, explanations, and follow-ups from this conversation directly without calling look_up.';
 /** The five tools. No tool at all is the sixth choice: answer him directly. */
+/** v6.8.8.10 s4 (B4): start_errand as the paid brain is offered it while his Browser computer use switch is on: the same
+ *  tool, which then also covers finding something out on a site (browser/computerUse.ts works it in LocAI Browser). */
+export const START_ERRAND_WEB = fn('start_errand', `${him} asked you to do something for him that takes steps on a site: book, order or reserve, or find something out on a site he names (prices, hours, availability), which you work in LocAI Browser. You never sign in, pay or press a final button: those stop for him.`, { request: { type: 'string', description: 'What he asked you to do, in one sentence, with the site if he named it.' } });
 export const TURN_TOOLS = Object.freeze([
   /* v6.8.8.7 s5 (F5): the web is for what may have changed. v6.8.8.8 s9A (D1, Ty 12-13: "she's searching answers that she
      used to know off the cuff"): six of seven plain questions went to a look-up under the negative ending; one short positive

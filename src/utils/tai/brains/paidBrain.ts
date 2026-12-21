@@ -33,6 +33,8 @@ export const GEMINI_KEY_TIER_KEY = 'locai:gemini:key-tier:v1';
 export function loadGeminiKeyTier(): 'paid' | 'unknown' { try { return globalThis.localStorage?.getItem(GEMINI_KEY_TIER_KEY) === 'paid' ? 'paid' : 'unknown'; } catch { return 'unknown'; } }
 export function saveGeminiKeyTier(paid: boolean): void { try { if (paid) globalThis.localStorage?.setItem(GEMINI_KEY_TIER_KEY, 'paid'); else globalThis.localStorage?.removeItem(GEMINI_KEY_TIER_KEY); } catch { /* the earlier word stands */ } notePaidChoiceChanged(); }
 let keyOf: (p: PaidProvider) => string = (p) => { try { return (storedAuxiliaryCredentials()[p === 'gemini' ? 'gemini' : 'anthropic'] ?? '').trim(); } catch { return ''; } };
+/** v6.8.8.10 s4 (B3): the key the paid brain's provider uses (browser/computerUse.ts runs its own turns with it). */
+export const paidKeyFor = (p: PaidProvider): string => keyOf(p);
 export function setPaidKeysForTests(f: ((p: PaidProvider) => string) | null): void { keyOf = f ?? ((p) => { try { return (storedAuxiliaryCredentials()[p === 'gemini' ? 'gemini' : 'anthropic'] ?? '').trim(); } catch { return ''; } }); }
 
 export type PaidReady = { ready: true; model: PaidModel } | { ready: false; why: 'not-chosen' | 'no-key'; reason: string };

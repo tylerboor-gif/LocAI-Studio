@@ -20,6 +20,7 @@ import { taiPrefGet, taiPrefSet } from './prefsStore';
 import { loadCloudPrefs } from './cloudPrefs';
 import { paidMaySee } from './brains/paidSight';
 import { capabilitySwitchOn } from './shortcutPrefs';
+import { browserUseAllowed } from './browser/browserUsePrefs';
 import { REALTIME_TOOL_NAMES } from '../../../scripts/tai-native/realtime-tools.mjs';
 
 export interface RealtimePrefs { voices: boolean; tools: boolean }
@@ -66,5 +67,5 @@ export function realtimeVoicesBlockedReason(): string | null {
  *  never offered look_camera, whatever the switches). */
 export function realtimeConsentTools(o: { vision: boolean }): string[] {
   if (!realtimeToolsAllowed()) return [];
-  return REALTIME_TOOL_NAMES.filter(n => n !== 'look_camera' || (o.vision && cloudLookAllowed()));
+  return REALTIME_TOOL_NAMES.filter(n => (n !== 'look_camera' || (o.vision && cloudLookAllowed())) && (n !== 'web_errand' || browserUseAllowed()));   // s4 (B4)
 }

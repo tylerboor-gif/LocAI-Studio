@@ -6,7 +6,8 @@
 //    (paidSight.ts: a realtime voice is a cloud brain: calendar, memory, what he has open and his screen each need their
 //    "may see" switch). s4 (0.5): look_camera follows the one picture policy every cloud brain reads (cloudLookAllowed:
 //    her camera ability and pictures and looks), offered to any voice whose model takes pictures; no model is named.
-//    Session 4's web_errand is named and never declared here.
+//    s4 (B4): web_errand, only while his Browser computer use switch is on too: the paid brain works the errand in LocAI
+//    Browser (browser/computerUse.ts) and the voice is handed its short summary, or where it stopped for him.
 //  · how a call RUNS: through turn/deepTools.ts runDeepTool, the very path the deep seat's calls take (the dispatcher, its
 //    consents and cards, the never-touch list, the keeper, the Desktop Bridge's counts-only record, Activity), with a relay
 //    seat in the deep brain's place: where the deep seat would be asked to answer from what LocAI read, the relay hands that
@@ -21,6 +22,8 @@ import { runDeepTool, type DeepToolDeps } from '../turn/deepTools';
 import { desktopKindsOn } from '../senses/desktopBridge';
 import { paidMaySee } from './paidSight';
 import { realtimeToolsAllowed, realtimeLookAllowed } from '../realtimePrefs';
+import { browserUseAllowed } from '../browser/browserUsePrefs';
+import { runWebErrand, type WebErrandRun } from '../browser/computerUse';
 import { PERSONA_RECORD } from '../personaRecord';
 import { REALTIME_TOOL_NAMES, REALTIME_TOOLS_LATER, realtimeToolsProblem, type RealtimeToolDeclaration } from '../../../../scripts/tai-native/realtime-tools.mjs';
 
@@ -29,8 +32,8 @@ export const LOOK_CAMERA_TOOL_NAME = 'look_camera';
 /** What the declarations are built from (read now by default; tests pass their own). `look`: the picture policy for a
  *  realtime voice now (realtimePrefs.ts realtimeLookAllowed); `vision`: whether this voice's model takes pictures (an
  *  adapter's fact, never a switch). */
-export interface RealtimeToolSources { tools: boolean; look: boolean; vision: boolean; maySee: (source: 'calendar' | 'memory' | 'desktop' | 'desk') => boolean; desktopKinds: readonly string[] }
-export const realtimeSourcesNow = (o: { vision: boolean }): RealtimeToolSources => ({ tools: realtimeToolsAllowed(), look: realtimeLookAllowed(), vision: o.vision,
+export interface RealtimeToolSources { tools: boolean; look: boolean; vision: boolean; maySee: (source: 'calendar' | 'memory' | 'desktop' | 'desk') => boolean; desktopKinds: readonly string[]; /** s4 (B4) */ browser?: boolean }
+export const realtimeSourcesNow = (o: { vision: boolean }): RealtimeToolSources => ({ tools: realtimeToolsAllowed(), look: realtimeLookAllowed(), vision: o.vision, browser: browserUseAllowed(),
   maySee: s => paidMaySee(s), desktopKinds: desktopKindsOn() });
 
 /** A JSON schema as a realtime provider takes it: type, description, properties, items, required and enum only. Pure. */
@@ -52,6 +55,11 @@ export const LOOK_CAMERA_DECLARATION: RealtimeToolDeclaration = Object.freeze({ 
   description: `Take one photo with ${him}'s camera when he asks what he is holding or showing you, or asks you to look at something. LocAI takes one frame and sends it to you with the result; answer from it. Never on your own, and never to watch.`,
   parameters: Object.freeze({ type: 'object' as const, properties: Object.freeze({ what: { type: 'string', description: 'What he asked you to look at, in a few words.' } }) }) }) as RealtimeToolDeclaration;
 
+/** s4 (B4): a web errand in LocAI Browser, worked by the paid brain. */
+export const WEB_ERRAND_TOOL_NAME = 'web_errand';
+export const WEB_ERRAND_DECLARATION: RealtimeToolDeclaration = Object.freeze({ name: WEB_ERRAND_TOOL_NAME,
+  description: `Do a task for ${him} on a website in LocAI Browser, her own browser window: look something up on a site, check prices, hours or availability. The paid brain works the page; it never signs in, pays, books, sends or deletes (those stop for ${him}). Use only when he asks for a task on a site.`,
+  parameters: Object.freeze({ type: 'object' as const, properties: Object.freeze({ goal: { type: 'string', description: 'What he wants done or found, in one sentence.' }, url: { type: 'string', description: 'The https address of the site, if he named one.' } }), required: ['goal'] }) }) as RealtimeToolDeclaration;
 /** The functions a realtime voice is offered this session: none while his switches are off. Pure over `src`. */
 export function realtimeToolList(src: RealtimeToolSources): RealtimeToolDeclaration[] {
   const out: RealtimeToolDeclaration[] = [];
@@ -65,6 +73,7 @@ export function realtimeToolList(src: RealtimeToolSources): RealtimeToolDeclarat
     out.push(declare(src.maySee('desk') ? ON_THIS_MAC_TOOL : ON_THIS_MAC_NO_SCREEN));
   }
   if (src.tools && src.look && src.vision) out.push(LOOK_CAMERA_DECLARATION);
+  if (src.tools && src.browser) out.push(WEB_ERRAND_DECLARATION);
   const problem = realtimeToolsProblem(out);
   if (problem) throw new Error(`Realtime tools: ${problem}`);   // a declaration LocAI built that its own gate refuses is a defect, never sent
   return out;
@@ -87,7 +96,8 @@ export const relaySeat = (): TaiResponder => ({ source: 'xai-realtime', label: '
 
 /** Run one call a realtime voice made. Never throws for a refusal; an abort is thrown. */
 export async function runRealtimeTool(call: { id: string; name: string; args: unknown }, o: { offered: readonly string[]; text: string; sessionId?: string; turnId?: string; signal?: AbortSignal; deps?: DeepToolDeps;
-  /** Gate C1: the camera look (the adapter takes and sends the frame). */ look?: (what: string) => Promise<{ ok: boolean; output: string; outcome: string }> }): Promise<RealtimeToolRun> {
+  /** Gate C1: the camera look (the adapter takes and sends the frame). */ look?: (what: string) => Promise<{ ok: boolean; output: string; outcome: string }>;
+  /** s4 (B4): the web errand's runner (tests pass a stand-in). */ webErrand?: (req: { goal: string; url?: string }, ctx: { signal?: AbortSignal; sessionId?: string }) => Promise<WebErrandRun> }): Promise<RealtimeToolRun> {
   const name = String(call.name ?? '').slice(0, 64), started = Date.now();
   const record = (ok: boolean, outcome: string, route: Partial<TaiTurnRoute> = {}) => ({ ...route, realtimeTools: [{ name, ok, outcome: outcome.slice(0, 60), ms: Date.now() - started }] } as Partial<TaiTurnRoute>);
   if ((REALTIME_TOOLS_LATER as readonly string[]).includes(name)) return { ok: false, output: LATER_LINE, outcome: 'not-offered-yet', route: record(false, 'not-offered-yet') };
@@ -96,6 +106,11 @@ export async function runRealtimeTool(call: { id: string; name: string; args: un
   if (name === LOOK_CAMERA_TOOL_NAME) {
     const r = o.look ? await o.look(String(args.what ?? '').slice(0, 200)) : { ok: false, output: 'LocAI could not take a photo here.', outcome: 'no-camera' };
     return { ...r, route: record(r.ok, r.outcome) };
+  }
+  if (name === WEB_ERRAND_TOOL_NAME) {
+    const r = await (o.webErrand ?? runWebErrand)({ goal: String(args.goal ?? o.text ?? '').slice(0, 300), ...(typeof args.url === 'string' && args.url ? { url: args.url.slice(0, 2000) } : {}) }, { ...(o.signal ? { signal: o.signal } : {}), ...(o.sessionId ? { sessionId: o.sessionId } : {}) });
+    const outcome = r.state === 'paused' ? `paused-${r.pause?.state ?? 'stop'}` : r.state;
+    return { ok: r.ok, output: `${r.said} Say this to him in your own words.`, outcome, route: { ...record(r.ok, outcome), webErrand: { state: r.state, steps: r.steps, ...(r.pause ? { stoppedAt: r.pause.state } : {}), ...(r.provider ? { provider: r.provider, model: r.model } : {}) } } as Partial<TaiTurnRoute> };
   }
   let route: Partial<TaiTurnRoute> = {}, heard = '';
   const context: TaiResponderContext = { turnIndex: 0, ...(o.sessionId ? { sessionId: o.sessionId } : {}), ...(o.turnId ? { currentTurnId: o.turnId } : {}), ...(o.signal ? { signal: o.signal } : {}), history: [],

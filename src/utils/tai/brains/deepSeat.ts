@@ -55,10 +55,14 @@ import { loadCloudPrefs, saveCloudPrefs } from '../cloudPrefs';
 import { invalidatePccAccount, setMeanwhileWords } from './pccAccount';
 import { loadDeepFallback, offerDeepChoice, type DeepFallback } from './deepChoice';
 import { deepToolsOn, setDeepSettingReader, toolWordingNow, type DeepSeatBrain } from '../router/intents';
-import { TURN_TOOLS, TURN_TOOLS_RULE, CALCULATE_TOOL, errandAnswerTool, wordedTools, toolRuleFor } from '../turn/tools';
+import { TURN_TOOLS, TURN_TOOLS_RULE, CALCULATE_TOOL, START_ERRAND_WEB, errandAnswerTool, wordedTools, toolRuleFor } from '../turn/tools';
+import { browserUseAllowed } from '../browser/browserUsePrefs';   // v6.8.8.10 s4 (B4)
 /** The five, calculate (v6.8.8.8 s1 D3: offered to every deep brain), and the errand's answer while one waits (F4); host.ts
  *  gives the whole list. */
-const defaultTools = (c?: TaiResponderContext): TurnToolList => { const ea = errandAnswerTool(c?.errandQuestion); return [...TURN_TOOLS, CALCULATE_TOOL, ...(ea ? [ea] : [])]; };
+const defaultTools = (c?: TaiResponderContext, brain?: DeepSeatBrain): TurnToolList => { const ea = errandAnswerTool(c?.errandQuestion);
+  // s4 (B4): the paid brain, with his Browser computer use switch on, is offered start_errand for a task on a site as well
+  const web = brain === 'paid' && browserUseAllowed();
+  return [...(web ? TURN_TOOLS.map(t => t.function.name === 'start_errand' ? START_ERRAND_WEB as typeof t : t) : TURN_TOOLS), CALCULATE_TOOL, ...(ea ? [ea] : [])]; };
 type TurnToolList = ReadonlyArray<typeof TURN_TOOLS[number]>;
 import { runDeepTool, firstKnownCall, NO_WORDS_LINE, type DeepToolCall, type DeepToolDeps } from '../turn/deepTools';
 import { startedOnTurn } from '../capabilities/actionTruth';   // v6.8.8.9 s8 (0.1)

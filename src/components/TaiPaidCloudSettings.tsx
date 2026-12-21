@@ -9,6 +9,7 @@ import { Segmented, Toggle } from './ui';
 import { paidModels, paidModelOf, paidChoice, paidDraft, draftFor, setPaidChoice, spokenLevel, subscribePaidChoice, paidChoiceRevision, paidToolOffers, providerName, type PaidChoice, type PaidProvider } from '../utils/tai/brains/paidChoice';
 import { paidReadiness, paidSpend, paidSpendWords, subscribePaidSpend, paidSpendRevision, loadGeminiKeyTier, saveGeminiKeyTier } from '../utils/tai/brains/paidBrain';
 import { requestPaidSightCard } from './TaiPaidSight';
+import { browserUseChosen, subscribeBrowserUse, browserUseRevision } from '../utils/tai/browser/browserUsePrefs';   // v6.8.8.10 s4 (B1)
 
 /** Output steps a card offers, bounded by the record's own cap. Pure. */
 export const outputSteps = (cap: number): number[] => [1024, 2048, 4096, 8192, 16384].filter(n => n <= cap);
@@ -19,6 +20,7 @@ export const pillName = (label: string) => label.replace(/^(Gemini 4|Claude) /, 
 export function TaiPaidCloudSettings() {
   useSyncExternalStore(subscribePaidChoice, paidChoiceRevision);
   useSyncExternalStore(subscribePaidSpend, paidSpendRevision);
+  useSyncExternalStore(subscribeBrowserUse, browserUseRevision);
   const models = paidModels(), current: PaidChoice = paidChoice() ?? paidDraft();
   const [error, setError] = useState('');
   const m = paidModelOf(current.model) ?? models[0]!, provider: PaidProvider = m.provider;
@@ -62,6 +64,8 @@ export function TaiPaidCloudSettings() {
     <p className="tai-fine taui-control-note" role="status" data-tai-paid-key={ready.ready ? 'ready' : ready.why}>{keyLine} <button type="button" className="locai-pill" onClick={() => requestPaidSightCard()}>What it may see</button></p>
     <p className="tai-fine taui-control-note" role="status" data-tai-paid-spend>Spent: {paidSpendWords(paidSpend())}. For this run of LocAI only: after a restart the card you had before is selected.</p>
     {error && <p className="tn-error" role="alert">{error}</p>}
+    {/* v6.8.8.10 s4 (B1): computer use inside LocAI Browser, his standing switch under Controls (off by default) */}
+    <p className="tai-fine" data-tai-paid-browser-use={browserUseChosen() ? 'on' : 'off'}>Browser computer use: {browserUseChosen() ? 'on. She can work a task on a site in LocAI Browser; every sign-in, payment and final button stops for you.' : 'off. Turn on Browser computer use (Paid brain) under Abilities › Controls › Spending money to let her work a task on a site in LocAI Browser.'}</p>
   </section>;
 }
 

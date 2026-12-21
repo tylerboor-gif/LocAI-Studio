@@ -20,7 +20,7 @@ import { classifyStep, takesPayment, isExcludedField, type ObservedControl } fro
 export const MAX_COMPUTER_USE_STEPS = 12;
 /** LocAI Browser's window (BrowserModule.swift: 1180 × 820); its live snapshot is 640 wide (BROWSER_LIVE_WIDTH). */
 export const BROWSER_VIEWPORT = Object.freeze({ width: 1180, height: 820 });
-/** How many screenshots a run keeps in what the model is sent (older ones become a line saying so). */
+/** How many screenshots a run sends the model as pictures (past that, a line asking it to read the page). */
 export const KEEP_SCREENSHOTS = 2;
 
 export interface ObservedElement extends ObservedControl { ref: string; role: string; name: string; context?: string; bounds?: { x: number; y: number; w: number; h: number }; inViewport?: boolean; value?: string; placeholder?: string; options?: string[] }
@@ -111,10 +111,6 @@ export function stepWall(e: ObservedElement, kind: 'press' | 'type' | 'select', 
   if (takesPayment(e)) return { state: 'payment', control: clip(e.name, 80) || null, url, rules: d.rules };
   if (d.rules.some(r => /name-word:(sign in|log in|sign-in|log-in|signin|login)/.test(r)) || e.form?.sensitive) return { state: 'sign-in', control: clip(e.name, 80) || null, url, rules: d.rules };
   return { state: 'commit', control: clip(e.name, 80) || null, url, rules: d.rules };
-}
-/** A run's screenshots, oldest first; returns which to keep in what the model is sent (the newest KEEP_SCREENSHOTS). Pure. */
-export function keptScreenshots<T>(shots: readonly T[], keep = KEEP_SCREENSHOTS): { kept: T[]; dropped: number } {
-  return { kept: shots.slice(Math.max(0, shots.length - keep)), dropped: Math.max(0, shots.length - keep) };
 }
 
 /** The executor for one run. `startUrl` is opened first (https only). */

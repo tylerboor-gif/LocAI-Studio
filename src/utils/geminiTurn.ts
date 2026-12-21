@@ -72,6 +72,8 @@ export interface GeminiTurnOptions {
   fileSearchStore?: string;
   functionDeclarations?: Array<{ name: string; description: string; parameters: unknown }>;
   onFunctionCall?: (name: string, args: Record<string, unknown>) => Promise<string>;
+  /** v6.8.8.10 s4 (B3): Computer Use answered by TIA's LocAI Browser driver (geminiInteractionsEngine.ts onComputerUse). */
+  onComputerUse?: (action: string, args: Record<string, unknown>) => Promise<{ text: string; url?: string; image?: { mimeType: string; data: string } }>;
   maxToolRounds?: number;
   /** Ask for incremental text. Honoured only on the Interactions lane; the compat lane settles once. */
   stream?: boolean;
@@ -285,6 +287,7 @@ export async function geminiTurn(o: GeminiTurnOptions): Promise<GeminiTurnResult
     },
     responseFormat: o.responseMimeType ? { mimeType: o.responseMimeType, schema: o.responseJsonSchema } : undefined,
     onFunctionCall: o.onFunctionCall ? (name, args) => o.onFunctionCall!(name, args) : undefined,
+    ...(o.onComputerUse ? { onComputerUse: o.onComputerUse } : {}),
     maxToolRounds: o.maxToolRounds, stream: streaming, onChunk: streaming ? o.onChunk : undefined, onActivity: o.onActivity,
     // The substitution is stated IN the reply, exactly as the legacy lane always did — before any text streams.
     onServedBy: (served, requested) => { prefix = `_[${requested} was overloaded — answered by ${served}]_\n\n`; if (streaming) o.onChunk?.(prefix); },
