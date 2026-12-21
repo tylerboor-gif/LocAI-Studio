@@ -14,7 +14,7 @@ Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift chang
 | Gate B (Browser computer use switch; the LocAI Browser driver; Claude's browser toolset and Gemini's computer use; web_errand) | `94ea3807` code (skip marker); tests in the CI push |
 | Gate C1 (a Qwen or Gemma check-up scores only that brain) | in the CI push |
 | Gate C2, C3 | not started: Continue here in GATE_S4 |
-| The session's one CI push | named in RESUME |
+| The session's one CI push | run 50724532559 on `c8594752` (pushed; verdict not yet read) |
 
 Not done and not claimed: owner-Mac acceptance; anything spoken; every provider's acceptance of the new request shapes (no network call was made); Gate C2 and C3; the merge (Ty merges).
 

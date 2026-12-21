@@ -16,7 +16,7 @@ Tell the session "done", with anything that did not work.
 
 ## Status and links
 
-- Branch `claude/great-pascal-xgebkz`, continued from session 3's tip `12a8c55e`. Not released; no pull request. The session's one CI run is on the push that carries this page; its verdict is read from GitHub Actions.
+- Branch `claude/great-pascal-xgebkz`, continued from session 3's tip `12a8c55e`. Not released; no pull request. The session's one CI run: 50724532559 (sandbox CI) on `c8594752`, running when this was written; its verdict is read from GitHub Actions.
 - Not built: Gate C2 and C3 (the check-up's tool cases and the replay notes); "Continue here" in [GATE_S4](docs/build-contract/v6.8.8.10/GATE_S4.md). The Quick check-up step waits for them.
 - Plan [PLAN](docs/build-contract/v6.8.8.10/PLAN.md); kickoff [SESSION_4](docs/build-contract/v6.8.8.10/SESSION_4.md); report [GATE_S4](docs/build-contract/v6.8.8.10/GATE_S4.md); earlier [GATE_S3](docs/build-contract/v6.8.8.10/GATE_S3.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
 - Questions for Ty: in GATE_S4 (screenshots kept, a final action's card, mh5).
