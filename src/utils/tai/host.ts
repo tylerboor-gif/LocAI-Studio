@@ -73,11 +73,10 @@ import { createGeminiLiveAdapter, type GeminiLiveResumption } from './geminiLive
 import { readGeminiLiveProfiles, geminiLiveCredential } from './geminiLiveProfiles';
 import { geminiLiveBrokerStatus, mintGeminiLiveToken } from './geminiLiveBroker';
 import { modelConfigValues, configReceipt, geminiActivityDetection, geminiLiveSessionOf, type TaiConfigValues } from './modelConfig';
-import { realtimeVoicesBlockedReason, liveCameraAllowed } from './realtimePrefs';   // v6.8.8.10 s3 (A3, C1)
+import { realtimeVoicesBlockedReason, realtimeLookAllowed } from './realtimePrefs';   // v6.8.8.10 s3 (A3, C1), s4 (0.5)
 import { cloudPictureOf, type CloudPicture } from './senses/cloudPicture';   // v6.8.8.10 s3 (C1)
 import { directLook } from './senses/lookDirect';
 import { previewSha256, finishLook, discardCapture } from './senses/look';
-import { capabilitySwitchOn } from './shortcutPrefs';
 import { realtimeToolList, realtimeSourcesNow, runRealtimeTool } from './brains/realtimeTools';   // v6.8.8.10 s3 (Gate B)
 import { currentCapabilitySnapshot } from './capabilities/dispatch';
 import { withDeskFirst } from './senses/deskFirst';
@@ -135,18 +134,19 @@ export function deepFirstReadyOf(i: { blocked: boolean; paidChosen: boolean; pai
   return !!r && !r.limited && !i.account?.down;
 }
 
-/** v6.8.8.10 s3 (Gate C1): one camera snapshot for Gemini Live 1's look_camera: only with his "Camera snapshots in Gemini
- *  Live" switch and her camera ability on; taken through the direct look (its per-use grant, LocAI Senses' single-use capture,
+/** v6.8.8.10 s3 (Gate C1), s4 (0.5): one camera snapshot for a realtime voice's look_camera: only by the one picture policy
+ *  every cloud brain reads (realtimePrefs.ts realtimeLookAllowed: tools in cloud voice sessions, her camera ability, and What
+ *  they may see › pictures and looks); taken through the direct look (its per-use grant, LocAI Senses' single-use capture,
  *  the warmed second frame of an empty one), and the frame sent is the confirmed one (its hash is the slot's). The look's
  *  receipt keeps counts and the hash; the bytes are never kept. */
 async function liveCameraLook(o: { what: string; signal: AbortSignal; sessionId?: string }): Promise<{ ok: true; picture: CloudPicture; discard: () => Promise<unknown> } | { ok: false; said: string; code: string }> {
-  if (!liveCameraAllowed() || !capabilitySwitchOn('sense.look')) return { ok: false, said: 'Camera snapshots in Gemini Live are off (Abilities › Controls), so LocAI took no photo. Say so.', code: 'off' };
+  if (!realtimeLookAllowed()) return { ok: false, said: 'Pictures and looks are off for cloud brains (Abilities › Controls › What they may see), so LocAI took no photo. Say so.', code: 'off' };
   const r = await directLook({ source: 'camera', question: o.what || null, origin: 'active-speech', heard: o.what || 'look', signal: o.signal, ...(o.sessionId ? { sessionId: o.sessionId } : {}), brain: 'cloud' });
   if (r.kind === 'reply') return { ok: false, said: `LocAI did not take a photo: ${r.text}`, code: 'not-taken' };
   const c = r.look.capture, receipt = { source: 'camera' as const, consent: 'camera-look' as const, origin: 'active-speech' as const, bytes: c.bytes, width: c.width, height: c.height, sha256: c.sha256, discarded: true };
   try {
     const picture = await cloudPictureOf(c, previewSha256);
-    finishLook('answered', { ...receipt, outcome: 'answered' }, 'Sent to Gemini Live 1 as one frame; not kept.', { operationId: r.look.operationId });
+    finishLook('answered', { ...receipt, outcome: 'answered' }, 'Sent to the cloud voice as one frame with its tool result; not kept.', { operationId: r.look.operationId });
     return { ok: true, picture, discard: () => discardCapture(picture.imageRef) };
   } catch (e) {
     void discardCapture(c.imageRef).catch(() => undefined);
@@ -174,7 +174,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     const live=geminiLiveSessionOf(vad);   // v6.8.8.10 s3 (A3): the model and Live 1's thinking level, fixed at Start
     return createGeminiLiveAdapter({profile,hasCredential:()=>!!credential&&geminiLiveCredential(profile.id)===credential,activity,config:configReceipt(section,vad),model:live.model,thinkingLevel:live.thinkingLevel,
       // v6.8.8.10 s3 (Gate B2): her tools as his switches allow (none while off), run through LocAI (brains/realtimeTools.ts)
-      toolList:()=>realtimeToolList(realtimeSourcesNow('gemini')),runTool:(call,o)=>runRealtimeTool(call,o) as never,
+      toolList:()=>realtimeToolList(realtimeSourcesNow({vision:true}))   /* s4 (0.5): the adapter offers tools only on a model that takes them (Live 1), and it takes pictures */,runTool:(call,o)=>runRealtimeTool(call,o) as never,
       // v6.8.8.10 s3 (Gate C1): "What am I holding?": one look as every look is taken, for a cloud receiver (senses/cloudPicture.ts)
       look:o=>liveCameraLook(o),
       readiness:()=>geminiLiveBrokerStatus(!!credential),mint:(ctx,handle,tools)=>{if(!credential||geminiLiveCredential(profile.id)!==credential)throw new Error('Selected Live credential changed; reselect and review consent.');return mintGeminiLiveToken(profile,credential,ctx,handle,undefined,activity,{model:live.model,thinkingLevel:live.thinkingLevel,...(tools?.length?{tools}:{})});},
@@ -287,7 +287,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
       socket: (url, protocols) => new WebSocket(url, protocols) as unknown as import('./xaiRealtimeAdapter').MinimalSocket,
       audio: createBrowserAudio(),
       // v6.8.8.10 s3 (Gate B3): her tools as his switches allow (none while off), run through LocAI (brains/realtimeTools.ts)
-      toolList: () => realtimeToolList(realtimeSourcesNow('xai')), runTool: (call, o) => runRealtimeTool(call, o) as never,
+      toolList: () => realtimeToolList(realtimeSourcesNow({ vision: false })), runTool: (call, o) => runRealtimeTool(call, o) as never,
     }),
   };
   // v6.8.5: the session controller is frozen authority (v6.8.4.2 preserved hashes), so the new on-device modes get

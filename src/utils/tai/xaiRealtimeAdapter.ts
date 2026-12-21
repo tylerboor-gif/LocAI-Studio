@@ -262,6 +262,7 @@ export function createXaiRealtimeAdapter(opts: {
       billing: `${RATE?.usd != null ? `$${RATE.usd.toFixed(2)} per session minute` : 'Rate Unknown'} while connected (silence included) plus any enabled tools — her tools only with Realtime tools on in Controls (LocAI runs them; no xAI server tools). Typed messages sent to Grok may carry a separately billed text-input charge (Unknown here). Your duration cap is enforced by LocAI stopping the session, not by xAI.`,
       privacy: 'Your microphone audio and typed text are sent to xAI while the session is connected. xAI retention follows its own policy. LocAI stores no raw audio.',
       ratePerMinuteUsd: RATE?.usd ?? null, rateSource: RATE ? `${RATE.source}` : null, rateAsOf: RATE?.effectiveDate ?? null,
+      takes: { tools: true, pictures: false },   // s4 (0.2): client functions, no pictures
     },
     get compat() { return compat; },
     get conversationId() { return conversationId; },

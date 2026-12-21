@@ -35,8 +35,8 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
   /** v6.8.8.10 s3 (Gate A3): the session's Live model (GEMINI_LIVE_MODELS; default 3.8 Live) and Live 1's thinking level. */
   model?:string;thinkingLevel?:string;
 }):TaiVoiceAdapter {
-  const now=opts.now??Date.now,p=opts.profile,terms=geminiLiveTerms(p.tier);
-  const model=opts.model??GEMINI_LIVE_MODEL,thinkingLevel=opts.thinkingLevel??'',modelLabel=(GEMINI_LIVE_LABELS as Record<string,string>)[model]??model;
+  const now=opts.now??Date.now,p=opts.profile,model=opts.model??GEMINI_LIVE_MODEL,terms=geminiLiveTerms(p.tier,model);   // s4 (0.3): the chosen model's record and date
+  const thinkingLevel=opts.thinkingLevel??'',modelLabel=(GEMINI_LIVE_LABELS as Record<string,string>)[model]??model;
   // Gate B2: the functions declared this session, calls still running (by Google's call id), what he last said, and the
   // tool records each reply carries (route.realtimeTools accumulates).
   let offered:readonly RealtimeToolDeclaration[]=[],interaction:'IN_PROGRESS'|'IDLE'|null=null,lastUserText='',lastUserTurn:string|null=null;
@@ -49,8 +49,17 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
   const emit:TaiAdapterConnectContext['sink']['emit']=e=>{if(ctx&&!ctx.signal.aborted)ctx.sink.emit(e);};
   const send=(e:unknown)=>{if(ws?.readyState===1&&!closing)ws.send(JSON.stringify(e));};
   const heard=(r:{text:string;receivedMs:number},ms:number)=>r.receivedMs>0?r.text.slice(0,Math.floor(r.text.length*Math.min(1,ms/r.receivedMs))).replace(/\s+\S*$/,''):'';
+  /* v6.8.8.10 s4 (0.3): his spoken turn ends when her answer, a tool call, the provider's turn end or Stop comes, not only on
+     `inputTranscription.finished` (Gemini Live 1 never sends it: every turn of a session ran into one partial, and a tool
+     call was handed no words). One final per turn, as xaiRealtimeAdapter.ts flushUser; nothing is emitted for an empty one. */
+  const flushInput=()=>{
+    if(!inputId||!inputText.trim())return;
+    emit({type:'user.final',at:now(),turnId:inputId,text:inputText,source:'gemini-transcribed'});
+    lastUserText=inputText;lastUserTurn=inputId;inputId=null;inputText='';
+  };
   const ensureResponse=()=>{
     if(outputTurn)return outputTurn;
+    flushInput();   // s4 (0.3): a new answer starts, so what he said before it is one finished turn
     // Provider turn completion is not proof that this browser drained its audio queue.
     // A new response supersedes unfinished local playback; never overlap two responses or invent remote truncation.
     if(active&&responses.has(active))clearResponse(active,false);
@@ -78,32 +87,40 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
     const id=String(call.id??'').slice(0,128),name=String(call.name??'').slice(0,64);
     if(!id||pendingTools.has(id))return;
     const ac=new AbortController(),onAbort=()=>ac.abort();c.signal.addEventListener('abort',onAbort,{once:true});pendingTools.set(id,ac);
-    /* C1: look_camera: one frame, sent inline over this socket as realtimeInput.video before the call's result (Google's
-       BidiGenerateContent inline base64; never a File API reference); the launcher's slot is then discarded. The reply keeps
-       counts only (route.liveLook). */
+    /* C1, s4 (0.4): look_camera: one frame, attached to this call's own result as a FunctionResponsePart (inline base64,
+       displayName camera_snapshot, referenced from the response as {$ref}), so the picture and the result arrive as ONE
+       message: Google gives realtimeInput no ordering against toolResponse, and a separate video frame was answered
+       before it landed ("The photo didn't come through"). Never a File API reference, never a second frame; the launcher's
+       slot is discarded once the result is sent (or the call ends without one). The reply keeps counts only (route.liveLook). */
+    let snapshot:{mimeType:string;data:string;bytes:number;discard:()=>Promise<unknown>}|null=null;
     const look=async(what:string)=>{
       if(!opts.look)return{ok:false,output:'LocAI cannot take a photo in this session.',outcome:'no-camera'};
       const r=await opts.look({what,signal:ac.signal,sessionId:c.sessionId});
       if(!r.ok){emit({type:'response.route',at:now(),responseId:rid,route:{liveLook:{ok:false,code:r.code.slice(0,40)}} as never});return{ok:false,output:r.said,outcome:r.code};}
       if(closing||ac.signal.aborted){void r.discard().catch(()=>undefined);return{ok:false,output:'',outcome:'cancelled'};}
-      send({realtimeInput:{video:{mimeType:r.picture.mimeType,data:r.picture.data}}});
-      void r.discard().catch(()=>undefined);
-      emit({type:'response.route',at:now(),responseId:rid,route:{liveLook:{ok:true,bytes:r.picture.bytes}} as never});
-      return{ok:true,output:'LocAI took one photo with his camera and sent it to you just now as video input. Answer from what it shows; say so if it is unclear.',outcome:'sent'};
+      snapshot={mimeType:r.picture.mimeType,data:r.picture.data,bytes:r.picture.bytes,discard:r.discard};
+      return{ok:true,output:'LocAI took one photo with his camera; it is attached to this result as camera_snapshot. Answer from what it shows; say so if it is unclear.',outcome:'sent'};
     };
+    const dropSnapshot=()=>{const s=snapshot;snapshot=null;if(s)void s.discard().catch(()=>undefined);};
     const run=opts.runTool?opts.runTool({id,name,args:call.args},{offered:offered.map(t=>t.name),text:lastUserText,sessionId:c.sessionId,...(lastUserTurn?{turnId:lastUserTurn}:{}),signal:ac.signal,look})
       :Promise.resolve({ok:false,output:'LocAI could not run that here.',outcome:'no-runner',route:{realtimeTools:[{name,ok:false,outcome:'no-runner',ms:0}]}});
     void run.catch(()=>({ok:false,output:'LocAI could not run that just now.',outcome:'error',route:{realtimeTools:[{name,ok:false,outcome:'error',ms:0}]}})).then(r=>{
       c.signal.removeEventListener('abort',onAbort);
-      if(closing||ac.signal.aborted||pendingTools.get(id)!==ac)return;
+      if(closing||ac.signal.aborted||pendingTools.get(id)!==ac){dropSnapshot();return;}
       pendingTools.delete(id);
-      send({toolResponse:{functionResponses:[{id,name,response:{output:r.output}}]}});
+      const pic=r.ok?snapshot:null;
+      send({toolResponse:{functionResponses:[pic
+        ?{id,name,response:{output:r.output,image:{$ref:'camera_snapshot'}},parts:[{inlineData:{mimeType:pic.mimeType,data:pic.data,displayName:'camera_snapshot'}}]}
+        :{id,name,response:{output:r.output}}]}});
+      if(pic)emit({type:'response.route',at:now(),responseId:rid,route:{liveLook:{ok:true,bytes:pic.bytes}} as never});
+      dropSnapshot();
       const list=[...(toolRecords.get(rid)??[]),...(((r.route as {realtimeTools?:Array<Record<string,unknown>>}).realtimeTools)??[]).map(x=>({...x,...(interaction==='IDLE'?{afterIdle:true}:{})}))].slice(-12);toolRecords.set(rid,list);   // afterIdle: her interaction had ended; Google speaks the result as a new utterance
       emit({type:'response.route',at:now(),responseId:rid,route:{...r.route,realtimeTools:list,} as never});
     });
   }
   function stop(reason:string):Promise<void>{
     if(stopTask)return stopTask;
+    flushInput();   // s4 (0.3): what he said before Stop is kept as his turn
     closing=true;capture=false;cancelSetup?.();cancelSetup=null;for(const a of pendingTools.values())a.abort();pendingTools.clear();
     stopTask=(async()=>{
     if(lifetime)clearTimeout(lifetime);lifetime=null;
@@ -120,7 +137,8 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
     disclosure:{egress:'google-live',costClass:p.tier==='free'?'conditional-free':'paid',provider:'gemini',profileId:p.id,profileRevision:p.revision,tier:p.tier,billingModality:'tokens',tokenRatesLabel:geminiLiveRatesLabel(p.tier,model),
       billing:p.tier==='free'?'Eligible Free model input/output is $0. LocAI can\'t verify this project\'s billing tier (unverified), so usage is recorded as Unknown, never as a free invoice.': 'Paid token session, billed at the published rates below. The session total is unbounded until Google reports usage, so Hard Stop cannot admit it.',
       privacy:`Audio and conversation go to Google. ${terms.privacy} Profile: ${p.label}. Billing tier is owner-declared, not independently verified.`,
-      ratePerMinuteUsd:null,rateSource:terms.source,rateAsOf:terms.asOf},
+      ratePerMinuteUsd:null,rateSource:terms.source,rateAsOf:terms.asOf,
+      takes:{tools:(GEMINI_LIVE_TOOL_MODELS as readonly string[]).includes(model),pictures:(GEMINI_LIVE_TOOL_MODELS as readonly string[]).includes(model)}},   // s4 (0.2): Live 1 takes both; 3.8 Live neither
     async availability(){if(!opts.hasCredential())return{available:false,state:'credential-missing',reason:'Configure this exact profile in Gemini Accounts; no default/fallback key.'};return opts.readiness();},
     resumptionAvailable(voiceId=null){const r=opts.getResumption?.();return compatibleGeminiResumption(r,p,now(),voiceId,model)?{expiresAt:r.at+2*3600000}:null;},
     async voices(){return GEMINI_LIVE_VOICES.map(v=>({...v}));}, // Official prebuilt roster; no live/provider request.
@@ -171,6 +189,7 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
               emit({type:'session.recovery',at:now(),canResume:valid,reason:valid?'Provider supplied a resumable state. A new connection requires fresh explicit approval; no automatic reconnect.':'Provider state is not resumable.'});}
             if(message.goAway){emit({type:'session.recovery',at:now(),canResume:!!opts.getResumption?.(),reason:'Google GoAway received; connection stopped. Resume only with deliberate approval and a compatible handle.'});fail('Google requested connection renewal (GoAway); stopped without reconnect.');return;}
             if(message.toolCall){if(!offered.length){fail('Google requested a tool despite tools being disabled. Nothing executed.');return;}
+              flushInput();   // s4 (0.3): his words before the call are the turn it answers (runTool's text)
               const calls=Array.isArray(message.toolCall.functionCalls)?message.toolCall.functionCalls:[];
               if(!calls.length||calls.length>4)throw new Error('Google Live tool call out of bounds');
               const rid=outputTurn??active??ensureResponse();
@@ -187,7 +206,7 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
               if(content.interimInputTranscription?.text){inputId??=`google-user-${++seq}`;emit({type:'user.partial',at:now(),turnId:inputId,text:String(content.interimInputTranscription.text),source:'gemini-transcribed',cumulative:true});}
               if(content.inputTranscription){inputId??=`google-user-${++seq}`;const t=content.inputTranscription;if(typeof t.text==='string')inputText+=t.text;
                 if(inputText.length>16000)throw new Error('Google input transcript exceeded bound');
-                if(t.finished===true){emit({type:'user.final',at:now(),turnId:inputId,text:inputText,source:'gemini-transcribed'});lastUserText=inputText;lastUserTurn=inputId;inputId=null;inputText='';}
+                if(t.finished===true)flushInput();
                 else if(inputText)emit({type:'user.partial',at:now(),turnId:inputId,text:inputText,source:'gemini-transcribed',cumulative:true});
               }
               if(content.outputTranscription?.text){const id=ensureResponse(),r=responses.get(id)!;if(!r.cancelled){r.text+=String(content.outputTranscription.text);if(r.text.length>16000)throw new Error('Google output transcript exceeded bound');emit({type:'response.generated',at:now(),responseId:id,text:r.text,cumulative:true});}}
@@ -198,6 +217,7 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
                 else if(part.functionCall||part.executableCode)throw new Error('Unrequested Live tool/code output; no execution');
               }
               if(content.interrupted){const id=outputTurn??active;if(id){emit({type:'interruption.detected',at:now(),cause:'user-speech'});clearResponse(id,true);}outputTurn=null;emit({type:'user.speech-started',at:now()});}
+              if(content.turnComplete)flushInput();   // s4 (0.3)
               if((content.generationComplete||content.turnComplete)&&outputTurn){const id=outputTurn,r=responses.get(id)!;
                 if(!r.generatedDone&&!r.cancelled){r.generatedDone=true;emit({type:'response.completed',at:now(),responseId:id,audible:r.receivedMs>0});if(r.receivedMs>0)opts.audio.markComplete(id);}
                 if(content.turnComplete)outputTurn=null;

@@ -627,7 +627,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
          is the slot's), and the launcher's slot is discarded, so no copy is kept. */
       if (pcc && look && pictureFor !== 'pcc' && pictureFor !== 'cloud') return answerPictureOnDevice(look, said, context, signal);
       if (paid && look && pictureFor === 'cloud') context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'paid', deepWhy: 'image', pictureBy: 'paid' } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
-      if (pcc && look) context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'pcc', deepWhy: 'image', pictureBy: 'pcc' });
+      else if (pcc && look) context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'pcc', deepWhy: 'image', pictureBy: 'pcc' });
       if (!identity && !dry) throw new Error("Apple's private cloud has not passed readiness (fm serve).");
       // v6.8.7.4 D2: the same pure function renders and trims earlier turns for this request and for the idle-time prime.
       // v6.8.8.7 s2 (Gate T2): the private cloud (never Cloud Pro, never a look) may be given the deep brain's tools this turn.

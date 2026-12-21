@@ -47,6 +47,10 @@ export interface TaiAdapterDisclosure {
   ratePerMinuteUsd: number | null;
   rateSource: string | null;
   rateAsOf: string | null;
+  /** v6.8.8.10 s4 (0.2): what this session's model takes, as facts of the adapter (never a switch): her tools (a realtime
+   *  voice offered client functions) and pictures. Absent: neither. The side rail says "tools on (N)" from these and his
+   *  switches, so it never says "tools off" while tools are offered. */
+  takes?: { tools: boolean; pictures: boolean };
 }
 
 /** v6.8.6.1 Gate F: `engine` says which engine speaks it (Apple, or a local Qwen3-TTS voice); absent = Apple/provider. */

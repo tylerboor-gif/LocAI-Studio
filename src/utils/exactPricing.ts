@@ -28,15 +28,18 @@ import { generativeContractFor } from '../data/generativeModelContracts';
 import { exactPriceRecord, exactPriceRecords, pricingAlias, providerApiPrice } from './pricingRegistry';
 import { bindGeminiProfilePricing } from '../data/geminiProfiles';
 import {
-  GEMINI_LIVE_PRICING, GEMINI_TEXT_PRICING, GEMINI_IMAGE_PRICING, VEO_31_PRICING, VEO_MODEL_TIER, type GeminiTextRates, type GeminiTextPricing, GEMINI_OMNI_PRICING } from '../data/geminiPricing';
+  GEMINI_LIVE_PRICING, GEMINI_LIVE_1_PRICING, GEMINI_TEXT_PRICING, GEMINI_IMAGE_PRICING, VEO_31_PRICING, VEO_MODEL_TIER, type GeminiTextRates, type GeminiTextPricing, GEMINI_OMNI_PRICING } from '../data/geminiPricing';
 
 /** Published Live disclosure metadata resolves here; consumers never import the provider table.
  * Monetary rates continue through the canonical registry, with no new billing authority. */
-export function geminiLiveTerms(tier: 'free' | 'paid') {
+/** v6.8.8.10 s4 (0.3): `model` picks that Live model's own record (its source and the date its rates were verified), so a
+ *  Gemini Live 1 session's consent and receipt carry 2026-12-16, not 3.8 Live's 2026-10-14. No model: 3.8 Live, as before. */
+export function geminiLiveTerms(tier: 'free' | 'paid', model?: string) {
+  const r = model === GEMINI_LIVE_1_PRICING.model ? GEMINI_LIVE_1_PRICING : GEMINI_LIVE_PRICING;
   return {
-    privacy: tier === 'free' ? GEMINI_LIVE_PRICING.freePrivacy : GEMINI_LIVE_PRICING.paidPrivacy,
-    source: GEMINI_LIVE_PRICING.source,
-    asOf: GEMINI_LIVE_PRICING.asOf,
+    privacy: tier === 'free' ? r.freePrivacy : r.paidPrivacy,
+    source: r.source,
+    asOf: r.asOf,
   } as const;
 }
 

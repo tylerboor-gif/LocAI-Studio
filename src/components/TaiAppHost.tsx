@@ -600,7 +600,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       resumeExpiresAt: a?.resumptionAvailable?.(voiceIds[mode] ?? null)?.expiresAt,
       costClass: d?.costClass, tokenRatesLabel: d?.tokenRatesLabel, profileId: d?.profileId, profileRevision: d?.profileRevision, tier: d?.tier,
       egress: d?.egress ?? 'none', billing: d?.billing ?? 'Nothing is sent anywhere.', privacy: d?.privacy ?? 'Typed text stays in this session.',
-      ratePerMinuteUsd: d?.ratePerMinuteUsd ?? null, rateSource: d?.rateSource ?? null, rateAsOf: d?.rateAsOf ?? null,
+      ratePerMinuteUsd: d?.ratePerMinuteUsd ?? null, rateSource: d?.rateSource ?? null, rateAsOf: d?.rateAsOf ?? null, ...(d?.takes ? { takes: d.takes } : {}),
       bargeIn: a?.capabilities.bargeIn ?? 'stop-control-only',
       configId: startConfigId(mode, modelConfigValues()),
     };

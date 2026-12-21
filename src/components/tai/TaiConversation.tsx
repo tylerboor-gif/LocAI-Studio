@@ -40,6 +40,8 @@ export interface TaiTransportOption {
   bargeIn: 'natural' | 'keyword' | 'stop-control-only';
   /** v6.8.5.2 — identity of the model-card settings this option would start with; an approval is bound to it. */
   configId?: string;
+  /** v6.8.8.10 s4 (0.2): what the session's model takes (voiceAdapter.ts TaiAdapterDisclosure.takes). */
+  takes?: { tools: boolean; pictures: boolean };
 }
 /** v6.8.5.2 (#69) — one curated model card, as plain data from the host. A card may own several session modes
  *  (Qwen: Apple voice or text only); the hybrid is a route, and Free/Paid are separate credential profiles. */
@@ -265,7 +267,10 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   useSyncExternalStore(subscribeCloudPrefs, cloudPrefsRevision, cloudPrefsRevision);
   const standingWhy = (google || transport?.egress === 'xai-realtime') ? realtimeVoicesBlockedReason() : null;
   const approved = !standingWhy && !!transport && transport.available === true && (!googlePaid || budgetOk);
-  const googleConsent = (): TaiPaidConsentInput | null => (!google || !transport ? null : { capMs: capMin * 60_000, tools: realtimeConsentTools({ camera: true }) /* s3 (Gate B): her tools as his switches allow; the adapter offers them only on Live 1 */, profileId: transport.profileId, profileRevision: transport.profileRevision, voiceId: p.voiceIds[picked] ?? null, tier: transport.tier as 'free' | 'paid', audioEgressConsent: true, acknowledgedPrivacy: transport.privacy, pricingAsOf: transport.rateAsOf ?? undefined, resume: resume && compatibleResume,
+  /* v6.8.8.10 s4 (0.2): the tools this session would be offered, from what its model takes and his switches now (none on a
+     model that takes no tools, whatever the switches), so the profile line says "tools on (N)" only when it is true. */
+  const sessionTools = transport?.takes?.tools ? realtimeConsentTools({ vision: transport.takes.pictures }) : [];
+  const googleConsent = (): TaiPaidConsentInput | null => (!google || !transport ? null : { capMs: capMin * 60_000, tools: sessionTools /* s3 (Gate B), s4 (0.5): her tools as his switches allow, only on a model that takes them */, profileId: transport.profileId, profileRevision: transport.profileRevision, voiceId: p.voiceIds[picked] ?? null, tier: transport.tier as 'free' | 'paid', audioEgressConsent: true, acknowledgedPrivacy: transport.privacy, pricingAsOf: transport.rateAsOf ?? undefined, resume: resume && compatibleResume,
     ...(googlePaid ? { allowUnknownExposure: true, budgetUsd, budgetMode: 'advisory' as const } : {}) });
   /* Without host card data (a host that predates v6.8.5.2), each model transport is its own plain card. */
   const cards: TaiModelCardView[] = p.cards ?? p.transports.filter(t => !['text', 'fixture', 'apple-local'].includes(t.mode)).map(t => ({
@@ -289,7 +294,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const startBlocker = !transport ? '' : transport.readiness === 'checking' ? 'Checking readiness…' : transport.available !== true ? (transport.reason ?? 'Unavailable') : googlePaid && !budgetOk ? 'Enter a positive alert target for the Paid session; it is not a billing ceiling.' : (paid || google) && !approved ? (standingWhy ?? '') : p.busy ? 'Working…' : '';
   const start = () => {
     if (!transport || !canStart) return;
-    p.onStart(picked, google ? googleConsent()! : paid ? { acknowledgedRatePerMinuteUsd: transport.ratePerMinuteUsd!, capMs, tools: realtimeConsentTools({ camera: false }) } : undefined);
+    p.onStart(picked, google ? googleConsent()! : paid ? { acknowledgedRatePerMinuteUsd: transport.ratePerMinuteUsd!, capMs, tools: sessionTools } : undefined);
   };
   /* v6.8.5.3 Gate E reissue (C) — Start lives in the Universal Composer's primary slot (a microphone). This publishes the
      facts and THIS start/stop; the composer only invokes them. The rail keeps its Start only while no composer is mounted. */
@@ -433,7 +438,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
                 ? <>Start connects one Paid session · {p.voiceIds[picked]||'provider default'} voice · {capMin} min{resume&&compatibleResume?' · resume':''}. Billing is <strong>Unknown until Google reports usage</strong>; metered on the top bar against your {fmtUsd(budgetUsd)} alert target, <strong>not a ceiling</strong>.</>
                 : <>Start connects one Free session · {p.voiceIds[picked]||'provider default'} voice · {capMin} min{resume&&compatibleResume?' · resume':''}. Audio goes to Google under the Free terms above.</>)
               : googlePaid && !budgetOk ? 'Enter a positive alert target; it is not a billing ceiling.' : standingWhy ?? 'Unavailable.'}</p>
-            <p className="tai-fine taui-profile-id">{transport.profileId} · rev {transport.profileRevision} · tools off · no automatic reconnect or {googlePaid ? 'fallback' : 'Paid fallback'}</p>
+            <p className="tai-fine taui-profile-id" data-tai-session-tools={sessionTools.length}>{transport.profileId} · rev {transport.profileRevision} · {sessionTools.length ? `tools on (${sessionTools.length})` : 'tools off'} · no automatic reconnect or {googlePaid ? 'fallback' : 'Paid fallback'}</p>
             {googlePaid && <p className="tai-fine taui-rate-source">Pricing source · {transport.rateAsOf}: {transport.rateSource} Google's Tier 1 rolling limit is not your session ceiling.</p>}
           </fieldset>}
           {railStart ? <button type="button" className="btn btn-primary" data-tai-session="start" disabled={!canStart} aria-describedby={startBlocker ? `${consentHelp}-why` : undefined} onClick={start}>

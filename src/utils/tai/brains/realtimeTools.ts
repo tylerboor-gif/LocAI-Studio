@@ -1,9 +1,11 @@
 // ── brains/realtimeTools.ts (v6.8.8.10 session 3, Gate B1; Gate C1's camera look) — her tools for a realtime voice ──
 // [Ty, 12-20: realtime tools, off by default, metered on the chip.] One bridge for Gemini Live 1 and Grok Realtime:
 //  · what is DECLARED: her safe tools (look_up, read_calendar, remember, desktop_context, on_this_mac; look_camera on Live 1),
-//    by the names in scripts/tai-native/realtime-tools.mjs (the wire refuses any other), only while his Realtime tools switch
-//    is on (realtimePrefs.ts; Zero-egress off), and each private source only as the paid brain may see it (paidSight.ts:
-//    a realtime voice is a cloud brain: calendar, memory, what he has open and his screen each need their "may see" switch).
+//    by the names in scripts/tai-native/realtime-tools.mjs (the wire refuses any other), only while his Tools in cloud voice
+//    sessions switch is on (realtimePrefs.ts; Zero-egress off), and each private source only as the paid brain may see it
+//    (paidSight.ts: a realtime voice is a cloud brain: calendar, memory, what he has open and his screen each need their
+//    "may see" switch). s4 (0.5): look_camera follows the one picture policy every cloud brain reads (cloudLookAllowed:
+//    her camera ability and pictures and looks), offered to any voice whose model takes pictures; no model is named.
 //    Session 4's web_errand is named and never declared here.
 //  · how a call RUNS: through turn/deepTools.ts runDeepTool, the very path the deep seat's calls take (the dispatcher, its
 //    consents and cards, the never-touch list, the keeper, the Desktop Bridge's counts-only record, Activity), with a relay
@@ -18,17 +20,18 @@ import { TURN_TOOLS, ON_THIS_MAC_TOOL, ON_THIS_MAC_NO_SCREEN, desktopContextTool
 import { runDeepTool, type DeepToolDeps } from '../turn/deepTools';
 import { desktopKindsOn } from '../senses/desktopBridge';
 import { paidMaySee } from './paidSight';
-import { capabilitySwitchOn } from '../shortcutPrefs';
-import { realtimeToolsAllowed, liveCameraAllowed } from '../realtimePrefs';
+import { realtimeToolsAllowed, realtimeLookAllowed } from '../realtimePrefs';
 import { PERSONA_RECORD } from '../personaRecord';
 import { REALTIME_TOOL_NAMES, REALTIME_TOOLS_LATER, realtimeToolsProblem, type RealtimeToolDeclaration } from '../../../../scripts/tai-native/realtime-tools.mjs';
 
 export type { RealtimeToolDeclaration };
 export const LOOK_CAMERA_TOOL_NAME = 'look_camera';
-/** What the declarations are built from (read now by default; tests pass their own). */
-export interface RealtimeToolSources { tools: boolean; camera: boolean; lookOn: boolean; maySee: (source: 'calendar' | 'memory' | 'desktop' | 'desk') => boolean; desktopKinds: readonly string[]; provider: 'gemini' | 'xai' }
-export const realtimeSourcesNow = (provider: 'gemini' | 'xai'): RealtimeToolSources => ({ tools: realtimeToolsAllowed(), camera: liveCameraAllowed(), lookOn: capabilitySwitchOn('sense.look'),
-  maySee: s => paidMaySee(s), desktopKinds: desktopKindsOn(), provider });
+/** What the declarations are built from (read now by default; tests pass their own). `look`: the picture policy for a
+ *  realtime voice now (realtimePrefs.ts realtimeLookAllowed); `vision`: whether this voice's model takes pictures (an
+ *  adapter's fact, never a switch). */
+export interface RealtimeToolSources { tools: boolean; look: boolean; vision: boolean; maySee: (source: 'calendar' | 'memory' | 'desktop' | 'desk') => boolean; desktopKinds: readonly string[] }
+export const realtimeSourcesNow = (o: { vision: boolean }): RealtimeToolSources => ({ tools: realtimeToolsAllowed(), look: realtimeLookAllowed(), vision: o.vision,
+  maySee: s => paidMaySee(s), desktopKinds: desktopKindsOn() });
 
 /** A JSON schema as a realtime provider takes it: type, description, properties, items, required and enum only. Pure. */
 export function realtimeSchema(x: unknown): Record<string, unknown> {
@@ -44,7 +47,7 @@ export function realtimeSchema(x: unknown): Record<string, unknown> {
 }
 const declare = (t: TurnTool): RealtimeToolDeclaration => ({ name: t.function.name, description: t.function.description, parameters: realtimeSchema(t.function.parameters) as RealtimeToolDeclaration['parameters'] });
 const him = PERSONA_RECORD.boss.name;
-/** Gate C1: one camera snapshot, on Gemini Live 1 only (a frame is sent inline over the live socket). */
+/** Gate C1: one camera snapshot, to a voice whose model takes pictures (attached to the call's own result). */
 export const LOOK_CAMERA_DECLARATION: RealtimeToolDeclaration = Object.freeze({ name: LOOK_CAMERA_TOOL_NAME,
   description: `Take one photo with ${him}'s camera when he asks what he is holding or showing you, or asks you to look at something. LocAI takes one frame and sends it to you with the result; answer from it. Never on your own, and never to watch.`,
   parameters: Object.freeze({ type: 'object' as const, properties: Object.freeze({ what: { type: 'string', description: 'What he asked you to look at, in a few words.' } }) }) }) as RealtimeToolDeclaration;
@@ -61,7 +64,7 @@ export function realtimeToolList(src: RealtimeToolSources): RealtimeToolDeclarat
     if (desktop) out.push(declare(desktop));
     out.push(declare(src.maySee('desk') ? ON_THIS_MAC_TOOL : ON_THIS_MAC_NO_SCREEN));
   }
-  if (src.camera && src.lookOn && src.provider === 'gemini') out.push(LOOK_CAMERA_DECLARATION);
+  if (src.tools && src.look && src.vision) out.push(LOOK_CAMERA_DECLARATION);
   const problem = realtimeToolsProblem(out);
   if (problem) throw new Error(`Realtime tools: ${problem}`);   // a declaration LocAI built that its own gate refuses is a defect, never sent
   return out;
