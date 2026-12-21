@@ -155,7 +155,7 @@ function fakeChild() {
   Object.assign(c, { stdout: new PassThrough(), stderr: new PassThrough(), pid: 4242, exitCode: null, signalCode: null, signals: [], kill(s) { this.signals.push(s); return true; } });
   return c;
 }
-function rig({ platform = 'darwin', fm = true, port = null, fetchImpl, readQuota = null, helpText = 'Usage: fm serve\n  --port <n>\n  --host <h>\n',
+function rig({ proveOnStart, platform = 'darwin', fm = true, port = null, fetchImpl, readQuota = null, helpText = 'Usage: fm serve\n  --port <n>\n  --host <h>\n',
   checkContext = false, tty = false, env = {}, osascript = null, pidAlive = null } = {}) {
   const spawned = [], timers = [], scripts = [], killed = [], closedFds = [];
   const spawnImpl = (cmd, args, opts) => {
@@ -173,7 +173,7 @@ function rig({ platform = 'darwin', fm = true, port = null, fetchImpl, readQuota
   const osa = async (script) => { scripts.push(script); return osascript ? osascript(script, { dir }) : { code: 1, stdout: '', stderr: 'no Terminal in tests' }; };
   const svc = createPccService({ selfRoot: dir, dir, platform, spawnImpl, fetchImpl: fi, setTimer, clearTimer, exists: () => fm, readQuota,
     envValue: (k) => (k === 'LOCAI_PCC_PORT' && port ? String(port) : env[k] ?? ''),
-    checkContext, openTty: () => { if (!tty) throw Object.assign(new Error('no tty'), { code: 'ENXIO' }); return 77; }, closeFd: (fd) => closedFds.push(fd),
+    checkContext, proveOnStart, openTty: () => { if (!tty) throw Object.assign(new Error('no tty'), { code: 'ENXIO' }); return 77; }, closeFd: (fd) => closedFds.push(fd),
     osascript: osa, osascriptSync: (script) => scripts.push(script), pidAlive: pidAlive ?? (() => false), killPid: (pid, sig) => killed.push([pid, sig]), procName: () => '/usr/bin/fm',
     sleep: () => new Promise(r => setImmediate(r)) });
   const serves = () => spawned.filter(s => !s.args.includes('--help'));
@@ -308,7 +308,7 @@ test('isContextRefusal reads fm\'s 503, not any 503', async () => {
 });
 
 test('tty route: fm serve\'s stdin is the launcher\'s own terminal, output still piped; one tiny pcc call proves it', async () => {
-  const r = rig({ port: PORT, checkContext: true, tty: true, fetchImpl: routeFetch(() => false) });
+  const r = rig({ proveOnStart: true, port: PORT, checkContext: true, tty: true, fetchImpl: routeFetch(() => false) });
   const s = await r.svc.start();
   assert.equal(s.state, 'ready'); assert.equal(s.route, 'tty');
   const [serve] = r.serves();
@@ -336,7 +336,7 @@ test('no controlling terminal: the tty route is skipped (no spawn with ignore st
 test('tty refused with "not available in this context": a minimised "LocAI private cloud" window, its PID used and stopped on quit', async () => {
   const { WINDOW_TITLE } = await import('./locai-pcc-service.mjs');
   let alive = true;
-  const r = rig({ port: PORT, checkContext: true, tty: true, fetchImpl: routeFetch(n => n === 1), pidAlive: (pid) => pid === 5150 && alive,
+  const r = rig({ proveOnStart: true, port: PORT, checkContext: true, tty: true, fetchImpl: routeFetch(n => n === 1), pidAlive: (pid) => pid === 5150 && alive,
     osascript: async (script, { dir }) => { if (/do script/.test(script)) { writeFileSync(join(dir, 'terminal.pid'), '5150\n'); return { code: 0, stdout: '321', stderr: '' }; } return { code: 0, stdout: 'true', stderr: '' }; } });
   const s = await r.svc.start();
   assert.equal(s.state, 'ready'); assert.equal(s.route, 'window');
@@ -353,7 +353,7 @@ test('tty refused with "not available in this context": a minimised "LocAI priva
 
 test('window closed by Ty: the private cloud is off and not reopened until Restart', async () => {
   let alive = true, windowOpen = true;
-  const r = rig({ port: PORT, checkContext: true, tty: false, fetchImpl: routeFetch(() => false), pidAlive: (pid) => pid === 5150 && alive,
+  const r = rig({ proveOnStart: true, port: PORT, checkContext: true, tty: false, fetchImpl: routeFetch(() => false), pidAlive: (pid) => pid === 5150 && alive,
     osascript: async (script, { dir }) => { if (/do script/.test(script)) { writeFileSync(join(dir, 'terminal.pid'), '5150'); return { code: 0, stdout: '321' }; } if (/exists window/.test(script)) return { code: 0, stdout: String(windowOpen) }; return { code: 0, stdout: '' }; } });
   const s = await r.svc.start();
   assert.equal(s.route, 'window'); assert.deepEqual(s.pccCheck.tried.map(t => t.code), ['no-terminal', 'ok']);
@@ -367,7 +367,7 @@ test('window closed by Ty: the private cloud is off and not reopened until Resta
 });
 
 test('window refused (Automation not allowed) and tty refused: plain fm serve, unavailable, the shortcut lane stays', async () => {
-  const r = rig({ port: PORT, checkContext: true, tty: true, fetchImpl: routeFetch(() => true),
+  const r = rig({ proveOnStart: true, port: PORT, checkContext: true, tty: true, fetchImpl: routeFetch(() => true),
     osascript: async () => ({ code: 1, stdout: '', stderr: 'execution error: Not authorized to send Apple events to Terminal. (-1743)' }) });
   const s = await r.svc.start();
   assert.equal(s.state, 'ready'); assert.equal(s.route, 'plain');
@@ -446,7 +446,7 @@ test('6C K5: generate\'s 503 refusals (not-running, pcc-unavailable) keep a rece
   assert.equal(kept0.length, 1); assert.equal(down.fetches.length, 0, 'nothing reached Apple');
   assert.deepEqual([kept0[0].id, kept0[0].ok, kept0[0].purpose, kept0[0].httpStatus, kept0[0].bytes, kept0[0].totalMs, kept0[0].error], ['k5-refused', false, 'turn', null, 0, 0, { code: 'not-running', body: '' }]);
   // ready but the private cloud is refused in this context: refused as pcc-unavailable, kept
-  const noPcc = rig({ port: PORT, checkContext: true, tty: true, fetchImpl: routeFetch(() => true), osascript: async () => ({ code: 1, stdout: '', stderr: 'execution error: Not authorized to send Apple events to Terminal. (-1743)' }) });
+  const noPcc = rig({ proveOnStart: true, port: PORT, checkContext: true, tty: true, fetchImpl: routeFetch(() => true), osascript: async () => ({ code: 1, stdout: '', stderr: 'execution error: Not authorized to send Apple events to Terminal. (-1743)' }) });
   const s = await noPcc.svc.start();
   assert.equal(s.state, 'ready'); assert.equal(s.pccCheck.available, false);
   const out1 = await call(noPcc.svc, 'POST', '/tai/pcc/generate', { ...ask, requestId: 'k5-nopcc', purpose: 'not-a-purpose' }, undefined, sink());
@@ -914,7 +914,7 @@ const windowOsa = (state = { alive: true }) => async (script, { dir }) => { if (
 const addRows = (r, n, row) => { const at = Date.now() - 60_000; for (let i = 0; i < n; i++) r.svc.usage.append({ at: at - i, ok: true, via: 'serve', ...row }); };
 
 test('F5 with the check budget spent, a start still reaches the window route: the proving call is never refused by the account', async () => {
-  const r = rig({ port: PORT, checkContext: true, tty: true, fetchImpl: routeFetch(n => n === 1), pidAlive: (pid) => pid === 5150, osascript: windowOsa() });
+  const r = rig({ proveOnStart: true, port: PORT, checkContext: true, tty: true, fetchImpl: routeFetch(n => n === 1), pidAlive: (pid) => pid === 5150, osascript: windowOsa() });
   addRows(r, 45, { purpose: 'checkup' });   // the checks' budget (40) is spent
   assert.equal(r.svc.usage.account().checks.left, 0);
   const s = await r.svc.start();
@@ -931,7 +931,7 @@ test('F5 with the check budget spent, a start still reaches the window route: th
 });
 
 test('F5 the proving call goes even when the route is limited, and at most once per route per start', async () => {
-  const r = rig({ port: PORT, checkContext: true, tty: true, fetchImpl: routeFetch(() => false) });
+  const r = rig({ proveOnStart: true, port: PORT, checkContext: true, tty: true, fetchImpl: routeFetch(() => false) });
   const t = Date.now() - 5 * 60_000;
   for (let i = 0; i < 20; i++) r.svc.usage.append({ at: t - 60_000 * (20 - i), ok: true, via: 'serve', purpose: 'turn' });
   r.svc.usage.append({ at: t, ok: false, limit: true, via: 'serve', purpose: 'turn', code: '429' });
@@ -943,7 +943,7 @@ test('F5 the proving call goes even when the route is limited, and at most once 
 });
 
 test('F5 a proving call that did not reach Apple does not mark the route proved', async () => {
-  const r = rig({ port: PORT, checkContext: true, tty: true, fetchImpl: async (url) => (String(url).endsWith('/health') ? new Response('ok') : new Response('busy', { status: 500 })) });
+  const r = rig({ proveOnStart: true, port: PORT, checkContext: true, tty: true, fetchImpl: async (url) => (String(url).endsWith('/health') ? new Response('ok') : new Response('busy', { status: 500 })) });
   const s = await r.svc.start();
   assert.equal(s.route, 'tty'); assert.equal(s.pccCheck.available, null, 'not marked proved');
   assert.equal(s.pccCheck.tried.at(-1).proved, false); assert.equal(s.pccCheck.tried.at(-1).code, 'http-500');
@@ -958,12 +958,12 @@ test('F5 reachedApple: an answer, a limit refusal or Apple\'s own error reached 
 });
 
 /** A started tty-route service that answers pcc until `close()`; then fm refuses with its 503 until a Terminal window is opened. */
-async function liveRig() {
+async function liveRig({ proveOnStart = true, systemOpen = false } = {}) {
   let closed = false;
   const reached = [];
   const osa = async (script, o) => { if (/do script/.test(script)) closed = false; return windowOsa()(script, o); };
-  const r = rig({ port: PORT, checkContext: true, tty: true, pidAlive: (pid) => pid === 5150, osascript: osa,
-    fetchImpl: async (url, init) => { if (String(url).endsWith('/health')) return new Response('ok'); reached.push(JSON.parse(init.body)); if (closed) return new Response(JSON.stringify({ error: { message: REFUSED_503 } }), { status: 503 }); return new Response(sseBody(SSE), { status: 200 }); } });
+  const r = rig({ proveOnStart, port: PORT, checkContext: true, tty: true, pidAlive: (pid) => pid === 5150, osascript: osa,
+    fetchImpl: async (url, init) => { if (String(url).endsWith('/health')) return new Response('ok'); const sent = JSON.parse(init.body); reached.push(sent); if (closed && !(systemOpen && sent.model === 'system')) return new Response(JSON.stringify({ error: { message: REFUSED_503 } }), { status: 503 }); return new Response(sseBody(SSE), { status: 200 }); } });
   const s = await r.svc.start();
   const chatVia = async (body) => { const { res, lines } = sink(); await call(r.svc, 'POST', '/tai/pcc/chat', { messages: [{ role: 'user', content: 'hi' }], ...body }, undefined, res); return lines.at(-1); };
   return { ...r, s, reached, chatVia, close: () => { closed = true; } };
@@ -1066,4 +1066,100 @@ test('F4 usage rows keep a conversation id only when it is an id; GET /tai/pcc/u
   assert.ok(use.body.conversations.some(c => c.id === '(no conversation named)'));
   assert.equal((await call(r.svc, 'GET', '/tai/pcc/use', undefined, { host: '127.0.0.1:5173' })).code, 403);
   await r.svc.stop();
+});
+
+/* ── v6.8.8.10 session 5, Gate Z0.3: a start spends no private-cloud call of its own; the first real call proves the route ── */
+const PCC_PATH = '/v1/chat/completions';
+const callsTo = (r) => r.fetches.filter(u => String(u).endsWith(PCC_PATH)).length;
+const say = async (svc, body = {}) => { const { res, lines } = sink(); await call(svc, 'POST', '/tai/pcc/chat', { requestId: 'z03-turn', messages: [{ role: 'user', content: 'hi' }], purpose: 'turn', ...body }, undefined, res); return lines.at(-1); };
+
+test('Z0.3 a start on the tty route makes no call to the private cloud and logs no prove row', async () => {
+  const r = rig({ port: PORT, checkContext: true, tty: true, fetchImpl: routeFetch(() => false) });
+  const s = await r.svc.start();
+  assert.equal(s.state, 'ready'); assert.equal(s.route, 'tty');
+  assert.equal(callsTo(r), 0); assert.equal(s.receipts.length, 0);
+  assert.equal(r.svc.usage.rows().filter(x => x.purpose === 'prove').length, 0);
+  assert.equal(s.pccCheck.available, null, 'nothing is claimed before a call reaches Apple'); assert.equal(s.pccCheck.checking, false);
+  await r.svc.stop();
+});
+
+test('Z0.3 LOCAI_PCC_PROVE_ON_START=1 restores the one call at start', async () => {
+  const r = rig({ port: PORT, checkContext: true, tty: true, env: { LOCAI_PCC_PROVE_ON_START: '1' }, fetchImpl: routeFetch(() => false) });
+  const s = await r.svc.start();
+  assert.equal(callsTo(r), 1); assert.equal(s.receipts.at(-1).purpose, 'prove');
+  assert.equal(s.pccCheck.available, true); assert.equal(s.pccCheck.via, 'tty');
+  await r.svc.stop();
+});
+
+test('Z0.3 the first real turn that reaches Apple marks the route proved', async () => {
+  const r = rig({ port: PORT, checkContext: true, tty: true, fetchImpl: routeFetch(() => false) });
+  await r.svc.start();
+  assert.equal((await say(r.svc)).type, 'done');
+  const s = r.svc.status();
+  assert.equal(callsTo(r), 1, 'the turn is the only call');
+  assert.equal(s.pccCheck.available, true); assert.equal(s.pccCheck.via, 'tty'); assert.ok(Number.isFinite(s.pccCheck.checkedAt));
+  await r.svc.stop();
+});
+
+test('Z0.3 a first real turn that did not reach Apple does not mark the route proved', async () => {
+  const r = rig({ port: PORT, checkContext: true, tty: true, fetchImpl: async (url) => (String(url).endsWith('/health') ? new Response('ok') : new Response('busy', { status: 500 })) });
+  await r.svc.start();
+  assert.equal((await say(r.svc)).type, 'error');
+  assert.equal(r.svc.status().pccCheck.available, null);
+  await r.svc.stop();
+});
+
+test('Z0.3 a first real turn refused "not available in this context" moves to the window route', async () => {
+  const r = rig({ port: PORT, checkContext: true, tty: true, pidAlive: (pid) => pid === 5150, osascript: windowOsa(), fetchImpl: routeFetch(n => n === 1) });
+  await r.svc.start();
+  assert.equal(callsTo(r), 0);
+  const refused = await say(r.svc);
+  assert.equal(refused.code, 'not-in-this-context');
+  await waitFor(() => r.svc.status().route === 'window' && r.svc.status().state === 'ready');
+  assert.equal(r.svc.status().route, 'window'); assert.equal(r.svc.status().state, 'ready');
+  assert.equal(callsTo(r), 1, 'the move spends no call of its own');
+  assert.equal((await say(r.svc, { requestId: 'z03-again' })).type, 'done');
+  assert.equal(r.svc.status().pccCheck.via, 'window'); assert.equal(r.svc.status().pccCheck.available, true); assert.equal(r.svc.status().down, null);
+  r.svc.shutdown();
+});
+
+test('Z0.3 a system-model call never proves the route', async () => {
+  const r = rig({ port: PORT, checkContext: true, tty: true, fetchImpl: routeFetch(() => false) });
+  await r.svc.start();
+  assert.equal((await say(r.svc, { model: 'system' })).type, 'done');
+  const s = r.svc.status();
+  assert.equal(s.pccCheck.available, null); assert.equal(s.pccCheck.via, null); assert.equal(s.pccCheck.checkedAt, null);
+  await r.svc.stop();
+});
+
+test('Z0.3 a system-model call that answers never clears `down`', async () => {
+  const r = await liveRig({ systemOpen: true });
+  r.close(); await r.chatVia({ requestId: 'z03-a' });
+  await waitFor(() => r.svc.status().route === 'window' && r.svc.status().pccCheck.available === true);
+  r.close(); await r.chatVia({ requestId: 'z03-b' });
+  assert.ok(r.svc.status().down, 'down after the second refusal');
+  assert.equal((await r.chatVia({ requestId: 'z03-c', model: 'system' })).type, 'done');
+  assert.equal(r.svc.status().down?.why, 'not-in-this-context'); assert.equal(r.svc.status().pccCheck.available, false);
+  r.svc.shutdown();
+});
+
+test('Z0.3 a real call refused with HTTP 429 reached Apple, so it proves the route', async () => {
+  const r = rig({ port: PORT, checkContext: true, tty: true, fetchImpl: async (url) => (String(url).endsWith('/health') ? new Response('ok') : new Response('limit reached', { status: 429 })) });
+  await r.svc.start();
+  assert.equal((await say(r.svc)).type, 'error');
+  const s = r.svc.status();
+  assert.equal(s.pccCheck.available, true); assert.equal(s.pccCheck.via, 'tty'); assert.equal(s.down, null);
+  await r.svc.stop();
+});
+
+test('Z0.3 with no start proof, a live context refusal moves to the window and leaves no "reopening" line', async () => {
+  const r = await liveRig({ proveOnStart: false });
+  assert.equal(r.reached.length, 0);
+  r.close();
+  assert.equal((await r.chatVia({ requestId: 'z03-move' })).code, 'not-in-this-context');
+  await waitFor(() => r.svc.status().route === 'window' && r.svc.status().state === 'ready' && r.svc.status().down === null);
+  const s = r.svc.status();
+  assert.equal(s.route, 'window'); assert.equal(s.state, 'ready'); assert.equal(s.down, null);
+  assert.equal(r.reached.length, 1, 'no proving call on the window route');
+  r.svc.shutdown();
 });

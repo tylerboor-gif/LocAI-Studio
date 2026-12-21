@@ -10,6 +10,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import type * as THREE from 'three';
 import { parseHTML } from 'linkedom';
+import { Select } from '../../src/components/ui';
 import { TaiCompanion, __resetTaiSessionForTests } from '../../src/components/tai/TaiCompanion';
 import { newTaiSession, reduceTaiSession, type TaiSessionV1 } from '../../src/utils/tai/sessionProtocol';
 import { visualPreviewPlaying, visualPreviewChosen, resetVisualPreviewForTests } from '../../src/components/tai/visualPreview';
@@ -162,6 +163,34 @@ await provesAsync({ ...C, id: 'v68810.s5.ga.previewer_play_draws_the_state_stop_
     await m.render(idle()); assert.equal(play()!.disabled, false, 'and offered again when it ends'); assert.equal(runtime(), 'rest', 'the ended preview left nothing behind');
     assert.equal(starts, 0, 'no session or microphone was ever started'); assert.equal(foreign, 0, 'nothing was sent');
   } finally { await m.unmount(); }
+});
+
+await provesAsync({ ...C, id: 'v68810.z0.ga.preview_list_is_on_the_shell_picks_and_closes_and_a_plain_select_keeps_its_list_inside', sourceRef: 'ui Select `portal` (onShell, outside click, Escape); TaiCompanion previewRow' }, async () => {
+  const m = await mount(idle());
+  try {
+    await click(handle(), 'the handle');
+    const row = () => q('[data-taui-drawer] [data-taui-visual-preview]')!, button = () => row().querySelector('.ui-select-button') as HTMLButtonElement, list = () => q('[role="listbox"]');
+    assert.equal(row().children.length, 2, 'the row holds the choice and Play');
+    assert.ok(row().children[0]!.contains(button())); assert.equal(row().children[1]!.getAttribute('data-taui-preview-action'), 'play');
+    await click(button(), 'open');
+    assert.ok(list()!.hasAttribute('data-select-portal'));
+    assert.equal(drawer()!.contains(list()), false, 'the list is out of the drawer, so it is not clipped by it');
+    assert.ok(list()!.parentElement === (document.querySelector('.app-shell') ?? document.body), 'on the shell');
+    assert.equal(row().children.length, 2, 'and adds nothing to the row');
+    const mousedown = async (t: Element) => { await act(async () => { t.dispatchEvent(new DomEvent('mousedown', { bubbles: true })); }); await settle(); };
+    await mousedown(list()!.querySelector('[data-value="ambient"]')!); assert.ok(list(), 'a press on the list itself does not close it');
+    await click(q('[role="listbox"] [data-value="camera-look"]'), 'Camera look');
+    assert.equal(list(), null, 'a pick closes it'); assert.equal(visualPreviewChosen(), 'camera-look'); assert.equal(row().querySelector('.ui-select-value')!.textContent, 'Camera look');
+    await click(button(), 'reopen'); await escape(list()!); assert.equal(list(), null, 'Escape closes the list'); assert.ok(drawer(), 'and not the drawer');
+    await click(button(), 'reopen'); await mousedown(document.body); assert.equal(list(), null, 'a press outside closes it'); assert.ok(drawer());
+  } finally { await m.unmount(); }
+  const el = document.createElement('div'); document.body.append(el); const root = createRoot(el);
+  await act(async () => root.render(<Select label="Plain" value="a" onChange={() => {}} options={[{ value: 'a', label: 'Alpha' }, { value: 'b', label: 'Beta' }]} />));
+  try {
+    await click(el.querySelector('.ui-select-button'), 'the plain Select');
+    const list = el.querySelector('[role="listbox"]')!; assert.ok(list, 'a plain Select keeps its list inside itself');
+    assert.equal(list.hasAttribute('data-select-portal'), false); assert.equal(qa('[role="listbox"]').length, 1);
+  } finally { await act(async () => root.unmount()); el.remove(); }
 });
 
 finishEvidenceSuite('v68810-s5-gate-a-ui');

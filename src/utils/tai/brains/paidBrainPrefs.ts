@@ -24,6 +24,17 @@ export function setPaidBrainAllowed(on: boolean): void {
 }
 /** The hint the paid card shows while the switch is off. */
 export const PAID_BRAIN_OFF_LINE = 'Paid brain is off. Turn it on in Abilities › Controls › Spending money to choose a paid model.';
+/* v6.8.8.10 s5 (Gate Z0.2) [Ty, 12-21: the Apple + Paid Cloud card went grey and could not be clicked until he turned
+   Paid brain on]. The card is always clickable and its settings always open (as Gemini Live's and Grok's are); what the
+   switch (and Zero-egress) gates is answering: the paid brain's readiness says so (paidBrain.ts paidReadiness 'switch-off')
+   and the turn goes to the next brain in line with LocAI's one line. The card shows this note while it cannot answer. */
+export const PAID_CARD_OFF_NOTE = 'Paid brain is off — turn it on under Abilities › Controls › Spending money to answer with this model';
+export const PAID_CARD_ZERO_EGRESS_NOTE = 'Zero-egress is on — turn it off under Abilities › Controls to answer with this model';
+/** The card's standing note while the paid brain may not answer (Zero-egress first, then his switch), or null. Pure over prefs. */
+export function paidCardStandingNote(): string | null {
+  if (loadCloudPrefs().zeroEgress === true) return PAID_CARD_ZERO_EGRESS_NOTE;
+  return paidBrainAllowed() ? null : PAID_CARD_OFF_NOTE;
+}
 /** Why the paid card cannot be chosen now (Zero-egress first, then his switch), or null. */
 export function paidCardBlockedNow(): string | null {
   return paidCardBlocked({ zeroEgress: loadCloudPrefs().zeroEgress === true }) ?? (paidBrainAllowed() ? null : PAID_BRAIN_OFF_LINE);

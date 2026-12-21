@@ -16,10 +16,13 @@ import { newTaiSession, reduceTaiSession, THOUGHT_MAX_CHARS, type TaiAssistantTu
 import { createQwenResponder } from '../../src/utils/tai/qwenResponder';
 import { createLocalTextAdapter } from '../../src/utils/tai/localTextAdapter';
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
-import { paidGenerate, paidModelOf, setPaidChoice, setPaidKeysForTests, resetPaidBrainForTests, PAID_DEFAULT_MODEL } from '../../src/utils/tai/brains/paidBrain';
+import { paidGenerate, paidModelOf, setPaidChoice as choosePaidModel, setPaidKeysForTests, resetPaidBrainForTests, PAID_DEFAULT_MODEL } from '../../src/utils/tai/brains/paidBrain';
 import { thoughtsOf } from '../../src/utils/geminiTurn';
 import type { TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+// v6.8.8.10 s5 (Z0.2, rule 19): the paid brain answers only while his Paid brain permission is on, so every choice here is made with it on.
+import { setPaidBrainAllowed } from '../../src/utils/tai/brains/paidBrainPrefs';
+const setPaidChoice: typeof choosePaidModel = c => { setPaidBrainAllowed(true); choosePaidModel(c); };
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const root = process.cwd(), WORKER = join(root, 'scripts/locai-qwen-worker.py');

@@ -246,6 +246,8 @@ export interface TaiCompanionProps {
   /** v6.8.8.10 s5 (0.7): the running session's dollars as the top bar's chip reads them (the host computes it: brains/realtimeSpend.ts
    *  sessionSpendUsd), so Mini TIA's dock and the chip agree; null when no price is known. A plain number: no spend module here. */
   dockSpendUsd?: number | null;
+  /** v6.8.8.10 s5 (Z0.6): what the stage's status corner shows of her work: foreground only (the host's TaiDoingLine foreground). */
+  doingOnStage?: ReactNode;
 }
 
 /** v6.8.8 A2-5 — Mini TIA's line by the mic control: the host's start error, else why the last voice session ended with an
@@ -269,7 +271,7 @@ export function HandsActionOverlay({ look }: { look: HandsActionLook }) {
     <span className="tai-hands-act-label">{yours ? 'Yours' : look.act === 'type' ? `Typing in ${look.app}` : `Pressing${look.control ? ` ${look.control}` : ''} in ${look.app}`}</span>
   </div>;
 }
-export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, liveView, active, stageVisible = true, stageHost, selected, onOpenCompanion, createRenderer, webgl, lifecycle, conversation, imageDraft, renderSettings, workingMode, setup, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey, micStartError, nativeBuilding = null, working: work = null, handsAction: handsActionLive = null, documentWork = false, dockSpendUsd = null }: TaiCompanionProps) {
+export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, liveView, active, stageVisible = true, stageHost, selected, onOpenCompanion, createRenderer, webgl, lifecycle, conversation, imageDraft, renderSettings, workingMode, setup, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey, micStartError, nativeBuilding = null, working: work = null, handsAction: handsActionLive = null, documentWork = false, dockSpendUsd = null, doingOnStage = null }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   /* v6.8.8.10 s5 (Gate A4): the Visual-State Previewer. While a state plays, the scene, the horizon, a look's aperture and her
      hands' look are drawn from it (visualPreview.ts previewLook) instead of the session; a session that draws anything but
@@ -748,7 +750,7 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
   );
   const previewRow = (
     <div className="taui-preview-row" data-taui-visual-preview={previewPlaying ?? 'stopped'}>
-      <Select label="Visual state preview" width="md" value={previewChosen} options={VISUAL_PREVIEW_STATES.map(x => ({ value: x.id, label: x.label }))} onChange={v => chooseVisualPreview(v as VisualPreviewId)} />
+      <Select label="Visual state preview" width="full" portal value={previewChosen} options={VISUAL_PREVIEW_STATES.map(x => ({ value: x.id, label: x.label }))} onChange={v => chooseVisualPreview(v as VisualPreviewId)} />
       {previewPlaying
         ? <button type="button" className="btn btn-ghost" data-taui-preview-action="stop" onClick={() => stopVisualPreview()}>Stop</button>
         : <button type="button" className="btn btn-primary" data-taui-preview-action="play" disabled={mode === 'closed' || liveNow} title={liveNow ? 'A live session is drawing her now.' : 'Presentation only: no microphone, nothing sent, no session.'} onClick={() => playVisualPreview(previewChosen)}>Play</button>}
@@ -840,7 +842,7 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
   // stage rail keeps only the status lines; the stage-less panel keeps it here as before.
   /* v6.8.8.10 s5 (Gate A): what she is doing (a simulation and its Stop, a native build) stays on the stage itself, at its
      upper left; the renderer's own status line goes into the Visuals drawer with the graphics. */
-  const stageStatus = <>{handsStatus}{handsStop}{nativeBuilding && <p className="tai-liveness" role="status" data-tai-native-building>{nativeBuilding}</p>}</>;
+  const stageStatus = <>{handsLive ? handsStatus : doingOnStage}{handsStop}{nativeBuilding && <p className="tai-liveness" role="status" data-tai-native-building>{nativeBuilding}</p>}</>;   // Z0.6: no queued or background line on the bare stage
   const rendererStatus = (
           <p className="tai-liveness" role="status" data-tai-liveness={fallback ? 'fallback' : firstFrame ? 'ready' : mode === 'closed' ? 'closed' : 'starting'}>
             {fallback ? 'Still network · 3D unavailable' : mode === 'closed' ? 'Renderer closed' : firstFrame ? 'First frame rendered · local visualization' : 'Starting visualization…'}

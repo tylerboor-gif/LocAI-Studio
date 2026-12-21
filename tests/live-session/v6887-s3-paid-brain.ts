@@ -15,13 +15,16 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { GEMINI_EXACT_CONTRACTS } from '../../src/data/geminiArgonContract';
 import { contractsOf } from '../../src/data/exactModelContracts';
-import { paidModels, paidModelOf, setPaidChoice, paidChoice, paidReadiness, paidName, paidGenerate, paidAsk, paidSpend, paidSpendWords, paidBudget, setPaidKeysForTests, resetPaidBrainForTests, loadGeminiKeyTier, saveGeminiKeyTier, GEMINI_KEY_TIER_KEY, PAID_DEFAULT_MODEL, PAID_LINEUP, paidIdentity, type PaidReceipt } from '../../src/utils/tai/brains/paidBrain';
+import { paidModels, paidModelOf, setPaidChoice as choosePaidModel, paidChoice, paidReadiness, paidName, paidGenerate, paidAsk, paidSpend, paidSpendWords, paidBudget, setPaidKeysForTests, resetPaidBrainForTests, loadGeminiKeyTier, saveGeminiKeyTier, GEMINI_KEY_TIER_KEY, PAID_DEFAULT_MODEL, PAID_LINEUP, paidIdentity, type PaidReceipt } from '../../src/utils/tai/brains/paidBrain';
 import { createDeepSeat, chooseDeep, askLine, paidAnsweringLine, paidCannotLine, DEEP_BRAIN_KEY } from '../../src/utils/tai/brains/deepSeat';
 import { currentDeepOffer, offerDeepChoice, pickDeep, registerDeepChoiceHost, resetDeepChoiceForTests, takeDeepPick } from '../../src/utils/tai/brains/deepChoice';
 import { deepLabelOf, deepBrainOf } from '../../src/utils/tai/brains/deepBrainNames';
 import { writeQuery, setQueryWriterChain, type QueryWriterId, type QueryAsk } from '../../src/utils/tai/browser/queryWriter';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+// v6.8.8.10 s5 (Z0.2, rule 19): the paid brain answers only while his Paid brain permission is on, so every choice here is made with it on.
+import { setPaidBrainAllowed } from '../../src/utils/tai/brains/paidBrainPrefs';
+const setPaidChoice: typeof choosePaidModel = c => { setPaidBrainAllowed(true); choosePaidModel(c); };
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const KEYS = { gemini: 'made-up-gemini-key', anthropic: 'made-up-claude-key' };
@@ -83,7 +86,7 @@ proves({ ...C, id: 'v6887.s3.l1.the_models_are_the_lineup_in_its_order_with_thei
 
 /* ── the choice ── */
 proves({ ...C, id: 'v6887.s3.l1.the_choice_is_this_run_only_validated_and_never_written', sourceRef: 'brains/paidBrain.ts setPaidChoice' }, () => {
-  resetPaidBrainForTests(); localStorage.clear();
+  resetPaidBrainForTests(); localStorage.clear(); setPaidBrainAllowed(true);   // s5 Z0.2: his permission is written by the switch, not by choosing
   const before = storageDump(), h = paidModelOf('gemini-4-hydrogen')!, c = paidModels().find(m => m.provider === 'anthropic')!;
   assert.equal(paidChoice(), null, 'nothing is chosen until he turns it on');
   const heard: number[] = []; // revision moves on a change (the card reads it)

@@ -16,13 +16,16 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createDeepSeat } from '../../src/utils/tai/brains/deepSeat';
 import { createQwenResponder } from '../../src/utils/tai/qwenResponder';
-import { paidGenerate, paidReadiness, paidName, paidModelOf, setPaidChoice, setPaidKeysForTests, resetPaidBrainForTests, saveGeminiKeyTier, MAX_PAID_CALLS } from '../../src/utils/tai/brains/paidBrain';
+import { paidGenerate, paidReadiness, paidName, paidModelOf, setPaidChoice as choosePaidModel, setPaidKeysForTests, resetPaidBrainForTests, saveGeminiKeyTier, MAX_PAID_CALLS } from '../../src/utils/tai/brains/paidBrain';
 import { withheldOf } from '../../src/utils/tai/brains/paidSight';
 import { turnToolsFor } from '../../src/utils/tai/turn/tools';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import type { MacCommand } from '../../src/utils/tai/mac/macCommand';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+// v6.8.8.10 s5 (Z0.2, rule 19): the paid brain answers only while his Paid brain permission is on, so every choice here is made with it on.
+import { setPaidBrainAllowed } from '../../src/utils/tai/brains/paidBrainPrefs';
+const setPaidChoice: typeof choosePaidModel = c => { setPaidBrainAllowed(true); choosePaidModel(c); };
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 type Line = Record<string, unknown> & { type: string };

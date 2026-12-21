@@ -9,7 +9,7 @@ import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { createDeepSeat, saveDeepBrain, CLOUD_PRO_HANDOFF_TOKEN, CLOUD_PRO_BRIDGE_LINE, PCC_HANDOFF_WORK_ID, PCC_HANDOFF_THINKING, CLOUD_PRO_WORK_ID, isHandOff, cloudProCannotLine, loadDeepBrain } from '../../src/utils/tai/brains/deepSeat';
 import { resetDeepChoiceForTests } from '../../src/utils/tai/brains/deepChoice';
 import { cloudProGenerate, cloudProReadiness, resetCloudProForTests, CLOUD_PRO_SHORTCUT } from '../../src/utils/tai/brains/cloudPro';
-import { paidGenerate, paidReadiness, paidName, draftFor, setPaidChoice, setPaidKeysForTests, resetPaidBrainForTests, type PaidEngines } from '../../src/utils/tai/brains/paidBrain';
+import { paidGenerate, paidReadiness, paidName, draftFor, setPaidChoice as choosePaidModel, setPaidKeysForTests, resetPaidBrainForTests, type PaidEngines } from '../../src/utils/tai/brains/paidBrain';
 import { withheldOf, setPaidMaySee, setAllPaidSight, paidMaySee } from '../../src/utils/tai/brains/paidSight';
 import { setPccAccountTransportForTests, resetPccAccountForTests, invalidatePccAccount } from '../../src/utils/tai/brains/pccAccount';
 import { createTypedRouter, type Decide, type Facts } from '../../src/utils/tai/router/router';
@@ -131,6 +131,9 @@ import { UNREAD_LINE } from '../../src/utils/tai/turn/deepTools';
 import { sentenceWords, playCandidates } from '../../src/utils/tai/mac/musicLibrary';
 import { nameFold } from '../../scripts/tai-native/music-library.mjs';
 import type { DeepToolCall, DeepToolDeps } from '../../src/utils/tai/turn/deepTools';
+// v6.8.8.10 s5 (Z0.2, rule 19): the paid brain answers only while his Paid brain permission is on, so every choice here is made with it on.
+import { setPaidBrainAllowed } from '../../src/utils/tai/brains/paidBrainPrefs';
+const setPaidChoice: typeof choosePaidModel = c => { setPaidBrainAllowed(true); choosePaidModel(c); };
 
 const TODAY = () => new Date(2030, 0, 9, 9, 0);   // a made-up fixed morning
 const yes: CommandAsk = async () => ({ values: { act: true }, ms: 1 });

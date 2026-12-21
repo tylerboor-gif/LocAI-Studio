@@ -12,13 +12,16 @@ import { strict as assert } from 'node:assert';
 import { cloudPictureOf, CloudPictureError, CLOUD_PICTURE_MAX_BYTES, handPicture, takePicture, pictureFacts, resetCloudPicturesForTests, type CloudPicture } from '../../src/utils/tai/senses/cloudPicture';
 import { LOOK_BRAINS, lookBrainOf, lookReadyFor } from '../../scripts/tai-native/services.mjs';
 import { lookUnsupportedReason } from '../../src/utils/tai/senses/look';
-import { paidGenerate, paidModelOf, setPaidChoice, setPaidKeysForTests, resetPaidBrainForTests, withClaudePicture, type PaidReceipt } from '../../src/utils/tai/brains/paidBrain';
+import { paidGenerate, paidModelOf, setPaidChoice as choosePaidModel, setPaidKeysForTests, resetPaidBrainForTests, withClaudePicture, type PaidReceipt } from '../../src/utils/tai/brains/paidBrain';
 import { setPaidMaySee, paidMaySee } from '../../src/utils/tai/brains/paidSight';
 import { createHash } from 'node:crypto';
 import { createQwenResponder } from '../../src/utils/tai/qwenResponder';
 import { paidIdentity, PAID_DEFAULT_MODEL } from '../../src/utils/tai/brains/paidBrain';
 import { showCapture, confirmLook, resetLookForTests, setLookPhase, requestLook, type LookCapture } from '../../src/utils/tai/senses/look';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+// v6.8.8.10 s5 (Z0.2, rule 19): the paid brain answers only while his Paid brain permission is on, so every choice here is made with it on.
+import { setPaidBrainAllowed } from '../../src/utils/tai/brains/paidBrainPrefs';
+const setPaidChoice: typeof choosePaidModel = c => { setPaidBrainAllowed(true); choosePaidModel(c); };
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const B64 = 'QUJDREVGR0g=';   // made-up bytes ("ABCDEFGH"): 8 bytes

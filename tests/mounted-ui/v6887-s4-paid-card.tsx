@@ -3,8 +3,8 @@
 // state; keys are made up and set through setPaidKeysForTests; no model, no provider call, no network. $0.
 // Proves: P1 the card sits right after Apple + Private Cloud; choosing it sets the paid choice and the host does not save the
 // choice (onSelectMode gets {sessionOnly:true}, the saved next-session card stays) while another card clears it and is saved;
-// its settings show only while it is selected and Brains settings no longer carry a paid block; Zero-egress blocks the card
-// with its reason; P4/P7 the settings are the line-up as pills (Hydrogen, then Sonnet 5.5 on switching to Claude), levels and
+// its settings show only while it is selected and Brains settings no longer carry a paid block; the card is never blocked (v6.8.8.10
+// s5 Z0.2: with Zero-egress on or Paid brain off it is still chosen and carries a note); P4/P7 the settings are the line-up as pills (Hydrogen, then Sonnet 5.5 on switching to Claude), levels and
 // output from the record, the record's own tools as toggles, all off, none for computer use; P3 the chip leads with Apple's
 // mark and the provider's glyph, never the words "Private cloud:"; P6 turning a source on with Zero-egress on says Zero-egress is
 // off now; P9 the usage line and the use page tell what a paid conversation cost.
@@ -25,7 +25,7 @@ import { loadTaiTransportPreference, saveTaiTransportPreference } from '../../sr
 import { resetModelConfigForTests } from '../../src/utils/tai/modelConfig';
 import { newTaiSession } from '../../src/utils/tai/sessionProtocol';
 import { loadCloudPrefs, saveCloudPrefs, CLOUD_PREF_DEFAULTS } from '../../src/utils/tai/cloudPrefs';
-import { setPaidBrainAllowed } from '../../src/utils/tai/brains/paidBrainPrefs';
+import { setPaidBrainAllowed, PAID_CARD_OFF_NOTE, PAID_CARD_ZERO_EGRESS_NOTE } from '../../src/utils/tai/brains/paidBrainPrefs';
 import { loadPaidSight, ZERO_EGRESS_OFF_LINE } from '../../src/utils/tai/brains/paidSight';
 import { paidChoice, paidModelOf, paidModels, setPaidChoice, setPaidKeysForTests, resetPaidBrainForTests, noteSpend, selectPaidCard, PAID_DEFAULT_MODEL } from '../../src/utils/tai/brains/paidBrain';
 import { resetPccAccountForTests, setPccAccountTransportForTests, type PccUse, type UseCounts } from '../../src/utils/tai/brains/pccAccount';
@@ -86,24 +86,40 @@ await provesAsync({ ...C, id: 'v6887.s4.p1.the_paid_card_follows_apple_private_c
   } finally { await act(async () => root.unmount()); host.remove(); rail.remove(); usage.remove(); fresh(); saveTaiTransportPreference('apple-intelligence'); }
 });
 
-await provesAsync({ ...C, id: 'v6887.s4.p6.zero_egress_blocks_the_paid_card_with_its_reason_and_off_frees_it', sourceRef: 'TaiAppHost (blocked: paidCardBlocked), TaiConversation (card.blocked)' }, async () => {
-  fresh();
+// v6.8.8.10 s5 (Z0.2, rule 19; was v6887.s4.p6.zero_egress_blocks_the_paid_card_with_its_reason_and_off_frees_it): the card is never blocked.
+await provesAsync({ ...C, id: 'v6887.s4.p6.zero_egress_leaves_the_paid_card_clickable_with_its_note_and_off_clears_it', sourceRef: 'TaiAppHost (standing: paidCardStandingNote), TaiConversation (card.standing)' }, async () => {
+  fresh(); keys();
   await idbPutStrict('test-lab:experiments:v1', JSON.stringify([{ id: 'tai-companion', status: 'experiment', note: '', updatedAt: 0 }]));
   saveCloudPrefs({ zeroEgress: true });
   const host = document.createElement('div'), rail = document.createElement('div'), usage = document.createElement('div'); document.body.append(host, rail, usage);
   const root = createRoot(host);
   try {
     await act(async () => root.render(<><BannerSlot /><TestLab active settingsRailEl={rail} usageRailEl={usage} onNavigate={async () => { throw Error('No automatic navigation'); }} /></>)); await settle();
-    const card = rail.querySelector('[data-tai-model-card="paid-apple"]')!;
-    assert.ok(card.hasAttribute('data-blocked'), 'the card is marked blocked'); assert.equal(card.querySelector('[role="radio"]')!.getAttribute('aria-disabled'), 'true');
-    assert.match(card.textContent!, /Zero-egress is on, so nothing leaves this Mac\. Turn it off in Abilities to choose a paid model\./, 'it says why, where its residency line would be');
-    await click(rail.querySelector('[data-tai-card-pick="paid-apple"]'), 'the blocked card');
-    assert.equal(paidChoice(), null, 'pressing a blocked card chooses nothing'); assert.equal(rail.querySelector('[data-tai-paid-settings]'), null);
-    // zero-egress off: the card is a card again
+    const card = () => rail.querySelector('[data-tai-model-card="paid-apple"]')!;
+    assert.ok(!card().hasAttribute('data-blocked'), 'not blocked'); assert.notEqual(card().querySelector('[role="radio"]')!.getAttribute('aria-disabled'), 'true');
+    assert.equal(card().querySelector('[data-tai-card-standing]')!.textContent, PAID_CARD_ZERO_EGRESS_NOTE, 'it says why it will not answer');
+    await click(rail.querySelector('[data-tai-card-pick="paid-apple"]'), 'the paid card');
+    assert.ok(paidChoice(), 'pressing it chooses it'); assert.ok(rail.querySelector('[data-tai-paid-settings]'), 'and its settings open');
     await act(async () => { saveCloudPrefs({ zeroEgress: false }); }); await settle(80);
     await act(async () => root.render(<><BannerSlot /><TestLab active settingsRailEl={rail} usageRailEl={usage} onNavigate={async () => { throw Error('No automatic navigation'); }} /></>)); await settle();
-    assert.ok(!rail.querySelector('[data-tai-model-card="paid-apple"]')!.hasAttribute('data-blocked'), 'not blocked with Zero-egress off');
-  } finally { await act(async () => root.unmount()); host.remove(); rail.remove(); usage.remove(); fresh(); }
+    assert.equal(card().querySelector('[data-tai-card-standing]'), null, 'Zero-egress off with the switch on: no note');
+  } finally { await act(async () => root.unmount()); host.remove(); rail.remove(); usage.remove(); fresh(); saveTaiTransportPreference('apple-intelligence'); }
+});
+
+await provesAsync({ ...C, id: 'v68810.z0.2.ui.the_paid_card_is_chosen_with_paid_brain_off_and_shows_its_note', sourceRef: 'TaiAppHost (onSelectPaid selects freely), TaiConversation ([data-tai-card-standing])' }, async () => {
+  fresh(); keys(); setPaidBrainAllowed(false); saveTaiTransportPreference('apple-intelligence');
+  await idbPutStrict('test-lab:experiments:v1', JSON.stringify([{ id: 'tai-companion', status: 'experiment', note: '', updatedAt: 0 }]));
+  const host = document.createElement('div'), rail = document.createElement('div'), usage = document.createElement('div'); document.body.append(host, rail, usage);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<><BannerSlot /><TestLab active settingsRailEl={rail} usageRailEl={usage} onNavigate={async () => { throw Error('No automatic navigation'); }} /></>)); await settle();
+    const card = () => rail.querySelector('[data-tai-model-card="paid-apple"]')!;
+    assert.ok(!card().hasAttribute('data-blocked')); assert.equal(card().querySelector('[data-tai-card-standing]')!.textContent, PAID_CARD_OFF_NOTE);
+    assert.ok(card().contains(card().querySelector('[data-tai-card-standing]')), 'the note is inside the card');
+    await click(rail.querySelector('[data-tai-card-pick="paid-apple"]'), 'the paid card');
+    assert.ok(paidChoice(), 'chosen with the switch off'); assert.equal(card().querySelector('[role="radio"]')!.getAttribute('aria-checked'), 'true');
+    assert.ok(rail.querySelector('[data-tai-paid-settings]'), 'its settings open'); assert.equal(card().querySelector('[data-tai-card-standing]')!.textContent, PAID_CARD_OFF_NOTE);
+  } finally { await act(async () => root.unmount()); host.remove(); rail.remove(); usage.remove(); fresh(); saveTaiTransportPreference('apple-intelligence'); }
 });
 
 /* ── the settings under the list: P4, P7 ── */

@@ -14,13 +14,16 @@ import { TaiBrainSettings } from '../../src/components/TaiModelSettings';
 import { DeepChoicePills } from '../../src/components/TaiDeepChoice';
 import { TiaQuotaChip } from '../../src/components/TiaQuotaChip';
 import { TaiSessionUsage } from '../../src/components/TaiSessionUsage';
-import { paidModels, paidModelOf, paidChoice, setPaidChoice, setPaidKeysForTests, resetPaidBrainForTests, paidGenerate, GEMINI_KEY_TIER_KEY, PAID_DEFAULT_MODEL, PAID_DEFAULT_OUTPUT } from '../../src/utils/tai/brains/paidBrain';
+import { paidModels, paidModelOf, paidChoice, setPaidChoice as choosePaidModel, setPaidKeysForTests, resetPaidBrainForTests, paidGenerate, GEMINI_KEY_TIER_KEY, PAID_DEFAULT_MODEL, PAID_DEFAULT_OUTPUT } from '../../src/utils/tai/brains/paidBrain';
 import { DEEP_BRAIN_KEY, saveDeepBrain } from '../../src/utils/tai/brains/deepSeat';
 import { offerDeepChoice, registerDeepChoiceHost, resetDeepChoiceForTests, takeDeepPick } from '../../src/utils/tai/brains/deepChoice';
 import { resetPccAccountForTests, setPccAccountTransportForTests } from '../../src/utils/tai/brains/pccAccount';
 import { PROVIDER_GLYPH } from '../../src/providerTints';
 import { newTaiSession } from '../../src/utils/tai/sessionProtocol';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+// v6.8.8.10 s5 (Z0.2, rule 19): the paid brain answers only while his Paid brain permission is on, so every choice here is made with it on.
+import { setPaidBrainAllowed } from '../../src/utils/tai/brains/paidBrainPrefs';
+const setPaidChoice: typeof choosePaidModel = c => { setPaidBrainAllowed(true); choosePaidModel(c); };
 
 const C = { claim: undefined as never, evidence: 'production-mount' as const };
 const settle = async (ms = 60) => { await act(async () => { await new Promise(r => setTimeout(r, ms)); }); };

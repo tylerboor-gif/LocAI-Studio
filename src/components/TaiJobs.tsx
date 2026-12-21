@@ -109,8 +109,13 @@ export function doingNow(jobs: readonly Job[]): { job: Job; kind: DoingKind; lin
 }
 /** Mini TAI's one line for what TIA is doing (nothing when nothing is open). v6.8.8.6 V1: with nothing open on her job
  *  board, what she is working on (hands/events.ts currentWork: gathering a model's facts, writing minutes, a read…). */
-export function TaiDoingLine({ queue = taiJobs }: { queue?: JobQueue }) {
-  const d = doingNow(useJobs(queue));
+/* v6.8.8.10 s5 (Gate Z0.6) [Ty, 12-21, image_25f9ca: "My note for next time · Waiting until the Mac is i…" clipped in the
+   stage's corner]. With the left pane gone, the stage's status corner showed the job board's top line, and a queued
+   background job ranks there. `foreground`: only a job running inside the turn he is in, or her current work (a read, a
+   look, minutes); background and queued jobs stay on Mini TIA's line and in Activity. */
+export const foregroundJobs = (jobs: readonly Job[]): Job[] => jobs.filter(j => j.state === 'running' && j.inTurn);
+export function TaiDoingLine({ queue = taiJobs, foreground = false }: { queue?: JobQueue; foreground?: boolean }) {
+  const all = useJobs(queue), d = doingNow(foreground ? foregroundJobs(all) : all);
   const work = useSyncExternalStore(subscribeExecution, currentWork, currentWork);
   if (!d && work?.caption) return <span className="ui-note tai-doing" role="status" data-tai-doing="work" data-tai-doing-work={work.id} title={work.caption}>{work.caption}</span>;
   if (!d) return null;

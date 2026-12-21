@@ -18,13 +18,16 @@ import { QWEN_TOOLS_KEY, releaseKeptLocalWorker, setQwenTools, toolsKeyOf } from
 import { LOCAL_MODEL_KEY, LOCAL_MODEL_PROFILES, seatedLocalModel, type LocalModelProfile } from '../../src/utils/tai/localModels';
 import { HEARD_CLIP_LINE, HEARD_UNSURE_BELOW, noteTurnHeard, noteWordsConfidence, resetHeardForTests, setHeardPostForTests, setLocalListens, localListensOn } from '../../src/utils/tai/heard';
 import { replayStarted, replayEnded } from '../../src/utils/tai/telemetry/replayGate';
-import { paidModelOf, setPaidChoice, paidGenerate, setPaidKeysForTests, resetPaidBrainForTests, type PaidReceipt } from '../../src/utils/tai/brains/paidBrain';
+import { paidModelOf, setPaidChoice as choosePaidModel, paidGenerate, setPaidKeysForTests, resetPaidBrainForTests, type PaidReceipt } from '../../src/utils/tai/brains/paidBrain';
 import { turnToolsFor, wordedTools, toolRuleFor } from '../../src/utils/tai/turn/tools';
 import { deepToolList, toolWordingNow } from '../../src/utils/tai/router/intents';
 import { loadTaiBehavior } from '../../src/utils/tai/behaviorPrefs';
 import { resetPaidChoiceForTests } from '../../src/utils/tai/brains/paidChoice';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
+// v6.8.8.10 s5 (Z0.2, rule 19): the paid brain answers only while his Paid brain permission is on, so every choice here is made with it on.
+import { setPaidBrainAllowed } from '../../src/utils/tai/brains/paidBrainPrefs';
+const setPaidChoice: typeof choosePaidModel = c => { setPaidBrainAllowed(true); choosePaidModel(c); };
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const FILE = JSON.parse(readFileSync('scripts/local-models.json', 'utf8')) as { ceilings: { contextTokens: number }; profiles: Array<LocalModelProfile & { audio?: boolean }> };

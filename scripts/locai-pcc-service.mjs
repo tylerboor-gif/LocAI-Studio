@@ -388,6 +388,8 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
   /* v6.8.8.2 B6: the confirmed picture slot (the Qwen service's single-use slot: bound to the hash Ty's preview showed) */
   takeImage = null,
   /* A1b: the routes' injected edges (tests fake them all) */
+  /* v6.8.8.10 s5 (Gate Z0.3): spend a proving call when fm serve becomes ready (off: the first real call proves the route) */
+  proveOnStart = undefined,
   checkContext = true, openTty = defaultOpenTty, closeFd = closeSync, osascript = defaultOsascript, osascriptSync = defaultOsascriptSync,
   pidAlive = defaultPidAlive, killPid = (pid, sig) => process.kill(pid, sig), procName = defaultProcName,
   sleep = (ms) => new Promise(r => { const t = setTimeout(r, ms); t.unref?.(); }) } = {}) {
@@ -409,6 +411,19 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
      context" has already sent the route choice round again this start (once), and what LocAI says while the private
      cloud's Terminal is not open (the chip and Health read it from the account and the status). */
   let proveTried = new Set(), reopened = false, down = null;
+  /* v6.8.8.10 s5 (Gate Z0.3) [Ty, 12-21, image_fe53bb: Health › Private cloud use showed "proving its window" with nothing
+     said]. Cause: every start (and restart) of fm serve spent one private-cloud call of its own to prove the route. A start
+     now spends none: the first call he makes (a turn, a check-up, a probe) proves the route when it reaches Apple, and a
+     "not available in this context" refusal on it moves to the next route as before (reopenAfterContextRefusal). The old
+     start call stays for a probe that asks for it: LOCAI_PCC_PROVE_ON_START=1, or `proveOnStart: true`. */
+  const proveAtStart = () => proveOnStart ?? envValue('LOCAI_PCC_PROVE_ON_START') === '1';
+  /** Z0.3: a real private-cloud call (model `pcc`, not the proving call) that reached Apple (an answer, a limit or Apple's own
+   *  error) proves the route in use and ends any "down" line. */
+  const provedBy = (model, receipt) => {
+    if (model !== 'pcc' || receipt?.purpose === 'prove' || !route || route === 'plain' || !checkContext || !reachedApple(receipt)) return;
+    if (checkedRoute !== route) { checkedRoute = route; pccCheck.via = route; pccCheck.available = true; pccCheck.checkedAt = now(); }
+    down = null;
+  };
   /* v6.8.8.7 s3 (F3): Ty's "Run it anyway": one grant per kind of run (a check-up, a probe, a replay), for the calls its
      plan named, ended by the run or after GRANT_MS. Calls under it are let through the budget and the reserve (never a
      limit) and are logged as his override. */
@@ -556,7 +571,7 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
   async function becameReady() {
     state = 'ready'; reason = null; readyAt = now(); healthFails = 0; scheduleHealth();
     log(`fm serve ready on 127.0.0.1:${port}${route === 'tty' ? " (attached to LocAI's Terminal)" : route === 'window' ? ` (in the “${WINDOW_TITLE}” window)` : ''}.`);
-    if (route === 'plain' || !checkContext || checkedRoute === route || proveTried.has(route)) return status();
+    if (route === 'plain' || !checkContext || checkedRoute === route || proveTried.has(route) || !proveAtStart()) return status();
     proveTried.add(route);
     pccCheck.checking = true;
     const { receipt } = await chat({ messages: CONTEXT_CHECK.messages, model: 'pcc', maxTokens: CONTEXT_CHECK.maxTokens, purpose: 'prove', requestId: `pcc-prove-${route}-${now().toString(36)}` });
@@ -591,6 +606,7 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
       routePlan = plan.slice(plan.indexOf(was) + 1);
       checkedRoute = null;
       await advance({ route: was, ok: false, httpStatus: 503, code: 'not-in-this-context', live: true });
+      if (state === 'ready' && pccCheck.available !== false && !proveAtStart()) down = null;   // Z0.3: open on the next route; his next call proves it
       if (state !== 'ready' || pccCheck.available === false) down = { ...down, reopening: false, line: `Apple's private cloud needs its own Terminal window (“${WINDOW_TITLE}”), and LocAI could not reopen it. Press Restart beside the private cloud in This Mac, or quit LocAI and start it again.` };
     })().catch(() => undefined);
   }
@@ -714,6 +730,7 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
         const got = finish({ bytes: Buffer.byteLength(all), error: { code: `http-${r.status}`, body: all.slice(0, 200) } });
         // F5: fm's "not available in this context" is the private cloud down (its Terminal is not open), said by its code.
         if (isContextRefusal(got)) { got.error.code = 'not-in-this-context'; if (receipt.purpose !== 'prove') reopenAfterContextRefusal(); }
+        else provedBy(model, got);   // Z0.3: a limit (429) or Apple's own error reached Apple too
         return { text: '', receipt: got };
       }
       const s = await readChatStream(r.body, { signal: ctl.signal, onBytes: (n) => { receipt.bytes += n; }, onText: (t) => { if (receipt.firstTextMs === null) receipt.firstTextMs = now() - at; text += t; onText(t); }, onTool: (n, a, id) => onTool(n, a, id) });
@@ -724,7 +741,9 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
          ok, even with [DONE] or a finish reason after it; the receipt carries Apple's message and code. */
       const said = s.problem?.message || (text ? '' : s.head), ended = s.sawDone || !!s.finishReason;
       const error = s.problem ? { code: 'apple-error', body: said, apple: s.problem.code } : ended ? null : { code: 'stream-ended-early', body: said };
-      return { text, receipt: finish({ ok: !error, finishReason: s.finishReason, toolCalls: s.toolCalls, outputChars: text.length, ...(error ? { error } : {}) }) };
+      const done = finish({ ok: !error, finishReason: s.finishReason, toolCalls: s.toolCalls, outputChars: text.length, ...(error ? { error } : {}) });
+      provedBy(model, done);   // Z0.3: with no proving call at start, a real call that reached Apple proves the route
+      return { text, receipt: done };
     } catch (e) {
       const aborted = e?.name === 'AbortError' || ctl.signal.aborted;
       return { text, receipt: finish({ outputChars: text.length, error: { code: aborted ? 'aborted' : 'transport', body: aborted ? '' : String(e?.message ?? e).slice(0, 200) } }) };

@@ -34,11 +34,14 @@ import { HandsPilot } from '../../src/utils/tai/hands/pilot';
 import { createQwenConductor } from '../../src/utils/tai/qwenConductor';
 import { createQwenResponder } from '../../src/utils/tai/qwenResponder';
 import { createDeepSeat, paidCannotLine } from '../../src/utils/tai/brains/deepSeat';
-import { paidModelOf, setPaidChoice, setPaidKeysForTests, resetPaidBrainForTests, paidIdentity, PAID_DEFAULT_MODEL } from '../../src/utils/tai/brains/paidBrain';
+import { paidModelOf, setPaidChoice as choosePaidModel, setPaidKeysForTests, resetPaidBrainForTests, paidIdentity, PAID_DEFAULT_MODEL } from '../../src/utils/tai/brains/paidBrain';
 import { writeQuery, setQueryWriterChain, type QueryWriterId, type QueryAsk } from '../../src/utils/tai/browser/queryWriter';
 import { governorContext } from '../support/governorFixtures';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+// v6.8.8.10 s5 (Z0.2, rule 19): the paid brain answers only while his Paid brain permission is on, so every choice here is made with it on.
+import { setPaidBrainAllowed } from '../../src/utils/tai/brains/paidBrainPrefs';
+const setPaidChoice: typeof choosePaidModel = c => { setPaidBrainAllowed(true); choosePaidModel(c); };
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const clearSight = () => taiPrefSet(PAID_SIGHT_KEY, null);

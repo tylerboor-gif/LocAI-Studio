@@ -215,8 +215,9 @@ export function askLine(why: CannotWhy, until: number | null, o: { cloudProTried
 /** Said with its first words when it starts answering (before it answers). Pure. */
 export const paidAnsweringLine = (name: string) => `${name} is answering.`;
 /** Said once, when the paid brain he chose cannot answer and the chart goes on. Pure. */
-export function paidCannotLine(name: string, why: 'no-key' | 'failed' | 'withheld', withheld?: string): string {
+export function paidCannotLine(name: string, why: 'no-key' | 'failed' | 'withheld' | 'switch-off', withheld?: string): string {
   return why === 'no-key' ? `${name} has no key in Accounts, so the next brain in line answers.`
+    : why === 'switch-off' ? `Paid brain is off in Abilities › Controls, so the next brain in line answers.`   // s5 Z0.2
     : why === 'withheld' ? `${name} may not see ${withheld ?? 'what this needs'}, so the next brain in line answers.`
     : `${name} didn't answer that, so the next brain in line answers.`;
 }
@@ -263,7 +264,7 @@ const CANNOT = new Set<DeepWhy>(['limited', 'serve-down', 'pcc-error', 'cloud-of
 
 /** v6.8.8.7 s3 (L1): the paid brain as the chart reads it now: chosen or not, its name, whether it can answer, and (L2) the
  *  sources of this turn and the conversation it may not see. */
-export interface PaidSeatState { chosen: boolean; name: string | null; ready: boolean; why?: 'not-chosen' | 'no-key'; withheld?: string | null }
+export interface PaidSeatState { chosen: boolean; name: string | null; ready: boolean; why?: 'not-chosen' | 'no-key' | 'switch-off'; withheld?: string | null }
 export interface DeepSeatDeps {
   pcc: TaiResponder; qwen: TaiResponder;
   /** L1: the paid deep brain (qwenResponder.ts transport `paid`), and what the chart knows of it for this turn. */
@@ -657,7 +658,7 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
         const p = d.paidState(context), name = p.name ?? 'The paid brain';
         let note: string | null = null;
         if (p.withheld) { note = paidCannotLine(name, 'withheld', p.withheld); context.onRoute?.({ answeredBy: 'qwen', paidWithheld: p.withheld }); }
-        else if (!p.ready) note = p.why === 'no-key' ? paidCannotLine(name, 'no-key') : null;
+        else if (!p.ready) note = p.why === 'no-key' || p.why === 'switch-off' ? paidCannotLine(name, p.why) : null;
         else {
           try { return await askPaid(text, context, context.deepPick === 'paid' ? 'chosen-paid' : 'paid-chosen', name); }
           catch (e) {

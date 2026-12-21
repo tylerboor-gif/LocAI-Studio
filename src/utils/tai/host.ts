@@ -124,6 +124,9 @@ setHybridPaid(() => { const c = paidChoice(), m = c ? paidModelOf(c.model) : und
 /* v6.8.8.9 s1 Gate C (C3): with Qwen in the deep seat (no paid model chosen), "deep brain first" applies when his switch "Qwen
    uses her tools (trial)" is on and the worker is ready or can be started. A cloud block never applies to a model on this
    Mac. Absent (`localTools` undefined), the local seat never goes first, as before. */
+/** v6.8.8.10 Gate Z0.2: whether a chosen paid card answers, for deep-first readiness: chosen, and not held off by Paid
+ *  brain off or Zero-egress (`switch-off`; it then counts as not chosen and the next brain in line is judged). Pure. */
+export const paidAnswersOf = (chosen: boolean, r: { ready: boolean; why?: string }): boolean => chosen && !(!r.ready && r.why === 'switch-off');
 export function deepFirstReadyOf(i: { blocked: boolean; paidChosen: boolean; paidReady: boolean; deepSetting: 'pcc' | 'qwen';
   account: { down?: unknown; routes: { pcc: { limited?: unknown } } } | null; localTools?: boolean; localReady?: boolean }): boolean {
   if (!i.paidChosen && i.deepSetting === 'qwen') return !!i.localTools && !!i.localReady;
@@ -255,9 +258,12 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
          there), or the private cloud up and not limited. Conversation's reserve holds back checks only, never how she
          answers (on 12-08 it sent every replay turn to split at 97 of about 140). */
       deepFirstReady: async () => {
-        const local = !paidChoice() && loadDeepBrain() === 'qwen', localTools = local && qwenToolsOn();   // C3: the local seat reads its own worker
-        return deepFirstReadyOf({ blocked: !!cloudBlockedReason(loadCloudPrefs()), paidChosen: !!paidChoice(), paidReady: paidReadiness().ready,
-          deepSetting: loadDeepBrain(), account: paidChoice() || loadDeepBrain() !== 'pcc' ? null : await readPccAccount(),
+        /* v6.8.8.10 Gate Z0.2: the paid card chosen while Paid brain is off (or under Zero-egress) does not answer: the next
+           brain in line does, deep-first as with the card not chosen (the deep seat says the paid brain's line once). */
+        const pr = paidReadiness(), paidAnswers = paidAnswersOf(!!paidChoice(), pr);
+        const local = !paidAnswers && loadDeepBrain() === 'qwen', localTools = local && qwenToolsOn();   // C3: the local seat reads its own worker
+        return deepFirstReadyOf({ blocked: !!cloudBlockedReason(loadCloudPrefs()), paidChosen: paidAnswers, paidReady: pr.ready,
+          deepSetting: loadDeepBrain(), account: paidAnswers || loadDeepBrain() !== 'pcc' ? null : await readPccAccount(),
           localTools, localReady: localTools ? localSeatReadyOf(await readLocalSeatStatus()) : false });
       } });
     hybrid.onEvent = opts.onHybridEvent;

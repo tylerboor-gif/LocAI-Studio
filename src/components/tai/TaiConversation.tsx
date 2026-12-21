@@ -53,6 +53,9 @@ export interface TaiModelCardView {
   accent: 'apple' | 'qwen' | 'hybrid' | 'xai' | 'gemini' | 'claude' | 'gemma';
   /** v6.8.8.7 s4 (P6): why this card cannot be selected now (Zero-egress for the paid card), shown on it. */
   blocked?: string | null;
+  /** v6.8.8.10 s5 (Z0.2): a note on the card that does not block it (the paid card while Paid brain is off: chosen and set
+   *  up as any card, it does not answer until he turns the switch on). */
+  standing?: string | null;
 }
 export type TaiPaidConsentInput = import("../../utils/tai/sessionController").TaiPaidConsent;
 export interface TaiConversationProps {
@@ -335,6 +338,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
               <span className="taui-model-title">{card.title}{active&&<span className="taui-model-badge" data-tai-model-active>Active</span>}{live&&chosen&&!active&&<span className="taui-model-badge next" data-tai-model-next>Next session</span>}</span>
               <span className="taui-model-sub">{card.blocked ?? <>{card.residency} · {card.voice}{t?.readiness&&t.readiness!=='ready'?` · ${READINESS_COPY[t.readiness]}`:''}</>}</span>
               {chosen&&<span className="taui-model-sub taui-model-id">{card.model}</span>}
+              {card.standing&&<span className="taui-model-sub taui-model-standing" role="note" data-tai-card-standing>{card.standing}</span>}
             </button>
             {/* G2b item 3 [T]: Qwen is the one card with two modes (Apple voice / Text only); its pills show only while it is the chosen card. */}
             {card.modes.length>1&&chosen&&<div className="locai-pill-group taui-model-modes" role="radiogroup" aria-label={`${card.title} speech`}>{card.modes.map(m=><button key={m.mode} type="button" role="radio" aria-checked={(live?nextPick:picked)===m.mode} {...optionAttrs(m.mode)} className={`locai-pill${(live?nextPick:picked)===m.mode?' on':''}`} onClick={()=>pick(m.mode)}>{m.label}</button>)}</div>}

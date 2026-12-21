@@ -894,6 +894,12 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v68810-s5-gate-c.ts',
   // v6.8.8.10 s5 Gate C mounted: the real TaiScene draws Document work for six seconds, flies into the word and returns to the sphere (reduced motion does not fly); TaiCompanion draws document-edit over rest, keeps speaking, the previewer plays it and real document work ends a preview.
   'tests/mounted-ui/v68810-s5-gate-c-ui.tsx',
+  // v6.8.8.10 Gate Z0: deep brain first stays on with Hub jobs on (Z0.1); the paid card is chosen with Paid brain off and does not answer (Z0.2)
+  'tests/live-session/v68810-z0-hub-paid.ts',
+  // v6.8.8.10 Gate Z0.5/Z0.6: a Say waits about as long as its sentence; the start brief said once (an unreported end counts); the stage's corner takes foreground work only
+  'tests/live-session/v68810-z0-stage-brief.ts',
+  // v6.8.8.10 Gate Z0.5/Z0.6 mounted: the Companion's brief floats and the stage keeps its order; the stage corner shows foreground work, never the board's queued line
+  'tests/mounted-ui/v68810-z0-stage-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
@@ -965,7 +971,7 @@ const V6863_REGRESSIONS: readonly string[] = [
 //   milestone      only in the milestone lane (before a merge, after an escalated quick lane, or on request)
 
 /** The release this branch is developing. `npm test` (--release current) and preflight use this manifest. */
-export const DEVELOPMENT_RELEASE = '6.8.8.9';   // v6.8.8.8 s10Z (Z3); v6.8.8.9 s10 (Z10): the release this branch develops
+export const DEVELOPMENT_RELEASE = '6.8.8.10';   // v6.8.8.8 s10Z (Z3); v6.8.8.9 s10 (Z10); v6.8.8.10 Gate Z (Z1): the release this branch develops
 
 export type TestTier = 'always-on' | 'change-impact' | 'milestone';
 
@@ -1149,6 +1155,12 @@ const DEVELOPMENT_REGRESSIONS = (): string[] => [
 ].filter(f => !isRetiredTest(f));
 
 export const RELEASE_MANIFESTS: ReleaseManifest[] = [
+  {
+    version: '6.8.8.10',
+    note: 'v6.8.8.10: the close (Gate Z). Everyday local assistant feel, the Desktop Bridge, Gemini Live 1 and realtime tools, live and paid vision, web errands and computer use inside LocAI Browser, the stage drawer, Gallery Timeline and Randomize, the Document work look. NOT RELEASED until Ty\'s acceptance and the milestone grid on the candidate.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: DEVELOPMENT_REGRESSIONS(),
+  },
   {
     version: '6.8.8.9',
     note: 'v6.8.8.9: the close (session 10). A model on this Mac in the deep seat with her tools (Qwen 3.5 4B, Gemma 4 E4B), documents in the conversation, one model at a time, her thinking never spoken. NOT RELEASED until Ty\'s acceptance and the milestone grid on the candidate.',

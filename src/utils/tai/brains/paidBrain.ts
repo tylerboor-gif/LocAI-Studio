@@ -15,6 +15,7 @@
 //     what LocAI read; L2 decides what of it the paid brain may see.
 import { takePicture, pictureFacts, type CloudPicture } from '../senses/cloudPicture';   // v6.8.8.10 s3 (Gate C2)
 import { paidMaySee } from './paidSight';   // v6.8.8.10 s3 (Gate C2)
+import { paidCardStandingNote } from './paidBrainPrefs';   // v6.8.8.10 s5 (Z0.2)
 import { geminiTurn } from '../../geminiTurn';
 import { sendClaudeMessage } from '../../anthropic';
 import { newActionId, getRequestTrace } from '../../requestTrace';
@@ -37,11 +38,12 @@ let keyOf: (p: PaidProvider) => string = (p) => { try { return (storedAuxiliaryC
 export const paidKeyFor = (p: PaidProvider): string => keyOf(p);
 export function setPaidKeysForTests(f: ((p: PaidProvider) => string) | null): void { keyOf = f ?? ((p) => { try { return (storedAuxiliaryCredentials()[p === 'gemini' ? 'gemini' : 'anthropic'] ?? '').trim(); } catch { return ''; } }); }
 
-export type PaidReady = { ready: true; model: PaidModel } | { ready: false; why: 'not-chosen' | 'no-key'; reason: string };
+export type PaidReady = { ready: true; model: PaidModel } | { ready: false; why: 'not-chosen' | 'no-key' | /** s5 Z0.2: his Paid brain switch is off, or Zero-egress is on */ 'switch-off'; reason: string };
 /** May the paid brain answer now? Chosen, and its key is in Accounts. Reading sends nothing. */
 export function paidReadiness(): PaidReady {
   const c = paidChoice(), m = c ? paidModelOf(c.model) : undefined;
   if (!c || !m) return { ready: false, why: 'not-chosen', reason: 'No paid brain is chosen.' };
+  { const off = paidCardStandingNote(); if (off) return { ready: false, why: 'switch-off', reason: off }; }   // s5 Z0.2: the card may be chosen; answering waits on his switch
   if (!keyOf(m.provider)) return { ready: false, why: 'no-key', reason: `${m.label} needs a ${providerName(m.provider)} key in Accounts › ${providerName(m.provider)}.` };
   return { ready: true, model: m };
 }

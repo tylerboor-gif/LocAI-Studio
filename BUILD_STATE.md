@@ -1,3 +1,24 @@
+# v6.8.8.10: the close (Gate Z.0 six fixes from Ty's 12-21 smokes, then Gate Z; NOT RELEASED; candidate on claude/focused-faraday-4ijoxk, continued from `31da05e7`)
+
+Close report: [CLOSEOUT](docs/build-contract/v6.8.8.10/CLOSEOUT.md). Starts from session 5's tip `31da05e7` (run 50889664451 on `9ea3d0e8`, green). One code push without the skip marker at the end; its run is named in RESUME.
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed; the native apps' versions unchanged.
+
+| Item | State |
+|---|---|
+| Z0.1 Hub jobs on keeps a deep-first seat deep-first (`hubOwnsDeepTurn`) | Built at the cause |
+| Z0.2 The Apple + Paid Cloud card always clickable; Paid brain off keeps it from answering (`paidReadiness` `switch-off`) | Built as written |
+| Z0.3 No proving private-cloud call at start (`proveOnStart`, the first real call proves the route) | Built at the cause |
+| Z0.4 The previewer on one row; its list on the app shell above the drawer (`Select` `portal`) | Built as written |
+| Z0.5 The start brief once (`sayWaitMs`; an unreported end counts as said); its card floats over the stage | Built at the cause |
+| Z0.6 Background and queued jobs' lines off the stage's corner (`TaiDoingLine foreground`) | Built as written |
+| Z1 The version 6.8.8.10 in five places; native versions unchanged | Built as written |
+| Z2 CLOSEOUT | Written (Ty's 12-20 and 12-21 numbers only) |
+| Z3 Releases entry, BUILD_STATE, AGENTS, the code map, TEST_DISPOSITION, RESUME | Written |
+| Z4 The one closing CI push; the pull request | Named in RESUME |
+
+Not done and not claimed: owner-Mac acceptance of Gate Z.0; the milestone grid (Ty dispatches it); the archive branch (Ty's word, CLOSEOUT); the merge (Ty merges).
+
 # v6.8.8.10: session 5 (Gate 0 session 4's smoke fixes, Gate A the stage readout drawer and visual-state previewer, Gate B Gallery Timeline and Randomize with the hover shootout, Gate C the Document work visual state; stops before Gate Z; NOT RELEASED; on claude/focused-faraday-4ijoxk, continued from `f12f8ad9`)
 
 Kickoff: [SESSION_5](docs/build-contract/v6.8.8.10/SESSION_5.md). Report: [GATE_S5](docs/build-contract/v6.8.8.10/GATE_S5.md). Starts from `f12f8ad9` (session 4's tip on `claude/great-pascal-xgebkz`; its run 50822923710 on `9cfd3234`, green).

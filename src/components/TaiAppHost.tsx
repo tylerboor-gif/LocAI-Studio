@@ -153,7 +153,7 @@ import { TaiWorkingMode } from './TaiWorkingMode';
 import { TaiSetupCard } from './TaiSetupCard';
 import { accentOfCard } from '../utils/tai/brainAccent';
 import { paidChoice, selectPaidCard, subscribePaidChoice, paidChoiceRevision } from '../utils/tai/brains/paidChoice';
-import { paidCardBlockedNow, subscribePaidBrainAllowed, paidBrainAllowedRevision } from '../utils/tai/brains/paidBrainPrefs';   // v6.8.8.10 s5 (0.1)
+import { paidCardStandingNote, subscribePaidBrainAllowed, paidBrainAllowedRevision } from '../utils/tai/brains/paidBrainPrefs';   // v6.8.8.10 s5 (0.1)
 import { readLocalSeatStatus } from '../utils/tai/brains/localSeat';   // v6.8.8.10 s5 (0.2)
 import { documentWorkActive, subscribeDocumentWork, documentWorkRevision } from '../utils/tai/documents/docWorkSignal';   // v6.8.8.10 s5 (Gate C2)
 import { dockSummary, takeDockPlacements } from './tai/dockStats';
@@ -173,7 +173,7 @@ const CARD_MODES: Record<string, TaiModelCardView['modes']> = {
 };
 /** v6.8.8.2 U5: the hybrid card follows the Deep brain setting (modelCardFor). v6.8.8.6 Gate R: each card's voice line is
  *  the voice that will speak for its first mode (`voiceLine`, from effectiveVoice.ts and TIA Voice's stand-in setting). */
-const taiCards = (deep: 'pcc' | 'qwen', voiceLine: (cardId: TaiModelCardView['id'], mode: TaiSessionMode) => string = (id) => MODEL_CARDS.find(c => c.id === id)?.voice ?? ''): TaiModelCardView[] => MODEL_CARDS.map(x => liveCardFor(modelCardFor(x, deep), modelConfigValues())).map(c => ({ id: c.id, title: c.title, family: c.family, modes: CARD_MODES[c.id], residency: c.residency, egress: c.egress, voice: voiceLine(c.id, CARD_MODES[c.id][0].mode), model: c.model, note: c.note, accent: accentOfCard(c.id), ...(c.id === 'paid-apple' ? { blocked: paidCardBlockedNow() } : {}) }));
+const taiCards = (deep: 'pcc' | 'qwen', voiceLine: (cardId: TaiModelCardView['id'], mode: TaiSessionMode) => string = (id) => MODEL_CARDS.find(c => c.id === id)?.voice ?? ''): TaiModelCardView[] => MODEL_CARDS.map(x => liveCardFor(modelCardFor(x, deep), modelConfigValues())).map(c => ({ id: c.id, title: c.title, family: c.family, modes: CARD_MODES[c.id], residency: c.residency, egress: c.egress, voice: voiceLine(c.id, CARD_MODES[c.id][0].mode), model: c.model, note: c.note, accent: accentOfCard(c.id), ...(c.id === 'paid-apple' ? { standing: paidCardStandingNote() } : {})   /* s5 Z0.2: always clickable; the note says why it does not answer */ }));
 /** Identity of the settings a mode would start with (an approval for a paid or Live session is bound to it). */
 const startConfigId = (mode: TaiSessionMode, v: TaiConfigValues) => { const card = MODEL_CARDS.find(c => c.id === cardForMode(mode)); return card?.sections.length ? card.sections.map(s => configId(s, v[s])).join('+') : undefined; };
 /** v6.8.5 M9 — local voice options that can listen ambiently (LocAI Voice). */
@@ -858,6 +858,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         onOpenCompanion={() => requestTestLabView('tai-companion')}
         dockBadge={<TaiJobsBadge />}
         doing={<TaiDoingLine />}
+        doingOnStage={<TaiDoingLine foreground />}   // v6.8.8.10 s5 (Z0.6): the stage's corner: foreground work only
         browserStep={browserStep}
         {...companion}
         active
@@ -888,7 +889,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         context={facts.stageMode ? (embedded ? embedded.context : slot(setContextEl, 'context')) : undefined}
         conversation={{
           session, transports, voices, voiceDiscovery, voiceIds: { ...voiceIds, ...Object.fromEntries(REALTIME_VOICE_MODES.map(m => [m, realtimeVoiceFor(m, voiceIds[m])])) } /* s5 (0.8): each realtime card's voice as it will speak */, preferredMode, qwenOnlyVoices, onSelectMode: (mode, o) => { setPreferredMode(mode); if (!o?.sessionOnly) saveTaiTransportPreference(mode); }, busy: sessionBusy,
-          paidSelected: !!paidChoice(), onSelectPaid: on => { try { const why = on ? paidCardBlockedNow() : null; if (why) { setError(why); return; } selectPaidCard(on); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } },
+          paidSelected: !!paidChoice(), onSelectPaid: on => { try { selectPaidCard(on); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } },
           cards: taiCards(deepBrainNow, (cardId, mode) => { const id = effectiveVoiceFor(mode); return cardVoiceLine(cardId, { voiceId: id, voiceName: id ? voices[mode]?.find(v => v.id === id)?.label ?? pocketRoster?.voices.find(v => v.id === id)?.label : null }); }),
           modelSettings: (mode, isLive) => <TaiModelSettings mode={mode} live={isLive} startedWith={isLive ? startedWith : null} />,
           modelTools: mode => <TaiModelTools mode={mode} />,

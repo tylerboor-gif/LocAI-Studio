@@ -56,6 +56,13 @@ export function resetSayForTests() { saying = null; current = null; lastStopAt =
 const sleep = (ms: number, signal: AbortSignal) => new Promise<void>(r => { const t = setTimeout(r, ms); signal.addEventListener('abort', () => { clearTimeout(t); r(); }, { once: true }); });
 
 /** Speak `text` aloud now. Never throws. */
+/* v6.8.8.10 s5 (Gate Z0.5) [Ty, 12-21, image_19a521 and image_19a884: the start brief was said, "TIA is saying…" stayed up
+   30 to 45 s, then the brief came again as a banner]. Cause: when LocAI Voice's "sentence ended" event does not reach the
+   page, a Say waited out a flat 60 s with its line up, then reported `unconfirmed`, which the start brief read as not said.
+   A Say now waits about as long as its sentence takes to say (her voice's pace with room for its start), at most 60 s, so
+   the line clears soon after she stops; the start brief counts `unconfirmed` as said (standing/live.ts). Pure. */
+export const SAY_WAIT_BASE_MS = 6_000, SAY_WAIT_PER_CHAR_MS = 80, SAY_WAIT_MAX_MS = 60_000;
+export const sayWaitMs = (spokenText: string): number => Math.min(SAY_WAIT_MAX_MS, SAY_WAIT_BASE_MS + Math.ceil(spokenText.length * SAY_WAIT_PER_CHAR_MS));
 export async function sayAloud(text: string, o: { id: string; name: string }, d: SayDeps = {}): Promise<SayResult> {
   const bridge = d.bridge ?? launcherSpeechBridge(), now = d.now ?? (() => Date.now()), pollMs = d.pollMs ?? 500;
   const spoken = speakable(text);
@@ -108,7 +115,7 @@ export async function sayAloud(text: string, o: { id: string; name: string }, d:
       .catch(e => ({ ok: false, status: 0, body: { error: String((e as Error)?.message ?? e) } as Record<string, unknown> }));
     if (!sent.ok) return { outcome: 'unavailable', heard: '', detail: String(sent.body.error ?? `LocAI Voice refused it (HTTP ${sent.status}).`) };
     // 4. Wait for its end, Stop, or the deadline.
-    const deadline = d.speakTimeoutMs ?? 60_000;
+    const deadline = d.speakTimeoutMs ?? sayWaitMs(spoken.text);   // Z0.5
     await new Promise<void>(resolve => {
       const t = setTimeout(resolve, deadline);
       wake = () => { clearTimeout(t); resolve(); };

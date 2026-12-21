@@ -12,6 +12,13 @@
 .tai-panel[data-taui] .taui-center > .taui-status-slot { position: absolute; top: 0; left: 0; z-index: 5; display: grid; gap: 4px; justify-items: start; max-width: min(420px, 45%); pointer-events: auto; }
 .tai-panel[data-taui] .taui-center > .taui-status-slot:empty { display: none; }
 
+/* Z0.5 (Ty 12-21): the start brief that could not be said floats over the stage's upper left: bounded, above the stage,
+   never in its flow (it pushed TIA and the composer down). */
+.test-lab .tl-stage-host > .tai-start-brief.is-floating { position: absolute; top: 8px; left: 8px; z-index: 30; width: min(420px, calc(100% - 32px)); max-height: 40%; overflow: auto; margin: 0;
+  padding: 10px 12px; border-radius: 14px; border: 1px solid var(--ui-glass-border, var(--border)); background: color-mix(in srgb, var(--bg2) 90%, transparent);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 12px 32px rgba(0, 0, 0, .2); }
+.test-lab .tl-stage-host > .tai-start-brief.is-floating p { margin: 0; font-size: 13px; line-height: 1.45; }
+
 /* The readout and its pull handle (shown while the readout is hovered or the handle has focus, always while open). */
 .taui-readout-dock { position: relative; display: grid; justify-items: end; gap: 4px; }
 .tai-panel[data-taui] .taui-hud-slot .taui-readout-dock .tai-hud { pointer-events: auto; }
@@ -37,7 +44,12 @@
 .taui-drawer-body .tai-range { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; min-width: 0; font-size: 12px; }
 .taui-drawer-body .tai-range input[type="range"] { grid-column: 1 / -1; width: 100%; }
 .taui-drawer-body .tai-horizon-settings { margin: 0; padding: 8px; border: 1px solid var(--border); border-radius: 10px; min-width: 0; display: grid; gap: 8px; }
-.taui-drawer-body .taui-preview-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* Z0.4 (Ty 12-21): the state and Play / Stop on one row, always. */
+.taui-drawer-body .taui-preview-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.taui-drawer-body .taui-preview-row > .ui-select { min-width: 0; width: 100%; }
+.taui-drawer-body .taui-preview-row > .btn { white-space: nowrap; }
+/* Z0.2: the paid card's standing note (it stays clickable). */
+.taui-model-sub.taui-model-standing { color: var(--text-dim); font-size: 11px; line-height: 1.35; white-space: normal; }
 .taui-drawer-body .taui-drawer-folds { display: flex; flex-wrap: wrap; gap: 4px 8px; }
 .taui-drawer-body .tai-liveness { margin: 0; font-size: 11px; color: var(--text-dim); }
 .taui-drawer-body :is(p, small, legend) { overflow-wrap: anywhere; max-width: 100%; }

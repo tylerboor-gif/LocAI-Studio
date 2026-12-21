@@ -24,7 +24,10 @@ const { LESSON_MAX_CASES, LESSON_TOKENS, lessonUsd, lessonLine, replayMissCases,
 const { setTeacherSeat, teacherSeat } = await import('../../src/utils/tai/teacher/seat');
 const { REPLAY_TURNS } = await import('../../src/utils/tai/telemetry/replay');
 const { REPLAY_SUITE } = await import('../../scripts/probe/probes/replay-lib.mjs');
-const { paidGenerate, paidIdentity, paidSpendRows, draftFor, setPaidChoice, setPaidKeysForTests, resetPaidBrainForTests, paidModelOf, paidChoice } = await import('../../src/utils/tai/brains/paidBrain');
+const { paidGenerate, paidIdentity, paidSpendRows, draftFor, setPaidChoice: choosePaidModel, setPaidKeysForTests, resetPaidBrainForTests, paidModelOf, paidChoice } = await import('../../src/utils/tai/brains/paidBrain');
+// v6.8.8.10 s5 (Z0.2, rule 19): the paid brain answers only while his Paid brain permission is on, so every choice here is made with it on.
+const { setPaidBrainAllowed } = await import('../../src/utils/tai/brains/paidBrainPrefs');
+const setPaidChoice: typeof choosePaidModel = c => { setPaidBrainAllowed(true); choosePaidModel(c); };
 const { createQwenResponder, PCC_IDENTITY } = await import('../../src/utils/tai/qwenResponder');
 const { readScoreLine } = await import('../../src/components/MacReadScore');
 import type { TeacherRowIn } from '../../src/utils/tai/sleep/client';

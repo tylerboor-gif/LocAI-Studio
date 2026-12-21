@@ -210,6 +210,22 @@ function phraserFor(qwen: TaiResponder, apple: TaiResponder, text: string, conte
   const local = (qwen as { localPhraser?: (t: string, c: TaiResponderContext) => DonePhraser | null }).localPhraser?.(text, context) ?? null;
   return local ?? seatPhraser(apple, text, context, { light: true });
 }
+/* v6.8.8.10 s5 (Gate Z0.1) [Ty, 12-21: tai-mxxuc33f, tai-mxxuib4w and both replays]. Cause: with "Hub jobs, within your
+   limits" on, the Hub is in play for every turn (controls/taiHub.ts hubFactLine `inPlay`), and any Hub fact shut the
+   deep-first path, so every turn of a deep-first seat (Qwen, Gemma, the private cloud, the paid brain) went back through
+   Apple's on-device split decision: a 3-second wait, document and errand turns read as Hub work ("Correction: The Hub…"),
+   and no `document` or `desktop_context` tool. Under deep-first the Hub now takes a turn only when its words ask for it:
+   they name the Hub, or (with a job of hers alive) they ask about a job. Everything else goes to the deep seat, as with the
+   switch off. Pure. */
+/** The Hub named as LocAI's: "the Hub", "my hub", "a Hub job", "Hub" written with its capital; never any hub ("a USB hub"). */
+export const HUB_ASKED = /\b(?:the|my|your|locai['’]?s?)\s+hub\b|\bhub\s+(?:job|jobs|crew)\b/i;
+export const HUB_NAMED = /\bHub\b/;
+export const HUB_JOB_ASKED = /\b(?:job|jobs|crew|the\s+plan)\b/i;
+export function hubOwnsDeepTurn(text: string, hubFact: Pick<HubFact, 'jobs'> | null): boolean {
+  if (!hubFact) return false;
+  return HUB_ASKED.test(text) || HUB_NAMED.test(text) || (hubFact.jobs && HUB_JOB_ASKED.test(text));
+}
+
 export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain; route?: TurnRouter; assists?: boolean; senses?: HybridSenses;
   /** v6.8.7 decision 4: TAI's local brain preference and Apple's window basis, read each turn. Absent: the typed route decides. */
   localBrain?: () => LocalBrainPolicy;
@@ -320,7 +336,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     if (calendarReadRequest(text) || calendarToolRequest(text) || lookFor(text) || lookRequest(text) || lookClarifying() || fileSearchRequest(text)) return null;
     const state = stateOf(text);
     if (!state) return null;
-    if (state.desk || state.hub) return state;
+    // Z0.1: under deep-first the Hub's fact makes a turn wait on the decision only when its words ask for the Hub.
+    if (state.desk || (state.hub && (turnArrangement() !== 'deep-first' || hubOwnsDeepTurn(text, state.hub)))) return state;
     // P1b (item 3): with the conversation routing active every unrecognised turn takes the decision.
     if (!policy || !conversationRoutingActive(policy)) return null;
     return state;
@@ -574,7 +591,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
          conversation's reserve, the turn is `split`. */
       // v6.8.8.7 s4 (M3): a replay's arrangement holds for its whole run, whoever sits in the deep seat (deepFirstReady is
       // not asked then: the deep seat and its chart answer, and each turn records who did).
-      if (turnArrangement() === 'deep-first' && unrecognised && preScreen === 'none' && !deskFact && !hubFact && opts.deepFirstReady && (arrangementHeld() || await opts.deepFirstReady().catch(() => false))) {
+      if (turnArrangement() === 'deep-first' && unrecognised && preScreen === 'none' && !deskFact && !hubOwnsDeepTurn(text, hubFact) && opts.deepFirstReady && (arrangementHeld() || await opts.deepFirstReady().catch(() => false))) {
         const decisionId = `deep-${Date.now().toString(36)}`;
         /* v6.8.8.7 s5 (F7, Ty 12-08): with the command read on, the turn is read on this Mac first: a command is run by
            LocAI and no deep brain is asked; none, the turn goes on to the deep brain. One after the other, never both.

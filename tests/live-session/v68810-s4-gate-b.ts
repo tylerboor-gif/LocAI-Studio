@@ -17,7 +17,7 @@ import {
 import { runWebErrand, claudeAction, geminiAction, HALT_TEXT, NO_SITE_LINE, BROWSER_TOOLSET_CONFIGS } from '../../src/utils/tai/browser/computerUse';
 import { setBrowserUse, browserUseAllowed, BROWSER_USE_OFF_LINE } from '../../src/utils/tai/browser/browserUsePrefs';
 import { sendClaudeMessage } from '../../src/utils/anthropic';
-import { setPaidChoice, setPaidKeysForTests, resetPaidBrainForTests, draftFor, paidSpend } from '../../src/utils/tai/brains/paidBrain';
+import { setPaidChoice as choosePaidModel, setPaidKeysForTests, resetPaidBrainForTests, draftFor, paidSpend } from '../../src/utils/tai/brains/paidBrain';
 import { realtimeToolList, runRealtimeTool, WEB_ERRAND_DECLARATION, type RealtimeToolSources } from '../../src/utils/tai/brains/realtimeTools';
 import { REALTIME_TOOL_NAMES, REALTIME_TOOLS_LATER } from '../../scripts/tai-native/realtime-tools.mjs';
 import { realtimeConsentTools, saveRealtimePrefs } from '../../src/utils/tai/realtimePrefs';
@@ -28,6 +28,9 @@ import { createDeepSeat } from '../../src/utils/tai/brains/deepSeat';
 import { TURN_TOOLS, START_ERRAND_WEB } from '../../src/utils/tai/turn/tools';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+// v6.8.8.10 s5 (Z0.2, rule 19): the paid brain answers only while his Paid brain permission is on, so every choice here is made with it on.
+import { setPaidBrainAllowed } from '../../src/utils/tai/brains/paidBrainPrefs';
+const setPaidChoice: typeof choosePaidModel = c => { setPaidBrainAllowed(true); choosePaidModel(c); };
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const SITE = 'https://example-harbor.test';

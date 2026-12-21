@@ -89,7 +89,9 @@ export function StartBriefCard({ where }: { where: 'today' | 'companion' }) {
   useSyncExternalStore(subscribeStartBrief, startBriefRevision, startBriefRevision);
   const b = startBriefShown();
   if (!b) return null;
-  return <section className="tai-mini-convo tai-mini-brief tai-start-brief" data-tai-start-brief={where} aria-label="Your brief">
+  /* v6.8.8.10 s5 (Z0.5): on the Companion page it floats over the stage's upper left (bounded, its own Got it), so it never
+     pushes TIA or the composer down; on Today it stays at the top of the page. */
+  return <section className={`tai-mini-convo tai-mini-brief tai-start-brief${where === 'companion' ? ' is-floating' : ''}`} data-tai-start-brief={where} aria-label="Your brief">
     <p><span className="tai-drawer-who">TIA</span> {b.text}</p>
     <Button variant="quiet" size="sm" onClick={() => closeStartBrief()} data-tai-start-brief-close>Got it</Button>
   </section>;

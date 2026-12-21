@@ -76,13 +76,23 @@ export function Toggle({ checked, onChange, label, disabled, className, showStat
 export type SelectOption<T extends string> = { value: T; label: string; hint?: string; disabled?: boolean };
 /** A styled menu in place of a native <select>: a button that opens a listbox. Keyboard: Up/Down/Home/End move,
  *  Enter/Space choose, Escape closes, typing a letter jumps. Clicking outside closes it. */
-export function Select<T extends string>({ value, options, onChange, label, disabled, className, width = 'md', ...rest }: { value: T; options: ReadonlyArray<SelectOption<T>>; onChange: (v: T) => void; label: string; disabled?: boolean; className?: string; width?: 'sm' | 'md' | 'lg' } & Omit<HTMLAttributes<HTMLDivElement>, 'onChange'>) {
+export function Select<T extends string>({ value, options, onChange, label, disabled, className, width = 'md', portal = false, ...rest }: { value: T; options: ReadonlyArray<SelectOption<T>>; onChange: (v: T) => void; label: string; disabled?: boolean; className?: string; width?: 'sm' | 'md' | 'lg' | 'full';
+  /** v6.8.8.10 s5 (Gate Z0.4): the open list is placed on the app shell, fixed under its button, above any scrolling or
+   *  clipping box around the Select (a drawer, a popover). Closes on a pick, a click outside it and its button, and Escape. */ portal?: boolean } & Omit<HTMLAttributes<HTMLDivElement>, 'onChange'>) {
   const [open, setOpen] = useState(false), [active, setActive] = useState(0);
   const id = useId(), root = useRef<HTMLDivElement | null>(null), list = useRef<HTMLUListElement | null>(null);
   const current = options.find(o => o.value === value);
+  const [at, setAt] = useState<{ left: number; top: number; width: number; maxH: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!open || !portal) { setAt(null); return; }
+    const place = () => { const b = root.current?.getBoundingClientRect(); if (!b) return; const vh = Number.isFinite(window.innerHeight) ? window.innerHeight : 800;
+      setAt({ left: Math.round(b.left), top: Math.round(b.bottom + 6), width: Math.round(b.width), maxH: Math.max(120, Math.min(280, Math.round(vh - b.bottom - 18))) }); };
+    place(); window.addEventListener('resize', place); window.addEventListener('scroll', place, true);
+    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); };
+  }, [open, portal]);
   useEffect(() => {
     if (!open) return;
-    const close = (e: MouseEvent) => { if (root.current && !root.current.contains(e.target as Node)) setOpen(false); };
+    const close = (e: MouseEvent) => { const t = e.target as Node; if (root.current && !root.current.contains(t) && !list.current?.contains(t)) setOpen(false); };
     document.addEventListener('mousedown', close);
     return () => document.removeEventListener('mousedown', close);
   }, [open]);
@@ -105,8 +115,9 @@ export function Select<T extends string>({ value, options, onChange, label, disa
         <span className="ui-select-value">{current?.label ?? 'Choose…'}</span>
         <svg className="ui-select-chevron" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
       </button>
-      {open && (
-        <ul ref={list} id={`${id}-list`} role="listbox" tabIndex={-1} aria-label={label} className="ui-select-menu" aria-activedescendant={`${id}-o${active}`} onKeyDown={key}>
+      {open && (portal ? (x: ReactNode) => onShell(x) : (x: ReactNode) => x)(
+        <ul ref={list} id={`${id}-list`} role="listbox" tabIndex={-1} aria-label={label} className={cx('ui-select-menu', portal && 'is-portaled')} aria-activedescendant={`${id}-o${active}`} onKeyDown={key}
+          {...(portal ? { 'data-select-portal': '', style: at ? { left: at.left, top: at.top, minWidth: at.width, maxHeight: at.maxH } : { visibility: 'hidden' as const } } : {})}>
           {options.map((o, i) => (
             <li key={o.value} id={`${id}-o${i}`} role="option" aria-selected={o.value === value} aria-disabled={o.disabled || undefined} data-value={o.value}
               className={cx('ui-select-option', i === active && 'is-active', o.value === value && 'is-selected', o.disabled && 'is-disabled')}

@@ -8,7 +8,8 @@
 // answers. The real components and stores; the launcher is a stand-in transport (the consent ledger, made up); no Mac, no
 // model, no network, nothing reads today's date. $0.
 import '../support/setup';
-import { setPaidBrainAllowed } from '../../src/utils/tai/brains/paidBrainPrefs';
+import { setPaidBrainAllowed, PAID_CARD_OFF_NOTE, PAID_CARD_ZERO_EGRESS_NOTE } from '../../src/utils/tai/brains/paidBrainPrefs';
+import { paidReadiness } from '../../src/utils/tai/brains/paidBrain';
 import { strict as assert } from 'node:assert';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -165,8 +166,9 @@ try {
       resetDispatcherForTests(); setDispatchInputsForTests(inputs);
       const r = await dispatchCapability({ id: 'retrieval.weather', args: { latitude: 1, longitude: 2 }, requestedBy: 'owner-intent', exec: async () => ({ value: 'made up' }) });
       assert.equal(r.status, 'refused'); assert.match(r.reason, /Zero-egress is on, so nothing leaves this Mac/);
-      // the paid brain cannot be chosen in the seat meanwhile
-      await click(q('[data-tai-seat-pill="paid:gemini"]', m.host)); assert.equal(paidChoice(), null); assert.match(q('[data-tai-seat-note]', m.host)!.textContent!, /Zero-egress is on/);
+      // v6.8.8.10 s5 (Z0.2, rule 19; was: the pill chooses nothing under Zero-egress): it is chosen at once, says why it will not answer, and does not answer
+      await click(q('[data-tai-seat-pill="paid:gemini"]', m.host)); assert.ok(paidChoice(), 'chosen'); assert.equal(q('[data-tai-seat-note]', m.host)!.textContent, PAID_CARD_ZERO_EGRESS_NOTE);
+      const ready = paidReadiness(); assert.ok(!ready.ready && ready.why === 'switch-off', 'it may not answer');
       await click(masterSwitch(m.host, 'zero-egress')); assert.equal(cloud().dataset.dimmed, 'false', 'off: no longer dimmed');
     } finally { await m.unmount(); }
   });
@@ -181,8 +183,10 @@ try {
       assert.equal(qa('input', m.host).length, 0, 'read here; nothing that cannot move is drawn as a slider');
       await click(q('[data-tai-seat-pill="pcc"]', m.host)); assert.equal(loadDeepBrainChoice(), 'pcc');
       assert.equal(q('[data-tai-seat-params="none"] .ui-card-text', m.host)!.textContent, 'Set by Apple. Nothing here can move.');
-      setPaidBrainAllowed(true);   // v6.8.8.10 s5 (0.1, rule 19): a paid card is chosen only while his Paid brain permission is on
-      await click(q('[data-tai-seat-pill="paid:anthropic"]', m.host)); assert.equal(paidChoice() !== null, true, 'the paid brain chosen');
+      // v6.8.8.10 s5 (Z0.2): with Paid brain off the pill still chooses, and the card says why it will not answer
+      await click(q('[data-tai-seat-pill="paid:gemini"]', m.host)); assert.ok(paidChoice(), 'chosen with the switch off'); assert.equal(q('[data-tai-seat-note]', m.host)!.textContent, PAID_CARD_OFF_NOTE);
+      setPaidBrainAllowed(true);
+      await click(q('[data-tai-seat-pill="paid:anthropic"]', m.host)); assert.equal(paidChoice() !== null, true, 'the paid brain chosen'); assert.equal(q('[data-tai-seat-note]', m.host)?.textContent ?? '', '', 'switch on: no note');
       assert.equal(q('[role="radio"][aria-checked="true"]', m.host)!.dataset.taiSeatPill, 'paid:anthropic');
       assert.match(q('[data-tai-seat-params="none"] .ui-card-text', m.host)!.textContent!, /on its card in Accounts/);
       await click(q('[data-tai-seat-pill="qwen3.5-4b"]', m.host)); assert.equal(paidChoice(), null, 'a free brain leaves the paid one'); assert.equal(loadDeepBrainChoice(), 'qwen3.5-4b');
