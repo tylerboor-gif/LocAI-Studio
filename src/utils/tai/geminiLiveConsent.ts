@@ -35,8 +35,8 @@ export function geminiLiveConsentProblem(c: TaiPaidConsent | null | undefined, s
   if (c.audioEgressConsent !== true) return 'Audio egress to Google was not approved.';
   if (subject.privacy !== undefined && c.acknowledgedPrivacy !== subject.privacy) return 'The privacy terms changed after approval.';
   if (subject.rateAsOf !== undefined && c.pricingAsOf !== (subject.rateAsOf ?? undefined)) return 'Published pricing changed after approval.';
-  /* v6.8.8.10 s3 (Gate B): her tools, named from the one list (realtime-tools.mjs), only when his Realtime tools or camera
-     switch put them in the consent; the adapter declares no more than these, and the wire refuses any other name. */
+  /* v6.8.8.10 s3 (Gate B): her tools, named from the one list (realtime-tools.mjs), only when his Tools in cloud voice sessions switch (and, for a
+     picture, the one picture policy) put them in the consent; the adapter declares no more than these, and the wire refuses any other name. */
   if (c.tools.some(t => !(REALTIME_TOOL_NAMES as readonly string[]).includes(t))) return 'A tool LocAI never offers a realtime voice was named.';
   if (!Number.isFinite(c.capMs) || c.capMs <= 0 || c.capMs > GEMINI_LIVE_MAX_CAP_MS) return 'A duration of 1–5 minutes is required.';
   if (c.tier === 'paid') {

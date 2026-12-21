@@ -13,7 +13,7 @@ export async function geminiLiveBrokerStatus(hasKey: boolean, fetchImpl: typeof 
   }catch{return{available:false,state:'launcher-offline' as const,reason:'LocAI launcher unavailable; no provider call occurred.'};}
 }
 /** v6.8.8.10 s3 (Gate A3, B2): what the session is set up with beyond its persona and voice: the Live model, Live 1's
- *  thinking level, and the functions LocAI declares (only with his Realtime tools switch on). */
+ *  thinking level, and the functions LocAI declares (only with his Tools in cloud voice sessions switch on). */
 export interface GeminiLiveSessionSetup { model?: string; thinkingLevel?: string; tools?: ReadonlyArray<import('../../../scripts/tai-native/realtime-tools.d.mts').RealtimeToolDeclaration> }
 export async function mintGeminiLiveToken(profile: GeminiLiveProfile, key:string, ctx:TaiAdapterConnectContext, resumeHandle:string, fetchImpl?:typeof fetch, activity:Record<string,string|number>={}, session:GeminiLiveSessionSetup={}):Promise<GeminiLiveToken> {
   const model=session.model??GEMINI_LIVE_MODEL;

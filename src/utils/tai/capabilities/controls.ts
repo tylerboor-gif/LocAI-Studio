@@ -20,6 +20,7 @@ import { deskSeeAllowed, setDeskSeeAllowed, subscribeDeskSee } from '../senses/d
 import { nativeConsent, nativeConsentArm, nativeConsentDisarm } from '../nativeClient';
 import { DESKTOP_KINDS, DESKTOP_KIND_OF, desktopKindsOn, type DesktopKind } from '../senses/desktopBridge';   // v6.8.8.10 s2 (Gate A)
 import { loadRealtimePrefs, saveRealtimePrefs, subscribeRealtimePrefs, realtimePrefsRevision, type RealtimePrefs } from '../realtimePrefs';   // v6.8.8.10 s3
+import { browserUseChosen, setBrowserUse, subscribeBrowserUse, browserUseRevision } from '../browser/browserUsePrefs';   // v6.8.8.10 s4 (B1)
 
 export type MasterId = 'zero-egress' | 'spending' | 'files' | 'outside' | 'own' | 'hands' | 'microphone' | 'camera' | 'cloud-see';
 /** One switch that exists today, as Controls reads and writes it. `ledger`: a standing consent in the launcher goes with it
@@ -47,15 +48,17 @@ const cloudPref = (k: 'appleCloud' | 'autoEscalate' | 'macgptShare', label: stri
    cloud brain that takes pictures). */
 const realtime = (k: keyof RealtimePrefs, label: string): ControlSwitch => ({ id: `realtime:${k}`, label, byDefault: false, on: () => loadRealtimePrefs()[k], set: on => { saveRealtimePrefs({ [k]: on }); } });
 const REALTIME_VOICES = realtime('voices', 'Cloud voice sessions'), REALTIME_TOOLS = realtime('tools', 'Tools in cloud voice sessions');
+/* v6.8.8.10 s4 (B1): computer use inside LocAI Browser, off by default (browser/browserUsePrefs.ts). */
+const BROWSER_USE: ControlSwitch = { id: 'browser:computer-use', label: 'Browser computer use (Paid brain)', byDefault: false, on: browserUseChosen, set: on => setBrowserUse(on) };
 const sight = (x: typeof PAID_SEEABLE[number]): ControlSwitch => ({ id: `see:${x.source}`, label: x.label, byDefault: false, on: () => (loadPaidSight() as Record<string, boolean>)[x.source] === true, set: on => { setPaidMaySee(x.source, on); } });
 
 export const CONTROL_MASTERS: readonly ControlMaster[] = Object.freeze([
   { id: 'zero-egress', title: 'Zero-egress', inverted: true, says: 'Nothing she does leaves this Mac. Switching it on turns off every way out, listed here. Switch it off and the ones that were on come back.', changes: 'Brains & Hub, Web.',
     switches: [cloudPref('appleCloud', 'Apple private cloud', true), cloudPref('autoEscalate', 'Cloud Pro', false), cloudPref('macgptShare', 'MacGPT', false),
       { id: 'paid:card', label: 'Paid brain', byDefault: false, on: () => !!paidChoice(), set: on => selectPaidCard(on) },
-      cap('web.search', 'Web search and pages', true, 'browser-read'), cap('retrieval.weather', 'Weather'), REALTIME_VOICES, REALTIME_TOOLS] },
+      cap('web.search', 'Web search and pages', true, 'browser-read'), cap('retrieval.weather', 'Weather'), REALTIME_VOICES, REALTIME_TOOLS, BROWSER_USE] },
   { id: 'spending', title: 'Spending money', says: 'What may cost money. Every use is recorded with its cost, and paying for something always asks you first.', changes: 'Brains & Hub.',
-    switches: [cap('hub.escalate', 'Hub jobs, within your limits', false), { id: 'paid:card', label: 'Paid brain', byDefault: false, on: () => !!paidChoice(), set: on => selectPaidCard(on) }, REALTIME_VOICES, REALTIME_TOOLS] },
+    switches: [cap('hub.escalate', 'Hub jobs, within your limits', false), { id: 'paid:card', label: 'Paid brain', byDefault: false, on: () => !!paidChoice(), set: on => selectPaidCard(on) }, REALTIME_VOICES, REALTIME_TOOLS, BROWSER_USE] },
   { id: 'files', title: 'Writing and editing files', says: 'Where she may save or change a file. She writes a new copy beside the original and never over it.', changes: 'This Mac, Accounts.',
     switches: [cap('files.save-folder', 'Your save folder', true, 'save-folder'), cap('files.documents', 'Word, decks and sheets', true, 'documents-write'), cap('minutes.notes-send', 'Apple Notes'), cap('scribe.start', 'Minutes')] },
   { id: 'outside', title: 'Outside contact', says: 'Reaching anyone or anything outside LocAI. A send always shows you its own card first.', changes: 'Web, Accounts.',
@@ -128,9 +131,9 @@ export async function setMaster(id: MasterId, on: boolean): Promise<string[]> {
 let rev = 0; const listeners = new Set<() => void>();
 function changed() { rev++; for (const f of [...listeners]) { try { f(); } catch { /* one listener never stops the rest */ } } }
 let wired: Array<() => void> | null = null;
-export const controlsRevision = () => `${rev}.${shortcutPrefsRevision()}.${cloudPrefsRevision()}.${paidSightRevision()}.${paidChoiceRevision()}.${appHandsRevision()}.${heyTiaRevision()}.${realtimePrefsRevision()}`;
+export const controlsRevision = () => `${rev}.${shortcutPrefsRevision()}.${cloudPrefsRevision()}.${paidSightRevision()}.${paidChoiceRevision()}.${appHandsRevision()}.${heyTiaRevision()}.${realtimePrefsRevision()}.${browserUseRevision()}`;
 export function subscribeControls(f: () => void): () => void {
   listeners.add(f);
-  wired ??= [subscribeShortcutPrefs(changed), subscribeCloudPrefs(changed), subscribePaidSight(changed), subscribePaidChoice(changed), subscribeAppHands(changed), subscribeHeyTia(changed), subscribeDeskSee(changed), subscribeRealtimePrefs(changed)];
+  wired ??= [subscribeShortcutPrefs(changed), subscribeCloudPrefs(changed), subscribePaidSight(changed), subscribePaidChoice(changed), subscribeAppHands(changed), subscribeHeyTia(changed), subscribeDeskSee(changed), subscribeRealtimePrefs(changed), subscribeBrowserUse(changed)];
   return () => { listeners.delete(f); if (!listeners.size && wired) { for (const u of wired) u(); wired = null; } };
 }

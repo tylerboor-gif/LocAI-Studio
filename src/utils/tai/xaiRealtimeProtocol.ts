@@ -64,7 +64,7 @@ export const XAI_CLIENT_EVENTS = ['session.update', 'input_audio_buffer.append',
 export type XaiClientEvent = (typeof XAI_CLIENT_EVENTS)[number];
 
 /** v6.8.8.10 s3 (Gate B3): her tools as xAI's session takes them (client functions), from the bridge's declarations; the
- *  names are checked against the one list (realtime-tools.mjs). Empty while his Realtime tools switch is off. Pure. */
+ *  names are checked against the one list (realtime-tools.mjs). Empty while his Tools in cloud voice sessions switch is off. Pure. */
 export function xaiTools(tools: ReadonlyArray<RealtimeToolDeclaration>): Array<{ type: 'function'; name: string; description: string; parameters: Record<string, unknown> }> {
   const problem = tools.length ? realtimeToolsProblem(tools) : null;
   if (problem) throw new Error(`Grok tools: ${problem}`);
@@ -78,7 +78,7 @@ export function sessionUpdate(opts: { voice: string; instructions: string; trans
       instructions: opts.instructions,
       turn_detection: { type: 'server_vad' },
       /* v6.8.3 — no server-side tools (web/X/collections/MCP). v6.8.8.10 s3 (B3): her own tools as client functions, only
-         when his Realtime tools switch is on and the session's consent names them; LocAI runs each call. */
+         when his Tools in cloud voice sessions switch is on and the session's consent names them; LocAI runs each call. */
       tools: xaiTools(opts.tools ?? []),
       audio: {
         input: { format: { type: 'audio/pcm', rate: XAI_SAMPLE_RATE }, transport: 'json', ...(opts.transcribeInput ? { transcription: { model: 'grok-transcribe' } } : {}) },

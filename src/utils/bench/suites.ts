@@ -872,6 +872,10 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v68810-s3-gate-c-cloud-picture.ts',
   // v6.8.8.10 s3 Gate C1: look_camera through the Gemini Live 1 adapter with the real runRealtimeTool: one look, the video frame before the toolResponse, discard, liveLook counts only; a failed look sends no frame; a look finishing after stop is discarded
   'tests/live-session/v68810-s3-gate-c-look-camera.ts',
+  // v6.8.8.10 s4 Gate 0: Live 1's spoken turns (two turns with no finished flag are two user finals; a tool call gets his words; turnComplete and stop end his turn; empty emits nothing), the disclosure's rate date and what the model takes, the two realtime switches under Zero-egress and Spending (no model names, a stored camera ignored), the one picture policy, look_camera iff tools and look and vision, Live 1's card
+  'tests/live-session/v68810-s4-gate-0.ts',
+  // v6.8.8.10 s4 Gate A: whyWords says every host code in plain words (prefixes, unknown codes), outcomeLine and alreadyLine never show the code, termSource says read from the page and what it was matched to
+  'tests/live-session/v68810-s4-gate-a.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

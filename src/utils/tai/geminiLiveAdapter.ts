@@ -52,9 +52,12 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
   /* v6.8.8.10 s4 (0.3): his spoken turn ends when her answer, a tool call, the provider's turn end or Stop comes, not only on
      `inputTranscription.finished` (Gemini Live 1 never sends it: every turn of a session ran into one partial, and a tool
      call was handed no words). One final per turn, as xaiRealtimeAdapter.ts flushUser; nothing is emitted for an empty one. */
-  const flushInput=()=>{
+  const flushInput=(onAbort=false)=>{
     if(!inputId||!inputText.trim())return;
-    emit({type:'user.final',at:now(),turnId:inputId,text:inputText,source:'gemini-transcribed'});
+    const e={type:'user.final' as const,at:now(),turnId:inputId,text:inputText,source:'gemini-transcribed' as const};
+    // Stop: the controller aborts the session's signal before it stops the adapter, so the abort itself carries his last
+    // words (onAbort: the sink is told while the session still holds the turn; emit() drops anything after the abort).
+    if(onAbort){if(ctx&&!closing)ctx.sink.emit(e);}else emit(e);
     lastUserText=inputText;lastUserTurn=inputId;inputId=null;inputText='';
   };
   const ensureResponse=()=>{
@@ -146,7 +149,7 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
       if(ctx)throw new Error('Live adapter is single-use; explicitly Start a new connection');
       const approval=c.consent;
       const problem=geminiLiveConsentProblem(approval,{profileId:p.id,tier:p.tier});if(problem)throw new Error(`Exact Live profile approval required: ${problem}`);
-      ctx=c;closing=false;
+      ctx=c;closing=false;c.signal.addEventListener('abort',()=>flushInput(true),{once:true});   // s4 (0.3): Stop keeps what he just said
       const abort=()=>{void stop('setup/session aborted');};c.signal.addEventListener('abort',abort,{once:true});
       if(c.signal.aborted){await stop('cancelled before setup');throw new DOMException('Cancelled','AbortError');}
       try{

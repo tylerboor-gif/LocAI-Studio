@@ -16,6 +16,8 @@ import { geminiLiveConsentProblem } from '../../src/utils/tai/geminiLiveConsent'
 import { TaiSessionController, type TaiPaidConsent } from '../../src/utils/tai/sessionController';
 import { createFixtureAdapter } from '../../src/utils/tai/fixtureAdapter';
 import { realtimeConsentTools, saveRealtimePrefs } from '../../src/utils/tai/realtimePrefs';
+import { setCapabilitySwitch } from '../../src/utils/tai/shortcutPrefs';
+import { setPaidMaySee } from '../../src/utils/tai/brains/paidSight';
 import { saveCloudPrefs } from '../../src/utils/tai/cloudPrefs';
 import { liveCardFor, MODEL_CARDS, DEFAULT_VALUES } from '../../src/utils/tai/modelConfig';
 import type { DeepToolDeps } from '../../src/utils/tai/turn/deepTools';
@@ -25,13 +27,13 @@ import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const L1 = 'gemini-live-1', L38 = 'gemini-3.8-live';
 const names = (l: Array<{ name: string }>) => l.map(t => t.name);
-const src = (o: Partial<RealtimeToolSources> = {}): RealtimeToolSources => ({ tools: true, camera: false, lookOn: true, maySee: () => false, desktopKinds: [], provider: 'gemini', ...o });
+const src = (o: Partial<RealtimeToolSources> = {}): RealtimeToolSources => ({ tools: true, look: false, vision: true, maySee: () => false, desktopKinds: [], ...o })   // s4 (0.5), rule 19: {tools, look, vision, maySee, desktopKinds}; no camera, lookOn or provider;
 const only = (...s: string[]) => (x: string) => s.includes(x);
 
 /* ───────────── 1. what is declared ───────────── */
 proves({ ...C, id: 'v68810.s3.b.the_list_is_empty_with_both_switches_off', sourceRef: 'brains/realtimeTools.ts realtimeToolList' }, () => {
-  assert.deepEqual(realtimeToolList(src({ tools: false, camera: false, maySee: () => true, desktopKinds: ['clipboard'] })), []);
-  assert.deepEqual(realtimeToolList(src({ tools: false, camera: false, lookOn: false })), []);
+  assert.deepEqual(realtimeToolList(src({ tools: false, look: false, maySee: () => true, desktopKinds: ['clipboard'] })), []);
+  assert.deepEqual(realtimeToolList(src({ tools: false, look: false, vision: false })), []);
 });
 
 proves({ ...C, id: 'v68810.s3.b.look_up_and_on_this_mac_are_always_offered_with_tools_on_and_the_private_ones_follow_what_the_paid_brain_may_see', sourceRef: 'brains/realtimeTools.ts realtimeToolList; paidSight maySee' }, () => {
@@ -50,17 +52,16 @@ proves({ ...C, id: 'v68810.s3.b.look_up_and_on_this_mac_are_always_offered_with_
   assert.doesNotMatch(noDesk.description, /read_window/); assert.match(desk.description, /read_window/);
 });
 
-proves({ ...C, id: 'v68810.s3.b.look_camera_needs_camera_on_the_look_ability_and_gemini', sourceRef: 'brains/realtimeTools.ts realtimeToolList (look_camera)' }, () => {
-  assert.deepEqual(names(realtimeToolList(src({ tools: false, camera: true }))), ['look_camera'], 'camera alone, no other tool');
-  assert.deepEqual(names(realtimeToolList(src({ camera: true }))), ['look_up', 'on_this_mac', 'look_camera']);
-  assert.ok(!names(realtimeToolList(src({ camera: false }))).includes('look_camera'), 'camera off');
-  assert.ok(!names(realtimeToolList(src({ camera: true, lookOn: false }))).includes('look_camera'), 'her look ability off');
-  assert.ok(!names(realtimeToolList(src({ camera: true, provider: 'xai' }))).includes('look_camera'), 'never on Grok');
-  assert.deepEqual(realtimeToolList(src({ tools: false, camera: true, provider: 'xai' })), []);
+proves({ ...C, id: 'v68810.s3.b.look_camera_needs_tools_the_one_picture_policy_and_a_model_that_takes_pictures', sourceRef: 'brains/realtimeTools.ts realtimeToolList (look_camera)' }, () => {
+  // s4 (0.5), rule 19: look_camera is declared iff tools && look (the one picture policy) && vision (the session's model takes pictures)
+  assert.deepEqual(names(realtimeToolList(src({ look: true }))), ['look_up', 'on_this_mac', 'look_camera']);
+  assert.ok(!names(realtimeToolList(src({ look: false }))).includes('look_camera'), 'picture policy off');
+  assert.ok(!names(realtimeToolList(src({ look: true, vision: false }))).includes('look_camera'), 'a model that takes no pictures (Grok, 3.8 Live)');
+  assert.deepEqual(realtimeToolList(src({ tools: false, look: true })), [], 'no tools, no look_camera alone');
 });
 
 proves({ ...C, id: 'v68810.s3.b.every_declaration_passes_the_wire_check_and_keeps_only_the_schema_fields_a_provider_takes', sourceRef: 'realtime-tools.mjs realtimeToolsProblem; brains/realtimeTools.ts realtimeSchema' }, () => {
-  const all = realtimeToolList(src({ camera: true, maySee: () => true, desktopKinds: ['finder', 'browser_tab', 'clipboard'] }));
+  const all = realtimeToolList(src({ look: true, maySee: () => true, desktopKinds: ['finder', 'browser_tab', 'clipboard'] }));
   assert.deepEqual(names(all), ['look_up', 'read_calendar', 'remember', 'desktop_context', 'on_this_mac', 'look_camera']);
   assert.deepEqual(names(all).slice().sort(), [...REALTIME_TOOL_NAMES].sort(), 'exactly the one list');
   assert.equal(realtimeToolsProblem(all), null);
@@ -245,32 +246,32 @@ await provesAsync({ ...C, id: 'v68810.s3.b.the_controller_refuses_an_unknown_too
 
 await provesAsync({ ...C, id: 'v68810.s3.b.realtime_consent_tools_follow_his_switches', sourceRef: 'realtimePrefs.ts realtimeConsentTools' }, async () => {
   localStorage.clear(); saveCloudPrefs({ zeroEgress: false });
-  assert.deepEqual(realtimeConsentTools({ camera: true }), [], 'default: all off');
-  saveRealtimePrefs({ voices: false, tools: true, camera: true }); assert.deepEqual(realtimeConsentTools({ camera: true }), [], 'voices off');
-  saveRealtimePrefs({ voices: true, tools: false, camera: false }); assert.deepEqual(realtimeConsentTools({ camera: true }), [], 'voices on, nothing else');
+  assert.deepEqual(realtimeConsentTools({ vision: true }), [], 'default: all off');
+  saveRealtimePrefs({ voices: false, tools: true }); assert.deepEqual(realtimeConsentTools({ vision: true }), [], 'voices off');
+  saveRealtimePrefs({ voices: true, tools: false }); assert.deepEqual(realtimeConsentTools({ vision: true }), [], 'voices on, tools off: nothing');
   saveRealtimePrefs({ tools: true });
   const nonCamera = REALTIME_TOOL_NAMES.filter(n => n !== 'look_camera');
-  assert.deepEqual(realtimeConsentTools({ camera: false }), nonCamera); assert.deepEqual(realtimeConsentTools({ camera: true }), nonCamera, 'camera switch off: no look_camera');
-  saveRealtimePrefs({ camera: true });
-  assert.deepEqual(realtimeConsentTools({ camera: true }), [...nonCamera, 'look_camera']); assert.deepEqual(realtimeConsentTools({ camera: false }), nonCamera, 'the provider cannot be sent a snapshot');
-  saveRealtimePrefs({ tools: false }); assert.deepEqual(realtimeConsentTools({ camera: true }), ['look_camera']);
-  saveRealtimePrefs({ tools: true }); saveCloudPrefs({ zeroEgress: true }); assert.deepEqual(realtimeConsentTools({ camera: true }), [], 'Zero-egress on');
-  saveCloudPrefs({ zeroEgress: false }); localStorage.clear();
+  assert.deepEqual(realtimeConsentTools({ vision: false }), nonCamera); assert.deepEqual(realtimeConsentTools({ vision: true }), nonCamera, 'picture policy off: no look_camera');
+  setCapabilitySwitch('sense.look', true); setPaidMaySee('look', true);   // the one picture policy: her camera ability and pictures and looks
+  assert.deepEqual(realtimeConsentTools({ vision: true }), [...nonCamera, 'look_camera']); assert.deepEqual(realtimeConsentTools({ vision: false }), nonCamera, 'the model cannot be sent a snapshot');
+  saveRealtimePrefs({ tools: false }); assert.deepEqual(realtimeConsentTools({ vision: true }), [], 'tools off: nothing, not even look_camera');
+  saveRealtimePrefs({ tools: true }); saveCloudPrefs({ zeroEgress: true }); assert.deepEqual(realtimeConsentTools({ vision: true }), [], 'Zero-egress on');
+  saveCloudPrefs({ zeroEgress: false }); setPaidMaySee('look', false); localStorage.clear();
 });
 
 /* ───────────── 7. the cards ───────────── */
 proves({ ...C, id: 'v68810.s3.b.the_grok_and_live_1_cards_say_what_his_switches_allow', sourceRef: 'modelConfig.ts liveCardFor' }, () => {
   const values = { geminiFree: { ...DEFAULT_VALUES.geminiFree, model: L1 }, geminiPaid: { ...DEFAULT_VALUES.geminiPaid, model: L1 } };
   const card = (id: string) => MODEL_CARDS.find(c => c.id === id)!;
-  const on = { tools: true, camera: true }, off = { tools: false, camera: false };
+  const on = { tools: true, look: true }, off = { tools: false, look: false };
   const grokOn = liveCardFor(card('xai-realtime'), values, on), grokOff = liveCardFor(card('xai-realtime'), values, off);
   assert.equal(grokOn.tools.length, 1); assert.match(grokOn.tools[0]!.value, /^On/); assert.match(grokOff.tools[0]!.value, /^Off/);
-  assert.equal(liveCardFor(card('xai-realtime'), values, { tools: true, camera: false }).tools[0]!.value, grokOn.tools[0]!.value, 'Grok follows tools only');
+  assert.equal(liveCardFor(card('xai-realtime'), values, { tools: true, look: false }).tools[0]!.value, grokOn.tools[0]!.value, 'Grok follows tools only (not the picture policy)');
   for (const id of ['gemini-live-free', 'gemini-live-paid']) {
-    const a = liveCardFor(card(id), values, on), b = liveCardFor(card(id), values, off), t = liveCardFor(card(id), values, { tools: true, camera: false }), k = liveCardFor(card(id), values, { tools: false, camera: true });
+    const a = liveCardFor(card(id), values, on), b = liveCardFor(card(id), values, off), t = liveCardFor(card(id), values, { tools: true, look: false }), k = liveCardFor(card(id), values, { tools: false, look: true });
     const cam = (x: any) => x.facts.find((f: any) => f.label === 'Images and video').value;
     assert.match(a.tools[0]!.value, /^On/); assert.match(b.tools[0]!.value, /^Off/); assert.match(t.tools[0]!.value, /^On/); assert.match(k.tools[0]!.value, /^Off/);
-    assert.equal(cam(a), 'One camera snapshot when you ask'); assert.match(cam(b), /^Off/); assert.match(cam(t), /^Off/); assert.equal(cam(k), 'One camera snapshot when you ask');
+    assert.equal(cam(a), 'One camera snapshot when you ask'); assert.match(cam(b), /^Off/); assert.match(cam(t), /^Off/); assert.equal(cam(k), 'One camera snapshot when you ask', 'the picture line follows the picture policy only');
     assert.equal(a.model, L1);
   }
   // 3.8 Live: the card as it is

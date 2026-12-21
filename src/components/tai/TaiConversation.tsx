@@ -259,7 +259,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const paid = transport?.egress === 'xai-realtime';
   const showSessionFacts = live || s.mode === picked;
   /* v6.8.8.10 s3 (Gate A3) [Ty, 12-20: the per-session egress boxes moved to standing Controls]: a Gemini Live or Grok session
-     needs no box ticked each time. With "Realtime cloud voices" on under Abilities › Controls (and Zero-egress off) Start
+     needs no box ticked each time. With "Cloud voice sessions" on under Abilities › Controls (and Zero-egress off) Start
      connects; the consent the box used to build is built the same way at Start, bound to this profile, its revision and
      privacy terms, the voice, the limit chosen here and, for Paid, the alert target here (Advisory, never a ceiling). The
      controller and the minter still check it exactly (geminiLiveConsent.ts, sessionController.ts). */
@@ -412,7 +412,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
               </div>
               {/* v6.8.8.10 s3 (A3): his standing switch, not a box per session: what Start will do, or why it cannot. */}
               <p className={`tai-fine taui-standing${approved ? ' on' : ''}`} data-tai-consent={approved ? 'standing' : 'off'} id={consentHelp}>{approved
-                ? <>Start connects one Grok voice session · up to {capMin} min · {fmtUsd(transport.ratePerMinuteUsd)}/min · about {fmtUsd(transport.ratePerMinuteUsd == null ? null : transport.ratePerMinuteUsd * capMin)} base. Realtime cloud voices is on in Controls.</>
+                ? <>Start connects one Grok voice session · up to {capMin} min · {fmtUsd(transport.ratePerMinuteUsd)}/min · about {fmtUsd(transport.ratePerMinuteUsd == null ? null : transport.ratePerMinuteUsd * capMin)} base. Cloud voice sessions is on in Controls.</>
                 : standingWhy ?? 'Unavailable.'}</p>
               <p className="tai-fine">LocAI stops the session at the limit; xAI's invoice is not capped by LocAI.</p>
               {/* G2b: no caret folds in the rail; the rate's source is one quiet line under the consent. */}

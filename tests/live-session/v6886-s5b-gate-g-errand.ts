@@ -161,7 +161,7 @@ proves({ ...C, id: 'v6886.s5b.g_outcomeLine_for_each_booking_state', sourceRef: 
   const nr = outcomeLine(book({ state: 'not-reserved' })); assert.ok(nr.includes('holds no booking') && nr.includes("won't press it again"), nr);
   const pay = outcomeLine(book({ state: 'payment' })); assert.ok(pay.includes('$40.50') && pay.includes('takes payment') && pay.includes('that one is yours') && pay.includes("filled nothing in"), pay);
   assert.equal(outcomeLine(book({ state: 'stopped' })), 'Okay, I stopped there. Nothing more was pressed.');
-  assert.equal(outcomeLine(book({ state: 'failed', code: 'label-not-found' })), "I stopped on the practice site (label-not-found). I didn't press anything there; my window is open on the page.");
+  assert.equal(outcomeLine(book({ state: 'failed', code: 'label-not-found' })), "I stopped on the practice site: it could not go on. I didn't press anything there; my window is open on the page.");
   assert.equal(outcomeLine(book({ state: 'failed' })), "I stopped on the practice site. I didn't press anything there; my window is open on the page.", 'no code: no empty brackets');
   assert.equal(outcomeLine(book({ state: 'failed', siteName: 'ParkRDU' })).startsWith('I stopped on ParkRDU.'), true, 'the site is named as the page calls it');
   const needs = outcomeLine(book({ state: 'needs', needs: ['inTime', 'outTime'] })); assert.ok(needs.includes('I need the time the car goes in and the time the car comes out') && needs.endsWith('What are they?'), needs);
@@ -176,10 +176,10 @@ proves({ ...C, id: 'v6886.s5b.g_momentOf_termSource_and_bookingSteps', sourceRef
   assert.deepEqual(['step', 'needs', 'sign-in'].map(s => m(s as Booking['state'])), ['step', 'needs', 'sign-in'], 'the three Gate H moments');
   assert.equal(momentOf(book({ state: 'changed', terms: { ...TERMS, total: 'not shown' } })), 'step', 'a change on a page with no terms is asked again as a step');
   assert.deepEqual([...WAITING_MOMENTS], ['ask', 'changed', 'step', 'needs', 'sign-in', 'pay'], 'the moments that wait on Ty');
-  assert.equal(termSource('in', true), 'from Calendar, confirmed by you'); assert.equal(termSource('out', true), 'from Calendar, confirmed by you');
-  assert.equal(termSource('in', false), 'from Calendar', 'days he has not confirmed are not said to be confirmed'); assert.equal(termSource('out', false), 'from Calendar');
-  assert.equal(termSource('in', true, 'mail'), 'from Mail, confirmed by you'); assert.equal(termSource('out', false, 'mail'), 'from Mail', 'the days\' own source is named');
-  assert.equal(termSource('in', true, 'ty'), 'from you'); assert.equal(termSource('out', false, 'ty'), 'from you', 'days he said himself');
+  assert.equal(termSource('in', true), 'from the page, for the days from Calendar, confirmed by you'); assert.equal(termSource('out', true), 'from the page, for the days from Calendar, confirmed by you');
+  assert.equal(termSource('in', false), 'from the page, for the days from Calendar', 'days he has not confirmed are not said to be confirmed'); assert.equal(termSource('out', false), 'from the page, for the days from Calendar');
+  assert.equal(termSource('in', true, 'mail'), 'from the page, for the days from Mail, confirmed by you'); assert.equal(termSource('out', false, 'mail'), 'from the page, for the days from Mail', 'the days\' own source is named');
+  assert.equal(termSource('in', true, 'ty'), 'from the page, for the days you gave'); assert.equal(termSource('out', false, 'ty'), 'from the page, for the days you gave', 'days he said himself');
   assert.equal(termSource('vehicle', true), 'from you'); assert.equal(termSource('vehicle', false), 'from you');
   for (const k of ['lot', 'price', 'fees', 'total', 'cancelling'] as const) assert.equal(termSource(k, true), 'from the page', k);
   const st = (b: Booking | null) => bookingSteps(b).map(s => s.state).join(',');

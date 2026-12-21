@@ -73,7 +73,7 @@ export function TaiModelSettings({ mode, live, startedWith }: { mode: TaiSession
 export function TaiModelTools({ mode }: { mode: TaiSessionMode }) {
   useSyncExternalStore(subscribeDeepBrain, deepBrainRevision);
   useSyncExternalStore(subscribeModelConfig, modelConfigVersion);   // v6.8.8.10 s3 (A3): Live 1's tools follow its model choice
-  useSyncExternalStore(subscribeRealtimePrefs, realtimePrefsRevision, realtimePrefsRevision);   // and his Realtime tools switch (B)
+  useSyncExternalStore(subscribeRealtimePrefs, realtimePrefsRevision, realtimePrefsRevision);   // and his Tools in cloud voice sessions switch (B)
   const cardId = cardForMode(mode), found = MODEL_CARDS.find(c => c.id === cardId), card = found ? liveCardFor(modelCardFor(found, loadDeepBrain()), modelConfigValues()) : undefined;
   if (!card) return null;
   return <div className="taui-model-tools" data-tai-model-tools={card.id}>
