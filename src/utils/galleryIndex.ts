@@ -220,6 +220,33 @@ export function buildRowModel(list: IndexRecord[], o: LayoutOpts): RowModel {
 }
 
 /**
+ * v6.8.8.10 s5 (Gate B): the Randomize view's layout: no day sections. Entries new since the shuffle (`pinned`, at the head
+ * of the list) sit under their own header at the top, then the shuffled wall under one header; with nothing new, the wall
+ * alone with no header. The spine reads no days from it. Pure.
+ */
+export function buildFlatRowModel(list: IndexRecord[], o: LayoutOpts, pinned = 0): RowModel {
+  const gap = o.gap ?? 11, headerH = o.headerH ?? 34, sectionGap = o.sectionGap ?? 14;
+  const columns = columnsFor(o.width, o.cell, gap);
+  const cellH = Math.floor((o.width - gap * (columns - 1)) / columns) + gap;
+  const rows: Row[] = [], indexById = new Map<string, number>(), rowOfIndex = new Int32Array(list.length), rowOfDay = new Map<string, number>();
+  let y = 0;
+  const section = (key: string, label: string | null, from: number, to: number) => {
+    if (to <= from) return;
+    if (label) { if (rows.length) y += sectionGap; rows.push({ type: 'header', dayKey: key, label, count: to - from, y, h: headerH }); y += headerH; }
+    for (let k = from; k < to; k += columns) {
+      const end = Math.min(to, k + columns);
+      for (let n = k; n < end; n++) { indexById.set(list[n].id, n); rowOfIndex[n] = rows.length; }
+      rows.push({ type: 'cells', dayKey: key, from: k, to: end, y, h: cellH });
+      y += cellH;
+    }
+  };
+  const p = Math.max(0, Math.min(pinned, list.length));
+  section('new', p ? 'New since your shuffle' : null, 0, p);
+  section('shuffled', p ? 'Shuffled' : null, p, list.length);
+  return { rows, height: y, indexById, rowOfIndex, rowOfDay, days: [], columns };
+}
+
+/**
  * Which rows to render for a scroll position. `overscan` rows above and below
  * keep the edges from flickering during a fast flick; binary search keeps the
  * lookup O(log n) so this can run on every scroll frame without allocating.

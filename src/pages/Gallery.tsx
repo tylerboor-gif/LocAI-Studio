@@ -9,7 +9,7 @@ import { MediaLightbox } from '../components/MediaLightbox';
 import { GalleryLockGate } from '../components/GalleryLock';
 import { GalleryMaintenance } from './MatchThumbnail';
 import {
-  galleryDisplayTimestamp, buildRowModel, visibleRange, dayAtOffset, spineModel, offsetForId, offsetForDay,
+  galleryDisplayTimestamp, buildRowModel, buildFlatRowModel, visibleRange, dayAtOffset, spineModel, offsetForId, offsetForDay,
   facetCounts, dayLabel as dayLabelOf, monthLabel,
   type IndexRecord, type GalleryFilters,
 } from '../utils/galleryIndex';
@@ -27,6 +27,9 @@ import { ArchiveBackup } from '../components/ArchiveBackup';
 import { ensureCollectionNamed, COMPARE_IMAGE_COLLECTION, COMPARE_VIDEO_COLLECTION, loadDocument } from '../utils/chatArchive';
 import { MessageContent } from '../components/MessageContent';
 import { idbGet as idbGetRaw, idbPut as idbPutRaw } from '../utils/idb';
+import { galleryView, subscribeGalleryView, galleryViewRevision, randomized, reshuffleGallery, setGalleryView } from '../utils/galleryShuffle';   // v6.8.8.10 s5 (Gate B)
+import { useCardShootout } from '../components/GalleryShootout';   // v6.8.8.10 s5 (B5)
+import { Toggle } from '../components/ui';
 
 // ── Gallery ───────────────────────────────────────────────────────────────────
 // Browses the PERMANENT archive: every generation's prompt + settings + a small
@@ -669,7 +672,7 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
 
   // The filtered+sorted view — memoized so the hydration effect below can key on
   // exactly what's rendered.
-  const filtered = React.useMemo(() => {
+  const timelineList = React.useMemo(() => {
     const base = records
       .filter(r =>
         // A grid view overrides every other filter — you asked for THAT set.
@@ -725,6 +728,41 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
     return out;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [records, gridFilter, modeFilter, dateFilter, collectionFilter, providerFilter, starredOnly, starredIds, referencedOnly, referencedEntryIds, search, sortDir, semanticOrder, expandedGroups]);
+  /* v6.8.8.10 s5 (Gate B, Ty 12-21 locked): Timeline is the day-grouped wall above; Randomize lays the same entries out in his
+     shuffle's order, the entries new since that shuffle pinned first (utils/galleryShuffle.ts). A grid view and a search by
+     meaning keep their own order. The view and the order are kept across pages and restarts. */
+  React.useSyncExternalStore(subscribeGalleryView, galleryViewRevision, galleryViewRevision);
+  const gv = galleryView();
+  const randomOn = gv.view === 'randomize' && !gridFilter && !semanticOrder;
+  const shuffled = React.useMemo(() => (randomOn ? randomized(timelineList, gv.order) : null), [randomOn, timelineList, gv.order]);
+  const filtered = shuffled ? shuffled.list : timelineList;
+  /* B2: the shuffle's flight. Before the order changes, the cards on screen note where they are; after it lays out, each that
+     is still on screen glides from there to its new slot (a FLIP transform, Web Animations), and one that arrives fades in.
+     Nothing moves under reduced motion. */
+  const flipFrom = useRef<Map<string, DOMRect> | null>(null);
+  const noteFlip = () => {
+    if (typeof window === 'undefined' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { flipFrom.current = null; return; }
+    const m = new Map<string, DOMRect>();
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('.gal-wall .gallery-card[id^="gal-"]'))) m.set(el.id, el.getBoundingClientRect());
+    flipFrom.current = m;
+  };
+  const allIds = () => records.map(r => r.id);
+  const pressRandomize = () => { noteFlip(); reshuffleGallery(allIds()); };
+  const flipView = (on: boolean) => { noteFlip(); setGalleryView(on ? 'randomize' : 'timeline', allIds()); };
+  React.useLayoutEffect(() => {
+    const from = flipFrom.current; flipFrom.current = null;
+    if (!from) return;
+    const raf = requestAnimationFrame(() => {
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>('.gal-wall .gallery-card[id^="gal-"]'))) {
+        if (typeof el.animate !== 'function') return;
+        const was = from.get(el.id), now = el.getBoundingClientRect();
+        if (was) { const dx = was.left - now.left, dy = was.top - now.top; if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+          el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 560, easing: 'cubic-bezier(.2,.8,.2,1)' }); }
+        else el.animate([{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: 'ease-out' });
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [gv.seed, randomOn]);
 
   /** Every grid in the archive, newest first — drives the Grids strip. */
   const grids = React.useMemo(() => {
@@ -775,6 +813,15 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
   }, [active, filtered, hydrateFrom, hydrateTo]);
 
   const [detail, setDetail] = useState<ArchiveRecord | null>(null);
+  /* v6.8.8.10 s5 (B5): Welcome's hover shootout on each card (components/GalleryShootout.tsx). Open opens the entry's detail;
+     Redo sends it back to where it was made, as the detail's Redo does. It closes on scroll, a click, a drag, and when the
+     detail or the lightbox opens. */
+  const shoot = useCardShootout({
+    onOpen: id => { const r = records.find(x => x.id === id); if (r) setDetail(r); },
+    onRedo: id => { const r = records.find(x => x.id === id); if (r) onRedo?.(stubFromRecord(r)); },
+  });
+  const shootCloseRef = useRef(shoot.close); shootCloseRef.current = shoot.close;
+  useEffect(() => { if (detail) shoot.close(); }, [detail]);   // eslint-disable-line react-hooks/exhaustive-deps
   /* ⚠️ v5.1.7.3 — THE DETAIL OVERLAY NEEDS THE ARCHIVE, NOT THE RECORD.
    *
    * It rendered `detail.thumb` directly. That field is only populated by the
@@ -1257,7 +1304,11 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
               <div key={rec.id} id={`gal-${rec.id}`}
                 className={`gallery-card${flashId === rec.id ? ' gal-flash' : ''}${isSelected ? ' is-selected' : ''}`}
                 onPointerMove={trackSheen}
+                {...shoot.bind({ id: rec.id, prompt: rec.prompt, model: rec.model, mode: String(rec.mode), space: rec.provider ?? 'xai', created: galleryDisplayTimestamp(rec) })}
+                tabIndex={0}
+                onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); shoot.close(); setDetail(rec); setEditingPrompt(false); } }}
                 onClick={e => {
+                  shoot.close();   // s5 (B5)
                   // Cmd/Ctrl-click toggles selection instead of opening detail.
                   ripple(e.currentTarget);
                   if (e.metaKey || e.ctrlKey) { toggleSelected(rec.id); return; }
@@ -1265,6 +1316,7 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
                 }}
                 draggable
                 onDragStart={e => {
+                  shoot.close();   // s5 (B5): never in the way of a drag to a collection
                   // If this card is part of a selection, drag the whole set;
                   // otherwise just this one.
                   const ids = isSelected && selectedIds.size > 0 ? [...selectedIds] : [rec.id];
@@ -1471,6 +1523,7 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
   // sixty-card subtree and the queue is what you feel as lag.
   const scrollRaf = React.useRef(0);
   const onWallScroll = React.useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    shootCloseRef.current();   // s5 (B5): the shootout goes with any scroll
     const top = (e.target as HTMLDivElement).scrollTop;
     if (scrollRaf.current) return;
     scrollRaf.current = requestAnimationFrame(() => {
@@ -1550,8 +1603,9 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
   const measured = wallW >= 200;
 
   const rowModel = React.useMemo(
-    () => buildRowModel(filtered as unknown as IndexRecord[], { width: Math.max(240, wallW), cell: cellSize }),
-    [filtered, wallW, cellSize]);
+    () => shuffled ? buildFlatRowModel(filtered as unknown as IndexRecord[], { width: Math.max(240, wallW), cell: cellSize }, shuffled.pinned)
+      : buildRowModel(filtered as unknown as IndexRecord[], { width: Math.max(240, wallW), cell: cellSize }),
+    [filtered, shuffled, wallW, cellSize]);
 
   const range = visibleRange(rowModel, scrollTop, viewH);
 
@@ -1676,7 +1730,7 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
               so everything made before it is untagged. This reads the archive's
               OWN metadata — settings text and compareId — rather than guessing
               from prompts, and skips anything already in the collection. */}
-          <button className="btn btn-ghost" style={{ fontSize: 11 }} disabled={!!sorting}
+          <button className="btn btn-ghost gal-actbtn" disabled={!!sorting}
             title="Find older Compare generations by their stored settings and file them into the Compare collections"
             onClick={async () => {
               setSorting('Reading the archive…');
@@ -1713,9 +1767,8 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
           </button>
           <button
             type="button"
-            className="btn btn-ghost"
+            className="btn btn-ghost gal-actbtn"
             style={{
-              fontSize: 11,
               opacity: selectedIds.size > 1 ? 1 : 0.45,
               cursor: selectedIds.size > 1 ? 'pointer' : 'not-allowed',
             }}
@@ -1736,13 +1789,13 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
               })();
             }}
           >★ Favorite selected{selectedIds.size > 1 ? ` (${selectedIds.size})` : ''}</button>
-          <button className={`btn ${showBackup ? 'btn-primary' : 'btn-ghost'}`} style={{ fontSize: 11 }}
+          <button className={`btn ${showBackup ? 'btn-primary' : 'btn-ghost'} gal-actbtn`}
             onClick={() => setShowBackup(v => !v)}
             title="Back up or restore the whole archive — records, media, collections and prompts">
             ⛨ Backup
           </button>
           {onImport && (
-            <button className="btn btn-ghost" style={{ fontSize: 11 }} onClick={onImport}
+            <button className="btn btn-ghost gal-actbtn" onClick={onImport}
               title="Import a history JSON backup — entries are archived here too">⬆ Import</button>
           )}
           {/* v5.2.3 — the second search box is GONE. It sat in the actions row
@@ -1756,9 +1809,17 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
               <button className="btn btn-ghost" style={{ fontSize: 11 }} onClick={() => setConfirmWipe(false)}>Cancel</button>
             </>
           ) : (
-            <button className="btn btn-ghost" style={{ fontSize: 11, color: 'var(--red, #dc2626)' }}
+            <button className="btn btn-ghost gal-actbtn gal-actbtn-danger"
               onClick={() => setConfirmWipe(true)} title="Delete the entire archive (prompts + thumbnails)">Wipe archive</button>
           )}
+          {/* v6.8.8.10 s5 (B1, Ty 12-21 locked): Randomize: the button reshuffles on every press (and turns Randomize on); the
+              switch beside it goes between the day-by-day Timeline and the Randomize wall. */}
+          <span className="gal-random" role="group" aria-label="Gallery view" data-gal-view={gv.view}>
+            <button type="button" className="btn btn-ghost gal-actbtn gal-random-btn" data-gal-randomize onClick={pressRandomize}
+              title={randomOn ? 'Shuffle again (new entries join the shuffle)' : 'Shuffle the wall and switch to Randomize'}><span aria-hidden>⤨</span> Randomize</button>
+            <Toggle className="gal-random-toggle" label="Randomize view" checked={gv.view === 'randomize'} onChange={flipView} showLabel={false} showState={false} data-gal-randomize-toggle />
+            <span className="gal-random-word" aria-hidden>{gv.view === 'randomize' ? 'Randomize' : 'Timeline'}</span>
+          </span>
         </div>
       </div>
 
@@ -2039,7 +2100,7 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
               and no border, so it never competes with the nav rail beside it.
               It sits on the LEFT deliberately — anything within reach of the
               right edge fights the settings rail's hover-reveal. */}
-          <div className="gal-spinewrap">
+          <div className={`gal-spinewrap${randomOn ? ' is-random' : ''}`} data-gal-spine={randomOn ? 'receded' : 'shown'}>
           <div className="gal-spine" ref={spineRef} aria-hidden="true">
             {spine.map(mo => (
               <div key={mo.month} className="gal-spine-mo">
