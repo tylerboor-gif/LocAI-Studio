@@ -10,7 +10,7 @@ Work continued from `f12f8ad9` (session 4's tip on `claude/great-pascal-xgebkz`;
 
 ## Commits
 
-(filled as the gates land)
+All carry the skip marker except the session's one CI push. `2463ffd4` Gate 0 code; `0a8a1c05` Gate A code, Gate 0's tests and the paid card test's rewrite; `1cf4ab3e` Gate B code; `957dc0d2` Gate C, the stage's full width, Gates A to C's tests and every rewrite: the session's one CI push, run 50878456321 (sandbox CI), running when this was written; its verdict is read from GitHub Actions.
 
 ## Scope
 
@@ -35,3 +35,21 @@ Work continued from `f12f8ad9` (session 4's tip on `claude/great-pascal-xgebkz`;
 | B5 Welcome's hover shootout on each card (140 ms, 200 ms grace, focus, the wire and its node, Prompt, Model, Mode, Space, Created, Open and Redo; Welcome's own `wl-ex-*` look); it closes on scroll, a click, a drag and the detail opening | Built as written |
 | C1 `document-edit` in the runtime and horizon states; the scene springs her nodes into a word (2.6 s, a fresh one each cycle, warm glyphs, a scan) and back into her sphere with three wave-fronts through different regions (2.8 s), looping; leaving springs back without a snap; reduced motion: a warm steady glow, no flight (`docWork.ts`, `taiScene.ts`) | Built as written |
 | C2 Each operation of the `document` tool that runs (read, edit, create, export) is document work (`documents/docWorkSignal.ts`, off in `finally`); TaiAppHost hands it to TaiCompanion, where it takes over processing and rest (speaking, an interruption and an error keep their look); Document work is in the previewer | Built as written |
+
+## Tests
+
+New, each registered in `src/utils/bench/suites.ts`: `tests/live-session/v68810-s5-gate-0.ts` (14), `tests/mounted-ui/v68810-s5-gate-0-ui.tsx` (3), `tests/live-session/v68810-s5-gate-a.ts` (5), `tests/mounted-ui/v68810-s5-gate-a-ui.tsx` (3), `tests/live-session/v68810-s5-gate-b.tsx` (6), `tests/mounted-ui/v68810-s5-gate-b-ui.tsx` (4), `tests/live-session/v68810-s5-gate-c.ts` (8), `tests/mounted-ui/v68810-s5-gate-c-ui.tsx` (2). Rule 19 rewrites, each in TEST_DISPOSITION: the paid card's two tests and Controls' (the Paid brain permission first), and the ten mounted tests that found the graphics in the left pane or pressed Minimize (they open the Visuals drawer; the single canvas is proven through her real ways of docking).
+
+Defects the tests found, fixed before the push: the Gallery never rendered the shootout's panel (Gate B); in a window with no size the drawer was placed at `NaN` (Gate A). Found by the builder's screenshot of the built app: the stage kept the old left column through the app shell's layout anchor (`--tai-stage-columns`), squeezing TIA into it; and the Document work word was buried under its own pathways (drawn additively), so the pathways, the core and stray arcs step back while the word holds.
+
+Checked here, as the kickoff asked (no container sweep): `npx tsc -b` clean; `node scripts/preflight.mjs --runs-ci` PREFLIGHT_METADATA_PASS (it lists 329 push files; the CI Mac runs them); `tai-persona-registry.tsx` and every new and rewritten test pass, run one file at a time, with the existing tests the test agents found reading the changed files (about 220, among them every test of `turn/deepTools.ts` and of TaiCompanion); the design lint passes; the boot check visits 63 views with 0 failed (its two "no ability cards to measure" notes are the same as at `1a9398ed`, GATE_S1). The two Swift-only voice tests report NOT RUN here (no Swift toolchain).
+
+## Not proven here
+
+Everything on Ty's Mac: the drawer and the preview on his screen and GPU (the screenshots here are headless Chromium), the Document work look during a real document edit, the Gallery's flight on his archive, the realtime voices seeded on the real cards, the chip's total over a real day, the paid look's evidence with Claude's real answer, "Loading <model>" after a real restart on a Live card, and session 4's untested web errands (RESUME steps 5 and 6).
+
+## Questions for Ty
+
+None open (`mh5` closed 12-21).
+
+Stopped for Ty's final .10 closure walkthrough before Gate Z closeout.

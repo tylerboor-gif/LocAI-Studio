@@ -6,7 +6,15 @@ Ty's rulings (12-21): the Stage Readout Drawer (with the Visual-State Previewer)
 
 | Gate | State |
 |---|---|
-| Kickoff and Ty's rulings | this commit (skip marker) |
+| Kickoff and Ty's rulings | `60ac6e47` (skip marker) |
+| Gate 0 (0.1 the Paid brain permission, 0.2 Loading <model> on a switch back, 0.3 the ability cards' title line, 0.4 the vision evidence's destination, 0.5 the run card's score and Export CSV, 0.6 the realtime chip's total today and Grok's row's tools, 0.7 Mini-TIA's spend, 0.8 each realtime card's own voice) | `2463ffd4` code, `0a8a1c05` tests (skip marker) |
+| Gate A (no left pane; the readout's Visuals drawer; one Motion card; the three sliders; the Visual-State Previewer) | `0a8a1c05` code (skip marker), `957dc0d2` tests and the stage's full width |
+| Gate B (Gallery Timeline and Randomize, pinned new entries, the kept view, the flight, the hover shootout) | `1cf4ab3e` code (skip marker), `957dc0d2` tests and the shootout rendered |
+| Gate C (the Document work state and its live signal) | `957dc0d2` |
+| The session's one CI push | run 50878456321 on `957dc0d2` (pushed; verdict not yet read) |
+| Stop for Ty before Gate Z (the final .10 walkthrough, about 45 minutes) | [RESUME](RESUME.md) |
+
+Not done and not claimed: owner-Mac acceptance; Gate Z (the version, CLOSEOUT, Releases, the archive branch, the pull request: Ty's word first); the merge (Ty merges).
 
 # v6.8.8.10: session 4 (Gate 0 session 3's follow-ups, Gate A web errands closeout, Gate B computer use inside LocAI Browser, Gate C check-up and replay relevancy; NOT RELEASED; on claude/great-pascal-xgebkz, continued from `12a8c55e`)
 

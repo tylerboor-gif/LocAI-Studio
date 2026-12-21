@@ -48,6 +48,6 @@ GitHub Desktop: **Fetch origin**, then **Pull**. In Terminal, in the LocAI folde
 
 ## Status and links
 
-- Branch `claude/focused-faraday-4ijoxk`, continued from session 4's green tip `f12f8ad9`. Not released; no pull request. The session's one CI run is named in [BUILD_STATE](BUILD_STATE.md).
+- Branch `claude/focused-faraday-4ijoxk`, continued from session 4's green tip `f12f8ad9`. Not released; no pull request. The session's one CI run: 50878456321 (sandbox CI) on `957dc0d2`, running when this was written; read its verdict in GitHub Actions before pulling.
 - Plan [PLAN](docs/build-contract/v6.8.8.10/PLAN.md); kickoff [SESSION_5](docs/build-contract/v6.8.8.10/SESSION_5.md); report [GATE_S5](docs/build-contract/v6.8.8.10/GATE_S5.md); earlier [GATE_S4](docs/build-contract/v6.8.8.10/GATE_S4.md).
 - Questions for Ty: none open (`mh5` closed 12-21).
