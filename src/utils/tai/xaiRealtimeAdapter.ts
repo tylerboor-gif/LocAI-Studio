@@ -105,6 +105,10 @@ export function createXaiRealtimeAdapter(opts: {
   transcribeInput?: boolean;
   now?: () => number;
   connectTimeoutMs?: number;
+  /** v6.8.8.10 s3 (Gate B3): her tools for this session (brains/realtimeTools.ts; none with his switch off) and how a call runs.
+   *  Only names the session's consent carries are declared. */
+  toolList?: () => ReadonlyArray<import('../../../scripts/tai-native/realtime-tools.d.mts').RealtimeToolDeclaration>;
+  runTool?: (call: { id: string; name: string; args: unknown }, o: { offered: readonly string[]; text: string; sessionId?: string; turnId?: string; signal?: AbortSignal }) => Promise<{ ok: boolean; output: string; outcome: string; route: Record<string, unknown> }>;
 }): TaiVoiceAdapter & { readonly compat: XaiCompatCounters; readonly conversationId: string | null } {
   const now = opts.now ?? (() => Date.now());
   const model = opts.model ?? XAI_VOICE_MODEL;
@@ -116,12 +120,15 @@ export function createXaiRealtimeAdapter(opts: {
   let active: string | null = null;
   /* v6.8.8.10 s1 (0.5). Cause (12-19/12-20 exports): the first transcription `.completed` snapshot was locked as user.final, so his turns (and the Sleep Teacher examples) were chopped to 3-5 words. xAI sends several growing/corrected snapshots per item_id. Now each item is buffered (latest wins) and ONE user.final goes out when the turn closes: response.created, a newer user item, or session close. A completed snapshot that arrives after the turn closed (xAI may answer before its transcription ends) revises that same turn (the reducer's `revision`: one turn, updated text), never a second turn; a late partial changes nothing. */
   const pendingUser = new Map<string, { text: string; completed: boolean }>();
+  // B3: the functions declared this session, calls running (by call_id), what he last said, each reply's tool records
+  let offered: ReadonlyArray<{ name: string }> = [], lastUserText = '', lastUserTurn: string | null = null;
+  const pendingTools = new Map<string, AbortController>(), toolRecords = new Map<string, Array<Record<string, unknown>>>();
   const finalizedUser = new Map<string, string>();   // item_id -> the text last sent as his final
   const flushUser = (at: number, except?: string) => {
     for (const [id, p] of [...pendingUser]) {
       if (id === except) continue;
       pendingUser.delete(id);
-      if (p.text.trim()) { finalizedUser.set(id, p.text); emit({ type: 'user.final', at, turnId: id, text: p.text, source: 'xai-transcribed' }); }
+      if (p.text.trim()) { finalizedUser.set(id, p.text); lastUserText = p.text; lastUserTurn = id; emit({ type: 'user.final', at, turnId: id, text: p.text, source: 'xai-transcribed' }); }
     }
   };
 
@@ -203,9 +210,34 @@ export function createXaiRealtimeAdapter(opts: {
         emit({ type: 'response.generated', at, responseId: id, text: r.transcript, cumulative: true });
         break;
       }
+      case 'response.function_call_arguments.done': {
+        // B3: one call, whole: run through LocAI, its result sent back, then a response asked for; never a name not declared
+        const callId = String(ev.call_id ?? '').slice(0, 128), name = String(ev.name ?? '').slice(0, 64), rid = String(ev.response_id ?? '') || active;
+        if (!callId || pendingTools.has(callId)) break;
+        let args: unknown = {};
+        try { args = JSON.parse(String(ev.arguments ?? '{}')); } catch { args = {}; }
+        const c = ctx; if (!c) break;
+        const ac = new AbortController(), onAbort = () => ac.abort(); c.signal.addEventListener('abort', onAbort, { once: true }); pendingTools.set(callId, ac);
+        const run = opts.runTool && offered.length ? opts.runTool({ id: callId, name, args }, { offered: offered.map(t => t.name), text: lastUserText, sessionId: c.sessionId, ...(lastUserTurn ? { turnId: lastUserTurn } : {}), signal: ac.signal })
+          : Promise.resolve({ ok: false, output: 'LocAI did not run that: no tools are offered in this conversation.', outcome: 'not-offered', route: { realtimeTools: [{ name, ok: false, outcome: 'not-offered', ms: 0 }] } });
+        void run.catch(() => ({ ok: false, output: 'LocAI could not run that just now.', outcome: 'error', route: { realtimeTools: [{ name, ok: false, outcome: 'error', ms: 0 }] } })).then(r => {
+          c.signal.removeEventListener('abort', onAbort);
+          if (closingByOwner || ac.signal.aborted || pendingTools.get(callId) !== ac) return;
+          pendingTools.delete(callId);
+          send({ type: 'conversation.item.create', item: { type: 'function_call_output', call_id: callId, output: r.output } });
+          send({ type: 'response.create' });
+          if (rid) { const list = [...(toolRecords.get(rid) ?? []), ...((r.route as { realtimeTools?: Array<Record<string, unknown>> }).realtimeTools ?? [])].slice(-12); toolRecords.set(rid, list);
+            emit({ type: 'response.route', at: now(), responseId: rid, route: { ...r.route, realtimeTools: list } as never }); }
+        });
+        break;
+      }
       case 'response.done': {
-        const resp = ev.response as { id?: string; status?: string } | undefined;
+        const resp = ev.response as { id?: string; status?: string; usage?: Record<string, unknown> } | undefined;
         const id = String(resp?.id ?? ''), r = responses.get(id);
+        /* B3: xAI's own count of billable audio seconds, when it sends one, is kept with the session's usage observations
+           (beside LocAI's elapsed-time meter, never in its place). */
+        const billable = Number(resp?.usage?.billable_audio_seconds);
+        if (resp?.usage?.billable_audio_seconds !== undefined && Number.isFinite(billable) && billable >= 0) emit({ type: 'provider.usage', at, responseId: id || null, raw: { billable_audio_seconds: billable }, estimatedUsd: null, provenance: 'xAI response.done usage.billable_audio_seconds, as reported; the session meter is the elapsed time at the published rate.' });
         if (!r) break;
         r.done = true;
         if (resp?.status === 'cancelled') emit({ type: 'response.cancelled', at, responseId: id, remote: true });
@@ -227,7 +259,7 @@ export function createXaiRealtimeAdapter(opts: {
     capabilities: { capture: true, playback: true, responder: 'xai-realtime', remoteCancel: true, serverTruncate: 'unverified', voiceSelection: true, onDevice: false, bargeIn: 'natural' },
     disclosure: {
       egress: 'xai-realtime',
-      billing: `${RATE?.usd != null ? `$${RATE.usd.toFixed(2)} per session minute` : 'Rate Unknown'} while connected (silence included) plus any enabled tools — tools are OFF. Typed messages sent to Grok may carry a separately billed text-input charge (Unknown here). Your duration cap is enforced by LocAI stopping the session, not by xAI.`,
+      billing: `${RATE?.usd != null ? `$${RATE.usd.toFixed(2)} per session minute` : 'Rate Unknown'} while connected (silence included) plus any enabled tools — her tools only with Realtime tools on in Controls (LocAI runs them; no xAI server tools). Typed messages sent to Grok may carry a separately billed text-input charge (Unknown here). Your duration cap is enforced by LocAI stopping the session, not by xAI.`,
       privacy: 'Your microphone audio and typed text are sent to xAI while the session is connected. xAI retention follows its own policy. LocAI stores no raw audio.',
       ratePerMinuteUsd: RATE?.usd ?? null, rateSource: RATE ? `${RATE.source}` : null, rateAsOf: RATE?.effectiveDate ?? null,
     },
@@ -251,7 +283,9 @@ export function createXaiRealtimeAdapter(opts: {
       await new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('Grok voice did not acknowledge the session in time')), opts.connectTimeoutMs ?? 10_000);
         let acknowledged = false;
-        socket.onopen = () => send(sessionUpdate({ voice, instructions: personaFor(BRAIN_MANIFESTS['grok-realtime'], c.behavior?.text).text, transcribeInput: opts.transcribeInput ?? true }));
+        // B3: no more than the session's consent names
+        offered = (opts.toolList?.() ?? []).filter(t => (c.consent?.tools ?? []).includes(t.name));
+        socket.onopen = () => send(sessionUpdate({ voice, instructions: personaFor(BRAIN_MANIFESTS['grok-realtime'], c.behavior?.text).text, transcribeInput: opts.transcribeInput ?? true, tools: offered as never }));
         socket.onmessage = (m) => {
           let ev: Record<string, unknown>;
           try { ev = JSON.parse(String(m.data)); } catch { compat.unexpected.push('non-json-frame'); return; }
@@ -278,7 +312,7 @@ export function createXaiRealtimeAdapter(opts: {
       if (permission === 'granted') emit({ type: 'mic.started', at: now() });
     },
     async stopCapture() { opts.audio.stopCapture(); emit({ type: 'mic.stopped', at: now(), reason: 'stop' }); },
-    async sendText(_turnId, text) {
+    async sendText(turnId, text) { lastUserText = text; lastUserTurn = turnId ?? null;   // s3 (B3): a typed turn is what a tool call answers
       send({ type: 'conversation.item.create', item: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] } });
       send({ type: 'response.create' });
     },
@@ -295,7 +329,7 @@ export function createXaiRealtimeAdapter(opts: {
     },
     async stop() {
       flushUser(now());
-      closingByOwner = true;
+      closingByOwner = true; for (const a of pendingTools.values()) a.abort(); pendingTools.clear();   // s3 (B3): a call still running is never answered after Stop
       opts.audio.stopCapture(); opts.audio.clear(null);
       if (ws && ws.readyState <= 1) ws.close(1000, 'owner stopped the session');
       ws = null;

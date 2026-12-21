@@ -19,13 +19,14 @@ import {
   type TaiSessionErrorV1,
 } from './sessionProtocol';
 import type { TaiAdapterEvent, TaiVoiceAdapter } from './voiceAdapter';
+import { REALTIME_TOOL_NAMES } from '../../../scripts/tai-native/realtime-tools.mjs';   // v6.8.8.10 s3 (Gate B)
 
 export interface TaiPaidConsent {
   /** The exact published base rate the owner saw and accepted. Must match the adapter disclosure. */
   acknowledgedRatePerMinuteUsd?: number;
   /** Owner duration cap. Not a vendor-enforced ceiling; the controller stops the session when reached. */
   capMs: number;
-  /** Tools the owner enabled. v6.8.3 accepts only an empty list. */
+  /** Tools the owner enabled: v6.8.8.10 s3, only realtime tools by name (realtime-tools.mjs), as his switches allow; else empty. */
   tools: string[];
   profileId?: string;
   profileRevision?: number;
@@ -194,7 +195,8 @@ export class TaiSessionController {
           if (adapter.disclosure.ratePerMinuteUsd == null || c.acknowledgedRatePerMinuteUsd !== adapter.disclosure.ratePerMinuteUsd)
             throw new Error('The consented rate does not match the current disclosure; review it again.');
           if (!(c.capMs > 0) || !Number.isFinite(c.capMs)) throw new Error('A finite session duration cap is required.');
-          if (c.tools.length) throw new Error('Provider tools are disabled in v6.8.3; nothing was enabled.');
+          // v6.8.8.10 s3 (Gate B): only her realtime tools, by name, as his switches put them in the consent (realtime-tools.mjs)
+          if (c.tools.some(t => !(REALTIME_TOOL_NAMES as readonly string[]).includes(t))) throw new Error('A provider tool LocAI never offers was named; nothing was enabled.');
         }
         if (!gemini && d.egress !== 'none' && !paid) throw new Error('External session cost is Unknown; no connection is authorized.');
       }
@@ -389,7 +391,7 @@ export class TaiSessionController {
   private spendBasis(elapsedMs: number): TaiSpendBasisV1 {
     const d = this.adapter?.disclosure;
     if (d?.egress === 'google-live') return { ...this.session.spend, kind:'gemini-live-tokens',elapsedMs,ratePerMinuteUsd:null,estimateUsd:null,confidence:'unknown',
-      source:'Provider usage observations are recorded separately; entitlement and final invoice completeness are unverified. Duration is a resource cap, not token billing.',asOf:d.rateAsOf,capMs:this.consent?.capMs??null,toolsEnabled:[],toolChargesUsd:0 };
+      source:'Provider usage observations are recorded separately; entitlement and final invoice completeness are unverified. Duration is a resource cap, not token billing.',asOf:d.rateAsOf,capMs:this.consent?.capMs??null,toolsEnabled:[...(this.consent?.tools ?? [])],toolChargesUsd:0 };
     const rate = d?.ratePerMinuteUsd ?? null;
     if (!d || !rate) return { ...this.session.spend, kind: 'local-zero', elapsedMs, estimateUsd: 0, confidence: 'local-zero', source: 'On-device speech; no provider request', ratePerMinuteUsd: null };
     return {

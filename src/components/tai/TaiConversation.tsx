@@ -12,7 +12,7 @@ import { createPortal } from 'react-dom';
 import { useEffect, useLayoutEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { localStartLineOf, localStartRevision, seatedLocalModel, subscribeLocalStart } from '../../utils/tai/localModels';
 import { deepBrainChangedAt, subscribeDeepChange, deepChangeRevision } from '../../utils/tai/brains/deepChange';   // v6.8.8.9 s6 (0b.5): import-free
-import { realtimeVoicesBlockedReason, subscribeRealtimePrefs, realtimePrefsRevision } from '../../utils/tai/realtimePrefs';   // v6.8.8.10 s3 (A3): import-light
+import { realtimeVoicesBlockedReason, realtimeConsentTools, subscribeRealtimePrefs, realtimePrefsRevision } from '../../utils/tai/realtimePrefs';   // v6.8.8.10 s3 (A3): import-light
 import { subscribeCloudPrefs, cloudPrefsRevision } from '../../utils/tai/cloudPrefs';
 import { postureFor, transcriptLines, READINESS_COPY, type TaiReadiness, type TaiSessionMode, type TaiSessionV1, type TaiTurnRoute } from '../../utils/tai/sessionProtocol';
 import {taiRuntimeVisual} from './taiModel';
@@ -265,7 +265,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   useSyncExternalStore(subscribeCloudPrefs, cloudPrefsRevision, cloudPrefsRevision);
   const standingWhy = (google || transport?.egress === 'xai-realtime') ? realtimeVoicesBlockedReason() : null;
   const approved = !standingWhy && !!transport && transport.available === true && (!googlePaid || budgetOk);
-  const googleConsent = (): TaiPaidConsentInput | null => (!google || !transport ? null : { capMs: capMin * 60_000, tools: [], profileId: transport.profileId, profileRevision: transport.profileRevision, voiceId: p.voiceIds[picked] ?? null, tier: transport.tier as 'free' | 'paid', audioEgressConsent: true, acknowledgedPrivacy: transport.privacy, pricingAsOf: transport.rateAsOf ?? undefined, resume: resume && compatibleResume,
+  const googleConsent = (): TaiPaidConsentInput | null => (!google || !transport ? null : { capMs: capMin * 60_000, tools: realtimeConsentTools({ camera: true }) /* s3 (Gate B): her tools as his switches allow; the adapter offers them only on Live 1 */, profileId: transport.profileId, profileRevision: transport.profileRevision, voiceId: p.voiceIds[picked] ?? null, tier: transport.tier as 'free' | 'paid', audioEgressConsent: true, acknowledgedPrivacy: transport.privacy, pricingAsOf: transport.rateAsOf ?? undefined, resume: resume && compatibleResume,
     ...(googlePaid ? { allowUnknownExposure: true, budgetUsd, budgetMode: 'advisory' as const } : {}) });
   /* Without host card data (a host that predates v6.8.5.2), each model transport is its own plain card. */
   const cards: TaiModelCardView[] = p.cards ?? p.transports.filter(t => !['text', 'fixture', 'apple-local'].includes(t.mode)).map(t => ({
@@ -289,7 +289,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const startBlocker = !transport ? '' : transport.readiness === 'checking' ? 'Checking readiness…' : transport.available !== true ? (transport.reason ?? 'Unavailable') : googlePaid && !budgetOk ? 'Enter a positive alert target for the Paid session; it is not a billing ceiling.' : (paid || google) && !approved ? (standingWhy ?? '') : p.busy ? 'Working…' : '';
   const start = () => {
     if (!transport || !canStart) return;
-    p.onStart(picked, google ? googleConsent()! : paid ? { acknowledgedRatePerMinuteUsd: transport.ratePerMinuteUsd!, capMs, tools: [] } : undefined);
+    p.onStart(picked, google ? googleConsent()! : paid ? { acknowledgedRatePerMinuteUsd: transport.ratePerMinuteUsd!, capMs, tools: realtimeConsentTools({ camera: false }) } : undefined);
   };
   /* v6.8.5.3 Gate E reissue (C) — Start lives in the Universal Composer's primary slot (a microphone). This publishes the
      facts and THIS start/stop; the composer only invokes them. The rail keeps its Start only while no composer is mounted. */

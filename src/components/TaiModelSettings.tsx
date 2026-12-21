@@ -4,6 +4,7 @@
  * settings are not TIA's personality and carry no LocAI authority. Turn settings apply from the next owner turn; session
  * settings show as pending while a session runs and apply only when a new session is started by the owner.
  */
+import { subscribeRealtimePrefs, realtimePrefsRevision } from '../utils/tai/realtimePrefs';   // v6.8.8.10 s3
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
   MODEL_CARDS, modelCardFor, liveCardFor, controlOffWhy, SECTION_LABEL, DEFAULT_VALUES, cardForMode, controlsFor, configReceipt, saveModelSection, restoreSectionDefaults,
@@ -33,6 +34,7 @@ const fmt = (c: TaiControl, v: unknown) => v === null ? ('nullLabel' in c && c.n
 
 export function TaiModelSettings({ mode, live, startedWith }: { mode: TaiSessionMode; live: boolean; startedWith?: TaiConfigValues | null }) {
   useSyncExternalStore(subscribeModelConfig, modelConfigVersion);
+  useSyncExternalStore(subscribeRealtimePrefs, realtimePrefsRevision, realtimePrefsRevision);   // v6.8.8.10 s3: the Live and Grok cards say what his switches allow
   useSyncExternalStore(subscribeModelCapabilities, modelCapabilitiesVersion);
   useSyncExternalStore(subscribeDeepBrain, deepBrainRevision);
   useSyncExternalStore(subscribePaidChoice, paidChoiceRevision);   // v6.8.8.7 s4 (P1): the paid card selected or left
@@ -71,6 +73,7 @@ export function TaiModelSettings({ mode, live, startedWith }: { mode: TaiSession
 export function TaiModelTools({ mode }: { mode: TaiSessionMode }) {
   useSyncExternalStore(subscribeDeepBrain, deepBrainRevision);
   useSyncExternalStore(subscribeModelConfig, modelConfigVersion);   // v6.8.8.10 s3 (A3): Live 1's tools follow its model choice
+  useSyncExternalStore(subscribeRealtimePrefs, realtimePrefsRevision, realtimePrefsRevision);   // and his Realtime tools switch (B)
   const cardId = cardForMode(mode), found = MODEL_CARDS.find(c => c.id === cardId), card = found ? liveCardFor(modelCardFor(found, loadDeepBrain()), modelConfigValues()) : undefined;
   if (!card) return null;
   return <div className="taui-model-tools" data-tai-model-tools={card.id}>

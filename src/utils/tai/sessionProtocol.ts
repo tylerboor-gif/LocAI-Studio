@@ -458,6 +458,11 @@ export interface TaiTurnRoute {
   /** v6.8.8.10 s3 (0.2): a document was in play on this turn (documents/withDocuments.ts); her claim to have changed it is
    *  checked against `document` (capabilities/actionTruth.ts), and `documentClaim` says when it was replaced. */
   documentInPlay?: true; documentClaim?: 'replaced';
+  /** v6.8.8.10 s3 (Gate B): each tool a realtime voice (Gemini Live 1, Grok) called on this reply: its name, whether it ran
+   *  and how it ended, and how long it took (brains/realtimeTools.ts). Never what it read. */
+  realtimeTools?: Array<{ name: string; ok: boolean; outcome: string; ms: number; /** Gemini: the result came after her interaction was IDLE */ afterIdle?: boolean }>;
+  /** v6.8.8.10 s3 (Gate C): a camera snapshot sent to a realtime voice on this reply: counts only, never the image. */
+  liveLook?: { ok: boolean; bytes?: number; code?: string };
   deepTool?: { called: string[]; ran: string | null; outcome?: string; /** v6.8.8.7 s5 (F6): a second Mac command run */ also?: string; /** F6: calls recorded, not run */ notRun?: string[]; /** v6.8.8.8 s6 (T3): a call to open one of his browsers, taken into the browser command */ joined?: string;
     /** v6.8.8.8 s4 (X2): how many of its Mac calls were the same command again (run once) */ repeated?: number;
     /** X2: Mac calls that undo each other on one turn (a set and a cancel of the same timer): none was run */ conflict?: 'set-and-cancel-timer' };

@@ -2,7 +2,8 @@
  * v6.8.4.1 R3 — ONE tier-aware Gemini Live consent contract, shared by the controller, the adapter and the token minter.
  *
  * Free and Paid ask for different things because they risk different things:
- *  · Both: exact profile/revision/voice, explicit audio egress under the disclosed privacy terms, a duration cap, tools off.
+ *  · Both: exact profile/revision/voice, explicit audio egress under the disclosed privacy terms, a duration cap, tools off
+ *    (v6.8.8.10 s3: or only the realtime tools his switches allow, by name).
  *  · Paid only: financial authority — an explicit Advisory posture for Unknown/unbounded token billing and a positive
  *    alert target (never a ceiling). Hard Stop cannot admit an unbounded Live bill.
  *  · Free: no dollar authority is requested or implied. Eligible Free model input/output is $0; LocAI cannot verify the
@@ -12,6 +13,7 @@
  * Before R3 all three call sites demanded the Paid financial fields for Free too, gating a $0-rate session on spend approval.
  */
 import type { TaiPaidConsent } from './sessionController';
+import { REALTIME_TOOL_NAMES } from '../../../scripts/tai-native/realtime-tools.mjs';   // v6.8.8.10 s3 (Gate B)
 
 export const GEMINI_LIVE_MAX_CAP_MS = 5 * 60_000;
 
@@ -33,7 +35,9 @@ export function geminiLiveConsentProblem(c: TaiPaidConsent | null | undefined, s
   if (c.audioEgressConsent !== true) return 'Audio egress to Google was not approved.';
   if (subject.privacy !== undefined && c.acknowledgedPrivacy !== subject.privacy) return 'The privacy terms changed after approval.';
   if (subject.rateAsOf !== undefined && c.pricingAsOf !== (subject.rateAsOf ?? undefined)) return 'Published pricing changed after approval.';
-  if (c.tools.length) return 'Provider tools are disabled for Gemini Live.';
+  /* v6.8.8.10 s3 (Gate B): her tools, named from the one list (realtime-tools.mjs), only when his Realtime tools or camera
+     switch put them in the consent; the adapter declares no more than these, and the wire refuses any other name. */
+  if (c.tools.some(t => !(REALTIME_TOOL_NAMES as readonly string[]).includes(t))) return 'A tool LocAI never offers a realtime voice was named.';
   if (!Number.isFinite(c.capMs) || c.capMs <= 0 || c.capMs > GEMINI_LIVE_MAX_CAP_MS) return 'A duration of 1–5 minutes is required.';
   if (c.tier === 'paid') {
     if (c.allowUnknownExposure !== true || c.budgetMode !== 'advisory') return 'Paid Live token billing is unbounded; approve the Advisory posture. Hard Stop cannot admit it.';

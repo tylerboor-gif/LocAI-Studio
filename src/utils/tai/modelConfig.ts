@@ -10,6 +10,7 @@
  * carry no LocAI authority: permissions, tools, data egress and spending are decided elsewhere and are unchanged here.
  * Turn-bound settings take effect at the next owner turn; session-bound ones apply only when a new session starts.
  */
+import { realtimeToolsAllowed, liveCameraAllowed } from './realtimePrefs';   // v6.8.8.10 s3 (Gates B, C)
 import { GEMINI_LIVE_MODEL, GEMINI_LIVE_MODELS, GEMINI_LIVE_LABELS, GEMINI_LIVE_THINKING, type GeminiLiveModelId, type GeminiLiveThinking } from '../../../scripts/gemini-live-wire.mjs';   // v6.8.8.10 s3 (Gate A3)
 import { taiPrefGet, taiPrefSet } from './prefsStore';
 import { engineOfVoice } from './ttsPrefs';
@@ -189,14 +190,16 @@ export function geminiLiveSessionOf(v: Pick<GeminiVad, 'model' | 'thinkingLevel'
 /** v6.8.8.10 s3 (Gate A3): a Gemini Live card as its profile's chosen model reads (3.8 Live: the card as it is, the same
  *  object). Live 1: its model line, its limits, its thinking level as a control (not a fact), its camera snapshots and its
  *  tools as his switches say. Pure. */
-export function liveCardFor(card: TaiModelCard, values: Pick<TaiConfigValues, 'geminiFree' | 'geminiPaid'>): TaiModelCard {
+export function liveCardFor(card: TaiModelCard, values: Pick<TaiConfigValues, 'geminiFree' | 'geminiPaid'>, on: { tools: boolean; camera: boolean } = { tools: realtimeToolsAllowed(), camera: liveCameraAllowed() }): TaiModelCard {
+  // Gate B: Grok's card says whether her tools are offered (his Realtime tools switch), as Live 1's does
+  if (card.id === 'xai-realtime') return { ...card, tools: [{ label: 'Her tools (look up, calendar, remember, what you have open, your Mac)', state: 'fixed', value: on.tools ? 'On: Realtime tools in Controls' : 'Off until you turn on Realtime tools', basis: 'Client functions LocAI runs, with the same switches, approvals and Activity records as any turn. xAI\'s own web, X, collections and MCP tools are never sent.' }] };
   if (card.id !== 'gemini-live-free' && card.id !== 'gemini-live-paid') return card;
   const v = values[card.id === 'gemini-live-free' ? 'geminiFree' : 'geminiPaid'];
   if (geminiLiveSessionOf(v).model !== 'gemini-live-1') return card;
   return { ...card, model: 'gemini-live-1',
     facts: [{ label: 'Context and longest reply', state: 'fixed', value: '131,072 / 65,536 tokens', basis: 'Gemini Live 1 Paid tier limits (Google AI Studio, verified 2026-12-16).' },
-      { label: 'Images and video', state: 'fixed', value: 'One camera snapshot when you ask', basis: 'Only with "Camera snapshots in Gemini Live" on under Controls and her camera ability on: one confirmed frame from LocAI Senses, sent inline, never kept. No continuous video.' }],
-    tools: [{ label: 'Her tools (look up, calendar, remember, what you have open, your Mac)', state: 'fixed', value: 'Off until you turn on Realtime tools', basis: 'Under Controls. Each call runs through LocAI with the same switches, approvals and Activity records as any turn; search and code execution are never sent.' }] };
+      { label: 'Images and video', state: 'fixed', value: on.camera ? 'One camera snapshot when you ask' : 'Off until you turn on Camera snapshots in Gemini Live', basis: 'Only with "Camera snapshots in Gemini Live" on under Controls and her camera ability on: one confirmed frame from LocAI Senses, sent inline, never kept. No continuous video.' }],
+    tools: [{ label: 'Her tools (look up, calendar, remember, what you have open, your Mac)', state: 'fixed', value: on.tools ? 'On: Realtime tools in Controls' : 'Off until you turn on Realtime tools', basis: 'Under Controls. Each call runs through LocAI with the same switches, approvals and Activity records as any turn; search and code execution are never sent.' }] };
 }
 export const SECTION_LABEL: Record<TaiConfigSection, string> = { apple: 'Apple Intelligence', get qwen() { return seatedLocalModel().label; } /* s5 (0.3), s6 (0b.1): the seated model's */, geminiFree: 'Gemini Live · Free', geminiPaid: 'Gemini Live · Paid' };
 

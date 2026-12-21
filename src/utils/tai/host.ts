@@ -74,6 +74,7 @@ import { readGeminiLiveProfiles, geminiLiveCredential } from './geminiLiveProfil
 import { geminiLiveBrokerStatus, mintGeminiLiveToken } from './geminiLiveBroker';
 import { modelConfigValues, configReceipt, geminiActivityDetection, geminiLiveSessionOf, type TaiConfigValues } from './modelConfig';
 import { realtimeVoicesBlockedReason } from './realtimePrefs';   // v6.8.8.10 s3 (A3)
+import { realtimeToolList, realtimeSourcesNow, runRealtimeTool } from './brains/realtimeTools';   // v6.8.8.10 s3 (Gate B)
 import { currentCapabilitySnapshot } from './capabilities/dispatch';
 import { withDeskFirst } from './senses/deskFirst';
 import { withPointingAsk } from './senses/pointingAsk';
@@ -149,7 +150,9 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     const section=tier==='free'?'geminiFree' as const:'geminiPaid' as const, vad=cfg()[section], activity=geminiActivityDetection(vad);
     const live=geminiLiveSessionOf(vad);   // v6.8.8.10 s3 (A3): the model and Live 1's thinking level, fixed at Start
     return createGeminiLiveAdapter({profile,hasCredential:()=>!!credential&&geminiLiveCredential(profile.id)===credential,activity,config:configReceipt(section,vad),model:live.model,thinkingLevel:live.thinkingLevel,
-      readiness:()=>geminiLiveBrokerStatus(!!credential),mint:(ctx,handle)=>{if(!credential||geminiLiveCredential(profile.id)!==credential)throw new Error('Selected Live credential changed; reselect and review consent.');return mintGeminiLiveToken(profile,credential,ctx,handle,undefined,activity,{model:live.model,thinkingLevel:live.thinkingLevel});},
+      // v6.8.8.10 s3 (Gate B2): her tools as his switches allow (none while off), run through LocAI (brains/realtimeTools.ts)
+      toolList:()=>realtimeToolList(realtimeSourcesNow('gemini')),runTool:(call,o)=>runRealtimeTool(call,o) as never,
+      readiness:()=>geminiLiveBrokerStatus(!!credential),mint:(ctx,handle,tools)=>{if(!credential||geminiLiveCredential(profile.id)!==credential)throw new Error('Selected Live credential changed; reselect and review consent.');return mintGeminiLiveToken(profile,credential,ctx,handle,undefined,activity,{model:live.model,thinkingLevel:live.thinkingLevel,...(tools?.length?{tools}:{})});},
       socket:url=>new WebSocket(url) as unknown as import('./xaiRealtimeAdapter').MinimalSocket,
       audio:createBrowserAudio({inputSampleRateHz:16000,outputSampleRateHz:24000,precisePlayback:true}),
       getResumption:()=>{const r=resumptions.get(profile.id);return r&&r.credential===credential&&r.state.revision===profile.revision?r.state:null;},
@@ -258,6 +261,8 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
       brokerStatus: launcherBrokerStatus(() => !!opts.getXaiApiKey?.()),
       socket: (url, protocols) => new WebSocket(url, protocols) as unknown as import('./xaiRealtimeAdapter').MinimalSocket,
       audio: createBrowserAudio(),
+      // v6.8.8.10 s3 (Gate B3): her tools as his switches allow (none while off), run through LocAI (brains/realtimeTools.ts)
+      toolList: () => realtimeToolList(realtimeSourcesNow('xai')), runTool: (call, o) => runRealtimeTool(call, o) as never,
     }),
   };
   // v6.8.5: the session controller is frozen authority (v6.8.4.2 preserved hashes), so the new on-device modes get

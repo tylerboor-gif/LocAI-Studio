@@ -12,6 +12,7 @@
 // Unreadable or damaged: all off until he saves a choice (fail closed, as cloudPrefs.ts).
 import { taiPrefGet, taiPrefSet } from './prefsStore';
 import { loadCloudPrefs } from './cloudPrefs';
+import { REALTIME_TOOL_NAMES } from '../../../scripts/tai-native/realtime-tools.mjs';
 
 export interface RealtimePrefs { voices: boolean; tools: boolean; camera: boolean }
 export const REALTIME_PREF_DEFAULTS: Readonly<RealtimePrefs> = Object.freeze({ voices: false, tools: false, camera: false });
@@ -47,4 +48,11 @@ export function realtimeVoicesBlockedReason(): string | null {
   if (loadCloudPrefs().zeroEgress) return 'Zero-egress is on, so nothing leaves this Mac: a cloud voice does not connect.';
   if (!loadRealtimePrefs().voices) return 'Turn on Realtime cloud voices under Abilities › Controls to start a Gemini Live or Grok session.';
   return null;
+}
+/** v6.8.8.10 s3 (Gate B): the tool names a realtime session's consent carries, as his switches say now (the adapter declares
+ *  no more than these). `camera`: whether the provider can be sent a snapshot (Gemini Live 1 only). */
+export function realtimeConsentTools(o: { camera: boolean }): string[] {
+  if (!realtimeVoicesAllowed()) return [];
+  const p = loadRealtimePrefs();
+  return [...(p.tools ? REALTIME_TOOL_NAMES.filter(n => n !== 'look_camera') : []), ...(p.camera && o.camera ? ['look_camera'] : [])];
 }
