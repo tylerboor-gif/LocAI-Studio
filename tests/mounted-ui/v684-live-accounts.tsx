@@ -9,6 +9,7 @@ import { createGeminiLiveAdapter } from '../../src/utils/tai/geminiLiveAdapter';
 import { readGeminiLiveProfiles, geminiLiveCredential, saveGeminiLiveFreeCredential } from '../../src/utils/tai/geminiLiveProfiles';
 import { GEMINI_KEY_STORAGE, FALLBACK_CHAT } from '../../src/utils/gemini';
 import { newTaiSession } from '../../src/utils/tai/sessionProtocol';
+import { saveRealtimePrefs } from '../../src/utils/tai/realtimePrefs';
 const text=(n:TestRenderer.ReactTestInstance):string=>n.children.map(c=>typeof c==='string'?c:text(c)).join(' ');
 let network=0;globalThis.fetch=(async()=>{network++;throw Error('No provider calls');}) as typeof fetch;
 await provesAsync({claim:['v684.d02','v684.d03','v684.d04','v684.d06','v684.d12'],id:'v684.live.accounts_separate_intake_honest_tier',evidence:'production-mount',sourceRef:'Existing Gemini Accounts widget content → isolated Live profile manager / existing Paid credential'},async()=>{
@@ -31,12 +32,17 @@ await provesAsync({claim:['v684.d04','v684.d05','v684.d06','v684.d10','v684.d12'
   await act(async()=>{r=TestRenderer.create(<TaiConversation session={newTaiSession({sessionId:'ui-google',mode:'text',at:1})} transports={[{mode:'text',label:'Type only',available:true,egress:'none',billing:'none',privacy:'none',ratePerMinuteUsd:null,rateSource:null,rateAsOf:null,bargeIn:'stop-control-only'},...modes]} voices={{}} voiceIds={{}} composer={<div/>} onVoice={()=>{}} onLoadVoices={()=>{}} onProbe={()=>{probes++;}} onStart={(...args)=>{starts.push(args);}} onStop={()=>{}} onInterrupt={()=>{}}/>);});
   const pick=(mode:string)=>({props:{onClick:()=>r.root.findAll(n=>typeof n.type==='string'&&n.props['data-tai-mode-option']===mode)[0].props.onClick()}});
   await act(async()=>pick('gemini-live-free').props.onClick());assert.equal(probes,1);assert.equal(starts.length,0);assert.equal(network,0);
-  let start=r.root.findAll(n=>n.type==='button'&&n.props['data-tai-session']==='start')[0];assert.equal(start.props.disabled,true,'Free still requires explicit audio-egress approval');
+  let start=r.root.findAll(n=>n.type==='button'&&n.props['data-tai-session']==='start')[0];assert.equal(start.props.disabled,true,'Free still requires his standing audio-egress approval (v6.8.8.10 s3: the Realtime cloud voices switch under Controls)');
   assert.match(text(r.root),/Eligible Free.*unverified/);assert.match(text(r.root),/audio and content to improve/);
-  await act(async()=>r.root.findAll(n=>n.type==='button'&&n.props['data-google-live-consent'] !== undefined)[0].props.onClick());
+  // v6.8.8.10 s3 (A3), rule 19: the per-session approval switch is gone; the standing switch is the approval.
+  assert.equal(r.root.findAll(n=>n.type==='button'&&n.props['data-google-live-consent'] !== undefined).length,0,'no per-session approval switch');
+  assert.match(text(r.root),/Turn on Realtime cloud voices under Abilities › Controls/);
+  await act(async()=>{saveRealtimePrefs({voices:true});});
   start=r.root.findAll(n=>n.type==='button'&&n.props['data-tai-session']==='start')[0];assert.equal(start.props.disabled,false);
   await act(async()=>start.props.onClick());assert.equal(starts.length,1);assert.equal(starts[0][0],'gemini-live-free');assert.equal(starts[0][1].profileId,'gemini-live-free');assert.equal(starts[0][1].audioEgressConsent,true);assert.equal(starts[0][1].allowUnknownExposure,undefined,'v6.8.4.1 R3 — Free carries no spend authority');assert.equal(starts[0][1].budgetMode,undefined);assert.equal(starts[0][1].budgetUsd,undefined);assert.equal(starts[0][1].tools.length,0);
-  await act(async()=>pick('gemini-live-paid').props.onClick());assert.equal(r.root.findAll(n=>n.type==='button'&&n.props['data-google-live-consent'] !== undefined)[0].props['aria-checked'],false,'tier change clears prior privacy approval');
-  assert.match(text(r.root),/Paid token session/);assert.equal(starts.length,1);assert.equal(network,0);await act(async()=>r.unmount());
+  await act(async()=>pick('gemini-live-paid').props.onClick());assert.equal(r.root.findAll(n=>typeof n.type==='string'&&n.props['data-google-live-consent'] !== undefined)[0].props['data-google-live-consent'],'standing','one standing switch covers both tiers; the Paid session is bound to its own profile at Start');
+  assert.match(text(r.root),/Paid token session/);assert.equal(starts.length,1);
+  start=r.root.findAll(n=>n.type==='button'&&n.props['data-tai-session']==='start')[0];await act(async()=>start.props.onClick());assert.equal(starts.length,2);assert.equal(starts[1][1].tier,'paid');assert.equal(starts[1][1].profileId,profiles.find(p=>p.tier==='paid')!.id);assert.equal(starts[1][1].allowUnknownExposure,true);assert.equal(starts[1][1].budgetMode,'advisory');assert.ok(starts[1][1].budgetUsd>0);
+  saveRealtimePrefs({voices:false});assert.equal(network,0);await act(async()=>r.unmount());
 });
 finishEvidenceSuite('v6.8.4 Live account/stage deterministic mounted UI; no microphone, credential validation or provider call');

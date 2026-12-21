@@ -11,6 +11,7 @@ import { loadExperiments, saveExperiment, EXPERIMENTS } from "../../src/utils/te
 import { subscribeTestLabEvents, __resetTestLabEventsForTests } from "../../src/utils/testLab/events";
 import type { NavigationPlan } from "../../src/utils/testLab/commands";
 import { provesAsync, finishEvidenceSuite } from "../support/evidence";
+import { saveRealtimePrefs } from "../../src/utils/tai/realtimePrefs";
 /* v6.8.5.3 Gate E reissue (C): Start lives in the composer's mic (aria-disabled while blocked, so a click can explain); the rail keeps a disabled button only without a composer. */
 const startBlocked = (p: Record<string, unknown>) => p.disabled === true || p['aria-disabled'] === true;
 
@@ -93,12 +94,14 @@ await provesAsync({ claim: ["v683.composer.paid_consent_ui", "v683.composer.no_s
   await settle(80);
   await act(async () => byData("data-tai-mode-option", "xai-realtime").props.onClick()); await settle(60);
   const disclosure = txt(byData("data-tai-disclosure", "xai-realtime"));
-  assert.match(disclosure, /Paid session/); assert.match(disclosure, /\$0\.08 per session minute/); assert.match(disclosure, /tools are OFF/i);
-  assert.equal(startBlocked(byData("data-tai-session", "start").props), true, "no paid start without explicit consent");
-  await act(async () => byData("data-tai-consent").props.onClick()); await settle(10);
+  assert.match(disclosure, /Paid session/); assert.match(disclosure, /\$0\.08 per session minute/); assert.match(disclosure, /her tools only with Realtime tools on in Controls/);   // v6.8.8.10 s3 (Gate B), rule 19: tools are no longer "OFF" outright; they follow his Realtime tools switch
+  // v6.8.8.10 s3 (A3), rule 19: the per-session approval switch is gone; his standing "Realtime cloud voices" switch (Controls) is the approval.
+  assert.equal(startBlocked(byData("data-tai-session", "start").props), true, "no paid start while the standing switch is off");
+  await act(async () => { saveRealtimePrefs({ voices: true }); }); await settle(10);
   assert.equal(startBlocked(byData("data-tai-session", "start").props), false);
   assert.match(txt(r.root.findByProps({ "aria-label": "Paid session consent" })), /about \$0\.16 base/, "default 2-minute cap ≈ $0.16 base");
-  assert.equal(network, 0, "choosing Grok and consenting opened nothing; only Start would");
+  assert.equal(network, 0, "choosing Grok with the switch on opened nothing; only Start would");
+  saveRealtimePrefs({ voices: false });
   await act(async () => r.unmount());
 });
 

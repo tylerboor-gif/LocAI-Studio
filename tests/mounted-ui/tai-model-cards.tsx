@@ -19,6 +19,7 @@ import { newTaiSession } from '../../src/utils/tai/sessionProtocol';
 import { idbPutStrict } from '../../src/utils/idb';
 import { modelConfigValues, resetModelConfigForTests, noteAppleGuardrailModes, saveModelSection, DEFAULT_VALUES, cardForMode } from '../../src/utils/tai/modelConfig';
 import { provesAsync, provesStatic, finishEvidenceSuite } from '../support/evidence';
+import { saveRealtimePrefs } from '../../src/utils/tai/realtimePrefs';
 const domStartBlocked = (el: Element | null) => !el || (el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true';
 
 const identity = { id: 'mlx-community/Qwen3.5-4B-MLX-4bit', runtime: 'mlx-vlm', runtimeVersion: '0.7.8', contextTokens: 16384, fixture: false, configSha256: 'c'.repeat(64) };
@@ -94,7 +95,7 @@ await provesAsync({ claim: ['v6852.model_cards', 'v6852.model_config_contract', 
     panel = rail.querySelector('[data-tai-model-settings="xai-realtime"]')!;
     assert.equal(panel.querySelector('input[type=range], [role=switch]'), null, 'no decorative switches');
     assert.match(panel.textContent!, /Reasoning effort \(high \/ none\)\s*Not wired here/);
-    assert.match(rail.querySelector('section[data-tai-tools] [data-tai-model-tools="xai-realtime"]')!.textContent!, /Not wired here.*Off/s, 'Grok\'s tools are in the Tools section');
+    assert.match(rail.querySelector('section[data-tai-tools] [data-tai-model-tools="xai-realtime"]')!.textContent!, /Her tools.*Off until you turn on Realtime tools/s, 'Grok\'s tools are in the Tools section');   // v6.8.8.10 s3 (Gate B), rule 19: Grok's tool row follows his Realtime tools switch
     assert.match(panel.textContent!, /grok-voice-think-fast-2\.0/);
 
     // Gemini Paid: activity-detection settings; an approval is bound to the settings it was given for.
@@ -117,7 +118,7 @@ await provesAsync({ claim: ['v6852.model_cards'], id: 'v6852.c1.live_session_kee
   // Session-bound values changed during a session show as pending against what the session started with.
   resetModelConfigForTests();
   const started = structuredClone(modelConfigValues());
-  saveModelSection('geminiFree', { startSensitivity: 'low', endSensitivity: 'default', silenceMs: null, prefixPaddingMs: null });
+  saveModelSection('geminiFree', { model: 'gemini-3.8-live', thinkingLevel: 'minimal', startSensitivity: 'low', endSensitivity: 'default', silenceMs: null, prefixPaddingMs: null });
   const el = document.createElement('div'); document.body.append(el); const r = createRoot(el);
   await act(async () => r.render(<TaiModelSettings mode="gemini-live-free" live startedWith={started} />)); await settle();
   assert.match(el.querySelector('[data-tai-control="geminiFree.startSensitivity"] [data-tai-control-pending]')!.textContent!, /Pending · this session started with Provider default; applies when you start a new session/);
@@ -131,11 +132,22 @@ await provesAsync({ claim: ['v6852.live_settings', 'v6852.model_cards'], id: 'v6
   const el = document.createElement('div'); document.body.append(el); const r = createRoot(el); const starts: unknown[] = [];
   const view = (t: TaiTransportOption) => <TaiConversation session={{ ...newTaiSession({ sessionId: 's1', mode: 'text', at: 1 }), state: 'stopped' }} transports={[t]} preferredMode="gemini-live-free" voices={{}} voiceIds={{}} onVoice={() => {}} onLoadVoices={() => {}} onStart={(...a) => starts.push(a)} onStop={() => {}} onInterrupt={() => {}} composer={null} />;
   await act(async () => r.render(view(base))); await settle();
-  const consent = () => el.querySelector('[data-google-live-consent]') as HTMLButtonElement;   // v6.8.8.3 Gate C: a switch, not a checkbox
-  await act(async () => props(consent()).onClick!()); await settle();
-  assert.equal(consent().getAttribute('aria-checked'), 'true'); assert.equal(domStartBlocked(document.querySelector('[data-tai-session="start"]')), false);
+  // v6.8.8.10 s3 (A3), rule 19: no per-session approval switch; his standing "Realtime cloud voices" switch (Controls) is the approval, so a change of
+  // session settings has nothing to clear. What stays bound is the consent Start builds: this profile, its revision, tier, voice and limit.
+  const consent = () => el.querySelector('[data-google-live-consent]') as HTMLElement;
+  assert.equal(el.querySelector('[data-google-live-consent][role=switch]'), null, 'no approval switch');
+  assert.equal(consent().getAttribute('data-google-live-consent'), 'off'); assert.match(consent().textContent!, /Turn on Realtime cloud voices under Abilities › Controls/);
+  assert.equal(domStartBlocked(document.querySelector('[data-tai-session="start"]')), true, 'blocked while the standing switch is off');
+  await act(async () => { saveRealtimePrefs({ voices: true }); }); await settle();
+  assert.equal(consent().getAttribute('data-google-live-consent'), 'standing'); assert.equal(domStartBlocked(document.querySelector('[data-tai-session="start"]')), false);
   await act(async () => r.render(view({ ...base, configId: 'tcfg-bbbbbbbbbbbbbbbb' }))); await settle();
-  assert.equal(consent().getAttribute('aria-checked'), 'false', 'changing the session settings clears the approval'); assert.equal(domStartBlocked(document.querySelector('[data-tai-session="start"]')), true);
+  assert.equal(domStartBlocked(document.querySelector('[data-tai-session="start"]')), false, 'changing the session settings needs no new approval: the switch stands');
+  await act(async () => props(document.querySelector('[data-tai-session="start"]') as HTMLElement).onClick!()); await settle();
+  assert.equal(starts.length, 1); const [mode, c] = starts[0] as [string, Record<string, unknown>];
+  assert.equal(mode, 'gemini-live-free'); assert.equal(c.profileId, 'gemini-live-free'); assert.equal(c.profileRevision, 1); assert.equal(c.tier, 'free'); assert.equal(c.audioEgressConsent, true); assert.equal(c.acknowledgedPrivacy, 'Audio goes to Google'); assert.equal(c.capMs, 120000);
+  starts.length = 0;
+  await act(async () => { saveRealtimePrefs({ voices: false }); }); await settle();
+  assert.equal(domStartBlocked(document.querySelector('[data-tai-session="start"]')), true, 'switched off: blocked again');
   assert.equal(starts.length, 0, 'nothing started');
   await act(async () => r.unmount()); el.remove();
 });

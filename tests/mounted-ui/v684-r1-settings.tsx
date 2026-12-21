@@ -6,6 +6,7 @@ import TestRenderer from 'react-test-renderer';
 import {provesAsync,finishEvidenceSuite} from '../support/evidence';
 import {TaiConversation,type TaiTransportOption} from '../../src/components/tai/TaiConversation';
 import {newTaiSession} from '../../src/utils/tai/sessionProtocol';
+import {saveRealtimePrefs} from '../../src/utils/tai/realtimePrefs';
 import {TaiTranscriptHistory} from '../../src/components/TaiTranscriptHistory';
 import {saveTaiTranscript} from '../../src/utils/tai/transcriptStore';
 import {reduceTaiSession} from '../../src/utils/tai/sessionProtocol';
@@ -20,22 +21,28 @@ await provesAsync({claim:['v684.d04','v684.d05','v684.d08','v684.e02'],id:'v684.
  // v6.8.8 Gate C: Resume is the shared Toggle (a switch button: onClick, aria-checked); the two consents stay checkboxes.
  const el=(prop:string)=>r.root.findAll(n=>typeof n.type==='string'&&n.props[prop]!==undefined)[0];
  const pick=async(mode:string)=>act(async()=>r.root.findAll(n=>typeof n.type==='string'&&n.props['data-tai-mode-option']===mode)[0].props.onClick());
- const consent=async()=>act(async()=>el('data-google-live-consent').props.onClick());
+ // v6.8.8.10 s3 (A3), rule 19: no per-session approval switch; his standing "Realtime cloud voices" switch (Controls) is the approval. `consent()` turns it on. Start builds the consent from what is on the card at that moment.
+ const consent=async()=>act(async()=>{saveRealtimePrefs({voices:true});});
  try{
   await act(async()=>{r=TestRenderer.create(render());});assert.equal(r.root.findAll(n=>typeof n.type==='string'&&n.props['data-tai-mode-selector']).length,1);assert.equal(r.root.findAll(n=>n.type==='select'&&n.props['data-tai-mode-selector']).length,0,'v6.8.5.2: cards, not a dropdown');
+  await pick('gemini-live-paid');assert.equal(el('data-tai-session').props.disabled,true,'the standing switch is off: no start');assert.equal(el('data-google-live-consent').props['data-google-live-consent'],'off');
   for(const [from,to] of [['gemini-live-paid','gemini-live-free'],['gemini-live-free','gemini-live-paid']]){
    await pick(from);if(from==='gemini-live-paid')await act(async()=>el('data-google-live-resume').props.onClick());await consent();
-   await pick(to);assert.equal(el('data-google-live-consent').props['aria-checked'],false);assert.equal(el('data-tai-session').props.disabled,true);assert.equal(el('data-google-live-resume')?.props['aria-checked']??false,false);
-   await consent();const start=r.root.findByProps({'data-tai-session':'start'});assert.equal(start.props.disabled,false);await act(async()=>start.props.onClick());assert.equal(starts.at(-1)[0],to);assert.equal(starts.at(-1)[1].resume,false,'profile switch always starts fresh');
+   await pick(to);assert.equal(el('data-google-live-consent').props['data-google-live-consent'],'standing');assert.equal(el('data-google-live-resume')?.props['aria-checked']??false,false);
+   const start=r.root.findByProps({'data-tai-session':'start'});assert.equal(start.props.disabled,false);await act(async()=>start.props.onClick());assert.equal(starts.at(-1)[0],to);assert.equal(starts.at(-1)[1].resume,false,'profile switch always starts fresh');assert.equal(starts.at(-1)[1].profileId,to==='gemini-live-free'?'gemini-live-free':'gemini-existing-paid');
   }
   await pick('gemini-live-paid');await act(async()=>el('data-google-live-resume').props.onClick());await consent();await act(async()=>r.root.findByProps({'data-tai-session':'start'}).props.onClick());assert.equal(starts.at(-1)[1].resume,true,'compatible same-profile resume remains explicit');
-  for(const change of [{profileRevision:4},{privacy:'Revised exact terms'},{rateAsOf:'2026-10-15'},{tokenRatesLabel:'New published rates'}]){
-   await consent();transports=transports.map(t=>t.mode==='gemini-live-paid'?{...t,...change}:t);await act(async()=>r.update(render()));assert.equal(el('data-google-live-consent').props['aria-checked'],false,'identity/terms change invalidates consent');
+  // what Start builds follows the card as it reads now: a changed identity, terms, pricing date, alert target or limit is in the consent the controller then checks exactly
+  for(const [change,field,want] of [[{profileRevision:4},'profileRevision',4],[{privacy:'Revised exact terms'},'acknowledgedPrivacy','Revised exact terms'],[{rateAsOf:'2026-10-15'},'pricingAsOf','2026-10-15'],[{tokenRatesLabel:'New published rates'},'tier','paid']] as const){
+   transports=transports.map(t=>t.mode==='gemini-live-paid'?{...t,...change}:t);await act(async()=>r.update(render()));assert.equal(el('data-google-live-consent').props['data-google-live-consent'],'standing','the standing switch needs no new approval');
+   await act(async()=>r.root.findByProps({'data-tai-session':'start'}).props.onClick());assert.equal((starts.at(-1)[1] as any)[field],want,`the consent carries the changed ${field}`);
   }
-  await consent();await act(async()=>r.root.findByProps({'aria-label':'Google advisory target'}).props.onChange({target:{value:'1'}}));assert.equal(el('data-google-live-consent').props['aria-checked'],false);
-  await consent();await act(async()=>r.root.findByProps({'aria-label':'Google session duration'}).findAllByType('button')[0].props.onClick());assert.equal(el('data-google-live-consent').props['aria-checked'],false);
+  await act(async()=>r.root.findByProps({'aria-label':'Google advisory target'}).props.onChange({target:{value:'1'}}));await act(async()=>r.root.findByProps({'data-tai-session':'start'}).props.onClick());assert.equal(starts.at(-1)[1].budgetUsd,1);assert.equal(starts.at(-1)[1].budgetMode,'advisory');
+  await act(async()=>r.root.findByProps({'aria-label':'Google advisory target'}).props.onChange({target:{value:'0'}}));assert.equal(el('data-tai-session').props.disabled,true,'Paid still needs a positive alert target');
+  await act(async()=>r.root.findByProps({'aria-label':'Google advisory target'}).props.onChange({target:{value:'1'}}));
+  await act(async()=>r.root.findByProps({'aria-label':'Google session duration'}).findAllByType('button')[0].props.onClick());await act(async()=>r.root.findByProps({'data-tai-session':'start'}).props.onClick());assert.equal(starts.at(-1)[1].capMs,60000,'the limit chosen is the one Start carries');
   transports=transports.map(t=>({...t,resumeExpiresAt:Date.now()-1}));await act(async()=>r.update(render()));assert.equal(el('data-google-live-resume'),undefined);
-  await act(async()=>r.unmount());await act(async()=>{r=TestRenderer.create(render());});await pick('gemini-live-free');assert.equal(el('data-google-live-consent').props['aria-checked'],false);assert.equal(el('data-google-live-resume'),undefined,'reload does not restore approval or opaque handles');assert.ok(probes>0);assert.equal(network,0);
+  await act(async()=>r.unmount());await act(async()=>{r=TestRenderer.create(render());});saveRealtimePrefs({voices:false});await act(async()=>{});await pick('gemini-live-free');assert.equal(el('data-google-live-consent').props['data-google-live-consent'],'off');assert.equal(el('data-google-live-resume'),undefined,'reload does not restore opaque handles');assert.ok(probes>0);assert.equal(network,0);
  }finally{await act(async()=>r.unmount());}
 });
 await provesAsync({claim:['v684.e03','v684.e04'],id:'v684.r1.history_export_selection_identity',evidence:'production-mount',sourceRef:'Actual host history selection → existing download function → local Markdown/JSON'},async()=>{

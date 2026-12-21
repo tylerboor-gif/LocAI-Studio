@@ -856,6 +856,14 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v68810-s3-gate-0-stage.ts',
   // v6.8.8.10 s3 Gate 0 (0.4) mounted: the "Folders TIA may search" and documents sheets open on the app shell (body without one), outside the capability card, and still arm
   'tests/mounted-ui/v68810-s3-folders-sheet.tsx',
+  // v6.8.8.10 s3 Gate A1: gemini-live-1's request shape: geminiLiveSetup model and thinking levels, the broker's setup and 422, the minter's body, its price records and zero gaps
+  'tests/provider-wire/v68810-gemini-live-1.ts',
+  // v6.8.8.10 s3 Gate A2: geminiLiveUsageEstimate and geminiLiveRatesLabel at the session model's own rates (Live 1 text and audio, cached, image and video, tool-use prompt, thinking tokens; 3.8 Live borrows no rate it does not publish; counts that do not add up are Unknown)
+  'tests/live-session/v68810-s3-gate-a-live-usage.ts',
+  // v6.8.8.10 s3 Gate A3: the Gemini sections' model and thinking controls, liveCardFor, a section saved before them, a resumption handle bound to its model, realtimePrefs, the Controls rows and Zero-egress round trip, the controller's egressBlocked(egress), host's rule
+  'tests/live-session/v68810-s3-gate-a-controls.ts',
+  // v6.8.8.10 s3 Gate A3 mounted: no per-session approval toggles; Start follows his standing Realtime cloud voices switch and builds the same consent; the Model pills and the disabled Thinking pills on both Gemini cards
+  'tests/mounted-ui/v68810-s3-gate-a-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

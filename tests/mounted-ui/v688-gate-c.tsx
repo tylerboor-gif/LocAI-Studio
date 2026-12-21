@@ -213,11 +213,13 @@ await provesAsync({ claim: 'v688.gatec.shared_toggles', id: 'v688.gatec.minutes_
 provesStatic({ claim: 'v688.gatec.shared_toggles', id: 'v688.gatec.no_raw_setting_checkboxes_left_approvals_stay', sourceRef: 'TaiAlwaysOnPanel, TaiMicPill, TaiModelSettings, TaiMinutes, tai/TaiConversation, TaiRetrievalApprovals (source)' }, () => {
   const src = (f: string) => readFileSync(`src/components/${f}`, 'utf8');
   for (const f of ['TaiAlwaysOnPanel.tsx', 'TaiMicPill.tsx', 'TaiModelSettings.tsx', 'TaiMinutes.tsx']) assert.equal((src(f).match(/type="checkbox"/g) ?? []).length, 0, `${f}: no raw checkbox`);
-  // v6.8.8.3 Gate C: the two approvals are switches too (Toggle), same data attributes; no raw checkbox is left in TaiConversation.
+  // v6.8.8.3 Gate C: no raw checkbox is left in TaiConversation. v6.8.8.10 s3 (A3), rule 19: the two per-session approval Toggles are gone
+  // (his standing "Realtime cloud voices" switch under Controls replaced them): the same data attributes now mark a plain line, never an input.
   const conv = src('tai/TaiConversation.tsx'), boxes = conv.split('\n').filter(l => l.includes('type="checkbox"'));
   assert.equal(boxes.length, 0, 'TaiConversation has no raw checkbox');
   const switches = conv.split('\n').filter(l => l.includes('<Toggle') && (l.includes('data-tai-consent') || l.includes('data-google-live-consent')));
-  assert.ok(switches.some(l => l.includes('data-tai-consent')) && switches.some(l => l.includes('data-google-live-consent')), 'the paid-session and Google Live consents are Toggles');
+  assert.equal(switches.length, 0, 'the paid-session and Google Live approvals are no longer per-session switches');
+  assert.ok(conv.split('\n').some(l => l.includes('<p ') && l.includes('data-tai-consent=')) && conv.split('\n').some(l => l.includes('<p ') && l.includes('data-google-live-consent=')), 'each is one line saying what Start will do or why it cannot');
   assert.match(conv, /<Toggle data-google-live-resume /, '"Resume the last conversation state" is the shared Toggle, same data attribute');
   assert.match(src('TaiMicPill.tsx'), /<Toggle label="Echo cancellation"/, 'Echo cancellation is the shared Toggle (mounted in v686-mic)');
   assert.equal((src('TaiRetrievalApprovals.tsx').match(/type="checkbox"/g) ?? []).length, 0, 'the non-commercial statement is a switch too (v6.8.8.3 Gate C)');
