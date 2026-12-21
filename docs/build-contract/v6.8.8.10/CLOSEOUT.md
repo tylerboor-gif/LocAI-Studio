@@ -54,8 +54,8 @@ Each session's kickoff and report are in this folder (SESSION_1 to SESSION_5, GA
 
 ## The archive (house rule 16)
 
-Not made in this pass: an archive branch is a push to a branch other than this build's, which needs Ty's word. This folder (about 180 KB) and `docs/build-contract/v6.8.8.9/` (about 240 KB) are each under the 400 KB limit. When Ty says so: `archive/build-contracts-to-v6.8.8.10` from the candidate, then `docs/build-contract/v6.8.8.9/` and this folder's superseded kickoffs and gate reports (sessions 1 to 4) leave the tree.
+Not made in this close: Ty's ruling (12-21) is to make it in v6.8.8.11's first session. This folder (about 180 KB) and `docs/build-contract/v6.8.8.9/` (about 240 KB) are each under the 400 KB limit. Then: `archive/build-contracts-to-v6.8.8.10` from the merged candidate, then `docs/build-contract/v6.8.8.9/` and this folder's superseded kickoffs and gate reports (sessions 1 to 4) leave the tree.
 
 ## Questions for Ty
 
-1. The archive branch above: make it before the merge, or with v6.8.8.11's first session?
+None open. The archive branch: v6.8.8.11's first session (Ty, 12-21).

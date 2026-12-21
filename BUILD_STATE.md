@@ -17,7 +17,7 @@ Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift chang
 | Z3 Releases entry, BUILD_STATE, AGENTS, the code map, TEST_DISPOSITION, RESUME | Written |
 | Z4 The one closing CI push; the pull request | `1fb6e08e`, run 50929018204 (pushed; verdict not yet read); pull request [tylerboor-gif/LocAI-Studio#129](https://github.com/tylerboor-gif/LocAI-Studio/pull/129), open, not merged |
 
-Not done and not claimed: owner-Mac acceptance of Gate Z.0; the milestone grid (Ty dispatches it); the archive branch (Ty's word, CLOSEOUT); the merge (Ty merges).
+Not done and not claimed: owner-Mac acceptance of Gate Z.0; the milestone grid (Ty dispatches it); the archive branch (Ty, 12-21: in v6.8.8.11's first session); the merge (Ty merges).
 
 # v6.8.8.10: session 5 (Gate 0 session 4's smoke fixes, Gate A the stage readout drawer and visual-state previewer, Gate B Gallery Timeline and Randomize with the hover shootout, Gate C the Document work visual state; stops before Gate Z; NOT RELEASED; on claude/focused-faraday-4ijoxk, continued from `f12f8ad9`)
 

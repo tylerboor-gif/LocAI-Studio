@@ -14,11 +14,11 @@ Before you pull: the closing CI run (named under Status) shows green in GitHub A
 3. **Z0.1:** turn **Hub jobs, within your limits** on, with **Qwen + Apple** (Qwen 3.5 4B). Attach a `.docx` with **+** and ask her to change one line: she edits it (Document work shows while she works) and no "Correction: The Hub…" line appears; the reply's details say `deep-first`. Optional, unattended: Check-up › **Conversation replay** on Qwen 3.5 4B. (4 minutes, replay longer)
 4. **Z0.4:** Companion: hover the readout, open **Visuals**: the Visual state preview's choice and **Play** sit on one row; open the choice: its list opens over everything and closes on a pick, a click outside or Escape. (1 minute)
 
-Then, if it all holds: approve the pull request `v6.8.8.10` into `main` and merge it (one merge commit). Tell the session anything that did not hold, and whether to make the archive branch now (CLOSEOUT, Questions for Ty).
+Then, if it all holds: approve the pull request `v6.8.8.10` into `main` and merge it (one merge commit). Tell the session anything that did not hold. The archive branch is made in v6.8.8.11's first session (your ruling, 12-21).
 
 ## Status and links
 
 - Candidate: the tip of `claude/focused-faraday-4ijoxk` (the close's code push `1fb6e08e` and this paperwork, skip marker). Not released. The closing CI run: 50929018204 (sandbox CI) on `1fb6e08e`, running when this was written; pull only once it shows green.
 - Pull request: [tylerboor-gif/LocAI-Studio#129](https://github.com/tylerboor-gif/LocAI-Studio/pull/129) `v6.8.8.10` into `main`, open for your approval (not merged).
 - Close report [CLOSEOUT](docs/build-contract/v6.8.8.10/CLOSEOUT.md); plan [PLAN](docs/build-contract/v6.8.8.10/PLAN.md); last report [GATE_S5](docs/build-contract/v6.8.8.10/GATE_S5.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
-- Questions for Ty: the archive branch (CLOSEOUT).
+- Questions for Ty: none open.
