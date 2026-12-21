@@ -1,3 +1,17 @@
+# v6.8.8.10: session 4 (Gate 0 session 3's follow-ups, Gate A web errands closeout, Gate B computer use inside LocAI Browser, Gate C check-up relevancy; NOT RELEASED; on claude/great-pascal-xgebkz, continued from `12a8c55e`; in progress)
+
+Kickoff: [SESSION_4](docs/build-contract/v6.8.8.10/SESSION_4.md). Report: [GATE_S4](docs/build-contract/v6.8.8.10/GATE_S4.md). Starts from `12a8c55e` (session 3's tip on `claude/wonderful-dijkstra-0c9gdm`; its run 50704989028 on `762e9d05`).
+
+Ty's session 3 rulings (12-20): the realtime switches stay under the existing Controls masters (Zero-egress, Spending money, What they may see, Camera and screen); Live 1's Minimal thinking is omitted on the wire (Google's default), approved; session 3's 0.2 truthful correction line for a false document edit (no silent retry), approved. His 12-20 ruling on the per-model switches (session 4 Gate 0.5) replaces session 3's model-named switches with model-agnostic ones.
+
+| Gate | State |
+|---|---|
+| Kickoff and Ty's rulings | pushed (skip marker) |
+| Gate 0 | in progress |
+| Gate A | not started |
+| Gate B | not started |
+| Gate C | not started |
+
 # v6.8.8.10: session 3 (Gate 0 session 2 smoke fixes, Gate A Gemini Live 1 and the standing realtime switch, Gate B realtime tools, Gate C Live 1 camera and paid vision; NOT RELEASED; on claude/wonderful-dijkstra-0c9gdm, continued from `107b2739`; CI run 50704989028 on 762e9d05 not yet read)
 
 Kickoff: [SESSION_3](docs/build-contract/v6.8.8.10/SESSION_3.md). Report: [GATE_S3](docs/build-contract/v6.8.8.10/GATE_S3.md). Starts from `107b2739` (session 2's tip on `claude/optimistic-dirac-hcs5bn`); this session could push only to `claude/wonderful-dijkstra-0c9gdm`.
