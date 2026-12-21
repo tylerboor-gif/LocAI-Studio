@@ -1,3 +1,13 @@
+# v6.8.8.10: session 5 (Gate 0 session 4's smoke fixes, Gate A the stage readout drawer and visual-state previewer, Gate B Gallery Timeline and Randomize with the hover shootout, Gate C the Document work visual state; stops before Gate Z; NOT RELEASED; on claude/focused-faraday-4ijoxk, continued from `f12f8ad9`)
+
+Kickoff: [SESSION_5](docs/build-contract/v6.8.8.10/SESSION_5.md). Report: [GATE_S5](docs/build-contract/v6.8.8.10/GATE_S5.md). Starts from `f12f8ad9` (session 4's tip on `claude/great-pascal-xgebkz`; its run 50822923710 on `9cfd3234`, green).
+
+Ty's rulings (12-21): the Stage Readout Drawer (with the Visual-State Previewer), Gallery Timeline and Randomize (with the hover metadata shootout) and the Document work visual state (Measured pacing, Pronounced cascade, looping until the work ends) are locked. Session 2's `mh5` is closed: Gemma's 12-21 CSV (81 of 92) showed `599 seconds` came from the fake earlier history, not a timer-unit defect. The session stops before Gate Z.
+
+| Gate | State |
+|---|---|
+| Kickoff and Ty's rulings | this commit (skip marker) |
+
 # v6.8.8.10: session 4 (Gate 0 session 3's follow-ups, Gate A web errands closeout, Gate B computer use inside LocAI Browser, Gate C check-up and replay relevancy; NOT RELEASED; on claude/great-pascal-xgebkz, continued from `12a8c55e`)
 
 Kickoff: [SESSION_4](docs/build-contract/v6.8.8.10/SESSION_4.md). Report: [GATE_S4](docs/build-contract/v6.8.8.10/GATE_S4.md). Starts from `12a8c55e` (session 3's tip on `claude/wonderful-dijkstra-0c9gdm`; its run 50704989028 on `762e9d05`).
@@ -16,7 +26,7 @@ Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift chang
 | Gate B (Browser computer use switch; the LocAI Browser driver; Claude's browser toolset and Gemini's computer use; web_errand) | `94ea3807` code (skip marker); tests in the CI push |
 | Gate C1 (a Qwen or Gemma check-up scores only that brain) | `c8594752` |
 | Gate C2, C3 (the judge reads LocAI's own made-whole commands; four desk and document cases; three replay checks, no new turn), the three stale tests from run 50724532559, the plain "Browser computer use" label | `9cfd3234` (Ty, 12-21) |
-| CI runs | 50724532559 on `c8594752`: all Swift, 4 of 4 native simulations, 9 of 9 model integration, three stale mounted tests (fixed in the follow-up); the follow-up's run 50822923710 on `9cfd3234` (pushed; verdict not yet read) |
+| CI runs | 50724532559 on `c8594752`: all Swift, 4 of 4 native simulations, 9 of 9 model integration, three stale mounted tests (fixed in the follow-up); the follow-up's run 50822923710 on `9cfd3234` green (Ty, 12-21) |
 
 Not done and not claimed: owner-Mac acceptance; anything spoken; every provider's acceptance of the new request shapes (no network call was made); the four new check-up cases measured on Ty's Mac; the merge (Ty merges).
 
