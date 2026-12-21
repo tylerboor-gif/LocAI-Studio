@@ -878,6 +878,10 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v68810-s4-gate-a.ts',
   // v6.8.8.10 s4 Gate B: computer use inside LocAI Browser over a stand-in BrowserOps (pageTree, pagePoint, hitTest, the wall at sign-in/payment/commit, run() limits and pauses), runWebErrand on the Claude and Gemini paths (halt text, two pictures, provider-confirm), the anthropic.ts toolset_name echo and tool entry, web_errand in the realtime list/run/consent, siteInWords and the errand route, the controls row and the paid start_errand wording
   'tests/live-session/v68810-s4-gate-b.ts',
+  // v6.8.8.10 s5 Gate 0: the Paid brain permission (off by default, on selects no card, off leaves it, Zero-egress turns it off and back), seatWarmNeeded, where a picture went, the run score words, the realtime chip's day totals and words, the Grok receipt's tools, one session spend figure, a realtime card's own voices
+  'tests/live-session/v68810-s5-gate-0.ts',
+  // v6.8.8.10 s5 Gate 0 mounted: the ability card's title line (title, status, one switch; Change folders in the body; the paid tag under the title), the vision evidence for a paid look, the run card's score and Export CSV
+  'tests/mounted-ui/v68810-s5-gate-0-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

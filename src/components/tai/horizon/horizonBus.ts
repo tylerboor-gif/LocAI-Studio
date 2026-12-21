@@ -9,7 +9,7 @@
  * Plain mutable state, no React (same shape as LocAI's pointerBus/impulses).
  */
 
-export type HorizonState = 'rest' | 'listening' | 'transcribing' | 'processing' | 'deliberating' | 'speaking' | 'interrupted' | 'error' | 'ambient' | 'scribing';
+export type HorizonState = 'rest' | 'listening' | 'transcribing' | 'processing' | 'deliberating' | 'speaking' | 'interrupted' | 'error' | 'ambient' | 'scribing' | /** v6.8.8.10 s5 (Gate C): a document tool is running */ 'document-edit';
 /** v6.8.5.1 (#59) — TIA's own vision response at her photon ring: the camera lens (v6.8.5.3: TIA is the lens) or a screen frame
  *  and scan. It follows the real look lifecycle (senses/look.ts) and nothing else: no stage means no vision drawn. */
 /** v6.8.6.6 — `desk`: a camera still of the owner's desk, drawn as an amber tabletop scan (related to, but distinct from, the screen look). */
@@ -101,7 +101,13 @@ export const STATE_PROFILES: Readonly<Record<HorizonState, StateProfile>> = Obje
      shallow breath, almost no drag, oscillation, beam or inflow, a slim ring in its own tint. Drawn at the resting
      cadence (the owner's rest fps), static under reduced motion. A 12 fps cap read as chunky on the owner's Mac. */
   scribing:     { lens: 1.01, size: 1.00, drag: 0.6, osc: 0.03, ring: 1.08, ringWidth: 0.9,  beam: 0.03, inflow: 0.1,  breathMs: 9600 },
+  /* v6.8.8.10 s5 (Gate C, Ty 12-21 locked: Measured pacing, Pronounced cascade): a document tool is running. The horizon
+     breathes with the web's two phases (the word, then the cascade: one breath ~ one phase pair, 5.4 s), a warm steady ring
+     and a gentle beam; clearly work, quieter than processing. */
+  'document-edit': { lens: 1.08, size: 1.03, drag: 1.3, osc: 0.12, ring: 1.14, ringWidth: 1.15, beam: 0.42, inflow: 0.15, breathMs: 5400 },
 });
+/** v6.8.8.10 s5 (Gate C): the Document work tint (warm parchment gold, distinct from speaking amber and scribing rose). */
+export const DOCUMENT_TINT: [number, number, number] = [1.0, 0.82, 0.52];
 /** v6.8.6.1 — the scribing tint (a soft rose, distinct from listening red, ambient teal, deliberating blue, speaking amber). */
 export const SCRIBING_TINT: [number, number, number] = [0.94, 0.58, 0.82];
 

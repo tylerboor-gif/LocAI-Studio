@@ -25,6 +25,7 @@ import { loadTaiTransportPreference, saveTaiTransportPreference } from '../../sr
 import { resetModelConfigForTests } from '../../src/utils/tai/modelConfig';
 import { newTaiSession } from '../../src/utils/tai/sessionProtocol';
 import { loadCloudPrefs, saveCloudPrefs, CLOUD_PREF_DEFAULTS } from '../../src/utils/tai/cloudPrefs';
+import { setPaidBrainAllowed } from '../../src/utils/tai/brains/paidBrainPrefs';
 import { loadPaidSight, ZERO_EGRESS_OFF_LINE } from '../../src/utils/tai/brains/paidSight';
 import { paidChoice, paidModelOf, paidModels, setPaidChoice, setPaidKeysForTests, resetPaidBrainForTests, noteSpend, selectPaidCard, PAID_DEFAULT_MODEL } from '../../src/utils/tai/brains/paidBrain';
 import { resetPccAccountForTests, setPccAccountTransportForTests, type PccUse, type UseCounts } from '../../src/utils/tai/brains/pccAccount';
@@ -44,7 +45,7 @@ globalThis.fetch = (async (input: RequestInfo | URL) => {
 }) as typeof fetch;
 const KEYS = { gemini: 'made-up-gemini-key', anthropic: 'made-up-claude-key' };
 const keys = (have: Partial<Record<'gemini' | 'anthropic', boolean>> = { gemini: true, anthropic: true }) => setPaidKeysForTests(p => (have[p] ? KEYS[p] : ''));
-const fresh = () => { resetPaidBrainForTests(); localStorage.clear(); resetPccAccountForTests(); resetModelConfigForTests(); saveCloudPrefs({ ...CLOUD_PREF_DEFAULTS }); };
+const fresh = () => { resetPaidBrainForTests(); localStorage.clear(); resetPccAccountForTests(); resetModelConfigForTests(); saveCloudPrefs({ ...CLOUD_PREF_DEFAULTS }); setPaidBrainAllowed(true); /* v6.8.8.10 s5 (0.1, rule 19): the card is chosen only while his Paid brain permission is on */ };
 const mount = async (el: React.ReactElement, ms = 60) => {
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
   await act(async () => root.render(el)); await settle(ms);
