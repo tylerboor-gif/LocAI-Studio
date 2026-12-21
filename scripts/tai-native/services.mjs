@@ -115,10 +115,14 @@ export function lookGeometry(g) {
  *  on-device model looks (the route readies Senses before capture). `pcc`: fm serve is ready and pcc1-image said the
  *  private cloud takes pictures. `qwen` (and a page that names none): Qwen's own vision check, as before. The capture,
  *  its preview, the consent and the hash binding are the same for all three. */
-export const LOOK_BRAINS = Object.freeze(['qwen', 'pcc', 'apple']);
+/* v6.8.8.10 s3 (Gate C): `cloud`: a cloud brain he chose receives the frame (Gemini Live 1 with his "Camera snapshots in
+   Gemini Live" switch; the paid brain with "pictures and looks" on). Its readiness is the page's (his switch, the live
+   session, the paid brain's key); the capture, its preview, the consent and the hash binding are the same as for the others,
+   and the page discards the slot once the frame is sent. */
+export const LOOK_BRAINS = Object.freeze(['qwen', 'pcc', 'apple', 'cloud']);
 export const lookBrainOf = (v) => (LOOK_BRAINS.includes(v) ? v : 'qwen');
 export async function lookReadyFor(brain, { qwenReady, pccStatus } = {}) {
-  if (brain === 'apple') return { ready: true, brain };
+  if (brain === 'apple' || brain === 'cloud') return { ready: true, brain };
   if (brain === 'pcc') {
     const s = typeof pccStatus === 'function' ? pccStatus() : null;
     if (!s) return { ready: false, brain, reason: "Apple's private cloud is not set up on this launcher; nothing was captured." };

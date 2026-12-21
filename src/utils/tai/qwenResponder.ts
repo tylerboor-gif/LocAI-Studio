@@ -1,3 +1,4 @@
+import { cloudPictureOf, handPicture } from './senses/cloudPicture';   // v6.8.8.10 s3 (Gate C2)
 import { withHandsTaskContext, handsTaskState } from './hands/taskContext';
 import { replayRunning } from './telemetry/replayGate';   // v6.8.8.9 s8 (A4)
 import { heardDecision, seatHears, localListensOn, dropClip, pushListens, HEARD_CLIP_LINE } from './heard';   // v6.8.8.9 s8 (Gate A)
@@ -25,7 +26,7 @@ import type { WorkingProfile } from './workingMode';
 import type { BrainManifest } from './contracts';
 import { pccCallFactsOf, THOUGHT_MAX_CHARS, type TaiImageReceipt, type TaiLocalGenerationReceipt, type TaiTurnV1 } from './sessionProtocol';
 import { holdOpen, whileOpen } from '../launcherPool';
-import { takeLookOrder, discardCapture, type LookBrain, type CaptureSource } from './senses/look';
+import { takeLookOrder, discardCapture, previewSha256, type LookBrain, type CaptureSource } from './senses/look';
 import { finishLook, lookInstruction, lookProgress, lookRefusalText, takeLook, lookFor, lookRequest, lookOperationSignal, askLookSource, lookClarifying, lookClarificationAnswer, endLookClarification, lookQuestionFor, type ArmedLook, type LookSubject } from './senses/look';
 import { noteLookOnTurn } from './capabilities/actionState';
 import { directLook, readLookChoice, appleLookChoiceReader, type LookChoiceReader, lookChoiceClarification, lookChoiceLapsedText, LOOK_CHOICE_MAX_UNCLEAR, type DirectLookDeps, type LookTargetOption } from './senses/lookDirect';
@@ -234,7 +235,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
      Qwen only in Qwen's own transport. The capture, its preview and Ty's confirmation are the same as ever. */
   const lookDeps: DirectLookDeps | undefined = opts.lookDeps;
   let pccTakesPictures = false;
-  const lookBrain = (): LookBrain => !pcc ? 'qwen' : identity && pccTakesPictures && opts.pictureToCloud?.() === true ? 'pcc' : 'apple';
+  /* v6.8.8.10 s3 (Gate C2): the paid brain receives the picture itself when his "pictures and looks" switch is on (paidSight.ts);
+     with it off, a look under the paid brain is answered by Apple on this Mac, as before (pictures stay off the paid brain). */
+  const lookBrain = (): LookBrain => !pcc ? 'qwen' : paid && paidMaySee('look') && !!identity ? 'cloud' : identity && pccTakesPictures && opts.pictureToCloud?.() === true ? 'pcc' : 'apple';
   const now = opts.now ?? (() => Date.now());
   let identity: Identity | null = null, prepared = false;
   let lastLaunch: { profile: string; room: Record<string, unknown> | null; note: string | null } | null = null;   // s6 (0.6)
@@ -622,7 +625,8 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       /* v6.8.8.2 B6 (Ty, 11-25): a picture goes to Apple's private cloud when it takes pictures and may be used, otherwise
          to Apple's on-device model, never to Qwen from here. The picture Apple gets is the preview Ty confirmed (its hash
          is the slot's), and the launcher's slot is discarded, so no copy is kept. */
-      if (pcc && look && pictureFor !== 'pcc') return answerPictureOnDevice(look, said, context, signal);
+      if (pcc && look && pictureFor !== 'pcc' && pictureFor !== 'cloud') return answerPictureOnDevice(look, said, context, signal);
+      if (paid && look && pictureFor === 'cloud') context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'paid', deepWhy: 'image', pictureBy: 'paid' } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
       if (pcc && look) context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'pcc', deepWhy: 'image', pictureBy: 'pcc' });
       if (!identity && !dry) throw new Error("Apple's private cloud has not passed readiness (fm serve).");
       // v6.8.7.4 D2: the same pure function renders and trims earlier turns for this request and for the idle-time prime.
@@ -719,6 +723,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           ...(look ? { image: { ref: look.capture.imageRef, sha256: look.capture.sha256 } } : {}), ...(supersedes ? { supersedes } : {}),
           ...(heard?.sent && turnId ? { audio: { turnId, ms: heard.ms ?? 30000 } } : {}) };   // s8 (A4): by reference only
         requestBody = JSON.stringify(body); requestSent = true;
+        /* C2: the confirmed frame goes to the paid engine by hand, for this request only, never in the recorded body: its
+           preview, checked against the slot's hash (senses/cloudPicture.ts); the slot is discarded once it is sent. */
+        if (paid && look && pictureFor === 'cloud') { const lk = look as ArmedLook; const pic = await cloudPictureOf(lk.capture, previewSha256); handPicture(requestId, pic, () => discardCapture(pic.imageRef)); }
         markTurn(turnId, 'qwenRequestStart');
         let r = await call('generate', body, signal);
         // v6.8.6.3 Gate A (§3.1): the launcher is bringing a lost worker back by itself: wait for it (bounded), once.

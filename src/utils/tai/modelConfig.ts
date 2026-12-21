@@ -144,7 +144,7 @@ export const MODEL_CARDS: readonly TaiModelCard[] = [
       { label: 'Daily limit', state: 'unsupported', value: 'Unknown', basis: 'No quota meter is exposed; a failure that may be the limit says so.' }],
     tools: [{ label: 'Model tools', state: 'unsupported', value: 'None', basis: 'Shortcuts run only on your request, through LocAI approvals.' }] },
   { id: 'xai-realtime', title: 'Grok Realtime', family: 'cloud', residency: 'xAI cloud', egress: 'Your voice is sent to xAI', voice: 'Grok voices', model: 'grok-voice-think-fast-2.0 (pinned in the connection)',
-    sections: [], note: 'Paid per minute. Each session needs your approval; nothing reconnects or switches on its own.',
+    sections: [], note: 'Paid per minute. Starts only with Realtime cloud voices on in Controls; nothing reconnects or switches on its own.',
     facts: [{ label: 'Turn detection', state: 'fixed', value: 'Server VAD', basis: 'Manual turn detection needs client commits this connection does not send.' },
       { label: 'Reasoning effort (high / none)', state: 'unwired', value: 'Provider default', basis: 'Documented for the Voice API, but its wire placement for the pinned model needs a separately approved paid check. Not offered.' },
       { label: 'Speech-detection tuning', state: 'unwired', value: 'Provider default', basis: 'Not confirmed in the official reference reachable for this endpoint.' },
@@ -155,7 +155,7 @@ export const MODEL_CARDS: readonly TaiModelCard[] = [
     facts: [{ label: 'Thinking level', state: 'unsupported', value: 'None', basis: 'Standard gemini-3.8-live has no thinking level.' }, { label: 'Images and video', state: 'unsupported', value: 'Never', basis: 'LocAI Senses stay on this Mac.' }],
     tools: [{ label: 'Search, function calling', state: 'unwired', value: 'Off', basis: 'Supported upstream; not authorized in TAI Live sessions. An unexpected tool call ends the session.' }] },
   { id: 'gemini-live-paid', title: 'Gemini Live · Paid profile', family: 'cloud', residency: 'Google cloud', egress: 'Your voice is sent to Google under the Paid terms', voice: 'Gemini voices', model: 'gemini-3.8-live',
-    sections: ['geminiPaid'], note: 'Token billing, Unknown until Google reports usage. Each session needs your approval.',
+    sections: ['geminiPaid'], note: 'Token billing, Unknown until Google reports usage. Starts only with Realtime cloud voices on in Controls, metered against your alert target.',
     facts: [{ label: 'Thinking level', state: 'unsupported', value: 'None', basis: 'Standard gemini-3.8-live has no thinking level.' }, { label: 'Images and video', state: 'unsupported', value: 'Never', basis: 'LocAI Senses stay on this Mac.' }],
     tools: [{ label: 'Search, function calling', state: 'unwired', value: 'Off', basis: 'Supported upstream; not authorized in TAI Live sessions. An unexpected tool call ends the session.' }] },
 ];

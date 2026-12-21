@@ -6,6 +6,8 @@
 export const REALTIME_TOOL_NAMES = Object.freeze(['look_up', 'read_calendar', 'remember', 'desktop_context', 'on_this_mac', 'look_camera']);
 export const REALTIME_TOOLS_LATER = Object.freeze(['web_errand']);
 export const REALTIME_TOOL_MAX = 8;
+/** A declaration's description at most (on_this_mac's, her longest, is about 1,700 characters: each kind on its line). */
+export const REALTIME_TOOL_DESCRIPTION_MAX = 2400;
 /** A list of function declarations a realtime voice may be offered, or the reason it may not. Pure. */
 export function realtimeToolsProblem(tools) {
   if (!Array.isArray(tools)) return 'tools must be a list';
@@ -16,7 +18,7 @@ export function realtimeToolsProblem(tools) {
     if (!REALTIME_TOOL_NAMES.includes(t.name)) return `${String(t.name).slice(0, 40)} is not a realtime tool`;
     if (seen.has(t.name)) return `${t.name} is declared twice`;
     seen.add(t.name);
-    if (typeof t.description !== 'string' || !t.description.trim() || t.description.length > 1200) return `${t.name} needs a short description`;
+    if (typeof t.description !== 'string' || !t.description.trim() || t.description.length > REALTIME_TOOL_DESCRIPTION_MAX) return `${t.name} needs a short description`;
     if (!t.parameters || typeof t.parameters !== 'object' || t.parameters.type !== 'object') return `${t.name} needs object parameters`;
     if (JSON.stringify(t.parameters).length > 4000) return `${t.name}'s parameters are too long`;
     if (Object.keys(t).some(k => !['name', 'description', 'parameters'].includes(k))) return `${t.name} has a field LocAI does not send`;

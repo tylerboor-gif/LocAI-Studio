@@ -142,7 +142,7 @@ export const nativeConsentGrant = (capability: string, opts: { purpose?: string;
 export const nativeExchangeImage = (dataUri: string) => postJson<{ path: string; bytes: number }>('/tai/native/exchange', { dataUri });
 /** v6.8.5.1 — one look (Test Lab → Look): LocAI Senses captures once, the launcher hands the still to the local Qwen
  *  model's single-use slot and returns those exact bytes for the owner's transient preview. */
-export const nativeLook = <T>(body: { source: 'camera' | 'screen'; deviceId?: string; target?: string; consentRef: string; /** v6.8.8.2 R1: the brain that will receive the picture (the launcher gates on it) */ for?: 'qwen' | 'pcc' | 'apple'; /** v6.8.8.2 Gate F (F3.2): a warmed second capture */ warm?: boolean }, signal?: AbortSignal) => postJson<T>('/tai/native/look', { app: 'senses', ...body }, signal);
+export const nativeLook = <T>(body: { source: 'camera' | 'screen'; deviceId?: string; target?: string; consentRef: string; /** v6.8.8.2 R1: the brain that will receive the picture (the launcher gates on it) */ for?: 'qwen' | 'pcc' | 'apple' | 'cloud'; /** v6.8.8.2 Gate F (F3.2): a warmed second capture */ warm?: boolean }, signal?: AbortSignal) => postJson<T>('/tai/native/look', { app: 'senses', ...body }, signal);
 /** v6.8.7.3 D6 — the Desk Lab's fallback preview: the latest low-quality picture as raw JPEG bytes, or null when there is
  *  no fresh one (204). Only while a Desk Lab run asked for `preview: true`; never stored. */
 export async function nativeDeskPreview(signal?: AbortSignal): Promise<Blob | null> {

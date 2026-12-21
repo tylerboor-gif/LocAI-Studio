@@ -13,6 +13,8 @@
 //     metered, never refused. The turn records its model, tokens and cost; the chip on TIA's tab shows the session's spend.
 //   · Her prompt is the private cloud's own (qwenResponder.ts transport `paid`): persona, memory pack, turns, working line,
 //     what LocAI read; L2 decides what of it the paid brain may see.
+import { takePicture, pictureFacts, type CloudPicture } from '../senses/cloudPicture';   // v6.8.8.10 s3 (Gate C2)
+import { paidMaySee } from './paidSight';   // v6.8.8.10 s3 (Gate C2)
 import { geminiTurn } from '../../geminiTurn';
 import { sendClaudeMessage } from '../../anthropic';
 import { newActionId, getRequestTrace } from '../../requestTrace';
@@ -75,7 +77,7 @@ export function claudeTurns(messages: readonly Message[]): ClaudeTurn[] {
   return out;
 }
 /** What one paid turn cost and used, for the turn's record (L1.4; P7: the hosted tools it had on and what they did). */
-export interface PaidReceipt { provider: PaidProvider; model: string; inputTokens: number | null; outputTokens: number | null; costUsd: number | null; streamed: boolean;
+export interface PaidReceipt { provider: PaidProvider; model: string; inputTokens: number | null; outputTokens: number | null; costUsd: number | null; streamed: boolean; /** v6.8.8.10 s3 (Gate C2): the frame sent with the turn: counts and hash, never bytes */ image?: { mimeType: string; bytes: number; width: number; height: number; sha256: string };
   /** P7: his hosted tools on for this turn, the uses the provider reported, and their share of the cost when it is known. */
   tools?: { on: string[]; used: Array<{ tool: string; count: number }>; usd: number | null } }
 export interface PaidEngines { gemini?: typeof geminiTurn; claude?: typeof sendClaudeMessage }
@@ -113,6 +115,13 @@ export async function paidGenerate(body: { requestId: string; messages: Message[
      it signed itself (geminiInteractionsEngine.ts: steps are never rebuilt from text), so it reads each as the plain line. */
   const rest = body.messages.filter((x, i) => !(i === 0 && x.role === 'system'));
   const turns = plainDeeds(rest).filter(x => x.role === 'user' || x.role === 'assistant');
+  /* v6.8.8.10 s3 (Gate C2): a look on this turn, with his "pictures and looks" switch on: the confirmed frame, handed over once
+     for this request (senses/cloudPicture.ts) and only when its hash is the one the request names; sent with his last message
+     (Gemini an inlineData part, Claude a base64 image block), then the launcher's slot is discarded. Never in the record. */
+  const handed = takePicture(body.requestId), named = (body as { image?: { sha256?: unknown } }).image?.sha256;
+  const picture = handed && paidMaySee('look') && named === handed.picture.sha256 ? handed.picture : null;
+  if (handed && !picture) void handed.discard().catch(() => undefined);
+  const lastUser = turns.map(x => x.role).lastIndexOf('user');
   const enc = new TextEncoder(), requestId = body.requestId;
   const hosted = (c.tools ?? []).filter(t => paidToolOffers(m).some(o => o.id === t));
   const fns = (body.tools ?? []).filter(t => t?.type === 'function' && t.function?.name).map(t => ({ name: t.function.name, description: t.function.description, parameters: t.function.parameters }));
@@ -146,7 +155,7 @@ export async function paidGenerate(body: { requestId: string; messages: Message[
         let receipt: PaidReceipt;
         try {
           if (m.provider === 'gemini') {
-            const r = await (engines.gemini ?? geminiTurn)({ key, model: m.id, credentialTier: loadGeminiKeyTier(), contents: turns.map(x => ({ role: x.role === 'assistant' ? 'model' as const : 'user' as const, parts: [{ text: x.content }] })),
+            const r = await (engines.gemini ?? geminiTurn)({ key, model: m.id, credentialTier: loadGeminiKeyTier(), contents: turns.map((x, i) => ({ role: x.role === 'assistant' ? 'model' as const : 'user' as const, parts: [...(picture && i === lastUser ? [{ inlineData: { mimeType: picture.mimeType, data: picture.data } }] : []), { text: x.content }] })),
               ...(system ? { systemInstruction: system } : {}), thinkingLevel: c.level as never, maxOutputTokens: c.maxOutput, stream: true, onChunk, signal: own.signal, identity: { singleShot: true }, trace,
               ...Object.fromEntries(hosted.map(t => [t, true])), ...(fns.length ? { functionDeclarations: fns, onFunctionCall: (n: string, a: Record<string, unknown>) => onCall(n, a) } : {}) });
             if (r.thoughts?.length) onThinking(r.thoughts.join('\n\n'));   // A3: Gemini's summaries come with its steps
@@ -159,7 +168,7 @@ export async function paidGenerate(body: { requestId: string; messages: Message[
           } else {
             type ClaudeUsage = { inputTokens: number; outputTokens: number; cost: number; estimated?: boolean; missing?: boolean };
             const got: { usage: ClaudeUsage | null } = { usage: null };
-            await (engines.claude ?? sendClaudeMessage)(key, claudeTurns(rest), { model: m.id, systemPrompt: system, maxTokens: c.maxOutput, temperature: 1, effort: claudeEffort(c.level), thinkingMode: 'adaptive', trace, onThinking,
+            await (engines.claude ?? sendClaudeMessage)(key, withClaudePicture(claudeTurns(rest), picture), { model: m.id, systemPrompt: system, maxTokens: c.maxOutput, temperature: 1, effort: claudeEffort(c.level), thinkingMode: 'adaptive', trace, onThinking,
               ...Object.fromEntries(hosted.map(t => [t, true])), ...(fns.length ? { clientTools: fns, onClientTool: (n: string, a: Record<string, unknown>) => onCall(n, a), maxToolRounds: 2 } : {}),
               onToolEvent: (ev: { tool: string; title?: string }) => { if (ev.tool !== 'function_call') use(ev.tool === 'web_search' ? 'webSearch' : ev.tool === 'code_interpreter' ? 'codeInterpreter' : ev.tool); } },
               onChunk, () => undefined, (u) => { got.usage = u; }, own.signal);
@@ -172,6 +181,7 @@ export async function paidGenerate(body: { requestId: string; messages: Message[
           if (!called || signal?.aborted) throw e;
           receipt = { provider: m.provider, model: m.id, ...tracedTokens(trace.actionId), costUsd: tracedUsd(trace.actionId), streamed: true, ...(hosted.length ? { tools: { on: hosted, used: [...used].map(([tool, count]) => ({ tool, count })), usd: used.size ? null : 0 } } : {}) };
         }
+        if (picture) receipt = { ...receipt, image: pictureFacts(picture) };   // C2: counts and hash only
         if (signal?.aborted) { send({ type: 'cancelled' }); ctl.close(); return; }
         noteSpend(receipt.costUsd, { conversation: body.spendAs === 'lesson' ? null : body.conversation ?? null, model: m.id, what: body.spendAs === 'lesson' ? 'lesson' : 'answer' }); onReceipt?.(receipt);   // N3: a lesson's cost is a lesson row
         if (!text.trim() && !called) { send({ type: 'error', code: 'empty', message: `${m.label} answered with nothing LocAI can say.` }); ctl.close(); return; }
@@ -183,11 +193,20 @@ export async function paidGenerate(body: { requestId: string; messages: Message[
       } catch (e) {
         if (signal?.aborted) send({ type: 'cancelled' });
         else send({ type: 'error', code: 'provider-error', message: `${m.label} did not answer: ${String((e as Error)?.message ?? e).slice(0, 200)}` });
-      } finally { signal?.removeEventListener('abort', onStop); }
+      } finally { signal?.removeEventListener('abort', onStop); if (handed && picture) void handed.discard().catch(() => undefined); }   // C2: the slot goes once sent
       ctl.close();
     },
   });
   return new Response(stream, { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } });
+}
+/** v6.8.8.10 s3 (Gate C2): his last message to Claude with the frame first, as the data URI Anthropic's sender turns into a
+ *  base64 image block (anthropic.ts sendClaudeMessage). Pure. */
+export function withClaudePicture<T extends { role: string; content: unknown }>(turns: T[], picture: CloudPicture | null): T[] {
+  if (!picture) return turns;
+  const at = turns.map(t => t.role).lastIndexOf('user');
+  if (at < 0) return turns;
+  const t = turns[at]!, text = typeof t.content === 'string' ? [{ type: 'text', text: t.content }] : Array.isArray(t.content) ? t.content : [];
+  return turns.map((x, i) => (i === at ? { ...x, content: [{ type: 'image_url', image_url: { url: `data:${picture.mimeType};base64,${picture.data}` } }, ...text] } : x));
 }
 export function resetPaidBrainForTests(): void { resetPaidChoiceForTests(); resetPaidSpendForTests(); setPaidKeysForTests(null); }
 

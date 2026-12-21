@@ -62,6 +62,7 @@ const defaultTools = (c?: TaiResponderContext): TurnToolList => { const ea = err
 type TurnToolList = ReadonlyArray<typeof TURN_TOOLS[number]>;
 import { runDeepTool, firstKnownCall, NO_WORDS_LINE, type DeepToolCall, type DeepToolDeps } from '../turn/deepTools';
 import { startedOnTurn } from '../capabilities/actionTruth';   // v6.8.8.9 s8 (0.1)
+import { paidMaySee } from './paidSight';   // v6.8.8.10 s3 (Gate C2)
 import type { PrimeNextInput } from '../qwenResponder';   // v6.8.8.9 s2 (A3)
 import { DEFAULT_LOCAL_MODEL, DEEP_BRAIN_KEY, LOCAL_MODEL_PROFILES, localModelKeyNow, localKeyOfStored, rememberLocalModel, seatedLocalModel } from '../localModels';   // v6.8.8.9 s2 (E3); s4 (G2)
 import { loadTaiTransportPreference, saveTaiTransportPreference } from '../voicePrefs';   // v6.8.8.9 s2 (E2)
@@ -646,7 +647,9 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
          (no key, a source it may not see, an error before any word) the chart goes on as session 2 built it, and LocAI says
          so once. */
       let paidLead = '';
-      if (d.paid && d.paidState && early.why !== 'image' && cloudAllowed && (context.deepPick === 'paid' || d.paidState(context).chosen)) {
+      /* v6.8.8.10 s3 (Gate C2): a picture turn goes to the paid brain too when his "pictures and looks" switch is on
+         (paidSight.ts); with it off it stays with the private cloud or Apple on this Mac, as before. */
+      if (d.paid && d.paidState && (early.why !== 'image' || paidMaySee('look')) && cloudAllowed && (context.deepPick === 'paid' || d.paidState(context).chosen)) {
         const p = d.paidState(context), name = p.name ?? 'The paid brain';
         let note: string | null = null;
         if (p.withheld) { note = paidCannotLine(name, 'withheld', p.withheld); context.onRoute?.({ answeredBy: 'qwen', paidWithheld: p.withheld }); }

@@ -426,7 +426,7 @@ export interface TaiTurnRoute {
   /** v6.8.8.2 B7: Qwen was loaded for this turn (she said "Loading Qwen."). */
   qwenLoaded?: true;
   /** v6.8.8.2 B6: who looked at this turn's picture. */
-  pictureBy?: 'pcc' | 'apple-on-device' | 'qwen';
+  pictureBy?: 'pcc' | 'apple-on-device' | 'qwen' | /** v6.8.8.10 s3 (Gate C2): the paid brain saw the frame (his "pictures and looks" switch) */ 'paid';
   /** v6.8.8.7 s2 (Gate D): `limited` (LocAI's account) and `chosen-qwen` (his pill); `quota-*` are kept for older records. */
   deepWhy?: 'private-cloud' | 'setting' | 'cloud-off' | 'image' | 'asked-qwen' | 'qwen-first' | 'chosen-qwen' | 'limited' | 'quota-approaching' | 'quota-reached' | 'serve-down' | 'pcc-error' | /** v6.8.8.7 s3 (F5) */ 'window-closed' | /** v6.8.8.7 s3 (L1.3) */ 'paid-chosen' | 'chosen-paid'
     | /** v6.8.8.8 s9 (Gate P, brains/deepSeat.ts): Ask Cloud Pro; his standing choice; a turn under it that needed a tool; Cloud Pro could not */ 'chosen-cloud-pro' | 'cloud-pro-chosen' | 'needs-tool' | 'cloud-pro-cannot';

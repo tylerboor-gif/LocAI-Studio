@@ -25,6 +25,8 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
    *  switch off), and how a call runs (runRealtimeTool). Only on a model in GEMINI_LIVE_TOOL_MODELS, and only names the
    *  session's consent carries. */
   toolList?:()=>readonly RealtimeToolDeclaration[];
+  /** v6.8.8.10 s3 (Gate C1): one camera snapshot for look_camera (senses/cloudPicture.ts: the confirmed frame, never kept). */
+  look?:(o:{what:string;signal:AbortSignal;sessionId?:string})=>Promise<{ok:true;picture:{mimeType:string;data:string;bytes:number};discard:()=>Promise<unknown>}|{ok:false;said:string;code:string}>;
   runTool?:(call:{id:string;name:string;args:unknown},o:{offered:readonly string[];text:string;sessionId?:string;turnId?:string;signal?:AbortSignal;look?:(what:string)=>Promise<{ok:boolean;output:string;outcome:string}>})=>Promise<{ok:boolean;output:string;outcome:string;route:Record<string,unknown>}>;
   socket:(url:string)=>MinimalSocket;audio:RealtimeAudioIO;now?:()=>number;connectTimeoutMs?:number;
   getResumption?:()=>GeminiLiveResumption|null;setResumption?:(r:GeminiLiveResumption|null)=>void;
@@ -76,14 +78,27 @@ export function createGeminiLiveAdapter(opts:{profile:GeminiLiveProfile;hasCrede
     const id=String(call.id??'').slice(0,128),name=String(call.name??'').slice(0,64);
     if(!id||pendingTools.has(id))return;
     const ac=new AbortController(),onAbort=()=>ac.abort();c.signal.addEventListener('abort',onAbort,{once:true});pendingTools.set(id,ac);
-    const run=opts.runTool?opts.runTool({id,name,args:call.args},{offered:offered.map(t=>t.name),text:lastUserText,sessionId:c.sessionId,...(lastUserTurn?{turnId:lastUserTurn}:{}),signal:ac.signal})
+    /* C1: look_camera: one frame, sent inline over this socket as realtimeInput.video before the call's result (Google's
+       BidiGenerateContent inline base64; never a File API reference); the launcher's slot is then discarded. The reply keeps
+       counts only (route.liveLook). */
+    const look=async(what:string)=>{
+      if(!opts.look)return{ok:false,output:'LocAI cannot take a photo in this session.',outcome:'no-camera'};
+      const r=await opts.look({what,signal:ac.signal,sessionId:c.sessionId});
+      if(!r.ok){emit({type:'response.route',at:now(),responseId:rid,route:{liveLook:{ok:false,code:r.code.slice(0,40)}} as never});return{ok:false,output:r.said,outcome:r.code};}
+      if(closing||ac.signal.aborted){void r.discard().catch(()=>undefined);return{ok:false,output:'',outcome:'cancelled'};}
+      send({realtimeInput:{video:{mimeType:r.picture.mimeType,data:r.picture.data}}});
+      void r.discard().catch(()=>undefined);
+      emit({type:'response.route',at:now(),responseId:rid,route:{liveLook:{ok:true,bytes:r.picture.bytes}} as never});
+      return{ok:true,output:'LocAI took one photo with his camera and sent it to you just now as video input. Answer from what it shows; say so if it is unclear.',outcome:'sent'};
+    };
+    const run=opts.runTool?opts.runTool({id,name,args:call.args},{offered:offered.map(t=>t.name),text:lastUserText,sessionId:c.sessionId,...(lastUserTurn?{turnId:lastUserTurn}:{}),signal:ac.signal,look})
       :Promise.resolve({ok:false,output:'LocAI could not run that here.',outcome:'no-runner',route:{realtimeTools:[{name,ok:false,outcome:'no-runner',ms:0}]}});
     void run.catch(()=>({ok:false,output:'LocAI could not run that just now.',outcome:'error',route:{realtimeTools:[{name,ok:false,outcome:'error',ms:0}]}})).then(r=>{
       c.signal.removeEventListener('abort',onAbort);
       if(closing||ac.signal.aborted||pendingTools.get(id)!==ac)return;
       pendingTools.delete(id);
       send({toolResponse:{functionResponses:[{id,name,response:{output:r.output}}]}});
-      const list=[...(toolRecords.get(rid)??[]),...(((r.route as {realtimeTools?:Array<Record<string,unknown>>}).realtimeTools)??[]).map(x=>({...x,...(interaction==='IDLE'?{afterIdle:true}:{})}))].slice(-12);   // afterIdle: her interaction had ended; Google speaks the result as a new utterancetoolRecords.set(rid,list);
+      const list=[...(toolRecords.get(rid)??[]),...(((r.route as {realtimeTools?:Array<Record<string,unknown>>}).realtimeTools)??[]).map(x=>({...x,...(interaction==='IDLE'?{afterIdle:true}:{})}))].slice(-12);toolRecords.set(rid,list);   // afterIdle: her interaction had ended; Google speaks the result as a new utterance
       emit({type:'response.route',at:now(),responseId:rid,route:{...r.route,realtimeTools:list,} as never});
     });
   }

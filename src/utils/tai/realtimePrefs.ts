@@ -46,7 +46,7 @@ export const liveCameraAllowed = (): boolean => realtimeVoicesAllowed() && loadR
 /** Why a realtime cloud voice may not connect now, in his words, or null. */
 export function realtimeVoicesBlockedReason(): string | null {
   if (loadCloudPrefs().zeroEgress) return 'Zero-egress is on, so nothing leaves this Mac: a cloud voice does not connect.';
-  if (!loadRealtimePrefs().voices) return 'Turn on Realtime cloud voices under Abilities › Controls to start a Gemini Live or Grok session.';
+  if (!loadRealtimePrefs().voices) return 'Turn on Realtime cloud voices under Abilities › Controls to start this cloud voice session.';
   return null;
 }
 /** v6.8.8.10 s3 (Gate B): the tool names a realtime session's consent carries, as his switches say now (the adapter declares

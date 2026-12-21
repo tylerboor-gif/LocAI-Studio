@@ -73,7 +73,11 @@ import { createGeminiLiveAdapter, type GeminiLiveResumption } from './geminiLive
 import { readGeminiLiveProfiles, geminiLiveCredential } from './geminiLiveProfiles';
 import { geminiLiveBrokerStatus, mintGeminiLiveToken } from './geminiLiveBroker';
 import { modelConfigValues, configReceipt, geminiActivityDetection, geminiLiveSessionOf, type TaiConfigValues } from './modelConfig';
-import { realtimeVoicesBlockedReason } from './realtimePrefs';   // v6.8.8.10 s3 (A3)
+import { realtimeVoicesBlockedReason, liveCameraAllowed } from './realtimePrefs';   // v6.8.8.10 s3 (A3, C1)
+import { cloudPictureOf, type CloudPicture } from './senses/cloudPicture';   // v6.8.8.10 s3 (C1)
+import { directLook } from './senses/lookDirect';
+import { previewSha256, finishLook, discardCapture } from './senses/look';
+import { capabilitySwitchOn } from './shortcutPrefs';
 import { realtimeToolList, realtimeSourcesNow, runRealtimeTool } from './brains/realtimeTools';   // v6.8.8.10 s3 (Gate B)
 import { currentCapabilitySnapshot } from './capabilities/dispatch';
 import { withDeskFirst } from './senses/deskFirst';
@@ -131,6 +135,25 @@ export function deepFirstReadyOf(i: { blocked: boolean; paidChosen: boolean; pai
   return !!r && !r.limited && !i.account?.down;
 }
 
+/** v6.8.8.10 s3 (Gate C1): one camera snapshot for Gemini Live 1's look_camera: only with his "Camera snapshots in Gemini
+ *  Live" switch and her camera ability on; taken through the direct look (its per-use grant, LocAI Senses' single-use capture,
+ *  the warmed second frame of an empty one), and the frame sent is the confirmed one (its hash is the slot's). The look's
+ *  receipt keeps counts and the hash; the bytes are never kept. */
+async function liveCameraLook(o: { what: string; signal: AbortSignal; sessionId?: string }): Promise<{ ok: true; picture: CloudPicture; discard: () => Promise<unknown> } | { ok: false; said: string; code: string }> {
+  if (!liveCameraAllowed() || !capabilitySwitchOn('sense.look')) return { ok: false, said: 'Camera snapshots in Gemini Live are off (Abilities › Controls), so LocAI took no photo. Say so.', code: 'off' };
+  const r = await directLook({ source: 'camera', question: o.what || null, origin: 'active-speech', heard: o.what || 'look', signal: o.signal, ...(o.sessionId ? { sessionId: o.sessionId } : {}), brain: 'cloud' });
+  if (r.kind === 'reply') return { ok: false, said: `LocAI did not take a photo: ${r.text}`, code: 'not-taken' };
+  const c = r.look.capture, receipt = { source: 'camera' as const, consent: 'camera-look' as const, origin: 'active-speech' as const, bytes: c.bytes, width: c.width, height: c.height, sha256: c.sha256, discarded: true };
+  try {
+    const picture = await cloudPictureOf(c, previewSha256);
+    finishLook('answered', { ...receipt, outcome: 'answered' }, 'Sent to Gemini Live 1 as one frame; not kept.', { operationId: r.look.operationId });
+    return { ok: true, picture, discard: () => discardCapture(picture.imageRef) };
+  } catch (e) {
+    void discardCapture(c.imageRef).catch(() => undefined);
+    finishLook('failed', { ...receipt, outcome: 'failed' }, String((e as Error)?.message ?? e).slice(0, 200), { operationId: r.look.operationId });
+    return { ok: false, said: 'LocAI could not send the photo; nothing was sent. Say so.', code: (e as { code?: string }).code ?? 'failed' };
+  }
+}
 /** v6.8.6.3 Gate A (A04): Zero-egress means nothing leaves this Mac, so a cloud voice session does not connect. */
 const zeroEgressBlocksSession = () => loadCloudPrefs().zeroEgress ? 'Zero-egress is on, so nothing leaves this Mac: this cloud voice session was not connected. Turn Zero-egress off in What TIA can do to use it.' : null;
 export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: TaiSessionV1) => void; getXaiApiKey?: () => string | undefined; getEvidenceContext?: () => EvidenceContext; route?: TurnRouter; onHybridEvent?: (e: HybridEvent) => void; senses?: HybridSenses;
@@ -152,6 +175,8 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     return createGeminiLiveAdapter({profile,hasCredential:()=>!!credential&&geminiLiveCredential(profile.id)===credential,activity,config:configReceipt(section,vad),model:live.model,thinkingLevel:live.thinkingLevel,
       // v6.8.8.10 s3 (Gate B2): her tools as his switches allow (none while off), run through LocAI (brains/realtimeTools.ts)
       toolList:()=>realtimeToolList(realtimeSourcesNow('gemini')),runTool:(call,o)=>runRealtimeTool(call,o) as never,
+      // v6.8.8.10 s3 (Gate C1): "What am I holding?": one look as every look is taken, for a cloud receiver (senses/cloudPicture.ts)
+      look:o=>liveCameraLook(o),
       readiness:()=>geminiLiveBrokerStatus(!!credential),mint:(ctx,handle,tools)=>{if(!credential||geminiLiveCredential(profile.id)!==credential)throw new Error('Selected Live credential changed; reselect and review consent.');return mintGeminiLiveToken(profile,credential,ctx,handle,undefined,activity,{model:live.model,thinkingLevel:live.thinkingLevel,...(tools?.length?{tools}:{})});},
       socket:url=>new WebSocket(url) as unknown as import('./xaiRealtimeAdapter').MinimalSocket,
       audio:createBrowserAudio({inputSampleRateHz:16000,outputSampleRateHz:24000,precisePlayback:true}),
