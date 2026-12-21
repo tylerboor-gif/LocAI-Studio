@@ -144,13 +144,17 @@ export function TaiCapabilitiesView({ minutes, group, below }: { minutes?: React
       void setStanding(c, ledger, next);
     };
     const control = k || saveFolder || docs   // v6.8.8.9 s3: her documents' folders have their switch too
-      ? <>{findFiles && on && <Button size="sm" variant="quiet" onClick={openSheet} data-tai-folders-change>{saveFolder ? 'Change folder' : 'Change folders'}</Button>}
-          <Toggle className="tai-capability-switch" label={`${c.title} on or off`} checked={on} disabled={pending === c.id} onChange={onChange} showState={false} /></>
+      ? <Toggle className="tai-capability-switch" label={`${c.title} on or off`} checked={on} disabled={pending === c.id} onChange={onChange} showState={false} />
       : <span className="tai-chip is-passive" title="LocAI needs this one; it has no switch">Always on</span>;
     const folderCount = findFiles && on && scopes?.length ? (saveFolder ? `Saves into ${scopes[0]}` : `${plural(scopes.length, 'folder')} chosen`) : null;
     return <Card key={c.id} className="tai-capability-row" data-tai-capability={c.id} data-enabled={on ? 'on' : 'off'}
-      title={<span className="tai-capability-title">{c.title}{PAID_SIGHT_OF_CAPABILITY[c.id] && <> <PaidSightTag source={PAID_SIGHT_OF_CAPABILITY[c.id]!} /></>}</span>} status={<AbilityStatus c={c} />} control={control} data-tai-callable={callable || undefined}
+      /* v6.8.8.10 s5 (0.3). Cause (Ty's 12-21 This Mac, image_fdea26: "Paid brain: on" crushed to "Paid", "Your documents"
+         wrapped a few letters a line): the title line held the title, its paid tag, the status, Change folders and the switch,
+         each unwrapping in its own column. The title line now holds the title, the status and the switch only; the paid tag
+         sits on its own line under the title, and Change folders is an action in the card's body. */
+      title={<span className="tai-capability-title">{c.title}{PAID_SIGHT_OF_CAPABILITY[c.id] && <span className="tai-capability-tagline" data-tai-capability-tagline><PaidSightTag source={PAID_SIGHT_OF_CAPABILITY[c.id]!} /></span>}</span>} status={<AbilityStatus c={c} />} control={control} data-tai-callable={callable || undefined}
       description={c.description} foot={<span className="tai-capability-facts">{capabilityFacts(c, [folderCount])}</span>}>
+      {findFiles && on && <div className="tai-capability-actions" data-tai-capability-actions><Button size="sm" variant="quiet" onClick={openSheet} data-tai-folders-change>{saveFolder ? 'Change folder' : 'Change folders'}</Button></div>}
       {on && <RunsChoice c={c} letDecide={snap.letTaiDecide} />}
       {/* v6.8.8.7 s4 (H4): which calendars she reads, as pills; all on until he turns one off. */}
       {on && c.id === 'sense.calendar.read' && <CalendarPills onChanged={() => void refresh()} />}

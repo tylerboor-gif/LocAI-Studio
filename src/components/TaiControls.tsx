@@ -18,7 +18,8 @@ import { CLOUD_OPTIONS, localOptions, loadDeepBrainChoice, saveDeepBrain, subscr
 import { cloudProReadiness, CLOUD_PRO_RECIPE } from '../utils/tai/brains/cloudPro';
 import { readLocalSeatStatus } from '../utils/tai/brains/localSeat';
 import { LOCAL_MODEL_PROFILES, nameOf } from '../utils/tai/localModels';
-import { paidChoice, paidCardBlocked, draftFor, paidModelOf, paidToolOffers, selectPaidCard, setPaidChoice, subscribePaidChoice, paidChoiceRevision, providerName, type PaidProvider } from '../utils/tai/brains/paidChoice';
+import { paidCardBlockedNow, subscribePaidBrainAllowed, paidBrainAllowedRevision } from '../utils/tai/brains/paidBrainPrefs';   // v6.8.8.10 s5 (0.1)
+import { paidChoice, draftFor, paidModelOf, paidToolOffers, selectPaidCard, setPaidChoice, subscribePaidChoice, paidChoiceRevision, providerName, type PaidProvider } from '../utils/tai/brains/paidChoice';
 import { localControls, modelConfigValues, subscribeModelConfig, modelConfigVersion, type NumberControl } from '../utils/tai/modelConfig';
 
 /** The masters of "TIA on this Mac", in the board's order (the contract's order; "What they may see" is the cloud group's). */
@@ -162,6 +163,7 @@ export function seatLine(pick: SeatPick): string {
 export function BrainInTheSeat() {
   useSyncExternalStore(subscribeDeepBrain, deepBrainRevision, deepBrainRevision);
   useSyncExternalStore(subscribePaidChoice, paidChoiceRevision, paidChoiceRevision);
+  useSyncExternalStore(subscribePaidBrainAllowed, paidBrainAllowedRevision, paidBrainAllowedRevision);
   useSyncExternalStore(subscribeModelConfig, modelConfigVersion, modelConfigVersion);
   const [installed, setInstalled] = useState<readonly string[] | null>(null), [note, setNote] = useState('');
   useEffect(() => { let live = true; void readLocalSeatStatus().then(st => { if (!live) return; const list = st?.configured?.profiles; setInstalled(list ? list.filter(p => p.pythonExists && p.modelExists).map(p => p.key) : null); }); return () => { live = false; }; }, []);
@@ -173,7 +175,7 @@ export function BrainInTheSeat() {
      the paid brain the same as its card (paidChoice.ts). Choosing a free brain leaves the paid one. */
   const choose = async (id: SeatPick) => {
     const paid = PAID_PILLS.find(p => p.id === id);
-    if (paid) { const blocked = paidCardBlocked({ zeroEgress: loadCloudPrefs().zeroEgress === true }); if (blocked) { setNote(blocked); return; } setPaidChoice(draftFor(paid.provider)); setNote(''); return; }
+    if (paid) { const blocked = paidCardBlockedNow(); if (blocked) { setNote(blocked); return; } setPaidChoice(draftFor(paid.provider)); setNote(''); return; }
     if (id === 'cloud-pro') { const r = await cloudProReadiness({ fresh: true }).catch(() => null); if (r && !r.ready && r.why === 'not-set-up') { setNote(`Cloud Pro isn't set up on this Mac, so nothing changed. ${CLOUD_PRO_RECIPE}`); return; } }
     selectPaidCard(false); saveDeepBrain(id as DeepBrainChoice); setNote('');
   };

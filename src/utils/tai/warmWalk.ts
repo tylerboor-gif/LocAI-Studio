@@ -102,6 +102,19 @@ export function warmSeatedModel(seat: { key: string; label: string }, model: (si
   rewarm = mine;
   return mine;
 }
+/* v6.8.8.10 s5 (0.2) [Ty, 12-21: back on Qwen + Apple or Gemma + Apple after a Live or Paid card, the composer never said
+   "Loading <model>"]. Cause: the walk runs at LocAI's start only when the chosen card is a local one, and the seat's re-warm
+   only when he chose another local model; switching back onto the local card with the worker unloaded let keep-ready start
+   it silently. Whether switching onto the local card should load the seated model through warmSeatedModel (so the composer
+   says "Loading <model>"): not while the start walk is still to reach it or it is loading already, and never when the
+   worker already runs that model (`workerReady`; null when the launcher could not be read). Pure. */
+export function seatWarmNeeded(o: { seat: { key: string; label: string } | null; walk: WarmWalkState; workerReady: boolean | null }): boolean {
+  if (!o.seat || o.workerReady === true) return false;
+  const w = o.walk, same = w.modelLabel === o.seat.label;
+  if (same && w.parts.model === 'warming') return false;
+  if (w.startedAt != null && !w.done && same && w.parts.model === 'waiting') return false;   // the start walk loads it next
+  return true;
+}
 /** Resolves when the walk is over (at once when none was started). A voice start waits on this; typing never does. */
 export const warmWalkDone = (): Promise<unknown> => Promise.all([running ?? Promise.resolve(), rewarm ?? Promise.resolve()]);
 /** The composer's line while something is still warming, else null. Pure. */

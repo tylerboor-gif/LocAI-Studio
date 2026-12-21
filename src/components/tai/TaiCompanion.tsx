@@ -1,6 +1,7 @@
 import type { HandsPresence } from './taiModel';
 import { replyInProgress } from './sessionPresentation';
 import { hybridModeName } from '../../utils/tai/sessionProtocol';
+import { sessionSpendUsd } from '../../utils/tai/brains/realtimeSpend';   // v6.8.8.10 s5 (0.7)
 import { CapabilitySwitch } from '../CapabilitySwitch';
 import { DetailPill, IconButton, Segmented, SettingRow, Surface } from '../ui';
 import { deskPresence, deskPresenceStage } from '../../utils/tai/senses/deskPresence';
@@ -904,7 +905,9 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
             <span className="tai-dock-live" role="status" data-tai-dock-live>
               {ambientMic === 'hot' ? `● Ambient microphone on · listening for "${ambient!.wakePhrase}"` : ambientMic === 'armed' && !runtime.micOn ? `◌ Ambient armed · microphone off` : runtime.micOn ? `● Mic on${conversation.session.privacy.egress === 'google-live' ? ' · Google' : conversation.session.privacy.egress === 'xai-realtime' ? ' · xAI' : ''}` : runtime.fixture ? 'Rehearsal · no audio' : 'Mic off'} · {ambient?.armed && !ambient?.engaged && (runtime.state === 'listening' || runtime.state === 'rest') ? 'ambient' : runtime.state === 'listening' && !runtime.micOn ? 'waiting' : runtime.state}
               {/* v6.8.5.3 Gate A — a session that continues across routes keeps its spend state visible too. */}
-              {metered ? <span data-tai-dock-spend> · {spend.estimateUsd != null ? `~$${spend.estimateUsd.toFixed(2)} est.` : 'spend unknown'}</span> : null}
+              {/* v6.8.8.10 s5 (0.7): the same figure as the top bar's chip (realtimeSpend.ts sessionSpendUsd: a Gemini Live session's
+                 usage, which its meter's estimateUsd never holds), so Mini-TIA and the chip never disagree. */}
+              {metered ? (() => { const usd = sessionSpendUsd(conversation.session); return <span data-tai-dock-spend> · {usd != null ? `~$${usd.toFixed(2)} est.` : 'spend unknown'}</span>; })() : null}
             </span>
           )}
           {startLine && <span className="tai-dock-status" role="alert" data-tai-dock-start-error title={startLine}>{startLine}</span>}

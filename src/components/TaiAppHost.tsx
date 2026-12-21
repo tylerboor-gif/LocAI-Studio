@@ -102,7 +102,7 @@ import { testLabObserver } from '../utils/tai/testLabBridge';
 import { createTaiTelemetry } from '../utils/tai/telemetry/session';
 import { createTypedRouter } from '../utils/tai/router/router';
 import { ensureVoiceWarm } from '../utils/tai/voiceReadiness';
-import { runWarmWalk, warmWalkDone, warmWalkState, warmWalkRevision, subscribeWarmWalk, warmingLine, warmSeatedModel, modelPostureWord } from '../utils/tai/warmWalk';   // v6.8.8.9 s5 (0.1e)
+import { runWarmWalk, warmWalkDone, warmWalkState, warmWalkRevision, subscribeWarmWalk, warmingLine, warmSeatedModel, modelPostureWord, seatWarmNeeded } from '../utils/tai/warmWalk';   // v6.8.8.9 s5 (0.1e)
 import { nativeEnsure } from '../utils/tai/nativeClient';
 import { seatedLocalModel, seatedName } from '../utils/tai/localModels';
 import { loadVoicePrefs, saveVoicePrefs, loadTaiTransportPreference, saveTaiTransportPreference, FIXTURE_TRANSPORTS, fixtureTransportsEnabled, setFixtureTransports, subscribeFixtureTransports, type VoicePrefs } from '../utils/tai/voicePrefs';
@@ -152,11 +152,14 @@ import type { MeetingMinutes } from '../utils/tai/scribe/minutes';
 import { TaiWorkingMode } from './TaiWorkingMode';
 import { TaiSetupCard } from './TaiSetupCard';
 import { accentOfCard } from '../utils/tai/brainAccent';
-import { paidChoice, paidCardBlocked, selectPaidCard, subscribePaidChoice, paidChoiceRevision } from '../utils/tai/brains/paidChoice';
+import { paidChoice, selectPaidCard, subscribePaidChoice, paidChoiceRevision } from '../utils/tai/brains/paidChoice';
+import { paidCardBlockedNow, subscribePaidBrainAllowed, paidBrainAllowedRevision } from '../utils/tai/brains/paidBrainPrefs';   // v6.8.8.10 s5 (0.1)
+import { readLocalSeatStatus } from '../utils/tai/brains/localSeat';   // v6.8.8.10 s5 (0.2)
 import { dockSummary, takeDockPlacements } from './tai/dockStats';
 import { emitHandsEvent, currentExecution, currentWork, subscribeExecution } from '../utils/tai/hands/events';
 import { watchSleepWork } from '../utils/tai/sleep/sleepWork';
-import { noteRealtimeSession } from '../utils/tai/brains/realtimeSpend';
+import { noteRealtimeSession, noteRealtimeSelected } from '../utils/tai/brains/realtimeSpend';
+import { isRealtimeVoiceMode, realtimeVoiceFor, realtimeVoiceRoster, REALTIME_VOICE_MODES } from '../utils/tai/realtimeVoices';   // v6.8.8.10 s5 (0.8)
 /** v6.8.8 D2: how often Mini TAI's placement counts are written (a row only when there were placements). */
 export const DOCK_ROW_MS = 5000;
 import { ScribeStrip, ScribeStatusRow, MinutesCards, MinutesViewer, TaiMinutesSettings } from './TaiMinutes';
@@ -169,7 +172,7 @@ const CARD_MODES: Record<string, TaiModelCardView['modes']> = {
 };
 /** v6.8.8.2 U5: the hybrid card follows the Deep brain setting (modelCardFor). v6.8.8.6 Gate R: each card's voice line is
  *  the voice that will speak for its first mode (`voiceLine`, from effectiveVoice.ts and TIA Voice's stand-in setting). */
-const taiCards = (deep: 'pcc' | 'qwen', voiceLine: (cardId: TaiModelCardView['id'], mode: TaiSessionMode) => string = (id) => MODEL_CARDS.find(c => c.id === id)?.voice ?? ''): TaiModelCardView[] => MODEL_CARDS.map(x => liveCardFor(modelCardFor(x, deep), modelConfigValues())).map(c => ({ id: c.id, title: c.title, family: c.family, modes: CARD_MODES[c.id], residency: c.residency, egress: c.egress, voice: voiceLine(c.id, CARD_MODES[c.id][0].mode), model: c.model, note: c.note, accent: accentOfCard(c.id), ...(c.id === 'paid-apple' ? { blocked: paidCardBlocked(loadCloudPrefs()) } : {}) }));
+const taiCards = (deep: 'pcc' | 'qwen', voiceLine: (cardId: TaiModelCardView['id'], mode: TaiSessionMode) => string = (id) => MODEL_CARDS.find(c => c.id === id)?.voice ?? ''): TaiModelCardView[] => MODEL_CARDS.map(x => liveCardFor(modelCardFor(x, deep), modelConfigValues())).map(c => ({ id: c.id, title: c.title, family: c.family, modes: CARD_MODES[c.id], residency: c.residency, egress: c.egress, voice: voiceLine(c.id, CARD_MODES[c.id][0].mode), model: c.model, note: c.note, accent: accentOfCard(c.id), ...(c.id === 'paid-apple' ? { blocked: paidCardBlockedNow() } : {}) }));
 /** Identity of the settings a mode would start with (an approval for a paid or Live session is bound to it). */
 const startConfigId = (mode: TaiSessionMode, v: TaiConfigValues) => { const card = MODEL_CARDS.find(c => c.id === cardForMode(mode)); return card?.sections.length ? card.sections.map(s => configId(s, v[s])).join('+') : undefined; };
 /** v6.8.5 M9 — local voice options that can listen ambiently (LocAI Voice). */
@@ -269,6 +272,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const session = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   useEffect(() => { noteRealtimeSession(session); }, [session]);   // v6.8.8.9 s9 (0.8): the realtime voices' estimate on the top bar's chip
   useSyncExternalStore(subscribePaidChoice, paidChoiceRevision, paidChoiceRevision);   // v6.8.8.7 s4 (P1): the paid card is selected or left
+  useSyncExternalStore(subscribePaidBrainAllowed, paidBrainAllowedRevision, paidBrainAllowedRevision);   // v6.8.8.10 s5 (0.1): his Paid brain switch blocks or frees the card
   const [transportState, setTransportState] = useState<Partial<Record<TaiSessionMode, { available: boolean | null; reason?: string; readiness?: TaiReadiness }>>>({});
   const voiceAdapterFor = useCallback((mode: TaiSessionMode) => controller.adapterFor(mode), [controller]);
   const { voices, discovery: voiceDiscovery, load: loadVoices } = useTaiVoices(voiceAdapterFor);
@@ -286,7 +290,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
 
   const [preferredMode, setPreferredMode] = useState(() => { retireQwenCard(); return loadTaiTransportPreference(); });   // v6.8.8.9 s2 (E2)
   useEffect(() => {
-    if (['apple-local', 'qwen-local', 'qwen-apple', 'apple-intelligence', 'macgpt'].includes(preferredMode)) loadVoices(preferredMode);
+    if (['apple-local', 'qwen-local', 'qwen-apple', 'apple-intelligence', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'].includes(preferredMode)) loadVoices(preferredMode);   // s5 (0.8): a realtime card's static roster too
   }, [preferredMode, loadVoices]);
   /* v6.8.5.3 Gate E — rehearsal transports are diagnostics only (TAI Tuning › Diagnostics); hiding them never ends a session. */
   const fixtures = useSyncExternalStore(subscribeFixtureTransports, fixtureTransportsEnabled, fixtureTransportsEnabled);
@@ -678,7 +682,8 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     if (changed) { setVoiceIds(next); saveVoicePrefs(next); }
   }, [voices, pocketRoster]);   // eslint-disable-line react-hooks/exhaustive-deps
   /* The one place the voice is decided (effectiveVoice.ts): saved → manifest default → first installed Pocket voice. */
-  const effectiveVoiceFor = (mode: TaiSessionMode, prefs: VoicePrefs = voiceIds): string | null => resolveEffectiveVoice({ saved: prefs[mode], systemDefaultChosen: systemDefaultChosen(mode), roster: pocketRoster });
+  // v6.8.8.10 s5 (0.8): a realtime card speaks with its own roster's voice (realtimeVoices.ts), never her Pocket voice's id.
+  const effectiveVoiceFor = (mode: TaiSessionMode, prefs: VoicePrefs = voiceIds): string | null => isRealtimeVoiceMode(mode) ? realtimeVoiceFor(mode, prefs[mode]) : resolveEffectiveVoice({ saved: prefs[mode], systemDefaultChosen: systemDefaultChosen(mode), roster: pocketRoster });
   const effectiveVoiceRef = useRef<(m: TaiSessionMode) => string | null>(() => null);
   useLayoutEffect(() => { effectiveVoiceRef.current = (m) => resolveEffectiveVoice({ saved: voiceIdsRef.current[m], systemDefaultChosen: systemDefaultChosen(m), roster: pocketRosterRef.current }); });
   /* v6.8.8 Gate T (items 1, 2): her voice is one voice, held by the persona record. "Use for TIA" on the voice card, and a
@@ -728,6 +733,22 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     void warmSeatedModel({ key: p.key, label: p.label }, (signal) => controller.warmLocalSeat(signal));
   }, [seatKeyNow, controller]);
   const composerMode = composerLive ? session.mode : preferredMode;
+  useEffect(() => { noteRealtimeSelected(composerMode); }, [composerMode]);   // v6.8.8.10 s5 (0.6): a paid realtime card keeps the top bar's chip
+  /* v6.8.8.10 s5 (0.2): switching onto the local hybrid card (Qwen + Apple with a local model seated, the paid card not
+     chosen) with that model not loaded loads it through warmSeatedModel, so the composer says "Loading <model>" until it is
+     ready (warmWalk.ts seatWarmNeeded: never when the worker already runs it or a load is under way). */
+  const localCardNow = !composerLive && composerMode === 'qwen-apple' && !paidChoice() && !!seatKeyNow;
+  const localCardWas = useRef(localCardNow);   // LocAI's start is the start walk's (voice first); only a switch onto the card loads here
+  useEffect(() => {
+    const was = localCardWas.current; localCardWas.current = localCardNow;
+    if (!localCardNow || was) return;
+    let current = true; const p = seatedLocalModel();
+    void readLocalSeatStatus().then(st => {
+      if (!current || !seatWarmNeeded({ seat: { key: p.key, label: p.label }, walk: warmWalkState(), workerReady: st ? st.state === 'ready' && (!st.configured?.profile || st.configured.profile === p.key) : null })) return;
+      void warmSeatedModel({ key: p.key, label: p.label }, (signal) => controller.warmLocalSeat(signal));
+    });
+    return () => { current = false; };
+  }, [localCardNow, seatKeyNow, controller]);
   const keepReadyMode = composerMode;
   const keepReadyVoice = effectiveVoiceFor(keepReadyMode);
   useEffect(() => {
@@ -767,7 +788,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const termsBookings = useTermsShown(bookings, replyInProgress(session));
   const termsCard = termsBookings.length ? <TaiTermsCards bookings={termsBookings} onChanged={() => void reloadBookings()} /> : null;
   const composerControls = <>
-    {composerHasVoice ? <VoicePill key={composerMode} compact label="Voice" mode={composerMode} value={effectiveVoiceFor(composerMode) ?? undefined} voices={composerVoices(voices[composerMode], pocketRoster)} settling={voices[composerMode] === undefined && voiceDiscovery[composerMode]?.state !== 'error'} discovery={voices[composerMode] === undefined && pocketRoster && voiceDiscovery[composerMode]?.state !== 'loading' ? { state: 'ready' } : voiceDiscovery[composerMode]} qwenOnlyVoices={qwenOnlyVoices}
+    {composerHasVoice ? <VoicePill key={composerMode} compact label="Voice" mode={composerMode} value={effectiveVoiceFor(composerMode) ?? undefined} voices={isRealtimeVoiceMode(composerMode) ? voices[composerMode] ?? realtimeVoiceRoster(composerMode) : composerVoices(voices[composerMode], pocketRoster)} settling={voices[composerMode] === undefined && voiceDiscovery[composerMode]?.state !== 'error'} discovery={isRealtimeVoiceMode(composerMode) ? { state: 'ready' } : voices[composerMode] === undefined && pocketRoster && voiceDiscovery[composerMode]?.state !== 'loading' ? { state: 'ready' } : voiceDiscovery[composerMode]} qwenOnlyVoices={qwenOnlyVoices}
       onOpen={() => loadVoices(composerMode)} onRefresh={() => loadVoices(composerMode, true)} onPick={id => chooseVoice(composerMode, id)}
       sessionNote={composerLive ? `Active voice: ${session.voice.label ?? session.voice.id ?? 'default'}. Changes apply when you start a new session.` : undefined} />
       : <button className="btn btn-ghost taui-voice-pill" disabled title="This transport has no spoken voice.">Voice · text only</button>}
@@ -861,8 +882,8 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         lifecycle={facts.selected ? (embedded ? embedded.lifecycle : slot(setLifecycleEl, 'lifecycle')) : undefined}
         context={facts.stageMode ? (embedded ? embedded.context : slot(setContextEl, 'context')) : undefined}
         conversation={{
-          session, transports, voices, voiceDiscovery, voiceIds, preferredMode, qwenOnlyVoices, onSelectMode: (mode, o) => { setPreferredMode(mode); if (!o?.sessionOnly) saveTaiTransportPreference(mode); }, busy: sessionBusy,
-          paidSelected: !!paidChoice(), onSelectPaid: on => { try { selectPaidCard(on); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } },
+          session, transports, voices, voiceDiscovery, voiceIds: { ...voiceIds, ...Object.fromEntries(REALTIME_VOICE_MODES.map(m => [m, realtimeVoiceFor(m, voiceIds[m])])) } /* s5 (0.8): each realtime card's voice as it will speak */, preferredMode, qwenOnlyVoices, onSelectMode: (mode, o) => { setPreferredMode(mode); if (!o?.sessionOnly) saveTaiTransportPreference(mode); }, busy: sessionBusy,
+          paidSelected: !!paidChoice(), onSelectPaid: on => { try { const why = on ? paidCardBlockedNow() : null; if (why) { setError(why); return; } selectPaidCard(on); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } },
           cards: taiCards(deepBrainNow, (cardId, mode) => { const id = effectiveVoiceFor(mode); return cardVoiceLine(cardId, { voiceId: id, voiceName: id ? voices[mode]?.find(v => v.id === id)?.label ?? pocketRoster?.voices.find(v => v.id === id)?.label : null }); }),
           modelSettings: (mode, isLive) => <TaiModelSettings mode={mode} live={isLive} startedWith={isLive ? startedWith : null} />,
           modelTools: mode => <TaiModelTools mode={mode} />,

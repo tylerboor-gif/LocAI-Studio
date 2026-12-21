@@ -127,6 +127,8 @@ export function ReplayList({ judged, records = [] }: { judged: readonly ReplayJu
   );
 }
 
+/** v6.8.8.10 s5 (0.5): a finished replay's CSV, from the Skills result or the run card. */
+export const downloadReplayCsv = (result: ReplayResult) => download(replayExport(result), `locai-tia-replay-${new Date(result.since).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.csv`);
 function download(text: string, name: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' })), a = document.createElement('a');
   a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);

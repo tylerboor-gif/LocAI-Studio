@@ -965,3 +965,10 @@ body:has(.tai-dock[data-tai-whisper-open="true"]) .tai-open-node[data-anchor="mi
 /* v6.8.8.10 s1 (A3): her thinking, under the reply as one quiet pill; its text keeps the model's line breaks in the popover. */
 .tai-thought .ui-detail-pill { opacity: 0.72; font-style: italic; }
 .tai-thought-text { white-space: pre-wrap; }
+/* v6.8.8.10 s5 (0.3): an ability card's title line holds the title, its status and its switch only; the paid tag sits on its
+   own line under the title (never squeezed into a column of the title line) and Change folders is an action in the body. The
+   Abilities tab strip gets room above and below so no pill (or its focus ring) is clipped at its top edge. */
+.tai-capability-row .tai-capability-title .tai-capability-tagline { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; width: fit-content; max-width: 100%; }
+.tai-capability-row .tai-capability-tagline .tai-paid-sight-tag { white-space: nowrap; }
+.tai-capability-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.tai-capabilities-workspace > .tai-ability-tabs { padding: 4px 2px 2px; overflow: visible; }
