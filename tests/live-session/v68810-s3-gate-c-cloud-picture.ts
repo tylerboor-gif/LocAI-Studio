@@ -14,6 +14,10 @@ import { LOOK_BRAINS, lookBrainOf, lookReadyFor } from '../../scripts/tai-native
 import { lookUnsupportedReason } from '../../src/utils/tai/senses/look';
 import { paidGenerate, paidModelOf, setPaidChoice, setPaidKeysForTests, resetPaidBrainForTests, withClaudePicture, type PaidReceipt } from '../../src/utils/tai/brains/paidBrain';
 import { setPaidMaySee, paidMaySee } from '../../src/utils/tai/brains/paidSight';
+import { createHash } from 'node:crypto';
+import { createQwenResponder } from '../../src/utils/tai/qwenResponder';
+import { paidIdentity, PAID_DEFAULT_MODEL } from '../../src/utils/tai/brains/paidBrain';
+import { showCapture, confirmLook, resetLookForTests, setLookPhase, requestLook, type LookCapture } from '../../src/utils/tai/senses/look';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
@@ -118,6 +122,25 @@ await provesAsync({ ...C, id: 'v68810.s3.c.with_the_switch_off_or_another_hash_n
   const none = await run({ on: true, handed: false });
   assert.deepEqual(none.g.calls[0]!.contents.map(c => c.parts), [[{ text: 'Hi.' }], [{ text: 'Hello.' }], [{ text: 'What am I holding?' }]]); assert.ok(!('image' in none.receipts[0]!));
   resetPaidBrainForTests();
+});
+
+/* v6.8.8.10 s4 (0.1): a look the paid brain handles keeps its own name on the route: the private-cloud route no longer overwrites it. */
+await provesAsync({ ...C, id: 'v68810.s4.0.a_paid_brains_look_records_pictureBy_paid_and_deepBrain_paid', sourceRef: 'qwenResponder.ts paid look route (0.1: else if pcc)' }, async () => {
+  resetPaidBrainForTests(); setPaidKeysForTests(p => KEYS[p]); resetCloudPicturesForTests(); resetLookForTests(); localStorage.clear(); setPaidMaySee('look', true);
+  const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const bytes = Buffer.from(PNG, 'base64'), sha = createHash('sha256').update(bytes).digest('hex');
+  const capture: LookCapture = { imageRef: 'img-paid', expiresAt: Date.now() + 120_000, sha256: sha, preview: `data:image/png;base64,${PNG}`, source: 'camera', width: 1, height: 1, bytes: bytes.length, captureMs: null, meanLuminance: null, luminanceSpread: null, kept: false, fixture: true };
+  const op = requestLook('camera', null); setLookPhase('capturing', { source: 'camera' }, op); showCapture(capture, { operationId: op });
+  await confirmLook({}, async () => ({ ok: true, confirmed: true }) as never);
+  const model = paidModelOf(PAID_DEFAULT_MODEL)!;
+  const generate = async (body: { requestId: string }) => new Response([{ type: 'started', identity: paidIdentity(model) }, { type: 'text', text: 'A white square.' }, { type: 'metrics' }, { type: 'completed' }].map(p => JSON.stringify({ requestId: body.requestId, ...p })).join('\n') + '\n', { status: 200 });
+  const r = createQwenResponder({ fetchImpl: (async () => new Response('{}', { status: 404 })) as typeof fetch, transport: 'paid', pollMs: 1, paid: { generate: generate as never, readiness: () => ({ ready: true, model }) } });
+  await r.prepare!(new AbortController().signal);
+  const routes: Array<Record<string, any>> = [];
+  await r.respond('What is this?', { turnIndex: 1, currentTurnId: 'u1', sessionId: 's', origin: 'active-speech', onRoute: (x: any) => routes.push(x), onText: () => {} } as never);
+  const route = Object.assign({}, ...routes);
+  assert.equal(route.pictureBy, 'paid'); assert.equal(route.deepBrain, 'paid'); assert.ok(!routes.some(x => x.pictureBy === 'pcc' || x.deepBrain === 'pcc'), 'no private-cloud route overwrites it');
+  resetLookForTests(); resetPaidBrainForTests();
 });
 
 finishEvidenceSuite('v6.8.8.10 s3 Gate C: the cloud picture, look brains, the look reason, and the paid brain with a frame');

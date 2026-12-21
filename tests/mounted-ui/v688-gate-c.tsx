@@ -214,7 +214,7 @@ provesStatic({ claim: 'v688.gatec.shared_toggles', id: 'v688.gatec.no_raw_settin
   const src = (f: string) => readFileSync(`src/components/${f}`, 'utf8');
   for (const f of ['TaiAlwaysOnPanel.tsx', 'TaiMicPill.tsx', 'TaiModelSettings.tsx', 'TaiMinutes.tsx']) assert.equal((src(f).match(/type="checkbox"/g) ?? []).length, 0, `${f}: no raw checkbox`);
   // v6.8.8.3 Gate C: no raw checkbox is left in TaiConversation. v6.8.8.10 s3 (A3), rule 19: the two per-session approval Toggles are gone
-  // (his standing "Realtime cloud voices" switch under Controls replaced them): the same data attributes now mark a plain line, never an input.
+  // (his standing "Cloud voice sessions" switch under Controls replaced them): the same data attributes now mark a plain line, never an input.
   const conv = src('tai/TaiConversation.tsx'), boxes = conv.split('\n').filter(l => l.includes('type="checkbox"'));
   assert.equal(boxes.length, 0, 'TaiConversation has no raw checkbox');
   const switches = conv.split('\n').filter(l => l.includes('<Toggle') && (l.includes('data-tai-consent') || l.includes('data-google-live-consent')));

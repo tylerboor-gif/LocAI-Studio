@@ -1,4 +1,4 @@
-// v6.8.8.10 session 3, Gate A3 mounted: the per-session orange approval toggles are gone and his standing "Realtime cloud voices" switch
+// v6.8.8.10 session 3, Gate A3 mounted: the per-session orange approval toggles are gone and his standing "Cloud voice sessions" switch
 // (Controls) is the approval; the Gemini cards' Model choice (3.8 Live | Live 1) and Live 1's Thinking level.
 // Real TaiConversation (the rail's disclosure, Start, the consent Start builds) over made-up transports, and the real TaiModelSettings over
 // the real model-config store. Stand-in launcher; nothing is started, no provider, no network, no clock. $0.
@@ -19,7 +19,7 @@ let network = 0; globalThis.fetch = (async () => { network++; throw Error('No li
 const text = (n: TestRenderer.ReactTestInstance): string => n.children.map(c => typeof c === 'string' ? c : text(c)).join(' ');
 const settle = async (ms = 30) => { await act(async () => { await new Promise(r => setTimeout(r, ms)); }); };
 const C = { claim: undefined as never, evidence: 'production-mount' as const };
-const OFF_REASON = /Turn on Realtime cloud voices under Abilities › Controls/;
+const OFF_REASON = /Turn on Cloud voice sessions under Abilities › Controls › Spending money/;
 
 const transports: TaiTransportOption[] = [
   { mode: 'text', label: 'Notes only', available: true, egress: 'none', billing: 'None', privacy: 'None', ratePerMinuteUsd: null, rateSource: null, rateAsOf: null, bargeIn: 'stop-control-only' },

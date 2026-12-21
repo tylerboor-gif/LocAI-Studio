@@ -25,7 +25,7 @@ await provesAsync({claim:['v684.d02','v684.d03','v684.d04','v684.d05','v684.d08'
   const select=()=>r.root.findByProps({'data-tai-mode-selector':true});
   const choose=async(mode:TaiSessionMode)=>act(async()=>{r.root.findAll(n=>typeof n.type==='string'&&n.props['data-tai-mode-option']===mode)[0].props.onClick();r.update(render());});
   const start=()=>r.root.findByProps({'data-tai-session':'start'});
-  /* v6.8.8.10 s3 (A3), rule 19: no per-session approval switch; his standing "Realtime cloud voices" switch (Controls) is the approval. `consent()` turns it on, `unconsent()` off; the line reads 'off' or 'standing'. */
+  /* v6.8.8.10 s3 (A3), rule 19: no per-session approval switch; his standing "Cloud voice sessions" switch (Controls) is the approval. `consent()` turns it on, `unconsent()` off; the line reads 'off' or 'standing'. */
   const consent=async()=>act(async()=>{saveRealtimePrefs({voices:true});});const unconsent=async()=>act(async()=>{saveRealtimePrefs({voices:false});});
   const lineEl=()=>r.root.findAll(n=>typeof n.type==='string'&&n.props['data-google-live-consent']!==undefined)[0];const line=()=>lineEl().props['data-google-live-consent'];
   try{

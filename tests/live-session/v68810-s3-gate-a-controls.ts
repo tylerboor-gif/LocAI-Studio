@@ -14,7 +14,7 @@ import {
 import { compatibleGeminiResumption, type GeminiLiveResumption } from '../../src/utils/tai/geminiLiveAdapter';
 import type { GeminiLiveProfile } from '../../src/utils/tai/geminiLiveProfiles';
 import {
-  loadRealtimePrefs, saveRealtimePrefs, realtimeVoicesBlockedReason, realtimeVoicesAllowed, realtimeToolsAllowed, liveCameraAllowed,
+  loadRealtimePrefs, saveRealtimePrefs, realtimeVoicesBlockedReason, realtimeVoicesAllowed, realtimeToolsAllowed, cloudLookAllowed,
   REALTIME_PREFS_KEY, REALTIME_PREF_DEFAULTS, realtimePrefsRevision, subscribeRealtimePrefs,
 } from '../../src/utils/tai/realtimePrefs';
 import { saveCloudPrefs, loadCloudPrefs } from '../../src/utils/tai/cloudPrefs';
@@ -81,8 +81,11 @@ proves({ ...C, id: 'v68810.s3.a3.liveCardFor_3_8_is_the_same_card_and_live_1_rea
   assert.equal(free.title, card('gemini-live-free').title); assert.deepEqual(free.sections, ['geminiFree']);
   assert.ok(free.facts.every(f => f.label !== 'Thinking level'), 'the level is a control now, not a fact');
   assert.ok(free.facts.some(f => f.label === 'Context and longest reply' && f.value === '131,072 / 65,536 tokens'));
-  assert.ok(free.facts.some(f => f.label === 'Images and video' && /camera snapshot/i.test(f.value)));
-  assert.equal(free.tools.length, 1); assert.match(free.tools[0]!.value, /Realtime tools/);
+  // s4 (0.5), rule 19: the card reads his switches (look: the one picture policy; tools: Tools in cloud voice sessions); pass them in, as the UI does
+  const lit = liveCardFor(card('gemini-live-free'), values({ model: L1 }), { tools: true, look: true });
+  assert.ok(lit.facts.some(f => f.label === 'Images and video' && /camera snapshot/i.test(f.value)));
+  assert.ok(free.facts.some(f => f.label === 'Images and video' && /Off until/.test(f.value)), 'with the picture policy off the card says so');
+  assert.equal(free.tools.length, 1); assert.match(free.tools[0]!.value, /Tools in cloud voice sessions/);
   assert.notEqual(free.facts, card('gemini-live-free').facts);
 });
 
@@ -124,30 +127,29 @@ proves({ ...C, id: 'v68810.s3.a3.a_resumption_handle_is_bound_to_its_model', sou
 
 proves({ ...C, id: 'v68810.s3.a3.realtime_prefs_default_off_damaged_reads_off_and_zero_egress_comes_first', sourceRef: 'realtimePrefs.ts' }, () => {
   reset();
-  assert.deepEqual(loadRealtimePrefs(), { voices: false, tools: false, camera: false }); assert.deepEqual({ ...REALTIME_PREF_DEFAULTS }, { voices: false, tools: false, camera: false });
+  assert.deepEqual(loadRealtimePrefs(), { voices: false, tools: false }); assert.deepEqual({ ...REALTIME_PREF_DEFAULTS }, { voices: false, tools: false });
   assert.equal(realtimeVoicesAllowed(), false);
-  for (const damaged of ['not json{', '[]', 'null', '7', '"voices"', '{"voices":"yes","tools":1,"camera":null}', '{"voices":true']) {
+  for (const damaged of ['not json{', '[]', 'null', '7', '"voices"', '{"voices":"yes","tools":1}', '{"voices":true']) {
     taiPrefSet(REALTIME_PREFS_KEY, damaged);
-    const p = loadRealtimePrefs(); if (damaged === '{"voices":true') assert.deepEqual(p, { voices: false, tools: false, camera: false }, 'cut off: all off');
-    assert.deepEqual(p, { voices: false, tools: false, camera: false }, `damaged ${damaged} reads all off`);
+    const p = loadRealtimePrefs(); if (damaged === '{"voices":true') assert.deepEqual(p, { voices: false, tools: false }, 'cut off: all off');
+    assert.deepEqual(p, { voices: false, tools: false }, `damaged ${damaged} reads all off`);
   }
   taiPrefSet(REALTIME_PREFS_KEY, null);
   // saves merge, ignore unknown keys and non-booleans
-  assert.deepEqual(saveRealtimePrefs({ voices: true }), { voices: true, tools: false, camera: false });
-  assert.deepEqual(saveRealtimePrefs({ tools: true, camera: 'yes' as never, bogus: true } as never), { voices: true, tools: true, camera: false });
-  assert.deepEqual(loadRealtimePrefs(), { voices: true, tools: true, camera: false });
-  // the standing switch decides first; tools and camera need voices
+  assert.deepEqual(saveRealtimePrefs({ voices: true }), { voices: true, tools: false });
+  assert.deepEqual(saveRealtimePrefs({ tools: true, camera: true, bogus: true } as never), { voices: true, tools: true }, 'a camera field is ignored');
+  assert.deepEqual(loadRealtimePrefs(), { voices: true, tools: true });
+  // the standing switch decides first; tools need voices
   saveCloudPrefs({ zeroEgress: false });
-  assert.equal(realtimeVoicesBlockedReason(), null); assert.equal(realtimeVoicesAllowed(), true); assert.equal(realtimeToolsAllowed(), true); assert.equal(liveCameraAllowed(), false);
-  saveRealtimePrefs({ camera: true }); assert.equal(liveCameraAllowed(), true);
+  assert.equal(realtimeVoicesBlockedReason(), null); assert.equal(realtimeVoicesAllowed(), true); assert.equal(realtimeToolsAllowed(), true); assert.equal(cloudLookAllowed(), false, 'pictures and looks is off by default');
   saveRealtimePrefs({ voices: false });
-  assert.match(realtimeVoicesBlockedReason()!, /Turn on Realtime cloud voices under Abilities › Controls/);
-  assert.equal(realtimeToolsAllowed(), false, 'tools need voices'); assert.equal(liveCameraAllowed(), false, 'the camera needs voices');
-  // Zero-egress is named first, whatever the switch says, and overrides all three
+  assert.match(realtimeVoicesBlockedReason()!, /Turn on Cloud voice sessions under Abilities › Controls › Spending money/);
+  assert.equal(realtimeToolsAllowed(), false, 'tools need voices');
+  // Zero-egress is named first, whatever the switch says, and overrides both
   saveRealtimePrefs({ voices: true });
   saveCloudPrefs({ zeroEgress: true });
   assert.match(realtimeVoicesBlockedReason()!, /Zero-egress is on/);
-  assert.equal(realtimeVoicesAllowed(), false); assert.equal(realtimeToolsAllowed(), false); assert.equal(liveCameraAllowed(), false);
+  assert.equal(realtimeVoicesAllowed(), false); assert.equal(realtimeToolsAllowed(), false); assert.equal(cloudLookAllowed(), false);
   saveRealtimePrefs({ voices: false }); assert.match(realtimeVoicesBlockedReason()!, /Zero-egress is on/, 'zero-egress first');
   saveCloudPrefs({ zeroEgress: false });
   // a change tells subscribers and moves the revision
@@ -158,19 +160,20 @@ proves({ ...C, id: 'v68810.s3.a3.realtime_prefs_default_off_damaged_reads_off_an
 await provesAsync({ ...C, id: 'v68810.s3.a3.controls_list_the_realtime_switches_under_their_masters_and_zero_egress_turns_voices_off_and_back', sourceRef: 'capabilities/controls.ts CONTROL_MASTERS, setMaster' }, async () => {
   reset();
   assert.ok(swIds('zero-egress').includes('realtime:voices')); assert.ok(swIds('spending').includes('realtime:voices'));
-  assert.ok(swIds('cloud-see').includes('realtime:tools')); assert.ok(swIds('camera').includes('realtime:camera'));
+  assert.ok(swIds('zero-egress').includes('realtime:tools')); assert.ok(swIds('spending').includes('realtime:tools'));   // s4 (0.5): both rows under both masters
+  assert.ok(!swIds('cloud-see').some(i => i.startsWith('realtime:')) && !swIds('camera').some(i => i.startsWith('realtime:')), 'What they may see and Camera and screen hold none');
   for (const id of ['files', 'outside', 'own', 'hands', 'microphone']) assert.ok(!swIds(id).some(s => s.startsWith('realtime:')), `${id} lists none`);
   assert.equal(CONTROL_MASTERS.filter(m => m.switches.some(s => s.id === 'realtime:voices')).length, 2);
   const sw = (m: string, id: string) => masterOf(m as never).switches.find(s => s.id === id)!;
-  for (const [m, id, label] of [['zero-egress', 'realtime:voices', /Realtime cloud voices/], ['cloud-see', 'realtime:tools', /Realtime tools/], ['camera', 'realtime:camera', /Camera snapshots in Gemini Live/]] as const) {
+  for (const [m, id, label] of [['zero-egress', 'realtime:voices', /^Cloud voice sessions$/], ['spending', 'realtime:tools', /^Tools in cloud voice sessions$/]] as const) {
     assert.equal(sw(m, id).byDefault, false, `${id} is off by default`); assert.equal(sw(m, id).on(), false); assert.match(sw(m, id).label, label);
   }
   // a switch writes the standing pref, and reads it back
   const rev = controlsRevision();
   await sw('spending', 'realtime:voices').set(true); assert.equal(loadRealtimePrefs().voices, true); assert.equal(sw('zero-egress', 'realtime:voices').on(), true);
   assert.notEqual(controlsRevision(), rev, 'the controls revision follows it');
-  await sw('cloud-see', 'realtime:tools').set(true); await sw('camera', 'realtime:camera').set(true);
-  assert.deepEqual(loadRealtimePrefs(), { voices: true, tools: true, camera: true });
+  await sw('spending', 'realtime:tools').set(true);
+  assert.deepEqual(loadRealtimePrefs(), { voices: true, tools: true });
   // Zero-egress on turns the voices off (and remembers), Zero-egress off restores them
   saveCloudPrefs({ zeroEgress: false });
   await setMaster('zero-egress', true);
@@ -207,7 +210,7 @@ proves({ ...C, evidence: 'source-static', id: 'v68810.s3.a3.the_hosts_rule_refus
   const src = readFileSync('src/utils/tai/host.ts', 'utf8');
   const rule = /egressBlocked:\s*egress\s*=>\s*zeroEgressBlocksSession\(\)\s*\?\?\s*\(egress === 'google-live' \|\| egress === 'xai-realtime' \? realtimeVoicesBlockedReason\(\) : null\)/;
   assert.match(src, rule, 'the host asks Zero-egress first, then the standing switch for exactly the two realtime cloud voices');
-  assert.match(src, /import \{ realtimeVoicesBlockedReason(?:, liveCameraAllowed)? \} from '\.\/realtimePrefs'/);
+  assert.match(src, /import \{ realtimeVoicesBlockedReason(?:, realtimeLookAllowed)? \} from '\.\/realtimePrefs'/);
   // the same rule, evaluated with the real functions
   reset(); saveCloudPrefs({ zeroEgress: false });
   const zero = () => loadCloudPrefs().zeroEgress ? 'zero' : null;

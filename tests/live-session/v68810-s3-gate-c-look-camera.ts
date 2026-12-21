@@ -1,9 +1,10 @@
-// v6.8.8.10 session 3, Gate C1: look_camera through the Gemini Live 1 adapter over a stand-in socket. Real: geminiLiveAdapter.ts under
-// sessionController.ts and the real runRealtimeTool (so the look path is the real one); stand-in: the socket, audio and `look` (it hands back a made-up
-// frame and counts discards). Made-up bytes. No network, no camera. $0.
-// Proves: a consented, declared look_camera calls `look` once, sends realtimeInput.video before the toolResponse, runs the discard, and emits a
-// response.route with liveLook {ok:true, bytes} and no image data in any event; a failed look sends no frame, answers with the said line and records
-// liveLook.ok false; a look that finishes after stop() is discarded and nothing is sent.
+// v6.8.8.10 session 3, Gate C1 (rewritten in s4 Gate 0.4): look_camera through the Gemini Live 1 adapter over a stand-in socket. Real: geminiLiveAdapter.ts
+// under sessionController.ts and the real runRealtimeTool (so the look path is the real one); stand-in: the socket, audio and `look` (it hands back a
+// made-up frame and counts discards). Made-up bytes. No network, no camera. $0.
+// Proves: a consented, declared look_camera calls `look` once and sends ONE toolResponse that carries the frame inside it (parts[0].inlineData,
+// displayName camera_snapshot, response.image {$ref:'camera_snapshot'}), never a realtimeInput.video frame; the discard runs once after the send; a
+// response.route carries liveLook {ok:true, bytes} and no image data appears in any event; a failed look answers with the said line, a toolResponse with no
+// parts, and liveLook.ok false; a look that finishes after stop() is discarded and nothing is sent.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { personaFor } from '../../src/utils/tai/persona';
@@ -63,19 +64,22 @@ async function gemini(o: { look: (a: { what: string; signal: AbortSignal; sessio
 const speak = (ws: Socket) => { ws.server({ serverContent: { inputTranscription: { text: 'what am I holding', finished: true } } }); ws.server({ serverContent: { outputTranscription: { text: 'Let me see.' } } }); };
 const isVideo = (m: any) => !!m.realtimeInput?.video;
 
-await provesAsync({ ...C, id: 'v68810.s3.c.look_camera_takes_one_look_sends_the_frame_before_the_result_discards_it_and_records_counts_only', sourceRef: 'geminiLiveAdapter.ts runCall look (C1), runRealtimeTool look_camera' }, async () => {
-  const asked: string[] = []; let discards = 0;
-  const g = await gemini({ look: async a => { asked.push(a.what); assert.ok(!a.signal.aborted); return { ok: true, picture: { mimeType: 'image/jpeg', data: FRAME, bytes: 8 }, discard: async () => { discards++; } }; } });
+await provesAsync({ ...C, id: 'v68810.s3.c.look_camera_takes_one_look_and_the_frame_rides_inside_the_toolResponse_then_is_discarded', sourceRef: 'geminiLiveAdapter.ts runCall look (C1, s4 0.4), runRealtimeTool look_camera' }, async () => {
+  const asked: string[] = []; let discards = 0; const order: string[] = [];
+  const g = await gemini({ look: async a => { asked.push(a.what); assert.ok(!a.signal.aborted); return { ok: true, picture: { mimeType: 'image/jpeg', data: FRAME, bytes: 8 }, discard: async () => { order.push(`discard-after-${g.ws.sent.filter(m => m.toolResponse).length}-sends`); discards++; } }; } });
   assert.deepEqual(g.ws.sent[0].setup.tools[0].functionDeclarations.map((d: any) => d.name), ['look_camera'], 'declared = consented');
   speak(g.ws);
   g.ws.server({ toolCall: { functionCalls: [{ id: 'cam-1', name: 'look_camera', args: { what: 'the mug in his hand' } }] } });
   await until(() => g.ws.sent.some(m => m.toolResponse));
   assert.deepEqual(asked, ['the mug in his hand'], 'one look, with what he asked');
-  const vi = g.ws.sent.findIndex(isVideo), ti = g.ws.sent.findIndex(m => m.toolResponse);
-  assert.ok(vi >= 0 && vi < ti, 'the frame is sent before the toolResponse'); assert.equal(g.ws.sent.filter(isVideo).length, 1);
-  assert.deepEqual(g.ws.sent[vi], { realtimeInput: { video: { mimeType: 'image/jpeg', data: FRAME } } });
-  assert.equal(g.ws.sent[ti].toolResponse.functionResponses[0].id, 'cam-1'); assert.ok(!JSON.stringify(g.ws.sent[ti]).includes(FRAME), 'the result holds no data');
-  await until(() => discards === 1); await settle(); assert.equal(discards, 1, 'discarded once');
+  assert.equal(g.ws.sent.filter(isVideo).length, 0, 'ZERO realtimeInput.video frames are sent');
+  assert.equal(g.ws.sent.filter(m => m.toolResponse).length, 1, 'one toolResponse');
+  const fr = g.ws.sent.find(m => m.toolResponse).toolResponse.functionResponses; assert.equal(fr.length, 1);
+  assert.equal(fr[0].id, 'cam-1'); assert.equal(fr[0].name, 'look_camera');
+  assert.deepEqual(fr[0].response.image, { $ref: 'camera_snapshot' }); assert.equal(typeof fr[0].response.output, 'string');
+  assert.deepEqual(fr[0].parts, [{ inlineData: { mimeType: 'image/jpeg', data: FRAME, displayName: 'camera_snapshot' } }], 'the frame is the call\'s own part');
+  assert.ok(!JSON.stringify(fr[0].response).includes(FRAME), 'the response object holds no data, only the reference');
+  await until(() => discards === 1); await settle(); assert.equal(discards, 1, 'discarded once'); assert.deepEqual(order, ['discard-after-1-sends'], 'the discard runs after the send');
   await until(() => g.c.getSnapshot().turns.some(t => t.role === 'assistant' && (t as any).route?.liveLook));
   const a = g.c.getSnapshot().turns.find(t => t.role === 'assistant') as any;
   assert.deepEqual(a.route.liveLook, { ok: true, bytes: 8 }); assert.deepEqual(a.route.realtimeTools.map((t: any) => [t.name, t.ok, t.outcome]), [['look_camera', true, 'sent']]);
@@ -83,14 +87,15 @@ await provesAsync({ ...C, id: 'v68810.s3.c.look_camera_takes_one_look_sends_the_
   await g.c.stop();
 });
 
-await provesAsync({ ...C, id: 'v68810.s3.c.a_look_that_fails_sends_no_frame_and_answers_with_the_said_line', sourceRef: 'geminiLiveAdapter.ts runCall look (C1, not ok)' }, async () => {
+await provesAsync({ ...C, id: 'v68810.s3.c.a_look_that_fails_sends_a_toolResponse_with_no_parts_and_answers_with_the_said_line', sourceRef: 'geminiLiveAdapter.ts runCall look (C1, not ok)' }, async () => {
   const SAID = 'The camera is covered; nothing was captured.';
   const g = await gemini({ look: async () => ({ ok: false, said: SAID, code: 'no-camera-grant' }) });
   speak(g.ws);
   g.ws.server({ toolCall: { functionCalls: [{ id: 'cam-2', name: 'look_camera', args: {} }] } });
   await until(() => g.ws.sent.some(m => m.toolResponse));
   assert.equal(g.ws.sent.filter(isVideo).length, 0, 'no frame is sent');
-  assert.equal(g.ws.sent.find(m => m.toolResponse).toolResponse.functionResponses[0].response.output, SAID);
+  const fr = g.ws.sent.find(m => m.toolResponse).toolResponse.functionResponses[0];
+  assert.equal(fr.response.output, SAID); assert.ok(!('parts' in fr), 'no parts'); assert.ok(!('image' in fr.response), 'no image reference');
   await until(() => g.c.getSnapshot().turns.some(t => t.role === 'assistant' && (t as any).route?.liveLook));
   const a = g.c.getSnapshot().turns.find(t => t.role === 'assistant') as any;
   assert.equal(a.route.liveLook.ok, false); assert.equal(a.route.liveLook.code, 'no-camera-grant');
@@ -103,7 +108,7 @@ await provesAsync({ ...C, id: 'v68810.s3.c.a_look_that_finishes_after_stop_is_di
   const g = await gemini({ look: async () => { started = true; await gate; return { ok: true, picture: { mimeType: 'image/jpeg', data: FRAME, bytes: 8 }, discard: async () => { discards++; } }; } });
   speak(g.ws); g.ws.server({ toolCall: { functionCalls: [{ id: 'cam-3', name: 'look_camera', args: {} }] } });
   await until(() => started); await g.c.stop(); release(); await until(() => discards === 1); await settle();
-  assert.equal(g.ws.sent.filter(isVideo).length, 0); assert.deepEqual(g.ws.sent.filter(m => m.toolResponse), []);
+  assert.equal(g.ws.sent.filter(isVideo).length, 0); assert.deepEqual(g.ws.sent.filter(m => m.toolResponse), []); assert.equal(discards, 1, 'discarded exactly once');
 });
 
 for (const c of controllers) await c.stop().catch(() => {});

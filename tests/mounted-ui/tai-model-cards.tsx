@@ -95,7 +95,7 @@ await provesAsync({ claim: ['v6852.model_cards', 'v6852.model_config_contract', 
     panel = rail.querySelector('[data-tai-model-settings="xai-realtime"]')!;
     assert.equal(panel.querySelector('input[type=range], [role=switch]'), null, 'no decorative switches');
     assert.match(panel.textContent!, /Reasoning effort \(high \/ none\)\s*Not wired here/);
-    assert.match(rail.querySelector('section[data-tai-tools] [data-tai-model-tools="xai-realtime"]')!.textContent!, /Her tools.*Off until you turn on Realtime tools/s, 'Grok\'s tools are in the Tools section');   // v6.8.8.10 s3 (Gate B), rule 19: Grok's tool row follows his Realtime tools switch
+    assert.match(rail.querySelector('section[data-tai-tools] [data-tai-model-tools="xai-realtime"]')!.textContent!, /Her tools.*Off until you turn on Tools in cloud voice sessions/s, 'Grok\'s tools are in the Tools section');   // v6.8.8.10 s3 (Gate B), rule 19: Grok's tool row follows his Tools in cloud voice sessions switch
     assert.match(panel.textContent!, /grok-voice-think-fast-2\.0/);
 
     // Gemini Paid: activity-detection settings; an approval is bound to the settings it was given for.
@@ -132,11 +132,11 @@ await provesAsync({ claim: ['v6852.live_settings', 'v6852.model_cards'], id: 'v6
   const el = document.createElement('div'); document.body.append(el); const r = createRoot(el); const starts: unknown[] = [];
   const view = (t: TaiTransportOption) => <TaiConversation session={{ ...newTaiSession({ sessionId: 's1', mode: 'text', at: 1 }), state: 'stopped' }} transports={[t]} preferredMode="gemini-live-free" voices={{}} voiceIds={{}} onVoice={() => {}} onLoadVoices={() => {}} onStart={(...a) => starts.push(a)} onStop={() => {}} onInterrupt={() => {}} composer={null} />;
   await act(async () => r.render(view(base))); await settle();
-  // v6.8.8.10 s3 (A3), rule 19: no per-session approval switch; his standing "Realtime cloud voices" switch (Controls) is the approval, so a change of
+  // v6.8.8.10 s3 (A3), rule 19: no per-session approval switch; his standing "Cloud voice sessions" switch (Controls) is the approval, so a change of
   // session settings has nothing to clear. What stays bound is the consent Start builds: this profile, its revision, tier, voice and limit.
   const consent = () => el.querySelector('[data-google-live-consent]') as HTMLElement;
   assert.equal(el.querySelector('[data-google-live-consent][role=switch]'), null, 'no approval switch');
-  assert.equal(consent().getAttribute('data-google-live-consent'), 'off'); assert.match(consent().textContent!, /Turn on Realtime cloud voices under Abilities › Controls/);
+  assert.equal(consent().getAttribute('data-google-live-consent'), 'off'); assert.match(consent().textContent!, /Turn on Cloud voice sessions under Abilities › Controls › Spending money/);
   assert.equal(domStartBlocked(document.querySelector('[data-tai-session="start"]')), true, 'blocked while the standing switch is off');
   await act(async () => { saveRealtimePrefs({ voices: true }); }); await settle();
   assert.equal(consent().getAttribute('data-google-live-consent'), 'standing'); assert.equal(domStartBlocked(document.querySelector('[data-tai-session="start"]')), false);

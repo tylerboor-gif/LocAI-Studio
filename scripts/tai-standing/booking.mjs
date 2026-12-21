@@ -123,8 +123,9 @@ export function createBookingService({ dir, site, browser, decide = null, keepSi
     const held = open.get(b.id);
     if (held) return held;
     const origin = new URL(url).origin;
-    const br = await browser({ site: b.site, origin, keepSignedIn: b.site !== 'practice' && keepSignedIn(origin) === true });
-    const h = { b: br, call: br.call, armed: null };
+    const kept = b.site !== 'practice' && keepSignedIn(origin) === true;
+    const br = await browser({ site: b.site, origin, keepSignedIn: kept });
+    const h = { b: br, call: br.call, armed: null, kept };   // v6.8.8.10 s4 (A1): which store this window was opened with
     // The runner may press a commit step only while his yes to that control on that page is being carried out.
     h.runner = createStepRunner({ call: br.call, startUrl: url, taskId: b.id, now, ...(wait ? { wait } : {}), navWaitMs: pressWaitMs, allowPress: (o) => h.armed === o });
     open.set(b.id, h); return h;
@@ -397,10 +398,22 @@ export function createBookingService({ dir, site, browser, decide = null, keepSi
     await release(b.id);
     return { ok: true, booking: b.finalPressAt || ['uncertain', 'reserved'].includes(b.state) ? b : save({ ...b, state: 'stopped' }) };
   });
-  /** show {id}: bring her browser forward on the page (a payment, a sign-in, a stop). */
+  /** show {id}: bring her browser forward on the page (a payment, a sign-in, a stop).
+   *  v6.8.8.10 s4 (A1): at a sign-in, the window must hold the store his "Keep me signed in" asks for NOW. The window was
+   *  opened before he could flip it (the card offers it at this moment), so a sign-in made there went into the fresh,
+   *  forgotten store and he was signed out again next time. If his choice for this site differs from the window's, the
+   *  window is opened again on the same page with the right store before it comes forward (nothing is typed or pressed:
+   *  opening a page is a read). Never the practice site, never past a sign-in. */
   const show = (args = {}) => serial(async () => {
-    const b = store.get(String(args.id ?? '')), h = b ? open.get(b.id) : null;
+    const b = store.get(String(args.id ?? '')); let h = b ? open.get(b.id) : null;
     if (!b || !h) return { ok: false, code: 404, error: 'Her browser is not open on that booking.' };
+    if (b.state === 'sign-in' && b.site !== 'practice' && b.origin && h.kept !== (keepSignedIn(b.origin) === true)) {
+      let page = b.page; try { if (new URL(page).origin !== b.origin) page = null; } catch { page = null; }
+      await release(b.id);
+      try { h = await runnerFor({ ...b, page }, page ?? `${b.origin}/`); } catch { return { ok: false, code: 502, error: 'Her browser could not be opened again.' }; }
+      const opened = await h.runner.open();
+      if (!opened.ok) return { ok: false, code: 502, error: 'Her browser could not open the page again.' };
+    }
     const r = await h.call('show', {});
     return r.ok ? { ok: true, booking: b } : { ok: false, code: 502, error: 'Her browser could not be shown.' };
   });

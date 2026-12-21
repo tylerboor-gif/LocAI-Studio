@@ -33,9 +33,9 @@ await provesAsync({ claim: ["v6833.tai.grok_terms_legible", "v6831.tai.paid_cons
   await act(async () => byData("data-tai-mode-option", "xai-realtime").props.onClick()); await settle(60);
   const panel = byData("data-tai-disclosure", "xai-realtime");
   const shown = visibleText(panel);
-  // v6.8.8.10 s3 (A3), rule 19: the per-session approval switch is gone; the standing "Realtime cloud voices" switch (Controls) is the
+  // v6.8.8.10 s3 (A3), rule 19: the per-session approval switch is gone; the standing "Cloud voice sessions" switch (Controls) is the
   // approval. The terms stay visible beside it, Start stays blocked and says why while it is off, and connects (the same consent built) when on.
-  for (const must of [/Paid session/, /\$0\.08 per session minute/, /her tools only with Realtime tools on in Controls/, /sent to xAI/, /xAI's invoice is not capped by LocAI/, /Turn on Realtime cloud voices under Abilities › Controls/])
+  for (const must of [/Paid session/, /\$0\.08 per session minute/, /her tools only with Realtime tools on in Controls/, /sent to xAI/, /xAI's invoice is not capped by LocAI/, /Turn on Cloud voice sessions under Abilities › Controls › Spending money/])
     assert.match(shown, must, `visible without expanding: ${must}`);
   assert.ok(!/Approve one Grok voice session/.test(shown), "no per-session approval box any more");
   assert.equal(byData("data-tai-consent").props["data-tai-consent"], "off");

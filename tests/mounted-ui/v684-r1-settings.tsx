@@ -21,7 +21,7 @@ await provesAsync({claim:['v684.d04','v684.d05','v684.d08','v684.e02'],id:'v684.
  // v6.8.8 Gate C: Resume is the shared Toggle (a switch button: onClick, aria-checked); the two consents stay checkboxes.
  const el=(prop:string)=>r.root.findAll(n=>typeof n.type==='string'&&n.props[prop]!==undefined)[0];
  const pick=async(mode:string)=>act(async()=>r.root.findAll(n=>typeof n.type==='string'&&n.props['data-tai-mode-option']===mode)[0].props.onClick());
- // v6.8.8.10 s3 (A3), rule 19: no per-session approval switch; his standing "Realtime cloud voices" switch (Controls) is the approval. `consent()` turns it on. Start builds the consent from what is on the card at that moment.
+ // v6.8.8.10 s3 (A3), rule 19: no per-session approval switch; his standing "Cloud voice sessions" switch (Controls) is the approval. `consent()` turns it on. Start builds the consent from what is on the card at that moment.
  const consent=async()=>act(async()=>{saveRealtimePrefs({voices:true});});
  try{
   await act(async()=>{r=TestRenderer.create(render());});assert.equal(r.root.findAll(n=>typeof n.type==='string'&&n.props['data-tai-mode-selector']).length,1);assert.equal(r.root.findAll(n=>n.type==='select'&&n.props['data-tai-mode-selector']).length,0,'v6.8.5.2: cards, not a dropdown');
