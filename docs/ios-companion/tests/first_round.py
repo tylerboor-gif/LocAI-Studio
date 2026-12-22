@@ -5,7 +5,7 @@ async def main():
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--allow-file-access-from-files'])
         errs=[]; pg = await b.new_page(viewport={'width':1240,'height':900})
         pg.on('console', lambda m: errs.append(m.text) if m.type=='error' else None); pg.on('pageerror', lambda e: errs.append(str(e)))
-        await pg.goto('file:///home/claude/locai-studio/docs/ios-companion/prototype/index.html'); await pg.wait_for_timeout(700); await pg.evaluate('window.__slow=1')
+        await pg.goto('file:///home/claude/locai-studio/docs/ios-companion/prototype/index.html'); await pg.wait_for_timeout(700); await pg.evaluate('window.__slow=1;document.querySelector("#moments details").open=true')
         T=lambda s: pg.inner_text(s)
         async def view(): return await pg.evaluate("document.querySelector('#phone').dataset.view")
         async def hold(sel,ms):

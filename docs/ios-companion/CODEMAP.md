@@ -1,6 +1,6 @@
 # TIA for iPhone: codemap
 
-For reviewers. Everything under `ios/` is **planned**, not written. Paths under `src/` and `scripts/` exist on LocAI `main` at `8a6c6a45` unless marked new.
+For reviewers. Everything under `ios/` is **planned**, not written. Paths under `src/` and `scripts/` exist on LocAI `main` at `8a6c6a45` unless marked new. Settings names come from v6.8.8.11 at `06328105`.
 
 ## The picture
 
@@ -37,6 +37,8 @@ ios/
       Consent/                 CanonicalJSON, Digest
       Turn/                    TurnEnding, BargeIn             ← scripts/tai-native/Voice/BargeIn.swift
       Travel/                  TravelPack, HeldRequests, Handover
+      Composer/                Contract, Values (snap to what a model accepts), Mode, Price
+      Review/                  ReviewCard, Verdict
       Body/                    TIAGraph, VisualState, Altitude ← src/components/tai/taiModel.ts:152, horizon/horizonBus.ts:85
     TIAKit/                    Apple-only services behind small protocols
       Transport/               WebSocketTransport; TailscaleTransport (later)
@@ -48,16 +50,32 @@ ios/
       Senses/                  Place, PhoneCalendar, Timers
     TIAUI/
       Body/                    TIABodyView.swift, TIABody.metal
-      Now/ Talk/ Thread/ Look/ Yes/ Today/ Memory/ Where/ Pair/
+      Now/ Talk/ Thread/ Look/ Yes/ Today/ Memory/ Where/ Abilities/ Pair/
+      Worlds/                  WorldView, ProviderDrops, StageFrames, ChatStage
+      Composer/                LivingComposer, Bud, Panel, VoidEdge.metal    ← the prototype's studio.js and goo.js
+      Review/                  ReviewCardView, SealedWebView, DocumentView, DiffView
+      Files/                   FileView (Quick Look), Highlight
       Style/                   Type (SF, New York), Colour, Haptics, Motion
   Extensions/
     Notify/                    Opens the sealed alert
     Live/                      Lock Screen, Dynamic Island, widget, control
     Share/                     "Send to TIA" from any app
+  Watch/                       WatchApp: Now, SmallYes, Talk, crown and double tap
   Intents/                     Ask TIA, Talk to TIA, Show TIA (App Shortcuts only, no Siri tools)
   Tests/                       Link replay, consent, turn ending, screens (snapshots)
 contracts/tia-link/            schema.json, recorded sessions, generators for TypeScript and Swift
 ```
+
+### The free version, first
+
+```
+pocket/                        Served by the remote listener, added to the Home Screen. $0 (D33)
+  index.html, manifest, service worker (Web Push)
+  body/  tia.js, goo.js        as they are in the prototype
+  link/  client                generated from the same contract as the Swift one
+```
+
+It replaces today's text page, `scripts/remote/remote-page.mjs`.
 
 ### Prototype to app
 
@@ -66,7 +84,11 @@ contracts/tia-link/            schema.json, recorded sessions, generators for Ty
 | `tia.js` graph, states, ring | `TIACore/Body`, `TIABody.metal` |
 | `app.js` `ALT` | `Altitude` |
 | `app.js` `VIEWS.now` … `VIEWS.pair` | `TIAUI/Now` … `TIAUI/Pair` |
-| `app.js` `MOMENTS` | UI tests, one per moment |
+| `app.js`, `more.js` moments | UI tests, one per moment |
+| `goo.js` shapes and springs | `GlassEffectContainer`, or `VoidEdge.metal` |
+| `studio.js` `layout()` | `LivingComposer`: state in, positions out |
+| `data.js` | The composer contract, sent by Home |
+| `art.js` | Nothing. It only paints the sample pictures |
 | `style.css` colour variables | `Style/Colour`, night and day |
 
 ## The Mac side (LocAI changes)
@@ -83,6 +105,10 @@ contracts/tia-link/            schema.json, recorded sessions, generators for Ty
 | **Sound out** (new, fallback) | Her voice as audio for a slow phone | `locai-pocket-service.mjs`, `locai-tai-services.mjs:667` |
 | **Alerts** (new) | Push, sealed | Beside `Senses/NotifyModule.swift` |
 | **Stores that move** | Ideas and minutes are browser-only today | `analyst/store.ts`, `scribe/minutesDelivery.ts`, `library/taiLibrary.ts` |
+| **Composer contract** (new) | The phone draws whatever LocAI has | `modelCapabilities.ts`, `toolCapabilities.ts`, `pricingRegistry.ts`, and Generate's controls, which live in the pages today (`pages/TextToImage.tsx`, `GeminiImage.tsx`, `ProviderImage.tsx` and friends) |
+| **Review card** (new) | One record per finished job | `hub.ts` `ArtifactStatus`, `interactiveArtifact.ts:157`, `hubJobStore.ts` |
+| **Needs-Ty event** (new) | One notification source | `standing/speakUp.ts:14`, `hubShell.ts:200`, `Senses/NotifyModule.swift` |
+| **File tickets** (new) | Hand bytes to the phone safely | `locai-doc-service.mjs:234`, `Senses/SpotlightModule.swift` |
 | **Sleep gate** | A phone call counts as awake | `scripts/tai-store/sleep.mjs:67` |
 | **Phone time zone** | "Tomorrow at nine" | Turn context; calendar and trigger parsing |
 
@@ -114,3 +140,6 @@ Both devices' private-cloud use counts against one iCloud allowance, so the phon
 4. Turn-taking: does Apple's `SpeechAnalyzer` with LocAI's ending rules beat Smart Turn on the phone?
 5. Is the planet at the bottom better than a plain tab bar after a month of daily use?
 6. What did I miss in the list of traps in `HOW_IT_WORKS.md`?
+7. The free Home Screen app first, or straight to Swift? I chose free first (D33).
+8. Does the living composer stay a pleasure on the hundredth use? What should calm down once he knows it?
+9. Is `sandbox` plus a closed content policy enough for running a model-written web app on his phone?

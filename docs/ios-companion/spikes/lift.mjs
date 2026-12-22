@@ -15,3 +15,8 @@ console.log('under src/utils/tai:',files.filter(f=>f.startsWith('src/utils/tai')
 for(const [k,v] of Object.entries(hits)) console.log(k,v.length);
 console.log('files touching any browser feature (comments stripped):',Object.keys(per).length);
 console.log(Object.entries(per).map(([f,k])=>f.replace('src/','')+' ['+k+']').join('\n'));
+const inp=r.metafile.inputs,prev={},q=['src/utils/tai/host.ts'];prev[q[0]]=null;for(const f of q)for(const i of inp[f].imports)if(!(i.path in prev)&&inp[i.path]){prev[i.path]=f;q.push(i.path)}
+const chain=f=>{const o=[];while(f){o.unshift(f.replace('src/',''));f=prev[f]}return o.join(' > ')};
+console.log('CHAIN hub:',chain('src/utils/hub.ts'));console.log('CHAIN projectStore:',chain('src/utils/projectStore.ts'));console.log('CHAIN roundtable:',chain('src/utils/roundtable.ts'));
+console.log('importers of hub.ts:',Object.entries(inp).filter(([k,v])=>v.imports.some(i=>i.path==='src/utils/hub.ts')).map(([k])=>k).join(', '));
+const size=Object.entries(r.metafile.outputs)[0][1].inputs;const top=Object.entries(size).map(([k,v])=>[k,v.bytesInOutput]).sort((a,b)=>b[1]-a[1]).slice(0,6);console.log(top);

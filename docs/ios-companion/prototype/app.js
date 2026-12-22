@@ -158,7 +158,7 @@ function rest() { clean(); go('now'); lanes(); $('#m-title').textContent = 'She�
 
 /* ── wiring ── */
 studio = createStudio(APP); window.addMoments?.(APP);
-$('#moments').innerHTML = GROUPS.map(([t, ks]) => `<h3>${t}</h3><div>${ks.map(k => `<button data-play="${k}" aria-pressed="false">${MOMENTS[k][0]}</button>`).join('')}</div>`).join('');
+$('#moments').innerHTML = GROUPS.map(([t, ks], i) => { const b = `<div>${ks.map(k => `<button data-play="${k}" aria-pressed="false">${MOMENTS[k][0]}</button>`).join('')}</div>`; return i ? `<details><summary>${t}, ${ks.length} moments</summary>${b}</details>` : `<h3>${t}</h3>${b}`; }).join('');
 let press = 0, heldTalk = false;
 views.addEventListener('pointerdown', e => { if (e.target.closest('#tellher')) { press = setTimeout(() => { swallow = true; setTimeout(() => { swallow = false; }, 900); play('tellher'); }, 320); return; } if (!e.target.closest('#her')) return; heldTalk = false; press = setTimeout(async () => { heldTalk = true; clean(); tell('talk'); go('talk'); mood('listening', 'Listening', 'let go to send'); talkLevel(1); lanes({ phone: 'Listening only while you hold' }); }, 320); });
 addEventListener('pointerup', () => { clearTimeout(press); if (heldTalk) { heldTalk = false; talkLevel(0); const id = run, c = $('#cap'); (async () => { mood('processing', 'Thinking', 'Qwen, on your Mac'); await wait(900, id); mood('speaking', 'Speaking', 'her own voice, on this iPhone'); talkLevel(1); await words(say(c), 'Got it. In the real app I’d answer that the second you let go.', id); talkLevel(0); mood(REST(), 'Here', 'tap to go back'); })().catch(() => {}); setTimeout(() => { swallow = false; }, 60); swallow = true; } });

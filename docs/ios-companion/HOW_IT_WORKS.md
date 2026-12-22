@@ -2,7 +2,7 @@
 
 Plain English, for Ty and anyone he asks for a second opinion. Tap through the design first: https://claude.ai/artifact/GxuFgyN4MgyogWHD7egG86 (private to Ty until he shares it).
 
-**Status: a design.** There is no app yet. Nothing here has run on an iPhone.
+**Status: a design, round two.** There is no app yet. The prototype is a web page that has been tried on an iPhone 16 Pro Max.
 
 ## The idea in one paragraph
 
@@ -31,6 +31,47 @@ There is one TIA. She lives on your Mac: her mind, memory, sleep, tools and your
 
 **Does LocAI need to be running?** Yes, for almost everything. That's the biggest finding, next.
 
+## Round two: your questions
+
+**Can the Mac hear a trained phrase too?** Yes. Vocal Shortcuts works on any Apple silicon Mac: System Settings, Accessibility, Speech, Vocal Shortcuts. You say the phrase three times and it runs a shortcut. The Mac already hears "Hey TIA" while LocAI is open, so its best job there is opening LocAI when it isn't.
+
+**Any way onto the phone without the $99?** Yes, and it's a good one: a Home Screen app, served by your own Mac over Tailscale. You open a link in Safari once and add it to your Home Screen. Free, private, no App Store. You get talking, typing, the camera, notifications on your Lock Screen and Watch, Generate, Interact, files and Hub review.
+
+| | Free Home Screen app | The $99 app |
+|---|---|---|
+| Talk, type, show, approve | Yes, while the screen is on | Yes, and with the screen locked |
+| Notifications | Yes | Yes, with live progress |
+| "Hey TIA", Action button, Camera Control | No, or by a workaround | Yes |
+| Her voice | Made on the Mac, played on the phone | Made on the phone |
+| Without the Mac | No | Travelling light, or on her own |
+| Buzzes | No | Yes |
+| Watch | Notifications only | Her own Watch app |
+
+She earns the $99 by you using the free one and hitting its walls. And paying never puts her on the App Store: Apple's TestFlight installs her on your phone alone.
+
+**How big is moving her into the background?** About one LocAI build, five or six sessions. I packed up her mind and started it with no browser: it woke in 0.36 seconds and took a turn. Her heartbeat isn't a background process today, only a timer in the tab. The detail is in `TIA_HOME.md`.
+
+**What does Apple give us on iPhone and Watch?** `APPLE_FRAMEWORKS.md` has the list. The best new senses are the depth sensor (she can measure a room), Camera Control (press to show her something), and location. On the Watch, the double tap is the only hand gesture Apple lets an app own.
+
+**How does she hand me a file?** Preview first. Page one arrives as a small picture at once, then the real file streams in behind it over your private network and opens in the iPhone's own viewer. She can mark the line she's quoting. Nothing stays on the phone unless you press Keep.
+
+**How do I review a Hub job?** You run it. A finished web job already packs down to one sealed file, so your phone can use the real thing, not look at a picture of it. Documents open as documents. Code shows what changed in words first. You say what's wrong out loud, and your Accept counts for that exact version only.
+
+**Would a desktop view do for now?** Yes, as a stopgap, and Moonlight with Sunshine over Tailscale is the right kind of tool. It's fine for reaching in and pressing something. It's poor for judging work, because a whole desktop on a phone is tiny.
+
+## Generate and Interact
+
+One composer, everywhere. It starts with one question: who?
+
+1. **Pick someone.** The others are pulled back in, and that provider's real controls bud out of the composer.
+2. **Tap a control.** The composer swells to hold it. The stage gives up the room, then takes it back.
+3. **Watch the stage.** Change the shape and the frame changes with it. Ask for four pictures and one frame divides into four, like a cell.
+4. **Switch model.** Controls it lacks go back in. New ones grow. A setting it can't take goes to its default.
+5. **Use what you made.** "Make it move" drops the picture into the composer, and the composer becomes a video composer. If that provider has no video model, she asks who should do it.
+6. **Or just tell her.** Hold her edge and speak. She moves the same controls while you talk, tells you the price, and waits for your go.
+
+The phone keeps no list of models. Your Mac sends it, so a model you add to LocAI is on your phone the same minute.
+
 ## The one big thing to fix first: her mind lives in a browser tab
 
 Today her entire mind runs inside the open LocAI tab in Chrome. Close the tab and there is no TIA, on any device. The Mac's background service keeps her memory and sleep, but it can't think.
@@ -48,7 +89,7 @@ She is the interface. There are no tabs.
 - **Reading and typing:** she sinks below the message box so the words get the room.
 - **Showing her something:** her ring becomes the lens. A label says where the picture will go before you press.
 - **Giving a yes:** the exact terms, then hold and Face ID.
-- **Today** is a swipe down, the conversation a swipe up. Each has a button too. Sideways is empty on purpose: that's where Generate and Interact go.
+- **Today** is a swipe down, the conversation a swipe up. Each has a button too. Swipe sideways and she turns to face Generate or Interact.
 
 Her words are in a serif typeface and the app's words are in Apple's standard one, so you always know who's talking.
 
@@ -69,7 +110,7 @@ Her words are in a serif typeface and the app's words are in Apple's standard on
 
 **Apple's rules**
 1. **An iPhone app can't listen for "Hey TIA" in the background.** Apple's own Vocal Shortcuts feature can run a shortcut from any phrase you train, so we use that, plus Siri and the Action button.
-2. **Free installs die after 7 days** and can't have notifications. The $99 a year Developer Program fixes both.
+2. **Free installs from Xcode die after 7 days** and can't have notifications. The free Home Screen app has neither problem.
 3. **One VPN at a time.** If Nord is on, Tailscale is off, and TIA is gone. The fix is building Tailscale into the app itself. Later step, planned for now.
 4. **A new Siri feature that breaks an old one.** Adding Apple's newest Siri "tools" to an app switches off its ordinary Siri phrases. We skip the new kind.
 5. **Apple can close a background app whenever it likes.** So nothing important may depend on the phone staying awake.
@@ -101,26 +142,29 @@ Her words are in a serif typeface and the app's words are in Apple's standard on
 
 ## How you'll review and test it
 
-**Now (the design).** Stay on your Mac if you like; the prototype runs in the browser. It's worth opening on your phone as well, because reach and size only make sense in your hand. Open the link in Safari on the iPhone, signed in to claude.ai. This chat is also in the Claude app on your phone. The prototype has no sound, no real microphone or camera, and no buzzes: those need the real app.
+**Now (the design).** The same link, on your Mac and your phone. The composer makes small water sounds; turn them off with Bloops in the guide. There's no real microphone or camera.
 
-**Later (the real app).** You install Apple's free TestFlight app once. Each new build appears there and you tap Update. No cables, no Xcode, nothing on your Mac. GitHub's Mac machines do the building.
+**The free app.** You pull a LocAI build as usual, open the link in Safari, and add it to your Home Screen. Updates arrive with LocAI.
+
+**The $99 app, if she earns it.** You install Apple's free TestFlight app once. Each new build appears there and you tap Update. No cables, no Xcode, nothing on your Mac.
 
 **Exporting.** Everything is in the GitHub branch `design/tia-ios-companion`, folder `docs/ios-companion/`. The codemap and this file are written so another model or person can review them cold.
 
 ## The order I'd build it in
 
-| Phase | What you'd hold in your hand | Needs |
+| Step | What you'd get | Cost |
 |---|---|---|
-| 1. Hello | The live thread, Today, and approvals on your phone, talking to the open tab | Developer Program |
-| 2. Voice | Talking to her, in her voice, cutting in, "Bring it here" | Phase 1 |
-| 3. TIA Home | Nothing new on the phone, but it all works with Chrome closed | A LocAI build; can run beside 1 and 2 |
-| 4. Pocket and eyes | Camera, notifications, lock screen, Siri, Action button | Phases 1 and 3 |
-| 5. Travelling light | She still works with the Mac off | Apple's private cloud approval |
-| Then | Generate and Interact, as worlds beside her | |
+| v6.8.8.11 | Finishing now | |
+| The Hub build | Plus three small things that help the phone later: review cards, one "needs you" notification, and a cut that slims her mind | |
+| TIA Home | She keeps going with Chrome closed. The live link to the phone comes with it | |
+| The free pocket app | TIA, Generate, Interact, files and Hub review on your Home Screen | $0 |
+| v6.9 | As planned | |
+| The $99 app | Locked-screen talking, "Hey TIA", her voice on the phone, the Watch, working without the Mac | $99 a year |
 
 ## What I'm least sure of
 
 - **Her voice on your phone.** Public tests on an iPhone 17 Pro Max run her voice model 2.5 to 7.8 times faster than speech. Yours may differ. If it's too slow, the Mac sends the sound.
-- **The size of TIA Home.** Of 378 files, 52 mention browser-only features by a plain text search. That counts comments too, so the real number needs a proper look.
+- **A Face ID yes in the free app.** Web pages can use Face ID to sign in. I couldn't confirm it works in a Home Screen app on your Tailscale address. If it doesn't, spending stays on the Mac until the $99 app.
+- **The long tail of TIA Home.** She starts and takes a turn without a browser. The real brains, sound and Mac tools still have to be proven that way.
 - **Tailscale inside the app.** Tailscale publishes the code but no ready-made download, so we'd build it ourselves.
 - **Apple saying yes** to the private cloud for an app only you use.

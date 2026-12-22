@@ -119,7 +119,7 @@ She says which one she's in. Needs an Apple Intelligence iPhone (15 Pro or newer
 
 ### Look and feel
 
-**D22. Altitude. [S]** She is the interface. At rest she's a planet on the bottom edge, under the thumb. She rises to talk and sets when he's reading. Up and down moves through her (Today, her, the thread). Sideways is kept for the other worlds: Generate and Interact.
+**D22. Altitude. [S]** She is the interface. At rest she's a planet on the bottom edge, under the thumb. She rises to talk and sets when he's reading. Up and down moves through her (Today, her, the thread). Sideways turns her to face the other worlds: Generate and Interact (D36).
 
 **D23. Two typefaces with meaning. [S]** Her words are set in New York, Apple's serif. Everything the app says is in San Francisco. He can always tell her from the software.
 
@@ -131,7 +131,7 @@ She says which one she's in. Needs an Apple Intelligence iPhone (15 Pro or newer
 
 **D26. Native SwiftUI and Metal, iOS 27 and up. [S]** One user, so no old versions to support.
 
-**D27. Built in the cloud, installed through TestFlight. [S, needs Ty]** Needs Apple's Developer Program, $99 a year. Without it the app stops opening after 7 days and can't have notifications [W]. GitHub's Xcode 27 machines build it and send it to TestFlight, so nothing runs on his Mac and he never opens Xcode. GitHub lists $0.062 a minute for Mac machines [W, secondary source]. A TestFlight build lasts 90 days.
+**D27. Built in the cloud, installed through TestFlight. [S; deferred by T2, see D33]** Needs Apple's Developer Program, $99 a year. Without it the app stops opening after 7 days and can't have notifications [W]. GitHub's Xcode 27 machines build it and send it to TestFlight, so nothing runs on his Mac and he never opens Xcode. GitHub lists $0.062 a minute for Mac machines [W, secondary source]. A TestFlight build lasts 90 days.
 
 **D28. Same repository, own folder and own checks. [S]** `ios/` beside LocAI, so both sides share one written contract. App pushes don't start the CI Mac's lane.
 
@@ -143,14 +143,68 @@ She says which one she's in. Needs an Apple Intelligence iPhone (15 Pro or newer
 
 **D32. Today's rules on paying don't change. [P, S]** LocAI refuses to press Pay on a web page and Ty does it himself. The parking moment shows the v6.9 goal, not today's behaviour.
 
+### Round two, 12-22
+
+**D33. Free first: "TIA in your pocket", a Home Screen app. [S, answers T2]** The Mac serves the phone app over the Tailscale address he already uses, and he adds it to the Home Screen from Safari. $0, no Apple account, no App Store, no 7-day expiry. It gets notifications on the Lock Screen and the Watch, the microphone and the camera [W]. The prototype already runs this way, so its look carries over.
+*What it can't do [W]:* keep listening or talking once the screen locks, buzz, use the Action or Camera Control buttons, show live progress on the Lock Screen, or think without the Mac.
+*When she's earned it:* the $99 app replaces the shell only. Everything built on the Mac (TIA Home, the Link, files, the review card, the composer contract) is kept. The phone's screens are rewritten in Swift.
+*The $99 never means the App Store.* TestFlight installs it privately for him.
+*To prove first [U]:* a Face ID yes through a passkey on a `ts.net` address inside a Home Screen app. Apple documents Face ID for web sign-in; I found nothing that confirms this exact combination, and one developer reports trouble. If it fails, spending stays on the Mac until the native app.
+*Rejected:* free signing from Xcode (dies every 7 days, no notifications) and re-signing tools (the same limits, plus a helper running on his Mac).
+
+**D34. One set of settings, v6.8.8.11's names. [T5, P]** Overview, Permissions & Sources, Hands & Guardrails, Automations & Retention, with the same masters, sources and three answers per source, and the same brain cards. The phone edits the Mac's copy. A fifth room, "This iPhone", holds only what the phone alone needs.
+
+**D35. One "needs Ty" event, every device. [S, from T8]** Today each part of LocAI announces itself differently. In the code I found native notices for timers, due-soon, finished jobs and a few others (`standing/speakUp.ts:14`), but **none for a waiting approval, a Hub job he started himself, or a Hub decision**. No notice has buttons, and clicking one opens Today, not the thing. So: one event with what it is, how urgent, and a link straight to it. The Mac, the phone and the Watch all show it, and answering anywhere clears it everywhere. This belongs in the Hub build, because the Mac needs it too.
+
+**D36. The composer is one living body. [T11, S]** Black inside with a lit edge, like LocAI's composer void. The bar, the controls, the open panel and the pictures on the stage are soft shapes that melt together, so a control buds out of the composer, and opening one makes the composer swell while the stage gives up the room. In Swift this is Apple's own shape blending, `GlassEffectContainer` [W], or a small Metal shader if Apple's glass can't be made black enough.
+*Kept usable:* targets of 42 to 44 points, every label in words, nothing hidden behind a gesture, and with Reduce Motion on, everything jumps into place.
+
+**D37. The Mac describes the composer; the phone draws it. [S]** The phone holds no list of models. Home sends the "composer contract": providers, models, controls, values, defaults, prices. Add a model to LocAI and it's on the phone the same minute, with no app update.
+*Proved in part:* the prototype's Interact controls and every price were exported from LocAI's own tables by a script (`spikes/export-composer-data.mjs`), not typed in. The Generate controls live inside LocAI's page components today, so I copied those by hand. The build should move them into tables.
+
+**D38. Who first, then everything. [T11]** Entering a world shows one question and the providers, nothing else. Picking one grows its composer. Switching model drops what the new one lacks and grows what it has, and a value it can't take falls back to that model's default.
+
+**D39. No list of modes. [S]** LocAI's desktop has 10 Grok modes in a menu. On the phone, the mode is whatever is in the composer: nothing is Text → Image, a picture makes it an edit, a picture with a video model is Image → Video. LocAI's name for it still shows at the top.
+
+**D40. She drives the same composer. [S]** Hold her edge in either world and speak. Controls move while he's still talking, she says the price, and she waits for his go. There's no second, voice-only way of doing it.
+
+**D41. Files: preview first, then the file. [S]** She finds it by name in folders he's allowed. Page one arrives as a small picture at once; the file follows over the private link and opens in the iPhone's own viewer. It stays in memory unless he presses Keep. If he asks about it, she reads it at Home and marks the line on the phone.
+*Needs:* a route on the phone's listener that hands out single-use tickets, never file paths. LocAI can already read file bytes, up to 25 MB, but only to itself (`locai-doc-service.mjs:234`). Spotlight may find files LocAI isn't allowed to open; those need his yes.
+
+**D42. Reviewing a Hub job: run it, don't picture it. [S]** The Hub packs each finished job into a **review card**: her one-line verdict, the result, what the checks found, who worked on it, what it cost, and the buttons he may press, tied to that exact revision.
+
+| The job made | What the phone shows |
+|---|---|
+| A web page or app | The real thing, running. LocAI already packs these into one sealed file with no network access (`interactiveArtifact.ts:157`) |
+| A document | The document, in the iPhone's viewer |
+| A code change | What changed in plain words, the checks, then the changed lines. "Open draft PR" stays on the Mac: it needs a Mac dialog today |
+| An answer | The answer |
+
+"Request revision" is spoken. Accept is signed for that revision, so it can't approve a newer one. Buttons keep LocAI's words.
+*Limit until the Hub leaves Chrome:* jobs and their files live in the LocAI tab, so the tab must be open to accept or revise. The last review card can still be shown.
+*Later:* the checker could save a few pictures or a short clip as it tests. Nothing records any today.
+
+**D43. Seeing the Mac: a stopgap, one window at a time. [S]** Yes, Moonlight and Sunshine over Tailscale would cover the gap today. Sunshine lists macOS 14.2 and up and ships an Apple silicon version [W]; one user reported a rough install on macOS last year [W]. But a whole desktop on a phone is too small to judge work on, so it's the way in when nothing else will do, not how he reviews. Later she can send one window, sharp.
+
+**D44. The Watch settles small things. [S]** A reminder, an event, a timer: yes, with a double tap. Spending, sending and deleting go to the phone for his face. Double tap is the only hand gesture Apple lets an app answer [W].
+
+**D45. TIA Home is measured. [P]** Her mind starts and takes a turn with no browser. About one LocAI build of five or six sessions. See `TIA_HOME.md`.
+
+**D46. Vocal Shortcuts works on the Mac too. [W]** Apple silicon, System Settings, Accessibility, Speech. The Mac already hears "Hey TIA" while LocAI is open, so its use there is waking LocAI when it isn't.
+
+## Asks for the Hub build
+
+Three things there would pay for themselves twice, on the Mac now and the phone later:
+1. The review card (D42), as one record per finished job.
+2. One "needs Ty" event (D35), with a real notification that opens the right place.
+3. The model-name list moved out of `hub.ts`, so her mind stops dragging the whole Hub along (`TIA_HOME.md`).
+
 ## Open for Ty
 
-1. Which iPhone, and which iOS? It decides D10 and D19.
-2. D27: yes to the $99 a year?
-3. D2: TIA Home as its own LocAI build, and where in the order?
-4. D6: does your phone count as home for Mail, Reminders and Contacts?
-5. D11: is pressing the shutter enough of a yes?
-6. D7: may you approve spending from the phone, or only at the Mac?
+1. **The free pocket app first (D33)?** My default: yes, built right after TIA Home, since both need the same Link.
+2. **The three asks above in the Hub build?** My default: yes to all three.
+3. **May the Watch settle small things (D44)?** My default: yes, small things only.
+4. **Tauri, Electron or something else?** My default: decide after TIA Home, when it's cheap to change.
 
 ## Log
 
@@ -158,3 +212,5 @@ She says which one she's in. Needs an Apple Intelligence iPhone (15 Pro or newer
 - 12-22, afternoon: prototype built, eleven moments. Every flow run with real taps and holds in Chrome: all passed after one fix (an invisible caption layer was covering the camera shutter). Checked at 320, 375, 390 and 430 points wide, night and day. Not checked: a real iPhone, Safari, or how it feels in the hand.
 - 12-22, afternoon: `HOW_IT_WORKS.md`, `LINK_PROTOCOL.md` and `CODEMAP.md` written; the file and line references in the codemap checked against `8a6c6a45`. **Stopped for Ty's review.**
 - Seen on the way: LocAI's v6.8.8.11 is in progress on `claude/beautiful-dijkstra-5j1qyg`. Nothing here touches it.
+- 12-22, evening: Ty's eleven rulings recorded. Her mind packed and started outside a browser (`TIA_HOME.md`). Generate and Interact designed and built into the prototype, with eight new moments; the settings now use v6.8.8.11's names, read from its branch at `06328105`.
+- 12-22, evening, tests: every model and control in both worlds checked at four screen sizes (41 models, 131 open panels), plus every new flow and every first-round flow, by real taps, holds and swipes in Chrome. Scripts in `tests/`. Not checked by me: Safari, a real iPhone, the sound, or how it feels in the hand. **Stopped for Ty's review.**

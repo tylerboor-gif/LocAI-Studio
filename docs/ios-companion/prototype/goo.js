@@ -62,7 +62,7 @@ window.createGoo = function (canvas) {
     let s = S.get(id);
     if (!s) { const f = o.from ? (typeof o.from === 'string' ? S.get(o.from) : o.from) : null; s = { id, x: f ? f.x : o.x, y: f ? f.y : o.y, w: f ? (o.split ? f.w : 6) : o.w, h: f ? (o.split ? f.h : 6) : o.h, r: f ? (o.split ? f.r : 3) : o.r, vx: 0, vy: 0, vw: 0, vh: 0, vr: 0, T: {}, born: t, life: 1, hold: 0 }; S.set(id, s); }
     if (s.dying) s.dying = s.merging = false;
-    for (const k of K) if (o[k] != null) s.T[k] = o[k]; s.T.r ??= Math.min(s.T.w, s.T.h) / 2; s.g = o.g || 0; s.a = o.a || 0; s.tint = o.tint || null; s.stiff = o.stiff || 190; s.damp = o.damp || 17; if (o.after) s.hold = Math.max(s.hold, o.after); if ('el' in o) { if (s.el && s.el !== o.el) s.el.remove(); s.el = o.el; } s.keep = o.keep; s.show = o.show; if (still.matches || o.now) snap(s); return s;
+    for (const k of K) if (o[k] != null) s.T[k] = o[k]; s.T.r ??= Math.min(s.T.w, s.T.h) / 2; s.g = o.g || 0; s.a = o.a || 0; s.tint = o.tint || null; s.xb = o.xb || 0;   /* xb: how far it reaches down into the body it grows from */ s.stiff = o.stiff || 190; s.damp = o.damp || 17; if (o.after) s.hold = Math.max(s.hold, o.after); if ('el' in o) { if (s.el && s.el !== o.el) s.el.remove(); s.el = o.el; } s.keep = o.keep; s.show = o.show; if (still.matches || o.now) snap(s); return s;
   }
   const snap = s => { for (const k of K) { s[k] = s.T[k]; s['v' + k] = 0; } s.hold = 0; };
   /* Pull a shape back into another one, then forget it. */
@@ -79,7 +79,7 @@ window.createGoo = function (canvas) {
       if (s.hold > 0) s.hold -= dt; else { const c = Math.max(1, Math.ceil(dt / .010)), h = dt / c; for (let i = 0; i < c; i++) for (const k of K) { const v = 'v' + k; s[v] += (s.stiff * (s.T[k] - s[k]) - s.damp * s[v]) * h; s[k] += s[v] * h; } }
       if (s.dying && s.hold <= 0 && (s.merging ? Math.abs(s.x - s.T.x) < 4 && Math.abs(s.y - s.T.y) < 4 && Math.abs(s.w - s.T.w) < 5 : s.w < 9 && s.h < 9)) { kill(s); continue; }
       const w = Math.max(2, s.w), hh = Math.max(2, s.h), r = Math.max(1, Math.min(s.r, w / 2, hh / 2));
-      if (n < MAX && !(s.hold > 0 && s.w < 8)) { const o = n++ * 4; B[o] = s.x; B[o + 1] = s.y; B[o + 2] = w / 2; B[o + 3] = hh / 2; C[o] = r; C[o + 1] = s.g; C[o + 2] = s.a; C[o + 3] = 1; const hu = s.tint || acc; HU[(n - 1) * 3] = hu[0]; HU[(n - 1) * 3 + 1] = hu[1]; HU[(n - 1) * 3 + 2] = hu[2]; }
+      if (n < MAX && !(s.hold > 0 && s.w < 8)) { const o = n++ * 4; const xb = s.xb ? s.xb * Math.min(1, s.h / (s.T.h || 1)) : 0; B[o] = s.x; B[o + 1] = s.y + xb / 2; B[o + 2] = w / 2; B[o + 3] = (hh + xb) / 2; C[o] = r; C[o + 1] = s.g; C[o + 2] = s.a; C[o + 3] = 1; const hu = s.tint || acc; HU[(n - 1) * 3] = hu[0]; HU[(n - 1) * 3 + 1] = hu[1]; HU[(n - 1) * 3 + 2] = hu[2]; }
       if (s.el) { const grown = s.dying ? Math.min(1, (s.w - 20) / 60) * .5 : Math.min(w / (s.T.w || 1), hh / (s.T.h || 1)), op = s.dying ? Math.max(0, grown) : Math.max(0, Math.min(1, (grown - .72) / .22)); const st = s.el.style; if (!s.dying) { if (s.ew !== s.T.w) { s.ew = s.T.w; st.width = s.T.w + 'px'; } if (s.eh !== s.T.h) { s.eh = s.T.h; st.height = s.T.h + 'px'; } } st.transform = `translate(${s.x - s.ew / 2}px,${s.y - s.eh / 2}px)`; st.opacity = s.keep ? 1 : op; if (!s.dying) st.visibility = op > .02 || s.keep ? 'visible' : 'hidden'; }
     }
     if (!n) { if (!blank) { gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); blank = true; } return; } blank = false;
@@ -95,8 +95,11 @@ window.createGoo = function (canvas) {
 
 /* The sound of it: a drop of water, made here, no recording. `v` from 0 to 1 raises the pitch. */
 let ac = null, on = true;
+/* iPhones only allow sound that began with a tap, and we never want to stop his music. */
+const unlock = () => { if (!on) return; try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; ac ??= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch { /* no sound, then */ } };
+for (const n of ['touchend', 'click', 'keydown']) addEventListener(n, unlock, { capture: true, passive: true });
 window.bloop = Object.assign((v = .3, kind = 'out') => {
-  if (!on) return; try { ac ??= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); const T = ac.currentTime + .004, os = ac.createOscillator(), g = ac.createGain(), f = 210 + v * 420; os.type = 'sine';
+  if (!on || !ac || ac.state !== 'running') return; try { const T = ac.currentTime + .004, os = ac.createOscillator(), g = ac.createGain(), f = 210 + v * 420; os.type = 'sine';
     if (kind === 'out') { os.frequency.setValueAtTime(f * .62, T); os.frequency.exponentialRampToValueAtTime(f * 1.55, T + .075); os.frequency.exponentialRampToValueAtTime(f * 1.2, T + .17); } else { os.frequency.setValueAtTime(f * 1.3, T); os.frequency.exponentialRampToValueAtTime(f * .5, T + .12); }
     g.gain.setValueAtTime(.0001, T); g.gain.exponentialRampToValueAtTime(kind === 'out' ? .13 : .08, T + .012); g.gain.exponentialRampToValueAtTime(.0001, T + .2); os.connect(g).connect(ac.destination); os.start(T); os.stop(T + .22); } catch { /* sound is a nicety */ }
 }, { enable(v) { on = v; }, get on() { return on; } });

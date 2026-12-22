@@ -1,6 +1,6 @@
 # TIA Link: the contract between the phone and Home
 
-Draft 1, 2026-12-22. For reviewers and builders. One channel, used by the iPhone now and by the Chrome page once TIA Home exists. Nothing here is built.
+Draft 2, 2026-12-22. For reviewers and builders. One channel, used by the iPhone now and by the Chrome page once TIA Home exists. Nothing here is built.
 
 ## Where it lives
 
@@ -63,6 +63,10 @@ Names follow LocAI's own reducer (`src/utils/tai/sessionProtocol.ts:843`) wherev
 | `today` `errand` `memory` `sleep` | What changed, not the whole list | Launcher stores |
 | `brains` `controls` | Choices, availability, cost words | `brainList.ts`, `controls.ts` |
 | `notice` | Something she wants to say | `speakUp.ts` |
+| `needs` `.cleared` | **New.** One event for anything waiting on Ty: kind, urgency, a short line, a link to the exact thing | Approvals, `hubShell.ts:200` `needsYou`, triggers, bookings |
+| `composer` | The composer contract, below | Capability and price tables |
+| `review` | A finished job's review card, below | `hub.ts` artifacts, `interactiveArtifact.ts` |
+| `make.progress` `make.done` | A picture or film growing, then its preview ticket and receipt | Generate pages |
 
 ## Phone → Home
 
@@ -78,6 +82,10 @@ Names follow LocAI's own reducer (`src/utils/tai/sessionProtocol.ts:843`) wherev
 | `voice.token` | provider, model | A single-use realtime pass, minted as today |
 | `voice.tool` | call id, name, arguments | Tools for Grok or Gemini Live still run at Home |
 | `handover` | The away transcript and held requests | On reconnect |
+| `make` | provider, model, values, prompt, attached pictures, the price he was shown | Home checks the values against today's contract and refuses if the price rose |
+| `ask` | provider, model, values, text, attachments | Same |
+| `file.find` `file.open` | A name; then a result's id | Home answers with a ticket, never a path |
+| `verdict` | jobId, artifactId, revision, contentHash, accept / revise / reject, words | Signed. Refused if the revision has moved on |
 
 ## Approvals
 
@@ -91,7 +99,41 @@ Low-stakes creates (a calendar event with no guests, a reminder) take a tap and 
 
 Today LocAI refuses paying on a web page outright (`browser/commitRules.ts`), and Ty presses Pay himself. This design carries the v6.9 goal; it doesn't change that rule. Ty decides when it does.
 
+## The composer contract
+
+The phone knows no models. Home sends this on connect and whenever a table changes:
+
+```jsonc
+{ "world": "generate", "contract": "sha256…",
+  "providers": [{ "id": "xai", "name": "Grok", "accent": ["#f5f5f5", "#0a0a0a"],
+    "models": [{ "id": "grok-imagine-image-2.0", "name": "Imagine Image 2.0", "kind": "image", "refs": 5,
+      "controls": [
+        { "id": "ratio", "name": "Aspect", "type": "ratio", "values": ["auto", "1:1", "16:9"], "default": "auto" },
+        { "id": "count", "name": "Images", "type": "choice", "values": [1, 2, 3, 4, 6, 8, 10], "default": 1 } ],
+      "price": { "unit": "image", "table": { "2K/low": 0.06 } } }] }] }
+```
+
+- Six kinds of control cover everything LocAI has today: `ratio`, `choice`, `slide`, `switch`, `many`, `text`. A kind the phone doesn't know is left out, and the phone says so.
+- Every `make` or `ask` names the contract it was drawn from. If the table has changed, Home sends the new one and the phone regrows.
+- The phone's price is for show. Home's is the one that counts.
+
+## Files
+
+`file.open` returns `{ ticket, name, type, bytes, pages, preview }`. The preview is a small picture of page one, sent with the answer. The bytes come from `GET /link/v1/file/<ticket>` in ranges: one device, one file, ten minutes. Never a path. Home checks the folder's permission again when the ticket is used, and writes one Activity line.
+
+## The review card
+
+```jsonc
+{ "jobId": "…", "artifactId": "…", "revision": 2, "contentHash": "sha256…", "kind": "interactive-web",
+  "line": "Bigger, and it rounds up now.", "checks": { "passed": 7, "of": 7, "notes": [] },
+  "workers": [], "spentUsd": 0.45, "actions": ["accept", "revise", "reject"], "body": { "ticket": "…" } }
+```
+
+A web result runs in a frame with no network, no storage and no link back to the app, the same box LocAI uses today (`sandbox="allow-scripts allow-forms"`, and a content policy of `default-src 'none'`). It's loaded as text into that frame and never opened as a page from Home's address, where it could read the phone's credentials.
+
 ## Alerts
+
+One `needs` event feeds every device. The free Home Screen app receives it by Web Push, the native app through Apple's service. Both arrive sealed.
 
 Home sends straight to Apple's push service with a key kept in the Mac's Keychain. The visible text is always "TIA needs your yes" or "TIA has something for you". The real content is encrypted with a key from pairing and opened by the app's notification extension on the phone, so Apple carries it but can't read it. Lock-screen progress uses only fixed phrases.
 
