@@ -1,0 +1,1977 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light" data-vp="wide">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>LocAI TIA v6.8.8.11 — Adaptive Ultrawide Supporting Spaces &amp; Siderail Overhaul (v2)</title>
+<style>
+  :root {
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+    --r-xs: 6px;
+    --r-sm: 9px;
+    --r-md: 14px;
+    --r-lg: 18px;
+    --r-pill: 999px;
+
+    /* Light-first LocAI frosted glass tokens */
+    --ink: #0f172a;
+    --ink-2: #334155;
+    --muted: #64748b;
+    --faint: #94a3b8;
+    --glass: rgba(255, 255, 255, 0.78);
+    --glass-strong: rgba(255, 255, 255, 0.92);
+    --glass-subtle: rgba(255, 255, 255, 0.56);
+    --glass-hover: rgba(255, 255, 255, 0.94);
+    --border: rgba(15, 23, 42, 0.085);
+    --border-strong: rgba(15, 23, 42, 0.16);
+    --shadow: 0 4px 24px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+    --shadow-pop: 0 18px 48px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.06);
+    --row-hover: rgba(15, 23, 42, 0.035);
+    --row-active: rgba(124, 58, 237, 0.09);
+    --input-bg: rgba(255, 255, 255, 0.85);
+
+    /* Signature LocAI pills & accents */
+    --pill-active-bg: #111827;
+    --pill-active-fg: #ffffff;
+    --violet: #7c3aed;
+    --violet-2: #6366f1;
+    --violet-soft: rgba(124, 58, 237, 0.11);
+    --blue: #2563eb;
+    --blue-soft: rgba(37, 99, 235, 0.11);
+    --good: #10b981;
+    --good-soft: rgba(16, 185, 129, 0.13);
+    --warn: #d97706;
+    --warn-soft: rgba(217, 119, 6, 0.13);
+    --bad: #ef4444;
+    --bad-soft: rgba(239, 68, 68, 0.12);
+    --rose: #ec4899;
+    --rose-soft: rgba(236, 72, 153, 0.12);
+
+    /* Iridescent Pastel Void Field */
+    --void-bg:
+      radial-gradient(ellipse 65% 60% at 10% 8%, rgba(217, 220, 255, 0.92), transparent 62%),
+      radial-gradient(ellipse 60% 55% at 92% 10%, rgba(214, 245, 236, 0.90), transparent 60%),
+      radial-gradient(ellipse 58% 58% at 52% 58%, rgba(246, 222, 212, 0.82), transparent 64%),
+      radial-gradient(ellipse 50% 50% at 80% 88%, rgba(245, 216, 220, 0.72), transparent 60%),
+      linear-gradient(135deg, #eef0ff 0%, #f5f7fb 50%, #eefaf6 100%);
+    --hex-stroke: rgba(71, 85, 105, 0.12);
+  }
+
+  html[data-theme="dark"] {
+    --ink: #eef2ff;
+    --ink-2: #cbd5e1;
+    --muted: #94a3b8;
+    --faint: #64748b;
+    --glass: rgba(17, 20, 30, 0.80);
+    --glass-strong: rgba(20, 24, 36, 0.94);
+    --glass-subtle: rgba(17, 20, 30, 0.56);
+    --glass-hover: rgba(28, 33, 49, 0.92);
+    --border: rgba(255, 255, 255, 0.09);
+    --border-strong: rgba(255, 255, 255, 0.18);
+    --shadow: 0 8px 28px rgba(0, 0, 0, 0.36);
+    --shadow-pop: 0 22px 56px rgba(0, 0, 0, 0.65);
+    --row-hover: rgba(255, 255, 255, 0.045);
+    --row-active: rgba(139, 92, 246, 0.18);
+    --input-bg: rgba(9, 12, 20, 0.65);
+    --pill-active-bg: #eef2ff;
+    --pill-active-fg: #0f172a;
+    --violet-soft: rgba(139, 92, 246, 0.20);
+    --blue-soft: rgba(59, 130, 246, 0.20);
+    --good-soft: rgba(16, 185, 129, 0.18);
+    --warn-soft: rgba(245, 158, 11, 0.18);
+    --bad-soft: rgba(239, 68, 68, 0.18);
+    --rose-soft: rgba(236, 72, 153, 0.18);
+    --void-bg:
+      radial-gradient(ellipse 60% 55% at 12% 10%, rgba(79, 70, 229, 0.18), transparent 60%),
+      radial-gradient(ellipse 55% 50% at 88% 12%, rgba(16, 185, 129, 0.13), transparent 58%),
+      radial-gradient(ellipse 55% 55% at 50% 60%, rgba(168, 85, 247, 0.12), transparent 62%),
+      #090b12;
+    --hex-stroke: rgba(148, 163, 184, 0.085);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    width: 100%;
+    font-family: var(--font);
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--ink);
+    background: #0b0e16;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  /* Viewport Simulator Wrapper */
+  .vp-stage {
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    justify-content: center;
+    background: #111622;
+    overflow: hidden;
+  }
+  .app-shell {
+    width: 100%;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    background: var(--void-bg);
+    transition: max-width 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease;
+    overflow: hidden;
+  }
+  html[data-vp="laptop"] .app-shell { max-width: 1440px; box-shadow: 0 0 60px rgba(0,0,0,0.45); }
+  html[data-vp="compact"] .app-shell { max-width: 1100px; box-shadow: 0 0 60px rgba(0,0,0,0.45); }
+
+  /* Translucent Honeycomb Hex Lattice Overlay */
+  .hex-lattice {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 1;
+  }
+
+  /* ── 1. Top Studio Header ─────────────────────────────────────────────────────────────── */
+  .topbar {
+    position: relative;
+    z-index: 25;
+    height: 46px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 14px;
+    background: var(--glass);
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+  }
+  .tb-left, .tb-center, .tb-right { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .brand {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-weight: 700; font-size: 13px; letter-spacing: -0.02em; white-space: nowrap;
+  }
+  .brand .ver {
+    font-family: var(--mono); font-size: 10px; font-weight: 600;
+    padding: 2px 6px; border-radius: var(--r-pill);
+    background: var(--violet-soft); color: var(--violet);
+  }
+  .space-pills {
+    display: flex; align-items: center; gap: 2px;
+    padding: 2px; border-radius: var(--r-pill);
+    background: var(--glass-subtle); border: 1px solid var(--border);
+    overflow-x: auto; scrollbar-width: none;
+  }
+  .space-pills::-webkit-scrollbar { display: none; }
+  .space-pill {
+    border: none; background: transparent; color: var(--muted);
+    font-size: 11.5px; font-weight: 500; padding: 4px 9px; border-radius: var(--r-pill);
+    cursor: pointer; white-space: nowrap; transition: all 0.14s;
+  }
+  .space-pill:hover { color: var(--ink); }
+  .space-pill.active {
+    background: var(--pill-active-bg); color: var(--pill-active-fg);
+  }
+  .ask-bar {
+    width: min(260px, 18vw);
+    padding: 5px 12px;
+    border-radius: var(--r-pill);
+    background: var(--input-bg);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  html[data-vp="compact"] .ask-bar { display: none; }
+  .quota-chip {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 4px 10px; border-radius: var(--r-pill);
+    background: var(--glass-subtle); border: 1px solid var(--border);
+    font-size: 11px; color: var(--muted); white-space: nowrap;
+  }
+  .quota-chip strong { color: var(--ink); font-weight: 600; }
+
+  /* ── 2. Studio Body: Left Sidebar + Full Adaptive Main + Right Siderail ───────────────── */
+  .studio-body {
+    position: relative;
+    z-index: 10;
+    flex: 1;
+    display: flex;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  /* Left Sidebar (~196px frosted glass) */
+  .left-nav {
+    width: 196px;
+    flex-shrink: 0;
+    background: var(--glass-subtle);
+    border-right: 1px solid var(--border);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    padding: 14px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    overflow-y: auto;
+  }
+  html[data-vp="compact"] .left-nav { width: 168px; }
+  .nav-group-label {
+    font-size: 10px; font-weight: 700; letter-spacing: 0.09em;
+    text-transform: uppercase; color: var(--faint);
+    padding: 0 10px 5px;
+  }
+  .nav-list { display: flex; flex-direction: column; gap: 2px; }
+  .nav-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    width: 100%; padding: 7px 10px; border-radius: var(--r-sm);
+    border: 1px solid transparent; background: transparent;
+    color: var(--ink-2); font-size: 12.5px; font-weight: 500;
+    cursor: pointer; text-align: left; transition: all 0.14s;
+  }
+  .nav-item:hover { background: var(--row-hover); color: var(--ink); }
+  .nav-item.active {
+    background: var(--glass-strong);
+    border-color: var(--border-strong);
+    color: var(--ink);
+    font-weight: 600;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+  }
+  .nav-item-l { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .nav-badge {
+    font-family: var(--mono); font-size: 10px; font-weight: 600;
+    padding: 1px 6px; border-radius: var(--r-pill);
+    background: var(--row-hover); color: var(--muted); white-space: nowrap;
+  }
+  .nav-badge.running {
+    background: var(--good-soft); color: var(--good);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    animation: pulseSoft 1.6s ease-in-out infinite;
+  }
+  @keyframes pulseSoft { 0%, 100% { opacity: 0.72; } 50% { opacity: 1; } }
+
+  /* Main Adaptive Workspace (NO 1080px wasteland!) */
+  .main-pane {
+    flex: 1;
+    min-width: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    position: relative;
+  }
+  .page-wrap {
+    width: 100%;
+    padding: 20px 24px 92px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .page-wrap.is-stage {
+    height: 100%;
+    padding: 0;
+    gap: 0;
+  }
+
+  /* Right Siderail (~304px frosted glass, collapsible) */
+  .right-rail {
+    width: 304px;
+    flex-shrink: 0;
+    background: var(--glass);
+    border-left: 1px solid var(--border);
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    padding: 12px 12px 44px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    transition: width 0.22s ease, padding 0.22s ease, opacity 0.18s ease;
+  }
+  .right-rail.hidden { width: 0; padding: 0; border-left: none; opacity: 0; overflow: hidden; }
+
+  /* ── Shared Frosted Glass Primitives ──────────────────────────────────────────────────── */
+  .panel {
+    background: var(--glass);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    box-shadow: var(--shadow);
+    backdrop-filter: blur(18px) saturate(135%);
+    -webkit-backdrop-filter: blur(18px) saturate(135%);
+    padding: 14px 16px;
+    min-width: 0;
+  }
+  .panel-tight { padding: 11px 13px; }
+  .panel-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    margin-bottom: 8px; flex-wrap: wrap;
+  }
+  .panel-title { font-size: 13.5px; font-weight: 650; color: var(--ink); display: flex; align-items: center; gap: 7px; }
+  .sub { font-size: 12px; color: var(--muted); }
+  .fine { font-size: 11px; color: var(--muted); line-height: 1.4; }
+  .mono { font-family: var(--mono); }
+
+  .page-head {
+    display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  }
+  .page-head h1 { font-size: 21px; font-weight: 700; letter-spacing: -0.025em; display: flex; align-items: center; gap: 10px; }
+  .page-head p { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+
+  /* KPI Strip (full width, adaptive) */
+  .kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+  html[data-vp="compact"] .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi {
+    background: var(--glass);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    padding: 11px 14px;
+    box-shadow: var(--shadow);
+    backdrop-filter: blur(16px);
+  }
+  .kpi-lbl { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .kpi-val { font-size: 19px; font-weight: 700; letter-spacing: -0.02em; margin-top: 2px; }
+  .kpi-hint { font-size: 11px; color: var(--muted); margin-top: 1px; }
+
+  /* LocAI Pill Tabs */
+  .tabs {
+    display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap;
+    background: var(--glass-subtle); border: 1px solid var(--border);
+    padding: 3px; border-radius: var(--r-pill); width: fit-content;
+  }
+  .tab-btn {
+    border: none; background: transparent; color: var(--ink-2);
+    font-size: 12px; font-weight: 500; padding: 5px 13px; border-radius: var(--r-pill);
+    cursor: pointer; transition: all 0.14s; white-space: nowrap;
+  }
+  .tab-btn:hover { color: var(--ink); background: var(--row-hover); }
+  .tab-btn.active { background: var(--pill-active-bg); color: var(--pill-active-fg); font-weight: 600; }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    padding: 6px 11px; border-radius: var(--r-sm);
+    font-size: 12px; font-weight: 500; cursor: pointer;
+    border: 1px solid var(--border-strong); background: var(--glass-strong); color: var(--ink);
+    transition: all 0.13s; white-space: nowrap;
+  }
+  .btn:hover { background: var(--glass-hover); border-color: var(--ink-2); }
+  .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+  .btn-sm { padding: 4px 9px; font-size: 11.5px; }
+  .btn-primary { background: var(--pill-active-bg); color: var(--pill-active-fg); border-color: transparent; }
+  .btn-primary:hover { opacity: 0.9; background: var(--pill-active-bg); }
+  .btn-violet { background: var(--violet); color: #fff; border-color: transparent; }
+  .btn-violet:hover { background: #6d28d9; }
+  .btn-danger { background: var(--bad-soft); color: var(--bad); border-color: rgba(239,68,68,0.28); }
+  .btn-danger:hover { background: rgba(239,68,68,0.20); }
+  .btn-quiet { background: transparent; border-color: transparent; color: var(--muted); }
+  .btn-quiet:hover { background: var(--row-hover); color: var(--ink); }
+
+  /* Chips & Badges */
+  .chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 9px; border-radius: var(--r-pill);
+    font-size: 11.5px; font-weight: 500;
+    border: 1px solid var(--border); background: var(--glass-subtle); color: var(--ink-2);
+    cursor: pointer; transition: all 0.13s; white-space: nowrap;
+  }
+  .chip:hover { border-color: var(--border-strong); color: var(--ink); }
+  .chip.on { background: var(--pill-active-bg); color: var(--pill-active-fg); border-color: transparent; }
+  .chip.violet { background: var(--violet-soft); color: var(--violet); border-color: rgba(124,58,237,0.3); }
+  .chip.good { background: var(--good-soft); color: var(--good); border-color: rgba(16,185,129,0.3); }
+  .chip.warn { background: var(--warn-soft); color: var(--warn); border-color: rgba(217,119,6,0.3); }
+  .chip.static { cursor: default; }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 7px; border-radius: var(--r-xs);
+    font-size: 10.5px; font-weight: 600;
+    background: var(--row-hover); color: var(--muted); white-space: nowrap;
+  }
+  .badge.good { background: var(--good-soft); color: var(--good); }
+  .badge.warn { background: var(--warn-soft); color: var(--warn); }
+  .badge.bad { background: var(--bad-soft); color: var(--bad); }
+  .badge.violet { background: var(--violet-soft); color: var(--violet); }
+  .badge.blue { background: var(--blue-soft); color: var(--blue); }
+  .badge.rose { background: var(--rose-soft); color: var(--rose); }
+
+  /* Segmented Control */
+  .seg {
+    display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--r-sm);
+    background: var(--row-hover); border: 1px solid var(--border);
+  }
+  .seg.fill { display: grid; width: 100%; }
+  .seg button {
+    border: none; background: transparent; color: var(--muted);
+    font-size: 11px; font-weight: 500; padding: 4px 8px; border-radius: 7px;
+    cursor: pointer; white-space: nowrap; transition: all 0.13s;
+  }
+  .seg button:hover { color: var(--ink); }
+  .seg button.active {
+    background: var(--glass-strong); color: var(--ink); font-weight: 600;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.10);
+  }
+
+  /* Toggle Switch (LocAI Violet) */
+  .toggle {
+    position: relative; width: 34px; height: 19px; border-radius: 99px;
+    background: rgba(100, 116, 139, 0.28); border: 1px solid var(--border);
+    cursor: pointer; flex-shrink: 0; transition: background 0.16s;
+  }
+  .toggle::after {
+    content: ""; position: absolute; top: 2px; left: 2px;
+    width: 13px; height: 13px; border-radius: 50%; background: #fff;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.22);
+    transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .toggle.on { background: var(--violet); border-color: var(--violet); }
+  .toggle.on::after { transform: translateX(15px); }
+  .toggle.warn-on.on { background: var(--warn); border-color: var(--warn); }
+
+  /* Inputs */
+  .input, .textarea, .select {
+    background: var(--input-bg); border: 1px solid var(--border-strong);
+    border-radius: var(--r-sm); color: var(--ink); font-family: var(--font);
+    font-size: 12px; padding: 6px 10px; outline: none;
+  }
+  .input:focus, .textarea:focus, .select:focus { border-color: var(--violet); }
+  .textarea { width: 100%; resize: vertical; }
+
+  /* Adaptive Grid Helpers */
+  .stack { display: flex; flex-direction: column; gap: 11px; min-width: 0; }
+  .row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  .row-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+
+  /* Adaptive Multi-Column Workspaces */
+  .grid-auto-masters { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+  .grid-auto-perms { display: grid; grid-template-columns: repeat(auto-fill, minmax(490px, 1fr)); gap: 12px; align-items: start; }
+  .grid-auto-skills { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+  .grid-mem-3 { display: grid; grid-template-columns: 360px minmax(0, 1fr) 380px; gap: 12px; align-items: start; }
+  .grid-act-3 { display: grid; grid-template-columns: 330px minmax(0, 1fr) 360px; gap: 12px; align-items: start; }
+
+  html[data-vp="laptop"] .grid-mem-3 { grid-template-columns: 350px minmax(0, 1fr); }
+  html[data-vp="laptop"] .grid-mem-3 .col-briefing { display: none; }
+  html[data-vp="laptop"] .grid-mem-3 .col-briefing.open-drawer { display: block; grid-column: 1 / -1; }
+  html[data-vp="laptop"] .grid-act-3 { grid-template-columns: 320px minmax(0, 1fr); }
+  html[data-vp="laptop"] .grid-act-3 .col-transcript { grid-column: 1 / -1; }
+  html[data-vp="laptop"] .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  html[data-vp="compact"] .grid-mem-3,
+  html[data-vp="compact"] .grid-act-3,
+  html[data-vp="compact"] .grid-3,
+  html[data-vp="compact"] .grid-2,
+  html[data-vp="compact"] .grid-auto-perms { grid-template-columns: 1fr; }
+
+  /* Siderail Specifics */
+  .rail-sec { display: flex; flex-direction: column; gap: 7px; }
+  .rail-lbl {
+    font-size: 10px; font-weight: 700; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--faint);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .brain-card {
+    width: 100%; text-align: left; padding: 8px 10px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--glass-subtle); color: var(--ink);
+    cursor: pointer; transition: all 0.14s; display: flex; flex-direction: column; gap: 2px;
+  }
+  .brain-card:hover { background: var(--glass-strong); border-color: var(--border-strong); }
+  .brain-card.active {
+    background: linear-gradient(135deg, #7c3aed, #6366f1);
+    border-color: transparent; color: #fff;
+    box-shadow: 0 6px 18px rgba(124, 58, 237, 0.28);
+  }
+  .brain-card.active .bc-sub { color: rgba(255,255,255,0.82); }
+  .bc-title { font-size: 12.5px; font-weight: 650; display: flex; justify-content: space-between; align-items: center; }
+  .bc-sub { font-size: 10.5px; color: var(--muted); }
+
+  .slider-wrap { display: flex; flex-direction: column; gap: 3px; }
+  .slider-head { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+  .slider-head strong { color: var(--ink); font-family: var(--mono); }
+  input[type="range"] { width: 100%; accent-color: var(--violet); cursor: pointer; }
+
+  .fold-btn {
+    width: 100%; display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 9px; border-radius: var(--r-sm);
+    border: 1px dashed var(--border-strong); background: transparent;
+    color: var(--muted); font-size: 11.5px; font-weight: 500; cursor: pointer;
+  }
+  .fold-btn:hover { background: var(--row-hover); color: var(--ink); }
+
+  /* Memory & Permission Rows */
+  .mem-row {
+    width: 100%; text-align: left; padding: 9px 10px; border-radius: 10px;
+    border: 1px solid transparent; background: transparent; color: var(--ink);
+    cursor: pointer; display: flex; flex-direction: column; gap: 5px; transition: all 0.12s;
+  }
+  .mem-row:hover { background: var(--row-hover); }
+  .mem-row.active { background: var(--row-active); border-color: rgba(124,58,237,0.32); }
+  .mem-row-txt { font-size: 12.5px; line-height: 1.38; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+  .perm-table-head {
+    display: grid; grid-template-columns: minmax(0, 1fr) 44px 146px 76px;
+    gap: 8px; padding: 4px 8px 6px; font-size: 10.5px; font-weight: 600;
+    color: var(--faint); text-transform: uppercase; letter-spacing: 0.05em;
+    border-bottom: 1px solid var(--border);
+  }
+  .perm-row {
+    display: grid; grid-template-columns: minmax(0, 1fr) 44px 146px 76px;
+    gap: 8px; align-items: center; padding: 8px; border-radius: 9px;
+    border-bottom: 1px solid var(--border); transition: background 0.12s;
+  }
+  .perm-row:last-child { border-bottom: none; }
+  .perm-row:hover { background: var(--row-hover); }
+
+  .bar-track { width: 100%; height: 6px; border-radius: 99px; background: var(--row-hover); overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 99px; background: var(--good); transition: width 0.3s ease; }
+
+  /* Floating Paid Model Picker Sheet & Popover */
+  .float-sheet {
+    position: fixed;
+    z-index: 60;
+    width: 360px;
+    max-width: calc(100vw - 32px);
+    max-height: 68vh;
+    overflow-y: auto;
+    background: var(--glass-strong);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--r-lg);
+    box-shadow: var(--shadow-pop);
+    backdrop-filter: blur(24px) saturate(150%);
+    -webkit-backdrop-filter: blur(24px) saturate(150%);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .pick-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 7px 9px; border-radius: 9px; transition: background 0.12s;
+  }
+  .pick-row:hover, .pick-row.active { background: var(--row-active); }
+  .pick-row-btn {
+    flex: 1; text-align: left; border: none; background: transparent;
+    color: var(--ink); cursor: pointer; display: flex; flex-direction: column; gap: 1px;
+  }
+  .star-btn {
+    border: none; background: transparent; font-size: 16px; cursor: pointer;
+    color: var(--faint); padding: 4px 6px; border-radius: 6px;
+  }
+  .star-btn.pinned { color: var(--warn); }
+  .star-btn:hover { background: var(--row-hover); }
+
+  /* Floating Mini-TIA Orb (Bottom-Right of Main Canvas, never obstructing) */
+  .mini-tia {
+    position: fixed;
+    right: 322px;
+    bottom: 18px;
+    z-index: 35;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    cursor: pointer;
+    transition: right 0.22s ease;
+  }
+  .mini-tia.rail-closed { right: 20px; }
+  .mini-pill {
+    padding: 4px 10px; border-radius: var(--r-pill);
+    background: var(--glass-strong); border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow); font-size: 11px; font-weight: 600; color: var(--ink);
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .mini-orb {
+    width: 68px; height: 68px; border-radius: 50%;
+    background: radial-gradient(circle at 38% 35%, #1e1b4b, #030712 72%);
+    box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.55), 0 0 22px rgba(99, 102, 241, 0.42), 0 8px 20px rgba(0,0,0,0.28);
+    display: grid; place-items: center;
+    position: relative;
+  }
+  .mini-orb.checking {
+    box-shadow: 0 0 0 2.5px rgba(16, 185, 129, 0.85), 0 0 26px rgba(16, 185, 129, 0.55), 0 8px 20px rgba(0,0,0,0.28);
+  }
+  .mini-orb::after {
+    content: ""; width: 28px; height: 28px; border-radius: 50%;
+    border: 1.5px solid rgba(196, 181, 253, 0.65);
+    box-shadow: 0 0 12px rgba(167, 139, 250, 0.6) inset;
+  }
+
+  /* Mockup Floating Control Bar (Bottom-Left) */
+  .mockup-bar {
+    position: fixed;
+    left: 14px;
+    bottom: 14px;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    border-radius: var(--r-pill);
+    background: var(--glass-strong);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow-pop);
+    backdrop-filter: blur(20px);
+  }
+  .mockup-bar .tag { font-size: 10.5px; font-weight: 700; color: var(--violet); letter-spacing: 0.04em; text-transform: uppercase; }
+
+  /* Companion Stage */
+  .stage-wrap {
+    flex: 1; position: relative; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; min-height: 100%;
+  }
+  #orb-canvas { width: 380px; height: 380px; max-width: 75vw; max-height: 55vh; }
+  .stage-node {
+    position: absolute; display: inline-flex; align-items: center; gap: 7px;
+    padding: 6px 12px; border-radius: var(--r-pill);
+    background: var(--glass-strong); border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow); font-size: 12px; font-weight: 600; color: var(--ink);
+    cursor: pointer; transition: transform 0.15s;
+  }
+  .stage-node:hover { transform: scale(1.04); }
+  .stage-composer {
+    width: min(620px, calc(100% - 32px)); margin-bottom: 26px;
+    padding: 11px 16px; border-radius: 20px;
+    background: #0b0e17; color: #eef2ff;
+    border: 1px solid rgba(255,255,255,0.14);
+    box-shadow: 0 18px 44px rgba(15, 23, 42, 0.28);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: 64px; left: 50%; transform: translateX(-50%) translateY(10px);
+    z-index: 70; padding: 8px 14px; border-radius: var(--r-pill);
+    background: var(--pill-active-bg); color: var(--pill-active-fg);
+    font-size: 12px; font-weight: 500; box-shadow: var(--shadow-pop);
+    opacity: 0; pointer-events: none; transition: all 0.18s ease;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; }
+</style>
+</head>
+<body>
+<div class="vp-stage">
+  <div class="app-shell" id="app-shell">
+    <!-- Subtle Translucent Honeycomb Hex Lattice Overlay -->
+    <svg class="hex-lattice" width="100%" height="100%" aria-hidden="true">
+      <defs>
+        <pattern id="locai-hex" width="56" height="97" patternUnits="userSpaceOnUse">
+          <path d="M28 0 L56 16.16 L56 48.5 L28 64.66 L0 48.5 L0 16.16 Z M28 64.66 L28 97" fill="none" stroke="var(--hex-stroke)" stroke-width="0.9" />
+        </pattern>
+      </defs>
+      <rect width="100%" height="100%" fill="url(#locai-hex)" />
+    </svg>
+
+    <!-- 1. Top Studio Header -->
+    <header class="topbar">
+      <div class="tb-left">
+        <div class="brand"><span>◉ LocAI TIA</span><span class="ver">v6.8.8.11</span></div>
+        <nav class="space-pills" aria-label="LocAI spaces">
+          ${['TIA','Generate','Interact','Projects','Compare','Roundtable','Hub','Gallery','Accounts'].map((s,i)=>`<button class="space-pill ${i===0?'active':''}" data-space="${s}">${s}</button>`).join('')}
+        </nav>
+      </div>
+      <div class="tb-center">
+        <div class="ask-bar">Ask anything…</div>
+      </div>
+      <div class="tb-right">
+        <div class="quota-chip"><span> <strong>6 of about 140</strong> · Cloud Pro <strong>1 of about 50</strong></span></div>
+        <button class="btn btn-sm btn-quiet" id="about-btn">About LocAI</button>
+        <button class="btn btn-sm" id="toggle-rail-btn">Siderail: Open</button>
+      </div>
+    </header>
+
+    <!-- 2. Studio Body -->
+    <div class="studio-body">
+      <aside class="left-nav" id="left-nav" aria-label="TIA navigation"></aside>
+      <main class="main-pane" id="main-pane"></main>
+      <aside class="right-rail" id="right-rail" aria-label="Companion right siderail"></aside>
+    </div>
+
+    <!-- Floating Mini-TIA Orb (tucked bottom-right, never in middle of screen) -->
+    <div class="mini-tia" id="mini-tia" title="Jump to Companion">
+      <div class="mini-pill" id="mini-pill" style="display:none;"></div>
+      <div class="mini-orb" id="mini-orb"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Floating Paid Model Picker Sheet / Popover Container -->
+<div id="float-root"></div>
+
+<!-- Mockup Viewport & Theme Simulator Bar -->
+<div class="mockup-bar" aria-label="Mockup simulator controls">
+  <span class="tag">v2 Spec</span>
+  <div class="seg" id="vp-seg">
+    <button class="active" data-set-vp="wide">Ultrawide Full</button>
+    <button data-set-vp="laptop">Laptop 1440px</button>
+    <button data-set-vp="compact">Compact 1100px</button>
+  </div>
+  <div class="seg" id="theme-seg">
+    <button class="active" data-set-theme="light">Light</button>
+    <button data-set-theme="dark">Dark</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ── 1. Central Interactive State ─────────────────────────────────────────────────────── */
+  const state = {
+    page: 'memory',       // Default to Memory so Ty sees the biggest glow-up first!
+    railOpen: true,
+    vp: 'wide',
+    theme: 'light',
+    floatPop: null,       // null | 'paid-sheet' | 'thought-pop' | 'skill-pop' | 'rail-pop'
+    floatMeta: null,
+
+    // Siderail State
+    workingMode: 'Auto',
+    style: 'Casual',
+    activeBrain: 'qwen-apple', // apple-intelligence | qwen-apple | paid-apple | xai-realtime | gemini-live-free | gemini-live-paid | macgpt | notes
+    deepBrain: 'qwen35-4b',    // pcc | cloud-pro | qwen35-4b | gemma4-e4b
+    moreBrainsOpen: false,
+    appleGuardFold: false,
+    qwenParams: { temp: 0.3, topP: 0.95, topK: 0, maxTokens: 512 },
+    // Option 1 Paid Model Picker (Strict Claude | Gemini split)
+    paidProvider: 'anthropic',
+    paidSelected: { anthropic: 'claude-sonnet-5-6', gemini: 'gemini-4-hydrogen' },
+    paidPinned: {
+      anthropic: ['claude-sonnet-5-6', 'claude-opus-5-6', 'claude-sonnet-5-5'],
+      gemini: ['gemini-4-hydrogen', 'gemini-4-argon', 'gemini-4-carbon']
+    },
+    paidFilter: '',
+    paidEffort: 'Medium',
+    paidOutput: '4K',
+    paidTools: { webSearch: true, urlContext: false, codeInterpreter: false, googleSearch: true, codeExecution: false },
+
+    // Memory State (Receipts cleanly separated from personal memories!)
+    memoryTab: 'knows', // knows | conversations | manage
+    memSearch: '',
+    memTier: 'all',     // all | pinned | core | known | noticed | receipts
+    memLabel: 'all',
+    selectedMemId: 'm1',
+    editingMemId: null,
+    addingMem: false,
+    briefingDrawerOpen: false, // for Laptop 1440px toggle
+    editingBriefId: null,
+    selectedEpId: 'ep1',
+    epSideTab: 'log',   // log | habits
+    showDeletedGhosts: false,
+    confirmMemAction: null,
+    memories: [
+      { id: 'm1', kind: 'fact', text: 'Ty listens through Mackie Thump Pro XL studio monitors when mixing and his studio desk faces the window.', tier: 'core', source: 'You told TIA', date: 'Dec 18, 2026', pinned: true, labels: ['studio', 'audio'], labelsLocked: true, why: 'Explicitly saved during studio setup chat.', links: [{ id: 'm2', confirmed: true }, { id: 'ep1', confirmed: false }] },
+      { id: 'm2', kind: 'fact', text: 'Primary LocAI studio machine is a 16 GB Mac mini M2 Pro with a self-hosted macOS CI VM.', tier: 'core', source: 'You told TIA', date: 'Dec 12, 2026', pinned: true, labels: ['locai', 'studio'], labelsLocked: true, why: 'Explicitly told TIA.', links: [{ id: 'm1', confirmed: true }, { id: 'm3', confirmed: false }] },
+      { id: 'm3', kind: 'preference', text: 'Qwen 3.5 4B is Ty’s preferred free local daily-driver brain; Gemini Live 1 is the realtime voice bar.', tier: 'known', source: 'TIA learned it', date: 'Dec 21, 2026', pinned: true, labels: ['locai', 'workflow'], labelsLocked: false, why: 'Reinforced across 4 conversations.', links: [{ id: 'm2', confirmed: false }] },
+      { id: 'm4', kind: 'preference', text: 'Prefers direct, plain-English explanations without developer jargon unless he asks for the weeds.', tier: 'known', source: 'TIA learned it', date: 'Dec 15, 2026', pinned: false, labels: ['workflow'], labelsLocked: false, why: 'Consistent feedback across sessions.', links: [] },
+      { id: 'm5', kind: 'fact', text: 'Interested in Lyria music/stem integration for writing and recording projects post-v6.9.', tier: 'noticed', source: 'TIA picked it up', date: 'Dec 22, 2026', pinned: false, labels: ['recording', 'locai'], labelsLocked: false, why: 'Mentioned during v6.8.8.11 roadmap.', links: [{ id: 'm1', confirmed: false }] },
+      { id: 'm6', kind: 'fact', text: 'Flies out of RDU and uses ParkRDU for airport parking errands.', tier: 'known', source: 'TIA learned it', date: 'Dec 08, 2026', pinned: false, labels: ['travel'], labelsLocked: false, why: 'Used for parking errand setup.', links: [] },
+      { id: 'r1', kind: 'receipt', text: 'Added “Leaf” to the calendar for Sunday, December 27, 2026 at 10:00 AM.', tier: 'verified', source: 'Verified receipt', date: 'Dec 22, 2026', pinned: false, labels: ['calendar'], labelsLocked: false, why: 'Verified action record (kept out of personal #labels).', links: [] },
+      { id: 'r2', kind: 'receipt', text: 'Edited Test Document for TIA v4.docx → v5.docx (updated header date).', tier: 'verified', source: 'Verified receipt', date: 'Dec 21, 2026', pinned: false, labels: ['documents'], labelsLocked: false, why: 'Verified action record.', links: [] }
+    ],
+    briefingOverrides: {
+      b1: { text: 'v6.8.8.11 build: Adaptive ultrawide UI, Octopus Dreaming, Tip-and-Label memory, look_camera.', kept: true },
+      b2: { text: 'Studio: Mac mini M2 Pro 16GB, Mackie Thump Pro XL monitors, desk faces window.', kept: false }
+    },
+    episodes: [
+      { id: 'ep1', date: 'Tue, Dec 22, 2026', brain: 'Qwen 3.5 4B', title: 'Mixing Setup Questions', summary: 'Confirmed studio monitors are Mackie Thump Pro XLs and workspace desk faces the window. Answered from Briefing Card with 100% prefix cache hit.', labels: ['studio', 'audio'] },
+      { id: 'ep2', date: 'Tue, Dec 22, 2026', brain: 'Claude Sonnet 5.5', title: 'Tape Measure & Opus 5.6 Check', summary: 'Identified Kobalt 25ft Self Lock tape measure via camera look ($0.025), looked up Anthropic Opus 5.6 release alignment gains, and recalled tape measure 8 turns later.', labels: ['locai', 'workflow'] },
+      { id: 'ep3', date: 'Mon, Dec 21, 2026', brain: 'Gemini Live 1', title: 'Live 1 Fit Check & v6.8.8.10 Closeout', summary: 'Spontaneous camera look confirmed dark hoodie fit check in 8.4s ($0.027). Shipped v6.8.8.10.', labels: ['locai'] }
+    ],
+
+    // Abilities State (4 rooms, restored Where TIA looks!)
+    abilitiesTab: 'overview', // overview | permissions | hands | automations
+    zeroEgress: false,
+    advAbilitiesOpen: false,
+    switches: {
+      'hub.escalate': false, 'paid.brain': true, 'realtime.voices': true, 'realtime.tools': true, 'browser.cu': false,
+      'files.save': true, 'files.docs': true, 'files.notes': true, 'files.minutes': true,
+      'web.search': true, 'web.act': true, 'own.openApp': true, 'own.media': true, 'own.browser': true, 'own.calendar': false, 'own.reminders': false,
+      'hands.type': false, 'hands.press': true, 'hands.send': false, 'hands.delete': false,
+      'mic.heytia': false, 'cam.look': true, 'cam.desk': false, 'desk.finder': true, 'desk.browser': true, 'desk.clipboard': true,
+      'adv.letDecide': true, 'adv.localTools': true, 'adv.musicLib': true, 'adv.governor': false
+    },
+    whereLooks: { camera: 'HD Webcam eMeet C960', display: 'Built-in / Main Ultrawide (3440×1440)', desk: 'Desk View (iPhone Continuity)' },
+    permissions: [
+      { id: 'cal', group: 'Accounts', name: 'Calendar', help: 'Read events & draft new ones locally.', on: true, own: false, cloud: false },
+      { id: 'rem', group: 'Accounts', name: 'Reminders', help: 'Read lists & draft reminders.', on: true, own: false, cloud: false },
+      { id: 'mail', group: 'Accounts', name: 'Mail (headers)', help: 'Read subjects/senders; never sends without card.', on: true, own: false, cloud: false },
+      { id: 'con', group: 'Accounts', name: 'Contacts', help: 'Look up names and emails locally.', on: true, own: false, cloud: false },
+      { id: 'save', group: 'Mac & Files', name: 'Save to your folder', help: '~/Documents/TIA · Markdown only, never overwrites.', on: true, own: true, cloud: false },
+      { id: 'docs', group: 'Mac & Files', name: 'Your documents', help: 'Word, Deck, Sheet non-destructive copies (_v2).', on: true, own: true, cloud: true },
+      { id: 'min', group: 'Mac & Files', name: 'Listening & minutes', help: 'Scribe meeting minutes locally.', on: true, own: true, cloud: false },
+      { id: 'finder', group: 'Desktop Bridge', name: 'Your Finder selection', help: 'Paths & names of selected files when asked.', on: true, own: true, cloud: true, test: 'Finder' },
+      { id: 'btab', group: 'Desktop Bridge', name: 'Your active browser tab', help: 'Chrome/Safari URL & title (skips Private).', on: true, own: true, cloud: true, test: 'Chrome / Safari' },
+      { id: 'clip', group: 'Desktop Bridge', name: 'Your clipboard', help: 'On-demand only; blocks cards, OTPs & secrets.', on: true, own: true, cloud: false },
+      { id: 'web', group: 'Web & Browser', name: 'Open, search & read pages', help: 'LocAI Browser read-only web lookup.', on: true, own: true, cloud: true },
+      { id: 'bcu', group: 'Web & Browser', name: 'Browser computer use', help: 'Multi-step errands strictly inside LocAI Browser.', on: false, own: false, cloud: true }
+    ],
+    neverTouch: [
+      { id: '1p', name: '1Password', paused: false },
+      { id: 'kc', name: 'Keychain Access', paused: false },
+      { id: 'ss', name: 'System Settings', paused: false },
+      { id: 'tm', name: 'Terminal', paused: false }
+    ],
+
+    // Check-up State (Shell-lifted background runner!)
+    checkupTab: 'scoreboard', // scoreboard | health | lab
+    labTab: 'workbench',
+    checkKind: 'replay',      // quick | full | replay
+    checkBrain: 'qwen',
+    checkSpoken: false,
+    checkRange: '7d',
+    checkRunning: false,
+    checkDone: 0,
+    checkTotal: 30,
+    checkTimer: null,
+    labEmbedding: 'apple-nl',
+    labProbeAging: true,
+
+    // Activity State
+    selectedActConvId: 'ep2',
+
+    // Voice State
+    voiceProvider: 'gemini',
+    voiceSample: 'Hey boss, ready whenever you are.',
+    voiceSel: { gemini: 'Leda', xai: 'eve' },
+    voiceCached: new Set(['gemini:Leda:Hey boss, ready whenever you are.', 'xai:eve:Hey boss, ready whenever you are.']),
+    voiceAdvOpen: false,
+    micGain: 72,
+    bargeIn: 'Conversational'
+  };
+
+  const PAID_CATALOG = {
+    anthropic: [
+      { id: 'claude-opus-5-6', label: 'Claude Opus 5.6', short: 'Opus 5.6', hint: '$4 in · $20 out / 1M · 128K out', badge: 'New', levels: ['Low','Medium','High','Extra high'], tools: ['webSearch','urlContext','codeInterpreter'] },
+      { id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6', short: 'Sonnet 5.6', hint: '$2 in · $10 out / 1M · 128K out', badge: 'New', levels: ['Low','Medium','High'], tools: ['webSearch','urlContext','codeInterpreter'] },
+      { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', short: 'Sonnet 5.5', hint: '$3 in · $15 out / 1M · 64K out', levels: ['Low','Medium','High'], tools: ['webSearch','urlContext','codeInterpreter'] },
+      { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', short: 'Opus 5.5', hint: '$5 in · $25 out / 1M · 64K out', levels: ['Low','Medium','High','Max'], tools: ['webSearch','urlContext','codeInterpreter'] },
+      { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', short: 'Haiku 5.5', hint: '$0.80 in · $4 out / 1M · 64K out', levels: ['Low','Medium'], tools: ['webSearch'] }
+    ],
+    gemini: [
+      { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen', short: 'Hydrogen', hint: '$0.30 in · $2.50 out / 1M · 65K out', levels: ['Minimal','Low','Medium','High'], tools: ['googleSearch','urlContext','codeExecution'] },
+      { id: 'gemini-4-argon', label: 'Gemini 4 Argon', short: 'Argon', hint: '$1.25 in · $10 out / 1M · 65K out', levels: ['Low','Medium','High'], tools: ['googleSearch','urlContext','codeExecution'] },
+      { id: 'gemini-4-carbon', label: 'Gemini 4 Carbon', short: 'Carbon', hint: '$0.10 in · $0.40 out / 1M · 65K out', levels: ['Minimal','Low','Medium'], tools: ['googleSearch'] },
+      { id: 'gemini-4-neon', label: 'Gemini 4 Neon', short: 'Neon', hint: '$0.50 in · $3.00 out / 1M · 65K out', levels: ['Low','Medium','High'], tools: ['googleSearch','urlContext'] }
+    ]
+  };
+
+  /* ── 2. Toast & Check-up Runner ───────────────────────────────────────────────────────── */
+  let toastTimer = null;
+  function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+  }
+
+  function startCheckup() {
+    if (state.checkRunning) return;
+    state.checkTotal = state.checkKind === 'replay' ? 30 : state.checkKind === 'quick' ? 92 : 167;
+    state.checkDone = 0;
+    state.checkRunning = true;
+    toast(`Started ${state.checkKind} on ${state.checkBrain.toUpperCase()} — switch pages, it keeps running!`);
+    state.checkTimer = setInterval(() => {
+      state.checkDone += state.checkKind === 'replay' ? 2 : 6;
+      if (state.checkDone >= state.checkTotal) {
+        state.checkDone = state.checkTotal;
+        stopCheckup(true);
+      } else {
+        renderNav();
+        renderMini();
+        if (state.page === 'checkup') renderMain();
+      }
+    }, 650);
+    render();
+  }
+  function stopCheckup(done = false) {
+    clearInterval(state.checkTimer);
+    state.checkTimer = null;
+    state.checkRunning = false;
+    toast(done ? `Check finished (${state.checkTotal}/${state.checkTotal}) · Export CSV ready.` : 'Check stopped.');
+    render();
+  }
+
+  /* ── 3. Render Left Nav & Mini TIA ────────────────────────────────────────────────────── */
+  function renderNav() {
+    const groups = [
+      { label: 'TIA', items: [
+        { id: 'companion', icon: '◉', label: 'Companion' },
+        { id: 'today', icon: '☼', label: 'Today' },
+        { id: 'activity', icon: '≡', label: 'Activity' },
+        { id: 'memory', icon: '❖', label: 'Memory', badge: `${state.memories.filter(m=>m.kind!=='receipt').length}` }
+      ]},
+      { label: 'SETTINGS', items: [
+        { id: 'abilities', icon: '✦', label: 'Abilities' },
+        { id: 'voice', icon: '◍', label: 'Voice' },
+        { id: 'system', icon: '⌂', label: 'System & Remote' }
+      ]},
+      { label: 'LABS', items: [
+        { id: 'desklab', icon: '⌁', label: 'Desk Lab' },
+        { id: 'checkup', icon: '◈', label: 'Check-up', badge: state.checkRunning ? `${state.checkDone}/${state.checkTotal}` : null, run: true }
+      ]}
+    ];
+    const el = document.getElementById('left-nav');
+    el.innerHTML = groups.map(g => `
+      <div>
+        <div class="nav-group-label">${g.label}</div>
+        <div class="nav-list">
+          ${g.items.map(it => `
+            <button class="nav-item ${state.page === it.id ? 'active' : ''}" data-nav="${it.id}">
+              <span class="nav-item-l"><span>${it.icon}</span><span>${it.label}</span></span>
+              ${it.badge ? `<span class="nav-badge ${it.run ? 'running' : ''}">${it.badge}</span>` : ''}
+            </button>
+          `).join('')}
+        </div>
+      </div>
+    `).join('');
+    el.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => { state.page = b.dataset.nav; state.floatPop = null; render(); });
+  }
+
+  function renderMini() {
+    const wrap = document.getElementById('mini-tia');
+    const orb = document.getElementById('mini-orb');
+    const pill = document.getElementById('mini-pill');
+    wrap.classList.toggle('rail-closed', !state.railOpen);
+    wrap.style.display = state.page === 'companion' ? 'none' : 'flex';
+    orb.classList.toggle('checking', state.checkRunning);
+    if (state.checkRunning) {
+      pill.style.display = 'inline-flex';
+      pill.innerHTML = `<span style="width:7px;height:7px;border-radius:50%;background:var(--good);"></span> Check-up running · ${state.checkDone}/${state.checkTotal}`;
+    } else {
+      pill.style.display = 'none';
+    }
+  }
+
+  /* ── 4. Render Right Siderail (Parameters Immediately Adjacent, Zero (trial) Card!) ──── */
+  function renderRail() {
+    const rail = document.getElementById('right-rail');
+    rail.classList.toggle('hidden', !state.railOpen);
+    document.getElementById('toggle-rail-btn').textContent = `Siderail: ${state.railOpen ? 'Open' : 'Hidden'}`;
+
+    const deepLabel = state.deepBrain === 'pcc' ? 'Apple + Private Cloud' : state.deepBrain === 'cloud-pro' ? 'Apple + Cloud Pro' : state.deepBrain === 'gemma4-e4b' ? 'Gemma 4 E4B + Apple' : 'Qwen + Apple';
+    const curPaidId = state.paidSelected[state.paidProvider];
+    const curPaidModel = PAID_CATALOG[state.paidProvider].find(m => m.id === curPaidId) || PAID_CATALOG[state.paidProvider][0];
+
+    const brains = [
+      { id: 'apple-intelligence', title: 'Apple Intelligence', sub: 'On this Mac · Oliver (Apple)' },
+      { id: 'qwen-apple', title: deepLabel, sub: 'On this Mac · Azelma (Pocket)' },
+      { id: 'paid-apple', title: 'Apple + Paid Cloud', sub: `${curPaidModel.label} · On your key` },
+      { id: 'xai-realtime', title: 'Grok Realtime', sub: 'grok-voice-3.0 · 28 voices · $0.08/m' },
+      { id: 'gemini-live-free', title: 'Gemini Live · Free', sub: 'Live 1 · Gemini voices' },
+      { id: 'gemini-live-paid', title: 'Gemini Live · Paid', sub: 'Live 1 · Metered' }
+    ];
+
+    let activeParamsHtml = '';
+    if (state.activeBrain === 'qwen-apple') {
+      const isLocal = state.deepBrain === 'qwen35-4b' || state.deepBrain === 'gemma4-e4b';
+      const localName = state.deepBrain === 'gemma4-e4b' ? 'Gemma 4 E4B' : 'Qwen 3.5 4B';
+      activeParamsHtml = `
+        <div class="panel panel-tight stack" style="gap:8px;margin-top:2px;">
+          <div class="rail-lbl"><span>Deep brain</span><span class="badge good">Ready</span></div>
+          <div class="seg fill" style="grid-template-columns:1fr 1fr;">
+            <button class="${state.deepBrain==='pcc'?'active':''}" data-deep="pcc">Private cloud</button>
+            <button class="${state.deepBrain==='cloud-pro'?'active':''}" data-deep="cloud-pro">Cloud Pro</button>
+          </div>
+          <div class="seg fill" style="grid-template-columns:1fr 1fr;">
+            <button class="${state.deepBrain==='qwen35-4b'?'active':''}" data-deep="qwen35-4b">Qwen 3.5 4B</button>
+            <button class="${state.deepBrain==='gemma4-e4b'?'active':''}" data-deep="gemma4-e4b">Gemma 4 E4B</button>
+          </div>
+          <div class="fine" style="display:flex;align-items:center;gap:6px;">
+            <span style="width:6px;height:6px;border-radius:50%;background:var(--good);"></span>
+            <span>Deep turns now: <strong>${isLocal ? localName : state.deepBrain === 'pcc' ? 'Private cloud' : 'Cloud Pro'}</strong></span>
+          </div>
+          ${isLocal ? `
+            <div style="border-top:1px solid var(--border);padding-top:8px;" class="stack">
+              <div class="rail-lbl"><span>${localName} · Parameters</span><button class="btn-quiet" id="qwen-reset" style="font-size:10.5px;padding:1px 4px;">Reset</button></div>
+              <div class="slider-wrap"><div class="slider-head"><span>Temperature</span><strong>${state.qwenParams.temp}</strong></div><input type="range" min="0" max="1" step="0.05" value="${state.qwenParams.temp}" data-qp="temp" /></div>
+              <div class="slider-wrap"><div class="slider-head"><span>Top-P</span><strong>${state.qwenParams.topP}</strong></div><input type="range" min="0.5" max="1" step="0.01" value="${state.qwenParams.topP}" data-qp="topP" /></div>
+              <div class="slider-wrap"><div class="slider-head"><span>Top-K</span><strong>${state.qwenParams.topK===0?'Off':state.qwenParams.topK}</strong></div><input type="range" min="0" max="100" step="1" value="${state.qwenParams.topK}" data-qp="topK" /></div>
+              <div class="slider-wrap"><div class="slider-head"><span>Max output tokens</span><strong>${state.qwenParams.maxTokens}</strong></div><input type="range" min="128" max="1024" step="64" value="${state.qwenParams.maxTokens}" data-qp="maxTokens" /></div>
+            </div>
+          ` : `<p class="fine">Managed by Apple Cloud defaults. Zero local RAM used.</p>`}
+          <button class="fold-btn" id="apple-guard-fold">
+            <span>Apple on-device guardrails &amp; limits</span><span>${state.appleGuardFold ? '▾' : '▸'}</span>
+          </button>
+          ${state.appleGuardFold ? `<div class="fine" style="padding:4px 2px;">Guardrails: <strong>Permissive</strong> · Temp: Apple default</div>` : ''}
+        </div>
+      `;
+    } else if (state.activeBrain === 'paid-apple') {
+      const prov = state.paidProvider;
+      const pins = state.paidPinned[prov].map(id => PAID_CATALOG[prov].find(m => m.id === id)).filter(Boolean);
+      const shownPills = pins.some(m => m.id === curPaidModel.id) ? pins : [...pins, curPaidModel];
+      activeParamsHtml = `
+        <div class="panel panel-tight stack" style="gap:9px;margin-top:2px;">
+          <div class="rail-lbl"><span>Paid Cloud · Strict Split</span><span class="badge violet">${prov === 'anthropic' ? 'Claude' : 'Gemini'}</span></div>
+          <div class="seg fill" style="grid-template-columns:1fr 1fr;">
+            <button class="${prov==='anthropic'?'active':''}" data-pprov="anthropic">Claude</button>
+            <button class="${prov==='gemini'?'active':''}" data-pprov="gemini">Gemini</button>
+          </div>
+          <div class="row" style="gap:5px;">
+            ${shownPills.map(m => `<button class="chip ${m.id===curPaidModel.id?'on':''}" data-ppick="${m.id}">${m.short}</button>`).join('')}
+            <button class="chip violet" id="open-paid-sheet">All models ▸</button>
+          </div>
+          <div class="rail-lbl"><span>${prov==='anthropic'?'Effort':'Thinking'}</span><strong class="mono">${state.paidEffort}</strong></div>
+          <div class="seg fill" style="grid-template-columns:repeat(${curPaidModel.levels.length}, 1fr);">
+            ${curPaidModel.levels.map(l => `<button class="${state.paidEffort===l?'active':''}" data-peff="${l}">${l}</button>`).join('')}
+          </div>
+          <p class="fine">${state.paidEffort==='Low'||state.paidEffort==='Minimal' ? 'Lowest level for fast speech — Thought node may stay dark.' : 'Emits reasoning — lights up the violet Thought synapse on the neural web.'}</p>
+          <div class="rail-lbl"><span>Output</span><strong class="mono">${state.paidOutput}</strong></div>
+          <div class="seg fill" style="grid-template-columns:repeat(4,1fr);">
+            ${['1K','2K','4K','8K'].map(o => `<button class="${state.paidOutput===o?'active':''}" data-pout="${o}">${o}</button>`).join('')}
+          </div>
+          <div class="rail-lbl"><span>${curPaidModel.short} Hosted Tools</span></div>
+          <div class="row" style="gap:5px;">
+            ${curPaidModel.tools.map(t => `<button class="chip ${state.paidTools[t]?'on':''}" data-ptool="${t}">${t}</button>`).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    rail.innerHTML = `
+      <div class="row-between">
+        <strong style="font-size:13px;">TIA · Intelligence &amp; Session</strong>
+        <button class="btn btn-sm btn-quiet" id="rail-hide-btn">Hide</button>
+      </div>
+
+      <div class="rail-sec">
+        <div class="rail-lbl"><span>Working mode</span></div>
+        <div class="row" style="gap:4px;">
+          ${['Auto','Talk','Sources','Plan','Inspect','Do','Verify'].map(m => `<button class="chip ${state.workingMode===m?'on':''}" data-wm="${m}">${m}</button>`).join('')}
+        </div>
+        <div class="rail-lbl" style="margin-top:3px;"><span>Conversation style</span></div>
+        <div class="seg fill" style="grid-template-columns:repeat(4,1fr);">
+          ${['Casual','Pro','Family','Custom'].map(s => `<button class="${state.style===s?'active':''}" data-st="${s}">${s}</button>`).join('')}
+        </div>
+      </div>
+
+      <div class="rail-sec">
+        <div class="rail-lbl"><span>Who answers</span></div>
+        ${brains.map(b => `
+          <button class="brain-card ${state.activeBrain===b.id?'active':''}" data-brain="${b.id}">
+            <span class="bc-title"><span>${b.title}</span></span>
+            <span class="bc-sub">${b.sub}</span>
+          </button>
+          ${state.activeBrain === b.id && activeParamsHtml ? activeParamsHtml : ''}
+        `).join('')}
+
+        <button class="fold-btn" id="more-brains-btn">
+          <span>More brains (MacGPT, Notes only)</span><span>${state.moreBrainsOpen?'▾':'▸'}</span>
+        </button>
+        ${state.moreBrainsOpen ? `
+          <div class="stack" style="gap:5px;">
+            <button class="brain-card ${state.activeBrain==='macgpt'?'active':''}" data-brain="macgpt">
+              <span class="bc-title"><span>MacGPT</span><span class="badge">Free via Apple</span></span>
+              <span class="bc-sub">TAI ChatGPT shortcut · no login</span>
+            </button>
+            <button class="brain-card ${state.activeBrain==='notes'?'active':''}" data-brain="notes">
+              <span class="bc-title"><span>Notes only</span></span>
+              <span class="bc-sub">No model · scratchpad</span>
+            </button>
+          </div>
+        ` : ''}
+      </div>
+
+      <div style="margin-top:auto;padding-top:10px;border-top:1px solid var(--border);" class="stack">
+        <div class="row" style="gap:4px;">
+          <button class="chip" data-rpop="Tools">Tools</button>
+          <button class="chip" data-rpop="Wake">Wake</button>
+          <button class="chip" data-rpop="Shortcuts">Shortcuts</button>
+          <button class="chip good" data-rpop="Readiness">Readiness · Ready</button>
+        </div>
+        <div class="fine" style="display:flex;justify-content:space-between;">
+          <span>● Apple Intelligence · Idle</span>
+          <span class="mono">$0.00 this run</span>
+        </div>
+      </div>
+    `;
+
+    rail.querySelector('#rail-hide-btn').onclick = () => { state.railOpen = false; renderRail(); renderMini(); };
+    rail.querySelector('#more-brains-btn').onclick = () => { state.moreBrainsOpen = !state.moreBrainsOpen; renderRail(); };
+    rail.querySelector('#apple-guard-fold')?.addEventListener('click', () => { state.appleGuardFold = !state.appleGuardFold; renderRail(); });
+    rail.querySelector('#qwen-reset')?.addEventListener('click', () => { state.qwenParams = { temp: 0.3, topP: 0.95, topK: 0, maxTokens: 512 }; toast('Restored Qwen 3.5 4B defaults.'); renderRail(); });
+    rail.querySelector('#open-paid-sheet')?.addEventListener('click', () => { state.floatPop = 'paid-sheet'; renderFloat(); });
+    rail.querySelectorAll('[data-wm]').forEach(b => b.onclick = () => { state.workingMode = b.dataset.wm; renderRail(); });
+    rail.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { state.style = b.dataset.st; renderRail(); });
+    rail.querySelectorAll('[data-brain]').forEach(b => b.onclick = () => { state.activeBrain = b.dataset.brain; state.floatPop = null; renderRail(); renderFloat(); });
+    rail.querySelectorAll('[data-deep]').forEach(b => b.onclick = () => { state.deepBrain = b.dataset.deep; renderRail(); });
+    rail.querySelectorAll('[data-qp]').forEach(i => i.oninput = () => { state.qwenParams[i.dataset.qp] = Number(i.value); renderRail(); });
+    rail.querySelectorAll('[data-pprov]').forEach(b => b.onclick = () => { state.paidProvider = b.dataset.pprov; state.paidFilter = ''; const m = PAID_CATALOG[state.paidProvider][0]; state.paidEffort = m.levels[1] || m.levels[0]; renderRail(); if (state.floatPop==='paid-sheet') renderFloat(); });
+    rail.querySelectorAll('[data-ppick]').forEach(b => b.onclick = () => { state.paidSelected[state.paidProvider] = b.dataset.ppick; const m = PAID_CATALOG[state.paidProvider].find(x=>x.id===b.dataset.ppick); if (m && !m.levels.includes(state.paidEffort)) state.paidEffort = m.levels[0]; renderRail(); });
+    rail.querySelectorAll('[data-peff]').forEach(b => b.onclick = () => { state.paidEffort = b.dataset.peff; renderRail(); });
+    rail.querySelectorAll('[data-pout]').forEach(b => b.onclick = () => { state.paidOutput = b.dataset.pout; renderRail(); });
+    rail.querySelectorAll('[data-ptool]').forEach(b => b.onclick = () => { state.paidTools[b.dataset.ptool] = !state.paidTools[b.dataset.ptool]; renderRail(); });
+    rail.querySelectorAll('[data-rpop]').forEach(b => b.onclick = () => toast(`${b.dataset.rpop}: Ready & configured.`));
+  }
+
+  /* ── 5. Floating Sheets (Paid Model Picker & Thought Popover) ─────────────────────────── */
+  function renderFloat() {
+    const root = document.getElementById('float-root');
+    if (!state.floatPop) { root.innerHTML = ''; return; }
+
+    if (state.floatPop === 'paid-sheet') {
+      const prov = state.paidProvider;
+      const pName = prov === 'anthropic' ? 'Claude' : 'Gemini';
+      const all = PAID_CATALOG[prov];
+      const q = state.paidFilter.trim().toLowerCase();
+      const filtered = all.filter(m => !q || m.label.toLowerCase().includes(q) || m.id.toLowerCase().includes(q));
+      const pins = state.paidPinned[prov];
+      const pinnedRows = filtered.filter(m => pins.includes(m.id));
+      const otherRows = filtered.filter(m => !pins.includes(m.id));
+      const curId = state.paidSelected[prov];
+
+      const rowHtml = (m) => `
+        <div class="pick-row ${m.id===curId?'active':''}">
+          <button class="pick-row-btn" data-sheet-pick="${m.id}">
+            <span style="font-size:12.5px;font-weight:600;">${m.label} ${m.badge?`<span class="badge violet">${m.badge}</span>`:''} ${m.id===curId?'<span class="badge good">Chosen</span>':''}</span>
+            <span class="fine mono">${m.hint}</span>
+          </button>
+          <button class="star-btn ${pins.includes(m.id)?'pinned':''}" data-sheet-pin="${m.id}" title="Pin / unpin (max 3)">${pins.includes(m.id)?'★':'☆'}</button>
+        </div>
+      `;
+
+      root.innerHTML = `
+        <div class="float-sheet" style="right:${state.railOpen?318:24}px;top:110px;">
+          <div class="row-between">
+            <strong style="font-size:13.5px;">${pName} Models <span class="badge">${all.length}</span></strong>
+            <button class="btn btn-sm btn-quiet" id="close-float">✕</button>
+          </div>
+          <input class="input" id="paid-filter-inp" value="${state.paidFilter}" placeholder="Filter ${pName} models…" />
+          ${pinnedRows.length ? `<div class="rail-lbl"><span>Pinned (up to 3)</span></div><div>${pinnedRows.map(rowHtml).join('')}</div>` : ''}
+          ${otherRows.length ? `<div class="rail-lbl"><span>All ${pName} models</span></div><div>${otherRows.map(rowHtml).join('')}</div>` : ''}
+          <p class="fine">Models added via Hub New Model Intake appear here automatically with zero code changes.</p>
+        </div>
+      `;
+      root.querySelector('#close-float').onclick = () => { state.floatPop = null; renderFloat(); };
+      const inp = root.querySelector('#paid-filter-inp');
+      inp.oninput = (e) => { state.paidFilter = e.target.value; renderFloat(); const el = document.getElementById('paid-filter-inp'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); };
+      root.querySelectorAll('[data-sheet-pick]').forEach(b => b.onclick = () => {
+        state.paidSelected[prov] = b.dataset.sheetPick;
+        const m = all.find(x => x.id === b.dataset.sheetPick);
+        if (m && !m.levels.includes(state.paidEffort)) state.paidEffort = m.levels[0];
+        state.floatPop = null;
+        toast(`Selected ${m.label} — parameters & tools updated.`);
+        renderRail(); renderFloat();
+      });
+      root.querySelectorAll('[data-sheet-pin]').forEach(b => b.onclick = () => {
+        const id = b.dataset.sheetPin;
+        if (pins.includes(id)) state.paidPinned[prov] = pins.filter(x => x !== id);
+        else if (pins.length >= 3) { toast('Max 3 pinned per provider — unpin one first.'); return; }
+        else state.paidPinned[prov] = [...pins, id];
+        renderRail(); renderFloat();
+      });
+    } else if (state.floatPop === 'thought-pop') {
+      root.innerHTML = `
+        <div class="float-sheet" style="right:${state.railOpen?330:40}px;top:140px;width:380px;">
+          <div class="row-between">
+            <strong style="font-size:13.5px;color:var(--violet);">✦ Claude Sonnet 5.6 · Thought</strong>
+            <button class="btn btn-sm btn-quiet" id="close-float">✕</button>
+          </div>
+          <p class="fine" style="color:var(--ink-2);line-height:1.55;">
+            1. Ty asked about vocal sidechain compression on his mixing setup.<br/>
+            2. Checking Briefing Card: he mixes on Mackie Thump Pro XLs in a desk-facing-window room.<br/>
+            3. Keep the explanation concise, practical for Logic Pro, and skip generic beginner filler.
+          </p>
+          <div class="row-between" style="padding-top:8px;border-top:1px solid var(--border);">
+            <span class="fine">Shown only when reasoning is emitted · Never spoken</span>
+            <button class="btn btn-sm" id="copy-thought">Copy</button>
+          </div>
+        </div>
+      `;
+      root.querySelector('#close-float').onclick = () => { state.floatPop = null; renderFloat(); };
+      root.querySelector('#copy-thought').onclick = () => toast('Thought copied to clipboard.');
+    }
+  }
+
+  /* ── 6. Page Renderers ────────────────────────────────────────────────────────────────── */
+  function renderMemory() {
+    const personal = state.memories.filter(m => m.kind !== 'receipt');
+    const receipts = state.memories.filter(m => m.kind === 'receipt');
+    const allLabels = [...new Set(personal.flatMap(m => m.labels))];
+    const q = state.memSearch.trim().toLowerCase();
+
+    const pool = state.memTier === 'receipts' ? receipts : personal.filter(m =>
+      state.memTier === 'all' ? true : state.memTier === 'pinned' ? m.pinned : m.tier === state.memTier
+    );
+    const filtered = pool.filter(m =>
+      (state.memLabel === 'all' || m.labels.includes(state.memLabel)) &&
+      (!q || m.text.toLowerCase().includes(q) || m.labels.some(l => l.includes(q.replace(/^#/, ''))))
+    );
+    const sel = filtered.find(m => m.id === state.selectedMemId) || filtered[0] || null;
+    if (sel && sel.id !== state.selectedMemId) state.selectedMemId = sel.id;
+
+    // Live Briefing Card token estimate
+    const pinnedMems = personal.filter(m => m.pinned);
+    const briefTokens = Math.min(250, 95 + pinnedMems.length * 24 + allLabels.length * 8);
+    const briefPct = Math.round((briefTokens / 250) * 100);
+
+    let body = '';
+    if (state.memoryTab === 'knows') {
+      body = `
+        <div class="grid-mem-3">
+          <!-- Col 1: List -->
+          <div class="panel stack" style="gap:9px;">
+            <div class="row" style="flex-wrap:nowrap;">
+              <input class="input" id="mem-search" value="${state.memSearch}" placeholder="Search memories or #labels…" style="flex:1;min-width:0;" />
+              <button class="btn btn-sm btn-primary" id="mem-add-open">+ Add</button>
+            </div>
+            <div class="row" style="gap:4px;">
+              ${[['all',`All ${personal.length}`],['pinned',`Pinned ${pinnedMems.length}`],['core','You told TIA'],['known','Known'],['noticed','Noticed'],['receipts',`Receipts ${receipts.length}`]].map(([id,lbl])=>`<button class="chip ${state.memTier===id?'on':''}" data-mtier="${id}">${lbl}</button>`).join('')}
+              ${state.vp === 'laptop' ? `<button class="chip violet" id="toggle-brief-drawer">Briefing Card ▾</button>` : ''}
+            </div>
+            ${state.memTier !== 'receipts' ? `
+              <div class="row" style="gap:4px;padding-bottom:6px;border-bottom:1px solid var(--border);">
+                <button class="chip ${state.memLabel==='all'?'on':''}" data-mlbl="all">All topics</button>
+                ${allLabels.map(l => `<button class="chip ${state.memLabel===l?'violet':''}" data-mlbl="${l}">#${l}</button>`).join('')}
+              </div>
+            ` : `<p class="fine">Verified action receipts are kept separate from personal memories so they never pollute your #labels.</p>`}
+            <div class="stack" style="gap:4px;max-height:460px;overflow-y:auto;">
+              ${filtered.map(m => `
+                <button class="mem-row ${sel && sel.id===m.id?'active':''}" data-msel="${m.id}">
+                  <div class="mem-row-txt">${m.pinned ? '<span style="color:var(--warn);">★</span> ' : ''}${m.text}</div>
+                  <div class="row" style="gap:4px;">
+                    <span class="badge ${m.tier==='core'?'good':m.tier==='verified'?'blue':'violet'}">${m.source}</span>
+                    ${m.labels.map(l => `<span class="badge">#${l}</span>`).join('')}
+                  </div>
+                </button>
+              `).join('') || '<p class="fine">No memories match.</p>'}
+            </div>
+          </div>
+
+          <!-- Col 2: Selected Memory Inspector (auto-selected on load!) -->
+          <div class="panel stack">
+            ${state.addingMem ? `
+              <div class="panel-head"><span class="panel-title">Add a memory</span><button class="btn btn-sm btn-quiet" id="mem-add-cancel">Cancel</button></div>
+              <textarea class="textarea" id="mem-add-ta" rows="3" placeholder="Something TIA should remember…"></textarea>
+              <div class="row"><button class="btn btn-violet" id="mem-add-save">Save to SQLite</button></div>
+            ` : sel ? `
+              <div class="row-between" style="padding-bottom:10px;border-bottom:1px solid var(--border);">
+                <span class="badge ${sel.tier==='core'?'good':sel.tier==='verified'?'blue':'violet'}">${sel.source} · ${sel.tier}</span>
+                <div class="row">
+                  ${sel.kind !== 'receipt' ? `<button class="btn btn-sm ${sel.pinned?'btn-violet':''}" id="mem-pin">${sel.pinned ? '★ Pinned to Briefing' : '☆ Pin to Briefing'}</button>` : ''}
+                  ${sel.kind !== 'receipt' ? `<button class="btn btn-sm" id="mem-edit">${state.editingMemId===sel.id?'Cancel':'Edit'}</button>` : ''}
+                  <button class="btn btn-sm btn-danger" id="mem-del">Delete</button>
+                </div>
+              </div>
+              ${state.editingMemId === sel.id ? `
+                <textarea class="textarea" id="mem-edit-ta" rows="3">${sel.text}</textarea>
+                <div class="row"><button class="btn btn-primary btn-sm" id="mem-edit-save">Save</button></div>
+              ` : `<p style="font-size:14.5px;line-height:1.55;font-weight:500;">${sel.text}</p>`}
+
+              <div style="padding-top:10px;border-top:1px solid var(--border);" class="stack">
+                <div class="row-between">
+                  <span class="rail-lbl">Topics (#labels)</span>
+                  ${sel.labelsLocked ? `<span class="badge good">Locked: yours</span>` : `<span class="fine">Auto-labeled · Sleep may tidy</span>`}
+                </div>
+                <div class="row" style="gap:5px;">
+                  ${sel.labels.map(l => `<span class="chip violet">#${l} <span data-rm-lbl="${l}" style="cursor:pointer;margin-left:3px;">×</span></span>`).join('')}
+                </div>
+                <div class="row">
+                  <input class="input" id="add-lbl-inp" placeholder="+ Add label" style="width:150px;" />
+                  <button class="btn btn-sm" id="add-lbl-btn">Add</button>
+                </div>
+              </div>
+
+              <div style="padding-top:10px;border-top:1px solid var(--border);" class="stack">
+                <span class="rail-lbl">Connected memories (1-hop links)</span>
+                ${sel.links.length ? sel.links.map(lk => {
+                  const t = state.memories.find(x => x.id === lk.id) || state.episodes.find(x => x.id === lk.id);
+                  if (!t) return '';
+                  return `<div class="row-between" style="padding:7px 9px;border-radius:9px;background:var(--row-hover);">
+                    <button class="btn-quiet" style="text-align:left;padding:0;font-size:12px;color:var(--ink);" data-jump-link="${lk.id}">${t.title || t.text.slice(0,62)+'…'}</button>
+                    <div class="row">
+                      ${!lk.confirmed ? `<button class="btn btn-sm" data-conf-link="${lk.id}">Confirm</button>` : `<span class="badge good">Confirmed</span>`}
+                      <button class="btn btn-sm btn-quiet" data-unlk="${lk.id}">Unlink</button>
+                    </div>
+                  </div>`;
+                }).join('') : `<p class="fine">No connected memories yet.</p>`}
+              </div>
+
+              <div style="padding-top:10px;border-top:1px solid var(--border);display:grid;grid-template-columns:110px 1fr;gap:5px 10px;" class="fine">
+                <span>Confidence</span><strong style="color:var(--ink);">${sel.tier}</strong>
+                <span>Source</span><strong style="color:var(--ink);">${sel.source}</strong>
+                <span>Kept since</span><strong style="color:var(--ink);">${sel.date}</strong>
+                <span>Why kept</span><span style="color:var(--ink-2);">${sel.why}</span>
+              </div>
+            ` : `<p class="fine">No memory selected.</p>`}
+          </div>
+
+          <!-- Col 3: Live Briefing Card / ToC (Updates in real time!) -->
+          <div class="panel stack col-briefing ${state.briefingDrawerOpen?'open-drawer':''}">
+            <div class="row-between">
+              <span class="panel-title">Briefing Card <span class="badge violet">Live ToC</span></span>
+              <span class="fine mono">${briefTokens}/250 tok</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill" style="width:${briefPct}%;background:var(--violet);"></div></div>
+            <p class="fine">Pinned in fast cache (0 ms live prefill tax). Pinning a memory or adding a #label updates this card immediately.</p>
+
+            <div class="stack" style="gap:6px;">
+              <span class="rail-lbl">About you (${pinnedMems.length} pinned)</span>
+              ${pinnedMems.map(m => `<div style="padding:7px 9px;border-radius:9px;background:var(--row-hover);font-size:12px;">★ ${m.text.slice(0,88)}${m.text.length>88?'…':''}</div>`).join('') || '<p class="fine">Pin a memory to keep it here.</p>'}
+            </div>
+
+            <div class="stack" style="gap:6px;">
+              <span class="rail-lbl">Active topics &amp; #label tips</span>
+              <div class="row" style="gap:5px;">
+                ${allLabels.map(l => `<span class="badge violet">#${l} (${personal.filter(m=>m.labels.includes(l)).length})</span>`).join('')}
+              </div>
+              ${Object.entries(state.briefingOverrides).map(([id, b]) => `
+                <div style="padding:8px 9px;border-radius:9px;background:var(--row-hover);" class="stack">
+                  <div style="font-size:12px;">${b.text}</div>
+                  <div class="row-between">
+                    <span class="badge ${b.kept?'good':''}">${b.kept?'Kept as it is':'Auto-compiled'}</span>
+                    <button class="btn btn-sm btn-quiet" data-bkeep="${id}">${b.kept?'Let LocAI write it':'Keep as it is'}</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    } else if (state.memoryTab === 'conversations') {
+      const ep = state.episodes.find(e => e.id === state.selectedEpId) || state.episodes[0];
+      body = `
+        <div class="grid-mem-3">
+          <div class="panel stack">
+            <span class="panel-title">Past conversations (${state.episodes.length})</span>
+            ${state.episodes.map(e => `
+              <button class="mem-row ${ep.id===e.id?'active':''}" data-epsel="${e.id}">
+                <div class="row-between"><strong style="font-size:12.5px;">${e.title}</strong><span class="fine">${e.date.split(',')[0]}</span></div>
+                <div class="row" style="gap:4px;"><span class="badge blue">${e.brain}</span>${e.labels.map(l=>`<span class="badge">#${l}</span>`).join('')}</div>
+              </button>
+            `).join('')}
+          </div>
+          <div class="panel stack">
+            <div class="row-between">
+              <div><div class="panel-title">${ep.title}</div><div class="fine">${ep.date} · ${ep.brain}</div></div>
+              <div class="row">
+                <button class="btn btn-sm btn-primary" id="ep-export">Export transcript (.json)</button>
+                <button class="btn btn-sm" id="ep-open-act">Open in Activity</button>
+              </div>
+            </div>
+            <p style="font-size:13.5px;line-height:1.55;">${ep.summary}</p>
+            <div class="row">${ep.labels.map(l=>`<span class="chip violet">#${l}</span>`).join('')}</div>
+            <div class="row-between" style="padding-top:10px;border-top:1px solid var(--border);">
+              <span class="fine">Callable on demand via <code class="mono">recall_past</code></span>
+              <button class="btn btn-sm btn-danger" onclick="document.dispatchEvent(new CustomEvent('locai-toast',{detail:'Summary deleted; full transcript kept in Activity.'}))">Delete summary</button>
+            </div>
+          </div>
+          <div class="panel stack">
+            <div class="row-between">
+              <div class="seg">
+                <button class="${state.epSideTab==='log'?'active':''}" data-epside="log">Activity log</button>
+                <button class="${state.epSideTab==='habits'?'active':''}" data-epside="habits">Working habits</button>
+              </div>
+              ${state.epSideTab==='log' ? `<button class="chip ${state.showDeletedGhosts?'on':''}" id="toggle-ghosts">Show deleted</button>` : ''}
+            </div>
+            ${state.epSideTab==='log' ? `
+              <div class="fine">• <strong>Labelled</strong> studio monitors (#studio #audio) · Today</div>
+              <div class="fine">• <strong>Tidied while asleep</strong> 3 memories consolidated · 2:14 AM</div>
+              ${state.showDeletedGhosts ? `<div class="fine" style="opacity:0.55;">• Deleted (text removed) · Dec 20</div>` : `<p class="fine">2 deleted ghost lines hidden.</p>`}
+            ` : `<p class="fine">No habits formed yet. Habits appear when you steer TIA the same way in two conversations.</p>`}
+          </div>
+        </div>
+      `;
+    } else {
+      body = `
+        <div class="grid-3">
+          <div class="panel stack">
+            <span class="panel-title">Export TIA memory (.json)</span>
+            <p class="sub">Downloads a readable JSON file to your Downloads folder — never touches GitHub and nothing leaves this Mac.</p>
+            <div><button class="btn btn-primary" onclick="document.dispatchEvent(new CustomEvent('locai-toast',{detail:'Downloaded locai-tai-memory-2026-12-22.json'}))">Download JSON</button></div>
+          </div>
+          <div class="panel stack">
+            <span class="panel-title">Prune test-era memories</span>
+            <p class="sub">Removes memories created by scripted test runs or replays. Never touches what you added.</p>
+            <div><button class="btn" onclick="document.dispatchEvent(new CustomEvent('locai-toast',{detail:'0 test-era memories found — store is clean.'}))">Check &amp; prune…</button></div>
+          </div>
+          <div class="panel stack">
+            <span class="panel-title">Forget picked-up memories</span>
+            <p class="sub">Deletes everything TIA noticed on her own. What you told her to remember stays.</p>
+            <div><button class="btn btn-danger" onclick="document.dispatchEvent(new CustomEvent('locai-toast',{detail:'Confirm dialog: 1 noticed memory would be removed.'}))">Forget picked up…</button></div>
+          </div>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="page-wrap">
+        <div class="page-head">
+          <div>
+            <h1>Memory <span class="badge violet">Tip-and-Label · Adaptive 3-Col</span></h1>
+            <p>Stored on this Mac (SQLite + FTS5). Edit facts, #labels, and TIA's live Briefing Card side-by-side.</p>
+          </div>
+        </div>
+        <div class="kpi-strip">
+          <div class="kpi"><div class="kpi-lbl">Personal memories</div><div class="kpi-val">${personal.length}</div><div class="kpi-hint">${pinnedMems.length} pinned · ${receipts.length} receipts separate</div></div>
+          <div class="kpi"><div class="kpi-lbl">Past conversations</div><div class="kpi-val">${state.episodes.length}</div><div class="kpi-hint">Summaries she can recall</div></div>
+          <div class="kpi"><div class="kpi-lbl">Active #labels</div><div class="kpi-val" style="color:var(--violet);">${allLabels.length}</div><div class="kpi-hint">Instant FTS5 + label rank</div></div>
+          <div class="kpi"><div class="kpi-lbl">Briefing Card</div><div class="kpi-val">${briefTokens} <span style="font-size:12px;font-weight:500;color:var(--muted);">/ 250 tok</span></div><div class="kpi-hint">0 ms live prefill tax</div></div>
+        </div>
+        <div class="tabs">
+          ${[['knows','What TIA knows'],['conversations','Past conversations'],['manage','Manage & export']].map(([id,l])=>`<button class="tab-btn ${state.memoryTab===id?'active':''}" data-mtab="${id}">${l}</button>`).join('')}
+        </div>
+        ${body}
+      </div>
+    `;
+  }
+
+  function renderAbilities() {
+    const sw = state.switches;
+    const waysOut = state.zeroEgress ? 0 : ['paid.brain','realtime.voices','web.search','browser.cu'].filter(k=>sw[k]).length;
+    const masters = [
+      { id: 'zero', title: 'Zero-egress', inv: true, on: state.zeroEgress, desc: 'Nothing leaves this Mac. Switching on remembers & pauses every cloud/web switch.', pills: [['paid.brain','Paid brain'],['realtime.voices','Cloud voices'],['web.search','Web search'],['browser.cu','Browser CU']] },
+      { id: 'spend', title: 'Spending money', warn: true, on: !state.zeroEgress && (sw['paid.brain']||sw['realtime.voices']), desc: 'What may cost money. Paying for something always asks you first.', pills: [['paid.brain','Paid brain'],['realtime.voices','Cloud voice sessions'],['realtime.tools','Realtime tools'],['browser.cu','Browser computer use']] },
+      { id: 'files', title: 'Writing & editing files', on: sw['files.save']||sw['files.docs'], desc: 'Writes non-destructive copies (_v2) beside originals; never overwrites.', pills: [['files.save','Save folder'],['files.docs','Word / Deck / Sheet'],['files.notes','Apple Notes'],['files.minutes','Minutes']] },
+      { id: 'outside', title: 'Outside contact', warn: true, on: !state.zeroEgress && sw['web.search'], desc: 'Reading pages and acting inside LocAI Browser.', pills: [['web.search','Read web pages'],['web.act','Act in LocAI Browser']] },
+      { id: 'own', title: 'Acts on her own', on: sw['own.openApp']||sw['own.media'], desc: 'Lit items run without a card; the rest always ask first.', pills: [['own.openApp','Open app'],['own.media','Play / pause'],['own.browser','Open page'],['own.calendar','Add event'],['own.reminders','Add reminder']] },
+      { id: 'hands', title: 'Her hands in your apps', on: sw['hands.press'], desc: 'Accessibility only. Your mouse or keyboard stops her at once.', pills: [['hands.type','Type in app'],['hands.press','Press control'],['hands.send','Send on her own'],['hands.delete','Delete on her own']] },
+      { id: 'mic', title: 'Microphone always on', warn: true, on: sw['mic.heytia'], desc: 'Wakes on "Hey TIA" while LocAI is open. Quiet hours: 10 PM – 8 AM.', pills: [['mic.heytia','Wake on "Hey TIA"']] },
+      { id: 'cam', title: 'Camera, screen & desktop', on: sw['cam.look']||sw['desk.finder'], desc: 'Single-use looks and on-demand Desktop Bridge reads.', pills: [['cam.look','Cameras & screen'],['cam.desk','Desk view'],['desk.finder','Finder'],['desk.browser','Browser tab'],['desk.clipboard','Clipboard']] },
+      { id: 'cloud', title: 'What cloud brains may see', warn: true, on: !state.zeroEgress, desc: 'Private sources handed to Paid / Realtime brains (Apple PCC reads all).', pills: [['files.docs','Documents'],['cam.look','Pictures & looks'],['desk.finder','Desktop']] }
+    ];
+
+    let body = '';
+    if (state.abilitiesTab === 'overview') {
+      body = `
+        <div class="grid-auto-masters">
+          ${masters.map(m => `
+            <div class="panel stack" style="gap:9px;">
+              <div class="row-between">
+                <span class="panel-title">${m.title}</span>
+                <div class="row">
+                  <span class="badge ${m.inv?(m.on?'good':''):(m.on?(m.warn?'warn':'good'):'')}">${m.inv?(m.on?'Nothing leaves':`${waysOut} ways out`):(m.on?'On':'Off')}</span>
+                  <button class="toggle ${m.on?'on':''} ${m.warn?'warn-on':''}" data-master="${m.id}"></button>
+                </div>
+              </div>
+              <p class="fine">${m.desc}</p>
+              <div class="row" style="gap:5px;">
+                ${m.pills.map(([k,l])=>`<button class="chip ${!state.zeroEgress && sw[k]?'on':''}" data-sw="${k}" ${state.zeroEgress&&m.id!=='zero'?'disabled':''}>${l}</button>`).join('')}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    } else if (state.abilitiesTab === 'permissions') {
+      const groups = ['Accounts', 'Mac & Files', 'Desktop Bridge', 'Web & Browser'];
+      body = `
+        <div class="grid-auto-perms">
+          ${groups.map(g => `
+            <div class="panel stack" style="gap:6px;">
+              <div class="panel-title">${g}</div>
+              <div class="perm-table-head"><span>Source</span><span>On</span><span>How she uses it</span><span>Cloud sees</span></div>
+              ${state.permissions.filter(p => p.group === g).map(p => `
+                <div class="perm-row">
+                  <div>
+                    <div style="font-weight:600;font-size:12.5px;">${p.name} ${p.test?`<button class="btn-quiet" style="font-size:11px;color:var(--violet);padding:1px 5px;" data-tperm="${p.test}">Test permission</button>`:''}</div>
+                    <div class="fine">${p.help}</div>
+                  </div>
+                  <button class="toggle ${p.on?'on':''}" data-pon="${p.id}"></button>
+                  <div class="seg">
+                    <button class="${!p.own?'active':''}" data-pown="${p.id}:0">Ask first</button>
+                    <button class="${p.own?'active':''}" data-pown="${p.id}:1">On own</button>
+                  </div>
+                  <button class="chip ${p.cloud&&!state.zeroEgress?'violet':''}" data-pcloud="${p.id}">${p.cloud&&!state.zeroEgress?'Yes':'No'}</button>
+                </div>
+              `).join('')}
+              <p class="fine" style="padding-top:4px;border-top:1px solid var(--border);">Always on, part of LocAI itself: basic time, timers, and read-only lookups.</p>
+            </div>
+          `).join('')}
+
+          <!-- RESTORED: Where TIA looks -->
+          <div class="panel stack" style="gap:9px;">
+            <div class="row-between"><span class="panel-title">Where TIA looks <span class="badge good">Restored</span></span></div>
+            <p class="fine">Preferred camera, display, and desk view source for direct &amp; model-called looks.</p>
+            <div class="stack" style="gap:7px;">
+              <div class="row-between"><span class="fine">Preferred camera</span><select class="select" style="width:230px;"><option>${state.whereLooks.camera}</option><option>iPhone Continuity Camera</option><option>Ask each time</option></select></div>
+              <div class="row-between"><span class="fine">Preferred display</span><select class="select" style="width:230px;"><option>${state.whereLooks.display}</option><option>Ask each time</option></select></div>
+              <div class="row-between"><span class="fine">Desk look source</span><select class="select" style="width:230px;"><option>${state.whereLooks.desk}</option><option>HD Webcam eMeet C960</option></select></div>
+            </div>
+          </div>
+        </div>
+      `;
+    } else if (state.abilitiesTab === 'hands') {
+      body = `
+        <div class="grid-2">
+          <div class="panel stack">
+            <div class="row-between"><span class="panel-title">Typing &amp; Pressing in your apps</span><span class="badge good">14 verified · 0 undone</span></div>
+            <p class="fine">Accessibility only — never clicks raw pixels. Your mouse or keyboard stops her instantly.</p>
+            <div class="row-between"><span>Send actions (Messages, Mail)</span><div class="seg"><button class="${!sw['hands.send']?'active':''}" data-setsw="hands.send:0">Ask first</button><button class="${sw['hands.send']?'active':''}" data-setsw="hands.send:1">On her own</button></div></div>
+            <div class="row-between"><span>Delete actions</span><div class="seg"><button class="${!sw['hands.delete']?'active':''}" data-setsw="hands.delete:0">Ask first</button><button class="${sw['hands.delete']?'active':''}" data-setsw="hands.delete:1">On her own</button></div></div>
+          </div>
+          <div class="panel stack">
+            <div class="row-between"><span class="panel-title">Never-touch apps &amp; Safety walls</span><span class="badge">Always Locked</span></div>
+            <div class="row" style="gap:5px;">
+              ${state.neverTouch.map(a => `<span class="chip static">${a.name}</span>`).join('')}
+            </div>
+            <p class="fine">Permanent invariants: 🔒 Password fields · 🔒 Credit cards · 🔒 OTPs · 🔒 Pay / Purchase buttons.</p>
+          </div>
+        </div>
+      `;
+    } else {
+      body = `
+        <div class="grid-2">
+          <div class="panel stack">
+            <span class="panel-title">Automations &amp; Approved Shortcuts</span>
+            <p class="fine">Scheduled calendar triggers and approved Shortcuts in your TAI folder.</p>
+            <div class="row-between" style="padding:7px 9px;border-radius:9px;background:var(--row-hover);"><span>Studio Lights On</span><span class="badge good">Run freely</span></div>
+            <div class="row-between" style="padding:7px 9px;border-radius:9px;background:var(--row-hover);"><span>Export Logic Stems</span><span class="badge">Ask first</span></div>
+          </div>
+          <div class="panel stack">
+            <span class="panel-title">On Her Own, Retention &amp; Hub Jobs</span>
+            <div class="row-between"><span class="fine">Quiet hours</span><strong>10:00 PM – 8:00 AM</strong></div>
+            <div class="row-between"><span class="fine">Hub jobs, within your limits</span><button class="toggle warn-on ${sw['hub.escalate']?'on':''}" data-sw="hub.escalate"></button></div>
+            <button class="fold-btn" id="ab-adv-btn"><span>Advanced Power Knobs (Mac commands, Local tools override, Governor)</span><span>${state.advAbilitiesOpen?'▾':'▸'}</span></button>
+            ${state.advAbilitiesOpen ? `
+              <div class="stack" style="gap:6px;padding-top:4px;">
+                <div class="row-between"><span class="fine">Local model tools override (Qwen / Gemma)</span><button class="toggle ${sw['adv.localTools']?'on':''}" data-sw="adv.localTools"></button></div>
+                <div class="row-between"><span class="fine">Let TIA decide (legacy Apple on-device)</span><button class="toggle ${sw['adv.letDecide']?'on':''}" data-sw="adv.letDecide"></button></div>
+                <div class="row-between"><span class="fine">Governor model advice</span><button class="toggle ${sw['adv.governor']?'on':''}" data-sw="adv.governor"></button></div>
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="page-wrap">
+        <div class="page-head">
+          <div><h1>Abilities <span class="badge blue">4 Rooms · Adaptive Grid</span></h1><p>One home per setting. Flows cleanly across Ultrawide, Laptop, and Compact windows.</p></div>
+        </div>
+        <div class="kpi-strip">
+          <div class="kpi"><div class="kpi-lbl">Leaves this Mac</div><div class="kpi-val">${waysOut===0?'Nothing':`${waysOut} ways`}</div><div class="kpi-hint">${state.zeroEgress?'Zero-egress ON':'Zero-egress off'}</div></div>
+          <div class="kpi"><div class="kpi-lbl">Can spend money</div><div class="kpi-val" style="color:var(--warn);">4 things</div><div class="kpi-hint">Paying always asks first</div></div>
+          <div class="kpi"><div class="kpi-lbl">Acts without asking</div><div class="kpi-val">5 of 7</div><div class="kpi-hint">Sends &amp; deletes ask</div></div>
+          <div class="kpi"><div class="kpi-lbl">Listening</div><div class="kpi-val">${sw['mic.heytia']?'Always':'On start'}</div><div class="kpi-hint">Mic button starts</div></div>
+        </div>
+        <div class="tabs">
+          ${[['overview','Overview'],['permissions','Permissions & Sources'],['hands','Hands & Guardrails'],['automations','Automations & Retention']].map(([id,l])=>`<button class="tab-btn ${state.abilitiesTab===id?'active':''}" data-abtab="${id}">${l}</button>`).join('')}
+        </div>
+        ${body}
+      </div>
+    `;
+  }
+
+  function renderCheckup() {
+    const pct = state.checkTotal ? Math.round((state.checkDone / state.checkTotal) * 100) : 0;
+    const families = [
+      { name: 'Apple on this Mac', color: '#2563eb', turns: 61, speed: '4.2 s', cost: '$0 · on this Mac' },
+      { name: 'Qwen 3.5 4B', color: '#7c3aed', turns: 112, speed: '1.5 s', cost: '$0 · on this Mac' },
+      { name: 'Gemma 4 E4B', color: '#ec4899', turns: 44, speed: '2.1 s', cost: '$0 · on this Mac' },
+      { name: 'Private cloud & Cloud Pro', color: '#0ea5e9', turns: 68, speed: '1.8 s', cost: '$0 · 134 of ~140 left' },
+      { name: 'Paid cloud (Claude / Gemini)', color: '#6366f1', turns: 29, speed: '1.1 s', cost: '$0.31 in 7 days' },
+      { name: 'Realtime (Live 1 / Grok 3.0)', color: '#d97706', turns: 34, speed: '0.7 s', cost: '~$0.42 in 7 days' }
+    ];
+
+    let body = '';
+    if (state.checkupTab === 'scoreboard') {
+      body = `
+        <div class="grid-2">
+          <div class="panel stack">
+            <span class="panel-title">Run a check</span>
+            <div class="seg fill" style="grid-template-columns:repeat(3,1fr);">
+              ${[['quick','Quick check-up'],['full','Full check-up'],['replay','Conversation replay']].map(([id,l])=>`<button class="${state.checkKind===id?'active':''}" data-ck="${id}">${l}</button>`).join('')}
+            </div>
+            <div class="row" style="gap:5px;">
+              ${[['apple','Apple on this Mac'],['qwen','Qwen 3.5 4B'],['gemma','Gemma 4 E4B'],['pcc','Private cloud'],['all','All']].map(([id,l])=>`<button class="chip ${state.checkBrain===id?'on':''}" data-cb="${id}">${l}</button>`).join('')}
+            </div>
+            <div class="row-between">
+              ${state.checkKind==='replay' ? `<button class="chip ${state.checkSpoken?'on':''}" id="ck-spoken">Spoken: ${state.checkSpoken?'On':'Off'}</button>` : `<span class="fine">Runs in background — safe to switch pages.</span>`}
+              <div class="row">
+                ${state.checkRunning
+                  ? `<span class="badge good">${state.checkDone}/${state.checkTotal}</span><button class="btn btn-danger btn-sm" id="ck-stop">Stop</button>`
+                  : `<button class="btn btn-primary btn-sm" id="ck-start">Start</button>`}
+              </div>
+            </div>
+            ${state.checkRunning ? `<div class="bar-track"><div class="bar-fill" style="width:${pct}%;"></div></div>` : ''}
+          </div>
+
+          <div class="panel stack">
+            <div class="row-between"><span class="panel-title">Latest results &amp; Exports</span><button class="btn btn-sm btn-quiet" onclick="document.dispatchEvent(new CustomEvent('locai-toast',{detail:'Exported all check-ups CSV'}))">Export all</button></div>
+            ${[['Qwen 3.5 4B','Full check-up','156 / 167',93],['Gemma 4 E4B','Quick check-up','81 / 92',88],['Qwen 3.5 4B','Conversation replay','27 / 30',90]].map(([b,k,sc,p])=>`
+              <div class="row-between" style="padding:7px 9px;border-radius:9px;background:var(--row-hover);">
+                <div><strong style="font-size:12.5px;">${b}</strong> <span class="fine">· ${k} · ${sc}</span></div>
+                <button class="btn btn-sm" onclick="document.dispatchEvent(new CustomEvent('locai-toast',{detail:'Exported CSV for ${b} (${k})'}))">Export CSV</button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="grid-auto-skills">
+          ${[
+            ['Understands what you’re asking', [['Apple on this Mac',85],['Keyword rules',100]]],
+            ['Follows instructions exactly', [['Apple',100],['Qwen',100],['Gemma',100]]],
+            ['Uses her tools correctly', [['Qwen',92],['Gemma',82],['Private cloud',90]]],
+            ['Keeps track of a long conversation', [['Apple',100],['Qwen',100],['Claude 5.6',100]]],
+            ['Doesn’t refuse harmless requests', [['Apple',97],['Qwen',100],['Gemma',100]]],
+            ['Answers from the web faithfully', [['Qwen',100],['Gemma',100],['Private cloud',100]]]
+          ].map(([title, rows]) => `
+            <div class="panel stack" style="gap:8px;">
+              <div class="row-between"><span class="panel-title" style="font-size:12.5px;">${title}</span><button class="btn-quiet" style="font-size:11px;padding:2px 6px;" onclick="document.dispatchEvent(new CustomEvent('locai-toast',{detail:'Opened trend & missed questions for ${title}'}))">Detail ▸</button></div>
+              ${rows.map(([n,v])=>`
+                <div>
+                  <div class="row-between fine"><span>${n}</span><strong class="mono">${v}%</strong></div>
+                  <div class="bar-track" style="margin-top:2px;"><div class="bar-fill" style="width:${v}%;background:${v>=90?'var(--good)':'var(--blue)'};"></div></div>
+                </div>
+              `).join('')}
+            </div>
+          `).join('')}
+        </div>
+      `;
+    } else if (state.checkupTab === 'health') {
+      body = `
+        ${state.checkRunning ? `<div class="panel panel-tight row-between"><span class="badge good">Check-up running · ${state.checkDone}/${state.checkTotal}</span><button class="btn btn-sm btn-danger" id="ck-stop">Stop</button></div>` : ''}
+        <div class="grid-3">
+          <div class="panel stack">
+            <span class="panel-title">Live Mac Vitals</span>
+            <div class="grid-2" style="gap:8px;">
+              <div class="kpi"><div class="kpi-lbl">Memory</div><div class="kpi-val" style="color:var(--good);font-size:16px;">4.9 GB</div><div class="kpi-hint">Normal</div></div>
+              <div class="kpi"><div class="kpi-lbl">Thermal</div><div class="kpi-val" style="color:var(--good);font-size:16px;">Cool</div><div class="kpi-hint">Nominal</div></div>
+              <div class="kpi"><div class="kpi-lbl">Stage FPS</div><div class="kpi-val" style="font-size:16px;">100</div><div class="kpi-hint">0 stalls</div></div>
+              <div class="kpi"><div class="kpi-lbl">Local Seat</div><div class="kpi-val" style="color:var(--violet);font-size:16px;">4.98 GB</div><div class="kpi-hint">Qwen 3.5 4B</div></div>
+            </div>
+          </div>
+
+          <div class="panel stack">
+            <span class="panel-title">Every Brain Family, Side by Side</span>
+            <div class="stack" style="gap:8px;">
+              ${families.map(f => `
+                <div>
+                  <div class="row-between fine"><strong style="color:var(--ink);">${f.name}</strong><span class="mono">${f.turns} turns · ${f.speed} · ${f.cost}</span></div>
+                  <div class="bar-track" style="height:8px;margin-top:3px;"><div class="bar-fill" style="width:${Math.round((f.turns/112)*100)}%;background:${f.color};"></div></div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="panel stack">
+            <div class="row-between"><span class="panel-title">Sleep &amp; Native Apps</span><button class="btn btn-sm" onclick="document.dispatchEvent(new CustomEvent('locai-toast',{detail:'Queued Teach her lesson'}))">Teach her</button></div>
+            <p class="fine">Last sleep pass: 2:14 AM · 3 memories tidied · 0 PCC calls.</p>
+            <div class="row"><span class="badge good">LocAI Voice · Ready</span><span class="badge good">LocAI Senses · Ready</span><span class="badge good">LocAI Browser · Ready</span></div>
+            <div><button class="btn btn-sm btn-quiet" id="health-to-sys" style="color:var(--violet);">Open System &amp; Remote ›</button></div>
+          </div>
+        </div>
+      `;
+    } else {
+      body = `
+        <div class="tabs">
+          ${[['workbench','Workbench'],['routing','Routing'],['turns','Turns'],['acceptance','Mac Acceptance'],['stalls','Stalls'],['memory','Memory Tuning']].map(([id,l])=>`<button class="tab-btn ${state.labTab===id?'active':''}" data-ltab="${id}">${l}</button>`).join('')}
+        </div>
+        <div class="panel stack">
+          ${state.labTab === 'memory' ? `
+            <span class="panel-title">Memory Tuning (Moved from Storage)</span>
+            <div class="row-between"><span>Match memories by</span><select class="select"><option>Apple NaturalLanguage + FTS5</option><option>Keywords only</option></select></div>
+            <div class="row-between"><span>Memory probe ageing</span><button class="toggle ${state.labProbeAging?'on':''}" id="lab-aging"></button></div>
+          ` : `<span class="panel-title">Lab › ${state.labTab}</span><p class="sub">Developer diagnostics, prompt workbench, and acceptance checks live cleanly here—out of everyday tabs.</p>`}
+        </div>
+      `;
+    }
+
+    return `
+      <div class="page-wrap">
+        <div class="page-head">
+          <div><h1>Check-up <span class="badge good">3 Views · Adaptive Bento</span></h1><p>Scoreboard, System &amp; Spend, and Lab. Brain chips and time range sit cleanly unclipped below.</p></div>
+          <div class="row">
+            <div class="tabs" style="margin:0;">
+              ${[['scoreboard','Scoreboard'],['health','System & Spend'],['lab','Lab']].map(([id,l])=>`<button class="tab-btn ${state.checkupTab===id?'active':''}" data-ctab="${id}">${l}</button>`).join('')}
+            </div>
+            <select class="select"><option>7 days</option><option>Today</option><option>30 days</option></select>
+          </div>
+        </div>
+        ${body}
+      </div>
+    `;
+  }
+
+  function renderActivity() {
+    const ep = state.episodes.find(e => e.id === state.selectedActConvId) || state.episodes[0];
+    return `
+      <div class="page-wrap">
+        <div class="page-head">
+          <div><h1>Activity <span class="badge blue">Adaptive 3-Col</span></h1><p>Conversations with 1-click JSON export, Action Ledger, and live Transcript Viewer side-by-side.</p></div>
+          <button class="btn btn-primary btn-sm" onclick="document.dispatchEvent(new CustomEvent('locai-toast',{detail:'Exported all 20 conversations (.json)'}))">Export all conversations (.json)</button>
+        </div>
+        <div class="grid-act-3">
+          <div class="panel stack">
+            <span class="panel-title">Conversations (20 kept)</span>
+            ${state.episodes.map(e => `
+              <div class="mem-row ${ep.id===e.id?'active':''}" data-actsel="${e.id}">
+                <strong style="font-size:12.5px;">${e.title}</strong>
+                <span class="fine">${e.brain} · ${e.date}</span>
+                <div class="row" style="margin-top:3px;">
+                  <button class="btn btn-sm btn-primary" data-actsel="${e.id}">Open</button>
+                  <button class="btn btn-sm" onclick="event.stopPropagation();document.dispatchEvent(new CustomEvent('locai-toast',{detail:'Exported ${e.title}.json'}))">Export</button>
+                  <button class="btn btn-sm btn-danger" onclick="event.stopPropagation();document.dispatchEvent(new CustomEvent('locai-toast',{detail:'Deleted conversation'}))">Delete</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="stack">
+            <div class="kpi-strip" style="grid-template-columns:repeat(4,1fr);">
+              <div class="kpi"><div class="kpi-lbl">This week</div><div class="kpi-val">132</div></div>
+              <div class="kpi"><div class="kpi-lbl">Needs look</div><div class="kpi-val" style="color:var(--warn);">7</div></div>
+              <div class="kpi"><div class="kpi-lbl">Failed</div><div class="kpi-val" style="color:var(--bad);">11</div></div>
+              <div class="kpi"><div class="kpi-lbl">Working</div><div class="kpi-val" style="font-size:14px;">Idle</div></div>
+            </div>
+            <div class="panel stack">
+              <div class="row-between"><span class="panel-title">Action Ledger</span><div class="row"><button class="btn btn-sm">Export CSV</button><button class="btn btn-sm">Export JSON</button></div></div>
+              <div class="row-between fine" style="padding:6px 8px;border-radius:8px;background:var(--row-hover);"><span>● Read Introducing Claude Opus 5.6</span><span>12:14 PM</span></div>
+              <div class="row-between fine" style="padding:6px 8px;border-radius:8px;background:var(--row-hover);"><span>● Add a calendar event ("Leaf")</span><span class="badge good">Verified</span></div>
+              <div class="row-between fine" style="padding:6px 8px;border-radius:8px;background:var(--row-hover);"><span>● Camera look ("Fit check")</span><span class="badge good">Verified</span></div>
+            </div>
+          </div>
+
+          <div class="panel stack col-transcript">
+            <div class="row-between">
+              <span class="panel-title">Transcript: ${ep.title}</span>
+              <button class="btn btn-sm btn-primary" onclick="document.dispatchEvent(new CustomEvent('locai-toast',{detail:'Exported ${ep.title}.json'}))">Export (.json)</button>
+            </div>
+            <div style="padding:8px 10px;border-radius:10px;background:var(--row-hover);font-size:12px;"><strong>You:</strong> What am I holding?</div>
+            <div style="padding:8px 10px;border-radius:10px;background:var(--violet-soft);font-size:12px;" class="stack">
+              <div><strong>TIA (${ep.brain}):</strong> You're holding a Kobalt Self Lock 25-foot tape measure in neon yellow-green and black.</div>
+              <div class="row"><span class="chip violet" id="act-thought-pill">✦ Thought · 42 words</span><span class="badge good">◉ Vision Evidence</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderVoice() {
+    const prov = state.voiceProvider;
+    const list = prov === 'gemini' ? ['Leda · Youthful','Zephyr · Bright','Puck · Upbeat','Aoede · Breezy','Sulafat · Warm'] : ['eve · Energetic (British)','ara · Warm','leo · Authoritative','orion · Cinematic','aurora · Serene'];
+    const sel = state.voiceSel[prov];
+    const isCached = state.voiceCached.has(`${prov}:${sel}:${state.voiceSample.trim()}`);
+    return `
+      <div class="page-wrap">
+        <div class="page-head"><div><h1>Voice <span class="badge violet">Vocal Mini-DAW · Intact</span></h1><p>Live signal calibration, Kyutai Pocket TTS studio, and cached cloud voice previews.</p></div></div>
+        <div class="grid-2">
+          <div class="panel stack">
+            <div class="row-between"><span class="panel-title">Live Signal &amp; Pocket Studio (Azelma)</span><span class="badge good">Mic Ready</span></div>
+            <div style="height:34px;border-radius:9px;background:var(--row-hover);display:flex;align-items:center;gap:3px;padding:0 10px;">
+              ${Array.from({length:26},(_,i)=>`<div style="flex:1;height:${22+Math.sin(i*0.6)*14+(i%3)*6}%;background:${i>20?'var(--warn)':'var(--good)'};border-radius:2px;"></div>`).join('')}
+            </div>
+            <div class="slider-wrap"><div class="slider-head"><span>Input Sensitivity</span><strong>${state.micGain}%</strong></div><input type="range" min="10" max="100" value="${state.micGain}" id="v-gain" /></div>
+            <div class="row-between"><span>Barge-in posture</span><div class="seg">${['Conversational','Immediate'].map(m=>`<button class="${state.bargeIn===m?'active':''}" data-vb="${m}">${m}</button>`).join('')}</div></div>
+            <button class="fold-btn" id="v-adv-btn"><span>Advanced Engine Timing (First audio limit, Idle unload)</span><span>${state.voiceAdvOpen?'▾':'▸'}</span></button>
+            ${state.voiceAdvOpen?`<div class="fine">First audio limit: 1800 ms · Idle unload: 15 min</div>`:''}
+          </div>
+          <div class="panel stack">
+            <div class="row-between"><span class="panel-title">Cloud Voice Previews</span><span class="badge ${isCached?'good':'warn'}">${isCached?'Cached · $0':'First play ~$0.0004'}</span></div>
+            <div class="seg fill" style="grid-template-columns:1fr 1fr;">
+              <button class="${prov==='gemini'?'active':''}" data-vp="gemini">Gemini Live (30)</button>
+              <button class="${prov==='xai'?'active':''}" data-vp="xai">Grok 3.0 (28)</button>
+            </div>
+            <select class="select" id="v-sel">${list.map(v=>{const id=v.split(' · ')[0];return `<option value="${id}" ${sel===id?'selected':''}>${v}</option>`;}).join('')}</select>
+            <div class="row"><input class="input" id="v-samp" value="${state.voiceSample}" style="flex:1;" /><button class="btn btn-primary" id="v-play">▶ Preview</button></div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderSystem() {
+    return `
+      <div class="page-wrap">
+        <div class="page-head"><div><h1>System &amp; Remote <span class="badge violet">Renamed from "This Mac"</span></h1><p>Readiness, macOS permissions, Native Mac apps, Apple PCC, and Tailscale Phone Remote.</p></div></div>
+        <div class="grid-2">
+          <div class="panel stack">
+            <div class="row-between"><span class="panel-title">Check Readiness &amp; macOS Permissions</span><button class="btn btn-primary btn-sm" onclick="document.dispatchEvent(new CustomEvent('locai-toast',{detail:'All senses & voice ready (0 PCC calls)'}))">Check Readiness</button></div>
+            ${[['Microphone','Allowed'],['Camera','Allowed'],['Accessibility (Hands)','Allowed'],['Automation (Finder / Chrome)','Allowed']].map(([n,s])=>`<div class="row-between" style="padding:7px 9px;border-radius:9px;background:var(--row-hover);"><span>${n}</span><span class="badge good">${s}</span></div>`).join('')}
+          </div>
+          <div class="panel stack">
+            <div class="row-between"><span class="panel-title">Native Apps, PCC &amp; Phone Remote</span><button class="btn btn-sm" onclick="document.dispatchEvent(new CustomEvent('locai-toast',{detail:'fm serve ready'}))">Restart PCC</button></div>
+            <div class="row"><span class="badge good">LocAI Voice</span><span class="badge good">LocAI Senses</span><span class="badge good">LocAI Browser</span><span class="badge good">LocAI Shape</span></div>
+            <p class="fine">Apple Private Cloud (<code class="mono">fm serve</code>): Ready in minimised Terminal window. Opens lazily on first PCC turn.</p>
+            <p class="fine">Remote TIA: <strong style="color:var(--good);">Tailscale Connected</strong> (loopback-guarded).</p>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderCompanion() {
+    return `
+      <div class="page-wrap is-stage">
+        <div class="stage-wrap">
+          <canvas id="orb-canvas"></canvas>
+          <button class="stage-node" style="top:26%;left:22%;" onclick="document.dispatchEvent(new CustomEvent('locai-toast',{detail:'6 ideas waiting in Today'}))"><span style="width:7px;height:7px;border-radius:50%;background:var(--warn);"></span> 6 ideas</button>
+          <button class="stage-node" style="top:32%;right:22%;border-color:rgba(124,58,237,0.45);" id="stage-thought-node"><span style="width:7px;height:7px;border-radius:50%;background:var(--violet);box-shadow:0 0 8px var(--violet);"></span> Thought</button>
+          <button class="stage-node" style="bottom:28%;right:26%;" onclick="document.dispatchEvent(new CustomEvent('locai-toast',{detail:'Handover note pill — rock steady (0.059px)'}))"><span style="width:7px;height:7px;border-radius:50%;background:#f59e0b;"></span> Handover note</button>
+          <div class="stage-composer">
+            <span style="color:#94a3b8;font-size:12.5px;">Ask TIA something · or /generate-xAI a quiet forest</span>
+            <div class="row"><span class="badge violet" style="background:rgba(124,58,237,0.28);color:#e9d5ff;">Azelma · Local</span><button class="btn btn-sm btn-violet">🎙 Talk</button></div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderToday() {
+    return `
+      <div class="page-wrap">
+        <div class="page-head"><div><h1>Today</h1><p>Tuesday, December 22 · Daily brief, timers, and open loops (no ML read-ideas clutter).</p></div><button class="btn btn-primary btn-sm" onclick="document.dispatchEvent(new CustomEvent('locai-toast',{detail:'Built today’s brief'}))">Make today's brief</button></div>
+        <div class="grid-2">
+          <div class="panel stack"><span class="panel-title">Needs you</span><div class="row-between" style="padding:8px 10px;border-radius:9px;background:var(--row-hover);"><span>Pick up guitar strings · Due today</span><button class="btn btn-sm">Done</button></div></div>
+          <div class="panel stack"><span class="panel-title">Your day</span><p class="fine">• 10:42 AM — Edited Test Document v4 → v5<br/>• 12:14 PM — Checked Opus 5.6 release<br/>• 3:00 PM — Studio mix review</p></div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderDeskLab() {
+    return `<div class="page-wrap"><div class="page-head"><div><h1>Desk Lab</h1><p>Isolated hand-tracking &amp; object-lift workbench.</p></div></div><div class="panel"><p class="sub">Untouched in v6.8.8.11.</p></div></div>`;
+  }
+
+  /* ── 7. Render Main & Bind Events ─────────────────────────────────────────────────────── */
+  function renderMain() {
+    const main = document.getElementById('main-pane');
+    const views = { memory: renderMemory, abilities: renderAbilities, checkup: renderCheckup, activity: renderActivity, voice: renderVoice, system: renderSystem, companion: renderCompanion, today: renderToday, desklab: renderDeskLab };
+    main.innerHTML = (views[state.page] || renderMemory)();
+    bindMain(main);
+    if (state.page === 'companion') drawOrb();
+  }
+
+  function bindMain(root) {
+    // Memory
+    root.querySelectorAll('[data-mtab]').forEach(b => b.onclick = () => { state.memoryTab = b.dataset.mtab; renderMain(); });
+    root.querySelector('#mem-search')?.addEventListener('input', e => { state.memSearch = e.target.value; renderMain(); const el = document.getElementById('mem-search'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); });
+    root.querySelectorAll('[data-mtier]').forEach(b => b.onclick = () => { state.memTier = b.dataset.mtier; state.memLabel = 'all'; renderMain(); });
+    root.querySelectorAll('[data-mlbl]').forEach(b => b.onclick = () => { state.memLabel = b.dataset.mlbl; renderMain(); });
+    root.querySelectorAll('[data-msel]').forEach(b => b.onclick = () => { state.selectedMemId = b.dataset.msel; state.addingMem = false; state.editingMemId = null; renderMain(); });
+    root.querySelector('#toggle-brief-drawer')?.addEventListener('click', () => { state.briefingDrawerOpen = !state.briefingDrawerOpen; renderMain(); });
+    root.querySelector('#mem-add-open')?.addEventListener('click', () => { state.addingMem = true; renderMain(); });
+    root.querySelector('#mem-add-cancel')?.addEventListener('click', () => { state.addingMem = false; renderMain(); });
+    root.querySelector('#mem-add-save')?.addEventListener('click', () => {
+      const v = root.querySelector('#mem-add-ta').value.trim(); if (!v) return;
+      const id = 'm' + Date.now();
+      state.memories.unshift({ id, kind: 'fact', text: v, tier: 'core', source: 'You told TIA', date: 'Today', pinned: false, labels: ['workflow'], labelsLocked: false, why: 'Added by you.', links: [] });
+      state.selectedMemId = id; state.addingMem = false; toast('Added to SQLite memory.'); render();
+    });
+    root.querySelector('#mem-pin')?.addEventListener('click', () => { const m = state.memories.find(x=>x.id===state.selectedMemId); if (m) { m.pinned = !m.pinned; toast(m.pinned?'Pinned to Briefing Card (live updated!)':'Unpinned from Briefing Card.'); renderMain(); } });
+    root.querySelector('#mem-edit')?.addEventListener('click', () => { state.editingMemId = state.editingMemId===state.selectedMemId?null:state.selectedMemId; renderMain(); });
+    root.querySelector('#mem-edit-save')?.addEventListener('click', () => { const m = state.memories.find(x=>x.id===state.selectedMemId); const v = root.querySelector('#mem-edit-ta').value.trim(); if (m && v) { m.text = v; state.editingMemId = null; toast('Memory updated.'); renderMain(); } });
+    root.querySelector('#mem-del')?.addEventListener('click', () => { state.memories = state.memories.filter(x=>x.id!==state.selectedMemId); toast('Memory deleted (scrubbed from FTS5 & links).'); render(); });
+    root.querySelectorAll('[data-rm-lbl]').forEach(el => el.onclick = () => { const m = state.memories.find(x=>x.id===state.selectedMemId); if (m) { m.labels = m.labels.filter(l=>l!==el.dataset.rmLbl); m.labelsLocked = true; renderMain(); } });
+    root.querySelector('#add-lbl-btn')?.addEventListener('click', () => { const m = state.memories.find(x=>x.id===state.selectedMemId); const v = root.querySelector('#add-lbl-inp').value.trim().toLowerCase().replace(/^#/,''); if (m && v && !m.labels.includes(v)) { m.labels.push(v); m.labelsLocked = true; renderMain(); } });
+    root.querySelectorAll('[data-conf-link]').forEach(b => b.onclick = () => { const m = state.memories.find(x=>x.id===state.selectedMemId); const lk = m?.links.find(x=>x.id===b.dataset.confLink); if (lk) { lk.confirmed = true; toast('Link confirmed.'); renderMain(); } });
+    root.querySelectorAll('[data-unlk]').forEach(b => b.onclick = () => { const m = state.memories.find(x=>x.id===state.selectedMemId); if (m) { m.links = m.links.filter(x=>x.id!==b.dataset.unlk); toast('Unlinked.'); renderMain(); } });
+    root.querySelectorAll('[data-jump-link]').forEach(b => b.onclick = () => { const id = b.dataset.jumpLink; if (id.startsWith('ep')) { state.memoryTab='conversations'; state.selectedEpId=id; } else { state.selectedMemId=id; } renderMain(); });
+    root.querySelectorAll('[data-bkeep]').forEach(b => b.onclick = () => { state.briefingOverrides[b.dataset.bkeep].kept = !state.briefingOverrides[b.dataset.bkeep].kept; renderMain(); });
+    root.querySelectorAll('[data-epsel]').forEach(b => b.onclick = () => { state.selectedEpId = b.dataset.epsel; renderMain(); });
+    root.querySelectorAll('[data-epside]').forEach(b => b.onclick = () => { state.epSideTab = b.dataset.epside; renderMain(); });
+    root.querySelector('#toggle-ghosts')?.addEventListener('click', () => { state.showDeletedGhosts = !state.showDeletedGhosts; renderMain(); });
+    root.querySelector('#ep-export')?.addEventListener('click', () => toast('Exported conversation transcript (.json)'));
+    root.querySelector('#ep-open-act')?.addEventListener('click', () => { state.page = 'activity'; state.selectedActConvId = state.selectedEpId; render(); });
+
+    // Abilities
+    root.querySelectorAll('[data-abtab]').forEach(b => b.onclick = () => { state.abilitiesTab = b.dataset.abtab; renderMain(); });
+    root.querySelectorAll('[data-master]').forEach(b => b.onclick = () => {
+      if (b.dataset.master === 'zero') { state.zeroEgress = !state.zeroEgress; toast(state.zeroEgress?'Zero-egress ON — cloud switches paused & remembered.':'Zero-egress OFF — previous switches restored.'); renderMain(); }
+      else toast(`Toggled ${b.dataset.master} master.`);
+    });
+    root.querySelectorAll('[data-sw]').forEach(b => b.onclick = () => { state.switches[b.dataset.sw] = !state.switches[b.dataset.sw]; renderMain(); });
+    root.querySelectorAll('[data-setsw]').forEach(b => b.onclick = () => { const [k,v]=b.dataset.setsw.split(':'); state.switches[k]=v==='1'; renderMain(); });
+    root.querySelectorAll('[data-pon]').forEach(b => b.onclick = () => { const p = state.permissions.find(x=>x.id===b.dataset.pon); if (p) { p.on=!p.on; renderMain(); } });
+    root.querySelectorAll('[data-pown]').forEach(b => b.onclick = () => { const [id,v]=b.dataset.pown.split(':'); const p=state.permissions.find(x=>x.id===id); if(p){p.own=v==='1';renderMain();} });
+    root.querySelectorAll('[data-pcloud]').forEach(b => b.onclick = () => { const p = state.permissions.find(x=>x.id===b.dataset.pcloud); if (p) { p.cloud=!p.cloud; renderMain(); } });
+    root.querySelectorAll('[data-tperm]').forEach(b => b.onclick = () => toast(`${b.dataset.tperm} Automation permission verified (28s first-grant window).`));
+    root.querySelector('#ab-adv-btn')?.addEventListener('click', () => { state.advAbilitiesOpen = !state.advAbilitiesOpen; renderMain(); });
+
+    // Check-up
+    root.querySelectorAll('[data-ctab]').forEach(b => b.onclick = () => { state.checkupTab = b.dataset.ctab; renderMain(); });
+    root.querySelectorAll('[data-ltab]').forEach(b => b.onclick = () => { state.labTab = b.dataset.ltab; renderMain(); });
+    root.querySelectorAll('[data-ck]').forEach(b => b.onclick = () => { state.checkKind = b.dataset.ck; renderMain(); });
+    root.querySelectorAll('[data-cb]').forEach(b => b.onclick = () => { state.checkBrain = b.dataset.cb; renderMain(); });
+    root.querySelector('#ck-spoken')?.addEventListener('click', () => { state.checkSpoken = !state.checkSpoken; renderMain(); });
+    root.querySelector('#ck-start')?.addEventListener('click', startCheckup);
+    root.querySelector('#ck-stop')?.addEventListener('click', () => stopCheckup(false));
+    root.querySelector('#health-to-sys')?.addEventListener('click', () => { state.page = 'system'; render(); });
+    root.querySelector('#lab-aging')?.addEventListener('click', () => { state.labProbeAging = !state.labProbeAging; renderMain(); });
+
+    // Activity & Companion
+    root.querySelectorAll('[data-actsel]').forEach(b => b.onclick = () => { state.selectedActConvId = b.dataset.actsel; renderMain(); });
+    root.querySelector('#act-thought-pill')?.addEventListener('click', () => { state.floatPop = 'thought-pop'; renderFloat(); });
+    root.querySelector('#stage-thought-node')?.addEventListener('click', () => { state.floatPop = 'thought-pop'; renderFloat(); });
+
+    // Voice
+    root.querySelector('#v-gain')?.addEventListener('input', e => { state.micGain = Number(e.target.value); renderMain(); });
+    root.querySelectorAll('[data-vb]').forEach(b => b.onclick = () => { state.bargeIn = b.dataset.vb; renderMain(); });
+    root.querySelector('#v-adv-btn')?.addEventListener('click', () => { state.voiceAdvOpen = !state.voiceAdvOpen; renderMain(); });
+    root.querySelectorAll('[data-vp]').forEach(b => b.onclick = () => { state.voiceProvider = b.dataset.vp; renderMain(); });
+    root.querySelector('#v-sel')?.addEventListener('change', e => { state.voiceSel[state.voiceProvider] = e.target.value; renderMain(); });
+    root.querySelector('#v-samp')?.addEventListener('input', e => { state.voiceSample = e.target.value; });
+    root.querySelector('#v-play')?.addEventListener('click', () => {
+      const k = `${state.voiceProvider}:${state.voiceSel[state.voiceProvider]}:${state.voiceSample.trim()}`;
+      const hit = state.voiceCached.has(k);
+      state.voiceCached.add(k);
+      toast(hit ? `Playing ${state.voiceSel[state.voiceProvider]} (Cached · $0)` : `Generated & cached ${state.voiceSel[state.voiceProvider]} (~$0.0004).`);
+      renderMain();
+    });
+  }
+
+  /* ── 8. Companion Orb Canvas ──────────────────────────────────────────────────────────── */
+  let raf = null;
+  function drawOrb() {
+    if (raf) cancelAnimationFrame(raf);
+    const c = document.getElementById('orb-canvas'); if (!c) return;
+    const ctx = c.getContext('2d'), dpr = Math.min(window.devicePixelRatio || 1, 2);
+    c.width = 380 * dpr; c.height = 380 * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const loop = (ts) => {
+      if (state.page !== 'companion') return;
+      const t = ts / 1000, cx = 190, cy = 190, r = 136;
+      ctx.clearRect(0, 0, 380, 380);
+      const g = ctx.createRadialGradient(cx, cy, r * 0.85, cx, cy, r * 1.28);
+      g.addColorStop(0, 'rgba(99, 102, 241, 0.42)'); g.addColorStop(1, 'rgba(99, 102, 241, 0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r * 1.28, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#04060d'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(139, 92, 246, 0.85)'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+      for (let i = 0; i < 56; i++) {
+        const a = (i / 56) * Math.PI * 2 + t * 0.18, rad = 32 + (i % 6) * 16;
+        ctx.fillStyle = i % 9 === 0 ? 'rgba(196, 181, 253, 0.95)' : 'rgba(147, 197, 253, 0.55)';
+        ctx.beginPath(); ctx.arc(cx + Math.cos(a) * rad, cy + Math.sin(a * 1.15) * rad * 0.86, 2.1, 0, Math.PI * 2); ctx.fill();
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+  }
+
+  /* ── 9. Boot & Global Wiring ──────────────────────────────────────────────────────────── */
+  function render() { renderNav(); renderMain(); renderRail(); renderMini(); renderFloat(); }
+
+  window.onload = () => {
+    document.getElementById('toggle-rail-btn').onclick = () => { state.railOpen = !state.railOpen; renderRail(); renderMini(); };
+    document.getElementById('mini-tia').onclick = () => { state.page = 'companion'; render(); };
+    document.getElementById('about-btn').onclick = () => toast('LocAI TIA v6.8.8.11 · Adaptive Ultrawide Spec');
+    document.querySelectorAll('[data-space]').forEach(b => b.onclick = () => { if (b.dataset.space !== 'TIA') toast(`Mockup focuses on TIA (${b.dataset.space} unchanged).`); });
+    document.querySelectorAll('[data-set-vp]').forEach(b => b.onclick = () => {
+      state.vp = b.dataset.setVp;
+      document.documentElement.dataset.vp = state.vp;
+      document.querySelectorAll('[data-set-vp]').forEach(x => x.classList.toggle('active', x === b));
+      renderMain();
+    });
+    document.querySelectorAll('[data-set-theme]').forEach(b => b.onclick = () => {
+      state.theme = b.dataset.setTheme;
+      document.documentElement.dataset.theme = state.theme;
+      document.querySelectorAll('[data-set-theme]').forEach(x => x.classList.toggle('active', x === b));
+    });
+    document.addEventListener('locai-toast', e => toast(e.detail));
+    render();
+  };
+})();
+</script>
+</body>
+</html>
