@@ -89,12 +89,23 @@ Left for a session that rebuilds the native apps anyway (any edit to `scripts/ta
 
 ## Checks here
 
-On `8e554742`, before the push: `npx tsc -b` clean; `node scripts/preflight.mjs --runs-ci` PREFLIGHT_METADATA_PASS; its 88 push test files and `package-hygiene.ts` run: 64 script files (899 tests) and 24 bundled files pass. `v6884-turn-native.ts` needs Swift and did not run here; the CI Mac runs it. Each new or changed guard was shown to fail when the behaviour it protects is taken away.
+On `8e554742`, before the push: `npx tsc -b` clean; `node scripts/preflight.mjs --runs-ci` PREFLIGHT_METADATA_PASS; its 88 push test files and `package-hygiene.ts` run: 64 script files (899 tests) and 24 bundled files pass. `v6884-turn-native.ts` needs Swift and did not run here, nor on the CI Mac (no Swift changed; see below). Each new or changed guard was shown to fail when the behaviour it protects is taken away.
 
 ## The CI run
 
-Run [50960486695](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/50960486695) on `8e554742`: started 2026-12-22, not finished when this line was written.
+Run [50960486695](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/50960486695) on `8e554742`: green, first attempt. 8 steps passed, none failed; the quick lane reads ESCALATED (E1) with 107 of 107 files passed and none flaky.
+
+| Part | Before | This run |
+|---|---|---|
+| Whole job | 600 to 1440 s | 293 s |
+| ci-typecheck | about 30 s | 33 s |
+| ci-build | 102 to 149 s | 84 s (all four Swift apps built; the next run should reuse them, about 79 s less) |
+| Swift tests with no Swift change | 182 to 214 s | 0 |
+| Quick lane | 177 to 992 s | 121 s for 107 files; the three processes ended within 2 s of each other |
+| Python environment | 5 to 6 s | 6 s (first build; kept for the next run) |
+
+The lane's time is not like for like: this push ran 107 files, and the earlier runs measured above ran 295 to 835. A full-size push should come nearer the queue table's last column. The slowest file is now `v6885-gate-l-rehearsal.ts` at 75 s.
 
 ## Not proven here
 
-The kept Swift apps and the kept Python are proven only by a second CI run on the same Mac. The 98 s seen once in `owner-decision.tsx` on the CI Mac was not reproduced, so its cause is not established.
+No Swift changed, so none of the 24 Swift tests ran on the CI Mac in this session. The rule that runs them all when Swift changes is tested here with made-up plans only, and they have not yet run with the changed shared harness; the next Swift change, or the milestone grid, runs them. The kept Swift apps and the kept Python are proven only by a second CI run on the same Mac. The 98 s seen once in `owner-decision.tsx` on the CI Mac was not reproduced, so its cause is not established.

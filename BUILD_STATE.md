@@ -1,14 +1,14 @@
 # v6.8.8.11 session 1: CI and testing speed-up, and the v6.8.8.10 archive (NOT RELEASED; `claude/beautiful-dijkstra-5j1qyg`, from `8a6c6a45`)
 
-Report: [GATE_S1](docs/build-contract/v6.8.8.11/GATE_S1.md). Plan: [PLAN](docs/build-contract/v6.8.8.11/PLAN.md). Built and checked on Linux; the CI Mac's times are its own run's. No app code, no Swift source, $0.
+Report: [GATE_S1](docs/build-contract/v6.8.8.11/GATE_S1.md). Plan: [PLAN](docs/build-contract/v6.8.8.11/PLAN.md). CI run 50960486695 on `8e554742`: green, 293 s (107 of 107 files; ESCALATED E1). No Swift changed, so the 24 Swift tests did not run. No app code, no Swift source, $0.
 
 | Item | State |
 |---|---|
 | Archive `archive/build-contracts-to-v6.8.8.10` (from `8a6c6a45`), older folders and links moved | Done |
 | Legacy v6.8.7.2 diagnostics out of `sandbox-ci`; `screen-geometry-diagnostic.yml` retired | Done |
-| Swift tests: one owner (the quick lane), all of them when Swift changed | Built as a planner rule |
-| The four Swift apps kept between runs; the types checked once a run, not twice | Built |
-| One kept, proven Python (`scripts/ci-python.mjs`) | Built |
+| Swift tests: one owner (the quick lane), all of them when Swift changed | Built as a planner rule; not yet used by a real Swift change |
+| The four Swift apps kept between runs; the types checked once a run, not twice | Built; the first reuse is the next run's |
+| One kept, proven Python (`scripts/ci-python.mjs`) | Built on the Mac; the first reuse is the next run's |
 | Quick lane: one shared queue in place of fixed shards | Built |
 | Persistent compile cache | NOT BUILT, on measurement (question 1 in RESUME); the unused compile analysis is skipped instead |
 | Slowest tests fixed at their cause | Done; list in GATE_S1 |
