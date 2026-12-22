@@ -39,7 +39,10 @@ proves({ ...C, id: 'v6889s6.0_1.the_swift_constant_equals_the_mjs_one_and_the_bo
   assert.equal(isStuck(30_001), true); assert.equal(isStuck(30_000), false); assert.equal(isStuck(null), false); assert.equal(isStuck(2000, 1500), true);
 });
 
-await provesAsync({ ...C, id: 'v6889s6.0_1.an_app_whose_main_thread_is_busy_6_s_still_answers_pings_and_is_not_ended', sourceRef: 'supervisor.mjs startHeartbeat (pong mainLagMs); fixture-broker.mjs --behave main-busy-6s' }, async () => {
+/* Each of these waits on real time with its own supervisor and stand-in app, so all three start now and run while the
+   scenarios below do. Each is reported at the end of the file. */
+const early = (run: () => Promise<void>) => { const p = run(); p.catch(() => undefined); return () => p; };
+const busy = early(async () => {
   const s = sup({ fixtureArgs: ['--behave', 'main-busy-6s'], heartbeatMs: 100, heartbeatTimeoutMs: 1000 });
   try {
     const st = await s.ensure('senses'); assert.equal(st.state, 'ready'); const pid = st.pid;
@@ -52,8 +55,7 @@ await provesAsync({ ...C, id: 'v6889s6.0_1.an_app_whose_main_thread_is_busy_6_s_
     const end = s.status().apps.senses; assert.equal(end.exitCount, 0); assert.equal(end.state, 'ready'); assert.equal(end.pid, pid);
   } finally { await s.shutdown(); }
 });
-
-await provesAsync({ ...C, id: 'v6889s6.0_2.an_app_that_answers_nothing_is_ended_as_heartbeat', sourceRef: 'supervisor.mjs startHeartbeat (no pong) → exitRecord byHeartbeat; fixture --behave no-pong' }, async () => {
+const silent = early(async () => {
   const s = sup({ fixtureArgs: ['--behave', 'no-pong'], heartbeatMs: 50, heartbeatTimeoutMs: 250, silenceKillMs: 300 });   // s7 V1: only silenceKillMs ends an app
   try {
     const pid = (await s.ensure('senses')).pid;
@@ -64,8 +66,7 @@ await provesAsync({ ...C, id: 'v6889s6.0_2.an_app_that_answers_nothing_is_ended_
     assert.notEqual(s.status().apps.senses.pid, pid, 'not the same process any more');
   } finally { await s.shutdown(); }
 });
-
-await provesAsync({ ...C, id: 'v6889s6.0_2.an_app_whose_main_thread_stays_blocked_past_the_bound_is_ended_as_stuck_with_its_lag', sourceRef: 'supervisor.mjs startHeartbeat (isStuck) → exitRecord byStuck, mainLagMs; exit-record.mjs exitCauseOf; fixture --behave main-stuck' }, async () => {
+const stuck = early(async () => {
   const s = sup({ fixtureArgs: ['--behave', 'main-stuck'], heartbeatMs: 100, heartbeatTimeoutMs: 2000, mainStuckMs: 1500 });
   try {
     await s.ensure('senses');
@@ -149,18 +150,18 @@ try {
     assert.ok(A && B, 'two profiles in the file');
     const log: string[] = []; let firstPid = 0;
     // the first worker ignores /shutdown (it has no port) and SIGTERM: it ends only on SIGKILL
-    const stubborn = 'import signal, time\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\ntime.sleep(120)';
-    let n = 0;
-    const { svc, spawned, post } = await svcRig({ script: stubborn, onSpawn: c => { n++; const which = n; log.push(`spawn${which}`); if (which === 1) { firstPid = c.pid ?? 0; c.once('exit', () => log.push('exit1')); } } });
+    const stubborn = 'import signal, sys, time\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\nprint("made-up: ignoring", file=sys.stderr, flush=True)\ntime.sleep(120)';
+    let n = 0, ignoring = false;
+    const { svc, spawned, post } = await svcRig({ script: stubborn, onSpawn: c => { n++; const which = n; log.push(`spawn${which}`); if (which === 1) { firstPid = c.pid ?? 0; c.once('exit', () => log.push('exit1')); c.stderr!.once('data', () => { ignoring = true; }); } } });
     const a = await post('/tai/local/launch', { profile: A.key }); assert.equal(a.code, 202, JSON.stringify(a.body));
-    await sleep(300);   // let it install its signal handler
+    await until(() => ignoring, 'the first worker ignores SIGTERM', 8000);   // it says so once its handler is in
     const b = await post('/tai/local/launch', { profile: B.key }); assert.equal(b.code, 202, JSON.stringify(b.body));
     assert.deepEqual(log, ['spawn1', 'exit1', 'spawn2'], 'the second worker was spawned strictly after the first process exited'); assert.equal(spawned.length, 2);
     assert.equal(spawned[1]!.LOCAI_LOCAL_MODEL, B.key);
     const st = await svc.status();
     assert.equal(st.lastStop.by, 'sigkill', 'asked, then SIGTERM, then SIGKILL'); assert.equal(st.lastStop.gone, true); assert.equal(st.lastStop.reason, 'switch-model'); assert.ok(st.lastStop.ms >= 4400, `it waited its bounds (${st.lastStop.ms} ms)`);
     assert.throws(() => process.kill(firstPid, 0), 'the first process is gone');
-    await post('/tai/local/stop', {}); svc.shutdown();
+    svc.shutdown();   // teardown only: a stop would wait its bounds out again
   });
 
   for (const pressure of ['normal', 'warning', 'critical'] as const) {
@@ -178,7 +179,7 @@ try {
       assert.deepEqual([launch.availableMb, launch.pressure, launch.needGb, launch.known], [700, pressure, p.memoryGb, true]);
       assert.equal(launch.note, tight ? r.body.roomNote : null);
       assert.equal((await svc.status()).lastRoom.profile, p.key);
-      await post('/tai/local/stop', {}); svc.shutdown();
+      svc.shutdown();   // teardown only: no stop route, which waits 1.5 s before it signals a stand-in
     });
   }
 } finally {
@@ -277,5 +278,9 @@ await provesAsync({ ...C, id: 'v6889s6.0_7.a_helper_stopped_by_locai_does_not_en
     }
   } finally { await bridge.post('/tai/speech/stop', {}).catch(() => undefined); await new Promise<void>(r => server.close(() => r())); }
 });
+
+await provesAsync({ ...C, id: 'v6889s6.0_1.an_app_whose_main_thread_is_busy_6_s_still_answers_pings_and_is_not_ended', sourceRef: 'supervisor.mjs startHeartbeat (pong mainLagMs); fixture-broker.mjs --behave main-busy-6s' }, busy);
+await provesAsync({ ...C, id: 'v6889s6.0_2.an_app_that_answers_nothing_is_ended_as_heartbeat', sourceRef: 'supervisor.mjs startHeartbeat (no pong) → exitRecord byHeartbeat; fixture --behave no-pong' }, silent);
+await provesAsync({ ...C, id: 'v6889s6.0_2.an_app_whose_main_thread_stays_blocked_past_the_bound_is_ended_as_stuck_with_its_lag', sourceRef: 'supervisor.mjs startHeartbeat (isStuck) → exitRecord byStuck, mainLagMs; exit-record.mjs exitCauseOf; fixture --behave main-stuck' }, stuck);
 
 finishEvidenceSuite('v6.8.8.9 s6 Gate 0: the heartbeat off the main thread, stuck told from stopped, warm limits, a lost sentence closed, a switch waits for the old process, the room check informs, a stopped helper\'s late exit');

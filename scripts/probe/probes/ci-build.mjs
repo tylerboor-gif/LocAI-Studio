@@ -1,10 +1,11 @@
-// v6.8.7.1 ci stage: the production build (`npm run build`: design rules, then the local build). On failure the
+// v6.8.7.1 ci stage: the production build (`npm run build`: design rules, then the local build) without its typecheck, which
+// ci-typecheck ran on the same tree just before (it stops the stage when it fails). On failure the
 // receipt carries the first error line, the last line and up to 8 error lines.
 import { commandDetail, runCommand } from './ci-lib.mjs';
 
 export async function run(ctx) {
   ctx.event?.('npm run build started');
-  const r = await runCommand('npm', ['run', '--silent', 'build'], { cwd: ctx.root, timeoutMs: 1200000, onLine: l => ctx.event?.(`build: ${l}`) });
+  const r = await runCommand('npm', ['run', '--silent', 'build', '--', '--typechecked'], { cwd: ctx.root, timeoutMs: 1200000, onLine: l => ctx.event?.(`build: ${l}`) });
   const metrics = { ms: r.ms };
   if (r.code === 0) return { status: 'pass', code: 'OK', metrics };
   const detail = commandDetail(r);

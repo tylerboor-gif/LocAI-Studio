@@ -8,6 +8,7 @@
 //   · a real violation still repairs, and the prior revision stays accessible.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
+import { startVirtualClock } from '../support/virtualClock';
 import { ownerAcceptWithReview, ownerRevise, ensureJobsLoaded, setJobs, getJobs, newJob, runJob, approvePlanRevision, isJobBusy, jobArtifactRecords, closingReviewInputs, normalizeEntryPath, BUILT_IN_JOB_PRESETS, type HubJob, type HubTask } from '../../src/utils/hub';
 import { putJobFile, listJobFiles } from '../../src/utils/jobFiles';
 import { ensureProjectsLoaded, setProjects } from '../../src/utils/projectStore';
@@ -18,6 +19,9 @@ import { role, scriptedEngine, until } from '../support/fixtures';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 await ensureJobsLoaded(); await ensureProjectsLoaded(); setProjects([]); setJobs([]);
+/* Each job waits out the runtime check's 8 s self-test (no page can load here) and the scheduler's 400 ms polls. On the virtual clock
+   they keep their length and take no real time (support/virtualClock.ts). */
+const realClock = startVirtualClock();
 const preset = BUILT_IN_JOB_PRESETS.find(p => p.benchmark === 'tiny-stateful-website')!;
 const J = (id: string): HubJob => getJobs().find(j => j.id === id)!;
 const review = (outcome: string, defects: unknown[]) => JSON.stringify({ outcome, summary: 's', defects, checks: [] });
@@ -141,4 +145,5 @@ proves({ claim: 'review.creative_policy', id: 'v6666.l.policy_never_overrides_fa
   assert.equal(applyClosingReviewPolicy({ outcome: 'blocked', defects: add }, { existingFiles: ['a'], deterministicPassed: true }).outcome, 'blocked', 'blocked is never rewritten');
 });
 
+realClock();
 finishEvidenceSuite('v6.6.6.6 Gate L — creative closing-review policy');

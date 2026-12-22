@@ -1,8 +1,8 @@
 # v6.8.7.1 owner directive 2026-11-12 — the sandbox Mac's CI (plan Appendix A). NOT release qualification.
 # Runs the probe kit's `sandbox-ci` stage on the self-hosted runner labelled `locai-sandbox` (a macOS guest with the
 # Xcode toolchain, no Apple ID, none of Ty's data). That stage is the owner's `ci` stage minus anything that needs
-# Apple's model, audio, a running LocAI or Ty at the keyboard: typecheck, build, native build of all three apps,
-# browser-sim against the real LocAI Browser, the requiresSwift test files, the quick lane, and design lint.
+# Apple's model, audio, a running LocAI or Ty at the keyboard: typecheck, build, native build of all four apps,
+# browser-sim against the real LocAI Browser, the quick lane (it runs the Swift tests when Swift changed), and design lint.
 # It never posts to GitHub issues: the receipt is printed to the log and the run page, and kept as an artifact.
 # Until that runner exists the job stays queued; nothing else depends on it.
 name: LocAI sandbox CI (self-hosted Mac, NOT release)
@@ -40,6 +40,19 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+          clean: false   # the next step cleans; it keeps one folder
+      # v6.8.8.11 session 1: checkout's own clean also deleted .locai/native, so all four Swift apps were built on every push
+      # (79 s of a 110 s build step). This step removes everything git does not track except that folder. Whether a kept app
+      # is used is build.mjs's decision: its stamp holds the app's source hash, the macOS build, the SDK and the compiler.
+      - name: Clean checkout (keeps only the built Swift apps)
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEPT="$RUNNER_TEMP/locai-native-kept"; rm -rf "$KEPT"
+          if [ -d .locai/native ] && [ ! -L .locai ] && [ ! -L .locai/native ]; then mv .locai/native "$KEPT"; fi
+          git reset --hard --quiet HEAD
+          git clean -ffdx --quiet
+          if [ -d "$KEPT" ]; then mkdir -p .locai; mv "$KEPT" .locai/native; ls .locai/native; fi
       - name: Exact identity
         shell: bash
         run: |
@@ -99,86 +112,15 @@ jobs:
           FREE_KB=$(df -k "$T" 2>/dev/null | awk 'NR==2 {print $4}')
           [ -n "${FREE_KB:-}" ] && [ "$FREE_KB" -lt 8388608 ] && echo "::warning::the runner has under 8 GiB free after removing LocAI's leftovers and old caches; the quick lane may run out of disk"
           exit 0
-      # v6.8.7.2 Gate 0: the plan's pre-flight (is Apple's Evaluations framework usable from the command line?) and the
-      # SDK dump the evaluation engine is coded against. Both print to this log only and never fail the job.
-      - name: Evaluations pre-flight (swift test, writes only to the runner's temp folder)
-        continue-on-error: true
-        shell: bash
-        run: |
-          set +e; set -uo pipefail   # GitHub's bash runs with -e; a failed check must still print its verdict line
-          echo "xcode-select -p: $(xcode-select -p 2>&1)"
-          XC="$(ls -d /Applications/Xcode*.app 2>/dev/null | head -1)"; echo "Installed Xcode: ${XC:-(none)}"
-          case "$(xcode-select -p 2>/dev/null)" in *CommandLineTools*) [ -n "$XC" ] && export DEVELOPER_DIR="$XC/Contents/Developer";; esac
-          echo "DEVELOPER_DIR for this check: ${DEVELOPER_DIR:-(empty)}"
-          P="$RUNNER_TEMP/evalcheck"; rm -rf "$P"; mkdir -p "$P/Tests/CheckTests"; cd "$P"
-          printf '%s\n' '// swift-tools-version:6.0' 'import PackageDescription' \
-            'let package = Package(name: "Check", platforms: [.macOS("27.0")], targets: [.testTarget(name: "CheckTests")])' > Package.swift
-          printf '%s\n' 'import Testing' 'import Evaluations' '@Test func evaluationsIsHere() { #expect(Bool(true)) }' > Tests/CheckTests/Check.swift
-          swift test 2>&1 | tail -15; code=${PIPESTATUS[0]}
-          echo "===== LOCAI EVALUATIONS PREFLIGHT: $([ "$code" -eq 0 ] && echo PASS || echo "FAIL (exit $code)") · toolchain ${DEVELOPER_DIR:-$(xcode-select -p 2>&1)} ====="
-          exit 0
-      - name: SDK dump — Evaluations and the Foundation Models language-model protocol
-        continue-on-error: true
-        shell: bash
-        run: |
-          set +e; set -uo pipefail   # GitHub's bash runs with -e; a missing module must not end the dump
-          XC="$(ls -d /Applications/Xcode*.app 2>/dev/null | head -1)"
-          case "$(xcode-select -p 2>/dev/null)" in *CommandLineTools*) [ -n "$XC" ] && export DEVELOPER_DIR="$XC/Contents/Developer";; esac
-          echo "DEVELOPER_DIR: ${DEVELOPER_DIR:-$(xcode-select -p 2>&1)}"
-          SDK="$(xcrun --show-sdk-path 2>/dev/null || true)"; echo "SDK: ${SDK:-(empty)}"
-          PLAT="$(dirname "$(dirname "${SDK:-/x/x}")")/Developer/Library/Frameworks"
-          ARCH="$(uname -m)"; TARGET="${ARCH}-apple-macos27.0"
-          dump() {
-            local mod="$1"; echo "===== LOCAI SDK DUMP BEGIN $mod ====="
-            if xcrun --find swift-synthesize-interface >/dev/null 2>&1 && \
-               xcrun swift-synthesize-interface -module-name "$mod" -sdk "$SDK" -target "$TARGET" 2>/dev/null; then :
-            else
-              f=""
-              for d in "$SDK/System/Library/Frameworks/$mod.framework" "$PLAT/$mod.framework" "${DEVELOPER_DIR:-/x}/Library/Frameworks/$mod.framework"; do
-                [ -z "$f" ] && f=$(find "$d" -name "*${ARCH}*.swiftinterface" 2>/dev/null | head -1)
-                [ -z "$f" ] && f=$(find "$d" -name '*.swiftinterface' 2>/dev/null | head -1)
-              done
-              if [ -n "$f" ]; then echo "(from $f)"; cat "$f"; else echo "MODULE NOT IN THIS SDK: $mod"; fi
-            fi
-            echo "===== LOCAI SDK DUMP END $mod ====="
-          }
-          dump Evaluations
-          dump FoundationModels > "$RUNNER_TEMP/fm.txt" 2>&1
-          echo "===== LOCAI SDK DUMP BEGIN FoundationModels (language-model protocol excerpts) ====="
-          grep -n -E 'protocol [A-Za-z]*(LanguageModel|Model)[A-Za-z]*|struct SystemLanguageModel|class LanguageModelSession|func respond|func streamResponse|tokenCount|countTokens' "$RUNNER_TEMP/fm.txt" | head -120
-          awk '/protocol [A-Za-z]*LanguageModel[A-Za-z]* *[:{]/,/^}/' "$RUNNER_TEMP/fm.txt" | head -200
-          echo "===== LOCAI SDK DUMP END FoundationModels ====="
-          echo "Evaluations.framework copies on this runner:"; find /Applications/Xcode*.app /Library/Developer -maxdepth 9 -name 'Evaluations.framework' -type d 2>/dev/null | head -5
-          exit 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
       - name: Install locked dependencies (no provider/native postinstall)
         run: npm ci --ignore-scripts --no-audit --no-fund
-      # v6.8.8.9 s3 (Gate D1): the document worker's tests need python-docx, python-pptx and openpyxl, installed beside Pillow.
-      # v6.8.7.1.2: the Qwen-fixture tests (v684-qwen-runtime, tai-qwen-vision, tai-model-config-wire) spawn `python3`
-      # from PATH and need Pillow: a fresh venv, Pillow pinned, its bin first on PATH. Nothing outside the runner's temp
-      # folder is changed.
-      # v6.8.7.1.3: the sandbox Mac's `python3` is a 3.15 pre-release with no ready-made Pillow 11.3.0, and building it
-      # needs libjpeg (run 43265247548). So: the first installed Python, newest stable first, that installs Pillow from a
-      # ready-made wheel (never compiled). The tests pass on 3.9 to 3.13.
-      - name: Provision fixed Python fixture dependency
-        shell: bash
-        run: |
-          set -uo pipefail
-          VENV="$RUNNER_TEMP/locai-sandbox-python"
-          for py in python3.13 python3.12 python3.11 python3.10 /usr/bin/python3 python3; do
-            command -v "$py" >/dev/null 2>&1 || continue
-            rm -rf "$VENV"
-            "$py" -m venv "$VENV" 2>/dev/null || continue
-            if "$VENV/bin/python" -m pip install --quiet --only-binary=:all: 'Pillow==11.3.0' 'python-docx==1.2.0' 'python-pptx==1.0.2' 'openpyxl==3.1.5'; then
-              "$VENV/bin/python" -c 'import sys, PIL; print("Using", sys.executable, sys.version.split()[0], "Pillow", PIL.__version__)'
-              echo "$VENV/bin" >> "$GITHUB_PATH"
-              exit 0
-            fi
-            echo "$py: no ready-made Pillow 11.3.0 for $("$py" --version 2>&1); trying the next Python"
-          done
-          echo '::error::No installed Python has a ready-made Pillow 11.3.0 (Qwen-fixture tests need it)'; exit 1
+      # The Qwen-fixture and document worker's tests start `python3` from PATH and need pinned packages. One environment is
+      # kept on the runner between runs and proven before it is used (scripts/ci-python.mjs says how).
+      - name: Python for the fixture tests (kept between runs)
+        run: node scripts/ci-python.mjs
       # v6.8.8.3 corrective G5 (item 2): the quick lane plans from the branch's last commit with a green sandbox run, so
       # commits pushed with [skip ci] in between are covered too. v6.8.8.6 session 1 close (run 47562079350): only a green
       # run whose own lane covered the whole branch counts; with none, the lane plans from where the branch left main

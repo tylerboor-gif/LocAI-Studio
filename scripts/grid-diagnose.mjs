@@ -78,7 +78,7 @@ const RULES = [
       const compiler = (first(L, /Apple Swift version|Swift version \d/) ?? '').match(/Swift version [\d.]+/)?.[0];
       return err
         ? `Native preflight: the ${sim} simulation did not compile${compiler ? ` with ${compiler}` : ''}: ${err.replace(/^.*\/(\w+\.swift:\d+:\d+)/, '$1')}${/\/main\.swift:/.test(err) ? ' (main.swift is the test\'s scenario driver from tests/support/; no error was reported in the product file)' : ''}`
-        : `Native preflight: the ${sim} simulation did not compile; this log has no compiler output (run the screen-geometry diagnostic or a grid on a build with the v6.8.7.3 preflight evidence).`;
+        : `Native preflight: the ${sim} simulation did not compile; this log has no compiler output (run the Native preflight workflow, native-preflight-macos.yml, for that simulation).`;
     },
     evidence: L => [first(L, /PREFLIGHT_NATIVE_NOT_RUN_OR_EMPTY|NOT RUN — Swift compile failed/), first(L, /Swift version/), ...all(L, /\.swift:\d+:\d+: error: /, 4)].filter(Boolean),
   },

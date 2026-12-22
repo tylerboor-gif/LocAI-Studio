@@ -25,10 +25,10 @@ const EXTERNAL_ML = ['app-root.tsx', 'source-iterative-authority.tsx', 'workspac
 const TEST_HEAP_LIMIT_MB = new Map([['tests/hub-execution/v6821-contained-profile.ts', 3072]]);
 const runtimeHeapLimitMb = entry => TEST_HEAP_LIMIT_MB.get(String(entry).replace(/\\/g, '/')) ?? null;
 
-function buildOptions(entry, output) {
+function buildOptions(entry, output, { metafile = true } = {}) {
   return {
     entryPoints: [resolve(entry)], outfile: output, bundle: true,
-    platform: 'node', format: 'esm', jsx: 'automatic', metafile: true,
+    platform: 'node', format: 'esm', jsx: 'automatic', metafile,
     ...(EXTERNAL_ML.includes(basename(entry)) ? { external: ['@huggingface/transformers', 'onnxruntime-node'] } : {}),
     loader: { '.css': 'empty', '.woff': 'empty', '.woff2': 'empty', '.ttf': 'empty' },
     plugins: [{
@@ -59,6 +59,8 @@ export const optionsKeyFor = (entry) => `v1|ext=${EXTERNAL_ML.includes(basename(
  *   previous     — the index record (inputs) used to look the bundle up
  *   capture      — pipe child output and return it (for on-disk logs) instead of inheriting
  *   analyzeOnly  — compile + record the dependency graph; never spawn the test
+ *   analyze      — false skips the dependency graph and the compile key (the quick lane plans from its own import graph and
+ *                  keeps no bundles, and the two are about a quarter of a small test's compile time; v6.8.8.11)
  */
 export async function runBundledTestDetailed(entry, label, args = [], opts = {}) {
   const t0 = Date.now();
@@ -67,6 +69,7 @@ export async function runBundledTestDetailed(entry, label, args = [], opts = {})
   const env = environmentKey(process.env, esbuildVersion);
   const optionsKey = optionsKeyFor(entry);
   const heapLimitMb = runtimeHeapLimitMb(entry);
+  const analyze = opts.analyze !== false || !!opts.compileCache || !!opts.analyzeOnly;   // the cache and the graph both need it
   const result = { entry, heapLimitMb, compileMs: 0, runMs: 0, totalMs: 0, compileCache: 'off', exitCode: null, signal: null, timedOut: false, analysis: null, compile: null, rusage: null, stdout: '', stderr: '', buildError: null };
   try {
     let built = false;
@@ -83,9 +86,11 @@ export async function runBundledTestDetailed(entry, label, args = [], opts = {})
     if (!built) {
       const c0 = Date.now();
       try {
-        const r = await build(buildOptions(entry, output));
-        result.analysis = analyzeMetafile(r.metafile);
-        result.compile = compileKey(result.analysis.inputs, entry, optionsKey, env);
+        const r = await build(buildOptions(entry, output, { metafile: analyze }));
+        if (analyze) {
+          result.analysis = analyzeMetafile(r.metafile);
+          result.compile = compileKey(result.analysis.inputs, entry, optionsKey, env);
+        }
         if (opts.compileCache) {
           mkdirSync(join(cacheRoot(), 'bundles'), { recursive: true });
           copyFileSync(output, join(cacheRoot(), 'bundles', `${result.compile}.mjs`));

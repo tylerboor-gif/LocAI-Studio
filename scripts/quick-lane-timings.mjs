@@ -1,6 +1,6 @@
-// v6.8.8.5 session 2 (Gate 0): balance the quick lane's shards by recorded duration. The sandbox Mac's quick-lane step
+// v6.8.8.5 session 2 (Gate 0): order the quick lane's queue by recorded duration. The sandbox Mac's quick-lane step
 // prints every file's time (`quick lane time <file>:<ms>`, and the twenty slowest as `quick lane slowN <file>:<ms>`). This
-// reads those lines from a run's log and writes them into scripts/quick-lane-data.json's timingsMs, which shardFiles uses.
+// reads those lines from a run's log and writes them into scripts/quick-lane-data.json's timingsMs, which laneQueue orders by.
 //
 //   node scripts/quick-lane-timings.mjs --run <run id>     read the run's sandbox-ci job log over the REST API (gh)
 //   node scripts/quick-lane-timings.mjs --log <file>       read a saved log

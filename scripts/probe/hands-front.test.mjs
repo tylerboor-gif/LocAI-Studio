@@ -80,6 +80,16 @@ function world(o = {}) {
   const ask = o.ask === undefined ? async () => 'y' : o.ask;
   return { log, pressed, ctx: { fetchImpl, run: runCmd, ...(ask ? { ask } : {}) } };
 }
+/** run() pauses about 35 s for the Mac's windows to settle. The stand-in has none to wait for, so a fake clock runs those pauses; every step
+ *  still happens in the same order. `t` puts the real timers back when its test ends. */
+async function runOnFakeClock(t, ctx) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let done = false;
+  const result = run(ctx).finally(() => { done = true; });
+  // setImmediate stays real, so the probe's loopback server and the stubbed replies move between ticks
+  while (!done) { await new Promise(r => setImmediate(r)); t.mock.timers.tick(100); }
+  return result;
+}
 const nothingOpened = (w) => {
   assert.equal(w.log.cmds.some(c => c[0] === 'open' && c[1] === '-a'), false);
   assert.equal(w.log.cmds.some(c => c[0] === 'open' && c[1] !== '-Ra' && c[1] !== '-a'), false);
@@ -187,10 +197,10 @@ for (const [name, o, code] of notRun) {
   });
 }
 
-test('run() full stubbed path passes, receipt is clean, cleanup is scoped', async () => {
+test('run() full stubbed path passes, receipt is clean, cleanup is scoped', async (t) => {
   const t0 = Date.now();
   const w = world();
-  const r = await run(w.ctx);
+  const r = await runOnFakeClock(t, w.ctx);
   console.log(`full path took ${Date.now() - t0} ms`);
     assert.equal(r.status, 'pass');
   assert.equal(r.code, 'HANDS_FRONT_PROVEN');
@@ -249,9 +259,9 @@ test('probe-list.json: hands-front step and stage', () => {
   assert.deepEqual(stages[0], ['kit-self-check', 'locai-launcher', 'hands-front', 'hands-native-notes']);   // v6.8.8.9 s6 (H5, rule 19): the native Notes step follows it
 });
 
-test('run() a Notes-like window that refuses fails NOTES_LIKE_NOT_TYPED, with the refusal as numbers and nothing else failing', async () => {
+test('run() a Notes-like window that refuses fails NOTES_LIKE_NOT_TYPED, with the refusal as numbers and nothing else failing', async (t) => {
   const w = world({ notesLike: 'refused' });
-  const r = await run(w.ctx);
+  const r = await runOnFakeClock(t, w.ctx);
   assert.equal(r.status, 'fail'); assert.equal(r.code, 'NOTES_LIKE_NOT_TYPED');
   assert.equal(r.metrics.notesLikePlaced, false); assert.equal(r.metrics.notesLikeTyped, false);
   assert.equal(r.metrics.notesLikeReady, HANDS_READY_CODES.indexOf('no-place') + 1); assert.equal(r.metrics.notesLikePlaces, 0); assert.equal(r.metrics.notesLikeWalkMs, 14);

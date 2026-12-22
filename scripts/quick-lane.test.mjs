@@ -2,10 +2,13 @@
 // Plans only: nothing here executes a product test.   node --test scripts/quick-lane.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { graphFromTexts, spawnTargets, buildGraph as buildGraphDirect, listFiles as listFilesDirect } from './import-graph.mjs';
-import { buildGraph, deletedImporters, executableTests, slowestRows, loadSuites, pathTokens, planQuickLane, ROOT, BUDGET_MS, scriptTests, suitesRegistrationOnly, recordSpans, changedRecordIds, namesModelId, CARRIED_WHY, LANE_DEADLINE_FLOOR_MS, laneDeadlineMs, rowsOfLaneProcess, PURE_DATA, GRID_LEFT_MS, GRID_LEFT_WHY, declarationTwin } from './quick-lane.mjs';
+import { graphFromTexts, spawnTargets, stripComments, buildGraph as buildGraphDirect, listFiles as listFilesDirect } from './import-graph.mjs';
+import { buildGraph, deletedImporters, executableTests, slowestRows, loadSuites, pathTokens, planQuickLane, ROOT, BUDGET_MS, scriptTests, suitesRegistrationOnly, recordSpans, changedRecordIds, namesModelId, CARRIED_WHY, LANE_DEADLINE_FLOOR_MS, laneDeadlineMs, rowsOfLaneProcess, PURE_DATA, GRID_LEFT_MS, GRID_LEFT_WHY, declarationTwin, SERIAL_TESTS, SWIFT_INPUT, laneQueue, expectedLaneMs, claimFile, claimedBy, runQueue, jobsFor, budgetLine } from './quick-lane.mjs';
+import { runBundledTestDetailed } from './run-bundled-test.mjs';
 
 process.chdir(ROOT);
 const suites = await loadSuites();
@@ -257,43 +260,122 @@ test('buildGraph equals graphFromTexts over the same files', () => {
   assert.deepEqual(a.files, b.files); assert.equal(a.text.size, b.text.size);
 });
 
-// ── v6.8.8.4 session 5 (CI time): sharding the lane's files across lane processes ─────────────────────────────────
-test('shardFiles: every file once across shards and serial; Swift and the contained profile go serial with reasons', async () => {
-  const { shardFiles, SERIAL_TESTS } = await import('./quick-lane.mjs');
+// ── v6.8.8.11 session 1 (CI time): one queue for the lane processes ─────────────────────────────────────────────
+test('laneQueue: every file once across queue and serial; Swift and the contained profile run alone with reasons', () => {
   const profile = 'tests/hub-execution/v6821-contained-profile.ts';
   assert.ok(SERIAL_TESTS[profile]);
   const list = ['a.ts', 'b.ts', 'swift1.ts', profile, 'c.ts', 'd.ts', 'swift2.ts'];
-  const { shards, serial } = shardFiles(list, 3, { requiresSwift: f => f.startsWith('swift') });
-  assert.deepEqual([...shards.flat(), ...serial.map(s => s.file)].sort(), [...list].sort());
+  const { queue, serial } = laneQueue(list, { requiresSwift: f => f.startsWith('swift') });
+  assert.deepEqual([...queue, ...serial.map(s => s.file)].sort(), [...list].sort());
   assert.deepEqual(serial.map(s => s.file).sort(), [profile, 'swift1.ts', 'swift2.ts'].sort());
   for (const s of serial) assert.ok(s.why && s.why.length > 3);
   assert.match(serial.find(s => s.file === 'swift1.ts').why, /Swift/);
   assert.equal(serial.find(s => s.file === profile).why, SERIAL_TESTS[profile]);
 });
 
-test('shardFiles: longest first to the least loaded shard; n above the count gives no empty shard; n=1 gives one', async () => {
-  const { shardFiles } = await import('./quick-lane.mjs');
-  const t = { 'f100': 100, 'f90': 90, 'f50': 50, 'f40': 40, 'f10': 10 };
-  const files = Object.keys(t);
-  const { shards } = shardFiles(files, 3, { ms: f => t[f] });
-  assert.deepEqual(shards.map(s => s.reduce((a, f) => a + t[f], 0)).sort((a, b) => b - a), [100, 100, 90]);
-  const many = shardFiles(files, 50, { ms: f => t[f] });
-  assert.equal(many.shards.length, files.length);
-  assert.ok(many.shards.every(s => s.length > 0));
-  const one = shardFiles(files, 1, { ms: f => t[f] });
-  assert.equal(one.shards.length, 1);
-  assert.equal(one.shards[0].length, files.length);
-  assert.deepEqual(shardFiles([], 4).shards, []);
+test('laneQueue: longest first, equal times by name; no files gives an empty queue', () => {
+  const t = { f10: 10, f100: 100, b50: 50, a50: 50, f90: 90 };
+  assert.deepEqual(laneQueue(Object.keys(t), { ms: f => t[f] }).queue, ['f100', 'f90', 'a50', 'b50', 'f10']);
+  assert.deepEqual(laneQueue([]), { queue: [], serial: [] });
 });
 
-test('jobsFor: about three quarters of the cores, at least 1, at most 8', async () => {
-  const { jobsFor } = await import('./quick-lane.mjs');
+test('expectedLaneMs: each process takes the next file when free; one long file bounds it', () => {
+  const t = { a: 5, b: 4, c: 3, d: 3, long: 100, x: 1, y: 1 };
+  const ms = f => t[f];
+  assert.equal(expectedLaneMs(['a', 'b', 'c', 'd'], 2, ms), 8, 'lanes a+d and b+c');
+  assert.equal(expectedLaneMs(['a', 'b', 'c', 'd'], 1, ms), 15);
+  assert.equal(expectedLaneMs(['long', 'x', 'y'], 3, ms), 100);
+  assert.equal(expectedLaneMs(['long', 'a', 'b', 'c', 'd'], 2, ms), 100);
+  assert.equal(expectedLaneMs([], 3, ms), 0);
+  assert.equal(expectedLaneMs(['a', 'b'], 50, ms), 5);
+});
+
+test('claimFile: exactly one caller takes an index; any error but "already taken" is thrown', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'locai-claim-'));
+  try {
+    assert.equal(claimFile(dir, 0, 'process-1'), true);
+    assert.equal(claimFile(dir, 0, 'process-2'), false);
+    assert.equal(claimedBy(dir, 0), 'process-1', 'the second caller does not overwrite the first');
+    assert.equal(claimedBy(dir, 1), null);
+    assert.throws(() => claimFile(join(dir, 'missing'), 0, 'process-1'), { code: 'ENOENT' });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+/* runQueue for real, with tiny script tests. One hangs: only it is lost, and only after its deadline. */
+// This runs inside `node --test`, so it also proves a script test runs for real there: `node --test` nested in another runs
+// nothing and exits 0 unless the lane takes NODE_TEST_CONTEXT out of its environment.
+test('runQueue: every file reported once with its true status; a flake is named; a hung file alone is timed out', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'locai-queue-'));
+  const log = join(dir, 'runs.log'), marker = join(dir, 'ran-once');
+  const fixture = (name, body) => {
+    const file = join(dir, `${name}.test.mjs`);
+    writeFileSync(file, `import { test } from 'node:test';\nimport { appendFileSync, existsSync, writeFileSync } from 'node:fs';\nappendFileSync(${JSON.stringify(log)}, '${name}\\n');\ntest('${name}', async () => { ${body} });\n`);
+    return file;
+  };
+  const hang = fixture('hang', 'setInterval(() => {}, 1000); await new Promise(() => {});');
+  const fail = fixture('fail', "throw new Error('always');");
+  const once = fixture('once', `if (!existsSync(${JSON.stringify(marker)})) { writeFileSync(${JSON.stringify(marker)}, ''); throw new Error('first time'); }`);
+  const passes = ['pass1', 'pass2', 'pass3'].map(n => fixture(n, ''));
+  const all = [hang, fail, once, ...passes];
+  try {
+    // The hung file is first in the queue, so the other process has to take everything else.
+    const rows = await runQueue(all, 2, { ms: f => f === hang ? 1000 : 1, requiresSwift: () => false, known: new Map(), deadlineOf: () => 4500 });
+    assert.deepEqual(rows.map(r => r.file).sort(), [...all].sort(), 'each file has exactly one row');
+    const row = f => rows.find(r => r.file === f);
+    for (const f of passes) assert.equal(row(f).status, 'PASS', f);
+    assert.equal(row(fail).status, 'FAILED'); assert.ok(!row(fail).besideOthers && !row(fail).timedOut);
+    assert.equal(row(once).status, 'FLAKY'); assert.equal(row(once).besideOthers, true);
+    assert.equal(row(hang).status, 'FAILED'); assert.equal(row(hang).timedOut, true);
+    assert.ok(row(hang).message.includes(`while running ${hang}`), row(hang).message);
+    assert.deepEqual(rows.filter(r => r.timedOut).map(r => r.file), [hang]);
+    const ran = readFileSync(log, 'utf8').split('\n').filter(Boolean).sort();
+    assert.deepEqual(ran, ['fail', 'fail', 'hang', 'once', 'once', 'pass1', 'pass2', 'pass3'], 'only the two that failed beside others ran again');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/* One lane process, so the order is the queue's own (longest expected first). */
+const inQueueOrder = async (bodies, check) => {
+  const dir = mkdtempSync(join(tmpdir(), 'locai-queue-'));
+  const log = join(dir, 'runs.log');
+  const all = Object.entries(bodies).map(([name, body]) => {
+    const file = join(dir, `${name}.test.mjs`);
+    writeFileSync(file, `import { test } from 'node:test';\nimport { appendFileSync, writeFileSync } from 'node:fs';\nimport { join } from 'node:path';\nappendFileSync(${JSON.stringify(log)}, '${name}\\n');\ntest('${name}', async () => { ${body} });\n`);
+    return file;
+  });
+  try {
+    const rows = await runQueue(all, 1, { ms: f => all.length - all.indexOf(f), requiresSwift: () => false, known: new Map(), deadlineOf: () => 4500 });
+    assert.deepEqual(rows.map(r => r.file).sort(), [...all].sort(), 'each file has exactly one row');
+    check(all.map(f => rows.find(r => r.file === f)), all, readFileSync(log, 'utf8').split('\n').filter(Boolean));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+test('runQueue: a file whose claim was cut short is FAILED, never lost', async () => {
+  // The first file leaves an empty claim on the second (queue index 1), as a full disk or a kill would.
+  await inQueueOrder({ cuts: "writeFileSync(join(process.env.TMPDIR, '..', 'claims', '1'), '', { flag: 'wx' });", skipped: '', after: '' }, (rows, all, ran) => {
+    assert.deepEqual(rows.map(r => r.status), ['PASS', 'FAILED', 'PASS']);
+    assert.ok(rows[1].message.includes(`no lane process reported it) before ${all[1]} reported`), rows[1].message);
+    assert.deepEqual(ran, ['cuts', 'after'], 'no lane process ran the skipped file');
+  });
+});
+
+test('runQueue: a rows file that is not a list fails each file its process took', async () => {
+  // The last file spoils the rows file and hangs, so its process is ended before it can write the rows again.
+  await inQueueOrder({ first: '', spoils: "writeFileSync(join(process.env.TMPDIR, '..', 'process-1.rows.json'), '{}'); setInterval(() => {}, 1000); await new Promise(() => {});" }, (rows) => {
+    assert.deepEqual(rows.map(r => r.status), ['FAILED', 'FAILED']);
+    assert.ok(rows.every(r => r.timedOut && r.message.includes('lane process 1 of 1')), rows.map(r => r.message).join('\n'));
+  });
+});
+
+test('jobsFor: about three quarters of the cores, at least 1, at most 8', () => {
   assert.equal(jobsFor(4), 3); assert.equal(jobsFor(1), 1); assert.equal(jobsFor(16), 8);
   assert.equal(jobsFor(0), 1); assert.equal(jobsFor(NaN), 1); assert.equal(jobsFor(undefined), 1);
 });
 
-test('budgetLine: names the five slowest files with seconds and the lane seconds', async () => {
-  const { budgetLine } = await import('./quick-lane.mjs');
+test('budgetLine: names the five slowest files with seconds and the lane seconds', () => {
   const rows = [10, 20, 30, 40, 50, 60, 70].map(s => ({ file: `t${s}.ts`, ms: s * 1000 }));
   const line = budgetLine(123_400, rows);
   assert.match(line, /123 s/);
@@ -545,4 +627,60 @@ test('planQuickLane: a test that imports a script which spawns another is select
 test('planQuickLane: a file reached only through a process is not direct coverage, so E2 still applies', () => {
   assert.ok(spawnFix(false).run('scripts/c.mjs').notes.some(n => n.code === 'E2'));
   assert.ok(!spawnFix(true).run('scripts/c.mjs').notes.some(n => n.code === 'E2'), 'a direct importer removes E2');
+});
+
+// ── v6.8.8.11 session 1: the lane is the Swift tests' only owner ───────────────────────────────────────────────────
+const swiftTests = suites.REQUIRES_SWIFT_TESTS;
+const swiftNoted = p => p.notes.some(n => n.code === 'SWIFT');
+const builtSwift = p => p.changeImpact.filter(c => /builds Swift/.test(c.why)).map(c => c.file);
+
+test('SWIFT: a changed Swift file or simulation runs every Swift test', () => {
+  assert.ok(swiftTests.length > 0 && swiftTests.every(f => tests.includes(f)), 'every listed Swift test is on disk');
+  for (const path of ['scripts/tai-native/Voice/BargeIn.swift', 'tests/support/made-up.swift', 'scripts/tai-native/bargein-sim.mjs']) {
+    assert.ok(SWIFT_INPUT.test(path), path);
+    const p = plan([path], { budgetMs: Infinity });
+    const run = new Set([...p.alwaysOn, ...files(p)]);
+    for (const t of swiftTests) assert.ok(run.has(t), `${path}: ${t}`);
+    assert.ok(swiftNoted(p), path);
+  }
+});
+
+test('SWIFT: a change to no Swift input selects no Swift test for that reason', () => {
+  assert.ok(!SWIFT_INPUT.test('scripts/tai-native/build.mjs'));
+  for (const path of ['docs/TESTING.md', 'src/components/NativeCapabilitiesLab.tsx']) {
+    const p = plan([path]);
+    assert.deepEqual(builtSwift(p), [], path);
+    assert.ok(!swiftNoted(p), path);
+  }
+});
+
+test('SWIFT: a milestone-tier Swift test still runs; a held one is deferred', () => {
+  const [held, milestone] = swiftTests;
+  const p = plan(['tests/support/made-up.swift'], { budgetMs: Infinity, suites: { ...suites, HELD_TESTS: [{ file: held }], MILESTONE_ONLY_TESTS: [held, milestone] } });
+  assert.ok(files(p).includes(milestone));
+  assert.ok(!files(p).includes(held));
+  assert.ok(p.deferred.some(d => d.file === held && /^held: builds Swift/.test(d.why)));
+});
+
+/* A test that can start the Swift compiler must be listed, so it runs alone and a Swift change selects it. Any test whose
+   code names swiftc or a native simulation counts; these name one and compile nothing. */
+const NAMES_SWIFT_BUT_COMPILES_NOTHING = {
+  'tests/artifact-contracts/sim-not-run-fails-the-file.ts': 'runs the simulation CLIs with an empty PATH and LOCAI_SWIFTC, to check that they report NOT RUN',
+  'tests/live-session/tai-native-build-stall.ts': 'runs build.mjs against a fake toolchain; swiftc is only a command name the fake answers',
+  'tests/live-session/v686-macos27-readiness.ts': 'runs build.mjs against a fake toolchain; swiftc is only a command name the fake answers',
+  'tests/live-session/v688-gate-t-identity.ts': 'reads the text of bargein-sim.mjs and Swift sources; runs neither',
+};
+test('REQUIRES_SWIFT_TESTS holds every test that can start the Swift compiler', () => {
+  const named = bundled.filter(f => /swiftc|-sim\.mjs/i.test(stripComments(readFileSync(f, 'utf8'))));
+  assert.deepEqual(named.filter(f => !swiftTests.includes(f)).sort(), Object.keys(NAMES_SWIFT_BUT_COMPILES_NOTHING).sort());
+});
+
+test('runBundledTestDetailed: analyze:false skips the dependency graph, except where something needs it', async () => {
+  const fast = suites.ALWAYS_ON_TESTS.reduce((a, b) => (data.timingsMs[b] < data.timingsMs[a] ? b : a));
+  const skipped = await runBundledTestDetailed(fast, 'quick-lane-noanalysis', [], { capture: true, analyze: false });
+  assert.equal(skipped.exitCode, 0, `${skipped.buildError ?? ''}${skipped.stdout}${skipped.stderr}`);
+  assert.equal(skipped.analysis, null); assert.equal(skipped.compile, null);
+  const kept = await runBundledTestDetailed(fast, 'quick-lane-analysis', [], { analyzeOnly: true, analyze: false });
+  assert.equal(kept.buildError, null);
+  assert.ok(kept.analysis?.inputs?.length > 0 && kept.compile);
 });

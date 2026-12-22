@@ -118,14 +118,17 @@ await provesAsync({ claim: undefined as never, id: 'v6853.b.transports_tag_origi
   const events: Array<(e: Record<string, unknown>) => void> = [];
   const bridge: SpeechBridge = {
     get: async () => ({ ok: true, status: 200, body: { running: true, ready: true } }),
-    post: async (path, body) => { if (path === '/tai/speech/command' && (body as { cmd?: string })?.cmd === 'start') setTimeout(() => events.forEach(f => f({ type: 'final', turnId: `t${seen.length}`, text: 'look at my screen' })), 1); return { ok: true, status: 200, body: { ok: true, running: true } }; },
+    post: async (path, body) => {
+      // Answer hello as the real helper does. Without it connect waited out two 8 s "ready" limits.
+      if (path === '/tai/speech/command' && (body as { cmd?: string })?.cmd === 'hello') setTimeout(() => events.forEach(f => f({ type: 'ready', transcriberAvailable: true })), 1);
+      if (path === '/tai/speech/command' && (body as { cmd?: string })?.cmd === 'start') setTimeout(() => events.forEach(f => f({ type: 'final', turnId: `t${seen.length}`, text: 'look at my screen' })), 1); return { ok: true, status: 200, body: { ok: true, running: true } }; },
     events: async (onEvent, signal) => { events.push(onEvent as never); onEvent({ type: 'ready' }); await new Promise<void>(r => signal.addEventListener('abort', () => r(), { once: true })); },
   };
   for (const ambient of [false, true]) {
     resetAmbientForTests(); if (ambient) { (globalThis as { fetch: unknown }).fetch = async () => Response.json({ ok: true, expiresAt: Date.now() + 60_000 }); await armAmbient({ minutes: 5 }); }
     const a = createAppleSpeechAdapter({ mode: 'qwen-local', allowFixtureSpeech: true, bridge, responder });
     const ac = new AbortController();
-    await a.connect({ signal: ac.signal, sink } as never).catch(() => undefined);
+    await a.connect({ signal: ac.signal, sink } as never);
     const before = seen.length; await a.startCapture?.().catch(() => undefined);
     for (let i = 0; i < 50 && seen.length === before; i++) await new Promise(r => setTimeout(r, 5));
     assert.equal(seen.at(-1), ambient ? 'ambient-wake' : 'active-speech', ambient ? 'heard while ambient was armed' : 'owner-started microphone');

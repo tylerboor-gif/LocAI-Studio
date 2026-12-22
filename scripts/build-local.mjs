@@ -11,7 +11,8 @@ await nativePreflight({selfRoot});
 // installed ancestor dependency tree without pretending dependencies were copied
 // into its isolated source. The guarded command remains Node + exact tsc entry.
 const require = createRequire(import.meta.url);
-run(require.resolve('typescript/bin/tsc'), ['-b']);
+// `--typechecked`: the caller has just run the same typecheck on this tree (CI's ci-typecheck step, which stops its stage when it fails).
+if (!process.argv.includes('--typechecked')) run(require.resolve('typescript/bin/tsc'), ['-b']);
 // Run the *pinned installed Vite entrypoint* under Node through the existing
 // app-env wrapper. Offline Mode explicitly authorizes Node, NOT arbitrary
 // standalone binaries; do not add unrestricted "vite" executable permission.

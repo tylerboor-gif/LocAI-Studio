@@ -45,15 +45,16 @@ export function quickLaneBase(env = process.env, root = process.cwd()) {
 export const baseCovers = (base) => !base || base.from !== 'before';
 
 /** Session 5: lines from the lane copied to this step's log (the lane's own output is captured): a test's TIMING line
- *  (repository paths, counts and milliseconds only), the shard timing, the budget, and a file that failed beside others. */
+ *  (repository paths, counts and milliseconds only), the lane's timing, the budget, and a file that failed beside others. */
 export const LOGGED = /^(TIMING |Quick lane timing:|Budget:|BESIDE OTHERS |━━ quick lane)/;
 
 /** v6.8.8.6 Gate 0 (item 1): the files the lane must run again, from LOCAI_QUICK_CARRY (scripts/ci-last-failed.mjs sets it
  *  from the branch's last finished sandbox run). Repository test paths only. */
 export const carriedFiles = (env = process.env) => [...new Set(String(env.LOCAI_QUICK_CARRY ?? '').split(/[\s,]+/).filter(f => /^(tests|scripts)\/[A-Za-z0-9._@\-/]+$/.test(f) && !f.split('/').includes('..')))];
 /** Gate 0 (item 1): the files this run failed, kept beside the receipt (LOCAI_QUICK_FAILED_OUT) so the branch's next run
- *  runs them again. A test that failed counts; FLAKY (passed on its rerun) and KNOWN do not. */
-export const failedFiles = (report) => (report?.rows ?? []).filter(r => r.status === 'FAILED' && /^(tests|scripts)\//.test(r.file) && !/^scripts\/(check-no-artifacts|boot-check)\.mjs$/.test(r.file)).map(r => r.file);
+ *  runs them again. A test that failed counts, and so does one this Mac could not run (NOT_RUN_MACOS: its Swift compiler did not
+ *  start), so a Swift change is tested once the compiler works again. FLAKY (passed on its rerun) and KNOWN do not. */
+export const failedFiles = (report) => (report?.rows ?? []).filter(r => (r.status === 'FAILED' || r.status === 'NOT_RUN_MACOS') && /^(tests|scripts)\//.test(r.file) && !/^scripts\/(check-no-artifacts|boot-check)\.mjs$/.test(r.file)).map(r => r.file);
 
 /** Gate 0 (item 6): free space on the temp folder's disk, where the lane builds its bundles, in GiB (one decimal), or null. */
 export function freeGiB(dir = tmpdir(), statfs = statfsSync) {
@@ -113,9 +114,9 @@ export async function run(ctx) {
     if (process.env.GITHUB_STEP_SUMMARY) { try { appendFileSync(process.env.GITHUB_STEP_SUMMARY, `**Budget:** ${budget} (${jobs} lane processes at once, ${cores} cores)\n\n`); } catch { /* the summary is a convenience */ } }
     // G5 (item 4): the 20 slowest files' times (a passing receipt carries numbers only; their names are in the lane's log, "Slowest files").
     // The lane's own output is captured here, so the names are printed to this step's log (repository test paths and times only).
-    /* v6.8.8.5 session 2 (Gate 0): every file's recorded time, so the next lane's shards are balanced by what the Mac
+    /* Every test file's recorded time, those that run alone too, so the next lane's queue is ordered by what the Mac
        measured (scripts/quick-lane-timings.mjs reads these lines into quick-lane-data.json). Paths and milliseconds only. */
-    (report.rows ?? []).filter(x => Number.isFinite(x.ms) && x.shard).forEach(x => (ctx.log ?? console.log)(`quick lane time ${x.file}:${x.ms}`));
+    (report.rows ?? []).filter(x => Number.isFinite(x.ms)).forEach(x => (ctx.log ?? console.log)(`quick lane time ${x.file}:${x.ms}`));
     (report.rows ?? []).filter(x => Number.isFinite(x.ms)).sort((a, b) => b.ms - a.ms).slice(0, 20).forEach((x, i) => { metrics[`slow${i + 1}Ms`] = x.ms; (ctx.log ?? console.log)(`quick lane slow${i + 1} ${x.file}:${x.ms}`); });
     if (r.code === 0) return { status: 'pass', code: 'OK', metrics };
     if (r.code === 3 && metrics.failed === 0) return { status: 'not-run', code: 'ESCALATED', metrics, detail };

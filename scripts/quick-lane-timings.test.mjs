@@ -2,13 +2,8 @@
 //   node --test scripts/quick-lane-timings.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseTimings, mergeTimings } from './quick-lane-timings.mjs';
-import { shardFiles } from './quick-lane.mjs';
-
-const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
+import { laneQueue, expectedLaneMs } from './quick-lane.mjs';
 
 test('parseTimings: reads time and slowN lines, with or without the GitHub timestamp, and ignores the rest', () => {
   const log = [
@@ -40,18 +35,13 @@ test('mergeTimings: overwrites only the given files, keeps others, sorts keys, a
   assert.ok(twice.about.startsWith('Per-file times.'));
 });
 
-test('shardFiles with the recorded times: the 98 s file is alone-ish and loads are balanced', () => {
-  const data = JSON.parse(readFileSync(join(REPO, 'scripts/quick-lane-data.json'), 'utf8'));
-  const t = data.timingsMs;
-  assert.equal(t['tests/recovery-review/owner-decision.tsx'], 98474, 'the recorded 98 s time is in the data');
-  const big = 'tests/recovery-review/owner-decision.tsx';
-  const files = [big, ...Array.from({ length: 60 }, (_, i) => `tests/fake/f${i}.ts`)];
-  const ms = f => t[f] ?? 2000;
-  const { shards } = shardFiles(files, 6, { ms });
-  const load = s => s.reduce((a, f) => a + ms(f), 0);
-  const bigShard = shards.find(s => s.includes(big));
-  assert.ok(bigShard.length <= 2, `the 98 s file should share with at most one other file, shard had ${bigShard.length}`);
-  assert.equal(shards.flat().length, files.length, 'every file is in exactly one shard');
-  const loads = shards.map(load);
-  assert.ok(Math.max(...loads) <= 98474 + 2000, `no shard should exceed the big file plus one small one: ${loads}`);
+test('merged times order the queue: the one long file goes first and alone bounds the lane', () => {
+  const big = 'tests/fake/big.ts';
+  const small = Array.from({ length: 60 }, (_, i) => `tests/fake/f${i}.ts`);
+  const { timingsMs } = mergeTimings({ timingsMs: Object.fromEntries(small.map(f => [f, 2000])) }, parseTimings(`quick lane slow1 ${big}:98000`), 'made up');
+  const ms = f => timingsMs[f];
+  const { queue, serial } = laneQueue([...small, big], { ms });
+  assert.equal(queue[0], big);
+  assert.equal(queue.length, small.length + 1); assert.deepEqual(serial, []);
+  assert.equal(expectedLaneMs(queue, 6, ms), 98000);
 });

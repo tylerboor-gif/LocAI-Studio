@@ -1,3 +1,19 @@
+# v6.8.8.11 session 1: CI and testing speed-up, and the v6.8.8.10 archive (NOT RELEASED; `claude/beautiful-dijkstra-5j1qyg`, from `8a6c6a45`)
+
+Report: [GATE_S1](docs/build-contract/v6.8.8.11/GATE_S1.md). Plan: [PLAN](docs/build-contract/v6.8.8.11/PLAN.md). Built and checked on Linux; the CI Mac's times are its own run's. No app code, no Swift source, $0.
+
+| Item | State |
+|---|---|
+| Archive `archive/build-contracts-to-v6.8.8.10` (from `8a6c6a45`), older folders and links moved | Done |
+| Legacy v6.8.7.2 diagnostics out of `sandbox-ci`; `screen-geometry-diagnostic.yml` retired | Done |
+| Swift tests: one owner (the quick lane), all of them when Swift changed | Built as a planner rule |
+| The four Swift apps kept between runs; the types checked once a run, not twice | Built |
+| One kept, proven Python (`scripts/ci-python.mjs`) | Built |
+| Quick lane: one shared queue in place of fixed shards | Built |
+| Persistent compile cache | NOT BUILT, on measurement (question 1 in RESUME); the unused compile analysis is skipped instead |
+| Slowest tests fixed at their cause | Done; list in GATE_S1 |
+| `docs/TESTING.md`: one pre-push rule (house rule 20) | Done |
+
 # v6.8.8.10: the close (Gate Z.0 six fixes from Ty's 12-21 smokes, then Gate Z; NOT RELEASED; candidate on claude/focused-faraday-4ijoxk, continued from `31da05e7`)
 
 Close report: [CLOSEOUT](docs/build-contract/v6.8.8.10/CLOSEOUT.md). Starts from session 5's tip `31da05e7` (run 50889664451 on `9ea3d0e8`, green). One code push without the skip marker at the end; its run is named in RESUME.

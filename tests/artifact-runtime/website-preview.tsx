@@ -25,6 +25,14 @@ import { pinExecutionOutputs } from '../../src/utils/executionImport';
 import { HubWorkspace } from '../../src/components/HubWorkspace';
 import { RUNTIME_FIXTURE_FILES } from '../../src/data/artifactRuntimeFixture';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
+import { setSteadyClock } from '../../src/utils/steadyTimer';
+
+// The emulated DOM never loads an iframe, so the runner's 8 s self-test limit can only expire. Expire it at once;
+// the production runner and its timed-out result are unchanged.
+const realSetTimeout = globalThis.setTimeout;
+globalThis.setTimeout = ((fn: () => void, ms?: number, ...rest: unknown[]) => realSetTimeout(fn, ms === 8000 ? 20 : ms, ...rest)) as typeof setTimeout;
+// The scheduler looks again every 400 ms. Look sooner; other waits keep their length.
+setSteadyClock({ every(ms, fn) { const h = setInterval(fn, ms === 400 ? 10 : ms); return () => clearInterval(h); } });
 
 await ensureJobsLoaded(); await ensureProjectsLoaded(); setProjects([]); setJobs([]);
 const J = (id: string) => getJobs().find(j => j.id === id)!;

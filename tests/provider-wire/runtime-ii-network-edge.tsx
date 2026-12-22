@@ -67,6 +67,18 @@ const EXPECTED:Partial<Record<Mode,{failureClass:string;code:string;dispatches:n
   invalidkey:{failureClass:'credential-required',code:'provider-failed',dispatches:1},
 };
 
+// A faster clock for the job run only: every timer and Date.now move together, so each wait keeps its full length on
+// this clock (the observer still gives the page 1.5 s before FAIL) and the order of deadlines is unchanged.
+const RATE=5;let ahead=0;const realNow=Date.now.bind(Date);Date.now=()=>realNow()+ahead;
+async function onFastClock<T>(run:()=>Promise<T>):Promise<T>{
+  const real={now:Date.now,timeout:globalThis.setTimeout,interval:globalThis.setInterval},start=realNow(),base=ahead;
+  Date.now=()=>start+base+(realNow()-start)*RATE;
+  globalThis.setTimeout=((fn:()=>void,ms=0,...rest:unknown[])=>real.timeout(fn,ms/RATE,...rest)) as typeof setTimeout;
+  globalThis.setInterval=((fn:()=>void,ms=0,...rest:unknown[])=>real.interval(fn,ms/RATE,...rest)) as typeof setInterval;
+  // Time never steps back afterwards.
+  try{return await run();}finally{ahead=base+(realNow()-start)*(RATE-1);Date.now=real.now;globalThis.setTimeout=real.timeout;globalThis.setInterval=real.interval;}
+}
+
 async function runCase(mode:Mode){
   const j=newJob('Chess '+mode,'',contract.goal,{output:'job',jobCeilingUsd:5,allowUnknownSpend:false,reviewPolicy:'final-output',compactAtEnd:false,maxRepairs:mode==='wrong'?1:0,maxParallel:1} as never);
   j.roles=[role('lead','gemini','gemini-3.5-flash',{kind:'lead',canWrite:false,brief:'Plan and review',ceilingUsd:2}),role('worker','gemini','gemini-3.5-flash',{brief:'Implement the chess artifact',ceilingUsd:2}),role('opponent','kimi',MODEL,{canWrite:false,brief:'Runtime II chess opponent seat',ceilingUsd:1})];
@@ -95,7 +107,7 @@ async function runCase(mode:Mode){
   const sender=makeRunRoundtableSpeaker({geminiKey:'fixture-gemini-secret',kimiKey:'fixture-kimi-secret',mcpServers:[],pendingToolCalls:{current:[]},xaiPriceFor:()=>null} as never);
   const env=installEmulatedBrowser();setRuntimeSandboxRunner(vmRuntimeRunner);
   try{
-    await runJob({runTurn:sender,getConnections:()=>conns as never,onSpend:()=>{}},j.id);
+    await onFastClock(()=>runJob({runTurn:sender,getConnections:()=>conns as never,onSpend:()=>{}},j.id));
     await until(()=>!isJobBusy(j.id),'chess job settled · '+mode,40000);
   }finally{env.restore();setRuntimeSandboxRunner(null);globalThis.fetch=old;}
   return {done:getJobs().find(x=>x.id===j.id)!,runtimeWires};

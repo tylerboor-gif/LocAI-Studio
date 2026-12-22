@@ -109,16 +109,18 @@ export const lastLine = output => String(output ?? '').split('\n').map(l => l.tr
  */
 export function runNpmProbe(def, { root, logFile, spawnImpl = spawn }) {
   return new Promise(resolve => {
+    // The log is a copy for reading later. One that cannot be written (a full disk, no folder) never ends or holds up the run.
     const log = createWriteStream(logFile, { mode: 0o600 });
+    log.on('error', () => {});
     const child = spawnImpl('npm', ['run', '--silent', def.script], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: process.env });
     let tail = '';
-    const keep = chunk => { tail = (tail + String(chunk)).slice(-65536); };
+    const keep = chunk => { tail = (tail + String(chunk)).slice(-65536); if (!log.destroyed) log.write(chunk); };
     child.stdout?.on('data', keep); child.stderr?.on('data', keep);
-    child.stdout?.pipe(log, { end: false }); child.stderr?.pipe(log, { end: false });
     let timedOut = false;
     const timer = setTimeout(() => { timedOut = true; child.kill('SIGTERM'); setTimeout(() => child.kill('SIGKILL'), 5000).unref?.(); }, def.timeoutSec * 1000);
     const detail = extra => ({ ...(firstErrorLine(tail) ? { firstError: firstErrorLine(tail) } : {}), ...(lastLine(tail) ? { lastLine: lastLine(tail) } : {}), script: def.script, ...extra });
-    const done = r => { clearTimeout(timer); log.end(); resolve(r); };
+    // The result comes once the log is closed (or has failed), so whoever has it can read or remove the log at once.
+    const done = r => { clearTimeout(timer); if (log.closed) return resolve(r); log.once('close', () => resolve(r)); log.end(); };
     child.on('error', e => done({ status: 'fail', code: 'SPAWN_FAILED', detail: { error: String(e?.message ?? e), script: def.script } }));
     child.on('close', code => done(timedOut ? { status: 'fail', code: 'TIMEOUT', detail: detail({ timeoutSec: def.timeoutSec }) }
       : code === 0 ? { status: 'pass', code: 'OK' }

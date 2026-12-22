@@ -4,6 +4,7 @@
 // No microphone, recognizer, voice or Mac is claimed: real timings on the Mac are the probe kit's.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
+import { startVirtualClock } from '../support/virtualClock';
 import { LATE_JOIN_MS, CONTINUATION_MS, createAppleSpeechAdapter, EARLY_START_STABLE_MS, type HelperEvent, type SpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import { submitTypedTurn } from '../../src/utils/tai/typedTurn';
@@ -110,6 +111,46 @@ proves({ claim: undefined as never, id: 'v6874.d1_9.conversation_start_record', 
   assert.equal(conversationStartRecord(s, { firstSoundAt: 2000, endedAt: 4000, endedBy: 'x' }), null, 'it made a sound: not a drop');
   assert.deepEqual(conversationStartRecord(s, { firstSoundAt: 2500 }), { id: 'start-tai-1-answered', kind: 'conversation-start', at: 1000, sessionId: 'tai-1', mode: 'qwen-apple', outcome: 'answered', firstSoundMs: 1500 });
 });
+
+// This one runs first, on the real clock: it talks to a real launcher over HTTP.
+await provesAsync({ claim: undefined as never, id: 'v6874.d1_2.launcher_keeps_pocket_lines_and_replays_them', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'locai-tai-services ackPrepare → ackWarmLoop (pocket.synthesize, yields to a reply) → ackReady; ackSpeak → playAudio (fixture LocAI Voice); interrupt; voice change drops' }, async () => {
+  const L = await ttsLauncher('all-downloaded', { LOCAI_POCKET_FIXTURE: '1' });
+  const post = (body: Record<string, unknown>) => L.bridge.post('/tai/speech/command', body);
+  const pocketJson = (path: string, body?: unknown) => L.fetcher(`/launcher/tai/pocket/${path}`, { method: body === undefined ? 'GET' : 'POST', headers: { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }).then(r => r.json());
+  const ackReceipts = async () => ((await pocketJson('status')).receipts as Array<{ purpose?: string; outcome?: string }>).filter(r => r.purpose === 'acknowledgment');
+  try {
+    await L.listen();
+    await pocketJson('warm', { voiceId: 'pocket:jane' });
+    assert.equal((await post({ cmd: 'ackSpeak', utteranceId: 'r0-ack', replyId: 'r0', voiceId: 'pocket:jane', text: 'Let me think.' })).status, 409, 'nothing kept yet: refused, nothing said');
+    const prep = await post({ cmd: 'ackPrepare', voiceId: 'pocket:jane', lines: ['Let me think.', 'One moment.'] });
+    assert.equal(prep.ok, true); assert.deepEqual(prep.body.ready, []);
+    // A reply's sentence arrives during the warm-up: the warm-up yields to it.
+    await post({ cmd: 'speakGenerated', utteranceId: 'rr-s1', replyId: 'rr', voiceId: 'pocket:jane', fallbackVoiceId: 'fixture.voice.ava', text: 'The reply comes first.', whenNotReady: 'apple', final: true });
+    await until(() => L.events.some(e => e.type === 'ttsEnded' && e.utteranceId === 'rr-s1'), 'the reply spoke');
+    assert.ok(!L.events.some(e => e.type === 'ttsFallback' && e.utteranceId === 'rr-s1'), 'the reply was not pushed to the fallback voice');
+    await until(() => L.events.filter(e => e.type === 'ackReady' && e.voiceId === 'pocket:jane').length === 2, 'both lines kept', 8000);
+    const made = (await ackReceipts()).filter(r => r.outcome === 'completed').length;
+    assert.equal(made, 2, 'each line synthesised once');
+    assert.deepEqual((await post({ cmd: 'ackPrepare', voiceId: 'pocket:jane', lines: ['Let me think.', 'One moment.'] })).body.ready, ['Let me think.', 'One moment.'], 'kept: nothing is made again');
+    // Replayed through LocAI Voice's playback, as a sentence of the reply; no synthesis.
+    assert.equal((await post({ cmd: 'ackSpeak', utteranceId: 'r1-ack', replyId: 'r1', voiceId: 'pocket:jane', text: 'Let me think.' })).status, 202);
+    await until(() => L.events.some(e => e.type === 'ttsEnded' && e.utteranceId === 'r1-ack'), 'the line played');
+    assert.ok(L.events.some(e => e.type === 'ttsStarted' && e.utteranceId === 'r1-ack' && e.generated === true), 'LocAI Voice played it as generated speech');
+    assert.equal((await ackReceipts()).filter(r => r.outcome === 'completed').length, made, 'replay is not synthesis');
+    // Stop while it is handed over: nothing more of it plays.
+    await post({ cmd: 'ackSpeak', utteranceId: 'r2-ack', replyId: 'r2', voiceId: 'pocket:jane', text: 'One moment.' });
+    await post({ cmd: 'interrupt', cause: 'stop-control' });
+    await sleep(800);
+    assert.ok(!L.events.some(e => e.type === 'ttsEnded' && e.utteranceId === 'r2-ack' && e.completed === true), 'Stop stops the line');
+    // Another voice: Jane's lines are dropped.
+    await post({ cmd: 'ackPrepare', voiceId: 'pocket:anna', lines: ['Let me think.'] });
+    assert.equal((await post({ cmd: 'ackSpeak', utteranceId: 'r3-ack', replyId: 'r3', voiceId: 'pocket:jane', text: 'Let me think.' })).status, 409);
+  } finally { await L.close(); }
+});
+
+/* The scenarios below wait on the adapter's and the stand-in helper's timers (about 37 s of them). On the virtual clock
+   they keep their length and take no real time (support/virtualClock.ts). */
+const realClock = startVirtualClock();
 
 // ── the scripted LocAI Voice helper ──
 type Cmd = { at: number; cmd: string; utteranceId?: string; text?: string; replyId?: string; turnId?: string; why?: string };
@@ -415,41 +456,6 @@ await provesAsync({ claim: undefined as never, id: 'v6874.d1_7.callers_note_no_c
   off(); await c.stop();
 });
 
-await provesAsync({ claim: undefined as never, id: 'v6874.d1_2.launcher_keeps_pocket_lines_and_replays_them', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'locai-tai-services ackPrepare → ackWarmLoop (pocket.synthesize, yields to a reply) → ackReady; ackSpeak → playAudio (fixture LocAI Voice); interrupt; voice change drops' }, async () => {
-  const L = await ttsLauncher('all-downloaded', { LOCAI_POCKET_FIXTURE: '1' });
-  const post = (body: Record<string, unknown>) => L.bridge.post('/tai/speech/command', body);
-  const pocketJson = (path: string, body?: unknown) => L.fetcher(`/launcher/tai/pocket/${path}`, { method: body === undefined ? 'GET' : 'POST', headers: { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }).then(r => r.json());
-  const ackReceipts = async () => ((await pocketJson('status')).receipts as Array<{ purpose?: string; outcome?: string }>).filter(r => r.purpose === 'acknowledgment');
-  try {
-    await L.listen();
-    await pocketJson('warm', { voiceId: 'pocket:jane' });
-    assert.equal((await post({ cmd: 'ackSpeak', utteranceId: 'r0-ack', replyId: 'r0', voiceId: 'pocket:jane', text: 'Let me think.' })).status, 409, 'nothing kept yet: refused, nothing said');
-    const prep = await post({ cmd: 'ackPrepare', voiceId: 'pocket:jane', lines: ['Let me think.', 'One moment.'] });
-    assert.equal(prep.ok, true); assert.deepEqual(prep.body.ready, []);
-    // A reply's sentence arrives during the warm-up: the warm-up yields to it.
-    await post({ cmd: 'speakGenerated', utteranceId: 'rr-s1', replyId: 'rr', voiceId: 'pocket:jane', fallbackVoiceId: 'fixture.voice.ava', text: 'The reply comes first.', whenNotReady: 'apple', final: true });
-    await until(() => L.events.some(e => e.type === 'ttsEnded' && e.utteranceId === 'rr-s1'), 'the reply spoke');
-    assert.ok(!L.events.some(e => e.type === 'ttsFallback' && e.utteranceId === 'rr-s1'), 'the reply was not pushed to the fallback voice');
-    await until(() => L.events.filter(e => e.type === 'ackReady' && e.voiceId === 'pocket:jane').length === 2, 'both lines kept', 8000);
-    const made = (await ackReceipts()).filter(r => r.outcome === 'completed').length;
-    assert.equal(made, 2, 'each line synthesised once');
-    assert.deepEqual((await post({ cmd: 'ackPrepare', voiceId: 'pocket:jane', lines: ['Let me think.', 'One moment.'] })).body.ready, ['Let me think.', 'One moment.'], 'kept: nothing is made again');
-    // Replayed through LocAI Voice's playback, as a sentence of the reply; no synthesis.
-    assert.equal((await post({ cmd: 'ackSpeak', utteranceId: 'r1-ack', replyId: 'r1', voiceId: 'pocket:jane', text: 'Let me think.' })).status, 202);
-    await until(() => L.events.some(e => e.type === 'ttsEnded' && e.utteranceId === 'r1-ack'), 'the line played');
-    assert.ok(L.events.some(e => e.type === 'ttsStarted' && e.utteranceId === 'r1-ack' && e.generated === true), 'LocAI Voice played it as generated speech');
-    assert.equal((await ackReceipts()).filter(r => r.outcome === 'completed').length, made, 'replay is not synthesis');
-    // Stop while it is handed over: nothing more of it plays.
-    await post({ cmd: 'ackSpeak', utteranceId: 'r2-ack', replyId: 'r2', voiceId: 'pocket:jane', text: 'One moment.' });
-    await post({ cmd: 'interrupt', cause: 'stop-control' });
-    await sleep(800);
-    assert.ok(!L.events.some(e => e.type === 'ttsEnded' && e.utteranceId === 'r2-ack' && e.completed === true), 'Stop stops the line');
-    // Another voice: Jane's lines are dropped.
-    await post({ cmd: 'ackPrepare', voiceId: 'pocket:anna', lines: ['Let me think.'] });
-    assert.equal((await post({ cmd: 'ackSpeak', utteranceId: 'r3-ack', replyId: 'r3', voiceId: 'pocket:jane', text: 'Let me think.' })).status, 409);
-  } finally { await L.close(); }
-});
-
 // ── Owner Checkpoint A correctives (C2, C7): Ty's desk session, where "What's this?" arrived as "What", "Whats", "What's this?" ──
 await provesAsync({ claim: undefined as never, id: 'v6874.cpa.c2.short_pointing_question_closes_early', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'floor/finishRule.shortPointingQuestion → appleSpeechAdapter.onPartial → closeOnCompleteRequest' }, async () => {
   for (const t of ["What's this?", 'whats this', 'what is that', 'Who is that?', 'what are these', 'where does this go']) assert.ok(shortPointingQuestion(t), t);
@@ -639,4 +645,5 @@ await provesAsync({ claim: undefined as never, id: 'v6874.k1.boundary_only_to_a_
   await c.stop();
 });
 
+realClock();
 finishEvidenceSuite('v6.8.7.4 Gate 1 — the floor: acknowledgment, finishing, early start, unheard replies, start drops');

@@ -1102,7 +1102,7 @@ export const REQUIRES_SWIFT_TESTS: readonly string[] = [
   'tests/live-session/v6873-desk-rate-swift.ts',
   'tests/live-session/v6873-desk-memory.ts',
   // Grid modernization (2026-11-17, Ty's answer 1): these compile a Swift simulation too. Without Swift they now report
-  // NOT RUN (needs macOS) instead of failing, and the sandbox's Swift-only step runs them (screen-geometry reached the grid
+  // NOT RUN (needs macOS) instead of failing, and the CI Mac's quick lane runs them all when Swift changes (screen-geometry reached the grid
   // unseen because v686-iphone-senses was not listed).
   'tests/live-session/v686-iphone-senses.ts',
   'tests/live-session/tai-voice-yield.ts',
@@ -1115,7 +1115,8 @@ export const REQUIRES_SWIFT_TESTS: readonly string[] = [
   'tests/live-session/v6886-s6b-gate-c-voice.ts',
   'tests/live-session/v6888-s8-gate-v-voice.ts',   // v6.8.8.8 s8 Gate V (V6): the barge-in simulation's V6a row
   'tests/live-session/v6888-s9a-name-fold-native.ts',   // v6.8.8.8 s9A C1, C3: Swift nameFold and libraryNear equal the JS twins
-  'tests/live-session/v6888-s9a-b11-voice.ts',   // v6.8.8.8 s9A B11: the barge-in simulation's B11a and B11b rows  'tests/live-session/v6881-shape-math.ts',   // v6.8.8.8 s10Z (Z3): compiles Shape/ShapeMath.swift with spawnSync(swiftc); NOT RUN without a toolchain, so it was missing here
+  'tests/live-session/v6888-s9a-b11-voice.ts',   // v6.8.8.8 s9A B11: the barge-in simulation's B11a and B11b rows
+  'tests/live-session/v6881-shape-math.ts',   // v6.8.8.8 s10Z (Z3): compiles Shape/ShapeMath.swift with spawnSync(swiftc); NOT RUN without a toolchain, so it was missing here
   'tests/live-session/v68810-s2-gate-a-swift.ts',   // v6.8.8.10 s2 Gate A: Senses/DesktopBridgeRules.swift equals desktop-bridge.mjs (swiftc)
 ];
 export const requiresSwift = (path: string) => REQUIRES_SWIFT_TESTS.includes(path.replace(/\\/g, '/'));
