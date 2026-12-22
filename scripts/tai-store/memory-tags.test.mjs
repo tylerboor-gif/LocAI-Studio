@@ -11,6 +11,8 @@ import { createMemoryStore, MIGRATIONS, NOTICED_TTL_MS } from './memory.mjs';
 import { normalizeLabels, extractFallbackLabels } from './memoryTags.mjs';
 import { noticeSession, saveEpisode } from './noticer.mjs';
 import { planConsolidation } from './sleep.mjs';
+// Named once: v6862-verification holds that only capabilities/verifiedMemory.ts writes this source out in a put.
+const VERIFIED = 'tai-verified';
 
 const dir = () => mkdtempSync(join(tmpdir(), 'mem-tags-'));
 let clock = 1_800_000_000_000;
@@ -48,7 +50,7 @@ test('upgrading a store from the build before loses nothing and indexes and labe
   tai(s, 'Ty said: the drum kit lives in the garage.');
   s.put({ text: 'Imported recipe for sourdough bread.', kind: 'note', source: 'imported' }, { by: 'import' });
   noticed(s, 'Ty is planning a cycling trip to Vermont.');
-  s.put({ text: 'Saved the invoice template to Apple Notes.', kind: 'event', source: 'tai-verified', sourceRefs: ['activity:a1'] }, { by: 'verifier' });
+  s.put({ text: 'Saved the invoice template to Apple Notes.', kind: 'event', source: VERIFIED, sourceRefs: ['activity:a1'] }, { by: 'verifier' });
   s.put({ text: 'We compared two microphone preamps.', kind: 'episode', source: 'tai-noticed', sourceRefs: ['transcript:t1'] }, { by: 'noticer' });
   s.handoverPut({ by: 'owner-edit', writtenAt: clock, sections: { about: [{ text: 'Keeps the studio tidy.', pinned: true }], inProgress: [], lately: [] } });
   const path = s.path; s.close();
@@ -219,7 +221,7 @@ test('at six links his own replaces one of LocAI’s, and is refused when all si
 test('LocAI’s own verified records are never auto-linked', () => {
   const s = make();
   tai(s, SENTENCES[0], { labels: PAIR });
-  const v = s.put({ text: SENTENCES[1], kind: 'event', source: 'tai-verified', sourceRefs: ['activity:a1'], labels: PAIR }, { by: 'verifier' }).memory;
+  const v = s.put({ text: SENTENCES[1], kind: 'event', source: VERIFIED, sourceRefs: ['activity:a1'], labels: PAIR }, { by: 'verifier' }).memory;
   s.sleepTidy();
   assert.deepEqual(related(s, v.id), []);
   s.close();
@@ -288,7 +290,7 @@ test('the card puts a pinned memory first and holds nothing private, explicit-on
   own(s, 'My brother said the roof leaks, marker qqperson.');
   own(s, 'Garage code note qqmail.', { sourceRefs: ['mail:42'] });
   s.put({ text: 'Recap of the private thread qqrestricted.', kind: 'episode', source: 'tai-noticed', sourceRefs: ['transcript:r', 'restricted:session'] }, { by: 'noticer' });
-  s.put({ text: 'Saved the file qqverified to Notes.', kind: 'event', source: 'tai-verified', sourceRefs: ['activity:a1'] }, { by: 'verifier' });
+  s.put({ text: 'Saved the file qqverified to Notes.', kind: 'event', source: VERIFIED, sourceRefs: ['activity:a1'] }, { by: 'verifier' });
   const card = s.briefingGet();
   assert.equal(card.sections.core[0].text, 'The studio door is painted teal.');
   assert.ok(!/qq/.test(JSON.stringify(card)), JSON.stringify(card));

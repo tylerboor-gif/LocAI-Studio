@@ -9,7 +9,7 @@ Kickoff: [SESSION_4](docs/build-contract/v6.8.8.11/SESSION_4.md). Report: [GATE_
 | Gate A: labels, links and a word index beside every memory; a delete takes them all; routes for labels, links, pins and the card | `b3befaba` code (skip marker) |
 | Gate B: recall by words, topic and meaning, one hop along links, past conversations beside the facts; the Briefing Card at the end of every deep brain's start | `b3befaba`, `6c4ab7a2` code (skip marker) |
 | Gate C: `recall_past` for the local model, the private cloud, a paid brain and the realtime voices, by what each may see | `6c4ab7a2` code (skip marker) |
-| Tests and Rule 19 rewrites | PENDING |
+| Tests, Rule 19 rewrites and the faults they found | `33f7d7d7` (skip marker) and the CI push |
 
 Not done and not claimed: owner-Mac acceptance; the upgrade of Ty's own memory file; a real call to any provider; the milestone grid; the merge.
 

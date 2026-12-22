@@ -56,7 +56,7 @@ await provesAsync({ ...C, id: 'v6865.g5.search_query_goes_before_indexing_batche
   try {
     const records = Array.from({ length: 70 }, (_, i) => ({ id: `g5-${i}`, prompt: `background prompt ${i}` }));
     const indexing = ensureEmbeddings(records, '');
-    await tick();
+    while (!calls.length) await tick();   // v6.8.8.11 s4: the first batch is running, however busy the machine (a fixed 5 ms lost beside other tests)
     const ranking = semanticRank('live question', '', records.slice(0, 3));
     await tick(); first.open();
     await Promise.all([indexing, ranking]);

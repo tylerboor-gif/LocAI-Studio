@@ -79,7 +79,13 @@ SQLite's word index has the same habit: it keeps a deleted row's words until a l
 
 ## Checked here
 
-`npx tsc -b`, the design check, the repository hygiene check and `node scripts/preflight.mjs` are clean. The push check (444 files) is running.
+`npx tsc -b`, the design check, the repository hygiene check and `node scripts/preflight.mjs` are clean. The push check ran 444 files on the final code: 433 passed.
+
+- Nine of the other eleven need a Swift compiler, which this container lacks, and fail for that reason only: `tai-ambient`, `tai-senses`, `tai-voice-bargein`, `tai-voice-yield`, `v686-iphone-senses`, `v686-mic`, `v6862-apple-tools`, `v6884-turn-native`, `v6886-s5b-gate-r-voice`.
+- `v6862-verification` found the source name it guards written out in one of this session's new test files. The new test names it once now; the guard is unchanged.
+- `v6865-live-beats-background` waited a fixed 5 ms and lost beside other tests. It now waits for the event.
+
+Both were run again after their fix and pass. Only test files changed after the check.
 
 **The upgrade, on a memory file written by last session's own code** (300 memories of every kind, one deleted, a note with a pinned line), under Node 22 and Node 24:
 
