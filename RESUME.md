@@ -11,7 +11,7 @@ This session changed CI and tests only: no app change, no Swift, no rebuild, no 
 
 ## Next: session 2
 
-A fresh builder starts from this branch's tip and the plan's session 2. Read in its first CI run: the four Swift apps and the Python should say reused, and a Swift change should run all 24 Swift tests (none ran in session 1: no Swift changed).
+A fresh builder starts from this branch's tip and the plan's session 2. Read in its first CI run: the four Swift apps and the Python should say reused, and a Swift change should run all 24 Swift tests (none ran in session 1: no Swift changed). Session 2 changes `DesktopBridgeModule.swift`, so the apps are rebuilt anyway: that is the time for the small `scripts/tai-native/build.mjs` stamp fix GATE_S1 leaves open ("The review", last paragraph).
 
 ## For the milestone grid at the end of the build
 

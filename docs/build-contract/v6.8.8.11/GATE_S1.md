@@ -41,6 +41,8 @@ A process that hangs now loses only the file it was running, not the rest of its
 
 ## Why there is no compile cache
 
+**Ty's ruling (2026-12-22): leave the compile cache out**, for the measurement and the disk space it saves.
+
 449 bundles took 1.2 GB. On six real pushes 9 to 27 of the 87 to 730 files run would have matched a kept bundle, which saves 1 to 3 seconds. The runner has 2 to 3 GB free. Skipping the unused analysis takes about a quarter off each compile's overhead, about 20 seconds of work on a full push.
 
 ## Slow tests

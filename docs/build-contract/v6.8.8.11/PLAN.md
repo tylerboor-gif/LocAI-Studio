@@ -11,6 +11,7 @@
 ## Goals (What v6.8.8.11 Proves)
 
 1. **Faster CI & zero builder friction (Session 1):** Cut self-hosted `locai-sandbox` wall time substantially by removing legacy v6.8.7.2 diagnostic steps, caching the pinned Python fixture venv on the runner, gating Swift-only tests on Swift changes, enabling esbuild compile caching in the quick lane, fixing the top slow outlier tests, and cleaning up contradictory pre-push rules in `docs/TESTING.md`. Archive `v6.8.8.10` cleanly per House Rule 16.
+   - **Ty's ruling (2026-12-22):** esbuild compile caching is left out of v6.8.8.11. Measured first, it would save 1 to 3 seconds a push and take about 2 GB of a CI Mac with 2 to 3 GB free ([GATE_S1](GATE_S1.md)).
 2. **Living Stage background-work visuals, cached voice previews & smooth Desktop Bridge grant (Session 2 — Visuals First):**
    - Replace the clipped bare `<TaiDoingLine/>` on the stage with lit nodes on TIA's neural network and dedicated visual states (added to the Visual-State Previewer) for **Handover Note**, **Check-up**, and **Sleep / Dreaming** (interactive mock-up locked by Ty before coding — Rule 11).
    - Add one-click **▶ Preview** buttons for Grok Realtime and Gemini Live voices with permanent on-Mac audio caching (`.locai/tai/voices/previews/`) so each voice only costs ~$0.001 once and plays instantly for $0 forever after.
