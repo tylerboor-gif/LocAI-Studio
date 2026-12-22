@@ -1,4 +1,4 @@
-// ── TaiDesktopPermission.tsx (v6.8.8.11 session 2, Gate C) — "Test permission" on the Desktop Bridge's cards (Abilities › This Mac) ──
+// ── TaiDesktopPermission.tsx (v6.8.8.11 session 2, Gate C) — "Test permission" on the Desktop Bridge's cards (Abilities › Permissions & Sources) ──
 // macOS asks once per app whether LocAI Senses may control Finder, Chrome or Safari. This brings the question up when he presses, and
 // says what each app answered. LocAI Senses asks the app only how many windows it has: nothing he selected or has open is read.
 import { useEffect, useRef, useState } from 'react';

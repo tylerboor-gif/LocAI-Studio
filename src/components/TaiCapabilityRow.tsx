@@ -9,7 +9,7 @@
 //   · "Cannot run" only when macOS has not granted access, with the one button that asks macOS (from an owner click);
 //   · a capability whose permission is a row of the top list (Reminders, Mail, Contacts, web pages) is not listed below.
 // consent.mjs arm() writes LocAI's own ledger only and never asks macOS, so no switch here raises a macOS prompt.
-import type { ReactNode } from 'react';
+import type { HTMLAttributes, ReactNode } from 'react';
 import { Button } from './ui';
 import type { TaiCapability } from '../utils/tai/contracts';
 import { DECLARED_CAPABILITIES } from '../utils/tai/capabilities/declared';
@@ -98,4 +98,20 @@ export function MacAccessNote({ c, onAsked }: { c: TaiCapability; onAsked: () =>
   if (p === 'not-requested') return <p className="ui-note" data-tai-mac-access={mod}>macOS has not been asked for {mac.name} access yet, so TIA can’t use this.{' '}
     <Button size="sm" onClick={() => void nativeInvoke('senses', mod, 'requestAccess', {}, { deadlineMs: 120000 }).catch(() => null).finally(onAsked)} data-tai-mac-ask={mod}>Ask macOS for {mac.name} access</Button></p>;
   return <p className="ui-note" data-tai-mac-access={mod}>macOS does not let LocAI use your {mac.name.toLowerCase()} ({p}), so TIA can’t use this. Allow LocAI in System Settings › Privacy &amp; Security › {mac.pane}.</p>;
+}
+
+/* ── v6.8.8.11 s5 (Gate C2; Ty 12-22, locked): one source, one row ──
+   A source's three answers stood on three tabs: on or off on its card, "Asks first / On her own" under it, and whether a cloud brain
+   may see it on a card of its own under Brains & Hub. They stand side by side here, right after the source's name. */
+export function SourceHead() {
+  return <div className="tai-source is-head" aria-hidden="true"><span>Source</span><span>On</span><span>How she uses it</span><span>Cloud may see</span></div>;
+}
+export function SourceRow({ title, status, control, runs, cloud, description, foot, children, className, ...rest }: { title: ReactNode; status?: ReactNode; control?: ReactNode; /** Ask first / On her own, or its fixed answer */ runs?: ReactNode; /** whether a paid or realtime brain may be sent it */ cloud?: ReactNode; description?: ReactNode; foot?: ReactNode } & Omit<HTMLAttributes<HTMLDivElement>, 'title'>) {
+  return <div className={`tai-source${className ? ` ${className}` : ''}`} role="group" {...rest}>
+    <div className="tai-source-what"><span className="tai-source-title">{title}{status}</span>{description && <p className="tai-source-says">{description}</p>}</div>
+    <div className="tai-source-on">{control}</div>
+    <div className="tai-source-runs">{runs}</div>
+    <div className="tai-source-cloud">{cloud ?? <span className="ui-note">Stays here</span>}</div>
+    {(children || foot) && <div className="tai-source-more">{children}{foot && <p className="tai-source-foot">{foot}</p>}</div>}
+  </div>;
 }

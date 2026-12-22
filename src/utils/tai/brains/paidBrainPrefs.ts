@@ -1,5 +1,5 @@
 // ── brains/paidBrainPrefs.ts (v6.8.8.10 session 5, Gate 0.1) — his standing permission for the paid brain ──
-// [Ty, 12-21: turning "Paid brain" on in Abilities › Controls selected Apple + Paid Cloud at once and took TIA off the local
+// [Ty, 12-21: turning "Paid brain" on in Abilities › Overview selected Apple + Paid Cloud at once and took TIA off the local
 // brain she was on.] Cause: the Controls row was the card itself (`selectPaidCard`). The permission and the card are now two
 // things: this switch says the paid card may be chosen (off by default, kept locally: a choice, never content); choosing
 // the card is still his click on it (brains/paidChoice.ts, this run only). Switching this off (or Zero-egress on, which
@@ -23,13 +23,13 @@ export function setPaidBrainAllowed(on: boolean): void {
   revision++; for (const f of [...listeners]) { try { f(); } catch { /* one reader never stops the rest */ } }
 }
 /** The hint the paid card shows while the switch is off. */
-export const PAID_BRAIN_OFF_LINE = 'Paid brain is off. Turn it on in Abilities › Controls › Spending money to choose a paid model.';
+export const PAID_BRAIN_OFF_LINE = 'Paid brain is off. Turn it on in Abilities › Overview › Spending money to choose a paid model.';
 /* v6.8.8.10 s5 (Gate Z0.2) [Ty, 12-21: the Apple + Paid Cloud card went grey and could not be clicked until he turned
    Paid brain on]. The card is always clickable and its settings always open (as Gemini Live's and Grok's are); what the
    switch (and Zero-egress) gates is answering: the paid brain's readiness says so (paidBrain.ts paidReadiness 'switch-off')
    and the turn goes to the next brain in line with LocAI's one line. The card shows this note while it cannot answer. */
-export const PAID_CARD_OFF_NOTE = 'Paid brain is off — turn it on under Abilities › Controls › Spending money to answer with this model';
-export const PAID_CARD_ZERO_EGRESS_NOTE = 'Zero-egress is on — turn it off under Abilities › Controls to answer with this model';
+export const PAID_CARD_OFF_NOTE = 'Paid brain is off — turn it on under Abilities › Overview › Spending money to answer with this model';
+export const PAID_CARD_ZERO_EGRESS_NOTE = 'Zero-egress is on — turn it off under Abilities › Overview to answer with this model';
 /** The card's standing note while the paid brain may not answer (Zero-egress first, then his switch), or null. Pure over prefs. */
 export function paidCardStandingNote(): string | null {
   if (loadCloudPrefs().zeroEgress === true) return PAID_CARD_ZERO_EGRESS_NOTE;

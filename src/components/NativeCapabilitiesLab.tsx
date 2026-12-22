@@ -48,7 +48,7 @@ const consentWords = (l: { armed: boolean | null; expiresAt: number | null; stan
 const readinessText = (s: SenseState) => s.readiness.startsWith('app-') ? `LocAI Senses is ${s.readiness.slice(4)}` : s.readiness === 'built-not-enabled' ? 'Built, not enabled for TIA' : s.readiness;
 
 /** `only` (v6.8.8.3 Gate C, D7): This Mac shows the senses and permissions; the model and integration tests (the private
- *  cloud's serve card, Apple's micro-bench, the compose test) are in TIA › Check-up › Health. One component, two views,
+ *  cloud's serve card, Apple's micro-bench, the compose test) are in TIA › Check-up › System & Spend. One component, two views,
  *  because the tests share this page's native status and run state. */
 export function NativeCapabilitiesLab({ only = 'senses' }: { only?: 'senses' | 'model-tests' } = {}) {
   const [states, setStates] = useState<SenseState[] | null>(null);

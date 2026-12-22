@@ -162,7 +162,7 @@ export function deepFirstReadyOf(i: { blocked: boolean; paidChosen: boolean; pai
  *  the warmed second frame of an empty one), and the frame sent is the confirmed one (its hash is the slot's). The look's
  *  receipt keeps counts and the hash; the bytes are never kept. */
 async function liveCameraLook(o: { what: string; signal: AbortSignal; sessionId?: string }): Promise<{ ok: true; picture: CloudPicture; discard: () => Promise<unknown> } | { ok: false; said: string; code: string }> {
-  if (!realtimeLookAllowed()) return { ok: false, said: 'Pictures and looks are off for cloud brains (Abilities › Controls › What they may see), so LocAI took no photo. Say so.', code: 'off' };
+  if (!realtimeLookAllowed()) return { ok: false, said: 'Pictures and looks are off for cloud brains (Abilities › Overview › What cloud brains may see), so LocAI took no photo. Say so.', code: 'off' };
   const r = await directLook({ source: 'camera', question: o.what || null, origin: 'active-speech', heard: o.what || 'look', signal: o.signal, ...(o.sessionId ? { sessionId: o.sessionId } : {}), brain: 'cloud' });
   if (r.kind === 'reply') return { ok: false, said: `LocAI did not take a photo: ${r.text}`, code: 'not-taken' };
   const c = r.look.capture, receipt = { source: 'camera' as const, consent: 'camera-look' as const, origin: 'active-speech' as const, bytes: c.bytes, width: c.width, height: c.height, sha256: c.sha256, discarded: true };

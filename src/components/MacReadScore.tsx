@@ -1,5 +1,5 @@
 // ── MacReadScore.tsx (v6.8.8.8 session 8, Gate R3 and R4) — the on-device read, scored on his own sentences ──
-// R3: Check-up › Health, one line: "Mac commands read on this Mac", this week's numbers per kind and which kinds are on this
+// R3: Check-up › System & Spend, one line: "Mac commands read on this Mac", this week's numbers per kind and which kinds are on this
 // Mac (his pills). R4: on Today, at most two ideas from the same numbers: a kind on this Mac that slipped (shown first), and
 // kinds on the deep brain that have earned the read (scripts/tai-store/sleepRead.mjs readIdeas). Never a switch: each says
 // where he changes it. Sleep scores; it turns nothing on or off.

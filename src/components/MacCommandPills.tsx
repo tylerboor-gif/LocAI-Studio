@@ -1,7 +1,7 @@
-// ── MacCommandPills.tsx (v6.8.8.8 session 8, Gate R5) — Abilities › This Mac › "Mac commands": one pill per kind ──
+// ── MacCommandPills.tsx (v6.8.8.8 session 8, Gate R5) — Abilities › Permissions & Sources › "Mac commands": one pill per kind ──
 // Each kind of Mac command is read "On this Mac" (Apple's on-device read; LocAI runs it with no deep brain asked) or by the
 // "Deep brain". It starts from the kinds Ty ruled live (router/commandRead.ts LIVE_COMMAND_KINDS) and is changed only by
-// him; sleep scores each kind on his own sentences (Check-up › Health) and never turns one on or off. It replaces session
+// him; sleep scores each kind on his own sentences (Check-up › System & Spend) and never turns one on or off. It replaces session
 // 7B's one switch on Check-up › Skills.
 // v6.8.8.9 session 10 (Z2, PLAN session 6: "The Mac commands card joins the stacked cards"): the card was a list of eight
 // setting rows, each with its own two-way choice, three to seven times the height of its neighbours on This Mac, so the stack of
@@ -43,7 +43,7 @@ export function MacCommandPills() {
   </Card>;
 }
 
-/** v6.8.8.8 s9 (Y5): Abilities › This Mac › "Use my Music library's names": off until he turns it on; on, LocAI Senses
+/** v6.8.8.8 s9 (Y5): Abilities › Permissions & Sources › "Use my Music library's names": off until he turns it on; on, LocAI Senses
  *  reads his library on this Mac (macOS asks once). Its line says how many names were read, never a name. */
 export function MusicLibraryPill() {
   useSyncExternalStore(subscribeMusicLibrary, musicLibraryRevision, musicLibraryRevision);

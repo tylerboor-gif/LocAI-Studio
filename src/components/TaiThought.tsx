@@ -23,7 +23,7 @@ export function ThoughtText({ text }: { text: string }) {
 export function ThoughtInspector({ thought, onClose }: { thought: ThoughtNow; onClose: () => void }) {
   const follow = useStickToBottom<HTMLDivElement>(thought.text.length), [copied, setCopied] = useState('');
   const copy = async () => { try { await navigator.clipboard.writeText(thought.text); setCopied('Copied.'); } catch { setCopied('This page could not copy it.'); } };
-  return <article className="tai-thought-card" data-tai-thought-card={thought.turnId}>
+  return <article className="tai-thought-open" data-tai-thought-card={thought.turnId}>
     <p className="tai-drawer-pitch" data-tai-thought-model>{thought.model ? `${thought.model} · ` : ''}{thought.active ? 'Thinking' : 'Thought'}</p>
     <div className="tai-thought-scroll" ref={follow.ref} onScroll={follow.onScroll} tabIndex={0} role="region" aria-label="Her thinking" data-tai-thought-body><ThoughtText text={thought.text} /></div>
     <ButtonRow>

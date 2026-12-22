@@ -1,4 +1,4 @@
-// ── HandsAbilities.tsx (v6.8.8.8 session 9, Gates H1 and H2) — Abilities › This Mac: her hands in his apps ──
+// ── HandsAbilities.tsx (v6.8.8.8 session 9, Gates H1 and H2) — Abilities › Permissions & Sources: her hands in his apps ──
 // Two cards. "Typing in your apps": his one pill for typing, "Ask first" (a card with exactly the text and the app) or "On
 // her own" [Ty, 12-12: it starts on "Ask first"]. Reading the window in front is done when he asks; sending, deleting and
 // buying are not offered in this session (scripts/tai-native/hands-acts.mjs). s10 (H4): "Pressing in your apps", the same two

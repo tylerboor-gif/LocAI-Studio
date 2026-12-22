@@ -115,8 +115,8 @@ const str = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/\s+/g
 export const docWhy = (error: unknown): { why?: string } => { const w = typeof error === 'string' ? error.replace(/\s+/g, ' ').trim().slice(0, 160) : ''; return w ? { why: w } : {}; };
 /** v6.8.8.10 s2 (Gate A): what the seat is told when she asked for a Desktop Bridge read he has not switched on, and
  *  LocAI's own lines when she says nothing after a read. */
-export const DESKTOP_OFF_NOTE = 'LocAI did not read that: he has not switched it on (Abilities › This Mac). Say so plainly and do not guess what it is.';
-export const DESKTOP_OFF_SAID = "I can't see that yet: turn it on in Abilities › This Mac and ask me again.";
+export const DESKTOP_OFF_NOTE = 'LocAI did not read that: he has not switched it on (Abilities › Permissions & Sources). Say so plainly and do not guess what it is.';
+export const DESKTOP_OFF_SAID = "I can't see that yet: turn it on in Abilities › Permissions & Sources and ask me again.";
 export const DESKTOP_READ_SAID = "I looked, but I don't have anything to add. Ask me again in other words?";
 /** v6.8.8.11 s5 (Gate 0.2): beside what a read gave her, and again when she only called the read a second time. */
 export const DESKTOP_ANSWER_LINE = 'LocAI read this for this turn, just now: answer him from it in your own words. Do not call desktop_context again.';

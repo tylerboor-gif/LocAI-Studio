@@ -221,7 +221,7 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost,
           {working.map(j => <JobRow key={j.id} j={j} queue={queue} />)}
         </ul>}
       </Surface>
-      {/* s9 (C4) [Ty, 12-11]: "What she changed" moved to Check-up › Health › Sleep (SleepHealth.tsx), beside the passes that made it. */}
+      {/* s9 (C4) [Ty, 12-11]: "What she changed" moved to Check-up (System & Spend) › Sleep (SleepHealth.tsx), beside the passes that made it. */}
     </>} side={<>
       <Surface aria-labelledby="tai-today-day-h" data-tai-today-day>
         <SurfaceHead id="tai-today-day-h" title="Your day" help="What changed, and what’s ahead." />

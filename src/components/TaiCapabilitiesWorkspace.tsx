@@ -1,25 +1,22 @@
+// ── TaiCapabilitiesWorkspace.tsx — TIA › Abilities (v6.8.8.11 session 5, Gate C2; Ty 12-22, locked): four rooms ──
+// Overview, Permissions & Sources, Hands & Guardrails, Automations & Retention. There were ten tabs (Controls, Decides, Accounts, This
+// Mac, Web, Brains & Hub, On her own, Keep, Automations, Files she can read); a source's switches stood on three of them. The rooms and
+// the older names' map are TaiCapabilitiesView.tsx's; the host hands in what is its own to build (minutes, what she does on her own,
+// what is kept).
 import { useEffect, useState, type ReactNode } from 'react';
 import { subscribePaidSightRequests, takePaidSightRequest, scrollToPaidSightCard } from './TaiPaidSight';
-import { ABILITY_GROUPS, TaiCapabilitiesView, type AbilityGroup } from './TaiCapabilitiesView';
+import { ABILITY_ROOMS, TaiCapabilitiesView, roomOf, type AbilityRoom } from './TaiCapabilitiesView';
 import { TaiTriggersPanel } from './TaiTriggersPanel';
 import { TaiShelfPanel } from './TaiShelfPanel';
 import { Tabs } from './ui';
-/* v6.8.8 U1 (item 3) — `vision`: the Vision fold, on the main space only. */
-/* v6.8.8 Gate C — `minutes`: Listening & minutes, with its Take minutes card. */
-/* v6.8.8.3 Gate B — `allowed`: "On her own", part of Abilities. */
-/* v6.8.8.9 s9 (S1): Abilities opens on Controls (the masters, TaiControls.tsx); the Vision fold sits under This Mac. */
-/* v6.8.8.3 corrective G2 — Abilities, to the locked reference (docs/reference/tia-design/abilities.dc.html): one row of group
-   tabs (the selected one the black pill), the KPI strip under All, and the cards of each group. "On her own" and "Keep"
-   (retention, moved here from Activity) are groups of their own; Automations and the files she can read keep their tabs. */
-type Area = AbilityGroup | 'automations' | 'shelf';
-const AREAS: ReadonlyArray<{ id: Area; label: string }> = [...ABILITY_GROUPS.map(g => ({ id: g.id as Area, label: g.label })), { id: 'automations', label: 'Automations' }, { id: 'shelf', label: 'Files she can read' }];
-export function TaiCapabilitiesWorkspace({ vision, minutes, allowed, keep }: { vision?: ReactNode; minutes?: ReactNode; allowed?: ReactNode; keep?: ReactNode } = {}) {
-  const [area, setArea] = useState<Area>(() => (takePaidSightRequest() ? (scrollToPaidSightCard(), 'brains') : 'controls'));
-  // v6.8.8.7 s4 (P5): a "Paid brain" tag, or "What it may see" under the paid card, opens Brains and the Hub at its card.
-  useEffect(() => subscribePaidSightRequests(() => { if (takePaidSightRequest()) { setArea('brains'); scrollToPaidSightCard(); } }), []);
-  const below = (g: AbilityGroup) => (g === 'own' ? allowed : g === 'keep' ? keep : null);
+
+export function TaiCapabilitiesWorkspace({ minutes, allowed, keep, first }: { minutes?: ReactNode; allowed?: ReactNode; keep?: ReactNode; /** the room to open on, by any name it ever had */ first?: string } = {}) {
+  const [room, setRoom] = useState<AbilityRoom>(() => (takePaidSightRequest() ? (scrollToPaidSightCard(), 'overview') : roomOf(first)));
+  // "What it may see" under the paid card opens Overview at that master.
+  useEffect(() => subscribePaidSightRequests(() => { if (takePaidSightRequest()) { setRoom('overview'); scrollToPaidSightCard(); } }), []);
   return <div className="tai-capabilities-workspace">
-    <Tabs label="Abilities" tabs={AREAS} value={area} onChange={setArea} className="tai-ability-tabs" />
-    {area === 'automations' ? <TaiTriggersPanel /> : area === 'shelf' ? <TaiShelfPanel /> : <><TaiCapabilitiesView minutes={minutes} group={area} below={below} />{area === 'mac' ? vision : null}</>}
+    <Tabs label="Abilities" tabs={ABILITY_ROOMS} value={room} onChange={setRoom} className="tai-ability-tabs" />
+    <p className="ui-note tai-ability-help">{ABILITY_ROOMS.find(r => r.id === room)!.help}</p>
+    <TaiCapabilitiesView key={room} room={room} minutes={minutes} automations={<TaiTriggersPanel />} own={allowed} keep={keep} shelf={<TaiShelfPanel />} />
   </div>;
 }

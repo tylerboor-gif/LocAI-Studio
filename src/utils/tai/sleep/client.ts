@@ -54,7 +54,7 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 }
 export const sleepStatus = () => call<SleepStatus>('status');
 export const sleepChanges = (o: { unseen?: boolean; limit?: number } = {}) => call<{ changes: SleepChange[] }>(`changes?${o.unseen ? 'unseen=1' : `limit=${o.limit ?? 100}`}`).then(r => (Array.isArray(r?.changes) ? r.changes : []));   // an older launcher, or a stand-in, may say nothing
-/** v6.8.8.3 Gate E4: one sleep pass, for Check-up › Health › Sleep. */
+/** v6.8.8.3 Gate E4: one sleep pass, for Check-up › System & Spend › Sleep. */
 export interface SleepPass {
   passId: string; startedAt: number; finishedAt: number | null; durationMs: number | null; finished: boolean; quiet: boolean; steps: number; yields: number;
   looked: { turns: number | null; memories: number | null };
@@ -182,7 +182,7 @@ export const forgetConversationExamples = (sessionId: string) => call<{ ok: bool
 /** v6.8.8.8 s8 (Gate R3): the week's on-device read on his own sentences (scripts/tai-store/sleepRead.mjs readScoreWeek). */
 export type { ReadWeek } from '../../../../scripts/tai-store/sleepRead.mjs';
 export const sleepReadScore = () => call<{ week: import('../../../../scripts/tai-store/sleepRead.mjs').ReadWeek; perNight: number; wired: boolean }>('read-score');
-/** v6.8.8.9 s8 (T8): a student's line for Check-up › Health › Sleep ("Gemma 4 E4B: 14 examples kept (6 paid, 3 private cloud,
+/** v6.8.8.9 s8 (T8): a student's line for Check-up › System & Spend › Sleep ("Gemma 4 E4B: 14 examples kept (6 paid, 3 private cloud,
  *  4 realtime, 1 favorite) · 9 asked last night · 0 habits proven"). Pure. */
 export function studentLine(s: NonNullable<SleepStatus['students']>[number]): string {
   const name = s.student === 'local' ? s.label ?? 'The model on this Mac' : 'Private cloud', e = s.examples;

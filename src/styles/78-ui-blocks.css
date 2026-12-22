@@ -641,7 +641,7 @@ h4.ui-surface-title { font-size: 13.5px; }
 .tai-open-node[data-tai-thinking="true"] .tai-open-node-dot { animation: tai-thinking 1.5s ease-in-out infinite; }
 @keyframes tai-thinking { 50% { box-shadow: 0 0 16px 5px rgb(var(--tai-node) / 65%); } }
 @media (prefers-reduced-motion: reduce) { .tai-open-node[data-tai-thinking="true"] .tai-open-node-dot { animation: none; } }
-.tai-thought-card { display: grid; gap: 8px; min-width: 0; }
+.tai-thought-open { display: grid; gap: 8px; min-width: 0; }
 .tai-thought-scroll { display: grid; gap: 8px; max-height: min(46vh, 300px); overflow: auto; overscroll-behavior: contain; font-size: 13px; line-height: 1.5; }
 .tai-thought-scroll > * { margin: 0; }
 .tai-open-node[data-anchor="ring"] .tai-open-node-label { transform: translateY(var(--tai-label-dy, 0)); }   /* v6.8.8.11 s5: eased in TaiDelivery settleLabel; a transition restarted on every frame trailed the neuron */

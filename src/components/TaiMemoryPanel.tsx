@@ -1,20 +1,24 @@
-// ── TaiMemoryPanel.tsx (v6.8.5 M7; v6.8.7.3 D2 "Seeing it") — TAI Activity → TAI memory ──
-// TIA's one memory, kept by the LocAI launcher on this Mac (it survives clearing Chrome's site data). The owner sees
-// what TIA remembers and how sure TIA is of each thing (its tier), what she learned and why, when a noticed memory fades,
-// and the past conversations TIA keeps. He corrects or deletes any of it (a delete is a delete), forgets everything
-// TIA picked up by herself with one button (after a confirm that counts them; v6.8.8 Gate M), adds a memory, imports the browser's copy once (that copy stays as a
-// read-only rollback view), chooses how memories are matched, and exports everything. Nothing here asks him to approve
-// a memory. Built from the shared blocks. Reads once when opened, on Refresh and when the log filter changes; no polling.
-import { useCallback, useEffect, useState } from 'react';
+// ── TaiMemoryPanel.tsx (v6.8.5 M7; rebuilt in v6.8.8.11 session 5, Gate C3; Ty 12-22, locked) — TIA › Memory, three views ──
+// TIA's one memory, kept by the LocAI launcher on this Mac (it survives clearing Chrome's site data).
+//   · What TIA knows: every live memory in one list (search, tiers, #topics) beside an inspector: its words, its topics, what it is
+//     linked to and why she kept it, each his to change; and the Briefing Card, seen and edited in the same pane.
+//   · Past conversations: the summaries she can recall, each with its topics; and, behind quiet pills, the log of what she
+//     learned and her working habits.
+//   · Manage & export: his copy as a file, the test runs' leftovers, and forgetting what she picked up by herself.
+// A delete is a delete. Nothing here asks him to approve a memory. How memories are matched and the probe's ageing are a tuner's:
+// Check-up › Lab. Built from the shared blocks. Reads when opened, after each change and on Refresh; no polling.
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { TaiMemory } from '../utils/tai/contracts';
-import { handoverGet, learnedLog, memoryExport, memoryForgetNoticed, memoryPickedUpCounts, type PickedUpCounts, memoryTestEraCounts, memoryPruneTestEra, type TestEraCounts, memoryList, memoryPut, memoryRemove, memorySearch, memorySetBackend, memorySetProbeAging, memoryStatus, memoryUpdate, type LearnedEntry, type MemoryStatus } from '../utils/tai/memory/client';
-import { Button, ButtonRow, Card, CardGrid, ChipFilter, Field, Segmented, Stat, StatStrip, Surface, SurfaceHead, Tabs, TextArea, Toggle, Verdict } from './ui';
+import { briefingGet, handoverGet, learnedLog, memoryExport, memoryForgetNoticed, memoryPickedUpCounts, type PickedUpCounts, memoryTestEraCounts, memoryPruneTestEra, type TestEraCounts, memoryList, memoryPut, memoryRemove, memorySearch, memorySetLabels, memorySetPinned, memoryStatus, memoryUpdate, memoryUpdateLink, type LearnedEntry, type MemoryStatus } from '../utils/tai/memory/client';
+import type { BriefingCard } from '../utils/tai/memory/briefingCard';
+import type { HandoverNote } from '../utils/tai/memory/handoverNote';
+import { Button, ButtonRow, Card, CardGrid, ChipFilter, Field, Stat, StatStrip, Surface, SurfaceHead, Tabs, TextArea, Toggle, Verdict } from './ui';
 import { sleepHabits, sleepHabitDelete, sleepUndo, type WorkingHabit } from '../utils/tai/sleep/client';
+import { TaiBriefingCard } from './TaiBriefingCard';
 import { TaiHandoverNote } from './TaiHandoverNote';   // v6.8.7.4 D3
 
 const ACTION: Record<LearnedEntry['action'], string> = { learned: 'Learned', noticed: 'Noticed', reinforced: 'Came up again', promoted: 'Now known', corrected: 'Corrected', superseded: 'Replaced', expired: 'Faded', deleted: 'Deleted', skipped: 'Skipped', consolidated: 'Tidied while asleep', demoted: 'Now fades', restored: 'Put back', labelled: 'Labels changed', unclear: 'Not sure which' };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-/** v6.8.8 Gate M (item 2): what the forget button removes, counted before Ty presses it. */
 /** v6.8.8.10 s2 (B2): what "Prune test-era memories" would remove, by why, in words. Pure. */
 export function testEraLine(c: TestEraCounts | null): string {
   if (!c) return 'Counting the memories test runs left behind…';
@@ -22,27 +26,18 @@ export function testEraLine(c: TestEraCounts | null): string {
   const parts = [c.by.testRun ? `${plural(c.by.testRun, 'learned in a test run', 'learned in test runs')}` : '', c.by.probe ? `${plural(c.by.probe, 'kept by the memory probe', 'kept by the memory probe')}` : '', c.by.replayKeep ? `${plural(c.by.replayKeep, 'kept by a conversation replay', 'kept by conversation replays')}` : ''].filter(Boolean);
   return `${plural(c.count, 'memory', 'memories')} came from test runs, not from you (${parts.join('; ')}). Your own and imported memories are not touched.`;
 }
+/** v6.8.8 Gate M (item 2): what the forget button removes, counted before Ty presses it. Pure. */
 export function forgetLine(c: PickedUpCounts): string {
   return `This deletes everything TIA picked up by herself: ${c.noticed} noticed, ${c.known} now counted as known, and ${plural(c.episodes, 'conversation summary', 'conversation summaries')}. What you told her to remember, what you added, what was imported and verified records stay. It can't be undone.`;
 }
 type Tier = 'core' | 'known' | 'noticed';
-type TierFilter = 'all' | Tier;
-const FILTERS: ReadonlyArray<{ id: TierFilter; label: string }> = [
-  { id: 'all', label: 'Everything' }, { id: 'core', label: 'You told TIA' }, { id: 'known', label: 'Known' }, { id: 'noticed', label: 'Noticed' },
-];
-/* v6.8.8.3 corrective G2: Memory, to the reference's practices: a KPI strip, then group tabs, no caret folds. The browser
-   copy's one-build rollback period (macStore.ts) is long over, so its import view is retired here. */
-export type MemoryTab = 'about' | 'learned' | 'habits' | 'episodes' | 'storage';
-const TABS: ReadonlyArray<{ id: MemoryTab; label: string }> = [{ id: 'about', label: 'About Ty' }, { id: 'learned', label: 'What she learned' }, { id: 'habits', label: 'Working habits' }, { id: 'episodes', label: 'Past conversations' }, { id: 'storage', label: 'Storage' }];
+export type KnownFilter = 'all' | 'pinned' | Tier;
+export type MemoryView = 'knows' | 'conversations' | 'manage';
+export const MEMORY_VIEWS: ReadonlyArray<{ id: MemoryView; label: string }> = [{ id: 'knows', label: 'What TIA knows' }, { id: 'conversations', label: 'Past conversations' }, { id: 'manage', label: 'Manage & export' }];
+export const HABITS_EMPTY = 'No habits yet. She forms one when you steer her the same way in two conversations.';
+export const EXPORT_LINE = 'Downloads a readable JSON file to your Downloads folder. It never touches GitHub, and nothing is sent anywhere.';
 const WEEK_MS = 7 * 86_400_000;
 const RETIRED = new Set(['expired', 'deleted', 'superseded', 'consolidated']);
-export const HABITS_EMPTY = 'No habits yet. She forms one when you steer her the same way in two conversations.';
-
-/** v6.8.8.8 s2 (S3): the count over the list, in words: every one of them is listed below, and the conversation
- *  summaries, which the count leaves out, are named with where they show. Pure. */
-export function rememberedLine(count: number, summaries: number): string {
-  return `${count} thing${count === 1 ? '' : 's'} remembered, all listed below${summaries ? `; her ${summaries} conversation summar${summaries === 1 ? 'y is' : 'ies are'} under Past conversations` : ''} · kept by LocAI on this Mac, not in the browser`;
-}
 /** The day a noticed memory fades, in plain words ("14 Dec 2026"). */
 export const fadeDate = (at: number) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 /** How sure TIA is of a memory, in Ty's words: "You told TIA", "Known", or "Noticed · fades ⟨date⟩". */
@@ -52,155 +47,189 @@ export function tierLabel(tier: Tier | null | undefined, expiresAt?: number | nu
   if (tier === 'noticed') return expiresAt ? `Noticed · fades ${fadeDate(expiresAt)}` : 'Noticed';
   return null;
 }
-const sourceWords = (m: TaiMemory) => m.source === 'tai-learned' ? 'TIA learned it' : m.source === 'imported' ? 'imported' : m.source === 'tai-noticed' ? 'TIA picked it up' : m.source === 'owner' ? 'you added it' : null;
+const sourceWords = (m: TaiMemory) => m.source === 'tai-learned' ? 'TIA learned it' : m.source === 'imported' ? 'Imported' : m.source === 'tai-noticed' ? 'TIA picked it up' : m.source === 'owner' ? 'You added it' : 'Written by LocAI after it checked the action really happened';
+/** The topics live memories carry, the most used first. Pure. */
+export function topicsOf(list: readonly TaiMemory[], max = 12): Array<{ label: string; count: number }> {
+  const n = new Map<string, number>(); for (const m of list) for (const l of m.labels ?? []) n.set(l, (n.get(l) ?? 0) + 1);
+  return [...n].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)).slice(0, max);
+}
+/** The list as it is filtered: a tier or the pinned ones, a topic, and what a search found (in the order it found it). Pure. */
+export function shownMemories(list: readonly TaiMemory[], f: { filter: KnownFilter; topic: string | null; found: readonly string[] | null }): TaiMemory[] {
+  const kept = list.filter(m => (f.filter === 'all' || (f.filter === 'pinned' ? m.pinnedToBriefing === true : (m.tier ?? 'known') === f.filter)) && (!f.topic || (m.labels ?? []).includes(f.topic)));
+  return f.found ? kept.filter(m => f.found!.includes(m.id)).sort((a, b) => f.found!.indexOf(a.id) - f.found!.indexOf(b.id)) : [...kept].sort((a, b) => Number(b.pinnedToBriefing === true) - Number(a.pinnedToBriefing === true) || b.updatedAt - a.updatedAt);
+}
+/** A log line whose words are gone (a delete, a fade): hidden until he asks for them. Pure. */
+export const isGhost = (l: Pick<LearnedEntry, 'action' | 'before' | 'after'>): boolean => (l.action === 'deleted' || l.action === 'expired') && !l.after;
+
+/** A memory's topics: his to add and take off; his own are never changed by her sleep. */
+function Topics({ m, busy, onSet }: { m: TaiMemory; busy: boolean; onSet: (labels: string[]) => void }) {
+  const [draft, setDraft] = useState(''), labels = m.labels ?? [];
+  const add = () => { const l = draft.trim().replace(/^#+/, ''); if (l && labels.length < 5) { onSet([...labels, l]); setDraft(''); } };
+  return <div className="tmem-topics" data-tai-topics={m.id}>
+    <div className="ui-chipfilter" role="group" aria-label="Topics">{labels.map(l => <button key={l} type="button" className="ui-chip" disabled={busy} aria-label={`Remove topic ${l}`} data-tai-topic-remove={l} onClick={() => onSet(labels.filter(x => x !== l))}>#{l} <span aria-hidden="true">×</span></button>)}
+      {m.labelsLocked && <span className="ui-note" title="Her sleep never changes topics you set" data-tai-topics-locked>Locked: yours</span>}</div>
+    {labels.length < 5 ? <form className="tmem-row" onSubmit={e => { e.preventDefault(); add(); }}><Field width="sm" aria-label="Add a topic" placeholder="+ Add label" maxLength={32} value={draft} onChange={e => setDraft(e.target.value)} data-tai-topic-draft />
+      <Button size="sm" type="submit" disabled={busy || !draft.trim()} data-tai-topic-add>Add</Button></form> : <p className="ui-note">Five topics is the most a memory carries.</p>}
+  </div>;
+}
 
 export function TaiMemoryPanel() {
-  const [status, setStatus] = useState<MemoryStatus | null>(null);
-  const [memories, setMemories] = useState<TaiMemory[]>([]);
-  const [log, setLog] = useState<LearnedEntry[]>([]);
-  const [filter, setFilter] = useState<TierFilter>('all');
-  const [tab, setTab] = useState<MemoryTab>('about'), [habits, setHabits] = useState<WorkingHabit[] | null>(null), [week, setWeek] = useState<LearnedEntry[]>([]);
-  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
-  const [query, setQuery] = useState(''), [found, setFound] = useState<{ basis: string; ids: string[] } | null>(null);
-  const [draft, setDraft] = useState(''), [note, setNote] = useState(''), [error, setError] = useState('');
-  const [confirmForget, setConfirmForget] = useState(false);
-  const [pickedUp, setPickedUp] = useState<PickedUpCounts | null>(null);
-  const [testEra, setTestEra] = useState<TestEraCounts | null>(null), [confirmPrune, setConfirmPrune] = useState(false);   // v6.8.8.10 s2 (B2)
-  const [handover, setHandover] = useState<import('../utils/tai/memory/handoverNote').HandoverNote | null | undefined>(undefined);
+  const [status, setStatus] = useState<MemoryStatus | null>(null), [memories, setMemories] = useState<TaiMemory[]>([]);
+  const [view, setView] = useState<MemoryView>('knows'), [note, setNote] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  // What TIA knows
+  const [filter, setFilter] = useState<KnownFilter>('all'), [topic, setTopic] = useState<string | null>(null), [query, setQuery] = useState(''), [found, setFound] = useState<{ basis: string; ids: string[] } | null>(null);
+  const [picked, setPicked] = useState<string | null>(null), [pane, setPane] = useState<'memory' | 'briefing' | 'add'>('memory');
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null), [draft, setDraft] = useState(''), [linking, setLinking] = useState<string | null>(null);
+  const [briefing, setBriefing] = useState<BriefingCard | null>(null), [handover, setHandover] = useState<HandoverNote | null | undefined>(undefined);
+  // Past conversations
+  const [side, setSide] = useState<'episodes' | 'log' | 'habits'>('episodes'), [episodeQuery, setEpisodeQuery] = useState(''), [episodePicked, setEpisodePicked] = useState<string | null>(null);
+  const [log, setLog] = useState<LearnedEntry[]>([]), [showDeleted, setShowDeleted] = useState(false), [habits, setHabits] = useState<WorkingHabit[] | null>(null);
+  // Manage
+  const [pickedUp, setPickedUp] = useState<PickedUpCounts | null>(null), [confirmForget, setConfirmForget] = useState(false), [testEra, setTestEra] = useState<TestEraCounts | null>(null), [confirmPrune, setConfirmPrune] = useState(false);
+
   const refresh = useCallback(async () => {
     try {
-      const [s, m, l, h, c, wk, hb] = await Promise.all([memoryStatus(), memoryList({ limit: 500 }), learnedLog(30, filter === 'all' ? undefined : filter), handoverGet().catch(() => null), memoryPickedUpCounts().catch(() => null), learnedLog(200).catch(() => []), sleepHabits().catch(() => null)]);
-      setWeek(Array.isArray(wk) ? wk : []); setHabits(hb);
-      setPickedUp(c && Number.isFinite(c.noticed) && Number.isFinite(c.known) && Number.isFinite(c.episodes) ? c : null);
-      setHandover(h);   // v6.8.7.4 D3: TIA's note, read with everything else
+      const [s, m, l, h, c, hb, b] = await Promise.all([memoryStatus(), memoryList({ limit: 500 }), learnedLog(200).catch(() => []), handoverGet().catch(() => null), memoryPickedUpCounts().catch(() => null), sleepHabits().catch(() => null), briefingGet().catch(() => null)]);
       if (!s?.manifest) throw new Error('LocAI answered without a memory status');
-      setStatus(s); setMemories(Array.isArray(m) ? m : []); setLog(Array.isArray(l) ? l : []); setError('');   // an unexpected reply never breaks TAI Activity
+      setStatus(s); setMemories(Array.isArray(m) ? m : []); setLog(Array.isArray(l) ? l : []); setHabits(hb); setHandover(h); setBriefing(b && b.sections ? b : null);
+      setPickedUp(c && Number.isFinite(c.noticed) && Number.isFinite(c.known) && Number.isFinite(c.episodes) ? c : null); setError('');
     } catch (e) { setError(`TIA memory is not reachable: ${(e as Error).message}. Restart LocAI (npm run dev).`); }
-  }, [filter]);
+  }, []);
   useEffect(() => { const t = setTimeout(() => void refresh(), 0); return () => clearTimeout(t); }, [refresh]);
-  const act = async (fn: () => Promise<unknown>, done?: string) => { try { await fn(); if (done !== undefined) setNote(done); setError(''); } catch (e) { setError((e as Error).message); } await refresh(); };
-  const search = async () => { try { const r = await memorySearch({ text: query, limit: 8 }); setFound({ basis: r.basis, ids: r.hits.map(h => h.memory.id) }); } catch (e) { setError((e as Error).message); } };
+  const act = async (fn: () => Promise<unknown>, done?: string) => { setBusy(true); try { await fn(); if (done !== undefined) setNote(done); setError(''); } catch (e) { setError((e as Error).message); } await refresh(); setBusy(false); };
+  /** His words, or a topic by name ("#studio"). */
+  const search = async () => {
+    const q = query.trim(); if (!q) { setFound(null); return; }
+    const tag = /^#([\w-]+)$/.exec(q); if (tag) { setTopic(tag[1]!.toLowerCase()); setFound(null); return; }
+    try { const r = await memorySearch({ text: q, limit: 50 }); setFound({ basis: r.basis, ids: r.hits.map(h => h.memory.id) }); } catch (e) { setError((e as Error).message); }
+  };
   const download = async () => {
     const url = URL.createObjectURL(new Blob([JSON.stringify(await memoryExport(), null, 2)], { type: 'application/json' }));
     const a = document.createElement('a'); a.href = url; a.download = `locai-tai-memory-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  if (error && !status) return <p className="tai-fine" role="status">{error}</p>;
-  if (!status) return <p className="tai-fine">Reading TIA memory…</p>;
-  const remembered = memories.filter(m => m.kind !== 'episode');
-  const episodes = memories.filter(m => m.kind === 'episode').sort((a, b) => b.createdAt - a.createdAt);
-  /* v6.8.8.8 s2 (S3). Ty's 12-09 screen: "15 things remembered" over a list of 7. The count was every memory but the
-     conversation summaries, and the list was its first 20 inside a box of fixed height that scrolled on its own (on a
-     Mac its scrollbar shows only while scrolling), so what was below the box read as not there. The list is now every
-     memory the count includes, in the page itself; a search says how many of the count it found. */
-  const shown = found ? remembered.filter(m => found.ids.includes(m.id)).sort((a, b) => found.ids.indexOf(a.id) - found.ids.indexOf(b.id)) : remembered;
-  // Gate M: everything TIA picked up by herself (source 'tai-noticed', any tier but one Ty asked to remember), as the store counts it.
+  const known = useMemo(() => memories.filter(m => m.kind !== 'episode'), [memories]);
+  const episodes = useMemo(() => memories.filter(m => m.kind === 'episode').sort((a, b) => b.createdAt - a.createdAt), [memories]);
+  if (error && !status) return <p className="ui-note" role="status">{error}</p>;
+  if (!status) return <p className="ui-note" role="status">Reading TIA memory…</p>;
+
+  const shown = shownMemories(known, { filter, topic, found: found?.ids ?? null });
+  const current = known.find(m => m.id === picked) ?? null, byId = (id: string) => memories.find(m => m.id === id) ?? null;
+  const countOf = (f: KnownFilter) => shownMemories(known, { filter: f, topic: null, found: null }).length;
   const own = memories.filter(m => m.source === 'tai-noticed' && m.tier !== 'core');
   const counts: PickedUpCounts = pickedUp ?? { noticed: own.filter(m => m.kind !== 'episode' && m.tier === 'noticed').length, known: own.filter(m => m.kind !== 'episode' && m.tier !== 'noticed').length, episodes: own.filter(m => m.kind === 'episode').length };
-  const pickedUpTotal = counts.noticed + counts.known + counts.episodes;
-  const model = status.manifest.embedding?.model;
-  const count = remembered.length;
-  const since = Date.now() - WEEK_MS, kinds = { fact: 0, preference: 0, episode: 0, other: 0 } as Record<string, number>;
-  for (const m of memories) kinds[m.kind in kinds ? m.kind : 'other']++;
-  const noticedWeek = week.filter(l => l.at >= since && l.action === 'noticed').length, retiredWeek = week.filter(l => l.at >= since && RETIRED.has(l.action)).length;
+  const since = Date.now() - WEEK_MS, noticedWeek = log.filter(l => l.at >= since && l.action === 'noticed').length, retiredWeek = log.filter(l => l.at >= since && RETIRED.has(l.action)).length;
+  const pick = (id: string) => { setPicked(id); setPane('memory'); setEditing(null); setLinking(null); };
   const habitAct = (f: () => Promise<{ ok: boolean; code?: string }>, done: string) => void act(async () => { const r = await f(); if (!r.ok) throw new Error(r.code === 'not-found' ? 'That habit is no longer there.' : `That did not work (${r.code ?? 'unknown'}).`); }, done);
-  return (
-    <div className="tmem" data-tai-memory>
-      <StatStrip className="tmem-kpis" data-tai-memory-kpis>
-        <Stat label="Remembered" value={count} hint={`${kinds.fact} facts · ${kinds.preference} preferences${kinds.other ? ` · ${kinds.other} other` : ''}`} data-tai-memory-kpi="live" />
-        <Stat label="Past conversations" value={episodes.length} hint="summaries she can recall" data-tai-memory-kpi="episodes" />
-        <Stat label="Noticed this week" value={noticedWeek} tone={noticedWeek ? 'good' : 'neutral'} hint="picked up from what you said" data-tai-memory-kpi="noticed" />
-        <Stat label="Retired this week" value={retiredWeek} hint="faded, replaced, tidied or deleted" data-tai-memory-kpi="retired" />
-        <Stat label="Working habits" value={habits?.length ?? 0} hint={habits?.length ? `${habits.filter(h => h.proven).length} proven` : 'none yet'} data-tai-memory-kpi="habits" />
-      </StatStrip>
-      <Tabs label="Memory" tabs={TABS} value={tab} onChange={setTab} className="tmem-tabs" />
-      {error && <p className="tn-error" role="alert">{error}</p>}
-      {note && <p className="tai-fine" role="status">{note}</p>}
-      {tab === 'about' && <>
-      {/* v6.8.8.3 Gate B: her note to herself at the top. */}
-      <TaiHandoverNote note={handover ?? null} reload={refresh} />
-      <Surface data-tai-memory-main>
-        <SurfaceHead title="What TIA remembers" help={rememberedLine(count, episodes.length)} actions={<Button variant="quiet" size="sm" onClick={() => void refresh()}>Refresh</Button>} />
-        <div className="tmem-row"><Field width="lg" aria-label="Search TIA memory" value={query} onChange={e => { setQuery(e.target.value); if (!e.target.value) setFound(null); }} placeholder="Search what TIA remembers" />
-          <Button disabled={!query.trim()} onClick={() => void search()}>Search</Button></div>
-        {found && <p className="tai-fine">{shown.length} of {count} found by {found.basis === 'embedding' ? 'meaning' : found.basis === 'hybrid' ? 'meaning and words' : 'keywords'}.</p>}
-        <ol className="tmem-list is-whole" data-memory-list>
-          {shown.map(m => <li key={m.id} data-memory={m.id} data-memory-tier={m.tier ?? 'known'}>
-            {editing?.id === m.id
-              ? <div className="tmem-edit"><TextArea aria-label="Correct this memory" value={editing.text} onChange={e => setEditing({ id: m.id, text: e.target.value })} rows={2} />
-                  <ButtonRow><Button variant="primary" size="sm" onClick={() => void act(async () => { await memoryUpdate(m.id, { text: editing.text }); setEditing(null); }, 'Corrected.')}>Save</Button>
-                    <Button variant="quiet" size="sm" onClick={() => setEditing(null)}>Cancel</Button></ButtonRow></div>
-              : <>
-                  <div className="tmem-item">
-                    <span className="tmem-text">{m.text}</span>
-                    <span className="tmem-meta">
-                      {m.source === 'tai-verified'
-                        ? <Verdict verdict="good" label="Verified" data-tai-memory-verified title="Written by LocAI after it checked the action really happened" />
-                        : <span className="tmem-tier" data-memory-tier-label>{tierLabel(m.tier ?? 'known', m.expiresAt)}</span>}
-                      {m.source !== 'tai-verified' && sourceWords(m) && <span className="tai-fine"> · {sourceWords(m)}</span>}
-                    </span>
-                  </div>
-                  <ButtonRow>
-                    {m.source !== 'tai-verified' && <Button variant="quiet" size="sm" onClick={() => setEditing({ id: m.id, text: m.text })}>Correct</Button>}
-                    <Button variant="danger" size="sm" onClick={() => void act(() => memoryRemove(m.id), m.source === 'tai-verified' ? 'Deleted from TIA memory. The action stays in TIA Activity (the audit trail is kept).' : 'Deleted. The text is gone from TIA memory.')}>Delete</Button>
-                  </ButtonRow>
-                </>}
-          </li>)}
-          {!shown.length && <li><span>{found ? 'Nothing matched.' : 'TIA remembers nothing yet. Talk with her, say "remember that…", or add something here.'}</span></li>}
-        </ol>
-        <div className="tmem-row"><Field width="lg" aria-label="Add a memory" value={draft} onChange={e => setDraft(e.target.value)} placeholder="Something TIA should remember" />
-          <Button variant="primary" disabled={!draft.trim()} onClick={() => void act(async () => { await memoryPut({ text: draft, kind: 'fact', source: 'owner', sourceRefs: [] }); setDraft(''); }, 'Added. TIA keeps it until you delete it.')}>Add</Button></div>
-      </Surface></>}
+  const setTopics = (m: TaiMemory, labels: string[]) => void act(() => memorySetLabels(m.id, labels), 'Topics saved. Her sleep leaves them as you set them.');
 
-      {tab === 'episodes' && <Surface data-tai-episodes>
-        <SurfaceHead title="Past conversations" help={`${episodes.length} kept · a short summary of each finished conversation, so TIA can answer "what did we decide last week?". Deleting one removes its summary for good; the conversation itself stays.`} />
-        <ol className="tmem-list">
-          {episodes.map(e => <li key={e.id} data-tai-episode={e.id}>
-            <div className="tmem-item"><time className="tmem-date" dateTime={new Date(e.createdAt).toISOString()}>{new Date(e.createdAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</time><span className="tmem-text">{e.text}</span></div>
-            <ButtonRow><Button variant="danger" size="sm" onClick={() => void act(() => memoryRemove(e.id), 'Deleted. That summary is gone from TIA memory.')}>Delete</Button></ButtonRow>
-          </li>)}
-          {!episodes.length && <li><span>No past conversations kept yet.</span></li>}
-        </ol>
+  const inspector = (m: TaiMemory) => {
+    const linked = (m.relatedIds ?? []).map(byId).filter((x): x is TaiMemory => !!x), verified = m.source === 'tai-verified';
+    const others = linking === null ? [] : known.filter(x => x.id !== m.id && !(m.relatedIds ?? []).includes(x.id) && (!linking.trim() || `${x.text} ${(x.labels ?? []).join(' ')}`.toLowerCase().includes(linking.trim().toLowerCase()))).slice(0, 6);
+    return <div data-tai-memory-inspector={m.id}>
+      {editing?.id === m.id
+        ? <div className="tmem-edit"><TextArea width="full" rows={4} aria-label="Edit this memory" value={editing.text} onChange={e => setEditing({ id: m.id, text: e.target.value })} />
+          <ButtonRow><Button variant="primary" size="sm" disabled={busy || !editing.text.trim()} onClick={() => void act(async () => { await memoryUpdate(m.id, { text: editing.text }); setEditing(null); }, 'Saved.')} data-tai-memory-save>Save</Button><Button variant="quiet" size="sm" onClick={() => setEditing(null)}>Cancel</Button></ButtonRow></div>
+        : <p className="tmem-full" data-tai-memory-full>{m.text}</p>}
+      <ButtonRow>
+        <Button variant="secondary" size="sm" disabled={busy} onClick={() => void act(async () => { const r = await memorySetPinned(m.id, !m.pinnedToBriefing); setBriefing(r.briefing); }, m.pinnedToBriefing ? 'Off the Briefing Card.' : 'Pinned: it stands at the top of the Briefing Card and never fades.')} data-tai-memory-pin>{m.pinnedToBriefing ? 'Unpin' : 'Pin to Briefing'}</Button>
+        {!verified && <Button variant="quiet" size="sm" disabled={busy} onClick={() => setEditing({ id: m.id, text: m.text })} data-tai-memory-edit>Edit</Button>}
+        <Button variant="danger" size="sm" disabled={busy} onClick={() => { setPicked(null); void act(() => memoryRemove(m.id), verified ? 'Deleted from TIA memory. The action stays in TIA Activity (the audit trail is kept).' : 'Deleted. The text is gone from TIA memory.'); }} data-tai-memory-delete>Delete</Button>
+      </ButtonRow>
+      <h4 className="tmem-subhead">Topics</h4>
+      <Topics key={m.id} m={m} busy={busy} onSet={labels => setTopics(m, labels)} />
+      <h4 className="tmem-subhead">Connected memories</h4>
+      <ul className="tmem-list" data-tai-links>{linked.map(x => <li key={x.id} data-tai-link={x.id}>
+        <button type="button" className="tmem-link" onClick={() => (x.kind === 'episode' ? (setView('conversations'), setSide('episodes'), setEpisodePicked(x.id)) : pick(x.id))}>{x.text}</button>
+        <ButtonRow><Button variant="quiet" size="sm" disabled={busy} onClick={() => void act(() => memoryUpdateLink('confirm', m.id, x.id), 'Confirmed: they stay linked.')} data-tai-link-confirm={x.id}>Confirm</Button>
+          <Button variant="quiet" size="sm" disabled={busy} onClick={() => void act(() => memoryUpdateLink('remove', m.id, x.id), 'Unlinked for good. She will not put them together again.')} data-tai-link-remove={x.id}>Unlink</Button></ButtonRow></li>)}
+        {!linked.length && <li><span className="ui-note">Not linked to another memory yet.</span></li>}</ul>
+      {linking === null ? <Button variant="quiet" size="sm" onClick={() => setLinking('')} data-tai-link-open>+ Link memory</Button>
+        : <div className="tmem-edit" data-tai-link-picker><Field width="full" type="search" aria-label="Find a memory to link" placeholder="Find a memory to link…" value={linking} onChange={e => setLinking(e.target.value)} />
+          <ul className="tmem-list">{others.map(x => <li key={x.id}><button type="button" className="tmem-link" disabled={busy} data-tai-link-add={x.id} onClick={() => { setLinking(null); void act(() => memoryUpdateLink('add', m.id, x.id), 'Linked.'); }}>{x.text}</button></li>)}{!others.length && <li><span className="ui-note">No other memory matches.</span></li>}</ul>
+          <Button variant="quiet" size="sm" onClick={() => setLinking(null)}>Cancel</Button></div>}
+      <h4 className="tmem-subhead">Where it came from</h4>
+      <dl className="tmem-facts">
+        <div><dt>How sure she is</dt><dd>{verified ? 'Verified' : tierLabel(m.tier ?? 'known', m.expiresAt)}</dd></div>
+        <div><dt>Source</dt><dd>{sourceWords(m)}</dd></div>
+        <div><dt>Kept since</dt><dd>{fadeDate(m.createdAt)}</dd></div>
+        {m.why && <div><dt>Why she kept it</dt><dd data-tai-memory-why>{m.why}</dd></div>}
+      </dl>
+    </div>;
+  };
+  const row = (m: TaiMemory) => <li key={m.id} data-memory={m.id} data-memory-tier={m.tier ?? 'known'}>
+    <button type="button" className="tmem-pick" aria-current={pane === 'memory' && m.id === picked ? 'true' : undefined} onClick={() => pick(m.id)}>
+      <span className="tmem-pick-text">{m.pinnedToBriefing && <span className="tmem-star" title="On the Briefing Card" aria-label="Pinned">★ </span>}{m.text}</span>
+      <span className="tmem-pick-meta">{m.source === 'tai-verified' ? <Verdict verdict="good" label="Verified" data-tai-memory-verified /> : <span className="tmem-tier" data-memory-tier-label>{tierLabel(m.tier ?? 'known', m.expiresAt)}</span>}{(m.labels ?? []).map(l => <span key={l} className="tmem-tag">#{l}</span>)}</span>
+    </button>
+  </li>;
+  const shownEpisodes = episodes.filter(e => { const q = episodeQuery.trim().toLowerCase().replace(/^#/, ''); return !q || `${e.subject ?? ''} ${e.text} ${(e.labels ?? []).join(' ')}`.toLowerCase().includes(q); });
+  const episode = episodes.find(e => e.id === episodePicked) ?? null;
+  const day = (t: number) => new Date(t).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  const shownLog = log.filter(l => showDeleted || !isGhost(l)), ghosts = log.filter(isGhost).length;
+
+  return <div className="tmem" data-tai-memory>
+    <StatStrip className="tmem-kpis" data-tai-memory-kpis>
+      <Stat label="Remembered" value={known.length} hint={`${known.filter(m => m.pinnedToBriefing).length} on the Briefing Card`} data-tai-memory-kpi="live" />
+      <Stat label="Past conversations" value={episodes.length} hint="summaries she can recall" data-tai-memory-kpi="episodes" />
+      <Stat label="Noticed this week" value={noticedWeek} tone={noticedWeek ? 'good' : 'neutral'} hint="picked up from what you said" data-tai-memory-kpi="noticed" />
+      <Stat label="Retired this week" value={retiredWeek} hint="faded, replaced, tidied or deleted" data-tai-memory-kpi="retired" />
+    </StatStrip>
+    <Tabs label="Memory" tabs={MEMORY_VIEWS} value={view} onChange={setView} className="tmem-tabs" />
+    {error && <p className="tn-error" role="alert">{error}</p>}
+    {note && <p className="ui-note" role="status" data-tai-memory-note>{note}</p>}
+
+    {view === 'knows' && <div className="tmem-split" data-tai-memory-view="knows">
+      <Surface className="tmem-side" data-tai-memory-main>
+        <form className="tmem-row" onSubmit={e => { e.preventDefault(); void search(); }}><Field width="full" type="search" aria-label="Search TIA memory" placeholder="Search memories or #labels…" value={query} onChange={e => { setQuery(e.target.value); if (!e.target.value) setFound(null); }} /><Button type="submit" size="sm" disabled={!query.trim()}>Search</Button></form>
+        <ButtonRow><Button variant="primary" size="sm" onClick={() => setPane('add')} data-tai-memory-add-open>+ Add memory</Button>
+          <Button variant="secondary" size="sm" aria-pressed={pane === 'briefing'} onClick={() => setPane(p => (p === 'briefing' ? 'memory' : 'briefing'))} data-tai-briefing-toggle>Briefing Card</Button>
+          <Button variant="quiet" size="sm" disabled={busy} onClick={() => void refresh()}>Refresh</Button></ButtonRow>
+        <ChipFilter label="Which memories" value={filter} onChange={setFilter} chips={[{ id: 'all', label: 'All', count: known.length }, { id: 'pinned', label: 'Pinned', count: countOf('pinned') }, { id: 'core', label: 'You told TIA', count: countOf('core') }, { id: 'known', label: 'Known', count: countOf('known') }, { id: 'noticed', label: 'Noticed', count: countOf('noticed') }]} />
+        {topicsOf(known).length > 0 && <div className="ui-chipfilter tmem-topicbar" role="group" aria-label="Topics" data-tai-topic-filter>{topicsOf(known).map(t => <button key={t.label} type="button" className={`ui-chip${topic === t.label ? ' is-selected' : ''}`} aria-pressed={topic === t.label} data-tai-topic={t.label} onClick={() => setTopic(topic === t.label ? null : t.label)}>#{t.label}<span className="ui-chip-count">{t.count}</span></button>)}</div>}
+        {(found || topic) && <p className="ui-note" role="status">{shown.length} of {known.length}{topic ? ` on #${topic}` : ''}{found ? ` found by ${found.basis === 'embedding' ? 'meaning' : found.basis === 'hybrid' ? 'meaning and words' : 'words'}` : ''}. <Button variant="quiet" size="sm" onClick={() => { setFound(null); setTopic(null); setQuery(''); }}>Show all</Button></p>}
+        <ol className="tmem-picks" data-memory-list>{shown.map(row)}{!shown.length && <li><span className="ui-note">{known.length ? 'Nothing here matches.' : 'TIA remembers nothing yet. Talk with her, say "remember that…", or add something here.'}</span></li>}</ol>
+      </Surface>
+      <Surface className="tmem-pane" aria-label="Inspector" data-tai-memory-pane={pane}>
+        {pane === 'briefing' ? <TaiBriefingCard card={briefing} onCard={setBriefing} onReload={refresh} note={<TaiHandoverNote note={handover ?? null} reload={refresh} />} />
+          : pane === 'add' ? <div data-tai-memory-add><div className="tmem-pane-head"><h3>Add a memory</h3></div>
+              <TextArea width="full" rows={3} aria-label="Add a memory" value={draft} onChange={e => setDraft(e.target.value)} placeholder="Something TIA should remember" />
+              <ButtonRow><Button variant="primary" disabled={busy || !draft.trim()} onClick={() => void act(async () => { const r = await memoryPut({ text: draft, kind: 'fact', source: 'owner', sourceRefs: [] }); setDraft(''); if (r?.memory) setPicked(r.memory.id); setPane('memory'); }, 'Added. TIA keeps it until you delete it.')} data-tai-memory-add-go>Add</Button><Button variant="quiet" onClick={() => setPane('memory')}>Cancel</Button></ButtonRow></div>
+          : current ? inspector(current)
+          : <p className="ui-note" data-tai-memory-none>Pick a memory to read all of it, change it, give it topics or link it to another. The Briefing Card is what she starts every conversation with.</p>}
+      </Surface>
+    </div>}
+
+    {view === 'conversations' && <div data-tai-memory-view="conversations">
+      <ChipFilter label="Show" value={side} onChange={setSide} chips={[{ id: 'episodes', label: 'Conversations', count: episodes.length }, { id: 'log', label: 'Activity log' }, { id: 'habits', label: 'Working habits', count: habits?.length ?? 0 }]} />
+      {side === 'episodes' && <div className="tmem-split">
+        <Surface className="tmem-side" data-tai-episodes>
+          <Field width="full" type="search" aria-label="Search past conversations" placeholder="Search summaries or #labels…" value={episodeQuery} onChange={e => setEpisodeQuery(e.target.value)} />
+          <ol className="tmem-picks">{shownEpisodes.map(e => <li key={e.id} data-tai-episode={e.id}><button type="button" className="tmem-pick" aria-current={e.id === episodePicked ? 'true' : undefined} onClick={() => setEpisodePicked(e.id)}>
+            <span className="tmem-pick-meta"><time className="tmem-date" dateTime={new Date(e.createdAt).toISOString()}>{day(e.createdAt)}</time></span><span className="tmem-pick-text">{e.subject?.trim() || e.text}</span>
+            <span className="tmem-pick-meta">{(e.labels ?? []).map(l => <span key={l} className="tmem-tag">#{l}</span>)}</span></button></li>)}
+            {!shownEpisodes.length && <li><span className="ui-note">{episodes.length ? 'No conversation matches.' : 'No past conversations kept yet.'}</span></li>}</ol>
+        </Surface>
+        <Surface className="tmem-pane" aria-label="Conversation summary">
+          {episode ? <div data-tai-episode-open={episode.id}><div className="tmem-pane-head"><h3>{episode.subject?.trim() || 'A conversation'}</h3><time className="tmem-date">{day(episode.createdAt)}</time></div>
+            <p className="tmem-full">{episode.text}</p>
+            <ButtonRow><Button variant="danger" size="sm" disabled={busy} onClick={() => { setEpisodePicked(null); void act(() => memoryRemove(episode.id), 'Deleted. That summary is gone from TIA memory.'); }} data-tai-episode-delete>Delete</Button></ButtonRow>
+            <h4 className="tmem-subhead">Topics</h4><Topics key={episode.id} m={episode} busy={busy} onSet={labels => setTopics(episode, labels)} />
+            <p className="ui-note">Deleting it removes the summary for good; the conversation itself stays in Activity.</p></div>
+            : <p className="ui-note">Pick a conversation to read its summary. She answers “what did we decide last week?” from these.</p>}
+        </Surface>
+      </div>}
+      {side === 'log' && <Surface data-tai-learned>
+        <SurfaceHead title="Activity log" help="What TIA picked up, why she kept it, and when it fades. Things she noticed fade after 30 days unless they come up again; things you told her to remember never fade."
+          actions={<Toggle label="Show deleted" showLabel checked={showDeleted} onChange={setShowDeleted} data-tai-log-deleted />} />
+        {!showDeleted && ghosts > 0 && <p className="ui-note" data-tai-log-hidden>{plural(ghosts, 'line whose words are deleted is', 'lines whose words are deleted are')} hidden.</p>}
+        <ol className="tmem-list">{shownLog.map(l => { const tier = tierLabel(l.tier, l.expiresAt);
+          return <li key={l.id} data-tai-learned-entry={l.id} data-tier={l.tier ?? 'gone'}><div className="tmem-item">
+            <span className="tmem-text">{l.action === 'skipped' ? <strong data-tai-learned-skipped>{l.after ?? ACTION.skipped}</strong> : <><strong>{ACTION[l.action]}</strong>{l.by === 'verifier' && <> <Verdict verdict="good" label="Verified" data-tai-learned-verified /></>} {l.action === 'corrected' ? `${l.before ?? ''} → ${l.after ?? ''}` : l.after ?? (isGhost(l) ? '(text removed)' : '')}</>}</span>
+            <span className="tmem-meta">{tier && <span className="tmem-tier" data-tai-learned-tier>{tier}</span>}{l.why && <span className="ui-note" data-tai-learned-why> · Why: {l.why}</span>} <time className="tmem-date">{new Date(l.at).toLocaleString()}</time></span></div></li>; })}
+          {!shownLog.length && <li><span className="ui-note">Nothing learned yet.</span></li>}</ol>
       </Surface>}
-
-      {tab === 'learned' && <Surface data-tai-learned>
-        <SurfaceHead title="What she learned" help="What TIA picked up, why she kept it, and when it fades. Things she noticed fade after 30 days unless they come up again; things you told her to remember never fade." />
-        <ChipFilter label="Show" chips={FILTERS} value={filter} onChange={v => setFilter(v)} className="tmem-filter" />
-        <ol className="tmem-list">{log.map(l => {
-          const tier = tierLabel(l.tier, l.expiresAt);
-          return <li key={l.id} data-tai-learned-entry={l.id} data-tier={l.tier ?? 'gone'}>
-            <div className="tmem-item">
-              <span className="tmem-text">{l.action === 'skipped' ? <strong data-tai-learned-skipped>{l.after ?? ACTION.skipped}</strong> : <><strong>{ACTION[l.action]}</strong>{l.by === 'verifier' && <> <Verdict verdict="good" label="Verified" data-tai-learned-verified /></>} {l.action === 'corrected' ? `${l.before ?? ''} → ${l.after ?? ''}` : l.after ?? (l.action === 'deleted' || l.action === 'expired' ? '(text removed)' : '')}</>}</span>
-              <span className="tmem-meta">{tier && <span className="tmem-tier" data-tai-learned-tier>{tier}</span>}{l.why && <span className="tai-fine" data-tai-learned-why> · Why: {l.why}</span>} <time className="tmem-date">{new Date(l.at).toLocaleString()}</time></span>
-            </div>
-          </li>;
-        })}
-          {!log.length && <li><span>{filter === 'all' ? 'Nothing learned yet.' : 'Nothing here for this filter.'}</span></li>}</ol>
-        <ButtonRow><Button variant="danger" disabled={!pickedUpTotal || confirmForget} onClick={() => { setConfirmForget(true); void memoryPickedUpCounts().then(c => setPickedUp(c), () => undefined); }} data-tai-forget-noticed>Forget everything TIA picked up by herself</Button></ButtonRow>
-        {/* v6.8.8.10 s2 (B2): the memories test runs left behind (a test run taught them, the memory probe marked them, or a replay
-            kept one that stayed), counted first, removed only on his press; his own and imported memories are never among them. */}
-        <ButtonRow><Button variant="quiet" disabled={confirmPrune} onClick={() => { setConfirmPrune(true); void memoryTestEraCounts().then(c => setTestEra(c), () => setTestEra(null)); }} data-tai-prune-test-era>Prune test-era memories</Button></ButtonRow>
-        {confirmPrune && (
-          <div role="alertdialog" aria-label="Confirm pruning test-era memories" className="tai-activity-confirm" data-tai-prune-confirm>
-            <p data-tai-prune-counts>{testEraLine(testEra)}</p>
-            <ButtonRow>
-              <Button variant="danger" disabled={!testEra?.count} onClick={() => { setConfirmPrune(false); void act(async () => { const r = await memoryPruneTestEra(); setNote(`Removed ${plural(r.removed, 'memory', 'memories')} left by test runs.`); }); }} data-tai-prune-go>Remove them</Button>
-              <Button variant="quiet" onClick={() => setConfirmPrune(false)} data-tai-prune-cancel>Keep them</Button>
-            </ButtonRow>
-          </div>
-        )}
-        {confirmForget && (
-          <div role="alertdialog" aria-label="Confirm forgetting" className="tai-activity-confirm" data-tai-forget-confirm>
-            <p data-tai-forget-counts>{forgetLine(counts)}</p>
-            <ButtonRow>
-              <Button variant="danger" onClick={() => { setConfirmForget(false); void act(async () => { const r = await memoryForgetNoticed(); setNote(`Forgot ${plural(r.removed, 'thing', 'things')} TIA had picked up by herself.`); }); }} data-tai-forget-go>Forget them</Button>
-              <Button variant="quiet" onClick={() => setConfirmForget(false)} data-tai-forget-cancel>Keep them</Button>
-            </ButtonRow>
-          </div>
-        )}
-      </Surface>}
-
-      {tab === 'habits' && <div data-tai-habits>
-        {!habits?.length ? <p className="tai-fine" data-tai-habits-empty>{habits === null ? 'The sleep pass is not reachable, so her habits can’t be read right now.' : HABITS_EMPTY}</p>
+      {side === 'habits' && <div data-tai-habits>
+        {!habits?.length ? <p className="ui-note" data-tai-habits-empty>{habits === null ? 'The sleep pass is not reachable, so her habits can’t be read right now.' : HABITS_EMPTY}</p>
           : <CardGrid>{habits.map(h => <Card key={h.id} data-tai-habit={h.id} title={h.text}
               status={<span className="tai-chip" data-state={h.proven ? 'ready' : 'unknown'}>{h.proven ? 'Proven' : 'Watching'}</span>}
               description={[h.reason, h.evidence?.conversations ? `From ${plural(h.evidence.conversations, 'conversation', 'conversations')}${h.evidence.turns ? `, ${plural(h.evidence.turns, 'turn', 'turns')}` : ''}` : null].filter(Boolean).join(' ')}
@@ -208,22 +237,24 @@ export function TaiMemoryPanel() {
               <ButtonRow>
                 <Button size="sm" disabled={!h.changeId} onClick={() => habitAct(() => sleepUndo(h.changeId!), 'Undone. She won’t form that habit again.')} data-tai-habit-undo={h.id}>Undo</Button>
                 <Button size="sm" variant="danger" disabled={!h.changeId} onClick={() => habitAct(() => sleepHabitDelete(h.changeId!), 'Deleted. She may form it again if you steer her the same way.')} data-tai-habit-delete={h.id}>Delete</Button>
-              </ButtonRow>
-            </Card>)}</CardGrid>}
+              </ButtonRow></Card>)}</CardGrid>}
       </div>}
+    </div>}
 
-      {tab === 'storage' && <CardGrid data-tai-memory-storage>
-        <Card title="Match memories by" description={`${status.manifest.embedding?.backend === 'apple-nl' ? `Apple NaturalLanguage${model ? ` (${model})` : ''}` : status.manifest.embedding?.backend === 'keyword' ? 'Keywords only' : 'Browser embeddings'}${status.pending ? ` · ${status.pending} waiting to be indexed` : ''}. Changing it re-indexes every memory on this Mac.`}>
-          <Segmented label="Match memories by" tabs={[{ id: 'apple-nl', label: 'Apple NaturalLanguage' }, { id: 'keyword', label: 'Keywords only' }]} value={(status.manifest.embedding?.backend === 'apple-nl' ? 'apple-nl' : 'keyword') as 'apple-nl' | 'keyword'}
-            onChange={v => void act(() => memorySetBackend(v), 'Changed; memories are re-indexed.')} />
-        </Card>
-        <Card title="Memory probe ageing" control={<Toggle label="Let the memory probe age its own test memory" checked={status.probeAging !== false} showState={false} data-tai-probe-aging
-            onChange={on => void act(() => memorySetProbeAging(on), on ? 'The memory probe may age its own test memory.' : 'LocAI now refuses to age a memory for the probe.')} />}
-          description="The probe makes one memory of its own fade early to prove fading works; it can never touch yours. Off: LocAI refuses, and that step is reported as not run." />
-        <Card title="Export" description="Everything TIA remembers, as one JSON file." foot={`Stored at ${status.path}.`}><ButtonRow><Button onClick={() => void download()}>Export TIA memory</Button></ButtonRow></Card>
-        <Card title="Browser copy" status={<span className="tai-chip is-passive">Retired</span>} data-memory-import
-          description={status.import ? `Imported ${status.import.imported} memor${status.import.imported === 1 ? 'y' : 'ies'} on ${new Date(status.import.at).toLocaleDateString()}. Its one-build rollback period is over; LocAI's own store on this Mac is the only memory.` : 'Its one-build rollback period is over; LocAI’s own store on this Mac is the only memory.'} />
-      </CardGrid>}
-    </div>
-  );
+    {view === 'manage' && <CardGrid data-tai-memory-view="manage" data-tai-memory-storage>
+      <Card title="Export TIA memory" description={EXPORT_LINE} foot={`Everything she remembers, as one file. The memory itself is at ${status.path}.`}><ButtonRow><Button onClick={() => void download()} data-tai-memory-export>Export TIA memory (.json)</Button></ButtonRow></Card>
+      <Card title="Prune test-era memories" description="What test runs left behind: a test run taught it, the memory probe made it, or a replay kept it. Counted first, removed only on your press.">
+        {!confirmPrune ? <ButtonRow><Button variant="quiet" onClick={() => { setConfirmPrune(true); void memoryTestEraCounts().then(c => setTestEra(c), () => setTestEra(null)); }} data-tai-prune-test-era>Count them…</Button></ButtonRow>
+          : <div role="alertdialog" aria-label="Confirm pruning test-era memories" data-tai-prune-confirm><p className="ui-note" data-tai-prune-counts>{testEraLine(testEra)}</p><ButtonRow>
+            <Button variant="danger" size="sm" disabled={!testEra?.count} onClick={() => { setConfirmPrune(false); void act(async () => { const r = await memoryPruneTestEra(); setNote(`Removed ${plural(r.removed, 'memory', 'memories')} left by test runs.`); }); }} data-tai-prune-go>Remove them</Button>
+            <Button variant="quiet" size="sm" onClick={() => setConfirmPrune(false)} data-tai-prune-cancel>Keep them</Button></ButtonRow></div>}
+      </Card>
+      <Card title="Forget everything TIA picked up by herself" description="What she noticed on her own, and her conversation summaries. What you told her, added or imported stays.">
+        {!confirmForget ? <ButtonRow><Button variant="danger" disabled={!(counts.noticed + counts.known + counts.episodes)} onClick={() => { setConfirmForget(true); void memoryPickedUpCounts().then(c => setPickedUp(c), () => undefined); }} data-tai-forget-noticed>Forget them…</Button></ButtonRow>
+          : <div role="alertdialog" aria-label="Confirm forgetting" data-tai-forget-confirm><p className="ui-note" data-tai-forget-counts>{forgetLine(counts)}</p><ButtonRow>
+            <Button variant="danger" size="sm" onClick={() => { setConfirmForget(false); void act(async () => { const r = await memoryForgetNoticed(); setNote(`Forgot ${plural(r.removed, 'thing', 'things')} TIA had picked up by herself.`); }); }} data-tai-forget-go>Forget them</Button>
+            <Button variant="quiet" size="sm" onClick={() => setConfirmForget(false)} data-tai-forget-cancel>Keep them</Button></ButtonRow></div>}
+      </Card>
+    </CardGrid>}
+  </div>;
 }

@@ -262,7 +262,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const paid = transport?.egress === 'xai-realtime';
   const showSessionFacts = live || s.mode === picked;
   /* v6.8.8.10 s3 (Gate A3) [Ty, 12-20: the per-session egress boxes moved to standing Controls]: a Gemini Live or Grok session
-     needs no box ticked each time. With "Cloud voice sessions" on under Abilities › Controls (and Zero-egress off) Start
+     needs no box ticked each time. With "Cloud voice sessions" on under Abilities › Overview (and Zero-egress off) Start
      connects; the consent the box used to build is built the same way at Start, bound to this profile, its revision and
      privacy terms, the voice, the limit chosen here and, for Paid, the alert target here (Advisory, never a ceiling). The
      controller and the minter still check it exactly (geminiLiveConsent.ts, sessionController.ts). */

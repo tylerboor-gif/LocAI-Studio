@@ -96,7 +96,7 @@ export function accountDetail(a: PccAccount | null, appleGauge: string | null, n
   const pro = a.routes['cloud-pro'];
   parts.push(pro.limited ? `Cloud Pro: at its limit until about ${clock(pro.limited.until)}` : `Cloud Pro: ${pro.answered} answered of about ${pro.limit.value} (${pro.limit.basis === 'learned' ? 'learned on this Mac' : 'an outside estimate'})${pro.refused ? ` · ${pro.refused} refused` : ''}`);
   parts.push(`sleep, check-ups and probes: ${a.checks.left} of ${a.checks.budget} left, sleep at most ${a.checks.sleepCap}; conversation keeps at least ${r.reserve}`);
-  parts.push('every call, day by day and conversation by conversation: Check-up › Health › Private cloud use');
+  parts.push('every call, day by day and conversation by conversation: Check-up › System & Spend › Every brain’s use');
   if (appleGauge) parts.push(`Apple's gauge for apps, which does not count this route: ${appleGauge}`);
   return parts.join(' · ');
 }
@@ -130,7 +130,7 @@ export async function endPccOverride(kind: 'checkup' | 'probe' | 'replay'): Prom
   try { await fetchImpl('/launcher/tai/pcc/override/end', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ kind }) }); } catch { /* ends on its own clock */ }
 }
 
-/* ── v6.8.8.7 s3 (F4): the use view (Check-up › Health › Private cloud use) ── */
+/* ── v6.8.8.7 s3 (F4): the use view (Check-up › System & Spend › Every brain's use) ── */
 export interface UseCounts { answered: number; refused: number; notReached: number; byKind: Record<AccountKind, { answered: number; refused: number }> }
 export interface UseRow { calls: number; routes: Record<AccountRoute, UseCounts> }
 export interface PccUse { at: number; days: number; today: string; dayRows: Array<UseRow & { day: string }>; conversations: Array<UseRow & { id: string; named: boolean; first: number; last: number }> }

@@ -4,7 +4,7 @@
 // command on this Mac only when the name the reader gives is in his Music library (an artist, an album, a song or a
 // playlist of the whole library: LocAI Senses' `media.library {has}`, Senses/MusicLibrary.swift).
 //
-// Nothing asks for the library until he turns on Abilities › This Mac › "Use my Music library's names" (off at first).
+// Nothing asks for the library until he turns on Abilities › Permissions & Sources › "Use my Music library's names" (off at first).
 // On: LocAI Senses reads it, and macOS asks him once for Media & Apple Music (one app asks: LocAI Senses). Refused or off:
 // nothing is read, and a play is not read on this Mac (router/commandRead.ts `commandKindsNow` leaves it to the deep
 // brain; the Mac commands card says why). The pill's line says how many names were read, never a name. The top names go

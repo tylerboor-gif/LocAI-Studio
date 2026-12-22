@@ -17,10 +17,10 @@ import { NeverTouchCard, PressingPill, TypingPill } from './HandsAbilities';   /
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { TaiReadersPanel, CalendarPills } from './TaiReadersPanel';   // v6.8.6.4 Gate 7
 import { DeepFallbackCard } from './TaiDeepFallback';
-import { PaidSightTag, TaiPaidSightCard } from './TaiPaidSight';   // v6.8.8.7 s4 (P5): one card, and a tag on each source's card
-import { PAID_SIGHT_OF_CAPABILITY, setZeroEgress } from '../utils/tai/brains/paidSight';   // v6.8.8.7 s2 (Gate D2): the depth chart's standing choice
+import { CloudMaySee } from './TaiPaidSight';   // v6.8.8.11 s5 (Gate C2): on each source's own row
+import { PAID_SIGHT_OF_CAPABILITY } from '../utils/tai/brains/paidSight';   // v6.8.8.7 s2 (Gate D2): the depth chart's standing choice
 import { Button, ButtonRow, Card, CardGrid, Popover, onShell, Segmented, TextArea, Toggle } from './ui';
-import { AbilityStatus, MacAccessNote, capabilityFacts, inTopList, standingReadOf } from './TaiCapabilityRow';
+import { AbilityStatus, MacAccessNote, SourceHead, SourceRow, capabilityFacts, inTopList, standingReadOf } from './TaiCapabilityRow';
 import type { TaiCapability } from '../utils/tai/contracts';
 import { currentCapabilitySnapshot, refreshCapabilityInputs } from '../utils/tai/capabilities/dispatch';
 import { appleToolEligible } from '../utils/tai/capabilities/appleTools';
@@ -30,6 +30,8 @@ import { nativeConsent, nativeConsentArm, nativeConsentDisarm } from '../utils/t
 import { OWN_CHOICE_CARD_IDS, type CapabilitySnapshot } from '../utils/tai/capabilities/resolve';
 import { GOVERNOR_ADVICE_ID } from '../utils/tai/capabilities/governorAdvice';
 import { TaiControls } from './TaiControls';   // v6.8.8.9 s9 (Gate S)
+import { ALWAYS_LOCKED } from './handsLock';
+import { requestLabView } from '../utils/tai/insights/labNav';
 
 const METHOD_ORDER: TaiCapability['method'][] = ['native-sense', 'host-rule', 'shortcut', 'conductor-retrieval', 'memory', 'cloud-lane', 'hub-escalation'];
 
@@ -54,30 +56,39 @@ const MINUTES_ROW = 'scribe.start';
 const minutesPill = (open: () => void) => <div className="tai-capability-settings-pill"><button type="button" className="locai-pill" aria-haspopup="dialog" onClick={open} data-tai-minutes-settings-open>Settings</button></div>;
 const minutesPopover = (minutes: ReactNode, close: () => void) => <Popover title="Listening & minutes" label="Listening and minutes settings" onClose={close} className="tai-minutes-popover" data-tai-minutes-capability>{minutes}</Popover>;
 
-/* v6.8.8.3 corrective G2: Abilities, to the locked reference (docs/reference/tia-design/abilities.dc.html): group tabs, a
-   KPI strip, and a card per ability with its switch on the title line beside its status chip, the description on its own
-   line, sub-choices as chips inside the card, and "Asks first / On her own" on the card itself. */
-/* v6.8.8.9 s9 (S1, the board "Abilities › Controls"): "All" becomes "Controls", the master controls (TaiControls.tsx); the other
-   areas stay as they are. The view with no group (tests, the layout check) lists every area's cards. */
-export type AbilityGroup = 'controls' | 'decides' | 'accounts' | 'mac' | 'web' | 'brains' | 'own' | 'keep';
-export const ABILITY_GROUPS: ReadonlyArray<{ id: AbilityGroup; label: string; help: string }> = [
-  { id: 'controls', label: 'Controls', help: 'A few master controls. Each one switches the abilities under it, the way Zero-egress does. Switch one back on and what was on before comes back.' },
-  { id: 'decides', label: 'Decides', help: 'The two switches that shape everything below.' },
-  { id: 'accounts', label: 'Accounts', help: 'Read on this Mac. She never adds, sends, moves or deletes without asking.' },
-  { id: 'mac', label: 'This Mac', help: 'Senses, files and LocAI itself. Nothing leaves the Mac.' },
-  { id: 'web', label: 'Web', help: 'LocAI Browser, read only.' },
-  { id: 'brains', label: 'Brains & Hub', help: 'Where her thinking happens, and the one thing that can cost money.' },
-  { id: 'own', label: 'On her own', help: 'What she does without being asked.' },
-  { id: 'keep', label: 'Keep', help: 'How long conversations and activity stay on this Mac.' },
+/* v6.8.8.11 s5 (Gate C2; Ty 12-22, locked): four rooms, where there were ten tabs. Overview (the masters, TaiControls.tsx), Permissions
+   & Sources (every source, its three answers in one row), Hands & Guardrails, and Automations & Retention, whose Advanced part
+   holds the switches only a tuner moves. Every older name for a tab still opens its room (`roomOf`). */
+export type AbilityRoom = 'overview' | 'permissions' | 'hands' | 'automations';
+export const ABILITY_ROOMS: ReadonlyArray<{ id: AbilityRoom; label: string; help: string }> = [
+  { id: 'overview', label: 'Overview', help: 'A few master controls. Each one switches the abilities under it, the way Zero-egress does. Switch one back on and what was on before comes back.' },
+  { id: 'permissions', label: 'Permissions & Sources', help: 'What she may read and use, source by source: whether it is on, whether she asks first, and whether a paid or realtime brain may be sent it.' },
+  { id: 'hands', label: 'Hands & Guardrails', help: 'Typing and pressing in your apps, and where she never goes.' },
+  { id: 'automations', label: 'Automations & Retention', help: 'What she does without being asked, and how long things are kept.' },
 ];
-/** The group an ability's card sits in. Pure. */
-export function abilityGroupOf(c: Pick<TaiCapability, 'id' | 'method'>): Exclude<AbilityGroup, 'controls' | 'decides' | 'own' | 'keep'> {
-  if (c.id === GOVERNOR_ADVICE_ID) return 'brains';   // s9 (S9): the Governor's model advice sits under Brains & Hub
-  if (c.id.startsWith('sense.calendar.') || c.id.startsWith('sense.reminders.') || c.id.startsWith('sense.mail.') || c.id.startsWith('sense.contacts.')) return 'accounts';
-  if (c.id.startsWith('browser.') || c.id.startsWith('web.') || c.method === 'conductor-retrieval') return 'web';
-  if (c.method === 'cloud-lane' || c.method === 'hub-escalation') return 'brains';
-  return 'mac';
+const OLD_TABS: Readonly<Record<string, AbilityRoom>> = Object.freeze({ controls: 'overview', accounts: 'permissions', mac: 'permissions', web: 'permissions', shelf: 'permissions', brains: 'automations', decides: 'automations', own: 'automations', keep: 'automations', automations: 'automations' });
+/** The room any name for a part of Abilities opens, today's or an older tab's. Pure. */
+export const roomOf = (id: string | null | undefined): AbilityRoom => ABILITY_ROOMS.find(r => r.id === id)?.id ?? (id && Object.prototype.hasOwnProperty.call(OLD_TABS, id) ? OLD_TABS[id]! : 'overview');
+
+/** Where an ability's row stands: a group of Permissions & Sources, or a part of Automations & Retention. Pure. */
+export type AbilityPlace = 'accounts' | 'desktop' | 'files' | 'everyday' | 'web' | 'hub' | 'shortcuts' | 'advanced';
+export function abilityPlaceOf(c: Pick<TaiCapability, 'id' | 'method'>): AbilityPlace {
+  if (c.id === GOVERNOR_ADVICE_ID || c.method === 'cloud-lane') return 'advanced';
+  if (c.method === 'hub-escalation') return 'hub';
+  if (c.id.startsWith('shortcut:')) return 'shortcuts';
+  if (/^sense\.(calendar|reminders|mail|contacts)\./.test(c.id)) return 'accounts';
+  if (c.id.startsWith('sense.desktop.')) return 'desktop';
+  if (c.id.startsWith('browser.') || c.id.startsWith('web.') || c.method === 'conductor-retrieval' || c.id === 'prepare.model-packet') return 'web';
+  if (/^(mac|timer|nav|mic|shortcuts)\./.test(c.id)) return 'everyday';
+  return 'files';
 }
+const PERMISSION_GROUPS: ReadonlyArray<{ id: Extract<AbilityPlace, 'accounts' | 'desktop' | 'files' | 'everyday' | 'web'>; title: string; help: string }> = [
+  { id: 'accounts', title: 'Accounts', help: 'Read on this Mac. She never adds, sends, moves or deletes without asking.' },
+  { id: 'files', title: 'Mac & files', help: 'Your files, notes and minutes, what she sees and what she remembers. Nothing leaves the Mac unless a cloud brain may see it.' },
+  { id: 'desktop', title: 'Desktop Bridge', help: 'What you have in front of you, read only when you ask.' },
+  { id: 'web', title: 'Web & browser', help: 'LocAI Browser, and what is looked up on the internet.' },
+  { id: 'everyday', title: 'Everyday commands', help: '' },
+];
 /** How an ability runs when TIA decides, for its card: 'choice' (Ty picks Asks first / On her own), or a fixed answer. */
 export function abilityRuns(c: TaiCapability, letDecide: boolean): { kind: 'choice'; own: boolean } | { kind: 'fixed'; text: string } {
   if (c.effect === 'send' || c.effect === 'delete' || c.effect === 'spend' || c.approval.policy === 'always-ask') return { kind: 'fixed', text: 'Asks every time' };
@@ -102,7 +113,8 @@ export function RunsChoice({ c, letDecide, disabled = false }: { c: TaiCapabilit
 const standingOn = (c: TaiCapability) => c.enabled && c.access?.localConsent === 'on';
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
-export function TaiCapabilitiesView({ minutes, group, below }: { minutes?: ReactNode; /** absent: every area's cards */ group?: AbilityGroup; /** the "On her own" and "Keep" cards, per group */ below?: (g: AbilityGroup) => ReactNode } = {}) {
+export function TaiCapabilitiesView({ minutes, room, automations, own, keep, shelf }: { minutes?: ReactNode; /** absent: every room but Overview, one after another (tests, the layout check) */ room?: AbilityRoom; /** her automations, what she does on her own, how long things are kept, and the files she can read (each its own component) */ automations?: ReactNode; own?: ReactNode; keep?: ReactNode; shelf?: ReactNode } = {}) {
+  const [advanced, setAdvanced] = useState(false);
   const rev = useSyncExternalStore(subscribeShortcutPrefs, shortcutPrefsRevision) + useSyncExternalStore(subscribeCloudPrefs, cloudPrefsRevision);
   const [snap, setSnap] = useState<CapabilitySnapshot | null>(null), [busy, setBusy] = useState(false);
   const [scopesOf, setScopesOf] = useState<Record<string, string[] | null>>({});   // Find files / Save to your folder: the folders LocAI's consent names
@@ -127,11 +139,13 @@ export function TaiCapabilitiesView({ minutes, group, below }: { minutes?: React
     } catch (e) { setProblem(`${c.title}: ${(e as Error).message}`); }
     setPending(null); await refresh();
   };
-  if (group === 'controls') return <TaiControls />;   // s9 (S1): the masters read the switches themselves
+  if (room === 'overview') return <TaiControls />;   // s9 (S1): the masters read the switches themselves
   if (!snap) return <section className="ttune-card tai-capabilities" data-tai-capabilities aria-busy="true"><p className="tai-fine">Reading what TIA can do…</p></section>;
   const groups = METHOD_ORDER.map(m => [m, snap.entries.filter(e => e.method === m && !inTopList(e.id))] as const).filter(([, l]) => l.length);
-  const showing = (g: AbilityGroup) => !group || group === g;
-  const cardsOf = (g: AbilityGroup) => groups.flatMap(([, l]) => l).filter(c => abilityGroupOf(c) === g);
+  const showing = (r: AbilityRoom) => !room || room === r;
+  const placed = (p: AbilityPlace) => groups.flatMap(([, l]) => l).filter(c => abilityPlaceOf(c) === p);
+  /** LocAI's own, with no switch and nothing to decide: named in one line under their group, never a row of their own. */
+  const alwaysOn = (c: TaiCapability) => !switchKind(c) && !['save-folder', 'documents-write'].includes(standingReadOf(c.id) ?? '') && !c.access && c.approval.policy !== 'refused' && !PAID_SIGHT_OF_CAPABILITY[c.id] && c.id !== MINUTES_ROW;
   const folderLines = (folders ?? '').split('\n').map(f => f.trim()).filter(Boolean);
 
   const row = (c: TaiCapability) => {
@@ -148,15 +162,11 @@ export function TaiCapabilitiesView({ minutes, group, below }: { minutes?: React
       ? <Toggle className="tai-capability-switch" label={`${c.title} on or off`} checked={on} disabled={pending === c.id} onChange={onChange} showState={false} />
       : <span className="tai-chip is-passive" title="LocAI needs this one; it has no switch">Always on</span>;
     const folderCount = findFiles && on && scopes?.length ? (saveFolder ? `Saves into ${scopes[0]}` : `${plural(scopes.length, 'folder')} chosen`) : null;
-    return <Card key={c.id} className="tai-capability-row" data-tai-capability={c.id} data-enabled={on ? 'on' : 'off'}
-      /* v6.8.8.10 s5 (0.3). Cause (Ty's 12-21 This Mac, image_fdea26: "Paid brain: on" crushed to "Paid", "Your documents"
-         wrapped a few letters a line): the title line held the title, its paid tag, the status, Change folders and the switch,
-         each unwrapping in its own column. The title line now holds the title, the status and the switch only; the paid tag
-         sits on its own line under the title, and Change folders is an action in the card's body. */
-      title={<span className="tai-capability-title">{c.title}{PAID_SIGHT_OF_CAPABILITY[c.id] && <span className="tai-capability-tagline" data-tai-capability-tagline><PaidSightTag source={PAID_SIGHT_OF_CAPABILITY[c.id]!} /></span>}</span>} status={<AbilityStatus c={c} />} control={control} data-tai-callable={callable || undefined}
+    const source = PAID_SIGHT_OF_CAPABILITY[c.id];
+    return <SourceRow key={c.id} className="tai-capability-row" data-tai-capability={c.id} data-enabled={on ? 'on' : 'off'} title={c.title} status={<AbilityStatus c={c} />} control={control} data-tai-callable={callable || undefined}
+      runs={on ? <RunsChoice c={c} letDecide={snap.letTaiDecide} /> : <span className="ui-note">Off</span>} cloud={source ? <CloudMaySee source={source} /> : undefined}
       description={c.description} foot={<span className="tai-capability-facts">{capabilityFacts(c, [folderCount])}</span>}>
       {findFiles && on && <div className="tai-capability-actions" data-tai-capability-actions><Button size="sm" variant="quiet" onClick={openSheet} data-tai-folders-change>{saveFolder ? 'Change folder' : 'Change folders'}</Button></div>}
-      {on && <RunsChoice c={c} letDecide={snap.letTaiDecide} />}
       {/* v6.8.8.7 s4 (H4): which calendars she reads, as pills; all on until he turns one off. */}
       {on && c.id === 'sense.calendar.read' && <CalendarPills onChanged={() => void refresh()} />}
       {/* v6.8.8.11 s2 (Gate C): macOS asks its question here, calmly, not in the middle of a conversation. */}
@@ -177,30 +187,47 @@ export function TaiCapabilitiesView({ minutes, group, below }: { minutes?: React
         </ButtonRow>
       </Popover>)}
       {minutes && c.id === MINUTES_ROW && minutesPill(() => setMinutesOpen(true))}
-    </Card>;
+    </SourceRow>;
   };
 
-  // v6.8.8.9 s9 (S1): the KPI strip that opened "All" is replaced by Controls' four readouts (TaiControls.tsx).
-  const section = (g: AbilityGroup, body: ReactNode) => { const meta = ABILITY_GROUPS.find(x => x.id === g)!; return <section key={g} className="ui-card-section tai-ability-section" data-tai-ability-group={g}>
-    <div className="ui-card-section-head"><h3>{meta.label === 'Decides' ? 'How she decides' : meta.label === 'Accounts' ? 'Your accounts' : meta.label === 'Web' ? 'The web' : meta.label === 'Brains & Hub' ? 'Brains and the Hub' : meta.label}</h3><span>{meta.help}</span></div>{body}</section>; };
-  return <div className="tai-capabilities" data-tai-capabilities>
+  const section = (id: string, title: string, help: ReactNode, body: ReactNode) => <section key={id} className="ui-card-section tai-ability-section" data-tai-ability-group={id}>
+    <div className="ui-card-section-head"><h3>{title}</h3>{help && <span>{help}</span>}</div>{body}</section>;
+  const rows = (place: AbilityPlace, first?: ReactNode) => { const all = placed(place), quiet = all.filter(alwaysOn);
+    return <div className="tai-sources">{<SourceHead />}{first}{all.filter(c => !alwaysOn(c)).map(row)}{quiet.length > 0 && <p className="ui-note" data-tai-always-on={quiet.map(c => c.id).join(' ')}>Always on, part of LocAI itself: {quiet.map(c => c.title).join(' · ')}.</p>}</div>; };
+  return <div className="tai-capabilities" data-tai-capabilities data-tai-room={room}>
     {minutes && minutesOpen && minutesPopover(minutes, () => setMinutesOpen(false))}
     {problem && <p className="ui-alert" role="alert" data-tai-capabilities-problem>{problem}</p>}
-    {showing('decides') && section('decides', <CardGrid>
-      <Card className="tai-capabilities-decide" data-tai-let-tai-decide={snap.letTaiDecide ? 'on' : 'off'} title="Let TIA decide"
-        status={<span className="tai-chip" data-state={snap.letTaiDecide ? 'ready' : 'unknown'}>{snap.letTaiDecide ? 'On' : 'Off'}</span>}
-        control={<Toggle label="Let TIA decide" checked={snap.letTaiDecide} onChange={setLetTaiDecide} showState={false} />}
-        description={snap.letTaiDecide ? 'She may look things up herself: calendar, files, projects, read-only shortcuts. Sending and deleting always ask.' : 'TIA acts only when you ask for something explicitly. Apple Intelligence gets no tools.'}
-        foot="Nothing can spend" />
-      <ZeroEgressControls />
+    {showing('permissions') && <>
+      <p className="ui-note" data-tai-cloud-may-see-help>“Cloud may see” is about the paid and realtime brains. Apple’s private cloud reads what she reads, unless Zero-egress is on.</p>
+      {PERMISSION_GROUPS.map(g => section(g.id, g.title, g.id === 'everyday' ? <span data-tai-everyday-line>{EVERYDAY_LINE}</span> : g.help,
+        rows(g.id, g.id === 'accounts' || g.id === 'web' ? <TaiReadersPanel entries={snap.entries} only={g.id} onChanged={() => void refresh()} letDecide={snap.letTaiDecide} />
+          : g.id === 'files' && minutes && !snap.entries.some(e => e.id === MINUTES_ROW) ? <SourceRow title="Listening & minutes" description="Take minutes, where they go, and how long scribing runs.">{minutesPill(() => setMinutesOpen(true))}</SourceRow> : undefined)))}
+      {shelf && section('shelf', 'Files she can read', 'Your Shelf: folders of your own documents she reads and cites.', shelf)}
+    </>}
+    {showing('hands') && section('hands', 'Her hands in your apps', 'Through Accessibility only. Your own typing or mouse stops her at once.', <CardGrid>
+      <TypingPill /><PressingPill /><NeverTouchCard />
+      <Card title="Always locked" status={<span className="tai-chip" data-state="ready">Locked</span>} description={ALWAYS_LOCKED} data-tai-always-locked foot="Nothing on this page, and nothing she earns, can change it." />
     </CardGrid>)}
-    {showing('accounts') && section('accounts', <CardGrid><TaiReadersPanel entries={snap.entries} only="accounts" onChanged={() => void refresh()} letDecide={snap.letTaiDecide} />{cardsOf('accounts').map(row)}</CardGrid>)}
-    {/* v6.8.8.8 s3 (C4, Ty 12-09): everyday commands run when he asks; the one line says so where their cards sit. */}
-    {showing('mac') && section('mac', <><p className="tai-fine" data-tai-everyday-line>{EVERYDAY_LINE}</p><CardGrid><MacCommandPills /><MusicLibraryPill /><TypingPill /><PressingPill /><NeverTouchCard />{cardsOf('mac').map(row)}{minutes && !snap.entries.some(e => e.id === MINUTES_ROW) && <Card title="Listening & minutes" description="Take minutes, where they go, and how long scribing runs.">{minutesPill(() => setMinutesOpen(true))}</Card>}</CardGrid></>)}
-    {showing('web') && section('web', <CardGrid><TaiReadersPanel entries={snap.entries} only="web" onChanged={() => void refresh()} letDecide={snap.letTaiDecide} />{cardsOf('web').map(row)}</CardGrid>)}
-    {showing('brains') && section('brains', <CardGrid>{cardsOf('brains').map(row)}<DeepFallbackCard /><TaiPaidSightCard /></CardGrid>)}
-    {showing('own') && below && section('own', below('own'))}
-    {showing('keep') && below && section('keep', below('keep'))}
+    {showing('automations') && <>
+      {automations && section('automations', 'Automations', 'What runs on a time or an event you set.', automations)}
+      {own && section('own', 'On her own', 'What she does without being asked, when, and how much of it.', <>{own}<p className="ui-note"><Button variant="quiet" size="sm" onClick={() => requestLabView('health')} data-tai-sleep-link>When she sleeps, and what she changed · Check-up</Button></p></>)}
+      {placed('hub').length > 0 && section('hub', 'Hub jobs, within your limits', 'Off until you turn it on. The two dollar limits are above, under On her own.', <div className="tai-sources"><SourceHead />{placed('hub').map(row)}</div>)}
+      {section('shortcuts', 'Approved Shortcuts', 'The ones in your TAI folder you approved. Approve or change them from Shortcuts in her side rail.', placed('shortcuts').length ? <div className="tai-sources"><SourceHead />{placed('shortcuts').map(row)}</div> : <p className="ui-note">No shortcut is approved yet.</p>)}
+      {keep && section('keep', 'What is kept', 'How long conversations and activity stay on this Mac.', keep)}
+      <section className="tai-ability-advanced" data-tai-ability-group="advanced">
+        <Button variant="quiet" aria-expanded={advanced || !room} onClick={() => setAdvanced(a => !a)} data-tai-advanced-toggle>{advanced ? 'Hide advanced' : 'Advanced'}</Button>
+        {(advanced || !room) && <>
+          <CardGrid>
+            <Card className="tai-capabilities-decide" data-tai-let-tai-decide={snap.letTaiDecide ? 'on' : 'off'} title="Let TIA decide"
+              control={<Toggle label="Let TIA decide" checked={snap.letTaiDecide} onChange={setLetTaiDecide} showState={false} />}
+              description={snap.letTaiDecide ? 'She may look things up herself: calendar, files, projects, read-only shortcuts. Sending and deleting always ask.' : 'TIA acts only when you ask for something explicitly. Apple Intelligence gets no tools.'}
+              foot="Nothing can spend" />
+            <MacCommandPills /><MusicLibraryPill /><DeepFallbackCard />
+          </CardGrid>
+          <div className="tai-sources"><SourceHead />{placed('advanced').map(row)}</div>
+        </>}
+      </section>
+    </>}
     <p className="tai-fine tai-capabilities-asof">As of {new Date(snap.asOf).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })} · <Button size="sm" variant="quiet" disabled={busy} onClick={() => void refresh()} data-tai-capabilities-refresh>{busy ? 'Checking…' : 'Refresh'}</Button> · <TaiDeliveryHelp /></p>
   </div>;
 }
@@ -209,8 +236,8 @@ export function TaiCapabilitiesView({ minutes, group, below }: { minutes?: React
 export const DELIVERY_HELP: ReadonlyArray<{ id: string; title: string; text: string }> = [
   { id: 'pill', title: 'The pill by her orb', text: 'When something is waiting for you, a small pill sits on the edge of TIA’s orb and says what it is: “2 changes overnight”, “1 idea”, “1 job finished”. On the big stage the same thing is a warm neuron in her network, with its pathways lit; signal runs along them when something new arrives. No pill means nothing is waiting. You can also just ask her “what’s waiting?”.' },
   { id: 'drawer', title: 'What is waiting, and the conversation', text: 'Click the pill (or the neuron) to see what is waiting. Each item says what it is and why, with how much evidence: Undo or Keep for a change she made, and Do it, Later or Dismiss for an idea. Later brings it back next conversation; Dismiss means she won’t suggest it again. On Mini TIA, click the bubble beside her to open this conversation inside her composer; it folds back when the conversation ends or goes quiet.' },
-  { id: 'save', title: '“Save this”', text: 'Ask TIA to save this conversation, notes, or a write-up of what you decided. She saves it as a Markdown file in a LocAI Project (TIA unless you name one), in Apple Notes, or in the one Mac folder you chose under “Save to your folder”. She never writes over a file that is already there. She tells you where it went once it is really saved.' },
-  { id: 'sleep', title: 'The sleep pass', text: 'Overnight, or after half an hour with no conversation, TIA tidies her memory: she merges repeats, lets go of what was outdated or came from LocAI’s own text, and rewrites her handover note. She also learns from your day’s turns: which kinds of question should go to her deep brain, and short examples that help her read your requests. Each change is tried on your earlier turns first and kept only if it helps without breaking anything. It shows at the orb with Undo, and if a change makes things worse she undoes it herself and tells you. Pause it in Health › Sleep.' },
+  { id: 'save', title: '“Save this”', text: 'Ask TIA to save this conversation, notes, or a write-up of what you decided. She saves it as a Markdown file in a LocAI Project (TIA unless you name one), in Apple Notes, or in the one Mac folder you chose under “Save to your folder” in Permissions & Sources. She never writes over a file that is already there. She tells you where it went once it is really saved.' },
+  { id: 'sleep', title: 'The sleep pass', text: 'Overnight, or after half an hour with no conversation, TIA tidies her memory: she merges repeats, lets go of what was outdated or came from LocAI’s own text, and rewrites her handover note. She also learns from your day’s turns: which kinds of question should go to her deep brain, and short examples that help her read your requests. Each change is tried on your earlier turns first and kept only if it helps without breaking anything. It shows at the orb with Undo, and if a change makes things worse she undoes it herself and tells you. Pause it in Check-up › System & Spend.' },
 ];
 /** v6.8.8.3 corrective G2: on demand, in a popover (no caret folds on TIA's pages). */
 export function TaiDeliveryHelp() {
@@ -223,21 +250,16 @@ export function TaiDeliveryHelp() {
   </>;
 }
 
-/** v6.8.6.3 Gate A (A04): the Zero-egress switch, and the banner when TAI's cloud settings could not be read. */
-export function ZeroEgressControls() {
+/** v6.8.6.3 Gate A (A04): the banner when TIA's cloud settings could not be read. (The Zero-egress switch is Overview's master.) */
+export function CloudSettingsBanner() {
   useSyncExternalStore(subscribeCloudPrefs, cloudPrefsRevision);
   const p = loadCloudPrefs();
-  return <>
-    {p.unreadable && <div className="tai-cloud-unreadable" role="alert" data-tai-cloud-unreadable>
-      <p className="tai-fine">{p.unreadable} Until you choose, no cloud lane runs: Apple Cloud and MacGPT are off and nothing escalates.</p>
-      <ButtonRow className="tai-cloud-unreadable-actions">
-        <Button size="sm" onClick={() => saveCloudPrefs({ appleCloud: false, autoEscalate: false, macgptShare: false, zeroEgress: false })} data-tai-cloud-resolve="off">Keep cloud off</Button>
-        <Button size="sm" variant="quiet" onClick={() => saveCloudPrefs({ ...CLOUD_PREF_DEFAULTS })} data-tai-cloud-resolve="defaults">Use the defaults</Button>
-      </ButtonRow>
-    </div>}
-    <Card className="tai-capabilities-decide" data-tai-zero-egress={p.zeroEgress ? 'on' : 'off'} title="Zero-egress"
-      status={<span className="tai-chip" data-state={p.zeroEgress ? 'ready' : 'unknown'}>{p.zeroEgress ? 'On' : 'Off'}</span>} foot="Overrides every cloud switch"
-      description={p.zeroEgress ? 'Nothing TIA does leaves this Mac: no Apple Cloud, no MacGPT, no paid model, no weather look-ups, and cloud voice sessions do not connect. What the paid brain may see is all off and stays off.' : 'Off: your cloud settings below decide (Apple Cloud, MacGPT and approved look-ups).'}
-      control={<Toggle label="Zero-egress" checked={p.zeroEgress} onChange={on => setZeroEgress(on)} showState={false} />} />
-  </>;
+  if (!p.unreadable) return null;
+  return <div className="tai-cloud-unreadable" role="alert" data-tai-cloud-unreadable>
+    <p className="tai-fine">{p.unreadable} Until you choose, no cloud lane runs: Apple Cloud and MacGPT are off and nothing escalates.</p>
+    <ButtonRow className="tai-cloud-unreadable-actions">
+      <Button size="sm" onClick={() => saveCloudPrefs({ appleCloud: false, autoEscalate: false, macgptShare: false, zeroEgress: false })} data-tai-cloud-resolve="off">Keep cloud off</Button>
+      <Button size="sm" variant="quiet" onClick={() => saveCloudPrefs({ ...CLOUD_PREF_DEFAULTS })} data-tai-cloud-resolve="defaults">Use the defaults</Button>
+    </ButtonRow>
+  </div>;
 }

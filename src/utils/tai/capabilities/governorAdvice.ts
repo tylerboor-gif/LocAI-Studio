@@ -54,7 +54,7 @@ const loadGovernor = async (): Promise<GovernorParts> => {
 
 /** What a call came to. `said`: LocAI's own advisory answer, to say as it is; `note`: a line for the brain (nothing ran). */
 export type GovernorAdviceOutcome = { ran: true; said: string } | { ran: false; note: string };
-export const GOVERNOR_OFF_NOTE = 'The Governor\'s model advice is off in Abilities › Brains & Hub. Say so; do not recommend a model.';
+export const GOVERNOR_OFF_NOTE = 'The Governor\'s model advice is off in Abilities › Automations & Retention › Advanced. Say so; do not recommend a model.';
 
 /** One `model_advice` call: the Governor's first pass on his task, behind its evidence card. Never throws for a refusal or a
  *  decline; a run that fails rejects with its error, as before. */

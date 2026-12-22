@@ -218,7 +218,7 @@ export const paidAnsweringLine = (name: string) => `${name} is answering.`;
 /** Said once, when the paid brain he chose cannot answer and the chart goes on. Pure. */
 export function paidCannotLine(name: string, why: 'no-key' | 'failed' | 'withheld' | 'switch-off', withheld?: string): string {
   return why === 'no-key' ? `${name} has no key in Accounts, so the next brain in line answers.`
-    : why === 'switch-off' ? `Paid brain is off in Abilities › Controls, so the next brain in line answers.`   // s5 Z0.2
+    : why === 'switch-off' ? `Paid brain is off in Abilities › Overview, so the next brain in line answers.`   // s5 Z0.2
     : why === 'withheld' ? `${name} may not see ${withheld ?? 'what this needs'}, so the next brain in line answers.`
     : `${name} didn't answer that, so the next brain in line answers.`;
 }

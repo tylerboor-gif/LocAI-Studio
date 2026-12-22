@@ -65,7 +65,7 @@ export function TaiPaidCloudSettings() {
     <p className="tai-fine taui-control-note" role="status" data-tai-paid-spend>Spent: {paidSpendWords(paidSpend())}. For this run of LocAI only: after a restart the card you had before is selected.</p>
     {error && <p className="tn-error" role="alert">{error}</p>}
     {/* v6.8.8.10 s4 (B1): computer use inside LocAI Browser, his standing switch under Controls (off by default) */}
-    <p className="tai-fine" data-tai-paid-browser-use={browserUseChosen() ? 'on' : 'off'}>Browser computer use: {browserUseChosen() ? 'on. She can work a task on a site in LocAI Browser; every sign-in, payment and final button stops for you.' : 'off. Turn on Browser computer use under Abilities › Controls › Spending money to let her work a task on a site in LocAI Browser.'}</p>
+    <p className="tai-fine" data-tai-paid-browser-use={browserUseChosen() ? 'on' : 'off'}>Browser computer use: {browserUseChosen() ? 'on. She can work a task on a site in LocAI Browser; every sign-in, payment and final button stops for you.' : 'off. Turn on Browser computer use under Abilities › Overview › Spending money to let her work a task on a site in LocAI Browser.'}</p>
   </section>;
 }
 

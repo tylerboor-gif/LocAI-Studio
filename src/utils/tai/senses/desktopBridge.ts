@@ -2,7 +2,7 @@
 //
 // Ty (12-20): "Summarize this page", "What did I just copy?", "What files do I have selected?" should work with any brain,
 // with no trigger phrase and nothing read in the background. Three reads in LocAI Senses (module desktopBridge,
-// scripts/tai-native/Senses/DesktopBridgeModule.swift), each off until he turns it on (Abilities › This Mac; the launcher's
+// scripts/tai-native/Senses/DesktopBridgeModule.swift), each off until he turns it on (Abilities › Permissions & Sources; the launcher's
 // consent ledger: desktop-finder, desktop-browser, desktop-clipboard), each through the governed dispatcher as a read. The
 // brain asks with one tool, `desktop_context` (turn/tools.ts), offered only while at least one of the three is on. What
 // comes back is labelled data, never his words: the Activity Ledger keeps counts only (never the clipboard's text or an
@@ -66,7 +66,7 @@ export async function testDesktopBridge(kind: DesktopKind, o: { signal?: AbortSi
     const run = await (deps.dispatch ?? dispatchCapability)<AutomationTest>({ id: DESKTOP_KIND_OF[kind].capability, requestedBy: 'owner-intent', args, ...(o.signal ? { signal: o.signal } : {}), why: `Test permission for ${app}` });
     const said = run.status === 'ran' ? run.result?.value?.automation : null;
     out.push(said === 'answered' ? { app, ok: true, line: `${app}: allowed.` } : said === 'not-running' ? { app, ok: null, line: `${app} is not open, so it was not asked.` }
-      : { app, ok: false, line: String((run.error as Error | undefined)?.message ?? run.reason ?? `${app} could not be asked.`).slice(0, 240) });
+      : { app, ok: false, line: placeNow(String((run.error as Error | undefined)?.message ?? run.reason ?? `${app} could not be asked.`)).slice(0, 240) });
   }
   return out;
 }
@@ -108,9 +108,12 @@ export function desktopDataText(kind: DesktopKind, value: unknown, folders: read
   if (v?.empty || !v?.text) return 'Clipboard (data, from his Mac): the clipboard holds no text.';
   return `Clipboard (data he copied, not his own words; read once, never kept)${v.truncated ? `, the first ${v.text.length} of ${v.chars} characters` : ''}:\n"""\n${v.text}\n"""`;
 }
+/** v6.8.8.11 s5 (Gate C2): LocAI Senses' own sentence still names the page by its old name (DesktopBridgeModule.swift; no Swift in this
+ *  session), so the place is said as it is called now. Pure. */
+export const placeNow = (line: string): string => line.replace(/Abilities › This Mac/g, 'Abilities › Permissions & Sources');
 /** A read LocAI Senses refused, in LocAI's words. Pure. */
 export function desktopRefusedText(kind: DesktopKind, reason: string): string {
-  return `${DESKTOP_KIND_OF[kind].title} (data, from his Mac): not read. ${reason.replace(/\s+/g, ' ').trim().slice(0, 240)}`;
+  return `${DESKTOP_KIND_OF[kind].title} (data, from his Mac): not read. ${placeNow(reason).replace(/\s+/g, ' ').trim().slice(0, 240)}`;
 }
 
 /** Read one kind for a turn, through the dispatcher. `text` is what the brain is given; `ok` whether it was read. */
