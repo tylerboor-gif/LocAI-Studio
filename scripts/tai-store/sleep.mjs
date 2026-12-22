@@ -268,7 +268,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
   const writeLessons = (lessons) => { const next = { rev: readLessons().rev + 1, lessons }; mkdirSync(dir, { recursive: true }); const tmp = `${lessonsFile}.tmp`; writeFileSync(tmp, JSON.stringify(next), { mode: 0o600 }); renameSync(tmp, lessonsFile); return next; };
   const readState = () => { try { return { paused: false, noteDue: false, seenUpTo: 0, lastConversationAt: null, ...JSON.parse(readFileSync(stateFile, 'utf8')) }; } catch { return { paused: false, noteDue: false, seenUpTo: 0, lastConversationAt: null }; } };
   const writeState = (patch) => { const next = { ...readState(), ...patch }; mkdirSync(dir, { recursive: true }); const tmp = `${stateFile}.tmp`; writeFileSync(tmp, JSON.stringify(next), { mode: 0o600 }); renameSync(tmp, stateFile); return next; };
-  let running = null, ctl = null, lastYield = null, ticker = null;
+  let running = null, runningSince = null, ctl = null, lastYield = null, ticker = null;
   /** S2b: the replay's "before" results per schema shape, for the pass in hand (keyed inside by the live lessons slice). */
   const baselines = new Map();
   // v6.8.8.6 session 4 (Gate E): the lesson library and the Hub's job lessons the page shares (sleepHeavy.mjs).
@@ -1019,7 +1019,8 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     if (running) return running;
     const g = gate(scheduled);
     if (!g.ok) return { ran: false, why: g.why };
-    running = pass({ scheduled, heavy }).finally(() => { running = null; ctl = null; });
+    runningSince = now();   // v6.8.8.11 s2 (Gate A): when this run began (a resumed pass keeps an older plan row)
+    running = pass({ scheduled, heavy }).finally(() => { running = null; runningSince = null; ctl = null; });
     return running;
   }
 
@@ -1204,7 +1205,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
         return ['pcc', ...(local ? ['local'] : [])].map(st => ({ student: st, ...(st === 'local' ? { key: (() => { try { return local.key(); } catch { return null; } })(), label: (() => { try { return local.label(); } catch { return null; } })() } : {}),
           examples: examplesCount(rows, st), askedLastNight: sums.filter(r => (r.student ?? 'pcc') === st).reduce((n, r) => n + (r.free ?? 0), 0),
           habitsProven: habits.filter(h => h.source === 'reference' && (h.student === 'local') === (st === 'local')).length })); })(),
-      state: running ? 'running' : st.paused ? 'paused' : idleWork() === false ? 'off' : js.open ? 'resumable' : 'idle',
+      state: running ? 'running' : st.paused ? 'paused' : idleWork() === false ? 'off' : js.open ? 'resumable' : 'idle', runningSince: running ? runningSince : null,
       paused: !!st.paused, idleWork: idleWork() !== false, mayRunNow: g.ok, why: g.why,
       lastRunAt: js.rows.filter(r => r.type === 'plan').at(-1)?.at ?? null, lastFinishedAt: last?.at ?? null,
       lastPass: last ? { passId: last.passId, steps: last.steps, changes: last.changes, undone: lastPassChanges.filter(c => c.undoneAt).length,

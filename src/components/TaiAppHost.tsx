@@ -159,6 +159,8 @@ import { documentWorkActive, subscribeDocumentWork, documentWorkRevision } from 
 import { dockSummary, takeDockPlacements } from './tai/dockStats';
 import { emitHandsEvent, currentExecution, currentWork, subscribeExecution } from '../utils/tai/hands/events';
 import { watchSleepWork } from '../utils/tai/sleep/sleepWork';
+import { endBackground } from '../utils/tai/jobs/background';   // v6.8.8.11 s2 (Gate A)
+import { useBackgroundWork } from './useBackgroundWork';
 import { noteRealtimeSession, noteRealtimeSelected, sessionSpendUsd } from '../utils/tai/brains/realtimeSpend';
 import { isRealtimeVoiceMode, realtimeVoiceFor, realtimeVoiceRoster, REALTIME_VOICE_MODES } from '../utils/tai/realtimeVoices';   // v6.8.8.10 s5 (0.8)
 /** v6.8.8 D2: how often Mini TAI's placement counts are written (a row only when there were placements). */
@@ -273,6 +275,12 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const session = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   useEffect(() => { noteRealtimeSession(session); }, [session]);
   useSyncExternalStore(subscribeDocumentWork, documentWorkRevision, documentWorkRevision);   // v6.8.8.10 s5 (Gate C2)
+  const background = useBackgroundWork();   // v6.8.8.11 s2 (Gate A): the sleep pass, a check-up and her note, while they run
+  /* A conversation ends the sleep pass at once in the launcher, and the page's next read of it is up to 20 s away: the mark ends
+     with the conversation's start, so a short one is not followed by a "Dreaming" that is over. If the pass does go on (a cloud voice
+     session), the next read says so. */
+  const conversing = session.sessionId != null && !['idle', 'stopped', 'error'].includes(session.state);
+  useEffect(() => { if (conversing) endBackground('dreaming'); }, [conversing]);
   const documentWorkNow = documentWorkActive();   // v6.8.8.9 s9 (0.8): the realtime voices' estimate on the top bar's chip
   useSyncExternalStore(subscribePaidChoice, paidChoiceRevision, paidChoiceRevision);   // v6.8.8.7 s4 (P1): the paid card is selected or left
   useSyncExternalStore(subscribePaidBrainAllowed, paidBrainAllowedRevision, paidBrainAllowedRevision);   // v6.8.8.10 s5 (0.1): his Paid brain switch blocks or frees the card
@@ -842,7 +850,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       <TaiSayingNow />
       {/* v6.8.6.4 Gate 5: the signal bars hold steady once TAI's reply has started (text or audio). */}
       {/* v6.8.8.2 E2: Mini TIA's bubble carries her action line; the drawer carries the browser task's live view. */}
-      {taiMounted && <TaiDelivery session={session} termsCard={termsCard} hands={handsProp && HANDS_LIVE.includes(handsProp.state) ? `Simulation · ${handsProp.state}` : null} liveView={<BrowserLiveView onResume={() => { void submitTyped('go ahead'); }} />} />}
+      {taiMounted && <TaiDelivery work={background.nodes} session={session} termsCard={termsCard} hands={handsProp && HANDS_LIVE.includes(handsProp.state) ? `Simulation · ${handsProp.state}` : null} liveView={<BrowserLiveView onResume={() => { void submitTyped('go ahead'); }} />} />}
       {taiMounted && <TaiRemoteGlyph answering={!!session.activeResponseId && session.turns.some(t => t.role === 'assistant' && t.responseId === session.activeResponseId && (t.generatedText.length > 0 || t.delivery === 'playing'))} />}
       {/* RESUME_AFTER_G2 G2b item 4 [T]: below the settings, in Ty's order: Shortcuts, then Readiness, then TIA session usage last. */}
       {labActive && facts.usageRailEl && createPortal(<><TaiShortcutsPanel /><TaiReadinessReport report={readiness?.mode === composerMode ? readiness.report : null} checking={readiness?.mode === composerMode && readiness.checking} error={readiness?.mode === composerMode ? readiness.error : undefined} modeLabel={TRANSPORT_LABEL[composerMode] ?? composerMode} /><TaiRailStatus onOpenDiagnostics={openModelHealth} /><div ref={setDiagnosticsEl} data-tai-diagnostics-slot /><BackgroundPresenceRetiredNotice /><TaiSessionUsage session={session} /></>, facts.usageRailEl)}
@@ -853,6 +861,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         nativeBuilding={nativeBuilding}
         working={work}
         handsAction={handsAction}
+        background={background.look}   // v6.8.8.11 s2 (Gate A)
         documentWork={documentWorkNow}   // v6.8.8.10 s5 (Gate C2): her Document work look while a document tool runs
         dockSpendUsd={sessionSpendUsd(session)}   // v6.8.8.10 s5 (0.7): Mini TIA's dock reads the chip's own figure, computed here
         onOpenCompanion={() => requestTestLabView('tai-companion')}

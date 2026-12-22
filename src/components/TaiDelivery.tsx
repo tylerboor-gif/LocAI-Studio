@@ -23,6 +23,11 @@
 //   first (taiScene.ts). Each has its own label, count and pulse, and clicking one opens the drawer on its list. Mini TIA
 //   draws the same two neurons in her orb (Ty chose A, docs/reference/tia-design/mini-nodes.dc.html): no label until
 //   hover, focus or click, a 32 px hit area that follows the neuron, dimmed when it is behind the orb. E1's pill is gone.
+// v6.8.8.11 s2 (Gate A; Ty 12-22, locked): her background work sits on the same network: while the sleep pass, a check-up or her
+//   note for next time runs, the big stage has a lit neuron for it with its words ("Dreaming", "Check-up running", "Handover
+//   note"); clicking it opens a small popover with where the work is, how long it has run and what he can do about it. The
+//   host hands them in (`work`). They are not "waiting" (she never says so) and Mini TIA says hers in her status line. No pill
+//   covers another, the composer or a countdown: the labels give way (spreadLabels), the neurons stay where they are.
 // Nothing here starts work on its own: Do it runs actOnProposal() (recorded in TIA Activity), Undo runs the sleep pass's
 // undo, Later snoozes until the next conversation, Dismiss runs dismissFinding() (it is not proposed again).
 import { TaiCountdowns } from './tai/TaiCountdowns';   // v6.8.8.7 s4 (C2)
@@ -39,7 +44,8 @@ import { sleepChanges, sleepSeen, sleepUndo, type SleepChange } from '../utils/t
 import { taiJobs, unseenJobs } from '../utils/tai/jobs/client';
 import { STATE_WORD } from './BrowserLiveView';
 import { transcriptLines, type TaiSessionV1 } from '../utils/tai/sessionProtocol';
-import { openNodeAt, setOpenNode, type OpenNodeKind } from './tai/deliveryBus';
+import { openNodeAt, setNodeLevel, setOpenNode, NODE_KINDS, WORK_NODE_KINDS, type NodeKind, type OpenNodeKind, type WorkNodeKind } from './tai/deliveryBus';
+import { countdownPlace } from './tai/TaiCountdowns';
 import { setWaitingLabel, registerWaitingOpener } from '../utils/tai/delivery/waiting';
 
 export const RIBBON_FADE_MS = 8000;
@@ -52,7 +58,7 @@ export const DRAWER_W = 340, DRAWER_GAP = 10;
 export const DRAWER_H = 400;
 /** E3: where a node sits inside the ring when the network has not drawn it (no WebGL, or before its first frame): a share
  *  of the ring's radius and an angle (ideas upper right, changes lower left). */
-export const NODE_AT: Readonly<Record<OpenNodeKind, { r: number; deg: number }>> = { ideas: { r: 0.58, deg: -38 }, changes: { r: 0.58, deg: 142 } };
+export const NODE_AT: Readonly<Record<NodeKind, { r: number; deg: number }>> = { ideas: { r: 0.58, deg: -38 }, changes: { r: 0.58, deg: 142 }, dreaming: { r: 0.62, deg: -142 }, 'checkup-running': { r: 0.62, deg: 38 }, 'handover-note': { r: 0.5, deg: 90 } };
 /** V2: the same for Mini TIA's orb: on its rim at 2 and 4 o'clock (the mock-up's B), only while her network draws nothing. */
 export const MINI_NODE_AT: Readonly<Record<OpenNodeKind, { r: number; deg: number }>> = { ideas: { r: 0.5, deg: -30 }, changes: { r: 0.5, deg: 30 } };
 const SLEEP_POLL_MS = 60_000;
@@ -148,7 +154,7 @@ export function miniDrawer(orb: Box, o: { drawerW?: number; drawerH?: number; vw
   return { x, y, side };
 }
 /** E3: a node's place inside the ring when the network has not drawn it. Pure. */
-export function stageNode(ring: { cx: number; cy: number; rh: number }, kind: OpenNodeKind = 'ideas'): { x: number; y: number } {
+export function stageNode(ring: { cx: number; cy: number; rh: number }, kind: NodeKind = 'ideas'): { x: number; y: number } {
   const at = NODE_AT[kind], a = at.deg * Math.PI / 180;
   return { x: ring.cx + ring.rh * at.r * Math.cos(a), y: ring.cy + ring.rh * at.r * Math.sin(a) };
 }
@@ -171,6 +177,39 @@ export function actionLine(o: { hands?: string | null; doing?: string | null; ex
   return e && e.environment === 'browser' ? `${STATE_WORD[e.state] ?? e.state}${e.step ? ` · step ${e.step}` : ''}` : null;
 }
 
+/** v6.8.8.11 s2 (Gate A): one kind of background work as the host hands it in: its words, where it is, and what he can do. */
+export interface WorkNode { kind: WorkNodeKind; label: string; line: string; since: number; /** the start is when LocAI first saw it, not its own word */ sinceSeen?: boolean; level?: number; actions: ReadonlyArray<{ id: string; label: string; run: () => string | void | Promise<string | void> }> }
+/** How long it has run: "0:42", "12:05", "1:02:09". Pure. */
+export function ranFor(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000)), two = (n: number) => String(n).padStart(2, '0'), h = Math.floor(s / 3600);
+  return h ? `${h}:${two(Math.floor((s % 3600) / 60))}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`;
+}
+export interface LabelBox { x: number; y: number; w: number; h: number }
+/** Where each label goes so none covers another: how far each moves up or down from its own neuron (0: not at all). They give
+ *  way in order: the first keeps its place; `taken` (the countdowns) never moves. Below `floor` (the composer's top) nothing is
+ *  placed. Pure. */
+export function spreadLabels(labels: readonly LabelBox[], o: { floor?: number; taken?: readonly LabelBox[]; gap?: number } = {}): number[] {
+  const gap = o.gap ?? 4, floor = o.floor ?? Infinity, placed: LabelBox[] = [...(o.taken ?? [])];
+  const hits = (b: LabelBox, y: number) => placed.find(p => b.x < p.x + p.w + gap && b.x + b.w + gap > p.x && y < p.y + p.h + gap && y + b.h + gap > p.y);
+  return labels.map(b => {
+    const start = Math.min(b.y, floor - b.h);
+    const go = (dir: 1 | -1): number | null => { let y = start; for (let i = 0; i <= placed.length; i++) { const p = hits(b, y); if (!p) return y + b.h > floor ? null : y; y = dir > 0 ? p.y + p.h + gap : p.y - b.h - gap; } return null; };
+    const down = go(1), up = go(-1), y = down === null ? up ?? start : up === null || down - start <= start - up ? down : up;
+    placed.push({ ...b, y });
+    return y - b.y;
+  });
+}
+/** What a kind of background work is doing, in its popover. The clock ticks only while it is open. */
+function WorkItem({ w, busy, onAct }: { w: WorkNode; busy: boolean; onAct: (id: string, run: WorkNode['actions'][number]['run']) => void }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  return <article className="tai-drawer-item" data-tai-drawer-work={w.kind}>
+    <p className="tai-drawer-pitch">{w.label}</p>
+    <p className="ui-note" data-tai-work-line>{w.line}</p>
+    <p className="ui-note"><span role="timer" aria-live="off" data-tai-work-elapsed>{w.sinceSeen ? `Running for at least ${ranFor(now - w.since)}` : `Running for ${ranFor(now - w.since)}`}</span></p>
+    <ButtonRow>{w.actions.map((a, i) => <Button key={a.id} size="sm" variant={i === 0 ? 'secondary' : 'quiet'} disabled={busy} data-tai-work-action={a.id} onClick={() => onAct(a.id, a.run)}>{a.label}</Button>)}</ButtonRow>
+  </article>;
+}
 type Anchor = { mini: true; orb: Box } | { mini: false; ring: { cx: number; cy: number; rh: number } };
 /** Where she is: Mini TIA's orb when it is docked, else the full stage's ring. */
 function orbAnchor(): Anchor | null {
@@ -182,7 +221,8 @@ function orbAnchor(): Anchor | null {
 }
 const anchorKey = (a: Anchor | null) => !a ? '' : a.mini ? `m${Math.round(a.orb.left)},${Math.round(a.orb.top)},${Math.round(a.orb.width)}` : `r${Math.round(a.ring.cx)},${Math.round(a.ring.cy)},${Math.round(a.ring.rh)}`;
 
-export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsCard = null }: { session: TaiSessionV1; /** tests only */ firstReadMs?: number;
+const NO_WORK: readonly WorkNode[] = [];
+export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsCard = null, work = NO_WORK }: { session: TaiSessionV1; /** v6.8.8.11 s2 (Gate A): her background work now (the host reads it) */ work?: readonly WorkNode[]; /** tests only */ firstReadMs?: number;
   /** v6.8.8.6 session 6 (H9): the exact-terms card(s) the host chose (useTermsShown). On the stage they open as a popover where
    *  her ideas and changes open, by themselves, and stay until Ty answers; the ideas popover gives way meanwhile. In Mini
    *  the host shows them where he is talking (as the review card), so nothing is drawn here. */ termsCard?: ReactNode | null;
@@ -207,12 +247,13 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   useEffect(() => { setWaitingLabel(label); }, [label]);   // E2: what she says when Ty asks what is waiting
 
   // Which list the drawer shows: one node's, or everything (when Ty asks what is waiting).
-  const [open, setOpen] = useState<OpenNodeKind | 'all' | null>(null), [busy, setBusy] = useState<string | null>(null), [said, setSaid] = useState('');
+  const [open, setOpen] = useState<NodeKind | 'all' | null>(null), [busy, setBusy] = useState<string | null>(null), [said, setSaid] = useState('');
   // E2: the typed decision's "waiting" opens this popover (only when something is open and it can be drawn).
   const labelRef = useRef<string | null>(null); labelRef.current = label;
   useEffect(() => registerWaitingOpener(() => { if (!labelRef.current) return false; setOpen('all'); return true; }), []);
-  const nodeEls = useRef<Record<OpenNodeKind, HTMLButtonElement | null>>({ ideas: null, changes: null }), card = useRef<HTMLDivElement | null>(null);
-  const opener = useRef<OpenNodeKind | null>(null);
+  const nodeEls = useRef<Partial<Record<NodeKind, HTMLButtonElement | null>>>({}), card = useRef<HTMLDivElement | null>(null);
+  const opener = useRef<NodeKind | null>(null);
+  const labelSize = useRef<Partial<Record<NodeKind, { w: number; h: number }>>>({}), stageEdges = useRef<{ floor?: number; timers: { w: number; h: number } | null }>({ timers: null });
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   // Placed each frame (the orb moves and morphs, the network turns); state only when the anchor changes by a pixel.
   useEffect(() => {
@@ -220,16 +261,45 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
     const place = () => {
       const a = orbAnchor(); const k = anchorKey(a); if (k !== last) { last = k; setAnchor(a); }
       // U3, V2: each node sits on its neuron wherever the network has turned it (set directly: no render per frame).
-      for (const kind of ['ideas', 'changes'] as const) {
+      const labels: Array<{ el: HTMLElement; box: LabelBox }> = [];
+      for (const kind of NODE_KINDS) {
         const el = nodeEls.current[kind]; if (!el || !a) continue;
-        const at = openNodeAt(kind) ?? { ...(a.mini ? miniNode(a.orb, kind) : stageNode(a.ring, kind)), front: 1 };
+        const at = openNodeAt(kind) ?? { ...(a.mini ? (kind === 'ideas' || kind === 'changes' ? miniNode(a.orb, kind) : { x: a.orb.left, y: a.orb.top }) : stageNode(a.ring, kind)), front: 1 };
         el.style.left = `${at.x}px`; el.style.top = `${at.y}px`; el.dataset.front = at.front >= 0.45 ? 'true' : 'false';
+        const size = labelSize.current[kind];
+        if (!a.mini && size) labels.push({ el, box: { x: at.x + 18, y: at.y - size.h / 2, w: size.w, h: size.h } });
+      }
+      // v6.8.8.11 s2 (Gate A): on the stage the labels keep clear of each other, the countdowns and the composer.
+      if (a && !a.mini && labels.length) {
+        const c = countdownPlace(a), timers = stageEdges.current.timers;
+        spreadLabels(labels.map(l => l.box), { floor: stageEdges.current.floor, taken: timers ? [{ x: c.pillX - timers.w / 2, y: c.pillY, w: timers.w, h: timers.h }] : [] })
+          .forEach((dy, i) => { const v = dy ? `${Math.round(dy)}px` : ''; const el = labels[i]!.el; if (el.style.getPropertyValue('--tai-label-dy') !== v) { if (v) el.style.setProperty('--tai-label-dy', v); else el.style.removeProperty('--tai-label-dy'); } });
       }
       raf = requestAnimationFrame(place);
     };
     place();
     return () => cancelAnimationFrame(raf);
   }, []);
+  /* The labels' own sizes, the composer's top and the countdowns' box: read when what is shown changes and twice a second, never
+     in the frame that moves the nodes (a read there would lay the page out on every frame). */
+  const shownKinds = [nodeLabel.ideas ?? '', nodeLabel.changes ?? '', ...work.map(w => w.kind)].join('|');
+  useEffect(() => {
+    const read = () => {
+      for (const kind of NODE_KINDS) { const el = nodeEls.current[kind]?.querySelector<HTMLElement>('.tai-open-node-label'); if (el) labelSize.current[kind] = { w: el.offsetWidth, h: el.offsetHeight }; else delete labelSize.current[kind]; }
+      const box = document.querySelector<HTMLElement>('[data-tai-stage] [data-composer], .tai-stage .tl-composer')?.getBoundingClientRect(), t = document.querySelector<HTMLElement>('[data-tai-countdowns="stage"]');
+      stageEdges.current = { floor: box && box.height > 0 ? box.top - 8 : undefined, timers: t ? { w: t.offsetWidth, h: t.offsetHeight } : null };
+    };
+    read();
+    if (!shownKinds.replace(/\|/g, '')) return;
+    const t = setInterval(read, 500);
+    return () => clearInterval(t);
+  }, [shownKinds, anchor?.mini]);
+  // v6.8.8.11 s2 (Gate A): each kind of background work lights its neuron while it runs; how far it is only makes it grow. Its
+  // popover closes when the work ends (Escape's focus goes back to nothing that is gone).
+  const running = work.map(w => w.kind).join('|');
+  useEffect(() => { for (const k of WORK_NODE_KINDS) { const w = work.find(x => x.kind === k); setOpenNode(k, w ? 1 : 0, w ? k : ''); setNodeLevel(k, w?.level); } }, [work]);
+  useEffect(() => { setOpen(o => (o && (WORK_NODE_KINDS as readonly string[]).includes(o) && !running.split('|').includes(o) ? null : o)); }, [running]);
+  useEffect(() => () => { for (const k of WORK_NODE_KINDS) { setOpenNode(k, 0, ''); setNodeLevel(k, undefined); } }, []);
   useEffect(() => {
     if (!open) return;
     // U4: a click in Mini TIA's composer or its conversation never closes the popover (they are independent). A click on a
@@ -243,7 +313,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   const hardAtOpen = useMemo(() => (open && typeof document !== 'undefined'
     ? [...document.querySelectorAll(TAI_HARD)].filter(el => !el.closest(TAI_MINE) && !el.closest('.tai-dock')).map(el => el.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0)
     : []), [open]);
-  const toggle = (kind: OpenNodeKind) => { opener.current = kind; setOpen(o => o === kind ? null : kind); };
+  const toggle = (kind: NodeKind) => { opener.current = kind; setSaid(''); setOpen(o => o === kind ? null : kind); };
 
 
   const act = async (key: string, f: () => Promise<string | void>) => { setBusy(key); setSaid(''); try { const r = await f(); if (r) setSaid(r); } catch (e) { setSaid((e as Error).message); } finally { setBusy(null); } };
@@ -261,6 +331,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   const drawerStyle = anchor.mini ? (({ x, y }) => ({ left: x, top: y }))(miniDrawer(anchor.orb, { vw, hard: hardAtOpen })) : { left: pop!.x, top: pop!.y, ['--tai-drawer-max' as string]: `${pop!.maxH}px` };
   const where = anchor.mini ? 'mini' : 'ring';
   const showChanges = open === 'all' || open === 'changes', showIdeas = open === 'all' || open === 'ideas';
+  const workOpen = !anchor.mini ? work.find(w => w.kind === open) ?? null : null;
   const termsOnStage = !anchor.mini && !!termsCard;   // H9: while it is open, the ideas popover gives way
   return createPortal(<>
     {/* v6.8.8.7 s4 (C2): anything counting down, beside her and on the horizon's rim, on the stage and on Mini TIA. */}
@@ -271,16 +342,24 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
         <span className="tai-open-node-hit" aria-hidden="true"><span className="tai-open-node-dot" /></span><span className="tai-open-node-label">{nodeLabel[kind]}</span>
       </button>
     ))}
+    {/* v6.8.8.11 s2 (Gate A): her background work, on the big stage only (Mini TIA's status line says it). */}
+    {!anchor.mini && work.map(w => (
+      <button key={w.kind} ref={el => { nodeEls.current[w.kind] = el; }} type="button" className="tai-open-node" data-tai-open-node={w.kind} data-tai-work-node data-anchor="ring" style={style}
+        aria-expanded={open === w.kind} aria-label={`${w.label}. Open what it is doing`} onClick={() => toggle(w.kind)}>
+        <span className="tai-open-node-hit" aria-hidden="true"><span className="tai-open-node-dot" /></span><span className="tai-open-node-label">{w.label}</span>
+      </button>
+    ))}
     {termsOnStage && (
       <div className="tai-drawer tai-terms-popover" data-tai-terms-popover data-anchor="ring" style={{ left: pop!.x, top: pop!.y, ['--tai-drawer-max' as string]: `${pop!.maxH}px` }} role="dialog" aria-label="Exact terms">
         {termsCard}
       </div>
     )}
-    {open && !termsOnStage && (
-      <div ref={card} className="tai-drawer" data-tai-drawer data-tai-drawer-list={open} data-anchor={where} style={drawerStyle} role="dialog" aria-label={open === 'ideas' ? 'Her ideas' : open === 'changes' ? 'What changed' : 'What is waiting'}>
+    {open && !termsOnStage && (workOpen || showChanges || showIdeas) && (
+      <div ref={card} className="tai-drawer" data-tai-drawer data-tai-drawer-list={open} data-anchor={where} style={drawerStyle} role="dialog" aria-label={workOpen ? workOpen.label : open === 'ideas' ? 'Her ideas' : open === 'changes' ? 'What changed' : 'What is waiting'}>
         <Surface level={2}>
-          <section aria-label="Open items" data-tai-drawer-items>
-            {!(showChanges && (changes.length || jobs)) && !(showIdeas && ideas.length) && <p className="ui-note">Nothing is waiting.</p>}
+          <section aria-label={workOpen ? 'What it is doing' : 'Open items'} data-tai-drawer-items>
+            {workOpen && <WorkItem key={workOpen.kind} w={workOpen} busy={busy === workOpen.kind} onAct={(_, run) => void act(workOpen.kind, async () => run())} />}
+            {!workOpen && !(showChanges && (changes.length || jobs)) && !(showIdeas && ideas.length) && <p className="ui-note">Nothing is waiting.</p>}
             {showChanges && changes.map(c => { const { pitch, why } = changePitch(c); return (
               <article key={c.id} className="tai-drawer-item" data-tai-drawer-change={c.id}>
                 <p className="tai-drawer-pitch">{pitch}</p>

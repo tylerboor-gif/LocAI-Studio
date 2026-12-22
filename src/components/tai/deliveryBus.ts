@@ -12,26 +12,34 @@
  * orb, which draws both since Gate V). */
 export type OpenNodeKind = 'ideas' | 'changes';
 export const OPEN_NODE_KINDS: readonly OpenNodeKind[] = ['ideas', 'changes'];
-export interface OpenNodeState { count: number; rev: number }
+/* v6.8.8.11 s2 (Gate A, Ty 12-22): and a neuron for each kind of background work while it runs (backgroundLook.ts), on the
+ * same slots: `count` 1 while it runs, `level` how far it is (0..1) when the work counts its steps. */
+export type WorkNodeKind = 'dreaming' | 'checkup-running' | 'handover-note';
+export const WORK_NODE_KINDS: readonly WorkNodeKind[] = ['dreaming', 'checkup-running', 'handover-note'];
+export type NodeKind = OpenNodeKind | WorkNodeKind;
+export const NODE_KINDS: readonly NodeKind[] = [...OPEN_NODE_KINDS, ...WORK_NODE_KINDS];
+export interface OpenNodeState { count: number; rev: number; level?: number }
 export interface OpenNodePlace { x: number; y: number; front: number }
 type Slot = { state: OpenNodeState; key: string; at: (OpenNodePlace & { t: number }) | null };
-const fresh = (): Record<OpenNodeKind, Slot> => ({ ideas: { state: { count: 0, rev: 0 }, key: '', at: null }, changes: { state: { count: 0, rev: 0 }, key: '', at: null } });
+const fresh = (): Record<NodeKind, Slot> => Object.fromEntries(NODE_KINDS.map(k => [k, { state: { count: 0, rev: 0 }, key: '', at: null }])) as unknown as Record<NodeKind, Slot>;
 let slots = fresh();
 /** TaiDelivery: what is open on this node now; `key` names its items. */
-export function setOpenNode(kind: OpenNodeKind, count: number, key: string): void {
+export function setOpenNode(kind: NodeKind, count: number, key: string): void {
   const s = slots[kind];
   if (count === s.state.count && key === s.key) return;
   s.key = key; s.state = { count, rev: s.state.rev + (count > 0 ? 1 : 0) };
 }
-export const openNodeState = (kind: OpenNodeKind): OpenNodeState => slots[kind].state;
+/** How far a kind of work is: the neuron grows with it. Never a pulse (its `rev` stays). */
+export function setNodeLevel(kind: WorkNodeKind, level: number | undefined): void { const s = slots[kind]; if (s.state.level === level) return; const { level: _was, ...rest } = s.state; s.state = level === undefined ? rest : { ...rest, level }; }
+export const openNodeState = (kind: NodeKind): OpenNodeState => slots[kind].state;
 /** taiScene: the neuron's place on screen (client px) and how far in front it is (0–1), each frame it draws. */
-export function publishOpenNode(kind: OpenNodeKind, x: number, y: number, front: number): void { slots[kind].at = { x, y, front, t: Date.now() }; }
+export function publishOpenNode(kind: NodeKind, x: number, y: number, front: number): void { slots[kind].at = { x, y, front, t: Date.now() }; }
 /** The neuron's latest place, if a network drew it in the last half second. */
-export function openNodeAt(kind: OpenNodeKind, maxAgeMs = 500): OpenNodePlace | null {
+export function openNodeAt(kind: NodeKind, maxAgeMs = 500): OpenNodePlace | null {
   const a = slots[kind].at;
   return a && Date.now() - a.t <= maxAgeMs ? { x: a.x, y: a.y, front: a.front } : null;
 }
-export function clearOpenNode(kind: OpenNodeKind): void { slots[kind].at = null; }
+export function clearOpenNode(kind: NodeKind): void { slots[kind].at = null; }
 
 let convo = false;
 const convoListeners = new Set<() => void>();

@@ -632,6 +632,13 @@ h4.ui-surface-title { font-size: 13.5px; }
   background: color-mix(in srgb, var(--bg-panel-strong) 90%, transparent); -webkit-backdrop-filter: var(--ui-blur); backdrop-filter: var(--ui-blur);
   box-shadow: var(--ui-glass-shadow, 0 2px 8px rgb(0 0 0 / 18%)); }
 .tai-open-node[data-front="false"] .tai-open-node-label { opacity: 0.8; }
+/* v6.8.8.11 s2 (Gate A, Ty 12-22): her background work's nodes, in their looks' colours (tai/backgroundLook.ts BACKGROUND_COLOR); on
+   the stage a label moves up or down from its neuron when another is there (TaiDelivery spreadLabels). */
+.tai-open-node[data-tai-open-node="dreaming"] { --tai-node: 158 115 255; }
+.tai-open-node[data-tai-open-node="checkup-running"] { --tai-node: 46 235 138; }
+.tai-open-node[data-tai-open-node="handover-note"] { --tai-node: 255 153 41; }
+.tai-open-node[data-anchor="ring"] .tai-open-node-label { transform: translateY(var(--tai-label-dy, 0)); transition: transform 0.22s ease-out; }
+@media (prefers-reduced-motion: reduce) { .tai-open-node[data-anchor="ring"] .tai-open-node-label { transition: none; } }
 .tai-open-node[aria-expanded="true"] .tai-open-node-dot { box-shadow: 0 0 14px 4px rgb(var(--tai-node) / 60%); }
 /* V2, Mini TIA (Ty chose A): in front of her photon ring (the dock's own layer is --tai-dock-layer), still under fixed bars
    and composers; one above the lifted dock while her composer is open (v6.8.8.2 F5). No label until hover, focus or click;

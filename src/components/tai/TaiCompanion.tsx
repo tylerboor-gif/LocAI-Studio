@@ -5,6 +5,7 @@ import { CapabilitySwitch } from '../CapabilitySwitch';
 import { Card, DetailPill, IconButton, Segmented, Select, SettingRow, Surface } from '../ui';
 import { StageReadoutDrawer } from './StageReadoutDrawer';   // v6.8.8.10 s5 (Gate A)
 import { VISUAL_PREVIEW_STATES, previewLook, chooseVisualPreview, playVisualPreview, stopVisualPreview, previewYieldsTo, visualPreviewPlaying, visualPreviewChosen, subscribeVisualPreview, visualPreviewRevision, type VisualPreviewId } from './visualPreview';   // v6.8.8.10 s5 (A4)
+import { BACKGROUND_LABEL, isBackgroundLook, type BackgroundLook } from './backgroundLook';   // v6.8.8.11 s2 (Gate A)
 import { deskPresence, deskPresenceStage } from '../../utils/tai/senses/deskPresence';
 /**
  * v6.8.1 §25 — TEST LAB EXPERIMENT #3: TAI COMPANION.
@@ -52,6 +53,11 @@ let restoredFrom: string | null = null;
 /* v6.8.5.1 #57 — the look (quality choice, volatility, Calm motion, horizon) is one small external store over `session`:
    the owner's controls and a restored save both write it, and the one companion (mini or full) reads one snapshot. */
 const lookListeners = new Set<() => void>();
+/** The look a fresh start has before anything is saved. */
+const DEFAULT_LOOK: TaiAppearance = { quality: 'auto', volatility: 0.55, calm: false, horizon: { ...HORIZON_DEFAULTS } };
+/** v6.8.8.11 s2 (Gate A): what a saved look comes back as after a restart: a setting the file does not hold (one added since it
+ *  was saved, as the Dreaming sliders) is its default. Before, it took the value on screen, so an unsaved change to it read "Saved". */
+const savedLookOf = (raw: unknown): TaiAppearance => sanitizeTaiAppearance(raw, DEFAULT_LOOK);
 let lookSnapshot: TaiAppearance = { quality: session.quality, volatility: session.volatility, calm: session.calm, horizon: session.horizon };
 function setSessionLook(p: Partial<TaiAppearance>): void {
   Object.assign(session, p);
@@ -243,6 +249,9 @@ export interface TaiCompanionProps {
   handsAction?: HandsActionLook | null;
   /** v6.8.8.10 s5 (Gate C2): a document tool is running (documents/docWorkSignal.ts): her Document work look. */
   documentWork?: boolean;
+  /** v6.8.8.11 s2 (Gate A; Ty 12-22, locked): the background work whose look she shows while nothing live is going on (the host
+   *  reads it: jobs/background.ts). Its node and popover are TaiDelivery's. Presentation only. */
+  background?: BackgroundLook | null;
   /** v6.8.8.10 s5 (0.7): the running session's dollars as the top bar's chip reads them (the host computes it: brains/realtimeSpend.ts
    *  sessionSpendUsd), so Mini TIA's dock and the chip agree; null when no price is known. A plain number: no spend module here. */
   dockSpendUsd?: number | null;
@@ -260,6 +269,9 @@ export function micStartLine(s: TaiConversationProps['session'] | undefined, hos
   return !one ? null : one.length > MIC_START_LINE_MAX ? `${one.slice(0, MIC_START_LINE_MAX - 1).trimEnd()}…` : one;
 }
 
+/** v6.8.8.11 s2 (Gate A): a look that is going on. A finished one keeps its last stage (`done`, `refused`…) until the next, and
+ *  draws nothing; counted as live it would hold back her background looks, and the previewer's Play, from then on. */
+const lookGoingOn = (v: TaiCompanionProps['vision']): boolean => !!v && !['none', 'done', 'refused', 'cancelled', 'failed'].includes(v.stage);
 /** s10 (H7): what the stage's action look shows. */
 export type { HandsActionLook } from './taiModel';
 /** s10 (H7): the action look over the stage: her own tint, distinct from the read's scan; a bold blinking caret while she
@@ -271,14 +283,14 @@ export function HandsActionOverlay({ look }: { look: HandsActionLook }) {
     <span className="tai-hands-act-label">{yours ? 'Yours' : look.act === 'type' ? `Typing in ${look.app}` : `Pressing${look.control ? ` ${look.control}` : ''} in ${look.app}`}</span>
   </div>;
 }
-export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, liveView, active, stageVisible = true, stageHost, selected, onOpenCompanion, createRenderer, webgl, lifecycle, conversation, imageDraft, renderSettings, workingMode, setup, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey, micStartError, nativeBuilding = null, working: work = null, handsAction: handsActionLive = null, documentWork = false, dockSpendUsd = null, doingOnStage = null }: TaiCompanionProps) {
+export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, liveView, active, stageVisible = true, stageHost, selected, onOpenCompanion, createRenderer, webgl, lifecycle, conversation, imageDraft, renderSettings, workingMode, setup, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey, micStartError, nativeBuilding = null, working: work = null, handsAction: handsActionLive = null, documentWork = false, background = null, dockSpendUsd = null, doingOnStage = null }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   /* v6.8.8.10 s5 (Gate A4): the Visual-State Previewer. While a state plays, the scene, the horizon, a look's aperture and her
      hands' look are drawn from it (visualPreview.ts previewLook) instead of the session; a session that draws anything but
      rest (a voice session listening, a reply, minutes, a look, her hands) takes over and the preview stops. Presentation
      only: nothing here reaches the session, the microphone or the network. */
   useSyncExternalStore(subscribeVisualPreview, visualPreviewRevision, visualPreviewRevision);
-  const sessionDraws = taiRuntimeVisual(conversation?.session).state !== 'rest' || documentWork || !!scribing || !!handsActionLive || !!(vision && vision.stage !== 'none') || !!(hands && HANDS_LIVE.includes(hands.state));
+  const sessionDraws = taiRuntimeVisual(conversation?.session).state !== 'rest' || documentWork || !!scribing || !!handsActionLive || lookGoingOn(vision) || !!(hands && HANDS_LIVE.includes(hands.state));
   const liveNow = sessionDraws;
   useEffect(() => { previewYieldsTo(sessionDraws); }, [sessionDraws]);
   const previewPlaying = visualPreviewPlaying(), previewChosen = visualPreviewChosen();
@@ -451,11 +463,11 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
   useEffect(() => {
     if (!savedLook || savedKey === restoredFrom) return;
     restoredFrom = savedKey;
-    setSessionLook(sanitizeTaiAppearance(savedLook.appearance, getLook()));
+    setSessionLook(savedLookOf(savedLook.appearance));
   }, [savedLook, savedKey]);
   const [saveState, setSaveState] = useState<{ kind: 'idle' | 'saving' | 'error'; text?: string }>({ kind: 'idle' });
   const currentLook: TaiAppearance = look;
-  const savedNormalized = savedLook ? sanitizeTaiAppearance(savedLook.appearance, currentLook) : null;
+  const savedNormalized = savedLook ? savedLookOf(savedLook.appearance) : null;
   const saveLook = async () => {
     if (!appearance) return;
     setSaveState({ kind: 'saving' });
@@ -601,7 +613,17 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
   /* v6.8.8.10 s5 (Gate C2): while a document tool runs she is in Document work, over processing, deliberating and rest;
      speaking, an interruption and an error keep their own look. */
   const runtimeDoc = documentWork && !runtimeLive.speaking && runtimeLive.state !== 'interrupted' && runtimeLive.state !== 'error' ? { ...runtimeLive, state: 'document-edit' as const } : runtimeLive;
-  const runtime = vpLook ? vpLook.runtime : runtimeDoc;   // s5 (A4)
+  /* v6.8.8.11 s2 (Gate A; Ty 12-22, locked): work she does by herself has its own look (Dreaming, Check-up running, Handover
+     note), only while nothing live draws her: a session that is doing anything, a document, minutes, her hands ("Yours" too), a
+     look, or a microphone listening to him all come first, at once. It stands over the general "working" look, so a
+     sleeping TIA never reads "processing". Ambient listening is not a conversation: her core dreams while the ring keeps its
+     red microphone. */
+  const waitingForWake = !!ambient?.armed && !ambient?.engaged && ['listening', 'rest'].includes(sessionRuntime.state);
+  const elseQuiet = !documentWork && !scribingNow && !handsActionLive && !lookGoingOn(vision) && !(hands && HANDS_LIVE.includes(hands.state));
+  const bgNow = background && elseQuiet && ((sessionRuntime.state === 'rest' && !sessionRuntime.micOn) || waitingForWake) ? background : null;
+  const runtime = vpLook ? vpLook.runtime : bgNow && !(waitingForWake && runtimeDoc.micOn) ? { ...runtimeDoc, state: bgNow } : runtimeDoc;   // s5 (A4)
+  /** What her status says: the state's own word, or the background work's ("Dreaming", never "processing"). */
+  const stateWord = bgNow && !vpLook ? BACKGROUND_LABEL[bgNow] : isBackgroundLook(runtime.state) ? BACKGROUND_LABEL[runtime.state] : null;
   /* v6.8.8 U1 (item 1) — the status spot says what TIA is really doing. It showed the Hands simulation's line whenever the
      host had one, and the host keeps a finished one (pilot.ts handsPresence: any started task; nativeExecution keeps its
      last view), so Mini TAI said "Simulation · completed" with "Stop simulation" while she was doing real work. Now the
@@ -616,10 +638,10 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
   const ambientMic: 'hot' | 'armed' | null = vpLook ? (vpLook.ambient ? 'hot' : null) : ambient?.armed && !ambient?.engaged ? (runtime.micOn && ['listening', 'rest', 'transcribing'].includes(runtime.state) ? 'hot' : 'armed') : null;
   const stageConversation = useMemo(() => conversation && { ...conversation, ambientMic }, [conversation, ambientMic]);
   useEffect(()=>{
-    sceneRef.current?.setRuntime(ambientMic==='hot'?{...runtime,micOn:false,state:work?'processing':'rest'}:runtime);
+    sceneRef.current?.setRuntime(ambientMic==='hot'?{...runtime,micOn:false,state:!vpLook&&bgNow?bgNow:work?'processing':'rest'}:runtime);
     host.dataset.taiRuntime=runtime.state;host.dataset.taiMic=runtime.micOn?'on':'off';
     host.dataset.taiAmbient=ambientMic==='hot'?'hot':ambient?.armed?'on':'off';
-  },[conversation?.session,stats,host,ambient?.armed,ambientMic,scribingNow,hands,work,previewPlaying,sessionDraws,documentWork]);   // s5 (A4): the preview's state too
+  },[conversation?.session,stats,host,ambient?.armed,ambientMic,scribingNow,hands,work,previewPlaying,sessionDraws,documentWork,bgNow]);   // s5 (A4): the preview's state too
   useEffect(() => { sceneRef.current?.setActive(running); }, [running, stats]);
   // v6.8.3.5 — event horizon V4: publishes TAI's existing facts; owns no authority.
   const horizonFault = useTaiHorizon({ active, selected, running, visualReady: canWebgl && !failed && firstFrame, host, mode, runtime, reduced, settings: hz, sceneRef, frameRef, dockRef, dockEl, session: conversation?.session, ambient: vpLook ? vpLook.ambient : !!ambient?.armed && !ambient?.engaged });
@@ -628,6 +650,7 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
   useEffect(() => { sceneRef.current?.setReducedMotion(reduced); sceneRef.current?.setFrameCap(null); }, [reduced, stats]);
   useEffect(() => { if (!scribingNow || !scribeBeat) return; sceneRef.current?.react({ kind: 'pulse', cluster: 'interact', strength: 0.35 }); horizon.mark(0.3); }, [scribeBeat, scribingNow]);
   useEffect(() => { sceneRef.current?.setVolatility(volatility); }, [volatility]);
+  useEffect(() => { sceneRef.current?.setDream({ shape: hz.dreamShape, chroma: hz.dreamChroma, fade: hz.dreamFade }); }, [hz.dreamShape, hz.dreamChroma, hz.dreamFade, stats]);   // v6.8.8.11 s2: `stats`, so a new renderer has them
   useEffect(() => {
     const s = sceneRef.current; if (!s) return;
     s.setAdaptive(quality === 'auto');
@@ -768,6 +791,12 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
                 {rangeRow('Horizon intensity', hz.intensity, 0, 150, v => setHz({ intensity: v }), !hz.enabled)}
                 {rangeRow('Black point', hz.blackPoint, 0, 100, v => setHz({ blackPoint: v }), !hz.enabled)}
               </Card>
+              {/* v6.8.8.11 s2 (Gate A; Ty 12-22, locked): the Dreaming look's three sliders. They draw her network, not the horizon. */}
+              <Card title="Dreaming" className="taui-drawer-section" data-taui-dreaming description="How she looks while her sleep pass runs. Choose Dreaming in the preview above to watch it change.">
+                {rangeRow('Shapeshift depth', hz.dreamShape, 0, 100, v => setHz({ dreamShape: v }))}
+                {rangeRow('Chromatophore richness', hz.dreamChroma, 0, 100, v => setHz({ dreamChroma: v }))}
+                {rangeRow('Camouflage fade', hz.dreamFade, 0, 100, v => setHz({ dreamFade: v }))}
+              </Card>
               <fieldset className="tai-horizon-settings">
                 <legend>Event horizon</legend>
                 <CapabilitySwitch glyph="◉" label="Show horizon" blurb="Event Horizon visualization" hint="Presentation only; session authority stays with LocAI." on={hz.enabled} onToggle={enabled=>setHz({enabled})}/>
@@ -793,7 +822,7 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
                     </div>
                   </div>
                   {([['warp', 'Minimize warp', 0, 100], ['hexBreath', 'External hex breath', 0, 100], ['bend', 'Bend', 0, 160], ['size', 'Horizon size', 85, 130], ['drag', 'Frame drag', 0, 120], ['ring', 'Photon ring', 0, 150]] as const).map(([k, label, min, max]) => pctRange(k, label, min, max))}
-                  <button type="button" className="btn btn-ghost" onClick={() => setHz({ ...HORIZON_DEFAULTS })}>Reset horizon</button>
+                  <button type="button" className="btn btn-ghost" onClick={() => setHz({ ...HORIZON_DEFAULTS, dreamShape: hz.dreamShape, dreamChroma: hz.dreamChroma, dreamFade: hz.dreamFade })}>Reset horizon</button>
                 </DetailPill>
               </fieldset>
               {appearance && <div className="tai-appearance-save" data-tai-appearance-save>
@@ -803,7 +832,7 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
                   : <p className="tai-fine" role="status" data-appearance-state={!savedNormalized ? 'none' : sameAppearance(savedNormalized, currentLook) ? 'saved' : 'unsaved'}>
                     {!savedNormalized ? 'Not saved yet: after a restart TIA starts with the default look.' : sameAppearance(savedNormalized, currentLook) ? 'Saved. TIA comes back looking like this, mini and full.' : 'Unsaved changes. Save to keep them after a restart.'}
                   </p>}
-                <p className="tai-fine">Saves render quality, volatility, Calm motion and the Event Horizon. Automatic slow-frame step-downs and your system's reduced-motion setting are never saved.</p>
+                <p className="tai-fine">Saves render quality, volatility, Calm motion, Dreaming and the Event Horizon. Automatic slow-frame step-downs and your system's reduced-motion setting are never saved.</p>
                 {appearance.panel && <SavedAppearanceFold>{appearance.panel}</SavedAppearanceFold>}
               </div>}
             </div>
@@ -933,12 +962,16 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
           {fallback && <span className="tai-dock-status" role="status">Still network · 3D unavailable</span>}
           {conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && conversation.session.mode !== 'text' && (
             <span className="tai-dock-live" role="status" data-tai-dock-live>
-              {ambientMic === 'hot' ? `● Ambient microphone on · listening for "${ambient!.wakePhrase}"` : ambientMic === 'armed' && !runtime.micOn ? `◌ Ambient armed · microphone off` : runtime.micOn ? `● Mic on${conversation.session.privacy.egress === 'google-live' ? ' · Google' : conversation.session.privacy.egress === 'xai-realtime' ? ' · xAI' : ''}` : runtime.fixture ? 'Rehearsal · no audio' : 'Mic off'} · {ambient?.armed && !ambient?.engaged && (runtime.state === 'listening' || runtime.state === 'rest') ? 'ambient' : runtime.state === 'listening' && !runtime.micOn ? 'waiting' : runtime.state}
+              {ambientMic === 'hot' ? `● Ambient microphone on · listening for "${ambient!.wakePhrase}"` : ambientMic === 'armed' && !runtime.micOn ? `◌ Ambient armed · microphone off` : runtime.micOn ? `● Mic on${conversation.session.privacy.egress === 'google-live' ? ' · Google' : conversation.session.privacy.egress === 'xai-realtime' ? ' · xAI' : ''}` : runtime.fixture ? 'Rehearsal · no audio' : 'Mic off'} · {ambient?.armed && !ambient?.engaged && (runtime.state === 'listening' || runtime.state === 'rest') ? stateWord ?? 'ambient' : runtime.state === 'listening' && !runtime.micOn ? 'waiting' : stateWord ?? runtime.state}
               {/* v6.8.5.3 Gate A — a session that continues across routes keeps its spend state visible too. */}
               {/* v6.8.8.10 s5 (0.7): the same figure as the top bar's chip, handed in by the host (dockSpendUsd: a Gemini Live
                  session's usage, which its meter's estimateUsd never holds), so Mini-TIA and the chip never disagree. */}
               {metered ? <span data-tai-dock-spend> · {dockSpendUsd != null ? `~$${dockSpendUsd.toFixed(2)} est.` : 'spend unknown'}</span> : null}
             </span>
+          )}
+          {/* v6.8.8.11 s2 (Gate A; Ty 12-22, locked): with no spoken conversation open she still says what she is doing by herself. */}
+          {stateWord && !vpLook && !(conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && conversation.session.mode !== 'text') && (
+            <span className="tai-dock-live" role="status" data-tai-dock-live data-tai-dock-background={bgNow ?? undefined}>{stateWord}</span>
           )}
           {startLine && <span className="tai-dock-status" role="alert" data-tai-dock-start-error title={startLine}>{startLine}</span>}
           {nativeBuilding && !startLine && <span className="tai-dock-status" role="status" data-tai-native-building>{nativeBuilding}</span>}

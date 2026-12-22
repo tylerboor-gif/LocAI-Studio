@@ -13,6 +13,7 @@ const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/js
 export type SleepWhy = 'paused' | 'idle-work-off' | 'conversation' | 'memory-critical' | 'not-yet' | 'overnight' | 'quiet' | 'asked';
 export interface SleepStatus {
   state: 'running' | 'paused' | 'off' | 'resumable' | 'idle'; paused: boolean; idleWork: boolean; mayRunNow: boolean; why: SleepWhy;
+  /** v6.8.8.11 s2 (Gate A): when the run now going began; null when none is (absent: an older launcher). */ runningSince?: number | null;
   lastRunAt: number | null; lastFinishedAt: number | null;
   /** v6.8.8.2 Gate S (S4): what the pass looked at, its candidates, how many were kept and dropped, which brains dreamt, and
    *  the friction it saw that nothing in sleep's reach can change (absent on passes finished before Gate S). */

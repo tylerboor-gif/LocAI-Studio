@@ -39,7 +39,7 @@ export type HandsPresence = 'preparing' | 'observing' | 'planning' | 'acting' | 
 /** s10 (H7): her hands' look over the stage (a caret while she types, a ring while she presses, "Yours" once he took over).
  *  v6.8.8.10 s5: kept here (a pure model module) so the previewer and the stage read one type without importing the stage. */
 export interface HandsActionLook { act: 'type' | 'press'; app: string; state: 'acting' | 'yours'; control?: string }
-export interface TaiRuntimeVisual {micOn:boolean;speaking:boolean;state:'rest'|'listening'|'transcribing'|'processing'|'deliberating'|'speaking'|'interrupted'|'error'|'scribing'|/** v6.8.8.10 s5 (Gate C): a document tool is running */'document-edit';fixture:boolean;
+export interface TaiRuntimeVisual {micOn:boolean;speaking:boolean;state:'rest'|'listening'|'transcribing'|'processing'|'deliberating'|'speaking'|'interrupted'|'error'|'scribing'|/** v6.8.8.10 s5 (Gate C): a document tool is running */'document-edit'|/** v6.8.8.11 s2 (Gate A): her background work (backgroundLook.ts), never over anything live */'dreaming'|'checkup-running'|'handover-note';fixture:boolean;
  /** v6.8.6 — a cloud lane or owner shortcut is running for the active reply (real heartbeats), or just failed. */
  escalation?:{lane:'apple-cloud'|'macgpt'|'shortcut';shortcut:string;elapsedMs:number;failed?:string}}
 /** One projection for Apple/Grok and full/mini. Neither permission nor model intent means audio is active.
@@ -112,6 +112,24 @@ export function pickChangesNode(g: Pick<TaiGraph, 'n' | 'pos' | 'adj'>, ideaIdx:
     const x = g.pos[i * 3]!, y = g.pos[i * 3 + 1]!, z = g.pos[i * 3 + 2]!, l = Math.hypot(x, y, z) || 1;
     const dot = (x * towards[0] + y * towards[1] + z * towards[2]) / l;
     if (dot > bd) { bd = dot; best = i; }
+  }
+  return best;
+}
+
+/* ── v6.8.8.11 s2 (Gate A): the background work's neurons ─────────────────────────────────────────────────────────────── */
+/** The hops a background neuron keeps from every other marked neuron. */
+export const BACKGROUND_MIN_HOPS = 2;
+/** A real neuron in `cluster` for a kind of background work: with pathways, at least BACKGROUND_MIN_HOPS from every node in
+ *  `taken`, and of those the one nearest the cluster's middle, so it keeps its region at every quality. When the cluster has
+ *  none that far, the farthest untaken one. -1 when the cluster has no node to give. Pure. */
+export function pickBackgroundNode(g: TaiGraph, cluster: number, taken: readonly number[]): number {
+  const far = new Int16Array(g.n).fill(32767), C = g.centroid[cluster]!;
+  for (const t of taken) if (t >= 0) { const d = hopDistances(g, t); for (let i = 0; i < g.n; i++) if (d[i]! >= 0) far[i] = Math.min(far[i]!, d[i]!); }
+  let best = -1, bk = -Infinity;
+  for (let i = 0; i < g.n; i++) {
+    if (g.cluster[i] !== cluster || !g.adj[i]!.length || far[i] === 0) continue;
+    const near = g.dir[i * 3]! * C[0] + g.dir[i * 3 + 1]! * C[1] + g.dir[i * 3 + 2]! * C[2], key = Math.min(far[i]!, BACKGROUND_MIN_HOPS) * 10 + near;
+    if (key > bk) { bk = key; best = i; }
   }
   return best;
 }

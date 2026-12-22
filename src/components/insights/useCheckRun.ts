@@ -15,6 +15,7 @@ import { paidModelOf } from '../../utils/tai/brains/paidChoice';
 import { priceFor } from '../../utils/pricing';
 import { estimateTextRequestUsd } from '../../utils/inferenceBroker';
 import type { SpeedScriptProgress } from '../../utils/tai/telemetry/speedScript';
+import { endBackground, markBackground } from '../../utils/tai/jobs/background';   // v6.8.8.11 s2 (Gate A)
 
 export const CHECK_PROGRESS_EVERY_MS = 1500;
 /** One finished (or stopped) run for one brain: what the result tabs show, one row or card per brain (K4). */
@@ -25,6 +26,16 @@ export interface CheckRunDeps {
   plan?: typeof planPccCalls; override?: typeof overridePccCalls; now?: () => number;
 }
 const PCC_SEAT: ReplaySeat = { brain: 'pcc', name: "Apple's private cloud", model: null, usdEach: null };
+/* v6.8.8.11 s2 (Gate A). Cause: a progress read that failed kept the last answer ("running"), for ever. After the launcher
+   restarted (it keeps a run in memory only) the card, and now her stage, said a check was running until the page was reloaded.
+   A few missed reads are a busy launcher; this many in a row (about 15 s) is a run nobody has any more: it failed. */
+export const CHECK_LOST_AFTER = 10;
+export const CHECK_LOST_LINE = 'LocAI lost track of this check (its launcher restarted or stopped answering), so it is counted as not finished.';
+/** Reads a run's progress; after CHECK_LOST_AFTER misses in a row the run reads as failed, with the reason. */
+export function progressReader(read: (runId: string) => Promise<EvalProgress>): (p: EvalProgress) => Promise<EvalProgress> {
+  let missed = 0;
+  return async p => { try { const next = await read(p.runId); missed = 0; return next; } catch { return ++missed >= CHECK_LOST_AFTER ? { ...p, state: 'failed', reason: CHECK_LOST_LINE } : p; } };
+}
 const sleep = (ms: number, signal: AbortSignal) => new Promise<void>(res => { const t = setTimeout(res, ms); signal.addEventListener('abort', () => { clearTimeout(t); res(); }, { once: true }); });
 /** The paid brain's dollars for one replay, from its price record (replay.ts replaySeat's estimate). Pure over the record. */
 export function replayPaidUsd(brains: readonly BrainEntry[]): number | null {
@@ -90,11 +101,12 @@ export function useCheckRun(visible: boolean, brains: readonly BrainEntry[], onF
     }
     let p = await evalsRun({ size: check, subjects: b.subjects, ...(b.localModel ? { localModel: b.localModel } : {}), ...(override && b.id === PCC_ID ? { override: true } : {}) });
     current.current = p.runId;
+    const next = progressReader(evalsProgress);
     setNow({ brainId: b.id, name: b.name, index, count, checkup: p });
     while (p.state === 'running') {
       await sleep(d.current.everyMs ?? CHECK_PROGRESS_EVERY_MS, signal);
       if (signal.aborted) { await evalsCancel(p.runId).catch(() => undefined); p = await evalsProgress(p.runId).catch(() => ({ ...p, state: 'cancelled' as const })); break; }
-      p = await evalsProgress(p.runId).catch(() => p);
+      p = await next(p);
       setNow({ brainId: b.id, name: b.name, index, count, checkup: p });
     }
     current.current = null;
@@ -109,12 +121,13 @@ export function useCheckRun(visible: boolean, brains: readonly BrainEntry[], onF
     if (first.state !== 'running') { setWatched(first); return; }
     const ac = new AbortController(); stopper.current = ac; setRunning(true);
     let p = first;
+    const next = progressReader(evalsProgress);
     try {
       while (p.state === 'running') {
         setNow({ brainId: '', name: 'A check-up', index: 1, count: 1, checkup: p });
         await sleep(d.current.everyMs ?? CHECK_PROGRESS_EVERY_MS, ac.signal);
         if (ac.signal.aborted) { await evalsCancel(p.runId).catch(() => undefined); break; }
-        p = await evalsProgress(p.runId).catch(() => p);
+        p = await next(p);
       }
       if (p.state === 'failed') setFailed(p);
       setWatched(p);
@@ -150,6 +163,17 @@ export function useCheckRun(visible: boolean, brains: readonly BrainEntry[], onF
     ? (now.replay.state === 'running' ? `sentence ${Math.min(now.replay.done + 1, now.replay.total)} of ${now.replay.total}…` : 'reading her answers…')
     : now.checkup ? (now.checkup.preparing || status?.firstRun ? 'getting ready (first time only)…' : `${now.checkup.done} of ${now.checkup.total ?? now.checkup.steps?.reduce((n, s) => n + s.samples, 0) ?? '?'} questions…`) : 'starting…'}`;
   const lastCheckup = runs.find(r => r.checkup)?.checkup ?? watched ?? status?.last ?? null;
+  /* v6.8.8.11 s2 (Gate A): while a run goes on, her stage shows it (Check-up running): the words, count, start and Stop this
+     page already has. The page stays mounted when he leaves it (App's KeepAlive), so the run and its mark go on. */
+  const startedAt = useRef<number | null>(null);
+  useEffect(() => {
+    if (!running) { startedAt.current = null; endBackground('checkup-running'); return; }
+    startedAt.current ??= now?.checkup?.startedAt ?? (d.current.now ?? Date.now)();
+    const one = now?.replay ?? now?.checkup, total = one?.total ?? 0;
+    const level = now && total > 0 ? (now.index - 1 + Math.min(1, one!.done / total)) / Math.max(1, now.count) : undefined;
+    markBackground('checkup-running', { line: progressLine ?? 'Starting.', since: startedAt.current, ...(level !== undefined ? { level } : {}), cancel: stop });
+  }, [running, now, progressLine, stop]);
+  useEffect(() => () => endBackground('checkup-running'), []);
   return { status, list, error, check, setCheck, picked: pick, setPicked, options, all: allOf(options), line: runLine(check, pick, options), start, stop, running, now, progressLine, runs, lastCheckup, failed, dismissFailed, pccPlan, runAnyway, overrideLine };
 }
 export type CheckRun = ReturnType<typeof useCheckRun>;
