@@ -105,7 +105,7 @@ Both were run again after their fix and pass. Only test files changed after the 
 First run: [51121981038](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51121981038) on `1f49c290`, red, 8 min 53 s. 12 of 13 steps passed; the quick lane passed 529 of 530 files.
 
 - **The one failure:** `v6889-s1-gate-c`, a proof about her warm read after a turn. The first warm read now waits for the Briefing Card, and under Node 24 it came after that test's very quick turn. In the app a late first read is skipped when the turn has already read the same start. The test's turn left out his conversation style, which the app always sends, so the two starts differed. The test sends it now; no app code changed.
-- **Why it was not caught here:** the container starts on Node 22 and the Mac has 24. The whole push check was run again under Node 24 (NODE24), and `docs/TESTING.md` says to use it.
+- **Why it was not caught here:** the container starts on Node 22 and the Mac has 24. The whole push check was run again under Node 24: 434 of 444 pass, nine need a Swift compiler, and `v6882-ui-notes`, a fade-timing test of a page this session did not touch, failed beside three others and passes alone (it passed on the Mac). `docs/TESTING.md` now says to use it.
 
 The fix's run: PENDING
 
