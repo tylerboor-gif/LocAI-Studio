@@ -10,7 +10,7 @@ Report: [GATE_S1](docs/build-contract/v6.8.8.11/GATE_S1.md). Plan: [PLAN](docs/b
 | The four Swift apps kept between runs; the types checked once a run, not twice | Built; the first reuse is the next run's |
 | One kept, proven Python (`scripts/ci-python.mjs`) | Built on the Mac; the first reuse is the next run's |
 | Quick lane: one shared queue in place of fixed shards | Built |
-| Persistent compile cache | NOT BUILT, on measurement (question 1 in RESUME); the unused compile analysis is skipped instead |
+| Persistent compile cache | Left out (Ty, 12-22), on measurement; the unused compile analysis is skipped instead |
 | Slowest tests fixed at their cause | Done; list in GATE_S1 |
 | `docs/TESTING.md`: one pre-push rule (house rule 20) | Done |
 

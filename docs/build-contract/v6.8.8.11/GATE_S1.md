@@ -10,7 +10,7 @@ From `8a6c6a45` (`main`, v6.8.8.10 merged) on `claude/beautiful-dijkstra-5j1qyg`
 | Remove the legacy v6.8.7.2 diagnostic steps | Built. The Evaluations pre-flight and the SDK dump are out of `sandbox-ci`; `screen-geometry-diagnostic.yml` is retired (the Swift tests cover its simulations) |
 | Cache the pinned Python fixture environment | Built. `scripts/ci-python.mjs` keeps one in `~/.locai-ci/python/<key>`, proves every pinned package before each use and rebuilds it when the proof fails; one requirements file serves all three workflows |
 | Swift-only tests only on Swift changes | Built as a quick lane rule: any changed `.swift` file or native simulation runs every Swift test. The separate `ci-swift-tests` step (182 to 214 s on every push) is deleted, so the lane is their one owner |
-| esbuild compile caching | NOT BUILT, on measurement (below; question 1 in RESUME). The lane skips esbuild's unused analysis instead |
+| esbuild compile caching | Left out, on measurement (below; Ty agreed 12-22). The lane skips esbuild's unused analysis instead |
 | Fix the slowest tests | Done at their causes (below) |
 | Contradictory pre-push rules in `docs/TESTING.md` | Done: one rule, house rule 20's |
 | Beyond the plan's list, same goal | One shared queue in place of fixed shards; the four built Swift apps kept between runs (every other file is cleaned as before); the build step no longer repeats the typecheck that ran just before it; the npm step's log is closed before its result is returned |

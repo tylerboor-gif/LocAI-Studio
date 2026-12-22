@@ -17,6 +17,10 @@ A fresh builder starts from this branch's tip and the plan's session 2. Read in 
 
 E1 (broad change) from this session: the shared test harness `tests/support/evidence.ts`, `scripts/run-bundled-test.mjs`, `src/utils/bench/suites.ts`. A run that covers this session reads ESCALATED for them: the tests that ran passed, and only the grid runs every test. You dispatch it once, at the build's end.
 
+## Ty's rulings (12-22)
+
+1. No compile cache in v6.8.8.11: it would save 1 to 3 seconds a push and take about 2 GB on a CI Mac with 2 to 3 GB free.
+
 ## Questions for Ty
 
-1. **Compiled test bundles: I did not build the cache the plan asked for. OK to leave it out?** Measured on six real pushes, a kept bundle would have matched 9 to 27 of the 87 to 730 test files a push runs, so it saves 1 to 3 seconds. It would take about 2 GB on a CI Mac with 2 to 3 GB free, which has already run out of disk once. Instead the lane skips an unused analysis step after each compile, which saves about 20 seconds of work on a large push. I recommend leaving the cache out.
+None open.
