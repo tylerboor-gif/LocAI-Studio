@@ -39,7 +39,7 @@ LocAI's design rules don't apply here [T]. The app is designed from the ground u
 **D1. One TIA, two ways to reach her. [S, from T8]** The Mac is *Home*: her mind, memory, sleep, tools and keys. The phone is a second body: ears, eyes, voice, hands-on approvals, and a small travelling mind for when Home can't be reached. There is never a second memory.
 *Rejected:* porting her brain to Swift. It would be 378 files to rewrite and then two TIAs that drift apart.
 
-**D2. Her mind moves out of the Chrome tab into "TIA Home". [S, needs Ty]** A background process on the Mac, started by the launcher, runs the same TypeScript. The Chrome page and the iPhone app both become windows onto it. About 60 of the 378 files touch browser features by a loose text search; the stores are already in the launcher.
+**D2. Her mind moves out of the Chrome tab into "TIA Home". [S, needs Ty]** A background process on the Mac, started by the launcher, runs the same TypeScript. The Chrome page and the iPhone app both become windows onto it. 52 of the 378 files mention browser-only features by a plain text search that also counts comments; the stores are already in the launcher.
 This is a LocAI build of its own, and it helps the desktop too: she keeps thinking, checking in and running errands with the browser closed.
 *Bridge:* the first app builds can talk to today's open tab through the same channel, so the app isn't blocked. The channel is designed so the phone can't tell which is behind it.
 *Rejected:* a hidden browser window kept open for her. It works tomorrow and rots after that (house rule 21).
@@ -56,7 +56,7 @@ This is a LocAI build of its own, and it helps the desktop too: she keeps thinki
 
 **D6. The phone counts as Ty's own device. [S, needs Ty]** Today Mail, Reminders, Contacts and the Shelf may not leave the Mac. Answers built from them may show on his paired phone, over his private network. They are not stored in the travel pack unless he turns that on.
 
-**D7. Approvals are signed by the phone. [S]** Pairing makes a key inside the iPhone's Secure Enclave. A yes is a signature over the exact terms, after Face ID. Changed terms void it. A stolen token alone approves nothing. Send, delete and spend always need Face ID; adding an event or a reminder can be a plain tap.
+**D7. Approvals are signed by the phone. [S]** Pairing makes two keys inside the iPhone's Secure Enclave: one proves the phone on every connection, one works only after Face ID and signs a yes over the exact terms. Changed terms void it. A stolen token alone approves nothing. Send, delete and spend always need Face ID; adding an event or a reminder can be a plain tap.
 Any of his devices can answer any request, first answer wins.
 
 **D8. Lost phone. [S]** Remove it on the Mac and the next contact wipes the travel pack. The phone also locks itself behind Face ID, blurs in the app switcher, and keeps nothing in iCloud backup.
@@ -119,6 +119,12 @@ She says which one she's in. Needs an Apple Intelligence iPhone (15 Pro or newer
 
 **D29. Version handshake. [S]** LocAI ships almost daily. The two sides compare versions on connect. An older app loses a feature and says so; it never breaks silently.
 
+**D30. A yes is a hold. [S]** Consequential buttons fill while held for about a second; a short press does nothing. Tested in the prototype.
+
+**D31. The prototype is a web page. [S]** So it opens on his Mac and his iPhone with nothing to install. Her body is ported from LocAI's real code (graph, clusters, core, state timings, ring). It has no sound, microphone, camera or buzzes: a web page inside Claude can't use them.
+
+**D32. Today's rules on paying don't change. [P, S]** LocAI refuses to press Pay on a web page and Ty does it himself. The parking moment shows the v6.9 goal, not today's behaviour.
+
 ## Open for Ty
 
 1. Which iPhone, and which iOS? It decides D10 and D19.
@@ -131,3 +137,6 @@ She says which one she's in. Needs an Apple Intelligence iPhone (15 Pro or newer
 ## Log
 
 - 12-22, midday: read the code (three readers plus my own), Apple's and Tailscale's current rules; decisions D1 to D29 drafted; this branch opened.
+- 12-22, afternoon: prototype built, eleven moments. Every flow run with real taps and holds in Chrome: all passed after one fix (an invisible caption layer was covering the camera shutter). Checked at 320, 375, 390 and 430 points wide, night and day. Not checked: a real iPhone, Safari, or how it feels in the hand.
+- 12-22, afternoon: `HOW_IT_WORKS.md`, `LINK_PROTOCOL.md` and `CODEMAP.md` written; the file and line references in the codemap checked against `8a6c6a45`. **Stopped for Ty's review.**
+- Seen on the way: LocAI's v6.8.8.11 is in progress on `claude/beautiful-dijkstra-5j1qyg`. Nothing here touches it.

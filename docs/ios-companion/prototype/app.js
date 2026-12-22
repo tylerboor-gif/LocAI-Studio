@@ -1,4 +1,4 @@
-/* TIA for iPhone: the prototype's screens and its twelve scripted moments. No network, no real mind behind it.
+/* TIA for iPhone: the prototype's screens and its eleven scripted moments. No network, no real mind behind it.
  * VIEWS    what each screen looks like          → in the app, one SwiftUI view each (see CODEMAP.md)
  * ALTITUDE where TIA's body sits on each screen → TIABodyModel.altitude
  * MOMENTS  the scripts and the guide's words
