@@ -180,7 +180,7 @@ input:checked+.sw,.sw.on{background:#4b83ff}input:checked+.sw::after,.sw.on::aft
   #guide h1{font-size:28px}#moments{order:-1;gap:8px;margin:0 -20px}#moments>div,#moments details>div{flex-wrap:nowrap;overflow-x:auto;padding:0 20px 2px;scrollbar-width:none}#moments h3,#moments summary{padding:0 20px}#moments button{flex:none}
   #guidebtn{display:block;position:absolute;right:0;top:35%;z-index:11;width:44px;height:80px;padding:0 0 0 14px;border:0;background:linear-gradient(90deg,transparent 14px,rgba(238,241,250,.94) 14px);border-radius:14px 0 0 14px;color:#05070f;font-size:13px;font-weight:600;writing-mode:vertical-rl}#guide.open~#guidebtn,#stage:has(#guide.open)~#guidebtn{top:calc(18% - 54px);right:12px;writing-mode:horizontal-tb;width:auto;height:44px;border-radius:22px;padding:0 18px;background:#eef1fa}
   
-  .world .heard,.heard.inl{padding-right:26px}#stage:has(#phone[data-view=world])~#guidebtn{top:calc(env(safe-area-inset-top,0px) + 62px);height:62px}
+  .world .heard,.heard.inl{padding-right:26px}#guidebtn{top:calc(env(safe-area-inset-top,0px) + 62px);height:62px}#stage:has(#phone:is([data-view=abil],[data-view=brain],[data-view=memory],[data-view=today]))~#guidebtn{top:calc(env(safe-area-inset-top,0px) + 3px);height:48px;font-size:12px}
   .now .hers{font-size:clamp(27px,8.200vw,33px)}
 }
 @media (max-width:360px){.grid.four .opt small{font-size:10.5px;letter-spacing:-.02em}}

@@ -36,12 +36,13 @@ One surprise. The whole Hub (400 KB) comes along because of a single on-demand i
 |---|---|---|
 | 1 | One saved-settings store both sides read, in place of Chrome's (34 files need only this) | Small, touches many files |
 | 2 | Split `TaiAppHost.tsx` (979 lines, 49 effects) into "her" and "the window" | The real work |
-| 3 | Provider keys from Chrome into the macOS Keychain | Medium, needs care |
+| 3 | Provider keys from Chrome into the macOS Keychain, held by a signed Swift helper, never by Node (D49) | Medium, needs care |
 | 4 | Analyst's ideas, minutes and Project saves from Chrome's database into the launcher's store | Medium |
 | 5 | Full addresses for her calls to the launcher (11 files) | Small |
 | 6 | Tools that need LocAI's own page (open a page, start a Hub job) ask an open window, and say so if there isn't one | Medium |
 | 7 | One mind at a time: Home takes over, and the tab becomes a window onto her | Medium, the riskiest step |
 | 8 | Her existing tests, run against Home. They already start her outside a browser | Small |
+| 9 | Keep the Mac awake while she runs on wall power. Nothing does today, and her overnight dreaming needs it too (D50) | Small |
 
 **My estimate: one LocAI build of about five or six sessions**, the size of v6.8.8.11. It's an estimate, not a measurement.
 

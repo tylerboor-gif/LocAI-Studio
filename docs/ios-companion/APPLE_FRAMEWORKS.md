@@ -18,13 +18,13 @@ The Mac's Accessibility ladder has no iPhone equivalent: iOS never lets one app 
 | **AirPods head motion.** Nod and shake | Yes and no without a word, for small things only | [K] |
 | **LiDAR and ARKit** | "Will this sofa fit?" She measures the room. No Mac can | [K] |
 | **Vision.** Text, barcodes, people, objects, on the phone | Reads a label before any model is asked. Same family as the Mac's | [W] for text and barcodes |
-| **SpeechAnalyzer** | Her ears: speech to text on the phone | [K] |
+| **SpeechAnalyzer** | Her ears: speech to text on the phone. Native app only; in the free app the Mac listens (D55) | [K] |
 | **Location** | "Where did I park?" Only when asked | [K] |
 | **AlarmKit** | Real alarms that ring through silent mode | [K] |
 | **HomeKit, HealthKit** | Lights and locks. Sleep and steps, if you ever want her to know | [K] |
 | **Secure Enclave and Face ID** | Your yes, signed by hardware that never gives up the key | [K] Free |
 | **Core AI and Core ML** | Her Pocket voice, made on the phone. Public tests on a 17 Pro Max ran 2.5 and 7.8 times faster than speech ([model card](https://huggingface.co/rahulrachuri/pocket-tts-coreai)); yours is one year older, so unproven | [W] |
-| **GlassEffectContainer.** Shapes that blend as they get close ([Apple](https://developer.apple.com/documentation/swiftui/glasseffectcontainer.md)) | The living composer, using Apple's own merging | [W] Free |
+| **GlassEffectContainer.** Shapes that blend as they get close ([Apple](https://developer.apple.com/documentation/swiftui/glasseffectcontainer.md)) | Not for the composer. Apple's standard glass blurs and relights what's behind it, and ours is a black void, so we draw it ourselves (D52) | [W] Free |
 
 **What doesn't cross over:** SHARP, the browser she drives, Mail, Spotlight, Music on the Mac, pressing and typing in apps. Those stay at Home and run when you ask from the phone.
 

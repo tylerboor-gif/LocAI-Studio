@@ -85,7 +85,7 @@ It replaces today's text page, `scripts/remote/remote-page.mjs`.
 | `app.js` `ALT` | `Altitude` |
 | `app.js` `VIEWS.now` … `VIEWS.pair` | `TIAUI/Now` … `TIAUI/Pair` |
 | `app.js`, `more.js` moments | UI tests, one per moment |
-| `goo.js` shapes and springs | `GlassEffectContainer`, or `VoidEdge.metal` |
+| `goo.js` shapes and springs | `VoidEdge.metal`. Not Apple's glass (D52) |
 | `studio.js` `layout()` | `LivingComposer`: state in, positions out |
 | `data.js` | The composer contract, sent by Home |
 | `art.js` | Nothing. It only paints the sample pictures |
@@ -96,7 +96,7 @@ It replaces today's text page, `scripts/remote/remote-page.mjs`.
 | New or changed | Why | Touches |
 |---|---|---|
 | **TIA Home** (new process) | Her mind without Chrome | `src/utils/tai/host.ts`, `sessionController.ts`, `brains/*`, `memory/withMemory.ts`, `capabilities/dispatch.ts` move behind adapters for storage, sound, pictures and `/launcher` calls |
-| **Key vault** (new) | Keys out of Chrome and into the macOS Keychain | `providerConnections.ts:78`, `useStorage.ts:6` (the xAI cookie), `useStorage.ts:661`, `geminiLiveProfiles.ts:1`, Vite's provider proxies |
+| **Key vault** (new) | Keys out of Chrome and into the macOS Keychain, behind a signed Swift helper that answers only TIA Home (D49) | `providerConnections.ts:78`, `useStorage.ts:6` (the xAI cookie), `useStorage.ts:661`, `geminiLiveProfiles.ts:1`, Vite's provider proxies |
 | **Link server** | The live channel | `scripts/remote/remote-tai.mjs`; replaces the queue in `remoteRelay.ts` |
 | **Session feed** (new) | Reducer events leave the page | `sessionProtocol.ts:843`, `:936` |
 | **One approvals bus** | Any request, any device | `dispatch.ts:158`, `triggers.mjs:342`, `booking.mjs:56`, `appHands.ts:278` |
@@ -109,6 +109,9 @@ It replaces today's text page, `scripts/remote/remote-page.mjs`.
 | **Review card** (new) | One record per finished job | `hub.ts` `ArtifactStatus`, `interactiveArtifact.ts:157`, `hubJobStore.ts` |
 | **Needs-Ty event** (new) | One notification source | `standing/speakUp.ts:14`, `hubShell.ts:200`, `Senses/NotifyModule.swift` |
 | **File tickets** (new) | Hand bytes to the phone safely | `locai-doc-service.mjs:234`, `Senses/SpotlightModule.swift` |
+| **Stay awake** (new) | The Mac doesn't sleep while TIA Home runs on wall power (D50) | New; nothing today |
+| **Phone sound in** (new, free app) | The page records, the Mac listens (D55) | `Voice/VoiceModule.swift:1025`, `:1109`; `scripts/remote/remote-page.mjs` |
+| **Sealed previews** (new) | A finished web job runs from a single-use address (D54) | `interactiveArtifact.ts:132`, `:157`; `remote-tai.mjs` |
 | **Sleep gate** | A phone call counts as awake | `scripts/tai-store/sleep.mjs:67` |
 | **Phone time zone** | "Tomorrow at nine" | Turn context; calendar and trigger parsing |
 

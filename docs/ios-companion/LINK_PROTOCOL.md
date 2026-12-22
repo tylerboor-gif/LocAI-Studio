@@ -1,6 +1,6 @@
 # TIA Link: the contract between the phone and Home
 
-Draft 2, 2026-12-22. For reviewers and builders. One channel, used by the iPhone now and by the Chrome page once TIA Home exists. Nothing here is built.
+Draft 3, 2026-12-22. For reviewers and builders. One channel, used by the iPhone now and by the Chrome page once TIA Home exists. Nothing here is built.
 
 ## Where it lives
 
@@ -46,6 +46,8 @@ home   welcome   { protocol, home:{version, epoch}, features[], resume: "delta" 
 home   snapshot  { thread, today, approvals, visual, floor, brains, controls }     (only when needed)
 ```
 
+**Still there?** Both sides send `ping` and answer `pong` as ordinary messages, since a web page can't send WebSocket's own. No answer in time means the line is dead: close it, reconnect, resume from `lastSeq`. The phone also checks at once when its screen wakes or its network changes. Speech that arrived while the screen was off is shown, never blurted.
+
 No shared protocol version: Home answers `upgrade { who: "app" | "home", losing: [...] }` and serves what both understand. It never guesses.
 
 ## Home → phone
@@ -84,15 +86,16 @@ Names follow LocAI's own reducer (`src/utils/tai/sessionProtocol.ts:843`) wherev
 | `handover` | The away transcript and held requests | On reconnect |
 | `make` | provider, model, values, prompt, attached pictures, the price he was shown | Home checks the values against today's contract and refuses if the price rose |
 | `ask` | provider, model, values, text, attachments | Same |
+| `voice.start` `voice.sound` `voice.end` | Free app only: short pieces of sound, in order | They enter the Mac's recogniser where its own microphone does (`Voice/VoiceModule.swift:1109`). Never stored |
 | `file.find` `file.open` | A name; then a result's id | Home answers with a ticket, never a path |
 | `verdict` | jobId, artifactId, revision, contentHash, accept / revise / reject, words | Signed. Refused if the revision has moved on |
 
 ## Approvals
 
-1. Home sends the request with every field that will be used, and an expiry.
-2. The phone draws the sheet **from those fields** and computes the digest itself: SHA-256 over the canonical JSON of `{requestId, capabilityId, arguments, terms, page, control, expiresAt}`. What he sees is what he signs.
+1. Home sends the request with every field that will be used. It may wait for hours. When he opens it, the phone asks for a fresh `challenge`; Home checks the terms again and returns one that lasts two minutes and works once.
+2. The phone draws the sheet **from those fields** and computes the digest itself: SHA-256 over the canonical JSON of `{requestId, capabilityId, arguments, terms, page, control, shown, challenge}`. `shown` is the exact text on the sheet, written by the phone from the fields. Text from a model is never shown as the terms. What he sees is what he signs.
 3. Hold, then Face ID, then the consent key signs the digest.
-4. Home checks the signature, that nobody else settled it, and that it hasn't expired. For a web page it reads the page again. Any difference voids the yes and sends a new request.
+4. Home checks the signature, that nobody else settled it, and that the challenge is its own, unused and in time. For a web page it reads the page again. Any difference voids the yes and sends a new request.
 5. One claim. A second is refused.
 
 Low-stakes creates (a calendar event with no guests, a reminder) take a tap and the device key.
@@ -129,7 +132,14 @@ The phone knows no models. Home sends this on connect and whenever a table chang
   "workers": [], "spentUsd": 0.45, "actions": ["accept", "revise", "reject"], "body": { "ticket": "…" } }
 ```
 
-A web result runs in a frame with no network, no storage and no link back to the app, the same box LocAI uses today (`sandbox="allow-scripts allow-forms"`, and a content policy of `default-src 'none'`). It's loaded as text into that frame and never opened as a page from Home's address, where it could read the phone's credentials.
+A web result opens from its own single-use address, `GET /link/v1/run/<ticket>`, inside a frame with `sandbox="allow-scripts allow-forms"`. The answer carries this header:
+
+```
+Content-Security-Policy: sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline';
+  style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'
+```
+
+The rules are the ones LocAI uses today (`interactiveArtifact.ts:132`), plus `sandbox` in the header, which gives the app no origin even if its address is opened directly. **Don't load it as text (`srcdoc`):** it would inherit the phone page's own lock and not run. Checked in Chrome; Safari still to do. Never add `allow-same-origin`.
 
 ## Alerts
 

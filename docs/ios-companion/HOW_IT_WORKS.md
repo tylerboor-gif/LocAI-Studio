@@ -10,8 +10,8 @@ There is one TIA. She lives on your Mac: her mind, memory, sleep, tools and your
 
 ## What happens when you talk to her
 
-1. **The phone hears you.** Apple's speech recogniser runs on the phone and turns your voice into words. No recording leaves it.
-2. **The words go home.** They travel over your private Tailscale network. It's a few words, so a weak signal is fine.
+1. **The phone hears you.** In the $99 app, Apple's speech recogniser runs on the phone and turns your voice into words. In the free app, the phone records and your Mac does the listening, much as it does today when you use the iPhone as its microphone.
+2. **The words go home.** They travel over your private Tailscale network. A few words get through on a weak signal. Sound, in the free app, needs a better one.
 3. **The Mac thinks.** The same routing and the same brains as today: Apple's model, the private cloud, Cloud Pro, Qwen, Gemma, Claude or Gemini on your keys.
 4. **The answer streams back** sentence by sentence, with where it came from.
 5. **The phone speaks it** in her own Pocket voice, made on the phone.
@@ -43,6 +43,8 @@ There is one TIA. She lives on your Mac: her mind, memory, sleep, tools and your
 | Notifications | Yes | Yes, with live progress |
 | "Hey TIA", Action button, Camera Control | No, or by a workaround | Yes |
 | Her voice | Made on the Mac, played on the phone | Made on the phone |
+| Her ears | The phone records, the Mac listens | The phone listens |
+| Approve spending | On the Mac, unless a test proves Face ID works | Yes, with Face ID |
 | Without the Mac | No | Travelling light, or on her own |
 | Buzzes | No | Yes |
 | Watch | Notifications only | Her own Watch app |
@@ -68,7 +70,10 @@ One composer, everywhere. It starts with one question: who?
 3. **Watch the stage.** Change the shape and the frame changes with it. Ask for four pictures and one frame divides into four, like a cell.
 4. **Switch model.** Controls it lacks go back in. New ones grow. A setting it can't take goes to its default.
 5. **Use what you made.** "Make it move" drops the picture into the composer, and the composer becomes a video composer. If that provider has no video model, she asks who should do it.
-6. **Or just tell her.** Hold her edge and speak. She moves the same controls while you talk, tells you the price, and waits for your go.
+6. **Come back to a seat.** The pool at the bottom remembers your last model and one you pinned, settings and all. One tap.
+7. **Or just tell her.** Hold her edge and speak. She moves the same controls while you talk, tells you the price, and waits for your go.
+
+When the bounce stops being fun, turn on Calm. Same design, no overshoot, no sound.
 
 The phone keeps no list of models. Your Mac sends it, so a model you add to LocAI is on your phone the same minute.
 
@@ -123,7 +128,14 @@ Her words are in a serif typeface and the app's words are in Apple's standard on
 9. **Requests started on the Mac never reach your phone today.** The phone only sees ones it caused.
 10. **Travel.** "Tomorrow at nine" means different things in two time zones. Each message carries the phone's, and she names the place when they differ.
 11. **Sleep must not start while you're on a call with her** from the phone.
-12. **The Mac has to be awake and logged in.** After a power cut, nothing comes back until someone logs in. The phone can't wake it.
+12. **The Mac has to be awake and logged in.** Nothing in LocAI keeps it awake today, which could cut her overnight dreaming short as well. TIA Home will ask macOS to stay up. After a power cut, nothing comes back until someone logs in. The phone can't wake it.
+
+**From the second opinion**
+
+- **A line that looks open but isn't.** Walking out of Wi-Fi range can leave one. Both sides check, and reconnect.
+- **Password prompts after every update.** macOS would keep asking if Node held your keys. A signed helper holds them instead.
+- **An approval that dies in your pocket.** The request waits for you. Only the signing step is on a short clock.
+- **A finished app that won't run on the phone.** A locked-down page locks whatever is inside it too. Each preview gets its own sealed address.
 
 **Taps instead of clicks**
 
@@ -154,7 +166,7 @@ Her words are in a serif typeface and the app's words are in Apple's standard on
 
 | Step | What you'd get | Cost |
 |---|---|---|
-| v6.8.8.11 | Finishing now | |
+| v6.8.8.11 | Built and closed (PR #130), ready for your walkthrough | |
 | The Hub build | Plus three small things that help the phone later: review cards, one "needs you" notification, and a cut that slims her mind | |
 | TIA Home | She keeps going with Chrome closed. The live link to the phone comes with it | |
 | The free pocket app | TIA, Generate, Interact, files and Hub review on your Home Screen | $0 |
@@ -164,7 +176,8 @@ Her words are in a serif typeface and the app's words are in Apple's standard on
 ## What I'm least sure of
 
 - **Her voice on your phone.** Public tests on an iPhone 17 Pro Max run her voice model 2.5 to 7.8 times faster than speech. Yours may differ. If it's too slow, the Mac sends the sound.
-- **A Face ID yes in the free app.** Web pages can use Face ID to sign in. I couldn't confirm it works in a Home Screen app on your Tailscale address. If it doesn't, spending stays on the Mac until the $99 app.
+- **Recording in the free app.** There are open bug reports about recording sound in Home Screen apps on recent iOS. It's the first thing to try on your phone.
+- **A Face ID yes in the free app.** Others report it failing there. Plan on approving spending at the Mac until the $99 app.
 - **The long tail of TIA Home.** She starts and takes a turn without a browser. The real brains, sound and Mac tools still have to be proven that way.
 - **Tailscale inside the app.** Tailscale publishes the code but no ready-made download, so we'd build it ourselves.
 - **Apple saying yes** to the private cloud for an app only you use.

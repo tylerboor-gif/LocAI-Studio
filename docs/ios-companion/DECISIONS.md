@@ -36,6 +36,15 @@ He tried the first prototype on his phone and his Mac. "Your design matches what
 | T10 | LocAI staying open in Chrome all day is fine for now. Tauri, Electron or something else is **his to decide, still open** | D2 |
 | T11 | Generate and Interact: "One TIA, universal composer." Start with one thing only, the provider. Whatever takes up composer or stage space grows into it organically ("bloop"). Switching provider or model brings all its changes with it, as LocAI does today | D36 to D40 |
 
+**12-22, 6:07 PM [T].** After round two and a second opinion:
+
+| # | Ruling | Settles |
+|---|---|---|
+| T12 | The free Home Screen app comes right after TIA Home. "Yes good with the sequencing" | D33 |
+| T13 | The Hub build carries all three asks: review cards, one "needs Ty" event with real notifications, and the model-name list out of `hub.ts` | D35, D42, D45 |
+| T14 | The Watch may settle small things. Spending, sending and deleting still need his face | D44 |
+| T15 | He agrees with my take on the second opinion, and asked to see calm mode and quick seats | D47 to D54 |
+
 ## What the code says today [P]
 
 | Finding | Where | What it means |
@@ -145,18 +154,18 @@ She says which one she's in. Needs an Apple Intelligence iPhone (15 Pro or newer
 
 ### Round two, 12-22
 
-**D33. Free first: "TIA in your pocket", a Home Screen app. [S, answers T2]** The Mac serves the phone app over the Tailscale address he already uses, and he adds it to the Home Screen from Safari. $0, no Apple account, no App Store, no 7-day expiry. It gets notifications on the Lock Screen and the Watch, the microphone and the camera [W]. The prototype already runs this way, so its look carries over.
+**D33. Free first: "TIA in your pocket", a Home Screen app. [T12]** The Mac serves the phone app over the Tailscale address he already uses, and he adds it to the Home Screen from Safari. $0, no Apple account, no App Store, no 7-day expiry. It gets notifications on the Lock Screen and the Watch, the microphone and the camera [W]. The prototype already runs this way, so its look carries over.
 *What it can't do [W]:* keep listening or talking once the screen locks, buzz, use the Action or Camera Control buttons, show live progress on the Lock Screen, or think without the Mac.
 *When she's earned it:* the $99 app replaces the shell only. Everything built on the Mac (TIA Home, the Link, files, the review card, the composer contract) is kept. The phone's screens are rewritten in Swift.
 *The $99 never means the App Store.* TestFlight installs it privately for him.
-*To prove first [U]:* a Face ID yes through a passkey on a `ts.net` address inside a Home Screen app. Apple documents Face ID for web sign-in; I found nothing that confirms this exact combination, and one developer reports trouble. If it fails, spending stays on the Mac until the native app.
+*To prove first [U]:* a Face ID yes through a passkey on a `ts.net` address inside a Home Screen app. Apple documents Face ID for web sign-in; I found nothing that confirms this exact combination, and one developer reports trouble. **Plan on spending staying on the Mac until the native app** (changed after the second opinion: another project reports passkeys failing from a Home Screen app). A short test on his phone could still win it back.
 *Rejected:* free signing from Xcode (dies every 7 days, no notifications) and re-signing tools (the same limits, plus a helper running on his Mac).
 
 **D34. One set of settings, v6.8.8.11's names. [T5, P]** Overview, Permissions & Sources, Hands & Guardrails, Automations & Retention, with the same masters, sources and three answers per source, and the same brain cards. The phone edits the Mac's copy. A fifth room, "This iPhone", holds only what the phone alone needs.
 
 **D35. One "needs Ty" event, every device. [S, from T8]** Today each part of LocAI announces itself differently. In the code I found native notices for timers, due-soon, finished jobs and a few others (`standing/speakUp.ts:14`), but **none for a waiting approval, a Hub job he started himself, or a Hub decision**. No notice has buttons, and clicking one opens Today, not the thing. So: one event with what it is, how urgent, and a link straight to it. The Mac, the phone and the Watch all show it, and answering anywhere clears it everywhere. This belongs in the Hub build, because the Mac needs it too.
 
-**D36. The composer is one living body. [T11, S]** Black inside with a lit edge, like LocAI's composer void. The bar, the controls, the open panel and the pictures on the stage are soft shapes that melt together, so a control buds out of the composer, and opening one makes the composer swell while the stage gives up the room. In Swift this is Apple's own shape blending, `GlassEffectContainer` [W], or a small Metal shader if Apple's glass can't be made black enough.
+**D36. The composer is one living body. [T11, S]** Black inside with a lit edge, like LocAI's composer void. The bar, the controls, the open panel and the pictures on the stage are soft shapes that melt together, so a control buds out of the composer, and opening one makes the composer swell while the stage gives up the room. In Swift it's our own small Metal shader, `VoidEdge.metal` (D52).
 *Kept usable:* targets of 42 to 44 points, every label in words, nothing hidden behind a gesture, and with Reduce Motion on, everything jumps into place.
 
 **D37. The Mac describes the composer; the phone draws it. [S]** The phone holds no list of models. Home sends the "composer contract": providers, models, controls, values, defaults, prices. Add a model to LocAI and it's on the phone the same minute, with no app update.
@@ -186,25 +195,55 @@ She says which one she's in. Needs an Apple Intelligence iPhone (15 Pro or newer
 
 **D43. Seeing the Mac: a stopgap, one window at a time. [S]** Yes, Moonlight and Sunshine over Tailscale would cover the gap today. Sunshine lists macOS 14.2 and up and ships an Apple silicon version [W]; one user reported a rough install on macOS last year [W]. But a whole desktop on a phone is too small to judge work on, so it's the way in when nothing else will do, not how he reviews. Later she can send one window, sharp.
 
-**D44. The Watch settles small things. [S]** A reminder, an event, a timer: yes, with a double tap. Spending, sending and deleting go to the phone for his face. Double tap is the only hand gesture Apple lets an app answer [W].
+**D44. The Watch settles small things. [T14]** A reminder, an event, a timer: yes, with a double tap. Spending, sending and deleting go to the phone for his face. Double tap is the only hand gesture Apple lets an app answer [W].
 
 **D45. TIA Home is measured. [P]** Her mind starts and takes a turn with no browser. About one LocAI build of five or six sessions. See `TIA_HOME.md`.
 
 **D46. Vocal Shortcuts works on the Mac too. [W]** Apple silicon, System Settings, Accessibility, Speech. The Mac already hears "Hey TIA" while LocAI is open, so its use there is waking LocAI when it isn't.
 
-## Asks for the Hub build
+### After the second opinion, 12-22 evening
 
-Three things there would pay for themselves twice, on the Mac now and the phone later:
+Another model reviewed the pack. I checked each point against LocAI's code and current docs. Seven were already in the design. These are the ones that changed it, plus two that neither of us had.
+
+**D47. Quick seats. [S, mocked up for T15]** The provider question still comes first and nothing on it moved. The pool at the bottom, nearest his thumb, now holds two seats: the last one he used and one he pinned. A seat is a model with its settings, so one tap brings back "Imagine Image 2.0, four images, 9:16". He pins from the model panel. The Mac checks an old seat against today's contract, so it can't ask for something a model has lost. *With no history, the pool says "Pick one to start", as before.*
+
+**D48. Calm. [S, mocked up for T15]** One switch, in This iPhone. The same design without the bounce, the shimmer or the bloops, and controls arrive together. It isn't a second look: every shape and place is the same, so nothing has to be relearned. iOS's Reduce Motion still goes further and removes the movement itself. *Idea for later:* after a few weeks she offers it once, and never again if he says no.
+
+**D49. Keys sit behind a signed helper. [S]** macOS ties a saved key to the exact program that saved it. Node is replaced by every update, so it would ask for his password again and again [W]. LocAI's Swift helpers can carry one stable signature, "LocAI Local Code Signing" (`scripts/tai-native/build.mjs:20`), so a helper holds the keys. Two rules: the keys don't move until that signature is in place on his Mac, and the helper answers only TIA Home, or any program on the Mac could ask it for them.
+
+**D50. TIA Home keeps the Mac awake. [P, S]** Nothing in LocAI does that today. If the Mac goes to sleep, she's unreachable, and her overnight dreaming stops too. Home asks macOS not to sleep while it runs on wall power. The screen may still go dark.
+
+**D51. A quiet line is a dead line. [S]** Moving from Wi-Fi to cellular can leave a connection that looks open and carries nothing. Both sides send a small "still there" message; if none comes back in time, the phone reconnects and resumes where it left off. The timings come from testing on his phone, not from a guess.
+
+**D52. Our own black. [S, changes D36]** Apple's standard glass is made to blur and relight what's behind it [W]. The composer is meant to be a void. So the shape and edge are ours, in Metal, and Apple's glass isn't used for it.
+
+**D53. The request waits; the signing doesn't. [S]** The reviewer wanted approvals to expire in two or three minutes. That's too short for a phone in a pocket. So a request can wait for hours. When he opens it, Home checks the terms again and issues a fresh challenge that lasts two minutes, and that's what he signs. The words on the sheet are written by the phone from the real fields, and signed along with them. **Never a sentence a model wrote.**
+
+**D54. A Hub preview gets its own sealed address. [P, S, changes D42]** My first design loaded the finished app inside the phone's page as text. A page that's properly locked down passes its lock on to anything loaded that way, so the app wouldn't run. I reproduced it in Chrome. What works: Home serves the app from a single-use address with a header that seals it off from everything else, including the phone's credentials. Not yet tried in Safari.
+
+**D55. Her ears depend on where he is. [P, S]** This corrects something I told Ty. His voice already travels from the iPhone to the Mac today, through Apple's Continuity.
+
+| Where | Who does the listening | What travels |
+|---|---|---|
+| Near the Mac, today | The Mac. The iPhone is only its microphone | Sound, directly. Within 10 metres [W], and with a Mac that has no camera of its own, the phone sits still and locked [W] |
+| Anywhere, in the free app | The Mac. The page records and sends sound over Tailscale | Sound |
+| Anywhere, in the $99 app | The phone | Words only |
+
+Continuity can't follow him out of the house, and the phone page that can (`scripts/remote/`) carries text only. So the free app needs one new doorway for sound. It's a modest job, because all sound already enters her recogniser in one place (`Voice/VoiceModule.swift:1109`), so the ending rules, the interrupting and the vocabulary all stay the same.
+*Prove early [U]:* recording in Home Screen apps has open bug reports on recent iOS. Test it on his phone before building on it. If it's unreliable, he uses the keyboard's own dictation key until the native app.
+*Why words are still better in the native app:* not privacy, since either way it only goes to his Mac. It's a weak signal: a few words get through where sound breaks up.
+
+## Asks for the Hub build [T13: yes to all three]
+
+Three things there pay for themselves twice, on the Mac now and the phone later:
 1. The review card (D42), as one record per finished job.
 2. One "needs Ty" event (D35), with a real notification that opens the right place.
 3. The model-name list moved out of `hub.ts`, so her mind stops dragging the whole Hub along (`TIA_HOME.md`).
 
 ## Open for Ty
 
-1. **The free pocket app first (D33)?** My default: yes, built right after TIA Home, since both need the same Link.
-2. **The three asks above in the Hub build?** My default: yes to all three.
-3. **May the Watch settle small things (D44)?** My default: yes, small things only.
-4. **Tauri, Electron or something else?** My default: decide after TIA Home, when it's cheap to change.
+1. **Calm and quick seats:** keep both as they are in the prototype? My default: yes, starting lively, with Calm a switch away.
+2. **Tauri, Electron or something else?** My default: decide after TIA Home, when it's cheap to change.
 
 ## Log
 
@@ -214,3 +253,4 @@ Three things there would pay for themselves twice, on the Mac now and the phone 
 - Seen on the way: LocAI's v6.8.8.11 is in progress on `claude/beautiful-dijkstra-5j1qyg`. Nothing here touches it.
 - 12-22, evening: Ty's eleven rulings recorded. Her mind packed and started outside a browser (`TIA_HOME.md`). Generate and Interact designed and built into the prototype, with eight new moments; the settings now use v6.8.8.11's names, read from its branch at `06328105`.
 - 12-22, evening, tests: every model and control in both worlds checked at four screen sizes (41 models, 131 open panels), plus every new flow and every first-round flow, by real taps, holds and swipes in Chrome. Scripts in `tests/`. Not checked by me: Safari, a real iPhone, the sound, or how it feels in the hand. **Stopped for Ty's review.**
+- 12-22, night: Ty found a broken panel ("Bring something in"): a style meant for the Hub screen had leaked into it, and my tests had never opened that panel. Fixed, and `tests/third_round.py` now opens every screen and panel at four sizes and looks for anything that collides, spills or is cut off (247 each). Putting the bug back makes it fail. v6.8.8.11 closed the same evening (PR #130); its last sessions moved Vision Preferences into Permissions, and the prototype follows.
