@@ -89,11 +89,11 @@ Left for a session that rebuilds the native apps anyway (any edit to `scripts/ta
 
 ## Checks here
 
-@@CHECKS@@
+On `8e554742`, before the push: `npx tsc -b` clean; `node scripts/preflight.mjs --runs-ci` PREFLIGHT_METADATA_PASS; its 88 push test files and `package-hygiene.ts` run: 64 script files (899 tests) and 24 bundled files pass. `v6884-turn-native.ts` needs Swift and did not run here; the CI Mac runs it. Each new or changed guard was shown to fail when the behaviour it protects is taken away.
 
 ## The CI run
 
-@@RUN@@
+Run [50960486695](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/50960486695) on `8e554742`: started 2026-12-22, not finished when this line was written.
 
 ## Not proven here
 
