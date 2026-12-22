@@ -88,11 +88,11 @@ export function launcherBrokerStatus(hasBrowserKey: () => boolean, fetchImpl: ty
   };
 }
 
-/** xAI Realtime cookbook/voice reference, read 2026-10-13. Entitlement is confirmed only by an authorized connection. */
+/** xAI's speech-to-speech reference, read 2026-12-22. Entitlement is confirmed only by an authorized connection. */
 /* v6.8.8.11 s2 (Gate B): the list itself is shared with the launcher's voice previews (one roster). */
 export { XAI_REALTIME_VOICES } from '../../../scripts/tai-voice-preview-rules.mjs';
-import { XAI_REALTIME_VOICES } from '../../../scripts/tai-voice-preview-rules.mjs';
-export const XAI_REALTIME_VOICE_SOURCE = 'https://docs.x.ai/cookbook/examples/voice-agent-phone';
+import { XAI_REALTIME_VOICES, XAI_VOICE_ROSTER } from '../../../scripts/tai-voice-preview-rules.mjs';
+export const XAI_REALTIME_VOICE_SOURCE = 'https://docs.x.ai/developers/model-capabilities/audio/speech-to-speech';
 
 const RATE = servicePrice('xai.voice.speech_to_speech');
 
@@ -274,10 +274,10 @@ export function createXaiRealtimeAdapter(opts: {
       const b = await opts.brokerStatus();
       return b.state === 'ready' ? { available: true, state: 'ready' as const } : { available: false, state: b.state, reason: b.reason };
     },
-    async voices(): Promise<TaiVoice[]> { return XAI_REALTIME_VOICES.map(id=>({id,label:`${id[0].toUpperCase()+id.slice(1)} (xAI Realtime)`,locale:'multi'})); },
+    async voices(): Promise<TaiVoice[]> { return XAI_VOICE_ROSTER.map(v=>({...v,locale:'multi'})); },
     async connect(c) {
       const requestedVoice=c.voiceId??voice;
-      if(!XAI_REALTIME_VOICES.includes(requestedVoice.toLowerCase() as typeof XAI_REALTIME_VOICES[number]))throw new Error('Unqualified xAI Realtime voice; select a published standard voice before starting.');
+      if(!XAI_REALTIME_VOICES.includes(requestedVoice.toLowerCase()))throw new Error('Unqualified xAI Realtime voice; select a published standard voice before starting.');
       ctx = c; voice = requestedVoice.toLowerCase(); closingByOwner = false;
       const secret = await opts.mintSecret();                     // the billable path starts only here
       if (c.signal.aborted) return;

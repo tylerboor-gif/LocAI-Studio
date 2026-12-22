@@ -119,8 +119,9 @@ export const STATE_PROFILES: Readonly<Record<HorizonState, StateProfile>> = Obje
      no pull. Check-up running: even and watchful, a steady beam in step with the sweep. Handover note: near rest, a soft
      inward draw, as if gathering. */
   dreaming:          { lens: 1.03, size: 1.02, drag: 0.5, osc: 0.03, ring: 0.82, ringWidth: 1.5,  beam: 0.04, inflow: 0.05, breathMs: 11200 },
-  'checkup-running': { lens: 1.05, size: 1.01, drag: 1.1, osc: 0.08, ring: 1.12, ringWidth: 1.0,  beam: 0.55, inflow: 0,    breathMs: 4600 },
-  'handover-note':   { lens: 1.02, size: 1.00, drag: 0.8, osc: 0.04, ring: 1.10, ringWidth: 1.05, beam: 0.10, inflow: 0.25, breathMs: 6300 },
+  // v6.8.8.11 s3 (Gate 0.1): both rings brighter and wider; the note's breath is its lobe's (4.2 s), and it gathers more.
+  'checkup-running': { lens: 1.06, size: 1.02, drag: 1.2, osc: 0.08, ring: 1.30, ringWidth: 1.15, beam: 0.85, inflow: 0,    breathMs: 3200 },
+  'handover-note':   { lens: 1.04, size: 1.01, drag: 0.9, osc: 0.05, ring: 1.28, ringWidth: 1.25, beam: 0.16, inflow: 0.55, breathMs: 4200 },
 });
 /** v6.8.8.10 s5 (Gate C): the Document work tint (warm parchment gold, distinct from speaking amber and scribing rose). */
 export const DOCUMENT_TINT: [number, number, number] = [1.0, 0.82, 0.52];

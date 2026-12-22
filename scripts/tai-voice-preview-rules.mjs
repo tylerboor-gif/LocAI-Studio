@@ -4,9 +4,39 @@
 // import: the browser build reads it.
 import { GEMINI_LIVE_VOICES } from './gemini-live-wire.mjs';
 
-/** Grok Realtime's voices (xAI Voice API; the realtime connection takes these five). The adapter, the voice picker and the
- *  preview read this one list. */
-export const XAI_REALTIME_VOICES = Object.freeze(['ara', 'eve', 'leo', 'rex', 'sal']);
+/** Grok Realtime's voices: xAI's 28 built-in ones, which its speech-to-speech and its text-to-speech both take by these ids
+ *  (xAI's docs, 2026-12-22; Ty, 12-22: all of them). The adapter, the voice picker and the preview read this one list. */
+export const XAI_VOICE_ROSTER = Object.freeze([
+  { id: 'ara', label: 'Ara · Warm & friendly' },
+  { id: 'eve', label: 'Eve · Energetic & upbeat, British' },
+  { id: 'leo', label: 'Leo · Authoritative & strong, British' },
+  { id: 'rex', label: 'Rex · Confident & clear' },
+  { id: 'sal', label: 'Sal · Smooth & balanced' },
+  { id: 'carina', label: 'Carina · Soft & soothing' },
+  { id: 'zagan', label: 'Zagan · Powerful & dramatic' },
+  { id: 'helix', label: 'Helix · Bold & dynamic' },
+  { id: 'orion', label: 'Orion · Rich & cinematic' },
+  { id: 'luna', label: 'Luna · Gentle & nurturing' },
+  { id: 'iris', label: 'Iris · Friendly & upbeat' },
+  { id: 'altair', label: 'Altair · Elegant & refined' },
+  { id: 'zenith', label: 'Zenith · Sharp & focused' },
+  { id: 'perseus', label: 'Perseus · Strong & confident' },
+  { id: 'helios', label: 'Helios · Upbeat & versatile' },
+  { id: 'lux', label: 'Lux · Grounded & calm' },
+  { id: 'kepler', label: 'Kepler · Inventive & charismatic' },
+  { id: 'rigel', label: 'Rigel · Precise & professional, Australian' },
+  { id: 'cosmo', label: 'Cosmo · Bright & curious' },
+  { id: 'celeste', label: 'Celeste · Compassionate & reassuring' },
+  { id: 'ursa', label: 'Ursa · Friendly & warm' },
+  { id: 'sirius', label: 'Sirius · Quick-witted & playful' },
+  { id: 'lumen', label: 'Lumen · Warm & articulate' },
+  { id: 'castor', label: 'Castor · Charismatic & easygoing' },
+  { id: 'naksh', label: 'Naksh · Warm & thoughtful, Indian' },
+  { id: 'atlas', label: 'Atlas · Confident & commanding' },
+  { id: 'aurora', label: 'Aurora · Serene & steady' },
+  { id: 'liora', label: 'Liora · Calm & grounded' },
+].map(v => Object.freeze(v)));
+export const XAI_REALTIME_VOICES = Object.freeze(XAI_VOICE_ROSTER.map(v => v.id));
 export const PREVIEW_PROVIDERS = Object.freeze(['gemini', 'xai']);
 export const PREVIEW_TEXT_MAX = 240;
 export const PREVIEW_TEXT_DEFAULT = 'Hey boss, ready whenever you are.';

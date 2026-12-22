@@ -13,8 +13,9 @@ import { realtimeToolsProblem, type RealtimeToolDeclaration } from '../../../scr
  *   · audio deltas may be named `response.output_audio.delta` or `response.audio.delta`.
  */
 export const XAI_REALTIME_URL = 'wss://api.x.ai/v1/realtime';
-/** Pinned for reproducible qualification; `grok-voice-latest` is documented as an alias of this model. */
-export const XAI_VOICE_MODEL = 'grok-voice-think-fast-2.0';
+/** Pinned for reproducible qualification; `grok-voice-latest` is documented as an alias of this model. v6.8.8.11 s3 [Ty, 12-22]:
+ *  from `grok-voice-think-fast-2.0`; xAI's docs that day: the same endpoint, session parameters, events and price ($0.08 a minute). */
+export const XAI_VOICE_MODEL = 'grok-voice-3.0';
 export const XAI_SAMPLE_RATE = 24000;
 
 export type XaiServerHandling = 'handled' | 'ignored-known' | 'not-emitted-by-xai';

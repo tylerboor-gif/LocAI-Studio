@@ -384,7 +384,13 @@ export function commandOutcome(r: CommandReading, said = '', today: Date = new D
       // A draft that read nothing is never a command; it is told to the deep brain only when he named the kind (0.1).
       if (!d.whole && d.read === 0) return named ? not(`the ${noun}'s draft read no title, day or time`) : quiet(`the ${noun}'s draft read no title, day or time, and he names no ${noun}`);
       if (named) return is(cmd);
-      if (endsAsQuestion(said)) return d.whole && d.when ? is(cmd) : quiet(`a question that names no ${noun}, and its draft is not whole`);
+      /* v6.8.8.11 s3 (Gate 0.4). Cause (g1's family: "I want to bake bread on Saturday at 10 AM. What flour should I buy?"): the
+         gate judged his whole message with the reader's fields, so a day and a time from the sentence beside his question, and
+         a title the reader made of it, passed as a whole draft; and a question he asked first ("What flour should I buy? I'm
+         baking on Saturday.") was not seen as one. When he asks a question and names neither kind, the asking is the add only
+         when the question's own words draft it whole ("Could you book lunch with Sam on Friday at noon?"). */
+      const asks = questionsOf(said);
+      if (asks.length) return asks.some(q => { const own = draftOf(r.kind as 'calendar_event' | 'reminder', q, today); return own.whole && own.when; }) ? is(cmd) : quiet(`a question that names no ${noun}, and its own words draft none`);
       return d.when ? is(cmd) : quiet(`the ${noun}'s draft read no day or time, and he names no ${noun}`);
     }
     case 'in_app': return not('acting inside an app is the deep brain\'s');
@@ -407,6 +413,8 @@ export const addNamed = (kind: 'calendar_event' | 'reminder', said: string): boo
 /** 0.1: whether his sentence ends on a question mark (its last mark, closing quotes and brackets aside), as
  *  answersHerQuestion reads hers. Pure. */
 export const endsAsQuestion = (said: string): boolean => String(said ?? '').replace(/[\s"'’”»)\]]+$/u, '').endsWith('?');
+/** v6.8.8.11 s3 (0.4): the questions in his message: its sentences that end on a question mark. "3 p.m." ends no sentence. Pure. */
+export const questionsOf = (said: string): string[] => String(said ?? '').split(/(?<=[.!?]["'’”»)\]]*)(?<!\b[ap]\.m\.)\s+/iu).map(x => x.trim()).filter(endsAsQuestion);
 /* v6.8.8.8 s10Z (F5i). Ty's replay of 12-14 (h-c54, a reminder with a day and a clock time; held sentences are named by id only, v6.8.8.9 s1): the reader called
    `add` event; the event's draft lacks a title, and the reminder's draft of the same words is whole. An `add` call's kind
    is decided by LocAI's own drafts, in this order: the named kind's draft is whole: that kind; else, when it is the answer's

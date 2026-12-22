@@ -31,7 +31,7 @@ import {
   type TaiGraph, type TaiQuality, type TaiReaction, type TaiClusterId, type TaiRuntimeVisual,
 } from './taiModel';
 import { openNodeState, publishOpenNode, clearOpenNode, NODE_KINDS, WORK_NODE_KINDS, type NodeKind, type OpenNodeKind } from './deliveryBus';
-import { BACKGROUND_CLUSTER, BACKGROUND_COLOR, NOTE_TRACE_EVERY_S, isBackgroundLook, notePulse, sweepAt, type BackgroundLook } from './backgroundLook';   // v6.8.8.11 s2 (Gate A)
+import { BACKGROUND_CLUSTER, BACKGROUND_COLOR, NOTE_TRACE_EVERY_S, SCENE_COLOR, WORK_BLOOM_LESS, bandAt, bandLit, isBackgroundLook, notePulse, sweepAt, type BackgroundLook } from './backgroundLook';   // v6.8.8.11 s2 (Gate A)
 import { DREAM_BLOOM_LESS, DREAM_CAMO, DREAM_DEFAULTS, DREAM_FADE, DREAM_FADE_MINI, DREAM_SETTLED, DREAM_SHAPE_UNITS, DREAM_STILL_FRAME_MS, DREAM_STILL_WAVE, dreamAt, dreamHue, dreamShape, dreamWave, type DreamSettings } from './dreaming';
 /* v6.8.8.6 Gate V (V2): where the changes neuron sits, chosen once per page load (a direction from the centre; each build
    takes the eligible node nearest it, taiModel.ts pickChangesNode). Module state, so a quality rebuild keeps it. */
@@ -69,7 +69,7 @@ const DOC_RGB: readonly [number, number, number] = [1, 0.82, 0.52];
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 interface PointsBuf { p: Float32Array; c: Float32Array; s: Float32Array; a: Float32Array; g: THREE.BufferGeometry; m: THREE.Points }
-interface Pulse { a: number; b: number; t: number; sp: number; hops: number; /** v6.8.8.11 s2: runs home: each hop nearer by these distances, and ends there */ home?: Int16Array; /** its own colour */ c?: readonly [number, number, number] }
+interface Pulse { a: number; b: number; t: number; sp: number; hops: number; /** v6.8.8.11 s2: runs home: each hop nearer by these distances, and ends there */ home?: Int16Array; /** its own colour */ c?: readonly [number, number, number]; /** v6.8.8.11 s3: its own size */ s?: number }
 interface Arc { a: number; b: number; t: number; life: number }
 interface Shock { m: THREE.Mesh; t: number; r0: number; r1: number; dur: number }
 
@@ -113,6 +113,8 @@ export class TaiScene {
   private bgMix: Record<BackgroundLook, number> = { dreaming: 0, 'checkup-running': 0, 'handover-note': 0 };
   private dreamT = 0; private waveT = 0; private bgT = 0; private bgVisit = -1; private traceAcc = 0; private dream: DreamSettings = { ...DREAM_DEFAULTS };
   private noteHome: Int16Array | null = null;
+  /** v6.8.8.11 s3 (Gate 0.1): each node's height in view (-1..1), and how much its pathways are lifted (or quieted) by the look. */
+  private high!: Float32Array; private lift!: Float32Array;
   private handoff: { t: number; dest: number; boom: boolean } | null = null;
   private facing = 0; private faceDest = 0;
   private scale = 1; private zoom = 0; private flash = 0;
@@ -193,7 +195,7 @@ export class TaiScene {
     for (const k of WORK_NODE_KINDS) taken.push(this.openIdx[k] = pickBackgroundNode(g, clusterIndex(BACKGROUND_CLUSTER[k]), taken));
     this.noteHome = this.openIdx['handover-note'] >= 0 ? hopDistances(g, this.openIdx['handover-note']) : null;
     this.dpos = new Float32Array(g.pos); this.hl = new Float32Array(N); this.fl = new Float32Array(N);
-    this.depth = new Float32Array(N); this.sx = new Float32Array(N); this.sy = new Float32Array(N);
+    this.high = new Float32Array(N); this.lift = new Float32Array(N); this.depth = new Float32Array(N); this.sx = new Float32Array(N); this.sy = new Float32Array(N);
     if (cfg.dust) {
       const dust = this.dust = this.pointsBuf(cfg.dust);
       for (let i = 0; i < cfg.dust; i++) {
@@ -499,7 +501,10 @@ export class TaiScene {
       // Keep the frame-budget phase; simulation dt still uses actual draw time.
       this.compactTick = now - (budgetElapsed % interval);
     }
-    const dt = Math.min(0.05, elapsed / 1000); this.last = now;
+    /* v6.8.8.11 s3 (Gate 0.1). Cause (found drawing the still looks): the first frame's time can be earlier than the clock
+       setActive read (the page was busy), so dt was negative and her size ran away; with motion on she came back within a
+       second, under reduced motion (which draws a frame or two) she stayed so. Time never runs back. */
+    const dt = Math.max(0, Math.min(0.05, elapsed / 1000)); this.last = now;
     const reduce = this.opts.reducedMotion, VOL = this.opts.volatility;
     // Reduced motion renders only when something actually changed.
     // v6.8.8.11 s2 (Gate A): while she dreams the slow colours still turn (nothing moves), a few frames a second.
@@ -533,7 +538,8 @@ export class TaiScene {
       } else if (t < 2.75) { const k = easeInOutCubic((t - 1.55) / 1.2); this.charge = 1 - k; this.scale = lerp(rest * 3.2, rest, k); this.zoom = lerp(115, 0, k); ovl = 0.85 * (1 - Math.min(1, k * 2.2)); }
       else { this.handoff = null; this.charge = 0; this.zoom = 0; this.shock(0, 0, 0, RW * rest * 0.6, RW * rest * 2, hc, 0.7); this.kick(0.4); }
     } else {
-      const f = 1 - Math.exp(-dt * (reduce ? 60 : 6)); this.scale += (rest - this.scale) * f; this.zoom += (0 - this.zoom) * f;
+      const f = reduce ? 1 : 1 - Math.exp(-dt * 6);   // nothing eases under reduced motion: she is her size at once
+       this.scale += (rest - this.scale) * f; this.zoom += (0 - this.zoom) * f;
       this.flash = Math.max(0, this.flash - dt * 2.2); ovl = this.flash * 0.22;
       if (this.dragging) { this.vx *= Math.exp(-dt * 10); this.vy *= Math.exp(-dt * 10); }
       else { if (!reduce && Math.abs(this.vx) + Math.abs(this.vy) > 4) this.rotateBy(this.vx * dt, this.vy * dt); this.vx *= Math.exp(-dt * 2.2); this.vy *= Math.exp(-dt * 2.2); }
@@ -557,11 +563,14 @@ export class TaiScene {
     /* Check-up running: as the sweep enters a cluster, a packet leaves it. Handover note: traces run home to the note's node. */
     if (!reduce && bg === 'checkup-running') {
       const s = sweepAt(this.bgT, TAI_CLUSTERS.length);
-      if (s.visit !== this.bgVisit) { this.bgVisit = s.visit; const from = this.randIn(s.cluster); this.fl[from] = Math.max(this.fl[from]!, 0.8); for (const nb of g.adj[from]!.slice(0, 3)) if (this.pulses.length < this.cfg.maxPulses) this.pulses.push({ a: from, b: nb, t: 0, sp: 1.7, hops: 7, c: BACKGROUND_COLOR['checkup-running'] }); }
+      if (s.visit !== this.bgVisit) { this.bgVisit = s.visit; const from = this.randIn(s.cluster); this.fl[from] = Math.max(this.fl[from]!, 1); for (const nb of g.adj[from]!) if (this.pulses.length < this.cfg.maxPulses) this.pulses.push({ a: from, b: nb, t: 0, sp: 1.9, hops: 8, c: SCENE_COLOR['checkup-running'], s: 8.5 }); }
+      // s3 (Gate 0.1): and as the band passes, check packets leave the nodes it is on.
+      this.traceAcc += dt; const at = bandAt(this.bgT);
+      while (this.traceAcc > 0.16) { this.traceAcc -= 0.16; for (let tries = 0; tries < 12; tries++) { const a = Math.floor(Math.random() * N); if (Math.abs(this.high[a]! - at) > 0.12) continue; const nb = g.adj[a]!; if (nb.length && this.pulses.length < this.cfg.maxPulses) this.pulses.push({ a, b: nb[Math.floor(Math.random() * nb.length)]!, t: 0, sp: 2.1, hops: 4, c: SCENE_COLOR['checkup-running'], s: 7.5 }); break; } }
     }
     if (!reduce && bg === 'handover-note' && this.noteHome) {
       this.traceAcc += dt;
-      while (this.traceAcc > NOTE_TRACE_EVERY_S) { this.traceAcc -= NOTE_TRACE_EVERY_S; const a = this.randIn(clusterIndex(BACKGROUND_CLUSTER['handover-note'])), b = this.homeward(a, this.noteHome); if (b >= 0 && this.pulses.length < this.cfg.maxPulses) this.pulses.push({ a, b, t: 0, sp: 1.1, hops: 12, home: this.noteHome, c: BACKGROUND_COLOR['handover-note'] }); }
+      while (this.traceAcc > NOTE_TRACE_EVERY_S) { this.traceAcc -= NOTE_TRACE_EVERY_S; const a = this.randIn(Math.random() < 0.65 ? clusterIndex(BACKGROUND_CLUSTER['handover-note']) : -1), b = this.homeward(a, this.noteHome); if (b >= 0 && this.pulses.length < this.cfg.maxPulses) this.pulses.push({ a, b, t: 0, sp: 1.8, hops: 12, home: this.noteHome, c: SCENE_COLOR['handover-note'], s: 8.5 }); }   // s3 (Gate 0.1): streams, from her Projects lobe and beyond it
     }
     const amp = reduce ? 0 : (1 + (2 + 14 * Math.min(1.6, e)) * VOL) * (1 - 0.6 * dreamMix);
     // Dreaming: her shape shifts along her own normals and each cluster's lobe, most while the colours surge.
@@ -599,6 +608,7 @@ export class TaiScene {
     const hw = this.width / 2, hh = this.height / 2;
     for (let i = 0; i < N; i++) {
       this.tmp.set(this.dpos[i * 3], this.dpos[i * 3 + 1], this.dpos[i * 3 + 2]).applyMatrix4(this.net.matrixWorld);
+      this.high[i] = this.tmp.y / (RW * this.scale);
       this.depth[i] = Math.max(0, Math.min(1, 0.5 + (this.tmp.z - this.zoom) / (2 * RW * this.scale)));
       this.tmp.project(this.camera); this.sx[i] = this.tmp.x * hw + hw; this.sy[i] = -this.tmp.y * hh + hh;
     }
@@ -619,7 +629,9 @@ export class TaiScene {
     for (let r = this.ripples.length - 1; r >= 0; r--) { this.ripples[r].t += dt; if (this.ripples[r].t > 1.8) this.ripples.splice(r, 1); }
     /* v6.8.8.11 s2 (Gate A): what camouflage takes from her light now, for the nodes, the pathways, the core and the rings. */
     const dim = 1 - (this.opts.compact ? DREAM_FADE_MINI : DREAM_FADE) * this.dream.fade * dream.camo * dreamMix;
-    const sweep = sweepMix > 0 ? sweepAt(this.bgT, TAI_CLUSTERS.length) : null, noteCluster = clusterIndex(BACKGROUND_CLUSTER['handover-note']), noteLit = reduce ? 0.6 : 0.35 + 0.65 * notePulse(this.bgT);
+    const sweep = sweepMix > 0 ? sweepAt(this.bgT, TAI_CLUSTERS.length) : null, noteCluster = clusterIndex(BACKGROUND_CLUSTER['handover-note']), noteLit = reduce ? 0.7 : 0.45 + 0.55 * notePulse(this.bgT);
+    /* v6.8.8.11 s3 (Gate 0.1): the check-up's band holds still across her middle when nothing may move. */
+    const band = reduce ? 0 : bandAt(this.bgT), noteBeat = noteMix * (reduce ? 0.5 : notePulse(this.bgT)), bandCore = sweepMix * bandLit(0, band).front;
     // Node colour/size/alpha.
     for (let i = 0; i < N; i++) {
       this.hl[i] += (this.targetHl(i) - this.hl[i]) * Math.min(1, dt * 9);
@@ -630,9 +642,16 @@ export class TaiScene {
       const rr = TAI_BASE_COLOR[0] * (1 - h) + cc[0] * h, gg = TAI_BASE_COLOR[1] * (1 - h) + cc[1] * h, bb = TAI_BASE_COLOR[2] * (1 - h) + cc[2] * h;
       // s5 (Gate C): the word's glyphs are warm and luminous; a cascade's wave-front reads warm too while she works
       const dmx = this.runtime.state === 'document-edit' ? Math.max(this.docMix, 0.25) : this.docMix, R0 = rr + (DOC_RGB[0] - rr) * dmx * 0.85, G0 = gg + (DOC_RGB[1] - gg) * dmx * 0.85, B0 = bb + (DOC_RGB[2] - bb) * dmx * 0.85;
-      let R = R0 + (1 - R0) * f2 * 0.6, G = G0 + (1 - G0) * f2 * 0.6, B = B0 + (1 - B0) * f2 * 0.6, glow = 0;
-      if (sweep && sweepMix > 0) { const on = reduce ? 0.45 : sweep.lit(c3), k = sweepMix * (0.14 + 0.82 * on), C = BACKGROUND_COLOR['checkup-running']; R += (C[0] - R) * k; G += (C[1] - G) * k; B += (C[2] - B) * k; glow += sweepMix * on * 0.8; }
-      if (noteMix > 0 && c3 === noteCluster) { const k = noteMix * noteLit * 0.9, C = BACKGROUND_COLOR['handover-note']; R += (C[0] - R) * k; G += (C[1] - G) * k; B += (C[2] - B) * k; glow += noteMix * noteLit * 0.35; }
+      let R = R0 + (1 - R0) * f2 * 0.6, G = G0 + (1 - G0) * f2 * 0.6, B = B0 + (1 - B0) * f2 * 0.6, glow = 0, quiet = 0, up = 0;
+      if (sweep && sweepMix > 0) { const on = reduce ? 0.3 : sweep.lit(c3), b = bandLit(this.high[i]!, band), wake = reduce ? 0 : b.wake, hot = Math.max(b.front, 0.6 * wake, 0.75 * on), k = sweepMix * (0.38 + 0.6 * hot), C = SCENE_COLOR['checkup-running'];
+        R += (C[0] - R) * k; G += (C[1] - G) * k; B += (C[2] - B) * k;
+        const crest = sweepMix * b.front * 0.16; R += (1 - R) * crest; G += (1 - G) * crest; B += (1 - B) * crest;
+        glow += sweepMix * (on * 0.8 + b.front * 1.5 + wake * 0.45); quiet += sweepMix * (1 - hot) * 0.4; up += sweepMix * (b.front * 4 + wake * 1.2 + on * 1.4 - (1 - hot) * 0.35); }
+      if (noteMix > 0) {
+        // s3 (Gate 0.1): her Projects lobe burns amber and breathes; the rest of her warms a little and steps back, so it stands out.
+        const mine = c3 === noteCluster, k = noteMix * (mine ? 0.5 + 0.48 * noteLit : 0.2), C = SCENE_COLOR['handover-note']; R += (C[0] - R) * k; G += (C[1] - G) * k; B += (C[2] - B) * k;
+        if (mine) { glow += noteMix * noteLit * 1.15; up += noteMix * noteLit * 3.2; } else { quiet += noteMix * 0.38; up -= noteMix * 0.35; }
+      }
       if (dreamMix > 0) {
         // from the quiet camouflage, through the bands' colours while they surge, to the settled indigo as they draw back
         const wv = dreamWave([g.dir[i * 3]!, g.dir[i * 3 + 1]!, g.dir[i * 3 + 2]!], g.phase[i]!, this.waveT), hue = dreamHue(wv.hue), on = dream.surge * wv.lit, col = on * this.dream.chroma;
@@ -645,7 +664,8 @@ export class TaiScene {
       }
       this.nodes.c[i * 3] = R; this.nodes.c[i * 3 + 1] = G; this.nodes.c[i * 3 + 2] = B;
       this.nodes.s[i] = (2 + 2.6 * dp + h * 2.4 + f2 * 6 + (i === this.hovered ? 5 : 0)) * boost * (this.opts.compact ? 0.8 : 1) * (1 + 1.3 * this.docMix) * (1 + 0.7 * glow);
-      this.nodes.a[i] = Math.min(1, (0.3 + 0.45 * dp + h * 0.4 + f2 + 0.6 * this.docMix + glow) * dim);   // s5 (Gate C): the word's glyphs at full light
+      this.lift[i] = up;
+      this.nodes.a[i] = Math.min(1, (0.3 + 0.45 * dp + h * 0.4 + f2 + 0.6 * this.docMix + glow) * dim * (1 - quiet));   // s5 (Gate C): the word's glyphs at full light
     }
     /* v6.8.8.2 U3 (Ty, 11-25): what is waiting is part of the network, not a sticker on it. While something is open its
        neuron glows and grows, its pathways to its neighbours light up, and when its items change, signal travels out along
@@ -674,7 +694,7 @@ export class TaiScene {
     for (let k = 0; k < E; k++) {
       const ea = g.edges[k * 2], eb = g.edges[k * 2 + 1];
       for (let a = 0; a < 3; a++) { this.ePos[k * 6 + a] = this.dpos[ea * 3 + a]; this.ePos[k * 6 + 3 + a] = this.dpos[eb * 3 + a]; }
-      const de = (this.depth[ea] + this.depth[eb]) / 2, he = (this.hl[ea] + this.hl[eb]) / 2, fe = this.fl[ea] + this.fl[eb], inten = Math.min(1.2, (0.05 + 0.15 * de) * (1 + he * 2.6 + fe * 2)) * (1 - this.docMix) * (1 - this.docMix) * dim * (1 + 1.6 * dreamMix * dream.surge + (this.opts.compact ? 2.4 * dreamMix * dream.camo : 0));   // v6.8.8.11 s2: Mini's own mask drops faint light, so her sleeping web is drawn a little stronger there   /* s5 (Gate C): the word reads crisp: its pathways (drawn additively, so a thousand faint lines in one band add up) fade out while it holds */
+      const de = (this.depth[ea] + this.depth[eb]) / 2, he = (this.hl[ea] + this.hl[eb]) / 2, fe = this.fl[ea] + this.fl[eb], inten = Math.min(1.2, (0.05 + 0.15 * de) * (1 + he * 2.6 + fe * 2)) * (1 - this.docMix) * (1 - this.docMix) * dim * (1 + 1.6 * dreamMix * dream.surge + (this.opts.compact ? 2.4 * dreamMix * dream.camo : 0)) * Math.max(0.3, 1 + (this.lift[ea]! + this.lift[eb]!) / 2);   // v6.8.8.11 s2: Mini's own mask drops faint light, so her sleeping web is drawn a little stronger there   /* s5 (Gate C): the word reads crisp: its pathways (drawn additively, so a thousand faint lines in one band add up) fade out while it holds */
       for (let a = 0; a < 3; a++) { this.eCol[k * 6 + a] = this.nodes.c[ea * 3 + a] * inten; this.eCol[k * 6 + 3 + a] = this.nodes.c[eb * 3 + a] * inten; }
       for (const kind of NODE_KINDS) { const C = lit[kind]; if (C && (ea === this.openIdx[kind] || eb === this.openIdx[kind])) { const pi = Math.max(0.45, inten * 2.4); for (let a = 0; a < 3; a++) { this.eCol[k * 6 + a] = C[a]! * pi; this.eCol[k * 6 + 3 + a] = C[a]! * pi * 0.6; } } }   // U3: its pathways
     }
@@ -685,13 +705,13 @@ export class TaiScene {
     }
     for (let p = this.pulses.length - 1; p >= 0; p--) {
       const u = this.pulses[p]; u.t += dt * u.sp;
-      if (u.t >= 1 && u.home) { u.a = u.b; const to = this.homeward(u.a, u.home); u.t = 0; u.hops--; if (to < 0) { this.fl[u.a] = Math.max(this.fl[u.a]!, 0.7); u.hops = 0; } else u.b = to; }
+      if (u.t >= 1 && u.home) { u.a = u.b; const to = this.homeward(u.a, u.home); u.t = 0; u.hops--; if (to < 0) { this.fl[u.a] = Math.max(this.fl[u.a]!, 1); u.hops = 0; } else u.b = to; }
       else if (u.t >= 1) { u.a = u.b; const nb = g.adj[u.a]; let opts = hi >= 0 ? nb.filter(m => g.cluster[m] === hi) : nb; if (!opts.length) opts = nb; u.b = opts[Math.floor(Math.random() * opts.length)]; u.t = 0; u.hops--; }
       if (u.hops <= 0) this.pulses.splice(p, 1);
     }
     const pc = [hc[0] * 0.55 + 0.45, hc[1] * 0.55 + 0.45, hc[2] * 0.55 + 0.45];
     for (let p = 0; p < this.cfg.maxPulses; p++) {
-      if (p < this.pulses.length) { const u = this.pulses[p]; for (let a = 0; a < 3; a++) this.pulse.p[p * 3 + a] = lerp(this.dpos[u.a * 3 + a], this.dpos[u.b * 3 + a], u.t); this.pulse.c.set(u.c ?? pc, p * 3); this.pulse.s[p] = 5.5; this.pulse.a[p] = u.c ? 1 : 1 - 0.8 * dreamMix; }
+      if (p < this.pulses.length) { const u = this.pulses[p]; for (let a = 0; a < 3; a++) this.pulse.p[p * 3 + a] = lerp(this.dpos[u.a * 3 + a], this.dpos[u.b * 3 + a], u.t); this.pulse.c.set(u.c ?? pc, p * 3); this.pulse.s[p] = u.s ?? 5.5; this.pulse.a[p] = u.c ? 1 : 1 - 0.8 * dreamMix; }
       else this.pulse.a[p] = 0;
     }
     // Lightning arcs: jagged, re-rolled every frame so they crackle rather than slide.
@@ -720,11 +740,11 @@ export class TaiScene {
     // transcribing and interrupted show their own colour while the horizon's 12 o'clock marker says the mic is live.
     const st = this.runtime.state, listeningHot = this.runtime.micOn && (st === 'listening' || st === 'rest');
     const dreamCore = dreamMix > 0 ? dreamHue(this.waveT * -0.045 + 0.1) : null, coreLit = dream.surge * this.dream.chroma * 0.7;
-    const rc = dreamCore && st === 'dreaming' ? DREAM_SETTLED.map((v, a) => v + (dreamCore[a]! - v) * coreLit) : st==='checkup-running'||st==='handover-note' ? BACKGROUND_COLOR[st] : st==='document-edit' ? DOC_RGB : st==='scribing' ? [0.94,0.58,0.82] : st==='deliberating' ? [0.28,0.66,1] : listeningHot ? [1,0.04,0.09] : this.runtime.speaking ? [1,0.72,0.2] : this.runtime.state==='processing' ? [0.75,0.4,1] : this.runtime.state==='transcribing' ? [0.2,1,0.85] : this.runtime.state==='interrupted' ? [1,0.48,0.15] : this.runtime.state==='error' ? [0.4,0.42,0.48] : hc;
+    const rc = dreamCore && st === 'dreaming' ? DREAM_SETTLED.map((v, a) => v + (dreamCore[a]! - v) * coreLit) : st==='checkup-running'||st==='handover-note' ? SCENE_COLOR[st] : st==='document-edit' ? DOC_RGB : st==='scribing' ? [0.94,0.58,0.82] : st==='deliberating' ? [0.28,0.66,1] : listeningHot ? [1,0.04,0.09] : this.runtime.speaking ? [1,0.72,0.2] : this.runtime.state==='processing' ? [0.75,0.4,1] : this.runtime.state==='transcribing' ? [0.2,1,0.85] : this.runtime.state==='interrupted' ? [1,0.48,0.15] : this.runtime.state==='error' ? [0.4,0.42,0.48] : hc;
     // Deliberating: a slow orbit and a slow, deep swell instead of speech's quick pulse (a bridge line may be playing).
     const deliberating = st === 'deliberating';
     const speechPulse=reduce ? 0 : deliberating ? 0.07*Math.sin(this.time*1.3) : this.runtime.speaking ? 0.12*Math.sin(this.time*8) : 0;
-    this.core.scale.setScalar((1 + speechPulse + 0.06 * Math.sin(this.time * 4) * (reduce ? 0 : 1) + Math.min(1.6, e) * 0.22 + this.charge * 0.3) * (1 - 0.9 * this.docMix));   // s5 (Gate C): the core steps back behind the word
+    this.core.scale.setScalar((1 + speechPulse + 0.06 * Math.sin(this.time * 4) * (reduce ? 0 : 1) + Math.min(1.6, e) * 0.22 + this.charge * 0.3 + 0.16 * noteBeat + 0.1 * bandCore) * (1 - 0.9 * this.docMix));   // s5 (Gate C): the core steps back behind the word
     const spin = reduce ? 0 : deliberating ? 0.4 : 1 - 0.7 * dreamMix;   // v6.8.8.11 s2: she turns slowly while she dreams
     this.icoA.rotation.x += dt * (0.3 + e * 2.2) * spin; this.icoA.rotation.y += dt * (0.2 + e * 1.5) * spin;
     this.icoB.rotation.x -= dt * (0.5 + e * 3) * spin; this.icoB.rotation.z += dt * (0.4 + e * 2) * spin;
@@ -732,11 +752,13 @@ export class TaiScene {
     (this.icoB.material as THREE.LineBasicMaterial).color.setRGB(rc[0], rc[1], rc[2]);
     (this.icoA.material as THREE.LineBasicMaterial).opacity = (0.35 + Math.min(0.5, e * 0.3)) * dim; (this.icoB.material as THREE.LineBasicMaterial).opacity = 0.55 * dim;
     this.glow.c.set(listeningHot ? rc : [rc[0] * 0.7 + 0.3, rc[1] * 0.7 + 0.3, rc[2] * 0.7 + 0.3], 0);
-    this.glow.s[0] = (40 + Math.min(1.6, e) * 45 + Math.sin(this.time * 6) * 4 * spin) * (1 - 0.6 * this.docMix); this.glow.a[0] = (0.55 + Math.min(0.45, e * 0.3)) * dim;
+    this.glow.s[0] = (40 + Math.min(1.6, e) * 45 + Math.sin(this.time * 6) * 4 * spin) * (1 - 0.6 * this.docMix) * (1 + 0.6 * noteBeat + 0.35 * bandCore); this.glow.a[0] = Math.min(1, (0.55 + Math.min(0.45, e * 0.3) + 0.3 * noteBeat + 0.3 * bandCore) * dim);
+    // v6.8.8.11 s3 (Gate 0.1): the rings carry the look's own colour while a note is written or a check-up runs.
+    const ringTo = noteMix >= sweepMix ? SCENE_COLOR['handover-note'] : SCENE_COLOR['checkup-running'], ringMix = 0.8 * Math.max(noteMix, sweepMix), rgc = ringMix > 0 ? hc.map((v, a) => v + (ringTo[a]! - v) * ringMix) : hc;
     for (const rg of this.rings) {
       rg.m.rotation.z += dt * rg.spin * (1 + e * 3 + this.charge * 6) * spin;
-      const br = (0.35 + Math.min(0.6, e * 0.35) + (!reduce && Math.random() < e * VOL * 0.08 * hush ? 0.4 : 0)) * dim;
-      (rg.m.material as THREE.LineBasicMaterial).color.setRGB(hc[0] * br, hc[1] * br, hc[2] * br);
+      const br = (0.35 + Math.min(0.6, e * 0.35) + (!reduce && Math.random() < e * VOL * 0.08 * hush ? 0.4 : 0)) * dim * (1 + 0.6 * noteBeat + 0.5 * bandCore);
+      (rg.m.material as THREE.LineBasicMaterial).color.setRGB(rgc[0]! * br, rgc[1]! * br, rgc[2]! * br);
     }
     if (this.dust) { this.dustG.rotation.y += dt * (0.02 + e * 0.05) * spin; this.dustG.rotation.x += dt * 0.008 * spin; }
     for (let s = this.shocks.length - 1; s >= 0; s--) {
@@ -747,7 +769,8 @@ export class TaiScene {
     this.dirtyBuf(this.nodes); this.dirtyBuf(this.pulse); this.dirtyBuf(this.glow);
     for (const geo of [this.eGeo, this.aGeo]) for (const k in geo.attributes) (geo.attributes[k] as THREE.BufferAttribute).needsUpdate = true;
     if (this.bloom) this.bloom.strength = (0.8 + Math.min(1.6, e) * 0.75 * (0.4 + VOL) + this.charge * 0.6) * (this.opts.compact ? 0.7 : 1)
-      * (1 - dreamMix * (DREAM_BLOOM_LESS + (1 - DREAM_BLOOM_LESS) * 0.9 * this.dream.fade * dream.camo));   // v6.8.8.11 s2: the bloom lifts the whole stage to a pale field; she dreams in the dark
+      * (1 - dreamMix * (DREAM_BLOOM_LESS + (1 - DREAM_BLOOM_LESS) * 0.9 * this.dream.fade * dream.camo))
+      * (1 - WORK_BLOOM_LESS * Math.max(noteMix, sweepMix));   // v6.8.8.11 s2: the bloom lifts the whole stage to a pale field; she dreams in the dark
     if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
     if (this.broken) return;
     this.frames++; if (this.frames === 1) this.opts.onFirstFrame?.();

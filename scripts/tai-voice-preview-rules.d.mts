@@ -1,5 +1,6 @@
 export type PreviewProvider = 'gemini' | 'xai';
-export declare const XAI_REALTIME_VOICES: readonly ['ara', 'eve', 'leo', 'rex', 'sal'];
+export declare const XAI_VOICE_ROSTER: readonly { readonly id: string; readonly label: string }[];
+export declare const XAI_REALTIME_VOICES: readonly string[];
 export declare const PREVIEW_PROVIDERS: readonly PreviewProvider[];
 export declare const PREVIEW_TEXT_MAX: number;
 export declare const PREVIEW_TEXT_DEFAULT: string;

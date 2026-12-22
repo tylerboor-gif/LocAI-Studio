@@ -588,28 +588,48 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
   /* v6.8.8.7 s3 (F5): a live call refused with "not available in this context" means the private cloud's Terminal is not
      open: the private cloud is down, not a failed answer. The route choice starts again, once per start (the next route:
      the "LocAI private cloud" window); until fm serve is ready and proved there, nothing more is sent (generate refuses).
-     It is not a refusal for the limit (the account keeps it apart: it never reached Apple). */
+     It is not a refusal for the limit (the account keeps it apart: it never reached Apple).
+     v6.8.8.11 s3 (Gate 0.2). Cause (Ty's 12-22 check, the first private-cloud turn after a start: "it isn't open; LocAI is
+     reopening it, so Cloud Pro is answering", two seconds before the window was ready): a start opens no window (Z0.3), so
+     the first real call is the one that finds the route closed, and it was failed at once while the window opened behind it.
+     The reopening is now a promise the refused call waits on (chat, below): true once fm serve is ready on the next route,
+     false when no Terminal route is left or none could be opened. Two calls refused together share the one reopening (the
+     second used to read as "tried once and could not" while the first was still opening it). */
+  let reopening = null;
   function reopenAfterContextRefusal() {
-    if (!wanted || route === 'plain') return;
+    if (!wanted || route === 'plain') return Promise.resolve(false);
+    if (reopening) return reopening;
     if (reopened) {
       pccCheck.available = false;
       down = { why: 'not-in-this-context', at: now(), reopening: false, line: `Apple's private cloud needs its own Terminal window (“${WINDOW_TITLE}”), and it is not open; LocAI tried to reopen it once and could not. Press Restart beside the private cloud in This Mac, or quit LocAI and start it again.` };
-      log(down.line); return;
+      log(down.line); return Promise.resolve(false);
     }
     reopened = true;
     down = { why: 'not-in-this-context', at: now(), reopening: true, line: `Apple's private cloud needs its own Terminal window (“${WINDOW_TITLE}”), and it is not open; LocAI is reopening it.` };
     log(down.line);
     const was = route, plan = planRoutes();
     state = 'starting'; reason = down.line;
-    void (async () => {
+    const terminalLeft = plan.slice(plan.indexOf(was) + 1).some(x => x !== 'plain');   // nothing to wait for when only plain fm serve is left
+    const run = (async () => {
       await stopNow();
       routePlan = plan.slice(plan.indexOf(was) + 1);
       checkedRoute = null;
       await advance({ route: was, ok: false, httpStatus: 503, code: 'not-in-this-context', live: true });
       if (state === 'ready' && pccCheck.available !== false && !proveAtStart()) down = null;   // Z0.3: open on the next route; his next call proves it
       if (state !== 'ready' || pccCheck.available === false) down = { ...down, reopening: false, line: `Apple's private cloud needs its own Terminal window (“${WINDOW_TITLE}”), and LocAI could not reopen it. Press Restart beside the private cloud in This Mac, or quit LocAI and start it again.` };
-    })().catch(() => undefined);
+      return state === 'ready' && route !== 'plain' && pccCheck.available !== false;
+    })().catch(() => false).finally(() => { if (reopening === run) reopening = null; });
+    reopening = run;
+    return terminalLeft ? run : Promise.resolve(false);
   }
+  /** Gate 0.2: whether the private cloud's Terminal is open again, waited for at most READY_TIMEOUT_MS and never past the
+   *  call's own stop. */
+  const reopenedInTime = (opening, signal) => new Promise((resolve) => {
+    const done = (ok) => { clearTimer(t); signal.removeEventListener('abort', stop); resolve(ok); };
+    const stop = () => done(false), t = setTimer(() => done(false), READY_TIMEOUT_MS);
+    t.unref?.(); signal.addEventListener('abort', stop, { once: true }); if (signal.aborted) return stop();
+    opening.then(done, () => done(false));
+  });
 
   async function launch() {
     if (!wanted) return status();
@@ -723,13 +743,29 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     try {
       const body = { model, messages: withImage(clean.messages, image), stream: true, ...(Number.isInteger(maxTokens) && maxTokens > 0 ? { max_tokens: Math.min(maxTokens, 8192) } : {}),
         ...(typeof temperature === 'number' && temperature >= 0 && temperature <= 2 ? { temperature } : {}), ...(Array.isArray(tools) && tools.length ? { tools } : {}) };
-      const r = await fetchImpl(`http://127.0.0.1:${port}/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'text/event-stream' }, body: JSON.stringify(body), signal: ctl.signal });
+      const ask = () => fetchImpl(`http://127.0.0.1:${port}/v1/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'text/event-stream' }, body: JSON.stringify(body), signal: ctl.signal });
+      let r = await ask(), all = null;
       receipt.httpStatus = r.status;
+      /* v6.8.8.11 s3 (Gate 0.2): fm's "not in this context" on a real private-cloud call: nothing of it reached Apple and no
+         word was said, so the call waits for the window LocAI is opening and is asked once more there, as the same call (its
+         id stays in flight, so his Stop ends the wait too). The refused try keeps its own row in the log. */
+      if (model === 'pcc' && receipt.purpose !== 'prove' && r.status === 503) {
+        all = await r.text().catch(() => '');
+        if (isContextRefusal({ httpStatus: 503, error: { body: all } }) && !ctl.signal.aborted) {
+          const from = now(), ready = await reopenedInTime(reopenAfterContextRefusal(), ctl.signal);
+          receipt.reopened = { ready, waitMs: now() - from };
+          if (ctl.signal.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+          if (ready) {
+            void logUsage({ at, ok: false, httpStatus: 503, via: 'serve', purpose: receipt.purpose, code: 'not-in-this-context', override: !!grant, conversation });
+            all = null; r = await ask(); receipt.httpStatus = r.status;
+          }
+        }
+      }
       if (!r.ok || !r.body) {
-        const all = await r.text().catch(() => '');
+        all ??= await r.text().catch(() => '');
         const got = finish({ bytes: Buffer.byteLength(all), error: { code: `http-${r.status}`, body: all.slice(0, 200) } });
         // F5: fm's "not available in this context" is the private cloud down (its Terminal is not open), said by its code.
-        if (isContextRefusal(got)) { got.error.code = 'not-in-this-context'; if (receipt.purpose !== 'prove') reopenAfterContextRefusal(); }
+        if (isContextRefusal(got)) { got.error.code = 'not-in-this-context'; if (receipt.purpose !== 'prove' && receipt.reopened?.ready !== false) void reopenAfterContextRefusal(); }   // refused again on the reopened route: the private cloud is down until his Restart
         else provedBy(model, got);   // Z0.3: a limit (429) or Apple's own error reached Apple too
         return { text: '', receipt: got };
       }

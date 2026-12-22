@@ -8,7 +8,7 @@
 import type { TaiSessionMode } from './sessionProtocol';
 import type { TaiVoice } from './voiceAdapter';
 import { GEMINI_LIVE_VOICES } from './geminiLiveProtocol';
-import { XAI_REALTIME_VOICES } from './xaiRealtimeAdapter';
+import { XAI_VOICE_ROSTER } from '../../../scripts/tai-voice-preview-rules.mjs';
 
 export const REALTIME_VOICE_MODES: readonly TaiSessionMode[] = Object.freeze(['xai-realtime', 'gemini-live-free', 'gemini-live-paid']);
 export const isRealtimeVoiceMode = (m: TaiSessionMode | null | undefined): boolean => !!m && REALTIME_VOICE_MODES.includes(m);
@@ -18,7 +18,7 @@ export const REALTIME_VOICE_DEFAULT: Readonly<Partial<Record<TaiSessionMode, str
 });
 /** A realtime card's published roster, synchronously (the adapters' own `voices()` read the same lists). Pure. */
 export function realtimeVoiceRoster(mode: TaiSessionMode): TaiVoice[] {
-  if (mode === 'xai-realtime') return XAI_REALTIME_VOICES.map(id => ({ id, label: `${id[0]!.toUpperCase() + id.slice(1)} (xAI Realtime)`, locale: 'multi' }));
+  if (mode === 'xai-realtime') return XAI_VOICE_ROSTER.map(v => ({ ...v, locale: 'multi' }));   // v6.8.8.11 s3: all 28, by name and tone, as Gemini Live's
   if (mode === 'gemini-live-free' || mode === 'gemini-live-paid') return GEMINI_LIVE_VOICES.map(v => ({ ...v }));
   return [];
 }
