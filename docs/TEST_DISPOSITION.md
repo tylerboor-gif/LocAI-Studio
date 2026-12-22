@@ -1700,7 +1700,8 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | Test | Disposition | What changed or what it protects |
 |---|---|---|
 | `tests/mounted-ui/v68811-z0-memory-ui.tsx` | Keep (new) | Against the real store: a memory is open from the start and stays open through filters, topics, search, links and deletes; receipts only behind their chip, out of the topics and counts, with no Pin; Confirm only on an unconfirmed link; the Briefing Card in its own pane, her note from a pill, Rewrite now; a past conversation open on load, Export the transcript or else the summary. |
-| `tests/mounted-ui/v68811-z0-abilities-ui.tsx` | Keep (new) | On the real TaiAppHost: Where TIA looks once, in Permissions & Sources, not on the senses page; Automations & Retention in two sides with Advanced below. |
+| `tests/mounted-ui/v68811-z0-abilities-ui.tsx` | Keep (new) | On the real TaiAppHost: Where TIA looks once, in Permissions & Sources; Automations & Retention in two sides with Advanced below. |
+| `tests/mounted-ui/native-capabilities-lab.tsx` | Keep, assertion added | Where TIA looks is no longer on the senses page. |
 | `scripts/tai-store/memory-tags.test.mjs` | Keep, case added | `get` and `list` give `confirmedIds` both ways round, never for a pair he took apart. |
 | `tests/live-session/v68811-s5-gate-c.ts` | Rewrite, rule 19 | The reading-width assertion on the stylesheet's text is deleted (the cap is gone; widths are measured in a browser by the K2 layout test). The System & Remote words stay. |
 | `tests/mounted-ui/v68811-s5-gate-c-ui.tsx` | Rewrite, rule 19 | A link he added reads Confirmed; the Briefing Card stands without its button, her note's list behind a pill; the conversations view has no Summaries chip. |

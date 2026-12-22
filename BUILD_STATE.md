@@ -10,10 +10,10 @@ Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift chang
 | Z.0.1 Her pages use the whole canvas; Memory in three columns with the first memory open, Receipts apart, Confirm only on unconfirmed links, Export JSON; "Where TIA looks" in Abilities; Mini TIA looks for the clear canvas | `59b7c55a` code (skip marker) |
 | Z.0.2 Apple + Paid Cloud shows no Deep brain and its cost line says whose key pays; the deep brain's sliders right under it; "(trial)" gone | `59b7c55a` code (skip marker) |
 | Z.0.3 `source-iterative-authority.tsx` waits for the real state (6 copies at once under load: 18 of 18; the old file 14 of 18) | `dbabd87e` (skip marker) |
-| Z.0 tests: 4 new files, 21 rewritten; a source's row on one line in a narrow column; Mini TIA stays off the controls | `2f7e238c` (skip marker) |
+| Z.0 tests: 4 new files, 22 changed; a source's row on one line in a narrow column; Mini TIA stays off the controls | `2f7e238c` (skip marker) |
 | Z The version 6.8.8.11 in five places; the Releases entry | Written |
 | Z CLOSEOUT, BUILD_STATE, AGENTS, the code map, TEST_DISPOSITION, RESUME | Written |
-| Z The push check | TBD-PUSHCHECK |
+| Z The push check | Node 24, one file at a time: 360 of 362 test files; the other two (`tai-senses`, `v686-iphone-senses`) need swiftc, which this container has not (the CI Mac runs them). 58 script test files passed after one fix (a new test made a page's selection one too large; its assertion moved to that page's own test). The 29 files that load the dock ran again after its last fix, all passed. Boot check 69 of 69 on the final code |
 | Z The one closing CI push; the pull request | TBD-CI; TBD-PR |
 
 Not done and not claimed: owner-Mac acceptance; the milestone grid (Ty dispatches it); the merge (Ty merges); the archive branch (the next build's first session).

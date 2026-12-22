@@ -1,5 +1,5 @@
 // v6.8.8.11 Gate Z.0, mounted on the real TestLab with its real TaiAppHost: "Where TIA looks" is in Abilities › Permissions &
-// Sources, once, handed in by the host, and no longer among System & Remote's senses; Automations & Retention has the automations
+// Sources, once, handed in by the host (that it left System & Remote's senses: native-capabilities-lab.tsx); Automations & Retention has the automations
 // on one side, what she does on her own, the Hub jobs, the approved Shortcuts and what is kept on the other, and Advanced below.
 // Two made-up cameras; no launcher, no model, no network. (How the columns stand at each width is measured in a browser:
 // v688-k2-capability-rows-layout.ts.) $0.
@@ -10,11 +10,7 @@ import { createRoot } from 'react-dom/client';
 import { TestLab } from '../../src/pages/TestLab';
 import TaiAppHost from '../../src/components/TaiAppHost';
 import { BannerSlot } from '../../src/components/TipsSlot';
-import { NativeCapabilitiesLab } from '../../src/components/NativeCapabilitiesLab';
 import { TaiCapabilitiesWorkspace } from '../../src/components/TaiCapabilitiesWorkspace';
-import { createServer } from 'node:http';
-import { createTaiServices } from '../../scripts/locai-tai-services.mjs';
-import { setNativeTransportForTests, nativeEnsure } from '../../src/utils/tai/nativeClient';
 import { idbPutStrict } from '../../src/utils/idb';
 import { __setCameraListerForTests } from '../../src/utils/tai/senses/cameraList';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -24,7 +20,6 @@ const domWindow = document.defaultView!;
 Object.assign(globalThis, { HTMLElement: domWindow.HTMLElement, Element: domWindow.Element, Node: domWindow.Node, innerWidth: 1440, innerHeight: 900 });
 const g = globalThis as { getComputedStyle?: (el: Element) => unknown };
 if (typeof g.getComputedStyle !== 'function') g.getComputedStyle = (el: Element) => ({ display: (el as HTMLElement).closest?.('[hidden]') ? 'none' : 'block', visibility: 'visible', getPropertyValue: () => '' });
-const realFetch = globalThis.fetch;
 globalThis.fetch = (async () => Response.json({ error: 'No launcher in this test' }, { status: 503 })) as typeof fetch;
 __setCameraListerForTests(async () => [{ id: 'cam-1', label: 'Made-up Webcam', kind: 'built-in' }, { id: 'desk-1', label: 'Made-up Desk View', kind: 'desk-view' }]);
 
@@ -63,22 +58,10 @@ await provesAsync({ ...C, id: 'v68811.z0.abil.where_tia_looks_is_in_permissions_
   });
 });
 
-await provesAsync({ ...C, id: 'v68811.z0.abil.a_workspace_given_no_vision_shows_none_and_system_and_remote_no_longer_holds_it', sourceRef: 'TaiCapabilitiesView vision; NativeCapabilitiesLab' }, async () => {
+await provesAsync({ ...C, id: 'v68811.z0.abil.a_workspace_given_no_vision_shows_none', sourceRef: 'TaiCapabilitiesView vision' }, async () => {
   const w = await mount(<TaiCapabilitiesWorkspace first="permissions" />);
   try { await until(() => has('[data-tai-permission-groups]', w.host), 'the room'); assert.equal(has('[data-tai-ability-group="vision"]', w.host), false); }
   finally { await w.unmount(); }
-  // the senses page over the real launcher routes and the fixture twins
-  const tai = createTaiServices({ selfRoot: process.cwd(), envValue: (k: string) => (k === 'LOCAI_TAI_NATIVE_FIXTURE' ? '1' : undefined), platform: 'linux' });
-  const server = createServer(async (req, res) => { const url = new URL(req.url || '/', 'http://127.0.0.1'); const json = (c: number, b: unknown) => { if (!res.headersSent) res.writeHead(c, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(b)); }; if (!(await tai.handle(url, req, json, res))) json(404, {}); });
-  await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()));
-  const port = (server.address() as { port: number }).port;
-  setNativeTransportForTests(((input: string, init?: RequestInit) => realFetch(String(input).replace(/^\/launcher/, `http://127.0.0.1:${port}`), init)) as typeof fetch);
-  await act(async () => { await nativeEnsure('senses'); });
-  const lab = await mount(<NativeCapabilitiesLab />);
-  try {
-    await until(() => has('[data-capability="camera"]', lab.host), 'the senses, camera among them');
-    assert.equal(has('[data-look-sources]', lab.host), false, 'the picker left this page'); assert.doesNotMatch(lab.host.textContent!, /Desk look camera/);
-  } finally { await lab.unmount(); setNativeTransportForTests(null); await tai.native.shutdown(); tai.shutdown(); await new Promise<void>(r => server.close(() => r())); }
 });
 
 await provesAsync({ ...C, id: 'v68811.z0.abil.automations_stand_on_one_side_the_rest_on_the_other_and_advanced_below', sourceRef: 'TaiCapabilitiesView [data-tai-auto-split] .tai-auto-side, advanced; TaiAppHost allowed and keep' }, async () => {

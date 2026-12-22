@@ -65,7 +65,7 @@ Test files under `tests/` and `*.test.mjs` under `scripts/`, without the helpers
 | 4 | 5 | 18 |
 | 5 | 10 | 73 |
 | Sessions 1 to 5 together (a file counted once) | 29 | 117 |
-| Gate Z.0 | 4 | 21 |
+| Gate Z.0 and Z | 4 | 22 |
 
 No test file was deleted in sessions 1 to 5. Over `tests/` alone, helpers included, the build changed 150 files.
 

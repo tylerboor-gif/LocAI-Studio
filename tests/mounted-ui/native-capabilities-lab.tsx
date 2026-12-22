@@ -37,6 +37,8 @@ try {
     // v6.8.6.4 rewrite: one card per sense; the order is presentation (calendar moved first in v6.8.6.3; Gate 5 redesigns this page).
     // v6.8.6.4 Gate 5 rewrite: cards are the shared Surface, so count rendered elements only (not the component too).
     assert.deepEqual(r.root.findAll(n => typeof n.type === 'string' && n.props['data-capability']).map(n => n.props['data-capability']).sort(), ['vision-text', 'screen-capture', 'camera', 'language', 'calendar-read', 'calendar-create', 'spotlight'].sort());   // v6.8.8.3 Gate C (D7): the model and integration tests (Apple model, the private cloud's serve card, compose) are in Check-up › Health
+    // v6.8.8.11 Gate Z.0: "Where TIA looks" (her cameras and displays) left this page for Abilities › Permissions & Sources.
+    assert.equal(r.root.findAll(n => typeof n.type === 'string' && n.props['data-look-sources'] !== undefined).length, 0, 'the look sources left this page');
     // Camera: status only, no smoke button, not available to TAI.
     assert.match(text(card('camera')), /Built, not enabled for TIA/); assert.match(text(card('camera')), /Not available to TIA/);
     assert.equal(card('camera').findAll(n => n.type === 'button' && /smoke/i.test(text(n))).length, 0);

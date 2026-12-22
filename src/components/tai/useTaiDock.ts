@@ -362,8 +362,8 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
          re-deciding. Where she first lands, and where she goes when something does claim her spot, is taiDockPlan's
          choice, unchanged. */
       const redecide = !last || moving || triggers.some(t => t === 'route' || t === 'first' || t === 'desk' || t === 'owner');
-      const ask = (by: DockRule, again: boolean) => taiDockReplace({ width: window.innerWidth, height: window.innerHeight, footprint, last, redecide: again, margin: by === 'close' || by === 'least' ? 4 : 16,
-        ...(by === 'least' ? { hard: walls, soft: controls, panes: soft, everywhere: true, last: again ? null : last } : { hard: by === 'all' || placementHard !== hard ? placementHard : headOpen, soft, panes }) });
+      const ask = (by: DockRule, again: boolean) => taiDockReplace({ width: window.innerWidth, height: window.innerHeight, footprint, last: by === 'least' && again ? null : last, redecide: again, margin: by === 'close' || by === 'least' ? 4 : 16,
+        ...(by === 'least' ? { hard: walls, soft: controls, panes: soft, everywhere: true } : { hard: by === 'all' || placementHard !== hard ? placementHard : headOpen, soft, panes }) });
       const choose = () => {
         const held = redecide ? null : ask(rule, false); if (held?.kept) return held;      // her spot stands by the rule it was chosen by
         const tried = (['all', 'head'] as const).map(by => ({ by, got: ask(by, redecide || by !== 'all') }));
