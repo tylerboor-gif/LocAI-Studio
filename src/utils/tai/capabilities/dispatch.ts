@@ -256,7 +256,9 @@ function refusalFor(c: TaiCapability, req: DispatchRequest, letTaiDecide: boolea
    A read the dispatcher refuses or that waits for approval never runs, so it never shows. */
 const READ_WORK: Readonly<Record<string, string>> = Object.freeze({
   'sense.mail.read': 'Reading Mail', 'sense.mail.message': 'Reading Mail', 'sense.reminders.read': 'Reading Reminders',
-  'sense.contacts.read': 'Reading Contacts', 'sense.calendar.read': 'Reading the calendar' });
+  'sense.contacts.read': 'Reading Contacts', 'sense.calendar.read': 'Reading the calendar',
+  // v6.8.8.11 s2 (Gate C): the first of these may wait on macOS's question, so she shows what she is doing
+  'sense.desktop.finder': 'Reading your Finder selection', 'sense.desktop.browser': 'Reading your browser tab' });
 let readSeq = 0;
 export async function dispatchCapability<T = unknown>(request: DispatchRequest): Promise<DispatchOutcome<T>> {
   const t0 = performance.now(), at = Date.now(), activityId = newActivityId(at);

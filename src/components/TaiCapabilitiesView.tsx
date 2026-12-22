@@ -10,6 +10,7 @@
  * (the capability switch and LocAI's standing consent together); Find files is turned on by choosing its folders; a
  * capability the top list already shows (Reminders, Mail, Contacts, web pages) is not listed again.
  */
+import { DesktopPermissionTest } from './TaiDesktopPermission';   // v6.8.8.11 s2 (Gate C)
 import { chooseFolder } from './TaiRetrievalApprovals';   // v6.8.8.9 s5 (0.5)
 import { MacCommandPills, MusicLibraryPill } from './MacCommandPills';   // v6.8.8.8 s8 (R5); s9 (Y5)
 import { NeverTouchCard, PressingPill, TypingPill } from './HandsAbilities';   // v6.8.8.8 s9 (H2.3, H2.4); s10 (H4) pressing
@@ -158,6 +159,8 @@ export function TaiCapabilitiesView({ minutes, group, below }: { minutes?: React
       {on && <RunsChoice c={c} letDecide={snap.letTaiDecide} />}
       {/* v6.8.8.7 s4 (H4): which calendars she reads, as pills; all on until he turns one off. */}
       {on && c.id === 'sense.calendar.read' && <CalendarPills onChanged={() => void refresh()} />}
+      {/* v6.8.8.11 s2 (Gate C): macOS asks its question here, calmly, not in the middle of a conversation. */}
+      {on && <DesktopPermissionTest capability={c.id} />}
       {c.access && <MacAccessNote c={c} onAsked={() => void refresh()} />}
       {/* v6.8.8.10 s3 (0.4). Cause (Ty's 12-20 Abilities › This Mac, image_aaba1f: "Folders TIA may search" opened inside the
           narrow card, its text box squeezed mid-word over the card's text): the sheet was rendered in the card's own glass

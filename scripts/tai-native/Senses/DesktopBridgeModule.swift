@@ -12,9 +12,15 @@
 //       DESKTOP_CLIPBOARD_MAX_CHARS. Text that looks like a card number, a one-time code or a secret is refused here,
 //       SENSITIVE_CLIPBOARD, before anything leaves LocAI Senses; macOS's "always deny" is CLIPBOARD_DENIED.
 //
-// Each script runs as its own child osascript (Shared/AppleScriptRunner.swift runOsaScript), ended at
-// DESKTOP_SCRIPT_DEADLINE_MS; nothing from a caller ever enters a script. macOS asks Ty once per app (Finder, Chrome,
-// Safari) the first time (Info.plist's NSAppleEventsUsageDescription). Who may read, and when, is the launcher's consent
+//   finderSelection {firstGrant: true} and browserTab {firstGrant: true, browser: <bundle id>} → {app, bundleId, automation}
+//       His "Test permission" (v6.8.8.11 s2, Gate C): asks that app only how many windows it has, so macOS asks its question in
+//       Settings and not in the middle of a conversation. It reads no selection, no tab and no title. `automation`: "answered",
+//       or "not-running" (nothing was asked; an app is never opened for this).
+//
+// Each script runs as its own child osascript (Shared/AppleScriptRunner.swift runOsaScript), ended at its budget's deadline
+// (DesktopBridgeRules.swift desktopReadBudget: 5 s, or 30 s for an app that has not answered this build yet, because macOS may be
+// asking him); nothing from a caller ever enters a script. macOS asks Ty once per app (Finder, Chrome, Safari) the first time
+// (Info.plist's NSAppleEventsUsageDescription). Which apps have answered is kept per build, in LocAI Senses' own folder. Who may read, and when, is the launcher's consent
 // ledger (desktop-finder, desktop-browser, desktop-clipboard: off until he turns each on).
 // VERIFY on the owner's Mac: Safari's private window is told apart by its window's Accessibility title ("Private" in it) or
 // its toolbar's description; when Accessibility cannot read the front window, Safari is not read (fail closed).
@@ -25,14 +31,44 @@ import Foundation
 final class DesktopBridgeModule: BrokerModule {
     let id = "desktopBridge"
     let version = "1"
-    private var running: OsaRun?
+    /// One script per app: a read of Safari never ends one of Finder whose question is still on his screen.
+    private var running: [String: OsaRun] = [:]
+    private lazy var confirmed: [String] = DesktopBridgeModule.loadConfirmed()
+
+    // ── which apps have answered this build (v6.8.8.11 s2, Gate C) ──
+    static var confirmedFile: URL? {
+        guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+        return base.appendingPathComponent("LocAI Senses", isDirectory: true).appendingPathComponent("desktop-automation.json")
+    }
+    /// This build of LocAI Senses: its executable's size and the moment it was written (both change with every build).
+    static var buildMark: String {
+        guard let path = Bundle.main.executablePath, let a = try? FileManager.default.attributesOfItem(atPath: path) else { return "" }
+        let at = (a[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0, size = (a[.size] as? NSNumber)?.intValue ?? 0
+        return at > 0 && size > 0 ? "\(size)-\(Int(at))" : ""
+    }
+    static func loadConfirmed() -> [String] {
+        let mark = buildMark
+        guard !mark.isEmpty, let f = confirmedFile, let data = try? Data(contentsOf: f), let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              o["build"] as? String == mark, let apps = o["apps"] as? [String] else { return [] }
+        return apps.filter { $0 == DESKTOP_FINDER_ID || DESKTOP_BROWSERS[$0] != nil }.sorted()
+    }
+    private func noteAnswer(_ app: String, _ o: OsaOutcome, asked: Bool) {
+        let finished = o.failure == nil && !o.timedOut && !o.stopped
+        let next = desktopConfirmedAfter(confirmed, app: app, answered: finished && asked, errorNumber: finished ? o.errorNumber : nil)
+        guard next != confirmed.sorted() else { return }
+        confirmed = next
+        let mark = DesktopBridgeModule.buildMark
+        guard !mark.isEmpty, let f = DesktopBridgeModule.confirmedFile, let data = try? JSONSerialization.data(withJSONObject: ["build": mark, "apps": next] as [String: Any], options: [.sortedKeys]) else { return }
+        try? FileManager.default.createDirectory(at: f.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        _ = FileManager.default.createFile(atPath: f.path, contents: data, attributes: [.posixPermissions: 0o600])
+    }
 
     func manifest() -> [String: Any] {
         ["id": id, "version": version, "operations": ["finderSelection", "browserTab", "clipboard"], "readiness": "ready", "readinessReason": "",
          "permission": ["automation": "asked-on-first-use, once per app (Finder, Google Chrome, Safari)", "clipboard": "macOS may ask once"],
          "osGating": ["minimum": "26.0"], "writes": "none"]
     }
-    func shutdown() { running?.end("stopped", graceMs: 500); running = nil }
+    func shutdown() { for r in running.values { r.end("stopped", graceMs: 500) }; running = [:] }
 
     func invoke(_ call: BrokerCall) {
         switch call.op {
@@ -43,29 +79,59 @@ final class DesktopBridgeModule: BrokerModule {
         }
     }
 
-    /// One script, bounded; the one before it, if still running, is ended first. Main queue.
-    private func run(_ call: BrokerCall, _ source: String, _ done: @escaping (OsaOutcome) -> Void) {
-        running?.end("stopped", graceMs: 500)
+    private func wantsTest(_ call: BrokerCall) -> Bool { call.args["firstGrant"] as? Bool == true }
+    /// One script to one app, bounded by that app's budget; the one before it to the same app, if still running, is ended
+    /// first. `asked`: whether this answer came from the app itself. `done` is told whether the budget was the first-grant one.
+    /// Main queue.
+    private func run(_ call: BrokerCall, app: String, _ source: (Int) -> String, asked: @escaping (OsaOutcome) -> Bool = { _ in true }, _ done: @escaping (OsaOutcome, Bool) -> Void) {
+        let budget = desktopReadBudget(app, confirmed: confirmed, firstGrant: wantsTest(call))
+        running[app]?.end("stopped", graceMs: 500)
         var mine: OsaRun?
-        mine = runOsaScript(source, deadlineMs: DESKTOP_SCRIPT_DEADLINE_MS, graceMs: 500) { [weak self] o in
-            if let self, let m = mine, self.running === m { self.running = nil }
-            done(o)
+        mine = runOsaScript(source(budget.eventSeconds), deadlineMs: budget.deadlineMs, graceMs: 500) { [weak self] o in
+            if let self {
+                if let m = mine, self.running[app] === m { self.running[app] = nil }
+                self.noteAnswer(app, o, asked: asked(o))
+            }
+            done(o, budget.first)
         }
-        running = mine
+        running[app] = mine
         call.onCancel = { mine?.end("stopped", graceMs: 500) }
     }
-    private func failed(_ call: BrokerCall, _ o: OsaOutcome, _ app: String) {
+    private func failed(_ call: BrokerCall, _ o: OsaOutcome, _ app: String, first: Bool) {
         if o.automationRefused { call.fail("AUTOMATION_DENIED", "macOS has not let LocAI Senses read \(app). Allow it in System Settings › Privacy & Security › Automation.", .denied); return }
+        // Nobody answered macOS's question (or the app itself is slow on its first ask): said as what he can do about it.
+        if first && (o.timedOut || o.eventTimedOut) { call.fail("AUTOMATION_PENDING", "macOS may be asking whether LocAI Senses may control \(app). Choose Allow there, then ask again, or press Test permission in Abilities › This Mac.", .denied); return }
         if o.timedOut || o.eventTimedOut { call.fail("TIMEOUT", "\(app) did not answer in time.", .deadline); return }
         if o.stopped { call.fail("STOPPED", "The read was stopped.", .cancelled); return }
         call.fail("READ_FAILED", "\(app) could not be read\(o.errorNumber.map { " (\($0))" } ?? "").", .error)
     }
 
+    // ── Test permission ──
+    /// How many windows the app has: enough for macOS to ask its question, and nothing of his is read.
+    static func testScript(_ bundleId: String, seconds: Int) -> String {
+        let count = "\n  with timeout of \(seconds) seconds\n    return \"windows:\" & (count of windows)\n  end timeout\nend tell"
+        switch bundleId {
+        case "com.google.Chrome": return "tell application id \"com.google.Chrome\"" + count
+        case "com.apple.Safari": return "tell application id \"com.apple.Safari\"" + count
+        default: return "tell application id \"com.apple.finder\"" + count
+        }
+    }
+    private func test(_ call: BrokerCall, bundleId: String, name: String) {
+        // `tell` would open an app that is not running: it is said, never opened.
+        guard !NSRunningApplication.runningApplications(withBundleIdentifier: bundleId).isEmpty else { call.finish(["app": name, "bundleId": bundleId, "automation": "not-running"]); return }
+        run(call, app: bundleId, { DesktopBridgeModule.testScript(bundleId, seconds: $0) }) { [weak self] o, first in
+            guard let self else { return }
+            if o.failure != nil || o.timedOut || o.stopped || o.automationRefused || o.eventTimedOut { self.failed(call, o, name, first: first); return }
+            // -600: it was closed in between, so it was not asked. Any other error is the app's own answer: macOS let the question through.
+            call.finish(["app": name, "bundleId": bundleId, "automation": o.errorNumber == -600 ? "not-running" : "answered"])
+        }
+    }
+
     // ── Finder ──
-    static let finderScript = """
+    static func finderScript(seconds: Int) -> String { """
     if application id "com.apple.finder" is not running then return "not-running"
     tell application id "com.apple.finder"
-      with timeout of 4 seconds
+      with timeout of \(seconds) seconds
         set sel to selection
         set total to count of sel
         set out to {"count:" & total}
@@ -81,11 +147,13 @@ final class DesktopBridgeModule: BrokerModule {
         return out as text
       end timeout
     end tell
-    """
+    """ }
     private func finder(_ call: BrokerCall) {
-        run(call, DesktopBridgeModule.finderScript) { [weak self] o in
+        if wantsTest(call) { test(call, bundleId: DESKTOP_FINDER_ID, name: "Finder"); return }
+        // "not-running" is this script's own look, before Finder is asked anything: it says nothing about the permission.
+        run(call, app: DESKTOP_FINDER_ID, { DesktopBridgeModule.finderScript(seconds: $0) }, asked: { $0.text != "not-running" }) { [weak self] o, first in
             guard let self else { return }
-            if o.failure != nil || o.errorNumber != nil || o.timedOut || o.stopped { self.failed(call, o, "Finder"); return }
+            if o.failure != nil || o.errorNumber != nil || o.timedOut || o.stopped { self.failed(call, o, "Finder", first: first); return }
             if o.text == "not-running" { call.finish(["running": false, "items": [] as [Any], "total": 0, "truncated": false]); return }
             let lines = o.text.components(separatedBy: "\n")
             let total = Int(lines.first?.replacingOccurrences(of: "count:", with: "") ?? "") ?? 0
@@ -99,11 +167,11 @@ final class DesktopBridgeModule: BrokerModule {
     }
 
     // ── the browser ──
-    static func tabScript(_ bundleId: String) -> String {
+    static func tabScript(_ bundleId: String, seconds: Int) -> String {
         if bundleId == "com.google.Chrome" {
             return """
             tell application id "com.google.Chrome"
-              with timeout of 4 seconds
+              with timeout of \(seconds) seconds
                 if (count of windows) is 0 then return "no-window"
                 set w to front window
                 if mode of w is "incognito" then return "private"
@@ -115,7 +183,7 @@ final class DesktopBridgeModule: BrokerModule {
         }
         return """
         tell application id "com.apple.Safari"
-          with timeout of 4 seconds
+          with timeout of \(seconds) seconds
             if (count of windows) is 0 then return "no-window"
             set t to current tab of front window
             return "ok" & linefeed & (URL of t) & linefeed & (name of t)
@@ -153,17 +221,23 @@ final class DesktopBridgeModule: BrokerModule {
     }
     private func browserTab(_ call: BrokerCall) {
         let added = handsStrings(call.args["neverTouch"]), paused = handsStrings(call.args["pausedSeeds"])
+        if wantsTest(call) {
+            guard let id = call.args["browser"] as? String, let name = DESKTOP_BROWSERS[id] else { call.fail("invalid", "browser must be Google Chrome or Safari.", .invalid); return }
+            if handsNeverTouch(bundleId: id, added: added, pausedSeeds: paused) { call.fail("NEVER_TOUCH", "\(name) is on your never-touch list, so TIA does not read it.", .refused); return }
+            test(call, bundleId: id, name: name); return
+        }
         DispatchQueue.global(qos: .userInitiated).async {
             let target = self.frontBrowser()
             let privateSafari = target.map { $0.bundleId == "com.apple.Safari" ? self.safariPrivate($0.pid) : false } ?? false
             DispatchQueue.main.async {
+                guard !call.finished else { return }   // he stopped it while the windows were looked at: no script starts for nobody
                 guard let target else { call.finish(["browser": NSNull(), "reason": "no-browser"]); return }
                 let name = DESKTOP_BROWSERS[target.bundleId] ?? target.name
                 if handsNeverTouch(bundleId: target.bundleId, added: added, pausedSeeds: paused) { call.fail("NEVER_TOUCH", "\(name) is on your never-touch list, so TIA does not read it.", .refused); return }
                 if privateSafari != false { call.finish(["browser": name, "bundleId": target.bundleId, "private": true, "reason": privateSafari == nil ? "window-unreadable" : "private"]); return }
-                self.run(call, DesktopBridgeModule.tabScript(target.bundleId)) { [weak self] o in
+                self.run(call, app: target.bundleId, { DesktopBridgeModule.tabScript(target.bundleId, seconds: $0) }) { [weak self] o, first in
                     guard let self else { return }
-                    if o.failure != nil || o.errorNumber != nil || o.timedOut || o.stopped { self.failed(call, o, name); return }
+                    if o.failure != nil || o.errorNumber != nil || o.timedOut || o.stopped { self.failed(call, o, name, first: first); return }
                     let lines = o.text.components(separatedBy: "\n")
                     if lines.first == "private" { call.finish(["browser": name, "bundleId": target.bundleId, "private": true, "reason": "private"]); return }
                     if lines.first != "ok" { call.finish(["browser": name, "bundleId": target.bundleId, "reason": "no-window"]); return }

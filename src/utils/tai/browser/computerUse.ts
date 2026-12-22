@@ -69,9 +69,9 @@ export function browserOpsFor(taskId: string, signal?: AbortSignal): BrowserOps 
   };
 }
 /** The tab in front of him (the Desktop Bridge's tab read, only when it is on), as an https address, or null. */
-async function activeTabUrl(): Promise<string | null> {
+async function activeTabUrl(signal?: AbortSignal): Promise<string | null> {
   if (!desktopKindsOn().includes('browser_tab')) return null;
-  const r = await dispatchCapability<{ url?: string }>({ id: DESKTOP_KIND_OF.browser_tab.capability, requestedBy: 'conductor', args: {}, why: 'The page to start a web errand from' }).catch(() => null);
+  const r = await dispatchCapability<{ url?: string }>({ id: DESKTOP_KIND_OF.browser_tab.capability, requestedBy: 'conductor', args: {}, ...(signal ? { signal } : {}), why: 'The page to start a web errand from' }).catch(() => null);
   return r?.status === 'ran' ? httpsUrl(r.result?.value?.url) : null;
 }
 /** A Claude browser-toolset call as a driver action. Pure. */
@@ -120,7 +120,7 @@ export async function runWebErrand(req: WebErrandRequest, ctx: { signal?: AbortS
   if (!ready.ready) return { ok: false, said: `Browser computer use runs on the paid brain, and ${ready.reason}`, state: 'refused', steps: 0 };
   const m = ready.model, goal = String(req.goal ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
   if (!goal) return { ok: false, said: 'What should I do on the site?', state: 'refused', steps: 0 };
-  const start = httpsUrl(req.url) ?? await (deps.activeTab ?? activeTabUrl)().catch(() => null);
+  const start = httpsUrl(req.url) ?? await (deps.activeTab ?? activeTabUrl)(ctx.signal).catch(() => null);   // v6.8.8.11 s2 (Gate C): Stop ends it while macOS is asking
   if (!start) return { ok: false, said: NO_SITE_LINE, state: 'refused', steps: 0 };
   const taskId = newBrowserTaskId(), ops = (deps.ops ?? browserOpsFor)(taskId, ctx.signal), driver = createComputerUseDriver(ops);
   const site = (() => { try { return new URL(start).host; } catch { return 'the site'; } })();

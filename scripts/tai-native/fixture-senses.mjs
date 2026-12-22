@@ -28,7 +28,7 @@ import { fixtureClip, SCENES, FIX_W, FIX_H } from './desk-fixtures.mjs';
 import { capabilityFor } from './consent.mjs';
 import { operationsOf, NATIVE_OPERATIONS } from './native-operations.mjs';
 import { MEDIA_SCRIPT_LIMITS, MEDIA_LAUNCH_LIMITS, MEDIA_PLAYING_WAIT } from './media-limits.mjs';
-import { DESKTOP_BRIDGE_OPS, DESKTOP_BROWSERS, DESKTOP_CLIPBOARD_MAX_CHARS, DESKTOP_FINDER_MAX_ITEMS, desktopClipboardRefusal, desktopLine, desktopWebUrl } from './desktop-bridge.mjs';   // v6.8.8.10 s2 (Gate A)
+import { DESKTOP_BRIDGE_OPS, DESKTOP_BROWSERS, DESKTOP_CLIPBOARD_MAX_CHARS, DESKTOP_FINDER_ID, DESKTOP_FINDER_MAX_ITEMS, desktopClipboardRefusal, desktopConfirmedAfter, desktopLine, desktopReadBudget, desktopWebUrl } from './desktop-bridge.mjs';   // v6.8.8.10 s2 (Gate A)
 import { libraryCanonical, libraryMatch, libraryNear, LIBRARY_ANY_OF_MAX, nameFold } from './music-library.mjs';
 import { HANDS_READ_MAX_CHARS, HANDS_TYPE_STEP_MAX_CHARS, HANDS_PRESS_NAMES_MAX, HANDS_READ_CONTROLS_MAX, HANDS_PATH_SEPARATOR, handsNeverTouch, handsTypingRefusal, handsNotReadyLine, handsControlCategory, handsPressConsent, handsPlacesLine } from './hands-acts.mjs';
 
@@ -1147,20 +1147,49 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
   /* v6.8.8.10 s2 (Gate A): the Desktop Bridge stand-in. Its bounds, browsers and refusals are desktop-bridge.mjs's (the real
      module's, held equal to DesktopBridgeRules.swift); the ledger decides first (obeysLedger). behave: desktop-finder-none,
      desktop-browser-none, desktop-browser-private, desktop-browser-never-touch, desktop-browser-internal, desktop-clipboard-otp,
-     desktop-clipboard-secret, desktop-clipboard-empty, desktop-clipboard-denied, desktop-clipboard-long. */
+     desktop-clipboard-secret, desktop-clipboard-empty, desktop-clipboard-denied, desktop-clipboard-long.
+     v6.8.8.11 s2 (Gate C): each script's budget and which apps have answered are the real module's rules (desktopReadBudget,
+     desktopConfirmedAfter); `reads` lists what each script was given. behave: desktop-automation-denied (he chose Don't Allow),
+     desktop-automation-pending (nobody answered macOS's question), desktop-app-slow (a confirmed app that does not answer),
+     desktop-app-closed (no app is open to test). The answer may be changed on a running stand-in, as he changes it in macOS. */
+  const desktopApps = { confirmed: [], reads: [] };
+  /** One script to one app: null when it answered, else the failure as the module words it. */
+  const desktopScript = (call, app, name) => {
+    const budget = desktopReadBudget(app, desktopApps.confirmed, call.args?.firstGrant === true); desktopApps.reads.push({ app, ...budget });
+    const denied = behave.has('desktop-automation-denied'), late = behave.has('desktop-app-slow') || (behave.has('desktop-automation-pending') && budget.first);
+    desktopApps.confirmed = desktopConfirmedAfter(desktopApps.confirmed, app, denied ? { errorNumber: -1743 } : late ? { errorNumber: -1712 } : { answered: true });
+    if (denied) return ['AUTOMATION_DENIED', `macOS has not let LocAI Senses read ${name}. Allow it in System Settings › Privacy & Security › Automation.`, 'denied'];
+    if (late) return budget.first ? ['AUTOMATION_PENDING', `macOS may be asking whether LocAI Senses may control ${name}. Choose Allow there, then ask again, or press Test permission in Abilities › This Mac.`, 'denied'] : ['TIMEOUT', `${name} did not answer in time.`, 'deadline'];
+    return null;
+  };
+  const desktopTest = (call, app, name) => {
+    if (behave.has('desktop-app-closed')) return call.finish({ app: name, bundleId: app, automation: 'not-running', fixture: true });
+    const no = desktopScript(call, app, name);
+    return no ? call.fail(...no) : call.finish({ app: name, bundleId: app, automation: 'answered', fixture: true });
+  };
   const desktopBridge = {
+    automation: desktopApps,
     manifest: () => ({ id: 'desktopBridge', version: '1', operations: [...DESKTOP_BRIDGE_OPS], readiness: 'ready', readinessReason: '', permission: { automation: 'asked-on-first-use, once per app (Finder, Google Chrome, Safari)', clipboard: 'macOS may ask once' }, osGating: { minimum: '26.0' }, writes: 'none', fixture: true }),
     invoke(call) {
       if (call.op === 'finderSelection') {
+        if (call.args?.firstGrant === true) return desktopTest(call, DESKTOP_FINDER_ID, 'Finder');
+        const no = desktopScript(call, DESKTOP_FINDER_ID, 'Finder'); if (no) return call.fail(...no);
         const all = behave.has('desktop-finder-none') ? [] : Array.from({ length: 23 }, (_, i) => ({ path: `/Users/owner/Documents/Shelf/Notes ${i + 1}.txt`, name: `Notes ${i + 1}.txt` })).slice(0, behave.has('desktop-finder-many') ? 23 : 2);
         const items = all.slice(0, DESKTOP_FINDER_MAX_ITEMS).map(x => ({ path: x.path, name: desktopLine(x.name) }));
         return call.finish({ running: true, items, total: all.length, truncated: all.length > items.length, fixture: true });
       }
       if (call.op === 'browserTab') {
+        if (call.args?.firstGrant === true) {
+          const id = call.args.browser, named = DESKTOP_BROWSERS[id];
+          if (!named) return call.fail('invalid', 'browser must be Google Chrome or Safari.', 'invalid');
+          if (handsNeverTouch(id, Array.isArray(call.args.neverTouch) ? call.args.neverTouch : [], Array.isArray(call.args.pausedSeeds) ? call.args.pausedSeeds : [])) return call.fail('NEVER_TOUCH', `${named} is on your never-touch list, so TIA does not read it.`, 'refused');
+          return desktopTest(call, id, named);
+        }
         if (behave.has('desktop-browser-none')) return call.finish({ browser: null, reason: 'no-browser', fixture: true });
         const bundleId = 'com.google.Chrome', name = DESKTOP_BROWSERS[bundleId];
         const added = Array.isArray(call.args?.neverTouch) ? call.args.neverTouch : [], paused = Array.isArray(call.args?.pausedSeeds) ? call.args.pausedSeeds : [];
         if (behave.has('desktop-browser-never-touch') || handsNeverTouch(bundleId, added, paused)) return call.fail('NEVER_TOUCH', `${name} is on your never-touch list, so TIA does not read it.`, 'refused');
+        const no = desktopScript(call, bundleId, name); if (no) return call.fail(...no);
         if (behave.has('desktop-browser-private')) return call.finish({ browser: name, bundleId, private: true, reason: 'private', fixture: true });
         const url = desktopWebUrl(behave.has('desktop-browser-internal') ? 'chrome://settings' : 'https://example.com/tides?day=1');
         if (!url) return call.finish({ browser: name, bundleId, reason: 'not-a-web-page', fixture: true });

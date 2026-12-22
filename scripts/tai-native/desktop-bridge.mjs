@@ -20,6 +20,32 @@ export const DESKTOP_CLIPBOARD_MAX_CHARS = 4000;
 export const DESKTOP_SCRIPT_DEADLINE_MS = 5000;
 /** The page waits this long for one read (the script's deadline and the app's own start). */
 export const DESKTOP_PAGE_DEADLINE_MS = 8000;
+/* v6.8.8.11 s2 (Gate C). Cause: the first time LocAI Senses asks Finder, Chrome or Safari anything, macOS shows its own Automation
+   question, and the read's 5 s ended it before he could press Allow. An app that has not yet answered this build of LocAI
+   Senses now gets the first-grant budget (an unanswered question is waited for); one that has keeps the live one. */
+/** The Apple Event's own limit inside a script, in seconds: a live read's, and one that may be waiting on macOS's question. */
+export const DESKTOP_EVENT_TIMEOUT_S = 4;
+export const DESKTOP_FIRST_GRANT_EVENT_TIMEOUT_S = 28;
+/** The script's wall-clock deadline while macOS may be asking him. */
+export const DESKTOP_FIRST_GRANT_SCRIPT_DEADLINE_MS = 30000;
+/** The page waits this long for any read that sends an Apple Event: it cannot know which app is in front or what this build has
+ *  been allowed, and LocAI Senses ends an ordinary read at its own 5 s all the same. */
+export const DESKTOP_FIRST_GRANT_PAGE_DEADLINE_MS = 35000;
+export const DESKTOP_FINDER_ID = 'com.apple.finder';
+/** The budget of one script to `app`: `first` when it has not answered this build yet, or he asked to test it. Pure. */
+export function desktopReadBudget(app, confirmed, firstGrant = false) {
+  const first = firstGrant === true || ![...confirmed].includes(app);
+  return first ? { first, eventSeconds: DESKTOP_FIRST_GRANT_EVENT_TIMEOUT_S, deadlineMs: DESKTOP_FIRST_GRANT_SCRIPT_DEADLINE_MS } : { first, eventSeconds: DESKTOP_EVENT_TIMEOUT_S, deadlineMs: DESKTOP_SCRIPT_DEADLINE_MS };
+}
+/** The apps confirmed after one script. Added when the app itself answered, even with an error of its own; taken out when macOS
+ *  refused (-1743, -1744); left alone when nothing is known (ended, no answer in time, not running). Pure.
+ *  @param {{ answered?: boolean, errorNumber?: number | null }} o `answered`: the script finished and its app was asked. */
+export function desktopConfirmedAfter(confirmed, app, { answered = false, errorNumber = null } = {}) {
+  const rest = [...confirmed].filter((a) => a !== app).sort();
+  if (errorNumber === -1743 || errorNumber === -1744) return rest;
+  const told = errorNumber === null ? answered : ![-1712, -600, 0].includes(errorNumber);
+  return told ? [...rest, app].sort() : [...confirmed].sort();
+}
 /** A title or a name is cut to this many characters. */
 export const DESKTOP_NAME_MAX_CHARS = 300;
 /** The browsers whose active tab may be read, by bundle id. */

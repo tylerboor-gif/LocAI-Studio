@@ -10,7 +10,7 @@
 import { nativeInvoke, nativeConsent } from '../nativeClient';
 import { currentCapabilitySnapshot, dispatchCapability, registerCapabilityExecutor } from '../capabilities/dispatch';
 import { neverTouchArgs } from '../hands/appHands';
-import { DESKTOP_PAGE_DEADLINE_MS } from '../../../../scripts/tai-native/desktop-bridge.mjs';
+import { DESKTOP_BROWSERS, DESKTOP_FIRST_GRANT_PAGE_DEADLINE_MS, DESKTOP_PAGE_DEADLINE_MS } from '../../../../scripts/tai-native/desktop-bridge.mjs';
 
 export type DesktopKind = 'finder' | 'browser_tab' | 'clipboard';
 export const DESKTOP_KINDS: readonly DesktopKind[] = Object.freeze(['finder', 'browser_tab', 'clipboard']);
@@ -33,18 +33,43 @@ export function desktopKindsOn(entries: ReadonlyArray<{ id: string; enabled?: bo
 }
 
 const deadline = { deadlineMs: DESKTOP_PAGE_DEADLINE_MS };
-registerCapabilityExecutor('sense.desktop.finder', async (_args, { signal }) => {
-  const { result } = await nativeInvoke<FinderSelection>('senses', 'desktopBridge', 'finderSelection', {}, { signal, ...deadline });
+/* v6.8.8.11 s2 (Gate C): Finder and the browsers are asked with Apple Events, and the first one to each app may be waiting on macOS's
+   own question. The page never gives up before LocAI Senses does: an ordinary read still ends at its 5 s there. */
+const asksAnApp = { deadlineMs: DESKTOP_FIRST_GRANT_PAGE_DEADLINE_MS };
+/** His "Test permission": LocAI Senses asks the app only how many windows it has. */
+export interface AutomationTest { app: string; bundleId: string; automation: 'answered' | 'not-running' }
+const testing = (args: Record<string, unknown> | undefined): args is { firstGrant: true; browser?: string } => args?.firstGrant === true;
+registerCapabilityExecutor('sense.desktop.finder', async (args, { signal }) => {
+  if (testing(args)) return { value: (await nativeInvoke<AutomationTest>('senses', 'desktopBridge', 'finderSelection', { firstGrant: true }, { signal, ...asksAnApp })).result, evidence: { tested: 1 } };
+  const { result } = await nativeInvoke<FinderSelection>('senses', 'desktopBridge', 'finderSelection', {}, { signal, ...asksAnApp });
   return { value: result, evidence: { count: result.items?.length ?? 0 } };   // counts only: never a path
 });
-registerCapabilityExecutor('sense.desktop.browser', async (_args, { signal }) => {
-  const { result } = await nativeInvoke<BrowserTab>('senses', 'desktopBridge', 'browserTab', { ...neverTouchArgs() }, { signal, ...deadline });
+registerCapabilityExecutor('sense.desktop.browser', async (args, { signal }) => {
+  if (testing(args)) return { value: (await nativeInvoke<AutomationTest>('senses', 'desktopBridge', 'browserTab', { ...neverTouchArgs(), firstGrant: true, browser: args.browser }, { signal, ...asksAnApp })).result, evidence: { tested: 1 } };
+  const { result } = await nativeInvoke<BrowserTab>('senses', 'desktopBridge', 'browserTab', { ...neverTouchArgs() }, { signal, ...asksAnApp });
   return { value: result, evidence: { count: result.url ? 1 : 0 } };   // never the address
 });
 registerCapabilityExecutor('sense.desktop.clipboard', async (_args, { signal }) => {
   const { result } = await nativeInvoke<ClipboardRead>('senses', 'desktopBridge', 'clipboard', {}, { signal, ...deadline });
   return { value: result, evidence: { chars: result.chars ?? 0 } };   // never the text
 });
+
+/** What macOS says about each app a kind of read needs, one after another (each may bring up its question). Finder's card asks
+ *  Finder; the browser's asks Chrome, then Safari, whichever of them is open. The clipboard needs no such permission. */
+export async function testDesktopBridge(kind: DesktopKind, o: { signal?: AbortSignal; onApp?: (app: string) => void } = {}, deps: { dispatch?: typeof dispatchCapability } = {}): Promise<Array<{ app: string; ok: boolean | null; line: string }>> {
+  const apps: Array<{ app: string; args: Record<string, unknown> }> = kind === 'finder' ? [{ app: 'Finder', args: { firstGrant: true } }]
+    : kind === 'browser_tab' ? Object.entries(DESKTOP_BROWSERS).map(([id, app]) => ({ app, args: { firstGrant: true, browser: id } })) : [];
+  const out: Array<{ app: string; ok: boolean | null; line: string }> = [];
+  for (const { app, args } of apps) {
+    if (o.signal?.aborted) break;
+    o.onApp?.(app);
+    const run = await (deps.dispatch ?? dispatchCapability)<AutomationTest>({ id: DESKTOP_KIND_OF[kind].capability, requestedBy: 'owner-intent', args, ...(o.signal ? { signal: o.signal } : {}), why: `Test permission for ${app}` });
+    const said = run.status === 'ran' ? run.result?.value?.automation : null;
+    out.push(said === 'answered' ? { app, ok: true, line: `${app}: allowed.` } : said === 'not-running' ? { app, ok: null, line: `${app} is not open, so it was not asked.` }
+      : { app, ok: false, line: String((run.error as Error | undefined)?.message ?? run.reason ?? `${app} could not be asked.`).slice(0, 240) });
+  }
+  return out;
+}
 
 /** The folders he approved for documents (the launcher's documents-write consent), to say whether a selected file is inside
  *  one. Empty when off or unreachable. */
