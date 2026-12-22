@@ -16,7 +16,7 @@ The plan's five things to prove (PLAN, 12-20), as this close leaves them:
 
 ## What was built, by session
 
-Each session's kickoff and report are in this folder (SESSION_1 to SESSION_5, GATE_S1 to GATE_S5).
+Session 5's kickoff and report are in this folder; sessions 1 to 4's are on `archive/build-contracts-to-v6.8.8.10` at the same paths.
 
 **Session 1** (tip `e28f0564`; CI run 50661750964 on `f5675f64`, green): the .9 closeout fixes, rotating acknowledgments, the document edit's aliases, the inline Thought pill, earned autonomy for Pressing (Send and Delete ask first).
 
@@ -54,8 +54,8 @@ Each session's kickoff and report are in this folder (SESSION_1 to SESSION_5, GA
 
 ## The archive (house rule 16)
 
-Not made in this close: Ty's ruling (12-21) is to make it in v6.8.8.11's first session. This folder (about 180 KB) and `docs/build-contract/v6.8.8.9/` (about 240 KB) are each under the 400 KB limit. Then: `archive/build-contracts-to-v6.8.8.10` from the merged candidate, then `docs/build-contract/v6.8.8.9/` and this folder's superseded kickoffs and gate reports (sessions 1 to 4) leave the tree.
+Made in v6.8.8.11's first session (Ty's ruling, 12-21): `archive/build-contracts-to-v6.8.8.10`, from the merged candidate `8a6c6a45`. It holds, at the same paths, v6.8.8.9's whole folder, this build's sessions 1 to 4 kickoffs and gate reports, the test-disposition files of v6.8.8.2 to v6.8.8.7 and the grid modernization's `RESUME.md`. This folder keeps the plan, session 5's kickoff and report, and this report.
 
 ## Questions for Ty
 
-None open. The archive branch: v6.8.8.11's first session (Ty, 12-21).
+None open.
