@@ -293,7 +293,7 @@ export const TOOL_ARGUMENTS_CHARS = 4000;
    advice. The short list with every one of them is 14 tools of about 12,700 characters (the document tool alone took it to
    11,800), and the full list, which a replay hands the private cloud, is 24 of about 14,600; before, that list with a document
    was already refused whole. Both bounds hold the longest list there is; 24 is the local worker's own (locai-qwen-worker.py). */
-export const MAX_TOOLS = 24, MAX_TOOLS_CHARS = 16384;
+export const MAX_TOOLS = 26, MAX_TOOLS_CHARS = 16384;   // v6.8.8.11 s4: 24 held the longest list before recall_past; a replay's full list with every switch on is 25
 /** v6.8.8.7 s1 (P1): an object in the stream that is not a chat chunk (Apple's error, or anything else): its type or code and
  *  the first MESSAGE_CHARS characters of its message. Pure. */
 export function streamProblem(j) {

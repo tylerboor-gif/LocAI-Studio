@@ -191,8 +191,8 @@ try {
     assert.equal((await bad({ role: 'assistant', content: '', tool_calls: [] })).status, 422);
     // bounds on the tools themselves
     const many = (k: number) => Array.from({ length: k }, (_, i) => fn(`tool_${i}`));
-    assert.equal((await w.ask(req('__plain__', { tools: many(24) }))).status, 200, '24 tools are accepted');
-    assert.deepEqual(code(await w.ask(req('__plain__', { tools: many(25) }))), [422, 'tools'], '25 tools are refused');
+    assert.equal((await w.ask(req('__plain__', { tools: many(26) }))).status, 200, '26 tools are accepted (rule 19, v6.8.8.11 s4: was 24)');
+    assert.deepEqual(code(await w.ask(req('__plain__', { tools: many(27) }))), [422, 'tools'], '27 tools are refused');
     assert.deepEqual(code(await w.ask(req('__plain__', { tools: [] }))), [422, 'tools'], 'an empty list is refused');
     const big = Array.from({ length: 8 }, (_, i) => fn(`big_${i}`, { description: 'x'.repeat(5000) }));
     assert.deepEqual(code(await w.ask(req('__plain__', { tools: big }))), [413, 'tools'], 'over 32,000 characters together is refused');
@@ -243,8 +243,8 @@ print("ok")`);
     assert.equal(none.json.remembered, false, 'the same messages with no tools');
     assert.equal((await w.post('/prime', { messages })).json.remembered, true);
     assert.equal((await w.post('/prime', { messages, tools: TOOLS })).json.remembered, true, 'an earlier prime with its tools is still remembered');
-    assert.equal((await w.post('/prime', { messages, tools: many25() })).json.error.code, 'tools', 'a prime refuses bad tools too');
-    function many25() { return Array.from({ length: 25 }, (_, i) => fn(`t${i}`)); }
+    assert.equal((await w.post('/prime', { messages, tools: many27() })).json.error.code, 'tools', 'a prime refuses bad tools too');
+    function many27() { return Array.from({ length: 27 }, (_, i) => fn(`t${i}`)); }
   });
 
   await provesAsync({ claim: 'v6863.qwen_cancellation', id: 'v6889.s1.b.visible_text_as_before_and_fit_messages_drops_a_tool_result_with_its_turn', evidence: 'production-behavior', sourceRef: 'scripts/locai-qwen-worker.py VisibleText() and fit_messages (python import, no mlx)' }, async () => {

@@ -14,7 +14,7 @@ import { calendarChangeRequest, calendarReadRequest } from '../senses/calendarRa
 import { paidMaySee } from '../brains/paidSight';
 import { memorySearch } from './client';
 import { dayOf, ownerWords } from './packer';
-import { addRecall } from './usage';
+import { addRecall, pastConversationQuestion } from './usage';
 import { isCalendarActionMemory } from './withMemory';
 
 export type RecallLane = 'local' | 'pcc' | 'paid';
@@ -48,17 +48,20 @@ export async function recallPast(a: RecallPastArgs, o: { said: string; lane: Rec
   const label = (a.label ?? '').replace(/^#+/, '').trim(), scope = a.scope === 'conversations' || a.scope === 'facts' ? a.scope : 'all';
   const query = (a.query ?? '').trim() || (label ? '' : o.said), search = o.search ?? memorySearch;
   const calendar = calendarReadRequest(o.said) || calendarChangeRequest(o.said);   // CORR-03: what LocAI once added is not what is on the calendar
-  const ask = async (q: Partial<Parameters<typeof memorySearch>[0]> & { recent?: boolean }) => (await search({ text: query, limit: RECALL_PAST_LIMIT, titles: true, ...(scope === 'conversations' ? { kinds: ['episode' as const] } : { includeEpisodes: scope === 'all' }), ...(o.replay ? { replay: true } : {}), ...q }, o.signal)).hits
+  const ask = async (q: Partial<Parameters<typeof memorySearch>[0]> & { recent?: boolean }) => (await search({ text: query, limit: RECALL_PAST_LIMIT * 2, titles: true,   // more than are given: some may not be this brain's to see
+     ...(scope === 'conversations' ? { kinds: ['episode' as const] } : { includeEpisodes: scope === 'all' }), ...(o.replay ? { replay: true } : {}), ...q }, o.signal)).hits
     .filter(h => recallAllowed(h.memory, o.lane) && !(calendar && isCalendarActionMemory(h.memory)));
   let hits: MemoryHit[];
   try {
     hits = await ask(label ? { label } : {});
     if (!hits.length && label) hits = await ask({ text: query || label });   // no such topic: the same words, everywhere
-    // Conversations are ranked by likeness too, and one is always the most alike: when his words are in some, only those.
-    if (scope === 'conversations') { if (hits.some(h => h.matched)) hits = hits.filter(h => h.matched || h.basis === 'label'); else if (!label) hits = (await ask({ recent: true })).slice(0, NEWEST); }
+    // Conversations are ranked by likeness too, and one is always the most alike: only those his words or a topic are in.
+    if (scope === 'conversations') hits = hits.filter(h => h.matched || h.basis === 'label');
+    // "What did we talk about last time?" names no topic: the newest ones, said to be that.
+    if (!hits.length && !label && (scope === 'conversations' || (scope === 'all' && pastConversationQuestion(o.said)))) hits = (await ask({ kinds: ['episode'], recent: true })).slice(0, NEWEST);
   } catch (e) { if (o.signal?.aborted) throw e; return { outcome: 'failed', count: 0, text: '' }; }
   if (o.signal?.aborted) throw o.signal.reason ?? new DOMException('Cancelled', 'AbortError');
-  const newestOnly = scope === 'conversations' && hits.some(h => h.basis === 'recent');
+  const newestOnly = hits.some(h => h.basis === 'recent');
   const lines = [newestOnly ? '[Your newest conversations with Ty; none was found by these words]' : '[Found in your saved memories and past conversations with Ty]'], used: MemoryHit[] = [];
   let chars = lines[0]!.length;
   for (const h of hits.slice(0, RECALL_PAST_LIMIT + 2)) { const line = recallLine(h, o.now); if (chars + line.length + 1 > RECALL_PAST_CHARS) continue; lines.push(line); used.push(h); chars += line.length + 1; }

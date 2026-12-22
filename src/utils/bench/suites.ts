@@ -923,6 +923,10 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v68811-s3-gate-b.ts',
   // v6.8.8.11 s3 Gate C: the deep-first audit's matrix, the host's own rule through a typed turn, and each trap's turn
   'tests/live-session/v68811-s3-deep-first-audit.ts',
+  // v6.8.8.11 s4 Gate B: the Briefing Card within its budget and at the end of each brain's system message, the same all conversation long; past conversations beside the facts; the record's basis and counts
+  'tests/live-session/v68811-s4-gate-b-card.ts',
+  // v6.8.8.11 s4 Gate C: recall_past (who is offered it, the look through the real store, what each brain may be given, the replay's seal, the bounds)
+  'tests/live-session/v68811-s4-gate-c-recall-past.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

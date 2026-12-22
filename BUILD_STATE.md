@@ -1,3 +1,18 @@
+# v6.8.8.11 session 4: the single-test command, her memory's labels, links and word index, the Briefing Card, `recall_past` (NOT RELEASED; `claude/beautiful-dijkstra-5j1qyg`, from `acfb2cf1`)
+
+Kickoff: [SESSION_4](docs/build-contract/v6.8.8.11/SESSION_4.md). Report: [GATE_S4](docs/build-contract/v6.8.8.11/GATE_S4.md). CI run: PENDING. No Swift changed. No provider was called; $0, 0 private-cloud calls.
+
+| Gate | State |
+|---|---|
+| Kickoff and Ty's session 3 closeout rulings | `282b885a` (skip marker) |
+| Gate 0: `node scripts/run-bundled-test.mjs <file>` runs named test files and says the truth with its exit code | `4b2f8968` (skip marker) |
+| Gate A: labels, links and a word index beside every memory; a delete takes them all; routes for labels, links, pins and the card | `b3befaba` code (skip marker) |
+| Gate B: recall by words, topic and meaning, one hop along links, past conversations beside the facts; the Briefing Card at the end of every deep brain's start | `b3befaba`, `6c4ab7a2` code (skip marker) |
+| Gate C: `recall_past` for the local model, the private cloud, a paid brain and the realtime voices, by what each may see | `6c4ab7a2` code (skip marker) |
+| Tests and Rule 19 rewrites | PENDING |
+
+Not done and not claimed: owner-Mac acceptance; the upgrade of Ty's own memory file; a real call to any provider; the milestone grid; the merge.
+
 # v6.8.8.11 session 3: session 2's smoke fixes, Grok Voice 3.0, her eyes as tools, one context per brain, the deep-first audit (NOT RELEASED; `claude/beautiful-dijkstra-5j1qyg`, from `4e736c90`)
 
 Kickoff: [SESSION_3](docs/build-contract/v6.8.8.11/SESSION_3.md). Report: [GATE_S3](docs/build-contract/v6.8.8.11/GATE_S3.md). CI run 51096485471 on `d29b7bee`: green, 395 s (453 files, 0 failed). No Swift changed. No provider was called; $0, 0 private-cloud calls.

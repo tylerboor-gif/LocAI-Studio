@@ -21,6 +21,7 @@ import { pointingSentence, recallQuery, topicLine, topicAfter, noteNextTopic, up
 import { noteTurnRecallQuery } from '../telemetry/continuity';
 import { learnedNow } from '../telemetry/client';
 import { PERSONA_RECORD } from '../personaRecord';
+import { replayRunning } from '../telemetry/replayGate';
 
 /** A verified memory of a calendar action TIA performed (it cites the event id). */
 export const isCalendarActionMemory = (m: Pick<TaiMemory, 'source' | 'sourceRefs' | 'text'>) =>
@@ -132,12 +133,15 @@ export function recordedActionLines(query: string, now: number, records: readonl
  *  pointing sentence ("what about that one?") names nothing itself and is recalled by its topic (D3), so it sends no
  *  `about` and the store checks against the whole query (the sentence and the topic line). */
 export const aboutOf = (text: string): { about?: string } => (pointingSentence(text) ? {} : { about: text });
+/** v6.8.8.11 s4 (B1): a past conversation plainly about the question may ride along, never in a conversation replay (its
+ *  conversations carry nothing of his earlier ones: telemetry/replayGate.ts). */
+const withEpisodes = (): { includeEpisodes?: true } => (replayRunning() ? {} : { includeEpisodes: true });
 /** v6.8.7.4 D3: `query` is what memory is searched with (the sentence and the conversation's topic line, recallTopic.ts);
  *  the sentence itself (`text`) still decides the calendar filter and whether past conversations are asked about. */
 export async function recallFor(text: string, signal?: AbortSignal, search = memorySearch, deps: ActionRecordDeps = {}, turnId?: string, query: string = text): Promise<TurnMemory | null> {
   const t = performance.now();
   try {
-    const r = await search({ text: query, limit: 12, includeEpisodes: true, ...aboutOf(text) }, signal);
+    const r = await search({ text: query, limit: 12, ...withEpisodes(), ...aboutOf(text) }, signal);
     // v6.8.6.2 Gate S R3 (CORR-03): a calendar turn never recalls TIA's memories of past calendar actions ("Added … to
     // the calendar for …"): they describe what LocAI once did, not what is on the calendar now (Round 3: a deleted smoke
     // event was recalled as tomorrow's). Only this turn's calendar read says what is there.
@@ -267,7 +271,7 @@ export function withMemory<T extends TaiResponder>(responder: T, opts: { search?
     const topic = upcomingTopic();
     if (simpleTurn(t) || (pointingSentence(t) && !topic)) return null;
     const query = recallQuery(t, topic);
-    return { query, found: await (opts.search ?? memorySearch)({ text: query, limit: 12, includeEpisodes: true, ...aboutOf(t) }, signal) };
+    return { query, found: await (opts.search ?? memorySearch)({ text: query, limit: 12, ...withEpisodes(), ...aboutOf(t) }, signal) };
   });
   wrapped.respond = async (text: string, context: TaiResponderContext) => {
     // v6.8.6.3 Gate S round 3 (TOOLS-01): a simple turn LocAI's rule recognizes (a greeting, arithmetic, a unit conversion, a

@@ -70,7 +70,7 @@ proves({ ...C, id: 'v68811.s3.a1.the_longest_short_and_full_lists_with_both_look
 });
 provesStatic({ claim: undefined as never, id: 'v68811.s3.a1.the_longest_list_fits_the_local_workers_tool_count', sourceRef: 'scripts/locai-qwen-worker.py TOOLS_MAX' }, () => {
   const max = Number(/^TOOLS_MAX = (\d+)/m.exec(readFileSync('scripts/locai-qwen-worker.py', 'utf8'))?.[1]);
-  assert.equal(max, 24); for (const tools of longest()) assert.ok(tools.length <= max, `${tools.length}`);
+  assert.equal(max, 26, 'rule 19, v6.8.8.11 s4: was 24'); for (const tools of longest()) assert.ok(tools.length <= max, `${tools.length}`);
 });
 
 /* ───────── which brain the real host offers them to ───────── */

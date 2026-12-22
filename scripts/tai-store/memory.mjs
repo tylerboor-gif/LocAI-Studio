@@ -16,7 +16,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { openStore } from './sqlite.mjs';
-import { LINKS_MAX, AUTO_LINKS_MAX, normalizeLabel, normalizeLabels, extractFallbackLabels, labelStem, stemsOf, singular, synonymsOf, linkStrength, labelsNamed, ftsQuery } from './memoryTags.mjs';
+import { LINKS_MAX, AUTO_LINKS_MAX, normalizeLabel, normalizeLabels, extractFallbackLabels, labelStem, stemsOf, singular, synonymsOf, linkStrength, labelsNamed, topicWords, ftsQuery } from './memoryTags.mjs';
 import { privateSourced, noteEligible } from './explicit-screen.mjs';
 import { buildBriefing, ownerLines } from './briefing.mjs';
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
@@ -873,10 +873,12 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     const kept = setting('briefing', null), key = `memory:${oldId}`;
     if (kept && JSON.stringify(kept).includes(key)) setSetting('briefing', Object.fromEntries(Object.entries(kept).map(([k, ls]) => [k, ls.map(l => (l.key === key ? { ...l, key: `memory:${newId}` } : l))])));
   }
-  /** Undo (sleepRestore): a memory put back gets its labels, pin and links back; one that was never gone keeps what it has. */
+  /** Undo (sleepRestore): a memory put back gets its labels, pin and links back. One that was never gone (a rewrite undone)
+   *  gets the labels its own words had, unless he has chosen others since; its pin and links are as they are. */
   function restoreTags(snapshot, wasGone) {
     const id = snapshot.id;
     if (wasGone && snapshot.labels != null) db.prepare('UPDATE memories SET labels = ?, labels_locked = ?, pinned_to_briefing = ? WHERE id = ?').run(snapshot.labels, snapshot.labels_locked ? 1 : 0, snapshot.pinned_to_briefing ? 1 : 0, id);
+    else if (snapshot.labels != null && !get(id).labelsLocked) writeLabels(id, labelsIn(snapshot.labels), !!snapshot.labels_locked);
     const m = get(id);
     if (m.deletedAt) { scrubTags(id); return; }
     if (!m.labels.length && !m.labelsLocked) writeLabels(id, fallbackLabels(m), false);
@@ -962,6 +964,8 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     const want = new Map(db.prepare(`SELECT * FROM memories WHERE deleted_at IS NULL AND kind != '${HANDOVER_KIND}'`).all().map(r => [r.id, row(r)]));
     const have = new Map(db.prepare('SELECT memory_id, text, labels, subject FROM memories_fts').all().map(r => [r.memory_id, r]));
     const gone = [...have.keys()].filter(id => !want.has(id)), bare = [...want.values()].filter(m => !m.labels.length && !m.labelsLocked);
+    // Its words were changed by an older LocAI: labels made from the old words (still in the index) are made again.
+    for (const m of want.values()) { const h = have.get(m.id); if (h && !m.labelsLocked && m.labels.length && h.text !== ownText(m) && JSON.stringify(m.labels) === JSON.stringify(extractFallbackLabels({ ...m, text: h.text, subject: h.subject || null }))) bare.push(m); }
     for (const m of bare) m.labels = fallbackLabels(m, taggedWords(m));
     const stale = [...want.values()].filter(m => { const h = have.get(m.id); return !h || h.text !== ownText(m) || h.labels !== m.labels.join(' ') || h.subject !== (m.subject ?? ''); });
     if (!gone.length && !stale.length && !bare.some(m => m.labels.length)) return { indexed: 0, labelled: 0, removed: 0 };
@@ -1183,7 +1187,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     const all = every.filter(m => kinds ? kinds.includes(m.kind) : m.kind !== 'episode');
     const cap = Math.max(1, Math.min(Number(limit) || 8, 50));
     // `titles` (recall_past): with each memory, what it is linked to, by name: only names that may stand on the Briefing Card.
-    const named = (h) => { if (!titles) return h; const linkedTitles = (h.memory.relatedIds ?? []).map(get).filter(m => m && noteEligible(m)).map(m => m.subject || m.labels.map(l => `#${l}`).join(' ')).filter(Boolean).slice(0, 3); return linkedTitles.length ? { ...h, linkedTitles } : h; };
+    const named = (h) => { if (!titles) return h; const linkedTitles = [...new Set((h.memory.relatedIds ?? []).filter(id => !sealed || sealed.has(id)).map(get).filter(m => m && noteEligible(m)).map(m => m.subject || m.labels.filter(l => !h.memory.labels.includes(l)).map(l => `#${l}`).join(' ')).filter(Boolean))].slice(0, 3); return linkedTitles.length ? { ...h, linkedTitles } : h; };
     const done = (r) => ({ ...r, hits: r.hits.map(named), ms: Math.round((performance.now() - begun) * 10) / 10 });
     // v6.8.7.3 Checkpoint A: "what did we talk about last time?" names no topic, so similarity finds nothing useful.
     // `recent` (only with `kinds`) returns the newest of those kinds by date; no embedding is needed. A label asked for with
@@ -1206,14 +1210,14 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     }
     const gate = kinds ? null : await turnGate(aboutText, q, tagging, t0);
     const said = gate ? { gate: gate.name, ...(gate.tagFailed ? { tagFailed: gate.tagFailed } : {}), ...(gate.noContentWords ? { noContentWords: true } : {}) } : {};
-    const asked = gate ? gate.words : plainWords(q), fts = ftsScores(asked), vecs = qv ? vectorsFor(qv.model) : new Map();
+    const asked = gate ? gate.words : topicWords(plainWords(q)), fts = ftsScores(asked), vecs = qv ? vectorsFor(qv.model) : new Map();
     const overlap = new Map(keywordHits(q, every).map(h => [h.memory.id, h.score]));
     /** One memory against the question, or null when it has nothing to do with it. */
     const read = (m, onWords) => {
       const named = labelsNamed(m.labels, asked).length, word = fts.get(m.id) ?? 0, close = vecs.has(m.id) ? cosine(qv.v, vecs.get(m.id)) : null;
       const touched = topic || named > 0 || word > 0 || (gate ? gate.keeps(m) : false);
       if (gate && !touched) {
-        if (onWords || gate.noContentWords || close == null || !qv.own) return null;
+        if (onWords || !asked.length || close == null || !qv.own) return null;   // a sentence that names nothing is close to nothing, whoever read it
         const own = qv.own === qv.v ? close : cosine(qv.own, vecs.get(m.id));
         return own >= SEMANTIC_FLOOR ? { memory: m, score: own, basis: 'embedding', alone: true, weight: own } : null;
       }

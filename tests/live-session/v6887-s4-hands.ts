@@ -194,7 +194,7 @@ await provesAsync({ ...C, id: 'v6887.s4.h3.shortcuts_for_tools_are_his_approved_
 });
 
 await provesAsync({ ...C, id: 'v6887.s4.h3.twenty_shortcuts_keep_the_tool_list_inside_the_launchers_bound', sourceRef: 'turn/tools.ts turnToolsNow (20 shortcuts shown, names under 900 characters); scripts/locai-pcc-service.mjs MAX_TOOLS, MAX_TOOLS_CHARS' }, async () => {
-  assert.equal(MAX_TOOLS, 24, 'v6.8.8.11 s3 A1: the two look tools join the longest list there is (was 19, 18, 16, 13)'); assert.equal(MAX_TOOLS_CHARS, 16384);
+  assert.equal(MAX_TOOLS, 26, 'v6.8.8.11 s4 Gate C: recall_past joins the longest list there is (was 24, 19, 18, 16, 13)'); assert.equal(MAX_TOOLS_CHARS, 16384);
   const many = Array.from({ length: 30 }, (_, i) => ({ name: `Scene ${String(i).padStart(2, '0')}`, approval: (i % 2 ? 'free' : 'ask') as 'free' | 'ask' }));
   const list = turnToolsNow({ shortcuts: many }), json = JSON.stringify(list);
   assert.equal(list.length, 18, 'the five, calculate, five Mac commands, the timer\'s three, read_window, type_in_app and press_in_app (s9 H1, H2; s10 H1) and one shortcut tool: one tool, however many shortcuts'); assert.ok(list.length <= MAX_TOOLS, 'no more tools than the launcher passes on'); assert.ok(json.length <= MAX_TOOLS_CHARS, `${json.length} characters, under ${MAX_TOOLS_CHARS}, or the launcher drops every tool`);

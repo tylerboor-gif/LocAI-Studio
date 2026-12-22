@@ -40,8 +40,8 @@ proves({ ...C, id: 'v68810.s3.b.the_list_is_empty_with_both_switches_off', sourc
 proves({ ...C, id: 'v68810.s3.b.look_up_and_on_this_mac_are_always_offered_with_tools_on_and_the_private_ones_follow_what_the_paid_brain_may_see', sourceRef: 'brains/realtimeTools.ts realtimeToolList; paidSight maySee' }, () => {
   assert.deepEqual(names(realtimeToolList(src())), ['look_up', 'on_this_mac']);
   assert.deepEqual(names(realtimeToolList(src({ maySee: only('calendar') }))), ['look_up', 'read_calendar', 'on_this_mac']);
-  assert.deepEqual(names(realtimeToolList(src({ maySee: only('memory') }))), ['look_up', 'remember', 'on_this_mac']);
-  assert.deepEqual(names(realtimeToolList(src({ maySee: only('calendar', 'memory') }))), ['look_up', 'read_calendar', 'remember', 'on_this_mac']);
+  assert.deepEqual(names(realtimeToolList(src({ maySee: only('memory') }))), ['look_up', 'remember', 'recall_past', 'on_this_mac']);
+  assert.deepEqual(names(realtimeToolList(src({ maySee: only('calendar', 'memory') }))), ['look_up', 'read_calendar', 'remember', 'recall_past', 'on_this_mac']);
   // desktop_context needs the source AND a kind on
   assert.deepEqual(names(realtimeToolList(src({ maySee: only('desktop'), desktopKinds: [] }))), ['look_up', 'on_this_mac'], 'source allowed, no kind on');
   assert.deepEqual(names(realtimeToolList(src({ maySee: only(), desktopKinds: ['clipboard'] }))), ['look_up', 'on_this_mac'], 'a kind on, source not allowed');
@@ -64,7 +64,7 @@ proves({ ...C, id: 'v68810.s3.b.look_camera_needs_tools_the_one_picture_policy_a
 proves({ ...C, id: 'v68810.s3.b.every_declaration_passes_the_wire_check_and_keeps_only_the_schema_fields_a_provider_takes', sourceRef: 'realtime-tools.mjs realtimeToolsProblem; brains/realtimeTools.ts realtimeSchema' }, () => {
   // s4 (B4), rule 19: web_errand joins the one list, declared when his Browser computer use switch is on as well (browser: true)
   const all = realtimeToolList(src({ look: true, browser: true, maySee: () => true, desktopKinds: ['finder', 'browser_tab', 'clipboard'] }));
-  assert.deepEqual(names(all), ['look_up', 'read_calendar', 'remember', 'desktop_context', 'on_this_mac', 'look_camera', 'web_errand']);
+  assert.deepEqual(names(all), ['look_up', 'read_calendar', 'remember', 'recall_past', 'desktop_context', 'on_this_mac', 'look_camera', 'web_errand']);   // recall_past: rule 19, v6.8.8.11 s4
   assert.deepEqual(names(all).slice().sort(), [...REALTIME_TOOL_NAMES].sort(), 'exactly the one list');
   assert.equal(realtimeToolsProblem(all), null);
   const allowed = new Set(['type', 'description', 'properties', 'items', 'required', 'enum']);

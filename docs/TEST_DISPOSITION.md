@@ -1605,3 +1605,32 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `tests/live-session/v6889-s1-gate-c.ts` (two proofs) | Rewrite, rule 19 | The model on this Mac has her tools however a turn comes to her (picked, understudy) with the switch on, none with it off; a paid brain chosen with a blocked cloud goes on to the local seat. |
 | `tests/live-session/v68810-z0-hub-paid.ts` (one proof) | Rewrite, rule 19 | A paid card with no key no longer counts as the brain that answers: the next brain is judged for deep-first. |
 | `tests/live-session/v6888-s9-gate-h.ts` (one proof) | Rewrite, rule 19 | The teacher's list is the seat's own `toolsFor`, so the screen switch is in one place: proved on what the host hands out, not by counting source text. |
+
+## v6.8.8.11 session 4, Gate 0
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `scripts/run-bundled-test.test.mjs` | Keep (new) | The one command that runs named test files, as a real child process: 0 only when every file ran and passed, 1 for a failed assertion, a build error or a signal, 2 for no file, a missing one, a helper page or a file with no assertion. |
+
+## v6.8.8.11 session 4, Gates A and B
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `scripts/tai-store/memory-tags.test.mjs` | Keep (new) | The upgrade loses nothing (every old column, the learned log and the note identical), runs twice, and picks up what an older LocAI wrote meanwhile; a delete by any way out leaves none of the words anywhere; labels Ty chose, pairs he took apart and memories he pinned are left alone by sleep; the card's kept lines; the routes. |
+| `scripts/tai-store/recall-hybrid.test.mjs` | Keep (new) | Recall by words in any form, by topic and by meaning; unrelated questions recall nothing; meaning is judged on his sentence, not the topic line; one hop along links; past conversations beside the facts; the replay's seal; 200 memories in under 20 ms. |
+| `tests/live-session/v68811-s4-gate-b-card.ts` | Keep (new) | The Briefing Card within its budget and, on the body each engine is sent, at the end of the system message, the same all conversation long; a paid brain only with her memory on; past conversations packed after the facts; the record's basis and counts. |
+| `tests/live-session/v688-gate-m2b-tagger.ts` | Rewrite (stand-in embedder), rule 19 | Every pair was near 1 alike, so only the shared-word check decided. Meaning alone can recall now (from 0.58), so every pair is 0.5, as unrelated sentences measured on Ty's Mac are. Its proofs are unchanged. |
+| `tests/live-session/v688-gate-m2-recall.ts` | Rewrite (stand-in, basis names), rule 19 | A memory with no measured similarity is no longer accidentally alike; the basis of words and meaning together is `hybrid`, of the word index alone `fts5`; the search asks for past conversations too. |
+| `tests/live-session/tai-memory.ts`, `tests/storage-integrity/tai-memory-store.ts`, `tests/live-session/v6865-live-beats-background.ts`, `scripts/tai-store/recall-week.test.mjs` | Rewrite (basis names), rule 19 | `hybrid` and `fts5` where they said `embedding` and `keyword`. |
+| `scripts/tai-store/noticer-owed.test.mjs` | Rewrite (which migration), rule 19 | It rolled back the last migration to test `owed`; it now names the migration that adds `owed`. |
+| `scripts/tai-store/noticer-title.test.mjs` | Rewrite (one field), rule 19 | The conversation's read asks for topics beside the summary and title. |
+| `tests/live-session/v6874-continuity.ts` | Rewrite (one field), rule 19 | A conversation's first record carries the card's size too. |
+
+## v6.8.8.11 session 4, Gate C
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/live-session/v68811-s4-gate-c-recall-past.ts` | Keep (new) | `recall_past`: who is offered it on the body each engine is sent; the look through the real store; what each brain may be given; refused when her memory is off; the replay's seal; the private cloud's and the realtime bounds; no memory's words on the record. |
+| `tests/live-session/v6887-s1-turn-tools.ts`, `tests/live-session/v68810-s3-gate-b-realtime-tools.ts`, `tests/live-session/v68810-s3-gate-0-desktop.ts` | Rewrite (lists), rule 19 | One more tool she can be given, on the realtime list only with her memory on, and its line in the tools' rule. |
+| `scripts/locai-pcc-service.test.mjs` (F2), `tests/live-session/v6887-s4-hands.ts`, `tests/live-session/v6889-s1-gate-b.ts`, `tests/live-session/v68811-s3-gate-a-look.ts` | Rewrite (one bound), rule 19 | The private cloud's service and the local worker take 26 tools (were 24): a replay's full list with every switch on is 25 with `recall_past`. |
+| `tests/live-session/v6889-s9-gate-s9-seam.ts` | Rewrite (one list), rule 19 | The local seat's own list holds `recall_past`; the Governor's advice is still the one tool his switch adds. |

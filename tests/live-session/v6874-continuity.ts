@@ -7,7 +7,8 @@ import { strict as assert } from 'node:assert';
 import { createServer } from 'node:http';
 import { createTaiServices } from '../../scripts/locai-tai-services.mjs';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
-import { setMemoryTransportForTests, memoryStatus, memorySearch, memoryList, handoverGet, handoverPut } from '../../src/utils/tai/memory/client';
+import { setMemoryTransportForTests, memoryStatus, memorySearch, memoryList, handoverGet, handoverPut, briefingGet } from '../../src/utils/tai/memory/client';
+import { renderBriefing } from '../../src/utils/tai/memory/briefingCard';
 import { writeHandoverNote, saveOwnerEdit, renderNote, renderCompactNote, loadHandoverNote, scheduleHandoverNote, QWEN_NOTE_CHARS, APPLE_NOTE_CHARS, NOTE_GUIDANCE, type HandoverNote, type NoteDecide } from '../../src/utils/tai/memory/handoverNote';
 import { withHandoverNote, startFresh, continuityView, resetContinuityForTests, type ContinuityDeps } from '../../src/utils/tai/memory/withHandoverNote';
 import { THREAD_WINDOW_MS, carryThread } from '../../src/utils/tai/memory/thread';
@@ -169,7 +170,7 @@ await provesAsync({ ...C, id: 'v6874.d3.thread_within_four_hours_continues_with_
   const view = continuityView('tai-new')!;
   assert.equal(view.status, 'continued'); assert.equal(view.continuingFrom, ENDED);
   const stored = (await handoverGet())!;
-  assert.deepEqual(continuityFacts('n1')?.continuity, { thread: 'continued', gapMinutes: 239, carriedTurns: 2, noteChars: renderNote(stored).length, noteBy: stored.by, noteAgeMinutes: Math.round((ENDED + THREAD_WINDOW_MS - 60_000 - stored.writtenAt) / 60_000) }, 'the first turn record says it continued, the gap, and the note it started with (numbers only; v6.8.8.2 D4: the lines that fit each turn are on its route, noteFit)');
+  assert.deepEqual(continuityFacts('n1')?.continuity, { thread: 'continued', gapMinutes: 239, carriedTurns: 2, noteChars: renderNote(stored).length, noteBy: stored.by, noteAgeMinutes: Math.round((ENDED + THREAD_WINDOW_MS - 60_000 - stored.writtenAt) / 60_000), cardChars: renderBriefing(await briefingGet()).length /* rule 19, v6.8.8.11 s4: the Briefing Card's size too */ }, 'the first turn record says it continued, the gap, and the note it started with (numbers only; v6.8.8.2 D4: the lines that fit each turn are on its route, noteFit)');
   // The next turn: the same note, the same carried context; "Start fresh" then drops the carried context.
   await r.respond('Thanks', turnCtx('tai-new', 'n2', [uturn('n1', 'x'), aturn('n1a', 'y'), uturn('n2', 'Thanks')]));
   // v6.8.8.2 D4 (it replaces "every note line on every turn"): later turns get lines of the SAME stored note, only those
