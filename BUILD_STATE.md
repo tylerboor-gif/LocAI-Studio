@@ -1,6 +1,6 @@
 # v6.8.8.11 session 5: the smoke fixes, her Thought on the stage, the paid model picker, her supporting pages (NOT RELEASED; `claude/beautiful-dijkstra-5j1qyg`, from `ebec3c5b`)
 
-Kickoff: [SESSION_5](docs/build-contract/v6.8.8.11/SESSION_5.md). Report: [GATE_S5](docs/build-contract/v6.8.8.11/GATE_S5.md). CI: TBD-CI. No Swift changed. No provider was called; $0. Stopped before Gate Z on Ty's instruction.
+Kickoff: [SESSION_5](docs/build-contract/v6.8.8.11/SESSION_5.md). Report: [GATE_S5](docs/build-contract/v6.8.8.11/GATE_S5.md). CI run 51155791121 on `45a2a7e3`: green, 489 s (545 files, 0 failed; the lane is ESCALATED on `suites.ts` and three test pages, for the grid). No Swift changed. No provider was called; $0. Stopped before Gate Z on Ty's instruction.
 
 | Gate | State |
 |---|---|
@@ -12,7 +12,7 @@ Kickoff: [SESSION_5](docs/build-contract/v6.8.8.11/SESSION_5.md). Report: [GATE_
 | Gate C4: Check-up in three views; the check run is LocAI's, not the page's | `75c3e835` code (skip marker) |
 | Gate A and B tests, the place names | `a0273882` (skip marker) |
 | Gate C tests; an unreadable answer is an error, not an empty page | `f8b78226` (skip marker) |
-| Later tests, fixes and the CI push | TBD-CI |
+| Overview three by three, the push check's two test fixes, the reports; the CI push | `45a2a7e3` |
 
 Not done and not claimed: owner-Mac acceptance; the look against the locked mockup (the file was not in the repository); a real thinking stream from any model; the version bump, CLOSEOUT, pull request, milestone grid and merge.
 

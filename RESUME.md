@@ -25,12 +25,12 @@
 ## Status and links
 
 - Branch `claude/beautiful-dijkstra-5j1qyg`. Not released. Not merged.
-- CI: TBD-CI
+- CI: [51155791121](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51155791121) on `45a2a7e3` is green in 8 min 9 s: 545 test files, 0 failed. Its lane asks for the milestone grid, as every broad change does. Commits after it are paperwork.
 - Report [GATE_S5](docs/build-contract/v6.8.8.11/GATE_S5.md); plan [PLAN](docs/build-contract/v6.8.8.11/PLAN.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
 
 ## Next: Gate Z
 
-Session 5 stopped before it on your instruction. Not done: the version bump, CLOSEOUT, the pull request, the merge and the milestone grid.
+Session 5 stopped before it on your instruction. Not done: the version bump, CLOSEOUT, the pull request, the merge and the milestone grid. One small thing for it: `tests/surface-parity/source-iterative-authority.tsx` loses beside other tests on the CI Mac and passes alone; it wants a wait for its event, or a place in `SERIAL_TESTS`.
 
 ## For the milestone grid at the end of the build
 

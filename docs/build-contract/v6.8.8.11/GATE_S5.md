@@ -16,7 +16,7 @@ Kickoff: [SESSION_5](SESSION_5.md). From `ebec3c5b` on `claude/beautiful-dijkstr
 | C4: Check-up in three views, the run kept by LocAI | `75c3e835` | Built |
 | Gate A and B tests, the place names | `a0273882` | Done |
 | Gate C tests, the crash's fix | `f8b78226` | Done |
-| Later tests, fixes and the CI push | TBD-CI | |
+| Last fixes, the push check's two test fixes, the CI push | `45a2a7e3` | Green |
 
 Commits before the CI push carry the skip marker.
 
@@ -93,7 +93,12 @@ Commits before the CI push carry the skip marker.
 
 ## The CI run
 
-TBD-CI
+One run, as asked: [51155791121](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51155791121) on `45a2a7e3`, **green in 8 min 9 s** (the lane itself 6 min 48 s). The receipt is valid: 8 probes passed, 0 failed, 1 not run.
+
+- **The lane ran 545 files: 0 failed.** The probe not run is the lane's own verdict, `ESCALATED`: every test that ran passed, and it asks for the milestone grid. That is not a formal pass. Its four reasons: `suites.ts` changed (E1), and three test pages under `tests/support/` (`capability-rows-layout`, `controls-layout`, `rail-layout`) that its planner ties to no test. The three layout tests that open those pages ran in the lane and passed.
+- **One file failed beside others and passed alone:** `tests/surface-parity/source-iterative-authority.tsx`, a Projects and Roundtable test this session did not touch. It waits a fixed 30 ms. The lane suggests running it by itself (`SERIAL_TESTS`); left for Gate Z, so this session stays at one CI run.
+- `v6882-ui-notes`, which fails in this container, did not fail on the Mac.
+- **Swift:** none changed.
 
 ## Not proven here
 
