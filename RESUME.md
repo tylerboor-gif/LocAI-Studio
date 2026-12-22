@@ -30,6 +30,12 @@ Memory (PLAN, item 4), from this branch's tip. No Swift.
 
 E1 (broad change) from session 1: `tests/support/evidence.ts`, `scripts/run-bundled-test.mjs`, `src/utils/bench/suites.ts`. You dispatch the grid once, at the build's end.
 
+## Ty's rulings (12-22, at session 3's close)
+
+1. **The Desk Lab:** kept as it is. It only runs when he opens it, and a pointing question ("what is this?") does not name the desk.
+2. **"Apple first" and the Local brain three-way switch:** remove. Done in session 5, with the right siderail's locked overhaul.
+3. **The supporting spaces mockup:** locked for session 5 (Abilities in 4 rooms, Memory in 3 views with editable labels, links and the Briefing Card, Check-up in 3 views with the shell-lifted runner, Voice as it is, System & Remote, the right siderail in 4 blocks with MacGPT under More brains). Session 4 builds the memory routes its Memory view reads.
+
 ## Ty's rulings (12-22, at session 2's close)
 
 1. Grok Realtime on `grok-voice-3.0` with all 28 voices: done in session 3.
@@ -38,5 +44,4 @@ E1 (broad change) from session 1: `tests/support/evidence.ts`, `scripts/run-bund
 
 ## Questions for Ty
 
-1. **"Apple first".** The switch says Apple answers every ordinary turn, but a deep brain with tools has answered first anyway since v6.8.8.7. I left it so: obeying it would send you back to the on-device split if it was ever left on. Remove the switch in session 5, or make it do what it says?
-2. **The Desk Lab.** While it runs and she may see the desk, every turn still waits for the on-device decision, because that is what picks the desk's own look. Keep it so, or let the deep brain take turns that do not mention the desk?
+None open.

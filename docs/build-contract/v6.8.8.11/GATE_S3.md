@@ -96,3 +96,11 @@ Of the 450 files in the push check, 437 tests pass and three are helpers with no
 - Everything on RESUME's check: a real look on each brain, Grok Voice 3.0 connecting, the private cloud's window opening inside the first turn, the two looks on Ty's screen.
 - Whether xAI takes all 28 voice names. Its docs now show `api.grok.com` in their examples; LocAI still connects to `api.x.ai`, as the kickoff names.
 - How often a small local model calls `look_camera` when he does not ask for a look. The description says never on her own; only his Mac can measure it.
+
+## Ty's rulings at the close (2026-12-22)
+
+Carried by session 4's kickoff ([SESSION_4](SESSION_4.md)).
+
+1. **The Desk Lab's routing:** kept as built. The Desk Lab runs only when it is opened, and a pointing question such as "what is this?" does not name the desk.
+2. **"Apple first" (the Local brain three-way switch):** remove it. The code goes in session 5, with the right siderail's locked overhaul.
+3. **TIA's supporting spaces, the mockup:** locked for session 5: four-room Abilities; Memory as a master and detail view with editable labels, one-hop links and the Briefing Card; Check-up in three views with six-brain Health charts and the runner lifted to the app shell; Voice untouched; System & Remote; a four-block right siderail with MacGPT under More brains. Session 4 builds the memory routes that Memory view reads.
