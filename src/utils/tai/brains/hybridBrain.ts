@@ -61,7 +61,7 @@ import { followsQwen, staysWithThread, completeRequest, clarifyingReply, endsAsk
 import type { HybridSenses, SenseTurn } from '../senses/senseContext';
 import { lookFor, lookRequest, lookClarifying } from '../senses/look';
 import { lookChoiceOwnsTurn } from '../senses/lookDirect';
-import { fileSearchRequest } from '../senses/spotlight';
+import { aboutOpenDocument, fileSearchRequest } from '../senses/spotlight';
 import { calendarReadRequest, calendarChangeRequest, calendarReplyContradicts, calendarToolRequest } from '../senses/calendarRange';
 import { hostReadCalendar, answerFromHostRead, HOST_READ_FAILED } from '../senses/hostFirst';
 import { effectiveRestrictions } from '../sourcePolicy';
@@ -577,8 +577,13 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       const preScreen = want;
       // A turn one of LocAI's own rules owns (a look, a file search, a calendar turn, a light rule) takes no decision.
       // v6.8.8.1 C3: a look by that rule, with the desk live, does take it (its picture is taken meanwhile).
-      const unrecognised = appleReady && (want === 'none' || !!deskFact) && !calendarAsk && !context.hostRead && !deterministicIntent(text)
-        && !(lookFor(text) || lookRequest(text) || lookClarifying() || lookChoiceOwnsTurn(text, context.sessionId) || fileSearchRequest(text) || calendarToolRequest(text));
+      /* v6.8.8.11 s3 (Gate C). Two traps out of deep brain first. (1) It asked that Apple's on-device model be ready, though a deep
+         brain with its tools needs nothing of Apple's: one Apple failure, or Apple Intelligence off, sent every later turn to
+         the split path. (2) With a document in play, "find the typo in this document" was taken for a file search. */
+      const inOpenDocument = !!context.document && aboutOpenDocument(text);
+      const unowned = (want === 'none' || !!deskFact) && !calendarAsk && !context.hostRead && !deterministicIntent(text)
+        && !(lookFor(text) || lookRequest(text) || lookClarifying() || lookChoiceOwnsTurn(text, context.sessionId) || (!inOpenDocument && fileSearchRequest(text)) || calendarToolRequest(text));
+      const unrecognised = appleReady && unowned;
       // v6.8.8 U3 (item 7): was the reply before this turn, in this conversation, answered from a desk look? From the
       // conversation's own record (Ty's turn before this one is the turn that looked), never from the wording.
       const turnBefore = [...(context.history ?? [])].reverse().find(t => t.role === 'user' && t.id !== context.currentTurnId);
@@ -596,7 +601,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
          conversation's reserve, the turn is `split`. */
       // v6.8.8.7 s4 (M3): a replay's arrangement holds for its whole run, whoever sits in the deep seat (deepFirstReady is
       // not asked then: the deep seat and its chart answer, and each turn records who did).
-      if (turnArrangement() === 'deep-first' && unrecognised && preScreen === 'none' && !deskFact && !hubOwnsDeepTurn(text, hubFact) && opts.deepFirstReady && (arrangementHeld() || await opts.deepFirstReady().catch(() => false))) {
+      if (turnArrangement() === 'deep-first' && unowned && preScreen === 'none' && !deskFact && !hubOwnsDeepTurn(text, hubFact) && opts.deepFirstReady && (arrangementHeld() || await opts.deepFirstReady().catch(() => false))) {
         const decisionId = `deep-${Date.now().toString(36)}`;
         /* v6.8.8.7 s5 (F7, Ty 12-08): with the command read on, the turn is read on this Mac first: a command is run by
            LocAI and no deep brain is asked; none, the turn goes on to the deep brain. One after the other, never both.
@@ -609,7 +614,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
            about that document, and only the deep seat's `document` tool acts on it. It is not read for a Mac command. */
         const answering = answersHerQuestion(context.history, context.currentTurnId), docInPlay = !!context.document;
         if (answering || docInPlay) context.onRoute?.({ commandFirstSkipped: docInPlay ? 'document-in-play' : 'answers-her-question' } as import('../sessionProtocol').TaiTurnRoute);
-        const first = context.turnSettled !== false && !answering && !docInPlay ? await timedWait(id, 'command-first', (opts.commandFirst ?? readCommandsFirst)(text, context.signal, { lastDid: lastMediaDidOf(context.history, context.currentTurnId) }   /* v6.8.8.10 s1 (A2): only after a play or a media command */)).catch(e => { if (context.signal?.aborted) throw e; return null; }) : null;
+        const first = appleReady /* Gate C: the read is Apple's */ && context.turnSettled !== false && !answering && !docInPlay ? await timedWait(id, 'command-first', (opts.commandFirst ?? readCommandsFirst)(text, context.signal, { lastDid: lastMediaDidOf(context.history, context.currentTurnId) }   /* v6.8.8.10 s1 (A2): only after a play or a media command */)).catch(e => { if (context.signal?.aborted) throw e; return null; }) : null;
         // v6.8.8.8 s6 (G6): the record says the read ran, what it named, whether it was held back, and whether a deep brain was asked.
         // One record, written once it is known whether a deep brain is asked.
         const firstRoute = (deepAsked: boolean) => first && context.onRoute?.({ commandFirst: { way: first.way, ms: first.ms, firstMs: first.firstMs, first: first.first, command: first.commands[0]?.kind ?? 'none', named: first.named, ...(first.heldBack ? { heldBack: true } : {}), ...(first.why ? { why: first.why } : {}), ...(first.order ? { order: first.order } : {}), ...(typeof first.firstPrewarmed === 'boolean' ? { firstPrewarmed: first.firstPrewarmed } : {}), ...(first.firstEarly ? { firstEarly: true, earlyInHand: !!first.earlyInHand, earlyWaitMs: first.earlyWaitMs ?? 0 } : {}), ...(first.earlyMiss ? { earlyMiss: first.earlyMiss, ...(first.earlyMissCode ? { earlyMissCode: first.earlyMissCode } : {}) } : {}), ...(first.readBound ? { readBound: true } : {}), deepAsked } } as import('../sessionProtocol').TaiTurnRoute);
@@ -735,7 +740,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       const routeOnce: TurnRouter = (t, c, st) => stateDecision ? Promise.resolve(stateDecision) : route(t, c, { ...st, ...hubState(hubFact), ...(errandQ ? { errandQuestion: errandQ } : {}) });
       const decision0 = lookFor(text) || lookRequest(text) || lookClarifying() || lookChoiceOwnsTurn(text, context.sessionId)
         ? { decisionId: `look-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'look', reason: 'A picture: the deep seat looks (Apple’s private cloud when it takes pictures, otherwise Apple on device; Qwen when you chose Qwen).' }
-        : fileSearchRequest(text)
+        : !inOpenDocument && fileSearchRequest(text)
           ? appleTools.includes('spotlight_search')
             ? { decisionId: `files-${Date.now().toString(36)}`, answer: 'apple' as const, tier: 'rules' as const, intent: 'file-search', reason: 'Finding files: Apple Intelligence searches your chosen folders itself (Spotlight tool, names only).' }
             : { decisionId: `files-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'file-search', reason: "Finding files uses LocAI's Spotlight route with your approval, which Qwen runs." }

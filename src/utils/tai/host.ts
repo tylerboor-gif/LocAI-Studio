@@ -9,6 +9,7 @@ import { createAppleBrain } from './brains/appleBrain';
 import { asQwenBrain } from './brains/qwenBrain';
 import { createDeepSeat, loadDeepBrain, subscribeDeepBrain } from './brains/deepSeat';
 import { hybridLabel } from './brains/deepBrainNames';
+import { loadDeepFallback } from './brains/deepChoice';   // v6.8.8.11 s3 (Gate C)
 import { cloudBlockedReason } from './cloudPrefs';
 import { readPccAccount } from './brains/pccAccount';
 import { PCC_DEEP_MANIFEST } from './brains/manifests';
@@ -127,15 +128,24 @@ setHybridPaid(() => { const c = paidChoice(), m = c ? paidModelOf(c.model) : und
    Mac. Absent (`localTools` undefined), the local seat never goes first, as before. */
 /** v6.8.8.10 Gate Z0.2: whether a chosen paid card answers, for deep-first readiness: chosen, and not held off by Paid
  *  brain off or Zero-egress (`switch-off`; it then counts as not chosen and the next brain in line is judged). Pure. */
-export const paidAnswersOf = (chosen: boolean, r: { ready: boolean; why?: string }): boolean => chosen && !(!r.ready && r.why === 'switch-off');
+/* v6.8.8.11 s3 (Gate C). Cause: a chosen card with no key was still judged as the one that answers, so deep brain first was off
+   for the whole conversation, though the deep seat had already gone on to the next brain in line ("has no key in Accounts, so
+   the next brain in line answers"). Whatever keeps it from answering, the next brain is judged. */
+export const paidAnswersOf = (chosen: boolean, r: { ready: boolean; why?: string }): boolean => chosen && r.ready;
 export function deepFirstReadyOf(i: { blocked: boolean; paidChosen: boolean; paidReady: boolean; deepSetting: 'pcc' | 'qwen';
-  account: { down?: unknown; routes: { pcc: { limited?: unknown } } } | null; localTools?: boolean; localReady?: boolean }): boolean {
-  if (!i.paidChosen && i.deepSetting === 'qwen') return !!i.localTools && !!i.localReady;
-  if (i.blocked) return false;
-  if (i.paidChosen) return i.paidReady;
-  if (i.deepSetting !== 'pcc') return false;
+  account: { down?: unknown; routes: { pcc: { limited?: unknown } } } | null; localTools?: boolean; localReady?: boolean;
+  /** v6.8.8.11 s3 (Gate C): his "Qwen first": the model on this Mac takes every deep turn, before any card or seat (deepSeat.ts chooseDeep). */ localFirst?: boolean;
+  /** Gate C: his standing choice when the private cloud cannot answer ends at the model on this Mac (deepChoice.ts `cloud-pro-qwen`). */ localUnderstudy?: boolean }): boolean {
+  /* v6.8.8.11 s3 (Gate C): one rule, in the order the deep seat chooses (deepSeat.ts chart): deep brain first applies when the
+     brain this turn comes to, or the one it hands a turn on to, can use her tools now. Before, "Qwen first" was judged as the
+     private cloud's turn, and a private cloud at its limit or with its window closed sent every turn to the on-device split
+     although the model on this Mac was next in line with her tools on. */
+  const local = !!i.localTools && !!i.localReady;
+  if (i.localFirst) return local;
+  if (i.paidChosen && !i.blocked) return i.paidReady;
+  if (i.deepSetting === 'qwen') return local;
   const r = i.account?.routes.pcc;
-  return !!r && !r.limited && !i.account?.down;
+  return (!i.blocked && !!r && !r.limited && !i.account?.down) || (!!i.localUnderstudy && local);
 }
 
 /** v6.8.8.10 s3 (Gate C1), s4 (0.5): one camera snapshot for a realtime voice's look_camera: only by the one picture policy
@@ -269,10 +279,11 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
         /* v6.8.8.10 Gate Z0.2: the paid card chosen while Paid brain is off (or under Zero-egress) does not answer: the next
            brain in line does, deep-first as with the card not chosen (the deep seat says the paid brain's line once). */
         const pr = paidReadiness(), paidAnswers = paidAnswersOf(!!paidChoice(), pr);
-        const local = !paidAnswers && loadDeepBrain() === 'qwen', localTools = local && qwenToolsOn();   // C3: the local seat reads its own worker
-        return deepFirstReadyOf({ blocked: !!cloudBlockedReason(loadCloudPrefs()), paidChosen: paidAnswers, paidReady: pr.ready,
-          deepSetting: loadDeepBrain(), account: paidAnswers || loadDeepBrain() !== 'pcc' ? null : await readPccAccount(),
-          localTools, localReady: localTools ? localSeatReadyOf(await readLocalSeatStatus()) : false });
+        const setting = loadDeepBrain(), localFirst = loadLocalBrainPreference() === 'qwen-first', blocked = !!cloudBlockedReason(loadCloudPrefs()), localUnderstudy = loadDeepFallback() === 'cloud-pro-qwen';
+        const account = localFirst || (paidAnswers && !blocked) || setting !== 'pcc' ? null : await readPccAccount();
+        const rule = { blocked, paidChosen: paidAnswers, paidReady: pr.ready, deepSetting: setting, account, localFirst, localUnderstudy };
+        // C3: the local worker is asked only when the turn may come to it with her tools on (Gate C: also as the private cloud's understudy).
+        return deepFirstReadyOf(rule) || (qwenToolsOn() && deepFirstReadyOf({ ...rule, localTools: true, localReady: true }) && localSeatReadyOf(await readLocalSeatStatus()));
       } });
     hybrid.onEvent = opts.onHybridEvent;
     return hybrid;

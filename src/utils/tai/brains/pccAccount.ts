@@ -44,7 +44,9 @@ export function invalidatePccAccount(): void { cache = null; revision++; for (co
 /** The account now, or null when the launcher does not answer (an older launcher, or LocAI's launcher is down). */
 export async function readPccAccount(opts: { fresh?: boolean; now?: () => number; signal?: AbortSignal } = {}): Promise<PccAccount | null> {
   const now = (opts.now ?? Date.now)();
-  if (!opts.fresh && cache && now - cacheAt < PCC_ACCOUNT_TTL_MS) return cache;
+  /* v6.8.8.11 s3 (Gate C). Cause: "its window is not open" ends by itself in seconds (the launcher reopens it), but a reading kept
+     from that moment was served for 15 more, and each turn in them left deep brain first for the on-device split. */
+  if (!opts.fresh && cache && !cache.down && now - cacheAt < PCC_ACCOUNT_TTL_MS) return cache;
   try {
     const r = await fetchImpl('/launcher/tai/pcc/account', { headers: HEADERS, signal: opts.signal });
     if (!r.ok) return null;

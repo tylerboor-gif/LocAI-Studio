@@ -243,8 +243,8 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
      with it off, a look under the paid brain is answered by Apple on this Mac, as before (pictures stay off the paid brain). */
   const lookBrain = (): LookBrain => !pcc ? 'qwen' : paid && paidMaySee('look') && !!identity ? 'cloud' : identity && pccTakesPictures && opts.pictureToCloud?.() === true ? 'pcc' : 'apple';
   const now = opts.now ?? (() => Date.now());
-  /** v6.8.8.11 s3 (A2): the key of the start last pinned (its system message and the tools it carried). */
-  let pinnedKey: string | null = null;
+  /** v6.8.8.11 s3 (A2): the tools the start last pinned carried. */
+  let pinnedTools: string | null = null;
   let identity: Identity | null = null, prepared = false;
   let lastLaunch: { profile: string; room: Record<string, unknown> | null; note: string | null } | null = null;   // s6 (0.6)
   let previousRequest: Promise<void> = Promise.resolve();
@@ -262,7 +262,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
      cloud or a paid brain: house rule 1). In the slow layer, so they are read once into her kept start. */
   const examples = (): readonly string[] => (pcc || opts.systemPrompt !== undefined ? [] : styleExamplesNow());
   const currentPrefix = () => { const stable = stableLayout(); const text = qwenSystemPrefix({ brain: opts.brain, behaviorText: loadTaiBehavior().text,
-    capabilityFacts: (() => { try { return opts.capabilityFacts?.() ?? []; } catch { return []; } })(), handoverNote: stable ? undefined : lastHandover, examples: examples() });   // A2, A4
+    capabilityFacts: (() => { try { return opts.capabilityFacts?.() ?? []; } catch { return []; } })(), handoverNote: stable ? undefined : lastHandover, examples: examples(),
+    /* v6.8.8.11 s3 (A2): and the habits proven on this seat, as its turns carry them (respond, below): without them the start read
+       ahead was not the one a turn sends. */ ...(!pcc && typeof learnedNow().habits?.local === 'string' ? { habits: learnedNow().habits!.local } : {}) });   // A2, A4
     return stable ? withRule(text, seatRule()) : text; };   // v6.8.8.9 s3 (A2): and her tools' rule
   /** After a reply: the next turn's system message and earlier turns, exactly as that turn will send them (qwenHistory). */
   let nextPrefix: Message[] | null = null;
@@ -306,7 +308,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       /* v6.8.8.11 s3 (A2): a turn sent without the document tool leaves its own start read (`primed`) while the start kept for
          good is still the one with it; the start is read again until the one kept is the one the next turn sends. */
       const key = warmKey(prefix, tools);
-      if (key === primed && (pinnedKey === key || !(stableLayout() && tools))) return;
+      if (key === primed && (!(stableLayout() && tools) || pinnedTools === JSON.stringify(tools))) return;
       messages = [{ role: 'system', content: prefix }];
     }
     priming = true; primed = warmKey(messages[0].content, tools); const ac = primeAbort = new AbortController();
@@ -322,7 +324,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     try {
       const r = await whileOpen('warm', () => call('prime', { messages, ...(tools ? { tools } : {}), ...(pin ? { pin: true } : {}) }, ac.signal)), b = await r.json().catch(() => null) as { remembered?: boolean; ms?: number; boundaryTokens?: number; code?: string; error?: string | { code?: string; message?: string } } | null;
       w.at = Date.now();
-      if (r.ok) { w.state = b?.remembered === true ? 'remembered' : 'read'; if (typeof b?.ms === 'number') w.ms = Math.round(b.ms); if (typeof b?.boundaryTokens === 'number') w.boundaryTokens = b.boundaryTokens; if (pin) pinnedKey = warmKey(messages[0].content, tools); }
+      if (r.ok) { w.state = b?.remembered === true ? 'remembered' : 'read'; if (typeof b?.ms === 'number') w.ms = Math.round(b.ms); if (typeof b?.boundaryTokens === 'number') w.boundaryTokens = b.boundaryTokens; if (pin) pinnedTools = JSON.stringify(tools); }
       else {
         w.state = b?.code === 'prime-yielded' ? 'yielded' : r.status === 409 || r.status === 503 ? 'refused' : 'failed'; primed = null;   // not read: the same text may be asked for again
         /* v6.8.8.9 s7 (G1). Cause (Ty's Gemma turns of 12-18: `warmRead.state` "refused" each time, and the record could not say
@@ -358,8 +360,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       else if (!pin && (w.state === 'read' || w.state === 'remembered') && !nextPrefix && !inFlight && identity && pinStale()) void prime();
     }
   };
-  /** A2: whether the start kept for good differs from the one a turn now sends (its tools changed since it was pinned). */
-  const pinStale = (): boolean => { const tools = warmTools(); if (pinnedKey === null || !tools || !stableLayout()) return false; try { return warmKey(currentPrefix(), tools) !== pinnedKey; } catch { return false; } };
+  /** A2: whether the start kept for good carries other tools than a turn now sends. The tools alone are compared: they are what
+   *  a document or a switch changes; a changed system message is told by its own listeners. */
+  const pinStale = (): boolean => { const tools = warmTools(); return pinnedTools !== null && !!tools && stableLayout() && JSON.stringify(tools) !== pinnedTools; };
   const pause = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
     const done = () => { clearTimeout(t); signal.removeEventListener('abort', stop); };
     const stop = () => { done(); reject(abortError()); };
