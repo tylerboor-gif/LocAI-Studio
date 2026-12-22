@@ -1,3 +1,18 @@
+# v6.8.8.11 session 3: session 2's smoke fixes, Grok Voice 3.0, her eyes as tools, one context per brain, the deep-first audit (NOT RELEASED; `claude/beautiful-dijkstra-5j1qyg`, from `4e736c90`)
+
+Kickoff: [SESSION_3](docs/build-contract/v6.8.8.11/SESSION_3.md). Report: [GATE_S3](docs/build-contract/v6.8.8.11/GATE_S3.md). CI: pending. No Swift changed. No provider was called; $0, 0 private-cloud calls.
+
+| Gate | State |
+|---|---|
+| Kickoff and Ty's session 2 closeout rulings | `399fc6bd` (skip marker) |
+| Gate 0: Handover note and Check-up running stronger; the first private-cloud turn waits for its window; Grok Voice 3.0 with 28 voices; an advice question is never an event | `7b4245cb` code (skip marker) |
+| Gate A: `look_camera` and `look_screen` for every deep brain; her kept start follows her tools and a document's place in it ends with its conversation | `35efffe8` code (skip marker) |
+| Gate B: a window, history and request bound per deep brain; the summary only when the answering brain's window needs it | `1db6b971` code (skip marker) |
+| Gate C: the deep-first audit, six traps fixed | `a6d0ec06` code (skip marker) |
+| Tests and Rule 19 rewrites | in the CI push |
+
+Not done and not claimed: owner-Mac acceptance; a real call to Grok Voice 3.0, the private cloud or a paid model; a real look; the milestone grid; the merge.
+
 # v6.8.8.11 session 2: background work on the stage, cloud voice previews, the first Automation question (NOT RELEASED; `claude/beautiful-dijkstra-5j1qyg`, from `70cb2043`)
 
 Kickoff: [SESSION_2](docs/build-contract/v6.8.8.11/SESSION_2.md). Report: [GATE_S2](docs/build-contract/v6.8.8.11/GATE_S2.md). CI run 50972852047 on `f0bc8d93`: 437 of 438 files, all 24 Swift tests, red on one test's own fault; its fix's run 50974692110 on `31501cfd`: green. Swift changed (LocAI Senses only); `build.mjs` changed, so all four apps rebuild once on Ty's Mac. No provider was called; $0, 0 private-cloud calls.

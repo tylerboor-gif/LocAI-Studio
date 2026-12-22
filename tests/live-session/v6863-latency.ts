@@ -47,7 +47,8 @@ await provesAsync({ ...C, id: 'v6863.latency.hybrid_summary_never_awaited_and_re
     summarize: async () => { summaries++; await new Promise<void>(r => { release = r; }); return { summary: 'Earlier: the owner and TAI talked about mixing.', ms: 900 }; } };
   const seen: Array<TaiTurnV1[]> = [];
   const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, respond: async (_t: string, c: { history?: TaiTurnV1[] }) => { seen.push(c.history ?? []); return 'qwen'; } };
-  const brain = createHybridBrain({ qwen: qwen as never, apple: apple as never, route: async () => ({ decisionId: 'd', answer: 'qwen', tier: 'rules', reason: 'test' }) });
+  // v6.8.8.11 s3 (Gate B, rule 19): the summary stands for older turns at 6,000 characters for the model on this Mac; a cloud's window holds more.
+  const brain = createHybridBrain({ qwen: qwen as never, apple: apple as never, historyRoute: () => 'qwen', route: async () => ({ decisionId: 'd', answer: 'qwen', tier: 'rules', reason: 'test' }) });
   await brain.prepare(new AbortController().signal);
   const routes: Array<Record<string, unknown>> = [];
   const h1 = turns(ASSIST_COMPACTION.minTurns + 4);

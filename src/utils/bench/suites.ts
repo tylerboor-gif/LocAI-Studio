@@ -916,6 +916,13 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v68811-s2-gate-c-ui.tsx',
   // v6.8.8.11 s3 Gate 0: the 28 Grok voices and grok-voice-3.0, the Check-up band and the work looks' own nodes, her size under reduced motion, a question beside a day
   'tests/live-session/v68811-s3-gate-0.ts',
+  // v6.8.8.11 s3 Gate A: look_camera and look_screen (who is offered them, the one look, each brain's picture path, the teacher), and her start after a document or a look
+  'tests/live-session/v68811-s3-gate-a-look.ts',
+  'tests/live-session/v68811-s3-gate-a-prefix.ts',
+  // v6.8.8.11 s3 Gate B: one transcript, one projection per deep brain, on the body each engine is sent
+  'tests/live-session/v68811-s3-gate-b.ts',
+  // v6.8.8.11 s3 Gate C: the deep-first audit's matrix, the host's own rule through a typed turn, and each trap's turn
+  'tests/live-session/v68811-s3-deep-first-audit.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
