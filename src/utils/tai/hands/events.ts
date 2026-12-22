@@ -86,16 +86,23 @@ export function settleExecution(taskId: string, caption = 'Stopped.'): void {
  * (`processing`) while it is not null (TaiCompanion's `working`). In memory only; nothing is stored. */
 export interface WorkingNow { id: string; caption: string; since: number }
 const jobs = new Map<string, { caption: string; since: number }>();
-let working: WorkingNow | null = null;
+let working: WorkingNow | null = null, inFront: WorkingNow | null = null;
+/** v6.8.8.11 s2 (Gate A, Ty 12-22: no background text in the stage's corner). Work that goes on by itself beside the conversation: a
+ *  Hub job of hers, a model's facts being gathered. */
+const beside = (id: string): boolean => /^(?:hub|packet):/.test(id);
 function changedExecution() {
   const e = execution && execution.state === 'working' ? { id: execution.taskId, caption: execution.caption || execution.goal, since: execution.updatedAt } : null;
-  let next: WorkingNow | null = e;
-  if (!next) for (const [id, j] of jobs) if (!next || j.since >= next.since) next = { id, caption: j.caption, since: j.since };
+  const newest = (only: (id: string) => boolean) => { let n: WorkingNow | null = e; if (!n) for (const [id, j] of jobs) if (only(id) && (!n || j.since >= n.since)) n = { id, caption: j.caption, since: j.since }; return n; };
+  const next = newest(() => true), front = newest(id => !beside(id));
   // The same object while nothing a reader shows has changed (useSyncExternalStore compares snapshots by reference).
-  if (!(next && working && next.id === working.id && next.caption === working.caption) && !(next === null && working === null)) working = next;
+  const same = (a: WorkingNow | null, b: WorkingNow | null) => (a && b ? a.id === b.id && a.caption === b.caption : a === b);
+  if (!same(next, working)) working = next;
+  if (!same(front, inFront)) inFront = front;
   for (const fn of [...executionListeners]) { try { fn(); } catch { /* a view */ } }
 }
 export const currentWork = (): WorkingNow | null => working;
+/** The same, without the work that goes on beside the conversation: a Hub job begun since never hides a read he is waiting on. */
+export const foregroundWork = (): WorkingNow | null => inFront;
 /** Mark a job as working (again: its caption changes). `id` is the job's own; the same id ends it. */
 export function beginWork(id: string, caption: string): void {
   const j = jobs.get(id);
@@ -109,4 +116,4 @@ export async function whileWorking<T>(id: string, caption: string, work: () => P
   beginWork(id, caption);
   try { return await work(); } finally { endWork(id); }
 }
-export function resetWorkForTests(): void { jobs.clear(); execution = null; working = null; }
+export function resetWorkForTests(): void { jobs.clear(); execution = null; working = null; inFront = null; }
