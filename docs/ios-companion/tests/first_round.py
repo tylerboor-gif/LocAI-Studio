@@ -32,7 +32,7 @@ async def main():
         await pg.click('#moments [data-play=alone]'); await pg.wait_for_selector('text=without a signal',timeout=20000); ok.append(('alone',True))
         await pg.click('#moments [data-play=both]'); await pg.wait_for_timeout(1500); await pg.click('#bring'); await pg.wait_for_selector('text=miss dinner.',timeout=20000); ok.append(('bring it here',await view()=='talk'))
         await pg.click('#moments [data-play=dream]'); await pg.wait_for_timeout(300); await pg.click('[data-undo=a]'); await pg.wait_for_timeout(200); ok.append(('undo','Undone' in await T('.memory')))
-        await pg.click('#moments [data-play=brain]'); await pg.wait_for_timeout(300); await pg.click('[data-brain^="Apple + Paid"]'); await pg.wait_for_timeout(200); ok.append(('pick a brain','Holds the key' in await T('#lanes'))); await pg.click('.brain [data-go=now]'); await pg.wait_for_timeout(200); ok.append(('brain shows on home','Claude' in await T('.now .bar')))
+        await pg.click('#moments [data-play=brain]'); await pg.wait_for_timeout(300); await pg.click('[data-brain^="Apple + Paid"]'); await pg.wait_for_timeout(200); ok.append(('pick a brain','Holds the key' in await T('#lanes'))); await pg.click('.brain [data-go=now]'); await pg.wait_for_timeout(200); ok.append(('brain shows on home','Paid Cloud' in await T('.now .bar')))
         # type
         await pg.click('.now [data-go=thread]'); await pg.wait_for_timeout(300); await pg.fill('#saybox','hello <b>x</b>'); await pg.press('#saybox','Enter'); await pg.wait_for_selector('text=drawing of myself',timeout=15000); ok.append(('typing, escaped','<b>x</b>' in await T('#msgs')))
         # swipe
