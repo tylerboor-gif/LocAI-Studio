@@ -8,7 +8,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { homedir, tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildNative, bundlePath, freshness, keptCompileChecks, COMPILE_CHECK_KEYS, sourceHash } from './build.mjs';
+import { buildNative, bundlePath, freshness, keptCompileChecks, COMPILE_CHECK_KEYS, platformStampOf, sourceHash } from './build.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const tmps = [];
@@ -83,9 +83,11 @@ test('buildNative: an unchanged app is skipped and its last compile checks stay 
 test('buildNative: killed between the move and the stamp, then the sources reverted, the app is built again (no stale stamp vouches for it)', async () => {
   const root = fakeRoot(), tc = fakeToolchain(), out = join(root, '.locai', 'native'), stamp = join(out, 'senses.source-sha256');
   const source = join(root, 'scripts', 'tai-native', 'Senses', 'DesktopBridgeRules.swift'), before = readFileSync(source, 'utf8');
-  await buildNative({ selfRoot: root, run: tc.run, platform: 'darwin', apps: ['senses'] });
+  const first = await buildNative({ selfRoot: root, run: tc.run, platform: 'darwin', apps: ['senses'] });
+  // Judged against the made-up toolchain that built it: left out, a real Mac's own macOS and compiler would make every build stale.
+  const fresh = () => freshness(root, 'senses', platformStampOf(first.toolchain));
   const oldStamp = readFileSync(stamp, 'utf8');
-  assert.equal(freshness(root, 'senses'), 'fresh', 'the first build is stamped');
+  assert.equal(fresh(), 'fresh', 'the first build is stamped');
   // The changed sources build; the job dies at the first thing it does after the move (codesign -dv on the app in place).
   writeFileSync(source, `${before}\n// changed\n`);
   let stampAtTheKill = null, inPlace = null;
@@ -98,8 +100,8 @@ test('buildNative: killed between the move and the stamp, then the sources rever
   // An exact revert: the sources are again the ones the old stamp named.
   writeFileSync(source, before);
   assert.equal(JSON.parse(oldStamp).sourceHash, sourceHash(root, 'senses'), 'the old stamp would have matched');
-  assert.notEqual(freshness(root, 'senses'), 'fresh', 'the app in place is not trusted');
+  assert.equal(fresh(), 'unstamped', 'the app in place is not trusted');
   const again = await buildNative({ selfRoot: root, run: tc.run, platform: 'darwin', apps: ['senses'] });
   assert.equal(again.apps.senses.built, true); assert.equal(again.apps.senses.skipped, undefined, 'it was compiled again, not skipped');
-  assert.equal(freshness(root, 'senses'), 'fresh');
+  assert.equal(fresh(), 'fresh');
 });

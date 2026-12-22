@@ -78,7 +78,14 @@ The Swift: the rules compiled with Swift 6.3.2 on Linux and gave the JS's answer
 
 ## The CI run
 
-Pending: made once those files pass.
+First run: [50972852047](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/50972852047) on `f0bc8d93`, red, 10 min 10 s. 12 of 13 steps passed; the quick lane passed 437 of 438 files.
+
+- **The one failure was a test's own fault.** Gate 0's new test in `build-skip-checks.test.mjs` asked whether its made-up build was fresh without naming the made-up toolchain, so on a real Mac it was compared with that Mac's macOS and compiler. It now names it. The code it tests did not change.
+- **Swift:** LocAI Senses compiled, all 24 Swift tests ran and passed, and so did the four native simulations.
+- **Session 1's savings:** the kept Python was reused (under a second, against 6 s). All four Swift apps were rebuilt, as they had to be once `build.mjs` changed, so their reuse is for the next run to show.
+- `v6873-replicator.tsx` and `tai-senses.ts`, which cannot pass in this container, passed there.
+
+The fix's run: pending.
 
 ## Not proven here
 
