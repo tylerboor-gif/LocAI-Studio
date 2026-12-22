@@ -1,50 +1,52 @@
-# v6.8.8.11 session 5: your 15-minute Mac walkthrough
+# v6.8.8.11: your final Mac check (10 minutes), then the grid and the merge
 
 ## Before you start
 
 1. Pull `claude/beautiful-dijkstra-5j1qyg` in GitHub Desktop and restart LocAI's launcher.
-2. No Swift changed: no app is rebuilt and macOS asks for nothing new.
-3. Cost: about $0.02 (one or two paid turns), 0 private-cloud calls.
+2. No Swift changed in Gate Z.0: no app is rebuilt and macOS asks nothing new.
+3. Cost: about $0.02 (one paid turn), 0 private-cloud calls.
 
-## The walkthrough
+## The check
 
 | Minutes | Do | Expect |
 |---|---|---|
-| 0 to 2 | **The stage.** Have a short conversation, stop it, and watch her web | The "Handover note" pill holds still while pulses arrive. If none appears, watch the "Check-up running" pill at minute 12 |
-| 2 to 5 | **Thought.** Abilities › Overview › Spending money: "Paid brain" on. Pick "Apple + Paid Cloud", Claude, Effort High. Ask something that needs working out. Click the pill, then "Copy", then "Close" | A violet neuron and "Thinking…", then "Thought". The box names the model and shows its thinking. Close puts it away |
-| | Now ask "Apple Intelligence" something simple. You may try Qwen too | No pill. Qwen's thinking is off in its profile, so expect none there either |
-| 5 to 7 | **The right rail.** Look it over, then press "More brains" | No Local brain switch, no setup recap. More brains holds MacGPT and "Notes only". Links at the foot: Activity, Abilities, System & Remote, Check-up |
-| | On "Apple + Paid Cloud": pin with ☆, open "All models ▸", type in the filter, pick a model | Only Claude, or only Gemini. Thinking or Effort, Output and the model's tools change at once |
-| 7 to 8 | With Qwen as deep brain and her tools on, and "Your active browser tab" on: "What tab am I on?" Then: "Thanks for putting it on the calendar" | An answer in words (LocAI itself, if that is the front tab). No "LocAI read your calendar" |
-| 8 to 10 | **Settings › System & Remote.** Then Abilities: open its four rooms and "Advanced" | Overview, Permissions & Sources, Hands & Guardrails, Automations & Retention. Each source's three answers in one row |
-| 10 to 12 | **Memory.** Open its three views. Add a label with "+ Add label", look at what a memory is linked to ("Unlink" is for a wrong one), open "Briefing Card" | What TIA knows, Past conversations, Manage & export. Everything changes where you press it |
-| 12 to 14 | **Check-up › Scoreboard.** Choose "Conversation replay" and see "Spoken" off. Then "Quick check-up", "Apple on this Mac", "Start". Go to Companion, come back, "Stop" | It goes on while you are away and shows on her stage |
-| | "System & Spend", then "Lab" | Six rows of brain families. Lab: Workbench, Routing, Turns, Mac acceptance, Stalls, Memory tuning |
-| 14 to 15 | **Today** | No read ideas; any there are stand at the foot of the Scoreboard |
+| 0 to 3 | **Full width.** TIA › Memory › "What TIA knows" | A memory already open, the Briefing Card beside it. A "Receipts" chip holds what LocAI verified she did (it shows only if there are any) |
+| | "Past conversations", then "Export JSON" on the open one | A file in Downloads, and a line saying whether it is the whole conversation or its summary |
+| | Abilities › "Permissions & Sources". Check-up: scroll the Scoreboard. Activity | "Where TIA looks" among the sources. The "7 days" selector stays whole. A conversation reads beside the ledger |
+| 3 to 4 | **Laptop width.** Narrow the window to under about 1500 px. Memory, then Activity and "Open" | Two columns and a "Briefing Card" button. The conversation opens as "TIA transcript" over the page. Nothing clipped |
+| 4 to 7 | **The rail.** On the Companion, set "Deep brain" to "Qwen 3.5 4B" | "Qwen 3.5 4B · parameters" close below, pills "Apple on-device ▸" and "About this pair ▸". No "(trial)" |
+| | Abilities › Overview › Spending money: "Paid brain" on. Pick "Apple + Paid Cloud" | No "Deep brain". The cost line starts "On your key." |
+| | Claude, Effort "High", one question that needs working out | A violet "Thinking…", then "Thought" |
+| 7 to 10 | **A check, started and left.** Check-up › Scoreboard: "Quick check-up", "Apple on this Mac", "Start". Go to the Companion | "Check-up running" on her stage |
+| | Watch that pill (and "Handover note", if it appears). Go back and press "Stop" | The pills hold still while pulses arrive. The run stops |
 
 ## Status and links
 
-- Branch `claude/beautiful-dijkstra-5j1qyg`. Not released. Not merged.
-- CI: [51155791121](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51155791121) on `45a2a7e3` is green in 8 min 9 s: 545 test files, 0 failed. Its lane asks for the milestone grid, as every broad change does. Commits after it are paperwork.
-- Report [GATE_S5](docs/build-contract/v6.8.8.11/GATE_S5.md); plan [PLAN](docs/build-contract/v6.8.8.11/PLAN.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
+- Branch `claude/beautiful-dijkstra-5j1qyg`. Candidate, not released, not merged.
+- CI: TBD-CI
+- Pull request: TBD-PR
+- Close report: [CLOSEOUT](docs/build-contract/v6.8.8.11/CLOSEOUT.md); plan [PLAN](docs/build-contract/v6.8.8.11/PLAN.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
 
-## Next: Gate Z
+## What you do next
 
-Session 5 stopped before it on your instruction. Not done: the version bump, CLOSEOUT, the pull request, the merge and the milestone grid. One small thing for it: `tests/surface-parity/source-iterative-authority.tsx` loses beside other tests on the CI Mac and passes alone; it wants a wait for its event, or a place in `SERIAL_TESTS`.
+1. This check.
+2. Dispatch `milestone-full-grid.yml` once, on the candidate.
+3. Merge the pull request.
 
-## For the milestone grid at the end of the build
+## For the grid (E1, broad changes)
 
-E1 (broad change): `tests/support/evidence.ts`, `src/utils/bench/suites.ts` (sessions 1 and 5) and `scripts/run-bundled-test.mjs` (sessions 1 and 4). You dispatch the grid once, at the build's end.
+`tests/support/evidence.ts`, `src/utils/bench/suites.ts`, `scripts/run-bundled-test.mjs`, and the test pages `capability-rows-layout`, `controls-layout` and `rail-layout` under `tests/support/`.
 
-## Ty's rulings
+## Rulings still open
 
-1. **The Desk Lab:** kept as it is. It only runs when you open it, and a pointing question ("what is this?") does not name the desk.
-2. **"Apple first" and the Local brain switch:** done in session 5.
-3. **The supporting spaces mockup:** done in session 5, from the written spec (see the question below).
-4. Music, TV and Spotify's first-permission timeouts (`MediaModule.swift`): v6.9.
+None.
 
-For v6.9 too: `DesktopBridgeModule.swift` still says "Abilities › This Mac". The browser shows the new name.
+## For v6.9
+
+- The first-permission timeouts for Music, TV and Spotify (`MediaModule.swift`).
+- `DesktopBridgeModule.swift` still says "Abilities › This Mac". The browser shows the new name.
+- The next build's first session makes `archive/build-contracts-to-v6.8.8.11` from the merged candidate.
 
 ## Questions for Ty
 
-1. Does the look of the rebuilt pages match your locked mockup? Its file (`tia-spaces-overhaul-v68811.html`) was not in the repository.
+None.

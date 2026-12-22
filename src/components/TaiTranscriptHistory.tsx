@@ -91,7 +91,7 @@ export function TaiTranscriptHistory({session,flush,current}:{session:TaiSession
     <p className="tai-history-gist"><span data-tai-history-brains>{conversationLabel(e)}</span>{e.summaryGist?` · ${e.summaryGist}`:''}</p>
     <div className="tai-history-actions" role="group" aria-label={`Actions for ${title}`}>
       {deleting===e.id
-        ?<><span className="tai-fine">Delete this conversation?</span><Button variant="danger" size="sm" onClick={()=>void act(async()=>{await deleteTaiTranscripts([e.id]);setDeleting(null);})}>Delete</Button><Button variant="quiet" size="sm" onClick={()=>setDeleting(null)}>Keep</Button></>
+        ?<><span className="tai-fine">Delete this conversation?</span><Button variant="danger" size="sm" onClick={()=>void act(async()=>{await deleteTaiTranscripts([e.id]);setDeleting(null);if(e.id===shownId){setRecord(null);setReviewOpen(false);}/* what he deleted does not stay on screen */})}>Delete</Button><Button variant="quiet" size="sm" onClick={()=>setDeleting(null)}>Keep</Button></>
         :<><Button variant="primary" size="sm" aria-label={`Open ${title}`} onClick={()=>void act(()=>openOne(e.id))} data-tai-history-open>Open</Button>
           <Button variant="secondary" size="sm" aria-label={`Export ${title}`} onClick={()=>void act(async()=>exportRecord('json',await selected(e.id)))} data-tai-history-export>Export</Button>
           <Button variant="danger" size="sm" aria-label={`Delete ${title}`} onClick={()=>setDeleting(e.id)} data-tai-history-delete>Delete</Button></>}

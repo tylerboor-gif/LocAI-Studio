@@ -1,3 +1,22 @@
+# v6.8.8.11: the close (Gate Z.0 adaptive pages and side rail, then Gate Z; NOT RELEASED; candidate on `claude/beautiful-dijkstra-5j1qyg`, continued from `06328105`)
+
+Close report: [CLOSEOUT](docs/build-contract/v6.8.8.11/CLOSEOUT.md). Instruction: [SESSION_5Z](docs/build-contract/v6.8.8.11/SESSION_5Z.md). Starts from session 5's tip (run 51155791121 on `45a2a7e3`, green). The close's one CI push: TBD-CI. Pull request: TBD-PR.
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed in Gate Z.0; the native apps' versions unchanged.
+
+| Gate | State |
+|---|---|
+| The instruction and the locked supporting-spaces reference saved | `bc8ab528` (skip marker) |
+| Z.0.1 Her pages use the whole canvas; Memory in three columns with the first memory open, Receipts apart, Confirm only on unconfirmed links, Export JSON; "Where TIA looks" in Abilities; Mini TIA looks for the clear canvas | `59b7c55a` code (skip marker) |
+| Z.0.2 Apple + Paid Cloud shows no Deep brain and its cost line says whose key pays; the deep brain's sliders right under it; "(trial)" gone | `59b7c55a` code (skip marker) |
+| Z.0.3 `source-iterative-authority.tsx` waits for the real state | TBD-TESTS |
+| Z The version 6.8.8.11 in five places; the Releases entry | Written |
+| Z CLOSEOUT, BUILD_STATE, AGENTS, the code map, TEST_DISPOSITION, RESUME | Written |
+| Z The push check | TBD-PUSHCHECK |
+| Z The one closing CI push; the pull request | TBD-CI; TBD-PR |
+
+Not done and not claimed: owner-Mac acceptance; the milestone grid (Ty dispatches it); the merge (Ty merges); the archive branch (the next build's first session).
+
 # v6.8.8.11 session 5: the smoke fixes, her Thought on the stage, the paid model picker, her supporting pages (NOT RELEASED; `claude/beautiful-dijkstra-5j1qyg`, from `ebec3c5b`)
 
 Kickoff: [SESSION_5](docs/build-contract/v6.8.8.11/SESSION_5.md). Report: [GATE_S5](docs/build-contract/v6.8.8.11/GATE_S5.md). CI run 51155791121 on `45a2a7e3`: green, 489 s (545 files, 0 failed; the lane is ESCALATED on `suites.ts` and three test pages, for the grid). No Swift changed. No provider was called; $0. Stopped before Gate Z on Ty's instruction.

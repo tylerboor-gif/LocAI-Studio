@@ -66,6 +66,7 @@ Commits before the CI push carry the skip marker.
 - A few topic labels made by LocAI's fallback labeller are weak (such as `#called`): from before this session, server side.
 - An ability with no switch has no row of its own: it is named in the "Always on" line under its group, with "(asks every time)" where that holds.
 - The Mac commands, music names, Let TIA decide, deep fallback and Governor advice are under Automations & Retention › Advanced.
+- Corrected in Gate Z.0: LocAI's own words sent Ty to Abilities › Permissions & Sources › Where TIA looks, but the picker stood in System & Remote until Gate Z.0 moved it.
 
 ## Checked here
 
