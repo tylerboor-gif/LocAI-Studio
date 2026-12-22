@@ -93,3 +93,13 @@ The fix's run: [50974692110](https://github.com/tylerboor-gif/LocAI-Studio/actio
 - Whether macOS keeps its question up after 30 s, and whether a late Allow counts. If it does not, the card says so and Test permission asks again.
 - Safari on LocAI's page playing a clip that took seconds to arrive (handled, not tried).
 - A check-up started by the probe kit shows on the stage only once the Check-up page has been opened in that window: the page learns of it there.
+
+## Ty's rulings at the close (2026-12-22)
+
+This session's builder ran out of context before logging them; session 3's kickoff carries them ([SESSION_3](SESSION_3.md)).
+
+1. **Grok's voice model:** move from `grok-voice-think-fast-2.0` to `grok-voice-3.0` (the same $0.08 a minute) and offer all 28 built-in xAI voices. Session 3, Gate 0.
+2. **Music, TV and Spotify's first-permission timeouts** (`MediaModule.swift`): v6.9. No Swift changes in sessions 3 to 5.
+3. **Voice previews while Cloud voice sessions is off:** kept as built; only Zero-egress gates them.
+
+His Mac check found two things for session 3: the Handover note and Check-up running looks are too subtle (Dreaming is right as it is), and the first private-cloud turn after a start falls to Cloud Pro while the Terminal window is still opening.

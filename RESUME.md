@@ -24,9 +24,15 @@ If it runs tonight: while sleep runs, the stage's node and Mini both read **Drea
 - CI: [50974692110](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/50974692110) on `31501cfd` is green (1 min 50 s). The large run before it, [50972852047](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/50972852047) on `f0bc8d93`, passed 437 of 438 files and all 24 Swift tests; the one red was a test's own fault, fixed.
 - Report [GATE_S2](docs/build-contract/v6.8.8.11/GATE_S2.md); plan [PLAN](docs/build-contract/v6.8.8.11/PLAN.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
 
-## Next: session 3
+## Now: session 3 (in progress)
 
-Eyes and context (PLAN, item 3), from this branch's tip. No Swift.
+Kickoff [SESSION_3](docs/build-contract/v6.8.8.11/SESSION_3.md), from `4e736c90`. No Swift. Its gates go up with `[skip ci]`; one CI run at its close.
+
+## Ty's rulings (12-22, at session 2's close)
+
+1. Grok Realtime moves to `grok-voice-3.0` (same $0.08 a minute) with all 28 built-in voices: session 3, Gate 0.
+2. Music, TV and Spotify's first-permission timeouts (`MediaModule.swift`): v6.9. No Swift in sessions 3 to 5.
+3. Voice previews with Cloud voice sessions off (only Zero-egress gates them): kept as built.
 
 ## For the milestone grid at the end of the build
 
@@ -34,6 +40,4 @@ E1 (broad change) from session 1: `tests/support/evidence.ts`, `scripts/run-bund
 
 ## Questions for Ty
 
-1. **Grok's voice model.** LocAI connects with `grok-voice-think-fast-2.0`. xAI's pages on 12-22 name `grok-voice-3.0` as current (`grok-voice-latest` points to it), call `grok-voice-2.0` deprecated, and do not list ours. If Grok Realtime still connects for you, nothing is urgent. Should session 3 move it to `grok-voice-3.0`? The listed price is the same, $0.08 a minute.
-2. **Music, TV and Spotify have the same first-question fault** (their scripts end at 10 s, `MediaModule.swift`). It needs Swift, and this session was the build's one Swift change. If you have already allowed them, you will not see it. Leave it for v6.9?
-3. **Voice previews and Cloud voice sessions.** A preview plays with that switch off: your kickoff named only Zero-egress as its gate. Keep it so?
+None open.
