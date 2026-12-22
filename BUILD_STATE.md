@@ -1,6 +1,6 @@
 # v6.8.8.11: the close (Gate Z.0 adaptive pages and side rail, then Gate Z; NOT RELEASED; candidate on `claude/beautiful-dijkstra-5j1qyg`, continued from `06328105`)
 
-Close report: [CLOSEOUT](docs/build-contract/v6.8.8.11/CLOSEOUT.md). Instruction: [SESSION_5Z](docs/build-contract/v6.8.8.11/SESSION_5Z.md). Starts from session 5's tip (run 51155791121 on `45a2a7e3`, green). The close's one CI push: TBD-CI. Pull request: TBD-PR.
+Close report: [CLOSEOUT](docs/build-contract/v6.8.8.11/CLOSEOUT.md). Instruction: [SESSION_5Z](docs/build-contract/v6.8.8.11/SESSION_5Z.md). Starts from session 5's tip (run 51155791121 on `45a2a7e3`, green). The close's one CI push: run 51190532343 on `89d0951a`, green. Pull request: TBD-PR.
 
 Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed in Gate Z.0; the native apps' versions unchanged.
 
@@ -14,7 +14,8 @@ Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift chang
 | Z The version 6.8.8.11 in five places; the Releases entry | Written |
 | Z CLOSEOUT, BUILD_STATE, AGENTS, the code map, TEST_DISPOSITION, RESUME | Written |
 | Z The push check | Node 24, one file at a time: 360 of 362 test files; the other two (`tai-senses`, `v686-iphone-senses`) need swiftc, which this container has not (the CI Mac runs them). 58 script test files passed after one fix (a new test made a page's selection one too large; its assertion moved to that page's own test). The 29 files that load the dock ran again after its last fix, all passed. Boot check 69 of 69 on the final code |
-| Z The one closing CI push; the pull request | TBD-CI; TBD-PR |
+| Z The one closing CI push | `89d0951a`: run 51190532343, green, 4 min 44 s; receipt valid: 8 passed, 0 failed, 1 not run (the quick lane: 356 of 356 files, ESCALATED, for the grid) |
+| Z The pull request | TBD-PR |
 
 Not done and not claimed: owner-Mac acceptance; the milestone grid (Ty dispatches it); the merge (Ty merges); the archive branch (the next build's first session).
 

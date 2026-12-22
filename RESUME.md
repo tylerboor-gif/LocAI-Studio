@@ -23,7 +23,7 @@
 ## Status and links
 
 - Branch `claude/beautiful-dijkstra-5j1qyg`. Candidate, not released, not merged.
-- CI: TBD-CI
+- CI: [51190532343](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51190532343) on `89d0951a`: green, 4 min 44 s; receipt valid, 0 failed (356 of 356 files). The lane reads ESCALATED: that is the grid's to answer.
 - Pull request: TBD-PR
 - Close report: [CLOSEOUT](docs/build-contract/v6.8.8.11/CLOSEOUT.md); plan [PLAN](docs/build-contract/v6.8.8.11/PLAN.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
 

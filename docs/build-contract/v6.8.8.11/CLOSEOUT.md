@@ -1,6 +1,6 @@
 # v6.8.8.11 "Fast Lane, Living Stage, Eyes Everywhere & Sharp Memory": close
 
-**NOT RELEASED. Candidate.** Built in five sessions, then Gate Z.0 and Gate Z, on `claude/beautiful-dijkstra-5j1qyg`, from `main` at `8a6c6a45` (v6.8.8.10 merged). The close's CI push: TBD-CI. Pull request: TBD-PR. Ty dispatches `milestone-full-grid.yml` once on the candidate and merges; nobody else does either.
+**NOT RELEASED. Candidate.** Built in five sessions, then Gate Z.0 and Gate Z, on `claude/beautiful-dijkstra-5j1qyg`, from `main` at `8a6c6a45` (v6.8.8.10 merged). The close's CI push: run 51190532343 on `89d0951a`, green, receipt valid with 0 failed. Pull request: TBD-PR. Ty dispatches `milestone-full-grid.yml` once on the candidate and merges; nobody else does either.
 
 Built and checked on Linux. Nothing here is owner-Mac acceptance.
 
@@ -51,7 +51,7 @@ The plan's five things to prove ([PLAN](PLAN.md)):
 | [51121981038](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51121981038) | `1f49c290` (S4) | Red; 529 of 530 files, one test's own setup | 8 min 53 s | GATE_S4 |
 | [51126325682](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51126325682) | `4ddcefa9` (S4) | Green; 31 of 31 files | 1 min 43 s | GATE_S4 |
 | [51155791121](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51155791121) | `45a2a7e3` (S5) | Green; 545 files, 0 failed; ESCALATED | 8 min 9 s | GATE_S5 |
-| Gate Z | see TBD-CI | TBD-CI | TBD-CI | the close |
+| [51190532343](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51190532343) | `89d0951a` (Gate Z) | Green; 356 of 356 files, 0 flaky; receipt valid (8 passed, 0 failed, 1 not run); ESCALATED (E1, two test pages) | 4 min 44 s | the close |
 
 ## Tests
 
@@ -78,6 +78,8 @@ Broad changes the gate reports name:
 - `scripts/run-bundled-test.mjs` (sessions 1 and 4).
 - Four test pages under `tests/support/` that the lane's planner ties to no test: `capability-rows-layout`, `controls-layout`, `rail-layout` (session 5; the first two again in Gate Z.0) and `tia-pages-layout` (Gate Z.0). The tests that open them run in the lane.
 - `package.json` and `package-lock.json` (the version).
+
+The close's run left nine milestone-tier files to the grid; all nine passed in the builder's container.
 
 Over the whole build the CI workflows and the quick lane's own scripts changed too (session 1). The grid has not run. Eight milestone-tier files that touch session 3's code were run in the container then and passed.
 
