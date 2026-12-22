@@ -25,7 +25,14 @@ export const XAI_TTS_URL = 'https://api.x.ai/v1/tts';
 export const GEMINI_TTS_URL = `https://generativelanguage.googleapis.com/v1beta/models/${PREVIEW_MODEL.gemini}:generateContent`;
 export const previewDirFor = (selfRoot) => join(selfRoot, '.locai', 'tai', 'voices', 'previews');
 const NAME = { gemini: 'Google', xai: 'xAI' };
-class Refused extends Error { constructor(status, code, message) { super(message); this.status = status; this.code = code; } }
+/** A provider may quote the key it was sent; it is taken out of the words before they are shown. */
+const withoutKeys = (text, headers) => Object.values(headers).map(v => String(v).replace(/^Bearer /, '')).filter(k => k.length >= 6).reduce((t, k) => t.split(k).join('(your key)'), text);
+class Refused extends Error {
+  /** `charged`: the provider may have been paid for an answer that is no clip: its own token counts, when it gave them. */
+  constructor(status, code, message, charged = null) { super(message); this.status = status; this.code = code; this.charged = charged; }
+}
+/** A request that never left this Mac. Anything else that breaks off may have been made, and paid for. */
+const NEVER_SENT = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT']);
 
 /** Raw 16-bit little-endian PCM as a WAV file (the standard 44-byte header). Pure. */
 export function wavOf(pcm, sampleRate = 24000, channels = 1) {
@@ -78,30 +85,32 @@ export function createVoicePreviews({ dir, now = () => Date.now(), fetchImpl = (
     return { clip: c, audio };
   }
 
-  async function ask(provider, url, headers, body) {
-    let r;
-    try { r = await fetchImpl(url, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(timeoutMs) }); }
-    catch (e) { throw e?.name === 'TimeoutError' ? new Refused(504, 'TIMEOUT', `${NAME[provider]} did not answer in ${Math.round(timeoutMs / 1000)} seconds. It may still have charged for the clip.`) : new Refused(502, 'UNREACHABLE', `LocAI could not reach ${NAME[provider]}. Nothing was charged.`); }
-    if (r.ok) return r;
-    const j = await r.json().catch(() => null), said = String(j?.error?.message ?? (typeof j?.error === 'string' ? j.error : '')).replace(/\s+/g, ' ').slice(0, 160);
-    throw new Refused(r.status === 401 || r.status === 403 || r.status === 429 ? r.status : 502, 'REFUSED', `${NAME[provider]} refused the preview (HTTP ${r.status})${said ? `: ${said}` : ''}.`);
+  /** Asks the provider and reads its whole answer with `read`, both inside the one time limit. */
+  async function ask(provider, url, headers, body, read) {
+    let r, answer;
+    try { r = await fetchImpl(url, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(timeoutMs) }); if (r.ok) answer = await read(r); }
+    catch (e) { throw e?.name === 'TimeoutError' ? new Refused(504, 'TIMEOUT', `${NAME[provider]} did not answer in ${Math.round(timeoutMs / 1000)} seconds. It may still have charged for the clip.`, {}) : r?.ok ? new Refused(502, 'UNREACHABLE', `${NAME[provider]}'s answer was cut off. It may still have charged for the clip.`, {})
+      : NEVER_SENT.has(e?.cause?.code) ? new Refused(502, 'UNREACHABLE', `LocAI could not reach ${NAME[provider]}. Nothing was charged.`)
+      : new Refused(502, 'UNREACHABLE', `The connection to ${NAME[provider]} broke off. It may still have charged for the clip.`, {}); }
+    if (r.ok) return answer;
+    const j = await r.json().catch(() => null), said = String(j?.error?.message ?? (typeof j?.error === 'string' ? j.error : '')).replace(/\s+/g, ' ');
+    throw new Refused(r.status === 401 || r.status === 403 || r.status === 429 ? r.status : 502, 'REFUSED', `${NAME[provider]} refused the preview (HTTP ${r.status})${said ? `: ${withoutKeys(said, headers).slice(0, 160)}` : ''}.`);
   }
-  const noAudio = (provider) => new Refused(502, 'NO_AUDIO', `${NAME[provider]} answered without audio LocAI can play. It may still have charged for it.`);
+  const noAudio = (provider, usage = null) => new Refused(502, 'NO_AUDIO', `${NAME[provider]} answered without audio LocAI can play. It may still have charged for it.`, { usage });
   /** One clip from its provider: `{ audio, mime, usage, seconds }`. */
   async function make({ provider, voiceId, text, key }) {
     if (provider === 'xai') {
-      const r = await ask('xai', XAI_TTS_URL, { Authorization: `Bearer ${key}` }, { text, voice_id: voiceId, language: 'en' });
-      const audio = Buffer.from(await r.arrayBuffer());
+      const audio = await ask('xai', XAI_TTS_URL, { Authorization: `Bearer ${key}` }, { text, voice_id: voiceId, language: 'en' }, async r => Buffer.from(await r.arrayBuffer()));
       if (!isMp3(audio) || audio.length > MAX_AUDIO_BYTES) throw noAudio('xai');
       return { audio, mime: 'audio/mpeg', usage: null, seconds: null };
     }
-    const r = await ask('gemini', GEMINI_TTS_URL, { 'x-goog-api-key': key }, { contents: [{ parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voiceId } } } } });
-    const j = await r.json().catch(() => null), part = j?.candidates?.[0]?.content?.parts?.find(p => typeof p?.inlineData?.data === 'string')?.inlineData;
+    const j = await ask('gemini', GEMINI_TTS_URL, { 'x-goog-api-key': key }, { contents: [{ parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voiceId } } } } }, async r => { const t = await r.text(); try { return JSON.parse(t); } catch { return null; } });
+    const part = j?.candidates?.[0]?.content?.parts?.find(p => typeof p?.inlineData?.data === 'string')?.inlineData;
     let audio = part ? Buffer.from(part.data, 'base64') : null; const mime = String(part?.mimeType ?? '').toLowerCase();
     // Google sends a whole WAV for a request like this one; raw 16-bit PCM ("audio/L16;rate=24000") is given its header here.
     if (audio?.length && /^audio\/(?:l16|pcm)\b/.test(mime)) audio = wavOf(audio.subarray(0, audio.length - (audio.length % 2)), Number(/rate=(\d+)/.exec(mime)?.[1]) || 24000);
     const facts = audio?.length && audio.length <= MAX_AUDIO_BYTES ? wavFacts(audio) : { error: 'none' };
-    if (facts.error || !(facts.durationSec > 0)) throw noAudio('gemini');
+    if (facts.error || !(facts.durationSec > 0)) throw noAudio('gemini', j?.usageMetadata ?? null);
     return { audio, mime: 'audio/wav', usage: j?.usageMetadata ?? null, seconds: facts.durationSec };
   }
 
@@ -113,6 +122,7 @@ export function createVoicePreviews({ dir, now = () => Date.now(), fetchImpl = (
     if (!voiceId) throw new Refused(422, 'INVALID', `${NAME[provider]} has no such voice.`);
     const key = createHash('sha256').update(previewIdentity(provider, voiceId, text)).digest('hex'), hit = cached(key);
     if (hit) return { ok: true, cached: true, estimatedUsd: 0, key, model: hit.clip.model, mime: hit.clip.mime, audioBase64: hit.audio.toString('base64') };
+    if (body.cachedOnly === true) throw new Refused(409, 'NOT_SAVED', 'That clip is no longer saved on this Mac. Nothing was sent.');   // the page promised $0
     const why = body.zeroEgress === true ? 'Zero-egress is on, so nothing leaves this Mac.' : zeroEgress();
     if (why) throw new Refused(403, 'ZERO_EGRESS', `${why} Clips already saved here still play.`);
     const running = flying.get(key);
@@ -120,12 +130,17 @@ export function createVoicePreviews({ dir, now = () => Date.now(), fetchImpl = (
     const sent = typeof body.apiKey === 'string' ? body.apiKey.trim() : '', apiKey = provider === 'xai' ? envValue('XAI_API_KEY') || sent : sent;
     if (!apiKey) throw new Refused(412, 'NO_API_KEY', provider === 'xai' ? 'No xAI key. Connect xAI in LocAI or set XAI_API_KEY in .env. Nothing was sent.' : 'No Gemini key. Connect Gemini in LocAI. Nothing was sent.');
     if (apiKey.length > 4096 || /[\r\n]/.test(apiKey)) throw new Refused(422, 'INVALID', 'That key is not usable.');
+    /** What a clip cost, kept until the page has it in the ledger. `unsure`: he may have been charged, and got no clip. */
+    const spent = (t, usd, unsure) => { open(); const row = usd > 0 ? { id: `tai-voice-preview-${key.slice(0, 16)}-${t}`, at: t, provider, voiceId, model: PREVIEW_MODEL[provider], usd, chars: text.length, ...(unsure ? { unsure } : {}) } : null; if (row) index.spend = [...index.spend, row].slice(-MAX_SPEND_ROWS); return row; };
     const work = (async () => {
-      const out = await make({ provider, voiceId, text, key: apiKey }), t = now(), usd = previewUsd({ provider, tier, text, at: t, usage: out.usage, seconds: out.seconds });
+      const out = await make({ provider, voiceId, text, key: apiKey }).catch(e => {
+        if (e instanceof Refused && e.charged) { const t = now(), counted = !!e.charged.usage; if (spent(t, previewUsd({ provider, tier, text, at: t, usage: e.charged.usage ?? null }), counted ? 'no-clip' : 'unknown')) { try { save(); } catch { /* the row stays in memory */ } } }
+        throw e;
+      });
+      const t = now(), usd = previewUsd({ provider, tier, text, at: t, usage: out.usage, seconds: out.seconds });
       const clip = { key, provider, voiceId, text, mime: out.mime, bytes: out.audio.length, createdAt: t, lastUsedAt: t, estimatedUsd: usd, model: PREVIEW_MODEL[provider] };
-      const row = usd > 0 ? { id: `tai-voice-preview-${key.slice(0, 16)}-${t}`, at: t, provider, voiceId, model: clip.model, usd, chars: text.length } : null;
+      const row = spent(t, usd, null);
       let saved = true;
-      open(); if (row) index.spend = [...index.spend, row].slice(-MAX_SPEND_ROWS);
       // It is paid for: he hears it even when it could not be kept.
       try { put(fileOf(clip), out.audio); index.clips.set(key, clip); trim(key); save(); } catch (e) { saved = false; index.clips.delete(key); log(`[tai-voice-preview] a clip could not be kept (${e?.code ?? 'error'})`); try { save(); } catch { /* the row stays in memory */ } }
       return { ok: true, cached: false, saved, estimatedUsd: usd, key, model: clip.model, mime: clip.mime, audioBase64: out.audio.toString('base64'), ...(row ? { spend: row } : {}) };

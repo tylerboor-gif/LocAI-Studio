@@ -162,7 +162,7 @@ import { watchSleepWork } from '../utils/tai/sleep/sleepWork';
 import { endBackground } from '../utils/tai/jobs/background';   // v6.8.8.11 s2 (Gate A)
 import { useBackgroundWork } from './useBackgroundWork';
 import { TaiCloudVoicePreviews } from './TaiCloudVoicePreviews';   // v6.8.8.11 s2 (Gate B)
-import { previewPlaying, stopPreview } from '../utils/tai/voicePreviews';
+import { previewActive, stopPreview } from '../utils/tai/voicePreviews';
 import { noteRealtimeSession, noteRealtimeSelected, sessionSpendUsd } from '../utils/tai/brains/realtimeSpend';
 import { isRealtimeVoiceMode, realtimeVoiceFor, realtimeVoiceRoster, REALTIME_VOICE_MODES } from '../utils/tai/realtimeVoices';   // v6.8.8.10 s5 (0.8)
 /** v6.8.8 D2: how often Mini TAI's placement counts are written (a row only when there were placements). */
@@ -653,7 +653,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       const current = controller.getSnapshot();
       if (e.repeat || !e.ctrlKey || !e.altKey || e.metaKey || !(e.code === 'Period' || e.key === '.')) return;
       // v6.8.8.11 s2 (Gate B): a voice preview he is hearing is what Stop means; it never ends "Hey TIA" listening under it.
-      if (previewPlaying()) { e.preventDefault(); e.stopPropagation(); stopPreview(); }
+      if (previewActive()) { e.preventDefault(); e.stopPropagation(); stopPreview(); }
       else if (current.mode !== 'text' && !ENDED.includes(current.state)) { e.preventDefault(); e.stopPropagation(); ownerStop(); }
       else if (sayingNow()) { e.preventDefault(); e.stopPropagation(); stopSaying(); }   // v6.8.7.3 D4: a Say with no conversation open
     };

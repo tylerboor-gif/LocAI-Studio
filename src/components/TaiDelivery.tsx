@@ -46,6 +46,7 @@ import { STATE_WORD } from './BrowserLiveView';
 import { transcriptLines, type TaiSessionV1 } from '../utils/tai/sessionProtocol';
 import { openNodeAt, setNodeLevel, setOpenNode, NODE_KINDS, WORK_NODE_KINDS, type NodeKind, type OpenNodeKind, type WorkNodeKind } from './tai/deliveryBus';
 import { countdownPlace } from './tai/TaiCountdowns';
+import { BACKGROUND_LABEL } from './tai/backgroundLook';
 import { setWaitingLabel, registerWaitingOpener } from '../utils/tai/delivery/waiting';
 
 export const RIBBON_FADE_MS = 8000;
@@ -250,7 +251,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   const [open, setOpen] = useState<NodeKind | 'all' | null>(null), [busy, setBusy] = useState<string | null>(null), [said, setSaid] = useState('');
   // E2: the typed decision's "waiting" opens this popover (only when something is open and it can be drawn).
   const labelRef = useRef<string | null>(null); labelRef.current = label;
-  useEffect(() => registerWaitingOpener(() => { if (!labelRef.current) return false; setOpen('all'); return true; }), []);
+  useEffect(() => registerWaitingOpener(() => { if (!labelRef.current) return false; setSaid(''); setOpen('all'); return true; }), []);
   const nodeEls = useRef<Partial<Record<NodeKind, HTMLButtonElement | null>>>({}), card = useRef<HTMLDivElement | null>(null);
   const opener = useRef<NodeKind | null>(null);
   const labelSize = useRef<Partial<Record<NodeKind, { w: number; h: number }>>>({}), stageEdges = useRef<{ floor?: number; timers: { w: number; h: number } | null }>({ timers: null });
@@ -264,7 +265,8 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
       const labels: Array<{ el: HTMLElement; box: LabelBox }> = [];
       for (const kind of NODE_KINDS) {
         const el = nodeEls.current[kind]; if (!el || !a) continue;
-        const at = openNodeAt(kind) ?? { ...(a.mini ? (kind === 'ideas' || kind === 'changes' ? miniNode(a.orb, kind) : { x: a.orb.left, y: a.orb.top }) : stageNode(a.ring, kind)), front: 1 };
+        // Calm or reduced motion: the network is drawn about twice a second, so its last place holds a little longer.
+        const at = openNodeAt(kind, horizonStill() ? 1500 : 500) ?? { ...(a.mini ? (kind === 'ideas' || kind === 'changes' ? miniNode(a.orb, kind) : { x: a.orb.left, y: a.orb.top }) : stageNode(a.ring, kind)), front: 1 };
         el.style.left = `${at.x}px`; el.style.top = `${at.y}px`; el.dataset.front = at.front >= 0.45 ? 'true' : 'false';
         const size = labelSize.current[kind];
         if (!a.mini && size) labels.push({ el, box: { x: at.x + 18, y: at.y - size.h / 2, w: size.w, h: size.h } });
@@ -298,14 +300,15 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   // popover closes when the work ends (Escape's focus goes back to nothing that is gone).
   const running = work.map(w => w.kind).join('|');
   useEffect(() => { for (const k of WORK_NODE_KINDS) { const w = work.find(x => x.kind === k); setOpenNode(k, w ? 1 : 0, w ? k : ''); setNodeLevel(k, w?.level); } }, [work]);
-  useEffect(() => { setOpen(o => (o && (WORK_NODE_KINDS as readonly string[]).includes(o) && !running.split('|').includes(o) ? null : o)); }, [running]);
+  // What an action answered stays to be read ("Paused…" ends the very work it is about) until he closes it.
+  useEffect(() => { setOpen(o => (o && (WORK_NODE_KINDS as readonly string[]).includes(o) && !running.split('|').includes(o) && !said && busy !== o ? null : o)); }, [running, said, busy]);
   useEffect(() => () => { for (const k of WORK_NODE_KINDS) { setOpenNode(k, 0, ''); setNodeLevel(k, undefined); } }, []);
   useEffect(() => {
     if (!open) return;
     // U4: a click in Mini TIA's composer or its conversation never closes the popover (they are independent). A click on a
     // node is the node's own (it switches the list or closes it).
-    const away = (e: PointerEvent) => { const t = e.target as Element; if (!card.current?.contains(t) && !t?.closest?.('[data-tai-open-node]') && !t?.closest?.('[data-tai-whisper]')) setOpen(null); };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(null); (opener.current ? nodeEls.current[opener.current] : null)?.focus?.(); } };
+    const away = (e: PointerEvent) => { const t = e.target as Element; if (!card.current?.contains(t) && !t?.closest?.('[data-tai-open-node]') && !t?.closest?.('[data-tai-whisper]')) { setSaid(''); setOpen(null); } };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setSaid(''); setOpen(null); (opener.current ? nodeEls.current[opener.current] : null)?.focus?.(); } };
     document.addEventListener('pointerdown', away, true); document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc); };
   }, [open]);
@@ -332,6 +335,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   const where = anchor.mini ? 'mini' : 'ring';
   const showChanges = open === 'all' || open === 'changes', showIdeas = open === 'all' || open === 'ideas';
   const workOpen = !anchor.mini ? work.find(w => w.kind === open) ?? null : null;
+  const workSaid = !anchor.mini && !workOpen && !!said && (WORK_NODE_KINDS as readonly string[]).includes(open ?? '');   // its work has ended; its answer has not been read
   const termsOnStage = !anchor.mini && !!termsCard;   // H9: while it is open, the ideas popover gives way
   return createPortal(<>
     {/* v6.8.8.7 s4 (C2): anything counting down, beside her and on the horizon's rim, on the stage and on Mini TIA. */}
@@ -354,12 +358,12 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
         {termsCard}
       </div>
     )}
-    {open && !termsOnStage && (workOpen || showChanges || showIdeas) && (
-      <div ref={card} className="tai-drawer" data-tai-drawer data-tai-drawer-list={open} data-anchor={where} style={drawerStyle} role="dialog" aria-label={workOpen ? workOpen.label : open === 'ideas' ? 'Her ideas' : open === 'changes' ? 'What changed' : 'What is waiting'}>
+    {open && !termsOnStage && (workOpen || workSaid || showChanges || showIdeas) && (
+      <div ref={card} className="tai-drawer" data-tai-drawer data-tai-drawer-list={open} data-anchor={where} style={drawerStyle} role="dialog" aria-label={workOpen ? workOpen.label : workSaid ? BACKGROUND_LABEL[open as WorkNodeKind] : open === 'ideas' ? 'Her ideas' : open === 'changes' ? 'What changed' : 'What is waiting'}>
         <Surface level={2}>
-          <section aria-label={workOpen ? 'What it is doing' : 'Open items'} data-tai-drawer-items>
+          <section aria-label={workOpen || workSaid ? 'What it is doing' : 'Open items'} data-tai-drawer-items>
             {workOpen && <WorkItem key={workOpen.kind} w={workOpen} busy={busy === workOpen.kind} onAct={(_, run) => void act(workOpen.kind, async () => run())} />}
-            {!workOpen && !(showChanges && (changes.length || jobs)) && !(showIdeas && ideas.length) && <p className="ui-note">Nothing is waiting.</p>}
+            {!workOpen && !workSaid && !(showChanges && (changes.length || jobs)) && !(showIdeas && ideas.length) && <p className="ui-note">Nothing is waiting.</p>}
             {showChanges && changes.map(c => { const { pitch, why } = changePitch(c); return (
               <article key={c.id} className="tai-drawer-item" data-tai-drawer-change={c.id}>
                 <p className="tai-drawer-pitch">{pitch}</p>

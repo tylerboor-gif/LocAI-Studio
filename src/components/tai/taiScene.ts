@@ -123,7 +123,7 @@ export class TaiScene {
   private openIdx: Record<NodeKind, number> = { ideas: -1, changes: -1, dreaming: -1, 'checkup-running': -1, 'handover-note': -1 }; private openRev: Record<NodeKind, number> = { ideas: 0, changes: 0, dreaming: 0, 'checkup-running': 0, 'handover-note': 0 };
   private acc = 0; private arcAcc = 0; private misAcc = 0; private time = 0;
   private frames = 0; private broken = false; private disposed = false;
-  private raf = 0; private last = 0; private active = false; private dirty = true;
+  private raf = 0; private last = 0; /** when a frame was last drawn (under reduced motion most are not) */ private lastDrawn = 0; private active = false; private dirty = true;
   private sizeKey = ''; private compactTick = 0; private frameCap: number | null = null;
   private frameBudget = new FrameBudget();
   private fpsFrames = 0; private fpsT = 0; private fps = 0;
@@ -292,7 +292,7 @@ export class TaiScene {
   setActive(active: boolean): void {
     if (this.disposed || this.broken || active === this.active) return;
     this.active = active;
-    if (active) { this.last = this.compactTick = performance.now(); this.dirty = true; this.frameBudget = new FrameBudget(); this.raf = requestAnimationFrame(this.frame); }
+    if (active) { this.last = this.lastDrawn = this.compactTick = performance.now(); this.dirty = true; this.frameBudget = new FrameBudget(); this.raf = requestAnimationFrame(this.frame); }
     else cancelAnimationFrame(this.raf);
   }
   setCompact(compact: boolean): void { if (this.opts.compact === compact) return; this.opts.compact = compact; this.compactTick = performance.now(); if(this.compactComposite)this.compactComposite.enabled=compact; this.renderer.setClearColor(compact ? 0x000000 : 0x05070d, compact ? 0 : 1); this.dirty = true; }
@@ -300,8 +300,6 @@ export class TaiScene {
   setRuntime(v:TaiRuntimeVisual):void { this.runtime=v; this.dirty=true; }
   /** v6.8.8.11 s2 (Gate A): his Dreaming sliders (shapeshift depth, chromatophore richness, camouflage fade). */
   setDream(d: DreamSettings): void { this.dream = { ...d }; this.dirty = true; }
-  /** v6.8.8.11 s2 (Gate A): something lit on the network changed (a node came or went): draw it under reduced motion too. */
-  redraw(): void { this.dirty = true; }
   /** v6.8.6.1 Gate D — a frame cap (e.g. 12 fps while scribing); null restores the normal budget. */
   setFrameCap(fps:number|null):void { this.frameCap=fps&&fps>0?fps:null; this.compactTick=performance.now(); this.dirty=true; }
   setReducedMotion(r: boolean): void { this.opts.reducedMotion = r; this.dirty = true; if (r) { this.vx = this.vy = 0; this.handoff = null; this.charge = 0; this.pulses = []; this.arcs = []; this.fl.fill(0); } }
@@ -505,9 +503,9 @@ export class TaiScene {
     const reduce = this.opts.reducedMotion, VOL = this.opts.volatility;
     // Reduced motion renders only when something actually changed.
     // v6.8.8.11 s2 (Gate A): while she dreams the slow colours still turn (nothing moves), a few frames a second.
-    const bg = isBackgroundLook(this.runtime.state) ? this.runtime.state : null, dreamy = bg === 'dreaming' || this.bgMix.dreaming > 0;
-    if (reduce && !this.dirty && !(dreamy && elapsed >= DREAM_STILL_FRAME_MS) && !this.hl.some((v, i) => Math.abs((this.targetHl(i)) - v) > 0.01)) return;
-    this.dirty = false;
+    const bg = isBackgroundLook(this.runtime.state) ? this.runtime.state : null, dreamy = bg === 'dreaming' || this.bgMix.dreaming > 0, sinceDrawn = now - this.lastDrawn;
+    if (reduce && !this.dirty && !(dreamy && sinceDrawn >= DREAM_STILL_FRAME_MS) && !this.hl.some((v, i) => Math.abs((this.targetHl(i)) - v) > 0.01)) return;
+    this.dirty = false; this.lastDrawn = now;
     const t0 = performance.now();
     this.time += dt; this.idle += dt;
     const hi = this.highlight(), hc = hi >= 0 ? TAI_CLUSTERS[hi].color : TAI_BASE_COLOR;
@@ -517,7 +515,7 @@ export class TaiScene {
        everything that flickers (arcs, misfires, ambient pulses); its waves run slower under reduced motion. */
     for (const k of WORK_NODE_KINDS) { const t = bg === k ? 1 : 0; this.bgMix[k] = reduce ? t : Math.abs(this.bgMix[k] - t) < 0.004 ? t : this.bgMix[k] + (t - this.bgMix[k]) * (1 - Math.exp(-dt * (t ? 1.6 : 12))); }
     const dreamMix = this.bgMix.dreaming, sweepMix = this.bgMix['checkup-running'], noteMix = this.bgMix['handover-note'], hush = 1 - dreamMix;
-    if (bg === 'dreaming') { const step = reduce ? Math.min(0.5, elapsed / 1000) : dt; this.dreamT += step; this.waveT += step * (reduce ? DREAM_STILL_WAVE : 1); } else if (dreamMix === 0) { this.dreamT = 0; this.waveT = 0; }
+    if (bg === 'dreaming') { const step = reduce ? Math.min(0.5, Math.max(0, sinceDrawn) / 1000) : dt; this.dreamT += step; this.waveT += step * (reduce ? DREAM_STILL_WAVE : 1); } else if (dreamMix === 0) { this.dreamT = 0; this.waveT = 0; }
     const dream = dreamAt(this.dreamT);
     if (bg && bg !== 'dreaming') this.bgT += dt; else if (sweepMix === 0 && noteMix === 0) { this.bgT = 0; this.bgVisit = -1; this.traceAcc = 0; }
     const e = reduce ? 0.1 : this.energy * (1 - 0.7 * dreamMix);

@@ -117,13 +117,20 @@ final class DesktopBridgeModule: BrokerModule {
         }
     }
     private func test(_ call: BrokerCall, bundleId: String, name: String) {
-        // `tell` would open an app that is not running: it is said, never opened.
-        guard !NSRunningApplication.runningApplications(withBundleIdentifier: bundleId).isEmpty else { call.finish(["app": name, "bundleId": bundleId, "automation": "not-running"]); return }
-        run(call, app: bundleId, { DesktopBridgeModule.testScript(bundleId, seconds: $0) }) { [weak self] o, first in
-            guard let self else { return }
-            if o.failure != nil || o.timedOut || o.stopped || o.automationRefused || o.eventTimedOut { self.failed(call, o, name, first: first); return }
-            // -600: it was closed in between, so it was not asked. Any other error is the app's own answer: macOS let the question through.
-            call.finish(["app": name, "bundleId": bundleId, "automation": o.errorNumber == -600 ? "not-running" : "answered"])
+        // `tell` would open an app that is not running: it is said, never opened. Read from the process table now
+        // (handsRunningApps): macOS's own list of running apps goes stale in a process with no run loop, as this one is.
+        DispatchQueue.global(qos: .userInitiated).async {
+            let open = handsRunningApps().contains { $0.target.bundleId == bundleId }
+            DispatchQueue.main.async {
+                guard !call.finished else { return }
+                guard open else { call.finish(["app": name, "bundleId": bundleId, "automation": "not-running"]); return }
+                self.run(call, app: bundleId, { DesktopBridgeModule.testScript(bundleId, seconds: $0) }) { [weak self] o, first in
+                    guard let self else { return }
+                    if o.failure != nil || o.timedOut || o.stopped || o.automationRefused || o.eventTimedOut { self.failed(call, o, name, first: first); return }
+                    // -600: it was closed in between, so it was not asked. Any other error is the app's own answer: macOS let the question through.
+                    call.finish(["app": name, "bundleId": bundleId, "automation": o.errorNumber == -600 ? "not-running" : "answered"])
+                }
+            }
         }
     }
 
@@ -244,7 +251,18 @@ final class DesktopBridgeModule: BrokerModule {
                     let url = lines.count > 1 ? desktopWebUrl(lines[1]) : nil
                     let title = lines.count > 2 ? desktopLine(lines[2...].joined(separator: " ")) : ""
                     guard let url else { call.finish(["browser": name, "bundleId": target.bundleId, "reason": "not-a-web-page"]); return }
-                    call.finish(["browser": name, "bundleId": target.bundleId, "url": url, "title": title])
+                    let tab: [String: Any] = ["browser": name, "bundleId": target.bundleId, "url": url, "title": title]
+                    guard target.bundleId == "com.apple.Safari" else { call.finish(tab); return }
+                    // Safari's script cannot ask whether its window is private, and it may have waited half a minute on macOS's question:
+                    // the window in front is looked at again, and what was read is dropped unless it is plainly not a private one.
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        let nowPrivate = self.safariPrivate(target.pid)
+                        DispatchQueue.main.async {
+                            guard !call.finished else { return }
+                            if nowPrivate == false { call.finish(tab); return }
+                            call.finish(["browser": name, "bundleId": target.bundleId, "private": true, "reason": nowPrivate == nil ? "window-unreadable" : "private"])
+                        }
+                    }
                 }
             }
         }

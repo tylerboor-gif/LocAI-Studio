@@ -471,7 +471,7 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
     };
     const unrecorded = (r: { outcomeRecorded?: boolean }, text: string) => r.outcomeRecorded === false ? `${text} I couldn't record the outcome, so it shows as uncertain in TIA Activity.` : text;
     try {
-      const capability = c, caption = READ_WORK[c.id];
+      const capability = c, caption = READ_WORK[c.id] && (request.args as { firstGrant?: unknown } | undefined)?.firstGrant === true ? 'Asking macOS for permission' : READ_WORK[c.id];   // v6.8.8.11 s2: his Test permission reads nothing
       const run = () => exec(args, { capability, request: req, signal: req.signal });
       const result = await (caption ? whileWorking(`read:${c.id}:${++readSeq}`, caption, run) : run()) as ExecResult<T>;
       execMs = performance.now() - e0;

@@ -3,14 +3,14 @@
 // this Mac plays at once for $0, with Zero-egress on too; any other is made once by the provider on his own key, at the price
 // said beside the button, and kept. Nothing plays or is asked for without his press. `blocked`: why a clip may not play now (a
 // conversation or minutes have the microphone); a clip playing then stops, as it does when TIA starts to speak.
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { Badge, Button, ButtonRow, Field, Segmented, Select, Surface, SurfaceHead } from './ui';
 import { cloudPrefsRevision, cloudBlockedReason, subscribeCloudPrefs } from '../utils/tai/cloudPrefs';
 import { geminiLiveProfilesVersion, subscribeGeminiLiveProfiles } from '../utils/tai/geminiLiveProfiles';
 import { sayingNow, stopSaying, subscribeSaying } from '../utils/tai/triggers/sayAloud';
 import {
-  clearPreviewClips, clipFor, geminiPreviewKeys, loadPreviewChoice, playPreview, previewAudio, previewClips, previewDefaultVoice, previewPlaying, previewRevision, previewRoster,
-  previewText, previewUsd, readyPreview, savePreviewChoice, stopPreview, subscribePreview, PREVIEW_TEXT_DEFAULT, PREVIEW_TEXT_MAX, type PreviewChoice, type PreviewClip, type PreviewProvider,
+  clearPreviewClips, clipFor, geminiPreviewKeys, loadPreviewChoice, playPreview, previewAudio, previewClips, previewActive, previewDefaultVoice, previewPlaying, previewRevision, previewRoster,
+  previewText, previewUsd, previewWanted, readyPreview, savePreviewChoice, stopPreview, subscribePreview, PREVIEW_TEXT_DEFAULT, PREVIEW_TEXT_MAX, type PreviewChoice, type PreviewClip, type PreviewProvider,
 } from '../utils/tai/voicePreviews';
 
 const PLAY_ID = 'cloud-voice-preview';
@@ -28,29 +28,29 @@ export function TaiCloudVoicePreviews({ xaiApiKey, blocked = null }: { xaiApiKey
   const change = (p: Partial<PreviewChoice>) => { const next = { ...choice, ...p }; setChoice(next); savePreviewChoice(next); setSaid(null); };
   const read = useCallback(() => previewClips().then(setClips, () => undefined), []);
   useEffect(() => { void read(); }, [read]);
-  // Which press the sound belongs to: Stop, leaving the page or something with the microphone means it no longer plays when it arrives.
-  const press = useRef(0);
-  const quiet = useCallback(() => { press.current++; stopPreview(); }, []);
+  // Stop, leaving the page or something with the microphone: a clip still on its way is kept, and does not play when it arrives.
+  const quiet = useCallback(() => { stopPreview(); }, []);
   useEffect(() => quiet, [quiet]);
   useEffect(() => { if (blocked || speaking) quiet(); }, [blocked, speaking, quiet]);
 
   const { provider } = choice, roster = previewRoster(provider), voiceId = choice.voice[provider] ?? previewDefaultVoice(provider);
   const text = previewText(choice.text), saved = text ? clipFor(clips, provider, voiceId, text) : null, keys = geminiPreviewKeys(choice.tier);
-  const free = provider === 'gemini' && keys.tier === 'free', cloudOff = cloudBlockedReason(), playing = previewPlaying() === PLAY_ID;
+  const free = provider === 'gemini' && keys.tier === 'free', cloudOff = cloudBlockedReason(), active = previewActive() === PLAY_ID, playing = previewPlaying() === PLAY_ID;
   const why = !text ? `Write a sample of 1 to ${PREVIEW_TEXT_MAX} characters.` : blocked ?? (!saved && cloudOff ? `${cloudOff} Voices already saved here still play.` : null);
   const cost = !text || saved ? null : free ? 'First play: $0 on your free Google key (Google may use the line to improve its products). Saved on this Mac.'
     : `First play: about ${smallUsd(previewUsd({ provider, tier: keys.tier, text, at: Date.now() }))}. Saved on this Mac for free replay.`;
 
   const play = async () => {
     if (!text || why) return;
-    const mine = ++press.current; setBusy(true); setSaid(null); readyPreview();
+    setBusy(true); setSaid(null); const mine = readyPreview(PLAY_ID);
     try {
-      const clip = await previewAudio({ provider, voiceId, text, tier: keys.tier, ...(saved ? {} : { apiKey: provider === 'xai' ? xaiApiKey : keys.key }) });
+      const clip = await previewAudio({ provider, voiceId, text, tier: keys.tier, ...(saved ? { cachedOnly: true } : { apiKey: provider === 'xai' ? xaiApiKey : keys.key }) });
       if (!clip.cached) void read();
-      if (press.current !== mine) return;
+      if (clip.saved === false) setSaid({ text: 'This clip could not be kept on this Mac, so playing it again will cost again.', bad: true });
+      if (!previewWanted(mine)) return;
       if (sayingNow()) stopSaying();
       await playPreview(PLAY_ID, clip);
-    } catch (e) { if (press.current === mine) setSaid({ text: (e as Error).message, bad: true }); }
+    } catch (e) { setSaid({ text: (e as Error).message, bad: true }); if (previewWanted(mine)) stopPreview(); void read(); }   // read again: it may be gone, or have cost something
     finally { setBusy(false); }
   };
   const clear = async () => { quiet(); try { const n = await clearPreviewClips(); setClips([]); setSaid({ text: `${n} saved ${n === 1 ? 'clip' : 'clips'} removed.`, bad: false }); } catch (e) { setSaid({ text: (e as Error).message, bad: true }); } };
@@ -65,7 +65,7 @@ export function TaiCloudVoicePreviews({ xaiApiKey, blocked = null }: { xaiApiKey
       <Button size="sm" variant="quiet" disabled={choice.text === PREVIEW_TEXT_DEFAULT} onClick={() => change({ text: PREVIEW_TEXT_DEFAULT })} data-cloud-voice-reset>Reset</Button>
     </div>
     <ButtonRow>
-      {playing ? <Button variant="primary" onClick={quiet} data-cloud-voice-stop>■ Stop</Button>
+      {active ? <Button variant="primary" onClick={quiet} data-cloud-voice-stop>■ {playing ? 'Stop' : 'Stop · getting the clip…'}</Button>
         : <Button variant="primary" disabled={!!why || busy} onClick={() => void play()} data-cloud-voice-play>{busy ? 'Getting the clip…' : '▶ Preview'}</Button>}
       <Button size="sm" variant="quiet" disabled={!clips.length || busy} onClick={() => void clear()} data-cloud-voice-clear>Clear cache ({clips.length} {clips.length === 1 ? 'clip' : 'clips'})</Button>
     </ButtonRow>
