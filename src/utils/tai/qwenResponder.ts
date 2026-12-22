@@ -216,7 +216,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   fitPicture?: (dataUri: string) => Promise<{ image: PictureImage } | null>;
   /** v6.8.8.2 R4: reads Ty's reply to "Which camera?" when the rules cannot (tests inject; null: rules only). */
   lookChoiceReader?: LookChoiceReader | null;
-  /** v6.8.8.9 s2 (A1): the tools the local seat's next turn will carry: its list while "Qwen uses her tools (trial)" is on (or
+  /** v6.8.8.9 s2 (A1): the tools the local seat's next turn will carry: its list while "Qwen uses her tools" is on (or
    *  a replay holds tools for it), null when off. The first warm read sends them, so it reads the start the first turn
    *  sends. With it null every warm read and request is what it was before this build. */
   seatTools?: () => readonly unknown[] | null;

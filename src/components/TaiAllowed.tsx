@@ -2,7 +2,7 @@
 // The rows that are not abilities with a switch of their own: seeing running apps, Hub job limits, speaking up (and
 // quiet hours) and idle work. Gate C took out the rows that repeated a switch that lives elsewhere: reading the
 // calendar, reminders and Mail (the ability rows above switch those), the private cloud (the rail's Deep brain), and
-// the desk (This Mac › Where TIA looks). Anything else, TIA asks first. Built from the shared blocks.
+// the desk (Abilities › Permissions & Sources › Where TIA looks). Anything else, TIA asks first. Built from the shared blocks.
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { ButtonRow, Card, CardGrid, Field, Segmented, Toggle } from './ui';
 import { setIdleWorkAllowed, standingPrefsGet, standingPrefsSave, type SpeakUp, type StandingPrefs } from '../utils/tai/standing/client';

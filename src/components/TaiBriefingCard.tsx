@@ -2,10 +2,13 @@
 // The table of contents every deep brain starts with (scripts/tai-store/briefing.mjs, memory/briefingCard.ts): what is always true
 // about Ty, the topics she has notes on, the last conversations. LocAI makes it from the memories each time it is read; a line he
 // edits or pins is kept word for word. How full it is, is measured on the text a deep brain is really given (renderBriefing).
-// Her note to herself, which she rewrites after a conversation, sits under it (TaiHandoverNote.tsx).
-import { useState, type ReactNode } from 'react';
-import { Button, ButtonRow, TextArea } from './ui';
+// Her note to herself, which she rewrites after a conversation, is one line under it with Rewrite now; its own lines open from a pill
+// (v6.8.8.11 Gate Z.0; Ty 12-22: the two lists stood one under the other and said the same things twice).
+import { useState } from 'react';
+import { Button, ButtonRow, DetailPill, TextArea } from './ui';
 import { briefingPut } from '../utils/tai/memory/client';
+import { scheduleHandoverNote, type HandoverNote } from '../utils/tai/memory/handoverNote';
+import { TaiHandoverNote, writtenLine } from './TaiHandoverNote';
 import { BRIEFING_MAX_CHARS, renderBriefing, type BriefingCard, type BriefingLine, type BriefingSection } from '../utils/tai/memory/briefingCard';
 
 const SECTIONS: ReadonlyArray<{ id: BriefingSection; title: string; empty: string }> = [
@@ -20,8 +23,8 @@ export function briefingBudget(card: BriefingCard | null): { chars: number; shar
   return { chars, share: Math.min(1, chars / BRIEFING_MAX_CHARS), words: `About ${Math.round(chars / 4)} of ${BRIEFING_MAX_CHARS / 4} tokens, the same on every turn of a conversation` };
 }
 
-/** `onCard`: the card as it is after a change. `note`: her note to herself, drawn under it. */
-export function TaiBriefingCard({ card, onCard, onReload, save = briefingPut, note }: { card: BriefingCard | null; onCard: (c: BriefingCard) => void; onReload: () => Promise<void>; save?: typeof briefingPut; note?: ReactNode }) {
+/** `onCard`: the card as it is after a change. `handover`: her note to herself, or null when there is none yet. */
+export function TaiBriefingCard({ card, onCard, onReload, save = briefingPut, rewrite = () => scheduleHandoverNote({ idle: async () => undefined, asked: true }), handover }: { card: BriefingCard | null; onCard: (c: BriefingCard) => void; onReload: () => Promise<void>; save?: typeof briefingPut; rewrite?: () => Promise<HandoverNote | null>; handover?: HandoverNote | null }) {
   const [editing, setEditing] = useState<{ k: BriefingSection; key: string; text: string } | null>(null), [said, setSaid] = useState(''), [busy, setBusy] = useState(false);
   const change = async (k: BriefingSection, key: string, f: (l: BriefingLine) => BriefingLine | null, done: string) => {
     if (!card) return;
@@ -53,6 +56,10 @@ export function TaiBriefingCard({ card, onCard, onReload, save = briefingPut, no
         {!card.sections[s.id].length && <li><span className="ui-note">{s.empty}</span></li>}</ol>
     </section>)}
     {said && <p className="ui-note" role="status" data-tai-briefing-said>{said}</p>}
-    {note}
+    {handover !== undefined && <div className="tmem-handover" data-tai-briefing-handover>
+      {handover ? <DetailPill title="Her note to herself" hint={writtenLine(handover)} data-tai-handover-open><TaiHandoverNote note={handover} reload={onReload} /></DetailPill>
+        : <p className="ui-note">No note to herself yet. She writes one after a conversation.</p>}
+      <Button variant="quiet" size="sm" disabled={busy} onClick={async () => { setBusy(true); try { await rewrite(); setSaid('Rewritten.'); } catch (e) { setSaid(`That did not work: ${(e as Error).message}`); } setBusy(false); await onReload(); }} data-tai-briefing-rewrite>Rewrite now</Button>
+    </div>}
   </div>;
 }

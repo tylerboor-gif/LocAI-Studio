@@ -42,24 +42,23 @@ export function TaiPaidCloudSettings() {
       <div className="locai-pill-group" role="radiogroup" aria-label={m.levelName}>{m.levels.map(l =>
         <button key={l} type="button" role="radio" aria-checked={l === current.level} className={`locai-pill${l === current.level ? ' on' : ''}`} onClick={() => apply({ ...current, level: l })}>{levelWord(l)}</button>)}</div>
       {/* v6.8.8.7 s5 (U5): why it starts low. */}
-      <p className="tai-fine taui-control-note" data-tai-paid-level-note>Starts at {levelWord(spokenLevel(m)).toLowerCase()}, the lowest {m.levelName.toLowerCase()} level its record allows: quickest for a spoken answer. {levelWord(m.defaultLevel)} is its own default; your choice holds for this run.</p>
+      <p className="tai-fine taui-control-note" data-tai-paid-level-note>Starts at {levelWord(spokenLevel(m)).toLowerCase()}, the quickest for a spoken answer; {levelWord(m.defaultLevel).toLowerCase()} is its own default.</p>
       {/* v6.8.8.11 s5 (Gate A3): why her Thought may stay dark. */}
       <p className="tai-fine taui-control-note" data-tai-paid-thinks={current.level === spokenLevel(m) ? 'little' : 'more'}>{current.level === spokenLevel(m)
-        ? `At ${levelWord(current.level).toLowerCase()} she may think very little or not at all, so Thought may not light up on her web.`
-        : `At ${levelWord(current.level).toLowerCase()} she thinks before she answers; what ${name} shows of it opens from Thought on her web.`}</p>
+        ? `At ${levelWord(current.level).toLowerCase()} she may not think, so Thought may stay dark.`
+        : `At ${levelWord(current.level).toLowerCase()} she thinks first; what ${name} shows of it opens from Thought.`}</p>
     </div>
     <div className="taui-control" data-tai-paid-output>
-      <div className="taui-control-head"><span>Output</span><strong>{current.maxOutput.toLocaleString('en-US')} tokens</strong></div>
+      <div className="taui-control-head"><span title={`Up to ${m.maxOutput.toLocaleString('en-US')} by its record; a spoken answer needs far less.`}>Output</span><strong>{current.maxOutput.toLocaleString('en-US')} tokens</strong></div>
       <div className="locai-pill-group" role="radiogroup" aria-label="Output">{outputSteps(m.maxOutput).map(n =>
         <button key={n} type="button" role="radio" aria-checked={n === current.maxOutput} className={`locai-pill${n === current.maxOutput ? ' on' : ''}`} onClick={() => apply({ ...current, maxOutput: n })}>{n >= 1024 ? `${n / 1024}K` : n}</button>)}</div>
-      <p className="tai-fine taui-control-note">Up to {m.maxOutput.toLocaleString('en-US')} by its record; a spoken answer needs far less.</p>
     </div>
     {/* P7 (L3.1): the model's own tools, from its record, all off. Each one's cost shows on the turn's receipt. */}
     {offers.length > 0 && <div className="taui-control" data-tai-paid-tools>
       <div className="taui-control-head"><span>{m.label}'s own tools</span></div>
       {offers.map(t => <Toggle key={t.id} label={t.label} showLabel checked={on.has(t.id)} data-tai-paid-tool={t.id}
         onChange={v => apply({ ...current, tools: v ? [...on, t.id] : [...on].filter(x => x !== t.id) })} />)}
-      <p className="tai-fine taui-control-note">Off until you turn one on. {name} runs them in its own cloud and may charge for them; each turn's receipt says what they cost.</p>
+      <p className="tai-fine taui-control-note">{name} runs them in its own cloud and may charge; each turn's receipt says what.</p>
     </div>}
     <p className="tai-fine taui-control-note" role="status" data-tai-paid-key={ready.ready ? 'ready' : ready.why}>{keyLine} <button type="button" className="locai-pill" onClick={() => requestPaidSightCard()}>What it may see</button></p>
     <p className="tai-fine taui-control-note" role="status" data-tai-paid-spend>Spent: {paidSpendWords(paidSpend())}. For this run of LocAI only: after a restart the card you had before is selected.</p>

@@ -41,6 +41,7 @@ export interface TaiMemory {
   /** v6.8.8.11 s4 (Gate A): up to five topics ("studio", "park-rdu": no #), whether he chose them himself (sleep then leaves
    *  them), whether he pinned it to the Briefing Card, and the memories one link away. */
   labels?: string[]; labelsLocked?: boolean; pinnedToBriefing?: boolean; relatedIds?: string[];
+  /** v6.8.8.11 Gate Z.0: of `relatedIds`, the links he made or confirmed himself (absent: none, or an older launcher) */ confirmedIds?: string[];
 }
 
 export interface MemoryQuery { text: string; limit: number; kinds?: TaiMemory['kind'][];

@@ -166,13 +166,6 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost,
       <Stat data-tai-today-since label={seenToday ? `Since you last looked, ${clockWord(seenToday)}` : 'Since this morning'} value={`${sinceNow.changes} ${sinceNow.changes === 1 ? 'change' : 'changes'}`}
         tone={sinceNow.failed ? 'bad' : 'neutral'} hint={sinceNow.hint} />
     </StatStrip>
-    {/* v6.8.8.9 s9 (B1) [Ty, 12-18: "sensibly"]: every brain he uses, the way three were shown; one with nothing today shows
-        its name with no numbers. "Today" is from Today's own clock. */}
-    <Surface aria-labelledby="tai-today-brains-h" data-tai-today-brains>
-      <SurfaceHead id="tai-today-brains-h" title="Who answered today" />
-      <BrainRows brains={brainsOfRecords(turns, { since: dayStart })} label="Who answered today" empty="Nothing today." />
-    </Surface>
-
     {briefShown && <Surface aria-labelledby="tai-today-brief-h" data-tai-today-brief>
       <SurfaceHead id="tai-today-brief-h" title="Today’s brief" help={brief ? 'Made from what you’ve allowed TIA to read.' : 'Built only when you ask, from what you’ve allowed TIA to read.'}
         actions={brief && readAloud ? <Button size="sm" variant="secondary" data-tai-today-read onClick={() => void readAloud(brief.full).catch(() => undefined)}>Read it to me</Button> : undefined} />
@@ -236,6 +229,12 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost,
         </DetailPill>}
       </Surface>
 
+      {/* v6.8.8.9 s9 (B1) [Ty, 12-18: "sensibly"]: every brain he uses, the way three were shown; one with nothing today shows
+          its name with no numbers. "Today" is from Today's own clock. */}
+      <Surface aria-labelledby="tai-today-brains-h" data-tai-today-brains>
+        <SurfaceHead id="tai-today-brains-h" title="Who answered today" />
+        <BrainRows brains={brainsOfRecords(turns, { since: dayStart })} label="Who answered today" empty="Nothing today." />
+      </Surface>
       <Surface aria-labelledby="tai-today-closed-h" data-tai-today-closed>
         <SurfaceHead id="tai-today-closed-h" title="Closed today" />
         {!closedToday.list.length ? <p className="ui-list-meta" data-tai-today-closed-empty>Nothing closed today.</p> : <>

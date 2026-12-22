@@ -3,10 +3,8 @@
    (51-v681-tai.css: flex-wrap, centred), which shrank this page's blocks to their content in the middle of the page. */
 .tai-controls-page { container: tai-controls-page / inline-size; display: flex; flex-direction: column; align-items: stretch; gap: var(--ui-gap, 14px); width: 100%; min-width: 0; box-sizing: border-box; }
 .tai-controls-page > * { min-width: 0; }
-.tai-controls-page .tai-controls-grid { grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); }
-@container tai-controls-page (min-width: 640px) { .tai-controls-masters > .tai-controls-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-/* v6.8.8.11 s5 (Gate C): the page stops at a reading width, where four across never came; the nine masters stand three by three. */
-@container tai-controls-page (min-width: 1000px) { .tai-controls-masters > .tai-controls-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* v6.8.8.11 Gate Z.0: as many across as the page has room for, four at most, so an ultrawide shows them all without thin strips. */
+.tai-controls-page .tai-controls-grid { grid-template-columns: repeat(auto-fill, minmax(max(min(300px, 100%), 22%), 1fr)); }
 .tai-controls-pills { flex-wrap: wrap; row-gap: 6px; }
 .tai-controls-pills .ui-chip:disabled { cursor: default; opacity: 0.55; }
 .tai-controls-line { margin: 0; text-wrap: pretty; }

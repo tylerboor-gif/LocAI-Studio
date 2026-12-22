@@ -14,7 +14,7 @@ import { subscribePaidChoice, paidChoiceRevision } from '../../utils/tai/brains/
 import { APPLE_ID, localBrainId, type BrainEntry } from '../../utils/tai/brains/brainList';
 import { seatedLocalModel } from '../../utils/tai/localModels';
 import { BrainChips, brainsOfRecords, ALL_BRAINS } from './BrainRows';
-import { CheckRunCard, CheckRunStrip } from './CheckRunCard';
+import { CheckRunStrip } from './CheckRunCard';
 import { useCheckRun } from './useCheckRun';
 import { TAI_TABS, type LabArea, type LegacyTab, type TaiTab } from '../../utils/tai/insights/labNav';
 import type { InsightsTabProps, ModelChoice } from './types';
@@ -72,7 +72,7 @@ export function TaiModelsLens({ active, tab, area = 'workbench', onTab, context,
         <Select label="Time range" value={range} options={RANGES} onChange={setRange} width="sm" />
       </div>}
       {/* v6.8.8.11 s5 (Gate C4): the run card is the Scoreboard's; elsewhere a run that goes on is one line with its Stop. */}
-      {tab === 'scoreboard' ? <CheckRunCard run={run} /> : <CheckRunStrip run={run} onOpen={() => onTab('scoreboard')} />}
+      {tab !== 'scoreboard' && <CheckRunStrip run={run} onOpen={() => onTab('scoreboard')} />}
       <Suspense fallback={<p role="status">Opening…</p>}>{body[tab]}</Suspense>
     </section>
   );

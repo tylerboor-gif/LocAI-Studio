@@ -65,7 +65,7 @@ export function TaiVisionEvidence(props: Props) {
 }
 
 /**
- * v6.8.6.6 — the look sources moved to Test Lab → Native capabilities › Where TIA looks (Ty: Diagnostics was the wrong home).
+ * v6.8.6.6 — the look sources left Diagnostics (Ty: the wrong home); v6.8.8.11 Gate Z.0: Abilities › Permissions & Sources › Where TIA looks.
  * Diagnostics keeps one read-only line with what is chosen now.
  */
 function PreferredSourcesSummary() {

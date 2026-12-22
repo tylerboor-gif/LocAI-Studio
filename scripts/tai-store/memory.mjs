@@ -340,7 +340,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
   const currentModel = () => setting('model', null);
   let indexing = null;
 
-  function get(id) { const m = row(db.prepare('SELECT * FROM memories WHERE id = ?').get(String(id))) ?? null; if (m) m.relatedIds = relatedTo(m.id); return m; }
+  function get(id) { const m = row(db.prepare('SELECT * FROM memories WHERE id = ?').get(String(id))) ?? null; if (m) { m.relatedIds = relatedTo(m.id); const mine = confirmedTo(m.id); if (mine.length) m.confirmedIds = mine; } return m; }
   function list({ includeDeleted = false, limit = 500 } = {}) {
     return db.prepare(`SELECT * FROM memories WHERE kind != '${HANDOVER_KIND}' ${includeDeleted ? '' : 'AND deleted_at IS NULL'} ORDER BY updated_at DESC LIMIT ?`).all(Math.max(1, Math.min(Number(limit) || 500, MAX_MEMORIES))).map(row).map(withRelated());
   }
@@ -816,11 +816,13 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
      Apple's embedding answers. Every write keeps the three in step inside the write's own transaction. */
   const linkRows = (id) => db.prepare('SELECT from_id, to_id, kind, by, locked, created_at FROM memory_links WHERE from_id = ? OR to_id = ?').all(id, id).map(r => ({ ...r }));
   function relatedTo(id) { return linkRows(id).filter(l => l.kind !== 'dismissed').map(l => (l.from_id === id ? l.to_id : l.from_id)).sort(); }
-  /** `relatedIds` for a whole list, from one read of the links. */
+  /** v6.8.8.11 Gate Z.0: of those, the ones he made or confirmed himself, so nothing asks him to confirm one twice. */
+  function confirmedTo(id) { return linkRows(id).filter(l => l.kind !== 'dismissed' && l.locked === 1).map(l => (l.from_id === id ? l.to_id : l.from_id)).sort(); }
+  /** `relatedIds` and `confirmedIds` for a whole list, from one read of the links. */
   function withRelated() {
-    const by = new Map(), add = (a, b) => { const l = by.get(a); if (l) l.push(b); else by.set(a, [b]); };
-    for (const l of db.prepare("SELECT from_id, to_id FROM memory_links WHERE kind != 'dismissed'").all()) { add(l.from_id, l.to_id); add(l.to_id, l.from_id); }
-    return (m) => { m.relatedIds = (by.get(m.id) ?? []).sort(); return m; };
+    const by = new Map(), mine = new Map(), add = (to, a, b) => { const l = to.get(a); if (l) l.push(b); else to.set(a, [b]); };
+    for (const l of db.prepare("SELECT from_id, to_id, locked FROM memory_links WHERE kind != 'dismissed'").all()) for (const [a, b] of [[l.from_id, l.to_id], [l.to_id, l.from_id]]) { add(by, a, b); if (l.locked === 1) add(mine, a, b); }
+    return (m) => { m.relatedIds = (by.get(m.id) ?? []).sort(); const own = mine.get(m.id); if (own) m.confirmedIds = own.sort(); return m; };
   }
   const liveMemory = (id) => { const m = get(String(id ?? '')); if (!m || m.deletedAt || m.kind === HANDOVER_KIND) throw invalid('No such memory.'); return m; };
   const taggedWords = (m) => { const r = db.prepare('SELECT text_hash, own FROM words WHERE memory_id = ?').get(m.id); return r && r.text_hash === sha(m.text) ? JSON.parse(r.own) : null; };

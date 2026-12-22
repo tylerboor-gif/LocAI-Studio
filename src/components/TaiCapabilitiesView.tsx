@@ -113,7 +113,7 @@ export function RunsChoice({ c, letDecide, disabled = false }: { c: TaiCapabilit
 const standingOn = (c: TaiCapability) => c.enabled && c.access?.localConsent === 'on';
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
-export function TaiCapabilitiesView({ minutes, room, automations, own, keep, shelf }: { minutes?: ReactNode; /** absent: every room but Overview, one after another (tests, the layout check) */ room?: AbilityRoom; /** her automations, what she does on her own, how long things are kept, and the files she can read (each its own component) */ automations?: ReactNode; own?: ReactNode; keep?: ReactNode; shelf?: ReactNode } = {}) {
+export function TaiCapabilitiesView({ minutes, room, automations, own, keep, shelf, vision }: { minutes?: ReactNode; /** absent: every room but Overview, one after another (tests, the layout check) */ room?: AbilityRoom; /** her automations, what she does on her own, how long things are kept, and the files she can read (each its own component) */ automations?: ReactNode; own?: ReactNode; keep?: ReactNode; shelf?: ReactNode; /** which camera and display a look uses (LookSourcesSettings) */ vision?: ReactNode } = {}) {
   const [advanced, setAdvanced] = useState(false);
   const rev = useSyncExternalStore(subscribeShortcutPrefs, shortcutPrefsRevision) + useSyncExternalStore(subscribeCloudPrefs, cloudPrefsRevision);
   const [snap, setSnap] = useState<CapabilitySnapshot | null>(null), [busy, setBusy] = useState(false);
@@ -200,21 +200,29 @@ export function TaiCapabilitiesView({ minutes, room, automations, own, keep, she
     {problem && <p className="ui-alert" role="alert" data-tai-capabilities-problem>{problem}</p>}
     {showing('permissions') && <>
       <p className="ui-note" data-tai-cloud-may-see-help>“Cloud may see” is about the paid and realtime brains. Apple’s private cloud reads what she reads, unless Zero-egress is on.</p>
+      <div className="tai-perms" data-tai-permission-groups>
       {PERMISSION_GROUPS.map(g => section(g.id, g.title, g.id === 'everyday' ? <span data-tai-everyday-line>{EVERYDAY_LINE}</span> : g.help,
         rows(g.id, g.id === 'accounts' || g.id === 'web' ? <TaiReadersPanel entries={snap.entries} only={g.id} onChanged={() => void refresh()} letDecide={snap.letTaiDecide} />
           : g.id === 'files' && minutes && !snap.entries.some(e => e.id === MINUTES_ROW) ? <SourceRow title="Listening & minutes" description="Take minutes, where they go, and how long scribing runs.">{minutesPill(() => setMinutesOpen(true))}</SourceRow> : undefined)))}
+      {/* v6.8.8.11 Gate Z.0 (Ty 12-22): which camera and display she uses is a source like the others; it stood at the foot of System &
+          Remote while LocAI's own words sent him here. Its heading is its card's own. */}
+      {vision && <section className="ui-card-section tai-ability-section" data-tai-ability-group="vision">{vision}</section>}
       {shelf && section('shelf', 'Files she can read', 'Your Shelf: folders of your own documents she reads and cites.', shelf)}
+      </div>
     </>}
     {showing('hands') && section('hands', 'Her hands in your apps', 'Through Accessibility only. Your own typing or mouse stops her at once.', <CardGrid>
       <TypingPill /><PressingPill /><NeverTouchCard />
       <Card title="Always locked" status={<span className="tai-chip" data-state="ready">Locked</span>} description={ALWAYS_LOCKED} data-tai-always-locked foot="Nothing on this page, and nothing she earns, can change it." />
     </CardGrid>)}
     {showing('automations') && <>
+      <div className="tai-auto-split" data-tai-auto-split>
       {automations && <div data-tai-ability-group="automations">{automations}</div>}
+      <div className="tai-auto-side">
       {own && section('own', 'On her own', 'What she does without being asked, when, and how much of it.', <>{own}<p className="ui-note"><Button variant="quiet" size="sm" onClick={() => requestLabView('health')} data-tai-sleep-link>When she sleeps, and what she changed · Check-up</Button></p></>)}
       {placed('hub').length > 0 && section('hub', 'Hub jobs, within your limits', 'Off until you turn it on. The two dollar limits are above, under On her own.', <Surface className="tai-sources"><SourceHead />{placed('hub').map(row)}</Surface>)}
       {section('shortcuts', 'Approved Shortcuts', 'The ones in your TAI folder you approved. Approve or change them from Shortcuts in her side rail.', placed('shortcuts').length ? <Surface className="tai-sources"><SourceHead />{placed('shortcuts').map(row)}</Surface> : <p className="ui-note">No shortcut is approved yet.</p>)}
       {keep && section('keep', 'What is kept', 'How long conversations and activity stay on this Mac.', keep)}
+      </div></div>
       <section className="tai-ability-advanced" data-tai-ability-group="advanced">
         <Button variant="quiet" aria-expanded={advanced || !room} onClick={() => setAdvanced(a => !a)} data-tai-advanced-toggle>{advanced ? 'Hide advanced' : 'Advanced'}</Button>
         {(advanced || !room) && <>

@@ -33,6 +33,7 @@ export interface TaiTransportOption {
   tokenRatesLabel?:string;
   resumeExpiresAt?:number;
   billing: string;
+  /** v6.8.8.11 Gate Z.0: what opens the cost line when it is not "No cost." (a paid deep brain is chosen) */ costWord?: string;
   privacy: string;
   ratePerMinuteUsd: number | null;
   rateSource: string | null;
@@ -412,7 +413,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       {!live&&google&&<div className="locai-pill-group taui-caps" role="radiogroup" aria-label="Google session duration" data-google-duration>{CAPS.map(c=><button key={c} type="button" role="radio" aria-checked={capMin===c} className={`btn ${capMin===c?'btn-primary':'btn-ghost'}`} style={{flex:1,padding:'4px 0',fontSize:9}} onClick={()=>{setCapMin(c);}}>{c} min</button>)}</div>}
       {!live && transport && transport.mode !== 'text' && (
         <div className={`tai-disclosure${paid ? ' paid' : ''}`} data-tai-disclosure={transport.mode}>
-          {!google && <p><strong>{paid ? 'Paid session.' : 'No cost.'}</strong> {transport.billing}</p>}
+          {!google && <p><strong>{paid ? 'Paid session.' : transport.costWord ?? 'No cost.'}</strong> {transport.billing}</p>}
           {!google && <p className="tai-fine">{transport.privacy}{transport.bargeIn === 'natural' ? ' You can talk over TIA to interrupt; Stop always works.' : ' Use Stop to interrupt.'}</p>}
           {transport.readiness && transport.readiness !== 'ready' && <p role="status" className="tai-fine taui-readiness" data-readiness={transport.readiness}>{READINESS_COPY[transport.readiness]}{transport.reason ? ` — ${transport.reason}` : ''}</p>}
           {paid && (

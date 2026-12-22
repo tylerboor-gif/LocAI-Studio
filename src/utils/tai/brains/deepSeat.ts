@@ -414,7 +414,7 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
     await ensureQwen(signal);
     if (signal.aborted) throw abortError();
     lastBrain = 'qwen'; lastDeep = CANNOT.has(why) ? 'qwen' : 'qwen-chosen';
-    /* v6.8.8.9 s1 Gate C (C5, C6): Qwen in the seat by his setting, with "Qwen uses her tools (trial)" on, is given the local
+    /* v6.8.8.9 s1 Gate C (C5, C6): Qwen in the seat by his setting, with "Qwen uses her tools" on, is given the local
        seat's list, and LocAI runs what she calls as it does for the private cloud. Never on a turn LocAI already read
        something for. With the switch off this request is exactly as before.
        v6.8.8.11 s3 (Gate C): the switch says she uses her tools, however the turn came to her: by his setting, his "Qwen first",

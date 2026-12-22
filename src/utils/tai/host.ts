@@ -132,7 +132,7 @@ setHybridPaid(() => { const c = paidChoice(), m = c ? paidModelOf(c.model) : und
  *  egress); with a paid model selected, when it is ready (its key is there); else the private cloud holds the seat, is not
  *  limited and its launcher is not down. Conversation's reserve holds back checks only, never how she answers. Pure. */
 /* v6.8.8.9 s1 Gate C (C3): with Qwen in the deep seat (no paid model chosen), "deep brain first" applies when his switch "Qwen
-   uses her tools (trial)" is on and the worker is ready or can be started. A cloud block never applies to a model on this
+   uses her tools" is on and the worker is ready or can be started. A cloud block never applies to a model on this
    Mac. Absent (`localTools` undefined), the local seat never goes first, as before. */
 /** v6.8.8.10 Gate Z0.2: whether a chosen paid card answers, for deep-first readiness: chosen, and not held off by Paid
  *  brain off or Zero-egress (`switch-off`; it then counts as not chosen and the next brain in line is judged). Pure. */

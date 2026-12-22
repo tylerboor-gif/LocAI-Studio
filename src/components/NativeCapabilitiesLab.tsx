@@ -13,7 +13,6 @@ import { senseStates, type SenseState } from '../utils/tai/senses/capabilities';
 import { smokeCalendarPreview, smokeCalendarRead, smokeLanguage, smokeScreen, smokeSpotlight, smokeVision, type SmokeOutcome } from '../utils/tai/senses/smoke';
 import { requestCalendarAccess } from '../utils/tai/senses/calendar';
 import { CalendarPreviewCard } from './CalendarPreviewCard';
-import { LookSourcesSettings } from './LookSourcesSettings';
 import { MICRO_BENCHES, composeVisionQuestion, type ComposeResult, type MicroBench } from '../utils/tai/senses/microbench';
 import { pccServeStatus, pccServeLine, pccRouteLine, restartPccServe, type PccServeStatus } from '../utils/tai/brains/pccServe';
 import { PrivateCloudToday } from './PrivateCloudToday';
@@ -150,8 +149,6 @@ export function NativeCapabilitiesLab({ only = 'senses' }: { only?: 'senses' | '
             </Surface>
           );
         })}
-        {/* v6.8.6.6: the desk look's camera and the other look sources, beside the camera and screen senses. */}
-        {group === 'Vision & capture' && <LookSourcesSettings />}
       </div></section>})), {id: 'window-inspection', title: 'Selected-window inspection', span: 12, content: <HandsWindowInspection />}]} />
     </Surface>
   );
