@@ -1016,7 +1016,7 @@ const V6863_REGRESSIONS: readonly string[] = [
 //   milestone      only in the milestone lane (before a merge, after an escalated quick lane, or on request)
 
 /** The release this branch is developing. `npm test` (--release current) and preflight use this manifest. */
-export const DEVELOPMENT_RELEASE = '6.8.8.10';   // v6.8.8.8 s10Z (Z3); v6.8.8.9 s10 (Z10); v6.8.8.10 Gate Z (Z1): the release this branch develops
+export const DEVELOPMENT_RELEASE = '6.8.8.11';   // v6.8.8.8 s10Z (Z3); v6.8.8.9 s10 (Z10); v6.8.8.10 Gate Z (Z1); v6.8.8.11 Gate Z: the release this branch develops
 
 export type TestTier = 'always-on' | 'change-impact' | 'milestone';
 
@@ -1201,6 +1201,12 @@ const DEVELOPMENT_REGRESSIONS = (): string[] => [
 ].filter(f => !isRetiredTest(f));
 
 export const RELEASE_MANIFESTS: ReleaseManifest[] = [
+  {
+    version: '6.8.8.11',
+    note: 'v6.8.8.11: the close (Gate Z). Background work and her Thought on the stage, cloud voice previews and Grok Voice 3.0, her look tools for every deep brain, one context window per brain, labels, links and the Briefing Card in her memory, her supporting pages on the whole canvas, the paid model picker, a faster CI lane. NOT RELEASED until Ty\'s acceptance and the milestone grid on the candidate.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: DEVELOPMENT_REGRESSIONS(),
+  },
   {
     version: '6.8.8.10',
     note: 'v6.8.8.10: the close (Gate Z). Everyday local assistant feel, the Desktop Bridge, Gemini Live 1 and realtime tools, live and paid vision, web errands and computer use inside LocAI Browser, the stage drawer, Gallery Timeline and Randomize, the Document work look. NOT RELEASED until Ty\'s acceptance and the milestone grid on the candidate.',
