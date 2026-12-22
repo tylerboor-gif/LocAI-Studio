@@ -981,3 +981,8 @@ body:has(.tai-dock[data-tai-whisper-open="true"]) .tai-open-node[data-anchor="mi
 .tai-capability-row .tai-capability-tagline .tai-paid-sight-tag { white-space: nowrap; }
 .tai-capability-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .tai-capabilities-workspace > .tai-ability-tabs { padding: 4px 2px 2px; overflow: visible; }
+
+/* v6.8.8.11 s2 (Gate B): Cloud voice previews (TIA › Voice): the sample line and its Reset on one row. */
+.cloud-voice-sample { display: flex; align-items: center; gap: 8px; }
+.cloud-voice-sample > :first-child { flex: 1 1 auto; min-width: 0; }
+[data-cloud-voice-previews] { display: grid; gap: 10px; }

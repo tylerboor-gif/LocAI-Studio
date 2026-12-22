@@ -13,6 +13,7 @@
 import { realtimeToolsAllowed, realtimeLookAllowed } from './realtimePrefs';   // v6.8.8.10 s3 (Gates B, C), s4 (0.5)
 import { GEMINI_LIVE_MODEL, GEMINI_LIVE_MODELS, GEMINI_LIVE_LABELS, GEMINI_LIVE_THINKING, type GeminiLiveModelId, type GeminiLiveThinking } from '../../../scripts/gemini-live-wire.mjs';   // v6.8.8.10 s3 (Gate A3)
 import { taiPrefGet, taiPrefSet } from './prefsStore';
+import { XAI_VOICE_MODEL } from './xaiRealtimeProtocol';
 import { engineOfVoice } from './ttsPrefs';
 import { paidChoice } from './brains/paidChoice';
 import type { TaiSessionMode, TaiConfigReceiptV1 } from './sessionProtocol';
@@ -143,7 +144,8 @@ export const MODEL_CARDS: readonly TaiModelCard[] = [
       { label: 'Context size', state: 'unsupported', value: 'Unknown', basis: 'Shortcuts reports none; TIA sends at most 24,000 characters.' },
       { label: 'Daily limit', state: 'unsupported', value: 'Unknown', basis: 'No quota meter is exposed; a failure that may be the limit says so.' }],
     tools: [{ label: 'Model tools', state: 'unsupported', value: 'None', basis: 'Shortcuts run only on your request, through LocAI approvals.' }] },
-  { id: 'xai-realtime', title: 'Grok Realtime', family: 'cloud', residency: 'xAI cloud', egress: 'Your voice is sent to xAI', voice: 'Grok voices', model: 'grok-voice-think-fast-2.0 (pinned in the connection)',
+  { id: 'xai-realtime', title: 'Grok Realtime', family: 'cloud', residency: 'xAI cloud', egress: 'Your voice is sent to xAI', voice: 'Grok voices', model: `${XAI_VOICE_MODEL} (pinned in the connection)`,   // v6.8.8.11 s2: the connection's own constant, so the card cannot say another
+   
     sections: [], note: 'Paid per minute. Starts only with Cloud voice sessions on in Controls; nothing reconnects or switches on its own.',
     facts: [{ label: 'Turn detection', state: 'fixed', value: 'Server VAD', basis: 'Manual turn detection needs client commits this connection does not send.' },
       { label: 'Reasoning effort (high / none)', state: 'unwired', value: 'Provider default', basis: 'Documented for the Voice API, but its wire placement for the pinned model needs a separately approved paid check. Not offered.' },

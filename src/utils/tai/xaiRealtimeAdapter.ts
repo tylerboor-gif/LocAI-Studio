@@ -89,7 +89,9 @@ export function launcherBrokerStatus(hasBrowserKey: () => boolean, fetchImpl: ty
 }
 
 /** xAI Realtime cookbook/voice reference, read 2026-10-13. Entitlement is confirmed only by an authorized connection. */
-export const XAI_REALTIME_VOICES = ['ara','eve','leo','rex','sal'] as const;
+/* v6.8.8.11 s2 (Gate B): the list itself is shared with the launcher's voice previews (one roster). */
+export { XAI_REALTIME_VOICES } from '../../../scripts/tai-voice-preview-rules.mjs';
+import { XAI_REALTIME_VOICES } from '../../../scripts/tai-voice-preview-rules.mjs';
 export const XAI_REALTIME_VOICE_SOURCE = 'https://docs.x.ai/cookbook/examples/voice-agent-phone';
 
 const RATE = servicePrice('xai.voice.speech_to_speech');

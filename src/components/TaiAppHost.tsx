@@ -161,6 +161,8 @@ import { emitHandsEvent, currentExecution, currentWork, subscribeExecution } fro
 import { watchSleepWork } from '../utils/tai/sleep/sleepWork';
 import { endBackground } from '../utils/tai/jobs/background';   // v6.8.8.11 s2 (Gate A)
 import { useBackgroundWork } from './useBackgroundWork';
+import { TaiCloudVoicePreviews } from './TaiCloudVoicePreviews';   // v6.8.8.11 s2 (Gate B)
+import { previewPlaying, stopPreview } from '../utils/tai/voicePreviews';
 import { noteRealtimeSession, noteRealtimeSelected, sessionSpendUsd } from '../utils/tai/brains/realtimeSpend';
 import { isRealtimeVoiceMode, realtimeVoiceFor, realtimeVoiceRoster, REALTIME_VOICE_MODES } from '../utils/tai/realtimeVoices';   // v6.8.8.10 s5 (0.8)
 /** v6.8.8 D2: how often Mini TAI's placement counts are written (a row only when there were placements). */
@@ -650,7 +652,9 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     const emergencyStop = (e: KeyboardEvent) => {
       const current = controller.getSnapshot();
       if (e.repeat || !e.ctrlKey || !e.altKey || e.metaKey || !(e.code === 'Period' || e.key === '.')) return;
-      if (current.mode !== 'text' && !ENDED.includes(current.state)) { e.preventDefault(); e.stopPropagation(); ownerStop(); }
+      // v6.8.8.11 s2 (Gate B): a voice preview he is hearing is what Stop means; it never ends "Hey TIA" listening under it.
+      if (previewPlaying()) { e.preventDefault(); e.stopPropagation(); stopPreview(); }
+      else if (current.mode !== 'text' && !ENDED.includes(current.state)) { e.preventDefault(); e.stopPropagation(); ownerStop(); }
       else if (sayingNow()) { e.preventDefault(); e.stopPropagation(); stopSaying(); }   // v6.8.7.3 D4: a Say with no conversation open
     };
     window.addEventListener('keydown', emergencyStop, true);
@@ -798,6 +802,10 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   // longer sits in the stage's approvals slot, so it never shifts the stage or the composer.
   const termsBookings = useTermsShown(bookings, replyInProgress(session));
   const termsCard = termsBookings.length ? <TaiTermsCards bookings={termsBookings} onChanged={() => void reloadBookings()} /> : null;
+  /* v6.8.8.11 s2 (Gate B): why a cloud voice preview may not play now: its sound would go into his minutes, or into a conversation
+     that is listening. Waiting for "Hey TIA" is not a conversation (LocAI Voice drops what is not said to her). */
+  const previewBlocked = ['starting', 'scribing', 'stopping'].includes(scribe.phase) ? 'TIA is taking minutes, so voice previews wait.'
+    : live && session.mode !== 'text' && !(ambient.armed && !ambient.engaged) ? 'A voice conversation is open. End it to hear a preview.' : null;
   const composerControls = <>
     {composerHasVoice ? <VoicePill key={composerMode} compact label="Voice" mode={composerMode} value={effectiveVoiceFor(composerMode) ?? undefined} voices={isRealtimeVoiceMode(composerMode) ? voices[composerMode] ?? realtimeVoiceRoster(composerMode) : composerVoices(voices[composerMode], pocketRoster)} settling={voices[composerMode] === undefined && voiceDiscovery[composerMode]?.state !== 'error'} discovery={isRealtimeVoiceMode(composerMode) ? { state: 'ready' } : voices[composerMode] === undefined && pocketRoster && voiceDiscovery[composerMode]?.state !== 'loading' ? { state: 'ready' } : voiceDiscovery[composerMode]} qwenOnlyVoices={qwenOnlyVoices}
       onOpen={() => loadVoices(composerMode)} onRefresh={() => loadVoices(composerMode, true)} onPick={id => chooseVoice(composerMode, id)}
@@ -933,6 +941,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       {/* v6.8.5 voice closure — TAI Tuning: the same session and controller; TAI docks while this view is open. */}
       {facts.tuningView && labActive && portal(<TaiTuningWorkspace session={session} tuningSession={tuningSession} area={(facts.settingsArea ?? 'voice') as TuningArea}
         voiceEngines={<><section className="ttune-card" aria-label="Voice engines" data-tai-voice-engines-home><header className="ttune-card-head"><h3>Voice engines</h3></header><TaiVoiceEngines onChange={() => { for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true); }} /></section>
+          <TaiCloudVoicePreviews xaiApiKey={xaiApiKey || undefined} blocked={previewBlocked} />
           {/* v6.8.7.2 D9: this session's voice reliability and the rehearsal transports live with TAI's voice. */}
           <section className="ttune-card" aria-label="Voice reliability" data-tai-voice-reliability><DetailPill title="Voice reliability" hint={`Is ${seatedName()} ready, is the voice ready, and the last replies' speech receipts.`}><TaiReliabilityCard session={session} voiceId={voiceIds[preferredMode] ?? null} voiceLabel={id => Object.values(voices).flatMap(v => v ?? []).find(v => v.id === id)?.label ?? null} /></DetailPill></section>
           <section className="ttune-card" aria-label="Rehearsal sessions" data-ttune-fixtures><header className="ttune-card-head"><h3>Rehearsal sessions</h3></header><p className="tai-fine">Scripted conversations with no model, for trying TIA's screens.</p>
