@@ -1,6 +1,6 @@
 // v6.8.8.6 Gate V (V1), "one working state": hands/events.ts beginWork / endWork / whileWorking / currentWork / settleExecution,
 // and every place that marks work (a capability read through the real dispatcher, "save this", the scribe's phases, a
-// model's packet run, Hub jobs TIA started, the sleep pass). Real modules; fake executors, fake web and ask, fake Hub host and
+// model's packet run, Hub jobs TIA started) and that the sleep pass is not one of them (v6.8.8.11 s2). Real modules; fake executors, fake web and ask, fake Hub host and
 // fake sleep status. $0, no network, no date dependence.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
@@ -21,7 +21,8 @@ import { __resetDiscoveriesForTests, recordRawCatalog } from '../../src/utils/mo
 import { __resetIntakeForTests } from '../../src/utils/modelIntake';
 import { LOOKUP_STOPPED } from '../../src/utils/tai/browser/webLookup';
 import { hubWorkLines, watchHubWork, setTaiHubHost, resetTaiHubForTests, type TaiHubHost } from '../../src/utils/tai/controls/taiHub';
-import { sleepWorkCaption, watchSleepWork, SLEEP_WORK_ID } from '../../src/utils/tai/sleep/sleepWork';
+import { watchSleepWork } from '../../src/utils/tai/sleep/sleepWork';
+import { backgroundMark, resetBackgroundForTests } from '../../src/utils/tai/jobs/background';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: 'v6886.gate_v' as never, evidence: 'production-behavior' as const };
@@ -227,36 +228,16 @@ await provesAsync({ ...C, id: 'v6886.v1.hub_work_lines_are_the_jobs_tia_started_
 });
 
 /* ── the sleep pass ── */
-proves({ ...C, id: 'v6886.v1.sleep_work_caption_words', sourceRef: 'sleep/sleepWork.ts sleepWorkCaption' }, () => {
-  assert.equal(sleepWorkCaption(null), null); assert.equal(sleepWorkCaption(undefined), null);
-  assert.equal(sleepWorkCaption({ state: 'idle', open: null }), null); assert.equal(sleepWorkCaption({ state: 'paused' as never, open: null }), null);
-  assert.equal(sleepWorkCaption({ state: 'running', open: null }), 'Sleep pass');
-  assert.equal(sleepWorkCaption({ state: 'running', open: { passId: 'p', steps: 9, done: 4 } }), 'Sleep pass · step 5 of 9');
-  assert.equal(sleepWorkCaption({ state: 'running', open: { passId: 'p', steps: 9, done: 9 } }), 'Sleep pass · step 9 of 9', 'never past the last step');
-  assert.equal(sleepWorkCaption({ state: 'running', open: { passId: 'p', steps: 0, done: 0 } }), 'Sleep pass', 'no steps known');
-});
-await provesAsync({ ...C, id: 'v6886.v1.the_sleep_watcher_reads_nothing_before_firstms', sourceRef: 'sleep/sleepWork.ts watchSleepWork firstMs (TIA appearing reads nothing from the launcher)' }, async () => {
-  resetWorkForTests(); let reads = 0;
-  const stop = watchSleepWork({ everyMs: 5, firstMs: 80, read: async () => { reads++; return { state: 'running', open: null } as never; }, visible: () => true });
-  await settle(40); assert.equal(reads, 0, 'nothing read before firstMs'); assert.equal(currentWork(), null);
-  await settle(120); assert.ok(reads > 0, 'asks after firstMs'); assert.equal(currentWork()?.caption, 'Sleep pass');
-  stop(); assert.equal(currentWork(), null);
-  // stopped before firstMs: never reads
-  let r2 = 0; const stop2 = watchSleepWork({ everyMs: 5, firstMs: 40, read: async () => { r2++; return { state: 'idle', open: null } as never; } }); stop2(); await settle(100); assert.equal(r2, 0, 'stopping before the first ask cancels it');
-});
-await provesAsync({ ...C, id: 'v6886.v1.the_sleep_watcher_marks_while_it_runs_skips_a_hidden_page_and_ends_on_stop', sourceRef: 'sleep/sleepWork.ts watchSleepWork' }, async () => {
-  resetWorkForTests();
-  let status: { state: string; open: { passId: string; steps: number; done: number } | null } = { state: 'running', open: { passId: 'p', steps: 3, done: 0 } }, reads = 0, shown = true, fail = false;
-  const stop = watchSleepWork({ everyMs: 8, firstMs: 0, read: async () => { reads++; if (fail) throw new Error('launcher down'); return status as never; }, visible: () => shown });
-  await settle(30);
-  assert.equal(currentWork()?.id, SLEEP_WORK_ID); assert.equal(currentWork()?.caption, 'Sleep pass · step 1 of 3');
-  status = { state: 'running', open: { passId: 'p', steps: 3, done: 1 } }; await settle(30); assert.equal(currentWork()?.caption, 'Sleep pass · step 2 of 3', 'it follows the pass');
-  status = { state: 'idle', open: null }; await settle(30); assert.equal(currentWork(), null, 'finished: not working');
-  status = { state: 'running', open: null }; shown = false; const before = reads; await settle(30); assert.equal(reads, before, 'a hidden page does not ask'); assert.equal(currentWork(), null);
-  shown = true; await settle(30); assert.equal(currentWork()?.caption, 'Sleep pass', 'asks again when shown');
-  fail = true; await settle(30); assert.equal(currentWork(), null, 'the launcher not answering: nothing is known to run');
-  fail = false; await settle(30); assert.ok(currentWork());
-  stop(); assert.equal(currentWork(), null, 'stopping ends it'); const after = reads; await settle(30); assert.equal(reads, after, 'and it stops asking'); resetWorkForTests();
+await provesAsync({ ...C, id: 'v6886.v1.the_sleep_pass_is_background_work_never_her_working_mark', sourceRef: 'sleep/sleepWork.ts watchSleepWork → jobs/background.ts (v6.8.8.11 s2: she reads Dreaming, never processing)' }, async () => {
+  resetWorkForTests(); resetBackgroundForTests(); let heard = 0; const off = subscribeExecution(() => { heard++; });
+  const stop = watchSleepWork({ everyMs: 5, firstMs: 0, read: async () => ({ state: 'running', open: null }) as never, visible: () => true });
+  try {
+    for (let i = 0; i < 400 && !backgroundMark('dreaming'); i++) await settle(5);
+    assert.ok(backgroundMark('dreaming'), 'the pass is marked as her background work');
+    assert.equal(currentWork(), null, 'and is never what she is "working" on'); assert.equal(heard, 0);
+    beginWork('a', 'Reading Mail'); assert.equal(currentWork()!.caption, 'Reading Mail', 'what else she does is not hidden by it'); endWork('a');
+  } finally { stop(); off(); }
+  assert.equal(backgroundMark('dreaming'), null); resetBackgroundForTests();
 });
 
-finishEvidenceSuite('v6.8.8.6 Gate V1: one working state (events.ts, dispatcher reads, save this, scribe, packet runs, Hub jobs, sleep pass)');
+finishEvidenceSuite('v6.8.8.6 Gate V1: one working state (events.ts, dispatcher reads, save this, scribe, packet runs, Hub jobs; the sleep pass is background work)');

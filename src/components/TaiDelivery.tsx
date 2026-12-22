@@ -335,7 +335,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   const where = anchor.mini ? 'mini' : 'ring';
   const showChanges = open === 'all' || open === 'changes', showIdeas = open === 'all' || open === 'ideas';
   const workOpen = !anchor.mini ? work.find(w => w.kind === open) ?? null : null;
-  const workSaid = !anchor.mini && !workOpen && !!said && (WORK_NODE_KINDS as readonly string[]).includes(open ?? '');   // its work has ended; its answer has not been read
+  const workSaid = !anchor.mini && !workOpen && (!!said || busy === open) && (WORK_NODE_KINDS as readonly string[]).includes(open ?? '');   // its work has ended; its answer has not been read
   const termsOnStage = !anchor.mini && !!termsCard;   // H9: while it is open, the ideas popover gives way
   return createPortal(<>
     {/* v6.8.8.7 s4 (C2): anything counting down, beside her and on the horizon's rim, on the stage and on Mini TIA. */}

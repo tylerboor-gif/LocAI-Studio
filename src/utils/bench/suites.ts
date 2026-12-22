@@ -900,6 +900,20 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v68810-z0-stage-brief.ts',
   // v6.8.8.10 Gate Z0.5/Z0.6 mounted: the Companion's brief floats and the stage keeps its order; the stage corner shows foreground work, never the board's queued line
   'tests/mounted-ui/v68810-z0-stage-ui.tsx',
+  // v6.8.8.11 s2 Gate A: the Dreaming loop, the sweep and pulse, the three work neurons, labels that never cover each other, the background marks, the sleep watcher, a check-up whose launcher is gone, an old saved look, no background work in the stage's corner
+  'tests/live-session/v68811-s2-gate-a.ts',
+  // v6.8.8.11 s2 Gate A mounted: Dreaming on the stage and Mini TIA and every live state before it, the three Dreaming sliders, the previewer's Play over it, the stage's work node and popover, the scene's three looks
+  'tests/mounted-ui/v68811-s2-gate-a-ui.tsx',
+  // v6.8.8.11 s2 Gate A mounted: the Check-up page's run marked and ended however it ends, each work node's actions and the look's order, a conversation's start ending Dreaming in the real host
+  'tests/mounted-ui/v68811-s2-gate-a-host-ui.tsx',
+  // v6.8.8.11 s2 Gate B: the preview rosters and prices, a paid clip as one ledger row, which Google key, one clip playing, the Grok card's model
+  'tests/live-session/v68811-s2-gate-b.ts',
+  // v6.8.8.11 s2 Gate B mounted: the voice lists, one Preview and the saved badge, Zero-egress, a late clip that must not play, the sample text, Clear cache, the alert
+  'tests/mounted-ui/v68811-s2-gate-b-ui.tsx',
+  // v6.8.8.11 s2 Gate C: Test permission through the dispatcher and the stand-in, firstGrant only on his press, an unanswered question never uncertain, Stop ends the web errand's tab read
+  'tests/live-session/v68811-s2-gate-c.ts',
+  // v6.8.8.11 s2 Gate C mounted: the Test permission button on the Finder and browser cards only, what it says while asking and after, unmount ends it
+  'tests/mounted-ui/v68811-s2-gate-c-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

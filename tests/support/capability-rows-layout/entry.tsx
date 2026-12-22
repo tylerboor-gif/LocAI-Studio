@@ -6,6 +6,7 @@
 import '../../../src/index.css';
 import { createRoot } from 'react-dom/client';
 import { TaiCapabilitiesView } from '../../../src/components/TaiCapabilitiesView';
+import { SettingLayout } from '../../../src/components/ui';
 import { setDispatchInputsForTests } from '../../../src/utils/tai/capabilities/dispatch';
 import type { ResolverInputs } from '../../../src/utils/tai/capabilities/resolve';
 import { loadShortcutPrefs } from '../../../src/utils/tai/shortcutPrefs';
@@ -49,9 +50,9 @@ async function run() {
         switches: r.querySelectorAll(':scope > .ui-card-head [role="switch"]').length, allSwitches: Array.from(r.querySelectorAll('[role="switch"]')).filter(s => !s.closest('[data-tai-paid-sight]')).length, cannotRun: /Cannot run/.test(r.textContent ?? ''), out };
     }),
     rawPills: document.querySelectorAll('[data-tai-capabilities] .locai-pill').length,
-    oldRows: document.querySelectorAll('[data-tai-capabilities] .ui-setting-row').length,
+    oldRows: document.querySelectorAll('[data-tai-capabilities] .ui-setting-row:not(.is-beside)').length,
   };
 }
 (window as unknown as { capLayout: unknown }).capLayout = { run };
 // v6.8.8.9 s9 (S1): the workspace opens on Controls (the masters, no ability card); every area's cards are the view with no group.
-createRoot(document.getElementById('root')!).render(<main data-page style={{ padding: 24, boxSizing: 'border-box', background: 'var(--bg)' }}><TaiCapabilitiesView /></main>);
+createRoot(document.getElementById('root')!).render(<main data-page style={{ padding: 24, boxSizing: 'border-box', background: 'var(--bg)' }}>{/* v6.8.8.11 s2: as the page gives it (TaiWorkspaceFrame.tsx): a setting's control beside its label */}<SettingLayout kind="beside"><TaiCapabilitiesView /></SettingLayout></main>);

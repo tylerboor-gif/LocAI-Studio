@@ -427,10 +427,13 @@ proves({ claim: 'plan.35.18', id: "v681.tai.contained_no_authority", evidence: "
     './StageReadoutDrawer', './visualPreview',
     /* v6.8.8.10 s5 (Gate C): Document work's words and clock (pure, imports nothing: checked below). Mini TIA's spend arrives
        as a plain number from the host (no spend module here). */
-    './docWork']);
+    './docWork',
+    /* v6.8.8.11 s2 (Gate A): her background looks' words, colours and clocks, and the Dreaming loop (both pure, import nothing: checked below). */
+    './backgroundLook', './dreaming']);
   assert.deepEqual(imports.filter((i) => !allowed.test(i) && !v635.has(i)), [], "no navigation, sender, broker, ledger, Hub or Governor imports");
   assert.equal(/^\s*import\s/m.test(readFileSync('src/utils/tai/brains/deepChange.ts', 'utf8')), false, 'deepChange.ts imports nothing');
   assert.equal(/^\s*import\s/m.test(readFileSync('src/components/tai/docWork.ts', 'utf8')), false, 'docWork.ts imports nothing');
+  for (const pure of ['backgroundLook', 'dreaming']) assert.equal(/^\s*import\s/m.test(readFileSync(`src/components/tai/${pure}.ts`, 'utf8')), false, `${pure}.ts imports nothing`);
   assert.deepEqual([...readFileSync('src/components/tai/stageLayout.ts', 'utf8').matchAll(/from\s+['"]([^'"]+)['"]/g)].map((m) => m[1]), ['react'], 'stageLayout.ts imports React only');
   assert.doesNotMatch(readFileSync('src/components/ui/index.tsx','utf8'), /fetch\(|inferenceFetch|recordLedger|onNavigate|from\s+['"](?!react(?:-dom)?['"])/, 'shared UI blocks are a pure view: React only (react-dom for the popover portal), no transport or navigation');
   // v6.8.8 D2 (Ty, 2026-11-20: one switch on TAI's panels): the switch may import the shared UI blocks, and only them; they

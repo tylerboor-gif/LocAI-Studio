@@ -35,6 +35,7 @@ import { DECLARED_CAPABILITIES } from '../../src/utils/tai/capabilities/declared
 import { abilityGroupOf } from '../../src/components/TaiCapabilitiesView';
 import { STANDING_READS as ROW_STANDING_READS } from '../../src/components/TaiCapabilityRow';
 import { STANDING_READS } from '../../scripts/tai-native/consent.mjs';
+import { DESKTOP_FIRST_GRANT_PAGE_DEADLINE_MS, DESKTOP_PAGE_DEADLINE_MS } from '../../scripts/tai-native/desktop-bridge.mjs';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
@@ -134,7 +135,8 @@ await provesAsync({ ...C, id: 'v68810.s2.a.the_three_executors_keep_counts_only_
   const evidence = JSON.stringify([f.result!.evidence, b.result!.evidence, c.result!.evidence]);
   for (const leak of ['Plan.txt', '/Users/owner', 'private.example', 'token=abc', 'meeting', 'Thursday']) assert.ok(!evidence.includes(leak), `evidence never holds ${leak}`);
   assert.deepEqual(launcherSeen.map(x => `${x.module}.${x.op}`), ['desktopBridge.finderSelection', 'desktopBridge.browserTab', 'desktopBridge.clipboard']);
-  assert.ok(launcherSeen.every(x => x.deadlineMs === 8000), 'the page waits 8 s for a read');
+  // v6.8.8.11 s2 (Gate C): a read that sends an Apple Event may meet macOS's first question, so the page waits it out; the clipboard sends none
+  assert.deepEqual(launcherSeen.map(x => x.deadlineMs), [DESKTOP_FIRST_GRANT_PAGE_DEADLINE_MS, DESKTOP_FIRST_GRANT_PAGE_DEADLINE_MS, DESKTOP_PAGE_DEADLINE_MS]);
   assert.deepEqual(launcherSeen[0]!.args, {}); assert.ok(Array.isArray(launcherSeen[1]!.args.neverTouch) && Array.isArray(launcherSeen[1]!.args.pausedSeeds), 'the browser read carries his never-touch list'); assert.deepEqual(launcherSeen[2]!.args, {});
   nativeAnswers = { ...nativeAnswers, browserTab: { browser: null, reason: 'no-browser' }, clipboard: { empty: true } };
   assert.deepEqual((await go('sense.desktop.browser')).result!.evidence, { count: 0 }); assert.deepEqual((await go('sense.desktop.clipboard')).result!.evidence, { chars: 0 });

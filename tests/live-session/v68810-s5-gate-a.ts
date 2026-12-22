@@ -1,8 +1,8 @@
 // v6.8.8.10 session 5, Gate A (pure and module tests): StageReadoutDrawer.drawerPlace (where the Visuals drawer sits under the readout) and visualPreview.ts
-// (the Visual-State Previewer: its twelve states, the look each one draws, the one-preview store, and that a live session takes over).
+// (the Visual-State Previewer: its fifteen states (v6.8.8.11 s2 added her three background ones), the look each one draws, the one-preview store, and that a live session takes over).
 // Real here: drawerPlace, VISUAL_PREVIEW_STATES, previewLook, the store functions, previewYieldsTo. Stand-ins: made-up rectangles and a counting subscriber. No DOM, no
 // network, no model, no clock. $0.
-// Proves: (A.1) the drawer sits with its right edge on the readout's, just below it, inside the window, never shorter than 200 px; (A.2) the twelve states are those, in
+// Proves: (A.1) the drawer sits with its right edge on the readout's, just below it, inside the window, never shorter than 200 px; (A.2) the states are those, in
 // Ty's order, each with a distinct id and a label, and each draws what its words say; (A.3) Play / Stop / choose behave as one preview, tell subscribers, and a rerun
 // of the same call is quiet; (A.4) a live session ends the preview and nothing else does.
 import '../support/setup';
@@ -28,11 +28,11 @@ proves({ ...C, id: 'v68810.s5.ga.drawer_sits_under_the_readout_right_edge_aligne
   assert.equal(DRAWER_CLOSE_GRACE_MS, 200, 'the Welcome shootout\'s grace');
 });
 
-// ── A.2 the twelve states ──
-proves({ ...C, id: 'v68810.s5.ga.twelve_preview_states_in_tys_order_with_distinct_ids_and_labels', sourceRef: 'visualPreview.ts VISUAL_PREVIEW_STATES, previewLabel' }, () => {
-  assert.deepEqual(VISUAL_PREVIEW_STATES.map(s => s.label), ['Rest', 'Listening', 'Ambient', 'Thinking', 'Speaking', 'Interrupted', 'Scribing', 'Camera look', 'Screen look', 'Hands typing', 'Hands pressing', 'Document work']);
-  assert.deepEqual(VISUAL_PREVIEW_STATES.map(s => s.id), ['rest', 'listening', 'ambient', 'thinking', 'speaking', 'interrupted', 'scribing', 'camera-look', 'screen-look', 'hands-typing', 'hands-pressing', 'document-work']);
-  assert.equal(new Set(VISUAL_PREVIEW_STATES.map(s => s.id)).size, 12, 'ids are distinct');
+// ── A.2 the states (twelve, and since v6.8.8.11 s2 her three background ones at the end) ──
+proves({ ...C, id: 'v68810.s5.ga.preview_states_in_tys_order_with_distinct_ids_and_labels', sourceRef: 'visualPreview.ts VISUAL_PREVIEW_STATES, previewLabel' }, () => {
+  assert.deepEqual(VISUAL_PREVIEW_STATES.map(s => s.label), ['Rest', 'Listening', 'Ambient', 'Thinking', 'Speaking', 'Interrupted', 'Scribing', 'Camera look', 'Screen look', 'Hands typing', 'Hands pressing', 'Document work', 'Handover note', 'Check-up running', 'Dreaming']);
+  assert.deepEqual(VISUAL_PREVIEW_STATES.map(s => s.id), ['rest', 'listening', 'ambient', 'thinking', 'speaking', 'interrupted', 'scribing', 'camera-look', 'screen-look', 'hands-typing', 'hands-pressing', 'document-work', 'handover-note', 'checkup-running', 'dreaming']);
+  assert.equal(new Set(VISUAL_PREVIEW_STATES.map(s => s.id)).size, 15, 'ids are distinct');
   assert.ok(Object.isFrozen(VISUAL_PREVIEW_STATES), 'the list is not edited at run time');
   for (const s of VISUAL_PREVIEW_STATES) assert.equal(previewLabel(s.id), s.label);
   assert.equal(previewLabel('nonsense' as VisualPreviewId), 'nonsense', 'an unknown id reads as itself');
@@ -51,6 +51,9 @@ proves({ ...C, id: 'v68810.s5.ga.each_preview_state_draws_what_its_words_say', s
     'hands-typing': { state: 'processing', micOn: false, speaking: false, ambient: false, vision: null, hands: 'type/acting' },
     'hands-pressing': { state: 'processing', micOn: false, speaking: false, ambient: false, vision: null, hands: 'press/acting' },
     'document-work': { state: 'document-edit', micOn: false, speaking: false, ambient: false, vision: null, hands: null },
+    'handover-note': { state: 'handover-note', micOn: false, speaking: false, ambient: false, vision: null, hands: null },
+    'checkup-running': { state: 'checkup-running', micOn: false, speaking: false, ambient: false, vision: null, hands: null },
+    dreaming: { state: 'dreaming', micOn: false, speaking: false, ambient: false, vision: null, hands: null },
   };
   for (const { id } of VISUAL_PREVIEW_STATES) {
     const l = previewLook(id), w = want[id];
