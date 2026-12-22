@@ -33,7 +33,34 @@ export const localContextTokens = (): number => contextOf(seatedLocalModel());
 /** The history slice keeps at least this many of the newest turns verbatim (when they fit at all). */
 export const VERBATIM_TURNS = 2;
 
+/* ── v6.8.8.11 session 3 (Gate B): one transcript, one projection per brain ──
+   Cause: every deep brain was packed for the local model's 16K window (its history slice, 7,371 characters; its 64 messages;
+   its manifest), so Claude, Gemini and Apple's private cloud forgot what Qwen would have had to. The conversation has one
+   lossless transcript (the session's turns); what a brain is sent of it is its projection, by the numbers in this one table.
+   Nothing a smaller brain leaves out is lost to a larger one: each turn projects the transcript afresh.
+     tokens   the window LocAI plans that brain's request for (not the provider's limit): the paid brain's keeps a long
+              conversation whole and a turn's cost bounded; the private cloud's sits inside its 64,000-character budget
+              (locai-pcc-service.mjs PCC_PROMPT_BUDGET_CHARS) with her persona, memory and what LocAI read.
+     history  the characters of earlier conversation it is sent.
+     request  its most messages and bytes (the private cloud's 80 are its service's own bound, cleanMessages). */
+const CLOUD_WINDOWS = Object.freeze({
+  pcc: Object.freeze({ tokens: 32_000, historyChars: 24_000 }),
+  paid: Object.freeze({ tokens: 64_000, historyChars: 60_000 }),
+});
+const isCloudRoute = (route: BudgetRoute): route is 'pcc' | 'paid' => route === 'pcc' || route === 'paid';
+const REQUEST_LIMITS: Readonly<Record<'qwen' | 'pcc' | 'paid', { maxMessages: number; maxBytes: number }>> = Object.freeze({
+  qwen: Object.freeze({ maxMessages: 64, maxBytes: 230 * 1024 }), pcc: Object.freeze({ maxMessages: 80, maxBytes: 256 * 1024 }), paid: Object.freeze({ maxMessages: 160, maxBytes: 384 * 1024 }) });
+/** The characters of earlier conversation a brain is sent. */
+export const historyBudgetCharsFor = (route: BudgetRoute): number => (isCloudRoute(route) ? CLOUD_WINDOWS[route].historyChars : sliceChars(route, 'history'));
+/** The most messages and bytes one request to a brain holds. Pure. */
+export const requestLimitsFor = (route: BudgetRoute): { maxMessages: number; maxBytes: number } => REQUEST_LIMITS[route === 'apple' ? 'qwen' : route];
+/** When the older turns give way to Apple's rolling summary, in characters of conversation: the local model's as it has been
+ *  (6,000, from which the summary is also kept ready for every brain), a cloud's near its own budget. */
+export const COMPACTION_FROM_CHARS = 6000, COMPACTION_SHARE = 0.85;
+export const compactsFrom = (route: BudgetRoute): number => (isCloudRoute(route) ? Math.floor(historyBudgetCharsFor(route) * COMPACTION_SHARE) : COMPACTION_FROM_CHARS);
+
 export function contextWindow(route: BudgetRoute): ContextWindow {
+  if (isCloudRoute(route)) return { route, tokens: CLOUD_WINDOWS[route].tokens, basis: 'configured' };
   return route === 'apple' ? { route, tokens: appleContextTokens(), basis: appleContextBasis() } : { route, tokens: localContextTokens(), basis: 'configured' };
 }
 
@@ -49,7 +76,7 @@ export function countTokens(text: string, route: BudgetRoute): { tokens: number;
 }
 
 /** A slice's budget in tokens, and in characters for callers that still budget by characters. */
-export const sliceTokens = (w: ContextWindow, slice: keyof typeof SHARES) => slice === 'output' ? Math.max(MIN_OUTPUT_TOKENS, Math.round(w.tokens * SHARES.output)) : Math.floor(w.tokens * SHARES[slice]);
+export const sliceTokens = (w: ContextWindow, slice: keyof typeof SHARES) => slice === 'output' ? Math.max(MIN_OUTPUT_TOKENS, Math.round(w.tokens * SHARES.output)) : slice === 'history' && isCloudRoute(w.route) ? Math.floor(CLOUD_WINDOWS[w.route].historyChars / CHARS_PER_TOKEN) : Math.floor(w.tokens * SHARES[slice]);
 export const sliceChars = (route: BudgetRoute, slice: keyof typeof SHARES) => sliceTokens(contextWindow(route), slice) * CHARS_PER_TOKEN;
 
 export interface PackItem { id: string; text: string; kind?: string; /** passages: 0 = best */ rank?: number }

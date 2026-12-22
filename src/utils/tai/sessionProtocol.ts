@@ -79,7 +79,8 @@ export function turnModeName(t: Pick<TaiAssistantTurnV1, 'route'>, s: Pick<TaiSe
   const name = sessionModeName(s) ?? hybridModeName();
   return { name, onThisMac: hybridSeat() === 'qwen' && !hybridPaid() && !name.startsWith('Apple Intelligence') };
 }
-export type BudgetRoute = 'apple' | 'qwen';
+/** v6.8.8.11 s3 (Gate B): `pcc` (Apple's private cloud, Cloud Pro) and `paid` have windows of their own (context/budget.ts). */
+export type BudgetRoute = 'apple' | 'qwen' | 'pcc' | 'paid';
 export interface ContextWindow { route: BudgetRoute; tokens: number; basis: 'runtime-reported' | 'configured' | 'fallback' }
 export interface SliceUse { tokens: number; budget: number }
 export interface ContextManifest {

@@ -122,6 +122,11 @@ export interface TaiResponderContext {
   documentDone?: string;
   /** v6.8.8.9 s1 Gate C (C5): this request is the brain's answer after a tool LocAI ran (turn/deepTools.ts), not a turn's first ask. */
   afterTool?: boolean;
+  /** v6.8.8.11 s3 (Gate B): the conversation both ways, once a rolling summary stands for its older turns (brains/hybridBrain.ts):
+   *  `full`, every turn as it was said, and `compact`, the summary with the turns it does not cover. `history` is the one for the
+   *  brain in the seat; the responder that answers takes the one its own window holds, so a turn that falls to another brain
+   *  (a cloud at its limit, his asking for one by name) is sent that brain's view, never the first one's. */
+  historyViews?: { full: readonly TaiTurnV1[]; compact: readonly TaiTurnV1[]; covers: readonly string[]; assist: NonNullable<import('./sessionProtocol').TaiTurnRoute['assists']>[number] };
   /** v6.8.8.11 s3 (A1): the still her look_camera or look_screen call took (turn/deepTools.ts), already confirmed and armed for
    *  this answer alone: the responder shows it to `brain`, the one it was taken for, by the path every look takes. */
   toolLook?: import('./senses/look').ArmedLook;

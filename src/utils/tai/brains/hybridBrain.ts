@@ -46,7 +46,8 @@ import type { TaiTurnV1 } from '../sessionProtocol';
 import { unheardRest } from '../resumeReply';
 import { BRAIN_MANIFESTS } from './manifests';
 import { AppleGuardrailRefusal, AppleOverWindow, AppleUnavailable, APPLE_SUMMARY_MAX_CHARS, deliveredText, type AppleBrain, type AppleReplyRef } from './appleBrain';
-import { boundedExchange, keepAsked, turnArrangement, deepToolsOn, arrangementHeld, type DecisionExchange } from '../router/intents';
+import { boundedExchange, keepAsked, turnArrangement, deepToolsOn, deepSeatNow, arrangementHeld, type DecisionExchange } from '../router/intents';
+import { COMPACTION_FROM_CHARS, compactsFrom, historyBudgetCharsFor, type BudgetRoute } from '../context/budget';   // v6.8.8.11 s3 (Gate B)
 import { writerAsked } from '../browser/queryWriter';
 import { runReadCommands } from '../mac/commands';
 import { noteLookOnTurn } from '../capabilities/actionState';
@@ -145,7 +146,9 @@ export const SIMPLE_INTENTS: ReadonlySet<string> = new Set(['small-talk', 'math'
  *  v6.8.7.1 Gate 4 (D5): the host's rolling summary. The last 2 turns stay verbatim; the summary is rewritten in the
  *  background lane once 4 more turns are not yet in it (it yields to Ty: workPriority.ts), and it carries the
  *  source restrictions of every turn it covers (sourcePolicy.ts lineage). */
-export const ASSIST_COMPACTION = Object.freeze({ minChars: 6000, minTurns: 6, keepRecent: 2, refreshEvery: 4 });
+/* v6.8.8.11 s3 (Gate B): from `minChars` on the summary is kept ready whoever holds the seat; it stands for the older turns only
+   once the conversation is near the window of the brain that answers (context/budget.ts compactsFrom). */
+export const ASSIST_COMPACTION = Object.freeze({ minChars: COMPACTION_FROM_CHARS, minTurns: 6, keepRecent: 2, refreshEvery: 4 });
 /** v6.8.6.3: a cached summary is reused while at most this many older turns are not yet covered by it. */
 export const ASSIST_REUSE_MAX_UNCOVERED = 4;
 const turnText = (t: TaiTurnV1) => (t.role === 'user' ? t.text : t.generatedText);
@@ -240,6 +243,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   /** v6.8.8.7 s2 (Gate T3): may this turn go deep-first now? The private cloud holds the deep seat, the cloud may be used,
    *  it is not limited and conversation is above its reserve (host.ts, from LocAI's account). Absent: never. */
   deepFirstReady?: () => Promise<boolean>;
+  /** v6.8.8.11 s3 (Gate B): whose window the conversation is projected for (default: the deep brain in the seat, router/intents.ts deepSeatNow). */
+  historyRoute?: () => BudgetRoute;
   /** v6.8.8.7 s4 (H5), s5 (F6): runs the Mac commands the on-device read named, in his order. v6.8.8.8 s4 (R4): default
    *  mac/commands.ts runReadCommands: what LocAI said, and what it tried and could not do for lack of a match. */
   macCommand?: (cmds: readonly import('../mac/macCommand').MacCommand[], context: TaiResponderContext) => Promise<{ said: string; tried: string | null }>;
@@ -1423,7 +1428,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     if (!s.facts.length && !s.context) return context;
     const at = Date.now();
     const turn: TaiTurnV1 | null = s.context ? { id: `sense-${s.context.kind}`, role: 'user', source: 'typed', recognizedOn: 'none', text: s.context.text, status: 'final', startedAt: at, updatedAt: at, revisions: 0 } : null;
-    return { ...context, capabilities: s.facts, ...(turn ? { history: [...(context.history ?? []), turn] } : {}) };
+    const v = context.historyViews;   // s3 (Gate B): what was sensed is in both views
+    return { ...context, capabilities: s.facts, ...(turn ? { history: [...(context.history ?? []), turn], ...(v ? { historyViews: { ...v, full: [...v.full, turn], compact: [...v.compact, turn] } } : {}) } : {}) };
   }
   /** Apple prepares context for Qwen. Each assist is recorded on the turn (kind, ms, characters saved, est. tokens).
    *  v6.8.6.3 Gate A (§3.5): the summary is never awaited on the turn's critical path any more. It is made in the
@@ -1434,14 +1440,21 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     const history = context.history ?? [];
     if (opts.assists === false || !appleReady || history.length < ASSIST_COMPACTION.minTurns) return context;
     const older = history.slice(0, -ASSIST_COMPACTION.keepRecent), olderChars = older.reduce((n, t) => n + turnText(t).length, 0);
-    if (olderChars + history.slice(-ASSIST_COMPACTION.keepRecent).reduce((n, t) => n + turnText(t).length, 0) < ASSIST_COMPACTION.minChars) return context;
+    const total = olderChars + history.slice(-ASSIST_COMPACTION.keepRecent).reduce((n, t) => n + turnText(t).length, 0);
+    if (total < ASSIST_COMPACTION.minChars) return context;
+    /* v6.8.8.11 s3 (Gate B). Cause: at 6,000 characters the older turns became a summary for whichever brain answered, Claude's
+       and the private cloud's windows included. The summary is still made from there on (so it is ready the moment he goes
+       back to a model on this Mac); the turns it covers are replaced only when the window of the brain in the seat needs it,
+       and both views go with the turn, so another brain that ends up answering is sent its own (qwenResponder.ts). */
+    const seat = (opts.historyRoute ?? (() => { const b = deepSeatNow(); return b === 'local' ? 'qwen' : b; }))(), needed = total >= compactsFrom(seat);
     const ids = older.map(t => t.id);
     const covered = summaryCache ? summaryCoverage(summaryCache.ids, ids) : -1;
     const cached = covered > 0 ? summaryCache : null;
     const uncovered = cached ? older.slice(covered) : older;
     if (!cached || uncovered.length >= ASSIST_COMPACTION.refreshEvery) summarizeInBackground(older);
-    if (!cached || uncovered.length > ASSIST_REUSE_MAX_UNCOVERED) {
-      context.onRoute?.({ answeredBy: 'qwen', assists: [{ kind: 'compaction', ms: 0, charsSaved: 0, estQwenTokensSaved: 0, estimate: true, reused: false, awaited: false, uncoveredTurns: uncovered.length }] });
+    // A summary behind by more turns than it may be still beats a history whose oldest turns would only be cut away.
+    if (!cached || (uncovered.length > ASSIST_REUSE_MAX_UNCOVERED && total <= historyBudgetCharsFor('qwen'))) {
+      if (needed) context.onRoute?.({ answeredBy: 'qwen', assists: [{ kind: 'compaction', ms: 0, charsSaved: 0, estQwenTokensSaved: 0, estimate: true, reused: false, awaited: false, uncoveredTurns: uncovered.length }] });
       return context;   // full history this turn; the summary is ready for the next one
     }
     const coveredChars = older.slice(0, covered).reduce((n, t) => n + turnText(t).length, 0);
@@ -1450,9 +1463,13 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     // D5: the summary inherits the restrictions of every turn it stands for (a Mail fact in a summary stays on this Mac).
     const eff = effectiveRestrictions(history), inherited = [...new Set(cached.ids.flatMap(id => eff.get(id) ?? []))];
     const summaryTurn: TaiTurnV1 = { id: 'assist-summary', role: 'user', source: 'typed', recognizedOn: 'none', text: `Earlier in this conversation (a summary prepared by Apple Intelligence; details may be missing, and it is not Ty's words): ${cached.summary}`, status: 'final', startedAt: first.startedAt, updatedAt: first.updatedAt, revisions: 0, ...(inherited.length ? { restrictedSources: inherited } : {}) };
+    const compact = [summaryTurn, ...uncovered, ...history.slice(-ASSIST_COMPACTION.keepRecent)], covers = cached.ids.slice();
+    const assist = { kind: 'compaction' as const, ms: 0, charsSaved, estQwenTokensSaved: Math.round(charsSaved / 4), estimate: true as const, reused: true, awaited: false, uncoveredTurns: uncovered.length, ...(cached.ms != null ? { summaryMs: cached.ms } : {}) };
+    const historyViews = { full: history, compact, covers, assist };
+    if (!needed) return { ...context, historyViews };   // every turn as it was said; the summary waits beside them
     brain.onEvent?.({ type: 'assisted', kind: 'compaction', ms: 0, charsSaved });
-    context.onRoute?.({ answeredBy: 'qwen', assists: [{ kind: 'compaction', ms: 0, charsSaved, estQwenTokensSaved: Math.round(charsSaved / 4), estimate: true, reused: true, awaited: false, uncoveredTurns: uncovered.length, summaryMs: cached.ms }] });
-    return { ...context, summaryCovers: cached.ids.slice(), history: [summaryTurn, ...uncovered, ...history.slice(-ASSIST_COMPACTION.keepRecent)] };
+    context.onRoute?.({ answeredBy: 'qwen', assists: [assist] });
+    return { ...context, summaryCovers: covers, history: compact, historyViews };
   }
   /* v6.8.6.5 Gate 4a (R64-01): a summary claims exactly the turns whose whole text it was given. Whole turns are packed,
      oldest first, under the summarizer's input bound; a turn that does not fit whole is not claimed (it stays verbatim as
