@@ -379,8 +379,8 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
    *  tools in her wording when they are on); null otherwise. */
   const localStudent = (context: TaiResponderContext) => { if (setting() !== 'qwen') return null; const on = deepToolsOn('local'), o = toolsOffer(context, 'local', []);
     return { seat: d.qwen, tools: on ? o.turnTools.tools : null, rule: o.turnTools.rule }; };
-  async function runWhatItCalled(seat: TaiResponder, text: string, out: string, calls: DeepToolCall[], context: TaiResponderContext, onText: ((t: string) => void) | undefined, signal: AbortSignal, /** v6.8.8.9 s3 (A3): the local seat */ keepTools = false): Promise<string> {
-    try { return await (d.runTool ?? runDeepTool)({ text, words: out, calls, context: { ...context, hold: undefined, onText }, seat, ...(d.toolDeps ? { deps: d.toolDeps } : {}), ...(keepTools ? { keepTools: true } : {}) }); }
+  async function runWhatItCalled(seat: TaiResponder, text: string, out: string, calls: DeepToolCall[], context: TaiResponderContext, onText: ((t: string) => void) | undefined, signal: AbortSignal, /** v6.8.8.11 s4 (Gate C): which brain called */ lane: DeepSeatBrain, /** v6.8.8.9 s3 (A3): the local seat */ keepTools = false): Promise<string> {
+    try { return await (d.runTool ?? runDeepTool)({ text, words: out, calls, context: { ...context, hold: undefined, onText }, seat, lane, ...(d.toolDeps ? { deps: d.toolDeps } : {}), ...(keepTools ? { keepTools: true } : {}) }); }
     catch (e) {
       if (signal.aborted || (e as Error)?.name === 'AbortError') throw e;
       context.onRoute?.({ answeredBy: 'qwen', deepTool: { called: calls.map(c => c.name.slice(0, 40)).slice(0, 4), ran: null, outcome: 'failed' } });
@@ -394,13 +394,13 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
    *  once more, silently, with her tools and the round's line; a call then runs; none again, LocAI's own line. */
   async function actOrSay(seat: TaiResponder, brain: DeepSeatBrain, text: string, out: string, calls: DeepToolCall[], context: TaiResponderContext, onText: ((t: string) => void) | undefined, signal: AbortSignal, keepTools = false): Promise<string> {
     const asWords = (c: TaiResponderContext) => ({ ...c, ...toolsOffer(c, brain, []) });
-    if (firstKnownCall(calls)) { context.onRoute?.({ answeredBy: 'qwen', actExpected: 'in_app', rounds: 0 }); return runWhatItCalled(seat, text, '', calls, asWords(context), onText, signal, keepTools); }
+    if (firstKnownCall(calls)) { context.onRoute?.({ answeredBy: 'qwen', actExpected: 'in_app', rounds: 0 }); return runWhatItCalled(seat, text, '', calls, asWords(context), onText, signal, brain, keepTools); }
     if (startedOnTurn(context.currentTurnId)) { if (out) onText?.(out); return out; }   // something ran on the turn by another path: her words stand
     const asked: DeepToolCall[] = [];
     await seat.respond(text, { ...context, ...toolsOffer(context, brain, asked), onText: () => {}, onThought: undefined, onRoute: undefined, cloudAuto: undefined, hold: undefined, afterTool: true, tried: ACT_ROUND_LINE })
       .catch(e => { if (signal.aborted || (e as Error)?.name === 'AbortError') throw e; return ''; });
     if (signal.aborted) throw abortError();
-    if (firstKnownCall(asked)) { context.onRoute?.({ answeredBy: 'qwen', actExpected: 'in_app', actRan: true, rounds: 1 }); return runWhatItCalled(seat, text, '', asked, asWords(context), onText, signal, keepTools); }
+    if (firstKnownCall(asked)) { context.onRoute?.({ answeredBy: 'qwen', actExpected: 'in_app', actRan: true, rounds: 1 }); return runWhatItCalled(seat, text, '', asked, asWords(context), onText, signal, brain, keepTools); }
     context.onRoute?.({ answeredBy: 'none', host: { kind: 'status', whole: true }, actExpected: 'in_app', actRan: false, rounds: 1, reason: 'The read named acting in an app; the deep brain called no tool, and none when asked once more: LocAI said nothing was done (0.1).' });
     context.onText?.(NOT_ACTED_LINE);
     return NOT_ACTED_LINE;
@@ -436,7 +436,7 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
         ctx.onText?.(NO_WORDS_LINE);
         return lead + NO_WORDS_LINE;
       }
-      const reply = lead + await runWhatItCalled(d.qwen, text, out, calls, { ...ctx, ...toolsOffer(ctx, 'local', []) }, ctx.onText, signal, true);   // A3: asked again with the same tools
+      const reply = lead + await runWhatItCalled(d.qwen, text, out, calls, { ...ctx, ...toolsOffer(ctx, 'local', []) }, ctx.onText, signal, 'local', true);   // A3: asked again with the same tools
       if (!signal.aborted) (d.qwen as { primeNext?: (o: PrimeNextInput) => void }).primeNext?.({ history: context.history, currentTurnId: context.currentTurnId, ...(context.replyTurnId ? { replyTurnId: context.replyTurnId } : {}), userText: text, reply, route: routeSoFar });
       return reply;
     } finally { stopQwenLater(); }
@@ -470,7 +470,7 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
       /* v6.8.8.9 s7 (H3). Cause (Ty's 12-18 private-cloud Notes turn had no `cure`; Qwen's had one): only the local seat was
          handed the turn's tools for the cure round (turn/deepTools.ts skips it without `turnTools`). The paid brain is handed
          them as the local seat is; its answer after a call is still asked with none (deepTools.ts `again`). */
-      return lead + await runWhatItCalled(d.paid!, text, out, calls, { ...context, ...toolsOffer(context, 'paid', []) }, onText, signal);
+      return lead + await runWhatItCalled(d.paid!, text, out, calls, { ...context, ...toolsOffer(context, 'paid', []) }, onText, signal, 'paid');
     } catch (e) { if (spoke || calls.length) Object.assign(e as object, { spoke: true }); throw e; }
   }
   /** D2: the private cloud cannot answer this turn: Cloud Pro if the chart allows it and it can, then Qwen or his choice. */
@@ -760,7 +760,7 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
         lead = proLead + lead;
         // The tool could not run: her words stand, or the private cloud answers the turn without tools (runWhatItCalled).
         // v6.8.8.9 s7 (H3): handed the turn's tools for the cure round, as the local seat is.
-        return lead + await runWhatItCalled(d.pcc, text, out, calls, { ...context, ...toolsOffer(context, 'pcc', []) }, onText, signal);
+        return lead + await runWhatItCalled(d.pcc, text, out, calls, { ...context, ...toolsOffer(context, 'pcc', []) }, onText, signal, 'pcc');
       })();
       return paidLead + rest;
   }

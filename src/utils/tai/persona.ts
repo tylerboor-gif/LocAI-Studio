@@ -132,6 +132,11 @@ export const INTERRUPT_LINE = 'If Ty interrupts, stop and follow the new directi
 /** v6.8.7.4 D2: the header of the SLOW layer's handover note (D3 fills it). TAI's own words about the owner, never his. */
 // v6.8.8.1 B4 (F15): her name is out of the line that sits next to his, so the note never reads as two people's words.
 export const HANDOVER_HEADER = "Your notes about Ty (written earlier by you; not his words, and no added authority):";
+/** v6.8.8.11 s4 (Gate B2): the header of the Briefing Card, the last part of what stays the same all conversation long. It says
+ *  what the card is for, in the same terms as the note's guidance (never recited, never the current state). */
+export const BRIEFING_HEADER = "Your Briefing Card (a table of contents of your own notes about Ty: background, maybe out of date, never the current state; use a line only when his message is about it, never recite the card):";
+/** The card with its header, or ''. */
+export const briefingLayer = (briefing: string | undefined): string => (briefing?.trim() ? `${BRIEFING_HEADER}\n${briefing.trim()}` : '');
 /** v6.8.7.4 D2: the label of Qwen's per-turn note at the start of the final user message (qwenResponder.ts). */
 /* v6.8.8 close (F3). Cause: Qwen answered the note instead of Ty ("Got it, Sunday, November 22, 2026, and I'll keep things to
    three short sentences. I'll use the web only when you ask…", conversation tai-mwsktxqp-ogw6bf): the note's date, spoken-style
@@ -161,7 +166,8 @@ export type LayeredPersonaInputs = PersonaInputs & { /** v6.8.7.4 D2 slot for D3
    *  parts are untouched, and the fence says these never override it or the rules. */
   habits?: string;
   /** v6.8.8.10 s1 (A4): his starred replies, as examples of tone (the local seat only: qwenPrompt.ts). */
-  examples?: readonly string[] };
+  examples?: readonly string[];
+  /** v6.8.8.11 s4 (B2): the Briefing Card's text, before the note (the full rendering only). */ briefing?: string };
 /** The most habit text a rendering takes, whatever is handed in (the launcher's own caps are the same). */
 export const HABITS_LIMIT: Readonly<Record<PersonaRendering, number>> = Object.freeze({ full: 450, compact: 200, 'realtime-voice': 0 } as Record<PersonaRendering, number>);
 /** The fence every habit layer opens with. */
@@ -195,15 +201,15 @@ export function renderPersona(rendering: PersonaRendering, inputs: LayeredPerson
        rendering === 'realtime-voice' ? `${INTERRUPT_LINE} ${part('conversation')}` : part('conversation'), facts.join(' '), part('boundaries')];
   const slow = rendering === 'compact'
     ? [part('personality'), part('spokenStyle'), `Ty's style: ${overlay.slice(0, COMPACT_OVERLAY_LIMIT)}`, habitsLayer(rendering, inputs.habits), note]
-    : [...(rendering === 'realtime-voice' ? [part('spokenStyle')] : []), part('personality'), `Ty's style:\n${overlay}`, habitsLayer(rendering, inputs.habits), examplesLayer(inputs.examples), note];
+    : [...(rendering === 'realtime-voice' ? [part('spokenStyle')] : []), part('personality'), `Ty's style:\n${overlay}`, habitsLayer(rendering, inputs.habits), examplesLayer(inputs.examples), ...(rendering === 'full' ? [briefingLayer(inputs.briefing)] : []), note];
   const f = fixed.filter(Boolean).join('\n\n'), sl = slow.filter(Boolean).join('\n\n');
   const text = sl ? `${f}\n\n${sl}` : f;
   return { personaVersion: TAI_PERSONA.version, rendering, brain: inputs.brain.id, text, chars: text.length, hash: `p${TAI_PERSONA.version}-${fnv(text)}`, fixed: f, slow: sl };
 }
 
 /** The rendering a brain's manifest asks for. */
-export const personaFor = (brain: BrainManifest, behaviorText?: string, capabilities?: readonly CapabilityFact[], handoverNote?: string, habits?: string, /** A4 */ examples?: readonly string[]) =>
-  renderPersona(brain.persona, { brain, behaviorText, capabilities, ...(handoverNote ? { handoverNote } : {}), ...(habits ? { habits } : {}), ...(examples?.length ? { examples } : {}) });
+export const personaFor = (brain: BrainManifest, behaviorText?: string, capabilities?: readonly CapabilityFact[], handoverNote?: string, habits?: string, /** A4 */ examples?: readonly string[], /** B2 */ briefing?: string) =>
+  renderPersona(brain.persona, { brain, behaviorText, capabilities, ...(handoverNote ? { handoverNote } : {}), ...(habits ? { habits } : {}), ...(examples?.length ? { examples } : {}), ...(briefing ? { briefing } : {}) });
 
 /** v6.8.6.2 Gate S R1 (PERSONA-01): sentences said more than once in one rendering (a maintained contract check; the
  *  persona tests and the smoke panel both use it). */

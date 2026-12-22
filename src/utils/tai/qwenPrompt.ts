@@ -14,13 +14,14 @@ import { legacyQwenSystem, LEGACY_STYLE, LEGACY_DEFAULT_STYLE, LEGACY_PERSONALIT
 import { getOverride } from '../instructions/store';
 
 export interface QwenPromptInputs { brain?: BrainManifest; behaviorText?: string; capabilityFacts?: readonly CapabilityFact[]; handoverNote?: string; systemPrompt?: string; /** E6: overrides the learned habits (tests, the check-up). */ habits?: string;
-  /** v6.8.8.10 s1 (A4): his starred replies as examples of tone, in the slow layer (the caller passes them for the local seat only). */ examples?: readonly string[] }
+  /** v6.8.8.10 s1 (A4): his starred replies as examples of tone, in the slow layer (the caller passes them for the local seat only). */ examples?: readonly string[];
+  /** v6.8.8.11 s4 (B2): the Briefing Card's text. */ briefing?: string }
 /** The system message's two stable layers exactly as a turn sends them (a fixed `systemPrompt`, e.g. the Governor
  *  contract, is sent as it is: no persona, no note). */
 export function qwenSystemLayers(i: QwenPromptInputs): { fixed: string; slow: string; text: string } {
   if (i.systemPrompt !== undefined) return { fixed: i.systemPrompt, slow: '', text: i.systemPrompt };
   // v6.8.8.3 Gate E6: the deep seat's proven working habits (a SLOW layer after Ty's style), as of the last rules read.
-  const p = personaFor(i.brain ?? BRAIN_MANIFESTS.qwen, i.behaviorText, splitCapabilityFacts(i.capabilityFacts ?? []).fixed, i.handoverNote, i.habits ?? learnedNow().habits?.deep ?? undefined, i.examples);
+  const p = personaFor(i.brain ?? BRAIN_MANIFESTS.qwen, i.behaviorText, splitCapabilityFacts(i.capabilityFacts ?? []).fixed, i.handoverNote, i.habits ?? learnedNow().habits?.deep ?? undefined, i.examples, i.briefing);
   return { fixed: p.fixed, slow: p.slow, text: p.text };
 }
 /** v6.8.7.4 D2: the exact fixed + slow system prefix a TAI turn sends (what the warm-up primes). */

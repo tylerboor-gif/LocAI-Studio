@@ -34,10 +34,11 @@ import { withBrowserInteract } from './browser/browserInteract';   // v6.8.7.1 G
 import { withCloudLanes, createMacGptBrain } from './brains/cloudLane';
 import { withShortcuts, shortcutsForTools } from './ownerShortcuts';
 import { withMacCommands } from './mac/commands';   // v6.8.8.7 s4 (H): his yes to her "Asks first" for a Mac command
-import { turnToolsFor, wordedTools, toolRuleFor, DOCUMENT_TOOL, LOOK_TOOLS, desktopContextTool } from './turn/tools';
+import { turnToolsFor, wordedTools, toolRuleFor, DOCUMENT_TOOL, LOOK_TOOLS, RECALL_PAST_TOOL, desktopContextTool } from './turn/tools';
 import { desktopKindsOn } from './senses/desktopBridge';   // v6.8.8.10 s2 (Gate A)
 import { withDocuments } from './documents/withDocuments';   // v6.8.8.9 s3 (D3.2)
-import { qwenToolsOn, readLocalSeatStatus, localSeatReadyOf, releaseKeptLocalWorker, keptLocalModel } from './brains/localSeat';
+import { qwenToolsOn, readLocalSeatStatus, localSeatReadyOf, releaseKeptLocalWorker, keptLocalModel, localWorkerKept } from './brains/localSeat';
+import { subscribeIdleNote } from './memory/conversationNote';   // v6.8.8.11 s4 (B2)
 import { seatedLocalModel, seatedName } from './localModels';   // v6.8.8.9 s4 (G2)   // v6.8.8.9 s1 Gate C (C3)
 import { deepToolList, deepToolsOn, toolWordingNow, type DeepSeatBrain } from './router/intents';   // v6.8.8.8 s2 (P1)
 import type { TaiResponderContext } from './responder';   // v6.8.8.9 s2 (A1)
@@ -116,6 +117,13 @@ const watchKeptWorker = () => {
   // v6.8.8.9 s5 (0.1e): she stays loaded while LocAI is open and she holds the seat, her tools on or off.
   const check = () => { const kept = keptLocalModel(); if (loadDeepBrain() !== 'qwen' || (kept && kept !== seatedLocalModel().key)) void releaseKeptLocalWorker(); };
   subscribeDeepBrain(check);
+};
+/* v6.8.8.11 s4 (Gate B2): the Briefing Card changed while no conversation is open, and it ends her kept start: a local model kept
+   loaded reads its start again now, in idle time (only what changed is read), so his next first turn does not wait for it. */
+let rereadStart: (() => void) | null = null;
+const watchIdleNote = (warm: () => Promise<unknown>) => {
+  if (!rereadStart) subscribeIdleNote(() => rereadStart?.());
+  rereadStart = () => { if (localWorkerKept() && loadDeepBrain() === 'qwen') void warm().catch(() => undefined); };
 };
 /* v6.8.8.7 s5 (U2): "Apple + Paid Cloud" selected: the hybrid's name and its session's privacy name the paid model. */
 setHybridPaid(() => { const c = paidChoice(), m = c ? paidModelOf(c.model) : undefined; return m ? { name: m.label, provider: m.provider } : null; });
@@ -212,7 +220,9 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
      itself; the private cloud's looks go to it when it takes pictures, else to Apple on this Mac (qwenResponder.ts lookBrain);
      the paid brain is offered neither unless "pictures and looks" is on in what it may see (house rule 1). */
   const lookTools = (brain: DeepSeatBrain | undefined): readonly TurnTool[] => ((brain === 'paid' ? cloudLookAllowed() : capabilitySwitchOn('sense.look')) ? LOOK_TOOLS : []);
-  const toolsFor = (c: TaiResponderContext | undefined, brain: DeepSeatBrain | undefined) => { const doc = docTool(c, brain) as { extra?: readonly TurnTool[] }, extra = [...(doc.extra ?? []), ...desktopTool(brain), ...lookTools(brain), ...(governorAdviceTools() as unknown as readonly TurnTool[])];
+  /* v6.8.8.11 s4 (Gate C): recall_past, for every deep brain with tools; the paid brain only with "her memory of you" on. */
+  const recallTool = (brain: DeepSeatBrain | undefined): readonly TurnTool[] => (brain === 'paid' && !paidMaySee('memory') ? [] : [RECALL_PAST_TOOL]);
+  const toolsFor = (c: TaiResponderContext | undefined, brain: DeepSeatBrain | undefined) => { const doc = docTool(c, brain) as { extra?: readonly TurnTool[] }, extra = [...(doc.extra ?? []), ...desktopTool(brain), ...lookTools(brain), ...recallTool(brain), ...(governorAdviceTools() as unknown as readonly TurnTool[])];
     return turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion, screen: brain !== 'paid' || paidMaySee('desk'), ...(extra.length ? { extra } : {}) }); };
   /* v6.8.8.9 s2 (A1): the local seat's tools before any turn (deepSeat.ts askQwen offers the same list when his Deep brain
      is Qwen and her tools are on), so Qwen's first warm read carries them; null with the switch off. */
@@ -244,7 +254,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     // v6.8.8.2 B6: a picture may go to the private cloud only while nothing blocks the cloud (zero egress, unreadable settings).
     const senses = opts.senses ?? createSenseContext();   // one sense context for the hybrid and the deep brain's tools
     // v6.8.8.7 s4 (H): her tools and his shortcuts; v6.8.8.8 s2 (P1): each deep brain's own named list (router/intents.ts LIVE_DEEP_TOOL_LIST)
-    watchKeptWorker();
+    watchKeptWorker(); watchIdleNote(async () => localSeatResponder().warmStart?.(new AbortController().signal));
     const responderOf = (transport: 'qwen-local' | 'pcc' | 'cloud-pro' | 'paid', brain?: BrainManifest) => { const seat = transport === 'qwen-local' ? { seatTools: localSeatTools, seatRule: localSeatRule, keepWorker: () => loadDeepBrain() === 'qwen', subscribeSeatTools } : {};   // s5 (0.1e): kept while she holds the seat
       return opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud, ...seat }) : createQwenResponder({ getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud, ...seat }); };
     // v6.8.8.2 Gate B: the deep seat. The private cloud by default (Ty, 11-24), Qwen on demand and as every fallback.

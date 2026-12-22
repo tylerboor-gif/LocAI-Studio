@@ -24,7 +24,7 @@
 import { withDocumentWork, type DocumentWorkOp } from '../documents/docWorkSignal';   // v6.8.8.10 s5 (Gate C2)
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiTurnRoute } from '../sessionProtocol';
-import { TOOL_ACT, documentCallChanges, documentArgKeys, DESKTOP_CONTEXT_TOOL_NAME, isLookTool, LOOK_CAMERA_TOOL_NAME } from './tools';
+import { TOOL_ACT, documentCallChanges, documentArgKeys, RECALL_PAST_TOOL_NAME, DESKTOP_CONTEXT_TOOL_NAME, isLookTool, LOOK_CAMERA_TOOL_NAME } from './tools';
 import { directLook } from '../senses/lookDirect';   // v6.8.8.11 s3 (A1)
 import { discardCapture } from '../senses/look';
 import { noteLookOnTurn } from '../capabilities/actionState';
@@ -40,6 +40,7 @@ import { runMacCommands, runMacSteps, sayMacSteps, askHerFor, sayHersOrLocai, cu
 import { timerLength, timerLabel, playWhat, engineName, absentValue, wholeBrowserCommands, PLAY_KINDS, BROWSER_ACTIONS, type BrowserAction, type PlayKind } from '../mac/macCommand';
 import { browserNamesNow } from '../mac/browsers';
 import { calculate } from './calculate';
+import { recallPast, RECALL_FOUND_NOTE, RECALL_EMPTY_NOTE, RECALL_EMPTY_SAID, RECALL_OFF_NOTE, RECALL_OFF_SAID, RECALL_FAILED_NOTE, RECALL_FAILED_SAID, RECALL_READ_SAID, type RecallLane } from '../memory/recallPast';   // v6.8.8.11 s4 (Gate C)
 import { readWindow, screenInstruction, screenData } from '../hands/appHands';
 import { teacherSeat } from '../teacher/seat';
 import { docCall, readDocumentPage, documentDoneLine, documentSaidLine, cannotChange, cannotChangeLine, PDF_OFFER_LINE, pdfPartsEdited, pdfCopyDoneLine, documentDrafted, type DocumentResult } from '../documents/inPlay';   // v6.8.8.9 s3 (D3)
@@ -63,6 +64,7 @@ export interface DeepToolDeps {
    *  from it when the paid brain may not see his screen (default teacher/seat.ts teacherSeat().pcc). */ readWindow?: typeof readWindow; privateSeat?: () => TaiResponder | null;
   /** v6.8.8.9 s3 (D3): the launcher's document service and a page of parts (defaults documents/inPlay.ts). */ docCall?: typeof docCall; readPage?: typeof readDocumentPage;
   /** v6.8.8.9 s4 (D2): the folder the card offers, and the card that approves it (defaults documents/writeAsk.ts). */ folderFor?: typeof documentsFolderFor; askFolder?: typeof askDocumentsFolder;
+  /** v6.8.8.11 s4 (Gate C): the look into her memory (default memory/recallPast.ts). */ recallPast?: typeof recallPast;
   /** v6.8.8.9 s8 (0.3): is a conversation replay running (telemetry/replayGate.ts): a document is never written during one. */ replay?: () => boolean;
   /** v6.8.8.9 s8 (0.5): the card offering a new Word file for a file LocAI cannot change (default documents/writeAsk.ts askNewWordCopy). */ askNewCopy?: typeof askNewWordCopy;
   /** v6.8.8.11 s3 (A1): the one direct look, and letting its single-use picture go (defaults senses/lookDirect.ts, senses/look.ts). */ directLook?: typeof directLook; discardLook?: typeof discardCapture;
@@ -128,6 +130,8 @@ export const firstKnownCall = (calls: readonly DeepToolCall[]): DeepToolCall | n
  * said (with tools off: the second call never calls a tool).
  */
 export async function runDeepTool(o: { text: string; words: string; calls: readonly DeepToolCall[]; context: TaiResponderContext; seat: TaiResponder; deps?: DeepToolDeps;
+  /** v6.8.8.11 s4 (Gate C): which brain called: a paid one (a realtime voice counts as one) is given her memory only while it may see
+   *  it, and never the private parts of it. Default: the model on this Mac. */ lane?: RecallLane;
   /** v6.8.8.9 s3 (A3): the seat is asked again with the same tools in its prompt (the local seat); a call it makes there is not run. */ keepTools?: boolean }): Promise<string> {
   const { text, words, context } = o, d = o.deps ?? {};
   const call = firstKnownCall(o.calls);
@@ -469,6 +473,19 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       const r = await (d.readDesktop ?? readDesktop)(kind, { ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}), ...(context.sessionId ? { sessionId: context.sessionId } : {}), ...(context.signal ? { signal: context.signal } : {}), why: `What he has open: ${kind}` });
       route({ deepTool: { called, ran: call.name, outcome: r.ok ? 'read' : `not-read-${r.status}`.slice(0, 40) }, desktopRead: { kind, ok: r.ok, status: r.status, ...(r.chars != null ? { chars: r.chars } : {}), ...(r.count != null ? { count: r.count } : {}) } } as Partial<TaiTurnRoute>);
       return said(await orLine(seat.respond(text, { ...again, readFrom: [...new Set([...(again.readFrom ?? []), 'desktop' as const])], hostRead: r.text }), r.ok ? DESKTOP_READ_SAID : DESKTOP_NOT_READ_SAID, 'Her desktop_context read ran and she said nothing.'));
+    }
+    /* v6.8.8.11 s4 (Gate C): she looked something up in her own memory (memory/recallPast.ts): what was found is handed back as
+       data with one line saying what it is, as a window's text is, and she answers from it. In a replay only what the replay
+       itself kept is searched. The route keeps the outcome and a count, never a word of it. */
+    case RECALL_PAST_TOOL_NAME: {
+      const r = await (d.recallPast ?? recallPast)({ query: str(args.query, 300), label: str(args.label, 40), scope: str(args.scope, 20) }, { said: text, lane: o.lane ?? 'local', replay: (d.replay ?? replayRunning)(), ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}), ...(context.signal ? { signal: context.signal } : {}) });
+      route({ deepTool: { called, ran: call.name, outcome: r.outcome, count: r.count, ...(notRun.length ? { notRun, notRunWhy } : {}) } });
+      if (r.outcome !== 'found') {
+        const [note, line] = r.outcome === 'refused-off' ? [RECALL_OFF_NOTE, RECALL_OFF_SAID] : r.outcome === 'failed' ? [RECALL_FAILED_NOTE, RECALL_FAILED_SAID] : [RECALL_EMPTY_NOTE, RECALL_EMPTY_SAID];
+        return said(await orLine(seat.respond(text, { ...again, tried: note }), line, `Her recall_past call came back ${r.outcome} and she said nothing.`));
+      }
+      return said(await orLine(seat.respond(text, { ...again, readFrom: [...new Set([...(again.readFrom ?? []), 'memory' as const])], hostRead: RECALL_FOUND_NOTE,
+        hostData: { text: r.text, items: [...(again.hostData?.items ?? []), { id: 'recall-past', kind: 'memory', revision: 'unknown', chars: r.text.length, extent: 'full' }] } }), RECALL_READ_SAID, 'Her recall_past look found something and she said nothing.'));
     }
     case 'calculate': {
       // D3: the sum is LocAI's: worked out exactly here, handed back to the seat to say. Words she said beside the call

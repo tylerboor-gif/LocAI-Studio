@@ -1,6 +1,6 @@
 // ── brains/realtimeTools.ts (v6.8.8.10 session 3, Gate B1; Gate C1's camera look) — her tools for a realtime voice ──
 // [Ty, 12-20: realtime tools, off by default, metered on the chip.] One bridge for Gemini Live 1 and Grok Realtime:
-//  · what is DECLARED: her safe tools (look_up, read_calendar, remember, desktop_context, on_this_mac; look_camera on Live 1),
+//  · what is DECLARED: her safe tools (look_up, read_calendar, remember, recall_past, desktop_context, on_this_mac; look_camera on Live 1),
 //    by the names in scripts/tai-native/realtime-tools.mjs (the wire refuses any other), only while his Tools in cloud voice
 //    sessions switch is on (realtimePrefs.ts; Zero-egress off), and each private source only as the paid brain may see it
 //    (paidSight.ts: a realtime voice is a cloud brain: calendar, memory, what he has open and his screen each need their
@@ -17,7 +17,7 @@
 //    route facts the noticer and the record already read (what he has open, a keep, the web's sources). Never the data.
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiTurnRoute } from '../sessionProtocol';
-import { TURN_TOOLS, LOOK_CAMERA_TOOL_NAME, ON_THIS_MAC_TOOL, ON_THIS_MAC_NO_SCREEN, desktopContextTool, type TurnTool } from '../turn/tools';
+import { TURN_TOOLS, RECALL_PAST_TOOL, LOOK_CAMERA_TOOL_NAME, ON_THIS_MAC_TOOL, ON_THIS_MAC_NO_SCREEN, desktopContextTool, type TurnTool } from '../turn/tools';
 import { runDeepTool, type DeepToolDeps } from '../turn/deepTools';
 import { desktopKindsOn } from '../senses/desktopBridge';
 import { paidMaySee } from './paidSight';
@@ -67,7 +67,7 @@ export function realtimeToolList(src: RealtimeToolSources): RealtimeToolDeclarat
     const turn = (n: string) => TURN_TOOLS.find(t => t.function.name === n)!;
     out.push(declare(turn('look_up')));
     if (src.maySee('calendar')) out.push(declare(turn('read_calendar')));
-    if (src.maySee('memory')) out.push(declare(turn('remember')));
+    if (src.maySee('memory')) out.push(declare(turn('remember')), declare(RECALL_PAST_TOOL));   // v6.8.8.11 s4 (Gate C)
     const desktop = src.maySee('desktop') ? desktopContextTool(src.desktopKinds) : null;
     if (desktop) out.push(declare(desktop));
     out.push(declare(src.maySee('desk') ? ON_THIS_MAC_TOOL : ON_THIS_MAC_NO_SCREEN));
@@ -115,7 +115,7 @@ export async function runRealtimeTool(call: { id: string; name: string; args: un
   let route: Partial<TaiTurnRoute> = {}, heard = '';
   const context: TaiResponderContext = { turnIndex: 0, ...(o.sessionId ? { sessionId: o.sessionId } : {}), ...(o.turnId ? { currentTurnId: o.turnId } : {}), ...(o.signal ? { signal: o.signal } : {}), history: [],
     onRoute: r => { route = { ...route, ...r }; }, onText: t => { heard += t; } } as TaiResponderContext;
-  const words = await runDeepTool({ text: o.text, words: '', calls: [{ id: call.id || `rt-${started}`, name, arguments: JSON.stringify(args) }], context, seat: relaySeat(), ...(o.deps ? { deps: o.deps } : {}) });
+  const words = await runDeepTool({ text: o.text, words: '', calls: [{ id: call.id || `rt-${started}`, name, arguments: JSON.stringify(args) }], context, seat: relaySeat(), lane: 'paid', ...(o.deps ? { deps: o.deps } : {}) });
   const output = (words || heard).trim() || 'LocAI ran it and has nothing to add.';
   const ran = (route as { deepTool?: { ran?: string | null; outcome?: string } }).deepTool;
   const ok = !!ran?.ran && !/^(refused|not-|failed)/.test(ran.outcome ?? '');

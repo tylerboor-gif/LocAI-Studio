@@ -7,7 +7,7 @@
 // local tool list in her live wording, the document tool while a file is in play) and their rule. Same system text, tools,
 // wording, note, history and sampling as a turn; nothing is sent and no worker is asked.
 import { createQwenResponder, samplingFields } from '../qwenResponder';
-import { turnToolsFor, wordedTools, toolRuleFor, DOCUMENT_TOOL, type TurnTool } from './tools';
+import { turnToolsFor, wordedTools, toolRuleFor, DOCUMENT_TOOL, RECALL_PAST_TOOL, type TurnTool } from './tools';
 import { governorAdviceTools } from '../capabilities/governorAdvice';
 import { deepToolList, toolWordingNow } from '../router/intents';
 import type { ToolWording } from './tools';
@@ -48,8 +48,9 @@ export function liveHistory(h: readonly LiveExchange[] = [], at = 1_700_000_000_
   });
   return out;
 }
-/** As host.ts toolsFor: the document tool while a file is in play, the Governor's advice while his switch is on (S9). */
-const extraOf = (document: boolean) => { const extra = [...(document ? [DOCUMENT_TOOL] : []), ...(governorAdviceTools() as unknown as readonly TurnTool[])]; return extra.length ? { extra } : {}; };
+/** As host.ts toolsFor: the document tool while a file is in play, recall_past always (v6.8.8.11 s4), the Governor's advice while
+ *  his switch is on (S9). */
+const extraOf = (document: boolean) => { const extra = [...(document ? [DOCUMENT_TOOL] : []), RECALL_PAST_TOOL, ...(governorAdviceTools() as unknown as readonly TurnTool[])]; return extra.length ? { extra } : {}; };
 /** The tools the local seat offers a turn, in her live wording, and their rule (host.ts localSeatTools, localSeatRule). Pure. */
 export function liveSeatTools(document: boolean, wording?: ToolWording): { tools: readonly unknown[]; rule: string } {
   const w = wording ?? toolWordingNow('local');

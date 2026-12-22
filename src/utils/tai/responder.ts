@@ -25,6 +25,9 @@ export interface TaiResponderContext {
   handoverNote?: string;
   /** v6.8.7.4 D3: the same note in Apple's compact form (about 120 tokens: pinned lines, then About, then the newest Lately line). */
   handoverNoteCompact?: string;
+  /** v6.8.8.11 s4 (Gate B2): the Briefing Card's text (memory/briefingCard.ts), the same on every turn of a conversation. The
+   *  end of a deep brain's stable start; a paid brain is given it only while it may see her memory of him. */
+  briefing?: string;
   onText?: (delta: string) => void;
   /** v6.8.8.10 s1 (A3): a piece of her thinking for this reply (shown folded in the transcript). Never spoken: it is not
    *  onText, so no voice, heardText, summary or history reads it. */

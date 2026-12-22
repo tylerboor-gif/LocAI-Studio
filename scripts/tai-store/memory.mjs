@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { openStore } from './sqlite.mjs';
 import { LINKS_MAX, AUTO_LINKS_MAX, normalizeLabel, normalizeLabels, extractFallbackLabels, labelStem, stemsOf, singular, synonymsOf, linkStrength, labelsNamed, ftsQuery } from './memoryTags.mjs';
-import { privateSourced } from './explicit-screen.mjs';
+import { privateSourced, noteEligible } from './explicit-screen.mjs';
 import { buildBriefing, ownerLines } from './briefing.mjs';
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
 
@@ -1169,7 +1169,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
      when the sentence itself (never the topic line that rides with the query) is at least SEMANTIC_FLOOR close, at most
      SEMANTIC_MAX of them, and never for a sentence that names nothing. The floor is above every unrelated pair measured on
      Ty's Mac (0.41 to 0.53, sharesContentWord above). */
-  async function search({ text, limit = 8, kinds = null, vector = null, model = null, recent = false, about = null, label = null, includeEpisodes = false, replay = false } = {}) {
+  async function search({ text, limit = 8, kinds = null, vector = null, model = null, recent = false, about = null, label = null, includeEpisodes = false, replay = false, titles = false } = {}) {
     const begun = performance.now(), q = String(text ?? '').slice(0, 2000), topic = label ? normalizeLabel(String(label)) : '';
     expire();
     // v6.8.8 Gate M2 (item 1), v6.8.8 M2b: `about` is the turn's own sentence (the query also carries the conversation's topic
@@ -1182,7 +1182,9 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     const every = list({ limit: MAX_MEMORIES }).filter(m => (!sealed || sealed.has(m.id)) && topical(m));
     const all = every.filter(m => kinds ? kinds.includes(m.kind) : m.kind !== 'episode');
     const cap = Math.max(1, Math.min(Number(limit) || 8, 50));
-    const done = (r) => ({ ...r, ms: Math.round((performance.now() - begun) * 10) / 10 });
+    // `titles` (recall_past): with each memory, what it is linked to, by name: only names that may stand on the Briefing Card.
+    const named = (h) => { if (!titles) return h; const linkedTitles = (h.memory.relatedIds ?? []).map(get).filter(m => m && noteEligible(m)).map(m => m.subject || m.labels.map(l => `#${l}`).join(' ')).filter(Boolean).slice(0, 3); return linkedTitles.length ? { ...h, linkedTitles } : h; };
+    const done = (r) => ({ ...r, hits: r.hits.map(named), ms: Math.round((performance.now() - begun) * 10) / 10 });
     // v6.8.7.3 Checkpoint A: "what did we talk about last time?" names no topic, so similarity finds nothing useful.
     // `recent` (only with `kinds`) returns the newest of those kinds by date; no embedding is needed. A label asked for with
     // no words is read the same way: its memories, newest first.
@@ -1217,7 +1219,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
       }
       if (close != null ? close <= 0.2 && !topic : !touched && !overlap.get(m.id)) return null;
       const score = close ?? Math.max(overlap.get(m.id) ?? 0, word * 0.6, named ? 0.6 : 0);
-      return { memory: m, score, basis: close != null ? 'embedding' : word || named ? 'fts5' : 'keyword', ...(named ? { labels: named } : {}), weight: score + 0.2 * word + 0.15 * Math.min(named, 2) };
+      return { memory: m, score, basis: close != null ? 'embedding' : word || named ? 'fts5' : 'keyword', ...(named ? { labels: named } : {}), ...(touched ? { matched: true } : {}), weight: score + 0.2 * word + 0.15 * Math.min(named, 2) };
     };
     const found = all.map(m => read(m, false)).filter(Boolean);
     const alone = rank(found.filter(h => h.alone)).slice(0, SEMANTIC_MAX);
@@ -1353,7 +1355,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
       if (p === 'put') { json(200, put(body?.memory, { by: body?.by === 'tai' ? 'tai' : body?.by === 'verifier' ? 'verifier' : 'owner', turnRef: typeof body?.turnRef === 'string' ? body.turnRef.slice(0, 120) : null })); return true; }
       if (p === 'update') { json(200, { memory: update(String(body?.id ?? ''), { text: body?.text, kind: body?.kind }) }); return true; }
       if (p === 'remove') { json(200, remove(String(body?.id ?? ''))); return true; }
-      if (p === 'search') { noteSelfNames(body?.selfNames); json(200, await search({ text: body?.text, limit: body?.limit, kinds: Array.isArray(body?.kinds) ? body.kinds.filter(k => MEMORY_KINDS.includes(k)) : null, recent: body?.recent === true, vector: body?.vector ?? null, model: typeof body?.model === 'string' ? body.model : null, about: typeof body?.about === 'string' ? body.about : null, label: typeof body?.label === 'string' ? body.label.slice(0, 80) : null, includeEpisodes: body?.includeEpisodes === true, replay: body?.replay === true })); return true; }
+      if (p === 'search') { noteSelfNames(body?.selfNames); json(200, await search({ text: body?.text, limit: body?.limit, kinds: Array.isArray(body?.kinds) ? body.kinds.filter(k => MEMORY_KINDS.includes(k)) : null, recent: body?.recent === true, vector: body?.vector ?? null, model: typeof body?.model === 'string' ? body.model : null, about: typeof body?.about === 'string' ? body.about : null, label: typeof body?.label === 'string' ? body.label.slice(0, 80) : null, includeEpisodes: body?.includeEpisodes === true, replay: body?.replay === true, titles: body?.titles === true })); return true; }
       if (p === 'used') { const memories = noteUse(body?.ids, { reinforce: body?.reinforce === true, confirmed: body?.confirmed === true, turnRef: typeof body?.turnRef === 'string' ? body.turnRef.slice(0, 120) : null, sessionStartedAt: Number.isFinite(body?.sessionStartedAt) ? body.sessionStartedAt : null, sessionId: typeof body?.sessionId === 'string' ? body.sessionId : null }); json(200, { memories: [...memories], ...(memories.skipped ? { skipped: memories.skipped } : {}) }); return true; }
       // Gate M: the probe kit and the speed check open a window when they start and close it when they end.
       if (p === 'scripted') {

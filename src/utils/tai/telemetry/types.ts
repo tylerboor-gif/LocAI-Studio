@@ -107,7 +107,7 @@ export interface TaiTurnRecord {
   resources: { app: 'voice' | 'senses'; residentBytes: number; memoryPressure: string; thermalState: string } | null;
   /** v6.8.7.4 D3: on a conversation's first turn record: whether it carried on the last conversation (within four hours of its
    *  end) or started fresh, the gap, how many earlier turns came along, and the handover note it started with. */
-  continuity?: { thread: 'continued' | 'fresh'; gapMinutes?: number; carriedTurns?: number; noteChars?: number; noteBy?: string; noteAgeMinutes?: number };
+  continuity?: { thread: 'continued' | 'fresh'; gapMinutes?: number; carriedTurns?: number; noteChars?: number; noteBy?: string; noteAgeMinutes?: number; /** v6.8.8.11 s4 (B2): the Briefing Card's size */ cardChars?: number };
   /** v6.8.7.4 D3: how memory was searched for this turn: with the conversation's topic line, or skipped for a pointing sentence with no topic. */
   recallQuery?: { topic: boolean; skippedPointing: boolean };
   /** Full prompt and response text, kept locally only (owner decision D22). */

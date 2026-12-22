@@ -53,9 +53,11 @@ export function buildBriefing(memories, owner = {}) {
   const topic = new Map();
   for (const m of ok) for (const l of m.labels ?? []) { const k = labelStem(l), t = topic.get(k) ?? { names: new Map(), notes: [], chats: [] }; t.names.set(l, (t.names.get(l) ?? 0) + 1); (m.kind === 'episode' ? t.chats : t.notes).push(m); topic.set(k, t); }
   const topics = [...topic.values()].map(t => {
-    const label = [...t.names].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0][0], all = [...t.notes, ...t.chats].sort(newest), said = new Set([labelStem(label)]), gist = [];
-    for (const m of all) { const g = cut(m.subject || m.text, 36), key = labelStem(g.toLowerCase().replace(/\s+/g, '-')); if (said.has(key)) continue; said.add(key); gist.push(g); if (gist.length === 2) break; }
-    return { key: `topic:${label}`, label, notes: t.notes.length, chats: t.chats.length, gist: gist.join(', '), last: all[0].createdAt };
+    const label = [...t.names].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0][0], all = [...t.notes.sort(newest), ...t.chats.sort(newest)], said = new Set([labelStem(label)]), gist = [];
+    // What it is about: the notes' own titles first (the conversations are listed below), or a note's other topics when it has no
+    // title. Never its words: his "my desk" under her heading would read as hers (handoverNote.ts F15).
+    for (const m of all) { const g = cut(m.subject || (m.labels ?? []).filter(l => labelStem(l) !== labelStem(label)).slice(0, 2).join(', '), 36); if (!g) continue; const key = labelStem(g.toLowerCase().replace(/\s+/g, '-')); if (said.has(key)) continue; said.add(key); gist.push(g); if (gist.length === 2) break; }
+    return { key: `topic:${label}`, label, notes: t.notes.length, chats: t.chats.length, gist: gist.join(', '), last: Math.max(...all.map(m => m.createdAt)) };
   }).sort((a, b) => (b.notes + b.chats) - (a.notes + a.chats) || b.last - a.last || (a.label < b.label ? -1 : 1)).filter(t => free(t.key))
     .slice(0, Math.max(0, TOPICS_MAX - kept.topics.length)).map(({ last: _last, ...t }) => ({ ...t, text: `#${t.label} (${[t.notes ? `${t.notes} note${t.notes === 1 ? '' : 's'}` : '', t.chats ? `${t.chats} chat${t.chats === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ')})${t.gist ? `: ${t.gist}` : ''}` }));
 
