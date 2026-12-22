@@ -116,7 +116,7 @@ window.createTIA = function (canvas) {
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   let W = 1, H = 1, dpr = 1, t = 0, last = 0, yaw = .4, pitch = -.18, raf = 0, running = false, beat = 0;
   const S = { x: 0, y: 0, r: 100, vx: 0, vy: 0, vr: 0 }, T = { x: 0, y: 0, r: 100 };
-  let state = 'rest', cur = JSON.parse(JSON.stringify(STATES.rest)), dark = 1, darkT = 1, hot = 0, hotT = 0, level = 0, levelT = 0, cam = 0, camT = 0, net = 1, netT = 1, placed = false, over = null, side = -1, sideA = 0;
+  let state = 'rest', cur = JSON.parse(JSON.stringify(STATES.rest)), dark = 1, darkT = 1, hot = 0, hotT = 0, level = 0, levelT = 0, cam = 0, camT = 0, net = 1, netT = 1, placed = false, over = null, side = -1, sideA = 0, quiet = false;
   const flash = new Float32Array(G.n), pulses = [], ripples = [], arcs = [], X = new Float32Array(G.n * 4);
   const hops = src => { const d = new Int16Array(G.n).fill(-1), q = [src]; d[src] = 0; for (let h = 0; h < q.length; h++) for (const w of G.adj[q[h]]) if (d[w] < 0) { d[w] = d[q[h]] + 1; q.push(w); } return d; };
   const ease = (a, b, k) => a + (b - a) * k;
@@ -129,9 +129,9 @@ window.createTIA = function (canvas) {
     const dt = Math.min(window.__slow ? .5 : .05, (now - last) / 1000 || .016); last = now; draw(dt);
   }
   function draw(dt) {
-    const calm = still.matches; if (!calm) t += dt;
+    const calm = still.matches; if (!calm) t += dt * (quiet ? .4 : 1);
     // springs: her altitude
-    const st = 95, dm = 17.5; for (const k of ['x', 'y', 'r']) { if (calm) { S[k] = T[k]; continue; } const n = Math.max(1, Math.ceil(dt / .012)), h = dt / n; for (let i = 0; i < n; i++) { const v = 'v' + k; S[v] += (st * (T[k] - S[k]) - dm * S[v]) * h; S[k] += S[v] * h; } }
+    const st = quiet ? 150 : 95, dm = quiet ? 24.5 : 17.5; for (const k of ['x', 'y', 'r']) { if (calm) { S[k] = T[k]; continue; } const n = Math.max(1, Math.ceil(dt / .012)), h = dt / n; for (let i = 0; i < n; i++) { const v = 'v' + k; S[v] += (st * (T[k] - S[k]) - dm * S[v]) * h; S[k] += S[v] * h; } }
     const q = 1 - Math.exp(-dt * 4.5), tg = STATES[state]; for (const k of ['beam', 'rw', 'osc', 'energy', 'breath']) cur[k] = ease(cur[k], tg[k], q); const ot = over ? (state === 'rest' ? 1 : .5) : 0; cur.tint = cur.tint.map((v, i) => ease(v, ot ? tg.tint[i] * (1 - ot) + over[i] * ot : tg.tint[i], q)); sideA = ease(sideA, side >= 0 ? 1 : 0, 1 - Math.exp(-dt * 4));
     dark = ease(dark, darkT, 1 - Math.exp(-dt * 6)); hot = ease(hot, hotT, 1 - Math.exp(-dt * 8)); level = ease(level, levelT, 1 - Math.exp(-dt * 14)); cam = ease(cam, camT, 1 - Math.exp(-dt * 7)); net = ease(net, netT, 1 - Math.exp(-dt * 6));
     const breath = .5 + .5 * Math.cos(t * 6.283 / (cur.breath / 1000)), e = cur.energy + level * .8, tint = cur.tint;
@@ -164,7 +164,7 @@ window.createTIA = function (canvas) {
 
     gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.BLEND);
     gl.useProgram(sky.p); const u = sky.u; gl.uniform2f(u.res, W, H * canvas.height / (H * dpr)); gl.uniform2f(u.c, S.x, S.y); const f = (n, v) => { if (u[n]) gl.uniform1f(u[n], v); };
-    f('dpr', dpr); f('R', S.r); f('dark', dark); f('t', t); f('breath', breath); f('beamA', cur.beam); f('rw0', cur.rw); f('energy', e); f('level', level); f('hot', hot); f('ap', 1); f('cam', cam); f('osc', calm ? 0 : cur.osc); gl.uniform3fv(u.tint, tint);
+    f('dpr', dpr); f('R', S.r); f('dark', dark); f('t', t); f('breath', breath); f('beamA', cur.beam); f('rw0', cur.rw); f('energy', e); f('level', level); f('hot', hot); f('ap', 1); f('cam', cam); f('osc', calm ? 0 : cur.osc * (quiet ? .35 : 1)); gl.uniform3fv(u.tint, tint);
     gl.bindVertexArray(vaoSky); gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     if (ln) { gl.useProgram(line.p); gl.uniform2f(line.u.res, W, H); gl.uniform1f(line.u.w, Math.max(.7, .8 * Math.min(1.35, big))); gl.bindVertexArray(LV.v); gl.bindBuffer(gl.ARRAY_BUFFER, LV.b); gl.bufferSubData(gl.ARRAY_BUFFER, 0, lineData, 0, ln * 8); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, ln); }
@@ -177,6 +177,7 @@ window.createTIA = function (canvas) {
     jump() { S.x = T.x; S.y = T.y; S.r = T.r; S.vx = S.vy = S.vr = 0; },
     state(s) { if (STATES[s]) state = s; }, hot(v) { hotT = v ? 1 : 0; }, level(v) { levelT = v; }, camera(v) { camT = v ? 1 : 0; }, day(v) { darkT = v ? 0 : 1; }, net(v) { netT = v; },
     /* turn a side of her toward the front: 0 Interact, 1 Generate (taiModel.ts TAI_CLUSTERS), and borrow a colour */
+    calm(v) { quiet = v; },
     world(cluster, rgb) { side = cluster ?? -1; over = rgb || null; },
     ripple() { ripples.push({ d: hops(Math.random() * G.n | 0), t: 0 }); if (ripples.length > 4) ripples.shift(); },
     settle(n) { for (let i = 0; i < n; i++) draw(.033); },
