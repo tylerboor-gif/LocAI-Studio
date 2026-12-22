@@ -1,6 +1,6 @@
 # v6.8.8.11 session 4: the single-test command, her memory's labels, links and word index, the Briefing Card, `recall_past` (NOT RELEASED; `claude/beautiful-dijkstra-5j1qyg`, from `acfb2cf1`)
 
-Kickoff: [SESSION_4](docs/build-contract/v6.8.8.11/SESSION_4.md). Report: [GATE_S4](docs/build-contract/v6.8.8.11/GATE_S4.md). CI run: PENDING. No Swift changed. No provider was called; $0, 0 private-cloud calls.
+Kickoff: [SESSION_4](docs/build-contract/v6.8.8.11/SESSION_4.md). Report: [GATE_S4](docs/build-contract/v6.8.8.11/GATE_S4.md). CI run 51121981038 on `1f49c290`: 529 of 530 files, red on one test's own setup; its fix's run 51126325682 on `4ddcefa9`: green, 103 s. No Swift changed. No provider was called; $0, 0 private-cloud calls.
 
 | Gate | State |
 |---|---|

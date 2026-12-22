@@ -107,7 +107,11 @@ First run: [51121981038](https://github.com/tylerboor-gif/LocAI-Studio/actions/r
 - **The one failure:** `v6889-s1-gate-c`, a proof about her warm read after a turn. The first warm read now waits for the Briefing Card, and under Node 24 it came after that test's very quick turn. In the app a late first read is skipped when the turn has already read the same start. The test's turn left out his conversation style, which the app always sends, so the two starts differed. The test sends it now; no app code changed.
 - **Why it was not caught here:** the container starts on Node 22 and the Mac has 24. The whole push check was run again under Node 24: 434 of 444 pass, nine need a Swift compiler, and `v6882-ui-notes` fails every time under this container's Node 24.24. It fails the same way there on session 3's code, passes here under Node 22, and passed on the Mac in the run above. Its cause was not looked for: it shortens a fade to 60 ms and then expects to see what fades. (The commit `4ddcefa9` said here that it passes alone; that was wrong.) `docs/TESTING.md` now says to use it.
 
-The fix's run: PENDING
+The fix's run: [51126325682](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51126325682) on `4ddcefa9`, **green in 1 min 43 s**. The receipt is valid: 9 probes passed, 0 failed. The lane ran the failed file, what the fix touched and the always-on tests: 31 of 31 files.
+
+- The kickoff asked for one CI run; it took two, the second for the test above.
+- **Swift:** none changed; the four kept apps were reused.
+- **Escalation:** the first run reads E1 for `scripts/run-bundled-test.mjs` and `suites.ts`. The grid at the build's end answers it.
 
 ## Not proven here
 
