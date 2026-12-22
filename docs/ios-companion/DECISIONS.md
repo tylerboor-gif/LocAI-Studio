@@ -18,6 +18,24 @@ Marks: **[T]** Ty said it. **[P]** read in LocAI's code. **[W]** read in a publi
 
 LocAI's design rules don't apply here [T]. The app is designed from the ground up.
 
+## Ty's rulings, 12-22, 3:28 PM [T]
+
+He tried the first prototype on his phone and his Mac. "Your design matches what I was thinking exactly: One TIA, two bodies."
+
+| # | Ruling | Settles |
+|---|---|---|
+| T1 | The phone is an **iPhone 16 Pro Max** | D10, D19. The prototype's screen is now that size, 440 by 956 points |
+| T2 | **Not the $99 yet.** "TIA would really need to earn it." **Never the App Store:** "TIA is mine lol" | D27 is replaced by D33 |
+| T3 | **TIA Home is a necessary step** toward turning LocAI into an app. It comes before v6.9, but not before the Hub build | D2, order: v6.8.8.11, Hub build, TIA Home, v6.9 |
+| T4 | Answers from Mail, Reminders and Contacts may show on the phone. "Yes 100% necessary for a personal assistant" | D6 |
+| T5 | The companion's settings use the names and options from v6.8.8.11 | D34 |
+| T6 | Pressing the shutter is enough of a yes | D11 |
+| T7 | He may approve spending from the phone, the way it's designed: exact terms, a hold, then Face ID | D7 |
+| T8 | An approval that needs him raises a system notification | D16, D35 |
+| T9 | Stop on the phone and Stop on the Mac should become independent. Today's single Stop is fine for the beta | D15 |
+| T10 | LocAI staying open in Chrome all day is fine for now. Tauri, Electron or something else is **his to decide, still open** | D2 |
+| T11 | Generate and Interact: "One TIA, universal composer." Start with one thing only, the provider. Whatever takes up composer or stage space grows into it organically ("bloop"). Switching provider or model brings all its changes with it, as LocAI does today | D36 to D40 |
+
 ## What the code says today [P]
 
 | Finding | Where | What it means |
