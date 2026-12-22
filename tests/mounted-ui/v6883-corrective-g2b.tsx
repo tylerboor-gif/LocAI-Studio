@@ -126,10 +126,14 @@ try {
       for (const id of ['xai-realtime', 'gemini-live-free']) assert.ok(m.rail.querySelector(`[data-tai-model-card="${id}"]`)!.closest('[data-tai-mode-selector]'), `${id} is an ordinary card in the one chooser`);
     });
 
-    await provesAsync({ claim: undefined as never, id: 'v6883.g2b.hybrid_params_apple_only_and_no_qwen_card', evidence: ['production-mount'], sourceRef: 'TaiModelSettings (hybrid: Apple section); the Qwen card is retired (v6.8.8.9 s2, E2)' }, async () => {
+    await provesAsync({ claim: undefined as never, id: 'v6883.g2b.hybrid_params_apple_only_and_no_qwen_card', evidence: ['production-mount'], sourceRef: 'TaiModelSettings (hybrid: the Apple on-device pill); the Qwen card is retired (v6.8.8.9 s2, E2)' }, async () => {
       // hybrid chosen: Apple's section; there is no Qwen card to pick (it was retired in v6.8.8.9 session 2)
       const params = m.rail.querySelector('[data-tai-model-settings]')!;
-      assert.ok(params.querySelector('[data-tai-config-section="apple"]'), 'the hybrid card shows Apple\'s parameters');
+      // v6.8.8.11 Gate Z.0 (rule 19): Apple's parameters open from their pill of one line, so the deep brain's own stand right under its choice.
+      assert.equal(params.querySelector('[data-tai-config-section="apple"]'), null, 'not spread out in the rail');
+      await click(params.querySelector('[data-tai-apple-fold] .ui-detail-pill'), 'the Apple pill');
+      assert.ok(document.querySelector('.ui-popover [data-tai-config-section="apple"]'), 'the hybrid card shows Apple\'s parameters');
+      await click(document.querySelector('.ui-popover [aria-label*="Close"]'), 'close');
       assert.equal(m.rail.querySelector('[data-tai-card-pick="qwen"], [data-tai-model-card="qwen"]'), null, 'no Qwen card to pick');
     });
 

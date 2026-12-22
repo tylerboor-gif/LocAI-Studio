@@ -14,6 +14,7 @@ import { createRoot } from 'react-dom/client';
 import { TestLab } from '../../src/pages/TestLab';
 import { BannerSlot } from '../../src/components/TipsSlot';
 import { TaiModelSettings } from '../../src/components/TaiModelSettings';
+import { saveDeepBrain } from '../../src/utils/tai/brains/deepSeat';
 import { TaiConversation, type TaiTransportOption } from '../../src/components/tai/TaiConversation';
 import { newTaiSession } from '../../src/utils/tai/sessionProtocol';
 import { idbPutStrict } from '../../src/utils/idb';
@@ -131,9 +132,14 @@ await provesAsync({ claim: ['v6852.model_cards'], id: 'v6852.c1.live_session_kee
   const el = document.createElement('div'); document.body.append(el); const r = createRoot(el);
   await act(async () => r.render(<TaiModelSettings mode="gemini-live-free" live startedWith={started} />)); await settle();
   assert.match(el.querySelector('[data-tai-control="geminiFree.startSensitivity"] [data-tai-control-pending]')!.textContent!, /Pending · this session started with Provider default; applies when you start a new session/);
+  // v6.8.8.11 Gate Z.0 (rule 19): the pair card shows the local model's sliders while it is the deep brain (Apple's are behind their pill), and says
+  // when turn settings apply once, at the section's foot.
+  saveDeepBrain('qwen');
   await act(async () => r.render(<TaiModelSettings mode="qwen-local" live startedWith={started} />)); await settle();
-  assert.match(el.textContent!, /Applies from your next turn/, 'turn settings apply at the next turn, never mid-generation');
-  await act(async () => r.unmount()); el.remove(); resetModelConfigForTests();
+  const local = el.querySelector('[data-tai-config-section="qwen"]')!;
+  assert.match(local.querySelector('.taui-control-foot')!.textContent!, /Applies from your next turn/, 'turn settings apply at the next turn, never mid-generation');
+  assert.equal(local.querySelector('[data-tai-control-pending]'), null, 'and none of them waits for a new session');
+  await act(async () => r.unmount()); el.remove(); resetModelConfigForTests(); saveDeepBrain('pcc');
 });
 
 await provesAsync({ claim: ['v6852.live_settings', 'v6852.model_cards'], id: 'v6852.c2.a_live_approval_is_bound_to_its_settings', evidence: ['production-mount'], sourceRef: 'TaiConversation approvalKey includes the transport configId (TestLab startConfigId)' }, async () => {

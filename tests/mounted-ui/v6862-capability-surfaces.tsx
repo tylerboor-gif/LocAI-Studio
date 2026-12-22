@@ -123,6 +123,10 @@ try {
     await memoryPut({ text: 'Saved “Smoke” to Apple Notes on Oct 31.', kind: 'event', source: 'tai-verified', sourceRefs: [`activity:${e.id}`] }, { by: 'verifier' });
     await act(async () => root.render(<TaiMemoryPanel />));
     // v6.8.8.11 s5 (Gate C3, rule 19): the row carries the badge; its actions are in the inspector beside it
+    // v6.8.8.11 Gate Z.0 (rule 19): what LocAI verified she did is a receipt: not in All, and under its own chip
+    await waitFor(() => !!host.querySelector('[data-chip="receipts"]'), 'the Receipts chip');
+    assert.equal(qa('[data-memory]').some(x => x.textContent?.includes('Saved “Smoke”')), false, 'not among what she knows of him');
+    await act(async () => (host.querySelector('[data-chip="receipts"]') as HTMLButtonElement).click());
     await waitFor(() => qa('[data-memory]').some(x => x.textContent?.includes('Saved “Smoke” to Apple Notes') && !!x.querySelector('[data-tai-memory-verified]')), 'the verified memory to load');
     const li = qa('[data-memory]').find(x => x.textContent?.includes('Saved “Smoke” to Apple Notes'))!;
     assert.ok(li.querySelector('[data-tai-memory-verified]'), 'a Verified badge');

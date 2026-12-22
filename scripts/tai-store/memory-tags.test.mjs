@@ -205,6 +205,22 @@ test('adding or confirming locks a link; a pair he takes apart is never joined a
   s.close();
 });
 
+test('get and list name the links he made or confirmed, both ways round, and never a pair he took apart', () => {
+  const s = make();
+  const a = tai(s, SENTENCES[0], { labels: PAIR }), b = tai(s, SENTENCES[1], { labels: PAIR }), c = tai(s, SENTENCES[2], { labels: ['gamma'] });
+  const listed = (id) => s.list().find(m => m.id === id).confirmedIds ?? [];
+  const both = (x, want) => { assert.deepEqual(s.get(x.id).confirmedIds ?? [], want); assert.deepEqual(listed(x.id), want); };
+  assert.ok(related(s, a.id).includes(b.id), 'LocAI linked them');
+  both(a, []); both(b, []);
+  s.setLink('confirm', a.id, b.id);
+  both(a, [b.id]); both(b, [a.id]);
+  s.setLink('add', c.id, a.id);
+  both(a, [b.id, c.id].sort()); both(c, [a.id]);
+  s.setLink('remove', a.id, b.id);
+  both(a, [c.id]); both(b, []);
+  s.close();
+});
+
 test('at six links his own replaces one of LocAI’s, and is refused when all six are his', () => {
   const s = make();
   const hub = tai(s, SENTENCES[0], { labels: PAIR }), auto = tai(s, SENTENCES[1], { labels: PAIR });

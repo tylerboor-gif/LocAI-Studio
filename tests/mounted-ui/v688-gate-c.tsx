@@ -203,18 +203,21 @@ await provesAsync({ claim: 'v688.gatec.shared_toggles', id: 'v688.gatec.minutes_
   } finally { await m.unmount(); resetMinutesPrefsForTests(); }
   const s = await mount(<TaiModelSettings mode="qwen-apple" live={false} />);
   try {
-    const t = s.q('.taui-control-default[role="switch"]') as HTMLButtonElement;
+    // v6.8.8.11 Gate Z.0 (rule 19): with the private cloud as deep brain Apple's sliders open from their pill, in a popover.
+    await click(s.q('[data-tai-apple-fold] .ui-detail-pill'));
+    const pop = (sel: string) => document.querySelector(`.ui-popover ${sel}`) as HTMLElement | null;
+    const t = pop('.taui-control-default[role="switch"]') as HTMLButtonElement;
     assert.ok(t?.classList.contains('ui-toggle'), 'the "use the default" box is the shared Toggle');
     const control = t.closest('[data-tai-control]')!, range = () => control.querySelector('input[type="range"]') as HTMLInputElement;
     assert.match(t.textContent ?? '', /default/i, 'it says what it does');
     assert.equal(t.getAttribute('aria-checked'), 'true'); assert.equal(range().disabled, true, 'on: the default, no value of its own');
     await click(t); await settle();
-    const after = s.q(`[data-tai-control="${control.getAttribute('data-tai-control')}"]`)!;
+    const after = pop(`[data-tai-control="${control.getAttribute('data-tai-control')}"]`)!;
     assert.equal((after.querySelector('.taui-control-default[role="switch"]') as HTMLButtonElement).getAttribute('aria-checked'), 'false');
     assert.equal((after.querySelector('input[type="range"]') as HTMLInputElement).disabled, false, 'off: a value of its own (the middle, as before)');
     await click(after.querySelector('.taui-control-default[role="switch"]')); await settle();
-    assert.equal((s.q(`[data-tai-control="${control.getAttribute('data-tai-control')}"] .taui-control-default`) as HTMLButtonElement).getAttribute('aria-checked'), 'true', 'and back to the default');
-  } finally { await s.unmount(); }
+    assert.equal((pop(`[data-tai-control="${control.getAttribute('data-tai-control')}"] .taui-control-default`) as HTMLButtonElement).getAttribute('aria-checked'), 'true', 'and back to the default');
+  } finally { await s.unmount(); document.querySelectorAll('.ui-popover').forEach(p => p.remove()); }
 });
 provesStatic({ claim: 'v688.gatec.shared_toggles', id: 'v688.gatec.no_raw_setting_checkboxes_left_approvals_stay', sourceRef: 'TaiAlwaysOnPanel, TaiMicPill, TaiModelSettings, TaiMinutes, tai/TaiConversation, TaiRetrievalApprovals (source)' }, () => {
   const src = (f: string) => readFileSync(`src/components/${f}`, 'utf8');

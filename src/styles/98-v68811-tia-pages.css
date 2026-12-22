@@ -27,10 +27,17 @@
 .tai-source[data-enabled="off"] .tai-source-title { font-weight: 560; }
 .tai-ability-advanced { display: grid; gap: var(--ui-gap); justify-items: stretch; }
 .tai-ability-advanced > .ui-button { justify-self: start; }
-@container tai-sources (max-width: 580px) {
+/* In a column of its page (a laptop's two, an ultrawide's three) a row keeps its title and three answers on one line; what it says is under them. */
+@container tai-sources (max-width: 600px) {
+  .tai-source { grid-template-columns: minmax(0, 1fr) 44px 168px 82px; column-gap: 9px; }
+  .tai-source:not(.is-head) > .tai-source-what { display: contents; }
+  .tai-source-what > :not(.tai-source-title) { grid-column: 1 / -1; order: 1; margin: 0; }
+  .tai-source-more { order: 2; }
+}
+@container tai-sources (max-width: 460px) {
   .tai-source { grid-template-columns: auto auto minmax(0, 1fr); gap: 6px 14px; }
   .tai-source.is-head { display: none; }
-  .tai-source-what { grid-column: 1 / -1; }
+  .tai-source:not(.is-head) > .tai-source-what { display: block; grid-column: 1 / -1; }
 }
 
 /* Z.0.1: the groups of Permissions & Sources in two columns (three on an ultrawide), Automations beside what she does on her own. */

@@ -57,7 +57,7 @@ const HYSTERESIS = 0.25;
 const OPEN_STEP = 40;
 
 export interface DockPlanInput {
-  width: number; height: number; hard: Rect[]; soft: Rect[]; /** glass surfaces: standing on a blank part of one costs a little (absent: none) */ panes?: Rect[];
+  width: number; height: number; hard: Rect[]; soft: Rect[]; /** glass surfaces: standing on a blank part of one costs a little (absent: none) */ panes?: Rect[]; /** try spots all over the page, not only its corners and edges */ everywhere?: boolean;
   /** Footprint for an orb of `size`: the ring square plus anything stacked under it (status, actions). */
   footprint: (size: number) => { width: number; height: number };
   last?: { left: number; top: number; size: number } | null; margin?: number;
@@ -89,7 +89,7 @@ export function taiDockSpotSafe(width: number, height: number, hard: readonly Re
 }
 const hits = (r: Rect, l: number, t: number, w: number, h: number, m: number) => !(l + w + m <= r.left || l >= r.right + m || t + h + m <= r.top || t >= r.bottom + m);
 /** The least crowded hard-free placement (pure; see the block comment above). Null: no safe region at any size. */
-export function taiDockPlan({ width, height, hard, soft, panes = [], footprint, last = null, margin = 16 }: DockPlanInput): DockPlan | null {
+export function taiDockPlan({ width, height, hard, soft, panes = [], everywhere = false, footprint, last = null, margin = 16 }: DockPlanInput): DockPlan | null {
   const best: DockPlan[] = [];
   /** What a spot covers: every pixel of content, and a little for the surface under it. */
   const covers = (l: number, t: number, w: number, h: number) => softArea(soft, l, t, w, h) + (panes.length ? PANE_WEIGHT * softArea(panes, l, t, w, h) : 0);
@@ -102,6 +102,7 @@ export function taiDockPlan({ width, height, hard, soft, panes = [], footprint, 
     const xs = new Set([margin, Math.round(maxX), Math.round((margin + maxX) / 2)]), ys = new Set([Math.round(maxY), margin, Math.round((margin + maxY) / 2)]);
     for (const r of hard) { xs.add(Math.round(r.right + margin)); xs.add(Math.round(r.left - f.width - margin)); ys.add(Math.round(r.top - f.height - margin)); ys.add(Math.round(r.bottom + margin)); }
     if (last) { xs.add(Math.round(last.left)); ys.add(Math.round(last.top)); }
+    if (everywhere) { for (let x = margin; x <= maxX; x += OPEN_STEP) xs.add(x); for (let y = margin; y <= maxY; y += OPEN_STEP) ys.add(y); }
     const points: Array<[number, number]> = [...feasible];
     for (const top of ys) for (const left of xs) points.push([left, top]);
     let pick: DockPlan | null = null;
@@ -193,8 +194,23 @@ const rectOf = (r: DOMRect | Rect, pad = 0): Rect => ({ left: r.left - pad, top:
 export const TAI_MINE = '.tai-whisper, .tai-horizon-canvas, [data-tai-move], .tai-drawer, [data-tai-drawer], [data-tai-open-node]';
 /** Is Mini TIA's own drawer open? Then she holds where she is. */
 export const drawerHolds = (doc: Document): boolean => !!doc.querySelector('[data-tai-drawer][data-anchor="mini"]');
+/* v6.8.8.11 Gate Z.0: a page's head is hard as one block, its blank side too. On a page full of controls (Abilities at 1440) that left no
+ * spot at all and she kept the last page's, on top of two switches, with clear canvas beside the page's name. So when no spot is clear, only
+ * what the head shows is hard (`headOpen`); when there is still none, she may stand closer to things (4 px instead of 16); and when a small
+ * window is all controls, she takes the spot that covers least of them, never a composer, a rail or a dialog (`walls`). */
+const PAGE_HEAD = '.studio-pagehead', HEAD_SHOWS = 'h1, h2, h3, p, button, a[href], input, select, [role="tablist"], [role="toolbar"]';
+/** What she stands clear of: everything; all but a head's blank side; the same, closer; or as few controls as she can. */
+type DockRule = 'all' | 'head' | 'close' | 'least';
+/** Where an element's words really are (a paragraph's box runs to the end of its line's room). */
+function wordsOf(el: Element): Rect | null {
+  const box = visible(el); if (!box) return null;
+  if (!/^(H\d|P)$/.test(el.tagName) || typeof document.createRange !== 'function') return rectOf(box);
+  const range = document.createRange(); range.selectNodeContents(el);
+  const r = typeof range.getBoundingClientRect === 'function' ? range.getBoundingClientRect() : null;
+  return rectOf(r && r.width > 0 ? r : box);
+}
 /** Hard and soft obstacles in the current layout (the dock, its own whisper composer, her drawer and nodes excluded). */
-export function gatherDockObstacles(doc: Document, dock: Element): { hard: Rect[]; ownerHard: Rect[]; soft: Rect[]; panes: Rect[]; hardEls: HTMLElement[] } {
+export function gatherDockObstacles(doc: Document, dock: Element): { hard: Rect[]; ownerHard: Rect[]; headOpen: Rect[]; walls: Rect[]; controls: Rect[]; soft: Rect[]; panes: Rect[]; hardEls: HTMLElement[] } {
   const mine = (el: Element) => dock.contains(el) || el.contains(dock) || !!el.closest(TAI_MINE);
   const hardEls = new Set<HTMLElement>();
   for (const el of doc.querySelectorAll<HTMLElement>(TAI_HARD)) if (!mine(el)) hardEls.add(el);
@@ -206,11 +222,13 @@ export function gatherDockObstacles(doc: Document, dock: Element): { hard: Rect[
   // `ownerHard` is what an owner-chosen spot (Move) must clear. v6.8.5.3 D2 (owner): there the left navigation sidebar is
   // hard only down to its last tab, so the owner may rest the Mini in the empty space at its bottom (never over a tab; a
   // scrolled sidebar stays hard). Automatic placement keeps the whole sidebar hard and prefers the open field.
-  const hard: Rect[] = [], ownerHard: Rect[] = [];
+  const hard: Rect[] = [], ownerHard: Rect[] = [], headOpen: Rect[] = [], walls: Rect[] = [], controls: Rect[] = [];
   for (const el of hardEls) {
     const r = visible(el); if (!r) continue;
     const rect = rectOf(r, el.matches(ENTRY_CONTAINER) || el.matches(ENTRY) ? 4 : 0);
     hard.push(rect);
+    if (el.matches(PAGE_HEAD)) for (const x of el.querySelectorAll(HEAD_SHOWS)) { const w = wordsOf(x); if (w) { headOpen.push(w); controls.push(w); } }
+    else { headOpen.push(rect); (el.matches(PAGE_CONTROLS) && !el.matches(`${PANES}, [data-tai-avoid]`) ? controls : walls).push(rect); }
     ownerHard.push(el.matches(SIDEBAR) ? { ...rect, bottom: sidebarContentBottom(el, r) } : rect);
   }
   const soft: Rect[] = [];
@@ -222,13 +240,13 @@ export function gatherDockObstacles(doc: Document, dock: Element): { hard: Rect[
   }
   const panes: Rect[] = [];
   for (const el of root.querySelectorAll(PANES_SOFT)) { if (panes.length >= SOFT_CAP) break; if (mine(el)) continue; const r = visible(el); if (r) panes.push(rectOf(r)); }
-  return { hard, ownerHard, soft, panes, hardEls: [...hardEls] };
+  return { hard, ownerHard, headOpen, walls, controls, soft, panes, hardEls: [...hardEls] };
 }
 /** v6.8.5.3 Gate A — fired by the persistent TAI host after the app shell commits a route. The Mini stays where it is
  *  through the change and re-measures once the destination's real layout has settled; it never assumes a layout. */
 export const TAI_ROUTE_EVENT = 'locai:route-committed';
 /** After a route change: how long the page must be quiet before Mini TIA looks once more at where she stands, and how long she waits for it. */
-export const TAI_PAGE_QUIET_MS = 450, TAI_PAGE_FILL_MAX_MS = 5000;
+export const TAI_PAGE_QUIET_MS = 1000, TAI_PAGE_FILL_MAX_MS = 5000;
 
 /** v6.8.5.3 Gate P sign-off — the owner's Move control. `hard()` is what the preview sphere may not land on; `placeAt`
  *  warps the Mini (the minimize/restore FLIP warp) so her orb centres on the chosen point. False: not a valid spot. */
@@ -247,6 +265,7 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
     if (!active || !dock || !orb) return;
     let animation: Animation | null = null, placed = false, scheduled: number | null = null;
     let last: { left: number; top: number; size: number } | null = null, moving = false;
+    let rule: DockRule = 'all';
     let lastHard: Rect[] = [], lastFootprint: (size: number) => { width: number; height: number } = size => ({ width: size, height: size });
     const observed = new Set<HTMLElement>();
     // v6.8.8 D2: what asked for each placement (counted in dockStats.ts; the dock's data attributes show the last)
@@ -318,7 +337,7 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
       // Gate H (12-05): her drawer is open: she holds her spot (Ty's own Move still moves her). Its closing re-measures.
       if (placed && last && !triggers.includes('owner') && drawerHolds(document)) { dock.dataset.taiDockHeld = 'drawer'; return; }
       delete dock.dataset.taiDockHeld;
-      const { hard, ownerHard, soft, panes, hardEls } = gatherDockObstacles(document, dock);
+      const { hard, ownerHard, headOpen, walls, controls, soft, panes, hardEls } = gatherDockObstacles(document, dock);
       // A composer that grows (multi-line draft) resizes: observed, so TIA moves only if it now overlaps her.
       for (const el of observed) if (!hardEls.includes(el)) { ro?.unobserve(el); observed.delete(el); }
       for (const el of hardEls) if (!observed.has(el)) { ro?.observe(el); observed.add(el); }
@@ -343,7 +362,17 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
          re-deciding. Where she first lands, and where she goes when something does claim her spot, is taiDockPlan's
          choice, unchanged. */
       const redecide = !last || moving || triggers.some(t => t === 'route' || t === 'first' || t === 'desk' || t === 'owner');
-      const next = own && ownerSpot ? null : taiDockReplace({ width: window.innerWidth, height: window.innerHeight, hard: placementHard, soft, panes, footprint, last, redecide });
+      const ask = (by: DockRule, again: boolean) => taiDockReplace({ width: window.innerWidth, height: window.innerHeight, footprint, last, redecide: again, margin: by === 'close' || by === 'least' ? 4 : 16,
+        ...(by === 'least' ? { hard: walls, soft: controls, panes: soft, everywhere: true, last: again ? null : last } : { hard: by === 'all' || placementHard !== hard ? placementHard : headOpen, soft, panes }) });
+      const choose = () => {
+        const held = redecide ? null : ask(rule, false); if (held?.kept) return held;      // her spot stands by the rule it was chosen by
+        const tried = (['all', 'head'] as const).map(by => ({ by, got: ask(by, redecide || by !== 'all') }));
+        const pick = tried.find(t => t.got.plan?.clean) ?? tried.find(t => t.got.plan);
+        if (pick) { rule = pick.by; return pick.got; }
+        for (const by of ['close', 'least'] as const) { const got = ask(by, true); if (got.plan) { rule = by; return got; } }
+        return tried[0]!.got;                                                              // a dialog over everything: she stays
+      };
+      const next = own && ownerSpot ? null : choose();
       const keep = !!next?.kept, plan = own && ownerSpot ? { ...ownerSpot, soft: 0, score: 0, clean: true } : next!.plan;
       const costMs = performance.now() - t0, result = !plan ? 'no-safe-region' : own ? 'owner' : plan.clean ? 'clear' : 'least-crowded';
       dock.dataset.taiDockCostMs = costMs.toFixed(2);
@@ -403,7 +432,8 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
     const lookAgain = () => {
       filled = null; if (!last || ownerSpot) return;
       const g = gatherDockObstacles(document, dock);
-      if (softArea([...g.soft, ...g.panes], last.left, last.top, last.size, last.size) > 0) { fillUntil = 0; queue('route'); }   // one more move, no second
+      const f = lastFootprint(last.size);   // her glow, her status and her buttons too
+      if (softArea([...g.soft, ...g.panes], last.left, last.top, f.width, f.height) > 0) { fillUntil = 0; queue('route'); }   // one more move, no second
     };
     const mo = typeof MutationObserver === 'undefined' ? null : new MutationObserver(records => {
       if (performance.now() < fillUntil && records.some(r => r.type === 'childList' && !dock.contains(r.target))) whenQuiet();

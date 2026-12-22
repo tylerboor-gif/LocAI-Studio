@@ -80,7 +80,6 @@ try {
 
     // Deleting a past conversation removes it (a delete is a delete).
     await openTab(r, 'Past conversations');
-    await press('data-chip', 'episodes');
     await act(async () => { episodes()[0].findByType('button').props.onClick(); });
     await act(async () => { r.root.findAll(n => n.type === 'button' && n.props['data-tai-episode-delete'])[0]!.props.onClick(); });
     await until(() => episodes().length === 0, 'episode deleted');

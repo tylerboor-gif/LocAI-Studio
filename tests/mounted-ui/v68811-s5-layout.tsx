@@ -1,13 +1,18 @@
-// v6.8.8.11 session 5: two layout rules. (1) useTaiDock: a reading-width page with a free column to its right that holds her is hard for
-// automatic placement, so she lands beside it, never for a spot he chose; without that column, and on the Desk Lab, it is read as before.
-// (2) TaiDelivery: on the full stage what opens beside her ends before a pinned side rail; Mini TIA's drawer takes no width from it.
-// Real: gatherDockObstacles, taiDockPlan, the useTaiDock hook and its Move control, TaiDelivery, the delivery and horizon buses. Stand-ins:
-// rectangles for layout, a fixed stage ring, an in-memory findings store, a sleep transport with one change, a fetch that fails the proof. $0.
+// v6.8.8.11 session 5, rewritten at Gate Z.0 (Ty 12-22; rule 19: Gate C1 kept her pages to a reading width and held such a page as a hard
+// obstacle, and both are gone). What is proven now: (1) in headless Chrome her pages take the whole canvas at 1720, 1440 and 1100 px,
+// and Memory has as many columns as the page's own width holds; (2) taiDockPlan takes a clear stretch of canvas, else the blank part of
+// a surface; (3) after a route change Mini TIA looks once more when the page has gone quiet; (4) on the full stage what opens beside
+// her ends before a pinned side rail. Real: the pages and their stylesheet, gatherDockObstacles, taiDockPlan, the useTaiDock hook and
+// its Move control, TaiDelivery, the delivery and horizon buses. Stand-ins: rectangles for layout, a fixed stage ring, mocked timers
+// for the quiet wait, an in-memory findings store, a sleep transport with one change, a fetch that fails the proof. $0.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
+import { mock } from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
 import React, { act, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
-import { gatherDockObstacles, taiDockPlan, useTaiDock, __resetTaiDockForTests, TAI_DOCK_SIZES, TAI_RING_SCALE, type TaiDockMover } from '../../src/components/tai/useTaiDock';
+import { gatherDockObstacles, taiDockPlan, softArea, useTaiDock, __resetTaiDockForTests, TAI_DOCK_SIZES, TAI_RING_SCALE, TAI_ROUTE_EVENT, TAI_PAGE_QUIET_MS, TAI_PAGE_FILL_MAX_MS, type TaiDockMover } from '../../src/components/tai/useTaiDock';
 import { TaiDelivery } from '../../src/components/TaiDelivery';
 import { __resetDeliveryBusForTests } from '../../src/components/tai/deliveryBus';
 import { newTaiSession, reduceTaiSession, type TaiSessionEvent } from '../../src/utils/tai/sessionProtocol';
@@ -15,11 +20,11 @@ import { horizon, horizonFrame, __resetHorizonForTests, HORIZON_DEFAULTS } from 
 import { setSleepTransportForTests } from '../../src/utils/tai/sleep/client';
 import { setAnalystBackingForTests, loadAnalyst } from '../../src/utils/tai/analyst/store';
 import { __resetWaitingForTests } from '../../src/utils/tai/delivery/waiting';
-import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { proves, provesAsync, notRun, finishEvidenceSuite } from '../support/evidence';
 
 type R = { left: number; top: number; right: number; bottom: number };
 const domWindow = document.defaultView!;
-Object.assign(globalThis, { HTMLElement: domWindow.HTMLElement, Element: domWindow.Element, Node: domWindow.Node });
+Object.assign(globalThis, { HTMLElement: domWindow.HTMLElement, Element: domWindow.Element, Node: domWindow.Node, MutationObserver: (domWindow as unknown as { MutationObserver: unknown }).MutationObserver });
 Object.assign(globalThis, { getComputedStyle: () => ({ display: 'block', visibility: 'visible' }) });
 const asRect = (r: R) => ({ ...r, x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top, toJSON() {} }) as DOMRect;
 const boxes = new WeakMap<Element, R>();
@@ -40,97 +45,192 @@ globalThis.fetch = (async () => { foreign++; throw new Error('no network in this
 const overlaps = (a: R, b: R) => !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom);
 const footprint = (size: number) => ({ width: size * TAI_RING_SCALE, height: size * TAI_RING_SCALE + 36 });
 const spotRect = (p: { left: number; top: number; size: number }): R => ({ left: p.left, top: p.top, right: p.left + footprint(p.size).width, bottom: p.top + footprint(p.size).height });
-const COLUMN = TAI_DOCK_SIZES[0] * TAI_RING_SCALE + 32;
+const within = (outer: R, inner: R) => inner.left >= outer.left && inner.top >= outer.top && inner.right <= outer.right && inner.bottom <= outer.bottom;
 
-/* ── Rule 1: her reading-width pages ── */
-// The page ends above the window's bottom, as a short page does; the column under and beside it is what the rule decides.
-const PAGE: R = { left: 0, top: 60, right: 820, bottom: 620 };
-const DOWN: R = { ...PAGE, bottom: 900 };
-const page = (attrs: string, at: R = PAGE) => {
-  const host = document.createElement('div'); document.body.append(host);
-  host.innerHTML = `<div ${attrs} data-page><p>Prose.</p></div><div class="tai-dock"></div>`;
-  const el = host.querySelector('[data-page]')!;
-  box(el, at); box(el.querySelector('p'), { left: at.left + 20, top: at.top + 20, right: at.right - 20, bottom: at.top + 60 });
-  return { host, el, seen: () => gatherDockObstacles(document, host.querySelector('.tai-dock')!) };
-};
-const has = (list: R[], r: R) => list.some(h => h.left === r.left && h.top === r.top && h.right === r.right && h.bottom === r.bottom);
-const look = (attrs: string, at: R = PAGE) => { const p = page(attrs, at); try { const { hard, ownerHard, soft } = p.seen(); return { hard, ownerHard, soft }; } finally { p.host.remove(); } };
-const PAGES = ['class="tai-workspace" data-tai-workspace="memory"', 'class="ins-lens"'];
-const PLAIN = 'class="some-other-page"';
-
-proves({ claim: undefined as never, id: 'v68811.s5.layout.a_page_with_room_beside_it_is_hard_to_the_window_bottom_and_the_spot_is_beside_it', evidence: 'production-behavior', sourceRef: 'useTaiDock.gatherDockObstacles (BOUNDED_PAGE), taiDockPlan' }, () => {
-  windowSize(1440, 900);
-  for (const attrs of PAGES) {
-    const o = look(attrs);
-    assert.ok(has(o.hard, DOWN), `${attrs}: the page is hard from its top to the window's bottom`);
-    const plan = taiDockPlan({ width: 1440, height: 900, hard: o.hard, soft: o.soft, footprint })!;
-    assert.ok(!overlaps(spotRect(plan), DOWN), `${attrs}: the planned spot is off the page`);
-    assert.ok(plan.left >= PAGE.right, `${attrs}: and in the free column`);
-    // The same geometry without the rule (an element that is not one of her pages): she would stand on it.
-    const bare = look(PLAIN), was = taiDockPlan({ width: 1440, height: 900, hard: bare.hard, soft: bare.soft, footprint })!;
-    assert.ok(overlaps(spotRect(was), DOWN), 'without the rule the same window puts her on the page');
-  }
-});
-
-proves({ claim: undefined as never, id: 'v68811.s5.layout.a_page_with_no_column_for_her_is_read_as_before', evidence: 'production-behavior', sourceRef: 'useTaiDock.gatherDockObstacles (BOUNDED_PAGE width test)' }, () => {
-  for (const attrs of PAGES) {
-    for (const free of [0, 156, Math.floor(COLUMN) - 1]) {
-      windowSize(PAGE.right + free, 900);
-      assert.deepEqual(look(attrs), look(PLAIN), `${attrs}, ${free} px free: the same hard, owner-hard and soft as any page`);
+/* ── her pages on the whole canvas, in a real browser ── */
+type Mem = { columns: number; visible: string[]; toggle: boolean };
+type Shot = { width: number; room: number; scrollWidth: number; pages: Record<string, { page: number; body: number; overflow: number }>; memory: Mem; pressed: Mem | null; runCardColumns: number; todayColumns: number };
+type Result = { notRun?: string; failed?: string; errors?: string[]; w1720?: Shot; w1440?: Shot; w1100?: Shot; w960?: Shot };
+const BROWSER = { claim: undefined as never, evidence: ['production-mount', 'production-behavior'] as Array<'production-mount' | 'production-behavior'>, id: 'v68811.z0.layout.her_pages_take_the_whole_canvas_and_memory_has_the_columns_the_page_holds',
+  sourceRef: 'styles/98-v68811-tia-pages.css (container tai-page, .tmem-split, .ins-top); TaiMemoryPanel data-briefing-open; headless Chrome at 1720, 1440, 1100 and 960 px' };
+const run = spawnSync(process.execPath, [join(process.cwd(), 'tests/support/tia-pages-layout/run.mjs')], { encoding: 'utf8', timeout: 180_000, maxBuffer: 1 << 24 });
+const line = run.stdout.trim().split('\n').filter(l => l.startsWith('{')).at(-1);
+let r: Result = {};
+try { r = line ? JSON.parse(line) as Result : { failed: `no result: ${run.stderr.slice(0, 300)}` }; } catch { r = { failed: `unreadable result: ${String(line).slice(0, 200)}` }; }
+if (r.notRun) notRun(BROWSER, `headless Chrome not available: ${r.notRun}`);
+else proves(BROWSER, () => {
+  assert.equal(r.failed, undefined, r.failed);
+  assert.deepEqual(r.errors, [], 'the page threw nothing');
+  // window width → [Memory's columns, run card columns]; the last one is a page under 700 px
+  for (const [key, width, cols, top] of [['w1720', 1720, 3, 2], ['w1440', 1440, 2, 2], ['w1100', 1100, 2, 1], ['w960', 960, 1, 1]] as const) {
+    const s = r[key]!, at = `${width} px (page ${Math.round(s?.room ?? 0)})`;
+    assert.ok(s, `${width}: measured`); assert.equal(s.width, width);
+    assert.ok(s.scrollWidth <= width, `${at}: no sideways scroll (${s.scrollWidth})`);
+    for (const [name, p] of Object.entries(s.pages)) {
+      assert.ok(p.page >= s.room - 1, `${at} ${name}: the page takes the room (${Math.round(p.page)})`);
+      assert.ok(p.body >= s.room - 60, `${at} ${name}: and so does what is on it (${Math.round(p.body)})`);
+      assert.ok(p.overflow <= 1, `${at} ${name}: nothing sticks out sideways (${p.overflow})`);
     }
-    windowSize(PAGE.right + Math.ceil(COLUMN), 900);
-    assert.ok(has(look(attrs).hard, DOWN), `${attrs}, ${Math.ceil(COLUMN)} px free: hard`);
+    assert.equal(s.memory.columns, cols, `${at}: Memory's columns (${s.memory.visible.join(' ')})`);
+    assert.equal(s.runCardColumns, top, `${at}: the run card and the latest results`);
+    if (cols === 3) {
+      assert.deepEqual(s.memory.visible, ['.tmem-side', '.tmem-pane', '.tmem-brief'], `${at}: the list, the open memory and the Briefing Card`);
+      assert.equal(s.memory.toggle, false, `${at}: no button for a card that is already there`); assert.equal(s.pressed, null);
+    } else {
+      assert.deepEqual(s.memory.visible, ['.tmem-side', '.tmem-pane'], `${at}: the card waits`);
+      assert.equal(s.memory.toggle, true, `${at}: its button shows`);
+      assert.deepEqual(s.pressed!.visible, ['.tmem-side', '.tmem-brief'], `${at}: pressed, the card takes the open memory's place`); assert.equal(s.pressed!.columns, cols);
+    }
   }
+  assert.ok(r.w1720!.room > 1180 && r.w960!.room < 700, 'the widths cover both ends');
+  for (const p of Object.values(r.w1720!.pages)) assert.ok(p.body > 1096, `past the old 1080 px cap (${Math.round(p.body)})`);
 });
 
-proves({ claim: undefined as never, id: 'v68811.s5.layout.the_page_is_never_in_owner_hard', evidence: 'production-behavior', sourceRef: 'useTaiDock.gatherDockObstacles ownerHard' }, () => {
-  windowSize(1440, 900);
-  for (const attrs of PAGES) {
-    const o = look(attrs);
-    assert.ok(has(o.hard, DOWN));
-    assert.ok(!o.ownerHard.some(r => overlaps(r, PAGE)), `${attrs}: nothing owner-hard lies over the page`);
+/* ── where she goes on a page that fills the canvas ── */
+const W = 1440, H = 900;
+/** Everything but `holes`, as rectangles (a grid of 20 px cells, so any holes work). */
+const allBut = (...holes: R[]): R[] => {
+  const out: R[] = [];
+  for (let top = 0; top < H; top += 20) for (let left = 0; left < W; left += 20) { const c = { left, top, right: left + 20, bottom: top + 20 }; if (!holes.some(h => within(h, c))) out.push(c); }
+  return out;
+};
+const EVERYTHING: R = { left: 0, top: 0, right: W, bottom: H };
+const HOLE: R = { left: 300, top: 200, right: 600, bottom: 500 }, OTHER: R = { left: 900, top: 200, right: 1200, bottom: 500 };
+
+proves({ claim: undefined as never, id: 'v68811.z0.layout.with_every_corner_taken_she_finds_the_clear_stretch_of_canvas', evidence: 'production-behavior', sourceRef: 'useTaiDock.taiDockPlan (the search when no candidate is clean)' }, () => {
+  const soft = allBut(HOLE), plan = taiDockPlan({ width: W, height: H, hard: [], soft, footprint })!;
+  assert.equal(plan.clean, true, JSON.stringify(plan)); assert.equal(plan.size, TAI_DOCK_SIZES[0], 'at her full size');
+  assert.ok(within(HOLE, spotRect(plan)), `in the clear stretch: ${JSON.stringify(plan)}`);
+  // of two clear stretches, the one nearer to where she is
+  const two = allBut(HOLE, OTHER);
+  for (const [last, near] of [[{ left: 100, top: 600, size: 164 }, HOLE], [{ left: 1240, top: 600, size: 164 }, OTHER]] as const) {
+    const p = taiDockPlan({ width: W, height: H, hard: [], soft: two, footprint, last })!;
+    assert.ok(within(near, spotRect(p)), `nearest to ${last.left}: ${JSON.stringify(p)}`);
   }
+  // a hard obstacle on that stretch: never there
+  const shut = taiDockPlan({ width: W, height: H, hard: [HOLE], soft, footprint })!;
+  assert.ok(!overlaps(spotRect(shut), HOLE)); assert.equal(shut.clean, false);
 });
 
-proves({ claim: undefined as never, id: 'v68811.s5.layout.the_desk_lab_workspace_is_never_a_reading_page', evidence: 'production-behavior', sourceRef: 'useTaiDock.BOUNDED_PAGE :not([data-tai-workspace="desk-lab"])' }, () => {
-  windowSize(1440, 900);
-  const lab = look('class="tai-workspace" data-tai-workspace="desk-lab"');
-  assert.deepEqual(lab, look(PLAIN), 'read like any page');
-  assert.ok(!lab.hard.some(r => overlaps(r, PAGE)));
-  assert.ok(has(look(PAGES[0]!).hard, DOWN), 'the same window with another workspace: hard');
+proves({ claim: undefined as never, id: 'v68811.z0.layout.with_no_open_canvas_she_takes_the_blank_part_of_a_surface_before_text', evidence: 'production-behavior', sourceRef: 'useTaiDock.taiDockPlan panes, PANE_WEIGHT' }, () => {
+  // one surface over everything, its words everywhere but one blank part
+  const panes = [EVERYTHING], soft = allBut(HOLE);
+  const plan = taiDockPlan({ width: W, height: H, hard: [], soft, panes, footprint })!;
+  assert.ok(within(HOLE, spotRect(plan)), `the blank part: ${JSON.stringify(plan)}`);
+  const f = footprint(plan.size); assert.equal(softArea(soft, plan.left, plan.top, f.width, f.height), 0, 'on no word');
+  // with open canvas as well (no surface there), the canvas first, even though the blank part is nearer
+  const open = taiDockPlan({ width: W, height: H, hard: [], soft: allBut(HOLE, OTHER), panes: [{ left: 0, top: 0, right: 750, bottom: H }], footprint, last: { left: 100, top: 600, size: 164 } })!;
+  assert.ok(within(OTHER, spotRect(open)), `open canvas before a blank surface: ${JSON.stringify(open)}`);
 });
 
-/* The hook itself: where she lands, and his own Move onto the page. */
+proves({ claim: undefined as never, id: 'v68811.z0.layout.without_surfaces_the_plan_is_what_it_was', evidence: 'production-behavior', sourceRef: 'useTaiDock.taiDockPlan panes default' }, () => {
+  const rail: R = { left: 1160, top: 0, right: W, bottom: H };
+  const layouts: Array<{ hard: R[]; soft: R[] }> = [{ hard: [], soft: [] }, { hard: [rail], soft: [HOLE] }, { hard: [], soft: [EVERYTHING] }, { hard: [rail], soft: allBut(HOLE) }];
+  for (const [i, l] of layouts.entries()) {
+    const bare = taiDockPlan({ width: W, height: H, ...l, footprint }), empty = taiDockPlan({ width: W, height: H, ...l, panes: [], footprint });
+    assert.deepEqual(bare, empty, `layout ${i}`);
+  }
+  const corner = taiDockPlan({ width: W, height: H, hard: [], soft: [], footprint })!;
+  assert.deepEqual([corner.left, corner.clean, corner.size], [16, true, TAI_DOCK_SIZES[0]], 'an empty page: a corner, as ever');
+  const full = taiDockPlan({ width: W, height: H, hard: [], soft: [EVERYTHING], footprint })!;
+  assert.deepEqual([full.clean, full.size], [false, TAI_DOCK_SIZES[TAI_DOCK_SIZES.length - 1]], 'no room anywhere: her smallest size, as ever');
+  const f = footprint(full.size); assert.ok(Math.abs(full.soft - f.width * f.height) < 1e-6, 'and nothing is added for surfaces that were not given');
+});
+
+proves({ claim: undefined as never, id: 'v68811.z0.layout.surfaces_and_source_rows_are_gathered_as_content', evidence: 'production-behavior', sourceRef: 'useTaiDock.gatherDockObstacles (panes; SOFT .tai-source, .ui-list-row, dt, dd)' }, () => {
+  windowSize(W, H);
+  const host = document.createElement('div'); document.body.append(host);
+  host.innerHTML = '<section class="ui-surface"><div class="tai-source"></div><ul><li class="ui-list-row"></li></ul><dl><dt></dt><dd></dd></dl></section><div class="tai-dock"></div>';
+  const rows = ['.tai-source', '.ui-list-row', 'dt', 'dd'].map((s, i) => { const at = { left: 100, top: 100 + i * 50, right: 500, bottom: 140 + i * 50 }; box(host.querySelector(s), at); return at; });
+  const surface = { left: 80, top: 80, right: 700, bottom: 600 }; box(host.querySelector('.ui-surface'), surface);
+  try {
+    const o = gatherDockObstacles(document, host.querySelector('.tai-dock')!);
+    assert.deepEqual(o.panes, [surface]);
+    for (const at of rows) assert.ok(o.soft.some(r => r.left === at.left && r.top === at.top), `row at ${at.top} is content`);
+    assert.ok(!o.hard.some(r => overlaps(r, surface)), 'none of it is hard');
+  } finally { host.remove(); }
+});
+
+/* ── she looks once more when the page she came to has filled ── */
 let mover: { current: TaiDockMover | null } = { current: null };
 function Dock() {
   const orb = useRef<HTMLDivElement>(null), m = useRef<TaiDockMover | null>(null); mover = m;
   useTaiDock(true, true, orb, m);
   return <div className="tai-dock"><div className="tai-dock-orb" ref={orb} /></div>;
 }
-const mounted = async (attrs: string, body: (dock: HTMLElement, spot: () => R) => Promise<void> | void) => {
-  windowSize(1440, 900); __resetTaiDockForTests(); __resetHorizonForTests();
-  const p = page(attrs); p.host.querySelector('.tai-dock')!.remove();
-  const bar = document.createElement('div'); bar.setAttribute('role', 'toolbar'); document.body.append(bar); box(bar, { left: 0, top: 0, right: 1440, bottom: 52 });
-  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
-  try {
-    await act(async () => root.render(<Dock />));
-    const dock = host.querySelector('.tai-dock') as HTMLElement;
-    await body(dock, () => { const size = parseFloat(dock.style.width), grow = size * (TAI_RING_SCALE - 1) / 2; return spotRect({ left: parseFloat(dock.style.left) - grow, top: parseFloat(dock.style.top) - grow, size }); });
-  } finally { await act(async () => root.unmount()); host.remove(); bar.remove(); p.host.remove(); __resetTaiDockForTests(); __resetHorizonForTests(); }
+type Page = {
+  dock: HTMLElement; spot: () => R; placements: () => number;
+  /** real content arrives on the page, where the fixture says it is */ add: (at: R) => Promise<void>;
+  /** the app commits a route, and she re-measures on the empty page */ route: () => Promise<void>;
+  /** the clock goes on, and whatever that wakes runs */ pass: (ms: number) => Promise<void>;
 };
+const mounted = async (body: (p: Page) => Promise<void>) => {
+  windowSize(W, H); __resetTaiDockForTests(); __resetHorizonForTests();
+  const bar = document.createElement('div'); bar.setAttribute('role', 'toolbar'); document.body.append(bar); box(bar, { left: 0, top: 0, right: W, bottom: 52 });
+  const content = document.createElement('div'); document.body.append(content);
+  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const pass = async (ms: number) => { await act(async () => { mock.timers.tick(ms); await Promise.resolve(); }); await act(async () => { mock.timers.tick(0); await Promise.resolve(); mock.timers.tick(0); }); };
+  try {
+    await act(async () => root.render(<Dock />)); await pass(0);
+    const dock = host.querySelector('.tai-dock') as HTMLElement;
+    await body({
+      dock, pass,
+      spot: () => { const size = parseFloat(dock.style.width), grow = size * (TAI_RING_SCALE - 1) / 2; return spotRect({ left: parseFloat(dock.style.left) - grow, top: parseFloat(dock.style.top) - grow, size }); },
+      placements: () => Number(dock.dataset.taiDockPlacements),
+      add: async at => { const p = document.createElement('p'); box(p, at); await act(async () => { content.append(p); await Promise.resolve(); }); },
+      route: async () => { await act(async () => { dispatchEvent(new Event(TAI_ROUTE_EVENT)); }); await pass(0); },
+    });
+  } finally { await act(async () => root.unmount()); mock.timers.reset(); host.remove(); bar.remove(); content.remove(); __resetTaiDockForTests(); __resetHorizonForTests(); }
+};
+const around = (r: R): R => ({ left: r.left - 30, top: r.top - 30, right: r.right + 30, bottom: r.bottom + 30 });
 
-await provesAsync({ claim: undefined as never, id: 'v68811.s5.layout.the_mounted_dock_lands_beside_the_page_and_his_own_spot_on_it_is_kept', evidence: 'production-mount', sourceRef: 'useTaiDock place(), TaiDockMover.placeAt (lastHard = ownerHard)' }, async () => {
-  await mounted(PLAIN, (_, spot) => assert.ok(overlaps(spot(), DOWN), 'without the rule she lands on the page'));
-  await mounted(PAGES[0]!, async (dock, spot) => {
-    assert.ok(!overlaps(spot(), DOWN) && spot().left >= PAGE.right, `she lands beside it: ${JSON.stringify(spot())}`);
-    assert.equal(mover.current!.canPlace(400, 20), false, 'a spot on the toolbar is refused');
-    assert.equal(mover.current!.canPlace(400, 400), true, 'a spot on the page is not');
-    await act(async () => { assert.equal(mover.current!.placeAt(400, 400), true); });
-    assert.equal(dock.dataset.taiDockPlacement, 'owner'); assert.ok(overlaps(spot(), PAGE), 'and she stands there');
+await provesAsync({ claim: undefined as never, id: 'v68811.z0.layout.after_a_route_she_looks_again_when_the_page_is_quiet_and_moves_at_most_once', evidence: 'production-mount', sourceRef: 'useTaiDock routed, whenQuiet, lookAgain (TAI_PAGE_QUIET_MS)' }, async () => {
+  await mounted(async p => {
+    await p.route();
+    const first = p.spot(), before = p.placements();
+    await p.add(around(first)); await p.pass(TAI_PAGE_QUIET_MS - 1);
+    assert.equal(p.placements(), before, 'not while the page may still be filling');
+    // more arrives: the quiet wait starts over
+    await p.add({ left: 700, top: 100, right: 800, bottom: 140 }); await p.pass(TAI_PAGE_QUIET_MS - 1);
+    assert.equal(p.placements(), before); assert.deepEqual(p.spot(), first);
+    await p.pass(1);
+    assert.equal(p.placements(), before + 1, 'one look when it is quiet'); assert.ok(!overlaps(p.spot(), around(first)), `off what arrived: ${JSON.stringify(p.spot())}`);
+    const second = p.spot();
+    await p.add(around(second)); await p.pass(TAI_PAGE_FILL_MAX_MS * 2);
+    assert.equal(p.placements(), before + 1, 'no second move'); assert.deepEqual(p.spot(), second);
   });
 });
 
-/* ── Rule 2: the pinned rail ── */
+await provesAsync({ claim: undefined as never, id: 'v68811.z0.layout.a_clear_spot_is_never_left_and_without_a_route_nothing_looks_again', evidence: 'production-mount', sourceRef: 'useTaiDock lookAgain (softArea > 0), fillUntil' }, async () => {
+  await mounted(async p => {
+    // no route: content lands on her and she stays
+    const first = p.spot(), start = p.placements();
+    await p.add(around(first)); await p.pass(TAI_PAGE_FILL_MAX_MS);
+    assert.equal(p.placements(), start); assert.deepEqual(p.spot(), first);
+  });
+  await mounted(async p => {
+    await p.route();
+    const first = p.spot(), before = p.placements();
+    await p.add({ left: 700, top: 100, right: 900, bottom: 200 }); assert.ok(!overlaps(first, { left: 700, top: 100, right: 900, bottom: 200 }));
+    await p.pass(TAI_PAGE_FILL_MAX_MS);
+    assert.equal(p.placements(), before, 'she stands on nothing: not even a second look'); assert.deepEqual(p.spot(), first);
+  });
+});
+
+await provesAsync({ claim: undefined as never, id: 'v68811.z0.layout.his_own_spot_is_kept_whatever_the_page_brings', evidence: 'production-mount', sourceRef: 'useTaiDock TaiDockMover.placeAt; lookAgain (ownerSpot)' }, async () => {
+  await mounted(async p => {
+    assert.equal(mover.current!.canPlace(400, 20), false, 'a spot on the toolbar is refused');
+    assert.equal(mover.current!.canPlace(400, 400), true);
+    await act(async () => { assert.equal(mover.current!.placeAt(400, 400), true); });
+    assert.equal(p.dock.dataset.taiDockPlacement, 'owner');
+    const own = p.spot();
+    await p.route(); await p.add(around(own)); await p.pass(TAI_PAGE_QUIET_MS); await p.pass(TAI_PAGE_FILL_MAX_MS);
+    assert.deepEqual(p.spot(), own, 'where he put her'); assert.equal(p.dock.dataset.taiDockPlacement, 'owner');
+  });
+});
+
+/* ── the pinned rail and the popover (session 5, unchanged) ── */
 const settle = async (ms = 80) => { await act(async () => { await new Promise(r => setTimeout(r, ms)); }); };
 const q = (s: string) => document.querySelector(s) as HTMLElement | null;
 const click = async (s: string) => { const el = q(s); assert.ok(el, s); await act(async () => { el.click(); }); await settle(); };
@@ -187,4 +287,4 @@ await provesAsync({ claim: undefined as never, id: 'v68811.s5.layout.mini_tia_ta
 });
 
 assert.equal(foreign, 0, 'nothing left this process');
-finishEvidenceSuite('v6.8.8.11 s5 layout: her reading-width pages and the pinned rail');
+finishEvidenceSuite('v6.8.8.11 s5 and Gate Z.0 layout: her pages on the whole canvas, where Mini TIA stands, and the pinned rail');

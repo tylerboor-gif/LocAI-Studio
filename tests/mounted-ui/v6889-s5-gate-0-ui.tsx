@@ -67,9 +67,12 @@ await provesAsync({ ...C, id: 'v6889.s5.0_3.with_the_second_model_seated_the_hyb
     const m = await mount(<div><TaiBrainSettings /><TaiModelSettings mode="qwen-apple" live={false} /></div>);
     try {
       const card = q(m.host, '[data-tai-model-settings]')!; assert.ok(card, 'the hybrid card is there');
-      assert.ok(q(card, 'h4')!.textContent!.startsWith(`${mine} + Apple`), `the card's heading: ${q(card, 'h4')!.textContent}`);
-      const facts = q(card, '.taui-model-facts')!.textContent!; assert.ok(facts.includes(`${mine} answers the rest`), facts); assert.ok(!facts.includes(other), `${seated.key}: the facts line does not name ${other}: ${facts}`);
-      if (seated.key !== FILE.default) { assert.ok(!card.textContent!.includes('Qwen'), `the hybrid card says no Qwen: ${card.textContent}`); const deep = (q(m.host, '[data-tai-brain-settings]') ?? m.host).cloneNode(true) as HTMLElement; deep.querySelectorAll('[data-tai-deep-row]').forEach(r => r.remove()); assert.ok(!deep.textContent!.includes('Qwen'), `the Deep brain setting's words (its choice rows aside, which list every installed model) say no Qwen: ${deep.textContent}`); }
+      // v6.8.8.11 Gate Z.0 (rule 19): the heading names the seated model's sliders, the section the pair; the facts line opens from "About this pair".
+      assert.equal(q(card, 'h4')!.textContent, `${seated.label} · parameters`); assert.ok(card.getAttribute('aria-label')!.startsWith(`${mine} + Apple`), `the card's name: ${card.getAttribute('aria-label')}`);
+      await click(q(card, '[data-tai-pair-facts] .ui-detail-pill'), 'About this pair');
+      const pair = q(document, '.ui-popover')!; assert.ok(pair, 'it opens');
+      const facts = q(pair, '.taui-model-facts')!.textContent!; assert.ok(facts.includes(`${mine} answers the rest`), facts); assert.ok(!facts.includes(other), `${seated.key}: the facts line does not name ${other}: ${facts}`);
+      if (seated.key !== FILE.default) { assert.ok(!card.textContent!.includes('Qwen') && !pair.textContent!.includes('Qwen'), `the hybrid card says no Qwen: ${card.textContent} ${pair.textContent}`); const deep = (q(m.host, '[data-tai-brain-settings]') ?? m.host).cloneNode(true) as HTMLElement; deep.querySelectorAll('[data-tai-deep-row]').forEach(r => r.remove()); assert.ok(!deep.textContent!.includes('Qwen'), `the Deep brain setting's words (its choice rows aside, which list every installed model) say no Qwen: ${deep.textContent}`); }
       const sw = q(m.host, '[data-tai-qwen-tools]')!; assert.ok(sw, 'the tools switch is under the local row');
       assert.ok(sw.textContent!.includes(seated.label), sw.textContent!); assert.ok(!sw.textContent!.includes(other) && !sw.textContent!.includes(FILE.profiles.find(p => p.key !== seated.key)!.label), `the switch's text names only the seated model: ${sw.textContent}`);
       assert.equal(q(sw, '[role="switch"]')!.getAttribute('aria-label'), localToolsLabel(LOCAL_MODEL_PROFILES.find(p => p.key === seated.key)!)); assert.ok(sw.textContent!.includes(localToolsLine(LOCAL_MODEL_PROFILES.find(p => p.key === seated.key)!)));
@@ -77,7 +80,7 @@ await provesAsync({ ...C, id: 'v6889.s5.0_3.with_the_second_model_seated_the_hyb
       assert.ok(!localLoadingLine().includes(FILE.profiles.find(p => p.key !== seated.key)!.label));
       const now = q(m.host, '[data-tai-deep-now]')!.textContent!; assert.ok(!now.includes(other), `the "who answers now" line: ${now}`);
       const locals = [...m.host.querySelectorAll('[data-tai-deep-row="local"] [data-segment]')].map(s => s.getAttribute('data-segment')); assert.deepEqual(locals, FILE.profiles.map(p => p.key), 'the choice row still offers both models');
-    } finally { await m.unmount(); reset(); }
+    } finally { await m.unmount(); document.querySelectorAll('.ui-popover').forEach(p => p.remove()); reset(); }
   }
 });
 

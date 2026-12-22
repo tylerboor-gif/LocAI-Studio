@@ -1,6 +1,7 @@
 // v6.8.8.11 session 5, Gates C1 to C3: what can be proved without a screen. Nothing the old ten tabs switched is lost in the
 // four rooms (every declared switch has one place, every master switch is on Overview), every older name of a tab opens its
-// room, the Memory list's own rules, no line still points at a page that is gone, and the reading width. Real modules and the
+// room, the Memory list's own rules and no line still points at a page that is gone. (The pages' widths are measured in
+// a browser: v688-k2-capability-rows-layout.ts; v6.8.8.11 Gate Z.0 took the reading-width cap away.) Real modules and the
 // real files; made-up memories; $0, no Mac, no network.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
@@ -90,11 +91,7 @@ proves({ ...C, id: 'v68811.s5.c.no_line_points_at_a_page_that_is_gone', sourceRe
   assert.equal(placeNow('Allow it in Abilities › This Mac, then ask again.'), 'Allow it in Abilities › Permissions & Sources, then ask again.', 'the Mac app\'s old name is said as today\'s');
 });
 
-proves({ ...C, id: 'v68811.s5.c.her_pages_keep_a_reading_width_and_the_page_is_system_and_remote', sourceRef: 'styles/98-v68811-tia-pages.css; hostBridge.ts, TaiTuningWorkspace.tsx' }, () => {
-  const css = readFileSync('src/styles/98-v68811-tia-pages.css', 'utf8');
-  // Measured at 2560 px in headless Chrome by v688-k2-capability-rows-layout.ts; here, that both kinds of page have the rule and the Desk Lab has not.
-  assert.match(css, /\.tai-workspace:not\(\[data-tai-workspace="desk-lab"\]\) \{[^}]*max-width: \d+px/); assert.match(css, /\.ins-lens > \* \{[^}]*max-width: 1080px/);
-  assert.match(readFileSync('src/index.css', 'utf8'), /98-v68811-tia-pages\.css/);
+proves({ ...C, id: 'v68811.s5.c.the_page_is_system_and_remote', sourceRef: 'hostBridge.ts, TaiTuningWorkspace.tsx' }, () => {
   for (const f of ['src/utils/tai/hostBridge.ts', 'src/components/TaiTuningWorkspace.tsx']) assert.match(readFileSync(f, 'utf8'), /System & Remote/, f);
 });
 finishEvidenceSuite('v6.8.8.11 s5 Gates C1 to C3: rooms, rules and words');

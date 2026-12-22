@@ -939,12 +939,20 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v68811-s5-gate-c4.ts',
   // v6.8.8.11 s5 Gate C4 mounted: a run outlives its page and views, the strip, Spoken, the Scoreboard's cards and exports, the Lab's areas and memory settings
   'tests/mounted-ui/v68811-s5-gate-c4-ui.tsx',
-  // v6.8.8.11 s5 mounted: Mini TIA stands beside a page kept to a reading width, and what opens on the stage ends before a pinned rail
+  // v6.8.8.11 s5 and Gate Z.0: her pages on the whole canvas (headless Chrome), the clear stretch she takes, her one look after a route, and the pinned rail
   'tests/mounted-ui/v68811-s5-layout.tsx',
   // v6.8.8.11 s5 Gates C1 to C3: nothing lost in four rooms, every old tab name resolves, the memory list's rules, no line points at a page that is gone, the reading width
   'tests/live-session/v68811-s5-gate-c.ts',
   // v6.8.8.11 s5 Gates C2 and C3, mounted: the four rooms and one row per source; the memory page against the real store
   'tests/mounted-ui/v68811-s5-gate-c-ui.tsx',
+  // v6.8.8.11 Gate Z.0, mounted: the memory page: something always open, receipts apart, Confirm only when unconfirmed, the card beside, Export on a conversation
+  'tests/mounted-ui/v68811-z0-memory-ui.tsx',
+  // v6.8.8.11 Gate Z.0, mounted on the real host: Where TIA looks in Permissions & Sources; Automations & Retention in two sides
+  'tests/mounted-ui/v68811-z0-abilities-ui.tsx',
+  // v6.8.8.11 Gate Z.0 mounted: the compact rail (Paid Cloud's own settings, the deep brain's sliders, the Apple pill, the cost line)
+  'tests/mounted-ui/v68811-z0-rail-ui.tsx',
+  // v6.8.8.11 Gate Z.0 mounted: the run card in every state, the conversation read beside the ledger on a wide page, Today's side column
+  'tests/mounted-ui/v68811-z0-pages-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

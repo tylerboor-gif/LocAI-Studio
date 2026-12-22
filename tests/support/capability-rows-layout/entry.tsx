@@ -8,6 +8,10 @@ import { createRoot } from 'react-dom/client';
 import { TaiCapabilitiesView } from '../../../src/components/TaiCapabilitiesView';
 import { TaiWorkspaceFrame } from '../../../src/components/TaiWorkspaceFrame';
 import { TaiMemoryPanel } from '../../../src/components/TaiMemoryPanel';
+import { TaiTriggersPanel } from '../../../src/components/TaiTriggersPanel';
+import { TaiAllowed } from '../../../src/components/TaiAllowed';
+import { TaiKeepSettings } from '../../../src/components/TaiKeepSettings';
+import { LookSourcesSettings } from '../../../src/components/LookSourcesSettings';
 import { setDispatchInputsForTests } from '../../../src/utils/tai/capabilities/dispatch';
 import type { ResolverInputs } from '../../../src/utils/tai/capabilities/resolve';
 import { loadShortcutPrefs } from '../../../src/utils/tai/shortcutPrefs';
@@ -44,8 +48,14 @@ async function run() {
   await wait(400);
   const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-tai-capabilities] [data-tai-capability]')).filter(r => r.offsetParent !== null);
   const widths = Object.fromEntries([['abilities', '[data-tai-capabilities]'], ['memory', '[data-tai-memory]'], ['checkup', '.ins-lens > *']].map(([k, sel]) => [k, boxOf(document.querySelector(sel!))?.width ?? 0]));
+  // v6.8.8.11 Gate Z.0: what each pane is given and takes. A pane that is not drawn has no box.
+  const shown = (sel: string) => Array.from(document.querySelectorAll<HTMLElement>(sel)).filter(e => e.offsetParent !== null).map(e => boxOf(e)!);
+  const canvas = Object.fromEntries([['abilities', 'tai-capabilities'], ['memory', 'tai-memory']].map(([k, a]) => [k, boxOf(document.querySelector(`[data-tai-workspace="${a}"] > .tai-workspace-content`))?.width ?? 0]));
   return {
-    width: window.innerWidth, scrollWidth: document.documentElement.scrollWidth, widths,
+    width: window.innerWidth, scrollWidth: document.documentElement.scrollWidth, widths, canvas,
+    lens: boxOf(document.querySelector('.ins-lens'))?.width ?? 0,
+    groups: shown('[data-tai-permission-groups] > section'), perms: boxOf(document.querySelector('[data-tai-permission-groups]')),
+    split: shown('[data-tai-auto-split] > *'), memory: ['.tmem-side', '.tmem-pane', '.tmem-brief'].map(s => shown(s)[0] ?? null),
     rows: rows.map(r => {
       const q = (s: string) => boxOf(r.querySelector(s));
       const children = Array.from(r.querySelectorAll<HTMLElement>('*')).filter(e => e.offsetParent !== null && e.getClientRects().length);
@@ -57,9 +67,9 @@ async function run() {
   };
 }
 (window as unknown as { capLayout: unknown }).capLayout = { run };
-// v6.8.8.11 s5 (Gate C): each page as the app gives it, inside TaiWorkspaceFrame (its reading width, 98-v68811-tia-pages.css).
+// v6.8.8.11 s5 (Gate C) and Gate Z.0: each page as the app gives it, inside TaiWorkspaceFrame (the page's own width, 98-v68811-tia-pages.css).
 createRoot(document.getElementById('root')!).render(<main data-page style={{ padding: 24, boxSizing: 'border-box', background: 'var(--bg)' }}>
-  <TaiWorkspaceFrame area="tai-capabilities"><TaiCapabilitiesView /></TaiWorkspaceFrame>
+  <TaiWorkspaceFrame area="tai-capabilities"><TaiCapabilitiesView automations={<TaiTriggersPanel />} own={<TaiAllowed />} keep={<TaiKeepSettings />} vision={<LookSourcesSettings />} /></TaiWorkspaceFrame>
   <TaiWorkspaceFrame area="tai-memory"><TaiMemoryPanel /></TaiWorkspaceFrame>
   <div className="ins-lens"><div>Check-up</div></div>
 </main>);

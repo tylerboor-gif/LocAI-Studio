@@ -1,4 +1,4 @@
-// v6.8.8.9 session 1, Gate C mounted (C2): "Qwen uses her tools (trial)" under the Deep brain selector. The real Deep brain selector
+// v6.8.8.9 session 1, Gate C mounted (C2): "Qwen uses her tools" under the Deep brain selector. The real Deep brain selector
 // (TaiBrainSettings > DeepBrainSetting) and the real brains/localSeat.ts switch. A made-up Shortcuts list through the native transport,
 // no model, no network. $0.
 // Proves: the switch shows only while Qwen is chosen (not under Private cloud, not under Cloud Pro, back when Qwen is chosen again);
@@ -60,14 +60,14 @@ await provesAsync({ ...C, id: 'v6889.s1.c2.the_qwen_tools_switch_shows_only_whil
 
 await provesAsync({ ...C, id: 'v6889.s1.c2.the_switch_is_off_by_default_with_its_label_and_line_and_toggling_saves_on_under_the_key', sourceRef: 'TaiModelSettings.tsx QwenToolsSwitch → brains/localSeat.ts setQwenTools, QWEN_TOOLS_KEY' }, async () => {
   reset(); saveDeepBrain('qwen');
-  assert.equal(localToolsLabel(), `${seatedLocalModel().label} uses her tools (trial)`, 'the label names the seated model (v6.8.8.9 s4, S2)'); assert.equal(QWEN_TOOLS_KEY, 'locai:tai:qwen-tools:v1');
+  assert.equal(localToolsLabel(), `${seatedLocalModel().label} uses her tools`, 'the label names the seated model (v6.8.8.9 s4, S2; v6.8.8.11 Gate Z.0: no longer a trial)'); assert.equal(QWEN_TOOLS_KEY, 'locai:tai:qwen-tools:v1');
   const m = await mount(<TaiBrainSettings />);
   try {
     const box = q(m.host, '[data-tai-qwen-tools]')!; assert.ok(box);
     const sw = () => q(m.host, '[data-tai-qwen-tools] [role="switch"]')!;
     assert.equal(box.getAttribute('data-tai-qwen-tools'), 'off', 'off by default'); assert.equal(sw().getAttribute('aria-checked'), 'false'); assert.equal(stored(), null, 'nothing stored'); assert.equal(qwenToolsOn(), false);
     assert.equal(sw().getAttribute('aria-label'), localToolsLabel()); assert.ok(box.textContent!.includes(localToolsLabel()), 'the label is shown');
-    assert.ok(box.textContent!.includes(localToolsLine()), 'and its one line'); assert.match(localToolsLine(), /Nothing leaves this Mac for it\.$/);
+    assert.ok(box.textContent!.includes(localToolsLine()), 'and its one line'); assert.match(localToolsLine(), /LocAI checks and runs each call\.$/);   // v6.8.8.11 Gate Z.0 (rule 19): the line is shorter
     await click(sw(), 'the switch');
     assert.equal(stored(), 'on', "pressing it saves 'on' under the key"); assert.equal(qwenToolsOn(), true);
     assert.equal(q(m.host, '[data-tai-qwen-tools]')!.getAttribute('data-tai-qwen-tools'), 'on'); assert.equal(sw().getAttribute('aria-checked'), 'true');

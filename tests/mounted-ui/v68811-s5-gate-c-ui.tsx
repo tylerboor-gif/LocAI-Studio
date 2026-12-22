@@ -224,7 +224,8 @@ try {
         const linked = async () => (await live()).find(x => x.id === mix)!.relatedIds ?? [];
         await click(q('[data-tai-link-open]', insp())); await click(q(`[data-tai-link-add="${jar}"]`, insp()));
         await until(() => !!q(`[data-tai-link="${jar}"]`, insp()), 'linked'); assert.ok((await linked()).includes(jar));
-        paths.length = 0; await click(q(`[data-tai-link-confirm="${jar}"]`, insp())); assert.ok(paths.includes('POST links'), 'confirmed');
+        // v6.8.8.11 Gate Z.0 (rule 19): a link he added himself is already his, so it says so and asks nothing (v68811-z0-memory-ui.tsx confirms one LocAI made)
+        assert.ok(q(`[data-tai-link-confirmed="${jar}"]`, insp()), 'his own link reads Confirmed'); assert.equal(q(`[data-tai-link-confirm="${jar}"]`, insp()), null);
         await click(q(`[data-tai-link-remove="${jar}"]`, insp())); await until(() => !q(`[data-tai-link="${jar}"]`, insp()), 'unlinked'); assert.ok(!(await linked()).includes(jar));
 
         const inCard = async () => (await briefingGet())!.sections.core.filter(l => l.pinnedMemory).map(l => l.key);
@@ -241,21 +242,23 @@ try {
       } finally { await m.unmount(); }
     });
 
-    await provesAsync({ ...C, id: 'v68811.s5.c3.the_briefing_card_is_seen_and_edited_in_the_same_pane_with_her_note_under_it', sourceRef: 'TaiMemoryPanel → TaiBriefingCard → /tai/memory/briefing; TaiHandoverNote' }, async () => {
+    await provesAsync({ ...C, id: 'v68811.s5.c3.the_briefing_card_is_seen_and_edited_beside_the_inspector_with_her_note_as_one_line_under_it', sourceRef: 'TaiMemoryPanel → TaiBriefingCard → /tai/memory/briefing; TaiHandoverNote' }, async () => {
       const m = await mount(<TaiMemoryPanel />);
       try {
         await until(() => !!q('[data-memory-list]', m.host), 'read');
-        assert.equal(q('[data-tai-briefing]', m.host), null);
-        await click(q('[data-tai-briefing-toggle]', m.host)); const card = () => q('[data-tai-briefing]', m.host)!;
-        assert.ok(card()); assert.match(q('[data-tai-briefing-budget]', card())!.textContent!, /About \d+ of 250 tokens/);
+        // v6.8.8.11 Gate Z.0 (rule 19): the card stands in its own pane; on a narrower page its button gives it the inspector's place
+        const card = () => q('.tmem-brief [data-tai-briefing]', m.host)!, open = () => q('[data-tai-memory-view="knows"]', m.host)!.getAttribute('data-briefing-open');
+        assert.ok(card()); assert.equal(open(), 'no');
+        await click(q('[data-tai-briefing-toggle]', m.host)); assert.equal(open(), 'yes'); assert.match(q('[data-tai-briefing-budget]', card())!.textContent!, /About \d+ of 250 tokens/);
         const line = () => q(`[data-tai-briefing-line="memory:${mix}"]`, card())!;
         await click(q('[data-tai-briefing-edit]', line())); await type(q('textarea', line()), 'Mixing is in Logic, always.'); await click(q('[data-tai-briefing-save]', line()));
         await until(() => /Mixing is in Logic, always\./.test(line()?.textContent ?? ''), 'saved');
         assert.equal((await briefingGet())!.sections.core.find(l => l.key === `memory:${mix}`)!.text, 'Mixing is in Logic, always.', 'kept word for word');
         assert.equal(q('[data-tai-briefing-pin]', line())!.textContent, 'Let LocAI write it');
         await click(q('[data-tai-briefing-pin]', line())); await until(() => /Logic Pro on the laptop/.test(line()?.textContent ?? ''), 'LocAI makes it again');
-        assert.ok(q('[data-tai-handover] [data-tai-handover-rewrite]', card()), 'her note and Rewrite now under it');
-        await click(q('[data-tai-briefing-toggle]', m.host)); assert.equal(q('[data-tai-briefing]', m.host), null);
+        assert.ok(q('[data-tai-briefing-handover] [data-tai-handover-open]', card()) && q('[data-tai-briefing-rewrite]', card()), 'her note\'s pill and Rewrite now under it');
+        assert.equal(q('[data-tai-handover]', m.host), null, 'its own list waits for the pill');
+        await click(q('[data-tai-briefing-toggle]', m.host)); assert.equal(open(), 'no');
       } finally { await m.unmount(); }
     });
 
@@ -278,7 +281,7 @@ try {
         await click(q('[data-tai-habit-undo="h1"]', m.host)); await until(() => qa('[data-tai-habit]', m.host).length === 1, 'undone');
         await click(q('[data-tai-habit-delete="h2"]', m.host)); await until(() => qa('[data-tai-habit]', m.host).length === 0, 'deleted');
         assert.deepEqual(habitCalls, ['undo:ch-1', 'habit-delete:ch-2']);
-        await click(chip(m.host, 'episodes')); await click(q(`[data-tai-episode="${talk}"] button`, m.host)); await click(q('[data-tai-episode-delete]', m.host));
+        await click(q(`[data-tai-episode="${talk}"] button`, m.host)); await click(q('[data-tai-episode-delete]', m.host));
         await until(() => qa('[data-tai-episode]', m.host).length === 0, 'the conversation is deleted');
         assert.ok(!(await memoryList({ includeDeleted: true })).some(x => x.id === talk && x.text), 'its words are gone');
         for (const v of ['What TIA knows', 'Past conversations', 'Manage & export']) { await view(m.host, v); assert.doesNotMatch(m.host.textContent!, /Browser copy|Match memories by|Memory probe/, v); }
