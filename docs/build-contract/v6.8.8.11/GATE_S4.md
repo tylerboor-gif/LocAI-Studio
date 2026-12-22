@@ -79,7 +79,20 @@ SQLite's word index has the same habit: it keeps a deleted row's words until a l
 
 ## Checked here
 
-PENDING
+`npx tsc -b`, the design check, the repository hygiene check and `node scripts/preflight.mjs` are clean. The push check (444 files) is running.
+
+**The upgrade, on a memory file written by last session's own code** (300 memories of every kind, one deleted, a note with a pinned line), under Node 22 and Node 24:
+
+- Opened by this build, every old column of every row, the learned log and the settings are identical. The first opening takes about 0.1 s.
+- Opened by last session's code again, which added one memory and deleted another, then by this one: the new one is found, the deleted one is not.
+
+**Faults the new tests found in this session's own code, fixed:**
+
+- In a replay, a memory the replay kept could name one of Ty's own among what it is linked to.
+- Undoing sleep's rewrite left the topics made from the rewritten words, still findable.
+- A sentence that names nothing could recall on meaning alone while Apple's tagger was away.
+- Topics made from words an older LocAI had since changed stayed.
+- A replay's full tool list was one over the bound (above).
 
 ## The CI run
 
@@ -87,7 +100,7 @@ PENDING
 
 ## Not proven here
 
-- Everything on RESUME's check, above all the upgrade of Ty's own memory file. Here it is proven on databases built as the last build leaves them.
+- Everything on RESUME's check, above all the upgrade of Ty's own memory file.
 - The 0.58 floor. It is above every unrelated pair measured on Ty's Mac (0.41 to 0.53), but no pair of his own that should be found by meaning alone has been measured. The turn's record says `embedding` when a recall rested on meaning alone, so his own turns will show it.
 - How good the labels from Apple's model are, and how often a small local model calls `recall_past` unasked.
 - How long the re-read of the kept start takes on his Mac when only the card changed.
