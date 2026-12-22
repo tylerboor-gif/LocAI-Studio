@@ -57,6 +57,8 @@ function embedFor(text: string): number[] {
   const k = KEYS.find(x => T[x] === text);
   if (k) { const v = new Array(DIM).fill(0); v[KEYS.indexOf(k) + 1] = 1; return v; }
   const row = Object.entries(SIM).find(([q]) => text === q || text.startsWith(`${q} (`))?.[1] ?? {};
+  // v6.8.8.11 s4: a memory with no measured similarity is on an axis no question here is near (likeness alone can recall now).
+  if (/^The owner said/.test(text)) { const v = new Array(DIM).fill(0); v[1] = 0.6; v[2] = -0.8; return v; }
   const v = new Array(DIM).fill(0); let sq = 0;
   KEYS.forEach((x, i) => { const s = row[x] ?? 0.25; v[i + 1] = s; sq += s * s; });
   v[0] = Math.sqrt(Math.max(0, 1 - sq));
@@ -84,7 +86,7 @@ const RELEVANT = { claim: 'v688.m2.recall_needs_a_shared_word', evidence: 'produ
 await provesAsync({ ...RELEVANT, id: 'v688.m2.tys_turns_recall_only_what_shares_a_word', sourceRef: 'memory.mjs search (sharesContentWord, gateWords over simWords) with similarities measured on Ty’s Mac' }, async () => {
   const { s, ids } = await tyStore();
   const mon = await found(s, Q.monitors);
-  assert.equal(mon.basis, 'embedding');
+  assert.equal(mon.basis, 'hybrid');   // rule 19, v6.8.8.11 s4: his words and the embedding together
   assert.ok(idsOf(mon).includes(ids.monitors), 'the monitors question keeps the monitors memory (0.33)');
   assert.ok(!idsOf(mon).includes(ids.notesRecord) && !idsOf(mon).includes(ids.calendarRecord), 'and not the unrelated verified records (0.40, 0.39)');
   const building = await found(s, Q.building);
@@ -112,7 +114,7 @@ await provesAsync({ ...RELEVANT, id: 'v688.m2.the_check_reads_the_sentence_not_t
   const seen: Array<{ text: string; about?: string }> = [];
   const m = await recallFor(Q.castIron, undefined, (async (q: { text: string; about?: string; limit: number }) => { seen.push(q); return s.search(q); }) as never, {}, 'u3', q);
   assert.equal(m, null, 'nothing recalled');
-  assert.deepEqual(seen[0], { text: q, limit: 12, about: Q.castIron });
+  assert.deepEqual(seen[0], { text: q, limit: 12, includeEpisodes: true, about: Q.castIron });
 });
 
 await provesAsync({ ...RELEVANT, id: 'v688.m2.core_obeys_the_gate_kinds_unchanged_calendar_rule_kept', sourceRef: 'memory.mjs search rank (core first), kinds/recent; withMemory.recallFor CORR-03 isCalendarActionMemory' }, async () => {
@@ -214,7 +216,7 @@ await provesAsync({ ...GAVE_UP, id: 'v688.m2.a_slow_embedding_answers_by_keyword
   const out = await r.respond(Q.monitors, { turnIndex: 1, currentTurnId: 'a1', onRoute: (x: TaiTurnRoute) => routes.push(x) } as never);
   const m = routes[0]!.memory!;
   assert.equal(m.gaveUpAfterMs, undefined, 'the app did not give up');
-  assert.deepEqual([m.basis, m.fallback], ['keyword', 'query-embedding-slow'], 'answered by keyword, and says why');
+  assert.deepEqual([m.basis, m.fallback], ['fts5', 'query-embedding-slow'], 'answered by the word index, and says why');
   assert.ok(out.split(',').includes(ids.monitors), 'the monitors memory rode along');
 });
 

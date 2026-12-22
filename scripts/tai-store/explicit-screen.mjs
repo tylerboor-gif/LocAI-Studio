@@ -20,3 +20,14 @@ export function explicitOnly(text) {
   return null;
 }
 
+const PRIVATE_REF = /^(restricted:session|mail[:-]|source:mail)/;
+/** Learned from Mail, or the summary of a conversation that read a private source (the noticer's mark). Pure. */
+export const privateSourced = (m) => (m?.sourceRefs ?? []).some(r => PRIVATE_REF.test(String(r)));
+/** v6.8.7.4 D3, one rule for the note, the Briefing Card and what a cloud's recall_past is given (moved here in v6.8.8.11 s4
+ *  so the launcher reads it too): a memory may go there when it is not deleted, not LocAI's own action record, not learned
+ *  from a test run, not explicit-only (by its category or its words) and not from a private source. Pure. */
+export function noteEligible(m) {
+  if (m.deletedAt || m.kind === 'handover' || m.source === 'tai-verified' || m.testRun || !String(m.text ?? '').trim()) return false;
+  if (m.category && EXPLICIT_ONLY_CATEGORIES.includes(m.category)) return false;
+  return !explicitOnly(m.text) && !privateSourced(m);
+}

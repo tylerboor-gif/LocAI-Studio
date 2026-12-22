@@ -28,7 +28,10 @@ const tag = (t: string) => [...new Set((t.toLowerCase().match(/[a-z']+/g) ?? [])
 const calls = { tag: 0 };
 type Tagger = (texts: string[]) => Promise<{ words: string[][]; tagger: string }>;
 const fakeTagger: Tagger = async (texts) => { calls.tag++; return { words: texts.map(tag), tagger: 'apple-nl/lexical/en' }; };
-const alike = (t: string) => { let h = 0; for (const c of t) h = (h * 31 + c.charCodeAt(0)) % 97; return [1, h / 1000]; };
+// Rule 19, v6.8.8.11 s4: every pair is as alike as unrelated sentences measured on Ty's Mac (about 0.5): above the 0.2 a related
+// memory needs, under the floor for recall on likeness alone, so the shared-word check still decides. Before, every pair was near 1.
+let axis = 0; const axes = new Map<string, number>();
+const alike = (t: string) => { if (!axes.has(t)) axes.set(t, axis++ % 250); const v = new Array(251).fill(0); v[0] = 0.7; v[1 + axes.get(t)!] = 0.714; return v; };
 function store(contentWords: Tagger | null = fakeTagger, queryWaitMs?: number) {
   const embedder = { embed: async (s: string[]) => ({ vectors: s.map(alike), model: 'apple-nl/sentence/en/test' }), ...(contentWords ? { contentWords } : {}) };
   return createMemoryStore({ dir: mkdtempSync(join(tmpdir(), 'locai-m2b-')), embedder, isVerifiedActivity: () => true, ...(queryWaitMs ? { queryWaitMs } : {}) });

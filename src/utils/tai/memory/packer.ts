@@ -1,7 +1,7 @@
 // ── memory/packer.ts (v6.8.5 M7) — memory within each brain's budget ──
 // Compact for Apple's model (small context window), full for Qwen. The same recalled memories feed both, so every
 // local option recalls the same facts; only how many fit differs.
-import type { MemoryHit } from '../contracts';
+import type { MemoryBasis, MemoryHit } from '../contracts';
 import type { PersonaRendering } from '../contracts';
 
 import { sliceChars } from '../context/budget';
@@ -55,10 +55,11 @@ export const dayOf = (at: number, now?: number) => sayDate(at, { now });   // v6
 export const OWNER_FRAME = 'Ty told you: ';
 export const ownerWords = (m: { source: string; text: string }, body: string): string =>
   m.source === 'owner' && !/^(?:ty|the (?:boss|owner))\b/i.test(body.trim()) ? `${OWNER_FRAME}"${body}"` : body;
-export interface PackOptions { /** the one noticed memory to confirm in passing this turn */ confirmId?: string; /** past conversations recalled for a question about one */ episodes?: readonly MemoryHit[] }
+export interface PackOptions { /** the one noticed memory to confirm in passing this turn */ confirmId?: string; /** past conversations recalled for a question about one */ episodes?: readonly MemoryHit[];
+  /** v6.8.8.11 s4 (Gate B1): past conversations plainly about an ordinary question: packed after the facts, in what room is left */ alongside?: readonly MemoryHit[] }
 
-export interface PackedMemory { text: string; ids: string[]; chars: number; basis: 'embedding' | 'keyword' | 'none' }
-export function packMemory(hits: readonly MemoryHit[], rendering: 'compact' | 'full', basis: 'embedding' | 'keyword' = 'keyword', records: readonly ActionRecord[] = [], opts: PackOptions = {}): PackedMemory {
+export interface PackedMemory { text: string; ids: string[]; chars: number; basis: MemoryBasis | 'none' }
+export function packMemory(hits: readonly MemoryHit[], rendering: 'compact' | 'full', basis: MemoryBasis = 'keyword', records: readonly ActionRecord[] = [], opts: PackOptions = {}): PackedMemory {
   const budget = MEMORY_BUDGETS[rendering];
   const lines: string[] = [], ids: string[] = [], recordLines: string[] = [];
   const recorded = new Set(records.map(r => r.id));
@@ -71,15 +72,19 @@ export function packMemory(hits: readonly MemoryHit[], rendering: 'compact' | 'f
   }
   if (recordLines.length) used += RECORDS_HEADER[rendering].length;
   // Past conversations, when the owner asked about one: dated, newest first, ahead of ordinary memories.
-  const episodeLines: string[] = [];
-  for (const e of [...(opts.episodes ?? [])].sort((a, b) => b.memory.createdAt - a.memory.createdAt)) {
+  const packEpisodes = (episodes: readonly MemoryHit[] | undefined): string[] => {
+   const episodeLines: string[] = [];
+   for (const e of [...(episodes ?? [])].sort((a, b) => b.memory.createdAt - a.memory.createdAt)) {
     if (ids.length >= budget.items) break;
     const body = e.memory.text.length > 420 && rendering === 'compact' ? `${e.memory.text.slice(0, 417)}…` : e.memory.text;
     const line = `- ${dayOf(e.memory.createdAt)}: ${body}`;
     if (used + (episodeLines.length ? 0 : EPISODES_HEADER.length) + line.length + 1 > budget.chars) continue;
     if (!episodeLines.length) used += EPISODES_HEADER.length;
     episodeLines.push(line); ids.push(e.memory.id); used += line.length + 1;
-  }
+   }
+   return episodeLines;
+  };
+  const episodeLines = packEpisodes(opts.episodes);
   const HEADER = MEMORY_HEADERS[rendering];
   used += HEADER.length;
   // Core memories (what the owner told TAI to remember) are first in line for the budget; the store ranks the rest.
@@ -91,7 +96,8 @@ export function packMemory(hits: readonly MemoryHit[], rendering: 'compact' | 'f
     if (used + line.length + 1 > budget.chars) continue;
     lines.push(line); ids.push(h.memory.id); used += line.length + 1;
   }
-  const text = [...(recordLines.length ? [RECORDS_HEADER[rendering], ...recordLines] : []), ...(episodeLines.length ? [EPISODES_HEADER, ...episodeLines] : []), ...(lines.length ? [HEADER, ...lines] : [])].join('\n');
+  const alongside = episodeLines.length ? [] : packEpisodes(opts.alongside);
+  const text = [...(recordLines.length ? [RECORDS_HEADER[rendering], ...recordLines] : []), ...(episodeLines.length ? [EPISODES_HEADER, ...episodeLines] : []), ...(lines.length ? [HEADER, ...lines] : []), ...(alongside.length ? [EPISODES_HEADER, ...alongside] : [])].join('\n');
   return ids.length ? { text, ids, chars: used, basis } : { text: '', ids: [], chars: 0, basis: 'none' };
 }
 export const renderingFor = (persona: PersonaRendering): 'compact' | 'full' => (persona === 'compact' ? 'compact' : 'full');

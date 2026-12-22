@@ -38,10 +38,20 @@ export interface TaiMemory {
   owed?: boolean | null;
   /** When TIA first confirmed a noticed memory with the owner in passing (she does that once). */
   confirmedAt?: number | null;
+  /** v6.8.8.11 s4 (Gate A): up to five topics ("studio", "park-rdu": no #), whether he chose them himself (sleep then leaves
+   *  them), whether he pinned it to the Briefing Card, and the memories one link away. */
+  labels?: string[]; labelsLocked?: boolean; pinnedToBriefing?: boolean; relatedIds?: string[];
 }
 
-export interface MemoryQuery { text: string; limit: number; kinds?: TaiMemory['kind'][] }
-export interface MemoryHit { memory: TaiMemory; score: number; basis: 'embedding' | 'keyword' }
+export interface MemoryQuery { text: string; limit: number; kinds?: TaiMemory['kind'][];
+  /** v6.8.8.11 s4 (Gate B1): only memories on this topic; past conversations plainly about the question ride along (at most
+   *  two); and, for a replay, only what the running replay itself kept. */
+  label?: string; includeEpisodes?: boolean; replay?: boolean }
+/** v6.8.8.11 s4 (Gate B1): how a recall found what it found: meaning and words together, the word index alone (stemmed, over
+ *  text, titles and labels), meaning alone, or bare shared words. */
+export type MemoryBasis = 'hybrid' | 'fts5' | 'embedding' | 'keyword';
+/** One found memory. `labels`: how many of its topics the question names. `via`: it came along a link from this memory. */
+export interface MemoryHit { memory: TaiMemory; score: number; basis: MemoryBasis | 'label' | 'link' | 'recent'; labels?: number; via?: string }
 
 export interface MemoryContract {
   readonly manifest: MemoryStoreManifest;

@@ -220,7 +220,7 @@ export function recallWeek({ turns = [], now = Date.now(), days: n = 7 } = {}) {
     wordGateEmpty: asked.filter((r) => mem(r).reason === 'no content words').length,
     gateTagger: asked.filter((r) => mem(r).gate === 'tagger').length, gateWords: asked.filter((r) => mem(r).gate === 'words').length,
     taggerTimeout: asked.filter((r) => mem(r).tagFailed === 'timeout').length, taggerError: asked.filter((r) => mem(r).tagFailed === 'error').length,
-    byEmbedding: asked.filter((r) => mem(r).basis === 'embedding').length, byKeyword: asked.filter((r) => mem(r).basis === 'keyword').length,
+    byEmbedding: asked.filter((r) => ['embedding', 'hybrid'].includes(mem(r).basis)).length, byKeyword: asked.filter((r) => ['keyword', 'fts5'].includes(mem(r).basis)).length,
     recallMsMedian: median(asked.map((r) => mem(r).ms)), recallMsP75: q(asked.map((r) => mem(r).ms), 0.75),
   };
 }

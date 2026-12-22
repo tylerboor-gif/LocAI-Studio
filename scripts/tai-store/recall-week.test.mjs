@@ -88,7 +88,7 @@ test('memory store: an embedder that throws answers by keyword with fallback emb
   try {
     await s.idle();
     const r = await s.search({ text: 'synthetic fact' });
-    assert.equal(r.basis, 'keyword');
+    assert.equal(r.basis, 'fts5');   // rule 19, v6.8.8.11 s4: without the embedding the word index answers
     assert.equal(r.fallback, 'embedder-unavailable', 'old fault: the throw was only logged, so the turn record could not tell it from an ordinary keyword recall');
     assert.ok(r.hits.length >= 1, 'keyword recall still finds the memories');
     assert.ok(!('waitedMs' in r), 'it did not wait: no slow-embedding wait is claimed');
@@ -101,7 +101,7 @@ test('memory store: a slow embedder is still query-embedding-slow, a working one
   try {
     await slow.idle();
     const r = await slow.search({ text: 'slow synthetic fact' });
-    assert.equal(r.basis, 'keyword'); assert.equal(r.fallback, 'query-embedding-slow', 'a slow embedder is not "unavailable"');
+    assert.equal(r.basis, 'fts5'); assert.equal(r.fallback, 'query-embedding-slow', 'a slow embedder is not "unavailable"');
     await tick(520);
   } finally { slow.close(); }
   const ok = storeWith({ embed: async (t) => ({ model, vectors: t.map(() => [1, 0, 0]) }) });
@@ -114,7 +114,7 @@ test('memory store: a slow embedder is still query-embedding-slow, a working one
   try {
     none.put({ text: 'The owner likes synthetic fact', kind: 'fact', source: 'owner' });
     const r = await none.search({ text: 'synthetic fact' });
-    assert.equal(r.basis, 'keyword'); assert.ok(!('fallback' in r), 'no embedder at all is the keyword store, not a fault');
+    assert.equal(r.basis, 'fts5'); assert.ok(!('fallback' in r), 'no embedder at all is the word index, not a fault');
   } finally { none.close(); }
 });
 

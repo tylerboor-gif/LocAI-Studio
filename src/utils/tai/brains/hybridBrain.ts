@@ -1070,7 +1070,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
          catch-up, or its own transcript; Qwen's history). Every other turn's memory is unchanged. */
       if (remarkRule && context.memory) {
         const m = context.memory;
-        context.onRoute?.({ answeredBy: decision.answer, memory: { recalled: 0, basis: m.full.basis === 'embedding' ? 'embedding' : 'keyword', ms: m.ms, ids: [], scores: [], withheld: { count: m.full.ids.length, reason: 'remark' } } });
+        context.onRoute?.({ answeredBy: decision.answer, memory: { recalled: 0, basis: m.full.basis === 'none' ? 'keyword' : m.full.basis, ms: m.ms, ids: [], scores: [], withheld: { count: m.full.ids.length, reason: 'remark' } } });
         noteRecall(context.currentTurnId, []);   // nothing recalled reached the reply, so none of it is judged as used
         context = { ...context, memory: undefined };
       }

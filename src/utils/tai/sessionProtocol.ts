@@ -642,7 +642,9 @@ export interface TaiTurnRoute {
   /** v6.8.6.3 Gate B (A05): the reply's dates and weekdays checked against the read; a mismatch and how it was handled. */
   dateGuard?: { sentences: number; interval: { start: string; end: string }; mismatch?: string; sentence?: string; action?: 'corrected' };
   /** v6.8.5 M7 — memories recalled for this turn (count only) and how they were found. */
-  memory?: { recalled: number; /** v6.8.8.6 session 5B (R6): her memories of him, for an open question about him that recalled nothing */ aboutHim?: true; /** v6.8.8 Gate M2: 'none' when nothing was recalled (found nothing, or gave up) */ basis: 'embedding' | 'keyword' | 'none'; ms: number;
+  memory?: { recalled: number; /** v6.8.8.6 session 5B (R6): her memories of him, for an open question about him that recalled nothing */ aboutHim?: true; /** v6.8.8 Gate M2: 'none' when nothing was recalled (found nothing, or gave up); v6.8.8.11 s4: 'hybrid' meaning and words together, 'fts5' the word index alone */ basis: 'hybrid' | 'fts5' | 'embedding' | 'keyword' | 'none'; ms: number;
+    /** v6.8.8.11 s4 (Gate B1): how many topics the question named among what was recalled, and how many came along a link. */
+    labels?: number; linked?: number;
     /** v6.8.8 Gate M2 (item 3): recall gave up after this many ms and the turn went on without memory (never left out). */
     gaveUpAfterMs?: number;
     /** v6.8.8.6 session 4 (D7): LocAI's own action records packed with the memories (counted apart; never scored). */

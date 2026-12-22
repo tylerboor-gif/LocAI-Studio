@@ -78,7 +78,7 @@ await provesAsync({ ...C, id: 'v6865.g5.recall_bounded_wait_dedupe_and_index_yie
     const t0 = Date.now();
     const r = await store.search({ text: 'slow synthetic fact' });
     assert.ok(Date.now() - t0 < 250, `answered within the bound (${Date.now() - t0} ms)`);
-    assert.equal(r.basis, 'keyword'); assert.equal(r.fallback, 'query-embedding-slow');
+    assert.equal(r.basis, 'fts5'); assert.equal(r.fallback, 'query-embedding-slow');
     slowQuery = false; await tick(320);
     // Deduplicated: two identical concurrent queries embed once.
     const before = embeds.length;

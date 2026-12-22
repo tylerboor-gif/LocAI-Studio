@@ -72,7 +72,7 @@ await provesAsync({ claim: ['v685.memory_store', 'v685.memory_embeddings'], id: 
   await s.idle();
   assert.equal(s.status().manifest.embedding.model, 'apple-nl/sentence/en/r1'); assert.equal(s.status().vectors['apple-nl/sentence/en/r1'], 2); assert.equal(s.status().pending, 0);
   const hit = await s.search({ text: 'what is the cat named' });
-  assert.equal(hit.basis, 'embedding'); assert.match(hit.hits[0].memory.text, /Pixel/);
+  assert.equal(hit.basis, 'hybrid'); assert.match(hit.hits[0].memory.text, /Pixel/);
   // A new Apple model revision (a macOS update) re-indexes everything under the new tag; old vectors are never ranked.
   emb.model = 'apple-nl/sentence/en/r2';
   s.put({ text: 'The control room monitors are Genelecs.', kind: 'fact', source: 'owner' });
@@ -83,7 +83,7 @@ await provesAsync({ claim: ['v685.memory_store', 'v685.memory_embeddings'], id: 
   const before = emb.calls;
   s.setBackend('keyword');
   const kw = await s.search({ text: 'Genelecs monitors' });
-  assert.equal(kw.basis, 'keyword'); assert.match(kw.hits[0].memory.text, /Genelecs/); assert.equal(emb.calls, before);
+  assert.equal(kw.basis, 'fts5'); assert.match(kw.hits[0].memory.text, /Genelecs/); assert.equal(emb.calls, before);
   assert.throws(() => s.setBackend('cloud'), /backend must be/);
   // Back to apple-nl: a backend change re-indexes.
   s.setBackend('apple-nl'); await s.idle();
@@ -91,7 +91,7 @@ await provesAsync({ claim: ['v685.memory_store', 'v685.memory_embeddings'], id: 
   // A failing embedder falls back to keywords, labelled.
   emb.embed = async () => { throw new Error('Language is off'); };
   const fb = await s.search({ text: 'taxes April' });
-  assert.equal(fb.basis, 'keyword'); assert.match(fb.hits[0].memory.text, /April/);
+  assert.equal(fb.basis, 'fts5'); assert.match(fb.hits[0].memory.text, /April/);
   // Browser-supplied vectors are stored under their own tag.
   const id = s.list()[0].id;
   assert.equal(s.setBackend('browser').manifest.embedding.backend, 'browser');

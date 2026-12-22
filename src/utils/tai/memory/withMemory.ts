@@ -37,13 +37,17 @@ export interface TurnMemory { full: PackedMemory; compact: PackedMemory; ms: num
   fit?: { minScore: number; dropped: number };
   /** v6.8.8.10 s2 (0.1): LocAI's own action records packed into this recall (its `action:*` ids), kept so a recall of
    *  her memories of him can carry them beside the memories (aboutHimRecall). */
-  records?: ActionRecord[] }
+  records?: ActionRecord[];
+  /** v6.8.8.11 s4 (B1): how many topics the question named among them, and how many came along a link. Numbers only. */
+  labelsMatched?: number; linked?: number }
 /** v6.8.8.2 D4 (only what fits the turn): a recalled memory reaches the turn only when its raw score is at least the fit
  *  the sleep pass learned from Ty's own records (sleepLearn.mjs recallFit: the score most of his used memories reach). No
  *  word list; with no learned fit yet, recall is as before. Verified action records (LocAI's own Activity facts) stay. Pure. */
-export function fitHits<T extends { score: number; memory: { source?: string } }>(hits: readonly T[], minScore: number | null | undefined): { kept: T[]; dropped: number } {
+/* v6.8.8.11 s4 (B1): the learned floor is a floor on likeness. A memory whose topic he names, or that came along a link, was not
+   found by likeness, so the floor does not judge it. */
+export function fitHits<T extends { score: number; memory: { source?: string }; labels?: number; via?: string }>(hits: readonly T[], minScore: number | null | undefined): { kept: T[]; dropped: number } {
   if (minScore == null || !Number.isFinite(minScore)) return { kept: [...hits], dropped: 0 };
-  const kept = hits.filter(h => h.memory.source === 'tai-verified' || h.score >= minScore);
+  const kept = hits.filter(h => h.memory.source === 'tai-verified' || !!h.labels || !!h.via || h.score >= minScore);
   return { kept, dropped: hits.length - kept.length };
 }
 /** v6.8.8 Gate M (item 3): the recalled ids' raw similarities, rounded to two decimals, in the same order as the ids.
@@ -133,12 +137,15 @@ export const aboutOf = (text: string): { about?: string } => (pointingSentence(t
 export async function recallFor(text: string, signal?: AbortSignal, search = memorySearch, deps: ActionRecordDeps = {}, turnId?: string, query: string = text): Promise<TurnMemory | null> {
   const t = performance.now();
   try {
-    const r = await search({ text: query, limit: 12, ...aboutOf(text) }, signal);
+    const r = await search({ text: query, limit: 12, includeEpisodes: true, ...aboutOf(text) }, signal);
     // v6.8.6.2 Gate S R3 (CORR-03): a calendar turn never recalls TIA's memories of past calendar actions ("Added … to
     // the calendar for …"): they describe what LocAI once did, not what is on the calendar now (Round 3: a deleted smoke
     // event was recalled as tomorrow's). Only this turn's calendar read says what is there.
     const asked = calendarReadRequest(text) || calendarChangeRequest(text) ? r.hits.filter(h => !isCalendarActionMemory(h.memory)) : r.hits;
-    const minScore = learnedNow().fit?.minScore ?? null, fitted = fitHits(asked, minScore), hits = fitted.kept;   // v6.8.8.2 D4
+    const minScore = learnedNow().fit?.minScore ?? null, fitted = fitHits(asked.filter(h => h.memory.kind !== 'episode'), minScore);   // v6.8.8.2 D4
+    // v6.8.8.11 s4 (B1): what came along a link goes only with the memory it is linked to; a past conversation plainly about
+    // the question rides after the facts, dated (packer.ts `alongside`).
+    const stays = new Set(fitted.kept.map(h => h.memory.id)), hits = fitted.kept.filter(h => !h.via || stays.has(h.via)), alongside = asked.filter(h => h.memory.kind === 'episode');
     // v6.8.7.3 D2: a question about an earlier conversation also recalls past conversations (episodes), with their dates.
     // Checkpoint A: the two newest conversations always come along ("last time" names no topic for similarity to find),
     // then the ones whose summaries match the question.
@@ -153,20 +160,20 @@ export async function recallFor(text: string, signal?: AbortSignal, search = mem
     // Gate A6: what the action records say (an unfinished or uncertain one always; a finished one when Ty names it).
     const cited = new Set(hits.flatMap(h => (h.memory.sourceRefs ?? []).filter(x => String(x).startsWith('activity:')).map(x => String(x).slice(9))));
     const recordedLines = (() => { try { return recordedActionLines(text, Date.now(), browserActionRecords(), cited); } catch { return []; } })();
-    if (signal?.aborted || (!hits.length && !episodes.length && !recordedLines.length)) return null;
+    if (signal?.aborted || (!hits.length && !episodes.length && !alongside.length && !recordedLines.length)) return null;
     const fit = minScore != null ? { minScore, dropped: fitted.dropped } : undefined;
     const records = [...recordedLines, ...await actionRecords(hits, deps, signal).catch(() => [])];
     // The first use of a noticed memory is confirmed in passing, once: one per turn, the best-ranked unconfirmed one.
     const confirmId = hits.find(h => h.memory.tier === 'noticed' && !h.memory.confirmedAt)?.memory.id;
-    const opts = { ...(confirmId ? { confirmId } : {}), episodes };
-    const full = packMemory(hits, 'full', r.basis, records, opts), compact = packMemory(hits, 'compact', r.basis, records, opts);
+    const opts = { ...(confirmId ? { confirmId } : {}), episodes, alongside }, basis = r.basis === 'recent' ? 'keyword' : r.basis;
+    const full = packMemory(hits, 'full', basis, records, opts), compact = packMemory(hits, 'compact', basis, records, opts);
     const packed = new Set(full.ids);
     noteRecall(turnId, hits.filter(h => packed.has(h.memory.id) && h.memory.source !== 'tai-verified').map((h): RecalledItem => ({ id: h.memory.id, text: h.memory.text, tier: h.memory.tier ?? 'known', ...(h.memory.id === confirmId ? { confirm: true } : {}) })));
     const supplied = episodes.filter(e => packed.has(e.memory.id)).sort((x, y) => y.memory.createdAt - x.memory.createdAt).map(e => ({ text: e.memory.text, day: dayOf(e.memory.createdAt) }));
     const scores: Record<string, number> = {};
-    for (const h of [...hits, ...episodes]) if (packed.has(h.memory.id) && !(h.memory.id in scores)) scores[h.memory.id] = h.score;
+    for (const h of [...hits, ...episodes, ...alongside]) if (packed.has(h.memory.id) && !(h.memory.id in scores)) scores[h.memory.id] = h.score;
     const keptRecords = records.filter(x => packed.has(x.id));
-    return { full, compact, ms: Math.round(performance.now() - t), ...(r.fallback ? { fallback: r.fallback } : {}), ...(supplied.length ? { episodes: supplied } : {}), scores, ...(fit ? { fit } : {}), ...(keptRecords.length ? { records: keptRecords } : {}) };
+    return { full, compact, ms: Math.round(performance.now() - t), ...(r.fallback ? { fallback: r.fallback } : {}), ...(supplied.length ? { episodes: supplied } : {}), ...(r.labelsMatched ? { labelsMatched: r.labelsMatched } : {}), ...(hits.some(h => h.via) ? { linked: hits.filter(h => h.via).length } : {}), scores, ...(fit ? { fit } : {}), ...(keptRecords.length ? { records: keptRecords } : {}) };
   } catch { return null; }   // memory is an aid: an unreachable store never blocks a turn
 }
 
@@ -260,7 +267,7 @@ export function withMemory<T extends TaiResponder>(responder: T, opts: { search?
     const topic = upcomingTopic();
     if (simpleTurn(t) || (pointingSentence(t) && !topic)) return null;
     const query = recallQuery(t, topic);
-    return { query, found: await (opts.search ?? memorySearch)({ text: query, limit: 12, ...aboutOf(t) }, signal) };
+    return { query, found: await (opts.search ?? memorySearch)({ text: query, limit: 12, includeEpisodes: true, ...aboutOf(t) }, signal) };
   });
   wrapped.respond = async (text: string, context: TaiResponderContext) => {
     // v6.8.6.3 Gate S round 3 (TOOLS-01): a simple turn LocAI's rule recognizes (a greeting, arithmetic, a unit conversion, a
@@ -327,7 +334,7 @@ export function withMemory<T extends TaiResponder>(responder: T, opts: { search?
        action record is LocAI's own record of what it did, packed beside the memories; it was never searched or scored, and
        recallScores gave it 0. The route now lists memories (with their scores) and counts action records apart. */
     const ids = memory.full.ids.filter(id => !isRecord(id)).slice(0, 12), records = memory.full.ids.filter(isRecord).length;
-    const recalled = { recalled: memory.full.ids.length - records, ...(records ? { actionRecords: records } : {}), basis: memory.full.basis === 'embedding' ? 'embedding' as const : 'keyword' as const, ms: memory.ms, ...(memory.fallback ? { fallback: memory.fallback } : {}), ...(gate ?? {}),
+    const recalled = { recalled: memory.full.ids.length - records, ...(records ? { actionRecords: records } : {}), basis: memory.full.basis === 'none' ? 'keyword' as const : memory.full.basis, ms: memory.ms, ...(memory.labelsMatched ? { labels: memory.labelsMatched } : {}), ...(memory.linked ? { linked: memory.linked } : {}), ...(memory.fallback ? { fallback: memory.fallback } : {}), ...(gate ?? {}),
       ids: ids.map(id => String(id).slice(0, 80)), scores: recallScores(ids, memory.scores), ...(memory.fit ? { fit: memory.fit } : {}) };
     const out = await responder.respond(text, { ...context, memory, recallRan: true,
       onRoute: route => { context.onRoute?.(noted ? route : { ...route, memory: recalled }); noted = true; } });

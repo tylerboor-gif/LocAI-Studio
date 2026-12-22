@@ -69,11 +69,11 @@ try {
     const s = await memoryStatus();
     assert.match(String(s.manifest.embedding?.model), /^apple-nl\/sentence\/en\//); assert.equal(s.pending, 0);
     const r = await memorySearch({ text: 'what is the studio cat called', limit: 5 });
-    assert.equal(r.basis, 'embedding'); assert.equal(r.hits[0].memory.id, memory.id);
+    assert.equal(r.basis, 'hybrid'); assert.equal(r.hits[0].memory.id, memory.id);
     // The Language consent governs the embedding too: turned off, search still works by keyword and says so.
     await nativeConsentDisarm('language');
     const kw = await memorySearch({ text: 'studio cat', limit: 5 });
-    assert.equal(kw.basis, 'keyword'); assert.equal(kw.hits[0].memory.id, memory.id);
+    assert.equal(kw.basis, 'fts5'); assert.equal(kw.hits[0].memory.id, memory.id);
     await nativeConsentArm('language');
   });
 
@@ -144,7 +144,7 @@ try {
     const routes: TaiTurnRoute[] = [];
     const appleOut = await apple.respond(q, { turnIndex: 1, onRoute: r => routes.push(r) });
     assert.match(appleOut, /Pixel/, 'Apple-only: the fixture echoes the prompt it received, which held the memory');
-    assert.ok((routes[0].memory?.recalled ?? 0) >= 1); assert.equal(routes[0].memory?.basis, 'embedding'); assert.ok(!JSON.stringify(routes).includes('Pixel'), 'the route keeps a count, not the memory');
+    assert.ok((routes[0].memory?.recalled ?? 0) >= 1); assert.equal(routes[0].memory?.basis, 'hybrid'); assert.ok(!JSON.stringify(routes).includes('Pixel'), 'the route keeps a count, not the memory');
     await apple.close!();
     // Qwen + Apple Intelligence: whichever brain answers reads the same memory.
     for (const answer of ['apple', 'qwen'] as const) {

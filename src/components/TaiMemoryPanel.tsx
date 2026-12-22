@@ -12,7 +12,7 @@ import { Button, ButtonRow, Card, CardGrid, ChipFilter, Field, Segmented, Stat, 
 import { sleepHabits, sleepHabitDelete, sleepUndo, type WorkingHabit } from '../utils/tai/sleep/client';
 import { TaiHandoverNote } from './TaiHandoverNote';   // v6.8.7.4 D3
 
-const ACTION: Record<LearnedEntry['action'], string> = { learned: 'Learned', noticed: 'Noticed', reinforced: 'Came up again', promoted: 'Now known', corrected: 'Corrected', superseded: 'Replaced', expired: 'Faded', deleted: 'Deleted', skipped: 'Skipped', consolidated: 'Tidied while asleep', demoted: 'Now fades', restored: 'Put back', unclear: 'Not sure which' };
+const ACTION: Record<LearnedEntry['action'], string> = { learned: 'Learned', noticed: 'Noticed', reinforced: 'Came up again', promoted: 'Now known', corrected: 'Corrected', superseded: 'Replaced', expired: 'Faded', deleted: 'Deleted', skipped: 'Skipped', consolidated: 'Tidied while asleep', demoted: 'Now fades', restored: 'Put back', labelled: 'Labels changed', unclear: 'Not sure which' };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 /** v6.8.8 Gate M (item 2): what the forget button removes, counted before Ty presses it. */
 /** v6.8.8.10 s2 (B2): what "Prune test-era memories" would remove, by why, in words. Pure. */
@@ -122,7 +122,7 @@ export function TaiMemoryPanel() {
         <SurfaceHead title="What TIA remembers" help={rememberedLine(count, episodes.length)} actions={<Button variant="quiet" size="sm" onClick={() => void refresh()}>Refresh</Button>} />
         <div className="tmem-row"><Field width="lg" aria-label="Search TIA memory" value={query} onChange={e => { setQuery(e.target.value); if (!e.target.value) setFound(null); }} placeholder="Search what TIA remembers" />
           <Button disabled={!query.trim()} onClick={() => void search()}>Search</Button></div>
-        {found && <p className="tai-fine">{shown.length} of {count} found by {found.basis === 'embedding' ? 'meaning' : 'keywords'}.</p>}
+        {found && <p className="tai-fine">{shown.length} of {count} found by {found.basis === 'embedding' ? 'meaning' : found.basis === 'hybrid' ? 'meaning and words' : 'keywords'}.</p>}
         <ol className="tmem-list is-whole" data-memory-list>
           {shown.map(m => <li key={m.id} data-memory={m.id} data-memory-tier={m.tier ?? 'known'}>
             {editing?.id === m.id

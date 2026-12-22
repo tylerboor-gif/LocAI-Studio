@@ -19,7 +19,7 @@
 //     persona, recalled memory and history, never this field.
 import { taiJobs } from '../jobs/client';
 import type { JobQueue } from '../jobs/queue';
-import { explicitOnly, EXPLICIT_ONLY_CATEGORIES } from '../../../../scripts/tai-store/explicit-screen.mjs';
+import { explicitOnly, noteEligible as eligibleRow } from '../../../../scripts/tai-store/explicit-screen.mjs';
 import type { TaiMemory } from '../contracts';
 import { handoverGet, handoverPut, memoryList, memoryNoticeStatus } from './client';
 import { withPriority, RESOURCES } from '../../knowing/workPriority';
@@ -58,15 +58,10 @@ export const noteDay = (at: number, now?: number) => sayDate(at, { now });
 export const clockTime = (at: number) => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase();
 
 /* ── what may go in ─────────────────────────────────────────────────────────────────────────────────────────────── */
-const restrictedRef = (m: Pick<TaiMemory, 'sourceRefs'>) => (m.sourceRefs ?? []).some(r => /^(restricted:session|mail[:-]|source:mail)/.test(String(r)));
 /** A memory may feed the note: not deleted, not a verified action record, not learned from a test run, not explicit-only (by its category or its
- *  words), not Mail-derived, and not the summary of a conversation that touched a private source. */
-export function noteEligible(m: TaiMemory): boolean {
-  if (m.deletedAt || (m.kind as string) === 'handover' || m.source === 'tai-verified' || m.testRun || !tidy(m.text)) return false;   // v6.8.8.8 s2 (S1): nothing a test run taught
-  if (m.category && (EXPLICIT_ONLY_CATEGORIES as readonly string[]).includes(m.category)) return false;
-  if (explicitOnly(m.text)) return false;
-  return !restrictedRef(m);
-}
+ *  words), not Mail-derived, and not the summary of a conversation that touched a private source. v6.8.8.11 s4: the rule is
+ *  explicit-screen.mjs's, so the launcher's Briefing Card reads the very same one. */
+export const noteEligible = (m: TaiMemory): boolean => eligibleRow(m);
 export interface NoteSources { about: string[]; inProgress: string[]; lately: Array<{ at: number; text: string }> }
 /** The lines LocAI lets into the note, from the memory list (and open loops, when they exist). */
 export function noteSources(memories: readonly TaiMemory[], openLoops: readonly string[] = []): NoteSources {
