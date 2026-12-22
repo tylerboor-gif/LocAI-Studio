@@ -72,14 +72,14 @@ import { createMemoryObserver } from '../utils/tai/memory/observer';
 import { armAmbient, getAmbient, armedPhrases, loadWakeSetup } from '../utils/tai/ambient/ambient';
 import { useAmbientLifecycle } from '../utils/tai/ambient/useAmbientLifecycle';
 import { BackgroundPresenceRetiredNotice, AmbientListeningSetting } from './TaiAlwaysOnPanel';
-import { TaiReadinessCheck, TaiReadinessReport } from './TaiReadinessCheck';   // v6.8.8.9 s9 (C1): the one button, in Settings › This Mac
+import { TaiReadinessCheck, TaiReadinessReport, READINESS_WORD } from './TaiReadinessCheck';   // v6.8.8.9 s9 (C1): the one button, in Settings › System & Remote
 import { checkTaiReadiness, type ReadinessReport } from '../utils/tai/taiReadiness';
 import { fetchPocketRoster, resolveEffectiveVoice, resolveEffectiveVoiceDetailed, composerVoices, type PocketRoster } from '../utils/tai/effectiveVoice';
 import { createKeepReady, syncKeepWarm, postKeepReadyTrace, partsNotReady, KEEP_READY_MODES, KEEP_READY_START_DELAY_MS } from '../utils/tai/keepReady';
 import { submitTypedTurn, TYPED_START_MODES } from '../utils/tai/typedTurn';
 import { startRemoteRelay } from '../utils/tai/remote/remoteRelay';
 import { resolveTaiCapabilities, loadCapabilityInputs } from '../utils/tai/capabilities/resolve';
-import { TaiRailStatus } from './TaiNativeRail';
+import { TaiRailLinks, TaiRailStatus, type TaiRailPage } from './TaiNativeRail';
 import { TaiMemoryPanel } from './TaiMemoryPanel';
 import { DetailPill } from './ui';
 import { requestLabView } from '../utils/tai/insights/labNav';
@@ -150,7 +150,6 @@ import { startTaiLibraryRetention } from '../utils/tai/library/taiLibrary';
 import { loadCloudPrefs, subscribeCloudPrefs, cloudPrefsRevision } from '../utils/tai/cloudPrefs';
 import type { MeetingMinutes } from '../utils/tai/scribe/minutes';
 import { TaiWorkingMode } from './TaiWorkingMode';
-import { TaiSetupCard } from './TaiSetupCard';
 import { accentOfCard } from '../utils/tai/brainAccent';
 import { paidChoice, selectPaidCard, subscribePaidChoice, paidChoiceRevision } from '../utils/tai/brains/paidChoice';
 import { paidCardStandingNote, subscribePaidBrainAllowed, paidBrainAllowedRevision } from '../utils/tai/brains/paidBrainPrefs';   // v6.8.8.10 s5 (0.1)
@@ -161,6 +160,7 @@ import { emitHandsEvent, currentExecution, currentWork, subscribeExecution } fro
 import { watchSleepWork } from '../utils/tai/sleep/sleepWork';
 import { endBackground } from '../utils/tai/jobs/background';   // v6.8.8.11 s2 (Gate A)
 import { useBackgroundWork } from './useBackgroundWork';
+import { thoughtNow } from '../utils/tai/turn/thoughtNow';   // v6.8.8.11 s5 (Gate A)
 import { TaiCloudVoicePreviews } from './TaiCloudVoicePreviews';   // v6.8.8.11 s2 (Gate B)
 import { previewActive, stopPreview } from '../utils/tai/voicePreviews';
 import { noteRealtimeSession, noteRealtimeSelected, sessionSpendUsd } from '../utils/tai/brains/realtimeSpend';
@@ -552,7 +552,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   // v6.8.6.3 Gate C: deep links open the matching Test Lab header pill.
   const openActivity = useCallback((id: string) => { setActivityFocus(id); facts.requestView?.('tai-activity'); }, [facts]);
   /* v6.8.8.3 Gate B: model health is TIA › Check-up; TIA's memory is its own page. */
-  const openModelHealth = useCallback(() => { requestLabView('overview'); }, []);
+  const openPage = useCallback((page: TaiRailPage) => { if (page === 'checkup') requestLabView('scoreboard'); else facts.requestView?.(page); }, [facts]);
   const openMemory = useCallback(() => { facts.requestView?.('tai-memory'); }, [facts]);
 
   /* v6.8.5.3 Gate B — looks work from Mini TAI on any workspace. A look is bound to the workspace it was asked on: a
@@ -846,6 +846,10 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   }, [route]);
 
   if (!taiMounted) return null;
+  // v6.8.8.11 s5 (Gate B): the readiness check of the brain he has picked, and its word on the rail's pill.
+  const checkedNow = readiness?.mode === composerMode ? readiness : null, readinessNow = { report: checkedNow?.report ?? null, checking: !!checkedNow?.checking, error: checkedNow?.error,
+    hint: !checkedNow ? undefined : checkedNow.checking ? 'Checking…' : checkedNow.error ? 'Check failed' : checkedNow.report ? READINESS_WORD[checkedNow.report.overall] : undefined };
+  const thought = thoughtNow(session);   // v6.8.8.11 s5 (Gate A): the newest reply's thinking, only when its model really sent some
   const portal = (node: ReactNode, el: HTMLElement | null) => embedded ? node : el ? createPortal(node, el) : null;
   const slot = (set: (el: HTMLElement | null) => void, name: string) => <div ref={set} data-tai-host-slot={name} style={{ display: 'contents' }} />;
   const selected = labActive && facts.selected;
@@ -858,10 +862,19 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       <TaiSayingNow />
       {/* v6.8.6.4 Gate 5: the signal bars hold steady once TAI's reply has started (text or audio). */}
       {/* v6.8.8.2 E2: Mini TIA's bubble carries her action line; the drawer carries the browser task's live view. */}
-      {taiMounted && <TaiDelivery work={background.nodes} session={session} termsCard={termsCard} hands={handsProp && HANDS_LIVE.includes(handsProp.state) ? `Simulation · ${handsProp.state}` : null} liveView={<BrowserLiveView onResume={() => { void submitTyped('go ahead'); }} />} />}
+      {taiMounted && <TaiDelivery thought={thought} work={background.nodes} session={session} termsCard={termsCard} hands={handsProp && HANDS_LIVE.includes(handsProp.state) ? `Simulation · ${handsProp.state}` : null} liveView={<BrowserLiveView onResume={() => { void submitTyped('go ahead'); }} />} />}
       {taiMounted && <TaiRemoteGlyph answering={!!session.activeResponseId && session.turns.some(t => t.role === 'assistant' && t.responseId === session.activeResponseId && (t.generatedText.length > 0 || t.delivery === 'playing'))} />}
-      {/* RESUME_AFTER_G2 G2b item 4 [T]: below the settings, in Ty's order: Shortcuts, then Readiness, then TIA session usage last. */}
-      {labActive && facts.usageRailEl && createPortal(<><TaiShortcutsPanel /><TaiReadinessReport report={readiness?.mode === composerMode ? readiness.report : null} checking={readiness?.mode === composerMode && readiness.checking} error={readiness?.mode === composerMode ? readiness.error : undefined} modeLabel={TRANSPORT_LABEL[composerMode] ?? composerMode} /><TaiRailStatus onOpenDiagnostics={openModelHealth} /><div ref={setDiagnosticsEl} data-tai-diagnostics-slot /><BackgroundPresenceRetiredNotice /><TaiSessionUsage session={session} /></>, facts.usageRailEl)}
+      {/* v6.8.8.11 s5 (Gate B; Ty 12-22, locked): the end of the rail: Shortcuts, Readiness and Diagnostics as quiet pills, the
+          links to her pages, then this session's usage last. Readiness says its result on the pill's own line. */}
+      {labActive && facts.usageRailEl && createPortal(<>
+        <div className="tai-rail-folds" data-tai-rail-folds="host">
+          <DetailPill title="Shortcuts" data-tai-rail-fold="shortcuts"><TaiShortcutsPanel /></DetailPill>
+          <DetailPill title="Readiness" hint={readinessNow.hint} data-tai-rail-fold="readiness"><TaiReadinessReport report={readinessNow.report} checking={readinessNow.checking} error={readinessNow.error} modeLabel={TRANSPORT_LABEL[composerMode] ?? composerMode} /></DetailPill>
+          <div ref={setDiagnosticsEl} data-tai-diagnostics-slot />
+        </div>
+        <TaiRailStatus />
+        <TaiRailLinks onOpen={openPage} />
+        <BackgroundPresenceRetiredNotice /><TaiSessionUsage session={session} /></>, facts.usageRailEl)}
       {/* v6.8.5.3 Gate B — the one retained approval: an ambient-originated look request (fail-closed in 8 s). */}
       <TaiLookConsent />
       <TaiCompanion
@@ -870,6 +883,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         working={work}
         handsAction={handsAction}
         background={background.look}   // v6.8.8.11 s2 (Gate A)
+        thought={thought}   // v6.8.8.11 s5 (Gate A)
         documentWork={documentWorkNow}   // v6.8.8.10 s5 (Gate C2): her Document work look while a document tool runs
         dockSpendUsd={sessionSpendUsd(session)}   // v6.8.8.10 s5 (0.7): Mini TIA's dock reads the chip's own figure, computed here
         onOpenCompanion={() => requestTestLabView('tai-companion')}
@@ -884,7 +898,6 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         stageVisible={labActive}
         renderSettings={facts.settingsRailEl && labActive ? node => createPortal(node, facts.settingsRailEl!) : undefined}
         workingMode={<TaiWorkingMode local={['apple-intelligence', 'qwen-apple', 'qwen-local', 'qwen-text'].includes(composerMode)} />}
-        setup={<TaiSetupCard session={session} local={['apple-intelligence', 'qwen-apple', 'qwen-local', 'qwen-text'].includes(composerMode)} onOpenCapabilities={() => facts.requestView?.('tai-capabilities')} />}
         imageDraft={onTaiImageDraft ? { context: radialContext, onOpenDraft: onTaiImageDraft, onReadText: readImageText, documents: TAI_DOCUMENT_ATTACH, onAskTai: text => { noteReplacingCause('replaced'); void controller.say(`Here is text read from an image I gave you:\n\n${text.slice(0, 4000)}`); },
           // v6.8.8.2 R2: "Ask TIA" about the picture itself: armed as a look (giveLook), then his typed question or next turn takes it.
           onAskImage: async (uri, name, question) => {
@@ -911,11 +924,11 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           modelSettings: (mode, isLive) => <TaiModelSettings mode={mode} live={isLive} startedWith={isLive ? startedWith : null} />,
           modelTools: mode => <TaiModelTools mode={mode} />,
           brainSettings: mode => mode === 'qwen-apple' ? <TaiBrainSettings /> : null,
-          wakePhrases: mode => AMBIENT_MODES.has(mode) ? <section className="taui-wake" data-tai-wake-phrases><h4 className="taui-open-head">Wake phrases</h4><AmbientListeningSetting ambient={ambient} modeLabel={TRANSPORT_LABEL[preferredMode] ?? preferredMode} canArm={canArm} error={ambientError} onArm={o => void armAmbientListening(o)} onDisarm={() => void endAmbient('owner')} /></section> : null,
+          wakePhrases: mode => AMBIENT_MODES.has(mode) ? <DetailPill title="Wake phrases" hint={ambient.armed ? `On · “${ambient.wakePhrases[0]}”` : undefined} data-tai-rail-fold="wake"><section className="taui-wake" data-tai-wake-phrases><AmbientListeningSetting ambient={ambient} modeLabel={TRANSPORT_LABEL[preferredMode] ?? preferredMode} canArm={canArm} error={ambientError} onArm={o => void armAmbientListening(o)} onDisarm={() => void endAmbient('owner')} /></section></DetailPill> : null,
           usagePanel: !facts.usageRailEl ? <TaiSessionUsage session={session} /> : undefined,
           // v6.8.6.3 Stage 3 U.5: the conversation library lives in TAI Activity; the companion keeps the live exchange and one link.
           diagnosticsSlot: facts.usageRailEl ? diagnosticsEl : null,
-          historyPanel: <button type="button" className="locai-pill" data-tai-history-link onClick={() => facts.requestView?.('tai-activity')}>Conversations and history · Activity</button>,
+          historyPanel: facts.usageRailEl ? undefined : <button type="button" className="locai-pill" data-tai-history-link onClick={() => facts.requestView?.('tai-activity')}>Conversations and history · Activity</button>,
           behaviorEditor: <TaiPersonalityPanel session={session} compact />,
           onVoice: chooseVoice, onLoadVoices: loadVoices, onProbe: (mode) => void probe(mode), composerOwnsControls: true,
           onStartAction: publishTaiStartAction, composerMounted: composersMounted > 0,

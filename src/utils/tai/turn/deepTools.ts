@@ -118,6 +118,9 @@ export const docWhy = (error: unknown): { why?: string } => { const w = typeof e
 export const DESKTOP_OFF_NOTE = 'LocAI did not read that: he has not switched it on (Abilities › This Mac). Say so plainly and do not guess what it is.';
 export const DESKTOP_OFF_SAID = "I can't see that yet: turn it on in Abilities › This Mac and ask me again.";
 export const DESKTOP_READ_SAID = "I looked, but I don't have anything to add. Ask me again in other words?";
+/** v6.8.8.11 s5 (Gate 0.2): beside what a read gave her, and again when she only called the read a second time. */
+export const DESKTOP_ANSWER_LINE = 'LocAI read this for this turn, just now: answer him from it in your own words. Do not call desktop_context again.';
+export const READ_AGAIN_LINE = 'You already have what you asked LocAI to read: it is above. Answer him from it now, in words.';
 export const DESKTOP_NOT_READ_SAID = "I couldn't read that on your Mac just now.";
 /* v6.8.8.9 s8 (0.3), moved here in v6.8.8.10 s1 (0.3): LocAI's own line when a turn would end with no words (brains/deepSeat.ts re-exports it). */
 export const NO_WORDS_LINE = "I don't have an answer for that. Say it another way and I'll try again.";
@@ -158,6 +161,17 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
      The private cloud's and the paid brain's answers after a call are asked with no tools, as before. */
   const afterCalls: string[] = [];
   const keptTools = o.keepTools && context.turnTools ? { ...context.turnTools, onCall: (c: DeepToolCall) => { afterCalls.push(c.name.slice(0, 40)); } } : undefined;
+  /* v6.8.8.11 s5 (Gate 0.2). Cause (Ty's 12-22 Qwen turn: desktop_context read his tab, then "I looked, but I don't have anything
+     to add"): the answer after a read is asked with the same tools (above), and she called the read again and said nothing; that
+     call is not run, so the turn ended with no answer to data LocAI had. The seat that answers from what LocAI read is
+     `reading`: when all it gives is another call, it is asked once more with no tools, the same data, and told it has it. */
+  const reading: TaiResponder = Object.create(seat);
+  reading.respond = async (t: string, c: TaiResponderContext) => {
+    const n = afterCalls.length, out = await seat.respond(t, c);
+    if (out.trim() || afterCalls.length === n || !c.turnTools || context.signal?.aborted) return out;
+    route({ afterToolAgain: true });
+    return seat.respond(t, { ...c, turnTools: undefined, hostRead: [c.hostRead, READ_AGAIN_LINE].filter(Boolean).join('\n') });
+  };
   const args = toolArgs(call.arguments), again: TaiResponderContext = { ...context, turnTools: keptTools, cloudAuto: undefined, afterTool: true, ...(words.trim() ? { saidThisTurn: words.trim().slice(0, 600) } : {}), ...(filtered ? { onText: filtered } : {}) };   // v6.8.8.9 s1 Gate C: `afterTool` marks the answer after a call
   const said = (rest: string) => { const r = withoutRepeats(words, rest); return words && r ? `${words} ${r}` : words || r; };
   /* v6.8.8.9 s2 (C2). Cause (Ty's replay of 12-14 under Qwen, a4: remember ran and the reply was empty): when the seat was
@@ -332,7 +346,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       context.onText?.(words ? ` ${r.line}` : r.line);
       return said(r.line);
     }
-    const answerer = privately ? (d.privateSeat ?? (() => teacherSeat()?.pcc ?? null))() : seat;
+    const answerer = privately ? (d.privateSeat ?? (() => teacherSeat()?.pcc ?? null))() : reading;
     const lead = privately ? 'The paid brain may not see your screen, so your private cloud read it.' : '';
     if (!answerer) { const line = "The paid brain may not see your screen, and your private cloud isn't available to read it."; context.onText?.(line); return said(line); }
     if (lead) { context.onRoute?.({ host: { kind: 'status', tailChars: 0 }, deepBrain: 'pcc', reason: 'The paid brain may not see his screen: the private cloud read the window and answered.' } as TaiTurnRoute); context.onText?.(`${lead} `); }
@@ -398,7 +412,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     case 'look_up': {
       // The model's own query (bounded); his sentence only when it gave none.
       const query = str(args.query, 300) || freshQuery(text);
-      const r = await (d.lookUp ?? lookUp)(seat, text, query, again, { answerUnread: true });
+      const r = await (d.lookUp ?? lookUp)(reading, text, query, again, { answerUnread: true });
       // v6.8.8.8 s1 (B2): the look-up's outcome joins the record of what was called and run (it replaced it before).
       route({ deepTool: { called, ran: call.name, outcome: r.outcome, ...(notRun.length ? { notRun } : {}) } });
       /* v6.8.8.8 s3 (A1). Cause (the private cloud's replay of 12-10, b3: "couldn't read those pages" and no answer): a
@@ -412,7 +426,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     case 'read_calendar': {
       const range = rangeOfDays(str(args.from, 10), str(args.to, 10), (d.now ?? (() => new Date()))());
       const hr = await (d.readCalendar ?? hostReadCalendarDays)(range, d.senses, context.signal);
-      if (hr.kind === 'read') return said(await (d.answerFromRead ?? answerFromHostRead)(seat, text, again, hr.read, { answeredBy: 'qwen' }));
+      if (hr.kind === 'read') return said(await (d.answerFromRead ?? answerFromHostRead)(reading, text, again, hr.read, { answeredBy: 'qwen' }));
       if (hr.kind === 'blocked') { route({ host: { kind: 'status', whole: !words } }); context.onText?.(hr.sentence); return said(hr.sentence); }
       return said(await seat.respond(text, { ...again, hostRead: HOST_READ_FAILED }));
     }
@@ -472,7 +486,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       }
       const r = await (d.readDesktop ?? readDesktop)(kind, { ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}), ...(context.sessionId ? { sessionId: context.sessionId } : {}), ...(context.signal ? { signal: context.signal } : {}), why: `What he has open: ${kind}` });
       route({ deepTool: { called, ran: call.name, outcome: r.ok ? 'read' : `not-read-${r.status}`.slice(0, 40) }, desktopRead: { kind, ok: r.ok, status: r.status, ...(r.chars != null ? { chars: r.chars } : {}), ...(r.count != null ? { count: r.count } : {}) } } as Partial<TaiTurnRoute>);
-      return said(await orLine(seat.respond(text, { ...again, readFrom: [...new Set([...(again.readFrom ?? []), 'desktop' as const])], hostRead: r.text }), r.ok ? DESKTOP_READ_SAID : DESKTOP_NOT_READ_SAID, 'Her desktop_context read ran and she said nothing.'));
+      return said(await orLine(reading.respond(text, { ...again, readFrom: [...new Set([...(again.readFrom ?? []), 'desktop' as const])], hostRead: r.ok ? `${r.text}\n${DESKTOP_ANSWER_LINE}` : r.text }), r.ok ? DESKTOP_READ_SAID : DESKTOP_NOT_READ_SAID, 'Her desktop_context read ran and she said nothing.'));
     }
     /* v6.8.8.11 s4 (Gate C): she looked something up in her own memory (memory/recallPast.ts): what was found is handed back as
        data with one line saying what it is, as a window's text is, and she answers from it. In a replay only what the replay
@@ -484,7 +498,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
         const [note, line] = r.outcome === 'refused-off' ? [RECALL_OFF_NOTE, RECALL_OFF_SAID] : r.outcome === 'failed' ? [RECALL_FAILED_NOTE, RECALL_FAILED_SAID] : [RECALL_EMPTY_NOTE, RECALL_EMPTY_SAID];
         return said(await orLine(seat.respond(text, { ...again, tried: note }), line, `Her recall_past call came back ${r.outcome} and she said nothing.`));
       }
-      return said(await orLine(seat.respond(text, { ...again, readFrom: [...new Set([...(again.readFrom ?? []), 'memory' as const])], hostRead: RECALL_FOUND_NOTE,
+      return said(await orLine(reading.respond(text, { ...again, readFrom: [...new Set([...(again.readFrom ?? []), 'memory' as const])], hostRead: RECALL_FOUND_NOTE,
         hostData: { text: r.text, items: [...(again.hostData?.items ?? []), { id: 'recall-past', kind: 'memory', revision: 'unknown', chars: r.text.length, extent: 'full' }] } }), RECALL_READ_SAID, 'Her recall_past look found something and she said nothing.'));
     }
     case 'calculate': {

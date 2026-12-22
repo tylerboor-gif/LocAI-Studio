@@ -213,8 +213,6 @@ export interface TaiCompanionProps {
   renderSettings?: (content:ReactNode)=>ReactNode;
   /** v6.8.7 — the working-mode control, built and persisted by the host; this view only places it. */
   workingMode?: ReactNode;
-  /** v6.8.8 Gate A item 9 — "How TIA is set up", built by the host; placed at the top of her settings rail. */
-  setup?: ReactNode;
   /** Existing Tuning Diagnostics owns reaction previews; no session or graphics authority is duplicated. */
   diagnosticsHost?: HTMLElement | null;
   imageDraft?: Pick<TaiImageDropProps, 'context' | 'onOpenDraft' | 'onReadText' | 'onAskTai' | 'onAskImage' | 'documents'>;
@@ -252,6 +250,9 @@ export interface TaiCompanionProps {
   /** v6.8.8.11 s2 (Gate A; Ty 12-22, locked): the background work whose look she shows while nothing live is going on (the host
    *  reads it: jobs/background.ts). Its node and popover are TaiDelivery's. Presentation only. */
   background?: BackgroundLook | null;
+  /** v6.8.8.11 s5 (Gate A, Ty 12-22): her thinking for the newest reply as the host reads it (turn/thoughtNow.ts); null when the
+   *  model sent none. Its neuron, pill and inspector are TaiDelivery's; here only her status word says it. Presentation only. */
+  thought?: { active: boolean; model?: string; text: string; turnId: string } | null;
   /** v6.8.8.10 s5 (0.7): the running session's dollars as the top bar's chip reads them (the host computes it: brains/realtimeSpend.ts
    *  sessionSpendUsd), so Mini TIA's dock and the chip agree; null when no price is known. A plain number: no spend module here. */
   dockSpendUsd?: number | null;
@@ -283,7 +284,7 @@ export function HandsActionOverlay({ look }: { look: HandsActionLook }) {
     <span className="tai-hands-act-label">{yours ? 'Yours' : look.act === 'type' ? `Typing in ${look.app}` : `Pressing${look.control ? ` ${look.control}` : ''} in ${look.app}`}</span>
   </div>;
 }
-export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, liveView, active, stageVisible = true, stageHost, selected, onOpenCompanion, createRenderer, webgl, lifecycle, conversation, imageDraft, renderSettings, workingMode, setup, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey, micStartError, nativeBuilding = null, working: work = null, handsAction: handsActionLive = null, documentWork = false, background = null, dockSpendUsd = null, doingOnStage = null }: TaiCompanionProps) {
+export function TaiCompanion({ thought = null, dockBadge, hands, doing, browserStep = null, liveView, active, stageVisible = true, stageHost, selected, onOpenCompanion, createRenderer, webgl, lifecycle, conversation, imageDraft, renderSettings, workingMode, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey, micStartError, nativeBuilding = null, working: work = null, handsAction: handsActionLive = null, documentWork = false, background = null, dockSpendUsd = null, doingOnStage = null }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   /* v6.8.8.10 s5 (Gate A4): the Visual-State Previewer. While a state plays, the scene, the horizon, a look's aperture and her
      hands' look are drawn from it (visualPreview.ts previewLook) instead of the session; a session that draws anything but
@@ -623,7 +624,8 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
   const bgNow = background && elseQuiet && ((sessionRuntime.state === 'rest' && !sessionRuntime.micOn) || waitingForWake) ? background : null;
   const runtime = vpLook ? vpLook.runtime : bgNow && !(waitingForWake && runtimeDoc.micOn) ? { ...runtimeDoc, state: bgNow } : runtimeDoc;   // s5 (A4)
   /** What her status says: the state's own word, or the background work's ("Dreaming", never "processing"). */
-  const stateWord = bgNow && !vpLook ? BACKGROUND_LABEL[bgNow] : isBackgroundLook(runtime.state) ? BACKGROUND_LABEL[runtime.state] : null;
+  const thinking = !!thought?.active && !bgNow && !vpLook && (runtime.state === 'processing' || runtime.state === 'deliberating');   // v6.8.8.11 s5 (Gate A)
+  const stateWord = thinking ? 'Thinking' : bgNow && !vpLook ? BACKGROUND_LABEL[bgNow] : isBackgroundLook(runtime.state) ? BACKGROUND_LABEL[runtime.state] : null;
   /* v6.8.8 U1 (item 1) — the status spot says what TIA is really doing. It showed the Hands simulation's line whenever the
      host had one, and the host keeps a finished one (pilot.ts handsPresence: any started task; nativeExecution keeps its
      last view), so Mini TAI said "Simulation · completed" with "Stop simulation" while she was doing real work. Now the
@@ -639,9 +641,9 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
   const stageConversation = useMemo(() => conversation && { ...conversation, ambientMic }, [conversation, ambientMic]);
   useEffect(()=>{
     sceneRef.current?.setRuntime(ambientMic==='hot'?{...runtime,micOn:false,state:!vpLook&&bgNow?bgNow:work?'processing':'rest'}:runtime);
-    host.dataset.taiRuntime=runtime.state;host.dataset.taiMic=runtime.micOn?'on':'off';
+    host.dataset.taiRuntime=runtime.state;if(thought)host.dataset.taiThought=thought.active?'thinking':'thought';else delete host.dataset.taiThought;host.dataset.taiMic=runtime.micOn?'on':'off';
     host.dataset.taiAmbient=ambientMic==='hot'?'hot':ambient?.armed?'on':'off';
-  },[conversation?.session,stats,host,ambient?.armed,ambientMic,scribingNow,hands,work,previewPlaying,sessionDraws,documentWork,bgNow]);   // s5 (A4): the preview's state too
+  },[conversation?.session,stats,host,ambient?.armed,ambientMic,scribingNow,hands,work,previewPlaying,sessionDraws,documentWork,bgNow,thought?.active,thought?.turnId]);   // s5 (A4): the preview's state too
   useEffect(() => { sceneRef.current?.setActive(running); }, [running, stats]);
   // v6.8.3.5 — event horizon V4: publishes TAI's existing facts; owns no authority.
   const horizonFault = useTaiHorizon({ active, selected, running, visualReady: canWebgl && !failed && firstFrame, host, mode, runtime, reduced, settings: hz, sceneRef, frameRef, dockRef, dockEl, session: conversation?.session, ambient: vpLook ? vpLook.ambient : !!ambient?.armed && !ambient?.engaged });
@@ -921,7 +923,7 @@ export function TaiCompanion({ dockBadge, hands, doing, browserStep = null, live
           controls in the rail, an unsaved behavior prompt and the chosen transport survive the switch (#54, #60). */}
       {conversation && stageVisible && stageHost !== null && portalTo(stageHost,
         <TaiStage hidden={!selected} conversation={stageConversation!} composerHeld={whisperOpen ? heldHeight : null} mode={mode} stageFrame={imageDraft ? <TaiImageDrop {...imageDraft} enabled={active && selected && mode === 'full'}>{stageFrame}</TaiImageDrop> : stageFrame} liveness={stageStatus} rendererStatus={rendererStatus} liveView={liveView} controls={controlsNode} reactions={reactionsNode}
-          hud={mode === 'full' && !fallback ? hud : null} honesty={honesty} lifecycle={lifecycle} renderSettings={renderSettings} workingMode={workingMode} setup={setup} />)}
+          hud={mode === 'full' && !fallback ? hud : null} honesty={honesty} lifecycle={lifecycle} renderSettings={renderSettings} workingMode={workingMode} />)}
       {selected && stageVisible && !conversation && (
         <section className="tai-panel" aria-label="TIA Companion experiment" data-tai-mode={mode}>
           {stageFrame}
@@ -1022,9 +1024,9 @@ function SavedAppearanceFold({ children }: { children: ReactNode }) {
   return <DetailPill lazy title="Saved appearance" className="taui-fold" data-tai-saved-appearance>{children}</DetailPill>;
 }
 
-function TaiStage({ hidden = false, conversation, composerHeld = null, mode, stageFrame, liveness, rendererStatus, liveView, controls, reactions, hud, honesty, lifecycle, renderSettings, workingMode, setup }: {
+function TaiStage({ hidden = false, conversation, composerHeld = null, mode, stageFrame, liveness, rendererStatus, liveView, controls, reactions, hud, honesty, lifecycle, renderSettings, workingMode }: {
   hidden?: boolean; conversation: TaiConversationProps; composerHeld?: number | null; mode: string; stageFrame: ReactNode; liveness: ReactNode; rendererStatus?: ReactNode; liveView?: ReactNode; controls: ReactNode; reactions: ReactNode;
-  hud?: ReactNode; honesty: ReactNode; lifecycle?: ReactNode; context?: ReactNode; renderSettings?: (content:ReactNode)=>ReactNode; workingMode?: ReactNode; setup?: ReactNode;
+  hud?: ReactNode; honesty: ReactNode; lifecycle?: ReactNode; context?: ReactNode; renderSettings?: (content:ReactNode)=>ReactNode; workingMode?: ReactNode;
 }) {
   const parts = useTaiConversationParts(conversation);
   // v6.8.8.6 4B: the transcript stays clear of the composer, however tall the composer is (stageLayout.ts says why).
@@ -1033,16 +1035,15 @@ function TaiStage({ hidden = false, conversation, composerHeld = null, mode, sta
   const settings=<section className="tai-contextual-settings" aria-label="TIA contextual settings" data-tai-contextual-settings>
     {/* v6.8.8.6 Gate R, Ty's order (12-05; it replaces G2b's): 1 Working mode, 2 Conversation style, 3 the brain cards,
         4 the selected model's parameters, 5 the cost line and the "macOS recognizes and speaks…" text (what starting a
-        session needs), 6 Conversations and history · Activity, 7 Brains then How TIA is set up, 8 one Tools section,
-        9 Wake phrases; Shortcuts, Readiness and the session's usage follow in the rail's usage slot (TaiAppHost). */}
-    <h3>TIA · intelligence &amp; session</h3>{workingMode}{parts.stylePanel}{parts.interrupt}{parts.cardsPanel}{parts.parametersPanel}
-    {/* v6.8.8.6 session 2B (Ty): Conversations and history · Activity moved below Wake phrases (just above Shortcuts), and the
-        Diagnostics pill below the TIA Native status (TaiAppHost's diagnostics slot). Everything else keeps Gate R's order. */}
+        session needs). v6.8.8.11 s5 (Gate B; Ty 12-22, locked): the rail is what matters right now. The Deep brain choice sits
+        above the parameters it decides; "How TIA is set up" is gone (it read back what stands above it); Tools, Wake phrases,
+        Shortcuts and Readiness open from quiet pills; links to her pages close it (TaiAppHost, the rail's usage slot). */}
+    <h3>TIA · intelligence &amp; session</h3>{workingMode}{parts.stylePanel}{parts.interrupt}{parts.cardsPanel}{parts.brainSettingsPanel}{parts.parametersPanel}
     {parts.sessionStartPanel}
-    {parts.brainSettingsPanel}
-    {setup}
-    {parts.tools()}
-    {parts.wakePanel}
+    <div className="tai-rail-folds" data-tai-rail-folds="session">
+      <DetailPill title="Tools" data-tai-rail-fold="tools">{parts.tools()}</DetailPill>
+      {parts.wakePanel}
+    </div>
     {parts.historyPanel}
     {parts.diagnosticsPanel}
     {parts.usage}

@@ -14,10 +14,7 @@ import {
 import type { TaiSessionMode } from '../utils/tai/sessionProtocol';
 import { AppleCloudSettings, MacGptSettings } from './TaiCloudLanes';
 import { Button, Segmented, Toggle } from './ui';
-import { LOCAL_BRAIN_OPTIONS, loadLocalBrainPreference, saveLocalBrainPreference, subscribeLocalBrain, localBrainRevision } from '../utils/tai/localBrain';
-import { appleContextBasis } from '../utils/tai/appleContext';
 import { accentOfCard } from '../utils/tai/brainAccent';
-import { DEEP_BRAIN_SENTENCE } from '../utils/tai/brains/deepBrainNames';
 import { CLOUD_OPTIONS, localOptions, lastDeepNow, loadDeepBrain, loadDeepBrainChoice, saveDeepBrain, subscribeDeepBrain, subscribeDeepNow, deepBrainRevision, type DeepBrainChoice } from '../utils/tai/brains/deepSeat';
 import { cloudProReadiness, CLOUD_PRO_RECIPE } from '../utils/tai/brains/cloudPro';
 import { listensLabel, listensLine, localListensOn, onLocalListens, seatHears, setLocalListens } from '../utils/tai/heard';   // v6.8.8.9 s8 (A7)
@@ -155,7 +152,6 @@ function DeepBrainSetting() {
   const cloud = value === 'pcc' || value === 'cloud-pro', locals = localOptions().filter(o => installed ? installed.includes(o.value) : o.value === value);
   const missing = !cloud ? missingFeaturesLine(features, value) : null;
   return <div className="taui-control" data-tai-deep-brain>
-    <div className="taui-control-head"><span>Deep brain</span></div>
     <div className="taui-deep-row" data-tai-deep-row="cloud"><p className="field-label">Apple's cloud</p>
       <Segmented label="Deep brain: Apple's cloud" fill columns={CLOUD_OPTIONS.length} value={cloud ? value : ('' as DeepBrainChoice)} tabs={CLOUD_OPTIONS.map(o => ({ id: o.value, label: o.label }))} onChange={v => void choose(v)} /></div>
     {locals.length > 0 && <div className="taui-deep-row" data-tai-deep-row="local"><p className="field-label">On this Mac</p>
@@ -223,30 +219,11 @@ function DeepNowLine() {
   return <p className="tai-fine taui-control-note" role="status" data-tai-deep-now={now?.brain ?? (now ? 'none' : 'unchecked')}>{text}</p>;
 }
 
-/** RESUME_AFTER_G2 G2b item 4 [T]: the rail's second section, after the selected brain's parameters: who answers ordinary
- *  turns (TIA's local brain setting) and who sits in the deep seat. Only TIA (Qwen + Apple Intelligence) has them, and
- *  neither has another home (Abilities › Brains & Hub holds abilities, not these), so the rail is their one home. */
+/** RESUME_AFTER_G2 G2b item 4 [T]: who sits in the deep seat, on the one card that has the choice. The rail is its one home.
+ *  v6.8.8.11 s5 (Gate B; Ty's ruling, 12-22): the Local brain switch that stood above it is removed (utils/tai/localBrain.ts). */
 export function TaiBrainSettings() {
-  return <section className="taui-model-section taui-brain-settings" data-tai-brain-settings aria-label="TIA's brains">
-    <h4 className="taui-open-head">Brains</h4>
-    <LocalBrainSetting />
+  return <section className="taui-model-section taui-brain-settings" data-tai-brain-settings aria-labelledby="tai-deep-brain-head">
+    <h4 className="taui-open-head" id="tai-deep-brain-head">Deep brain</h4>
     <DeepBrainSetting />
   </section>;
-}
-
-/** v6.8.7 decision 4 — who answers ordinary turns in Qwen + Apple. Read at each turn; grants no authority. */
-function LocalBrainSetting() {
-  useSyncExternalStore(subscribeLocalBrain, localBrainRevision, localBrainRevision);
-  const [error, setError] = useState('');
-  const reported = appleContextBasis() === 'runtime-reported';
-  // v6.8.8.3 Gate C: the deep seat by the brain that holds it (the Deep brain setting), not "Qwen" whoever answers.
-  const deepName = DEEP_BRAIN_SENTENCE[loadDeepBrain()];
-  const value = loadLocalBrainPreference();
-  return <div className="taui-control" data-tai-local-brain>
-    <div className="taui-control-head"><span>Local brain</span></div>
-    <Segmented label="TIA's local brain" fill columns={3} value={value} tabs={LOCAL_BRAIN_OPTIONS.map(o => ({ id: o.value, label: o.label }))}
-      onChange={v => { try { saveLocalBrainPreference(v); setError(''); } catch { setError("TIA's local brain could not be saved."); } }} />
-    <p className="tai-fine taui-control-note">{`Automatic: Apple Intelligence answers quick things; ${deepName} answers anything that needs explaining, and music, technical, advice and planning questions${reported ? '' : " (this Mac doesn't report Apple's context window, so each turn is decided before anyone answers)"}. ${deepName[0]!.toUpperCase()}${deepName.slice(1)} also answers images, requests too long for Apple, and whenever Apple is unavailable or fails; the reply says who answered. Applies from the next turn.`}</p>
-    {error && <p className="ui-alert" role="alert">{error}</p>}
-  </div>;
 }

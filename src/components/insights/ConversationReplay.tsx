@@ -3,7 +3,7 @@
 // answer), then judges each turn record with the one judge the probe stage `replay-1` uses (telemetry/replay.ts). Stop
 // ends it. When it is done: how many sentences she got right, each sentence's pass or miss with the reason in words (in a
 // popover: the page never grows), and Export (Ty's own CSV download; texts stay on the Mac until he sends it).
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Badge, Button, ButtonRow, DetailPill, Segmented, Stat, Surface, SurfaceHead, Toggle } from '../ui';
 import { allowanceLine, missLine, type ReplayJudged, type ReplayRecord } from '../../../scripts/probe/probes/replay-lib.mjs';
 import { brainName, brainOfRecord } from '../../utils/tai/brains/brainList';
@@ -11,6 +11,7 @@ import { offeredArrangement, replayArrangementsFor, replayLine, REPLAY_TURNS, re
 import { subscribePaidChoice, paidChoiceRevision } from '../../utils/tai/brains/paidChoice';
 import { paidAccent, CARD_ACCENT } from '../../utils/tai/brainAccent';
 import { overridePccCalls, type PccPlan } from '../../utils/tai/brains/pccAccount';
+import { checkRunner } from '../../utils/tai/insights/checkRunStore';   // v6.8.8.11 s5 (Gate C4)
 import type { SpeedScriptProgress } from '../../utils/tai/telemetry/speedScript';
 
 /* v6.8.8.7 s2 (Gate J3): the run's arrangement (two pills), and the account's plan for it in words: what it will spend and
@@ -21,29 +22,24 @@ import type { SpeedScriptProgress } from '../../utils/tai/telemetry/speedScript'
    override. */
 export interface ReplayRun { progress: SpeedScriptProgress | null; result: ReplayResult | null; running: boolean; start: () => void; stop: () => void;
   arrangement: ReplayArrangement; setArrangement: (a: ReplayArrangement) => void; plan: PccPlan | null; runAnyway: () => void; overrideLine: string | null;
-  /** v6.8.8.9 s3 (0.2): the run is silent (on by default): her answers shown, not spoken. */ silent: boolean; setSilent: (on: boolean) => void }
+  /** v6.8.8.9 s3 (0.2), v6.8.8.11 s5: her answers are spoken too (off by default: shown, not spoken) */ spoken: boolean; setSpoken: (on: boolean) => void;
+  /** a check from the Scoreboard runs now, so this one waits */ otherRuns: boolean }
+/** v6.8.8.11 s5 (Gate C4): the trial's run is LocAI's (insights/checkRunStore.ts), so leaving this page never ends it, and it and the
+ *  checks above never run at once. */
 export function useConversationReplay(run: typeof runConversationReplay = runConversationReplay, plan: typeof replayPlan = replayPlan, override: typeof overridePccCalls = overridePccCalls): ReplayRun {
-  const [progress, setProgress] = useState<SpeedScriptProgress | null>(null), [result, setResult] = useState<ReplayResult | null>(null), [running, setRunning] = useState(false);
-  const [arrangement, setArrangement] = useState<ReplayArrangement>('as-is'), [planNow, setPlan] = useState<PccPlan | null>(null), [silent, setSilent] = useState(true);
-  const stopper = useRef<AbortController | null>(null);
-  const [overrideLine, setOverrideLine] = useState<string | null>(null);
-  useEffect(() => () => stopper.current?.abort(), []);
+  const s = useSyncExternalStore(checkRunner.subscribe, checkRunner.get, checkRunner.get), { arrangement, spoken, running, progress, result, overrideLine } = s.trial, blocked = running || s.running;
+  const [planNow, setPlan] = useState<PccPlan | null>(null);
   const seatRevision = useSyncExternalStore(subscribePaidChoice, paidChoiceRevision, paidChoiceRevision);   // M3: the seat changed, so the plan did
   useEffect(() => { let live = true; setPlan(null); void plan(arrangement).then(p => { if (live) setPlan(p); }); return () => { live = false; }; }, [arrangement, running, plan, seatRevision]);
-  const begin = (granted: boolean) => {
-    const ac = new AbortController(); stopper.current = ac;
-    setRunning(true); setResult(null); setProgress(null);
-    void run({ signal: ac.signal, onProgress: setProgress, arrangement, silent, ...(granted ? { override: true } : {}) }).then(r => { setResult(r); setProgress(r.progress); }, () => undefined).finally(() => setRunning(false));
-  };
-  const start = () => { if (running || !planNow?.allowed) return; setOverrideLine(null); begin(false); };
+  const start = () => { if (blocked || !planNow?.allowed) return; checkRunner.setTrial({ overrideLine: null }); checkRunner.beginTrial(run, false); };
   const runAnyway = () => {
-    if (running || planNow?.allowed || !planNow?.overridable) return;
+    if (blocked || planNow?.allowed || !planNow?.overridable) return;
     void override({ kind: 'replay', planned: replayCalls(arrangement) }).then(g => {
-      setOverrideLine(g ? g.line : 'LocAI could not read its account of private-cloud calls, so the replay does not start.');
-      if (g?.granted) begin(true);
+      checkRunner.setTrial({ overrideLine: g ? g.line : 'LocAI could not read its account of private-cloud calls, so the replay does not start.' });
+      if (g?.granted) checkRunner.beginTrial(run, true);
     });
   };
-  return { progress, result, running, start, stop: () => stopper.current?.abort(), arrangement, setArrangement, plan: planNow, runAnyway, overrideLine, silent, setSilent };
+  return { progress, result, running, otherRuns: s.running, start, stop: checkRunner.stopTrial, arrangement, setArrangement: a => checkRunner.setTrial({ arrangement: a }), plan: planNow, runAnyway, overrideLine, spoken, setSpoken: on => checkRunner.setTrial({ spoken: on }) };
 }
 
 /** The button for the check-up row. */
@@ -66,10 +62,10 @@ export function ReplayArrangementPills({ replay }: { replay: ReplayRun }) {
   const seat = replaySeat(), a = offeredArrangement(replay.arrangement, seat);   // A0: "On-device decision first" only while the private cloud is in the seat
   return <div className="sk-replay-arrangement" data-sk-replay-arrangement={a} data-sk-replay-seat={seat.brain}>
     <Segmented label="Conversation replay runs" value={a} tabs={replayArrangementsFor(seat).map(x => ({ id: x.id, label: x.label }))} onChange={replay.setArrangement} />
-    <Toggle label="Silent" showLabel checked={replay.silent} onChange={replay.setSilent} data-sk-replay-silent={replay.silent ? 'on' : 'off'} />
+    <Toggle label="Spoken" showLabel checked={replay.spoken} onChange={replay.setSpoken} data-sk-replay-spoken={replay.spoken ? 'on' : 'off'} />
     <p className="ins-fine" role="status" data-sk-replay-plan={!replay.plan ? 'reading' : replay.plan.allowed ? 'allowed' : 'not-now'}>
       {replay.plan ? replay.plan.line : 'Reading what is left…'}</p>
-    <ReplayRunLine line={replayRunLine(a, seat, replay.silent)} seat={seat} mark="next" />
+    <ReplayRunLine line={replayRunLine(a, seat, !replay.spoken)} seat={seat} mark="next" />
   </div>;
 }
 /** M1 (Ty, 12-08): "Run it anyway" sits on the replay's own row, beside its (blocked) button; one per check. */
@@ -155,23 +151,23 @@ export function ReplayResults({ result, brain }: { result: ReplayResult; brain?:
 
 /** v6.8.8.9 s9 (Gate K2): the arrangement and wording pills, on Workbench. The Check-up's run is her as she is set up now;
  *  a trial of another arrangement (or wording of her tools) is run here, with the brain in the seat now, and its result is
- *  shown under it. Every piece the check-up row held for it is here: the pills, Silent, the plan, the run's line, Run it
+ *  shown under it. Every piece the check-up row held for it is here: the pills, Spoken, the plan, the run's line, Run it
  *  anyway, the state line and the result with its sentences and Export. */
 export function ReplayTrialCard({ replay }: { replay?: ReplayRun }) {
   const own = useConversationReplay();
   const r = replay ?? own;
   return (
     <Surface data-wb-replay-trial>
-      <SurfaceHead title="Try another arrangement" help="A conversation replay under another arrangement or wording of her tools, with the brain in the seat now. The check on the other tabs runs her as she is." />
+      <SurfaceHead title="Try another arrangement" help="A conversation replay under another arrangement or wording of her tools, with the brain in the seat now. The checks on the Scoreboard run her as she is." />
       <div className="sk-check-row" data-sk-check-row="replay">
         <ReplayArrangementPills replay={r} />
         <ButtonRow>
-          <ReplayButton replay={r} disabled={false} />
+          <ReplayButton replay={r} disabled={r.otherRuns} />
           <ReplayRunAnyway replay={r} />
         </ButtonRow>
         <ReplayOverrideLines replay={r} />
       </div>
-      <p className="ins-fine" role="status" data-sk-replay-state>{replayStateLine(r.progress, r.running, r.silent)}</p>
+      <p className="ins-fine" role="status" data-sk-replay-state>{replayStateLine(r.progress, r.running, !r.spoken)}</p>
       {!r.running && r.result && <ReplayResults result={r.result} />}
     </Surface>
   );

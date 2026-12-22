@@ -28,6 +28,9 @@
 //   note"); clicking it opens a small popover with where the work is, how long it has run and what he can do about it. The
 //   host hands them in (`work`). They are not "waiting" (she never says so) and Mini TIA says hers in her status line. No pill
 //   covers another, the composer or a countdown: the labels give way (spreadLabels), the neurons stay where they are.
+// v6.8.8.11 s5 (Gate A; Ty 12-22): her thinking has one home on the stage, its own neuron: dark until the newest reply really
+//   carries thinking (turn/thoughtNow.ts), then "Thinking…" while it arrives and "Thought" once she answers; clicking opens it
+//   (TaiThought.tsx). Closing it there puts it away for that reply. On Mini TIA her status word says it.
 // Nothing here starts work on its own: Do it runs actOnProposal() (recorded in TIA Activity), Undo runs the sleep pass's
 // undo, Later snoozes until the next conversation, Dismiss runs dismissFinding() (it is not proposed again).
 import { TaiCountdowns } from './tai/TaiCountdowns';   // v6.8.8.7 s4 (C2)
@@ -44,8 +47,10 @@ import { sleepChanges, sleepSeen, sleepUndo, type SleepChange } from '../utils/t
 import { taiJobs, unseenJobs } from '../utils/tai/jobs/client';
 import { STATE_WORD } from './BrowserLiveView';
 import { transcriptLines, type TaiSessionV1 } from '../utils/tai/sessionProtocol';
-import { openNodeAt, setNodeLevel, setOpenNode, NODE_KINDS, WORK_NODE_KINDS, type NodeKind, type OpenNodeKind, type WorkNodeKind } from './tai/deliveryBus';
+import { openNodeAt, setNodeBusy, setNodeLevel, setOpenNode, NODE_KINDS, WORK_NODE_KINDS, type NodeKind, type OpenNodeKind, type WorkNodeKind } from './tai/deliveryBus';
 import { countdownPlace } from './tai/TaiCountdowns';
+import { ThoughtInspector, thoughtLabel } from './TaiThought';   // v6.8.8.11 s5 (Gate A)
+import type { ThoughtNow } from '../utils/tai/turn/thoughtNow';
 import { BACKGROUND_LABEL } from './tai/backgroundLook';
 import { setWaitingLabel, registerWaitingOpener } from '../utils/tai/delivery/waiting';
 
@@ -59,7 +64,7 @@ export const DRAWER_W = 340, DRAWER_GAP = 10;
 export const DRAWER_H = 400;
 /** E3: where a node sits inside the ring when the network has not drawn it (no WebGL, or before its first frame): a share
  *  of the ring's radius and an angle (ideas upper right, changes lower left). */
-export const NODE_AT: Readonly<Record<NodeKind, { r: number; deg: number }>> = { ideas: { r: 0.58, deg: -38 }, changes: { r: 0.58, deg: 142 }, dreaming: { r: 0.62, deg: -142 }, 'checkup-running': { r: 0.62, deg: 38 }, 'handover-note': { r: 0.5, deg: 90 } };
+export const NODE_AT: Readonly<Record<NodeKind, { r: number; deg: number }>> = { ideas: { r: 0.58, deg: -38 }, changes: { r: 0.58, deg: 142 }, dreaming: { r: 0.62, deg: -142 }, 'checkup-running': { r: 0.62, deg: 38 }, 'handover-note': { r: 0.5, deg: 90 }, thought: { r: 0.62, deg: 0 } };
 /** V2: the same for Mini TIA's orb: on its rim at 2 and 4 o'clock (the mock-up's B), only while her network draws nothing. */
 export const MINI_NODE_AT: Readonly<Record<OpenNodeKind, { r: number; deg: number }>> = { ideas: { r: 0.5, deg: -30 }, changes: { r: 0.5, deg: 30 } };
 const SLEEP_POLL_MS = 60_000;
@@ -188,18 +193,31 @@ export function ranFor(ms: number): string {
 export interface LabelBox { x: number; y: number; w: number; h: number }
 /** Where each label goes so none covers another: how far each moves up or down from its own neuron (0: not at all). They give
  *  way in order: the first keeps its place; `taken` (the countdowns) never moves. Below `floor` (the composer's top) nothing is
- *  placed. Pure. */
-export function spreadLabels(labels: readonly LabelBox[], o: { floor?: number; taken?: readonly LabelBox[]; gap?: number } = {}): number[] {
+ *  placed. `was` (v6.8.8.11 s5): how far each was moved last time; a label keeps the side it is on until the other is nearer
+ *  by LABEL_FLIP_PX, so two neurons passing each other never throw one up and down. Pure. */
+export const LABEL_FLIP_PX = 14;
+export function spreadLabels(labels: readonly LabelBox[], o: { floor?: number; taken?: readonly LabelBox[]; gap?: number; was?: readonly number[] } = {}): number[] {
   const gap = o.gap ?? 4, floor = o.floor ?? Infinity, placed: LabelBox[] = [...(o.taken ?? [])];
   const hits = (b: LabelBox, y: number) => placed.find(p => b.x < p.x + p.w + gap && b.x + b.w + gap > p.x && y < p.y + p.h + gap && y + b.h + gap > p.y);
-  return labels.map(b => {
-    const start = Math.min(b.y, floor - b.h);
+  return labels.map((b, n) => {
+    const start = Math.min(b.y, floor - b.h), was = o.was?.[n] ?? 0, stay = was > 0.5 ? LABEL_FLIP_PX : was < -0.5 ? -LABEL_FLIP_PX : 0;
     const go = (dir: 1 | -1): number | null => { let y = start; for (let i = 0; i <= placed.length; i++) { const p = hits(b, y); if (!p) return y + b.h > floor ? null : y; y = dir > 0 ? p.y + p.h + gap : p.y - b.h - gap; } return null; };
-    const down = go(1), up = go(-1), y = down === null ? up ?? start : up === null || down - start <= start - up ? down : up;
+    const down = go(1), up = go(-1), y = down === null ? up ?? start : up === null || down - start <= start - up + stay ? down : up;
     placed.push({ ...b, y });
     return y - b.y;
   });
 }
+/** v6.8.8.11 s5 (Gate 0.1): a label's move as it is shown. It follows its target exactly while the target only drifts with the
+ *  network (easing that made the label trail and sway), and when the target jumps (another label came or went) what is left
+ *  of the jump dies away in about a third of a second. Pure. */
+export interface LabelMove { target: number; rest: number }
+export function settleLabel(was: LabelMove | undefined, target: number, dtMs: number, still = false): LabelMove {
+  if (!was || still) return { target, rest: 0 };
+  const jump = was.target - target, kept = was.rest * Math.exp(-Math.max(0, dtMs) / 70), rest = kept + (Math.abs(jump) > 4 ? jump : 0);
+  return { target, rest: Math.abs(rest) < 0.3 ? 0 : rest };
+}
+/** Whether a neuron counts as in front, with a little give so one on her limb does not flicker. Pure. */
+export const inFront = (front: number, was: boolean): boolean => front >= (was ? 0.41 : 0.47);
 /** What a kind of background work is doing, in its popover. The clock ticks only while it is open. */
 function WorkItem({ w, busy, onAct }: { w: WorkNode; busy: boolean; onAct: (id: string, run: WorkNode['actions'][number]['run']) => void }) {
   const [now, setNow] = useState(() => Date.now());
@@ -223,7 +241,7 @@ function orbAnchor(): Anchor | null {
 const anchorKey = (a: Anchor | null) => !a ? '' : a.mini ? `m${Math.round(a.orb.left)},${Math.round(a.orb.top)},${Math.round(a.orb.width)}` : `r${Math.round(a.ring.cx)},${Math.round(a.ring.cy)},${Math.round(a.ring.rh)}`;
 
 const NO_WORK: readonly WorkNode[] = [];
-export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsCard = null, work = NO_WORK }: { session: TaiSessionV1; /** v6.8.8.11 s2 (Gate A): her background work now (the host reads it) */ work?: readonly WorkNode[]; /** tests only */ firstReadMs?: number;
+export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsCard = null, work = NO_WORK, thought = null }: { session: TaiSessionV1; /** v6.8.8.11 s5 (Gate A): the newest reply's thinking, or null (the host reads it) */ thought?: ThoughtNow | null; /** v6.8.8.11 s2 (Gate A): her background work now (the host reads it) */ work?: readonly WorkNode[]; /** tests only */ firstReadMs?: number;
   /** v6.8.8.6 session 6 (H9): the exact-terms card(s) the host chose (useTermsShown). On the stage they open as a popover where
    *  her ideas and changes open, by themselves, and stay until Ty answers; the ideas popover gives way meanwhile. In Mini
    *  the host shows them where he is talking (as the review card), so nothing is drawn here. */ termsCard?: ReactNode | null;
@@ -252,30 +270,39 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   // E2: the typed decision's "waiting" opens this popover (only when something is open and it can be drawn).
   const labelRef = useRef<string | null>(null); labelRef.current = label;
   useEffect(() => registerWaitingOpener(() => { if (!labelRef.current) return false; setSaid(''); setOpen('all'); return true; }), []);
+  // v6.8.8.11 s5 (Gate A): the reply whose thinking he put away; a new reply's thinking shows again.
+  const [putAway, setPutAway] = useState<string | null>(null), shownThought = thought && thought.turnId !== putAway ? thought : null;
   const nodeEls = useRef<Partial<Record<NodeKind, HTMLButtonElement | null>>>({}), card = useRef<HTMLDivElement | null>(null);
   const opener = useRef<NodeKind | null>(null);
   const labelSize = useRef<Partial<Record<NodeKind, { w: number; h: number }>>>({}), stageEdges = useRef<{ floor?: number; timers: { w: number; h: number } | null }>({ timers: null });
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   // Placed each frame (the orb moves and morphs, the network turns); state only when the anchor changes by a pixel.
+  const moves = useRef<Partial<Record<NodeKind, LabelMove>>>({});
   useEffect(() => {
-    let raf = 0, last = '';
+    let raf = 0, last = '', lastAt = performance.now();
     const place = () => {
+      const now = performance.now(), dt = now - lastAt; lastAt = now;
       const a = orbAnchor(); const k = anchorKey(a); if (k !== last) { last = k; setAnchor(a); }
       // U3, V2: each node sits on its neuron wherever the network has turned it (set directly: no render per frame).
-      const labels: Array<{ el: HTMLElement; box: LabelBox }> = [];
+      const labels: Array<{ kind: NodeKind; el: HTMLElement; box: LabelBox }> = [];
       for (const kind of NODE_KINDS) {
         const el = nodeEls.current[kind]; if (!el || !a) continue;
         // Calm or reduced motion: the network is drawn about twice a second, so its last place holds a little longer.
         const at = openNodeAt(kind, horizonStill() ? 1500 : 500) ?? { ...(a.mini ? (kind === 'ideas' || kind === 'changes' ? miniNode(a.orb, kind) : { x: a.orb.left, y: a.orb.top }) : stageNode(a.ring, kind)), front: 1 };
-        el.style.left = `${at.x}px`; el.style.top = `${at.y}px`; el.dataset.front = at.front >= 0.45 ? 'true' : 'false';
+        el.style.left = `${at.x}px`; el.style.top = `${at.y}px`; el.dataset.front = inFront(at.front, el.dataset.front !== 'false') ? 'true' : 'false';
         const size = labelSize.current[kind];
-        if (!a.mini && size) labels.push({ el, box: { x: at.x + 18, y: at.y - size.h / 2, w: size.w, h: size.h } });
+        if (!a.mini && size) labels.push({ kind, el, box: { x: at.x + 18, y: at.y - size.h / 2, w: size.w, h: size.h } });
       }
       // v6.8.8.11 s2 (Gate A): on the stage the labels keep clear of each other, the countdowns and the composer.
-      if (a && !a.mini && labels.length) {
+      if (!a || a.mini || !labels.length) moves.current = {};
+      else {
         const c = countdownPlace(a), timers = stageEdges.current.timers;
-        spreadLabels(labels.map(l => l.box), { floor: stageEdges.current.floor, taken: timers ? [{ x: c.pillX - timers.w / 2, y: c.pillY, w: timers.w, h: timers.h }] : [] })
-          .forEach((dy, i) => { const v = dy ? `${Math.round(dy)}px` : ''; const el = labels[i]!.el; if (el.style.getPropertyValue('--tai-label-dy') !== v) { if (v) el.style.setProperty('--tai-label-dy', v); else el.style.removeProperty('--tai-label-dy'); } });
+        const next: Partial<Record<NodeKind, LabelMove>> = {};
+        spreadLabels(labels.map(l => l.box), { floor: stageEdges.current.floor, was: labels.map(l => moves.current[l.kind]?.target ?? 0), taken: timers ? [{ x: c.pillX - timers.w / 2, y: c.pillY, w: timers.w, h: timers.h }] : [] })
+          .forEach((to, i) => { const { el, kind } = labels[i]!, m = next[kind] = settleLabel(moves.current[kind], to, dt, horizonStill()), dy = m.target + m.rest;
+            // Never rounded: against a neuron that moves by parts of a pixel, a rounded move shook the label by one.
+            const v = Math.abs(dy) >= 0.05 ? `${dy.toFixed(2)}px` : ''; if (el.style.getPropertyValue('--tai-label-dy') !== v) { if (v) el.style.setProperty('--tai-label-dy', v); else el.style.removeProperty('--tai-label-dy'); } });
+        moves.current = next;
       }
       raf = requestAnimationFrame(place);
     };
@@ -284,7 +311,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   }, []);
   /* The labels' own sizes, the composer's top and the countdowns' box: read when what is shown changes and twice a second, never
      in the frame that moves the nodes (a read there would lay the page out on every frame). */
-  const shownKinds = [nodeLabel.ideas ?? '', nodeLabel.changes ?? '', ...work.map(w => w.kind)].join('|');
+  const shownKinds = [nodeLabel.ideas ?? '', nodeLabel.changes ?? '', ...work.map(w => w.kind), shownThought ? thoughtLabel(shownThought) : ''].join('|');
   useEffect(() => {
     const read = () => {
       for (const kind of NODE_KINDS) { const el = nodeEls.current[kind]?.querySelector<HTMLElement>('.tai-open-node-label'); if (el) labelSize.current[kind] = { w: el.offsetWidth, h: el.offsetHeight }; else delete labelSize.current[kind]; }
@@ -303,6 +330,10 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   // What an action answered stays to be read ("Paused…" ends the very work it is about) until he closes it.
   useEffect(() => { setOpen(o => (o && (WORK_NODE_KINDS as readonly string[]).includes(o) && !running.split('|').includes(o) && !said && busy !== o ? null : o)); }, [running, said, busy]);
   useEffect(() => () => { for (const k of WORK_NODE_KINDS) { setOpenNode(k, 0, ''); setNodeLevel(k, undefined); } }, []);
+  // v6.8.8.11 s5 (Gate A): her thinking lights its neuron only while there is some, and its light runs only while it arrives.
+  const thoughtId = shownThought?.turnId ?? '', thinking = !!shownThought?.active;
+  useEffect(() => { setOpenNode('thought', thoughtId ? 1 : 0, thoughtId); setNodeBusy('thought', thinking); if (!thoughtId) setOpen(o => (o === 'thought' ? null : o)); }, [thoughtId, thinking]);
+  useEffect(() => () => { setNodeBusy('thought', false); setOpenNode('thought', 0, ''); }, []);
   useEffect(() => {
     if (!open) return;
     // U4: a click in Mini TIA's composer or its conversation never closes the popover (they are independent). A click on a
@@ -336,6 +367,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   const showChanges = open === 'all' || open === 'changes', showIdeas = open === 'all' || open === 'ideas';
   const workOpen = !anchor.mini ? work.find(w => w.kind === open) ?? null : null;
   const workSaid = !anchor.mini && !workOpen && (!!said || busy === open) && (WORK_NODE_KINDS as readonly string[]).includes(open ?? '');   // its work has ended; its answer has not been read
+  const thoughtOpen = !anchor.mini && open === 'thought' ? shownThought : null;
   const termsOnStage = !anchor.mini && !!termsCard;   // H9: while it is open, the ideas popover gives way
   return createPortal(<>
     {/* v6.8.8.7 s4 (C2): anything counting down, beside her and on the horizon's rim, on the stage and on Mini TIA. */}
@@ -353,17 +385,25 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
         <span className="tai-open-node-hit" aria-hidden="true"><span className="tai-open-node-dot" /></span><span className="tai-open-node-label">{w.label}</span>
       </button>
     ))}
+    {/* v6.8.8.11 s5 (Gate A): her thinking, on the big stage only. Nothing at all while the newest reply has none. */}
+    {!anchor.mini && shownThought && (
+      <button ref={el => { nodeEls.current.thought = el; }} type="button" className="tai-open-node" data-tai-open-node="thought" data-tai-thinking={shownThought.active ? 'true' : 'false'} data-anchor="ring" style={style}
+        aria-expanded={open === 'thought'} aria-label={`${thoughtLabel(shownThought)} Open her thinking`} onClick={() => toggle('thought')}>
+        <span className="tai-open-node-hit" aria-hidden="true"><span className="tai-open-node-dot" /></span><span className="tai-open-node-label">{thoughtLabel(shownThought)}</span>
+      </button>
+    )}
     {termsOnStage && (
       <div className="tai-drawer tai-terms-popover" data-tai-terms-popover data-anchor="ring" style={{ left: pop!.x, top: pop!.y, ['--tai-drawer-max' as string]: `${pop!.maxH}px` }} role="dialog" aria-label="Exact terms">
         {termsCard}
       </div>
     )}
-    {open && !termsOnStage && (workOpen || workSaid || showChanges || showIdeas) && (
-      <div ref={card} className="tai-drawer" data-tai-drawer data-tai-drawer-list={open} data-anchor={where} style={drawerStyle} role="dialog" aria-label={workOpen ? workOpen.label : workSaid ? BACKGROUND_LABEL[open as WorkNodeKind] : open === 'ideas' ? 'Her ideas' : open === 'changes' ? 'What changed' : 'What is waiting'}>
+    {open && !termsOnStage && (workOpen || workSaid || thoughtOpen || showChanges || showIdeas) && (
+      <div ref={card} className="tai-drawer" data-tai-drawer data-tai-drawer-list={open} data-anchor={where} style={drawerStyle} role="dialog" aria-label={thoughtOpen ? 'Her thinking' : workOpen ? workOpen.label : workSaid ? BACKGROUND_LABEL[open as WorkNodeKind] : open === 'ideas' ? 'Her ideas' : open === 'changes' ? 'What changed' : 'What is waiting'}>
         <Surface level={2}>
-          <section aria-label={workOpen || workSaid ? 'What it is doing' : 'Open items'} data-tai-drawer-items>
+          <section aria-label={thoughtOpen ? 'Her thinking' : workOpen || workSaid ? 'What it is doing' : 'Open items'} data-tai-drawer-items>
+            {thoughtOpen && <ThoughtInspector key={thoughtOpen.turnId} thought={thoughtOpen} onClose={() => { if (!thoughtOpen.active) setPutAway(thoughtOpen.turnId); setOpen(null); }} />}
             {workOpen && <WorkItem key={workOpen.kind} w={workOpen} busy={busy === workOpen.kind} onAct={(_, run) => void act(workOpen.kind, async () => run())} />}
-            {!workOpen && !workSaid && !(showChanges && (changes.length || jobs)) && !(showIdeas && ideas.length) && <p className="ui-note">Nothing is waiting.</p>}
+            {!workOpen && !workSaid && !thoughtOpen && !(showChanges && (changes.length || jobs)) && !(showIdeas && ideas.length) && <p className="ui-note">Nothing is waiting.</p>}
             {showChanges && changes.map(c => { const { pitch, why } = changePitch(c); return (
               <article key={c.id} className="tai-drawer-item" data-tai-drawer-change={c.id}>
                 <p className="tai-drawer-pitch">{pitch}</p>

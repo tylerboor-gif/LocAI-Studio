@@ -347,8 +347,12 @@ export interface TaiAssistantTurnV1 {
   speechSource?: 'none'|'apple-native'|'google-native'|'xai-native';
   generatedText: string;
   /** v6.8.8.10 s1 (A3): her thinking for this reply, as the model or the paid provider gave it (at most THOUGHT_MAX_CHARS).
-   *  Shown folded in the transcript only: never spoken, never in heardText, a summary, the noticer or the next turn's history. */
+   *  Shown on its own neuron on the stage and with the reply in Activity (v6.8.8.11 s5): never spoken, never in heardText, a
+   *  summary, the noticer or the next turn's history. */
   thoughtText?: string;
+  /** v6.8.8.11 s5 (Gate A): how much of the reply there was when the newest piece of thinking came: more since, and she is
+   *  answering, not thinking (turn/thoughtNow.ts). */
+  thoughtAtChars?: number;
   /** Only what a playback receipt says was audibly delivered (or shown, for text-only). */
   heardText: string;
   heardMs: number;
@@ -447,6 +451,8 @@ export interface TaiTurnRoute {
   /** v6.8.8.7 s2 (Gate T2): the tools the deep brain called this turn, the one LocAI ran, and how it went. */
   /** v6.8.8.9 s3 (A3): tools the local seat called while answering after a call (asked with the same tools); LocAI ran none. */
   afterToolCalls?: string[];
+  /** v6.8.8.11 s5 (Gate 0.2): all she gave after a read was another call, so she was asked once more, with no tools. */
+  afterToolAgain?: boolean;
   /** v6.8.8.9 s8 (0.1): the read named acting in an app; whether anything ran after her answer and the one more round (brains/deepSeat.ts actOrSay). */
   actExpected?: 'in_app'; actRan?: boolean; rounds?: number;
   /** v6.8.8.9 s8 (A4): whether his recording went with this turn to the model on this Mac, why, its length and the transcriber's least confidence. */
@@ -1059,7 +1065,7 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       if (!a || !e.text) return s;
       const had = a.thoughtText ?? '';
       if (had.length >= THOUGHT_MAX_CHARS) return s;
-      return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, thoughtText: (had + e.text).slice(0, THOUGHT_MAX_CHARS), updatedAt: e.at })) };
+      return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, thoughtText: (had + e.text).slice(0, THOUGHT_MAX_CHARS), thoughtAtChars: t.generatedText.length, updatedAt: e.at })) };
     }
     case 'response.completed': {
       const a = assistant(s, e.responseId);

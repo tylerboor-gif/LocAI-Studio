@@ -78,8 +78,14 @@ async function approvedFolders(): Promise<string[]> {
 }
 const inside = (path: string, folders: readonly string[]) => folders.some(f => path === f || path.startsWith(f.endsWith('/') ? f : `${f}/`));
 
+/** v6.8.8.11 s5 (Gate 0.2): whether an address is LocAI's own page (this Mac by any of its names, on the port LocAI is open at).
+ *  `here`: LocAI's own origin. Pure. */
+export function isLocAIPage(url: string, here: string = typeof location === 'undefined' ? '' : location.origin): boolean {
+  const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
+  try { const a = new URL(url), b = new URL(here); return a.port === b.port && (a.host === b.host || (LOOPBACK.has(a.hostname) && LOOPBACK.has(b.hostname))); } catch { return false; }
+}
 /** What one read gives the brain: labelled data, plain lines. Pure over its inputs. */
-export function desktopDataText(kind: DesktopKind, value: unknown, folders: readonly string[] = []): string {
+export function desktopDataText(kind: DesktopKind, value: unknown, folders: readonly string[] = [], here?: string): string {
   if (kind === 'finder') {
     const v = value as FinderSelection;
     if (!v?.running) return 'Finder selection (data, from his Mac): Finder is not running, so nothing is selected.';
@@ -92,6 +98,10 @@ export function desktopDataText(kind: DesktopKind, value: unknown, folders: read
     if (!v?.browser) return 'Active browser tab (data, from his Mac): no Chrome or Safari window is open.';
     if (v.private) return `Active browser tab (data, from his Mac): the ${v.browser} window in front is private, so it was not read.`;
     if (!v.url) return `Active browser tab (data, from his Mac): the ${v.browser} tab in front is not a web page (${v.reason ?? 'no address'}).`;
+    /* v6.8.8.11 s5 (Gate 0.2): asked in LocAI, the tab in front is often LocAI's own. Its title and a localhost address told her
+       nothing, and she had no page to speak of; it is said for what it is, and so is an empty tab. */
+    if (isLocAIPage(v.url, here)) return `Active browser tab (data, from his Mac): his front ${v.browser} tab is LocAI itself (${new URL(v.url).host}), the page he is talking to you in, so there is no other page in front. If he means another page, ask him to bring that tab to the front and ask again.`;
+    if (/^(about:blank|about:newtab|chrome:\/\/new-?tab|favorites:\/\/)/i.test(v.url)) return `Active browser tab (data, from his Mac): his front ${v.browser} tab is an empty new tab, with no page in it.`;
     return `Active browser tab (data, from his Mac; the address and title only, not the page): ${v.browser}\nTitle: ${v.title || '(none)'}\nAddress: ${v.url}\nTo say what the page says, open or look it up (look_up, or LocAI Browser) only if he asks.`;
   }
   const v = value as ClipboardRead;

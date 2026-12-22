@@ -42,7 +42,11 @@ export function __resetChangesPlaceForTests(towards: [number, number, number] | 
  *  resting colour; it was #7fe3ff). Nearest of her own colours: the Generate cluster #ff66b8 and scribing's rose #f094d1. */
 export const OPEN_COLOR: Readonly<Record<OpenNodeKind, readonly [number, number, number]>> = { ideas: [1, 0.78, 0.42], changes: [1, 0x4f / 255, 0xa3 / 255] };
 /** v6.8.8.11 s2 (Gate A): every marked neuron's colour, the background work's included. */
-const NODE_COLOR: Readonly<Record<NodeKind, readonly [number, number, number]>> = { ...OPEN_COLOR, ...BACKGROUND_COLOR };
+const NODE_COLOR: Readonly<Record<NodeKind, readonly [number, number, number]>> = { ...OPEN_COLOR, ...BACKGROUND_COLOR, thought: [0.72, 0.52, 1] };
+/* v6.8.8.11 s5 (Gate A, Ty 12-22): her thinking. Its neuron is violet; while thinking arrives, light runs home to it along a few
+   real pathways of the network, cyan far out and violet at the neuron. Reduced motion: the pathways are lit and nothing runs. */
+const THOUGHT_NEAR: readonly [number, number, number] = [0.6, 0.3, 1], THOUGHT_FAR: readonly [number, number, number] = [0.16, 0.8, 1];
+const THOUGHT_CLUSTER: TaiClusterId = 'interact', THOUGHT_REACH = 5, THOUGHT_PATHS = 4, THOUGHT_PULSE_EVERY_S = 0.3;
 
 export interface TaiHover { cluster: string; role: string; x: number; y: number }
 export interface TaiStats { frames: number; firstFrame: boolean; focus: string | null; volatility: number; reducedMotion: boolean; fps: number; quality: TaiQuality; energy: number; arcs: number; pulses: number; bloom: boolean; nodes: number }
@@ -66,6 +70,8 @@ import { docPhaseAt, docWordFor, wordDots, dotOfNode, DOC_CASCADE_FRONTS, DOC_CA
 const RADIUS = 130, RW = 143, CAM_Z = 420;
 /** v6.8.8.10 s5 (Gate C): Document work's warm parchment gold (the horizon's DOCUMENT_TINT). */
 const DOC_RGB: readonly [number, number, number] = [1, 0.82, 0.52];
+/** v6.8.8.11 s5 (Gate 0.1): how much of her flicker a neuron with a pill keeps, so it stays inside the pill's ring. */
+const MARKED_SWAY = 0.25;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 interface PointsBuf { p: Float32Array; c: Float32Array; s: Float32Array; a: Float32Array; g: THREE.BufferGeometry; m: THREE.Points }
@@ -115,6 +121,14 @@ export class TaiScene {
   private noteHome: Int16Array | null = null;
   /** v6.8.8.11 s3 (Gate 0.1): each node's height in view (-1..1), and how much its pathways are lifted (or quieted) by the look. */
   private high!: Float32Array; private lift!: Float32Array;
+  /* v6.8.8.11 s5 (Gate 0.1). Ty's 12-22 recording: the "Handover note" pill shook as pulses came home to its neuron. Cause: the
+     pill was put on the neuron's drawn place, which her volatility moves every frame (the wobble, and a kick outwards for each
+     pulse that lands), through a camera that shakes. `calm` is where a marked neuron rests: it goes with what carries all of
+     her (her turn, her size, a dream's slow shape, the word she makes of a document) and with nothing that flickers. The page's
+     pill sits there; the neuron itself still glows, grows and moves, close to it (MARKED_SWAY). */
+  /** v6.8.8.11 s5 (Gate A): the pathways to the Thought neuron (edge → how many hops out), where each begins, and how lit they are. */
+  private thoughtHome: Int16Array | null = null; private thoughtPath = new Map<number, number>(); private thoughtFrom: number[] = []; private thinkMix = 0; private thinkAcc = 0;
+  private calm!: Float32Array; private marked!: Uint8Array;
   private handoff: { t: number; dest: number; boom: boolean } | null = null;
   private facing = 0; private faceDest = 0;
   private scale = 1; private zoom = 0; private flash = 0;
@@ -122,7 +136,7 @@ export class TaiScene {
   private idle = 0; private mx = -999; private my = -999; private hovered = -1; private lastHover = -2; private pointerIntent = false;
   /** v6.8.8.2 U3: the real neuron that stands for her ideas (upper right); v6.8.8.6 V2: and the one for changes (placed at
    *  random, never near it). Each with the change it last signalled. */
-  private openIdx: Record<NodeKind, number> = { ideas: -1, changes: -1, dreaming: -1, 'checkup-running': -1, 'handover-note': -1 }; private openRev: Record<NodeKind, number> = { ideas: 0, changes: 0, dreaming: 0, 'checkup-running': 0, 'handover-note': 0 };
+  private openIdx: Record<NodeKind, number> = { ideas: -1, changes: -1, dreaming: -1, 'checkup-running': -1, 'handover-note': -1, thought: -1 }; private openRev: Record<NodeKind, number> = { ideas: 0, changes: 0, dreaming: 0, 'checkup-running': 0, 'handover-note': 0, thought: 0 };
   private acc = 0; private arcAcc = 0; private misAcc = 0; private time = 0;
   private frames = 0; private broken = false; private disposed = false;
   private raf = 0; private last = 0; /** when a frame was last drawn (under reduced motion most are not) */ private lastDrawn = 0; private active = false; private dirty = true;
@@ -193,8 +207,9 @@ export class TaiScene {
     // v6.8.8.11 s2 (Gate A): a neuron for each kind of background work, in its own cluster, away from every other marked one.
     const taken = [this.openIdx.ideas, this.openIdx.changes];
     for (const k of WORK_NODE_KINDS) taken.push(this.openIdx[k] = pickBackgroundNode(g, clusterIndex(BACKGROUND_CLUSTER[k]), taken));
+    this.openIdx.thought = pickBackgroundNode(g, clusterIndex(THOUGHT_CLUSTER), taken); this.layThoughtPaths(g);
     this.noteHome = this.openIdx['handover-note'] >= 0 ? hopDistances(g, this.openIdx['handover-note']) : null;
-    this.dpos = new Float32Array(g.pos); this.hl = new Float32Array(N); this.fl = new Float32Array(N);
+    this.dpos = new Float32Array(g.pos); this.calm = new Float32Array(g.pos); this.marked = new Uint8Array(N); this.hl = new Float32Array(N); this.fl = new Float32Array(N);
     this.high = new Float32Array(N); this.lift = new Float32Array(N); this.depth = new Float32Array(N); this.sx = new Float32Array(N); this.sy = new Float32Array(N);
     if (cfg.dust) {
       const dust = this.dust = this.pointsBuf(cfg.dust);
@@ -451,6 +466,20 @@ export class TaiScene {
   }
   /** v6.8.8.11 s2 (Gate A): the neighbour of `a` nearest home by these hop distances; -1 when it is home (or cut off). */
   private homeward(a: number, home: Int16Array): number { let best = -1, bd = home[a]!; for (const nb of this.g.adj[a]!) if (home[nb]! >= 0 && home[nb]! < bd) { bd = home[nb]!; best = nb; } return best; }
+  /** v6.8.8.11 s5 (Gate A): a few pathways that end at the Thought neuron, from well apart, each a shortest walk home. */
+  private layThoughtPaths(g: TaiGraph): void {
+    const k = this.openIdx.thought, home = this.thoughtHome = k >= 0 ? hopDistances(g, k) : null;
+    this.thoughtPath = new Map(); this.thoughtFrom = [];
+    if (!home) return;
+    const dot = (a: number, b: number) => g.dir[a * 3]! * g.dir[b * 3]! + g.dir[a * 3 + 1]! * g.dir[b * 3 + 1]! + g.dir[a * 3 + 2]! * g.dir[b * 3 + 2]!;
+    const reach = Math.min(THOUGHT_REACH, home.reduce((m, d) => Math.max(m, d), 0)), far = [...home.keys()].filter(i => home[i] === reach && reach > 0);
+    while (this.thoughtFrom.length < THOUGHT_PATHS && far.length) {
+      const near = (i: number) => this.thoughtFrom.reduce((m, f) => Math.max(m, dot(i, f)), -2);
+      const next = far.reduce((b, i) => (near(i) < near(b) ? i : b)); this.thoughtFrom.push(next); far.splice(far.indexOf(next), 1);
+    }
+    const edge = new Map<string, number>(); for (let e = 0; e < g.edges.length / 2; e++) { const a = g.edges[e * 2]!, b = g.edges[e * 2 + 1]!; edge.set(a < b ? `${a},${b}` : `${b},${a}`, e); }
+    for (const from of this.thoughtFrom) for (let a = from, b = this.homeward(a, home); b >= 0; a = b, b = this.homeward(a, home)) { const e = edge.get(a < b ? `${a},${b}` : `${b},${a}`); if (e !== undefined) this.thoughtPath.set(e, home[a]!); }
+  }
   private ripple(src: number) { this.ripples.push({ d: hopDistances(this.g, src), t: 0 }); if (this.ripples.length > 4) this.ripples.shift(); }
   private addArc(a: number, b: number, life?: number) { if (this.opts.reducedMotion || !this.cfg.maxArcs) return; if (this.arcs.length >= this.cfg.maxArcs) this.arcs.shift(); this.arcs.push({ a, b, t: 0, life: life ?? 0.1 + Math.random() * 0.25 }); }
   private spawn(n: number, burst: boolean) {
@@ -475,6 +504,14 @@ export class TaiScene {
   private restScale(): number {
     const k = 2 * CAM_Z * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / this.height;
     return (this.opts.compact ? 0.42 : 0.38) * Math.min(this.width, this.height) * k / RW;
+  }
+
+  /** v6.8.8.11 s5 (Gate 0.1): where a marked neuron rests on the stage (px) and how far in front, seen without the shake. */
+  private calmAt(k: number): { x: number; y: number; front: number } {
+    this.tmp.set(this.calm[k * 3], this.calm[k * 3 + 1], this.calm[k * 3 + 2]).applyMatrix4(this.net.matrixWorld);
+    const front = Math.max(0, Math.min(1, 0.5 + (this.tmp.z - this.zoom) / (2 * RW * this.scale)));
+    this.tmp.x += this.camera.position.x; this.tmp.y += this.camera.position.y; this.tmp.project(this.camera);
+    return { x: (this.tmp.x + 1) * this.width / 2, y: (1 - this.tmp.y) * this.height / 2, front };
   }
 
   // ── Frame ─────────────────────────────────────────────────────────────────
@@ -572,13 +609,22 @@ export class TaiScene {
       this.traceAcc += dt;
       while (this.traceAcc > NOTE_TRACE_EVERY_S) { this.traceAcc -= NOTE_TRACE_EVERY_S; const a = this.randIn(Math.random() < 0.65 ? clusterIndex(BACKGROUND_CLUSTER['handover-note']) : -1), b = this.homeward(a, this.noteHome); if (b >= 0 && this.pulses.length < this.cfg.maxPulses) this.pulses.push({ a, b, t: 0, sp: 1.8, hops: 12, home: this.noteHome, c: SCENE_COLOR['handover-note'], s: 8.5 }); }   // s3 (Gate 0.1): streams, from her Projects lobe and beyond it
     }
+    /* v6.8.8.11 s5 (Gate A): while her thinking arrives, light runs home to its neuron. */
+    const thinkingNow = openNodeState('thought'), thinkTo = thinkingNow.count > 0 && thinkingNow.busy ? 1 : 0;
+    this.thinkMix = reduce ? thinkTo : Math.abs(this.thinkMix - thinkTo) < 0.004 ? thinkTo : this.thinkMix + (thinkTo - this.thinkMix) * (1 - Math.exp(-dt * (thinkTo ? 5 : 2.2)));
+    if (!reduce && thinkTo && this.thoughtHome && this.thoughtFrom.length) {
+      this.thinkAcc += dt;
+      while (this.thinkAcc > THOUGHT_PULSE_EVERY_S) { this.thinkAcc -= THOUGHT_PULSE_EVERY_S; const a = this.thoughtFrom[Math.floor(Math.random() * this.thoughtFrom.length)]!, b = this.homeward(a, this.thoughtHome); if (b >= 0 && this.pulses.length < this.cfg.maxPulses) this.pulses.push({ a, b, t: 0, sp: 2.4, hops: THOUGHT_REACH + 1, home: this.thoughtHome, c: Math.random() < 0.5 ? THOUGHT_FAR : THOUGHT_NEAR, s: 6.5 }); }
+    } else this.thinkAcc = 0;
     const amp = reduce ? 0 : (1 + (2 + 14 * Math.min(1.6, e)) * VOL) * (1 - 0.6 * dreamMix);
     // Dreaming: her shape shifts along her own normals and each cluster's lobe, most while the colours surge.
     const shift = reduce ? 0 : DREAM_SHAPE_UNITS * this.dream.shape * dreamMix * (0.22 + 0.78 * dream.surge);
+    this.marked.fill(0); for (const kind of NODE_KINDS) { const k = this.openIdx[kind]; if (k >= 0 && (openNodeState(kind).count > 0 || bg === kind)) this.marked[k] = 1; }
     for (let i = 0; i < N; i++) {
       const w = Math.sin(this.time * 2.3 + g.phase[i]) * 0.6 + Math.sin(this.time * 5.7 + g.phase[i] * 1.9) * 0.4;
-      const off = w * amp + this.fl[i] * 9 * VOL + (shift ? shift * dreamShape([g.dir[i * 3]!, g.dir[i * 3 + 1]!, g.dir[i * 3 + 2]!], g.centroid, this.dreamT) : 0);
-      for (let a = 0; a < 3; a++) this.dpos[i * 3 + a] = g.pos[i * 3 + a] + g.dir[i * 3 + a] * off;
+      const slow = shift ? shift * dreamShape([g.dir[i * 3]!, g.dir[i * 3 + 1]!, g.dir[i * 3 + 2]!], g.centroid, this.dreamT) : 0;
+      const off = (w * amp + this.fl[i] * 9 * VOL) * (this.marked[i] ? MARKED_SWAY : 1) + slow;
+      for (let a = 0; a < 3; a++) { this.calm[i * 3 + a] = g.pos[i * 3 + a] + g.dir[i * 3 + a] * slow; this.dpos[i * 3 + a] = g.pos[i * 3 + a] + g.dir[i * 3 + a] * off; }
       for (let a = 0; a < 3; a++) this.nodes.p[i * 3 + a] = this.dpos[i * 3 + a];
     }
     /* v6.8.8.10 s5 (Gate C, Ty 12-21 locked): Document work. The word phase springs her nodes into the cycle's word, facing
@@ -601,6 +647,7 @@ export class TaiScene {
       for (let i = 0; i < N; i++) {
         this.docV.set(this.docWord[i * 3]!, this.docWord[i * 3 + 1]!, this.docWord[i * 3 + 2]!).applyQuaternion(this.qInv);
         this.dpos[i * 3] += (this.docV.x - this.dpos[i * 3]) * dm; this.dpos[i * 3 + 1] += (this.docV.y - this.dpos[i * 3 + 1]) * dm; this.dpos[i * 3 + 2] += (this.docV.z - this.dpos[i * 3 + 2]) * dm;
+        if (this.marked[i]) { this.calm[i * 3] += (this.docV.x - this.calm[i * 3]) * dm; this.calm[i * 3 + 1] += (this.docV.y - this.calm[i * 3 + 1]) * dm; this.calm[i * 3 + 2] += (this.docV.z - this.calm[i * 3 + 2]) * dm; }
         for (let a = 0; a < 3; a++) this.nodes.p[i * 3 + a] = this.dpos[i * 3 + a];
         if (docScan >= 0 && this.docU && Math.abs(this.docU[i]! - docScan) < 0.07) this.fl[i] = Math.max(this.fl[i], 0.55 * dm);
       }
@@ -683,12 +730,12 @@ export class TaiScene {
         this.openRev[kind] = st.rev;
         if (!reduce) { this.fl[k] = 1; this.ripple(k); for (const nb of g.adj[k]) if (this.pulses.length < this.cfg.maxPulses) this.pulses.push({ a: k, b: nb, t: 0, sp: 1.5, hops: 5 }); this.kick(0.08); }
       }
-      const glowOn = 0.85 + (reduce ? 0 : 0.15 * Math.sin(this.time * 2.6 + NODE_KINDS.indexOf(kind) * 1.7));
+      const glowOn = kind === 'thought' ? (st.busy && !reduce ? 0.8 + 0.2 * Math.sin(this.time * 4.2) : 0.85) : 0.85 + (reduce ? 0 : 0.15 * Math.sin(this.time * 2.6 + NODE_KINDS.indexOf(kind) * 1.7));   // s5: her thinking pulses while it arrives, then holds steady
       this.nodes.c.set([C[0] * glowOn, C[1] * glowOn, C[2] * glowOn], k * 3);
       // v6.8.8.6 2B (H2 item 2): in Mini's small orb the open neuron was drawn faint (0.55–1 opacity by depth, 0.7 size);
       // it is drawn at full strength now, to match her solid node.
       this.nodes.s[k] = (9 + 3 * this.depth[k] + this.fl[k] * 6 + 5 * (st.level ?? 0)) * (this.opts.compact ? 0.85 : 1); this.nodes.a[k] = 1;
-      if (st.count > 0) publishOpenNode(kind, r.left + this.sx[k], r.top + this.sy[k], this.depth[k]);
+      if (st.count > 0) { const at = this.calmAt(k); publishOpenNode(kind, r.left + at.x, r.top + at.y, at.front); }
     }
     const E = g.edges.length / 2;
     for (let k = 0; k < E; k++) {
@@ -696,6 +743,11 @@ export class TaiScene {
       for (let a = 0; a < 3; a++) { this.ePos[k * 6 + a] = this.dpos[ea * 3 + a]; this.ePos[k * 6 + 3 + a] = this.dpos[eb * 3 + a]; }
       const de = (this.depth[ea] + this.depth[eb]) / 2, he = (this.hl[ea] + this.hl[eb]) / 2, fe = this.fl[ea] + this.fl[eb], inten = Math.min(1.2, (0.05 + 0.15 * de) * (1 + he * 2.6 + fe * 2)) * (1 - this.docMix) * (1 - this.docMix) * dim * (1 + 1.6 * dreamMix * dream.surge + (this.opts.compact ? 2.4 * dreamMix * dream.camo : 0)) * Math.max(0.3, 1 + (this.lift[ea]! + this.lift[eb]!) / 2);   // v6.8.8.11 s2: Mini's own mask drops faint light, so her sleeping web is drawn a little stronger there   /* s5 (Gate C): the word reads crisp: its pathways (drawn additively, so a thousand faint lines in one band add up) fade out while it holds */
       for (let a = 0; a < 3; a++) { this.eCol[k * 6 + a] = this.nodes.c[ea * 3 + a] * inten; this.eCol[k * 6 + 3 + a] = this.nodes.c[eb * 3 + a] * inten; }
+      const hop = this.thinkMix > 0 ? this.thoughtPath.get(k) : undefined;
+      if (hop !== undefined) {   // s5 (Gate A): the pathways to her thinking, brightest where a wave of light passes on its way home
+        const f = Math.min(1, (hop - 1) / (THOUGHT_REACH - 1)), wave = reduce ? 0.5 : 0.5 + 0.5 * Math.cos(this.time * 5 + hop * 1.25), li = this.thinkMix * (0.3 + 0.55 * wave) * (0.5 + 0.5 * de);
+        for (let a = 0; a < 3; a++) { const c = THOUGHT_NEAR[a]! + (THOUGHT_FAR[a]! - THOUGHT_NEAR[a]!) * f; this.eCol[k * 6 + a] = Math.max(this.eCol[k * 6 + a]!, c * li); this.eCol[k * 6 + 3 + a] = Math.max(this.eCol[k * 6 + 3 + a]!, c * li); }
+      }
       for (const kind of NODE_KINDS) { const C = lit[kind]; if (C && (ea === this.openIdx[kind] || eb === this.openIdx[kind])) { const pi = Math.max(0.45, inten * 2.4); for (let a = 0; a < 3; a++) { this.eCol[k * 6 + a] = C[a]! * pi; this.eCol[k * 6 + 3 + a] = C[a]! * pi * 0.6; } } }   // U3: its pathways
     }
     // Ambient pulses (rate rises with focus/handoff), hopping along edges.

@@ -927,6 +927,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v68811-s4-gate-b-card.ts',
   // v6.8.8.11 s4 Gate C: recall_past (who is offered it, the look through the real store, what each brain may be given, the replay's seal, the bounds)
   'tests/live-session/v68811-s4-gate-c-recall-past.ts',
+  // v6.8.8.11 s5 Gate 0: the pill of a marked neuron, the read answered with another call, his own tab, thanks for an event, a new paid contract
+  'tests/live-session/v68811-s5-gate-0.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

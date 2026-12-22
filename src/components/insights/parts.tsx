@@ -27,13 +27,14 @@ export function WhatThisMeans({ v, plain = false }: { v: Verdict; plain?: boolea
 }
 
 /** Verdict word, meaning, then the number (never a number alone). */
-export function VerdictLine({ label, v, extra }: { label: ReactNode; v: Verdict; extra?: ReactNode }) {
+/** `plain` (v6.8.8.11 s5): the line without its "What this means" (the Scoreboard says it once, in a skill's detail). */
+export function VerdictLine({ label, v, extra, plain = false }: { label: ReactNode; v: Verdict; extra?: ReactNode; plain?: boolean }) {
   return (
     <div className="ins-line" data-ins-metric={v.metricId} data-ins-verdict={v.word}>
       <div className="ins-line-head"><span className="ins-line-label">{label}</span><VerdictBlock verdict={levelOf(v)} /></div>
       <p className="ins-line-meaning">{v.meaning}</p>
       <p className="ins-line-value">{v.basis === 'not-measured' ? 'Not measured' : v.display}{v.estimate ? ' · estimate' : ''}{extra}</p>
-      <WhatThisMeans v={v} />
+      {!plain && <WhatThisMeans v={v} />}
     </div>
   );
 }

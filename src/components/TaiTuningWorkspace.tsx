@@ -37,7 +37,7 @@ export type TuningArea = TaiSettingsArea;
 /** The pages' names (their titles and ledes are the page header's, from TIA_PAGES; nothing is repeated in the body). */
 const AREAS: Array<{ id: TuningArea; title: string }> = [
   { id: 'today', title: 'Today' }, { id: 'voice', title: 'Voice' }, { id: 'capabilities', title: 'Abilities' }, { id: 'activity', title: 'Activity' },
-  { id: 'memory', title: 'Memory' }, { id: 'native', title: 'This Mac' }, { id: 'desk-lab', title: 'Desk Lab' },
+  { id: 'memory', title: 'Memory' }, { id: 'native', title: 'System & Remote' }, { id: 'desk-lab', title: 'Desk Lab' },
 ];
 
 /** The settings area the Test Lab header pill selected. The host renders it into Test Lab's settings slot. */

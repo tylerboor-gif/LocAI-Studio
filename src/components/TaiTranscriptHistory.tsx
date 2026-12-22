@@ -5,7 +5,8 @@ import {useEffect,useState,useSyncExternalStore,type ReactNode} from 'react';
 import {taiHistoryIndex,subscribeTaiHistory,transcriptStoreVersion,loadTaiTranscript,annotateTaiHistory,deleteTaiTranscripts,reviewTaiTranscript,taiTranscriptRecord,type TaiHistoryIndex,type TaiTranscriptRecord} from '../utils/tai/transcriptStore';
 import {downloadTaiTranscript} from '../utils/tai/transcriptExport';
 import {transcriptLines,routeChip,speechLabel,CLOUD_DESTINATION_COPY,type TaiSessionV1,type TaiSessionMode,type TaiTurnV1} from '../utils/tai/sessionProtocol';
-import {Surface,SurfaceHead,Disclosure,Button,Field,Popover} from './ui';
+import {Surface,SurfaceHead,Disclosure,Button,Field,Popover,DetailPill} from './ui';
+import {ThoughtText} from './TaiThought';   // v6.8.8.11 s5 (Gate A): a kept reply's thinking
 import {memoryList} from '../utils/tai/memory/client';
 import {titleFromSummary,brainOfTurn} from '../utils/tai/conversationBrains';
 import {TRANSPORT_LABEL} from '../utils/tai/host';
@@ -137,7 +138,7 @@ export function TaiTranscriptSheet({record,session,exportChoice,onClose,onDelete
         return <li key={l.id} className={`tai-turn ${ty?'tai-turn--ty':'tai-turn--tai'}`} data-speaker={ty?'ty':'tai'} aria-current={here?'true':undefined} data-focus-turn={here?'true':undefined}>
           <Surface as="div" level={ty?2:1} className="tai-turn-bubble"><strong className="tai-review-speaker">{l.label}</strong><span className="tai-turn-text">{l.text||'(Nothing reported heard)'}</span>{detail&&<small className="tai-turn-detail">{detail}</small>}
           {timings.length>0&&<Disclosure title="Diagnostics · timings" lazy className="tai-turn-timings">{timings.map((x,i)=><small key={i} className="tai-turn-detail">{x}</small>)}</Disclosure>}
-          {turn?.role==='assistant'&&<StarReply session={reviewed} turnId={turn.id}/>}{turn?.role==='assistant'&&<SourcePills sources={turn.route?.webLookup?.sources} turnId={turn.responseId}/>}{turn?.role==='assistant'&&turn.generationReceipt?.image&&<button type="button" className="locai-pill tai-vision-turn" data-tai-vision-turn={turn.responseId} aria-haspopup="dialog" onClick={()=>setInspect(turn.responseId)}>\u25c9 View vision evidence</button>}</Surface>
+          {turn?.role==='assistant'&&turn.thoughtText?.trim()&&<DetailPill title="Thought" hint={`${turn.thoughtText.trim().split(/\s+/).length} words`} className="tai-thought" data-tai-thought={turn.responseId}><ThoughtText text={turn.thoughtText.trim()}/></DetailPill>}{turn?.role==='assistant'&&<StarReply session={reviewed} turnId={turn.id}/>}{turn?.role==='assistant'&&<SourcePills sources={turn.route?.webLookup?.sources} turnId={turn.responseId}/>}{turn?.role==='assistant'&&turn.generationReceipt?.image&&<button type="button" className="locai-pill tai-vision-turn" data-tai-vision-turn={turn.responseId} aria-haspopup="dialog" onClick={()=>setInspect(turn.responseId)}>\u25c9 View vision evidence</button>}</Surface>
         </li>;})}</ol>
       {inspect&&<TaiVisionInspect session={reviewed} responseId={inspect} onClose={()=>setInspect(null)}/>}
       <Disclosure title="Diagnostics · generated text, delivery and full provenance" lazy><pre>{JSON.stringify(record??taiTranscriptRecord(session),null,2)}</pre></Disclosure>

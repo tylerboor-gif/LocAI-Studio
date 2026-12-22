@@ -16,9 +16,11 @@ export const OPEN_NODE_KINDS: readonly OpenNodeKind[] = ['ideas', 'changes'];
  * same slots: `count` 1 while it runs, `level` how far it is (0..1) when the work counts its steps. */
 export type WorkNodeKind = 'dreaming' | 'checkup-running' | 'handover-note';
 export const WORK_NODE_KINDS: readonly WorkNodeKind[] = ['dreaming', 'checkup-running', 'handover-note'];
-export type NodeKind = OpenNodeKind | WorkNodeKind;
-export const NODE_KINDS: readonly NodeKind[] = [...OPEN_NODE_KINDS, ...WORK_NODE_KINDS];
-export interface OpenNodeState { count: number; rev: number; level?: number }
+/* v6.8.8.11 s5 (Gate A, Ty 12-22): and one for her thinking, lit only while the newest reply has some (turn/thoughtNow.ts); `busy`
+ * while it is arriving. Last, so its label is the one that gives way. */
+export type NodeKind = OpenNodeKind | WorkNodeKind | 'thought';
+export const NODE_KINDS: readonly NodeKind[] = [...OPEN_NODE_KINDS, ...WORK_NODE_KINDS, 'thought'];
+export interface OpenNodeState { count: number; rev: number; level?: number; busy?: boolean }
 export interface OpenNodePlace { x: number; y: number; front: number }
 type Slot = { state: OpenNodeState; key: string; at: (OpenNodePlace & { t: number }) | null };
 const fresh = (): Record<NodeKind, Slot> => Object.fromEntries(NODE_KINDS.map(k => [k, { state: { count: 0, rev: 0 }, key: '', at: null }])) as unknown as Record<NodeKind, Slot>;
@@ -27,10 +29,12 @@ let slots = fresh();
 export function setOpenNode(kind: NodeKind, count: number, key: string): void {
   const s = slots[kind];
   if (count === s.state.count && key === s.key) return;
-  s.key = key; s.state = { count, rev: s.state.rev + (count > 0 ? 1 : 0) };
+  s.key = key; s.state = { count, rev: s.state.rev + (count > 0 ? 1 : 0), ...(s.state.busy && count > 0 ? { busy: true } : {}) };
 }
 /** How far a kind of work is: the neuron grows with it. Never a pulse (its `rev` stays). */
 export function setNodeLevel(kind: WorkNodeKind, level: number | undefined): void { const s = slots[kind]; if (s.state.level === level) return; const { level: _was, ...rest } = s.state; s.state = level === undefined ? rest : { ...rest, level }; }
+/** Whether what a node stands for is happening right now. Never a pulse of its own. */
+export function setNodeBusy(kind: NodeKind, busy: boolean): void { const s = slots[kind]; if (!!s.state.busy !== busy) s.state = { ...s.state, busy }; }
 export const openNodeState = (kind: NodeKind): OpenNodeState => slots[kind].state;
 /** taiScene: the neuron's place on screen (client px) and how far in front it is (0–1), each frame it draws. */
 export function publishOpenNode(kind: NodeKind, x: number, y: number, front: number): void { slots[kind].at = { x, y, front, t: Date.now() }; }

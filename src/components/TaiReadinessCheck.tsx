@@ -2,8 +2,8 @@
 // One click prepares TIA to respond (LocAI Senses and Voice, the selected model, TIA's Qwen voice) and reports each part
 // with what to do about it. It never opens the microphone, starts a conversation, changes a consent or contacts a cloud
 // lane (taiReadiness.ts). Nothing runs on render. Existing styles only (ttune-card, tn-panel, tai-chip, locai-pill).
-// v6.8.8.9 s9 (C1) [Ty, 12-13, 12-18]: the button has left the composer. Its one place is Settings › This Mac (this card,
-// placed by the host in the This Mac tab), and readiness is also checked by itself when a conversation starts. The host
+// v6.8.8.9 s9 (C1) [Ty, 12-13, 12-18]: the button has left the composer. Its one place is Settings › System & Remote (this
+// card, placed by the host on that page), and readiness is also checked by itself when a conversation starts. The host
 // passes `check` (its one readiness coordinator), so this card, the side rail's report and the composer's status line show
 // the same report.
 import { useState } from 'react';
@@ -14,7 +14,9 @@ const CHIP: Record<ReadinessItemState, string> = { ready: 'ready', warming: 'che
 const WORD: Record<ReadinessItemState, string> = { ready: 'Ready', warming: 'Warming up', degraded: 'Limited', unavailable: 'Not available', 'not-needed': 'Not needed', unknown: 'Unknown' };
 const OVERALL: Record<ReadinessReport['overall'], string> = { ready: 'TIA is ready to respond. She is not listening.', partial: 'TIA can respond; some parts are still warming or limited (below). She is not listening.', 'not-ready': 'TIA is not ready: a part she needs is unavailable (below).' };
 /** s9 (C1): where the one button lives, as every line that points at it says it. */
-export const READINESS_HOME = 'Settings › This Mac';
+export const READINESS_HOME = 'Settings › System & Remote';
+/** v6.8.8.11 s5 (Gate B): the last report in a word, on the rail's pill. */
+export const READINESS_WORD: Record<ReadinessReport['overall'], string> = { ready: 'Ready', partial: 'Some parts limited', 'not-ready': 'Not ready' };
 
 export function TaiReadinessCheck({ mode, modeLabel, voiceId, check = checkTaiReadiness }: { mode: TaiSessionMode; modeLabel: string; voiceId: string | null | undefined; check?: typeof checkTaiReadiness }) {
   const [busy, setBusy] = useState(false), [report, setReport] = useState<ReadinessReport | null>(null), [error, setError] = useState('');
@@ -48,7 +50,7 @@ function ReadinessItems({ report }: { report: ReadinessReport }) {
 
 /** v6.8.6.3 Gate S round 3 (READY-01): the rail's view of the ONE Check Readiness. It shows that check's last report per
  *  part; it has no button of its own (round 2: two same-named actions did different things). v6.8.8.9 s9 (C1): the one
- *  button is in Settings › This Mac now, and the unchecked line points there (the side rail's only change). */
+ *  button is in Settings › System & Remote now, and the unchecked line points there (the side rail's only change). */
 export function TaiReadinessReport({ report, checking, error, modeLabel }: { report: ReadinessReport | null | undefined; checking?: boolean; error?: string; modeLabel: string }) {
   return <section className="tn-rail" data-tai-readiness={checking ? 'checking' : report?.overall ?? 'unchecked'} aria-label="TIA's readiness">
     <header className="tn-head"><h3>Readiness</h3></header>

@@ -82,11 +82,25 @@ export function calendarChangeRequest(text: string): boolean {
   return /\b(add|create|schedule|book|put|move|reschedule|delete|remove|cancel)\b[^.?!]{0,60}\b(event|meeting|appointment|calendar)\b/.test(text.toLowerCase().replace(/[’']/g, "'"))
     || /\bcalendar_(create|delete|add|write)\b/i.test(text);
 }
+/* v6.8.8.11 s5 (Gate 0.3). Cause (Ty's 12-22 Claude turn: "… but thanks for putting it on the calendar." was answered with "LocAI
+   read your calendar."): the word "calendar" and the word "on" anywhere in what he said made it a question. It is read
+   sentence by sentence now: thanks, and a change he speaks of as made or being made, are taken out first, and what is left has
+   to ask (a question, or "check / show / read / tell me"); "on my calendar" alone asks only in a question. */
+const THANKS = /\b(?:thanks|thank you|thank u|thx|cheers|(?:i |really |much )*appreciate(?:d)?|glad|good (?:job|call|work)|nice (?:job|work))\b[^.?!,;]*/g;
+const CHANGE_SPOKEN_OF = /\b(?:put|putting|add(?:ed|ing)|creat(?:ed|ing)|book(?:ed|ing)|schedul(?:ed|ing)|mov(?:ed|ing)|reschedul(?:ed|ing)|sav(?:ed|ing)|sett?(?:ing)?|delet(?:ed|ing)|remov(?:ed|ing)|cancell?(?:ed|ing)|clear(?:ed|ing))\b[^.?!,;]{0,60}\b(?:calendar|schedule|agenda)\b/g;
+const LEAD_IN = /^(?:(?:hey|hi|ok|okay|so|and|well|um|uh|tia|alright|right|now|also|then|but|please|yeah|yes|no|cool|great|perfect)[\s,]+)*/;
+const QUESTION_START = /^(?:what|what's|whats|which|when|when's|where|who|how|how's|is|are|am|was|were|do|does|did|have|has|had|can|could|would|will|should|any|anything|on)\b/;
+const ASKS = /\b(?:what|what's|whats|anything|any|show|read|check|look(?! like)|tell|do i have|have i got|is there)\b/;
+function sentenceAsksCalendar(sentence: string): boolean {
+  const kept = sentence.replace(THANKS, ' ').trim().replace(LEAD_IN, ''), question = /\?\s*$/.test(sentence) || QUESTION_START.test(kept);
+  // In a question the change is what he asks about ("is anything scheduled on my calendar?"); in a statement it is news of one.
+  const s = question ? kept : kept.replace(CHANGE_SPOKEN_OF, ' ');
+  return /\b(calendar|schedule|agenda)\b/.test(s) && (ASKS.test(s) || (question && /\b(?:on|in)\b/.test(s)))
+    || /\b(am i (free|busy)|do i have (any )?(meetings?|events?|appointments?)|any (meetings?|events?|appointments?))\b/.test(s);
+}
 export function calendarReadRequest(text: string): boolean {
-  const t = text.toLowerCase().replace(/[’']/g, "'");
   if (calendarChangeRequest(text)) return false;
-  return /\b(calendar|schedule|agenda)\b/.test(t) && /\b(what|what's|whats|anything|any|show|read|check|look|tell|do i have|have i got|is there|on)\b/.test(t)
-    || /\b(am i (free|busy)|do i have (any )?(meetings?|events?|appointments?)|any (meetings?|events?|appointments?))\b/.test(t);
+  return text.toLowerCase().replace(/[’']/g, "'").split(/(?<=[.?!])\s+|\n+/).some(sentenceAsksCalendar);
 }
 
 /** v6.8.6.3 Gate S round 2 (CORR-05): a calendar question LocAI does NOT read host-first, but which is still clearly about
