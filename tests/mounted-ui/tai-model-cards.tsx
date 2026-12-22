@@ -145,7 +145,7 @@ await provesAsync({ claim: ['v6852.live_settings', 'v6852.model_cards'], id: 'v6
   // session settings has nothing to clear. What stays bound is the consent Start builds: this profile, its revision, tier, voice and limit.
   const consent = () => el.querySelector('[data-google-live-consent]') as HTMLElement;
   assert.equal(el.querySelector('[data-google-live-consent][role=switch]'), null, 'no approval switch');
-  assert.equal(consent().getAttribute('data-google-live-consent'), 'off'); assert.match(consent().textContent!, /Turn on Cloud voice sessions under Abilities › Controls › Spending money/);
+  assert.equal(consent().getAttribute('data-google-live-consent'), 'off'); assert.match(consent().textContent!, /Turn on Cloud voice sessions under Abilities › Overview › Spending money/);
   assert.equal(domStartBlocked(document.querySelector('[data-tai-session="start"]')), true, 'blocked while the standing switch is off');
   await act(async () => { saveRealtimePrefs({ voices: true }); }); await settle();
   assert.equal(consent().getAttribute('data-google-live-consent'), 'standing'); assert.equal(domStartBlocked(document.querySelector('[data-tai-session="start"]')), false);

@@ -1,4 +1,4 @@
-// v6.8.8.11 session 2, Gate A mounted: who marks her background work, what he can do about it, and the host's one effect. (A.6) useCheckRun marks 'checkup-running'
+// v6.8.8.11 session 2, Gate A mounted: who marks her background work, what he can do about it, and the host's one effect. (A.6; the run is kept by insights/checkRunStore.ts since v6.8.8.11 s5) useCheckRun's run marks 'checkup-running'
 // while a check-up or a conversation replay runs (words, how far across the brains, when it began, Stop) and ends it however the run ends, also when the launcher
 // stops answering; (A.7) useBackgroundWork: each node's actions, the one look in order, the same object while nothing changed; (A.8) in the real TaiAppHost a
 // conversation's start ends the Dreaming mark. Real: the two hooks, the job queue, TaiAppHost with TestLab. Stand-ins: the launcher's check-up and sleep routes, the
@@ -58,7 +58,7 @@ const checkPage = async (deps: CheckRunDeps = {}) => {
 const start = async (pg: Awaited<ReturnType<typeof checkPage>>) => { await act(async () => { pg.api().start(); }); await until(() => !!mark() && runs.length > 0, 'the run is marked'); };
 const move = async (done: number, state = 'running') => { current().done = done; current().state = state; };
 
-await provesAsync({ ...C, id: 'v68811.s2.ga.a_check_up_over_two_brains_is_marked_with_its_words_its_level_and_its_start_and_ends_when_done', sourceRef: 'useCheckRun.ts, the checkup-running mark' }, async () => {
+await provesAsync({ ...C, id: 'v68811.s2.ga.a_check_up_over_two_brains_is_marked_with_its_words_its_level_and_its_start_and_ends_when_done', sourceRef: 'insights/checkRunStore.ts, the checkup-running mark' }, async () => {
   const pg = await checkPage({ now: () => 500 });
   try {
     assert.equal(mark(), null, 'nothing before Start');
@@ -70,7 +70,7 @@ await provesAsync({ ...C, id: 'v68811.s2.ga.a_check_up_over_two_brains_is_marked
     await move(4, 'done'); await until(() => !pg.api().running, 'done'); assert.equal(mark(), null);
   } finally { await pg.drop(); }
 });
-await provesAsync({ ...C, id: 'v68811.s2.ga.the_check_up_mark_ends_on_stop_on_failure_on_a_silent_launcher_and_on_unmount', sourceRef: 'useCheckRun.ts stop, progressReader, the unmount effect' }, async () => {
+await provesAsync({ ...C, id: 'v68811.s2.ga.the_check_up_mark_ends_on_stop_on_failure_on_a_silent_launcher_and_outlives_the_page', sourceRef: 'insights/checkRunStore.ts stop, progressReader' }, async () => {
   let pg = await checkPage();
   try {
     await start(pg); await act(async () => { mark()!.cancel!(); }); await until(() => !pg.api().running, 'stopped');
@@ -81,10 +81,12 @@ await provesAsync({ ...C, id: 'v68811.s2.ga.the_check_up_mark_ends_on_stop_on_fa
     assert.equal(reads, CHECK_LOST_AFTER, 'after that many misses'); assert.equal((pg.api().failed as { reason?: string }).reason, CHECK_LOST_LINE);
   } finally { await pg.drop(); }
   pg = await checkPage();
+  // v6.8.8.11 s5 (Gate C4, rule 19): the run is LocAI's, not the page's: the page gone, it goes on with its mark and its Stop.
   await start(pg); await pg.drop();
-  assert.equal(mark(), null, 'the page gone: no mark left'); await until(() => cancels.length === 1, 'and the run is cancelled');
+  assert.ok(mark(), 'the page gone: still marked'); assert.equal(cancels.length, 0, 'and nothing was cancelled');
+  await act(async () => { mark()!.cancel!(); }); await until(() => !mark(), 'its Stop ends it'); assert.equal(cancels.length, 1);
 });
-await provesAsync({ ...C, id: 'v68811.s2.ga.a_replay_is_marked_too_and_ends_with_it', sourceRef: 'useCheckRun.ts, replay progress' }, async () => {
+await provesAsync({ ...C, id: 'v68811.s2.ga.a_replay_is_marked_too_and_ends_with_it', sourceRef: 'insights/checkRunStore.ts, replay progress' }, async () => {
   let progress!: (p: unknown) => void, finish!: (state: string) => void, seated = 0;
   const pg = await checkPage({ now: () => 555, seat: () => { seated++; return () => { seated--; }; }, hold: async () => ({ held: true, release: async () => undefined }),
     runReplay: (async (o: { onProgress: (p: unknown) => void }) => { progress = o.onProgress; return new Promise(res => { finish = state => res({ progress: { state, done: 8, total: 8 } }); }); }) as never });
@@ -124,7 +126,7 @@ await provesAsync({ ...C, id: 'v68811.s2.ga.each_work_node_has_its_actions_the_l
     await act(async () => markBackground('dreaming', { line: 'Starting.' })); assert.equal(got, same, 'the same mark again changes nothing');
 
     takePendingLabView(); await act1('dreaming', 'open-checkup'); assert.deepEqual(takePendingLabView(), { lens: 'tai', tab: 'health' });
-    await act1('checkup-running', 'open-checkup'); assert.deepEqual(takePendingLabView(), { lens: 'tai', tab: 'skills' });
+    await act1('checkup-running', 'open-checkup'); assert.deepEqual(takePendingLabView(), { lens: 'tai', tab: 'scoreboard' });
     assert.match(String(await act1('dreaming', 'pause-sleep')), /will not sleep again until you turn it back on/);
     assert.equal(posts.length, 1); assert.match(posts[0]!.url, /\/tai\/sleep\/pause$/); assert.deepEqual(posts[0]!.body, { paused: true });
     await act1('checkup-running', 'cancel'); assert.equal(stopped, 1);

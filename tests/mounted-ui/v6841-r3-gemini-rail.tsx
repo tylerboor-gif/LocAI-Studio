@@ -39,7 +39,7 @@ await provesAsync({ claim: 'v6841.gemini_tier_consent', id: 'v6841r3.rail_free_p
     // v6.8.8.10 s3 (A3), rule 19: no per-session consent switch; his standing "Cloud voice sessions" switch (Controls) is the approval. One line says what Start will do, or why it cannot.
     assert.equal(r.root.findAll(n => n.type === 'button' && n.props.role === 'switch' && /^Approve one|Send this session/.test(String(n.props['aria-label']))).length, 0, 'no per-session consent switch');
     assert.equal(r.root.findAll(n => typeof n.type === 'string' && n.props['data-google-live-consent'] !== undefined).length, 1, 'exactly one standing line');
-    assert.equal(el('data-google-live-consent').props['data-google-live-consent'], 'off'); assert.match(text(el('data-google-live-consent')), /Turn on Cloud voice sessions under Abilities › Controls › Spending money/);
+    assert.equal(el('data-google-live-consent').props['data-google-live-consent'], 'off'); assert.match(text(el('data-google-live-consent')), /Turn on Cloud voice sessions under Abilities › Overview › Spending money/);
     assert.match(free, /free exact terms/);   // the profile's own privacy terms (the consent line no longer repeats them while the switch is off)
     assert.equal(start().props.disabled, true, 'audio egress still needs his standing approval');
     await act(async () => { saveRealtimePrefs({ voices: true }); });

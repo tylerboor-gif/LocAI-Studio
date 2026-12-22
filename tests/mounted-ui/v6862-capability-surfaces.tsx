@@ -122,10 +122,14 @@ try {
     await activityEvent(e.id, 'verification', { outcome: 'verified', reason: 'found' });
     await memoryPut({ text: 'Saved “Smoke” to Apple Notes on Oct 31.', kind: 'event', source: 'tai-verified', sourceRefs: [`activity:${e.id}`] }, { by: 'verifier' });
     await act(async () => root.render(<TaiMemoryPanel />));
-    await waitFor(() => qa('li').some(x => x.textContent?.includes('Saved “Smoke” to Apple Notes') && !!x.querySelector('[data-tai-memory-verified]')), 'the verified memory to load');
-    const li = qa('li').find(x => x.textContent?.includes('Saved “Smoke” to Apple Notes'))!;
-    assert.ok(li.querySelector('[data-tai-memory-verified]'), 'a Verified badge'); assert.ok(!Array.from(li.querySelectorAll('button')).some(b => b.textContent === 'Correct'), 'a verified outcome is deleted, not corrected');
-    await act(async () => button('Delete', li).click());
+    // v6.8.8.11 s5 (Gate C3, rule 19): the row carries the badge; its actions are in the inspector beside it
+    await waitFor(() => qa('[data-memory]').some(x => x.textContent?.includes('Saved “Smoke” to Apple Notes') && !!x.querySelector('[data-tai-memory-verified]')), 'the verified memory to load');
+    const li = qa('[data-memory]').find(x => x.textContent?.includes('Saved “Smoke” to Apple Notes'))!;
+    assert.ok(li.querySelector('[data-tai-memory-verified]'), 'a Verified badge');
+    await act(async () => (li.querySelector('button') as HTMLButtonElement).click());
+    const insp = qa('[data-tai-memory-inspector]')[0]!;
+    assert.equal(insp.querySelector('[data-tai-memory-edit]'), null, 'a verified outcome is deleted, not corrected');
+    await act(async () => (insp.querySelector('[data-tai-memory-delete]') as HTMLButtonElement).click());
     await waitFor(() => host.textContent!.includes('The action stays in TIA Activity'), 'the delete to finish and the note to show');
     assert.ok(host.textContent!.includes('The action stays in TIA Activity'), 'the UI says the audit trail stays');   // v6.8.8 Gate A item 9 (Ty's ruling, 11-22: her spaces read TIA)
     await act(async () => root.render(<></>));

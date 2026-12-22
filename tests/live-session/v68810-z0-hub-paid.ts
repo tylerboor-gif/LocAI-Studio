@@ -149,7 +149,7 @@ await provesAsync({ ...C, id: 'v68810.z0.2.the_deep_seat_says_the_switch_line_on
       setting: () => 'pcc', preference: () => 'automatic', fallback: () => 'cloud-pro-ask', limit: async () => null, cloudAllowed: () => true, offer: () => {} } as never);
     const ask = async (text: string) => { const said: string[] = []; const out = await seat.respond(text, { onText: (t: string) => said.push(t), onRoute: () => {} } as unknown as TaiResponderContext); return { out, said }; };
     const line = paidCannotLine(paidName()!, 'switch-off');
-    assert.match(line, /Paid brain is off in Abilities › Controls/); assert.match(line, /next brain in line answers/);
+    assert.match(line, /Paid brain is off in Abilities › Overview/); assert.match(line, /next brain in line answers/);
     const a = await ask('Why does my mix sound muddy?');
     assert.equal(a.said[0]!.trim(), line); assert.ok(a.out.endsWith('pcc says hi')); assert.deepEqual(calls, ['pcc'], 'nothing is sent to the paid brain');
     const b = await ask('And the high end?'); assert.deepEqual(b.said, ['pcc says hi'], 'said once');

@@ -48,7 +48,7 @@ await provesAsync({ ...C, id: 'v6875.gate8.the_hub_switch_in_what_tai_can_do_is_
   try {
     const row = () => m.q(`[data-tai-capability="${HUB_CAPABILITY_ID}"]`)!;
     assert.ok(row(), 'the Hub is a row in What TAI can do');
-    assert.equal(m.q('[data-tai-ability-group="brains"] h3')?.textContent, 'Brains and the Hub', 'its group is no longer "Later builds"');
+    assert.equal(m.q('[data-tai-ability-group="hub"] h3')?.textContent, 'Hub jobs, within your limits', 'its own group');
     assert.match(row().textContent ?? '', /The Hub/); assert.doesNotMatch(row().textContent ?? '', /later build/i);
     assert.equal(row().getAttribute('data-enabled'), 'off', 'off by default');
     // v6.8.8 U1 (item 5): the row's switch is the shared Toggle (a button with role="switch"), not a raw checkbox.

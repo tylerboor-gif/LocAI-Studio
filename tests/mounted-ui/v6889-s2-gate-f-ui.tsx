@@ -1,4 +1,4 @@
-// v6.8.8.9 session 2, Gate F mounted (F1 to F3): every brain's use in one place. The real PrivateCloudUse (Check-up › Health) with
+// v6.8.8.9 session 2, Gate F mounted (F1 to F3): every brain's use in one place. The real PrivateCloudUse (Check-up › System & Spend) with
 // its BrainUseList and TiaQuotaChip over stand-in readers of made-up numbers; the paid spend (brains/paidSpend.ts) over the REAL
 // launcher use service (scripts/locai-paid-account.mjs, with the launcher's own guard and body reader) served on loopback, so
 // the stand-in obeys the real gate (house rule 22). No model, no Mac, no network beyond loopback. $0.
@@ -102,7 +102,7 @@ await provesAsync({ ...C, id: 'v6889.s2.f3.the_chip_hover_carries_every_brains_l
   const m = await mountNode(<TiaQuotaChip />, 150);
   try {
     const title = q(m.host, '[data-tia-quota-chip]')!.getAttribute('title')!;
-    assert.ok(asked.includes('/launcher/tai/use/brains'), 'the chip read the launcher\'s use'); assert.match(title, /Every call, day by day: Check-up › Health › Private cloud use\./);
+    assert.ok(asked.includes('/launcher/tai/use/brains'), 'the chip read the launcher\'s use'); assert.match(title, /Every call, day by day: Check-up › System & Spend › Every brain's use/);
     assert.match(title, /Every brain: Private cloud: 12 answered in the last 24 hours/); assert.match(title, /On this Mac: .+: 5 turns today/); assert.match(title, /Paid brain: 3 calls today · \$0\.04 today/);
   } finally { await m.unmount(); globalThis.fetch = noLauncher; setPccAccountTransportForTests(null); resetPccAccountForTests(); }
   setPccAccountTransportForTests((async () => new Response(JSON.stringify(ACCOUNT), { status: 200 })) as unknown as typeof fetch);

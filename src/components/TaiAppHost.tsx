@@ -632,7 +632,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const startSession = async (mode: TaiSessionMode, consent?: TaiPaidConsent, o: { capture?: boolean } = {}) => {
     setSessionBusy(true); setError('');
     setStartedWith(modelConfigValues());
-    // v6.8.8.9 s9 (C1): readiness is checked by itself when a conversation starts (quiet: the status line, the side rail's report and Settings › This Mac show it; it never delays the start)
+    // v6.8.8.9 s9 (C1): readiness is checked by itself when a conversation starts (quiet: the status line, the side rail's report and Settings › System & Remote show it; it never delays the start)
     if (mode !== 'text' && mode !== 'fixture') void checkReadiness(mode, { quiet: true }).catch(() => undefined);
     try {
       if (o.capture !== false) await warmWalkDone();   // 0.1e: the microphone opens when her voice, Senses and her model are warm; typing never waits

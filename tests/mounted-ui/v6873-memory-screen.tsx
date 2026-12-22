@@ -1,12 +1,13 @@
 // v6.8.7.3 D2 "Seeing it" — TAI Activity → TAI memory, mounted against the real launcher memory store: each memory's
 // tier in plain words (You told TAI / Known / Noticed · fades ⟨date⟩), the "TAI learned" log with why and when it fades,
-// its tier filter, past conversations with their date and a delete each, and "Forget everything TAI noticed" behind a
+// the list's tier chips, past conversations with their date and a delete each, and "Forget everything TAI noticed" behind a
 // confirm that calls the route only when confirmed. No approval prompt anywhere. $0, loopback only, no model.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createServer } from 'node:http';
 import TestRenderer, { act } from 'react-test-renderer';
 import { TaiMemoryPanel, fadeDate } from '../../src/components/TaiMemoryPanel';
+import { MemoryTuning } from '../../src/components/insights/InsightsLab';
 import { createTaiServices } from '../../scripts/locai-tai-services.mjs';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { setMemoryTransportForTests, memoryList } from '../../src/utils/tai/memory/client';
@@ -23,7 +24,7 @@ const toLauncher = ((input: string, init?: RequestInit) => { paths.push(String(i
 setNativeTransportForTests(toLauncher); setMemoryTransportForTests(toLauncher);
 const until = async (f: () => boolean, label: string) => { for (let i = 0; i < 200 && !f(); i++) await settle(25); assert.ok(f(), label); };
 const C = { claim: undefined as never, evidence: 'production-mount' as const };
-// v6.8.8.3 corrective G2: Memory is tabs (About Ty · What she learned · Working habits · Past conversations · Storage), no folds.
+// v6.8.8.11 s5 (Gate C3): Memory is three views; the log and the habits are pills under Past conversations.
 const openTab = async (r: TestRenderer.ReactTestRenderer, label: string) => { await act(async () => { r.root.findAll(n => n.type === 'button' && n.props.role === 'tab' && text(n) === label)[0]!.props.onClick(); }); };
 
 try {
@@ -40,6 +41,7 @@ try {
     let r!: TestRenderer.ReactTestRenderer;
     await act(async () => { r = TestRenderer.create(<TaiMemoryPanel />); });
     await until(() => r.root.findAll(n => n.props['data-memory-list']).length > 0, 'panel read');
+    const press = async (attr: string, value: string) => { await act(async () => { r.root.findAll(n => n.type === 'button' && n.props[attr] === value)[0]!.props.onClick(); }); };
     const panel = () => text(r.root.findAll(n => n.props['data-tai-memory'])[0]);
     const row = (re: RegExp) => r.root.findAll(n => typeof n.type === 'string' && n.props['data-memory'] && re.test(text(n)))[0];
     const tierOf = (re: RegExp) => text(row(re).findAll(n => typeof n.type === 'string' && n.props['data-memory-tier-label'])[0]);
@@ -60,8 +62,8 @@ try {
     assert.match(text(episodes()[0]), new RegExp(String(new Date(startedAt).getDate())));
     assert.equal(episodes()[0].findAll(n => n.type === 'time')[0].props.dateTime, new Date(startedAt).toISOString());
 
-    // "What she learned": the noticed entry shows its tier, why it was kept, and when it fades.
-    await openTab(r, 'What she learned');
+    // The activity log: the noticed entry shows its tier, why it was kept, and when it fades.
+    await press('data-chip', 'log');
     const learned = () => r.root.findAll(n => typeof n.type === 'string' && n.props['data-tai-learned-entry']);
     const noticedEntry = learned().find(n => /16 GB/.test(text(n)))!;
     assert.ok(noticedEntry, 'the noticed memory is in the log');
@@ -69,14 +71,18 @@ try {
     assert.match(text(noticedEntry), /Why: You mentioned it in conversation on 2026-11-13/);
     assert.match(text(noticedEntry), new RegExp(`Noticed · fades ${fadeDate(noticed.expiresAt!)}`));
 
-    // The filter asks the store for one tier and shows only that tier.
-    await act(async () => { r.root.findAll(n => n.type === 'button' && n.props['data-chip'] === 'noticed')[0]!.props.onClick(); });
-    await until(() => paths.some(p => /learned\?limit=30&tier=noticed/.test(p)), 'the log is read for one tier');
-    await until(() => learned().length > 0 && learned().every(n => n.props['data-tier'] === 'noticed'), 'only noticed entries');
+    // The tier chips are on the list itself now: one tier and only that tier.
+    await openTab(r, 'What TIA knows');
+    await press('data-chip', 'noticed');
+    const shown = () => r.root.findAll(n => typeof n.type === 'string' && n.props['data-memory']);
+    assert.ok(shown().length === 1 && shown().every(n => n.props['data-memory-tier'] === 'noticed'), 'only noticed memories');
+    await press('data-chip', 'all');
 
     // Deleting a past conversation removes it (a delete is a delete).
     await openTab(r, 'Past conversations');
-    await act(async () => { episodes()[0].findAll(n => n.type === 'button' && text(n) === 'Delete')[0].props.onClick(); });
+    await press('data-chip', 'episodes');
+    await act(async () => { episodes()[0].findByType('button').props.onClick(); });
+    await act(async () => { r.root.findAll(n => n.type === 'button' && n.props['data-tai-episode-delete'])[0]!.props.onClick(); });
     await until(() => episodes().length === 0, 'episode deleted');
     assert.ok(!(await memoryList({ includeDeleted: true })).some(m => m.id === episode.id && m.text), 'its text is gone');
 
@@ -87,9 +93,9 @@ try {
     (tai.memory() as unknown as { noteUse: (ids: string[], o: Record<string, unknown>) => unknown }).noteUse([promoted.id], { reinforce: true, turnRef: 'u3' });
     (tai.memory() as unknown as { noteUse: (ids: string[], o: Record<string, unknown>) => unknown }).noteUse([promoted.id], { reinforce: true, turnRef: 'u4' });
     store.put({ text: 'Planned the shelf layout for the small synths: three shelves, the top one for the drum machine.', kind: 'episode', source: 'tai-noticed', createdAt: startedAt + 86_400_000, why: 'A summary of a past conversation.', sourceRefs: ['transcript:s-shelves'], importKey: 'episode:s-shelves' }, { by: 'noticer' });
-    await openTab(r, 'What she learned');
+    await openTab(r, 'Manage & export');
     const forgetButton = () => r.root.findAll(n => n.type === 'button' && n.props['data-tai-forget-noticed'])[0];
-    assert.equal(text(forgetButton()), 'Forget everything TIA picked up by herself', 'the label says what it does');
+    assert.equal(text(forgetButton()), 'Forget them…'); assert.match(panel(), /Forget everything TIA picked up by herself/, 'the card says what it does');
     const click = async (attr: string) => { await act(async () => { r.root.findAll(n => n.type === 'button' && n.props[attr])[0].props.onClick(); }); };
     await click('data-tai-forget-noticed');
     const confirm = () => r.root.findAll(n => typeof n.type === 'string' && n.props['data-tai-forget-confirm']);
@@ -110,12 +116,11 @@ try {
 
   // Checkpoint B: the switch for the memory probe's aging step. It is a shared Toggle in a SettingRow, on by default;
   // turning it off is kept by the launcher's memory store, which then refuses to age even a probe's own memory.
-  await provesAsync({ ...C, id: 'v6873.cb.memory_probe_aging_switch', sourceRef: 'TaiMemoryPanel → memory/client → /tai/memory/probe-aging → createMemoryStore.setProbeAging / probeExpire' }, async () => {
+  await provesAsync({ ...C, id: 'v6873.cb.memory_probe_aging_switch', sourceRef: 'Check-up › Lab MemoryTuning → memory/client → /tai/memory/probe-aging → createMemoryStore.setProbeAging / probeExpire' }, async () => {
     const store = tai.memory() as { put: (m: Record<string, unknown>, o?: Record<string, unknown>) => { memory: { id: string } }; status: () => { probeAging: boolean }; probeExpire: (id: string) => { expired: boolean }; get: (id: string) => { deletedAt?: number; text: string } };
     let r!: TestRenderer.ReactTestRenderer;
-    await act(async () => { r = TestRenderer.create(<TaiMemoryPanel />); });
-    await until(() => r.root.findAll(n => n.props['data-memory-list']).length > 0, 'panel read');
-    await openTab(r, 'Storage');
+    await act(async () => { r = TestRenderer.create(<MemoryTuning />); });
+    await until(() => r.root.findAll(n => n.type === 'button' && n.props['data-tai-probe-aging']).length > 0, 'the card read');
     const toggle = () => r.root.findAll(n => n.type === 'button' && n.props['data-tai-probe-aging'])[0];
     assert.equal(toggle().props.role, 'switch'); assert.equal(toggle().props['aria-checked'], true, 'allowed until you turn it off');
     const row = r.root.findAll(n => typeof n.type === 'string' && /(^|\s)ui-card(\s|$)/.test(String(n.props.className ?? '')) && n.findAll(x => x === toggle()).length > 0)[0];

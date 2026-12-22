@@ -1,7 +1,7 @@
 // v6.8.8.7 session 3, Gate F3 mounted: "Run it anyway". The replay's line shows what the run would spend and leave when the
 // plan is refused by the budget or the reserve, with a pill that asks the launcher for a grant and then runs the replay with
-// override; never for a limit; a grant that is refused says so and starts nothing. The private-cloud check-up on the Skills
-// page shows the same pill and starts its run with override. Fake run, plan and override; made-up data. $0.
+// override; never for a limit; a grant that is refused says so and starts nothing. The private-cloud check-up on the Check-up's
+// run card shows the same pill and starts its run with override. Fake run, plan and override; made-up data. $0.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
@@ -17,6 +17,7 @@ import { REPLAY_TURNS, replayCalls, type ReplayArrangement, type runConversation
 import { setPccAccountTransportForTests, resetPccAccountForTests, type PccPlan, type PccOverride } from '../../src/utils/tai/brains/pccAccount';
 import { setInsightsTransportForTests, type InsightsSummary } from '../../src/utils/tai/insights/client';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { checkRunner } from '../../src/utils/tai/insights/checkRunStore';
 const domWindow = document.defaultView!;
 Object.assign(globalThis, { HTMLElement: domWindow.HTMLElement, Element: domWindow.Element, Node: domWindow.Node });
 globalThis.fetch = (async () => { throw new Error('No launcher in this test'); }) as typeof fetch;
@@ -33,6 +34,7 @@ function Harness({ run, plan, override }: { run: typeof runConversationReplay; p
   return <div><ReplayArrangementPills replay={replay} /><ReplayButton replay={replay} disabled={false} /><ReplayRunAnyway replay={replay} /><ReplayOverrideLines replay={replay} /></div>;   // v6.8.8.7 s4 M1: the anyway button and its lines moved out of the pills
 }
 const mount = async (node: React.ReactNode) => {
+  checkRunner.reset();   // v6.8.8.11 s5 (Gate C4): the run and the trial are LocAI's one store; each case starts fresh
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
   await act(async () => { root.render(node); await settle(); });
   return { host, unmount: async () => { await act(async () => root.unmount()); host.remove(); } };
@@ -76,7 +78,7 @@ await provesAsync({ ...C, id: 'v6887.s3.f3.a_grant_refused_or_unreadable_starts_
   assert.ok(REPLAY_TURNS.length > 0);
 });
 
-/* ── the private-cloud check-up on the Skills page ── */
+/* ── the private-cloud check-up on the run card ── */
 const NOW = Date.UTC(2026, 10, 12), DAY = 86_400_000;
 const summary = (): InsightsSummary => ({ generatedAt: NOW, range: '7d', since: NOW - 7 * DAY, turns: 10, retentionDays: 30,
   models: { apple: { turns: 5, lastUsed: NOW, firstWordsMs: [], wordsPerSecond: [], wholeTurnMs: [] }, qwen: { turns: 5, lastUsed: NOW, firstWordsMs: [], wordsPerSecond: [], wholeTurnMs: [] } },
@@ -110,4 +112,5 @@ await provesAsync({ ...C, id: 'v6887.s3.f3.the_private_cloud_checkup_shows_run_i
   setPccAccountTransportForTests(null); resetPccAccountForTests(); setInsightsTransportForTests(null);
 });
 
+checkRunner.reset();
 finishEvidenceSuite('v6887-s3-run-anyway-pills');

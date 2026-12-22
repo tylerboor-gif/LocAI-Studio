@@ -16,7 +16,7 @@ import { createRoot } from 'react-dom/client';
 import { TestLab } from '../../src/pages/TestLab';
 import { BannerSlot } from '../../src/components/TipsSlot';
 import { TaiPaidCloudSettings } from '../../src/components/TaiPaidCloudSettings';
-import { TaiPaidSightCard, takePaidSightRequest } from '../../src/components/TaiPaidSight';
+import { CloudMaySee, takePaidSightRequest } from '../../src/components/TaiPaidSight';
 import { TiaQuotaChip } from '../../src/components/TiaQuotaChip';
 import { TaiSessionUsage } from '../../src/components/TaiSessionUsage';
 import { PrivateCloudUse } from '../../src/components/PrivateCloudUse';
@@ -142,7 +142,7 @@ await provesAsync({ ...C, id: 'v6887.s4.p4.settings_show_the_lineup_as_pills_hyd
     assert.deepEqual(paidChoice()!.tools, []); // v6.8.8.10 s4 (rule 19): computer use is still never one of the provider's own hosted tool toggles (ids above, unchanged); the card carries one line that says Browser computer use is off by default and where to turn it on
     assert.ok(!toolIds().some(id => /computer/i.test(id ?? '')), 'computer use is never one of the hosted tool toggles');
     const browserLine = q(m.host, '[data-tai-paid-browser-use]'); assert.equal(browserLine.getAttribute('data-tai-paid-browser-use'), 'off', 'off with no switch set');
-    assert.match(browserLine.textContent!, /Browser computer use: off\. Turn on Browser computer use under Abilities › Controls › Spending money/);
+    assert.match(browserLine.textContent!, /Browser computer use: off\. Turn on Browser computer use under Abilities › Overview › Spending money/);
     await click(switchOf(q(m.host, '[data-tai-paid-tool="googleSearch"]')), 'Google Search');
     assert.deepEqual(paidChoice()!.tools, ['googleSearch'], 'the toggle sets the choice\'s tools'); assert.equal(switchOf(q(m.host, '[data-tai-paid-tool="googleSearch"]')).getAttribute('aria-checked'), 'true');
     assert.equal(switchOf(q(m.host, '[data-tai-paid-tool="urlContext"]')).getAttribute('aria-checked'), 'false', 'no other tool moved');
@@ -182,19 +182,20 @@ await provesAsync({ ...C, id: 'v6887.s4.p3.the_chip_leads_with_apples_mark_and_t
   } finally { await m.unmount(); setPccAccountTransportForTests(null); fresh(); }
 });
 
-/* ── P6: the one card says Zero-egress is off now ── */
-await provesAsync({ ...C, id: 'v6887.s4.p6.turning_a_source_on_with_zero_egress_on_turns_it_off_and_the_card_says_so', sourceRef: 'TaiPaidSightCard (said → ZERO_EGRESS_OFF_LINE), paidSight.ts setPaidMaySee, setAllPaidSight' }, async () => {
+/* ── P6, rewritten for v6.8.8.11 s5 (Gate C2, rule 19): each source's own row says Zero-egress is off now ── */
+await provesAsync({ ...C, id: 'v6887.s4.p6.turning_a_source_on_with_zero_egress_on_turns_it_off_and_the_row_says_so', sourceRef: 'CloudMaySee (ZERO_EGRESS_OFF_LINE), paidSight.ts setPaidMaySee' }, async () => {
   fresh(); saveCloudPrefs({ zeroEgress: true });
-  const m = await mount(<TaiPaidSightCard />);
+  const m = await mount(<><CloudMaySee source="calendar" /><CloudMaySee source={'notes' as never} /></>);
   try {
+    const sw = (s: string) => q(m.host, `[data-tai-cloud-may-see="${s}"]`);
     assert.equal(q(m.host, '[data-tai-paid-sight-zero]'), null, 'nothing said before he does anything');
-    await click(switchOf(q(m.host, '[data-tai-paid-sight="calendar"] [role="switch"]') ?? q(m.host, '[data-tai-paid-sight="calendar"]')), 'the calendar row');
+    await click(sw('calendar'), 'the calendar switch');
     assert.deepEqual(loadPaidSight(), { calendar: true }); assert.equal(loadCloudPrefs().zeroEgress, false, 'Zero-egress is off now');
     assert.equal(q(m.host, '[data-tai-paid-sight-zero]').textContent, ZERO_EGRESS_OFF_LINE);
-    await click(switchOf(q(m.host, '[data-tai-paid-sight="notes"] [role="switch"]') ?? q(m.host, '[data-tai-paid-sight="notes"]')), 'the notes row');
-    assert.equal(q(m.host, '[data-tai-paid-sight-zero]'), null, 'a later change that turned nothing off says nothing');
+    await click(sw('notes'), 'the notes switch');
+    assert.equal(m.host.querySelectorAll('[data-tai-paid-sight-zero]').length, 1, 'a later change that turned nothing off says nothing');
     saveCloudPrefs({ zeroEgress: true });
-    await click(switchOf(q(m.host, '[data-tai-paid-sight-all]')), 'Every source'); assert.equal(loadCloudPrefs().zeroEgress, false); assert.equal(q(m.host, '[data-tai-paid-sight-zero]').textContent, ZERO_EGRESS_OFF_LINE);
+    await click(sw('notes'), 'notes off'); await click(sw('notes'), 'and on'); assert.equal(loadCloudPrefs().zeroEgress, false);
   } finally { await m.unmount(); fresh(); }
 });
 

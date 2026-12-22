@@ -42,7 +42,7 @@ export function TaiModelsLens({ active, tab, area = 'workbench', onTab, context,
   useEffect(() => {
     if (!active) return;
     const ac = new AbortController();
-    insightsSummary(range, ac.signal).then(s => { setSummary(s); setError(null); })
+    insightsSummary(range, ac.signal).then(s => { if (ac.signal.aborted) return; setSummary(s); setError(null); })
       .catch(e => { if (!ac.signal.aborted) setError(/fetch|network|Failed/i.test(String(e?.message)) ? "LocAI isn't answering, so nothing can be read right now. Start LocAI and open this page again." : String(e?.message ?? e)); });
     return () => ac.abort();
   }, [active, range, nonce]);

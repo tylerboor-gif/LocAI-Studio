@@ -1636,6 +1636,12 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `tests/live-session/v6889-s1-gate-c.ts` (one proof) | Rewrite (setup), rule 19 | The first warm read waits for the Briefing Card, so under Node 24 it can come after a very quick turn. It is skipped when that turn read the same start; the test's turn now carries his conversation style, as the app's always does, so the starts are the same. |
 | `tests/live-session/v6889-s9-gate-s9-seam.ts` | Rewrite (one list), rule 19 | The local seat's own list holds `recall_past`; the Governor's advice is still the one tool his switch adds. |
 
+## v6.8.8.11 session 5, Gate 0
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/live-session/v68811-s5-gate-0.ts` | Keep (new) | A marked neuron's pill holds still while pulses land; a read answered with only another call is asked once more with no tools; LocAI's own tab is named; thanks for an event is no calendar question; the insights texts name no gender; a new paid contract is offered with no code change. |
+
 ## v6.8.8.11 session 5, Gates A and B
 
 | Test | Disposition | What changed or what it protects |
@@ -1651,3 +1657,38 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `tests/mounted-ui/v688-gate-c.tsx`, `tests/mounted-ui/tai-rail-rehome.tsx`, `tests/mounted-ui/v684-tai-stage.tsx` | Rewrite (where), rule 19 | Wake phrases and Tools open from quiet pills; Activity and Check-up are the rail's links. |
 | `tests/mounted-ui/v688-gate-c-rail-layout.ts`, `tests/support/rail-layout/entry.tsx` | Rewrite (one block removed), rule 19 | The setup card is no longer measured; the working mode's tint still is. |
 | `tests/mounted-ui/v6889-s9-gate-c-ui.tsx`, `tests/live-session/v6863-r3-corrections.tsx`, `tests/live-session/v6863-r2-corrections.tsx`, `tests/live-session/v68811-s2-gate-a.ts` | Rewrite (names and lists), rule 19 | Readiness lives in Settings › System & Remote; no Local brain switch in the brain settings; the thought node joins the marked neurons. |
+
+## v6.8.8.11 session 5, Gate C4
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/live-session/v68811-s5-gate-c4.ts` | Keep (new) | Every old tab, link word and saved view lands on its view and area; a check and a Workbench trial never run at once and are silent unless Spoken; six brain families always, what was not read never shown as zero. |
+| `tests/mounted-ui/v68811-s5-gate-c4-ui.tsx` | Keep (new) | The run outlives the page and a change of view, with its mark, level and Stop; Spoken off by default; the Scoreboard cards only brains with numbers, one "What this means", each result's Export CSV, the read ideas (not on Today); each Lab area and the two memory routes. |
+| `tests/live-session/v6872-insights-view.ts`, `tests/mounted-ui/v6872-insights-lens.tsx` | Rewrite (views and areas), rule 19 | Three views where there were six tabs; Routing and the Workbench are Lab areas. |
+| `tests/mounted-ui/v6872-insights-skills.tsx` | Rewrite (mounted on the Scoreboard), rule 19 | The skills stand on the Scoreboard; columns, misses and one "What this means" per skill open from its pill; the due notice reads the live macOS build. |
+| `tests/mounted-ui/v6872-insights-health.tsx` | Rewrite (one proof), rule 19 | The acceptance checks left Health for the Lab; the new Gate C4 test proves them there. |
+| `tests/mounted-ui/v68810-s1-skills-export.tsx`, `tests/mounted-ui/v68810-s2-checkup-export.tsx`, `tests/mounted-ui/v68810-s5-gate-0-ui.tsx` | Rewrite (CheckResults, one card per run), rule 19 | Each run's result card carries its Export CSV; the run card's finish line has none. |
+| `tests/mounted-ui/v6886-s6c-k5-skills-not-run.tsx`, `tests/mounted-ui/v6888-s6-gate-t-stored-failure.tsx` | Rewrite (which component), rule 19 | The failed and not-run lines are CheckResults, no longer inside the Skills tab. Their proofs are unchanged. |
+| `tests/mounted-ui/v6887-s3-run-anyway-pills.tsx`, `tests/mounted-ui/v6888-s1-run-line.tsx`, `tests/mounted-ui/v6889-s2-gate-g-ui.tsx` | Rewrite (setup), rule 19 | The run and the trial live in one module store, so each case resets it. |
+| `tests/mounted-ui/v6889-s9-gate-b-ui.tsx`, `tests/mounted-ui/v6889-s9-gate-k3-ui.tsx`, `tests/mounted-ui/v6889-s9-gate-k-ui.tsx` | Rewrite (views; families; Spoken), rule 19 | Every element is still found, in its view or Lab area; brains with no speed record are rows of the families table; Silent is Spoken. |
+| `tests/mounted-ui/v68811-s2-gate-a-host-ui.tsx` | Rewrite (two proofs), rule 19 | Unmounting the page no longer cancels the run: it keeps its mark until its Stop. The check-up node opens the Scoreboard. |
+| `tests/mounted-ui/v6863-test-lab-nav.tsx`, `tests/mounted-ui/v6889-s9-gate-c-ui.tsx` | Rewrite (one name), rule 19 | The page "This Mac" is "System & Remote"; ids unchanged. |
+| `tests/mounted-ui/v68811-s5-layout.tsx` | Keep (new) | A page kept to a reading width with a free column beside it is hard for Mini TIA, never against his own spot and never the Desk Lab; what opens on the stage ends before a pinned rail. |
+| `tests/live-session/v6862-gate-s-r3.ts`, `tests/live-session/v6862-dispatch.ts`, `tests/mounted-ui/v688-gate-a-proposals.tsx`, `tests/mounted-ui/tai-always-on-panel.tsx`, `tests/mounted-ui/v6875-gate8.tsx`, `tests/hub-execution/v6875-gate8.ts`, `scripts/tai-store/sleep-read.test.mjs`, `scripts/sleep-heavy.test.mjs` | Rewrite (names), rule 19 | Her words name today's rooms of Abilities and today's views of Check-up. |
+
+## v6.8.8.11 session 5, Gates C1 to C3
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/live-session/v68811-s5-gate-c.ts` | Keep (new), rule 19 | Every declared switch has one place and every master is on Overview; every older tab id opens its room; the memory list's rules and the Briefing budget; no line in src points at a page that is gone; the reading width. |
+| `tests/mounted-ui/v68811-s5-gate-c-ui.tsx` | Keep (new), rule 19 | Nothing lost or doubled in four rooms; a source's On, Asks first and Cloud may see in one row, each the real switch; the memory page against the real store (topics, links, pins, Briefing Card, conversations, log, habits, export, prune, forget). |
+| `tests/mounted-ui/v688-k2-capability-rows-layout.ts`, `tests/support/capability-rows-layout/entry.tsx` | Rewrite (rows, width), rule 19 | Cards became source rows inside the reading width: Abilities, Memory and Check-up at most 1080 px at 2560, each switch beside its title, the three answers side by side. |
+| `tests/mounted-ui/v6889-s10-lane-u-controls-layout.ts`, `tests/support/controls-layout/entry.tsx` | Rewrite (nine masters, width), rule 19 | Overview within the reading width; the Mac commands card is in Advanced's grid. |
+| `tests/mounted-ui/v6889-s10-lane-u-this-mac-stack.tsx` | Rewrite (place), rule 19 | The Mac commands card stacks under Advanced; Overview's order is readouts, masters, the line. |
+| `tests/mounted-ui/v6889-s9-gate-s-controls-ui.tsx` | Rewrite (four rooms), rule 19 | Four rooms and nine masters; master, pill, Zero-egress, Hey TIA, Governor and private-cloud proofs kept. The brain-in-the-seat proof is deleted with BrainInTheSeat. |
+| `tests/mounted-ui/v6887-s3-paid-sight-ui.tsx`, `tests/mounted-ui/v6887-s4-paid-card.tsx` | Rewrite (card gone), rule 19 | Each source's switch is on its row: off by default, one row moves only itself, no consent written, Zero-egress turns all off. The one card, its tags and Every source are gone. |
+| `tests/live-session/v6888-s10-gate-s.ts` | Rewrite (switches), rule 19 | Off by default and read as saved, on CloudMaySee and the cloud-see master's count. |
+| `tests/mounted-ui/v688-k2-capability-rows.tsx`, `tests/mounted-ui/v6883-corrective-g2.tsx`, `tests/mounted-ui/v68810-s5-gate-0-ui.tsx`, `tests/mounted-ui/v6887-s4-hands-ui.tsx` | Rewrite (rows), rule 19 | The same proofs on source rows; an ability with no switch is named in the Always on line. The memory half of g2 reads the three views. |
+| `tests/mounted-ui/v688-u1.tsx`, `tests/mounted-ui/v688-gate-c.tsx`, `tests/mounted-ui/v6875-gate8.tsx`, `tests/mounted-ui/v6888-s3-gate-c-everyday.tsx`, `tests/live-session/v68810-s2-gate-a-bridge.ts` | Rewrite (room, group names), rule 19 | Where each row stands now. The Vision fold proof is deleted: the app never handed the workspace one. |
+| `tests/mounted-ui/tai-memory-panel.tsx`, `tests/mounted-ui/v6873-memory-screen.tsx`, `tests/mounted-ui/v6874-continuity-ui.tsx`, `tests/mounted-ui/v6862-capability-surfaces.tsx`, `tests/mounted-ui/v68810-s2-test-era-prune.tsx`, `tests/mounted-ui/v6888-s2-today-kept.tsx` | Rewrite (three views), rule 19 | Rows and inspector, her note under the Briefing Card, Manage & export. The probe-ageing switch is read on MemoryTuning (Check-up › Lab). The Browser copy card and rememberedLine are gone. |
+| `tests/live-session/v68810-s3-gate-a-controls.ts`, `tests/live-session/v68810-z0-hub-paid.ts`, `tests/mounted-ui/tai-model-cards.tsx`, `tests/mounted-ui/tai-rail-legibility.tsx`, `tests/mounted-ui/tai-vision-evidence.tsx`, `tests/mounted-ui/taui-stage.tsx`, `tests/mounted-ui/v684-live-accounts.tsx`, `tests/mounted-ui/v6841-r3-gemini-rail.tsx`, `tests/mounted-ui/v68810-s3-gate-a-ui.tsx`, `tests/mounted-ui/v6887-s3-private-cloud-use.tsx`, `tests/mounted-ui/v6889-s2-gate-f-ui.tsx`, `tests/mounted-ui/v6889-s9-gate-c-ui.tsx` | Rewrite (words), rule 19 | The places named in lines she says: Abilities › Overview, Permissions & Sources, Settings › System & Remote, Check-up › System & Spend. |

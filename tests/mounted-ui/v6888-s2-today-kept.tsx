@@ -5,13 +5,13 @@
 // taught, then the changes that are not marked; UNDO_ALL_WORDS is there only when something is marked; nothing is POSTed on mount;
 // pressing it POSTs `undo-test-runs` once and reads again; a change's own Undo POSTs `undo` with its id; the help line carries
 // "N changes while you were away" when the unseen read returns some. S3: with 25 made-up memories and 3 conversation summaries the
-// list holds all 25 (no cut at 20), has class `is-whole`, and the line over it is rememberedLine(25, 3).
+// list holds all 25 (no cut at 20) and the counts over it say 25 remembered and 3 past conversations (v6.8.8.11 s5 rebuilt the page).
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TaiKeptChanges, TEST_RUN_WORDS, UNDO_ALL_WORDS } from '../../src/components/TaiKeptChanges';
-import { TaiMemoryPanel, rememberedLine } from '../../src/components/TaiMemoryPanel';
+import { TaiMemoryPanel } from '../../src/components/TaiMemoryPanel';
 import { setSleepTransportForTests, sleepChanges, type SleepChange } from '../../src/utils/tai/sleep/client';
 import { setMemoryTransportForTests } from '../../src/utils/tai/memory/client';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
@@ -125,17 +125,15 @@ const memoryStub = (async (url: string) => {
 }) as unknown as typeof fetch;
 setMemoryTransportForTests(memoryStub); setNativeTransportForTests(memoryStub);
 
-await provesAsync({ ...C, id: 'v6888.s2.memory.the_list_is_every_memory_the_count_includes_with_no_cut_and_no_inner_scroll', sourceRef: 'TaiMemoryPanel.tsx shown (no slice), is-whole, rememberedLine' }, async () => {
+await provesAsync({ ...C, id: 'v6888.s2.memory.the_list_is_every_memory_the_count_includes_with_no_cut_and_no_inner_scroll', sourceRef: 'TaiMemoryPanel.tsx shownMemories (no slice), data-tai-memory-kpi' }, async () => {
   const m = await mount(<TaiMemoryPanel />);
   for (let i = 0; i < 40 && !q(m.host, '[data-memory-list]'); i++) await act(async () => { await settle(30); });
   const list = q(m.host, '[data-memory-list]')!; assert.ok(list, 'the list is on screen');
   const ids = qa(list, '[data-memory]').map(li => li.getAttribute('data-memory'));
   assert.equal(ids.length, 25, 'all 25 are listed (no cut at 20)'); assert.ok(ids.includes('mem-25') && ids.includes('mem-21'), 'the ones past the old cut are there');
   assert.ok(!ids.some(id => String(id).startsWith('mem-10') && Number(String(id).slice(4)) >= 100), 'no conversation summary is in it');
-  assert.ok(list.classList.contains('is-whole'), 'the list has the class that removes its own scroll');
-  const help = words(q(m.host, '[data-tai-memory-main]'));
-  assert.ok(help.includes(rememberedLine(25, 3)), 'the line over it is rememberedLine(25, 3)');
-  assert.match(rememberedLine(25, 3), /^25 things remembered/); assert.match(rememberedLine(25, 3), /3 conversation summaries/);
+  const kpi = (id: string) => q(m.host, `[data-tai-memory-kpi="${id}"] .ui-stat-value`)!.textContent;
+  assert.equal(kpi('live'), '25', 'the count is what the list holds'); assert.equal(kpi('episodes'), '3');
   await m.unmount();
 });
 

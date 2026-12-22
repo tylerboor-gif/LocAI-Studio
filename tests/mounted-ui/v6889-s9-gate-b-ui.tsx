@@ -1,11 +1,11 @@
 // v6.8.8.9 session 9, Gate B (B1, B2, B3) mounted: every brain shown the way three were. The real Check-up page (TaiModelsLens with
-// its tabs: Overview, Health, Routing, Turns), the real use pane (PrivateCloudUse) and the shared rows Today and Activity mount
+// its views: Scoreboard, System & Spend, and the Lab's Routing and Turns since v6.8.8.11 s5), the real use pane (PrivateCloudUse) and the shared rows Today and Activity mount
 // (insights/BrainRows.tsx), over stand-in records for five brains: Apple on this Mac, the private cloud, Qwen, Gemma and a paid model
 // (Gemini 4 Hydrogen). Made-up turns and numbers, no model, no network, no clock of today. $0.
 // Proves: B1 each screen lists the five from the one list (brains/brainList.ts), and picking one (a chip) filters every screen to it;
 // a brain with nothing in the period is its name with no numbers, never an empty chart; B2 the use pane is named for every brain and its
 // bars are coloured by who answered, each brain in its own tint; B3 a Gemma row never reads Qwen (her record's route names no model:
-// the record's own `localModel` names her), on the Turns tab, the Overview card, the replay's sentence rows and the Feels fast card.
+// the record's own `localModel` names her), on the Turns area, the Scoreboard card, the replay's sentence rows and the Feels fast card.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
@@ -19,7 +19,7 @@ import { setInsightsTransportForTests, type InsightsSummary } from '../../src/ut
 import { setTelemetryTransportForTests } from '../../src/utils/tai/telemetry/client';
 import { setPccAccountTransportForTests, resetPccAccountForTests, USE_KINDS, type PccUse } from '../../src/utils/tai/brains/pccAccount';
 import { resetPaidBrainForTests } from '../../src/utils/tai/brains/paidBrain';
-import type { TaiTab } from '../../src/utils/tai/insights/labNav';
+import type { LabArea, TaiTab } from '../../src/utils/tai/insights/labNav';
 import type { TaiTurnRecord } from '../../src/utils/tai/telemetry/types';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
@@ -66,30 +66,32 @@ function serve() {
 }
 const clean = () => { setInsightsTransportForTests(null); setTelemetryTransportForTests(null); setPccAccountTransportForTests(null); resetPccAccountForTests(); resetPaidBrainForTests(); };
 const readTurns = async () => ({ turns: RECORDS as never[] });
-const Lens = ({ tab }: { tab: TaiTab }) => <TaiModelsLens active tab={tab} onTab={() => undefined} readTurns={readTurns} />;
+const Lens = ({ tab, area }: { tab: TaiTab; area?: LabArea }) => <TaiModelsLens active tab={tab} area={area} onTab={() => undefined} readTurns={readTurns} />;
 const chips = (h: ParentNode) => qa(h, '[data-brain-chips] [role="radio"]').map(c => c.textContent ?? '');
 const pick = async (h: ParentNode, name: RegExp) => click(qa(h, '[data-brain-chips] [role="radio"]').find(c => name.test(c.textContent ?? '')) ?? null);
 
-await provesAsync({ ...C, id: 'v6889.s9.b1.each_checkup_screen_lists_the_five_brains_and_picking_one_filters_it', sourceRef: 'TaiModelsLens.tsx BrainChips; InsightsOverview, InsightsHealth, InsightsRouting, InsightsTurns (brain pick); BrainRows.tsx' }, async () => {
+await provesAsync({ ...C, id: 'v6889.s9.b1.each_checkup_screen_lists_the_five_brains_and_picking_one_filters_it', sourceRef: 'TaiModelsLens.tsx BrainChips; InsightsScoreboard, InsightsHealth, InsightsRouting, InsightsTurns (brain pick); BrainRows.tsx' }, async () => {
   serve();
-  const m = await mount(<Lens tab="overview" />);
+  const m = await mount(<Lens tab="scoreboard" />);
   try {
     assert.deepEqual(chips(m.host).map(c => c.replace(/\d+$/, '')), ['All', 'Apple on this Mac', 'Private cloud', 'Qwen', 'Gemma', 'Gemini 4 Hydrogen'], 'one row of chips: All and the five, from the one list');
-    assert.deepEqual(qa(m.host, '[data-ins-brain-card]').map(c => c.getAttribute('data-ins-brain-card')), FIVE, 'Overview: one card per brain');
-    await m.render(<Lens tab="routing" />);
+    assert.deepEqual(qa(m.host, '[data-ins-brain-card]').map(c => c.getAttribute('data-ins-brain-card')), FIVE, 'Scoreboard: one card per brain');
+    await m.render(<Lens tab="lab" area="routing" />);
     assert.deepEqual(qa(m.host, '[data-ins-routing-brains] [data-brain-row]').map(r => r.getAttribute('data-brain-row')), FIVE, 'Routing: one row per brain');
-    await m.render(<Lens tab="turns" />);
+    await m.render(<Lens tab="lab" area="turns" />);
     assert.deepEqual(qa(m.host, '[data-turn]').map(r => r.getAttribute('data-turn')).sort(), RECORDS.map(r => r.turnId).sort(), 'Turns: every brain\'s turn');
     await m.render(<Lens tab="health" />);
-    const health = [...qa(m.host, '[data-ins-health-model]').map(x => x.getAttribute('data-ins-health-local') ?? x.getAttribute('data-ins-health-model')), ...qa(m.host, '[data-ins-health-speed] [data-brain-row]').map(r => r.getAttribute('data-brain-row'))];
-    assert.deepEqual(health, ['apple', 'qwen3.5-4b', 'gemma4-e4b', 'pcc', 'paid:gemini-4-hydrogen'], 'Health: Apple and each local model with their speed, the private cloud and the paid brain as rows');
+    assert.deepEqual(qa(m.host, '[data-ins-health-model]').map(x => x.getAttribute('data-ins-health-local') ?? x.getAttribute('data-ins-health-model')), ['apple', 'qwen3.5-4b', 'gemma4-e4b'], 'Health: Apple and each local model with their speed');
+    // v6.8.8.11 s5 (Gate C4, rule 19): the brains with no speed record stand with every other in the families table, always six rows.
+    assert.deepEqual(qa(m.host, '[data-ins-family]').map(r => [r.getAttribute('data-ins-family'), r.getAttribute('data-family-numbers')]),
+      [['apple', 'yes'], ['local:qwen3.5-4b', 'yes'], ['local:gemma4-e4b', 'yes'], ['apple-cloud', 'yes'], ['paid', 'yes'], ['realtime', 'no']]);
     // picking Gemma filters every screen to her
     await pick(m.host, /^Gemma/);
     assert.deepEqual(qa(m.host, '[data-ins-health-model]').map(x => x.getAttribute('data-ins-health-local')), ['gemma4-e4b'], 'Health: Gemma alone');
-    assert.equal(qa(m.host, '[data-ins-health-speed] [data-brain-row]').length, 0);
-    await m.render(<Lens tab="turns" />); assert.deepEqual(qa(m.host, '[data-turn]').map(r => r.getAttribute('data-turn')), ['t-gemma'], 'Turns: her turn alone');
-    await m.render(<Lens tab="routing" />); assert.deepEqual(qa(m.host, '[data-ins-routing-brains] [data-brain-row]').map(r => r.getAttribute('data-brain-row')), ['local:gemma4-e4b']);
-    await m.render(<Lens tab="overview" />); assert.deepEqual(qa(m.host, '[data-ins-brain-card]').map(c => c.getAttribute('data-ins-brain-card')), ['local:gemma4-e4b'], 'Overview: her card alone');
+    assert.equal(qa(m.host, '[data-ins-family]').length, 6, 'the families table does not filter: six rows side by side');
+    await m.render(<Lens tab="lab" area="turns" />); assert.deepEqual(qa(m.host, '[data-turn]').map(r => r.getAttribute('data-turn')), ['t-gemma'], 'Turns: her turn alone');
+    await m.render(<Lens tab="lab" area="routing" />); assert.deepEqual(qa(m.host, '[data-ins-routing-brains] [data-brain-row]').map(r => r.getAttribute('data-brain-row')), ['local:gemma4-e4b']);
+    await m.render(<Lens tab="scoreboard" />); assert.deepEqual(qa(m.host, '[data-ins-brain-card]').map(c => c.getAttribute('data-ins-brain-card')), ['local:gemma4-e4b'], 'Scoreboard: her card alone');
     await pick(m.host, /^All/); assert.equal(qa(m.host, '[data-ins-brain-card]').length, 5, 'All: the five again');
   } finally { await m.unmount(); clean(); }
 });
@@ -128,15 +130,15 @@ await provesAsync({ ...C, id: 'v6889.s9.b2.the_use_pane_is_named_for_every_brain
   } finally { await m.unmount(); clean(); }
 });
 
-await provesAsync({ ...C, id: 'v6889.s9.b3.a_gemma_row_never_reads_qwen', sourceRef: 'turnsView.ts whoLabel (the record\'s localModel); ConversationReplay.tsx whoOf; InsightsOverview brain cards; FeelsFast.tsx WHO' }, async () => {
+await provesAsync({ ...C, id: 'v6889.s9.b3.a_gemma_row_never_reads_qwen', sourceRef: 'turnsView.ts whoLabel (the record\'s localModel); ConversationReplay.tsx whoOf; InsightsScoreboard brain cards; FeelsFast.tsx WHO' }, async () => {
   const gemma = RECORDS.find(r => r.turnId === 't-gemma')!;
   assert.equal(whoLabel(gemma), 'Gemma', 'the Turns tab\'s "Who answered"'); assert.equal(whoLabel(RECORDS.find(r => r.turnId === 't-paid')!), 'Gemini 4 Hydrogen', 'a paid row by its model\'s name');
   assert.equal(whoOf(RECORDS as never[], 'Made-up ask t-gemma'), 'Gemma', 'the replay\'s sentence row'); assert.equal(whoOf(RECORDS as never[], 'Made-up ask t-pcc'), 'Private cloud');
   serve();
-  const m = await mount(<Lens tab="turns" />);
+  const m = await mount(<Lens tab="lab" area="turns" />);
   try {
     const row = q(m.host, '[data-turn="t-gemma"]')!; assert.doesNotMatch(row.textContent ?? '', /Qwen/); assert.match(row.textContent ?? '', /Gemma/);
-    await m.render(<Lens tab="overview" />);
+    await m.render(<Lens tab="scoreboard" />);
     const card = q(m.host, '[data-ins-brain-card="local:gemma4-e4b"]')!; assert.doesNotMatch(card.textContent ?? '', /Qwen/, 'her card never says Qwen');
     await m.render(<Lens tab="health" />);
     assert.doesNotMatch(q(m.host, '[data-ins-feels-fast]')?.textContent ?? '', /Qwen answered|Apple, then Qwen/, 'Feels fast names the deep brain, not Qwen');

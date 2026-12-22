@@ -6,6 +6,7 @@
 import '../../../src/index.css';
 import { createRoot } from 'react-dom/client';
 import { TaiCapabilitiesWorkspace } from '../../../src/components/TaiCapabilitiesWorkspace';
+import { TaiWorkspaceFrame } from '../../../src/components/TaiWorkspaceFrame';
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
 globalThis.fetch = (async (url: RequestInfo | URL) => {
@@ -26,7 +27,7 @@ const contentOf = (e: Element | null): Box | null => {
   return { left, top, right, bottom, width: right - left, height: bottom - top };
 };
 
-/** Abilities › Controls, at the width the browser has now. */
+/** Abilities › Overview, at the width the browser has now. */
 async function run() {
   await wait(300);
   const root = q('[data-tai-controls]');
@@ -37,18 +38,19 @@ async function run() {
     rootClass: root?.className ?? null, root: boxOf(root), rootContent: contentOf(root),
     readouts: Array.from(document.querySelectorAll('[data-tai-controls] [data-tai-readout]')).map(e => ({ id: e.getAttribute('data-tai-readout'), box: boxOf(e) })),
     strip: boxOf(q('[data-tai-controls-readouts]')),
-    groups: ['local', 'seat', 'cloud'].map(g => ({ id: g, box: boxOf(group(g)), grid: boxOf(gridOf(g)) })),
-    masters: Array.from(document.querySelectorAll('[data-tai-controls-group="local"] [data-tai-control-master]')).map(e => ({ id: e.getAttribute('data-tai-control-master'), box: boxOf(e) })),
+    groups: ['masters'].map(g => ({ id: g, box: boxOf(group(g)), grid: boxOf(gridOf(g)) })),
+    masters: Array.from(document.querySelectorAll('[data-tai-controls-group="masters"] [data-tai-control-master]')).map(e => ({ id: e.getAttribute('data-tai-control-master'), box: boxOf(e) })),
     alwaysAsks: boxOf(q('[data-tai-always-asks]')),
   };
 }
-/** Abilities › This Mac, opened by its tab: the section's card grid and the cards in it. */
+/** Abilities › Automations & Retention › Advanced: its card grid and the cards in it. */
 async function mac() {
-  (q('[role="tab"][data-tab="mac"]') as HTMLElement | null)?.click();
+  (q('[role="tab"][data-tab="automations"]') as HTMLElement | null)?.click();
+  await wait(300); (q('[data-tai-advanced-toggle]') as HTMLElement | null)?.click();
   const end = Date.now() + 20000;
-  while (!q('[data-tai-ability-group="mac"] [data-tai-mac-command-pills]')) { if (Date.now() > end) throw new Error('This Mac did not mount'); await wait(100); }
+  while (!q('[data-tai-ability-group="advanced"] [data-tai-mac-command-pills]')) { if (Date.now() > end) throw new Error('Advanced did not mount'); await wait(100); }
   await wait(300);
-  const grid = q('[data-tai-ability-group="mac"] > .ui-card-grid'), card = q('[data-tai-mac-command-pills]');
+  const grid = q('[data-tai-ability-group="advanced"] > .ui-card-grid'), card = q('[data-tai-mac-command-pills]');
   const cards = grid ? Array.from(grid.children) : [];
   return {
     width: window.innerWidth, scrollWidth: document.documentElement.scrollWidth,
@@ -57,4 +59,4 @@ async function mac() {
   };
 }
 (window as unknown as { controlsLayout: unknown }).controlsLayout = { run, mac };
-createRoot(document.getElementById('root')!).render(<main data-page style={{ padding: 24, boxSizing: 'border-box', background: 'var(--bg)' }}><TaiCapabilitiesWorkspace /></main>);
+createRoot(document.getElementById('root')!).render(<main data-page style={{ padding: 24, boxSizing: 'border-box', background: 'var(--bg)' }}><TaiWorkspaceFrame area="tai-capabilities"><TaiCapabilitiesWorkspace /></TaiWorkspaceFrame></main>);

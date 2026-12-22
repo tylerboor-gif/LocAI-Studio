@@ -70,6 +70,7 @@ export function CheckRunCard({ run }: { run: CheckRun }) {
         <div className="ins-check-go-words">
           <span className="ins-check-total" data-ins-check-line>{run.running ? run.progressLine ?? 'Starting…' : run.line}</span>
           <span className="ins-fine">{run.check === 'replay' && run.spoken ? AS_SET_UP_SPOKEN_LINE : AS_SET_UP_LINE}{run.running ? ' It goes on if you leave this page.' : ''}</span>
+          {!run.running && run.trialRuns && <span className="ins-fine" role="status" data-ins-check-waits>Lab › Workbench is trying another arrangement now. One runs at a time: stop it there, or wait for it to end.</span>}
           {!run.running && plan && <span className="ins-fine" role="status" data-ins-check-pcc-plan={plan.allowed ? 'allowed' : 'not-now'}>{plan.line}</span>}
           {!run.running && refused && plan?.overridable && plan.overrideLine && <span className="ins-fine" role="status" data-ins-check-anyway-line>{plan.overrideLine}</span>}
           {run.overrideLine && <span className="ins-fine" role="status" data-ins-check-override>{run.overrideLine}</span>}
@@ -81,8 +82,8 @@ export function CheckRunCard({ run }: { run: CheckRun }) {
           {run.running
             ? <Button variant="secondary" onClick={run.stop} data-ins-check-stop>Stop</Button>
             : <>
-              <Button variant="primary" disabled={!run.options.length || !run.status || refused} onClick={run.start} data-ins-check-start>Start</Button>
-              {refused && plan?.overridable && <Button variant="secondary" size="sm" onClick={run.runAnyway} data-ins-check-run-anyway>Run it anyway</Button>}
+              <Button variant="primary" disabled={!run.options.length || !run.status || refused || run.trialRuns} onClick={run.start} data-ins-check-start>Start</Button>
+              {refused && plan?.overridable && !run.trialRuns && <Button variant="secondary" size="sm" onClick={run.runAnyway} data-ins-check-run-anyway>Run it anyway</Button>}
             </>}
         </ButtonRow>
       </div>

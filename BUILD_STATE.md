@@ -1,3 +1,20 @@
+# v6.8.8.11 session 5: the smoke fixes, her Thought on the stage, the paid model picker, her supporting pages (NOT RELEASED; `claude/beautiful-dijkstra-5j1qyg`, from `ebec3c5b`)
+
+Kickoff: [SESSION_5](docs/build-contract/v6.8.8.11/SESSION_5.md). Report: [GATE_S5](docs/build-contract/v6.8.8.11/GATE_S5.md). CI: TBD-CI. No Swift changed. No provider was called; $0. Stopped before Gate Z on Ty's instruction.
+
+| Gate | State |
+|---|---|
+| Kickoff | `d78ce29c` (skip marker) |
+| Gate 0: a pill sits where its neuron rests; a read answered with another call is asked again; thanks are no calendar question; no "himself"; every paid model with a record is offered | `75c3e835` code (skip marker) |
+| Gate A: her Thought on the stage (neuron, pill, inspector), only when the model sent thinking; kept with the conversation | `75c3e835` code (skip marker) |
+| Gate B: no Local brain switch or setup recap; "More brains"; paid pins and "All models", one provider at a time | `75c3e835` code (skip marker) |
+| Gate C1 to C3: reading width, `System & Remote`; Abilities in four rooms; Memory in three views | `7d01b0d8` code (skip marker) |
+| Gate C4: Check-up in three views; the check run is LocAI's, not the page's | `75c3e835` code (skip marker) |
+| Gate A and B tests, the place names | `a0273882` (skip marker) |
+| Later tests, fixes and the CI push | TBD-CI |
+
+Not done and not claimed: owner-Mac acceptance; the look against the locked mockup (the file was not in the repository); a real thinking stream from any model; the version bump, CLOSEOUT, pull request, milestone grid and merge.
+
 # v6.8.8.11 session 4: the single-test command, her memory's labels, links and word index, the Briefing Card, `recall_past` (NOT RELEASED; `claude/beautiful-dijkstra-5j1qyg`, from `acfb2cf1`)
 
 Kickoff: [SESSION_4](docs/build-contract/v6.8.8.11/SESSION_4.md). Report: [GATE_S4](docs/build-contract/v6.8.8.11/GATE_S4.md). CI run 51121981038 on `1f49c290`: 529 of 530 files, red on one test's own setup; its fix's run 51126325682 on `4ddcefa9`: green, 103 s. No Swift changed. No provider was called; $0, 0 private-cloud calls.

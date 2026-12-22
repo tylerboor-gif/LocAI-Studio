@@ -7,11 +7,13 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { InsightsSkills } from '../../src/components/insights/InsightsSkills';
-// v6.8.8.9 s9 (Gate K4; rule 19): the Skills tab shows the run's results from the page's one run hook, as the lens mounts it.
+import { CheckResults } from '../../src/components/insights/CheckResults';
+import { checkRunner } from '../../src/utils/tai/insights/checkRunStore';
+// v6.8.8.9 s9 (Gate K4; rule 19): the results come from the page's one run hook. v6.8.8.11 s5 (Gate C4, rule 19): they are the
+// Scoreboard's CheckResults (they stood inside the Skills tab).
 import { useCheckRun } from '../../src/components/insights/useCheckRun';
 import { brainList } from '../../src/utils/tai/brains/brainList';
-function SkillsPage(p: InsightsTabProps) { const run = useCheckRun(p.visible, brainList(), p.reload); return <InsightsSkills {...p} checkRun={run} />; }
+function SkillsPage(p: InsightsTabProps) { const run = useCheckRun(p.visible, brainList(), p.reload); return <CheckResults run={run} />; }
 import type { InsightsTabProps } from '../../src/components/insights/types';
 import { setInsightsTransportForTests, type InsightsSummary } from '../../src/utils/tai/insights/client';
 import { storedFailureRead, NO_RESULT_LINE } from '../../scripts/tai-native/evals.mjs';
@@ -47,13 +49,14 @@ const answer = (kept: ReturnType<typeof storedFailureRead>) => setInsightsTransp
 }) as typeof fetch);
 
 const mount = async () => {
+  checkRunner.reset();
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
   const props: InsightsTabProps = { summary: summary(), error: null, reload: () => undefined, model: 'both', range: '7d', visible: true, open: () => undefined };
   await act(async () => { root.render(<SkillsPage {...props} />); await settle(); });
   return { host, unmount: async () => { await act(async () => root.unmount()); host.remove(); } };
 };
 
-await provesAsync({ ...C, id: 'v6888.s6.t4.an_old_file_of_only_no_result_failures_gives_no_red_box_and_shows_each_not_run_line_once_with_one_closing_stop', sourceRef: 'scripts/tai-native/evals.mjs storedFailureRead; useCheckup.ts (status.last → run); InsightsSkills.tsx (data-sk-failed, data-sk-not-run)' }, async () => {
+await provesAsync({ ...C, id: 'v6888.s6.t4.an_old_file_of_only_no_result_failures_gives_no_red_box_and_shows_each_not_run_line_once_with_one_closing_stop', sourceRef: 'scripts/tai-native/evals.mjs storedFailureRead; checkRunStore.ts refresh; CheckResults.tsx (data-sk-failed, data-sk-not-run)' }, async () => {
   answer(storedFailureRead(oldFile([stepFail('latency', 'apple', OLD), stepFail('context', 'pcc', OLD)])));
   const m = await mount();
   try {
@@ -68,7 +71,7 @@ await provesAsync({ ...C, id: 'v6888.s6.t4.an_old_file_of_only_no_result_failure
   } finally { await m.unmount(); }
 });
 
-await provesAsync({ ...C, id: 'v6888.s6.t4.an_old_file_with_one_real_failure_keeps_its_red_box_with_that_failure_only', sourceRef: 'scripts/tai-native/evals.mjs storedFailureRead; InsightsSkills.tsx (data-sk-failed)' }, async () => {
+await provesAsync({ ...C, id: 'v6888.s6.t4.an_old_file_with_one_real_failure_keeps_its_red_box_with_that_failure_only', sourceRef: 'scripts/tai-native/evals.mjs storedFailureRead; CheckResults.tsx (data-sk-failed)' }, async () => {
   answer(storedFailureRead(oldFile([stepFail('latency', 'apple', OLD), stepFail('context', 'pcc', 'Two of the answers were wrong')])));
   const m = await mount();
   try {
@@ -78,10 +81,11 @@ await provesAsync({ ...C, id: 'v6888.s6.t4.an_old_file_with_one_real_failure_kee
   } finally { await m.unmount(); }
 });
 
-await provesAsync({ ...C, id: 'v6888.s6.t4.no_failed_run_and_no_last_shows_neither_a_red_box_nor_not_run_lines', sourceRef: 'scripts/tai-native/evals.mjs storedFailureRead (null); InsightsSkills.tsx' }, async () => {
+await provesAsync({ ...C, id: 'v6888.s6.t4.no_failed_run_and_no_last_shows_neither_a_red_box_nor_not_run_lines', sourceRef: 'scripts/tai-native/evals.mjs storedFailureRead (null); CheckResults.tsx' }, async () => {
   answer(storedFailureRead(null));
   const m = await mount();
   try { assert.equal(m.host.querySelector('[data-sk-failed]'), null); assert.equal(m.host.querySelector('[data-sk-not-run]'), null); } finally { await m.unmount(); }
 });
 
+checkRunner.reset();
 finishEvidenceSuite('v6888-s6-gate-t-stored-failure');

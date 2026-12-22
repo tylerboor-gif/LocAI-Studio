@@ -33,39 +33,37 @@ try {
     await until(() => r.root.findAll(n => n.props['data-memory-list']).length === 1, 'panel read');
     const n0 = calls; await settle(250); assert.equal(calls, n0, 'no polling');
     const panel = () => text(r.root.findAll(n => n.props['data-tai-memory'])[0]);
-    assert.match(panel(), /drummer is called Sam/); assert.match(panel(), /TIA learned/); assert.match(panel(), /kept by LocAI on this Mac/);
-    const id = r.root.findAll(n => n.props['data-memory'] && /drummer/.test(text(n)))[0].props['data-memory'];
-    const row = () => r.root.findAll(n => n.props['data-memory'] === id)[0];
-    await act(async () => { row().findAll(n => n.type === 'button' && text(n) === 'Correct')[0].props.onClick(); });
-    await act(async () => { row().findByType('textarea').props.onChange({ target: { value: 'Ty said: "the drummer is called Alex"' } }); });
-    await act(async () => { row().findAll(n => n.type === 'button' && text(n) === 'Save')[0].props.onClick(); });
+    assert.match(panel(), /drummer is called Sam/);
+    const press = async (attr: string) => { await act(async () => { r.root.findAll(n => n.type === 'button' && n.props[attr])[0]!.props.onClick(); }); };
+    const row = () => r.root.findAll(n => typeof n.type === 'string' && n.props['data-memory'] && /drummer/.test(text(n)))[0]!;
+    await act(async () => { row().findByType('button').props.onClick(); });
+    const inspector = () => r.root.findAll(n => typeof n.type === 'string' && n.props['data-tai-memory-inspector'])[0]!;
+    assert.match(text(inspector()), /TIA learned it/);
+    await press('data-tai-memory-edit');
+    await act(async () => { inspector().findByType('textarea').props.onChange({ target: { value: 'Ty said: "the drummer is called Alex"' } }); });
+    await press('data-tai-memory-save');
     await until(() => /drummer is called Alex/.test(panel()), 'corrected');
     assert.equal((await learnedLog(5))[0].action, 'corrected');
-    await act(async () => { row().findAll(n => n.type === 'button' && text(n) === 'Delete')[0].props.onClick(); });
+    await press('data-tai-memory-delete');
     await until(() => !/drummer is called Alex/.test(text(r.root.findAll(n => n.props['data-memory-list'])[0])), 'deleted');
     assert.ok(!(await memoryList()).some(m => /drummer/.test(m.text)));
-    // v6.8.8.3 corrective G2: the browser copy's one-build rollback period is over, so the import is retired: Storage says so and offers no import.
-    await act(async () => { r.root.findAll(n => n.type === 'button' && n.props.role === 'tab' && text(n) === 'Storage')[0].props.onClick(); });
-    await until(() => r.root.findAll(n => n.props['data-memory-import'] !== undefined).length > 0, 'Storage tab');
-    assert.match(text(r.root.findAll(n => n.props['data-memory-import'] !== undefined)[0]!), /Browser copy[\s\S]*Retired/);
+    // v6.8.8.11 s5 (Gate C3, rule 19): the retired browser copy has no card; its file is still left as it was.
+    await act(async () => { r.root.findAll(n => n.type === 'button' && n.props.role === 'tab' && text(n) === 'Manage & export')[0].props.onClick(); });
+    assert.doesNotMatch(panel(), /Browser copy/);
+    assert.match(panel(), /The memory itself is at /);
     assert.equal(r.root.findAll(n => n.type === 'button' && /Import into TIA memory/.test(text(n))).length, 0, 'no import button');
     assert.equal(await readMemory(SHARED_MEMORY_FILE), browserBefore, 'the browser copy stays as it was');
     await act(async () => r.unmount());
   });
-  await provesAsync({ claim: ['v685.memory_learned'], id: 'v6883.b.memory_page_shows_her_note_to_herself_first', evidence: ['production-mount'], sourceRef: 'TaiMemoryPanel (TIA › Memory): TaiHandoverNote is the first block, before the memory list' }, async () => {
+  await provesAsync({ claim: ['v685.memory_learned'], id: 'v6883.b.her_note_to_herself_is_under_the_briefing_card', evidence: ['production-mount'], sourceRef: 'TaiMemoryPanel: Briefing Card → TaiBriefingCard note={TaiHandoverNote}' }, async () => {
     let r!: TestRenderer.ReactTestRenderer;
     await act(async () => { r = TestRenderer.create(<TaiMemoryPanel />); });
     await until(() => r.root.findAll(n => n.props['data-memory-list']).length === 1, 'panel read');
-    const panel = r.root.findAll(n => typeof n.type === 'string' && n.props['data-tai-memory'] !== undefined)[0]!;
-    const blocks = panel.children.filter((c): c is TestRenderer.ReactTestInstance => typeof c !== 'string');
-    assert.ok(blocks.length >= 2, 'the page has more than one block');
-    // v6.8.8.3 corrective G2: the page opens with the KPI strip and the tabs; her note is the first block of the About tab.
-    assert.ok(blocks[0]!.findAll(n => n.props['data-tai-memory-kpis'] !== undefined).length > 0, 'the KPI strip is first');
-    const firstContent = blocks.find(b => b.findAll(n => n.props['data-tai-memory-kpis'] !== undefined).length === 0 && b.findAll(n => n.props.role === 'radiogroup' || n.props.role === 'tablist').length === 0)!;
-    assert.ok(firstContent.findAll(n => n.props['data-tai-handover'] !== undefined).length > 0, 'her note to herself is the first content block');
-    assert.equal(firstContent.findAll(n => n.props['data-memory-list'] !== undefined).length, 0, 'and it is not the memory list');
-    const index = (pred: (n: TestRenderer.ReactTestInstance) => boolean) => blocks.findIndex(b => pred(b) || b.findAll(pred).length > 0);
-    assert.ok(index(n => n.props['data-tai-handover'] !== undefined) < index(n => n.props['data-memory-list'] !== undefined), 'the note comes before the list');
+    const notes = () => r.root.findAll(n => typeof n.type === 'string' && n.props['data-tai-handover'] !== undefined);
+    assert.equal(notes().length, 0, 'the list comes first');
+    await act(async () => { r.root.findAll(n => n.type === 'button' && n.props['data-tai-briefing-toggle'])[0]!.props.onClick(); });
+    const card = r.root.findAll(n => typeof n.type === 'string' && n.props['data-tai-briefing'] !== undefined)[0]!;
+    assert.equal(card.findAll(n => typeof n.type === 'string' && n.props['data-tai-handover'] !== undefined).length, 1, 'her note is under the Briefing Card');
     await act(async () => r.unmount());
   });
 } finally { setNativeTransportForTests(null); setMemoryTransportForTests(null); await tai.native.shutdown(); tai.shutdown(); await new Promise<void>(r => server.close(() => r())); }

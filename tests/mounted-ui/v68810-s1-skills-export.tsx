@@ -1,10 +1,10 @@
-// v6.8.8.10 session 1 (0.5) mounted: Check-up › Skills shows each brain's latest Conversation replay with its own Export CSV
+// v6.8.8.10 session 1 (0.5) mounted: Check-up › Scoreboard shows each brain's latest Conversation replay with its own Export CSV
 // beside it, named by the brain's display name, and the run card's finish line names the brains that ran. Made-up results, no model.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { CheckResults } from '../../src/components/insights/InsightsSkills';
+import { CheckResults } from '../../src/components/insights/CheckResults';
 import { CheckRunCard } from '../../src/components/insights/CheckRunCard';
 import type { CheckRun } from '../../src/components/insights/useCheckRun';
 import { REPLAY_TURNS, type ReplayResult } from '../../src/utils/tai/telemetry/replay';
@@ -31,18 +31,20 @@ const mount = async (node: React.ReactNode) => {
   return { host, unmount: async () => { await act(async () => root.unmount()); host.remove(); } };
 };
 
-await provesAsync({ ...C, id: 'v68810.s1.skills.export_csv_beside_each_brains_replay', sourceRef: 'InsightsSkills.tsx CheckResults, ConversationReplay.tsx ReplayResults' }, async () => {
+await provesAsync({ ...C, id: 'v68810.s1.skills.export_csv_beside_each_brains_replay', sourceRef: 'CheckResults.tsx, ConversationReplay.tsx ReplayResults' }, async () => {
   const m = await mount(<CheckResults run={fake()} />);
   try {
-    const blocks = [...m.host.querySelectorAll('[data-sk-replay-brain]')];
-    assert.equal(blocks.length, 2, 'one replay block per brain');
+    // v6.8.8.11 s5 (Gate C4, rule 19): one card per run; the card names the brain and carries its Export CSV; its detail opens on demand.
+    const cards = [...m.host.querySelectorAll('[data-sk-run-row]')];
+    assert.equal(cards.length, 2, 'one result card per brain');
     for (const [i, name] of ['Qwen 3.5 4B', 'Gemma 4 E4B'].entries()) {
-      const b = blocks[i]!;
-      assert.match(b.querySelector('[data-sk-replay-brain-name]')?.textContent ?? '', new RegExp(`^${name} · Conversation replay · finished`), 'the block names the brain that ran');
-      const ex = b.querySelector('[data-sk-replay-export]');
+      const card = cards[i]!;
+      assert.ok(card.textContent!.includes(name) && card.textContent!.includes('Conversation replay') && card.textContent!.includes('Finished'), 'the card names the brain, the check and its state');
+      const ex = card.querySelector('[data-sk-export-replay]');
       assert.ok(ex, `${name}: an Export control sits inside its own result`);
       assert.equal(ex!.textContent, 'Export CSV');
       assert.match(ex!.getAttribute('aria-label') ?? '', new RegExp(name), 'the control says whose result it exports');
+      assert.ok(card.querySelector(`[data-sk-replay-brain="${card.getAttribute('data-sk-run-row')}"]`), 'and its sentences are one press away');
     }
   } finally { await m.unmount(); }
 });

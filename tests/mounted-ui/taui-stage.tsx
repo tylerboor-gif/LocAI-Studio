@@ -201,7 +201,7 @@ await provesAsync({ claim: ["v6831.tai.paid_consent_explicit", "v6831.tai.limit_
   await act(async () => one("data-tai-mode-option", "xai-realtime").props.onClick()); await settle(30);
   assert.equal(startBlocked(composerStart().props), true);
   // v6.8.8.10 s3 (A3), rule 19: no per-session approval switch; his standing "Cloud voice sessions" switch (Controls) is the approval.
-  assert.match(txt(one("data-tai-start-why")), /Turn on Cloud voice sessions under Abilities › Controls › Spending money/);
+  assert.match(txt(one("data-tai-start-why")), /Turn on Cloud voice sessions under Abilities › Overview › Spending money/);
   assert.equal(r.root.findAll((n) => typeof n.props?.className === "string" && n.props.className.startsWith("taui-consent-row")).length, 0, "no approval switch row");
   await act(async () => { saveRealtimePrefs({ voices: true }); }); await settle(10);
   assert.match(txt(one("data-tai-consent")), /Start connects one Grok voice session · up to 2 min · \$0\.08\/min · about \$0\.16 base/);

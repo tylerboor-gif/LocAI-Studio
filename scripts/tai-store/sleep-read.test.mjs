@@ -162,7 +162,7 @@ test('readIdeas: a live kind with a false start or a wrong action slips, and the
   const w = week({ timer: { right: 30, falseStarts: 1 }, play: { wrong: 2 }, media: { right: IDEA_MIN_RIGHT } }, { n: IDEA_MIN_NONE, falseStarts: 0 });
   const ideas = readIdeas(w, LIVE, said);
   assert.deepEqual(ideas.map((i) => i.kind), ['slip', 'ready'], 'the slip first');
-  assert.deepEqual(ideas[0].kinds, ['timer', 'play']); assert.match(ideas[0].text, /<timer> \(1 false start, 0 wrong\); <play> \(0 false starts, 2 wrong\)/); assert.match(ideas[0].text, /Abilities › This Mac › Mac commands/);
+  assert.deepEqual(ideas[0].kinds, ['timer', 'play']); assert.match(ideas[0].text, /<timer> \(1 false start, 0 wrong\); <play> \(0 false starts, 2 wrong\)/); assert.match(ideas[0].text, /Abilities › Automations & Retention › Advanced › Mac commands/);
   assert.deepEqual(ideas[1].kinds, ['media']);
   assert.deepEqual(readIdeas(week({ timer: { right: 30 } }), LIVE, said), [], 'a live kind with no slip is no idea');
 });

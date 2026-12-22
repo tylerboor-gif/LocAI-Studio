@@ -39,6 +39,9 @@ try {
 
     let r!: TestRenderer.ReactTestRenderer;
     await act(async () => { r = TestRenderer.create(<TaiMemoryPanel />); });
+    // v6.8.8.11 s5 (Gate C3, rule 19): her note sits under the Briefing Card, in the inspector pane
+    await until(() => r.root.findAll(n => typeof n.type === 'string' && n.props['data-memory-list']).length === 1, 'panel read');
+    await act(async () => { r.root.findAll(n => n.type === 'button' && n.props['data-tai-briefing-toggle'])[0]!.props.onClick(); });
     const note = () => r.root.findAll(n => typeof n.type === 'string' && n.props['data-tai-handover'])[0];
     await until(() => !!note() && r.root.findAll(n => typeof n.type === 'string' && n.props['data-tai-handover-written']).length > 0, 'the note is shown in TAI memory');
     const written = () => text(r.root.findAll(n => typeof n.type === 'string' && n.props['data-tai-handover-written'])[0]);

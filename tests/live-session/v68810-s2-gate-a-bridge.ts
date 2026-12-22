@@ -32,7 +32,7 @@ import { PAID_SIGHT_OF_CAPABILITY, loadPaidSight, paidMaySee, setPaidMaySee } fr
 import { createMemoryObserver } from '../../src/utils/tai/memory/observer';
 import { CONTROL_MASTERS, masterOf } from '../../src/utils/tai/capabilities/controls';
 import { DECLARED_CAPABILITIES } from '../../src/utils/tai/capabilities/declared';
-import { abilityGroupOf } from '../../src/components/TaiCapabilitiesView';
+import { abilityPlaceOf } from '../../src/components/TaiCapabilitiesView';
 import { STANDING_READS as ROW_STANDING_READS } from '../../src/components/TaiCapabilityRow';
 import { STANDING_READS } from '../../scripts/tai-native/consent.mjs';
 import { DESKTOP_FIRST_GRANT_PAGE_DEADLINE_MS, DESKTOP_PAGE_DEADLINE_MS } from '../../scripts/tai-native/desktop-bridge.mjs';
@@ -275,13 +275,13 @@ proves({ ...C, id: 'v68810.s2.a.the_camera_master_holds_three_desktop_switches_o
   assert.ok(camera.switches.some(s => s.id === 'cap:sense.look') && camera.switches.some(s => s.id === 'desk:see'), 'its other switches stand');
 });
 
-proves({ ...C, id: 'v68810.s2.a.the_three_declared_abilities_are_reads_on_this_mac_under_their_standing_consents', sourceRef: 'capabilities/declared.ts; TaiCapabilitiesView.tsx abilityGroupOf; TaiCapabilityRow.tsx STANDING_READS; consent.mjs' }, () => {
+proves({ ...C, id: 'v68810.s2.a.the_three_declared_abilities_are_reads_on_this_mac_under_their_standing_consents', sourceRef: 'capabilities/declared.ts; TaiCapabilitiesView.tsx abilityPlaceOf; TaiCapabilityRow.tsx STANDING_READS; consent.mjs' }, () => {
   const ids = ['sense.desktop.finder', 'sense.desktop.browser', 'sense.desktop.clipboard'], ledgers = ['desktop-finder', 'desktop-browser', 'desktop-clipboard'];
   ids.forEach((id, i) => {
     const c = DECLARED_CAPABILITIES.find(x => x.id === id) as any; assert.ok(c, id);
     assert.equal(c.effect, 'read'); assert.equal(c.residency, 'this-mac'); assert.equal(c.modelCallable, false, 'the brain never calls it by name: only desktop_context does');
     assert.deepEqual(c.consentFrom, { kind: 'ledger', id: ledgers[i] }); assert.equal(c.switchFrom, 'capability'); assert.equal(c.binding.module, 'desktopBridge'); assert.equal(c.binding.handler, id); assert.equal(c.egress, null);
-    assert.equal(abilityGroupOf(c), 'mac', `${id} sits with This Mac`);
+    assert.equal(abilityPlaceOf(c), 'desktop', `${id} sits with the Desktop Bridge`);
   });
   assert.deepEqual([...ROW_STANDING_READS], [...STANDING_READS], 'the page\'s standing reads equal the launcher\'s');
   for (const l of ledgers) assert.ok(STANDING_READS.includes(l));

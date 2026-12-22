@@ -26,7 +26,7 @@ test('a run that did not happen says why: a conversation is going on, and the ot
 test('a finished run prints how long it took and the private-cloud calls, then the heavier step and the changes', () => {
   const lines = heavyRunLines({ ran: true, finished: true, tookMs: 42_000, pccCalls: 5, changes: 2 }, { heavy: { stop: 'kept', candidates: 2, cases: 4, decisions: 19 } });
   assert.equal(lines[0], 'Took 42 s; 5 private-cloud calls.');
-  assert.equal(lines[1], 'The heavier step kept a change (Check-up › Health › Sleep shows it with Undo): 2 candidates on 4 cases, 19 decisions.');
+  assert.equal(lines[1], 'The heavier step kept a change (Check-up › System & Spend › Sleep shows it with Undo): 2 candidates on 4 cases, 19 decisions.');
   assert.equal(lines[2], '2 change(s) in this pass.'); assert.equal(lines.length, 3);
   assert.equal(heavyRunLines({ ran: true, tookMs: 600_000, pccCalls: 1, changes: [] }, null)[0], 'Took 10 min; 1 private-cloud call.', 'minutes past 90 seconds, a singular call');
   assert.equal(heavyRunLines({ ran: true, tookMs: 89_000, pccCalls: 0, changes: [] }, null)[0], 'Took 89 s; 0 private-cloud calls.');

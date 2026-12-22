@@ -1,19 +1,16 @@
-// v6.8.8.9 session 9, Gate S (Lane S), mounted: Abilities › Controls, the board Ty approved ("Abilities › Controls", 12-18).
-// S1 "All" becomes "Controls" with four readouts on top, the other areas as they were; S2/S3 each master throws its switches and
-// brings back the ones that were on; a pill and its ability's card are one state; S4 Zero-egress dims the cloud group with one
-// line and still overrides a cloud switch at the dispatcher; S5 the brain in the seat is the side rail's Deep brain setting,
-// a brain with no parameters reads so (no slider); S6 "Hey TIA" and its quiet-hours line are on the Microphone card and
-// nowhere else, and the voice settings differ only by them; S9 the Governor's model advice is a switch under Brains & Hub, off,
-// and its tool is absent while it is off; S10 the private cloud's card reads fm serve, never "Needs setting up" while it
-// answers. The real components and stores; the launcher is a stand-in transport (the consent ledger, made up); no Mac, no
-// model, no network, nothing reads today's date. $0.
+// v6.8.8.9 session 9, Gate S (Lane S), mounted; rewritten for v6.8.8.11 session 5, Gate C2 (Ty 12-22, locked): Abilities ›
+// Overview, four readouts and nine masters, in four rooms. S2/S3 each master throws its switches and brings back the ones that
+// were on; a pill and its ability's row are one state; S4 Zero-egress dims "What cloud brains may see" with one line and still
+// overrides a cloud switch at the dispatcher; S6 "Hey TIA" and its quiet-hours line are on the Microphone card and nowhere
+// else; S9 the Governor's model advice is a switch under Advanced, off, and its tool is absent while it is off; S10 the private
+// cloud's row reads fm serve, never "Needs setting up" while it answers. S5 (the brain in the seat) is gone from Abilities: the
+// side rail owns it. The real components and stores; the launcher is a stand-in transport (the consent ledger, made up); no
+// Mac, no model, no network, nothing reads today's date. $0.
 import '../support/setup';
-import { setPaidBrainAllowed, PAID_CARD_OFF_NOTE, PAID_CARD_ZERO_EGRESS_NOTE } from '../../src/utils/tai/brains/paidBrainPrefs';
-import { paidReadiness } from '../../src/utils/tai/brains/paidBrain';
 import { strict as assert } from 'node:assert';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { TaiControls, LOCAL_MASTERS, ZERO_EGRESS_DIMS_LINE, BrainInTheSeat } from '../../src/components/TaiControls';
+import { TaiControls, OVERVIEW_MASTERS, ZERO_EGRESS_DIMS_LINE } from '../../src/components/TaiControls';
 import { TaiCapabilitiesWorkspace } from '../../src/components/TaiCapabilitiesWorkspace';
 import { TaiCapabilitiesView } from '../../src/components/TaiCapabilitiesView';
 import { TaiVoiceEngines } from '../../src/components/TaiVoiceEngines';
@@ -23,8 +20,7 @@ import { setDispatchInputsForTests, resetDispatcherForTests, dispatchCapability,
 import { resolveTaiCapabilities, loadCapabilityInputs, pccReadiness, type ResolverInputs } from '../../src/utils/tai/capabilities/resolve';
 import { CLOUD_PREF_DEFAULTS, loadCloudPrefs, saveCloudPrefs } from '../../src/utils/tai/cloudPrefs';
 import { capabilitySwitchOn, loadShortcutPrefs, resetShortcutPrefsForTests, setCapabilitySwitch } from '../../src/utils/tai/shortcutPrefs';
-import { resetPaidChoiceForTests, paidChoice } from '../../src/utils/tai/brains/paidChoice';
-import { loadDeepBrainChoice } from '../../src/utils/tai/brains/deepSeat';
+import { resetPaidChoiceForTests } from '../../src/utils/tai/brains/paidChoice';
 import { HEY_TIA_LABEL, resetHeyTiaForTests, heyTiaOn } from '../../src/utils/tai/ambient/heyTia';
 import { armAmbient, getAmbient, resetAmbientForTests } from '../../src/utils/tai/ambient/ambient';
 import { setStandingTransportForTests } from '../../src/utils/tai/standing/client';
@@ -75,30 +71,27 @@ const pill = (h: ParentNode, sw: string, within?: ParentNode) => q(`[data-tai-co
 const pressed = (h: ParentNode, id: MasterId) => qa('[data-tai-control-switch]', master(h, id)).filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.taiControlSwitch).sort();
 
 try {
-  await provesAsync({ ...C, id: 'v6889.s9.s1.all_becomes_controls_with_four_readouts_the_eight_masters_and_the_cloud_group_and_the_other_areas_stay', sourceRef: 'TaiCapabilitiesView ABILITY_GROUPS (controls); TaiCapabilitiesWorkspace (opens on Controls); TaiControls' }, async () => {
-    fresh(); const m = await mount(<TaiCapabilitiesWorkspace vision={<section data-tai-vision-preferences>Vision</section>} />);
+  await provesAsync({ ...C, id: 'v6889.s9.s1.overview_has_four_readouts_and_the_nine_masters_in_four_rooms', sourceRef: 'TaiCapabilitiesWorkspace (opens on Overview); TaiControls OVERVIEW_MASTERS' }, async () => {
+    fresh(); const m = await mount(<TaiCapabilitiesWorkspace />);
     try {
       const tabs = qa('.tai-ability-tabs [role="tab"]', m.host);
-      assert.deepEqual(tabs.map(t => t.textContent), ['Controls', 'Decides', 'Accounts', 'This Mac', 'Web', 'Brains & Hub', 'On her own', 'Keep', 'Automations', 'Files she can read'], '"All" is "Controls"; the other areas stay');
-      assert.equal(tabs.find(t => t.getAttribute('aria-selected') === 'true')?.textContent, 'Controls', 'Abilities opens on Controls');
+      assert.deepEqual(tabs.map(t => t.textContent), ['Overview', 'Permissions & Sources', 'Hands & Guardrails', 'Automations & Retention']);
+      assert.equal(tabs.find(t => t.getAttribute('aria-selected') === 'true')?.textContent, 'Overview', 'Abilities opens on Overview');
       assert.deepEqual(qa('[data-tai-readout]', m.host).map(r => r.querySelector('.ui-stat-label')?.textContent), ['Leaves this Mac', 'Can spend money', 'Acts without asking', 'Listening'], 'four readouts on top');
-      assert.deepEqual(qa('[data-tai-controls-group="local"] [data-tai-control-master]', m.host).map(c => c.dataset.taiControlMaster), [...LOCAL_MASTERS], 'TIA on this Mac: the eight masters in the board\'s order');
-      for (const id of LOCAL_MASTERS) {
+      assert.deepEqual(qa('[data-tai-controls-group="masters"] [data-tai-control-master]', m.host).map(c => c.dataset.taiControlMaster), [...OVERVIEW_MASTERS]);
+      for (const id of OVERVIEW_MASTERS) {
         const c = master(m.host, id); assert.ok(masterSwitch(m.host, id), `${id}: its toggle on the title line`);
         assert.equal(q('.ui-card-title', c)?.textContent, masterOf(id).title); assert.equal(q('.ui-card-text', c)?.textContent, masterOf(id).says, `${id}: one plain sentence under it`);
         assert.equal(q(':scope > .ui-card-foot', c)?.textContent, `Changes: ${masterOf(id).changes}`, `${id}: where its switches live`);
         assert.equal(qa('[data-tai-control-switch]', c).length, masterOf(id).switches.length, `${id}: its switches as pills`);
       }
-      assert.deepEqual(qa('[data-tai-controls-group="cloud"] .ui-card-title', m.host).map(t => t.textContent), ['What they may see', 'What they may do', 'What they may spend', 'What she learns from them'], 'Cloud and paid brains: four cards');
-      assert.ok(q('[data-tai-controls-group="seat"]', m.host), 'the brain in the seat');
-      assert.equal(qa('[data-tai-capabilities] [data-tai-capability]', m.host).length, 0, 'Controls is the masters, not every ability card');
-      assert.equal(q('[data-tai-vision-preferences]', m.host), null, 'the Vision fold is under This Mac');
-      await click(tabs.find(t => t.textContent === 'This Mac')!); assert.equal(qa('[data-tai-vision-preferences]', m.host).length, 1, 'there it is, once');
+      assert.equal(q('[data-tai-controls-group="seat"], [data-tai-controls-group="cloud"]', m.host), null, 'no brain in the seat, no second cloud cards');
+      assert.equal(qa('[data-tai-capabilities] [data-tai-capability]', m.host).length, 0, 'Overview is the masters, not every ability row');
     } finally { await m.unmount(); }
   });
 
   await provesAsync({ ...C, id: 'v6889.s9.s3.each_master_turns_its_switches_off_and_back_on_brings_back_the_ones_that_were_on', sourceRef: 'TaiControls MasterCard → capabilities/controls.ts setMaster (remember what was on)' }, async () => {
-    for (const id of [...LOCAL_MASTERS.filter(x => x !== 'zero-egress'), 'cloud-see'] as MasterId[]) {
+    for (const id of OVERVIEW_MASTERS.filter(x => x !== 'zero-egress')) {
       fresh();
       // a made-up mix: the first switch on, every other one after it alternately off and on
       const sw = masterOf(id).switches, want = sw.filter((_, i) => i % 2 === 0).map(s => s.id).sort();
@@ -137,7 +130,7 @@ try {
     m = await mount(<TaiCapabilitiesView />);
     try {
       const card = q('[data-tai-capability="retrieval.weather"]', m.host)!; assert.equal(card.dataset.enabled, 'off', 'its card reads off');
-      await click(q('.ui-card-head [role="switch"]', card)); assert.equal(q('[data-tai-capability="retrieval.weather"]', m.host)!.dataset.enabled, 'on', 'turned on from its card');
+      await click(q('.tai-source-on [role="switch"]', card)); assert.equal(q('[data-tai-capability="retrieval.weather"]', m.host)!.dataset.enabled, 'on', 'turned on from its card');
       // "Open an app": the card's On her own, then the pill
       const choice = () => q('[role="radiogroup"]', q('[data-tai-capability="mac.app.open"]', m.host)!)!;
       await click(q('[data-segment="own"]', choice()));
@@ -152,44 +145,21 @@ try {
     try { assert.equal(q('[aria-checked="true"]', q('[role="radiogroup"]', q('[data-tai-capability="mac.app.open"]', m.host)!)!)!.dataset.segment, 'ask', 'the pill off is Asks first on its card'); } finally { await m.unmount(); }
   });
 
-  await provesAsync({ ...C, id: 'v6889.s9.s4.zero_egress_dims_the_cloud_group_with_one_line_and_still_overrides_a_cloud_switch', sourceRef: 'TaiControls cloud section (data-dimmed, ZERO_EGRESS_DIMS_LINE, disabled pills) · capabilities/dispatch.ts refusalFor (Zero-egress)' }, async () => {
+  await provesAsync({ ...C, id: 'v6889.s9.s4.zero_egress_dims_what_cloud_brains_may_see_with_one_line_and_still_overrides_a_cloud_switch', sourceRef: 'TaiControls cloud-see card (ZERO_EGRESS_DIMS_LINE, disabled pills) · capabilities/dispatch.ts' }, async () => {
     fresh(); const m = await mount(<TaiControls />);
     try {
-      const cloud = () => q('[data-tai-controls-group="cloud"]', m.host)!;
-      assert.equal(cloud().dataset.dimmed, 'false'); assert.equal(q('[data-tai-cloud-dimmed-line]', m.host), null);
+      const cloud = () => master(m.host, 'cloud-see');
+      assert.equal(q('[data-tai-cloud-dimmed-line]', m.host), null);
       await click(masterSwitch(m.host, 'zero-egress'));
-      assert.equal(cloud().dataset.dimmed, 'true', 'dimmed'); assert.equal(q('[data-tai-cloud-dimmed-line]', m.host)!.textContent, ZERO_EGRESS_DIMS_LINE, 'with one line');
+      assert.equal(q('[data-tai-cloud-dimmed-line]', cloud())!.textContent, ZERO_EGRESS_DIMS_LINE, 'with one line');
       assert.ok(qa('[data-tai-control-switch]', cloud()).length > 0 && qa('[data-tai-control-switch]', cloud()).every(b => (b as HTMLButtonElement).disabled), 'its pills are kept as they are');
       assert.equal((masterSwitch(m.host, 'cloud-see') as HTMLButtonElement).disabled, true, 'what they may see cannot be turned on past it');
-      // a cloud switch turned on from its own card is still refused where it runs
+      // a cloud switch turned on from its own row is still refused where it runs
       setCapabilitySwitch('retrieval.weather', true);
       resetDispatcherForTests(); setDispatchInputsForTests(inputs);
       const r = await dispatchCapability({ id: 'retrieval.weather', args: { latitude: 1, longitude: 2 }, requestedBy: 'owner-intent', exec: async () => ({ value: 'made up' }) });
       assert.equal(r.status, 'refused'); assert.match(r.reason, /Zero-egress is on, so nothing leaves this Mac/);
-      // v6.8.8.10 s5 (Z0.2, rule 19; was: the pill chooses nothing under Zero-egress): it is chosen at once, says why it will not answer, and does not answer
-      await click(q('[data-tai-seat-pill="paid:gemini"]', m.host)); assert.ok(paidChoice(), 'chosen'); assert.equal(q('[data-tai-seat-note]', m.host)!.textContent, PAID_CARD_ZERO_EGRESS_NOTE);
-      const ready = paidReadiness(); assert.ok(!ready.ready && ready.why === 'switch-off', 'it may not answer');
-      await click(masterSwitch(m.host, 'zero-egress')); assert.equal(cloud().dataset.dimmed, 'false', 'off: no longer dimmed');
-    } finally { await m.unmount(); }
-  });
-
-  await provesAsync({ ...C, id: 'v6889.s9.s5.the_brain_in_the_seat_is_the_deep_brain_setting_and_a_brain_with_no_parameters_says_so', sourceRef: 'TaiControls BrainInTheSeat → deepSeat.saveDeepBrain / loadDeepBrainChoice, paidChoice; modelConfig localControls (read only)' }, async () => {
-    fresh(); const m = await mount(<BrainInTheSeat />);
-    try {
-      assert.deepEqual(qa('[data-tai-seat-pill]', m.host).map(p => p.textContent), ['Private cloud', 'Cloud Pro', 'Qwen 3.5 4B', 'Gemma 4 E4B', 'Paid: Gemini', 'Paid: Claude'], 'the paid brains among the others');
-      await click(q('[data-tai-seat-pill="gemma4-e4b"]', m.host)); assert.equal(loadDeepBrainChoice(), 'gemma4-e4b', 'the same setting the side rail holds');
-      const params = q('[data-tai-seat-params="gemma4-e4b"]', m.host)!; assert.ok(params); assert.equal(params.dataset.provider, 'gemma', 'in her own tint');
-      assert.deepEqual(qa('[data-tai-seat-param]', params).map(r => r.dataset.taiSeatParam), ['temperature', 'topP', 'topK']);
-      assert.equal(qa('input', m.host).length, 0, 'read here; nothing that cannot move is drawn as a slider');
-      await click(q('[data-tai-seat-pill="pcc"]', m.host)); assert.equal(loadDeepBrainChoice(), 'pcc');
-      assert.equal(q('[data-tai-seat-params="none"] .ui-card-text', m.host)!.textContent, 'Set by Apple. Nothing here can move.');
-      // v6.8.8.10 s5 (Z0.2): with Paid brain off the pill still chooses, and the card says why it will not answer
-      await click(q('[data-tai-seat-pill="paid:gemini"]', m.host)); assert.ok(paidChoice(), 'chosen with the switch off'); assert.equal(q('[data-tai-seat-note]', m.host)!.textContent, PAID_CARD_OFF_NOTE);
-      setPaidBrainAllowed(true);
-      await click(q('[data-tai-seat-pill="paid:anthropic"]', m.host)); assert.equal(paidChoice() !== null, true, 'the paid brain chosen'); assert.equal(q('[data-tai-seat-note]', m.host)?.textContent ?? '', '', 'switch on: no note');
-      assert.equal(q('[role="radio"][aria-checked="true"]', m.host)!.dataset.taiSeatPill, 'paid:anthropic');
-      assert.match(q('[data-tai-seat-params="none"] .ui-card-text', m.host)!.textContent!, /on its card in Accounts/);
-      await click(q('[data-tai-seat-pill="qwen3.5-4b"]', m.host)); assert.equal(paidChoice(), null, 'a free brain leaves the paid one'); assert.equal(loadDeepBrainChoice(), 'qwen3.5-4b');
+      await click(masterSwitch(m.host, 'zero-egress')); assert.equal(q('[data-tai-cloud-dimmed-line]', m.host), null, 'off: no longer dimmed');
     } finally { await m.unmount(); }
   });
 
@@ -212,14 +182,16 @@ try {
     } finally { await m.unmount(); }
   });
 
-  await provesAsync({ ...C, id: 'v6889.s9.s9.the_governors_model_advice_is_a_switch_under_brains_off_and_its_tool_is_absent_while_off', sourceRef: 'capabilities/declared.ts retrieval.governor-advice (defaultOff); governorAdvice.ts governorAdviceTools, runGovernorAdvice; TaiCapabilitiesView abilityGroupOf' }, async () => {
+  await provesAsync({ ...C, id: 'v6889.s9.s9.the_governors_model_advice_is_a_switch_under_advanced_off_and_its_tool_is_absent_while_off', sourceRef: 'capabilities/declared.ts retrieval.governor-advice (defaultOff); governorAdvice.ts governorAdviceTools, runGovernorAdvice; TaiCapabilitiesView abilityGroupOf' }, async () => {
     fresh();
     assert.deepEqual(governorAdviceTools(), [], 'off: no tool is offered');
     assert.deepEqual(await runGovernorAdvice({ task: 'A made-up coding task', context: { turnIndex: 1 } as TaiResponderContext, getEvidenceContext: () => ({}) as never }), { ran: false, note: GOVERNOR_OFF_NOTE }, 'a call while off runs nothing');
-    const m = await mount(<TaiCapabilitiesView group="brains" />);
+    const m = await mount(<TaiCapabilitiesView room="automations" />);
     try {
-      const card = q(`[data-tai-capability="${GOVERNOR_ADVICE_ID}"]`, m.host)!; assert.ok(card, 'its card under Brains & Hub'); assert.equal(card.dataset.enabled, 'off', 'off by default');
-      await click(q('.ui-card-head [role="switch"]', card));
+      assert.equal(q(`[data-tai-capability="${GOVERNOR_ADVICE_ID}"]`, m.host), null, 'not before Advanced is opened');
+      await click(q('[data-tai-advanced-toggle]', m.host));
+      const card = q(`[data-tai-capability="${GOVERNOR_ADVICE_ID}"]`, m.host)!; assert.ok(card, 'its row under Advanced'); assert.equal(card.dataset.enabled, 'off', 'off by default');
+      await click(q('.tai-source-on [role="switch"]', card));
     } finally { await m.unmount(); }
     assert.deepEqual(governorAdviceTools().map(t => t.function.name), [GOVERNOR_ADVICE_TOOL_NAME], 'on: the one tool');
     // on: one evidence card, the frozen preview, advice only (a stand-in Governor; the real dispatcher)
@@ -238,7 +210,7 @@ try {
     fresh(); saveCloudPrefs({ appleCloud: false });   // the Deep brain on a model on this Mac: the lane's switch off, the private cloud still serving
     const of = () => resolveTaiCapabilities(inputs()).entries.find(e => e.id === 'cloud.apple-cloud')!;
     assert.equal(of().readiness, 'ready', 'fm serve is ready'); assert.notEqual(of().approval.policy, 'refused', 'its switch being off is not "needs setting up"'); assert.equal(of().enabled, false);
-    const m = await mount(<TaiCapabilitiesView group="brains" />);
+    const m = await mount(<TaiCapabilitiesView />);
     try {
       const status = q('[data-tai-capability="cloud.apple-cloud"] [data-tai-ability-status]', m.host)!; assert.equal(status.dataset.taiAbilityStatus, 'ready'); assert.equal(status.textContent, 'Ready');
       assert.doesNotMatch(m.host.textContent!, /Needs setting up/);
@@ -253,4 +225,4 @@ try {
     resetDispatcherForTests(); setDispatchInputsForTests(inputs); assert.ok((await dispatchSnapshot('cloud.apple-cloud')).entries.some(e => e.id === 'cloud.apple-cloud'));
   });
 } finally { setDispatchInputsForTests(null); setNativeTransportForTests(null); setStandingTransportForTests(null); resetShortcutPrefsForTests(); resetHeyTiaForTests(); resetAmbientForTests(); }
-finishEvidenceSuite('v6889 s9 Gate S: Abilities › Controls');
+finishEvidenceSuite('v6889 s9 Gate S: Abilities › Overview');

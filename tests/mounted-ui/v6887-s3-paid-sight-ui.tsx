@@ -1,17 +1,17 @@
-// v6.8.8.7 session 3, Gate L2 mounted; rewritten in session 4 (Gate P5, Ty 12-08: a toggle inside every card "landed kind of
-// sloppily"): ONE card, "What the paid brain may see", in Brains & Hub, and a small tag on each source's own card. Real
-// TaiCapabilitiesView (with TaiReadersPanel and the Brains card) over a stand-in launcher that keeps LocAI's consent ledger; no
-// provider, no network, no macOS prompt. $0.
-// Proves: the one card has one row (a toggle) per source, all off, and one "Every source" control; each source's own card carries
-// only the tag "Paid brain: off" (no toggle inside it), the tag leads to the card and follows its row; a row changes only itself
-// (no consent written, the ability card's own switch unmoved), is kept on this Mac (the one preference key), survives a remount,
-// and turning it off removes it; "Every source" turns all on or all off; a change made elsewhere shows at once; the Zero-egress
-// card turns every source off and leaves the paid card, a row turned on while it is on turns it off and the card says so.
+// v6.8.8.7 session 3, Gate L2 mounted; rewritten in session 4 (Gate P5) and again in v6.8.8.11 session 5 (Gate C2; Ty 12-22,
+// locked): each source's "Cloud may see" is on its own row, beside its On; the card that listed them again and the tags are
+// gone; Overview's "What cloud brains may see" is all of them together. Real TaiCapabilitiesView and TaiCapabilitiesWorkspace
+// over a stand-in launcher that keeps LocAI's consent ledger; no provider, no network, no macOS prompt. $0.
+// Proves: every source is off and nothing is stored on opening; a row changes only itself (no consent written, its own On
+// switch unmoved), is kept on this Mac in the one key, survives a remount, and off removes it; a change made elsewhere shows at
+// once; the Overview master turns every source off and back on the ones that were on; Zero-egress turns every source off and
+// leaves the paid card, and a row turned on while it is on turns it off and says so.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TaiCapabilitiesView } from '../../src/components/TaiCapabilitiesView';
+import { TaiCapabilitiesWorkspace } from '../../src/components/TaiCapabilitiesWorkspace';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { setDispatchInputsForTests, resetDispatcherForTests } from '../../src/utils/tai/capabilities/dispatch';
 import type { ResolverInputs } from '../../src/utils/tai/capabilities/resolve';
@@ -19,7 +19,6 @@ import { CLOUD_PREF_DEFAULTS, loadCloudPrefs, saveCloudPrefs } from '../../src/u
 import { loadShortcutPrefs, resetShortcutPrefsForTests, setCapabilitySwitch } from '../../src/utils/tai/shortcutPrefs';
 import { PAID_SIGHT_KEY, loadPaidSight, setPaidMaySee, ZERO_EGRESS_OFF_LINE } from '../../src/utils/tai/brains/paidSight';
 import { paidChoice, selectPaidCard, resetPaidBrainForTests } from '../../src/utils/tai/brains/paidBrain';
-import { takePaidSightRequest } from '../../src/components/TaiPaidSight';
 import { PAID_SEEABLE } from '../../src/utils/tai/sourcePolicy';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
@@ -75,101 +74,79 @@ const rowText = (id: string) => q(`[data-tai-capability="${id}"]`)?.textContent 
 const fresh = (armed: Record<string, Partial<Row>> = {}, p: Record<string, string> = {}) => { resetShortcutPrefsForTests(); resetDispatcherForTests(); saveCloudPrefs({ ...CLOUD_PREF_DEFAULTS }); reset(armed, p); };
 
 
+const CARDS: Array<[string, string]> = [['calendar', 'sense.calendar.read'], ['notes', 'notes.read'], ['spotlight', 'sense.spotlight.search'], ['desk', 'sense.desk.look'], ['look', 'sense.look'], ['memory', 'memory.recall'], ['reminders', 'sense.reminders.read'], ['contacts', 'sense.contacts.read']];
 const clearSight = () => { localStorage.removeItem(PAID_SIGHT_KEY); };
 
-const PAID = (s: string) => q(`[data-tai-paid-sight-card] [data-tai-paid-sight="${s}"]`);
-const paidSwitch = (s: string) => q(`[data-tai-paid-sight-card] [data-tai-paid-sight="${s}"] [role="switch"]`);
-const tag = (s: string) => q(`[data-tai-paid-sight-tag="${s}"]`);
-const CARDS: Array<[string, string]> = [['calendar', 'sense.calendar.read'], ['notes', 'notes.read'], ['spotlight', 'sense.spotlight.search'], ['desk', 'sense.desk.look'], ['look', 'sense.look'], ['memory', 'memory.recall'], ['reminders', 'sense.reminders.read'], ['contacts', 'sense.contacts.read']];
+const sws = (s: string) => qa(`[data-tai-cloud-may-see="${s}"]`);
+const paidSwitch = (s: string) => sws(s)[0] ?? null;
+const onOf = (s: string) => paidSwitch(s)?.getAttribute('aria-checked') === 'true';
+const workspace = async () => { root = createRoot(host); await act(async () => { root.render(<TaiCapabilitiesWorkspace />); await settle(120); }); };
+const tab = (label: string) => click(qa('.tai-ability-tabs [role="tab"]').find(t => t.textContent === label) ?? null);
+const master = () => q('[data-tai-control-master="cloud-see"] .ui-card-head [role="switch"]');
+const zeroMaster = () => q('[data-tai-control-master="zero-egress"] .ui-card-head [role="switch"]');
 try {
-  await provesAsync({ ...C, id: 'v6887.s4.p5.one_card_has_a_row_per_source_all_off_and_each_source_card_carries_only_a_tag', sourceRef: 'TaiPaidSight TaiPaidSightCard, PaidSightTag; TaiCapabilitiesView PAID_SIGHT_OF_CAPABILITY; TaiReadersPanel' }, async () => {
+  await provesAsync({ ...C, id: 'v6887.s4.p5.every_source_has_its_switch_on_its_own_row_all_off_and_nothing_is_stored_on_opening', sourceRef: 'TaiCapabilitiesView / TaiReadersPanel row → CloudMaySee; PAID_SIGHT_OF_CAPABILITY' }, async () => {
     fresh(); clearSight(); await mount();
     try {
-      const sourceOrder = PAID_SEEABLE.map(x => x.source);
-      assert.equal(qa('[data-tai-paid-sight-card]').length, 1, 'one card, however many sources');
-      const brains = q('[data-tai-paid-sight-card]')!;
-      assert.match(brains.textContent ?? '', /What the paid brain may see/);
-      assert.deepEqual([...brains.querySelectorAll('[data-tai-paid-sight]')].map(e => e.getAttribute('data-tai-paid-sight')), sourceOrder, 'one row per source, in the source list\'s order');
-      assert.deepEqual([...sourceOrder].sort(), PAID_SEEABLE.map(x => x.source).sort(), 'every source the code lists, once'); assert.ok(sourceOrder.length >= 13 && sourceOrder.includes('documents' as never), 'the twelve of v6.8.8.7 and, from v6.8.8.9 s3 D3, documents');
-      assert.ok(sourceOrder.every(s => PAID(s)!.getAttribute('data-on') === 'off' && paidSwitch(s)!.getAttribute('aria-checked') === 'false'), 'all off');
-      assert.ok(brains.querySelector('[data-tai-paid-sight-all]') || q('[data-tai-paid-sight-all]'), 'one control for every source');
-      assert.match(brains.querySelector('[data-state]')?.textContent ?? '', new RegExp(`^0 of ${PAID_SEEABLE.length} on$`), 'the card says how many are on');
-      // each source's own card: only a tag, no toggle
-      for (const [source, cap] of CARDS) {
-        const card = q(`[data-tai-capability="${cap}"]`); assert.ok(card, `${cap} has a card`);
-        const t = card!.querySelector(`[data-tai-paid-sight-tag="${source}"]`); assert.ok(t, `${cap}: the tag for ${source} is on its card`);
-        assert.equal(t!.textContent, 'Paid brain: off'); assert.equal(t!.getAttribute('data-on'), 'off'); assert.equal(t!.tagName, 'BUTTON');
-        assert.equal(card!.querySelectorAll('[data-tai-paid-sight-tag]').length, 1, `${cap}: one tag on the card`);
-        assert.equal(card!.querySelector('[data-tai-paid-sight], [data-tai-paid-sight-card]'), null, `${cap}: no toggle inside the source's card`);
-        assert.doesNotMatch(card!.textContent ?? '', /The paid brain may see this|a paid deep brain is never sent/i, `${cap}: the old toggle's words are gone`);
-      }
-      const accounts = qa('[data-tai-mail-account]'); assert.ok(accounts.length >= 1);
-      assert.ok(accounts.every(a => a.querySelector('[data-tai-paid-sight-tag="mail"]')?.textContent === 'Paid brain: off'), 'each Mail account\'s card has the tag');
+      const rows = PAID_SEEABLE.filter(x => sws(x.source).length);
+      assert.ok(rows.length >= 8, `${rows.length} sources have their switch on a row`);
+      for (const [source, cap] of CARDS) assert.ok(q(`[data-tai-capability="${cap}"] > .tai-source-cloud [data-tai-cloud-may-see="${source}"]`), `${cap}: ${source} on its own row`);
+      assert.ok(qa('[data-tai-mail-account]').every(a => a.querySelector('.tai-source-cloud [data-tai-cloud-may-see="mail"]')), 'each Mail account row has it');
+      assert.ok(rows.every(x => sws(x.source).every(s => s.getAttribute('aria-checked') === 'false')), 'all off');
+      assert.equal(q('[data-tai-paid-sight-card], [data-tai-paid-sight-tag]'), null, 'no second list of them');
       assert.equal(localStorage.getItem(PAID_SIGHT_KEY), null, 'opening the page stores nothing'); assert.equal(writes().length, 0);
     } finally { await unmount(); }
   });
 
-  await provesAsync({ ...C, id: 'v6887.s4.p5.a_row_changes_only_itself_is_kept_survives_a_remount_and_its_tag_follows_and_leads_to_the_card', sourceRef: 'TaiPaidSightCard Toggle → setPaidMaySee; PaidSightTag → requestPaidSightCard' }, async () => {
+  await provesAsync({ ...C, id: 'v6887.s4.p5.a_row_changes_only_itself_is_kept_and_survives_a_remount', sourceRef: 'CloudMaySee Toggle → setPaidMaySee' }, async () => {
     fresh(); clearSight(); await mount();
     try {
       const own = checked('sense.calendar.read');
       await click(paidSwitch('calendar'));
-      assert.equal(PAID('calendar')!.getAttribute('data-on'), 'on');
+      assert.equal(onOf('calendar'), true);
       assert.deepEqual(loadPaidSight(), { calendar: true }); assert.deepEqual(JSON.parse(localStorage.getItem(PAID_SIGHT_KEY)!), { calendar: true }, 'kept on this Mac in the one key');
-      assert.equal(tag('calendar')!.textContent, 'Paid brain: on', 'the source card\'s tag follows its row'); assert.equal(tag('mail')!.textContent, 'Paid brain: off', 'no other source moved');
-      assert.equal(PAID('mail')!.getAttribute('data-on'), 'off'); assert.equal(checked('sense.calendar.read'), own, 'the ability card\'s own switch did not move');
+      assert.equal(onOf('mail'), false, 'no other source moved'); assert.equal(checked('sense.calendar.read'), own, 'the row\'s own On switch did not move');
       assert.equal(writes().length, 0, 'no consent was armed or disarmed'); assert.equal(ledger['calendar-read']!.armed, false);
-      await click(paidSwitch('shelf')); await click(paidSwitch('mail')); await click(paidSwitch('memory'));
-      assert.deepEqual(loadPaidSight(), { calendar: true, shelf: true, mail: true, memory: true });
-      assert.ok(qa('[data-tai-paid-sight-tag="mail"]').every(t => t.textContent === 'Paid brain: on'), 'every Mail account\'s tag follows');
-      assert.match(q('[data-tai-paid-sight-card] [data-state]')?.textContent ?? '', new RegExp(`^4 of ${PAID_SEEABLE.length} on$`));
-      // the tag leads to the card
-      takePaidSightRequest(); await click(tag('notes')); assert.equal(takePaidSightRequest(), true, 'pressing a tag asks for the card'); assert.equal(takePaidSightRequest(), false, 'once');
+      await click(paidSwitch('mail')); await click(paidSwitch('memory'));
+      assert.deepEqual(loadPaidSight(), { calendar: true, mail: true, memory: true });
+      assert.ok(sws('mail').every(s => s.getAttribute('aria-checked') === 'true'), 'every Mail account row follows');
     } finally { await unmount(); }
     await mount();
     try {
-      for (const s of ['calendar', 'shelf', 'mail', 'memory']) assert.equal(PAID(s)!.getAttribute('data-on'), 'on', `${s} is still on after a remount`);
-      assert.equal(PAID('notes')!.getAttribute('data-on'), 'off');
+      for (const s of ['calendar', 'mail', 'memory']) assert.equal(onOf(s), true, `${s} is still on after a remount`);
+      assert.equal(onOf('notes'), false);
       await click(paidSwitch('calendar'));
-      assert.equal(PAID('calendar')!.getAttribute('data-on'), 'off'); assert.deepEqual(loadPaidSight(), { shelf: true, mail: true, memory: true }, 'off removes it');
+      assert.equal(onOf('calendar'), false); assert.deepEqual(loadPaidSight(), { mail: true, memory: true }, 'off removes it');
       await act(async () => { setPaidMaySee('notes', true); await settle(); });
-      assert.equal(PAID('notes')!.getAttribute('data-on'), 'on', 'a change made elsewhere shows at once'); assert.equal(tag('notes')!.textContent, 'Paid brain: on');
+      assert.equal(onOf('notes'), true, 'a change made elsewhere shows at once');
       assert.equal(writes().length, 0);
     } finally { await unmount(); clearSight(); }
   });
 
-  await provesAsync({ ...C, id: 'v6887.s4.p5.every_source_turns_all_on_or_all_off_and_says_nothing_of_zero_egress_when_it_was_off', sourceRef: 'TaiPaidSightCard (data-tai-paid-sight-all) → setAllPaidSight' }, async () => {
-    fresh(); clearSight(); await mount();
+  await provesAsync({ ...C, id: 'v6887.s4.p5.the_overview_master_turns_every_source_off_and_brings_back_those_that_were_on', sourceRef: 'TaiControls → controls.ts setMaster(cloud-see)' }, async () => {
+    fresh(); clearSight(); setPaidMaySee('calendar', true); setPaidMaySee('shelf', true); await workspace();
     try {
-      const all = () => q('[data-tai-paid-sight-all]')!.closest('[role="switch"]') ?? q('[data-tai-paid-sight-all]')!.querySelector('[role="switch"]') ?? q('[data-tai-paid-sight-all]')!;
-      await click(all());
-      assert.deepEqual(Object.keys(loadPaidSight()).sort(), PAID_SEEABLE.map(x => x.source).sort(), 'every source on'); assert.ok(PAID_SEEABLE.every(x => PAID(x.source)!.getAttribute('data-on') === 'on'));
-      assert.ok(qa('[data-tai-paid-sight-tag]').every(t => t.textContent === 'Paid brain: on'), 'every tag follows');
-      assert.equal(q('[data-tai-paid-sight-zero]'), null, 'Zero-egress was not on: no line about it');
-      await click(all()); assert.deepEqual(loadPaidSight(), {}, 'every source off'); assert.equal(localStorage.getItem(PAID_SIGHT_KEY), '{}');
-      assert.ok(PAID_SEEABLE.every(x => PAID(x.source)!.getAttribute('data-on') === 'off'));
+      await click(master()); assert.deepEqual(loadPaidSight(), {}, 'every source off');
+      await click(master()); assert.deepEqual(loadPaidSight(), { calendar: true, shelf: true }, 'the ones that were on');
       assert.equal(writes().length, 0, 'no consent was written');
     } finally { await unmount(); clearSight(); }
   });
 
-  await provesAsync({ ...C, id: 'v6887.s4.p6.the_zero_egress_card_turns_every_source_off_and_leaves_the_paid_card_and_a_row_turns_it_off', sourceRef: 'TaiCapabilitiesView Zero-egress card → setZeroEgress; TaiPaidSightCard → setPaidMaySee' }, async () => {
-    fresh(); clearSight(); resetPaidBrainForTests(); await mount();
+  await provesAsync({ ...C, id: 'v6887.s4.p6.zero_egress_turns_every_source_off_and_leaves_the_paid_card_and_a_row_turns_it_off', sourceRef: 'TaiControls Zero-egress master → setZeroEgress; CloudMaySee → setPaidMaySee' }, async () => {
+    fresh(); clearSight(); resetPaidBrainForTests(); setPaidMaySee('calendar', true); setPaidMaySee('memory', true); await workspace();
     try {
-      const zeroSwitch = () => q('[data-tai-zero-egress] [role="switch"]')!;
-      await click(paidSwitch('calendar')); await click(paidSwitch('memory')); selectPaidCard(true);
-      assert.deepEqual(loadPaidSight(), { calendar: true, memory: true }); assert.ok(paidChoice()); assert.equal(q('[data-tai-zero-egress]')!.getAttribute('data-tai-zero-egress'), 'off');
-      await click(zeroSwitch());
-      assert.equal(q('[data-tai-zero-egress]')!.getAttribute('data-tai-zero-egress'), 'on'); assert.equal(loadCloudPrefs().zeroEgress, true);
-      assert.deepEqual(loadPaidSight(), {}, 'every source is off'); assert.ok(PAID_SEEABLE.every(x => PAID(x.source)!.getAttribute('data-on') === 'off'), 'and the card shows them off'); assert.equal(paidChoice(), null, 'the paid card is left');
-      assert.ok(qa('[data-tai-paid-sight-tag]').every(t => t.textContent === 'Paid brain: off'));
-      await click(zeroSwitch());
-      assert.equal(loadCloudPrefs().zeroEgress, false); assert.deepEqual(loadPaidSight(), {}, 'turning Zero-egress off brings no source back'); assert.equal(paidChoice(), null, 'nor the card');
-      // a source turned on while Zero-egress is on turns Zero-egress off, and the card says so
-      await click(zeroSwitch()); assert.equal(loadCloudPrefs().zeroEgress, true);
+      selectPaidCard(true); assert.ok(paidChoice());
+      await click(zeroMaster()); assert.equal(loadCloudPrefs().zeroEgress, true);
+      assert.deepEqual(loadPaidSight(), {}, 'every source is off'); assert.equal(paidChoice(), null, 'the paid card is left');
+      await click(zeroMaster()); assert.equal(loadCloudPrefs().zeroEgress, false); assert.equal(paidChoice(), null, 'the card does not come back');
+      // a source turned on while Zero-egress is on turns Zero-egress off, and its row says so
+      await click(zeroMaster()); assert.equal(loadCloudPrefs().zeroEgress, true);
+      await tab('Permissions & Sources');
+      assert.ok(sws('calendar').every(s => s.getAttribute('aria-checked') === 'false'), 'the rows show them off');
       await click(paidSwitch('notes'));
-      assert.equal(loadCloudPrefs().zeroEgress, false, 'Zero-egress is off now'); assert.equal(q('[data-tai-zero-egress]')!.getAttribute('data-tai-zero-egress'), 'off'); assert.deepEqual(loadPaidSight(), { notes: true });
+      assert.equal(loadCloudPrefs().zeroEgress, false, 'Zero-egress is off now'); assert.deepEqual(loadPaidSight(), { notes: true });
       assert.equal(q('[data-tai-paid-sight-zero]')!.textContent, ZERO_EGRESS_OFF_LINE);
     } finally { await unmount(); clearSight(); resetPaidBrainForTests(); }
   });
 } finally { setNativeTransportForTests(null); setDispatchInputsForTests(null as never); resetDispatcherForTests(); }
-finishEvidenceSuite('v6.8.8.7 s4 Gate P5 mounted: one card for what the paid brain may see, a tag on each source card');
+finishEvidenceSuite('v6.8.8.7 s4 Gate P5 mounted: what a paid brain may see is on each source\'s own row');

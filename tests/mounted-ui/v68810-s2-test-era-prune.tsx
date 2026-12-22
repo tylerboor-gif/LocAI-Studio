@@ -52,11 +52,11 @@ try {
     let r!: TestRenderer.ReactTestRenderer;
     await act(async () => { r = TestRenderer.create(<TaiMemoryPanel />); });
     await until(() => r.root.findAll(n => n.props['data-memory-list']).length > 0, 'panel read');
-    await openTab(r, 'What she learned');
+    await openTab(r, 'Manage & export');
     const button = () => r.root.findAll(n => n.type === 'button' && n.props['data-tai-prune-test-era'])[0]!;
     const confirm = () => r.root.findAll(n => typeof n.type === 'string' && n.props['data-tai-prune-confirm']);
     const click = async (attr: string) => { await act(async () => { r.root.findAll(n => n.type === 'button' && n.props[attr])[0]!.props.onClick(); }); };
-    assert.equal(text(button()), 'Prune test-era memories'); assert.equal(confirm().length, 0, 'no confirm until pressed'); assert.equal(eraCalls().length, 0, 'nothing asked before the press');
+    assert.equal(text(button()), 'Count them…'); assert.match(text(r.root.findAll(n => typeof n.type === 'string' && n.props['data-tai-memory-storage'] !== undefined)[0]!), /Prune test-era memories/); assert.equal(confirm().length, 0, 'no confirm until pressed'); assert.equal(eraCalls().length, 0, 'nothing asked before the press');
     await click('data-tai-prune-test-era');
     assert.equal(confirm().length, 1); assert.equal(confirm()[0]!.props.role, 'alertdialog');
     await until(() => /2 memories came from test runs/.test(text(confirm()[0]!)), 'the confirm counts what it would remove');

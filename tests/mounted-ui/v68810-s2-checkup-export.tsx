@@ -1,6 +1,6 @@
-// v6.8.8.10 session 2 (0.4) mounted: Check-up > Skills > Latest results gives each finished Quick or Full check-up its own "Export CSV"
+// v6.8.8.10 session 2 (0.4) mounted: Check-up > Scoreboard > Latest results gives each finished Quick or Full check-up its own "Export CSV"
 // beside its row (Ty 12-20: only "Export all", 3,857 rows across 35 runs), named with the brain it ran on and when it ran. The real
-// InsightsSkills.tsx (CheckResults, checkupRunFileName) over made-up runs and a stand-in launcher fetch; the download is caught at the
+// CheckResults.tsx and InsightsSkills.tsx checkupRunFileName over made-up runs and a stand-in launcher fetch; the download is caught at the
 // anchor. No model, no clock-dependent text (the expected name is built from the same Date).
 // Proves: a finished row of each brain has a button data-sk-export-checkup={runId}, labelled Export CSV; a click asks the launcher for
 // that run alone (kind=checkup, format=csv, run=<runId>) and downloads the file checkupRunFileName names; a stopped row has it too, a failed
@@ -9,7 +9,8 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { CheckResults, checkupRunFileName } from '../../src/components/insights/InsightsSkills';
+import { CheckResults } from '../../src/components/insights/CheckResults';
+import { checkupRunFileName } from '../../src/components/insights/InsightsSkills';
 import { setTelemetryTransportForTests } from '../../src/utils/tai/telemetry/client';
 import type { CheckRun } from '../../src/components/insights/useCheckRun';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -43,7 +44,7 @@ proves({ ...C, id: 'v68810.s2.checkup_export.the_file_name_names_the_brain_and_t
   assert.equal(checkupRunFileName({ brainId: '', at: AT }), `locai-tia-checkup-brain-${stamp(AT)}.csv`); assert.ok(checkupRunFileName({ brainId: 'x'.repeat(200), at: AT }).length < 100, 'bounded');
 });
 
-await provesAsync({ ...C, id: 'v68810.s2.checkup_export.each_finished_row_exports_its_own_run_by_name', sourceRef: 'InsightsSkills.tsx CheckResults (data-sk-export-checkup), telemetry/client.ts downloadTelemetryExport' }, async () => {
+await provesAsync({ ...C, id: 'v68810.s2.checkup_export.each_finished_row_exports_its_own_run_by_name', sourceRef: 'CheckResults.tsx (data-sk-export-checkup), telemetry/client.ts downloadTelemetryExport' }, async () => {
   const asked: string[] = [], downloads: string[] = [];
   setTelemetryTransportForTests((async (u: RequestInfo | URL) => { asked.push(String(u)); return new Response('runId\nrun\n', { status: 200 }); }) as typeof fetch);
   const realCreate = URL.createObjectURL, realElement = document.createElement.bind(document);

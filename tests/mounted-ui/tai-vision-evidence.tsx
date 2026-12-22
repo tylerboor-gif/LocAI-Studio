@@ -176,7 +176,7 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     // v6.8.6.6 — the look sources moved to Native capabilities › Where TAI looks (tests/mounted-ui/v6866-look-sources.tsx);
     // Diagnostics keeps a read-only line pointing there.
     const prefs = document.querySelector('[data-tai-look-preferred-sources]')!;
-    assert.match(prefs.textContent!, /desk look Desk View only · camera ask each time .*TIA › This Mac › Where TIA looks/);
+    assert.match(prefs.textContent!, /desk look Desk View only · camera ask each time .*Abilities › Permissions & Sources › Where TIA looks/);
     assert.equal(prefs.querySelector('button, [role="listbox"], select'), null, 'read-only');
     assert.equal(lookPreferredTarget('camera'), null);
     await click(byText(document.querySelector('[data-tai-vision-diagnostics]')!, /Open manual Look diagnostics/));

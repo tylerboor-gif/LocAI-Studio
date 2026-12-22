@@ -167,7 +167,7 @@ export function ReplayTrialCard({ replay }: { replay?: ReplayRun }) {
         </ButtonRow>
         <ReplayOverrideLines replay={r} />
       </div>
-      <p className="ins-fine" role="status" data-sk-replay-state>{replayStateLine(r.progress, r.running, !r.spoken)}</p>
+      <p className="ins-fine" role="status" data-sk-replay-state>{r.otherRuns && !r.running ? 'A check from the Scoreboard is running now. One runs at a time: this one can start when it ends.' : replayStateLine(r.progress, r.running, !r.spoken)}</p>
       {!r.running && r.result && <ReplayResults result={r.result} />}
     </Surface>
   );

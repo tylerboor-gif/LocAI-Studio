@@ -935,6 +935,16 @@ const V688_REGRESSIONS: readonly string[] = [
   // v6.8.8.11 s5 Gate B: the Local brain preference retired and the paid pins; mounted: the streamlined rail, More brains, the folds and links, the paid picker
   'tests/live-session/v68811-s5-gate-b.ts',
   'tests/mounted-ui/v68811-s5-gate-b-ui.tsx',
+  // v6.8.8.11 s5 Gate C4: every old Check-up name's view, a check and a trial never at once, silent unless Spoken, six families always
+  'tests/live-session/v68811-s5-gate-c4.ts',
+  // v6.8.8.11 s5 Gate C4 mounted: a run outlives its page and views, the strip, Spoken, the Scoreboard's cards and exports, the Lab's areas and memory settings
+  'tests/mounted-ui/v68811-s5-gate-c4-ui.tsx',
+  // v6.8.8.11 s5 mounted: Mini TIA stands beside a page kept to a reading width, and what opens on the stage ends before a pinned rail
+  'tests/mounted-ui/v68811-s5-layout.tsx',
+  // v6.8.8.11 s5 Gates C1 to C3: nothing lost in four rooms, every old tab name resolves, the memory list's rules, no line points at a page that is gone, the reading width
+  'tests/live-session/v68811-s5-gate-c.ts',
+  // v6.8.8.11 s5 Gates C2 and C3, mounted: the four rooms and one row per source; the memory page against the real store
+  'tests/mounted-ui/v68811-s5-gate-c-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

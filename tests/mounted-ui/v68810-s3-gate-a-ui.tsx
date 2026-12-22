@@ -19,7 +19,7 @@ let network = 0; globalThis.fetch = (async () => { network++; throw Error('No li
 const text = (n: TestRenderer.ReactTestInstance): string => n.children.map(c => typeof c === 'string' ? c : text(c)).join(' ');
 const settle = async (ms = 30) => { await act(async () => { await new Promise(r => setTimeout(r, ms)); }); };
 const C = { claim: undefined as never, evidence: 'production-mount' as const };
-const OFF_REASON = /Turn on Cloud voice sessions under Abilities › Controls › Spending money/;
+const OFF_REASON = /Turn on Cloud voice sessions under Abilities › Overview › Spending money/;
 
 const transports: TaiTransportOption[] = [
   { mode: 'text', label: 'Notes only', available: true, egress: 'none', billing: 'None', privacy: 'None', ratePerMinuteUsd: null, rateSource: null, rateAsOf: null, bargeIn: 'stop-control-only' },

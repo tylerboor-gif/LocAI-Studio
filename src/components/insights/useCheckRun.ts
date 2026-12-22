@@ -49,6 +49,6 @@ export function useCheckRun(visible: boolean, brains: readonly BrainEntry[], onF
   const start = useCallback(() => runner.start(chosen, pccPlan), [runner, chosen, pccPlan]);
   const runAnyway = useCallback(() => runner.runAnyway(chosen, pccPlan), [runner, chosen, pccPlan]);
   return { status: s.status, list, error: s.error, check, setCheck: runner.setCheck, spoken: s.spoken, setSpoken: runner.setSpoken, picked: pick, setPicked: runner.setPicked, options, all: allOf(options), line: runLine(check, pick, options), start, stop: runner.stop, running, now: s.now,
-    progressLine: progressLineOf(s.now, s.status?.firstRun), runs: s.runs, lastCheckup: s.runs.find(r => r.checkup)?.checkup ?? s.watched ?? s.status?.last ?? null, failed: s.failed, dismissFailed: runner.dismissFailed, pccPlan, runAnyway, overrideLine: s.overrideLine };
+    progressLine: progressLineOf(s.now, s.status?.firstRun), runs: s.runs, lastCheckup: s.runs.find(r => r.checkup)?.checkup ?? s.watched ?? s.status?.last ?? null, failed: s.failed, dismissFailed: runner.dismissFailed, /** the Lab's Workbench is trying another arrangement: one run at a time */ trialRuns: s.trial.running, pccPlan, runAnyway, overrideLine: s.overrideLine };
 }
 export type CheckRun = ReturnType<typeof useCheckRun>;

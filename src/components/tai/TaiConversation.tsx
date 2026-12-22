@@ -229,7 +229,7 @@ export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRef
 }
 
 /** v6.8.8.9 s9 (C1) [Ty, 12-13, 12-18]: "Check Readiness" has left the composer. Readiness is checked by itself when a
- *  conversation starts, and its one button is in Settings › This Mac (TaiReadinessCheck). This renders nothing; the host's
+ *  conversation starts, and its one button is in Settings › System & Remote (TaiReadinessCheck). This renders nothing; the host's
  *  placement is removed with it (kept only so a host that still places it compiles). */
 export function ComposerReadiness(_: { mode: TaiSessionMode; readiness?: TaiReadiness; reason?: string; onProbe: () => void }): null {
   return null;

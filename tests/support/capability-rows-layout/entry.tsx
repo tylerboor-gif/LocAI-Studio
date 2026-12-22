@@ -6,7 +6,8 @@
 import '../../../src/index.css';
 import { createRoot } from 'react-dom/client';
 import { TaiCapabilitiesView } from '../../../src/components/TaiCapabilitiesView';
-import { SettingLayout } from '../../../src/components/ui';
+import { TaiWorkspaceFrame } from '../../../src/components/TaiWorkspaceFrame';
+import { TaiMemoryPanel } from '../../../src/components/TaiMemoryPanel';
 import { setDispatchInputsForTests } from '../../../src/utils/tai/capabilities/dispatch';
 import type { ResolverInputs } from '../../../src/utils/tai/capabilities/resolve';
 import { loadShortcutPrefs } from '../../../src/utils/tai/shortcutPrefs';
@@ -22,6 +23,9 @@ globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
   if (path === '/tai/native/consent') return json({ capabilities: ledger, log: [] });
   if (path === '/tai/native/invoke' && body.module === 'reminders' && body.op === 'lists') return frame({ lists: [{ id: 'l1', name: 'Errands', open: 3 }, { id: 'l2', name: 'Groceries', open: 7 }] });
   if (path === '/tai/native/invoke' && body.module === 'mail' && body.op === 'accounts') return frame({ accounts: [{ id: 'acct-a', name: 'Home', kind: 'icloud', supported: true, enabled: true }, { id: 'acct-b', name: 'Work', kind: 'gmail', supported: true, enabled: true }] });
+  // the Memory page: made-up memories
+  if (path === '/tai/memory/status') return json({ manifest: {}, memories: 1, bySource: {}, vectors: {}, pending: 0, path: '/made-up', journal: '', embedderAvailable: false });
+  if (path.startsWith('/tai/memory/list')) return json({ memories: [{ id: 'm1', text: 'A made-up memory that is long enough to wrap. '.repeat(8), kind: 'fact', source: 'owner', sourceRefs: [], createdAt: 1_700_000_000_000, updatedAt: 1_700_000_000_000, labels: ['studio'] }] });
   return json({}, 404);
 }) as typeof fetch;
 const mod = (id: string, extra: Record<string, unknown> = {}) => ({ id, version: '1', operations: [] as string[], readiness: 'ready', readinessReason: '', permission: 'not-required', ...extra });
@@ -35,24 +39,27 @@ type Box = { left: number; top: number; right: number; bottom: number; width: nu
 const boxOf = (e: Element | null): Box | null => { if (!e) return null; const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }; };
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
-/** Every ability card's boxes, at the width the browser has now (v6.8.8.3 corrective G2: cards, not rows). */
+/** Every source row's boxes and each page's width, at the width the browser has now. */
 async function run() {
-  await wait(300);
+  await wait(400);
   const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-tai-capabilities] [data-tai-capability]')).filter(r => r.offsetParent !== null);
+  const widths = Object.fromEntries([['abilities', '[data-tai-capabilities]'], ['memory', '[data-tai-memory]'], ['checkup', '.ins-lens > *']].map(([k, sel]) => [k, boxOf(document.querySelector(sel!))?.width ?? 0]));
   return {
-    width: window.innerWidth, scrollWidth: document.documentElement.scrollWidth,
+    width: window.innerWidth, scrollWidth: document.documentElement.scrollWidth, widths,
     rows: rows.map(r => {
-      const head = r.querySelector(':scope > .ui-card-head'), label = head?.querySelector('.ui-card-title') ?? null, status = head?.querySelector('[data-tai-ability-status]') ?? null;
-      const control = head?.querySelector(':scope > .ui-card-control') ?? null, text = r.querySelector(':scope > .ui-card-text');
+      const q = (s: string) => boxOf(r.querySelector(s));
       const children = Array.from(r.querySelectorAll<HTMLElement>('*')).filter(e => e.offsetParent !== null && e.getClientRects().length);
       const out = children.filter(e => { const b = e.getBoundingClientRect(), o = r.getBoundingClientRect(); return b.width > 0 && (b.left < o.left - 1 || b.right > o.right + 1); }).length;
-      return { id: r.getAttribute('data-tai-capability'), cls: r.className, row: boxOf(r), head: boxOf(head), label: boxOf(label), status: boxOf(status), control: boxOf(control), text: boxOf(text),
-        switches: r.querySelectorAll(':scope > .ui-card-head [role="switch"]').length, allSwitches: Array.from(r.querySelectorAll('[role="switch"]')).filter(s => !s.closest('[data-tai-paid-sight]')).length, cannotRun: /Cannot run/.test(r.textContent ?? ''), out };
+      return { id: r.getAttribute('data-tai-capability'), cls: r.className, row: boxOf(r), title: q(':scope > .tai-source-what > .tai-source-title'), says: q('.tai-source-says'), control: q(':scope > .tai-source-on > *'),
+        runs: q(':scope > .tai-source-runs'), cloud: q(':scope > .tai-source-cloud'), onSwitches: r.querySelectorAll(':scope > .tai-source-on [role="switch"]').length, cannotRun: /Cannot run/.test(r.textContent ?? ''), out };
     }),
     rawPills: document.querySelectorAll('[data-tai-capabilities] .locai-pill').length,
-    oldRows: document.querySelectorAll('[data-tai-capabilities] .ui-setting-row:not(.is-beside)').length,
   };
 }
 (window as unknown as { capLayout: unknown }).capLayout = { run };
-// v6.8.8.9 s9 (S1): the workspace opens on Controls (the masters, no ability card); every area's cards are the view with no group.
-createRoot(document.getElementById('root')!).render(<main data-page style={{ padding: 24, boxSizing: 'border-box', background: 'var(--bg)' }}>{/* v6.8.8.11 s2: as the page gives it (TaiWorkspaceFrame.tsx): a setting's control beside its label */}<SettingLayout kind="beside"><TaiCapabilitiesView /></SettingLayout></main>);
+// v6.8.8.11 s5 (Gate C): each page as the app gives it, inside TaiWorkspaceFrame (its reading width, 98-v68811-tia-pages.css).
+createRoot(document.getElementById('root')!).render(<main data-page style={{ padding: 24, boxSizing: 'border-box', background: 'var(--bg)' }}>
+  <TaiWorkspaceFrame area="tai-capabilities"><TaiCapabilitiesView /></TaiWorkspaceFrame>
+  <TaiWorkspaceFrame area="tai-memory"><TaiMemoryPanel /></TaiWorkspaceFrame>
+  <div className="ins-lens"><div>Check-up</div></div>
+</main>);

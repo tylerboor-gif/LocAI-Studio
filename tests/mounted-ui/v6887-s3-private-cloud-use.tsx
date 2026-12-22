@@ -1,4 +1,4 @@
-// v6.8.8.7 session 3, Gate F4 and F5 mounted: "Private cloud use" (Check-up › Health) shows today's numbers (answered and
+// v6.8.8.7 session 3, Gate F4 and F5 mounted: "Private cloud use" (Check-up › System & Spend) shows today's numbers (answered and
 // refused, by route), a day-by-day popover and today's conversations in a popover, and an Export that gives counts as CSV; it
 // says so when the launcher does not answer. TIA's chip is a button that opens that place, and says its window is closed or
 // being reopened. Made-up use, a stand-in reader, no launcher, no model. $0.
@@ -110,10 +110,10 @@ await provesAsync({ ...C, id: 'v6887.s3.f1.chip_says_answered_and_refused_is_a_b
       const chip = q(m.host, '[data-tia-quota-chip]')!;
       assert.equal(chip.tagName, 'BUTTON', 'the chip is a button'); assert.equal(chip.getAttribute('data-tia-quota-chip'), attr);
       assert.equal(chip.textContent, `${PROVIDER_GLYPH.apple} ${words}`, 'Apple\'s mark, then the count: the words "Private cloud:" are gone (P3)');
-      assert.match(chip.getAttribute('title')!, /Check-up › Health › Private cloud use/, 'the title leads to the use view');
+      assert.match(chip.getAttribute('title')!, /Check-up › System & Spend › Every brain's use/, 'the title leads to the use view');
       if (attr === 'down') assert.match(chip.getAttribute('title')!, new RegExp(a.down!.line.slice(0, 30).replace(/[()“”]/g, '.')), 'the down line is the title\'s first words');
       takePendingLabView(); await click(chip);
-      assert.deepEqual(peekPendingLabView(), { lens: 'tai', tab: 'health' }, 'pressing it opens TIA › Check-up › Health');
+      assert.deepEqual(peekPendingLabView(), { lens: 'tai', tab: 'health' }, 'pressing it opens TIA › Check-up › System & Spend');
     } finally { takePendingLabView(); await m.unmount(); setPccAccountTransportForTests(null); resetPccAccountForTests(); }
   }
 });
