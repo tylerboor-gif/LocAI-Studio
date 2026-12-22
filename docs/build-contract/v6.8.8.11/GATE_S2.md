@@ -68,7 +68,11 @@ Four reviewers looked for defects in the whole change, and four more tried to re
 
 ## Checked here
 
-Pending: the 340 files `node scripts/preflight.mjs --runs-ci` lists are being run.
+`npx tsc -b`, the design check and the repository hygiene check are clean. Of the 340 files `node scripts/preflight.mjs --runs-ci` lists, 337 pass. The other three:
+
+- `tai-senses.ts` needs Apple's NaturalLanguage module: the CI Mac's.
+- `v6873-replicator.tsx` (a lifted copy on the Desk Lab's stage) times out in this Linux container on `70cb2043` too, before this session. It was not among the three red files of the CI Mac's 853-file run 50878456321.
+- `tests/support/capability-rows-layout/entry.tsx` is the page a test opens, not a test; its test, `v688-k2-capability-rows-layout.ts`, passes. That test had been red wherever a browser runs it since v6.8.8.10 session 1: its page lacked the layout TIA's pages have.
 
 The Swift: the rules compiled with Swift 6.3.2 on Linux and gave the JS's answer for every app, every set of allowed apps and every way a script can end. `DesktopBridgeModule.swift` was typechecked there against small stand-ins for AppKit and Accessibility, and the scripts it writes were printed and read.
 
