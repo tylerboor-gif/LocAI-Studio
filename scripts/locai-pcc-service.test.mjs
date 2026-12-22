@@ -7,7 +7,7 @@ import { PassThrough } from 'node:stream';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { callFacts, MESSAGE_CHARS, TOOL_ARGUMENTS_CHARS, MAX_TOOLS, MAX_TOOLS_CHARS, serveFlags, readBanner, backoffFor, learnThresholds, todayOf, createPccUsageLog, readChatStream, createPccService, RESTART_BACKOFF_MS, USAGE_KEEP_DAYS } from './locai-pcc-service.mjs';
+import { callFacts, MESSAGE_CHARS, TOOL_ARGUMENTS_CHARS, MAX_TOOLS, MAX_TOOLS_CHARS, serveFlags, readBanner, backoffFor, learnThresholds, todayOf, createPccUsageLog, readChatStream, createPccService, RESTART_BACKOFF_MS, READY_TIMEOUT_MS, USAGE_KEEP_DAYS } from './locai-pcc-service.mjs';
 
 const DAY = 86_400_000;
 const tmp = (p) => mkdtempSync(join(tmpdir(), p));
@@ -970,22 +970,23 @@ async function liveRig({ proveOnStart = true, systemOpen = false } = {}) {
 }
 const waitFor = async (f) => { for (let i = 0; i < 200 && !f(); i++) await new Promise(res => setTimeout(res, 10)); };
 
-test('F5 a live call refused with "not available in this context": code not-in-this-context, not a limit; the route choice starts again once (tty to window) and `down` says so', async () => {
+test('F5 a live call refused with "not available in this context" waits for the window and is asked once more there: it is answered, and only the refused try is logged as not reached', async () => {
   const r = await liveRig();
   assert.equal(r.s.route, 'tty'); assert.equal(r.s.down, null);
   r.close();
-  const refused = await r.chatVia({ requestId: 'f5-live', purpose: 'turn', conversation: 'sess-1' });
-  assert.equal(refused.type, 'error'); assert.equal(refused.code, 'not-in-this-context');
-  const d = r.svc.status().down;
-  assert.equal(d.why, 'not-in-this-context'); assert.equal(d.reopening, true); assert.match(d.line, /needs its own Terminal window.*is reopening it/s);
-  const row = (await settle(r, 2)).find(x => x.purpose === 'turn');
-  assert.equal(row.code, 'not-in-this-context'); assert.equal('limit' in row, false); assert.equal(row.conversation, 'sess-1');
+  const done = await r.chatVia({ requestId: 'f5-live', purpose: 'turn', conversation: 'sess-1' });
+  assert.equal(done.type, 'done'); assert.equal(done.receipt.ok, true); assert.equal(done.receipt.httpStatus, 200);
+  assert.equal(done.receipt.reopened.ready, true); assert.ok(done.receipt.reopened.waitMs >= 0);
+  const st = r.svc.status();
+  assert.equal(st.route, 'window', 'the next route is the window'); assert.equal(st.down, null); assert.equal(st.pccCheck.available, true);
+  assert.equal(r.scripts.filter(x => /do script/.test(x)).length, 1, 'the window was opened once');
+  const turns = (await settle(r, 3)).filter(x => x.purpose === 'turn');
+  assert.deepEqual(turns.map(x => x.ok).sort(), [false, true], 'the refused try keeps its own row, beside the answered one');
+  const no = turns.find(x => !x.ok);
+  assert.equal(no.code, 'not-in-this-context'); assert.equal('limit' in no, false); assert.equal(no.conversation, 'sess-1');
   const acct = await call(r.svc, 'GET', '/tai/pcc/account');
-  assert.equal(acct.body.down.why, 'not-in-this-context', 'the account carries it for the chip');
+  assert.equal(acct.body.down, null);
   assert.equal(acct.body.routes.pcc.notReached, 1); assert.equal(acct.body.routes.pcc.refused, 0); assert.equal(acct.body.routes.pcc.limited, null);
-  await waitFor(() => r.svc.status().route === 'window' && r.svc.status().pccCheck.available === true && r.svc.status().down === null);
-  assert.equal(r.svc.status().route, 'window', 'the next route is the window'); assert.equal(r.svc.status().down, null, 'proved again: no longer down');
-  assert.ok(r.scripts.some(x => /do script/.test(x)), 'the window was opened');
   r.svc.shutdown();
 });
 
@@ -1109,17 +1110,15 @@ test('Z0.3 a first real turn that did not reach Apple does not mark the route pr
   await r.svc.stop();
 });
 
-test('Z0.3 a first real turn refused "not available in this context" moves to the window route', async () => {
+test('Z0.3 a first real turn refused "not available in this context" is answered on the window route by the same call', async () => {
   const r = rig({ port: PORT, checkContext: true, tty: true, pidAlive: (pid) => pid === 5150, osascript: windowOsa(), fetchImpl: routeFetch(n => n === 1) });
   await r.svc.start();
   assert.equal(callsTo(r), 0);
-  const refused = await say(r.svc);
-  assert.equal(refused.code, 'not-in-this-context');
-  await waitFor(() => r.svc.status().route === 'window' && r.svc.status().state === 'ready');
-  assert.equal(r.svc.status().route, 'window'); assert.equal(r.svc.status().state, 'ready');
-  assert.equal(callsTo(r), 1, 'the move spends no call of its own');
-  assert.equal((await say(r.svc, { requestId: 'z03-again' })).type, 'done');
-  assert.equal(r.svc.status().pccCheck.via, 'window'); assert.equal(r.svc.status().pccCheck.available, true); assert.equal(r.svc.status().down, null);
+  assert.equal((await say(r.svc)).type, 'done');
+  const s = r.svc.status();
+  assert.equal(s.route, 'window'); assert.equal(s.state, 'ready');
+  assert.equal(callsTo(r), 2, 'the refused try and the one retry; the move spends no call of its own');
+  assert.equal(s.pccCheck.via, 'window'); assert.equal(s.pccCheck.available, true); assert.equal(s.down, null);
   r.svc.shutdown();
 });
 
@@ -1152,14 +1151,110 @@ test('Z0.3 a real call refused with HTTP 429 reached Apple, so it proves the rou
   await r.svc.stop();
 });
 
-test('Z0.3 with no start proof, a live context refusal moves to the window and leaves no "reopening" line', async () => {
+test('Z0.3 with no start proof, a live context refusal is answered from the window and leaves no "reopening" line', async () => {
   const r = await liveRig({ proveOnStart: false });
   assert.equal(r.reached.length, 0);
   r.close();
-  assert.equal((await r.chatVia({ requestId: 'z03-move' })).code, 'not-in-this-context');
-  await waitFor(() => r.svc.status().route === 'window' && r.svc.status().state === 'ready' && r.svc.status().down === null);
+  assert.equal((await r.chatVia({ requestId: 'z03-move' })).type, 'done');
   const s = r.svc.status();
   assert.equal(s.route, 'window'); assert.equal(s.state, 'ready'); assert.equal(s.down, null);
-  assert.equal(r.reached.length, 1, 'no proving call on the window route');
+  assert.equal(r.reached.length, 2, 'the refused try and the retry: no proving call on the window route');
   r.svc.shutdown();
+});
+
+/* ── v6.8.8.11 session 3, Gate 0.2: the refused call waits for the window and is asked once more there ── */
+const scriptsOpened = (r) => r.scripts.filter(x => /do script/.test(x)).length;
+/** A started tty-route service (no proving call) whose pcc is refused until a window is opened. `window` shapes what follows. */
+async function waitRig({ refuseAlways = false, windowCode = 0, windowHealth = true, holdWindow = null, proveOnStart = false } = {}) {
+  let opened = false;
+  const r = rig({ proveOnStart, port: PORT, checkContext: true, tty: true, pidAlive: () => false,
+    osascript: async (script, o) => {
+      if (/do script/.test(script)) {
+        if (holdWindow) await holdWindow;
+        if (windowCode !== 0) return { code: windowCode, stdout: '', stderr: 'no window' };
+        opened = true;
+      }
+      return windowOsa()(script, o);
+    },
+    fetchImpl: async (url, init) => {
+      if (String(url).endsWith('/health')) return new Response('ok', { status: opened && !windowHealth ? 503 : 200 });
+      if (JSON.parse(init.body).model === 'pcc' && (refuseAlways || !opened)) return new Response(JSON.stringify({ error: { message: REFUSED_503 } }), { status: 503 });
+      return new Response(sseBody(SSE), { status: 200 });
+    } });
+  await r.svc.start();
+  return r;
+}
+const ask = (r, requestId) => r.svc.chat({ messages: [{ role: 'user', content: 'hi' }], requestId });
+
+test('s3 0.2 a start on the tty route makes no private-cloud call and opens no window', async () => {
+  const r = await waitRig();
+  assert.equal(callsTo(r), 0); assert.equal(scriptsOpened(r), 0); assert.equal(r.svc.status().route, 'tty');
+  await r.svc.stop();
+});
+
+test('s3 0.2 two calls refused at the same time share one reopening, and both are answered', async () => {
+  const r = await waitRig();
+  const [a, b] = await Promise.all([ask(r, 'two-a'), ask(r, 'two-b')]);
+  for (const got of [a, b]) { assert.equal(got.text, 'The reply is here.'); assert.equal(got.receipt.ok, true); assert.equal(got.receipt.reopened.ready, true); }
+  assert.equal(scriptsOpened(r), 1, 'one window'); assert.equal(callsTo(r), 4);
+  assert.equal(r.svc.status().down, null); assert.equal(r.svc.status().pccCheck.available, true);
+  r.svc.shutdown();
+});
+
+test('s3 0.2 when the window cannot be opened the call ends with not-in-this-context at once, and down says it is no longer reopening', async () => {
+  const r = await waitRig({ windowCode: 1 });
+  const { text, receipt } = await ask(r, 'no-window');
+  assert.equal(text, ''); assert.equal(receipt.ok, false); assert.equal(receipt.error.code, 'not-in-this-context');
+  assert.equal(receipt.reopened.ready, false);
+  assert.equal(callsTo(r), 1, 'not asked again');
+  const s = r.svc.status();
+  assert.equal(s.down.reopening, false); assert.match(s.down.line, /could not reopen it/); assert.equal(s.pccCheck.available, false);
+  assert.equal(scriptsOpened(r), 1);
+  r.svc.shutdown();
+});
+
+test('s3 0.2 /tai/pcc/cancel during the wait ends the call as aborted, and it is not asked again', async () => {
+  let release;
+  const r = await waitRig({ holdWindow: new Promise(res => { release = res; }) });
+  const pending = ask(r, 'stop-me');
+  await waitFor(() => scriptsOpened(r) === 1);
+  assert.equal((await call(r.svc, 'POST', '/tai/pcc/cancel', { requestId: 'stop-me' })).body.matched, true);
+  const { receipt } = await pending;
+  assert.equal(receipt.ok, false); assert.equal(receipt.error.code, 'aborted'); assert.equal(receipt.reopened.ready, false);
+  release();
+  await waitFor(() => r.svc.status().route === 'window' && r.svc.status().state === 'ready');
+  assert.equal(callsTo(r), 1, 'no retry after his Stop');
+  r.svc.shutdown();
+});
+
+test('s3 0.2 the wait is bounded: after READY_TIMEOUT_MS a window that never got ready returns not-in-this-context', async () => {
+  const r = await waitRig({ windowHealth: false });
+  const pending = ask(r, 'slow-window');
+  const bound = () => r.timers.find(t => t.ms === READY_TIMEOUT_MS && !t.cleared);
+  await waitFor(() => bound() && scriptsOpened(r) === 1);
+  bound().fn();
+  const { receipt } = await pending;
+  assert.equal(receipt.ok, false); assert.equal(receipt.error.code, 'not-in-this-context'); assert.equal(receipt.reopened.ready, false);
+  assert.equal(callsTo(r), 1);
+  r.svc.shutdown();
+});
+
+test('s3 0.2 a retry refused again returns not-in-this-context, sets available false and is not retried twice', async () => {
+  const r = await waitRig({ refuseAlways: true });
+  const { receipt } = await ask(r, 'twice');
+  assert.equal(receipt.ok, false); assert.equal(receipt.error.code, 'not-in-this-context'); assert.equal(receipt.reopened.ready, true);
+  assert.equal(callsTo(r), 2);
+  const s = r.svc.status();
+  assert.equal(s.pccCheck.available, false); assert.equal(s.down.reopening, false); assert.equal(scriptsOpened(r), 1);
+  const rows = await settle(r, 2);
+  assert.deepEqual(rows.map(x => [x.ok, x.code]), [[false, 'not-in-this-context'], [false, 'not-in-this-context']]);
+  r.svc.shutdown();
+});
+
+test('s3 0.2 a proving call is never waited on or asked again', async () => {
+  const r = await waitRig();
+  const { receipt } = await r.svc.chat({ messages: [{ role: 'user', content: 'hi' }], purpose: 'prove', requestId: 'prove-1' });
+  assert.equal(receipt.error.code, 'not-in-this-context'); assert.equal('reopened' in receipt, false);
+  assert.equal(callsTo(r), 1); assert.equal(scriptsOpened(r), 0); assert.equal(r.svc.status().down, null);
+  await r.svc.stop();
 });

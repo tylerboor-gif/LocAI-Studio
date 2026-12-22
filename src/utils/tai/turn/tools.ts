@@ -200,6 +200,19 @@ export function desktopContextTool(kinds: readonly string[]): TurnTool | null {
     description: `Read what is open or copied on ${him}'s Mac right now: ${on.map(k => DESKTOP_ASKS[k]).join('; ')}. Call this whenever he asks about one of these or points at it ("this page", "these files", "what I just copied"); you cannot know it any other way. LocAI reads it now, once, and gives it to you as data. ${on.map(k => DESKTOP_KIND_WORDS[k]).join('; ')}.`,
     parameters: Object.freeze({ type: 'object' as const, required: Object.freeze(['kind']), properties: Object.freeze({ kind: { type: 'string', enum: on, description: 'Which to read.' } }) }) }) }) as unknown as TurnTool;
 }
+/* v6.8.8.11 s3 (Gate A1): her eyes, called by her. Cause (Ty's turns: "fit check" and "does this match?" were answered without a
+   look on every brain but Gemini Live 1, which has a camera tool): a look began only when senses/look.ts lookRequest matched
+   his words, before any brain read them. Now the brain that reads the turn may ask for one still, of him or of his screen.
+   LocAI takes it through the one direct look (senses/lookDirect.ts: its confirmations, one frame, nothing kept) and the same
+   brain, or Apple on this Mac, answers from it (turn/deepTools.ts). Offered only while his "Camera and screen" ability is on
+   (host.ts), and to the paid brain only with "pictures and looks" on. */
+export const LOOK_CAMERA_TOOL_NAME = 'look_camera', LOOK_SCREEN_TOOL_NAME = 'look_screen';
+export const LOOK_CAMERA_TOOL = fn(LOOK_CAMERA_TOOL_NAME, `Take one photo with ${him}'s camera now and see it, when he asks you to look at him, at what he is wearing or holding, at his room or his desk, or asks something only his camera can answer ("fit check", "does this match?", "what am I holding?"). Never on your own.`,
+  { what: { type: 'string', description: 'What he wants you to check, in a few words.' } }, ['what']);
+export const LOOK_SCREEN_TOOL = fn(LOOK_SCREEN_TOOL_NAME, `Take one picture of ${him}'s screen now and see it, when he asks how something on it looks: its layout, colors, alignment, an image or a visual glitch. To know only what its text says, read the window instead.`,
+  { what: { type: 'string', description: 'What to look for on the screen, in a few words.' } }, ['what']);
+export const LOOK_TOOLS: readonly TurnTool[] = Object.freeze([LOOK_CAMERA_TOOL, LOOK_SCREEN_TOOL]);
+export const isLookTool = (name: string): boolean => name === LOOK_CAMERA_TOOL_NAME || name === LOOK_SCREEN_TOOL_NAME;
 /** v6.8.8.10 s1 (0.4): other names a model gives a change's fields, read as the schema's own (the worker's clean_changes
  *  reads the same, scripts/locai-doc-worker.py CHANGE_ALIASES). */
 export const DOCUMENT_CHANGE_ALIASES: Readonly<Record<string, readonly string[]>> = Object.freeze({ part: Object.freeze(['part_id', 'partId', 'id', 'number', 'index']), text: Object.freeze(['new_text', 'newText', 'content', 'replacement']) });
@@ -269,7 +282,8 @@ export const TOOL_ACT: Readonly<Record<string, TurnAct>> = Object.freeze({ look_
   open_app: 'command', control_media: 'command', run_shortcut: 'command', set_timer: 'command', cancel_timer: 'command', time_left: 'command', /** P2 */ on_this_mac: 'command',
   /** v6.8.8.8 s3 (C3, C5) */ open_in_browser: 'command', add_event: 'command', add_reminder: 'command',
   /** v6.8.8.8 s9 (H1, H2): reading a window is answered from his screen; typing is a command */ read_window: 'answer', private_cloud_reads_window: 'answer', type_in_app: 'command', /** s10 (H1) */ press_in_app: 'command',
-  /** v6.8.8.8 s1 (D3): working out a sum is answering him */ calculate: 'answer', /** v6.8.8.9 s9 (S9): the Governor's model advice, behind his switch */ model_advice: 'answer', /** v6.8.8.9 s3 (D3.1): a file changed or made */ document: 'command', /** v6.8.8.10 s2 (Gate A): what "this" is, read for her answer */ desktop_context: 'answer' });
+  /** v6.8.8.8 s1 (D3): working out a sum is answering him */ calculate: 'answer', /** v6.8.8.9 s9 (S9): the Governor's model advice, behind his switch */ model_advice: 'answer', /** v6.8.8.9 s3 (D3.1): a file changed or made */ document: 'command', /** v6.8.8.10 s2 (Gate A): what "this" is, read for her answer */ desktop_context: 'answer',
+  /** v6.8.8.11 s3 (A1): one still, for her answer */ look_camera: 'answer', look_screen: 'answer' });
 
 /** v6.8.8.7 s2 (Gate T2): the rule beside the tools when the deep brain answers a turn with them (its persona and the
  *  turn's note already say who she is). */
@@ -304,7 +318,11 @@ export function wordedTools<T extends TurnTool>(tools: readonly T[], wording: To
 }
 /** The tools' rule in a wording (W0: TURN_TOOLS_RULE exactly). Pure. */
 export const toolRuleFor = (wording: ToolWording, tools?: readonly unknown[]): string => { const base = wording === 'W0' ? TURN_TOOLS_RULE : wording === 'W1' ? `${TURN_TOOLS_RULE} ${W1_RULE_LINE}` : `${TURN_TOOLS_RULE} ${W1_RULE_LINE} ${TOOLS_PERSONA_LINE}`;
-  return offersDesktop(tools) ? `${base} ${DESKTOP_RULE_LINE}` : base; };
+  return [base, offersDesktop(tools) ? DESKTOP_RULE_LINE : '', offersLook(tools) ? LOOK_RULE_LINE : ''].filter(Boolean).join(' '); };
+/** v6.8.8.11 s3 (A1): the rule's one line while her look tools are offered (never otherwise). */
+export const LOOK_RULE_LINE = `You can see ${him} or his screen only by calling look_camera or look_screen: when his question needs eyes, call one and answer from the picture; never say you cannot see, and never guess what it would show.`;
+/** Whether a list of tools holds a look. Pure. */
+export const offersLook = (tools?: readonly unknown[]): boolean => !!tools?.some(t => isLookTool((t as { function?: { name?: string } } | null)?.function?.name ?? ''));
 /** v6.8.8.10 s3 (0.1): the rule's one line while desktop_context is offered (never otherwise, so no tokens while it is off). */
 export const DESKTOP_RULE_LINE = `When ${him} asks which file he has selected, which page he has open, or what he copied, call desktop_context and answer from what LocAI gives you; never guess it and never answer from memory.`;
 /** Whether a list of tools holds desktop_context. Pure. */

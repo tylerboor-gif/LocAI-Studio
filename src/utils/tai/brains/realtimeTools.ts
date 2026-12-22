@@ -17,7 +17,7 @@
 //    route facts the noticer and the record already read (what he has open, a keep, the web's sources). Never the data.
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiTurnRoute } from '../sessionProtocol';
-import { TURN_TOOLS, ON_THIS_MAC_TOOL, ON_THIS_MAC_NO_SCREEN, desktopContextTool, type TurnTool } from '../turn/tools';
+import { TURN_TOOLS, LOOK_CAMERA_TOOL_NAME, ON_THIS_MAC_TOOL, ON_THIS_MAC_NO_SCREEN, desktopContextTool, type TurnTool } from '../turn/tools';
 import { runDeepTool, type DeepToolDeps } from '../turn/deepTools';
 import { desktopKindsOn } from '../senses/desktopBridge';
 import { paidMaySee } from './paidSight';
@@ -28,7 +28,7 @@ import { PERSONA_RECORD } from '../personaRecord';
 import { REALTIME_TOOL_NAMES, REALTIME_TOOLS_LATER, realtimeToolsProblem, type RealtimeToolDeclaration } from '../../../../scripts/tai-native/realtime-tools.mjs';
 
 export type { RealtimeToolDeclaration };
-export const LOOK_CAMERA_TOOL_NAME = 'look_camera';
+export { LOOK_CAMERA_TOOL_NAME };   // v6.8.8.11 s3 (A1): one name for every brain (turn/tools.ts)
 /** What the declarations are built from (read now by default; tests pass their own). `look`: the picture policy for a
  *  realtime voice now (realtimePrefs.ts realtimeLookAllowed); `vision`: whether this voice's model takes pictures (an
  *  adapter's fact, never a switch). */

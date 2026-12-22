@@ -33,14 +33,15 @@ import { withBrowserInteract } from './browser/browserInteract';   // v6.8.7.1 G
 import { withCloudLanes, createMacGptBrain } from './brains/cloudLane';
 import { withShortcuts, shortcutsForTools } from './ownerShortcuts';
 import { withMacCommands } from './mac/commands';   // v6.8.8.7 s4 (H): his yes to her "Asks first" for a Mac command
-import { turnToolsFor, wordedTools, toolRuleFor, DOCUMENT_TOOL, desktopContextTool } from './turn/tools';
+import { turnToolsFor, wordedTools, toolRuleFor, DOCUMENT_TOOL, LOOK_TOOLS, desktopContextTool } from './turn/tools';
 import { desktopKindsOn } from './senses/desktopBridge';   // v6.8.8.10 s2 (Gate A)
 import { withDocuments } from './documents/withDocuments';   // v6.8.8.9 s3 (D3.2)
 import { qwenToolsOn, readLocalSeatStatus, localSeatReadyOf, releaseKeptLocalWorker, keptLocalModel } from './brains/localSeat';
 import { seatedLocalModel, seatedName } from './localModels';   // v6.8.8.9 s4 (G2)   // v6.8.8.9 s1 Gate C (C3)
 import { deepToolList, deepToolsOn, toolWordingNow, type DeepSeatBrain } from './router/intents';   // v6.8.8.8 s2 (P1)
 import type { TaiResponderContext } from './responder';   // v6.8.8.9 s2 (A1)
-import { documentHeld, subscribeAttachedDocument } from './documents/inPlay';   // v6.8.8.9 s8 (0.5)
+import { documentHeld, documentsFollow, subscribeAttachedDocument } from './documents/inPlay';
+import { capabilitySwitchOn, subscribeShortcutPrefs } from './shortcutPrefs';   // v6.8.8.11 s3 (A1, A2)   // v6.8.8.9 s8 (0.5)
 import { withMicChoice } from './micIntent';
 import { withCalendarRequests } from './senses/calendarIntent';
 import { withActionTruth } from './capabilities/actionTruth';
@@ -73,7 +74,7 @@ import { createGeminiLiveAdapter, type GeminiLiveResumption } from './geminiLive
 import { readGeminiLiveProfiles, geminiLiveCredential } from './geminiLiveProfiles';
 import { geminiLiveBrokerStatus, mintGeminiLiveToken } from './geminiLiveBroker';
 import { modelConfigValues, configReceipt, geminiActivityDetection, geminiLiveSessionOf, type TaiConfigValues } from './modelConfig';
-import { realtimeVoicesBlockedReason, realtimeLookAllowed } from './realtimePrefs';   // v6.8.8.10 s3 (A3, C1), s4 (0.5)
+import { realtimeVoicesBlockedReason, realtimeLookAllowed, cloudLookAllowed } from './realtimePrefs';   // v6.8.8.10 s3 (A3, C1), s4 (0.5)
 import { cloudPictureOf, type CloudPicture } from './senses/cloudPicture';   // v6.8.8.10 s3 (C1)
 import { directLook } from './senses/lookDirect';
 import { previewSha256, finishLook, discardCapture } from './senses/look';
@@ -197,7 +198,11 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   /* v6.8.8.10 s2 (Gate A): `desktop_context`, only while one of the Desktop Bridge switches is on (with the kinds on), and for
      the paid brain only with "what you have open" on in what it may see. */
   const desktopTool = (brain: DeepSeatBrain | undefined): readonly TurnTool[] => { if (brain === 'paid' && !paidMaySee('desktop')) return []; const t = desktopContextTool(desktopKindsOn()); return t ? [t] : []; };
-  const toolsFor = (c: TaiResponderContext | undefined, brain: DeepSeatBrain | undefined) => { const doc = docTool(c, brain) as { extra?: readonly TurnTool[] }, extra = [...(doc.extra ?? []), ...desktopTool(brain), ...(governorAdviceTools() as unknown as readonly TurnTool[])];
+  /* v6.8.8.11 s3 (A1): look_camera and look_screen, only while his "Camera and screen" ability is on. A model on this Mac looks
+     itself; the private cloud's looks go to it when it takes pictures, else to Apple on this Mac (qwenResponder.ts lookBrain);
+     the paid brain is offered neither unless "pictures and looks" is on in what it may see (house rule 1). */
+  const lookTools = (brain: DeepSeatBrain | undefined): readonly TurnTool[] => ((brain === 'paid' ? cloudLookAllowed() : capabilitySwitchOn('sense.look')) ? LOOK_TOOLS : []);
+  const toolsFor = (c: TaiResponderContext | undefined, brain: DeepSeatBrain | undefined) => { const doc = docTool(c, brain) as { extra?: readonly TurnTool[] }, extra = [...(doc.extra ?? []), ...desktopTool(brain), ...lookTools(brain), ...(governorAdviceTools() as unknown as readonly TurnTool[])];
     return turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion, screen: brain !== 'paid' || paidMaySee('desk'), ...(extra.length ? { extra } : {}) }); };
   /* v6.8.8.9 s2 (A1): the local seat's tools before any turn (deepSeat.ts askQwen offers the same list when his Deep brain
      is Qwen and her tools are on), so Qwen's first warm read carries them; null with the switch off. */
@@ -209,13 +214,16 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   /* v6.8.8.9 s3 (A2): their rule, the end of her stable start; (A1) her worker stays loaded between conversations while she
      holds the seat with her tools. */
   const localSeatRule = () => { const t = localSeatTools(); return t ? toolRuleFor(toolWordingNow('local'), t) : null; };   // s3 (0.1): with desktop_context's line while it is offered
+  /* v6.8.8.11 s3 (A2): told on every change of what decides the seat's tools: a document into or out of play, and his switches
+     (camera and screen, the Desktop Bridge, the Governor's advice, his shortcuts). The warm read asks only when the start differs. */
+  const subscribeSeatTools = (f: () => void) => { const offs = [subscribeAttachedDocument(f), subscribeShortcutPrefs(f)]; return () => { for (const off of offs) off(); }; };
   /* v6.8.8.9 s5 (0.1e): the local seat's responder, as a conversation builds it (its tools, their rule, its kept worker). */
-  const localSeatResponder = () => { const seat = { seatTools: localSeatTools, seatRule: localSeatRule, keepWorker: () => loadDeepBrain() === 'qwen', subscribeSeatTools: subscribeAttachedDocument };
+  const localSeatResponder = () => { const seat = { seatTools: localSeatTools, seatRule: localSeatRule, keepWorker: () => loadDeepBrain() === 'qwen', subscribeSeatTools };
     return opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts, transport: 'qwen-local', pictureToCloud, ...seat }) : createQwenResponder({ getSampling: sampling, capabilityFacts, transport: 'qwen-local', pictureToCloud, ...seat }); };
   /* v6.8.8.9 s8 (Gate T): the teacher's seat before any conversation brain is built (a realtime conversation builds none), so
      his realtime turns and his stars find each student's responder; a conversation's hybrid brain registers its own after. */
   const teacherToolsFor = (c: TaiResponderContext | undefined, brain: 'pcc' | 'paid' | 'local') => (!deepToolsOn(brain) ? null : brain === 'local' ? wordedTools(toolsFor(c, 'local'), toolWordingNow('local')) as readonly unknown[]
-    : turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion, screen: brain !== 'paid' || paidMaySee('desk') }));
+    : toolsFor(c, brain) as readonly unknown[]);   // v6.8.8.11 s3 (A1): the very list the deep seat hands it, her looks included
   const teacherLocalRule = () => toolRuleFor(toolWordingNow('local'), toolsFor(undefined, 'local')), teacherLocalSeated = () => loadDeepBrain() === 'qwen' && !paidChoice();
   if (!teacherSeat()) { const r = (transport: 'pcc' | 'paid' | 'qwen-local') => createQwenResponder({ getSampling: sampling, capabilityFacts, transport, pictureToCloud, ...(transport === 'qwen-local' ? { seatTools: localSeatTools, seatRule: localSeatRule } : { brain: PCC_DEEP_MANIFEST }) });
     setTeacherSeat({ pcc: r('pcc'), paid: r('paid'), local: r('qwen-local'), localRule: teacherLocalRule, localSeated: teacherLocalSeated, toolsFor: teacherToolsFor }); }
@@ -227,7 +235,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     const senses = opts.senses ?? createSenseContext();   // one sense context for the hybrid and the deep brain's tools
     // v6.8.8.7 s4 (H): her tools and his shortcuts; v6.8.8.8 s2 (P1): each deep brain's own named list (router/intents.ts LIVE_DEEP_TOOL_LIST)
     watchKeptWorker();
-    const responderOf = (transport: 'qwen-local' | 'pcc' | 'cloud-pro' | 'paid', brain?: BrainManifest) => { const seat = transport === 'qwen-local' ? { seatTools: localSeatTools, seatRule: localSeatRule, keepWorker: () => loadDeepBrain() === 'qwen', subscribeSeatTools: subscribeAttachedDocument } : {};   // s5 (0.1e): kept while she holds the seat
+    const responderOf = (transport: 'qwen-local' | 'pcc' | 'cloud-pro' | 'paid', brain?: BrainManifest) => { const seat = transport === 'qwen-local' ? { seatTools: localSeatTools, seatRule: localSeatRule, keepWorker: () => loadDeepBrain() === 'qwen', subscribeSeatTools } : {};   // s5 (0.1e): kept while she holds the seat
       return opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud, ...seat }) : createQwenResponder({ getSampling: sampling, capabilityFacts, transport, brain, pictureToCloud, ...seat }); };
     // v6.8.8.2 Gate B: the deep seat. The private cloud by default (Ty, 11-24), Qwen on demand and as every fallback.
     // After Gate B (Ty, 11-25, B7): the private cloud's fallback is Apple on device (resident), never Qwen; Qwen loads only
@@ -301,6 +309,8 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   const endsOnError = new Set<TaiSessionMode>(['apple-intelligence', 'qwen-apple', 'macgpt']);
   void recoverVoiceReceipt().catch(() => undefined);   // v6.8.8.9 s9 (0.8): a realtime conversation left open by a crash
   const controller: TaiSessionController = new TaiSessionController({ adapters: factories, replayMark: replayRunning /* v6.8.8.8 s1 (B1) */, onClosed: recordVoiceReceipt, egressBlocked: egress => zeroEgressBlocksSession() ?? (egress === 'google-live' || egress === 'xai-realtime' ? realtimeVoicesBlockedReason() : null) /* v6.8.8.10 s3 (A3): his standing Realtime cloud voices switch */, observe: (e, s) => {
+    // v6.8.8.11 s3 (A2): what a conversation had open ends with it, before the next one's start is read.
+    if (e.type === 'session.requested') documentsFollow(s.sessionId); else if (e.type === 'session.stopped') documentsFollow(null);
     opts.observe?.(e, s);
     if (e.type === 'error' && s.state === 'error' && endsOnError.has(s.mode)) queueMicrotask(() => void controller.stop('Adapter connection ended'));
   } });

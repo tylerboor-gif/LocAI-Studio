@@ -93,7 +93,8 @@ await provesAsync({ ...C, id: 'v68811.s2.gb.ui.the_pickers_voices_and_one_press_
   assert.equal(list.length, 30); assert.deepEqual(list.map(o => [o.id, o.label]), want('gemini-live-paid'));
   await provider('xai');
   list = await options();
-  assert.equal(list.length, 5); assert.deepEqual(list.map(o => [o.id, o.label]), want('xai-realtime'));
+  assert.equal(list.length, 28);   // v6.8.8.11 s3 (rule 19)
+  assert.deepEqual(list.map(o => [o.id, o.label]), want('xai-realtime'));
   assert.ok(list.every(o => !o.hint));
   assert.match(cost().textContent!, /First play: about \$0\.0005\. Saved on this Mac/);
   assert.equal(clearButton().disabled, true); assert.match(clearButton().textContent!, /0 clips/);

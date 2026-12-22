@@ -95,7 +95,9 @@ test('rules: text bounds, both rosters and the price of a clip', () => {
   assert.equal(previewText(' a \n b '), 'a b'); assert.equal(previewText('é'), 'é'.normalize('NFC'));
   assert.equal(previewText(''), null); assert.equal(previewText('   '), null); assert.equal(previewText(5), null);
   assert.equal(previewText('x'.repeat(PREVIEW_TEXT_MAX)).length, 240); assert.equal(previewText('x'.repeat(PREVIEW_TEXT_MAX + 1)), null);
-  assert.equal(GEMINI_LIVE_VOICES.length, 30); assert.deepEqual([...XAI_REALTIME_VOICES], ['ara', 'eve', 'leo', 'rex', 'sal']);
+  assert.equal(GEMINI_LIVE_VOICES.length, 30);
+  assert.equal(XAI_REALTIME_VOICES.length, 28); assert.deepEqual(XAI_REALTIME_VOICES.slice(0, 5), ['ara', 'eve', 'leo', 'rex', 'sal']);   // v6.8.8.11 s3 (rule 19): all 28 of xAI's built-in voices
+  assert.equal(previewVoice('xai', 'Naksh'), 'naksh'); assert.equal(previewVoice('xai', 'nova'), null);
   assert.equal(previewVoice('xai', 'EVE'), 'eve'); assert.equal(previewVoice('gemini', 'eve'), null); assert.equal(previewVoice('xai', 'Despina'), null); assert.equal(previewVoice('openai', 'eve'), null);
   const text = 'x'.repeat(100), usage = { promptTokenCount: 10, candidatesTokenCount: 50 };
   const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-12, `${a} != ${b}`);

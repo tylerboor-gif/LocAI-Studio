@@ -122,6 +122,9 @@ export interface TaiResponderContext {
   documentDone?: string;
   /** v6.8.8.9 s1 Gate C (C5): this request is the brain's answer after a tool LocAI ran (turn/deepTools.ts), not a turn's first ask. */
   afterTool?: boolean;
+  /** v6.8.8.11 s3 (A1): the still her look_camera or look_screen call took (turn/deepTools.ts), already confirmed and armed for
+   *  this answer alone: the responder shows it to `brain`, the one it was taken for, by the path every look takes. */
+  toolLook?: import('./senses/look').ArmedLook;
   /** v6.8.8.8 s8 (Gate M): build this turn's request exactly as it would be sent (every layer of the real path), hand it
    *  here at the engine's seam, and send nothing (teacher/teacher.ts: what the private cloud would have been asked). No
    *  look, no warm-up, no history floor or other state of the responder is touched. */
@@ -197,6 +200,8 @@ export interface TaiResponder {
   close?(): Promise<void>;
   /** v6.8.5 — warm the model when the owner starts speaking (Apple Intelligence brains). Never required. */
   prewarm?(): Promise<void>;
+  /** v6.8.8.11 s3 (A1): the brain that would receive a picture taken for this responder's answer now. */
+  pictureBrain?(): import('./senses/look').LookBrain;
   respond(userText: string, context: TaiResponderContext): Promise<string>;
 }
 

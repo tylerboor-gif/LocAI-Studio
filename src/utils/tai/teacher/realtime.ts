@@ -9,12 +9,13 @@
 //     star on the local seat's own reply ("more like this") is a reference for the other free student (the private cloud).
 //     Pressing again removes it.
 import type { TaiResponderContext } from '../responder';
-import type { TaiTurnV1 } from '../sessionProtocol';
+import type { TaiTurnRoute, TaiTurnV1 } from '../sessionProtocol';
 import type { TaiTurnRecord } from '../telemetry/types';
 import { onTurnRecorded } from '../telemetry/turnRecorder';
 import { teacherSeat, type TeacherSeat } from './seat';
-import { keepExample, type StudentSeat, type TeacherDeps } from './teacher';
+import { isMacToolCall, keepExample, type StudentSeat, type TeacherDeps } from './teacher';
 import { TURN_TOOLS_RULE } from '../turn/tools';
+import { offeredNames } from '../turn/deepHistory';
 import { forgetTeacherRow } from '../sleep/client';
 
 /** The realtime transports (their own voice brains; LocAI's tools are not theirs in this build). */
@@ -37,6 +38,16 @@ export function historyOfExchanges(xs: ReadonlyArray<{ prompt: string; response:
     { id: `example-a${i}`, role: 'assistant', responseId: `example-a${i}`, generatedText: h.response, heardText: h.response, delivery: 'heard', startedAt: i, updatedAt: i } as unknown as TaiTurnV1]);
 }
 
+/** v6.8.8.11 s3 (Gate A1). Cause: a realtime or a starred reply was always kept with no tool, so "fit check", answered by Gemini
+ *  Live 1 with its camera tool, taught the student to answer it in words. The first tool the reply's brain called and LocAI
+ *  ran, by its own name (`look_camera`), as the record has it. Pure. */
+export function toolOfReply(route: Partial<TaiTurnRoute> | null | undefined): string | null {
+  const name = route?.realtimeTools?.find(t => t.ok)?.name ?? route?.deepTool?.ran ?? null;
+  return typeof name === 'string' && /^[a-z_][a-z0-9_]{0,39}$/i.test(name) ? name : null;
+}
+/** The tool a reference may teach: one the student is offered too, never a Mac command's (M1; such a reply is kept for its
+ *  words, as before). A tool the student does not have is no lesson about tools. Pure. */
+const teachable = (tool: string | null, s: StudentSeat): string | null => (tool && !isMacToolCall(tool) && offeredNames(s.tools)?.has(tool) ? tool : null);
 const exchanges = new Map<string, Array<{ prompt: string; response: string }>>();
 /** T4: one realtime turn's record: kept as an example when it qualifies; its exchange joins the conversation's history.
  *  Resolves to whether a row was kept. Never throws. */
@@ -50,7 +61,7 @@ export async function keepRealtimeTurn(r: TaiTurnRecord, deps: TeacherDeps & { s
     const context = { turnIndex: before.length, currentTurnId: r.askedTurnId ?? r.turnId, sessionId: r.sessionId, history: historyOfExchanges(before), origin: 'voice' } as unknown as TaiResponderContext;
     const s = studentFor(deps.seat === undefined ? teacherSeat() : deps.seat, context);
     if (!s) return false;
-    return !!(await keepExample({ text: prompt, context, model: String(r.mode), reference: { text: response, tool: null }, student: s.student, by: 'realtime', seat: s.seat }, deps));
+    return !!(await keepExample({ text: prompt, context, model: String(r.mode), reference: { text: response, tool: teachable(toolOfReply(r.route), s.seat) }, student: s.student, by: 'realtime', seat: s.seat }, deps));
   } catch { return false; }
 }
 /** T4: listen for finished turn records (the host calls it once). Returns the unsubscribe. */
@@ -78,7 +89,7 @@ export async function starReply(o: { sessionId: string; turns: readonly TaiTurnV
     const context = { turnIndex: pairs.length, currentTurnId: asked.id, sessionId: o.sessionId, history: historyOfExchanges(pairs.slice(-EXAMPLE_HISTORY)), origin: 'typed' } as unknown as TaiResponderContext;
     const s = studentFor(o.seat === undefined ? teacherSeat() : o.seat, context, o.saidBy === 'local' ? 'local' : null);
     if (!s) return false;
-    return !!(await keepExample({ text: prompt, context, model: o.saidBy ?? 'favorite', reference: { text, tool: null }, student: s.student, by: 'favorite', favorite: true, seat: s.seat,
+    return !!(await keepExample({ text: prompt, context, model: o.saidBy ?? 'favorite', reference: { text, tool: teachable(toolOfReply((reply as { route?: Partial<TaiTurnRoute> }).route), s.seat) }, student: s.student, by: 'favorite', favorite: true, seat: s.seat,
       restricted: Array.isArray(reply.restricted) && reply.restricted.length > 0 }, o));
   } catch { return false; }
 }

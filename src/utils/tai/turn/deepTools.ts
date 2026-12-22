@@ -24,7 +24,10 @@
 import { withDocumentWork, type DocumentWorkOp } from '../documents/docWorkSignal';   // v6.8.8.10 s5 (Gate C2)
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiTurnRoute } from '../sessionProtocol';
-import { TOOL_ACT, documentCallChanges, documentArgKeys, DESKTOP_CONTEXT_TOOL_NAME } from './tools';
+import { TOOL_ACT, documentCallChanges, documentArgKeys, DESKTOP_CONTEXT_TOOL_NAME, isLookTool, LOOK_CAMERA_TOOL_NAME } from './tools';
+import { directLook } from '../senses/lookDirect';   // v6.8.8.11 s3 (A1)
+import { discardCapture } from '../senses/look';
+import { noteLookOnTurn } from '../capabilities/actionState';
 import { DESKTOP_KINDS, desktopKindsOn, readDesktop, type DesktopKind } from '../senses/desktopBridge';   // v6.8.8.10 s2 (Gate A)
 import { lookUp, freshQuery } from '../browser/webLookup';
 import { rangeOfDays, hostReadCalendarDays, answerFromHostRead, HOST_READ_FAILED } from '../senses/hostFirst';
@@ -39,7 +42,7 @@ import { browserNamesNow } from '../mac/browsers';
 import { calculate } from './calculate';
 import { readWindow, screenInstruction, screenData } from '../hands/appHands';
 import { teacherSeat } from '../teacher/seat';
-import { docCall, readDocumentPage, documentDoneLine, documentSaidLine, cannotChange, cannotChangeLine, PDF_OFFER_LINE, pdfPartsEdited, pdfCopyDoneLine, type DocumentResult } from '../documents/inPlay';   // v6.8.8.9 s3 (D3)
+import { docCall, readDocumentPage, documentDoneLine, documentSaidLine, cannotChange, cannotChangeLine, PDF_OFFER_LINE, pdfPartsEdited, pdfCopyDoneLine, documentDrafted, type DocumentResult } from '../documents/inPlay';   // v6.8.8.9 s3 (D3)
 import { askDocumentsFolder, documentsFolderFor, askNewWordCopy, askPdfCopy } from '../documents/writeAsk';   // v6.8.8.9 s4 (D2); s8 (0.5)
 import { whileWorking } from '../hands/events';   // v6.8.8.9 s4 (D5)
 import { replayRunning } from '../telemetry/replayGate';   // v6.8.8.9 s8 (0.3)
@@ -62,10 +65,14 @@ export interface DeepToolDeps {
   /** v6.8.8.9 s4 (D2): the folder the card offers, and the card that approves it (defaults documents/writeAsk.ts). */ folderFor?: typeof documentsFolderFor; askFolder?: typeof askDocumentsFolder;
   /** v6.8.8.9 s8 (0.3): is a conversation replay running (telemetry/replayGate.ts): a document is never written during one. */ replay?: () => boolean;
   /** v6.8.8.9 s8 (0.5): the card offering a new Word file for a file LocAI cannot change (default documents/writeAsk.ts askNewWordCopy). */ askNewCopy?: typeof askNewWordCopy;
+  /** v6.8.8.11 s3 (A1): the one direct look, and letting its single-use picture go (defaults senses/lookDirect.ts, senses/look.ts). */ directLook?: typeof directLook; discardLook?: typeof discardCapture;
   /** v6.8.8.9 s9 (0.5): the card offering a Word copy and a new PDF for a PDF edit (default documents/writeAsk.ts askPdfCopy). */ askPdfCopy?: typeof askPdfCopy;
 }
 /** s8 (0.3): LocAI's line for a document write during a replay (nothing written, no card). */
 export const replayDocumentLine = (op: 'edit' | 'create' | 'export') => `Nothing is written on this Mac during a replay. This would have ${op === 'create' ? 'made a new file' : op === 'export' ? 'written a PDF copy' : 'written a changed copy of the file'}.`;
+/** v6.8.8.11 s3 (A1): LocAI's lines for a look her tool asked for: during a replay, and when it was taken and she said nothing of it. */
+export const REPLAY_LOOK_LINE = 'Nothing is captured during a replay.';
+export const LOOKED_NO_ANSWER_LINE = "I took the picture, but I couldn't make an answer from it. Ask me again?";
 /** v6.8.8.9 s4 (D1): after LocAI said what it did to the file, she may add one sentence of her own: what she is told. */
 export const documentAddLine = (said: string) => `LocAI has just told Ty: "${said}" You may add one short sentence of your own, or nothing. Do not repeat it, and do not say anything was done to the file beyond it.`;
 /** D1: her one sentence (the first; at most 200 characters). Pure. */
@@ -294,6 +301,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       return fail(r.code, r.error, 'Her document call failed: LocAI said so, and she was not asked again (D1).');
     }
     const line = documentDoneLine(r, op);
+    documentDrafted(conversation);   // v6.8.8.11 s3 (A2): its draft is open for his next turn, and her start is read for it
     route({ deepTool: { called, ran: name, outcome: 'done' }, document: { op, ok: true, name: r.name, path: r.path, partsChanged: r.partsChanged, ...(r.document ? { versions: r.document.versions } : {}), line, ...(asked ? { asked } : {}) } } as Partial<TaiTurnRoute>);
     // D1: she may add one sentence, asked only when she said nothing before her call (and nothing was said for the card).
     if (!words.trim() && !spoken) {
@@ -358,6 +366,29 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     context.onRoute?.({ answeredBy: 'none', host: { kind: 'status', ...(words ? { tailChars: line.length + 1 } : { whole: true }) }, reason: 'The deep brain called a set and a cancel of the same timer on one turn: they undo each other, so LocAI ran neither and said so.' } as TaiTurnRoute);
     context.onText?.(words ? ` ${line}` : line);
     return words ? `${words} ${line}` : line;
+  }
+  /* v6.8.8.11 s3 (Gate A1): she asked to look. One still through the one direct look (senses/lookDirect.ts): an ambient turn's
+     8-second confirmation, the camera he means, the warmed second frame, the hash of the frame shown, a single-use slot and
+     nothing kept, as a look he asks for in words. `brain` is the one that will be shown the picture, fixed at the capture:
+     this seat, or Apple on this Mac when the seat takes no pictures (qwenResponder.ts lookBrain). When LocAI took none (a
+     question which camera, a refusal, no camera), its own line is the reply and she is not asked again, so she never answers
+     about a picture she did not see. A replay never opens a camera. */
+  if (isLookTool(call.name)) {
+    const mine = (line: string, reason: string) => {
+      context.onRoute?.({ answeredBy: 'none', tier: 'rules', host: { kind: 'status', ...(words ? { tailChars: line.length + 1 } : { whole: true }) }, reason } as TaiTurnRoute);
+      context.onText?.(words ? ` ${line}` : line);
+      return words ? `${words} ${line}` : line;
+    };
+    const did = (outcome: string) => route({ deepTool: { called, ran: call.name, outcome, ...(notRun.length ? { notRun, notRunWhy } : {}) } });
+    if ((d.replay ?? replayRunning)()) { did('replay-not-run'); return mine(REPLAY_LOOK_LINE, 'Her look tool was called during a replay: nothing was captured.'); }
+    noteLookOnTurn(context.currentTurnId);   // the claim check reads that a look was attempted on this turn
+    const source = call.name === LOOK_CAMERA_TOOL_NAME ? 'camera' as const : 'screen' as const, brain = o.seat.pictureBrain?.();
+    const r = await (d.directLook ?? directLook)({ source, question: str(args.what, 200) || text, origin: context.origin, heard: text, ...(context.signal ? { signal: context.signal } : {}), ...(context.sessionId ? { sessionId: context.sessionId } : {}), ...(brain ? { brain } : {}) });
+    if (context.signal?.aborted) { if (r.kind === 'look') void (d.discardLook ?? discardCapture)(r.look.capture.imageRef).catch(() => undefined); throw new DOMException('Look cancelled', 'AbortError'); }
+    if (r.kind === 'reply') { did('not-looked'); return mine(r.text, r.reason); }
+    did('looked');
+    try { return said(await orLine(seat.respond(text, { ...again, toolLook: r.look, ...(brain === 'cloud' ? { readFrom: [...new Set([...(again.readFrom ?? []), 'look' as const])] } : {}) }), LOOKED_NO_ANSWER_LINE, 'Her look was taken and no answer came from it.')); }
+    finally { void (d.discardLook ?? discardCapture)(r.look.capture.imageRef).catch(() => undefined); }   // single use: whatever became of the answer, the slot is let go
   }
   switch (call.name) {
     case 'look_up': {

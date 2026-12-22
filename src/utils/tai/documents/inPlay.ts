@@ -50,6 +50,9 @@ export async function warmDocumentWorker(signal?: AbortSignal): Promise<Document
 let attached: DocumentInPlay | null = null;
 const attachListeners = new Set<() => void>();
 const attachChanged = () => { for (const f of [...attachListeners]) { try { f(); } catch { /* a reader never breaks it */ } } };
+/** v6.8.8.11 s3 (A2): one change of what is in play, told once and only when it changed something a reader sees: the file
+ *  beside the message box, or whether a document is with her (documentHeld). Readers see the finished change, never a step of it. */
+function change(f: () => void): void { const was = attached, held0 = documentHeld(); f(); if (attached !== was || documentHeld() !== held0) attachChanged(); }
 /** The composer's line for an attached file follows this (useSyncExternalStore). */
 export const subscribeAttachedDocument = (f: () => void) => { attachListeners.add(f); return () => { attachListeners.delete(f); }; };
 export const DOCUMENT_ATTACH_TYPES = Object.freeze(['.docx', '.pptx', '.xlsx', '.md', '.markdown', '.txt', '.pdf']);
@@ -59,14 +62,15 @@ export async function attachDocument(file: { name: string; arrayBuffer(): Promis
   let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   const r = await docCall<{ path: string; name: string }>('attach', { name: file.name, data: btoa(bin) });
   if (!r.ok) return { error: r.error, code: r.code };
-  attached = { path: r.path, name: r.name, source: 'attached' }; attachChanged();
+  const doc: DocumentInPlay = { path: r.path, name: r.name, source: 'attached' };
+  change(() => { attached = doc; });
   void warmDocumentWorker();   // v6.8.8.9 s4 (D3): a document is in play: the worker starts now, not on her first call
-  return attached;
+  return doc;
 }
 /** The file attached for the next turn (taken once), or null. */
-export const takeAttachedDocument = (): DocumentInPlay | null => { const a = attached; attached = null; if (a) attachChanged(); return a; };
+export const takeAttachedDocument = (): DocumentInPlay | null => { const a = attached; change(() => { attached = null; }); return a; };
 export const attachedDocument = (): DocumentInPlay | null => attached;
-export const clearAttachedDocument = (): void => { if (attached) { attached = null; attachChanged(); } };
+export const clearAttachedDocument = (): void => change(() => { attached = null; });
 
 /** D3.2: a Shelf file whose name (without its extension, four letters or more) his words hold, word for word. */
 export function shelfMatch(text: string, files: ReadonlyArray<{ path: string; name: string }>): { path: string; name: string } | null {
@@ -99,14 +103,28 @@ async function openDraft(sessionId: string): Promise<DocumentInPlay | null> {
    next turn had no document and no tool. The file he attached stays in play for the rest of that conversation (after a
    draft, which is the newer copy); a turn in another conversation lets it go. */
 let held: { sessionId: string; doc: DocumentInPlay } | null = null;
-/** 0.5: a document is with her for this conversation's next turn (attached now, or attached earlier in it). */
-export const documentHeld = (): boolean => attached != null || held != null;
-export function resetDocumentsInPlayForTests(): void { held = null; attached = null; }
+/** v6.8.8.11 s3 (A2): the conversation whose open draft was in play on its last turn: its next turn has it too. */
+let drafting: string | null = null;
+/** 0.5: a document is with her for this conversation's next turn (attached now, attached earlier in it, or its open draft). */
+export const documentHeld = (): boolean => attached != null || held != null || drafting != null;
+export function resetDocumentsInPlayForTests(): void { held = null; attached = null; drafting = null; }
+/* v6.8.8.11 s3 (A2). Cause (Ty's v6.8.8.10 records: a turn after a document conversation read its whole start again, 30.6 s,
+   `toolsSame` false, `firstDiffAt` 1707): a file attached in a conversation was let go only by the first turn of another one.
+   The next conversation's start was therefore read and pinned with the document tool in it, and its first turn, which had no
+   document, matched nothing past the tools. What is in play now ends with its conversation (host.ts tells it so), and every
+   change into or out of "a document is with her" is told, so her start is read again before he speaks. */
+/** `sessionId`: the conversation now running (null: none). What another one held is let go; a file attached for the next turn stays. */
+export function documentsFollow(sessionId: string | null): void {
+  change(() => { if (held && held.sessionId !== sessionId) held = null; if (drafting !== null && drafting !== sessionId) drafting = null; });
+}
+/** A copy or a new file was written in this conversation: its draft is open for the next turn. */
+export function documentDrafted(sessionId: string | undefined): void { if (sessionId) change(() => { drafting = sessionId; }); }
 export async function documentInPlayFor(o: { text: string; sessionId?: string }, deps: { shelf?: () => Promise<Array<{ path: string; name: string }>>; draft?: (sessionId: string) => Promise<DocumentInPlay | null> } = {}): Promise<DocumentInPlay | null> {
-  if (held && held.sessionId !== o.sessionId) { held = null; attachChanged(); }
-  const a = takeAttachedDocument(); if (a) { if (o.sessionId) held = { sessionId: o.sessionId, doc: a }; return a; }
+  documentsFollow(o.sessionId ?? null);
+  const a = attached; if (a) { change(() => { attached = null; if (o.sessionId) held = { sessionId: o.sessionId, doc: a }; }); return a; }
   const s = shelfMatch(o.text, await (deps.shelf ?? shelfFiles)()); if (s) return { ...s, source: 'shelf' };
   const d = o.sessionId ? await (deps.draft ?? openDraft)(o.sessionId) : null;
+  change(() => { drafting = d && o.sessionId ? o.sessionId : null; });
   return d ?? (held && held.sessionId === o.sessionId ? held.doc : null);
 }
 

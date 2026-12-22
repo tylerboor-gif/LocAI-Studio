@@ -239,6 +239,8 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
      with it off, a look under the paid brain is answered by Apple on this Mac, as before (pictures stay off the paid brain). */
   const lookBrain = (): LookBrain => !pcc ? 'qwen' : paid && paidMaySee('look') && !!identity ? 'cloud' : identity && pccTakesPictures && opts.pictureToCloud?.() === true ? 'pcc' : 'apple';
   const now = opts.now ?? (() => Date.now());
+  /** v6.8.8.11 s3 (A2): the key of the start last pinned (its system message and the tools it carried). */
+  let pinnedKey: string | null = null;
   let identity: Identity | null = null, prepared = false;
   let lastLaunch: { profile: string; room: Record<string, unknown> | null; note: string | null } | null = null;   // s6 (0.6)
   let previousRequest: Promise<void> = Promise.resolve();
@@ -297,7 +299,10 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     if (nextPrefix) { messages = nextPrefix; nextPrefix = null; fromNext = true; }
     else {
       let prefix: string; try { prefix = currentPrefix(); } catch { return; }
-      if (warmKey(prefix, tools) === primed) return;
+      /* v6.8.8.11 s3 (A2): a turn sent without the document tool leaves its own start read (`primed`) while the start kept for
+         good is still the one with it; the start is read again until the one kept is the one the next turn sends. */
+      const key = warmKey(prefix, tools);
+      if (key === primed && (pinnedKey === key || !(stableLayout() && tools))) return;
       messages = [{ role: 'system', content: prefix }];
     }
     priming = true; primed = warmKey(messages[0].content, tools); const ac = primeAbort = new AbortController();
@@ -313,7 +318,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     try {
       const r = await whileOpen('warm', () => call('prime', { messages, ...(tools ? { tools } : {}), ...(pin ? { pin: true } : {}) }, ac.signal)), b = await r.json().catch(() => null) as { remembered?: boolean; ms?: number; boundaryTokens?: number; code?: string; error?: string | { code?: string; message?: string } } | null;
       w.at = Date.now();
-      if (r.ok) { w.state = b?.remembered === true ? 'remembered' : 'read'; if (typeof b?.ms === 'number') w.ms = Math.round(b.ms); if (typeof b?.boundaryTokens === 'number') w.boundaryTokens = b.boundaryTokens; }
+      if (r.ok) { w.state = b?.remembered === true ? 'remembered' : 'read'; if (typeof b?.ms === 'number') w.ms = Math.round(b.ms); if (typeof b?.boundaryTokens === 'number') w.boundaryTokens = b.boundaryTokens; if (pin) pinnedKey = warmKey(messages[0].content, tools); }
       else {
         w.state = b?.code === 'prime-yielded' ? 'yielded' : r.status === 409 || r.status === 503 ? 'refused' : 'failed'; primed = null;   // not read: the same text may be asked for again
         /* v6.8.8.9 s7 (G1). Cause (Ty's Gemma turns of 12-18: `warmRead.state` "refused" each time, and the record could not say
@@ -345,8 +350,12 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       if (busy && retriedBusy !== askedKey) { retriedBusy = askedKey; const t = setTimeout(() => { if (!inFlight && !priming && identity) void prime(); }, QWEN_PRIME_RETRY_MS); (t as { unref?: () => void }).unref?.(); }
       else if (!busy) retriedBusy = null;
       if (primeAgain && !inFlight && identity) { primeAgain = false; void prime(); }
+      // A2: after a conversation's own read, the kept start is made the next turn's again (a document came into play or left it).
+      else if (!pin && (w.state === 'read' || w.state === 'remembered') && !nextPrefix && !inFlight && identity && pinStale()) void prime();
     }
   };
+  /** A2: whether the start kept for good differs from the one a turn now sends (its tools changed since it was pinned). */
+  const pinStale = (): boolean => { const tools = warmTools(); if (pinnedKey === null || !tools || !stableLayout()) return false; try { return warmKey(currentPrefix(), tools) !== pinnedKey; } catch { return false; } };
   const pause = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
     const done = () => { clearTimeout(t); signal.removeEventListener('abort', stop); };
     const stop = () => { done(); reject(abortError()); };
@@ -472,6 +481,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     /** v6.8.8.9 s5 (0.1e): at LocAI's start, before he speaks: load the seated local model and read its stable start, then
      *  leave the worker loaded for the first conversation (close keeps it while she holds the seat). The warm read's state. */
     localStart: () => lastLaunch,
+    pictureBrain: () => lookBrain(),   // v6.8.8.11 s3 (A1)
     async warmStart(signal: AbortSignal): Promise<string> {
       if (pcc) return 'not-local';
       await this.prepare!(signal);
@@ -521,7 +531,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const hostReply = (reply: string, reason: string) => { context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason }); context.onText?.(reply); return reply; };
       // v6.8.5.3 Gate B — conversation is the control: a direct owner request runs ONE look end to end on this turn
       // (lookDirect.ts). "Visual analysis" still asks "Screen or camera?"; several cameras/displays → "Which one?".
-      let look: ArmedLook | null = null, lookText = userText, pictureFor: LookBrain = lookBrain();
+      /* v6.8.8.11 s3 (A1): a look her own tool call took is this answer's picture: no look request, pending choice or order is
+         read again, and it goes only to the brain it was taken for (R1). */
+      let look: ArmedLook | null = dry ? null : context.toolLook ?? null, lookText = userText, pictureFor: LookBrain = look?.brain ?? lookBrain();
       const runLook = async (source: CaptureSource, question: string | null, target?: LookTargetOption, subject?: LookSubject) => {
         noteLookOnTurn(turnId);   // R4: the route record shows a look was attempted on this turn (the claim check reads it)
         pictureFor = lookBrain();   // R1: fixed at capture; the brain the capture was gated on is the brain that receives it
@@ -537,7 +549,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       // around an answer still picks the device and the look then runs or truthfully fails.
       // Gate M: a dry request takes no look and reads no look choice (it would answer his pending one).
       if (dry && (lookFor(userText) || lookClarifying() || lookRequest(userText))) return '';
-      const pending = dry ? { kind: 'none' as const } : await timedWait(turnId, 'look-choice-read', readLookChoice(userText, context.sessionId, opts.lookChoiceReader === undefined ? appleLookChoiceReader : opts.lookChoiceReader, signal));
+      const pending = dry || look ? { kind: 'none' as const } : await timedWait(turnId, 'look-choice-read', readLookChoice(userText, context.sessionId, opts.lookChoiceReader === undefined ? appleLookChoiceReader : opts.lookChoiceReader, signal));
       if (pending.kind !== 'none') noteLookOnTurn(turnId);
       if ('read' in pending && pending.read === 'model') context.onRoute?.({ answeredBy: 'qwen', lookChoiceRead: 'model' } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
       if (pending.kind === 'cancel') return hostReply("Okay, I won't look. Nothing was captured.", 'Look target choice: owner cancelled; nothing captured.');
@@ -638,6 +650,10 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       // v6.8.8.9 s3 (A2): the local seat with her tools carries their rule at the end of her system message, not in the turn's.
       const ruleInSystem = moveNote && turnTools ? turnTools.rule : '';
       system = withRule(system, ruleInSystem);
+      /* v6.8.8.11 s3 (A2). Cause (found with her look tools): an answer that carries no tools (a look's) has no rule in its system
+         message, and the next turn's start was read ahead from that message, so the turn after a look read its whole start
+         again. What is read ahead is the start the next turn sends: with the seat's own rule. */
+      const nextSystem = moveNote ? withRule(layers.text, seatRule() ?? ruleInSystem) : system;
       // C5: the warm read after this turn offers the tools the next one will: those of the turn's first ask (an answer after a
       // tool carries none, and must not clear them).
       if (!pcc && !dry && !context.afterTool) primeTools = turnTools?.tools ?? null;
@@ -920,7 +936,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         // v6.8.7.4 D2: this request read its own system prefix, so that is warm now; a slow-layer change that came during
         // the reply is primed now that no reply runs.
         if (requestSent && opts.systemPrompt === undefined) {
-          primed = warmKey(system, turnTools?.tools ?? null); lastSystem = system;
+          primed = warmKey(system, turnTools?.tools ?? null); lastSystem = nextSystem;
           // v6.8.7.4 D2: the worker never caches reply tokens, so after a finished reply LocAI primes, in idle time, the
           // next turn's prefix: this system message and the earlier turns including this one, rendered by the same
           // qwenHistory the next turn uses (this turn's note is not part of it: it belongs only to a current message).
@@ -929,7 +945,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
             const mine = turns.some(t => t.id === context.currentTurnId) ? [] : [{ id: context.currentTurnId ?? 'current', role: 'user', source: 'typed', recognizedOn: 'none', text: userText, status: 'final', startedAt: 0, updatedAt: 0, revisions: 0 } as TaiTurnV1];
             const reply = { id: `${requestId}-reply`, role: 'assistant', generatedText: text, delivery: 'completed' } as unknown as TaiTurnV1;
             const h = qwenHistory([...turns, ...mine, reply], undefined, historyFloor, offeredNames(warmTools() ?? undefined));   // C5, A1: rendered as the next turn will render it
-            nextPrefix = primeMessagesOf(system, h.messages);   // v6.8.8.10 s2 (0.3)
+            nextPrefix = primeMessagesOf(nextSystem, h.messages);   // v6.8.8.10 s2 (0.3)
             if (!inFlight) void prime();
           } catch { nextPrefix = null; /* the warm-up is an optimisation: never fails a turn */ }
           else if (primeAgain && !inFlight) { primeAgain = false; void prime(); }

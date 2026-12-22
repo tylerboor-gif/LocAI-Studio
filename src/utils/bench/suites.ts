@@ -914,6 +914,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v68811-s2-gate-c.ts',
   // v6.8.8.11 s2 Gate C mounted: the Test permission button on the Finder and browser cards only, what it says while asking and after, unmount ends it
   'tests/mounted-ui/v68811-s2-gate-c-ui.tsx',
+  // v6.8.8.11 s3 Gate 0: the 28 Grok voices and grok-voice-3.0, the Check-up band and the work looks' own nodes, her size under reduced motion, a question beside a day
+  'tests/live-session/v68811-s3-gate-0.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

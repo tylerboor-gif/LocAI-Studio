@@ -288,8 +288,12 @@ export const TOOL_ARGUMENTS_CHARS = 4000;
    v6.8.8.8 s9 (Gates H1, H2): the full list gains reading the window in front (or the private cloud's read of it) and typing
    in an app, so at most 18; the bound rises by those two. The characters' bound is unchanged.
    v6.8.8.8 s10 (H1): and pressing a button or a menu item in an app (press_in_app), so at most 19; the characters' bound is
-   unchanged (the full list with every optional tool stays inside it: v6887-s1-turn-tools). */
-export const MAX_TOOLS = 19, MAX_TOOLS_CHARS = 12288;
+   unchanged (the full list with every optional tool stays inside it: v6887-s1-turn-tools).
+   v6.8.8.11 s3 (Gate A1): her two look tools join either list, beside a document, the Desktop Bridge and the Governor's
+   advice. The short list with every one of them is 14 tools of about 12,700 characters (the document tool alone took it to
+   11,800), and the full list, which a replay hands the private cloud, is 24 of about 14,600; before, that list with a document
+   was already refused whole. Both bounds hold the longest list there is; 24 is the local worker's own (locai-qwen-worker.py). */
+export const MAX_TOOLS = 24, MAX_TOOLS_CHARS = 16384;
 /** v6.8.8.7 s1 (P1): an object in the stream that is not a chat chunk (Apple's error, or anything else): its type or code and
  *  the first MESSAGE_CHARS characters of its message. Pure. */
 export function streamProblem(j) {

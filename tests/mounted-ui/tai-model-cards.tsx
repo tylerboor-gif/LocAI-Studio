@@ -96,7 +96,7 @@ await provesAsync({ claim: ['v6852.model_cards', 'v6852.model_config_contract', 
     assert.equal(panel.querySelector('input[type=range], [role=switch]'), null, 'no decorative switches');
     assert.match(panel.textContent!, /Reasoning effort \(high \/ none\)\s*Not wired here/);
     assert.match(rail.querySelector('section[data-tai-tools] [data-tai-model-tools="xai-realtime"]')!.textContent!, /Her tools.*Off until you turn on Tools in cloud voice sessions/s, 'Grok\'s tools are in the Tools section');   // v6.8.8.10 s3 (Gate B), rule 19: Grok's tool row follows his Tools in cloud voice sessions switch
-    assert.match(panel.textContent!, /grok-voice-think-fast-2\.0/);
+    assert.match(panel.textContent!, /grok-voice-3\.0/);   // v6.8.8.11 s3 (rule 19): the pinned Grok voice model
 
     // Gemini Paid: activity-detection settings; an approval is bound to the settings it was given for.
     await click(rail.querySelector('[data-tai-mode-option="gemini-live-paid"]'));

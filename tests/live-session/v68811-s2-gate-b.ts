@@ -39,7 +39,7 @@ const rows = () => getLedger().filter(r => r.operation === 'voice-preview');
 await provesAsync({ ...C, id: 'v68811.s2.gb.rosters_are_the_voice_pickers_own_and_the_grok_card_names_the_real_model', sourceRef: 'voicePreviews previewRoster; realtimeVoices; modelConfig MODEL_CARDS' }, async () => {
   assert.deepEqual(previewRoster('xai'), realtimeVoiceRoster('xai-realtime'));
   assert.deepEqual(previewRoster('gemini'), realtimeVoiceRoster('gemini-live-paid'));
-  assert.deepEqual(previewRoster('xai').map(v => v.id), [...XAI_REALTIME_VOICES]); assert.equal(previewRoster('xai').length, 5);
+  assert.deepEqual(previewRoster('xai').map(v => v.id), [...XAI_REALTIME_VOICES]); assert.equal(previewRoster('xai').length, 28);   // v6.8.8.11 s3 (rule 19): all of xAI's voices
   assert.deepEqual(previewRoster('gemini').map(v => v.id), GEMINI_LIVE_VOICES.map(v => v.id)); assert.equal(previewRoster('gemini').length, 30);
   assert.equal(previewDefaultVoice('xai'), realtimeVoiceFor('xai-realtime', null)); assert.equal(previewDefaultVoice('gemini'), 'Despina');
   const grok = MODEL_CARDS.find(c => c.id === 'xai-realtime')!;

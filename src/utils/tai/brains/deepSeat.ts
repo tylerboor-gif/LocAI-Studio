@@ -241,8 +241,9 @@ export function cloudProCannotLine(why: CloudProCannot, until: number | null = n
    the private cloud with its tools (1 Cloud Pro call and 1 private-cloud call). */
 /** D2: LocAI's declared hand-off token (never said: matched, then dropped). */
 export const CLOUD_PRO_HANDOFF_TOKEN = 'LOCAI_TOOLS_NEEDED';
+/** v6.8.8.11 s3 (A1): it names her eyes too, so "fit check" under Cloud Pro goes to a brain that can look. */
 /** D2: the one line Cloud Pro's instructions carry (a turn fact, as the private cloud's prompt carries its facts). */
-export const CLOUD_PRO_BRIDGE_LINE = `LocAI has tools for web search, his calendar and reminders, memory, reading and typing in his windows, and errands. When this turn needs one of them, reply with only ${CLOUD_PRO_HANDOFF_TOKEN}.`;
+export const CLOUD_PRO_BRIDGE_LINE = `LocAI has tools for web search, his calendar and reminders, memory, reading and typing in his windows, looking through his camera or at his screen, and errands. When this turn needs one of them, reply with only ${CLOUD_PRO_HANDOFF_TOKEN}.`;
 /** D2: whether Cloud Pro's whole reply is the hand-off token (whitespace, quotes and closing punctuation aside). Pure. */
 /* v6.8.8.9 s8 (0.1). Cause (Ty's 12-18 conversation tai-mxtnhkst-yg6gjc, r1, Gemma in the seat: "Type milk and eggs in
    notes" was read on this Mac as acting in an app (router/commandRead.ts `in_app`) and handed to the deep brain, which
