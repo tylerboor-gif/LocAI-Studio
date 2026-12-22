@@ -10,7 +10,7 @@ Kickoff: [SESSION_3](SESSION_3.md). From `4e736c90` on `claude/beautiful-dijkstr
 | 0: the two looks, the first private-cloud turn, Grok Voice 3.0, the bread question | `7b4245cb` | Built |
 | A: `look_camera`, `look_screen`; her kept start after a document | `35efffe8` | Built |
 | B: one transcript, one projection per brain | `1db6b971` | Built |
-| C: the deep-first audit | see BUILD_STATE | Built |
+| C: the deep-first audit | `a6d0ec06` | Built |
 
 ## Gate 0
 
@@ -69,3 +69,25 @@ The rule, now in one place (`host.ts deepFirstReadyOf`): deep brain first applie
 
 - `[Rolling summary]` is also used when it is behind by more than four turns, if the whole conversation no longer fits the local window: before, the oldest turns were cut away with nothing standing for them.
 - The model on this Mac now uses her tools however a turn comes to her, once his switch says so. v6.8.8.9 session 1 had pinned "never as the understudy"; that test is rewritten.
+
+## Checked here
+
+`npx tsc -b`, the design check, the repository hygiene check and `node scripts/preflight.mjs` are clean. New tests: `v68811-s3-gate-0`, `-gate-a-look`, `-gate-a-prefix`, `-gate-b` and `-deep-first-audit` (1,024 rows against an expectation written apart from the code, and the app's own readiness check). On the code before this session, 9 of the 10 prefix tests and 14 of the 16 look tests fail.
+
+Of the 450 files in the push check, 437 tests pass and three are helpers with nothing to run. The other ten:
+
+- Eight need a Swift compiler, which this container lacks: `tai-ambient`, `tai-senses`, `tai-voice-bargein`, `tai-voice-yield`, `v686-iphone-senses`, `v686-mic`, `v6862-apple-tools`, `v6886-s5b-gate-r-voice`. All fail the same way at `4e736c90`.
+- `tests/support/rail-layout/entry.tsx` is the page a test opens, not a test.
+- `v6873-replicator.tsx` timed out beside three others and passes alone.
+
+**A false pass, caught.** `node scripts/run-bundled-test.mjs <file>` runs nothing and exits 0: the file has no command line. The builder and a test agent both took such runs for passes until a test that had to fail did not. Everything was run again with a runner proven to fail on a failing test; seven real failures came out (one a fault in the new pinning, fixed; the rest tests pinned to old rules). A task to give the repository one honest command is suggested to Ty.
+
+## The CI run
+
+Pending.
+
+## Not proven here
+
+- Everything on RESUME's check: a real look on each brain, Grok Voice 3.0 connecting, the private cloud's window opening inside the first turn, the two looks on Ty's screen.
+- Whether xAI takes all 28 voice names. Its docs now show `api.grok.com` in their examples; LocAI still connects to `api.x.ai`, as the kickoff names.
+- How often a small local model calls `look_camera` when he does not ask for a look. The description says never on her own; only his Mac can measure it.
