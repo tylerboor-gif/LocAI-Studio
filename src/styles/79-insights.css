@@ -93,3 +93,8 @@
 .ins-family-cost{color:var(--text-dim)}
 .ins-family[data-family-numbers="no"]>.ins-family-name{font-weight:500;color:var(--text-dim)}
 @media (max-width:760px){.ins-family{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.ins-family.is-head{display:none}.ins-family-name,.ins-family-cost{grid-column:1/-1}}
+.ins-brain-numbers{display:grid;gap:4px}
+.ins-brain-number{display:grid;grid-template-columns:86px auto minmax(0,1fr);align-items:center;gap:8px;margin:0;font-size:13px}
+.ins-brain-number>span:first-child{color:var(--text-dim)}
+.ins-brain-number>b{font-weight:650;font-variant-numeric:tabular-nums}
+.ins-brain-number>.ui-verdict{justify-self:end}

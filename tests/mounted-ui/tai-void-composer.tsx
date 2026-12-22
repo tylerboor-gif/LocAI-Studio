@@ -253,6 +253,7 @@ await provesAsync({ claim: ['v6852.void_composer', 'v6852.mini_composer'], id: '
     assert.notEqual(feedback.querySelector('[data-composer-readiness-state]')!.getAttribute('data-composer-readiness-state'), 'checking');
     assert.equal(document.querySelector('[data-tai-session="stop"]'), null, 'menus/readiness never start a session');
     assert.equal(prohibitedLauncherCalls(calls).length, beforeControls, 'menus/readiness send no provider or consent mutation');
+    await click(document.querySelector('[data-tai-more-brains]'));   // v6.8.8.11 s5 (Gate B, rule 19): Notes only waits under "More brains"
     await click(document.querySelector('[data-tai-mode-option="text"]'));
 
     // Typing changes the draft, never the field geometry.

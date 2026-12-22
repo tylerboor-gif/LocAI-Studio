@@ -9,16 +9,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createBrowserStore } from '../../scripts/tai-store/browser-store.mjs';
 import { startMacStore, taiStoreOnMac, taiStoreAtomicUpdate, taiStoreGetStrict, resetMacStoreForTests } from '../../src/utils/tai/macStore';
-import { detachMacPrefsForTests, taiPrefGet } from '../../src/utils/tai/prefsStore';
+import { detachMacPrefsForTests, taiPrefGet, taiPrefSet } from '../../src/utils/tai/prefsStore';
 import { saveTaiTranscript, loadTaiTranscript, taiHistoryIndex, deleteTaiTranscripts } from '../../src/utils/tai/transcriptStore';
 import { loadInterruptionPolicy, saveInterruptionPolicy } from '../../src/utils/tai/interruptionPolicy';
-import { loadLocalBrainPreference, saveLocalBrainPreference } from '../../src/utils/tai/localBrain';
 import { loadCloudPrefs, saveCloudPrefs } from '../../src/utils/tai/cloudPrefs';
 import { idbClear, idbGetAll, idbPutStrict } from '../../src/utils/idb';
 import { newTaiSession, reduceTaiSession, type TaiSessionEvent, type TaiSessionV1 } from '../../src/utils/tai/sessionProtocol';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
+/* v6.8.8.11 s5 (rule 19): the Local brain switch is gone; its saved value stays one of TIA's preferences and must still move with the rest. */
+const BRAIN_PREF = 'locai:tai:local-brain:v1';
 /** The launcher's /tai/store routes over the production store (the route guard and HTTP framing are the launcher's). */
 function launcher(store: ReturnType<typeof createBrowserStore>, o: { down?: () => boolean; onUpdate?: () => void } = {}) {
   const calls: string[] = [];
@@ -55,7 +56,7 @@ await provesAsync({ ...C, id: 'v6873.d3.import_once_verified_then_read_from_the_
   await saveTaiTranscript(session('tai-old-1', 'The first saved conversation.')); await saveTaiTranscript(session('tai-old-2', 'The second saved conversation.'));
   await idbPutStrict('tai:media:tai-old-1:abc123', new Blob([new Uint8Array([1, 2, 3, 4, 5])], { type: 'image/jpeg' }));
   await idbPutStrict('out:not-tais', 'someone else’s record');
-  saveInterruptionPolicy('immediate'); saveLocalBrainPreference('qwen-first'); saveCloudPrefs({ autoEscalate: false });
+  saveInterruptionPolicy('immediate'); taiPrefSet(BRAIN_PREF, 'qwen-first'); saveCloudPrefs({ autoEscalate: false });
   localStorage.setItem('locai:other:setting', 'stays in the browser');
   const browserRecords = (await idbGetAll('tai:transcript')).length + (await idbGetAll('tai:media:')).length;
   assert.equal(browserRecords, 4, 'two conversations, their index and one retained look image');
@@ -79,10 +80,10 @@ await provesAsync({ ...C, id: 'v6873.d3.import_once_verified_then_read_from_the_
 
   // Clearing site data must not lose a conversation or a setting.
   await idbClear(); localStorage.clear(); fresh();
-  assert.equal(loadLocalBrainPreference(), 'automatic', 'a cleared browser alone knows nothing');
+  assert.equal(taiPrefGet(BRAIN_PREF), null, 'a cleared browser alone knows nothing');
   const again = await startMacStore({ fetch: l.fetch });
   assert.deepEqual(again, { onMac: true }, 'already imported: nothing is copied again');
-  assert.equal(loadLocalBrainPreference(), 'qwen-first'); assert.equal(loadInterruptionPolicy(), 'conversational'); assert.equal(loadCloudPrefs().autoEscalate, false);
+  assert.equal(taiPrefGet(BRAIN_PREF), 'qwen-first'); assert.equal(loadInterruptionPolicy(), 'conversational'); assert.equal(loadCloudPrefs().autoEscalate, false);
   assert.equal((await loadTaiTranscript('tai-old-1'))?.session.turns[0]?.role === 'user' && (await loadTaiTranscript('tai-old-1'))!.session.turns[0]!.role === 'user', true);
   assert.equal(((await loadTaiTranscript('tai-new-3'))!.session.turns[0] as { text: string }).text, 'Saved after the move.');
   assert.equal((await taiHistoryIndex()).entries.length, 3, 'every conversation is still there');
@@ -105,10 +106,10 @@ await provesAsync({ ...C, id: 'v6873.d3.atomic_updates_and_an_unreachable_mac_st
   assert.throws(() => store.update({}, { 'out:not-tais': { kind: 'text', value: 'x' } }), /Not one of TIA’s records/);
   assert.throws(() => store.setPref('locai:other:setting', 'x'), /Not one of TIA’s preferences/);
   // No launcher: TAI keeps using the browser copy and says so; nothing is lost and nothing throws.
-  fresh(); saveLocalBrainPreference('apple-first');
+  fresh(); taiPrefSet(BRAIN_PREF, 'apple-first');
   const down = await startMacStore({ fetch: launcher(store, { down: () => true }).fetch });
   assert.equal(down.onMac, false); assert.match(down.reason!, /not reachable .* using the browser copy for now/);
-  assert.equal(taiStoreOnMac(), false); assert.equal(loadLocalBrainPreference(), 'apple-first'); assert.equal(taiPrefGet('locai:tai:local-brain:v1'), 'apple-first');
+  assert.equal(taiStoreOnMac(), false); assert.equal(taiPrefGet(BRAIN_PREF), 'apple-first');
   await saveTaiTranscript(session('tai-offline', 'Saved in the browser while the Mac store is away.'));
   assert.equal((await taiHistoryIndex()).entries[0]?.id, 'tai-offline');
   fresh();

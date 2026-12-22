@@ -19,7 +19,7 @@ import { TaiReadersPanel, CalendarPills } from './TaiReadersPanel';   // v6.8.6.
 import { DeepFallbackCard } from './TaiDeepFallback';
 import { CloudMaySee } from './TaiPaidSight';   // v6.8.8.11 s5 (Gate C2): on each source's own row
 import { PAID_SIGHT_OF_CAPABILITY } from '../utils/tai/brains/paidSight';   // v6.8.8.7 s2 (Gate D2): the depth chart's standing choice
-import { Button, ButtonRow, Card, CardGrid, Popover, onShell, Segmented, TextArea, Toggle } from './ui';
+import { Button, ButtonRow, Card, CardGrid, Popover, onShell, Segmented, Surface, TextArea, Toggle } from './ui';
 import { AbilityStatus, MacAccessNote, SourceHead, SourceRow, capabilityFacts, inTopList, standingReadOf } from './TaiCapabilityRow';
 import type { TaiCapability } from '../utils/tai/contracts';
 import { currentCapabilitySnapshot, refreshCapabilityInputs } from '../utils/tai/capabilities/dispatch';
@@ -193,7 +193,7 @@ export function TaiCapabilitiesView({ minutes, room, automations, own, keep, she
   const section = (id: string, title: string, help: ReactNode, body: ReactNode) => <section key={id} className="ui-card-section tai-ability-section" data-tai-ability-group={id}>
     <div className="ui-card-section-head"><h3>{title}</h3>{help && <span>{help}</span>}</div>{body}</section>;
   const rows = (place: AbilityPlace, first?: ReactNode) => { const all = placed(place), quiet = all.filter(alwaysOn);
-    return <div className="tai-sources">{<SourceHead />}{first}{all.filter(c => !alwaysOn(c)).map(row)}{quiet.length > 0 && <p className="ui-note" data-tai-always-on={quiet.map(c => c.id).join(' ')}>Always on, part of LocAI itself: {quiet.map(c => c.title).join(' · ')}.</p>}</div>; };
+    return <Surface className="tai-sources"><SourceHead />{first}{all.filter(c => !alwaysOn(c)).map(row)}{quiet.length > 0 && <p className="ui-note" data-tai-always-on={quiet.map(c => c.id).join(' ')}>Always on, part of LocAI itself: {quiet.map(c => c.title).join(' · ')}.</p>}</Surface>; };
   return <div className="tai-capabilities" data-tai-capabilities data-tai-room={room}>
     {minutes && minutesOpen && minutesPopover(minutes, () => setMinutesOpen(false))}
     {problem && <p className="ui-alert" role="alert" data-tai-capabilities-problem>{problem}</p>}
@@ -209,10 +209,10 @@ export function TaiCapabilitiesView({ minutes, room, automations, own, keep, she
       <Card title="Always locked" status={<span className="tai-chip" data-state="ready">Locked</span>} description={ALWAYS_LOCKED} data-tai-always-locked foot="Nothing on this page, and nothing she earns, can change it." />
     </CardGrid>)}
     {showing('automations') && <>
-      {automations && section('automations', 'Automations', 'What runs on a time or an event you set.', automations)}
+      {automations && <div data-tai-ability-group="automations">{automations}</div>}
       {own && section('own', 'On her own', 'What she does without being asked, when, and how much of it.', <>{own}<p className="ui-note"><Button variant="quiet" size="sm" onClick={() => requestLabView('health')} data-tai-sleep-link>When she sleeps, and what she changed · Check-up</Button></p></>)}
-      {placed('hub').length > 0 && section('hub', 'Hub jobs, within your limits', 'Off until you turn it on. The two dollar limits are above, under On her own.', <div className="tai-sources"><SourceHead />{placed('hub').map(row)}</div>)}
-      {section('shortcuts', 'Approved Shortcuts', 'The ones in your TAI folder you approved. Approve or change them from Shortcuts in her side rail.', placed('shortcuts').length ? <div className="tai-sources"><SourceHead />{placed('shortcuts').map(row)}</div> : <p className="ui-note">No shortcut is approved yet.</p>)}
+      {placed('hub').length > 0 && section('hub', 'Hub jobs, within your limits', 'Off until you turn it on. The two dollar limits are above, under On her own.', <Surface className="tai-sources"><SourceHead />{placed('hub').map(row)}</Surface>)}
+      {section('shortcuts', 'Approved Shortcuts', 'The ones in your TAI folder you approved. Approve or change them from Shortcuts in her side rail.', placed('shortcuts').length ? <Surface className="tai-sources"><SourceHead />{placed('shortcuts').map(row)}</Surface> : <p className="ui-note">No shortcut is approved yet.</p>)}
       {keep && section('keep', 'What is kept', 'How long conversations and activity stay on this Mac.', keep)}
       <section className="tai-ability-advanced" data-tai-ability-group="advanced">
         <Button variant="quiet" aria-expanded={advanced || !room} onClick={() => setAdvanced(a => !a)} data-tai-advanced-toggle>{advanced ? 'Hide advanced' : 'Advanced'}</Button>
@@ -224,7 +224,7 @@ export function TaiCapabilitiesView({ minutes, room, automations, own, keep, she
               foot="Nothing can spend" />
             <MacCommandPills /><MusicLibraryPill /><DeepFallbackCard />
           </CardGrid>
-          <div className="tai-sources"><SourceHead />{placed('advanced').map(row)}</div>
+          <Surface className="tai-sources"><SourceHead />{placed('advanced').map(row)}</Surface>
         </>}
       </section>
     </>}

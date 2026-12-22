@@ -38,6 +38,12 @@ const mount = async (props: Partial<React.ComponentProps<typeof TestLab>> = {}, 
 };
 await ensureProjectsLoaded(); setProjects([]);
 
+/* v6.8.8.11 s5 (Gate B, rule 19): Notes only and the rehearsal transports wait under "More brains". */
+const openMoreBrains = async () => {
+  const pill = r.root.find(n => typeof n.type === 'string' && n.props['data-tai-more-brains'] !== undefined);
+  if (!pill.props['aria-expanded']) await act(async () => pill.props.onClick());
+};
+
 await provesAsync({ claim: ["v6831.taui.unboxed_stage", "v6831.taui.home_prototype_panes", "v6831.taui.stable_single_instance"], id: "v6831.g.stage_layout", evidence: ["production-mount"], sourceRef: "TestLab stageMode → TestLabShell immersive → TaiCompanion TaiStage (rails + centre)" }, async () => {
   const nav: NavigationPlan[] = [];
   await mount({}, nav);
@@ -59,7 +65,9 @@ await provesAsync({ claim: ["v6831.taui.unboxed_stage", "v6831.taui.home_prototy
   const session = panel.find((n) => n.props?.["aria-label"] === "Voice and session");
   assert.ok(session.find((n) => n.props?.["aria-label"] === "Intelligence & Voice"), "transport choice lives in the session rail");
   /* v6.8.8.3 G2b: Tools moved from the left context rail to the right rail (a section, not a fold). */
-  assert.equal(session.findAll(n => n.props['data-tai-tools'] !== undefined && typeof n.type === 'string').length,1);
+  // v6.8.8.11 s5 (Gate B, rule 19): Tools opens from one quiet pill in that rail; nothing of it is mounted until asked.
+  assert.equal(session.findAll(n => n.props['data-tai-rail-fold'] === 'tools' && typeof n.type === 'string').length,1);
+  assert.equal(session.findAll(n => n.props['data-tai-tools'] !== undefined && typeof n.type === 'string').length,0);
   assert.equal(one('data-tai-streamer').props['aria-live'],'polite','central streamer is now the accessible live presentation');
   assert.equal(session.findAllByProps({'aria-label':'Conversation transcript'}).length,0,'owner retired the redundant rail history');
   assert.equal(one('data-tai-streamer').props['aria-label'],'Live conversation','transcript text remains available centrally');
@@ -143,6 +151,7 @@ await provesAsync({ claim: ["v6831.tai.readiness_truthful", "v6831.tai.launcher_
   await act(async () => { r = TestRenderer.create(el()); }); mounted = true; await settle(80);
   // Dead launcher → "Launcher offline", never "unsupported", and the current composer Start is blocked with the reason.
   launcher = () => Promise.reject(new TypeError("Failed to fetch"));
+  await openMoreBrains();
   await act(async () => one("data-tai-mode-option", "apple-local").props.onClick()); await settle(40);
   assert.equal(one("data-tai-transport", "apple-local").props["data-tai-readiness"], "launcher-offline");
   assert.match(txt(one("data-readiness")), /Launcher offline.*npm run dev/);
@@ -169,6 +178,7 @@ await provesAsync({ claim: ["v6831.tai.readiness_truthful", "v6831.tai.launcher_
   // Leaving Test Lab forgets readiness; it is re-checked on return, never assumed.
   active = false; await act(async () => r.update(el())); await settle(20);
   active = true; await act(async () => r.update(el())); await settle(40);
+  await openMoreBrains();
   assert.equal(one("data-tai-transport", "apple-local").props["data-tai-readiness"], "unchecked");
   assert.equal(foreign, 0);
   await act(async () => r.unmount()); mounted = false;
@@ -202,6 +212,7 @@ await provesAsync({ claim: ["v6831.tai.paid_consent_explicit", "v6831.tai.limit_
   await act(async () => { saveRealtimePrefs({ voices: false }); }); await settle(10);
   assert.equal(startBlocked(one("data-tai-session", "start").props), true, "switch off: Start is blocked again");
   // Voice: inspect the selected Apple transport; unrelated voice menus do not crowd another mode.
+  await openMoreBrains();
   await act(async () => one("data-tai-mode-option", "apple-local").props.onClick()); await settle(30);
   // Compact pill remains truthful when the Mac reports nothing more.
   const pill = r.root.findAll((n) => n.props?.["data-taui-voice"] === "apple-local")[0].find((n) => n.type === "button");

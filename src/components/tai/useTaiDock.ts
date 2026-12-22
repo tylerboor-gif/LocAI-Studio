@@ -33,13 +33,17 @@ export function taiDockRegion(width: number, height: number, size: { width: numb
  */
 const PANES = '.sidebar, .srail-zone .srail, .preview-zone, .hub-worker-inspector, .hub-stage, .taui-rail-context, [role="dialog"], [role="alertdialog"], [aria-modal="true"], .locai-popover';
 /* v6.8.6.4 Gate 5: on workspace pages the Mini orb never covers a control (owner, 11-06 screenshots: Restore/Move/Close
- * sat on top of Native capabilities' switches). The shared blocks' control areas are hard obstacles; prose stays soft. */
-const PAGE_CONTROLS = ':is(.tai-workspace-content, [data-desk-lab], [data-hands-window-inspection]) :is(.ui-setting-control, .ui-surface-actions, .ui-button-row, [role="switch"], [role="radiogroup"], .ui-select, .ui-field, input, button)';
+ * sat on top of Native capabilities' switches). The shared blocks' control areas are hard obstacles; prose stays soft.
+ * v6.8.8.11 s5 (Gate C1): Check-up's controls and a page's readouts too: with her pages kept to a reading width there is a free
+ * column beside them, and she sat on a check's own button and on the numbers a page opens with. */
+const PAGE_CONTROLS = ':is(.tai-workspace-content, .ins-lens, [data-desk-lab], [data-hands-window-inspection]) :is(.ui-stat-strip, .ui-setting-control, .ui-surface-actions, .ui-button-row, [role="switch"], [role="radiogroup"], .ui-select, .ui-field, input, button)';
 export const TAI_HARD = `${PANES}, [data-tai-avoid], [role="toolbar"], .topbar, .studio-pagehead, .tai-workspace-tools, .floating-command-bar, ${PAGE_CONTROLS}`;
 const ENTRY = 'textarea, input:not([type]), input[type="text"], input[type="search"], input[type="url"], input[type="email"], input[type="number"], [contenteditable=""], [contenteditable="true"]';
 const ENTRY_CONTAINER = '[data-tai-avoid], .chat-composer-shell, .chat-composer-pill, .floating-command-bar, form, [role="search"], [role="toolbar"]';
 const SOFT = '[data-tai-soft], img, video, canvas, table, pre, p, li, h1, h2, h3, h4, [class*="card"], [class*="bubble"], [class*="message"]';
 const SOFT_CAP = 400;
+/** v6.8.8.11 s5 (Gate C1): the pages kept to a reading width (98-v68811-tia-pages.css). */
+export const BOUNDED_PAGE = '.tai-workspace:not([data-tai-workspace="desk-lab"]), .ins-lens';
 /** The dock's own layer: above page content, below composers, rails, popovers and dialogs (see 51-v681-tai.css). */
 export const TAI_DOCK_SIZES = [164, 144, 128] as const;
 /** Orb + photon ring. The wider glow may pass beneath composers and rails: they paint above the dock. */
@@ -189,6 +193,11 @@ export function gatherDockObstacles(doc: Document, dock: Element): { hard: Rect[
     hard.push(rect);
     ownerHard.push(el.matches(SIDEBAR) ? { ...rect, bottom: sidebarContentBottom(el, r) } : rect);
   }
+  /* v6.8.8.11 s5 (Gate C1). Her pages end at a reading width, so a wide window has a free column beside them, and she stood on the
+     page all the same (she lands before a page has read what it shows, and prose never moves her). A page with room for her beside
+     it is hard from its top down; one without is read as before. Never against a spot he chose himself (`ownerHard`). */
+  const page = [...doc.querySelectorAll<HTMLElement>(BOUNDED_PAGE)].find(el => !mine(el) && visible(el)), box = page && visible(page);
+  if (box && window.innerWidth - box.right >= TAI_DOCK_SIZES[0] * TAI_RING_SCALE + 2 * 16) hard.push({ left: box.left, top: box.top, right: box.right, bottom: Math.max(box.bottom, window.innerHeight) });
   const soft: Rect[] = [];
   const root = doc.querySelector('.main-content') ?? doc.body;
   for (const el of root.querySelectorAll(SOFT)) {

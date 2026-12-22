@@ -45,7 +45,7 @@ import type { HubFact } from './seam';
 import { limitRefusal, loadHubLimits, taiSpendToday, usd, WHERE_LIMITS } from './limits';
 import { beginWork, endWork } from '../hands/events';
 
-export const HUB_OFF = 'The Hub is switched off in What TIA can do.';
+export const HUB_OFF = 'The Hub is switched off in Abilities.';
 export const HUB_NOT_LOADED = 'The Hub isn’t loaded in this window yet, so I can’t reach it. Open the Hub once, then ask again.';
 /** Where things are in the Hub, as the full path to each (said to Ty; printed in the checkpoint). */
 export const whereJob = (name: string) => `Hub › Mission Control › “${name}”`;

@@ -45,7 +45,9 @@ export const OPEN_COLOR: Readonly<Record<OpenNodeKind, readonly [number, number,
 const NODE_COLOR: Readonly<Record<NodeKind, readonly [number, number, number]>> = { ...OPEN_COLOR, ...BACKGROUND_COLOR, thought: [0.72, 0.52, 1] };
 /* v6.8.8.11 s5 (Gate A, Ty 12-22): her thinking. Its neuron is violet; while thinking arrives, light runs home to it along a few
    real pathways of the network, cyan far out and violet at the neuron. Reduced motion: the pathways are lit and nothing runs. */
-const THOUGHT_NEAR: readonly [number, number, number] = [0.6, 0.3, 1], THOUGHT_FAR: readonly [number, number, number] = [0.16, 0.8, 1];
+const THOUGHT_NEAR: readonly [number, number, number] = [0.5, 0.08, 1], THOUGHT_FAR: readonly [number, number, number] = [0.02, 0.62, 1];
+/** Where she turns the Thought neuron as thinking begins (towards him, up and to the side, clear of her core), and for how long. */
+const THOUGHT_FACE: readonly [number, number, number] = [0.66, 0.34, 0.67], THOUGHT_FACE_S = 1.8;
 const THOUGHT_CLUSTER: TaiClusterId = 'interact', THOUGHT_REACH = 5, THOUGHT_PATHS = 4, THOUGHT_PULSE_EVERY_S = 0.3;
 
 export interface TaiHover { cluster: string; role: string; x: number; y: number }
@@ -127,7 +129,7 @@ export class TaiScene {
      her (her turn, her size, a dream's slow shape, the word she makes of a document) and with nothing that flickers. The page's
      pill sits there; the neuron itself still glows, grows and moves, close to it (MARKED_SWAY). */
   /** v6.8.8.11 s5 (Gate A): the pathways to the Thought neuron (edge → how many hops out), where each begins, and how lit they are. */
-  private thoughtHome: Int16Array | null = null; private thoughtPath = new Map<number, number>(); private thoughtFrom: number[] = []; private thinkMix = 0; private thinkAcc = 0;
+  private thoughtHome: Int16Array | null = null; private thoughtPath = new Map<number, number>(); private thoughtFrom: number[] = []; private thinkMix = 0; private thinkAcc = 0; private thinkFace = 0; private thinkRev = -1;
   private calm!: Float32Array; private marked!: Uint8Array;
   private handoff: { t: number; dest: number; boom: boolean } | null = null;
   private facing = 0; private faceDest = 0;
@@ -580,8 +582,18 @@ export class TaiScene {
       this.flash = Math.max(0, this.flash - dt * 2.2); ovl = this.flash * 0.22;
       if (this.dragging) { this.vx *= Math.exp(-dt * 10); this.vy *= Math.exp(-dt * 10); }
       else { if (!reduce && Math.abs(this.vx) + Math.abs(this.vy) > 4) this.rotateBy(this.vx * dt, this.vy * dt); this.vx *= Math.exp(-dt * 2.2); this.vy *= Math.exp(-dt * 2.2); }
+      /* v6.8.8.11 s5 (Gate A): as thinking begins she turns its neuron towards him, and turns slowly while it lasts, so it is not
+         lost behind her core. His own drag comes first; reduced motion turns nothing. */
+      const th = openNodeState('thought'); if (th.count > 0 && th.busy) { if (th.rev !== this.thinkRev) { this.thinkRev = th.rev; this.thinkFace = THOUGHT_FACE_S; } } else this.thinkFace = 0;
+      if (this.dragging) this.thinkFace = 0;
+      else if (this.thinkFace > 0 && !reduce && !this.opts.compact && this.openIdx.thought >= 0) {
+        this.thinkFace -= dt; const k = this.openIdx.thought * 3;
+        this.tmp.set(this.g.dir[k]!, this.g.dir[k + 1]!, this.g.dir[k + 2]!).normalize().applyQuaternion(this.net.quaternion);
+        this.qT.setFromUnitVectors(this.tmp, this.axv.set(THOUGHT_FACE[0], THOUGHT_FACE[1], THOUGHT_FACE[2]).normalize());
+        this.net.quaternion.premultiply(this.qd.identity().slerp(this.qT, 1 - Math.exp(-dt * 3.2)));
+      }
       if (!this.dragging && this.facing > 0) { this.facing -= dt; this.faceDir(dt, this.faceDest, 5); }
-      else if (!this.dragging && !reduce && this.idle > 2.5 && Math.abs(this.vx) + Math.abs(this.vy) < 8) { this.qd.setFromAxisAngle(this.YV, dt * (0.12 + e * 0.1)); this.net.quaternion.premultiply(this.qd); }
+      else if (!this.dragging && !reduce && this.idle > 2.5 && Math.abs(this.vx) + Math.abs(this.vy) < 8) { this.qd.setFromAxisAngle(this.YV, dt * (0.12 + e * 0.1) * (1 - 0.88 * this.thinkMix)); this.net.quaternion.premultiply(this.qd); }
     }
     this.flashEl.style.opacity = ovl.toFixed(3);
     // Camera shake only at handoff peak, never when docked or reduced.
@@ -741,12 +753,12 @@ export class TaiScene {
     for (let k = 0; k < E; k++) {
       const ea = g.edges[k * 2], eb = g.edges[k * 2 + 1];
       for (let a = 0; a < 3; a++) { this.ePos[k * 6 + a] = this.dpos[ea * 3 + a]; this.ePos[k * 6 + 3 + a] = this.dpos[eb * 3 + a]; }
-      const de = (this.depth[ea] + this.depth[eb]) / 2, he = (this.hl[ea] + this.hl[eb]) / 2, fe = this.fl[ea] + this.fl[eb], inten = Math.min(1.2, (0.05 + 0.15 * de) * (1 + he * 2.6 + fe * 2)) * (1 - this.docMix) * (1 - this.docMix) * dim * (1 + 1.6 * dreamMix * dream.surge + (this.opts.compact ? 2.4 * dreamMix * dream.camo : 0)) * Math.max(0.3, 1 + (this.lift[ea]! + this.lift[eb]!) / 2);   // v6.8.8.11 s2: Mini's own mask drops faint light, so her sleeping web is drawn a little stronger there   /* s5 (Gate C): the word reads crisp: its pathways (drawn additively, so a thousand faint lines in one band add up) fade out while it holds */
+      const de = (this.depth[ea] + this.depth[eb]) / 2, he = (this.hl[ea] + this.hl[eb]) / 2, fe = this.fl[ea] + this.fl[eb], inten = Math.min(1.2, (0.05 + 0.15 * de) * (1 + he * 2.6 + fe * 2)) * (1 - this.docMix) * (1 - this.docMix) * dim * (1 + 1.6 * dreamMix * dream.surge + (this.opts.compact ? 2.4 * dreamMix * dream.camo : 0)) * Math.max(0.3, 1 + (this.lift[ea]! + this.lift[eb]!) / 2) * (1 - 0.5 * this.thinkMix);   // s5 (Gate A): the rest of her steps back while she thinks   // v6.8.8.11 s2: Mini's own mask drops faint light, so her sleeping web is drawn a little stronger there   /* s5 (Gate C): the word reads crisp: its pathways (drawn additively, so a thousand faint lines in one band add up) fade out while it holds */
       for (let a = 0; a < 3; a++) { this.eCol[k * 6 + a] = this.nodes.c[ea * 3 + a] * inten; this.eCol[k * 6 + 3 + a] = this.nodes.c[eb * 3 + a] * inten; }
       const hop = this.thinkMix > 0 ? this.thoughtPath.get(k) : undefined;
       if (hop !== undefined) {   // s5 (Gate A): the pathways to her thinking, brightest where a wave of light passes on its way home
-        const f = Math.min(1, (hop - 1) / (THOUGHT_REACH - 1)), wave = reduce ? 0.5 : 0.5 + 0.5 * Math.cos(this.time * 5 + hop * 1.25), li = this.thinkMix * (0.3 + 0.55 * wave) * (0.5 + 0.5 * de);
-        for (let a = 0; a < 3; a++) { const c = THOUGHT_NEAR[a]! + (THOUGHT_FAR[a]! - THOUGHT_NEAR[a]!) * f; this.eCol[k * 6 + a] = Math.max(this.eCol[k * 6 + a]!, c * li); this.eCol[k * 6 + 3 + a] = Math.max(this.eCol[k * 6 + 3 + a]!, c * li); }
+        const f = Math.min(1, (hop - 1) / (THOUGHT_REACH - 1)), wave = reduce ? 0.5 : 0.5 + 0.5 * Math.cos(this.time * 5 + hop * 1.25), li = this.thinkMix * (0.55 + 1.0 * wave) * (0.45 + 0.55 * de);
+        for (let a = 0; a < 3; a++) { const c = THOUGHT_NEAR[a]! + (THOUGHT_FAR[a]! - THOUGHT_NEAR[a]!) * f, keep = 1 - 0.8 * this.thinkMix; this.eCol[k * 6 + a] = this.eCol[k * 6 + a]! * keep + c * li; this.eCol[k * 6 + 3 + a] = this.eCol[k * 6 + 3 + a]! * keep + c * li; }
       }
       for (const kind of NODE_KINDS) { const C = lit[kind]; if (C && (ea === this.openIdx[kind] || eb === this.openIdx[kind])) { const pi = Math.max(0.45, inten * 2.4); for (let a = 0; a < 3; a++) { this.eCol[k * 6 + a] = C[a]! * pi; this.eCol[k * 6 + 3 + a] = C[a]! * pi * 0.6; } } }   // U3: its pathways
     }
@@ -822,7 +834,7 @@ export class TaiScene {
     for (const geo of [this.eGeo, this.aGeo]) for (const k in geo.attributes) (geo.attributes[k] as THREE.BufferAttribute).needsUpdate = true;
     if (this.bloom) this.bloom.strength = (0.8 + Math.min(1.6, e) * 0.75 * (0.4 + VOL) + this.charge * 0.6) * (this.opts.compact ? 0.7 : 1)
       * (1 - dreamMix * (DREAM_BLOOM_LESS + (1 - DREAM_BLOOM_LESS) * 0.9 * this.dream.fade * dream.camo))
-      * (1 - WORK_BLOOM_LESS * Math.max(noteMix, sweepMix));   // v6.8.8.11 s2: the bloom lifts the whole stage to a pale field; she dreams in the dark
+      * (1 - WORK_BLOOM_LESS * Math.max(noteMix, sweepMix, 0.8 * this.thinkMix));   // v6.8.8.11 s2: the bloom lifts the whole stage to a pale field; she dreams in the dark
     if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
     if (this.broken) return;
     this.frames++; if (this.frames === 1) this.opts.onFirstFrame?.();

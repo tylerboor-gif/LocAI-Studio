@@ -16,7 +16,7 @@ export const TAI_SETTINGS_VIEWS = [
   { id: 'tai-voice', area: 'voice', name: 'Voice', description: 'How TIA sounds and listens: voice calibration, voice engines, voice delivery and the voice studio.' },
   { id: 'tai-capabilities', area: 'capabilities', name: 'Abilities', description: 'Everything TIA can do for you, what she may do without asking, her automations and the files she can read.' },
   { id: 'tai-activity', area: 'activity', name: 'Activity', description: 'What TIA created, sent or deleted for you, whether it was checked, and how to undo it.' },
-  { id: 'tai-memory', area: 'memory', name: 'Memory', description: 'What TIA remembers about you, with her note to herself at the top.' },
+  { id: 'tai-memory', area: 'memory', name: 'Memory', description: 'What TIA knows about you, the conversations she can recall, and your own copy of it all.' },
   { id: 'tai-native', area: 'native', name: 'System & Remote', description: "TIA's senses and permissions on this Mac: macOS permission, LocAI consent, last used and one-tap revoke." },
   // v6.8.6.6 Gate 6: Ty's workbench for hand tracking, ahead of the projected desk. Not TIA watching: TIA has no access.
   { id: 'tai-desk-lab', area: 'desk-lab', name: 'Desk Lab', description: 'Track your hands with Apple Vision on the camera you choose, and lift a copy of an object you hold up onto the stage. Frames stay on this Mac and aren’t saved; TIA sees a still only when you enlarge an object.' },
@@ -40,7 +40,7 @@ export const TIA_PAGES = [
   { page: 'tia-companion', view: 'tai-companion', label: 'Companion', icon: '◉', hint: 'Talk or type to TIA. Nothing sends, spends or acts on its own.' },
   { page: 'tia-today', view: 'tai-today', label: 'Today', icon: '☼', hint: 'Today’s brief, what is still open, suggestions, what TIA is working on, and what happened since last time.' },
   { page: 'tia-activity', view: 'tai-activity', label: 'Activity', icon: '≡', hint: 'Your conversations, what TIA did and the receipts. Model costs stay in the Global Ledger.' },
-  { page: 'tia-memory', view: 'tai-memory', label: 'Memory', icon: '❖', hint: 'What TIA remembers about you, with her note to herself at the top.' },
+  { page: 'tia-memory', view: 'tai-memory', label: 'Memory', icon: '❖', hint: 'What TIA knows about you, the conversations she can recall, and your own copy of it all.' },
   { page: 'tia-abilities', view: 'tai-capabilities', label: 'Abilities', icon: '✦', hint: 'Everything TIA can do for you, what she may do without asking, her automations and the files she can read.' },
   { page: 'tia-voice', view: 'tai-voice', label: 'Voice', icon: '◍', hint: 'Live signal, interruption, engines and voice creation. Calibration applies without restarting capture.' },
   { page: 'tia-mac', view: 'tai-native', label: 'System & Remote', icon: '⌂', hint: 'What TIA can sense on this Mac, what macOS allows, and what you’ve switched on. Remote access from your phone is here too.' },

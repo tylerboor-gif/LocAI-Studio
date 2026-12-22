@@ -9,8 +9,6 @@ import { AmbientListeningSetting } from '../../../src/components/TaiAlwaysOnPane
 import { CapabilitySwitch } from '../../../src/components/CapabilitySwitch';
 import { Toggle } from '../../../src/components/ui';
 import { TaiWorkingMode } from '../../../src/components/TaiWorkingMode';
-import { TaiSetupCard } from '../../../src/components/TaiSetupCard';
-import { newTaiSession, type TaiSessionV1 } from '../../../src/utils/tai/sessionProtocol';
 
 export const RAIL_PX = 270;
 globalThis.fetch = (async () => new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } })) as typeof fetch;
@@ -42,19 +40,13 @@ async function run() {
       const t = b.querySelector('.ui-toggle-track'), r = t?.getBoundingClientRect();
       return { name: b.closest('[data-switch-probe]')!.getAttribute('data-switch-probe'), on: b.getAttribute('aria-checked'), cls: b.className, w: r?.width ?? -1, h: r?.height ?? -1, bg: t ? getComputedStyle(t).backgroundColor : null };
     }),
-    // v6.8.8 Gate A item 9: the working mode's selected choice, in the same tinted rail as the switches above and outside it;
-    // and "How TIA is set up" (its box and its four lines)
+    // v6.8.8 Gate A item 9: the working mode's selected choice, in the same tinted rail as the switches above and outside it
     segments: Array.from(document.querySelectorAll<HTMLElement>('[data-segment-probe] [role="radio"][aria-checked="true"]')).map(b => ({
       name: b.closest('[data-segment-probe]')!.getAttribute('data-segment-probe'), border: getComputedStyle(b).borderTopColor, bg: getComputedStyle(b).backgroundColor, color: getComputedStyle(b).color })),
-    setup: boxOf(q('[data-tai-setup]')), setupRail: boxOf(q('[data-setup-rail]')), setupLines: Array.from(document.querySelectorAll('[data-tai-setup-line]')).map(e => e.textContent),
   };
 }
 (window as unknown as { railLayout: unknown }).railLayout = { run };
 const off = { armed: false, wakePhrases: ['Hey TAI'], until: null, endedBy: null };
-/** A session whose last reply Apple gave in its tool profile, in the working state Auto chose (Inspection). */
-const SESSION: TaiSessionV1 = { ...newTaiSession({ sessionId: 'rail-layout', mode: 'qwen-apple', at: 0 }), turns: [{ id: 'a1', role: 'assistant', responseId: 'r1', source: 'apple-intelligence',
-  generatedText: 'Here.', heardText: 'Here.', heardMs: 0, delivery: 'shown', startedAt: 0, updatedAt: 0,
-  route: { answeredBy: 'apple', workingState: 'inspection', appleProfile: { session: 'profiles', name: 'tool', switched: false, guardrails: 'default' } } }] as unknown as TaiSessionV1['turns'] };
 createRoot(document.getElementById('root')!).render(<>
   <aside data-rail style={{ width: RAIL_PX, padding: 10, boxSizing: 'border-box', background: 'var(--bg)' }}>
     <div className="tai-contextual-settings">
@@ -72,8 +64,7 @@ createRoot(document.getElementById('root')!).render(<>
     <div className="tai-controls"><div data-switch-probe="calm-on"><CapabilitySwitch glyph="◌" label="Calm motion" blurb="Reduce visual motion." hint="" on onToggle={() => undefined} /></div></div>
     <div data-switch-probe="elsewhere-on"><Toggle checked label="Outside TAI" onChange={() => undefined} /></div>
     {/* v6.8.8 Gate A item 9: the working mode (Auto chosen) in TIA's tinted rail, and the same control outside her panels */}
-    <div className="tai-contextual-settings" data-setup-rail style={{ width: RAIL_PX, padding: 10, boxSizing: 'border-box' }}>
-      <TaiSetupCard session={SESSION} local onOpenCapabilities={() => undefined} />
+    <div className="tai-contextual-settings" style={{ width: RAIL_PX, padding: 10, boxSizing: 'border-box' }}>
       <div data-segment-probe="rail"><TaiWorkingMode local /></div>
     </div>
     <div data-segment-probe="elsewhere"><TaiWorkingMode local /></div>

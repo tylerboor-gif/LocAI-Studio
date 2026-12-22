@@ -57,7 +57,7 @@ await provesAsync({ ...C, id: 'v6862.b.fail_closed_and_refusals', evidence: 'pro
   const hub = await dispatchCapability({ id: 'hub.escalate', requestedBy: 'owner-intent', exec, approve: async () => ({ approved: true }) });
   // v6.8.7.5 Gate 8: the Hub is a real capability now, off until the owner switches it on. Off refuses with its own sentence;
   // the blanket spend refusal for everything else is covered in tests/hub-execution/v6875-gate8.ts.
-  assert.equal(hub.status, 'refused'); assert.equal(hub.reason, 'The Hub is switched off in What TIA can do.');
+  assert.equal(hub.status, 'refused'); assert.equal(hub.reason, 'The Hub is switched off in Abilities.');
   assert.equal(ran, 0, 'nothing refused ever reached its binding');
 });
 

@@ -54,16 +54,19 @@ await provesAsync({ claim: ['v6851.rail_rehome'], id: 'v6851.e.rail_keeps_live_c
     // v6.8.6.3 Gate S round 2 (CORR-07, R-08): Ambient listening and its wake-phrase fold moved into TAI's settings rail,
     // beneath Apple Cloud.
     // v6.8.8 Gate T item 10 (Ty, 11-22): the Hey Ty switch is retired: neither the settings rail nor the usage rail has it.
-    assert.ok(rail.querySelector('[data-tai-ambient-setup]'), 'Wake phrases and time is in the settings rail (under Ambient listening)');
+    // v6.8.8.11 s5 (Gate B, rule 19): Wake phrases opens from its quiet pill in the settings rail.
+    await click(rail.querySelector('[data-tai-rail-fold="wake"] .ui-detail-pill'));
+    assert.ok(document.querySelector('.ui-popover [data-tai-wake-phrases] [data-tai-ambient-setup]'), 'Wake phrases and time is under Ambient listening, from the rail\'s pill');
     assert.equal([...rail.querySelectorAll('[role="switch"]'), ...usage.querySelectorAll('[role="switch"]')].filter(e => /Hey Ty/.test(e.getAttribute('aria-label') ?? '')).length, 0, 'no “Hey Ty” switch in either rail');
-    assert.doesNotMatch(rail.querySelector('[data-tai-ambient-setup]')!.textContent ?? '', /Hey Ty/, 'and no “Hey Ty” text in the wake card');
-    // v6.8.7.2 D9 (rewrite): the status line opens model health in the Decision Lab (TAI's models › Overview); TAI
-    // Diagnostics is retired, so no Test Lab area holds a diagnostics stack.
+    assert.doesNotMatch(document.querySelector('.ui-popover [data-tai-ambient-setup]')!.textContent ?? '', /Hey Ty/, 'and no “Hey Ty” text in the wake card');
+    await click(document.querySelector('.ui-popover [aria-label*="Close"]'));
+    // v6.8.7.2 D9 (rewrite): model health is one press from the rail; TAI Diagnostics is retired, so no Test Lab area holds a
+    // diagnostics stack. v6.8.8.11 s5 (Gate B, rule 19): the press is the "Check-up" link among the rail's links.
     let asked = 0; const off = subscribeLabView(() => { asked++; });
-    await click(usage.querySelector('[data-open-diagnostics]'));
+    await click(usage.querySelector('[data-tai-rail-link="checkup"]'));
     off();
-    assert.equal(asked, 1, 'one request to open the Decision Lab');
-    assert.deepEqual(takePendingLabView(), { lens: 'tai', tab: 'overview' });
+    assert.equal(asked, 1, 'one request to open Check-up');
+    assert.equal(takePendingLabView()?.lens, 'tai', "about TIA's own models");
     assert.equal(host.querySelector('[data-tl-experiment="tai-diagnostics"]'), null, 'no TAI Diagnostics pill');
     assert.equal(host.querySelector('[data-tai-native-rail]'), null, 'no diagnostics stack anywhere in Test Lab');
     // v6.8.8.3 Gate B: the app's route (TIA's sidebar) chooses the page; only the open page is mounted; the Companion and back keeps it.

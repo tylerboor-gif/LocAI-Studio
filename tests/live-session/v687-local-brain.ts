@@ -6,7 +6,7 @@ import '../support/setup';
 import assert from 'node:assert/strict';
 import { createAppleBrain } from '../../src/utils/tai/brains/appleBrain';
 import { createHybridBrain, type RouteDecision } from '../../src/utils/tai/brains/hybridBrain';
-import { loadLocalBrainPreference, saveLocalBrainPreference, appleFirstActive, type LocalBrainPolicy } from '../../src/utils/tai/localBrain';
+import { loadLocalBrainPreference, appleFirstActive, type LocalBrainPolicy } from '../../src/utils/tai/localBrain';
 import type { TaiTurnRoute } from '../../src/utils/tai/sessionProtocol';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
@@ -57,14 +57,13 @@ await provesAsync({ ...C, id: 'v687.local_brain.automatic_on_macos27_takes_the_t
   await r.brain.close!();
 });
 
-await provesAsync({ ...C, id: 'v687.local_brain.three_positions', sourceRef: 'LOCAL_BRAIN_OPTIONS automatic/apple-first/qwen-first; load/save; localBrainChoice' }, async () => {
-  const before = loadLocalBrainPreference();
+// v6.8.8.11 s5 (Gate B, rule 19; was v687.local_brain.three_positions, which saved and loaded his choice): the switch is gone and nothing
+// reads a saved value; the rules a policy names are still the hybrid's, and are proven with the policy injected.
+await provesAsync({ ...C, id: 'v687.local_brain.a_saved_value_is_not_read_and_the_policy_rules_still_hold', sourceRef: 'loadLocalBrainPreference; localBrainChoice' }, async () => {
   try {
-    localStorage.removeItem('locai:tai:local-brain:v1');
-    assert.equal(loadLocalBrainPreference(), 'automatic', 'default Automatic');
-    saveLocalBrainPreference('qwen-first'); assert.equal(loadLocalBrainPreference(), 'qwen-first');
-    assert.throws(() => saveLocalBrainPreference('cloud' as never)); assert.equal(loadLocalBrainPreference(), 'qwen-first');
-  } finally { saveLocalBrainPreference(before); }
+    localStorage.setItem('locai:tai:local-brain:v1', 'qwen-first');
+    assert.equal(loadLocalBrainPreference(), 'automatic'); assert.equal(localStorage.getItem('locai:tai:local-brain:v1'), 'qwen-first', 'left in place');
+  } finally { localStorage.removeItem('locai:tai:local-brain:v1'); }
   const apple = await ready(rig({ preference: 'apple-first', windowBasis: FALLBACK }));
   const a = await apple.ask('Tell me about the history of bridges.');
   assert.equal(a.out, 'apple reply', 'Apple first applies even without a reported window'); assert.equal(a.routerCalls, 0); assert.match(a.receipt.reason!, /^Apple first \(your setting\)/);

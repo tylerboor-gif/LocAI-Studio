@@ -212,11 +212,11 @@ export function InsightsHealth({ summary, error, model, range, visible, context,
         </div>
       </Surface>
 
+      <BrainFamilies records={records} since={summary.since} />
+
       <FeelsFastCard visible={visible} />
 
       {whats.card}
-
-      <BrainFamilies records={records} since={summary.since} />
 
       {shown.length > 0 && <Surface data-ins-health-speed>
         <SurfaceHead title="Speed on this Mac, in detail" help="The models that run here, from your own turns in this period" />

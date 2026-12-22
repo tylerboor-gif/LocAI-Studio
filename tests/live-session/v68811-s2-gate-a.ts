@@ -112,7 +112,7 @@ proves({ ...C, id: 'v68811.s2.ga.each_work_neuron_is_in_its_cluster_with_pathway
 });
 proves({ ...C, id: 'v68811.s2.ga.how_far_the_work_is_never_pulses_its_neuron', sourceRef: 'deliveryBus.ts setNodeLevel, NODE_KINDS' }, () => {
   __resetDeliveryBusForTests();
-  assert.deepEqual([...NODE_KINDS], ['ideas', 'changes', 'dreaming', 'checkup-running', 'handover-note']);
+  assert.deepEqual([...NODE_KINDS], ['ideas', 'changes', 'dreaming', 'checkup-running', 'handover-note', 'thought']);   // v6.8.8.11 s5 (Gate A, rule 19): her thinking has a neuron too, last
   setOpenNode('dreaming', 1, 'dreaming'); const rev = openNodeState('dreaming').rev; assert.equal(rev, 1, 'lighting it pulses once');
   for (const level of [0, 0.25, 0.25, 0.9, 1]) { setNodeLevel('dreaming', level); assert.deepEqual(openNodeState('dreaming'), { count: 1, rev, level }); }
   setNodeLevel('dreaming', undefined); assert.deepEqual(openNodeState('dreaming'), { count: 1, rev }, 'no count of steps: no level');

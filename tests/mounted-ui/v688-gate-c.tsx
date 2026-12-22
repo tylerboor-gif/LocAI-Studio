@@ -92,12 +92,18 @@ await provesAsync({ claim: ['v688.gatec.style_open', 'v688.gatec.minutes_in_disc
     assert.equal(rail.querySelector('[data-tai-minutes-fold]'), null, 'no Listening & minutes fold');
     assert.equal(rail.querySelector('[data-tai-minutes-settings]'), null, 'and none of its settings');
     // The cards: Deep brain (v6.8.8.3 G2b: in the rail's Brains section, after the parameters), then Wake phrases and time (open, in Ambient listening's card).
-    const cloud = rail.querySelector('[data-tai-brain-settings] [data-tai-deep-brain]'), ambient = rail.querySelector('[data-tai-wake-phrases] [data-tai-ambient-setting]'), wake = rail.querySelector('[data-tai-ambient-setup]');
-    assert.ok(cloud && ambient && wake, 'Deep brain, Ambient listening and Wake phrases and time are in the rail');
+    // v6.8.8.11 s5 (Gate B, rule 19): Wake phrases and Tools open from quiet pills in the rail.
+    const cloud = rail.querySelector('[data-tai-brain-settings] [data-tai-deep-brain]');
+    await click(rail.querySelector('[data-tai-rail-fold="wake"] .ui-detail-pill'));
+    const ambient = document.querySelector('.ui-popover [data-tai-wake-phrases] [data-tai-ambient-setting]'), wake = document.querySelector('.ui-popover [data-tai-ambient-setup]');
+    assert.ok(cloud && ambient && wake, 'Deep brain is in the rail; Ambient listening and Wake phrases and time open from its pill');
     assert.equal(rail.querySelector('[data-tai-cloud-use]'), null, 'no three-way Apple Cloud card');
     assert.ok(ambient.contains(wake) && wake.closest('details') === null && wake.tagName !== 'DETAILS', 'Wake phrases and time is open, inside Ambient listening’s section');
-    // Tools moved from the left context rail to this one, as an open section.
-    const tools = rail.querySelector('[data-tai-tools]'); assert.ok(tools, 'Tools is in the right rail'); assert.equal(tools!.tagName, 'SECTION');
+    await click(document.querySelector('.ui-popover [aria-label*="Close"]'));
+    // Tools is in this rail, a section behind its pill.
+    await click(rail.querySelector('[data-tai-rail-fold="tools"] .ui-detail-pill'));
+    const tools = document.querySelector('.ui-popover [data-tai-tools]'); assert.ok(tools, 'Tools opens from the right rail'); assert.equal(tools!.tagName, 'SECTION');
+    await click(document.querySelector('.ui-popover [aria-label*="Close"]'));
   } finally { await act(async () => root.unmount()); host.remove(); rail.remove(); usage.remove(); }
 });
 

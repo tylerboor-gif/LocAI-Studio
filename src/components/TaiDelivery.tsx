@@ -361,7 +361,10 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   const style = { ['--tai-ring' as string]: ring };
   const vw = window.innerWidth, vh = window.innerHeight;
   const composerTop = !anchor.mini ? (document.querySelector<HTMLElement>('[data-tai-stage] [data-composer], .tai-stage .tl-composer')?.getBoundingClientRect().top ?? null) : null;
-  const pop = !anchor.mini ? stagePopover(anchor.ring, { w: termsCard ? 380 : 340, vw, vh, composerTop }) : null;
+  /* v6.8.8.11 s5 (Gate A): a pinned side rail stands over the right of the window, so what opens beside her ends before it (her
+     ideas, changes and terms opened half under it too). */
+  const railBox = !anchor.mini ? document.querySelector<HTMLElement>('.srail-zone .srail')?.getBoundingClientRect() : undefined, right = railBox && railBox.width > 0 && railBox.left > vw / 2 && railBox.left < vw ? railBox.left : vw;
+  const pop = !anchor.mini ? stagePopover(anchor.ring, { w: termsCard ? 380 : 340, vw: right, vh, composerTop }) : null;
   const drawerStyle = anchor.mini ? (({ x, y }) => ({ left: x, top: y }))(miniDrawer(anchor.orb, { vw, hard: hardAtOpen })) : { left: pop!.x, top: pop!.y, ['--tai-drawer-max' as string]: `${pop!.maxH}px` };
   const where = anchor.mini ? 'mini' : 'ring';
   const showChanges = open === 'all' || open === 'changes', showIdeas = open === 'all' || open === 'ideas';

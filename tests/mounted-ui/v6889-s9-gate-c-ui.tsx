@@ -113,7 +113,8 @@ await provesAsync({ ...C, id: 'v6889.s9.c1.the_one_readiness_button_is_a_this_ma
   const r = await mount(<TaiReadinessReport report={null} modeLabel="Qwen on this Mac" />);
   try {
     const line = text(q(r.host, '[data-tai-readiness-points]'));
-    assert.equal(READINESS_HOME, 'Settings › This Mac'); assert.match(line, /Check Readiness in Settings › This Mac/); assert.doesNotMatch(line, /composer/i, line);
+    assert.equal(READINESS_HOME, 'Settings › System & Remote');   // v6.8.8.11 s5 (rule 19): the page's new name
+    assert.match(line, /Check Readiness in Settings › System & Remote/); assert.doesNotMatch(line, /composer/i, line);
     assert.equal(qa(r.host, 'button').length, 0, 'the rail has no button of its own');
   } finally { await r.unmount(); }
 });

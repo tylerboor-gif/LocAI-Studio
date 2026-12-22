@@ -49,7 +49,7 @@ export function tierLabel(tier: Tier | null | undefined, expiresAt?: number | nu
 }
 const sourceWords = (m: TaiMemory) => m.source === 'tai-learned' ? 'TIA learned it' : m.source === 'imported' ? 'Imported' : m.source === 'tai-noticed' ? 'TIA picked it up' : m.source === 'owner' ? 'You added it' : 'Written by LocAI after it checked the action really happened';
 /** The topics live memories carry, the most used first. Pure. */
-export function topicsOf(list: readonly TaiMemory[], max = 12): Array<{ label: string; count: number }> {
+export function topicsOf(list: readonly TaiMemory[], max = 8): Array<{ label: string; count: number }> {
   const n = new Map<string, number>(); for (const m of list) for (const l of m.labels ?? []) n.set(l, (n.get(l) ?? 0) + 1);
   return [...n].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)).slice(0, max);
 }
@@ -181,8 +181,8 @@ export function TaiMemoryPanel() {
     {view === 'knows' && <div className="tmem-split" data-tai-memory-view="knows">
       <Surface className="tmem-side" data-tai-memory-main>
         <form className="tmem-row" onSubmit={e => { e.preventDefault(); void search(); }}><Field width="full" type="search" aria-label="Search TIA memory" placeholder="Search memories or #labels…" value={query} onChange={e => { setQuery(e.target.value); if (!e.target.value) setFound(null); }} /><Button type="submit" size="sm" disabled={!query.trim()}>Search</Button></form>
-        <ButtonRow><Button variant="primary" size="sm" onClick={() => setPane('add')} data-tai-memory-add-open>+ Add memory</Button>
-          <Button variant="secondary" size="sm" aria-pressed={pane === 'briefing'} onClick={() => setPane(p => (p === 'briefing' ? 'memory' : 'briefing'))} data-tai-briefing-toggle>Briefing Card</Button>
+        <ButtonRow><Button variant="secondary" size="sm" onClick={() => setPane('add')} data-tai-memory-add-open>+ Add memory</Button>
+          <Button variant={pane === 'briefing' ? 'primary' : 'secondary'} size="sm" aria-pressed={pane === 'briefing'} onClick={() => setPane(p => (p === 'briefing' ? 'memory' : 'briefing'))} data-tai-briefing-toggle>Briefing Card</Button>
           <Button variant="quiet" size="sm" disabled={busy} onClick={() => void refresh()}>Refresh</Button></ButtonRow>
         <ChipFilter label="Which memories" value={filter} onChange={setFilter} chips={[{ id: 'all', label: 'All', count: known.length }, { id: 'pinned', label: 'Pinned', count: countOf('pinned') }, { id: 'core', label: 'You told TIA', count: countOf('core') }, { id: 'known', label: 'Known', count: countOf('known') }, { id: 'noticed', label: 'Noticed', count: countOf('noticed') }]} />
         {topicsOf(known).length > 0 && <div className="ui-chipfilter tmem-topicbar" role="group" aria-label="Topics" data-tai-topic-filter>{topicsOf(known).map(t => <button key={t.label} type="button" className={`ui-chip${topic === t.label ? ' is-selected' : ''}`} aria-pressed={topic === t.label} data-tai-topic={t.label} onClick={() => setTopic(topic === t.label ? null : t.label)}>#{t.label}<span className="ui-chip-count">{t.count}</span></button>)}</div>}

@@ -24,7 +24,7 @@ export async function calendarReadUsable(): Promise<boolean> {
 
 /** Gate S R1 (CAL-02, SWITCH-01): what TIA is told when the owner asks about the calendar and no read happened. */
 export const CALENDAR_NOT_READ = Object.freeze({
-  off: 'Calendar reading is switched off in What TIA can do. You cannot see Ty’s calendar right now: say so plainly, do not guess events, do not list events from memory (they may have changed or been deleted), and do not offer to check it.',
+  off: 'Calendar reading is switched off in Abilities. You cannot see Ty’s calendar right now: say so plainly, do not guess events, do not list events from memory (they may have changed or been deleted), and do not offer to check it.',
   consent: (why: string) => `You cannot see Ty’s calendar right now. Why: ${why} Say so plainly, do not guess events, do not list events from memory (they may have changed or been deleted), and do not offer to check it yourself.`,
   failed: 'The calendar read just failed. Say you could not read the calendar this time; do not guess events or list them from memory.',
 });
@@ -34,7 +34,7 @@ export function createSenseContext(): HybridSenses {
     async calendarBlocked() {
       const c = (await dispatchSnapshot('sense.calendar.read').catch(() => null))?.entries.find(e => e.id === 'sense.calendar.read') ?? null;
       if (c && c.enabled && c.readiness === 'ready' && c.approval.policy === 'auto') return null;
-      const why = !c ? 'LocAI could not check whether calendar reading is available.' : !c.enabled ? 'Calendar reading is switched off in What TIA can do.' : consentOffReason(c) ?? `Calendar reading is ${c.readiness}${c.readinessReason ? `: ${c.readinessReason}` : '.'}`;
+      const why = !c ? 'LocAI could not check whether calendar reading is available.' : !c.enabled ? 'Calendar reading is switched off in Abilities.' : consentOffReason(c) ?? `Calendar reading is ${c.readiness}${c.readinessReason ? `: ${c.readinessReason}` : '.'}`;
       return `I can’t check your calendar right now, so I can’t tell you what’s on it. ${why}`;
     },
     async forTurn(intent, signal, text) {

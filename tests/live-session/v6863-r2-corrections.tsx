@@ -319,14 +319,14 @@ try {
     let r!: TestRenderer.ReactTestRenderer;
     await act(async () => { r = TestRenderer.create(card(off)); });
     // v6.8.8.3 G2b: the rail's parts are separate. The brain parameters hold neither Deep brain nor Ambient listening; Deep brain and
-    // Local brain are TaiBrainSettings (Qwen + Apple only); Ambient listening and its wake phrases are the rail's own section.
+    // nothing else is TaiBrainSettings (Qwen + Apple only; v6.8.8.11 s5, rule 19: the Local brain switch is removed); Ambient listening and its wake phrases are the rail's own.
     const has = (root: TestRenderer.ReactTestRenderer, attr: string) => root.root.findAll(n => typeof n.type === 'string' && n.props[attr] !== undefined).length > 0;
     let params!: TestRenderer.ReactTestRenderer, brains!: TestRenderer.ReactTestRenderer;
     await act(async () => { params = TestRenderer.create(<TaiModelSettings mode="qwen-apple" live={false} />); brains = TestRenderer.create(<TaiBrainSettings />); });
     const order: string[] = [];
     if (has(params, 'data-tai-deep-brain') || has(brains, 'data-tai-deep-brain')) order.push('deep-brain');
     assert.equal(has(params, 'data-tai-deep-brain') || has(params, 'data-tai-ambient-setting'), false, 'the parameters hold neither Deep brain nor Ambient listening');
-    assert.ok(has(brains, 'data-tai-deep-brain') && has(brains, 'data-tai-local-brain'), 'Local brain and Deep brain are in the brain settings');
+    assert.ok(has(brains, 'data-tai-deep-brain') && !has(brains, 'data-tai-local-brain'), 'Deep brain is in the brain settings, with no Local brain switch');
     if (has(r, 'data-tai-ambient-setting')) order.push('ambient');
     await act(async () => { params.unmount(); brains.unmount(); });
     assert.ok(order.includes('deep-brain') && order.includes('ambient'), 'Deep brain and Ambient listening are both offered for the Qwen + Apple card');

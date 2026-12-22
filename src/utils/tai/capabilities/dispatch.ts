@@ -220,7 +220,7 @@ const briefArgs = (args: Record<string, unknown>) => Object.entries(args).filter
 const newActivityId = (at: number) => `act-${at.toString(36)}-${(seq++).toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
 function refusalFor(c: TaiCapability, req: DispatchRequest, letTaiDecide: boolean): string | null {
-  if (!c.enabled) return `${c.title} is switched off in What TIA can do.`;
+  if (!c.enabled) return `${c.title} is switched off in Abilities.`;
   // v6.8.6.3 Gate D: senses that look at the Mac are off for remote turns unless the owner turned them on for remote use.
   if (req.origin?.startsWith('remote:') && LOOK_SENSE_IDS.has(c.id) && !req.remoteLookAllowed) return `${c.title} is off for requests from your phone. Turn on "Let remote requests look at this Mac" in Native capabilities → Remote access.`;
   // Nothing spends, with one exception (v6.8.7.5 Gate 8): the Hub, switched on above, and only while the owner has set

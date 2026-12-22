@@ -96,6 +96,7 @@ await provesAsync({ ...C, id: 'v68810.s3.a3.ui.no_orange_toggles_start_follows_t
     await act(async () => { saveRealtimePrefs({ voices: false }); });
     for (const m of ['gemini-live-free', 'gemini-live-paid', 'xai-realtime']) { await pick(m); assert.equal(blocked(), true, `${m}: blocked after switching off`); }
     // a session that does not leave this Mac asks for nothing
+    await act(async () => all(n => typeof n.type === 'string' && n.props['data-tai-more-brains'] !== undefined)[0].props.onClick());   // v6.8.8.11 s5 (rule 19): Notes only waits under "More brains"
     await pick('text'); assert.equal(all(n => typeof n.type === 'string' && n.props['data-google-live-consent'] !== undefined).length, 0);
     assert.equal(network, 0, 'no provider was contacted');
   } finally { await act(async () => { saveRealtimePrefs({ voices: false }); saveCloudPrefs({ zeroEgress: false }); }); await act(async () => r.unmount()); }

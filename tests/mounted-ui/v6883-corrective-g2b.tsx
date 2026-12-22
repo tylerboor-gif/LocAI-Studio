@@ -1,6 +1,7 @@
 // v6.8.8.3 corrective G2b, mounted: Ty's seven notes on TIA's rail and pages (docs/build-contract/v6.8.8.3/RESUME_AFTER_G2.md, G2b).
 //   The Companion's right rail in Ty's order, with no fold in it; every brain card shown; Qwen's pills only with Qwen; the hybrid
-//   card's parameters and its Local brain / Deep brain radiogroups; "Working on" is only work running now; the minutes card's
+//   card's parameters and its Deep brain radiogroups (v6.8.8.11 s5, rule 19: the Local brain switch and the setup recap are removed; Tools and Wake
+//   phrases open from quiet pills; the history link is one of the rail's links); "Working on" is only work running now; the minutes card's
 //   Settings pill and popover; the shared DetailPill (nothing mounted until asked, Escape returns focus).
 // jsdom has no layout: order is document order, never pixels (the browser layout is scripts/boot-check.mjs). The real
 // TestLab / TaiAppHost mount, the real launcher store for the Activity records. $0, no network.
@@ -19,7 +20,6 @@ import { createJobQueue } from '../../src/utils/tai/jobs/queue';
 import type { SleepStatus } from '../../src/utils/tai/sleep/client';
 import { idbPutStrict } from '../../src/utils/idb';
 import { saveTaiTransportPreference } from '../../src/utils/tai/voicePrefs';
-import { loadLocalBrainPreference, LOCAL_BRAIN_OPTIONS } from '../../src/utils/tai/localBrain';
 import { loadDeepBrainChoice, DEEP_BRAIN_OPTIONS } from '../../src/utils/tai/brains/deepSeat';
 import { setActivityTransportForTests, activityAppend, activityList, activityDelete, type ActivityEntryInput } from '../../src/utils/tai/activity/client';
 import { setMemoryTransportForTests } from '../../src/utils/tai/memory/client';
@@ -93,17 +93,17 @@ try {
       assert.match(ctx.querySelector('h3')!.textContent!, /^TIA · intelligence & session$/, 'the rail\'s heading');
       assert.ok(m.rail.querySelector('[data-tai-brain-settings]'), 'the hybrid card is chosen, so its brain settings are present');
       assert.equal(m.rail.querySelector('[data-tai-mode-selector]')!.getAttribute('data-tai-picked'), 'qwen-apple');
-      // v6.8.8.6 Gate R (Ty, 12-05) replaces G2b's order: cards, then the selected model's parameters, then the cost line and the
-      // macOS text, then history, then Brains, How TIA is set up, one Tools section, Wake phrases. (v6886-gate-r-rail-order.tsx runs it for every card.)
-      assertOrder(ctx, ['h3', '[data-tai-working-mode]', '[data-tai-behavior-fold]', '[data-taui-session="cards"]', '[data-taui-session="cards"] [data-tai-mode-selector]', '[data-tai-model-settings]',
-        '[data-taui-session="start"]', '[data-taui-session="start"] [data-tai-disclosure]',
-        '[data-tai-brain-settings]', '[data-tai-setup]', 'section[data-tai-tools]', '[data-tai-wake-phrases]', '[data-taui-session="history"]', '[data-taui-session="history"] [data-tai-history-fold]'], 'the rail');   // v6.8.8.6 2B: history last, below Wake phrases
-      assert.ok(ctx.querySelector('[data-tai-history-fold]')!.textContent!.includes('Conversations and history · Activity'), 'the history row holds the Activity pill');
-      assert.ok(ctx.querySelector('[data-taui-session="start"] [data-tai-disclosure]'), 'the cost and privacy block is in the start part, under the parameters');
+      // v6.8.8.11 s5 (Gate B, Ty 12-22 locked) replaces Gate R's order: working mode, style, cards, Deep brain, parameters, session
+      // start, then the quiet pills (Tools, Wake phrases). (v6886-gate-r-rail-order.tsx runs it for every card.)
+      assertOrder(ctx, ['h3', '[data-tai-working-mode]', '[data-tai-behavior-fold]', '[data-taui-session="cards"]', '[data-taui-session="cards"] [data-tai-mode-selector]',
+        '[data-tai-brain-settings]', '[data-tai-model-settings]', '[data-taui-session="start"]', '[data-taui-session="start"] [data-tai-disclosure]',
+        '[data-tai-rail-folds="session"]', '[data-tai-rail-fold="tools"]', '[data-tai-rail-fold="wake"]'], 'the rail');
+      assert.equal(ctx.querySelector('[data-tai-setup], [data-tai-history-link], [data-taui-session="history"]'), null, 'no setup recap and no second way to Activity');
+      assert.ok(ctx.querySelector('[data-taui-session="start"] [data-tai-disclosure]'), 'the cost and privacy block is in the start part');
       assert.equal(m.rail.querySelector('[data-tai-usage-context]'), null, 'with a usage slot the rail itself carries no usage');
-      // the usage slot: shortcuts, readiness, status, the retired notice, then TIA session usage LAST
+      // the usage slot: the Shortcuts and Readiness pills, the status, the links, the retired notice, then TIA session usage LAST
       // (the retired-Background-presence notice appears only for an owner who had it on; when it shows it sits before the usage)
-      const slot = ['[data-tai-shortcuts]', '[data-tai-readiness]', '[data-tai-rail-status]', '[data-tai-diagnostics-slot]', ...(m.usage.querySelector('[data-tai-background-presence-retired]') ? ['[data-tai-background-presence-retired]'] : []), '[data-tai-usage-session]'];
+      const slot = ['[data-tai-rail-fold="shortcuts"]', '[data-tai-rail-fold="readiness"]', '[data-tai-diagnostics-slot]', '[data-tai-rail-status]', '[data-tai-rail-links]', ...(m.usage.querySelector('[data-tai-background-presence-retired]') ? ['[data-tai-background-presence-retired]'] : []), '[data-tai-usage-session]'];
       assertOrder(m.usage, slot, 'the usage slot');
       assert.ok(m.usage.lastElementChild!.querySelector('[data-tai-usage-session]') || m.usage.lastElementChild!.hasAttribute('data-tai-usage-session'), 'TIA session usage is the last block in the slot');
     });
@@ -142,22 +142,16 @@ try {
       assert.equal(m.rail.querySelector('[data-tai-mode-selector]')!.getAttribute('data-tai-picked'), 'qwen-apple');
     });
 
-    await provesAsync({ claim: undefined as never, id: 'v6883.g2b.local_and_deep_brain_are_radiogroups_that_save', evidence: ['production-mount', 'production-behavior'], sourceRef: 'TaiBrainSettings → Segmented → saveLocalBrainPreference / saveDeepBrain' }, async () => {
-      for (const [attr, label] of [['data-tai-local-brain', 'Local brain'], ['data-tai-deep-brain', 'Deep brain']] as const) {
-        const box = m.rail.querySelector(`[data-tai-brain-settings] [${attr}]`)!;
-        assert.ok(box, `${label} is in the brain settings`);
-        assert.match(box.textContent!, new RegExp(label)); assert.equal(box.querySelector('select, [role="listbox"]'), null, `${label} is not a dropdown`);
-        assert.ok(box.querySelector('[role="radiogroup"]'), `${label} is a radiogroup`);
-      }
-      const other = (attr: string, now: string) => m.rail.querySelector(`[data-tai-brain-settings] [${attr}] [role="radio"]:not([data-segment="${now}"])`) as HTMLElement;
-      const was = loadLocalBrainPreference(), localPick = other('data-tai-local-brain', was);
-      assert.ok(localPick && LOCAL_BRAIN_OPTIONS.some(o => o.value === localPick.dataset.segment));
-      await click(localPick); assert.equal(loadLocalBrainPreference(), localPick.dataset.segment, 'choosing a Local brain segment saves it'); assert.notEqual(loadLocalBrainPreference(), was);
+    await provesAsync({ claim: undefined as never, id: 'v6883.g2b.deep_brain_is_a_radiogroup_that_saves', evidence: ['production-mount', 'production-behavior'], sourceRef: 'TaiBrainSettings → Segmented → saveDeepBrain' }, async () => {
+      const box = m.rail.querySelector('[data-tai-brain-settings] [data-tai-deep-brain]')!;
+      assert.ok(box, 'Deep brain is in the brain settings');
+      assert.match(m.rail.querySelector('[data-tai-brain-settings]')!.textContent!, /Deep brain/); assert.equal(box.querySelector('select, [role="listbox"]'), null, 'not a dropdown');
+      assert.ok(box.querySelector('[role="radiogroup"]'), 'a radiogroup');
       // v6.8.8.8 s9 (P2, rule 19): the selector holds his choice (Cloud Pro among them), read by loadDeepBrainChoice.
-      const deepWas = loadDeepBrainChoice(), deepPick = other('data-tai-deep-brain', deepWas);
+      const deepWas = loadDeepBrainChoice(), deepPick = box.querySelector(`[role="radio"]:not([data-segment="${deepWas}"])`) as HTMLElement;
       assert.ok(deepPick && DEEP_BRAIN_OPTIONS.some(o => o.value === deepPick.dataset.segment));
       await click(deepPick); assert.equal(loadDeepBrainChoice(), deepPick.dataset.segment, 'choosing a Deep brain segment saves it'); assert.notEqual(loadDeepBrainChoice(), deepWas);
-      assert.equal(m.rail.querySelector('[data-tai-local-brain] [role="radio"][aria-checked="true"]')!.getAttribute('data-segment'), loadLocalBrainPreference(), 'the checked segment follows the saved value');
+      assert.equal(m.rail.querySelector('[data-tai-local-brain]'), null, 'no Local brain switch');
     });
 
     await provesAsync({ claim: undefined as never, id: 'v6883.g2b.detail_pill_in_the_stage_opens_advanced_horizon_tuning', evidence: ['production-mount'], sourceRef: 'TaiCompanion "Advanced horizon tuning" (DetailPill)' }, async () => {

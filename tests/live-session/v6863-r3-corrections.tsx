@@ -43,7 +43,9 @@ await provesAsync({ claim: 'v6863.r3_check_readiness', id: 'v6863.r3.one_check_r
   assert.match(host, /native=\{<><TaiReadinessCheck [^>]*check=\{o => checkReadiness\(o\.mode\)\}/, 'it is in Settings › This Mac and runs the readiness coordinator');
   assert.ok(!/<ComposerReadiness\b/.test(host) && !/<ErrandPill where="composer"/.test(host), 'the composer has neither Check Readiness nor Start an errand');
   assert.match(host, /if \(mode !== 'text' && mode !== 'fixture'\) void checkReadiness\(mode, \{ quiet: true \}\)/, 'a conversation starting checks readiness by itself, quietly');
-  assert.match(host, /<TaiReadinessReport report=\{readiness\?\.mode === composerMode/, 'the rail shows that check’s report');
+  // v6.8.8.11 s5 (rule 19): the rail's report opens from its Readiness pill, fed by that same check of the picked brain.
+  assert.match(host, /const checkedNow = readiness\?\.mode === composerMode \? readiness : null/, 'the report is the picked brain’s');
+  assert.match(host, /<TaiReadinessReport report=\{readinessNow\.report\}/, 'the rail shows that check’s report');
   // The coordinator includes the option's own availability (what the composer button used to run alone) as one part.
   let transportCalls = 0;
   const deps: Partial<ReadinessDeps> = {
@@ -65,7 +67,7 @@ await provesAsync({ claim: 'v6863.r3_check_readiness', id: 'v6863.r3.one_check_r
   assert.equal(r.root.findAll(n => n.props['data-tai-readiness-item'] !== undefined).length, report.items.length);
   await act(async () => { r.update(<TaiReadinessReport report={null} modeLabel="Qwen + Apple Intelligence" />); });
   assert.match(JSON.stringify(r.toJSON()), /Check Readiness/, 'unchecked: it names the button');
-  assert.match(JSON.stringify(r.toJSON()), /Settings › This Mac/, 's9 C1: and points at Settings › This Mac, not the composer'); assert.doesNotMatch(JSON.stringify(r.toJSON()), /composer/, 'never at the composer');
+  assert.match(JSON.stringify(r.toJSON()), /Settings › System & Remote/, 's9 C1: and points at Settings › System & Remote, not the composer'); assert.doesNotMatch(JSON.stringify(r.toJSON()), /composer/, 'never at the composer');
   r.unmount();
 });
 

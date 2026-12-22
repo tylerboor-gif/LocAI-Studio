@@ -147,7 +147,7 @@ try {
     const texts: string[] = [], routes: TaiTurnRoute[] = [];
     const reply = await brain.respond("What's on my calendar tomorrow?", { turnIndex: 1, currentTurnId: 'r3-12', onText: t => texts.push(t), onRoute: r => routes.push(r) });
     assert.equal(seen.length, 0, 'no model answered, so nothing could be listed from memory or history');
-    assert.match(reply, /^I can’t check your calendar right now, so I can’t tell you what’s on it\. Calendar reading is switched off in What TIA can do\.$/);
+    assert.match(reply, /^I can’t check your calendar right now, so I can’t tell you what’s on it\. Calendar reading is switched off in Abilities\.$/);
     assert.doesNotMatch(reply, /smoke event|\b\d{1,2}(?::\d{2})?\s?(?:AM|PM)\b/i, 'no event named'); assert.deepEqual(texts, [reply]);
     assert.equal(routes.find(r => r.tier === 'rules')?.answeredBy, 'none');
     setCapabilitySwitch('sense.calendar.read', true);

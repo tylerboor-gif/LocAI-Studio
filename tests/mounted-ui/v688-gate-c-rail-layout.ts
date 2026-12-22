@@ -20,7 +20,7 @@ type Shot = { dark: boolean; rail: Box | null; card: Box | null; group: Box | nu
   radios: Array<{ text: string | null; box: Box | null; truncated: boolean; checked: string | null }>;
   ambient: Box | null; wake: Box | null; heyTy: Box | null; heyTyClass: string | null; fields: Array<Box | null>; cardBg: string | null; cardText: string | null;
   switches: Array<{ name: string; on: string | null; cls: string; w: number; h: number; bg: string | null }>;
-  segments?: Array<{ name: string; border: string; bg: string; color: string }>; setup?: Box | null; setupRail?: Box | null; setupLines?: string[] };
+  segments?: Array<{ name: string; border: string; bg: string; color: string }> };
 type Result = { notRun?: string; failed?: string; errors?: string[]; light?: Shot; dark?: Shot };
 
 const S = { claim: 'v688.gatec.apple_cloud_one_line', evidence: ['production-mount', 'production-behavior'] as Array<'production-mount' | 'production-behavior'>, id: 'v688.gatec.apple_cloud_section_fits_the_rail_light_and_dark',
@@ -80,10 +80,10 @@ else proves(D2, () => {
 });
 // v6.8.8 Gate A item 9: the working mode's selected choice in TIA's settings rail wears the rail's tint (the selected card's
 // accent, as the switches above do), in light and dark; outside her panels the same control keeps its own colour. Cause it
-// guards: the fill Segmented's selection read --accent, which in Test Lab is the Hub space's neutral accent. And "How TIA
-// is set up" sits inside the rail at its width, with its four lines (style, working mode, Apple's profile, tools).
-const A9 = { claim: undefined as never, evidence: ['production-mount', 'production-behavior'] as Array<'production-mount' | 'production-behavior'>, id: 'v688.gatea.working_mode_wears_the_rail_tint_and_the_setup_card_fits',
-  sourceRef: 'TaiWorkingMode → ui Segmented fill; 91-v688-d2.css (.tai-contextual-settings … .ui-segment.is-selected → --card-accent); TaiSetupCard → CapabilityCard; headless Chrome, light and dark' };
+// guards: the fill Segmented's selection read --accent, which in Test Lab is the Hub space's neutral accent.
+// v6.8.8.11 s5 (Gate B, rule 19): "How TIA is set up" is removed, so its box and four lines are no longer measured here.
+const A9 = { claim: undefined as never, evidence: ['production-mount', 'production-behavior'] as Array<'production-mount' | 'production-behavior'>, id: 'v688.gatea.working_mode_wears_the_rail_tint',
+  sourceRef: 'TaiWorkingMode → ui Segmented fill; 91-v688-d2.css (.tai-contextual-settings … .ui-segment.is-selected → --card-accent); headless Chrome, light and dark' };
 if (r.notRun) notRun(A9, `headless Chrome not available: ${r.notRun}`);
 else proves(A9, () => {
   assert.equal(r.failed, undefined, r.failed);
@@ -96,10 +96,6 @@ else proves(A9, () => {
     assert.equal(seg.rail!.border, 'rgb(14, 147, 132)', `${scheme}: in the rail the chosen working mode's edge is Qwen + Apple's colour`);
     assert.notEqual(seg.elsewhere!.border, 'rgb(14, 147, 132)', `${scheme}: outside her panels it keeps its own colour`);
     assert.ok(contrast(seg.rail!.color, seg.rail!.bg) >= 7, `${scheme}: the chosen label reads on its tint (${contrast(seg.rail!.color, seg.rail!.bg).toFixed(1)}:1)`);
-    assert.ok(s.setup && s.setupRail && s.setup.left >= s.setupRail.left - 0.5 && s.setup.right <= s.setupRail.right + 0.5, `${scheme}: How TIA is set up fits the rail`);
-    assert.equal(s.setupLines?.length, 4, `${scheme}: four lines`);
-    assert.match(s.setupLines![1]!, /Auto chose Inspection for the last reply/, `${scheme}: the working mode line reads the last turn`);
-    assert.match(s.setupLines![2]!, /^Tool for the last turn/, `${scheme}: Apple's profile reads the last turn`);
   }
 });
 finishEvidenceSuite('v6.8.8 Gate C — Apple Cloud on one line in its card at the rail’s 270 px, light and dark (headless Chrome)');

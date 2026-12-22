@@ -130,7 +130,7 @@ export async function shareHubLessons(read: () => Promise<Array<{ jobId: string;
 export const sleepNoteDone = () => call<{ ok: boolean }>('note-done', {});
 
 const WHY_WORDS: Record<string, string> = {
-  paused: 'paused by you', 'idle-work-off': '“Idle work” is off in What TIA may do without asking', conversation: 'waiting for the conversation to end',
+  paused: 'paused by you', 'idle-work-off': '“Idle work” is off in Abilities › Automations & Retention', conversation: 'waiting for the conversation to end',
   'memory-critical': 'waiting: memory pressure is critical', 'not-yet': 'next after 30 quiet minutes or overnight', overnight: 'overnight', quiet: 'the Mac has been quiet', asked: 'asked',
 };
 const ago = (t: number, now: number) => { const m = Math.round((now - t) / 60_000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : sayDate(t, { now }); };   // v6.8.8.8 s7 Gate S: dateWords.ts

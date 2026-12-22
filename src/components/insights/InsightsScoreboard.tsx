@@ -4,22 +4,32 @@
 // changed; and what her sleep pass learned about reading his commands (it stood on Today). How the Mac copes is System & Spend's.
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { seatedName, localModelOf } from '../../utils/tai/localModels';
-import { Button, Card, CardGrid, Donut, Surface, SurfaceHead } from '../ui';
-import { APPLE_ID, brainList } from '../../utils/tai/brains/brainList';
+import { Button, Card, CardGrid, Donut, Surface, SurfaceHead, Verdict as VerdictBlock } from '../ui';
+import { APPLE_ID, brainList, brainOfRecord } from '../../utils/tai/brains/brainList';
 import { ALL_BRAINS, brainHue, pickHas } from './BrainRows';
 import { getStallSnapshot, subscribeStalls } from '../../utils/perf/stallMonitor';
 import { downloadTelemetryExport } from '../../utils/tai/telemetry/client';
-import { liveHealth, type HardwareSample } from '../../utils/tai/insights/client';
+import { liveHealth, type HardwareSample, type InsightsSummary } from '../../utils/tai/insights/client';
 import { overviewView } from '../../utils/tai/insights/view';
 import { TaiReadIdeas } from '../MacReadScore';
 import { brainRunLine, recentStalls, storedScore } from './brainScores';
 import { CheckResults } from './CheckResults';
 import { InsightsSkills } from './InsightsSkills';
-import { Gap, VerdictLine, ago } from './parts';
+import type { Verdict } from '../../utils/tai/insights/verdicts';
+import { firstWordsSeconds } from './turnsView';
+import { Gap, ago, levelOf } from './parts';
 import type { InsightsTabProps } from './types';
 
+/** One number of a brain, on one line: its name, its value, and the verdict's word (its sentence is the hover text). */
+function BrainNumber({ label, value, v }: { label: string; value: string; v?: Verdict }) {
+  return <p className="ins-brain-number" data-ins-metric={v?.metricId} data-ins-verdict={v?.word} title={v?.meaning}><span>{label}</span><b>{value}</b>{v && v.basis !== 'not-measured' && <VerdictBlock verdict={levelOf(v)} />}</p>;
+}
+/** The skill runs with the local seat's kept to one model: the seat's runs are filed together, and Gemma's card gave Qwen's score. Pure. */
+const skillsOf = (summary: InsightsSummary, key: string) => summary.skills.map(h => (h.subject === 'qwen' ? { ...h, runs: h.runs.filter(r => (r.localModel ?? 'qwen3.5-4b') === key) } : h)).filter(h => h.runs.length > 0);
+const shownOf = (v: Verdict) => (v.basis === 'not-measured' ? '—' : `${v.display}${v.estimate ? ' (estimate)' : ''}`);
+
 export function InsightsScoreboard(props: InsightsTabProps) {
-  const { summary, error, visible, open, brains: given, brain = ALL_BRAINS, checkRun } = props;
+  const { summary, error, visible, open, brains: given, brain = ALL_BRAINS, checkRun, records = [] } = props;
   const brains = useMemo(() => given ?? brainList(), [given]);
   const [live, setLive] = useState<HardwareSample | null>(null);
   useEffect(() => { if (!visible) return; const ac = new AbortController(); liveHealth(ac.signal).then(setLive).catch(() => undefined); return () => ac.abort(); }, [visible]);
@@ -40,9 +50,11 @@ export function InsightsScoreboard(props: InsightsTabProps) {
   );
   const cards = brains.filter(b => pickHas(brain, b.id)).map(b => {
     const local = b.kind === 'local' && b.key ? summary.localModels?.[b.key] ?? (localModelOf(b.key) && b.key === 'qwen3.5-4b' && !summary.localModels ? summary.models.qwen : null) : null;
-    const c = b.id === APPLE_ID ? view.models.apple : local ? overviewView({ ...summary, models: { ...summary.models, qwen: local } }, live, { qwenName: b.name }).models.qwen : null;
+    const c = b.id === APPLE_ID ? view.models.apple : local ? overviewView({ ...summary, models: { ...summary.models, qwen: local }, skills: skillsOf(summary, b.key!) }, live, { qwenName: b.name }).models.qwen : null;
     const mine = runs.filter(r => r.brainId === b.id), stored = storedScore(summary, b);
-    return { b, c, mine, stored, numbers: b.hasNumbers || !!c?.turns || mine.length > 0 || !!stored };
+    // The brains with no speed record of their own (the clouds, the paid ones, the voices): the middle of their own turns.
+    const waits = c ? [] : records.filter(r => r.at >= summary.since && brainOfRecord(r) === b.id).map(r => firstWordsSeconds({ stages: r.stages ?? {} } as never)).filter((x): x is number => x != null).sort((x, y) => x - y);
+    return { b, c, mine, stored, first: waits.length ? waits[Math.floor((waits.length - 1) / 2)]! : null, numbers: b.hasNumbers || !!c?.turns || mine.length > 0 || !!stored };
   });
   const shown = cards.filter(x => x.numbers), quiet = cards.filter(x => !x.numbers);
   return (
@@ -53,12 +65,14 @@ export function InsightsScoreboard(props: InsightsTabProps) {
         {view.checkupDue && <p className="ins-fine" role="status" data-sk-due>{view.checkupDue} A new check-up would show whether anything changed.</p>}
       </Surface>
       <section className="ins-wide" aria-label="Her brains" data-ins-brain-strip>
-        <CardGrid>{shown.map(({ b, c, mine, stored }) => <Card key={b.id} data-ins-model-card={b.id === APPLE_ID ? 'apple' : b.kind === 'local' ? 'qwen' : b.id} data-ins-brain-card={b.id} data-provider={b.tint} data-brain-numbers="yes"
+        <CardGrid>{shown.map(({ b, c, mine, stored, first }) => <Card key={b.id} data-ins-model-card={b.id === APPLE_ID ? 'apple' : b.kind === 'local' ? 'qwen' : b.id} data-ins-brain-card={b.id} data-provider={b.tint} data-brain-numbers="yes"
           title={<><span className="ui-dot" data-hue={brainHue(b)} aria-hidden="true" /> {b.name}</>} description={c?.role}
           control={b.id === APPLE_ID || b.kind === 'local' ? <Button variant="quiet" size="sm" onClick={() => open('health', { model: b.id === APPLE_ID ? 'apple' : 'qwen' })}>View details</Button> : undefined}
           foot={`${c ? c.turns : b.turns} turn${(c ? c.turns : b.turns) === 1 ? '' : 's'} in this period${c ? ` · last used ${ago(c.lastUsed)}` : ''}`}>
-          {c && <VerdictLine label="Time to first words" v={c.speed.firstWords} plain />}
-          {c && <VerdictLine label="Skills" v={c.skills} plain />}
+          <div className="ins-brain-numbers">
+            {c ? <BrainNumber label="First words" value={shownOf(c.speed.firstWords)} v={c.speed.firstWords} /> : first != null && <BrainNumber label="First words" value={`${first.toFixed(1)} s`} />}
+            {c && <BrainNumber label="Skills" value={shownOf(c.skills)} v={c.skills} />}
+          </div>
           {stored && !c && <p className="ins-line-value" data-ins-brain-stored>Latest check-up: {stored.passed} of {stored.samples} right · {ago(stored.at)}</p>}
           {mine.map(r => <p key={r.check} className="ins-line-value" data-ins-brain-run={r.check}>{brainRunLine(r)}</p>)}
         </Card>)}</CardGrid>

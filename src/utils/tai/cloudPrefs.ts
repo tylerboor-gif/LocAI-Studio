@@ -56,7 +56,7 @@ function readStored(): CloudPrefsRead {
 /** Why no cloud lane may run right now, or null. Zero-egress first (the owner's explicit guarantee). */
 export function cloudBlockedReason(p: CloudPrefsRead = loadCloudPrefs()): string | null {
   if (p.zeroEgress) return 'Zero-egress is on, so nothing leaves this Mac.';
-  if (p.unreadable) return `${p.unreadable} No cloud lane runs until you check them in What TIA can do.`;
+  if (p.unreadable) return `${p.unreadable} No cloud lane runs until you check them in Abilities.`;
   return null;
 }
 

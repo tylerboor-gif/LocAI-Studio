@@ -18,7 +18,7 @@ import { createQwenResponder, PCC_IDENTITY } from '../../src/utils/tai/qwenRespo
 import { createQwenConductor } from '../../src/utils/tai/qwenConductor';
 import { CLOUD_PRO_IDENTITY } from '../../src/utils/tai/brains/cloudPro';
 import { setQwenTools } from '../../src/utils/tai/brains/localSeat';
-import { saveLocalBrainPreference } from '../../src/utils/tai/localBrain';
+import { taiPrefGet, taiPrefSet } from '../../src/utils/tai/prefsStore';
 import { setPaidChoice, resetPaidChoiceForTests } from '../../src/utils/tai/brains/paidChoice';
 import { paidReadiness, setPaidKeysForTests, resetPaidBrainForTests, paidModelOf, PAID_DEFAULT_MODEL } from '../../src/utils/tai/brains/paidBrain';
 import { setPaidBrainAllowed } from '../../src/utils/tai/brains/paidBrainPrefs';
@@ -124,17 +124,20 @@ await provesAsync({ ...C, id: 'v68811.s3.c.the_hosts_closure_goes_deep_first_wit
   }
 });
 
-await provesAsync({ ...C, id: 'v68811.s3.c.the_hosts_closure_judges_the_next_brain_for_a_paid_card_with_no_key_and_the_local_model_for_qwen_first', sourceRef: 'host.ts createTaiController deepFirstReady (paidAnswersOf, localFirst)' }, async () => {
+await provesAsync({ ...C, id: 'v68811.s3.c.the_hosts_closure_judges_the_next_brain_for_a_paid_card_with_no_key', sourceRef: 'host.ts createTaiController deepFirstReady (paidAnswersOf)' }, async () => {
   const noKey = await hostTurn(() => choosePaidCard(false));
   assert.equal(noKey.deepFirst, true, 'no key: the private cloud is next'); assert.equal(noKey.pcc.length, 1);
   const noKeyLimited = await hostTurn(() => { choosePaidCard(false); launch.account = LIMITED; });
   assert.equal(noKeyLimited.deepFirst, false, 'and is judged as it is');
-  for (const setting of ['cloud well', 'cloud limited'] as const) {
-    const on = await hostTurn(() => { launch.account = setting === 'cloud well' ? WELL : LIMITED; saveLocalBrainPreference('qwen-first'); setQwenTools(true); });
-    assert.equal(on.deepFirst, true, `${setting}: Qwen first, her tools on`); assert.equal(on.pcc.length, 0); assert.ok(namesOf(on.local.at(-1)!).includes('look_up'));
-    assert.ok(!on.asked.includes('/tai/pcc/account'), 'the account is not read for a turn that is hers');
-    const off = await hostTurn(() => { launch.account = setting === 'cloud well' ? WELL : LIMITED; saveLocalBrainPreference('qwen-first'); });
-    assert.equal(off.deepFirst, false, `${setting}: Qwen first, her tools off`);
+});
+
+// v6.8.8.11 s5 (Gate B, rule 19): the Local brain switch is gone, so the host's policy is Automatic whatever an older build saved.
+await provesAsync({ ...C, id: 'v68811.s5.gb.a_saved_apple_first_or_qwen_first_never_changes_the_policy_the_host_builds', sourceRef: 'host.ts createTaiController localBrain, deepFirstReady (localFirst); utils/tai/localBrain.ts' }, async () => {
+  for (const saved of ['apple-first', 'qwen-first'] as const) {
+    const t = await hostTurn(() => { taiPrefSet('locai:tai:local-brain:v1', saved); setQwenTools(true); });
+    assert.equal(t.deepFirst, true, `${saved}: deep brain first, as with nothing saved`); assert.equal(t.pcc.length, 1, `${saved}: the private cloud answers`); assert.equal(t.local.length, 0, `${saved}: not the local model`);
+    assert.doesNotMatch(JSON.stringify(t.route), /your setting/, saved);
+    assert.equal(taiPrefGet('locai:tai:local-brain:v1'), saved, 'the saved value is left in place');
   }
 });
 

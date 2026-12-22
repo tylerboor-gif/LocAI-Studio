@@ -1,10 +1,9 @@
-// v6.8.8.6 Gate R (Ty, 12-05): the Companion's right rail in one order for every brain card, top to bottom:
-//   Working mode, Conversation style, the brain cards, the selected model's parameters, the cost line and the macOS text (start),
-//   Brains (hybrid card only), How TIA is set up, one Tools section (the model's own tools first, then the composer commands),
-//   Wake phrases (ambient modes only). "No strays, no orphaned text."
-// v6.8.8.6 session 2B Gate H2 (Ty, rule 19: rewritten from Gate R's order): Conversations and history · Activity is now the LAST block of the
-//   settings rail, below Wake phrases and above Shortcuts; the Diagnostics pill left it and sits in the usage rail, in the Diagnostics slot
-//   right after the TIA Native status (usage rail: Shortcuts, Readiness, TIA native status, the Diagnostics slot, the retired notice, session usage).
+// v6.8.8.6 Gate R (Ty, 12-05): the Companion's right rail in one order for every brain card; "no strays, no orphaned text".
+// v6.8.8.11 s5 Gate B (Ty 12-22, locked; rule 19: rewritten from Gate R's and 2B's order), top to bottom: Working mode, Conversation style, the brain
+//   cards (MacGPT and Notes only under "More brains"), Deep brain (hybrid card only), the selected model's parameters, the cost line and the macOS
+//   text (start), then the quiet pills: Tools (the model's own tools first, then the composer commands) and Wake phrases (ambient modes only). "How
+//   TIA is set up" and the history row are gone. Usage rail: the Shortcuts and Readiness pills and the Diagnostics slot, the status, the links to her
+//   pages, the retired notice, session usage last.
 // jsdom has no layout: order is document order, never pixels (the browser layout is scripts/boot-check.mjs). The real TestLab / TaiAppHost
 // mount and the real launcher store; every provider call is refused. $0, no network, made-up data only.
 import '../support/setup';
@@ -88,6 +87,7 @@ try {
   const names = (sel: string) => [...m.rail.querySelectorAll(sel)].map(e => e.getAttribute('data-tai-model-card') ?? e.textContent);
   for (const card of CARDS) {
     await provesAsync({ claim: undefined as never, id: `v6886.r.rail_order_${(card.id ?? 'text').replace(/-/g, '_')}`, evidence: ['production-mount'], sourceRef: 'TaiCompanion TaiStage rail order; TaiConversation cardsPanel / sessionStartPanel / historyPanel / tools; TaiModelSettings; TaiModelTools' }, async () => {
+      if (!m.rail.querySelector(card.pick)) await click(m.rail.querySelector('[data-tai-more-brains]'), `${card.name}: More brains`);
       await click(m.rail.querySelector(card.pick), `${card.name}: its card can be chosen`);
       const rail = ctx();
       assert.ok(rail, 'the Companion settings are in the right rail');
@@ -98,32 +98,28 @@ try {
         params: !!card.id, start: card.id !== null, brains: !!(card as { brains?: boolean }).brains, wake: card.ambient,
       };
       const sels = ['h3', '[data-tai-working-mode]', '[data-tai-behavior-fold]', '[data-taui-session="cards"]', '[data-taui-session="cards"] [data-tai-mode-selector]',
-        '[data-tai-model-settings]',
+        ...(has.brains ? ['[data-tai-brain-settings]'] : []), '[data-tai-model-settings]',
         '[data-taui-session="start"]', ...(has.start ? ['[data-taui-session="start"] [data-tai-disclosure]'] : []),
-        ...(has.brains ? ['[data-tai-brain-settings]'] : []), '[data-tai-setup]', 'section[data-tai-tools]', ...(has.wake ? ['[data-tai-wake-phrases]'] : []),
-        '[data-taui-session="history"]', '[data-taui-session="history"] [data-tai-history-fold]', '[data-taui-session="history"] [data-tai-history-link]'];
+        '[data-tai-rail-folds="session"]', '[data-tai-rail-fold="tools"]', ...(has.wake ? ['[data-tai-rail-fold="wake"]'] : [])];
       assertOrder(rail, sels, fail('the rail'));
-      // The history block is the last block of the settings rail, below Wake phrases (or Tools when there are none), and holds no Diagnostics pill.
-      const history = rail.querySelector('[data-taui-session="history"]')!;
-      assert.equal(rail.lastElementChild, history, fail('the history block is the last block of the settings rail'));
-      assert.match(html(history.querySelector('[data-tai-history-link]')), /^Conversations and history · Activity$/, fail('it holds the Activity link'));
-      assert.equal(history.querySelector('[data-tai-diagnostics]'), null, fail('no Diagnostics pill beside the history link (it is in the usage rail)'));
-      assert.equal(rail.querySelectorAll('[data-tai-diagnostics]').length, 0, fail('nor anywhere else in the settings rail'));
+      // The quiet pills close the settings rail; nothing of a fold is mounted until asked; no setup recap, no history row, no Diagnostics pill.
+      assert.equal(rail.lastElementChild!.getAttribute('data-tai-rail-folds'), 'session', fail('the pills are the last block of the settings rail'));
+      assert.equal(rail.querySelectorAll('[data-tai-setup], [data-taui-session="history"], [data-tai-history-link], [data-tai-tools], [data-tai-wake-phrases]').length, 0, fail('none of the old blocks'));
+      assert.equal(rail.querySelectorAll('[data-tai-diagnostics]').length, 0, fail('no Diagnostics pill in the settings rail'));
 
-      // The usage rail: Shortcuts, Readiness, the TIA Native status, the Diagnostics slot, then (when it shows) the retired notice and the session usage last.
-      assertOrder(m.usage, ['[data-tai-shortcuts]', '[data-tai-readiness]', '[data-tai-rail-status]', '[data-tai-diagnostics-slot]',
+      // The usage rail: the Shortcuts and Readiness pills, the Diagnostics slot, the TIA status, the links, then (when it shows) the retired notice and the session usage last.
+      assertOrder(m.usage, ['[data-tai-rail-fold="shortcuts"]', '[data-tai-rail-fold="readiness"]', '[data-tai-diagnostics-slot]', '[data-tai-rail-status]', '[data-tai-rail-links]',
         ...(m.usage.querySelector('[data-tai-background-presence-retired]') ? ['[data-tai-background-presence-retired]'] : []), '[data-tai-usage-session]'], fail('the usage rail'));
       assert.equal(m.usage.querySelectorAll('[data-tai-diagnostics-slot]').length, 1, fail('one Diagnostics slot'));
       // When diagnostics exist the pill is inside the slot (it needs a voice-engines panel or a session turn with a generation receipt, neither of
       // which this mount has; v6886-s2b-rail-diagnostics.tsx mounts the pill itself). Here: a pill, if there is one, is only ever in the slot.
       for (const pill of m.usage.querySelectorAll('[data-tai-diagnostics]')) assert.ok(pill.closest('[data-tai-diagnostics-slot]'), fail('a Diagnostics pill is inside the slot'));
       assert.equal(document.querySelectorAll('[data-tai-diagnostics]').length, m.usage.querySelectorAll('[data-tai-diagnostics-slot] [data-tai-diagnostics]').length, fail('and nowhere else on the page'));
-      assert.equal(rail.querySelectorAll('[data-taui-session]').length, 3, fail('the session is three parts: cards, start, history'));
-      assert.deepEqual([...rail.querySelectorAll('[data-taui-session]')].map(e => e.getAttribute('data-taui-session')), ['cards', 'start', 'history'], fail('in that order'));
+      assert.deepEqual([...rail.querySelectorAll('[data-taui-session]')].map(e => e.getAttribute('data-taui-session')), ['cards', 'start'], fail('the session is two parts, in that order'));
       assert.equal(rail.querySelector('[data-tai-model-settings]')!.getAttribute('data-tai-model-settings') === 'none', !has.params, fail('a model card has parameters; Notes only has the one "nothing to configure" line'));
       if (!has.params) assert.equal(rail.querySelectorAll('[data-tai-model-settings] h4, [data-tai-model-settings] input, [data-tai-model-settings] .field-label').length, 0, fail('and no heading or control'));
       assert.equal(!!rail.querySelector('[data-tai-brain-settings]'), has.brains, fail('Brains only on the Apple + Private Cloud card'));
-      assert.equal(!!rail.querySelector('[data-tai-wake-phrases]'), has.wake, fail('Wake phrases only for the ambient modes'));
+      assert.equal(!!rail.querySelector('[data-tai-rail-fold="wake"]'), has.wake, fail('Wake phrases only for the ambient modes'));
       assert.equal(!!rail.querySelector('[data-tai-disclosure]'), has.start, fail('the cost and privacy text is absent for Notes only'));
       if (has.start) assert.ok(rail.querySelector('[data-taui-session="start"] [data-tai-disclosure]'), fail('the disclosure is in the start part'));
       assert.match(rail.querySelector('[data-tai-mode-selector]')!.getAttribute('data-tai-picked') ?? '', new RegExp(`^${card.id ?? 'text'}$`), fail('the chosen card is the picked one'));
@@ -139,36 +135,40 @@ try {
         assert.doesNotMatch(html(p), /The voice is chosen below/, fail('the old pointer line is gone'));
       }
 
-      // One Tools section: the model's tools first, then the composer commands. No "Model tools" anywhere.
-      const toolsEls = rail.querySelectorAll('section[data-tai-tools]');
+      // One Tools section, behind its pill: the model's tools first, then the composer commands. No "Model tools" anywhere.
+      await click(rail.querySelector('[data-tai-rail-fold="tools"] .ui-detail-pill'), fail('the Tools pill'));
+      const pop = document.querySelector('.ui-popover')!; assert.ok(pop, fail('it opens a popover'));
+      const toolsEls = pop.querySelectorAll('section[data-tai-tools]');
       assert.equal(toolsEls.length, 1, fail('exactly one Tools section'));
-      assert.equal(rail.querySelectorAll('[data-tai-tools]').length, 1, fail('and nothing else carries the Tools marker'));
+      assert.equal(document.querySelectorAll('[data-tai-tools]').length, 1, fail('and nothing else carries the Tools marker'));
       const tools = toolsEls[0]!;
       assert.equal(tools.querySelector('h4')!.textContent, 'Tools', fail('its heading'));
       // The old "Model tools" block is gone. Two cards (Apple Intelligence, MacGPT) have a fact row of that name (modelConfig.ts tools[].label); it is data inside the Tools section, never a heading.
-      for (const e of rail.querySelectorAll('*')) if (e.children.length === 0 || e.tagName === 'DT') if (/Model tools/.test(e.textContent!)) assert.ok(e.tagName === 'DT' && e.closest('section[data-tai-tools] [data-tai-model-tools]'), fail(`"Model tools" appears only as a fact row inside the Tools section (found <${e.tagName.toLowerCase()}>)`));
+      for (const e of [...rail.querySelectorAll('*'), ...pop.querySelectorAll('*')]) if (e.children.length === 0 || e.tagName === 'DT') if (/Model tools/.test(e.textContent!)) assert.ok(e.tagName === 'DT' && e.closest('section[data-tai-tools] [data-tai-model-tools]'), fail(`"Model tools" appears only as a fact row inside the Tools section (found <${e.tagName.toLowerCase()}>)`));
       assert.equal([...rail.querySelectorAll('p, h3, h4, .field-label, label, legend')].filter(e => e.textContent!.trim() === 'Model tools').length, 0, fail('no element titled Model tools'));
       const mt = tools.querySelectorAll('[data-tai-model-tools]');
       if (card.id) {
         assert.equal(mt.length, 1, fail('the card\'s tools are in the Tools section'));
         assert.equal(mt[0]!.getAttribute('data-tai-model-tools'), card.id, fail('and are the chosen card\'s'));
         assert.ok(mt[0]!.textContent!.trim().length > 0, fail('and say something'));
-        assert.equal(rail.querySelectorAll('[data-tai-model-tools]').length, 1, fail('only once in the rail'));
+        assert.equal(document.querySelectorAll('[data-tai-model-tools]').length, 1, fail('only once'));
         const help = tools.querySelector('[data-tl-command-help]');
         assert.ok(help, fail('the composer commands are in the Tools section'));
         assertOrder(tools, ['[data-tai-model-tools]', '[data-tl-command-help]'], fail('Tools'));
       } else {
         assert.equal(mt.length, 0, fail('Notes only has no model, so no model tools'));
-        assert.equal(rail.querySelectorAll('[data-tai-model-tools]').length, 0, fail('none anywhere'));
+        assert.equal(document.querySelectorAll('[data-tai-model-tools]').length, 0, fail('none anywhere'));
       }
 
-      // No fold anywhere in the rail.
+      await click(document.querySelector('.ui-popover [aria-label*="Close"]'), fail('close Tools'));
+      // No caret fold anywhere in the rail.
       assert.equal(rail.querySelectorAll('details, summary, .ui-disclosure, .ui-disclosure-button').length, 0, fail('no fold in the rail'));
       assert.equal(m.rail.querySelectorAll('details, summary, .ui-disclosure, .ui-disclosure-button').length, 0, fail('no fold in the rail container'));
     });
   }
 
   await provesAsync({ claim: undefined as never, id: 'v6886.r.her_voice_cards_never_say_apple_voice_on_their_subtext', evidence: ['production-mount'], sourceRef: 'TaiAppHost taiCards ← cardVoiceLine; TaiConversation brainCard' }, async () => {
+    if (!m.rail.querySelector('[data-tai-model-card="macgpt"]')) await click(m.rail.querySelector('[data-tai-more-brains]'), 'More brains');
     for (const id of ['apple-intelligence', 'qwen-apple', 'macgpt']) {   // v6.8.8.9 s2 (rule 19, E2): the Qwen card is retired
       const el = m.rail.querySelector(`[data-tai-model-card="${id}"]`)!;
       assert.ok(el, `${id} is shown`);

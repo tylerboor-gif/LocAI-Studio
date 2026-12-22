@@ -641,7 +641,7 @@ export function TaiCompanion({ thought = null, dockBadge, hands, doing, browserS
   const stageConversation = useMemo(() => conversation && { ...conversation, ambientMic }, [conversation, ambientMic]);
   useEffect(()=>{
     sceneRef.current?.setRuntime(ambientMic==='hot'?{...runtime,micOn:false,state:!vpLook&&bgNow?bgNow:work?'processing':'rest'}:runtime);
-    host.dataset.taiRuntime=runtime.state;if(thought)host.dataset.taiThought=thought.active?'thinking':'thought';else delete host.dataset.taiThought;host.dataset.taiMic=runtime.micOn?'on':'off';
+    host.dataset.taiRuntime=runtime.state;if(thought)host.dataset.taiThoughtState=thought.active?'thinking':'thought';else delete host.dataset.taiThoughtState;host.dataset.taiMic=runtime.micOn?'on':'off';
     host.dataset.taiAmbient=ambientMic==='hot'?'hot':ambient?.armed?'on':'off';
   },[conversation?.session,stats,host,ambient?.armed,ambientMic,scribingNow,hands,work,previewPlaying,sessionDraws,documentWork,bgNow,thought?.active,thought?.turnId]);   // s5 (A4): the preview's state too
   useEffect(() => { sceneRef.current?.setActive(running); }, [running, stats]);

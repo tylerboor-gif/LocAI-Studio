@@ -328,7 +328,7 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v688-gate-a-turn-taking.ts',     // A (item 7): her reply heard back is dropped, a reopened turn is not answered half way, the decision names what else Apple's model was doing
   'tests/live-session/v688-gate-a-speech-prose.ts',    // A (item 8): numerals, markup and lists are spoken as sentences, a spoken reply stays short
   'tests/live-session/v688-gate-a-web-tables.ts',      // A (item 8 and item 2's tables): a data table reaches the model as one sentence per row, web passages are fewer and shorter
-  'tests/mounted-ui/v688-gate-a-setup-card.tsx',       // A (item 9): the "How TIA is set up" card, TIA names in the tab row, the Speed help lines
+  'tests/mounted-ui/v688-gate-a-setup-card.tsx',       // A (item 9): Speed applies to every voice, and the voice card points to it (v6.8.8.11 s5: the setup card it also proved is removed)
   'tests/live-session/v688-a2-hands-finished.ts',      // A2 (A2-8): a Hands task is just finished for ten minutes, or until dismissed or replaced
   'tests/mounted-ui/v688-a2-mic-start-line.tsx',       // A2 (A2-5): a mic start that cannot start says why in Mini TIA and TIA Activity
   'tests/live-session/v688-gate-a-analyst.ts',         // A (item 2): one look-into-it path, local model only, every answer checked in code, a finding only with evidence, clean-up and model facts
@@ -929,6 +929,12 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v68811-s4-gate-c-recall-past.ts',
   // v6.8.8.11 s5 Gate 0: the pill of a marked neuron, the read answered with another call, his own tab, thanks for an event, a new paid contract
   'tests/live-session/v68811-s5-gate-0.ts',
+  // v6.8.8.11 s5 Gate A: her thinking on the web (thoughtNow, the kept transcript, the neuron and its pathways); mounted: the pill, the inspector, one home
+  'tests/live-session/v68811-s5-gate-a.ts',
+  'tests/mounted-ui/v68811-s5-gate-a-ui.tsx',
+  // v6.8.8.11 s5 Gate B: the Local brain preference retired and the paid pins; mounted: the streamlined rail, More brains, the folds and links, the paid picker
+  'tests/live-session/v68811-s5-gate-b.ts',
+  'tests/mounted-ui/v68811-s5-gate-b-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

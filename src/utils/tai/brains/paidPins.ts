@@ -25,7 +25,8 @@ export function togglePaidPin(provider: PaidProvider, id: string): { ok: boolean
   const now = pinnedModels(provider).map(m => m.id), on = now.includes(id);
   if (!on && !modelsOf(provider).some(m => m.id === id)) return { ok: false, why: 'LocAI holds no record for that model.' };
   if (!on && now.length >= PAID_PINS_MAX) return { ok: false, why: `${PAID_PINS_MAX} are pinned already. Unpin one first.` };
-  try { taiPrefSet(PAID_PINS_KEY, JSON.stringify({ ...stored(), [provider]: on ? now.filter(x => x !== id) : [...now, id] })); } catch { return { ok: false, why: 'The pin could not be saved.' }; }
+  const kept = stored(), mine = kept[provider] ?? now;   // a pin whose record is gone stays in the list, unseen, for when it is back
+  try { taiPrefSet(PAID_PINS_KEY, JSON.stringify({ ...kept, [provider]: on ? mine.filter(x => x !== id) : [...mine, id] })); } catch { return { ok: false, why: 'The pin could not be saved.' }; }
   revision++; for (const f of [...listeners]) f();
   return { ok: true };
 }

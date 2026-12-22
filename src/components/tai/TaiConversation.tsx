@@ -394,7 +394,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       {/* v6.8.5.2 (#69) — curated model cards replace the dropdown. Choosing never starts, reconnects or switches a live session:
           while live the ACTIVE card stays marked and another choice is shown as the NEXT session. */}
       <div className="taui-models" role="radiogroup" aria-label="Intelligence & Voice" data-tai-mode-selector data-tai-picked={picked} data-tai-next={nextPick}>
-        <p className="field-label taui-models-label">TIA’s local brain</p>
+        <p className="field-label taui-models-label">Who answers</p>
         {/* RESUME_AFTER_G2 G2b item 2 [T]: every card is shown, as before .3. Her local brains first, then the cloud voices
             (Grok Realtime, Gemini Live) as ordinary cards; no fold. */}
         {cards.filter(c=>c.family!=='cloud'&&!MORE_BRAINS.has(c.id)).map(brainCard)}
