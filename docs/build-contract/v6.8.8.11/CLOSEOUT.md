@@ -1,6 +1,6 @@
 # v6.8.8.11 "Fast Lane, Living Stage, Eyes Everywhere & Sharp Memory": close
 
-**NOT RELEASED. Candidate.** Built in five sessions, then Gate Z.0 and Gate Z, on `claude/beautiful-dijkstra-5j1qyg`, from `main` at `8a6c6a45` (v6.8.8.10 merged). The close's CI push: run 51190532343 on `89d0951a`, green, receipt valid with 0 failed. Pull request: TBD-PR. Ty dispatches `milestone-full-grid.yml` once on the candidate and merges; nobody else does either.
+**NOT RELEASED. Candidate.** Built in five sessions, then Gate Z.0 and Gate Z, on `claude/beautiful-dijkstra-5j1qyg`, from `main` at `8a6c6a45` (v6.8.8.10 merged). The close's CI push: run 51190532343 on `89d0951a`, green, receipt valid with 0 failed. Pull request: [tylerboor-gif/LocAI-Studio#130](https://github.com/tylerboor-gif/LocAI-Studio/pull/130), open. Ty dispatches `milestone-full-grid.yml` once on the candidate and merges; nobody else does either.
 
 Built and checked on Linux. Nothing here is owner-Mac acceptance.
 
