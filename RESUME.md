@@ -19,7 +19,7 @@
 ## Status and links
 
 - Branch `claude/beautiful-dijkstra-5j1qyg`. Not released. Not merged.
-- CI: pending (this session's one run is at its close).
+- CI: [51096485471](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51096485471) on `d29b7bee` is green in 6 min 35 s: 453 test files, none failed (one passed on its rerun). Commits after it are paperwork.
 - Report [GATE_S3](docs/build-contract/v6.8.8.11/GATE_S3.md); plan [PLAN](docs/build-contract/v6.8.8.11/PLAN.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
 
 ## Next: session 4

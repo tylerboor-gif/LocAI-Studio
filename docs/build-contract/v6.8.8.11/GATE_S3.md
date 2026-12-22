@@ -84,7 +84,12 @@ Of the 450 files in the push check, 437 tests pass and three are helpers with no
 
 ## The CI run
 
-Pending.
+[51096485471](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51096485471) on `d29b7bee`: **green in 6 min 35 s** (the quick lane took 5 min 7 s of it). The receipt is valid: 9 probes passed, 0 failed, 7 did not apply.
+
+- **Quick lane:** 453 files, 452 passed, 0 failed, no escalation. One failed once and passed on its rerun; the receipt keeps the count, not the file's name.
+- **Swift:** none changed. The four kept apps were reused (0.2 s) and the four native simulations did not run. The eight files that need a Swift compiler, which this session's code reaches by import, passed there.
+- **Longer than the few minutes the kickoff hoped for:** 56 changed files reach nearly half of the tests, and the slowest one alone took 58 s.
+- **Left to the grid:** eight milestone-tier files that touch this session's code. They were run in the container after the push and pass.
 
 ## Not proven here
 
