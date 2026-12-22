@@ -183,6 +183,19 @@ export async function speechVocabularyFlags(selfRoot, app, sdkFlags, target, run
   }
   return Object.keys(files).length ? { flags, checked: true, files } : { flags: [], checked: false };
 }
+/** v6.8.8.10 s2 (Gate A): macOS 27.2's pasteboard access setting (Senses/DesktopPasteboardAccess.swift:
+ *  `NSPasteboard.accessBehavior`) is a spelling not yet proven on the owner's SDK. The file depends on nothing else in LocAI
+ *  Senses, so it is typechecked by itself first; only if it compiles is `-D LOCAI_PASTEBOARD_ACCESS` passed. A wrong spelling
+ *  can never stop LocAI Senses building: the clipboard read then cannot tell "always deny" itself (macOS still decides). */
+export const PASTEBOARD_ACCESS_SOURCE = 'Senses/DesktopPasteboardAccess.swift';
+export async function pasteboardAccessFlags(selfRoot, app, sdkFlags, target, run) {
+  if (app !== 'senses') return { flags: [], checked: false };
+  const file = join(nativeDirFor(selfRoot), PASTEBOARD_ACCESS_SOURCE);
+  if (!existsSync(file)) return { flags: [], checked: false };
+  const r = await run('xcrun', ['swiftc', '-typecheck', '-parse-as-library', '-swift-version', '5', '-target', target, ...sdkFlags, '-D', 'LOCAI_PASTEBOARD_ACCESS', file], { timeout: 120000 });
+  const firstError = String((r.stdout ?? '') + (r.stderr ?? '')).split('\n').find(l => /error:/.test(l)) ?? null;
+  return r.code === 0 ? { flags: ['-D', 'LOCAI_PASTEBOARD_ACCESS'], checked: true, compiled: true } : { flags: [], checked: true, compiled: false, firstError: firstError ? scrub(firstError).slice(0, 300) : null };
+}
 /** v6.8.8.6 session 5A (F3): Apple Vision's table reading (Senses/VisionTables.swift) uses spellings not yet proven on the
  *  owner's SDK. The file depends on nothing else in LocAI Senses, so it is typechecked by itself first; only if it compiles
  *  is `-D LOCAI_VISION_TABLES` passed. A wrong spelling can never stop LocAI Senses building: recognizeTable then answers
@@ -279,15 +292,17 @@ async function buildOne(selfRoot, app, facts, run) {
   const confidence = await speechConfidenceFlags(selfRoot, app, target, run);   // v6.8.8.9 s8 (A4): the transcriber's confidence, only if it typechecks
   const tables = await visionTablesFlags(selfRoot, app, target, run);   // v6.8.8.6 5A F3: Vision's table reading, only if it typechecks
   const toolOrder = await toolOrderFlags(selfRoot, app, flags, target, run);   // v6.8.8.8 s7 O1: the model's order of a turn's calls, only if it typechecks
-  const vocabulary = await speechVocabularyFlags(selfRoot, app, flags, target, run);   // v6.8.8.8 s8 V5: the words to expect (Voice); s9 Y3: his Music library (Senses); each only if it typechecks
-  const compile = await run('swiftc', ['-O', '-swift-version', '5', '-target', target, ...flags, ...pcc.flags, ...turnProfiles.flags, ...timeRange.flags, ...confidence.flags, ...tables.flags, ...toolOrder.flags, ...vocabulary.flags, '-module-name', spec.exe, '-o', join(macos, spec.exe), ...sources], { timeout: 600000 });
+  const vocabulary = await speechVocabularyFlags(selfRoot, app, flags, target, run);
+  const pasteboard = await pasteboardAccessFlags(selfRoot, app, flags, target, run);   // v6.8.8.10 s2 (Gate A): the clipboard's access setting, only if it typechecks   // v6.8.8.8 s8 V5: the words to expect (Voice); s9 Y3: his Music library (Senses); each only if it typechecks
+  const compile = await run('swiftc', ['-O', '-swift-version', '5', '-target', target, ...flags, ...pcc.flags, ...turnProfiles.flags, ...timeRange.flags, ...confidence.flags, ...tables.flags, ...toolOrder.flags, ...vocabulary.flags, ...pasteboard.flags, '-module-name', spec.exe, '-o', join(macos, spec.exe), ...sources], { timeout: 600000 });
   const result = { built: false, sourceHash: sourceHash(selfRoot, app), bundleId: spec.id, target, sdkFlags: flags, ...(pcc.checked ? { pccProfile: { compiled: pcc.compiled, ...(pcc.firstError ? { firstError: pcc.firstError } : {}) } } : {}),
     ...(turnProfiles.checked ? { turnProfiles: { compiled: turnProfiles.compiled, ...(turnProfiles.firstError ? { firstError: turnProfiles.firstError } : {}) } } : {}),
     ...(timeRange.checked ? { speechTimeRange: { compiled: timeRange.compiled, ...(timeRange.firstError ? { firstError: timeRange.firstError } : {}) } } : {}),
     ...(confidence.checked ? { speechConfidence: { compiled: confidence.compiled, ...(confidence.firstError ? { firstError: confidence.firstError } : {}) } } : {}),
     ...(tables.checked ? { visionTables: { compiled: tables.compiled, ...(tables.firstError ? { firstError: tables.firstError } : {}) } } : {}),
     ...(toolOrder.checked ? { toolOrder: { compiled: toolOrder.compiled, ...(toolOrder.firstError ? { firstError: toolOrder.firstError } : {}) } } : {}),
-    ...(vocabulary.checked ? { [app === 'senses' ? 'musicLibrary' : 'speechVocabulary']: vocabulary.files } : {}), platform: platformStampOf(facts), compilerExit: compile.code, compilerOutput: scrub(compile.stdout + compile.stderr + (compile.error ?? '')), ms: 0 };
+    ...(vocabulary.checked ? { [app === 'senses' ? 'musicLibrary' : 'speechVocabulary']: vocabulary.files } : {}),
+    ...(pasteboard.checked ? { pasteboardAccess: { compiled: pasteboard.compiled, ...(pasteboard.firstError ? { firstError: pasteboard.firstError } : {}) } } : {}), platform: platformStampOf(facts), compilerExit: compile.code, compilerOutput: scrub(compile.stdout + compile.stderr + (compile.error ?? '')), ms: 0 };
   if (compile.code !== 0) { result.ms = Date.now() - started; result.error = 'Swift compile failed; compilerOutput has the details.'; return result; }
   writeFileSync(join(stage, 'Contents', 'Info.plist'), readFileSync(join(nativeDir, spec.plist)));
   writeFileSync(join(stage, 'Contents', 'PkgInfo'), 'APPL????');
@@ -322,6 +337,19 @@ export function writeReportSection(selfRoot, key, value) {
   return path;
 }
 
+/* v6.8.8.10 s2 (B3). Cause (the .9 close report, part A, R5): a build that skipped an unchanged app wrote its entry afresh
+   ({built, skipped, …}), so the last compile's own checks (whether each unproven spelling compiled: speechConfidence,
+   speechTimeRange, speechVocabulary, musicLibrary, toolOrder, visionTables, turnProfiles, pccProfile, pasteboardAccess) were
+   lost from report.json, and the probe read them as never checked. A skipped app now keeps them from the last report, only
+   when that report's entry is of the same sources (its sourceHash). */
+export const COMPILE_CHECK_KEYS = Object.freeze(['speechConfidence', 'speechTimeRange', 'speechVocabulary', 'musicLibrary', 'toolOrder', 'visionTables', 'turnProfiles', 'pccProfile', 'pasteboardAccess', 'sdkFlags', 'target']);
+/** The last build's compile checks for this app, when they are of these sources; else {}. Never throws. */
+export function keptCompileChecks(selfRoot, app, hash) {
+  let last = null;
+  try { last = JSON.parse(readFileSync(join(outDirFor(selfRoot), 'report.json'), 'utf8'))?.build?.apps?.[app] ?? null; } catch { return {}; }
+  if (!last || typeof last !== 'object' || !hash || last.sourceHash !== hash) return {};
+  return Object.fromEntries(COMPILE_CHECK_KEYS.filter(k => last[k] !== undefined).map(k => [k, last[k]]));
+}
 /** Build both bundles (or the named ones) when their sources changed. Never throws; the report says what happened. */
 export async function buildNative({ selfRoot, force = false, apps = Object.keys(APPS), run = defaultRun, platform = process.platform } = {}) {
   const at = new Date().toISOString();
@@ -335,7 +363,7 @@ export async function buildNative({ selfRoot, force = false, apps = Object.keys(
   const platformNow = platformStampOf(facts);
   for (const app of apps) {
     const fresh = freshness(selfRoot, app, platformNow), why = staleReason(selfRoot, app, platformNow);
-    if (!force && fresh === 'fresh') { report.apps[app] = { built: true, skipped: true, reason: 'sources unchanged', sourceHash: sourceHash(selfRoot, app), bundleId: APPS[app].id }; continue; }
+    if (!force && fresh === 'fresh') { const hash = sourceHash(selfRoot, app); report.apps[app] = { built: true, skipped: true, reason: 'sources unchanged', sourceHash: hash, bundleId: APPS[app].id, ...keptCompileChecks(selfRoot, app, hash) }; continue; }
     report.apps[app] = { ...(await buildOne(selfRoot, app, facts, run)), ...(why && why !== 'unstamped' ? { rebuildReason: why } : {}) };
     // v6.8.6 Gate G: an OS or SDK upgrade rebuilt the apps; ad-hoc-signed bundles may be asked about permissions again.
     if (why === 'os' || why === 'sdk') report.warnings = [...new Set([...(report.warnings ?? []), OS_UPGRADE_PERMISSION_WARNING])];

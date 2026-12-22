@@ -28,6 +28,8 @@ import { dayOf, sayDay, sayDays, resolveDay, clockOf } from './days';
 import { newTripErrand, withFindings, withAnswer, termsLine, fieldSaid, missingOf, FIELD_WORD, TRIP_FIELDS } from './record';
 import { bookingStart, bookingYes, bookingStop, bookingGet, bookingProvide, bookingGoOn, bookingPaid, bookingEmail, type Booking, type BookingNeed, type BookingSite } from '../standing/client';
 import { alreadyLine, outcomeLine, termsSentence, NEED_WORD } from './booking';
+import { browserUseAllowed } from '../browser/browserUsePrefs';   // v6.8.8.10 s4 (A1, B4)
+import { runWebErrand, type WebErrandRun } from '../browser/computerUse';
 
 const TIA = PERSONA_RECORD.spokenName;
 export const ERRAND_DECIDE_MS = 8000;
@@ -213,7 +215,7 @@ function bookingOf(had: Errand['booking'] | undefined, o: { wanted?: boolean; pl
 }
 
 /* ── the conversation's side ── */
-export interface ErrandDeps extends ReadDeps { decide?: Decide; list?: typeof errandsList; save?: typeof errandSave; close?: typeof errandClose;
+export interface ErrandDeps extends ReadDeps { decide?: Decide; /** s4 (A1, B4) */ webErrand?: (req: { goal: string; url?: string }, ctx: { signal?: AbortSignal; sessionId?: string; conversation?: string }) => Promise<WebErrandRun>; browserOn?: () => boolean; list?: typeof errandsList; save?: typeof errandSave; close?: typeof errandClose;
   /** v6.8.8.6 session 5B (G1): the launcher's booking routes (tests stub them). */
   booking?: { start: typeof bookingStart; yes: typeof bookingYes; stop: typeof bookingStop; get: typeof bookingGet; provide?: typeof bookingProvide; goOn?: typeof bookingGoOn; paid?: typeof bookingPaid } }
 /* v6.8.8.7 s5 (F4): the question an errand waits on belongs to the conversation she asked it in, and waits there (up to
@@ -256,11 +258,30 @@ async function store(e: Errand, base: number | undefined, d: ErrandDeps, again: 
   }
 }
 
+/** v6.8.8.10 s4 (A1): the site he names in his words: an https address, or a bare web address (example.com/path), as an
+ *  https address; null when he names none. Never a guess from a name. Pure. */
+export function siteInWords(text: string): string | null {
+  const s = String(text ?? '');
+  const full = /\bhttps:\/\/[^\s"'<>]+/i.exec(s)?.[0];
+  if (full) return full.replace(/[.,;:!?)]+$/, '');
+  const bare = /\b((?:[a-z0-9-]+\.)+(?:com|org|net|gov|edu|io|co|us|uk|ca|info|app|dev)(?:\/[^\s"'<>]*)?)\b/i.exec(s)?.[1];
+  return bare ? `https://${bare.replace(/[.,;:!?)]+$/, '')}` : null;
+}
+/** v6.8.8.10 s4 (A1, B4): an errand that needs no trip (a price, hours or availability on a site) goes to the paid brain
+ *  in LocAI Browser, only with his Browser computer use switch on. Its words are the reply; where it stopped is recorded. */
+async function webErrand(goal: string, text: string, ctx: TaiResponderContext, deps: ErrandDeps): Promise<string> {
+  const r = await (deps.webErrand ?? runWebErrand)({ goal: goal || text.slice(0, 300), ...(siteInWords(text) ? { url: siteInWords(text)! } : {}) }, { ...(ctx.signal ? { signal: ctx.signal } : {}), ...(ctx.sessionId ? { sessionId: ctx.sessionId, conversation: ctx.sessionId } : {}) });
+  ctx.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: `Ty asked her to do something on a site: the paid brain worked it in LocAI Browser (${r.state}${r.pause ? `, stopped at ${r.pause.state}` : ''}, ${r.steps} steps).`, host: { kind: 'status', whole: true },
+    webErrand: { state: r.state, steps: r.steps, ...(r.pause ? { stoppedAt: r.pause.state } : {}), ...(r.provider ? { provider: r.provider, model: r.model } : {}) } } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
+  return r.said;
+}
+
 /** Ty asked her to act for him (the turn facts' act_for_me). Returns her line, or null when this is not an errand she can
- *  carry yet (it does not need a trip), so the turn is answered as before. */
+ *  carry (it needs no trip, and Browser computer use is off), so the turn is answered as before. */
 export async function startErrand(text: string, ctx: TaiResponderContext, deps: ErrandDeps = {}): Promise<string | null> {
   const decide = deps.decide ?? appleDecide, now = (deps.now ?? Date.now)();
   const v = await decide(text, ERRAND_INSTRUCTIONS, ERRAND_SCHEMA, ctx.signal).catch(() => null);
+  if (v && v.needs_trip !== true && (deps.browserOn ?? browserUseAllowed)()) return webErrand(String(v.goal ?? '').replace(/\s+/g, ' ').trim().slice(0, 300), text, ctx, deps);   // s4: the general web errand
   if (!v || v.needs_trip !== true) return null;
   const place = String(v.place ?? '').replace(/\s+/g, ' ').trim().slice(0, 80), goal = String(v.goal ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
   // An open trip errand for the same place is this one again (never a second errand).

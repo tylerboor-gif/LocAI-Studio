@@ -437,6 +437,14 @@ export interface ClaudeOptions {
   computerUse?: boolean;
   /** v5.2.8.1 — browser_toolset_20260801. Client HITL. */
   browserUse?: boolean;
+  /** v6.8.8.10 s4 (B3): the toolset's `configs` (members switched off that the executor does not run). */
+  browserConfigs?: Record<string, { enabled: boolean }>;
+  /**
+   * v6.8.8.10 s4 (B3): a turn's toolset calls (tool_use blocks carrying `toolset_name`, e.g. the browser toolset), handed
+   * over together and IN ORDER: the executor runs them one by one and answers every call (after a failure, each later one
+   * with the halt text). Each result goes back with `toolset_name` echoed; its content may be text or blocks (an image).
+   */
+  onToolset?: (calls: Array<{ id: string; name: string; toolset: string; input: Record<string, unknown> }>) => Promise<Array<{ content: string | Array<Record<string, unknown>>; isError?: boolean }>>;
   /** Remote MCP servers, already filtered by utils/mcp.ts. */
   mcpServers?: Array<Record<string, unknown>>;
   toolSearch?: boolean;
@@ -460,6 +468,9 @@ export interface ClaudeOptions {
    * auto-execute path here to accidentally rely on.
    */
   onClientTool?: (name: string, args: Record<string, unknown>) => Promise<string>;
+  /** v6.8.8.10 s1 (A3): the model's thinking as it streams (thinking_delta), for a surface that shows it apart from the
+   *  answer (TIA's transcript, folded). Never mixed into onChunk. */
+  onThinking?: (delta: string) => void;
   onToolEvent?: (event: ChatToolEvent) => void;
   /** Hard ceiling on tool round trips in one turn. Bounded by construction. */
   maxToolRounds?: number;
@@ -506,6 +517,8 @@ interface CurBlock {
   data: string;
   id?: string;
   name?: string;
+  /** v6.8.8.10 s4 (B3): a toolset member's call says which toolset it belongs to; echoed back unchanged. */
+  toolset?: string;
 }
 
 /**
@@ -646,7 +659,7 @@ export async function sendClaudeMessage(
      for screenshot/click/type; this app surfaces a card. Wire names from the
      registry, not guessed here. */
   if (opts.computerUse) tools.push({ type: 'computer_toolset_20260801' });
-  if (opts.browserUse) tools.push({ type: 'browser_toolset_20260801' });
+  if (opts.browserUse) tools.push({ type: 'browser_toolset_20260801', ...(opts.browserConfigs ? { configs: opts.browserConfigs } : {}) });
 
   /* ── v5.1.3 · THE TOOL LOOP ────────────────────────────────────────────────
    *
@@ -951,7 +964,7 @@ export async function sendClaudeMessage(
       } else if (c.type === 'tool_use') {
         let input: unknown = {};
         if (c.json) { try { input = JSON.parse(c.json); } catch { input = {}; } }
-        blocks.push({ type: 'tool_use', id: c.id, name: c.name, input });
+        blocks.push({ type: 'tool_use', id: c.id, name: c.name, input, ...(c.toolset ? { toolset_name: c.toolset } : {}) });
       } else if (verifiedAdaptiveDefault && c.raw) {
         if(c.type==='server_tool_use'&&c.json)c.raw.input=JSON.parse(c.json);
         blocks.push(c.raw);
@@ -1062,6 +1075,8 @@ export async function sendClaudeMessage(
               openBlock(block.type!,block.id,block.name);if(acc.cur)acc.cur.raw={...block};
             } else if (evt.content_block?.type === 'tool_use') {
               openBlock('tool_use', evt.content_block.id, evt.content_block.name);
+              const ts = (evt.content_block as { toolset_name?: unknown }).toolset_name;
+              if (acc.cur && typeof ts === 'string' && ts) acc.cur.toolset = ts;   // s4 (B3)
             } else if (evt.content_block?.type === 'text') {
               openBlock('text');
             } else if (evt.content_block?.type === 'thinking') {
@@ -1090,6 +1105,7 @@ export async function sendClaudeMessage(
             // has to be echoed back on the next tool round (see closeBlock).
             if (evt.delta?.type === 'thinking_delta' && evt.delta.thinking && acc.cur) {
               acc.cur.thinking += evt.delta.thinking;
+              try { opts.onThinking?.(evt.delta.thinking); } catch { /* a viewer never breaks the stream */ }   // A3
             }
             if (evt.delta?.type === 'signature_delta' && evt.delta.signature && acc.cur) {
               acc.cur.signature += evt.delta.signature;
@@ -1158,7 +1174,7 @@ export async function sendClaudeMessage(
     settleInferenceResponse(res, receipt, { note: `Claude round ${round + 1}${roundWebSearchRequests ? ` · ${roundWebSearchRequests} web search${roundWebSearchRequests === 1 ? '' : 'es'}` : ''}` });
 
     const requests = blocks.filter(b => b.type === 'tool_use');
-    if (stopReason !== 'tool_use' || !requests.length || !opts.onClientTool) break;
+    if (stopReason !== 'tool_use' || !requests.length || (!opts.onClientTool && !opts.onToolset)) break;
     if (verifiedAdaptiveDefault && lastRound) {
       // This round used to withhold definitions to coerce prose. Definitions
       // must stay unchanged for signed replay, but the same execution ceiling
@@ -1180,7 +1196,24 @@ export async function sendClaudeMessage(
     convo.push({ role: 'assistant', content: blocks });
 
     const results: Array<Record<string, unknown>> = [];
+    /* v6.8.8.10 s4 (B3): toolset calls run as one ordered batch through onToolset; every call gets its result, with its
+       toolset_name echoed (Anthropic rejects the next request otherwise). */
+    const toolsetCalls = requests.filter(r => typeof r.toolset_name === 'string' && r.toolset_name);
+    const toolsetOut = new Map<string, { content: string | Array<Record<string, unknown>>; isError?: boolean }>();
+    if (toolsetCalls.length) {
+      let outs: Array<{ content: string | Array<Record<string, unknown>>; isError?: boolean }> = [];
+      try { outs = opts.onToolset ? await opts.onToolset(toolsetCalls.map(r => ({ id: String(r.id), name: String(r.name), toolset: String(r.toolset_name), input: (r.input as Record<string, unknown>) ?? {} }))) : []; }
+      catch (e) { outs = toolsetCalls.map((_, i) => ({ content: i ? 'Not executed: an earlier action in this turn failed.' : `Error: ${e instanceof Error ? e.message : String(e)}`, isError: true })); }
+      toolsetCalls.forEach((r, i) => toolsetOut.set(String(r.id), outs[i] ?? { content: opts.onToolset ? 'Not executed: an earlier action in this turn failed.' : 'Error: this toolset is not run here.', isError: true }));
+    }
     for (const r of requests) {
+      const ts = toolsetOut.get(String(r.id));
+      if (ts) {
+        opts.onToolEvent?.({ id: String(r.id), tool: 'function_call', title: String(r.name), status: ts.isError ? 'failed' : 'executed', output: typeof ts.content === 'string' ? ts.content : '[result with a picture]' });
+        results.push({ type: 'tool_result', tool_use_id: r.id, toolset_name: r.toolset_name, content: ts.content, ...(ts.isError ? { is_error: true } : {}) });
+        continue;
+      }
+      if (!opts.onClientTool) { results.push({ type: 'tool_result', tool_use_id: r.id, content: 'Error: no handler for this tool here.', is_error: true }); continue; }
       let out: string;
       let isError = false;
       try {

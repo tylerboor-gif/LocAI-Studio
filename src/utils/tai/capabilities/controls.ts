@@ -13,11 +13,14 @@ import { declaredCapability } from './declared';
 import { loadCloudPrefs, saveCloudPrefs, subscribeCloudPrefs, cloudPrefsRevision } from '../cloudPrefs';
 import { setZeroEgress, loadPaidSight, setPaidMaySee, subscribePaidSight, paidSightRevision } from '../brains/paidSight';
 import { PAID_SEEABLE } from '../sourcePolicy';
-import { paidChoice, selectPaidCard, subscribePaidChoice, paidChoiceRevision } from '../brains/paidChoice';
-import { typingChoice, setTypingChoice, pressingChoice, setPressingChoice, subscribeAppHands, appHandsRevision } from '../hands/appHands';
+import { paidBrainAllowed, setPaidBrainAllowed, subscribePaidBrainAllowed, paidBrainAllowedRevision } from '../brains/paidBrainPrefs';   // v6.8.8.10 s5 (0.1)
+import { typingChoice, setTypingChoice, pressingChoice, setPressingChoice, relaxChoice, setRelaxChoice, subscribeAppHands, appHandsRevision } from '../hands/appHands';
 import { heyTiaOn, setHeyTia, subscribeHeyTia, heyTiaRevision } from '../ambient/heyTia';
 import { deskSeeAllowed, setDeskSeeAllowed, subscribeDeskSee } from '../senses/deskSense';
 import { nativeConsent, nativeConsentArm, nativeConsentDisarm } from '../nativeClient';
+import { DESKTOP_KINDS, DESKTOP_KIND_OF, desktopKindsOn, type DesktopKind } from '../senses/desktopBridge';   // v6.8.8.10 s2 (Gate A)
+import { loadRealtimePrefs, saveRealtimePrefs, subscribeRealtimePrefs, realtimePrefsRevision, type RealtimePrefs } from '../realtimePrefs';   // v6.8.8.10 s3
+import { browserUseChosen, setBrowserUse, subscribeBrowserUse, browserUseRevision } from '../browser/browserUsePrefs';   // v6.8.8.10 s4 (B1)
 
 export type MasterId = 'zero-egress' | 'spending' | 'files' | 'outside' | 'own' | 'hands' | 'microphone' | 'camera' | 'cloud-see';
 /** One switch that exists today, as Controls reads and writes it. `ledger`: a standing consent in the launcher goes with it
@@ -25,6 +28,7 @@ export type MasterId = 'zero-egress' | 'spending' | 'files' | 'outside' | 'own' 
 export interface ControlSwitch { id: string; label: string; on: () => boolean; set: (on: boolean, scopes?: readonly string[]) => void | Promise<void>; byDefault: boolean; ledger?: string }
 export interface ControlMaster { id: MasterId; title: string; says: string; changes: string; inverted?: boolean; switches: readonly ControlSwitch[] }
 
+const DESKTOP_CONTROL_LABEL: Readonly<Record<DesktopKind, string>> = { finder: 'Your Finder selection', browser_tab: 'The tab in front', clipboard: 'Your clipboard, when you ask' };
 // An ability that starts off (the Hub: `defaultOff`, capabilities/resolve.ts switchOf) is on only when its id is in the on list.
 const cap = (id: string, label: string, byDefault = true, ledger?: string): ControlSwitch => ({ id: `cap:${id}`, label, byDefault, ...(ledger ? { ledger } : {}), on: () => (byDefault ? capabilitySwitchOn(id) : (loadShortcutPrefs().capabilitiesOn ?? []).includes(id)),
   set: async (on, scopes) => {
@@ -38,15 +42,26 @@ const cap = (id: string, label: string, byDefault = true, ledger?: string): Cont
 const free = (id: string, label: string, byDefault = true): ControlSwitch => ({ id: `own:${id}`, label, byDefault,
   on: () => capabilityOnHerOwn(id) || (!capabilityAsksFirst(id) && declaredCapability(id)?.defaultChoice === 'free'), set: on => setCapabilityAsksFirst(id, !on) });
 const cloudPref = (k: 'appleCloud' | 'autoEscalate' | 'macgptShare', label: string, byDefault: boolean): ControlSwitch => ({ id: `cloud:${k}`, label, byDefault, on: () => loadCloudPrefs()[k] === true, set: on => { saveCloudPrefs({ [k]: on }); } });
+/* v6.8.8.10 s3 (Gates A3, B1), s4 (0.5): his standing cloud voice switches (realtimePrefs.ts), off by default, named for what
+   they allow and never for a model (a realtime adapter added later inherits them). Both are ways out, so both sit under
+   Spending money and Zero-egress; a picture has no switch of its own (What they may see › pictures and looks, read by every
+   cloud brain that takes pictures). */
+const realtime = (k: keyof RealtimePrefs, label: string): ControlSwitch => ({ id: `realtime:${k}`, label, byDefault: false, on: () => loadRealtimePrefs()[k], set: on => { saveRealtimePrefs({ [k]: on }); } });
+const REALTIME_VOICES = realtime('voices', 'Cloud voice sessions'), REALTIME_TOOLS = realtime('tools', 'Tools in cloud voice sessions');
+/* v6.8.8.10 s5 (0.1): the paid brain's standing permission (brains/paidBrainPrefs.ts), never the card itself: on unlocks
+   Apple + Paid Cloud without leaving the card she is on; off (or Zero-egress on) leaves the paid card if chosen. */
+const PAID_BRAIN: ControlSwitch = { id: 'paid:card', label: 'Paid brain', byDefault: false, on: paidBrainAllowed, set: on => setPaidBrainAllowed(on) };
+/* v6.8.8.10 s4 (B1): computer use inside LocAI Browser, off by default (browser/browserUsePrefs.ts). */
+const BROWSER_USE: ControlSwitch = { id: 'browser:computer-use', label: 'Browser computer use', byDefault: false, on: browserUseChosen, set: on => setBrowserUse(on) };
 const sight = (x: typeof PAID_SEEABLE[number]): ControlSwitch => ({ id: `see:${x.source}`, label: x.label, byDefault: false, on: () => (loadPaidSight() as Record<string, boolean>)[x.source] === true, set: on => { setPaidMaySee(x.source, on); } });
 
 export const CONTROL_MASTERS: readonly ControlMaster[] = Object.freeze([
   { id: 'zero-egress', title: 'Zero-egress', inverted: true, says: 'Nothing she does leaves this Mac. Switching it on turns off every way out, listed here. Switch it off and the ones that were on come back.', changes: 'Brains & Hub, Web.',
     switches: [cloudPref('appleCloud', 'Apple private cloud', true), cloudPref('autoEscalate', 'Cloud Pro', false), cloudPref('macgptShare', 'MacGPT', false),
-      { id: 'paid:card', label: 'Paid brain', byDefault: false, on: () => !!paidChoice(), set: on => selectPaidCard(on) },
-      cap('web.search', 'Web search and pages', true, 'browser-read'), cap('retrieval.weather', 'Weather')] },
+      PAID_BRAIN,
+      cap('web.search', 'Web search and pages', true, 'browser-read'), cap('retrieval.weather', 'Weather'), REALTIME_VOICES, REALTIME_TOOLS, BROWSER_USE] },
   { id: 'spending', title: 'Spending money', says: 'What may cost money. Every use is recorded with its cost, and paying for something always asks you first.', changes: 'Brains & Hub.',
-    switches: [cap('hub.escalate', 'Hub jobs, within your limits', false), { id: 'paid:card', label: 'Paid brain', byDefault: false, on: () => !!paidChoice(), set: on => selectPaidCard(on) }] },
+    switches: [cap('hub.escalate', 'Hub jobs, within your limits', false), PAID_BRAIN, REALTIME_VOICES, REALTIME_TOOLS, BROWSER_USE] },
   { id: 'files', title: 'Writing and editing files', says: 'Where she may save or change a file. She writes a new copy beside the original and never over it.', changes: 'This Mac, Accounts.',
     switches: [cap('files.save-folder', 'Your save folder', true, 'save-folder'), cap('files.documents', 'Word, decks and sheets', true, 'documents-write'), cap('minutes.notes-send', 'Apple Notes'), cap('scribe.start', 'Minutes')] },
   { id: 'outside', title: 'Outside contact', says: 'Reaching anyone or anything outside LocAI. A send always shows you its own card first.', changes: 'Web, Accounts.',
@@ -56,12 +71,19 @@ export const CONTROL_MASTERS: readonly ControlMaster[] = Object.freeze([
       { id: 'pref:letTaiDecide', label: 'Read on her own', byDefault: true, on: letTaiDecide, set: setLetTaiDecide }] },
   { id: 'hands', title: 'Her hands in your apps', says: 'Typing and pressing in apps on this Mac, through Accessibility only. Your own typing or mouse stops her at once.', changes: 'This Mac. Never-touch list: kept.',
     switches: [{ id: 'hands:typing', label: 'Type in an app', byDefault: false, on: () => typingChoice() === 'free', set: on => setTypingChoice(on ? 'free' : 'ask') },
-      { id: 'hands:pressing', label: 'Press a control', byDefault: false, on: () => pressingChoice() === 'free', set: on => setPressingChoice(on ? 'free' : 'ask') }, cap('mac.app.open', 'Open apps')] },
+      { id: 'hands:pressing', label: 'Press a control', byDefault: false, on: () => pressingChoice() === 'free', set: on => setPressingChoice(on ? 'free' : 'ask') },
+      /* v6.8.8.10 s1 (Gate B): his pills for a press that sends and one that deletes; the master off holds them on "Ask first" and back on restores them. */
+      { id: 'hands:send', label: 'Send on her own', byDefault: false, on: () => relaxChoice('send') === 'free', set: on => setRelaxChoice('send', on ? 'free' : 'ask') },
+      { id: 'hands:delete', label: 'Delete on her own', byDefault: false, on: () => relaxChoice('delete') === 'free', set: on => setRelaxChoice('delete', on ? 'free' : 'ask') }, cap('mac.app.open', 'Open apps')] },
   { id: 'microphone', title: 'Microphone always on', says: 'She listens while LocAI is open and wakes on “Hey TIA”, so you never start a mic session. Audio is not stored.', changes: 'Voice.',
     // its one switch is what turning the master on means (nothing remembered: Hey TIA on)
     switches: [{ id: 'mic:hey-tia', label: 'Wake on “Hey TIA”', byDefault: true, ledger: 'hey-tia', on: heyTiaOn, set: on => setHeyTia(on) }] },
-  { id: 'camera', title: 'Camera and screen', says: 'What she may look at. Pick one camera and she checks it first. Pick more than one and she asks which, as she does today.', changes: 'This Mac.',
-    switches: [cap('sense.look', 'Your screen and cameras'), { id: 'desk:see', label: 'Desk view', byDefault: false, on: deskSeeAllowed, set: on => setDeskSeeAllowed(on) }] },
+  { id: 'camera', title: 'Camera and screen', says: 'What she may look at. Pick one camera and she checks it first. Pick more than one and she asks which, as she does today. Your Finder selection, the tab in front and your clipboard are read only when you ask.', changes: 'This Mac.',
+    switches: [cap('sense.look', 'Your screen and cameras'), { id: 'desk:see', label: 'Desk view', byDefault: false, on: deskSeeAllowed, set: on => setDeskSeeAllowed(on) },
+      // v6.8.8.10 s2 (Gate A): the Desktop Bridge, off until he turns each on; on only when its switch is set and its standing
+      // consent is armed (senses/desktopBridge.ts desktopKindsOn), so a row never reads on while the launcher would refuse it.
+      ...DESKTOP_KINDS.map((k): ControlSwitch => { const d = DESKTOP_KIND_OF[k], c = cap(d.capability, DESKTOP_CONTROL_LABEL[k], true, d.ledger);
+        return { ...c, byDefault: false, on: () => desktopKindsOn().includes(k) }; })] },
   { id: 'cloud-see', title: 'What they may see', says: 'Your private sources handed to a cloud brain with a turn. Apple’s private cloud reads them all; a paid brain sees only what is on here.', changes: 'the “paid brain may see” row on each ability.',
     switches: PAID_SEEABLE.map(sight) },
 ] as ControlMaster[]);
@@ -112,9 +134,9 @@ export async function setMaster(id: MasterId, on: boolean): Promise<string[]> {
 let rev = 0; const listeners = new Set<() => void>();
 function changed() { rev++; for (const f of [...listeners]) { try { f(); } catch { /* one listener never stops the rest */ } } }
 let wired: Array<() => void> | null = null;
-export const controlsRevision = () => `${rev}.${shortcutPrefsRevision()}.${cloudPrefsRevision()}.${paidSightRevision()}.${paidChoiceRevision()}.${appHandsRevision()}.${heyTiaRevision()}`;
+export const controlsRevision = () => `${rev}.${shortcutPrefsRevision()}.${cloudPrefsRevision()}.${paidSightRevision()}.${paidBrainAllowedRevision()}.${appHandsRevision()}.${heyTiaRevision()}.${realtimePrefsRevision()}.${browserUseRevision()}`;
 export function subscribeControls(f: () => void): () => void {
   listeners.add(f);
-  wired ??= [subscribeShortcutPrefs(changed), subscribeCloudPrefs(changed), subscribePaidSight(changed), subscribePaidChoice(changed), subscribeAppHands(changed), subscribeHeyTia(changed), subscribeDeskSee(changed)];
+  wired ??= [subscribeShortcutPrefs(changed), subscribeCloudPrefs(changed), subscribePaidSight(changed), subscribePaidBrainAllowed(changed), subscribeAppHands(changed), subscribeHeyTia(changed), subscribeDeskSee(changed), subscribeRealtimePrefs(changed), subscribeBrowserUse(changed)];
   return () => { listeners.delete(f); if (!listeners.size && wired) { for (const u of wired) u(); wired = null; } };
 }

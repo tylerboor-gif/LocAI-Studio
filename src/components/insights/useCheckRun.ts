@@ -18,7 +18,8 @@ import type { SpeedScriptProgress } from '../../utils/tai/telemetry/speedScript'
 
 export const CHECK_PROGRESS_EVERY_MS = 1500;
 /** One finished (or stopped) run for one brain: what the result tabs show, one row or card per brain (K4). */
-export interface BrainRun { check: CheckId; brainId: string; name: string; at: number; state: 'done' | 'stopped' | 'failed'; checkup?: EvalProgress; replay?: ReplayResult }
+export interface BrainRun { check: CheckId; brainId: string; name: string; at: number; state: 'done' | 'stopped' | 'failed'; checkup?: EvalProgress; replay?: ReplayResult;
+  /** v6.8.8.10 s2 (0.4): the local profile the check-up ran on (its export's file name names it) */ localModel?: string }
 export interface CheckRunDeps {
   runReplay?: typeof runConversationReplay; replayDeps?: ReplayDeps; seat?: typeof seatForRun; /** s10 (Z3) */ hold?: typeof holdSeat; everyMs?: number;
   plan?: typeof planPccCalls; override?: typeof overridePccCalls; now?: () => number;
@@ -98,7 +99,7 @@ export function useCheckRun(visible: boolean, brains: readonly BrainEntry[], onF
     }
     current.current = null;
     if (p.state === 'failed') setFailed(p);
-    return { check, brainId: b.id, name: b.name, at, state: p.state === 'done' ? 'done' : p.state === 'failed' ? 'failed' : 'stopped', checkup: p };
+    return { check, brainId: b.id, name: b.name, at, state: p.state === 'done' ? 'done' : p.state === 'failed' ? 'failed' : 'stopped', checkup: p, ...(b.localModel ? { localModel: b.localModel } : {}) };
   }, [check]);
 
   /** A check-up already running when the page opened (started before, from here or by the probe): shown with its progress

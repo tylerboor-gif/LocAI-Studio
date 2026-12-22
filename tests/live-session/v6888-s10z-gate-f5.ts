@@ -43,15 +43,17 @@ proves({ ...C, id: 'v6888.s10z.f5a.an_event_or_reminder_stands_when_its_draft_is
   const noTime = commandOutcome(ev, 'Dentist on Friday.', TODAY()); assert.equal(noTime.command?.kind, 'add_event', `a title and a day, no time: ${noTime.why}`);
   // none of the three: no command, and the why says so
   for (const [r, said, word] of [[ev, 'Type session 9 works in text edit.', 'event'], [rem, 'Remind me.', 'reminder']] as const) {
-    const o = commandOutcome(r, said, TODAY()); assert.equal(o.command, null, said); assert.equal(o.why, `the ${word}'s draft read no title, day or time`);
-    assert.deepEqual(draftOf(r.kind, said, TODAY()), { whole: false, read: 0 });
+    // v6.8.8.10 s1 (0.1), rule 19: a sentence that names no event or reminder says so in its why, and is quiet (nothing told to the deep brain).
+    const o = commandOutcome(r, said, TODAY()); assert.equal(o.command, null, said); assert.equal(o.why, said.startsWith('Remind') ? `the ${word}'s draft read no title, day or time` : `the ${word}'s draft read no title, day or time, and he names no ${word}`);
+    assert.deepEqual(draftOf(r.kind, said, TODAY()), { whole: false, read: 0, when: false });   // v6.8.8.10 s1 (0.1), rule 19: draftOf also says whether a day or time was read
   }
   assert.equal(commandOutcome(ev, '  ', TODAY()).why, 'nothing said to draft from');
 });
 await provesAsync({ ...C, id: 'v6888.s10z.f5a.through_readCommand_a_draft_that_read_something_runs_and_one_that_read_nothing_goes_to_the_deep_brain_with_its_why', sourceRef: 'router/commandRead.ts readCommand → settle (draft:)' }, async () => {
   const stands = await readOf('Remind me tomorrow.', [add('reminder')]); assert.deepEqual(kinds(stands), ['add_reminder'], String(stands.trace.why)); assert.equal(stands.trace.why, null); assert.equal(stands.tried, null);
   const none = await readOf('Type session 9 works in text edit.', [open('app', 'text edit'), add('event')]);
-  assert.deepEqual(none.commands, [], 'all or nothing: the open is not run either'); assert.equal(none.trace.why, "draft: the event's draft read no title, day or time"); assert.match(String(none.tried), /event/);
+  assert.deepEqual(none.commands, [], 'all or nothing: the open is not run either'); assert.equal(none.trace.why, "draft: the event's draft read no title, day or time, and he names no event"); assert.equal(none.tried, null, 'v6.8.8.10 s1 (0.1), rule 19: he named no event, so the deep brain is not told of one');
+  const told = await readOf('Add an event.', [add('event')]); assert.deepEqual(told.commands, []); assert.match(String(told.tried), /event/, 'a kind he named, with nothing to draft, is still told');
 });
 
 /* ───────────────────────── F5b ───────────────────────── */

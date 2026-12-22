@@ -1,8 +1,10 @@
 // ── mac/macCommand.ts (v6.8.8.7 session 4, Gate H) — what a Mac command is, in one pure place ──
 // Read by the on-device command read (router/commandRead.ts) and the deep brain's tools (turn/deepTools.ts: each Mac tool
-// and on_this_mac); run by mac/commands.ts. No imports, so the router can read it without loading the runner.
+// and on_this_mac); run by mac/commands.ts. No imports but timer-units.mjs (itself import-free), so the router can read it
+// without loading the runner.
 // v6.8.8.8 s3 (Gate C): a timer of any length he says (C1), something he names to play (C2), a page or a search in his
 // browser (C3), and an event or a reminder drafted from his words (C5) join, each one command however it was asked for.
+import { timerUnitOf } from '../../../../scripts/tai-native/timer-units.mjs';   // v6.8.8.10 s2 (B1): the one reading of a timer's unit
 export const MEDIA_APPS = Object.freeze(['music', 'tv', 'spotify'] as const);
 export const MEDIA_ACTIONS = Object.freeze(['play', 'pause', 'next', 'previous'] as const);
 export type MediaApp = typeof MEDIA_APPS[number];
@@ -65,7 +67,7 @@ export function amountOf(v: unknown): number | null {
 /** C1: a timer's length from the amount and unit he said (a unit LocAI does not hold reads as minutes), or null when it is
  *  not a number or out of range. Pure. */
 export function timerLength(amount: unknown, unit: unknown): { ms: number; amount: number; unit: TimerUnit } | null {
-  const n = amountOf(amount), u: TimerUnit = (TIMER_UNITS as readonly unknown[]).includes(unit) ? unit as TimerUnit : 'minutes';
+  const n = amountOf(amount), u: TimerUnit = timerUnitOf(unit) ?? 'minutes';   // v6.8.8.10 s2 (B1): "second", "Seconds", "sec" are seconds
   if (n == null) return null;
   const ms = Math.round(n * UNIT_MS[u]);
   return ms >= TIMER_MIN_MS && ms <= TIMER_MAX_MS ? { ms, amount: n, unit: u } : null;

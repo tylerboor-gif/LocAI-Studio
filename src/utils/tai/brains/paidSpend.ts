@@ -7,7 +7,7 @@
 export const PAID_SPEND_KEY = 'locai:tai:paid-spend:v1';
 /** Rows older than this are dropped; at most PAID_SPEND_ROWS are kept. */
 export const PAID_SPEND_DAYS = 30, PAID_SPEND_ROWS = 4000;
-export interface PaidSpendRow { at: number; run: string; conversation: string | null; model: string; usd: number | null; what: 'answer' | 'query' | /** v6.8.8.8 s8 (N3): a "Teach her" lesson */ 'lesson' }
+export interface PaidSpendRow { at: number; run: string; conversation: string | null; model: string; usd: number | null; what: 'answer' | 'query' | /** v6.8.8.8 s8 (N3): a "Teach her" lesson */ 'lesson' | /** v6.8.8.10 s4 (B1): a web errand in LocAI Browser */ 'errand' }
 export interface PaidSpend { usd: number; turns: number; unpriced: number }
 export const RUN_STAMP = Date.now().toString(36);
 const spendListeners = new Set<() => void>(); let spendRevision = 0;

@@ -14,6 +14,7 @@
 import type { TaiResponderContext } from '../responder';
 import { nativeInvoke } from '../nativeClient';
 import { PERSONA_RECORD } from '../personaRecord';
+import { ackFiredFor } from './acknowledgment';   // v6.8.8.10 s1 (A1)
 
 export const LOOKUP_BRIDGE_MS = 2000;
 export const LOOKUP_BRIDGE_WRITE_MS = 2500;
@@ -51,7 +52,11 @@ export interface LookupBridge { /** The answer's first words are coming: no line
 /** Starts the bridge for one lookup. `context.onText` gets the line (with a trailing space) when it is said. */
 export function startLookupBridge(context: TaiResponderContext, question: string, deps: { write?: typeof appleBridgeWriter; afterMs?: number; setTimer?: (fn: () => void, ms: number) => unknown; clearTimer?: (t: unknown) => void } = {}): LookupBridge {
   const spoken = !!context.spokenReply || (!!context.origin && context.origin !== 'typed');
-  let said = '', open = spoken && !!context.onText && context.turnSettled !== false;
+  /* v6.8.8.10 s1 (A1). Cause (Ty's 12-19 turns: "Let me look that up." then "Checking the schedule…", or her own "I'll look
+     that up" then the bridge's line): two lines said the same thing before the answer. No bridge when she already spoke on
+     this turn before her call (`saidThisTurn`), or when this turn's acknowledgment already said she is looking it up. */
+  const alreadySaid = !!context.saidThisTurn?.trim() || ackFiredFor(context.currentTurnId) === 'looking-up';
+  let said = '', open = spoken && !!context.onText && context.turnSettled !== false && !alreadySaid;
   const ac = new AbortController();
   const stop = () => { if (!ac.signal.aborted) ac.abort(); };
   context.signal?.addEventListener('abort', stop, { once: true });
@@ -59,6 +64,7 @@ export function startLookupBridge(context: TaiResponderContext, question: string
   let written: string | null = null, due = false;
   const sayIfReady = () => {
     if (!open || !due || !written || said || ac.signal.aborted) return;
+    if (ackFiredFor(context.currentTurnId) === 'looking-up') { open = false; return; }   // A1: the acknowledgment said it at 1.2 s
     said = `${written} `;
     context.onRoute?.({ host: { kind: 'status', leadChars: said.length }, lookupBridge: true } as import('../sessionProtocol').TaiTurnRoute);
     context.onText?.(said);

@@ -16,7 +16,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createDeepSeat } from '../../src/utils/tai/brains/deepSeat';
 import { createQwenResponder, PCC_IDENTITY } from '../../src/utils/tai/qwenResponder';
-import { paidGenerate, paidReadiness, paidName, draftFor, setPaidChoice, setPaidKeysForTests, resetPaidBrainForTests, type PaidEngines } from '../../src/utils/tai/brains/paidBrain';
+import { paidGenerate, paidReadiness, paidName, draftFor, setPaidChoice as choosePaidModel, setPaidKeysForTests, resetPaidBrainForTests, type PaidEngines } from '../../src/utils/tai/brains/paidBrain';
 import { withheldOf } from '../../src/utils/tai/brains/paidSight';
 import { turnToolsFor } from '../../src/utils/tai/turn/tools';
 import { setArrangementForRun } from '../../src/utils/tai/router/intents';
@@ -27,6 +27,9 @@ import { newTaiSession, reduceTaiSession, type TaiSessionEvent, type TaiTurnV1 }
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import type { SleepChange } from '../../src/utils/tai/sleep/client';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+// v6.8.8.10 s5 (Z0.2, rule 19): the paid brain answers only while his Paid brain permission is on, so every choice here is made with it on.
+import { setPaidBrainAllowed } from '../../src/utils/tai/brains/paidBrainPrefs';
+const setPaidChoice: typeof choosePaidModel = c => { setPaidBrainAllowed(true); choosePaidModel(c); };
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const T0 = Date.UTC(2031, 0, 6, 9, 0, 0);   // a made-up fixed morning (never today)

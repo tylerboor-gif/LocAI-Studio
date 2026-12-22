@@ -13,6 +13,7 @@ import { ensureProjectsLoaded, setProjects } from "../../src/utils/projectStore"
 import { COMMANDS, type NavigationPlan } from "../../src/utils/testLab/commands";
 import { fixtureTransportsEnabled, setFixtureTransports } from "../../src/utils/tai/voicePrefs";
 import { provesAsync, finishEvidenceSuite } from "../support/evidence";
+import { saveRealtimePrefs } from "../../src/utils/tai/realtimePrefs";
 import { publishExecution, clearExecution } from "../../src/utils/tai/hands/events";
 import { idbGetStrict, idbPutStrict } from "../../src/utils/idb";
 /* Gate E: one context-aware Start action lives in the composer mic; tests must exercise that published action. */
@@ -43,10 +44,10 @@ await provesAsync({ claim: ["v6831.taui.unboxed_stage", "v6831.taui.home_prototy
   assert.ok(one("data-tl-immersive"), "TAI owns the canvas: immersive Test Lab layout");
   assert.equal(r.root.findAll((n) => n.props?.className === "pane-glass tl-experiments").length, 0, "no boxed details aside competing with TAI");
   const panel = r.root.find((n) => n.props?.className === "tai-panel" && n.props["data-taui"] !== undefined);
-  const ctx = panel.find((n) => n.props?.["aria-label"] === "About this experiment");
-  /* v6.8.8.3 Gate B: TIA is not an experiment any more. Her context column names her page; the lifecycle fact and the "home-screen prototype" eyebrow are gone. */
-  assert.match(txt(ctx), /TIA Companion/); assert.match(txt(ctx), /Talk or type to TIA/); assert.match(txt(ctx), /Nothing sends, spends or acts on its own/);
-  assert.doesNotMatch(txt(ctx), /experiment|Lifecycle|prototype/i, "no experiment wording on TIA's page");
+  /* v6.8.8.10 s5 (Gate A, Ty 12-21; rule 19: was v6.8.8.3 Gate B's context column "TIA Companion / Talk or type to TIA"): the left pane is gone. TIA and the composer are centred. */
+  assert.equal(panel.findAll((n) => n.props?.["aria-label"] === "About this experiment").length, 0, "no left context pane");
+  assert.equal(panel.findAll((n) => typeof n.props?.className === "string" && /taui-rail-context/.test(n.props.className)).length, 0, "no context rail");
+  assert.doesNotMatch(txt(panel), /Lifecycle|home-screen prototype/i, "no lifecycle or prototype wording on TIA's page");
   const centre = panel.find((n) => n.props?.className === "taui-center");
   assert.doesNotMatch(txt(centre), /Good (morning|afternoon|evening|night)/, 'the floating greeting moved to the canonical header');
   const greeting = r.root.find(n => n.type === 'div' && n.props['data-test-lab-greeting'] !== undefined);
@@ -58,7 +59,6 @@ await provesAsync({ claim: ["v6831.taui.unboxed_stage", "v6831.taui.home_prototy
   const session = panel.find((n) => n.props?.["aria-label"] === "Voice and session");
   assert.ok(session.find((n) => n.props?.["aria-label"] === "Intelligence & Voice"), "transport choice lives in the session rail");
   /* v6.8.8.3 G2b: Tools moved from the left context rail to the right rail (a section, not a fold). */
-  assert.equal(ctx.findAll(n => n.props['data-tai-tools'] !== undefined && typeof n.type === 'string').length,0);
   assert.equal(session.findAll(n => n.props['data-tai-tools'] !== undefined && typeof n.type === 'string').length,1);
   assert.equal(one('data-tai-streamer').props['aria-live'],'polite','central streamer is now the accessible live presentation');
   assert.equal(session.findAllByProps({'aria-label':'Conversation transcript'}).length,0,'owner retired the redundant rail history');
@@ -74,8 +74,7 @@ await provesAsync({ claim: ["v6831.taui.unboxed_stage", "v6831.taui.home_prototy
     assert.ok(popAt >= 0 && streamAt === popAt + 1, 'the popover sits on the stage, right before the transcript');
     assert.equal(kids[popAt].findAll(n => typeof n.type === 'string' && n.props['data-tai-live-view'] !== undefined).length, 1, 'the summary display is in it');
     assert.ok(kids[popAt].findAll(n => typeof n.type === 'string' && n.props['data-tai-live-stop'] !== undefined).length === 1, 'with the same Stop as MiniTAI');
-    const rail = stagePanel.find((n) => n.props?.["aria-label"] === "About this experiment");
-    assert.equal(rail.findAll(n => typeof n.type === 'string' && n.props['data-tai-live-view'] !== undefined).length, 0, 'not in the rail');
+    assert.equal(stagePanel.findAll(n => typeof n.type === 'string' && n.props['data-tai-live-view'] !== undefined).length, 1, 'one summary display on the stage, not a second one in a rail');
   }
   await act(async () => { clearExecution(); }); await settle(10);
   // The retired radial is not navigation. Real leave/return retains one TAI.
@@ -191,14 +190,17 @@ await provesAsync({ claim: ["v6831.tai.paid_consent_explicit", "v6831.tai.limit_
   mounted = true;
   await act(async () => one("data-tai-mode-option", "xai-realtime").props.onClick()); await settle(30);
   assert.equal(startBlocked(composerStart().props), true);
-  assert.match(txt(one("data-tai-start-why")), /Approve the selected provider session above to enable Start/);
-  const row = r.root.find((n) => typeof n.props?.className === "string" && n.props.className.startsWith("taui-consent-row"));
-  assert.match(txt(row), /Approve one Grok voice session · up to 2 min · \$0\.08\/min · about \$0\.16 base · tools off/);
-  await act(async () => one("data-tai-consent").props.onClick()); await settle(5);
-  assert.equal(startBlocked(composerStart().props), false, "explicit approval enables the canonical composer Start action");
+  // v6.8.8.10 s3 (A3), rule 19: no per-session approval switch; his standing "Cloud voice sessions" switch (Controls) is the approval.
+  assert.match(txt(one("data-tai-start-why")), /Turn on Cloud voice sessions under Abilities › Controls › Spending money/);
+  assert.equal(r.root.findAll((n) => typeof n.props?.className === "string" && n.props.className.startsWith("taui-consent-row")).length, 0, "no approval switch row");
+  await act(async () => { saveRealtimePrefs({ voices: true }); }); await settle(10);
+  assert.match(txt(one("data-tai-consent")), /Start connects one Grok voice session · up to 2 min · \$0\.08\/min · about \$0\.16 base/);
+  assert.equal(startBlocked(composerStart().props), false, "the standing switch enables the canonical composer Start action");
   await act(async () => r.root.findAll((n) => typeof n.type === "string" && n.props["data-tai-cap"] === 5)[0].props.onClick()); await settle(5);
-  assert.equal(one("data-tai-consent").props['aria-checked'], false, "changing the limit is not consent; approval clears");
-  assert.equal(startBlocked(one("data-tai-session", "start").props), true);
+  assert.match(txt(one("data-tai-consent")), /up to 5 min · \$0\.08\/min · about \$0\.40 base/, "the limit chosen is the one Start connects with");
+  assert.equal(startBlocked(one("data-tai-session", "start").props), false);
+  await act(async () => { saveRealtimePrefs({ voices: false }); }); await settle(10);
+  assert.equal(startBlocked(one("data-tai-session", "start").props), true, "switch off: Start is blocked again");
   // Voice: inspect the selected Apple transport; unrelated voice menus do not crowd another mode.
   await act(async () => one("data-tai-mode-option", "apple-local").props.onClick()); await settle(30);
   // Compact pill remains truthful when the Mac reports nothing more.

@@ -32,7 +32,7 @@ import { setArrangementForRun } from '../../src/utils/tai/router/intents';
 import { withTriggerNotices } from '../../src/utils/tai/triggers/nextConversation';
 import { withActionTruth, deedSentencesOf, sameLine, DEED_NOT_REPEATED } from '../../src/utils/tai/capabilities/actionTruth';
 import { createQwenResponder, PCC_IDENTITY } from '../../src/utils/tai/qwenResponder';
-import { paidGenerate, paidReadiness, paidName, draftFor, setPaidChoice, setPaidKeysForTests, resetPaidBrainForTests, type PaidEngines } from '../../src/utils/tai/brains/paidBrain';
+import { paidGenerate, paidReadiness, paidName, draftFor, setPaidChoice as choosePaidModel, setPaidKeysForTests, resetPaidBrainForTests, type PaidEngines } from '../../src/utils/tai/brains/paidBrain';
 import { withheldOf } from '../../src/utils/tai/brains/paidSight';
 import { turnToolsFor, TURN_TOOLS_RULE } from '../../src/utils/tai/turn/tools';
 import { runMacCommands, resetMacCommandsForTests, doneLine, notStarted, type MacCommand } from '../../src/utils/tai/mac/commands';
@@ -46,6 +46,9 @@ import { setTimersTransportForTests, resetTimersForTests } from '../../src/utils
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+// v6.8.8.10 s5 (Z0.2, rule 19): the paid brain answers only while his Paid brain permission is on, so every choice here is made with it on.
+import { setPaidBrainAllowed } from '../../src/utils/tai/brains/paidBrainPrefs';
+const setPaidChoice: typeof choosePaidModel = c => { setPaidBrainAllowed(true); choosePaidModel(c); };
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const T0 = Date.UTC(2031, 0, 6, 9, 0, 0);   // a made-up fixed morning (never today)

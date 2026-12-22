@@ -90,7 +90,7 @@ await provesAsync({ ...C, id: 'v6888.s10.h4.the_pressing_pill_shows_both_choices
     assert.equal(seg('ask').textContent, 'Ask first'); assert.equal(seg('free').textContent, 'On her own');
     assert.equal(seg('ask').getAttribute('aria-checked'), 'true', 'starts on Ask first'); assert.equal(seg('free').getAttribute('aria-checked'), 'false'); assert.equal(pressingChoice(), 'ask');
     assert.ok(m.host.textContent!.includes(pressingLine('ask'))); assert.match(m.host.textContent!, /a card shows the app and exactly the button or menu item/);
-    assert.match(m.host.textContent!, /a button that sends or deletes always shows its own card first, and she does not press anything that pays or buys/);
+    assert.match(m.host.textContent!, /A button that sends or deletes follows its own row below; she never presses anything that pays or buys/);
     await click(seg('free')); assert.equal(pressingChoice(), 'free'); assert.equal(seg('free').getAttribute('aria-checked'), 'true'); assert.deepEqual(handsSettingsSnapshot().pressing, 'free', 'stored: the settings read it');
     assert.ok(m.host.textContent!.includes(pressingLine('free'))); assert.match(m.host.textContent!, /She presses the button or menu item you name, then says what is in front\./);
     await click(seg('ask')); assert.equal(pressingChoice(), 'ask'); assert.equal(handsSettingsSnapshot().typing, 'ask', 'the typing pill is its own');

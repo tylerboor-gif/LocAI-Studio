@@ -7,6 +7,7 @@ import TestRenderer from 'react-test-renderer';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 import { TaiConversation, type TaiTransportOption } from '../../src/components/tai/TaiConversation';
 import { newTaiSession } from '../../src/utils/tai/sessionProtocol';
+import { saveRealtimePrefs } from '../../src/utils/tai/realtimePrefs';
 
 let network = 0; globalThis.fetch = (async () => { network++; throw Error('No live provider calls'); }) as typeof fetch;
 const text = (n: TestRenderer.ReactTestInstance): string => n.children.map(c => typeof c === 'string' ? c : text(c)).join(' ');
@@ -35,15 +36,20 @@ await provesAsync({ claim: 'v6841.gemini_tier_consent', id: 'v6841r3.rail_free_p
     assert.equal(r.root.findAll(n => n.props['aria-label'] === 'Google advisory target').length, 0, 'Free shows no dollar target');
     assert.doesNotMatch(free, /Advisory|Hard Stop|not a ceiling|alert target/i, 'Free consent carries no financial language');
     assert.equal(card().findAll(n => n.type === 'div' && String(n.props.className ?? '').split(' ').includes('ui-disclosure')).length, 0, 'Free card has no disclosure folds');
-    assert.equal(r.root.findAll(n => n.type === 'button' && n.props.role === 'switch' && /^Approve one|Send this session/.test(String(n.props['aria-label']))).length, 1, 'exactly one consent row')   // v6.8.8.3 Gate C: a switch labelled with the consent, not a checkbox label;
-    assert.match(free, /Free terms/);
-    assert.equal(start().props.disabled, true, 'audio egress still needs explicit approval');
-    await act(async () => el('data-google-live-consent').props.onClick());
+    // v6.8.8.10 s3 (A3), rule 19: no per-session consent switch; his standing "Cloud voice sessions" switch (Controls) is the approval. One line says what Start will do, or why it cannot.
+    assert.equal(r.root.findAll(n => n.type === 'button' && n.props.role === 'switch' && /^Approve one|Send this session/.test(String(n.props['aria-label']))).length, 0, 'no per-session consent switch');
+    assert.equal(r.root.findAll(n => typeof n.type === 'string' && n.props['data-google-live-consent'] !== undefined).length, 1, 'exactly one standing line');
+    assert.equal(el('data-google-live-consent').props['data-google-live-consent'], 'off'); assert.match(text(el('data-google-live-consent')), /Turn on Cloud voice sessions under Abilities › Controls › Spending money/);
+    assert.match(free, /free exact terms/);   // the profile's own privacy terms (the consent line no longer repeats them while the switch is off)
+    assert.equal(start().props.disabled, true, 'audio egress still needs his standing approval');
+    await act(async () => { saveRealtimePrefs({ voices: true }); });
+    assert.equal(el('data-google-live-consent').props['data-google-live-consent'], 'standing');
     assert.equal(start().props.disabled, false);
     assert.match(text(start()), /Start Free session/);
     await act(async () => start().props.onClick());
     assert.equal(starts.at(-1)[0], 'gemini-live-free');
     assert.equal(starts.at(-1)[1].budgetMode, undefined); assert.equal(starts.at(-1)[1].allowUnknownExposure, undefined);
+    assert.equal(starts.at(-1)[1].tier, 'free'); assert.equal(starts.at(-1)[1].audioEgressConsent, true); assert.equal(starts.at(-1)[1].profileId, 'gemini-live-free'); assert.equal(starts.at(-1)[1].acknowledgedPrivacy, 'free exact terms');
 
     await pick('gemini-live-paid');
     const paid = text(card());
@@ -53,16 +59,17 @@ await provesAsync({ claim: 'v6841.gemini_tier_consent', id: 'v6841r3.rail_free_p
     assert.equal(card().findAll(n => n.type === 'div' && String(n.props.className ?? '').split(' ').includes('ui-disclosure')).length, 0, 'Paid has no fold (v6.8.8.3 G2b: the rail has none)');
     assert.equal(card().findAll(n => n.type === 'p' && String(n.props.className ?? '').split(' ').includes('taui-rate-source')).length, 1, 'the pricing source is one plain line');
     assert.match(paid, /Pricing source/);
-    assert.equal(el('data-google-live-consent').props['aria-checked'], false, 'tier switch clears approval');
+    assert.equal(el('data-google-live-consent').props['data-google-live-consent'], 'standing', 'the standing switch carries to the Paid card');
     await act(async () => r.root.find(n => n.type === 'input' && n.props['aria-label'] === 'Google advisory target').props.onChange({ target: { value: '0' } }));
-    assert.equal(el('data-google-live-consent').props.disabled, true, 'Paid cannot be approved without a positive target');
+    assert.equal(start().props.disabled, true, 'Paid cannot start without a positive target');
+    assert.equal(el('data-google-live-consent').props['data-google-live-consent'], 'off'); assert.match(text(el('data-google-live-consent')), /positive alert target/);
     await act(async () => r.root.find(n => n.type === 'input' && n.props['aria-label'] === 'Google advisory target').props.onChange({ target: { value: '0.5' } }));
-    await act(async () => el('data-google-live-consent').props.onClick());
+    assert.equal(start().props.disabled, false);
     await act(async () => start().props.onClick());
-    assert.equal(starts.at(-1)[0], 'gemini-live-paid');
+    assert.equal(starts.at(-1)[0], 'gemini-live-paid'); assert.equal(starts.at(-1)[1].tier, 'paid'); assert.equal(starts.at(-1)[1].audioEgressConsent, true); assert.equal(starts.at(-1)[1].profileId, 'gemini-existing-paid');
     assert.equal(starts.at(-1)[1].budgetMode, 'advisory'); assert.equal(starts.at(-1)[1].allowUnknownExposure, true); assert.equal(starts.at(-1)[1].budgetUsd, 0.5);
     assert.equal(network, 0);
-  } finally { await act(async () => r.unmount()); }
+  } finally { saveRealtimePrefs({ voices: false }); await act(async () => r.unmount()); }
 });
 
 finishEvidenceSuite('v6.8.4.1 R3 Gemini Live rail');

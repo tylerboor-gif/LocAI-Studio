@@ -122,6 +122,10 @@ export interface InteractionsRequest {
   };
   responseFormat?: { mimeType: 'application/json'; schema?: Record<string, unknown> };
   onFunctionCall?: (name: string, args: Record<string, unknown>, callId: string) => Promise<string>;
+  /** v6.8.8.10 s4 (B3): Computer Use actions answered by the caller's own executor (TIA's LocAI Browser driver) instead of
+   *  the generic client-tool path: its text (with the page's url) and, when it took one, the screenshot. Never a safety
+   *  acknowledgement: an action Google asks Ty to confirm is the executor's to stop on. */
+  onComputerUse?: (action: string, args: Record<string, unknown>) => Promise<{ text: string; url?: string; image?: { mimeType: string; data: string } }>;
   maxToolRounds?: number;
   stream?: boolean;
   onChunk?: (text: string) => void;
@@ -793,6 +797,11 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
     for (const call of parsed.functionCalls) {
       let out: string;
       try {
+        if (req.tools?.computerUse && req.onComputerUse && !req.tools.functions?.some(f=>f.name===call.name)) {
+          const r = await req.onComputerUse(call.name, call.arguments);
+          answered.push({ type: 'function_result', name: call.name, call_id: call.id, result: [{ type: 'text', text: JSON.stringify({ url: r.url ?? '', output: r.text }) }, ...(r.image ? [{ type: 'image', mime_type: r.image.mimeType, data: r.image.data }] : [])] });
+          continue;
+        }
         if (req.tools?.computerUse && !req.tools.functions?.some(f=>f.name===call.name)) {
           if ((call.arguments.safety_decision as {decision?:string}|undefined)?.decision === 'blocked') out = 'Provider safety decision blocked this action';
           else out = await runClientTool({name:'computer',args:{...call.arguments,action:call.name},provider:'gemini',providerLabel:'Gemini',model:req.model,run:async(_name,args)=>typeof args.screenshot === 'string' ? args.screenshot : 'Owner skipped this action'});

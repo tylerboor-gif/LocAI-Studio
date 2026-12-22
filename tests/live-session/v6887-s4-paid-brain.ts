@@ -16,7 +16,7 @@ import { strict as assert } from 'node:assert';
 import { MODEL_CARDS, cardForMode } from '../../src/utils/tai/modelConfig';
 import { taiBrainAccent, subscribeTaiBrain, accentOfCard, paidAccent } from '../../src/utils/tai/brainAccent';
 import {
-  paidModels, paidModelOf, paidChoice, setPaidChoice, selectPaidCard, paidDraft, draftFor, spokenLevel, paidCardBlocked, paidToolOffers, paidName, paidReadiness, paidGenerate,
+  paidModels, paidModelOf, paidChoice, setPaidChoice as choosePaidModel, selectPaidCard, paidDraft, draftFor, spokenLevel, paidCardBlocked, paidToolOffers, paidName, paidReadiness, paidGenerate,
   PAID_LINEUP, PAID_DEFAULT_OF, PAID_DEFAULT_MODEL, PAID_DEFAULT_OUTPUT, setPaidKeysForTests, resetPaidBrainForTests, paidSpend, paidSpendRows, paidSpendOfConversation,
   conversationSpendBlock, noteSpend, paidIdentity, type PaidReceipt, type PaidSpendRow,
 } from '../../src/utils/tai/brains/paidBrain';
@@ -32,6 +32,9 @@ import { taiTranscriptRecord } from '../../src/utils/tai/transcriptStore';
 import { serviceCost } from '../../src/utils/servicePricing';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+// v6.8.8.10 s5 (Z0.2, rule 19): the paid brain answers only while his Paid brain permission is on, so every choice here is made with it on.
+import { setPaidBrainAllowed } from '../../src/utils/tai/brains/paidBrainPrefs';
+const setPaidChoice: typeof choosePaidModel = c => { setPaidBrainAllowed(true); choosePaidModel(c); };
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const KEYS = { gemini: 'made-up-gemini-key', anthropic: 'made-up-claude-key' };

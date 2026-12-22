@@ -113,6 +113,18 @@ for (name, kind) in categoryCases { check(handsControlCategory(name) == kind, "c
 check(["ask", "free", "x"].allSatisfy { handsPressConsent(category: nil, pressing: $0, windowSensitive: true) == "refused" && handsPressConsent(category: "pay", pressing: $0, windowSensitive: true) == "refused" }, "a sensitive window is refused first")
 check(["ask", "free"].allSatisfy { handsPressConsent(category: "pay", pressing: $0, windowSensitive: false) == "not-offered" && handsPressConsent(category: "send", pressing: $0, windowSensitive: false) == "card" && handsPressConsent(category: "delete", pressing: $0, windowSensitive: false) == "card" }, "pay is not offered; send and delete are their own card on either pill")
 check(handsPressConsent(category: nil, pressing: "ask", windowSensitive: false) == "ask" && handsPressConsent(category: nil, pressing: "free", windowSensitive: false) == "free" && handsPressConsent(category: nil, pressing: "x", windowSensitive: false) == "ask", "any other press follows the pill; an unknown pill asks")
+// v6.8.8.10 session 1 (Gate B): his own pills may free sending and deleting, nothing else (the same table as scripts/tai-native/hands-acts.test.mjs).
+check(handsRelaxable == ["send", "delete"], "only sending and deleting can be relaxed")
+let relaxedCases: [[String]] = [[], ["send"], ["delete"], ["send", "delete"], ["pay"], ["x"]]
+let relaxPills: [String] = ["ask", "free", "x"]
+let relaxCategories: [String?] = [nil, "pay", "send", "delete"]
+check(relaxPills.allSatisfy { pill in relaxedCases.allSatisfy { r in
+    relaxCategories.allSatisfy { handsPressConsent(category: $0, pressing: pill, windowSensitive: true, relaxed: r) == "refused" } } }, "a sensitive window is refused whatever relaxed holds")
+check(relaxPills.allSatisfy { pill in relaxedCases.allSatisfy { handsPressConsent(category: "pay", pressing: pill, windowSensitive: false, relaxed: $0) == "not-offered" } }, "pay stays not offered whatever relaxed holds")
+check(relaxPills.allSatisfy { pill in relaxedCases.allSatisfy { r in handsPressConsent(category: "send", pressing: pill, windowSensitive: false, relaxed: r) == (r.contains("send") ? "free" : "card") } }, "a send is free only when relaxed holds send, else its own card")
+check(relaxPills.allSatisfy { pill in relaxedCases.allSatisfy { r in handsPressConsent(category: "delete", pressing: pill, windowSensitive: false, relaxed: r) == (r.contains("delete") ? "free" : "card") } }, "a delete is free only when relaxed holds delete, else its own card")
+check(relaxPills.allSatisfy { pill in relaxedCases.allSatisfy { r in handsPressConsent(category: nil, pressing: pill, windowSensitive: false, relaxed: r) == (pill == "free" ? "free" : "ask") } }, "relaxed never changes a plain press")
+check(handsPressConsent(category: "send", pressing: "free", windowSensitive: false, relaxed: ["x", "pay"]) == "card" && handsPressConsent(category: "send", pressing: "free", windowSensitive: false) == "card", "an unknown kind frees nothing; relaxed is empty by default")
 check(handsPathItems("File \u{203A} New") == ["File", "New"] && handsPathItems("File > New") == ["File", "New"] && handsPathItems("File -> New") == ["File", "New"] && handsPathItems("File / New") == ["File", "New"] && handsPathItems("Format \u{203A} Font \u{203A} Bold") == ["Format", "Font", "Bold"], "menu paths split on every separator")
 check(handsPressingDefault == "ask" && handsPressNamesMax == 5 && handsReadControlsMax == 25, "the press bounds are the agreed ones")
 

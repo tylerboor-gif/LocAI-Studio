@@ -1,3 +1,4 @@
+import { cloudPictureOf, handPicture } from './senses/cloudPicture';   // v6.8.8.10 s3 (Gate C2)
 import { withHandsTaskContext, handsTaskState } from './hands/taskContext';
 import { replayRunning } from './telemetry/replayGate';   // v6.8.8.9 s8 (A4)
 import { heardDecision, seatHears, localListensOn, dropClip, pushListens, HEARD_CLIP_LINE } from './heard';   // v6.8.8.9 s8 (Gate A)
@@ -17,14 +18,15 @@ import { learnedNow } from './telemetry/client';
 import { qwenHistory, messageChars, offeredNames, interruptedNote, QWEN_HISTORY_BUDGET_CHARS, QWEN_HISTORY_TRIM_TO, type DeepMessage } from './turn/deepHistory';
 import { loadTaiBehavior, subscribeTaiBehavior } from './behaviorPrefs';
 import { qwenSystemLayers, qwenSystemPrefix } from './qwenPrompt';
+import { styleExamplesNow, startStyleExamples, subscribeStyleExamples, styleExamplesReady } from './teacher/styleExamples';   // v6.8.8.10 s1 (A4)
 export { qwenSystemLayers, qwenSystemPrefix, type QwenPromptInputs } from './qwenPrompt';
 import { subscribeInstructionOverrides } from '../instructions/store';
 import type { CapabilityFact } from './contracts';
 import type { WorkingProfile } from './workingMode';
 import type { BrainManifest } from './contracts';
-import { pccCallFactsOf, type TaiImageReceipt, type TaiLocalGenerationReceipt, type TaiTurnV1 } from './sessionProtocol';
+import { pccCallFactsOf, THOUGHT_MAX_CHARS, type TaiImageReceipt, type TaiLocalGenerationReceipt, type TaiTurnV1 } from './sessionProtocol';
 import { holdOpen, whileOpen } from '../launcherPool';
-import { takeLookOrder, discardCapture, type LookBrain, type CaptureSource } from './senses/look';
+import { takeLookOrder, discardCapture, previewSha256, type LookBrain, type CaptureSource } from './senses/look';
 import { finishLook, lookInstruction, lookProgress, lookRefusalText, takeLook, lookFor, lookRequest, lookOperationSignal, askLookSource, lookClarifying, lookClarificationAnswer, endLookClarification, lookQuestionFor, type ArmedLook, type LookSubject } from './senses/look';
 import { noteLookOnTurn } from './capabilities/actionState';
 import { directLook, readLookChoice, appleLookChoiceReader, type LookChoiceReader, lookChoiceClarification, lookChoiceLapsedText, LOOK_CHOICE_MAX_UNCLEAR, type DirectLookDeps, type LookTargetOption } from './senses/lookDirect';
@@ -48,6 +50,10 @@ export const QWEN_LOCAL_MODEL = DEFAULT_LOCAL_MODEL.id;
  *  "busy" refusal while the launcher drains a cancelled request. One request at a time stays the worker's rule; this is
  *  not a queue: one waiter, bounded, and it gives up with the launcher's own refusal. */
 export const QWEN_SETTLE_WAIT_MS = 4000, QWEN_BUSY_RETRY_MS = 300, QWEN_BUSY_RETRY_TOTAL_MS = 4500;
+/** v6.8.8.10 s1 (0.3): how long after a busy refusal a warm read is asked once more (a stopped request ends in under a second). */
+export const QWEN_PRIME_RETRY_MS = 1000;
+/** v6.8.8.10 s2 (0.3): the longest the first pin waits for the first read of his starred examples (a launcher read on this Mac). */
+export const QWEN_EXAMPLES_WAIT_MS = 1500;
 /** v6.8.6.3 Gate A (§3.1): how long a turn waits for a worker LocAI is restarting by itself, and the one line TAI says
  *  when a reply was lost to a worker loss (only then; a cancellation the owner caused says nothing). */
 export const QWEN_RESTART_WAIT_MS = 30_000;
@@ -61,6 +67,21 @@ export const QWEN_LOST_REPLY_LINE = 'I lost that reply because my local model re
 export const QWEN_LOST_REST_LINE = ' I lost the rest of that reply because my local model restarted. Ask me again?';
 const workerLost = (message: string) => /stream interrupted|worker disconnected|ended without a complete safe answer| is restarting; try again| is not ready; (?:explicitly start|start it first)/i.test(message);   // s5 (0.3): the launcher names the profile
 type Message = DeepMessage;
+/* v6.8.8.10 s2 (0.3). Cause (Ty's 12-20 Gemma conversation tai-mxw7ucne, replies 4 and 5: `warmRead.code` prime-messages):
+   a turn whose reply did not do what was asked is left out of the history the next turn sends (memory/rollingSummary.ts
+   actionNotDone), so the next turn's start, rendered by qwenHistory, ended on his message, and the worker reads a start only
+   when it ends on her reply or a tool's result (locai-qwen-worker.py validate_prime). The start read ahead is the one the
+   next turn sends with its trailing messages of his set aside (they are not part of it: the next turn sends its own), or
+   her system message alone when what is left does not end on her reply or a tool's result. Pure. */
+/** The most messages one warm read may hold (the worker's own bound). */
+export const QWEN_PRIME_MAX_MESSAGES = 63;
+export function primeMessagesOf(system: string, history: readonly Message[]): Message[] {
+  const h = [...history];
+  while (h.length && h[h.length - 1]!.role === 'user') h.pop();
+  const last = h[h.length - 1];
+  if (!last || (last.role !== 'assistant' && last.role !== 'tool') || h.length + 1 > QWEN_PRIME_MAX_MESSAGES) return [{ role: 'system', content: system }];
+  return [{ role: 'system', content: system }, ...h];
+}
 type Identity = { id: string; runtime: string; runtimeVersion: string; configSha256: string; fixture: boolean; contextTokens: number };
 const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
 const abortError = () => new DOMException('Local response cancelled', 'AbortError');
@@ -158,8 +179,12 @@ export interface PrimeNextInput { history?: readonly TaiTurnV1[]; currentTurnId?
 /** v6.8.5.2 — the owner's Qwen card values for one turn (read each turn: a change applies at the next owner turn). */
 export interface QwenSampling { temperature: number; topP: number; /** v6.8.8.9 s6 (0b.2): null: none sent */ topK?: number | null; maxTokens: number; configId: string }
 /** v6.8.8.9 s9 (0.10): a generate body's sampling fields, one place for the live turn and the probe (turn/liveRequest.ts). Pure. */
-export function samplingFields(sampling: Pick<QwenSampling, 'temperature' | 'topP' | 'topK' | 'maxTokens'> | undefined, maxTokens?: number): { maxTokens: number; temperature?: number; topP?: number; topK?: number } {
-  return { maxTokens: sampling?.maxTokens ?? maxTokens ?? 512, ...(sampling ? { temperature: sampling.temperature, topP: sampling.topP, ...(Number.isInteger(sampling.topK) ? { topK: sampling.topK as number } : {}) } : {}) };
+/* v6.8.8.10 s1 (0.3). Cause (Ty's 12-20 Gemma turns, his card on "none": the worker ran top-k 64): a top-k of none was left
+   out of the body, and the worker reads a missing topK as the profile's own (Gemma's 64). His "none" is sent as an explicit
+   null, which the worker reads as no top-k (locai-qwen-worker.py validate_sampling); left unset (undefined), the profile's
+   default stands as before. */
+export function samplingFields(sampling: Pick<QwenSampling, 'temperature' | 'topP' | 'topK' | 'maxTokens'> | undefined, maxTokens?: number): { maxTokens: number; temperature?: number; topP?: number; topK?: number | null } {
+  return { maxTokens: sampling?.maxTokens ?? maxTokens ?? 512, ...(sampling ? { temperature: sampling.temperature, topP: sampling.topP, ...(Number.isInteger(sampling.topK) ? { topK: sampling.topK as number } : sampling.topK === null ? { topK: null } : {}) } : {}) };
 }
 export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: number; readyTimeoutMs?: number; now?: () => number; systemPrompt?: string; maxTokens?: number; stopOnClose?: boolean; brain?: BrainManifest; getSampling?: () => QwenSampling;
   /** v6.8.8.9 s3 (A1): true at a conversation's end when the worker is to stay loaded (the local seat with her tools: her
@@ -196,7 +221,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   seatTools?: () => readonly unknown[] | null;
   /** v6.8.8.9 s8 (0.5): told when the seat's tools change before a turn (a file attached with "+" adds the document tool), so
    *  the warm read is made again with the tools that turn will carry. Returns its unsubscribe. */
-  subscribeSeatTools?: (f: () => void) => () => void } = {}): TaiResponder & { primeNext(o: PrimeNextInput): void } {
+  subscribeSeatTools?: (f: () => void) => () => void;
+  /** v6.8.8.10 s2 (0.3): waits for the first read of his starred examples (tests inject; production: teacher/styleExamples.ts). */
+  styleExamplesReady?: (ms: number) => Promise<void> } = {}): TaiResponder & { primeNext(o: PrimeNextInput): void } {
   const fetchImpl = opts.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const pro = opts.transport === 'cloud-pro', paid = opts.transport === 'paid';
   const pcc = opts.transport === 'pcc' || pro || paid;   // Cloud Pro and the paid brain get exactly what the private cloud gets
@@ -208,7 +235,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
      Qwen only in Qwen's own transport. The capture, its preview and Ty's confirmation are the same as ever. */
   const lookDeps: DirectLookDeps | undefined = opts.lookDeps;
   let pccTakesPictures = false;
-  const lookBrain = (): LookBrain => !pcc ? 'qwen' : identity && pccTakesPictures && opts.pictureToCloud?.() === true ? 'pcc' : 'apple';
+  /* v6.8.8.10 s3 (Gate C2): the paid brain receives the picture itself when his "pictures and looks" switch is on (paidSight.ts);
+     with it off, a look under the paid brain is answered by Apple on this Mac, as before (pictures stay off the paid brain). */
+  const lookBrain = (): LookBrain => !pcc ? 'qwen' : paid && paidMaySee('look') && !!identity ? 'cloud' : identity && pccTakesPictures && opts.pictureToCloud?.() === true ? 'pcc' : 'apple';
   const now = opts.now ?? (() => Date.now());
   let identity: Identity | null = null, prepared = false;
   let lastLaunch: { profile: string; room: Record<string, unknown> | null; note: string | null } | null = null;   // s6 (0.6)
@@ -221,10 +250,13 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   /* v6.8.7.4 D2 warm-up: after readiness, and again in idle time when the slow layer changes, LocAI asks the worker to read
      the fixed + slow system prefix once (POST prime), so the first turn finds it cached. Never awaited by a turn; any
      failure (or a launcher without prime) is ignored. */
-  let primed: string | null = null, priming = false, primeAgain = false, primeAbort: AbortController | null = null, unsubscribe: Array<() => void> = [];
+  let primed: string | null = null, priming = false, primeAgain = false, /** 0.3: one more ask after a busy refusal; v6.8.8.10 s2 (0.3): per start asked (its warm key) */ retriedBusy: string | null = null, primeAbort: AbortController | null = null, unsubscribe: Array<() => void> = [];
   let lastWarm: { state: 'read' | 'remembered' | 'yielded' | 'refused' | 'failed' | 'pending'; history: boolean; at: number; ms?: number; boundaryTokens?: number; messages?: Message[]; /** A2 */ tools?: readonly unknown[] | null; /** s7 (G1): why it was not read */ code?: string; /** s9 (0.2): the worker's or launcher's own reason, at most 120 characters */ why?: string } | null = null;
+  /* v6.8.8.10 s1 (A4): his starred replies, as examples of tone, for the model on this Mac only (never sent to the private
+     cloud or a paid brain: house rule 1). In the slow layer, so they are read once into her kept start. */
+  const examples = (): readonly string[] => (pcc || opts.systemPrompt !== undefined ? [] : styleExamplesNow());
   const currentPrefix = () => { const stable = stableLayout(); const text = qwenSystemPrefix({ brain: opts.brain, behaviorText: loadTaiBehavior().text,
-    capabilityFacts: (() => { try { return opts.capabilityFacts?.() ?? []; } catch { return []; } })(), handoverNote: stable ? undefined : lastHandover });   // A2
+    capabilityFacts: (() => { try { return opts.capabilityFacts?.() ?? []; } catch { return []; } })(), handoverNote: stable ? undefined : lastHandover, examples: examples() });   // A2, A4
     return stable ? withRule(text, seatRule()) : text; };   // v6.8.8.9 s3 (A2): and her tools' rule
   /** After a reply: the next turn's system message and earlier turns, exactly as that turn will send them (qwenHistory). */
   let nextPrefix: Message[] | null = null;
@@ -260,9 +292,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     if (opts.systemPrompt !== undefined || !identity || pcc) return;   // the private cloud keeps no warm prefix
     if (slowChanged) nextPrefix = null;   // the system message the next turn sends changed: prime that instead
     if (inFlight || priming) { primeAgain = true; return; }
-    let messages: Message[];
+    let messages: Message[], fromNext = false;
     const tools = warmTools();   // A1
-    if (nextPrefix) { messages = nextPrefix; nextPrefix = null; }
+    if (nextPrefix) { messages = nextPrefix; nextPrefix = null; fromNext = true; }
     else {
       let prefix: string; try { prefix = currentPrefix(); } catch { return; }
       if (warmKey(prefix, tools) === primed) return;
@@ -296,7 +328,24 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       }
     }
     catch { w.at = Date.now(); w.state = ac.signal.aborted ? 'yielded' : 'failed'; w.code = ac.signal.aborted ? 'page-yielded' : 'no-answer'; primed = null; /* an optimisation; never fatal */ }
-    finally { priming = false; if (primeAbort === ac) primeAbort = null; if (primeAgain && !inFlight && identity) { primeAgain = false; void prime(); } }
+    finally {
+      priming = false; if (primeAbort === ac) primeAbort = null;
+      /* v6.8.8.10 s1 (0.3). Cause (Ty's 12-20 records: after a command turn, the next turn's warm read `refused` busy-generating):
+         her own sentence for a done command (mac/herWords.ts) is stopped at its bound, and the launcher holds the stopped
+         request until the worker confirms it ended; the warm read asked in that moment was refused and never asked again,
+         so the next turn read its whole start. A warm read refused only because something was still running is asked once
+         more, the same messages, after the launcher's drain wait (never while a reply runs). */
+      const busy = w.state === 'refused' && (w.code === 'busy-generating' || w.code === 'prime-busy' || w.code === 'busy');
+      if (busy && fromNext && !nextPrefix) nextPrefix = messages;
+      /* v6.8.8.10 s2 (0.3). Cause (Ty's 12-20 Qwen turn 1: `pinnedStart.firstDiffAt` 2628, her pinned start 3,017 tokens without
+         her starred examples): the examples arrive just after readiness, while the launcher's own read at readiness runs; the
+         start with them was refused busy, and the one retry had already been spent on the start without them, so the pin
+         with them was never asked again. The retry is per start asked: a different start (a new slow layer) gets its own. */
+      const askedKey = warmKey(messages[0].content, tools) + (messages.length > 1 ? `\u0000${messages.length}` : '');
+      if (busy && retriedBusy !== askedKey) { retriedBusy = askedKey; const t = setTimeout(() => { if (!inFlight && !priming && identity) void prime(); }, QWEN_PRIME_RETRY_MS); (t as { unref?: () => void }).unref?.(); }
+      else if (!busy) retriedBusy = null;
+      if (primeAgain && !inFlight && identity) { primeAgain = false; void prime(); }
+    }
   };
   const pause = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
     const done = () => { clearTimeout(t); signal.removeEventListener('abort', stop); };
@@ -400,10 +449,15 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           if (!seatIdentity(i))
             throw new Error(`The local runtime identity is incompatible or a fixture. It cannot be presented as ${seatedName()} inference.`);
           identity = i;
+          if (!pcc && opts.systemPrompt === undefined) startStyleExamples();   // A4: read now, and again when a star is pressed
           if (opts.systemPrompt === undefined && !unsubscribe.length) unsubscribe = [subscribeTaiBehavior(() => { void prime(true); }), subscribeInstructionOverrides(() => { void prime(true); }),
+            ...(!pcc ? [subscribeStyleExamples(() => { void prime(true); })] : []),   // A4: a star changes her slow layer once
             subscribeConversationNote(n => { if (n !== lastHandover) { lastHandover = n; void prime(true); } }),   // K3: a new conversation's note
             ...(opts.subscribeSeatTools ? [opts.subscribeSeatTools(() => { void prime(); })] : [])];   // s8 (0.5): the tools changed: warm read again with them
-          primeRun = prime();   // never awaited here: readiness does not wait for the warm-up (s5 0.1e: warmStart does)
+          /* v6.8.8.10 s2 (0.3): the first warm read (the pin of her stable start) waits for the first read of his starred
+             examples, at most QWEN_EXAMPLES_WAIT_MS, so the start pinned is the one her turns send (a later change re-pins). */
+          const examplesFirst = !pcc && opts.systemPrompt === undefined ? (opts.styleExamplesReady ?? styleExamplesReady)(QWEN_EXAMPLES_WAIT_MS) : Promise.resolve();
+          primeRun = examplesFirst.catch(() => undefined).then(() => prime());   // never awaited here: readiness does not wait for the warm-up (s5 0.1e: warmStart does)
           return;
         }
         await new Promise<void>((resolve, reject) => {
@@ -526,7 +580,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
          A changed line re-pins her stable start once (the warm read primes the new system message). */
       const pccHabits = pcc && !pro && !paid ? learnedNow().habits?.pcc : !pcc ? learnedNow().habits?.local : undefined;
       const moveNote = stableLayout();   // A2: the local seat with her tools: the fitted note rides with the turn
-      const layers = qwenSystemLayers({ brain: opts.brain, behaviorText: context.behaviorText, capabilityFacts: split.fixed, handoverNote: moveNote ? undefined : handoverNote, systemPrompt: opts.systemPrompt, ...(typeof pccHabits === 'string' ? { habits: pccHabits } : {}) });
+      const layers = qwenSystemLayers({ brain: opts.brain, behaviorText: context.behaviorText, capabilityFacts: split.fixed, handoverNote: moveNote ? undefined : handoverNote, systemPrompt: opts.systemPrompt, ...(typeof pccHabits === 'string' ? { habits: pccHabits } : {}), examples: examples() });   // A4
       let system = layers.text;
       // C1: a fixed system prompt (the Governor's locked JSON contract, the workbench's none) is sent exactly as it is:
       // no working line, no date line, no LocAI note.
@@ -571,8 +625,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       /* v6.8.8.2 B6 (Ty, 11-25): a picture goes to Apple's private cloud when it takes pictures and may be used, otherwise
          to Apple's on-device model, never to Qwen from here. The picture Apple gets is the preview Ty confirmed (its hash
          is the slot's), and the launcher's slot is discarded, so no copy is kept. */
-      if (pcc && look && pictureFor !== 'pcc') return answerPictureOnDevice(look, said, context, signal);
-      if (pcc && look) context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'pcc', deepWhy: 'image', pictureBy: 'pcc' });
+      if (pcc && look && pictureFor !== 'pcc' && pictureFor !== 'cloud') return answerPictureOnDevice(look, said, context, signal);
+      if (paid && look && pictureFor === 'cloud') context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'paid', deepWhy: 'image', pictureBy: 'paid' } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
+      else if (pcc && look) context.onRoute?.({ answeredBy: 'qwen', deepBrain: 'pcc', deepWhy: 'image', pictureBy: 'pcc' });
       if (!identity && !dry) throw new Error("Apple's private cloud has not passed readiness (fm serve).");
       // v6.8.7.4 D2: the same pure function renders and trims earlier turns for this request and for the idle-time prime.
       // v6.8.8.7 s2 (Gate T2): the private cloud (never Cloud Pro, never a look) may be given the deep brain's tools this turn.
@@ -668,6 +723,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           ...(look ? { image: { ref: look.capture.imageRef, sha256: look.capture.sha256 } } : {}), ...(supersedes ? { supersedes } : {}),
           ...(heard?.sent && turnId ? { audio: { turnId, ms: heard.ms ?? 30000 } } : {}) };   // s8 (A4): by reference only
         requestBody = JSON.stringify(body); requestSent = true;
+        /* C2: the confirmed frame goes to the paid engine by hand, for this request only, never in the recorded body: its
+           preview, checked against the slot's hash (senses/cloudPicture.ts); the slot is discarded once it is sent. */
+        if (paid && look && pictureFor === 'cloud') { const lk = look as ArmedLook; const pic = await cloudPictureOf(lk.capture, previewSha256); handPicture(requestId, pic, () => discardCapture(pic.imageRef)); }
         markTurn(turnId, 'qwenRequestStart');
         let r = await call('generate', body, signal);
         // v6.8.6.3 Gate A (§3.1): the launcher is bringing a lost worker back by itself: wait for it (bounded), once.
@@ -707,7 +765,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           // v6.8.8.8 s9 (Gate P): Cloud Pro's refusal keeps its code (`limited`: its limit), so the deep seat says why once.
           throw Object.assign(new Error(message), pro && typeof b.code === 'string' ? { code: b.code } : {});
         }
-        reader = r.body.getReader(); let held = false;
+        reader = r.body.getReader(); let held = false, thoughtChars = 0;
         // v6.8.7.4 D1.1: a head start (context.hold) passes on nothing past `started` (no word, no receipt, no look
         // progress) until the routing decision lands; a dropped one ends here.
         const decided = async (line: string) => {
@@ -721,7 +779,10 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           if (signal.aborted) throw abortError();
           const e = JSON.parse(line);
           if (e.requestId !== requestId) throw new Error('Local stream identity mismatch.');
-          if (finished || !['started','context','text','metrics','completed','error','cancelled', ...(turnTools ? ['tool'] : [])].includes(e.type)) throw new Error('Unexpected local stream state.');
+          if (finished || !['started','context','text','thought','metrics','completed','error','cancelled', ...(turnTools ? ['tool'] : [])].includes(e.type)) throw new Error('Unexpected local stream state.');
+          /* v6.8.8.10 s1 (A3): her thinking (the worker's or the paid provider's) goes to onThought only: never onText, so it is
+             never spoken, never in the reply's text, its summary or the next turn's history. Bounded per reply. */
+          if (e.type === 'thought') { const t = typeof e.text === 'string' ? e.text.slice(0, Math.max(0, THOUGHT_MAX_CHARS - thoughtChars)) : ''; if (t) { thoughtChars += t.length; context.onThought?.(t); } return; }
           // T2: a whole tool call (the launcher sends it once its arguments are complete); LocAI runs it after the stream.
           if (e.type === 'tool') { if (typeof e.name === 'string' && e.name) { toolCalled = true; turnTools?.onCall({ id: String(e.id ?? `call_${requestId}`).slice(0, 64), name: e.name.slice(0, 64), arguments: String(e.arguments ?? '').slice(0, 4000) }); } return; }
           if (e.type === 'started' && (pcc ? !(pro ? e.identity?.id === CLOUD_PRO_IDENTITY.id && e.identity?.fixture === false : paid ? e.identity?.id === identity?.id && e.identity?.fixture === false : pccIdentity(e.identity)) : (e.identity?.id !== identity?.id || e.identity?.configSha256 !== identity?.configSha256 || e.identity?.runtime !== identity?.runtime || e.identity?.runtimeVersion !== identity?.runtimeVersion || e.identity?.fixture !== false)))
@@ -868,7 +929,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
             const mine = turns.some(t => t.id === context.currentTurnId) ? [] : [{ id: context.currentTurnId ?? 'current', role: 'user', source: 'typed', recognizedOn: 'none', text: userText, status: 'final', startedAt: 0, updatedAt: 0, revisions: 0 } as TaiTurnV1];
             const reply = { id: `${requestId}-reply`, role: 'assistant', generatedText: text, delivery: 'completed' } as unknown as TaiTurnV1;
             const h = qwenHistory([...turns, ...mine, reply], undefined, historyFloor, offeredNames(warmTools() ?? undefined));   // C5, A1: rendered as the next turn will render it
-            nextPrefix = [{ role: 'system', content: system }, ...h.messages];
+            nextPrefix = primeMessagesOf(system, h.messages);   // v6.8.8.10 s2 (0.3)
             if (!inFlight) void prime();
           } catch { nextPrefix = null; /* the warm-up is an optimisation: never fails a turn */ }
           else if (primeAgain && !inFlight) { primeAgain = false; void prime(); }
@@ -890,7 +951,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         const mine = turns.some(t => t.id === id) ? [] : [{ id, role: 'user', source: 'typed', recognizedOn: 'none', text: o.userText, status: 'final', startedAt: 0, updatedAt: 0, revisions: 0 } as TaiTurnV1];
         const reply = { id: o.replyTurnId ?? `${id}-reply`, role: 'assistant', generatedText: o.reply, delivery: 'completed', route: o.route } as unknown as TaiTurnV1;
         const h = qwenHistory([...turns, ...mine, reply], undefined, historyFloor, offeredNames(warmTools() ?? undefined));
-        nextPrefix = [{ role: 'system', content: lastSystem }, ...h.messages];
+        nextPrefix = primeMessagesOf(lastSystem, h.messages);   // v6.8.8.10 s2 (0.3): never a start ending on his message
         primeAbort?.abort();   // a warm read of the same turn without its call is no longer the next turn's start
         if (!inFlight && !priming) void prime(); else primeAgain = true;
       } catch { nextPrefix = null; /* an optimisation: never fails a turn */ }

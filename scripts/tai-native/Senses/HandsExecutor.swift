@@ -244,12 +244,16 @@ final class HandsExecutorModule: BrokerModule, @unchecked Sendable {
                           let control = call.args["control"] as? String, !control.trimmingCharacters(in: .whitespaces).isEmpty, control.count <= 200 else {
                         throw HandsError.refused("The lease or the action identity is stale, exhausted or already attempted, or no control was named. Nothing was pressed.")
                     }
-                    // H4, this build: a pay or buy control is not offered; a send or delete control only after its own card.
+                    // H4: a pay or buy control is not offered; a send or delete control only after its own card, unless his own
+                    // pill for that kind is "On her own" (v6.8.8.10 s1 Gate B: `relaxed`, bound by the consent grant). The rule is
+                    // handsPressConsent (HandsRules.swift), the one the page's hands-acts.mjs holds equal.
                     let carded = (call.args["card"] as? Bool) == true
+                    let relaxed = ((call.args["relaxed"] as? [Any]) ?? []).compactMap { $0 as? String }.filter { handsRelaxable.contains($0) }
                     func allowed(_ name: String) throws {
                         let kind = handsControlCategory(name)
-                        if kind == "pay" { throw HandsError.refused("In this build she does not press \(name): paying and buying stay with you for now. Nothing was pressed.") }
-                        if (kind == "send" || kind == "delete") && !carded { throw HandsError.refused("\(name) \(kind == "send" ? "sends" : "deletes"), so in this build it needs its own card first. Nothing was pressed.") }
+                        let need = handsPressConsent(category: kind, pressing: "ask", windowSensitive: false, relaxed: relaxed)
+                        if need == "not-offered" { throw HandsError.refused("In this build she does not press \(name): paying and buying stay with you for now. Nothing was pressed.") }
+                        if need == "card" && !carded { throw HandsError.refused("\(name) \(kind == "send" ? "sends" : "deletes"), so it needs its own card first. Nothing was pressed.") }
                     }
                     try allowed(control)
                     let app = HandsAppTarget(pid: lease.pid, bundleId: lease.bundleId, name: NSRunningApplication(processIdentifier: lease.pid)?.localizedName ?? lease.bundleId)

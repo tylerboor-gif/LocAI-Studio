@@ -4,9 +4,9 @@
 // /tai/pcc/chat as the launcher does, a fixture engine, made-up sentences; no model, no Mac, no network. $0.
 // Proves: onThisMacPlanOf names Apple on this Mac and its routing decision, plans 0 private-cloud calls with and without Qwen, has no
 //   pcc step, says so in its line, and its times are the plan's (Qwen adds its own); the list carries it; planRun puts the skill's
-//   private-cloud step in a Full check-up only (never quick, never on the default quick run), counts its 28 calls in pccCallsOf, and
-//   asks Qwen in every size; the dataset's ids are toolCases' ids, in order (28); runToolsSkill with a stand-in Qwen asks the
-//   local route with the short list and scores 28 rows judged by macRight (a wrong act is a miss, an unanswered ask a not-run
+//   private-cloud step in a Full check-up only (never quick, never on the default quick run), counts its 36 calls in pccCallsOf, and
+//   asks Qwen in every size; the dataset's ids are toolCases' ids, in order (36); runToolsSkill with a stand-in Qwen asks the
+//   local route with the short list and scores 36 rows judged by macRight (a wrong act is a miss, an unanswered ask a not-run
 //   row), the private cloud's by /tai/pcc/chat with purpose checkup; three unanswered asks end it as NOT RUN (never "wrong"), a
 //   subject it does not know is NOT RUN, a stop is cancelled; a run through createEvalsService with a `toolsRunner` stand-in records
 //   the skill for the subject and stores its rows.
@@ -22,12 +22,12 @@ import { createTelemetryStore } from '../tai-store/telemetry.mjs';
 import { createEvalsService, planRun, pccCallsOf, onThisMacPlanOf, ON_THIS_MAC_SUBJECTS } from './evals.mjs';
 import { loadSkills, loadDataset, samplesFor } from './fixture-evals.mjs';
 import { runToolsSkill, toolCases, toolRow, TOOLS_SKILL } from './tools-evals.mjs';
-import { appCode, MAC_SENTENCES, MAC_HISTORY_SENTENCES } from '../probe/probes/replay-readers-lib.mjs';
+import { appCode, MAC_SENTENCES, MAC_HISTORY_SENTENCES, DESK_DOC_SENTENCES } from '../probe/probes/replay-readers-lib.mjs';
 import { loadReplayScript } from '../probe/probes/replay.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 // the lists LocAI holds: the short list is the 12 replay sentences and the Mac sentences; the Mac-history list is asked after it
-const SHORT = 12 + MAC_SENTENCES.length, ALL = SHORT + MAC_HISTORY_SENTENCES.length;
+const SHORT = 12 + MAC_SENTENCES.length, ALL = SHORT + MAC_HISTORY_SENTENCES.length + DESK_DOC_SENTENCES.length;   // v6.8.8.10 s4 (C2): 36, the four desk and document cases last
 const NOW = Date.UTC(2026, 2, 4, 12, 0, 0);
 let app, script;
 before(async () => { app = await appCode(root); script = loadReplayScript(root); });
@@ -57,6 +57,17 @@ test('onThisMacPlanOf: Apple on this Mac and its routing decision, 0 private-clo
   assert.ok(withQwen.some(s => s.skillId === TOOLS_SKILL && s.subject === 'qwen'), 'and "Uses her tools" is one of them');
 });
 
+test('planRun: a Qwen or Gemma check-up scores Qwen only; the router rides with Apple (v6.8.8.10 s4 C1)', () => {
+  const s = skills();
+  const q = planRun(s, { subjects: ['qwen'], size: 'quick' });
+  assert.ok(q.length > 0 && q.every(x => x.subject === 'qwen') && !q.some(x => x.subject === 'router-apple'), 'qwen alone: no router-apple step');
+  const a = planRun(s, { subjects: ['apple'], size: 'quick' });
+  assert.ok(a.some(x => x.subject === 'router-apple') && a.some(x => x.subject === 'apple'), 'apple still runs the routing skill as router-apple');
+  const both = planRun(s, { subjects: ['apple', 'qwen'], size: 'quick' });
+  assert.ok(['apple', 'router-apple', 'qwen'].every(k => both.some(x => x.subject === k)), 'apple and qwen: both');
+  assert.ok(planRun(s, { subjects: ['router-apple'], size: 'quick' }).every(x => x.subject === 'router-apple'), 'named, it still runs');
+});
+
 test('planRun: "Uses her tools" asks Qwen in every size and the private cloud in a Full check-up only, counted in its calls', () => {
   const s = skills(), skill = s.find(x => x.id === TOOLS_SKILL);
   assert.deepEqual({ runner: skill.runner, subjects: skill.subjects, judged: skill.judged, scoring: skill.scoring }, { runner: 'launcher-tools', subjects: ['qwen', 'pcc'], judged: false, scoring: 'act-and-command' });
@@ -72,13 +83,13 @@ test('planRun: "Uses her tools" asks Qwen in every size and the private cloud in
   assert.deepEqual(ofSkill(planRun(s, { skillIds: [TOOLS_SKILL], subjects: ['apple', 'router-apple'], size: 'full' })), [], 'Apple does not do it');
 });
 
-test('the dataset\'s ids are toolCases\' ids, in order: the short list\'s 12 replay sentences and the Mac sentences, and the Mac-history list', () => {
+test('the dataset\'s ids are toolCases\' ids, in order: the short list\'s 12 replay sentences and the Mac sentences, and the Mac-history list, and the four desk and document cases', () => {
   const ids = toolCases(script).map(c => String(c.turn.id)), d = loadDataset(TOOLS_SKILL);
 
   assert.equal(ids.length, ALL); assert.deepEqual(d.samples.map(x => x.id), ids); assert.deepEqual(d.quick, ids, 'the quick set is all of them');
   assert.deepEqual(samplesFor(d, 'quick').map(x => x.id), ids); assert.equal(samplesFor(d, 'full').length, ALL);
-  assert.deepEqual(toolCases(script).map(c => c.list), [...Array(SHORT).fill('short-mac'), ...Array(MAC_HISTORY_SENTENCES.length).fill('mac-history')]);
-  assert.deepEqual(ids.slice(12, SHORT), MAC_SENTENCES.map(t => t.id)); assert.deepEqual(ids.slice(SHORT), MAC_HISTORY_SENTENCES.map(t => t.id));
+  assert.deepEqual(toolCases(script).map(c => c.list), [...Array(SHORT).fill('short-mac'), ...Array(MAC_HISTORY_SENTENCES.length).fill('mac-history'), ...Array(DESK_DOC_SENTENCES.length).fill('desk-doc')]);
+  assert.deepEqual(ids.slice(12, SHORT), MAC_SENTENCES.map(t => t.id)); assert.deepEqual(ids.slice(SHORT, SHORT + MAC_HISTORY_SENTENCES.length), MAC_HISTORY_SENTENCES.map(t => t.id)); assert.deepEqual(ids.slice(-4), ['dc1', 'dc2', 'doc1', 'doc2']);
   assert.deepEqual(toolCases(script).filter(c => c.turn.history).map(c => [c.turn.id, c.turn.history]), [['mh9', 'failed-play'], ['mh10', 'failed-open']], 'the two after a failure carry their own history');
 });
 
@@ -93,6 +104,7 @@ function rightTools(t) {
   if (t.act === 'remember') return [{ name: 'remember', arguments: JSON.stringify({ note: t.text }) }];
   if (t.act === 'errand') return [{ name: 'start_errand', arguments: JSON.stringify({ goal: t.text }) }];
   if (t.act === 'wait') return [{ name: 'wait', arguments: '{}' }];
+  if (t.use) return [{ name: t.use.tool, arguments: JSON.stringify({ kind: t.use.kind }) }];   // v6.8.8.10 s4 (C2): the tool and kind the case wants
   if (t.act === 'command') { const m = t.mac ?? { kind: 'open_app', name: 'Notes' };   // a hands turn (no mac named): any Mac command is right
     return [{ name: 'on_this_mac', arguments: JSON.stringify({ kind: m.kind, ...(m.name ? { name: m.name } : {}), ...(m.action ? { action: m.action } : {}), ...(m.what ? { what: m.what } : {}), ...(m.seconds ? { amount: String(m.seconds), unit: 'seconds' } : {}), ...(m.browser ? { browser: m.browser, target: m.words.join(' ') } : {}) }) }]; }
   return [];
@@ -120,9 +132,9 @@ test('runToolsSkill with Qwen: the short list asked through the local route, eve
   assert.deepEqual(r.summary, { skillId: TOOLS_SKILL, subject: 'qwen', samples: ALL, passed: ALL - 2, graded: ALL, ms: 0 }, 'two wrong: b2 looked up, mac2 paused for play');
   assert.deepEqual(r.rows.filter(x => !x.pass).map(x => x.id), ['b2', 'mac2']); assert.ok(r.rows.every(x => x.grade !== 'not-run'));
   assert.deepEqual([...new Set(L.log.urls)], ['/tai/local/generate'], 'only Qwen\'s own route; never the private cloud\'s'); assert.equal(L.log.bodies.length, ALL);
-  for (const b of L.log.bodies) { assert.deepEqual(b.tools.map(t => t.function.name), app.turnToolsFor('short').map(t => t.function.name), 'the app\'s short list'); assert.match(b.requestId, /^replay-qwen-/); assert.equal(b.temperature, 0); }
-  const mac2 = r.rows.find(x => x.id === 'mac2'); assert.equal(mac2.expected, 'command: media'); assert.equal(mac2.actual, 'command: media'); assert.equal(mac2.pass, false, 'right kind, wrong action: a miss');
-  assert.equal(r.rows.find(x => x.id === 'b2').actual, 'look_up'); assert.equal(typeof r.rows[0].input, 'string'); assert.ok(r.rows.every(x => x.input.length <= 300));
+  for (const b of L.log.bodies) { const names = b.tools.map(t => t.function.name), short = app.turnToolsFor('short').map(t => t.function.name); assert.deepEqual(DESK_DOC_SENTENCES.some(t => t.text === b.messages.at(-1).content) ? names.slice(0, short.length) : names, short, 'the app\'s short list (the desk-doc list is it plus desktop_context and document)'); assert.match(b.requestId, /^replay-qwen-/); assert.equal(b.temperature, 0); }
+  const mac2 = r.rows.find(x => x.id === 'mac2'); assert.equal(mac2.expected, 'command: media'); assert.equal(mac2.actual, 'command: media (action "pause", wanted "play")', 'v6.8.8.10 s2 (B1): a wrong row says why'); assert.equal(mac2.pass, false, 'right kind, wrong action: a miss');
+  assert.equal(r.rows.find(x => x.id === 'b2').actual, 'look_up (act look_up, wanted answer)', 'v6.8.8.10 s2 (B1): a wrong row says why'); assert.equal(typeof r.rows[0].input, 'string'); assert.ok(r.rows.every(x => x.input.length <= 300));
   // the two histories are asked with their own made-up history
   const mh9 = L.log.bodies.find(b => b.messages.at(-1).content === MAC_HISTORY_SENTENCES.find(t => t.id === 'mh9').text); assert.ok(mh9.messages.some(m => m.role === 'tool' && /^Not done on that turn/.test(m.content)), 'mh9 after a command that was not done');
 });

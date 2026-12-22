@@ -20,6 +20,7 @@ import { askWhichIfUnclear } from './askWhich';
 import { pointingSentence, recallQuery, topicLine, topicAfter, noteNextTopic, upcomingTopic } from './recallTopic';
 import { noteTurnRecallQuery } from '../telemetry/continuity';
 import { learnedNow } from '../telemetry/client';
+import { PERSONA_RECORD } from '../personaRecord';
 
 /** A verified memory of a calendar action TIA performed (it cites the event id). */
 export const isCalendarActionMemory = (m: Pick<TaiMemory, 'source' | 'sourceRefs' | 'text'>) =>
@@ -33,7 +34,10 @@ export interface TurnMemory { full: PackedMemory; compact: PackedMemory; ms: num
    *  weighting), keyed by id, so the turn record can carry it beside the id. Numbers only. */
   scores?: Record<string, number>;
   /** v6.8.8.2 D4: the learned fit applied to this recall (memories under `minScore` were not supplied). */
-  fit?: { minScore: number; dropped: number } }
+  fit?: { minScore: number; dropped: number };
+  /** v6.8.8.10 s2 (0.1): LocAI's own action records packed into this recall (its `action:*` ids), kept so a recall of
+   *  her memories of him can carry them beside the memories (aboutHimRecall). */
+  records?: ActionRecord[] }
 /** v6.8.8.2 D4 (only what fits the turn): a recalled memory reaches the turn only when its raw score is at least the fit
  *  the sleep pass learned from Ty's own records (sleepLearn.mjs recallFit: the score most of his used memories reach). No
  *  word list; with no learned fit yet, recall is as before. Verified action records (LocAI's own Activity facts) stay. Pure. */
@@ -161,7 +165,8 @@ export async function recallFor(text: string, signal?: AbortSignal, search = mem
     const supplied = episodes.filter(e => packed.has(e.memory.id)).sort((x, y) => y.memory.createdAt - x.memory.createdAt).map(e => ({ text: e.memory.text, day: dayOf(e.memory.createdAt) }));
     const scores: Record<string, number> = {};
     for (const h of [...hits, ...episodes]) if (packed.has(h.memory.id) && !(h.memory.id in scores)) scores[h.memory.id] = h.score;
-    return { full, compact, ms: Math.round(performance.now() - t), ...(r.fallback ? { fallback: r.fallback } : {}), ...(supplied.length ? { episodes: supplied } : {}), scores, ...(fit ? { fit } : {}) };
+    const keptRecords = records.filter(x => packed.has(x.id));
+    return { full, compact, ms: Math.round(performance.now() - t), ...(r.fallback ? { fallback: r.fallback } : {}), ...(supplied.length ? { episodes: supplied } : {}), scores, ...(fit ? { fit } : {}), ...(keptRecords.length ? { records: keptRecords } : {}) };
   } catch { return null; }   // memory is an aid: an unreachable store never blocks a turn
 }
 
@@ -172,7 +177,9 @@ export async function recallFor(text: string, signal?: AbortSignal, search = mem
    the typed decision does: a turn it calls about Ty (about_ty) whose recall supplied nothing is answered from her memories
    of him, the core ones her note about him is written from (handoverNote.ts noteSources), newest first. */
 export const ABOUT_HIM_MAX = 8;
-export async function aboutHimRecall(signal?: AbortSignal, turnId?: string, list: typeof memoryList = memoryList): Promise<TurnMemory | null> {
+/** v6.8.8.10 s2 (0.1): `records` are the action records the turn's own recall packed; they ride along beside her memories
+ *  of him (packed first, as recallFor packs them), so neither is lost. */
+export async function aboutHimRecall(signal?: AbortSignal, turnId?: string, list: typeof memoryList = memoryList, records: readonly ActionRecord[] = []): Promise<TurnMemory | null> {
   const t = performance.now();
   try {
     const all = await list({ limit: 500 });
@@ -181,13 +188,48 @@ export async function aboutHimRecall(signal?: AbortSignal, turnId?: string, list
       .sort((a, b) => (a.tier === 'core' ? 0 : 1) - (b.tier === 'core' ? 0 : 1) || b.updatedAt - a.updatedAt).slice(0, ABOUT_HIM_MAX);
     if (!mine.length) return null;
     const hits: MemoryHit[] = mine.map(memory => ({ memory, score: 1 }) as MemoryHit);
-    const full = packMemory(hits, 'full', 'keyword'), compact = packMemory(hits, 'compact', 'keyword');
+    const full = packMemory(hits, 'full', 'keyword', records), compact = packMemory(hits, 'compact', 'keyword', records);
     const packed = new Set(full.ids);
     noteRecall(turnId, hits.filter(h => packed.has(h.memory.id)).map((h): RecalledItem => ({ id: h.memory.id, text: h.memory.text, tier: h.memory.tier ?? 'known' })));
-    return { full, compact, ms: Math.round(performance.now() - t) };
+    const keptRecords = records.filter(x => packed.has(x.id));
+    return { full, compact, ms: Math.round(performance.now() - t), ...(keptRecords.length ? { records: keptRecords } : {}) };
   } catch { return null; }   // an unreachable store never blocks a turn
 }
 
+/* v6.8.8.10 s1 (0.2). Cause (Ty's 12-20 records, Qwen and Gemma: "Who am I and what do you remember about me?" recalled 0,
+   reason 'no content words'): aboutHimRecall ran only on a turn Apple's routing decision called about_ty, and under deep
+   brain first that decision is never asked. The store's own tagger already says the turn names no topic (no noun, name or
+   adjective once her and his names are set aside: memory.mjs turnGate). Such a turn is about him when it speaks of him:
+   a first-person word of his (the closed set below, grammar and not a reading of what he means) or his name. Then her
+   memories of him are supplied, as the decision's about_ty supplies them. A greeting ("Hey, what's up?") speaks of no one,
+   and "Thanks." is a simple turn that recalls nothing. */
+/* v6.8.8.10 s3 (0.1). Cause (Ty's 12-20 tai-mxwh9j88, "Can you summarize what I just copied?"): any first-person word
+   counted, so a request in which he is only the one acting ("I just copied", "do I have", "help me") was given her memories
+   of him, unrelated studio memories on a clipboard request. A turn speaks of him only when he is what the question is
+   about: his name; "my name"; "me" or "myself" after "about", "of" or "on", or after a verb of knowing or describing ("know me",
+   "remember me", "describe me"); "who am I" or "who I am"; "am I" that ends its clause ("Who am I?", "What am I like?").
+   Grammar, a closed set; never a reading of what he means. "What am I holding?" and "What file do I have selected?" speak
+   of what he holds and has, not of him. */
+const ABOUT_WORDS = Object.freeze(['about', 'of', 'on']);
+const KNOWING_VERBS = Object.freeze(['know', 'remember', 'recall', 'describe', 'recognize', 'recognise']);
+const CLAUSE_ENDS_AFTER_AM_I = Object.freeze(['', 'and', 'like', 'really', 'to', 'for']);
+/** 0.1/0.2: whether a turn the tagger found no content words in speaks of him (see above). Pure. */
+export function speaksOfHim(text: string, names: readonly string[] = [PERSONA_RECORD.boss.name]): boolean {
+  const clauses = String(text ?? '').toLowerCase().replace(/[’']/g, "'").split(/[.?!;,]+/);
+  const his = new Set(names.map(n => n.toLowerCase()).filter(Boolean));
+  return clauses.some(clause => {
+    const w = clause.split(/[^a-z']+/).map(x => x.replace(/'(m|s|ve|d|ll)$/, '')).filter(Boolean);
+    return w.some((x, i) => {
+      if (his.has(x)) return true;
+      const before = w[i - 1] ?? '', after = w[i + 1] ?? '';
+      if ((x === 'me' || x === 'myself') && (ABOUT_WORDS.includes(before) || KNOWING_VERBS.includes(before))) return true;
+      if (x === 'i' && before === 'am' && (w[i - 2] === 'who' || CLAUSE_ENDS_AFTER_AM_I.includes(after))) return true;
+      if (x === 'i' && before === 'who' && after === 'am') return true;
+      if (x === 'my' && after === 'name') return true;
+      return false;
+    });
+  });
+}
 /** Checkpoint A (C4): the longest a turn waits for memory (ms). The search normally starts on the half-finished sentence
  *  and takes about 60 ms; with the Desk Lab running it took 3.6–7.6 s and held TIA's answer. Past this the turn goes on
  *  without memory (as it does when the store is unreachable) and the record says so (`memory-recall-gave-up`). */
@@ -205,7 +247,7 @@ export function gateOf(r: { gate?: string; tagFailed?: string; noContentWords?: 
 }
 export const noRecall = (ms: number, gaveUp: boolean): NonNullable<TaiTurnRoute['memory']> =>
   ({ recalled: 0, basis: 'none', ms: Math.round(ms), ids: [], scores: [], ...(gaveUp ? { gaveUpAfterMs: Math.round(ms) } : {}) });
-export function withMemory<T extends TaiResponder>(responder: T, opts: { search?: typeof memorySearch; waitMs?: number } = {}): T {
+export function withMemory<T extends TaiResponder>(responder: T, opts: { search?: typeof memorySearch; waitMs?: number; /** 0.2 */ aboutHim?: typeof aboutHimRecall } = {}): T {
   const wrapped = Object.create(responder) as T;
   // v6.8.7.4 D1.4: the memory search may begin on a partial transcript that has stopped changing (floor/earlyStart.ts).
   // It only reads. The turn uses it when the final words say the same; the recall itself (packing, the record of what
@@ -260,6 +302,23 @@ export function withMemory<T extends TaiResponder>(responder: T, opts: { search?
     if (!run) { noteTurnWait(context.currentTurnId, 'memory-recall-gave-up', waitMs); closeRecall(context.currentTurnId); }   // D2: a recall landing after this is discarded
     const memory = run && run.status === 'ran' ? run.result!.value : null;
     let noted = false;
+    // 0.2: a turn that names no topic and speaks of him is given her memories of him (aboutHimRecall), within the same wait.
+    // v6.8.8.10 s2 (0.1; Ty's tai-mxw7df8f turn 1: recalled 0, actionRecords 4, 'no content words'): recallFor answers with
+    // LocAI's own action records whenever any are recent, so `!memory` alone skipped her memories of him. A recall that
+    // holds only action records counts as no memory of him; the records ride along beside the memories (neither is lost).
+    const seenGate = gate as GateSeen | null;
+    const isRecord = (id: string) => String(id).startsWith('action:');
+    const onlyRecords = !!memory && memory.full.ids.every(isRecord);
+    if ((!memory || onlyRecords) && run && seenGate?.reason === 'no content words' && speaksOfHim(text)) {
+      let t2: ReturnType<typeof setTimeout> | undefined;
+      const about = await timedWait(context.currentTurnId, 'memory-about-him', Promise.race([(opts.aboutHim ?? aboutHimRecall)(context.signal, context.currentTurnId, undefined, memory?.records ?? []).catch(() => null), new Promise<null>(r => { t2 = setTimeout(() => r(null), waitMs); })]));
+      clearTimeout(t2);
+      if (about && !context.signal?.aborted) {
+        const aboutIds = about.full.ids.filter(id => !isRecord(id)).slice(0, 12), aboutRecords = about.full.ids.filter(isRecord).length;
+        const aboutRoute = { recalled: about.full.ids.length - aboutRecords, ...(aboutRecords ? { actionRecords: aboutRecords } : {}), basis: 'keyword' as const, ms: about.ms, aboutHim: true as const, ...seenGate, ids: aboutIds.map(id => String(id).slice(0, 80)), scores: recallScores(aboutIds, {}) };
+        return responder.respond(text, { ...context, memory: about, recallRan: true, onRoute: route => { context.onRoute?.(noted ? route : { ...route, memory: route.memory ?? aboutRoute }); noted = true; } });
+      }
+    }
     if (!memory) {
       const none = { ...noRecall(run ? performance.now() - t0 : waitMs, !run), ...(gate ?? {}) };
       return responder.respond(text, { ...context, ...(run && run.status === 'ran' ? { recallRan: true } : {}), onRoute: route => { context.onRoute?.(noted ? route : { ...route, memory: route.memory ?? none }); noted = true; } });
@@ -267,7 +326,6 @@ export function withMemory<T extends TaiResponder>(responder: T, opts: { search?
     /* v6.8.8.6 session 4 (D7; Ty's tai-mxbacz3g-sr88zx: a story request "recalled" one item, action:act-…, score 0). An
        action record is LocAI's own record of what it did, packed beside the memories; it was never searched or scored, and
        recallScores gave it 0. The route now lists memories (with their scores) and counts action records apart. */
-    const isRecord = (id: string) => String(id).startsWith('action:');
     const ids = memory.full.ids.filter(id => !isRecord(id)).slice(0, 12), records = memory.full.ids.filter(isRecord).length;
     const recalled = { recalled: memory.full.ids.length - records, ...(records ? { actionRecords: records } : {}), basis: memory.full.basis === 'embedding' ? 'embedding' as const : 'keyword' as const, ms: memory.ms, ...(memory.fallback ? { fallback: memory.fallback } : {}), ...(gate ?? {}),
       ids: ids.map(id => String(id).slice(0, 80)), scores: recallScores(ids, memory.scores), ...(memory.fit ? { fit: memory.fit } : {}) };

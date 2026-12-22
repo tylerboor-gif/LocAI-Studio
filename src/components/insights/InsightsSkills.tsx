@@ -13,7 +13,7 @@ import { overviewView } from '../../utils/tai/insights/view';
 import { skillMeaning } from '../../utils/tai/insights/verdicts';
 import { agreementLine, engineLabel, judgeAgreementOf, keywordResult, skillRows, ROUTING_SKILL, type SkillColumn } from '../../utils/tai/insights/skillsView';
 import { ReplayResults } from './ConversationReplay';
-import type { CheckRun } from './useCheckRun';
+import type { BrainRun, CheckRun } from './useCheckRun';
 import { Gap, WhatThisMeans, ago, levelOf } from './parts';
 import type { InsightsTabProps } from './types';
 
@@ -93,6 +93,14 @@ export function InsightsSkills({ summary, error, model, visible, open, brain, ch
   );
 }
 
+/** v6.8.8.10 s2 (0.4): a finished check-up's CSV name: `locai-tia-checkup-<brain>-YYYY-MM-DD-HH-MM.csv`, the brain being the
+ *  local profile it ran on (gemma4-e4b) or the brain's own id, in letters, digits, dots and dashes; the time is local. Pure. */
+export function checkupRunFileName(r: Pick<BrainRun, 'brainId' | 'at' | 'localModel'>): string {
+  const brain = String(r.localModel || r.brainId || 'brain').toLowerCase().replace(/[^a-z0-9.-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'brain';
+  const d = new Date(r.at), two = (n: number) => String(n).padStart(2, '0');
+  return `locai-tia-checkup-${brain}-${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}-${two(d.getMinutes())}.csv`;
+}
+
 /** K4: what the last runs left, one row per brain: the private cloud's lines, the steps not run (6C K5), a failed run (kept
  *  until he dismisses it), and each brain's replay result with its sentences and Export. */
 export function CheckResults({ run }: { run: CheckRun }) {
@@ -102,7 +110,10 @@ export function CheckResults({ run }: { run: CheckRun }) {
   return (
     <div className="sk-results" data-sk-results-rows>
       {run.runs.filter(r => r.checkup).map(r => (
-        <p key={`${r.check}:${r.brainId}`} className="ins-fine" data-sk-run-row={r.brainId}>{r.name} · {r.check === 'full' ? 'Full check-up' : 'Quick check-up'} · {r.state === 'done' ? 'finished' : r.state === 'stopped' ? 'stopped, nothing more was run' : `finished with errors: ${r.checkup?.reason ?? 'unknown reason'}`}{r.checkup?.results?.length ? ` · ${r.checkup.results.reduce((n, x) => n + x.passed, 0)} of ${r.checkup.results.reduce((n, x) => n + x.samples, 0)} right` : ''}</p>
+        <p key={`${r.check}:${r.brainId}`} className="ins-fine" data-sk-run-row={r.brainId}>{r.name} · {r.check === 'full' ? 'Full check-up' : 'Quick check-up'} · {r.state === 'done' ? 'finished' : r.state === 'stopped' ? 'stopped, nothing more was run' : `finished with errors: ${r.checkup?.reason ?? 'unknown reason'}`}{r.checkup?.results?.length ? ` · ${r.checkup.results.reduce((n, x) => n + x.passed, 0)} of ${r.checkup.results.reduce((n, x) => n + x.samples, 0)} right` : ''}
+          {/* v6.8.8.10 s2 (0.4). Cause (Ty 12-20: Latest results had only "Export all", 3,857 rows across 35 runs): each finished
+              check-up row exports its own run, named with its brain and when it ran. */}
+          {r.state !== 'failed' && r.checkup?.runId && <> · <Button variant="quiet" size="sm" onClick={() => void downloadTelemetryExport('checkup', 'csv', checkupRunFileName(r), r.checkup!.runId)} data-sk-export-checkup={r.checkup.runId}>Export CSV</Button></>}</p>
       ))}
       {run.failed && <div className="sk-failed" role="alert" data-sk-failed={run.failed.runId}>
         <p className="ins-line-label">The last check-up had errors</p>
@@ -118,7 +129,8 @@ export function CheckResults({ run }: { run: CheckRun }) {
           {subjectName(n.subject)} · {skillNameOf(n.skillId)}: {n.reason.replace(/\.$/, '')}.{n.calls?.length ? ` ${n.calls.length} ${n.calls.length === 1 ? 'call' : 'calls'}: ${n.calls.map(callLine).join('; ')}.` : ''}
         </li>)}
       </ul>}
-      {replays.map(r => <div key={r.brainId} data-sk-replay-brain={r.brainId}><ReplayResults result={r.replay!} /></div>)}
+      {/* v6.8.8.10 s1 (0.5). Cause (Ty 12-20): each brain's replay result says which brain ran it, with its own Export CSV beside it. */}
+      {replays.map(r => <div key={r.brainId} data-sk-replay-brain={r.brainId}><p className="ins-line-label" data-sk-replay-brain-name>{r.name} · Conversation replay · {r.state === 'done' ? 'finished' : r.state === 'stopped' ? 'stopped' : 'finished with errors'}</p><ReplayResults result={r.replay!} brain={r.name} /></div>)}
     </div>
   );
 }

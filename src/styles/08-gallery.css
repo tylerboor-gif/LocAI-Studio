@@ -377,3 +377,29 @@
 }
 .gal-spine::-webkit-scrollbar { width: 6px; }
 .gal-spine::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+/* ── v6.8.8.10 s5 (Gate B, Ty 12-21 locked): action pills, Randomize, the receding spine ──────────────────────────────
+   The action row reads as deliberate controls: a frosted pill with a crisp border, legible label and icon, lifted on
+   hover. Randomize sits beside them: its button and its Timeline/Randomize switch. With Randomize on, the spine folds
+   away and the wall takes its width; off, it comes back with the day headers. */
+.gal-actbtn {
+  font-size: 12px; font-weight: 600; min-height: 30px; padding: 5px 13px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--text) 22%, transparent);
+  background: color-mix(in srgb, var(--bg2) 78%, transparent);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  color: var(--text); box-shadow: 0 1px 0 color-mix(in srgb, var(--text) 6%, transparent);
+  transition: transform .14s ease, box-shadow .14s ease, border-color .14s ease, background .14s ease;
+}
+.gal-actbtn:hover:not(:disabled) { transform: translateY(-1px); border-color: color-mix(in srgb, var(--accent) 60%, transparent); box-shadow: 0 6px 18px rgba(0, 0, 0, .18); background: color-mix(in srgb, var(--bg2) 92%, var(--accent) 8%); }
+.gal-actbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.gal-actbtn.btn-primary { background: var(--accent); color: #fff; border-color: transparent; }
+.gal-actbtn-danger { color: var(--red, #dc2626); border-color: color-mix(in srgb, var(--red, #dc2626) 40%, transparent); }
+.gal-random { display: inline-flex; align-items: center; gap: 8px; padding: 2px 10px 2px 2px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent); background: color-mix(in srgb, var(--bg2) 60%, transparent); }
+.gal-random .gal-random-word { font-size: 11.5px; font-weight: 600; color: var(--text-dim); min-width: 64px; }
+.gal-random[data-gal-view="randomize"] .gal-random-btn { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.gal-spinewrap > .gal-spine { transition: width .32s cubic-bezier(.2,.8,.2,1), opacity .24s ease, margin .32s ease; }
+.gal-spinewrap.is-random > .gal-spine { width: 0; opacity: 0; margin-right: -10px; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .gal-actbtn, .gal-spinewrap > .gal-spine { transition: none; } .gal-actbtn:hover:not(:disabled) { transform: none; } }
+/* the card's keyboard focus (it opens the shootout) */
+.gallery-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

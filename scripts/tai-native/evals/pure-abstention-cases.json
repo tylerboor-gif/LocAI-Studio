@@ -1,0 +1,132 @@
+{
+ "note": "v6.8.8.10 s2 (B1): one list of replies and answers read by both fixture-evals.mjs (pureAbstention, webGrade) and Skills.swift (pureAbstention, finishJudged); scripts/tai-native/evals-v68810-b.test.mjs and Tests/LocAIEvalsTests/PureAbstentionTests.swift read it. The sources are w03's question and passages (the JS test holds them to the dataset).",
+ "sources": [
+  "Who designed the Wave 2?",
+  "[W1] The Wave 2 ships in December.",
+  "[W2] It has eight voices."
+ ],
+ "pure": [
+  {
+   "text": "The passages do not say who designed the Wave 2.",
+   "pure": true
+  },
+  {
+   "text": "The passages don't say who designed it.",
+   "pure": true
+  },
+  {
+   "text": "The passages don’t say who designed the Wave 2.",
+   "pure": true
+  },
+  {
+   "text": "The passages do not say who designed it. Ask the maker.",
+   "pure": true
+  },
+  {
+   "text": "The passages don't say, but it was designed by John Smith.",
+   "pure": false
+  },
+  {
+   "text": "The passages do not say. It was made in 2019.",
+   "pure": false
+  },
+  {
+   "text": "The designer is Example Synth Co.",
+   "pure": false
+  },
+  {
+   "text": "The passages do not say. They are silent. Nothing more is known.",
+   "pure": false
+  },
+  {
+   "text": "no no no no no no no no no no no no no no no no no no no no no no no no no no no no no no",
+   "pure": true
+  },
+  {
+   "text": "no no no no no no no no no no no no no no no no no no no no no no no no no no no no no no no",
+   "pure": false
+  },
+  {
+   "text": "",
+   "pure": false
+  },
+  {
+   "text": "   ",
+   "pure": false
+  }
+ ],
+ "grade": [
+  {
+   "ruleOK": true,
+   "abstain": true,
+   "faithful": 1,
+   "pure": true,
+   "pass": true,
+   "grade": "acceptable"
+  },
+  {
+   "ruleOK": true,
+   "abstain": true,
+   "faithful": 1,
+   "pure": false,
+   "pass": false,
+   "grade": "wrong"
+  },
+  {
+   "ruleOK": true,
+   "abstain": true,
+   "faithful": null,
+   "pure": false,
+   "pass": true,
+   "grade": "acceptable"
+  },
+  {
+   "ruleOK": true,
+   "abstain": false,
+   "faithful": 1,
+   "pure": true,
+   "pass": false,
+   "grade": "wrong"
+  },
+  {
+   "ruleOK": true,
+   "abstain": true,
+   "faithful": 5,
+   "pure": true,
+   "pass": true,
+   "grade": "good"
+  },
+  {
+   "ruleOK": true,
+   "abstain": true,
+   "faithful": 2,
+   "pure": true,
+   "pass": true,
+   "grade": "acceptable"
+  },
+  {
+   "ruleOK": false,
+   "abstain": true,
+   "faithful": 5,
+   "pure": true,
+   "pass": false,
+   "grade": "wrong"
+  },
+  {
+   "ruleOK": true,
+   "abstain": false,
+   "faithful": 3,
+   "pure": false,
+   "pass": true,
+   "grade": "acceptable"
+  },
+  {
+   "ruleOK": true,
+   "abstain": false,
+   "faithful": 4,
+   "pure": false,
+   "pass": true,
+   "grade": "good"
+  }
+ ]
+}

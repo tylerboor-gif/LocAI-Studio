@@ -191,10 +191,12 @@ export async function runStartBrief(host: StandingHost, md: Pick<typeof import('
   // quiet hours at the moment it would be said (after the wait for her voice), not when LocAI started
   const quiet = inQuiet(p.quietHours ?? null, new Date(Date.now())), live = c.live;
   const outcome = quiet || live ? null : await host.say(text, { id: 'start-brief', name: 'TIA' }).catch(() => 'unavailable' as const);
-  const said = outcome === 'spoken';
+  /* v6.8.8.10 s5 (Z0.5): at most once. A brief her voice took but whose end LocAI Voice did not report (`unconfirmed`) was
+     said: it is not shown again as a card (it was, after up to 60 s, on Ty's 12-21 start). */
+  const unconfirmed = outcome === 'unconfirmed', said = outcome === 'spoken' || unconfirmed;
   if (said) deliver('spoken');
   else showStartBrief(text, now, { onClose: () => deliver('text-shown'), holds: items.flatMap(i => (i.noticeId ? [i.noticeId] : [])) });
-  const why = said ? 'It was said in her voice.' : quiet ? 'It was your quiet time, so it was shown, not said.' : live ? 'A conversation was going, so it was shown, not said.'
+  const why = unconfirmed ? 'It was sent to her voice; LocAI Voice did not report its end, so it was not shown again.' : said ? 'It was said in her voice.' : quiet ? 'It was your quiet time, so it was shown, not said.' : live ? 'A conversation was going, so it was shown, not said.'
     : outcome === 'stopped' ? 'You stopped it, so it was shown until you close it.' : `Her voice could not say it (${outcome ?? 'unavailable'}), so it was shown.`;
   await recordBriefRow(said ? 'spoken' : 'shown', why, items.length, now);
   standingCount(said ? 'startBriefSpoken' : 'startBriefShown');

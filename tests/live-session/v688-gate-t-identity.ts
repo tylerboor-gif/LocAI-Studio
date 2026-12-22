@@ -132,11 +132,10 @@ await provesAsync({ claim: ['v688.t.memory_frames_say_the_boss'], id: 'v688.t.fr
 proves({ claim: ['v688.t.more_ways_to_say_one_moment'], id: 'v688.t.ack_and_bridge_lines_added_rotation_unchanged', evidence: ['production-behavior'], sourceRef: 'floor/acknowledgment.ts ACK_LINES.thinking, chooseAckLine; brains/cloudPrompt.ts BRIDGE_LINES' }, () => {
   for (const l of ['Give me a second.', 'Hmm, let me think.', 'Okay, one sec.', 'Let me work that out.']) { assert.ok(ACK_LINES.thinking.includes(l), l); assert.ok(ALL_ACK_LINES.includes(l), 'voiced ahead with the rest'); }
   for (const l of ['Hang on, let me dig into that.', 'Let me think that one through properly.']) assert.ok(BRIDGE_LINES['apple-cloud'].includes(l), l);
-  assert.equal(ACK_LINES.thinking.length, 7); assert.equal(BRIDGE_LINES['apple-cloud'].length, 5);
-  // Rotation: seven turns say seven different lines, and never the same line twice running.
+  // v6.8.8.10 s1 (A1) rewrite: the row grew to 14 and the pick is random, never one of the last four (proved in v68810-s1-a1-acks.ts).
+  assert.equal(ACK_LINES.thinking.length, 14); assert.equal(BRIDGE_LINES['apple-cloud'].length, 5);
   const said: string[] = []; let last: string | null = null;
-  for (let i = 0; i < 14; i++) { const c = chooseAckLine('thinking', last); assert.notEqual(c.text, last); last = c.text; said.push(c.text); }
-  assert.equal(new Set(said.slice(0, 7)).size, 7);
+  for (let i = 0; i < 14; i++) { const c = chooseAckLine('thinking', last); assert.notEqual(c.text, last); assert.ok(!said.slice(-4).includes(c.text), 'not one of the last four'); last = c.text; said.push(c.text); }
 });
 
 // Gate T corrective (item 3; Ty, 11-22): the line after "Rewrite now" is wanted. Gate T's silence for it is undone.

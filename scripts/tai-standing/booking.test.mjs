@@ -605,3 +605,46 @@ test('E2: start answers already for a booking that is uncertain or has a final p
     assert.equal(posts(r.site).length, 0, 'nothing pressed by any of them'); assert.equal(r.log.length, 0, 'no browser call at all');
   } finally { await r.close(); }
 });
+
+/* ── v6.8.8.10 session 4 (Gate A1): a sign-in stop reopens her window when his Keep me signed in changed ──────────── */
+/** ParkRDU's sign-in page as a stand-in browser: one password field, so the driver stops at a sign-in. Records every call per window. */
+function signInBrowser(windows) {
+  const PAGE = 'https://parkrdu.com/RaleighDurhamBooking/login';
+  return async ({ site: siteId, origin, keepSignedIn }) => {
+    const mine = { site: siteId, origin, keepSignedIn, calls: [], closed: false }; windows.push(mine);
+    const call = async (op, args = {}) => {
+      mine.calls.push({ op, args });
+      if (op === 'open') return { ok: true, result: { url: args.url ?? PAGE } };
+      if (op === 'observe') return { ok: true, result: { url: PAGE, origin: 'https://parkrdu.com', observationId: 'ob-1', elements: [{ ref: 'e1', role: 'textbox', name: 'Password', inputType: 'password', enabled: true }] } };
+      if (op === 'extract') return { ok: true, result: { text: 'Sign in' } };
+      return { ok: true, result: {} };
+    };
+    return { call, close: async () => { mine.closed = true; } };
+  };
+}
+test('A1: a ParkRDU sign-in stop: show reopens her window on the same page when his Keep me signed in changed, and not when it did not', async () => {
+  const site = await startPracticeServer(), windows = []; let kept = false;
+  const svc = createBookingService({ dir: tmp(), site: async () => site, browser: signInBrowser(windows), decide, keepSignedIn: (o) => (o === 'https://parkrdu.com' ? kept : false), pressWaitMs: 150 });
+  try {
+    const s = await svc.start({ errandId: 'errand-kkkk0001', site: 'parkrdu', in: TRIP.in, out: TRIP.out });
+    const id = 'booking-errand-kkkk0001-parkrdu';
+    assert.equal(s.booking.id, id); assert.equal(s.booking.state, 'sign-in', JSON.stringify(s.booking));
+    assert.equal(windows.length, 1); assert.equal(windows[0].keepSignedIn, false, 'opened before he could flip it: the forgotten store');
+    // no change: show only brings the window forward
+    const shown0 = windows[0].calls.filter((c) => c.op === 'show').length;
+    assert.equal((await svc.show({ id })).ok, true);
+    assert.equal(windows.length, 1, 'no change, no second window'); assert.equal(windows[0].closed, false);
+    assert.equal(windows[0].calls.filter((c) => c.op === 'show').length, shown0 + 1);
+    // he flips the switch: show opens the window again with the kept store, on the same page, then shows
+    kept = true;
+    assert.equal((await svc.show({ id })).ok, true);
+    assert.equal(windows.length, 2, 'the browser factory was called a second time'); assert.equal(windows[1].keepSignedIn, true); assert.equal(windows[1].origin, 'https://parkrdu.com');
+    assert.equal(windows[0].closed, true, 'the first window was released');
+    const ops = windows[1].calls.map((c) => c.op), oi = ops.indexOf('open'), si = ops.indexOf('show');
+    assert.ok(oi >= 0 && si > oi, `open then show: ${ops.join(',')}`);
+    assert.equal(windows[1].calls[oi].args.url, svc.get(id).page, 'opened on the booking\'s own page');
+    assert.equal(new URL(windows[1].calls[oi].args.url).origin, 'https://parkrdu.com');
+    // shown again with the same choice: no third window
+    assert.equal((await svc.show({ id })).ok, true); assert.equal(windows.length, 2);
+  } finally { await svc.shutdown(); await site.close(); }
+});

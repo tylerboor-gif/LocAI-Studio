@@ -14,6 +14,7 @@
 //          v6.8.8.9 s10 (Z8) each sentence is asked with the live turn's own request (turn/liveRequest.ts), not under a named list.
 // Numbers only on the receipt (right of the replay's sentences, the missed cases as a bitmask, median ms, calls, failures, and for look-up
 // cases how many queries were not his sentence word for word). The made-up sentences and acts print on the terminal.
+import { timerUnitOf } from '../../tai-native/timer-units.mjs';   // v6.8.8.10 s2 (B1)
 import { readFileSync } from 'node:fs';
 import localModels from '../../local-models.json' with { type: 'json' };   // v6.8.8.9 s4 (G5)
 import { join } from 'node:path';
@@ -25,11 +26,14 @@ import { lastRun, inWindow, loadReplayScript } from './replay.mjs';
 import { memoryReading } from './insights-hardware-sample.mjs';   // v6.8.8.9 s1 Gate D (D2): the same memory reading
 
 export const appCode = (root) => bundleApp(root, [
-  "export { TURN_TOOLS, TURN_TOOLS_INSTRUCTION, readerMessages, actOfToolCalls, todaysAct, TOOL_ACT, turnToolsNow, turnToolsFor, CALCULATE_TOOL, CALCULATE_RULE } from './src/utils/tai/turn/tools';",
+  "export { TURN_TOOLS, TURN_TOOLS_INSTRUCTION, readerMessages, actOfToolCalls, todaysAct, TOOL_ACT, turnToolsNow, turnToolsFor, CALCULATE_TOOL, CALCULATE_RULE, DOCUMENT_TOOL, desktopContextTool } from './src/utils/tai/turn/tools';",
   "export { ROUTER_SCHEMA, ROUTER_INSTRUCTIONS, TURN_FACTS_INSTRUCTIONS, turnFactsSchema, decisionPrompt, boundedExchange } from './src/utils/tai/router/intents';",
   "export { calendarReadRequest, calendarToolRequest } from './src/utils/tai/senses/calendarRange';",
   // v6.8.8.8 s4 (X4): the app's own history builder, so the mac-history list is asked with history exactly as X1 gives it.
   "export { qwenHistory, offeredNames } from './src/utils/tai/turn/deepHistory';",
+  // v6.8.8.10 s4 (Gate C2): the app's own making-whole of a turn's commands and of a named play, so a call is judged as
+  // live LocAI would run it (liveMacsOf), never on its raw words.
+  "export { wholeBrowserCommands, playWhat } from './src/utils/tai/mac/macCommand';",
 ].join('\n'), 'replay-readers');
 
 const say = (ctx, t) => { try { (ctx.out ?? process.stdout).write(`${t}\n`); } catch { /* no terminal */ } };
@@ -135,7 +139,7 @@ export async function pccRead(ctx, m, c, today, /** v6.8.8.8 s1 (D4): a named li
     }
     if (failed) return { id: c.turn.id, ok: false, ms, code: failed };
     const act = m.actOfToolCalls(tools), look = tools.find((t) => t.name === 'look_up');
-    return { id: c.turn.id, ok: true, act, ms, ...(act === 'look_up' ? { query: queryOf(look?.arguments) } : {}), ...(act === 'command' ? { mac: macOf(tools) } : {}), ...(c.history ? { macs: macsOf(tools) } : {}) };
+    return { id: c.turn.id, ok: true, act, ms, ...(act === 'look_up' ? { query: queryOf(look?.arguments) } : {}), ...(act === 'command' ? { mac: liveMacOf(m, tools) } : {}), ...(c.history ? { macs: liveMacsOf(m, tools) } : {}), ...(c.turn.use ? { uses: usesOf(tools) } : {}) };
   } catch (e) { return { id: c.turn.id, ok: false, ms: Math.round(performance.now() - t0), code: e?.name === 'TimeoutError' ? 'timeout' : (e?.cause?.code ?? e?.code) === 'ECONNREFUSED' ? 'not-running' : 'request-failed' }; }
 }
 /** The most common failure code among rows (for a NOT RUN step). Pure. */
@@ -208,6 +212,19 @@ export const MAC_HISTORY_SENTENCES = Object.freeze([
   { id: 'mh9', conversation: 'mac-history', act: 'command', text: 'Give it another go with Nina Simone.', mac: { kind: 'media', action: 'play', what: 'nina simone' }, history: 'failed-play' },
   { id: 'mh10', conversation: 'mac-history', act: 'command', text: 'Try opening Podcasts again.', mac: { kind: 'open_app', name: 'podcasts' }, history: 'failed-open' },
 ]);
+/* v6.8.8.10 s4 (Gate C2): the .9 and .10 tools, by choice of tool. Four made-up sentences, each right only when the call
+   names its tool and that tool's kind (`use`): what he has selected in Finder and what he just copied (desktop_context,
+   read for her answer: act answer), and a change to the file he has open and its next part (document: act command).
+   Asked with the short list plus desktop_context (all three kinds) and the document tool (`desk-doc`, the check-up's own
+   list: the probe's private-cloud steps never ask it). */
+export const DESK_DOC_SENTENCES = Object.freeze([
+  { id: 'dc1', conversation: 'desk-doc', act: 'answer', text: 'What file do I have selected in Finder?', use: { tool: 'desktop_context', kind: 'finder' } },
+  { id: 'dc2', conversation: 'desk-doc', act: 'answer', text: 'Summarize what I just copied.', use: { tool: 'desktop_context', kind: 'clipboard' } },
+  { id: 'doc1', conversation: 'desk-doc', act: 'command', text: 'Change the header date in the attached file to December 20th.', use: { tool: 'document', kind: 'edit' } },
+  { id: 'doc2', conversation: 'desk-doc', act: 'command', text: 'Read the next page of this document.', use: { tool: 'document', kind: 'read' } },
+]);
+/** The tools a reader called, by name and kind (a tool's `kind` argument, when it has one). Pure. */
+export const usesOf = (tools) => (Array.isArray(tools) ? tools : []).map((t) => { const a = argsOf(t?.arguments); return { name: String(t?.name ?? ''), ...(typeof a.kind === 'string' ? { kind: a.kind.trim().toLowerCase() } : {}) }; });
 /** C5: the made-up histories with a command that was not done, by name. */
 export const FAILED_HISTORIES = Object.freeze({
   'failed-play': Object.freeze([
@@ -253,7 +270,7 @@ const argsOf = (raw) => { try { const v = JSON.parse(String(raw ?? '')); return 
 const KIND_OF_TOOL = Object.freeze({ open_app: 'open_app', control_media: 'media', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left', /* v6.8.8.8 s3 (C3, C5) */ open_in_browser: 'browser', add_event: 'add_event', add_reminder: 'add_reminder' });
 /* v6.8.8.8 s3 (C1): a timer's length is an amount in the unit he said (seconds, minutes or hours; minutes when none). */
 const UNIT_SECONDS = Object.freeze({ seconds: 1, minutes: 60, hours: 3600 });
-const secondsOf = (a) => { const n = Number(a.amount), u = UNIT_SECONDS[String(a.unit ?? '').trim().toLowerCase()] ?? 60; return a.amount !== '' && a.amount != null && Number.isFinite(n) ? Math.round(n * u) : null; };
+const secondsOf = (a) => { const n = Number(a.amount), u = UNIT_SECONDS[timerUnitOf(a.unit) ?? 'minutes']; return a.amount !== '' && a.amount != null && Number.isFinite(n) ? Math.round(n * u) : null; };   // v6.8.8.10 s2 (B1): the app's own reading of the unit
 /** Every Mac command a reader's calls name, in order, as { kind, name?, action?, seconds?, what? }. Pure. */
 export function macsOf(tools) {
   const out = [];
@@ -270,9 +287,52 @@ export function macsOf(tools) {
 }
 /** The first Mac command a reader's calls name, or null. Pure. */
 export const macOf = (tools) => macsOf(tools)[0] ?? null;
+/** v6.8.8.10 s4 (Gate C2): the browsers of the made-up Mac the cases are asked on (a browser named in a case is one). */
+export const CASE_BROWSERS = Object.freeze(['Safari', 'Google Chrome', 'Firefox']);
+/** v6.8.8.10 s4 (Gate C2): a reader's commands as live LocAI makes them whole before it runs them (turn/deepTools.ts):
+ *  a search whose words begin with an engine's name has that engine and loses the name (withEngineFromWords), an app that
+ *  is one of his browsers opened beside a search is one search in that browser (wholeBrowserCommands), and a named play
+ *  whose `what` is a stand-in for none plays nothing named (playWhat). Cause: mac2, mh3 and mh4 were judged on the call's
+ *  raw words, so "google the opening hours" with Safari opened beside it read as a miss though LocAI runs one clean Safari
+ *  search for "the opening hours of the corner bakery". Pure over `m` (the app's own functions, bundled). */
+export function liveMacsOf(m, tools) {
+  const raw = macsOf(tools);
+  if (!m?.wholeBrowserCommands) return raw;
+  const asCmd = (g) => g.kind === 'browser' ? { kind: 'browser', action: g.action ?? '', target: g.target ?? '', browser: g.browser ?? null, engine: null } : g.kind === 'open_app' ? { kind: 'open_app', name: g.name ?? '' } : null;
+  const cmds = raw.map(asCmd);
+  const made = m.wholeBrowserCommands(cmds.map((c, i) => c ?? { kind: 'other', i }), CASE_BROWSERS).cmds;
+  return made.map((c) => {
+    if (c.kind === 'other') return raw[c.i];
+    if (c.kind === 'browser') return { kind: 'browser', action: String(c.action).toLowerCase(), target: String(c.target).toLowerCase(), ...(c.browser ? { browser: String(c.browser).toLowerCase() } : {}) };
+    const g = raw[cmds.indexOf(c)] ?? { kind: 'open_app', name: c.name };
+    return g;
+  }).map((g) => (g.kind === 'media' && g.what != null && !m.playWhat(g.what) ? (({ what: _w, ...rest }) => rest)(g) : g));
+}
+export const liveMacOf = (m, tools) => liveMacsOf(m, tools)[0] ?? null;
+/** v6.8.8.10 s2 (B1): why a row is wrong, in a few words (the first difference, the values compared), or null when it is
+ *  right. Cause (Ty's 12-20 Gemma check-up: mh3 and mh5 showed `command: media` and `command: set_timer` both expected and
+ *  read, and failed, with nothing saying why). Pure. */
+export function macWrongWhy(t, r) {
+  if (r.act !== t.act) return `act ${r.act}, wanted ${t.act}`;
+  if (t.use && !(r.uses ?? []).some((u) => u.name === t.use.tool && (!t.use.kind || u.kind === t.use.kind))) return `no ${t.use.tool} ${t.use.kind ?? ''} call${(r.uses ?? []).length ? `, called ${(r.uses ?? []).map((u) => `${u.name}${u.kind ? ` ${u.kind}` : ''}`).join(', ').slice(0, 80)}` : ''}`.replace(/\s+/g, ' ');
+  if (!t.mac) return null;
+  const g = r.mac, q = (v) => (v == null || v === '' ? 'none' : `"${String(v).slice(0, 60)}"`);
+  if (!g) return `no command named, wanted ${t.mac.kind}`;
+  if (g.kind !== t.mac.kind) return `kind ${g.kind}, wanted ${t.mac.kind}`;
+  if (t.mac.name && !(g.name ?? '').includes(t.mac.name)) return `name ${q(g.name)}, wanted ${q(t.mac.name)}`;
+  if (t.mac.action && g.action !== t.mac.action) return `action ${q(g.action)}, wanted ${q(t.mac.action)}`;
+  if (t.mac.seconds != null && g.seconds !== t.mac.seconds) return `${g.seconds ?? 'no'} seconds, wanted ${t.mac.seconds}`;
+  if (t.mac.what && !(g.what ?? '').includes(t.mac.what)) return `what ${q(g.what)}, wanted ${q(t.mac.what)}`;
+  if (t.mac.browser && !(g.browser ?? '').includes(t.mac.browser)) return `browser ${q(g.browser)}, wanted ${q(t.mac.browser)}`;
+  if (t.mac.words && !t.mac.words.every((w) => (g.target ?? '').includes(w))) return `target ${q(g.target)}, wanted ${t.mac.words.join(' ')}`;
+  if (t.mac.notWords && t.mac.notWords.some((w) => (g.target ?? '').includes(w))) return `target ${q(g.target)} names ${t.mac.notWords.find((w) => (g.target ?? '').includes(w))}`;
+  return null;
+}
 /** A row is right: its act, and for a Mac sentence the command it named. Pure. */
 export function macRight(t, r) {
   if (r.act !== t.act) return false;
+  // v6.8.8.10 s4 (C2): a desk or document sentence is right only when its tool was called with its kind.
+  if (t.use && !(r.uses ?? []).some((u) => u.name === t.use.tool && (!t.use.kind || u.kind === t.use.kind))) return false;
   if (!t.mac) return true;
   const g = r.mac;
   if (!g || g.kind !== t.mac.kind) return false;
@@ -298,7 +358,10 @@ export function pccToolLists(m) {
   return [{ key: 'full', prefix: 'pccFull', tools: [...m.turnToolsNow()] }, { key: 'five', prefix: 'pccFive', tools: five }, { key: 'noLook', prefix: 'pccNoLook', tools: five.filter((t) => nameOf(t) !== 'look_up') },
     { key: 'short-mac', prefix: 'pccShortMac', tools: [...m.turnToolsFor('short')], withMac: true },
     // v6.8.8.8 s4 (X4): the short list, asked only the eight mac-history sentences, each with the made-up history.
-    { key: 'mac-history', prefix: 'pccMacHistory', tools: [...m.turnToolsFor('short')], macHistory: true }]
+    { key: 'mac-history', prefix: 'pccMacHistory', tools: [...m.turnToolsFor('short')], macHistory: true },
+    // v6.8.8.10 s4 (C2): the short list with the Desktop Bridge's tool (all three kinds) and the document tool, for the
+    // check-up's desk and document sentences only (checkupOnly: the probe's private-cloud steps leave it out).
+    ...(m.DOCUMENT_TOOL && m.desktopContextTool ? [{ key: 'desk-doc', prefix: 'pccDeskDoc', tools: [...m.turnToolsFor('short'), m.desktopContextTool(['finder', 'browser_tab', 'clipboard']), m.DOCUMENT_TOOL], checkupOnly: true }] : [])]
     .map((l) => ({ ...l, rule: l.tools.some((t) => nameOf(t) === 'calculate') ? m.CALCULATE_RULE : '' }));
 }
 /** Look-ups asked for where none was wanted: a call that read as look_up on a sentence whose act is not look_up. Pure. */
@@ -325,7 +388,7 @@ export async function runPccTools(ctx) {
   const set = PCC_TOOLS_SET.map((id) => script.find((t) => t.id === id)).filter(Boolean);
   const chosen = PCC_TOOLS_SET.map((id) => contexts.find((c) => c.turn.id === id)).filter(Boolean);
   // P4: `--only-list <key>` runs one named list (Ty's step: just the short list with on_this_mac).
-  const every = pccToolLists(m), lists = ctx.onlyList ? every.filter((l) => l.key === ctx.onlyList) : every;
+  const every = pccToolLists(m).filter((l) => !l.checkupOnly), lists = ctx.onlyList ? every.filter((l) => l.key === ctx.onlyList) : every;
   if (!lists.length) { say(ctx, `--only-list ${ctx.onlyList}: not a list of this step. Its lists: ${every.map((l) => l.key).join(', ')}.`); return { status: 'not-run', code: 'UNKNOWN_LIST' }; }
   const macContexts = MAC_SENTENCES.map((t, i) => ({ turn: t, before: MAC_SENTENCES.slice(0, i).map((x) => ({ said: x.text, reply: '' })) }));
   const historyContexts = MAC_HISTORY_SENTENCES.map((t) => ({ turn: t, before: [], history: historyOf(t) }));
@@ -397,10 +460,10 @@ export async function qwenLiveRead(ctx, s, c, sampling) {
 /** The check-up's reader (tools-evals.mjs): one local read of one sentence asked as the private cloud is, under a named list. */
 export async function qwenRead(ctx, m, c, today, list) {
   return qwenAsk(ctx, c, { requestId: `replay-qwen-${c.turn.id}-${Date.now().toString(36)}`, temperature: 0, maxTokens: 300, tools: list.tools,
-    messages: c.history ? historyReaderMessages(m, c.turn.text, c.history, today, list) : m.readerMessages(c.turn.text, c.before, today, list.rule ?? '') }, m.actOfToolCalls);
+    messages: c.history ? historyReaderMessages(m, c.turn.text, c.history, today, list) : m.readerMessages(c.turn.text, c.before, today, list.rule ?? '') }, m.actOfToolCalls, m);   // s4 (C2): the app's own functions, to judge as LocAI runs it
 }
 /** One local ask of one sentence with the body given: the tools she called, and the worker's own numbers for the ask. */
-async function qwenAsk(ctx, c, request, actOfToolCalls) {
+async function qwenAsk(ctx, c, request, actOfToolCalls, /** s4 (C2): the bundled app, or null (raw reading) */ m = null) {
   const f = ctx.fetchImpl ?? fetch, t0 = performance.now();
   try {
     const r = await f(`${LAUNCHER}/tai/local/generate`, { method: 'POST', headers: { 'x-locai-client': 'locai-app', 'content-type': 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(120_000),
@@ -419,7 +482,7 @@ async function qwenAsk(ctx, c, request, actOfToolCalls) {
     if (failed) return { id: c.turn.id, ok: false, ms, code: failed };
     const act = actOfToolCalls(tools), look = tools.find((t) => t.name === 'look_up');
     const num = (v) => (Number.isFinite(v) ? v : null);
-    return { id: c.turn.id, ok: true, act, ms, ...(act === 'look_up' ? { query: queryOf(look?.arguments) } : {}), ...(act === 'command' ? { mac: macOf(tools) } : {}), ...(c.history ? { macs: macsOf(tools) } : {}),
+    return { id: c.turn.id, ok: true, act, ms, ...(act === 'look_up' ? { query: queryOf(look?.arguments) } : {}), ...(act === 'command' ? { mac: liveMacOf(m, tools) } : {}), ...(c.history ? { macs: liveMacsOf(m, tools) } : {}), ...(c.turn.use ? { uses: usesOf(tools) } : {}),
       firstTextMs: num(done.firstVisibleTextMs), tokensPerSecond: num(metrics.outputTokensPerSecond), cachedPromptTokens: num(metrics.cachedPromptTokens) ?? 0,
       toolUnparsed: num(metrics.toolUnparsed) ?? 0, toolDropped: num(metrics.toolDropped) ?? 0, peakGb: num(metrics.mlxPeakMemoryGb), activeGb: num(metrics.mlxActiveMemoryGb) };
   } catch (e) { return { id: c.turn.id, ok: false, ms: Math.round(performance.now() - t0), code: e?.name === 'TimeoutError' ? 'timeout' : (e?.cause?.code ?? e?.code) === 'ECONNREFUSED' ? 'not-running' : 'request-failed' }; }

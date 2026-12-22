@@ -13,7 +13,7 @@ import { loadDeepBrainChoice, subscribeDeepBrain, deepBrainRevision } from '../u
 import { readBrainUse, brainUseRows, brainUseLine, type BrainUse } from '../utils/tai/brains/brainUse';   // v6.8.8.9 s2 (F3)
 import { refreshPaidSpend } from '../utils/tai/brains/paidSpend';   // F1: the launcher's paid rows, read where use is shown
 import { seatedLocalModel, localLabelOf } from '../utils/tai/localModels';
-import { liveSpendNow, liveSpendWords, subscribeLiveSpend, liveSpendRevision } from '../utils/tai/brains/realtimeSpend';   // v6.8.8.9 s9 (0.8)
+import { liveSpendNow, subscribeLiveSpend, liveSpendRevision, realtimeChipOf, realtimeSelected, realtimeToday } from '../utils/tai/brains/realtimeSpend';   // v6.8.8.9 s9 (0.8); s5 (0.6)
 
 export function TiaQuotaChip() {
   const revision = useSyncExternalStore(subscribePccAccount, pccAccountRevision, pccAccountRevision);
@@ -43,7 +43,7 @@ export function TiaQuotaChip() {
   /* v6.8.8.9 s9 (0.8): while a Grok Realtime or Gemini Live conversation runs, its running estimate beside the private-cloud
      count, marked "est." (Grok: rate × time connected; Gemini Live: the provider's usage, estimated). */
   useSyncExternalStore(subscribeLiveSpend, liveSpendRevision, liveSpendRevision);
-  const rt = liveSpendNow();
+  const rt = realtimeChipOf(liveSpendNow(), realtimeSelected(), m => realtimeToday(m));   // s5 (0.6): also while a paid realtime card is selected
   const eachLine = byModel.some(x => x.model !== c?.model) ? ` This run: ${byModel.map(x => `${paidModelOf(x.model)?.label ?? x.model} ${usdWords(x.spend.usd)}`).join('; ')}.` : '';
   // v6.8.8.7 s3 (F4): the chip's detail leads to Check-up › Health › Private cloud use (nothing else on her main stage).
   return <button type="button" className="tia-quota-chip" onClick={() => requestLabView({ lens: 'tai', tab: 'health' })}
@@ -53,6 +53,6 @@ export function TiaQuotaChip() {
     <span data-tia-pcc-count><span aria-label="Apple's private cloud">{PROVIDER_GLYPH.apple}</span> <strong>{account === 'reading' ? 'checking…' : accountChipWords(a)}</strong></span>
     {pro && <span data-tia-cloud-pro-count> · <span aria-label="Cloud Pro">{PROVIDER_GLYPH.apple}</span> Cloud Pro <strong>{cloudProChipWords(a)}</strong></span>}
     {/* P2: while "Apple + Paid Cloud" is selected the paid part wears its provider's tint (the shell's --card-accent). */}
-    {rt && <span data-tia-realtime-spend={rt.provider} title="An estimate while it runs; the receipt is written when the conversation ends."> · <span aria-label={rt.label}>{PROVIDER_GLYPH[rt.provider]}</span> <strong>{liveSpendWords(rt)}</strong></span>}
+    {rt && <span data-tia-realtime-spend={rt.provider} data-tia-realtime-live={rt.live ? 'live' : 'today'} title={rt.live ? 'An estimate while it runs; the receipt is written to the ledger when the conversation ends.' : "Today's estimated total for this card, from each conversation's receipt (Accounts › Ledger)."}> · <span aria-label={rt.label}>{PROVIDER_GLYPH[rt.provider]}</span> <strong>{rt.words}</strong></span>}
     {paid && <span data-tia-paid-spend style={{ color: 'var(--card-accent)' }}> · <span aria-label={paid.name}>{paid.glyph}</span> <strong>{usdWords(paid.spend.usd)}</strong></span>}</button>;
 }

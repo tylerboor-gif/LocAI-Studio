@@ -107,6 +107,13 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
      pinned for each profile (the system message and her tools; in memory only, never written) and has a new worker of that
      profile read it the moment it is ready, before any conversation starts. */
   const pinnedStarts = new Map();
+  /* v6.8.8.10 s1 (0.3). Cause (Ty's 12-20 records: `warmRead.code` prime-busy on the first turn after a start): the read at
+     readiness (pinAtReady) and the page's own warm read of the same stable start (qwenResponder prepare) are asked at the
+     same moment, and the second was refused while the first read the very prompt it asked for. A warm read asked while one
+     of the same messages and tools runs waits for it and is answered with its result (`shared`); a different one is still
+     refused, one read at a time. */
+  let primeInFlight = null;   // { key, pin, done: Promise<{ status, b }> }
+  const primeKeyOf = (messages, tools) => createHash('sha256').update(JSON.stringify([messages, tools ?? null])).digest('hex');
   async function pinAtReady(mine) {
     const end = now() + loadTimeoutMs;
     while (child === mine && now() < end) {
@@ -118,13 +125,14 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       const start = pinnedStarts.get(profileKey);
       if (!start || primePending || activeRequest) return;
       primePending = true; primeStats.atReady = (primeStats.atReady ?? 0) + 1;
+      let settle; const flight = primeInFlight = { key: primeKeyOf(start.messages, start.tools), pin: true, done: new Promise(r => { settle = r; }) };
       try {
         const r = await workerCall('/prime', { messages: start.messages, ...(start.tools !== undefined ? { tools: start.tools } : {}), pin: true }, AbortSignal.timeout(120_000));
         const b = await r.json().catch(() => ({}));
-        notePrime(start.messages, r.status, b);
+        notePrime(start.messages, r.status, b); settle({ status: r.status, b });
         if (b?.error?.code === 'prime-unsupported') void noteWarmRefused(b.error.message);   // s10 (Z6)
-      } catch { notePrime(start.messages, 503, { code: 'prime-interrupted' }); }
-      finally { primePending = false; }
+      } catch { notePrime(start.messages, 503, { code: 'prime-interrupted' }); settle({ status: 503, b: { error: { code: 'prime-interrupted', message: 'The prime did not finish.' } } }); }
+      finally { primePending = false; if (primeInFlight === flight) primeInFlight = null; }
       return;
     }
   }
@@ -522,25 +530,33 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       const asked = Array.isArray(body?.messages) ? body.messages : [];
       if (!child || !port) { notePrime(asked, 503, { code: 'not-ready' }); json(503, { ok: false, error: `${profile?.label ?? 'The local model'} is not ready; nothing was primed.`, code: restartPending ? 'restarting' : 'not-ready' }); return true; }
       if (activeRequest) { notePrime(asked, 409, { code: 'busy-generating' }); json(409, { ok: false, error: 'Qwen is answering; nothing was primed.', code: 'busy-generating' }); return true; }
-      if (primePending) { notePrime(asked, 409, { code: 'prime-busy' }); json(409, { ok: false, error: 'A prime is already running.', code: 'prime-busy' }); return true; }
       const messages = body?.messages;
+      // 0.3: the answer to a warm read, from the worker's status and body (shared with a read of the same start).
+      const answer = (status, b, extra = {}) => {
+        const answeredBy = typeof b?.profile === 'string' ? { profile: b.profile.slice(0, 40) } : {};   // s10 (Z3): the profile that answered
+        if (status >= 200 && status < 300) json(200, { ok: true, ...answeredBy, remembered: b.remembered === true, promptTokens: b.promptTokens, cachedPromptTokens: b.cachedPromptTokens, boundaryTokens: b.boundaryTokens, exactBoundary: b.exactBoundary, ms: b.ms, ...(b.pinned === true ? { pinned: true } : {}), ...extra });
+        else json(status, { ok: false, ...answeredBy, error: b?.error?.message ?? 'Qwen refused the prime.', code: b?.error?.code ?? 'prime-refused', ...extra });
+      };
+      if (primePending) {
+        const f = primeInFlight;
+        if (f && Array.isArray(messages) && f.key === primeKeyOf(messages, body.tools) && (f.pin || body.pin !== true)) { const { status, b } = await f.done; answer(status, b, { shared: true }); primeStats.shared = (primeStats.shared ?? 0) + 1; return true; }
+        notePrime(asked, 409, { code: 'prime-busy' }); json(409, { ok: false, error: 'A prime is already running.', code: 'prime-busy' }); return true;
+      }
       if (!Array.isArray(messages) || !messages.length || messages.length > 63 || messages[0]?.role !== 'system') { json(422, { ok: false, error: 'A prime is { messages: [{ role: "system", content }, …] }.', code: 'prime-messages' }); return true; }
       primePending = true;
+      let settle; const flight = primeInFlight = { key: primeKeyOf(messages, body.tools), pin: body.pin === true, done: new Promise(r => { settle = r; }) };
       const ctl = new AbortController(); streams.add(ctl);
       const timer = setTimeout(() => ctl.abort(), 120_000); timer.unref?.();
       try {
         // v6.8.8.9 s1 Gate B (B7): the tools the next turn will offer go with its prime, so the prefix it reads is that turn's.
         const r = await workerCall('/prime', { messages, ...(body.tools !== undefined ? { tools: body.tools } : {}), ...(body.pin === true ? { pin: true } : {}) }, ctl.signal);   // v6.8.8.9 s3 (A1): the stable start, kept
         const b = await r.json().catch(() => ({}));
-        notePrime(messages, r.status, b);
+        notePrime(messages, r.status, b); settle({ status: r.status, b });
         if (r.ok && body.pin === true) pinnedStarts.set(profileKey, { messages, tools: body.tools });   // v6.8.8.9 s4 (A1)
-        // s10 (Z3): the profile that answered, read from the worker; (Z6) a refusal as unsupported is recorded with the worker's states.
-        const answeredBy = typeof b?.profile === 'string' ? { profile: b.profile.slice(0, 40) } : {};
-        if (r.ok) json(200, { ok: true, ...answeredBy, remembered: b.remembered === true, promptTokens: b.promptTokens, cachedPromptTokens: b.cachedPromptTokens, boundaryTokens: b.boundaryTokens, exactBoundary: b.exactBoundary, ms: b.ms, ...(b.pinned === true ? { pinned: true } : {}) });
-        else json(r.status, { ok: false, ...answeredBy, error: b?.error?.message ?? 'Qwen refused the prime.', code: b?.error?.code ?? 'prime-refused' });
+        answer(r.status, b);   // (Z6) a refusal as unsupported is recorded with the worker's states, below
         if (b?.error?.code === 'prime-unsupported') void noteWarmRefused(b.error.message);
-      } catch { notePrime(messages, 503, { code: 'prime-interrupted' }); json(503, { ok: false, error: 'The prime did not finish; nothing fell back to a provider.', code: 'prime-interrupted' }); }
-      finally { clearTimeout(timer); streams.delete(ctl); primePending = false; }
+      } catch { notePrime(messages, 503, { code: 'prime-interrupted' }); settle({ status: 503, b: { error: { code: 'prime-interrupted', message: 'The prime did not finish; nothing fell back to a provider.' } } }); json(503, { ok: false, error: 'The prime did not finish; nothing fell back to a provider.', code: 'prime-interrupted' }); }
+      finally { clearTimeout(timer); streams.delete(ctl); primePending = false; if (primeInFlight === flight) primeInFlight = null; }
       return true;
     }
     if (url.pathname !== '/tai/local/generate') { json(404, { error: 'Unknown local intelligence route.' }); return true; }

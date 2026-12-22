@@ -152,7 +152,7 @@ await provesAsync({ claim: ['v683.session.paid_consent_required', 'v683.session.
   const controller = new TaiSessionController({ adapters: { 'xai-realtime': paidAdapter }, now: c.now, timers: c.timers });
   await assert.rejects(() => controller.start('xai-realtime'), /consent/, 'no consent → no connection');
   await assert.rejects(() => controller.start('xai-realtime', { consent: { acknowledgedRatePerMinuteUsd: 0.05, capMs: 120_000, tools: [] } }), /does not match/);
-  await assert.rejects(() => controller.start('xai-realtime', { consent: { acknowledgedRatePerMinuteUsd: 0.08, capMs: 120_000, tools: ['web_search'] } }), /tools are disabled/);
+  await assert.rejects(() => controller.start('xai-realtime', { consent: { acknowledgedRatePerMinuteUsd: 0.08, capMs: 120_000, tools: ['web_search'] } }), /never offers/);   // v6.8.8.10 s3 Gate B (Rule 19): the controller names realtime tools, so a provider tool outside them says "A provider tool LocAI never offers was named"
   await assert.rejects(() => controller.start('apple-local'), /No apple-local adapter/, 'a missing local adapter never falls back to a paid one');
   assert.equal(connects, 0);
   await controller.start('xai-realtime', { consent: { acknowledgedRatePerMinuteUsd: 0.08, capMs: 120_000, tools: [] } });
@@ -201,12 +201,14 @@ await provesAsync({ claim: 'v683.voice.durable_derived_receipt', id: 'v683.p3.vo
 provesStatic({ claim: 'v683.session.controller_host_agnostic', id: 'v683.p0.controller_no_host_authority', sourceRef: 'src/utils/tai/sessionController.ts + sessionProtocol.ts imports' }, () => {
   const sources = ['sessionController', 'sessionProtocol', 'voiceAdapter', 'audioCoordinator', 'fixtureAdapter'].map(f => readFileSync(`src/utils/tai/${f}.ts`, 'utf8')).join('\n');
   const imports = [...sources.matchAll(/from\s+['"]([^'"]+)['"]/g)].map(m => m[1]);
-  assert.deepEqual(imports.filter(i => !/^\.\/(sessionProtocol|voiceAdapter|audioCoordinator|abortable|geminiLiveConsent|conversationBrains|localModels|brains\/deepBrainNames)$/.test(i)), [], 'the controller layer imports nothing from Test Lab, React, navigation or brokers');
+  assert.deepEqual(imports.filter(i => !/^(\.\/(sessionProtocol|voiceAdapter|audioCoordinator|abortable|geminiLiveConsent|conversationBrains|localModels|brains\/deepBrainNames)|\.\.\/\.\.\/\.\.\/scripts\/tai-native\/realtime-tools\.mjs)$/.test(i)), [], 'the controller layer imports nothing from Test Lab, React, navigation or brokers');
   // v6.8.8.9 s5 (0.3): the brain names read the seated local model's name, so this module imports the profile list (localModels.ts, which imports only the profile JSON): data, no host authority
   const importsOf = (f: string) => [...readFileSync(f, 'utf8').matchAll(/from\s+['"]([^'"]+)['"]/g)].map(m => m[1]);
   assert.deepEqual(importsOf('src/utils/tai/brains/deepBrainNames.ts'), ['../localModels'], 'v6.8.8.2 Gate F (F4): the one module the protocol reads brain names from imports only the local model profile list');
   assert.deepEqual(importsOf('src/utils/tai/localModels.ts'), ['../../../scripts/local-models.json'], 'and that list imports only the profiles file');
   assert.deepEqual([...readFileSync('src/utils/tai/conversationBrains.ts', 'utf8').matchAll(/from\s+['"]([^'"]+)['"]/g)].map(m => m[1]), ['./brains/deepBrainNames', './localModels'], 'v6.8.8.8 s8 (X3): the protocol\'s routeChip reads who read a turn from conversationBrains.ts, which imports only the brain names and (v6.8.8.9 s5 0.3) the local model profile list');
+  // v6.8.8.10 s3 (Gate B): the one data file the controller reads her realtime tool names from imports nothing (a list and a checker, no host authority)
+  assert.deepEqual([...readFileSync('scripts/tai-native/realtime-tools.mjs', 'utf8').matchAll(/^import\s.*from\s+['"]([^'"]+)['"]/gm)].map(m => m[1]), [], 'the realtime tool list imports nothing');
   assert.doesNotMatch(sources, /fetch\(|inferenceFetch|navigateLabPlan|recordLedger|emitTestLabEvent/);
 });
 

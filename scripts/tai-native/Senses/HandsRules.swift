@@ -139,12 +139,15 @@ func handsControlCategory(_ name: String) -> String? {
     }
     return nil
 }
-/// s10 (H4): what a press needs in this build, in H4's order: "refused" (a sensitive window), "not-offered" (pay), "card"
-/// (send or delete, whatever the pill), else his pressing pill ("ask" or "free").
-func handsPressConsent(category: String?, pressing: String, windowSensitive: Bool) -> String {
+/// v6.8.8.10 s1 (Gate B): the kinds his own pill may free (sending, deleting); held equal to hands-acts.mjs HANDS_RELAXABLE.
+let handsRelaxable = ["send", "delete"]
+/// s10 (H4): what a press needs, in H4's order: "refused" (a sensitive window), "not-offered" (pay), for send or delete
+/// "card" (its own card) unless `relaxed` (the kinds his pill set to "On her own") holds that kind, else his pressing pill
+/// ("ask" or "free"). Held equal to hands-acts.mjs handsPressConsent.
+func handsPressConsent(category: String?, pressing: String, windowSensitive: Bool, relaxed: [String] = []) -> String {
     if windowSensitive { return "refused" }
     if category == "pay" { return "not-offered" }
-    if category == "send" || category == "delete" { return "card" }
+    if let kind = category, kind == "send" || kind == "delete" { return handsRelaxable.contains(kind) && relaxed.contains(kind) ? "free" : "card" }
     return pressing == "free" ? "free" : "ask"
 }
 /// s10Z (F2): a place she may put the cursor herself when nothing usable has the focus: a text area or a text field (not a

@@ -208,9 +208,35 @@ const SAID_FOR_CODE: Readonly<Record<string, string>> = Object.freeze({
   BAD_PATH: "I couldn't open that file from where it is, so nothing was changed.",
 });
 export const DOCUMENT_CODES_SAID = Object.freeze(Object.keys(SAID_FOR_CODE));
+/* v6.8.8.10 s2 (0.3). Cause (Ty's 12-20 Gemma edit, tai-mxw7ucne: three failed edits in a row, each heard as the same
+   sentence word for word): a failure that is worth asking again (the change did not fit, the part was not there) had one
+   line. Each now has a few plain ways to say it, every one true (nothing was changed; house rule 4), and the line said last
+   for that code is not said next. The first of each row is the line the table above holds. */
+const SAID_AGAIN: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  BAD_CHANGE: Object.freeze([SAID_FOR_CODE.BAD_CHANGE!,
+    "That edit didn't come out in a shape I could apply, so the file is unchanged. Tell me the change once more?",
+    "I couldn't apply that change, so nothing in the file moved. Say what you'd like changed and I'll have another go.",
+    "Hmm, that change didn't land, and the file is just as it was. Want to tell me again?"]),
+  NO_SUCH_PART: Object.freeze([SAID_FOR_CODE.NO_SUCH_PART!,
+    "I pointed at a part the file doesn't have, so nothing changed. Say it again and I'll look more carefully.",
+    "That part isn't in the file, so I left it as it was. Tell me once more and I'll find the right spot."]),
+});
+const lastSaidFor = new Map<string, string>();
+let pickSaid: (n: number) => number = n => Math.floor(Math.random() * n);
+/** 0.3: tests fix the pick (index of n), and clear what was said last. */
+export function setDocumentLinePickForTests(f: ((n: number) => number) | null): void { pickSaid = f ?? (n => Math.floor(Math.random() * n)); lastSaidFor.clear(); }
+/** LocAI's line for a document code: its row's lines (a code worth asking again) never the one said last for that code. */
 export function documentSaidLine(code: string, _error = ''): string {
+  const row = SAID_AGAIN[code];
+  if (row?.length) {
+    const fresh = row.filter(l => l !== lastSaidFor.get(code)), line = fresh[Math.min(fresh.length - 1, Math.max(0, pickSaid(fresh.length)))] ?? row[0]!;
+    lastSaidFor.set(code, line);
+    return line;
+  }
   return SAID_FOR_CODE[code] ?? "I couldn't do that to the file. Nothing was changed.";
 }
+/** 0.3: every line a code may be said with (a test reads it). */
+export const documentLinesFor = (code: string): readonly string[] => SAID_AGAIN[code] ?? (SAID_FOR_CODE[code] ? [SAID_FOR_CODE[code]!] : []);
 /* v6.8.8.9 s8 (0.5). Cause (the same conversation: a PDF attached, "two bullets in the past tense"; the folder card came first,
    he approved a folder, and only then did the worker refuse the PDF): the kind was learnt from the worker after the card.
    The kind is read from the file's name before anything is asked (the worker's own lists, scripts/locai-doc-worker.py KINDS

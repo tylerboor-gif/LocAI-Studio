@@ -11,7 +11,10 @@ export declare const HANDS_READ_CONTROLS_MAX: number;
 export declare const HANDS_PATH_SEPARATOR: RegExp;
 export declare function handsControlWords(name: string): string[];
 export declare function handsControlCategory(name: string): HandsControlKind | null;
-export declare function handsPressConsent(category: HandsControlKind | null, pressing?: 'ask' | 'free', windowSensitive?: boolean): 'refused' | 'not-offered' | 'card' | 'ask' | 'free';
+/** v6.8.8.10 s1 (Gate B): the kinds his own pill may free. */
+export declare const HANDS_RELAXABLE: readonly ['send', 'delete'];
+export declare function handsRelaxedKinds(relaxed: readonly string[] | { send?: 'ask' | 'free'; delete?: 'ask' | 'free' } | null | undefined): Array<'send' | 'delete'>;
+export declare function handsPressConsent(category: HandsControlKind | null, pressing?: 'ask' | 'free', windowSensitive?: boolean, relaxed?: readonly string[] | { send?: 'ask' | 'free'; delete?: 'ask' | 'free' }): 'refused' | 'not-offered' | 'card' | 'ask' | 'free';
 export declare const HANDS_TYPE_STEP_MAX_CHARS: number;
 export declare const HANDS_READ_MAX_CHARS: number;
 export declare const HANDS_NEVER_TOUCH_SEEDS: ReadonlyArray<Readonly<{ bundleId: string; name: string }>>;

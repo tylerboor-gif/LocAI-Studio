@@ -9,7 +9,7 @@
  *  Subjects: Qwen (free; through the launcher's own loopback route to the local worker) in every size, and Apple's
  *  private cloud in a Full check-up only (each case one call of its allowance, counted in the plan line before it starts;
  *  purpose `checkup`). Rows carry the case's id, his sentence (made up), the act wanted and the act read. */
-import { appCode, pccToolLists, PCC_TOOLS_SET, MAC_SENTENCES, MAC_HISTORY_SENTENCES, historyOf, contextsFor, macRight, qwenRead, pccRead } from '../probe/probes/replay-readers-lib.mjs';
+import { appCode, pccToolLists, PCC_TOOLS_SET, MAC_SENTENCES, MAC_HISTORY_SENTENCES, DESK_DOC_SENTENCES, historyOf, contextsFor, macRight, macWrongWhy, qwenRead, pccRead } from '../probe/probes/replay-readers-lib.mjs';
 import { loadReplayScript } from '../probe/probes/replay.mjs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,11 +22,14 @@ export function toolCases(script) {
   const short = [...PCC_TOOLS_SET.map(id => contexts.find(c => c.turn.id === id)).filter(Boolean),
     ...MAC_SENTENCES.map((t, i) => ({ turn: t, before: MAC_SENTENCES.slice(0, i).map(x => ({ said: x.text, reply: '' })) }))].map(c => ({ ...c, list: 'short-mac' }));
   const history = MAC_HISTORY_SENTENCES.map(t => ({ turn: t, before: [], history: historyOf(t), list: 'mac-history' }));
-  return [...short, ...history];
+  // v6.8.8.10 s4 (Gate C2): the desk and document sentences, each on its own (no conversation before it), on the desk-doc list.
+  const deskDoc = DESK_DOC_SENTENCES.map(t => ({ turn: t, before: [], list: 'desk-doc' }));
+  return [...short, ...history, ...deskDoc];
 }
 /** One judged row for the check-up's results. Pure. */
-export const toolRow = (c, r) => ({ id: String(c.turn.id), input: String(c.turn.text).slice(0, 300), expected: c.turn.mac ? `${c.turn.act}: ${c.turn.mac.kind}` : c.turn.act,
-  actual: r.ok ? (r.act === 'command' && r.mac ? `command: ${r.mac.kind}` : r.act) : `not answered (${r.code})`, pass: !!r.ok && macRight(c.turn, r), ms: r.ms ?? null, ...(r.ok ? {} : { grade: 'not-run' }) });
+export const toolRow = (c, r) => ({ id: String(c.turn.id), input: String(c.turn.text).slice(0, 300), expected: c.turn.mac ? `${c.turn.act}: ${c.turn.mac.kind}` : c.turn.use ? `${c.turn.use.tool}: ${c.turn.use.kind}` : c.turn.act,
+  // v6.8.8.10 s2 (B1): a wrong row says why in `actual` (macWrongWhy: the first difference, the values compared).
+  actual: r.ok ? `${r.act === 'command' && r.mac ? `command: ${r.mac.kind}` : r.act}${macRight(c.turn, r) ? '' : ` (${macWrongWhy(c.turn, r) ?? 'wrong'})`}` : `not answered (${r.code})`, pass: !!r.ok && macRight(c.turn, r), ms: r.ms ?? null, ...(r.ok ? {} : { grade: 'not-run' }) });
 
 /** Run the skill for one subject. `fetchImpl` reaches the launcher (its own loopback routes). */
 export async function runToolsSkill({ subject, signal = null, now = () => Date.now(), onProgress = () => {}, fetchImpl, root = ROOT, app = null, today = null }) {

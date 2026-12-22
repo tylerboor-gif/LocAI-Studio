@@ -29,14 +29,17 @@ proves({ ...C, evidence: 'source-static', id: 'v6889.s8.r4.the_first_set_holds_t
 
 /* ── 2: the yes or no's request ── */
 const SAID = 'A made-up message to say.';
-await provesAsync({ ...C, id: 'v6889.s8.r4.the_yes_or_no_asks_as_today_while_the_line_is_not_live_and_the_prompt_holds_the_line', sourceRef: 'router/commandRead.ts readCommand, lastDidPrompt, LAST_DID_LIVE' }, async () => {
+await provesAsync({ ...C, id: 'v6889.s8.r4.the_yes_or_no_asks_with_the_line_when_given_one_and_as_today_with_none_and_the_prompt_holds_the_line', sourceRef: 'router/commandRead.ts readCommand, lastDidPrompt, LAST_DID_LIVE' }, async () => {
+  // v6.8.8.10 s1 (A2) rewrite: the line is live (LAST_DID_LIVE true; hybridBrain gives it only after a play or a media command, proved in v68810-s1-a2-last-did.ts).
   const seen: unknown[][] = [];
   const ask: CommandAsk = async (...args) => { seen.push(args); return { values: { act: false }, ms: 1 }; };
   const r = await readCommand(SAID, { candidate: 'simple', ask, lastDid: 'Paused Music.' });
   assert.equal(r.commands.length, 0); assert.equal(seen.length, 1, 'one question');
-  assert.equal(LAST_DID_LIVE, false, 'the line is off until his Mac\'s measure says it may go live');
-  assert.equal(seen[0]!.length >= 4 ? seen[0]![3] : undefined, undefined, 'no prompt of its own: the request is today\'s');
+  assert.equal(LAST_DID_LIVE, true, 'the line is live');
+  assert.equal(seen[0]![3], lastDidPrompt(SAID, 'Paused Music.'), 'the prompt of its own holds the line');
   const q = actQuestionLean([]); assert.equal(seen[0]![0], q.instructions); assert.deepEqual(seen[0]![1], q.schema);
+  await readCommand(SAID, { candidate: 'simple', ask });
+  assert.equal(seen[1]!.length >= 4 ? seen[1]![3] : undefined, undefined, 'no line given: no prompt of its own, the request is today\'s');
   const p = lastDidPrompt(SAID, 'A made-up line of what was done.'); assert.ok(p.includes('A made-up line of what was done.')); assert.ok(p.endsWith(SAID), 'ends with his message');
   assert.ok(lastDidPrompt(SAID, LAST_DID_SAMPLE).includes(LAST_DID_SAMPLE));
 });

@@ -8,7 +8,7 @@ import { withMemory, MEMORY_WAIT_MS } from '../../src/utils/tai/memory/withMemor
 import { withDeskFirst } from '../../src/utils/tai/senses/deskFirst';
 import { createSenseContext } from '../../src/utils/tai/senses/senseContext';
 import { setDispatchInputsForTests } from '../../src/utils/tai/capabilities/dispatch';
-import { chooseAckLine, resetAcknowledgmentForTests, GENERIC_ACK_LINE, ACK_LINES } from '../../src/utils/tai/floor/acknowledgment';
+import { chooseAckLine, resetAcknowledgmentForTests, GENERIC_ACK_LINE, ACK_LINES, setAckPickForTests } from '../../src/utils/tai/floor/acknowledgment';
 import { beginTurnFloor, turnFloor, resetTurnFloorForTests } from '../../src/utils/tai/floor/turnFloor';
 import { beginTurnTimings, peekTurnTimings, resetTurnTimingsForTests } from '../../src/utils/tai/telemetry/turnTimings';
 import { noteNativeHop, turnLoad, resetPageLoadForTests } from '../../src/utils/tai/telemetry/pageLoad';
@@ -114,10 +114,10 @@ proves({ ...C, id: 'v6874.cpa.c7.a_ready_line_is_said_never_the_last_one', sourc
   assert.equal(chooseAckLine('looking', null, only(GENERIC_ACK_LINE))!.text, GENERIC_ACK_LINE, 'no line of the row is ready: the line that is true of any turn');
   assert.equal(chooseAckLine('looking', GENERIC_ACK_LINE, only(GENERIC_ACK_LINE)), null, 'never the same line twice running');
   assert.equal(chooseAckLine('thinking', null, () => false), null, 'nothing ready: nothing is said (never a synthesis on the turn)');
-  resetAcknowledgmentForTests();
+  resetAcknowledgmentForTests(); setAckPickForTests(() => 0);   // v6.8.8.10 s1 (A1): the pick is random (fixed here); never one of the last four, so five lines at least are in use
   const said: string[] = []; let last: string | null = null;
-  for (let i = 0; i < 8; i++) { const c = chooseAckLine('thinking', last, () => true)!; assert.notEqual(c.text, last); said.push(c.text); last = c.text; }
-  assert.equal(new Set(said).size, ACK_LINES.thinking.length);
+  for (let i = 0; i < 14; i++) { const c = chooseAckLine('thinking', last, () => true)!; assert.notEqual(c.text, last); assert.ok(!said.slice(-4).includes(c.text)); said.push(c.text); last = c.text; }
+  assert.ok(new Set(said).size >= 5); resetAcknowledgmentForTests();
 });
 
 await provesAsync({ ...C, id: 'v6874.cpa.c3.apple_sessions_open_with_the_note_at_warm_up', sourceRef: 'brains/appleBrain.prepare (loadNote) → open(main/light, note); reply → no reopen on the first turn' }, async () => {

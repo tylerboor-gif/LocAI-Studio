@@ -60,9 +60,9 @@ proves({ claim: undefined as never, id: 'v6889s7.g4.the_posture_word_reads_loadi
   assert.equal(rest.label, 'Resting'); assert.ok(!('loading' in rest)); assert.deepEqual(rest, taiSessionPresentation(idle), 'ready: exactly what it was');
   const failed = taiSessionPresentation(idle, null, modelPostureWord(walk('failed', { reasons: { model: 'Not enough memory.' } }))) as { label: string; labelTitle?: string };
   assert.equal(failed.label, `${GEMMA.label} did not load`); assert.equal(failed.labelTitle, 'Not enough memory.');
-  // it replaces "Resting" only: a session that is listening or thinking keeps its own word
+  // v6.8.8.10 s3 (0.3): it replaces "Resting" and the words between turns (Waiting, Listening); a session thinking keeps its own word
   const listening = { ...idle, state: 'listening' as const, connectedAt: 2, captureActive: true };
-  assert.equal(taiSessionPresentation(listening, null, modelPostureWord(walk('warming'))).label, 'Listening');
+  assert.equal(taiSessionPresentation(listening, null, modelPostureWord(walk('warming'))).label, `Loading ${GEMMA.label}`);
   const thinking = reduceTaiSession({ ...idle, state: 'listening' as const, connectedAt: 2 }, { type: 'response.started', responseId: 'r1', source: 'local-echo', epoch: idle.epoch, at: 3 });
   assert.equal(taiSessionPresentation(thinking, null, modelPostureWord(walk('warming'))).label, taiSessionPresentation(thinking).label);
 });

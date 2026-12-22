@@ -17,7 +17,7 @@ proves({ claim: ['v6852.model_config_contract'], id: 'v6852.c2.defaults_are_the_
   resetModelConfigForTests();
   assert.deepEqual(modelConfigValues().qwen, { temperature: DEFAULT_LOCAL_MODEL.sampling.temperature, topP: DEFAULT_LOCAL_MODEL.sampling.topP, topK: DEFAULT_LOCAL_MODEL.sampling.topK ?? null, maxTokens: 512 }, 'the default profile\'s sampling (and 512 tokens) are the defaults');
   assert.deepEqual(modelConfigValues().apple, { temperature: null, maxTokens: null, guardrails: 'default' }, 'Apple\'s own defaults (nothing sent)');
-  assert.deepEqual(modelConfigValues().geminiFree, { startSensitivity: 'default', endSensitivity: 'default', silenceMs: null, prefixPaddingMs: null });
+  assert.deepEqual(modelConfigValues().geminiFree, { model: 'gemini-3.8-live', thinkingLevel: 'minimal', startSensitivity: 'default', endSensitivity: 'default', silenceMs: null, prefixPaddingMs: null });
   // Bounds come from the Gate A matrix; none exceeds a runtime ceiling.
   const q = Object.fromEntries(controlsFor('qwen').map(c => [c.key, c]));
   assert.equal((q.maxTokens as { max: number }).max, 768, 'Qwen output ceiling unchanged');
@@ -27,8 +27,10 @@ proves({ claim: ['v6852.model_config_contract'], id: 'v6852.c2.defaults_are_the_
     ['qwen', { temperature: 0.61, topP: 0.95, topK: null, maxTokens: 512 }, /steps of 0.05/], ['qwen', { temperature: '0.6', topP: 0.95, topK: null, maxTokens: 512 }, /must be a number/],
     ['qwen', { temperature: 0.6, topP: 0.95, topK: null, maxTokens: 512, topN: 40 }, /not an adjustable setting/], ['qwen', { temperature: 0.6, topP: 0.95, topK: 0, maxTokens: 512 }, /topK: must be between 1 and 200/],
     ['qwen', { temperature: 0.6, topP: 0.95, topK: 201, maxTokens: 512 }, /between 1 and 200/], ['qwen', { temperature: 0.6, topP: 0.95, topK: 1.5, maxTokens: 512 }, /steps of 1/], ['qwen', { temperature: 0.6, topP: 0.95, maxTokens: 512 }, /topK: must be a number/], ['apple', { temperature: 1.5, maxTokens: null, guardrails: 'default' }, /between 0 and 1/],
-    ['apple', { temperature: null, maxTokens: null, guardrails: 'unrestricted' }, /must be one of/], ['geminiPaid', { startSensitivity: 'default', endSensitivity: 'default', silenceMs: 50, prefixPaddingMs: null }, /between 100 and 2000/],
-    ['geminiFree', { startSensitivity: 'default', endSensitivity: 'default', silenceMs: null, prefixPaddingMs: null, thinkingLevel: 'high' }, /not an adjustable setting/],
+    ['apple', { temperature: null, maxTokens: null, guardrails: 'unrestricted' }, /must be one of/], ['geminiPaid', { model: 'gemini-3.8-live', thinkingLevel: 'minimal', startSensitivity: 'default', endSensitivity: 'default', silenceMs: 50, prefixPaddingMs: null }, /between 100 and 2000/],
+    // v6.8.8.10 s3 (A3), rule 19: thinkingLevel is now an adjustable Live control (with the model), so the stray key here is temperature, which Live never takes
+    ['geminiFree', { model: 'gemini-3.8-live', thinkingLevel: 'minimal', startSensitivity: 'default', endSensitivity: 'default', silenceMs: null, prefixPaddingMs: null, temperature: 0.5 }, /not an adjustable setting/],
+    ['geminiFree', { model: 'gemini-9-live', thinkingLevel: 'minimal', startSensitivity: 'default', endSensitivity: 'default', silenceMs: null, prefixPaddingMs: null }, /must be one of/], ['geminiFree', { model: 'gemini-live-1', thinkingLevel: 'xhigh', startSensitivity: 'default', endSensitivity: 'default', silenceMs: null, prefixPaddingMs: null }, /thinkingLevel: must be one of/],
   ] as const) {
     assert.match(sectionProblems(section, bad as never).join(' '), why, JSON.stringify(bad));
     assert.throws(() => saveModelSection(section, bad as never), /Not saved/, 'refused, not clamped');
@@ -42,7 +44,7 @@ proves({ claim: ['v6852.model_config_contract'], id: 'v6852.c2.defaults_are_the_
 proves({ claim: ['v6852.model_config_contract'], id: 'v6852.c2.persisted_versioned_restorable_and_honest_about_damage', evidence: 'production-behavior', sourceRef: 'modelConfig.ts localStorage record locai.tai.modelConfig.v1; restoreSectionDefaults; configReceipt/configId' }, () => {
   resetModelConfigForTests();
   saveModelSection('qwen', { temperature: 0.3, topP: 0.9, topK: null, maxTokens: 256 }, 1000);
-  saveModelSection('geminiPaid', { startSensitivity: 'low', endSensitivity: 'high', silenceMs: 700, prefixPaddingMs: 100 }, 1001);
+  saveModelSection('geminiPaid', { model: 'gemini-live-1', thinkingLevel: 'low', startSensitivity: 'low', endSensitivity: 'high', silenceMs: 700, prefixPaddingMs: 100 }, 1001);
   const raw = JSON.parse(localStorage.getItem('locai.tai.modelConfig.v1')!);
   assert.equal(raw.schema, MODEL_CONFIG_SCHEMA); assert.equal(raw.savedAt, 1001);
   const before = configReceipt('qwen');
@@ -56,7 +58,7 @@ proves({ claim: ['v6852.model_config_contract'], id: 'v6852.c2.persisted_version
   resetCacheOnly();
   const { config, restored } = loadModelConfig();
   assert.deepEqual(restored, ['qwen']); assert.deepEqual(config.values.qwen, DEFAULT_VALUES.qwen);
-  assert.equal(config.values.geminiPaid.silenceMs, 700, 'valid sections survive');
+  assert.equal(config.values.geminiPaid.silenceMs, 700, 'valid sections survive'); assert.equal(config.values.geminiPaid.model, 'gemini-live-1'); assert.equal(config.values.geminiPaid.thinkingLevel, 'low');
   restoreSectionDefaults('geminiPaid', 1003);
   assert.deepEqual(modelConfigValues().geminiPaid, DEFAULT_VALUES.geminiPaid);
   localStorage.setItem('locai.tai.modelConfig.v1', JSON.stringify({ schema: 'locai.tai.modelConfig/9', values: {} })); resetCacheOnly();
@@ -86,7 +88,7 @@ proves({ claim: ['v6852.model_config_contract', 'v6852.live_settings'], id: 'v68
   for (const g of MODEL_CARDS.filter(c => c.id.startsWith('gemini'))) assert.equal(g.facts.find(f => /Thinking/.test(f.label))?.state, 'unsupported', 'no thinking slider on standard Live');
   assert.equal(MODEL_CARDS.find(c => c.id === 'qwen-apple')!.family, 'hybrid');
   assert.deepEqual(geminiActivityDetection(DEFAULT_VALUES.geminiFree), {}, 'defaults send nothing new');
-  const a = geminiActivityDetection({ startSensitivity: 'low', endSensitivity: 'high', silenceMs: 700, prefixPaddingMs: 100 });
+  const a = geminiActivityDetection({ model: 'gemini-live-1', thinkingLevel: 'high', startSensitivity: 'low', endSensitivity: 'high', silenceMs: 700, prefixPaddingMs: 100 });
   assert.deepEqual(a, { startOfSpeechSensitivity: 'START_SENSITIVITY_LOW', endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH', prefixPaddingMs: 100, silenceDurationMs: 700 });
   assert.deepEqual((geminiLiveSetup({ persona: 'x', activity: a }) as { realtimeInputConfig: unknown }).realtimeInputConfig, { automaticActivityDetection: a });
   assert.deepEqual((geminiLiveSetup({ persona: 'x' }) as { realtimeInputConfig: unknown }).realtimeInputConfig, { automaticActivityDetection: {} }, 'unchanged when nothing was chosen');

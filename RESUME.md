@@ -1,25 +1,24 @@
-Ready: run 50552429346 is green on the last code commit (8c0bfd9d); the paperwork after it carries the skip marker. No Swift changed since session 8: macOS should not ask again.
+No Swift changed: no rebuild, no macOS permission prompts. The native apps' versions are unchanged.
 
-# v6.8.8.9 is built: your acceptance, about 55 minutes
+# v6.8.8.10 is closed (Gate Z.0 and Gate Z): your final check, at most 10 minutes
 
-This accepts the finished build; it is not a measure, and no step is asked twice. Each step says its minutes, private-cloud calls and dollars. In all: 0 private-cloud calls; a few cents to the realtime voice's provider in step 8.
+0 private-cloud calls. $0, or a few cents if you try the paid card's answer in step 2.
 
-**Close the CI VM.** (1 minute; 0 private-cloud calls; $0)
+Before you pull: the closing CI run (named under Status) shows green in GitHub Actions.
 
-1. GitHub Desktop: **Fetch origin**, then **Pull**. In Terminal, in the LocAI folder: `npm install`. Quit LocAI and start it again; wait for "Getting ready" to end. Allow the LocAI apps if macOS asks. (5 minutes; 0 calls; $0)
-2. TIA › Abilities, the **Controls** tab, with the window as wide as it goes: the four readouts sit in one row and the cards fill the width. Turn **Acts on her own** off, then on. Turn **Zero-egress** on, then off. (3 minutes; 0 calls; $0)
-3. On the Controls tab's **Deep brain** card press **Qwen 3.5 4B**. Open Music, and a note in Notes. Start a spoken conversation (the microphone in the composer) and say: "Play something." Then "Pause." Then "Resume." Then "Type milk and eggs in Notes." (8 minutes; 0 calls; $0)
-4. A Word file with a date in its header: press **+** beside the message box, choose the file, and ask for the date changed; on her card press **Preview** (it opens the slide-out). Then a PDF: ask for one line changed and say yes (a new PDF is made beside it). (6 minutes; 0 calls; $0)
-5. On the **Deep brain** card press **Gemma 4 E4B**. If the card says Gemma "loaded without a kept start", note the words after it; no such line means her kept start is on. Say the same four things as in step 3, and ask for the header date once. (6 minutes; 0 calls; $0)
-6. On the **Deep brain** card press **Qwen 3.5 4B** again. Then TIA › Check-up, the **Run a check** card: pick **Conversation replay**, then **Gemma**, and press **Start** with Qwen still in the seat (this proves Gemma loads on demand). About 7 minutes. Then the same with **Qwen**, about 7 minutes. On the **Skills** tab press **Export** under each brain's replay, and send both files to the planner. (16 minutes; 0 private-cloud calls; $0)
-7. In Terminal: `npm run probe -- --stage turn-1 --only hear-me --model gemma4-e4b --sha $(git rev-parse HEAD)`. Read the twelve made-up sentences aloud as it shows them; nothing is kept. Answer **y** when it asks to post. (5 minutes; 0 calls; $0)
-8. Start a realtime voice (**Grok Realtime**) for three turns and read the top bar's chip: an estimate marked "est.", a few cents. Then TIA › Check-up, the **Health** tab, Sleep: press **Run sleep now**; its row appears in the list and says who started it. (6 minutes; 0 private-cloud calls; a few cents)
+1. GitHub Desktop: **Fetch origin**, **Pull**. In Terminal, in the LocAI folder: `npm install`. Quit LocAI and start it. (2 minutes)
+   - **Z0.3:** TIA › Check-up › Health › Private cloud use shows **no new "proving its window" call** from this start.
+   - **Z0.5:** if a start brief comes, it is said once; if it is shown instead, it floats over the stage's upper left with **Got it** and TIA and the composer stay where they are.
+   - **Z0.6:** the stage's upper left shows no "My note for next time · Waiting until the Mac is idle" line.
+2. **Z0.2:** Abilities › Controls › Spending money: turn **Paid brain** off. Click the **Apple + Paid Cloud** card in the side rail: it is chosen and its settings open; it says "Paid brain is off — turn it on under Abilities › Controls › Spending money to answer with this model". Type "hi": LocAI says the paid brain is off and the next brain answers. Turn Paid brain back on if you use it. (2 minutes)
+3. **Z0.1:** turn **Hub jobs, within your limits** on, with **Qwen + Apple** (Qwen 3.5 4B). Attach a `.docx` with **+** and ask her to change one line: she edits it (Document work shows while she works) and no "Correction: The Hub…" line appears; the reply's details say `deep-first`. Optional, unattended: Check-up › **Conversation replay** on Qwen 3.5 4B. (4 minutes, replay longer)
+4. **Z0.4:** Companion: hover the readout, open **Visuals**: the Visual state preview's choice and **Play** sit on one row; open the choice: its list opens over everything and closes on a pick, a click outside or Escape. (1 minute)
 
-**Open the VM again.** Tell the session "done", with anything that did not work and the words of any line in step 5.
+Then, if it all holds: approve the pull request `v6.8.8.10` into `main` and merge it (one merge commit). Tell the session anything that did not hold. The archive branch is made in v6.8.8.11's first session (your ruling, 12-21).
 
 ## Status and links
 
-- Branch `claude/gifted-bardeen-lzshfb`. Candidate: its tip (`git rev-parse HEAD` after you Pull). Pull request to `main`: open for your review, not merged. You dispatch the milestone grid on the candidate, with the VM open, after the planner has run the whole manifest; you merge.
-- Close report [CLOSEOUT](docs/build-contract/v6.8.8.9/CLOSEOUT.md); gate report [GATE_S10](docs/build-contract/v6.8.8.9/GATE_S10.md); kickoff [SESSION_10](docs/build-contract/v6.8.8.9/SESSION_10.md); plan [PLAN](docs/build-contract/v6.8.8.9/PLAN.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
-- Older build folders are on `archive/build-contracts-to-v6.8.8.9` and the earlier archive branches.
-- Questions for Ty: in CLOSEOUT.
+- Candidate: the tip of `claude/focused-faraday-4ijoxk` (the close's code push `1fb6e08e` and this paperwork, skip marker). Not released. The closing CI run: 50929018204 (sandbox CI) on `1fb6e08e`, running when this was written; pull only once it shows green.
+- Pull request: [tylerboor-gif/LocAI-Studio#129](https://github.com/tylerboor-gif/LocAI-Studio/pull/129) `v6.8.8.10` into `main`, open for your approval (not merged).
+- Close report [CLOSEOUT](docs/build-contract/v6.8.8.10/CLOSEOUT.md); plan [PLAN](docs/build-contract/v6.8.8.10/PLAN.md); last report [GATE_S5](docs/build-contract/v6.8.8.10/GATE_S5.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
+- Questions for Ty: none open.

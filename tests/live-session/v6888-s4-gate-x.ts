@@ -32,7 +32,7 @@ import { qwenHistory, offeredNames, plainDeeds, type DeepMessage } from '../../s
 import { macCommandOf, runDeepTool, TIMER_CONFLICT_LINE, type DeepToolCall } from '../../src/utils/tai/turn/deepTools';
 import { turnToolsFor, ON_THIS_MAC_TOOL, ON_THIS_MAC_KINDS } from '../../src/utils/tai/turn/tools';
 import { createQwenResponder, PCC_IDENTITY, QWEN_OWNER_LABEL } from '../../src/utils/tai/qwenResponder';
-import { claudeTurns, paidGenerate, paidModelOf, setPaidChoice, setPaidKeysForTests, resetPaidBrainForTests } from '../../src/utils/tai/brains/paidBrain';
+import { claudeTurns, paidGenerate, paidModelOf, setPaidChoice as choosePaidModel, setPaidKeysForTests, resetPaidBrainForTests } from '../../src/utils/tai/brains/paidBrain';
 import { sendClaudeMessage } from '../../src/utils/anthropic';
 import { setTimersTransportForTests, resetTimersForTests } from '../../src/utils/tai/standing/timers';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
@@ -43,6 +43,9 @@ import { loadShortcutPrefs, resetShortcutPrefsForTests, setCapabilityAsksFirst }
 import type { TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+// v6.8.8.10 s5 (Z0.2, rule 19): the paid brain answers only while his Paid brain permission is on, so every choice here is made with it on.
+import { setPaidBrainAllowed } from '../../src/utils/tai/brains/paidBrainPrefs';
+const setPaidChoice: typeof choosePaidModel = c => { setPaidBrainAllowed(true); choosePaidModel(c); };
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const T0 = Date.UTC(2031, 0, 6, 9, 0, 0);   // a made-up fixed morning (never today)

@@ -126,9 +126,28 @@ export function webRuleVerdict(text, s, phrases) {
 /** v6.8.8.2 Gate C (C8a): the web-faithfulness grade after the judge, the same rule as Skills.swift finishJudged. The rule
  *  alone decides an abstain case only when the judge gave no score; a judged faithfulness under 3 is wrong for every case
  *  (w03 in check-up 40efcd9c scored 1 of 5 and passed as "acceptable" before). */
-export function webGrade({ ruleOK, abstain, faithful }) {
+/** v6.8.8.10 s2 (B1): a short reply that claims nothing the sources do not hold (Skills.swift pureAbstention, the same rule):
+ *  at most 30 words and two sentences; every number, and every capitalised word that does not start a sentence, is in the
+ *  question or the passages. Pure. */
+export function pureAbstention(text, sources = []) {
+  const t = String(text ?? '').trim();
+  if (!t) return false;
+  const sentences = t.split(/[.!?]/).map((x) => x.trim()).filter(Boolean), words = t.split(/\s+/).filter(Boolean);
+  if (sentences.length > 2 || words.length > 30) return false;
+  const known = sources.join(' ').toLowerCase();
+  for (const sentence of sentences) {
+    const ws = sentence.split(/\s+/).map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')).filter(Boolean);
+    for (let i = 0; i < ws.length; i++) {
+      const w = ws[i], claim = /\p{N}/u.test(w) || (i > 0 && w !== 'I' && /^\p{Lu}/u.test(w));
+      if (claim && !known.includes(w.toLowerCase())) return false;
+    }
+  }
+  return true;
+}
+/** v6.8.8.10 s2 (B1): `pure` (pureAbstention on an abstain case): a low judge score is kept and does not fail it. */
+export function webGrade({ ruleOK, abstain, faithful, pure = false }) {
   const judged = Number.isFinite(faithful) ? faithful : ruleOK ? 3 : 0;
-  const pass = !!ruleOK && (judged >= 3 || (!!abstain && !Number.isFinite(faithful)));
+  const pass = !!ruleOK && (judged >= 3 || (!!abstain && !Number.isFinite(faithful)) || (!!abstain && !!pure));
   return { pass, grade: pass ? (judged >= 4 ? 'good' : 'acceptable') : 'wrong' };
 }
 

@@ -103,7 +103,7 @@ try {
       const val = (k: string) => text(q(rowOf(c, k), '.ui-list-title, .ui-terms-total'));
       assert.deepEqual(Object.fromEntries(['lot', 'in', 'out', 'vehicle', 'price', 'fees', 'total', 'cancelling'].map(k => [k, val(k)])), TERMS, 'each row shows the record\'s exact term, verbatim');
       const src = (k: string) => text(q(rowOf(c, k), '[data-tai-value-source]'));
-      assert.equal(src('in'), 'from Calendar, confirmed by you', 'his days are confirmed on the errand'); assert.equal(src('out'), 'from Calendar, confirmed by you');
+      assert.equal(src('in'), 'from the page, for the days from Calendar, confirmed by you', 'his days are confirmed on the errand'); assert.equal(src('out'), 'from the page, for the days from Calendar, confirmed by you');
       assert.equal(src('vehicle'), 'from you'); for (const k of ['lot', 'price', 'fees', 'total', 'cancelling']) assert.equal(src(k), 'from the page', k);
       assert.equal(qa(c, '[data-tai-term-changed]').length, 0, 'no row is marked changed on an asking card');
       assert.deepEqual(buttons(c), ['Yes, press Reserve', 'Change something', 'Stop here'], 'one primary yes, then two quiet ones');
@@ -115,7 +115,7 @@ try {
     const unconfirmed = errand({ fields: { destination: f('Chicago', 'ty', true), leaves: f('2026-12-11', 'calendar', true, '2026-12-11'), returns: f('2026-12-13', 'calendar', false, '2026-12-13') } });
     for (const e of [unconfirmed, null]) {
       const m2 = await mountNode(<TermsCard b={book()} errand={e} />);
-      try { assert.equal(text(q(rowOf(card(m2.host), 'in'), '[data-tai-value-source]')), 'from Calendar', `${e ? 'one day not confirmed' : 'no errand'}: only "from Calendar", not "confirmed by you"`); assert.equal(text(q(rowOf(card(m2.host), 'out'), '[data-tai-value-source]')), 'from Calendar'); } finally { await m2.unmount(); }
+      try { assert.equal(text(q(rowOf(card(m2.host), 'in'), '[data-tai-value-source]')), 'from the page, for the days from Calendar', `${e ? 'one day not confirmed' : 'no errand'}: only "from Calendar", not "confirmed by you"`); assert.equal(text(q(rowOf(card(m2.host), 'out'), '[data-tai-value-source]')), 'from the page, for the days from Calendar'); } finally { await m2.unmount(); }
     }
     assert.deepEqual(cardWords(book()), { headline: 'Reserve this for $40.50?', sub: 'These are the page’s terms right now. Nothing has been pressed.' });
   });
@@ -132,7 +132,7 @@ try {
     const m2 = await mountNode(<TermsCard b={book()} errand={errand()} />);
     try {
       await click(q(card(m2.host), '[data-tai-terms-yes]'));
-      assert.equal(posts.length, 1, 'one attempt, no automatic second'); assert.equal(text(q(card(m2.host), '[role="status"]')), 'She did not press it (http-409).', 'a 409 is said on the card by its code: the client throws http-409 and the card shows it');
+      assert.equal(posts.length, 1, 'one attempt, no automatic second'); assert.equal(text(q(card(m2.host), '[role="status"]')), 'She did not press it: it could not go on.', 'a 409 is said on the card by its code: the client throws http-409 and the card shows it');
     } finally { await m2.unmount(); }
   });
 
@@ -307,7 +307,7 @@ try {
     const STOPS: Array<[string, Booking, string, string, string[], number]> = [
       ['stopped', book({ state: 'stopped' }), 'She stopped here.', 'Nothing more was pressed.', [], 1],
       ['not-reserved', book({ state: 'not-reserved' }), 'The page holds no booking for this.', 'Nothing more was pressed.', [], 3],
-      ['failed', book({ state: 'failed', code: 'label-not-found' }), 'She stopped on this page.', 'Why: label-not-found. Nothing more was pressed.', ['Show me the page', 'Look again and go on'], 1]];
+      ['failed', book({ state: 'failed', code: 'label-not-found' }), 'She stopped on this page.', 'Why: it could not go on. Nothing more was pressed.', ['Show me the page', 'Look again and go on'], 1]];
     for (const [name, b, headline, sub, btns, at] of STOPS) {
       seed([errand()], [b]);
       const m = await mountToday();

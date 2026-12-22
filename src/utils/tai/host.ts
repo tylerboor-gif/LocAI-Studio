@@ -33,7 +33,8 @@ import { withBrowserInteract } from './browser/browserInteract';   // v6.8.7.1 G
 import { withCloudLanes, createMacGptBrain } from './brains/cloudLane';
 import { withShortcuts, shortcutsForTools } from './ownerShortcuts';
 import { withMacCommands } from './mac/commands';   // v6.8.8.7 s4 (H): his yes to her "Asks first" for a Mac command
-import { turnToolsFor, wordedTools, toolRuleFor, DOCUMENT_TOOL } from './turn/tools';
+import { turnToolsFor, wordedTools, toolRuleFor, DOCUMENT_TOOL, desktopContextTool } from './turn/tools';
+import { desktopKindsOn } from './senses/desktopBridge';   // v6.8.8.10 s2 (Gate A)
 import { withDocuments } from './documents/withDocuments';   // v6.8.8.9 s3 (D3.2)
 import { qwenToolsOn, readLocalSeatStatus, localSeatReadyOf, releaseKeptLocalWorker, keptLocalModel } from './brains/localSeat';
 import { seatedLocalModel, seatedName } from './localModels';   // v6.8.8.9 s4 (G2)   // v6.8.8.9 s1 Gate C (C3)
@@ -71,7 +72,12 @@ import type { EvidenceContext } from '../governor/evidence';
 import { createGeminiLiveAdapter, type GeminiLiveResumption } from './geminiLiveAdapter';
 import { readGeminiLiveProfiles, geminiLiveCredential } from './geminiLiveProfiles';
 import { geminiLiveBrokerStatus, mintGeminiLiveToken } from './geminiLiveBroker';
-import { modelConfigValues, configReceipt, geminiActivityDetection, type TaiConfigValues } from './modelConfig';
+import { modelConfigValues, configReceipt, geminiActivityDetection, geminiLiveSessionOf, type TaiConfigValues } from './modelConfig';
+import { realtimeVoicesBlockedReason, realtimeLookAllowed } from './realtimePrefs';   // v6.8.8.10 s3 (A3, C1), s4 (0.5)
+import { cloudPictureOf, type CloudPicture } from './senses/cloudPicture';   // v6.8.8.10 s3 (C1)
+import { directLook } from './senses/lookDirect';
+import { previewSha256, finishLook, discardCapture } from './senses/look';
+import { realtimeToolList, realtimeSourcesNow, runRealtimeTool } from './brains/realtimeTools';   // v6.8.8.10 s3 (Gate B)
 import { currentCapabilitySnapshot } from './capabilities/dispatch';
 import { withDeskFirst } from './senses/deskFirst';
 import { withPointingAsk } from './senses/pointingAsk';
@@ -118,6 +124,9 @@ setHybridPaid(() => { const c = paidChoice(), m = c ? paidModelOf(c.model) : und
 /* v6.8.8.9 s1 Gate C (C3): with Qwen in the deep seat (no paid model chosen), "deep brain first" applies when his switch "Qwen
    uses her tools (trial)" is on and the worker is ready or can be started. A cloud block never applies to a model on this
    Mac. Absent (`localTools` undefined), the local seat never goes first, as before. */
+/** v6.8.8.10 Gate Z0.2: whether a chosen paid card answers, for deep-first readiness: chosen, and not held off by Paid
+ *  brain off or Zero-egress (`switch-off`; it then counts as not chosen and the next brain in line is judged). Pure. */
+export const paidAnswersOf = (chosen: boolean, r: { ready: boolean; why?: string }): boolean => chosen && !(!r.ready && r.why === 'switch-off');
 export function deepFirstReadyOf(i: { blocked: boolean; paidChosen: boolean; paidReady: boolean; deepSetting: 'pcc' | 'qwen';
   account: { down?: unknown; routes: { pcc: { limited?: unknown } } } | null; localTools?: boolean; localReady?: boolean }): boolean {
   if (!i.paidChosen && i.deepSetting === 'qwen') return !!i.localTools && !!i.localReady;
@@ -128,6 +137,26 @@ export function deepFirstReadyOf(i: { blocked: boolean; paidChosen: boolean; pai
   return !!r && !r.limited && !i.account?.down;
 }
 
+/** v6.8.8.10 s3 (Gate C1), s4 (0.5): one camera snapshot for a realtime voice's look_camera: only by the one picture policy
+ *  every cloud brain reads (realtimePrefs.ts realtimeLookAllowed: tools in cloud voice sessions, her camera ability, and What
+ *  they may see › pictures and looks); taken through the direct look (its per-use grant, LocAI Senses' single-use capture,
+ *  the warmed second frame of an empty one), and the frame sent is the confirmed one (its hash is the slot's). The look's
+ *  receipt keeps counts and the hash; the bytes are never kept. */
+async function liveCameraLook(o: { what: string; signal: AbortSignal; sessionId?: string }): Promise<{ ok: true; picture: CloudPicture; discard: () => Promise<unknown> } | { ok: false; said: string; code: string }> {
+  if (!realtimeLookAllowed()) return { ok: false, said: 'Pictures and looks are off for cloud brains (Abilities › Controls › What they may see), so LocAI took no photo. Say so.', code: 'off' };
+  const r = await directLook({ source: 'camera', question: o.what || null, origin: 'active-speech', heard: o.what || 'look', signal: o.signal, ...(o.sessionId ? { sessionId: o.sessionId } : {}), brain: 'cloud' });
+  if (r.kind === 'reply') return { ok: false, said: `LocAI did not take a photo: ${r.text}`, code: 'not-taken' };
+  const c = r.look.capture, receipt = { source: 'camera' as const, consent: 'camera-look' as const, origin: 'active-speech' as const, bytes: c.bytes, width: c.width, height: c.height, sha256: c.sha256, discarded: true };
+  try {
+    const picture = await cloudPictureOf(c, previewSha256);
+    finishLook('answered', { ...receipt, outcome: 'answered' }, 'Sent to the cloud voice as one frame with its tool result; not kept.', { operationId: r.look.operationId });
+    return { ok: true, picture, discard: () => discardCapture(picture.imageRef) };
+  } catch (e) {
+    void discardCapture(c.imageRef).catch(() => undefined);
+    finishLook('failed', { ...receipt, outcome: 'failed' }, String((e as Error)?.message ?? e).slice(0, 200), { operationId: r.look.operationId });
+    return { ok: false, said: 'LocAI could not send the photo; nothing was sent. Say so.', code: (e as { code?: string }).code ?? 'failed' };
+  }
+}
 /** v6.8.6.3 Gate A (A04): Zero-egress means nothing leaves this Mac, so a cloud voice session does not connect. */
 const zeroEgressBlocksSession = () => loadCloudPrefs().zeroEgress ? 'Zero-egress is on, so nothing leaves this Mac: this cloud voice session was not connected. Turn Zero-egress off in What TIA can do to use it.' : null;
 export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: TaiSessionV1) => void; getXaiApiKey?: () => string | undefined; getEvidenceContext?: () => EvidenceContext; route?: TurnRouter; onHybridEvent?: (e: HybridEvent) => void; senses?: HybridSenses;
@@ -145,8 +174,13 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   const google=(tier:'free'|'paid')=>{
     const profile=readGeminiLiveProfiles().find(p=>p.tier===tier)!, credential=geminiLiveCredential(profile.id);
     const section=tier==='free'?'geminiFree' as const:'geminiPaid' as const, vad=cfg()[section], activity=geminiActivityDetection(vad);
-    return createGeminiLiveAdapter({profile,hasCredential:()=>!!credential&&geminiLiveCredential(profile.id)===credential,activity,config:configReceipt(section,vad),
-      readiness:()=>geminiLiveBrokerStatus(!!credential),mint:(ctx,handle)=>{if(!credential||geminiLiveCredential(profile.id)!==credential)throw new Error('Selected Live credential changed; reselect and review consent.');return mintGeminiLiveToken(profile,credential,ctx,handle,undefined,activity);},
+    const live=geminiLiveSessionOf(vad);   // v6.8.8.10 s3 (A3): the model and Live 1's thinking level, fixed at Start
+    return createGeminiLiveAdapter({profile,hasCredential:()=>!!credential&&geminiLiveCredential(profile.id)===credential,activity,config:configReceipt(section,vad),model:live.model,thinkingLevel:live.thinkingLevel,
+      // v6.8.8.10 s3 (Gate B2): her tools as his switches allow (none while off), run through LocAI (brains/realtimeTools.ts)
+      toolList:()=>realtimeToolList(realtimeSourcesNow({vision:true}))   /* s4 (0.5): the adapter offers tools only on a model that takes them (Live 1), and it takes pictures */,runTool:(call,o)=>runRealtimeTool(call,o) as never,
+      // v6.8.8.10 s3 (Gate C1): "What am I holding?": one look as every look is taken, for a cloud receiver (senses/cloudPicture.ts)
+      look:o=>liveCameraLook(o),
+      readiness:()=>geminiLiveBrokerStatus(!!credential),mint:(ctx,handle,tools)=>{if(!credential||geminiLiveCredential(profile.id)!==credential)throw new Error('Selected Live credential changed; reselect and review consent.');return mintGeminiLiveToken(profile,credential,ctx,handle,undefined,activity,{model:live.model,thinkingLevel:live.thinkingLevel,...(tools?.length?{tools}:{})});},
       socket:url=>new WebSocket(url) as unknown as import('./xaiRealtimeAdapter').MinimalSocket,
       audio:createBrowserAudio({inputSampleRateHz:16000,outputSampleRateHz:24000,precisePlayback:true}),
       getResumption:()=>{const r=resumptions.get(profile.id);return r&&r.credential===credential&&r.state.revision===profile.revision?r.state:null;},
@@ -160,7 +194,10 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
      his "your documents" switch; every other turn's list is what it was. */
   const docTool = (c: TaiResponderContext | undefined, brain: DeepSeatBrain | undefined) => (c?.document && (brain !== 'paid' || paidMaySee('documents')) ? { extra: [DOCUMENT_TOOL] } : {});
   // v6.8.8.9 s9 (S9): the Governor's model advice is a tool she may call only while his switch is on (off by default; never a word match)
-  const toolsFor = (c: TaiResponderContext | undefined, brain: DeepSeatBrain | undefined) => { const doc = docTool(c, brain) as { extra?: readonly TurnTool[] }, extra = [...(doc.extra ?? []), ...(governorAdviceTools() as unknown as readonly TurnTool[])];
+  /* v6.8.8.10 s2 (Gate A): `desktop_context`, only while one of the Desktop Bridge switches is on (with the kinds on), and for
+     the paid brain only with "what you have open" on in what it may see. */
+  const desktopTool = (brain: DeepSeatBrain | undefined): readonly TurnTool[] => { if (brain === 'paid' && !paidMaySee('desktop')) return []; const t = desktopContextTool(desktopKindsOn()); return t ? [t] : []; };
+  const toolsFor = (c: TaiResponderContext | undefined, brain: DeepSeatBrain | undefined) => { const doc = docTool(c, brain) as { extra?: readonly TurnTool[] }, extra = [...(doc.extra ?? []), ...desktopTool(brain), ...(governorAdviceTools() as unknown as readonly TurnTool[])];
     return turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion, screen: brain !== 'paid' || paidMaySee('desk'), ...(extra.length ? { extra } : {}) }); };
   /* v6.8.8.9 s2 (A1): the local seat's tools before any turn (deepSeat.ts askQwen offers the same list when his Deep brain
      is Qwen and her tools are on), so Qwen's first warm read carries them; null with the switch off. */
@@ -171,7 +208,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   const localSeatTools = () => (loadDeepBrain() === 'qwen' && deepToolsOn('local') ? wordedTools(toolsFor(documentHeld() ? ({ document: true } as unknown as TaiResponderContext) : undefined, 'local'), toolWordingNow('local')) as readonly unknown[] : null);   // B1: in her wording
   /* v6.8.8.9 s3 (A2): their rule, the end of her stable start; (A1) her worker stays loaded between conversations while she
      holds the seat with her tools. */
-  const localSeatRule = () => (localSeatTools() ? toolRuleFor(toolWordingNow('local')) : null);
+  const localSeatRule = () => { const t = localSeatTools(); return t ? toolRuleFor(toolWordingNow('local'), t) : null; };   // s3 (0.1): with desktop_context's line while it is offered
   /* v6.8.8.9 s5 (0.1e): the local seat's responder, as a conversation builds it (its tools, their rule, its kept worker). */
   const localSeatResponder = () => { const seat = { seatTools: localSeatTools, seatRule: localSeatRule, keepWorker: () => loadDeepBrain() === 'qwen', subscribeSeatTools: subscribeAttachedDocument };
     return opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts, transport: 'qwen-local', pictureToCloud, ...seat }) : createQwenResponder({ getSampling: sampling, capabilityFacts, transport: 'qwen-local', pictureToCloud, ...seat }); };
@@ -179,7 +216,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
      his realtime turns and his stars find each student's responder; a conversation's hybrid brain registers its own after. */
   const teacherToolsFor = (c: TaiResponderContext | undefined, brain: 'pcc' | 'paid' | 'local') => (!deepToolsOn(brain) ? null : brain === 'local' ? wordedTools(toolsFor(c, 'local'), toolWordingNow('local')) as readonly unknown[]
     : turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion, screen: brain !== 'paid' || paidMaySee('desk') }));
-  const teacherLocalRule = () => toolRuleFor(toolWordingNow('local')), teacherLocalSeated = () => loadDeepBrain() === 'qwen' && !paidChoice();
+  const teacherLocalRule = () => toolRuleFor(toolWordingNow('local'), toolsFor(undefined, 'local')), teacherLocalSeated = () => loadDeepBrain() === 'qwen' && !paidChoice();
   if (!teacherSeat()) { const r = (transport: 'pcc' | 'paid' | 'qwen-local') => createQwenResponder({ getSampling: sampling, capabilityFacts, transport, pictureToCloud, ...(transport === 'qwen-local' ? { seatTools: localSeatTools, seatRule: localSeatRule } : { brain: PCC_DEEP_MANIFEST }) });
     setTeacherSeat({ pcc: r('pcc'), paid: r('paid'), local: r('qwen-local'), localRule: teacherLocalRule, localSeated: teacherLocalSeated, toolsFor: teacherToolsFor }); }
   startRealtimeExamples();   // v6.8.8.9 s8 (T4): his realtime conversations' turns become examples for the free student
@@ -221,9 +258,12 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
          there), or the private cloud up and not limited. Conversation's reserve holds back checks only, never how she
          answers (on 12-08 it sent every replay turn to split at 97 of about 140). */
       deepFirstReady: async () => {
-        const local = !paidChoice() && loadDeepBrain() === 'qwen', localTools = local && qwenToolsOn();   // C3: the local seat reads its own worker
-        return deepFirstReadyOf({ blocked: !!cloudBlockedReason(loadCloudPrefs()), paidChosen: !!paidChoice(), paidReady: paidReadiness().ready,
-          deepSetting: loadDeepBrain(), account: paidChoice() || loadDeepBrain() !== 'pcc' ? null : await readPccAccount(),
+        /* v6.8.8.10 Gate Z0.2: the paid card chosen while Paid brain is off (or under Zero-egress) does not answer: the next
+           brain in line does, deep-first as with the card not chosen (the deep seat says the paid brain's line once). */
+        const pr = paidReadiness(), paidAnswers = paidAnswersOf(!!paidChoice(), pr);
+        const local = !paidAnswers && loadDeepBrain() === 'qwen', localTools = local && qwenToolsOn();   // C3: the local seat reads its own worker
+        return deepFirstReadyOf({ blocked: !!cloudBlockedReason(loadCloudPrefs()), paidChosen: paidAnswers, paidReady: pr.ready,
+          deepSetting: loadDeepBrain(), account: paidAnswers || loadDeepBrain() !== 'pcc' ? null : await readPccAccount(),
           localTools, localReady: localTools ? localSeatReadyOf(await readLocalSeatStatus()) : false });
       } });
     hybrid.onEvent = opts.onHybridEvent;
@@ -252,13 +292,15 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
       brokerStatus: launcherBrokerStatus(() => !!opts.getXaiApiKey?.()),
       socket: (url, protocols) => new WebSocket(url, protocols) as unknown as import('./xaiRealtimeAdapter').MinimalSocket,
       audio: createBrowserAudio(),
+      // v6.8.8.10 s3 (Gate B3): her tools as his switches allow (none while off), run through LocAI (brains/realtimeTools.ts)
+      toolList: () => realtimeToolList(realtimeSourcesNow({ vision: false })), runTool: (call, o) => runRealtimeTool(call, o) as never,
     }),
   };
   // v6.8.5: the session controller is frozen authority (v6.8.4.2 preserved hashes), so the new on-device modes get
   // the same "an adapter error ends the session" rule as qwen-local here, from the observer, instead of inside it.
   const endsOnError = new Set<TaiSessionMode>(['apple-intelligence', 'qwen-apple', 'macgpt']);
   void recoverVoiceReceipt().catch(() => undefined);   // v6.8.8.9 s9 (0.8): a realtime conversation left open by a crash
-  const controller: TaiSessionController = new TaiSessionController({ adapters: factories, replayMark: replayRunning /* v6.8.8.8 s1 (B1) */, onClosed: recordVoiceReceipt, egressBlocked: zeroEgressBlocksSession, observe: (e, s) => {
+  const controller: TaiSessionController = new TaiSessionController({ adapters: factories, replayMark: replayRunning /* v6.8.8.8 s1 (B1) */, onClosed: recordVoiceReceipt, egressBlocked: egress => zeroEgressBlocksSession() ?? (egress === 'google-live' || egress === 'xai-realtime' ? realtimeVoicesBlockedReason() : null) /* v6.8.8.10 s3 (A3): his standing Realtime cloud voices switch */, observe: (e, s) => {
     opts.observe?.(e, s);
     if (e.type === 'error' && s.state === 'error' && endsOnError.has(s.mode)) queueMicrotask(() => void controller.stop('Adapter connection ended'));
   } });

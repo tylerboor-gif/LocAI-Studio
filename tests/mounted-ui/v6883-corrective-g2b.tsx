@@ -161,12 +161,15 @@ try {
     });
 
     await provesAsync({ claim: undefined as never, id: 'v6883.g2b.detail_pill_in_the_stage_opens_advanced_horizon_tuning', evidence: ['production-mount'], sourceRef: 'TaiCompanion "Advanced horizon tuning" (DetailPill)' }, async () => {
-      const pill = m.host.querySelector('.tai-horizon-advanced .ui-detail-pill') as HTMLElement; assert.ok(pill, 'the pill is in the stage\'s left pane');
+      // v6.8.8.10 s5 (Gate A, rule 19): the stage's graphics controls moved from the left pane into the Visuals drawer (opened from the readout's handle).
+      await click(m.host.querySelector('[data-taui-drawer-handle]'));
+      const pill = document.querySelector('[data-taui-drawer] .tai-horizon-advanced .ui-detail-pill') as HTMLElement; assert.ok(pill, 'the pill is in the Visuals drawer');
       assert.equal(document.querySelector('.ui-detail-popover'), null, 'the tuning is not mounted until asked');
       await click(pill);
       const pop = document.querySelector('.ui-detail-popover')!; assert.ok(pop);
       for (const label of ['Opacity', 'Depth', 'Photon ring']) assert.ok([...pop.querySelectorAll('label.tai-range span')].some(s => s.textContent === label), `${label} is inside the popover`);
       await click(pop.querySelector('button[aria-label="Close"]')); assert.equal(document.querySelector('.ui-detail-popover'), null);
+      await click(m.host.querySelector('[data-taui-drawer-handle]')); assert.equal(document.querySelector('[data-taui-drawer]'), null, 'the drawer is closed again');
     });
   } finally { await m.close(); }
 

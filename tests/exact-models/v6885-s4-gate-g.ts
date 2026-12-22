@@ -210,6 +210,7 @@ function probeOnCopy(): { out: any; ms: number } {
     mkdirSync(join(dir, 'tests'), { recursive: true });
     cpSync(join(repo, 'tests/support'), join(dir, 'tests/support'), { recursive: true });
     symlinkSync(join(repo, 'node_modules'), join(dir, 'node_modules'), 'dir');
+    symlinkSync(join(repo, 'scripts'), join(dir, 'scripts'), 'dir');   // v6.8.8.10 s3 Gate A: src reaches scripts/gemini-live-wire.mjs (the Live model list), so the copy sees the real scripts
     // ONE record in the generative record file
     const f = join(dir, 'src/data/generativeModelContracts.ts');
     let s = readFileSync(f, 'utf8');

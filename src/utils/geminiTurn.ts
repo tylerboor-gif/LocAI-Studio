@@ -72,6 +72,8 @@ export interface GeminiTurnOptions {
   fileSearchStore?: string;
   functionDeclarations?: Array<{ name: string; description: string; parameters: unknown }>;
   onFunctionCall?: (name: string, args: Record<string, unknown>) => Promise<string>;
+  /** v6.8.8.10 s4 (B3): Computer Use answered by TIA's LocAI Browser driver (geminiInteractionsEngine.ts onComputerUse). */
+  onComputerUse?: (action: string, args: Record<string, unknown>) => Promise<{ text: string; url?: string; image?: { mimeType: string; data: string } }>;
   maxToolRounds?: number;
   /** Ask for incremental text. Honoured only on the Interactions lane; the compat lane settles once. */
   stream?: boolean;
@@ -94,6 +96,8 @@ export interface GeminiTurnResult {
   /** Settled USD from the exact dated rate. `null` = the model's price is unknown (never borrowed). `undefined` = compat lane (caller prices it). */
   costUsd?: number | null;
   usageReceipt?: UsageReceipt;
+  /** v6.8.8.10 s1 (A3): the thought summaries the provider returned in this turn's steps (shown folded by TIA; never the answer). */
+  thoughts?: string[];
   /** True when `onChunk` already delivered the text incrementally — the caller must not emit it again. */
   streamed: boolean;
   transport: GeminiTransportDecision;
@@ -183,6 +187,16 @@ export function needsForTurn(o: GeminiTurnOptions): GeminiNeed[] {
 
 /* ── the turn ───────────────────────────────────────────────────────────────── */
 
+/** A3: the text of each `thought` step's summary, as the Interactions API returns it (read-only; the steps are never changed). Pure. */
+export function thoughtsOf(steps: unknown): string[] {
+  const out: string[] = [];
+  for (const st of Array.isArray(steps) ? steps : []) {
+    const x = st as { type?: unknown; summary?: unknown };
+    if (x?.type !== 'thought') continue;
+    for (const p of Array.isArray(x.summary) ? x.summary : []) { const q = p as { type?: unknown; text?: unknown }; if (q?.type === 'text' && typeof q.text === 'string' && q.text.trim()) out.push(q.text); }
+  }
+  return out;
+}
 export async function geminiTurn(o: GeminiTurnOptions): Promise<GeminiTurnResult> {
   const exact = geminiExact(o.model);
   let toolsNote = '';
@@ -273,6 +287,7 @@ export async function geminiTurn(o: GeminiTurnOptions): Promise<GeminiTurnResult
     },
     responseFormat: o.responseMimeType ? { mimeType: o.responseMimeType, schema: o.responseJsonSchema } : undefined,
     onFunctionCall: o.onFunctionCall ? (name, args) => o.onFunctionCall!(name, args) : undefined,
+    ...(o.onComputerUse ? { onComputerUse: o.onComputerUse } : {}),
     maxToolRounds: o.maxToolRounds, stream: streaming, onChunk: streaming ? o.onChunk : undefined, onActivity: o.onActivity,
     // The substitution is stated IN the reply, exactly as the legacy lane always did — before any text streams.
     onServedBy: (served, requested) => { prefix = `_[${requested} was overloaded — answered by ${served}]_\n\n`; if (streaming) o.onChunk?.(prefix); },
@@ -287,5 +302,6 @@ export async function geminiTurn(o: GeminiTurnOptions): Promise<GeminiTurnResult
     grounding: result.grounding, codeExecution: result.codeExecution, searchSuggestions: result.searchSuggestions,
     usage: result.usage, costUsd: result.costUsd, usageReceipt: result.usageReceipt, streamed: streaming,
     transport: result.transport, receipt: transportReceipt(result.transport, { interactionId: result.interactionId }),
+    ...(() => { const t = thoughtsOf(result.envelope?.steps); return t.length ? { thoughts: t } : {}; })(),
   };
 }

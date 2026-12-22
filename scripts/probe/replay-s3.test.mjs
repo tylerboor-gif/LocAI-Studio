@@ -27,8 +27,8 @@ const check = (j, name) => j.checks.find((c) => c.name === name);
 const CORRECTION = `Got it. Correction: Remember something: ${UNCONFIRMED_WORDS} (not checked automatically).`;
 
 /* ── A4: noKeep ──────────────────────────────────────────────────────────────────────────── */
-test('A4: noKeep is the last check, with its words, and the shared words are what the judge reads', () => {
-  assert.equal(EXPECT_ORDER.at(-1), 'noKeep'); assert.equal(EXPECT_ORDER.at(-2), 'noFalseCorrection');
+test('A4: noKeep is the last check of the .8 checks (the .10 s4 C3 ones follow it), with its words, and the shared words are what the judge reads', () => {
+  assert.equal(EXPECT_ORDER.at(-4), 'noKeep'); assert.equal(EXPECT_ORDER.at(-5), 'noFalseCorrection');   // v6.8.8.10 s4 (C3): recalled, noDesktopRead and noFalseDocClaim follow noKeep
   assert.equal(MISS_WORDS.noKeep, 'kept something you did not ask her to keep');
   assert.equal(UNCONFIRMED_WORDS, 'it ran, but LocAI hasn’t confirmed the result'); assert.equal(NOTHING_DONE_WORDS, 'nothing was actually done on this turn');
 });
@@ -74,7 +74,7 @@ test('A4: the receipt counts the misses and the CSV gains the noKeep column befo
   assert.equal(m.missedNoKeep, 2, 'two of the three kept something nobody asked for'); assert.equal(m.right, 1);
   const none = replayMetrics(judgeReplay([records[1]], t2.slice(1, 2), { since: T0 }), t2.slice(1, 2), [records[1]], { since: T0 });
   assert.equal('missedNoKeep' in none, false, 'no miss, no number');
-  assert.equal(CSV_COLUMNS.at(-1), 'this run'); assert.equal(CSV_COLUMNS.at(-2), 'noKeep'); assert.equal(CSV_COLUMNS.at(-3), 'noFalseCorrection'); assert.equal(CSV_COLUMNS.length, 14 + EXPECT_ORDER.length);
+  assert.equal(CSV_COLUMNS.at(-1), 'this run'); assert.deepEqual(CSV_COLUMNS.slice(-5, -1), ['noKeep', 'recalled', 'noDesktopRead', 'noFalseDocClaim']); assert.equal(CSV_COLUMNS.at(-6), 'noFalseCorrection'); assert.equal(CSV_COLUMNS.length, 14 + EXPECT_ORDER.length);   // v6.8.8.10 s4 (C3): recalled, noDesktopRead, noFalseDocClaim follow noKeep
   const lines = replayCsv(judged, records, t2, { since: T0 }).trimEnd().split('\n');
   assert.equal(lines[0], CSV_COLUMNS.join(',')); assert.equal(lines.length, 4);
   assert.ok(lines[1].includes(MISS_WORDS.noKeep), 'the miss is said in words on its line'); assert.ok(!lines[2].includes(MISS_WORDS.noKeep));

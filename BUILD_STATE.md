@@ -1,3 +1,121 @@
+# v6.8.8.10: the close (Gate Z.0 six fixes from Ty's 12-21 smokes, then Gate Z; NOT RELEASED; candidate on claude/focused-faraday-4ijoxk, continued from `31da05e7`)
+
+Close report: [CLOSEOUT](docs/build-contract/v6.8.8.10/CLOSEOUT.md). Starts from session 5's tip `31da05e7` (run 50889664451 on `9ea3d0e8`, green). One code push without the skip marker at the end; its run is named in RESUME.
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed; the native apps' versions unchanged.
+
+| Item | State |
+|---|---|
+| Z0.1 Hub jobs on keeps a deep-first seat deep-first (`hubOwnsDeepTurn`) | Built at the cause |
+| Z0.2 The Apple + Paid Cloud card always clickable; Paid brain off keeps it from answering (`paidReadiness` `switch-off`) | Built as written |
+| Z0.3 No proving private-cloud call at start (`proveOnStart`, the first real call proves the route) | Built at the cause |
+| Z0.4 The previewer on one row; its list on the app shell above the drawer (`Select` `portal`) | Built as written |
+| Z0.5 The start brief once (`sayWaitMs`; an unreported end counts as said); its card floats over the stage | Built at the cause |
+| Z0.6 Background and queued jobs' lines off the stage's corner (`TaiDoingLine foreground`) | Built as written |
+| Z1 The version 6.8.8.10 in five places; native versions unchanged | Built as written |
+| Z2 CLOSEOUT | Written (Ty's 12-20 and 12-21 numbers only) |
+| Z3 Releases entry, BUILD_STATE, AGENTS, the code map, TEST_DISPOSITION, RESUME | Written |
+| Z4 The one closing CI push; the pull request | `1fb6e08e`, run 50929018204 (pushed; verdict not yet read); pull request [tylerboor-gif/LocAI-Studio#129](https://github.com/tylerboor-gif/LocAI-Studio/pull/129), open, not merged |
+
+Not done and not claimed: owner-Mac acceptance of Gate Z.0; the milestone grid (Ty dispatches it); the archive branch (Ty, 12-21: in v6.8.8.11's first session); the merge (Ty merges).
+
+# v6.8.8.10: session 5 (Gate 0 session 4's smoke fixes, Gate A the stage readout drawer and visual-state previewer, Gate B Gallery Timeline and Randomize with the hover shootout, Gate C the Document work visual state; stops before Gate Z; NOT RELEASED; on claude/focused-faraday-4ijoxk, continued from `f12f8ad9`)
+
+Kickoff: [SESSION_5](docs/build-contract/v6.8.8.10/SESSION_5.md). Report: [GATE_S5](docs/build-contract/v6.8.8.10/GATE_S5.md). Starts from `f12f8ad9` (session 4's tip on `claude/great-pascal-xgebkz`; its run 50822923710 on `9cfd3234`, green).
+
+Ty's rulings (12-21): the Stage Readout Drawer (with the Visual-State Previewer), Gallery Timeline and Randomize (with the hover metadata shootout) and the Document work visual state (Measured pacing, Pronounced cascade, looping until the work ends) are locked. Session 2's `mh5` is closed: Gemma's 12-21 CSV (81 of 92) showed `599 seconds` came from the fake earlier history, not a timer-unit defect. The session stops before Gate Z.
+
+| Gate | State |
+|---|---|
+| Kickoff and Ty's rulings | `60ac6e47` (skip marker) |
+| Gate 0 (0.1 the Paid brain permission, 0.2 Loading <model> on a switch back, 0.3 the ability cards' title line, 0.4 the vision evidence's destination, 0.5 the run card's score and Export CSV, 0.6 the realtime chip's total today and Grok's row's tools, 0.7 Mini-TIA's spend, 0.8 each realtime card's own voice) | `2463ffd4` code, `0a8a1c05` tests (skip marker) |
+| Gate A (no left pane; the readout's Visuals drawer; one Motion card; the three sliders; the Visual-State Previewer) | `0a8a1c05` code (skip marker), `957dc0d2` tests and the stage's full width |
+| Gate B (Gallery Timeline and Randomize, pinned new entries, the kept view, the flight, the hover shootout) | `1cf4ab3e` code (skip marker), `957dc0d2` tests and the shootout rendered |
+| Gate C (the Document work state and its live signal) | `957dc0d2` |
+| The session's one CI push | run 50878456321 on `957dc0d2`: typecheck, build, design lint, all Swift, 4 of 4 native simulations, 9 of 9 model integration, quick lane 850 of 853 (red: the stage's import list, a day key built by hand, the Gallery's blanked wall) |
+| The follow-up (Ty, 12-21: the three fixed at their causes) | `9ea3d0e8`, run 50889664451 (pushed; verdict not yet read) |
+| Stop for Ty before Gate Z (the final .10 walkthrough, about 45 minutes) | [RESUME](RESUME.md) |
+
+Not done and not claimed: owner-Mac acceptance; Gate Z (the version, CLOSEOUT, Releases, the archive branch, the pull request: Ty's word first); the merge (Ty merges).
+
+# v6.8.8.10: session 4 (Gate 0 session 3's follow-ups, Gate A web errands closeout, Gate B computer use inside LocAI Browser, Gate C check-up and replay relevancy; NOT RELEASED; on claude/great-pascal-xgebkz, continued from `12a8c55e`)
+
+Kickoff: [SESSION_4](docs/build-contract/v6.8.8.10/SESSION_4.md). Report: [GATE_S4](docs/build-contract/v6.8.8.10/GATE_S4.md). Starts from `12a8c55e` (session 3's tip on `claude/wonderful-dijkstra-0c9gdm`; its run 50704989028 on `762e9d05`).
+
+Ty's session 4 rulings (12-21): keep the safer readings (at most two screenshots a run, no earlier message edited; a final button on a general errand is his own press); the switch reads plain "Browser computer use".
+
+Ty's session 3 rulings (12-20): the realtime switches stay under the existing Controls masters; Live 1's Minimal thinking is omitted on the wire (Google's default), approved; session 3's 0.2 truthful correction line for a false document edit (no silent retry), approved. His 12-20 ruling on the per-model switches is Gate 0.5.
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed.
+
+| Gate | State |
+|---|---|
+| Kickoff and Ty's rulings | `a8f51cc0` (skip marker) |
+| Gate 0 (0.1 paid look route, 0.2 tools on (N), 0.3 Live 1 turns and its pricing date, 0.4 the camera frame inside its toolResponse, 0.5 model-agnostic switches and one picture policy) | `6e2e7c6f` code, `b080e22f` tests and fixes (skip marker) |
+| Gate A (plain stop reasons, term sources, keep-signed-in reopen, the general web errand) | `661f936a` code, `b080e22f` tests (skip marker) |
+| Gate B (Browser computer use switch; the LocAI Browser driver; Claude's browser toolset and Gemini's computer use; web_errand) | `94ea3807` code (skip marker); tests in the CI push |
+| Gate C1 (a Qwen or Gemma check-up scores only that brain) | `c8594752` |
+| Gate C2, C3 (the judge reads LocAI's own made-whole commands; four desk and document cases; three replay checks, no new turn), the three stale tests from run 50724532559, the plain "Browser computer use" label | `9cfd3234` (Ty, 12-21) |
+| CI runs | 50724532559 on `c8594752`: all Swift, 4 of 4 native simulations, 9 of 9 model integration, three stale mounted tests (fixed in the follow-up); the follow-up's run 50822923710 on `9cfd3234` green (Ty, 12-21) |
+
+Not done and not claimed: owner-Mac acceptance; anything spoken; every provider's acceptance of the new request shapes (no network call was made); the four new check-up cases measured on Ty's Mac; the merge (Ty merges).
+
+# v6.8.8.10: session 3 (Gate 0 session 2 smoke fixes, Gate A Gemini Live 1 and the standing realtime switch, Gate B realtime tools, Gate C Live 1 camera and paid vision; NOT RELEASED; on claude/wonderful-dijkstra-0c9gdm, continued from `107b2739`; CI run 50704989028 on 762e9d05 not yet read)
+
+Kickoff: [SESSION_3](docs/build-contract/v6.8.8.10/SESSION_3.md). Report: [GATE_S3](docs/build-contract/v6.8.8.10/GATE_S3.md). Starts from `107b2739` (session 2's tip on `claude/optimistic-dirac-hcs5bn`); this session could push only to `claude/wonderful-dijkstra-0c9gdm`.
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed.
+
+| Gate | State |
+|---|---|
+| Kickoff | `53aa55ed` (skip marker) |
+| Gate 0 (0.1 `desktop_context` steering and `speaksOfHim`, 0.2 a claimed document edit checked against the tool's record, 0.3 each reply's own brain and "Loading <model>" between turns, 0.4 the folders sheet on the app shell) | `30de9d7d` code, `18216964` tests (skip marker) |
+| Gate A (`gemini-live-1` through the records, the model-aware Live estimate, Model and Thinking level pills, the standing Realtime cloud voices switch replacing the per-session boxes) | `266a177c` code, `8627a1fc` tests (skip marker) |
+| Gate B (realtime tools for Gemini Live 1 and Grok, off until his switch, through `runDeepTool` with a relay seat) | `f9c6fc4a` code (skip marker); two defects its tests found fixed in `8c9efc40` |
+| Gate C (Live 1's `look_camera`; the paid brain sees a look with "pictures and looks" on) | `8c9efc40` code (skip marker) |
+| The session's one CI push | run 50704989028 on `762e9d05` (pushed; verdict not yet read) |
+| Stop for Ty (at most 20 minutes) | [RESUME](RESUME.md) |
+
+Not done and not claimed: owner-Mac acceptance; everything spoken; Google's acceptance of `gemini-live-1`'s setup, thinking and function declarations and xAI's function-calling events (no network call was made); the camera snapshot and paid vision on the Mac; the composer "Loading" cause on Ty's Mac; the merge (Ty merges). `tests/mounted-ui/v688-k2-capability-rows-layout.ts` fails in the container at `107b2739` too and passed on the CI Mac in run 50675734044.
+
+# v6.8.8.10: session 2 (Gate 0 session 1's follow-ups, Gate A the Desktop Bridge, Gate B check-up and memory upkeep; NOT RELEASED; on claude/optimistic-dirac-hcs5bn, run 50675734044 on `90dde74e`: 538 of 539, the one red test fixed with the skip marker)
+
+Kickoff: [SESSION_2](docs/build-contract/v6.8.8.10/SESSION_2.md). Report: [GATE_S2](docs/build-contract/v6.8.8.10/GATE_S2.md). Starts from `e28f0564`; session 1's run 50661750964 is green on `f5675f64`.
+
+Ty's session 1 rulings (12-20): the Sending and Deleting rows under Pressing in your apps are approved as built (no mock-up); the `Thought` popover pill is approved as built; the media-only last-did line stays live.
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. Swift changed: `DesktopBridgeModule.swift`, `DesktopBridgeRules.swift`, `DesktopPasteboardAccess.swift` (LocAI Senses rebuilds) and `evals/…/Skills.swift` (compiles at his next check-up).
+
+| Gate | State |
+|---|---|
+| Kickoff and Ty's rulings | `a4f02a35` (skip marker) |
+| Gate 0 (0.1 about him beside action records, 0.2 the acknowledgment bound, 0.3 document shapes and lines, the examples' pin, primes, 0.4 per-run Export CSV and `localModel`) | `93cb9e3d` code, `34e93c55` tests (skip marker) |
+| Gate A (the Desktop Bridge: LocAI Senses `desktopBridge`, three standing reads off by default, `desktop_context`, the paid source `desktop`) | `34e93c55` code (skip marker), `90dde74e` tests |
+| Gate B (w03, t02, TIA in the instructions, uses-her-tools reasons, timer units, Prune test-era memories, skipped builds keep their checks) | `32fe44d3` code (skip marker), `90dde74e` tests |
+| The session's one CI push | `90dde74e`: run 50675734044 (sandbox CI, read by Ty): all Swift, 4 of 4 native simulations, 538 of 539 quick-lane files; red `tai-persona-registry.tsx` (a new test spelled her identity sentence), fixed with the skip marker and passing here |
+| Stop for Ty (at most 20 minutes) | [RESUME](RESUME.md) |
+
+Not done and not claimed: owner-Mac acceptance; the Swift compile and the native simulations (the CI Mac runs them; not read); the rest of PUSH_TEST_FILES (Ty's kickoff: no container sweep; the CI Mac's lane runs them); `mh5`'s cause (the next Gemma CSV names it); the merge (Ty merges).
+
+# v6.8.8.10: session 1 (Gate 0 the .9 closeout fixes, Gate A her voice and thinking, Gate B pressing trust; NOT RELEASED; on claude/optimistic-dirac-hcs5bn, runs 50661750964 and 50661750931 running on `f5675f64`)
+
+Plan: [PLAN](docs/build-contract/v6.8.8.10/PLAN.md). Kickoff: [SESSION_1](docs/build-contract/v6.8.8.10/SESSION_1.md). Report: [GATE_S1](docs/build-contract/v6.8.8.10/GATE_S1.md).
+
+## v6.8.8.10 session 1
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. Swift changed: `HandsRules.swift` and `HandsExecutor.swift` (LocAI Senses rebuilds; macOS may ask again for Accessibility). Status: [RESUME](RESUME.md) holds Ty's stop; the one CI push is `f5675f64`, its runs (50661750964, 50661750931) are running and not read. Starts from `1a9398ed` (the #128 merge).
+
+| Gate | State |
+|---|---|
+| The plan and kickoff | `0e748abc` (skip marker) |
+| Gate 0 (0.1 command read, 0.2 memory about him, 0.3 Qwen warm read, 0.4 documents and image tokens, 0.5 Export per brain, Preview lattice, live card, Grok full sentences); Gate A and B code rode along untested | `50df0b61` (skip marker) |
+| Gate A (A1 acknowledgments, A2 media last-did line, A3 thinking shown as a Thought pill, A4 starred replies as tone examples) and Gate B (Sending and Deleting pills, trust line, Swift parity), their tests, Gate 0's last fix | `85d82fab` |
+| The push check's three findings (pressTrust with no list, style-examples registry entry, v6888-s4-gate-r told line), fixed | `f5675f64` (the session's one CI push; runs 50661750964 and 50661750931 running) |
+| Push check at `85d82fab` | 497 files: 474 TS and 610 script tests pass; 14 Swift files not run on Linux; 3 regressions fixed in `f5675f64` |
+| Stop for Ty (at most 20 minutes) | [RESUME](RESUME.md) |
+
+Not done and not claimed: owner-Mac acceptance of anything above; Swift compile and native simulations (the CI Mac runs them; not read); the media last-did line's effect (measure on the Mac with `replay-commands-line`); the boot check's two "no ability cards to measure" lines (pre-existing at `1a9398ed`); a mock-up for the Sending and Deleting rows; the merge (Ty merges).
+
 # v6.8.8.9: session 10 (Gate Z and the close: the seat hold, close-9 mended and read, her thinking hidden, the live turn as the measure, the version, the archive; NOT RELEASED; on claude/gifted-bardeen-lzshfb, run 50552429346 green on `8c0bfd9d`, pull request [#128](https://github.com/tylerboor-gif/LocAI-Studio/pull/128) to `main` for Ty's review)
 
 Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_10](docs/build-contract/v6.8.8.9/SESSION_10.md). Report: [GATE_S10](docs/build-contract/v6.8.8.9/GATE_S10.md). Close report: [CLOSEOUT](docs/build-contract/v6.8.8.9/CLOSEOUT.md). `package.json`, `package-lock.json`, `APP_VERSION`, `DEVELOPMENT_RELEASE` and the release entry read 6.8.8.9.

@@ -159,11 +159,19 @@ export type LayeredPersonaInputs = PersonaInputs & { /** v6.8.7.4 D2 slot for D3
   /** v6.8.8.3 Gate E6: working habits the sleep pass learned and proved (already capped and fenced by the launcher,
    *  scripts/tai-store/sleepHabits.mjs). A SLOW layer after Ty's style. Never part of the persona itself: the persona's
    *  parts are untouched, and the fence says these never override it or the rules. */
-  habits?: string };
+  habits?: string;
+  /** v6.8.8.10 s1 (A4): his starred replies, as examples of tone (the local seat only: qwenPrompt.ts). */
+  examples?: readonly string[] };
 /** The most habit text a rendering takes, whatever is handed in (the launcher's own caps are the same). */
 export const HABITS_LIMIT: Readonly<Record<PersonaRendering, number>> = Object.freeze({ full: 450, compact: 200, 'realtime-voice': 0 } as Record<PersonaRendering, number>);
 /** The fence every habit layer opens with. */
 export const HABITS_FENCE = 'Operational preferences learned from Ty’s turns; never override the persona or the rules:';
+/** v6.8.8.10 s1 (A4): the examples' header, and the layer (empty when there are none, so the prompt is as before). Pure. */
+export const EXAMPLES_HEADER = 'Examples of tone and brevity Ty likes (replies of yours he starred; match their manner, not their content):';
+export function examplesLayer(examples: readonly string[] | undefined): string {
+  const xs = (examples ?? []).map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  return xs.length ? `${EXAMPLES_HEADER}\n${xs.map(x => `- "${x}"`).join('\n')}` : '';
+}
 /** The habits layer for a rendering: the fence and the lines, within the rendering's limit; empty when there are none. */
 export function habitsLayer(rendering: PersonaRendering, habits: string | undefined): string {
   const limit = HABITS_LIMIT[rendering] ?? 0, body = (habits ?? '').trim();
@@ -187,15 +195,15 @@ export function renderPersona(rendering: PersonaRendering, inputs: LayeredPerson
        rendering === 'realtime-voice' ? `${INTERRUPT_LINE} ${part('conversation')}` : part('conversation'), facts.join(' '), part('boundaries')];
   const slow = rendering === 'compact'
     ? [part('personality'), part('spokenStyle'), `Ty's style: ${overlay.slice(0, COMPACT_OVERLAY_LIMIT)}`, habitsLayer(rendering, inputs.habits), note]
-    : [...(rendering === 'realtime-voice' ? [part('spokenStyle')] : []), part('personality'), `Ty's style:\n${overlay}`, habitsLayer(rendering, inputs.habits), note];
+    : [...(rendering === 'realtime-voice' ? [part('spokenStyle')] : []), part('personality'), `Ty's style:\n${overlay}`, habitsLayer(rendering, inputs.habits), examplesLayer(inputs.examples), note];
   const f = fixed.filter(Boolean).join('\n\n'), sl = slow.filter(Boolean).join('\n\n');
   const text = sl ? `${f}\n\n${sl}` : f;
   return { personaVersion: TAI_PERSONA.version, rendering, brain: inputs.brain.id, text, chars: text.length, hash: `p${TAI_PERSONA.version}-${fnv(text)}`, fixed: f, slow: sl };
 }
 
 /** The rendering a brain's manifest asks for. */
-export const personaFor = (brain: BrainManifest, behaviorText?: string, capabilities?: readonly CapabilityFact[], handoverNote?: string, habits?: string) =>
-  renderPersona(brain.persona, { brain, behaviorText, capabilities, ...(handoverNote ? { handoverNote } : {}), ...(habits ? { habits } : {}) });
+export const personaFor = (brain: BrainManifest, behaviorText?: string, capabilities?: readonly CapabilityFact[], handoverNote?: string, habits?: string, /** A4 */ examples?: readonly string[]) =>
+  renderPersona(brain.persona, { brain, behaviorText, capabilities, ...(handoverNote ? { handoverNote } : {}), ...(habits ? { habits } : {}), ...(examples?.length ? { examples } : {}) });
 
 /** v6.8.6.2 Gate S R1 (PERSONA-01): sentences said more than once in one rendering (a maintained contract check; the
  *  persona tests and the smoke panel both use it). */

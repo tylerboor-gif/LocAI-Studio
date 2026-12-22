@@ -9,7 +9,7 @@ import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import { submitTypedTurn } from '../../src/utils/tai/typedTurn';
 import { createTurnRecorder } from '../../src/utils/tai/telemetry/turnRecorder';
 import { resetTurnTimingsForTests, timedWait, waitsInFlight, noteUnheardCause, recentUnheardCause, setTurnTimingClockForTests } from '../../src/utils/tai/telemetry/turnTimings';
-import { ACK_LINES, ACK_DEADLINE_MS, ACK_LIGHT_DEADLINE_MS, chooseAckLine, noteAckSpoken, resetAcknowledgmentForTests, scheduleAcknowledgment, type AckClock } from '../../src/utils/tai/floor/acknowledgment';
+import { ACK_LINES, ALL_ACK_LINES, ACK_DEADLINE_MS, ACK_LIGHT_DEADLINE_MS, chooseAckLine, noteAckSpoken, resetAcknowledgmentForTests, scheduleAcknowledgment, type AckClock } from '../../src/utils/tai/floor/acknowledgment';
 import { createAckVoiceBank } from '../../src/utils/tai/floor/ackVoice';
 import { COMPLETE_REQUEST_SILENCE_MS, finishSilenceMs, setEarlyClose, earlyCloseEnabled, wordsBeyond } from '../../src/utils/tai/floor/finishRule';
 import { conversationStartRecord } from '../../src/utils/tai/floor/conversationStart';
@@ -23,6 +23,7 @@ import { shortPointingQuestion } from '../../src/utils/tai/floor/finishRule';
 import { REPLY_RELEASE_MS } from '../../src/utils/tai/appleSpeechAdapter';
 import { noteReplacingCause, replySpeaking, setReplySpeakingProbe } from '../../src/utils/tai/floor/replySpeaking';
 import { ttsLauncher } from '../support/v6861-tts-launcher';
+import { ackPrepareProblem } from '../../scripts/tai-native/ack-limits.mjs';   // v6.8.8.10 s2 (0.2)
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const until = async (f: () => boolean, label: string, ms = 5000) => { const end = Date.now() + ms; while (!f()) { if (Date.now() > end) throw new Error(`Timed out: ${label}`); await sleep(5); } };
@@ -49,7 +50,7 @@ proves({ claim: undefined as never, id: 'v6874.d1_2.ack_timing_rules', evidence:
     return { h, advance, f };
   };
   // No answer sound 1.2 s after the turn ended: one line, not before.
-  let p = plan({}); p.advance(ACK_DEADLINE_MS - 1); assert.equal(said.length, 0); p.advance(1); assert.deepEqual(said, ['Thinking about that.']); assert.equal(p.h.state, 'fired');
+  let p = plan({}); p.advance(ACK_DEADLINE_MS - 1); assert.equal(said.length, 0); p.advance(1); assert.equal(said.length, 1); assert.ok(ACK_LINES.thinking.includes(said[0]!), 'one line of the thinking row (v6.8.8.10 s1 A1: a random one, not the first)'); assert.equal(p.h.state, 'fired');
   // The answer's first sound was requested in time: none, ever.
   said.length = 0; p = plan({}); p.advance(1100); p.h.answerSoundRequested(); p.advance(5000); assert.equal(said.length, 0); assert.equal(p.h.state, 'answered');
   // Stop / a newer turn: none (house rule 3).
@@ -130,6 +131,8 @@ const bridge: SpeechBridge = {
       if (b.cmd === 'hello') setTimeout(() => send({ type: 'ready', transcriberAvailable: true, fixture: true, ...(boundaryCapable ? { turnBoundary: 1 } : {}) }), 1);
       if (b.cmd === 'start') setTimeout(() => send({ type: 'micStarted' }), 1);
       if (b.cmd === 'ackPrepare') {
+        // v6.8.8.10 s2 (0.2, rule 22): the stand-in obeys the real launcher's gate (scripts/tai-native/ack-limits.mjs); it held no bound, so the 16-line refusal went unseen.
+        const problem = ackPrepareProblem(b.lines); if (problem) return { ok: false, status: 422, body: { error: problem } };
         const v = String(b.voiceId), lines = b.lines as string[], have = kept.get(v) ?? new Set<string>();
         if (!kept.has(v)) { kept.clear(); kept.set(v, have); }   // another voice: the old one's audio is dropped
         setTimeout(() => { for (const text of lines) if (kept.get(v) === have && !have.has(text)) { synthesised.push({ voiceId: v, text }); have.add(text); send({ type: 'ackReady', voiceId: v, text }); } }, warmMs);
@@ -187,22 +190,22 @@ await provesAsync({ claim: undefined as never, id: 'v6874.d1_2.ack_plays_before_
   assert.equal(out.outcome, 'accepted');
   await until(() => replies(c)[0]?.delivery === 'heard', 'the answer was heard');
   const s = speaks();
-  assert.deepEqual(s.map(x => x.text), ['Thinking about that.', `Paris. (Tell me about the moon)`], 'one acknowledgment, then the answer');
+  assert.equal(s.length, 2, 'one acknowledgment, then the answer'); assert.ok(ACK_LINES.thinking.includes(s[0].text!), 'a thinking line (random since v6.8.8.10 s1 A1)'); assert.equal(s[1].text, `Paris. (Tell me about the moon)`);
   assert.equal(s[0].replyId, s[1].replyId, 'the line belongs to the reply: talking over it or Stop stops it with the reply');
   const ackEnd = events.find(e => e.type === 'ttsEnded' && e.utteranceId?.endsWith('-ack'))!.at;
   assert.ok(s[1].at >= ackEnd, 'the answer queued behind the line (never cut mid-word)');
   const r = replies(c)[0];
-  assert.doesNotMatch(r.generatedText + r.heardText, /Thinking about that/, 'the line is not reply text or history');
+  assert.ok(!(r.generatedText + r.heardText).includes(s[0].text!), 'the line is not reply text or history');
   await until(() => records.length === 1, 'turn record');
   const rec = records[0];
-  assert.deepEqual(rec.ack, { doing: 'thinking', line: 0, heard: true });
+  assert.deepEqual(rec.ack, { doing: 'thinking', line: ACK_LINES.thinking.indexOf(s[0].text!), heard: true });
   assert.ok(rec.stages.ackOut! < rec.stages.firstAudioOut!, 'firstAudioOut stays the answer\'s first sound');
   assert.doesNotMatch(rec.text.response, /Thinking/);
   // The next slow turn says a different line, and what the turn is doing picks the row.
   onAsk = id => noteTurnDoing(id, 'calendar');
   await c.submitTyped('What is on my calendar Friday'); await until(settled(c), 'second reply');
   await until(() => speaks().length === 4, 'second ack and answer');
-  assert.equal(speaks()[2].text, 'Checking your calendar.');
+  assert.ok(ACK_LINES.calendar.includes(speaks()[2].text!), 'a calendar line');
   await c.stop();
 });
 
@@ -367,7 +370,7 @@ await provesAsync({ claim: undefined as never, id: 'v6874.d1_2.pocket_ack_kept_a
   // Before the lines are kept: a slow turn gets no acknowledgment (never a synthesis on the turn).
   await c.submitTyped('Tell me about the tides'); await until(() => replies(c)[0]?.delivery === 'heard', 'first answer', 6000);
   assert.equal(cmds.filter(x => x.cmd === 'ackSpeak' || (x.text && ACK_LINES.thinking.includes(x.text))).length, 0, 'not ready: nothing said');
-  await until(() => synthesised.length === Object.values(ACK_LINES).flat().length, 'every line kept in Pocket', 3000);
+  await until(() => synthesised.length === ALL_ACK_LINES.length, 'every line kept in Pocket', 3000);
   assert.ok(synthesised.every(x => x.voiceId === 'pocket:jane'));
   // Kept: replayed, and only replayed.
   const before = synthesised.length;

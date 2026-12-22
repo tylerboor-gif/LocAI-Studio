@@ -60,7 +60,7 @@ test('--model gemma4-e4b: the sampling step loads Gemma, asks with her own five 
   const [r] = rows; assert.deepEqual([r.id, r.status, r.code], ['replay-qwen-sampling', 'pass', 'MEASURED']);
   assert.equal(r.metrics.modelProfile, profiles.profiles.findIndex((p) => p.key === GEMMA) + 1); assert.equal(r.metrics.modelProfile, 2);
   assert.equal(L.log.generate.length, want.length * n, 'one ask per sentence per setting of her own list');
-  want.forEach((x, i) => assert.ok(L.log.generate.slice(i * n, (i + 1) * n).every((g) => g.temperature === x.temperature && (x.topK == null ? !('topK' in g) : g.topK === x.topK)), `run ${i} is her setting ${JSON.stringify(x)}`));
+  want.forEach((x, i) => assert.ok(L.log.generate.slice(i * n, (i + 1) * n).every((g) => g.temperature === x.temperature && (x.topK == null ? g.topK === null : g.topK === x.topK)), `run ${i} is her setting ${JSON.stringify(x)}`));
 });
 
 test('no --model: the default profile (Qwen) is measured and says modelProfile 1; with her seated and --model her own key, nothing is loaded again', async () => {

@@ -1,0 +1,55 @@
+/* v6.8.8.10 s5 (Gate A, Ty 12-21 locked): the stage without its left pane, and the Visuals drawer of the readout. */
+/* The centre fills the width between the side list and the settings rail (contextual: the rail is the app's own; inline:
+   the session rail on the right). Every older column rule named a left pane; these come last and say the whole of it. */
+.tai-panel[data-taui] { grid-template-columns: minmax(0, 1fr) minmax(248px, 288px); }
+.tai-panel[data-taui][data-taui-settings="contextual"] { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 1000px) { .tai-panel[data-taui], .tai-panel[data-taui][data-taui-settings="contextual"] { grid-template-columns: minmax(0, 1fr); } }
+.tai-panel[data-taui] > .taui-center { grid-column: 1; }
+/* The app shell places the one stage over a layout anchor with the same columns (62-v684-tai-context.css): one column now. */
+.test-lab { --tai-stage-columns: minmax(0, 1fr); --tai-stage-column: 1 / -1; }
+
+/* What she is doing (a simulation and its Stop, a native build): over the stage's upper left, never a grid row. */
+.tai-panel[data-taui] .taui-center > .taui-status-slot { position: absolute; top: 0; left: 0; z-index: 5; display: grid; gap: 4px; justify-items: start; max-width: min(420px, 45%); pointer-events: auto; }
+.tai-panel[data-taui] .taui-center > .taui-status-slot:empty { display: none; }
+
+/* Z0.5 (Ty 12-21): the start brief that could not be said floats over the stage's upper left: bounded, above the stage,
+   never in its flow (it pushed TIA and the composer down). */
+.test-lab .tl-stage-host > .tai-start-brief.is-floating { position: absolute; top: 8px; left: 8px; z-index: 30; width: min(420px, calc(100% - 32px)); max-height: 40%; overflow: auto; margin: 0;
+  padding: 10px 12px; border-radius: 14px; border: 1px solid var(--ui-glass-border, var(--border)); background: color-mix(in srgb, var(--bg2) 90%, transparent);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 12px 32px rgba(0, 0, 0, .2); }
+.test-lab .tl-stage-host > .tai-start-brief.is-floating p { margin: 0; font-size: 13px; line-height: 1.45; }
+
+/* The readout and its pull handle (shown while the readout is hovered or the handle has focus, always while open). */
+.taui-readout-dock { position: relative; display: grid; justify-items: end; gap: 4px; }
+.tai-panel[data-taui] .taui-hud-slot .taui-readout-dock .tai-hud { pointer-events: auto; }
+.taui-drawer-handle { justify-self: end; display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 2px 11px; border-radius: 999px;
+  border: 1px solid var(--ui-glass-border, var(--border)); background: var(--ui-glass-2, var(--bg2)); color: var(--text); font: inherit; font-size: 11.5px; font-weight: 600;
+  cursor: pointer; opacity: 0; transform: translateY(-3px); transition: opacity 140ms ease, transform 140ms ease; }
+.taui-readout-dock:hover .taui-drawer-handle, .taui-drawer-handle:focus-visible, .taui-readout-dock[data-taui-readout-dock="open"] .taui-drawer-handle { opacity: 1; transform: none; }
+.taui-drawer-handle:focus-visible { outline: none; box-shadow: var(--ui-focus); }
+
+/* The drawer: a fixed layer on the app shell, under the readout, its right edge on the readout's. */
+.taui-drawer { position: fixed; z-index: 60; width: min(360px, calc(100vw - 24px)); display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden;
+  border-radius: 16px; border: 1px solid var(--ui-glass-border, var(--border)); background: color-mix(in srgb, var(--bg2) 92%, transparent);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 18px 48px rgba(0, 0, 0, .28); color: var(--text);
+  animation: taui-drawer-in 180ms ease-out; }
+@keyframes taui-drawer-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .taui-drawer { animation: none; } .taui-drawer-handle { transition: none; } }
+.taui-drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px 8px; border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
+.taui-drawer-head h3 { margin: 0; font-size: 13px; font-weight: 650; }
+.taui-drawer-pin.is-on { border-color: color-mix(in srgb, var(--ui-accent, var(--accent)) 55%, transparent); background: color-mix(in srgb, var(--ui-accent, var(--accent)) 16%, var(--bg2)); }
+.taui-drawer-body { overflow: auto; padding: 10px 12px 14px; display: grid; gap: 10px; min-height: 0; }
+.taui-drawer-body .tai-controls { display: grid; gap: 10px; min-width: 0; }
+.taui-drawer-body .taui-drawer-section { display: grid; gap: 8px; }
+.taui-drawer-body .tai-range { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; min-width: 0; font-size: 12px; }
+.taui-drawer-body .tai-range input[type="range"] { grid-column: 1 / -1; width: 100%; }
+.taui-drawer-body .tai-horizon-settings { margin: 0; padding: 8px; border: 1px solid var(--border); border-radius: 10px; min-width: 0; display: grid; gap: 8px; }
+/* Z0.4 (Ty 12-21): the state and Play / Stop on one row, always. */
+.taui-drawer-body .taui-preview-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.taui-drawer-body .taui-preview-row > .ui-select { min-width: 0; width: 100%; }
+.taui-drawer-body .taui-preview-row > .btn { white-space: nowrap; }
+/* Z0.2: the paid card's standing note (it stays clickable). */
+.taui-model-sub.taui-model-standing { color: var(--text-dim); font-size: 11px; line-height: 1.35; white-space: normal; }
+.taui-drawer-body .taui-drawer-folds { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.taui-drawer-body .tai-liveness { margin: 0; font-size: 11px; color: var(--text-dim); }
+.taui-drawer-body :is(p, small, legend) { overflow-wrap: anywhere; max-width: 100%; }

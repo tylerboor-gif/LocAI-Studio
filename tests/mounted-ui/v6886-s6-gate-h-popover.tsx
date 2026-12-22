@@ -105,7 +105,7 @@ await provesAsync({ ...C, id: 'v6886.s6.h_the_card_in_its_new_moments_step_needs
     assert.ok(toggle.getAttribute('aria-checked') === 'false' || (toggle as HTMLInputElement).checked === false, 'off by default');
     assert.deepEqual(keep, [], 'nothing is kept until he turns it on'); assert.ok(!posts.some(p => p.path === 'prefs'), 'reading the setting saves nothing');
     assert.deepEqual(btns(c).filter(x => !x.endsWith('Keep me signed in on parkrdu.com')), ['Show me the page', 'I\'ve signed in', 'Stop here']);
-    await click(toggle); assert.deepEqual(keep, ['https://parkrdu.com'], 'turned on for this origin only'); assert.deepEqual(posts.at(-1), { path: 'prefs', body: { keepSignedIn: ['https://parkrdu.com'] } });
+    await click(toggle); assert.deepEqual(keep, ['https://parkrdu.com'], 'turned on for this origin only'); assert.deepEqual(posts.at(-1), { path: 'booking/show', body: { id: 'booking-demo01' } }, 'the choice is saved, then her window comes forward (s4 A1)'); assert.deepEqual(posts.filter(x => x.path === 'prefs').at(-1), { path: 'prefs', body: { keepSignedIn: ['https://parkrdu.com'] } });
     await click(toggle); assert.deepEqual(keep, [], 'and off again');
     await click(c.querySelector('[data-tai-signed-in]')); assert.deepEqual(posts.at(-1), { path: 'booking/go-on', body: { id: 'booking-demo01' } }, 'he says he signed in; she reads the page again');
   } finally { await m.unmount(); }
@@ -117,7 +117,7 @@ await provesAsync({ ...C, id: 'v6886.s6.h_the_card_in_its_new_moments_step_needs
   m = await mount(<TermsCard b={book({ state: 'failed', code: 'stuck-on-page', terms: { ...NONE }, control: null })} />);
   try {
     const c = m.host.querySelector('[data-tai-terms-card]')!; assert.equal(c.getAttribute('data-tai-terms-moment'), 'stopped'); assert.equal(text(c.querySelector('[data-tai-terms-pill]')), 'Stopped');
-    assert.equal(text(c.querySelector('[data-tai-terms-headline]')), 'She stopped on this page.'); assert.match(text(c), /Why: stuck-on-page\. Nothing more was pressed\./); assert.deepEqual(btns(c), ['Show me the page', 'Look again and go on']);
+    assert.equal(text(c.querySelector('[data-tai-terms-headline]')), 'She stopped on this page.'); assert.match(text(c), /Why: the page did not move on\. Nothing more was pressed\./); assert.deepEqual(btns(c), ['Show me the page', 'Look again and go on']);
     await click(c.querySelector('[data-tai-terms-goon]')); assert.deepEqual(posts, [{ path: 'booking/go-on', body: { id: 'booking-demo01' } }]);
   } finally { await m.unmount(); }
   // a payment card after a confirmation was not found names that, and offers "I've paid" again; a reserved card shows the email

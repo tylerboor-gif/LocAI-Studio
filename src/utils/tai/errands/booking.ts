@@ -56,12 +56,33 @@ export function changedSentence(b: Booking): string {
  *  Her words for THAT booking, from its record: what is held, its confirmation and terms. Nothing is pressed. */
 export function alreadyLine(b: Booking): string {
   const t = b.terms;
-  if (b.state !== 'reserved' && b.state !== 'uncertain') return `I already pressed ${b.control?.name ?? 'it'} once on ${siteOf(b)} for this trip, and it ended ${b.state === 'not-reserved' ? 'with no booking on the page' : `as ${b.state}`}${b.code ? ` (${b.code})` : ''}. I won't press it again; my window shows the page.`;
+  if (b.state !== 'reserved' && b.state !== 'uncertain') return `I already pressed ${b.control?.name ?? 'it'} once on ${siteOf(b)} for this trip, and it ended ${b.state === 'not-reserved' ? 'with no booking on the page' : `as ${b.state}`}${b.code ? ` (${whyWords(b.code)})` : ''}. I won't press it again; my window shows the page.`;
   if (b.state !== 'reserved') return `I already pressed ${b.control?.name ?? 'it'} once on ${siteOf(b)} for this trip and can't tell yet whether it went through, so I won't press it again. It's the same booking however many times I check.`;
   const what = [shown(t.lot) ? said(t.lot).replace(' at ', ', ') : '', shown(t.in) ? `in ${said(t.in)}` : '', shown(t.out) ? `out ${said(t.out)}` : '', shown(t.vehicle) ? `for ${t.vehicle}` : ''].filter(Boolean);
   const money = shown(t.total) ? `, ${t.total} in all` : '';
   const cancel = shown(t.cancelling) ? ` ${said(t.cancelling).replace(/^Free/, 'It is free to cancel')}.` : '';
   return `That's already reserved on ${siteOf(b)}: ${what.length ? what.join(', ') : 'this trip'}${money}. Confirmation ${b.confirmation ?? 'not read'}, read from the page${b.confirmedBy === 'later-read' ? ' when I checked it again' : ''}.${cancel} I didn't press anything again.`.replace(/\s+/g, ' ').trim();
+}
+/** v6.8.8.10 s4 (Gate A1): why she stopped, in plain words, from the host's code (booking.mjs, step-runner.mjs,
+ *  commit-rules.mjs). The code itself stays on the record for Activity and the tests; he never reads "commit-tier".
+ *  A code LocAI does not know reads as a plain stop, never as the code. Pure. */
+const WHY_WORDS: Readonly<Record<string, string>> = Object.freeze({
+  'commit-tier': 'the next button is a final action, so it needs your yes', 'commit-refused': 'that final action needs your yes on its own card',
+  'payment-is-his': 'the next step takes payment, so it is yours', payment: 'the next step takes payment, so it is yours',
+  'excluded-field': 'that field takes a password, a card or a code, so it is yours', 'sign-in': 'the site wants you signed in',
+  'site-changed': 'the page went to another site', 'stale-observation': 'the page changed while I was reading it', 'page-closed': 'my browser window was closed',
+  'too-many-steps': 'it took more steps than I allow myself', 'stuck-on-page': 'the page did not move on', 'no-such-site': 'I have no address for that site',
+  'control-gone': 'the button I meant is no longer on the page', 'control-ambiguous': 'more than one button matched and I would not guess', 'field-gone': 'a field I meant is no longer on the page',
+  'navigate-failed': 'the page would not open', 'extract-failed': 'I could not read the page', 'observe-failed': 'I could not read the page', 'check-failed': 'I could not check the page',
+  'no-answer': 'the page did not answer', 'no-confirmation-on-page': 'the page shows no confirmation',
+});
+export function whyWords(code: string | null | undefined): string {
+  const c = String(code ?? '').toLowerCase().trim();
+  if (!c) return 'it could not go on';
+  if (WHY_WORDS[c]) return WHY_WORDS[c];
+  const m = /^(press|fill|open|browser)-(.+)$/.exec(c);   // booking.mjs prefixes the step that failed
+  if (m && WHY_WORDS[m[2]]) return WHY_WORDS[m[2]];
+  return m?.[1] === 'open' || m?.[1] === 'browser' ? 'my browser could not open the page' : m?.[1] === 'fill' ? 'a value would not go into its field' : m?.[1] === 'press' ? 'the button would not press' : 'it could not go on';
 }
 /** What she says after a press, a later read, a stop, a step, a value she needs, a sign-in or a payment step. */
 export function outcomeLine(b: Booking): string {
@@ -78,7 +99,7 @@ export function outcomeLine(b: Booking): string {
     case 'needs': return `To go on with ${siteOf(b)} I need ${list((b.needs ?? []).map(k => NEED_WORD[k] ?? k))}. ${(b.needs ?? []).length > 1 ? 'What are they?' : 'What is it?'}${b.code?.startsWith('unreadable') ? ' I couldn\'t read that one.' : ''}`;
     case 'sign-in': return `${siteOf(b)} wants you signed in. Sign in yourself in my window; I won't see or type your password. Then tell me to go on.`;
     case 'stopped': return 'Okay, I stopped there. Nothing more was pressed.';
-    default: return `I stopped on ${siteOf(b)}${b.code ? ` (${b.code})` : ''}. I didn't press anything there; my window is open on the page.`;
+    default: return `I stopped on ${siteOf(b)}${b.code ? `: ${whyWords(b.code)}` : ''}. I didn't press anything there; my window is open on the page.`;
   }
 }
 /** The card's five moments, from the state. */
@@ -90,14 +111,17 @@ export function momentOf(b: Booking): CardMoment | null {
 }
 /** The moments that wait on Ty (the popover opens by itself for these and stays until he answers). */
 export const WAITING_MOMENTS: readonly CardMoment[] = Object.freeze(['ask', 'changed', 'step', 'needs', 'sign-in', 'pay']);
-/** Where each term came from, in one voice (6C, K3g): from the page, from Calendar (and confirmed by him), or from him.
- *  The days name where the errand found them (`daysFrom`, the errand's field; Calendar when not known). */
+/** Where each term came from, in one voice (6C, K3g), one short line. v6.8.8.10 s4 (Gate A1): every term on the card is
+ *  read from the page (terms-reader.mjs copies it as written), so it says so; what it was matched to follows: the lot he
+ *  confirmed (the page's own name for it, `lotPicked`, when she chose it), and the days the errand typed in (from Calendar
+ *  or wherever `daysFrom` says, confirmed by him, or given by him). The plate is his. Pure. */
 const DAYS_FROM: Readonly<Record<string, string>> = Object.freeze({ calendar: 'Calendar', mail: 'Mail', shelf: 'the Shelf', spotlight: 'your files' });
-export function termSource(k: TermKey, confirmedDays: boolean, daysFrom = 'calendar'): string {
+export function termSource(k: TermKey, confirmedDays: boolean, daysFrom = 'calendar', b?: Pick<Booking, 'lotPicked' | 'values'> | null): string {
   if (k === 'vehicle') return 'from you';
+  if (k === 'lot') return b?.lotPicked && b.values?.lot ? 'from the page, matched to your lot' : 'from the page';
   if (k !== 'in' && k !== 'out') return 'from the page';
-  if (daysFrom === 'ty') return 'from you';
-  return `from ${DAYS_FROM[daysFrom] ?? 'Calendar'}${confirmedDays ? ', confirmed by you' : ''}`;
+  if (daysFrom === 'ty') return 'from the page, for the days you gave';
+  return `from the page, for the days from ${DAYS_FROM[daysFrom] ?? 'Calendar'}${confirmedDays ? ', confirmed by you' : ''}`;
 }
 /** v6.8.8.6 session 6C (K3d): an errand's badge and line once it has a booking on the site he chose: that booking's state
  *  there. (The errand's own state says "ready to act" whatever its booking did, so a reserved trip read "Ready to act;

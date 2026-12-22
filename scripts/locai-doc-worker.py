@@ -679,22 +679,78 @@ def read_back(out, kind, expected, before_count, changed):
     return {"ok": True, "path": out, "name": os.path.basename(out), "kind": kind, "partsBefore": before_count, "partsAfter": count, "partsChanged": changed}
 
 
+# v6.8.8.10 s1 (0.4). Cause (Ty's 12-20 Gemma edit, BAD_CHANGE twice): a small model names a change's fields its own way
+# (new_text, part_id) or writes the list out as JSON text. Those harmless forms are read as the schema's own, the same names
+# the page reads (src/utils/tai/turn/tools.ts DOCUMENT_CHANGE_ALIASES); an alias is used only when the field itself is absent.
+# A refusal now says which change and which field, never the document's text.
+CHANGE_ALIASES = {"part": ("part_id", "partId", "id", "number", "index"), "text": ("new_text", "newText", "content", "replacement")}
+OP_ALIASES = {"replace": "text", "edit": "text", "update": "text", "change": "text", "delete": "remove", "add": "insert"}
+
+
+def change_list(changes):
+    """The changes as a list: as given, from JSON text, or one change given alone."""
+    if isinstance(changes, str):
+        try:
+            changes = json.loads(changes)
+        except ValueError:
+            raise DocError("BAD_CHANGE", "The changes came as text that is not a list.")
+    if isinstance(changes, dict):
+        changes = [changes]
+    return changes
+
+
+# v6.8.8.10 s2 (0.3). Cause (Ty's 12-20 Gemma edit, tai-mxw7ucne: three edits refused "An edit is a list of 1 to 200
+# changes."): the call gave no `changes` list. The page reads the other list names and one flat edit as the list
+# (src/utils/tai/turn/tools.ts documentCallChanges); this reads the same, so the two never disagree.
+CHANGES_KEYS = ("edits", "change", "updates", "modifications")
+CALL_FIELDS = frozenset(("kind", "from", "format", "name", "parts", "changes", "path", "target", "conversation") + CHANGES_KEYS)
+
+
+def call_changes(body):
+    """A call's changes: `changes`, else the first other list name that gives any, else one flat edit made of the call's own
+    part and text fields (a part named by `part` or one of its aliases). Nothing found: None (clean_changes refuses it)."""
+    if not isinstance(body, dict):
+        return None
+    for k in ("changes",) + CHANGES_KEYS:
+        if body.get(k) is None:
+            continue
+        try:
+            got = change_list(body[k])
+        except DocError:
+            continue
+        if isinstance(got, list) and got:
+            return got
+    if not any(body.get(k) is not None for k in ("part",) + CHANGE_ALIASES["part"]):
+        return body.get("changes")
+    return [{k: v for k, v in body.items() if k not in CALL_FIELDS}]
+
+
 def clean_changes(changes, kind):
+    changes = change_list(changes)
     if not isinstance(changes, list) or not changes or len(changes) > MAX_CHANGES:
         raise DocError("BAD_CHANGE", f"An edit is a list of 1 to {MAX_CHANGES} changes.")
     out = []
-    for ch in changes:
+    for i, ch in enumerate(changes, 1):
         if not isinstance(ch, dict):
-            raise DocError("BAD_CHANGE", "Each change is an object.")
-        op = ch.get("op", "text")
+            raise DocError("BAD_CHANGE", f"Change {i} is not an object.")
+        ch = dict(ch)
+        for own, others in CHANGE_ALIASES.items():
+            if ch.get(own) is None:
+                for a in others:
+                    if ch.get(a) is not None:
+                        ch[own] = ch[a]
+                        break
+        op = ch.get("op") or "text"
+        op = OP_ALIASES.get(op.lower(), op) if isinstance(op, str) else op
         if op not in ("text", "insert", "remove"):
-            raise DocError("BAD_CHANGE", f"Unknown change {str(op)[:20]}.")
+            raise DocError("BAD_CHANGE", f"Change {i}: unknown op {str(op)[:20]}.")
         c = {"op": op}
         if kind != "sheet" or ch.get("part") is not None:
             try:
                 c["part"] = int(ch.get("part"))
             except (TypeError, ValueError):
-                raise DocError("BAD_CHANGE", "A change names its part by number.")
+                keys = ", ".join(sorted(str(k)[:20] for k in ch.keys())[:8]) or "none"
+                raise DocError("BAD_CHANGE", f"Change {i} names no part by number (its fields: {keys}).")
         for k in ("sheet", "cell", "formula"):
             if ch.get(k) is not None:
                 c[k] = str(ch[k])[:MAX_PART_CHARS]
@@ -703,7 +759,7 @@ def clean_changes(changes, kind):
         if op != "remove" and kind != "sheet":
             t = ch.get("text")
             if not isinstance(t, str):
-                raise DocError("BAD_CHANGE", "A change gives its new text.")
+                raise DocError("BAD_CHANGE", f"Change {i} (part {c.get('part')}) gives no new text.")
             c["text"] = t[:MAX_PART_CHARS]
         elif op != "remove" and "value" not in c and "formula" not in c:
             t = ch.get("text")
@@ -903,7 +959,7 @@ def handle(op, body):
     if op == "read":
         return read(str(body["path"]), body.get("from", 1), body.get("maxChars", MAX_READ_CHARS))
     if op == "edit":
-        return edit(str(body["path"]), body.get("changes"), body.get("target"))
+        return edit(str(body["path"]), call_changes(body), body.get("target"))   # v6.8.8.10 s2 (0.3)
     if op == "create":
         return create(str(body["target"]), str(body.get("kind", "")), body.get("parts"))
     if op == "export":

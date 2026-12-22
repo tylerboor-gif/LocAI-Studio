@@ -28,12 +28,15 @@ import { createFixtureAdapter } from '../../src/utils/tai/fixtureAdapter';
 import { createSessionEvidence } from '../../src/utils/tai/sessionEvidence';
 import { taiSessionPresentation } from '../../src/components/tai/sessionPresentation';
 import { createQwenResponder, PCC_IDENTITY } from '../../src/utils/tai/qwenResponder';
-import { paidGenerate, paidModelOf, setPaidChoice, setPaidKeysForTests, resetPaidBrainForTests, paidChoice, paidName, type PaidReceipt } from '../../src/utils/tai/brains/paidBrain';
+import { paidGenerate, paidModelOf, setPaidChoice as choosePaidModel, setPaidKeysForTests, resetPaidBrainForTests, paidChoice, paidName, type PaidReceipt } from '../../src/utils/tai/brains/paidBrain';
 import { beginRequestTrace, finishRequestTrace } from '../../src/utils/requestTrace';
 import { TURN_TOOLS } from '../../src/utils/tai/turn/tools';
 import { TRANSPORT_LABEL } from '../../src/utils/tai/host';
 import type { TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+// v6.8.8.10 s5 (Z0.2, rule 19): the paid brain answers only while his Paid brain permission is on, so every choice here is made with it on.
+import { setPaidBrainAllowed } from '../../src/utils/tai/brains/paidBrainPrefs';
+const setPaidChoice: typeof choosePaidModel = c => { setPaidBrainAllowed(true); choosePaidModel(c); };
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const ID = (s: string) => `v6887.s5.u2.${s}`;

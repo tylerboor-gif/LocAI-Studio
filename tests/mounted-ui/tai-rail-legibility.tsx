@@ -9,6 +9,7 @@ import TestRenderer from "react-test-renderer";
 import { TestLab } from "../../src/pages/TestLab";
 import { ensureProjectsLoaded, setProjects } from "../../src/utils/projectStore";
 import { provesAsync, provesStatic, finishEvidenceSuite } from "../support/evidence";
+import { saveRealtimePrefs } from "../../src/utils/tai/realtimePrefs";
 /* v6.8.5.3 Gate E reissue (C): Start lives in the composer's mic (aria-disabled while blocked, so a click can explain); the rail keeps a disabled button only without a composer. */
 const startBlocked = (p: Record<string, unknown>) => p.disabled === true || p['aria-disabled'] === true;
 
@@ -32,15 +33,24 @@ await provesAsync({ claim: ["v6833.tai.grok_terms_legible", "v6831.tai.paid_cons
   await act(async () => byData("data-tai-mode-option", "xai-realtime").props.onClick()); await settle(60);
   const panel = byData("data-tai-disclosure", "xai-realtime");
   const shown = visibleText(panel);
-  for (const must of [/Paid session/, /\$0\.08 per session minute/, /tools are OFF/i, /sent to xAI/, /xAI's invoice is not capped by LocAI/, /Approve one Grok voice session · up to 2 min · \$0\.08\/min · about \$0\.16 base · tools off/])
+  // v6.8.8.10 s3 (A3), rule 19: the per-session approval switch is gone; the standing "Cloud voice sessions" switch (Controls) is the
+  // approval. The terms stay visible beside it, Start stays blocked and says why while it is off, and connects (the same consent built) when on.
+  for (const must of [/Paid session/, /\$0\.08 per session minute/, /her tools only with Tools in cloud voice sessions on in Controls/, /sent to xAI/, /xAI's invoice is not capped by LocAI/, /Turn on Cloud voice sessions under Abilities › Controls › Spending money/])
     assert.match(shown, must, `visible without expanding: ${must}`);
+  assert.ok(!/Approve one Grok voice session/.test(shown), "no per-session approval box any more");
+  assert.equal(byData("data-tai-consent").props["data-tai-consent"], "off");
   // Only the long citation is folded, and its text is still in the tree.
   const src = byData("data-tai-rate-source"); assert.ok(src, "rate source disclosure"); assert.match(txt(src), /Rate source/);
-  assert.equal(startBlocked(byData("data-tai-session", "start").props), true, "no paid start without explicit consent");
-  await act(async () => byData("data-tai-consent").props.onClick()); await settle(10);
+  assert.equal(startBlocked(byData("data-tai-session", "start").props), true, "no paid start while the standing switch is off");
+  await act(async () => { saveRealtimePrefs({ voices: true }); }); await settle(20);
+  assert.equal(byData("data-tai-consent").props["data-tai-consent"], "standing");
+  assert.match(visibleText(byData("data-tai-disclosure", "xai-realtime")), /Start connects one Grok voice session · up to 2 min · \$0\.08\/min · about \$0\.16 base/);
+  assert.equal(startBlocked(byData("data-tai-session", "start").props), false, "the standing switch on: Start is allowed");
   await act(async () => byData("data-tai-cap", "5").props.onClick()); await settle(10);
-  assert.equal(byData("data-tai-consent").props['aria-checked'], false, "changing the cap clears approval");
+  assert.equal(byData("data-tai-consent").props["data-tai-consent"], "standing", "changing the cap needs no new approval");
   assert.match(visibleText(byData("data-tai-disclosure", "xai-realtime")), /up to 5 min · \$0\.08\/min · about \$0\.40 base/);
+  await act(async () => { saveRealtimePrefs({ voices: false }); }); await settle(20);
+  assert.equal(startBlocked(byData("data-tai-session", "start").props), true, "off again: blocked again");
   assert.equal(network, 0, "nothing was sent");
   await act(async () => r.unmount());
 });

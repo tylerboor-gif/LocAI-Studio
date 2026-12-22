@@ -26,6 +26,9 @@ export interface TaiResponderContext {
   /** v6.8.7.4 D3: the same note in Apple's compact form (about 120 tokens: pinned lines, then About, then the newest Lately line). */
   handoverNoteCompact?: string;
   onText?: (delta: string) => void;
+  /** v6.8.8.10 s1 (A3): a piece of her thinking for this reply (shown folded in the transcript). Never spoken: it is not
+   *  onText, so no voice, heardText, summary or history reads it. */
+  onThought?: (delta: string) => void;
   /** Observe completion of a leading host notice, using the transport's actual delivery facts. */
   onDelivery?: (text: string, delivered: (basis: 'spoken' | 'text-shown') => void) => void;
   onReceipt?: (receipt: TaiLocalGenerationReceipt) => void;

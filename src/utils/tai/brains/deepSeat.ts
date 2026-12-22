@@ -55,13 +55,18 @@ import { loadCloudPrefs, saveCloudPrefs } from '../cloudPrefs';
 import { invalidatePccAccount, setMeanwhileWords } from './pccAccount';
 import { loadDeepFallback, offerDeepChoice, type DeepFallback } from './deepChoice';
 import { deepToolsOn, setDeepSettingReader, toolWordingNow, type DeepSeatBrain } from '../router/intents';
-import { TURN_TOOLS, TURN_TOOLS_RULE, CALCULATE_TOOL, errandAnswerTool, wordedTools, toolRuleFor } from '../turn/tools';
+import { TURN_TOOLS, TURN_TOOLS_RULE, CALCULATE_TOOL, START_ERRAND_WEB, errandAnswerTool, wordedTools, toolRuleFor } from '../turn/tools';
+import { browserUseAllowed } from '../browser/browserUsePrefs';   // v6.8.8.10 s4 (B4)
 /** The five, calculate (v6.8.8.8 s1 D3: offered to every deep brain), and the errand's answer while one waits (F4); host.ts
  *  gives the whole list. */
-const defaultTools = (c?: TaiResponderContext): TurnToolList => { const ea = errandAnswerTool(c?.errandQuestion); return [...TURN_TOOLS, CALCULATE_TOOL, ...(ea ? [ea] : [])]; };
+const defaultTools = (c?: TaiResponderContext, brain?: DeepSeatBrain): TurnToolList => { const ea = errandAnswerTool(c?.errandQuestion);
+  // s4 (B4): the paid brain, with his Browser computer use switch on, is offered start_errand for a task on a site as well
+  const web = brain === 'paid' && browserUseAllowed();
+  return [...(web ? TURN_TOOLS.map(t => t.function.name === 'start_errand' ? START_ERRAND_WEB as typeof t : t) : TURN_TOOLS), CALCULATE_TOOL, ...(ea ? [ea] : [])]; };
 type TurnToolList = ReadonlyArray<typeof TURN_TOOLS[number]>;
-import { runDeepTool, firstKnownCall, type DeepToolCall, type DeepToolDeps } from '../turn/deepTools';
+import { runDeepTool, firstKnownCall, NO_WORDS_LINE, type DeepToolCall, type DeepToolDeps } from '../turn/deepTools';
 import { startedOnTurn } from '../capabilities/actionTruth';   // v6.8.8.9 s8 (0.1)
+import { paidMaySee } from './paidSight';   // v6.8.8.10 s3 (Gate C2)
 import type { PrimeNextInput } from '../qwenResponder';   // v6.8.8.9 s2 (A3)
 import { DEFAULT_LOCAL_MODEL, DEEP_BRAIN_KEY, LOCAL_MODEL_PROFILES, localModelKeyNow, localKeyOfStored, rememberLocalModel, seatedLocalModel } from '../localModels';   // v6.8.8.9 s2 (E3); s4 (G2)
 import { loadTaiTransportPreference, saveTaiTransportPreference } from '../voicePrefs';   // v6.8.8.9 s2 (E2)
@@ -210,8 +215,9 @@ export function askLine(why: CannotWhy, until: number | null, o: { cloudProTried
 /** Said with its first words when it starts answering (before it answers). Pure. */
 export const paidAnsweringLine = (name: string) => `${name} is answering.`;
 /** Said once, when the paid brain he chose cannot answer and the chart goes on. Pure. */
-export function paidCannotLine(name: string, why: 'no-key' | 'failed' | 'withheld', withheld?: string): string {
+export function paidCannotLine(name: string, why: 'no-key' | 'failed' | 'withheld' | 'switch-off', withheld?: string): string {
   return why === 'no-key' ? `${name} has no key in Accounts, so the next brain in line answers.`
+    : why === 'switch-off' ? `Paid brain is off in Abilities › Controls, so the next brain in line answers.`   // s5 Z0.2
     : why === 'withheld' ? `${name} may not see ${withheld ?? 'what this needs'}, so the next brain in line answers.`
     : `${name} didn't answer that, so the next brain in line answers.`;
 }
@@ -248,7 +254,7 @@ export const ACT_ROUND_LINE = 'You answered without calling a tool, so nothing w
 /* v6.8.8.9 s8 (0.3). Cause (Ty's 12-18 replay under Gemma, "As she is", c1: the row's reply was empty): session 2's C2 gave
    LocAI's line after a tool that ran and said nothing; the local seat answering with no call and no words left the turn
    silent. Now LocAI says so in its own line, marked as LocAI's. */
-export const NO_WORDS_LINE = "I don't have an answer for that. Say it another way and I'll try again.";
+export { NO_WORDS_LINE } from '../turn/deepTools';   // v6.8.8.10 s1 (0.3): defined beside the tool runner, which says it too
 export const NOT_ACTED_LINE = "I didn't do that. Nothing was typed or pressed on this turn.";
 export const isHandOff = (reply: string): boolean => reply.trim().replace(/^[\s"'`“”‘’*_]+|[\s"'`“”‘’*_.!?,;:…]+$/gu, '') === CLOUD_PRO_HANDOFF_TOKEN;
 /** D2: the stage's line while the private cloud takes a turn Cloud Pro handed over. */
@@ -258,7 +264,7 @@ const CANNOT = new Set<DeepWhy>(['limited', 'serve-down', 'pcc-error', 'cloud-of
 
 /** v6.8.8.7 s3 (L1): the paid brain as the chart reads it now: chosen or not, its name, whether it can answer, and (L2) the
  *  sources of this turn and the conversation it may not see. */
-export interface PaidSeatState { chosen: boolean; name: string | null; ready: boolean; why?: 'not-chosen' | 'no-key'; withheld?: string | null }
+export interface PaidSeatState { chosen: boolean; name: string | null; ready: boolean; why?: 'not-chosen' | 'no-key' | 'switch-off'; withheld?: string | null }
 export interface DeepSeatDeps {
   pcc: TaiResponder; qwen: TaiResponder;
   /** L1: the paid deep brain (qwenResponder.ts transport `paid`), and what the chart knows of it for this turn. */
@@ -365,7 +371,8 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
   /* v6.8.8.9 s2 (B1): in the seat's own wording (router/intents.ts toolWordingNow; W0, today's, for the private cloud and the
      paid brain, so their requests are what they were). */
   const toolsOffer = (context: TaiResponderContext, brain: DeepSeatBrain, calls: DeepToolCall[]) => { const w = toolWordingNow(brain);
-    return { turnTools: { tools: wordedTools((d.toolList ?? defaultTools)(context, brain), w), rule: toolRuleFor(w), onCall: (c: DeepToolCall) => { calls.push(c); } } }; };
+    const tools = wordedTools((d.toolList ?? defaultTools)(context, brain), w);   // s3 (0.1): the rule names desktop_context while it is offered
+    return { turnTools: { tools, rule: toolRuleFor(w, tools), onCall: (c: DeepToolCall) => { calls.push(c); } } }; };
   /** v6.8.8.9 s8 (Gate T, T1): the local student for this turn: his Deep brain is a model on this Mac (its own responder, its
    *  tools in her wording when they are on); null otherwise. */
   const localStudent = (context: TaiResponderContext) => { if (setting() !== 'qwen') return null; const on = deepToolsOn('local'), o = toolsOffer(context, 'local', []);
@@ -388,7 +395,7 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
     if (firstKnownCall(calls)) { context.onRoute?.({ answeredBy: 'qwen', actExpected: 'in_app', rounds: 0 }); return runWhatItCalled(seat, text, '', calls, asWords(context), onText, signal, keepTools); }
     if (startedOnTurn(context.currentTurnId)) { if (out) onText?.(out); return out; }   // something ran on the turn by another path: her words stand
     const asked: DeepToolCall[] = [];
-    await seat.respond(text, { ...context, ...toolsOffer(context, brain, asked), onText: () => {}, onRoute: undefined, cloudAuto: undefined, hold: undefined, afterTool: true, tried: ACT_ROUND_LINE })
+    await seat.respond(text, { ...context, ...toolsOffer(context, brain, asked), onText: () => {}, onThought: undefined, onRoute: undefined, cloudAuto: undefined, hold: undefined, afterTool: true, tried: ACT_ROUND_LINE })
       .catch(e => { if (signal.aborted || (e as Error)?.name === 'AbortError') throw e; return ''; });
     if (signal.aborted) throw abortError();
     if (firstKnownCall(asked)) { context.onRoute?.({ answeredBy: 'qwen', actExpected: 'in_app', actRan: true, rounds: 1 }); return runWhatItCalled(seat, text, '', asked, asWords(context), onText, signal, keepTools); }
@@ -645,11 +652,13 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
          (no key, a source it may not see, an error before any word) the chart goes on as session 2 built it, and LocAI says
          so once. */
       let paidLead = '';
-      if (d.paid && d.paidState && early.why !== 'image' && cloudAllowed && (context.deepPick === 'paid' || d.paidState(context).chosen)) {
+      /* v6.8.8.10 s3 (Gate C2): a picture turn goes to the paid brain too when his "pictures and looks" switch is on
+         (paidSight.ts); with it off it stays with the private cloud or Apple on this Mac, as before. */
+      if (d.paid && d.paidState && (early.why !== 'image' || paidMaySee('look')) && cloudAllowed && (context.deepPick === 'paid' || d.paidState(context).chosen)) {
         const p = d.paidState(context), name = p.name ?? 'The paid brain';
         let note: string | null = null;
         if (p.withheld) { note = paidCannotLine(name, 'withheld', p.withheld); context.onRoute?.({ answeredBy: 'qwen', paidWithheld: p.withheld }); }
-        else if (!p.ready) note = p.why === 'no-key' ? paidCannotLine(name, 'no-key') : null;
+        else if (!p.ready) note = p.why === 'no-key' || p.why === 'switch-off' ? paidCannotLine(name, p.why) : null;
         else {
           try { return await askPaid(text, context, context.deepPick === 'paid' ? 'chosen-paid' : 'paid-chosen', name); }
           catch (e) {

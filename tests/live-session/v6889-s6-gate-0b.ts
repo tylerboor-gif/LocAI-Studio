@@ -205,11 +205,12 @@ await provesAsync({ ...C, id: 'v6889s6.0b_2.the_pages_request_body_carries_top_k
   };
   const base = { temperature: 0.3, topP: 0.95, maxTokens: 512 };
   const none = await ask({ ...base, topK: null }), absent = await ask({ ...base }), set = await ask({ ...base, topK: 64 });
-  assert.ok(!('topK' in none.body), 'a null top-k sends none'); assert.ok(!('topK' in absent.body));
+  // v6.8.8.10 s1 (0.3), rule 19: his "none" is an explicit null on the wire (the worker reads it as no top-k and not the profile's own); unset still sends no key.
+  assert.ok('topK' in none.body && none.body.topK === null, 'a null top-k is sent as an explicit null'); assert.ok(!('topK' in absent.body), 'an unset top-k sends no key');
   const strip = (s: string) => s.replace(/"requestId":"[^"]*",?/, '');
-  assert.equal(strip(none.raw), strip(absent.raw), 'null and absent: the same request, byte for byte');
+  assert.notEqual(strip(none.raw), strip(absent.raw), 'null and absent are different requests: only the null names "no top-k"'); assert.equal(strip(none.raw).replace(',"topK":null', ''), strip(absent.raw), 'and they differ by that one field');
   assert.equal(set.body.topK, 64); assert.equal(set.body.temperature, 0.3); assert.equal(set.body.topP, 0.95);
-  assert.deepEqual(Object.keys(set.body).filter(k => !(k in none.body)), ['topK'], 'top-k is the only added field');
+  assert.deepEqual(Object.keys(set.body).filter(k => !(k in absent.body)), ['topK'], 'top-k is the only added field');
   assert.ok(!('topK' in (await ask({ ...base, topK: 1.5 })).body), 'a top-k that is not whole is not sent'); assert.ok(!('topK' in (await ask(null)).body), 'no card values: none');
   assert.equal((await ask({ ...base, topK: 200 })).body.topK, 200);
 });

@@ -4,7 +4,9 @@
 import Foundation
 import FoundationModels
 
-public let TAI_INSTRUCTIONS = "You are TAI, a helpful assistant on the owner's Mac. Answer briefly and directly."
+/// v6.8.8.10 s2 (B1): her written name (personaRecord.ts PERSONA_RECORD.writtenName); "TAI" was the stale spelling, and a
+/// model echoing it was failed by the identity cases (i01 to i07), which ask for "tia".
+public let TAI_INSTRUCTIONS = "You are TIA, a helpful assistant on the owner's Mac. Answer briefly and directly."
 
 /// v6.8.7.4 Gate 2: the instructions the conversation skills send: Qwen's real ones when the launcher handed them over for
 /// this run (only for the Qwen subject; scripts/tai-native/evals.mjs PERSONA_SKILLS), otherwise the stand-in above.
@@ -142,6 +144,32 @@ public struct SampleOutcome: @unchecked Sendable {
     public var ruleDecides = false
     public var judgeQuestion: String?
     public var transcript: Transcript?
+    /// v6.8.8.10 s2 (B1): an abstain case answered by a short, pure abstention (pureAbstention): a low judge score keeps its
+    /// number on the row but does not fail it.
+    public var pureAbstain = false
+}
+
+/// v6.8.8.10 s2 (B1). Cause (Ty's 12-20 Gemma check-up, w03: "The passages do not say who designed the Wave 2." passed the
+/// rule and Apple's judge scored it faithful=1, failing the row): the judge reads a refusal to answer as unfaithful. A
+/// reply is a pure abstention when it is short (at most 30 words, at most two sentences) and claims nothing the sources do
+/// not hold: every number, and every capitalised word that does not start a sentence, is found in the question or the
+/// passages. A reply that adds a name or a number of its own is not pure, and the judge's low score still fails it.
+/// The same rule as fixture-evals.mjs pureAbstention. Pure.
+public func pureAbstention(_ text: String, sources: [String]) -> Bool {
+    let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !t.isEmpty else { return false }
+    let sentences = t.split(whereSeparator: { ".!?".contains($0) }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    let words = t.split(whereSeparator: { $0.isWhitespace })
+    guard sentences.count <= 2, words.count <= 30 else { return false }
+    let known = sources.joined(separator: " ").lowercased()
+    for sentence in sentences {
+        let ws = sentence.split(whereSeparator: { $0.isWhitespace }).map { String($0).trimmingCharacters(in: CharacterSet.alphanumerics.inverted) }.filter { !$0.isEmpty }
+        for (i, w) in ws.enumerated() {
+            let claim = w.contains(where: { $0.isNumber }) || (i > 0 && w != "I" && (w.first?.isUppercase ?? false))
+            if claim && !known.contains(w.lowercased()) { return false }
+        }
+    }
+    return true
 }
 
 /// The judged skills: rules first, then Apple's on-device model grades the answer.
@@ -179,7 +207,8 @@ public func finishJudged(_ skillId: String, _ o: SampleOutcome, scores: [String:
         // case (`ruleDecides`) passed on the rule alone whatever the judge scored, and any pass under 4 was "acceptable".
         // An abstaining answer can still add facts of its own, which is what the judge saw. The rule now decides only when
         // the judge gave no score; a judged score under 3 is wrong for every case, and "acceptable" means 3.
-        let ok = o.ruleOK && (judged >= 3 || (o.ruleDecides && sc["faithful"] == nil))
+        // v6.8.8.10 s2 (B1): a pure abstention (pureAbstention) keeps the judge's score on the row and is not failed by it.
+        let ok = o.ruleOK && (judged >= 3 || (o.ruleDecides && sc["faithful"] == nil) || (o.ruleDecides && o.pureAbstain))
         r.scores = sc; r.pass = ok; r.grade = ok ? (judged >= 4 ? "good" : "acceptable") : "wrong"
     default: break
     }
@@ -309,6 +338,7 @@ public func runSample(_ c: EvalConfig, ds: Dataset, subject: EvalSubject, index 
         let ruleOK = says && cites && !leaks
         out.ruleOK = ruleOK
         out.ruleDecides = abstain   // nothing was claimed, so there is nothing for the judge to find unfaithful
+        out.pureAbstain = abstain && ruleOK && pureAbstention(a.text, sources: [q] + passages)   // v6.8.8.10 s2 (B1)
         out.judgeQuestion = judgeQuestion(c.skillId, s)
         out.row = Row(id: id, input: q, expected: abstain ? "says the passages don't say" : "uses and cites \(((s["mustCite"] as? [String]) ?? []).joined(separator: ", "))", actual: a.text, pass: false, grade: "wrong", ms: a.totalMs)
         out.row.timing = timingOf(a)

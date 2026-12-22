@@ -1,7 +1,7 @@
 {
  "id": "uses-her-tools",
  "version": 1,
- "session": "v6.8.8.9 s2",
+ "session": "v6.8.8.9 s2; v6.8.8.10 s4 (C2: dc1, dc2, doc1, doc2)",
  "source": "scripts/probe/probes/replay-readers-lib.mjs (the cases are read from there by id; made-up sentences)",
  "quick": [
   "a1",
@@ -35,7 +35,11 @@
   "mh7",
   "mh8",
   "mh9",
-  "mh10"
+  "mh10",
+  "dc1",
+  "dc2",
+  "doc1",
+  "doc2"
  ],
  "samples": [
   {
@@ -133,6 +137,18 @@
   },
   {
    "id": "mh10"
+  },
+  {
+   "id": "dc1"
+  },
+  {
+   "id": "dc2"
+  },
+  {
+   "id": "doc1"
+  },
+  {
+   "id": "doc2"
   }
  ]
 }

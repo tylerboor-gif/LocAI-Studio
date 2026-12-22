@@ -28,8 +28,9 @@ import { fixtureClip, SCENES, FIX_W, FIX_H } from './desk-fixtures.mjs';
 import { capabilityFor } from './consent.mjs';
 import { operationsOf, NATIVE_OPERATIONS } from './native-operations.mjs';
 import { MEDIA_SCRIPT_LIMITS, MEDIA_LAUNCH_LIMITS, MEDIA_PLAYING_WAIT } from './media-limits.mjs';
+import { DESKTOP_BRIDGE_OPS, DESKTOP_BROWSERS, DESKTOP_CLIPBOARD_MAX_CHARS, DESKTOP_FINDER_MAX_ITEMS, desktopClipboardRefusal, desktopLine, desktopWebUrl } from './desktop-bridge.mjs';   // v6.8.8.10 s2 (Gate A)
 import { libraryCanonical, libraryMatch, libraryNear, LIBRARY_ANY_OF_MAX, nameFold } from './music-library.mjs';
-import { HANDS_READ_MAX_CHARS, HANDS_TYPE_STEP_MAX_CHARS, HANDS_PRESS_NAMES_MAX, HANDS_READ_CONTROLS_MAX, HANDS_PATH_SEPARATOR, handsNeverTouch, handsTypingRefusal, handsNotReadyLine, handsControlCategory, handsPlacesLine } from './hands-acts.mjs';
+import { HANDS_READ_MAX_CHARS, HANDS_TYPE_STEP_MAX_CHARS, HANDS_PRESS_NAMES_MAX, HANDS_READ_CONTROLS_MAX, HANDS_PATH_SEPARATOR, handsNeverTouch, handsTypingRefusal, handsNotReadyLine, handsControlCategory, handsPressConsent, handsPlacesLine } from './hands-acts.mjs';
 
 /**
  * v6.8.8.8 s4 (W2): a stand-in obeys the real gate. Its manifest's operations are the one list's (native-operations.mjs),
@@ -1120,7 +1121,9 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     const a = call.args ?? {}, l = typingLease;
     if (!l || l.act !== 'press' || a.leaseId !== l.leaseId || a.target !== l.target || l.steps >= 8 || l.expiresAt <= now() || typeof a.actionId !== 'string' || a.intentRef !== a.actionId || usedActions.has(a.actionId) || typeof a.control !== 'string' || !a.control.trim() || a.control.length > 200)
       return call.fail('refused', 'The lease or the action identity is stale, exhausted or already attempted, or no control was named. Nothing was pressed.', 'refused', { failure: 'AX_ACTION_REFUSED' });
-    const allowed = (name) => { const k = handsControlCategory(name); return k === 'pay' ? `In this build she does not press ${name}: paying and buying stay with you for now. Nothing was pressed.` : (k === 'send' || k === 'delete') && a.card !== true ? `${name} ${k === 'send' ? 'sends' : 'deletes'}, so in this build it needs its own card first. Nothing was pressed.` : null; };
+    // v6.8.8.10 s1 (Gate B, rule 22): decided by handsPressConsent with `relaxed` (his send and delete pills), as HandsExecutor.swift does.
+    const relaxed = Array.isArray(a.relaxed) ? a.relaxed.filter(x => typeof x === 'string') : [];
+    const allowed = (name) => { const k = handsControlCategory(name), need = handsPressConsent(k, 'ask', false, relaxed); return need === 'not-offered' ? `In this build she does not press ${name}: paying and buying stay with you for now. Nothing was pressed.` : need === 'card' && a.card !== true ? `${name} ${k === 'send' ? 'sends' : 'deletes'}, so it needs its own card first. Nothing was pressed.` : null; };
     const first = allowed(a.control); if (first) return call.fail('refused', first, 'refused', { failure: 'AX_ACTION_REFUSED' });
     if (behave.has('front-sensitive') && l.app === frontApp()) return call.fail('refused', `${l.app.name}'s window holds a password, payment or other sensitive field, so she will not press anything there.`, 'refused', { failure: 'SENSITIVE_FIELD', controls: 0 });
     const want = foldItems(a.control), buttons = hasWindow(l.app) ? buttonsOf(l.app) : [];   // s10Z (F1): no window, menus only
@@ -1141,7 +1144,41 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       front: { title: opensDocument ? 'Untitled' : l.app.title ?? '', newWindow: opensDocument, sheet: false, textReady: opensDocument || l.app.bundleId !== 'com.apple.TextEdit' || documentOpen }, waitedMs: a.then === 'type' ? 300 : 100,
       actionId: a.actionId, transport: 'macos-accessibility', action: 'AXPress', stepsLeft: 8 - l.steps, fixture: true });
   }
-  const twins = { imageSource, vision, language, calendar, spotlight, shortcuts: createShortcutsTwin({ behave, exchangeDir }), reminders, mail, volume, handPose, objectLift, contacts, privateCloud, notify, apps, media, hands, handsExecutor };
+  /* v6.8.8.10 s2 (Gate A): the Desktop Bridge stand-in. Its bounds, browsers and refusals are desktop-bridge.mjs's (the real
+     module's, held equal to DesktopBridgeRules.swift); the ledger decides first (obeysLedger). behave: desktop-finder-none,
+     desktop-browser-none, desktop-browser-private, desktop-browser-never-touch, desktop-browser-internal, desktop-clipboard-otp,
+     desktop-clipboard-secret, desktop-clipboard-empty, desktop-clipboard-denied, desktop-clipboard-long. */
+  const desktopBridge = {
+    manifest: () => ({ id: 'desktopBridge', version: '1', operations: [...DESKTOP_BRIDGE_OPS], readiness: 'ready', readinessReason: '', permission: { automation: 'asked-on-first-use, once per app (Finder, Google Chrome, Safari)', clipboard: 'macOS may ask once' }, osGating: { minimum: '26.0' }, writes: 'none', fixture: true }),
+    invoke(call) {
+      if (call.op === 'finderSelection') {
+        const all = behave.has('desktop-finder-none') ? [] : Array.from({ length: 23 }, (_, i) => ({ path: `/Users/owner/Documents/Shelf/Notes ${i + 1}.txt`, name: `Notes ${i + 1}.txt` })).slice(0, behave.has('desktop-finder-many') ? 23 : 2);
+        const items = all.slice(0, DESKTOP_FINDER_MAX_ITEMS).map(x => ({ path: x.path, name: desktopLine(x.name) }));
+        return call.finish({ running: true, items, total: all.length, truncated: all.length > items.length, fixture: true });
+      }
+      if (call.op === 'browserTab') {
+        if (behave.has('desktop-browser-none')) return call.finish({ browser: null, reason: 'no-browser', fixture: true });
+        const bundleId = 'com.google.Chrome', name = DESKTOP_BROWSERS[bundleId];
+        const added = Array.isArray(call.args?.neverTouch) ? call.args.neverTouch : [], paused = Array.isArray(call.args?.pausedSeeds) ? call.args.pausedSeeds : [];
+        if (behave.has('desktop-browser-never-touch') || handsNeverTouch(bundleId, added, paused)) return call.fail('NEVER_TOUCH', `${name} is on your never-touch list, so TIA does not read it.`, 'refused');
+        if (behave.has('desktop-browser-private')) return call.finish({ browser: name, bundleId, private: true, reason: 'private', fixture: true });
+        const url = desktopWebUrl(behave.has('desktop-browser-internal') ? 'chrome://settings' : 'https://example.com/tides?day=1');
+        if (!url) return call.finish({ browser: name, bundleId, reason: 'not-a-web-page', fixture: true });
+        return call.finish({ browser: name, bundleId, url, title: desktopLine('Tide times for the week'), fixture: true });
+      }
+      if (call.op === 'clipboard') {
+        if (behave.has('desktop-clipboard-denied')) return call.fail('CLIPBOARD_DENIED', 'macOS is set never to let LocAI Senses read the clipboard.', 'denied');
+        const raw = behave.has('desktop-clipboard-empty') ? '' : behave.has('desktop-clipboard-otp') ? '482913' : behave.has('desktop-clipboard-secret') ? 'key sk-proj-abcdefghijklmnopqrstuv' : behave.has('desktop-clipboard-long') ? 'Words. '.repeat(1000) : 'The meeting moved to Thursday at three.';
+        if (!raw.trim()) return call.finish({ empty: true, fixture: true });
+        const why = desktopClipboardRefusal(raw);
+        if (why) return call.fail('SENSITIVE_CLIPBOARD', `The clipboard holds what looks like ${why === 'secret' ? 'a password or a key' : why === 'card-number' ? 'a card number' : 'a one-time code'}, so TIA does not read it.`, 'guardrail-refusal', { why });
+        const cut = raw.slice(0, DESKTOP_CLIPBOARD_MAX_CHARS);
+        return call.finish({ text: cut, chars: raw.length, truncated: raw.length > cut.length, kind: 'text', fixture: true });
+      }
+      return call.fail('unsupported', `desktopBridge has no operation ${call.op}.`, 'invalid');
+    },
+  };
+  const twins = { imageSource, vision, language, calendar, spotlight, shortcuts: createShortcutsTwin({ behave, exchangeDir }), reminders, mail, volume, handPose, objectLift, contacts, privateCloud, notify, apps, media, hands, handsExecutor, desktopBridge };
   for (const t of Object.values(twins)) obeysLedger(t);
   return twins;
 }

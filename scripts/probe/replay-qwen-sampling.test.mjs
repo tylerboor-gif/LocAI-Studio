@@ -63,7 +63,7 @@ test('the four runs: temperature 0.6, 0.3, 0, 0.6, each sent, top-p only above 0
   assert.equal(s.log.generate.length, 4 * script.length); assert.equal(r.metrics.asked, 4 * script.length);
   assert.deepEqual(SAMPLING_RUNS.map((x) => x.temperature), [0.6, 0.3, 0, 0.6]);
   assert.deepEqual(samplingRunsFor(root).map((x) => [x.key, x.temperature, x.topP, x.topK]), profileOf(QWEN).measure.sampling.map((x, i) => [['t06a', 't03', 't0', 't06b'][i], x.temperature, x.topP, x.topK]), 'Qwen\'s runs are read from his profile');
-  assert.ok(s.log.generate.every((g) => !('topK' in g)), 'Qwen\'s requests carry no topK, byte for byte as before');
+  assert.ok(s.log.generate.every((g) => g.topK === null), 'Qwen\'s requests carry an explicit topK null (none: the worker reads it as no top-k; v6.8.8.10 s1 0.3, rule 19)');
   assert.equal(SAMPLING_WORDING, 'W1');
   const n = script.length;
   [0.6, 0.3, 0, 0.6].forEach((temp, i) => {
@@ -126,7 +126,7 @@ test('a profile\'s own list is what the stand-in worker receives: Gemma\'s five 
   list.forEach((x, i) => {
     const run = s.log.generate.slice(i * n, (i + 1) * n);
     assert.ok(run.every((g) => g.temperature === x.temperature && g.topP === (x.topP ?? profileOf(GEMMA).sampling.topP ?? 0.95)), `run ${i} sends temperature ${x.temperature}, topP ${x.topP} (the live turn's fields: topP rides with temperature 0 too)`);
-    if (x.topK == null) assert.ok(run.every((g) => !('topK' in g)), `run ${i} sends no topK`); else assert.ok(run.every((g) => g.topK === x.topK), `run ${i} sends topK ${x.topK}`);
+    if (x.topK == null) assert.ok(run.every((g) => g.topK === null), `run ${i} sends an explicit topK null (none; v6.8.8.10 s1 0.3, rule 19)`); else assert.ok(run.every((g) => g.topK === x.topK), `run ${i} sends topK ${x.topK}`);
     assert.equal(m[`${keys[i]}Temperature`], x.temperature); assert.equal(m[`${keys[i]}TopP`], x.temperature > 0 ? x.topP : -1); assert.equal(m[`${keys[i]}TopK`], x.topK ?? -1);
     assert.equal(m[`${keys[i]}Right`], n);
   });
@@ -146,6 +146,6 @@ test('a made-up third profile\'s list runs with no code change; keys name each s
   const s = stub(); const r = await runQwenSampling(base({ fetchImpl: s.fetchImpl, samplingRuns: runs })), n = script.length;
   assert.equal(r.code, 'MEASURED'); assert.equal(s.log.generate.length, 3 * n);
   assert.ok(s.log.generate.slice(0, n).every((g) => g.temperature === 0.5 && g.topP === 0.9 && g.topK === 40));
-  assert.ok(s.log.generate.slice(n, 2 * n).every((g) => g.temperature === 0 && g.topP === 0.9 && !('topK' in g)), 'temperature 0: the live fields (topP rides, no topK)');
+  assert.ok(s.log.generate.slice(n, 2 * n).every((g) => g.temperature === 0 && g.topP === 0.9 && g.topK === null), 'temperature 0: the live fields (topP rides, an explicit topK null for none; v6.8.8.10 s1 0.3, rule 19)');
   assert.equal(r.metrics.t05p90k40aTopK, 40); assert.equal(r.metrics.t0p90TopP, -1, 'temperature 0: top-p not sent, receipt says none'); assert.equal(r.metrics.repeatDiffer, 0, 'a repeated setting gets its repeat count');
 });

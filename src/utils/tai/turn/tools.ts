@@ -26,6 +26,9 @@ const him = PERSONA_RECORD.boss.name;
    since she was trained; the turn's note carries today's date (now.ts nowLine), so "this month" and "next" have a date. */
 export const LOOK_UP_RULE = 'Search the web for anything that may have changed since you were trained: what is current or coming up (news, releases, prices, scores, schedules, weather), and a specific page he names. Your own knowledge stops when you were trained; today\'s date is in LocAI\'s note. Answer general knowledge, explanations, and follow-ups from this conversation directly without calling look_up.';
 /** The five tools. No tool at all is the sixth choice: answer him directly. */
+/** v6.8.8.10 s4 (B4): start_errand as the paid brain is offered it while his Browser computer use switch is on: the same
+ *  tool, which then also covers finding something out on a site (browser/computerUse.ts works it in LocAI Browser). */
+export const START_ERRAND_WEB = fn('start_errand', `${him} asked you to do something for him that takes steps on a site: book, order or reserve, or find something out on a site he names (prices, hours, availability), which you work in LocAI Browser. You never sign in, pay or press a final button: those stop for him.`, { request: { type: 'string', description: 'What he asked you to do, in one sentence, with the site if he named it.' } });
 export const TURN_TOOLS = Object.freeze([
   /* v6.8.8.7 s5 (F5): the web is for what may have changed. v6.8.8.8 s9A (D1, Ty 12-13: "she's searching answers that she
      used to know off the cuff"): six of seven plain questions went to a look-up under the negative ending; one short positive
@@ -168,11 +171,77 @@ export const DOCUMENT_TOOL = Object.freeze({ type: 'function' as const, function
   parameters: Object.freeze({ type: 'object' as const, required: Object.freeze(['kind']), properties: Object.freeze({
     kind: { type: 'string', enum: ['read', 'edit', 'create', 'export'], description: 'What to do.' },
     from: { type: 'number', description: 'read: the first part number to read.' },
-    changes: { type: 'array', description: 'edit: the changes, one per part.', items: { type: 'object', properties: { part: { type: 'number' }, text: { type: 'string' }, op: { type: 'string', enum: ['text', 'insert', 'remove'] }, sheet: { type: 'string' }, cell: { type: 'string' }, value: { type: 'string' }, formula: { type: 'string' } } } },
+    /* v6.8.8.10 s1 (0.4). Cause (Ty's 12-20 Gemma edit: two `document` edit calls, both BAD_CHANGE): every field of a change was
+       optional and undescribed, so a small model filled in names of its own. Each change now names its part (required) and
+       says what each field is; harmless other names are read as these (documentChangesOf below, and the worker's clean_changes). */
+    changes: { type: 'array', description: 'edit: the changes, one per part, as a list of objects (not text).', items: { type: 'object', required: ['part'], properties: {
+      part: { type: 'number', description: 'The number of the part to change, as LocAI numbered it.' },
+      op: { type: 'string', enum: ['text', 'insert', 'remove'], description: 'text: replace the part\'s text (the default). insert: add a new part after it. remove: delete it.' },
+      text: { type: 'string', description: 'For text and insert: the whole new text of the part.' },
+      sheet: { type: 'string', description: 'A spreadsheet cell: its sheet.' }, cell: { type: 'string', description: 'A spreadsheet cell: its address, such as B3.' },
+      value: { type: 'string', description: 'A spreadsheet cell: its new value.' }, formula: { type: 'string', description: 'A spreadsheet cell: its new formula.' } } } },
     format: { type: 'string', enum: ['word', 'deck', 'sheet', 'markdown'], description: 'create: the kind of file.' },
     name: { type: 'string', description: 'create: the file name, without its extension.' },
     parts: { type: 'array', description: 'create: its parts in order (kind heading, paragraph or bullet; a deck part has slide and kind title or paragraph; a sheet part has sheet, cell and value or formula).', items: { type: 'object', properties: { kind: { type: 'string' }, text: { type: 'string' }, level: { type: 'number' }, slide: { type: 'number' }, sheet: { type: 'string' }, cell: { type: 'string' }, value: { type: 'string' }, formula: { type: 'string' } } } },
   }) }) }) }) as unknown as TurnTool;   // its parameters hold arrays, which the other tools' helper does not write
+/* v6.8.8.10 s2 (Gate A): what "this" is on his Mac, read only (senses/desktopBridge.ts). Offered only while at least one of
+   the three Desktop Bridge switches is on, and only with the kinds that are on (no prompt tokens while all are off). */
+export const DESKTOP_CONTEXT_TOOL_NAME = 'desktop_context';
+/* v6.8.8.10 s3 (0.1). Cause (Ty's 12-20 tai-mxwh9j88: four turns asking what file he had selected, what he copied, what page
+   he had open, with desktop_context offered on each, and no call made): the description named only "this", never the plain
+   questions he asks. Each kind now names the questions it answers, and the tools' rule says so while the tool is offered. */
+const DESKTOP_ASKS: Readonly<Record<string, string>> = Object.freeze({ finder: 'which file or folder he has selected in Finder', browser_tab: 'which page or tab he has open in Chrome or Safari', clipboard: 'what he copied, or what is on his clipboard' });
+const DESKTOP_KIND_WORDS: Readonly<Record<string, string>> = Object.freeze({ finder: 'finder: the files he has selected in Finder (names and places)', browser_tab: 'browser_tab: the address and title of the tab in front in his browser', clipboard: 'clipboard: the text he just copied' });
+/** The tool with the kinds that are on, or null when none is. Pure. */
+export function desktopContextTool(kinds: readonly string[]): TurnTool | null {
+  const on = ['finder', 'browser_tab', 'clipboard'].filter(k => kinds.includes(k));
+  if (!on.length) return null;
+  return Object.freeze({ type: 'function' as const, function: Object.freeze({ name: DESKTOP_CONTEXT_TOOL_NAME,
+    description: `Read what is open or copied on ${him}'s Mac right now: ${on.map(k => DESKTOP_ASKS[k]).join('; ')}. Call this whenever he asks about one of these or points at it ("this page", "these files", "what I just copied"); you cannot know it any other way. LocAI reads it now, once, and gives it to you as data. ${on.map(k => DESKTOP_KIND_WORDS[k]).join('; ')}.`,
+    parameters: Object.freeze({ type: 'object' as const, required: Object.freeze(['kind']), properties: Object.freeze({ kind: { type: 'string', enum: on, description: 'Which to read.' } }) }) }) }) as unknown as TurnTool;
+}
+/** v6.8.8.10 s1 (0.4): other names a model gives a change's fields, read as the schema's own (the worker's clean_changes
+ *  reads the same, scripts/locai-doc-worker.py CHANGE_ALIASES). */
+export const DOCUMENT_CHANGE_ALIASES: Readonly<Record<string, readonly string[]>> = Object.freeze({ part: Object.freeze(['part_id', 'partId', 'id', 'number', 'index']), text: Object.freeze(['new_text', 'newText', 'content', 'replacement']) });
+const OP_ALIASES: Readonly<Record<string, string>> = Object.freeze({ replace: 'text', edit: 'text', update: 'text', change: 'text', delete: 'remove', add: 'insert' });
+/** 0.4: a `document` call's changes as a list: a list as given, or a list a small model wrote out as JSON text; each change
+ *  with the schema's own field names (an alias is read only when the field itself is absent). Anything else: []. Pure. */
+export function documentChangesOf(v: unknown): Array<Record<string, unknown>> {
+  let list: unknown = v;
+  if (typeof list === 'string') { try { list = JSON.parse(list); } catch { return []; } }
+  if (list && typeof list === 'object' && !Array.isArray(list)) list = [list];   // one change given alone
+  if (!Array.isArray(list)) return [];
+  return list.slice(0, 200).map(c => {
+    if (!c || typeof c !== 'object' || Array.isArray(c)) return {};
+    const x: Record<string, unknown> = { ...(c as Record<string, unknown>) };
+    for (const [own, others] of Object.entries(DOCUMENT_CHANGE_ALIASES)) if (x[own] === undefined) { const a = others.find(k => x[k] !== undefined); if (a) x[own] = x[a]; }
+    if (typeof x.op === 'string' && OP_ALIASES[x.op.toLowerCase()]) x.op = OP_ALIASES[x.op.toLowerCase()];
+    return x;
+  });
+}
+/* v6.8.8.10 s2 (0.3). Cause (Ty's 12-20 Gemma edit, tai-mxw7ucne: three `document` edit calls, each BAD_CHANGE "An edit is a
+   list of 1 to 200 changes."): the call carried no `changes` list at all. A small model gives its edit under another list
+   name, or as one flat edit in the call itself ({kind: "edit", part, text}). Both are read as the schema's list; the worker
+   reads the same (scripts/locai-doc-worker.py call_changes). When nothing is found, the call's top-level key names (never a
+   value) go on the record, so the next miss shows its exact shape. */
+/** The other names a model gives the list of changes, read only when `changes` gives none. */
+export const DOCUMENT_CHANGES_KEYS: readonly string[] = Object.freeze(['edits', 'change', 'updates', 'modifications']);
+/** The call's own fields, never part of a flat edit. */
+const DOCUMENT_CALL_FIELDS: ReadonlySet<string> = new Set(['kind', 'from', 'format', 'name', 'parts', 'changes', 'path', 'target', 'conversation', ...DOCUMENT_CHANGES_KEYS]);   // the worker's CALL_FIELDS
+/** A `document` call's top-level key names (letters, digits, `_`, `-`; at most 10; never a value). Pure. */
+export const documentArgKeys = (args: Record<string, unknown>): string[] =>
+  Object.keys(args ?? {}).filter(k => /^[\w-]{1,30}$/.test(k)).slice(0, 10);
+/** 0.3: a `document` call's changes: `changes`, else the first other list name that gives any, else one flat edit made of
+ *  the call's own part and text fields (a part named by `part` or one of its aliases). Pure. */
+export function documentCallChanges(args: Record<string, unknown>): Array<Record<string, unknown>> {
+  const a = args && typeof args === 'object' ? args : {};
+  for (const k of ['changes', ...DOCUMENT_CHANGES_KEYS]) { if (a[k] === undefined) continue; const got = documentChangesOf(a[k]); if (got.length) return got; }
+  const partKeys = ['part', ...DOCUMENT_CHANGE_ALIASES.part!];
+  if (!partKeys.some(k => a[k] !== undefined)) return [];
+  const flat: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(a)) if (!DOCUMENT_CALL_FIELDS.has(k)) flat[k] = v;
+  return documentChangesOf([flat]);
+}
 /** v6.8.8.8 s1 (D3): the one line the tools' rule gains for it. */
 export const CALCULATE_RULE = 'For arithmetic, calculate; do not work it out yourself.';
 /* v6.8.8.8 s2 (P1): the tools a deep brain is handed are a per-brain setting (router/intents.ts LIVE_DEEP_TOOL_LIST), one
@@ -200,7 +269,7 @@ export const TOOL_ACT: Readonly<Record<string, TurnAct>> = Object.freeze({ look_
   open_app: 'command', control_media: 'command', run_shortcut: 'command', set_timer: 'command', cancel_timer: 'command', time_left: 'command', /** P2 */ on_this_mac: 'command',
   /** v6.8.8.8 s3 (C3, C5) */ open_in_browser: 'command', add_event: 'command', add_reminder: 'command',
   /** v6.8.8.8 s9 (H1, H2): reading a window is answered from his screen; typing is a command */ read_window: 'answer', private_cloud_reads_window: 'answer', type_in_app: 'command', /** s10 (H1) */ press_in_app: 'command',
-  /** v6.8.8.8 s1 (D3): working out a sum is answering him */ calculate: 'answer', /** v6.8.8.9 s9 (S9): the Governor's model advice, behind his switch */ model_advice: 'answer', /** v6.8.8.9 s3 (D3.1): a file changed or made */ document: 'command' });
+  /** v6.8.8.8 s1 (D3): working out a sum is answering him */ calculate: 'answer', /** v6.8.8.9 s9 (S9): the Governor's model advice, behind his switch */ model_advice: 'answer', /** v6.8.8.9 s3 (D3.1): a file changed or made */ document: 'command', /** v6.8.8.10 s2 (Gate A): what "this" is, read for her answer */ desktop_context: 'answer' });
 
 /** v6.8.8.7 s2 (Gate T2): the rule beside the tools when the deep brain answers a turn with them (its persona and the
  *  turn's note already say who she is). */
@@ -234,7 +303,12 @@ export function wordedTools<T extends TurnTool>(tools: readonly T[], wording: To
   return tools.map(t => { const d = W1_DESCRIPTIONS[t.function.name]; return d ? { ...t, function: { ...t.function, description: d } } as T : t; });
 }
 /** The tools' rule in a wording (W0: TURN_TOOLS_RULE exactly). Pure. */
-export const toolRuleFor = (wording: ToolWording): string => (wording === 'W0' ? TURN_TOOLS_RULE : wording === 'W1' ? `${TURN_TOOLS_RULE} ${W1_RULE_LINE}` : `${TURN_TOOLS_RULE} ${W1_RULE_LINE} ${TOOLS_PERSONA_LINE}`);
+export const toolRuleFor = (wording: ToolWording, tools?: readonly unknown[]): string => { const base = wording === 'W0' ? TURN_TOOLS_RULE : wording === 'W1' ? `${TURN_TOOLS_RULE} ${W1_RULE_LINE}` : `${TURN_TOOLS_RULE} ${W1_RULE_LINE} ${TOOLS_PERSONA_LINE}`;
+  return offersDesktop(tools) ? `${base} ${DESKTOP_RULE_LINE}` : base; };
+/** v6.8.8.10 s3 (0.1): the rule's one line while desktop_context is offered (never otherwise, so no tokens while it is off). */
+export const DESKTOP_RULE_LINE = `When ${him} asks which file he has selected, which page he has open, or what he copied, call desktop_context and answer from what LocAI gives you; never guess it and never answer from memory.`;
+/** Whether a list of tools holds desktop_context. Pure. */
+export const offersDesktop = (tools?: readonly unknown[]): boolean => !!tools?.some(t => (t as { function?: { name?: string } } | null)?.function?.name === DESKTOP_CONTEXT_TOOL_NAME);
 /** The one paragraph beside the tools. */
 export const TURN_TOOLS_INSTRUCTION = `You are ${PERSONA_RECORD.spokenName}, ${him}'s assistant in LocAI. Answer ${him} directly unless a tool is needed. Answer what you already know yourself; look up only what may have changed or what you cannot know. Never look something up that he only wants to talk about. Never start an errand for a question.`;
 

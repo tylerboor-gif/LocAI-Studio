@@ -6,6 +6,7 @@
 // quit), at the next start from the last snapshot kept here. Numbers and names only; never his words.
 import type { TaiSessionV1, TaiSessionMode } from '../sessionProtocol';
 import type { LedgerRow } from '../../ledger';
+import { paidDayOf } from './paidSpend';   // v6.8.8.10 s5 (0.6): one day key, not one built by hand
 
 export const REALTIME_MODES: readonly TaiSessionMode[] = Object.freeze(['xai-realtime', 'gemini-live-free', 'gemini-live-paid']);
 export const isRealtimeMode = (m: TaiSessionMode | null | undefined): boolean => !!m && REALTIME_MODES.includes(m);
@@ -22,6 +23,13 @@ export function liveSpendOf(s: TaiSessionV1 | null | undefined, now = Date.now()
   const usd = xai ? (typeof s.spend?.estimateUsd === 'number' ? s.spend.estimateUsd : null) : usage.length ? Math.round(usage.reduce((a, b) => a + b, 0) * 1e6) / 1e6 : null;
   return { sessionId: s.sessionId, mode: s.mode, label: xai ? 'Grok Realtime' : 'Gemini Live', provider: xai ? 'xai' : 'gemini', model: s.model?.resolved ?? s.model?.requested ?? (xai ? 'grok-realtime' : 'gemini-live'),
     usd, elapsedMs: Math.max(0, s.spend?.elapsedMs ?? (now - s.startedAt)), startedAt: s.startedAt, at: now };
+}
+/** v6.8.8.10 s5 (0.7): the dollars of a session as the chip reads them (liveSpendOf), else its own meter's; null when neither
+ *  gives a price. Mini-TIA's dock reads this, so the two never disagree. Pure. */
+export function sessionSpendUsd(s: TaiSessionV1 | null | undefined, now = Date.now()): number | null {
+  const l = liveSpendOf(s, now);
+  if (l && l.usd != null) return l.usd;
+  return typeof s?.spend?.estimateUsd === 'number' && Number.isFinite(s.spend.estimateUsd) ? s.spend.estimateUsd : null;
 }
 /** The chip's words: "Grok Realtime ≈ $0.12 est.", or "price not given" when there is no price. Pure. */
 export const liveSpendWords = (l: LiveSpend): string => `${l.label} ${l.usd == null ? 'price not given' : `≈ $${l.usd < 0.01 && l.usd > 0 ? l.usd.toFixed(3) : l.usd.toFixed(2)}`} est.`;
@@ -63,5 +71,53 @@ export function recoverRealtimeReceipt(record: (row: Omit<LedgerRow, 'id' | 'at'
   try { store?.removeItem(REALTIME_OPEN_KEY); } catch { /* nothing to clear */ }
   if (!saved || typeof saved.sessionId !== 'string' || !isRealtimeMode(saved.mode)) return null;
   try { record(liveSpendReceipt(saved, 'next-start')); } catch { /* the ledger keeps its own errors */ }
+  addRealtimeToday(saved.mode, saved.usd, { now: saved.at, store });   // s5 (0.6): its card's total for the day it ran
   return saved;
 }
+
+/* ── v6.8.8.10 s5 (0.6): the chip stays while a paid realtime card is selected ──
+   Cause (Ty's 12-21 image_0a9240): the chip read the running session only, so it went the moment a conversation ended. A
+   paid realtime card (Gemini Live · Paid, Grok Realtime) selected keeps its chip: today's total for that card (each ended
+   conversation's receipt adds to it, the same figure the Global Ledger row carries), and while a conversation runs, that
+   conversation's running estimate on top of what today already spent. Kept locally per day (numbers only). */
+export const PAID_REALTIME_MODES: readonly TaiSessionMode[] = Object.freeze(['xai-realtime', 'gemini-live-paid']);
+export const REALTIME_TODAY_KEY = 'locai-tai-realtime-today-v1';
+const labelOfMode = (m: TaiSessionMode) => (m === 'xai-realtime' ? 'Grok Realtime' : 'Gemini Live');
+/** The local day a total belongs to: the same stored key the paid brain's day uses (paidSpend.ts paidDayOf), never words. */
+const dayOf = (t: number) => paidDayOf(t);
+type DayTotals = { day: string; byMode: Partial<Record<TaiSessionMode, number>> };
+const readDay = (store: Store, now: number): DayTotals => {
+  try { const raw = store?.getItem(REALTIME_TODAY_KEY); const v = raw ? JSON.parse(raw) as DayTotals : null; if (v && v.day === dayOf(now) && v.byMode && typeof v.byMode === 'object') return v; } catch { /* damaged: a new day */ }
+  return { day: dayOf(now), byMode: {} };
+};
+/** A realtime conversation's receipt was written: its dollars join today's total for its card (the day it ended). */
+export function addRealtimeToday(mode: TaiSessionMode, usd: number | null | undefined, o: { now?: number; store?: Store } = {}): void {
+  if (!isRealtimeMode(mode) || typeof usd !== 'number' || !Number.isFinite(usd) || usd <= 0) return;
+  const now = o.now ?? Date.now(), store = o.store === undefined ? storage() : o.store, d = readDay(store, now);
+  d.byMode[mode] = Math.round(((d.byMode[mode] ?? 0) + usd) * 1e6) / 1e6;
+  try { store?.setItem(REALTIME_TODAY_KEY, JSON.stringify(d)); } catch { /* quota: the ledger still has the row */ }
+  emit();
+}
+/** Today's total for a card (0 when nothing ran today). */
+export const realtimeToday = (mode: TaiSessionMode, o: { now?: number; store?: Store } = {}): number => { const now = o.now ?? Date.now(); return readDay(o.store === undefined ? storage() : o.store, now).byMode[mode] ?? 0; };
+let selected: TaiSessionMode | null = null;
+/** The card his composer is on (TaiAppHost); a paid realtime card keeps the chip. */
+export function noteRealtimeSelected(mode: TaiSessionMode | null | undefined): void {
+  const next = mode && PAID_REALTIME_MODES.includes(mode) ? mode : null;
+  if (next !== selected) { selected = next; emit(); }
+}
+export const realtimeSelected = () => selected;
+export interface RealtimeChip { provider: 'xai' | 'gemini'; label: string; words: string; mode: TaiSessionMode; live: boolean }
+/** What the chip shows: the running conversation (its estimate on top of today's earlier total), else the selected paid
+ *  realtime card's total today; null when neither. Pure over its inputs. */
+export function realtimeChipOf(l: LiveSpend | null, sel: TaiSessionMode | null, todayOf: (m: TaiSessionMode) => number): RealtimeChip | null {
+  const money = (usd: number) => `$${usd < 0.01 && usd > 0 ? usd.toFixed(3) : usd.toFixed(2)}`;
+  if (l) {
+    const before = PAID_REALTIME_MODES.includes(l.mode) ? todayOf(l.mode) : 0;
+    return { provider: l.provider, label: l.label, mode: l.mode, live: true, words: l.usd == null ? liveSpendWords(l) : `${l.label} ≈ ${money(l.usd)} est.${before > 0 ? ` · ${money(before + l.usd)} today` : ''}` };
+  }
+  if (!sel) return null;
+  return { provider: sel === 'xai-realtime' ? 'xai' : 'gemini', label: labelOfMode(sel), mode: sel, live: false, words: `${labelOfMode(sel)} ≈ ${money(todayOf(sel))} today` };
+}
+/** Tests only. */
+export function resetRealtimeSpendForTests(): void { live = null; selected = null; lastKept = 0; rev++; }

@@ -1,7 +1,7 @@
 // Model action claims are evidence-gated before they reach speech/text. The deterministic calendar host rule keeps
 // its exact reviewed result. Model sentences claiming a protected action are replaced with canonical dispatcher facts.
 import type { TaiResponder, TaiResponderContext } from '../responder';
-import { actionStatesFor, claimsAction, claimsKeep, promisesAction, actionSentence, claimsLook, lookOnTurn, LOOK_NOT_DONE } from './actionState';
+import { actionStatesFor, claimsAction, claimsDocumentEdit, claimsKeep, promisesAction, actionSentence, claimsLook, lookOnTurn, LOOK_NOT_DONE } from './actionState';
 import { dispatchLog } from './dispatch';
 import { turnMadeSomething } from '../jobs/conversation';
 import { NOTHING_DONE_WORDS, doneOnRoute } from '../../../../scripts/tai-native/turn-done.mjs';
@@ -46,6 +46,11 @@ export function deedSentencesOf(history: TaiResponderContext['history']): Set<st
 export const sameLine = (s: string) => s.toLowerCase().replace(/[“”"‘’']/g, '').replace(/\s+/g, ' ').trim();
 /** v6.8.8.9 s2 (C1): said instead of a keep claim on a turn where nothing was kept (LocAI's own words, never hers). */
 export const KEEP_NOT_DONE = 'Correction: nothing was kept in your Memory on this turn. Ask me to remember it and I will.';
+/** v6.8.8.10 s3 (0.2): said instead of her claim to have changed the file in play when the turn records no change made
+ *  (LocAI's own words, never hers). */
+export const DOCUMENT_NOT_CHANGED = 'Correction: nothing was changed in the file on this turn. Ask me again and I will make the change.';
+/** Whether a route patch records the document tool changing a file (an edit, a new file or an export that succeeded). Pure. */
+export const documentChangedOn = (r: unknown): boolean => { const d = (r as { document?: { op?: unknown; ok?: unknown } } | null)?.document; return !!d && d.ok === true && d.op !== 'read'; };
 /** T1: said instead of an earlier deed line repeated on a turn where nothing ran (LocAI's own words, never hers). */
 export const DEED_NOT_REPEATED = 'Correction: nothing ran on this turn, so that was not done again just now.';
 /** The actions whose result the turn's own record carries, and the record's word for it done. */
@@ -57,7 +62,10 @@ export function withActionTruth<T extends TaiResponder>(responder: T): T {
     // D2: what the turn's own record says LocAI did, read from every route patch the layers below write (A2: each kind).
     const done = new Set<string>();
     let finished = false;
-    const onRoute = (r: RoutePatch) => { const k = doneOnRoute(r); if (k) done.add(k); context.onRoute?.(r); };
+    // s3 (0.2): a document in play on this turn (documents/withDocuments.ts says so on the route, below this layer), and
+    // whether the document tool changed the file on it (its own record).
+    let docInPlay = !!context.document, docChanged = false;
+    const onRoute = (r: RoutePatch) => { const k = doneOnRoute(r); if (k) done.add(k); if ((r as { documentInPlay?: unknown }).documentInPlay === true) docInPlay = true; if (documentChangedOn(r)) docChanged = true; context.onRoute?.(r); };
     const didSomething = () => done.size > 0 || startedOnTurn(context.currentTurnId);
     const promises: string[] = [];
     const deeds = deedSentencesOf(context.history);
@@ -75,6 +83,17 @@ export function withActionTruth<T extends TaiResponder>(responder: T): T {
       if (look && !lookOnTurn(context.currentTurnId)) {
         context.onRoute?.({ answeredBy: 'none', tier: 'rules', lookClaim: 'replaced', reason: `Look claim replaced: no look ran on this turn (${look}).` } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
         return LOOK_NOT_DONE + (/\s$/.test(sentence) ? ' ' : '');
+      }
+      /* v6.8.8.10 s3 (0.2): with a document in play, her claim to have changed it stands only when the turn's record shows
+         the document tool changing it (or, for a sentence naming no part of a file, something else done on the turn); until
+         the turn's work has ended that cannot be known, so the sentence waits. With none, LocAI says nothing was changed,
+         and the turn is marked not done (actRan false) so the noticer and the carried summary leave the exchange out. */
+      const docClaim = docInPlay ? claimsDocumentEdit(sentence) : null;
+      if (docClaim) {
+        if (docChanged || (!docClaim.noun && didSomething())) return sentence;
+        if (!finished) return null;
+        context.onRoute?.({ answeredBy: 'none', tier: 'rules', actRan: false, documentClaim: 'replaced', reason: `She said she ${docClaim.verb} the file in play and the turn records no change made: LocAI said nothing was changed (0.2).` } as RoutePatch);
+        return DOCUMENT_NOT_CHANGED + (/\s$/.test(sentence) ? ' ' : '');
       }
       /* v6.8.8.9 s2 (C1): a keep claim stands only when the turn's record shows a keep (the keeper's outcome, or the
          learner's memory.remember dispatched on the turn and not refused or failed); until the turn's work has ended that

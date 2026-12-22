@@ -54,7 +54,9 @@ export const LOOK_MODES: readonly TaiSessionMode[] = ['qwen-apple', 'qwen-local'
 export function lookUnsupportedReason(mode: TaiSessionMode): string | null {
   if (LOOK_MODES.includes(mode)) return null;
   if (mode === 'apple-intelligence') return "This Apple conversation route does not receive images. Use approved window inspection in Native capabilities, or choose a Qwen option.";
-  if (mode === 'xai-realtime' || mode === 'gemini-live-free' || mode === 'gemini-live-paid') return 'Looks stay on this Mac: cloud voice options never receive images. Choose a Qwen option.';
+  // v6.8.8.10 s3 (Gate C1): Gemini Live 1 takes one camera snapshot when he asks her to look (his switch in Controls); no other picture
+  if (mode === 'gemini-live-free' || mode === 'gemini-live-paid') return 'Pictures you give stay on this Mac. In a Gemini Live 1 session with Camera snapshots on in Controls, ask her to look and she takes one photo.';
+  if (mode === 'xai-realtime') return 'Looks stay on this Mac: Grok never receives images. Choose a Qwen option.';
   return 'This option has no model that can see images. Choose a Qwen option.';
 }
 
@@ -172,7 +174,7 @@ export async function lookCameras(): Promise<Array<{ id: string; label: string; 
 /** One capture on the owner's click: its own grant (purpose from the grant for the camera), then the launcher's look route. */
 /** v6.8.8.2 R1: which brain will look at a capture: Apple's private cloud, Apple's on-device model, or Qwen. The
  *  launcher gates the capture on that brain only (never on Qwen when Qwen will not see it). */
-export type LookBrain = 'qwen' | 'pcc' | 'apple';
+export type LookBrain = 'qwen' | 'pcc' | 'apple' | /** v6.8.8.10 s3 (Gate C): a cloud brain he chose (senses/cloudPicture.ts) */ 'cloud';
 export async function captureLook(opts: { source: CaptureSource; deviceId?: string; target?: string; signal?: AbortSignal; for?: LookBrain; /** v6.8.8.2 Gate F (F3.2) */ warm?: boolean }): Promise<LookCapture> {
   // v6.8.6.2 Gate B — one capture is capability `sense.look` through the governed dispatcher. Its approval is the
   // owner's own look request (the native per-use grant below and the preview confirmation stay exactly as before).

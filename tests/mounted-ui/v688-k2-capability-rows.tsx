@@ -58,7 +58,8 @@ setDispatchInputsForTests((): ResolverInputs => ({ asOf: Date.now(), native: { a
 
 const host = document.createElement('div'); document.body.appendChild(host);
 let root: ReturnType<typeof createRoot>;
-const q = (sel: string) => host.querySelector(sel) as HTMLElement | null, qa = (sel: string) => [...host.querySelectorAll(sel)] as HTMLElement[];
+const q = (sel: string) => (host.querySelector(sel) ?? (/data-tai-folders/.test(sel) ? document.querySelector(sel) : null)) as HTMLElement | null,   // v6.8.8.10 s3 (0.4): the folder sheet is on the app shell (body here), not in the card
+   qa = (sel: string) => [...host.querySelectorAll(sel)] as HTMLElement[];
 const click = async (el: Element | null) => { assert.ok(el, 'the control is there'); await act(async () => { (el as HTMLElement).click(); await settle(); }); await act(async () => { await settle(); }); };
 const mount = async () => { root = createRoot(host); await act(async () => { root.render(<TaiCapabilitiesView />); await settle(120); }); await act(async () => { await settle(120); }); };
 const unmount = async () => { await act(async () => root.unmount()); };

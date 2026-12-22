@@ -103,7 +103,7 @@ test('seatRequest: the live turn\'s own request (v6.8.8.9 s9 0.10): her system m
   assert.deepEqual(r1.tools.map((t) => t.function.name), r0.tools.map((t) => t.function.name), 'the same tools in the same order');
   // the request the probe sends is the live generate body: messages, tools and the ask's own sampling (512 tokens, the live default)
   const body = seat.liveGenerateBody(r1, 'rid');
-  assert.deepEqual([body.requestId, body.maxTokens, body.temperature, body.topP], ['rid', 512, 0, 0.95]); assert.deepEqual(body.messages, r1.messages); assert.deepEqual(body.tools, r1.tools); assert.ok(!('topK' in body));
+  assert.deepEqual([body.requestId, body.maxTokens, body.temperature, body.topP], ['rid', 512, 0, 0.95]); assert.deepEqual(body.messages, r1.messages); assert.deepEqual(body.tools, r1.tools); assert.equal(body.topK, null, 'the live body names "no top-k" with an explicit null (v6.8.8.10 s1 0.3, rule 19)');
   assert.ok(!('qwenSystemLayers' in seat) && !('qwenTurnNote' in seat) && !('toolRuleFor' in seat), 'the probe\'s bundle no longer carries a copy of her wording');
 });
 

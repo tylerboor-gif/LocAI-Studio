@@ -1,3 +1,4 @@
+import { realtimeToolsProblem, type RealtimeToolDeclaration } from '../../../scripts/tai-native/realtime-tools.mjs';   // v6.8.8.10 s3 (Gate B3)
 /**
  * v6.8.3 Gate B — xAI Grok Voice (Realtime) wire contract, as supplied by the owner (2026-10-10 speech-to-speech
  * guide) and the official docs. Pure: no sockets, no audio, no timers.
@@ -43,8 +44,8 @@ export const XAI_SERVER_EVENTS: Record<string, XaiServerHandling> = {
   'response.audio_transcript.delta': 'handled',
   'response.output_audio_transcript.done': 'handled',
   'response.audio_transcript.done': 'handled',
-  'response.function_call_arguments.delta': 'ignored-known',
-  'response.function_call_arguments.done': 'ignored-known',
+  'response.function_call_arguments.delta': 'ignored-known',   // v6.8.8.10 s3 (B3): the whole call is read on .done
+  'response.function_call_arguments.done': 'handled',
   'response.done': 'handled',
   error: 'handled',
   // OpenAI events xAI documents as not emitted on WebSocket; seeing one is recorded, never relied on.
@@ -62,15 +63,23 @@ export const XAI_SERVER_EVENTS: Record<string, XaiServerHandling> = {
 export const XAI_CLIENT_EVENTS = ['session.update', 'input_audio_buffer.append', 'conversation.item.create', 'response.create', 'response.cancel'] as const;
 export type XaiClientEvent = (typeof XAI_CLIENT_EVENTS)[number];
 
-export function sessionUpdate(opts: { voice: string; instructions: string; transcribeInput: boolean }) {
+/** v6.8.8.10 s3 (Gate B3): her tools as xAI's session takes them (client functions), from the bridge's declarations; the
+ *  names are checked against the one list (realtime-tools.mjs). Empty while his Tools in cloud voice sessions switch is off. Pure. */
+export function xaiTools(tools: ReadonlyArray<RealtimeToolDeclaration>): Array<{ type: 'function'; name: string; description: string; parameters: Record<string, unknown> }> {
+  const problem = tools.length ? realtimeToolsProblem(tools) : null;
+  if (problem) throw new Error(`Grok tools: ${problem}`);
+  return tools.map(t => ({ type: 'function' as const, name: t.name, description: t.description, parameters: t.parameters as Record<string, unknown> }));
+}
+export function sessionUpdate(opts: { voice: string; instructions: string; transcribeInput: boolean; tools?: ReadonlyArray<RealtimeToolDeclaration> }) {
   return {
     type: 'session.update' as const,
     session: {
       voice: opts.voice,
       instructions: opts.instructions,
       turn_detection: { type: 'server_vad' },
-      /* v6.8.3 — no server-side tools. Web/X/collections/MCP/functions need explicit opt-in, pricing and permissions. */
-      tools: [],
+      /* v6.8.3 — no server-side tools (web/X/collections/MCP). v6.8.8.10 s3 (B3): her own tools as client functions, only
+         when his Tools in cloud voice sessions switch is on and the session's consent names them; LocAI runs each call. */
+      tools: xaiTools(opts.tools ?? []),
       audio: {
         input: { format: { type: 'audio/pcm', rate: XAI_SAMPLE_RATE }, transport: 'json', ...(opts.transcribeInput ? { transcription: { model: 'grok-transcribe' } } : {}) },
         output: { format: { type: 'audio/pcm', rate: XAI_SAMPLE_RATE }, transport: 'json' },

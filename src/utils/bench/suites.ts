@@ -800,6 +800,106 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6889-s10-lane-w-kept.ts',
   // v6.8.8.9 s10 Z3 (Lane W): every worker answer names the profile that answered and the sampling it resolved; the launcher's prime and askOnce pass it on
   'tests/live-session/v6889-s10-lane-w-profile.ts',
+  // v6.8.8.10 s1 Gate 0 (0.1): a question about a plan or a "type ... in notes" the reader called an event or a reminder is no command and tells the deep brain nothing; asked-for events and reminders stay commands; Ty's fixture replays as before (47 and 53, false starts 0 and 2); a turn with a document in play is not read for a command
+  'tests/live-session/v68810-s1-gate-0-read.ts',
+  // v6.8.8.10 s1 Gate 0 (0.2): a turn the store found no content words in that speaks of him (I, me, my, his name) is given her memories of him; a greeting, a simple turn and a turn with content words are not
+  'tests/live-session/v68810-s1-gate-0-about-him.ts',
+  // v6.8.8.10 s1 Gate 0 (0.3, 0.4): two warm reads of one start reach the worker once (shared) and a different one is refused; a top-k of none is sent as null; a busy warm read is asked once more; the worker takes a prime ending on a tool result and reads topK none; a Mac call LocAI cannot read never ends silent; an image costs its model's stated tokens
+  'tests/live-session/v68810-s1-gate-0-prime.ts',
+  // v6.8.8.10 s1 Gate 0 (0.4): a document edit sent as aliases or JSON text is read as meant and equals the worker's reading (rule 22); a failed edit keeps the service's sentence on the route; the tool's change items require a part
+  'tests/live-session/v68810-s1-gate-0-docs.ts',
+  // v6.8.8.10 s1 Gate 0 (0.5 lane): several transcription snapshots of one Grok Realtime item give one full user.final
+  'tests/live-session/v68810-s1-grok-transcript.ts',
+  // v6.8.8.10 s1 Gate 0 (0.5 lane) mounted: Check-up > Skills shows each brain's latest Conversation replay with its own Export CSV, named by the brain; the run card's finish line names the brains that ran
+  'tests/mounted-ui/v68810-s1-skills-export.tsx',
+  // v6.8.8.10 s1 Gate 0 (0.5 lane) mounted: the preview pane tells the void lattice to measure again whenever it opens, closes or finishes a resize drag, now and on the next frame
+  'tests/mounted-ui/v68810-s1-preview-lattice.tsx',
+  // v6.8.8.10 s1 Gate A1: the acknowledgment row is larger, never one of the last four lines, never the same twice running; a fired line records what it said it was doing; the look-up bridge says nothing after her own words or a looking-up acknowledgment
+  'tests/live-session/v68810-s1-a1-acks.ts',
+  // v6.8.8.10 s1 Gate A2: the on-device yes or no is asked with what LocAI last did only after a play or a media command, and a command of another kind read with the line is not run; his fixture replays to the same sets
+  'tests/live-session/v68810-s1-a2-last-did.ts',
+  // v6.8.8.10 s1 Gate A3: her thinking is split from the reply by the worker, kept apart by the reducer and the responder, sent by the paid brain as thought frames, never spoken and never in the next turn's history
+  'tests/live-session/v68810-s1-a3-thought.ts',
+  // v6.8.8.10 s1 Gate A3 mounted: a Thought pill under a reply with thinking only, its words only in the popover after a click
+  'tests/mounted-ui/v68810-s1-a3-thought-ui.tsx',
+  // v6.8.8.10 s1 Gate A4: his starred replies ride in the local seat's slow layer only (never the private cloud or a paid brain), under 200 tokens, and her start is read again only when a star changed
+  'tests/live-session/v68810-s1-a4-style-examples.ts',
+  // v6.8.8.10 s1 Gate B: pressTrust (10 clean earned, 9 not, an undo or a failed check undoes, an uncertain press breaks the run); pressInApp with his send and delete pills (a freed send has no card, relaxed in the press args, "On her own (sending)"; a delete still carded; pay never offered); a stand-in Senses deciding by hands-acts.mjs; the hands master off and on over hands:send and hands:delete
+  'tests/live-session/v68810-s1-b-earned.ts',
+  // v6.8.8.10 s1 Gate B mounted: the pressing card's trust line and its Sending and Deleting rows, each stored at once with 0 presses; an earned count changes no pill
+  'tests/mounted-ui/v68810-s1-b-relax-ui.tsx',
+  // v6.8.8.10 s2 Gate 0 (0.1): a turn the store found no content words in that speaks of him is given her memories of him even when LocAI's own action records were recalled; the records ride along beside the memories (route.memory aboutHim, recalled the memories, actionRecords the records); a recall holding a real memory never asks
+  'tests/live-session/v68810-s2-gate-0-about-him.ts',
+  // v6.8.8.10 s2 Gate 0 (0.2): the launcher's one bound on acknowledgment lines (scripts/tai-native/ack-limits.mjs) accepts all of the page's lines and refuses more; the warm order (One moment. first, then each row's first), batches, the bank's refusal, a ready line said on a slow turn, and the real launcher taking every line and refusing 49 with 422
+  'tests/live-session/v68810-s2-gate-0-acks.ts',
+  // v6.8.8.10 s2 Gate 0 (0.3): a document edit read from `changes`, another list name or one flat edit (equal to the worker's call_changes); an edit naming no change is never sent and the record names the call's key names, never values; a worker BAD_CHANGE gains the keys; the BAD_CHANGE line is never the same twice running and always says nothing changed
+  'tests/live-session/v68810-s2-gate-0-docs.ts',
+  // v6.8.8.10 s2 Gate 0 (0.3): the warm start never ends on his message (primeMessagesOf, primeNext), waits a bounded time for his starred examples (styleExamplesReady), and a start refused busy and then a different one each get their own second ask
+  'tests/live-session/v68810-s2-gate-0-prime.ts',
+  // v6.8.8.10 s2 Gate 0 (0.4) mounted: each finished check-up row in Latest results has its own Export CSV for that run, named locai-tia-checkup-<brain>-<local time>.csv; a failed row has none
+  'tests/mounted-ui/v68810-s2-checkup-export.tsx',
+  // v6.8.8.10 s2 Gate A: the Desktop Bridge on the page: desktopKindsOn (switch set and consent armed), each read's data text (labelled data, never his words), readDesktop and the three executors (counts only in the evidence, nothing asked while off), desktop_context (only the kinds on), runDeepTool handing the read back (route keeps counts only; an off kind never read), the paid brain's 'desktop' source, the noticer's restricted mark, the camera master's three off switches, the declared reads under This Mac
+  'tests/live-session/v68810-s2-gate-a-bridge.ts',
+  // v6.8.8.10 s2 Gate A (rule 22): Senses/DesktopBridgeRules.swift (desktopClipboardRefusal, desktopWebUrl, desktopLine) answers as desktop-bridge.mjs does over a list of made-up strings; compiled with swiftc where there is one, NOT RUN without
+  'tests/live-session/v68810-s2-gate-a-swift.ts',
+  // v6.8.8.10 s2 Gate B1: a timer's unit has one reading in the app and the check-up's judge ("second", "Seconds", "sec" are seconds; a unit LocAI does not hold still reads minutes)
+  'tests/live-session/v68810-s2-gate-b-timer-unit.ts',
+  // v6.8.8.10 s2 Gate B2 mounted: TIA > Memory > What she learned > Prune test-era memories (count first from GET /tai/memory/test-era, Keep them posts nothing, Remove them posts once and says how many; own and imported memories stay)
+  'tests/mounted-ui/v68810-s2-test-era-prune.tsx',
+  // v6.8.8.10 s3 Gate 0 (0.1): desktop_context names the plain question of each kind that is on (none of a kind off); toolRuleFor is the old rule without it and ends with DESKTOP_RULE_LINE with it (W0, W1, W2); offersDesktop; liveSeatTools's rule matches its tools
+  'tests/live-session/v68810-s3-gate-0-desktop.ts',
+  // v6.8.8.10 s3 Gate 0 (0.1): speaksOfHim reads him only as the subject of the question (who am I, about me, my name), never a request he makes (what I just copied, what file do I have selected, what am I holding)
+  'tests/live-session/v68810-s3-gate-0-about-him.ts',
+  // v6.8.8.10 s3 Gate 0 (0.2): with a document in play a claim to have changed it is DOCUMENT_NOT_CHANGED (route actRan false, documentClaim replaced) unless the route records an edit that succeeded; a read does not make it true; no document, no rule; actionNotDone for actRan false
+  'tests/live-session/v68810-s3-gate-0-doc-claims.ts',
+  // v6.8.8.10 s3 Gate 0 (0.3): each reply's note names the model its own route records whatever is seated now (turnModeName, transcriptLines); "Loading <model>" takes the place of Resting, Waiting and Listening, not of thinking
+  'tests/live-session/v68810-s3-gate-0-stage.ts',
+  // v6.8.8.10 s3 Gate 0 (0.4) mounted: the "Folders TIA may search" and documents sheets open on the app shell (body without one), outside the capability card, and still arm
+  'tests/mounted-ui/v68810-s3-folders-sheet.tsx',
+  // v6.8.8.10 s3 Gate A1: gemini-live-1's request shape: geminiLiveSetup model and thinking levels, the broker's setup and 422, the minter's body, its price records and zero gaps
+  'tests/provider-wire/v68810-gemini-live-1.ts',
+  // v6.8.8.10 s3 Gate A2: geminiLiveUsageEstimate and geminiLiveRatesLabel at the session model's own rates (Live 1 text and audio, cached, image and video, tool-use prompt, thinking tokens; 3.8 Live borrows no rate it does not publish; counts that do not add up are Unknown)
+  'tests/live-session/v68810-s3-gate-a-live-usage.ts',
+  // v6.8.8.10 s3 Gate A3: the Gemini sections' model and thinking controls, liveCardFor, a section saved before them, a resumption handle bound to its model, realtimePrefs, the Controls rows and Zero-egress round trip, the controller's egressBlocked(egress), host's rule
+  'tests/live-session/v68810-s3-gate-a-controls.ts',
+  // v6.8.8.10 s3 Gate A3 mounted: no per-session approval toggles; Start follows his standing Realtime cloud voices switch and builds the same consent; the Model pills and the disabled Thinking pills on both Gemini cards
+  'tests/mounted-ui/v68810-s3-gate-a-ui.tsx',
+  // v6.8.8.10 s3 Gate B: her tools for a realtime voice: realtimeToolList by his switches and sources (look_camera Gemini only), runRealtimeTool (not offered / web_errand never run, look_up, remember, desktop_context), the Gemini setup's tools (Live 1 only, NON_BLOCKING above minimal, system line), the xAI session update and event table, consent, the controller, realtimeConsentTools, liveCardFor
+  'tests/live-session/v68810-s3-gate-b-realtime-tools.ts',
+  // v6.8.8.10 s3 Gate B: the Gemini Live 1 and Grok adapters over stand-in sockets: declared = consented, toolCall run once and answered (no scheduling), cancellation and stop, not-offered, usage observation
+  'tests/live-session/v68810-s3-gate-b-adapters.ts',
+  // v6.8.8.10 s3 Gate C: cloudPictureOf (hash-bound, preview-mismatch / preview-missing / too-large), the single-use handover, pictureFacts without bytes, LOOK_BRAINS cloud, lookUnsupportedReason for Gemini Live and Grok, and paidGenerate with a frame (Gemini inlineData on the last user content, Claude image block first, receipt counts only, switch off or hash mismatch sends nothing and discards)
+  'tests/live-session/v68810-s3-gate-c-cloud-picture.ts',
+  // v6.8.8.10 s3 Gate C1: look_camera through the Gemini Live 1 adapter with the real runRealtimeTool: one look, the video frame before the toolResponse, discard, liveLook counts only; a failed look sends no frame; a look finishing after stop is discarded
+  'tests/live-session/v68810-s3-gate-c-look-camera.ts',
+  // v6.8.8.10 s4 Gate 0: Live 1's spoken turns (two turns with no finished flag are two user finals; a tool call gets his words; turnComplete and stop end his turn; empty emits nothing), the disclosure's rate date and what the model takes, the two realtime switches under Zero-egress and Spending (no model names, a stored camera ignored), the one picture policy, look_camera iff tools and look and vision, Live 1's card
+  'tests/live-session/v68810-s4-gate-0.ts',
+  // v6.8.8.10 s4 Gate A: whyWords says every host code in plain words (prefixes, unknown codes), outcomeLine and alreadyLine never show the code, termSource says read from the page and what it was matched to
+  'tests/live-session/v68810-s4-gate-a.ts',
+  // v6.8.8.10 s4 Gate B: computer use inside LocAI Browser over a stand-in BrowserOps (pageTree, pagePoint, hitTest, the wall at sign-in/payment/commit, run() limits and pauses), runWebErrand on the Claude and Gemini paths (halt text, two pictures, provider-confirm), the anthropic.ts toolset_name echo and tool entry, web_errand in the realtime list/run/consent, siteInWords and the errand route, the controls row and the paid start_errand wording
+  'tests/live-session/v68810-s4-gate-b.ts',
+  // v6.8.8.10 s5 Gate 0: the Paid brain permission (off by default, on selects no card, off leaves it, Zero-egress turns it off and back), seatWarmNeeded, where a picture went, the run score words, the realtime chip's day totals and words, the Grok receipt's tools, one session spend figure, a realtime card's own voices
+  'tests/live-session/v68810-s5-gate-0.ts',
+  // v6.8.8.10 s5 Gate 0 mounted: the ability card's title line (title, status, one switch; Change folders in the body; the paid tag under the title), the vision evidence for a paid look, the run card's score and Export CSV
+  'tests/mounted-ui/v68810-s5-gate-0-ui.tsx',
+  // v6.8.8.10 s5 Gate A: where the Visuals drawer sits under the readout (drawerPlace), the Visual-State Previewer's twelve states in Ty's order, what each draws (previewLook), the one-preview store (choose, Play, Stop, subscribers) and that a live session ends it
+  'tests/live-session/v68810-s5-gate-a.ts',
+  // v6.8.8.10 s5 Gate A mounted: no left pane, the readout's Visuals handle, the drawer opens pinned on the shell, Unpin and leave closes it after the grace, Escape (not from a popover or list) and the handle close it, no Minimize or Close, one Motion card, the three sliders on one Look card, the previewer's Play/Stop on the scene's state and a live session taking over
+  'tests/mounted-ui/v68810-s5-gate-a-ui.tsx',
+  // v6.8.8.10 s5 Gate B: galleryShuffle (a seeded permutation, new entries pinned first newest first, the view and order kept across reads), buildFlatRowModel (headers only when entries are pinned), shootPlace and the shootout hook (140 ms intent, 200 ms grace, focus, Open and Redo)
+  'tests/live-session/v68810-s5-gate-b.tsx',
+  // v6.8.8.10 s5 Gate B mounted: Gallery's Timeline by default with the action pills, Randomize reshuffles and recedes the spine, the toggle back, a new entry pinned until the next shuffle, the view kept across a remount, the card shootout on hover and focus
+  'tests/mounted-ui/v68810-s5-gate-b-ui.tsx',
+  // v6.8.8.10 s5 Gate C: Document work (Ty 12-21): the dot-font words, the 2.6 s word / 2.8 s cascade clock, a fresh word each cycle, the horizon's document-edit state, the docWorkSignal bracket and a real runDeepTool edit and read being document work (on during the service call, off after a throw).
+  'tests/live-session/v68810-s5-gate-c.ts',
+  // v6.8.8.10 s5 Gate C mounted: the real TaiScene draws Document work for six seconds, flies into the word and returns to the sphere (reduced motion does not fly); TaiCompanion draws document-edit over rest, keeps speaking, the previewer plays it and real document work ends a preview.
+  'tests/mounted-ui/v68810-s5-gate-c-ui.tsx',
+  // v6.8.8.10 Gate Z0: deep brain first stays on with Hub jobs on (Z0.1); the paid card is chosen with Paid brain off and does not answer (Z0.2)
+  'tests/live-session/v68810-z0-hub-paid.ts',
+  // v6.8.8.10 Gate Z0.5/Z0.6: a Say waits about as long as its sentence; the start brief said once (an unreported end counts); the stage's corner takes foreground work only
+  'tests/live-session/v68810-z0-stage-brief.ts',
+  // v6.8.8.10 Gate Z0.5/Z0.6 mounted: the Companion's brief floats and the stage keeps its order; the stage corner shows foreground work, never the board's queued line
+  'tests/mounted-ui/v68810-z0-stage-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
@@ -871,7 +971,7 @@ const V6863_REGRESSIONS: readonly string[] = [
 //   milestone      only in the milestone lane (before a merge, after an escalated quick lane, or on request)
 
 /** The release this branch is developing. `npm test` (--release current) and preflight use this manifest. */
-export const DEVELOPMENT_RELEASE = '6.8.8.9';   // v6.8.8.8 s10Z (Z3); v6.8.8.9 s10 (Z10): the release this branch develops
+export const DEVELOPMENT_RELEASE = '6.8.8.10';   // v6.8.8.8 s10Z (Z3); v6.8.8.9 s10 (Z10); v6.8.8.10 Gate Z (Z1): the release this branch develops
 
 export type TestTier = 'always-on' | 'change-impact' | 'milestone';
 
@@ -1016,6 +1116,7 @@ export const REQUIRES_SWIFT_TESTS: readonly string[] = [
   'tests/live-session/v6888-s8-gate-v-voice.ts',   // v6.8.8.8 s8 Gate V (V6): the barge-in simulation's V6a row
   'tests/live-session/v6888-s9a-name-fold-native.ts',   // v6.8.8.8 s9A C1, C3: Swift nameFold and libraryNear equal the JS twins
   'tests/live-session/v6888-s9a-b11-voice.ts',   // v6.8.8.8 s9A B11: the barge-in simulation's B11a and B11b rows  'tests/live-session/v6881-shape-math.ts',   // v6.8.8.8 s10Z (Z3): compiles Shape/ShapeMath.swift with spawnSync(swiftc); NOT RUN without a toolchain, so it was missing here
+  'tests/live-session/v68810-s2-gate-a-swift.ts',   // v6.8.8.10 s2 Gate A: Senses/DesktopBridgeRules.swift equals desktop-bridge.mjs (swiftc)
 ];
 export const requiresSwift = (path: string) => REQUIRES_SWIFT_TESTS.includes(path.replace(/\\/g, '/'));
 
@@ -1054,6 +1155,12 @@ const DEVELOPMENT_REGRESSIONS = (): string[] => [
 ].filter(f => !isRetiredTest(f));
 
 export const RELEASE_MANIFESTS: ReleaseManifest[] = [
+  {
+    version: '6.8.8.10',
+    note: 'v6.8.8.10: the close (Gate Z). Everyday local assistant feel, the Desktop Bridge, Gemini Live 1 and realtime tools, live and paid vision, web errands and computer use inside LocAI Browser, the stage drawer, Gallery Timeline and Randomize, the Document work look. NOT RELEASED until Ty\'s acceptance and the milestone grid on the candidate.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: DEVELOPMENT_REGRESSIONS(),
+  },
   {
     version: '6.8.8.9',
     note: 'v6.8.8.9: the close (session 10). A model on this Mac in the deep seat with her tools (Qwen 3.5 4B, Gemma 4 E4B), documents in the conversation, one model at a time, her thinking never spoken. NOT RELEASED until Ty\'s acceptance and the milestone grid on the candidate.',

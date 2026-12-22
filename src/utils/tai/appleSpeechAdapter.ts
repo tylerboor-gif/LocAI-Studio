@@ -15,7 +15,7 @@ import { taiJobs } from './jobs/client';
 import type { UnheardReason } from './telemetry/types';
 import { beginTurnFloor, endTurnFloor } from './floor/turnFloor';
 import { ACK_DEADLINE_MS, ALL_ACK_LINES, noteAckSpoken, scheduleAcknowledgment, type AckChoice, type AckHandle } from './floor/acknowledgment';
-import { createAckVoiceBank } from './floor/ackVoice';
+import { ackPrepareBatches, createAckVoiceBank } from './floor/ackVoice';
 import { holdOpen } from '../launcherPool';
 import { COMPLETE_REQUEST_SILENCE_MS, DEFAULT_CLOSE_DELAYS, closesEarly, earlyCloseEnabled, finishSilenceMs, wordsBeyond, containedInAnswered, keepLostBeginning, repeatsTail, withoutFirstWords, type CloseDelays } from './floor/finishRule';
 import { beginEarly, discardEarly, earlyKey } from './floor/earlyStart';
@@ -717,9 +717,13 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
   function prepareAckLines(c: TaiAdapterConnectContext) {
     const v = voiceId, lines = ackBank.prepare(v);
     if (!lines.length) return;
-    void bridge.post('/tai/speech/command', { cmd: 'ackPrepare', voiceId: v, lines }).then(r => {
-      if (ctx === c && r.ok && Array.isArray(r.body.ready)) for (const l of r.body.ready) ackBank.markReady(v, String(l));
-    }).catch(() => undefined);
+    // v6.8.8.10 s2 (0.2): in batches the launcher accepts (ack-limits.mjs), core lines first (ackWarmOrder); a refused
+    // batch is named on the turn record (`not-ready/0 refused 422`) instead of being dropped without a word.
+    for (const batch of ackPrepareBatches(lines)) void bridge.post('/tai/speech/command', { cmd: 'ackPrepare', voiceId: v, lines: batch }).then(r => {
+      if (ctx !== c) return;
+      if (!r.ok) { ackBank.refused(v, String(r.status)); return; }
+      if (Array.isArray(r.body.ready)) for (const l of r.body.ready) ackBank.markReady(v, String(l));
+    }).catch(() => { if (ctx === c) ackBank.refused(v, 'unreachable'); });
   }
   /** v6.8.8.9 s3 (0.2): a sentence of a silent conversation replay is shown, not spoken; the reply ends as text only with
    *  reason REPLAY_SILENT (finishReply), and LocAI Voice is told the reply ended, as for a reply that is only an address. */
@@ -918,7 +922,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       // Checkpoint A (C7): how the acknowledgment plan ended, on the record of the reply that is still this turn's.
       const mine = !reply || reply === j || reply.turnId !== turnId;
       // R6: a line that was due and not said records how many of the lines were held in this voice at that moment's end.
-      if (mine) noteTurnAckState(turnId, j.ack ? (j.ack.state === 'not-ready' ? `not-ready/${ALL_ACK_LINES.filter(l => ackBank.ready(l)).length}` : j.ack.state) : 'said-already');
+      if (mine) noteTurnAckState(turnId, j.ack ? (j.ack.state === 'not-ready' ? `not-ready/${ALL_ACK_LINES.filter(l => ackBank.ready(l)).length}${ackBank.refusal ? ` refused ${ackBank.refusal}` : ''}` : j.ack.state) : 'said-already');
       j.ack?.cancel();
       if (mine) endTurnFloor(turnId);   // v6.8.7.4 D1.2: the reply ended; a restarted reply to the same turn keeps its own floor
       done();
@@ -955,6 +959,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       bindSignalToTurn(j.abort.signal, turnId);   // v6.8.6.3 Stage 3 F0.2: this reply's signal belongs to this turn's origin
       const text = await responder.respond(userText, { turnIndex, origin, spokenReply: true /* Gate A (item 8): this adapter speaks every reply, typed turns too */, signal: j.abort.signal, currentTurnId: turnId, replyTurnId: replyTurnIdOf(j.id), sessionId: c.sessionId, ...(continues ? { continues } : {}), ...(facts.turnSettled !== undefined ? { turnSettled: facts.turnSettled } : {}), ...(facts.closeUnfinished ? { closeUnfinished: true } : {}), ...(facts.resumedHold ? { resumedHold: true } : {}), onDelivery: (text, delivered) => { (j.deliveries ??= []).push({ text, delivered, done: false }); }, history: c.getConversation?.(), behaviorText: (c.getBehavior?.() ?? c.behavior)?.text,
         ...(responder.streaming ? { onText: (delta: string) => { if (!current(j)) return; j.firstTextAt ??= now(); emit({ type: 'response.generated', at: now(), responseId: j.id, text: delta, cumulative: false }); enqueue(buffer.push(delta)); } } : {}),
+        onThought: (delta: string) => { if (current(j) && delta) emit({ type: 'response.thought', at: now(), responseId: j.id, text: delta }); },   // v6.8.8.10 s1 (A3): shown, never spoken (not enqueued)
         onReceipt: receipt => { if (current(j)) emit({ type: 'response.local-receipt', at: now(), responseId: j.id, receipt }); },
         onEvidence: (receipts, recommendation) => { if (current(j)) emit({ type: 'response.evidence', at: now(), responseId: j.id, receipts, recommendation }); },
         onRoute: route => { if (current(j)) { routeSoFar = { ...routeSoFar, ...route }; noteHold(turnId, j, routeSoFar); emit({ type: 'response.route', at: now(), responseId: j.id, route }); } },

@@ -12,6 +12,7 @@ import { setAcceptanceRecord } from '../utils/tai/acceptanceStore';
 import { LOOK_MEDIA_LIMITS, lookMediaUsage, lookImageStatus, loadLookImage, deleteLookImages, subscribeLookMedia, lookMediaVersion, type LookImageStatus } from '../utils/tai/lookMedia';
 import type { TaiAssistantTurnV1 } from '../utils/tai/sessionProtocol';
 import type { TaiSessionV1 } from '../utils/tai/sessionProtocol';
+import { paidModelOf } from '../utils/tai/brains/paidChoice';
 
 const QUESTION: Record<LookSource, string> = { camera: 'TIA, look at me. What am I holding?', screen: "TIA, inspect this LocAI screen. What's wrong?", given: 'TIA, what is in this picture?' };
 const PHASE_LABEL: Record<LookPhase, string> = {
@@ -197,11 +198,28 @@ function VisionBody({ session, onAsk, onStartLocal, onClose }: Props & { onClose
  * turn's own receipts (source, times, question and answer, model, approval hash, local generation and memory facts),
  * and the exact original frame only if the owner chose to keep it and it is still retained; otherwise it says so.
  */
+/* v6.8.8.10 s5 (0.4). Cause (Ty's 12-21 tai-mxxfsjgx, image_fe5ade): Claude Sonnet 5.5 answered from the webcam
+   (pictureBy 'paid') while this sheet said "On this Mac only. Pixels were never sent to a cloud model.", "Model input:
+   Unknown×Unknown px" and "model copy discard not verified": it read only the local worker's facts. Where the picture went
+   is the turn's own record (route.pictureBy, and for a paid brain the picture it was sent, generationReceipt.paid.image);
+   "On this Mac only" is said only when a brain on this Mac looked. Pure. */
+export interface VisionDestination { where: 'mac' | 'paid' | 'pcc'; /** the Sent to row */ to: string; line: string; input: { width?: number; height?: number; bytes?: number; format?: string } | null; discard: string | null }
+export function visionDestination(turn: Pick<TaiAssistantTurnV1, 'route' | 'generationReceipt'> | undefined): VisionDestination {
+  const by = turn?.route?.pictureBy, paid = turn?.generationReceipt?.paid, img = paid?.image;
+  if (by === 'paid' || (!by && img)) {
+    const name = turn?.route?.paidModel ?? (paid ? paidModelOf(paid.model)?.label ?? paid.model : null) ?? 'the paid brain';
+    return { where: 'paid', to: `${name} on your paid key`, line: `Sent to ${name} on your paid key; local capture slot discarded. Receipts stay with the conversation even when an image is removed.`,
+      input: img ? { ...(img.width != null ? { width: img.width } : {}), ...(img.height != null ? { height: img.height } : {}), ...(img.bytes != null ? { bytes: img.bytes } : {}), ...(img.mimeType ? { format: img.mimeType } : {}) } : null,
+      discard: 'local capture slot discarded once sent' };
+  }
+  if (by === 'pcc') return { where: 'pcc', to: "Apple's private cloud", line: "Sent to Apple's private cloud (Private Cloud Compute) for this turn only. Receipts stay with the conversation even when an image is removed.", input: null, discard: null };
+  return { where: 'mac', to: 'A model on this Mac', line: 'On this Mac only. Pixels were never sent to a cloud model. Receipts stay with the conversation even when an image is removed.', input: null, discard: null };
+}
 export function TaiVisionInspect({ session, responseId, onClose }: { session: TaiSessionV1; responseId: string; onClose: () => void }) {
   const index = session.turns.findIndex(t => t.role === 'assistant' && t.responseId === responseId);
   const turn = session.turns[index] as TaiAssistantTurnV1 | undefined;
   const question = [...session.turns.slice(0, Math.max(0, index))].reverse().find(t => t.role === 'user');
-  const g = turn?.generationReceipt, r = g?.image;
+  const g = turn?.generationReceipt, r = g?.image, dest = visionDestination(turn);
   const media = useSyncExternalStore(subscribeLookMedia, lookMediaVersion);
   // Per turn: a frame the owner did not ask to keep is "not retained" for this turn, even if identical bytes were kept for another.
   const kept = !!r?.sha256 && r.retainRequested === true, loadKey = kept ? `${session.sessionId}:${r!.sha256}:${media}` : '';
@@ -246,8 +264,11 @@ export function TaiVisionInspect({ session, responseId, onClose }: { session: Ta
           {r.captureGeometry && (() => { const c = r.captureGeometry; return <><dt>Capture framing</dt><dd data-tai-vision-geometry>
             {c.contentWidthPt != null ? `${c.targetKind ?? r.source} ${fmt(c.contentWidthPt)}×${fmt(c.contentHeightPt)} pt at ${fmt(c.pointPixelScale)}× → ${fmt(c.imageWidth)}×${fmt(c.imageHeight)} px · ` : ''}
             encoded {fmt(c.encodedWidth)}×{fmt(c.encodedHeight)} · content fills {c.contentX1 != null && c.contentX0 != null ? Math.round((c.contentX1 - c.contentX0) / 10) : '?'}% × {c.contentY1 != null && c.contentY0 != null ? Math.round((c.contentY1 - c.contentY0) / 10) : '?'}% of the frame</dd></>; })()}
-          <dt>Model input</dt><dd>{fmt(r.width)}×{fmt(r.height)} px of {fmt(r.sourceWidth)}×{fmt(r.sourceHeight)} · {fmt(r.tokens)} image tokens · {r.format ?? 'Unknown'} · {r.bytes != null ? `${r.bytes.toLocaleString()} bytes` : 'size Unknown'}</dd>
-          <dt>Outcome</dt><dd>{r.outcome} · model copy {r.discarded ? 'discarded' : 'discard not verified'}</dd>
+          <dt>Sent to</dt><dd data-tai-vision-destination={dest.where}>{dest.to}</dd>
+          {dest.where === 'paid' ? (() => { const c = r.captureGeometry, i = dest.input, w = i?.width ?? c?.encodedWidth, h = i?.height ?? c?.encodedHeight;
+            return <><dt>Model input</dt><dd data-tai-vision-input="paid">{fmt(w)}×{fmt(h)} px · {i?.format ?? r.format ?? 'Unknown'} · {i?.bytes != null ? `${i.bytes.toLocaleString()} bytes` : r.bytes != null ? `${r.bytes.toLocaleString()} bytes` : 'size Unknown'} · encoded as sent</dd></>; })()
+            : <><dt>Model input</dt><dd>{fmt(r.width)}×{fmt(r.height)} px of {fmt(r.sourceWidth)}×{fmt(r.sourceHeight)} · {fmt(r.tokens)} image tokens · {r.format ?? 'Unknown'} · {r.bytes != null ? `${r.bytes.toLocaleString()} bytes` : 'size Unknown'}</dd></>}
+          <dt>Outcome</dt><dd>{r.outcome} · {dest.discard ?? `model copy ${r.discarded ? 'discarded' : 'discard not verified'}`}</dd>
           {g && <><dt>Model</dt><dd>{g.modelId} · {g.runtime} {g.runtimeVersion} · config <code>{g.configSha256.slice(0, 12)}</code>{g.sampling ? ` · temperature ${g.sampling.temperature} · top-P ${g.sampling.topP} · ≤${g.sampling.maxTokens} tokens` : ''}</dd>
             <dt>Local generation</dt><dd>{g.promptTokens ?? 'Unknown'} prompt / {g.outputTokens ?? 'Unknown'} output tokens · first text {g.firstUserVisibleTextMs != null ? `${Math.round(g.firstUserVisibleTextMs)} ms` : 'Unknown'} · {g.completionMs != null ? `${Math.round(g.completionMs)} ms total` : 'total Unknown'} · request <code>{g.requestId}</code></dd></>}
           {r.memoryBudget && <><dt>Memory</dt><dd>{fmt(r.memoryBudget.activeGb, ' GB')} active of {fmt(r.memoryBudget.ceilingGb, ' GB')} ceiling · {fmt(r.memoryBudget.physicalGb, ' GB')} physical{g?.mlxPeakMemoryGb != null ? ` · MLX peak ${fmt(g.mlxPeakMemoryGb, ' GB')}` : ''}</dd></>}
@@ -256,7 +277,7 @@ export function TaiVisionInspect({ session, responseId, onClose }: { session: Ta
         <section aria-label="TIA response"><h3>TIA's answer</h3><blockquote className="tai-vision-answer" aria-label="TIA's answer">{turn.generatedText || '(No answer text)'}</blockquote></section>
       </>}
       {error && <p className="tn-error" role="alert">{error}</p>}
-      <p className="tai-fine">On this Mac only. Pixels were never sent to a cloud model. Receipts stay with the conversation even when an image is removed.</p>
+      <p className="tai-fine" data-tai-vision-where={dest.where}>{dest.line}</p>
     </div>
   </HubSheet>;
 }

@@ -107,7 +107,8 @@ test('unwantedMac, readerMetrics with a rightOf, and missedLine naming the comma
 
 test('pccToolLists: the short-mac list is the app\'s own short list, asked the Mac sentences', () => {
   const all = pccToolLists(app), short = all.find((l) => l.key === 'short-mac');
-  assert.equal(all.length, 5); assert.equal(short.prefix, 'pccShortMac'); assert.equal(short.withMac, true);
+  assert.equal(all.length, 6);   // v6.8.8.10 s4 (C2): desk-doc is the sixth
+   assert.equal(short.prefix, 'pccShortMac'); assert.equal(short.withMac, true);
   assert.deepEqual(short.tools.map((t) => t.function.name), ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait', 'calculate', 'on_this_mac']);
   assert.equal(short.rule, app.CALCULATE_RULE);
 });

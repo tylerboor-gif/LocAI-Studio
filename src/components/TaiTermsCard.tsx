@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Badge, Button, ButtonRow, Field, Surface, Toggle } from './ui';
 import { bookingCheck, bookingGoOn, bookingPaid, bookingProvide, bookingShow, bookingStop, bookingYes, bookingsList, standingPrefsGet, standingPrefsSave, subscribeErrands, TERM_KEYS, type Booking, type BookingNeed, type Errand, type TermKey } from '../utils/tai/standing/client';
-import { momentOf, NEED_WORD, PURPOSE_WORDS, termSource, WAITING_MOMENTS, type CardMoment } from '../utils/tai/errands/booking';
+import { momentOf, NEED_WORD, PURPOSE_WORDS, termSource, whyWords, WAITING_MOMENTS, type CardMoment } from '../utils/tai/errands/booking';
 
 const TERM_TITLE: Readonly<Record<TermKey, string>> = { lot: 'Lot', in: 'In', out: 'Out', vehicle: 'Vehicle', price: 'Price', fees: 'Fees', total: 'Total', cancelling: 'Cancelling' };
 const PILL: Readonly<Record<CardMoment, { word: string; tone: 'warn' | 'good' | 'neutral' }>> = {
@@ -36,7 +36,7 @@ export function cardWords(b: Booking): { headline: string; sub: string } {
   if (m === 'step') return { headline: b.control ? `Press ${b.control.name}?` : 'Type these details?', sub: `${b.control ? `She would press it ${PURPOSE_WORDS[b.purpose ?? 'continue'] ?? PURPOSE_WORDS.continue}.` : 'Then she goes on.'} Nothing has been pressed.` };
   if (m === 'needs') return { headline: 'She needs a detail to go on.', sub: 'She types only what you give her here, after you see it on this card.' };
   if (m === 'sign-in') return { headline: 'This site wants you signed in.', sub: 'Sign in yourself in her window. She never sees or types your password.' };
-  if (m === 'stopped') return { headline: b.state === 'stopped' ? 'She stopped here.' : b.state === 'not-reserved' ? 'The page holds no booking for this.' : 'She stopped on this page.', sub: b.code ? `Why: ${b.code}. Nothing more was pressed.` : 'Nothing more was pressed.' };
+  if (m === 'stopped') return { headline: b.state === 'stopped' ? 'She stopped here.' : b.state === 'not-reserved' ? 'The page holds no booking for this.' : 'She stopped on this page.', sub: b.code ? `Why: ${whyWords(b.code)}. Nothing more was pressed.` : 'Nothing more was pressed.' };   // s4 (A1): plain words, never the host's code
   return { headline: `Reserve this for ${t.total}?`, sub: 'These are the page’s terms right now. Nothing has been pressed.' };
 }
 
@@ -59,7 +59,7 @@ export function TermsCard({ b, errand, onChanged }: { b: Booking; errand?: Erran
   const daysFrom = errand?.fields.leaves?.from ?? 'calendar';
   const act = async (f: () => Promise<unknown>, failed: string) => {
     setBusy(true); setNote('');
-    try { await f(); onChanged?.(); } catch (err) { setNote(`${failed} (${String((err as { code?: string })?.code ?? (err as Error)?.message ?? 'error')}).`); } finally { setBusy(false); }
+    try { await f(); onChanged?.(); } catch (err) { setNote(`${failed}: ${whyWords((err as { code?: string })?.code)}.`); } finally { setBusy(false); }   // s4 (A1): plain words
   };
   return (
     <Surface level={2} as="section" className="ui-terms-card" aria-label="Exact terms" data-tai-terms-card={b.id} data-tai-terms-moment={m}>
@@ -74,7 +74,7 @@ export function TermsCard({ b, errand, onChanged }: { b: Booking; errand?: Erran
           const changed = m === 'changed' && (b.changed ?? []).includes(k);
           return <li key={k} className="ui-list-row ui-list-row--stacked" data-tai-term={k} {...(changed ? { 'data-tai-term-changed': true } : {})}>
             <div className="ui-list-meta">{TERM_TITLE[k]}</div>
-            <ValueSource value={b.terms[k]} total={k === 'total'} source={changed ? <Badge tone="warn">was {b.was?.[k]}</Badge> : termSource(k, confirmedDays, daysFrom)} />
+            <ValueSource value={b.terms[k]} total={k === 'total'} source={changed ? <Badge tone="warn">was {b.was?.[k]}</Badge> : termSource(k, confirmedDays, daysFrom, b)} />
           </li>;
         })}
       </ul>}
@@ -152,7 +152,9 @@ function SignIn({ b, busy, act }: { b: Booking; busy: boolean; act: Act }) {
   const [kept, setKept] = useState<boolean | null>(null);
   const origin = b.origin ?? '';
   useEffect(() => { let on = true; standingPrefsGet().then(p => { if (on) setKept((p.keepSignedIn ?? []).includes(origin)); }, () => { if (on) setKept(false); }); return () => { on = false; }; }, [origin]);
-  const flip = (next: boolean) => void act(async () => { const p = await standingPrefsGet(); const list = (p.keepSignedIn ?? []).filter(o => o !== origin); await standingPrefsSave({ keepSignedIn: next ? [...list, origin] : list }); setKept(next); }, 'Not changed');
+  // v6.8.8.10 s4 (A1): the choice is saved, then her window comes forward holding the store it asks for (booking.mjs show
+  // opens it again on the same page when the choice changed), so the sign-in he makes next is the one kept, or forgotten.
+  const flip = (next: boolean) => void act(async () => { const p = await standingPrefsGet(); const list = (p.keepSignedIn ?? []).filter(o => o !== origin); await standingPrefsSave({ keepSignedIn: next ? [...list, origin] : list }); setKept(next); await bookingShow(b.id); }, 'Not changed');
   return <>
     <div className="ui-list-row" data-tai-keep-signed-in><Toggle checked={kept === true} disabled={busy || kept === null || !origin.startsWith('https:')} onChange={flip} label={`Keep me signed in on ${hostOf(origin) || 'this site'}`} showLabel />
       <span className="ui-list-meta">In her browser only. Off: she starts signed out each time.</span></div>

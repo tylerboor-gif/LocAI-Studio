@@ -10,6 +10,8 @@
  * carry no LocAI authority: permissions, tools, data egress and spending are decided elsewhere and are unchanged here.
  * Turn-bound settings take effect at the next owner turn; session-bound ones apply only when a new session starts.
  */
+import { realtimeToolsAllowed, realtimeLookAllowed } from './realtimePrefs';   // v6.8.8.10 s3 (Gates B, C), s4 (0.5)
+import { GEMINI_LIVE_MODEL, GEMINI_LIVE_MODELS, GEMINI_LIVE_LABELS, GEMINI_LIVE_THINKING, type GeminiLiveModelId, type GeminiLiveThinking } from '../../../scripts/gemini-live-wire.mjs';   // v6.8.8.10 s3 (Gate A3)
 import { taiPrefGet, taiPrefSet } from './prefsStore';
 import { engineOfVoice } from './ttsPrefs';
 import { paidChoice } from './brains/paidChoice';
@@ -29,7 +31,10 @@ export type ControlBinding = 'turn' | 'session';
 export interface NumberControl { key: string; label: string; kind: 'number'; min: number; max: number; step: number; defaultValue: number | null; unit?: string; binding: ControlBinding; nullLabel?: string; basis: string;
   /** v6.8.8.9 s7 (G5): one control, no switch: the slider's first stop (one step below `min`) is `nullLabel` (null). */ offAtStart?: boolean;
   /** v6.8.8.9 s7 (G5): one plain line under the control saying what it does. */ hint?: string }
-export interface ChoiceControl { key: string; label: string; kind: 'choice'; options: ReadonlyArray<{ value: string; label: string }>; defaultValue: string; binding: ControlBinding; basis: string; sdk?: 'apple-guardrails' }
+export interface ChoiceControl { key: string; label: string; kind: 'choice'; options: ReadonlyArray<{ value: string; label: string }>; defaultValue: string; binding: ControlBinding; basis: string; sdk?: 'apple-guardrails';
+  /** v6.8.8.10 s3 (Gate A3): the control applies only while another control of its section holds this value (Live 1's
+   *  thinking level); otherwise it is shown and cannot be chosen, and what is sent ignores it. */
+  onlyWhen?: { key: string; value: string; why: string } }
 export type TaiControl = NumberControl | ChoiceControl;
 /** A setting shown for truth, not adjustment. */
 export interface TaiFact { label: string; state: Exclude<ControlState, 'wired'>; value: string; basis: string }
@@ -41,10 +46,16 @@ export interface TaiConfigValues {
   qwen: { temperature: number; topP: number; topK: number | null; maxTokens: number };
   geminiFree: GeminiVad; geminiPaid: GeminiVad;
 }
-export interface GeminiVad { startSensitivity: 'default' | 'high' | 'low'; endSensitivity: 'default' | 'high' | 'low'; silenceMs: number | null; prefixPaddingMs: number | null }
+/** A Gemini Live profile's session settings: v6.8.8.10 s3 (Gate A3) the model (3.8 Live or Live 1) and Live 1's thinking
+ *  level, then activity detection. */
+export interface GeminiVad { model: GeminiLiveModelId; thinkingLevel: GeminiLiveThinking; startSensitivity: 'default' | 'high' | 'low'; endSensitivity: 'default' | 'high' | 'low'; silenceMs: number | null; prefixPaddingMs: number | null }
 export interface TaiModelConfigV1 { schema: typeof MODEL_CONFIG_SCHEMA; values: TaiConfigValues; savedAt: number | null }
 
-const vad = (): GeminiVad => ({ startSensitivity: 'default', endSensitivity: 'default', silenceMs: null, prefixPaddingMs: null });
+const vad = (): GeminiVad => ({ model: GEMINI_LIVE_MODEL, thinkingLevel: 'minimal', startSensitivity: 'default', endSensitivity: 'default', silenceMs: null, prefixPaddingMs: null });
+/* v6.8.8.10 s3 (Gate A3): a Gemini section saved before the model and thinking level existed reads as 3.8 Live at minimal,
+   so his saved activity settings stay his (a section missing a control would otherwise be refused and reset). Pure. */
+const GEMINI_SECTIONS: readonly TaiConfigSection[] = ['geminiFree', 'geminiPaid'];
+const withSectionDefaults = (s: TaiConfigSection, v: unknown): unknown => (GEMINI_SECTIONS.includes(s) && v && typeof v === 'object' && !Array.isArray(v) ? { model: GEMINI_LIVE_MODEL, thinkingLevel: 'minimal', ...(v as Record<string, unknown>) } : v);
 /* v6.8.8.9 s6 (0b.1). Cause (12-18: Gemma's parameters were Qwen's): one section, `qwen`, served whichever local model was
    seated, and its defaults read DEFAULT_LOCAL_MODEL. Each local profile now has its own saved section (the record's `local`,
    keyed by profile key; his saved `qwen` section becomes Qwen's), and the defaults, the ranges' basis text and the heading
@@ -61,7 +72,14 @@ export const DEFAULT_VALUES: Readonly<TaiConfigValues> = Object.freeze({
 }) as TaiConfigValues;
 
 const SENSITIVITY = [{ value: 'default', label: 'Provider default' }, { value: 'high', label: 'High' }, { value: 'low', label: 'Low' }] as const;
+const LIVE_MODEL_OPTIONS = GEMINI_LIVE_MODELS.map(m => ({ value: m, label: GEMINI_LIVE_LABELS[m] }));
+const THINKING_OPTIONS = (GEMINI_LIVE_THINKING['gemini-live-1'] ?? []).map(l => ({ value: l, label: l[0]!.toUpperCase() + l.slice(1) }));
 const geminiControls = (): TaiControl[] => [
+  /* v6.8.8.10 s3 (Gate A3): which Live model a session uses, and Live 1's thinking level (Minimal, the default, is the
+     fastest voice and is not sent). Both are chosen when a session starts and recorded with it. */
+  { key: 'model', label: 'Model', kind: 'choice', options: LIVE_MODEL_OPTIONS, defaultValue: GEMINI_LIVE_MODEL, binding: 'session', basis: 'The Live model the session is set up with (setup.model): Gemini 3.8 Live, or Gemini Live 1 (thinking levels; functions and camera snapshots on your switches).' },
+  { key: 'thinkingLevel', label: 'Thinking level', kind: 'choice', options: THINKING_OPTIONS, defaultValue: 'minimal', binding: 'session', onlyWhen: { key: 'model', value: 'gemini-live-1', why: 'Live 1 only: 3.8 Live has no thinking level.' },
+    basis: 'generationConfig.thinkingConfig.thinkingLevel on Live 1. Minimal is the fastest voice and is not sent; Low, Medium and High think longer before speaking, and her tools then run without blocking her voice.' },
   { key: 'startSensitivity', label: 'Start-of-speech sensitivity', kind: 'choice', options: SENSITIVITY, defaultValue: 'default', binding: 'session', basis: 'realtimeInputConfig.automaticActivityDetection.startOfSpeechSensitivity (Live API reference). High notices you sooner; Low ignores more background sound.' },
   { key: 'endSensitivity', label: 'End-of-speech sensitivity', kind: 'choice', options: SENSITIVITY, defaultValue: 'default', binding: 'session', basis: '…endOfSpeechSensitivity. High ends your turn sooner; Low waits through pauses.' },
   { key: 'silenceMs', label: 'Silence before your turn ends', kind: 'number', min: 100, max: 2000, step: 50, defaultValue: null, unit: 'ms', binding: 'session', nullLabel: 'Provider default', basis: '…silenceDurationMs.' },
@@ -126,7 +144,7 @@ export const MODEL_CARDS: readonly TaiModelCard[] = [
       { label: 'Daily limit', state: 'unsupported', value: 'Unknown', basis: 'No quota meter is exposed; a failure that may be the limit says so.' }],
     tools: [{ label: 'Model tools', state: 'unsupported', value: 'None', basis: 'Shortcuts run only on your request, through LocAI approvals.' }] },
   { id: 'xai-realtime', title: 'Grok Realtime', family: 'cloud', residency: 'xAI cloud', egress: 'Your voice is sent to xAI', voice: 'Grok voices', model: 'grok-voice-think-fast-2.0 (pinned in the connection)',
-    sections: [], note: 'Paid per minute. Each session needs your approval; nothing reconnects or switches on its own.',
+    sections: [], note: 'Paid per minute. Starts only with Cloud voice sessions on in Controls; nothing reconnects or switches on its own.',
     facts: [{ label: 'Turn detection', state: 'fixed', value: 'Server VAD', basis: 'Manual turn detection needs client commits this connection does not send.' },
       { label: 'Reasoning effort (high / none)', state: 'unwired', value: 'Provider default', basis: 'Documented for the Voice API, but its wire placement for the pinned model needs a separately approved paid check. Not offered.' },
       { label: 'Speech-detection tuning', state: 'unwired', value: 'Provider default', basis: 'Not confirmed in the official reference reachable for this endpoint.' },
@@ -137,7 +155,7 @@ export const MODEL_CARDS: readonly TaiModelCard[] = [
     facts: [{ label: 'Thinking level', state: 'unsupported', value: 'None', basis: 'Standard gemini-3.8-live has no thinking level.' }, { label: 'Images and video', state: 'unsupported', value: 'Never', basis: 'LocAI Senses stay on this Mac.' }],
     tools: [{ label: 'Search, function calling', state: 'unwired', value: 'Off', basis: 'Supported upstream; not authorized in TAI Live sessions. An unexpected tool call ends the session.' }] },
   { id: 'gemini-live-paid', title: 'Gemini Live · Paid profile', family: 'cloud', residency: 'Google cloud', egress: 'Your voice is sent to Google under the Paid terms', voice: 'Gemini voices', model: 'gemini-3.8-live',
-    sections: ['geminiPaid'], note: 'Token billing, Unknown until Google reports usage. Each session needs your approval.',
+    sections: ['geminiPaid'], note: 'Token billing, Unknown until Google reports usage. Starts only with Cloud voice sessions on in Controls, metered against your alert target.',
     facts: [{ label: 'Thinking level', state: 'unsupported', value: 'None', basis: 'Standard gemini-3.8-live has no thinking level.' }, { label: 'Images and video', state: 'unsupported', value: 'Never', basis: 'LocAI Senses stay on this Mac.' }],
     tools: [{ label: 'Search, function calling', state: 'unwired', value: 'Off', basis: 'Supported upstream; not authorized in TAI Live sessions. An unexpected tool call ends the session.' }] },
 ];
@@ -159,6 +177,30 @@ export function cardVoiceLine(cardId: string, o: { voiceId: string | null; voice
   return line;
 }
 export const controlsFor = (section: TaiConfigSection): readonly TaiControl[] => SECTION_CONTROLS[section];
+/** v6.8.8.10 s3 (Gate A3): a control that does not apply to the values its section holds now (Live 1's thinking level while
+ *  3.8 Live is chosen): the reason, else null. Pure. */
+export const controlOffWhy = (c: TaiControl, values: Record<string, unknown>): string | null => (c.kind === 'choice' && c.onlyWhen && values[c.onlyWhen.key] !== c.onlyWhen.value ? c.onlyWhen.why : null);
+/** v6.8.8.10 s3 (Gate A3): what a Gemini Live session is set up with, from its profile's values: the model, and the thinking
+ *  level only where the model takes one ('' sends none). Pure. */
+export function geminiLiveSessionOf(v: Pick<GeminiVad, 'model' | 'thinkingLevel'>): { model: GeminiLiveModelId; thinkingLevel: GeminiLiveThinking | '' } {
+  const model = (GEMINI_LIVE_MODELS as readonly string[]).includes(v.model) ? v.model : GEMINI_LIVE_MODEL;
+  const levels = GEMINI_LIVE_THINKING[model] ?? [];
+  return { model, thinkingLevel: levels.includes(v.thinkingLevel) ? v.thinkingLevel : '' };
+}
+/** v6.8.8.10 s3 (Gate A3): a Gemini Live card as its profile's chosen model reads (3.8 Live: the card as it is, the same
+ *  object). Live 1: its model line, its limits, its thinking level as a control (not a fact), its camera look and its tools
+ *  as his switches say (s4 0.5: the switches every cloud brain reads, named on the card where he turns them on). Pure. */
+export function liveCardFor(card: TaiModelCard, values: Pick<TaiConfigValues, 'geminiFree' | 'geminiPaid'>, on: { tools: boolean; look: boolean } = { tools: realtimeToolsAllowed(), look: realtimeLookAllowed() }): TaiModelCard {
+  // Gate B: Grok's card says whether her tools are offered (his Tools in cloud voice sessions switch), as Live 1's does
+  if (card.id === 'xai-realtime') return { ...card, tools: [{ label: 'Her tools (look up, calendar, remember, what you have open, your Mac)', state: 'fixed', value: on.tools ? 'On: Tools in cloud voice sessions' : 'Off until you turn on Tools in cloud voice sessions', basis: 'Under Controls › Spending money. Client functions LocAI runs, with the same switches, approvals and Activity records as any turn. xAI\'s own web, X, collections and MCP tools are never sent.' }] };
+  if (card.id !== 'gemini-live-free' && card.id !== 'gemini-live-paid') return card;
+  const v = values[card.id === 'gemini-live-free' ? 'geminiFree' : 'geminiPaid'];
+  if (geminiLiveSessionOf(v).model !== 'gemini-live-1') return card;
+  return { ...card, model: 'gemini-live-1',
+    facts: [{ label: 'Context and longest reply', state: 'fixed', value: '131,072 / 65,536 tokens', basis: 'Gemini Live 1 Paid tier limits (Google AI Studio, verified 2026-12-16).' },
+      { label: 'Images and video', state: 'fixed', value: on.look ? 'One camera snapshot when you ask' : 'Off until What they may see › pictures and looks is on', basis: 'The picture rule every cloud brain follows: What they may see › pictures and looks, Camera and screen › Your screen and cameras, and Tools in cloud voice sessions, all under Controls. One confirmed frame from LocAI Senses, attached to the call\'s result, never kept. No continuous video.' }],
+    tools: [{ label: 'Her tools (look up, calendar, remember, what you have open, your Mac)', state: 'fixed', value: on.tools ? 'On: Tools in cloud voice sessions' : 'Off until you turn on Tools in cloud voice sessions', basis: 'Under Controls › Spending money. Each call runs through LocAI with the same switches, approvals and Activity records as any turn; search and code execution are never sent.' }] };
+}
 export const SECTION_LABEL: Record<TaiConfigSection, string> = { apple: 'Apple Intelligence', get qwen() { return seatedLocalModel().label; } /* s5 (0.3), s6 (0b.1): the seated model's */, geminiFree: 'Gemini Live · Free', geminiPaid: 'Gemini Live · Paid' };
 
 /** The card a session mode belongs to (rehearsal and notes have none). */
@@ -223,7 +265,7 @@ function savedSections(doc: StoredDoc | null): Partial<Record<Exclude<TaiConfigS
   const out: Record<string, unknown> = {};
   if (doc?.schema === MODEL_CONFIG_SCHEMA && doc.values) for (const s of Object.keys(SECTION_CONTROLS) as TaiConfigSection[]) {
     if (s === 'qwen') continue;
-    const v = doc.values[s];
+    const v = withSectionDefaults(s, doc.values[s]);   // s3 (Gate A3)
     if (v && typeof v === 'object' && !sectionProblems(s, v as Record<string, unknown>).length) out[s] = clone(v);
   }
   return out;
@@ -245,7 +287,7 @@ export function loadModelConfig(): { config: TaiModelConfigV1; restored: string[
         savedAt = typeof doc.savedAt === 'number' ? doc.savedAt : null;
         for (const s of Object.keys(SECTION_CONTROLS) as TaiConfigSection[]) {
           if (s === 'qwen') continue;
-          const v = doc.values[s];
+          const v = withSectionDefaults(s, doc.values[s]);   // s3 (Gate A3)
           if (v === undefined) continue;
           if (v && typeof v === 'object' && !sectionProblems(s, v as Record<string, unknown>).length) (values as unknown as Record<string, unknown>)[s] = v;
           else restored.push(s);

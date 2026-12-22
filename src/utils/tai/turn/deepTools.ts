@@ -21,9 +21,11 @@
 // v6.8.8.7 s5 (F9): remember carries his explicit ask to the keeper; a keep not kept gets LocAI's own line saying why (at
 // the reply's end, host-marked), and the same fact is not carried to the keeper again in that conversation. (F10): wait
 // always sets the hold, with or without her words.
+import { withDocumentWork, type DocumentWorkOp } from '../documents/docWorkSignal';   // v6.8.8.10 s5 (Gate C2)
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiTurnRoute } from '../sessionProtocol';
-import { TOOL_ACT } from './tools';
+import { TOOL_ACT, documentCallChanges, documentArgKeys, DESKTOP_CONTEXT_TOOL_NAME } from './tools';
+import { DESKTOP_KINDS, desktopKindsOn, readDesktop, type DesktopKind } from '../senses/desktopBridge';   // v6.8.8.10 s2 (Gate A)
 import { lookUp, freshQuery } from '../browser/webLookup';
 import { rangeOfDays, hostReadCalendarDays, answerFromHostRead, HOST_READ_FAILED } from '../senses/hostFirst';
 import type { HybridSenses } from '../senses/senseContext';
@@ -49,6 +51,7 @@ export interface DeepToolDeps {
   lookUp?: typeof lookUp; readCalendar?: typeof hostReadCalendarDays; answerFromRead?: typeof answerFromHostRead; senses?: HybridSenses;
   keep?: typeof keepThisTurn; startErrand?: typeof startErrand; hold?: typeof sayHold; now?: () => Date;
   /** v6.8.8.9 s9 (S9): what the Governor's model advice reads (the host's evidence context), and its runner (tests) */ evidence?: () => import('../../governor/evidence').EvidenceContext; governorAdvice?: typeof runGovernorAdvice;
+  /** v6.8.8.10 s2 (Gate A): the Desktop Bridge's read and which kinds are on (tests) */ readDesktop?: typeof readDesktop; desktopOn?: () => DesktopKind[];
   /** v6.8.8.7 s4 (H), s5 (F6): her Mac commands (mac/commands.ts runMacCommands: the dispatcher, each pill, LocAI's line). */ mac?: typeof runMacCommands;
   /** v6.8.8.9 s6 (H2): the same steps run without being said (mac/commands.ts runMacSteps), so a refusal she can cure goes back to her first. */ macSteps?: typeof runMacSteps;
   /** v6.8.8.7 s5 (F4): the errand's own read of his answer (errands/errand.ts errandHooks.revise). */ reviseErrand?: (text: string, ctx: TaiResponderContext) => Promise<string | null>;
@@ -97,6 +100,18 @@ export function toolArgs(raw: string): Record<string, unknown> {
   try { const v = JSON.parse(String(raw ?? '')); return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {}; } catch { return {}; }
 }
 const str = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
+/* v6.8.8.10 s1 (0.4). Cause (Ty's 12-20 Gemma edit: route.document said BAD_CHANGE and nothing more): the worker's reason
+   was said to him but not kept on the record. It is kept as `why`: the worker's own sentence about the call (which field,
+   which change), at most 160 characters; the worker never puts the document's text in it. */
+export const docWhy = (error: unknown): { why?: string } => { const w = typeof error === 'string' ? error.replace(/\s+/g, ' ').trim().slice(0, 160) : ''; return w ? { why: w } : {}; };
+/** v6.8.8.10 s2 (Gate A): what the seat is told when she asked for a Desktop Bridge read he has not switched on, and
+ *  LocAI's own lines when she says nothing after a read. */
+export const DESKTOP_OFF_NOTE = 'LocAI did not read that: he has not switched it on (Abilities › This Mac). Say so plainly and do not guess what it is.';
+export const DESKTOP_OFF_SAID = "I can't see that yet: turn it on in Abilities › This Mac and ask me again.";
+export const DESKTOP_READ_SAID = "I looked, but I don't have anything to add. Ask me again in other words?";
+export const DESKTOP_NOT_READ_SAID = "I couldn't read that on your Mac just now.";
+/* v6.8.8.9 s8 (0.3), moved here in v6.8.8.10 s1 (0.3): LocAI's own line when a turn would end with no words (brains/deepSeat.ts re-exports it). */
+export const NO_WORDS_LINE = "I don't have an answer for that. Say it another way and I'll try again.";
 /** The call LocAI runs: the first one that is one of the five. Pure. */
 export const firstKnownCall = (calls: readonly DeepToolCall[]): DeepToolCall | null => calls.find(c => Object.prototype.hasOwnProperty.call(TOOL_ACT, c.name)) ?? null;
 
@@ -166,10 +181,12 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       context.onText?.(before ? ` ${line}` : line);
     };
     const fail = (code: string, error: string, why: string) => { sayLine(documentSaidLine(code, error), why); return spoken.trim(); };
-    const work = <T,>(caption: string, f: () => Promise<T>) => whileWorking(`document:${context.currentTurnId ?? 'turn'}`, caption, f);
+    // v6.8.8.10 s5 (Gate C2): each operation that runs is document work (documents/docWorkSignal.ts), her Document work look on
+    // while it runs and off in its `finally`.
+    const work = <T,>(caption: string, f: () => Promise<T>, op: DocumentWorkOp) => whileWorking(`document:${context.currentTurnId ?? 'turn'}`, caption, () => withDocumentWork(op, f));
     if (kind === 'read' && doc) {
-      const p = await work(`Reading ${doc.name}`, () => (d.readPage ?? readDocumentPage)(doc, conversation, Math.max(1, Math.round(Number(a.from) || 1)), context.signal));
-      route({ deepTool: { called, ran: name, outcome: 'page' in p ? 'read' : `not-read-${p.code}`.slice(0, 40) }, document: { op: 'read', ok: 'page' in p, ...('page' in p ? {} : { code: p.code }) } } as Partial<TaiTurnRoute>);
+      const p = await work(`Reading ${doc.name}`, () => (d.readPage ?? readDocumentPage)(doc, conversation, Math.max(1, Math.round(Number(a.from) || 1)), context.signal), 'read');
+      route({ deepTool: { called, ran: name, outcome: 'page' in p ? 'read' : `not-read-${p.code}`.slice(0, 40) }, document: { op: 'read', ok: 'page' in p, ...('page' in p ? {} : { code: p.code, ...docWhy(p.error) }) } } as Partial<TaiTurnRoute>);
       return 'page' in p ? seat.respond(text, { ...again, document: { inPlay: doc, page: p.page } }) : fail(p.code, p.error, 'Her document read failed: LocAI said so (D1).');
     }
     let op: 'edit' | 'create' | 'export' | null = kind === 'edit' || kind === 'create' || kind === 'export' ? kind : null;
@@ -190,7 +207,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     /* v6.8.8.9 s9 (0.5): a PDF edit. LocAI offers the whole path in one line and one card; on his yes the PDF's text is copied
        into a Word file with the change made (create), and a new PDF is saved from it (export): one folder card at most. */
     if (cannot === 'pdf') {
-      const changes = (Array.isArray(a.changes) ? a.changes : []).slice(0, 200).map(c => { const x = (c && typeof c === 'object' ? c : {}) as { op?: unknown; part?: unknown; text?: unknown }; return { op: x.op === 'insert' || x.op === 'remove' ? String(x.op) : 'text', part: Math.round(Number(x.part) || 0), ...(typeof x.text === 'string' ? { text: x.text.slice(0, 20_000) } : {}) }; });
+      const changes = documentCallChanges(a).map(c => { const x = (c && typeof c === 'object' ? c : {}) as { op?: unknown; part?: unknown; text?: unknown }; return { op: x.op === 'insert' || x.op === 'remove' ? String(x.op) : 'text', part: Math.round(Number(x.part) || 0), ...(typeof x.text === 'string' ? { text: x.text.slice(0, 20_000) } : {}) }; });
       sayLine(PDF_OFFER_LINE, 'A PDF edit: LocAI offered a Word copy with the change and a new PDF from it (0.5).');
       const offer = changes.length ? await (d.askPdfCopy ?? askPdfCopy)({ doc: doc!, changes, ...(context.signal ? { signal: context.signal } : {}) }) : { approved: false, name: '' };
       if (!offer.approved) {
@@ -205,7 +222,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
         route({ deepTool: { called, ran: name, outcome: 'pdf-copy-not-read' }, document: { op: 'create', ok: false, code, asked: 'yes' } } as Partial<TaiTurnRoute>);
         return fail(code, '', 'The PDF could not be copied as asked: LocAI said so (0.5).');
       }
-      const call1 = <T,>(o: 'create' | 'export', b: Record<string, unknown>) => work(o === 'create' ? `Writing ${offer.name}` : 'Writing the PDF', () => (d.docCall ?? docCall)<T>(o, { ...b, ...(conversation ? { conversation } : {}) }, context.signal));
+      const call1 = <T,>(o: 'create' | 'export', b: Record<string, unknown>) => work(o === 'create' ? `Writing ${offer.name}` : 'Writing the PDF', () => (d.docCall ?? docCall)<T>(o, { ...b, ...(conversation ? { conversation } : {}) }, context.signal), o);
       let made = await call1<DocumentResult>('create', { kind: 'word', name: offer.name, parts }), asked: 'yes' | 'no' | 'failed' | undefined;
       if (!made.ok && made.code === 'DOCUMENTS_WRITE_OFF') {
         const answer = await (d.askFolder ?? askDocumentsFolder)({ doc, op: 'create', folder: await (d.folderFor ?? documentsFolderFor)(doc), ...(context.signal ? { signal: context.signal } : {}) });
@@ -217,13 +234,13 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
         made = await call1<DocumentResult>('create', { kind: 'word', name: offer.name, parts });
       }
       if (!made.ok) {
-        route({ deepTool: { called, ran: name, outcome: `failed-${made.code}`.slice(0, 40) }, document: { op: 'create', ok: false, code: made.code.slice(0, 40), ...(asked ? { asked } : {}) } } as Partial<TaiTurnRoute>);
+        route({ deepTool: { called, ran: name, outcome: `failed-${made.code}`.slice(0, 40) }, document: { op: 'create', ok: false, code: made.code.slice(0, 40), ...docWhy(made.error), ...(asked ? { asked } : {}) } } as Partial<TaiTurnRoute>);
         return fail(made.code, made.error, 'The Word copy of the PDF failed: LocAI said so (0.5).');
       }
       const pdf = await call1<DocumentResult>('export', { path: made.path });
       if (!pdf.ok) {
         const line = `${documentDoneLine(made, 'create')} ${documentSaidLine(pdf.code, pdf.error)}`;
-        route({ deepTool: { called, ran: name, outcome: `failed-${pdf.code}`.slice(0, 40) }, document: { op: 'create', ok: true, name: made.name, path: made.path, partsChanged: made.partsChanged, line, pdf: { ok: false, code: pdf.code.slice(0, 40) }, ...(asked ? { asked } : {}) } } as Partial<TaiTurnRoute>);
+        route({ deepTool: { called, ran: name, outcome: `failed-${pdf.code}`.slice(0, 40) }, document: { op: 'create', ok: true, name: made.name, path: made.path, partsChanged: made.partsChanged, line, pdf: { ok: false, code: pdf.code.slice(0, 40), ...docWhy(pdf.error) }, ...(asked ? { asked } : {}) } } as Partial<TaiTurnRoute>);
         sayLine(line, 'The Word copy was made and its PDF failed: LocAI said both (0.5).');
         return spoken.trim();
       }
@@ -233,7 +250,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       return spoken.trim();
     }
     if (cannot) {
-      const lines = (Array.isArray(a.changes) ? a.changes : []).map(c => (c && typeof c === 'object' && typeof (c as { text?: unknown }).text === 'string' ? String((c as { text: string }).text).trim() : '')).filter(Boolean).slice(0, 200);
+      const lines = documentCallChanges(a).map(c => (c && typeof c === 'object' && typeof (c as { text?: unknown }).text === 'string' ? String((c as { text: string }).text).trim() : '')).filter(Boolean).slice(0, 200);
       sayLine(cannotChangeLine(cannot), 'An edit of a file LocAI cannot change: refused first, with the offer of a new Word file (0.5).');
       const offer = lines.length ? await (d.askNewCopy ?? askNewWordCopy)({ doc: doc!, lines, ...(context.signal ? { signal: context.signal } : {}) }) : { approved: false, name: '' };
       if (!offer.approved) {
@@ -245,10 +262,16 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     const fmt = String(a.format ?? '').toLowerCase();
     const body = newCopy ? { kind: 'word', name: newCopy.name, parts: newCopy.parts }
       : op === 'create' ? { kind: fmt === 'word' || fmt === 'deck' || fmt === 'sheet' || fmt === 'markdown' ? fmt : 'word', name: String(a.name ?? 'Document').slice(0, 120), parts: Array.isArray(a.parts) ? a.parts.slice(0, 2000) : [] }
-      : op === 'edit' ? { path: doc!.path, changes: Array.isArray(a.changes) ? a.changes.slice(0, 200) : [] } : { path: doc!.path };
+      : op === 'edit' ? { path: doc!.path, changes: documentCallChanges(a) } : { path: doc!.path };
     const opNow = op;
+    /* v6.8.8.10 s2 (0.3): an edit that gives no change is not sent: the record names the call's key names (never a value),
+       and LocAI says so in its own words. */
+    if (op === 'edit' && !newCopy && !(body as { changes?: unknown[] }).changes?.length) {
+      route({ deepTool: { called, ran: name, outcome: 'failed-BAD_CHANGE' }, document: { op, ok: false, code: 'BAD_CHANGE', why: `no changes (args keys: ${documentArgKeys(a).join(', ') || 'none'})`.slice(0, 160) } } as Partial<TaiTurnRoute>);
+      return fail('BAD_CHANGE', '', 'Her edit named no change: nothing was sent, LocAI said so (0.3).');
+    }
     const caption = op === 'create' ? `Writing ${String(body.name ?? 'the file')}` : op === 'export' ? 'Writing the PDF' : 'Writing the copy';
-    const once = () => work(caption, () => (d.docCall ?? docCall)<DocumentResult>(opNow, { ...body, ...(conversation ? { conversation } : {}) }, context.signal));
+    const once = () => work(caption, () => (d.docCall ?? docCall)<DocumentResult>(opNow, { ...body, ...(conversation ? { conversation } : {}) }, context.signal), opNow);
     let r = await once(), asked: 'yes' | 'no' | 'failed' | undefined;
     if (!r.ok && r.code === 'DOCUMENTS_WRITE_OFF') {
       // D2: asked once, at the moment; the same operation runs on his yes.
@@ -265,7 +288,9 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       }
     }
     if (!r.ok) {
-      route({ deepTool: { called, ran: name, outcome: `failed-${r.code}`.slice(0, 40) }, document: { op, ok: false, code: r.code.slice(0, 40), ...(asked ? { asked } : {}) } } as Partial<TaiTurnRoute>);
+      // 0.3: a change the worker refused also names the call's key names (never a value), so the shape is on the record.
+      const why = r.code === 'BAD_CHANGE' ? docWhy(`${String(r.error ?? '').replace(/\s+/g, ' ').trim().slice(0, 100).replace(/[.\s]+$/, '')} (args keys: ${documentArgKeys(a).join(', ') || 'none'})`) : docWhy(r.error);
+      route({ deepTool: { called, ran: name, outcome: `failed-${r.code}`.slice(0, 40) }, document: { op, ok: false, code: r.code.slice(0, 40), ...why, ...(asked ? { asked } : {}) } } as Partial<TaiTurnRoute>);
       return fail(r.code, r.error, 'Her document call failed: LocAI said so, and she was not asked again (D1).');
     }
     const line = documentDoneLine(r, op);
@@ -400,6 +425,20 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       if (r.ran) { context.onText?.(r.said); return said(r.said); }
       return said(await orLine(seat.respond(text, { ...again, tried: r.note }), 'The Governor\'s model advice did not run.', 'The Governor did not run: she said why.'));
     }
+    /* v6.8.8.10 s2 (Gate A): what "this" is on his Mac, read once through the governed dispatcher (senses/desktopBridge.ts)
+       and handed back to the seat as labelled data (the host's read), never as his words. The route keeps counts only; the
+       turn is marked `desktop` (the paid brain's packing) and the noticer never learns from it (memory/observer.ts). A kind he
+       has not switched on is not read: she is told it is off. */
+    case DESKTOP_CONTEXT_TOOL_NAME: {
+      const kind = String(args.kind ?? '').trim().toLowerCase() as DesktopKind, on = (d.desktopOn ?? desktopKindsOn)();
+      if (!DESKTOP_KINDS.includes(kind) || !on.includes(kind)) {
+        route({ deepTool: { called, ran: call.name, outcome: 'refused-off' } });
+        return said(await orLine(seat.respond(text, { ...again, tried: DESKTOP_OFF_NOTE }), DESKTOP_OFF_SAID, 'Her desktop_context call named a read that is off.'));
+      }
+      const r = await (d.readDesktop ?? readDesktop)(kind, { ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}), ...(context.sessionId ? { sessionId: context.sessionId } : {}), ...(context.signal ? { signal: context.signal } : {}), why: `What he has open: ${kind}` });
+      route({ deepTool: { called, ran: call.name, outcome: r.ok ? 'read' : `not-read-${r.status}`.slice(0, 40) }, desktopRead: { kind, ok: r.ok, status: r.status, ...(r.chars != null ? { chars: r.chars } : {}), ...(r.count != null ? { count: r.count } : {}) } } as Partial<TaiTurnRoute>);
+      return said(await orLine(seat.respond(text, { ...again, readFrom: [...new Set([...(again.readFrom ?? []), 'desktop' as const])], hostRead: r.text }), r.ok ? DESKTOP_READ_SAID : DESKTOP_NOT_READ_SAID, 'Her desktop_context read ran and she said nothing.'));
+    }
     case 'calculate': {
       // D3: the sum is LocAI's: worked out exactly here, handed back to the seat to say. Words she said beside the call
       // come first (the result has to be said, as a look-up's does).
@@ -420,7 +459,11 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     /* v6.8.8.7 s4 (H1 to H3): a Mac command the deep brain called runs where the on-device command read's runs
        (mac/commands.ts): through the dispatcher, his "Asks first" / "On her own" pill deciding, LocAI's own marked line. */
     case 'open_app': case 'control_media': case 'run_shortcut': case 'set_timer': case 'cancel_timer': case 'time_left': case 'on_this_mac': case 'open_in_browser': case 'add_event': case 'add_reminder': case 'type_in_app': case 'press_in_app': {
-      if (!macRun.length) return words || seat.respond(text, again);   // a call LocAI cannot read: answered as any turn
+      /* v6.8.8.10 s1 (0.3). Cause (Ty's 12-20 Gemma turn "Pause.": route `empty-reply`, nothing said): a call LocAI could not
+         read was answered by asking the seat again with her tools kept (A3), and she called again with no words; that call
+         is never run, so the turn ended silent. The answer after a call LocAI could not read is asked with no tools (as any
+         turn's answer without a call), and if it still says nothing, LocAI's own line is the reply: never a silent turn. */
+      if (!macRun.length) return words || orLine(seat.respond(text, { ...again, turnTools: undefined }), NO_WORDS_LINE, 'Her Mac command could not be read and her answer after it said nothing.');
       if (!d.macSteps && d.mac) { const line = await d.mac(macRun.map(x => x.cmd!), context, 'conductor'); return words ? `${words} ${line}` : line; }   // a caller's own runner (tests)
       /* v6.8.8.9 s6 (H2) [Ty, 12-13: "Hands + type should be able to accomplish that without user intervention."]: a typing
          refusal she can cure (no document, no window, no place, nothing ready for text) is handed back to the brain that made
@@ -438,7 +481,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       ask?.stop();   // N5: a refusal she cures is said by LocAI's line (what she tried and what stopped her)
       const asked: DeepToolCall[] = [];
       const clause = `${cureLine(first.steps, stopped)}${notRunWhy.length ? ` Not run before: ${notRunWhy.map(w => `${w.name} (${w.why})`).join('; ')}.` : ''}`;
-      await o.seat.respond(text, { ...context, turnTools: { ...context.turnTools, onCall: (c: DeepToolCall) => { asked.push(c); } }, onText: () => {}, onRoute: undefined, cloudAuto: undefined, afterTool: true, tried: clause })
+      await o.seat.respond(text, { ...context, turnTools: { ...context.turnTools, onCall: (c: DeepToolCall) => { asked.push(c); } }, onText: () => {}, onThought: undefined, onRoute: undefined, cloudAuto: undefined, afterTool: true, tried: clause })
         .catch(e => { if (context.signal?.aborted || (e as Error)?.name === 'AbortError') throw e; return ''; });
       const cureWhy: Array<{ name: string; why: string }> = [];
       const cureCmds = asked.filter(c => MAC_COMMAND_TOOLS.has(c.name)).map(c => { const r = macCommandWhy(c.name, toolArgs(c.arguments), text); if (!r.cmd) cureWhy.push({ name: c.name.slice(0, 40), why: r.why }); return r.cmd; }).filter((c): c is MacCommand => !!c)

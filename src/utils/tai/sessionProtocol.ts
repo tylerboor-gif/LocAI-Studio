@@ -26,7 +26,7 @@
 
 /** v6.8.7.1 Gate 4 (D5): the context packer's record of one model request (context/budget.ts packs it). Defined here so
  * this module stays a closed pure chain (v6.8.7.1.1); budget.ts imports these types from here. */
-import { localLabelOf, seatedLocalModel } from './localModels';   // v6.8.8.9 s5 (0.3)
+import { localLabelOf, localNameOfKey, seatedLocalModel } from './localModels';   // v6.8.8.9 s5 (0.3); v6.8.8.10 s3 (0.3)
 import { deepLabelOf, hybridLabel, reasonInBrainTerms, whoReadLabel, type DeepBrainValue } from './brains/deepBrainNames';
 /** v6.8.8.2 Gate F (F4): a route's own reason texts read in the brain that sat in the deep seat (LocAI's text, never hers).
  *  v6.8.8.4 A5 (Ty, 11-30: "Needs fresh information: Qwen answers through its approved tools" on a private-cloud session).
@@ -65,6 +65,19 @@ export function sessionModeName(s: Pick<TaiSessionV1, 'mode' | 'turns'>): string
   for (const t of s.turns) if (t.role === 'assistant') { const r = t.route as { deepBrain?: unknown; paidModel?: unknown } | undefined, b = r?.deepBrain; if (b === 'pcc' || b === 'qwen' || b === 'apple' || b === 'cloud-pro' || b === 'paid') { seat = b; paid = b === 'paid' && typeof r?.paidModel === 'string' ? r.paidModel : null; } }
   if (seat === 'paid') return hybridLabel('pcc', paid ?? hybridPaid()?.name ?? 'paid model');
   return hybridLabel(seat == null ? hybridSeat() : seat === 'qwen' ? 'qwen' : 'pcc', seat == null ? hybridPaid()?.name : null);
+}
+/* v6.8.8.10 s3 (0.3). Cause (Ty's 12-20 stage, image_a959bb: after he moved his Deep brain from Qwen to Gemma, the earlier
+   Qwen replies read "Gemma + Apple Intelligence · … · Rules → Qwen"): each reply's line named the session (the latest seat,
+   and for a local seat the model chosen now, hybridLabel's seatedName), not the brain that reply recorded. A reply names the
+   brain its own route records (deepBrain, localModel, paidModel; a local record with no key is Qwen's); a reply that
+   recorded none names the session's, as before. Pure but for that fallback. */
+export function turnModeName(t: Pick<TaiAssistantTurnV1, 'route'>, s: Pick<TaiSessionV1, 'mode' | 'turns'>): { name: string; onThisMac: boolean } {
+  const r = t.route as { deepBrain?: unknown; localModel?: unknown; paidModel?: unknown } | undefined, b = r?.deepBrain;
+  if (b === 'qwen') return { name: `${localNameOfKey(typeof r?.localModel === 'string' ? r.localModel : null)} + Apple Intelligence`, onThisMac: true };
+  if (b === 'paid') return { name: hybridLabel('pcc', typeof r?.paidModel === 'string' ? r.paidModel : hybridPaid()?.name ?? 'paid model'), onThisMac: false };
+  if (b === 'pcc' || b === 'apple' || b === 'cloud-pro') return { name: hybridLabel('pcc', null), onThisMac: false };
+  const name = sessionModeName(s) ?? hybridModeName();
+  return { name, onThisMac: hybridSeat() === 'qwen' && !hybridPaid() && !name.startsWith('Apple Intelligence') };
 }
 export type BudgetRoute = 'apple' | 'qwen';
 export interface ContextWindow { route: BudgetRoute; tokens: number; basis: 'runtime-reported' | 'configured' | 'fallback' }
@@ -169,7 +182,8 @@ export interface TaiLocalGenerationReceipt {
   /** v6.8.8.6 session 6C (K5): a private-cloud deep turn whose call did not answer: what came back. */
   pccCall?: PccCallFacts;
   /** v6.8.8.7 s3 (L1.4): a paid deep turn: its model, tokens and cost (null when the provider gave no price). */
-  paid?: { provider: 'gemini' | 'anthropic'; model: string; inputTokens: number | null; outputTokens: number | null; costUsd: number | null; tools?: { on: string[]; used: Array<{ tool: string; count: number }>; usd: number | null } };
+  paid?: { provider: 'gemini' | 'anthropic'; model: string; inputTokens: number | null; outputTokens: number | null; costUsd: number | null; tools?: { on: string[]; used: Array<{ tool: string; count: number }>; usd: number | null };
+    /** v6.8.8.10 s3 (Gate C2): the picture the paid brain was sent (senses/cloudPicture.ts pictureFacts): counts and hash, never pixels */ image?: { mimeType?: string; bytes?: number; width?: number; height?: number; sha256?: string } };
   /** v6.8.5.1 — present only on a look turn: scalar facts about the one image Qwen received, never its pixels. */
   image?: TaiImageReceipt;
   /** v6.8.5.3 Gate E corrective — the prior conversation this request actually carried (after client bounds): counts
@@ -226,7 +240,7 @@ export type TaiRestrictedSource = 'mail' | 'reminders' | 'contacts' | 'shelf' | 
 /** v6.8.8.7 s3 (Gate L2.1): the other sources a turn may carry, marked so that the paid deep brain (and nothing else) can
  *  leave them out unless Ty lets it see them. They change nothing for the private cloud, Cloud Pro or MacGPT (those read
  *  `restrictedSources` only). */
-export type TaiPaidSource = 'calendar' | 'notes' | 'spotlight' | 'desk' | 'look' | 'errand' | 'memory' | /** v6.8.8.9 s3 (D3.4) */ 'documents';
+export type TaiPaidSource = 'calendar' | 'notes' | 'spotlight' | 'desk' | 'look' | 'errand' | 'memory' | /** v6.8.8.9 s3 (D3.4) */ 'documents' | /** v6.8.8.10 s2 (Gate A): the Desktop Bridge */ 'desktop';
 /** What a turn's route says LocAI read or used for it, as paid-brain sources: the host's calendar read or the deep brain's
  *  calendar tool, a look or a picture, the desk, an errand, a recalled or kept memory, a file search. Pure. */
 export function paidSourcesOfRoute(r: Partial<TaiTurnRoute> | undefined): TaiPaidSource[] {
@@ -236,6 +250,7 @@ export function paidSourcesOfRoute(r: Partial<TaiTurnRoute> | undefined): TaiPai
   if (r.pictureBy || r.intent === 'look') out.add('look');
   if (typeof r.intent === 'string' && r.intent.startsWith('desk')) out.add('desk');
   if (r.errand) out.add('errand');
+  if (r.desktopRead?.ok) out.add('desktop');   // v6.8.8.10 s2 (Gate A)
   if ((r.memory?.recalled ?? 0) > 0 || (r.kept && r.kept.outcome !== 'not-kept' && r.kept.outcome !== 'failed' && r.kept.outcome !== 'late')) out.add('memory');
   return [...out];
 }
@@ -330,6 +345,9 @@ export interface TaiAssistantTurnV1 {
   /** Everything the responder produced, whether or not it was played. */
   speechSource?: 'none'|'apple-native'|'google-native'|'xai-native';
   generatedText: string;
+  /** v6.8.8.10 s1 (A3): her thinking for this reply, as the model or the paid provider gave it (at most THOUGHT_MAX_CHARS).
+   *  Shown folded in the transcript only: never spoken, never in heardText, a summary, the noticer or the next turn's history. */
+  thoughtText?: string;
   /** Only what a playback receipt says was audibly delivered (or shown, for text-only). */
   heardText: string;
   heardMs: number;
@@ -369,6 +387,10 @@ export interface TaiConfigReceiptV1 { schema: 'locai.tai.modelConfig/1'; section
 export interface TaiWebSource { labels: string[]; site: string; title: string; url: string; fetchedAt: number; passages: string[] }
 /** v6.8.5 M3–M5 — routing facts for one turn. Apple's model reports no confidence; none is invented here. */
 export interface TaiTurnRoute {
+  /** v6.8.8.10 s2 (Gate A): what the Desktop Bridge read for this turn (its `desktop_context` tool): which, whether it was
+   *  read, and counts only (never a path, an address or the clipboard's text). The paid brain counts it as `desktop`; the
+   *  noticer never learns from the turn (memory/observer.ts). */
+  desktopRead?: { kind: 'finder' | 'browser_tab' | 'clipboard'; ok: boolean; status?: string; chars?: number; count?: number };
   answeredBy: 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
   /** v6.8.8.2 Gate B: who sat in the deep seat for this turn (the private cloud or Qwen), and why. After Gate B (B7):
    *  'apple' is Apple's on-device model answering as the private cloud's fallback (or looking at a picture, B6). */
@@ -386,7 +408,7 @@ export interface TaiTurnRoute {
   /** v6.8.8.7 s4 (H5, C5): a Mac command LocAI ran (or asked about): which, what came of it, and who read it (the on-device command read or the deep brain's tool). */
   /** v6.8.8.7 s5 (F7): under deep brain first, the on-device command read asked before the deep brain: how, its time, what it named. */
   /** v6.8.8.9 s9 (0.4): the on-device read was skipped because this turn answers her question (her last reply ended on one) */
-  commandFirstSkipped?: 'answers-her-question';
+  commandFirstSkipped?: 'answers-her-question' | /** v6.8.8.10 s1 (0.1) */ 'document-in-play';
   commandFirst?: { /** v6.8.8.8 s4 (Gate R), s7 (A3), s7B (Gate L): router/commandRead.ts COMMAND_READ_CANDIDATES, the live form only (named here: this module imports nothing) */ way: 'simple'; ms: number; command: string; /** v6.8.8.8 s6 (G6): the kinds it named, held back (a kind it may not act on), and whether a deep brain was asked */ named?: string[]; heldBack?: boolean; deepAsked?: boolean; /** s7 (A1, O1): why there was no command (which word was not his), and how two were put in his order */ why?: string; order?: 'model' | 'words' | 'unknown'; /** v6.8.8.8 s3 (R1): the first question's own time, and the kind it named */ firstMs?: number; first?: string; /** v6.8.8.8 s8 (X6): whether that yes or no ran on a session prewarmed for it (absent: LocAI Senses did not say) */ firstPrewarmed?: boolean; /** v6.8.8.8 s8 (V2): the yes or no was asked on his partial while he finished (floor/earlyStart.ts) */ firstEarly?: boolean; /** s9 (Y6): it had finished before the close; what the turn waited for it after the close; why none was used */ earlyInHand?: boolean; earlyWaitMs?: number; earlyMiss?: 'none-begun' | 'other-words' | 'other-question' | 'failed'; /** s9A (C4): for `failed`, its own code (`not-asked`, or the early question's error code) */ earlyMissCode?: string; /** v6.8.8.9 s1 Gate E (E2): the read reached its bound (router/commandRead.ts COMMAND_READ_BOUND_MS) */ readBound?: boolean };
   macCommand?: { kind: string; outcome: string; by: 'command-read' | 'deep-brain'; /** v6.8.8.9 s5 (H1): a typing refusal's code and counts */ hands?: { ready: string; role: string; places: number; visited: number; walkMs: number; cutShort: boolean; byTime: boolean; waitedMs?: number }; /** v6.8.8.7 s5 (F6): the second command, in his order */ then?: { kind: string; outcome: string }; /** F6: a second command not run (after a question or a failure) */ notRun?: string;
     /** v6.8.8.8 s4 (X1): each command LocAI ran, asked or declined on this turn, with its details and LocAI's own line for it,
@@ -405,7 +427,7 @@ export interface TaiTurnRoute {
   /** v6.8.8.2 B7: Qwen was loaded for this turn (she said "Loading Qwen."). */
   qwenLoaded?: true;
   /** v6.8.8.2 B6: who looked at this turn's picture. */
-  pictureBy?: 'pcc' | 'apple-on-device' | 'qwen';
+  pictureBy?: 'pcc' | 'apple-on-device' | 'qwen' | /** v6.8.8.10 s3 (Gate C2): the paid brain saw the frame (his "pictures and looks" switch) */ 'paid';
   /** v6.8.8.7 s2 (Gate D): `limited` (LocAI's account) and `chosen-qwen` (his pill); `quota-*` are kept for older records. */
   deepWhy?: 'private-cloud' | 'setting' | 'cloud-off' | 'image' | 'asked-qwen' | 'qwen-first' | 'chosen-qwen' | 'limited' | 'quota-approaching' | 'quota-reached' | 'serve-down' | 'pcc-error' | /** v6.8.8.7 s3 (F5) */ 'window-closed' | /** v6.8.8.7 s3 (L1.3) */ 'paid-chosen' | 'chosen-paid'
     | /** v6.8.8.8 s9 (Gate P, brains/deepSeat.ts): Ask Cloud Pro; his standing choice; a turn under it that needed a tool; Cloud Pro could not */ 'chosen-cloud-pro' | 'cloud-pro-chosen' | 'needs-tool' | 'cloud-pro-cannot';
@@ -430,9 +452,18 @@ export interface TaiTurnRoute {
   heard?: { sent: boolean; why: string; clipMs: number; confidence?: number };
   /** v6.8.8.9 s3 (D3.5, D4.2): what the `document` tool did (the conversation's card reads it): a copy written, a new file, a PDF, or the code it failed with. Paths stay on this Mac. */
   document?: { op: 'edit' | 'create' | 'export' | 'read'; ok: boolean; name?: string; path?: string; partsChanged?: number; versions?: number; code?: string; line?: string;
-    /** v6.8.8.9 s4 (D2): writing was off; he was asked to approve a folder for documents, and answered */ asked?: 'yes' | 'no' | 'failed' };
+    /** v6.8.8.9 s4 (D2): writing was off; he was asked to approve a folder for documents, and answered */ asked?: 'yes' | 'no' | 'failed';
+    /** v6.8.8.10 s1 (0.4): a failure's reason, the worker's own sentence (at most 160 characters, never the document's text) */ why?: string };
   /** v6.8.8.9 s4 (D3): the document worker's start as the document came into play (this turn's wait, the worker's own). */
   documentWorker?: { ok: boolean; already: boolean; ms: number; startMs?: number; code?: string };
+  /** v6.8.8.10 s3 (0.2): a document was in play on this turn (documents/withDocuments.ts); her claim to have changed it is
+   *  checked against `document` (capabilities/actionTruth.ts), and `documentClaim` says when it was replaced. */
+  documentInPlay?: true; documentClaim?: 'replaced';
+  /** v6.8.8.10 s3 (Gate B): each tool a realtime voice (Gemini Live 1, Grok) called on this reply: its name, whether it ran
+   *  and how it ended, and how long it took (brains/realtimeTools.ts). Never what it read. */
+  realtimeTools?: Array<{ name: string; ok: boolean; outcome: string; ms: number; /** Gemini: the result came after her interaction was IDLE */ afterIdle?: boolean }>;
+  /** v6.8.8.10 s3 (Gate C): a camera snapshot sent to a realtime voice on this reply: counts only, never the image. */
+  liveLook?: { ok: boolean; bytes?: number; code?: string };
   deepTool?: { called: string[]; ran: string | null; outcome?: string; /** v6.8.8.7 s5 (F6): a second Mac command run */ also?: string; /** F6: calls recorded, not run */ notRun?: string[]; /** v6.8.8.8 s6 (T3): a call to open one of his browsers, taken into the browser command */ joined?: string;
     /** v6.8.8.8 s4 (X2): how many of its Mac calls were the same command again (run once) */ repeated?: number;
     /** X2: Mac calls that undo each other on one turn (a set and a cancel of the same timer): none was run */ conflict?: 'set-and-cancel-timer' };
@@ -839,6 +870,7 @@ export type TaiSessionEvent =
   | { type: 'response.route'; epoch: number; at: number; responseId: string; route: TaiTurnRoute }
   | { type: 'response.evidence'; epoch: number; at: number; responseId: string; receipts: string[]; recommendation?: import('../governor/protocol').AuditionResult }
   | { type: 'response.generated'; epoch: number; at: number; responseId: string; text: string; cumulative: boolean }
+  | /** v6.8.8.10 s1 (A3): a piece of her thinking for this reply (shown folded, never spoken) */ { type: 'response.thought'; epoch: number; at: number; responseId: string; text: string }
   | { type: 'response.completed'; epoch: number; at: number; responseId: string; audible: boolean }
   | { type: 'playback.started'; epoch: number; at: number; responseId: string }
   /** v6.8.6.3 Gate S round 2 (CORR-01): a reply that was going to be spoken ended without any audio (every sentence held).
@@ -893,6 +925,8 @@ function assistant(s: TaiSessionV1, responseId: string): TaiAssistantTurnV1 | un
 const bounded = (turns: TaiTurnV1[]) => (turns.length > MAX_TURNS ? turns.slice(-MAX_TURNS) : turns);
 
 /** Is this event from the current connection? Stale epochs never mutate a session. */
+/** v6.8.8.10 s1 (A3): the most of her thinking one reply keeps (the worker sends at most this much too). */
+export const THOUGHT_MAX_CHARS = 4000;
 export const isCurrentEpoch = (s: TaiSessionV1, e: TaiSessionEvent) => e.epoch === s.epoch;
 
 /**
@@ -1015,6 +1049,14 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       const a = assistant(s, e.responseId);
       if (!a || e.responseId !== s.activeResponseId || a.delivery === 'cancelled' || a.delivery === 'interrupted') return s;
       return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, generatedText: e.cumulative ? e.text : t.generatedText + e.text, updatedAt: e.at })) };
+    }
+    case 'response.thought': {
+      // A3: kept apart from generatedText and heardText; bounded; a cancelled reply keeps what it had.
+      const a = assistant(s, e.responseId);
+      if (!a || !e.text) return s;
+      const had = a.thoughtText ?? '';
+      if (had.length >= THOUGHT_MAX_CHARS) return s;
+      return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, thoughtText: (had + e.text).slice(0, THOUGHT_MAX_CHARS), updatedAt: e.at })) };
     }
     case 'response.completed': {
       const a = assistant(s, e.responseId);
@@ -1206,7 +1248,7 @@ function transcriptRows(s: TaiSessionV1): TranscriptLine[] {
   return s.turns.map(t => t.role === 'user'
     ? { id: t.id, who: 'You' as const, label: t.from ? `You · ${t.from}` : 'You', text: t.text, note: `${t.source === 'typed' ? 'typed' : t.recognizedOn === 'on-device' ? 'heard on this Mac' : t.source === 'gemini-transcribed' ? 'transcribed by Google' : 'transcribed by xAI'}${t.status === 'partial' ? s.state === 'stopped' || s.state === 'error' ? ' · partial recognition, not confirmed' : ' · listening…' : ''}` }
     : { id: t.id, who: 'TAI' as const, label: 'TIA', text: t.delivery === 'interrupted' || t.delivery === 'cancelled' ? t.heardText : t.heardText || t.generatedText,
-        note: `${t.delivery === 'interrupted' ? `${ENDED_BY_LABEL[t.endedBy ?? 'unknown']} · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? (t.textOnlyReason ? 'shown · text only, voice not ready' : 'shown') : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ` · ${localLabelOf(t.model?.requested) ?? seatedLocalModel().label} on this Mac · ${t.speechSource==='none'?'text only':speechLabel(t)}` : t.route?.answeredBy === 'cloud' && t.route.cloud?.state === 'answered' ? ` · ${speechLabel(t)}` : t.source === 'apple-intelligence' ? ` · Apple Intelligence on this Mac · ${speechLabel(t)}` : t.source === 'qwen-apple' ? (readOnThisMac(t.route) ? ` · ${speechLabel(t)}` : ` · ${sessionModeName(s) ?? hybridModeName()}${sessionModeName(s)?.startsWith('Qwen') ? ' on this Mac' : ''} · ${speechLabel(t)}`) : t.source === 'macgpt' ? ` · ${speechLabel(t)}` : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}${routeChip(t.route) ? ` · ${routeChip(t.route)}` : ''}${interruptionChip(t.interruptions)}` });
+        note: `${t.delivery === 'interrupted' ? `${ENDED_BY_LABEL[t.endedBy ?? 'unknown']} · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? (t.textOnlyReason ? 'shown · text only, voice not ready' : 'shown') : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ` · ${localLabelOf(t.model?.requested) ?? seatedLocalModel().label} on this Mac · ${t.speechSource==='none'?'text only':speechLabel(t)}` : t.route?.answeredBy === 'cloud' && t.route.cloud?.state === 'answered' ? ` · ${speechLabel(t)}` : t.source === 'apple-intelligence' ? ` · Apple Intelligence on this Mac · ${speechLabel(t)}` : t.source === 'qwen-apple' ? (readOnThisMac(t.route) ? ` · ${speechLabel(t)}` : (m => ` · ${m.name}${m.onThisMac ? ' on this Mac' : ''} · ${speechLabel(t)}`)(turnModeName(t, s))) : t.source === 'macgpt' ? ` · ${speechLabel(t)}` : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}${routeChip(t.route) ? ` · ${routeChip(t.route)}` : ''}${interruptionChip(t.interruptions)}` });
 }
 
 /** v6.8.5.2 Gate D — one short note for what other speech did to a reply (nothing when none happened). */
