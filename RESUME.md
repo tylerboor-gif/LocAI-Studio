@@ -35,7 +35,7 @@
 
 ## For the grid (E1, broad changes)
 
-`tests/support/evidence.ts`, `src/utils/bench/suites.ts`, `scripts/run-bundled-test.mjs`, and the test pages `capability-rows-layout`, `controls-layout` and `rail-layout` under `tests/support/`.
+`tests/support/evidence.ts`, `src/utils/bench/suites.ts`, `scripts/run-bundled-test.mjs`, `package.json` and its lock file (the version), and the test pages `capability-rows-layout`, `controls-layout`, `rail-layout` and `tia-pages-layout` under `tests/support/`.
 
 ## Rulings still open
 

@@ -164,10 +164,10 @@ type Page = {
   /** the app commits a route, and she re-measures on the empty page */ route: () => Promise<void>;
   /** the clock goes on, and whatever that wakes runs */ pass: (ms: number) => Promise<void>;
 };
-const mounted = async (body: (p: Page) => Promise<void>) => {
+const mounted = async (body: (p: Page) => Promise<void>, /** what the page holds before she first lands */ before?: (content: HTMLElement) => void) => {
   windowSize(W, H); __resetTaiDockForTests(); __resetHorizonForTests();
   const bar = document.createElement('div'); bar.setAttribute('role', 'toolbar'); document.body.append(bar); box(bar, { left: 0, top: 0, right: W, bottom: 52 });
-  const content = document.createElement('div'); document.body.append(content);
+  const content = document.createElement('div'); document.body.append(content); before?.(content);
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
   mock.timers.enable({ apis: ['setTimeout'] });
   const pass = async (ms: number) => { await act(async () => { mock.timers.tick(ms); await Promise.resolve(); }); await act(async () => { mock.timers.tick(0); await Promise.resolve(); mock.timers.tick(0); }); };
@@ -228,6 +228,113 @@ await provesAsync({ claim: undefined as never, id: 'v68811.z0.layout.his_own_spo
     await p.route(); await p.add(around(own)); await p.pass(TAI_PAGE_QUIET_MS); await p.pass(TAI_PAGE_FILL_MAX_MS);
     assert.deepEqual(p.spot(), own, 'where he put her'); assert.equal(p.dock.dataset.taiDockPlacement, 'owner');
   });
+});
+
+/* ── when nothing is clear: the head's blank side, then as few controls as she can, never a dialog ── */
+const put = (into: Element, html: string, at: R): HTMLElement => { const d = document.createElement('div'); d.innerHTML = html; const el = d.firstElementChild as HTMLElement; box(el, at); into.append(el); return el; };
+const HEAD: R = { left: 0, top: 0, right: W, bottom: 320 };
+/** A tall page head: a heading whose box runs to the end of its line but whose words are short, a button and the tabs. */
+const WORDS: R = { left: 20, top: 60, right: 300, bottom: 100 }, BUTTON: R = { left: 20, top: 120, right: 120, bottom: 150 }, TABS: R = { left: 20, top: 200, right: 400, bottom: 240 };
+const head = (content: HTMLElement) => {
+  const h = put(content, '<div class="studio-pagehead"></div>', HEAD);
+  put(h, '<h1>Title</h1>', { left: 0, top: WORDS.top, right: W, bottom: WORDS.bottom }); put(h, '<button>Act</button>', BUTTON); put(h, '<div role="tablist"></div>', TABS);
+};
+/** Text under the head: in parts, each under half the window, as text is. */
+const textAt = (content: HTMLElement, ...at: R[]) => { for (const r of at) put(content, '<p></p>', r); };
+const BELOW: R[] = [{ left: 0, top: 320, right: 720, bottom: H }, { left: 720, top: 320, right: W, bottom: H }];
+/** linkedom has no Range: a heading's words are where the fixture says, for as long as `body` runs. */
+const withRange = async (body: () => Promise<void>) => {
+  const doc = document as unknown as { createRange?: unknown }, was = doc.createRange;
+  doc.createRange = () => { let of: Element; return { selectNodeContents: (el: Element) => { of = el; }, getBoundingClientRect: () => asRect(of.tagName === 'H1' ? WORDS : { left: 0, top: 0, right: 0, bottom: 0 }) }; };
+  try { await body(); } finally { doc.createRange = was; }
+};
+
+await provesAsync({ claim: undefined as never, id: 'v68811.z0.layout.with_nothing_clear_she_takes_the_blank_side_of_a_page_head_off_what_it_shows', evidence: 'production-mount', sourceRef: "useTaiDock choose ('head'), gatherDockObstacles headOpen, wordsOf" }, async () => {
+  await withRange(async () => {
+    await mounted(async p => {
+      const s = p.spot();
+      assert.equal(p.dock.dataset.taiDockPlacement, 'clear', JSON.stringify(s)); assert.ok(overlaps(s, HEAD), `in the head: ${JSON.stringify(s)}`);
+      for (const [name, r] of Object.entries({ words: WORDS, button: BUTTON, tabs: TABS })) assert.ok(!overlaps(s, r), `off the head's ${name}: ${JSON.stringify(s)}`);
+      assert.ok(BELOW.every(r => !overlaps(s, r)), 'and on no text');
+    }, c => { head(c); textAt(c, ...BELOW); });
+    // the same head with a clear stretch under it: the ordinary rule wins and the whole head is left alone
+    await mounted(async p => {
+      assert.equal(p.dock.dataset.taiDockPlacement, 'clear'); assert.ok(!overlaps(p.spot(), HEAD), `outside the head: ${JSON.stringify(p.spot())}`);
+    }, c => { head(c); textAt(c, BELOW[0]!, { left: 720, top: 320, right: 1100, bottom: H }, { left: 1100, top: 320, right: W, bottom: 480 }); });
+  });
+});
+
+await provesAsync({ claim: undefined as never, id: 'v68811.z0.layout.a_spot_in_the_head_is_kept_by_the_rule_that_chose_it_at_a_later_pass', evidence: 'production-mount', sourceRef: "useTaiDock choose (held = ask(rule, false))" }, async () => {
+  await withRange(async () => {
+    await mounted(async p => {
+      const own = p.spot(), before = p.placements(); assert.ok(overlaps(own, HEAD));
+      // a toolbar arrives far from her: she measures again
+      const bar = document.createElement('div'); bar.setAttribute('role', 'toolbar'); box(bar, { left: 1300, top: 840, right: 1420, bottom: 880 }); assert.ok(!overlaps(own, { left: 1280, top: 820, right: W, bottom: H }));
+      try {
+        await act(async () => { document.body.append(bar); await Promise.resolve(); }); await p.pass(0);
+        assert.equal(p.placements(), before + 1, 'measured again'); assert.equal(p.dock.dataset.taiDockTrigger, 'mutation');
+        assert.equal(p.dock.dataset.taiDockKept, 'true'); assert.deepEqual(p.spot(), own, 'still in the head');
+      } finally { bar.remove(); }
+    }, c => { head(c); textAt(c, ...BELOW); });
+  });
+});
+
+const RAIL_AT: R = { left: 1200, top: 52, right: W, bottom: H }, COMPOSER: R = { left: 0, top: 780, right: 1200, bottom: H }, SPARSE: R = { left: 480, top: 280, right: 840, bottom: 640 };
+await provesAsync({ claim: undefined as never, id: 'v68811.z0.layout.on_a_page_full_of_controls_she_covers_the_fewest_and_no_composer_or_rail', evidence: 'production-mount', sourceRef: "useTaiDock choose ('least'), gatherDockObstacles walls / controls" }, async () => {
+  const controls: R[] = [];
+  await mounted(async p => {
+    const s = p.spot(), f = (r: R) => Math.max(0, Math.min(r.right, s.right) - Math.max(r.left, s.left)) * Math.max(0, Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top));
+    assert.equal(p.dock.dataset.taiDockPlacement, 'least-crowded', JSON.stringify(s));
+    assert.ok(!overlaps(s, COMPOSER), `not on the composer: ${JSON.stringify(s)}`); assert.ok(!overlaps(s, RAIL_AT), 'not on the rail');
+    assert.ok(within(SPARSE, s), `where the controls are fewest, in the middle of the page: ${JSON.stringify(s)}`);
+    assert.ok(controls.reduce((n, r) => n + f(r), 0) <= 400, 'four small ones at most');
+  }, c => {
+    put(c, '<div class="srail-zone"></div>', { left: 0, top: 0, right: 0, bottom: 0 }).append(put(c, '<aside class="srail"></aside>', RAIL_AT));
+    put(c, '<div data-tai-avoid></div>', COMPOSER);
+    const page = put(c, '<div class="tai-workspace-content"></div>', { left: 0, top: 0, right: 0, bottom: 0 });
+    const button = (left: number, top: number, size: number) => { const at = { left, top, right: left + size, bottom: top + size }; controls.push(at); put(page, '<button>b</button>', at); };
+    // big ones 20 px apart everywhere but the sparse part, which has small ones 100 px apart: no room anywhere
+    for (let top = 52; top < 780; top += 120) for (let left = 0; left < 1200; left += 120) if (!within(SPARSE, { left, top, right: left + 1, bottom: top + 1 })) button(left, top, 100);
+    for (let top = SPARSE.top + 40; top < SPARSE.bottom; top += 100) for (let left = SPARSE.left + 40; left < SPARSE.right; left += 100) button(left, top, 10);
+  });
+});
+
+await provesAsync({ claim: undefined as never, id: 'v68811.z0.layout.under_a_dialog_over_everything_she_stays_where_she_was', evidence: 'production-mount', sourceRef: "useTaiDock choose (no plan by any rule: she stays)" }, async () => {
+  await mounted(async p => {
+    const own = p.spot(), before = p.placements();
+    const dialog = document.createElement('div'); dialog.setAttribute('role', 'dialog'); box(dialog, { left: 0, top: 0, right: W, bottom: H });
+    try {
+      await act(async () => { document.body.append(dialog); await Promise.resolve(); }); await p.pass(0);
+      assert.equal(p.placements(), before + 1, 'she measured'); assert.equal(p.dock.dataset.taiDockPlacement, 'no-safe-region'); assert.deepEqual(p.spot(), own);
+      await p.route(); assert.deepEqual(p.spot(), own, 'through a route too');
+    } finally { dialog.remove(); }
+  });
+});
+
+await provesAsync({ claim: undefined as never, id: 'v68811.z0.layout.content_under_her_status_and_buttons_alone_moves_her_at_the_second_look', evidence: 'production-mount', sourceRef: 'useTaiDock lookAgain (lastFootprint)' }, async () => {
+  await mounted(async p => {
+    await p.route();
+    const first = p.spot(), before = p.placements(), size = parseFloat(p.dock.style.width);
+    // under the orb's square, inside her footprint: text on a surface
+    const strip: R = { left: first.left - 30, top: first.top + size + 1, right: first.right + 30, bottom: first.bottom + 30 };
+    assert.ok(!overlaps(strip, { left: first.left, top: first.top, right: first.left + size, bottom: first.top + size })); assert.ok(overlaps(strip, first));
+    const surface = document.createElement('section'); surface.className = 'ui-surface'; box(surface, strip);
+    try {
+      await act(async () => { document.body.append(surface); await Promise.resolve(); }); await p.add(strip);
+      await p.pass(TAI_PAGE_QUIET_MS);
+      assert.equal(p.placements(), before + 1); assert.ok(!overlaps(p.spot(), strip), `moved off it: ${JSON.stringify(p.spot())}`);
+    } finally { surface.remove(); }
+  });
+});
+
+proves({ claim: undefined as never, id: 'v68811.z0.layout.everywhere_tries_spots_all_over_the_page', evidence: 'production-behavior', sourceRef: 'useTaiDock.taiDockPlan everywhere' }, () => {
+  // content everywhere: solid outside one stretch, specks inside it, so no spot is clear and only a spot tried inside it is nearly so
+  const specks: R[] = [];
+  for (let top = HOLE.top + 40; top < HOLE.bottom; top += 80) for (let left = HOLE.left + 40; left < HOLE.right; left += 80) specks.push({ left, top, right: left + 10, bottom: top + 10 });
+  const soft: R[] = [{ left: 0, top: 0, right: W, bottom: HOLE.top }, { left: 0, top: HOLE.bottom, right: W, bottom: H }, { left: 0, top: HOLE.top, right: HOLE.left, bottom: HOLE.bottom }, { left: HOLE.right, top: HOLE.top, right: W, bottom: HOLE.bottom }, ...specks];
+  const all = taiDockPlan({ width: W, height: H, hard: [], soft, footprint, everywhere: true })!, edges = taiDockPlan({ width: W, height: H, hard: [], soft, footprint })!;
+  assert.ok(within(HOLE, spotRect(all)), `in the stretch: ${JSON.stringify(all)}`); assert.equal(all.clean, false);
+  assert.ok(!within(HOLE, spotRect(edges)), 'without it only corners and edges are tried'); assert.ok(all.soft < edges.soft / 10);
 });
 
 /* ── the pinned rail and the popover (session 5, unchanged) ── */

@@ -9,7 +9,8 @@ Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift chang
 | The instruction and the locked supporting-spaces reference saved | `bc8ab528` (skip marker) |
 | Z.0.1 Her pages use the whole canvas; Memory in three columns with the first memory open, Receipts apart, Confirm only on unconfirmed links, Export JSON; "Where TIA looks" in Abilities; Mini TIA looks for the clear canvas | `59b7c55a` code (skip marker) |
 | Z.0.2 Apple + Paid Cloud shows no Deep brain and its cost line says whose key pays; the deep brain's sliders right under it; "(trial)" gone | `59b7c55a` code (skip marker) |
-| Z.0.3 `source-iterative-authority.tsx` waits for the real state | TBD-TESTS |
+| Z.0.3 `source-iterative-authority.tsx` waits for the real state (6 copies at once under load: 18 of 18; the old file 14 of 18) | `dbabd87e` (skip marker) |
+| Z.0 tests: 4 new files, 21 rewritten; a source's row on one line in a narrow column; Mini TIA stays off the controls | `2f7e238c` (skip marker) |
 | Z The version 6.8.8.11 in five places; the Releases entry | Written |
 | Z CLOSEOUT, BUILD_STATE, AGENTS, the code map, TEST_DISPOSITION, RESUME | Written |
 | Z The push check | TBD-PUSHCHECK |

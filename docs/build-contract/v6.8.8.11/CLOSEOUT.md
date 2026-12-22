@@ -29,10 +29,10 @@ The plan's five things to prove ([PLAN](PLAN.md)):
 **Gate Z.0** (`bc8ab528`, `59b7c55a`; no Swift):
 - **Her pages use the whole canvas.** The 1080 px cap is gone. Layouts step by the page's own width, so a pinned rail counts. Memory: the list, the open memory and the Briefing Card in three columns from a page of about 1180 px (a window of about 1500), two under that with the card on a button, one under 700. The first memory and the first past conversation are open on load.
 - **Memory.** `tai-verified` records are Receipts behind their own chip, out of All and the topics. Confirm shows only on links Ty has not confirmed. The handover note is one line with Rewrite now; its list opens from a pill. A past conversation has Export JSON: the retained transcript, else its summary, and it says which.
-- **Abilities.** Masters up to four across, Permissions & Sources in up to three columns, automations beside what she does on her own.
+- **Abilities.** Masters up to four across, Permissions & Sources in up to three columns, automations beside what she does on her own. In a narrow column a source keeps its title and three answers on one line, with its description under them (Gate Z.0's own test found every row stacked at 1440 px; fixed).
 - **"Where TIA looks"** is in Abilities › Permissions & Sources, and only there. The instruction said session 5 dropped it with the `vision` prop. The host did not pass that prop before session 5 either (at `ebec3c5b` too). The picker (`LookSourcesSettings`) stood at the foot of System & Remote, while session 5's own wording sent Ty to Abilities for it.
 - **Other pages.** Check-up's toolbar stays at the top, whole, while the page scrolls; the run card stands beside the headline and latest results; System & Spend is in two or three columns. Activity: from a page of 1180 px the conversation being read stands beside the ledger (the newest from the start; Close puts it away), the sheet below that. Today: "Who answered today" is in the side column. System & Remote: readiness beside remote access.
-- **Mini TIA.** The reading-width rule is gone. When corners and edges give no clear spot she looks over the open canvas for one, then the blank part of a card, before text. After a route change she looks once more when the page has gone quiet and moves at most once. On a small full window she can still stand over text.
+- **Mini TIA.** The reading-width rule is gone. When corners and edges give no clear spot she looks over the open canvas for one, then the blank part of a card, before text. After a route change she looks once more when the page has been quiet for a second, and moves at most once. On a page full of controls she used to keep the last page's spot, on top of two switches (Abilities at 1440 px): a page's head is now only as wide as what it shows when nothing else is clear, then she may stand closer to things, and in a small window that is all controls she takes the spot that covers least. Measured in the real app: no control covered on the eleven pages and views looked at, at 1720 and at 1440 px; at 1100 px she touches one tab's edge in Abilities. On a full page she can still stand over text.
 - **Side rail.** Apple + Paid Cloud runs in the same session mode as the pair card, so it showed Deep brain; the paid choice decides now. The deep brain's sliders stand right under it. Apple's open from "Apple on-device", the long explanation from "What goes where", the card's facts from "About this pair". With a paid brain chosen the rail said "No cost. No paid provider request."; it now says whose key pays. "(trial)" is gone from "uses her tools".
 - **A flaky test.** `tests/surface-parity/source-iterative-authority.tsx` waits for the real state (the button enabled, the send finished, the answer on the page) for at most 5 s, instead of a fixed 30 ms. With six copies at once on a busy machine, three rounds: the old file failed 4 of 18, the new one 0 of 18. Its fixtures' own assertions were caught by the pages and could fail in silence; they are raised now, and none was failing.
 - **Also fixed:** the transcript sheet printed the characters `\u00b7` in "Review only · no live connection".
@@ -65,9 +65,9 @@ Test files under `tests/` and `*.test.mjs` under `scripts/`, without the helpers
 | 4 | 5 | 18 |
 | 5 | 10 | 73 |
 | Sessions 1 to 5 together (a file counted once) | 29 | 117 |
-| Gate Z.0 | TBD-TESTS | TBD-TESTS |
+| Gate Z.0 | 4 | 21 |
 
-No test file was deleted in sessions 1 to 5. Over `tests/` alone, helpers included, `8a6c6a45..59b7c55a` is 134 files, 6,058 lines added and 971 removed.
+No test file was deleted in sessions 1 to 5. Over `tests/` alone, helpers included, the build changed 150 files.
 
 ## E1: what the milestone grid answers
 
@@ -76,7 +76,8 @@ Broad changes the gate reports name:
 - `tests/support/evidence.ts` (session 1).
 - `src/utils/bench/suites.ts` (sessions 1 and 5; Gate Z's version change).
 - `scripts/run-bundled-test.mjs` (sessions 1 and 4).
-- Three test pages under `tests/support/` that the lane's planner ties to no test: `capability-rows-layout`, `controls-layout`, `rail-layout` (session 5; the tests that open them ran in the lane and passed).
+- Four test pages under `tests/support/` that the lane's planner ties to no test: `capability-rows-layout`, `controls-layout`, `rail-layout` (session 5; the first two again in Gate Z.0) and `tia-pages-layout` (Gate Z.0). The tests that open them run in the lane.
+- `package.json` and `package-lock.json` (the version).
 
 Over the whole build the CI workflows and the quick lane's own scripts changed too (session 1). The grid has not run. Eight milestone-tier files that touch session 3's code were run in the container then and passed.
 
@@ -98,6 +99,8 @@ Over the whole build the CI workflows and the quick lane's own scripts changed t
 - The upgrade of Ty's own memory file; the 0.58 floor for recall on meaning alone; the quality of labels from Apple's model; how long the re-read of the kept start takes.
 - The `desktop_context` fix with the real Qwen.
 - A check-up started by the probe kit shows on the stage only once the Check-up page has been opened in that window.
+
+`tests/ui-honesty/approval-resolvers.tsx` failed once in this container beside three other tests and passed 4 of 4 alone. It waits a fixed 30 ms, as the source-authority test did; its cause was not proven and it was left as it is. No Hub code changed in this build's close.
 
 `v6882-ui-notes` fails under this container's Node 24 and passed on the CI Mac (sessions 4 and 5); its cause was not looked for.
 
