@@ -82,10 +82,10 @@ First run: [50972852047](https://github.com/tylerboor-gif/LocAI-Studio/actions/r
 
 - **The one failure was a test's own fault.** Gate 0's new test in `build-skip-checks.test.mjs` asked whether its made-up build was fresh without naming the made-up toolchain, so on a real Mac it was compared with that Mac's macOS and compiler. It now names it. The code it tests did not change.
 - **Swift:** LocAI Senses compiled, all 24 Swift tests ran and passed, and so did the four native simulations.
-- **Session 1's savings:** the kept Python was reused (under a second, against 6 s). All four Swift apps were rebuilt, as they had to be once `build.mjs` changed, so their reuse is for the next run to show.
+- **Session 1's savings:** the kept Python was reused (under a second, against 6 s). All four Swift apps were rebuilt, as they had to be once `build.mjs` changed, so their reuse shows in the next run.
 - `v6873-replicator.tsx` and `tai-senses.ts`, which cannot pass in this container, passed there.
 
-The fix's run: pending.
+The fix's run: [50974692110](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/50974692110) on `31501cfd`, **green in 1 min 50 s**. 13 of 13 steps; the failed file and the always-on tests, 28 of 28 files. The kept Swift apps were reused for the first time: the build step took 2.4 s, against 74 s in the run before it.
 
 ## Not proven here
 

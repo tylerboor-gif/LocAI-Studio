@@ -1,6 +1,6 @@
 # v6.8.8.11 session 2: background work on the stage, cloud voice previews, the first Automation question (NOT RELEASED; `claude/beautiful-dijkstra-5j1qyg`, from `70cb2043`)
 
-Kickoff: [SESSION_2](docs/build-contract/v6.8.8.11/SESSION_2.md). Report: [GATE_S2](docs/build-contract/v6.8.8.11/GATE_S2.md). The pre-push check is running and the CI run has not been made yet. Swift changed (LocAI Senses only); `build.mjs` changed, so all four apps rebuild once on Ty's Mac. No provider was called; $0, 0 private-cloud calls.
+Kickoff: [SESSION_2](docs/build-contract/v6.8.8.11/SESSION_2.md). Report: [GATE_S2](docs/build-contract/v6.8.8.11/GATE_S2.md). CI run 50972852047 on `f0bc8d93`: 437 of 438 files, all 24 Swift tests, red on one test's own fault; its fix's run 50974692110 on `31501cfd`: green. Swift changed (LocAI Senses only); `build.mjs` changed, so all four apps rebuild once on Ty's Mac. No provider was called; $0, 0 private-cloud calls.
 
 | Gate | State |
 |---|---|

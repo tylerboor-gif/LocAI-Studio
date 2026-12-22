@@ -20,7 +20,8 @@ If it runs tonight: while sleep runs, the stage's node and Mini both read **Drea
 
 ## Status and links
 
-- Branch `claude/beautiful-dijkstra-5j1qyg`. Not released. Not merged. The pre-push check is running and the CI run has not been made yet.
+- Branch `claude/beautiful-dijkstra-5j1qyg`. Not released. Not merged.
+- CI: [50974692110](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/50974692110) on `31501cfd` is green (1 min 50 s). The large run before it, [50972852047](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/50972852047) on `f0bc8d93`, passed 437 of 438 files and all 24 Swift tests; the one red was a test's own fault, fixed.
 - Report [GATE_S2](docs/build-contract/v6.8.8.11/GATE_S2.md); plan [PLAN](docs/build-contract/v6.8.8.11/PLAN.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
 
 ## Next: session 3
