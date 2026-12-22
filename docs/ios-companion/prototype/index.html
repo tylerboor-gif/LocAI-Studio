@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TIA for iPhone</title>
+<meta name="claude:search" content="A tappable design prototype of an iPhone app for TIA, a personal AI assistant. She is a glowing neural planet that rises to talk and sets while you read. Twelve guided moments cover talking, typing, the camera, approvals, the lock screen, being offline and handing off from a Mac, each showing what runs on the phone and what runs at home. Also known as an app mock-up, clickable prototype or companion app demo.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{color-scheme:dark;--ground:#05070f;--g-ink:#eef1fa;--g-soft:#a9b3cf;--g-line:rgba(180,196,240,.16);--ui:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;--her:ui-serif,"New York",Georgia,"Times New Roman",serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--ground);color:var(--g-ink);font:16px/1.5 var(--ui);overflow:hidden;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}button{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+:focus-visible{outline:2px solid #9dbdff;outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="stage">
+  <div id="bay"><div id="phone" data-sky="night" data-view="now">
+    <div id="cam" aria-hidden="true"></div>
+    <canvas id="tia" aria-hidden="true"></canvas>
+    <div id="views"></div>
+    <div id="face" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M6 20V12a6 6 0 0 1 6-6h8M44 6h8a6 6 0 0 1 6 6v8M58 44v8a6 6 0 0 1-6 6h-8M20 58h-8a6 6 0 0 1-6-6v-8M22 24v5M42 24v5M33 23v11h-3M22 42c6 5 14 5 20 0"/></svg><span>Face ID</span></div>
+    <div id="status" aria-hidden="true"><b>1:20</b><i id="isle"></i><span><svg viewBox="0 0 18 12"><path d="M1 11V8M6 11V6M11 11V3.500M16 11V1"/></svg><svg class="bat" viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3.500"/><rect x="2" y="2" width="16" height="8" rx="2"/><path d="M24.500 4v4"/></svg></span></div>
+    <div id="homebar" aria-hidden="true"></div>
+  </div></div>
+  <aside id="guide" aria-label="Guide to the design">
+    <header><h1>TIA for iPhone</h1><p>A working design, not the real app. Tap anything on the phone, or play a moment below. The flight, parking and people are made up.</p></header>
+    <div id="moments" role="group" aria-label="Moments to play"></div>
+    <section id="now-playing" aria-live="polite"><h2 id="m-title"></h2><p id="m-why"></p></section>
+    <section id="lanes" aria-label="Where this is happening"></section>
+    <p id="feel"></p>
+    <label id="day"><input type="checkbox" id="daybox"><span class="sw"></span>Daylight look, for use outdoors</label>
+  </aside>
+</main>
+<button id="guidebtn" aria-expanded="false" aria-controls="guide">Guide</button>
+<script src="tia.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
