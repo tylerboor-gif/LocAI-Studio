@@ -179,7 +179,7 @@ await provesAsync({ ...C, id: 'v6888.s8.r4.todays_idea_is_hidden_when_there_is_n
   m = await mount(<TaiReadIdeas load={loadOf(w)} />);
   try {
     const ideas = qa(m.host, '[data-tai-read-idea]'); assert.deepEqual(ideas.map(i => i.getAttribute('data-tai-read-idea')), ['slip', 'ready'], 'the slip first');
-    assert.match(m.host.textContent!, /An idea about your Mac commands/); assert.match(ideas[0]!.textContent!, /slipped on Timers \(1 false start, 0 wrong\)\./); assert.match(ideas[0]!.textContent!, /Abilities › This Mac › Mac commands/);
+    assert.match(m.host.textContent!, /An idea about your Mac commands/); assert.match(ideas[0]!.textContent!, /slipped on Timers \(1 false start, 0 wrong\)\./); assert.match(ideas[0]!.textContent!, /Abilities › Automations & Retention › Advanced › Mac commands/);
     assert.match(ideas[1]!.textContent!, /Your shortcuts: 20 right, none wrong, with no false start on 100 sentences that must not act\./);
     assert.equal(qa(m.host, 'button').length, 0, 'never a switch: words only');
     // he reads shortcuts on this Mac: the ready idea goes; he sends timers to the deep brain: the slip goes

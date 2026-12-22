@@ -5,7 +5,7 @@
 // rules (51-v681-tai.css: flex-wrap, centred) shrank every block to its content: four readouts stacked in one narrow column and
 // the masters squeezed into the middle of a 2,576-pixel page. Checked: the page's root is its own name and as wide as the page;
 // the four readouts are in one row (equal tops, left to right, inside the page); each section's card grid is as wide as the
-// page's content (within 4 px); the masters four across in two rows; the sections in the board's order; no sideways scroll.
+// page's content (within 4 px); the nine masters three by three; the sections in the board's order; no sideways scroll.
 // Z2: This Mac's Mac commands card is a card of This Mac's own grid, in no other card, one column wide like its neighbours, and
 // no longer three to seven times their height (at most 480 px). NOT RUN (never a pass) where there is no Chromium. $0, no
 // network, no picture kept.
@@ -51,10 +51,10 @@ else proves(S, () => {
     for (const g of c.groups) { assert.ok(g.box && g.grid, `${px}: ${g.id} drawn`); assert.ok(near(g.grid!.left, page.left, 4) && near(g.grid!.width, page.width, 4), `${px}: ${g.id}'s grid is as wide as the page's content (${Math.round(g.grid!.width)} of ${Math.round(page.width)})`); }
     assert.ok(c.readouts[0]!.box.bottom <= c.groups[0]!.box!.top, `${px}: the readouts, then the masters`);
     assert.ok(c.alwaysAsks && c.alwaysAsks.top >= c.groups[0]!.box!.bottom - 0.5 && near(c.alwaysAsks.left, page.left, 1), `${px}: the "always asks" line last, at the page's left`);
-    // the masters four across, in two rows, across the page
+    // the nine masters, three by three, across the page (v6.8.8.11 s5)
     assert.equal(c.masters.length, 9, `${px}: nine masters`);
     const rows = [...new Set(c.masters.map(x => Math.round(x.box.top)))], first = c.masters.filter(x => Math.round(x.box.top) === rows[0]);
-    assert.ok(first.length >= 2 && rows.length === Math.ceil(9 / first.length), `${px}: the masters fill even rows (${first.length} across, ${rows.length} rows)`);
+    assert.ok(first.length === 3 && rows.length === 3, `${px}: the masters fill even rows (${first.length} across, ${rows.length} rows)`);
     assert.ok(near(first[0]!.box.left, page.left, 1) && near(first.at(-1)!.box.right, page.right, 1), `${px}: the first row spans the page`);
     assert.ok(m.inGrid && m.card && m.grid, `${px}: the Mac commands card is a card of Advanced's grid`);
     assert.equal(m.cardInCard, false, `${px}: in no other card`);

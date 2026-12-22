@@ -5,7 +5,7 @@
 // Launcher answers are scripted; no microphone, WebGL pixels or Mac layout is claimed.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { TAI_TABS, subscribeLabView, takePendingLabView } from '../../src/utils/tai/insights/labNav';
+import { placeOfTab, subscribeLabView, takePendingLabView } from '../../src/utils/tai/insights/labNav';
 import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -88,12 +88,12 @@ await provesAsync({ claim: ['v6851.rail_rehome'], id: 'v6851.e.rail_keeps_live_c
   } finally { await act(async () => root.unmount()); host.remove(); rail.remove(); usage.remove(); }
 });
 
-provesStatic({ claim: ['v6851.rail_rehome'], id: 'v6851.e.model_judgement_lives_in_decision_lab', sourceRef: 'src/utils/tai/insights/labNav.ts TAI_TABS · src/components/insights/TaiModelsLens.tsx · src/components/TaiNativeRail.tsx' }, () => {
+provesStatic({ claim: ['v6851.rail_rehome'], id: 'v6851.e.model_judgement_lives_in_decision_lab', sourceRef: 'src/utils/tai/insights/labNav.ts placeOfTab · src/components/insights/InsightsLab.tsx, InsightsScoreboard.tsx · src/components/TaiNativeRail.tsx' }, () => {
   // v6.8.7.2 D8/D9 (rewrite): model judgement — trying a prompt (Workbench) and check-ups (Skills) — lives in the
-  // Decision Lab's TAI's models lens, once. Behaviour is proven in v6872-insights-workbench / -skills; this keeps one home.
-  const lens = readFileSync('src/components/insights/TaiModelsLens.tsx', 'utf8'), rail = readFileSync('src/components/TaiNativeRail.tsx', 'utf8');
-  assert.deepEqual(TAI_TABS.map(t => t.id).filter(t => t === 'workbench' || t === 'skills'), ['skills', 'workbench']);
-  assert.match(lens, /workbench: <InsightsWorkbench/); assert.match(lens, /skills: <InsightsSkills/);
+  // Check-up, once (v6.8.8.11 s5, rule 19: the Workbench is an area of its Lab, the skills stand on its Scoreboard). Behaviour is proven in v6872-insights-workbench / -skills; this keeps one home.
+  const lab = readFileSync('src/components/insights/InsightsLab.tsx', 'utf8'), board = readFileSync('src/components/insights/InsightsScoreboard.tsx', 'utf8'), rail = readFileSync('src/components/TaiNativeRail.tsx', 'utf8');
+  assert.deepEqual(['skills', 'workbench'].map(n => placeOfTab(n)), [{ tab: 'scoreboard' }, { tab: 'lab', area: 'workbench' }]);
+  assert.match(lab, /<InsightsWorkbench/); assert.match(board, /<InsightsSkills /);
   assert.doesNotMatch(rail, /AppleProbePanel|BenchmarksPanel|InsightsWorkbench/, 'one home, not two');
   assert.doesNotMatch(readFileSync('src/pages/DecisionLab.tsx', 'utf8'), /<NativeCapabilitiesLab/, 'one Native capabilities component, in Test Lab');
 });
@@ -106,7 +106,9 @@ await provesAsync({ claim: ['v6851.rail_rehome'], id: 'v6851.r1.native_build_202
       const path = String(input);
       if (path.endsWith('/build')) { posts++; phase = 'building'; return Response.json({ ok: true, building: true }, { status: 202 }); }
       if (path.endsWith('/receipts')) return Response.json({ receipts: [] });
-      assert.ok(path.endsWith('/status'), path); reads++;
+      /* v6.8.8.11 s5. Cause: every address ending in /status was counted as the panel's, and on a busy machine the abilities' own read of
+         the private cloud's status (capabilities/dispatch.ts refreshInputs) landed in the 1.7 s after the unmount. Only the panel's counts. */
+      assert.ok(path.endsWith('/status'), path); if (!path.endsWith('/tai/native/status')) return Response.json({}); reads++;
       if (phase === 'building' && ++afterPost >= 2) phase = 'finished';
       states.push(phase === 'building');
       return Response.json({ mode: 'native', platform: 'darwin', building: phase === 'building', apps: { voice: { state: 'stopped', restarts: 0 }, senses: { state: 'stopped', restarts: 0 } }, build: { voice: { bundle: 'LocAI Voice.app', freshness: 'fresh' }, senses: { bundle: 'LocAI Senses.app', freshness: 'fresh' } }, lastBuild: phase === 'finished' ? { ok, reason: ok ? null : 'Swift fixture compile failure', apps: {} } : null });

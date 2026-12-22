@@ -15,6 +15,7 @@ Kickoff: [SESSION_5](SESSION_5.md). From `ebec3c5b` on `claude/beautiful-dijkstr
 | C3: Memory in three views | `7d01b0d8` | Built |
 | C4: Check-up in three views, the run kept by LocAI | `75c3e835` | Built |
 | Gate A and B tests, the place names | `a0273882` | Done |
+| Gate C tests, the crash's fix | `f8b78226` | Done |
 | Later tests, fixes and the CI push | TBD-CI | |
 
 Commits before the CI push carry the skip marker.
@@ -63,12 +64,20 @@ Commits before the CI push carry the skip marker.
 - `DesktopBridgeModule.swift` still says "Abilities › This Mac" (no Swift this session). The browser rewrites it to the new name when it shows it (`placeNow`). For v6.9.
 - At 1440 px wide there is no free column beside a 1080 px page, so Mini TIA can still stand over page controls there. Where there is a free column (`BOUNDED_PAGE`) she stands beside the page, never against a spot Ty chose.
 - A few topic labels made by LocAI's fallback labeller are weak (such as `#called`): from before this session, server side.
+- An ability with no switch has no row of its own: it is named in the "Always on" line under its group, with "(asks every time)" where that holds.
 - The Mac commands, music names, Let TIA decide, deep fallback and Governor advice are under Automations & Retention › Advanced.
 
 ## Checked here
 
-- The push check: TBD-PUSHCHECK
-- The new test files: `v68811-s5-gate-0`, `-gate-a` (and `-ui`), `-gate-b` (and `-ui`), `-gate-c4` (and `-ui`), `v68811-s5-layout`. Rule 19 rewrites are in `docs/TEST_DISPOSITION.md`.
+- `npx tsc -b`, the design check (no new allowlist entry), the repository hygiene check and `node scripts/preflight.mjs` are clean. `tai-companion` passes unchanged; `tai-persona-registry` passes.
+- The push check, under Node 24 on the frozen code: 12 of 12 script tests and 475 of 484 test files passed. (The list names six more, helper pages under `tests/support/`, which are not tests.) Of the other nine:
+  - Six need a Swift compiler, which this container lacks, and fail for that reason only: `tai-ambient`, `tai-senses`, `tai-voice-bargein`, `tai-voice-yield`, `v6862-apple-tools`, `v6886-s5b-gate-r-voice`.
+  - `v6882-ui-notes` fails under this container's Node 24, as it did in session 4 (GATE_S4).
+  - `v6889-s1-gate-c` was pinned to one wrapper round the seat; Gate 0 adds a second. The test is updated and passes.
+  - `tai-rail-rehome` was pinned to the old Check-up tabs. Its other proof counted any address ending in `/status` as its panel's, and lost on a busy machine (11 of 15 loaded runs) to the abilities' own read of the private cloud's status. It counts its panel's address now and passes, four at once.
+  - Only those two test files changed after the check.
+- The boot check (`node scripts/boot-check.mjs`), with no launcher as it is meant to run: 69 of 69 views.
+- The new test files: `v68811-s5-gate-0`, `-gate-a` (and `-ui`), `-gate-b` (and `-ui`), `-gate-c` (and `-ui`, against the real memory store), `-gate-c4` (and `-ui`), `v68811-s5-layout`. Rule 19 rewrites are in `docs/TEST_DISPOSITION.md`.
 - "Zero controls lost": every setter a page called before this session is still called from one, but for those the kickoff removes (the Local brain switch), and "Every source" and "Zero-egress", which the Overview masters now do.
 - Visual check: the real app in headless Chromium on Linux, with a real launcher and made-up data, light at 1720 px and dark at 1440 px. No page errors.
 
@@ -79,7 +88,7 @@ Commits before the CI push carry the skip marker.
 - A pinned model whose record was gone would have been lost on the next press of a pin. It is kept.
 - One data attribute (`taiThought`) had two meanings. The host's is now `taiThoughtState`.
 - `transcriptStore.ts` silently dropped `thoughtText`, so a kept conversation lost it. It is kept now.
-- Seen in a real browser and fixed: the Customize pill over the tabs, content centred under a left-aligned header, the segmented control stacking, Check-up cards touching, the Memory search row wrapping, Mini TIA docking on content, the inspector hidden under a pinned rail, the thought pathways lost in bloom, a doubled Automations heading.
+- Seen in a real browser and fixed: the Customize pill over the tabs, content centred under a left-aligned header, the segmented control stacking, Check-up cards touching, the Memory search row wrapping, Mini TIA docking on content, the inspector hidden under a pinned rail, the thought pathways lost in bloom, a doubled Automations heading, Overview's nine masters two across where three fit.
 - LocAI's own directions that named the old Abilities rooms were corrected across the app and the launcher's night texts.
 
 ## The CI run

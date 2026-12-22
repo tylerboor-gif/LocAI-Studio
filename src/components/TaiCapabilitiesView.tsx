@@ -192,8 +192,9 @@ export function TaiCapabilitiesView({ minutes, room, automations, own, keep, she
 
   const section = (id: string, title: string, help: ReactNode, body: ReactNode) => <section key={id} className="ui-card-section tai-ability-section" data-tai-ability-group={id}>
     <div className="ui-card-section-head"><h3>{title}</h3>{help && <span>{help}</span>}</div>{body}</section>;
+  const runsOf = (c: TaiCapability) => { const r = abilityRuns(c, snap.letTaiDecide); return r.kind === 'fixed' ? r.text : null; };
   const rows = (place: AbilityPlace, first?: ReactNode) => { const all = placed(place), quiet = all.filter(alwaysOn);
-    return <Surface className="tai-sources"><SourceHead />{first}{all.filter(c => !alwaysOn(c)).map(row)}{quiet.length > 0 && <p className="ui-note" data-tai-always-on={quiet.map(c => c.id).join(' ')}>Always on, part of LocAI itself: {quiet.map(c => c.title).join(' · ')}.</p>}</Surface>; };
+    return <Surface className="tai-sources"><SourceHead />{first}{all.filter(c => !alwaysOn(c)).map(row)}{quiet.length > 0 && <p className="ui-note" data-tai-always-on={quiet.map(c => c.id).join(' ')}>Always on, part of LocAI itself: {quiet.map(c => (runsOf(c) === 'Asks every time' ? `${c.title} (asks every time)` : c.title)).join(' · ')}.</p>}</Surface>; };
   return <div className="tai-capabilities" data-tai-capabilities data-tai-room={room}>
     {minutes && minutesOpen && minutesPopover(minutes, () => setMinutesOpen(false))}
     {problem && <p className="ui-alert" role="alert" data-tai-capabilities-problem>{problem}</p>}

@@ -1,27 +1,12 @@
-/* v6.8.8.9 s9 (Gate S) — Abilities › Controls (src/components/TaiControls.tsx). The shared blocks carry the look (Card, Stat,
-   the chip pill, the black pill selected); this only spaces the page, dims the cloud group under Zero-egress, and draws the
-   read-only bars of the brain in the seat's settings in that brain's own tint. */
-/* v6.8.8.9 s10 (Z1): the page's own root name. `.tai-controls` is the side rail's controls (51-v681-tai.css: flex-wrap, centred),
-   which shrank this page's blocks to their content in the middle of the page; that name keeps its rules for the rail. Here every
-   block takes the page's width, laid out as the board: the four readouts in one row (StatStrip), the masters and the cloud cards
-   four across and the brain in the seat three across when the page is wide enough, two across on a narrower page. */
+/* Abilities › Overview (src/components/TaiControls.tsx). The shared blocks carry the look (Card, Stat, the chip pill, the black pill
+   selected); this only spaces the page. v6.8.8.9 s10 (Z1): the page has its own root name: `.tai-controls` is the side rail's controls
+   (51-v681-tai.css: flex-wrap, centred), which shrank this page's blocks to their content in the middle of the page. */
 .tai-controls-page { container: tai-controls-page / inline-size; display: flex; flex-direction: column; align-items: stretch; gap: var(--ui-gap, 14px); width: 100%; min-width: 0; box-sizing: border-box; }
 .tai-controls-page > * { min-width: 0; }
 .tai-controls-page .tai-controls-grid { grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); }
-@container tai-controls-page (min-width: 640px) {
-  .tai-controls-masters > .tai-controls-grid, .tai-controls-cloud > .tai-controls-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@container tai-controls-page (min-width: 1000px) {
-  .tai-controls-seat > .tai-controls-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-@container tai-controls-page (min-width: 1320px) {
-  .tai-controls-masters > .tai-controls-grid, .tai-controls-cloud > .tai-controls-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
+@container tai-controls-page (min-width: 640px) { .tai-controls-masters > .tai-controls-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* v6.8.8.11 s5 (Gate C): the page stops at a reading width, where four across never came; the nine masters stand three by three. */
+@container tai-controls-page (min-width: 1000px) { .tai-controls-masters > .tai-controls-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .tai-controls-pills { flex-wrap: wrap; row-gap: 6px; }
 .tai-controls-pills .ui-chip:disabled { cursor: default; opacity: 0.55; }
 .tai-controls-line { margin: 0; text-wrap: pretty; }
-.tai-controls-cloud.is-dimmed .tai-controls-dim { opacity: 0.45; }
-.tai-controls-params { margin: 0; padding: 0; list-style: none; }
-.tai-controls-params .ui-list-row { grid-template-columns: minmax(0, 1fr); }
-.tai-controls-bar { display: block; height: 6px; border-radius: 999px; background: var(--ui-glass-border); overflow: hidden; }
-.tai-controls-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--accent);   /* v6.8.8.9 s9: not the seated brain's tint (tai-model-cards: nothing else of TIA is tinted) */ }

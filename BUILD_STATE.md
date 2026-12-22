@@ -11,6 +11,7 @@ Kickoff: [SESSION_5](docs/build-contract/v6.8.8.11/SESSION_5.md). Report: [GATE_
 | Gate C1 to C3: reading width, `System & Remote`; Abilities in four rooms; Memory in three views | `7d01b0d8` code (skip marker) |
 | Gate C4: Check-up in three views; the check run is LocAI's, not the page's | `75c3e835` code (skip marker) |
 | Gate A and B tests, the place names | `a0273882` (skip marker) |
+| Gate C tests; an unreadable answer is an error, not an empty page | `f8b78226` (skip marker) |
 | Later tests, fixes and the CI push | TBD-CI |
 
 Not done and not claimed: owner-Mac acceptance; the look against the locked mockup (the file was not in the repository); a real thinking stream from any model; the version bump, CLOSEOUT, pull request, milestone grid and merge.
