@@ -1,10 +1,11 @@
-/* TIA for iPhone: the prototype's screens and its eleven scripted moments. No network, no real mind behind it.
+/* TIA for iPhone: her screens and the first round's moments. No network, no real mind behind it.
+ * The worlds (Generate, Interact) are in studio.js; files, Hub jobs, the Watch and her settings are in more.js.
  * VIEWS    what each screen looks like          → in the app, one SwiftUI view each (see CODEMAP.md)
  * ALTITUDE where TIA's body sits on each screen → TIABodyModel.altitude
  * MOMENTS  the scripts and the guide's words
  */
 {
-const $ = (s, r = document) => r.querySelector(s), phone = $('#phone'), views = $('#views'), guide = $('#guide');
+const $ = (s, r = document) => r.querySelector(s), phone = $('#phone'), views = $('#views'), guide = $('#guide'), FW = 440, FH = 956;
 const P = {
   keys: 'M3 7.500A2.500 2.500 0 0 1 5.500 5h13A2.500 2.500 0 0 1 21 7.500v9a2.500 2.500 0 0 1-2.500 2.500h-13A2.500 2.500 0 0 1 3 16.500zM7 9.500h.01M12 9.500h.01M17 9.500h.01M8.500 15h7',
   cam: 'M4 8.500A1.500 1.500 0 0 1 5.500 7h2l1.500-2.500h6L16.500 7h2A1.500 1.500 0 0 1 20 8.500v9a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 17.500zM12 16a3.200 3.200 0 1 0 0-6.400A3.200 3.200 0 0 0 12 16z',
@@ -20,14 +21,16 @@ const tia = window.createTIA && (() => { try { return createTIA($('#tia')); } ca
 /* ── what each screen looks like ── */
 const row = (i, b, s, end = '', cls = '', attr = '') => `<${attr ? 'button' : 'div'} class="row ${cls}" ${attr}>${ic(i)}<b>${b}</b>${s ? `<small>${s}</small>` : ''}${end ? `<span class="end">${end}</span>` : ''}</${attr ? 'button' : 'div'}>`;
 const back = (t = 'TIA') => `<div class="bar"><button class="pill" data-go="now">${ic('down')}${t}</button></div>`;
+const SHORT = { 'Apple + Private Cloud': 'Private Cloud', 'Apple + Paid Cloud': 'Paid Cloud', 'Gemini Live · Free profile': 'Gemini Live', 'Gemini Live · Paid profile': 'Gemini Live', 'Grok Realtime': 'Grok' };
 const LINK = { home: ['Home', '', 'Qwen'], away: ['Travelling light', 'light', ''], alone: ['No signal', 'none', ''] };
-let link = 'home', brain = 'Qwen 3.5 4B', heldNote = false, yesDone = false, dreams = { a: 0, b: 0, c: 0 };
+let link = 'home', brain = 'Qwen 3.5 4B + Apple', heldNote = false, yesDone = false, dreams = { a: 0, b: 0, c: 0 };
 const VIEWS = {
-  now: () => `<div class="bar"><button class="pill" data-go="today">Today${yesDone ? '' : '<span class="n">1</span>'}</button><button class="pill" data-go="brain"><i class="dot ${LINK[link][1]}"></i>${LINK[link][0]}${link === 'home' ? ' · ' + brain.split(' ')[0] : ''}</button></div>
+  now: () => `<div class="bar"><button class="pill" data-go="today">Today${yesDone ? '' : '<span class="n">1</span>'}</button><button class="pill" data-go="brain"><i class="dot ${LINK[link][1]}"></i>${LINK[link][0]}${link === 'home' ? ' · ' + (SHORT[brain] || brain.split(' ')[0]) : ''}</button></div>
     <p class="hers" id="hello">${link === 'home' ? (yesDone ? 'All clear, boss. Your parking’s booked.' : 'Afternoon, boss. One thing needs your yes.') : link === 'away' ? 'I can’t reach home, so I’m travelling light. Your day’s still with me.' : 'No signal, boss. I’m slower on my own, but I’ve got your day.'}</p>
     <div id="slot">${link === 'home' && !yesDone ? `<button class="need" data-play="yes"><b>Airport parking, $92.00</b><span>Friday to Monday, Central lot</span>${ic('go')}</button>` : ''}</div>
     ${heldNote ? `<button class="pill held" data-go="today">${ic('wait')}1 thing held for home</button>` : ''}
     <p class="after">Next, the design review at 2:00.</p>
+    <button class="side l" data-world="generate"><i></i>Generate</button><button class="side r" data-world="interact">Interact<i></i></button>
     <div class="limb"><button class="talkto" id="her"><b>Tap to talk</b><small>or hold, and let go to send</small></button><button class="round" data-go="thread" aria-label="Type to TIA">${ic('keys')}</button><button class="round" data-play="look" aria-label="Show TIA something">${ic('cam')}</button></div>`,
   talk: () => `<div class="bar"><button class="pill" data-go="now" aria-label="Back">${ic('down')}</button><div class="mid"><b id="tstate">Listening</b><span id="twhere">on this iPhone</span></div><button class="pill" data-go="thread" aria-label="Type instead">${ic('keys')}</button></div>
     <div class="cap" id="cap" aria-live="polite"></div>
@@ -44,32 +47,31 @@ const VIEWS = {
   memory: () => `${back()}<h2>What I know</h2><div class="scroll"><p class="hers">Last night I went over 14 conversations and changed three things.</p>
     ${[['a', 'You take your coffee black now', 'Was: with oat milk. You said so twice.'], ['b', 'Sam moved to the Friday slot', 'I had two Sams mixed up.'], ['c', 'When you say “the build”, you mean LocAI', 'A habit I practised, then kept.']].map(([k, b, s]) => row('moon', b, dreams[k] ? 'Undone. I’ll leave it as it was.' : s, dreams[k] ? '' : `<button class="undo" data-undo="${k}">Undo</button>`, dreams[k] ? 'off' : '')).join('')}
     <h3>About you</h3>${row('person', 'You go by Ty, and “boss” now and then', 'Never fades')}${row('person', 'You think in pictures first', 'Never fades')}${row('note', 'You park in the Central lot', 'Noticed three times', 'Known')}${row('note', 'Window seats on morning flights', 'Fades in 12 days unless it comes up again', 'Noticed')}</div>`,
-  brain: () => `${back()}<h2>Where I am</h2><div class="scroll"><div class="path ${link === 'home' ? '' : 'cutwire'}"><div>${ic('phone')}This iPhone</div><div class="wire"></div><div>${ic('mac')}Home</div></div>
-    <p class="hers">${link === 'home' ? 'I’m at home on your Mac, and here with you.' : 'I can’t reach your Mac. Apple’s private cloud is helping me think.'}</p>
-    <h3>Who does my deep thinking</h3><div role="radiogroup" aria-label="Who does the deep thinking">${[['Qwen 3.5 4B', 'On your Mac. Free, and nothing leaves.'], ['Gemma 4 E4B', 'On your Mac. Free, and nothing leaves.'], ['Private cloud', 'Apple’s servers. Free, with a daily limit.'], ['Cloud Pro', 'Apple’s bigger model, through your Mac.'], ['Claude Sonnet 5.5', 'Paid, on your own key, kept on your Mac.'], ['Gemini 4 Hydrogen', 'Paid, on your own key, kept on your Mac.']].map(([b, s], i) => row(i < 2 ? 'mac' : i < 4 ? 'cloud' : 'key', b, s, '<i class="pick"></i>', link !== 'home' && i !== 2 ? 'off' : '', `role="radio" data-brain="${b}" aria-checked="${link === 'home' ? brain === b : i === 2}"`)).join('')}</div>
-    <h3>Live voices</h3>${row('mic', 'Grok Realtime', 'Their voice, not mine. Paid by the minute.', ic('go'))}${row('mic', 'Gemini Live', 'Their voice, not mine. Free or paid.', ic('go'))}
-    <h3>What I may do at home</h3>${[['shield', 'Zero-egress', 'Nothing leaves your Mac', 0], ['cash', 'Spending money', 'Within your limits', 1], ['note', 'Writing and editing files', '', 1], ['hand', 'My hands in your apps', 'Asks first', 1]].map(([i, b, s, on]) => row(i, b, s, `<span class="sw ${on ? 'on' : ''}"></span>`, '', 'data-sw')).join('')}
-    <h3>This iPhone</h3>${row('face', 'Face ID to open', '', '<span class="sw on"></span>', '', 'data-sw')}${row('pin', 'Know where I am when I ask', 'Never in the background', '<span class="sw on"></span>', '', 'data-sw')}${row('phone', 'Unpair and wipe', 'Forgets everything on this phone', ic('go'))}</div>`,
   lock: () => `<div class="date">Tuesday, December 22</div><div class="clock">1:20</div><div class="stack" id="stack"></div><button class="round flash l" aria-label="Torch">${ic('torch')}</button><button class="round flash r" data-go="talk" data-play="talk" aria-label="Talk to TIA">${ic('mic')}</button>`,
   pair: () => `<div class="body" id="pairbody"></div>`,
+  world: () => `<div class="bar"><button class="pill" data-go="now">${ic('down')}TIA</button><div class="mid"></div><button class="pill" data-world="${worldNow === 'generate' ? 'interact' : 'generate'}">${worldNow === 'generate' ? 'Interact' : 'Generate'}</button></div><p class="hers ask">${studio.askLine(worldNow)}</p><div class="chat" aria-live="polite"></div><div class="heard" aria-live="polite"></div><button class="tellher" id="tellher" data-play="tellher">Hold to tell her instead</button>`,
 };
+let worldNow = 'generate', studio = null;
 const THREAD = [{ when: 'This morning' }, { me: 'Remind me what I said about the parking', at: 'mac' }, { her: 'You wanted the Central lot, Friday to Monday, and nothing over a hundred dollars.', at: 'mac', by: 'Qwen, on your Mac' }, { me: 'Go find it', at: 'mac' }, { her: 'On it. I’ll bring you the terms before I press anything.', at: 'mac', by: 'Qwen, on your Mac' }, { when: '1:12 PM' }, { her: 'Found it, boss. It’s waiting for your yes.', at: 'phone', by: 'Qwen, on your Mac' }];
 const msg = m => m.when ? `<span class="when">${m.when}</span>` : m.me ? `<div class="me">${esc(m.me)}</div><span class="src r">${ic(m.at, '')}${m.at === 'mac' ? 'From your Mac' : 'From this iPhone'}</span>` : `<div class="her"><p>${esc(m.her)}</p>${m.by ? `<span class="src">${ic(m.at === 'mac' ? 'mac' : 'phone', '')}${esc(m.by)}</span>` : ''}</div>`;
 
 /* ── altitude: where she sits on each screen ── */
 const ALT = {
   now: (w, h) => [w / 2, h * .985, w * .76], talk: (w, h) => [w / 2, h * .305, Math.min(w * .335, h * .165)], thread: (w, h) => [w / 2, h + w * 1.02 - 98, w * 1.02], look: (w, h) => [w / 2, h * .42, Math.min(w * .44, h * .24)],
-  seen: (w, h) => [w / 2, h * .33, Math.min(w * .40, h * .21)], yes: (w, h) => [w / 2, h * .175, Math.min(w * .23, h * .105)], list: (w, h) => [w / 2, h + w * .9 - 74, w * .9], lock: (w, h) => [w / 2, h * 1.5, w * .6], pair: (w, h) => [w / 2, h * .30, Math.min(w * .30, h * .15)],
+  seen: (w, h) => [w / 2, h * .33, Math.min(w * .40, h * .21)], yes: (w, h) => [w / 2, h * .175, Math.min(w * .23, h * .105)], list: (w, h) => [w / 2, h + w * .9 - 74, w * .9], lock: (w, h) => [w / 2, h * 1.5, w * .6], pair: (w, h) => [w / 2, h * .30, Math.min(w * .30, h * .15)], world: (w, h) => [w / 2, h + w * 1.02 - Math.max(60, Math.min(90, h * .092)), w * 1.02],
 };
 let view = '', spot = 'now';
 function sit(k = spot) { spot = k; if (!tia) return; const { W, H } = tia.size(), p = ALT[k](W, H); tia.place(...p); const cam = $('#cam'), q = ALT.look(W, H), z = k === 'seen' ? p[2] / q[2] : 1; cam.style.clipPath = k === 'seen' ? `circle(${p[2] / z}px at ${q[0]}px ${q[1]}px)` : ''; cam.style.transform = k === 'seen' ? `translate(${p[0] - q[0] * z}px,${p[1] - q[1] * z}px) scale(${z})` : ''; }
+const LISTS = ['today', 'memory', 'brain'], SPOT = {}; let watchOff = () => {};
 const REST = () => link === 'home' ? 'rest' : link;
-function go(v) {
-  view = v; phone.dataset.view = v; let el = views.querySelector(`[data-v=${v}]`);
-  if (!el) { el = document.createElement('section'); el.dataset.v = v; el.className = `view ${v} ${['today', 'memory', 'brain'].includes(v) ? 'list' : ''}`; views.append(el); }
+function go(v, w) {
+  if (v === 'world') worldNow = w || worldNow; else studio?.leave();
+  view = v; if (v !== 'watch') watchOff(); phone.dataset.view = v; let el = views.querySelector(`[data-v=${v}]`);
+  if (!el) { el = document.createElement('section'); el.dataset.v = v; el.className = `view ${v} ${LISTS.includes(v) ? 'list' : ''}`; views.append(el); }
   el.innerHTML = VIEWS[v](); for (const s of views.children) { s.classList.toggle('on', s === el); s.inert = s !== el; }
   if (tia) { tia.camera(v === 'look'); tia.net(1); tia.hot(0); tia.level(0); tia.state(v === 'look' ? 'looking' : v === 'yes' ? 'needs' : v === 'memory' ? 'dreaming' : REST()); }
-  sit({ today: 'list', memory: 'list', brain: 'list' }[v] || v);
+  sit(LISTS.includes(v) ? 'list' : SPOT[v] || v);
+  if (v === 'world') studio.enter(worldNow);
   if (v === 'thread') { const m = $('#msgs'); m.scrollTop = 1e6; if (link !== 'home') $('#saybox').placeholder = 'Message TIA, travelling light'; }
 }
 
@@ -143,18 +145,22 @@ const MOMENTS = {
     talkLevel(0); go('talk'); tia?.ripple(); const c = $('#cap'); mood('speaking', 'Speaking', 'moved from your Mac'); lanes({ phone: 'Picks up at the next sentence', home: 'Went quiet, still doing the thinking' }); talkLevel(1); await words(say(c), 'The early one lands before traffic. The late one’s cheaper by sixty, but you’d miss dinner.', id); talkLevel(0); mood('listening', 'Listening', 'on this iPhone');
   }],
   dream: ['What she dreamed', 'Sleep and memory stay on your Mac, whichever way you talk to her. The phone shows what she changed overnight, and Undo works from here.', '', async id => { go('memory'); lanes({ phone: 'Reads and edits, never keeps a second copy', home: 'Slept, practised, and kept what held up' }); }],
-  brain: ['Choose who answers', 'Every brain she has today, in one list, with where it runs and what it costs. Pick one here and it changes on your Mac too.', '', async id => { go('brain'); lanes({ phone: 'A remote control', home: 'Holds the keys and makes every call', ...(link === 'home' ? {} : { apple: 'Standing in' }) }); }],
+  brain: ['Choose who answers', 'The same brain cards as her rail on the Mac, with the names from v6.8.8.11. Pick one here and it changes there too.', '', async id => { go('brain'); lanes({ phone: 'A remote control', home: 'Holds the keys and makes every call', ...(link === 'home' ? {} : { apple: 'Standing in' }) }); }],
 };
-const ORDER = ['pair', 'talk', 'type', 'look', 'yes', 'pocket', 'both', 'away', 'alone', 'dream', 'brain'];
-function tell(k) { const m = MOMENTS[k]; $('#m-title').textContent = m[0]; $('#m-why').textContent = m[1]; feel(m[2]); for (const b of $('#moments').children) b.setAttribute('aria-pressed', b.dataset.play === k); }
+const GROUPS = [['First round', ['pair', 'talk', 'type', 'look', 'yes', 'pocket', 'both', 'away', 'alone', 'dream', 'brain']]];
+const APP = { $, ic, esc, row, back, VIEWS, ALT, SPOT, LISTS, MOMENTS, GROUPS, tia, phone, wait, tap, words, say, chip, mood, talkLevel, faceID, lanes, holding, go, sit, msg, THREAD, feel, play: k => play(k), rest: () => rest(), begin: () => { clean(); return run; }, id: () => run, tell(a, b, c) { $('#m-title').textContent = a; $('#m-why').textContent = b; feel(c || ''); }, buzz, get studio() { return studio; }, get view() { return view; }, get world() { return worldNow; }, set watchOff(f) { watchOff = f; }, get link() { return link; }, set link(v) { link = v; }, set yesDone(v) { yesDone = v; }, get yesDone() { return yesDone; }, get brain() { return brain; } };
+/* iPhones give a web page one small tick of the haptic motor: flipping a real switch. It does nothing elsewhere. */
+function buzz() { let l = $('#tick'); if (!l) { l = document.createElement('label'); l.id = 'tick'; l.setAttribute('aria-hidden', 'true'); l.innerHTML = '<input type="checkbox" switch tabindex="-1">'; l.addEventListener('click', e => e.stopPropagation()); document.body.append(l); } l.click(); }
+function tell(k) { const m = MOMENTS[k]; $('#m-title').textContent = m[0]; $('#m-why').textContent = m[1]; feel(m[2]); for (const b of $('#moments').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.play === k); }
 function clean() { run++; talkLevel(0); $('#face').className = ''; $('#isle').className = ''; }
 function play(k) { clean(); const id = run; if (!['away', 'alone', 'brain', 'dream', 'type', 'look'].includes(k)) link = 'home'; tell(k); MOMENTS[k][3](id).catch(e => { if (e !== 'cut') console.error(e); }); }
-function rest() { clean(); go('now'); lanes(); $('#m-title').textContent = 'She’s the whole app'; $('#m-why').textContent = 'No tabs. She rests on the edge of the screen like a planet, right under your thumb. She rises when you talk and sets when you read, so where she is tells you what she’s doing.'; feel(''); for (const b of $('#moments').children) b.setAttribute('aria-pressed', false); }
+function rest() { clean(); go('now'); lanes(); $('#m-title').textContent = 'She’s the whole app'; $('#m-why').textContent = 'No tabs. She rests on the edge of the screen like a planet, right under your thumb. She rises when you talk and sets when you read. Swipe sideways and she turns to face Generate or Interact.'; feel(''); for (const b of $('#moments').querySelectorAll('button')) b.setAttribute('aria-pressed', false); }
 
 /* ── wiring ── */
-$('#moments').innerHTML = ORDER.map(k => `<button data-play="${k}" aria-pressed="false">${MOMENTS[k][0]}</button>`).join('');
+studio = createStudio(APP); window.addMoments?.(APP);
+$('#moments').innerHTML = GROUPS.map(([t, ks]) => `<h3>${t}</h3><div>${ks.map(k => `<button data-play="${k}" aria-pressed="false">${MOMENTS[k][0]}</button>`).join('')}</div>`).join('');
 let press = 0, heldTalk = false;
-views.addEventListener('pointerdown', e => { if (!e.target.closest('#her')) return; heldTalk = false; press = setTimeout(async () => { heldTalk = true; clean(); tell('talk'); go('talk'); mood('listening', 'Listening', 'let go to send'); talkLevel(1); lanes({ phone: 'Listening only while you hold' }); }, 320); });
+views.addEventListener('pointerdown', e => { if (e.target.closest('#tellher')) { press = setTimeout(() => { swallow = true; setTimeout(() => { swallow = false; }, 900); play('tellher'); }, 320); return; } if (!e.target.closest('#her')) return; heldTalk = false; press = setTimeout(async () => { heldTalk = true; clean(); tell('talk'); go('talk'); mood('listening', 'Listening', 'let go to send'); talkLevel(1); lanes({ phone: 'Listening only while you hold' }); }, 320); });
 addEventListener('pointerup', () => { clearTimeout(press); if (heldTalk) { heldTalk = false; talkLevel(0); const id = run, c = $('#cap'); (async () => { mood('processing', 'Thinking', 'Qwen, on your Mac'); await wait(900, id); mood('speaking', 'Speaking', 'her own voice, on this iPhone'); talkLevel(1); await words(say(c), 'Got it. In the real app I’d answer that the second you let go.', id); talkLevel(0); mood(REST(), 'Here', 'tap to go back'); })().catch(() => {}); setTimeout(() => { swallow = false; }, 60); swallow = true; } });
 let swallow = false;
 document.addEventListener('click', e => {
@@ -162,22 +168,24 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'her') return play('talk');
   if (b.id === 'guidebtn') { const o = guide.classList.toggle('open'); b.textContent = o ? 'Close' : 'Guide'; b.setAttribute('aria-expanded', o); return; }
-  if (b.dataset.play) { if (b.parentElement.id === 'moments' && guide.classList.contains('open')) $('#guidebtn').click(); return play(b.dataset.play); }
+  if (b.dataset.world) { clean(); return play(b.dataset.world === 'generate' ? 'make' : 'ask'); }
+  if (b.dataset.play) { if (b.closest('#moments') && guide.classList.contains('open')) $('#guidebtn').click(); return play(b.dataset.play); }
   if (b.dataset.go) { const v = b.dataset.go; if (v === 'now') return rest(); if (v === 'thread') { clean(); tell('type'); go('thread'); lanes({ phone: 'Shows the same thread as your Mac', home: 'Keeps the one copy' }); $('#saybox').focus(); return; } if (v === 'brain') return play('brain'); clean(); go(v); lanes({ phone: 'Shows your day', home: link === 'home' ? 'Puts it together' : '' }); $('#m-title').textContent = 'Today'; $('#m-why').textContent = 'What needs you comes first, then what she’s doing, then your day. It’s the same Today as your Mac.'; feel(''); return; }
   if (b.dataset.undo) { dreams[b.dataset.undo] = 1; const y = $('.memory .scroll').scrollTop; go('memory'); $('.memory .scroll').scrollTop = y; return; }
-  if (b.dataset.brain && link === 'home') { brain = b.dataset.brain; const y = $('.brain .scroll').scrollTop; go('brain'); $('.brain .scroll').scrollTop = y; const paid = /Claude|Gemini/.test(brain), ap = /cloud|Cloud/.test(brain); lanes({ home: paid ? 'Holds the key, makes the call, logs the cost' : ap ? 'Asks Apple on your behalf' : `Loads ${brain}. One local model at a time`, apple: ap ? 'Does the deep thinking' : '', paid: paid ? 'Does the deep thinking. Every use shows its cost' : '' }); return; }
+  if (b.dataset.brain && link === 'home') { brain = b.dataset.brain; const y = $('.brain .scroll').scrollTop; go('brain'); $('.brain .scroll').scrollTop = y; const paid = /Paid|Grok|Gemini/.test(brain), ap = /Private/.test(brain); lanes({ home: paid ? 'Holds the key, makes the call, logs the cost' : ap ? 'Asks Apple on your behalf' : /^Apple/.test(brain) ? 'Apple’s model on the Mac answers' : `Loads ${brain.split(' +')[0]}. One local model at a time`, apple: ap ? 'Does the deep thinking' : '', paid: paid ? 'Does the deep thinking. Every use shows its cost' : '' }); return; }
   if ('sw' in b.dataset) { b.querySelector('.sw').classList.toggle('on'); return; }
   if (b.id === 'mute') { b.classList.toggle('sel'); tia?.hot(!b.classList.contains('sel') && $('#tstate').textContent === 'Listening'); return; }
 });
-document.addEventListener('submit', e => { e.preventDefault(); const i = $('#saybox'), t = i.value.trim(); if (!t) return; i.value = ''; clean(); const id = run, m = $('#msgs'); m.insertAdjacentHTML('beforeend', msg({ me: t, at: 'phone' })); m.scrollTop = 1e6; tia?.state('processing'); lanes({ home: link === 'home' ? `${brain} works on it` : '', phone: link === 'home' ? 'Sent' : 'Works on it here' }); (async () => { await wait(1100, id); tia?.state('speaking'); m.insertAdjacentHTML('beforeend', '<div class="her"><p></p></div>'); await words(m.lastElementChild.firstElementChild, 'I’m only a drawing of myself here, boss. In the real app that would go to me at home.', id, 60); tia?.state(REST()); })().catch(() => {}); });
-$('#daybox').addEventListener('change', e => { phone.dataset.sky = e.target.checked ? 'day' : 'night'; tia?.day(e.target.checked); });
-let sy = 0, sx = 0; phone.addEventListener('pointerdown', e => { sy = e.clientY; sx = e.clientX; }); phone.addEventListener('pointerup', e => { const d = e.clientY - sy; if (Math.abs(d) < 70 || Math.abs(e.clientX - sx) > 60 || view !== 'now') return; swallow = true; setTimeout(() => { swallow = false; }, 60); if (d > 0) { clean(); go('today'); } else { clean(); tell('type'); go('thread'); } });
+document.addEventListener('submit', e => { e.preventDefault(); const i = $('#saybox'), t = i.value.trim(); if (!t) return; i.value = ''; clean(); const id = run, m = $('#msgs'); m.insertAdjacentHTML('beforeend', msg({ me: t, at: 'phone' })); m.scrollTop = 1e6; tia?.state('processing'); lanes({ home: link === 'home' ? `${brain.split(' +')[0]} works on it` : '', phone: link === 'home' ? 'Sent' : 'Works on it here' }); (async () => { await wait(1100, id); tia?.state('speaking'); m.insertAdjacentHTML('beforeend', '<div class="her"><p></p></div>'); await words(m.lastElementChild.firstElementChild, 'I’m only a drawing of myself here, boss. In the real app that would go to me at home.', id, 60); tia?.state(REST()); })().catch(() => {}); });
+$('#daybox').addEventListener('change', e => { phone.dataset.sky = e.target.checked ? 'day' : 'night'; tia?.day(e.target.checked); studio?.day(e.target.checked); APP.onDay?.(e.target.checked); });
+$('#soundbox').addEventListener('change', e => bloop.enable(e.target.checked));
+let sy = 0, sx = 0; phone.addEventListener('pointerdown', e => { sy = e.clientY; sx = e.clientX; }); phone.addEventListener('pointerup', e => { const d = e.clientY - sy, dx = e.clientX - sx; if (Math.abs(dx) > 80 && Math.abs(d) < 60 && (view === 'now' || view === 'world') && !e.target.closest('input,textarea,.mods')) { swallow = true; setTimeout(() => { swallow = false; }, 60); if (view === 'now') return play(dx > 0 ? 'make' : 'ask'); if ((worldNow === 'generate') === (dx < 0)) return rest(); return; } if (Math.abs(d) < 70 || Math.abs(e.clientX - sx) > 60 || view !== 'now') return; swallow = true; setTimeout(() => { swallow = false; }, 60); if (d > 0) { clean(); go('today'); } else { clean(); tell('type'); go('thread'); } });
 
 $('#cam').innerHTML = `<svg viewBox="0 0 393 852" preserveAspectRatio="xMidYMid slice"><rect width="393" height="852" fill="#6d5138"/><path d="M0 0h393v96L0 150z" fill="#7a5c41"/><path d="M0 610l393-70v312H0z" fill="#5c432d"/><path d="M-10 214L320 150l84 40V330L60 392z" fill="#d9d3c4"/><path d="M-10 214L320 150l4 16L-8 232z" fill="#c8c1b0"/><g transform="translate(196 362) rotate(-9)"><rect x="-126" y="-82" width="262" height="178" rx="12" fill="#1c140c" opacity=".45" transform="translate(9 13)"/><rect x="-126" y="-82" width="262" height="178" rx="12" fill="#17764a"/><rect x="-126" y="-82" width="262" height="60" rx="12" fill="#1b8755"/><g fill="#0d5535"><circle cx="-113" cy="-69" r="6"/><circle cx="123" cy="-69" r="6"/><circle cx="-113" cy="83" r="6"/><circle cx="123" cy="83" r="6"/></g><rect x="-98" y="-76" width="188" height="20" rx="2" fill="#15181c"/><g fill="#e8c766">${Array.from({ length: 20 }, (_, i) => `<rect x="${-94 + i * 9.200}" y="-73" width="4.500" height="4.500"/><rect x="${-94 + i * 9.200}" y="-64" width="4.500" height="4.500"/>`).join('')}</g><rect x="-52" y="-30" width="62" height="62" rx="4" fill="#23272e"/><rect x="-46" y="-24" width="50" height="50" rx="2" fill="#aeb6c0"/><rect x="26" y="-26" width="40" height="46" rx="3" fill="#14171c"/><g fill="#c4cad2"><rect x="92" y="-44" width="52" height="40" rx="3"/><rect x="92" y="4" width="52" height="40" rx="3"/><rect x="88" y="52" width="58" height="38" rx="3"/></g><g fill="#2b3037"><rect x="136" y="-38" width="8" height="28"/><rect x="136" y="10" width="8" height="28"/><rect x="138" y="58" width="8" height="26"/></g><rect x="-104" y="80" width="30" height="20" rx="4" fill="#cfd5dc"/><rect x="-52" y="82" width="26" height="16" rx="3" fill="#cfd5dc"/><rect x="-14" y="82" width="26" height="16" rx="3" fill="#cfd5dc"/><g fill="#d7b45a"><circle cx="-84" cy="-8" r="5"/><circle cx="-84" cy="12" r="5"/><circle cx="-84" cy="32" r="5"/></g><g fill="#0f5d3a"><rect x="24" y="36" width="44" height="5"/><rect x="24" y="48" width="30" height="5"/></g></g></svg>`;
 
-function fit() { const b = $('#bay'); if (innerWidth >= 700) phone.style.transform = `scale(${Math.min(1, (b.clientHeight - 48) / 852, (b.clientWidth - 40) / 393)})`; tia?.resize(); sit(); if (still.matches) { tia?.jump(); } }
+function fit() { const b = $('#bay'); if (innerWidth >= 700) phone.style.transform = `scale(${Math.min(1, (b.clientHeight - 44) / FH, (b.clientWidth - 36) / FW)})`; tia?.resize(); studio?.resize(); sit(); if (still.matches) { tia?.jump(); } }
 const still = matchMedia('(prefers-reduced-motion: reduce)'), bay = $('#bay');
-const seen = new ResizeObserver(fit); go('now'); tia?.resize(); sit(); tia?.jump(); seen.observe(phone); seen.observe(bay); rest(); tia?.start();
-document.addEventListener('visibilitychange', () => document.hidden ? tia?.stop() : tia?.start());
-window.__proto = { play, go, rest, tia, set link(v) { link = v; } };
+const seen = new ResizeObserver(fit); go('now'); tia?.resize(); sit(); tia?.jump(); seen.observe(phone); seen.observe(bay); rest(); tia?.start(); studio?.goo.start();
+document.addEventListener('visibilitychange', () => { document.hidden ? tia?.stop() : tia?.start(); document.hidden ? studio?.goo.stop() : studio?.goo.start(); });
+window.__proto = { play, go, rest, tia, studio, APP, set link(v) { link = v; } };
 }

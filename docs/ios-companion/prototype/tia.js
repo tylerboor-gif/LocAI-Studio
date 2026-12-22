@@ -116,7 +116,7 @@ window.createTIA = function (canvas) {
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   let W = 1, H = 1, dpr = 1, t = 0, last = 0, yaw = .4, pitch = -.18, raf = 0, running = false, beat = 0;
   const S = { x: 0, y: 0, r: 100, vx: 0, vy: 0, vr: 0 }, T = { x: 0, y: 0, r: 100 };
-  let state = 'rest', cur = JSON.parse(JSON.stringify(STATES.rest)), dark = 1, darkT = 1, hot = 0, hotT = 0, level = 0, levelT = 0, cam = 0, camT = 0, net = 1, netT = 1, placed = false;
+  let state = 'rest', cur = JSON.parse(JSON.stringify(STATES.rest)), dark = 1, darkT = 1, hot = 0, hotT = 0, level = 0, levelT = 0, cam = 0, camT = 0, net = 1, netT = 1, placed = false, over = null, side = -1, sideA = 0;
   const flash = new Float32Array(G.n), pulses = [], ripples = [], arcs = [], X = new Float32Array(G.n * 4);
   const hops = src => { const d = new Int16Array(G.n).fill(-1), q = [src]; d[src] = 0; for (let h = 0; h < q.length; h++) for (const w of G.adj[q[h]]) if (d[w] < 0) { d[w] = d[q[h]] + 1; q.push(w); } return d; };
   const ease = (a, b, k) => a + (b - a) * k;
@@ -126,16 +126,16 @@ window.createTIA = function (canvas) {
 
   function frame(now) {
     if (!running) return; raf = requestAnimationFrame(frame);
-    const dt = Math.min(.05, (now - last) / 1000 || .016); last = now; draw(dt);
+    const dt = Math.min(window.__slow ? .5 : .05, (now - last) / 1000 || .016); last = now; draw(dt);
   }
   function draw(dt) {
     const calm = still.matches; if (!calm) t += dt;
     // springs: her altitude
     const st = 95, dm = 17.5; for (const k of ['x', 'y', 'r']) { if (calm) { S[k] = T[k]; continue; } const n = Math.max(1, Math.ceil(dt / .012)), h = dt / n; for (let i = 0; i < n; i++) { const v = 'v' + k; S[v] += (st * (T[k] - S[k]) - dm * S[v]) * h; S[k] += S[v] * h; } }
-    const q = 1 - Math.exp(-dt * 4.5), tg = STATES[state]; for (const k of ['beam', 'rw', 'osc', 'energy', 'breath']) cur[k] = ease(cur[k], tg[k], q); cur.tint = cur.tint.map((v, i) => ease(v, tg.tint[i], q));
+    const q = 1 - Math.exp(-dt * 4.5), tg = STATES[state]; for (const k of ['beam', 'rw', 'osc', 'energy', 'breath']) cur[k] = ease(cur[k], tg[k], q); const ot = over ? (state === 'rest' ? 1 : .5) : 0; cur.tint = cur.tint.map((v, i) => ease(v, ot ? tg.tint[i] * (1 - ot) + over[i] * ot : tg.tint[i], q)); sideA = ease(sideA, side >= 0 ? 1 : 0, 1 - Math.exp(-dt * 4));
     dark = ease(dark, darkT, 1 - Math.exp(-dt * 6)); hot = ease(hot, hotT, 1 - Math.exp(-dt * 8)); level = ease(level, levelT, 1 - Math.exp(-dt * 14)); cam = ease(cam, camT, 1 - Math.exp(-dt * 7)); net = ease(net, netT, 1 - Math.exp(-dt * 6));
     const breath = .5 + .5 * Math.cos(t * 6.283 / (cur.breath / 1000)), e = cur.energy + level * .8, tint = cur.tint;
-    if (!calm) yaw += dt * (.10 + .10 * e);
+    if (side >= 0) { const sd = CLUSTERS[side].s, want = Math.atan2(-sd[0], sd[2]) + (calm ? 0 : .22 * Math.sin(t * .35)); let g = (want - yaw) % 6.28318; if (g > 3.14159) g -= 6.28318; if (g < -3.14159) g += 6.28318; yaw += calm ? g : g * (1 - Math.exp(-dt * 3.4)); } else if (!calm) yaw += dt * (.10 + .10 * e);
     // events in the net
     if (!calm) {
       beat += dt; const every = .22 / (1 + e * 4); while (beat > every) { beat -= every; if (pulses.length < MAXP) { const a = Math.random() * G.n | 0; pulses.push({ a, b: G.adj[a][Math.random() * G.adj[a].length | 0], t: 0, s: 1 + Math.random() * .9 + e, h: 5 }); } }
@@ -144,7 +144,7 @@ window.createTIA = function (canvas) {
       for (let i = 0; i < G.n; i++) flash[i] *= Math.exp(-dt * 3.2);
     }
     const k = S.r / SHELL_TO_RING / RADIUS, cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), big = Math.min(2.1, Math.max(.75, S.r / 150));
-    const mixK = state === 'rest' ? .30 : .74; let ln = 0, pn = 0; const vis = net * (1 - cam);
+    const mixK = over ? .55 : state === 'rest' ? .30 : .74; let ln = 0, pn = 0; const vis = net * (1 - cam);
     const floor = y => S.r > 200 ? Math.max(.10, Math.min(1, (H * .955 - y) / (H * .17))) : 1;
     const addL = (a, b, c, al) => { al *= floor((a[1] + b[1]) / 2); if (al < .004) return; const o = ln++ * 8; lineData[o] = a[0]; lineData[o+1] = a[1]; lineData[o+2] = b[0]; lineData[o+3] = b[1]; lineData[o+4] = c[0]; lineData[o+5] = c[1]; lineData[o+6] = c[2]; lineData[o+7] = al; };
     const addP = (x, y, s, c, al) => { al *= floor(y); if (al < .004 || pn >= maxPts) return; const o = pn++ * 7; ptData[o] = x; ptData[o+1] = y; ptData[o+2] = s; ptData[o+3] = c[0]; ptData[o+4] = c[1]; ptData[o+5] = c[2]; ptData[o+6] = al; };
@@ -176,6 +176,8 @@ window.createTIA = function (canvas) {
     place(x, y, r) { T.x = x; T.y = y; T.r = r; if (!placed) { placed = true; S.x = x; S.y = y; S.r = r; } },
     jump() { S.x = T.x; S.y = T.y; S.r = T.r; S.vx = S.vy = S.vr = 0; },
     state(s) { if (STATES[s]) state = s; }, hot(v) { hotT = v ? 1 : 0; }, level(v) { levelT = v; }, camera(v) { camT = v ? 1 : 0; }, day(v) { darkT = v ? 0 : 1; }, net(v) { netT = v; },
+    /* turn a side of her toward the front: 0 Interact, 1 Generate (taiModel.ts TAI_CLUSTERS), and borrow a colour */
+    world(cluster, rgb) { side = cluster ?? -1; over = rgb || null; },
     ripple() { ripples.push({ d: hops(Math.random() * G.n | 0), t: 0 }); if (ripples.length > 4) ripples.shift(); },
     settle(n) { for (let i = 0; i < n; i++) draw(.033); },
   };
