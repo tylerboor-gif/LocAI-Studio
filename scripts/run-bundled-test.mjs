@@ -6,11 +6,11 @@
 // bundle cache keyed by the transitive input fingerprint (never by filename).
 // Every test still runs in its own fresh Node process from a fresh temp dir.
 import { build, version as esbuildVersion } from 'esbuild';
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { analyzeMetafile, cacheRoot, compileKey, environmentKey } from './test-impact.mjs';
 
@@ -135,3 +135,42 @@ export async function runBundledTest(entry, label, args = []) {
   if (r.buildError) throw new Error(r.buildError);
   return r.exitCode ?? 1;
 }
+
+/* ── v6.8.8.11 s4 (Gate 0): the one command that runs named test files ───────────────────────────────────────────────
+   Cause (GATE_S3, "A false pass, caught"): this file had no command line, so `node scripts/run-bundled-test.mjs <file>`
+   loaded it, ran nothing and exited 0, and that was read as a pass. Now: 0 only when every named file ran and passed; 1
+   when one failed (a build error, a signal, an exit code other than 0); 2 when nothing could honestly run (no file named,
+   a file that is not there, a helper or page that holds no test). Everything named is checked before anything runs. */
+export const USAGE = 'Usage: node scripts/run-bundled-test.mjs <test file> [<test file> ...]   (tests/**/*.ts, .tsx or .mjs, or any *.test.mjs)';
+const ASSERTS = /(?:from\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s+)['"](?:node:)?(?:assert(?:\/strict)?|test)['"]|\bproves(?:Async)?\s*\(/;
+/** Why this path cannot be run as a test, or null when it can. */
+export function notATest(path) {
+  const p = String(path).replace(/\\/g, '/');
+  if (p.startsWith('-')) return `${p}: this command takes no options`;
+  if (!existsSync(p)) return `${p}: no such file`;
+  if (!statSync(p).isFile()) return `${p}: not a file`;
+  if (!/\.(ts|tsx|mjs)$/.test(p)) return `${p}: not a test file (.ts, .tsx, .mjs or .test.mjs)`;
+  if (!p.endsWith('.test.mjs') && /(^|\/)tests\/support\//.test(p)) return `${p}: a helper or a page the tests use, not a test`;
+  if (!ASSERTS.test(readFileSync(p, 'utf8'))) return `${p}: holds no assertion (no node:assert, node:test or evidence check), so running it would prove nothing`;
+  return null;
+}
+/** Run one named file, its output shown as it comes. Returns why it failed, or null when it passed. */
+async function runNamed(path) {
+  if (path.endsWith('.test.mjs')) {
+    // Inside another node:test run, `node --test` skips every file and exits 0; the marker it looks for is taken out.
+    const env = { ...process.env }; delete env.NODE_TEST_CONTEXT;
+    const r = spawnSync(process.execPath, ['--test', path], { stdio: 'inherit', env });
+    return r.error ? r.error.message : r.signal ? `ended by ${r.signal}` : r.status === 0 ? null : `exit ${r.status}`;
+  }
+  const r = await runBundledTestDetailed(path, 'one', [], { analyze: false });
+  return r.buildError ? `did not build: ${r.buildError}` : r.timedOut ? 'timed out' : r.signal ? `ended by ${r.signal}` : r.exitCode === 0 ? null : `exit ${r.exitCode}`;
+}
+export async function main(paths) {
+  const refused = paths.length ? paths.map(notATest).filter(Boolean) : ['No test file named.'];
+  if (refused.length) { for (const r of refused) console.error(`NOT RUN  ${r}`); console.error(USAGE); return 2; }
+  const failed = [];
+  for (const p of paths) { const why = await runNamed(p); console.log(`${why ? 'FAIL' : 'PASS'}  ${p}${why ? `  (${why})` : ''}`); if (why) failed.push(p); }
+  if (paths.length > 1) console.log(`${paths.length - failed.length} of ${paths.length} files passed.`);
+  return failed.length ? 1 : 0;
+}
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) process.exit(await main(process.argv.slice(2)));
