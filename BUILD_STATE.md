@@ -1,3 +1,17 @@
+# v6.8.8.11 session 2: background work on the stage, cloud voice previews, the first Automation question (NOT RELEASED; `claude/beautiful-dijkstra-5j1qyg`, from `70cb2043`)
+
+Kickoff: [SESSION_2](docs/build-contract/v6.8.8.11/SESSION_2.md). Report: [GATE_S2](docs/build-contract/v6.8.8.11/GATE_S2.md). The pre-push check is running and the CI run has not been made yet. Swift changed (LocAI Senses only); `build.mjs` changed, so all four apps rebuild once on Ty's Mac. No provider was called; $0, 0 private-cloud calls.
+
+| Gate | State |
+|---|---|
+| Kickoff, Ty's 12-22 rulings, the post-v6.9 roadmap (GPT Realtime, Lyria) | `e0b06715` (skip marker) |
+| Gate 0: an app's old build stamp is removed before the new app is moved into place | `e0b06715` (skip marker) |
+| Gate A: Dreaming (three phases, three saved sliders), Check-up running, Handover note; their nodes and popovers; "Dreaming" on the stage and on Mini; no background text in the stage's corner | `e172e85e`, `1d38bc70` code (skip marker); tests in the CI push |
+| Gate B: cloud voice previews in TIA › Voice, kept on this Mac, each paid for once | `c8e0e662` code (skip marker); tests in the CI push |
+| Gate C: the first macOS Automation question is waited for; Test permission on the Finder and browser cards | `021148f6` code (skip marker); tests in the CI push |
+
+Not done and not claimed: owner-Mac acceptance; a real clip from Google or xAI; the Swift on a Mac (typechecked here against stand-ins for Apple's frameworks; its rules compiled and compared with the JS); the milestone grid; the merge.
+
 # v6.8.8.11 session 1: CI and testing speed-up, and the v6.8.8.10 archive (NOT RELEASED; `claude/beautiful-dijkstra-5j1qyg`, from `8a6c6a45`)
 
 Report: [GATE_S1](docs/build-contract/v6.8.8.11/GATE_S1.md). Plan: [PLAN](docs/build-contract/v6.8.8.11/PLAN.md). CI run 50960486695 on `8e554742`: green, 293 s (107 of 107 files; ESCALATED E1). No Swift changed, so the 24 Swift tests did not run. No app code, no Swift source, $0.
