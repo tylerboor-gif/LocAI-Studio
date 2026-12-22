@@ -5,6 +5,7 @@
 **Golden Rule:** Zero bolted-on patches. Every change is a first-class architectural upgrade that elevates LocAI and TIA as a whole.
 **Explicitly deferred to its own build:** Hub UI/debt, Inbox, and New Model Integration smoke (Opus 5.6 / GPT-6.3 Astra).
 **Explicitly parked for v6.9 ("First Light") and beyond:** Cockpit-free Welcome layout + First Light animation, real-site airport parking acceptance, local LoRA training, `mlx-vlm` bump / Gemma QAT weights, in-place PDF canvas editing, Gemma local audio (`hear-me`), USB mic ducking, desktop pixel-clicking, Gemini Live Duplex 1 (WebRTC Live Interactions), appification, Desk Lab projected 3D, Home Assistant rack bridge.
+**On the roadmap after v6.9 (Ty, 2026-12-22):** GPT Realtime (a realtime voice card beside Grok and Gemini Live) and Lyria (Google's music generation).
 
 ---
 
@@ -16,6 +17,11 @@
    - Replace the clipped bare `<TaiDoingLine/>` on the stage with lit nodes on TIA's neural network and dedicated visual states (added to the Visual-State Previewer) for **Handover Note**, **Check-up**, and **Sleep / Dreaming** (interactive mock-up locked by Ty before coding — Rule 11).
    - Add one-click **▶ Preview** buttons for Grok Realtime and Gemini Live voices with permanent on-Mac audio caching (`.locai/tai/voices/previews/`) so each voice only costs ~$0.001 once and plays instantly for $0 forever after.
    - Fix `DesktopBridgeModule.swift`'s first-time macOS Automation dialog timeout (Swift batched once in Session 2 so no later session triggers macOS permission resets).
+   - **Ty's rulings (2026-12-22, locked; the full text is [SESSION_2](SESSION_2.md)):**
+     - Three background-work states join the stage and the Visual-State Previewer (12 to 15): **Handover note**, **Check-up running** and one unified **Dreaming** state with the automatic three-phase Octopus REM cycle (camouflage, chromatophore surge, quiet consolidation). Live foreground states always outrank them.
+     - Three saved Dreaming sliders in the Visuals drawer, each 100% by default: **Shapeshift depth**, **Chromatophore richness**, **Camouflage fade**.
+     - While Sleep runs, Big TIA's node and Mini TIA's live status both read **Dreaming**, never "processing". No bare background text in the stage's corner.
+     - Cloud voice previews live in **TIA › Voice**, with a sample text he can change; each (provider, voice, text) clip is kept on this Mac and paid for once. Not on the stage, not in the settings siderail.
 3. **Model-callable `look_camera` (Live 1 is the bar) + Unified Multi-Brain Context (Session 3):**
    - Add `look_camera` (and `look_screen` where appropriate) directly into `TURN_TOOLS` for all vision-capable deep-seat brains (Qwen 3.5 4B, Gemma 4 E4B, Apple PCC, Paid Cloud Claude/Gemini) over the existing `lookDirect` + trust-ladder consent path, replacing rigid `lookFor` / `lookRequest` phrase matching so natural turns (*"fit check"*, *"does this match?"*) work everywhere and Sleep Teacher can learn camera calls from favorited Live 1 examples.
    - Fix Qwen's `pinnedStart` prefix-cache miss (`toolsSame: false`) when transitioning out of a document-in-play session.
