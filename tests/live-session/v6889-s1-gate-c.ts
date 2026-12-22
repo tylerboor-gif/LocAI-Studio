@@ -27,6 +27,7 @@ import { QWEN_TOOLS_KEY, qwenToolsOn, setQwenTools, localSeatReadyOf, readLocalS
 import { deepSeatNow, deepToolsOn, turnArrangement, deepToolList, LOCAL_TRIAL, LIVE_DEEP_TOOLS, LIVE_TURN_ARRANGEMENT, LIVE_DEEP_TOOL_LIST } from '../../src/utils/tai/router/intents';
 import { deepFirstReadyOf } from '../../src/utils/tai/host';
 import { setPaidChoice, resetPaidChoiceForTests } from '../../src/utils/tai/brains/paidChoice';
+import { loadTaiBehavior } from '../../src/utils/tai/behaviorPrefs';
 import { createQwenResponder } from '../../src/utils/tai/qwenResponder';
 import { turnToolsFor, wordedTools, toolRuleFor, TURN_TOOLS_RULE } from '../../src/utils/tai/turn/tools';
 import { LIVE_TOOL_WORDING } from '../../src/utils/tai/router/intents';
@@ -330,7 +331,7 @@ await provesAsync({ ...C, id: 'v6889.s1.c6.an_image_turn_and_a_turn_that_carries
 /* ───────────────────────── the warm read after a tool turn ───────────────────────── */
 await provesAsync({ ...C, id: 'v6889.s1.c5.the_warm_read_after_a_turn_that_offered_tools_sends_the_same_tools', sourceRef: 'qwenResponder.ts primeTools (set at the request, sent with prime), qwenHistory(offeredNames(primeTools))' }, async () => {
   reset();
-  const r = await converse({ on: true, history: HISTORY, say: 'Tell me something.', script: () => reply('Something, with tools offered.'), after: async x => { await until(() => x.primes.some(p => 'tools' in p)); } });
+  const r = await converse({ on: true, history: HISTORY, say: 'Tell me something.', extra: { behaviorText: loadTaiBehavior().text /* rule 19, v6.8.8.11 s4: as every adapter passes it, so the first warm read, when it comes after the turn, is known to be read already */ }, script: () => reply('Something, with tools offered.'), after: async x => { await until(() => x.primes.some(p => 'tools' in p)); } });
   const tooled = r.primes.filter(p => 'tools' in p); assert.ok(tooled.length >= 1, `a warm read carried tools (primes: ${r.primes.length})`);
   const last = r.primes.at(-1)!; assert.deepEqual(namesOf(last), SHORT, 'the last warm read offers the same short list'); assert.deepEqual(last.tools, r.gens[0]!.tools, 'the same tools, byte for byte');
   assert.equal(last.messages[0].role, 'system'); assert.equal(last.messages.at(-1).content, 'Something, with tools offered.', 'it reads the reply as the next turn will carry it');

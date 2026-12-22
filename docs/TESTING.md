@@ -61,6 +61,8 @@ node scripts/run-bundled-test.mjs tests/live-session/tai-persona-registry.tsx
 
 It takes any number of paths (`tests/**/*.ts`, `.tsx`, `.mjs` and every `*.test.mjs`) and exits 0 only when every one ran and passed, 1 when one failed, and 2 when something named could not run at all: a missing file, no file, or a helper or page under `tests/support/` (v6.8.8.11 session 4; before, it had no command line and exited 0 having run nothing).
 
+Run it with the Node the CI Mac and Ty's Mac have (24). Claude Code's container starts on Node 22 and has 24 beside it: put `/opt/node24/bin` first on `PATH`. A test whose steps fell in another order under 24 passed the whole push check under 22 and failed on the Mac (v6.8.8.11 session 4).
+
 A push that runs CI also needs the push check: a Sonnet agent runs every file this lists under `PUSH_TEST_FILES`, and the push waits for them to pass:
 
 ```bash
