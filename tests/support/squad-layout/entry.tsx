@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { HubAccountPage } from '../../../src/components/HubAccount';
 import { modelRoster } from '../../../src/utils/hubRoster';
 import { ensurePresetsLoaded, saveRolePreset } from '../../../src/utils/hub';
+import { idbPut } from '../../../src/utils/idb';
 import { PROVIDER_CONNECTIONS } from '../../../src/utils/providerConnections';
 
 globalThis.fetch = (async () => new Response('{}', { headers: { 'Content-Type': 'application/json' } })) as typeof fetch;
@@ -34,6 +35,9 @@ function Page() {
     </div>);
 }
 async function run() {
+  /* Every view starts from the same Squad: over DevTools (the CI Mac) all views share one browser profile, so what the view before
+     saved (his own role, the model it equipped) would still be here. */
+  localStorage.clear(); await idbPut('hub:presets', '{}');
   flushSync(() => createRoot($('#root')!).render(<Page />));
   await until(() => $$('[data-party-slot]').length === 6 && $$('[data-squad-model]').length > 5, `the party and the bench (${$$('[data-party-slot]').length} slots, ${$$('[data-squad-model]').length} models)`);
   await wait(150);
