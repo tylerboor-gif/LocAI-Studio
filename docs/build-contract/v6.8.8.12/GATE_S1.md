@@ -46,12 +46,12 @@ Checked in headless Chromium on Linux, the real app with no launcher and no keys
 
 ## Tests
 
-New: 9 files (Gate 0: 2, Gate A: 4, Gate B: 3), listed with what each protects in [TEST_DISPOSITION](../../TEST_DISPOSITION.md). Changed: 28 test files and one script test, each for a reason named there; none deleted.
+New: 9 files (Gate 0: 2, Gate A: 4, Gate B: 3), listed with what each protects in [TEST_DISPOSITION](../../TEST_DISPOSITION.md). Changed: 24 test files, one wire fixture and one script test, each for a reason named there; none deleted.
 
 - Run here by Sonnet agents and the builder, by name: every one of the 430 test files that read a source file this push changes has run in this session, most of them once and not all on the last commit (the kickoff asked for no sweep); the 86 that were new, changed, not yet run or reading the last fixes ran again on the final code. All pass but `v6862-apple-tools` and `v6886-s5b-gate-r-voice`, which need swiftc (the CI Mac runs them).
 - Two flaky tests fixed at their cause: `approval-resolvers` (a fixed 30 ms), and `v6875-gate9` (it took a job away while its run was still ending; 4 of 8 failures under load on v6.8.8.11's own code, 12 of 12 passes now).
 - `npx tsc -b`, `check:design`, `check-no-artifacts`, `preflight --runs-ci`: pass. Boot check: 63 views, 0 problems.
-- CI: the one run is on the Gate B commit; its number and result are in [BUILD_STATE](../../../BUILD_STATE.md).
+- CI: run [51275104420](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51275104420) on `75d31655`: red on one of 860 test files, 10 min 54 s. `v6863-launcher-boundary` reads the newest build folder's plan, and a build's first session has none (the archive trim left v6.8.8.12's folder the newest with a kickoff and a report). It reads whichever committed document is there now. The push check could not see it: it lists tests by the source files a push changes, and this was a document. Its fix has its own run (rule 20), in [BUILD_STATE](../../../BUILD_STATE.md). Two files failed beside others and passed alone: `parallel-attempts` (6 of 6 pass here) and `v6882-ui-notes` (fails here too, as v6.8.8.11's close report says; its cause is still not looked for).
 
 ## Not done, not proven
 
@@ -63,4 +63,4 @@ New: 9 files (Gate 0: 2, Gate A: 4, Gate B: 3), listed with what each protects i
 
 ## For the grid (E1)
 
-`src/utils/bench/suites.ts` (lists only).
+`src/utils/bench/suites.ts` (lists only), and the test page `tests/support/new-job-layout/entry.tsx`, which the lane's planner ties to no test (`v68812-b-layout` opens it).

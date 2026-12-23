@@ -26,7 +26,9 @@ import { currentBuildFolder } from '../../scripts/heal/remote-lane.mjs';
 // credential or forged header, is not reachable from the phone, and a committed document under the approved root reads back (200).
 // They now name the plan of the newest build folder (found as scripts/heal/remote-lane.mjs currentBuildFolder finds it; its file name holds
 // BUILD_PLAN, or from v6.8.8.1 is PLAN.md), a document every close keeps.
-const BUILD_DOC = (() => { const f = currentBuildFolder(process.cwd())!; const plan = readdirSync(join(process.cwd(), 'docs/build-contract', f)).find(n => (n.includes('BUILD_PLAN') || n === 'PLAN.md') && n.endsWith('.md'))!; return `docs/build-contract/${f}/${plan}`; })();
+// v6.8.8.12 s1: a build's first session has a kickoff and a report but no plan (run 51275104420, red on exactly this): then it is the folder's
+// first committed document. What is proven is that a committed document reads back, not that it is a plan.
+const BUILD_DOC = (() => { const f = currentBuildFolder(process.cwd())!; const docs = readdirSync(join(process.cwd(), 'docs/build-contract', f)).filter(n => n.endsWith('.md')).sort(); const doc = docs.find(n => n.includes('BUILD_PLAN') || n === 'PLAN.md') ?? docs[0]; assert.ok(doc, `docs/build-contract/${f} holds no document`); return `docs/build-contract/${f}/${doc}`; })();
 
 const PORT = 18890 + Math.floor(Math.random() * 900);
 const H = { 'X-LocAI-Client': 'locai-app' };
