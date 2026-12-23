@@ -1,3 +1,16 @@
+# v6.8.8.12 session 1: the New job page, the `.11` follow-ups, her mind without the Hub engine, the review card, "Needs Ty", the intake pre-flight (NOT RELEASED; `claude/friendly-clarke-zbn6z5`, from `main` `a6b29b47`)
+
+Kickoff: [SESSION_1](docs/build-contract/v6.8.8.12/SESSION_1.md). Report: [GATE_S1](docs/build-contract/v6.8.8.12/GATE_S1.md). The one CI run: on the Gate B commit (its number follows in the paperwork commit). No Swift changed. No provider was called; $0. `package.json` stays 6.8.8.11.
+
+| Gate | State |
+|---|---|
+| Archive branch `archive/build-contracts-to-v6.8.8.11` from `a6b29b47`; the kickoff | `8e5a6777` (skip marker) |
+| Gate 0: Claude's thinking summary asked for on every adaptive model (Opus 5.5 was sent no thinking field), its High effort sent; no line under 350 ms on the stage; a readout that holds still; the approval test waits for the page | `c0c94898` (skip marker) |
+| Gate A: no Hub engine in her mind's bundle; one review card per finished job; the "Needs Ty" list, its notice and click; four intake faults fixed | `1f029cf2` (skip marker) |
+| Gate B: New job, set up by hand, to Ty's locked layout; files, pictures and folders on a draft; the old page's styles removed; the archive trim | The CI push |
+
+Not done and not claimed: owner-Mac acceptance; a real thinking stream; a real notice and its click; the live intake of Opus 5.6 and GPT-6.3 Astra; the version bump, CLOSEOUT, pull request, milestone grid and merge.
+
 # v6.8.8.11: the close (Gate Z.0 adaptive pages and side rail, then Gate Z; NOT RELEASED; candidate on `claude/beautiful-dijkstra-5j1qyg`, continued from `06328105`)
 
 Close report: [CLOSEOUT](docs/build-contract/v6.8.8.11/CLOSEOUT.md). Instruction: [SESSION_5Z](docs/build-contract/v6.8.8.11/SESSION_5Z.md). Starts from session 5's tip (run 51155791121 on `45a2a7e3`, green). The close's one CI push: run 51190532343 on `89d0951a`, green. Pull request: [tylerboor-gif/LocAI-Studio#130](https://github.com/tylerboor-gif/LocAI-Studio/pull/130), open.
@@ -39,7 +52,7 @@ Not done and not claimed: owner-Mac acceptance; the look against the locked mock
 
 # v6.8.8.11 session 4: the single-test command, her memory's labels, links and word index, the Briefing Card, `recall_past` (NOT RELEASED; `claude/beautiful-dijkstra-5j1qyg`, from `acfb2cf1`)
 
-Kickoff: [SESSION_4](docs/build-contract/v6.8.8.11/SESSION_4.md). Report: [GATE_S4](docs/build-contract/v6.8.8.11/GATE_S4.md). CI run 51121981038 on `1f49c290`: 529 of 530 files, red on one test's own setup; its fix's run 51126325682 on `4ddcefa9`: green, 103 s. No Swift changed. No provider was called; $0, 0 private-cloud calls.
+Kickoff: [SESSION_4](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.11/docs/build-contract/v6.8.8.11/SESSION_4.md). Report: [GATE_S4](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.11/docs/build-contract/v6.8.8.11/GATE_S4.md). CI run 51121981038 on `1f49c290`: 529 of 530 files, red on one test's own setup; its fix's run 51126325682 on `4ddcefa9`: green, 103 s. No Swift changed. No provider was called; $0, 0 private-cloud calls.
 
 | Gate | State |
 |---|---|
@@ -54,7 +67,7 @@ Not done and not claimed: owner-Mac acceptance; the upgrade of Ty's own memory f
 
 # v6.8.8.11 session 3: session 2's smoke fixes, Grok Voice 3.0, her eyes as tools, one context per brain, the deep-first audit (NOT RELEASED; `claude/beautiful-dijkstra-5j1qyg`, from `4e736c90`)
 
-Kickoff: [SESSION_3](docs/build-contract/v6.8.8.11/SESSION_3.md). Report: [GATE_S3](docs/build-contract/v6.8.8.11/GATE_S3.md). CI run 51096485471 on `d29b7bee`: green, 395 s (453 files, 0 failed). No Swift changed. No provider was called; $0, 0 private-cloud calls.
+Kickoff: [SESSION_3](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.11/docs/build-contract/v6.8.8.11/SESSION_3.md). Report: [GATE_S3](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.11/docs/build-contract/v6.8.8.11/GATE_S3.md). CI run 51096485471 on `d29b7bee`: green, 395 s (453 files, 0 failed). No Swift changed. No provider was called; $0, 0 private-cloud calls.
 
 | Gate | State |
 |---|---|
@@ -69,7 +82,7 @@ Not done and not claimed: owner-Mac acceptance; a real call to Grok Voice 3.0, t
 
 # v6.8.8.11 session 2: background work on the stage, cloud voice previews, the first Automation question (NOT RELEASED; `claude/beautiful-dijkstra-5j1qyg`, from `70cb2043`)
 
-Kickoff: [SESSION_2](docs/build-contract/v6.8.8.11/SESSION_2.md). Report: [GATE_S2](docs/build-contract/v6.8.8.11/GATE_S2.md). CI run 50972852047 on `f0bc8d93`: 437 of 438 files, all 24 Swift tests, red on one test's own fault; its fix's run 50974692110 on `31501cfd`: green. Swift changed (LocAI Senses only); `build.mjs` changed, so all four apps rebuild once on Ty's Mac. No provider was called; $0, 0 private-cloud calls.
+Kickoff: [SESSION_2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.11/docs/build-contract/v6.8.8.11/SESSION_2.md). Report: [GATE_S2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.11/docs/build-contract/v6.8.8.11/GATE_S2.md). CI run 50972852047 on `f0bc8d93`: 437 of 438 files, all 24 Swift tests, red on one test's own fault; its fix's run 50974692110 on `31501cfd`: green. Swift changed (LocAI Senses only); `build.mjs` changed, so all four apps rebuild once on Ty's Mac. No provider was called; $0, 0 private-cloud calls.
 
 | Gate | State |
 |---|---|
@@ -83,7 +96,7 @@ Not done and not claimed: owner-Mac acceptance; a real clip from Google or xAI; 
 
 # v6.8.8.11 session 1: CI and testing speed-up, and the v6.8.8.10 archive (NOT RELEASED; `claude/beautiful-dijkstra-5j1qyg`, from `8a6c6a45`)
 
-Report: [GATE_S1](docs/build-contract/v6.8.8.11/GATE_S1.md). Plan: [PLAN](docs/build-contract/v6.8.8.11/PLAN.md). CI run 50960486695 on `8e554742`: green, 293 s (107 of 107 files; ESCALATED E1). No Swift changed, so the 24 Swift tests did not run. No app code, no Swift source, $0.
+Report: [GATE_S1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.11/docs/build-contract/v6.8.8.11/GATE_S1.md). Plan: [PLAN](docs/build-contract/v6.8.8.11/PLAN.md). CI run 50960486695 on `8e554742`: green, 293 s (107 of 107 files; ESCALATED E1). No Swift changed, so the 24 Swift tests did not run. No app code, no Swift source, $0.
 
 | Item | State |
 |---|---|
@@ -99,7 +112,7 @@ Report: [GATE_S1](docs/build-contract/v6.8.8.11/GATE_S1.md). Plan: [PLAN](docs/b
 
 # v6.8.8.10: the close (Gate Z.0 six fixes from Ty's 12-21 smokes, then Gate Z; NOT RELEASED; candidate on claude/focused-faraday-4ijoxk, continued from `31da05e7`)
 
-Close report: [CLOSEOUT](docs/build-contract/v6.8.8.10/CLOSEOUT.md). Starts from session 5's tip `31da05e7` (run 50889664451 on `9ea3d0e8`, green). One code push without the skip marker at the end; its run is named in RESUME.
+Close report: [CLOSEOUT](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.11/docs/build-contract/v6.8.8.10/CLOSEOUT.md). Starts from session 5's tip `31da05e7` (run 50889664451 on `9ea3d0e8`, green). One code push without the skip marker at the end; its run is named in RESUME.
 
 Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed; the native apps' versions unchanged.
 
@@ -120,7 +133,7 @@ Not done and not claimed: owner-Mac acceptance of Gate Z.0; the milestone grid (
 
 # v6.8.8.10: session 5 (Gate 0 session 4's smoke fixes, Gate A the stage readout drawer and visual-state previewer, Gate B Gallery Timeline and Randomize with the hover shootout, Gate C the Document work visual state; stops before Gate Z; NOT RELEASED; on claude/focused-faraday-4ijoxk, continued from `f12f8ad9`)
 
-Kickoff: [SESSION_5](docs/build-contract/v6.8.8.10/SESSION_5.md). Report: [GATE_S5](docs/build-contract/v6.8.8.10/GATE_S5.md). Starts from `f12f8ad9` (session 4's tip on `claude/great-pascal-xgebkz`; its run 50822923710 on `9cfd3234`, green).
+Kickoff: [SESSION_5](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.11/docs/build-contract/v6.8.8.10/SESSION_5.md). Report: [GATE_S5](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.11/docs/build-contract/v6.8.8.10/GATE_S5.md). Starts from `f12f8ad9` (session 4's tip on `claude/great-pascal-xgebkz`; its run 50822923710 on `9cfd3234`, green).
 
 Ty's rulings (12-21): the Stage Readout Drawer (with the Visual-State Previewer), Gallery Timeline and Randomize (with the hover metadata shootout) and the Document work visual state (Measured pacing, Pronounced cascade, looping until the work ends) are locked. Session 2's `mh5` is closed: Gemma's 12-21 CSV (81 of 92) showed `599 seconds` came from the fake earlier history, not a timer-unit defect. The session stops before Gate Z.
 
@@ -198,7 +211,7 @@ Not done and not claimed: owner-Mac acceptance; the Swift compile and the native
 
 # v6.8.8.10: session 1 (Gate 0 the .9 closeout fixes, Gate A her voice and thinking, Gate B pressing trust; NOT RELEASED; on claude/optimistic-dirac-hcs5bn, runs 50661750964 and 50661750931 running on `f5675f64`)
 
-Plan: [PLAN](docs/build-contract/v6.8.8.10/PLAN.md). Kickoff: [SESSION_1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.10/SESSION_1.md). Report: [GATE_S1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.10/GATE_S1.md).
+Plan: [PLAN](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.11/docs/build-contract/v6.8.8.10/PLAN.md). Kickoff: [SESSION_1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.10/SESSION_1.md). Report: [GATE_S1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.10/GATE_S1.md).
 
 ## v6.8.8.10 session 1
 

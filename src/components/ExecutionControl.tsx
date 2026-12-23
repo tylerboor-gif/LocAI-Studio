@@ -6,15 +6,16 @@ import { executionAllowance, EXECUTION_PRESETS } from '../utils/executionAllowan
 import { executionEnvironments,resolveExecutionEnvironment,environmentChoiceLabel } from '../utils/executionEnvironment';
 import type { ExecutionConfig } from '../utils/providerExecution';
 import type { ProviderKey } from '../types';
-export function ExecutionControl({ value, onChange, provider, model, surface, hideUnknownCost }: { value?: ExecutionConfig; onChange: (value?: ExecutionConfig) => void; provider?: ProviderKey; model?: string; surface: 'hub'|'projects'|'roundtable'; /** v6.8.2.1 — Hub shows Unknown authority once, in Spending posture. */ hideUnknownCost?: boolean }) {
+export function ExecutionControl({ value, onChange, provider, model, surface, hideUnknownCost, detail = false }: { value?: ExecutionConfig; onChange: (value?: ExecutionConfig) => void; provider?: ProviderKey; model?: string; surface: 'hub'|'projects'|'roundtable'; /** v6.8.2.1 — Hub shows Unknown authority once, in Spending posture. */ hideUnknownCost?: boolean; /** v6.8.8.12 s1: the page has its own switch, so only what the allowance holds, with no fold. */ detail?: boolean }) {
   const allowance = executionAllowance(value?.allowance);
   const environments = provider && model ? executionEnvironments(provider,model,surface) : [];
   const selected = environments.find(e => e.id === value?.environmentId) ?? (value?.environmentId==='auto'&&provider&&model?resolveExecutionEnvironment(provider,model,surface).environment:undefined);
   const reservation=value&&selected&&provider&&model?executionReservation(provider,model,selected.id,allowance):undefined;
   useEffect(()=>{if(surface==='roundtable'&&value&&provider&&model&&value.environmentId!=='auto'&&!environments.some(e=>e.id===value.environmentId))onChange({...value,environmentId:'auto'});},[surface,provider,model,value,onChange,environments]);
-  return <details className="execution-control"><summary>Execution · {value ? `${allowance.preset} allowance` : 'Off'}</summary>
+  const Box = detail ? 'div' : 'details';
+  return <Box className="execution-control">{!detail && <summary>Execution · {value ? `${allowance.preset} allowance` : 'Off'}</summary>}
     {surface==='projects'?<label>Environment<select value={value?.environmentId??''} onChange={e=>onChange(e.target.value?{...value,environmentId:e.target.value,allowance}:undefined)}><option value="">Off</option>{environments.map(e=><option key={e.id} value={e.id}>{environmentChoiceLabel(e)}</option>)}</select></label>:<>
-      <CapabilitySwitch glyph="⌘" label={surface==='roundtable'?'Allow Producer execution environment':'Allow provider execution environment'} blurb="Authorized workspace copies only" hint="Provider cost controls still apply" on={!!value} disabled={surface==='roundtable'&&!provider&&!value} onToggle={on=>onChange(on?{...value,environmentId:'auto',allowance}:undefined)}/>{value&&surface==='hub'&&<div role="status" data-resolved-environment>Environments resolve per worker and task. Approving execution includes bounded dependency retrieval when required; offline verification stays isolated.</div>}
+      {!detail && <CapabilitySwitch glyph="⌘" label={surface==='roundtable'?'Allow Producer execution environment':'Allow provider execution environment'} blurb="Authorized workspace copies only" hint="Provider cost controls still apply" on={!!value} disabled={surface==='roundtable'&&!provider&&!value} onToggle={on=>onChange(on?{...value,environmentId:'auto',allowance}:undefined)}/>}{value&&surface==='hub'&&<div role="status" data-resolved-environment>Environments resolve per worker and task. Approving execution includes bounded dependency retrieval when required; offline verification stays isolated.</div>}
       {value&&surface==='roundtable'&&(environments.length>1?<label>Environment<select value={value.environmentId} onChange={e=>onChange({...value,environmentId:e.target.value})}><option value="auto">Automatic</option>{environments.map(e=><option key={e.id} value={e.id}>{environmentChoiceLabel(e)}</option>)}</select></label>:<div role="status">{environments[0]?.label??'No eligible Producer environment'}</div>)}
     </>}
     {value && <><label>Allowance<select value={allowance.preset} onChange={e => onChange({ ...value, allowance: e.target.value === 'custom' ? { ...allowance, preset: 'custom' } : {...EXECUTION_PRESETS[e.target.value as keyof typeof EXECUTION_PRESETS],network:allowance.network,allowedDomains:allowance.allowedDomains} })}>{['lean','balanced','roomy','custom'].map(p=><option key={p} value={p}>{p[0].toUpperCase()+p.slice(1)}</option>)}</select></label>
@@ -29,5 +30,5 @@ export function ExecutionControl({ value, onChange, provider, model, surface, hi
       {!hideUnknownCost && <CapabilitySwitch glyph="!" label="Approve execution with unknown total cost" blurb="Hard ceiling cannot cover unbounded exposure" hint="Known dimensions remain separately recorded" on={!!value.allowUnknownCost} onToggle={on=>onChange({...value,allowUnknownCost:on})}/>}
       <p>Uses this workspace&rsquo;s authorized file copies. LocAI keeps returned deliverables. Accounts, credentials and broader network access require separate permission.</p>
     </>}
-  </details>;
+  </Box>;
 }

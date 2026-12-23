@@ -467,15 +467,6 @@
 }
 
 /* ── v6.6.4 §24 — New Job hierarchy: identity → crew/sources → run setup ──── */
-.hub-composer-identity { align-items: end; }
-.hub-composer-main { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px; align-items: start; }
-.hub-composer-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.hub-composer-col > .hub-kicker { margin: 2px 0 0; }
-.hub-composer-sources { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; align-items: start; }
-.hub-sources-card > summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
-.hub-sources-card > summary strong { font-weight: 600; }
-.hub-sources-card:not([open]) .hub-chips { display: none; }
-@media (max-width: 1100px) { .hub-composer-main { grid-template-columns: minmax(0, 1fr); } }
 
 /* ── v6.6.4 §26/§27 — role preset editing happens IN the grid ─────────────── */
 .hub-preset-card.editing { border-color: var(--accent); grid-column: span 2; }

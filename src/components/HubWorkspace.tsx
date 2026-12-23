@@ -3,7 +3,6 @@ import type { ChatProject } from '../utils/projectChat';
 import { HubBatchWork } from './HubBatchWork';
 import { newDefaultPosture, DEFAULT_HUB_TARGET_USD } from '../utils/spendPosture';
 import { boxDefaultSettings, boxDefaultsLine } from '../utils/hubBoxDefaults';
-import { workerFitness } from '../utils/hub';
 import {capabilityState} from '../utils/modelProfile';
 import {jobSpendTruth,spendTruthLabel,rowSpendEvidence,attemptSpendTruth} from '../utils/hubSpendTruth';
 import {HubAttemptEvidence} from './HubAttemptEvidence';
@@ -37,6 +36,8 @@ import { jobArtifactPackage } from '../utils/artifactPackage';
 import { fileBytes, type ExecutionFile } from '../utils/executionFiles';
 import { CapabilitySwitch } from './ChatConfigPanel';
 import { ExecutionControl } from './ExecutionControl';
+import { Composer, DraftStrip } from './HubNewJob';
+import type { AttachedFile } from '../utils/hubJobFiles';
 import { setPreviewScope } from '../utils/preview';
 import { roleSelectionBasis } from '../utils/roleProvenance';
 import { clearPendingHubSeed } from '../utils/hubSeed';
@@ -66,20 +67,20 @@ import { costPerTurn } from '../utils/hubStops';
 import { openContextChip, ContextChip, ContextChipGroup, MissionStateChip, MissionActionButton, ReviewRequiredPanel, missionState } from './MissionHeader';
 import { createPortal } from 'react-dom';
 import {
-  effectiveFailover, useJobs, ensureJobsLoaded, setJobs, patchJob, newJob, newJobForProject, roleFromPreset, usePresets, ensurePresetsLoaded,
-  saveJobPreset, planJob, runJob, logJob, returnJobToPlan, revisePlanWithIntent, isJobBusy, recoveryCoverageFor, recoveryOwnerState, taskRecoveryPresentation, updateJobSpendCeiling, planningBlockers, planApprovalBlockers, type PlanApprovalBlocker, claimCoverageFor, buildCrewOf, setBuildCrewPreference,
+  useJobs, ensureJobsLoaded, setJobs, patchJob, newJob, newJobForProject, roleFromPreset, usePresets, ensurePresetsLoaded,
+  planJob, runJob, logJob, returnJobToPlan, revisePlanWithIntent, isJobBusy, recoveryCoverageFor, recoveryOwnerState, taskRecoveryPresentation, updateJobSpendCeiling, planningBlockers, planApprovalBlockers, type PlanApprovalBlocker, claimCoverageFor, 
   markBuildFromPlanQualifying, recordBuildFromPlanQualification, completeBuildFromPlan, sealLegacyArtifactSnapshots, isJobRunning, isJobPlanning, acceptTask, acceptArtifactWithExceptions, canContinueJob, rejectTask, acceptDespiteWarning, acknowledgeAcceptanceJudgment, refreshEstimate, applyRepoWrite, rejectRepoWrite,
   approveMemoryRequest, rejectMemoryRequest, settleApprovalAttention, settleTaskAttention,
-  repoCurrent, chainedGoal, assignmentCapabilityNotes, clearDraft, draftClearBlockers, jobArtifactRecords, planRange, deriveJobPhase, preflightHubJob, jobAttentionActive,
+  repoCurrent, assignmentCapabilityNotes, clearDraft, draftClearBlockers, jobArtifactRecords, planRange, deriveJobPhase, preflightHubJob, jobAttentionActive,
   readJobOutputFile, outputAuthorityFor, subscribeActiveAttempts, jobActivity, type JobActivity,
-  executionRoleForTask, saveDraftFields, artifactLineageSpend, removeRepositoryFromJob, jobHasExecuted,
-  composerScopeFromState, defaultProjectScope, scopeForSelectedFiles, projectFileInventory,
-  bindJobToProject, isStandaloneJob, STANDALONE_OPTION_LABEL, emitHubEvent, runDeferredClosingReview, acceptWithoutClosingReview,
+  executionRoleForTask, saveDraftFields, artifactLineageSpend, jobHasExecuted,
+  
+  bindJobToProject, emitHubEvent, runDeferredClosingReview, acceptWithoutClosingReview,
   artifactPreviewAllowed, ownerAccept, ownerAcceptWithReview, ownerReject, ownerRevise, finalReviewEstimate, type FailureAttribution, JOB_CALL_LABEL,
   type HubJob, type HubRole, type HubTask, type TaskStatus, type HubEngineDeps, type JobPreset, type JobSettings, type JobPhase,
 } from '../utils/hub';
 import { listJobFiles, putJobFile, appendJobMemory } from '../utils/jobFiles';
-import { fmtUsd, rateFor } from '../utils/hubCost';
+import { fmtUsd } from '../utils/hubCost';
 import { estimateByModel } from '../utils/hubCiLane';
 import { SeatChooser } from './HubSeatChooser';
 import type { ProviderConnection } from '../utils/providerConnections';
@@ -100,8 +101,8 @@ import { requestScopedRepair } from '../utils/hubRepair';
 import { ArtifactViewer, ArtifactResultCard } from './ArtifactViewer';
 import { projectInteractiveArtifacts, isInteractiveRef, filesForManifest, manifestFromNote } from '../utils/interactiveArtifact';
 import {
-  REVIEW_POLICY_LABEL, REVIEW_POLICY_HINT, reviewPolicyOf, withReviewPolicy, artifactReviewReadiness,
-  artifactStageLabel, taskOutcomeLabel, effectiveChecks, explicitReviewPolicy, isCodeChangeProducer, jobProducedFileNames, type ReviewPolicy,
+  reviewPolicyOf, withReviewPolicy, artifactReviewReadiness,
+  artifactStageLabel, taskOutcomeLabel, effectiveChecks, explicitReviewPolicy, isCodeChangeProducer, jobProducedFileNames, 
   exceptionEligibilityDiagnostic, ownerExceptionFinalization,
 } from '../utils/hubLifecycle';
 import { acceptanceApprovalProblems } from '../utils/artifactAcceptance';
@@ -114,35 +115,20 @@ import {
   DiagnosticsSheet, FollowUpSheet, RegenerateSheet, ArtifactInspector, PlanFlow, CapabilityChips, HubSheet, type InspectorTab,
 } from './HubMissionControlUI';
 import { vvLabel, spendLine, usePinnedArtifactFiles } from '../utils/hubUiHelpers';
-import { CodeWorkspacePanel, CodeChangeCard, RoundtableSourcePicker, type PickedSourceFile } from './HubCodeJobUI';
-import { SourceIntakeCard } from './SourceIntakeCard';
-import type { SourceSnapshot } from '../utils/sourceIntake';
+import { CodeWorkspacePanel, CodeChangeCard, type PickedSourceFile } from './HubCodeJobUI';
 import { RecoveryCoveragePanel, WorkerBadge } from './HubBuildCrew';
 import { verifySavedOutput } from '../utils/hub';
-import { SpendingPosture } from './SpendingPosture';
 import { peekLedger } from '../utils/buildLedger';
 import { linkTicketToJob, getTickets } from '../utils/tickets';
 import type { SourceCapture } from '../utils/sourceCapture';
 import { publishAppContext } from '../utils/appContext';
-import { AudioClipSource } from './AudioClipSource';
 import { audioCapabilityOf } from '../utils/audioWorker';
-import { freezeBuildPlanText, stageBuildPlan } from '../utils/bench/buildPlanIntake';
 import { describeCoverage } from '../utils/hubClaimCoverage';
 import { jobActions, jobBlockers } from '../utils/hubJobActions';
 import { watchHubEdge } from '../utils/hubEdge';
-import { healDiscard, healExport, healPackage, healStageFromPath, healStageRoot, healDownloadUrl } from '../utils/healClient';
+import { healExport, healPackage, healStageFromPath, healStageRoot, healDownloadUrl } from '../utils/healClient';
 import { buildFromPlanIncompleteReason } from '../utils/candidatePackage';
 
-/* v6.6.1 — review policy selector shared by composer, rail and presets. */
-export function ReviewPolicySelect({ value, onChange }: { value: ReviewPolicy; onChange: (p: ReviewPolicy) => void }) {
-  return (
-    <select value={value} onChange={e => onChange(e.target.value as ReviewPolicy)} title={REVIEW_POLICY_HINT[value]}>
-      {(['final-output', 'every-task', 'off'] as const).map(p => <option key={p} value={p}>{REVIEW_POLICY_LABEL[p]}</option>)}
-    </select>
-  );
-}
-
-/* Accept a task review and resume the approved plan without a second Run. */
 function acceptAndContinue(engine: HubEngineDeps, jobId: string, taskId: string): void {
   if (acceptTask(jobId, taskId) && canContinueJob(jobId)) window.setTimeout(() => void runJob(engine, jobId), 0);
 }
@@ -178,23 +164,6 @@ function staleAfterEdit(job: HubJob): Pick<HubJob, 'planStale' | 'consentAt' | '
   return job.tasks.length ? { planStale: true, consentAt: undefined, status: 'draft' } : {};
 }
 
-/** Rebuild the Draft source card from durable repository/code-job identity. */
-export function repositorySnapshotForDraft(job?: HubJob | null): SourceSnapshot | null {
-  if (!job?.codeJob) return null;
-  const source = job.settings.containedSource;
-  const staged = job.codeJob.staged;
-  return {
-    kind: source?.kind ?? (job.codeJob.source?.kind === 'zip' ? 'zip' : 'prepared'),
-    rootId: source?.rootId ?? (job.codeJob.source?.kind === 'root' ? job.codeJob.source.rootId : undefined),
-    label: staged?.label ?? source?.label ?? (job.codeJob.source?.kind === 'root' ? job.codeJob.source.rootId : job.codeJob.source?.name) ?? 'Repository source',
-    fileCount: staged?.files ?? source?.files ?? 0,
-    totalBytes: source?.bytes ?? 0,
-    fingerprint: staged?.baseFingerprint ?? source?.fingerprint,
-    capturedAt: staged?.at ?? job.createdAt,
-    preview: [],
-    contained: !!staged,
-  };
-}
 const COLUMNS: Array<{ id: TaskStatus; label: string; tip: string }> = [
   { id: 'todo', label: 'To do', tip: 'Planned, waiting for its dependencies or a free slot.' },
   { id: 'doing', label: 'Doing', tip: 'A role is on it right now.' },
@@ -246,6 +215,9 @@ export interface HubWorkspaceSeed {
   /** §1.3 — where the failed candidate that Test Bench qualified actually lives. */
   candidateSourcePath?: string;
 }
+
+/* The new-job page moved to HubNewJob.tsx (v6.8.8.12 s1); its names are still read from here. */
+export { Composer, currentComposerActions, publishComposerActions, type ComposerActions } from './HubNewJob';
 
 export interface HubWorkspaceProps {
   engine: HubEngineDeps;
@@ -678,32 +650,22 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
       <Scoreboard job={job} running={running} />
     </div>
   ) : (composing || noJobs || !job) ? (
-    /* v6.6.6.5 Gate H — drafts and New Job use the SAME compact header-row lifecycle as existing jobs. */
+    /* v6.8.8.12 s1 (Gate B) — the draft's strip (HubNewJob.tsx): its name, where it is in its life, what still needs Ty, the actions.
+       v6.6.6.6 Gate I1 — Discard draft from the INITIAL page onward: a saved never-run draft is deleted (rail, workspace,
+       pending handoff); an unsaved one is reset and its pending handoff dropped. */
     <div className="mc-compose" data-mission-compose data-draft-compose>
-      <div className="mc-identity mc-draft-zones" data-job-title-status>
-        {/* v6.6.6.9 final recovery F2 — three deliberate zones: identity · centered progress · actions on glass. */}
-        <div className="mc-zone mc-zone--identity" data-zone="identity">
-          <span className="mc-job-title mc-job-title--static">{(composing && job?.name) || 'New job'}</span>
-          <span className="mc-where">Draft</span>
-          <MissionStateChip state={{ kind: 'draft', label: 'Draft', detail: 'Not planned yet.' }} />
-        </div>
-        <div className="mc-stages mc-zone mc-zone--progress" data-zone="progress" data-job-progress><StageStrip compact stage={stage} composing={noJobs || newJobMode || !job} reversible={neverRun} onSelect={selectStage} /></div>
-        {/* v6.6.6.6 Gate I1 — Discard draft from the INITIAL composer onward: a
-            saved never-run draft is deleted (rail, workspace, pending handoff);
-            an unsaved composer is reset and its pending handoff dropped. */}
-        <div className="mc-zone mc-zone--actions" data-zone="actions">
-        <DraftHeaderActions discardScope={draftId ? 'saved-draft' : 'composer'} onDiscard={() => {
+      <DraftStrip fallbackName={(composing && job?.name) || 'Untitled job'} discardScope={draftId ? 'saved-draft' : 'composer'}
+        stages={<StageStrip compact stage={stage} composing={noJobs || newJobMode || !job} reversible={neverRun} onSelect={selectStage} />}
+        onDiscard={() => {
           if (!window.confirm('Discard draft? Nothing has run. The draft and any pending handoff are deleted.')) return;
           const finish = () => { clearPendingHubSeed(); onSeedConsumed?.(); setComposerNonce(n => n + 1); applySelection({ ...NEW_JOB_SELECTION }); };
           if (draftId) void clearDraft(draftId).then(r => { if (r.ok) finish(); else window.alert(r.reason); });
           else finish();
         }} />
-        </div>
-      </div>
     </div>
   ) : null, active);
 
-  const createFromComposer = useCallback((c: { name: string; goal: string; projectId: string; preset: JobPreset | null; crew: string[]; settings: Partial<JobSettings>; afterJobId?: string; replaceTeam?: boolean; sourceFiles?: PickedSourceFile[]; workspaceId?: string }) => {
+  const createFromComposer = useCallback((c: { name: string; goal: string; projectId: string; preset: JobPreset | null; crew: string[]; settings: Partial<JobSettings>; afterJobId?: string; replaceTeam?: boolean; sourceFiles?: PickedSourceFile[]; workspaceId?: string; files?: AttachedFile[] }) => {
     const j = { ...(draftId ? (jobs.find(x => x.id === draftId) ?? newJob(c.name, c.projectId, c.goal, c.settings)) : newJob(c.name, c.projectId, c.goal, c.settings)) };
     const existing = draftId ? jobs.find(x => x.id === draftId) : undefined;
     if (existing && existing.roles.length && !c.preset && !c.replaceTeam) {
@@ -838,6 +800,8 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
       });
     }
     for (const id of j.ticketIds ?? []) linkTicketToJob(id, j.id);
+    /* v6.8.8.12 s1 — files dropped before there was a draft to hold them: held on this Mac until Go, as the draft's own are. */
+    if (c.files?.length) void commands.attach(j.id, c.files).then(r => { if (!r.ok || r.problems?.length) logJob(j.id, { kind: 'error', text: `Attached files: ${[...(r.ok ? [] : [r.reason ?? 'not saved']), ...(r.problems ?? [])].join(' ')}` }); });
     refreshEstimate(j.id);
     if (seed && Array.isArray(seed.files)) {
       for (const f of seed.files) {
@@ -981,9 +945,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
         ) : (composing || noJobs || !job) ? (
           <Composer key={`${draftId ?? `seed:${seed?.name ?? "new"}`}:${composerNonce}`} projects={projects} presets={presets.jobs} rolePresets={presets.roles} catalogs={catalogs} connections={connections} jobs={jobs} seed={seed ?? null}
             draft={draftId ? jobs.find(j => j.id === draftId) ?? null : null}
-            onCreate={createFromComposer} onCancel={jobs.length ? () => {
-              setDraftId(null); setComposing(false); onSeedConsumed?.();
-            } : undefined} onEditTeam={() => { setDraftId(null); setComposing(false); setSheet({ kind: 'team' }); setPreRunStage('team'); }} onNavigate={onNavigate} />
+            onCreate={createFromComposer} onEditTeam={() => { setDraftId(null); setComposing(false); setSheet({ kind: 'team' }); setPreRunStage('team'); }} onNavigate={onNavigate} />
         ) : (
           <>
             <div className="hub-job-sticky hub-actions-bar" data-job-sticky-header>
@@ -1778,639 +1740,6 @@ function Scoreboard({ job, running }: { job: HubJob; running: boolean }) {
           );
         })}
       </div>
-    </div>
-  );
-}
-
-// ── Composer ─────────────────────────────────────────────────────────────────
-/* ── v6.6.6.9 reissue (owner) — DRAFT-STAGE HEADER ACTIONS ─────────────────────
-   Save as preset / Create job live in the composer (it owns the form state);
-   the draft-stage header pill shows them beside Discard draft. The composer
-   PUBLISHES its ready actions here from an effect (never during render); only
-   the header pill subscribes, so publishing cannot loop the composer. */
-export interface ComposerActions { canCreate: boolean; summary: string; save: () => void; create: () => void }
-let composerActions: ComposerActions | null = null;
-const composerActionListeners = new Set<() => void>();
-export function publishComposerActions(a: ComposerActions | null): void { composerActions = a; composerActionListeners.forEach(f => f()); }
-export function currentComposerActions(): ComposerActions | null { return composerActions; }
-function subscribeComposerActions(fn: () => void): () => void { composerActionListeners.add(fn); return () => { composerActionListeners.delete(fn); }; }
-
-/** The compact draft-stage action array inside the header pill (Discard + Save + Create). */
-export function DraftHeaderActions({ onDiscard, discardScope }: { onDiscard: () => void; discardScope: 'saved-draft' | 'composer' }) {
-  const a = useSyncExternalStore(subscribeComposerActions, currentComposerActions, currentComposerActions);
-  return (
-    <div className="mc-draft-actions" role="group" aria-label="Draft actions" data-draft-actions>
-      {a && <span className={`mc-draft-ready ${a.canCreate ? 'is-ready' : 'is-blocked'}`} data-draft-ready={a.canCreate ? 'ready' : 'blocked'} title={a.summary}>{a.canCreate ? 'Ready to create' : 'Not ready'}</span>}
-      <MissionActionButton type="button" className="btn btn-ghost btn-sm mc-discard" data-discard-draft data-discard-scope={discardScope}
-        title="Discard draft — nothing has run. Returns to a clean New Job; the draft does not come back." onClick={onDiscard}>Discard draft</MissionActionButton>
-      {a && <MissionActionButton type="button" className="btn btn-ghost btn-sm" data-draft-action="save-preset" disabled={!a.canCreate} onClick={a.save}
-        title="Save this goal, crew and settings as a job preset (yours, editable on the Squad page).">Save as preset</MissionActionButton>}
-      {a && <MissionActionButton type="button" className="btn btn-primary btn-sm" data-draft-action="create" disabled={!a.canCreate} onClick={a.create}
-        title={a.canCreate ? a.summary : 'Add a goal and a crew (and meet the preset requirements) first.'}>Create job →</MissionActionButton>}
-    </div>
-  );
-}
-
-export function Composer({ projects, presets, rolePresets, catalogs, connections = [], jobs, seed, draft, onCreate, onCancel, onEditTeam, onNavigate }: {
-  projects: ReturnType<typeof useSharedProjects>[0]; presets: JobPreset[]; rolePresets: ReturnType<typeof usePresets>['roles'];
-  catalogs: HubWorkspaceProps['catalogs']; connections?: ProviderConnection[]; jobs: HubJob[]; seed: HubWorkspaceProps['seed'];
-  onCreate: (c: { name: string; goal: string; projectId: string; preset: JobPreset | null; crew: string[]; settings: Partial<JobSettings>; afterJobId?: string; replaceTeam?: boolean; sourceFiles?: PickedSourceFile[]; workspaceId?: string }) => void;
-  draft?: HubJob | null;
-  onCancel?: () => void;
-  onEditTeam?: () => void;
-  onNavigate?: (page: string) => void;
-}) {
-  /* v6.1.2 — a caller can open this composer already filled in (Memory's
-     "hand these to a crew", Projects, the Roundtable). Nothing is created and
-     nothing is charged: the user still reads it and presses Create. */
-  const seeded = seed?.presetId ? presets.find(p2 => p2.id === seed.presetId) ?? null : null;
-  const restoredPreset = draft?.presetName ? presets.find(p2 => p2.name === draft.presetName) ?? null : null;
-  const [name, setName] = useState(seed?.name ?? draft?.name ?? '');
-  const [goal, setGoal] = useState(seed?.goal ?? draft?.goal ?? seeded?.goal ?? '');
-  /* §A10 — the durable draft is the authority on rehydration. A draft that
-     SAYS it is standalone stays standalone through remount; the Project #1
-     default applies only to a draft that has never been bound either way. The
-     intentional default of a fresh New Job to Project #1 is unchanged. */
-  const [seedProjectId, setSeedProjectId] = useState(
-    seed?.projectId ?? (seed?.standalone ? '' : projects[0]?.id ?? ''),
-  );
-  /* ⚠️ AUDIT §4 — THE DURABLE DRAFT IS THE ONLY READER OF THIS FACT.
-     Selecting "Standalone — job files only" used to set component-local state
-     AND patch the draft: two copies of one truth, and the local copy won on any
-     path that re-derived it, so an explicit Standalone selection could fall
-     back to Project #1 across a rerender or remount. While a draft exists,
-     `projectId` is DERIVED from it and cannot drift. Local state exists only
-     before a draft does (a seeded composer). The intentional Project #1 default
-     for a fresh New Job is unchanged — it lives in `beginDraft`. */
-  const projectId = draft ? (isStandaloneJob(draft) ? '' : draft.projectId) : seedProjectId;
-  const setProjectId = useCallback((id: string) => { if (!draft) setSeedProjectId(id); }, [draft]);
-  const [preset, setPreset] = useState<JobPreset | null>(seeded ?? restoredPreset);
-  const existingTeam = !!(draft?.roles.length);
-  const [replaceTeam, setReplaceTeam] = useState(false);
-  const connectedPreset = (r: (typeof rolePresets)[number]) => {const c=connections.find(c=>c.id===providerIdForSpeaker(r.provider));const model=r.model || defaultTextModel(r.provider,catalogs[r.provider]);return !!c?.credentialPresent && c.configComplete!==false && !!model && !!catalogs[r.provider]?.some(m=>m.id===model) && workerFitness(roleFromPreset(r,model),{audio:false,textOnly:true,write:r.canWrite,tools:[],structuredOutput:r.kind==='lead'}).fit==='proven';};
-  const suggestedCrew = [rolePresets.find(r=>r.kind==='lead'&&connectedPreset(r)),rolePresets.find(r=>r.kind!=='lead'&&r.canWrite&&connectedPreset(r))].filter((r):r is (typeof rolePresets)[number]=>!!r).map(r=>r.name);
-  const [crew, setCrew] = useState<string[]>(draft?.roles.length ? draft.roles.map(r => r.name) : seeded?.crew ?? (suggestedCrew.length===2?suggestedCrew:['Lead','Implementer']));
-  /* v6.6.4.2 — bind to the selected Project's durable files (all, unless a
-     seed/draft already named a subset or explicit none). */
-  const seedFileNames = Array.isArray(seed?.files) ? seed!.files.map(f => typeof f === 'string' ? f : f.name) : [];
-  const [rtFiles, setRtFiles] = useState<PickedSourceFile[]>([]);
-  /* §4 — the draft answers for itself here too; a standalone draft must not
-     resolve to Project #1 when the composer builds its initial scope. */
-  const initialProject = draft
-    ? (isStandaloneJob(draft) ? undefined : projects.find(p => p.id === draft.projectId))
-    : projects.find(p => p.id === (seed?.projectId ?? (seed?.standalone ? '' : projects[0]?.id ?? '')));
-  const [localSettings, setLocalSettings] = useState<Partial<JobSettings>>(() => {
-    /* v6.8.6.2 Gate I — a seeded frozen plan (the integration batch's combined plan) arrives attached,
-       exactly as if the owner had attached the same bytes. A repair seed keeps its own binding below. */
-    const base = { ...(draft?.settings ?? seeded?.settings ?? {}), ...(!draft && seed?.buildPlan && !seed.repairPacket ? { buildPlan: seed.buildPlan } : {}) };
-    return { maxParallel:1, reviewPolicy:'final-output' as const, jobCeilingUsd:DEFAULT_HUB_TARGET_USD, /* v6.8.2.2 A3 — a NEW composer is Advisory unless its draft already carries a posture */ ...(draft ? {} : { spendPosture: newDefaultPosture(Number(base.jobCeilingUsd ?? DEFAULT_HUB_TARGET_USD)) }), ...base, ...composerScopeFromState(initialProject, draft ? draft.settings : base, seedFileNames) };
-  });
-  /* ⚠️ v6.6.6.2 §2.1 / §5.2 RCA — THE SECOND AUTHORITY.
-     `projectId` was made a derived read of the durable draft in v6.6.6.1, but
-     `localSettings` stayed a component-local COPY initialised once from
-     `draft.settings`. The Project binding therefore lived in two places: the
-     draft (authoritative, patched by the select) and this copy (stale). Any
-     path that rebuilt scope from the local copy — preset application, source
-     tabs, a late re-render — could reintroduce Project-derived source policy
-     after an explicit Standalone choice, which is exactly the fall-back the
-     owner kept seeing.
-
-     The binding-bearing fields now follow the draft on every render. Everything
-     else in the composer (goal text, ceilings, crew options) stays local, so
-     typing is not fighting a store. */
-  const settings = useMemo(() => {
-    if (!draft) return localSettings;
-    return {
-      ...localSettings,
-      sourcePolicy: draft.settings.sourcePolicy,
-      /* Under a dynamic policy the local resolution is the live answer; the
-         draft deliberately stores no list to resurrect. */
-      ...(draft.settings.sourcePolicy === 'all-project-sources'
-        ? {}
-        : { filesInScope: draft.settings.filesInScope, namedSources: draft.settings.namedSources }),
-      output: draft.settings.output,
-    };
-  }, [localSettings, draft]);
-  /* §2 (owner constraint) — ONE WRITE PATH FOR BINDING-BEARING SETTINGS.
-     `settings` now READS those fields from the durable draft, so a setter that
-     only touched the local copy would be a write nobody could see: the next
-     render would overwrite it from the draft. Rather than audit twenty
-     callsites, the setter itself is durable — any update that touches a
-     binding-bearing field is patched onto the draft as well. Everything else
-     (goal, ceilings, crew preferences) stays local, so typing is not fighting
-     the store. */
-  const BINDING_KEYS = ['sourcePolicy', 'filesInScope', 'namedSources', 'output'] as const;
-  const setSettings = (update: Partial<JobSettings> | ((s: Partial<JobSettings>) => Partial<JobSettings>)) => {
-    /* Gate D exercised this setter while staging and exposed a React boundary
-       violation in the Gate-B implementation: `patchJob` ran FROM INSIDE the
-       `setLocalSettings` updater, updating HubWorkspace while React was still
-       evaluating Composer's state transition. Compute once from the current
-       authority and perform the two writes sequentially instead. */
-    const current = settingsRef.current;
-    const next = typeof update === 'function' ? update(current) : { ...current, ...update };
-    if (draft) {
-      /* ⚠️ A DYNAMIC PROJECT SCOPE IS NOT A FILE LIST (v6.6.4.2 P0).
-         `all-project-sources` means "whatever this Project holds, now" — so
-         persisting the resolved names would freeze a snapshot into the draft
-         and a file added later would silently fall out of scope. The policy
-         and the output are always durable; the resolved names are durable
-         only when they ARE the owner's answer (an explicit selection). */
-      const dynamic = next.sourcePolicy === 'all-project-sources';
-      const keys = dynamic ? (['sourcePolicy', 'output'] as const) : BINDING_KEYS;
-      const touched = keys.filter(k => next[k] !== current[k]);
-      if (touched.length) {
-        const patch: Partial<JobSettings> = {};
-        for (const k of touched) (patch as Record<string, unknown>)[k] = next[k];
-        patchJob(draft.id, j => ({ settings: { ...j.settings, ...patch } }));
-      }
-    }
-    /* Keep same-tick callers from reading the previous presentation state. */
-    settingsRef.current = next;
-    setLocalSettings(next);
-  };
-  /* The derived view, for the durable comparison above. */
-  const settingsRef = useRef(settings);
-  settingsRef.current = settings;
-  const [afterJobId, setAfterJobId] = useState(draft?.afterJobId ?? '');
-  const [sourceMode, setSourceMode] = useState<'project' | 'roundtable' | 'repository' | 'audio' | 'previous' | 'external'>(draft?.codeJob || seeded?.requirements?.requiresRepository ? 'repository' : 'project');
-  /* v6.6.6 §4 — the contained source staged for THIS draft. The workspace id is
-     the draft's own id, exactly as Interact Coding keys a workspace by the
-     conversation id, so two drafts never share a contained copy. */
-  const [sourceSnapshot, setSourceSnapshot] = useState<SourceSnapshot | null>(() => repositorySnapshotForDraft(draft));
-  const [sourceWorkspaceId] = useState(() => draft?.id ?? `job_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`);
-  /* ── §7.1 — BUILD FROM PLAN: ATTACHING THE CONTRACT ──────────────────────
-     The plan is read, hashed and PARSED here, in the browser, using the same
-     `planClaims` parser the Test Bench CLI uses. If the appendix does not parse
-     the attachment is refused with the parser's own message and line number:
-     a job that carries a plan LocAI cannot read would promise to build claims
-     nobody could enumerate. Freezing the receipt at attach time is what makes
-     `Plan stale — replan required` meaningful later. */
-  const [buildPlanError, setBuildPlanError] = useState('');
-  const attachBuildPlan = async (file: File) => {
-    setBuildPlanError('');
-    try {
-      const text = await file.text();
-      /* v6.8.6.2 Gate I — the same parse/freeze/stage path, shared with text plans (buildPlanIntake). */
-      const receipt = await stageBuildPlan(await freezeBuildPlanText(file.name, text), file.name, text);
-      setSettings(s => ({ ...s, buildPlan: receipt }));
-    } catch (error) {
-      setBuildPlanError(error instanceof Error ? error.message : String(error));
-    }
-  };
-
-  const attachAudio = async (file: File) => {
-    const dataUrl = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file); });
-    const durationSeconds = await new Promise<number>((resolve, reject) => { const audio = document.createElement('audio'); audio.preload = 'metadata'; audio.onloadedmetadata = () => { const d = Number.isFinite(audio.duration) ? audio.duration : 0; URL.revokeObjectURL(audio.src); resolve(d); }; audio.onerror = () => reject(new Error('This audio file could not be read.')); audio.src = URL.createObjectURL(file); });
-    const originalBase64 = dataUrl.split(',')[1] ?? '';
-    const format = (file.name.split('.').pop() || file.type.split('/').pop() || '').toLowerCase().replace('x-wav', 'wav');
-    setSettings(s => ({ ...s, audioSource: { name: file.name, mimeType: file.type || `audio/${format}`, format, durationSeconds, originalBytes: file.size, originalBase64, payloadBase64: originalBase64, startSeconds: 0, endSeconds: durationSeconds, /* §7 (recovery) — the whole file IS the payload; there is no derivative and
-       therefore no contained file. Claiming `/inputs/audio/<name>` here was a
-       path that never existed. `materialized` means "what will be sent is
-       decided", which for a whole-file scope is true from the moment it is
-       attached; `path` stays empty until bytes are actually written. */
-      materialized: true, path: '', sourceAssetId: `audio_${Date.now().toString(36)}` } }));
-  };
-  useEffect(() => {
-    /* A draft that is explicitly standalone must not be re-bound to Project #1
-       by this fallback; only an unbound, draft-less composer takes the default. */
-    if (!draft && !projectId && !seed?.standalone && projects[0]) setProjectId(projects[0].id);
-  }, [projects, projectId, draft, seed, setProjectId]);
-  useEffect(() => {
-    const p = projectId ? projects.find(x => x.id === projectId) ?? null : null;
-    if (!p) return;
-    /* Durable: this rebuilds Project scope, which is binding-bearing. */
-    setSettings(s => {
-      const next = composerScopeFromState(p, s);
-      if (next.sourcePolicy === s.sourcePolicy
-        && (next.filesInScope ?? []).join('\0') === (s.filesInScope ?? []).join('\0')
-        && (next.namedSources ?? []).join('\0') === (s.namedSources ?? []).join('\0')) return s;
-      return { ...s, ...next };
-    });
-  }, [projectId, projects]);
-  const applyPreset = (p: JobPreset | null) => {
-    setPreset(p);
-    if (p) {
-      setGoal(p.goal); setCrew(p.crew); setReplaceTeam(true);
-      setSettings(s2 => ({ ...s2, ...(p.settings ?? {}), ...composerScopeFromState(projects.find(x => x.id === projectId), p.settings) }));
-      if (p.requirements?.requiresRepository) setSourceMode('repository');
-    }
-  };
-  const selectedPresets = crew.map(name => rolePresets.find(r => r.name === name)).filter((r): r is NonNullable<typeof r> => !!r);
-  const displayedRoles = existingTeam && !replaceTeam ? draft!.roles : selectedPresets.map(p=>roleFromPreset(p,defaultTextModel(p.provider,catalogs[p.provider])));
-  const lead=displayedRoles.find(r=>r.kind==='lead')??displayedRoles[0];
-  const leadModel=lead?.model??'';
-  const planningPriceKnown=!!lead&&!!leadModel&&!rateFor(lead.provider,leadModel).assumed;
-  const setupIssues = displayedRoles.flatMap(r=>{const c=connections.find(c=>c.id===providerIdForSpeaker(r.provider));return !r.model||!catalogs[r.provider]?.some(m=>m.id===r.model)?[`${r.name}: choose a supported model on Team.`]:!c?.credentialPresent||c.configComplete===false?[`${r.name}: connect ${labelOf(r.provider)} in Accounts → Connections before planning.`]:[];});
-  const projectionBase = draft ?? newJob('Draft projection', projectId, goal, settings);
-  const planEst = planRange({ ...projectionBase, goal, projectId, roles: displayedRoles, settings: { ...projectionBase.settings, ...settings } });
-  const project = projects.find(p => p.id === projectId);
-  const inventory = projectFileInventory(project);
-  const requirementProblems = [
-    preset?.requirements?.requiresTicketBundle && !seed?.ticketIds?.length ? 'Start this workflow from Work Queue with selected tickets.' : '',
-    preset?.requirements?.requiresRepository && !sourceSnapshot && !seed?.repoRootId ? (preset.sourceIntent === 'self' ? 'LocAI (This Repo) is unavailable or has not finished staging.' : 'Choose and stage a repository.') : '',
-    preset?.requirements?.requiresBuildPlan && !settings.buildPlan ? 'Attach the external Build Plan.' : '',
-    preset?.requirements?.requiresAudio && !settings.audioSource ? 'Attach an audio clip.' : '',
-  ].filter(Boolean);
-  const canCreate = goal.trim().length > 0 && (existingTeam || crew.length > 0) && requirementProblems.length === 0;
-
-  /* §13 — two different questions, kept apart on purpose.
-     `buildCrew` is the CONFIGURATION the owner set; the master never rewrites
-     it. `effectiveFailover` is what the scheduler will actually do, which is
-     the configuration AND the master together. Reading one for the other is
-     exactly how the old card made turning the parent off look like the
-     children had changed. */
-  const buildCrew = buildCrewOf(settings);
-  /* ⚠️ §2.6 — THIS USED TO SEARCH THE DOM FOR TEXT.
-     It scanned every button/anchor for one whose text was exactly "Squad" and
-     clicked it. That is not navigation; it is a side effect that silently does
-     nothing the moment copy or structure changes. Navigation now comes from
-     the app, as an explicit callback. */
-  const openSquad = () => {
-    if (onNavigate) onNavigate('hub-account');
-  };
-  /* v6.6.6.9 reissue (owner) — publish the draft's ready actions to the header pill (effect, not render). */
-  const draftSummary = `Crew: ${existingTeam && !replaceTeam ? draft!.roles.length : selectedPresets.length} roles · Files: ${(settings.filesInScope ?? []).length + rtFiles.length} · Planning projection: ${planningPriceKnown ? `${fmtUsd(planEst.low)} – ${fmtUsd(planEst.high)}` : 'Unknown'} · Build Crew: ${buildCrew.enabled ? 'On' : 'Off'}${buildCrew.enabled ? ` · ${effectiveFailover(settings)}` : ''}`;
-  useEffect(() => {
-    publishComposerActions({ canCreate, summary: draftSummary, save: () => saveJobPreset({ name: name || 'Untitled preset', hint: goal.slice(0, 80), goal, crew, settings }), create: () => onCreate({ name, goal: afterJobId ? chainedGoal(jobs.find(j => j.id === afterJobId)!, goal) : goal, projectId, preset, crew, settings, afterJobId: afterJobId || undefined, replaceTeam, sourceFiles: rtFiles, workspaceId: sourceSnapshot ? sourceWorkspaceId : undefined }) });
-  });
-  useEffect(() => () => publishComposerActions(null), []);
-  return (
-    <div className="hub-composer nj-composer" data-tai-avoid>
-      {onCancel && <button type="button" className="btn btn-ghost nj-close" onClick={onCancel} title="Back to the current job">×</button>}
-      <section className="nj-card" data-section="identity">
-        <div className="nj-card-head">
-          <div className="nj-card-icon" aria-hidden>◉</div>
-          <div>
-            <h2 className="nj-title">Job identity & goal</h2>
-            <p className="nj-sub">Tell the crew what we&rsquo;re building.</p>
-          </div>
-        </div>
-        <div className="hub-composer-grid hub-composer-identity">
-          <label className="hub-field" title="The shared project this crew works in. Files, memory and chats are the ones every space already sees."><span>Project</span>
-            <select value={projectId} data-project-binding onChange={e => {
-              const id = e.target.value;
-              const next = projects.find(p => p.id === id) ?? null;
-              /* §A10 — ONE transition, and it lands on the DURABLE draft at
-                 once. The pre-v6.6.6.1 handler changed local state to '' and
-                 left the persisted draft on Project #1 until something else
-                 happened to persist it. */
-              /* §5.2 — ONE write. When a draft exists it is the authority and
-                 the only thing written; the derived `settings`/`projectId`
-                 reads above re-render the controlled select from it. With no
-                 draft (a seeded composer) the local copy is the authority. */
-              if (draft) {
-                patchJob(draft.id, j => {
-                  const b = bindJobToProject(j.settings, next, isStandaloneJob(j) ? 'standalone' : 'project');
-                  return { projectId: b.projectId, workspaceKind: b.workspaceKind, settings: { ...j.settings, ...b.settings } };
-                });
-                /* Keep the local copy's non-binding fields consistent so a
-                   later local write cannot resurrect the old scope. */
-                setLocalSettings(s2 => ({ ...s2, ...bindJobToProject(s2, next, projectId ? 'project' : 'standalone').settings }));
-              } else {
-                const binding = bindJobToProject(settings, next, projectId ? 'project' : 'standalone');
-                setProjectId(binding.projectId);
-                setSettings(s2 => ({ ...s2, ...bindJobToProject(s2, next, projectId ? 'project' : 'standalone').settings }));
-              }
-            }}>
-              {projects.map(p => <option key={p.id} value={p.id}>{p.name}{p.origin ? ` · ${labelOf(p.origin === 'claude' ? 'anthropic' : p.origin as Speaker)}` : ''}</option>)}
-              <option value="">{STANDALONE_OPTION_LABEL}</option>
-            </select></label>
-          <label className="hub-field" title="Short, for the list."><span>Job name</span><input value={name} onChange={e => setName(e.target.value)} placeholder="Untitled job" /></label>
-          <label className="hub-field" title="A saved job: goal, crew and settings. Built-ins are protected; your own are editable on the Squad tab."><span>Preset</span>
-            <select value={preset?.id ?? ''} onChange={e => applyPreset(presets.find(p => p.id === e.target.value) ?? null)}>
-              <option value="">— none —</option>
-              {/* v6.6.6.6 Gate C — Benchmarks are a first-class, labelled kind. */}
-              <optgroup label="Workflows">
-                {presets.filter(p => !p.benchmark).map(p => <option key={p.id} value={p.id} title={p.hint}>{p.name}{p.builtIn ? '' : ' (yours)'}</option>)}
-              </optgroup>
-              {presets.some(p => p.benchmark) && (
-                <optgroup label="Benchmarks">
-                  {presets.filter(p => p.benchmark).map(p => <option key={p.id} value={p.id} title={p.hint} data-benchmark={p.benchmark}>Benchmark · {p.name}{p.builtIn ? '' : ' (yours)'}</option>)}
-                </optgroup>
-              )}
-            </select></label>
-          <label className="hub-field" title="Continue intentionally from prior outputs. It includes prior context; it does not rerun the previous job."><span>Previous job context</span>
-            <select value={afterJobId} onChange={e => setAfterJobId(e.target.value)}>
-              <option value="">— none —</option>
-              {jobs.filter(j => j.status === 'done').map(j => <option key={j.id} value={j.id}>{j.name}</option>)}
-            </select></label>
-        </div>
-        <label className="hub-field hub-brief nj-goal" title="The Lead reads this and plans tasks from it. Say what done looks like; name files if you know them."><span>Goal</span>
-          <textarea rows={4} value={goal} onChange={e => setGoal(e.target.value)} placeholder="What done looks like. Name files if you know them." maxLength={4000} />
-          <span className="nj-count">{goal.length} / 4000</span>
-        </label>
-      </section>
-
-      <section className="nj-card" data-section="crew">
-        <div className="nj-card-head">
-          <div className="nj-card-icon" aria-hidden>⬡</div>
-          <div>
-            <h2 className="nj-title">Crew</h2>
-            <p className="nj-sub">Who will work on this?</p>
-          </div>
-          <button type="button" className="hub-linkbtn nj-manage" onClick={openSquad} title="Open Squad to edit role presets. Models and ceilings for this job stay on Team.">Manage presets →</button>
-        </div>
-        <details data-guided-setup aria-label="Crew recommendations"><summary>Why this crew?</summary><ul>{displayedRoles.map(r=><li key={r.id} data-recommended-role={r.name}>{r.name} · {r.model||'model needed'} — {r.canWrite?'writes in the approved workspace':'read-only'} · {r.ceilingUsd>0?`role hard stop $${r.ceilingUsd.toFixed(2)}`:'no role wallet ceiling'}</li>)}</ul></details>
-        {!!setupIssues.length&&<div role="status" data-setup-issues>{setupIssues.map(x=><p key={x}>{x}</p>)}{suggestedCrew.length===2&&!existingTeam&&<button type="button" className="btn btn-ghost" onClick={()=>setCrew(suggestedCrew)}>Use connected crew</button>}</div>}
-        {!!requirementProblems.length&&<div role="status">{requirementProblems.join(' ')}</div>}
-        {existingTeam && !replaceTeam ? (
-          <div>
-            <div className="hub-fine">Current Team is preserved: {draft!.roles.map(r => r.name + ' (' + (r.model || r.provider) + ')').join(', ')}</div>
-            <button type="button" className="btn btn-ghost" onClick={() => onEditTeam?.()}>Edit on Team</button>
-            <button type="button" className="btn btn-ghost" onClick={() => setReplaceTeam(true)}>Replace Team from presets</button>
-          </div>
-        ) : (
-          <>
-            <div className="nj-crew-grid">
-              {selectedPresets.map(r => {
-                const model = r.model || defaultTextModel(r.provider, catalogs[r.provider]);
-                return (
-                  <div key={r.id} className="nj-role-card" style={{ ['--tint' as string]: tintOf(r.provider) }} title={`${r.brief}\n\nDefault provider: ${labelOf(r.provider)}${r.canWrite ? ' · may write' : ' · read-only'}`}>
-                    <span className="nj-role-icon">{r.icon}</span>
-                    <div className="nj-role-meta">
-                      <strong>{r.name}</strong>
-                      <span className="hub-fine">{labelOf(r.provider)} · {model || 'default'}</span>
-                    </div>
-                    <button type="button" className="nj-role-x" aria-label={`Remove ${r.name}`} onClick={() => setCrew(crew.filter(c => c !== r.name))}>×</button>
-                  </div>
-                );
-              })}
-            </div>
-            <div className="nj-add-row">
-              <select aria-label="Add role" value="" onChange={e => { const n = e.target.value; if (n && !crew.includes(n)) setCrew([...crew, n]); }}>
-                <option value="">+ Add role</option>
-                {rolePresets.filter(r => !crew.includes(r.name)).map(r => <option key={r.id} value={r.name}>{r.icon} {r.name}</option>)}
-              </select>
-            </div>
-          </>
-        )}
-      </section>
-
-      <div className="nj-split hub-composer-main" data-independent-draft-columns>
-        <div className="nj-column" data-draft-column="sources"><section className="nj-card hub-sources-card" data-section="sources"><p className="hub-fine" data-recommended-boundary>{sourceSnapshot?'Contained copy; original source stays unchanged.':project?`${inventory.length} available Project files; only selected scope is read.`:'Standalone job workspace; no Project sources included.'}</p>
-          <div className="nj-card-head">
-            <div className="nj-card-icon" aria-hidden>▤</div>
-            <div>
-              <h2 className="nj-title">Sources &amp; context</h2>
-              <p className="nj-sub">What are they working from?</p>
-            </div>
-          </div>
-          <div className="nj-source-tabs" role="tablist">
-            {([
-              ['project', project ? 'Project files' : 'Project files · none'],
-              ['roundtable', 'Roundtable'],
-              ['repository', 'Repository'],
-              ['audio', 'Audio clip'],
-              ['previous', 'Previous job'],
-              ['external', 'External input'],
-            ] as const).map(([id, label]) => (
-              <button key={id} type="button" role="tab" aria-selected={sourceMode === id} className={`nj-source-tab ${sourceMode === id ? 'on' : ''} ${id === 'project' && !project ? 'is-empty' : ''}`} data-source-tab={id} title={id === 'project' && !project ? 'Standalone — there is no Project, so no Project files are in scope.' : undefined} onClick={() => {
-                setSourceMode(id);
-              }}>{label}</button>
-            ))}
-          </div>
-          {sourceMode === 'project' && (
-            <div className="nj-source-body">
-              {project && inventory.length > 0 ? (
-                <>
-                  <div className="nj-scope-line">
-                    <strong>{(settings.filesInScope ?? []).length} file{(settings.filesInScope ?? []).length === 1 ? '' : 's'} in scope</strong>
-                    <span hidden>{project.files.length} project file{project.files.length === 1 ? '' : 's'} in scope</span>
-                    <span className="hub-fine">{project.name}</span>
-                    <span style={{ flex: 1 }} />
-                    <button type="button" className="hub-linkbtn" title="Every file this Project holds, now and later — a dynamic scope."
-                      onClick={() => setSettings(s2 => ({ ...s2, ...defaultProjectScope(project) }))}>all</button>
-                    <button type="button" className="hub-linkbtn" onClick={() => setSettings(s2 => ({ ...s2, filesInScope: [], namedSources: [], sourcePolicy: 'none' }))}>none</button>
-                  </div>
-                  {/* v6.6.5.1 §8 — selectable source chips in the shared chip
-                      language. Each chip carries its CANONICAL file id, so the
-                      visible selection, the `N files in scope` line and the
-                      created job's source scope are the same set rather than
-                      three lists that happen to agree today. Selection is by
-                      name because that is what `scopeForSelectedFiles` and
-                      `effectiveSourceNames` resolve against; the id is on the
-                      element so a test can prove the chip is the record. */}
-                  <div className="src-chips" data-inventory="project-files">
-                    {inventory.map(f => {
-                      const chosen = settings.filesInScope ?? [];
-                      const on = chosen.includes(f.name);
-                      return (
-                        <button key={f.id} type="button" className={`src-chip ${on ? 'on' : ''}`}
-                          data-file-id={f.id} data-file-name={f.name} aria-pressed={on}
-                          onClick={() => setSettings(s2 => ({ ...s2, ...scopeForSelectedFiles(project, on ? (s2.filesInScope ?? []).filter(n => n !== f.name) : [...(s2.filesInScope ?? []), f.name]) }))}
-                          title={`${f.bytes.toLocaleString()} chars${on ? ' · in scope' : ' · not in scope'}`}>
-                          {on && <span className="src-chip-mark" aria-hidden>✓</span>}
-                          <span className="src-chip-name">{f.name}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </>
-              ) : project
-                ? <div className="hub-fine">This project has no files yet. The crew works from the goal alone.</div>
-                /* v6.6.6.6 Gate I2 — Standalone: there is NO Project, so nothing here
-                   may look selected. The job's own workspace is its file authority. */
-                : <div className="nj-no-project" data-no-project>
-                    <strong>Standalone — no Project</strong>
-                    <span className="hub-fine">No Project files are in scope. This job reads and writes only its own job files; add sources from the other tabs or choose a Project above.</span>
-                  </div>}
-            </div>
-          )}
-          {sourceMode === 'roundtable' && <div className="nj-source-body"><RoundtableSourcePicker value={rtFiles} onChange={setRtFiles} /></div>}
-          {sourceMode === 'repository' && (
-            /* ── v6.6.6 §4 — INPUT MEANS INPUT ──────────────────────────────
-               This tab used to show an **Output** selector, so `Repository`
-               named two opposite things: the code we work FROM here, and where
-               writes LAND in Run Setup. Output already exists in Run Setup and
-               is unchanged; the duplicate is gone. What was missing entirely
-               was any owner-facing way to bring code IN — which is precisely
-               what blocked the first live self-heal smoke, with a hardened ZIP
-               intake sitting one call away in scripts/heal/intake.mjs. */
-            <div className="nj-source-body">
-              <SourceIntakeCard
-                workspaceId={sourceWorkspaceId}
-                snapshot={sourceSnapshot}
-                preferredRootId={preset?.sourceIntent === 'self' ? 'self' : undefined}
-                clearLabel="Remove Repository"
-                onClear={async () => {
-                  if (draft && jobHasExecuted(draft)) return { ok: false, error: 'This repository can no longer be removed because work has executed.' };
-                  const discarded = await healDiscard(sourceWorkspaceId);
-                  if (!discarded.ok) return { ok: false, error: discarded.error ?? 'The contained repository could not be discarded.' };
-                  if (draft && !removeRepositoryFromJob(draft.id)) return { ok: false, error: 'This repository can no longer be removed because work has executed.' };
-                  setSettings(s => ({ ...s, containedSource: undefined, repoRoot: undefined }));
-                  return { ok: true };
-                }}
-                onSnapshot={next => {
-                  setSourceSnapshot(next);
-                  /* The job's source scope IS the contained copy once one
-                     exists, so the count and the execution scope stay one set. */
-                  setSettings(s => ({
-                    ...s,
-                    containedSource: next
-                      ? { kind: next.kind, label: next.label, files: next.fileCount, bytes: next.totalBytes, fingerprint: next.fingerprint, rootId: next.rootId }
-                      : undefined,
-                  }));
-                }}
-              />
-            </div>
-          )}
-          {sourceMode === 'audio' && (
-            <div className="nj-source-body audio-source-card" data-audio-source>
-              {!settings.audioSource ? (
-                <label className="audio-source-drop"><strong>Attach audio</strong><span>Local bytes stay canonical; nothing is sent until Run.</span>
-                  <input type="file" accept="audio/*,.wav" onChange={e => { const f = e.target.files?.[0]; if (f) void attachAudio(f); }} />
-                </label>
-              ) : (
-                /* §14/§15 — the canonical Audio Clip Source. Waveform, playback,
-                   scrub, handles, direct times, Play Selection, and a
-                   materialization that writes REAL bytes into the contained
-                   workspace with clip and source hashes. The tablature policy
-                   applies when the goal is a tablature task, and is enforced
-                   again in preflight before any fetch (§16). */
-                <AudioClipSource
-                  source={settings.audioSource}
-                  jobId={sourceSnapshot ? sourceWorkspaceId : draft?.id}
-                  tablature={/tablature|guitar tab/i.test(goal)}
-                  onChange={next => setSettings(s => ({ ...s, audioSource: next }))}
-                  onRemove={() => setSettings(s => ({ ...s, audioSource: undefined }))}
-                />
-              )}
-            </div>
-          )}
-          {sourceMode === 'previous' && (
-            <div className="nj-source-body">
-              <label className="hub-field"><span>Previous Job Context</span>
-                <select value={afterJobId} onChange={e => setAfterJobId(e.target.value)}>
-                  <option value="">— none —</option>
-                  {jobs.filter(j => j.status === 'done').map(j => <option key={j.id} value={j.id}>{j.name}</option>)}
-                </select>
-              </label>
-              <div className="hub-fine">Includes prior outputs as context. It does not rerun the previous job.</div>
-            </div>
-          )}
-          {sourceMode === 'external' && (
-            <div className="nj-source-body">
-              <div className="nj-drop">Drag & drop is available on Ticket attachments. For job sources, pick Project files or Roundtable files above — exact bytes are captured at create.</div>
-            </div>
-          )}
-        </section><section className="nj-card" data-section="build-from-plan" data-build-from-plan>
-            <div className="nj-card-head">
-              <div className="nj-card-icon" aria-hidden>◇</div>
-              <div>
-                <h2 className="nj-title">Build From Plan</h2>
-                <p className="nj-sub">Build a release against a frozen build plan and its release claims.</p>
-              </div>
-            </div>
-            {!settings.buildPlan ? (
-              <label className="bfp-drop">
-                <strong>Attach a build plan</strong>
-                <span>Markdown with a machine-readable claim appendix. It is hashed and parsed here; nothing is sent.</span>
-                <input type="file" accept=".md,text/markdown,text/plain"
-                  onChange={e => { const f = e.target.files?.[0]; if (f) void attachBuildPlan(f); }} />
-              </label>
-            ) : (
-              <div className="bfp-summary">
-                <strong>{settings.buildPlan.label}</strong>
-                <span className="hub-fine">
-                  release {settings.buildPlan.release} · {settings.buildPlan.claims.length} claims ·
-                  {' '}{settings.buildPlan.claims.filter(c => c.required && !c.deferredBy).length} required ·
-                  {' '}plan SHA <code>{settings.buildPlan.sha256.slice(0, 12)}</code> ·
-                  {' '}claim manifest <code>{settings.buildPlan.claimManifestSha256.slice(0, 12)}</code>
-                </span>
-                <span className="hub-fine">
-                  The Lead receives the plan path, this SHA and the exact claim ids. Every required claim must be
-                  mapped to a task before the plan can be approved.
-                </span>
-                <button type="button" className="hub-linkbtn" onClick={() => setSettings(s => ({ ...s, buildPlan: undefined }))}>Remove</button>
-              </div>
-            )}
-            {buildPlanError && <p className="bench-stage-error" role="alert">This plan was not accepted: {buildPlanError}</p>}
-          </section></div>
-        <div className="nj-column" data-draft-column="run"><section className="nj-card" data-section="run">
-            <div className="nj-card-head">
-              <div className="nj-card-icon" aria-hidden>⚙</div>
-              <div>
-                <h2 className="nj-title">Run setup</h2>
-                <p className="nj-sub">How should it run?</p>
-              </div>
-            </div>
-            <p className="hub-fine" data-run-recommendation>Known planning projection: {planningPriceKnown?`${fmtUsd(planEst.low)}–${fmtUsd(planEst.high)}`:'Unknown'}. Choose Output and Review for the result you need. Parallel workers share the job target; role wallets remain hard stops. Native artifact checks need no hosted execution.</p><div data-normal-run-setup className="nj-run-grid">
-              <label className="hub-field" title="Where writes go.">Output
-                <select value={settings.output ?? 'project'} onChange={e => setSettings(s => ({ ...s, output: e.target.value as JobSettings['output'] }))}>
-                  <option value="project">Project files</option><option value="job">job workspace (standalone)</option><option value="repo">repository (dev launcher)</option>
-                </select>
-              </label>
-              <label className="hub-field" title="Roles running at once."><span>Parallel workers</span>
-                <select value={settings.maxParallel ?? 3} onChange={e => setSettings(s => ({ ...s, maxParallel: Math.max(1, Math.min(5, Number(e.target.value) || 3)) }))}>
-                  {[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}</option>)}
-                </select>
-              </label>
-              <label className="hub-field"><span>Review policy</span>
-                <ReviewPolicySelect value={reviewPolicyOf(settings.reviewPolicy || settings.reviewGate !== undefined ? settings : { reviewPolicy: 'final-output' })} onChange={p => setSettings(s => ({ ...s, ...withReviewPolicy(p) }))} />
-              </label>
-              <label className="hub-field" title="Stop the whole job at this spend. 0 = none."><span>Job ceiling $</span>
-                <input type="number" min={0} step={0.5} value={settings.jobCeilingUsd ?? 0} onChange={e => setSettings(s => ({ ...s, jobCeilingUsd: Math.max(0, Number(e.target.value) || 0) }))} />
-              </label>
-            </div>
-            {/* v6.8.2.1 Lane C — one Spending posture replaces the two owner-facing Unknown switches. */}
-            <SpendingPosture fullSend={settings.fullSend} state={settings.fullSend ? (settings.fullSend.disarmedAt ? 'disarmed' : 'armed') : 'inactive'} ceilingUsd={settings.jobCeilingUsd ?? 0} legacyUnknownApproved={!!settings.allowUnknownSpend}
-              posture={settings.spendPosture} onPosture={spendPosture => setSettings(s => ({ ...s, spendPosture }))}
-              onRevokeLegacy={() => setSettings(s => ({ ...s, allowUnknownSpend: false }))}
-              onArm={o => setSettings(s => ({ ...s, fullSend: { armedAt: Date.now(), uncapped: o.uncapped, ...(o.uncapped && o.uncappedConfirmed ? { uncappedConfirmedAt: Date.now() } : {}) } }))}
-              onDisarm={() => setSettings(s => ({ ...s, fullSend: undefined }))} />
-            <ExecutionControl value={settings.execution} surface="hub" hideUnknownCost onChange={execution=>setSettings(s=>({...s,execution}))}/>
-          </section><section className="nj-card" data-section="resilience" data-build-crew>
-            <div className="nj-card-head">
-              <div className="nj-card-icon" aria-hidden>♻</div>
-              <div>
-                <h2 className="nj-title">Resilience / Build Crew</h2>
-                <p className="nj-sub">Keep this job going, even if a model stops.</p>
-              </div>
-              <label className="nj-toggle" title="Master switch. It turns recovery behaviour on and off. It does not change what the options below are set to.">
-                <span>{buildCrew.enabled ? 'On' : 'Off'}</span>
-                <input type="checkbox" data-build-crew-master checked={buildCrew.enabled}
-                  onChange={e => setSettings(s => ({ ...s, buildCrew: setBuildCrewPreference(s, 'enabled', e.target.checked) }))} />
-              </label>
-            </div>
-            {/* ⚠️ NOT aria-disabled. The children stay editable while the master
-                is off — that is the point of retaining configuration — so
-                telling assistive technology they are disabled would be a lie
-                about operability. Inactivity is conveyed by the visible state
-                (`On · inactive`, dimming, the explanatory line below) and by
-                `data-crew-active`, never by a semantics claim the control does
-                not honour. */}
-            <label className="hub-rail-row"><span>If a worker stops</span><select value={buildCrew.recoveryPolicy ?? (buildCrew.autoFailover ? 'cost-aware' : 'ask')} onChange={e=>setSettings(s=>({...s,buildCrew:{...buildCrewOf(s),recoveryPolicy:e.target.value as 'ask'|'resume-same'|'cost-aware'}}))}><option value="ask">Ask me</option><option value="resume-same">Resume same worker</option><option value="cost-aware">Cost-aware failover</option></select></label>
-            <div className={`nj-res-rows ${buildCrew.enabled ? '' : 'crew-inactive'}`} data-build-crew-children data-crew-active={buildCrew.enabled ? 'true' : 'false'}>
-              {([
-                ['durableCheckpoints', 'Durable checkpoints', 'A Build Ledger checkpoint is stored before every provider call, so a replacement worker gets receipts rather than a replay.'],
-                ['resumeSameWorkspace', 'Resume same workspace', 'A replacement worker continues the same contained copy. Drift blocks resume rather than fabricating continuity.'],
-              ] as const).map(([key, label, help]) => (
-                <label className="nj-res-row" key={key} title={help}>
-                  <span>{label}</span>
-                  <input type="checkbox" data-build-crew-child={key} checked={buildCrew[key]}
-                    onChange={e => setSettings(s => ({ ...s, buildCrew: setBuildCrewPreference(s, key, e.target.checked) }))} />
-                  {/* §23.7 — the state carries a word and a tone, not a tick alone.
-                      A child that is ON while the master is OFF says so: its
-                      configuration is intact and simply not running. */}
-                  <span className={`nj-pill ${buildCrew[key] ? (buildCrew.enabled ? 'on' : 'held') : ''}`}>
-                    {buildCrew[key] ? (buildCrew.enabled ? 'On' : 'On · inactive') : 'Off'}
-                  </span>
-                </label>
-              ))}
-            </div>
-            {!buildCrew.enabled && (
-              <p className="hub-fine">
-                Build Crew is off, so none of this runs. Your settings above are kept exactly as they are and come
-                back unchanged when you turn it on.
-              </p>
-            )}
-          </section></div>
-      </div>
-
-      {seed?.ticketIds?.length ? <div className="hub-fine" data-repair-bundle-summary>Repair Bundle: {seed.ticketIds.length} selected ticket{seed.ticketIds.length === 1 ? '' : 's'}{seed.repoRootId ? ` · contained code job on repository “${seed.repoRootId}” (fixed copy)` : ''}{seed.releaseBucket ? ` · target ${seed.releaseBucket}` : ''} · structured context retained</div> : null}
-      {requirementProblems.length > 0 && <div className="hub-attention" role="status" data-preset-requirements><span className="hub-fine">{requirementProblems.join(' ')}</span>{preset?.requirements?.requiresTicketBundle && !seed?.ticketIds?.length && <button type="button" className="btn btn-ghost btn-sm" onClick={() => onNavigate?.('hub-queue')}>Open Work Queue</button>}</div>}
-
-      {/* v6.6.6.9 reissue (owner) — Save as preset / Create job moved into the draft-stage header pill. */}
     </div>
   );
 }

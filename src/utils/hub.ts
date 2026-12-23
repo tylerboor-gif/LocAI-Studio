@@ -2403,7 +2403,7 @@ export async function clearDraft(jobId: string): Promise<{ ok: boolean; reason?:
   setJobs(prev => prev.filter(j => j.id !== jobId));
   /* v6.6.6.6 Gate I1 — no resurrection: the draft's ledger goes with it. */
   try { discardJobLedger(jobId); } catch { /* no ledger yet */ }
-  try { const { deleteJobFiles } = await import('./jobFiles'); await deleteJobFiles(jobId); } catch { /* files are the draft's own; a failed delete leaves orphan bytes, not wrong state */ }
+  try { const { deleteJobFiles } = await import('./jobFiles'); await deleteJobFiles(jobId); await (await import('./hubJobFiles')).dropHeldFiles(jobId); } catch { /* files are the draft's own; a failed delete leaves orphan bytes, not wrong state */ }
   try { const { clearPendingHubSeed } = await import('./hubSeed'); clearPendingHubSeed(); } catch { /* no seed store */ }
   clearAttention('hub', 'plan-approval');
   return { ok: true };

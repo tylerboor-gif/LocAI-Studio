@@ -12,6 +12,7 @@ import { loadProjects } from '../utils/projectChat';
 import { getTickets } from '../utils/tickets';
 import { fmtUsd } from '../utils/hubCost';
 import { HubSheet } from './HubMissionControlUI';
+import { Select } from './ui';
 import { captureRoundtableFiles, shortHash, type SourceCapture } from '../utils/sourceCapture';
 import { acquireDependency, approveDependency, describeDependencyRequest, requestDependency, type DependencyRequest } from '../utils/dependencyAccess';
 
@@ -32,10 +33,8 @@ export function RoundtableSourcePicker({ value, onChange }: { value: PickedSourc
   return (
     <div className="hub-field">
       <span>Roundtable source <span className="hub-fine">(optional — e.g. a design sprint&rsquo;s BUILD_PLAN.md; exact bytes are copied into the job, the Roundtable is not changed)</span></span>
-      <select value={sessionId} onChange={e => setSessionId(e.target.value)}>
-        <option value="">None</option>
-        {sessions.map(s => <option key={s.id} value={s.id}>{s.name} · {s.files.length} files</option>)}
-      </select>
+      <Select label="Roundtable source" width="full" portal value={sessionId} data-roundtable-source onChange={setSessionId}
+        options={[{ value: '', label: 'None' }, ...sessions.map(s => ({ value: s.id, label: `${s.name} · ${s.files.length} files` }))]} />
       {/* v6.6.5.1 §9 — the same chip language as Project Files. A saved
           Roundtable file is a finite document, so it gets the same control.
           Provenance stays Roundtable: each chip toggles an exact captured file

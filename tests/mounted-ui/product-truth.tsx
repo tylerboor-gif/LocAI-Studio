@@ -200,8 +200,8 @@ await provesAsync({claim:['billing.reconciliation.separate_truth','ledger.spend.
  } finally {proto.put=put;proto.add=add;proto.delete=del;proto.clear=clear;}
 });
 
-provesStatic({claim:undefined as never,id:'product679.supplemental_visual_tokens',sourceRef:'46-v676.css applied Account panes, Draft columns, mission controls, source wells and readable Ledger'},()=>{
- const css=readFileSync('src/styles/46-v676.css','utf8');assert.match(css,/account-surface/);assert.match(css,/nj-column\{display:flex;flex-direction:column/);assert.match(css,/mission-action/);assert.match(css,/lb-table/);
+provesStatic({claim:undefined as never,id:'product679.supplemental_visual_tokens',sourceRef:'46-v676.css applied Account panes, mission controls, source wells and readable Ledger; 99-v68812-new-job.css Draft columns'},()=>{
+ const css=readFileSync('src/styles/46-v676.css','utf8');assert.match(css,/account-surface/);assert.match(readFileSync('src/styles/99-v68812-new-job.css','utf8'),/\.hnj-column \{ display: grid; gap: 16px; align-content: start; min-width: 0; \}/);assert.match(css,/mission-action/);assert.match(css,/lb-table/);
 });
 finishEvidenceSuite('v6.7.9 production product truth');
 

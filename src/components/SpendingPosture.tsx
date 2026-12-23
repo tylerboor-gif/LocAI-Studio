@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FullSendAuthorization } from '../utils/fullSendAuthority';
 import { FULL_SEND_UNCAPPED_DISCLOSURE, type FullSendState } from '../utils/fullSendAuthority';
+import { Toggle } from './ui';
 import { isSpendPosture, postureCopy, selectedPosture, type SpendPosture } from '../utils/spendPosture';
 
 /* ── v6.8.2.1 Lane C — ONE SPENDING POSTURE (replaces the two owner-facing Unknown switches) ──────────────────────
@@ -8,6 +9,28 @@ import { isSpendPosture, postureCopy, selectedPosture, type SpendPosture } from 
    🤘 Full Send: one explicit, job-scoped authorization, armed here and bound when you approve the plan. Optionally the
    UNCAPPED variant turns the ceiling into an ALERT (never "a cap"). It never grants file, network, credential or tool
    authority. The typed dimensions under it (general Unknown, execution Unknown, ceiling mode) stay separate in storage. */
+/** What arming Full Send says and asks, before it is armed. Shared with the new-job page (HubNewJob.tsx). */
+export function FullSendConfirm({ ceilingUsd, explicitHard, advisory, onArm, onCancel }: { ceilingUsd: number; explicitHard: boolean; advisory: boolean; onArm: (o: { uncapped: boolean; uncappedConfirmed: boolean }) => void; onCancel: () => void }) {
+  const [uncapped, setUncapped] = useState(false), [uncappedOk, setUncappedOk] = useState(false);
+  const ceiling = ceilingUsd > 0 ? `$${ceilingUsd.toFixed(2)}` : null;
+  return (
+    <div className="sp-confirm" role="group" aria-label="Arm Full Send">
+      <p><b>Full Send lets this job continue when model, tool or runtime prices are Unknown, without asking again.</b> Unknown charges are recorded as unresolved — never as $0 and never as capped. It covers spending only: files, network, credentials, tools, scope and Stop Job are unchanged.</p>
+      <div className="sp-check"><Toggle checked={uncapped} disabled={explicitHard} label="Also remove the hard spending stop" data-full-send-uncapped onChange={v => { setUncapped(v); setUncappedOk(false); }} /> <span>{explicitHard ? 'Hard Stop selected; switch the job posture to Advisory to remove it.' : 'Also remove the hard spending stop'}{!explicitHard && ceiling ? ` (${ceiling} becomes an alert target)` : ''}</span></div>
+      {uncapped ? (
+        <div className="sp-disclosure" data-uncapped-disclosure>
+          <p>{FULL_SEND_UNCAPPED_DISCLOSURE}</p>
+          <div className="sp-check"><Toggle checked={uncappedOk} label="I understand Full Send removes the hard spending stop" data-full-send-understood onChange={setUncappedOk} /> <span>I understand.</span></div>
+        </div>
+      ) : <p className="sp-fine">{ceiling ? `${advisory ? 'Your target stays Advisory; metering and all other authority remain on.' : `Your ${ceiling} Hard Stop is kept for future requests.`}` : 'Without a ceiling, only Unknown-price approval changes.'}</p>}
+      <div className="locai-pill-group">
+        <button type="button" className="locai-pill sp-arm on" data-full-send-arm disabled={uncapped && !uncappedOk} onClick={() => onArm({ uncapped, uncappedConfirmed: uncapped && uncappedOk })}>Arm Full Send for this job</button>
+        <button type="button" className="locai-pill" onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  );
+}
+
 export function SpendingPosture({ fullSend, state, ceilingUsd, legacyUnknownApproved, onArm, onDisarm, onRevokeLegacy, locked, posture, onPosture }: {
   fullSend?: FullSendAuthorization; state: FullSendState; ceilingUsd: number; legacyUnknownApproved?: boolean;
   onArm: (opts: { uncapped: boolean; uncappedConfirmed: boolean }) => void; onDisarm: () => void; onRevokeLegacy?: () => void;
@@ -15,7 +38,6 @@ export function SpendingPosture({ fullSend, state, ceilingUsd, legacyUnknownAppr
   /** v6.8.2.2 Lane A3 — the job-total posture (absent = pre-6.8.2.2 job: hard, inherited). */ posture?: SpendPosture; onPosture?: (next: SpendPosture) => void;
 }) {
   const [step, setStep] = useState<'idle' | 'confirm'>('idle');
-  const [uncapped, setUncapped] = useState(false), [uncappedOk, setUncappedOk] = useState(false);
   const armed = state === 'armed' || state === 'active';
   const explicitHard = isSpendPosture(posture) && posture.mode === 'hard';
   const advisory = (isSpendPosture(posture) && posture.mode === 'advisory') || (!!fullSend?.uncapped && !explicitHard);
@@ -46,22 +68,7 @@ export function SpendingPosture({ fullSend, state, ceilingUsd, legacyUnknownAppr
           {legacyUnknownApproved && <p className="sp-line">Unknown spend was already approved for this job. <button type="button" className="locai-pill" onClick={onRevokeLegacy}>Revoke</button></p>}
           {!locked && step === 'idle' && <button type="button" className="locai-pill sp-arm" data-full-send-start onClick={() => setStep('confirm')}>🤘 Full Send…</button>}
           {locked && <p className="sp-fine">Full Send is armed before a plan is approved; revise the plan to arm it for a new approval.</p>}
-          {!locked && step === 'confirm' && (
-            <div className="sp-confirm" role="group" aria-label="Arm Full Send">
-              <p><b>Full Send lets this job continue when model, tool or runtime prices are Unknown, without asking again.</b> Unknown charges are recorded as unresolved — never as $0 and never as capped. It covers spending only: files, network, credentials, tools, scope and Stop Job are unchanged.</p>
-              <label className="sp-check"><input type="checkbox" checked={uncapped} disabled={explicitHard} onChange={e => { setUncapped(e.target.checked); setUncappedOk(false); }} /> {explicitHard ? 'Hard Stop selected; switch the job posture to Advisory to remove it.' : 'Also remove the hard spending stop'}{!explicitHard && ceiling ? ` (${ceiling} becomes an alert target)` : ''}</label>
-              {uncapped ? (
-                <div className="sp-disclosure" data-uncapped-disclosure>
-                  <p>{FULL_SEND_UNCAPPED_DISCLOSURE}</p>
-                  <label className="sp-check"><input type="checkbox" aria-label="I understand Full Send removes the hard spending stop" checked={uncappedOk} onChange={e => setUncappedOk(e.target.checked)} /> I understand.</label>
-                </div>
-              ) : <p className="sp-fine">{ceiling ? `${advisory ? 'Your target stays Advisory; metering and all other authority remain on.' : `Your ${ceiling} Hard Stop is kept for future requests.`}` : 'Without a ceiling, only Unknown-price approval changes.'}</p>}
-              <div className="locai-pill-group">
-                <button type="button" className="locai-pill sp-arm on" data-full-send-arm disabled={uncapped && !uncappedOk} onClick={() => { onArm({ uncapped, uncappedConfirmed: uncapped && uncappedOk }); setStep('idle'); }}>Arm Full Send for this job</button>
-                <button type="button" className="locai-pill" onClick={() => { setStep('idle'); setUncapped(false); setUncappedOk(false); }}>Cancel</button>
-              </div>
-            </div>
-          )}
+          {!locked && step === 'confirm' && <FullSendConfirm ceilingUsd={ceilingUsd} explicitHard={explicitHard} advisory={advisory} onArm={o => { onArm(o); setStep('idle'); }} onCancel={() => setStep('idle')} />}
         </>
       ) : (
         <>

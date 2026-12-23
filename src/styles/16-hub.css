@@ -208,12 +208,7 @@
 .hub-score-roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 4px 14px; }
 .hub-score-role { display: grid; grid-template-columns: 110px 1fr 48px; gap: 6px; align-items: center; font-size: 11px; }
 .hub-bar-est { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 5px; border: 1px dashed var(--text-dimmer); box-sizing: border-box; }
-
-.hub-composer { background: var(--bg2); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; min-height: 0; }
-.hub-composer-head { display: flex; justify-content: space-between; align-items: center; }
 .hub-composer-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px 16px; }
-.hub-composer .hub-field select, .hub-composer .hub-field input, .hub-composer .hub-field textarea { font: inherit; font-size: 12px; padding: 6px 8px; border-radius: 8px; background: var(--bg3); color: var(--text); border: 1px solid var(--border); width: 100%; }
-.hub-composer-foot { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
 .hub-chips { display: flex; flex-wrap: wrap; gap: 5px; }
 .hub-chip { font: inherit; font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg3); color: var(--text-dim); cursor: pointer; }
 .hub-chip.on { border-color: var(--tint, var(--accent)); color: var(--text); background: color-mix(in srgb, var(--tint, var(--accent)) 16%, var(--bg3)); }

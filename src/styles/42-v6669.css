@@ -56,11 +56,6 @@
    Only the draft stage: the pill no longer stretches across the row with an
    empty middle; Discard draft · Save as preset · Create job → sit together. */
 /* (final recovery F2 supersedes the fit-content pill: the draft header now uses three zones.) */
-.mc-draft-actions { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; margin-left: 8px; }
-.mc-draft-actions .btn { white-space: nowrap; }
-.mc-draft-ready { font-size: 11px; font-weight: 650; padding: 3px 9px; border-radius: 999px; white-space: nowrap;
-  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent); color: var(--text-dim); }
-.mc-draft-ready.is-ready { color: var(--text); border-color: color-mix(in srgb, var(--green) 45%, var(--border)); background: color-mix(in srgb, var(--green) 10%, transparent); }
 
 /* ── reissue D1 — Projects LocAI Source: vertical in the narrow rail ───────── */
 .locai-card--rail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
@@ -90,21 +85,6 @@
 
 /* ── v6.6.6.9 final recovery F2 — draft header: identity · CENTERED progress · actions on structural glass ── */
 .mc-compose[data-draft-compose] { width: 100%; }
-.mc-compose[data-draft-compose] .mc-draft-zones { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: 14px; row-gap: 8px; min-width: 0; }
-.mc-draft-zones .mc-zone--identity { justify-self: start; display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
-.mc-draft-zones .mc-zone--progress { justify-self: center; min-width: 0; }
-.mc-draft-zones .mc-zone--actions { justify-self: end; min-width: 0; }
-.mc-draft-zones .mc-draft-actions { margin-left: 0; padding: 5px 6px; border-radius: 14px;
-  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
-  background: color-mix(in srgb, var(--bg-panel) 72%, transparent);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2);
-  box-shadow: 0 1px 0 color-mix(in srgb, #fff 8%, transparent) inset, 0 6px 18px -12px rgba(0,0,0,.35); }
-@media (max-width: 1100px) {
-  .mc-compose[data-draft-compose] .mc-draft-zones { grid-template-columns: minmax(0, 1fr); }
-  .mc-draft-zones .mc-zone--progress { justify-self: center; }
-  .mc-draft-zones .mc-zone--actions { justify-self: stretch; }
-  .mc-draft-zones .mc-draft-actions { justify-content: flex-end; }
-}
 
 /* ── v6.6.6.9 final recovery C — artifact stage ───────────────────────────
    C2: in expanded mode the ARTIFACT owns vertical scrolling (inside its frame);

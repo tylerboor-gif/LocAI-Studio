@@ -8,7 +8,7 @@ Built and checked on Linux. Nothing here is owner-Mac acceptance.
 
 The plan's five things to prove ([PLAN](PLAN.md)):
 
-1. **Faster CI and less builder friction.** Built (session 1). A green run took 293 s where a run had taken 600 to 1440 s, on a smaller set of files, so the two are not like for like ([GATE_S1](GATE_S1.md)). The kept Python and the kept Swift apps were seen reused in session 2's runs. The compile cache was left out (Ty, 12-22).
+1. **Faster CI and less builder friction.** Built (session 1). A green run took 293 s where a run had taken 600 to 1440 s, on a smaller set of files, so the two are not like for like ([GATE_S1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.11/docs/build-contract/v6.8.8.11/GATE_S1.md)). The kept Python and the kept Swift apps were seen reused in session 2's runs. The compile cache was left out (Ty, 12-22).
 2. **Background work on the stage, cached voice previews, the Desktop Bridge grant.** Built (session 2). Ty's Mac check then found the Handover note and Check-up running looks too subtle and Dreaming right; session 3 made the two stronger. A real preview clip and macOS's own Automation question are not proven.
 3. **Model-callable look tools and one context across brains.** Built (session 3). The paid window is 64K, where the plan said 48K to 80K. No real look on any brain is proven.
 4. **Tip-and-label memory and recall.** Built (session 4). The upgrade of Ty's own memory file is not proven.

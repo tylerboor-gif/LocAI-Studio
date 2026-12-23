@@ -965,6 +965,12 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v68812-a3-needs.ts',
   // v6.8.8.12 s1 Gate A4: Opus 5.6 and GPT-6.3 Astra walked from detected to one Hub job, their records rehearsed in a copy of src/
   'tests/exact-models/v68812-intake-preflight.ts',
+  // v6.8.8.12 s1 Gate B: the New job page's four figures and what still needs Ty; pictures and held files, the goal's sentence about them
+  'tests/hub-execution/v68812-b-new-job.ts',
+  // v6.8.8.12 s1 Gate B mounted: the New job page on the real Hub and stores: strip, seats, how it runs, Full Send, files, audio, a plan, a kept team, a seed
+  'tests/mounted-ui/v68812-b-new-job-ui.tsx',
+  // v6.8.8.12 s1 Gate B layout (headless Chrome): two columns and one, nothing clipped, light and dark; the stage's readout never changes width
+  'tests/mounted-ui/v68812-b-layout.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

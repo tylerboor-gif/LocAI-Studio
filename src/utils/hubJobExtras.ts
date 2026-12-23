@@ -27,7 +27,7 @@ export interface JobAttachment {
   /** Saving the bytes failed; the file is not on the job. */
   error?: string;
   /** A PDF or Word file: read on this Mac with the Projects extractors; the crew reads its text as `readAs`. */
-  kind?: 'pdf' | 'docx';
+  kind?: 'pdf' | 'docx' | 'image';
   readAs?: string;
 }
 

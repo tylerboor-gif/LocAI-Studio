@@ -7,8 +7,6 @@
 .hub-stage-artifact .artifact-viewer { min-width:0; overflow:visible; }
 .hub-stage-artifact .artifact-viewer iframe { display:block; width:100%; max-width:100%; overscroll-behavior:auto; }
 .hub-stage-artifact .artifact-viewer.is-expanded iframe { overscroll-behavior:contain; }
-.nj-add-row select { width: min(100%,240px); max-width:240px; }
-.nj-run-grid { min-width:0; }
 .workspace-create { display:flex; gap:4px; min-width:0; }
 .workspace-create input { min-width:0; flex:1; }
 .workspace-create button { flex:none; min-width:32px; min-height:32px; }

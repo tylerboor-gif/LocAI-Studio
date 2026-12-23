@@ -25,8 +25,28 @@ export function usePendingFiles(existing: ReadonlyArray<{ name: string; bytes: n
   return { files, problems, add, remove: (name: string) => setFiles(current.current.filter(f => f.name !== name)), clear: () => { setFiles([]); setProblems([]); } };
 }
 
+/** The files of a drop, a dropped folder's included (its files, and those of the folders in it). Hidden files are left out;
+ *  a folder is read to FOLDER_FILES files, so a whole disk dropped by mistake ends. v6.8.8.12 s1 (Gate B): a folder used to
+ *  arrive as one unreadable "file". */
+export const FOLDER_FILES = 60;
+export async function filesOfDrop(dt: DataTransfer): Promise<File[]> {
+  type Entry = { isFile: boolean; isDirectory: boolean; name: string; file?: (ok: (f: File) => void, no: (e: unknown) => void) => void; createReader?: () => { readEntries: (ok: (e: Entry[]) => void, no: (e: unknown) => void) => void } };
+  // The entries must be taken in the event itself; the list is empty after it.
+  const entries = Array.from(dt.items ?? []).map(i => (i as unknown as { webkitGetAsEntry?: () => Entry | null }).webkitGetAsEntry?.() ?? null), plain = Array.from(dt.files ?? []);
+  if (!entries.some(e => e?.isDirectory)) return plain;
+  const out: File[] = [];
+  const walk = async (e: Entry | null): Promise<void> => {
+    if (!e || out.length >= FOLDER_FILES || e.name.startsWith('.')) return;
+    if (e.isFile) { const f = await new Promise<File | null>(res => e.file!(res, () => res(null))); if (f) out.push(f); return; }
+    const reader = e.createReader!();
+    for (;;) { const some = await new Promise<Entry[]>(res => reader.readEntries(res, () => res([]))); if (!some.length) break; for (const x of some) await walk(x); }
+  };
+  for (const e of entries) await walk(e);
+  return out;
+}
+
 /** Props that make any element a drop target for files. */
-export function useFileDrop(onFiles: (files: FileList) => void) {
+export function useFileDrop(onFiles: (files: ArrayLike<File>) => void) {
   const [dragging, setDragging] = useState(false);
   const has = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
   return {
@@ -34,7 +54,7 @@ export function useFileDrop(onFiles: (files: FileList) => void) {
     dropProps: {
       onDragOver: (e: DragEvent) => { if (!has(e)) return; e.preventDefault(); setDragging(true); },
       onDragLeave: (e: DragEvent) => { if (e.currentTarget === e.target) setDragging(false); },
-      onDrop: (e: DragEvent) => { if (!e.dataTransfer?.files?.length) return; e.preventDefault(); setDragging(false); onFiles(e.dataTransfer.files); },
+      onDrop: (e: DragEvent) => { if (!e.dataTransfer?.files?.length) return; e.preventDefault(); setDragging(false); void filesOfDrop(e.dataTransfer).then(f => { if (f.length) onFiles(f); }); },
       'data-file-drop': dragging ? 'over' : 'ready',
     },
   };

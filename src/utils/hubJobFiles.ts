@@ -43,20 +43,23 @@ export const ATTACH_LIMITS = {
 export const ATTACH_TYPES = ['txt', 'md', 'markdown', 'csv', 'tsv', 'json', 'xml', 'yaml', 'yml', 'toml', 'ini', 'html', 'htm', 'css', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'py', 'rb', 'go', 'rs', 'java', 'kt', 'swift', 'c', 'h', 'cpp', 'hpp', 'cs', 'php', 'sh', 'sql', 'svg', 'log', 'srt', 'vtt'] as const;
 /** Documents read through the Projects extractors. */
 export const DOCUMENT_TYPES = ['pdf', 'docx'] as const;
+/** v6.8.8.12 s1 (Gate B): pictures, kept as they are. The crew can put one in what it builds; nobody reads words from it. */
+export const IMAGE_TYPES = ['png', 'jpg', 'jpeg', 'webp', 'gif'] as const;
 /** One plain sentence for the screen. */
-export const ATTACH_LIMITS_TEXT = `Text files (txt, md, csv, json, html, code and similar) up to ${fmtBytes(ATTACH_LIMITS.textBytes)} each; PDF and Word (.docx) files up to ${fmtBytes(ATTACH_LIMITS.documentBytes)} and ${ATTACH_LIMITS.documentPages} pages each. ${ATTACH_LIMITS.files} files and ${fmtBytes(ATTACH_LIMITS.totalBytes)} in all.`;
+export const ATTACH_LIMITS_TEXT = `Text files (txt, md, csv, json, html, code and similar) up to ${fmtBytes(ATTACH_LIMITS.textBytes)} each; PDF and Word (.docx) files up to ${fmtBytes(ATTACH_LIMITS.documentBytes)} and ${ATTACH_LIMITS.documentPages} pages each; pictures (png, jpg, webp, gif) up to ${fmtBytes(ATTACH_LIMITS.documentBytes)} each. ${ATTACH_LIMITS.files} files and ${fmtBytes(ATTACH_LIMITS.totalBytes)} in all.`;
 
-export type AttachKind = 'text' | 'pdf' | 'docx';
+export type AttachKind = 'text' | 'pdf' | 'docx' | 'image';
 /** A file read from the picker or a drop, ready to attach. `bytes` is the file's own size. A PDF or Word file carries its
  *  extracted `text` and its `original` bytes. */
 export interface AttachedFile { name: string; text: string; bytes: number; kind?: AttachKind; original?: { dataBase64: string; mimeType: string } }
 
 const MIME: Record<'pdf' | 'docx', string> = { pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
+const imageMime = (name: string) => `image/${extOf(name) === 'jpg' ? 'jpeg' : extOf(name)}`;
 const heldKey = (jobId: string) => `hub:job-held:${jobId}`;
 const extOf = (name: string) => (name.includes('.') ? name.split('.').pop()!.toLowerCase() : '');
 export const kindOf = (name: string): AttachKind | null => {
   const ext = extOf(name);
-  return (DOCUMENT_TYPES as readonly string[]).includes(ext) ? ext as 'pdf' | 'docx' : (ATTACH_TYPES as readonly string[]).includes(ext) ? 'text' : null;
+  return (DOCUMENT_TYPES as readonly string[]).includes(ext) ? ext as 'pdf' | 'docx' : (IMAGE_TYPES as readonly string[]).includes(ext) ? 'image' : (ATTACH_TYPES as readonly string[]).includes(ext) ? 'text' : null;
 };
 export const typeOf = (name: string) => { const k = kindOf(name); return k === 'pdf' ? 'PDF' : k === 'docx' ? 'Word' : (extOf(name) || 'text').toUpperCase(); };
 /** The job file the crew reads: the file itself, or a PDF or Word file's extracted text. */
@@ -76,7 +79,7 @@ export function attachProblem(name: string, bytes: number): string | null {
   const kind = kindOf(name);
   if (!kind) return `${name} is not a file the crew can read. ${ATTACH_LIMITS_TEXT}`;
   if (kind === 'text' && bytes > ATTACH_LIMITS.textBytes) return `${name} is ${fmtBytes(bytes)}; the limit for a text file is ${fmtBytes(ATTACH_LIMITS.textBytes)}.`;
-  if (kind !== 'text' && bytes > ATTACH_LIMITS.documentBytes) return `${name} is ${fmtBytes(bytes)}; the limit for a ${kind === 'pdf' ? 'PDF' : 'Word file'} is ${fmtBytes(ATTACH_LIMITS.documentBytes)}.`;
+  if (kind !== 'text' && bytes > ATTACH_LIMITS.documentBytes) return `${name} is ${fmtBytes(bytes)}; the limit for a ${kind === 'pdf' ? 'PDF' : kind === 'image' ? 'picture' : 'Word file'} is ${fmtBytes(ATTACH_LIMITS.documentBytes)}.`;
   return null;
 }
 
@@ -107,6 +110,7 @@ export async function readAttachments(files: ArrayLike<File>): Promise<{ files: 
     const problem = attachProblem(name, f.size);
     if (problem) { problems.push(problem); continue; }
     const kind = kindOf(name)!;
+    if (kind === 'image') { const o = binaryFile(name, new Uint8Array(await f.arrayBuffer()), imageMime(name)); out.push({ name, text: '', bytes: f.size, kind, original: { dataBase64: o.dataBase64!, mimeType: imageMime(name) } }); continue; }
     if (kind !== 'text') { const r = await readDocument(f, name, kind); if (typeof r === 'string') problems.push(r); else out.push(r); continue; }
     const text = typeof f.text === 'function' ? await f.text() : await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result ?? '')); r.onerror = () => rej(r.error); r.readAsText(f); });
     if (text.includes('\u0000')) { problems.push(`${name} looks like a binary file, not text. ${ATTACH_LIMITS_TEXT}`); continue; }
@@ -118,6 +122,7 @@ export async function readAttachments(files: ArrayLike<File>): Promise<{ files: 
 /** The job files one attachment becomes: the text the crew reads, and for a PDF or Word file its original too. */
 export function jobFilesOf(f: AttachedFile): Array<ExecutionFile & { role: JobFileRole }> {
   const kind = f.kind ?? kindOf(f.name) ?? 'text';
+  if (kind === 'image' && f.original) return [{ name: f.name, text: '', encoding: 'base64', dataBase64: f.original.dataBase64, mimeType: f.original.mimeType, role: 'input' }];
   if (kind === 'text' || !f.original) return [{ name: kind === 'text' ? f.name : readAsName({ name: f.name, kind }), text: f.text, role: 'input' }];
   return [
     { name: readAsName({ name: f.name, kind }), text: f.text, role: 'input' },
@@ -128,7 +133,7 @@ export function jobFilesOf(f: AttachedFile): Array<ExecutionFile & { role: JobFi
 /** The record shown on the job (and to the Lead before Go): name, type, size, never content. */
 export function recordOf(f: AttachedFile, from: JobAttachment['from'], addedAt: number, sha256 = ''): JobAttachment {
   const kind = f.kind ?? kindOf(f.name) ?? 'text';
-  return { name: f.name, bytes: f.bytes, type: typeOf(f.name), sha256, addedAt, from, state: 'held', ...(kind !== 'text' ? { kind, readAs: readAsName({ name: f.name, kind }) } : {}) };
+  return { name: f.name, bytes: f.bytes, type: typeOf(f.name), sha256, addedAt, from, state: 'held', ...(kind === 'image' ? { kind } : kind !== 'text' ? { kind, readAs: readAsName({ name: f.name, kind }) } : {}) };
 }
 
 /** Add `next` to `current` within the per-job limits. A file with a name already present replaces it. */
@@ -222,7 +227,14 @@ export async function removeHeldFile(store: ThreadStore, jobId: string, name: st
      the job's files but not from the brief or the goal, so its name stayed in both. */
   store.patch(jobId, j => {
     const attachments = (j.attachments ?? []).filter(x => x.name !== name);
-    if (!j.brief?.attached) return { attachments };
+    /* v6.8.8.12 s1: a job set up by hand has no brief; its goal carries the same sentence (hubNewJob.ts goalWithAttached). */
+    if (!j.brief?.attached) {
+      const was = attachedOf(j.attachments ?? []), now = attachedOf(attachments), line = was ? attachedLine(was) : '';
+      const swapped = (text: string) => (line && text.includes(line) ? (now ? text.replace(line, attachedLine(now)) : text.replace(`\n\n${line}`, '').replace(line, '').trim()) : text);
+      // The success criteria were written for this same goal, so they follow it (as in the brief's branch below).
+      const own = j.acceptanceContract && !j.acceptanceContract.approvedAt && j.acceptanceContract.goal === j.goal ? { acceptanceContract: { ...j.acceptanceContract, goal: swapped(j.acceptanceContract.goal) } } : {};
+      return { attachments, goal: swapped(j.goal), ...own };
+    }
     const attached = withoutAttached(j.brief.attached, name);
     /* Only the attached-files sentence changes, where it stands (the Lead may have revised the rest of the goal). The
        success criteria carry the goal they were written for; when that was this same goal, the same sentence changes
@@ -235,6 +247,14 @@ export async function removeHeldFile(store: ThreadStore, jobId: string, name: st
   });
   return true;
 }
+
+/** The same record as `briefAttached`, from what a job already holds. */
+export function attachedOf(attachments: readonly JobAttachment[]): HubBrief['attached'] {
+  const live = attachments.filter(a => !a.error);
+  return live.length ? { count: live.length, bytes: live.reduce((n, a) => n + a.bytes, 0), files: live.map(a => ({ name: a.name, type: a.type, bytes: a.bytes, ...(a.readAs ? { readAs: a.readAs } : {}) })) } : undefined;
+}
+/** A discarded draft's held bytes go with it. */
+export const dropHeldFiles = (jobId: string): Promise<void> => idbDelete(heldKey(jobId)).then(() => undefined);
 
 /** The brief's attached-files record without one file (by its name as attached); undefined when none is left. */
 export function withoutAttached(a: NonNullable<HubBrief['attached']>, name: string): HubBrief['attached'] {

@@ -28,7 +28,7 @@ await provesAsync({ claim: 'hub.draft_header_pill', id: 'reissue.p.draft_actions
   assert.ok(pill && pill.props['data-draft-compose'] !== undefined, 'the draft-stage header pill');
   const group = pill.findAll(n => n.props && n.props['data-draft-actions'] !== undefined)[0];
   const buttons = group.findAll(n => n.type === 'button').map(textOf);
-  assert.deepEqual(buttons, ['Discard draft', 'Save as preset', 'Create job →'], 'ONE action array in the pill, in this order');
+  assert.deepEqual(buttons, ['Discard draft', 'Save as preset', 'Create job'], 'ONE action array in the pill, in this order');
   assert.equal(r.root.findAll(n => !!n.props && n.props['data-section'] === 'ready').length, 0, 'the bottom "Ready to create" bar is gone');
   /* final recovery F2 — three deliberate zones, in order: identity · progress · actions. */
   assert.deepEqual(pill.findAll(n => !!n.props && typeof n.props['data-zone'] === 'string').map(n => n.props['data-zone']), ['identity', 'progress', 'actions']);
@@ -36,7 +36,7 @@ await provesAsync({ claim: 'hub.draft_header_pill', id: 'reissue.p.draft_actions
   assert.equal(r.root.findAll(n => n.type === 'button' && /Create job/.test(textOf(n))).length, 1, 'no duplicate Create button anywhere');
   const create = () => group.findAll(n => n.type === 'button' && n.props['data-draft-action'] === 'create')[0];
   assert.equal(create().props.disabled, true, 'not ready without a goal');
-  assert.equal(textOf(group.findAll(n => n.props && n.props['data-draft-ready'] !== undefined)[0]), 'Not ready');
+  assert.equal(textOf(group.findAll(n => n.props && n.props['data-draft-ready'] !== undefined)[0]), 'Needs you: write the goal');
   // Gate C mounts HubBatchWork before the composer, so the first textarea is
   // Independent requests. Target the actual Goal field explicitly.
   const goal = r.root.findAll(n => n.type === 'textarea' && n.props.placeholder === 'What done looks like. Name files if you know them.')[0];
@@ -50,7 +50,7 @@ await provesAsync({ claim: 'hub.draft_header_pill', id: 'reissue.p.draft_actions
     /* v6.8.7.5 Gate 6a — "Set it up by hand" already saved the draft; Create job turns that draft into the job. */
     const draftId = getJobs().find(j => j.status === 'draft')!.id;
     await act(async () => { g2.findAll(n => n.type === 'button' && n.props['data-draft-action'] === 'create')[0].props.onClick(); }); await settle();
-    assert.equal(getJobs().find(j => j.id === draftId)?.goal, 'Build a tiny site.', 'Create job → in the header creates the job');
+    assert.equal(getJobs().find(j => j.id === draftId)?.goal, 'Build a tiny site.', 'Create job in the header creates the job');
   }
   r.unmount();
 });
@@ -65,12 +65,13 @@ await provesAsync({ claim: 'hub.draft_header_pill', id: 'reissue.p.draft_stage_o
   r.unmount();
 });
 
-provesStatic({ claim: 'hub.draft_header_layout', id: 'recovery.f2.progress_centered_glass', sourceRef: 'src/styles/42-v6669.css .mc-draft-zones (final cascade)' }, () => {
-  const css = readFileSync('src/styles/42-v6669.css', 'utf8');
-  assert.match(css, /\.mc-compose\[data-draft-compose\] \.mc-draft-zones \{ display: grid; grid-template-columns: minmax\(0, 1fr\) auto minmax\(0, 1fr\);/, 'equal side tracks keep the progress track centered whatever the action width');
-  assert.match(css, /\.mc-draft-zones \.mc-zone--progress \{ justify-self: center;/);
-  assert.match(css, /\.mc-draft-zones \.mc-draft-actions \{[^}]*backdrop-filter: blur\(14px\)/, 'the action cluster sits on structural glass');
-  assert.match(css, /@media \(max-width: 1100px\) \{\s*\.mc-compose\[data-draft-compose\] \.mc-draft-zones \{ grid-template-columns: minmax\(0, 1fr\); \}/, 'narrow widths stack and stay usable');
+/* v6.8.8.12 s1 (Gate B, Ty 12-23): the draft's strip is its own shared Surface (.hnj-strip), one wrapping row, the actions held at
+   the right. The centred progress track of the old three-column row went with that layout. */
+provesStatic({ claim: 'hub.draft_header_layout', id: 'recovery.f2.progress_centered_glass', sourceRef: 'src/styles/99-v68812-new-job.css .hnj-strip; HubNewJob.DraftStrip (Surface)' }, () => {
+  const css = readFileSync('src/styles/99-v68812-new-job.css', 'utf8');
+  assert.match(css, /\.hnj-strip \{ display: flex; flex-wrap: wrap; align-items: center;/, 'narrow widths wrap and stay usable');
+  assert.match(css, /\.hnj-strip > \[data-zone="actions"\] \{ margin-left: auto; min-width: 0; \}/, 'the actions stay at the right whatever their width');
+  assert.match(readFileSync('src/components/HubNewJob.tsx', 'utf8'), /<Surface as="div" className="hnj-strip"/, 'the strip sits on the shared glass surface');
 });
 
 finishEvidenceSuite('v6.6.6.9 reissue — draft-stage header pill (owner request)');
