@@ -5,7 +5,8 @@ import '../../../src/index.css';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { HubAccountPage } from '../../../src/components/HubAccount';
-import { recordRawCatalog } from '../../../src/utils/modelDiscovery';
+import { learnAndIntegrate, recordRawCatalog, updatePacketFact, type PacketFact, type PacketField } from '../../../src/utils/modelDiscovery';
+import { setPacketRun } from '../../../src/utils/tai/analyst/runs';
 
 globalThis.fetch = (async () => new Response('{}', { headers: { 'Content-Type': 'application/json' } })) as typeof fetch;
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -14,7 +15,21 @@ const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector
 const $$ = (s: string) => Array.from(document.querySelectorAll<HTMLElement>(s));
 const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 
+/** A card as it stands after a look-up: Claude Opus 5.6's own page, its prices waiting for him (v6.8.8.12 s3, A3). */
+function gathered() {
+  recordRawCatalog('anthropic', [{ id: 'claude-opus-5-6', displayName: 'Claude Opus 5.6', maxInputTokens: 1_000_000, maxOutputTokens: 128_000 } as never]);
+  const id = learnAndIntegrate({ provider: 'anthropic', model: 'claude-opus-5-6', firstSeenAt: Date.now(), account: undefined } as never).id;
+  const at = { by: 'tia' as const, lookedAt: Date.now(), pagesRead: ['https://platform.claude.com/docs/en/models/opus-5-6/overview'] }, page = { sourceUrl: at.pagesRead[0], sourceTitle: 'Claude Opus 5.6 - Claude Platform Docs', fetchedAt: Date.now(), passage: 'Input $4 / MTok Output $20 / MTok' };
+  const known: Array<[PacketField, string]> = [['modalities.input', 'Text and images'], ['modalities.output', 'text'], ['thinking', 'Adaptive (always on)'], ['reasoning.defaultEffort', 'medium'], ['lifecycle.deprecation', 'Not sooner than December 21, 2027']];
+  for (const [f, value] of known) updatePacketFact(id, f, { ...at, ...page, value, status: 'known', source: page.sourceTitle } as PacketFact);
+  for (const [f, stated, amount] of [['pricing.input', '$4 / MTok', 4], ['pricing.output', '$20 / MTok', 20], ['pricing.cachedInput', '$0.20 / MTok', 0.2]] as const) updatePacketFact(id, f, { ...at, value: null, status: 'unknown', source: 'waiting', candidate: { stated, amount, ...page } } as PacketFact);
+  for (const f of ['tools.functionCalling', 'tools.hosted', 'temperature', 'pricing.tools'] as const) updatePacketFact(id, f, { ...at, value: null, status: 'unknown', source: 'looked', why: 'the pages read do not state it for this model' } as PacketFact);
+  setPacketRun({ key: 'anthropic:claude-opus-5-6', state: 'done', step: 'Done', done: 18, total: 18, at: Date.now(), reader: 'Claude Sonnet 5.5', usd: 0.0213 });
+}
+
 async function run() {
+  localStorage.setItem('locai-anthropic-key', 'made-up'); localStorage.setItem('grok-studio-gemini-key', 'made-up'); localStorage.setItem('grok-studio-openai-key', 'made-up');
+  gathered();
   recordRawCatalog('openai', ['gpt-9-first-listed-fixture', 'gpt-9-second-listed-fixture-with-a-rather-long-name-from-the-provider', 'gpt-9-third', 'gpt-9-fourth', 'gpt-9-fifth']);
   recordRawCatalog('gemini', ['gemini-helium-fixture', 'gemini-9-neon-fixture']);
   /* The mount's style is KeepAlive's `fill` (CrashGuard.tsx). */
@@ -54,6 +69,7 @@ async function run() {
       coversACard: cards.some(c => c.bottom > bar.top + 1 && c.top < bar.bottom - 1),
     });
   }
+  $('[data-discovery="anthropic:claude-opus-5-6"]')!.scrollIntoView(); await frame();   // a picture is taken of the gathered card
   return { page: Math.round(page.getBoundingClientRect().width), columns, bare, overflow: overflow(), scrollable: max, padBottom: getComputedStyle(main).paddingBottom, at,
     scheme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', ink: getComputedStyle(page).color };
 }

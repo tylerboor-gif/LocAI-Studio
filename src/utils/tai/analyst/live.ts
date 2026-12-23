@@ -2,8 +2,9 @@
 //
 //   · The local model: Apple's on-device model, as a typed read (senses › appleModel › decide, temperature 0), the same
 //     call the routing decision and the pointing question use. Nothing leaves this Mac. Clean-up has no other.
-//   · v6.8.8.12 s2B (0.3): a new model's facts are read by her active deep brain first (deepAsk.ts, under his settings), and by
-//     Apple's on-device model when none is ready.
+//   · v6.8.8.12 s2B (0.3): a new model's facts are read by her active deep brain first (deepAsk.ts, under his settings, free), and
+//     by Apple's on-device model when none is ready. s3 (A1): or by the frontier reader he chose on the New models page, on his key,
+//     given whole pages (utils/factReader.ts, wholeRead.ts); only a run he starts there can name one.
 //   · Clean-up reads: open GitHub issues (githubClient, read only), the last commits (the launcher's `git log` on its own
 //     clone), and Hub job history (ids, names, states, dates; handed over by the app, controls/seam.ts). Read only, all of it.
 //   · Packet reads: LocAI Browser's free web search and page reader, through the one dispatcher (web.search, web.fetch;
@@ -21,15 +22,17 @@ import { PRICE_SOURCES } from '../../pricingProvenance';
 import { heavyIdleAllowed, idleCheck } from '../standing/client';
 import type { BeatReason } from '../standing/heartbeat';
 import { listGitHubIssues, listRecentCommits } from '../../githubClient';
-import { docHosts, learnAndIntegrate, onSites, packetFor, pendingDiscoveries, providerSites, updatePacketFact, type DiscoveredModel } from '../../modelDiscovery';
+import { directModelDocUrls, docHosts, learnAndIntegrate, onSites, packetFor, pendingDiscoveries, providerSites, updatePacketFact, type DiscoveredModel } from '../../modelDiscovery';
 import { intakeKey } from '../../modelIntake';
 import { resolveModelName } from '../../modelNames';
 import { cleanupStore, loadAnalyst, setLastCleanupAt, writeFinding } from './store';
 import { lookInto } from './lookInto';
 import { cleanupInDowntime, type DowntimeOutcome } from './downtime';
 import type { CleanupReads, JobRead } from './cleanup';
-import type { PacketProgress, PacketWeb, RankedPassage, WebPage } from './packet';
-import { createDeepAsk } from './deepAsk';
+import type { PacketProgress, PacketWeb, RankedPassage, WebPage, WebSeen, WholeReader } from './packet';
+import { createDeepAsk, jsonShape, readJson } from './deepAsk';
+import { paidRead } from '../brains/paidBrain';
+import { factReaderNow, type FactReaderId } from '../../factReader';
 import type { LocalAsk } from './verify';
 import { hubHistory } from '../controls/seam';
 import { packetRunFor, setPacketRun as setRun, WEB_OFF_TEXT, type PacketRun } from './runs';
@@ -91,8 +94,24 @@ const readerText = (d: WebDoc) => d.method === 'text-form' ? markdownToReaderTex
  *  reading, as it happens (Mini TIA's pill, publishExecution; the card, `seen`). A read that finds nothing for a reason
  *  other than "no results" throws that reason in words. */
 export function liveWeb(requestedBy: RequestedBy, sites: readonly string[] = [], /** s2B (0.3): the hosts of the API documentation, asked first */ docSites: readonly string[] = []): PacketWeb {
+  const pageOfDoc = (d: WebDoc): WebPage => ({ url: d.url, title: d.title, text: readerText(d), fetchedAt: d.fetchedAt, ...(d.requested && d.requested !== d.url ? { requestedUrl: d.requested } : {}) });
+  const note = (taskId: string, docs: readonly WebDoc[], query: string) => docs.forEach((d, i) => { void activityAppend(webPageActivity(taskId, i + 1, d, query), AbortSignal.timeout(3000)).then(e => activityEvent(e.id, 'verification', browserStepOutcome({ frame: null, frameError: 'read in a hidden reader; LocAI kept the text hash' }))).catch(() => null); });
   return {
     pagesOn: () => webPagesOn(),
+    /* v6.8.8.12 s3 (A1): the pages at their known addresses. One that is not there is left out; the caller searches instead. */
+    async open(urls: readonly string[], signal?: AbortSignal, seen?: (s: WebSeen) => void) {
+      const taskId = newBrowserTaskId(), list = [...new Set(urls)].slice(0, 3), what = `Open ${list.map(hostOfUrl).join(', ')}`;
+      if (!list.length) return [];
+      seen?.({ reading: list.map(url => ({ url })) });
+      publishExecution({ taskId, step: 1, caption: `Reading ${[...new Set(list.map(hostOfUrl))].join(', ')}`, origin: '', title: '', state: 'working', environment: 'browser', goal: 'Gather a model’s facts from its own page' });
+      try {
+        const f = await dispatchCapability<{ docs: Array<WebDoc | { url: string; code: string }> }>({ id: 'web.fetch', args: { urls: list, taskId }, requestedBy, why: `Prepare a model packet: ${what}`, ...(signal ? { signal } : {}) });
+        const docs = (f.status === 'ran' ? f.result?.value.docs ?? [] : []).filter((d): d is WebDoc => 'docId' in d && d.chars > 0);
+        publishExecution({ taskId, state: docs.length ? 'done' : 'stopped', caption: docs.length ? `Read ${docs.length} page${docs.length === 1 ? '' : 's'}` : 'Its own page did not open.' });
+        note(taskId, docs, what);
+        return docs.map(pageOfDoc);
+      } catch { settleExecution(taskId); return []; }
+    },
     async read(query, signal, seen, first = []) {
       const taskId = newBrowserTaskId(), why = `Prepare a model packet: ${query.slice(0, 120)}`;
       const goal = `Gather a model's facts: ${query.slice(0, 120)}`;
@@ -129,8 +148,8 @@ export function liveWeb(requestedBy: RequestedBy, sites: readonly string[] = [],
         const codes = all.map(d => 'code' in d && (d as { code?: string }).code ? `${hostOfUrl(d.url)} ${(d as { code: string }).code}` : `${hostOfUrl(d.url)} read empty`).join(', ');
         throw new Error(f.status !== 'ran' ? `the pages were not read (${f.status})` : `none of the ${ordered.length} page${ordered.length === 1 ? '' : 's'} loaded${codes ? ` (${codes})` : ''}`);
       }
-      docs.forEach((d, i) => { void activityAppend(webPageActivity(taskId, i + 1, d, query), AbortSignal.timeout(3000)).then(e => activityEvent(e.id, 'verification', browserStepOutcome({ frame: null, frameError: 'read in a hidden reader; LocAI kept the text hash' }))).catch(() => null); });
-      return docs.map(d => ({ url: d.url, title: d.title, text: readerText(d), fetchedAt: d.fetchedAt, ...(d.requested && d.requested !== d.url ? { requestedUrl: d.requested } : {}) }));
+      note(taskId, docs, query);
+      return docs.map(pageOfDoc);
     },
     async rank(question, pages, limit) {
       /* v6.8.8.5 session 3 (Gate C1). Cause (the recorded gemini-4-neon pages): ranked together, a feature page's many
@@ -160,12 +179,27 @@ export function liveWeb(requestedBy: RequestedBy, sites: readonly string[] = [],
 export { packetRunFor, subscribePacketRuns, packetRunsRevision, WEB_OFF_TEXT, type PacketRun } from './runs';
 
 export type PacketTarget = Pick<DiscoveredModel, 'provider' | 'model' | 'firstSeenAt' | 'account' | 'facts'>;
+/** v6.8.8.12 s3 (A1): the frontier reader he chose, as the packet asks it: one JSON answer, its cost told as soon as it is known. */
+function wholeReaderOf(id: FactReaderId, contextRef: string, onSpend: (usd: number | null, provider: string) => void): WholeReader | null {
+  const r = factReaderNow(id);
+  if (r.id === 'local') return null;
+  if (!r.ready) throw new Error(`${r.label} cannot read now: ${r.reason}`);
+  return { label: r.label, ask: async (q, { search }, signal) => {
+    const v = readJson(await paidRead(r.model, `${q.instructions} ${jsonShape(q)}`, q.prompt, { signal, search, contextRef, onSpend }), q);
+    if (!v) throw new Error('its answer was not in the asked shape');
+    return v;
+  } };
+}
 /** Prepare one detected model's packet (the card's button, or TIA's ask). One run per model at a time. */
-export async function preparePacketFor(d: PacketTarget, o: { requestedBy?: RequestedBy; ask?: LocalAsk; /** her deep brain; a caller's own `ask` alone asks no other */ deep?: { ask: LocalAsk; reader: () => string }; /** he pressed the card's button, which names the paid brain when one would read; never for a run TIA starts */ mayPay?: boolean; web?: PacketWeb; signal?: AbortSignal } = {}): Promise<PacketRun> {
+export async function preparePacketFor(d: PacketTarget, o: { requestedBy?: RequestedBy; ask?: LocalAsk; /** her deep brain; a caller's own `ask` alone asks no other */ deep?: { ask: LocalAsk; reader: () => string }; /** the reader he chose on the New models page; never for a run TIA starts */ reader?: FactReaderId; /** what that reader cost */ onSpend?: (usd: number | null, provider: string) => void; web?: PacketWeb; signal?: AbortSignal } = {}): Promise<PacketRun> {
   const key = intakeKey(d);
   const cur = packetRunFor(key);
   if (cur?.state === 'running') return cur;
-  const deep = o.deep ?? (o.ask ? undefined : createDeepAsk({ mayPay: o.mayPay === true })), name = d.facts?.displayName || d.model;
+  const name = d.facts?.displayName || d.model;
+  let cost: { usd?: number | null } = {}, whole: WholeReader | null = null;
+  try { whole = o.reader && o.reader !== 'local' ? wholeReaderOf(o.reader, key, (usd, provider) => { cost = { usd }; o.onSpend?.(usd, provider); }) : null; }
+  catch (e) { const r: PacketRun = { key, name, state: 'failed', step: 'Didn’t start', done: 0, total: 0, at: Date.now(), text: `${(e as Error).message}` }; setRun(r); return r; }
+  const deep = whole ? { reader: () => whole!.label, ask: undefined } : o.deep ?? (o.ask ? undefined : createDeepAsk());
   setRun({ key, name, state: 'running', step: 'Starting', done: 0, total: 0, at: Date.now(), ...(deep ? { reader: deep.reader() } : {}) });
   /* v6.8.8.6 V1 (Ty, 12-05: "Ask TIA to gather the facts" showed nothing of her working): the whole run is working,
      from Starting to its end however it ends. */
@@ -176,18 +210,18 @@ export async function preparePacketFor(d: PacketTarget, o: { requestedBy?: Reque
     const packet = learnAndIntegrate({ provider: d.provider, model: d.model, firstSeenAt: d.firstSeenAt, account: d.account });
     const sites = providerSites(d.provider, d.model), docs = docHosts(d.provider);   // the model came from this provider's list: its sites are known
     const result = await lookInto({ subject: 'model-packet', modelKey: key }, {
-      model: { key, provider: d.provider, model: d.model, providerSites: sites, docHosts: docs, pricePages: providerPricePages(d.provider), ...(d.facts?.displayName ? { displayName: d.facts.displayName } : {}) },
-      web: o.web ?? liveWeb(o.requestedBy ?? 'owner-intent', sites, docs), ask: o.ask ?? appleAsk, ...(deep ? { deep: deep.ask } : {}), now: () => Date.now(),
+      model: { key, provider: d.provider, model: d.model, providerSites: sites, docHosts: docs, pricePages: providerPricePages(d.provider), directPages: directModelDocUrls(d.provider, d.model), ...(d.facts?.displayName ? { displayName: d.facts.displayName } : {}) },
+      web: o.web ?? liveWeb(o.requestedBy ?? 'owner-intent', sites, docs), ask: o.ask ?? appleAsk, ...(deep?.ask ? { deep: deep.ask } : {}), ...(whole ? { whole } : {}), now: () => Date.now(),
       facts: () => packetFor(d.provider, d.model)?.facts ?? packet.facts,
       writeFact: (field, fact) => updatePacketFact(packet.id, field, fact),
       writeFinding, signal: o.signal,
       onProgress: (p: PacketProgress) => setRun({ key, name, state: 'running', step: p.step, done: p.done, total: p.total, at: Date.now(), ...(deep ? { reader: deep.reader() } : {}), ...(p.searching ? { searching: p.searching } : {}), ...(p.reading ? { reading: p.reading.map(r => r.url) } : {}) }),
     });
     const r: PacketRun = result.webOff ? { key, state: 'web-off', step: 'Web pages are off', done: 0, total: 0, at: Date.now(), text: WEB_OFF_TEXT, result }
-      : { key, state: result.stopped ? 'stopped' : 'done', step: result.stopped ? 'Stopped' : 'Done', done: result.fields.filter(f => f.state !== 'already-known').length, total: result.fields.filter(f => f.state !== 'already-known').length, at: Date.now(), result };
+      : { key, state: result.stopped ? 'stopped' : 'done', step: result.stopped ? 'Stopped' : 'Done', done: result.fields.filter(f => f.state !== 'already-known').length, total: result.fields.filter(f => f.state !== 'already-known').length, at: Date.now(), result, ...cost, ...(whole ? { reader: whole.label } : {}) };
     setRun(r); return r;
   } catch (e) {
-    const r: PacketRun = { key, state: 'failed', step: 'Didn’t finish', done: 0, total: 0, at: Date.now(), text: `It didn’t finish: ${e instanceof Error ? e.message.slice(0, 160) : 'an error'}.` };
+    const r: PacketRun = { key, state: 'failed', step: 'Didn’t finish', done: 0, total: 0, at: Date.now(), ...cost, ...(whole ? { reader: whole.label } : {}), text: `It didn’t finish: ${e instanceof Error ? e.message.slice(0, 160) : 'an error'}.` };
     setRun(r); return r;
   } finally { endWork(workId); }
 }

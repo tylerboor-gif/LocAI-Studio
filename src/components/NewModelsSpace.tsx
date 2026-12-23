@@ -9,22 +9,28 @@
    picked ones is a bar at the foot of the page, in the page's own flow, opaque and full width.
    v6.8.8.12 session 2B (0.3). Each card listens for its own model only (its facts, its look-up, its check), so TIA filling in one
    model draws one card, never the other 78. The page opens on the 12 newest or in progress; an untouched model's parameters are
-   one line until opened. */
+   one line until opened.
+   v6.8.8.12 session 3 (A3; Ty 12-23). A card is one strip of buttons and one table. Before, the buttons stood in three places down
+   three screens, and each fact was said up to three times ("What TIA found", "What is known", "Parameters"). The strip goes in the
+   order of the work (gather, confirm prices, Decision check, ready, Hub), its next step the strong button; the table has each fact once
+   (modelIntake.factTable). Who reads the pages is his choice beside the button (utils/factReader.ts), apart from TIA's own brain. */
 import { memo, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { Button, ButtonRow, Disclosure, Field, Segmented, Select, Surface, SurfaceHead, TextArea } from './ui';
+import { Badge, Button, ButtonRow, Disclosure, Field, IconButton, Segmented, Select, Surface, SurfaceHead, TextArea } from './ui';
 import { DecisionCheckRows } from './DecisionCheckRows';
 import { decisionCheckReady } from '../utils/decisionCheck';
 import { JudgeSelect, useJudge } from './PlanDecisionCheck';
 import { checkModel, modelCheckOf, modelCheckPlan, modelCheckRevision, modelCheckRunning, subscribeModelChecks } from '../utils/modelDecisionCheck';
-import { candidateProblem,
-  discoveries, pendingDiscoveries, setDiscoveryState, learnAndIntegrate, updatePacketFact,
-  packetFor, confirmPacketPrices, unconfirmedPrices, fitsPacketField, localDay, PACKET_FIELDS, PACKET_FIELD_KIND,
-  type DiscoveredModel, type ModelChange, type PacketFact, type PacketField, type PacketSurface, type QualificationPacket,
-} from '../utils/modelDiscovery';
-import { packetReaderKey, packetReaderNow, packetRunFor, requestPacketRun, subscribePacketReader, subscribePacketRun } from '../utils/tai/analyst/runs';
 import {
-  RECENTLY_ADDED, STAGES, STAGE_NAMES, readinessMissing, factsChecklist, parameterRows, fieldGroupsFor, FIELD_LABEL, intakeKey, intakeKind, intakeStage, integrationBrief, integrationJob,
-  markReady, primaryAction, recordUpdates, recordUpdateJob, shortDate, stageSentence, subscribeIntake, subscribeIntakeOf, intakeRevision, generativeKind, type IntakeField, type IntakeKind, type IntakeModel, type IntakeStage,
+  discoveries, pendingDiscoveries, setDiscoveryState, learnAndIntegrate, updatePacketFact,
+  packetFor, confirmPacketPrices, unconfirmedPrices, localDay, PACKET_FIELDS, PACKET_FIELD_KIND,
+  type DiscoveredModel, type ModelChange, type PacketField, type PacketSurface, type QualificationPacket,
+} from '../utils/modelDiscovery';
+import { chooseFactReader, chosenFactReader, FACT_READERS, factReaderNow, subscribeFactReader, type FactReaderId } from '../utils/factReader';
+import { hubUsd } from '../utils/hubSessionSpend';
+import { packetReaderKey, packetRunFor, requestPacketRun, subscribePacketReader, subscribePacketRun } from '../utils/tai/analyst/runs';
+import {
+  RECENTLY_ADDED, STAGES, STAGE_NAMES, readinessMissing, factTable, fieldGroupsFor, FIELD_LABEL, intakeKey, intakeKind, intakeStage, integrationBrief, integrationJob,
+  markReady, recordUpdates, recordUpdateJob, shortDate, stageSentence, subscribeIntake, subscribeIntakeOf, intakeRevision, generativeKind, type FactGroup, type FactRow, type FactState, type IntakeField, type IntakeKind, type IntakeModel, type IntakeStage,
 } from '../utils/modelIntake';
 import { providerName } from '../utils/providerNames';
 
@@ -76,132 +82,128 @@ function deliverBrief(text: string, name: string): void {
   } catch { /* no downloads here */ }
 }
 
-/* ── v6.8.8 Gate A — "Ask TIA to gather the facts" (the lead's "prepare the packet"; the card keeps plain words, see v6872 "no builder jargon"): her free web lookup fills every fact with its source page, or
-   "unknown after looking" with the pages she read. Prices stay unresolved until Ty presses Confirm. ── */
+/* ── v6.8.8 Gate A — gathering a model's facts: TIA opens the pages, a reader he chose reads them (v6.8.8.12 s3, utils/factReader.ts), and
+   every fact ends with its source page or as not found, with why. Prices stay unresolved until Ty presses Confirm. ── */
 export const PACKET_FIELD_LABEL: Readonly<Record<PacketField, string>> = FIELD_LABEL;
-/* v6.8.8 close (F9): every TIA date on the card and in the summary under it comes from one formatter, in Ty's own zone. */
+/* v6.8.8 close (F9): every date on the card comes from one formatter, in Ty's own zone. */
 const readOn = (t?: number) => localDay(t);
 const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u.slice(0, 40); } };
-/* v6.8.8 close (F6, F7, F8): a fact TIA kept before the field-type and provider-page checks, that fails them, shows as
-   unknown after looking (as the summary does) until she looks again; such a price is not offered for confirmation. */
-function PacketFactLine({ field, fact, offered, problem }: { field: PacketField; fact: PacketFact; offered: boolean; /** Gate C1: why a found price is not offered */ problem?: string | null }) {
-  const label = PACKET_FIELD_LABEL[field];
-  if (fact.status === 'known' && fact.sourceUrl && (fact.confirmedAt || fitsPacketField(field, fact.value))) return <li data-tia-fact={field} data-state="found">{label}: {fact.stated ?? String(fact.value)} · <a href={fact.sourceUrl} target="_blank" rel="noreferrer">{fact.sourceTitle || hostOf(fact.sourceUrl)}</a>, read {readOn(fact.fetchedAt)}{fact.confirmedAt ? ` · confirmed by you ${readOn(fact.confirmedAt)}` : ''}</li>;
-  if (fact.candidate && offered) return <li data-tia-fact={field} data-state="price-unresolved">{label}: {fact.candidate.stated} · <a href={fact.candidate.sourceUrl} target="_blank" rel="noreferrer">{fact.candidate.sourceTitle || hostOf(fact.candidate.sourceUrl)}</a>, read {readOn(fact.candidate.fetchedAt)} · not confirmed yet</li>;
-  const pages = fact.pagesRead ?? [];
-  /* v6.8.8.5 session 3 (Gate C1): it says why: what was read and failed which check, or why no page loaded. */
-  const why = problem ?? fact.why;
-  return <li data-tia-fact={field} data-state="unknown-after-looking" className="is-unknown">{label}: unknown after looking{why ? <span data-tia-fact-why> · {why}</span> : null}{pages.length ? <> · pages read: {pages.map((u, i) => <span key={u}>{i ? ', ' : ''}<a href={u} target="_blank" rel="noreferrer">{hostOf(u)}</a></span>)}</> : ' · no page loaded'}</li>;
-}
 type AskTarget = Pick<DiscoveredModel, 'provider' | 'model' | 'firstSeenAt' | 'account' | 'facts'>;
-/** Asking TIA to look a model's facts up, and where that stands. TIA's host runs it (analyst/runs.ts): the Hub never imports the runner. */
-function useTiaPacket(model: AskTarget) {
+/** Asking for a model's facts, and where that stands. TIA's host runs it (analyst/runs.ts): the Hub never imports the runner. */
+function useTiaPacket(model: AskTarget, onSpend?: NewModelsSpaceProps['onFactSpend']) {
   const key = intakeKey(model), now = () => packetRunFor(key);
   const run = useSyncExternalStore(useCallback(f => subscribePacketRun(key, f), [key]), now, now), packet = packetFor(model.provider, model.model);
   const [error, setError] = useState('');
-  const ask = async () => { setError(''); try { await requestPacketRun(model as never); } catch (e) { setError(`It didn’t start: ${(e as Error).message}`); } };
-  return { run, packet, error, ask: () => void ask(), looked: !!packet && PACKET_FIELDS.some(f => packet.facts[f]?.by === 'tia') };
+  const ask = async (reader: FactReaderId) => { setError(''); try { await requestPacketRun(model as never, { reader, onSpend }); } catch (e) { setError(`It didn’t start: ${(e as Error).message}`); } };
+  return { run, packet, error, ask: (reader: FactReaderId) => void ask(reader), looked: !!packet && PACKET_FIELDS.some(f => packet.facts[f]?.by === 'tia') };
 }
-function TiaPacket({ tiaRun }: { tiaRun: ReturnType<typeof useTiaPacket> }) {
-  const { run, packet, error } = tiaRun;
-  const tia = packet ? PACKET_FIELDS.filter(f => packet.facts[f]?.by === 'tia') : [];
-  const prices = unconfirmedPrices(packet);
-  const running = run?.state === 'running';
-  if (!run && !error && !tia.length) return null;
-  return <div className="ui-stack" data-tia-packet>
-    {running && <p className="nm-status" role="status" data-tia-packet-progress>TIA is looking up the facts{run!.reader ? ` with ${run!.reader}` : ''}: {run!.step}{run!.total ? ` (${run!.done} of ${run!.total} facts)` : ''}.</p>}
-    {/* v6.8.8.5 session 3 (Gate C1): what she is doing this moment: the words she searches for, or the pages she reads. */}
-    {running && (run!.reading?.length || run!.searching) && <p className="nm-status" data-tia-packet-now>
-      {run!.reading?.length ? <>Reading {run!.reading.map((u, i) => <span key={u}>{i ? ', ' : ''}<a href={u} target="_blank" rel="noreferrer">{hostOf(u)}</a></span>)}</> : <>Searching for “{run!.searching}”</>}
+/** Who reads the pages: one choice for every card (utils/factReader.ts). One that cannot read now is listed with why. */
+export function ReaderSelect({ disabled = false }: { disabled?: boolean }) {
+  const chosen = useFactReader();
+  return <Select<FactReaderId> label="Who reads the pages" width="sm" portal className="nm-reader" disabled={disabled} value={chosen} data-nm-reader={chosen} onChange={chooseFactReader}
+    options={FACT_READERS.map(r => { const now = factReaderNow(r.id); return now.id === 'local' ? { value: r.id, label: now.label, hint: 'TIA’s own free brains' } : now.ready ? { value: r.id, label: now.label, hint: `your key, ${now.about}` } : { value: r.id, label: now.label, hint: now.reason, disabled: true }; })} />;
+}
+const useFactReader = (): FactReaderId => useSyncExternalStore(subscribeFactReader, chosenFactReader, chosenFactReader);
+
+/** What the look-up is doing, and how the last one ended. */
+function RunLine({ tiaRun }: { tiaRun: ReturnType<typeof useTiaPacket> }) {
+  const { run, error } = tiaRun;
+  if (error) return <p className="ui-alert" role="alert">{error}</p>;
+  if (run?.state === 'running') return <div className="nm-run" data-tia-packet>
+    <p className="nm-status" role="status" data-tia-packet-progress>{run.reader ? `${run.reader}: ` : ''}{run.step}{run.total ? ` (${run.done} of ${run.total} facts)` : ''}.</p>
+    {/* v6.8.8.5 session 3 (Gate C1): what is being searched for or read this moment. */}
+    {(run.reading?.length || run.searching) && <p className="nm-status" data-tia-packet-now>
+      {run.reading?.length ? <>Reading {run.reading.map((u, i) => <span key={u}>{i ? ', ' : ''}<a href={u} target="_blank" rel="noreferrer">{hostOf(u)}</a></span>)}</> : <>Searching for “{run.searching}”</>}
     </p>}
-    {run?.state === 'web-off' && <p className="nm-status" role="status" data-tia-packet-web-off>{run.text}</p>}
-    {run?.state === 'failed' && <p className="ui-alert" role="alert">{run.text}</p>}
-    {error && <p className="ui-alert" role="alert">{error}</p>}
-    {tia.length > 0 && packet && <>
-      <ul className="nm-facts-list" aria-label="What TIA found" data-tia-packet-facts>
-        {tia.map(f => <PacketFactLine key={f} field={f} fact={packet.facts[f]} offered={prices.includes(f)} problem={candidateProblem(packet, f)} />)}
-      </ul>
-      {prices.length > 0 && <div className="ui-stack" data-tia-packet-prices>
-        <p className="nm-sentence">The {prices.map(f => PACKET_FIELD_LABEL[f].toLowerCase()).join(', ')} {prices.length === 1 ? 'is' : 'are'} not used until you confirm {prices.length === 1 ? 'it' : 'them'} against the page.</p>
-        <ButtonRow><Button size="sm" variant="primary" data-tia-packet-confirm onClick={() => { confirmPacketPrices(packet.id, prices); }}>Confirm {prices.length === 1 ? 'this price' : 'these prices'}</Button></ButtonRow>
-      </div>}
-    </>}
   </div>;
+  if (run?.state === 'web-off') return <p className="nm-status" role="status" data-tia-packet-web-off>{run.text}</p>;
+  const cost = run?.usd === undefined ? '' : run.usd === null ? ' · cost not reported' : ` · ${hubUsd(run.usd)}`;
+  if (run?.state === 'failed') return <p className="ui-alert" role="alert" data-tia-packet-failed>{run.text}{cost}</p>;
+  if (run?.state === 'done' && run.reader) return <p className="nm-status" role="status" data-tia-packet-read-by>Read by {run.reader}{cost}</p>;
+  return null;
 }
 
-/** v6.8.8.12 s2A (B2): one small paid look at the passages the card's facts were read from, by a model that only judges. */
-function ModelCheck({ model, onSpend }: { model: IntakeModel; onSpend?: NewModelsSpaceProps['onCheckSpend'] }) {
-  const key = intakeKey(model), revision = () => modelCheckRevision(key);
-  useSyncExternalStore(subscribeModelChecks, revision, revision); useJudge();
-  const plan = modelCheckPlan(model), running = modelCheckRunning(model), result = modelCheckOf(model, plan), ready = decisionCheckReady();
-  if (!plan.items.length && !plan.byHand.length) return null;
-  const off = !plan.items.length ? 'Nothing to check against: these facts were entered by hand or read before LocAI kept the page’s passage. Ask TIA to look again first.' : ready.ready ? '' : ready.reason;
-  return <div className="nm-check" data-nm-check>
-    <ButtonRow><Button size="sm" variant="secondary" data-nm-check-run disabled={!!off || running} title={off || (ready.ready ? `${ready.label} reads the passages these facts came from and says whether they really say so. Under a tenth of a cent.` : '')} onClick={() => void checkModel(model, { onSpend })}>{running ? 'Checking…' : result ? 'Check again' : 'Decision check'}</Button>
-      {!off && <JudgeSelect disabled={running} />}<span className="ui-note">{off || (ready.ready ? `${ready.label} · does each page really say it? · under $0.001` : '')}</span></ButtonRow>
-    {result && <DecisionCheckRows result={result} />}
-    {result && plan.byHand.length > 0 && <p className="ui-note" data-nm-check-by-hand>Not checked, no passage kept: {plan.byHand.join(', ').toLowerCase()}.</p>}
+const STATE_PILL: Readonly<Record<FactState, { word: string; tone: 'good' | 'warn' | 'bad' | 'neutral' }>> = { confirmed: { word: 'Confirmed', tone: 'good' }, 'needs-confirm': { word: 'Needs confirm', tone: 'warn' }, missing: { word: 'Missing', tone: 'bad' }, optional: { word: 'Optional', tone: 'neutral' } };
+type SaveFact = (field: IntakeField, known: boolean, value: string, source: string) => void;
+function FactEditor({ row, onSave, onClose }: { row: FactRow; onSave: SaveFact; onClose: () => void }) {
+  const [value, setValue] = useState(row.state === 'optional' ? '' : row.value ?? ''), [source, setSource] = useState('');
+  const save = (known: boolean) => { if (known && !value.trim()) return; onSave(row.field, known, value, source); onClose(); };
+  return <div className="nm-fact-form nm-fact-edit" data-nm-fact-edit={row.field} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+    <Field autoFocus aria-label={row.label} placeholder={FIELD_HINT[row.field] ?? 'The value'} width="md" value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') save(true); }} />
+    <Field aria-label={`Where you found the ${row.label.toLowerCase()}`} placeholder="Where (page or name)" width="md" value={source} onChange={e => setSource(e.target.value)} />
+    <Button size="sm" disabled={!value.trim()} onClick={() => save(true)}>Save</Button>
+    <Button size="sm" variant="quiet" onClick={() => save(false)}>Looked, not published</Button>
+    <Button size="sm" variant="quiet" onClick={onClose}>Cancel</Button>
+  </div>;
+}
+function FactLine({ row, editing, onEdit, onSave }: { row: FactRow; editing: boolean; onEdit: (f: IntakeField | null) => void; onSave: SaveFact }) {
+  const pill = STATE_PILL[row.state], when = row.confirmedAt ? `confirmed by you ${shortDate(row.confirmedAt)}` : row.readAt ? shortDate(row.readAt) : '';
+  /* a page's own name, without its site's ("Claude Opus 5.6 - Claude Platform Docs") */
+  const page = row.url ? (row.source === row.url ? hostOf(row.url) : row.source?.split(/\s+[-|·–—]\s+/)[0] || hostOf(row.url)) : '';
+  return <li className={`nm-fact is-${row.state}`} data-fact={row.field} data-state={row.state}>
+    <span className="nm-fact-label">{row.label}</span>
+    <span className="nm-fact-value">{row.value ?? <span className="nm-fact-none">not known</span>}</span>
+    <span className="nm-fact-source">{row.url ? <a href={row.url} target="_blank" rel="noreferrer" title={`${row.source} · ${readOn(row.readAt)}`}>{page}</a> : row.source}{when && <span className="nm-fact-when">{row.url ? ' · ' : ''}{when}</span>}
+      {row.why && <span className="nm-fact-why" data-fact-why>{row.why}{row.pages?.length ? <> ({row.pages.map((u, i) => <span key={u}>{i ? ', ' : ''}<a href={u} target="_blank" rel="noreferrer">{hostOf(u)}</a></span>)})</> : null}</span>}</span>
+    {/* red only where someone looked and it was not there; a model nobody has looked at is not a page of failures */}
+    <Badge tone={row.state === 'missing' && !row.why ? 'neutral' : pill.tone}>{pill.word}</Badge>
+    <IconButton icon="edit" label={`Edit ${row.label.toLowerCase()}`} aria-expanded={editing} data-nm-edit={row.field} onClick={() => onEdit(editing ? null : row.field)} />
+    {editing && <FactEditor row={row} onSave={onSave} onClose={() => onEdit(null)} />}
+  </li>;
+}
+/** v6.8.8.12 s3 (A3): every fact of the model once, by group. What nobody knows and nothing waits for is one line until he opens it. */
+function FactTable({ groups, onSave }: { groups: readonly FactGroup[]; onSave: SaveFact }) {
+  const [all, setAll] = useState(false), [editing, setEditing] = useState<IntakeField | null>(null);
+  const quiet = (r: FactRow) => r.state === 'optional' && (r.value === undefined || !r.why), folded = groups.reduce((n, g) => n + g.rows.filter(quiet).length, 0);
+  return <div className="nm-table" data-nm-facts>
+    {groups.map(g => { const rows = all ? g.rows : g.rows.filter(r => !quiet(r)); return rows.length > 0 && <section key={g.id} className="nm-table-group" data-fact-group={g.id} aria-label={g.label}>
+      <h5 className="nm-param-group-title">{g.label}</h5>
+      <ul>{rows.map(r => <FactLine key={r.field} row={r} editing={editing === r.field} onEdit={setEditing} onSave={onSave} />)}</ul>
+    </section>; })}
+    {folded > 0 && <Button size="sm" variant="quiet" className="nm-table-more" data-nm-optional={folded} aria-expanded={all} onClick={() => setAll(v => !v)}>{all ? 'Hide the optional facts nobody has found' : `${folded} optional fact${folded === 1 ? '' : 's'} not found yet · show`}</Button>}
   </div>;
 }
 
 type CardModel = IntakeModel & Partial<Pick<DiscoveredModel, 'account'>>;
-/** Every parameter LocAI records for a model, grouped. Read only while it is shown: it walks every registry. */
-function ParameterRows({ model, groups, revision }: { model: CardModel; groups: ReturnType<typeof fieldGroupsFor>; revision: number }) {
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `revision` is this model's own change counter
-  const params = useMemo(() => parameterRows(model), [model, revision]);
-  return <div className="nm-params" data-nm-params aria-label="Every parameter LocAI records for it">
-    {groups.map(g => <section key={g.id} className="nm-param-group" data-param-group={g.id}>
-      <h5 className="nm-param-group-title">{g.label}</h5>
-      <ul className="nm-facts-list">
-        {params.filter(r => r.group === g.label).map(r => <li key={r.field} className={r.state === 'known' ? '' : 'is-unknown'} data-param={r.field} data-state={r.state} data-sent={r.sent.length ? 'yes' : undefined}>
-          {r.label}: {r.state === 'known' ? `${r.value} · ${r.source}` : r.state === 'unknown' ? `unknown (${r.reason})` : 'not known yet'}
-          {r.sent.length > 0 && <span className="nm-param-sent" title={`LocAI sends it as ${r.sent.join('; ')}`}> · sent with each request{r.state === 'known' ? '' : ', so it must be known before Mark ready'}</span>}
-        </li>)}
-      </ul>
-    </section>)}
-  </div>;
-}
 const ModelEntry = memo(function ModelEntry({ model, label, selectable, selected, onSelect, props }: {
   model: CardModel; label?: string; selectable?: boolean; selected?: boolean; onSelect?: (key: string, next: boolean) => void; props: NewModelsSpaceProps;
 }) {
   const key = intakeKey(model);
   const now = () => intakeRevision(key), revision = useSyncExternalStore(useCallback(f => subscribeIntakeOf(key, f), [key]), now, now);
   /* Read once per change of this model, never per click: each of these walks the registries for it. */
-  const { stage, missing, checklist, groups, sentence, updates, touched } = useMemo(() => { const at = intakeStage(model);
-    return { stage: at, missing: readinessMissing(model), checklist: factsChecklist(model), groups: fieldGroupsFor(model), sentence: stageSentence(model, at), updates: at >= 4 ? recordUpdates(model).length : 0,
-      touched: Object.values(packetFor(model.provider === 'gpt' ? 'openai' : model.provider, model.model)?.facts ?? {}).some(f => !!f.by) };
+  const { stage, missing, groups, sentence, updates } = useMemo(() => { const at = intakeStage(model);
+    return { stage: at, missing: readinessMissing(model), groups: factTable(model), sentence: stageSentence(model, at), updates: at >= 4 ? recordUpdates(model).length : 0 };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `revision` is this model's own change counter
   }, [model, revision]);
-  /* Who would read the pages: his own key may pay for it, and then the button says so. */
-  const readerKey = useSyncExternalStore(subscribePacketReader, packetReaderKey, packetReaderKey), reader = readerKey ? packetReaderNow() : null;
-  const action = primaryAction(stage);
   const [handed, setHanded] = useState<string | null>(null);
   const [field, setField] = useState<IntakeField>(() => (generativeKind(model) ? 'gen.price' : 'pricing.input'));
   const [value, setValue] = useState('');
   const [source, setSource] = useState('');
   const asDiscovered = model as DiscoveredModel;
   const packetOf = () => learnAndIntegrate({ provider: asDiscovered.provider as DiscoveredModel['provider'], model: model.model, firstSeenAt: model.firstSeenAt ?? Date.now(), account: asDiscovered.account });
-  const tiaRun = useTiaPacket({ provider: asDiscovered.provider, model: model.model, firstSeenAt: model.firstSeenAt ?? 0, account: asDiscovered.account, facts: asDiscovered.facts }), gathering = tiaRun.run?.state === 'running';
-  const [paramsOpen, setParamsOpen] = useState<boolean | null>(null);
+  const tiaRun = useTiaPacket({ provider: asDiscovered.provider, model: model.model, firstSeenAt: model.firstSeenAt ?? 0, account: asDiscovered.account, facts: asDiscovered.facts }, props.onFactSpend), gathering = tiaRun.run?.state === 'running';
+  /* Who would read: his choice, or, on Local, whichever of her free brains is up (told by her host). */
+  const reader = factReaderNow(useFactReader()), freeReader = useSyncExternalStore(subscribePacketReader, packetReaderKey, packetReaderKey);
+  const prices = stage < 4 ? unconfirmedPrices(tiaRun.packet) : [];
+  /* The Decision check of the card as it stands. */
+  const checkRevision = () => modelCheckRevision(key);
+  useSyncExternalStore(subscribeModelChecks, checkRevision, checkRevision); useJudge();
+  const plan = useMemo(() => modelCheckPlan(model), [model, revision]);   // eslint-disable-line react-hooks/exhaustive-deps -- as above
+  const checking = modelCheckRunning(model), checked = modelCheckOf(model, plan), judge = decisionCheckReady(), canCheck = stage < 4 && plan.items.length > 0;
   const route = (surface: PacketSurface) => { const packet = packetOf(); props.onRoute?.(surface, packet); };
-  const run = () => {
-    if (!action) return;
-    if (action.id === 'gather') tiaRun.ask();
-    else if (action.id === 'ready') markReady(model);
-    else if (action.id === 'integrate') props.onIntegrate?.(integrationJob({ ...model, label }));
-    else props.onSendTest?.(model);
+  const saveFact: SaveFact = (f, known, text, from) => {
+    const when = shortDate(Date.now()), num = Number(text.replace(/[,_\s$]/g, ''));
+    updatePacketFact(packetOf().id, f, known
+      ? { value: isPacketField(f) && (PACKET_FIELD_KIND[f] === 'count' || PACKET_FIELD_KIND[f] === 'price') && Number.isFinite(num) ? num : text.trim(), status: 'known' as const, by: 'ty' as const, source: `${from.trim() || 'Ty'}, ${when}` }
+      : { value: null, status: 'unknown' as const, source: `${from.trim() || 'looked, not published'}, ${when}` });
   };
-  const saveFact = (known: boolean) => {
-    const when = shortDate(Date.now());
-    const num = Number(value.replace(/[,_\s$]/g, ''));
-    const fact = known
-      ? { value: isPacketField(field) && (PACKET_FIELD_KIND[field] === 'count' || PACKET_FIELD_KIND[field] === 'price') && Number.isFinite(num) ? num : value.trim(), status: 'known' as const, by: 'ty' as const, source: `${source.trim() || 'Ty'}, ${when}` }
-      : { value: null, status: 'unknown' as const, source: `${source.trim() || 'looked, not published'}, ${when}` };
-    if (known && !value.trim()) return;
-    updatePacketFact(packetOf().id, field, fact);
-    setValue(''); setSource('');
-  };
+  const saveTyped = (known: boolean) => { if (known && !value.trim()) return; saveFact(field, known, value, source); setValue(''); setSource(''); };
   const idPrefix = `nm-${key.replace(/[^\w-]/g, '_')}`;
+  /* One strong button: the next thing to do. */
+  const next = stage >= 4 ? 'test' : stage === 3 ? 'integrate' : gathering ? '' : prices.length ? 'confirm' : !missing.length ? 'ready' : 'gather';
+  const as = (id: string) => ({ variant: next === id ? 'primary' as const : 'secondary' as const, ...(next === id ? { 'data-primary': id } : {}) });
+  const gatherTitle = !reader.ready ? reader.reason : reader.id === 'local' ? `Free: TIA opens the model’s own page and its provider’s prices in LocAI Browser, and ${freeReader || 'Apple’s on-device model'} reads them.`
+    : `${reader.label} reads the model’s own page and its provider’s prices whole, once, on your key: ${reader.about}. LocAI checks every fact against the page’s own words. Prices wait for you to confirm.`;
   return (
     <Surface as="article" level={1} className="nm-entry" data-discovery={key} data-stage={stage} aria-labelledby={`${idPrefix}-name`}>
       <div className="nm-entry-head">
@@ -219,50 +221,56 @@ const ModelEntry = memo(function ModelEntry({ model, label, selectable, selected
           </li>;
         })}
       </ol>
-      <p className="nm-sentence" id={`${idPrefix}-sentence`} data-nm-sentence>{sentence}</p>
-      <ButtonRow>
-        {action
-          ? <Button variant="primary" data-primary={action.id} disabled={(action.id === 'gather' && gathering) || (action.id === 'ready' && missing.length > 0) || (action.id === 'integrate' && !props.onIntegrate)} aria-describedby={`${idPrefix}-sentence`}
-              title={action.id === 'gather' ? `TIA looks each fact up on the web in LocAI Browser, for free${reader ? `, and ${reader.label} reads the pages${reader.paid ? ' on your own key, in about five short calls' : ''}` : ''}. She keeps a fact only when its page says it for this model. Prices wait for you to confirm.` : action.id === 'integrate' ? 'Opens the Hub with a job on LocAI\'s own code for this model: its gaps as the acceptance lines and its facts as a file. You see the crew and the estimate; nothing is spent until you press Start. Start is offered only when the crew can finish the job; if it cannot, the box says why before anything is spent.' : undefined} onClick={run}>{action.id === 'gather' && gathering ? 'TIA is gathering…' : action.id === 'gather' && reader?.paid ? `Ask TIA to gather facts (${reader.label}, your key)` : action.label}</Button>
-          : <span className="nm-sentence">Nothing more to do.</span>}
-        {stage > 1 && stage < 4 && <Button variant="secondary" data-tia-packet-ask disabled={gathering} title={reader?.paid ? `TIA looks each fact up on the web again, in LocAI Browser; ${reader.label} reads the pages on your own key.` : 'Free: TIA looks each fact up on the web again, in LocAI Browser.'} onClick={tiaRun.ask}>{gathering ? 'TIA is gathering…' : `${tiaRun.looked ? 'Ask TIA to look again' : 'Ask TIA to gather facts'}${reader?.paid ? ` (${reader.label}, your key)` : ''}`}</Button>}
-        {/* v6.8.8.4 Gate D2: the brief download stays, as the secondary action. */}
+      {/* v6.8.8.12 s3 (A3): everything he can do with the model, in one strip, in the order it is done. */}
+      <div className="nm-strip" role="group" aria-label={`What to do with ${label ?? model.model}`} data-nm-strip>
+        {stage < 4 && <span className="nm-strip-part">
+          <Button size="sm" {...as('gather')} data-tia-packet-ask disabled={gathering || !reader.ready} title={gatherTitle} onClick={() => tiaRun.ask(reader.id)}>{gathering ? 'Gathering…' : `${tiaRun.looked ? 'Gather again' : 'Gather facts'}${reader.id !== 'local' && reader.ready ? ` (${reader.about})` : ''}`}</Button>
+          <ReaderSelect disabled={gathering} />
+        </span>}
+        {prices.length > 0 && <Button size="sm" {...as('confirm')} data-tia-packet-confirm title={`Not used until you confirm: ${prices.map(f => `${FIELD_LABEL[f].toLowerCase()} ${tiaRun.packet!.facts[f].candidate!.stated}`).join(', ')}. Check them against the page in the table below.`} onClick={() => { confirmPacketPrices(tiaRun.packet!.id, prices); }}>Confirm {prices.length === 1 ? 'price' : `prices (${prices.length})`}</Button>}
+        {canCheck && <span className="nm-strip-part" data-nm-check>
+          <Button size="sm" variant="secondary" data-nm-check-run disabled={!judge.ready || checking || gathering} title={judge.ready ? `${judge.label} reads the passages these facts came from and says whether they really say so. Under a tenth of a cent.` : judge.reason} onClick={() => void checkModel(model, { onSpend: props.onCheckSpend })}>{checking ? 'Checking…' : checked ? 'Check again' : 'Decision check'}</Button>
+          <JudgeSelect disabled={checking} />
+        </span>}
+        {stage < 3 && <Button size="sm" {...as('ready')} className={!missing.length ? 'nm-go' : undefined} data-nm-ready disabled={missing.length > 0} aria-describedby={`${idPrefix}-sentence`} title={missing.length ? `Still needed: ${missing.join(', ').toLowerCase()}.` : 'Everything needed to wire it in is known.'} onClick={() => markReady(model)}>Mark ready</Button>}
+        {stage === 3 && <>
+          <Button size="sm" {...as('integrate')} data-nm-integrate disabled={!props.onIntegrate} title="Opens the Hub with a job on LocAI's own code for this model: its gaps as the acceptance lines and its facts as a file. You see the crew and the estimate; nothing is spent until you press Start. Start is offered only when the crew can finish the job; if it cannot, the box says why before anything is spent." onClick={() => props.onIntegrate?.(integrationJob({ ...model, label }))}>Integrate with the Hub</Button>
+          {/* v6.8.8.4 Gate D2: the brief download stays, as the secondary action. */}
+          <Button size="sm" variant="quiet" data-nm-brief onClick={() => { const text = integrationBrief({ ...model, label }); deliverBrief(text, `wire-in-${model.model}.md`); setHanded(text); }}>Download the brief</Button>
+        </>}
+        {stage === 4 && <Button size="sm" {...as('test')} onClick={() => props.onSendTest?.(model)}>Send a test message</Button>}
         {/* v6.8.8.5 session 5 (X6): a wired-in model's record takes the price modes entered on the card, through the Hub. */}
-        {stage >= 4 && props.onIntegrate && updates > 0 && <Button variant="secondary" data-nm-update-record
+        {stage >= 4 && props.onIntegrate && updates > 0 && <Button size="sm" variant="secondary" data-nm-update-record
           title="Opens the Hub with a job on LocAI's own code that writes the facts entered here into this model's record, each with its source. You see the crew and the estimate; nothing is spent until you press Start."
           onClick={() => { const job = recordUpdateJob({ ...model, label }); if (job) props.onIntegrate?.(job); }}>Update its record with the Hub ({updates})</Button>}
-        {action?.id === 'integrate' && <Button variant="quiet" data-nm-brief onClick={() => { const text = integrationBrief({ ...model, label }); deliverBrief(text, `wire-in-${model.model}.md`); setHanded(text); }}>Download the brief</Button>}
-      </ButtonRow>
-      {stage < 4 && <TiaPacket tiaRun={tiaRun} />}
-      {stage < 4 && <ModelCheck model={model} onSpend={props.onCheckSpend} />}
-      <ul className="nm-facts-list" aria-label="What is known" data-nm-facts>
-        {checklist.map(f => <li key={f.id} className={f.known ? '' : 'is-unknown'} data-fact={f.id}>{f.label}: {f.known ? `known (${f.detail})` : 'not known yet'}</li>)}
-      </ul>
-      {/* Gate B, B5: every parameter, grouped. "Sent" marks what LocAI's request builder for this provider puts on the wire: those
-          must be known before Mark ready. s2B (0.3): one line on a model nobody has looked at yet, open from "Facts gathered" on. */}
-      <Disclosure lazy title={`Parameters (${groups.reduce((n, g) => n + g.fields.length, 0)})`} data-nm-params-fold open={paramsOpen ?? (stage >= 2 || (touched && !gathering))} onOpenChange={setParamsOpen}>
-        <ParameterRows model={model} groups={groups} revision={revision} />
-      </Disclosure>
+      </div>
+      <p className="nm-sentence" id={`${idPrefix}-sentence`} data-nm-sentence>{sentence}{stage < 4 && !reader.ready ? ` ${reader.label} cannot read now: ${reader.reason}` : ''}</p>
+      {stage < 4 && <RunLine tiaRun={tiaRun} />}
+      {stage < 4 && checked && <div className="nm-check"><DecisionCheckRows result={checked} />
+        {plan.byHand.length > 0 && <p className="ui-note" data-nm-check-by-hand>Not checked, no passage kept: {plan.byHand.join(', ').toLowerCase()}.</p>}</div>}
+      <FactTable groups={groups} onSave={saveFact} />
       {handed !== null && <>
         <p className="nm-status" role="status" data-nm-handed>Saved as wire-in-{model.model}.md and copied. Wiring a model in changes LocAI&rsquo;s own code, so a builder has to do it; this app can&rsquo;t.</p>
         <Disclosure title="The brief" defaultOpen><TextArea readOnly width="full" rows={10} className="nm-brief-text" value={handed} aria-label={`Brief for ${label ?? model.model}`} onFocus={e => e.currentTarget.select()} /></Disclosure>
       </>}
-      {/* v6.8.8.5 session 5 (X6): also once wired in, so a price mode or a correction can be entered for its record. */}
-      {stage >= 1 && <Disclosure title="Add what you found" data-nm-record>
-        <div className="nm-fact-form">
-          <Select<IntakeField> label="Which fact" value={field} options={factFields(model)} onChange={setField} width="lg" portal />
-          <Field aria-label="What you found" placeholder="The value" width="sm" value={value} onChange={e => setValue(e.target.value)} />
-          <Field aria-label="Where you found it" placeholder="Where (page or name)" width="md" value={source} onChange={e => setSource(e.target.value)} />
-          <Button size="sm" onClick={() => saveFact(true)} disabled={!value.trim()}>Save</Button>
-          <Button size="sm" variant="quiet" onClick={() => saveFact(false)}>Looked, not published</Button>
-        </div>
-      </Disclosure>}
-      <Disclosure title="More ways to do this" data-nm-more>
-        <ButtonRow aria-label="Other ways to work on this model">
-          <span className="ui-note">Opens a research draft there; nothing is sent until you send it.</span>
-          {ROUTES.map(r => <Button key={r.id} variant="secondary" size="sm" data-route={r.id} onClick={() => route(r.id)}>{r.label}</Button>)}
-        </ButtonRow>
-      </Disclosure>
+      <div className="nm-foot">
+        {/* v6.8.8.5 session 5 (X6): also once wired in, so a price mode or a correction can be entered for its record. */}
+        <Disclosure lazy title="Add what you found" data-nm-record>
+          <div className="nm-fact-form">
+            <Select<IntakeField> label="Which fact" value={field} options={factFields(model)} onChange={setField} width="lg" portal />
+            <Field aria-label="What you found" placeholder="The value" width="sm" value={value} onChange={e => setValue(e.target.value)} />
+            <Field aria-label="Where you found it" placeholder="Where (page or name)" width="md" value={source} onChange={e => setSource(e.target.value)} />
+            <Button size="sm" onClick={() => saveTyped(true)} disabled={!value.trim()}>Save</Button>
+            <Button size="sm" variant="quiet" onClick={() => saveTyped(false)}>Looked, not published</Button>
+          </div>
+        </Disclosure>
+        <Disclosure lazy title="More ways to do this" data-nm-more>
+          <ButtonRow aria-label="Other ways to work on this model">
+            <span className="ui-note">Opens a research draft there; nothing is sent until you send it.</span>
+            {ROUTES.map(r => <Button key={r.id} variant="secondary" size="sm" data-route={r.id} onClick={() => route(r.id)}>{r.label}</Button>)}
+          </ButtonRow>
+        </Disclosure>
+      </div>
     </Surface>
   );
 });
@@ -356,7 +364,7 @@ export function NewModelsSpace(props: NewModelsSpaceProps) {
           <Segmented<IntakeKind | 'all'> label="Kind of model" tabs={KIND_TABS} value={kind} onChange={setKind} />
           <span className="nm-shown" data-nm-shown aria-live="polite">{countLabel}</span>
         </div>
-        <p className="nm-sentence" data-nm-pick-help>&ldquo;Ask TIA to gather facts&rdquo; looks them up on the web for free. Her own deep brain reads the pages; when that is a paid model, the button says so. &ldquo;Select for batch&rdquo; picks a card: picked models that are ready go to the Hub together, in one job, and picked new ones can be marked not for LocAI. Selecting changes nothing by itself.</p>
+        <p className="nm-sentence" data-nm-pick-help>&ldquo;Gather facts&rdquo; opens the model&rsquo;s own page and its provider&rsquo;s prices and fills in the card. You choose who reads them: Claude or Gemini on your key, or Local for free. &ldquo;Select for batch&rdquo; picks a card: picked models that are ready go to the Hub together, in one job, and picked new ones can be marked not for LocAI. Selecting changes nothing by itself.</p>
       </Surface>
 
       {undo.length > 0 && <p className="nm-status" role="status" data-nm-undo>Marked {undo.length} {undo.length === 1 ? 'model' : 'models'} as not for LocAI. <Button size="sm" variant="quiet" onClick={undoDismiss}>Undo</Button></p>}

@@ -66,3 +66,37 @@
 .hub-session-list { display: grid; gap: 0; margin: 0 0 10px; }
 .hub-session-list > div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
 .hub-session-list dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* v6.8.8.12 session 3 (A3): one strip of buttons and one table of facts on a new model's card (NewModelsSpace.tsx). */
+.nm-entry { container: nmcard / inline-size; }
+.nm-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-width: 0; }
+.nm-strip-part { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.nm-strip .ui-select { width: 164px; }
+.nm-strip .ui-select-button { min-height: 0; height: 30px; padding: 0 10px; font-size: 12.5px; }
+.nm-strip .nm-go:not(:disabled) { border-color: transparent; background: var(--green, #2f9e5b); color: #fff; }
+.nm-strip .nm-go:not(:disabled):hover { filter: brightness(1.06); }
+.nm-run { display: grid; gap: 2px; }
+.nm-table { display: grid; gap: 14px; min-width: 0; }
+.nm-table-group > ul { display: grid; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--ui-glass-border); }
+.nm-fact { display: grid; grid-template-columns: minmax(104px, 132px) minmax(0, 1fr) auto 26px; align-items: start; gap: 2px 10px; padding: 5px 0; border-bottom: 1px solid var(--ui-glass-border); font-size: 13px; line-height: 1.4; }
+.nm-fact-label, .nm-fact-value, .nm-fact > .ui-badge { margin-top: 3px; }
+.nm-fact-label { color: var(--text-dim); }
+.nm-fact-value { min-width: 0; font-weight: 600; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.nm-fact-none, .nm-fact.is-optional .nm-fact-value { font-weight: 400; color: var(--text-dim); }
+.nm-fact-source { grid-column: 2; min-width: 0; font-size: 12px; color: var(--text-dim); overflow-wrap: anywhere; }
+.nm-fact-source:empty { display: none; }
+.nm-fact-source a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.nm-fact-why { display: block; }
+.nm-fact > .ui-badge { grid-column: 3; grid-row: 1; justify-self: end; white-space: nowrap; }
+.nm-fact > .ui-icon-button { grid-column: 4; grid-row: 1; width: 26px; height: 26px; align-self: start; opacity: 0.6; }
+.nm-fact > .ui-icon-button:hover, .nm-fact > .ui-icon-button:focus-visible, .nm-fact > .ui-icon-button[aria-expanded="true"] { opacity: 1; }
+.nm-fact-edit { grid-column: 1 / -1; padding: 6px 0 4px; }
+.nm-table-more { justify-self: start; }
+.nm-foot { display: flex; flex-wrap: wrap; gap: 4px 18px; min-width: 0; }
+.nm-foot > * { min-width: 0; }
+@container nmcard (min-width: 620px) {
+  .nm-fact { grid-template-columns: 138px minmax(0, 0.85fr) minmax(0, 1fr) 100px 26px; }
+  .nm-fact-source { grid-column: 3; margin-top: 4px; }
+  .nm-fact > .ui-badge { grid-column: 4; }
+  .nm-fact > .ui-icon-button { grid-column: 5; }
+}

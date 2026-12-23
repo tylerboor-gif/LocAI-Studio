@@ -20,6 +20,7 @@ import { geminiTurn } from '../../geminiTurn';
 import { sendClaudeMessage } from '../../anthropic';
 import { newActionId, getRequestTrace } from '../../requestTrace';
 import { serviceCost } from '../../servicePricing';
+import { recordLedger } from '../../ledger';
 import { storedAuxiliaryCredentials } from '../../providerConnections';
 import type { BudgetRef } from '../../inferenceBroker';
 import type { Effort } from '../../modelCapabilities';
@@ -214,20 +215,50 @@ export function withClaudePicture<T extends { role: string; content: unknown }>(
 }
 export function resetPaidBrainForTests(): void { resetPaidChoiceForTests(); resetPaidSpendForTests(); setPaidKeysForTests(null); }
 
+/* ── v6.8.8.12 s3 (A1): one reading of a model's documentation pages, for Hub › Squad › New models ──
+   It is not TIA's paid brain: he names the reader on that page and presses the button, so neither her Companion card nor its switch
+   has a say (as with a Decision check). Zero-egress is asked by whoever offers it (utils/factReader.ts). It is billed to the Hub, not
+   to her: it writes its own ledger row, `onSpend` gets its cost (null: a call was sent and no cost is known), and it is in none of
+   her figures (paidSpend.ts). */
+export async function paidRead(m: PaidModel, system: string, prompt: string, o: { signal?: AbortSignal; search?: boolean; maxTokens?: number; contextRef?: string; onSpend?: (usd: number | null, provider: PaidProvider) => void; engines?: PaidEngines }): Promise<string> {
+  const key = keyOf(m.provider);
+  if (!key) throw new Error(`${m.label} needs a ${providerName(m.provider)} key in Accounts › ${providerName(m.provider)}`);
+  const at = Date.now(), actionId = newActionId('new-model-facts'), trace = { actionId, surface: 'new-models', kind: 'initial' as const, budget: { id: `new-model-facts:${RUN_STAMP}`, ceilingUsd: 1, mode: 'advisory' as const } };
+  const level = m.levels.includes('low') ? 'low' : m.defaultLevel, maxTokens = Math.min(o.maxTokens ?? 8000, m.maxOutput);
+  let text = '', usd: number | null = null, sent = false, tokens: { inputTokens?: number; outputTokens?: number } = {};
+  try {
+    if (m.provider === 'gemini') {
+      const r = await (o.engines?.gemini ?? geminiTurn)({ key, model: m.id, credentialTier: loadGeminiKeyTier(), contents: [{ role: 'user', parts: [{ text: prompt }] }], systemInstruction: system, thinkingLevel: level as never, maxOutputTokens: maxTokens, ...(o.search ? { googleSearch: true } : {}), signal: o.signal, identity: { singleShot: true }, trace });
+      sent = true; text = r.text; usd = r.costUsd ?? null; tokens = { inputTokens: r.usage?.inputTokens, outputTokens: r.usage?.outputTokens };
+    } else {
+      await (o.engines?.claude ?? sendClaudeMessage)(key, [{ role: 'user', content: prompt }], { model: m.id, systemPrompt: system, maxTokens, temperature: 0, effort: claudeEffort(level), thinkingMode: 'adaptive', ...(o.search ? { webSearch: true, webSearchMaxUses: 3 } : {}), trace },
+        t => { text += t; }, () => undefined, u => { sent = true; usd = u.missing ? null : u.cost; tokens = { inputTokens: u.inputTokens, outputTokens: u.outputTokens }; }, o.signal);
+    }
+    return text;
+  } finally {
+    /* A call that failed after it was sent may still have cost something: what the broker settled for it, or unknown. */
+    if (!sent && getRequestTrace().some(r => r.actionId === actionId)) { sent = true; usd = tracedUsd(actionId); }
+    if (sent) {
+      recordLedger({ space: 'new-models', provider: m.provider, model: m.id, usd: usd ?? 0, spendClassification: usd === null ? 'unknown' : 'derived', ...tokens, runId: actionId, operation: 'model-facts', wallMs: Date.now() - at, ...(o.contextRef ? { contextManifestRef: o.contextRef } : {}) } as Parameters<typeof recordLedger>[0]);
+      o.onSpend?.(usd, m.provider);
+    }
+  }
+}
+
 /** F6/L1: a short one-text ask of the paid brain (the query writer's one line), metered like any paid turn. Throws when it
  *  cannot answer; the caller hands on to the next writer. */
-export async function paidAsk(system: string, prompt: string, signal: AbortSignal, engines: PaidEngines = {}, conversation?: string, /** v6.8.8.12 s2B (0.3): a longer answer (reading pages for a model's facts), under its own name */ o: { maxTokens?: number; surface?: string } = {}): Promise<string> {
+export async function paidAsk(system: string, prompt: string, signal: AbortSignal, engines: PaidEngines = {}, conversation?: string): Promise<string> {
   const ready = paidReadiness();
   if (!ready.ready) throw new Error(ready.reason);
-  const m = ready.model, key = keyOf(m.provider), trace = { actionId: newActionId('tia-paid-query'), surface: o.surface ?? 'tia-query-writer', kind: 'initial' as const, budget: paidBudget() };
+  const m = ready.model, key = keyOf(m.provider), trace = { actionId: newActionId('tia-paid-query'), surface: 'tia-query-writer', kind: 'initial' as const, budget: paidBudget() };
   const low = m.levels.includes('low') ? 'low' : m.defaultLevel;
   if (m.provider === 'gemini') {
-    const r = await (engines.gemini ?? geminiTurn)({ key, model: m.id, credentialTier: loadGeminiKeyTier(), contents: [{ role: 'user', parts: [{ text: prompt }] }], systemInstruction: system, thinkingLevel: low as never, maxOutputTokens: o.maxTokens ?? 1024, signal, identity: { singleShot: true }, trace });
+    const r = await (engines.gemini ?? geminiTurn)({ key, model: m.id, credentialTier: loadGeminiKeyTier(), contents: [{ role: 'user', parts: [{ text: prompt }] }], systemInstruction: system, thinkingLevel: low as never, maxOutputTokens: 1024, signal, identity: { singleShot: true }, trace });
     noteSpend(r.costUsd ?? null, { conversation: conversation ?? null, model: m.id, what: 'query' });
     return r.text;
   }
   let text = '', cost: number | null = null;
-  await (engines.claude ?? sendClaudeMessage)(key, [{ role: 'user', content: prompt }], { model: m.id, systemPrompt: system, maxTokens: o.maxTokens ?? 1024, temperature: 0, effort: claudeEffort(low), thinkingMode: 'adaptive', trace },
+  await (engines.claude ?? sendClaudeMessage)(key, [{ role: 'user', content: prompt }], { model: m.id, systemPrompt: system, maxTokens: 1024, temperature: 0, effort: claudeEffort(low), thinkingMode: 'adaptive', trace },
     t => { text += t; }, () => undefined, u => { cost = u.missing ? null : u.cost; }, signal);
   noteSpend(cost, { conversation: conversation ?? null, model: m.id, what: 'query' });
   return text;

@@ -1,10 +1,12 @@
 // ── analyst/runs.ts (v6.8.8 Gate A, item 2) — a packet run's progress, for the New models card (light: no web, no model) ──
 import type { PacketResult } from './packet';
+import type { FactReaderId } from '../../factReader';
 
 export interface PacketRun { key: string; state: 'running' | 'done' | 'web-off' | 'failed' | 'stopped'; step: string; done: number; total: number; at: number; text?: string; result?: PacketResult;
   /** v6.8.8.5 session 3 (Gate C1): what TIA is searching for now, or the pages she is reading now */
   searching?: string; reading?: string[];
   /** v6.8.8.12 s2B (0.3): the brain reading the pages, by name ("Gemma 4 31B") */ reader?: string;
+  /** v6.8.8.12 s3 (A1): what a paid reader cost (null: it reported none); absent for a free one */ usd?: number | null;
   /** the model's name as its provider writes it, for Mini TIA's pill */ name?: string }
 const runs = new Map<string, PacketRun>();
 const listeners = new Set<() => void>();
@@ -25,11 +27,13 @@ export const WEB_OFF_TEXT = 'Web pages are off in Abilities, so TIA read nothing
    tests/live-session/v686-shortcuts-boundary.ts). So the card only leaves a request here; TaiAppHost registers the runner
    (analyst/live.ts preparePacketFor), and this file imports nothing that acts. */
 export interface PacketRequestTarget { provider: string; model: string; firstSeenAt: number; account?: unknown; facts?: unknown }
-type PacketRunner = (target: PacketRequestTarget) => Promise<unknown>;
+/** v6.8.8.12 s3 (A1): the reader he chose on the New models page, and where its cost goes. Without one, her free brains read. */
+export interface PacketRequestOptions { reader?: FactReaderId; onSpend?: (usd: number | null, provider: string) => void }
+type PacketRunner = (target: PacketRequestTarget, o: PacketRequestOptions) => Promise<unknown>;
 let runner: PacketRunner | null = null;
-/** Which brain would read the pages now, as her settings stand, and whether his own key pays for it. */
-export interface PacketReader { label: string; paid: boolean }
-/** What says who would read, and when that may have changed (his Deep brain, paid card or cloud settings). */
+/** Which of her free brains would read the pages now, as her settings stand. */
+export interface PacketReader { label: string }
+/** What says who would read, and when that may have changed (his Deep brain or cloud settings). */
 export interface PacketReaderSource { now: () => PacketReader | null; subscribe: (f: () => void) => () => void }
 let readers: PacketReaderSource | null = null;
 const readerListeners = new Set<() => void>(), tellReaders = () => { for (const f of [...readerListeners]) f(); };
@@ -42,9 +46,9 @@ export function setPacketRunner(f: PacketRunner, source: PacketReaderSource | nu
 export const packetReaderNow = (): PacketReader | null => { try { return readers?.now() ?? null; } catch { return null; } };
 export const subscribePacketReader = (f: () => void) => { readerListeners.add(f); return () => { readerListeners.delete(f); }; };
 /** The same as one text, for a page's snapshot. */
-export const packetReaderKey = (): string => { const r = packetReaderNow(); return r ? `${r.paid ? 'paid' : 'free'}:${r.label}` : ''; };
+export const packetReaderKey = (): string => { const r = packetReaderNow(); return r?.label ?? ''; };
 /** Ask TIA to gather a model's facts. Throws when TIA's host is not mounted (nothing was started). */
-export async function requestPacketRun(target: PacketRequestTarget): Promise<void> {
+export async function requestPacketRun(target: PacketRequestTarget, o: PacketRequestOptions = {}): Promise<void> {
   if (!runner) throw new Error('TIA is not ready in this window yet. Try again in a moment.');
-  await runner(target);
+  await runner(target, o);
 }

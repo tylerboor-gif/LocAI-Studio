@@ -5,7 +5,7 @@
 //
 //   1 Spotted           a provider lists it
 //   2 Facts gathered    every fact is known with a source and a date, or marked unknown after looking
-//   3 Ready to wire in  nothing essential is unknown (id, price, context, longest reply, thinking controls) and Ty said so
+//   3 Ready to wire in  nothing essential is unknown (id, price, context, longest reply, how it thinks) and Ty said so
 //   4 Wired in          DETECTED: an exact contract or exact price resolves AND the model is selectable on every surface
 //                       that offers its provider's models (Squad included for Hub-eligible models). A provider listing
 //                       an id never gets it here.
@@ -15,7 +15,7 @@
 // (`exactModelContracts`, `geminiArgonContract`, the price tables). Family rules are never evidence for a new id.
 
 import {
-  PACKET_FIELDS, pricingAuthorityFor, reconcileRawId, packetFor, isHubCandidate, subscribeDiscoveries, modelRevision, type ModelChange, type ModelListener, fitsPacketField, localDay, modelClassFor, PRICE_MODE_FIELDS, isPriceModeField,
+  PACKET_FIELDS, candidateProblem, unconfirmedPrices, pricingAuthorityFor, reconcileRawId, packetFor, isHubCandidate, subscribeDiscoveries, modelRevision, type ModelChange, type ModelListener, fitsPacketField, localDay, modelClassFor, PRICE_MODE_FIELDS, isPriceModeField,
   type PacketField, type PacketFact, type PriceModeField, type RawModelFacts,
 } from './modelDiscovery';
 import { modelSelectable, type ModelSurface } from './hubRoster';
@@ -129,14 +129,19 @@ const count = (v: number) => v.toLocaleString('en-US');
 const by = (p: Provider | 'gpt', date?: string | number) => { const d = shortDate(date); return d ? `${sourceName(p)}, ${d}` : sourceName(p); };
 
 // ── The facts ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-/* v6.8.8.5 Gate L (L6) [T]: "tools are not optional, they are used on every surface the model is offered." Tools are an
-   essential fact: a model is not ready without it, and the integration brief carries it like the others. */
+/* v6.8.8.5 Gate L (L6) [T]: "tools are not optional, they are used on every surface the model is offered." The integration brief
+   carries the tools fact like the others.
+   v6.8.8.12 s3 (A2; Ty 12-23): "Mark ready" asks only for what a model cannot be wired without. Claude Opus 5.6's own page states no
+   tools line, no temperature and no tool prices, so a model whose id, prices and limits were all known could not be marked ready.
+   Whether it calls tools is shown and asked for, and the builder looks it up; it no longer holds the model back. */
 export type EssentialId = 'id' | 'price' | 'context' | 'output' | 'thinking' | 'tools' | 'kind';
 export interface IntakeFact { id: EssentialId; label: string; known: boolean; /** "$1 in, $5 out · OpenAI, 12 Nov" when known. */ detail?: string }
-export const ESSENTIALS: readonly EssentialId[] = ['id', 'price', 'context', 'output', 'thinking', 'tools'];
+export const ESSENTIALS: readonly EssentialId[] = ['id', 'price', 'context', 'output', 'thinking'];
 /* v6.8.8.5 session 4 (Gate G): an image or video model has no context window, thinking or tools. Its essentials are its id,
    its price per image or second, and its kind; the fields its request sends are asked for below (parameterRows). */
 export const GENERATIVE_ESSENTIALS: readonly EssentialId[] = ['id', 'price', 'kind'];
+/** v6.8.8.12 s3 (A2): the facts any one of which says how a model thinks, the most telling first. */
+export const THINKING_FIELDS = ['reasoning.effortLevels', 'thinking', 'reasoning.defaultEffort'] as const;
 export const essentialsFor = (m: IntakeModel): readonly EssentialId[] => (generativeKind(m) ? GENERATIVE_ESSENTIALS : ESSENTIALS);
 
 /* v6.8.8 close (F6). Cause: a fact TIA kept was shown here whatever it was, so a page heading read as "Tools: known (6.2 Sol
@@ -223,7 +228,7 @@ export function factsChecklist(m: IntakeModel): IntakeFact[] {
   else if (listed?.maxOutputTokens) fact('output', 'Longest reply', `${count(listed.maxOutputTokens)} tokens · reported by ${reportedBy}`);
   else fact('output', 'Longest reply');
 
-  const pThink = packetKnown(m, 'reasoning.effortLevels') ?? packetKnown(m, 'thinking');
+  const pThink = THINKING_FIELDS.map(f => packetKnown(m, f)).find(Boolean);   // any one of them says how it thinks (s3, A2)
   if (exact) fact('thinking', 'Thinking controls', `${exact.efforts.join(', ') || exact.thinking} · starts at ${exact.defaultEffort} · ${exactBy}`);
   else if (gem) fact('thinking', 'Thinking controls', `${gem.thinkingLevels.join(', ')} · starts at ${gem.defaultThinking} · ${exactBy}`);
   else if (pThink) fact('thinking', 'Thinking controls', `${pThink.value} · ${sourceOf(pThink)}`);
@@ -248,8 +253,8 @@ export const essentialsMissing = (m: IntakeModel): string[] => { const ess = ess
 /* Ty [T]: "the new model intake workflow must include temperature, adaptive thinking, effort levels, etc. any parameter that
    can be sent on the transport should be included." On 12-02 TIA had found "default thinking level: high" for Hydrogen; the
    card showed six facts, the brief carried six, and the Hub wrote the default as unknown. Every field of the packet is shown
-   here, can be entered by hand, and goes into the brief; a field the model's transport sends (wireFields.ts) must be known
-   before the model can be marked ready. */
+   here, can be entered by hand, and goes into the brief. v6.8.8.12 s3 (A2): a chat model's sent field that nobody published no
+   longer holds up "Mark ready"; it stays on the card to fill in, and the brief asks the builder for it. */
 /** A fact the intake records: a packet field (chat models), or an image or video request's field (Gate G, wireFields.ts). */
 export type IntakeField = PacketField | GenerativeField | PriceModeField;
 export const FIELD_LABEL: Readonly<Record<IntakeField, string>> = {
@@ -414,11 +419,48 @@ export function parameterRows(m: IntakeModel): ParameterRow[] {
   }
   return out;
 }
-/** What stands between this model and "Mark ready": the essentials, and every field its transport sends that is not known. */
+/** What stands between this model and "Mark ready": the essentials. For an image or video model, also every field its request sends:
+ *  those are what it makes (a size, a length), not a nicety its page left out. */
 export function readinessMissing(m: IntakeModel): string[] {
-  const rows = parameterRows(m).filter(r => r.sent.length && r.state !== 'known').map(r => r.label);
+  const rows = generativeKind(m) ? parameterRows(m).filter(r => r.sent.length && r.state !== 'known').map(r => r.label) : [];
   return [...new Set([...essentialsMissing(m), ...rows])];
 }
+/** What is written for a temperature no page states: the request leaves it out, which every model accepts. */
+export const TEMPERATURE_UNSTATED = 'not stated (omit on wire)';
+
+/* ── v6.8.8.12 s3 (A3; Ty 12-23): the card's one table of facts ──
+   The card said each fact up to three times: what TIA found, what is known, and every parameter. This is all of it once: each field
+   with one state, its value, where it came from, and why it is open. */
+export type FactState = /** known, with a source */ 'confirmed' | /** a price read on its page, not used until he confirms it */ 'needs-confirm' | /** Mark ready waits for it */ 'missing' | /** not known, and nothing waits for it */ 'optional';
+export interface FactRow { field: IntakeField; label: string; state: FactState; value?: string; /** where the value was read */ url?: string; /** the page's name, or who said it */ source?: string; readAt?: number; confirmedAt?: number; /** why it is open: what was read and refused, or that no page says it */ why?: string; /** pages read without finding it */ pages?: readonly string[] }
+export interface FactGroup { id: string; label: string; rows: FactRow[] }
+const FACT_TABLE: ReadonlyArray<{ id: string; label: string; fields: readonly IntakeField[] }> = [
+  { id: 'price-limits', label: 'Price & Limits', fields: ['pricing.input', 'pricing.output', 'pricing.cachedInput', 'limits.context', 'limits.maxOutput', 'pricing.tools', ...PRICE_MODE_FIELDS] },
+  { id: 'thinking-controls', label: 'Thinking & Controls', fields: ['thinking', 'reasoning.effortLevels', 'reasoning.defaultEffort', 'temperature'] },
+  { id: 'tools-modalities', label: 'Tools & Modalities', fields: ['modalities.input', 'modalities.output', 'tools.functionCalling', 'tools.structuredOutput', 'tools.hosted', 'transport.restrictions'] },
+  { id: 'lifecycle', label: 'Lifecycle', fields: ['lifecycle.aliases', 'lifecycle.deprecation'] },
+];
+export function factTable(m: IntakeModel): FactGroup[] {
+  const packet = packetFor(norm(m.provider), m.model), gen = !!generativeKind(m);
+  const rows = new Map(parameterRows(m).map(r => [r.field, r]));
+  const thinks = THINKING_FIELDS.some(f => rows.get(f)?.state === 'known'), confirm = new Set<IntakeField>(unconfirmedPrices(packet));
+  const needed = (f: IntakeField): boolean => gen ? !!rows.get(f)?.sent.length || f === 'gen.price' : f === 'pricing.input' || f === 'pricing.output' || f === 'limits.context' || f === 'limits.maxOutput' || (f === 'thinking' && !thinks);
+  const rowOf = (field: IntakeField): FactRow | null => {
+    const r = rows.get(field), fact = packet?.facts[field], c = fact?.candidate, base = { field, label: FIELD_LABEL[field] };
+    if (!r) return null;
+    if (r.state === 'known') {
+      const read = fact?.by === 'tia' && fact.sourceUrl && r.source === sourceOf(fact) ? { url: fact.sourceUrl, source: fact.sourceTitle || fact.sourceUrl, readAt: fact.fetchedAt, ...(fact.confirmedAt ? { confirmedAt: fact.confirmedAt } : {}) } : { source: r.source };
+      return { ...base, state: 'confirmed', value: r.value, ...read };
+    }
+    if (c && confirm.has(field)) return { ...base, state: 'needs-confirm', value: c.stated, url: c.sourceUrl, source: c.sourceTitle || c.sourceUrl, readAt: c.fetchedAt };
+    const refused = packet && isPacketField(field) ? candidateProblem(packet, field) : null, looked = fact?.by === 'tia' && !!fact.lookedAt;
+    const why = refused ?? fact?.why ?? (looked ? fact?.pagesRead?.length ? 'the pages read do not state it' : 'no page loaded' : fact?.status === 'unknown' && fact.source && fact.by !== 'tia' ? fact.source : undefined);
+    return { ...base, state: needed(field) ? 'missing' : 'optional', ...(field === 'temperature' ? { value: TEMPERATURE_UNSTATED } : {}), ...(why ? { why } : {}), ...(looked && fact?.pagesRead?.length ? { pages: fact.pagesRead } : {}) };
+  };
+  const groups = gen ? fieldGroupsFor(m) : FACT_TABLE;
+  return groups.map(g => ({ id: g.id, label: g.label, rows: g.fields.map(rowOf).filter((r): r is FactRow => !!r) })).filter(g => g.rows.length);
+}
+const isPacketField = (f: IntakeField): f is PacketField => (PACKET_FIELDS as readonly string[]).includes(f);
 /** The rows as plain lines (the brief and the diagnostics): "Temperature: not accepted · OpenAI, 12 Nov · sent as temperature (Responses API)". */
 export function parameterLines(m: IntakeModel): string[] {
   const out: string[] = [];
@@ -428,6 +470,7 @@ export function parameterLines(m: IntakeModel): string[] {
     const sent = r.sent.length ? ` · sent as ${r.sent.join('; ')}` : '';
     /* v6.8.8.5 session 5 (X6): a price mode nobody entered is optional, not a gap (most providers state none). */
     const notYet = isPriceModeField(r.field) ? 'not entered on the card (optional)' : 'NOT KNOWN YET';
+    if (r.field === 'temperature' && r.state !== 'known') { out.push(`- ${r.label}: ${TEMPERATURE_UNSTATED}${r.sent.length ? `. LocAI can send it as ${r.sent.join('; ')}; leave it out for this model unless its own page says it is accepted` : ''}`); continue; }
     out.push(`- ${r.label}: ${r.state === 'known' ? `${r.value} · ${r.source}` : r.state === 'unknown' ? `unknown (${r.reason})` : notYet}${sent}`);
   }
   return out;
@@ -500,7 +543,7 @@ export function intakeStage(m: IntakeModel): IntakeStage {
 export type PrimaryActionId = 'gather' | 'ready' | 'integrate' | 'test';
 export function primaryAction(stage: IntakeStage): { id: PrimaryActionId; label: string } | null {
   switch (stage) {
-    case 1: return { id: 'gather', label: 'Ask TIA to gather facts (free)' };
+    case 1: return { id: 'gather', label: 'Gather facts' };
     case 2: return { id: 'ready', label: 'Mark ready' };
     case 3: return { id: 'integrate', label: 'Integrate with the Hub' };   // v6.8.8.4 Gate D2; the brief stays a secondary download
     case 4: return { id: 'test', label: 'Send a test message' };
@@ -511,8 +554,10 @@ export function primaryAction(stage: IntakeStage): { id: PrimaryActionId; label:
 /** One plain line under the stepper: what this stage means for this model. */
 export function stageSentence(m: IntakeModel, stage = intakeStage(m)): string {
   switch (stage) {
-    case 1: return 'A provider lists it. LocAI knows nothing about it yet, so nothing can use it.';
-    case 2: { const miss = readinessMissing(m); return miss.length ? `Still not known: ${miss.join(', ').toLowerCase()}. It can't be marked ready until those are filled in.` : 'Every essential fact is in. Mark it ready when you are happy with them.'; }
+    case 1: case 2: { const miss = readinessMissing(m), packet = packetFor(norm(m.provider), m.model);
+      if (stage === 1 && !Object.values(packet?.facts ?? {}).some(f => f.by)) return 'A provider lists it. LocAI knows nothing about it yet, so nothing can use it.';
+      if (miss.length === 1 && miss[0] === 'Price' && ['pricing.input', 'pricing.output'].every(f => packet?.facts[f as PacketField]?.status === 'known' || unconfirmedPrices(packet).includes(f as PacketField))) return 'Confirm its prices against the page, and it can be marked ready.';
+      return miss.length ? `Still needed before Mark ready: ${miss.join(', ').toLowerCase()}.` : 'Everything needed to wire it in is known. Mark it ready when you are happy with it.'; }
     /* v6.8.8.5 Gate A (A6): the v6.8.8.4 sentence ("cannot finish until v6.8.8.5") is gone with Gate A. What Start needs is
        checked where Start is (hubCiLane repositoryReadiness), and said there before anything is spent. */
     case 3: return 'You marked it ready. Integrate with the Hub opens a job on LocAI\'s own code that wires it in. You see the crew, the estimate and whether that crew can finish the job before anything is spent. It moves to Wired in only when a build has zero gaps.';

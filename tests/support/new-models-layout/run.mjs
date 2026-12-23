@@ -1,5 +1,5 @@
 // v6.8.8.12 session 2A (B3): opens ./entry.tsx (Hub > Squad > New models inside the app's main column, with the app's stylesheet) in
-// headless Chrome, light and dark, at five widths of that column, and prints what it measured as one line of JSON. Run by
+// headless Chrome, light and dark, at six widths of that column, and prints what it measured as one line of JSON. Run by
 // tests/mounted-ui/v68812-s2a-new-models-layout.tsx. The browser rules are ../tia-pages-layout/run.mjs's: Playwright's Chromium where
 // installed, else an installed browser over its DevTools socket; {"notRun": "..."} when there is neither (that is not a pass).
 import { createRequire } from 'node:module';
@@ -14,7 +14,7 @@ const require = createRequire(import.meta.url);
 const here = fileURLToPath(new URL('.', import.meta.url));
 const say = o => { console.log(JSON.stringify(o)); };
 /* The window; the app's main column is as wide as it (no rail here). */
-const VIEWS = [620, 960, 1190, 1440, 2560].flatMap(width => ['light', 'dark'].map(scheme => ({ key: `w${width}-${scheme}`, width, height: 900, form: width, scheme })));
+const VIEWS = [620, 960, 1190, 1440, 1720, 2560].flatMap(width => ['light', 'dark'].map(scheme => ({ key: `w${width}-${scheme}`, width, height: 900, form: width, scheme })));
 let chromium = null, build;
 if (!process.env.NM_LAYOUT_NO_PLAYWRIGHT) { try { ({ chromium } = require('playwright')); } catch { chromium = null; } }
 try { ({ build } = require('esbuild')); } catch { say({ notRun: 'esbuild is not installed here' }); process.exit(0); }

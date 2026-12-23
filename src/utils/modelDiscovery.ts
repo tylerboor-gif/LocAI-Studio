@@ -591,12 +591,50 @@ function statesField(field: PacketField, v: string): boolean {
     default: return true;
   }
 }
+/* v6.8.8.12 s3 (A1): what each fact is, in words: what a reader is asked, and (below) what a reader may not hand back as an answer. */
+export const PACKET_FIELD_QUESTION: Readonly<Record<PacketField, string>> = Object.freeze({
+  'modalities.input': 'what kinds of input it accepts (text, images, audio, video, files)',
+  'modalities.output': 'what kinds of output it produces (text, images, audio)',
+  'limits.context': 'its context window: the most tokens it accepts in one request',
+  'limits.maxOutput': 'the most output tokens it can write in one reply',
+  'reasoning.effortLevels': 'the reasoning or thinking effort levels it offers',
+  'reasoning.defaultEffort': 'its default reasoning effort level',
+  thinking: 'whether it has a thinking or reasoning mode, and how it is turned on',
+  temperature: 'whether the temperature setting is supported, and its range',
+  'tools.functionCalling': 'whether it supports function calling (tool calls)',
+  'tools.structuredOutput': 'whether it supports structured output (JSON schema)',
+  'tools.hosted': 'which built-in tools the provider runs for it (web search, code interpreter, file search)',
+  'transport.restrictions': 'any restriction on how it is called (only one API, no streaming, batch only)',
+  'pricing.input': 'its price for input tokens, in dollars per million tokens',
+  'pricing.output': 'its price for output tokens, in dollars per million tokens',
+  'pricing.cachedInput': 'its price for cached input tokens, in dollars per million tokens',
+  'pricing.tools': 'what its built-in tools cost, per call or per thousand calls',
+  'lifecycle.aliases': 'its other names or aliases (a dated snapshot id, a "latest" alias)',
+  'lifecycle.deprecation': 'its deprecation or shutdown date, if one is announced',
+});
+const plainWords = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/** Is this "answer" the question handed back? Cause (Ty 12-23): the free reader put "Which built-in tools the provider runs…" under
+ *  Built-in tools. It is one when it opens as the question does, or repeats four or more words of it in a row. Pure. */
+export function echoesQuestion(field: PacketField, value: string): boolean {
+  const v = plainWords(value), asked = plainWords(PACKET_FIELD_QUESTION[field].replace(/\([^)]*\)/g, ' ')), words = v.split(' '), open = asked.split(' ').slice(0, 4).join(' ');
+  return v.startsWith(open) || (words.length >= 4 && asked.includes(v)) || /^(?:which|whether|what kinds?)\b/.test(v);
+}
+/** The examples a question names in brackets ("web search, code interpreter, file search"): an answer with just these words is
+ *  believed only when the page says them (analyst/packet.ts). */
+export const questionExamples = (field: PacketField): string => plainWords(/\(([^)]*)\)/.exec(PACKET_FIELD_QUESTION[field])?.[1] ?? '');
+/** v6.8.8.12 s3 (A1). A page that writes a model's kinds in one line ("Text and images → text"; Anthropic's row reads "Input → output
+ *  Text and images → text") says both: the left of the arrow is what it takes, the right what it gives. Any other value is itself. */
+export function fieldValueOf(field: PacketField, value: string): string {
+  if (field !== 'modalities.input' && field !== 'modalities.output') return value;
+  const sides = value.replace(/^\s*inputs?\s*(?:→|->|=>)\s*outputs?\s*:?\s*/i, '').split(/\s*(?:→|->|=>)\s*/);
+  return sides.length === 2 && sides[0].trim() && sides[1].trim() ? sides[field === 'modalities.input' ? 0 : 1].trim() : value;
+}
 /** Does a value fit its field's type? Pure. yes-no: "yes" or "no". count: holds a number. price: one price (one amount
  *  with a currency sign, or, with no sign, one number). names: words, no number. text: not empty. */
 export function fitsPacketField(field: PacketField, value: string | number | null | undefined): boolean {
   if (value === null || value === undefined) return false;
-  const v = String(value).trim();
-  if (!v || !statesField(field, v)) return false;
+  const v = fieldValueOf(field, String(value).trim());
+  if (!v || echoesQuestion(field, v) || !statesField(field, v)) return false;
   switch (PACKET_FIELD_KIND[field]) {
     case 'yes-no': return /^(?:yes|no)$/i.test(v);
     case 'count': return numbersIn(v).length > 0;
@@ -628,12 +666,28 @@ export function docHosts(provider: Provider): string[] {
   const hosts = cited.flatMap(s => { const u = /https?:\/\/[^\s)]+/.exec(s)?.[0]; try { return u ? [new URL(u).hostname.toLowerCase()] : []; } catch { return []; } });
   return [...new Set(hosts)].filter(h => /^(?:docs|api-docs|developers?|platform|ai)\./.test(h));
 }
+/* v6.8.8.12 s3 (A1; Ty 12-23, Opus 5.6). Cause: the facts were looked for with a web search of the provider's site, which gave its
+   documentation's front page, never the model's own page. Each of these providers gives every model a page at a known address, and
+   keeps its prices on another: both are opened first, and a search is made only for what they did not say. */
+const DOC_PAGES: Partial<Record<Provider, { model: (id: string) => string; pricing: string }>> = {
+  anthropic: { model: id => `https://platform.claude.com/docs/en/models/${id.replace(/^claude-/, '').replace(/-(?:\d{8}|latest)$/, '')}/overview`, pricing: 'https://platform.claude.com/docs/en/about-claude/pricing' },
+  openai: { model: id => `https://developers.openai.com/api/docs/models/${id}`, pricing: 'https://developers.openai.com/api/docs/pricing' },
+  gemini: { model: id => `https://aistudio.google.com/docs/models/${id}`, pricing: 'https://aistudio.google.com/docs/pricing' },
+  xai: { model: id => `https://docs.grok.com/docs/models/${id}`, pricing: 'https://docs.grok.com/docs/pricing' },
+};
+/** The model's own page, then its provider's price page. None for a provider without such addresses, or an id that is not a plain name. */
+export function directModelDocUrls(provider: Provider | 'gpt', model: string): string[] {
+  const at = DOC_PAGES[provider === 'gpt' ? 'openai' : provider], id = model.trim().toLowerCase().replace(/^models\//, '');
+  return at && /^[a-z0-9][a-z0-9._-]*$/.test(id) ? [at.model(id), at.pricing] : [];
+}
 /** The provider's own sites, from LocAI's records of that provider (and the model's list endpoint, when it was recorded). */
 export function providerSites(provider: Provider, model?: string): string[] {
   const priceKey = provider === 'openai' ? 'gpt' : provider;
   const endpoint = model ? discoveries({ includeDismissed: true }).find(d => d.provider === provider && d.model === model)?.facts?.sourceEndpoint : undefined;
   const from = [PROVIDER_CONSOLES[provider]?.label, ...PRICE_SOURCES.filter(s => s.provider === priceKey).map(s => s.sourceUrl), endpoint, ...docHosts(provider)];
-  return [...new Set(from.filter((x): x is string => !!x).map(siteOf).filter((x): x is string => !!x))];
+  /* s3 (A1): and the hosts of its documentation pages above, as hosts: aistudio.google.com is Google's Gemini documentation, google.com is not. */
+  const docs = directModelDocUrls(provider, 'x').map(u => new URL(u).hostname);
+  return [...new Set([...from.filter((x): x is string => !!x).map(siteOf).filter((x): x is string => !!x), ...docs])];
 }
 /** Is this page on one of these sites (the site itself or a host under it)? */
 export function onSites(url: string, sites: readonly string[]): boolean {
