@@ -35,7 +35,7 @@ The path is ready for **Claude Opus 5.6** and **GPT-6.3 Astra**. It was rehearse
 
 ## Status and links
 
-- CI: run [51275104420](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51275104420) on `75d31655` was red on one of 860 test files, a test about where build documents live, fixed. The fix's run: FIXRUN.
+- CI: run [51275104420](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51275104420) on `75d31655` was red on one of 860 test files, a test about where build documents live, fixed. The fix's run [51277293445](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51277293445) on `dce8d2ef` is green, 0 failed. Together they cover every change here.
 - Report: [GATE_S1](docs/build-contract/v6.8.8.12/GATE_S1.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
 - v6.8.8.11 is merged. Its build folders are on `archive/build-contracts-to-v6.8.8.11`.
 

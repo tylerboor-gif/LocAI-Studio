@@ -1,6 +1,6 @@
 # v6.8.8.12 session 1: the New job page, the `.11` follow-ups, her mind without the Hub engine, the review card, "Needs Ty", the intake pre-flight (NOT RELEASED; `claude/friendly-clarke-zbn6z5`, from `main` `a6b29b47`)
 
-Kickoff: [SESSION_1](docs/build-contract/v6.8.8.12/SESSION_1.md). Report: [GATE_S1](docs/build-contract/v6.8.8.12/GATE_S1.md). CI run [51275104420](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51275104420) on `75d31655`: red on one of 860 test files, 10 min 54 s. `v6863-launcher-boundary` reads the newest build folder's plan, and a build's first session has none (the archive trim left v6.8.8.12's folder the newest with a kickoff and a report). It reads whichever committed document is there now. The fix's run: FIXRUN. No Swift changed. No provider was called; $0. `package.json` stays 6.8.8.11.
+Kickoff: [SESSION_1](docs/build-contract/v6.8.8.12/SESSION_1.md). Report: [GATE_S1](docs/build-contract/v6.8.8.12/GATE_S1.md). CI run [51275104420](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51275104420) on `75d31655`: red on one of 860 test files, 10 min 54 s. `v6863-launcher-boundary` reads the newest build folder's plan, and a build's first session has none (the archive trim left v6.8.8.12's folder the newest with a kickoff and a report). It reads whichever committed document is there now. The fix's run [51277293445](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51277293445) on `dce8d2ef`: green, 1 min 21 s; receipt valid, 9 passed, 0 failed. No Swift changed. No provider was called; $0. `package.json` stays 6.8.8.11.
 
 | Gate | State |
 |---|---|
@@ -8,6 +8,7 @@ Kickoff: [SESSION_1](docs/build-contract/v6.8.8.12/SESSION_1.md). Report: [GATE_
 | Gate 0: Claude's thinking summary asked for on every adaptive model (Opus 5.5 was sent no thinking field), its High effort sent; no line under 350 ms on the stage; a readout that holds still; the approval test waits for the page | `c0c94898` (skip marker) |
 | Gate A: no Hub engine in her mind's bundle; one review card per finished job; the "Needs Ty" list, its notice and click; four intake faults fixed | `1f029cf2` (skip marker) |
 | Gate B: New job, set up by hand, to Ty's locked layout; files, pictures and folders on a draft; the old page's styles removed; the archive trim | `75d31655`, the CI push |
+| The launcher boundary test reads whichever document the newest build folder holds | `dce8d2ef`, the fix's CI push |
 
 Not done and not claimed: owner-Mac acceptance; a real thinking stream; a real notice and its click; the live intake of Opus 5.6 and GPT-6.3 Astra; the version bump, CLOSEOUT, pull request, milestone grid and merge.
 
