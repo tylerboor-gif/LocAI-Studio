@@ -971,6 +971,13 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v68812-b-new-job-ui.tsx',
   // v6.8.8.12 s1 Gate B layout (headless Chrome): two columns and one, nothing clipped, light and dark; the stage's readout never changes width
   'tests/mounted-ui/v68812-b-layout.tsx',
+  // v6.8.8.12 s2A Gate 0 (0.1-0.3): every Discard draft leaves the hand set-up; one Needs-you pill; the state pill's answer is refused when the result moved; LocAI's menus inside popovers
+  'tests/hub-execution/v68812-s2a-decide.ts',
+  'tests/mounted-ui/v68812-s2a-mission.tsx',
+  // v6.8.8.12 s2A Gate 0 (0.4): the branch a repository job is made from: publisher base and baseCheck, the stage body, the box's and the Repository source's Branch control
+  'tests/hub-execution/v68812-s2a-branches.tsx',
+  // v6.8.8.12 s2A Gate 0 (0.5): mounting the Thought pill reads no layout in its commit
+  'tests/mounted-ui/v68812-s2a-thought-mount.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

@@ -231,8 +231,9 @@ await provesAsync({ ...claim, id: 'v68812.b.ui.providers_own_workspace_on_and_of
   try {
     await click(toggle());
     await click('[data-provider-limits] button');
-    const allowance = $('[role="dialog"] .execution-control select'); assert.ok(allowance, 'what it may use is one press away, with no fold');
-    await act(async () => { props(allowance).onChange({ target: { value: 'lean' } }); }); await tick();
+    const allowance = $('[role="dialog"] .execution-control [aria-haspopup="listbox"][aria-label^="Allowance:"]'); assert.ok(allowance, 'what it may use is one press away, with no fold');
+    await click(allowance);
+    await click('[role="listbox"][aria-label="Allowance"] [data-value="lean"]');
     await click('[role="dialog"] [aria-label="Close"]');
     await type('[data-job-goal]', 'Do it.');
     await create();

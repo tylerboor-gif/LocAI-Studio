@@ -41,9 +41,11 @@ try{
   assert.deepEqual(bodies.at(-1).messages[0].content[1],{type:'image',source:{type:'base64',media_type:'image/png',data:'AA=='}});
  });
  await provesAsync({claim:'v6834.a.haiku_wire',id:'v6834.a.unverified_controls_denied_before_dispatch',evidence:['wire-request','production-callsite'],sourceRef:'sendClaudeMessage exact default guard'},async()=>{
-  for(const x of [{effort:'extra',thinkingMode:'off'},{effort:'max',thinkingMode:'off'},{thinkingBudget:1024},{thinkingMode:'budget'},{mcpServers:[{}]},{speed:'fast'},{maxTokens:128001}]){
+  for(const x of [{effort:'extra',thinkingMode:'off'},{effort:'max',thinkingMode:'off'},{thinkingBudget:1024},{thinkingMode:'budget'},{mcpServers:[{}]},{maxTokens:128001}]){
    const n=bodies.length;await assert.rejects(run(x));assert.equal(bodies.length,n);
   }
+  // v6.8.8.12 s2A: Haiku 5.5 has no fast mode (utils/fastMode.ts), so an asked-for speed is dropped: nothing fast reaches the wire or the bill.
+  const std=await run({speed:'fast'});assert.equal('speed' in bodies.at(-1),false);assert.equal(std.receipt.serviceTier,undefined);assert.equal(std.receipt.usd,.0105);
   for(const effort of ['low','medium','high','extra','max']){await run({effort});assert.equal(bodies.at(-1).output_config?.effort,effort==='medium'?undefined:effort==='extra'?'xhigh':effort);}
   for(const effort of ['low','medium','high']){await run({effort,thinkingMode:'off'});assert.equal(bodies.at(-1).thinking.type,'disabled');for(const field of ['temperature','top_p','top_k'])assert.equal(field in bodies.at(-1),false);}
   await run({clientTools:[{name:'fixture_read',description:'Read approved fixture',parameters:{type:'object',properties:{}}}]});assert.ok(bodies.at(-1).tools.some((t:any)=>t.name==='fixture_read'));

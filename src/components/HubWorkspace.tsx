@@ -680,7 +680,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
       setDraftId(null); setComposing(false); onSeedConsumed?.(); return;
     }
     let pendingRepairStage: { jobId: string; path: string; label: string } | null = null;
-    let pendingRootStage: { jobId: string; rootId: string } | null = null;
+    let pendingRootStage: { jobId: string; rootId: string; /** the branch chosen on the Repository card */ branch?: string } | null = null;
     j.name = c.name.trim() || 'Untitled job'; j.projectId = c.projectId; j.goal = c.goal;
     j.settings = { ...j.settings, ...c.settings, ...withReviewPolicy(explicitReviewPolicy(c.settings) ?? reviewPolicyOf(j.settings)),
       /* v6.8.2.1 — Full Send armed in THIS Draft applies to THIS new job only (fresh timestamp; never carried by presets). */
@@ -735,7 +735,9 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
       const rootId = seed?.repoRootId ?? 'self';
       j.codeJob = { mode: c.preset?.repoAudit ? 'audit' : 'fix', source: { kind: 'root', rootId }, targetVersion: seed?.releaseBucket, staging: { startedAt: Date.now() } };
       j.settings = { ...j.settings, output: 'job', maxRepairs: repairLimitOf(j.settings) };
-      pendingRootStage = { jobId: j.id, rootId };
+      /* v6.8.8.12 s2A (0.4): this stages the same workspace the Repository card did, so it keeps the branch chosen there. */
+      const from = c.settings.containedSource;
+      pendingRootStage = { jobId: j.id, rootId, ...(from?.rootId === rootId && from.branch ? { branch: from.branch } : {}) };
     }
     if (c.settings.containedSource) {
       const source = c.settings.containedSource;
@@ -792,7 +794,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
     }
     if (pendingRootStage) {
       const stage = pendingRootStage;
-      void healStageRoot(stage.jobId, stage.rootId, true).then(r => {
+      void healStageRoot(stage.jobId, stage.rootId, true, false, stage.branch).then(r => {
         const ok = (r as { ok?: boolean }).ok !== false;
         patchJob(stage.jobId, prev => ({
           codeJob: {

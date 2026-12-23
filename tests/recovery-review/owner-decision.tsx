@@ -11,6 +11,7 @@ import {createRoot} from 'react-dom/client';
 import { ensureJobsLoaded, setJobs, getJobs, newJob, runJob, approvePlanRevision, isJobBusy, jobArtifactRecords, deriveJobPhase,
   ownerAccept, ownerAcceptWithReview, ownerReject, ownerRevise, BUILT_IN_JOB_PRESETS, type HubJob, type HubTask } from '../../src/utils/hub';
 import { OwnerDecisionPanel } from '../../src/components/HubWorkspace';
+import { Select } from '../../src/components/ui';
 import { getOutcomes } from '../../src/utils/telemetry';
 import { ensureProjectsLoaded, setProjects } from '../../src/utils/projectStore';
 import { setRuntimeSandboxRunner } from '../../src/utils/runtimeContract';
@@ -112,7 +113,7 @@ await provesAsync({ claim: ['hub.owner_decision', 'hub.action_reachability.criti
   await act(async () => btn('accept-menu').props.onClick());
   assert.match(String(btn('accept-review').children.join('')), /~\$/, 'the review cost is shown before dispatch');
   await act(async () => { btn('reject').props.onClick(); });
-  assert.equal(r.root.findAll(n => n.type === 'select' && n.props['data-owner-attribution'] !== undefined).length, 1, 'Reject asks WHAT failed (attribution)');
+  assert.equal(r.root.findAll(n => n.type === Select && n.props['data-owner-attribution'] !== undefined).length, 1, 'Reject asks WHAT failed (attribution)');
   r.unmount();
 });
 

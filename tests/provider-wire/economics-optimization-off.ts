@@ -61,6 +61,9 @@ await provesAsync({ claim: ['eco.hub_operates_regardless', 'eco.standard_path_pr
     const gb = (got.rates as Array<{ m: string; mode: Record<string, boolean>; r: { ok: boolean; rates?: { input: number; output: number } } }>).find(x => x.m === 'grok-4.7' && x.mode.batch && !x.mode.fast)!;
     assert.ok(gb.r.ok && Math.abs(gb.r.rates!.input - 1.6) < 1e-9 && Math.abs(gb.r.rates!.output - 4.8) < 1e-9, 'grok-4.7 batch is priced 1.6 / 4.8');
     Object.assign(gb, (golden.rates as typeof got.rates as Array<{ m: string; mode: Record<string, boolean> }>).find(x => x.m === 'grok-4.7' && x.mode.batch && !x.mode.fast));
+    /* v6.8.8.12 s2A: a reply that says `priority` is OpenAI's older name of the fast tier and costs 2x; the golden has it as unknown (null). */
+    assert.ok(Math.abs(got.frontier[3] - 0.05) < 1e-9, 'gpt-6-sol on the priority tier is priced at twice standard');
+    got.frontier[3] = golden.frontier[3];
     const d = diff(JSON.parse(JSON.stringify(got).split('Fast Mode + Batch is unsupported for Claude Opus 5.5').join('Fast Mode + Batch is not documented for Claude Opus 5.5')), golden);
     assert.equal(d, null, `optimizer state "${name}" diverged from the v6.8.3.1 standard path: ${d}`);
   }

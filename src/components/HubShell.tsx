@@ -262,7 +262,7 @@ const MORE_COPY: Record<MoreId, { label: string; title: string; danger?: boolean
   'revise-setup': { label: 'Revise setup', title: 'Clears approval; paid spend, receipts and history are retained. Nothing reruns.' },
   'revise-plan': { label: 'Revise plan', title: 'Clears approval; paid spend, receipts and history are retained. Nothing reruns.' },
   'start-over': { label: 'Start over', title: 'Nothing has executed yet. Start over clears the plan and approval; it keeps Project, audio and repository inputs.' },
-  'discard-draft': { label: 'Discard draft', title: 'Discard this never-run draft and return to a clean New Job. Other jobs, Project files, spend and telemetry are untouched.', danger: true },
+  'discard-draft': { label: 'Discard draft', title: 'Delete this never-run draft. Your next job, or the empty box, shows. Other jobs, Project files, spend and telemetry are untouched.', danger: true },
   chain: { label: 'Chain a job', title: 'Create a new linked job. This job, revisions and spend stay unchanged.' },
   'lead-review': { label: 'Lead review', title: 'Read the Lead’s closing review.' },
   team: { label: 'Team', title: 'Who does what, on which model, with what ceiling and tools.' },

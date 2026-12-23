@@ -111,7 +111,9 @@ export function Select<T extends string>({ value, options, onChange, label, disa
     else if (e.key === 'Home') { e.preventDefault(); setActive(0); }
     else if (e.key === 'End') { e.preventDefault(); setActive(options.length - 1); }
     else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(active); }
-    else if (e.key === 'Escape' || e.key === 'Tab') setOpen(false);
+    /* Escape closes the list alone, never the popover it was opened from. */
+    else if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); (root.current?.querySelector('button') as HTMLButtonElement | null)?.focus(); }
+    else if (e.key === 'Tab') setOpen(false);
     else if (e.key.length === 1) { const i = options.findIndex(o => o.label.toLowerCase().startsWith(e.key.toLowerCase())); if (i >= 0) setActive(i); }
   };
   return (

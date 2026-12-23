@@ -154,7 +154,7 @@ export function ContextChip({ id, tone, label, count, children, defaultOpen, ind
       const top=typeof next.top==='number'?next.top-cb.top:next.top, left=typeof next.left==='number'?next.left-cb.left:next.left;
       setPlacement({...next,top,left,position:'fixed',bottom:'auto'});
     };
-    const dismiss=(e:Event)=>{const n=e.target as Node;if(!trigger.current?.contains(n)&&!panel.current?.contains(n))close();};
+    const dismiss=(e:Event)=>{const n=e.target as Node;/* v6.8.8.12 s2A: a menu opened from inside this pill is drawn on the app shell; choosing in it is not a click away. */if((n as Element).closest?.('[data-select-portal]'))return;if(!trigger.current?.contains(n)&&!panel.current?.contains(n))close();};
     const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'){close();trigger.current?.querySelector('summary')?.focus();}};
     const stopLayout = observeWorkspaceLayout(trigger.current, place);
     place();window.addEventListener('resize',place);window.addEventListener('scroll',place,true);

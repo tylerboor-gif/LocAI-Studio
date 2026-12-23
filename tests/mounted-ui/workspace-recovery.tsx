@@ -10,6 +10,7 @@ import {WorkspaceParentNav} from '../../src/components/WorkspaceParentNav';
 import {CapabilityChips} from '../../src/components/HubMissionControlUI';
 import {executionAllowance} from '../../src/utils/executionAllowance';
 import {ExecutionControl} from '../../src/components/ExecutionControl';
+import {Select} from '../../src/components/ui';
 import {UsageReceiptView} from '../../src/components/UsageReceiptView';
 import {CapabilitySwitch} from '../../src/components/ChatConfigPanel';
 import {hubToolTruth} from '../../src/utils/hubToolPolicy';
@@ -109,8 +110,8 @@ await provesAsync({claim:['owner.04.02','owner.24.22'],id:'autonomy.roundtable_c
 });
 await provesAsync({claim:'owner.01.03',id:'autonomy.resource_network_independent',evidence:['production-mount','production-behavior'],sourceRef:'Shared ExecutionControl preset/network/package destination controls → persisted config/readiness'},async()=>{
  let cfg:any={environmentId:'openai-shell',allowUnknownCost:true,allowance:{preset:'balanced',network:'allowlist',allowedDomains:['example.com']}};function Control(){const [value,setValue]=useState(cfg);return <ExecutionControl value={value} onChange={v=>{cfg=v;setValue(v);}} provider="openai" model="gpt-6.1-sol" surface="projects"/>;}
- let root!:TestRenderer.ReactTestRenderer;await act(async()=>{root=TestRenderer.create(<Control/>);});const allowance=root.root.findAll(n=>n.type==='select'&&n.props.value==='balanced')[0];await act(async()=>allowance.props.onChange({target:{value:'lean'}}));assert.equal(cfg.allowance.network,'allowlist');assert.deepEqual(cfg.allowance.allowedDomains,['example.com']);
+ let root!:TestRenderer.ReactTestRenderer;await act(async()=>{root=TestRenderer.create(<Control/>);});const allowance=root.root.findAll(n=>n.type===Select&&n.props.value==='balanced')[0];await act(async()=>allowance.props.onChange('lean'));assert.equal(cfg.allowance.network,'allowlist');assert.deepEqual(cfg.allowance.allowedDomains,['example.com']);
  assert.equal(root.root.findAll(n=>n.type==='button'&&n.children.includes('Node package registry ')).length,0,'normal dependency retrieval is resolved per task, not owner trivia');const destinations=root.root.findAll(n=>n.type==='input'&&n.props.value==='example.com')[0];assert.ok(destinations,'advanced generic destination editor retained');await act(async()=>destinations.props.onChange({target:{value:'example.com, registry.npmjs.org'}}));assert.deepEqual(executionAllowance(cfg.allowance).allowedDomains,['example.com','registry.npmjs.org']);assert.equal(cfg.allowance.network,'allowlist');assert.match(JSON.stringify(root.toJSON()),/organization allowlist/);assert.equal(root.root.findAll(n=>n.props['data-execution-readiness']==='unknown').length,1);
- await act(async()=>root.root.findByProps({'aria-label':'Execution network authority'}).props.onChange({target:{value:'none'}}));assert.deepEqual(cfg.allowance.allowedDomains,[]);await act(async()=>root.unmount());
+ await act(async()=>root.root.findAll(n=>n.type===Select&&n.props.label==='Execution network authority')[0].props.onChange('none'));assert.deepEqual(cfg.allowance.allowedDomains,[]);await act(async()=>root.unmount());
 });
 finishEvidenceSuite('Workspace execution and partial receipt recovery');

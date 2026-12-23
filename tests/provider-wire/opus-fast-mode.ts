@@ -40,16 +40,18 @@ await provesAsync({ claim: 'models.opus_fast_mode', id: 'v6666.e.fast_not_inferr
   const sonnet = await capture('claude-sonnet-5', 'fast');
   assert.equal(sonnet.body.speed, undefined, 'a model without a priced Fast contract never receives speed');
   assert.ok(!String(sonnet.headers['anthropic-beta'] ?? '').includes('fast-mode'));
-  assert.equal(claudeFastModeRequest('claude-opus-5', 'fast'), null, 'no family inference: Opus 5 is not Opus 5.5');
+  assert.equal(claudeFastModeRequest('claude-opus-5-6', 'fast'), null, 'no family inference: Opus 5.6 is not Opus 5.5');
 });
 
 proves({ claim: 'models.opus_fast_mode', id: 'v6666.e.hub_admission', evidence: 'production-behavior', sourceRef: 'hubModelContract.ts resolveHubRequest speed' }, () => {
   assert.equal(resolveHubRequest('anthropic', 'claude-opus-5-5', { speed: 'fast' }).admitted.speed, 'fast');
   const grok = resolveHubRequest('xai', 'grok-4.7', { speed: 'fast' });
-  assert.equal(grok.admitted.speed, undefined); assert.match(grok.dropped.find(d => d.field === 'speed')!.reason, /unsupported/);
+  assert.equal(grok.admitted.speed, undefined); assert.match(grok.dropped.find(d => d.field === 'speed')!.reason, /Grok Build only/);
   const sol = resolveHubRequest('openai', 'gpt-6-sol', { speed: 'fast' });
-  assert.equal(sol.admitted.speed, undefined, 'GPT-6 Fast is priced but LocAI has no Hub wire shape for it — dropped, not guessed');
-  assert.match(sol.dropped.find(d => d.field === 'speed')!.reason, /no request shape/);
+  assert.equal(sol.admitted.speed, 'fast', 'v6.8.8.12 s2A: GPT-6 Sol has a request shape now (service_tier on Responses)');
+  const astra = resolveHubRequest('openai', 'gpt-6.2-astra', { speed: 'fast' });
+  assert.equal(astra.admitted.speed, undefined, 'a model without fast mode drops it with a reason');
+  assert.ok(astra.dropped.find(d => d.field === 'speed')!.reason.length > 0);
 });
 
 await provesAsync({ claim: 'models.opus_fast_mode', id: 'v6666.e.hub_runturn_carries_speed', evidence: 'production-behavior', sourceRef: 'hub.ts runHubWorkerTurn → deps.runTurn({ speed }) + requestConfig.sent' }, async () => {

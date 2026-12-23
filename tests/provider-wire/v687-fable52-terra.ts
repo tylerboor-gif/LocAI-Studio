@@ -75,8 +75,13 @@ try {
     claudeUsage = { input_tokens: 0, cache_read_input_tokens: 1_000_000, cache_creation_input_tokens: 0 };
     const c = await claude();
     assert.ok(Math.abs(c.receipt.usd - 0.24) < 1e-9, `cache read $0.20/M + 1000 output; got ${c.receipt.usd}`);
-    await claude({ speed: 'fast' });
-    assert.equal('speed' in claudeBodies.at(-1), false, 'Fast mode is priced in the contract but not exposed: no speed field on the wire');
+    // v6.8.8.12 s2A: Fable 5.2's fast mode is offered (first-party page read 2026-12-23): sent when asked, billed at $16 / $80.
+    claudeUsage = { input_tokens: 1_000_000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+    const f = await claude({ speed: 'fast' });
+    assert.equal(claudeBodies.at(-1).speed, 'fast');
+    assert.ok(Math.abs(f.receipt.usd - 16.08) < 1e-9, `fast: got ${f.receipt.usd}`);
+    await claude();
+    assert.equal('speed' in claudeBodies.at(-1), false, 'and never unasked');
   });
 } finally { globalThis.fetch = original; }
 
