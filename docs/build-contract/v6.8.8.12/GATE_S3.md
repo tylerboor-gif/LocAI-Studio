@@ -50,7 +50,8 @@ New: 7 files (Gate 0: 2, Gate A: 3, Gate B: 2). Changed: 22 older ones, each for
 - Run on the final code: every new and changed file, and 14 more on money, privacy and boundaries, all pass. The push check lists 394; the kickoff asked for no sweep that size, so the rest are the CI Mac's.
 - `npx tsc -b`, `check:design`, `check-no-artifacts`, `preflight --runs-ci`: pass. Boot check: 63 views, 0 problems. No design-rule exception added. The lane's plan has nothing uncovered.
 - Viewed in headless Chromium, light and dark: New models, Squad and GitHub Actions at 1440 and 1720 px, a made-up run going and a failed one. Nothing overflows.
-- CI: run [51434619204](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51434619204) on `0358db15`: going when this was written.
+- **CI, first run:** [51434619204](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51434619204) on `0358db15` was red on 2 test files. `wholeRead.ts` sends text to a model and was missing from the instruction registry; the push check would have shown it. Squad's layout page kept a role from one window size to the next, because the CI Mac shares one browser profile.
+- **CI, the fix:** [51437073961](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51437073961) on `c8a3c249`: green, 1 min 37 s, 9 passed, 0 failed, nothing uncovered. Together the two runs cover every change here.
 
 ## Not done, not proven
 

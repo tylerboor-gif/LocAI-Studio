@@ -34,7 +34,7 @@ If Mark ready is green, run the live **Claude Opus 5.6 New Model Intake**: "Mark
 
 ## Status and links
 
-- CI: run [51434619204](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51434619204) on `0358db15` was still going when this was written. Look at it in Test Bench › GitHub Actions; wait for green before the intake.
+- CI: green. Run [51437073961](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51437073961) on `c8a3c249`: 9 passed, 0 failed. The run before it, [51434619204](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51434619204) on `0358db15`, was red on two test files, both fixed; together they cover every change here.
 - Report: [GATE_S3](docs/build-contract/v6.8.8.12/GATE_S3.md); gate by gate [BUILD_STATE](BUILD_STATE.md). Nothing here has been checked on your Mac.
 
 ## Questions for Ty
