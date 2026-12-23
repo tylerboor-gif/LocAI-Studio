@@ -30,7 +30,7 @@ import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import { DECLARED_CAPABILITIES } from '../../src/utils/tai/capabilities/declared';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
-const C = { claim: 'models.new_models_space' as const, evidence: 'production-behavior' as const };
+const C = { claim: 'v688.gate_a.analyst' as const, evidence: 'production-behavior' as const };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const ndjson = (lines: unknown[]) => new Response(lines.map(l => JSON.stringify(l)).join('\n') + '\n', { headers: { 'content-type': 'application/x-ndjson' } });
 const until = async (ok: () => boolean, label: string) => { for (let i = 0; i < 500 && !ok(); i++) await new Promise(r => setImmediate(r)); assert.ok(ok(), label); };

@@ -1,0 +1,42 @@
+// v6.8.8.12 session 2B (Gate B): Test Bench › GitHub Actions in headless Chrome, light and dark. Protects: nothing wider than the
+// page, the runs and the board side by side from a 1440 px window, the job's bar showing its steps done (61% of the going job, 67%
+// at the failed one's), no log before it is opened, and a page that throws nothing. Real: TestBench, every stylesheet, this
+// checkout's workflow files. Stand-ins: made-up runs (tests/support/actions-layout/). $0.
+import '../support/setup';
+import { strict as assert } from 'node:assert';
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+import { proves, notRun, finishEvidenceSuite } from '../support/evidence';
+
+type M = { overflow: number; beside: boolean; logs: number; pills: number; polling: string; barPercent: number; looks: string[]; scheme: string };
+type Result = { notRun?: string; failed?: string; errors?: string[] } & Record<string, unknown>;
+const LAYOUT = { claim: undefined as never, evidence: ['production-mount', 'production-behavior'] as Array<'production-mount' | 'production-behavior'>, id: 'v68812.s2b.actions_layout.fits_the_page_and_reads_as_two_columns', sourceRef: 'styles/101-v68812-s2b.css .gha-* on components/ActionsRunner; headless Chrome, light and dark' };
+
+const run = spawnSync(process.execPath, [join(process.cwd(), 'tests/support/actions-layout/run.mjs')], { encoding: 'utf8', timeout: 180_000, maxBuffer: 1 << 24 });
+const line = run.stdout.trim().split('\n').filter(l => l.startsWith('{')).at(-1);
+let r: Result = {};
+try { r = line ? JSON.parse(line) as Result : { failed: `no result: ${run.stderr.slice(0, 300)}` }; } catch { r = { failed: `unreadable result: ${String(line).slice(0, 200)}` }; }
+
+if (r.notRun) notRun(LAYOUT, `headless Chrome not available: ${r.notRun}`);
+else proves(LAYOUT, () => {
+  assert.equal(r.failed, undefined, r.failed);
+  assert.deepEqual(r.errors, [], 'the page threw nothing');
+  for (const width of [820, 1440, 1720]) for (const scheme of ['light', 'dark']) {
+    const s = r[`w${width}-${scheme}`] as { going: M; failed: M } | undefined;
+    assert.ok(s, `${width} ${scheme}: measured`);
+    for (const [when, m] of [['going', s.going], ['failed', s.failed]] as const) {
+      const at = `${width} ${scheme}, ${when}`;
+      assert.equal(m.scheme, scheme);
+      assert.ok(m.overflow <= 1, `${at}: wider than the page by ${m.overflow}`);
+      if (width >= 1440) assert.equal(m.beside, true, `${at}: two columns`);
+      else assert.equal(m.beside, false, `${at}: one column`);
+      assert.ok(m.pills >= 18, `${at}: step pills`);
+    }
+    assert.equal(s.going.barPercent, 61, `${width} ${scheme}: 11 of 18 done`);
+    assert.equal(s.failed.barPercent, 67, `${width} ${scheme}: stopped where it failed`);
+    assert.equal(s.going.polling, 'yes', 'something is going');
+    assert.equal(s.going.logs, 0, 'no log before it is opened');
+    assert.equal(s.failed.logs, 1);
+  }
+});
+finishEvidenceSuite('v6.8.8.12 s2B · Test Bench › GitHub Actions layout in headless Chrome · $0');

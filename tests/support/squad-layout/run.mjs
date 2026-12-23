@@ -1,6 +1,6 @@
 // v6.8.8.12 session 2B (A2): opens ./entry.tsx (Hub > Squad > Models & Roles inside the app's main column, with the app's stylesheet) in
 // headless Chrome, light and dark, at three window widths, and prints what it measured as one line of JSON. Run by
-// tests/mounted-ui/v68812-s2a-squad-layout.tsx. The browser rules are ../tia-pages-layout/run.mjs's: Playwright's Chromium where
+// tests/mounted-ui/v68812-s2b-squad-layout.tsx. The browser rules are ../tia-pages-layout/run.mjs's: Playwright's Chromium where
 // installed, else an installed browser over its DevTools socket; {"notRun": "..."} when there is neither (that is not a pass).
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';

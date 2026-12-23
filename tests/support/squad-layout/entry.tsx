@@ -36,10 +36,20 @@ async function run() {
   flushSync(() => createRoot($('#root')!).render(<Page />));
   await until(() => $$('[data-party-slot]').length === 6 && $$('[data-squad-model]').length > 5, `the party and the bench (${$$('[data-party-slot]').length} slots, ${$$('[data-squad-model]').length} models)`);
   await wait(150);
+  /* How each state of the key looks, and its text's contrast over what is really behind it (the colours painted in order on a canvas). */
+  const paint = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+  const lum = () => { const [r, g, b] = [...paint.getImageData(0, 0, 1, 1).data].map(v => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!; };
+  const look = (e: HTMLElement) => {
+    const chain: HTMLElement[] = []; for (let x: HTMLElement | null = e; x; x = x.parentElement) chain.unshift(x);
+    paint.fillStyle = matchMedia('(prefers-color-scheme: dark)').matches ? '#000' : '#fff'; paint.fillRect(0, 0, 1, 1);
+    for (const x of chain) { paint.fillStyle = getComputedStyle(x).backgroundColor; paint.fillRect(0, 0, 1, 1); }
+    const back = lum(), css = getComputedStyle(e); paint.fillStyle = css.color; paint.globalAlpha = Number(css.opacity); paint.fillRect(0, 0, 1, 1); paint.globalAlpha = 1; const ink = lum();
+    return { color: css.color, line: css.textDecorationLine, border: css.borderTopStyle, contrast: (Math.max(ink, back) + 0.05) / (Math.min(ink, back) + 0.05) };
+  };
   const main = $('main')!, over = (sel: string) => $$(sel).filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.dataset.partySlot ?? e.dataset.squadModel ?? sel);
   const cols = (sel: string) => new Set($$(sel).map(e => Math.round(e.getBoundingClientRect().left))).size;
   return { overflow: Math.max(main.scrollWidth - main.clientWidth, document.documentElement.scrollWidth - innerWidth), slotColumns: cols('[data-party-slot]'), slotOverflow: over('[data-party-slot]'), front: $$('[data-squad-front] [data-squad-model]').length,
     legacyOpen: $$('[data-squad-legacy] [data-squad-model]').length, tileOverflow: over('[data-squad-model]'), benchColumns: cols('[data-squad-front] [data-squad-model]'), partyTop: Math.round($('[data-squad-party]')!.getBoundingClientRect().top), sheet: !!$('[data-rail] [data-character-sheet]'),
-    skill: Object.fromEntries(['proven', 'documented', 'unsupported', 'unknown'].map(k => [k, getComputedStyle($(`.sq-key .is-${k}`)!).color])), scheme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light' };
+    skill: Object.fromEntries(['proven', 'documented', 'unsupported', 'unknown'].map(k => [k, look($(`.sq-key .is-${k}`)!)])), ink: getComputedStyle(main).color, scheme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light' };
 }
 (window as unknown as { nmLayout: unknown }).nmLayout = { run };

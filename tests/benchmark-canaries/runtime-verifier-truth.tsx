@@ -121,8 +121,8 @@ await provesAsync({ claim: ['runtime.verify.emulated_dom_label', 'selfbuild.runt
 });
 
 proves({ claim: ['hub.selfbuild.uiux_crew', 'selfbuild.crew_composition'], id: 'v67.h.selfbuild_crew_includes_uiux', evidence: 'production-behavior', sourceRef: 'hub.BUILT_IN_ROLE_PRESETS (the six-seat crew the retired selfbuild-locai preset named; v6.8.8.5 Gate B)' }, () => {
-  const crew = ['Lead', 'Engineer / Architect', 'Implementer', 'UI / UX Design', 'V&V / QA', 'Scribe'];
-  const ui = BUILT_IN_ROLE_PRESETS.find(r => r.name === 'UI / UX Design')!;
+  const crew = ['Lead', 'Engineer / Architect', 'Implementer', 'Designer', 'V&V / QA', 'Scribe'];
+  const ui = BUILT_IN_ROLE_PRESETS.find(r => r.name === 'Designer')!;
   assert.equal(ui.canWrite, true, 'a write-capable specialist');
   for (const name of crew) assert.ok(BUILT_IN_ROLE_PRESETS.some(r => r.name === name), `${name} resolves to a real role preset`);
   const qa = BUILT_IN_ROLE_PRESETS.find(r => r.name === 'V&V / QA')!; const lead = BUILT_IN_ROLE_PRESETS.find(r => r.name === 'Lead')!;
@@ -185,11 +185,11 @@ await provesAsync({ claim: ['runtime.repair.exact_failure_evidence', 'selfbuild.
 
 await provesAsync({ claim: 'hub.selfbuild.uiux_crew', id: 'v67.h.uiux_role_is_present_and_assignable', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'hub.BUILT_IN_ROLE_PRESETS → roleFromPreset → diagnoseHubState' }, async () => {
   await ensureJobsLoaded(); await ensureProjectsLoaded(); setProjects([]); setJobs([]);
-  const crew = ['Lead', 'Engineer / Architect', 'Implementer', 'UI / UX Design', 'V&V / QA', 'Scribe'];
+  const crew = ['Lead', 'Engineer / Architect', 'Implementer', 'Designer', 'V&V / QA', 'Scribe'];
   // the crew as the app instantiates it: each name → its role preset → a real HubRole
   const roles = crew.map(name => roleFromPreset(BUILT_IN_ROLE_PRESETS.find(r => r.name === name)!, 'kimi-k3'));
-  const ui = roles.find(r => r.name === 'UI / UX Design')!;
-  assert.ok(ui, 'the crew instantiates a UI / UX Design role'); assert.equal(ui.canWrite, true); assert.ok(ui.ceilingUsd > 0);
+  const ui = roles.find(r => r.name === 'Designer')!;
+  assert.ok(ui, 'the crew instantiates a Designer role'); assert.equal(ui.canWrite, true); assert.ok(ui.ceilingUsd > 0);
   assert.equal(new Set(roles.map(r => r.id)).size, roles.length, 'every crew member is a distinct role');
   assert.equal(roles.find(r => r.name === 'V&V / QA')!.canWrite, false, 'V&V stays read-only: the crew’s separation of duties is intact');
   // assignable: a task can be given to it, and the Hub's own state diagnostics accept the assignment

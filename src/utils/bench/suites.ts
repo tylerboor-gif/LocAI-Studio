@@ -1003,6 +1003,22 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v68812-s2b-deep-facts.ts',
   // v6.8.8.12 s2B Gate 0 (0.3): Mini TIA says which model she is looking up, how far it is, and stops saying it when the run ends
   'tests/mounted-ui/v68812-s2b-research-pill.tsx',
+  // v6.8.8.12 s2B Gate A (A1, A2): Designer and Researcher, older names, seats and preset crews kept, the party in the one box
+  'tests/hub-execution/v68812-s2b-seats.tsx',
+  // v6.8.8.12 s2B Gate A (A2): Squad's party, a job preset's seats, today's models first, a model's sheet
+  'tests/mounted-ui/v68812-s2b-squad.tsx',
+  // v6.8.8.12 s2B Gate A (A2): a model's figures and skills from its record, "Proven" from LocAI's own runs, the bench split
+  'tests/exact-models/v68812-s2b-model-sheet.ts',
+  // v6.8.8.12 s2B Gate A (A2): Squad in headless Chrome: party on top, nothing too wide, four skill states that read
+  'tests/mounted-ui/v68812-s2b-squad-layout.tsx',
+  // v6.8.8.12 s2B Gate B: GitHub Actions for Test Bench: the service's path allowlist, starts and cancels, named faults, projections, the failure tail
+  'tests/provider-wire/v68812-s2b-actions-service.ts',
+  // v6.8.8.12 s2B Gate B: the /github/actions routes (client header, loopback, capability) and githubClient's wrappers
+  'tests/work-queue/v68812-s2b-actions-routes.ts',
+  // v6.8.8.12 s2B Gate B mounted: Test Bench › GitHub Actions: menus, inputs, one start, looks, logs on ask, polling; nothing under node:* reachable
+  'tests/mounted-ui/v68812-s2b-actions-runner.tsx',
+  // v6.8.8.12 s2B Gate B layout (headless Chrome): two columns from 1440, nothing wider than the page, light and dark
+  'tests/mounted-ui/v68812-s2b-actions-layout.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

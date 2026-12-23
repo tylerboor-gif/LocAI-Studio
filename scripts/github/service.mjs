@@ -1,5 +1,7 @@
 // Launcher-owned GitHub boundary. Never imported into the model/offline worker.
 import {createHash} from 'node:crypto';
+import {usableBranch} from './gitCopy.mjs';
+import {WORKFLOW_FILE,checkInputs,listWorkflows} from './workflows.mjs';
 export const REPOSITORY = 'tylerboor-gif/LocAI-Studio';
 export const API_ROOT = `https://api.github.com/repos/${REPOSITORY}`;
 /** v6.8.8.4 Gate C (C1): the publisher's named refusals. 31 sites said one sentence ("Remote issue changed…"); each now
@@ -17,7 +19,11 @@ export const REFUSAL_REASONS = Object.freeze(['LOCAL_RUN_ACTIVE', 'PUBLISHER_BUS
 export const SANDBOX_RECEIPT_BEGIN = '===== LOCAI SANDBOX RECEIPT JSON BEGIN =====';
 export const SANDBOX_RECEIPT_END = '===== LOCAI SANDBOX RECEIPT JSON END =====';
 export class GitHubFault extends Error {
- constructor(code, status=503, retryAt=null, detail=null, reason=null) { super({publisher_blocked:'Live publisher is BLOCKED: an OS boundary for untrusted verification and immutable authorization is required. Fixture qualification only.',offline:'GitHub is unavailable. Your draft is unsent.',auth:'GitHub credential expired or was revoked.',private:'Repository unavailable: private access or permission could not be confirmed.',forbidden:'GitHub permission refused.',rate_limit:'GitHub rate limit reached. Retry after the displayed time.',conflict:'Remote issue changed. Reload and review both versions.',invalid:'Invalid GitHub data or request.',not_connected:'Connect GitHub using the owner Keychain dialog.',unsupported:'Native Keychain requires the owner Mac.',uncertain:'Remote outcome is uncertain. Reconcile before retrying.'}[code]??'GitHub operation refused.');this.code=code;this.status=status;this.retryAt=retryAt;
+ constructor(code, status=503, retryAt=null, detail=null, reason=null) { super({publisher_blocked:'Live publisher is BLOCKED: an OS boundary for untrusted verification and immutable authorization is required. Fixture qualification only.',offline:'GitHub is unavailable. Your draft is unsent.',auth:'GitHub credential expired or was revoked.',private:'Repository unavailable: private access or permission could not be confirmed.',forbidden:'GitHub permission refused.',rate_limit:'GitHub rate limit reached. Retry after the displayed time.',conflict:'Remote issue changed. Reload and review both versions.',invalid:'Invalid GitHub data or request.',not_connected:'Connect GitHub using the owner Keychain dialog.',unsupported:'Native Keychain requires the owner Mac.',uncertain:'Remote outcome is uncertain. Reconcile before retrying.',
+  // v6.8.8.12 s2B (Gate B): starting and stopping GitHub Actions.
+  actions_scope:'Your GitHub token may read Actions but not start or stop them. A classic token needs the “workflow” scope (with “repo”); a fine-grained one needs Actions: Read and write on this repository. Change it on GitHub under Settings › Developer settings, then connect GitHub again in LocAI. Watching runs keeps working meanwhile.',
+  dispatch_refused:'GitHub would not start this workflow on that branch. The branch must be on GitHub, and the workflow file must be on it and on main with the same inputs.',
+  run_finished:'That run has already finished, so there is nothing to cancel.'}[code]??'GitHub operation refused.');this.code=code;this.status=status;this.retryAt=retryAt;
   // v6.8.8.2 (Ty, 11-25): two probe posts ended as a bare "uncertain". `detail` names what actually happened (GitHub's
   // HTTP status and request id, or the network error's code, or the timeout), so a failed post can be diagnosed. No free text.
   this.detail=typeof detail==='string'&&detail?detail.slice(0,300):null;if(this.detail)this.message+=` (${this.detail})`;
@@ -53,7 +59,27 @@ export async function boundedJson(response,limit=2*1024*1024) {
  if(response.body){for await(const chunk of response.body){size+=chunk.length;if(size>limit){throw new GitHubFault('invalid',502);}chunks.push(chunk);}}
  try{return JSON.parse(Buffer.concat(chunks).toString()||'null');}catch{throw new GitHubFault('invalid',502);}
 }
-export function createGitHubService({credentialStore,fetchImpl=fetch,now=Date.now,timeoutMs=10000,maxPages=20}={}) {
+/* ── v6.8.8.12 session 2B (Gate B): GitHub Actions for Test Bench ───────────────────────────────────────────────────────────────
+   Reads: the workflows, the latest runs (all, or one workflow's; one branch, one status), one run's jobs. Writes: start one of
+   this checkout's own workflows on a branch, and cancel a run, both only through the routes' capability guard. Every path is one
+   of these shapes; everything GitHub sends back is projected to the fields below, with its links held to this repository. */
+const RUN_QUERY='(?:per_page=\\d{1,3}|branch=[A-Za-z0-9%._-]{1,200}|status=[a-z_]{1,24}|head_sha=[a-f0-9]{40})';
+export const ACTIONS_READ=new RegExp(`^/actions/(?:workflows(?:\\?per_page=\\d{1,3})?|(?:workflows/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\\.ya?ml/)?runs(?:\\?${RUN_QUERY}(?:&${RUN_QUERY}){0,3})?|runs/\\d{1,20}/jobs(?:\\?per_page=\\d{1,3})?)$`);
+export const ACTIONS_WRITE=/^\/actions\/(?:workflows\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.ya?ml\/dispatches|runs\/\d{1,20}\/cancel)$/;
+export const RUN_STATUSES=Object.freeze(['queued','in_progress','completed','success','failure','cancelled','waiting','pending']);
+const word=v=>typeof v==='string'&&/^[a-z_]{1,32}$/.test(v)?v:null,when=v=>typeof v==='string'&&Number.isFinite(Date.parse(v))?v:null;
+const runId=v=>{const s=String(v??'');if(!/^[1-9]\d{0,19}$/.test(s))throw new GitHubFault('invalid',400);return s;};
+const ownLink=v=>typeof v==='string'&&v.startsWith(`https://github.com/${REPOSITORY}/`)?v.slice(0,300):null;
+export function projectRun(raw){
+ const id=runId(raw?.id),file=/^\.github\/workflows\/([^@/]+)/.exec(String(raw.path??''))?.[1]??'';
+ return {id,workflow:WORKFLOW_FILE.test(file)?file:'',name:text(raw.name,200),title:text(raw.display_title,300),branch:text(raw.head_branch,200),sha:/^[a-f0-9]{40}$/.test(raw.head_sha??'')?raw.head_sha:'',event:word(raw.event),status:word(raw.status),conclusion:word(raw.conclusion),
+  number:Number.isSafeInteger(raw.run_number)?raw.run_number:null,attempt:Number.isSafeInteger(raw.run_attempt)?raw.run_attempt:1,createdAt:when(raw.created_at),startedAt:when(raw.run_started_at)??when(raw.created_at),updatedAt:when(raw.updated_at),url:ownLink(raw.html_url)};
+}
+export function projectRunJob(raw){
+ return {id:runId(raw?.id),name:text(raw.name,200),status:word(raw.status),conclusion:word(raw.conclusion),startedAt:when(raw.started_at),completedAt:when(raw.completed_at),url:ownLink(raw.html_url),runner:text(raw.runner_name,100),
+  steps:(Array.isArray(raw.steps)?raw.steps:[]).slice(0,200).map(s=>({number:Number.isSafeInteger(s?.number)?s.number:0,name:text(s?.name,200),status:word(s?.status),conclusion:word(s?.conclusion),startedAt:when(s?.started_at),completedAt:when(s?.completed_at)}))};
+}
+export function createGitHubService({credentialStore,fetchImpl=fetch,now=Date.now,timeoutMs=10000,maxPages=20,/** this checkout's .github/workflows */workflowsDir=null}={}) {
  const cache=new Map(),versions=new Map();let scope='',retryAt=0;
  /* One job's log, READ ONLY: GET /actions/jobs/<id>/logs answers with a redirect to a short-lived signed URL on GitHub's
     Actions storage; that one URL (https, those hosts only) is read without the token. `each(line)` sees every line,
@@ -91,9 +117,11 @@ export function createGitHubService({credentialStore,fetchImpl=fetch,now=Date.no
    throw new GitHubFault('offline', 503);
   } finally { clearTimeout(timer); }
  }
- async function jobLogTail(jobId, { lines = 40, maxBytes = 65536 } = {}) {
+ /* v6.8.8.12 s2B: `failure`: the lines that end at the job's first `##[error]`, where the step that failed says why; a job's log goes
+    on after it with the steps that always run. With no such line, its end, as before. */
+ async function jobLogTail(jobId, { lines = 40, maxBytes = 65536, failure = false } = {}) {
   let kept = [], size = 0;
-  await readJobLog(jobId, l => { const t = l.slice(0, 240); if (!t.trim()) return false; kept.push(t); size += t.length + 1; while (size > maxBytes && kept.length) size -= kept.shift().length + 1; if (kept.length > lines * 4) kept = kept.slice(-lines); return false; });
+  await readJobLog(jobId, l => { const t = l.slice(0, 240); if (!t.trim()) return false; if (failure && t.startsWith('##[error]')) { kept.push(t.slice(9)); return true; } kept.push(t); size += t.length + 1; while (size > maxBytes && kept.length) size -= kept.shift().length + 1; if (kept.length > lines * 4) kept = kept.slice(-lines); return false; });
   return kept.slice(-lines);
  }
  /* v6.8.8.4 session 5 (G2): the sandbox receipt the job printed to its own log, between the workflow's two marker lines
@@ -116,7 +144,8 @@ export function createGitHubService({credentialStore,fetchImpl=fetch,now=Date.no
   // v6.8.8.4 Gate C (C4): a job with no ticket writes `locai/job-<id>`; the CI lane READS Ty's sandbox CI runs for one exact
   // commit and that run's jobs (GET only; nothing else under /actions).
   const gitPath=/^\/git\/(?:blobs|trees|commits(?:\/[a-f0-9]{40})?|refs|refs\/heads\/locai\/(?:issue-\d+-)?job-[A-Za-z0-9._-]+|ref\/heads\/[A-Za-z0-9][A-Za-z0-9._/-]{0,159})$/.test(path)&&!path.includes('..');
-  const actionsPath=method==='GET'&&/^\/actions\/(?:workflows\/sandbox-ci\.yml\/runs\?head_sha=[a-f0-9]{40}|runs\/\d{1,20}\/jobs)$/.test(path);
+  // v6.8.8.12 s2B (Gate B): and what Test Bench reads and starts there (ACTIONS_READ, ACTIONS_WRITE above), nothing else.
+  const actionsPath=method==='GET'?ACTIONS_READ.test(path):method==='POST'&&ACTIONS_WRITE.test(path);
   if(!issuePath&&!gitPath&&!actionsPath)throw new GitHubFault('invalid',400);
   if(now()<retryAt)throw new GitHubFault('rate_limit',429,retryAt);
   const token=await credentialStore.read();if(typeof token!=='string'||!token)throw new GitHubFault('not_connected',401);
@@ -129,11 +158,12 @@ export function createGitHubService({credentialStore,fetchImpl=fetch,now=Date.no
    response=await fetchImpl(API_ROOT+path,{method,headers,body:body?JSON.stringify(body):undefined,signal:controller.signal,redirect:'error'});
   if(response.status===304&&previous)return previous.data;
   if(response.status===401){cache.clear();throw new GitHubFault('auth',401);}
-  if(response.status===404)throw new GitHubFault('private',404);
+  if(response.status===404)throw actionsPath&&path.endsWith('/dispatches')?new GitHubFault('dispatch_refused',409):new GitHubFault('private',404);
   if(response.status===429||(response.status===403&&(response.headers.get('x-ratelimit-remaining')==='0'||response.headers.has('retry-after')))){
    const seconds=Number(response.headers.get('retry-after'));retryAt=Math.max(now()+1000,seconds?now()+Math.min(seconds,3600)*1000:Number(response.headers.get('x-ratelimit-reset'))*1000||now()+60000);throw new GitHubFault('rate_limit',429,retryAt);
   }
-  if(response.status===403)throw new GitHubFault('forbidden',403);
+  if(response.status===403)throw new GitHubFault(actionsPath&&method==='POST'?'actions_scope':'forbidden',403);
+  if(actionsPath&&method==='POST'&&[409,422].includes(response.status))throw new GitHubFault(path.endsWith('/cancel')?'run_finished':'dispatch_refused',409);
   if([409,412,422].includes(response.status))throw new GitHubFault('conflict',409);
   if(!response.ok)throw new GitHubFault(method==='GET'?'offline':'uncertain',503,null,statusDetail(method,path,response));
   const data=await boundedJson(response);if(method==='GET'){if(scope===key&&versions.get(path)===sequence)cache.set(path,{data,etag:response.headers.get('etag')});}else cache.clear();return data;
@@ -150,6 +180,28 @@ export function createGitHubService({credentialStore,fetchImpl=fetch,now=Date.no
   // body is read to the end keeping only its last `maxBytes`; the result is at most `lines` lines of at most 240 chars,
   // timestamps and colour codes removed.
   jobLogTail,
+  // v6.8.8.12 s2B (Gate B): Test Bench › GitHub Actions.
+  /** This Mac's own workflow files; whether GitHub has one switched off is added when it can be asked. */
+  async actionsWorkflows(){
+   const mine=workflowsDir?listWorkflows(workflowsDir):[];let off=new Set();
+   try{const d=await request('GET','/actions/workflows?per_page=100');off=new Set((Array.isArray(d?.workflows)?d.workflows:[]).filter(w=>typeof w?.state==='string'&&w.state!=='active').map(w=>String(w.path??'').split('/').pop()));}catch{/* the files are here either way; the runs say why GitHub did not answer */}
+   return mine.map(w=>({...w,...(off.has(w.file)?{off:true}:{})}));
+  },
+  async actionsRuns({branch=null,workflow=null,status=null,perPage=20}={}){
+   const n=Number(perPage);if(!Number.isInteger(n)||n<1||n>50||(branch&&!usableBranch(branch))||(workflow&&!WORKFLOW_FILE.test(workflow))||(status&&!RUN_STATUSES.includes(status)))throw new GitHubFault('invalid',400);
+   const d=await request('GET',`/actions/${workflow?`workflows/${workflow}/`:''}runs?per_page=${n}${branch?`&branch=${encodeURIComponent(branch)}`:''}${status?`&status=${status}`:''}`);
+   if(!Array.isArray(d?.workflow_runs))throw new GitHubFault('invalid',502);return d.workflow_runs.slice(0,n).map(projectRun);
+  },
+  async actionsRunJobs(id){const d=await request('GET',`/actions/runs/${runId(id)}/jobs?per_page=100`);if(!Array.isArray(d?.jobs))throw new GitHubFault('invalid',502);return d.jobs.slice(0,100).map(projectRunJob);},
+  /** Start one of this checkout's own workflows: a file that is here and says it can be started by hand, a branch, and only the
+   *  inputs the file declares. */
+  async actionsDispatch({workflow,ref,inputs}={}){
+   const file=WORKFLOW_FILE.test(String(workflow??''))&&workflowsDir?listWorkflows(workflowsDir).find(w=>w.file===workflow):null;
+   if(!file?.dispatch||!usableBranch(ref))throw new GitHubFault('invalid',400);
+   const checked=checkInputs(file,inputs);if(!checked.ok)throw Object.assign(new GitHubFault('invalid',400),{message:checked.why});
+   await request('POST',`/actions/workflows/${file.file}/dispatches`,{body:{ref,inputs:checked.inputs}});return {started:true,workflow:file.file,ref,at:now()};
+  },
+  async actionsCancel(id){const run=runId(id);await request('POST',`/actions/runs/${run}/cancel`);return {asked:true,run};},
   // v6.8.8.4 session 5 (G2): the sandbox receipt printed in a job's log (READ ONLY, the same log GET as jobLogTail).
   sandboxReceiptText,
   // Internal transport stays launcher-only; mutation service adds owner authorization.

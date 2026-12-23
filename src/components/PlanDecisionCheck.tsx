@@ -14,7 +14,7 @@ export const useJudge = (): JudgeId => useSyncExternalStore(subscribeJudge, chos
 export function JudgeSelect({ disabled = false }: { disabled?: boolean }) {
   const judge = useJudge(), can = judgesConnected();
   if (can.length < 2) return null;
-  return <Select<JudgeId> label="Who judges" width="sm" portal disabled={disabled} value={judge} options={can.map(j => ({ value: j.id, label: j.judge.candidate.label }))} onChange={chooseJudge} data-decision-judge={judge} />;
+  return <Select<JudgeId> label="Who judges" width="sm" className="dchk-judge" portal disabled={disabled} value={judge} options={can.map(j => ({ value: j.id, label: j.judge.candidate.label }))} onChange={chooseJudge} data-decision-judge={judge} />;
 }
 export function PlanCheckSwitch() {
   useJudge();

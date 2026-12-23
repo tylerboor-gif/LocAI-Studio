@@ -5,14 +5,16 @@
 
 /* The one next step. */
 .hub-next { display: inline-flex; border-radius: 10px; }
-.is-next { animation: hub-next-pulse 1.6s ease-out infinite; }
+/* v6.8.8.12 s2B (0.3): only on what it was made for. As a bare `.is-next` it also pulsed every step still to come on every New models
+   card (`.nm-step.is-next`): with 79 cards, over 300 endless shadow animations. */
+:is(.hub-next, .hub-need, .hub-need-pop, .rt-perm-slot).is-next { animation: hub-next-pulse 1.6s ease-out infinite; }
 @keyframes hub-next-pulse {
   0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ui-accent) 60%, transparent); }
   70% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--ui-accent) 0%, transparent); }
   100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ui-accent) 0%, transparent); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .is-next { animation: none; outline: 2px solid var(--ui-accent); outline-offset: 2px; }
+  :is(.hub-next, .hub-need, .hub-need-pop, .rt-perm-slot).is-next { animation: none; outline: 2px solid var(--ui-accent); outline-offset: 2px; }
 }
 
 /* The right rail's Job panel takes the place of the generic tab note. */

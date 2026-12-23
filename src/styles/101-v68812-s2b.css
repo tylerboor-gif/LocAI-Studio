@@ -16,6 +16,7 @@
 
 /* 0.2: Decision check and who judges, on one line. */
 .dchk-switch-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
+.dchk-judge { width: 195px; max-width: 100%; }
 
 /* 0.3: New models: the button under a list that shows more of it. */
 .nm-more { justify-content: center; }
@@ -73,8 +74,8 @@
 .sq-figures b { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sq-skills { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .sq-skill { padding: 2px 7px; border: 1px solid transparent; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 1.4; white-space: nowrap; }
-.sq-skill.is-proven { color: var(--ui-green); background: color-mix(in srgb, var(--ui-green) 14%, transparent); }
-.sq-skill.is-documented { color: var(--ui-amber); background: color-mix(in srgb, var(--ui-amber) 13%, transparent); }
+.sq-skill.is-proven { color: color-mix(in srgb, var(--ui-green) 62%, var(--text)); background: color-mix(in srgb, var(--ui-green) 14%, transparent); }
+.sq-skill.is-documented { color: color-mix(in srgb, var(--ui-amber) 58%, var(--text)); background: color-mix(in srgb, var(--ui-amber) 13%, transparent); }
 .sq-skill.is-unsupported { color: var(--text-dim); text-decoration: line-through; opacity: .75; }
 .sq-skill.is-unknown { color: var(--text-dim); border: 1px dashed color-mix(in srgb, var(--text) 25%, transparent); font-weight: 500; }
 .sq-sheet { display: grid; gap: 14px; min-width: 0; padding: 2px 2px 20px; }
@@ -91,3 +92,58 @@
 .sq-why { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; color: var(--text-dim); font-size: 12px; line-height: 1.45; }
 .sq-why b { color: var(--text); font-weight: 600; }
 .sq-note { display: grid; gap: 5px; font-size: 12.5px; }
+
+/* Gate B: Test Bench › GitHub Actions (ActionsRunner.tsx). Two columns from 1,000 px of page (container `gha`). */
+.gha { container: gha / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ui-gap); min-width: 0; margin-top: 30px; --gha-live: var(--ui-amber); --gha-wait: #3b82f6; }
+.gha p { margin: 0; }
+.gha-launch-row { display: grid; grid-template-columns: minmax(0, 1fr); align-items: end; gap: 12px; }
+@container gha (min-width: 760px) { .gha-launch-row { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; } }
+.gha-inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; margin-top: 14px; }
+.gha-input { display: grid; align-content: start; gap: 5px; min-width: 0; }
+.gha-label { font-size: 12.5px; font-weight: 600; }
+.gha-launch > .ui-note, .gha-launch > .ui-alert { margin-top: 12px; }
+.gha-split { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: var(--ui-gap); min-width: 0; }
+@container gha (min-width: 1000px) { .gha-split { grid-template-columns: minmax(340px, 5fr) minmax(0, 8fr); } }
+.gha-list { display: grid; gap: 2px; margin: 10px 0 0; padding: 0; list-style: none; }
+.gha-run { display: flex; align-items: center; border-radius: 10px; }
+.gha-run:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.gha-run.is-open { background: color-mix(in srgb, var(--text) 9%, transparent); }
+.gha-run > button { flex: 1; display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-width: 0; padding: 8px 4px 8px 10px; border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.gha-run > button:focus-visible, .gha-run > a:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: -2px; }
+.gha-run > a { flex: none; padding: 8px 10px; border-radius: 8px; color: var(--text-dim); text-decoration: none; }
+.gha-run-what, .gha-run-when { display: grid; gap: 1px; min-width: 0; }
+.gha-run-what > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gha-run-what > strong { font-weight: 600; }
+.gha-run-what > span, .gha-run-when { color: var(--text-dim); font-size: 12px; }
+.gha-run-when { text-align: right; white-space: nowrap; }
+.gha-time { color: var(--text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gha-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--text-dimmer); }
+.gha-dot.is-running { background: var(--gha-live); animation: gha-pulse 1.4s ease-in-out infinite; }
+.gha-dot.is-queued { background: var(--gha-wait); }
+.gha-dot.is-passed { background: var(--ui-green); }
+.gha-dot.is-failed { background: var(--ui-red); }
+.gha-dot.is-needs-you { background: var(--ui-amber); }
+.gha-board { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.gha-board .ui-surface-head { margin-bottom: 0; }
+.gha-board-title { display: inline-flex; align-items: center; gap: 9px; }
+.gha-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12.5px; }
+.gha code { font-size: 12px; }
+.gha-job { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
+.gha-job-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13.5px; }
+.gha-job-head > .gha-time { margin-left: auto; font-size: 12px; }
+.gha-bar { height: 6px; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--text) 10%, transparent); }
+.gha-bar > span { display: block; height: 100%; border-radius: 999px; background: var(--ui-green); transition: width .4s ease; }
+.gha-job.is-running .gha-bar > span { background: var(--gha-live); }
+.gha-job.is-failed .gha-bar > span { background: var(--ui-red); }
+.gha-job.is-stopped .gha-bar > span { background: var(--text-dimmer); }
+.gha-steps { display: flex; flex-wrap: wrap; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.gha-step { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 3px 9px; border: 1px solid var(--ui-glass-border); border-radius: 999px; color: var(--text-dim); font-size: 12px; line-height: 1.4; }
+.gha-step-name { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gha-step.is-passed > span:first-child { color: var(--ui-green); font-weight: 700; }
+.gha-step.is-running { border-color: color-mix(in srgb, var(--gha-live) 55%, transparent); background: color-mix(in srgb, var(--gha-live) 12%, transparent); color: var(--text); font-weight: 600; }
+.gha-step.is-running > span:first-child { color: var(--gha-live); animation: gha-pulse 1.4s ease-in-out infinite; }
+.gha-step.is-failed { border-color: color-mix(in srgb, var(--ui-red) 55%, transparent); background: color-mix(in srgb, var(--ui-red) 11%, transparent); color: var(--text); font-weight: 600; }
+.gha-step.is-failed > span:first-child { color: var(--ui-red); }
+.gha-log { max-height: 340px; margin: 0; overflow: auto; padding: 12px; border-radius: 10px; background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); font: 12px/1.5 var(--mono, monospace); white-space: pre-wrap; overflow-wrap: anywhere; }
+@keyframes gha-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .gha-dot.is-running, .gha-step.is-running > span:first-child { animation: none; } .gha-bar > span { transition: none; } }

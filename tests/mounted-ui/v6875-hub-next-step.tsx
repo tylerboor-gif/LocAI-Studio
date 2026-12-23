@@ -82,8 +82,9 @@ await provesAsync({ claim: 'v6875b.one_next_step', id: 'v6875.gate3b.go_says_wha
 
 provesStatic({ claim: 'v6875b.one_next_step', id: 'v6875.gate3b.pulse_reduced_motion', sourceRef: 'src/styles/84-hub-next-step.css' }, () => {
   const css = readFileSync('src/styles/84-hub-next-step.css', 'utf8');
-  assert.match(css, /\.is-next \{ animation: hub-next-pulse/);
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.is-next \{ animation: none; outline: 2px solid var\(--ui-accent\)/, 'reduced motion: a steady outline instead');
+  assert.match(css, /:is\(\.hub-next, \.hub-need, \.hub-need-pop, \.rt-perm-slot\)\.is-next \{ animation: hub-next-pulse/);
+  assert.doesNotMatch(css, /(^|[\s,])\.is-next\b/m, 'never every .is-next: the New models steps use that name too');
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*:is\([^)]*\)\.is-next \{ animation: none; outline: 2px solid var\(--ui-accent\)/, 'reduced motion: a steady outline instead');
   assert.match(css, /\.srail:has\(\[data-hub-job-panel\]\) \.srail-note \{ display: none; \}/, 'the Job panel takes the place of the generic tab note');
   assert.match(readFileSync('src/index.css', 'utf8'), /84-hub-next-step\.css/);
 });
