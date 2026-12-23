@@ -7,6 +7,7 @@ import { exactTextPrice, exactRates, exactCostUsd } from '../../src/utils/exactP
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const FABLE = 'claude-fable-5-2';
+const SHOWN = { type: 'adaptive', display: 'summarized' };
 const TERRA = 'gpt-6.1-terra';
 const original = globalThis.fetch;
 const enc = new TextEncoder();
@@ -43,13 +44,15 @@ try {
     const r = await claude();
     const b = claudeBodies.at(-1);
     assert.equal(b.model, FABLE);
-    for (const f of ['thinking', 'temperature', 'top_p', 'top_k', 'output_config']) assert.equal(f in b, false, `${f} must not be sent at the default effort`);
+    for (const f of ['temperature', 'top_p', 'top_k', 'output_config']) assert.equal(f in b, false, `${f} must not be sent at the default effort`);
+    assert.deepEqual(b.thinking, SHOWN, 'adaptive, sent for its summary alone (v6.8.8.12)');
     // effort only when not the default 'high'
     for (const effort of ['low', 'medium', 'extra', 'max']) {
       await claude({ effort });
       const e = claudeBodies.at(-1);
       assert.equal(e.output_config?.effort, effort === 'extra' ? 'xhigh' : effort);
-      for (const f of ['thinking', 'temperature', 'top_p', 'top_k']) assert.equal(f in e, false, f);
+      for (const f of ['temperature', 'top_p', 'top_k']) assert.equal(f in e, false, f);
+      assert.deepEqual(e.thinking, SHOWN);
     }
     await claude({ effort: 'high' }); assert.equal('output_config' in claudeBodies.at(-1), false);
     // tools: only auto, never forced

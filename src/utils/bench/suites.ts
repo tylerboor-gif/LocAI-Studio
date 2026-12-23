@@ -953,6 +953,10 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v68811-z0-rail-ui.tsx',
   // v6.8.8.11 Gate Z.0 mounted: the run card in every state, the conversation read beside the ledger on a wide page, Today's side column
   'tests/mounted-ui/v68811-z0-pages-ui.tsx',
+  // v6.8.8.12 s1 Gate 0: adaptive thinking asks for its summary on every model that takes it, the effort left out only at the model's own default, her Thought from a real stream
+  'tests/provider-wire/v68812-thinking-display.ts',
+  // v6.8.8.12 s1 Gate 0 mounted: a read shorter than 350 ms never shows on the stage, two in a row don't blink, Mini TIA's line at once, the readout's named figures
+  'tests/mounted-ui/v68812-stage-line.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

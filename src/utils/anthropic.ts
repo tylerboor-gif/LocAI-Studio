@@ -337,6 +337,15 @@ export function betweenToolsDecision(conversationKey: string | undefined, effort
   return { mode: 'adaptive', notice: `_[Effort changed mid-conversation (${locked} → ${effort}). Sonnet 5.5’s lowest thinking setting locks effort for a conversation, so this conversation now uses adaptive thinking. Start a new chat to return to it.]_\n\n` };
 }
 
+/**
+ * v6.8.8.12 (0.1) — adaptive thinking, with its summary asked for. Cause: from Opus 4.7 on, Anthropic's default
+ * `display` is "omitted": the thinking blocks arrive signed and EMPTY, so `onThinking` never fired and TIA's Thought
+ * neuron stayed dark while Opus 5.5 billed about 290 thinking tokens. "summarized" costs the same (display decides what
+ * is shown, not how much is thought). Every model that takes the adaptive form takes `display`; `between_tools`,
+ * `disabled` and a fixed budget don't get it. The signed block is still replayed unchanged in a tool loop.
+ */
+export const ADAPTIVE_THINKING = { type: 'adaptive', display: 'summarized' } as const;
+
 export function claudeCost(
   model: string,
   inputTokens: number,
@@ -763,8 +772,10 @@ export async function sendClaudeMessage(
        Ty noticed the desktop app offers no Thinking toggle on Opus 5, Fable 5
        or Fable 5.1 and asked what the API actually supports. The rules are not
        uniform and every one of them returns a 400 rather than being ignored:
-         · Fable / Mythos — thinking is ALWAYS ON. They reject `disabled` AND
-           `enabled`. The correct request OMITS the field entirely.
+         · Fable / Mythos / Opus 5.5 — thinking is ALWAYS ON. They reject
+           `disabled` AND `enabled`; `{type:'adaptive'}` is accepted and asks
+           for nothing they don't already do (see ADAPTIVE_THINKING for why it
+           is sent).
          · Opus 5 — accepts `disabled` only at effort high or below; pairing it
            with xhigh or max is a 400.
          · Opus 4.7+ and all 5-series — reject `enabled` with budget_tokens;
@@ -772,15 +783,16 @@ export async function sendClaudeMessage(
        So this is now a decision per model rather than per mode, and where a
        mode cannot be honoured the field is omitted rather than sent to fail —
        omission is the documented way to get these models' default behaviour. */
-    const alwaysThinks = /(fable|mythos)/i.test(opts.model);
+    // Always-on by its contract or its family (`thinkingFor`): Fable, Mythos, Opus 5.5 and any model whose record says so.
+    const alwaysThinks = !thinkPolicy.supported && thinkPolicy.style === 'adaptive';
     const rejectsBudget = /(opus|sonnet|fable|mythos)-5|opus-4-[78]/i.test(opts.model);
     const disableNeedsLowEffort = /opus-5/i.test(opts.model);
     const bigEffort = wireEffort === 'xhigh' || wireEffort === 'max';
 
     let thinkingNotice: string | undefined;
     if (alwaysThinks) {
-      // Nothing to send: these models think without configuration, and any
-      // thinking field at all is rejected.
+      // They think without being asked; the field is here for `display` only.
+      body.thinking = { ...ADAPTIVE_THINKING };
     } else if (mode === 'off' && thinkPolicy.lowest === 'between_tools') {
       /* Sonnet 5.5 rejects `disabled` (400). "Off" is its LOWEST setting — `between_tools` — valid only at low/medium/high effort
          and carrying no other thinking field. xhigh/max cannot pair with it, so those stay adaptive (and say so). Effort is LOCKED
@@ -792,10 +804,10 @@ export async function sendClaudeMessage(
       const lockKey = opts.conversationKey ? `${opts.conversationKey}|${opts.model}` : undefined;
       if (lockKey && round === 0 && !converted.some(m => m.role === 'assistant')) resetBetweenToolsLock(lockKey);
       const d = betweenToolsDecision(lockKey, wireEffort || 'high');
-      body.thinking = d.mode === 'between_tools' ? { type: 'between_tools' } : { type: 'adaptive' };
+      body.thinking = d.mode === 'between_tools' ? { type: 'between_tools' } : { ...ADAPTIVE_THINKING };
       thinkingNotice = d.notice;
     } else if (mode === 'adaptive') {
-      body.thinking = { type: 'adaptive' };
+      body.thinking = { ...ADAPTIVE_THINKING };
     } else if (mode === 'off') {
       if (disableNeedsLowEffort && bigEffort) {
         // Asked to switch thinking off at an effort that forbids it. Honour the
@@ -815,10 +827,12 @@ export async function sendClaudeMessage(
       body.thinking = { type: 'enabled', budget_tokens: budget };
     } else if (mode === 'budget' && thinking) {
       // The budget form is gone on these; adaptive plus effort is its successor.
-      body.thinking = { type: 'adaptive' };
+      body.thinking = { ...ADAPTIVE_THINKING };
     }
     if (thinkingNotice && round === 0) (opts.onNotice ?? onChunk)(thinkingNotice);   // visible, in the reply — never a silent change to the request
-    if (wireEffort && wireEffort !== (verifiedAdaptiveDefault ? 'medium' : 'high')) {
+    /* v6.8.8.12 (0.1) — the effort is left out only when it IS this model's own default. Cause: "high" was left out for
+       every model but Haiku 5.5, and Opus 5.5 defaults to medium, so High on Opus 5.5 ran at medium. */
+    if (wireEffort && wireEffort !== (defaultContract?.defaultEffort ?? 'high')) {
       body.output_config = { effort: wireEffort };
     }
 

@@ -230,11 +230,11 @@ await provesAsync({ ...C, evidence: 'production-mount', id: 'v68811.s2.ga.the_st
   const line = () => el.querySelector('[data-tai-doing]')?.textContent ?? null;
   try {
     for (const [id, words] of [['hub:a', 'Job a · working in the Hub'], ['packet:gemini:x', 'Gathering the facts on X']] as const) {
-      resetWorkForTests(); await act(async () => root.render(React.createElement(TaiDoingLine, { queue, foreground: true, key: id })));
+      resetWorkForTests(); await act(async () => root.render(React.createElement(TaiDoingLine, { queue, foreground: true, afterMs: 0, key: id })));
       await act(async () => beginWork(id, words)); assert.equal(line(), null, `${id}: not in the corner`);
       await act(async () => root.render(React.createElement(TaiDoingLine, { queue, foreground: false, key: `${id}-mini` }))); assert.equal(line(), words, `${id}: Mini TIA's line still says it`);
     }
-    resetWorkForTests(); await act(async () => root.render(React.createElement(TaiDoingLine, { queue, foreground: true })));
+    resetWorkForTests(); await act(async () => root.render(React.createElement(TaiDoingLine, { queue, foreground: true, afterMs: 0 })));
     await act(async () => beginWork('read:mail', 'Reading Mail')); assert.equal(line(), 'Reading Mail');
     // a Hub job begun while he waits on the read never hides it
     await act(async () => beginWork('hub:b', 'Job b · working in the Hub'));

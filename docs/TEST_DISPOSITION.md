@@ -1723,3 +1723,14 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `tests/mounted-ui/v6889-s6-gate-0b-ui.tsx` | Rewrite (heading), rule 19 | With a local deep brain the parameters are headed by that model's label. |
 | `tests/mounted-ui/v6887-s5-spoken-level.tsx` | Rewrite (words), rule 19 | The level note is one short line; where it starts, why, the record's default and his pick holding are still proven. |
 | `tests/live-session/v6889-s4-gate-g.ts`, `tests/mounted-ui/v6889-s1-gate-c-ui.tsx` | Rewrite (label and line), rule 19 | "uses her tools", no longer "(trial)", with its shorter line. |
+
+## v6.8.8.12 session 1, Gate 0
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/provider-wire/v68812-thinking-display.ts` | Keep (new) | On the request body: every adaptive request carries `display: "summarized"`, the always-thinking models included (Opus 5.5 and Fable were sent no thinking field); `between_tools`, `disabled` and a fixed budget carry none; the effort is left out only when it is the model's own default (High on Opus 5.5 is sent); TIA's paid turn streams `thought` frames; a signed block is replayed unchanged. |
+| `tests/mounted-ui/v68812-stage-line.tsx` | Keep (new) | A read under 350 ms never shows on the stage and leaves no timer, a shown line goes to the next without blinking, Mini TIA's line is immediate, the readout's figures are named for their widths. |
+| `tests/provider-wire/anthropic-cache-wire.ts` and its golden | Rewrite (one field), rule 19 | The wire is still compared byte for byte; the golden's five `thinking` objects gained `display`, nothing else. |
+| `tests/provider-wire/v687-fable52-terra.ts`, `tests/exact-models/sonnet-5-5-contract.ts` | Rewrite (one field), rule 19 | "No thinking field" is now exactly adaptive with its summary; everything else about both contracts is as it was. |
+| `tests/live-session/v68810-z0-stage-brief.ts`, `tests/live-session/v68811-s2-gate-a.ts` | Rewrite (delay), rule 19 | Which work reaches the stage is checked with no delay, so a missing line is never the delay's doing. |
+| `tests/ui-honesty/approval-resolvers.tsx` | Rewrite (waiting) | Waits for the page's state (at most 5 s) instead of 30 ms; 18 of 18 with six copies at once. |

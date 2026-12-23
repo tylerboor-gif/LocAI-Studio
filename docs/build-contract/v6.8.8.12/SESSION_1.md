@@ -1,6 +1,6 @@
 # v6.8.8.12 Session 1 (Overnight): Hub New-Job UI Redesign, `.11` Non-Swift Fixes & `TIA Home` Prep
 
-Ty's kickoff, 12-23, as given. The screenshot it names (`Hub › Mission Control › New job, set up by hand.png`) did not reach the builder's session; the written layout below was the reference.
+Ty's kickoff, 12-23, as given. The screenshot it names (`Hub › Mission Control › New job, set up by hand.png`) arrived a few minutes later and is the locked layout for Gate B. It is not committed (house rule 8); what it shows is written down in `GATE_S1.md`.
 
 ## START & GUARDRAILS (verify before touching any file)
 1. Confirm `v6.8.8.11` (PR #130) is merged onto `main` (`package.json` reads `6.8.8.11`). If not merged, **STOP** and report it.

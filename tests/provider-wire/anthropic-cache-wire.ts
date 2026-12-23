@@ -1,5 +1,6 @@
 // v6.8.3.2 Gate C1 — explicit Anthropic prompt cache through the PRODUCTION Claude sender.
-// Off/advisory: byte-identical to the v6.8.3.1 wire (golden captured on c99de3e, sha256 4fb6f19f…8703).
+// Off/advisory: byte-identical to the golden (captured on c99de3e, sha256 4fb6f19f…8703; v6.8.8.12 added only the adaptive
+// form's `display:'summarized'`, sha256 21ffd178…cded).
 // Apply: markers only where the exact model's published rates pay back for an honest expected reuse; nothing else on
 // the wire changes; admission never discounts; receipts carry provider-reported reads/writes and derived economics.
 import '../support/setup';
@@ -24,10 +25,10 @@ const unmark = (b: any) => { const c = JSON.parse(JSON.stringify(b)); if (Array.
   return c; };
 
 await provesAsync({ claim: ['CACHE-WIRE', 'eco.standard_path_preserved'], id: 'v6832.c1.off_advisory_wire_identical_to_baseline', evidence: ['wire-request', 'production-callsite'], sourceRef: 'sendClaudeMessage → planAnthropicCache (mode off/advisory) → inferenceFetch body' }, async () => {
-  assert.equal(createHash('sha256').update(goldenText).digest('hex'), '4fb6f19f415901c42e9fbdfa8b6c23e6d8c7dc01d5954ba47980ed133a218703');
+  assert.equal(createHash('sha256').update(goldenText).digest('hex'), '21ffd17842b63fc7d5d775a74bedbff1ef0983f767e95a99c630a874e08ecded');
   for (const mode of ['off', 'advisory'] as const) {
     setEconomicsOptimization(mode);
-    assert.deepEqual(bodiesOf(await captureClaudeWires()), golden, `${mode}: wire must equal the v6.8.3.1 sender byte-for-byte`);
+    assert.deepEqual(bodiesOf(await captureClaudeWires()), golden, `${mode}: wire must equal the golden byte-for-byte`);
   }
 });
 

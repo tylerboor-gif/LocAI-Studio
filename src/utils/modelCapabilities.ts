@@ -568,7 +568,7 @@ export function thinkingFor(provider: Provider, model: string): ThinkingPolicy {
      desktop app and reasonably asked about.
      Reported as unsupported-with-a-reason rather than hidden (C5.6): a control
      that is absent without explanation reads as a missing feature. */
-  /* v6.7 — exact contract first. Adaptive-always-on models take no thinking field at all; Sonnet 5.5 rejects `disabled` (400) and its
+  /* v6.7 — exact contract first. Adaptive-always-on models have no thinking control (the wire sends adaptive for its display alone); Sonnet 5.5 rejects `disabled` (400) and its
      lowest setting is `between_tools`. Neither ever falls through to the generic 5-series rule (which would send `disabled`). */
   const exactT = exactContractFor('anthropic', id);
   if (exactT?.thinking === 'adaptive-always-on') {

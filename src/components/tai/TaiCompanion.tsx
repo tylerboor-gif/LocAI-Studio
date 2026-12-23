@@ -740,13 +740,15 @@ export function TaiCompanion({ thought = null, dockBadge, hands, doing, browserS
       <output>{Math.round(hz[k] * 100)}%</output>
     </label>
   );
+  /* v6.8.8.12 (0.2): each figure is named (`data-hud`) and has room for its widest value (97-v68810-stage-drawer.css): the
+     pill is anchored on the right, so a longer focus or a new number used to push every figure before it. */
   const hud = stats && (
     <dl className="tai-hud" aria-label="Renderer readout">
-      <div><dt>Quality</dt><dd>{stats.quality}{quality === 'auto' ? ' · auto' : ''}</dd></div>
-      <div><dt>Frame rate</dt><dd>{stats.fps || '—'} fps</dd></div>
-      <div><dt>Energy</dt><dd>{stats.energy.toFixed(2)}</dd></div>
-      <div><dt>Focus</dt><dd title={stats.focus ?? 'Rest'}>{stats.focus ?? 'Rest'}</dd></div>
-      <div><dt>Bloom</dt><dd>{stats.bloom ? 'on' : 'off'}</dd></div>
+      <div data-hud="quality"><dt>Quality</dt><dd>{stats.quality}{quality === 'auto' ? ' · auto' : ''}</dd></div>
+      <div data-hud="fps"><dt>Frame rate</dt><dd>{stats.fps || '—'} fps</dd></div>
+      <div data-hud="energy"><dt>Energy</dt><dd>{stats.energy.toFixed(2)}</dd></div>
+      <div data-hud="focus"><dt>Focus</dt><dd title={stats.focus ?? 'Rest'}>{stats.focus ?? 'Rest'}</dd></div>
+      <div data-hud="bloom"><dt>Bloom</dt><dd>{stats.bloom ? 'on' : 'off'}</dd></div>
     </dl>
   );
 
