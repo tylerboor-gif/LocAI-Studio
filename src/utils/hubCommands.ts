@@ -17,7 +17,7 @@ import {
   getJobs, setJobs, newJob, newJobForProject, planFingerprint, estimatePlan, planJob, runJob, approvePlanRevision, planApprovalBlockers, revisePlanWithIntent,
   stopJob, stopJobByOwner, reopenStoppedJob, acceptArtifact, requestArtifactRevision, canContinueJob, continueProblem,
   isJobRunning, isJobPlanning, isJobBusy, isHistoricalJob, runHubWorkerTurn, hubThreadStore,
-  acceptTask, acceptDespiteWarning, verifySavedOutput, recheckSavedOutput, returnJobToDraft, returnJobToPlan, resetScratchJobToDraft, clearDraft,
+  acceptTask, rejectTask, acceptDespiteWarning, verifySavedOutput, recheckSavedOutput, returnJobToDraft, returnJobToPlan, resetScratchJobToDraft, clearDraft,
   type HubEngineDeps, type HubJob, type HubRole, type JobSettings,
   patchJob, logJob, updateJobLimit, releaseOwnerStop, closeAsNothingToChange, acceptWrittenTask, handTaskOver,
   requestPlanning, dropPlanRequest,
@@ -43,6 +43,7 @@ import { runSecondOpinion, secondOpinionEstimate, stopSecondOpinion, type Opinio
 
 import { stopOf, type StopChoiceId } from './hubStops';
 import { remainingItems } from './hubJobLimits';
+import { cardIsStale, taskOfCard, type CardExpectation } from './hubReviewCard';
 
 export interface CommandResult { ok: boolean; reason?: string }
 /** A job starts from one box. `ask` (with optional plain `acceptance` lines) is the brief; `goal` is the older hand-written form. */
@@ -376,22 +377,38 @@ export function hubCommands(deps: HubEngineDeps) {
     return reopenStoppedJob(jobId);
   }
 
-  function accept(jobId: string, opts: { artifactId?: string; despiteWarning?: boolean } = {}): CommandResult {
+  /* v6.8.8.12 s1 (A2): `expect` is the ReviewCard Ty answered (its revision and content hash). When the result has moved on since
+     it was shown, the answer is refused with the reason: it was given for something else (house rule 2). */
+  function accept(jobId: string, opts: { artifactId?: string; despiteWarning?: boolean; expect?: CardExpectation } = {}): CommandResult {
     const job = jobOf(jobId); if (!job) return refuse(GONE);
     const artifactId = opts.artifactId ?? job.finalReview?.artifactIds[0];
     if (!artifactId) return refuse('Nothing is waiting for your decision.');
+    const stale = opts.expect ? cardIsStale(job, artifactId, opts.expect) : null;
+    if (stale) return refuse(stale);
+    const taskId = taskOfCard(artifactId);
+    if (taskId) return acceptOne(jobId, taskId);
     const r = acceptArtifact(jobId, artifactId, { despiteWarning: opts.despiteWarning });
     return r.ok ? { ok: true } : refuse(r.reasons.join(' ') || 'That result cannot be accepted yet.');
   }
 
   /** Send the result back with what should change. Consent stands, so approved work continues at once. */
-  function sendBack(jobId: string, reason: string, opts: { artifactId?: string } = {}): CommandResult {
+  function sendBack(jobId: string, reason: string, opts: { artifactId?: string; expect?: CardExpectation } = {}): CommandResult {
     const job = jobOf(jobId); if (!job) return refuse(GONE);
     if (!reason.trim()) return refuse('Say what should change.');
     const artifactId = opts.artifactId ?? job.finalReview?.artifactIds[0];
     if (!artifactId) return refuse('Nothing is waiting for your decision.');
     if (isJobBusy(jobId)) return refuse('The job is still working.');
     if (isHistoricalJob(job)) return refuse('This job is settled. Create a revision instead.');
+    const stale = opts.expect ? cardIsStale(job, artifactId, opts.expect) : null;
+    if (stale) return refuse(stale);
+    const taskId = taskOfCard(artifactId);
+    if (taskId) {   // files or an answer with no artifact record: the task goes back with his words, which its worker is told (hub.ts revisionRequest)
+      if (job.tasks.find(t => t.id === taskId)?.status !== 'review') return refuse('That result cannot be sent back right now.');
+      rejectTask(jobId, taskId);
+      patchJob(jobId, j => ({ tasks: j.tasks.map(t => (t.id === taskId ? { ...t, revisionRequest: reason.trim() } : t)) }));
+      if (canContinueJob(jobId)) void runJob(deps, jobId);
+      return { ok: true };
+    }
     if (!requestArtifactRevision(jobId, artifactId, reason)) return refuse('That result cannot be sent back right now.');
     if (canContinueJob(jobId)) void runJob(deps, jobId);
     return { ok: true };

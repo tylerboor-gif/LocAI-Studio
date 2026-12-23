@@ -29,6 +29,7 @@ import { loadCloudPrefs, saveCloudPrefs, CLOUD_PREF_DEFAULTS } from '../../src/u
 import { setPaidBrainAllowed, PAID_CARD_OFF_NOTE, PAID_CARD_ZERO_EGRESS_NOTE } from '../../src/utils/tai/brains/paidBrainPrefs';
 import { loadPaidSight, ZERO_EGRESS_OFF_LINE } from '../../src/utils/tai/brains/paidSight';
 import { paidChoice, paidModelOf, paidModels, setPaidChoice, setPaidKeysForTests, resetPaidBrainForTests, noteSpend, selectPaidCard, PAID_DEFAULT_MODEL } from '../../src/utils/tai/brains/paidBrain';
+import { pinnedModels } from '../../src/utils/tai/brains/paidPins';
 import { resetPccAccountForTests, setPccAccountTransportForTests, type PccUse, type UseCounts } from '../../src/utils/tai/brains/pccAccount';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
@@ -150,7 +151,7 @@ await provesAsync({ ...C, id: 'v6887.s4.p4.settings_show_the_lineup_as_pills_hyd
     // Claude: Sonnet 5.5, its record's tools
     await click([...m.host.querySelectorAll('[data-tai-paid-provider] [data-segment]')].find(s => s.getAttribute('data-segment') === 'anthropic'), 'the Claude pill');
     assert.equal(paidChoice()!.model, 'claude-sonnet-5-5', 'switching provider to Claude picks Sonnet 5.5');
-    assert.deepEqual(ids(), ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5'], 'Claude\'s three pins, and none of Gemini\'s'); assert.deepEqual(pillsOn(), ['claude-sonnet-5-5']);
+    assert.deepEqual(ids(), pinnedModels('anthropic').map(x => x.id), 'Claude\'s three pins, and none of Gemini\'s'); assert.equal(ids().length, 3); assert.ok(ids().includes('claude-sonnet-5-5')); assert.deepEqual(pillsOn(), ['claude-sonnet-5-5']);
     assert.equal(q(m.host, '[data-tai-paid-settings]').getAttribute('data-provider'), 'claude'); assert.match(q(m.host, '[data-tai-paid-level]').textContent!, /Effort/);
     assert.deepEqual(toolIds(), ['webSearch', 'urlContext', 'codeInterpreter']); assert.ok([...m.host.querySelectorAll('[data-tai-paid-tool]')].every(t => switchOf(t).getAttribute('aria-checked') === 'false'));
     assert.match(q(m.host, '[data-tai-paid-key]').textContent!, /Claude key from Accounts › Claude/);

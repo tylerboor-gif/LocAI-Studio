@@ -121,7 +121,7 @@ import { TaiReliabilityCard } from './TaiReliabilityCard';
 import { TaiTuningWorkspace, type TuningArea } from './TaiTuningWorkspace';
 import { TaiToday } from './TaiToday';
 import { TaiAllowed } from './TaiAllowed';
-import { setHubVoice } from '../utils/tai/controls/seam';
+import { hubRowActions, setHubVoice } from '../utils/tai/controls/seam';
 import { buildMorningBrief, type MorningBrief } from '../utils/tai/triggers/brief';
 import { dispatchCapability } from '../utils/tai/capabilities/dispatch';
 import { createTuningSession } from '../utils/tai/tuning/tuningSession';
@@ -429,6 +429,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     conversation: () => { const s = controller.getSnapshot(), last = s.turns.at(-1); return { live: !!s.sessionId && !ENDED.includes(s.state), replyActive: replyInProgress(s), ownerSpeaking: !!last && last.role === 'user' && last.status !== 'final' }; },
     lastStopAt: () => lastSayStopAt(),
     openToday: () => facts.requestView?.('tai-today'),
+    openNeed: t => { const hub = t.view === 'hub' ? hubRowActions() : null; if (hub) hub.open(t.id); else facts.requestView?.(t.view === 'hub' ? 'tai-today' : t.view as never); },   // v6.8.8.12 s1 (A3)
     // v6.8.8.7 s4 (D1): the start brief is written on this Mac (Apple on device, no tools), as Today's brief is.
     composeBrief: async prompt => { briefBrain.current ??= createAppleBrain({ sessionPrefix: 'trigger', tools: false, refusalAsReply: false }); return briefBrain.current.respond(prompt, { turnIndex: 0, history: [] } as never); },
   };
@@ -445,7 +446,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   }, []);
   // v6.8.8.6 session 2 (Gate A5): every action that changes something is claimed at the launcher before it runs.
   useEffect(() => { registerActionClaimTransport(launcherClaims); return () => registerActionClaimTransport(null); }, []);
-  useEffect(() => (taiMounted ? startStanding({ say: (t, o) => standingHostRef.current.say(t, o), sayInConversation: t => standingHostRef.current.sayInConversation(t), conversation: () => standingHostRef.current.conversation(), lastStopAt: () => standingHostRef.current.lastStopAt(), openToday: () => standingHostRef.current.openToday(), composeBrief: p => standingHostRef.current.composeBrief!(p) }) : undefined), [taiMounted]);
+  useEffect(() => (taiMounted ? startStanding({ say: (t, o) => standingHostRef.current.say(t, o), sayInConversation: t => standingHostRef.current.sayInConversation(t), conversation: () => standingHostRef.current.conversation(), lastStopAt: () => standingHostRef.current.lastStopAt(), openToday: () => standingHostRef.current.openToday(), openNeed: t => standingHostRef.current.openNeed!(t), composeBrief: p => standingHostRef.current.composeBrief!(p) }) : undefined), [taiMounted]);
   useEffect(() => startRemoteRelay({
     submit: (text, origin) => submitTypedTurn(controller, text, { preferredMode: preferredModeRef.current, label: TRANSPORT_LABEL[preferredModeRef.current], starting: typedStartingRef, origin,
       start: async (mode) => { await startSessionRef.current?.(mode, undefined, { capture: false }); } }),

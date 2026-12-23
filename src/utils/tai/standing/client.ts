@@ -1,6 +1,8 @@
 // ── standing/client.ts (v6.8.7.4 Gates 5 and 6) — the page's side of TAI's standing layer ──
 // Short calls to the launcher's `/tai/standing/*` routes (scripts/tai-standing/service.mjs). None holds a connection open.
 // Everything stays on this Mac.
+import { noteBooking, noteBookings } from './needs';
+
 type Fetch = typeof fetch;
 let fetchImpl: Fetch = (...a) => fetch(...a);
 export function setStandingTransportForTests(f: Fetch | null): void { fetchImpl = f ?? ((...a) => fetch(...a)); governorCache = null; }
@@ -171,16 +173,18 @@ export interface Booking {
 }
 /** `already` (session 6B, E2): booking/start found this errand's booking on that site already reserved or pressed; it is as it was. */
 type BookingAnswer = { ok: boolean; booking: Booking; already?: boolean };
-export const bookingsList = () => call<{ bookings: Booking[] }>('bookings');
-export const bookingGet = (id: string) => call<{ booking: Booking | null }>(`booking?id=${encodeURIComponent(id)}`);
-export const bookingStart = (a: { errandId: string; in: string; out: string; site?: BookingSite; plate?: string; lot?: string; inTime?: string; outTime?: string; goal?: string; scenario?: string }) => changed(call<BookingAnswer>('booking/start', a));
+/* v6.8.8.12 s1 (A3): each read and each answer says whether the booking waits for him (standing/needs.ts). */
+const noted = <T extends { booking: Booking | null }>(p: Promise<T>) => p.then(r => { noteBooking(r?.booking); return r; });
+export const bookingsList = () => call<{ bookings: Booking[] }>('bookings').then(r => { noteBookings(r?.bookings); return r; });
+export const bookingGet = (id: string) => noted(call<{ booking: Booking | null }>(`booking?id=${encodeURIComponent(id)}`));
+export const bookingStart = (a: { errandId: string; in: string; out: string; site?: BookingSite; plate?: string; lot?: string; inTime?: string; outTime?: string; goal?: string; scenario?: string }) => changed(noted(call<BookingAnswer>('booking/start', a)));
 /** Session 6: values he gave for a `needs` stop; he signed in himself (go on); he paid himself; the confirmation email matched. */
-export const bookingProvide = (id: string, values: Partial<Record<BookingNeed, string>>) => changed(call<BookingAnswer>('booking/provide', { id, values }));
-export const bookingGoOn = (id: string) => changed(call<BookingAnswer>('booking/go-on', { id }));
-export const bookingPaid = (id: string) => changed(call<BookingAnswer>('booking/paid', { id }));
-export const bookingEmail = (id: string, email: { from: string; subject: string; date: string }) => changed(call<BookingAnswer>('booking/email', { id, email }));
+export const bookingProvide = (id: string, values: Partial<Record<BookingNeed, string>>) => changed(noted(call<BookingAnswer>('booking/provide', { id, values })));
+export const bookingGoOn = (id: string) => changed(noted(call<BookingAnswer>('booking/go-on', { id })));
+export const bookingPaid = (id: string) => changed(noted(call<BookingAnswer>('booking/paid', { id })));
+export const bookingEmail = (id: string, email: { from: string; subject: string; date: string }) => changed(noted(call<BookingAnswer>('booking/email', { id, email })));
 /** His yes, bound to the digest of the terms he was shown (or read aloud). A yes for other terms is refused (409). */
-export const bookingYes = (id: string, digest: string) => changed(call<BookingAnswer>('booking/yes', { id, digest }));
-export const bookingCheck = (id: string) => changed(call<BookingAnswer>('booking/check', { id }));
-export const bookingStop = (id: string) => changed(call<BookingAnswer>('booking/stop', { id }));
+export const bookingYes = (id: string, digest: string) => changed(noted(call<BookingAnswer>('booking/yes', { id, digest })));
+export const bookingCheck = (id: string) => changed(noted(call<BookingAnswer>('booking/check', { id })));
+export const bookingStop = (id: string) => changed(noted(call<BookingAnswer>('booking/stop', { id })));
 export const bookingShow = (id: string) => call<BookingAnswer>('booking/show', { id });

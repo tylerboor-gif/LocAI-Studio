@@ -1734,3 +1734,16 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `tests/provider-wire/v687-fable52-terra.ts`, `tests/exact-models/sonnet-5-5-contract.ts` | Rewrite (one field), rule 19 | "No thinking field" is now exactly adaptive with its summary; everything else about both contracts is as it was. |
 | `tests/live-session/v68810-z0-stage-brief.ts`, `tests/live-session/v68811-s2-gate-a.ts` | Rewrite (delay), rule 19 | Which work reaches the stage is checked with no delay, so a missing line is never the delay's doing. |
 | `tests/ui-honesty/approval-resolvers.tsx` | Rewrite (waiting) | Waits for the page's state (at most 5 s) instead of 30 ms; 18 of 18 with six copies at once. |
+
+## v6.8.8.12 session 1, Gate A
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/live-session/v68812-a1-mind-without-hub.ts` | Keep (new) | From `tai/host.ts`, static and dynamic imports followed: `hub.ts` and the Hub's pages are unreachable, and the chain is named if they ever are; `modelNames.ts` imports nothing and finds a model by its full or short name; the clean-up look reads job history through the seam, and none without the Hub. |
+| `tests/hub-execution/v68812-a2-review-card.ts` | Keep (new) | A review card for a web result, a code change, files and an answer: revision, content hash, checks, workers, spend and actions from the job's own record; Accept and Revise refused with the reason when the revision or content moved, from the commands and from the mounted result card. |
+| `tests/live-session/v68812-a3-needs.ts` | Keep (new) | The needs list (once per thing, now before soon, one source never clears another's); the Hub's, the approval card's, the bookings' and the automations' needs, each cleared by its answer; the notice under the speak-up setting and quiet hours, never for a job TIA started; a click opens the exact job, also after a reload. |
+| `scripts/tai-standing/notifyClicks.test.mjs` | Keep (one added) | With no page open, a click on a notice about one thing waits for the page that opens; any other does not. |
+| `tests/exact-models/v68812-intake-preflight.ts` | Keep (new) | Opus 5.6 and GPT-6.3 Astra (made-up figures for Astra) from detected to one Hub job; with one record each: no gap but the request-shape test, the right request bodies, cache reads priced from the record, TIA's paid picker lists Opus 5.6 with no edit. |
+| `tests/live-session/v688-gate-a-analyst.ts` | Rewrite (allow-list), rule 19 | The analyst's core may import `modelNames.ts` (a leaf); a type import is not an import. What it must never import is unchanged. |
+| `tests/live-session/v6881-gate-b.ts` | Rewrite (path), rule 19 | The name match is read from `modelNames.ts`. |
+| `tests/live-session/v68811-s5-gate-0.ts`, `tests/live-session/v6887-s3-paid-brain.ts`, `tests/live-session/v6887-s4-paid-brain.ts`, `tests/mounted-ui/v6887-s4-paid-card.tsx` | Rewrite (line-up), rule 19 | Ty's line-up is checked in its order among what is offered: a model the Hub wires in is listed too, and no longer turns them red. |

@@ -1,7 +1,7 @@
 // ── controls/seam.ts (v6.8.7.5 Gate 8) — the thin seam between TAI and the Hub ──
 //
 // TAI's brain, its jobs board and its settings pages must not pull the Hub's engine in with them (the Hub is one of the
-// two widest modules in the build). They read this file, which holds types and two registrations and imports nothing.
+// two widest modules in the build). They read this file, which holds types and registrations and imports nothing.
 // The app registers the real things once (hubHostApp.ts); without them TAI behaves exactly as before this gate.
 
 /** What the routing decision is told about the Hub, and which of TIA's Hub jobs it lists (by number). */
@@ -33,11 +33,21 @@ let rowActions: HubRowActions | null = null;
 export function setHubRowActions(a: HubRowActions | null): () => void { rowActions = a; return () => { if (rowActions === a) rowActions = null; }; }
 export const hubRowActions = (): HubRowActions | null => rowActions;
 
+/** v6.8.8.12 s1 (A1): what TIA's idle clean-up look may read of the Hub's jobs (analyst/live.ts): ids, names, states and dates, and
+ *  the files a stopped code job's pack names. Read only. Null without the Hub's engine: there is no history to read. */
+export interface HubJobRead { id: string; name: string; goal: string; status: string; createdAt: number; updatedAt: number; finishedAt?: number; archived?: boolean }
+export interface HubHistory { jobs(): Promise<HubJobRead[]>; packTouches(jobId: string): Promise<string[] | null> }
+let history: HubHistory | null = null;
+export function setHubHistory(h: HubHistory | null): () => void { history = h; return () => { if (history === h) history = null; }; }
+export const hubHistory = (): HubHistory | null => history;
+
 /** "Open in the Hub" from Today: the Hub's screen takes the request and selects that job (one hook in HubWorkspace). */
 let pendingOpen: string | null = null;
 const openListeners = new Set<() => void>();
 export function requestOpenHubJob(jobId: string): void { pendingOpen = jobId; for (const f of [...openListeners]) f(); }
 export function takeOpenHubJobRequest(): string | null { const id = pendingOpen; pendingOpen = null; return id; }
+/** The request without taking it: the Hub looks first, so one made before its jobs are read is kept until they are. */
+export const peekOpenHubJobRequest = (): string | null => pendingOpen;
 export const subscribeOpenHubJob = (f: () => void) => { openListeners.add(f); return () => { openListeners.delete(f); }; };
 
 /** How TIA says a line about a Hub job between turns: registered by TAI's host (its voice and whether anyone is

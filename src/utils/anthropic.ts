@@ -114,13 +114,11 @@ export const CLAUDE_EXACT_CACHE_RATES: Record<string, { cacheWrite: number; cach
 };
 
 export function claudeCacheReadMultiplier(model: string): number {
-  /* v6.6.6.5 — Opus 5.5 cache read $0.20 on $4 input = 0.05×. */
-  if (/opus-5-5/i.test(model)) return 0.05;
-  /* v6.8.8 Gate 0 (issue 52) — Sonnet 5.5 cache read $0.10 on $2 input = 0.05× (it fell to the 0.1× default, $0.20).
-     https://platform.claude.com/docs/en/about-claude/pricing, read 2026-11-19. Sonnet 5 stays 0.1× ($0.20 on $2). */
-  if (/sonnet-5-5/i.test(model)) return 0.05;
-  /* Fable 5.2 cache read $0.20 on $8 input = 0.025×. */
-  if (/fable-5-2/i.test(model)) return 0.025;
+  /* v6.8.8.12 s1 (A4) — a model with a record is priced from it. Cause: each new model's rate was a line added here by hand
+     (Opus 5.5, Sonnet 5.5, Fable 5.2), so one wired in by its record alone, as the Hub does it, was charged the 0.1× default:
+     Opus 5.6 at $0.40 per million cached tokens where its price is $0.20. */
+  const p = exactContractFor('anthropic', model)?.pricing;
+  if (p?.cachedInput != null && p.input > 0) return p.cachedInput / p.input;
   return /fable-5-1|mythos-5-1/i.test(model) ? 0.025 : CLAUDE_CACHE_READ_MULTIPLIER;
 }
 

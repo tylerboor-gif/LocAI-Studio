@@ -44,7 +44,9 @@ export function createNotifyClicks({ now = () => Date.now(), pageUrl = 'http://l
         log(`[tai-standing] notification ${id} clicked; the page turns to Today (its browser was not named)`);
         return 'page-only';
       }
-      pending = pending.filter((c) => c.id !== id);      // the new page opens at Today itself
+      /* v6.8.8.12 s1 (A3): a notice about one thing (`need-…`, src/utils/needsTy.ts) stays for the new page, which opens that
+         thing when it asks; any other opened LocAI at Today and is done. */
+      if (!id.startsWith('need-')) pending = pending.filter((c) => c.id !== id);
       const ok = await run([`${pageUrl.replace(/\/+$/, '')}/?open=tia-today`]);
       log(`[tai-standing] notification ${id} clicked; ${ok ? 'opened LocAI at Today' : 'could not open LocAI'}`);
       return ok ? 'opened' : 'not-opened';

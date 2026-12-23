@@ -16,10 +16,11 @@ import {
 } from './finding';
 import { askSafely, countDrop, passageBlock, verifyAnswer, type Drops, type LocalAsk, type TypedQuestion } from './verify';
 import { sayDate } from '../dateWords';
+import type { HubJobRead } from '../controls/seam';
 
 export interface IssueRead { number: number; title: string; body: string; url: string; createdAt: string; updatedAt: string; labels: string[]; milestone: string | null; isIndex?: boolean }
 export interface CommitRead { sha: string; date: string; subject: string; body: string; files: string[]; url?: string }
-export interface JobRead { id: string; name: string; goal: string; status: string; createdAt: number; updatedAt: number; finishedAt?: number; archived?: boolean }
+export type JobRead = HubJobRead;
 export interface CleanupReads {
   issues(): Promise<IssueRead[]>;
   commits(): Promise<CommitRead[]>;

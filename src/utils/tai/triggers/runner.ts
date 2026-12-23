@@ -10,6 +10,8 @@
 // on-device model with no tools (it cannot act). Delivery: a Mac notification (only with the OS permission), the remote
 // page, and TAI's next conversation (the launcher keeps those notices). Calendar-relative triggers are found here every
 // few minutes with the standing calendar read and asked of the launcher, which deduplicates them per event.
+import { emitNeed } from '../../needsTy';
+import { triggerNeed } from '../standing/needs';
 import { pollHoldMs, whileOpen } from '../../launcherPool';
 import { dispatchCapability, currentCapabilitySnapshot, type ApprovalAnswer } from '../capabilities/dispatch';
 import { actionStatesFor } from '../capabilities/actionState';
@@ -49,7 +51,8 @@ export async function executeTriggerRun(run: api.TriggerRun, trigger: api.TaiTri
   const approve = async (c: { id: string; title: string; effect: string }, args: Record<string, unknown>): Promise<ApprovalAnswer> => {
     if (c.effect === 'read' && trigger.standing.some(s => s.capabilityId === c.id && sameArgs(s.args, args))) return { approved: true, by: `owner standing approval (trigger ${trigger.name})` };
     const { text, fields } = approvalSummary(c, args);
-    await api.fileTriggerPending({ runId: run.id, capabilityId: c.id, title: c.title, effect: c.effect, args, summary: text, fields });
+    const filed = await api.fileTriggerPending({ runId: run.id, capabilityId: c.id, title: c.title, effect: c.effect, args, summary: text, fields });
+    if (filed?.id) emitNeed(triggerNeed({ id: filed.id, name: trigger.name, title: c.title, at: Date.now() }));   // v6.8.8.12 s1 (A3)
     pendingFiled++;
     return { approved: false, by: 'unattended (trigger): pending approval filed' };
   };

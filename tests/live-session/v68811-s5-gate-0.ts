@@ -191,7 +191,9 @@ proves({ ...C, id: 'v68811.s5.g0.the_insights_strings_call_no_model_himself_or_h
 
 /* ── 0.5 a new contract ── */
 proves({ ...C, id: 'v68811.s5.g0.a_new_contract_is_offered_first_in_its_group_without_touching_the_lineup', sourceRef: 'brains/paidChoice.ts paidModels, ordered, setPaidChoice' }, () => {
-  assert.deepEqual(paidModels().map(m => m.id), [...PAID_LINEUP], 'with nothing added: his line-up, in his order');
+  /* v6.8.8.12 s1 (A4): a model the Hub wires in is listed by its record, before his line-up. */
+  const added = paidModels().map(m => m.id).filter(id => !PAID_LINEUP.includes(id));
+  assert.deepEqual(paidModels().map(m => m.id).filter(id => PAID_LINEUP.includes(id)), [...PAID_LINEUP], 'his line-up, in his order');
   const lineup = [...PAID_LINEUP];
   const claude = EXACT_MODEL_CONTRACTS as ExactModelContract[], gemini = GEMINI_EXACT_CONTRACTS as GeminiExactContract[], had = [claude.length, gemini.length] as const;
   const sonnet = claude.find(c => c.model === 'claude-sonnet-5-5')!;
@@ -201,8 +203,8 @@ proves({ ...C, id: 'v68811.s5.g0.a_new_contract_is_offered_first_in_its_group_wi
     claude.push(made('claude-made-up-8', { released: '2099-01-01' }), made('claude-made-up-9'), made('claude-made-up-retired', { lifecycle: 'retired' }), made('claude-made-up-voice', { output: ['audio'] }));
     gemini.push(madeG('gemini-made-up-9'), madeG('gemini-made-up-voice', { supportedNeeds: ['audio-input'] }));
     const all = paidModels(), of = (p: string) => all.filter(m => m.provider === p).map(m => m.id);
-    assert.deepEqual(of('anthropic'), ['claude-made-up-9', 'claude-made-up-8', ...lineup.filter(i => i.startsWith('claude-'))], 'newest first, then the line-up');
-    assert.deepEqual(of('gemini'), ['gemini-made-up-9', ...lineup.filter(i => i.startsWith('gemini-'))]);
+    assert.deepEqual(of('anthropic'), ['claude-made-up-9', 'claude-made-up-8', ...added.filter(i => i.startsWith('claude-')), ...lineup.filter(i => i.startsWith('claude-'))], 'newest first, then the line-up');
+    assert.deepEqual(of('gemini'), ['gemini-made-up-9', ...added.filter(i => i.startsWith('gemini-')), ...lineup.filter(i => i.startsWith('gemini-'))]);
     assert.ok(!all.some(m => /retired|voice/.test(m.id)), 'none retired, none that writes no text');
     const c = paidModelOf('claude-made-up-9')!, g = paidModelOf('gemini-made-up-9')!;
     assert.deepEqual([c.levels, c.defaultLevel, c.maxOutput, c.hostedTools, c.levelName], [['low', 'max'], 'max', 4444, ['webSearch'], 'Effort']);
@@ -212,7 +214,7 @@ proves({ ...C, id: 'v68811.s5.g0.a_new_contract_is_offered_first_in_its_group_wi
     setPaidChoice({ model: g.id, level: 'medium', maxOutput: 5555 }); assert.equal(paidChoice()!.model, g.id);
     assert.deepEqual([...PAID_LINEUP], lineup);
   } finally { claude.length = had[0]; gemini.length = had[1]; resetPaidChoiceForTests(); }
-  assert.deepEqual(paidModels().map(m => m.id), [...PAID_LINEUP]);
+  assert.deepEqual(paidModels().map(m => m.id).filter(id => PAID_LINEUP.includes(id)), [...PAID_LINEUP]);
   assert.equal(network, 0);
 });
 

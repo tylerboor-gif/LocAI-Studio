@@ -23,6 +23,7 @@
 // executes and completed afterwards (audit A03, phase2.ts). A requester of 'apple-tool-call' may only reach
 // capabilities that are model-callable, read-class, ready, switched on, auto-approved and while "Let TIA decide" is on —
 // whatever the model names.
+import { clearNeed, emitNeed } from '../../needsTy';
 import type { TaiCapability } from '../contracts';
 import { resolveTaiCapabilities, loadCapabilityInputs, navigatorAvailable, OWN_CHOICE_CARD_IDS, type CapabilitySnapshot, type ResolverInputs } from './resolve';
 import { declaredCapability, HUB_CAPABILITY_ID } from './declared';
@@ -356,6 +357,13 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
   }
   const track = (state: TaiActionState) => { if (req.turnId && recordsActivity(c!.effect)) setActionState({ turnId: req.turnId, capabilityId: c!.id, title: c!.title, state, activityId }); };
   if (mustAsk && !confirmationPending(req.confirmation, c.id)) track('awaiting-approval');
+  /* v6.8.8.12 s1 (A3): while a card is up, the action is one of the things that need Ty (needsTy.ts); it goes with the answer,
+     a Stop or an error, whichever ends the wait. */
+  const asked = async (ask: () => Promise<ApprovalAnswer>): Promise<ApprovalAnswer> => {
+    const id = `approval:${activityId}`;
+    emitNeed({ id, kind: 'approval', urgency: 'now', line: `${c!.title}: TIA waits for your yes.`, target: { space: 'hub', view: 'tai-companion', id: activityId } });
+    try { return await ask(); } finally { clearNeed(id); }
+  };
   if (mustAsk) {
     if (takeConfirmation(req.confirmation, c.id, args)) approval = { policy: c.approval.policy, by: 'owner confirmation', at: Date.now() };
     else if (trigger) {
@@ -373,7 +381,8 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
       if (!remote.approve) return done('refused', `${c.title} needs your approval, and this remote device cannot answer approvals.`, c);
       const w = performance.now();
       let answer: ApprovalAnswer;
-      try { answer = await remote.approve(c, args); } catch { answer = { approved: false, by: 'no answer' }; } finally { waited += performance.now() - w; }
+      const viaDevice = remote.approve, cap = c;
+      try { answer = await asked(() => viaDevice(cap, args)); } catch { answer = { approved: false, by: 'no answer' }; } finally { waited += performance.now() - w; }
       if (req.signal?.aborted) return done('cancelled', 'Cancelled.', c);
       // Gate F: an Ask TIA approval may be answered on another of the owner's paired devices (the Remote TAI page).
       const by = (answer.by?.startsWith('owner on ') ? answer.by : `owner on ${remote.deviceName}`).slice(0, 80);
@@ -383,7 +392,8 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
     } else if (req.approve) {
       const w = performance.now();
       let answer: ApprovalAnswer;
-      try { answer = await req.approve(c, args); } finally { waited += performance.now() - w; }
+      const card = req.approve, cap = c;
+      try { answer = await asked(() => card(cap, args)); } finally { waited += performance.now() - w; }
       if (req.signal?.aborted) return done('cancelled', 'Cancelled.', c);
       if (!answer.approved) return done('declined', `You declined ${c.title}.`, c, {}, { policy: c.approval.policy, by: answer.by ?? 'owner', at: Date.now() });
       if (answer.args) Object.assign(args, answer.args);

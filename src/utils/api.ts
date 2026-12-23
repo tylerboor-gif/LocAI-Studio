@@ -1611,8 +1611,9 @@ async function sendChatViaResponses(
   }
   /* v6.8.7 — GPT-6.1 exact contracts that list a `none` rung (Terra) state it explicitly: omitting `reasoning` would silently
      fall back to the model's default (medium) when the user chose none. Their temperature is not confirmed, so none is sent. */
-  /* v6.8.8.6 — GPT-6.2 records (Sol, Astra) say temperature is not supported: the same rule leaves it out with no effort chosen. */
-  const exact61 = isOpenAi && /^gpt-6\.[12]-/.test(opts.model) ? exactContractFor('openai', opts.model) : undefined;
+  /* v6.8.8.6 — GPT-6.2 records (Sol, Astra) say temperature is not supported: the same rule leaves it out with no effort chosen.
+     v6.8.8.12 s1 (A4) — every GPT-6 point release with a record follows it, so a new one needs no line here. */
+  const exact61 = isOpenAi && /^gpt-6\.\d+-/.test(opts.model) ? exactContractFor('openai', opts.model) : undefined;
   if (exact61?.efforts.includes('none') && opts.reasoningEffort === 'none') body.reasoning = { effort: 'none' };
   if (!isKimiResponses && !(opts.reasoningEffort && opts.reasoningEffort !== 'none') && !(exact61 && exact61.params.temperature !== 'supported')) {
     body.temperature = opts.temperature;

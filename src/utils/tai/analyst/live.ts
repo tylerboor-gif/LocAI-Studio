@@ -3,7 +3,7 @@
 //   · The local model: Apple's on-device model, as a typed read (senses › appleModel › decide, temperature 0), the same
 //     call the routing decision and the pointing question use. Nothing leaves this Mac. No cloud or paid model is wired.
 //   · Clean-up reads: open GitHub issues (githubClient, read only), the last commits (the launcher's `git log` on its own
-//     clone), and Hub job history (ids, names, states, dates; the Hub's own store). Read only, all of it.
+//     clone), and Hub job history (ids, names, states, dates; handed over by the app, controls/seam.ts). Read only, all of it.
 //   · Packet reads: LocAI Browser's free web search and page reader, through the one dispatcher (web.search, web.fetch;
 //     Ty's "web pages" switch decides), the pages ranked into passages W1… with the web lookup's own ranker. Each page
 //     read is recorded in TIA Activity the way a web lookup's pages are.
@@ -21,13 +21,14 @@ import type { BeatReason } from '../standing/heartbeat';
 import { listGitHubIssues, listRecentCommits } from '../../githubClient';
 import { learnAndIntegrate, onSites, packetFor, pendingDiscoveries, providerSites, updatePacketFact, type DiscoveredModel } from '../../modelDiscovery';
 import { intakeKey } from '../../modelIntake';
-import { squash } from './finding';
+import { resolveModelName } from '../../modelNames';
 import { cleanupStore, loadAnalyst, setLastCleanupAt, writeFinding } from './store';
 import { lookInto } from './lookInto';
 import { cleanupInDowntime, type DowntimeOutcome } from './downtime';
 import type { CleanupReads, JobRead } from './cleanup';
 import type { PacketProgress, PacketWeb, RankedPassage, WebPage } from './packet';
 import type { LocalAsk } from './verify';
+import { hubHistory } from '../controls/seam';
 import { packetRunFor, setPacketRun as setRun, WEB_OFF_TEXT, type PacketRun } from './runs';
 
 export const APPLE_ASK_MS = 30_000;
@@ -46,18 +47,10 @@ export const liveCleanupReads: CleanupReads = {
     return list.filter(i => i.state === 'open').map(i => ({ number: i.number, title: i.title, body: i.body ?? '', url: i.url, createdAt: i.createdAt, updatedAt: i.updatedAt, labels: i.labels.map(l => l.name), milestone: i.milestone?.title ?? null, isIndex: i.isIndex }));
   },
   async commits() { return (await listRecentCommits()).commits; },
-  async jobs(): Promise<JobRead[]> {
-    const hub = await import('../../hub');
-    await hub.ensureJobsLoaded();
-    return hub.getJobs().map(j => ({ id: j.id, name: j.name, goal: j.goal, status: j.status, createdAt: j.createdAt, updatedAt: j.updatedAt, ...(j.finishedAt ? { finishedAt: j.finishedAt } : {}), archived: !!j.archivedAt }));
-  },
-  async packTouches(jobId) {
-    const { loadPack } = await import('../../hubPacks');
-    const v = await loadPack(jobId);
-    if (!v.ok || !v.pack) return null;
-    const t = v.choice?.touches?.length ? v.choice.touches : v.pack.kind === 'task' ? v.pack.touches : [];
-    return t.length ? t : null;
-  },
+  /* v6.8.8.12 s1 (A1): the Hub's job history comes through the seam (controls/seam.ts HubHistory), handed over by the app where
+     the Hub's engine lives (controls/hostApp.ts). Without the Hub there is none, as when it can't be read (cleanup.ts). */
+  jobs: async (): Promise<JobRead[]> => (await hubHistory()?.jobs()) ?? [],
+  packTouches: async jobId => (await hubHistory()?.packTouches(jobId)) ?? null,
 };
 
 /** The heartbeat's hook (standing/live.ts): a timer beat may run the clean-up look, under downtime.ts's rules. */
@@ -194,24 +187,8 @@ export async function preparePacketFor(d: PacketTarget, o: { requestedBy?: Reque
   } finally { endWork(workId); }
 }
 
-/** Which detected model Ty meant, by name: an exact id or display name first, then one containing his words. */
-export function resolveDetectedModel(name: string, list: readonly PacketTarget[] = pendingDiscoveries()): { model: PacketTarget } | { choices: string[] } {
-  const q = squash(name);
-  if (q.length < 2) return { choices: list.map(d => d.facts?.displayName || d.model).slice(0, 8) };
-  const exact = list.filter(d => squash(d.model) === q || squash(d.facts?.displayName ?? '') === q);
-  if (exact.length === 1) return { model: exact[0] };
-  const near = (exact.length ? exact : list.filter(d => squash(d.model).includes(q) || squash(d.facts?.displayName ?? '').includes(q)));
-  return near.length === 1 ? { model: near[0] } : { choices: (near.length ? near : list).map(d => d.facts?.displayName || d.model).slice(0, 8) };
-}
-
-/** v6.8.8.1 B7: the one model the Hub detected that a message names (its id or its display name, compared without case,
- *  spaces or punctuation, at least 4 characters), or null when none or more than one is named. The names are the Hub's
- *  own detected models, not a list of phrases. */
-export function detectedModelIn(text: string, list: readonly PacketTarget[] = pendingDiscoveries()): PacketTarget | null {
-  const t = squash(text);
-  const hits = list.filter(d => [d.model, d.facts?.displayName ?? ''].some(n => { const s = squash(n); return s.length >= 4 && t.includes(s); }));
-  return hits.length === 1 ? hits[0] : null;
-}
+/** Which detected model Ty meant, by name (modelNames.ts), among the ones the Hub detected. */
+export const resolveDetectedModel = (name: string, list: readonly PacketTarget[] = pendingDiscoveries()) => resolveModelName(name, list);
 
 /** The capability `prepare.model-packet` (a model asked): resolve the name, start the run, say what happens. The run goes
  *  on after the turn; its result is on the model's card in Hub › Squad › New models. */

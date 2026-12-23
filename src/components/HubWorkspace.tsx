@@ -23,6 +23,7 @@ import { proofSummary, uncalledModelsLine } from '../utils/hubProof';
 import { JobSettingsSheet } from './HubJobSettings';
 import { jobShell, needsYou, type MoreId, type NeedItem } from '../utils/hubShell';
 import { hubCommands } from '../utils/hubCommands';
+import { reviewCardOf } from '../utils/hubReviewCard';
 import { talkRow, probeRowWriter, HUB_TALK_SUITE, type TalkRow, buildRow, HUB_BUILD_SUITE, type BuildRow } from '../utils/hubProbeRows';
 import { openWorst, launcherWaitWorst } from '../utils/launcherPool';
 import { waitingOnOwner, midTurnRoleIds } from '../utils/hubThread';
@@ -40,7 +41,7 @@ import { setPreviewScope } from '../utils/preview';
 import { roleSelectionBasis } from '../utils/roleProvenance';
 import { clearPendingHubSeed } from '../utils/hubSeed';
 import { subscribeTicketJobRequests, takeTicketJobRequest } from '../utils/hubBuild';
-import { subscribeOpenHubJob, takeOpenHubJobRequest } from '../utils/tai/controls/seam';
+import { peekOpenHubJobRequest, subscribeOpenHubJob, takeOpenHubJobRequest } from '../utils/tai/controls/seam';
 import { jobPlaceLabel } from '../utils/hubBuildThread';
 import { ensurePlanMap } from '../utils/hubPlanMap';
 import { briefGoal, makeBrief } from '../utils/hubBrief';
@@ -67,7 +68,7 @@ import { createPortal } from 'react-dom';
 import {
   effectiveFailover, useJobs, ensureJobsLoaded, setJobs, patchJob, newJob, newJobForProject, roleFromPreset, usePresets, ensurePresetsLoaded,
   saveJobPreset, planJob, runJob, logJob, returnJobToPlan, revisePlanWithIntent, isJobBusy, recoveryCoverageFor, recoveryOwnerState, taskRecoveryPresentation, updateJobSpendCeiling, planningBlockers, planApprovalBlockers, type PlanApprovalBlocker, claimCoverageFor, buildCrewOf, setBuildCrewPreference,
-  markBuildFromPlanQualifying, recordBuildFromPlanQualification, completeBuildFromPlan, sealLegacyArtifactSnapshots, isJobRunning, isJobPlanning, acceptTask, acceptArtifact, acceptArtifactWithExceptions, requestArtifactRevision, canContinueJob, rejectTask, acceptDespiteWarning, acknowledgeAcceptanceJudgment, refreshEstimate, applyRepoWrite, rejectRepoWrite,
+  markBuildFromPlanQualifying, recordBuildFromPlanQualification, completeBuildFromPlan, sealLegacyArtifactSnapshots, isJobRunning, isJobPlanning, acceptTask, acceptArtifactWithExceptions, canContinueJob, rejectTask, acceptDespiteWarning, acknowledgeAcceptanceJudgment, refreshEstimate, applyRepoWrite, rejectRepoWrite,
   approveMemoryRequest, rejectMemoryRequest, settleApprovalAttention, settleTaskAttention,
   repoCurrent, chainedGoal, assignmentCapabilityNotes, clearDraft, draftClearBlockers, jobArtifactRecords, planRange, deriveJobPhase, preflightHubJob, jobAttentionActive,
   readJobOutputFile, outputAuthorityFor, subscribeActiveAttempts, jobActivity, type JobActivity,
@@ -412,7 +413,9 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   /* v6.8.7.5 Gate 8 — "Open in the Hub" on a TAI job's row (Today): select that job, on its conversation. One hook. */
   useEffect(() => {
     const take = () => {
-      const id = takeOpenHubJobRequest(); if (!id || !jobs.some(j => j.id === id)) return;
+      /* v6.8.8.12 s1 (A3): a notice's click can open LocAI itself, before the jobs are read: the request waits for them. */
+      const id = peekOpenHubJobRequest(); if (!id || !jobs.length) return;
+      takeOpenHubJobRequest(); if (!jobs.some(j => j.id === id)) return;
       setBriefing(false); setNewJobMode(false); setComposing(false); setDraftId(null); setOpenArtifactId(null); setInspector(null); setSheet(null); setActiveId(id); setView('job');
     };
     take();
@@ -856,7 +859,11 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
     const vvTask = readiness.verifiers[readiness.verifiers.length - 1];
     const vvLine = r.vv ? ` · V&V ${r.vv.toUpperCase()}${r.vvModel ? ` (${r.vvModel})` : ''}` : vvTask ? ` · ${vvLabel(vvTask)}` : '';
     const accepted = r.acceptance === 'accepted';
-    const detChecks = owner?.checkResults?.length ? `LocAI checks ${owner.checkResults.filter(c => c.passed).length}/${owner.checkResults.length}` : undefined;
+    /* v6.8.8.12 s1 (A2): the result as one record (hubReviewCard.ts); Accept and Revise answer the revision on this card, so a
+       result that changed after it was drawn is refused with the reason instead of being accepted unseen. */
+    const card = reviewCardOf(job, r.id, { busy: running || planning });
+    const answered = (x: { ok: boolean; reason?: string }) => { if (!x.ok && x.reason) window.alert(x.reason); };
+    const detChecks = card?.checks.of ? `LocAI checks ${card.checks.passed}/${card.checks.of}` : undefined;
     return (
       <div key={r.id}>
         <ArtifactResultCard actionsOnly={actionsOnly} hideActions={!actionsOnly}
@@ -871,7 +878,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
           onInspect={() => setInspector({ artifactId: r.id, tab: 'files' })}
           onVerify={() => setInspector({ artifactId: r.id, tab: 'verification' })}
           onLineage={() => setInspector({ artifactId: r.id, tab: 'lineage' })}
-          onAccept={!accepted && readiness.ready && settledRun ? () => { acceptArtifact(job.id, r.id); } : undefined}
+          onAccept={!accepted && readiness.ready && settledRun ? () => { answered(commands.accept(job.id, { artifactId: r.id, ...(card ? { expect: card } : {}) })); } : undefined}
           extra={<>{actionsOnly && withOpen && !openArtifactId && <HubArtifactOpen job={job} project={project} record={r} onOpen={() => openStage(r.id)} />}{settledRun ? <>
             {!accepted && (readiness.canAcceptWithExceptions || ownerExceptionFinalization(job,r).eligible) && <button className="btn btn-ghost" onClick={()=>setSheet({kind:"verification-exceptions",artifactId:r.id})}>Accept with verification exceptions</button>}
             {(accepted || isHistoricalJob(job)) && <>
@@ -884,7 +891,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
             const seed = [failed ? `Failed checks:\n${failed}` : '', vv].filter(Boolean).join('\n\n');
             const feedback = window.prompt(`What should change in ${r.title}?\n\nLocAI will re-run ${owner!.title} and every task after it under your standing consent (paid).`, seed);
             if (feedback === null) return;
-            if (requestArtifactRevision(job.id, r.id, feedback) && canContinueJob(job.id)) window.setTimeout(() => void runJob(engine, job.id), 0);
+            answered(commands.sendBack(job.id, feedback.trim() || 'The owner requested a revision.', { artifactId: r.id, ...(card ? { expect: card } : {}) }));
           } : undefined}
         />
         {!actionsOnly && r.acceptance !== 'accepted' && readiness.reasons.length > 0 && (

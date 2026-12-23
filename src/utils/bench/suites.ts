@@ -957,6 +957,14 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/provider-wire/v68812-thinking-display.ts',
   // v6.8.8.12 s1 Gate 0 mounted: a read shorter than 350 ms never shows on the stage, two in a row don't blink, Mini TIA's line at once, the readout's named figures
   'tests/mounted-ui/v68812-stage-line.tsx',
+  // v6.8.8.12 s1 Gate A1: her mind's bundle reaches no Hub engine, model names matched by a leaf (short names too), job history through the seam
+  'tests/live-session/v68812-a1-mind-without-hub.ts',
+  // v6.8.8.12 s1 Gate A2: one review card per finished result, from the job's own record; an answer to a result that moved on is refused
+  'tests/hub-execution/v68812-a2-review-card.ts',
+  // v6.8.8.12 s1 Gate A3: the "Needs Ty" list and each of its sources, the notice, and a click that opens the exact job
+  'tests/live-session/v68812-a3-needs.ts',
+  // v6.8.8.12 s1 Gate A4: Opus 5.6 and GPT-6.3 Astra walked from detected to one Hub job, their records rehearsed in a copy of src/
+  'tests/exact-models/v68812-intake-preflight.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

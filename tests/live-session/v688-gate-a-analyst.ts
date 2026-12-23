@@ -450,14 +450,16 @@ try {
   provesStatic({ claim: 'v688.gate_a.analyst', id: 'v688.a.no_paid_or_cloud_path_from_analyst', sourceRef: 'src/utils/tai/analyst/** imports' }, () => {
     const dir = join(process.cwd(), 'src/utils/tai/analyst');
     const CORE = new Set(['finding.ts', 'store.ts', 'verify.ts', 'cleanup.ts', 'packet.ts', 'lookInto.ts', 'downtime.ts', 'runs.ts']);
-    const ALLOWED_CORE = /^(?:\.\/[a-zA-Z]+|\.\.\/browser\/webTables|\.\.\/\.\.\/modelDiscovery|\.\.\/\.\.\/researchFindings|\.\.\/\.\.\/idb|\.\.\/standing\/heartbeat|\.\.\/dateWords)$/;   // v6.8.8.8 s7 Gate S: dateWords is pure (the one way she says a date)
+    const ALLOWED_CORE = /^(?:\.\/[a-zA-Z]+|\.\.\/browser\/webTables|\.\.\/\.\.\/modelDiscovery|\.\.\/\.\.\/researchFindings|\.\.\/\.\.\/idb|\.\.\/standing\/heartbeat|\.\.\/dateWords|\.\.\/\.\.\/modelNames)$/;   // v6.8.8.8 s7 Gate S: dateWords is pure (the one way she says a date); v6.8.8.12 s1: modelNames too (it imports nothing)
     const FORBIDDEN = /brains\/|\/router\/|cloud|geminiLive|xaiRealtime|qwenResponder|hubCommands|controls\/taiHub|providers?\b|requestUsage|openai|anthropic/i;
     for (const file of readdirSync(dir).filter(f => f.endsWith('.ts'))) {
       const src = readFileSync(join(dir, file), 'utf8');
       const specs = [...src.matchAll(/(?:from\s+|import\()\s*'([^']+)'/g)].map(m => m[1]);
+      /* v6.8.8.12 s1 (A1): a type alone is no dependency (cleanup.ts names the job's shape, controls/seam.ts HubJobRead) */
+      const typesOnly = new Set([...src.matchAll(/^import type [^;]*?from\s+'([^']+)'/gm)].map(m => m[1]));
       for (const s of specs) {
         assert.ok(!FORBIDDEN.test(s), `${file} imports ${s}: no paid or cloud path from the analyst`);
-        if (CORE.has(file)) assert.ok(ALLOWED_CORE.test(s), `${file} imports ${s}: the runner's core takes its model and reads as injected deps`);
+        if (CORE.has(file) && !typesOnly.has(s)) assert.ok(ALLOWED_CORE.test(s), `${file} imports ${s}: the runner's core takes its model and reads as injected deps`);
       }
     }
   });

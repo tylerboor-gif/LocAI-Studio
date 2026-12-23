@@ -34,6 +34,7 @@ import { triggersView, triggerNotices, consumeTriggerNotice } from '../triggers/
 import { waitingLabel } from '../delivery/waiting';
 import { recordNotify, recordWithdrawn } from './notifyActivity';
 import { nativeInvoke } from '../nativeClient';
+import { activeNeeds, noticeIdOf, subscribeNeeds, targetOfNotice, type NeedTarget } from '../../needsTy';   // v6.8.8.12 s1 (A3)
 import { providerCompanyName } from '../../providerNames';   // v6.8.8.5 session 4 (Gate D): one name table for every provider
 import { setIdleWorkAllowed, standingCount, boardNote, idleCheck, macReading, notifyClicksPoll, pageHostApps, setConversationLive, standingPrefsGet, standingStateGet, standingStatePatch, type StandingPrefs } from './client';
 
@@ -46,6 +47,8 @@ export interface StandingHost {
   /** the time of Ty's last Stop (sayAloud's lastSayStopAt), so a line queued before it is never spoken */
   lastStopAt(): number | null;
   openToday(): void;
+  /** v6.8.8.12 s1 (A3): opens the exact thing a notice was about (a Hub job, a booking's day, an automation's row). */
+  openNeed?(target: NeedTarget): void;
   /** v6.8.8.7 s4 (D1): writes the start brief on this Mac (Apple on device, no tools); absent: LocAI's own wording. */
   composeBrief?(prompt: string): Promise<string>;
 }
@@ -94,20 +97,50 @@ export function recordNativeEvent(e: NativeEvent, now = Date.now()): Promise<unk
 /** Whether a notification may be shown at this time: the speak-up setting is not Off and the time is outside quiet hours. */
 export const notificationsAllowed = (p: Pick<StandingPrefs, 'speakUp' | 'quietHours'>, at: Date) => p.speakUp !== 'off' && !inQuiet(p.quietHours ?? null, at);
 
-async function notify(text: string, host: StandingHost, key: string, why: string, kind?: SpeakUpKind): Promise<void> {
+/** A click on one of her notices: the thing it was about, when the notice was about one (needsTy.ts); Today otherwise. */
+function openNotice(host: StandingHost, id: string | undefined): void { const t = id ? targetOfNotice(id) : null; if (t && host.openNeed) host.openNeed(t); else host.openToday(); }
+async function notify(text: string, host: StandingHost, key: string, why: string, kind?: SpeakUpKind, noticeId?: string): Promise<void> {
   if (kind !== 'timer' && !notificationsAllowed(await prefs(), new Date())) { standingCount('notificationsHeld'); return; }   // C3: a timer he set is never held
-  const id = notifyId(`speakup-${key}`);
+  const id = notifyId(noticeId ?? `speakup-${key}`);
   if (await nativeNotify(id, text).catch(() => false)) { standingCount('notificationsShown'); void recordNotify({ id, body: text, why, at: Date.now(), path: 'native', ok: true }); return; }
-  if (browserNotify(text, host)) void recordNotify({ id, body: text, why, at: Date.now(), path: 'browser', ok: true });
+  if (browserNotify(text, host, id)) void recordNotify({ id, body: text, why, at: Date.now(), path: 'browser', ok: true });
 }
-function browserNotify(text: string, host: StandingHost): boolean {
+function browserNotify(text: string, host: StandingHost, id?: string): boolean {
   try {
     const N = (globalThis as { Notification?: typeof Notification }).Notification;
     if (!N || N.permission !== 'granted') return false;
     const n = new N('TIA', { body: text }); standingCount('notificationsShown');
-    n.onclick = () => { standingCount('notificationsOpened'); try { window.focus(); } catch { /* not focusable */ } host.openToday(); n.close(); };
+    n.onclick = () => { standingCount('notificationsOpened'); try { window.focus(); } catch { /* not focusable */ } openNotice(host, id); n.close(); };
     return true;
   } catch { return false; /* notifications are best effort */ }
+}
+
+/* v6.8.8.12 s1 (A3) — a Hub job that needs Ty, or one he started that finished, while he is not looking at LocAI: one notice,
+   under the same setting and quiet hours as every other of hers, and a click on it opens that job. Cause: a job's "Needs you"
+   was a pill inside the Hub and a mark on its tab, so a plan could wait for his Go for an hour behind another window. A job
+   TIA started is hers to say (controls/bridge.ts), and what needs him while he is on the page is in front of him already. */
+export const NEED_NOTICE_AFTER_MS = 2_000;
+const lookingAtLocai = () => { try { return document.visibilityState !== 'hidden' && document.hasFocus(); } catch { return true; } };
+export function watchNeedsForNotices(host: StandingHost, o: { afterMs?: number; looking?: () => boolean; hers?: (jobId: string) => boolean } = {}): () => void {
+  const looking = o.looking ?? lookingAtLocai, told = new Set<string>(), waiting = new Map<string, ReturnType<typeof setTimeout>>();
+  const look = () => {
+    const hub = activeNeeds().filter(n => n.kind === 'hub-decision' || n.kind === 'hub-finished'), now = new Set(hub.map(n => n.id));
+    for (const [id, t] of waiting) if (!now.has(id)) { clearTimeout(t); waiting.delete(id); }
+    for (const id of told) if (!now.has(id)) told.delete(id);   // answered: the same job may need him again later
+    for (const n of hub) {
+      if (told.has(n.id) || waiting.has(n.id) || o.hers?.(n.target.id)) continue;
+      waiting.set(n.id, setTimeout(() => {
+        waiting.delete(n.id);
+        const still = activeNeeds().find(x => x.id === n.id);
+        if (!still) return;
+        told.add(n.id);
+        if (!looking()) void notify(still.line, host, n.id, 'A Hub job needs you while LocAI is not in front of you.', undefined, noticeIdOf(still));
+      }, o.afterMs ?? NEED_NOTICE_AFTER_MS));
+    }
+  };
+  const off = subscribeNeeds(look);
+  look();
+  return () => { off(); for (const t of waiting.values()) clearTimeout(t); waiting.clear(); };
 }
 
 /** Offer one line to speak up. Returns what happened: spoken, board, or dropped (Stop). */
@@ -324,7 +357,7 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number; /*
   let polling = false;
   const pollClicks = () => {
     if (polling) return; polling = true;
-    void notifyClicksPoll(pageHostApps()).then(r => { if (r?.clicks?.length) host.openToday(); }).catch(() => undefined).finally(() => { polling = false; });
+    void notifyClicksPoll(pageHostApps()).then(r => { if (r?.clicks?.length) openNotice(host, r.clicks.at(-1)!.id); }).catch(() => undefined).finally(() => { polling = false; });
   };
   const clicks = setInterval(pollClicks, CLICK_POLL_MS);
   (clicks as { unref?: () => void }).unref?.();
@@ -333,9 +366,10 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number; /*
   // v6.8.8.7 s4 (C1, C3): his timers ring here at zero: a short sound, her line as something he set (it waits for him or
   // her to finish, as a Say does; quiet hours do not silence it); the native notification is the backup.
   const offTimers = startTimers({ chime, speak: (text, key) => speakUp(host, text, 'timer', { key }) });
+  const offNeeds = watchNeedsForNotices(host, { hers: id => taiJobs.jobs().some(j => j.hub?.jobId === id) });
   const live = setInterval(() => { const c = host.conversation(); setConversationLive(c.live); idleSince = c.live ? null : idleSince ?? Date.now(); }, 5000);
   (live as { unref?: () => void }).unref?.();
-  return () => { beatNowFn = null; clearTimeout(startTimer); hb.stop(); clock.stop(); offTimers(); offJobs(); offModels(); clearInterval(live); clearInterval(clicks); doc?.removeEventListener('visibilitychange', nudge); win?.removeEventListener('focus', nudge); win?.removeEventListener('pageshow', nudge); doc?.removeEventListener('visibilitychange', pollClicks); win?.removeEventListener('focus', pollClicks); };
+  return () => { beatNowFn = null; clearTimeout(startTimer); hb.stop(); clock.stop(); offTimers(); offNeeds(); offJobs(); offModels(); clearInterval(live); clearInterval(clicks); doc?.removeEventListener('visibilitychange', nudge); win?.removeEventListener('focus', nudge); win?.removeEventListener('pageshow', nudge); doc?.removeEventListener('visibilitychange', pollClicks); win?.removeEventListener('focus', pollClicks); };
 }
 
 /** v6.8.8.5 session 3 (Gate C2): what she says when a provider lists a new chat model. */
