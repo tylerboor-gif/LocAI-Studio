@@ -1,6 +1,6 @@
 # TIA Link: the contract between the phone and Home
 
-Draft 3, 2026-12-22. For reviewers and builders. One channel, used by the iPhone now and by the Chrome page once TIA Home exists. Nothing here is built.
+Draft 4, 2026-12-23. For reviewers and builders. One channel, used by the iPhone now and by the Chrome page once TIA Home exists. Nothing here is built.
 
 ## Where it lives
 
@@ -152,6 +152,21 @@ Home sends nothing while he's active at the Mac, during quiet hours, or twice fo
 ## The travel pack
 
 Sent on connect and refreshed at most every 15 minutes: core memories, her note, seven days of calendar, the last 20 turns, timers. Mail, Reminders, Contacts and the Shelf are left out unless Ty turns them on. Stored with iOS's strongest file protection, excluded from backup, wiped on unpair. The phone never edits it.
+
+## Whose ears (D56)
+
+Home keeps one record: `{ears: mac | phone, since, input}`. Only the holder's sound reaches her recogniser.
+
+| Step | What happens |
+|---|---|
+| `voice.start` | Home looks first. Nobody listening: `voice.go`, and the phone opens its microphone. The Mac is listening, or this iPhone is a live input for any app on the Mac: `voice.busy {owner, input}`, and the phone's microphone stays shut |
+| `voice.start {take: true}` | Only after he taps "Talk here instead". Home pauses the Mac's listening, keeps its input choice untouched, then sends `voice.go` |
+| `voice.sound` | Goes in as its own stream. It's never published as an audio device |
+| `voice.end`, or five seconds with no sound message | Home gives the ears back to the Mac, as they were |
+
+Home never sets the default input, never picks another microphone on the phone's account, and never treats a paused Continuity microphone as lost while the phone has the ears. Her voice plays on the device that has the ears.
+
+**Six checks on Ty's own hardware, before this ships:** (1) iPhone is the Mac's microphone, open the app and read: after locking it again, the Mac still hears him. (2) Same, then talk in the app: it asks first, and the Mac hears him again afterwards. (3) Close the app mid-sentence. (4) Turn Tailscale off mid-sentence. (5) A FaceTime call on the Mac is using the iPhone's microphone: the app won't take it without asking. (6) The app open and untouched for ten minutes: the microphone light never comes on.
 
 ## Failure rules
 

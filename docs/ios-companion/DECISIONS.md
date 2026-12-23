@@ -44,6 +44,13 @@ He tried the first prototype on his phone and his Mac. "Your design matches what
 | T13 | The Hub build carries all three asks: review cards, one "needs Ty" event with real notifications, and the model-name list out of `hub.ts` | D35, D42, D45 |
 | T14 | The Watch may settle small things. Spending, sending and deleting still need his face | D44 |
 | T15 | He agrees with my take on the second opinion, and asked to see calm mode and quick seats | D47 to D54 |
+| T16 | 12-23: "Agree with keeping calm mode and quick seats and starting with the bounce on as default" | D47, D48 |
+| T17 | 12-23: "Let's make sure the sound over tailscale doesn't mess with my ability to use the continuity mic on the iPhone as a mic while I use TIA on the mac" | D56 |
+| T18 | 12-23, Roundtable: his guess is one Interact page with an option that adds more people to the thread, not required. "Options grow and recede based on selections. Bloops." If there's a better layout, mock that up instead | D57 to D60 |
+| T19 | 12-23, Gallery: opens on the time-spine timeline, with a Randomize toggle. Only a Redo button, on the entry or once it's open, that sends a picture (no project files or other saved things yet) to the Generate stage with its prompt | D61 to D63 |
+| T20 | 12-23: her brains need their settings on the phone (temperature, effort, thinking, tools) | D64 |
+| T21 | 12-23, a phone First Light: "a shorter and more targeted TIA-Centric adaptation, maybe 15-20 seconds of play time so connections have time to be established in the background" | D65, D66 |
+| T22 | 12-23: v6.8.8.12 (Hub) is closing, v6.8.8.13 is TIA Home. "We'll look to start connecting this when .13 lands" | D45 |
 
 ## What the code says today [P]
 
@@ -233,6 +240,18 @@ Continuity can't follow him out of the house, and the phone page that can (`scri
 *Prove early [U]:* recording in Home Screen apps has open bug reports on recent iOS. Test it on his phone before building on it. If it's unreliable, he uses the keyboard's own dictation key until the native app.
 *Why words are still better in the native app:* not privacy, since either way it only goes to his Mac. It's a weak signal: a few words get through where sound breaks up.
 
+### Round three, 12-23
+
+**D56. One pair of ears. [S, from T17]** At any moment one device listens for her, and Home knows which. The words "sound over Tailscale" sound like something always running. It isn't: it exists only while he's talking inside the phone app.
+Three facts shape it. [W: Apple] Opening the iPhone and swiping up already pauses Continuity, and locking it again resumes it, so the phone can't be in his hand and be the Mac's microphone at once. [W: Apple] Tapping Disconnect on the phone is different: the iPhone vanishes from the Mac's list until he plugs in a cable. [P] LocAI reads a paused iPhone microphone as lost and either restarts or falls back to another one (`Voice/InputChoice.swift:168`), and a Mac mini has no other one.
+1. The phone app never opens the microphone until he starts talking in it, and lets go the moment he stops. Opening the app, reading, making pictures: the microphone stays shut.
+2. His phone's sound goes to Home as its own stream. It never shows up as a microphone on the Mac, and Home never changes which microphone the Mac, LocAI or any other app is using.
+3. Before the phone listens, it asks Home. If the Mac is already listening, or a call on the Mac is using this iPhone's microphone, the phone says so and does nothing until he taps "Talk here instead".
+4. While the phone has her ears, Home holds the Mac's microphone choice exactly as it was, and treats the paused iPhone as resting, not lost.
+5. When he's done, or the phone goes quiet for five seconds, the ears go back to the Mac on their own. Lock the phone and put it down, and Continuity is the Mac's microphone again.
+6. She speaks where she's listening, so she never talks into her own ear. The Mac ignores "Hey TIA" while the phone has her, except for "stop".
+*Check on his hardware [U]:* six cases, listed in `LINK_PROTOCOL.md`.
+
 ## Asks for the Hub build [T13: yes to all three]
 
 Three things there pay for themselves twice, on the Mac now and the phone later:
@@ -240,10 +259,11 @@ Three things there pay for themselves twice, on the Mac now and the phone later:
 2. One "needs Ty" event (D35), with a real notification that opens the right place.
 3. The model-name list moved out of `hub.ts`, so her mind stops dragging the whole Hub along (`TIA_HOME.md`).
 
+**12-23: all three are in the v6.8.8.12 branch [P],** read at `6cb878fd`: `src/utils/hubReviewCard.ts`, `src/utils/needsTy.ts`, `src/utils/modelNames.ts`. Its own report says her mind went from 530 modules to 444 (`docs/build-contract/v6.8.8.12/GATE_S1.md`). TIA Home in v6.8.8.13 starts from there.
+
 ## Open for Ty
 
-1. **Calm and quick seats:** keep both as they are in the prototype? My default: yes, starting lively, with Calm a switch away.
-2. **Tauri, Electron or something else?** My default: decide after TIA Home, when it's cheap to change.
+1. **Tauri, Electron or something else?** My default: decide after TIA Home, when it's cheap to change.
 
 ## Log
 
