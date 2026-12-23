@@ -95,7 +95,8 @@ const TaiAppHost = lazy(() => import('./components/TaiAppHost'));
 import { requestTestLabView, subscribeTestLabRequests, peekRequestedTestLabView, loadTestLabView, TIA_PAGES, TIA_HOME, isTiaPage, tiaPageForView, viewForTiaPage, type TiaPageId } from './utils/tai/hostBridge';
 import { subscribeLabView, peekPendingLabView, labPageFor, loadLabView } from './utils/tai/insights/labNav';
 import { TiaQuotaChip } from './components/TiaQuotaChip';
-import { addHubSessionSpend, hubSessionSpend, resetHubSessionSpend, subscribeHubSessionSpend } from './utils/hubSessionSpend';
+import { addHubSessionSpend, resetHubSessionSpend, type HubSpendPart } from './utils/hubSessionSpend';
+import { HubSessionChip } from './components/HubSessionChip';
 const TiaCheckupPage = lazy(() => import('./pages/TiaCheckup').then(m => ({default:m.TiaCheckup})));
 import { subscribeWorkQueueFocus } from './utils/tickets';
 import { onModelReplied } from './utils/modelReplies';
@@ -948,8 +949,13 @@ export default function App() {
       return next;
     });
   }, []);
-  /** v6.8.8.12 s2A (B2): a Decision check's cost on its provider's running total; the check writes its own ledger row. */
-  const decisionCheckSpend = (usd: number, provider: string) => (provider === 'gemini' ? addGeminiSpend : addGptSpend)(usd, { ledger: false });
+  /** v6.8.8.12 s2A (B2): a paid call made in the Hub outside a job, on its provider's running total; the call writes its own ledger
+   *  row. s3 (0.2): and on the Hub's own session total, under its part. */
+  const hubCallSpend = (part: HubSpendPart) => (usd: number | null, provider: string) => {
+    addHubSessionSpend(usd, part);
+    if (usd !== null) (provider === 'anthropic' ? addClaudeSpend : provider === 'gemini' ? addGeminiSpend : addGptSpend)(usd, { ledger: false });
+  };
+  const decisionCheckSpend = hubCallSpend('checks');
   // ChatModelInfo shape: the panes read `label`, `description` and the per-M
   // prices. v2.9.6 mapped to `name`, so the empty state rendered blank and the
   // price line showed literal "$/M in".
@@ -2532,7 +2538,6 @@ export default function App() {
     return () => setRuntimeModelRunner(null);
   }, [runRoundtableSpeaker]);
 
-  const hubSpendNow = React.useSyncExternalStore(subscribeHubSessionSpend, hubSessionSpend, hubSessionSpend);
   const hubEngine = React.useMemo(() => ({
     runTurn: runRoundtableSpeaker,
     getConnections: () => providerConnections,
@@ -3669,9 +3674,8 @@ export default function App() {
                  every other spend readout carries its provider's tint. It now
                  names Claude and Kimi, and takes the space tint so the chrome
                  agrees with the space you are in. */
-              activeDestination === 'tia' ? <TiaQuotaChip /> : <>{activeDestination === 'hub' ? 'Hub session' : 'Session'}: <strong style={{ color: SPACE_TINT[activeSpace] }} data-session-spend={activeDestination === 'hub' ? 'hub' : activeSpace}>{formatCost(
-                activeDestination === 'hub' ? hubSpendNow
-                : activeSpace === 'gpt' ? gptSessionSpend
+              activeDestination === 'tia' ? <TiaQuotaChip /> : activeDestination === 'hub' ? <HubSessionChip tint={SPACE_TINT[activeSpace]} /> : <>Session: <strong style={{ color: SPACE_TINT[activeSpace] }} data-session-spend={activeSpace}>{formatCost(
+                activeSpace === 'gpt' ? gptSessionSpend
                 : activeSpace === 'gemini' ? geminiSessionSpend
                 : activeSpace === 'kimi' ? kimiSessionSpend
                 : activeSpace === 'claude' ? claudeSessionSpend
@@ -4441,7 +4445,7 @@ export default function App() {
           <Suspense fallback={<div className="hub-fine">Loading Decision Lab…</div>}>
             <DecisionLabPage active={page === 'hub-decision-lab'} apiKey={openaiKey} geminiKey={geminiKey}
               context={{catalogs:{openai:[...hubCatalogs.gpt,...gptModels.image],xai:[...hubCatalogs.xai,...IMAGE_MODELS,...VIDEO_MODELS],gemini:[...hubCatalogs.gemini,...(geminiModels.image.length?geminiModels.image:FALLBACK_IMAGE)],kimi:hubCatalogs.kimi,anthropic:hubCatalogs.anthropic,deepseek:hubCatalogs.deepseek,zai:hubCatalogs.zai,alibaba:hubCatalogs.alibaba},connections:providerConnections}}
-              onSpend={(usd, provider) => (provider === 'gemini' ? addGeminiSpend : addGptSpend)(usd,{ledger:false})} onOpenTestLabView={view => { requestTestLabView(view); }} />
+              onSpend={hubCallSpend('lab')} onOpenTestLabView={view => { requestTestLabView(view); }} />
           </Suspense>
         </KeepAlive>
         <KeepAlive show={page === 'hub-bench'} where="hub-bench" fill>
@@ -4461,7 +4465,7 @@ export default function App() {
             active={page === 'hub-account'}
             viewRequest={squadViewRequest}
             onStartJob={req => { requestBriefJob(req); runSpaceTransition('hub', 'hub'); }}
-            newModels={{ onCheckSpend: decisionCheckSpend, onRoute: routeQualificationPacket, onSendTest: sendTestMessage, onIntegrate: req => { requestBriefJob(req); runSpaceTransition('hub', 'hub'); } }}
+            newModels={{ onCheckSpend: decisionCheckSpend, onFactSpend: hubCallSpend('facts'), onRoute: routeQualificationPacket, onSendTest: sendTestMessage, onIntegrate: req => { requestBriefJob(req); runSpaceTransition('hub', 'hub'); } }}
             settingsRailEl={projectSettingsRailEl}
             connections={providerConnections}
             catalogs={hubCatalogs}

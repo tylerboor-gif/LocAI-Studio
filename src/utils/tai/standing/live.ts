@@ -34,7 +34,7 @@ import { triggersView, triggerNotices, consumeTriggerNotice } from '../triggers/
 import { waitingLabel } from '../delivery/waiting';
 import { recordNotify, recordWithdrawn } from './notifyActivity';
 import { nativeInvoke } from '../nativeClient';
-import { activeNeeds, noticeIdOf, subscribeNeeds, targetOfNotice, type NeedTarget } from '../../needsTy';   // v6.8.8.12 s1 (A3)
+import { activeNeeds, lineOfNeeds, noticeIdOf, subscribeNeeds, targetOfNotice, type Need, type NeedTarget } from '../../needsTy';   // v6.8.8.12 s1 (A3)
 import { providerCompanyName } from '../../providerNames';   // v6.8.8.5 session 4 (Gate D): one name table for every provider
 import { setIdleWorkAllowed, standingCount, boardNote, idleCheck, macReading, notifyClicksPoll, pageHostApps, setConversationLive, standingPrefsGet, standingStateGet, standingStatePatch, type StandingPrefs } from './client';
 
@@ -120,27 +120,56 @@ function browserNotify(text: string, host: StandingHost, id?: string): boolean {
    was a pill inside the Hub and a mark on its tab, so a plan could wait for his Go for an hour behind another window. A job
    TIA started is hers to say (controls/bridge.ts), and what needs him while he is on the page is in front of him already. */
 export const NEED_NOTICE_AFTER_MS = 2_000;
-const lookingAtLocai = () => { try { return document.visibilityState !== 'hidden' && document.hasFocus(); } catch { return true; } };
-export function watchNeedsForNotices(host: StandingHost, o: { afterMs?: number; looking?: () => boolean; hers?: (jobId: string) => boolean } = {}): () => void {
-  const looking = o.looking ?? lookingAtLocai, told = new Set<string>(), waiting = new Map<string, ReturnType<typeof setTimeout>>();
+/** v6.8.8.12 s3 (0.1) — is he looking at LocAI? Hidden (another tab, minimized, covered): no, at once. In front but without the
+ *  keyboard: only after AWAY_AFTER_MS without a break, because macOS's own Save dialog, a permission sheet or the menu bar takes
+ *  the focus from a page he is still on. Until then the answer is how long to wait before asking again. */
+export const AWAY_AFTER_MS = 5_000;
+export type Attention = 'here' | 'away' | { settlesInMs: number };
+export function watchAttention(o: { awayMs?: number; now?: () => number } = {}): { where: () => Attention; stop: () => void } {
+  const doc = typeof document !== 'undefined' ? document : null, win = typeof window !== 'undefined' ? window : null, now = o.now ?? Date.now, awayMs = o.awayMs ?? AWAY_AFTER_MS;
+  let since: number | null = null;
+  const focused = () => { try { return !doc || doc.hasFocus(); } catch { return true; } };
+  const note = () => { if (focused()) since = null; else since ??= now(); };
+  const back = () => { since = null; };
+  win?.addEventListener('blur', note); win?.addEventListener('focus', back);
+  return {
+    where: () => {
+      if (doc?.visibilityState === 'hidden') return 'away';
+      note();
+      if (since === null) return 'here';
+      const left = awayMs - (now() - since);
+      return left < 0 ? 'away' : { settlesInMs: left + 1 };
+    },
+    stop: () => { win?.removeEventListener('blur', note); win?.removeEventListener('focus', back); },
+  };
+}
+/** v6.8.8.12 s3 (0.1): ONE notice per job, saying all its reasons, and none for what already waited when this started or when the
+ *  saved jobs were read (`old`). A job he was told of says nothing more until that is answered. */
+export function watchNeedsForNotices(host: StandingHost, o: { afterMs?: number; looking?: () => boolean; awayMs?: number; hers?: (jobId: string) => boolean } = {}): () => void {
+  const attention = watchAttention({ awayMs: o.awayMs }), where = (): Attention => (o.looking ? (o.looking() ? 'here' : 'away') : attention.where());
+  /* `seen`: he saw it on the page, or it was there before. `told`: a notice was shown for it. */
+  const hubNeeds = () => activeNeeds().filter(n => n.kind === 'hub-decision' || n.kind === 'hub-finished');
+  const seen = new Set<string>(hubNeeds().map(n => n.id)), told = new Set<string>(), waiting = new Map<string, ReturnType<typeof setTimeout>>();
+  const ofJob = (job: string) => hubNeeds().filter(n => n.target.id === job);
+  const isNews = (its: readonly Need[]) => its.some(n => !n.old && !seen.has(n.id)) && !its.some(n => told.has(n.id));
+  const say = (job: string) => {
+    waiting.delete(job);
+    const its = ofJob(job);
+    if (!isNews(its)) return;
+    const at = where();
+    if (typeof at === 'object') { waiting.set(job, setTimeout(() => say(job), at.settlesInMs)); return; }
+    for (const n of its) (at === 'here' ? seen : told).add(n.id);
+    if (at === 'away') { const lead = its.find(n => !n.old && !seen.has(n.id)) ?? its[0]; void notify(lineOfNeeds([lead, ...its.filter(n => n !== lead)]), host, `hub:${job}`, 'A Hub job needs you while LocAI is not in front of you.', undefined, noticeIdOf(lead)); }
+  };
   const look = () => {
-    const hub = activeNeeds().filter(n => n.kind === 'hub-decision' || n.kind === 'hub-finished'), now = new Set(hub.map(n => n.id));
-    for (const [id, t] of waiting) if (!now.has(id)) { clearTimeout(t); waiting.delete(id); }
-    for (const id of told) if (!now.has(id)) told.delete(id);   // answered: the same job may need him again later
-    for (const n of hub) {
-      if (told.has(n.id) || waiting.has(n.id) || o.hers?.(n.target.id)) continue;
-      waiting.set(n.id, setTimeout(() => {
-        waiting.delete(n.id);
-        const still = activeNeeds().find(x => x.id === n.id);
-        if (!still) return;
-        told.add(n.id);
-        if (!looking()) void notify(still.line, host, n.id, 'A Hub job needs you while LocAI is not in front of you.', undefined, noticeIdOf(still));
-      }, o.afterMs ?? NEED_NOTICE_AFTER_MS));
-    }
+    const hub = hubNeeds(), now = new Set(hub.map(n => n.id)), jobs = new Set(hub.map(n => n.target.id));
+    for (const [job, t] of waiting) if (!jobs.has(job)) { clearTimeout(t); waiting.delete(job); }
+    for (const known of [seen, told]) for (const id of known) if (!now.has(id)) known.delete(id);   // answered: the same job may need him again later
+    for (const job of jobs) if (!waiting.has(job) && !o.hers?.(job) && isNews(ofJob(job))) waiting.set(job, setTimeout(() => say(job), o.afterMs ?? NEED_NOTICE_AFTER_MS));
   };
   const off = subscribeNeeds(look);
   look();
-  return () => { off(); for (const t of waiting.values()) clearTimeout(t); waiting.clear(); };
+  return () => { off(); attention.stop(); for (const t of waiting.values()) clearTimeout(t); waiting.clear(); };
 }
 
 /** Offer one line to speak up. Returns what happened: spoken, board, or dropped (Stop). */

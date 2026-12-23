@@ -56,3 +56,13 @@
   box-shadow: -48px 0 0 var(--nm-bar), 48px 0 0 var(--nm-bar), 0 -1px 0 var(--border), -48px -1px 0 var(--border), 48px -1px 0 var(--border); }
 .nm-selectbar-count { margin-right: auto; font-size: 13px; font-weight: 600; }
 .nm-space[data-batch] .nm-entry { scroll-margin-bottom: 80px; }
+
+/* v6.8.8.12 session 3 (0.2): the top bar's "Hub session" chip and its parts (HubSessionChip.tsx). */
+.hub-session-chip { padding: 2px 6px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
+.hub-session-chip:hover, .hub-session-chip[aria-expanded="true"] { background: var(--bg3); }
+.hub-session-chip:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+.hub-session-chip strong { font-variant-numeric: tabular-nums; }
+.ui-popover.hub-session-popover { width: min(380px, calc(100vw - 32px)); }
+.hub-session-list { display: grid; gap: 0; margin: 0 0 10px; }
+.hub-session-list > div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.hub-session-list dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }

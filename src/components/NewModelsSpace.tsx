@@ -62,6 +62,8 @@ export interface NewModelsSpaceProps {
   onIntegrate?: (req: import('../utils/hubBrief').BriefJobRequest) => void;
   /** v6.8.8.12 s2A (B2): what a Decision check cost, for the provider's running total (its ledger row is already written). */
   onCheckSpend?: (usd: number, provider: string) => void;
+  /** v6.8.8.12 s3 (0.2): what reading a model's pages on his own key cost (null: the provider reported none). */
+  onFactSpend?: (usd: number | null, provider: string) => void;
 }
 
 /** Hands the brief to the builder: saved as a file and copied. Either can fail (no clipboard, no downloads); the text stays on screen. */

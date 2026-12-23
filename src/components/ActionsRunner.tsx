@@ -39,7 +39,7 @@ function LaunchBar({ workflows, onStarted }: { workflows: ActionsWorkflow[]; onS
   const [everything, setEverything] = useState(false), [file, setFile] = useState('sandbox-ci.yml'), [chosenBranch, setChosenBranch] = useState<string | null>(null), [typed, setTyped] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false), [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
   const branches = useRepositoryBranches('self'), branch = branchFor(branches.list, chosenBranch);
-  const shown = workflows.filter(w => everything || w.dispatch), workflow = shown.find(w => w.file === file) ?? shown[0];
+  const shown = workflows.filter(w => everything || (w.dispatch && !w.blocked)), can = shown.filter(w => !w.blocked), workflow = can.find(w => w.file === file) ?? can[0];
   const values = { ...startingInputs(workflow, branch?.sha ?? null), ...typed };
   const missing = missingInput(workflow, values), why = !workflow ? 'No workflow was found in this folder.' : !workflow.dispatch ? 'This one starts by itself; it has no way to be started by hand.' : workflow.off ? 'It is switched off on GitHub.' : !branch ? 'Choose a branch.' : !branch.github ? `${branch.name} is not on GitHub yet. Publish it first.` : missing ? `Fill in “${missing}”.` : '';
   const start = async () => {
@@ -54,7 +54,7 @@ function LaunchBar({ workflows, onStarted }: { workflows: ActionsWorkflow[]; onS
     <Surface className="gha-launch" data-actions-launch>
       <SurfaceHead level={2} title="Run a workflow" help="It runs on GitHub or your CI Mac, on the branch’s last pushed commit." actions={<Toggle label="Show the ones that start by themselves" showLabel checked={everything} onChange={setEverything} data-actions-all />} />
       <div className="gha-launch-row">
-        <div className="gha-input"><span className="gha-label">Workflow</span><Select label="Workflow" portal width="full" value={workflow?.file ?? ''} options={shown.map(w => ({ value: w.file, label: shortTitle(w.title), hint: `${w.file}${w.dispatch ? '' : ' · starts by itself'}${w.off ? ' · off on GitHub' : ''}` }))} onChange={v => { setFile(v); setTyped({}); setSaid(null); }} data-actions-workflow={workflow?.file} /></div>
+        <div className="gha-input"><span className="gha-label">Workflow</span><Select label="Workflow" portal width="full" value={workflow?.file ?? ''} options={shown.map(w => (w.blocked ? { value: w.file, label: shortTitle(w.title), hint: w.blockedReason ?? 'Run it on GitHub only.', disabled: true } : { value: w.file, label: shortTitle(w.title), hint: `${w.file}${w.dispatch ? '' : ' · starts by itself'}${w.off ? ' · off on GitHub' : ''}` }))} onChange={v => { setFile(v); setTyped({}); setSaid(null); }} data-actions-workflow={workflow?.file} /></div>
         <div className="gha-input"><span className="gha-label">Branch</span><Select label="Branch" portal width="full" disabled={branches.loading} value={branch?.name ?? ''} options={options} onChange={v => { setChosenBranch(v); setSaid(null); }} data-actions-branch={branch?.name} /></div>
         <Button variant="primary" data-actions-run disabled={!!why || busy} title={why || 'Asks GitHub to start it now. It uses your CI Mac or your GitHub Actions minutes, not a model.'} onClick={() => void start()}>{busy ? 'Starting…' : 'Run workflow'}</Button>
       </div>

@@ -1758,6 +1758,8 @@ export function ensureJobsLoaded(): Promise<void> {
   return loading;
 }
 export function getJobs(): HubJob[] { return jobs; }
+/** v6.8.8.12 s3 (0.1): whether the saved jobs have been read yet (they are read when something first asks for them). */
+export const jobsReady = (): boolean => loaded;
 export function subscribeJobs(fn: () => void): () => void { listeners.add(fn); return () => { listeners.delete(fn); }; }
 export function setJobs(next: HubJob[] | ((prev: HubJob[]) => HubJob[])): void {
   if (!loaded) return;

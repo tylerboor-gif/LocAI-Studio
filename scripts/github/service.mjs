@@ -23,7 +23,8 @@ export class GitHubFault extends Error {
   // v6.8.8.12 s2B (Gate B): starting and stopping GitHub Actions.
   actions_scope:'Your GitHub token may read Actions but not start or stop them. A classic token needs the “workflow” scope (with “repo”); a fine-grained one needs Actions: Read and write on this repository. Change it on GitHub under Settings › Developer settings, then connect GitHub again in LocAI. Watching runs keeps working meanwhile.',
   dispatch_refused:'GitHub would not start this workflow on that branch. The branch must be on GitHub, and the workflow file must be on it and on main with the same inputs.',
-  run_finished:'That run has already finished, so there is nothing to cancel.'}[code]??'GitHub operation refused.');this.code=code;this.status=status;this.retryAt=retryAt;
+  run_finished:'That run has already finished, so there is nothing to cancel.',
+  blocked:'LocAI does not start this workflow. Run it on GitHub.'}[code]??'GitHub operation refused.');this.code=code;this.status=status;this.retryAt=retryAt;
   // v6.8.8.2 (Ty, 11-25): two probe posts ended as a bare "uncertain". `detail` names what actually happened (GitHub's
   // HTTP status and request id, or the network error's code, or the timeout), so a failed post can be diagnosed. No free text.
   this.detail=typeof detail==='string'&&detail?detail.slice(0,300):null;if(this.detail)this.message+=` (${this.detail})`;
@@ -197,6 +198,7 @@ export function createGitHubService({credentialStore,fetchImpl=fetch,now=Date.no
    *  inputs the file declares. */
   async actionsDispatch({workflow,ref,inputs}={}){
    const file=WORKFLOW_FILE.test(String(workflow??''))&&workflowsDir?listWorkflows(workflowsDir).find(w=>w.file===workflow):null;
+   if(file?.blocked)throw Object.assign(new GitHubFault('blocked',403),{message:file.blockedReason});   // s3 (0.3): checked here, whatever the page offers
    if(!file?.dispatch||!usableBranch(ref))throw new GitHubFault('invalid',400);
    const checked=checkInputs(file,inputs);if(!checked.ok)throw Object.assign(new GitHubFault('invalid',400),{message:checked.why});
    await request('POST',`/actions/workflows/${file.file}/dispatches`,{body:{ref,inputs:checked.inputs}});return {started:true,workflow:file.file,ref,at:now()};

@@ -40,7 +40,7 @@ export const listRecentCommits=()=>call<{branch:string|null;main:string|null;com
 /* ── v6.8.8.12 session 2B (Gate B): GitHub Actions, for Test Bench. The launcher holds the token, reads this checkout's workflow files
    and allows exactly these six (scripts/github/routes.mjs); starting and cancelling carry the session's capability like every write. ── */
 export interface WorkflowInput {name:string;description:string;required:boolean;type:'string'|'choice'|'boolean'|'number'|'environment';default:string;options?:string[]}
-export interface ActionsWorkflow {file:string;title:string;/** it can be started by hand */dispatch:boolean;inputs:WorkflowInput[];/** switched off on GitHub */off?:boolean}
+export interface ActionsWorkflow {file:string;title:string;/** it can be started by hand */dispatch:boolean;inputs:WorkflowInput[];/** switched off on GitHub */off?:boolean;/** s3 (0.3): never started from here (it publishes or archives a release), and why */blocked?:boolean;blockedReason?:string}
 export interface ActionsRun {id:string;workflow:string;name:string;title:string;branch:string;sha:string;event:string|null;status:string|null;conclusion:string|null;number:number|null;attempt:number;createdAt:string|null;startedAt:string|null;updatedAt:string|null;url:string|null}
 export interface ActionsStep {number:number;name:string;status:string|null;conclusion:string|null;startedAt:string|null;completedAt:string|null}
 export interface ActionsJob {id:string;name:string;status:string|null;conclusion:string|null;startedAt:string|null;completedAt:string|null;url:string|null;runner:string;steps:ActionsStep[]}

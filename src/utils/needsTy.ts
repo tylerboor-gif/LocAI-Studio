@@ -21,6 +21,10 @@ export interface Need {
   line: string;
   target: NeedTarget;
   at: number;
+  /** The words after the thing's name, so several reasons of one thing can be said in one line (`lineOfNeeds`). */
+  says?: string;
+  /** v6.8.8.12 s3 (0.1): it was already waiting when LocAI read it: listed like any other, never a notice. */
+  old?: boolean;
 }
 export type NeedInput = Omit<Need, 'at'> & { at?: number };
 
@@ -37,7 +41,8 @@ const same = (a: Need, b: NeedInput) => a.kind === b.kind && a.urgency === b.urg
 function put(n: NeedInput): boolean {
   const had = needs.get(n.id);
   if (had && same(had, n)) return false;
-  needs.set(n.id, Object.freeze({ ...n, target: Object.freeze({ ...n.target }), at: had?.at ?? n.at ?? Date.now() }));
+  const old = had ? had.old : n.old;
+  needs.set(n.id, Object.freeze({ ...n, target: Object.freeze({ ...n.target }), at: had?.at ?? n.at ?? Date.now(), old }));
   return true;
 }
 
@@ -56,6 +61,13 @@ export function syncNeeds(source: string, now: readonly NeedInput[]): void {
 /** What waits now: "now" before "soon", then the one that has waited longest. The same array until something changes. */
 export const activeNeeds = (): readonly Need[] => list;
 export function subscribeNeeds(fn: () => void): () => void { listeners.add(fn); return () => { listeners.delete(fn); }; }
+
+/** Several reasons of ONE thing in one line: "“Atlas” has a plan ready for your Go and waits for your decision on its checks." */
+export function lineOfNeeds(of: readonly Need[]): string {
+  const [first, ...rest] = of, more = rest.map(n => n.says).filter((s): s is string => !!s && s !== first?.says);
+  if (!first || !more.length) return first?.line ?? '';
+  return `${[first.line.replace(/\.$/, ''), ...more.slice(0, -1)].join(', ')} and ${more[more.length - 1]}.`;
+}
 
 /* A notice about a need carries its id, so a click on it can open the thing itself. A Hub need's id names its job, so the
    click finds it also when the page (and this list) is newer than the notice. */

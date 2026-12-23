@@ -4,7 +4,7 @@
 // for Go, a stop, a failed check, a result to judge), and one he started has finished while he was elsewhere. The first
 // goes the moment the job no longer waits; the second when he opens the job, or it goes away. Started once, where the
 // Hub's engine is handed to TIA (tai/controls/hostApp.ts). It reads; it acts on nothing.
-import { deriveJobPhase, getJobs, isJobPlanning, isJobRunning, subscribeJobs, type HubJob } from './hub';
+import { deriveJobPhase, getJobs, isJobPlanning, isJobRunning, jobsReady, subscribeJobs, type HubJob } from './hub';
 import { getOpenHubJob, subscribeOpenHubJob } from './hubOpenJob';
 import { needsYou, type NeedItem, type NeedKind as HubNeed } from './hubShell';
 import { syncNeeds, type NeedInput } from './needsTy';
@@ -24,9 +24,10 @@ const WORDS: Record<HubNeed, (i: NeedItem) => string> = {
 const kindOf = (k: HubNeed) => (k === 'result' ? 'hub-finished' as const : 'hub-decision' as const);
 const target = (jobId: string) => ({ space: 'hub', view: 'hub', id: jobId });
 export function needOfHub(i: NeedItem): NeedInput {
-  return { id: `hub:${i.jobId}:${i.kind}`, kind: kindOf(i.kind), urgency: i.kind === 'result' || i.kind === 'no-change' ? 'soon' : 'now', line: `“${i.jobName}” ${WORDS[i.kind](i)}.`, target: target(i.jobId) };
+  const says = WORDS[i.kind](i);
+  return { id: `hub:${i.jobId}:${i.kind}`, kind: kindOf(i.kind), urgency: i.kind === 'result' || i.kind === 'no-change' ? 'soon' : 'now', line: `“${i.jobName}” ${says}.`, says, target: target(i.jobId) };
 }
-const finishedNeed = (j: HubJob): NeedInput => ({ id: `hub:${j.id}:finished`, kind: 'hub-finished', urgency: 'soon', line: `“${j.name}” is finished.`, target: target(j.id) });
+const finishedNeed = (j: HubJob): NeedInput => ({ id: `hub:${j.id}:finished`, kind: 'hub-finished', urgency: 'soon', line: `“${j.name}” is finished.`, says: 'is finished', target: target(j.id) });
 const phaseOf = (j: HubJob) => deriveJobPhase(j, { running: isJobRunning(j.id), planning: isJobPlanning(j.id) });
 
 /** Jobs change many times a second while one runs; they are read again at most this often. */
@@ -35,9 +36,14 @@ export function watchHubNeeds(everyMs = HUB_NEEDS_EVERY_MS): () => void {
   /* A job that ends by itself is news; one that ends because he judged it is not (he was there). `working`: seen planning or
      running on this page, so a job already done when the page opened is never announced. */
   const working = new Set<string>(), finished = new Set<string>();
-  let timer: ReturnType<typeof setTimeout> | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null, read = false;
   const look = () => {
     timer = null;
+    /* v6.8.8.12 s3 (0.1; Ty's Mac, 12-23): the saved jobs are read when something first asks for them (opening the Hub, a
+       backup), which can be long after LocAI opened. What waits at that first read was waiting before: it is listed, and it is
+       `old`, so nobody is notified of it. Cause of a run of notices for old jobs beside the Save dialog of a backup. */
+    if (!jobsReady()) return;
+    const old = !read; read = true;
     const jobs = getJobs(), open = getOpenHubJob(), waiting = needsYou(jobs, phaseOf), judged = new Set(waiting.map(i => i.jobId));
     for (const j of jobs) {
       if (j.status === 'done' && working.has(j.id)) { working.delete(j.id); if (j.objectiveDisposition !== 'rejected' && !j.tai && open !== j.id) finished.add(j.id); }
@@ -45,7 +51,7 @@ export function watchHubNeeds(everyMs = HUB_NEEDS_EVERY_MS): () => void {
       else if (j.status === 'running' || j.status === 'planning') { working.add(j.id); finished.delete(j.id); }
     }
     if (open) finished.delete(open);
-    syncNeeds('hub:', [...waiting.map(needOfHub), ...jobs.filter(j => finished.has(j.id) && !j.archivedAt && !judged.has(j.id)).map(finishedNeed)]);
+    syncNeeds('hub:', [...waiting.map(i => ({ ...needOfHub(i), old })), ...jobs.filter(j => finished.has(j.id) && !j.archivedAt && !judged.has(j.id)).map(finishedNeed)]);
   };
   const soon = () => { if (timer === null) timer = setTimeout(look, everyMs); };
   const offJobs = subscribeJobs(soon), offOpen = subscribeOpenHubJob(soon);

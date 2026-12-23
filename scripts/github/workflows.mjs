@@ -37,6 +37,14 @@ function block(lines, from, indent) {
   return { value: out, next: i };
 }
 
+/* v6.8.8.12 s3 (0.3; Ty 12-23): a workflow that publishes or archives a release is never started from LocAI. Known by its file name
+   (the historical archives, one of which publishes from a script), or by what its text does to a release: GitHub's own
+   command in any form that writes one, or an action made for it. Comments count too: refusing one too many is the safe side. */
+export const BLOCKED_REASON = 'Publishes or archives releases — run on GitHub only.';
+const BLOCKED_FILE = /^historical-archive.*\.ya?ml$/i;
+const RELEASE_WRITE = /\bgh\s+release\s+(?:create|edit|upload|delete|delete-asset)\b|action-gh-release|create-release|upload-release-asset|\bgh\s+api\b[^\n]*\/releases\b/i;
+export const publishesRelease = (text, file) => BLOCKED_FILE.test(String(file ?? '')) || RELEASE_WRITE.test(String(text ?? '').replace(/\\\r?\n\s*/g, ' '));
+
 /** One workflow file's title, whether it can be started by hand, and the inputs it asks for then. Pure. */
 export function parseWorkflow(text, file) {
   const lines = String(text ?? '').split(/\r?\n/).filter(l => l.trim() && !/^\s*#/.test(l) && !/^\t/.test(l)).map(l => ({ indent: l.length - l.trimStart().length, text: l.trim() }));
@@ -55,7 +63,7 @@ export function parseWorkflow(text, file) {
     return { name, description: typeof o.description === 'string' ? o.description.slice(0, 500) : '', required: o.required === 'true', type,
       default: typeof o.default === 'string' ? o.default.slice(0, 1000) : '', ...(type === 'choice' ? { options: (Array.isArray(o.options) ? o.options : []).slice(0, 100).map(x => String(x).slice(0, 200)) } : {}) };
   });
-  return { file, title: title || file, dispatch, inputs };
+  return { file, title: title || file, dispatch, inputs, ...(publishesRelease(text, file) ? { blocked: true, blockedReason: BLOCKED_REASON } : {}) };
 }
 
 /** Every workflow file in this checkout, by title. A folder that is not there is an empty list. */
@@ -64,7 +72,7 @@ export function listWorkflows(dir) {
   try { names = readdirSync(dir).filter(n => WORKFLOW_FILE.test(n)); } catch { return []; }
   return names.slice(0, 200).map(file => {
     try { const path = join(dir, file); if (statSync(path).size > MAX_BYTES) throw new Error('too large'); return parseWorkflow(readFileSync(path, 'utf8'), file); }
-    catch { return { file, title: file, dispatch: false, inputs: [] }; }
+    catch { return { file, title: file, dispatch: false, inputs: [], ...(BLOCKED_FILE.test(file) ? { blocked: true, blockedReason: BLOCKED_REASON } : {}) }; }
   }).sort((a, b) => a.title.localeCompare(b.title));
 }
 
