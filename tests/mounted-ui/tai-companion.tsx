@@ -406,6 +406,9 @@ proves({ claim: 'plan.35.18', id: "v681.tai.contained_no_authority", evidence: "
     '../../utils/tai/senses/deskPresence',
     /* v6.8.8 D2: the dock counts its placements in a module that imports nothing (checked below); the host writes the row. */
     './dockStats',
+    /* v6.8.8.12 s2B (0.3, rule 19): Mini TIA says she is looking a model up. The pill reads the run's progress and nothing else
+       (checked below); analyst/runs.ts imports types only. */
+    './ResearchPill', '../../utils/tai/analyst/runs',
     /* v6.8.8.10 s3 Gate A3 (Rule 19): the cards read his standing Realtime cloud voices switch and the cloud prefs' revision to re-render (preference readers; no transport, ledger or navigation). */
     '../../utils/tai/realtimePrefs', '../../utils/tai/cloudPrefs',
     /* v6.8.7.1 D6: the shared UI blocks (IconButton for Move / Restore / Close). A pure view module, checked below. */
@@ -432,6 +435,9 @@ proves({ claim: 'plan.35.18', id: "v681.tai.contained_no_authority", evidence: "
     './backgroundLook', './dreaming']);
   assert.deepEqual(imports.filter((i) => !allowed.test(i) && !v635.has(i)), [], "no navigation, sender, broker, ledger, Hub or Governor imports");
   assert.equal(/^\s*import\s/m.test(readFileSync('src/utils/tai/brains/deepChange.ts', 'utf8')), false, 'deepChange.ts imports nothing');
+  assert.deepEqual([...readFileSync('src/components/tai/ResearchPill.tsx','utf8').matchAll(/from\s+['"]([^'"]+)['"]/g)].map(m => m[1]), ['react', '../../utils/tai/analyst/runs'], 'the research pill imports React and the runs only');
+  assert.doesNotMatch(readFileSync('src/components/tai/ResearchPill.tsx','utf8'), /fetch\(|recordLedger|onNavigate|requestPacketRun|setPacketRun/, 'the pill starts and sends nothing');
+  assert.deepEqual([...readFileSync('src/utils/tai/analyst/runs.ts','utf8').matchAll(/^import\s+(?!type\b)[^\n]*$/gm)], [], 'the runs module has no executable import');
   assert.equal(/^\s*import\s/m.test(readFileSync('src/components/tai/docWork.ts', 'utf8')), false, 'docWork.ts imports nothing');
   for (const pure of ['backgroundLook', 'dreaming']) assert.equal(/^\s*import\s/m.test(readFileSync(`src/components/tai/${pure}.ts`, 'utf8')), false, `${pure}.ts imports nothing`);
   assert.deepEqual([...readFileSync('src/components/tai/stageLayout.ts', 'utf8').matchAll(/from\s+['"]([^'"]+)['"]/g)].map((m) => m[1]), ['react'], 'stageLayout.ts imports React only');

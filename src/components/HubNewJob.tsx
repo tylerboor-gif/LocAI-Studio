@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { HubWorkspaceProps } from './HubWorkspace';
 import {
-  bindJobToProject, buildCrewOf, chainedGoal, composerScopeFromState, defaultProjectScope, effectiveFailover, hubThreadStore, isStandaloneJob, jobHasExecuted, newJob, patchJob,
+  bindJobToProject, buildCrewOf, chainedGoal, composerScopeFromState, crewPresets, currentRoleName, defaultProjectScope, effectiveFailover, hubThreadStore, isStandaloneJob, jobHasExecuted, newJob, patchJob,
   planRange, projectFileInventory, removeRepositoryFromJob, roleFromPreset, saveDraftFields, saveJobPreset, scopeForSelectedFiles, setBuildCrewPreference, workerFitness, type usePresets,
   type HubJob, type JobPreset, type JobSettings,
 } from '../utils/hub';
@@ -143,8 +143,8 @@ const REVIEWS = (['final-output', 'every-task', 'off'] as const).map(id => ({ id
 const POSTURES = [{ id: 'advisory', label: 'Advisory' }, { id: 'hard', label: 'Hard stop' }] as const;
 const STOPS = [{ id: 'ask', label: 'Ask me' }, { id: 'resume-same', label: 'Resume same worker' }, { id: 'cost-aware', label: 'Cost-aware failover' }] as const;
 /** Seats offered as buttons, by preset id, before the rest go under "More". */
-const SEAT_ORDER = ['qa', 'reviewer', 'uiux', 'engineer', 'implementer', 'scribe', 'lead'];
-const SEATS_SHOWN = 3;
+const SEAT_ORDER = ['qa', 'reviewer', 'designer', 'researcher', 'engineer', 'implementer', 'scribe', 'lead'];
+const SEATS_SHOWN = 4;
 
 export function Composer({ projects, presets, rolePresets, catalogs, connections = [], jobs, seed, draft, onCreate, onEditTeam, onNavigate }: {
   projects: ReturnType<typeof useSharedProjects>[0]; presets: JobPreset[]; rolePresets: ReturnType<typeof usePresets>['roles'];
@@ -183,7 +183,7 @@ export function Composer({ projects, presets, rolePresets, catalogs, connections
   const [replaceTeam, setReplaceTeam] = useState(false);
   const connectedPreset = (r: (typeof rolePresets)[number]) => {const c=connections.find(c=>c.id===providerIdForSpeaker(r.provider));const model=r.model || defaultTextModel(r.provider,catalogs[r.provider]);return !!c?.credentialPresent && c.configComplete!==false && !!model && !!catalogs[r.provider]?.some(m=>m.id===model) && workerFitness(roleFromPreset(r,model),{audio:false,textOnly:true,write:r.canWrite,tools:[],structuredOutput:r.kind==='lead'}).fit==='proven';};
   const suggestedCrew = [rolePresets.find(r=>r.kind==='lead'&&connectedPreset(r)),rolePresets.find(r=>r.kind!=='lead'&&r.canWrite&&connectedPreset(r))].filter((r):r is (typeof rolePresets)[number]=>!!r).map(r=>r.name);
-  const [crew, setCrew] = useState<string[]>(draft?.roles.length ? draft.roles.map(r => r.name) : draft?.draftCrew ?? seeded?.crew ?? (suggestedCrew.length===2?suggestedCrew:['Lead','Implementer']));
+  const [crew, setCrew] = useState<string[]>(draft?.roles.length ? draft.roles.map(r => currentRoleName(r.name)) : draft?.draftCrew?.map(currentRoleName) ?? seeded?.crew ?? (suggestedCrew.length===2?suggestedCrew:['Lead','Implementer']));
   /* v6.6.4.2 — bind to the selected Project's durable files (all, unless a
      seed/draft already named a subset or explicit none). */
   const seedFileNames = Array.isArray(seed?.files) ? seed!.files.map(f => typeof f === 'string' ? f : f.name) : [];
@@ -329,7 +329,7 @@ export function Composer({ projects, presets, rolePresets, catalogs, connections
       if (p.requirements?.requiresRepository) setSourceMode('repository');
     }
   };
-  const selectedPresets = crew.map(name => rolePresets.find(r => r.name === name)).filter((r): r is NonNullable<typeof r> => !!r);
+  const selectedPresets = crewPresets(crew, rolePresets, preset);
   const displayedRoles = existingTeam && !replaceTeam ? draft!.roles : selectedPresets.map(p=>roleFromPreset(p,defaultTextModel(p.provider,catalogs[p.provider])));
   const lead=displayedRoles.find(r=>r.kind==='lead')??displayedRoles[0];
   const leadModel=lead?.model??'';

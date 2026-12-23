@@ -71,7 +71,9 @@ proves({ claim: 'v6886.gpt62astra.contract', id: 'v6886.gpt62astra.record_and_co
   assert.equal(c.verifiedOn, '2026-12-04');
   assert.ok(c.sources.some(s => s.startsWith('https://developers.openai.com/api/docs/models/gpt-6.2-astra (read 2026-12-04')), 'the model page, dated, for the price and limits');
   assert.ok(c.sources.some(s => s.startsWith('https://developers.openai.com/api/docs/guides/function-calling') && s.includes('2026-11-24')), 'the function-calling guide, dated');
-  assert.ok(!c.sources.some(s => /gpt-6\.2-sol|Ty \(owner\)/.test(s)), 'no source borrowed from GPT-6.2 Sol');
+  /* v6.8.8.12 s2B: Ty confirmed the Fast tier for both models on 2026-12-23; that is the one owner statement Astra's record may carry. */
+  assert.ok(!c.sources.some(s => /gpt-6\.2-sol/.test(s)), 'no source borrowed from GPT-6.2 Sol');
+  assert.deepEqual(c.sources.filter(s => /Ty \(owner\)/.test(s)), ['Ty (owner), 2026-12-23: Fast tier (service_tier "fast") at 2x'], 'no owner price of Sol’s borrowed');
   for (const b of [effortFor('openai', ASTRA).basis, temperatureFor('openai', ASTRA).basis]) assert.ok(b !== 'family-rule' && b !== 'fallthrough', `control basis ${b}`);
 });
 

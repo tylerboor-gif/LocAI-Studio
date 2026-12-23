@@ -18,7 +18,7 @@ import { providerIdForSpeaker } from '../utils/providerNames';
 import type { Speaker } from '../utils/roundtable';
 import { SeatChooser } from './HubSeatChooser';
 import type { HubCommands } from '../utils/hubCommands';
-import { crewLine, type PickedCrew } from '../utils/hubBrief';
+import { crewLine, seatKind, type PickedCrew, type Seat } from '../utils/hubBrief';
 import type { PlanCheck } from '../utils/hubPlanCheck';
 import type { JobSize } from '../utils/hubSize';
 import { liveProofOffer, type LiveProofOffer } from '../utils/hubProof';
@@ -35,8 +35,8 @@ import type { AttachedFile } from '../utils/hubJobFiles';
 /** v6.8.8.4 Gate D3: a provider's accent (Settings › Providers), for the Start button's tint. */
 export const providerAccent = (provider: string): string | undefined => PROVIDER_CONNECTIONS.find(d => d.id === providerIdForSpeaker(provider as Speaker))?.accent;
 /** v6.8.8.4 Gate D2: what the box opens with when another screen hands it a job (a New models card's integration). */
-export interface BriefPrefill { key: number; ask: string; acceptance: string; locai: boolean; files: AttachedFile[]; /** v6.8.8.4 Gate E (E3) */ integrates?: import('../utils/hubBuildThread').IntegrationTarget[]; /** v6.8.8.5 session 5: the job's name from the request (an integration job is named for its models) */ name?: string }
-const SEAT_WORD: Record<'leads' | 'builds' | 'checks', string> = { leads: 'Leads', builds: 'Builds', checks: 'Checks' };
+export interface BriefPrefill { key: number; ask: string; acceptance: string; locai: boolean; files: AttachedFile[]; /** v6.8.8.4 Gate E (E3) */ integrates?: import('../utils/hubBuildThread').IntegrationTarget[]; /** v6.8.8.5 session 5: the job's name from the request (an integration job is named for its models) */ name?: string; /** v6.8.8.12 s2B (A2): the party he sent from Squad, in place of the crew that picks itself */ crew?: PickedCrew }
+const SEAT_WORD: Record<Seat, string> = { leads: 'Leads', builds: 'Builds', checks: 'Checks', researches: 'Researches' };
 
 export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChangeDefaults, estimate, catalogs, connections, prefill }: {
   prefill?: BriefPrefill;
@@ -77,7 +77,7 @@ export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChange
   const patchSeat = (id: string, patch: Partial<HubRole>) => { setEdited(e => new Set(e).add(id)); setRoles(rs => rs.map(r => (r.id === id ? { ...r, ...patch } : r))); };
   /* A LocAI's-code job seats the Lead and the members that write (hubCiLane repositoryCrew), so that is what is shown. */
   const seated = locai ? repositoryCrew(roles) : roles;
-  const seatOf = (r: HubRole) => crew.seats?.find(x => x.roleId === r.id)?.seat ?? (r.kind === 'lead' ? 'leads' : r.canWrite ? 'builds' : 'checks');
+  const seatOf = (r: HubRole) => crew.seats?.find(x => x.roleId === r.id)?.seat ?? seatKind(r);
   const lead = seated.find(r => r.kind === 'lead') ?? seated[0];
   const accent = lead ? providerAccent(lead.provider) : undefined;
   const start = () => notReady ? undefined : setProblem(onStart(ask, acceptance, attached.files, locai ? 'locai' : 'job', seated, branch));

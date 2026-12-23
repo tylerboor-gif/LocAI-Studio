@@ -53,14 +53,18 @@ await provesAsync({ claim: ['v688.gate0.needs_you_open_job_only', 'v688.gate0.li
     assert.deepEqual(rows.filter(r => r.hasAttribute('data-job-needs-you')).map(nameOf).sort(), ['Asked job', 'Plan job'], 'the two that need Ty are marked; the quiet one is not');
     assert.ok(rows.filter(r => r.hasAttribute('data-job-needs-you')).every(r => r.classList.contains('needs-you')));
     assert.ok(!rows.find(r => nameOf(r) === 'Quiet job')!.classList.contains('needs-you'));
-    for (const name of ['Plan job', 'Asked job']) {
+    /* v6.8.8.12 s2B (0.2): all Plan job waits for is what Go does, so its row does not say it a second time. */
+    await press(rows.find(r => nameOf(r) === 'Plan job'));
+    assert.equal(m.host.querySelector('[data-job-sticky-header] [data-needs-you]'), null);
+    assert.equal(m.host.querySelector('[data-mission-actions] [data-primary-action]')?.getAttribute('data-primary-action'), 'go', 'Go says it');
+    for (const name of ['Asked job']) {
       await press(rows.find(r => nameOf(r) === name));
       const strip = m.host.querySelector('[data-job-sticky-header] [data-needs-you]')!;
       assert.ok(strip, `${name}: Needs you is on its row`);
       const pills = [...strip.querySelectorAll('[data-need]')];
       assert.ok(pills.length >= 1 && pills.every(p => p.hasAttribute('data-need-mine')), `${name}: only its own items`);
       assert.match(strip.textContent!, new RegExp(name));
-      assert.doesNotMatch(strip.textContent!, new RegExp(name === 'Plan job' ? 'Asked job' : 'Plan job'), `${name}: not the other job's`);
+      assert.doesNotMatch(strip.textContent!, /Plan job/, `${name}: not the other job's`);
       assert.equal(strip.getAttribute('data-needs-you'), String(pills.length), 'the count is what it shows');
     }
     await press(rows.find(r => nameOf(r) === 'Quiet job'));

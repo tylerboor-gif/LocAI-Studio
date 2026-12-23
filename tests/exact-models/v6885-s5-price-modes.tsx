@@ -13,6 +13,7 @@ import TestRenderer from 'react-test-renderer';
 import { PACKET_FIELDS, PRICE_MODE_FIELDS, learnAndIntegrate, updatePacketFact, packetFor, recordRawCatalog, __resetDiscoveriesForTests } from '../../src/utils/modelDiscovery';
 import { FIELD_LABEL, FIELD_GROUPS, fieldGroupsFor, parameterRows, parameterLines, readinessMissing, essentialsMissing, intakeStage, markReady, integrationBrief, __resetIntakeForTests, type IntakeField } from '../../src/utils/modelIntake';
 import { NewModelsSpace } from '../../src/components/NewModelsSpace';
+import { exactContractFor } from '../../src/data/exactModelContracts';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const claim = undefined as never;
@@ -124,12 +125,16 @@ proves({ claim, id: ID('a_mode_tia_wrote_is_not_discarded_by_the_card_and_a_mode
 proves({ claim, id: ID('an_exact_records_modes_are_read_back_from_the_record'), evidence: 'production-behavior', sourceRef: 'modelIntake.recordModes via parameterRows (exactContractFor grok-4.7, claude-opus-5-5)' }, () => {
   reset();
   const grok = { provider: 'xai', model: 'grok-4.7' } as const, opus = { provider: 'anthropic', model: 'claude-opus-5-5' } as const;
-  /* Grok 4.7: Batch at 80% of standard, cached input included; a long-context tier above 200K input tokens; no cache-write price, Fast not offered as an API model */
+  /* Grok 4.7: Batch at 80% of standard, cached input included; a long-context tier above 200K input tokens; no cache-write price; s2B: xAI's Priority is its fast price */
   assert.equal(row(grok, 'pricing.batch').state, 'known');
   assert.equal(row(grok, 'pricing.batch').value, '80% of standard on input, output, cachedInput');
   assert.match(row(grok, 'pricing.batch').source ?? '', /\S/, 'with a source');
   assert.equal(row(grok, 'pricing.longContext').value, 'above 200,000 input tokens: $4 in, $12 out, $1 cached');
-  assert.equal(row(grok, 'pricing.fast').value, 'not offered', 'a record that says Fast is unsupported says so');
+  assert.equal(row(grok, 'pricing.fast').value, '2 times standard', 'xAI Priority is read back as the record prices it');
+  /* No record says Fast is unsupported today, so one is made to for this line and put back. */
+  const pricing = exactContractFor('xai', 'grok-4.7')!.pricing as { fastMode: unknown }, priced = pricing.fastMode;
+  pricing.fastMode = { status: 'unsupported', reason: 'test' };
+  try { assert.equal(row(grok, 'pricing.fast').value, 'not offered', 'a record that says Fast is unsupported says so'); } finally { pricing.fastMode = priced; }
   assert.equal(row(grok, 'pricing.cacheWrite').state, 'not-yet', 'a mode the record does not have is not invented');
   /* Claude Opus 5.5: a cache-write price with its 1-hour rate, Batch at 50%, and Fast mode at its own rates; no long-context tier */
   assert.equal(row(opus, 'pricing.cacheWrite').value, '$5 per 1M (1-hour $8)');
@@ -157,6 +162,9 @@ await provesAsync({ claim, id: ID('the_new_models_card_has_a_price_modes_group_a
   try {
     const card = () => attr(r, 'data-discovery').find(n => n.type === 'article' && n.props['data-discovery'] === `openai:${MADE_UP.model}`) ?? assert.fail('the made-up model\'s card is mounted');
     const group = () => attr(attr(card(), 'data-param-group', 'price-modes')[0] ?? assert.fail('the card has a price-modes group'), 'data-param');
+    /* v6.8.8.12 s2B (0.3): an untouched model's parameters are one line until opened. */
+    const openParams = async () => { await act(async () => { attr(card(), 'data-nm-params-fold')[0]!.find(n => n.type === 'button' && n.props.className === 'ui-disclosure-button').props.onClick(); }); await settle(); };
+    if (!attr(card(), 'data-param-group').length) await openParams();
     assert.deepEqual(group().map(n => n.props['data-param']), MODES, 'the four modes, in order, in their group');
     assert.ok(group().every(n => n.props['data-state'] === 'not-yet' && n.props['data-sent'] !== 'yes'), 'none entered, none sent');
     const ready = attr(card(), 'data-primary').find(n => n.props['data-primary'] === 'ready');
@@ -166,6 +174,7 @@ await provesAsync({ claim, id: ID('the_new_models_card_has_a_price_modes_group_a
     const packet = learnAndIntegrate({ provider: 'openai', model: MADE_UP.model, firstSeenAt: 1 } as never, 1796328000000);
     updatePacketFact(packet.id, 'pricing.batch', { value: '50% of standard on input and output', status: 'known', by: 'ty', source: SRC } as never);
     r = await mount();
+    if (!attr(card(), 'data-param-group').length) await openParams();
     const batch = group().find(n => n.props['data-param'] === 'pricing.batch')!;
     assert.equal(batch.props['data-state'], 'known'); assert.match(textOf(batch), /Batch: 50% of standard on input and output · .*OpenAI pricing page/);
     assert.equal(group().filter(n => n.props['data-state'] === 'known').length, 1, 'only the one entered');

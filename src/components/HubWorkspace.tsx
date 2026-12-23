@@ -10,7 +10,7 @@ import {HubSpendStatus} from './HubSpendStatus';
 import {WorkerInspector} from './HubWorkerInspector';
 import { HubThreadView, WaitingMark } from './HubThreadView';
 import { secondOpinionChoices } from '../utils/hubSecondOpinion';
-import { takeBriefJobRequest, subscribeBriefJobRequests } from '../utils/hubBrief';
+import { crewOf, takeBriefJobRequest, subscribeBriefJobRequests } from '../utils/hubBrief';
 import { repairLimitOf } from '../utils/hubRepairLimit';
 import { JobHeadline, JobPrimary, rowSentences, MoreButton, MoreSheet, LeadReviewSheet, SendBackSheet, NeedsYouPill, NeedsYouStrip, JobStatePill, StateSection } from './HubShell';
 import { BriefBox, PlanReply, TeamSheet } from './HubSayIt';
@@ -69,7 +69,7 @@ import { costPerTurn } from '../utils/hubStops';
 import { openContextChip, ContextChip, ContextChipGroup, MissionStateChip, MissionActionButton, ReviewRequiredPanel, missionState } from './MissionHeader';
 import { createPortal } from 'react-dom';
 import {
-  useJobs, ensureJobsLoaded, setJobs, patchJob, newJob, newJobForProject, roleFromPreset, usePresets, ensurePresetsLoaded,
+  useJobs, ensureJobsLoaded, setJobs, patchJob, crewPresets, newJob, newJobForProject, roleFromPreset, usePresets, ensurePresetsLoaded,
   planJob, runJob, logJob, returnJobToPlan, revisePlanWithIntent, isJobBusy, recoveryCoverageFor, recoveryOwnerState, taskRecoveryPresentation, updateJobSpendCeiling, planningBlockers, planApprovalBlockers, type PlanApprovalBlocker, claimCoverageFor, 
   markBuildFromPlanQualifying, recordBuildFromPlanQualification, completeBuildFromPlan, sealLegacyArtifactSnapshots, isJobRunning, isJobPlanning, acceptTask, acceptArtifactWithExceptions, canContinueJob, rejectTask, acceptDespiteWarning, acknowledgeAcceptanceJudgment, refreshEstimate, applyRepoWrite, rejectRepoWrite,
   approveMemoryRequest, rejectMemoryRequest, settleApprovalAttention, settleTaskAttention,
@@ -381,7 +381,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
       const req = takeBriefJobRequest(); if (!req) return;
       /* v6.8.8.4 Gate D2: "Integrate with the Hub" opens the one box prefilled (its crew, the estimate, Start); nothing starts
          or is spent until Ty presses Start there. */
-      if (req.review) { setBoxPrefill({ key: Date.now(), ask: req.ask, acceptance: req.acceptance.join('\n'), locai: req.target === 'locai', files: req.files, ...(req.integrates ? { integrates: req.integrates } : {}), ...(req.name ? { name: req.name } : {}) }); setComposing(false); setDraftId(null); setBriefing(true); return; }
+      if (req.review) { setBoxPrefill({ key: Date.now(), ask: req.ask, acceptance: req.acceptance.join('\n'), locai: req.target === 'locai', files: req.files, ...(req.integrates ? { integrates: req.integrates } : {}), ...(req.name ? { name: req.name } : {}), ...(req.crew?.length ? { crew: crewOf(req.crew) } : {}) }); setQuickFrom(null); setComposing(false); setDraftId(null); setBriefing(true); return; }
       const r = commands.start({ name: req.name, ask: req.ask, acceptance: req.acceptance, open: req.open, ...(req.handoff ? { handoff: req.handoff } : {}), ...(req.files.length ? { files: req.files, filesFrom: 'roundtable' as const } : {}), roles: pickedCrew.roles, settings: boxDefaultSettings() });
       if (!r.ok || !r.jobId) { if (typeof window !== 'undefined') window.alert(r.reason ?? 'The job could not be started from that brief.'); return; }
       setBriefing(false); setNewJobMode(false); setComposing(false); setDraftId(null); setOpenArtifactId(null); setInspector(null); setSheet(null); setActiveId(r.jobId); setView('job');
@@ -713,7 +713,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
       j.projectId = binding.projectId; j.workspaceKind = binding.workspaceKind;
       j.settings = { ...j.settings, ...binding.settings };
     }
-    j.roles = c.crew.map(name => presets.roles.find(r => r.name === name)).filter((r): r is NonNullable<typeof r> => !!r)
+    j.roles = crewPresets(c.crew, presets.roles, c.preset)
       .map(p => roleFromPreset(p, defaultTextModel(p.provider, catalogs[p.provider])));
     /* v6.6.3 — routed tickets, contained code jobs, audit presets and
        Roundtable-sourced design files. */
@@ -964,7 +964,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
           <div className="hub-loading" role="status" aria-live="polite" data-hub-loading>Loading your jobs…</div>
         ) : boxOpen ? (
           <>
-          <BriefBox key={boxPrefill?.key ?? 'box'} prefill={boxPrefill ?? undefined} crew={pickedCrew} catalogs={catalogs} connections={connections} onStart={startFromBrief} estimate={(ask, acceptance, roles = pickedCrew.roles) => `est ${fmtUsd(planRange({ ...newJobForProject('estimate', null, briefGoal(makeBrief(ask, acceptance)), boxDefaultSettings()), roles: [...roles] }).high)}`} onByHand={() => { const back = quickFrom !== null && quickFrom === draftId && jobs.some(j => j.id === quickFrom); setQuickFrom(null); closeBox(); if (!back) beginDraft(); }} onCancel={jobs.some(j => j.id !== boxDraftId) ? closeBox : undefined}
+          <BriefBox key={boxPrefill?.key ?? 'box'} prefill={boxPrefill ?? undefined} crew={boxPrefill?.crew ?? pickedCrew} catalogs={catalogs} connections={connections} onStart={startFromBrief} estimate={(ask, acceptance, roles = pickedCrew.roles) => `est ${fmtUsd(planRange({ ...newJobForProject('estimate', null, briefGoal(makeBrief(ask, acceptance)), boxDefaultSettings()), roles: [...roles] }).high)}`} onByHand={() => { const back = quickFrom !== null && quickFrom === draftId && jobs.some(j => j.id === quickFrom); setQuickFrom(null); closeBox(); if (!back) beginDraft(); }} onCancel={jobs.some(j => j.id !== boxDraftId) ? closeBox : undefined}
             defaults={boxDefaultsLine(boxDraftJob?.settings ?? boxDefaultSettings(), boxDraftJob?.projectId ? projects.find(p => p.id === boxDraftJob.projectId)?.name ?? null : null)}
             onChangeDefaults={openBoxSettings} />
           {boxSettingsOpen && boxDraftJob && <JobSettingsSheet job={boxDraftJob} project={projects.find(p => p.id === boxDraftJob.projectId) ?? null} allProjects={projects} engine={engine} catalogs={catalogs as unknown as Record<string, Array<{ id: string }>>} connections={connections} onClose={() => setBoxSettingsOpen(false)} />}

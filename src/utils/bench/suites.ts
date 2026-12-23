@@ -993,6 +993,16 @@ const V688_REGRESSIONS: readonly string[] = [
   // v6.8.8.12 s2A Gate B3: New models: one primary per card, picking redraws one card; columns and the foot bar in headless Chrome
   'tests/mounted-ui/v68812-s2a-new-models.tsx',
   'tests/mounted-ui/v68812-s2a-new-models-layout.tsx',
+  // v6.8.8.12 s2B Gate 0 (0.1): GPT-6.2 fast and Grok 4.7 Priority on the request body and the bill, Priority only when the reply says so; reserved at its price
+  'tests/provider-wire/v68812-s2b-speed-tiers.ts',
+  // v6.8.8.12 s2B Gate 0 mounted (0.2): Quick box keeps the draft; the Decision check switch and its judge in the box; one notice on an open job
+  'tests/mounted-ui/v68812-s2b-mission.tsx',
+  // v6.8.8.12 s2B Gate 0 (0.3): New models draws one card per change (79 models, renders counted), opens on 12, filters all, keeps untouched parameters closed
+  'tests/mounted-ui/v68812-s2b-new-models.tsx',
+  // v6.8.8.12 s2B Gate 0 (0.3): a model's pages are read by her active deep brain (bodies at each brain's seam), under his settings; documentation first; fields take their answer's shape
+  'tests/live-session/v68812-s2b-deep-facts.ts',
+  // v6.8.8.12 s2B Gate 0 (0.3): Mini TIA says which model she is looking up, how far it is, and stops saying it when the run ends
+  'tests/mounted-ui/v68812-s2b-research-pill.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

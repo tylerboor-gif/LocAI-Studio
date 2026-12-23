@@ -99,6 +99,20 @@ test('v6.8.8.4 B4: todayOf counts check-ups, probes and tests apart; liveCalls i
   const none = todayOf([], now); assert.deepEqual([none.checkCalls, none.liveCalls], [0, 0]);
 });
 
+test('v6.8.8.12 s2B: a call to read a new model\u2019s pages (purpose facts) keeps its purpose in the usage log and counts as a check, never as her conversation', async () => {
+  const r = rig({ port: PORT, fetchImpl: okFetch(SSE) });
+  await r.svc.start();
+  await r.svc.chat({ messages: [{ role: 'user', content: 'pages about a model' }], model: 'pcc', purpose: 'facts' });
+  assert.equal(r.svc.status().receipts.at(-1).purpose, 'facts');
+  let rows = [];
+  for (let i = 0; i < 40 && !rows.length; i++) { rows = r.svc.usage.rows(); if (!rows.length) await new Promise(res => setImmediate(res)); }
+  assert.equal(rows[0]?.purpose, 'facts', 'the usage log keeps it');
+  await r.svc.stop();
+  const now = new Date(2026, 10, 28, 15, 0, 0).getTime();
+  const t = todayOf([{ at: now - 1000, ok: true, via: 'serve', purpose: 'facts' }, { at: now - 500, ok: true, via: 'serve', purpose: 'turn' }], now);
+  assert.deepEqual([t.calls, t.checkCalls, t.liveCalls, t.sleepCalls], [2, 1, 1, 0]);
+});
+
 test('usage log: append keeps only the clean fields; via defaults to serve', () => {
   const dir = tmp('pcc-log-');
   const now = 1_760_000_000_000;

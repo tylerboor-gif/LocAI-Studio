@@ -226,9 +226,15 @@ await provesAsync({ claim, id: ID('the_new_models_card_shows_all_22_rows_grouped
   await act(async () => { r = TestRenderer.create(h(NewModelsSpace, { connections: [], catalogs: {} } as never)); }); await settle();
   const cards = attr(r, 'data-discovery').filter(n => n.type === 'article');
   const card = cards.find(c => c.props['data-discovery'] === 'gemini:gemini-4-unlisted-fixture') ?? assert.fail(`the unlisted model's card is mounted: ${cards.map(c => c.props['data-discovery'])}`);
+  /* v6.8.8.12 s2B (0.3, rule 19): a model nobody has looked at yet keeps its parameters in one closed line, mounted when he opens it. */
+  assert.equal(attr(card, 'data-nm-params').length, 0, 'closed: nothing mounted');
+  const fold = attr(card, 'data-nm-params-fold')[0] ?? assert.fail('the card has its Parameters fold');
+  const opener = host(fold, n => n.type === 'button' && n.props['aria-expanded'] !== undefined)[0]!;
+  assert.equal(opener.props['aria-expanded'], false); assert.match(textOf(opener), /^Parameters \(22\)$/);
+  await act(async () => { opener.props.onClick(); }); await settle();
   const params = attr(card, 'data-nm-params'); assert.equal(params.length, 1, 'one params block in the card');
   const groups = attr(params[0], 'data-param-group').map(n => n.props['data-param-group']);
-  assert.deepEqual(groups, FIELD_GROUPS.map(g => g.id), 'nine groups, in order, none behind a caret');
+  assert.deepEqual(groups, FIELD_GROUPS.map(g => g.id), 'nine groups, in order, none behind a caret of its own');
   const rows = attr(params[0], 'data-param'); assert.equal(rows.length, 22, `22 parameter rows: ${rows.length}`);
   assert.deepEqual(rows.map(n => n.props['data-param']), ALL, 'every field, each in its group');
   for (const g of FIELD_GROUPS) assert.deepEqual(attr(attr(params[0], 'data-param-group', g.id)[0], 'data-param').map(n => n.props['data-param']), [...g.fields], `group ${g.label} holds its fields`);
@@ -241,6 +247,7 @@ await provesAsync({ claim, id: ID('the_new_models_card_shows_all_22_rows_grouped
   assert.ok((sel.props.options as Array<{ label: string }>).every(o => /^[A-Z][A-Za-z ]+ · /.test(o.label)), 'each option names its group first');
   /* the card of a model whose contract knows a field shows its value */
   const hyd = cards.find(c => c.props['data-discovery'] === 'gemini:gemini-4-hydrogen')!;
+  if (!attr(hyd, 'data-nm-params').length) await act(async () => { host(attr(hyd, 'data-nm-params-fold')[0]!, n => n.type === 'button')[0]!.props.onClick(); });
   const def = attr(hyd, 'data-param', 'reasoning.defaultEffort')[0];
   assert.equal(def.props['data-state'], 'known'); assert.match(textOf(def), /Default thinking level: high · Google/);
   /* Mark ready is disabled while a sent field is not known */

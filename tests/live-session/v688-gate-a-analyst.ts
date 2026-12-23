@@ -447,21 +447,33 @@ try {
     assert.deepEqual((resolveDetectedModel('gpt 9.9', list) as { choices: string[] }).choices, ['gpt-9.9-astra-fixture', 'gpt-9.9-sol-fixture'], 'two match: it asks which');
   });
 
+  /* v6.8.8.12 s2B (0.3, rule 19): a new model's pages are read by her active deep brain, under his settings. Exactly one analyst
+     file may reach a paid or cloud brain (deepAsk.ts, by these imports and no others); only the model packet uses it
+     (live.ts preparePacketFor); the clean-up still has only Apple's on-device model. */
   provesStatic({ claim: 'v688.gate_a.analyst', id: 'v688.a.no_paid_or_cloud_path_from_analyst', sourceRef: 'src/utils/tai/analyst/** imports' }, () => {
     const dir = join(process.cwd(), 'src/utils/tai/analyst');
     const CORE = new Set(['finding.ts', 'store.ts', 'verify.ts', 'cleanup.ts', 'packet.ts', 'lookInto.ts', 'downtime.ts', 'runs.ts']);
     const ALLOWED_CORE = /^(?:\.\/[a-zA-Z]+|\.\.\/browser\/webTables|\.\.\/\.\.\/modelDiscovery|\.\.\/\.\.\/researchFindings|\.\.\/\.\.\/idb|\.\.\/standing\/heartbeat|\.\.\/dateWords|\.\.\/\.\.\/modelNames)$/;   // v6.8.8.8 s7 Gate S: dateWords is pure (the one way she says a date); v6.8.8.12 s1: modelNames too (it imports nothing)
-    const FORBIDDEN = /brains\/|\/router\/|cloud|geminiLive|xaiRealtime|qwenResponder|hubCommands|controls\/taiHub|providers?\b|requestUsage|openai|anthropic/i;
+    const FORBIDDEN = /brains\/|\/router\/|cloud|geminiLive|xaiRealtime|qwenResponder|hubCommands|controls\/taiHub|providers?\b|requestUsage|openai|anthropic|deepAsk/i;
+    const DEEP = ['../cloudPrefs', '../localModels', '../brains/paidBrain', '../brains/paidBrainPrefs', '../brains/deepSeat', '../brains/deepChoice', '../brains/localSeat', '../brains/localTurns', '../brains/pccAccount', '../scribe/minutesBrains', '../browser/queryWriter', './runs', './verify'];
     for (const file of readdirSync(dir).filter(f => f.endsWith('.ts'))) {
       const src = readFileSync(join(dir, file), 'utf8');
       const specs = [...src.matchAll(/(?:from\s+|import\()\s*'([^']+)'/g)].map(m => m[1]);
       /* v6.8.8.12 s1 (A1): a type alone is no dependency (cleanup.ts names the job's shape, controls/seam.ts HubJobRead) */
       const typesOnly = new Set([...src.matchAll(/^import type [^;]*?from\s+'([^']+)'/gm)].map(m => m[1]));
+      if (file === 'deepAsk.ts') { assert.deepEqual(specs.filter(s => !DEEP.includes(s)), [], 'the deep ask reaches its brains and nothing else'); continue; }
       for (const s of specs) {
-        assert.ok(!FORBIDDEN.test(s), `${file} imports ${s}: no paid or cloud path from the analyst`);
+        if (!(file === 'live.ts' && s === './deepAsk')) assert.ok(!FORBIDDEN.test(s), `${file} imports ${s}: no paid or cloud path from the analyst`);
         if (CORE.has(file) && !typesOnly.has(s)) assert.ok(ALLOWED_CORE.test(s), `${file} imports ${s}: the runner's core takes its model and reads as injected deps`);
       }
     }
+    const live = readFileSync(join(dir, 'live.ts'), 'utf8');
+    const packetRun = live.indexOf('export async function preparePacketFor');
+    assert.ok(packetRun > 0);
+    assert.deepEqual([...live.matchAll(/createDeepAsk\(/g)].map(m => m.index! > packetRun), [true], 'made once, in the model packet\'s run');
+    const cleanupRun = live.slice(live.indexOf('export async function cleanupOnBeat'), packetRun);
+    assert.match(cleanupRun, /lookInto\(\{ subject: 'cleanup' \}, \{ reads: liveCleanupReads, ask: appleAsk,/);
+    assert.ok(!/\bdeep\b|createDeepAsk/.test(cleanupRun), 'the clean-up has Apple\'s on-device model alone');
   });
 } finally {
   setAnalystBackingForTests(null); setActivityTransportForTests(null);

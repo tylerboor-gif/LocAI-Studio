@@ -140,11 +140,15 @@ await provesAsync({ ...C, id: 'v68812.s2a.needs.one_pill_on_a_draft_lists_each_j
     await click(rows().find(r => /Plan job/.test(r.textContent!)), 'its row');
     await waitFor(() => /Plan job/.test(openName()), 'that job opens');
     assert.equal($('[data-needs-you-list]'), null, 'and the list closes');
-    /* With a job open: it is left out of the bar's pill; its own pill stays on its sticky row. */
+    /* With a job open: it is left out of the bar's pill. s2B: all Plan job waits for is what Go does, so its row says nothing more. */
     assert.equal(pill()!.getAttribute('data-needs-you-pill'), '1');
-    assert.ok($('[data-job-sticky-header] [data-needs-you] [data-need-mine]'), 'its own pill on its row');
+    assert.equal($('[data-job-sticky-header] [data-needs-you]'), null, 'no strip that only repeats Go');
     await click(pill(), 'the pill on an open job');
     assert.deepEqual(rows().map(r => r.querySelector('strong')!.textContent), ['Asking job']);
+    /* A job with a question has more to say than its button: its own pill stays on its sticky row. */
+    await click(rows()[0], 'its row');
+    await waitFor(() => /Asking job/.test(openName()), 'that job opens');
+    assert.ok($('[data-job-sticky-header] [data-needs-you] [data-need-mine]'), 'its own pill on its row');
   } finally { await h.close(); }
 });
 

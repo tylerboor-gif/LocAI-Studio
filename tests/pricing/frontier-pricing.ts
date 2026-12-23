@@ -27,7 +27,10 @@ proves({ claim: 'pricing.grok_4_7', id: 'v6666.e.grok_boundary', evidence: 'prod
   near(calculateChatCost('grok-4.7', 200_000, 1_000_000), (200_000 * 2 + 1_000_000 * 6) / 1e6);
   near(calculateChatCost('grok-4.7', 300_000, 1_000_000, 100_000), (200_000 * 4 + 100_000 * 1 + 1_000_000 * 12) / 1e6);
   assert.equal(exactContractFor('xai', 'grok-4.7')!.outputLimit.kind, 'unlimited', 'no text output limit, represented explicitly');
-  refused(exactRates('xai', 'grok-4.7', 1000, { fast: true }), /unsupported/);
+  /* v6.8.8.12 s2B: xAI's Priority (2x, long context included); it was refused as unsupported. */
+  const prio = R(exactRates('xai', 'grok-4.7', 1000, { fast: true })), prioLong = R(exactRates('xai', 'grok-4.7', 200_001, { fast: true }));
+  assert.deepEqual([prio.input, prio.cachedInput, prio.output, prio.mode], [4, 1, 12, 'fast']);
+  assert.deepEqual([prioLong.input, prioLong.cachedInput, prioLong.output], [8, 2, 24]);
   /* v6.8.8.5 session 4 Gate P: xAI's page (read 2026-12-04) publishes a 20% Batch discount on input and output (was "Batch is unknown"):
      priced 1.6 / 4.8, cached input not covered by the discount. Fast + Batch is still refused. */
   const grokBatch = R(exactRates('xai', 'grok-4.7', 1000, { batch: true }));

@@ -24,7 +24,7 @@ test('kindOf and routeOf: what a call was for and which route it spent', () => {
   for (const p of ['turn', 'escalation', 'none', undefined, 'something-new']) assert.equal(kindOf(p), 'conversation', String(p));
   assert.equal(kindOf('sleep'), 'sleep'); assert.equal(kindOf('prove'), 'proving');
   assert.equal(kindOfRow({ purpose: 'probe', override: true }), 'overrides', 'a call under Run it anyway is an override whatever it was for'); assert.equal(kindOfRow({ purpose: 'probe' }), 'checks'); assert.equal(kindOfRow({ purpose: 'prove' }), 'proving');
-  for (const p of ['checkup', 'probe', 'test']) assert.equal(kindOf(p), 'checks', p);
+  for (const p of ['checkup', 'probe', 'test', /* v6.8.8.12 s2B: a new model's pages read for its facts */ 'facts']) assert.equal(kindOf(p), 'checks', p);
   assert.equal(routeOf({ route: 'cloud-pro' }), 'cloud-pro'); assert.equal(routeOf({ route: 'pcc' }), 'pcc'); assert.equal(routeOf({}), 'pcc', 'an older row has no route: it is pcc'); assert.equal(routeOf(null), 'pcc');
 });
 
@@ -95,7 +95,7 @@ test('after the wait only a conversation call may go (turn-first); an answered c
   const t = T0 + 3 * HOUR, rows = [...answered(130), refused(t)], later = t + 31 * MIN;
   const a = accountOf(rows, later);
   assert.equal(a.routes.pcc.turnFirst, true); assert.equal(a.routes.pcc.limited, null);
-  for (const purpose of ['probe', 'checkup', 'test', 'sleep']) { const m = mayCall(a, { purpose }); assert.equal(m.ok, false, purpose); assert.equal(m.code, 'turn-first', purpose); }
+  for (const purpose of ['probe', 'checkup', 'test', 'sleep', 'facts']) { const m = mayCall(a, { purpose }); assert.equal(m.ok, false, purpose); assert.equal(m.code, 'turn-first', purpose); }
   for (const purpose of ['turn', 'escalation', 'none']) assert.deepEqual(mayCall(a, { purpose }), { ok: true }, purpose);
   // the turn tries it and Apple answers, a day on: the run is over and checks may go again
   const turn = T0 + 27 * HOUR, b = accountOf([...rows, { at: turn, ok: true, purpose: 'turn' }], turn + MIN);

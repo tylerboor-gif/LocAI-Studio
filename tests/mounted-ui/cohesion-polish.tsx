@@ -24,6 +24,8 @@ await provesAsync({ claim: 'ui.new_models_containment', id: 'v6668.nm.card_regio
   recordRawCatalog('gemini', [ugly, 'veo-9.9-generate-preview-extremely-long-video-model-identifier-for-layout-testing']);
   let r!: R;
   await act(async () => { r = TestRenderer.create(<NewModelsSpace />); });
+  /* v6.8.8.12 s2B (0.3): a closed "other models" fold draws nothing until opened. */
+  await act(async () => { byAttr(r, 'data-nm-nonchat').filter(n => typeof n.type === 'string')[0]?.findAll(n => n.type === 'button' && n.props.className === 'ui-disclosure-button')[0]?.props.onClick(); });
   const cards = byAttr(r, 'data-discovery').filter(n => n.type === 'article' && /ultra|veo/.test(String(n.props['data-discovery'])));
   assert.equal(cards.length, 2);
   for (const c of cards) {

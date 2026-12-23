@@ -256,7 +256,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
      gone from the UI, so nothing could switch her back on. The saved records are untouched. */
   // v6.8.8 Gate A (item 2): the New models card asks TIA for a model's facts; her host runs it (never the Hub itself).
   // v6.8.8.12 s2B (0.3): and says which of her brains would read the pages, so the card can say when his own key pays.
-  useEffect(() => setPacketRunner(async target => { const { preparePacketFor } = await import('../utils/tai/analyst/live'); await preparePacketFor(target as never, { requestedBy: 'owner-intent' }); }, deepReaderSource), []);
+  useEffect(() => setPacketRunner(async target => { const { preparePacketFor } = await import('../utils/tai/analyst/live'); await preparePacketFor(target as never, { requestedBy: 'owner-intent', mayPay: true }); }, deepReaderSource), []);
   const taiMounted = true;
 
   const [error, setError] = useState('');

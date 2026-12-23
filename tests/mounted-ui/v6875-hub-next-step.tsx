@@ -52,7 +52,9 @@ await provesAsync({ claim: 'v6875b.one_next_step', id: 'v6875.gate3b.go_says_wha
   const other = job('Other plan', { status: 'planned', tasks: [task('A')] });
   const m = await mount([j, other]);
   try {
-    assert.equal(document.querySelector('[data-job-status-sentence]')?.textContent, 'Plan ready · waiting for your Go');
+    /* v6.8.8.12 s2B (0.2): a job that waits on Ty says it once, in the rail's Next step; no headline under the title repeats it. */
+    assert.equal(m.rail.querySelector('[data-hub-job-panel] .hub-jp-sentence')?.textContent, 'Plan ready · waiting for your Go');
+    assert.equal(document.querySelector('[data-job-status-sentence]'), null);
     /* v6.8.8 Gate 0 (issue 31): another job's chip is not on the open job's row; its yellow card in the job list opens it. */
     const card = [...m.host.querySelectorAll('.hub-jobs [data-job-needs-you]')].find(r => r.querySelector('.hub-job-name')!.textContent === j.name) as HTMLElement;
     assert.ok(card, 'the job is marked in the list'); await act(async () => card.click()); await settle();
@@ -65,9 +67,9 @@ await provesAsync({ claim: 'v6875b.one_next_step', id: 'v6875.gate3b.go_says_wha
     assert.ok(m.rail.querySelector('[data-jp-primary] .is-next [data-primary-action="go"]'), 'the rail\'s copy is the same step');
     const chips = [...m.host.querySelectorAll('[data-need]')];
     const selected = [j, other].find(x => x.name === (document.querySelector('.mc-job-title') as HTMLInputElement).value)!;
-    assert.equal(chips.length, 1, 'the open job\'s row carries only its own chip');
+    assert.equal(chips.length, 0, 's2B: a chip that only repeats Go is not drawn on the open job\'s row');
     assert.equal(m.host.querySelectorAll('.hub-jobs [data-job-needs-you]').length, 2, 'both plans wait for Go: both are marked in the job list');
-    assert.deepEqual(chips.filter(c => c.hasAttribute('data-need-next')).map(c => [c.getAttribute('data-need-job'), c.getAttribute('data-need')]), [[selected.id, 'plan']], 'the matching "Needs you" chip pulses too, only for the selected job');
+    assert.equal(selected.id, j.id, 'the card opened its job');
     await click(go);
     await settle();
     assert.ok(J(j.id).consentAt, 'Go went through hubCommands.go');
@@ -167,7 +169,8 @@ await provesAsync({ claim: 'v6875b.thread_shape', id: 'v6875.gate3b.checks_fold_
   const j = paused();
   const m = await mount([j]);
   try {
-    assert.equal(document.querySelector('[data-job-status-sentence]')?.textContent, 'Waiting for your decision · 5 of 8 checks failed after 1 repair');
+    assert.equal(m.rail.querySelector('[data-hub-job-panel] .hub-jp-sentence')?.textContent, 'Waiting for your decision · 5 of 8 checks failed after 1 repair');
+    assert.equal(document.querySelector('[data-job-status-sentence]'), null, 's2B: no second copy under the title');
     const decide = m.host.querySelector('[data-mission-actions] [data-primary-action="decide"]')!;
     assert.equal(decide.textContent, 'Decide'); assert.equal(decide.closest('.is-next')?.getAttribute('data-next-step'), 'decide', 'Decide is the one step and it pulses');
     assert.ok(m.host.querySelector('[data-need="decision"][data-need-next]'), 'its "Needs you" chip pulses too');

@@ -39,6 +39,20 @@ proves({ ...C, id: 'v68812.s2a.openai_fast_is_twice_the_applicable_rate', source
   }
 });
 
+proves({ ...C, id: 'v68812.s2b.gpt62_and_grok47_fast_rates', sourceRef: 'exactModelContracts pricing.fastMode (Ty, 2026-12-23; xAI pricing page) → exactRates and fastModeOf' }, () => {
+  for (const [m, input, output, cachedInput] of [['gpt-6.2-sol', 4, 20, 0.2], ['gpt-6.2-astra', 16, 80, 0.8]] as const) {
+    check('openai', m, { input, output, cachedInput });
+    const a = fastModeOf('openai', m); assert.ok(a.offered, m);
+    assert.deepEqual([a.offer.name, a.offer.multiplier, a.offer.input, a.offer.output, a.offer.request.body], ['Fast mode', 2, input, output, { service_tier: 'fast' }], m);
+  }
+  check('xai', 'grok-4.7', { input: 4, output: 12, cachedInput: 1 }, 200_000);
+  check('xai', 'grok-4.7', { input: 8, output: 24, cachedInput: 2 }, 200_001);   // twice the long-context rates
+  const g = fastModeOf('xai', 'grok-4.7'); assert.ok(g.offered);
+  assert.deepEqual([g.offer.name, g.offer.multiplier, g.offer.input, g.offer.output, g.offer.request.body], ['Priority', 2, 4, 12, { service_tier: 'priority' }]);
+  assert.match(g.line, /When xAI is busy it runs as standard and is billed as standard/);
+  assert.equal(canonicalTextRates('xai', 'grok-4.7', 1000, { fast: true, batch: true }), null, 'Priority is never a Batch price');
+});
+
 proves({ ...C, id: 'v68812.s2a.gemini_priority_is_1_8x_the_dated_rate', sourceRef: 'geminiArgonContract priority → canonicalTextRates and fastModeOf' }, () => {
   for (const m of ['gemini-4-carbon', 'gemini-4-neon', 'gemini-4-hydrogen']) {
     const std = exactTextPrice('gemini', m, { inputTokens: 1000 })!;
@@ -50,8 +64,8 @@ proves({ ...C, id: 'v68812.s2a.gemini_priority_is_1_8x_the_dated_rate', sourceRe
 });
 
 proves({ ...C, id: 'v68812.s2a.unsupported_ids_are_not_offered_and_have_no_fast_rate', sourceRef: 'fastMode.fastModeOf, admittedSpeed, fastModeRequest; canonicalTextRates' }, () => {
-  for (const [p, m] of [['anthropic', 'claude-opus-5-6'], ['anthropic', 'claude-haiku-5-5'], ['anthropic', 'claude-sonnet-5-5'], ['openai', 'gpt-6.2-sol'], ['openai', 'gpt-6.2-astra'], ['openai', 'gpt-6.1-terra'], ['openai', 'gpt-6.3-astra'],
-    ['gemini', 'gemini-4-argon'], ['xai', 'grok-4.7'], ['kimi', 'kimi-k3'], ['deepseek', 'deepseek-v4-pro'], ['zai', 'glm-5.3'], ['alibaba', 'qwen3.8-flash']] as const) {
+  for (const [p, m] of [['anthropic', 'claude-opus-5-6'], ['anthropic', 'claude-haiku-5-5'], ['anthropic', 'claude-sonnet-5-5'], ['openai', 'gpt-6.1-terra'], ['openai', 'gpt-6.3-astra'],
+    ['gemini', 'gemini-4-argon'], ['xai', 'grok-4.20'], ['kimi', 'kimi-k3'], ['deepseek', 'deepseek-v4-pro'], ['zai', 'glm-5.3'], ['alibaba', 'qwen3.8-flash']] as const) {
     const a = fastModeOf(p, m); assert.equal(a.offered, false, m); assert.ok(!a.offered && a.reason.length > 0, `${m} says why`);
     assert.equal(admittedSpeed(p, m, 'fast'), undefined, m); assert.equal(fastModeRequest(p, m, 'fast'), null, m);
     assert.equal(canonicalTextRates(p, m, 1000, { fast: true }), null, `${m}: no fast rate is made up`);

@@ -93,21 +93,25 @@ function Rail({ provider, model }: { provider: string; model: string }) {
   return <><ChatConfigPanel provider={provider} models={[{ id: model, label: model } as never]} config={config} onChange={p => set(c => ({ ...c, ...p }))} onNewConversation={() => {}} savedSystemPrompts={[]} onSaveSystemPrompt={() => {}} onDeleteSystemPrompt={() => {}} /></>;
 }
 await provesAsync({ ...C, id: 'v68812.s2a.ui.interact_rail_offers_it_only_per_model', sourceRef: 'ChatConfigPanel → FastModeControl → ChatConfig.fast' }, async () => {
-  for (const [provider, model] of [['anthropic', 'claude-opus-5-5'], ['openai', 'gpt-6.1-sol']] as const) {
+  for (const [provider, model] of [['anthropic', 'claude-opus-5-5'], ['openai', 'gpt-6.1-sol'], ['openai', 'gpt-6.2-sol']] as const) {
     const m = await mount(<Rail key={model} provider={provider} model={model} />);
     assert.equal(state(m.host), 'off', model); assert.equal(sw(m.host)!.disabled, false);
     await click(sw(m.host), `${model} switch`);
     assert.equal(chat.fast, true, model); assert.equal(state(m.host), 'on'); assert.match($(m.host, '[data-fast-mode-note]')!.textContent!, /2× the standard price/);
     await m.close();
   }
-  for (const [provider, model] of [['anthropic', 'claude-opus-5-6'], ['openai', 'gpt-6.2-sol']] as const) {
+  for (const [provider, model] of [['anthropic', 'claude-opus-5-6'], ['openai', 'gpt-6.1-terra'], ['xai', 'grok-4.20']] as const) {
     const m = await mount(<Rail key={model} provider={provider} model={model} />);
     assert.equal(state(m.host), 'none', model); assert.equal(sw(m.host)!.disabled, true); assert.equal(sw(m.host)!.getAttribute('aria-checked'), 'false');
     assert.ok($(m.host, '[data-fast-mode-note]')!.textContent!.length > 10, `${model} says why`);
     await m.close();
   }
+  /* s2B: xAI's is called Priority, and Grok 4.7 alone has it. */
   const x = await mount(<Rail provider="xai" model="grok-4.7" />);
-  assert.equal(state(x.host), null, 'xAI has no such thing: nothing is shown'); await x.close();
+  assert.equal(state(x.host), 'off'); assert.equal(sw(x.host)!.getAttribute('aria-label'), 'Priority');
+  await click(sw(x.host), 'Grok Priority'); assert.equal(chat.fast, true); assert.match($(x.host, '[data-fast-mode-note]')!.textContent!, /2× the standard price[^]*\$4 in, \$12 out[^]*billed as standard/); await x.close();
+  const k = await mount(<Rail provider="kimi" model="kimi-k3" />);
+  assert.equal(state(k.host), null, 'no such thing there: nothing is shown'); await k.close();
 });
 
 let gem!: GeminiChatConfig;

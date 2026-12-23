@@ -31,6 +31,9 @@ const reset = () => { __resetDiscoveriesForTests(); __resetIntakeForTests(); };
 async function mount(el: JSX.Element): Promise<R> { let r!: R; await act(async () => { r = TestRenderer.create(el); }); await settle(); return r; }
 const entries = (r: R) => attr(r, 'data-discovery').filter(n => n.type === 'article');
 const click = async (n: N) => { await act(async () => { n.props.onClick(); }); await settle(); };
+/** v6.8.8.12 s2B (0.3, rule 19): the folded group of other kinds mounts its cards when first opened. */
+const foldButton = (r: R) => { const f = attr(r, 'data-nm-nonchat')[0]; return f ? host(f, n => n.type === 'button' && n.props['aria-expanded'] !== undefined)[0] : undefined; };
+const openOthers = async (r: R) => { const b = foldButton(r); if (b && b.props['aria-expanded'] === false) await click(b); };
 /** v6.8.8.5 Gate B (B5): ready needs the essentials AND every field the transport sends. Fill what is not yet known, from the model's own
  *  parameter rows, with a value of the right kind, then mark it ready. */
 const makeReady = (m: { provider: 'openai' | 'anthropic' | 'gemini'; model: string }) => {
@@ -320,6 +323,7 @@ await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.not_for_loca
   const jobs: BriefJobRequest[] = [];
   const r2 = await mount(<NewModelsSpace onIntegrate={q => jobs.push(q)} />);
   assert.equal(attr(r2, 'data-learn-selected').length, 0, 'the old "Send N to Model Integration" button is gone');
+  await openOthers(r2);
   for (const t of attr(r2, 'data-nm-select').filter(x => /^openai:gpt-/.test(x.props['data-nm-select']))) await click(t);
   const integrate = () => attr(r2, 'data-integrate-picked')[0];
   assert.match(textOf(integrate()), /Integrate 2 with the Hub/, 'only the picked models that are ready count; the unready chat model and the unready image model do not');
@@ -340,16 +344,18 @@ await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.filters_and_
   recordRawCatalog('gemini', ['gemini-9-pro', 'veo-9.0-generate']);
   const r = await mount(<NewModelsSpace />);
   const keys = () => entries(r).map(n => n.props['data-discovery']).filter(k => !/fable|terra|carbon|hydrogen/.test(k)).sort();
-  assert.deepEqual(keys(), ['gemini:gemini-9-pro', 'gemini:veo-9.0-generate', 'openai:gpt-9-a', 'openai:gpt-image-zz']);
+  assert.deepEqual(keys(), ['gemini:gemini-9-pro', 'openai:gpt-9-a'], 'the folded kinds are not mounted until he opens them');
   const nonchat = attr(r, 'data-nm-nonchat')[0];
   assert.ok(nonchat, 'non-chat kinds sit in their own group');
   assert.equal(host(nonchat, n => n.type === 'button' && n.props['aria-expanded'] !== undefined)[0].props['aria-expanded'], false, 'collapsed by default');
-  assert.deepEqual(entries(nonchat).map(n => n.props['data-discovery']).sort(), ['gemini:veo-9.0-generate', 'openai:gpt-image-zz'], 'only non-chat models in the collapsed group');
+  assert.equal(entries(nonchat).length, 0, 'closed: no card mounted');
+  await openOthers(r);
+  assert.deepEqual(entries(nonchat).map(n => n.props['data-discovery']).sort(), ['gemini:veo-9.0-generate', 'openai:gpt-image-zz'], 'only non-chat models in the folded group');
   assert.ok(!entries(r).filter(n => !entries(nonchat).includes(n)).some(n => /veo|image/.test(n.props['data-discovery'])), 'chat models are outside it');
   const provider = r.root.findAllByType(Select).find(s => s.props.label === 'Provider')!;
   await act(async () => { provider.props.onChange('gemini'); }); await settle();
   assert.deepEqual(keys(), ['gemini:gemini-9-pro', 'gemini:veo-9.0-generate'], 'provider filter');
-  assert.match(textOf(attr(r, 'data-nm-shown')[0]), /^2 of 4 · all kinds · .+\(1 chat shown here, 1 other kinds in the folded group below\)$/);
+  assert.match(textOf(attr(r, 'data-nm-shown')[0]), /^2 of 4 · all kinds · .+\(1 chat, 1 other kinds in the folded group below\)$/);
   const kind = r.root.findAllByType(Segmented).find(s => s.props.label === 'Kind of model')!;
   assert.deepEqual(kind.props.tabs.map((t: { id: string }) => t.id), ['all', 'chat', 'image', 'video', 'audio', 'other']);
   await act(async () => { kind.props.onChange('video'); }); await settle();
@@ -373,12 +379,17 @@ await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.count_matche
   // The cards Ty can actually see in the list: not the Recently added examples, not inside a folded group.
   const visibleCards = () => entries(r).filter(n => !entries(recent).includes(n) && !isHidden(n)).length;
   const listedCards = () => entries(r).filter(n => !entries(recent).includes(n)).length;
-  const counts = () => { const t = textOf(attr(r, 'data-nm-shown')[0]); const m = /^(\d+) of (\d+) · (.+?)(?: \((\d+) chat shown here, (\d+) other kinds in the folded group below\))?$/.exec(t); assert.ok(m, `count label shape: ${t}`); return { n: +m![1], of: +m![2], scope: m![3], chat: m![4] === undefined ? null : +m![4], other: m![5] === undefined ? null : +m![5] }; };
+  const counts = () => { const t = textOf(attr(r, 'data-nm-shown')[0]); const m = /^(\d+) of (\d+) · (.+?)(?: \((\d+) chat, (\d+) other kinds in the folded group below\))?$/.exec(t); assert.ok(m, `count label shape: ${t}`); return { n: +m![1], of: +m![2], scope: m![3], chat: m![4] === undefined ? null : +m![4], other: m![5] === undefined ? null : +m![5] }; };
   for (const k of ['all', 'chat', 'image', 'video', 'audio', 'other'] as const) {
     for (const prov of ['all', 'openai', 'gemini']) {
       await act(async () => { kind.props.onChange(k); provider.props.onChange(prov); }); await settle();
       const c = counts();
+      /* Closed, the folded kinds are out of sight; opened, every counted model has its card. */
+      const b = foldButton(r);
+      if (k === 'all' && b?.props['aria-expanded'] === false) assert.equal(visibleCards(), c.chat, `${k}/${prov}: closed, only the chat cards show`);
+      await openOthers(r);
       assert.equal(c.n, listedCards(), `${k}/${prov}: the number says how many models are listed`);
+      if (k === 'all' && foldButton(r)) await click(foldButton(r)!);
       assert.equal(c.of, 5);
       assert.match(c.scope, k === 'all' ? /^all kinds/ : new RegExp(`^${k} only`), 'the label names the kind in view');
       if (k === 'all') {
@@ -403,7 +414,9 @@ await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.facts_how_an
      described. What the page says about gathering is now one line above the cards: free, and no paid model. */
   const pick = attr(card, 'data-nm-select')[0];
   assert.match(textOf(pick), /Select for batch/, 'the button carries visible words');
-  assert.match(textOf(attr(r, 'data-nm-pick-help')[0]), /free and calls no paid model/);
+  /* v6.8.8.12 s2B (0.3, rule 19): her deep brain reads the pages, which may be a paid model; the line says the button names it. */
+  assert.match(textOf(attr(r, 'data-nm-pick-help')[0]), /looks them up on the web for free/);
+  assert.match(textOf(attr(r, 'data-nm-pick-help')[0]), /when that is a paid model, the button says so/);
   assert.match(textOf(attr(r, 'data-nm-pick-help')[0]), /go to the Hub together/); assert.match(textOf(attr(r, 'data-nm-pick-help')[0]), /not for LocAI/);
   await act(async () => { r.unmount(); });
 });

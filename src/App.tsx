@@ -4460,6 +4460,7 @@ export default function App() {
           <HubAccountPage
             active={page === 'hub-account'}
             viewRequest={squadViewRequest}
+            onStartJob={req => { requestBriefJob(req); runSpaceTransition('hub', 'hub'); }}
             newModels={{ onCheckSpend: decisionCheckSpend, onRoute: routeQualificationPacket, onSendTest: sendTestMessage, onIntegrate: req => { requestBriefJob(req); runSpaceTransition('hub', 'hub'); } }}
             settingsRailEl={projectSettingsRailEl}
             connections={providerConnections}

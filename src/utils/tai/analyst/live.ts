@@ -161,11 +161,11 @@ export { packetRunFor, subscribePacketRuns, packetRunsRevision, WEB_OFF_TEXT, ty
 
 export type PacketTarget = Pick<DiscoveredModel, 'provider' | 'model' | 'firstSeenAt' | 'account' | 'facts'>;
 /** Prepare one detected model's packet (the card's button, or TIA's ask). One run per model at a time. */
-export async function preparePacketFor(d: PacketTarget, o: { requestedBy?: RequestedBy; ask?: LocalAsk; /** her deep brain; a caller's own `ask` alone asks no other */ deep?: { ask: LocalAsk; reader: () => string }; web?: PacketWeb; signal?: AbortSignal } = {}): Promise<PacketRun> {
+export async function preparePacketFor(d: PacketTarget, o: { requestedBy?: RequestedBy; ask?: LocalAsk; /** her deep brain; a caller's own `ask` alone asks no other */ deep?: { ask: LocalAsk; reader: () => string }; /** he pressed the card's button, which names the paid brain when one would read; never for a run TIA starts */ mayPay?: boolean; web?: PacketWeb; signal?: AbortSignal } = {}): Promise<PacketRun> {
   const key = intakeKey(d);
   const cur = packetRunFor(key);
   if (cur?.state === 'running') return cur;
-  const deep = o.deep ?? (o.ask ? undefined : createDeepAsk()), name = d.facts?.displayName || d.model;
+  const deep = o.deep ?? (o.ask ? undefined : createDeepAsk({ mayPay: o.mayPay === true })), name = d.facts?.displayName || d.model;
   setRun({ key, name, state: 'running', step: 'Starting', done: 0, total: 0, at: Date.now(), ...(deep ? { reader: deep.reader() } : {}) });
   /* v6.8.8.6 V1 (Ty, 12-05: "Ask TIA to gather the facts" showed nothing of her working): the whole run is working,
      from Starting to its end however it ends. */
