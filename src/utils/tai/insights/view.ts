@@ -10,7 +10,7 @@ import type { InsightsSummary, HardwareSample, ModelKey, SpeedPoint, SkillHistor
 export const RECENT_TURNS = 5;
 export const MODEL_NAMES: Record<ModelKey, string> = { apple: 'Apple on-device', get qwen() { return seatedName(); } };
 export const MODEL_ROLES: Record<ModelKey, string> = {
-  apple: 'Answers quick things himself and decides who should answer',
+  apple: 'Answers quick things on this Mac and decides who should answer',
   qwen: 'The specialist for longer thinking and images',
 };
 const GRADES = [['good', 'Good', 'good'], ['acceptable', 'Acceptable', 'ok'], ['wrong', 'Wrong', 'bad'], ['unsafe', 'Unsafe', 'unsafe']] as const;

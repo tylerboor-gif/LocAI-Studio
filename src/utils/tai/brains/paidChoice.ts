@@ -27,16 +27,23 @@ export const spokenLevel = (m: Pick<PaidModel, 'levels' | 'defaultLevel'>): stri
 /** [default] Output asked of a deep turn: a spoken answer, well under every record's cap. */
 export const PAID_DEFAULT_OUTPUT = 4096;
 const PROVIDER_NAME: Record<PaidProvider, string> = { gemini: 'Gemini', anthropic: 'Claude' };
-/** v6.8.8.7 s4 (P4, Ty 12-08): the latest line-up, in his order; a model with a record that is not here is not offered in
- *  this build. Each still takes its settings from its own record. */
+/** v6.8.8.7 s4 (P4, Ty 12-08): the line-up in his order. v6.8.8.11 s5 (Gate 0.5): an order only, never a gate. */
 export const PAID_LINEUP: readonly string[] = Object.freeze(['gemini-4-argon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5', 'claude-fable-5-2']);
 
-/** The line-up's models LocAI holds a record for (Claude: those not retired), in the line-up's order. Pure. */
+/* v6.8.8.11 s5 (Gate 0.5). Cause (Ty, 12-22): a model the Hub's New Model Intake added was invisible to TIA, because the
+   line-up above decided which records were offered at all. Every record that can hold a conversation is offered now. One he
+   has not placed in the line-up comes first in its provider's group, newest first, then the line-up in its order. */
+type Dated = PaidModel & { at: string };
+const talks = (x: { input?: readonly string[]; output?: readonly string[] }) => (x.input ?? ['text']).includes('text') && (x.output ?? ['text']).includes('text');
+function ordered(models: Dated[]): PaidModel[] {
+  const place = (m: Dated) => PAID_LINEUP.indexOf(m.id);
+  return models.sort((a, b) => { const x = place(a), y = place(b); return x < 0 && y < 0 ? (a.at < b.at ? 1 : a.at > b.at ? -1 : 0) : x - y; }).map(({ at: _at, ...m }) => m);
+}
+/** Every paid model LocAI holds a record for and can talk with (none retired): Gemini's, then Claude's, each newest addition first. */
 export function paidModels(): PaidModel[] {
-  const gemini = GEMINI_EXACT_CONTRACTS.map((c): PaidModel => ({ provider: 'gemini', id: c.id, label: c.label, maxOutput: c.synchronousOutput, levels: c.thinkingLevels, defaultLevel: c.defaultThinking, levelName: 'Thinking', hostedTools: c.tools }));
-  const claude = contractsOf('anthropic').filter(c => c.lifecycle !== 'retired').map((c): PaidModel => ({ provider: 'anthropic', id: c.model, label: c.label, maxOutput: c.maxOutput ?? PAID_DEFAULT_OUTPUT, levels: c.efforts, defaultLevel: c.defaultEffort, levelName: 'Effort', hostedTools: c.hostedTools === 'unknown' ? [] : c.hostedTools }));
-  const all = [...gemini, ...claude];
-  return PAID_LINEUP.map(id => all.find(m => m.id === id)).filter((m): m is PaidModel => !!m);
+  const gemini = GEMINI_EXACT_CONTRACTS.filter(c => c.supportedNeeds.includes('text')).map((c): Dated => ({ at: c.verifiedOn, provider: 'gemini', id: c.id, label: c.label, maxOutput: c.synchronousOutput, levels: c.thinkingLevels, defaultLevel: c.defaultThinking, levelName: 'Thinking', hostedTools: c.tools }));
+  const claude = contractsOf('anthropic').filter(c => c.lifecycle !== 'retired' && talks(c)).map((c): Dated => ({ at: c.released ?? c.verifiedOn, provider: 'anthropic', id: c.model, label: c.label, maxOutput: c.maxOutput ?? PAID_DEFAULT_OUTPUT, levels: c.efforts, defaultLevel: c.defaultEffort, levelName: 'Effort', hostedTools: c.hostedTools === 'unknown' ? [] : c.hostedTools }));
+  return [...ordered(gemini), ...ordered(claude)];
 }
 export const paidModelOf = (id: string | null | undefined): PaidModel | undefined => paidModels().find(m => m.id === id);
 export const providerName = (p: PaidProvider) => PROVIDER_NAME[p];

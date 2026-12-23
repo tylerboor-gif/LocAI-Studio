@@ -105,7 +105,7 @@ try {
     localStorage.setItem('locai.tai.alwaysOn', '1');
     await act(async () => { r = TestRenderer.create(<BackgroundPresenceRetiredNotice />); }); await settle();
     assert.equal(notice(r).length, 1);
-    assert.equal(text(notice(r)[0]).replace('Got it', ''), 'Background presence was replaced by calendar triggers. Create one under What TIA can do › Automations (for example, 10 minutes before each event).');
+    assert.equal(text(notice(r)[0]).replace('Got it', ''), 'Background presence was replaced by calendar triggers. Create one under Abilities › Automations & Retention (for example, 10 minutes before each event).');
     assert.ok(calls.every(c => c.method === 'GET'), 'read only: no trigger is created and nothing is written');
     // Dismissed: gone, and not shown again.
     await act(async () => { r.root.findAll(n => n.type === 'button' && text(n) === 'Got it')[0].props.onClick(); }); await settle();

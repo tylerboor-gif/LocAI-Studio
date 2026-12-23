@@ -1,5 +1,5 @@
 // v6.8.8.9 session 9, Gate B follow-ups (B1, B2, B3) mounted: the two screens Lane K left to their own files. The real TaiToday ("Who answered
-// today", right after its readouts) and the real TaiTranscriptHistory (Activity › Conversations: the brain chips under its head, each dot in its
+// today", in its side column) and the real TaiTranscriptHistory (Activity › Conversations: the brain chips under its head, each dot in its
 // brain's tint), over stand-in records for five brains: Apple on this Mac, the private cloud, Qwen, Gemma and a paid model (Gemini 4 Hydrogen).
 // Made-up turns and conversations, fixed made-up times (Today's clock is given; nothing reads the date the test runs on). No model, no network. $0.
 // Proves:
@@ -55,7 +55,9 @@ await provesAsync({ ...C, id: 'v6889.s9.b1.today_shows_who_answered_today_every_
   const m = await mount(<TaiToday queue={createJobQueue({ persist: () => undefined })} now={() => NOW} readTurns={readTurns} />);
   try {
     const pane = q(m.host, '[data-tai-today-brains]'); assert.ok(pane, 'the pane is on Today');
-    assert.equal(q(m.host, '[data-tai-today-readouts]')?.nextElementSibling, pane, 'right after the readouts');
+    // v6.8.8.11 Gate Z.0 (rule 19): it stands in the side column with his day, between Your day and Closed today (it stood right after the readouts).
+    assert.ok(pane!.parentElement?.classList.contains('ui-page-side'), 'in the side column');
+    assert.equal(pane!.previousElementSibling?.hasAttribute('data-tai-today-day'), true, 'after Your day'); assert.equal(pane!.nextElementSibling?.hasAttribute('data-tai-today-closed'), true, 'before Closed today');
     assert.match(text(q(pane!, 'h2, h3, h4')), /^Who answered today/);
     const rows = qa(pane!, '[data-brain-row]');
     assert.deepEqual(rows.map(r => r.getAttribute('data-brain-row')), ['apple', 'pcc', 'local:qwen3.5-4b', 'local:gemma4-e4b', 'paid:gemini-4-hydrogen'], 'every brain of the one list, in its order');

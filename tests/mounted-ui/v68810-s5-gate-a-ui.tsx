@@ -123,7 +123,8 @@ await provesAsync({ ...C, id: 'v68810.s5.ga.drawer_has_no_minimize_or_close_one_
     const labels = [...look.querySelectorAll('label.tai-range')].map(l => l.querySelector('span')!.textContent);
     assert.deepEqual(labels, ['Volatility', 'Horizon intensity', 'Black point'], 'the three sliders, together, in order');
     assert.equal(look.querySelectorAll('input[type="range"]').length, 3);
-    assert.equal(qa('[data-taui-drawer] label.tai-range').filter(l => !look.contains(l)).length, 0, 'the other advanced sliders stay in the advanced pill, not loose in the drawer');
+    const dreaming = q('[data-taui-drawer] [data-taui-dreaming]')!; assert.ok(dreaming, 'v6.8.8.11 s2: the Dreaming sliders have their own card');
+    assert.equal(qa('[data-taui-drawer] label.tai-range').filter(l => !look.contains(l) && !dreaming.contains(l)).length, 0, 'the other advanced sliders stay in the advanced pill, not loose in the drawer');
     const volatility = look.querySelector('input')!; await act(async () => reactProps(volatility).onChange({ target: { value: '37' } })); await settle(20);
     assert.equal(volatility.getAttribute('value'), '37', 'a slider changes the look');
     // the horizon fold keeps its switch and its advanced pill
@@ -147,7 +148,7 @@ await provesAsync({ ...C, id: 'v68810.s5.ga.previewer_play_draws_the_state_stop_
     assert.equal(row().getAttribute('data-taui-visual-preview'), 'document-work'); assert.equal(runtime(), 'document-edit', 'the scene is drawn in Document work'); assert.equal(visualPreviewPlaying(), 'document-work');
     assert.ok(stop() && !play(), 'Play becomes Stop');
     // choose another while playing: it plays that one
-    await click(row().querySelector('.ui-select-button'), 'the list'); assert.equal(qa('[role="listbox"] [role="option"]').length, 12, 'twelve states to choose');
+    await click(row().querySelector('.ui-select-button'), 'the list'); assert.equal(qa('[role="listbox"] [role="option"]').length, 15, 'every state to choose');
     await click(q('[role="listbox"] [data-value="speaking"]'), 'Speaking'); assert.equal(runtime(), 'speaking'); assert.equal(row().getAttribute('data-taui-visual-preview'), 'speaking'); assert.equal(q('.tai-host')!.dataset.taiMic, 'off');
     await click(row().querySelector('.ui-select-button'), 'the list'); await click(q('[role="listbox"] [data-value="listening"]'), 'Listening');
     assert.equal(runtime(), 'listening'); assert.equal(q('.tai-host')!.dataset.taiMic, 'on', 'a previewed listening draws the hot microphone look');

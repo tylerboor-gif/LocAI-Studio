@@ -1,0 +1,15 @@
+export type PreviewProvider = 'gemini' | 'xai';
+export declare const XAI_VOICE_ROSTER: readonly { readonly id: string; readonly label: string }[];
+export declare const XAI_REALTIME_VOICES: readonly string[];
+export declare const PREVIEW_PROVIDERS: readonly PreviewProvider[];
+export declare const PREVIEW_TEXT_MAX: number;
+export declare const PREVIEW_TEXT_DEFAULT: string;
+export declare const PREVIEW_MODEL: Readonly<Record<PreviewProvider, string>>;
+export declare function previewText(text: unknown): string | null;
+export declare function previewVoice(provider: PreviewProvider, voiceId: unknown): string | null;
+export declare const previewIdentity: (provider: PreviewProvider, voiceId: string, text: string) => string;
+export declare const XAI_TTS_USD_PER_CHAR: number;
+export declare const GEMINI_TTS_PRICE_CHANGE_AT: number;
+export declare const GEMINI_AUDIO_TOKENS_PER_SECOND: number;
+export declare const geminiTtsRate: (at: number) => { textIn: number; audioOut: number };
+export declare function previewUsd(o: { provider: PreviewProvider; tier?: 'free' | 'paid'; text: string; at: number; usage?: { promptTokenCount?: number; candidatesTokenCount?: number } | null; seconds?: number | null }): number;

@@ -61,7 +61,8 @@ await provesAsync({ ...C, id: 'v6889.s2.e2.e4.a_stored_qwen_session_shows_the_hy
       const card = q(m.host, '[data-tai-model-settings]')!; assert.ok(card, mode);
       assert.equal(card.getAttribute('data-tai-model-settings'), 'qwen-apple', `${mode}: the Apple + deep brain card's settings, never a qwen card`);
       assert.equal(card.getAttribute('data-provider'), 'qwen', `${mode}: Deep brain on this Mac: Qwen's tint`);
-      assert.match(card.textContent ?? '', /Qwen \+ Apple · parameters/, 'named for the seat');
+      // v6.8.8.11 Gate Z.0 (rule 19): the heading names the model whose sliders are under it; the section is still named for the pair.
+      assert.equal(card.querySelector('h4')!.textContent, `${DEFAULT_LOCAL_MODEL.label} · parameters`); assert.equal(card.getAttribute('aria-label'), 'Qwen + Apple settings', 'named for the seat');
       await act(async () => { saveDeepBrain('pcc'); }); await settle(60);
       assert.equal(q(m.host, '[data-tai-model-settings]')!.getAttribute('data-provider'), 'hybrid', `${mode}: back on the private cloud the tint follows, with the card open`);
       assert.match(q(m.host, '[data-tai-model-settings]')!.textContent ?? '', /Apple \+ Private Cloud · parameters/);

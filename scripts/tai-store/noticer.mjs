@@ -16,6 +16,7 @@
 // The finished session's summary is saved as an `episode` (kind) with its date and a link to the transcript, made from
 // the turns that carry no private source.
 import { NOTICE_CATEGORIES, NEAR_DUPLICATE, wordSimilarity } from './memory.mjs';
+import { normalizeLabels } from './memoryTags.mjs';
 const UNSURE_DROP = Object.freeze({ 'held-during-playback': 'heldDuringPlayback', 'suppressed-words': 'suppressedWords', 'overlapping-audio': 'overlappingAudio', 'closed-while-voiced': 'closedWhileVoiced' });
 import { explicitOnly } from './explicit-screen.mjs';
 
@@ -46,6 +47,12 @@ const KINDS = Object.freeze(['fact', 'preference', 'event', 'note']);
    before (r4 a decision, r5 a commitment: not kept, or refused as not distilled). Now: no worked example, and the sentence
    states whichever of the six it is. G3's refusals (judgeProposal: opens with Ty, no quote, two content words) stand. */
 export const NOTICE_INSTRUCTIONS = "You read one thing Ty said to TIA, their assistant, and decide whether it states something lasting about Ty that is worth remembering: a stable fact about them, a preference, an ongoing project, a decision they made, a commitment, or a date that matters. Small talk, greetings, one-off questions and requests, and passing remarks or maybes are not worth keeping. Use only what Ty's own words say; never add or guess anything. Ty correcting a word TIA heard or read wrong, or spelling a word out for her, is not a preference or a fact about him: set keep to false. When it is worth keeping, write it as one plain sentence that starts with \"Ty\" and states the fact, preference, project, decision, commitment or date in his terms, without filler and without quoting him. When his words stop mid-thought, set keep to false. When unsure, set keep to false.";
+/* v6.8.8.11 session 4 (Gate A2): the topics a memory is about, asked for in the same read, so finding it later is a lookup.
+   They are filing words and may be broader than his own ("audio" for his monitors), so they are not held to his words;
+   what they may not do is say something explicit-only that the memory itself does not (proposedLabels). */
+const LABELS_FIELD = Object.freeze({ name: 'labels', kind: 'string', description: 'Two to four short topic labels to file it under, lower case, separated by commas, like "studio, audio". Topics only, never a person or a feeling.' });
+/** The model's labels as they are stored; one that would say something explicit-only is left out unless he asked. Pure. */
+export const proposedLabels = (v, explicit = false) => normalizeLabels(typeof v === 'string' ? v : '').filter(l => explicit || !explicitOnly(l.replace(/-/g, ' ')));
 export const NOTICE_SCHEMA = Object.freeze({
   name: 'NoticedMemory',
   fields: [
@@ -58,6 +65,7 @@ export const NOTICE_SCHEMA = Object.freeze({
        to-do on Today. Whether something is owed is now the model's own typed answer, never a phrase list: only an owed
        commitment becomes an open loop (standing/board.ts). */
     { name: 'owed', kind: 'boolean', description: 'True only when Ty still has to do something because of this (an action he owes or said he will do). False for a fact about him, a state he is in, a relationship, a preference, or something already done.' },
+    LABELS_FIELD,
   ],
 });
 /* v6.8.8.6 session 5B (R6): tai-mxc8s1ad's carried summary turned a failed search into a want ("you're still hunting for
@@ -68,7 +76,7 @@ export const NOTICE_SCHEMA = Object.freeze({
 export const SUMMARY_NOT_WANTS = 'A web search that found nothing, and Ty correcting a word TIA heard or read wrong, are not things he wants or prefers: say them as what happened, or leave them out.';
 export const EPISODE_INSTRUCTIONS = `Summarize conversations faithfully and briefly. Keep what was asked, what was decided and anything left open. ${SUMMARY_NOT_WANTS} No commentary.`;
 // v6.8.8.3 Gate C: the same call also names the conversation (TIA › Activity › Conversations shows it), kept as the episode's subject.
-export const EPISODE_SCHEMA = Object.freeze({ name: 'Episode', fields: [{ name: 'summary', kind: 'string', description: 'The summary, under 90 words.' }, { name: 'title', kind: 'string', description: 'A title for this conversation, three to seven words, as Ty would name it. No quotation marks.' }] });
+export const EPISODE_SCHEMA = Object.freeze({ name: 'Episode', fields: [{ name: 'summary', kind: 'string', description: 'The summary, under 90 words.' }, { name: 'title', kind: 'string', description: 'A title for this conversation, three to seven words, as Ty would name it. No quotation marks.' }, LABELS_FIELD] });
 export const EPISODE_TITLE_CHARS = 72;
 
 /* ── the deterministic screen (explicit-only categories): explicit-screen.mjs, shared with the handover note (v6.8.7.4 D3) ── */
@@ -198,7 +206,7 @@ export function judgeProposal(turn, values, { explicit = false } = {}) {
      least two content words of its own; anything else is refused, with its reason, and nothing is stored. */
   if (!/^(?:ty|the (?:boss|owner))\b/i.test(text) || /^ty said\b/i.test(text) || /["“”]/.test(text)) return { refuse: 'not-distilled' };
   if (content(text).length < 2) return { refuse: 'fragment' };
-  return { keep: { text: text.replace(/^the (?:boss|owner)\b/i, 'Ty'), kind: KINDS.includes(v.kind) ? v.kind : 'fact', category, subject: clean(v.subject).slice(0, 60) || null, owed: v.owed === true, turnId: turn.id } };
+  return { keep: { text: text.replace(/^the (?:boss|owner)\b/i, 'Ty'), kind: KINDS.includes(v.kind) ? v.kind : 'fact', category, subject: clean(v.subject).slice(0, 60) || null, owed: v.owed === true, labels: proposedLabels(v.labels, explicit), turnId: turn.id } };
 }
 
 const WHY = { 'about-you': 'a fact about you', preference: 'a preference of yours', project: 'something you are working on', decision: 'a decision you made', commitment: 'something you committed to', date: 'a date that matters to you',
@@ -234,7 +242,7 @@ export async function noticeSession(session, { decide, store, now = () => Date.n
     const j = judgeProposal(turn, values);
     if (j.refuse) { report.refused.push({ turnId: turn.id, reason: j.refuse }); continue; }
     const at = new Date(now()).toISOString().slice(0, 10);
-    const r = store.put({ text: j.keep.text, kind: j.keep.kind, source: 'tai-noticed', category: j.keep.category, subject: j.keep.subject, owed: j.keep.owed === true,
+    const r = store.put({ text: j.keep.text, kind: j.keep.kind, source: 'tai-noticed', category: j.keep.category, subject: j.keep.subject, owed: j.keep.owed === true, labels: j.keep.labels,
       why: `You mentioned it in conversation on ${at}: ${WHY[j.keep.category]}.`, sourceRefs: [`turn:${turn.id}`, `session:${report.sessionId}`] }, { by: 'noticer', turnRef: turn.id });
     if (r.refused) report.refused.push({ turnId: turn.id, reason: r.refused });
     else if (r.duplicate) report.reinforced.push(r.memory.id);
@@ -274,7 +282,7 @@ export async function keepTold(turn, { decide, store, kept = null, sessionId = n
   const j = judgeProposal({ id, text }, values, { explicit });
   if (j.refuse) return { kept: null, refused: j.refuse };
   const at = new Date(now()).toISOString().slice(0, 10);
-  const r = store.put({ text: j.keep.text, kind: j.keep.kind, source: 'tai-learned', category: j.keep.category, subject: j.keep.subject, owed: j.keep.owed === true,
+  const r = store.put({ text: j.keep.text, kind: j.keep.kind, source: 'tai-learned', category: j.keep.category, subject: j.keep.subject, owed: j.keep.owed === true, labels: j.keep.labels,
     why: `You told TIA to keep it on ${at}: ${WHY[j.keep.category]}.`, sourceRefs: [`turn:${id}`, ...(sessionId ? [`session:${String(sessionId).slice(0, 120)}`] : [])] }, { by: 'tai', turnRef: id });
   if (r.skipped) return { kept: null, refused: r.skipped };
   if (r.refused || !r.memory) return { kept: null, refused: r.refused ?? 'not-stored' };
@@ -310,13 +318,13 @@ export async function saveEpisode(session, { decide, store, signal = null }) {
   // v6.8.7.3 Checkpoint A: a one-question conversation is still a conversation ("what did we talk about last time?"
   // found nothing after the owner's single-question sessions). It needs one owner turn and a reply of some length.
   if (t.ownerTurns < 1 || !t.hasReply || t.text.length < 80) return { saved: false, reason: 'too-short' };
-  let summary = clean(session?.summary), title = '';
+  let summary = clean(session?.summary), title = '', labels = [];
   if (!summary) {
-    try { const v = (await decide(`Summarize this conversation in under 90 words. Keep what was asked, what was decided and what is still open. ${SUMMARY_NOT_WANTS} Then give it a short title.\n\n${t.text}`, EPISODE_INSTRUCTIONS, EPISODE_SCHEMA, signal)).values; summary = clean(v?.summary); title = clean(v?.title).slice(0, EPISODE_TITLE_CHARS); }
+    try { const v = (await decide(`Summarize this conversation in under 90 words. Keep what was asked, what was decided and what is still open. ${SUMMARY_NOT_WANTS} Then give it a short title.\n\n${t.text}`, EPISODE_INSTRUCTIONS, EPISODE_SCHEMA, signal)).values; summary = clean(v?.summary); title = clean(v?.title).slice(0, EPISODE_TITLE_CHARS); labels = proposedLabels(v?.labels); }
     catch { return { saved: false, reason: 'model-unavailable' }; }
   }
   if (summary.length < 20) return { saved: false, reason: 'no-summary' };
-  const r = store.put({ text: summary.slice(0, 900), kind: 'episode', source: 'tai-noticed', createdAt: Number(session?.startedAt) || undefined, why: 'A summary of a past conversation.', ...(title ? { subject: title } : {}),
+  const r = store.put({ text: summary.slice(0, 900), kind: 'episode', source: 'tai-noticed', createdAt: Number(session?.startedAt) || undefined, why: 'A summary of a past conversation.', ...(title ? { subject: title } : {}), labels,
     // v6.8.7.4 D3: whether any turn of the session was made from a private source (its lineage included). The summary is
     // made without those turns, but the handover note takes the safer reading and leaves such a conversation out.
     sourceRefs: [`transcript:${sessionId}`, (session?.turns ?? []).some(t => t?.restricted) ? 'restricted:session' : 'restricted:none'], importKey: `episode:${sessionId}`.slice(0, 80) }, { by: 'noticer' });

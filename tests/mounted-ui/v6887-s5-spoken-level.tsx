@@ -63,25 +63,26 @@ proves({ ...C, id: ID('every_model_in_the_lineup_starts_at_its_lowest_level_hydr
 
 await provesAsync({ ...C, id: ID('the_card_starts_low_says_why_and_his_pick_holds'), sourceRef: 'TaiPaidCloudSettings.tsx pickModel, the level row and data-tai-paid-level-note' }, async () => {
   fresh(); keys(); selectPaidCard(true);
+  // v6.8.8.11 Gate Z.0 (rule 19): the note is one short line, the same for both providers.
   const m = await mount(<TaiPaidCloudSettings />);
   const level = () => q(m.host, '[data-tai-paid-level]'), note = () => q(m.host, '[data-tai-paid-level-note]'), on = () => [...m.host.querySelectorAll('[data-tai-paid-level] [role="radio"][aria-checked="true"]')].map(b => b.textContent);
   try {
     assert.equal(paidChoice()!.model, 'gemini-4-hydrogen'); assert.equal(paidChoice()!.level, 'low', 'selected: low'); assert.deepEqual(on(), ['Low']);
     assert.match(level().querySelector('.taui-control-head')!.textContent!, /Low \(for a spoken answer\)/, 'the head says what the start is for');
-    assert.match(note().textContent!, /^Starts at low, the lowest thinking level its record allows: quickest for a spoken answer\. High is its own default; your choice holds for this run\.$/, `Gemini's words (${note().textContent})`);
+    assert.match(note().textContent!, /^Starts at low, the quickest for a spoken answer; high is its own default\.$/, `Gemini's words (${note().textContent})`);
     // he picks the record's default: it holds, and the head says so
     await click([...level().querySelectorAll('[role="radio"]')].find(b => b.textContent === 'High'));
     assert.equal(paidChoice()!.level, 'high'); assert.match(level().querySelector('.taui-control-head')!.textContent!, /High \(its default\)/); assert.match(note().textContent!, /Starts at low/, 'the note stays: it says where it starts, not where it is');
     // another Gemini model: low again
     await click(q(m.host, '[data-tai-paid-model="gemini-4-carbon"]')); assert.equal(paidChoice()!.model, 'gemini-4-carbon'); assert.equal(paidChoice()!.level, 'low', 'a model pill starts at its lowest');
-    assert.match(note().textContent!, /^Starts at low.*Medium is its own default/, 'the note names that record\'s default (Carbon: medium)');
+    assert.match(note().textContent!, /^Starts at low.*medium is its own default/, 'the note names that record\'s default (Carbon: medium)');
     // Claude: Sonnet 5.5 at low, in Claude's words
     await click([...m.host.querySelectorAll('[data-tai-paid-provider] [data-segment]')].find(s => s.getAttribute('data-segment') === 'anthropic'));
     assert.equal(paidChoice()!.model, 'claude-sonnet-5-5'); assert.equal(paidChoice()!.level, 'low', 'Sonnet 5.5: low');
-    assert.match(note().textContent!, /^Starts at low, the lowest effort level its record allows: quickest for a spoken answer\. High is its own default; your choice holds for this run\.$/, `Claude's words (${note().textContent})`);
+    assert.match(note().textContent!, /^Starts at low, the quickest for a spoken answer; high is its own default\.$/, `Claude's words (${note().textContent})`);
     await click([...level().querySelectorAll('[role="radio"]')].find(b => b.textContent === 'Max')); assert.equal(paidChoice()!.level, 'max', 'his pick holds');
     await click(q(m.host, '[data-tai-paid-model="claude-opus-5-5"]')); assert.equal(paidChoice()!.level, 'low', 'a model pill starts low again (a new model, a new start)');
-    assert.match(note().textContent!, /Medium is its own default/);
+    assert.match(note().textContent!, /medium is its own default/);
   } finally { await m.unmount(); fresh(); }
 });
 

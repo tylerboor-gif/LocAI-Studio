@@ -56,7 +56,7 @@ await provesAsync({ ...C, id: 'v6865.g5.search_query_goes_before_indexing_batche
   try {
     const records = Array.from({ length: 70 }, (_, i) => ({ id: `g5-${i}`, prompt: `background prompt ${i}` }));
     const indexing = ensureEmbeddings(records, '');
-    await tick();
+    while (!calls.length) await tick();   // v6.8.8.11 s4: the first batch is running, however busy the machine (a fixed 5 ms lost beside other tests)
     const ranking = semanticRank('live question', '', records.slice(0, 3));
     await tick(); first.open();
     await Promise.all([indexing, ranking]);
@@ -78,7 +78,7 @@ await provesAsync({ ...C, id: 'v6865.g5.recall_bounded_wait_dedupe_and_index_yie
     const t0 = Date.now();
     const r = await store.search({ text: 'slow synthetic fact' });
     assert.ok(Date.now() - t0 < 250, `answered within the bound (${Date.now() - t0} ms)`);
-    assert.equal(r.basis, 'keyword'); assert.equal(r.fallback, 'query-embedding-slow');
+    assert.equal(r.basis, 'fts5'); assert.equal(r.fallback, 'query-embedding-slow');
     slowQuery = false; await tick(320);
     // Deduplicated: two identical concurrent queries embed once.
     const before = embeds.length;

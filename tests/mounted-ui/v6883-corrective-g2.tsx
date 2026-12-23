@@ -2,7 +2,7 @@
 //   Activity: the scan's "Uncertain" cause (outcomeKey), the strip's counts, one ChipFilter row with counts and the Needs a
 //   look filter, a day folds and opens, the inspector only when a row is picked (four fields).
 //   Conversations: five rows, Show all in a popover with its own search, the label follows who answered.
-//   Abilities: a card per ability with its toggle in the card head, Asks first / On her own, "Asks every time".
+//   Abilities: a row per source with its one toggle beside its title (v6.8.8.11 s5), Asks first / On her own, "Asks every time".
 //   Memory: tabs, Working habits (Undo, Delete, empty text). Session usage: MLX only for Qwen. SettingRow 'beside'. TaiJobs hideEmpty.
 // Real components against the fixture launcher / a stand-in launcher ($0, no model, no network).
 import '../support/setup';
@@ -208,7 +208,7 @@ setNativeTransportForTests((async (url: string, init?: RequestInit) => {
 const mod = (id: string, extra: Record<string, unknown> = {}) => ({ id, version: '1', operations: [] as string[], readiness: 'ready', readinessReason: '', permission: 'not-required', ...extra });
 const cardOf = (id: string) => q(`[data-tai-capability="${id}"]`);
 const runsGroup = (id: string) => q('[role="radiogroup"]', cardOf(id)!);
-await provesAsync({ claim: undefined as never, id: 'v6883.g2.abilities_cards_toggle_in_the_head_asks_first_and_every_time', evidence: ['mounted-ui', 'production-behavior'], sourceRef: 'TaiCapabilitiesView cards (ui Card), RunsChoice → shortcutPrefs.capabilitiesAsk → appleTools.appleToolEligible' }, async () => {
+await provesAsync({ claim: undefined as never, id: 'v6883.g2.abilities_cards_toggle_in_the_head_asks_first_and_every_time', evidence: ['mounted-ui', 'production-behavior'], sourceRef: 'TaiCapabilitiesView source rows (SourceRow), RunsChoice → shortcutPrefs.capabilitiesAsk → appleTools.appleToolEligible' }, async () => {
   resetShortcutPrefsForTests(); resetDispatcherForTests(); saveCloudPrefs({ ...CLOUD_PREF_DEFAULTS }); resetLedger(['calendar-read']);
   setDispatchInputsForTests((): ResolverInputs => ({ asOf: Date.now(), native: { apps: { senses: { state: 'ready', modules: [
     mod('calendar', { operations: ['upcoming', 'create', 'deleteCreated', 'requestAccess'], permission: { calendar: 'granted' } }), mod('spotlight', { operations: ['search'] }), mod('reminders', { operations: ['read', 'lists'], permission: { reminders: 'granted' } }),
@@ -216,14 +216,14 @@ await provesAsync({ claim: undefined as never, id: 'v6883.g2.abilities_cards_tog
     consent: { capabilities: Object.values(ledger) } as never, shortcuts: loadShortcutPrefs(), cloud: loadCloudPrefs(), reserved: { 'TAI Save to Notes': true, 'TAI Read Note': true, 'TAI Cloud': true, 'TAI ChatGPT': false }, navigator: true }));
   await act(async () => root.render(<TaiCapabilitiesView />)); await settle(150); await settle(150);
   try {
-    // one card per ability; the toggle is inside the card's head, beside the label and its one status chip
-    const cards = qa('[data-tai-capability]'); assert.ok(cards.length >= 15, `${cards.length} cards`);
+    // one row per ability; its one On switch stands beside the title (v6.8.8.11 s5: rows where there were cards)
+    const cards = qa('[data-tai-capability]'); assert.ok(cards.length >= 15, `${cards.length} rows`);
     const ids = cards.map(c => c.dataset.taiCapability).filter(id => id !== 'sense.mail.read');
-    assert.equal(new Set(ids).size, ids.length, 'one card per ability');
-    for (const c of cards) { assert.ok(c.classList.contains('ui-card'), `${c.dataset.taiCapability} is a Card`); if (Array.from(c.querySelectorAll('[role="switch"]')).some(s => !s.closest('[data-tai-paid-sight]'))) assert.ok(c.querySelector(':scope > .ui-card-head [role="switch"]'), `${c.dataset.taiCapability}: toggle in the head`); }
+    assert.equal(new Set(ids).size, ids.length, 'one row per ability');
+    for (const c of cards) { assert.ok(c.classList.contains('tai-source'), `${c.dataset.taiCapability} is a source row`); assert.ok(qa('.tai-source-on [role="switch"]', c).length <= 1); assert.equal(qa('.tai-source-runs [role="switch"], .tai-source-what [role="switch"]', c).length, 0, `${c.dataset.taiCapability}: no other On switch`); }
     const cal = cardOf('sense.calendar.read')!;
-    assert.equal(qa('[data-tai-ability-status]', q('.ui-card-head', cal)!).length, 1, 'one status chip beside the title and the toggle');
-    assert.ok(q(':scope > .ui-card-text', cal), 'the description is on its own line'); assert.equal(qa('input[type="checkbox"], select', host).length, 0, 'no checkbox, no native select');
+    assert.equal(qa('[data-tai-ability-status]', q('.tai-source-title', cal)!).length, 1, 'one status chip beside the title');
+    assert.ok(q('.tai-source-says', cal), 'the description is on its own line'); assert.equal(qa('input[type="checkbox"], select', host).length, 0, 'no checkbox, no native select');
     assert.equal(q('.ui-disclosure-button', host), null, 'no caret fold');
     // Asks first / On her own on a card that is on and may be called by the model
     const g = runsGroup('sense.calendar.read')!; assert.ok(g, 'the card has Asks first / On her own');
@@ -244,8 +244,8 @@ await provesAsync({ claim: undefined as never, id: 'v6883.g2.abilities_cards_tog
     }
     assert.equal(abilityRuns(fakeCap('read', 'auto'), true).kind, 'choice', 'only a read that runs on its own has the choice');
     assert.deepEqual(abilityRuns(fakeCap('read', 'auto'), false), { kind: 'fixed', text: 'Only when you ask (Let TIA decide is off)' });
-    const del = cardOf('sense.calendar.delete-created')!;
-    if (del.querySelector('[role="switch"][aria-checked="true"]')) assert.match(del.textContent!, /Asks every time/, 'a delete card says it asks every time'); else assert.equal(runsGroup('sense.calendar.delete-created'), null, 'a delete never gets the choice');
+    // v6.8.8.11 s5: LocAI's own delete has no switch and no row of its own; it is named in its group's Always on line, with no choice
+    assert.ok(cardOf('sense.calendar.delete-created') === null && qa('[data-tai-always-on]').some(p => p.dataset.taiAlwaysOn!.split(' ').includes('sense.calendar.delete-created')), 'a delete never gets the choice');
     // rewritten for v6.8.8.9 s9 (S8, Ty 12-18): an event has the choice, Asks first by default; a create of another kind (Save to Apple Notes) does not
     assert.ok(runsGroup('sense.calendar.create') !== null, 'an event has the choice'); assert.equal(qa('[role="radio"]', runsGroup('sense.calendar.create')!).find(b => b.getAttribute('aria-checked') === 'true')!.dataset.segment, 'ask', 'Asks first by default');
     const notes = cardOf('minutes.notes-send'); if (notes) assert.ok(runsGroup('minutes.notes-send') === null, 'Save to Apple Notes gets no choice');
@@ -253,7 +253,7 @@ await provesAsync({ claim: undefined as never, id: 'v6883.g2.abilities_cards_tog
 });
 
 /* ── Memory ─────────────────────────────────────────────────────────────────────────────────────────────────────── */
-await provesAsync({ claim: undefined as never, id: 'v6883.g2.memory_tabs_and_working_habits', evidence: ['mounted-ui', 'production-behavior'], sourceRef: 'TaiMemoryPanel tabs + Working habits ← GET /tai/sleep/habits, POST undo, POST habit-delete' }, async () => {
+await provesAsync({ claim: undefined as never, id: 'v6883.g2.memory_tabs_and_working_habits', evidence: ['mounted-ui', 'production-behavior'], sourceRef: 'TaiMemoryPanel views + Working habits ← GET /tai/sleep/habits, POST undo, POST habit-delete' }, async () => {
   const habit = { id: 'hab-1', text: 'Keep answers to two sentences unless asked for more.', proven: false, changeId: 'chg-1', reason: 'You asked for shorter answers twice.', evidence: { conversations: 2, turns: 4 }, watch: { seen: 7, of: 25 }, seat: 'apple', at: Date.now() - DAY, category: 'verbosity' };
   let habits: unknown[] = [habit]; const posts: Array<{ path: string; body: Record<string, unknown> }> = [];
   setSleepTransportForTests((async (url: string, init?: RequestInit) => {
@@ -265,9 +265,11 @@ await provesAsync({ claim: undefined as never, id: 'v6883.g2.memory_tabs_and_wor
   await act(async () => root.render(<TaiMemoryPanel />)); await settle(200); await settle(200);
   try {
     assert.ok(q('[data-tai-memory-kpis]'), 'a KPI strip first');
-    assert.deepEqual(qa('[role="tablist"][aria-label="Memory"] [role="tab"]').map(t => t.textContent), ['About Ty', 'What she learned', 'Working habits', 'Past conversations', 'Storage'], 'the group tabs');
+    assert.deepEqual(qa('[role="tablist"][aria-label="Memory"] [role="tab"]').map(t => t.textContent), ['What TIA knows', 'Past conversations', 'Manage & export'], 'the three views');
     assert.equal(q('.ui-disclosure-button', host), null, 'no caret fold'); assert.equal(q('details', host), null);
-    const tab = async (label: string) => click(qa('[role="tab"]').find(t => t.textContent === label));
+    const view = async (label: string) => click(qa('[role="tab"]').find(t => t.textContent === label));
+    const tab = async (label: string) => { if (label === 'Working habits') { await view('Past conversations'); await click(q('[data-chip="habits"]')); } else await view(label); };
+    await tab('Working habits');
     await tab('Working habits');
     const card = q('[data-tai-habit="hab-1"]')!; assert.ok(card, 'her habit is a card');
     assert.match(card.textContent!, /Keep answers to two sentences/); assert.match(card.textContent!, /From 2 conversations, 4 turns/, 'its evidence'); assert.match(card.textContent!, /watching: 7 of 25 turns seen/, 'its watch progress');
@@ -277,10 +279,10 @@ await provesAsync({ claim: undefined as never, id: 'v6883.g2.memory_tabs_and_wor
     assert.match(q('[data-tai-habits-empty]')!.textContent!, /^No habits yet\./); assert.equal(q('[data-tai-habits-empty]')!.textContent, HABITS_EMPTY);
     assert.equal(HABITS_EMPTY, 'No habits yet. She forms one when you steer her the same way in two conversations.', 'the empty text, as asked');
     habits = [habit]; posts.length = 0;
-    await tab('About Ty'); await click(qa('button').find(b => b.textContent === 'Refresh')); await settle(100); await tab('Working habits');
+    await view('What TIA knows'); await click(qa('button').find(b => b.textContent === 'Refresh')); await settle(100); await tab('Working habits');
     await click(q('[data-tai-habit-delete]', q('[data-tai-habit="hab-1"]')!));
     assert.deepEqual(posts, [{ path: '/tai/sleep/habit-delete', body: { changeId: 'chg-1' } }], 'Delete calls habit-delete (it may form again)');
-    await tab('Storage'); assert.match(q('[data-memory-import]')!.textContent!, /Browser copy[\s\S]*Retired/, 'the browser copy is a Storage card, retired');
+    await view('Manage & export'); assert.doesNotMatch(host.textContent!, /Browser copy/, 'the retired browser copy has no card');
   } finally { await act(async () => root.render(<></>)); setSleepTransportForTests(null); }
 });
 

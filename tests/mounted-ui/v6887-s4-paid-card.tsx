@@ -3,7 +3,8 @@
 // state; keys are made up and set through setPaidKeysForTests; no model, no provider call, no network. $0.
 // Proves: P1 the card sits right after Apple + Private Cloud; choosing it sets the paid choice and the host does not save the
 // choice (onSelectMode gets {sessionOnly:true}, the saved next-session card stays) while another card clears it and is saved;
-// its settings show only while it is selected and Brains settings no longer carry a paid block; the card is never blocked (v6.8.8.10
+// its settings show only while it is selected and Brains settings no longer carry a paid block; (v6.8.8.11 s5: the pills are the provider's
+// three pins, every other model is in "All models": v68811-s5-gate-b-ui.tsx) the card is never blocked (v6.8.8.10
 // s5 Z0.2: with Zero-egress on or Paid brain off it is still chosen and carries a note); P4/P7 the settings are the line-up as pills (Hydrogen, then Sonnet 5.5 on switching to Claude), levels and
 // output from the record, the record's own tools as toggles, all off, none for computer use; P3 the chip leads with Apple's
 // mark and the provider's glyph, never the words "Private cloud:"; P6 turning a source on with Zero-egress on says Zero-egress is
@@ -15,7 +16,7 @@ import { createRoot } from 'react-dom/client';
 import { TestLab } from '../../src/pages/TestLab';
 import { BannerSlot } from '../../src/components/TipsSlot';
 import { TaiPaidCloudSettings } from '../../src/components/TaiPaidCloudSettings';
-import { TaiPaidSightCard, takePaidSightRequest } from '../../src/components/TaiPaidSight';
+import { CloudMaySee, takePaidSightRequest } from '../../src/components/TaiPaidSight';
 import { TiaQuotaChip } from '../../src/components/TiaQuotaChip';
 import { TaiSessionUsage } from '../../src/components/TaiSessionUsage';
 import { PrivateCloudUse } from '../../src/components/PrivateCloudUse';
@@ -65,7 +66,7 @@ await provesAsync({ ...C, id: 'v6887.s4.p1.the_paid_card_follows_apple_private_c
   const picked = (id: string) => rail.querySelector(`[data-tai-model-card="${id}"] [role="radio"]`)?.getAttribute('aria-checked');
   try {
     await act(async () => root.render(<><BannerSlot /><TestLab active settingsRailEl={rail} usageRailEl={usage} onNavigate={async () => { throw Error('No automatic navigation'); }} /></>)); await settle();
-    assert.deepEqual(cards().slice(1, 4), ['qwen-apple', 'paid-apple', 'macgpt'], 'directly after Apple + Private Cloud (v6.8.8.9 s2, E2: the Qwen card before it is retired)');
+    assert.deepEqual(cards().slice(1, 4), ['qwen-apple', 'paid-apple', 'xai-realtime'], 'directly after Apple + Private Cloud (v6.8.8.9 s2, E2: the Qwen card before it is retired)');
     assert.match(rail.querySelector('[data-tai-model-card="paid-apple"]')!.textContent!, /Apple \+ Paid Cloud/); assert.match(rail.querySelector('[data-tai-model-card="qwen-apple"]')!.textContent!, /Apple \+ Private Cloud/);
     assert.equal(picked('apple-intelligence'), 'true'); assert.equal(picked('paid-apple'), 'false'); assert.equal(paidChoice(), null); assert.equal(rail.querySelector('[data-tai-paid-settings]'), null, 'its settings are not shown until it is selected');
     // choose the paid card: the choice is set, the card is the one chosen, the saved next-session card stays
@@ -82,6 +83,7 @@ await provesAsync({ ...C, id: 'v6887.s4.p1.the_paid_card_follows_apple_private_c
     assert.equal(rail.querySelector('[data-tai-paid-settings]'), null, 'its settings are gone');
     // choosing it again, then leaving it for a card that is not a Qwen/Apple one
     await click(rail.querySelector('[data-tai-card-pick="paid-apple"]'), 'the paid card'); assert.ok(paidChoice()); assert.equal(loadTaiTransportPreference(), 'qwen-apple', 'still the earlier saved card');
+    await click(rail.querySelector('[data-tai-more-brains]'), 'More brains');   // v6.8.8.11 s5 (Gate B, rule 19): Notes only waits there
     await click(rail.querySelector('[data-tai-mode-option="text"]'), 'Notes only'); assert.equal(paidChoice(), null, 'Notes only clears it too');
   } finally { await act(async () => root.unmount()); host.remove(); rail.remove(); usage.remove(); fresh(); saveTaiTransportPreference('apple-intelligence'); }
 });
@@ -129,10 +131,10 @@ await provesAsync({ ...C, id: 'v6887.s4.p4.settings_show_the_lineup_as_pills_hyd
   try {
     const ids = () => [...m.host.querySelectorAll('[data-tai-paid-model]')].map(b => b.getAttribute('data-tai-paid-model'));
     const pillsOn = () => [...m.host.querySelectorAll('[data-tai-paid-model][aria-checked="true"]')].map(b => b.getAttribute('data-tai-paid-model'));
-    assert.deepEqual(ids(), ['gemini-4-argon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon'], 'Gemini\'s line-up, in order'); assert.deepEqual(pillsOn(), ['gemini-4-hydrogen']);
-    assert.deepEqual([...m.host.querySelectorAll('[data-tai-paid-model]')].map(b => b.textContent), ['Argon', 'Carbon', 'Hydrogen', 'Neon']);
+    assert.deepEqual(ids(), ['gemini-4-argon', 'gemini-4-carbon', 'gemini-4-hydrogen'], 'Gemini\'s first three, pinned (v6.8.8.11 s5, rule 19: the rest are in "All models")'); assert.deepEqual(pillsOn(), ['gemini-4-hydrogen']);
+    assert.deepEqual([...m.host.querySelectorAll('[data-tai-paid-model]')].map(b => b.textContent), ['Argon', 'Carbon', 'Hydrogen']);
     assert.equal(q(m.host, '[data-tai-paid-settings]').getAttribute('data-provider'), 'gemini');
-    assert.deepEqual([...m.host.querySelectorAll('[data-tai-paid-provider] [data-segment]')].map(s => s.textContent), ['Gemini', 'Claude']);
+    assert.deepEqual([...m.host.querySelectorAll('[data-tai-paid-provider] [data-segment]')].map(s => s.textContent), ['Claude', 'Gemini']);
     assert.doesNotMatch(m.host.textContent!, /Answers deep turns|Off: TIA costs nothing/, 'no on/off toggle: the card is the choice');
     // the record's own tools, from the record, all off
     const toolIds = () => [...m.host.querySelectorAll('[data-tai-paid-tool]')].map(b => b.getAttribute('data-tai-paid-tool'));
@@ -140,7 +142,7 @@ await provesAsync({ ...C, id: 'v6887.s4.p4.settings_show_the_lineup_as_pills_hyd
     assert.deepEqual(paidChoice()!.tools, []); // v6.8.8.10 s4 (rule 19): computer use is still never one of the provider's own hosted tool toggles (ids above, unchanged); the card carries one line that says Browser computer use is off by default and where to turn it on
     assert.ok(!toolIds().some(id => /computer/i.test(id ?? '')), 'computer use is never one of the hosted tool toggles');
     const browserLine = q(m.host, '[data-tai-paid-browser-use]'); assert.equal(browserLine.getAttribute('data-tai-paid-browser-use'), 'off', 'off with no switch set');
-    assert.match(browserLine.textContent!, /Browser computer use: off\. Turn on Browser computer use under Abilities › Controls › Spending money/);
+    assert.match(browserLine.textContent!, /Browser computer use: off\. Turn on Browser computer use under Abilities › Overview › Spending money/);
     await click(switchOf(q(m.host, '[data-tai-paid-tool="googleSearch"]')), 'Google Search');
     assert.deepEqual(paidChoice()!.tools, ['googleSearch'], 'the toggle sets the choice\'s tools'); assert.equal(switchOf(q(m.host, '[data-tai-paid-tool="googleSearch"]')).getAttribute('aria-checked'), 'true');
     assert.equal(switchOf(q(m.host, '[data-tai-paid-tool="urlContext"]')).getAttribute('aria-checked'), 'false', 'no other tool moved');
@@ -148,7 +150,7 @@ await provesAsync({ ...C, id: 'v6887.s4.p4.settings_show_the_lineup_as_pills_hyd
     // Claude: Sonnet 5.5, its record's tools
     await click([...m.host.querySelectorAll('[data-tai-paid-provider] [data-segment]')].find(s => s.getAttribute('data-segment') === 'anthropic'), 'the Claude pill');
     assert.equal(paidChoice()!.model, 'claude-sonnet-5-5', 'switching provider to Claude picks Sonnet 5.5');
-    assert.deepEqual(ids(), ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'], 'Claude\'s line-up, in order'); assert.deepEqual(pillsOn(), ['claude-sonnet-5-5']);
+    assert.deepEqual(ids(), ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5'], 'Claude\'s three pins, and none of Gemini\'s'); assert.deepEqual(pillsOn(), ['claude-sonnet-5-5']);
     assert.equal(q(m.host, '[data-tai-paid-settings]').getAttribute('data-provider'), 'claude'); assert.match(q(m.host, '[data-tai-paid-level]').textContent!, /Effort/);
     assert.deepEqual(toolIds(), ['webSearch', 'urlContext', 'codeInterpreter']); assert.ok([...m.host.querySelectorAll('[data-tai-paid-tool]')].every(t => switchOf(t).getAttribute('aria-checked') === 'false'));
     assert.match(q(m.host, '[data-tai-paid-key]').textContent!, /Claude key from Accounts › Claude/);
@@ -180,19 +182,20 @@ await provesAsync({ ...C, id: 'v6887.s4.p3.the_chip_leads_with_apples_mark_and_t
   } finally { await m.unmount(); setPccAccountTransportForTests(null); fresh(); }
 });
 
-/* ── P6: the one card says Zero-egress is off now ── */
-await provesAsync({ ...C, id: 'v6887.s4.p6.turning_a_source_on_with_zero_egress_on_turns_it_off_and_the_card_says_so', sourceRef: 'TaiPaidSightCard (said → ZERO_EGRESS_OFF_LINE), paidSight.ts setPaidMaySee, setAllPaidSight' }, async () => {
+/* ── P6, rewritten for v6.8.8.11 s5 (Gate C2, rule 19): each source's own row says Zero-egress is off now ── */
+await provesAsync({ ...C, id: 'v6887.s4.p6.turning_a_source_on_with_zero_egress_on_turns_it_off_and_the_row_says_so', sourceRef: 'CloudMaySee (ZERO_EGRESS_OFF_LINE), paidSight.ts setPaidMaySee' }, async () => {
   fresh(); saveCloudPrefs({ zeroEgress: true });
-  const m = await mount(<TaiPaidSightCard />);
+  const m = await mount(<><CloudMaySee source="calendar" /><CloudMaySee source={'notes' as never} /></>);
   try {
+    const sw = (s: string) => q(m.host, `[data-tai-cloud-may-see="${s}"]`);
     assert.equal(q(m.host, '[data-tai-paid-sight-zero]'), null, 'nothing said before he does anything');
-    await click(switchOf(q(m.host, '[data-tai-paid-sight="calendar"] [role="switch"]') ?? q(m.host, '[data-tai-paid-sight="calendar"]')), 'the calendar row');
+    await click(sw('calendar'), 'the calendar switch');
     assert.deepEqual(loadPaidSight(), { calendar: true }); assert.equal(loadCloudPrefs().zeroEgress, false, 'Zero-egress is off now');
     assert.equal(q(m.host, '[data-tai-paid-sight-zero]').textContent, ZERO_EGRESS_OFF_LINE);
-    await click(switchOf(q(m.host, '[data-tai-paid-sight="notes"] [role="switch"]') ?? q(m.host, '[data-tai-paid-sight="notes"]')), 'the notes row');
-    assert.equal(q(m.host, '[data-tai-paid-sight-zero]'), null, 'a later change that turned nothing off says nothing');
+    await click(sw('notes'), 'the notes switch');
+    assert.equal(m.host.querySelectorAll('[data-tai-paid-sight-zero]').length, 1, 'a later change that turned nothing off says nothing');
     saveCloudPrefs({ zeroEgress: true });
-    await click(switchOf(q(m.host, '[data-tai-paid-sight-all]')), 'Every source'); assert.equal(loadCloudPrefs().zeroEgress, false); assert.equal(q(m.host, '[data-tai-paid-sight-zero]').textContent, ZERO_EGRESS_OFF_LINE);
+    await click(sw('notes'), 'notes off'); await click(sw('notes'), 'and on'); assert.equal(loadCloudPrefs().zeroEgress, false);
   } finally { await m.unmount(); fresh(); }
 });
 

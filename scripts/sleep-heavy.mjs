@@ -10,8 +10,8 @@
 const LAUNCHER = 'http://127.0.0.1:8890';
 const H = { 'x-locai-client': 'locai-app', 'content-type': 'application/json' };
 
-const WHY = { conversation: 'a conversation is going on', paused: 'sleep is paused (Check-up › Health › Sleep)', 'idle-work-off': '“Idle work” is off', 'memory-critical': 'the Mac is short of memory' };
-const STOP = { kept: 'kept a change (Check-up › Health › Sleep shows it with Undo)', 'nothing-to-try': 'had nothing to work on', 'no-draft': 'drafted nothing', unsupported: 'found no edit the runs supported',
+const WHY = { conversation: 'a conversation is going on', paused: 'sleep is paused (Check-up › System & Spend › Sleep)', 'idle-work-off': '“Idle work” is off', 'memory-critical': 'the Mac is short of memory' };
+const STOP = { kept: 'kept a change (Check-up › System & Spend › Sleep shows it with Undo)', 'nothing-to-try': 'had nothing to work on', 'no-draft': 'drafted nothing', unsupported: 'found no edit the runs supported',
   'composed-failed': 'the composed change failed its re-run', 'set-lost': 'the change would have cost the routing set a case', 'check-unavailable': 'a check could not run; it waits for the next night',
   cap: 'the night’s drafts are used up', conversation: 'stopped for a conversation' };
 const took = (ms) => (!Number.isFinite(ms) ? '?' : ms < 90_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`);

@@ -61,7 +61,7 @@ try {
     fresh(); await mountView();
     try {
       for (const id of [APP_OPEN_CAPABILITY, MEDIA_CAPABILITY]) {
-        assert.ok(card(id), `${id} has a card`); assert.ok(card(id)!.classList.contains('ui-card'), 'the shared Card'); const g = runs(id); assert.ok(g, `${id}: Asks first / On her own`);
+        assert.ok(card(id), `${id} has a card`); assert.ok(card(id)!.classList.contains('tai-source'), 'the source row'); const g = runs(id); assert.ok(g, `${id}: Asks first / On her own`);
         assert.deepEqual(qa('[role="radio"]', g!).map(b => b.textContent), RUNS_TABS.map(t => t.label), 'Asks first · On her own'); assert.equal(picked(id), 'own', 'v6.8.8.8 s3 (C4, Ty 12-09): a new everyday action runs On her own (was Asks first)');
         assert.equal(capabilityAsksFirst(id), false, 'nothing is stored until he chooses');
         const policy = async () => (await dispatchSnapshot(id)).entries.find(e => e.id === id)!.approval.policy;

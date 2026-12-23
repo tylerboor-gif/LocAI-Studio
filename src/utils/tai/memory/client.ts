@@ -1,7 +1,7 @@
 // ── memory/client.ts (v6.8.5 M7) — the browser's view of TAI's launcher-side memory (MemoryContract v1) ──
 // The memory itself lives on this Mac in `.locai/tai/memory/` (survives clearing Chrome's site data). This client only
 // calls the loopback launcher; nothing here touches IndexedDB except the one-time import (importer.ts), which reads.
-import type { MemoryContract, MemoryHit, MemoryQuery, MemoryStoreManifest, TaiMemory } from '../contracts';
+import type { MemoryBasis, MemoryContract, MemoryHit, MemoryQuery, MemoryStoreManifest, TaiMemory } from '../contracts';
 import { personaSelfNames } from '../personaRecord';
 import type { TaiVoiceUnsure } from '../sessionProtocol';
 
@@ -27,12 +27,14 @@ export interface MemoryStatus {
   /** v6.8.7.3 Checkpoint B: whether the memory probe may age its own test memory (kept and enforced on the Mac). */
   probeAging?: boolean;
 }
-export interface LearnedEntry { id: number; at: number; action: 'learned' | 'noticed' | 'reinforced' | 'promoted' | 'corrected' | 'superseded' | 'expired' | 'deleted' | /** v6.8.8 Gate M: refused during a scripted run */ 'skipped' | /** v6.8.8.2 Gate D: the sleep pass and its undo */ 'consolidated' | 'demoted' | 'restored' | /** v6.8.8.6 session 4 (D3): a correction that did not say which memory */ 'unclear'; memoryId: string; before: string | null; after: string | null; by: string; turnRef: string | null;
+export interface LearnedEntry { id: number; at: number; action: 'learned' | 'noticed' | 'reinforced' | 'promoted' | 'corrected' | 'superseded' | 'expired' | 'deleted' | /** v6.8.8 Gate M: refused during a scripted run */ 'skipped' | /** v6.8.8.2 Gate D: the sleep pass and its undo */ 'consolidated' | 'demoted' | 'restored' | /** v6.8.8.11 s4: he changed its labels */ 'labelled' | /** v6.8.8.6 session 4 (D3): a correction that did not say which memory */ 'unclear'; memoryId: string; before: string | null; after: string | null; by: string; turnRef: string | null;
   /** v6.8.7.3 D2: the memory's tier now (null once deleted), why it was kept and when it fades. */
   tier?: 'core' | 'known' | 'noticed' | null; why?: string | null; expiresAt?: number | null; category?: string | null; kind?: string | null; reinforcedCount?: number }
-export interface MemorySearchResult { basis: 'embedding' | 'keyword'; model: string | null; hits: MemoryHit[]; /** v6.8.6.5 Gate 5 */ fallback?: string; waitedMs?: number;
+export interface MemorySearchResult { basis: MemoryBasis | 'recent'; model: string | null; hits: MemoryHit[]; /** v6.8.6.5 Gate 5 */ fallback?: string; waitedMs?: number;
   /** v6.8.8 M2b: which shared-word check ran, why the tagger did not, and whether the turn had no content words. */
-  gate?: 'tagger' | 'words'; tagFailed?: 'timeout' | 'error'; noContentWords?: boolean }
+  gate?: 'tagger' | 'words'; tagFailed?: 'timeout' | 'error'; noContentWords?: boolean;
+  /** v6.8.8.11 s4 (Gate B1): the topics the question named among what was found, how many came along a link, and the store's own time. */
+  labelsMatched?: number; expanded?: number; ms?: number }
 
 export const memoryStatus = () => call<MemoryStatus>('status');
 export const memoryList = (opts: { includeDeleted?: boolean; limit?: number } = {}) => call<{ memories: TaiMemory[] }>(`list?limit=${opts.limit ?? 500}${opts.includeDeleted ? '&deleted=1' : ''}`).then(r => r.memories);
@@ -89,6 +91,18 @@ export const memoryReindex = () => call<{ indexed: number }>('reindex', {});
 /** v6.8.7.4 D3: TIA's handover note (its own kind in this store; never a memory, never returned by search). */
 export const handoverGet = () => call<{ note: import('./handoverNote').HandoverNote | null }>('handover').then(r => r.note ?? null);
 export const handoverPut = (note: import('./handoverNote').HandoverNote) => call<{ note: import('./handoverNote').HandoverNote }>('handover', { note }).then(r => r.note);
+
+/* v6.8.8.11 s4 (Gate A3): his curation of what she knows, for TIA › Memory (session 5 draws it). */
+/** His own topics for a memory (with or without a #; at most five). Sleep never changes them again. */
+export const memorySetLabels = (id: string, labels: readonly string[]) => call<{ memory: TaiMemory }>('labels', { id, labels }).then(r => r.memory);
+/** His word on two memories belonging together: `add` or `confirm` keeps the link, `remove` takes them apart for good. */
+export const memoryUpdateLink = (action: 'add' | 'confirm' | 'remove', fromId: string, toId: string) => call<{ linked: boolean; from: TaiMemory; to: TaiMemory }>('links', { action, fromId, toId });
+/** Keep a memory at the top of the Briefing Card, or let it go. Returns the card as it is now. */
+export const memorySetPinned = (id: string, pinned: boolean) => call<{ memory: TaiMemory; briefing: import('./briefingCard').BriefingCard }>('pin', { id, pinned });
+/** The Briefing Card (scripts/tai-store/briefing.mjs): made from the memories as it is read, with his own lines kept. */
+export const briefingGet = () => call<{ briefing: import('./briefingCard').BriefingCard | null }>('briefing').then(r => r.briefing ?? null);
+/** Save his changes to the card: a line he pinned or edited is kept word for word; the others are made again. */
+export const briefingPut = (briefing: Pick<import('./briefingCard').BriefingCard, 'sections'>) => call<{ briefing: import('./briefingCard').BriefingCard }>('briefing', { briefing }).then(r => r.briefing);
 
 /** MemoryContract v1 over the launcher store. */
 export function launcherMemory(manifest: MemoryStoreManifest): MemoryContract {

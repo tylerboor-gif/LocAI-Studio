@@ -132,7 +132,7 @@ IMAGE_MEMORY_HEADROOM_GB = 1.5         # transient budget for one image; replace
 B64 = re.compile(r"^[A-Za-z0-9+/]*={0,2}$")
 # v6.8.8.9 s1 Gate B: her tools. A request may offer tools in OpenAI's function form; the runtime's parser for this model's
 # template (mlx_vlm.tools) reads her calls out of the stream, and each goes to the page as one `tool` frame.
-TOOLS_MAX = 24                 # tools one request may offer
+TOOLS_MAX = 26                 # tools one request may offer (as the private cloud's service: locai-pcc-service.mjs MAX_TOOLS)
 TOOLS_MAX_CHARS = 32000        # their JSON together
 TOOL_SPAN_MAX = 8000           # characters of one call's hidden text kept for the parser
 TOOL_ARGS_MAX = 4000           # characters of one call's arguments (a JSON string), as the page reads them

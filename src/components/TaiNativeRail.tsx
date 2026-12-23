@@ -166,18 +166,15 @@ export function AppleAssistIndicator() {
   return <span className={`tn-apple is-${a.state}`} data-apple-activity={a.state} title={a.reason}><span className="tn-dot" aria-hidden /> Apple Intelligence · {ACTIVITY_LABEL[a.state]}{a.state === 'unavailable' ? ` — ${a.reason}` : ''}</span>;
 }
 
-/** What stays in Test Lab's rail beside TAI: the live indicators, and one link to model health (Decision Lab ›
- *  TAI's models). Starts the stall monitor while Test Lab is open, as the rail always did. */
-export function TaiRailStatus({ onOpenDiagnostics }: { onOpenDiagnostics?: () => void }) {
+/** What stays in the rail of her own readings: Apple Intelligence now, and stalls when there were any. Starts the stall monitor
+ *  while her page is open, as the rail always did. */
+export function TaiRailStatus() {
   useEffect(() => { startStallMonitor(); }, []);
-  return (
-    <section className="tn-rail tn-rail-status" data-tai-rail-status aria-label="TIA native status">
-      <header className="tn-head"><h3>TIA native</h3><StallBadge /></header>
-      <AppleAssistIndicator />
-      <p className="tai-fine tn-moved">
-        {onOpenDiagnostics ? <Button variant="quiet" size="sm" data-open-diagnostics onClick={onOpenDiagnostics}>Model health is in the Decision Lab</Button> : 'Model health is in the Decision Lab.'}
-      </p>
-    </section>
-  );
+  return <section className="tn-rail tn-rail-status" data-tai-rail-status aria-label="TIA native status"><AppleAssistIndicator /><StallBadge /></section>;
 }
-
+/** v6.8.8.11 s5 (Gate B; Ty 12-22, locked): the rail holds what matters right now; everything else is one press away, on her pages. */
+export type TaiRailPage = 'tai-activity' | 'tai-capabilities' | 'tai-native' | 'checkup';
+const RAIL_LINKS: ReadonlyArray<{ id: TaiRailPage; label: string }> = [{ id: 'tai-activity', label: 'Activity' }, { id: 'tai-capabilities', label: 'Abilities' }, { id: 'tai-native', label: 'System & Remote' }, { id: 'checkup', label: 'Check-up' }];
+export function TaiRailLinks({ onOpen }: { onOpen: (page: TaiRailPage) => void }) {
+  return <nav className="tai-rail-links" aria-label="Her pages" data-tai-rail-links>{RAIL_LINKS.map(l => <Button key={l.id} variant="quiet" size="sm" data-tai-rail-link={l.id} onClick={() => onOpen(l.id)}>{l.label}</Button>)}</nav>;
+}

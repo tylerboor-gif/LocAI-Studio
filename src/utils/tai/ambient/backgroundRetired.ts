@@ -9,7 +9,7 @@ type Fetch = typeof fetch;
 let fetchImpl: Fetch = (...a) => fetch(...a);
 export function setBackgroundRetiredTransportForTests(f: Fetch | null): void { fetchImpl = f ?? ((...a) => fetch(...a)); }
 
-export const BACKGROUND_PRESENCE_RETIRED_NOTICE = 'Background presence was replaced by calendar triggers. Create one under What TIA can do › Automations (for example, 10 minutes before each event).';
+export const BACKGROUND_PRESENCE_RETIRED_NOTICE = 'Background presence was replaced by calendar triggers. Create one under Abilities › Automations & Retention (for example, 10 minutes before each event).';
 const LEGACY_HINT = 'locai.tai.alwaysOn';
 /** 'shown' once dismissed; 'off' once the launcher said it was never on (no read again). */
 const RESOLVED = 'locai.tai.backgroundPresenceRetired';

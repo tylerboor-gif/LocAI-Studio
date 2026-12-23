@@ -7,11 +7,12 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { InsightsSkills } from '../../src/components/insights/InsightsSkills';
-// v6.8.8.9 s9 (Gate K4; rule 19): the Skills tab shows the run's results from the page's one run hook, as the lens mounts it.
+import { CheckResults } from '../../src/components/insights/CheckResults';
+// v6.8.8.9 s9 (Gate K4; rule 19): the results come from the page's one run hook. v6.8.8.11 s5 (Gate C4, rule 19): they are the
+// Scoreboard's CheckResults (they stood inside the Skills tab).
 import { useCheckRun } from '../../src/components/insights/useCheckRun';
 import { brainList } from '../../src/utils/tai/brains/brainList';
-function SkillsPage(p: InsightsTabProps) { const run = useCheckRun(p.visible, brainList(), p.reload); return <InsightsSkills {...p} checkRun={run} />; }
+function SkillsPage(p: InsightsTabProps) { const run = useCheckRun(p.visible, brainList(), p.reload); return <CheckResults run={run} />; }
 import type { InsightsTabProps } from '../../src/components/insights/types';
 import { setInsightsTransportForTests, callLine, type InsightsSummary } from '../../src/utils/tai/insights/client';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -58,7 +59,7 @@ const mount = async () => {
   return { host, unmount: async () => { await act(async () => root.unmount()); host.remove(); } };
 };
 
-await provesAsync({ ...C, id: 'v6886.s6c.k5.not_run_line_and_calls_no_pre', sourceRef: 'src/components/insights/InsightsSkills.tsx' }, async () => {
+await provesAsync({ ...C, id: 'v6886.s6c.k5.not_run_line_and_calls_no_pre', sourceRef: 'src/components/insights/CheckResults.tsx' }, async () => {
   const m = await mount();
   try {
     const list = m.host.querySelector('[data-sk-not-run]');
@@ -75,7 +76,7 @@ await provesAsync({ ...C, id: 'v6886.s6c.k5.not_run_line_and_calls_no_pre', sour
   } finally { await m.unmount(); }
 });
 
-await provesAsync({ ...C, id: 'v6886.s6c.k5.failed_step_is_one_line_never_a_pane', sourceRef: 'src/components/insights/InsightsSkills.tsx' }, async () => {
+await provesAsync({ ...C, id: 'v6886.s6c.k5.failed_step_is_one_line_never_a_pane', sourceRef: 'src/components/insights/CheckResults.tsx' }, async () => {
   const m = await mount();
   try {
     const step = m.host.querySelector('[data-sk-failure-step="latency:apple"]');

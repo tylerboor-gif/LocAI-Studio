@@ -2,16 +2,17 @@
 //   node --test scripts/probe/probe.test.mjs   (imports this file)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { buildReceipt, COMMENT_BUDGET, extractReceipt, payloadHash, privacyFindings, receiptShapeProblems, renderComment, sanitizeResult, scrubText } from './receipt.mjs';
 import { KIT_ROOT, loadProbeList, runModuleProbe, runNpmProbe } from './kit.mjs';
 import { simFields, metricKey } from './probes/browser-sim-mac.mjs';
 import { summarize as quickSummary, carriedFiles, failedFiles, freeGiB } from './probes/ci-quick-lane.mjs';
 import { tscErrors, firstError } from './probes/ci-lib.mjs';
-import { run as runSwiftTests, requiresSwiftFiles } from './probes/ci-swift-tests.mjs';
+import { failedFilesOf } from '../ci-last-failed.mjs';
 import { run as runNativeBuild } from './probes/native-apps-build.mjs';
 
 const identity = { commit: 'a'.repeat(40), tree: 'b'.repeat(40), dirty: false, expectedCommit: 'a'.repeat(40) };
@@ -70,6 +71,30 @@ test('npm probe: a failure carries the first error line, the last line and the e
     };
     const r = await runNpmProbe({ script: 'check:design', timeoutSec: 5 }, { root: dir, logFile: join(dir, 'log'), spawnImpl });
     assert.equal(r.code, 'EXIT_1'); assert.equal(r.detail.firstError, 'src/a.tsx: error: raw <input type="checkbox">'); assert.equal(r.detail.lastLine, '1 design violation'); assert.equal(r.detail.exitCode, 1);
+    // The log exists as soon as the result does, and a log that cannot be written does not lose the result.
+    assert.ok(existsSync(join(dir, 'log')));
+    assert.equal((await runNpmProbe({ script: 'check:design', timeoutSec: 5 }, { root: dir, logFile: join(dir, 'gone', 'log'), spawnImpl })).code, 'EXIT_1');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('npm probe: 3 MB of output never stalls it, and a writable log holds all of it', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'locai-npm-big-'));
+  try {
+    const bytes = 3 * 2 ** 20, end = '\nlast words\n';
+    const spawnImpl = (_cmd, _args, opts) => spawn(process.execPath, ['-e', `process.stdout.write('x'.repeat(${bytes}) + ${JSON.stringify(end)}); process.exitCode = 3;`], opts);
+    const probe = logFile => runNpmProbe({ script: 'check:design', timeoutSec: 20 }, { root: dir, logFile, spawnImpl });
+    const unwritable = await probe(join(dir, 'gone', 'log'));
+    assert.equal(unwritable.code, 'EXIT_3', 'its own result, not TIMEOUT');
+    assert.equal(unwritable.detail.lastLine, 'last words');
+    // The command ends with the whole output still on its way to the log.
+    const atOnce = () => {
+      const c = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {} });
+      setImmediate(() => { c.stdout.emit('data', 'x'.repeat(bytes) + end); c.emit('close', 3); });
+      return c;
+    };
+    const log = join(dir, 'log');
+    assert.equal((await runNpmProbe({ script: 'check:design', timeoutSec: 20 }, { root: dir, logFile: log, spawnImpl: atOnce })).code, 'EXIT_3');
+    assert.equal(statSync(log).size, bytes + end.length, 'all of it is there when the result arrives');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -110,14 +135,6 @@ test('typecheck parsing and first error line', () => {
   assert.equal(firstError('ok\nFAIL v1.x — expected 2\nmore'), 'FAIL v1.x — expected 2');
 });
 
-test('swift tests probe: reads REQUIRES_SWIFT_TESTS and names each failing file', async () => {
-  const files = requiresSwiftFiles(KIT_ROOT);
-  assert.ok(files.length >= 7 && files.every(f => f.startsWith('tests/')));
-  const r = await runSwiftTests({ root: KIT_ROOT }, { runFile: async f => f.endsWith('v686-mic.ts') ? { exitCode: 1, timedOut: true, output: 'PASS a\nFAIL v686.e.input_choice_sim — swiftc: error: no such module\nlast thing' } : { exitCode: 0, output: '' } });
-  assert.equal(r.code, 'SWIFT_TESTS_FAILED'); assert.equal(r.metrics.failed, 1); assert.equal(r.metrics.timedOut, 1);
-  assert.equal(r.detail.file1, 'tests/live-session/v686-mic.ts'); assert.match(r.detail.file1Assertion, /^FAIL v686\.e\.input_choice_sim/); assert.equal(r.detail.file1LastLine, 'last thing');
-});
-
 test('native build probe: names the app, its compiler error lines and the toolchain', async () => {
   const build = async () => ({ ok: false, toolchain: { swiftVersion: 'Apple Swift version 6.4', sdkVersion: '27.2', signing: { identity: 'ad-hoc' } }, apps: {
     voice: { built: true, skipped: true }, senses: { built: true, ms: 9000, rebuildReason: 'os' },
@@ -132,7 +149,7 @@ test('native build probe: names the app, its compiler error lines and the toolch
 test('the ci and sandbox-ci stages: every directive step, detail on, and sandbox-ci without anything needing Apple\'s model, audio or Ty', () => {
   const { list } = loadProbeList(KIT_ROOT);
   const ci = list.stages.ci, sb = list.stages['sandbox-ci'];
-  for (const id of ['ci-typecheck', 'ci-build', 'native-apps-build', 'browser-sim-mac', 'ci-swift-tests', 'ci-quick-lane', ...list.stages['browse-a']]) assert.ok(ci.includes(id), `ci runs ${id}`);
+  for (const id of ['ci-typecheck', 'ci-build', 'native-apps-build', 'browser-sim-mac', 'ci-quick-lane', ...list.stages['browse-a']]) assert.ok(ci.includes(id), `ci runs ${id}`);
   for (const id of ci) assert.equal(list.probes[id].detail === true || id === 'kit-self-check', true, `${id} reports failure detail`);
   for (const id of ['locai-launcher', 'capture-shield-gallery']) assert.ok(!sb.includes(id), `sandbox-ci leaves out ${id}`);
   // v6.8.8.5 Gate X (X5, 40e1c693) added the CI VM browser lane to sandbox-ci only: every `ci-browser-` step, and none in ci.
@@ -141,6 +158,47 @@ test('the ci and sandbox-ci stages: every directive step, detail on, and sandbox
   assert.ok(!ci.some(id => id.startsWith('ci-browser-')), 'ci has no browser-lane step');
   assert.deepEqual(sb.filter(id => !id.startsWith('ci-browser-')), ci.filter(id => !['locai-launcher', 'capture-shield-gallery'].includes(id)));
   assert.equal(JSON.parse(readFileSync(join(KIT_ROOT, 'scripts/probe/probe-list.json'), 'utf8')).probes['native-apps-build'].kind, 'module');
+});
+
+/* v6.8.8.11: the quick lane is the Swift tests' only owner; a second step ran them all again on every push. */
+test('every stage names only listed steps, and neither ci nor sandbox-ci runs the Swift tests outside the quick lane', () => {
+  const { list } = loadProbeList(KIT_ROOT);
+  for (const [stage, ids] of Object.entries(list.stages)) for (const id of ids) assert.ok(list.probes[id], `${stage} names ${id}, which is not in the list`);
+  for (const stage of ['ci', 'sandbox-ci']) {
+    assert.ok(list.stages[stage].includes('ci-quick-lane'), `${stage} runs the quick lane`);
+    for (const id of list.stages[stage]) {
+      const { module } = list.probes[id];
+      assert.ok(!/swift[-_]?tests?/i.test(id), `${stage}: ${id}`);
+      if (module) assert.doesNotMatch(readFileSync(join(KIT_ROOT, module), 'utf8'), /REQUIRES_SWIFT_TESTS|requiresSwiftFiles/, `${stage}: ${id} runs the Swift tests itself`);
+    }
+  }
+});
+
+/* ci-build passes --typechecked, so its build does not typecheck: ci-typecheck has to have, and to have stopped the stage. */
+test('every stage with ci-build runs ci-typecheck before it, and a failed typecheck stops the stage', () => {
+  const { list } = loadProbeList(KIT_ROOT);
+  const stages = Object.entries(list.stages).filter(([, ids]) => ids.includes('ci-build'));
+  assert.ok(stages.length >= 2);
+  for (const [stage, ids] of stages) assert.ok(ids.includes('ci-typecheck') && ids.indexOf('ci-typecheck') < ids.indexOf('ci-build'), stage);
+  assert.equal(list.probes['ci-typecheck'].stopsStageOnFail, true);
+});
+
+test('build-local typechecks unless it is told --typechecked', () => {
+  // The real script in a made-up root whose tsc, Vite wrapper and checks only say that they ran.
+  const dir = mkdtempSync(join(tmpdir(), 'locai-build-'));
+  try {
+    const put = (path, text) => { mkdirSync(dirname(join(dir, path)), { recursive: true }); writeFileSync(join(dir, path), text); };
+    put('scripts/build-local.mjs', readFileSync(join(KIT_ROOT, 'scripts/build-local.mjs'), 'utf8'));
+    put('scripts/native-preflight.mjs', 'export async function nativePreflight() {}\n');
+    put('scripts/check-version.mjs', '');
+    put('scripts/with-app-env.mjs', "console.log('vite ran');\n");
+    put('node_modules/typescript/package.json', '{}');
+    put('node_modules/typescript/bin/tsc', "console.log('tsc ran ' + process.argv.slice(2).join(' '));\n");
+    put('node_modules/vite/package.json', '{}');
+    const build = (...args) => spawnSync(process.execPath, [join(dir, 'scripts/build-local.mjs'), ...args], { encoding: 'utf8' }).stdout.trim().split('\n');
+    assert.deepEqual(build(), ['tsc ran -b', 'vite ran']);
+    assert.deepEqual(build('--typechecked'), ['vite ran']);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('v6.8.7.1.2 quick lane: a Python traceback\'s last line (the exception) is in the receipt detail', async () => {
@@ -404,12 +462,14 @@ test('carriedFiles: commas and whitespace, de-duplicated, only paths under tests
   assert.deepEqual(carriedFiles({ LOCAI_QUICK_CARRY: '' }), []);
 });
 
-test('failedFiles: FAILED rows only, never the hygiene or boot-check rows', () => {
+test('failedFiles: FAILED and NOT_RUN_MACOS rows, never the hygiene or boot-check rows', () => {
   const rows = [
     { file: 'tests/a.ts', status: 'FAILED' }, { file: 'tests/b.ts', status: 'FLAKY' }, { file: 'tests/c.ts', status: 'KNOWN' }, { file: 'tests/d.ts', status: 'PASS' },
     { file: 'scripts/check-no-artifacts.mjs', status: 'FAILED' }, { file: 'scripts/boot-check.mjs', status: 'FAILED' }, { file: 'scripts/q.test.mjs', status: 'FAILED' },
+    { file: 'tests/swift.ts', status: 'NOT_RUN_MACOS' },
   ];
-  assert.deepEqual(failedFiles({ rows }), ['tests/a.ts', 'scripts/q.test.mjs']);
+  assert.deepEqual(failedFiles({ rows }), ['tests/a.ts', 'scripts/q.test.mjs', 'tests/swift.ts']);
+  assert.ok(failedFilesOf({ failedList: { files: failedFiles({ rows }) } }).includes('tests/swift.ts'), 'the next run carries it');
   assert.deepEqual(failedFiles(null), []);
 });
 

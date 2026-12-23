@@ -5,7 +5,7 @@
 // no network.
 // Proves:
 //   C1  the composer shows neither "Start an errand" nor "Check Readiness" (their placements render nothing); an errand still starts from his
-//       sentence at the seam that starts it today (start_errand → startErrand, LocAI's line); the one readiness button is a Settings › This Mac
+//       sentence at the seam that starts it today (start_errand → startErrand, LocAI's line); the one readiness button is a Settings › System & Remote
 //       card that runs the host's check, and the side rail's unchecked line points there, not at the composer.
 //   C2  a file attached with "+" says "<name> goes with your next message" in the place of "Ask TIA something", with Remove; Remove clears it and
 //       the placeholder comes back; the stage no longer carries that line.
@@ -98,7 +98,7 @@ await provesAsync({ ...C, id: 'v6889.s9.c1.an_errand_still_starts_from_his_sente
   assert.ok(routes.some(r => (r.host as { whole?: boolean } | undefined)?.whole === true), 'as LocAI\'s own line');
 });
 
-await provesAsync({ ...C, id: 'v6889.s9.c1.the_one_readiness_button_is_a_this_mac_card_and_the_rail_points_there', sourceRef: 'TaiReadinessCheck.tsx (Settings › This Mac card, host check); TaiReadinessReport unchecked line (READINESS_HOME)' }, async () => {
+await provesAsync({ ...C, id: 'v6889.s9.c1.the_one_readiness_button_is_a_this_mac_card_and_the_rail_points_there', sourceRef: 'TaiReadinessCheck.tsx (Settings › System & Remote card, host check); TaiReadinessReport unchecked line (READINESS_HOME)' }, async () => {
   const report: ReadinessReport = { mode: 'qwen-local', overall: 'ready', ms: 1200, items: [{ id: 'transport', label: 'Qwen on this Mac', state: 'ready' }], guarantees: { microphone: 'not-opened', conversation: 'not-started', consent: 'not-changed', cloud: 'not-contacted' } } as unknown as ReadinessReport;
   const asked: string[] = [];
   const m = await mount(<TaiReadinessCheck mode="qwen-local" modeLabel="Qwen on this Mac" voiceId={null} check={(async (o: { mode: string }) => { asked.push(o.mode); return report; }) as never} />);
@@ -113,7 +113,8 @@ await provesAsync({ ...C, id: 'v6889.s9.c1.the_one_readiness_button_is_a_this_ma
   const r = await mount(<TaiReadinessReport report={null} modeLabel="Qwen on this Mac" />);
   try {
     const line = text(q(r.host, '[data-tai-readiness-points]'));
-    assert.equal(READINESS_HOME, 'Settings › This Mac'); assert.match(line, /Check Readiness in Settings › This Mac/); assert.doesNotMatch(line, /composer/i, line);
+    assert.equal(READINESS_HOME, 'Settings › System & Remote');   // v6.8.8.11 s5 (rule 19): the page's new name
+    assert.match(line, /Check Readiness in Settings › System & Remote/); assert.doesNotMatch(line, /composer/i, line);
     assert.equal(qa(r.host, 'button').length, 0, 'the rail has no button of its own');
   } finally { await r.unmount(); }
 });

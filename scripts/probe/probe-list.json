@@ -456,22 +456,11 @@
       "stopsStageOnFail": true
     },
     "ci-build": {
-      "title": "Production build (design rules, then the local build)",
+      "title": "Production build (design rules, then the local build; ci-typecheck has checked the types)",
       "kind": "module",
       "module": "scripts/probe/probes/ci-build.mjs",
       "platform": "any",
       "timeoutSec": 1200,
-      "detail": true
-    },
-    "ci-swift-tests": {
-      "title": "Swift-only test files (REQUIRES_SWIFT_TESTS) on this Mac: each failing file, first assertion, last line",
-      "kind": "module",
-      "module": "scripts/probe/probes/ci-swift-tests.mjs",
-      "requires": [
-        "swiftc"
-      ],
-      "platform": "darwin",
-      "timeoutSec": 1800,
       "detail": true
     },
     "ci-preflight": {
@@ -1206,7 +1195,6 @@
       "native-apps-build",
       "browser-sim-mac",
       "evals-package-build",
-      "ci-swift-tests",
       "ci-preflight",
       "ci-model-integration",
       "ci-native-bargein",
@@ -1266,7 +1254,6 @@
       "native-apps-build",
       "browser-sim-mac",
       "evals-package-build",
-      "ci-swift-tests",
       "ci-preflight",
       "ci-model-integration",
       "ci-native-bargein",

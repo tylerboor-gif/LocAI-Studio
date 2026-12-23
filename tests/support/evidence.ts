@@ -59,6 +59,10 @@ const originalRead = fsMod.readFileSync;
   return out;
 };
 syncBuiltinESMExports();
+/* v6.8.8.11 s1: once a check has touched source, the answer is settled until the next check, so the three watchers below
+   ask `touchedSource` first. Before, every `.test()`, `.includes()` and `assert.match` of a scan went on looking for its
+   text in every source file read so far (lines times the size of src/): 137 s for tests/live-session/v6886-s2b-nodes-colour.ts,
+   106 s for v6888-s7-date-words.ts, on every push. */
 const nativeIncludes = String.prototype.includes;
 let inspecting = false;
 const isSourceText = (v: unknown): boolean => {
@@ -77,7 +81,7 @@ for (const target of [assertMod, assertMod.strict] as Array<Record<string, unkno
     const orig = target[name] as (s: unknown, r: RegExp, m?: unknown) => void;
     if (typeof orig !== 'function' || (orig as { __locaiWatched?: boolean }).__locaiWatched) continue;
     const wrapped = function (this: unknown, subject: unknown, re: RegExp, msg?: unknown) {
-      if (watching && isSourceText(subject)) touchedSource = true;
+      if (watching && !touchedSource && isSourceText(subject)) touchedSource = true;
       return orig.call(this, subject, re, msg);
     };
     (wrapped as { __locaiWatched?: boolean }).__locaiWatched = true;
@@ -86,12 +90,12 @@ for (const target of [assertMod, assertMod.strict] as Array<Record<string, unkno
 }
 const originalTest = RegExp.prototype.test;
 RegExp.prototype.test = function (this: RegExp, s: string) {
-  if (watching && isSourceText(s)) touchedSource = true;
+  if (watching && !touchedSource && isSourceText(s)) touchedSource = true;
   return originalTest.call(this, s);
 };
 const originalIncludes = nativeIncludes;
 String.prototype.includes = function (this: string, search: string, pos?: number) {
-  if (watching && isSourceText(String(this))) touchedSource = true;
+  if (watching && !touchedSource && isSourceText(String(this))) touchedSource = true;
   return originalIncludes.call(this, search, pos);
 };
 
@@ -179,8 +183,8 @@ function record(opts: ProvesOptions, passed: boolean, detail: string | undefined
 export async function provesAsync(opts: ProvesOptions, check: () => Promise<void | boolean>): Promise<boolean> {
   let passed = false;
   let detail = opts.detail;
-  /* Async checks interleave with nothing else in these single-file suites (each
-     is awaited in sequence), so one watch window per check is sound. */
+  /* Each check is awaited in sequence, so one watch window per check is sound. Work a file starts early, beside other checks
+     (v6889-s6-gate-0, v6889-s7-gate-v), runs in their windows, so it must not read repository source. */
   watching = true; touchedSource = false;
   try {
     const result = await check();

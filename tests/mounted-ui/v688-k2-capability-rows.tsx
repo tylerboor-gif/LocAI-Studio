@@ -75,18 +75,18 @@ try {
     try {
       const rows = qa('[data-tai-capability]');
       assert.ok(rows.length >= 15, `${rows.length} rows`);
-      // v6.8.8.3 corrective G2: every ability is the shared Card, its switch on the title line (inside .ui-card-head)
-      for (const r of rows) assert.ok(r.classList.contains('ui-card'), `${r.getAttribute('data-tai-capability')} is the shared Card`);
-      for (const r of rows) if (Array.from(r.querySelectorAll('[role="switch"]')).some(s => !s.closest('[data-tai-paid-sight]'))) assert.ok(r.querySelector('.ui-card-head [role="switch"]'), `${r.getAttribute('data-tai-capability')}: its switch is on the title line, beside its label`);
+      // v6.8.8.11 s5 (Gate C2): every ability is one source row, its one On switch beside its label
+      for (const r of rows) assert.ok(r.classList.contains('tai-source'), `${r.getAttribute('data-tai-capability')} is a source row`);
+      for (const r of rows) assert.ok(r.querySelectorAll(':scope > .tai-source-on [role="switch"]').length <= 1, `${r.getAttribute('data-tai-capability')}: one On switch at most`);
       assert.equal(qa('li.tai-capability-row, .tai-capability-main').length, 0, 'no hand-built row');
       assert.equal(qa('[data-tai-capabilities] .locai-pill').length, 0, 'no raw pill button');
       assert.equal(qa('input[type="checkbox"], select').length, 0, 'no raw checkbox or native dropdown');
       assert.equal(qa('[data-tai-consent-revoke]').length + qa('.tai-capability-consent').length, 0, 'no separate Turn off and no consent line');
       // one status chip beside the label; the description on its own line; the facts at the foot
       const cal = q('[data-tai-capability="sense.calendar.read"]')!;
-      assert.equal(cal.querySelectorAll('.ui-card-head [data-tai-ability-status]').length, 1, 'one status chip on the title line');
-      assert.ok(cal.querySelector(':scope > .ui-card-text'), 'the description on its own line');
-      assert.ok(cal.querySelector(':scope > .ui-card-foot'), 'the facts at the foot');
+      assert.equal(cal.querySelectorAll('.tai-source-title [data-tai-ability-status]').length, 1, 'one status chip on the title line');
+      assert.ok(cal.querySelector('.tai-source-says'), 'the description on its own line');
+      assert.ok(cal.querySelector('.tai-source-foot'), 'the facts at the foot');
       // one row per capability: the top list owns Reminders, Mail, Contacts and web pages
       const below = qa('[data-tai-capability]:not([data-tai-mail-account])').map(r => r.getAttribute('data-tai-capability'));
       for (const id of ['sense.mail.message', 'web.search', 'web.fetch']) assert.ok(!below.includes(id), `${id} has no card of its own`);
@@ -94,8 +94,9 @@ try {
       assert.equal(new Set(below).size, below.length, 'no capability twice');
       for (const id of ['sense.reminders.read', 'sense.contacts.read', 'browser.open']) assert.equal(qa(`[data-tai-ability-group="${id === "browser.open" ? "web" : "accounts"}"] [data-tai-capability="${id}"]`).length, 1, `${id}: one card, in its group`);
       assert.ok(below.includes('sense.calendar.read') && below.includes('sense.spotlight.search'));
-      // one LocAI needs: Always on, no switch
-      assert.match(rowText('memory.recall'), /Always on/); assert.equal(qa('[data-tai-capability="memory.recall"] [role="switch"]').filter(x => !x.closest('[data-tai-paid-sight]')).length, 0, 'no switch of its own (the paid-sight toggle is not one)');
+      // one LocAI needs: Always on, no On switch (a paid brain may be sent what it recalls, so it keeps a row for Cloud may see)
+      assert.match(q('[data-tai-capability="memory.recall"] .tai-source-on')!.textContent!, /^Always on$/); assert.equal(qa('[data-tai-capability="memory.recall"] .tai-source-on [role="switch"]').length, 0);
+      assert.ok(q('[data-tai-capability="memory.recall"] .tai-source-cloud [role="switch"]'), 'its Cloud may see');
       // everything else: one "enabled" switch; its card says how it asks
       assert.match(rowText('sense.calendar.create'), /Asks (first|every time)/); assert.ok(sw('sense.calendar.create'));
       assert.equal(writes().length, 0, 'opening the page changes no permission');

@@ -21,7 +21,7 @@ export function TaiVoiceEngines({onChange}:{onChange?:()=>void}) {
     options={[{value:'',label:'System default'},...(p.fallbackAppleVoice&&!voices.some(v=>v.id===p.fallbackAppleVoice)?[{value:p.fallbackAppleVoice,label:'Saved Apple selection'}]:[]),...voices.map(v=>({value:v.id,label:v.label}))]} />
     <Button size="sm" variant="quiet" disabled={busy} onClick={()=>{setBusy(true);void nativeInvoke<{voices:Array<{id:string;label:string}>}>('voice','voice','voices').then(({result})=>{setVoices(result.voices??[]);setNotice('Installed Apple voices loaded.');}).catch(e=>setNotice(String(e.message))).finally(()=>setBusy(false));}}>Load installed voices</Button></>} />
   <SettingRow label="First audio limit" help="Milliseconds before a reply gives up waiting for its first audio." control={<Field aria-label="First audio limit (ms)" type="number" width="sm" min={500} max={5000} step={100} value={p.firstAudioMs} onChange={e=>patch({firstAudioMs:Number(e.target.value)})}/>} />
-  {/* v6.8.8.9 s9 (S6, Ty 12-18): "Hey TIA" and its quiet-hours line moved to Abilities › Controls › Microphone always on
+  {/* v6.8.8.9 s9 (S6, Ty 12-18): "Hey TIA" and its quiet-hours line moved to Abilities › Overview › Microphone always on
       (TaiControls.tsx); "Microphone always on" is only there. */}
   <SettingRow label="Keep TIA ready while LocAI is open" help="Gets her voice, models and helpers ready in the background and again after an unload. Never listens or calls a cloud service." control={<Toggle label="Keep TIA ready while LocAI is open" checked={p.keepReady} onChange={v=>patch({keepReady:v})} />} />
   <SettingRow label="Idle unload" help={p.keepReady?"Paused while TIA is kept ready, so her voice stays loaded.":"Minutes before an unused voice model is unloaded."} control={<Field aria-label="Idle unload (minutes)" type="number" width="sm" min={1} max={120} value={p.idleUnloadMin} disabled={p.keepReady} onChange={e=>{const n=Number(e.target.value);patch({idleUnloadMin:n});void pocketSettings({idleUnloadMin:n}).then(()=>setNotice('Idle unload updated.')).catch(e=>setNotice(e.message));}}/>} />
@@ -29,7 +29,7 @@ export function TaiVoiceEngines({onChange}:{onChange?:()=>void}) {
  </div>;
 }
 
-/** D3, moved in v6.8.8.9 s9 (S6): "Hey TIA" is the Microphone card's switch on Abilities › Controls (TaiControls.tsx); his one
+/** D3, moved in v6.8.8.9 s9 (S6): "Hey TIA" is the Microphone card's switch on Abilities › Overview (TaiControls.tsx); his one
  *  yes is a standing consent, and off ends it and the listening that is on. */
 /** The line under it: what is true now. */
 export const heyTiaLine = (on: boolean) => on ? 'On: she listens for “Hey TIA” whenever LocAI is open, and the microphone shows it. Anything not said to her is dropped inside LocAI Voice: never sent, stored or recorded.' : 'Off: you turn listening on yourself, for 30 minutes at a time.';

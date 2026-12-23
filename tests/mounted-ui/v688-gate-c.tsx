@@ -92,12 +92,18 @@ await provesAsync({ claim: ['v688.gatec.style_open', 'v688.gatec.minutes_in_disc
     assert.equal(rail.querySelector('[data-tai-minutes-fold]'), null, 'no Listening & minutes fold');
     assert.equal(rail.querySelector('[data-tai-minutes-settings]'), null, 'and none of its settings');
     // The cards: Deep brain (v6.8.8.3 G2b: in the rail's Brains section, after the parameters), then Wake phrases and time (open, in Ambient listening's card).
-    const cloud = rail.querySelector('[data-tai-brain-settings] [data-tai-deep-brain]'), ambient = rail.querySelector('[data-tai-wake-phrases] [data-tai-ambient-setting]'), wake = rail.querySelector('[data-tai-ambient-setup]');
-    assert.ok(cloud && ambient && wake, 'Deep brain, Ambient listening and Wake phrases and time are in the rail');
+    // v6.8.8.11 s5 (Gate B, rule 19): Wake phrases and Tools open from quiet pills in the rail.
+    const cloud = rail.querySelector('[data-tai-brain-settings] [data-tai-deep-brain]');
+    await click(rail.querySelector('[data-tai-rail-fold="wake"] .ui-detail-pill'));
+    const ambient = document.querySelector('.ui-popover [data-tai-wake-phrases] [data-tai-ambient-setting]'), wake = document.querySelector('.ui-popover [data-tai-ambient-setup]');
+    assert.ok(cloud && ambient && wake, 'Deep brain is in the rail; Ambient listening and Wake phrases and time open from its pill');
     assert.equal(rail.querySelector('[data-tai-cloud-use]'), null, 'no three-way Apple Cloud card');
     assert.ok(ambient.contains(wake) && wake.closest('details') === null && wake.tagName !== 'DETAILS', 'Wake phrases and time is open, inside Ambient listening’s section');
-    // Tools moved from the left context rail to this one, as an open section.
-    const tools = rail.querySelector('[data-tai-tools]'); assert.ok(tools, 'Tools is in the right rail'); assert.equal(tools!.tagName, 'SECTION');
+    await click(document.querySelector('.ui-popover [aria-label*="Close"]'));
+    // Tools is in this rail, a section behind its pill.
+    await click(rail.querySelector('[data-tai-rail-fold="tools"] .ui-detail-pill'));
+    const tools = document.querySelector('.ui-popover [data-tai-tools]'); assert.ok(tools, 'Tools opens from the right rail'); assert.equal(tools!.tagName, 'SECTION');
+    await click(document.querySelector('.ui-popover [aria-label*="Close"]'));
   } finally { await act(async () => root.unmount()); host.remove(); rail.remove(); usage.remove(); }
 });
 
@@ -158,8 +164,8 @@ await provesAsync({ claim: 'v688.gatec.minutes_in_discover', id: 'v688.gatec.lis
   const w = await mount(<TaiCapabilitiesWorkspace minutes={<TaiMinutesSettings cloudAvailable />} />);
   try {
     await settle(150);
-    // v6.8.8.9 s9 (S1): Abilities opens on Controls; Take minutes is a card under This Mac
-    await click(w.qa('.tai-ability-tabs [role="tab"]').find(b => b.textContent === 'This Mac')); await settle(150);
+    // v6.8.8.11 s5 (Gate C2): Abilities opens on Overview; Take minutes is a row under Permissions & Sources
+    await click(w.qa('.tai-ability-tabs [role="tab"]').find(b => b.textContent === 'Permissions & Sources')); await settle(150);
     assert.equal(w.qa('[data-tai-minutes-settings]').length, 0, 'v6.8.8.3 G2b: not mounted inline; the card keeps only the ability');
     const row = w.q('[data-tai-capability="scribe.start"]');
     assert.ok(row, 'Discover capabilities lists Take minutes as a capability row');
@@ -176,7 +182,7 @@ await provesAsync({ claim: 'v688.gatec.minutes_in_discover', id: 'v688.gatec.lis
     await click(block.querySelector('[data-minutes-setting="retention"] [role="radio"]:not([aria-checked="true"])'));
     assert.notEqual(loadMinutesPrefs().transcriptRetentionDays, undefined, 'its settings save as before');
     await click(block.querySelector('button[aria-label="Close"]')); assert.equal(w.q('.tai-minutes-popover'), null, 'closing it removes it');
-    for (const tab of ['Automations', 'Files she can read']) { await click(w.qa('.tai-ability-tabs [role="tab"]').find(b => b.textContent === tab)); await settle(); assert.equal(w.q('[data-tai-minutes-settings]'), null, `not under ${tab}`); }
+    for (const tab of ['Hands & Guardrails', 'Automations & Retention']) { await click(w.qa('.tai-ability-tabs [role="tab"]').find(b => b.textContent === tab)); await settle(); assert.equal(w.q('[data-tai-minutes-settings]'), null, `not under ${tab}`); }
   } finally { await w.unmount(); setDispatchInputsForTests(null); resetMinutesPrefsForTests(); resetShortcutPrefsForTests(); }
 });
 
@@ -197,18 +203,21 @@ await provesAsync({ claim: 'v688.gatec.shared_toggles', id: 'v688.gatec.minutes_
   } finally { await m.unmount(); resetMinutesPrefsForTests(); }
   const s = await mount(<TaiModelSettings mode="qwen-apple" live={false} />);
   try {
-    const t = s.q('.taui-control-default[role="switch"]') as HTMLButtonElement;
+    // v6.8.8.11 Gate Z.0 (rule 19): with the private cloud as deep brain Apple's sliders open from their pill, in a popover.
+    await click(s.q('[data-tai-apple-fold] .ui-detail-pill'));
+    const pop = (sel: string) => document.querySelector(`.ui-popover ${sel}`) as HTMLElement | null;
+    const t = pop('.taui-control-default[role="switch"]') as HTMLButtonElement;
     assert.ok(t?.classList.contains('ui-toggle'), 'the "use the default" box is the shared Toggle');
     const control = t.closest('[data-tai-control]')!, range = () => control.querySelector('input[type="range"]') as HTMLInputElement;
     assert.match(t.textContent ?? '', /default/i, 'it says what it does');
     assert.equal(t.getAttribute('aria-checked'), 'true'); assert.equal(range().disabled, true, 'on: the default, no value of its own');
     await click(t); await settle();
-    const after = s.q(`[data-tai-control="${control.getAttribute('data-tai-control')}"]`)!;
+    const after = pop(`[data-tai-control="${control.getAttribute('data-tai-control')}"]`)!;
     assert.equal((after.querySelector('.taui-control-default[role="switch"]') as HTMLButtonElement).getAttribute('aria-checked'), 'false');
     assert.equal((after.querySelector('input[type="range"]') as HTMLInputElement).disabled, false, 'off: a value of its own (the middle, as before)');
     await click(after.querySelector('.taui-control-default[role="switch"]')); await settle();
-    assert.equal((s.q(`[data-tai-control="${control.getAttribute('data-tai-control')}"] .taui-control-default`) as HTMLButtonElement).getAttribute('aria-checked'), 'true', 'and back to the default');
-  } finally { await s.unmount(); }
+    assert.equal((pop(`[data-tai-control="${control.getAttribute('data-tai-control')}"] .taui-control-default`) as HTMLButtonElement).getAttribute('aria-checked'), 'true', 'and back to the default');
+  } finally { await s.unmount(); document.querySelectorAll('.ui-popover').forEach(p => p.remove()); }
 });
 provesStatic({ claim: 'v688.gatec.shared_toggles', id: 'v688.gatec.no_raw_setting_checkboxes_left_approvals_stay', sourceRef: 'TaiAlwaysOnPanel, TaiMicPill, TaiModelSettings, TaiMinutes, tai/TaiConversation, TaiRetrievalApprovals (source)' }, () => {
   const src = (f: string) => readFileSync(`src/components/${f}`, 'utf8');

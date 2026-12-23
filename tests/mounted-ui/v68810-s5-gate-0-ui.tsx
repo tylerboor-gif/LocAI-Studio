@@ -1,6 +1,6 @@
 // v6.8.8.10 session 5, Gate 0 mounted: (0.3) an ability card's title line holds the title, its status and one switch; Change folders is an action in the card's
 // body and the paid-sight tag sits under the title; (0.4) the vision evidence of a look the paid brain saw says where the picture went; (0.5) a finished run's
-// finish line carries each brain's score and its own Export CSV, and a failed run has none. Real: TaiCapabilitiesView, TaiVisionInspect, CheckRunCard. Stand-ins:
+// finish line carries each brain's score, and (v6.8.8.11 s5, Gate C4) its own result card its Export CSV; a failed run has none. Real: TaiCapabilitiesView, TaiVisionInspect, CheckRunCard. Stand-ins:
 // the launcher's consent ledger (the k2 pattern), made-up turns and runs. No provider, no network, no model. $0.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client';
 import { TaiCapabilitiesView } from '../../src/components/TaiCapabilitiesView';
 import { TaiVisionInspect } from '../../src/components/TaiVisionEvidence';
 import { CheckRunCard } from '../../src/components/insights/CheckRunCard';
+import { CheckResults } from '../../src/components/insights/CheckResults';
 import type { CheckRun } from '../../src/components/insights/useCheckRun';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { setDispatchInputsForTests, resetDispatcherForTests } from '../../src/utils/tai/capabilities/dispatch';
@@ -50,27 +51,23 @@ const mount = async (node: React.ReactNode, ms = 120) => {
   return { host, unmount: async () => { await act(async () => root.unmount()); host.remove(); } };
 };
 
-await provesAsync({ ...C, id: 'v68810.s5.g0.ui.ability_card_title_line_holds_title_status_and_one_switch', sourceRef: 'TaiCapabilitiesView.tsx TaiCapabilityRow (title, tagline, actions)' }, async () => {
+await provesAsync({ ...C, id: 'v68810.s5.g0.ui.ability_row_holds_title_status_one_switch_and_cloud_may_see', sourceRef: 'TaiCapabilitiesView.tsx row → TaiCapabilityRow.tsx SourceRow (title, On, Cloud may see, actions)' }, async () => {
   resetShortcutPrefsForTests(); resetDispatcherForTests(); saveCloudPrefs({ ...CLOUD_PREF_DEFAULTS }); reset({ spotlight: { scopes: ['/fixture/one'] } });
   const m = await mount(<TaiCapabilitiesView />);
   try {
     const find = m.host.querySelector('[data-tai-capability="sense.spotlight.search"]') as HTMLElement;
     assert.ok(find, 'the Find files card is there');
-    const head = find.querySelector('.ui-card-head')!;
-    assert.ok(head.querySelector('[role="switch"]'), 'its one switch is on the title line');
-    assert.equal(head.querySelectorAll('[role="switch"]').length, 1);
-    assert.equal(head.querySelectorAll('[data-tai-ability-status]').length, 1, 'with its status');
+    const head = find.querySelector('.tai-source-title')!;
+    assert.equal(find.querySelectorAll('.tai-source-on [role="switch"]').length, 1, 'its one On switch');
+    assert.equal(head.querySelectorAll('[data-tai-ability-status]').length, 1, 'its status beside the title');
     const change = find.querySelector('[data-tai-folders-change]');
     assert.ok(change, 'on with a folder: Change folders is there');
     assert.equal(head.querySelector('[data-tai-folders-change]'), null, 'and not in the title line');
-    assert.ok(change!.closest('[data-tai-capability-actions]'), 'it is an action in the card\'s body');
-    assert.ok(!head.contains(change), 'the body is outside the head');
-    // a card with the paid-sight tag shows it under the title, inside the title element
+    assert.ok(change!.closest('[data-tai-capability-actions]')!.closest('.tai-source-more'), 'it is an action under the row');
+    // a source a paid brain can be sent has its switch in the same row (v6.8.8.11 s5: the tag is gone)
     const cal = m.host.querySelector('[data-tai-capability="sense.calendar.read"]') as HTMLElement;
-    const tag = cal.querySelector('[data-tai-capability-tagline]');
-    assert.ok(tag, 'the calendar card has a tagline'); assert.ok(tag!.closest('.tai-capability-title'), 'inside the title'); assert.ok(tag!.querySelector('[data-tai-paid-sight-tag]') ?? tag!.textContent, 'carrying the paid-sight tag');
-    assert.match(tag!.textContent ?? '', /Paid brain/);
-    assert.equal(cal.querySelector('[data-tai-folders-change]'), null, 'a card with no folders has no Change folders');
+    assert.ok(cal.querySelector('.tai-source-cloud [data-tai-cloud-may-see="calendar"]'), 'Cloud may see, in the row');
+    assert.equal(cal.querySelector('[data-tai-folders-change]'), null, 'a row with no folders has no Change folders');
     // off: the action is gone
   } finally { await m.unmount(); }
   reset({}); resetDispatcherForTests();
@@ -98,21 +95,23 @@ await provesAsync({ ...C, id: 'v68810.s5.g0.ui.vision_inspect_of_a_paid_look_say
   } finally { await mac.unmount(); }
 });
 
-await provesAsync({ ...C, id: 'v68810.s5.g0.ui.finished_run_shows_its_score_and_export_failed_run_has_none', sourceRef: 'CheckRunCard.tsx finish line (runDoneWords, exportOf)' }, async () => {
+await provesAsync({ ...C, id: 'v68810.s5.g0.ui.finished_run_shows_its_score_and_export_failed_run_has_none', sourceRef: 'CheckRunCard.tsx finish line (runDoneWords); CheckResults.tsx RunCard' }, async () => {
   const runs = [
     { check: 'checkup', brainId: 'local:gemma4-e4b', name: 'Gemma', at: NOW, state: 'done', checkup: { runId: 'run-g', results: [{ passed: 40, samples: 50 }, { passed: 41, samples: 42 }] } },
     { check: 'checkup', brainId: 'local:qwen3.5-4b', name: 'Qwen', at: NOW, state: 'failed', checkup: { runId: 'run-q', results: [{ passed: 1, samples: 2 }] } },
   ];
   const run = { runs, lastCheckup: null, list: null, failed: null, running: false, options: [], check: 'checkup', line: '', setCheck: () => undefined, setPicked: () => undefined, start: () => undefined, stop: () => undefined, all: { id: 'all' } } as unknown as CheckRun;
-  const m = await mount(<CheckRunCard run={run} />, 30);
+  const m = await mount(<><CheckRunCard run={run} /><CheckResults run={run} /></>, 30);
   try {
     const g = m.host.querySelector('[data-ins-check-done-brain="local:gemma4-e4b"]')!;
     assert.ok(g, 'one finish line per brain'); assert.match(g.textContent ?? '', /Gemma: finished · 81 \/ 92 passed/);
-    const ex = g.querySelector('[data-ins-check-export="local:gemma4-e4b"]');
+    const card = (id: string) => m.host.querySelector(`[data-sk-run-row="${id}"]`)!;
+    const ex = card('local:gemma4-e4b').querySelector('[data-sk-export-checkup="run-g"]');
     assert.ok(ex, 'a finished run has its Export CSV'); assert.equal(ex!.textContent, 'Export CSV'); assert.match(ex!.getAttribute('aria-label') ?? '', /Gemma/);
     const q = m.host.querySelector('[data-ins-check-done-brain="local:qwen3.5-4b"]')!;
-    assert.match(q.textContent ?? '', /^Qwen: failed/); assert.equal(q.querySelector('[data-ins-check-export]'), null, 'a failed run has no export');
-    assert.equal(m.host.querySelectorAll('[data-ins-check-export]').length, 1);
+    assert.match(q.textContent ?? '', /^Qwen: failed/); assert.equal(card('local:qwen3.5-4b').querySelector('[data-sk-export-checkup]'), null, 'a failed run has no export');
+    assert.equal(m.host.querySelectorAll('[data-sk-export-checkup]').length, 1, 'one export per run: the finish line has none');
+    assert.equal(m.host.querySelector('[data-ins-check-run]')!.textContent!.includes('Export'), false);
   } finally { await m.unmount(); }
 });
 

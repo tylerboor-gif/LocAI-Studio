@@ -3,7 +3,8 @@
 // (scripts/gemini-live-wire.mjs), which the launcher's broker locks into the single-use token, refuses any other name; the
 // xAI session update is built from the same list. A stand-in reads this file too (house rule 22). v6.8.8.10 s4 (B4):
 // `web_errand` joins the list: declared only while his Browser computer use switch is on as well (browser/computerUse.ts).
-export const REALTIME_TOOL_NAMES = Object.freeze(['look_up', 'read_calendar', 'remember', 'desktop_context', 'on_this_mac', 'look_camera', 'web_errand']);
+// v6.8.8.11 s4 (Gate C): `recall_past`, only while her memory of him may be seen by a cloud brain (paidSight.ts `memory`).
+export const REALTIME_TOOL_NAMES = Object.freeze(['look_up', 'read_calendar', 'remember', 'recall_past', 'desktop_context', 'on_this_mac', 'look_camera', 'web_errand']);
 export const REALTIME_TOOLS_LATER = Object.freeze([]);
 export const REALTIME_TOOL_MAX = 8;
 /** A declaration's description at most (on_this_mac's, her longest, is about 1,700 characters: each kind on its line). */

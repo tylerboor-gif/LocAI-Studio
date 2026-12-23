@@ -16,7 +16,6 @@ import { JobRow, onToday, boardOrder } from './TaiJobs';
 import { ErrandRow, useOpenErrands } from './TaiErrands';
 import { timersNow, readTimers, cancelTimer, clockLeft, subscribeCountdowns, countdownsRevision } from '../utils/tai/standing/timers';   // v6.8.8.7 s4 (C4)
 import { ErrandPill } from './TaiErrandPill';
-import { TaiReadIdeas } from './MacReadScore';
 import { standingCount, standingStateGet, standingStatePatch, type BoardNote, type OpenLoop } from '../utils/tai/standing/client';
 import { closeLoop, LOOP_OUTCOME_WORD, loopWhy, SUGGESTION_RULES, type Suggestion } from '../utils/tai/standing/board';
 import { acceptSuggestion, canCheckNow, checkNow, dismissSuggestionKind, lastBeat, subscribeBeat } from '../utils/tai/standing/live';
@@ -159,7 +158,6 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost,
       {checkNote && <p className="ui-list-meta" role="status" data-tai-today-check-note>{checkNote}</p>}
     </Surface>
 
-    <TaiReadIdeas />{/* v6.8.8.8 s8 (R4): an idea from the read's own score, never a switch */}
     <StatStrip data-tai-today-readouts>
       <Stat data-tai-today-next label="Next up" value={next ? `${next.item.title} · ${clockWord(next.item.at)}` : 'Nothing timed'}
         hint={next ? next.line : beat ? (beat.aheadRead?.calendar === false ? 'The calendar was not read' : 'for the rest of today') : 'Not checked yet'} />
@@ -168,13 +166,6 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost,
       <Stat data-tai-today-since label={seenToday ? `Since you last looked, ${clockWord(seenToday)}` : 'Since this morning'} value={`${sinceNow.changes} ${sinceNow.changes === 1 ? 'change' : 'changes'}`}
         tone={sinceNow.failed ? 'bad' : 'neutral'} hint={sinceNow.hint} />
     </StatStrip>
-    {/* v6.8.8.9 s9 (B1) [Ty, 12-18: "sensibly"]: every brain he uses, the way three were shown; one with nothing today shows
-        its name with no numbers. "Today" is from Today's own clock. */}
-    <Surface aria-labelledby="tai-today-brains-h" data-tai-today-brains>
-      <SurfaceHead id="tai-today-brains-h" title="Who answered today" />
-      <BrainRows brains={brainsOfRecords(turns, { since: dayStart })} label="Who answered today" empty="Nothing today." />
-    </Surface>
-
     {briefShown && <Surface aria-labelledby="tai-today-brief-h" data-tai-today-brief>
       <SurfaceHead id="tai-today-brief-h" title="Today’s brief" help={brief ? 'Made from what you’ve allowed TIA to read.' : 'Built only when you ask, from what you’ve allowed TIA to read.'}
         actions={brief && readAloud ? <Button size="sm" variant="secondary" data-tai-today-read onClick={() => void readAloud(brief.full).catch(() => undefined)}>Read it to me</Button> : undefined} />
@@ -223,7 +214,7 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost,
           {working.map(j => <JobRow key={j.id} j={j} queue={queue} />)}
         </ul>}
       </Surface>
-      {/* s9 (C4) [Ty, 12-11]: "What she changed" moved to Check-up › Health › Sleep (SleepHealth.tsx), beside the passes that made it. */}
+      {/* s9 (C4) [Ty, 12-11]: "What she changed" moved to Check-up (System & Spend) › Sleep (SleepHealth.tsx), beside the passes that made it. */}
     </>} side={<>
       <Surface aria-labelledby="tai-today-day-h" data-tai-today-day>
         <SurfaceHead id="tai-today-day-h" title="Your day" help="What changed, and what’s ahead." />
@@ -238,6 +229,12 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost,
         </DetailPill>}
       </Surface>
 
+      {/* v6.8.8.9 s9 (B1) [Ty, 12-18: "sensibly"]: every brain he uses, the way three were shown; one with nothing today shows
+          its name with no numbers. "Today" is from Today's own clock. */}
+      <Surface aria-labelledby="tai-today-brains-h" data-tai-today-brains>
+        <SurfaceHead id="tai-today-brains-h" title="Who answered today" />
+        <BrainRows brains={brainsOfRecords(turns, { since: dayStart })} label="Who answered today" empty="Nothing today." />
+      </Surface>
       <Surface aria-labelledby="tai-today-closed-h" data-tai-today-closed>
         <SurfaceHead id="tai-today-closed-h" title="Closed today" />
         {!closedToday.list.length ? <p className="ui-list-meta" data-tai-today-closed-empty>Nothing closed today.</p> : <>

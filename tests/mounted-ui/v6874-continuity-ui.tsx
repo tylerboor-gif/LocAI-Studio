@@ -5,6 +5,8 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createServer } from 'node:http';
 import TestRenderer, { act } from 'react-test-renderer';
+import { act as domAct } from 'react';
+import { createRoot } from 'react-dom/client';
 import { TaiHandoverNote, writtenLine } from '../../src/components/TaiHandoverNote';
 import { TaiMemoryPanel } from '../../src/components/TaiMemoryPanel';
 import { TaiThreadLine } from '../../src/components/TaiThreadLine';
@@ -37,45 +39,50 @@ try {
     store.put({ text: 'Planned the projector mount on a ceiling arm.', kind: 'episode', source: 'tai-noticed', createdAt: T0 - 86_400_000, sourceRefs: ['transcript:s1', 'restricted:none'], importKey: 'episode:s1' }, { by: 'noticer' });
     await writeHandoverNote({ decide: null, now: () => T0 });
 
-    let r!: TestRenderer.ReactTestRenderer;
-    await act(async () => { r = TestRenderer.create(<TaiMemoryPanel />); });
-    const note = () => r.root.findAll(n => typeof n.type === 'string' && n.props['data-tai-handover'])[0];
-    await until(() => !!note() && r.root.findAll(n => typeof n.type === 'string' && n.props['data-tai-handover-written']).length > 0, 'the note is shown in TAI memory');
-    const written = () => text(r.root.findAll(n => typeof n.type === 'string' && n.props['data-tai-handover-written'])[0]);
-    assert.ok(written().startsWith(writtenLine({ writtenAt: T0, by: 'template' })), 'when it was written and by what');
-    assert.match(written(), /plain template/);
-    assert.match(text(note()), /About you/); assert.match(text(note()), /In progress/); assert.match(text(note()), /Lately/);
-    assert.match(text(note()), /Logic Pro/);
-    const mainList = text(r.root.findAll(n => typeof n.type === 'string' && n.props['data-memory-list'])[0]);
-    assert.ok(!/Written|handover/i.test(mainList), 'the note is not listed as a memory');
-    assert.equal((await memoryList()).length, 3, 'still three memories');
+    // v6.8.8.11 Gate Z.0 (rule 19): her note is one line under the Briefing Card; its own lines open from a pill, in a popover on a real page.
+    const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+    const q = <T extends Element = HTMLElement>(sel: string) => document.querySelector(sel) as T | null, all = <T extends Element = HTMLElement>(sel: string) => [...document.querySelectorAll(sel)] as T[];
+    const press = async (el: Element | null | undefined) => { assert.ok(el, 'the control is there'); await domAct(async () => { (el as HTMLElement).click(); }); await settle(); };
+    try {
+      await domAct(async () => root.render(<TaiMemoryPanel />));
+      await until(() => !!q('[data-tai-briefing-handover]'), 'panel read');
+      assert.equal(q('[data-tai-handover]'), null, 'the note\'s own list waits for the pill');
+      await press(q('[data-tai-handover-open] .ui-detail-pill'));
+      const note = () => q('.ui-popover [data-tai-handover]');
+      await until(() => !!q('.ui-popover [data-tai-handover-written]'), 'the note is shown in TAI memory');
+      const written = () => q('.ui-popover [data-tai-handover-written]')!.textContent!;
+      assert.ok(written().startsWith(writtenLine({ writtenAt: T0, by: 'template' })), 'when it was written and by what');
+      assert.match(written(), /plain template/);
+      assert.match(note()!.textContent!, /About you/); assert.match(note()!.textContent!, /In progress/); assert.match(note()!.textContent!, /Lately/);
+      assert.match(note()!.textContent!, /Logic Pro/);
+      assert.ok(!/Written|handover/i.test(q('[data-memory-list]')!.textContent!), 'the note is not listed as a memory');
+      assert.equal((await memoryList()).length, 3, 'still three memories');
 
-    // Pin the first About line: it is stored pinned and the note is marked as Ty's edit.
-    const line = (attr: string) => r.root.findAll(n => n.type === 'button' && n.props[attr] && text(n) !== '')[0];
-    await act(async () => { line('data-tai-handover-pin').props.onClick(); });
-    await until(() => r.root.findAll(n => typeof n.type === 'string' && n.props['data-tai-handover-pinned']).length === 1, 'shown pinned');
-    let stored = (await handoverGet())!;
-    assert.equal(stored.sections.about[0]!.pinned, true); assert.equal(stored.by, 'owner-edit');
-    assert.match(written(), /by you/, 'an owner edit is marked');
+      // Pin the first About line: it is stored pinned and the note is marked as Ty's edit.
+      await press(q('.ui-popover [data-tai-handover-pin]'));
+      await until(() => all('[data-tai-handover-pinned]').length === 1, 'shown pinned');
+      let stored = (await handoverGet())!;
+      assert.equal(stored.sections.about[0]!.pinned, true); assert.equal(stored.by, 'owner-edit');
+      assert.match(written(), /by you/, 'an owner edit is marked');
 
-    // Edit the In progress line (a shared TextArea and Save).
-    const edits = r.root.findAll(n => n.type === 'button' && n.props['data-tai-handover-edit']);
-    await act(async () => { edits[1]!.props.onClick(); });
-    const area = r.root.findAll(n => n.type === 'textarea')[0]!;
-    await act(async () => { area.props.onChange({ target: { value: 'Finish the projector mount this weekend.' } }); });
-    await act(async () => { r.root.findAll(n => n.type === 'button' && n.props['data-tai-handover-save'])[0]!.props.onClick(); });
-    await until(() => /Finish the projector mount this weekend/.test(text(note())), 'the edit is shown');
-    stored = (await handoverGet())!;
-    assert.deepEqual(stored.sections.inProgress[0], { text: 'Finish the projector mount this weekend.', pinned: true, edited: true });
+      // Edit the In progress line (a shared TextArea and Save).
+      await press(all('.ui-popover [data-tai-handover-edit]')[1]);
+      const area = q<HTMLTextAreaElement>('.ui-popover textarea')!;
+      const props = (area as unknown as Record<string, any>)[Object.keys(area).find(k => k.startsWith('__reactProps'))!];
+      await domAct(async () => { props.onChange({ target: { value: 'Finish the projector mount this weekend.' } }); });
+      await press(q('.ui-popover [data-tai-handover-save]'));
+      await until(() => /Finish the projector mount this weekend/.test(note()?.textContent ?? ''), 'the edit is shown');
+      stored = (await handoverGet())!;
+      assert.deepEqual(stored.sections.inProgress[0], { text: 'Finish the projector mount this weekend.', pinned: true, edited: true });
 
-    // Rewrite now (template; no model here): pinned and edited lines survive verbatim.
-    await act(async () => { r.root.findAll(n => n.type === 'button' && n.props['data-tai-handover-rewrite'])[0]!.props.onClick(); });
-    await until(() => /plain template/.test(written()), 'rewritten');
-    stored = (await handoverGet())!;
-    assert.ok(stored.sections.inProgress.some(l => l.text === 'Finish the projector mount this weekend.'));
-    assert.ok(stored.sections.about[0]!.pinned);
-    assert.ok(!r.root.findAll(n => n.type === 'input' && n.props.type === 'checkbox').length, 'no raw checkboxes');
-    r.unmount();
+      // Rewrite now (template; no model here), from the line under the card: pinned and edited lines survive verbatim.
+      await press(q('[data-tai-briefing-rewrite]'));
+      await until(() => /plain template/.test(written()), 'rewritten');
+      stored = (await handoverGet())!;
+      assert.ok(stored.sections.inProgress.some(l => l.text === 'Finish the projector mount this weekend.'));
+      assert.ok(stored.sections.about[0]!.pinned);
+      assert.equal(all('input[type="checkbox"]').length, 0, 'no raw checkboxes');
+    } finally { await domAct(async () => root.unmount()); host.remove(); all('.ui-popover-layer').forEach(e => e.remove()); }
   });
 
   await provesAsync({ ...C, id: 'v6874.d3.continuing_from_line_and_start_fresh', sourceRef: 'TaiThreadLine → withHandoverNote prepareConversation/continuityView/startFresh' }, async () => {

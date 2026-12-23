@@ -79,7 +79,8 @@ export function turnModeName(t: Pick<TaiAssistantTurnV1, 'route'>, s: Pick<TaiSe
   const name = sessionModeName(s) ?? hybridModeName();
   return { name, onThisMac: hybridSeat() === 'qwen' && !hybridPaid() && !name.startsWith('Apple Intelligence') };
 }
-export type BudgetRoute = 'apple' | 'qwen';
+/** v6.8.8.11 s3 (Gate B): `pcc` (Apple's private cloud, Cloud Pro) and `paid` have windows of their own (context/budget.ts). */
+export type BudgetRoute = 'apple' | 'qwen' | 'pcc' | 'paid';
 export interface ContextWindow { route: BudgetRoute; tokens: number; basis: 'runtime-reported' | 'configured' | 'fallback' }
 export interface SliceUse { tokens: number; budget: number }
 export interface ContextManifest {
@@ -346,8 +347,12 @@ export interface TaiAssistantTurnV1 {
   speechSource?: 'none'|'apple-native'|'google-native'|'xai-native';
   generatedText: string;
   /** v6.8.8.10 s1 (A3): her thinking for this reply, as the model or the paid provider gave it (at most THOUGHT_MAX_CHARS).
-   *  Shown folded in the transcript only: never spoken, never in heardText, a summary, the noticer or the next turn's history. */
+   *  Shown on its own neuron on the stage and with the reply in Activity (v6.8.8.11 s5): never spoken, never in heardText, a
+   *  summary, the noticer or the next turn's history. */
   thoughtText?: string;
+  /** v6.8.8.11 s5 (Gate A): how much of the reply there was when the newest piece of thinking came: more since, and she is
+   *  answering, not thinking (turn/thoughtNow.ts). */
+  thoughtAtChars?: number;
   /** Only what a playback receipt says was audibly delivered (or shown, for text-only). */
   heardText: string;
   heardMs: number;
@@ -434,7 +439,7 @@ export interface TaiTurnRoute {
   /** v6.8.8.8 s9 (Gate P): a turn Cloud Pro was picked for (`picked`, Ask Cloud Pro) or chosen for (`chosen`, the Deep brain
    *  selector): whether the private cloud was asked (with its tools, first), whether a tool was needed (the private cloud's
    *  turn then), and why Cloud Pro did not answer when it did not. */
-  cloudProTurn?: { by: 'picked' | 'chosen'; pccAsked: boolean; tool: boolean; /** s9A (D2): Cloud Pro replied with LocAI's hand-off token and the private cloud took the turn */ handOff?: boolean; fellBack?: 'limited' | 'not-set-up' | 'unavailable' | 'failed' | 'cloud-off' | 'picture' };
+  cloudProTurn?: { by: 'picked' | 'chosen' | /** v6.8.8.11 s3 (Gate C): the private cloud could not answer, and the model on this Mac was next with her tools */ 'understudy'; pccAsked: boolean; tool: boolean; /** s9A (D2): Cloud Pro replied with LocAI's hand-off token and the private cloud took the turn */ handOff?: boolean; fellBack?: 'limited' | 'not-set-up' | 'unavailable' | 'failed' | 'cloud-off' | 'picture' };
   deepError?: string;
   /** v6.8.8.7 s3 (L1.3): the paid brain he chose did not answer (before any word); the chart went on. */
   paidError?: string;
@@ -446,6 +451,8 @@ export interface TaiTurnRoute {
   /** v6.8.8.7 s2 (Gate T2): the tools the deep brain called this turn, the one LocAI ran, and how it went. */
   /** v6.8.8.9 s3 (A3): tools the local seat called while answering after a call (asked with the same tools); LocAI ran none. */
   afterToolCalls?: string[];
+  /** v6.8.8.11 s5 (Gate 0.2): all she gave after a read was another call, so she was asked once more, with no tools. */
+  afterToolAgain?: boolean;
   /** v6.8.8.9 s8 (0.1): the read named acting in an app; whether anything ran after her answer and the one more round (brains/deepSeat.ts actOrSay). */
   actExpected?: 'in_app'; actRan?: boolean; rounds?: number;
   /** v6.8.8.9 s8 (A4): whether his recording went with this turn to the model on this Mac, why, its length and the transcriber's least confidence. */
@@ -464,7 +471,7 @@ export interface TaiTurnRoute {
   realtimeTools?: Array<{ name: string; ok: boolean; outcome: string; ms: number; /** Gemini: the result came after her interaction was IDLE */ afterIdle?: boolean }>;
   /** v6.8.8.10 s3 (Gate C): a camera snapshot sent to a realtime voice on this reply: counts only, never the image. */
   liveLook?: { ok: boolean; bytes?: number; code?: string };
-  deepTool?: { called: string[]; ran: string | null; outcome?: string; /** v6.8.8.7 s5 (F6): a second Mac command run */ also?: string; /** F6: calls recorded, not run */ notRun?: string[]; /** v6.8.8.8 s6 (T3): a call to open one of his browsers, taken into the browser command */ joined?: string;
+  deepTool?: { called: string[]; ran: string | null; outcome?: string; /** v6.8.8.11 s4 (Gate C): how many memories and conversations recall_past gave her */ count?: number; /** v6.8.8.7 s5 (F6): a second Mac command run */ also?: string; /** F6: calls recorded, not run */ notRun?: string[]; /** v6.8.8.8 s6 (T3): a call to open one of his browsers, taken into the browser command */ joined?: string;
     /** v6.8.8.8 s4 (X2): how many of its Mac calls were the same command again (run once) */ repeated?: number;
     /** X2: Mac calls that undo each other on one turn (a set and a cancel of the same timer): none was run */ conflict?: 'set-and-cancel-timer' };
   /** v6.8.8.7 s2 (Gate J1): LocAI opened or started something of its own on this turn (the replay judges it on answers). */
@@ -641,7 +648,9 @@ export interface TaiTurnRoute {
   /** v6.8.6.3 Gate B (A05): the reply's dates and weekdays checked against the read; a mismatch and how it was handled. */
   dateGuard?: { sentences: number; interval: { start: string; end: string }; mismatch?: string; sentence?: string; action?: 'corrected' };
   /** v6.8.5 M7 — memories recalled for this turn (count only) and how they were found. */
-  memory?: { recalled: number; /** v6.8.8.6 session 5B (R6): her memories of him, for an open question about him that recalled nothing */ aboutHim?: true; /** v6.8.8 Gate M2: 'none' when nothing was recalled (found nothing, or gave up) */ basis: 'embedding' | 'keyword' | 'none'; ms: number;
+  memory?: { recalled: number; /** v6.8.8.6 session 5B (R6): her memories of him, for an open question about him that recalled nothing */ aboutHim?: true; /** v6.8.8 Gate M2: 'none' when nothing was recalled (found nothing, or gave up); v6.8.8.11 s4: 'hybrid' meaning and words together, 'fts5' the word index alone */ basis: 'hybrid' | 'fts5' | 'embedding' | 'keyword' | 'none'; ms: number;
+    /** v6.8.8.11 s4 (Gate B1): how many topics the question named among what was recalled, and how many came along a link. */
+    labels?: number; linked?: number;
     /** v6.8.8 Gate M2 (item 3): recall gave up after this many ms and the turn went on without memory (never left out). */
     gaveUpAfterMs?: number;
     /** v6.8.8.6 session 4 (D7): LocAI's own action records packed with the memories (counted apart; never scored). */
@@ -1056,7 +1065,7 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       if (!a || !e.text) return s;
       const had = a.thoughtText ?? '';
       if (had.length >= THOUGHT_MAX_CHARS) return s;
-      return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, thoughtText: (had + e.text).slice(0, THOUGHT_MAX_CHARS), updatedAt: e.at })) };
+      return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, thoughtText: (had + e.text).slice(0, THOUGHT_MAX_CHARS), thoughtAtChars: t.generatedText.length, updatedAt: e.at })) };
     }
     case 'response.completed': {
       const a = assistant(s, e.responseId);

@@ -149,7 +149,7 @@ await provesAsync({ ...C, id: 'v68810.z0.2.the_deep_seat_says_the_switch_line_on
       setting: () => 'pcc', preference: () => 'automatic', fallback: () => 'cloud-pro-ask', limit: async () => null, cloudAllowed: () => true, offer: () => {} } as never);
     const ask = async (text: string) => { const said: string[] = []; const out = await seat.respond(text, { onText: (t: string) => said.push(t), onRoute: () => {} } as unknown as TaiResponderContext); return { out, said }; };
     const line = paidCannotLine(paidName()!, 'switch-off');
-    assert.match(line, /Paid brain is off in Abilities › Controls/); assert.match(line, /next brain in line answers/);
+    assert.match(line, /Paid brain is off in Abilities › Overview/); assert.match(line, /next brain in line answers/);
     const a = await ask('Why does my mix sound muddy?');
     assert.equal(a.said[0]!.trim(), line); assert.ok(a.out.endsWith('pcc says hi')); assert.deepEqual(calls, ['pcc'], 'nothing is sent to the paid brain');
     const b = await ask('And the high end?'); assert.deepEqual(b.said, ['pcc says hi'], 'said once');
@@ -167,13 +167,14 @@ proves({ ...C, id: 'v68810.z0.2.a_switched_off_paid_card_is_judged_as_not_chosen
   assert.equal(deepFirstReadyOf({ ...off, paidChosen: true, deepSetting: 'pcc', account: { routes: { pcc: {} } } }), false, 'judged as chosen it would not be ready');
 });
 
-proves({ ...C, id: 'v68810.z0.2.a_paid_card_answers_unless_its_switch_is_off_and_then_the_next_brain_is_judged', sourceRef: 'host.ts paidAnswersOf, deepFirstReadyOf' }, () => {
+proves({ ...C, id: 'v68810.z0.2.a_paid_card_answers_only_when_it_can_and_otherwise_the_next_brain_is_judged', sourceRef: 'host.ts paidAnswersOf, deepFirstReadyOf' }, () => {
   const off = { ready: false, why: 'switch-off', reason: 'r' } as const, noKey = { ready: false, why: 'no-key', reason: 'r' } as const, ready = { ready: true } as never;
-  assert.equal(paidAnswersOf(true, off), false); assert.equal(paidAnswersOf(true, noKey), true, 'a key problem is still his chosen card'); assert.equal(paidAnswersOf(true, ready), true);
+  // v6.8.8.11 s3 (Gate C, rule 19): a card with no key does not answer either, so the next brain is judged, as with the switch off.
+  assert.equal(paidAnswersOf(true, off), false); assert.equal(paidAnswersOf(true, noKey), false); assert.equal(paidAnswersOf(true, ready), true);
   for (const r of [off, noKey, ready]) assert.equal(paidAnswersOf(false, r), false, 'not chosen');
   const judge = (r: typeof off | typeof noKey, limited: boolean) => deepFirstReadyOf({ blocked: false, paidChosen: paidAnswersOf(true, r), paidReady: false, deepSetting: 'pcc', account: { routes: { pcc: limited ? { limited: { until: 1 } } : {} } } });
   assert.equal(judge(off, false), true, 'switch off: the private cloud is ready'); assert.equal(judge(off, true), false, 'and is not when limited');
-  assert.equal(judge(noKey, false), false, 'no key: judged as the paid brain, which is not ready');
+  assert.equal(judge(noKey, false), true, 'no key: the private cloud is next, and ready'); assert.equal(judge(noKey, true), false, 'and is not when limited');
 });
 
 finishEvidenceSuite('v68810-z0-hub-paid');

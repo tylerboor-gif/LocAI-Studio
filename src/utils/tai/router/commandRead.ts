@@ -18,7 +18,7 @@
 // on both sets (timer, browser, calendar event, reminder), tied with `confirm` and faster (2.4 to 2.6 s to the command in
 // hand). Ty ruled open_app and play live too. `simple` is live; the other seven forms are gone with their code and tests
 // (rule 19): the second opinion (it said yes on every false start), the required reader, and the first-batch reading (it
-// let n19 through). Session 8 (R5): one pill per kind on Abilities › This Mac (commandKindsNow,
+// let n19 through). Session 8 (R5): one pill per kind on Abilities › Automations & Retention › Advanced (commandKindsNow,
 // setCommandKind), starting from LIVE_COMMAND_KINDS; a kind on the deep brain goes there as before.
 // LIVE_COMMAND_READ names the form in use; it acts only on the kinds his pills put on this Mac. What a command is lives in mac/macCommand.ts (its shape) and mac/commands.ts (its run).
 // No word lists read his meaning; every schema sent to `decide` uses enum, boolean and string fields only
@@ -51,7 +51,7 @@ export type ReadCommandKind = Exclude<MacCommand['kind'], 'read_window' | 'type_
 /** Each command's read kind (a kind the read cannot name has none). Pure data. */
 export const READ_KIND_OF: Readonly<Record<ReadCommandKind, ReadKind>> & Readonly<Partial<Record<MacCommand['kind'], ReadKind>>> = Object.freeze({ open_app: 'open_app', media: 'media', play: 'play', set_timer: 'timer', cancel_timer: 'timer', time_left: 'timer', shortcut: 'shortcut', browser: 'browser', add_event: 'calendar_event', add_reminder: 'reminder' });
 /* v6.8.8.8 s8 (Gate R5). Session 7B's one switch (Check-up › Skills, "Read your Mac commands on this Mac") is gone: his
-   control is one pill per kind on Abilities › This Mac › Mac commands, "On this Mac" or "Deep brain", kept on this Mac and
+   control is one pill per kind on Abilities › Automations & Retention › Advanced › Mac commands, "On this Mac" or "Deep brain", kept on this Mac and
    changed only by him. It starts from LIVE_COMMAND_KINDS; a kind not live (media, shortcut) starts on the deep brain. Sleep
    scores every kind on his own sentences and turns nothing on or off (scripts/tai-store/sleepRead.mjs). The old switch's
    "off" carries over as every kind on the deep brain. */
@@ -384,7 +384,13 @@ export function commandOutcome(r: CommandReading, said = '', today: Date = new D
       // A draft that read nothing is never a command; it is told to the deep brain only when he named the kind (0.1).
       if (!d.whole && d.read === 0) return named ? not(`the ${noun}'s draft read no title, day or time`) : quiet(`the ${noun}'s draft read no title, day or time, and he names no ${noun}`);
       if (named) return is(cmd);
-      if (endsAsQuestion(said)) return d.whole && d.when ? is(cmd) : quiet(`a question that names no ${noun}, and its draft is not whole`);
+      /* v6.8.8.11 s3 (Gate 0.4). Cause (g1's family: "I want to bake bread on Saturday at 10 AM. What flour should I buy?"): the
+         gate judged his whole message with the reader's fields, so a day and a time from the sentence beside his question, and
+         a title the reader made of it, passed as a whole draft; and a question he asked first ("What flour should I buy? I'm
+         baking on Saturday.") was not seen as one. When he asks a question and names neither kind, the asking is the add only
+         when the question's own words draft it whole ("Could you book lunch with Sam on Friday at noon?"). */
+      const asks = questionsOf(said);
+      if (asks.length) return asks.some(q => { const own = draftOf(r.kind as 'calendar_event' | 'reminder', q, today); return own.whole && own.when; }) ? is(cmd) : quiet(`a question that names no ${noun}, and its own words draft none`);
       return d.when ? is(cmd) : quiet(`the ${noun}'s draft read no day or time, and he names no ${noun}`);
     }
     case 'in_app': return not('acting inside an app is the deep brain\'s');
@@ -407,6 +413,8 @@ export const addNamed = (kind: 'calendar_event' | 'reminder', said: string): boo
 /** 0.1: whether his sentence ends on a question mark (its last mark, closing quotes and brackets aside), as
  *  answersHerQuestion reads hers. Pure. */
 export const endsAsQuestion = (said: string): boolean => String(said ?? '').replace(/[\s"'’”»)\]]+$/u, '').endsWith('?');
+/** v6.8.8.11 s3 (0.4): the questions in his message: its sentences that end on a question mark. "3 p.m." ends no sentence. Pure. */
+export const questionsOf = (said: string): string[] => String(said ?? '').split(/(?<=[.!?]["'’”»)\]]*)(?<!\b[ap]\.m\.)\s+/iu).map(x => x.trim()).filter(endsAsQuestion);
 /* v6.8.8.8 s10Z (F5i). Ty's replay of 12-14 (h-c54, a reminder with a day and a clock time; held sentences are named by id only, v6.8.8.9 s1): the reader called
    `add` event; the event's draft lacks a title, and the reminder's draft of the same words is whole. An `add` call's kind
    is decided by LocAI's own drafts, in this order: the named kind's draft is whole: that kind; else, when it is the answer's

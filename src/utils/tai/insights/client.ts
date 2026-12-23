@@ -46,17 +46,19 @@ export interface InsightsSummary {
   hardware: HardwareSample[]; retentionDays: number | null;
 }
 
+/* v6.8.8.11 s5. Cause (the boot check, now and then): leaving Check-up while its summary was still arriving ended the read half way,
+   and a body that could not be read came back as `{}`, a good answer with nothing in it; the page drew it and fell over. Only a
+   refusal may have no readable body. */
+async function readAnswer<T>(r: Response): Promise<T> {
+  if (r.ok) return await r.json() as T;
+  const body = await r.json().catch(() => ({})) as { error?: string };
+  throw new Error(body.error ?? `LocAI answered ${r.status}.`);
+}
 async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const r = await fetchImpl(`/launcher${path}`, { headers: HEADERS, signal });
-  const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error((body as { error?: string }).error ?? `LocAI answered ${r.status}.`);
-  return body as T;
+  return readAnswer<T>(await fetchImpl(`/launcher${path}`, { headers: HEADERS, signal }));
 }
 async function post<T>(path: string, payload: unknown): Promise<T> {
-  const r = await fetchImpl(`/launcher${path}`, { method: 'POST', headers: HEADERS, body: JSON.stringify(payload) });
-  const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error((body as { error?: string }).error ?? `LocAI answered ${r.status}.`);
-  return body as T;
+  return readAnswer<T>(await fetchImpl(`/launcher${path}`, { method: 'POST', headers: HEADERS, body: JSON.stringify(payload) }));
 }
 
 export const insightsSummary = (range: InsightsRange, signal?: AbortSignal) => get<InsightsSummary>(`/tai/insights/summary?range=${range}`, signal);
@@ -87,7 +89,7 @@ export interface EvalFailure { skillId: string; subject: string; reason: string;
 export interface EvalCall { code: string; httpStatus: number | null; finishReason: string | null; bytes: number; ms: number | null; /** v6.8.8.7 s1 (P1): what Apple said */ message?: string }
 /** 6C (K5): a step that could not run: its one line and its failed calls. Counted as not run, never as wrong. */
 export interface EvalNotRun { skillId: string; subject: string; reason: string; calls?: EvalCall[]; at: number }
-export interface EvalProgress { runId: string; state: 'running' | 'done' | 'cancelled' | 'failed' | 'yielded'; reason?: string | null; size: string; engine: string; preparing?: boolean; pccCalls?: number; /** v6.8.8.7 s2 (A4): what the run spends of the private cloud and what is left, in words */ pccPlanLine?: string;
+export interface EvalProgress { runId: string; /** when it began (the launcher's word) */ startedAt?: number; state: 'running' | 'done' | 'cancelled' | 'failed' | 'yielded'; reason?: string | null; size: string; engine: string; preparing?: boolean; pccCalls?: number; /** v6.8.8.7 s2 (A4): what the run spends of the private cloud and what is left, in words */ pccPlanLine?: string;
   done: number; total?: number; steps?: Array<{ skillId: string; subject: string; samples: number; estimateMs: number }>;
   results?: Array<{ skillId: string; subject: string; passed: number; samples: number; graded: Record<string, number> | null; engine: string; /** 6C (K5): samples whose call failed */ notRun?: number; calls?: EvalCall[] }>;
   failures?: EvalFailure[]; /** 6C (K5) */ notRun?: EvalNotRun[] }

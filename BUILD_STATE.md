@@ -1,3 +1,102 @@
+# v6.8.8.11: the close (Gate Z.0 adaptive pages and side rail, then Gate Z; NOT RELEASED; candidate on `claude/beautiful-dijkstra-5j1qyg`, continued from `06328105`)
+
+Close report: [CLOSEOUT](docs/build-contract/v6.8.8.11/CLOSEOUT.md). Instruction: [SESSION_5Z](docs/build-contract/v6.8.8.11/SESSION_5Z.md). Starts from session 5's tip (run 51155791121 on `45a2a7e3`, green). The close's one CI push: run 51190532343 on `89d0951a`, green. Pull request: [tylerboor-gif/LocAI-Studio#130](https://github.com/tylerboor-gif/LocAI-Studio/pull/130), open.
+
+Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed in Gate Z.0; the native apps' versions unchanged.
+
+| Gate | State |
+|---|---|
+| The instruction and the locked supporting-spaces reference saved | `bc8ab528` (skip marker) |
+| Z.0.1 Her pages use the whole canvas; Memory in three columns with the first memory open, Receipts apart, Confirm only on unconfirmed links, Export JSON; "Where TIA looks" in Abilities; Mini TIA looks for the clear canvas | `59b7c55a` code (skip marker) |
+| Z.0.2 Apple + Paid Cloud shows no Deep brain and its cost line says whose key pays; the deep brain's sliders right under it; "(trial)" gone | `59b7c55a` code (skip marker) |
+| Z.0.3 `source-iterative-authority.tsx` waits for the real state (6 copies at once under load: 18 of 18; the old file 14 of 18) | `dbabd87e` (skip marker) |
+| Z.0 tests: 4 new files, 22 changed; a source's row on one line in a narrow column; Mini TIA stays off the controls | `2f7e238c` (skip marker) |
+| Z The version 6.8.8.11 in five places; the Releases entry | Written |
+| Z CLOSEOUT, BUILD_STATE, AGENTS, the code map, TEST_DISPOSITION, RESUME | Written |
+| Z The push check | Node 24, one file at a time: 360 of 362 test files; the other two (`tai-senses`, `v686-iphone-senses`) need swiftc, which this container has not (the CI Mac runs them). 58 script test files passed after one fix (a new test made a page's selection one too large; its assertion moved to that page's own test). The 29 files that load the dock ran again after its last fix, all passed. Boot check 69 of 69 on the final code |
+| Z The one closing CI push | `89d0951a`: run 51190532343, green, 4 min 44 s; receipt valid: 8 passed, 0 failed, 1 not run (the quick lane: 356 of 356 files, ESCALATED, for the grid) |
+| Z The pull request | [tylerboor-gif/LocAI-Studio#130](https://github.com/tylerboor-gif/LocAI-Studio/pull/130), open |
+
+Not done and not claimed: owner-Mac acceptance; the milestone grid (Ty dispatches it); the merge (Ty merges); the archive branch (the next build's first session).
+
+# v6.8.8.11 session 5: the smoke fixes, her Thought on the stage, the paid model picker, her supporting pages (NOT RELEASED; `claude/beautiful-dijkstra-5j1qyg`, from `ebec3c5b`)
+
+Kickoff: [SESSION_5](docs/build-contract/v6.8.8.11/SESSION_5.md). Report: [GATE_S5](docs/build-contract/v6.8.8.11/GATE_S5.md). CI run 51155791121 on `45a2a7e3`: green, 489 s (545 files, 0 failed; the lane is ESCALATED on `suites.ts` and three test pages, for the grid). No Swift changed. No provider was called; $0. Stopped before Gate Z on Ty's instruction.
+
+| Gate | State |
+|---|---|
+| Kickoff | `d78ce29c` (skip marker) |
+| Gate 0: a pill sits where its neuron rests; a read answered with another call is asked again; thanks are no calendar question; no "himself"; every paid model with a record is offered | `75c3e835` code (skip marker) |
+| Gate A: her Thought on the stage (neuron, pill, inspector), only when the model sent thinking; kept with the conversation | `75c3e835` code (skip marker) |
+| Gate B: no Local brain switch or setup recap; "More brains"; paid pins and "All models", one provider at a time | `75c3e835` code (skip marker) |
+| Gate C1 to C3: reading width, `System & Remote`; Abilities in four rooms; Memory in three views | `7d01b0d8` code (skip marker) |
+| Gate C4: Check-up in three views; the check run is LocAI's, not the page's | `75c3e835` code (skip marker) |
+| Gate A and B tests, the place names | `a0273882` (skip marker) |
+| Gate C tests; an unreadable answer is an error, not an empty page | `f8b78226` (skip marker) |
+| Overview three by three, the push check's two test fixes, the reports; the CI push | `45a2a7e3` |
+
+Not done and not claimed: owner-Mac acceptance; the look against the locked mockup (the file was not in the repository); a real thinking stream from any model; the version bump, CLOSEOUT, pull request, milestone grid and merge.
+
+# v6.8.8.11 session 4: the single-test command, her memory's labels, links and word index, the Briefing Card, `recall_past` (NOT RELEASED; `claude/beautiful-dijkstra-5j1qyg`, from `acfb2cf1`)
+
+Kickoff: [SESSION_4](docs/build-contract/v6.8.8.11/SESSION_4.md). Report: [GATE_S4](docs/build-contract/v6.8.8.11/GATE_S4.md). CI run 51121981038 on `1f49c290`: 529 of 530 files, red on one test's own setup; its fix's run 51126325682 on `4ddcefa9`: green, 103 s. No Swift changed. No provider was called; $0, 0 private-cloud calls.
+
+| Gate | State |
+|---|---|
+| Kickoff and Ty's session 3 closeout rulings | `282b885a` (skip marker) |
+| Gate 0: `node scripts/run-bundled-test.mjs <file>` runs named test files and says the truth with its exit code | `4b2f8968` (skip marker) |
+| Gate A: labels, links and a word index beside every memory; a delete takes them all; routes for labels, links, pins and the card | `b3befaba` code (skip marker) |
+| Gate B: recall by words, topic and meaning, one hop along links, past conversations beside the facts; the Briefing Card at the end of every deep brain's start | `b3befaba`, `6c4ab7a2` code (skip marker) |
+| Gate C: `recall_past` for the local model, the private cloud, a paid brain and the realtime voices, by what each may see | `6c4ab7a2` code (skip marker) |
+| Tests, Rule 19 rewrites and the faults they found | `33f7d7d7` (skip marker) and the CI push |
+
+Not done and not claimed: owner-Mac acceptance; the upgrade of Ty's own memory file; a real call to any provider; the milestone grid; the merge.
+
+# v6.8.8.11 session 3: session 2's smoke fixes, Grok Voice 3.0, her eyes as tools, one context per brain, the deep-first audit (NOT RELEASED; `claude/beautiful-dijkstra-5j1qyg`, from `4e736c90`)
+
+Kickoff: [SESSION_3](docs/build-contract/v6.8.8.11/SESSION_3.md). Report: [GATE_S3](docs/build-contract/v6.8.8.11/GATE_S3.md). CI run 51096485471 on `d29b7bee`: green, 395 s (453 files, 0 failed). No Swift changed. No provider was called; $0, 0 private-cloud calls.
+
+| Gate | State |
+|---|---|
+| Kickoff and Ty's session 2 closeout rulings | `399fc6bd` (skip marker) |
+| Gate 0: Handover note and Check-up running stronger; the first private-cloud turn waits for its window; Grok Voice 3.0 with 28 voices; an advice question is never an event | `7b4245cb` code (skip marker) |
+| Gate A: `look_camera` and `look_screen` for every deep brain; her kept start follows her tools and a document's place in it ends with its conversation | `35efffe8` code (skip marker) |
+| Gate B: a window, history and request bound per deep brain; the summary only when the answering brain's window needs it | `1db6b971` code (skip marker) |
+| Gate C: the deep-first audit, six traps fixed | `a6d0ec06` code (skip marker) |
+| Tests and Rule 19 rewrites | `6a2b9a33` (skip marker); the CI push is `d29b7bee` |
+
+Not done and not claimed: owner-Mac acceptance; a real call to Grok Voice 3.0, the private cloud or a paid model; a real look; the milestone grid; the merge.
+
+# v6.8.8.11 session 2: background work on the stage, cloud voice previews, the first Automation question (NOT RELEASED; `claude/beautiful-dijkstra-5j1qyg`, from `70cb2043`)
+
+Kickoff: [SESSION_2](docs/build-contract/v6.8.8.11/SESSION_2.md). Report: [GATE_S2](docs/build-contract/v6.8.8.11/GATE_S2.md). CI run 50972852047 on `f0bc8d93`: 437 of 438 files, all 24 Swift tests, red on one test's own fault; its fix's run 50974692110 on `31501cfd`: green. Swift changed (LocAI Senses only); `build.mjs` changed, so all four apps rebuild once on Ty's Mac. No provider was called; $0, 0 private-cloud calls.
+
+| Gate | State |
+|---|---|
+| Kickoff, Ty's 12-22 rulings, the post-v6.9 roadmap (GPT Realtime, Lyria) | `e0b06715` (skip marker) |
+| Gate 0: an app's old build stamp is removed before the new app is moved into place | `e0b06715` (skip marker) |
+| Gate A: Dreaming (three phases, three saved sliders), Check-up running, Handover note; their nodes and popovers; "Dreaming" on the stage and on Mini; no background text in the stage's corner | `e172e85e`, `1d38bc70` code (skip marker); tests in the CI push |
+| Gate B: cloud voice previews in TIA › Voice, kept on this Mac, each paid for once | `c8e0e662` code (skip marker); tests in the CI push |
+| Gate C: the first macOS Automation question is waited for; Test permission on the Finder and browser cards | `021148f6` code (skip marker); tests in the CI push |
+
+Not done and not claimed: owner-Mac acceptance; a real clip from Google or xAI; the Swift on a Mac (typechecked here against stand-ins for Apple's frameworks; its rules compiled and compared with the JS); the milestone grid; the merge.
+
+# v6.8.8.11 session 1: CI and testing speed-up, and the v6.8.8.10 archive (NOT RELEASED; `claude/beautiful-dijkstra-5j1qyg`, from `8a6c6a45`)
+
+Report: [GATE_S1](docs/build-contract/v6.8.8.11/GATE_S1.md). Plan: [PLAN](docs/build-contract/v6.8.8.11/PLAN.md). CI run 50960486695 on `8e554742`: green, 293 s (107 of 107 files; ESCALATED E1). No Swift changed, so the 24 Swift tests did not run. No app code, no Swift source, $0.
+
+| Item | State |
+|---|---|
+| Archive `archive/build-contracts-to-v6.8.8.10` (from `8a6c6a45`), older folders and links moved | Done |
+| Legacy v6.8.7.2 diagnostics out of `sandbox-ci`; `screen-geometry-diagnostic.yml` retired | Done |
+| Swift tests: one owner (the quick lane), all of them when Swift changed | Built as a planner rule; not yet used by a real Swift change |
+| The four Swift apps kept between runs; the types checked once a run, not twice | Built; the first reuse is the next run's |
+| One kept, proven Python (`scripts/ci-python.mjs`) | Built on the Mac; the first reuse is the next run's |
+| Quick lane: one shared queue in place of fixed shards | Built |
+| Persistent compile cache | Left out (Ty, 12-22), on measurement; the unused compile analysis is skipped instead |
+| Slowest tests fixed at their cause | Done; list in GATE_S1 |
+| `docs/TESTING.md`: one pre-push rule (house rule 20) | Done |
+
 # v6.8.8.10: the close (Gate Z.0 six fixes from Ty's 12-21 smokes, then Gate Z; NOT RELEASED; candidate on claude/focused-faraday-4ijoxk, continued from `31da05e7`)
 
 Close report: [CLOSEOUT](docs/build-contract/v6.8.8.10/CLOSEOUT.md). Starts from session 5's tip `31da05e7` (run 50889664451 on `9ea3d0e8`, green). One code push without the skip marker at the end; its run is named in RESUME.
@@ -40,7 +139,7 @@ Not done and not claimed: owner-Mac acceptance; Gate Z (the version, CLOSEOUT, R
 
 # v6.8.8.10: session 4 (Gate 0 session 3's follow-ups, Gate A web errands closeout, Gate B computer use inside LocAI Browser, Gate C check-up and replay relevancy; NOT RELEASED; on claude/great-pascal-xgebkz, continued from `12a8c55e`)
 
-Kickoff: [SESSION_4](docs/build-contract/v6.8.8.10/SESSION_4.md). Report: [GATE_S4](docs/build-contract/v6.8.8.10/GATE_S4.md). Starts from `12a8c55e` (session 3's tip on `claude/wonderful-dijkstra-0c9gdm`; its run 50704989028 on `762e9d05`).
+Kickoff: [SESSION_4](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.10/SESSION_4.md). Report: [GATE_S4](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.10/GATE_S4.md). Starts from `12a8c55e` (session 3's tip on `claude/wonderful-dijkstra-0c9gdm`; its run 50704989028 on `762e9d05`).
 
 Ty's session 4 rulings (12-21): keep the safer readings (at most two screenshots a run, no earlier message edited; a final button on a general errand is his own press); the switch reads plain "Browser computer use".
 
@@ -62,7 +161,7 @@ Not done and not claimed: owner-Mac acceptance; anything spoken; every provider'
 
 # v6.8.8.10: session 3 (Gate 0 session 2 smoke fixes, Gate A Gemini Live 1 and the standing realtime switch, Gate B realtime tools, Gate C Live 1 camera and paid vision; NOT RELEASED; on claude/wonderful-dijkstra-0c9gdm, continued from `107b2739`; CI run 50704989028 on 762e9d05 not yet read)
 
-Kickoff: [SESSION_3](docs/build-contract/v6.8.8.10/SESSION_3.md). Report: [GATE_S3](docs/build-contract/v6.8.8.10/GATE_S3.md). Starts from `107b2739` (session 2's tip on `claude/optimistic-dirac-hcs5bn`); this session could push only to `claude/wonderful-dijkstra-0c9gdm`.
+Kickoff: [SESSION_3](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.10/SESSION_3.md). Report: [GATE_S3](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.10/GATE_S3.md). Starts from `107b2739` (session 2's tip on `claude/optimistic-dirac-hcs5bn`); this session could push only to `claude/wonderful-dijkstra-0c9gdm`.
 
 Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed.
 
@@ -80,7 +179,7 @@ Not done and not claimed: owner-Mac acceptance; everything spoken; Google's acce
 
 # v6.8.8.10: session 2 (Gate 0 session 1's follow-ups, Gate A the Desktop Bridge, Gate B check-up and memory upkeep; NOT RELEASED; on claude/optimistic-dirac-hcs5bn, run 50675734044 on `90dde74e`: 538 of 539, the one red test fixed with the skip marker)
 
-Kickoff: [SESSION_2](docs/build-contract/v6.8.8.10/SESSION_2.md). Report: [GATE_S2](docs/build-contract/v6.8.8.10/GATE_S2.md). Starts from `e28f0564`; session 1's run 50661750964 is green on `f5675f64`.
+Kickoff: [SESSION_2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.10/SESSION_2.md). Report: [GATE_S2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.10/GATE_S2.md). Starts from `e28f0564`; session 1's run 50661750964 is green on `f5675f64`.
 
 Ty's session 1 rulings (12-20): the Sending and Deleting rows under Pressing in your apps are approved as built (no mock-up); the `Thought` popover pill is approved as built; the media-only last-did line stays live.
 
@@ -99,7 +198,7 @@ Not done and not claimed: owner-Mac acceptance; the Swift compile and the native
 
 # v6.8.8.10: session 1 (Gate 0 the .9 closeout fixes, Gate A her voice and thinking, Gate B pressing trust; NOT RELEASED; on claude/optimistic-dirac-hcs5bn, runs 50661750964 and 50661750931 running on `f5675f64`)
 
-Plan: [PLAN](docs/build-contract/v6.8.8.10/PLAN.md). Kickoff: [SESSION_1](docs/build-contract/v6.8.8.10/SESSION_1.md). Report: [GATE_S1](docs/build-contract/v6.8.8.10/GATE_S1.md).
+Plan: [PLAN](docs/build-contract/v6.8.8.10/PLAN.md). Kickoff: [SESSION_1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.10/SESSION_1.md). Report: [GATE_S1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.10/GATE_S1.md).
 
 ## v6.8.8.10 session 1
 
@@ -118,7 +217,7 @@ Not done and not claimed: owner-Mac acceptance of anything above; Swift compile 
 
 # v6.8.8.9: session 10 (Gate Z and the close: the seat hold, close-9 mended and read, her thinking hidden, the live turn as the measure, the version, the archive; NOT RELEASED; on claude/gifted-bardeen-lzshfb, run 50552429346 green on `8c0bfd9d`, pull request [#128](https://github.com/tylerboor-gif/LocAI-Studio/pull/128) to `main` for Ty's review)
 
-Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_10](docs/build-contract/v6.8.8.9/SESSION_10.md). Report: [GATE_S10](docs/build-contract/v6.8.8.9/GATE_S10.md). Close report: [CLOSEOUT](docs/build-contract/v6.8.8.9/CLOSEOUT.md). `package.json`, `package-lock.json`, `APP_VERSION`, `DEVELOPMENT_RELEASE` and the release entry read 6.8.8.9.
+Plan: [PLAN](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_10](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.9/SESSION_10.md). Report: [GATE_S10](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.9/GATE_S10.md). Close report: [CLOSEOUT](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.9/CLOSEOUT.md). `package.json`, `package-lock.json`, `APP_VERSION`, `DEVELOPMENT_RELEASE` and the release entry read 6.8.8.9.
 
 ## v6.8.8.9 session 10
 
@@ -143,7 +242,7 @@ Not done and not claimed: owner-Mac acceptance of anything above (it is Ty's acc
 
 # v6.8.8.9: session 9 (Gate 0's proven fixes and the close-9 probe, the Controls, the composer, the Check-up and every brain's rows; its Gate Z was built in session 10; NOT RELEASED; part of v6.8.8.9, closed in session 10)
 
-Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_9](docs/build-contract/v6.8.8.9/SESSION_9.md). Report: [GATE_S9](docs/build-contract/v6.8.8.9/GATE_S9.md).
+Plan: [PLAN](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_9](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.9/SESSION_9.md). Report: [GATE_S9](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.9/GATE_S9.md).
 
 ## v6.8.8.9 session 9
 
@@ -167,7 +266,7 @@ Not done and not claimed: owner-Mac acceptance of anything above.
 
 # v6.8.8.9: session 8 (what his stop found fixed at their causes, the teacher for the brain on this Mac, Gemma's ears prepared; Gates 0, T and A built; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
 
-Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_8](docs/build-contract/v6.8.8.9/SESSION_8.md). Report: [GATE_S8](docs/build-contract/v6.8.8.9/GATE_S8.md).
+Plan: [PLAN](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_8](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.9/SESSION_8.md). Report: [GATE_S8](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.9/GATE_S8.md).
 
 ## v6.8.8.9 session 8
 
@@ -185,7 +284,7 @@ Not done and not claimed: owner-Mac acceptance of anything above.
 
 # v6.8.8.9: session 7 (her voice holds through a restart, Gemma measured under her own name, Notes and every brain's cure, Music paused played, her own words; all six gates pushed; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
 
-Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_7](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_7.md). Report: [GATE_S7](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S7.md).
+Plan: [PLAN](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_7](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_7.md). Report: [GATE_S7](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S7.md).
 
 ## v6.8.8.9 session 7
 
@@ -206,7 +305,7 @@ Not done and not claimed: owner-Mac acceptance of anything above.
 
 # v6.8.8.9: session 6 at Stop A (LocAI stops killing its own Voice app and refusing her local models, Gemma her own model, her hands finish the job, Music closed plays; Gates R and E pushed, N and Q continue; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
 
-Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_6](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_6.md). Report: [GATE_S6](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S6.md).
+Plan: [PLAN](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_6](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_6.md). Report: [GATE_S6](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S6.md).
 
 ## v6.8.8.9 session 6
 
@@ -225,7 +324,7 @@ Not done and not claimed: owner-Mac acceptance of anything above.
 
 # v6.8.8.9: session 5 at its PAUSE (Gemma in the seat for real, the start brief, her hands in Notes; Gates R, E, Q and M open session 6; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
 
-Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_5](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_5.md). Report: [GATE_S5](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S5.md).
+Plan: [PLAN](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_5](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_5.md). Report: [GATE_S5](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S5.md).
 
 ## v6.8.8.9 session 5
 
@@ -243,7 +342,7 @@ Not done and not claimed: owner-Mac acceptance of anything above; the memory at 
 
 # v6.8.8.9: session 4 (a second local model, the selector in two rows, documents' faults; Gate H not started; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
 
-Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md) (Ty's of 12-14, replaced mid-session; only the session list changed). Kickoff: [SESSION_4](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_4.md). Report: [GATE_S4](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S4.md). Code tip `038f7c74`.
+Plan: [PLAN](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.9/PLAN.md) (Ty's of 12-14, replaced mid-session; only the session list changed). Kickoff: [SESSION_4](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_4.md). Report: [GATE_S4](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S4.md). Code tip `038f7c74`.
 
 ## v6.8.8.9 session 4
 
@@ -264,7 +363,7 @@ Questions (in RESUME): Gemma's tint without a screenshot; the G3 list owed.
 
 # v6.8.8.9: session 3 at its PAUSE (Qwen's turns kept warm, documents in the conversation, the replay silent; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
 
-Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md) (Ty's of 12-14, saved unchanged). Kickoff: [SESSION_3](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_3.md). Report: [GATE_S3](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S3.md). Starts from `cbd2ad51`; code tip `8f3932f4`.
+Plan: [PLAN](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.9/PLAN.md) (Ty's of 12-14, saved unchanged). Kickoff: [SESSION_3](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_3.md). Report: [GATE_S3](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S3.md). Starts from `cbd2ad51`; code tip `8f3932f4`.
 
 ## v6.8.8.9 session 3
 
@@ -291,7 +390,7 @@ Questions (in RESUME): the plan arrived after the kickoff; Qwen stays loaded bet
 
 # v6.8.8.9: session 2 at its PAUSE (Qwen's first turn warm, three wordings measured, every brain's use in one place; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
 
-Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md) (Ty's of 12-14, session 2 rewritten). Kickoff: [SESSION_2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_2.md). Report: [GATE_S2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S2.md). Starts from `b85ddd33` (session 1's PAUSE, CI run 49347345949 green).
+Plan: [PLAN](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.9/PLAN.md) (Ty's of 12-14, session 2 rewritten). Kickoff: [SESSION_2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_2.md). Report: [GATE_S2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S2.md). Starts from `b85ddd33` (session 1's PAUSE, CI run 49347345949 green).
 
 ## v6.8.8.9 session 2
 
@@ -312,7 +411,7 @@ Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift chang
 
 # v6.8.8.9: session 1 at its PAUSE (Qwen takes the deep seat with her tools; NOT RELEASED; in progress on claude/gifted-bardeen-lzshfb)
 
-From `main` after PR #127 (v6.8.8.8 merged). Branch `claude/gifted-bardeen-lzshfb`. Plan: [PLAN](docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_1.md). Report: [GATE_S1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S1.md).
+From `main` after PR #127 (v6.8.8.8 merged). Branch `claude/gifted-bardeen-lzshfb`. Plan: [PLAN](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.10/docs/build-contract/v6.8.8.9/PLAN.md). Kickoff: [SESSION_1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/SESSION_1.md). Report: [GATE_S1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.9/docs/build-contract/v6.8.8.9/GATE_S1.md).
 
 ## v6.8.8.9 session 1
 

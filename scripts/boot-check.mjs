@@ -147,11 +147,11 @@ try {
         /* v6.8.8.3 RESUME_AFTER_G2 G2b item 7 [T]: on every ability card the toggle (and its status chip) sits on the title
            line; a long title wraps inside its own column. Measured at 1,440 and 1,100 px: each control's top is above the
            bottom of the title's first line. */
-        await page.waitForSelector('.tai-capabilities .ui-card', { state: 'attached', timeout: 15_000 }).catch(() => undefined);
+        await page.waitForSelector('.tai-capabilities-workspace .ui-card', { state: 'attached', timeout: 15_000 }).catch(() => undefined);
         for (const width of [1440, 1100]) {
           await page.setViewportSize({ width, height: 900 });
           await page.waitForTimeout(500);
-          const m = await answer(page.evaluate(() => { const cards = [...document.querySelectorAll('.tai-capabilities .ui-card')]; return { n: cards.length, below: cards.flatMap(card => {
+          const m = await answer(page.evaluate(() => { const cards = [...document.querySelectorAll('.tai-capabilities-workspace .ui-card')]; return { n: cards.length, below: cards.flatMap(card => {
             const title = card.querySelector('.ui-card-head > .ui-card-title'), head = card.querySelector('.ui-card-head');
             if (!title || !head) return [];
             const t = title.getBoundingClientRect(), line = parseFloat(getComputedStyle(title).lineHeight) || 20;

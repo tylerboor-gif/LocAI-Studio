@@ -13,7 +13,7 @@
 //   app on "Ask first" waits for its card; the route records deepBrain qwen and carries deepTool; a tool that cannot run leaves her
 //   words, or Qwen answers the turn again with no tools. C6 with the switch off the body and the prompt are byte for byte a request
 //   made with no turnTools (no `tools` key, no rule line, the same history), the worker is asked once, and the warm read carries no
-//   tools; with it on, Qwen as the private cloud's understudy (setting pcc), an image turn and a turn that carries a read get none.
+//   tools; with it on, Qwen picked or as the private cloud's understudy has them too (v6.8.8.11 s3), an image turn and a turn that carries a read get none.
 //   C1 and C2 deepSeatNow is local, pcc or paid by setting; the local seat's tables and its switch's effect; qwenToolsOn reads only
 //   a saved "on". C3 deepFirstReadyOf's truth table (switch off, on and ready, on with a blocked cloud, a paid model chosen) and
 //   localSeatReadyOf. The warm read after a turn carries the tools that turn offered.
@@ -27,6 +27,7 @@ import { QWEN_TOOLS_KEY, qwenToolsOn, setQwenTools, localSeatReadyOf, readLocalS
 import { deepSeatNow, deepToolsOn, turnArrangement, deepToolList, LOCAL_TRIAL, LIVE_DEEP_TOOLS, LIVE_TURN_ARRANGEMENT, LIVE_DEEP_TOOL_LIST } from '../../src/utils/tai/router/intents';
 import { deepFirstReadyOf } from '../../src/utils/tai/host';
 import { setPaidChoice, resetPaidChoiceForTests } from '../../src/utils/tai/brains/paidChoice';
+import { loadTaiBehavior } from '../../src/utils/tai/behaviorPrefs';
 import { createQwenResponder } from '../../src/utils/tai/qwenResponder';
 import { turnToolsFor, wordedTools, toolRuleFor, TURN_TOOLS_RULE } from '../../src/utils/tai/turn/tools';
 import { LIVE_TOOL_WORDING } from '../../src/utils/tai/router/intents';
@@ -133,7 +134,7 @@ await provesAsync({ ...C, id: 'v6889.s1.c5.a_look_up_frame_runs_through_runDeepT
     const out = await seat.respond(text, { ...ctx, hostRead: 'A made-up page says the studio opens at noon.' }); return { answered: true, text: out, reason: '', outcome: 'answered' }; }) as never;
   const r = await converse({ on: true, say: 'When does the made-up studio open?', deps: { lookUp }, script: n => n === 1 ? [callFrame('look_up', { query: 'made-up studio opening time' })] : reply('It opens at noon.') });
   assert.equal(r.gens.length, 2, 'the call, then the answer'); assert.deepEqual(namesOf(r.gens[0]!), SHORT);
-  assert.equal(seen.length, 1); assert.equal(seen[0]!.query, 'made-up studio opening time'); assert.equal(Object.getPrototypeOf(seen[0]!.seat), r.qwen, 'the seat is Qwen\'s own responder (runDeepTool wraps it to flush held sentences, so the lookUp gets an object made from it)'); assert.equal('hostRead' in seen[0]!, true, 'the context it answers from keeps her tools (v6.8.8.9 s3 A3: asked again with the same tools)');
+  assert.equal(seen.length, 1); assert.equal(seen[0]!.query, 'made-up studio opening time'); assert.equal(Object.getPrototypeOf(Object.getPrototypeOf(seen[0]!.seat)), r.qwen, 'the seat is Qwen\'s own responder (runDeepTool wraps it to flush held sentences and, v6.8.8.11 s5, to ask once more when a read is only called again)'); assert.equal('hostRead' in seen[0]!, true, 'the context it answers from keeps her tools (v6.8.8.9 s3 A3: asked again with the same tools)');
   assert.deepEqual(r.gens[1]!.tools, r.gens[0]!.tools, 'the second request offers the same tools as the first (v6.8.8.9 s3 A3)'); assert.ok(lastUser(r.gens[1]!).includes('A made-up page says the studio opens at noon.'), 'it carries the read');
   assert.ok(lastUser(r.gens[1]!).includes(TURN_TOOLS_RULE), 'and the rule line, with the tools it goes with (this responder has no seat rule, so it rides in the turn\'s message)');
   assert.equal(r.out, 'It opens at noon.'); assert.equal(r.pccCalls, 0);
@@ -298,22 +299,23 @@ await provesAsync({ ...C, id: 'v6889.s1.c6.the_switch_reads_only_a_saved_on_and_
   setQwenTools(false);
 });
 
-/* ───────────────────────── never as the private cloud's understudy, never on an image or a read ───────────────────────── */
-await provesAsync({ ...C, id: 'v6889.s1.c6.qwen_as_the_private_clouds_understudy_never_gets_tools_even_with_the_switch_on', sourceRef: 'deepSeat.ts askQwen (setting() === qwen only); chooseDeep (chosen-qwen), the cloud-off fallback' }, async () => {
+/* ───────────────────────── however the turn comes to her; never on an image or a read ───────────────────────── */
+/* v6.8.8.11 s3 (Gate C, rule 19): the switch says she uses her tools however a turn comes to her. Before, only by his Deep brain setting. */
+await provesAsync({ ...C, id: 'v6889.s1.c6.qwen_picked_or_as_the_private_clouds_understudy_has_her_tools_with_the_switch_on_and_none_with_it_off', sourceRef: 'deepSeat.ts askQwen (localTools); chooseDeep (chosen-qwen), the cloud-off fallback' }, async () => {
   reset(); const say = 'What is 15% of 80?';
-  // his "Ask Qwen" pick while the seat is the private cloud
+  const picks: Array<[string, Partial<Rig>]> = [['his "Ask Qwen" pick', { extra: { deepPick: 'qwen' } }], ['the understudy, with nothing allowed to leave', { cloudAllowed: false, fallback: 'cloud-pro-qwen' }]];
+  for (const [how, rig] of picks) {
+    const on = await converse({ ...rig, on: true, setting: 'pcc', say, script: () => reply('About 12.') });
+    assert.equal(on.gens.length, 1, how); assert.deepEqual(namesOf(on.gens[0]!), SHORT, `${how}: her tools`); assert.ok(JSON.stringify(on.gens[0]).includes('look_up'));
+    assert.ok(lastUser(on.gens[0]!).includes(toolRuleFor(LIVE_TOOL_WORDING.local)), `${how}: and the rule line`); assert.equal(on.pccCalls, 0);
+    const off = await converse({ ...rig, on: false, setting: 'pcc', say, script: () => reply('About 12.') });
+    assert.equal('tools' in off.gens[0]!, false, `${how}, switch off: no tools`); assert.equal(lastUser(off.gens[0]!).includes(TURN_TOOLS_RULE), false); assert.equal(off.pccCalls, 0);
+  }
   const picked = await converse({ on: true, setting: 'pcc', say, extra: { deepPick: 'qwen' }, script: () => reply('About 12.') });
-  assert.equal(qwenToolsOn(), true, 'the switch is on'); assert.equal(picked.gens.length, 1, 'Qwen answered');
-  assert.equal('tools' in picked.gens[0]!, false, 'no tools in the body'); assert.equal(lastUser(picked.gens[0]!).includes(TURN_TOOLS_RULE), false, 'no rule line'); assert.equal(picked.out, `${localLoadingLine()} About 12.`, 'her loading line (the setting is the private cloud), then Qwen\'s words'); assert.equal(deepToolRoute(picked), undefined); assert.equal(picked.pccCalls, 0);
-  // the cloud not allowed and his standing choice the understudy
-  const away = await converse({ on: true, setting: 'pcc', cloudAllowed: false, fallback: 'cloud-pro-qwen', say, script: () => reply('About 12.') });
-  assert.equal(away.gens.length, 1, 'Qwen answered as the understudy'); assert.equal('tools' in away.gens[0]!, false); assert.equal(lastUser(away.gens[0]!).includes(TURN_TOOLS_RULE), false); assert.equal(away.pccCalls, 0);
-  // the same request as with the switch off
-  const off = await converse({ on: false, setting: 'pcc', say, extra: { deepPick: 'qwen' }, script: () => reply('About 12.') });
-  assert.deepEqual(sansId(picked.gens[0]!), sansId(off.gens[0]!), 'identical to the request with the switch off');
-  // a tool frame Qwen should never have been given the chance to send is not run: the responder refuses the stream
-  const rogue = await converse({ on: true, setting: 'pcc', say, extra: { deepPick: 'qwen' }, script: () => [callFrame('calculate', { expression: '1+1' })] }).then(() => 'ran', () => 'refused');
-  assert.equal(rogue, 'refused', 'a tool frame on a request that offered none is an unexpected stream state');
+  assert.equal(picked.out, `${localLoadingLine()} About 12.`, 'her loading line (the setting is the private cloud), then Qwen\'s words');
+  // a tool frame on a request that offered none is not run: the responder refuses the stream
+  const rogue = await converse({ on: false, setting: 'pcc', say, extra: { deepPick: 'qwen' }, script: () => [callFrame('calculate', { expression: '1+1' })] }).then(() => 'ran', () => 'refused');
+  assert.equal(rogue, 'refused');
 });
 
 await provesAsync({ ...C, id: 'v6889.s1.c6.an_image_turn_and_a_turn_that_carries_a_read_get_no_tools_from_qwen', sourceRef: 'deepSeat.ts askQwen (why !== image, no hostRead, no hostData)' }, async () => {
@@ -329,7 +331,7 @@ await provesAsync({ ...C, id: 'v6889.s1.c6.an_image_turn_and_a_turn_that_carries
 /* ───────────────────────── the warm read after a tool turn ───────────────────────── */
 await provesAsync({ ...C, id: 'v6889.s1.c5.the_warm_read_after_a_turn_that_offered_tools_sends_the_same_tools', sourceRef: 'qwenResponder.ts primeTools (set at the request, sent with prime), qwenHistory(offeredNames(primeTools))' }, async () => {
   reset();
-  const r = await converse({ on: true, history: HISTORY, say: 'Tell me something.', script: () => reply('Something, with tools offered.'), after: async x => { await until(() => x.primes.some(p => 'tools' in p)); } });
+  const r = await converse({ on: true, history: HISTORY, say: 'Tell me something.', extra: { behaviorText: loadTaiBehavior().text /* rule 19, v6.8.8.11 s4: as every adapter passes it, so the first warm read, when it comes after the turn, is known to be read already */ }, script: () => reply('Something, with tools offered.'), after: async x => { await until(() => x.primes.some(p => 'tools' in p)); } });
   const tooled = r.primes.filter(p => 'tools' in p); assert.ok(tooled.length >= 1, `a warm read carried tools (primes: ${r.primes.length})`);
   const last = r.primes.at(-1)!; assert.deepEqual(namesOf(last), SHORT, 'the last warm read offers the same short list'); assert.deepEqual(last.tools, r.gens[0]!.tools, 'the same tools, byte for byte');
   assert.equal(last.messages[0].role, 'system'); assert.equal(last.messages.at(-1).content, 'Something, with tools offered.', 'it reads the reply as the next turn will carry it');
@@ -373,7 +375,9 @@ proves({ ...C, id: 'v6889.s1.c3.deepFirstReadyOf_truth_table_for_the_local_seat'
   // a paid model chosen: the local flags are ignored
   assert.equal(ready({ paidChosen: true, paidReady: true, localTools: false, localReady: false }), true, 'paid chosen and ready: true whatever the local flags');
   assert.equal(ready({ paidChosen: true, paidReady: false, localTools: true, localReady: true }), false, 'paid chosen, not ready: false, whatever the local flags');
-  assert.equal(ready({ paidChosen: true, paidReady: true, blocked: true, localTools: true, localReady: true }), false, 'paid chosen with a blocked cloud: as before');
+  // v6.8.8.11 s3 (Gate C, rule 19): with nothing allowed to leave, the paid brain cannot answer; the model on this Mac is next.
+  assert.equal(ready({ paidChosen: true, paidReady: true, blocked: true, localTools: true, localReady: true }), true, 'paid chosen with a blocked cloud: the local seat is next');
+  assert.equal(ready({ paidChosen: true, paidReady: true, blocked: true, localTools: false, localReady: true }), false, 'and not without her tools');
   // the private cloud's own rules are as they were, and the local flags do not touch them
   const pcc = { ...base, deepSetting: 'pcc' as const };
   assert.equal(deepFirstReadyOf({ ...pcc, account: { routes: { pcc: {} } } }), true); assert.equal(deepFirstReadyOf({ ...pcc, account: { routes: { pcc: {} } }, localTools: false, localReady: false }), true, 'private cloud up: true, local flags ignored');

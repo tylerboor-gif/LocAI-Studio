@@ -118,7 +118,8 @@ test('Undo is refused when the memory changed since, so it never overwrites a ne
 
 test('D1: an interruption mid-pass loses nothing; the pass resumes at the next step and finishes once', async () => {
   let calls = 0;
-  const w = world({ clock: at(14), decide: async (_p, _i, _s, signal) => { calls++; if (calls === 1) { w.svc.conversationStarted(); if (signal.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' }); } return { values: { same_fact: false, contradicts: false } }; } });
+  const seen = [];   // v6.8.8.11 s2 (Gate A): what status() says about the run while it runs
+  const w = world({ clock: at(14), decide: async (_p, _i, _s, signal) => { calls++; await null; w.advance(5); seen.push(w.svc.status()); if (calls === 1) { w.svc.conversationStarted(); if (signal.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' }); } return { values: { same_fact: false, contradicts: false } }; } });
   noticed(w.store, 'Ty is flying to Lisbon for a gig in March.', { category: 'date' });
   w.advance(10);
   noticed(w.store, 'Ty is flying to Porto for the gig in April instead.', { category: 'date' });   // AFM's band: a screen step
@@ -126,13 +127,20 @@ test('D1: an interruption mid-pass loses nothing; the pass resumes at the next s
   const dupeA = owner(w.store, 'Ty uses a Neumann microphone for vocals.', { source: 'imported' });
   w.advance(10);
   owner(w.store, 'Ty uses a Neumann microphone for his vocals.', { source: 'imported' });
+  assert.equal(w.svc.status().runningSince, null, 'not running: no start');
+  const firstStart = w.now();
   const first = await w.svc.run();
+  assert.equal(seen[0].state, 'running'); assert.equal(seen[0].runningSince, firstStart, 'while it runs: when this run began');
+  assert.equal(w.svc.status().runningSince, null, 'null once it stopped');
   assert.equal(first.yielded, 'conversation', 'a conversation start stops the pass at once');
   const st = w.svc.status();
   assert.equal(st.state, 'resumable'); assert.ok(st.open.done >= 1, 'the steps already done are kept');
   assert.equal(st.mayRunNow, false, 'in the day, not before a quiet stretch'); assert.equal(st.why, 'not-yet');
   w.advance(QUIET_MS);
+  const secondStart = w.now();
   const second = await w.svc.run();
+  assert.equal(seen.at(-1).runningSince, secondStart, 'a resumed pass says when this run began, not when the plan was made');
+  assert.equal(w.svc.status().runningSince, null);
   assert.equal(second.finished, true); assert.equal(second.passId, first.passId, 'the same pass, resumed');
   assert.equal(w.svc.changeList().filter(c => c.memoryId === dupeA.id || c.keptId === dupeA.id).length, 1, 'the duplicate was merged once, not twice');
   const third = await w.svc.run();

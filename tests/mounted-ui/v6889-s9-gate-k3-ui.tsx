@@ -1,10 +1,10 @@
 // v6.8.8.9 session 9, Gate K (K3, K4) mounted: nothing shown on the Check-up before is lost. The real Check-up page (TaiModelsLens) on
-// each of its six tabs, over a stand-in launcher with made-up numbers: a summary with turns and stored skills, the check-up list (two
+// each of its three views and the Lab's areas, over a stand-in launcher with made-up numbers: a summary with turns and stored skills, the check-up list (two
 // local models, the private cloud's check refused by the budget but overridable), a failed run kept and a run with steps not run.
 // No model, no network, no clock of today. $0.
 // Proves: every element of docs/build-contract/v6.8.8.9/K3_OLD_TO_NEW.md marked "k3" is mounted in its new place (the rows marked ✱
-// are mounted in the test that row names); K4 the results land in Overview (a card per brain), Health ("Teach her" its own card),
-// Skills (the latest results and each skill's columns), Routing (a row per brain) and Turns.
+// are mounted in the test that row names); K4 the results land on the Scoreboard (a card per brain, the latest results, the skills),
+// System & Spend ("Teach her" its own card), and the Lab's Routing (a row per brain) and Turns.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
@@ -14,7 +14,7 @@ import { BannerSlot } from '../../src/components/TipsSlot';   // the page header
 import { setInsightsTransportForTests, type InsightsSummary } from '../../src/utils/tai/insights/client';
 import { setTelemetryTransportForTests } from '../../src/utils/tai/telemetry/client';
 import { setPccAccountTransportForTests, resetPccAccountForTests } from '../../src/utils/tai/brains/pccAccount';
-import type { TaiTab } from '../../src/utils/tai/insights/labNav';
+import type { LabArea, TaiTab } from '../../src/utils/tai/insights/labNav';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const domWindow = document.defaultView!;
@@ -53,32 +53,36 @@ function serve() {
 }
 const readTurns = async () => ({ turns: [] });
 
-/** Each tab's elements of the table marked "k3", by the selector the table names. */
-const PLACES: Record<TaiTab, Array<[string, string]>> = {
-  overview: [['1 brain chips', '[data-brain-chips]'], ['3 tab pills', '[data-ins-tab-button="workbench"]'], ['4 headline', '[data-ins-headline]'], ['5 run card: Quick check-up', '[data-ins-check="quick"]'], ['5 Start', '[data-ins-check-start]'],
-    ['7 Apple\'s card', '[data-ins-brain-card="apple"]'], ['8 a local model\'s card', '[data-ins-brain-card^="local:"]'], ['9 latest check-up', '[data-ins-latest-checkup]'], ['10 skills by type', '[data-ins-skills-card]'], ['11 the Mac right now', '[data-ins-mac-now]'], ['12 what changed', '[data-ins-what-changed]']],
-  skills: [['14 run card', '[data-ins-check-run]'], ['15 due line', '[data-sk-due]'], ['17 each brain\'s cost', '[data-ins-check-brain] [data-ins-check-cost]'], ['18 Full check-up', '[data-ins-check="full"]'], ['20 a local model', '[data-ins-check-brain^="local:"]'],
-    ['22 Private cloud', '[data-ins-check-brain="pcc"]'], ['25 Export all', '[data-sk-export-all]'], ['26 Conversation replay', '[data-ins-check="replay"]'], ['29 the line beside Start', '[data-ins-check-line]'], ['36 failed run', '[data-sk-failed]'], ['38 steps not run', '[data-sk-not-run]'], ['40 a skill card', '[data-sk-skill]']],
-  health: [['33 Teach her, its own card', '[data-ins-health-teach] [data-sk-teach]'], ['41 Now', '[data-ins-health-now]'], ['42 Feels fast', '[data-ins-feels-fast]'], ['44 Speed', '[data-ins-health-speed]'], ['45 Over time', '[data-ins-health-over-time]'], ['47 Check-ups on this Mac', '[data-ins-health-checkups]'],
-    ['48 More detail', '[data-ins-health-details]'], ['49 LocAI\'s own parts', '[data-ins-health-running]'], ['51 model tests', '[data-ins-health-model-tests]'], ['52 Apple Intelligence', '[data-ins-health-apple]'], ['54 Native apps', '[data-ins-health-native]'], ['55 Senses', '[data-ins-health-senses]']],
-  routing: [['56 who answered', '[data-ins-routing-brains]']],
-  turns: [['58 the turns table', '[data-turns-table]']],
-  workbench: [['26 trial replay button', '[data-wb-replay-trial] [data-sk-replay-start]'], ['27 arrangement pills', '[data-wb-replay-trial] [data-sk-replay-arrangement]'], ['28 Silent', '[data-wb-replay-trial] [data-sk-replay-silent]'], ['29 This run line', '[data-wb-replay-trial] [data-sk-replay-this-run]'],
-    ['31 replay state line', '[data-wb-replay-trial] [data-sk-replay-state]'], ['59 Ask a model', '[data-wb-ask]'], ['59 settings', '[data-wb-settings]']],
-};
+/** Each view's elements of the table marked "k3", by the selector that stands for it now. v6.8.8.11 s5 (Gate C4, rule 19): six tabs
+ *  became three views. Overview and Skills are the Scoreboard (row 10, "skills by type", is its skill cards); row 11, "the Mac right
+ *  now", is System & Spend's "Now"; row 51, the model tests, is Lab › Mac acceptance; Routing, Turns and Workbench are Lab areas. */
+const PLACES: Array<{ name: string; tab: TaiTab; area?: LabArea; rows: Array<[string, string]> }> = [
+  { name: 'scoreboard', tab: 'scoreboard', rows: [['1 brain chips', '[data-brain-chips]'], ['3 view pills', '[data-ins-tab-button="lab"]'], ['4 headline', '[data-ins-headline]'], ['5 run card: Quick check-up', '[data-ins-check="quick"]'], ['5 Start', '[data-ins-check-start]'],
+    ['7 Apple\'s card', '[data-ins-brain-card="apple"]'], ['8 a local model\'s card', '[data-ins-brain-card^="local:"]'], ['9 latest check-up', '[data-ins-latest-checkup]'], ['10 skills', '[data-ins-skills]'], ['12 what changed', '[data-ins-what-changed]'],
+    ['14 run card', '[data-ins-check-run]'], ['15 due line', '[data-sk-due]'], ['17 each brain\'s cost', '[data-ins-check-brain] [data-ins-check-cost]'], ['18 Full check-up', '[data-ins-check="full"]'], ['20 a local model', '[data-ins-check-brain^="local:"]'],
+    ['22 Private cloud', '[data-ins-check-brain="pcc"]'], ['25 Export all', '[data-sk-export-all]'], ['26 Conversation replay', '[data-ins-check="replay"]'], ['29 the line beside Start', '[data-ins-check-line]'], ['36 failed run', '[data-sk-failed]'], ['38 steps not run', '[data-sk-not-run]'], ['40 a skill card', '[data-sk-skill]']] },
+  { name: 'health', tab: 'health', rows: [['11 the Mac right now', '[data-ins-health-now]'], ['33 Teach her, its own card', '[data-ins-health-teach] [data-sk-teach]'], ['42 Feels fast', '[data-ins-feels-fast]'], ['44 Speed', '[data-ins-health-speed]'], ['45 Over time', '[data-ins-health-over-time]'], ['47 Check-ups on this Mac', '[data-ins-health-checkups]'],
+    ['48 More detail', '[data-ins-health-details]'], ['49 LocAI\'s own parts', '[data-ins-health-running]'], ['52 Apple Intelligence', '[data-ins-health-apple]'], ['54 Native apps', '[data-ins-health-native]'], ['55 Senses', '[data-ins-health-senses]']] },
+  { name: 'lab acceptance', tab: 'lab', area: 'acceptance', rows: [['51 model tests', '[data-ins-health-model-tests]']] },
+  { name: 'lab routing', tab: 'lab', area: 'routing', rows: [['56 who answered', '[data-ins-routing-brains]']] },
+  { name: 'lab turns', tab: 'lab', area: 'turns', rows: [['58 the turns table', '[data-turns-table]']] },
+  { name: 'lab workbench', tab: 'lab', area: 'workbench', rows: [['26 trial replay button', '[data-wb-replay-trial] [data-sk-replay-start]'], ['27 arrangement pills', '[data-wb-replay-trial] [data-sk-replay-arrangement]'], ['28 Spoken', '[data-wb-replay-trial] [data-sk-replay-spoken]'], ['29 This run line', '[data-wb-replay-trial] [data-sk-replay-this-run]'],
+    ['31 replay state line', '[data-wb-replay-trial] [data-sk-replay-state]'], ['59 Ask a model', '[data-wb-ask]'], ['59 settings', '[data-wb-settings]']] },
+];
 
-await provesAsync({ ...C, id: 'v6889.s9.k3.every_old_element_is_mounted_in_its_new_place', sourceRef: 'docs/build-contract/v6.8.8.9/K3_OLD_TO_NEW.md; TaiModelsLens.tsx and its six tabs' }, async () => {
+await provesAsync({ ...C, id: 'v6889.s9.k3.every_old_element_is_mounted_in_its_new_place', sourceRef: 'docs/build-contract/v6.8.8.9/K3_OLD_TO_NEW.md; TaiModelsLens.tsx and its three views' }, async () => {
   serve();
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
-  const show = async (tab: TaiTab) => { await act(async () => { root.render(<><BannerSlot /><TaiModelsLens active tab={tab} onTab={() => undefined} readTurns={readTurns} /></>); await settle(200); }); };
+  const show = async (tab: TaiTab, area?: LabArea) => { await act(async () => { root.render(<><BannerSlot /><TaiModelsLens active tab={tab} area={area} onTab={() => undefined} readTurns={readTurns} /></>); await settle(200); }); };
   try {
-    for (const tab of Object.keys(PLACES) as TaiTab[]) {
-      await show(tab);
-      for (const [row, sel] of PLACES[tab]) assert.ok(q(host, sel), `${tab}: row ${row} (${sel})`);
-      if (tab !== 'workbench') assert.ok([...host.querySelectorAll('.ui-select-button')].some(b => (b.getAttribute('aria-label') ?? '').startsWith('Time range')), `${tab}: row 2 the time range`);
-      if (tab === 'workbench') assert.equal(q(host, '[data-ins-check-run]'), null, 'the run card is not on Workbench: its trials are');
+    for (const v of PLACES) {
+      await show(v.tab, v.area);
+      for (const [row, sel] of v.rows) assert.ok(q(host, sel), `${v.name}: row ${row} (${sel})`);
+      const ranged = [...host.querySelectorAll('.ui-select-button')].some(b => (b.getAttribute('aria-label') ?? '').startsWith('Time range'));
+      if (v.tab !== 'lab' || v.area === 'routing' || v.area === 'turns') assert.ok(ranged, `${v.name}: row 2 the time range`);
+      if (v.tab !== 'scoreboard') assert.equal(q(host, '[data-ins-check-run]'), null, `the run card is the Scoreboard's, not ${v.name}'s`);
     }
-    await show('skills');
+    await show('scoreboard');
     assert.equal(q(host, '[data-sk-with-qwen]'), null, 'row 21: no "Also check Qwen" switch; the local models are brains');
     await click(q(host, '[data-ins-check-brain="pcc"]'));
     for (const sel of ['[data-ins-check-pcc-plan]', '[data-ins-check-run-anyway]', '[data-ins-check-anyway-line]']) assert.ok(q(host, sel), `row 23: ${sel}`);

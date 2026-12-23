@@ -208,7 +208,7 @@ proves({ ...C, id: 'v68810.s5.g0.realtime_voice_for_saved_roster_default_and_non
 });
 await provesAsync({ ...C, id: 'v68810.s5.g0.realtime_roster_is_the_adapters_and_every_default_is_accepted', sourceRef: 'realtimeVoices.ts realtimeVoiceRoster; xaiRealtimeAdapter / geminiLiveAdapter voices()' }, async () => {
   assert.deepEqual(realtimeVoiceRoster('xai-realtime').map(v => v.id), [...XAI_REALTIME_VOICES]);
-  assert.deepEqual(realtimeVoiceRoster('xai-realtime')[0], { id: 'ara', label: 'Ara (xAI Realtime)', locale: 'multi' }, 'the adapter\'s own shape');
+  assert.deepEqual(realtimeVoiceRoster('xai-realtime')[0], { id: 'ara', label: 'Ara · Warm & friendly', locale: 'multi' }, 'the adapter\'s own shape');   // v6.8.8.11 s3 (rule 19): name and tone
   for (const m of ['gemini-live-free', 'gemini-live-paid'] as TaiSessionMode[]) assert.deepEqual(realtimeVoiceRoster(m), GEMINI_LIVE_VOICES.map(v => ({ ...v })));
   assert.deepEqual(realtimeVoiceRoster('pcc' as TaiSessionMode), []);
   for (const m of ['xai-realtime', 'gemini-live-free', 'gemini-live-paid'] as TaiSessionMode[]) assert.ok(realtimeVoiceRoster(m).some(v => v.id === REALTIME_VOICE_DEFAULT[m]), `${m}: the default is in its roster`);

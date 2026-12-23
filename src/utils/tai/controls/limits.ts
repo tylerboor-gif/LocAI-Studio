@@ -12,8 +12,8 @@ export const HUB_LIMITS_KEY = 'locai:tai:hub-limits:v1';
 export const HUB_LIMIT_MAX_USD = 1000;
 export interface HubLimits { perJobUsd: number | null; perDayUsd: number | null }
 /** Where Ty sets each thing, as the full path to it (said in refusals, printed in the checkpoint). */
-export const WHERE_LIMITS = 'TIA › What TIA may do without asking';
-export const WHERE_SWITCH = 'TIA › What TIA can do › Discover capabilities › The Hub';
+export const WHERE_LIMITS = 'TIA › Abilities › Automations & Retention';
+export const WHERE_SWITCH = 'TIA › Abilities › Automations & Retention › Hub jobs';
 export const WHERE_TODAY = 'TIA › Today › What TIA is working on';
 
 /** Whole cents, at least one, at most the maximum; anything else is no limit. */

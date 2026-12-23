@@ -1,5 +1,5 @@
 // ── src/utils/tai/brains/localSeat.ts (v6.8.8.9 session 1, Gate C) — a model on this Mac in the deep seat ────────────────
-// His one switch, "Qwen uses her tools (trial)", off by default: with it on, the local seat (router/intents.ts `local`)
+// His one switch, "Qwen uses her tools" (no longer a trial: v6.8.8.11 Gate Z.0, Ty 12-22), off by default: with it on, the local seat (router/intents.ts `local`)
 // reads tools on, deep brain first and the short list, as the private cloud does; LocAI's own checks run what she calls
 // (turn/deepTools.ts). Off: Qwen answers as before, with no tools, and every request to her is what it was.
 // Also whether the local seat can take a turn first: its worker is ready, or the launcher can start it (the profile's
@@ -10,8 +10,8 @@ export const QWEN_TOOLS_KEY = 'locai:tai:qwen-tools:v1';
 /* v6.8.8.9 s4 (Gates G3, S2): the switch belongs to the local model in the seat: each profile has its own, off until he turns
    it on (Qwen's keeps its stored key, so his "on" stands). Its label and line name the model. */
 export const toolsKeyOf = (key: string): string => (key === LEGACY_LOCAL_KEY ? QWEN_TOOLS_KEY : `locai:tai:local-tools:${key}:v1`);
-export const localToolsLabel = (p: LocalModelProfile = seatedLocalModel()): string => `${p.label} uses her tools (trial)`;
-export const localToolsLine = (p: LocalModelProfile = seatedLocalModel()): string => `${p.label} answers first with the short tool list (look-ups, your calendar, sums, this Mac), and LocAI checks and runs what she calls, as it does for the private cloud. Nothing leaves this Mac for it.`;
+export const localToolsLabel = (p: LocalModelProfile = seatedLocalModel()): string => `${p.label} uses her tools`;
+export const localToolsLine = (p: LocalModelProfile = seatedLocalModel()): string => `${p.label} can look things up, read your calendar, do sums and work this Mac. LocAI checks and runs each call.`;
 
 const store = (): Storage | null => { try { return globalThis.localStorage ?? null; } catch { return null; } };
 const listeners = new Set<(on: boolean) => void>();

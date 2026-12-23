@@ -170,18 +170,15 @@ await provesAsync({ claim: 'v688.u1.said_in_automations', id: 'v688.u1.said_move
 
   resetDispatcherForTests(); resetShortcutPrefsForTests();
   setDispatchInputsForTests((): ResolverInputs => ({ asOf: Date.now(), native: null, consent: null, shortcuts: loadShortcutPrefs(), cloud: { ...CLOUD_PREF_DEFAULTS }, reserved: {}, navigator: true }));
-  const w = await mount(<TaiCapabilitiesWorkspace vision={<section data-tai-vision-preferences>Vision</section>} />);
+  const w = await mount(<TaiCapabilitiesWorkspace />);
   try {
     const tab = (label: string) => w.qa('.tai-ability-tabs [role="tab"]').find(b => b.textContent === label);
-    // v6.8.8.9 s9 (S1): Abilities opens on Controls; the Vision fold is under This Mac, once
-    assert.equal(w.qa('[data-tai-vision-preferences]').length, 0, 'not on Controls'); await click(tab('This Mac')); await settle();
-    assert.equal(w.qa('[data-tai-vision-preferences]').length, 1, 'This Mac: the Vision fold, once');
-    await click(tab('Automations')); await settle();
-    assert.ok(w.q('[data-tai-triggers]'), 'Automations is open'); assert.equal(w.q('[data-tai-vision-preferences]'), null, 'no second Vision fold under Automations');
-    await click(tab('Files she can read')); await settle();
-    assert.equal(w.q('[data-tai-vision-preferences]'), null, 'nor under Files she can read');
-    await click(tab('This Mac')); await settle();
-    assert.equal(w.qa('[data-tai-vision-preferences]').length, 1, 'back on This Mac: there it is');
+    // v6.8.8.11 s5 (Gate C2, rule 19): four rooms; automations stand once, in their own room (the Vision fold the workspace no
+    // longer takes was never handed to it by the app)
+    assert.equal(w.q('[data-tai-triggers]'), null, 'not on Overview'); await click(tab('Automations & Retention')); await settle();
+    assert.equal(w.qa('[data-tai-triggers]').length, 1, 'Automations, once');
+    await click(tab('Permissions & Sources')); await settle();
+    assert.equal(w.q('[data-tai-triggers]'), null, 'nowhere else');
   } finally { await w.unmount(); setDispatchInputsForTests(null); }
 });
 
@@ -219,18 +216,23 @@ await provesAsync({ claim: 'v688.u1.current_toggles', id: 'v688.u1.old_switches_
   const ctl = await mount(<TaiCapabilitiesWorkspace />);
   try {
     await settle(150); const masters = ctl.qa('[data-tai-controls] [role="switch"]');
-    assert.ok(masters.length >= 8 && masters.every(s => s.tagName === 'BUTTON' && s.classList.contains('ui-toggle')), 'every master on Controls is the shared Toggle');
+    assert.ok(masters.length >= 9 && masters.every(s => s.tagName === 'BUTTON' && s.classList.contains('ui-toggle')), 'every master on Controls is the shared Toggle');
     assert.equal(ctl.qa('input[type="checkbox"], .gp-switch-track').length, 0);
   } finally { await ctl.unmount(); }
+  // v6.8.8.11 s5: Zero-egress is the Overview master; Let TIA decide is under Advanced
+  const z = await mount(<TaiCapabilitiesWorkspace />);
+  try {
+    const zero = () => z.q('[data-tai-control-master="zero-egress"] .ui-card-head [role="switch"]') as HTMLButtonElement;
+    await settle(150); await click(zero()); assert.equal(loadCloudPrefs().zeroEgress, true);
+    await click(zero()); assert.equal(loadCloudPrefs().zeroEgress, false);
+  } finally { await z.unmount(); }
   const w = await mount(<TaiCapabilitiesView />);
   try {
     await settle(150);
+    assert.ok(w.q('[data-tai-let-tai-decide] [role="switch"].ui-toggle'), 'Let TIA decide is the shared Toggle');
     assert.equal(w.qa('input[type="checkbox"], .gp-switch-track').length, 0, 'no raw-checkbox switches on What TAI can do');
     const switches = w.qa('[data-tai-capabilities] [role="switch"]');
     assert.ok(switches.length >= 3 && switches.every(s => s.tagName === 'BUTTON' && s.classList.contains('ui-toggle')), 'every switch is the shared Toggle');
-    const zero = () => w.q('[data-tai-zero-egress] [role="switch"]') as HTMLButtonElement;
-    await click(zero()); assert.equal(loadCloudPrefs().zeroEgress, true); assert.equal(w.q('[data-tai-zero-egress]')!.getAttribute('data-tai-zero-egress'), 'on');
-    await click(zero()); assert.equal(loadCloudPrefs().zeroEgress, false);
   } finally { await w.unmount(); setDispatchInputsForTests(null); saveCloudPrefs({ ...CLOUD_PREF_DEFAULTS }); resetShortcutPrefsForTests(); }
 });
 

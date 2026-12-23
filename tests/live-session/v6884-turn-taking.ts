@@ -9,6 +9,7 @@
 // scripts/run-bundled-test.mjs; the permanent runner is scripts/run-suites.mjs once the file is registered in suites.ts)
 import '../support/setup';
 import { strict as assert } from 'node:assert';
+import { mock } from 'node:test';
 import * as Adapter from '../../src/utils/tai/appleSpeechAdapter';
 import { createAppleSpeechAdapter, CONTINUATION_MS, type HelperEvent, type SpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
@@ -22,11 +23,10 @@ import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 const NS: Record<string, unknown> = Adapter;
 const GUARD = () => NS.HELPER_SILENT_GUARD_MS as number | undefined;
 const CONTINUATION = () => NS.CONTINUATION_MS as number | undefined;
-/* The guard shortened for the cases that need to reach it (as g3 shortens the cap). Off by default: P1 waits on real time. */
-let guardShort = false;
-const GUARD_SHORT_MS = 80;
-const realSetTimeout = globalThis.setTimeout;
-(globalThis as { setTimeout: unknown }).setTimeout = ((fn: () => void, ms?: number) => realSetTimeout(fn, guardShort && typeof GUARD() === 'number' && ms === GUARD() ? GUARD_SHORT_MS : ms)) as typeof setTimeout;
+/* A fake clock for the whole file, so the waits below cost no real time. Every page and stand-in timer is mocked, and the
+   adapter's `now` moves with it (`skew`). `sleep` and `until` move the clock; `later` is a stand-in waiting on it. */
+mock.timers.enable({ apis: ['setTimeout'] });
+const STEP_MS = 5;
 
 let push: (e: HelperEvent) => void = () => {};
 const commands: Array<Record<string, unknown>> = [];
@@ -61,13 +61,17 @@ const responder: TaiResponder = { source: 'fixture', label: 'scripted', streamin
 let skew = 0;
 const records: Array<Record<string, unknown>> = [];
 const events: TaiSessionEvent[] = [];
-const sleep = (ms: number) => new Promise(r => realSetTimeout(r, ms));
-const until = async (f: () => boolean, label: string, ms = 3000) => { const end = Date.now() + ms; while (!f()) { if (Date.now() > end) throw new Error(`Timed out: ${label}`); await sleep(5); } };
+const step = async (ms: number) => { await new Promise(r => setImmediate(r)); mock.timers.tick(ms); skew += ms; await new Promise(r => setImmediate(r)); };
+const sleep = async (ms: number) => { for (let left = ms; left > 0; left -= STEP_MS) await step(Math.min(STEP_MS, left)); };
+const later = (ms: number) => new Promise(r => setTimeout(r, ms));
+const until = async (f: () => boolean, label: string, ms = 3000) => { for (let gone = 0; !f(); gone += STEP_MS) { if (gone > ms) throw new Error(`Timed out: ${label}`); await step(STEP_MS); } };
 const timing = (closedOn: 'final' | 'provisional' | 'settled') => ({ closedOn, partialTurnDelayMs: 2200, finalTurnDelayMs: 1400, appliedRevision: 1, pending: false });
+/** A controller call that itself waits on timers: the clock moves until it is done. */
+async function drive<T>(p: Promise<T>): Promise<T> { let done = false; const end = () => { done = true; }; p.then(end, end); for (let gone = 0; !done && gone < 30_000; gone += STEP_MS) await step(STEP_MS); return p; }
 async function session() {
-  commands.length = 0; asked.length = 0; ctxs.length = 0; records.length = 0; events.length = 0; playing.clear(); skew = 0; behave = speakReply; guardShort = false;
+  commands.length = 0; asked.length = 0; ctxs.length = 0; records.length = 0; events.length = 0; playing.clear(); skew = 0; behave = speakReply;
   const c = new TaiSessionController({ adapters: { 'apple-local': () => createAppleSpeechAdapter({ bridge, responder, now: () => Date.now() + skew, recordDecision: d => records.push(d), speechTimeoutMs: 3000 }) }, observe: e => events.push(e) });
-  await c.start('apple-local'); await sleep(10);
+  await drive(c.start('apple-local')); await sleep(10);
   return c;
 }
 const users = (c: TaiSessionController) => c.getSnapshot().turns.filter(t => t.role === 'user') as TaiUserTurnV1[];
@@ -98,7 +102,7 @@ await provesAsync({ ...C, id: 'v6884.a.p1_a_provisional_close_waits_for_locai_vo
   await sleep(150);
   assert.deepEqual(asked, [WHOLE1], 'asked once, with the whole sentence');
   assert.equal(users(c).length, 1); assert.equal(users(c)[0].text, WHOLE1);
-  await c.stop();
+  await drive(c.stop());
 });
 
 /** The reply to the first words is audible; more words of the same sentence arrive (same turn id) `afterMs` later. */
@@ -123,7 +127,7 @@ await provesAsync({ ...C, id: 'v6884.a.p2a_a_revision_500_ms_into_her_reply_join
   assert.ok(commands.some(x => x.cmd === 'interrupt'), 'her reply was interrupted');
   assert.equal(users(c).length, 1, 'one user turn'); assert.equal(users(c)[0].text, 'could we meet on thursday afternoon');
   assert.equal(users(c)[0].transcriptionReceipt?.voiceTiming?.lateRevision, 'joined');
-  await c.stop();
+  await drive(c.stop());
 });
 
 await provesAsync({ ...C, id: 'v6884.a.p2b_the_same_when_her_first_reply_was_a_host_line', sourceRef: 'appleSpeechAdapter.ts onFinal late revision: a host line (answeredBy none, request waiting) is no reason to make the words a new turn' }, async () => {
@@ -136,7 +140,7 @@ await provesAsync({ ...C, id: 'v6884.a.p2b_the_same_when_her_first_reply_was_a_h
   assert.equal(users(c).length, 1, 'one user turn, not a new turn of the extra words');
   assert.equal(users(c)[0].text, 'what is waiting for me right now');
   assert.equal(users(c)[0].transcriptionReceipt?.voiceTiming?.lateRevision, 'joined');
-  await c.stop();
+  await drive(c.stop());
 });
 
 await provesAsync({ ...C, id: 'v6884.a.p2c_a_revision_after_1500_ms_is_a_new_turn_that_continues', sourceRef: 'appleSpeechAdapter.ts onFinal late revision: past CONTINUATION_MS → new-turn with `continues` (barge-in)' }, async () => {
@@ -148,7 +152,7 @@ await provesAsync({ ...C, id: 'v6884.a.p2c_a_revision_after_1500_ms_is_a_new_tur
   const u = users(c);
   assert.equal(u.length, 2, 'a new user turn'); assert.equal(u[0].text, FIRST2, 'the answered turn is unchanged'); assert.equal(u[1].text, extra);
   assert.equal(u[0].transcriptionReceipt?.voiceTiming?.lateRevision, 'new-turn');
-  await c.stop();
+  await drive(c.stop());
 });
 
 await provesAsync({ ...C, id: 'v6884.a.p2d_a_revision_that_starts_with_the_answered_words_does_not_repeat_them', sourceRef: 'appleSpeechAdapter.ts onFinal joined: turn.text = the revision (replaced, never appended)' }, async () => {
@@ -160,7 +164,7 @@ await provesAsync({ ...C, id: 'v6884.a.p2d_a_revision_that_starts_with_the_answe
   assert.equal(users(c).length, 1); assert.equal(users(c)[0].text, whole, 'the user turn\'s text equals the revision exactly');
   assert.doesNotMatch(users(c)[0].text, /what is the best way.*what is the best way/);
   assert.equal(users(c)[0].transcriptionReceipt?.voiceTiming?.lateRevision, 'joined');
-  await c.stop();
+  await drive(c.stop());
 });
 
 const HOLD = { request: 'hold', answeredBy: 'none', tier: 'apple-model' };
@@ -181,7 +185,7 @@ await provesAsync({ ...C, id: 'v6884.a.p3_a_hold_keeps_the_turn_open_and_the_nex
   assert.equal((ctxs[1] as { resumedHold?: boolean }).resumedHold, true, 'the responder\'s context says it resumed a hold');
   assert.equal(users(c).length, 1, 'one user turn'); assert.equal(users(c)[0].text, `${part1} ${part2}`);
   assert.equal(acks().length, 0, 'no -ack speak or ackSpeak command for the held turn');
-  await c.stop();
+  await drive(c.stop());
 });
 
 await provesAsync({ ...C, id: 'v6884.a.p3b_a_hold_with_no_more_speech_ends_quietly', sourceRef: 'appleSpeechAdapter.ts hold window (4,000 ms) → nothing spoken' }, async () => {
@@ -193,11 +197,11 @@ await provesAsync({ ...C, id: 'v6884.a.p3b_a_hold_with_no_more_speech_ends_quiet
   await sleep(4500);   // past the 4 s hold window
   assert.equal(speaks().length, 0, `nothing spoken: ${JSON.stringify(speaks().map(x => x.utteranceId))}`);
   assert.equal(asked.length, 1, 'not asked again');
-  await c.stop();
+  await drive(c.stop());
 });
 
 await provesAsync({ ...C, id: 'v6884.a.p4_a_turn_answered_by_the_pages_guard_is_not_settled', sourceRef: 'appleSpeechAdapter.ts HELPER_SILENT_GUARD_MS → respond with turnSettled false, settledBy helper-silent' }, async () => {
-  const c = await session(); guardShort = true;
+  const c = await session();
   behave = (_t, ctx) => { ctx.onText?.(REPLY); return REPLY; };
   push({ type: 'partial', turnId: 'apple-u1', text: FRAG1 });
   push(finalEv('apple-u1', FRAG1, { provisional: true }));   // then the helper says nothing more
@@ -205,19 +209,19 @@ await provesAsync({ ...C, id: 'v6884.a.p4_a_turn_answered_by_the_pages_guard_is_
   assert.equal((ctxs[0] as { turnSettled?: boolean }).turnSettled, false, 'the context says the turn was not settled by LocAI Voice');
   await sleep(50);
   assert.equal(users(c)[0].transcriptionReceipt?.voiceTiming?.settledBy, 'helper-silent');
-  await c.stop();
+  await drive(c.stop());
 });
 
 await provesAsync({ ...C, id: 'v6884.a.p5_no_acknowledgment_on_a_turn_the_guard_answered', sourceRef: 'appleSpeechAdapter.ts answer(): no scheduleAcknowledgment when turnSettled is false' }, async () => {
-  const c = await session(); guardShort = true;
+  const c = await session();
   let ackAtReturn = -1;
-  behave = async (_t, ctx) => { await sleep(1600); ackAtReturn = acks().length; ctx.onText?.(REPLY); return REPLY; };   // slower than the 1.2 s acknowledgment deadline
+  behave = async (_t, ctx) => { await later(1600); ackAtReturn = acks().length; ctx.onText?.(REPLY); return REPLY; };   // slower than the 1.2 s acknowledgment deadline
   push({ type: 'partial', turnId: 'apple-u1', text: FRAG1 });
   push(finalEv('apple-u1', FRAG1, { provisional: true }));
   await until(() => ackAtReturn >= 0, 'the responder returned', 9000);
   assert.equal(ackAtReturn, 0, 'no -ack command before the responder returned');
   assert.equal((ctxs[0] as { turnSettled?: boolean }).turnSettled, false);
-  await c.stop();
+  await drive(c.stop());
 });
 
 await provesAsync({ ...C, id: 'v6884.a.p4_a_turn_settled_by_locai_voice_is_settled', sourceRef: 'appleSpeechAdapter.ts respond with turnSettled true (a final, or a settling final)' }, async () => {
@@ -226,14 +230,14 @@ await provesAsync({ ...C, id: 'v6884.a.p4_a_turn_settled_by_locai_voice_is_settl
   push(finalEv('apple-u1', 'what is the capital of France'));
   await until(() => asked.length === 1, 'asked on LocAI Voice\'s own final');
   assert.equal((ctxs[0] as { turnSettled?: boolean }).turnSettled, true, 'a final LocAI Voice closed: settled');
-  await c.stop();
+  await drive(c.stop());
   c = await session();
   push({ type: 'partial', turnId: 'apple-u1', text: FRAG1 });
   push(finalEv('apple-u1', FRAG1, { provisional: true }));
   push(finalEv('apple-u1', FRAG1, { settledBy: 'final' }));
   await until(() => asked.length === 1, 'asked on the settling final');
   assert.equal((ctxs[0] as { turnSettled?: boolean }).turnSettled, true, 'a provisional close LocAI Voice settled: settled');
-  await c.stop();
+  await drive(c.stop());
 });
 
 
@@ -266,7 +270,7 @@ await provesAsync({ ...C, id: 'v6884.a.g3port_words_heard_over_her_reply_join_th
   assert.equal(commands.filter(x => x.cmd === 'speak').length, 2, 'exactly one further reply started');
   const j = joinedRecords(); assert.equal(j.length, 1); assert.equal(j[0].turnId, 'apple-u1'); assert.equal(j[0].from, 'apple-u2'); assert.equal(j[0].how, 'suppressed');
   assert.ok(!JSON.stringify(j[0]).includes('weekly'), 'the record is numbers and codes, not words');
-  await c.stop();
+  await drive(c.stop());
 });
 
 await provesAsync({ ...C, id: 'v6884.a6.words_held_as_her_audio_are_not_kept_and_never_join_the_answered_turn', sourceRef: 'appleSpeechAdapter.ts partial held+from (not heldText.set), echoSuppressed her-sound/her-words/her-audio-again → heldText.delete; a later playback-turn verdict for the id joins nothing' }, async () => {
@@ -285,7 +289,7 @@ await provesAsync({ ...C, id: 'v6884.a6.words_held_as_her_audio_are_not_kept_and
     assert.deepEqual(asked, [FRAG1], `${rule}: not answered again`);
     assert.equal(users(c).length, 1); assert.equal(users(c)[0].text, FRAG1, `${rule}: nothing joined`);
     assert.equal(joinedRecords().length, 0, JSON.stringify(records));
-    await c.stop();
+    await drive(c.stop());
   }
 });
 
@@ -302,12 +306,12 @@ await provesAsync({ ...C, id: 'v6884.a.g3port_her_opening_words_heard_back_are_n
   const after = commands.slice(before).map(x => String(x.cmd));
   assert.ok(!after.includes('interrupt') && !after.includes('speak'), `nothing interrupted or spoken: ${after.join(',')}`);
   assert.equal(joinedRecords().length, 0); assert.ok(!events.some(e => e.type === 'user.joined'));
-  await c.stop();
+  await drive(c.stop());
 });
 
 await provesAsync({ ...C, id: 'v6884.a.g3port_a_new_final_before_her_reply_sounds_joins_and_leaves_no_stray_partial', sourceRef: 'appleSpeechAdapter.ts onFinal → joinToAnswered(new-turn): user.joined withdraws the later turn (ported from v6883.g3 before_audible_* and a_before_audible_join_leaves_no_stray_partial_turn)' }, async () => {
   const c = await session();
-  behave = async (_t, ctx) => { await sleep(600); ctx.onText?.(REPLY); return REPLY; };   // her reply is still being worked out
+  behave = async (_t, ctx) => { await later(600); ctx.onText?.(REPLY); return REPLY; };   // her reply is still being worked out
   push({ type: 'partial', turnId: 'apple-u1', text: FRAG1 });
   push(finalEv('apple-u1', FRAG1));
   await until(() => asked.length === 1, 'asked');
@@ -318,7 +322,7 @@ await provesAsync({ ...C, id: 'v6884.a.g3port_a_new_final_before_her_reply_sound
   assert.equal(asked[1], `${FRAG1} we could move the weekly meeting`);
   assert.deepEqual(users(c).map(u => [u.id, u.status]), [['apple-u1', 'final']], 'one turn of his; no stray partial');
   assert.ok(events.some(e => e.type === 'user.joined'));
-  await c.stop();
+  await drive(c.stop());
 });
 
 await provesAsync({ ...C, id: 'v6884.a.g3port_speech_after_the_window_is_not_joined_and_a_turn_joins_once_per_words', sourceRef: 'appleSpeechAdapter.ts continuesTurn: began >= audibleAt + CONTINUATION_MS → a new turn (ported from v6883.g3 speech_after_the_window_is_not_joined)' }, async () => {
@@ -332,7 +336,7 @@ await provesAsync({ ...C, id: 'v6884.a.g3port_speech_after_the_window_is_not_joi
   await until(() => asked.length === 2, 'a new turn is answered');
   assert.equal(asked[1], 'we could move the weekly meeting'); assert.equal(users(c).length, 2); assert.equal(users(c)[0].text, FRAG1, 'the answered turn is unchanged');
   assert.ok(!events.some(e => e.type === 'user.joined')); assert.equal(joinedRecords().length, 0);
-  await c.stop();
+  await drive(c.stop());
 });
 
 await provesAsync({ ...C, id: 'v6884.a.p3c_a_hold_read_from_two_route_calls_still_resumes', sourceRef: 'appleSpeechAdapter.ts a hold is read from the reply\'s MERGED route: the real hybrid brain sends request hold and answeredBy none in two onRoute calls' }, async () => {
@@ -351,13 +355,13 @@ await provesAsync({ ...C, id: 'v6884.a.p3c_a_hold_read_from_two_route_calls_stil
   assert.deepEqual(asked, [part1, `${part1} ${part2}`]);
   assert.equal((ctxs[1] as { resumedHold?: boolean }).resumedHold, true);
   assert.equal(users(c).length, 1); assert.equal(speaks().length, 1, 'only the whole sentence was spoken');
-  await c.stop();
+  await drive(c.stop());
 });
 
 await provesAsync({ ...C, id: 'v6884.a.a3_a_re_reported_tail_is_not_said_twice_when_a_new_turn_joins', sourceRef: 'appleSpeechAdapter.ts joinToAnswered: repeatsTail → withoutFirstWords ("...oh is" + "oh is that..." → no repeat)' }, async () => {
   const c = await session();
   const first = 'so I was reading the notes and oh is', next = 'oh is that the final version of the plan';
-  behave = async (_t, ctx) => { await sleep(500); ctx.onText?.(REPLY); return REPLY; };
+  behave = async (_t, ctx) => { await later(500); ctx.onText?.(REPLY); return REPLY; };
   push({ type: 'partial', turnId: 'apple-u1', text: first }); push(finalEv('apple-u1', first));
   await until(() => asked.length === 1, 'asked');
   push({ type: 'partial', turnId: 'apple-u2', text: 'oh is that' }); push(finalEv('apple-u2', next));
@@ -365,7 +369,7 @@ await provesAsync({ ...C, id: 'v6884.a.a3_a_re_reported_tail_is_not_said_twice_w
   await sleep(100);
   assert.equal(asked[1], 'so I was reading the notes and oh is that the final version of the plan', 'the re-reported "oh is" is not repeated');
   assert.doesNotMatch(users(c)[0].text, /oh is.*oh is/); assert.equal(users(c).length, 1);
-  await c.stop();
+  await drive(c.stop());
 });
 
 /* Pure helpers (floor/finishRule.ts). */
@@ -396,13 +400,13 @@ async function overlapCase(second: string, from: number) {
 await provesAsync({ ...C, id: 'v6884.a.a3_a_new_turn_is_overlapping_audio_only_when_it_also_repeats_the_last_words', sourceRef: 'appleSpeechAdapter.ts onFinal unsure: audio starts inside the previous turn AND repeatsTail > 0 → overlapping-audio' }, async () => {
   let c = await overlapCase('the red one and the blue one too', 2900);   // audio inside the last turn (cumulative ranges), and its first words repeat that turn's last words
   assert.equal(users(c)[1].transcriptionReceipt?.voiceTiming?.unsure, 'overlapping-audio', 'inside its audio and repeats its tail');
-  await c.stop();
+  await drive(c.stop());
   c = await overlapCase('and what about the garden', 2900);   // audio starts inside (cumulative ranges), but the words are new
   assert.equal(users(c)[1].transcriptionReceipt?.voiceTiming?.unsure, undefined, 'cumulative ranges alone never mark it');
-  await c.stop();
+  await drive(c.stop());
   c = await overlapCase('the red one and the blue one too', 3500);   // repeats the tail, but its audio starts after the previous turn
   assert.equal(users(c)[1].transcriptionReceipt?.voiceTiming?.unsure, undefined, 'repeated words alone never mark it');
-  await c.stop();
+  await drive(c.stop());
 });
 
 await provesAsync({ ...C, id: 'v6884.a.a2_a_turn_settled_by_next_turn_is_not_settled', sourceRef: 'appleSpeechAdapter.ts settledBy next-turn → respond with turnSettled false (no host action; no ack before the decision)' }, async () => {
@@ -412,8 +416,8 @@ await provesAsync({ ...C, id: 'v6884.a.a2_a_turn_settled_by_next_turn_is_not_set
   push(finalEv('apple-u1', FRAG1, { settledBy: 'next-turn' }));
   await until(() => asked.length === 1, 'asked on the next-turn settle');
   assert.equal((ctxs[0] as { turnSettled?: boolean }).turnSettled, false, 'settled only because he started another turn: not settled');
-  await c.stop();
+  await drive(c.stop());
 });
 
-(globalThis as { setTimeout: unknown }).setTimeout = realSetTimeout;
+mock.timers.reset();
 finishEvidenceSuite('v6.8.8.4 Gate A (page) — LocAI Voice decides the close; one rule for words after her reply starts; a hold keeps the turn open; the guard\'s turns are unsettled');

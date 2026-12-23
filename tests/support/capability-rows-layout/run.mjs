@@ -1,5 +1,5 @@
-// v6.8.8 K2 (item 9) — opens ./entry.tsx (TAI › What TAI can do with the app's stylesheet) in headless Chrome at 1440 and
-// at 2560 px wide, and prints the measured boxes of every capability row as one line of JSON: {"w1440": {...}, "w2560":
+// v6.8.8 K2 (item 9) — opens ./entry.tsx (TAI › What TAI can do with the app's stylesheet) in headless Chrome at 900, 1100,
+// 1440, 1720 and 2560 px wide, and prints the measured boxes of every capability row as one line of JSON: {"w1440": {...}, "w2560":
 // {...}}. Run by tests/mounted-ui/v688-k2-capability-rows-layout.ts. The browser rules are ../rail-layout/run.mjs's:
 // Playwright's Chromium where installed, else an installed Chrome, Chromium or Edge over its DevTools socket;
 // {"notRun": "..."} when there is neither (that is not a pass). The bundle and the browser profile go to the system temp
@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const here = fileURLToPath(new URL('.', import.meta.url));
 const say = o => { console.log(JSON.stringify(o)); };
-const VIEWS = [{ key: 'w1440', width: 1440, height: 900 }, { key: 'w2560', width: 2560, height: 1440 }];
+const VIEWS = [{ key: 'w900', width: 900, height: 800 }, { key: 'w1100', width: 1100, height: 800 }, { key: 'w1440', width: 1440, height: 900 }, { key: 'w1720', width: 1720, height: 1000 }, { key: 'w2560', width: 2560, height: 1440 }];
 let chromium = null, build;
 if (!process.env.CAP_LAYOUT_NO_PLAYWRIGHT) { try { ({ chromium } = require('playwright')); } catch { chromium = null; } }
 try { ({ build } = require('esbuild')); } catch { say({ notRun: 'esbuild is not installed here' }); process.exit(0); }
@@ -28,7 +28,7 @@ const READY = `(async () => { const end = Date.now() + 20000; while (!(window.ca
 
 /** Without Playwright: the page in a headless browser at each width, `window.capLayout.run()` awaited. */
 async function overDevTools(exe, url, profile) {
-  const child = spawn(exe, ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check', `--window-size=${VIEWS[1].width},${VIEWS[1].height}`, '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const child = spawn(exe, ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check', `--window-size=${VIEWS.at(-1).width},${VIEWS.at(-1).height}`, '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   try {
     const ws = await new Promise((res, rej) => {
       let err = ''; const t = setTimeout(() => rej(new Error(`the browser did not open its DevTools socket: ${err.slice(-200)}`)), 30_000);

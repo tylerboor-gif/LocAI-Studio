@@ -53,6 +53,9 @@ import { sandboxLogOf } from '../support/sandboxCi';
 import { buildReceipt } from '../../scripts/probe/receipt.mjs';
 import { provesAsync as provesAsyncRaw, finishEvidenceSuite } from '../support/evidence';
 console.warn = () => {};
+/* The fixture repositories' own git commits must not read this computer's git config: where it signs every commit, each one here waited on the
+   signing program. LocAI's own git calls already ignore it (scripts/github/gitCopy.mjs); every fixture repository names its author itself. */
+process.env.GIT_CONFIG_GLOBAL = '/dev/null';
 const provesAsync: typeof provesAsyncRaw = (async (meta: { id: string }, fn: () => Promise<unknown>) => {
   const t0 = Date.now();
   try { return await (provesAsyncRaw as any)(meta, fn); }

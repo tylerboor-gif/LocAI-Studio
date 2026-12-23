@@ -12,7 +12,7 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { liveSeatTools, liveLocalRequest, liveGenerateBody, type LiveAsk } from '../../src/utils/tai/turn/liveRequest';
-import { turnToolsFor, wordedTools } from '../../src/utils/tai/turn/tools';
+import { turnToolsFor, wordedTools, RECALL_PAST_TOOL } from '../../src/utils/tai/turn/tools';
 import { deepToolList, toolWordingNow } from '../../src/utils/tai/router/intents';
 import { runDeepTool } from '../../src/utils/tai/turn/deepTools';
 import { GOVERNOR_ADVICE_ID, GOVERNOR_ADVICE_TOOL_NAME, governorAdviceOn, type GovernorAdviceOutcome } from '../../src/utils/tai/capabilities/governorAdvice';
@@ -25,7 +25,7 @@ type Tool = { function?: { name?: string } };
 const names = (tools: readonly unknown[] | undefined) => (tools ?? []).map(t => (t as Tool).function?.name ?? '');
 const ASK: LiveAsk = { text: 'Which made-up model would suit a small coding task?', toolsOn: true, sampling: { temperature: 0.6, topP: 0.95, topK: null, maxTokens: 512 } };
 /** The seat's list as it was before S9: no extra tool (no document in play, no Governor). */
-const baseList = () => wordedTools(turnToolsFor(deepToolList('local'), { shortcuts: [], screen: true }), toolWordingNow('local')) as readonly unknown[];
+const baseList = () => wordedTools(turnToolsFor(deepToolList('local'), { shortcuts: [], screen: true, extra: [RECALL_PAST_TOOL] }), toolWordingNow('local')) as readonly unknown[];
 
 await provesAsync({ ...C, id: 'v6889.s9.s9_seam.off_by_default_the_local_seats_tools_and_the_default_request_body_carry_no_model_advice', sourceRef: 'turn/liveRequest.ts liveSeatTools (extraOf → governorAdviceTools), liveLocalRequest; host.ts toolsFor' }, async () => {
   resetShortcutPrefsForTests();

@@ -143,7 +143,7 @@ proves({ ...C, id: 'v68810.s3.a3.realtime_prefs_default_off_damaged_reads_off_an
   saveCloudPrefs({ zeroEgress: false });
   assert.equal(realtimeVoicesBlockedReason(), null); assert.equal(realtimeVoicesAllowed(), true); assert.equal(realtimeToolsAllowed(), true); assert.equal(cloudLookAllowed(), false, 'pictures and looks is off by default');
   saveRealtimePrefs({ voices: false });
-  assert.match(realtimeVoicesBlockedReason()!, /Turn on Cloud voice sessions under Abilities › Controls › Spending money/);
+  assert.match(realtimeVoicesBlockedReason()!, /Turn on Cloud voice sessions under Abilities › Overview › Spending money/);
   assert.equal(realtimeToolsAllowed(), false, 'tools need voices');
   // Zero-egress is named first, whatever the switch says, and overrides both
   saveRealtimePrefs({ voices: true });
@@ -210,7 +210,7 @@ proves({ ...C, evidence: 'source-static', id: 'v68810.s3.a3.the_hosts_rule_refus
   const src = readFileSync('src/utils/tai/host.ts', 'utf8');
   const rule = /egressBlocked:\s*egress\s*=>\s*zeroEgressBlocksSession\(\)\s*\?\?\s*\(egress === 'google-live' \|\| egress === 'xai-realtime' \? realtimeVoicesBlockedReason\(\) : null\)/;
   assert.match(src, rule, 'the host asks Zero-egress first, then the standing switch for exactly the two realtime cloud voices');
-  assert.match(src, /import \{ realtimeVoicesBlockedReason(?:, realtimeLookAllowed)? \} from '\.\/realtimePrefs'/);
+  assert.match(src, /import \{ realtimeVoicesBlockedReason(?:, realtimeLookAllowed)?(?:, cloudLookAllowed)? \} from '\.\/realtimePrefs'/);
   // the same rule, evaluated with the real functions
   reset(); saveCloudPrefs({ zeroEgress: false });
   const zero = () => loadCloudPrefs().zeroEgress ? 'zero' : null;

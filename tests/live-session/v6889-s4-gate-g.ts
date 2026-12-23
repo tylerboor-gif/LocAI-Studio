@@ -164,7 +164,7 @@ await provesAsync({ ...C, id: 'v6889.s4.g2.a_stored_qwen_reads_as_qwen3_5_4b_sav
   setQwenTools(true, qwen.key); assert.equal(globalThis.localStorage.getItem(QWEN_TOOLS_KEY), 'on'); setQwenTools(false, other.key);
   assert.equal(qwenToolsOn(qwen.key), true, 'turning the other off leaves Qwen\'s on'); assert.equal(qwenToolsOn(other.key), false);
   saveDeepBrain(other.key); assert.equal(qwenToolsOn(), false, 'the seat\'s switch is the seated profile\'s'); saveDeepBrain(qwen.key); assert.equal(qwenToolsOn(), true);
-  assert.equal(localToolsLabel(other), `${other.label} uses her tools (trial)`); assert.equal(localToolsLabel(qwen), `${qwen.label} uses her tools (trial)`);
+  assert.equal(localToolsLabel(other), `${other.label} uses her tools`); assert.equal(localToolsLabel(qwen), `${qwen.label} uses her tools`);   // v6.8.8.11 Gate Z.0 (rule 19): no longer a trial
   await reset();
 });
 

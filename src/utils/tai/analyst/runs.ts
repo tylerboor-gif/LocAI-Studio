@@ -12,7 +12,7 @@ export const packetRunsRevision = () => revision;
 export const packetRunFor = (key: string): PacketRun | null => runs.get(key) ?? null;
 export function setPacketRun(r: PacketRun): void { runs.set(r.key, r); revision++; for (const f of [...listeners]) { try { f(); } catch { /* a reader never breaks the run */ } } }
 export function resetPacketRunsForTests(): void { runs.clear(); revision++; }
-export const WEB_OFF_TEXT = 'Web pages are off in What TIA can do, so TIA read nothing. Turn them on there and ask again.';
+export const WEB_OFF_TEXT = 'Web pages are off in Abilities, so TIA read nothing. Turn them on there and ask again.';
 
 /* v6.8.8 Gate A (item 2): the New models card asks; TIA's host runs. Cause: the card is a Hub surface, and importing the
    runner from it put Shortcuts within reach of the Hub through the capability dispatcher (the TIA-only boundary,

@@ -59,6 +59,7 @@ import { createActivityStore, activityDirFor } from './tai-store/activity.mjs';
 import { createBackgroundRetiredRoute, backgroundDirFor } from './tai-native/background-retired.mjs';
 import { createCalibrationStore, calibrationDirFor } from './tai-store/calibration.mjs';
 import { createAppearanceStore, appearanceDirFor } from './tai-store/appearance.mjs';
+import { createVoicePreviews, previewDirFor, zeroEgressWhy } from './tai-voice-preview.mjs';   // v6.8.8.11 s2 (Gate B)
 import { createGalleryPinStore, galleryPinFileFor } from './tai-store/gallery-pin.mjs';
 import { createSpeechFallbackLog } from './locai-speech-fallbacks.mjs';
 import { createSmartTurn } from './smart-turn.mjs';
@@ -357,6 +358,10 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const docs = createDocService({ selfRoot, envValue, consent: native.consent, platform, now });
   const pocket = createPocketService({ selfRoot, envValue, now, concurrency: () => ({ qwenChatActive: typeof qwen?.busy === 'function' ? qwen.busy() : undefined }) });
   const tts = createSpeechFallbackLog({ now });
+  /* v6.8.8.11 s2 (Gate B): cloud voice previews, kept on this Mac so each is paid for once. Zero-egress is read from the page's
+     saved settings here too (the page also says it with each ask): either one saying so keeps an unsaved clip from being asked for. */
+  const voicePreviews = createVoicePreviews({ dir: () => envValue('LOCAI_TAI_VOICE_PREVIEWS_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-voice-previews-')) : previewDirFor(selfRoot)),
+    now, fetchImpl, envValue, guardRequest, readBoundedJson, log, zeroEgress: () => { try { return zeroEgressWhy(taiStore().prefs()?.['locai:tai:cloud-lanes:v1']); } catch { return null; } } });
   /* v6.8.7.4 Gates 5–6: TAI's standing layer (the Mac sense, the memory governor, quitting an app; the heartbeat's state).
      Its preferences sit beside the appearance file; in fixture mode a temporary folder. */
   const standingPids = () => { const out = [process.pid]; try { for (const a of Object.values(native.supervisor?.status?.()?.apps ?? {})) if (Number.isInteger(a?.pid)) out.push(a.pid); } catch { /* none */ }
@@ -1314,6 +1319,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname.startsWith('/tai/store/')) { try { return await taiStore().handle(url, req, json); } catch (e) { json(503, { error: `TIA's store is unavailable: ${e.message}`, code: 'store-unavailable' }); return true; } }
     if (url.pathname.startsWith('/tai/memory/')) { try { if (await memoryNoticing(url, req, json)) return true; return await memoryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TIA memory unavailable: ${e.message}`, code: e.code ?? 'memory-unavailable' }); return true; } }
     if (url.pathname.startsWith('/tai/tts/')) return tts.handle(url, req, json, readBoundedJson, guardRequest);
+    if (url.pathname.startsWith('/tai/voices/')) return voicePreviews.handle(url, req, json);   // v6.8.8.11 s2 (Gate B)
     if (url.pathname.startsWith('/tai/pocket/')) return pocket.handle(url, req, json, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/pcc/')) return pcc.handle(url, req, json, res);
     if (url.pathname.startsWith('/tai/use/')) return brainUse.handle(url, req, json);   // v6.8.8.9 s2 (Gate F)

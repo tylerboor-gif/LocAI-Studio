@@ -11,8 +11,8 @@ const recorder = () => { const puts = []; return { puts, store: { put(m, o) { pu
 const decideWith = (values) => async (...args) => { decideWith.calls.push(args); return { values }; };
 decideWith.calls = [];
 
-test('the episode call asks for a title as well as the summary', () => {
-  assert.deepEqual(EPISODE_SCHEMA.fields.map(f => f.name), ['summary', 'title']);
+test('the episode call asks for a title and topics as well as the summary', () => {
+  assert.deepEqual(EPISODE_SCHEMA.fields.map(f => f.name), ['summary', 'title', 'labels']);   // rule 19, v6.8.8.11 s4: and its topics
   assert.ok(EPISODE_SCHEMA.fields.every(f => f.kind === 'string'));
 });
 

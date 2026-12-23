@@ -14,6 +14,7 @@ import { createRoot } from 'react-dom/client';
 import { TestLab } from '../../src/pages/TestLab';
 import { BannerSlot } from '../../src/components/TipsSlot';
 import { TaiModelSettings } from '../../src/components/TaiModelSettings';
+import { saveDeepBrain } from '../../src/utils/tai/brains/deepSeat';
 import { TaiConversation, type TaiTransportOption } from '../../src/components/tai/TaiConversation';
 import { newTaiSession } from '../../src/utils/tai/sessionProtocol';
 import { idbPutStrict } from '../../src/utils/idb';
@@ -54,7 +55,16 @@ await provesAsync({ claim: ['v6852.model_cards', 'v6852.model_config_contract', 
     const group = rail.querySelector('[data-tai-mode-selector]')!;
     assert.ok(group, 'the model cards are in the settings rail'); assert.equal(group.getAttribute('role'), 'radiogroup');
     assert.equal(rail.querySelector('select[data-tai-mode-selector]'), null, 'no dropdown');
-    assert.deepEqual([...rail.querySelectorAll('[data-tai-model-card]')].map(c => c.getAttribute('data-tai-model-card')), ['apple-intelligence', 'qwen-apple', 'paid-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid']);   // v6.8.8.9 s2 (rule 19, E2): the Qwen card is retired   // v6.8.6 Gate B: MacGPT; v6.8.8.7 s4 P1: Apple + Paid Cloud directly after Qwen + Apple
+    // v6.8.8.11 s5 (Gate B, rule 19): MacGPT and Notes only wait under "More brains" (v68811-s5-gate-b-ui proves the pill itself).
+    await click(rail.querySelector('[data-tai-more-brains]'));
+    /* The Tools section opens from its quiet pill now: read it there, then close. */
+    const toolsOf = async (mode: string) => {
+      await click(rail.querySelector('[data-tai-rail-fold="tools"] .ui-detail-pill'));
+      const text = document.querySelector(`.ui-popover section[data-tai-tools] [data-tai-model-tools="${mode}"]`)!.textContent!;
+      await click(document.querySelector('.ui-popover [aria-label*="Close"]'));
+      return text;
+    };
+    assert.deepEqual([...rail.querySelectorAll('[data-tai-model-card]')].map(c => c.getAttribute('data-tai-model-card')), ['apple-intelligence', 'qwen-apple', 'paid-apple', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'macgpt']);   // v6.8.8.9 s2 (rule 19, E2): the Qwen card is retired   // v6.8.6 Gate B: MacGPT; v6.8.8.7 s4 P1: Apple + Paid Cloud directly after Qwen + Apple
     /* v6.8.8.2 U5 (Ty, 11-25): with Deep brain on the private cloud (the default) the hybrid card says so; "Qwen + Apple" is for Qwen in the seat (modelCardFor, v6882-ui-notes.tsx). */
     assert.match(rail.querySelector('[data-tai-model-card="qwen-apple"]')!.textContent!, /Apple \+ Private Cloud/); assert.doesNotMatch(rail.querySelector('[data-tai-model-card="qwen-apple"]')!.textContent!, /Qwen \+ Apple/);
     // v6.8.5.3 Gate E: Notes stays; the rehearsal transports left the rail and return only through the diagnostics switch.
@@ -81,7 +91,7 @@ await provesAsync({ claim: ['v6852.model_cards', 'v6852.model_config_contract', 
     assert.match(panel.textContent!, /The routing decision runs under the same setting; the model can still decline; LocAI's own permissions are unchanged/);
     assert.equal(panel.querySelector('[data-tai-model-tools]'), null, 'v6.8.8.6 Gate R: the model\'s tools are no longer inside its parameters');
     assert.match(panel.querySelector('h4')!.textContent!, /^Apple Intelligence · parameters$/, 'the parameters section names its card');
-    assert.match(rail.querySelector('section[data-tai-tools] [data-tai-model-tools="apple-intelligence"]')!.textContent!, /Eligible read tools only/, 'tool truth: Apple is offered validated read tools (v6.8.6.2 Gate D), nothing more is invented');
+    assert.match(await toolsOf('apple-intelligence'), /Eligible read tools only/, 'tool truth: Apple is offered validated read tools (v6.8.6.2 Gate D), nothing more is invented');
 
     // v6.8.8.9 s2 (rule 19, E2): the Qwen card is retired: no card to pick, no Spoken / Text only pills; its model's values keep their store contract
     assert.equal(rail.querySelector('[data-tai-card-pick="qwen"], [data-tai-model-card="qwen"], [data-tai-model-settings="qwen"]'), null, 'there is no Qwen card');
@@ -95,8 +105,8 @@ await provesAsync({ claim: ['v6852.model_cards', 'v6852.model_config_contract', 
     panel = rail.querySelector('[data-tai-model-settings="xai-realtime"]')!;
     assert.equal(panel.querySelector('input[type=range], [role=switch]'), null, 'no decorative switches');
     assert.match(panel.textContent!, /Reasoning effort \(high \/ none\)\s*Not wired here/);
-    assert.match(rail.querySelector('section[data-tai-tools] [data-tai-model-tools="xai-realtime"]')!.textContent!, /Her tools.*Off until you turn on Tools in cloud voice sessions/s, 'Grok\'s tools are in the Tools section');   // v6.8.8.10 s3 (Gate B), rule 19: Grok's tool row follows his Tools in cloud voice sessions switch
-    assert.match(panel.textContent!, /grok-voice-think-fast-2\.0/);
+    assert.match(await toolsOf('xai-realtime'), /Her tools.*Off until you turn on Tools in cloud voice sessions/s, 'Grok\'s tools are in the Tools section');   // v6.8.8.10 s3 (Gate B), rule 19: Grok's tool row follows his Tools in cloud voice sessions switch
+    assert.match(panel.textContent!, /grok-voice-3\.0/);   // v6.8.8.11 s3 (rule 19): the pinned Grok voice model
 
     // Gemini Paid: activity-detection settings; an approval is bound to the settings it was given for.
     await click(rail.querySelector('[data-tai-mode-option="gemini-live-paid"]'));
@@ -122,9 +132,14 @@ await provesAsync({ claim: ['v6852.model_cards'], id: 'v6852.c1.live_session_kee
   const el = document.createElement('div'); document.body.append(el); const r = createRoot(el);
   await act(async () => r.render(<TaiModelSettings mode="gemini-live-free" live startedWith={started} />)); await settle();
   assert.match(el.querySelector('[data-tai-control="geminiFree.startSensitivity"] [data-tai-control-pending]')!.textContent!, /Pending · this session started with Provider default; applies when you start a new session/);
+  // v6.8.8.11 Gate Z.0 (rule 19): the pair card shows the local model's sliders while it is the deep brain (Apple's are behind their pill), and says
+  // when turn settings apply once, at the section's foot.
+  saveDeepBrain('qwen');
   await act(async () => r.render(<TaiModelSettings mode="qwen-local" live startedWith={started} />)); await settle();
-  assert.match(el.textContent!, /Applies from your next turn/, 'turn settings apply at the next turn, never mid-generation');
-  await act(async () => r.unmount()); el.remove(); resetModelConfigForTests();
+  const local = el.querySelector('[data-tai-config-section="qwen"]')!;
+  assert.match(local.querySelector('.taui-control-foot')!.textContent!, /Applies from your next turn/, 'turn settings apply at the next turn, never mid-generation');
+  assert.equal(local.querySelector('[data-tai-control-pending]'), null, 'and none of them waits for a new session');
+  await act(async () => r.unmount()); el.remove(); resetModelConfigForTests(); saveDeepBrain('pcc');
 });
 
 await provesAsync({ claim: ['v6852.live_settings', 'v6852.model_cards'], id: 'v6852.c2.a_live_approval_is_bound_to_its_settings', evidence: ['production-mount'], sourceRef: 'TaiConversation approvalKey includes the transport configId (TestLab startConfigId)' }, async () => {
@@ -136,7 +151,7 @@ await provesAsync({ claim: ['v6852.live_settings', 'v6852.model_cards'], id: 'v6
   // session settings has nothing to clear. What stays bound is the consent Start builds: this profile, its revision, tier, voice and limit.
   const consent = () => el.querySelector('[data-google-live-consent]') as HTMLElement;
   assert.equal(el.querySelector('[data-google-live-consent][role=switch]'), null, 'no approval switch');
-  assert.equal(consent().getAttribute('data-google-live-consent'), 'off'); assert.match(consent().textContent!, /Turn on Cloud voice sessions under Abilities › Controls › Spending money/);
+  assert.equal(consent().getAttribute('data-google-live-consent'), 'off'); assert.match(consent().textContent!, /Turn on Cloud voice sessions under Abilities › Overview › Spending money/);
   assert.equal(domStartBlocked(document.querySelector('[data-tai-session="start"]')), true, 'blocked while the standing switch is off');
   await act(async () => { saveRealtimePrefs({ voices: true }); }); await settle();
   assert.equal(consent().getAttribute('data-google-live-consent'), 'standing'); assert.equal(domStartBlocked(document.querySelector('[data-tai-session="start"]')), false);

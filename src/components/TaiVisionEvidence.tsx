@@ -65,7 +65,7 @@ export function TaiVisionEvidence(props: Props) {
 }
 
 /**
- * v6.8.6.6 — the look sources moved to Test Lab → Native capabilities › Where TIA looks (Ty: Diagnostics was the wrong home).
+ * v6.8.6.6 — the look sources left Diagnostics (Ty: the wrong home); v6.8.8.11 Gate Z.0: Abilities › Permissions & Sources › Where TIA looks.
  * Diagnostics keeps one read-only line with what is chosen now.
  */
 function PreferredSourcesSummary() {
@@ -73,7 +73,7 @@ function PreferredSourcesSummary() {
   const display = useSyncExternalStore(subscribeLookPreferred, () => lookPreferredTarget('screen'), () => null);
   const desk = useSyncExternalStore(subscribeLookPreferred, () => lookPreferredTarget('desk'), () => null);
   return <p className="tai-fine" data-tai-look-preferred-sources>
-    Look sources: desk look {desk ? `Desk View, then ${desk.label}` : 'Desk View only'} · camera {camera ? camera.label : 'ask each time'} · display {display ? display.label : 'ask each time'}. Change them in TIA › This Mac › Where TIA looks.
+    Look sources: desk look {desk ? `Desk View, then ${desk.label}` : 'Desk View only'} · camera {camera ? camera.label : 'ask each time'} · display {display ? display.label : 'ask each time'}. Change them in Abilities › Permissions & Sources › Where TIA looks.
   </p>;
 }
 

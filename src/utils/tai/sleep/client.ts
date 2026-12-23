@@ -13,6 +13,7 @@ const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/js
 export type SleepWhy = 'paused' | 'idle-work-off' | 'conversation' | 'memory-critical' | 'not-yet' | 'overnight' | 'quiet' | 'asked';
 export interface SleepStatus {
   state: 'running' | 'paused' | 'off' | 'resumable' | 'idle'; paused: boolean; idleWork: boolean; mayRunNow: boolean; why: SleepWhy;
+  /** v6.8.8.11 s2 (Gate A): when the run now going began; null when none is (absent: an older launcher). */ runningSince?: number | null;
   lastRunAt: number | null; lastFinishedAt: number | null;
   /** v6.8.8.2 Gate S (S4): what the pass looked at, its candidates, how many were kept and dropped, which brains dreamt, and
    *  the friction it saw that nothing in sleep's reach can change (absent on passes finished before Gate S). */
@@ -53,7 +54,7 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 }
 export const sleepStatus = () => call<SleepStatus>('status');
 export const sleepChanges = (o: { unseen?: boolean; limit?: number } = {}) => call<{ changes: SleepChange[] }>(`changes?${o.unseen ? 'unseen=1' : `limit=${o.limit ?? 100}`}`).then(r => (Array.isArray(r?.changes) ? r.changes : []));   // an older launcher, or a stand-in, may say nothing
-/** v6.8.8.3 Gate E4: one sleep pass, for Check-up › Health › Sleep. */
+/** v6.8.8.3 Gate E4: one sleep pass, for Check-up › System & Spend › Sleep. */
 export interface SleepPass {
   passId: string; startedAt: number; finishedAt: number | null; durationMs: number | null; finished: boolean; quiet: boolean; steps: number; yields: number;
   looked: { turns: number | null; memories: number | null };
@@ -129,7 +130,7 @@ export async function shareHubLessons(read: () => Promise<Array<{ jobId: string;
 export const sleepNoteDone = () => call<{ ok: boolean }>('note-done', {});
 
 const WHY_WORDS: Record<string, string> = {
-  paused: 'paused by you', 'idle-work-off': '“Idle work” is off in What TIA may do without asking', conversation: 'waiting for the conversation to end',
+  paused: 'paused by you', 'idle-work-off': '“Idle work” is off in Abilities › Automations & Retention', conversation: 'waiting for the conversation to end',
   'memory-critical': 'waiting: memory pressure is critical', 'not-yet': 'next after 30 quiet minutes or overnight', overnight: 'overnight', quiet: 'the Mac has been quiet', asked: 'asked',
 };
 const ago = (t: number, now: number) => { const m = Math.round((now - t) / 60_000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : sayDate(t, { now }); };   // v6.8.8.8 s7 Gate S: dateWords.ts
@@ -181,7 +182,7 @@ export const forgetConversationExamples = (sessionId: string) => call<{ ok: bool
 /** v6.8.8.8 s8 (Gate R3): the week's on-device read on his own sentences (scripts/tai-store/sleepRead.mjs readScoreWeek). */
 export type { ReadWeek } from '../../../../scripts/tai-store/sleepRead.mjs';
 export const sleepReadScore = () => call<{ week: import('../../../../scripts/tai-store/sleepRead.mjs').ReadWeek; perNight: number; wired: boolean }>('read-score');
-/** v6.8.8.9 s8 (T8): a student's line for Check-up › Health › Sleep ("Gemma 4 E4B: 14 examples kept (6 paid, 3 private cloud,
+/** v6.8.8.9 s8 (T8): a student's line for Check-up › System & Spend › Sleep ("Gemma 4 E4B: 14 examples kept (6 paid, 3 private cloud,
  *  4 realtime, 1 favorite) · 9 asked last night · 0 habits proven"). Pure. */
 export function studentLine(s: NonNullable<SleepStatus['students']>[number]): string {
   const name = s.student === 'local' ? s.label ?? 'The model on this Mac' : 'Private cloud', e = s.examples;

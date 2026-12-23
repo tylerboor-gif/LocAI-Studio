@@ -41,9 +41,9 @@ npm run probe -- --stage ci --sha <sha>
 ```
 
 One stage, one receipt to #101, with everything GitHub's hosted runners used to check: kit self-check, launcher,
-typecheck (`ci-typecheck`), the production build (`ci-build`), the native build of all three apps (`native-apps-build`),
-LocAI Browser against its fixture pages (`browser-sim-mac`), the requiresSwift test files (`ci-swift-tests`), the quick
-lane against `origin/main` (`ci-quick-lane`; ESCALATED is NOT RUN `ESCALATED`, never a pass), the capture shield with
+typecheck (`ci-typecheck`), the production build (`ci-build`), the native build of all four apps (`native-apps-build`),
+LocAI Browser against its fixture pages (`browser-sim-mac`), the quick lane against `origin/main` (`ci-quick-lane`; it runs
+every Swift test when Swift changed; ESCALATED is NOT RUN `ESCALATED`, never a pass), the capture shield with
 the Gallery open (`capture-shield-gallery`, asks you to open the Gallery) and design lint. Start LocAI first. The quick
 lane takes the longest (up to about 40 minutes).
 

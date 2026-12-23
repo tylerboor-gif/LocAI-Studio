@@ -4,6 +4,7 @@
 //   Standalone artifact state projects to the Standalone store · "Needs review" is actionable
 import '../support/setup';
 import { strict as assert } from 'node:assert';
+import { startVirtualClock } from '../support/virtualClock';
 import { act } from 'react';
 import TestRenderer from 'react-test-renderer';
 import {createRoot} from 'react-dom/client';
@@ -22,6 +23,9 @@ await ensureJobsLoaded(); await ensureProjectsLoaded(); setProjects([]); setJobs
    browser to load in this DOM, so each job waited out its 8 s self-test timeout (11 jobs = 92 s of the 102 s) and then took the verdict below.
    The runner answers with that same verdict at once. (The Node vm sandbox answers differently and fails the check, so it is not used.) */
 setRuntimeSandboxRunner(async a => ({ error: `self-test did not finish within ${a.timeoutMs} ms` }));
+/* Every job also waits out the scheduler's 400 ms polls. On the virtual clock
+   they keep their length and take no real time (support/virtualClock.ts). */
+const realClock = startVirtualClock();
 const J = (id: string): HubJob => getJobs().find(j => j.id === id)!;
 const preset = BUILT_IN_JOB_PRESETS.find(p => p.benchmark === 'tiny-stateful-website')!;
 const ACHIEVED = JSON.stringify({ outcome: 'achieved', summary: 'Works.', defects: [], checks: [] });
@@ -125,4 +129,5 @@ await provesAsync({claim:'hub.action_reachability.semantic',id:'hub679.native_ow
 });
 
 setRuntimeSandboxRunner(null);
+realClock();
 finishEvidenceSuite('v6.6.6.9 final recovery — owner decision lifecycle');

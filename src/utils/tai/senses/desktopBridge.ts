@@ -2,7 +2,7 @@
 //
 // Ty (12-20): "Summarize this page", "What did I just copy?", "What files do I have selected?" should work with any brain,
 // with no trigger phrase and nothing read in the background. Three reads in LocAI Senses (module desktopBridge,
-// scripts/tai-native/Senses/DesktopBridgeModule.swift), each off until he turns it on (Abilities › This Mac; the launcher's
+// scripts/tai-native/Senses/DesktopBridgeModule.swift), each off until he turns it on (Abilities › Permissions & Sources; the launcher's
 // consent ledger: desktop-finder, desktop-browser, desktop-clipboard), each through the governed dispatcher as a read. The
 // brain asks with one tool, `desktop_context` (turn/tools.ts), offered only while at least one of the three is on. What
 // comes back is labelled data, never his words: the Activity Ledger keeps counts only (never the clipboard's text or an
@@ -10,7 +10,7 @@
 import { nativeInvoke, nativeConsent } from '../nativeClient';
 import { currentCapabilitySnapshot, dispatchCapability, registerCapabilityExecutor } from '../capabilities/dispatch';
 import { neverTouchArgs } from '../hands/appHands';
-import { DESKTOP_PAGE_DEADLINE_MS } from '../../../../scripts/tai-native/desktop-bridge.mjs';
+import { DESKTOP_BROWSERS, DESKTOP_FIRST_GRANT_PAGE_DEADLINE_MS, DESKTOP_PAGE_DEADLINE_MS } from '../../../../scripts/tai-native/desktop-bridge.mjs';
 
 export type DesktopKind = 'finder' | 'browser_tab' | 'clipboard';
 export const DESKTOP_KINDS: readonly DesktopKind[] = Object.freeze(['finder', 'browser_tab', 'clipboard']);
@@ -33,18 +33,43 @@ export function desktopKindsOn(entries: ReadonlyArray<{ id: string; enabled?: bo
 }
 
 const deadline = { deadlineMs: DESKTOP_PAGE_DEADLINE_MS };
-registerCapabilityExecutor('sense.desktop.finder', async (_args, { signal }) => {
-  const { result } = await nativeInvoke<FinderSelection>('senses', 'desktopBridge', 'finderSelection', {}, { signal, ...deadline });
+/* v6.8.8.11 s2 (Gate C): Finder and the browsers are asked with Apple Events, and the first one to each app may be waiting on macOS's
+   own question. The page never gives up before LocAI Senses does: an ordinary read still ends at its 5 s there. */
+const asksAnApp = { deadlineMs: DESKTOP_FIRST_GRANT_PAGE_DEADLINE_MS };
+/** His "Test permission": LocAI Senses asks the app only how many windows it has. */
+export interface AutomationTest { app: string; bundleId: string; automation: 'answered' | 'not-running' }
+const testing = (args: Record<string, unknown> | undefined): args is { firstGrant: true; browser?: string } => args?.firstGrant === true;
+registerCapabilityExecutor('sense.desktop.finder', async (args, { signal }) => {
+  if (testing(args)) return { value: (await nativeInvoke<AutomationTest>('senses', 'desktopBridge', 'finderSelection', { firstGrant: true }, { signal, ...asksAnApp })).result, evidence: { tested: 1 } };
+  const { result } = await nativeInvoke<FinderSelection>('senses', 'desktopBridge', 'finderSelection', {}, { signal, ...asksAnApp });
   return { value: result, evidence: { count: result.items?.length ?? 0 } };   // counts only: never a path
 });
-registerCapabilityExecutor('sense.desktop.browser', async (_args, { signal }) => {
-  const { result } = await nativeInvoke<BrowserTab>('senses', 'desktopBridge', 'browserTab', { ...neverTouchArgs() }, { signal, ...deadline });
+registerCapabilityExecutor('sense.desktop.browser', async (args, { signal }) => {
+  if (testing(args)) return { value: (await nativeInvoke<AutomationTest>('senses', 'desktopBridge', 'browserTab', { ...neverTouchArgs(), firstGrant: true, browser: args.browser }, { signal, ...asksAnApp })).result, evidence: { tested: 1 } };
+  const { result } = await nativeInvoke<BrowserTab>('senses', 'desktopBridge', 'browserTab', { ...neverTouchArgs() }, { signal, ...asksAnApp });
   return { value: result, evidence: { count: result.url ? 1 : 0 } };   // never the address
 });
 registerCapabilityExecutor('sense.desktop.clipboard', async (_args, { signal }) => {
   const { result } = await nativeInvoke<ClipboardRead>('senses', 'desktopBridge', 'clipboard', {}, { signal, ...deadline });
   return { value: result, evidence: { chars: result.chars ?? 0 } };   // never the text
 });
+
+/** What macOS says about each app a kind of read needs, one after another (each may bring up its question). Finder's card asks
+ *  Finder; the browser's asks Chrome, then Safari, whichever of them is open. The clipboard needs no such permission. */
+export async function testDesktopBridge(kind: DesktopKind, o: { signal?: AbortSignal; onApp?: (app: string) => void } = {}, deps: { dispatch?: typeof dispatchCapability } = {}): Promise<Array<{ app: string; ok: boolean | null; line: string }>> {
+  const apps: Array<{ app: string; args: Record<string, unknown> }> = kind === 'finder' ? [{ app: 'Finder', args: { firstGrant: true } }]
+    : kind === 'browser_tab' ? Object.entries(DESKTOP_BROWSERS).map(([id, app]) => ({ app, args: { firstGrant: true, browser: id } })) : [];
+  const out: Array<{ app: string; ok: boolean | null; line: string }> = [];
+  for (const { app, args } of apps) {
+    if (o.signal?.aborted) break;
+    o.onApp?.(app);
+    const run = await (deps.dispatch ?? dispatchCapability)<AutomationTest>({ id: DESKTOP_KIND_OF[kind].capability, requestedBy: 'owner-intent', args, ...(o.signal ? { signal: o.signal } : {}), why: `Test permission for ${app}` });
+    const said = run.status === 'ran' ? run.result?.value?.automation : null;
+    out.push(said === 'answered' ? { app, ok: true, line: `${app}: allowed.` } : said === 'not-running' ? { app, ok: null, line: `${app} is not open, so it was not asked.` }
+      : { app, ok: false, line: placeNow(String((run.error as Error | undefined)?.message ?? run.reason ?? `${app} could not be asked.`)).slice(0, 240) });
+  }
+  return out;
+}
 
 /** The folders he approved for documents (the launcher's documents-write consent), to say whether a selected file is inside
  *  one. Empty when off or unreachable. */
@@ -53,8 +78,14 @@ async function approvedFolders(): Promise<string[]> {
 }
 const inside = (path: string, folders: readonly string[]) => folders.some(f => path === f || path.startsWith(f.endsWith('/') ? f : `${f}/`));
 
+/** v6.8.8.11 s5 (Gate 0.2): whether an address is LocAI's own page (this Mac by any of its names, on the port LocAI is open at).
+ *  `here`: LocAI's own origin. Pure. */
+export function isLocAIPage(url: string, here: string = typeof location === 'undefined' ? '' : location.origin): boolean {
+  const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
+  try { const a = new URL(url), b = new URL(here); return a.port === b.port && (a.host === b.host || (LOOPBACK.has(a.hostname) && LOOPBACK.has(b.hostname))); } catch { return false; }
+}
 /** What one read gives the brain: labelled data, plain lines. Pure over its inputs. */
-export function desktopDataText(kind: DesktopKind, value: unknown, folders: readonly string[] = []): string {
+export function desktopDataText(kind: DesktopKind, value: unknown, folders: readonly string[] = [], here?: string): string {
   if (kind === 'finder') {
     const v = value as FinderSelection;
     if (!v?.running) return 'Finder selection (data, from his Mac): Finder is not running, so nothing is selected.';
@@ -67,15 +98,22 @@ export function desktopDataText(kind: DesktopKind, value: unknown, folders: read
     if (!v?.browser) return 'Active browser tab (data, from his Mac): no Chrome or Safari window is open.';
     if (v.private) return `Active browser tab (data, from his Mac): the ${v.browser} window in front is private, so it was not read.`;
     if (!v.url) return `Active browser tab (data, from his Mac): the ${v.browser} tab in front is not a web page (${v.reason ?? 'no address'}).`;
+    /* v6.8.8.11 s5 (Gate 0.2): asked in LocAI, the tab in front is often LocAI's own. Its title and a localhost address told her
+       nothing, and she had no page to speak of; it is said for what it is, and so is an empty tab. */
+    if (isLocAIPage(v.url, here)) return `Active browser tab (data, from his Mac): his front ${v.browser} tab is LocAI itself (${new URL(v.url).host}), the page he is talking to you in, so there is no other page in front. If he means another page, ask him to bring that tab to the front and ask again.`;
+    if (/^(about:blank|about:newtab|chrome:\/\/new-?tab|favorites:\/\/)/i.test(v.url)) return `Active browser tab (data, from his Mac): his front ${v.browser} tab is an empty new tab, with no page in it.`;
     return `Active browser tab (data, from his Mac; the address and title only, not the page): ${v.browser}\nTitle: ${v.title || '(none)'}\nAddress: ${v.url}\nTo say what the page says, open or look it up (look_up, or LocAI Browser) only if he asks.`;
   }
   const v = value as ClipboardRead;
   if (v?.empty || !v?.text) return 'Clipboard (data, from his Mac): the clipboard holds no text.';
   return `Clipboard (data he copied, not his own words; read once, never kept)${v.truncated ? `, the first ${v.text.length} of ${v.chars} characters` : ''}:\n"""\n${v.text}\n"""`;
 }
+/** v6.8.8.11 s5 (Gate C2): LocAI Senses' own sentence still names the page by its old name (DesktopBridgeModule.swift; no Swift in this
+ *  session), so the place is said as it is called now. Pure. */
+export const placeNow = (line: string): string => line.replace(/Abilities › This Mac/g, 'Abilities › Permissions & Sources');
 /** A read LocAI Senses refused, in LocAI's words. Pure. */
 export function desktopRefusedText(kind: DesktopKind, reason: string): string {
-  return `${DESKTOP_KIND_OF[kind].title} (data, from his Mac): not read. ${reason.replace(/\s+/g, ' ').trim().slice(0, 240)}`;
+  return `${DESKTOP_KIND_OF[kind].title} (data, from his Mac): not read. ${placeNow(reason).replace(/\s+/g, ' ').trim().slice(0, 240)}`;
 }
 
 /** Read one kind for a turn, through the dispatcher. `text` is what the brain is given; `ok` whether it was read. */

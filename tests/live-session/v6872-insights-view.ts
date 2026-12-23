@@ -68,12 +68,12 @@ proves({ claim: 'v6872.d3.overview', id: 'v6872.view.overview_headline_donut_due
 
 proves({ claim: 'v6872.d1.lenses', id: 'v6872.view.lens_and_tab_remembered_and_old_links_resolve', evidence: 'production-behavior', sourceRef: 'insights/labNav + hostBridge.requestTestLabView' }, () => {
   localStorage.clear();
-  assert.deepEqual(loadLabView(), { lens: 'tai', tab: 'overview' }, "TAI's models is the default lens");
-  saveLabView({ lens: 'governor', tab: 'skills', governorTab: 'Cases' });
-  assert.deepEqual(loadLabView(), { lens: 'governor', tab: 'skills', governorTab: 'Cases' }, 'remembered per browser');
+  assert.deepEqual(loadLabView(), { lens: 'tai', tab: 'scoreboard' }, "TAI's models is the default lens");
+  saveLabView({ lens: 'governor', tab: 'health', governorTab: 'Cases' });
+  assert.deepEqual(loadLabView(), { lens: 'governor', tab: 'health', governorTab: 'Cases' }, 'remembered per browser');
   assert.deepEqual(resolveLabLink('tai-diagnostics'), { lens: 'tai', tab: 'health' });
-  assert.deepEqual(resolveLabLink('Routing'), { lens: 'tai', tab: 'routing' });
-  assert.deepEqual(resolveLabLink('Apple probe'), { lens: 'tai', tab: 'workbench' });
+  assert.deepEqual(resolveLabLink('Routing'), { lens: 'tai', tab: 'lab', area: 'routing' });
+  assert.deepEqual(resolveLabLink('Apple probe'), { lens: 'tai', tab: 'lab', area: 'workbench' });
   assert.equal(resolveLabLink('no-such-place'), null);
   let heard = 0; const off = subscribeLabView(() => { heard++; });
   requestTestLabView('tai-diagnostics');

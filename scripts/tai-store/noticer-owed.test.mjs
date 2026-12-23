@@ -63,8 +63,11 @@ test('v6886.s2b.a2.migration_adds_owed_to_an_existing_database_and_older_rows_re
   const s = createMemoryStore({ dir, now: () => NOW });
   const old = s.put({ text: 'Ty is in a long term commitment to this work.', kind: 'fact', source: 'owner', sourceRefs: [], category: 'commitment', owed: true }, { by: 'owner' }).memory;
   const path = s.path; s.close();
-  // Put the database back as an older build left it: no owed column, one version behind.
-  const db = new DatabaseSync(path); db.exec('ALTER TABLE memories DROP COLUMN owed'); db.exec(`PRAGMA user_version = ${MIGRATIONS.length - 1}`);
+  // Put the database back as an older build left it: no owed column, at the version before the migration that adds it (rule 19,
+  // v6.8.8.11 s4: it was the last migration; labels and links came after it).
+  const OWED_AT = MIGRATIONS.findIndex(m => /'owed', 'INTEGER'/.test(String(m)));
+  assert.ok(OWED_AT > 0);
+  const db = new DatabaseSync(path); db.exec('ALTER TABLE memories DROP COLUMN owed'); db.exec(`PRAGMA user_version = ${OWED_AT}`);
   assert.ok(!db.prepare('PRAGMA table_info(memories)').all().some(c => c.name === 'owed'), 'the older database has no owed column');
   db.close();
   const again = createMemoryStore({ dir, now: () => NOW });

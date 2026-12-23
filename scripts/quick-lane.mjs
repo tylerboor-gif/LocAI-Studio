@@ -22,6 +22,8 @@
 //   hygiene        scripts/check-no-artifacts.mjs runs first; a hygiene problem fails the lane (house rules 8, 11)
 //   E1 broad       package files, runner, suites.ts, shared harness, tsconfig/vite config → ESCALATED (milestone run)
 //                  except a suites.ts change that only adds test paths to a regression list (REGISTERED): those tests run
+//   SWIFT          a changed Swift file or native simulation runs every REQUIRES_SWIFT_TESTS file; without one, a Swift test
+//                  runs only when the change reaches it like any other test (v6.8.8.11: the lane is their only owner)
 //   PROBE          a changed probe-kit step (scripts/probe/probes/*.mjs) no lane test reaches is covered by the probe
 //                  kit on Ty's Mac: noted, not UNCOVERED (grid modernization, 2026-11-17, Ty's yes)
 //   E2 no direct   a changed code file no test imports directly → run its transitive set; none → UNCOVERED
@@ -29,9 +31,10 @@
 //   E4 budget      selection over 240 s → protected tests first, the rest deferred → ESCALATED
 //   deleted code   a deleted src/scripts code file → ESCALATED (typecheck + milestone)
 // Exit: 0 PASS (known failures listed), 1 a test failed, 3 ESCALATED / UNCOVERED (never a pass), 2 usage error.
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { availableParallelism, cpus, tmpdir, totalmem } from 'node:os';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { BROAD_TRIGGERS, CRITICAL_TRIGGERS } from './test-impact.mjs';
 import { CODE, SCAN_ROOTS, stripComments, listFiles as listFilesIn, buildGraph as buildGraphIn, graphFromTexts, directInputs, transitiveInputs, processInputs } from './import-graph.mjs';
@@ -54,12 +57,13 @@ export const PROTECTED_MODULES = [
 /** v6.8.8.3 G5 (item 4): the slowest timed rows, slowest first. */
 export const slowestRows = (rows, n = 20) => rows.filter(r => Number.isFinite(r.ms)).sort((a, b) => b.ms - a.ms).slice(0, n);
 
-/* ── v6.8.8.4 session 5 (CI time): the lane's files run in several lane processes at once ─────────────────────────────
-   The runner stays as it is (one file at a time, spawnSync, in each process). `--jobs N` splits the computed list into N
-   shards and runs one lane process per shard at the same time; then the serial shard runs alone, one file at a time; then
-   every file that failed beside others runs once more alone. A file that passes alone is named (`besideOthers`): it fails
-   only when it shares the machine, and belongs in SERIAL_TESTS. */
-/** Files that cannot share the machine, each with its reason. They run alone, after the parallel shards. */
+/* ── The lane's files run in several lane processes at once (v6.8.8.4 session 5; one shared queue since v6.8.8.11) ─────
+   Each lane process runs one file at a time (spawnSync). `--jobs N` starts N of them on ONE queue, longest recorded file
+   first, and each takes the next file when it is free. Until v6.8.8.11 every process had its own list, balanced by recorded
+   times, and stale times left two processes idle for up to four minutes while the third finished. Then the files that must
+   run alone run, one at a time; then every file that failed beside others runs once more alone. A file that passes alone is
+   named (`besideOthers`): it fails only when it shares the machine, and belongs in SERIAL_TESTS. */
+/** Files that cannot share the machine, each with its reason. They run alone, after the queue. */
 export const SERIAL_TESTS = Object.freeze({
   'tests/hub-execution/v6821-contained-profile.ts': 'stages and builds the whole source tree with a 3 GiB heap',
   /* v6.8.8.9 s6 (0.7): run 50223756506 named it `besideOthers` (failed beside the other lane processes, passed alone). Its
@@ -71,21 +75,28 @@ export const serialReason = (file, requiresSwift = () => false) => SERIAL_TESTS[
 /** How many lane processes for this machine: about three quarters of its cores, at least 1 and at most 8. */
 export const jobsFor = (cores) => Math.max(1, Math.min(8, Math.floor(Number(cores) * 0.75) || 1));
 /**
- * Split `files` into `n` shards of about equal expected time (slowest first, each to the least loaded shard), with the
- * files that must run alone kept apart. Pure. `ms(f)` is a file's expected time.
- * @returns {{ shards: string[][], serial: Array<{ file: string, why: string }> }}
+ * The order the lane runs `files` in: `queue`, longest expected first (so no long file starts last), and `serial`, the
+ * files that must run alone, each with its reason. Pure. `ms(f)` is a file's expected time.
+ * @returns {{ queue: string[], serial: Array<{ file: string, why: string }> }}
  */
-export function shardFiles(files, n, { ms = () => DEFAULT_TEST_MS, requiresSwift = () => false } = {}) {
-  const serial = [], rest = [];
-  for (const f of files) { const why = serialReason(f, requiresSwift); if (why) serial.push({ file: f, why }); else rest.push(f); }
-  const count = Math.max(1, Math.min(Math.floor(n) || 1, rest.length || 1));
-  const shards = Array.from({ length: count }, () => ({ files: [], load: 0 }));
-  for (const f of [...rest].sort((a, b) => ms(b) - ms(a) || a.localeCompare(b))) {
-    const s = shards.reduce((a, b) => (b.load < a.load ? b : a));
-    s.files.push(f); s.load += ms(f);
-  }
-  return { shards: shards.map(s => s.files).filter(s => s.length), serial };
+export function laneQueue(files, { ms = () => DEFAULT_TEST_MS, requiresSwift = () => false } = {}) {
+  const serial = [], queue = [];
+  for (const f of files) { const why = serialReason(f, requiresSwift); if (why) serial.push({ file: f, why }); else queue.push(f); }
+  return { queue: queue.sort((a, b) => ms(b) - ms(a) || a.localeCompare(b)), serial };
 }
+/** How long `n` lane processes should take over `queue` (each takes the next file when it is free). Pure. */
+export function expectedLaneMs(queue, n, ms = () => DEFAULT_TEST_MS) {
+  const free = Array.from({ length: Math.max(1, Math.floor(n) || 1) }, () => 0);
+  for (const f of queue) free[free.indexOf(Math.min(...free))] += ms(f);
+  return Math.max(...free);
+}
+/** Take file `index` of the queue for lane process `who`: true for exactly one caller, whichever process asks first (the
+ *  claim is a file created only if it does not exist, so two processes can never run the same test). */
+export function claimFile(dir, index, who) {
+  try { writeFileSync(join(dir, String(index)), who, { flag: 'wx' }); return true; } catch (e) { if (e?.code === 'EEXIST') return false; throw e; }
+}
+/** Which lane process took file `index`: null when none did, '' when the claim was cut short before its name was written. */
+export const claimedBy = (dir, index) => { try { return readFileSync(join(dir, String(index)), 'utf8'); } catch { return null; } };
 /** The lane's time and its five slowest files, in one line (the receipt's summary carries it). */
 export const budgetLine = (ms, rows) => `quick lane ${Math.round(ms / 1000)} s; slowest: ${slowestRows(rows, 5).map(r => `${r.file} ${Math.round(r.ms / 1000)} s`).join(', ') || 'none timed'}`;
 
@@ -235,6 +246,10 @@ export function declarationTwin(path, files) {
   return files?.has?.(twin) ? twin : null;
 }
 
+/** v6.8.8.11: what a Swift test compiles. The Swift sources (the apps' and the simulations' scenarios) and the scripts that
+ *  build and run the simulations. Everything else a Swift test uses reaches it by import, like any other test. */
+export const SWIFT_INPUT = /\.swift$|^scripts\/tai-native\/[^/]+-sim\.mjs$/;
+
 // ── the plan ────────────────────────────────────────────────────────────────────────────────────────────────────
 /**
  * @param changed  [{ path, deleted? }] repository-relative
@@ -322,6 +337,16 @@ export function planQuickLane({ changed, suites, tests, graph, data, budgetMs = 
       }
     }
   }
+  /* v6.8.8.11: a Swift file is read by a simulation script, not by the test that starts it, so no single test can be chosen
+     from its path. Any change to one runs every Swift test, in any tier except held; no change runs none for that reason.
+     Before this a separate sandbox step ran all of them on every push (3 minutes), and the lane then ran some again. */
+  const swift = changed.filter(c => SWIFT_INPUT.test(c.path)).map(c => c.path);
+  if (swift.length) {
+    const all = (suites.REQUIRES_SWIFT_TESTS ?? []).filter(t => tests.includes(t));
+    const why = `builds Swift; ${swift.length === 1 ? `${swift[0]} changed` : `${swift.length} Swift files or simulations changed`}`;
+    for (const t of all) { if (held.has(t)) deferred.set(t, `held: ${why}`); else if (tier(t) !== 'always-on' && !selected.has(t)) selected.set(t, why); }
+    notes.push({ code: 'SWIFT', path: null, detail: `${swift.length} Swift file(s) or simulation(s) changed; all ${all.length} Swift tests run` });
+  }
   // Gate 0 (item 2): the tests that name a model the record change adds, edits or removes.
   if (modelIds.length) {
     let named = 0;
@@ -401,20 +426,23 @@ async function laneRunner(suites) {
   const { NOT_RUN_MACOS, onlySwiftMissing, swiftPresent } = await import('./test-verdict.mjs');
   const swift = swiftPresent(), requiresSwift = suites.requiresSwift ?? (() => false);
   const known = new Map(suites.KNOWN_FAILING.map(k => [k.file, k]));
+  // `node --test` inside another `node --test` runs nothing and exits 0, so a script test never inherits that mark.
   // One run: { exitCode, output }. Output is captured (and echoed) so the verdict can name the first assertion.
   const runOnce = async f => {
-    if (f.endsWith('.test.mjs')) { const r = spawnSync(process.execPath, ['--test', f], { cwd: ROOT, encoding: 'utf8', timeout: 600_000, maxBuffer: 64 * 1024 * 1024 }); process.stdout.write(`${r.stdout ?? ''}${r.stderr ?? ''}`); return { exitCode: r.status ?? 1, output: `${r.stdout ?? ''}${r.stderr ?? ''}` }; }
+    if (f.endsWith('.test.mjs')) { const r = spawnSync(process.execPath, ['--test', f], { cwd: ROOT, encoding: 'utf8', timeout: 600_000, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, NODE_TEST_CONTEXT: undefined } }); process.stdout.write(`${r.stdout ?? ''}${r.stderr ?? ''}`); return { exitCode: r.status ?? 1, output: `${r.stdout ?? ''}${r.stderr ?? ''}` }; }
     try {
-      const r = await runBundledTestDetailed(f, `quick-${f.replace(/\W+/g, '-')}`, [], { capture: true });
+      const r = await runBundledTestDetailed(f, `quick-${f.replace(/\W+/g, '-')}`, [], { capture: true, analyze: false });
       const output = `${r.buildError ? `could not build ${f}: ${r.buildError}\n` : ''}${r.stdout ?? ''}${r.stderr ?? ''}`;
       process.stdout.write(output);
       return { exitCode: r.buildError ? 1 : (r.exitCode ?? 1), output, timedOut: !!r.timedOut };
     } catch (e) { console.error(`  could not build ${f}: ${e?.message ?? e}`); return { exitCode: 1, output: `could not build ${f}: ${e?.message ?? e}` }; }
   };
   const statusOf = (f, r) => r.exitCode === 0 ? 'PASS' : requiresSwift(f) && !swift && onlySwiftMissing(r.output) ? NOT_RUN_MACOS : 'FAILED';
-  async function runFiles(files, { rerun = true, onFile = () => {} } = {}) {
+  /** `take(index)` false leaves a file to the lane process that has it; `onRows` gets the rows so far after every file. */
+  async function runFiles(files, { rerun = true, onFile = () => {}, take = () => true, onRows = () => {} } = {}) {
     const rows = [];
-    for (const f of files) {
+    for (const [index, f] of files.entries()) {
+      if (!take(index)) continue;
       onFile(f);
       console.log(`\n━━ ${f} ━━`);
       const startedMs = Date.now();
@@ -425,24 +453,23 @@ async function laneRunner(suites) {
         if (s2 === 'PASS') status = 'FLAKY'; else { status = s2; r = { exitCode: r2.exitCode, output: r2.output || r.output }; }
       }
       rows.push({ file: f, status: known.has(f) && status === 'FAILED' ? 'KNOWN' : status, message: status === 'FAILED' ? r.output : undefined, exitCode: r.exitCode, timedOut: !!r.timedOut, ms: Date.now() - startedMs });
+      onRows(rows);
     }
     return rows;
   }
   return { runFiles, known, requiresSwift };
 }
 
-/* ── v6.8.8.6 Gate 0 (item 5): every lane process has a deadline, and the wait for it has its own lines in the log ─────
-   Cause (run 47426986154, attempt 1): the step's log read "quick lane shard 3 of 3 ended" and then only "still working"
-   for 40 minutes, until the run was cancelled. Shard 2 of 3 never ended: one of its files ran on with no time limit of its
-   own (a bundled test has none), while the lane waited with no deadline and printed nothing about the wait. Shard 3's
-   line was simply the last line of the wait, not its end. Now:
-     · each shard's lane process writes the file it is running; while shards run, the lane prints every minute which
-       shard it waits for, the file that shard is on, for how long, and the shard's deadline;
-     · a shard past its deadline is ended, and each of its files that did not report is FAILED, naming the shard, the
-       file it was running and the deadline (never a pass);
-     · after the shards, the files that run alone (the serial shard) and the reruns alone of files that failed beside
-       others run in one more lane process with its own deadline and its own start and end lines.
-   A deadline is never under 10 minutes: three times the files' recorded time, at least 10 minutes. */
+/* ── Every lane process has a deadline, and the wait for it has its own lines in the log (v6.8.8.6 Gate 0, item 5) ─────
+   Cause (run 47426986154, attempt 1): a bundled test has no time limit of its own, one ran on, and the lane waited 40
+   minutes for its process, printing nothing about the wait, until the run was cancelled. So:
+     · each lane process writes the file it is running; while they run, the lane prints every minute which one it waits
+       for, the file it is on, for how long, and its deadline;
+     · each writes its rows after every file, so a process past its deadline is ended and only the file it was on is FAILED,
+       naming the process, the file and the deadline (never a pass). The others go on taking files from the queue. A file
+       no process took (they all ended) is FAILED too;
+     · the files that run alone, and the reruns alone, each run in one more lane process with the same rules.
+   A deadline is never under 10 minutes: three times the expected time, at least 10 minutes. */
 export const LANE_DEADLINE_FLOOR_MS = 600_000;
 export const laneDeadlineMs = (expectedMs) => Math.max(LANE_DEADLINE_FLOOR_MS, 3 * (Number(expectedMs) || 0));
 /** The rows of a lane process that ended or was ended: what it reported, and each missing file as FAILED with the reason. */
@@ -458,24 +485,24 @@ export function rowsOfLaneProcess(files, got, { label, code, timedOut = false, d
 /** What each running lane process is on now, by name (the wait lines read it). */
 const LANE_NOW = new Map();
 /** One lane process (this script with --run-files) over `files`, with its own temp folder, a deadline and a file naming
- *  what it runs now. Resolves { code, timedOut, rows, logPath, runningFile, ms }. Never rejects. */
-async function laneProcess(files, { dir, name, deadlineMs, rerun = false, label, isKnown }) {
-  const { spawn } = await import('node:child_process');
-  const { mkdirSync, writeFileSync, openSync, closeSync } = await import('node:fs');
+ *  what it runs now. With `claims` it shares `files` with the other lane processes and answers only for those it took.
+ *  Resolves { code, timedOut, rows, logPath, runningFile, ms }. Never rejects. */
+async function laneProcess(files, { dir, name, deadlineMs, rerun = false, label, isKnown, claims = null }) {
   const listPath = join(dir, `${name}.json`), rowsPath = join(dir, `${name}.rows.json`), logPath = join(dir, `${name}.log`), nowPath = join(dir, `${name}.now`), tmp = join(dir, `tmp-${name}`);
   writeFileSync(listPath, JSON.stringify(files)); mkdirSync(tmp, { recursive: true });
   const out = openSync(logPath, 'w'), started = Date.now(), self = fileURLToPath(import.meta.url);
   const now = () => { try { const [file, at] = readFileSync(nowPath, 'utf8').split('\t'); return { file, sinceMs: Date.now() - Number(at) }; } catch { return { file: null, sinceMs: 0 }; } };
   return new Promise(done => {
     let timedOut = false, ended = false;
-    const child = spawn(process.execPath, [self, '--run-files', listPath, '--rows-out', rowsPath, '--now-out', nowPath, ...(rerun ? ['--rerun'] : [])], { cwd: ROOT, stdio: ['ignore', out, out], env: { ...process.env, TMPDIR: tmp }, detached: process.platform !== 'win32' });
+    const child = spawn(process.execPath, [self, '--run-files', listPath, '--rows-out', rowsPath, '--now-out', nowPath, ...(claims ? ['--claims', claims, '--name', name] : []), ...(rerun ? ['--rerun'] : [])], { cwd: ROOT, stdio: ['ignore', out, out], env: { ...process.env, TMPDIR: tmp }, detached: process.platform !== 'win32' });
     const kill = () => { timedOut = true; try { process.kill(-child.pid, 'SIGKILL'); } catch { try { child.kill('SIGKILL'); } catch { /* gone */ } } };
     const timer = setTimeout(kill, deadlineMs);
     const finish = code => {
       if (ended) return; ended = true; clearTimeout(timer); closeSync(out); LANE_NOW.delete(name);
-      let got = []; try { got = JSON.parse(readFileSync(rowsPath, 'utf8')); } catch { /* each missing file is reported below */ }
+      let got = []; try { const kept = JSON.parse(readFileSync(rowsPath, 'utf8')); if (Array.isArray(kept)) got = kept; } catch { /* each missing file is reported below */ }
+      const mine = claims ? files.filter((_, i) => claimedBy(claims, i) === name) : files;
       const running = timedOut ? now().file : null;
-      done({ code, timedOut, logPath, runningFile: running, ms: Date.now() - started, rows: rowsOfLaneProcess(files, got, { label, code, timedOut, deadlineMs, runningFile: running, isKnown }) });
+      done({ code, timedOut, logPath, runningFile: running, ms: Date.now() - started, rows: rowsOfLaneProcess(mine, got, { label, code, timedOut, deadlineMs, runningFile: running, isKnown }) });
     };
     child.on('error', () => finish('spawn error'));
     child.on('exit', (code, signal) => finish(code ?? signal));
@@ -483,57 +510,61 @@ async function laneProcess(files, { dir, name, deadlineMs, rerun = false, label,
   });
 }
 
-/** Session 5: the shards at once (one lane process each, its own temp folder, its output kept in a file and printed when
- *  it ends), then the serial shard alone, then each file that failed beside others once more alone. Returns the rows.
- *  Gate 0 (item 5): each shard and the part after the shards have a deadline and their own lines in the log. */
-async function runSharded(list, jobs, { ms, requiresSwift, known }) {
-  const { mkdtempSync, rmSync } = await import('node:fs');
-  const { tmpdir, availableParallelism, cpus, totalmem } = await import('node:os');
+/** The queue, run by `jobs` lane processes at once (each with its own temp folder, its output kept in a file and printed
+ *  when all have ended), then the files that run alone, then each file that failed beside others once more alone. Returns
+ *  the rows. Every part has a deadline (`deadlineOf` its expected time) and its own lines in the log. */
+export async function runQueue(list, jobs, { ms, requiresSwift, known, deadlineOf = laneDeadlineMs }) {
   const cores = typeof availableParallelism === 'function' ? availableParallelism() : cpus().length;
-  const { shards, serial } = shardFiles(list, jobs, { ms, requiresSwift });
-  const dir = mkdtempSync(join(tmpdir(), 'locai-quick-shards-'));
+  const { queue, serial } = laneQueue(list, { ms, requiresSwift });
+  const n = Math.min(jobs, queue.length);
+  const dir = mkdtempSync(join(tmpdir(), 'locai-quick-lane-')), claims = join(dir, 'claims');
+  mkdirSync(claims);
   const isKnown = f => known.has(f);
   const sum = files => files.reduce((s, f) => s + ms(f), 0);
-  console.log(`\n━━ quick lane: ${list.length} files in ${shards.length} lane processes at once (this machine: ${cores} cores, ${Math.round(totalmem() / 2 ** 30)} GiB), then ${serial.length} alone ━━`);
+  const expected = expectedLaneMs(queue, n, ms), deadlineMs = deadlineOf(expected);
+  const nameOf = k => `process-${k}`, labelOf = k => `lane process ${k} of ${n}`;
+  console.log(`\n━━ quick lane: ${queue.length} files in one queue for ${n} lane processes at once (this machine: ${cores} cores, ${Math.round(totalmem() / 2 ** 30)} GiB; about ${Math.round(expected / 1000)} s expected, deadline ${Math.round(deadlineMs / 1000)} s each), then ${serial.length} alone ━━`);
   for (const s of serial) console.log(`  alone: ${s.file} (${s.why})`);
-  const t0 = Date.now(), open = new Set(shards.map((_, k) => k + 1));
-  const deadlines = shards.map(files => laneDeadlineMs(sum(files)));
-  shards.forEach((files, k) => console.log(`━━ quick lane shard ${k + 1} of ${shards.length}: ${files.length} files, about ${Math.round(sum(files) / 1000)} s recorded, deadline ${Math.round(deadlines[k] / 1000)} s ━━`));
-  // While shards run: every minute, which shards the lane waits for and what each is running (its own line in the log).
+  const t0 = Date.now(), open = new Set(Array.from({ length: n }, (_, k) => k + 1));
+  // While they run: every minute, which lane processes the lane waits for and what each is running (its own line in the log).
   const waitLine = setInterval(() => {
     for (const k of open) {
-      const w = LANE_NOW.get(`shard-${k}`); if (!w) continue;
-      const n = w.now();
-      console.log(`━━ quick lane: waiting for shard ${k} of ${shards.length} (${Math.round((Date.now() - w.started) / 1000)} s of its ${Math.round(w.deadlineMs / 1000)} s deadline${n.file ? `; running ${n.file} for ${Math.round(n.sinceMs / 1000)} s` : ''}) ━━`);
+      const w = LANE_NOW.get(nameOf(k)); if (!w) continue;
+      const at = w.now();
+      console.log(`━━ quick lane: waiting for ${labelOf(k)} (${Math.round((Date.now() - w.started) / 1000)} s of its ${Math.round(w.deadlineMs / 1000)} s deadline${at.file ? `; running ${at.file} for ${Math.round(at.sinceMs / 1000)} s` : ''}) ━━`);
     }
   }, 60_000);
-  const results = await Promise.all(shards.map((files, k) => laneProcess(files, { dir, name: `shard-${k + 1}`, deadlineMs: deadlines[k], label: `shard ${k + 1} of ${shards.length}`, isKnown }).then(r => {
-    open.delete(k + 1);
-    console.log(`\n━━ quick lane shard ${k + 1} of ${shards.length} ${r.timedOut ? `passed its deadline of ${Math.round(deadlines[k] / 1000)} s and was ended${r.runningFile ? ` while running ${r.runningFile}` : ''}` : 'ended'}: ${files.length} files in ${Math.round(r.ms / 1000)} s (exit ${r.code})${open.size ? `; still running: shard ${[...open].join(', ')}` : '; all shards ended'} ━━`);
-    return { ...r, k, files };
+  const results = await Promise.all([...open].map(k => laneProcess(queue, { dir, name: nameOf(k), deadlineMs, label: labelOf(k), isKnown, claims }).then(r => {
+    open.delete(k);
+    console.log(`\n━━ quick lane: ${labelOf(k)} ${r.timedOut ? `passed its deadline of ${Math.round(deadlineMs / 1000)} s and was ended${r.runningFile ? ` while running ${r.runningFile}` : ''}` : 'ended'}: ${r.rows.length} files in ${Math.round(r.ms / 1000)} s (exit ${r.code})${open.size ? `; still running: ${[...open].join(', ')}` : '; all have ended'} ━━`);
+    return { ...r, k };
   })));
   clearInterval(waitLine);
-  const parallelMs = Date.now() - t0, rows = [];
+  const queueMs = Date.now() - t0, rows = [];
   for (const r of results) {
-    console.log(`\n━━ quick lane shard ${r.k + 1}: its output ━━`);
+    console.log(`\n━━ quick lane: ${labelOf(r.k)}: its output ━━`);
     try { process.stdout.write(readFileSync(r.logPath, 'utf8')); } catch { console.log('  (no output kept)'); }
-    rows.push(...r.rows.map(row => ({ ...row, shard: r.k + 1 })));
+    rows.push(...r.rows.map(row => ({ ...row, process: r.k })));
   }
-  // After the shards: the files that run alone, then each file that failed beside others once more alone. One lane
-  // process each, with its own deadline; the start and the end each have their own line in the log.
+  /* Every file of the queue has a row or it is FAILED, read from the rows and not from the claims: a file no process took
+     (they all ended), and one whose claim was cut short (a full disk, a kill), which names no process. Never a pass. */
+  const reported = new Set(rows.map(r => r.file));
+  rows.push(...rowsOfLaneProcess(queue.filter(f => !reported.has(f)), [], { label: 'the queue', code: 'no lane process reported it', isKnown }));
+  // Then the files that run alone, then each file that failed beside others once more alone. One lane process each, with its
+  // own deadline; the start and the end each have their own line in the log.
   const after = async (files, { name, label, rerun }) => {
     if (!files.length) return [];
-    const deadline = laneDeadlineMs(sum(files) * (rerun ? 2 : 1));
-    console.log(`━━ quick lane after the shards: ${label}: ${files.length} file(s), deadline ${Math.round(deadline / 1000)} s ━━`);
+    const deadline = deadlineOf(sum(files) * (rerun ? 2 : 1));
+    console.log(`━━ quick lane after the queue: ${label}: ${files.length} file(s), deadline ${Math.round(deadline / 1000)} s ━━`);
     const r = await laneProcess(files, { dir, name, deadlineMs: deadline, rerun, label: `the lane's ${label}`, isKnown });
     try { process.stdout.write(readFileSync(r.logPath, 'utf8')); } catch { /* the rows carry the outcome */ }
-    console.log(`━━ quick lane after the shards: ${label} ${r.timedOut ? `passed its deadline and was ended${r.runningFile ? ` while running ${r.runningFile}` : ''}` : 'ended'} in ${Math.round(r.ms / 1000)} s ━━`);
+    console.log(`━━ quick lane after the queue: ${label} ${r.timedOut ? `passed its deadline and was ended${r.runningFile ? ` while running ${r.runningFile}` : ''}` : 'ended'} in ${Math.round(r.ms / 1000)} s ━━`);
     return r.rows;
   };
   const s0 = Date.now();
   rows.push(...await after(serial.map(s => s.file), { name: 'alone', label: 'files that run alone', rerun: true }));
   const serialMs = Date.now() - s0, a0 = Date.now();
-  const besides = rows.filter(x => x.shard && x.status === 'FAILED' && !x.timedOut);
+  const besides = rows.filter(x => x.process && x.status === 'FAILED' && !x.timedOut);
   for (const row of besides) console.log(`  ${row.file} failed beside others; running it once more alone`);
   const again = await after(besides.map(r => r.file), { name: 'reruns', label: 'reruns alone', rerun: false });
   for (const row of besides) {
@@ -541,7 +572,7 @@ async function runSharded(list, jobs, { ms, requiresSwift, known }) {
     if (a.status === 'PASS') Object.assign(row, { status: 'FLAKY', besideOthers: true, message: undefined, exitCode: 0 });
     else Object.assign(row, { message: a.message ?? row.message, exitCode: a.exitCode, timedOut: a.timedOut });
   }
-  console.log(`\nQuick lane timing: ${shards.length} shards at once ${Math.round(parallelMs / 1000)} s · ${serial.length} alone ${Math.round(serialMs / 1000)} s · reruns alone ${Math.round((Date.now() - a0) / 1000)} s · ${cores} cores`);
+  console.log(`\nQuick lane timing: ${queue.length} files on ${n} lane processes ${Math.round(queueMs / 1000)} s · ${serial.length} alone ${Math.round(serialMs / 1000)} s · reruns alone ${Math.round((Date.now() - a0) / 1000)} s · ${cores} cores`);
   rmSync(dir, { recursive: true, force: true });
   return rows;
 }
@@ -551,16 +582,21 @@ async function main(argv = process.argv.slice(2)) {
   const flag = n => { const i = argv.indexOf(`--${n}`); return i === -1 ? undefined : argv[i + 1]; };
   const base = flag('base') ?? 'origin/main';
   const suites = await loadSuites();
-  /* A shard's lane process (session 5): run exactly the listed files, one at a time, and write their rows. No plan, no
-     hygiene, no verdict: the lane process that planned does those. A failure is not rerun here (it reruns alone later). */
+  /* A lane process: run the listed files, one at a time (with --claims, only those no other lane process took), and write
+     their rows after each one. No plan, no hygiene, no verdict: the lane that planned does those. A failure is not rerun
+     here unless asked (it reruns alone later). */
   if (flag('run-files')) {
     const files = JSON.parse(readFileSync(flag('run-files'), 'utf8'));
     const { runFiles } = await laneRunner(suites);
-    const { writeFileSync: writeNow } = await import('node:fs');
-    const nowOut = flag('now-out');   // Gate 0 (item 5): the file this lane process runs now, for the lane's wait lines
-    const rows = await runFiles(files, { rerun: argv.includes('--rerun'), onFile: f => { if (nowOut) { try { writeNow(nowOut, `${f}\t${Date.now()}`); } catch { /* a convenience */ } } } });
-    const { writeFileSync } = await import('node:fs');
-    writeFileSync(flag('rows-out'), JSON.stringify(rows));
+    const rowsOut = flag('rows-out'), nowOut = flag('now-out'), claims = flag('claims'), name = flag('name') ?? '';
+    const save = rows => { writeFileSync(`${rowsOut}.part`, JSON.stringify(rows)); renameSync(`${rowsOut}.part`, rowsOut); };   // a process ended mid-write leaves the last whole file
+    save([]);
+    await runFiles(files, {
+      rerun: argv.includes('--rerun'),
+      take: index => !claims || claimFile(claims, index, name),
+      onFile: f => { if (nowOut) { try { writeFileSync(nowOut, `${f}\t${Date.now()}`); } catch { /* a convenience */ } } },   // for the lane's wait lines
+      onRows: save,
+    });
     return 0;
   }
   const data = JSON.parse(readFileSync(join(ROOT, 'scripts/quick-lane-data.json'), 'utf8'));
@@ -623,7 +659,7 @@ async function main(argv = process.argv.slice(2)) {
   const jobs = Math.max(1, Math.floor(Number(flag('jobs') ?? 1)) || 1);
   const laneStarted = Date.now();
   const laneRows = jobs > 1 && !prePush
-    ? await runSharded(list, jobs, { ms: f => data.timingsMs[f] ?? DEFAULT_TEST_MS, requiresSwift, known })
+    ? await runQueue(list, jobs, { ms: f => data.timingsMs[f] ?? DEFAULT_TEST_MS, requiresSwift, known })
     : await runFiles(list, { rerun: true });
   const laneMs = Date.now() - laneStarted;
   rows.push(...laneRows);
@@ -639,13 +675,12 @@ async function main(argv = process.argv.slice(2)) {
   publishVerdict({ title: prePush ? 'Quick lane (pre-push)' : 'Quick lane', sha, verdict, rows, held: [...new Set(plan.deferred.filter(d => d.why.startsWith('held')).map(d => d.file))], escalations: plan.escalations.map(e => e.code) });
   const reportPath = flag('report');
   if (reportPath) {
-    const { writeFileSync } = await import('node:fs');
     writeFileSync(reportPath, JSON.stringify({
       schema: 'locai-quick-lane-report/1', sha, base, verdict, verdictCap: plan.verdictCap,
       escalations: plan.escalations.map(e => ({ code: e.code, path: e.path ?? null })),
       deferred: plan.deferred.length, onPush: plan.onPush.length, known: knownFailed, flaky, notRunMac,
       laneMs, jobs, besideOthers: rows.filter(r => r.besideOthers).map(r => r.file), budget: budgetLine(laneMs, rows),
-      rows: rows.map(r => ({ file: r.file, status: r.status, exitCode: r.exitCode, timedOut: r.timedOut, ...(Number.isFinite(r.ms) ? { ms: r.ms } : {}), ...(r.shard ? { shard: r.shard } : {}), ...(r.besideOthers ? { besideOthers: true } : {}), ...(r.message ? { firstAssertion: firstAssertion(r.message), lastLine: lastOutputLine(r.message), ...(tracebackLastLine(r.message) ? { traceback: tracebackLastLine(r.message) } : {}), ...(timedOutWait(r.message) ? { waiting: timedOutWait(r.message) } : {}) } : {}) })),
+      rows: rows.map(r => ({ file: r.file, status: r.status, exitCode: r.exitCode, timedOut: r.timedOut, ...(Number.isFinite(r.ms) ? { ms: r.ms } : {}), ...(r.process ? { process: r.process } : {}), ...(r.besideOthers ? { besideOthers: true } : {}), ...(r.message ? { firstAssertion: firstAssertion(r.message), lastLine: lastOutputLine(r.message), ...(tracebackLastLine(r.message) ? { traceback: tracebackLastLine(r.message) } : {}), ...(timedOutWait(r.message) ? { waiting: timedOutWait(r.message) } : {}) } : {}) })),
     }, null, 2));
   }
   // v6.8.8.3 corrective G5 (item 4): the 20 slowest files, so the lane's time can be read and trimmed.

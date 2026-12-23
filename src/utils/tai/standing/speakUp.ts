@@ -63,7 +63,7 @@ export function notificationText(text: string, fromMail: boolean, mailCount = 0)
   return fromMail ? (mailCount ? `${mailCount} new email${mailCount === 1 ? '' : 's'}. Open Today in LocAI to see more.` : 'New email. Open Today in LocAI to see more.') : text.slice(0, 200);
 }
 
-/* v6.8.8.7 s4 (D2): quiet hours are one setting he can see (Abilities › On her own, and a line in TIA › Voice). Until he
+/* v6.8.8.7 s4 (D2): quiet hours are one setting he can see (Abilities › Automations & Retention, and a line in TIA › Voice). Until he
    sets his own, they are 10 pm to 8 am (the launcher's DEFAULT_QUIET_HOURS). */
 export const quietHoursOf = (p: { quietHours?: { start: string; end: string } | null } | null | undefined) => p?.quietHours ?? null;
 const clockOf = (hhmm: string) => { const m = minutes(hhmm); if (m == null) return hhmm; const h = Math.floor(m / 60), mm = m % 60, ap = h < 12 ? 'am' : 'pm', h12 = h % 12 || 12; return mm ? `${h12}:${String(mm).padStart(2, '0')} ${ap}` : `${h12} ${ap}`; };

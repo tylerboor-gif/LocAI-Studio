@@ -95,7 +95,7 @@ export const seconds = (ms: number | null) => (ms == null ? null : Math.round(ms
 /** The labelled fields of a routing decision, in Ty's words. */
 export const ROUTE_FIELDS: ReadonlyArray<{ key: string; label: string; format: (v: unknown) => string }> = [
   { key: 'intent', label: 'What it thinks you want', format: v => String(v).replace(/-/g, ' ') },
-  { key: 'fast_lane_ok', label: 'Apple can answer it himself', format: v => (v === true ? 'Yes' : v === false ? 'No' : 'Missing') },
+  { key: 'fast_lane_ok', label: 'Apple can answer it on this Mac', format: v => (v === true ? 'Yes' : v === false ? 'No' : 'Missing') },
   { key: 'needs_fresh_information', label: 'Needs today\'s information', format: v => (v === true ? 'Yes' : v === false ? 'No' : 'Missing') },
   { key: 'reasoning_depth', label: 'How much thought it needs', format: v => String(v ?? 'Missing') },
   { key: 'needs_frontier', label: 'Needs a cloud model', format: v => (v === true ? 'Yes' : v === false ? 'No' : 'Missing') },

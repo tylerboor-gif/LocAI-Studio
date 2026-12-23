@@ -25,6 +25,9 @@ export interface TaiResponderContext {
   handoverNote?: string;
   /** v6.8.7.4 D3: the same note in Apple's compact form (about 120 tokens: pinned lines, then About, then the newest Lately line). */
   handoverNoteCompact?: string;
+  /** v6.8.8.11 s4 (Gate B2): the Briefing Card's text (memory/briefingCard.ts), the same on every turn of a conversation. The
+   *  end of a deep brain's stable start; a paid brain is given it only while it may see her memory of him. */
+  briefing?: string;
   onText?: (delta: string) => void;
   /** v6.8.8.10 s1 (A3): a piece of her thinking for this reply (shown folded in the transcript). Never spoken: it is not
    *  onText, so no voice, heardText, summary or history reads it. */
@@ -122,6 +125,14 @@ export interface TaiResponderContext {
   documentDone?: string;
   /** v6.8.8.9 s1 Gate C (C5): this request is the brain's answer after a tool LocAI ran (turn/deepTools.ts), not a turn's first ask. */
   afterTool?: boolean;
+  /** v6.8.8.11 s3 (Gate B): the conversation both ways, once a rolling summary stands for its older turns (brains/hybridBrain.ts):
+   *  `full`, every turn as it was said, and `compact`, the summary with the turns it does not cover. `history` is the one for the
+   *  brain in the seat; the responder that answers takes the one its own window holds, so a turn that falls to another brain
+   *  (a cloud at its limit, his asking for one by name) is sent that brain's view, never the first one's. */
+  historyViews?: { full: readonly TaiTurnV1[]; compact: readonly TaiTurnV1[]; covers: readonly string[]; assist: NonNullable<import('./sessionProtocol').TaiTurnRoute['assists']>[number] };
+  /** v6.8.8.11 s3 (A1): the still her look_camera or look_screen call took (turn/deepTools.ts), already confirmed and armed for
+   *  this answer alone: the responder shows it to `brain`, the one it was taken for, by the path every look takes. */
+  toolLook?: import('./senses/look').ArmedLook;
   /** v6.8.8.8 s8 (Gate M): build this turn's request exactly as it would be sent (every layer of the real path), hand it
    *  here at the engine's seam, and send nothing (teacher/teacher.ts: what the private cloud would have been asked). No
    *  look, no warm-up, no history floor or other state of the responder is touched. */
@@ -197,6 +208,8 @@ export interface TaiResponder {
   close?(): Promise<void>;
   /** v6.8.5 — warm the model when the owner starts speaking (Apple Intelligence brains). Never required. */
   prewarm?(): Promise<void>;
+  /** v6.8.8.11 s3 (A1): the brain that would receive a picture taken for this responder's answer now. */
+  pictureBrain?(): import('./senses/look').LookBrain;
   respond(userText: string, context: TaiResponderContext): Promise<string>;
 }
 

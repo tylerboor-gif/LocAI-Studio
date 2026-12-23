@@ -31,7 +31,7 @@ const transport = (async (input: RequestInfo | URL) => {
   return new Response(JSON.stringify({ error: "not in this fixture" }), { status: 404 });
 }) as typeof fetch;
 
-await provesAsync({ claim: ["v6872.d1.lenses"], id: "v6872.g4.lens.default_switch_remember_and_deep_link", evidence: "production-mount", sourceRef: "pages/TiaCheckup → TaiModelsLens (her six tabs); pages/DecisionLab (the Governor only); insights/labNav pending requests" }, async () => {
+await provesAsync({ claim: ["v6872.d1.lenses"], id: "v6872.g4.lens.default_switch_remember_and_deep_link", evidence: "production-mount", sourceRef: "pages/TiaCheckup → TaiModelsLens (her three views, v6.8.8.11 s5); pages/DecisionLab (the Governor only); insights/labNav pending requests" }, async () => {
   // v6.8.8.3 Gate B: "TIA's models" is TIA › Check-up; the Decision Lab is the Governor alone, with no lens control.
   localStorage.clear();
   setInsightsTransportForTests(transport);
@@ -41,9 +41,9 @@ await provesAsync({ claim: ["v6872.d1.lenses"], id: "v6872.g4.lens.default_switc
   await settle();
   const tabs = () => r.root.findAll((n) => n.type === "button" && n.props?.role === "tab").map((b) => text(b));
   const lensControls = () => r.root.findAll((n) => n.props?.role === "radiogroup" && n.props?.["aria-label"] === "Lens");
-  assert.deepEqual(tabs(), ["Overview", "Health", "Skills", "Routing", "Turns", "Workbench"]);
+  assert.deepEqual(tabs(), ["Scoreboard", "System & Spend", "Lab"]);
   assert.equal(lensControls().length, 0, "Check-up has no lens control");
-  assert.ok(r.root.findAll((n) => n.props?.["data-ins-overview"] !== undefined).length, "the Overview shows");
+  assert.ok(r.root.findAll((n) => n.props?.["data-ins-overview"] !== undefined).length, "the Scoreboard shows");
   assert.match(text(r.root.find((n) => n.props?.["data-ins-overview"] !== undefined)), /How is TIA doing\?/, "before any data: one card explaining a check-up");
   assert.ok(reads.some((u) => u.includes("/tai/insights/summary?range=7d")), "the summary is read when the page opens");
   assert.equal(loadLabView().lens, "tai", "while it shows, the saved view is hers (an old Decision Lab bookmark comes back here)");
@@ -51,18 +51,19 @@ await provesAsync({ claim: ["v6872.d1.lenses"], id: "v6872.g4.lens.default_switc
   // A request for one of her tabs (the retired TAI Diagnostics view) is taken here, and the tab is remembered.
   await act(async () => { requestLabView("tai-diagnostics"); });
   await settle();
-  assert.ok(r.root.findAll((n) => n.props?.["data-ins-tab"] === "health").length, "Health is open");
+  assert.ok(r.root.findAll((n) => n.props?.["data-ins-tab"] === "health").length, "System & Spend is open");
   assert.equal(peekPendingLabView(), null, "the request was taken");
   assert.equal(loadLabView().tab, "health");
   await act(async () => { requestLabView("workbench"); });
   await settle();
-  assert.ok(r.root.findAll((n) => n.props?.["data-ins-tab"] === "workbench").length, "Workbench is open");
+  const inWorkbench = () => !!r.root.findAll((n) => n.props?.["data-ins-tab"] === "lab").length && !!r.root.findAll((n) => n.props?.["data-ins-lab"] === "workbench").length;
+  assert.ok(inWorkbench(), "an old Workbench link opens the Lab on it");
 
   // A Governor request is not hers: it is left for the Decision Lab, and her tab does not change.
   await act(async () => { requestLabView("governor"); });
   await settle();
   assert.equal(peekPendingLabView()?.lens, "governor", "the Governor request is left waiting");
-  assert.ok(r.root.findAll((n) => n.props?.["data-ins-tab"] === "workbench").length, "her tab did not move");
+  assert.ok(inWorkbench(), "her view did not move");
   assert.equal(labPageFor(peekPendingLabView()), "hub-decision-lab");
   takePendingLabView();
   await act(async () => r.unmount());
@@ -71,7 +72,7 @@ await provesAsync({ claim: ["v6872.d1.lenses"], id: "v6872.g4.lens.default_switc
   requestLabView({ lens: "tai", tab: "skills" });
   await act(async () => { r = TestRenderer.create(<><BannerSlot /><TiaCheckup active /></>); });
   await settle(); await settle();
-  assert.ok(r.root.findAll((n) => n.props?.["data-ins-tab"] === "skills").length, "a waiting request opens its tab on mount");
+  assert.ok(r.root.findAll((n) => n.props?.["data-ins-tab"] === "scoreboard").length, "a waiting request for skills opens the Scoreboard on mount");
   assert.equal(peekPendingLabView(), null);
   await act(async () => r.unmount());
 
@@ -90,7 +91,7 @@ await provesAsync({ claim: ["v6872.d1.lenses"], id: "v6872.g4.lens.default_switc
 });
 
 // v6.8.7.3: the Routing tab's "Who answered" bar names every colour it draws: one legend entry per answerer, in words.
-await provesAsync({ claim: ["v6872.d1.lenses"], id: "v6873.routing.who_answered_legend", evidence: "production-mount", sourceRef: "pages/TiaCheckup › Routing → RoutingLab Who answered → Legend" }, async () => {
+await provesAsync({ claim: ["v6872.d1.lenses"], id: "v6873.routing.who_answered_legend", evidence: "production-mount", sourceRef: "pages/TiaCheckup › Lab › Routing → RoutingLab Who answered → Legend" }, async () => {
   localStorage.clear();
   const routing = { ...summary.routing };
   Object.assign(summary.routing, { apple: 6, appleAssisted: 2, qwen: 3, web: 1, cloud: 1 }); summary.turns = 13;
@@ -100,6 +101,8 @@ await provesAsync({ claim: ["v6872.d1.lenses"], id: "v6873.routing.who_answered_
   try {
     await act(async () => { r = TestRenderer.create(<><BannerSlot /><TiaCheckup active /></>); });
     await settle();
+    await act(async () => r.root.find((n) => n.type === "button" && n.props?.role === "tab" && text(n) === "Lab").props.onClick());
+    await settle(); await settle();
     await act(async () => r.root.find((n) => n.type === "button" && n.props?.role === "tab" && text(n) === "Routing").props.onClick());
     await settle(); await settle();
     const who = r.root.find((n) => n.type === "section" && n.props?.["data-routing-who"] !== undefined);

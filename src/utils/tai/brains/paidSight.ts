@@ -1,6 +1,6 @@
 // ── brains/paidSight.ts (v6.8.8.7 session 3, Gate L2) — what the paid deep brain may see ──
 // Every source the paid brain could see is off until Ty turns it on. v6.8.8.7 s4 (P5): one card, "What the paid brain may
-// see", in Abilities › Brains and the Hub, with one row per source and one control for all; each source's own card
+// see", in Abilities › Permissions & Sources, with one row per source and one control for all; each source's own card
 // carries only a tag that leads there. The private cloud and Cloud Pro are untouched.
 //   · This turn: the sources LocAI read for it (`context.readFrom`, set where the host reads them). A turn that needs one he
 //     has left off is answered by the next brain in the chart that may see it, and LocAI says so once (deepSeat.ts).

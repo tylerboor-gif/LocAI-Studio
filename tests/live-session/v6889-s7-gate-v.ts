@@ -27,7 +27,10 @@ proves({ ...C, id: 'v6889s7.v1.the_one_bound_for_silence_is_the_stuck_bound_and_
   assert.equal(tickLateMs(NaN), 0); assert.equal(tickLateMs(undefined as never), 0); assert.equal(tickLateMs(-5000), 0); assert.equal(tickLateMs(1_000_000, HEARTBEAT_MS), 999_000);
 });
 
-await provesAsync({ ...C, id: 'v6889s7.v1.an_app_silent_for_6_s_then_answering_is_not_ended_and_its_silence_is_recorded', sourceRef: 'supervisor.mjs startHeartbeat (silenceKillMs), pong → noteSilence, onSilence; fixture --behave silent-6s' }, async () => {
+/* The next four each wait on real time with their own supervisor and stand-in app, so they start now and run while the
+   scenarios below do. Each is reported at the end of the file. */
+const early = (run: () => Promise<void>) => { const p = run(); p.catch(() => undefined); return () => p; };
+const answersLater = early(async () => {
   const s = sup({ fixtureArgs: ['--behave', 'silent-6s'], heartbeatMs: 100, heartbeatTimeoutMs: 1000 });
   const heard: Array<{ app: string; silence: any }> = []; const off = s.onSilence(x => heard.push(x));
   try {
@@ -41,8 +44,7 @@ await provesAsync({ ...C, id: 'v6889s7.v1.an_app_silent_for_6_s_then_answering_i
     off();
   } finally { await s.shutdown(); }
 });
-
-await provesAsync({ ...C, id: 'v6889s7.v1.an_app_silent_for_the_whole_bound_is_ended_as_heartbeat_and_restarted', sourceRef: 'supervisor.mjs startHeartbeat (now − quietFrom > silenceKillMs) → byHeartbeat; fixture --behave no-pong' }, async () => {
+const wholeBound = early(async () => {
   const s = sup({ fixtureArgs: ['--behave', 'no-pong'], heartbeatMs: 50, heartbeatTimeoutMs: 100, silenceKillMs: 300 });
   try {
     const pid = (await s.ensure('senses')).pid;
@@ -52,8 +54,7 @@ await provesAsync({ ...C, id: 'v6889s7.v1.an_app_silent_for_the_whole_bound_is_e
     assert.ok(s.status().apps.senses.restarts >= 1);
   } finally { await s.shutdown(); }
 });
-
-await provesAsync({ ...C, id: 'v6889s7.v1.silence_past_the_recorded_bound_but_under_the_kill_bound_ends_nothing', sourceRef: 'supervisor.mjs startHeartbeat: heartbeatTimeoutMs no longer kills' }, async () => {
+const underBound = early(async () => {
   const s = sup({ fixtureArgs: ['--behave', 'no-pong'], heartbeatMs: 50, heartbeatTimeoutMs: 100 });   // default silenceKillMs: 30 s
   try {
     const pid = (await s.ensure('senses')).pid;
@@ -61,8 +62,7 @@ await provesAsync({ ...C, id: 'v6889s7.v1.silence_past_the_recorded_bound_but_un
     const a = s.status().apps.senses; assert.equal(a.exitCount, 0); assert.equal(a.pid, pid); assert.equal(a.state, 'ready');
   } finally { await s.shutdown(); }
 });
-
-await provesAsync({ ...C, id: 'v6889s7.v1.an_app_that_exits_is_restarted_at_once_as_before', sourceRef: 'supervisor.mjs onClosed; fixture --behave exit-after-hello; killForTest' }, async () => {
+const exits = early(async () => {
   const s = sup({ heartbeatMs: 100, heartbeatTimeoutMs: 1000 });
   try {
     const pid = (await s.ensure('senses')).pid;
@@ -107,11 +107,13 @@ await provesAsync({ ...C, id: 'v6889s7.v3.a_sentence_spoken_to_a_restarted_voice
   });
   await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()));
   const port = (server.address() as { port: number }).port;
-  const commands: any[] = [];
-  const loopback = ((input: string, init?: RequestInit) => { if (String(input).endsWith('/speech/command') && init?.body) commands.push(JSON.parse(String(init.body))); return realFetch(`http://127.0.0.1:${port}${String(input).slice('/launcher'.length)}`, init); }) as typeof fetch;
+  const commands: any[] = []; let startsAnswered = 0;
+  const loopback = ((input: string, init?: RequestInit) => { const cmd = String(input).endsWith('/speech/command') && init?.body ? JSON.parse(String(init.body)) : null; if (cmd) commands.push(cmd); const sent = realFetch(`http://127.0.0.1:${port}${String(input).slice('/launcher'.length)}`, init); return cmd?.cmd === 'start' ? sent.then(r => { if (r.ok) startsAnswered++; return r; }) : sent; }) as typeof fetch;
   const bridge = launcherSpeechBridge(loopback);
   const events: TaiSessionEvent[] = [];
-  const c = new TaiSessionController({ adapters: { 'qwen-apple': () => createAppleSpeechAdapter({ bridge, responder: createFixtureResponder(), mode: 'qwen-apple', allowFixtureSpeech: true }) }, observe: e => { events.push(e); } });
+  let skew = 0;   // the adapter's clock, moved on by hand: the late-join window is measured on it
+  const pastLateJoin = () => { skew += LATE_JOIN_MS + 300; };   // past the window in which more words are the same sentence (appleSpeechAdapter LATE_JOIN_MS)
+  const c = new TaiSessionController({ adapters: { 'qwen-apple': () => createAppleSpeechAdapter({ bridge, responder: createFixtureResponder(), mode: 'qwen-apple', allowFixtureSpeech: true, now: () => Date.now() + skew }) }, observe: e => { events.push(e); } });
   const say = async (text: string) => { assert.equal((await bridge.post('/tai/speech/command', { cmd: 'simulate', text })).ok, true); };
   const users = () => c.getSnapshot().turns.filter(t => t.role === 'user') as Array<{ id: string; text: string; status: string }>;
   const answered = () => c.getSnapshot().turns.filter(t => t.role === 'assistant' && (t as any).delivery !== 'playing' && (t as any).delivery !== 'queued' && (t as any).delivery !== 'generated').length;
@@ -119,16 +121,16 @@ await provesAsync({ ...C, id: 'v6889s7.v3.a_sentence_spoken_to_a_restarted_voice
     await c.start('qwen-apple', { voiceId: (await createAppleSpeechAdapter({ bridge }).voices())[0].id });
     await until(() => c.getSnapshot().state === 'listening', 'listening');
     await say('First made up sentence about boats.'); await until(() => users().some(u => u.text.includes('First') && u.status === 'final') && answered() >= 1, 'first answered');
-    await sleep(LATE_JOIN_MS + 300);   // past the window in which more words are the same sentence (appleSpeechAdapter LATE_JOIN_MS)
+    pastLateJoin();
     await say('Second made up sentence about trains.'); await until(() => users().length === 2 && answered() >= 2, 'second answered', 10_000).catch(e => { throw new Error(`${e.message} :: ${JSON.stringify(c.getSnapshot().turns.map(t => [t.role, (t as any).id, (t as any).text ?? (t as any).generatedText, (t as any).status, (t as any).delivery]))}`); });
-    await sleep(LATE_JOIN_MS + 300);
+    pastLateJoin();
     const before = users().map(u => ({ id: u.id, text: u.text })); assert.equal(before.length, 2);
     const pid = services.tai!.native.supervisor.status().apps.voice.pid;
     services.tai!.native.supervisor.killForTest('voice');
     await until(() => c.getSnapshot().voiceLost?.restart === 'ready' && services.tai!.native.supervisor.status().apps.voice.state === 'ready' && services.tai!.native.supervisor.status().apps.voice.pid !== pid, 'LocAI Voice restarted', 12_000);
-    await until(() => commands.filter(x => x.cmd === 'start').length >= 2, 'capture started again');
+    await until(() => startsAnswered >= 2, 'capture started again');
     const starts = commands.filter(x => x.cmd === 'start'); assert.equal(starts[0]!.turnFrom, 1); assert.equal(starts.at(-1)!.turnFrom, 3, 'the page hands over the next number');
-    await sleep(LATE_JOIN_MS + 300);
+    pastLateJoin();
     await say('Third made up sentence about gardens.');
     await until(() => users().length === 3, 'a third user turn', 8000);
     await until(() => answered() >= 3 || c.getSnapshot().turns.some(t => t.role === 'assistant' && /third made up/i.test(String((t as any).generatedText))), 'the third is answered', 10_000);
@@ -154,5 +156,10 @@ proves({ ...C, id: 'v6889s7.v2.voice_silence_of_checks_each_field_and_the_reduce
   assert.equal((taiTranscriptRecord(st) as any).session.voiceSilences.length, 10, 'the export keeps them');
   assert.equal('voiceSilences' in (taiTranscriptRecord(base) as any).session, false, 'none, none in the export');
 });
+
+await provesAsync({ ...C, id: 'v6889s7.v1.an_app_silent_for_6_s_then_answering_is_not_ended_and_its_silence_is_recorded', sourceRef: 'supervisor.mjs startHeartbeat (silenceKillMs), pong → noteSilence, onSilence; fixture --behave silent-6s' }, answersLater);
+await provesAsync({ ...C, id: 'v6889s7.v1.an_app_silent_for_the_whole_bound_is_ended_as_heartbeat_and_restarted', sourceRef: 'supervisor.mjs startHeartbeat (now − quietFrom > silenceKillMs) → byHeartbeat; fixture --behave no-pong' }, wholeBound);
+await provesAsync({ ...C, id: 'v6889s7.v1.silence_past_the_recorded_bound_but_under_the_kill_bound_ends_nothing', sourceRef: 'supervisor.mjs startHeartbeat: heartbeatTimeoutMs no longer kills' }, underBound);
+await provesAsync({ ...C, id: 'v6889s7.v1.an_app_that_exits_is_restarted_at_once_as_before', sourceRef: 'supervisor.mjs onClosed; fixture --behave exit-after-hello; killForTest' }, exits);
 
 finishEvidenceSuite('v6.8.8.9 s7 Gate V: silence is a kill only at the one bound and is recorded, a late launcher tick is not silence, a restarted LocAI Voice numbers on');

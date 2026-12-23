@@ -297,7 +297,7 @@ try {
       assert.equal(r.code, 202, `${p.key}: ${JSON.stringify(r.body)}`); assert.notEqual(r.body.code, 'no-room'); assert.equal(spawned.length, 1, 'her worker was spawned');
       assert.equal(spawned[0]!.LOCAI_PREFIX_CACHE_MAX_GIB, undefined, 'her prefix cache is never lowered on a memory reading');
       const st = await svc.status(); assert.equal(st.lastRoom.launch.needGb, p.memoryGb); assert.equal(st.lastRoom.launch.pressure, 'warning');
-      await post('/tai/local/stop', {}); svc.shutdown();
+      svc.shutdown();   // teardown only: no stop route, which waits 1.5 s before it signals a stand-in
     }
     const src = readFileSync('scripts/locai-qwen-service.mjs', 'utf8');
     for (const gone of ['roomVerdict', 'STAY_UP_FLOOR_GB', 'stayUpFloorGb', 'prefixCacheTightGiB', "'no-room'", '507']) assert.equal(src.includes(gone), false, `${gone} is gone from the launcher`);
@@ -309,12 +309,12 @@ try {
     const r = await post('/tai/local/launch', { profile: p.key });
     assert.equal(r.code, 202, JSON.stringify(r.body)); assert.equal(freed, 1); assert.deepEqual(r.body.room.freed, ['document-worker']);
     assert.ok(String(r.body.roomNote).includes('Memory is tight'), r.body.roomNote);
-    await post('/tai/local/stop', {}); svc.shutdown();
+    svc.shutdown();
     // a Mac with plenty of room, and one whose memory could not be read, both start her and keep no note
     for (const memoryNow of [async () => ({ availableMb: mb(64), pressure: 'normal' }), async () => null, async () => { throw new Error('vm_stat failed'); }]) {
       const q = await svcRig({ memoryNow, freeIdle: async () => { freed++; return []; } }); const before = freed;
       const g = await q.post('/tai/local/launch', { profile: SIZED[0]!.key }); assert.equal(g.code, 202, JSON.stringify(g.body)); assert.equal(g.body.roomNote, undefined); assert.equal(freed, before, 'nothing freed when pressure is not tight');
-      await q.post('/tai/local/stop', {}); q.svc.shutdown();
+      q.svc.shutdown();
     }
   });
 
@@ -519,7 +519,7 @@ try {
     assert.deepEqual([r.outcome, r.voiceFailed], ['unavailable', true]); assert.equal(posted.some(x => x.path === '/tai/speech/command' && String(x.body?.cmd).startsWith('speak')), false, 'no speak command of any kind was sent');
     // without warmFirst the sentence goes out as her voice asking to wait, never as an Apple voice
     resetSayForTests(); posted.length = 0;
-    await sayAloud('Note written.', { id: 's6', name: 'TIA' }, { bridge: bridge as never, voiceId: () => 'pocket:alba' }).catch(() => undefined);
+    await sayAloud('Note written.', { id: 's6', name: 'TIA' }, { bridge: bridge as never, voiceId: () => 'pocket:alba', speakTimeoutMs: 50 }).catch(() => undefined);   // no end ever arrives here: a short wait for it
     const cmds = posted.filter(x => x.path === '/tai/speech/command' && String(x.body?.cmd).startsWith('speak')).map(x => x.body); assert.ok(cmds.length >= 1, 'the sentence was asked for');
     for (const c of cmds) { assert.equal(c.cmd, 'speakGenerated'); assert.equal(c.whenNotReady, 'wait'); assert.equal(c.voiceId, 'pocket:alba'); }
     resetSayForTests();

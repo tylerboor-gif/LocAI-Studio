@@ -103,7 +103,7 @@ const saveThisNow: SaveThis = async (text, context, deps) => {
     }
     const run = await dispatchCapability<{ path: string; name: string; folder: string }>({ id: 'files.save-folder', args: { name: file }, why: `Save “${file}” to your folder`, ...base,
       exec: async () => { const w = await (deps.toFolder ?? ((name: string, body: string) => launcherPost<{ path: string; name: string; folder: string }>('/tai/native/save-markdown', { name, text: body })))(file, doc); return { value: w, evidence: { path: w.path } }; } });
-    if (run.status !== 'ran') return say(`I didn't save it to your folder: ${run.reason ?? 'the save did not run'}. You choose the folder once in What TIA can do › Save folder.`, `Save this: folder save ${run.status}.`);
+    if (run.status !== 'ran') return say(`I didn't save it to your folder: ${run.reason ?? 'the save did not run'}. You choose the folder once in Abilities › Permissions & Sources › Save to your folder.`, `Save this: folder save ${run.status}.`);
     return say(`Saved “${run.result!.value.name}” in ${run.result!.value.folder}.`, 'Save this: saved to the folder Ty approved (dispatcher ran).', true);
   } catch (e) {
     return say(`I didn't save it: ${clip(String((e as Error)?.message ?? e), 160)}.`, 'Save this: failed before saving.');

@@ -79,7 +79,8 @@ await provesAsync({ ...C, id: 'v6871.g4.twenty_turns_turn_two_kept_by_summary_wi
     summarize: async (transcript: string) => { summaries++; given.push(transcript); return { summary: 'Turn two: the owner said the gate code is ZEBRA-42 (from Mail).', ms: 5 }; } };
   const seen: TaiTurnV1[][] = [];
   const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, respond: async (_t: string, c: { history?: TaiTurnV1[] }) => { seen.push(c.history ?? []); return 'qwen'; } };
-  const brain = createHybridBrain({ qwen: qwen as never, apple: apple as never, route: async () => ({ decisionId: 'd', answer: 'qwen', tier: 'rules', reason: 'test' }) });
+  // v6.8.8.11 s3 (Gate B, rule 19): the summary stands for older turns at 6,000 characters for the model on this Mac; a cloud's window holds more.
+  const brain = createHybridBrain({ qwen: qwen as never, apple: apple as never, historyRoute: () => 'qwen', route: async () => ({ decisionId: 'd', answer: 'qwen', tier: 'rules', reason: 'test' }) });
   await brain.prepare(new AbortController().signal);
   const long = (i: number) => `turn ${i} ${'detail '.repeat(80)}`;
   const turns = (n: number): TaiTurnV1[] => Array.from({ length: n }, (_, i) => (i % 2

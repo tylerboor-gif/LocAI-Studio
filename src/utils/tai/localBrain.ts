@@ -8,25 +8,18 @@
 // This is a routing preference only: it grants no tool, egress or execution authority.
 import { seatedName } from './localModels';   // v6.8.8.9 s5 (0.3)
 import { taiPrefGet, taiPrefSet } from './prefsStore';
-export const LOCAL_BRAIN_OPTIONS = [
-  { value: 'automatic', label: 'Automatic' }, { value: 'apple-first', label: 'Apple first' }, { value: 'qwen-first', get label() { return `${seatedName()} first`; } },
-] as const;
-export type LocalBrainPreference = typeof LOCAL_BRAIN_OPTIONS[number]['value'];
+/* v6.8.8.11 s5 (Gate B; Ty's ruling, 12-22): the three-way switch (Automatic, Apple first, Qwen first) is gone from her rail. Her
+   deep brain goes first whenever it can use her tools (host.ts deepFirstReadyOf), so the switch only had ways to undo that. The
+   preference is Automatic for everyone now; a choice saved before is left where it is and no longer read, so an old "Apple first"
+   or "Qwen first" can never hold a turn. A policy still names a preference, for the rules below and their tests. */
+export type LocalBrainPreference = 'automatic' | 'apple-first' | 'qwen-first';
 export type AppleWindowBasis = 'runtime-reported' | 'fallback';
 export interface LocalBrainPolicy { preference: LocalBrainPreference; windowBasis: AppleWindowBasis }
 
-const KEY = 'locai:tai:local-brain:v1';
 let revision = 0; const listeners = new Set<() => void>();
 export const localBrainRevision = () => revision;
 export const subscribeLocalBrain = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
-const valid = (v: unknown): v is LocalBrainPreference => LOCAL_BRAIN_OPTIONS.some(o => o.value === v);
-export function loadLocalBrainPreference(): LocalBrainPreference {
-  try { const v = taiPrefGet(KEY); return valid(v) ? v : 'automatic'; } catch { return 'automatic'; }
-}
-export function saveLocalBrainPreference(value: LocalBrainPreference) {
-  if (!valid(value)) throw new Error(`Choose Automatic, Apple first or ${seatedName()} first.`);
-  taiPrefSet(KEY, value); revision++; for (const fn of listeners) fn();
-}
+export const loadLocalBrainPreference = (): LocalBrainPreference => 'automatic';
 
 /** Apple answers by default: the owner chose Apple first, or Automatic on a build that reports Apple's window (macOS 27). */
 export const appleFirstActive = (p: LocalBrainPolicy) => p.preference === 'apple-first' || (p.preference === 'automatic' && p.windowBasis === 'runtime-reported');

@@ -7,7 +7,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { Badge, Button, ButtonRow, DetailPill, Surface, SurfaceHead } from './ui';
 import { canRerun, dismissJob, loadOpenJobs, rerunJob, taiJobs, unseenJobs } from '../utils/tai/jobs/client';
 import type { Job, JobQueue, JobState } from '../utils/tai/jobs/queue';
-import { currentWork, subscribeExecution } from '../utils/tai/hands/events';
+import { currentWork, foregroundWork, subscribeExecution } from '../utils/tai/hands/events';
 import { hubRowActions } from '../utils/tai/controls/seam';   // v6.8.7.5 Gate 8: a Hub job TIA started is also a row here
 
 export const JOB_STATE_WORD: Readonly<Record<JobState, string>> = { queued: 'Waiting', running: 'Working', 'waiting-on-you': 'Waiting on you', done: 'Done', failed: 'Didn’t finish', cancelled: 'Cancelled' };
@@ -116,7 +116,7 @@ export function doingNow(jobs: readonly Job[]): { job: Job; kind: DoingKind; lin
 export const foregroundJobs = (jobs: readonly Job[]): Job[] => jobs.filter(j => j.state === 'running' && j.inTurn);
 export function TaiDoingLine({ queue = taiJobs, foreground = false }: { queue?: JobQueue; foreground?: boolean }) {
   const all = useJobs(queue), d = doingNow(foreground ? foregroundJobs(all) : all);
-  const work = useSyncExternalStore(subscribeExecution, currentWork, currentWork);
+  const work = useSyncExternalStore(subscribeExecution, foreground ? foregroundWork : currentWork, foreground ? foregroundWork : currentWork);   // v6.8.8.11 s2: the corner leaves out a Hub job's and a model's facts
   if (!d && work?.caption) return <span className="ui-note tai-doing" role="status" data-tai-doing="work" data-tai-doing-work={work.id} title={work.caption}>{work.caption}</span>;
   if (!d) return null;
   return <span className="ui-note tai-doing" role="status" data-tai-doing={d.kind} data-tai-doing-job={d.job.id} data-state={d.job.state} title={d.line}>{d.line}</span>;

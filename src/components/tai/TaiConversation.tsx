@@ -33,6 +33,7 @@ export interface TaiTransportOption {
   tokenRatesLabel?:string;
   resumeExpiresAt?:number;
   billing: string;
+  /** v6.8.8.11 Gate Z.0: what opens the cost line when it is not "No cost." (a paid deep brain is chosen) */ costWord?: string;
   privacy: string;
   ratePerMinuteUsd: number | null;
   rateSource: string | null;
@@ -229,7 +230,7 @@ export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRef
 }
 
 /** v6.8.8.9 s9 (C1) [Ty, 12-13, 12-18]: "Check Readiness" has left the composer. Readiness is checked by itself when a
- *  conversation starts, and its one button is in Settings › This Mac (TaiReadinessCheck). This renders nothing; the host's
+ *  conversation starts, and its one button is in Settings › System & Remote (TaiReadinessCheck). This renders nothing; the host's
  *  placement is removed with it (kept only so a host that still places it compiles). */
 export function ComposerReadiness(_: { mode: TaiSessionMode; readiness?: TaiReadiness; reason?: string; onProbe: () => void }): null {
   return null;
@@ -262,7 +263,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const paid = transport?.egress === 'xai-realtime';
   const showSessionFacts = live || s.mode === picked;
   /* v6.8.8.10 s3 (Gate A3) [Ty, 12-20: the per-session egress boxes moved to standing Controls]: a Gemini Live or Grok session
-     needs no box ticked each time. With "Cloud voice sessions" on under Abilities › Controls (and Zero-egress off) Start
+     needs no box ticked each time. With "Cloud voice sessions" on under Abilities › Overview (and Zero-egress off) Start
      connects; the consent the box used to build is built the same way at Start, bound to this profile, its revision and
      privacy terms, the voice, the limit chosen here and, for Paid, the alert target here (Advisory, never a ceiling). The
      controller and the minter still check it exactly (geminiLiveConsent.ts, sessionController.ts). */
@@ -303,6 +304,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
      facts and THIS start/stop; the composer only invokes them. The rail keeps its Start only while no composer is mounted. */
   const ownStart = useRef({ start, stop: p.onStop, voice: p.onVoiceOn });
   useLayoutEffect(() => { ownStart.current = { start, stop: p.onStop, voice: p.onVoiceOn }; });
+  const [moreOpen, setMoreOpen] = useState(false);   // v6.8.8.11 s5 (Gate B)
   const [ownActions] = useState(() => ({ start: () => ownStart.current.start(), stop: () => ownStart.current.stop(), voice: () => ownStart.current.voice?.() }));
   const VOICE_MODES = ['apple-local', 'qwen-local', 'apple-intelligence', 'qwen-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'];
   const startState: TaiStartFacts = { startable: !live && !!transport && transport.mode !== 'text', voice: VOICE_MODES.includes(picked), canStart, blocker: startBlocker,
@@ -381,6 +383,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   /* v6.8.8.6 Gate R (Ty, 12-05): the session's parts are three, so the rail can put them in his order: the brain cards
      (3); after the selected model's parameters (4), the cost line and the "macOS recognizes and speaks…" text with the
      rest of what starting a session needs (5); then "Conversations and history · Activity" (6). Each keeps its content. */
+  const nowPicked=live?nextPick:picked, pickedInMore=['text','fixture','apple-local'].includes(nowPicked)||cards.some(c=>MORE_BRAINS.has(c.id)&&c.modes.some(m=>m.mode===nowPicked)), moreBrains=moreOpen||pickedInMore;
   const cardsPanel = (
     <div className="taui-session taui-session-brains" data-taui-session="cards">
       {live && (s.spend.kind==='xai-realtime-minute' || s.spend.kind==='gemini-live-tokens') && <div className="tai-session-countdown" data-tai-countdown role="timer" aria-label={s.spend.kind==='gemini-live-tokens'?'Google session time':'Grok session time'}>
@@ -392,12 +395,16 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       {/* v6.8.5.2 (#69) — curated model cards replace the dropdown. Choosing never starts, reconnects or switches a live session:
           while live the ACTIVE card stays marked and another choice is shown as the NEXT session. */}
       <div className="taui-models" role="radiogroup" aria-label="Intelligence & Voice" data-tai-mode-selector data-tai-picked={picked} data-tai-next={nextPick}>
-        <p className="field-label taui-models-label">TIA’s local brain</p>
+        <p className="field-label taui-models-label">Who answers</p>
         {/* RESUME_AFTER_G2 G2b item 2 [T]: every card is shown, as before .3. Her local brains first, then the cloud voices
             (Grok Realtime, Gemini Live) as ordinary cards; no fold. */}
-        {cards.filter(c=>c.family!=='cloud').map(brainCard)}
-        {cards.filter(c=>c.family==='cloud').map(brainCard)}
-        <div className="locai-pill-group taui-model-other" role="radiogroup" aria-label="Without a model">{(['text','fixture','apple-local'] as const).filter(m=>p.transports.some(t=>t.mode===m)).map(m=><button key={m} type="button" role="radio" aria-checked={(live?nextPick:picked)===m} {...optionAttrs(m)} className={`locai-pill${(live?nextPick:picked)===m?' on':''}`} onClick={()=>{p.onSelectPaid?.(false);choose(m);}}>{m==='text'?'Notes only':m==='fixture'?'Fixture (diagnostics)':'Fixture · Apple voice (diagnostics)'}</button>)}</div>
+        {cards.filter(c=>c.family!=='cloud'&&!MORE_BRAINS.has(c.id)).map(brainCard)}
+        {cards.filter(c=>c.family==='cloud'&&!MORE_BRAINS.has(c.id)).map(brainCard)}
+        {/* v6.8.8.11 s5 (Gate B; Ty 12-22, locked): MacGPT and Notes only are used now and then, so they wait behind one pill. The
+            one he picked is never hidden: with it picked they stay out. */}
+        <button type="button" className="locai-pill taui-more-brains" data-tai-more-brains aria-expanded={moreBrains} disabled={pickedInMore} title={pickedInMore?'The one you picked is here':undefined} onClick={()=>setMoreOpen(o=>!o)}>More brains</button>
+        {moreBrains&&<>{cards.filter(c=>MORE_BRAINS.has(c.id)).map(brainCard)}
+        <div className="locai-pill-group taui-model-other" role="radiogroup" aria-label="Without a model">{(['text','fixture','apple-local'] as const).filter(m=>p.transports.some(t=>t.mode===m)).map(m=><button key={m} type="button" role="radio" aria-checked={(live?nextPick:picked)===m} {...optionAttrs(m)} className={`locai-pill${(live?nextPick:picked)===m?' on':''}`} onClick={()=>{p.onSelectPaid?.(false);choose(m);}}>{m==='text'?'Notes only':m==='fixture'?'Fixture (diagnostics)':'Fixture · Apple voice (diagnostics)'}</button>)}</div></>}
       </div>
     </div>
   );
@@ -406,7 +413,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       {!live&&google&&<div className="locai-pill-group taui-caps" role="radiogroup" aria-label="Google session duration" data-google-duration>{CAPS.map(c=><button key={c} type="button" role="radio" aria-checked={capMin===c} className={`btn ${capMin===c?'btn-primary':'btn-ghost'}`} style={{flex:1,padding:'4px 0',fontSize:9}} onClick={()=>{setCapMin(c);}}>{c} min</button>)}</div>}
       {!live && transport && transport.mode !== 'text' && (
         <div className={`tai-disclosure${paid ? ' paid' : ''}`} data-tai-disclosure={transport.mode}>
-          {!google && <p><strong>{paid ? 'Paid session.' : 'No cost.'}</strong> {transport.billing}</p>}
+          {!google && <p><strong>{paid ? 'Paid session.' : transport.costWord ?? 'No cost.'}</strong> {transport.billing}</p>}
           {!google && <p className="tai-fine">{transport.privacy}{transport.bargeIn === 'natural' ? ' You can talk over TIA to interrupt; Stop always works.' : ' Use Stop to interrupt.'}</p>}
           {transport.readiness && transport.readiness !== 'ready' && <p role="status" className="tai-fine taui-readiness" data-readiness={transport.readiness}>{READINESS_COPY[transport.readiness]}{transport.reason ? ` — ${transport.reason}` : ''}</p>}
           {paid && (
@@ -500,13 +507,15 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const lastReply = [...s.turns].reverse().find(t => t.role === 'assistant'), lastReplyId = lastReply?.role === 'assistant' ? lastReply.responseId : null;
   const pendingShortcut = live && p.shortcutAsk ? p.shortcutAsk(s.sessionId) : null;
   /* v6.8.5.2 — a look's evidence belongs to its own turn: "View vision evidence" opens the read-only panel for it. */
-  const turnExtras = (id: string) => { const i = s.turns.findIndex(t => t.id === id), turn = s.turns[i]; if (turn?.role !== 'assistant') return null;
+  const turnExtras = (id: string, onStage = false) => { const i = s.turns.findIndex(t => t.id === id), turn = s.turns[i]; if (turn?.role !== 'assistant') return null;
     const asked = [...s.turns.slice(0, i)].reverse().find(t => t.role === 'user'); return <>
     {/* v6.8.7.3 D5: a web answer's sources, as pills, as soon as LocAI knows them (before and while the reply streams). */}
     <SourcePills sources={turn.route?.webLookup?.sources} turnId={turn.responseId} />
     {/* v6.8.8.10 s1 (A3, Ty 12-19: her thinking visible in the transcript, never spoken): one quiet pill under the reply; her
-        thinking opens on demand in the shared popover (no caret fold on TIA's pages). It is never part of the reply's text. */}
-    {turn.thoughtText?.trim() ? <DetailPill title="Thought" hint={`${turn.thoughtText.trim().split(/\s+/).length} words`} className="tai-thought" data-tai-thought={turn.responseId}>
+        thinking opens on demand in the shared popover (no caret fold on TIA's pages). It is never part of the reply's text.
+        v6.8.8.11 s5 (Gate A, Ty 12-22): on the stage her thinking has one home, its own neuron and pill (TaiDelivery); earlier
+        replies' is with them in Activity › Conversations. This pill stays where there is no stage. */}
+    {!onStage && turn.thoughtText?.trim() ? <DetailPill title="Thought" hint={`${turn.thoughtText.trim().split(/\s+/).length} words`} className="tai-thought" data-tai-thought={turn.responseId}>
       <p className="tai-fine tai-thought-text">{turn.thoughtText.trim()}</p></DetailPill> : null}
     {/* v6.8.8.9 s7 (N4): her sentence said what LocAI did; LocAI's exact receipt stays under it, shown, never spoken. */}
     {turn.route?.macCommand?.said === 'hers' && turn.route.macCommand.steps?.length ? <p className="tai-fine" data-tai-mac-receipt>{turn.route.macCommand.steps.map(x => x.line).join(' ')}</p> : null}
@@ -533,7 +542,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const lostAt = s.voiceLost ? s.turns.filter(t => t.startedAt <= s.voiceLost!.at).length : -1;
   const lostLine = s.voiceLost ? <li key="voice-lost" data-who="LocAI" data-tai-voice-lost-line={s.voiceLost.restart}><strong>LocAI</strong> <span>{s.voiceLost.line}</span></li> : null;
   const withLost = (rows: ReactNode[]) => { if (!lostLine) return rows; const k = lines.findIndex(l => s.turns.findIndex(t => t.id === l.id) >= lostAt), i = k === -1 ? rows.length : k; return [...rows.slice(0, i), lostLine, ...rows.slice(i)]; };
-  const streamer = <ol className="tai-streamer" aria-live="polite" aria-label="Live conversation" data-tai-streamer ref={follow.ref} onScroll={follow.onScroll}>{withLost(lines.map(l => <li key={l.id} data-who={l.who}{...(l.who !== 'TAI' && l.label !== l.who ? { 'data-from': l.label.slice(l.who.length + 3) } : {})}><strong>{l.label}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{foldedPill(l)}{turnExtras(l.id)}</li>))}{p.afterTurns}</ol>;
+  const streamer = <ol className="tai-streamer" aria-live="polite" aria-label="Live conversation" data-tai-streamer ref={follow.ref} onScroll={follow.onScroll}>{withLost(lines.map(l => <li key={l.id} data-who={l.who}{...(l.who !== 'TAI' && l.label !== l.who ? { 'data-from': l.label.slice(l.who.length + 3) } : {})}><strong>{l.label}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{foldedPill(l)}{turnExtras(l.id, true)}</li>))}{p.afterTurns}</ol>;
   const transcript = (
     <ol className="tai-transcript" aria-live="polite" aria-label="Conversation transcript">
       {lines.length === 0 && !lostLine
@@ -555,6 +564,9 @@ export function useTaiConversationParts(p: TaiConversationProps) {
 
   return { status, interrupt, sessionPanel, cardsPanel, sessionStartPanel, historyPanel, diagnosticsPanel, stylePanel, parametersPanel, brainSettingsPanel, wakePanel, usage, transcript, streamer, tools, live, posture, inspector };
 }
+
+/** v6.8.8.11 s5 (Gate B): the model cards kept under "More brains". */
+const MORE_BRAINS: ReadonlySet<string> = new Set(['macgpt']);
 
 /** Stacked composition (used when TAI is not hosted on its stage layout). */
 export function TaiConversation(p: TaiConversationProps) {

@@ -13,11 +13,8 @@ import {
 } from '../utils/tai/modelConfig';
 import type { TaiSessionMode } from '../utils/tai/sessionProtocol';
 import { AppleCloudSettings, MacGptSettings } from './TaiCloudLanes';
-import { Button, Segmented, Toggle } from './ui';
-import { LOCAL_BRAIN_OPTIONS, loadLocalBrainPreference, saveLocalBrainPreference, subscribeLocalBrain, localBrainRevision } from '../utils/tai/localBrain';
-import { appleContextBasis } from '../utils/tai/appleContext';
+import { Button, DetailPill, Segmented, Toggle } from './ui';
 import { accentOfCard } from '../utils/tai/brainAccent';
-import { DEEP_BRAIN_SENTENCE } from '../utils/tai/brains/deepBrainNames';
 import { CLOUD_OPTIONS, localOptions, lastDeepNow, loadDeepBrain, loadDeepBrainChoice, saveDeepBrain, subscribeDeepBrain, subscribeDeepNow, deepBrainRevision, type DeepBrainChoice } from '../utils/tai/brains/deepSeat';
 import { cloudProReadiness, CLOUD_PRO_RECIPE } from '../utils/tai/brains/cloudPro';
 import { listensLabel, listensLine, localListensOn, onLocalListens, seatHears, setLocalListens } from '../utils/tai/heard';   // v6.8.8.9 s8 (A7)
@@ -52,15 +49,27 @@ export function TaiModelSettings({ mode, live, startedWith }: { mode: TaiSession
   };
   /* v6.8.8.6 Gate R (Ty, 12-05: "no strays, no orphaned text"): the section has its own heading, and the model's facts
      line is the description under it, not a paragraph floating above the controls. */
-  return <section className="taui-model-settings" data-tai-model-settings={card.id} data-provider={accentOfCard(card.id) /* v6.8.8.9 s2 (E4): the brain in the seat's tint */} aria-label={`${card.title} settings`}>
-    <h4 className="taui-open-head" id={`tai-params-${card.id}`}>{card.title} · parameters</h4>
-    <p className="tai-fine taui-model-facts"><strong>{card.residency}</strong> · {card.egress} · {card.model}. {card.note}</p>
+  /* v6.8.8.11 Gate Z.0 (Ty 12-22): on the two cards that pair Apple with a deep brain, the deep brain's own sliders come first, right under
+     where it is chosen. Apple's, rarely touched, and what the card is made of each open from a pill of one line. */
+  const pair = card.id === 'qwen-apple' || card.id === 'paid-apple', open = pair ? sections.filter(x => x !== 'apple') : sections, accent = accentOfCard(card.id) /* v6.8.8.9 s2 (E4): the brain in the seat's tint */;
+  const controls = (section: TaiConfigSection, multiple: boolean) => <SectionControls key={section} section={section} values={values} live={live} startedWith={startedWith ?? null} onSet={(k, v) => set(section, k, v)} onRestore={() => { try { restoreSectionDefaults(section); setError(''); } catch (e) { setError(String(e)); } }} multiple={multiple} />;
+  const facts = <p className="tai-fine taui-model-facts"><strong>{card.residency}</strong> · {card.egress} · {card.model}. {card.note}</p>;
+  const truth = card.facts.length > 0 && <dl className="taui-model-truth" aria-label="Other settings">{card.facts.map(f => <Fact key={f.label} f={f} />)}</dl>;
+  const appleWaits = live && !!startedWith && controlsFor('apple').some(c => c.binding === 'session' && JSON.stringify((startedWith.apple as unknown as Record<string, unknown>)[c.key]) !== JSON.stringify((values.apple as unknown as Record<string, unknown>)[c.key]));
+  const appleHint = appleWaits ? 'A change waits for a new session' : JSON.stringify(values.apple) === JSON.stringify(DEFAULT_VALUES.apple) ? 'Defaults' : 'Yours';
+  return <section className="taui-model-settings" data-tai-model-settings={card.id} data-provider={accent} aria-label={`${card.title} settings`}>
+    <h4 className="taui-open-head" id={`tai-params-${card.id}`}>{open.includes('qwen') ? SECTION_LABEL.qwen : card.title} · parameters</h4>
+    {!pair && facts}
     {/* v6.8.8.7 s4 (P1): the paid model's own settings first, under the list only while its card is selected. */}
     {card.id === 'paid-apple' && <TaiPaidCloudSettings />}
-    {sections.map(section => <SectionControls key={section} section={section} values={values} live={live} startedWith={startedWith ?? null} onSet={(k, v) => set(section, k, v)} onRestore={() => { try { restoreSectionDefaults(section); setError(''); } catch (e) { setError(String(e)); } }} multiple={sections.length > 1} />)}
-    {sections.length < card.sections.length && <p className="tai-fine" data-tai-qwen-params-elsewhere>{`${seatedName()}’s parameters show here when Deep brain is set to the model on this Mac; they apply whenever ${seatedName()} answers.`}</p>}
+    {open.map(section => controls(section, open.length > 1))}
+    {sections.length < card.sections.length && <p className="tai-fine" data-tai-qwen-params-elsewhere>{`Apple sets its cloud’s own. ${seatedName()}’s show here while Deep brain is the model on this Mac.`}</p>}
+    {pair && <div className="tai-rail-folds taui-param-folds">
+      {sections.includes('apple') && <DetailPill title="Apple on-device" hint={appleHint} data-tai-apple-fold={appleWaits ? 'waits' : 'yes'}><div className="taui-model-settings" data-provider={accent}>{controls('apple', false)}</div></DetailPill>}
+      <DetailPill title="About this pair" data-tai-pair-facts>{facts}{truth}</DetailPill>
+    </div>}
     {!card.sections.length && <p className="tai-fine" data-tai-model-no-controls>No generation settings are adjustable for this model here.</p>}
-    {card.facts.length > 0 && <dl className="taui-model-truth" aria-label="Other settings">{card.facts.map(f => <Fact key={f.label} f={f} />)}</dl>}
+    {!pair && truth}
     {/* v6.8.6 Gate B: TAI's Shortcuts cloud lanes. Apple Cloud is an escalation inside the local modes; MacGPT is its own card. */}
     {card.id === 'macgpt' ? <MacGptSettings /> : card.family !== 'cloud' && card.id !== 'qwen-apple' && card.id !== 'paid-apple' && <AppleCloudSettings />}
     {restored.length > 0 && <p className="tai-fine" role="status">Saved settings for {restored.join(', ')} were not valid and the defaults are in use.</p>}
@@ -113,13 +122,14 @@ function SectionControls({ section, values, live, startedWith, onSet, onRestore,
                 : <input type="range" aria-label={c.label} min={c.min} max={c.max} step={c.step} disabled={v === null} value={typeof v === 'number' ? v : c.min} onChange={e => onSet(c.key, snap(c, Number(e.target.value)))} />}
             </div>}
         {c.kind === 'number' && c.hint && <p className="tai-fine taui-control-note" data-tai-control-hint>{c.hint}</p>}
-        <p className="tai-fine taui-control-note">{c.binding === 'turn' ? (live ? 'Applies from your next turn.' : 'Applies to each turn.') : pending ? <strong data-tai-control-pending>Pending · this session started with {fmt(c, started![c.key])}; applies when you start a new session.</strong> : 'Chosen when a session starts.'}{sdkBlocked ? ' Permissive needs a LocAI Senses build that reports it (checked when you check readiness).' : ''}</p>
+        {/* v6.8.8.11 Gate Z.0: "Applies to each turn" stood under every slider; the section says it once, at its foot. */}
+        {c.binding !== 'turn' && <p className="tai-fine taui-control-note">{pending ? <strong data-tai-control-pending>Pending · this session started with {fmt(c, started![c.key])}; applies when you start a new session.</strong> : 'Chosen when a session starts.'}{sdkBlocked ? ' Permissive needs a LocAI Senses build that reports it (checked when you check readiness).' : ''}</p>}
         {c.kind === 'choice' && c.sdk && <p className="tai-fine taui-control-note" data-tai-control-basis>{c.basis}</p>}
         {offWhy && <p className="tai-fine taui-control-note" data-tai-control-off>{offWhy}</p>}
       </div>;
     })}
     <div className="taui-control-foot"><Button variant="quiet" size="sm" data-tai-restore-defaults={section} disabled={isDefault} onClick={onRestore}>Restore defaults</Button>
-      <small className="tai-fine">Settings <code>{receipt.configId}</code>{isDefault ? ' · defaults' : ''} · recorded with each {section.startsWith('gemini') ? 'session' : 'turn'}.</small></div>
+      <small className="tai-fine">Settings <code>{receipt.configId}</code>{isDefault ? ' · defaults' : ''} · recorded with each {section.startsWith('gemini') ? 'session' : 'turn'}.{controlsFor(section).some(c => c.binding === 'turn') ? (live ? ' Applies from your next turn.' : ' Applies to each turn.') : ''}</small></div>
   </div>;
 }
 
@@ -127,7 +137,7 @@ function SectionControls({ section, values, live, startedWith, onSet, onRestore,
 /* v6.8.8.2 after Gate B (Ty, 11-25): B9 makes this the one control for Apple's private cloud (the three-way Apple Cloud
    switch is retired); B7 makes Apple on device its fallback and Qwen on demand; B6 sends pictures to it when it takes them. */
 /** v6.8.8.9 s5 (0.3): the model on this Mac by the seat's name (a function: it follows his choice). */
-export const deepBrainHelp = (n: string = seatedName()) => `Private cloud: questions that need thought, and pictures you show her, go to Apple's Private Cloud Compute (through fm serve on this Mac), which may read your Mail, Calendar, Contacts, Reminders, Notes and what TIA sees. When it is at its limit or down, Abilities › Brains & Hub says who answers instead: Cloud Pro, ${n}, or she asks you. ${n} loads when she holds the seat here, or when you ask for ${n}. ${n}: everything stays on this Mac. Zero egress keeps everything on this Mac either way.`;
+export const deepBrainHelp = (n: string = seatedName()) => `Private cloud: questions that need thought, and pictures you show her, go to Apple's Private Cloud Compute (through fm serve on this Mac), which may read your Mail, Calendar, Contacts, Reminders, Notes and what TIA sees. When it is at its limit or down, Abilities › Automations & Retention › Advanced says who answers instead: Cloud Pro, ${n}, or she asks you. ${n} loads when she holds the seat here, or when you ask for ${n}. ${n}: everything stays on this Mac. Zero egress keeps everything on this Mac either way.`;
 /* RESUME_AFTER_G2 G2b item 4 [T]: a segmented control (Private cloud · Qwen), not a caret menu, with its explanation under it.
    v6.8.8.8 s9 (Track 2, P2): Private cloud · Cloud Pro · Qwen. Cloud Pro's line says what it is and is not. When the "TAI Cloud
    Pro" shortcut is not on this Mac (read afresh when he chooses it), choosing it says how to add it and changes nothing. */
@@ -155,21 +165,22 @@ function DeepBrainSetting() {
   const cloud = value === 'pcc' || value === 'cloud-pro', locals = localOptions().filter(o => installed ? installed.includes(o.value) : o.value === value);
   const missing = !cloud ? missingFeaturesLine(features, value) : null;
   return <div className="taui-control" data-tai-deep-brain>
-    <div className="taui-control-head"><span>Deep brain</span></div>
-    <div className="taui-deep-row" data-tai-deep-row="cloud"><p className="field-label">Apple's cloud</p>
+    <div className="taui-deep-row" data-tai-deep-row="cloud">
       <Segmented label="Deep brain: Apple's cloud" fill columns={CLOUD_OPTIONS.length} value={cloud ? value : ('' as DeepBrainChoice)} tabs={CLOUD_OPTIONS.map(o => ({ id: o.value, label: o.label }))} onChange={v => void choose(v)} /></div>
-    {locals.length > 0 && <div className="taui-deep-row" data-tai-deep-row="local"><p className="field-label">On this Mac</p>
+    {locals.length > 0 && <div className="taui-deep-row" data-tai-deep-row="local">
       <Segmented label="Deep brain: on this Mac" fill columns={locals.length} value={!cloud ? value : ('' as DeepBrainChoice)} tabs={locals.map(o => ({ id: o.value, label: o.label }))} onChange={v => void choose(v)} /></div>}
+    <DeepNowLine />
     {/* v6.8.8.9 s6 (0b.5): the chosen model's start line only (a failure, or the memory note); another model's last failure
         stays in the Diagnostics card. */}
     {locals.filter(o => !cloud && o.value === value).map(o => { const mine = localStartLineOf(o.value), line = mine?.line ?? failed[o.value]; return line ? <p key={o.value} className="tai-fine taui-control-note" role="status" data-tai-local-start={o.value} data-failed={mine ? mine.failed : true}>{line}</p> : null; })}
     {!cloud && <QwenToolsSwitch />}
     {!cloud && <LocalListensSwitch />}
     {missing && <p className="tai-fine taui-control-note" role="status" data-tai-local-missing>{missing}</p>}
-    <p className="tai-fine taui-control-note">{deepBrainHelp()}</p>
     {(value === 'cloud-pro' || recipe) && line && <p className="tai-fine taui-control-note" data-tai-cloud-pro-line>{line}</p>}
     {recipe && <p className="tai-fine taui-control-note" role="status" data-tai-cloud-pro-recipe>{`Cloud Pro isn't set up on this Mac, so nothing changed. ${CLOUD_PRO_RECIPE}`}</p>}
-    <DeepNowLine />
+    {/* v6.8.8.11 Gate Z.0 (Ty 12-22): what each choice sends where is a paragraph of seven sentences; it opens from a pill, so the chosen
+        brain's sliders stand right under the choice. */}
+    <DetailPill title="What goes where" data-tai-deep-help><p className="tai-fine taui-control-note">{deepBrainHelp()}</p></DetailPill>
   </div>;
 }
 /* v6.8.8.9 s4 (G4): what the local model in the seat could not do when it loaded (the worker's probes: its tool parser, the
@@ -223,30 +234,11 @@ function DeepNowLine() {
   return <p className="tai-fine taui-control-note" role="status" data-tai-deep-now={now?.brain ?? (now ? 'none' : 'unchecked')}>{text}</p>;
 }
 
-/** RESUME_AFTER_G2 G2b item 4 [T]: the rail's second section, after the selected brain's parameters: who answers ordinary
- *  turns (TIA's local brain setting) and who sits in the deep seat. Only TIA (Qwen + Apple Intelligence) has them, and
- *  neither has another home (Abilities › Brains & Hub holds abilities, not these), so the rail is their one home. */
+/** RESUME_AFTER_G2 G2b item 4 [T]: who sits in the deep seat, on the one card that has the choice. The rail is its one home.
+ *  v6.8.8.11 s5 (Gate B; Ty's ruling, 12-22): the Local brain switch that stood above it is removed (utils/tai/localBrain.ts). */
 export function TaiBrainSettings() {
-  return <section className="taui-model-section taui-brain-settings" data-tai-brain-settings aria-label="TIA's brains">
-    <h4 className="taui-open-head">Brains</h4>
-    <LocalBrainSetting />
+  return <section className="taui-model-section taui-brain-settings" data-tai-brain-settings aria-labelledby="tai-deep-brain-head">
+    <h4 className="taui-open-head" id="tai-deep-brain-head">Deep brain</h4>
     <DeepBrainSetting />
   </section>;
-}
-
-/** v6.8.7 decision 4 — who answers ordinary turns in Qwen + Apple. Read at each turn; grants no authority. */
-function LocalBrainSetting() {
-  useSyncExternalStore(subscribeLocalBrain, localBrainRevision, localBrainRevision);
-  const [error, setError] = useState('');
-  const reported = appleContextBasis() === 'runtime-reported';
-  // v6.8.8.3 Gate C: the deep seat by the brain that holds it (the Deep brain setting), not "Qwen" whoever answers.
-  const deepName = DEEP_BRAIN_SENTENCE[loadDeepBrain()];
-  const value = loadLocalBrainPreference();
-  return <div className="taui-control" data-tai-local-brain>
-    <div className="taui-control-head"><span>Local brain</span></div>
-    <Segmented label="TIA's local brain" fill columns={3} value={value} tabs={LOCAL_BRAIN_OPTIONS.map(o => ({ id: o.value, label: o.label }))}
-      onChange={v => { try { saveLocalBrainPreference(v); setError(''); } catch { setError("TIA's local brain could not be saved."); } }} />
-    <p className="tai-fine taui-control-note">{`Automatic: Apple Intelligence answers quick things; ${deepName} answers anything that needs explaining, and music, technical, advice and planning questions${reported ? '' : " (this Mac doesn't report Apple's context window, so each turn is decided before anyone answers)"}. ${deepName[0]!.toUpperCase()}${deepName.slice(1)} also answers images, requests too long for Apple, and whenever Apple is unavailable or fails; the reply says who answered. Applies from the next turn.`}</p>
-    {error && <p className="ui-alert" role="alert">{error}</p>}
-  </div>;
 }

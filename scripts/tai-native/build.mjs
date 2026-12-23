@@ -314,6 +314,10 @@ async function buildOne(selfRoot, app, facts, run) {
   result.signing = { identity: facts.signing.identity, exit: sign.code, output: scrub(sign.stdout + sign.stderr) };
   if (sign.code !== 0) { result.ms = Date.now() - started; result.error = 'codesign failed; signing.output has the details.'; return result; }
   const final = bundlePath(selfRoot, app);
+  /* v6.8.8.11 s2 (Gate 0; GATE_S1, "The review"): the old stamp goes before the app it describes does. The new one is written
+     only after the new app is in place, so a build killed in between leaves no stamp (built again next time), never the old
+     build's stamp beside the new app, which an exact revert of the sources would have read as fresh. */
+  rmSync(stampPath(selfRoot, app), { force: true });
   rmSync(final, { recursive: true, force: true });
   renameSync(stage, final);
   const verify = await run('codesign', ['-dv', '--verbose=2', '-r-', final]);

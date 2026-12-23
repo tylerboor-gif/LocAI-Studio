@@ -52,6 +52,8 @@ import { taiPrefSet } from '../../src/utils/tai/prefsStore';
 import { NATIVE_OPERATIONS } from '../../scripts/tai-native/native-operations.mjs';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { createTaiController } from '../../src/utils/tai/host';
+import { teacherSeat } from '../../src/utils/tai/teacher/seat';
 // v6.8.8.10 s5 (Z0.2, rule 19): the paid brain answers only while his Paid brain permission is on, so every choice here is made with it on.
 import { setPaidBrainAllowed } from '../../src/utils/tai/brains/paidBrainPrefs';
 const setPaidChoice: typeof choosePaidModel = c => { setPaidBrainAllowed(true); choosePaidModel(c); };
@@ -489,10 +491,14 @@ await withLauncher([], async L => {
 });
 
 /* ── the wiring the engine tests above stand on (read as text) ── */
-proves({ ...C, id: 'v6888.s9.h1.6e4.host_ts_hands_the_paid_brain_his_screen_only_with_the_switch_on_in_both_tool_lists', sourceRef: 'host.ts toolList and setTeacherSeat toolsFor (screen: brain !== paid || both desk and hands)' }, () => {
-  const src = readFileSync('src/utils/tai/host.ts', 'utf8');
-  assert.equal((src.match(/screen: brain !== 'paid' \|\| paidMaySee\('desk'\)/g) ?? []).length, 2, 'the seat\'s list and the teacher\'s both pass the one switch (desk alone, s9A D3)');
-  assert.ok(!/paidMaySee\('desk'\) && paidMaySee\('hands'\)/.test(src), 'and hands is not a second condition');
+await provesAsync({ ...C, id: 'v6888.s9.h1.6e4.host_ts_hands_the_paid_brain_his_screen_only_with_the_switch_on', sourceRef: 'host.ts toolsFor (the deep seat\'s list, and the teacher\'s: teacher/seat.ts toolsFor)' }, async () => {
+  // v6.8.8.11 s3 (Gate C, rule 19): the teacher's list is the seat's own `toolsFor`, so the switch is in one place; proved on what the host hands out.
+  localStorage.clear(); createTaiController({});
+  const offered = (brain: 'pcc' | 'paid') => JSON.stringify(teacherSeat()!.toolsFor(undefined, brain));
+  assert.ok(offered('pcc').includes('read_window'), 'the private cloud reads it'); assert.ok(!offered('paid').includes('read_window'), 'the paid brain: not with "your desk and screen descriptions" off');
+  setPaidMaySee('desk', true);
+  assert.ok(offered('paid').includes('read_window'), 'and with it on');
+  localStorage.clear();
 });
 proves({ ...C, id: 'v6888.s9.h2.7l.the_stand_in_hands_read_the_one_list_of_operations_and_the_one_rule_file', sourceRef: 'native-operations.mjs hands/handsExecutor; fixture-senses.mjs imports hands-acts.mjs (rule 22)' }, () => {
   assert.ok((NATIVE_OPERATIONS as Record<string, readonly string[]>).hands.includes('readFront')); assert.ok((NATIVE_OPERATIONS as Record<string, readonly string[]>).handsExecutor.includes('insert'));

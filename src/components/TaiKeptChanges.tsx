@@ -1,4 +1,4 @@
-// ── TaiKeptChanges.tsx (v6.8.8.8 session 2, S2) — "What she changed" (Check-up › Health › Sleep since v6.8.8.9 s9 C4) ──
+// ── TaiKeptChanges.tsx (v6.8.8.8 session 2, S2) — "What she changed" (Check-up › System & Spend › Sleep since v6.8.8.9 s9 C4) ──
 // v6.8.8.9 s9 (C4) [Ty, 12-11]: it moved off Today (Today shows today) to the sleep pane, beside the passes that made the
 // changes (SleepHealth.tsx). Its rows, Undo and "Undo all learned from test runs" are unchanged.
 // Every change the sleep pass kept that still stands, each with its Why and its own Undo, and what test runs already

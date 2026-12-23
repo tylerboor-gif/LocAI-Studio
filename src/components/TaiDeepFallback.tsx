@@ -1,5 +1,5 @@
 /**
- * v6.8.8.7 session 2 (Gate D2) — Abilities › Brains & Hub: who answers a deep question when Apple's private cloud cannot
+ * v6.8.8.7 session 2 (Gate D2) — Abilities › Automations & Retention › Advanced: who answers a deep question when Apple's private cloud cannot
  * (at its limit, not running, or an error before any word). Three pills: "Ask me", "Cloud Pro, then ask" (the default),
  * "Cloud Pro, then Qwen". Cloud Pro is the "TAI Cloud Pro" shortcut: when it is not on this Mac the card says how to add
  * it, and the chart skips it.

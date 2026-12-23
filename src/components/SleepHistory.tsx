@@ -1,4 +1,4 @@
-// ── SleepHistory (v6.8.8.3 Gate E4) — Check-up › Health › Sleep: what each pass looked at, found and changed ──
+// ── SleepHistory (v6.8.8.3 Gate E4) — Check-up › System & Spend › Sleep: what each pass looked at, found and changed ──
 // The last 7 days, grouped by day, newest first. Each pass is one compact row that opens in place (no scrolling list):
 // when it ran and for how long, whether it was quiet, what it looked at, what it found and the bar each candidate
 // missed, what it changed (with its replay or evidence, who proposed and who judged it, its watch progress and Undo),

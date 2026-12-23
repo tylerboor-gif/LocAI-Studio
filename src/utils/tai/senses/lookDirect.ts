@@ -505,7 +505,7 @@ export async function directLook(o: { source: LookSource; question: string | nul
     const opts = { question: o.question ?? undefined, retain: lookRetainPreference() };
     await (deps.bind ? confirmLook(opts, deps.bind) : confirmLook(opts));
     const look = takeArmedLook(operationId);
-    return look ? { kind: 'look', look } : gone();
+    return look ? { kind: 'look', look: o.brain ? { ...look, brain: o.brain } : look } : gone();
   } catch (e) {
     const msg = String((e as Error)?.message ?? e).slice(0, 200);
     if (current() && lookState().phase !== 'refused') setLookPhase(e instanceof NativeCallError && REFUSED.has(e.code) ? 'refused' : 'failed', { source: o.source, detail: msg }, operationId);

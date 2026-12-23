@@ -1,7 +1,7 @@
 // ── LookSourcesSettings.tsx (v6.8.6.6, after Owner Checkpoint A) ─────────────────────────────────────────────────────
 // Where TIA looks: the camera for "look at my desk", the camera and display for an ordinary look. Ty: the picker was
-// buried in Diagnostics; it lives in Test Lab → Native capabilities, beside the camera and screen senses, built from the
-// shared Select and SettingRow blocks. Diagnostics keeps a read-only line pointing here.
+// buried in Diagnostics, then stood at the foot of System & Remote. Its one home is TIA › Abilities › Permissions & Sources
+// (v6.8.8.11 Gate Z.0), built from the shared Select and SettingRow blocks. Diagnostics keeps a read-only line pointing here.
 // Choosing a source is a default, never a permission: macOS access and each look's own capture grant still apply.
 // Listing cameras and displays captures nothing. A chosen device that is not connected is never silently replaced.
 import { useEffect, useState, useSyncExternalStore } from 'react';

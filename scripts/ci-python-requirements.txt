@@ -1,0 +1,7 @@
+# The Python packages LocAI's tests need, pinned once for sandbox CI, the milestone grid and the quick-lane
+# workflow. Pillow: the Qwen-fixture tests. The other three: the document worker's tests.
+# A package added here also needs its import name in scripts/ci-python.mjs (IMPORTS).
+Pillow==11.3.0
+python-docx==1.2.0
+python-pptx==1.0.2
+openpyxl==3.1.5

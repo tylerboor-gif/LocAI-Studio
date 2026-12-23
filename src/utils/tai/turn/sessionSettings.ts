@@ -19,7 +19,7 @@ export interface SettingsAtStart {
   /** "Use my Music library's names". */ musicLibrary: boolean;
   /** "Apps she never touches": how many, and how many of the seeds he paused. */ neverTouch: number; pausedSeeds: number;
   /** The Deep brain chosen (Private cloud, Cloud Pro or Qwen). */ deepBrain: string;
-  /** v6.8.8.9 s2 (0.1): the local seat's tools switch ("Qwen uses her tools (trial)"), beside the Deep brain. Named for the
+  /** v6.8.8.9 s2 (0.1): the local seat's tools switch ("Qwen uses her tools"), beside the Deep brain. Named for the
    *  seat, not the model: a private-cloud conversation's export never names Qwen (v6884-a5). */ localTools: boolean;
   /** The "Apple + Paid Cloud" card chosen for this run, and "What the paid brain may see", switch by switch. */ paidChosen: boolean; paidMaySee: Record<string, boolean>;
 }

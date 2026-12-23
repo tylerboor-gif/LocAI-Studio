@@ -96,7 +96,7 @@ await provesAsync({ claim: 'v6875.gate8.switch', id: 'v6875.gate8.switch_off_by_
   const c = hubCap();
   assert.equal(c.enabled, false, 'off by default'); assert.equal(c.readiness, 'ready', 'the Hub is there; only the switch is off');
   assert.equal(c.sources?.enabled.startsWith('capability switches'), true, 'What TAI can do shows its switch');
-  assert.equal(HUB_OFF, 'The Hub is switched off in What TIA can do.');
+  assert.equal(HUB_OFF, 'The Hub is switched off in Abilities.');
   saveHubLimits({ perJobUsd: 1, perDayUsd: 3 });   // even with both limits set, off is off
   assert.equal(hubGuard(), HUB_OFF);
   const start = await startFromWords(WORDS);
@@ -126,7 +126,7 @@ await provesAsync({ claim: 'v6875.gate8.limits', id: 'v6875.gate8.limit_unset_re
   assert.deepEqual(loadHubLimits(), { perJobUsd: null, perDayUsd: null }, 'both unset until Ty sets them');
   assert.equal(hubCap().approval.policy, 'refused', 'with no limits the Hub is refused like every spend');
   const none = await startFromWords(WORDS);
-  assert.match(none.text, /per-job and per-day limits are not set/); assert.match(none.text, /What TIA may do without asking/, 'and where to set them');
+  assert.match(none.text, /per-job and per-day limits are not set/); assert.match(none.text, /Abilities › Automations & Retention/, 'and where to set them');
   saveHubLimits({ perJobUsd: 1 });
   assert.match((await startFromWords(WORDS)).text, /the per-day limit is not set/);
   saveHubLimits({ perJobUsd: null, perDayUsd: 3 });
@@ -231,11 +231,11 @@ await provesAsync({ claim: 'v6875.gate8.never', id: 'v6875.gate8.each_never_acti
     const said = refuseOwnerOnly(a, J(id).name);
     assert.match(said, /is yours to do, not mine: /, a);
     // Ty's 11-22 ruling (v6.8.8 decision 6): the path to her space reads TIA.
-    assert.match(said, /Hub › Mission Control › “|TIA › What TIA may do without asking/, `${a}: says where`);
+    assert.match(said, /Hub › Mission Control › “|TIA › Abilities › Automations & Retention/, `${a}: says where`);
     assert.doesNotMatch(said, /\b(he|him|his)\b/i, 'no pronoun for the assistant');
   }
   assert.match(refuseOwnerOnly('accept', 'X'), /^Accepting the work is yours to do, not mine: Hub › Mission Control › “X” › Job › the decision card › Accept\.$/);
-  assert.match(refuseOwnerOnly('raise-limit', 'X'), /TIA › What TIA may do without asking/);
+  assert.match(refuseOwnerOnly('raise-limit', 'X'), /TIA › Abilities › Automations & Retention/);
   assert.match(ownerOnlyFor(J(id)), /The plan is ready and costs about \$0\.40\..*Go is yours to press: Hub › Mission Control › “.+” › Go\./, 'asked to approve a waiting plan: Go is Ty\'s, and where');
   // Run it to its result, as Ty pressing Go; then TAI is asked to accept: it is Ty's, and nothing is accepted.
   assert.deepEqual(full.go(id), { ok: true });

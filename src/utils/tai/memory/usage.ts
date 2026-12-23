@@ -46,6 +46,12 @@ export function noteRecall(turnId: string | undefined, items: RecalledItem[]): v
   recalls.delete(turnId);
   if (items.length) { recalls.set(turnId, items); bound(recalls, 16); }
 }
+/** v6.8.8.11 s4 (Gate C): what recall_past found joins what the turn recalled, so a correction right after it lands on it. */
+export function addRecall(turnId: string | undefined, items: RecalledItem[]): void {
+  if (!turnId || !items.length) return;
+  const have = recalls.get(turnId) ?? [];
+  recalls.set(turnId, [...have, ...items.filter(i => !have.some(h => h.id === i.id))]); bound(recalls, 16);
+}
 /** The turn is answered (or stopped waiting for recall): its recall, if any, is taken; anything arriving later is dropped. */
 export function closeRecall(turnId: string | undefined): void { if (!turnId) return; recalls.delete(turnId); closed.add(turnId); bound(closed, 200); }
 export function takeRecall(turnId: string | undefined): { turnId: string; items: RecalledItem[] } | null {

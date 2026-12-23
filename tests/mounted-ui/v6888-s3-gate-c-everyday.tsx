@@ -1,4 +1,4 @@
-// v6.8.8.8 session 3, Gate C (C4), mounted: the Abilities page's This Mac group says in one line what runs at his word, the four
+// v6.8.8.8 session 3, Gate C (C4), mounted: the Abilities page's Everyday commands group says in one line what runs at his word, the four
 // everyday cards (open an app, music controls, play something you name, open a page or a search) show "On her own" until he
 // sets a pill, a pill he sets stands and moves no other card, and a calendar event and a reminder keep their own review (no pill).
 // A stand-in launcher with the apps and media modules ready; nothing reads today's date; no Mac, no model, no network. $0.
@@ -32,7 +32,7 @@ const host = document.createElement('div'); document.body.appendChild(host);
 let root: ReturnType<typeof createRoot>;
 const q = (sel: string, within: ParentNode = host) => within.querySelector(sel) as HTMLElement | null, qa = (sel: string, within: ParentNode = host) => [...within.querySelectorAll(sel)] as HTMLElement[];
 const click = async (el: Element | null) => { assert.ok(el, 'the control is there'); await act(async () => { (el as HTMLElement).click(); await settle(); }); await act(async () => { await settle(); }); };
-const mount = async (group?: 'mac' | 'web') => { root = createRoot(host); await act(async () => { root.render(group ? <TaiCapabilitiesView group={group} /> : <TaiCapabilitiesView />); await settle(120); }); await act(async () => { await settle(120); }); };
+const mount = async (room?: 'hands') => { root = createRoot(host); await act(async () => { root.render(room ? <TaiCapabilitiesView room={room} /> : <TaiCapabilitiesView />); await settle(120); }); await act(async () => { await settle(120); }); };
 const unmount = async () => { await act(async () => root.unmount()); };
 const fresh = () => { resetShortcutPrefsForTests(); resetDispatcherForTests(); setDispatchInputsForTests(inputs); saveCloudPrefs({ ...CLOUD_PREF_DEFAULTS }); };
 const card = (id: string) => q(`[data-tai-capability="${id}"]`);
@@ -40,17 +40,17 @@ const picked = (id: string) => qa('[role="radio"]', q('[role="radiogroup"]', car
 const FOUR = [APP_OPEN_CAPABILITY, MEDIA_CAPABILITY, MEDIA_PLAY_CAPABILITY, BROWSER_CAPABILITY];
 
 try {
-  await provesAsync({ ...C, id: 'v6888.s3.c4.the_this_mac_group_says_what_runs_at_his_word_in_one_line_where_the_cards_sit', sourceRef: 'TaiCapabilitiesView EVERYDAY_LINE (data-tai-everyday-line) in the mac section' }, async () => {
+  await provesAsync({ ...C, id: 'v6888.s3.c4.the_this_mac_group_says_what_runs_at_his_word_in_one_line_where_the_cards_sit', sourceRef: 'TaiCapabilitiesView EVERYDAY_LINE (data-tai-everyday-line) in the everyday section' }, async () => {
     fresh(); await mount();
     try {
       const lines = qa('[data-tai-everyday-line]'); assert.equal(lines.length, 1, 'one line');
-      const section = q('[data-tai-ability-group="mac"]'); assert.ok(section, 'the This Mac group'); assert.ok(section!.contains(lines[0]!), 'inside the This Mac group'); assert.equal(lines[0]!.textContent, EVERYDAY_LINE);
+      const section = q('[data-tai-ability-group="everyday"]'); assert.ok(section, 'the Everyday commands group'); assert.ok(section!.contains(lines[0]!), 'inside it'); assert.equal(lines[0]!.textContent, EVERYDAY_LINE);
       assert.match(EVERYDAY_LINE, /^Opening an app, music, playing something you name, and a page or a search run when you ask, unless you set one to Asks first\./); assert.match(EVERYDAY_LINE, /An event and a reminder ask first unless you set them to On her own; your shortcuts still ask as before\.$/, 'v6.8.8.9 s9 (S8): an event and a reminder have the pill');
       for (const id of FOUR) assert.ok(section!.contains(card(id)), `${id}'s card is in the group the line is over`);
       assert.equal(qa('[data-tai-everyday-line]', q('[data-tai-ability-group="web"]') ?? document.createElement('div')).length, 0, 'not repeated in another group');
     } finally { await unmount(); }
-    fresh(); await mount('web');
-    try { assert.equal(qa('[data-tai-everyday-line]').length, 0, 'a view of another group does not carry it'); } finally { await unmount(); }
+    fresh(); await mount('hands');
+    try { assert.equal(qa('[data-tai-everyday-line]').length, 0, 'another room does not carry it'); } finally { await unmount(); }
   });
 
   await provesAsync({ ...C, id: 'v6888.s3.c4.the_four_everyday_cards_show_on_her_own_until_he_sets_a_pill_and_a_pill_he_set_stands', sourceRef: 'TaiCapabilitiesView abilityRuns → setCapabilityAsksFirst; resolve.ts ownerCreateChoice; declared.ts defaultChoice free' }, async () => {

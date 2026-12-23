@@ -7,7 +7,7 @@
 // the private cloud, each local model and the paid brain when chosen; each with minutes, private-cloud calls and dollars, and All);
 // All runs them in turn (one check-up posted after the other, each brain's own subjects; a replay seats each brain in turn and puts his
 // Deep brain choice back); a local replay makes no /tai/pcc/ call; K2 no option appears or greys out while a run goes (Start becomes
-// Stop), the run is silent and "As she is", and the arrangement and wording pills and Silent are on Workbench, not on the card.
+// Stop), the run is silent and "As she is", and the arrangement and wording pills and Spoken (v6.8.8.11 s5; it was Silent) are on Workbench.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { EventEmitter } from 'node:events';
@@ -161,7 +161,7 @@ await provesAsync({ ...C, id: 'v6889.s9.k2.nothing_appears_or_greys_out_while_a_
   const shape = () => qa(m.host, '[data-ins-check], [data-ins-check-brain]').map(b => `${b.getAttribute('data-ins-check') ?? b.getAttribute('data-ins-check-brain')}:${(b as HTMLButtonElement).disabled}`);
   try {
     assert.match(m.host.textContent ?? '', /She runs as she is set up right now, with your switches as they are\. Her answers are shown, not spoken\./);
-    assert.equal(q(m.host, '[data-sk-replay-arrangement]'), null, 'no arrangement pills on the card'); assert.equal(q(m.host, '[data-sk-replay-silent]'), null, 'no Silent switch: every run is silent');
+    assert.equal(q(m.host, '[data-sk-replay-arrangement]'), null, 'no arrangement pills on the card'); assert.equal(q(m.host, '[data-sk-replay-spoken]'), null, "the trial's Spoken is not on the card");
     await click(q(m.host, '[data-ins-check="replay"]')); await click(q(m.host, '[data-ins-check-brain="local:qwen3.5-4b"]'));
     const before = shape();
     await click(q(m.host, '[data-ins-check-start]'), 120);
@@ -175,7 +175,7 @@ await provesAsync({ ...C, id: 'v6889.s9.k2.nothing_appears_or_greys_out_while_a_
   serve();
   const props: InsightsTabProps = { summary: null, error: null, reload: () => undefined, model: 'both', range: '7d', visible: true, open: () => undefined };
   const w = await mount(<InsightsWorkbench {...props} />);
-  try { assert.ok(q(w.host, '[data-wb-replay-trial] [data-sk-replay-arrangement]'), 'the arrangement and wording pills are on Workbench'); assert.ok(q(w.host, '[data-wb-replay-trial] [data-sk-replay-silent]'), 'with Silent'); assert.ok(q(w.host, '[data-wb-replay-trial] [data-sk-replay-start]')); }
+  try { assert.ok(q(w.host, '[data-wb-replay-trial] [data-sk-replay-arrangement]'), 'the arrangement and wording pills are on Workbench'); assert.ok(q(w.host, '[data-wb-replay-trial] [data-sk-replay-spoken]'), 'with Spoken'); assert.ok(q(w.host, '[data-wb-replay-trial] [data-sk-replay-start]')); }
   finally { await w.unmount(); clean(); }
 });
 

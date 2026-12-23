@@ -1,0 +1,155 @@
+/* v6.8.8.11 session 5 (Gate C) and Gate Z.0 (Ty 12-22, locked: docs/reference/tia-design/supporting-spaces-v68811.html) — TIA's
+   supporting pages on the whole canvas: panes that go side by side as the page widens, and one row per source. The shared blocks carry
+   the look; this places them. */
+
+/* Z.0.1. Gate C1 kept every page to 1080 px; on Ty's 3440 px display that was a strip on the left. A page takes the room it has now, and
+   what must not stretch is kept where it is written: a paragraph has a reading width, and a row's controls stand beside its words. The
+   steps are the page's own width, not the window's (`tai-page`: a pinned rail or the sidebar counts), so nothing is squeezed.
+   A window of 1500 px gives a page of about 1190, 1350 about 1040, 960 about 700. */
+.tai-workspace, .ins-lens { container: tai-page / inline-size; }
+:is(.tai-workspace, .ins-lens) :is(p, .ui-surface-help) { max-width: 92ch; }
+
+/* C2: Abilities' rows. The three answers stand right after the source, under one line of headings, however wide the card is. */
+.tai-ability-help { margin: 0 2px 4px; }
+.tai-ability-section { min-width: 0; }
+.tai-sources { container: tai-sources / inline-size; display: grid; min-width: 0; padding: 6px 8px; }
+.tai-source { display: grid; grid-template-columns: minmax(0, 560px) 44px 178px 86px; gap: 4px 14px; align-items: center; padding: 9px 10px; border-radius: 12px; border-top: 1px solid var(--ui-glass-border); }
+.tai-source:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.tai-source.is-head { padding-block: 2px; border: 0; font-size: 11.5px; color: var(--text-dim); }
+.tai-source.is-head:hover { background: none; }
+.tai-source > div { min-width: 0; }
+.tai-source .ui-segmented { flex-wrap: nowrap; }
+.tai-source .ui-segment { white-space: nowrap; padding-inline: 9px; font-size: 12px; }
+.tai-source-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 14px; font-weight: 640; color: var(--text); }
+.tai-source-says { margin: 2px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-dim); text-wrap: pretty; }
+.tai-source-more { grid-column: 1 / -1; display: grid; gap: 6px; }
+.tai-source-foot { margin: 0; font-size: 12px; color: var(--text-dim); overflow-wrap: anywhere; }
+.tai-source[data-enabled="off"] .tai-source-title { font-weight: 560; }
+.tai-ability-advanced { display: grid; gap: var(--ui-gap); justify-items: stretch; }
+.tai-ability-advanced > .ui-button { justify-self: start; }
+/* In a column of its page (a laptop's two, an ultrawide's three) a row keeps its title and three answers on one line; what it says is under them. */
+@container tai-sources (max-width: 600px) {
+  .tai-source { grid-template-columns: minmax(0, 1fr) 44px 168px 82px; column-gap: 9px; }
+  .tai-source:not(.is-head) > .tai-source-what { display: contents; }
+  .tai-source-what > :not(.tai-source-title) { grid-column: 1 / -1; order: 1; margin: 0; }
+  .tai-source-more { order: 2; }
+}
+@container tai-sources (max-width: 460px) {
+  .tai-source { grid-template-columns: auto auto minmax(0, 1fr); gap: 6px 14px; }
+  .tai-source.is-head { display: none; }
+  .tai-source:not(.is-head) > .tai-source-what { display: block; grid-column: 1 / -1; }
+}
+
+/* Z.0.1: the groups of Permissions & Sources in two columns (three on an ultrawide), Automations beside what she does on her own. */
+.tai-perms { columns: 505px 3; column-gap: var(--ui-gap); }
+.tai-perms > .tai-ability-section { break-inside: avoid; margin: 0 0 20px; }
+.tai-auto-split, .tai-auto-side { display: grid; gap: 22px var(--ui-gap); min-width: 0; align-items: start; align-content: start; }
+@container tai-page (min-width: 1040px) { .tai-auto-split { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); } }
+
+/* C3: Memory. The list, the inspector and the Briefing Card side by side; on a narrower page the card takes the inspector's place while
+   its button is on; on the narrowest, one under the other. */
+.tmem-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ui-gap); align-items: start; }
+.tmem-split[data-briefing-open="no"] > .tmem-brief, .tmem-split[data-briefing-open="yes"] > .tmem-pane { display: none; }
+@container tai-page (min-width: 700px) {
+  .tmem-split { grid-template-columns: minmax(0, 380px) minmax(0, 1fr); }
+  .tmem-aside { grid-column: 1 / -1; }
+}
+@container tai-page (min-width: 1180px) {
+  .tmem-split { grid-template-columns: minmax(340px, 390px) minmax(0, 1fr) minmax(350px, 420px); }
+  .tmem-split[data-briefing-open] > :is(.tmem-brief, .tmem-pane) { display: grid; }
+  .tmem-briefing-toggle { display: none; }
+  .tmem-aside { grid-column: auto; }
+}
+.tmem-inspect { container: tmem-inspect / inline-size; display: grid; gap: 4px 28px; align-items: start; min-width: 0; }
+.tmem-inspect-part { min-width: 0; }
+.tmem-inspect :is(p, h4, .tmem-facts, .tmem-list) { width: fit-content; max-width: 100%; }   /* as wide as its words: what is beside them is free (Mini TIA may stand there) */
+.tmem-side .tmem-picks { max-height: max(420px, calc(100vh - 430px)); overflow-y: auto; }
+.tmem-aside { align-content: start; }
+.tmem-aside .tmem-list { max-height: max(420px, calc(100vh - 430px)); overflow-y: auto; }
+.tmem-handover { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding-top: 10px; border-top: 1px solid var(--ui-glass-border); }
+.tmem-side, .tmem-pane, .tmem-brief, .tmem-aside { display: grid; gap: 10px; min-width: 0; align-content: start; }
+.tmem-pane-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.tmem-pane-head h3 { margin: 0; font-size: 16px; }
+.tmem-picks { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.tmem-pick { width: 100%; display: grid; gap: 4px; padding: 9px 10px; text-align: left; background: none; border: 0; border-radius: 12px; color: var(--text); font: inherit; font-size: 13.5px; line-height: 1.4; cursor: pointer; }
+.tmem-pick:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.tmem-pick[aria-current="true"] { background: color-mix(in srgb, var(--text) 9%, transparent); }
+.tmem-pick-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tmem-pick-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 11.5px; color: var(--text-dim); }
+.tmem-tag { color: color-mix(in srgb, var(--accent) 70%, var(--text)); }
+.tmem-star { color: var(--ui-amber); }
+.tmem-full { margin: 0 0 10px; font-size: 15px; line-height: 1.55; color: var(--text); white-space: pre-wrap; text-wrap: pretty; }
+.tmem-link { flex: 0 1 auto; min-width: 0; padding: 4px 6px; margin: -4px -6px; text-align: left; background: none; border: 0; border-radius: 8px; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.tmem-link:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+:is(.tmem-pick, .tmem-link):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tmem-side form.tmem-row { flex-wrap: nowrap; margin: 0; }
+.tmem-topics { display: grid; gap: 8px; }
+.tmem-pane .tmem-facts { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; font-size: 13px; }
+.tmem-facts > div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 10px; }
+.tmem-facts dt { color: var(--text-dim); }
+.tmem-facts dd { margin: 0; overflow-wrap: anywhere; }
+.tmem-briefing { display: grid; gap: 10px; }
+.tmem-briefing .ins-bar { display: block; }
+.tmem-pane .tmem-list { max-height: none; overflow: visible; }
+/* The inspector's own width: what a memory says and its topics, what it is linked to, and where it came from, side by side on an ultrawide. */
+.tmem-pane { container: tmem-pane / inline-size; }
+@container tmem-pane (min-width: 980px) { .tmem-inspect { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); } .tmem-inspect-part:first-child { grid-row: span 2; } .tmem-inspect .tmem-subhead:first-child { margin-top: 0; } }
+@container tmem-pane (min-width: 1500px) { .tmem-inspect { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.8fr); } .tmem-inspect-part:first-child { grid-row: auto; } }
+
+/* C4: Check-up. The page scrolls inside itself, right under its title, so its toolbar slid half out of sight; it stays at the top of
+   the page now, whole, with what is under it passing behind. */
+.ins-lens > .ins-toolbar { position: sticky; top: -6px; z-index: 6; margin: -6px -8px 14px; padding: 8px; border-radius: 16px; background: var(--ui-glass); -webkit-backdrop-filter: blur(22px) saturate(1.2); backdrop-filter: blur(22px) saturate(1.2); }
+.ins-lens .ins-check-picks { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.ins-lens .ins-health-meters { grid-template-columns: repeat(auto-fit, minmax(max(min(200px, 100%), 34%), 1fr)); }
+.tmem-brief .tmem-list { max-height: none; overflow: visible; }
+.ins-lens > .ins-check-strip { margin-bottom: var(--ui-gap); }
+.ins-top, .ins-top-side { display: grid; gap: var(--ui-gap); align-items: start; align-content: start; min-width: 0; }
+@container tai-page (min-width: 1040px) { .ins-top { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); } }
+.ins-lens .ins-brain-grid { grid-template-columns: repeat(auto-fill, minmax(max(260px, 15%), 1fr)); }
+.ins-lens .sk-grid { grid-template-columns: repeat(auto-fill, minmax(max(min(300px, 100%), 22%), 1fr)); }
+/* System & Spend: what runs now and how fast in two columns, the parts and what they cost in the third, on an ultrawide. */
+.ins-health .ui-page-main, .ins-health .ui-page-side { min-width: 0; }
+@container tai-page (min-width: 1040px) { .ins-lens .ui-page-columns { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); } }
+@container tai-page (min-width: 1900px) {
+  .ins-lens .ui-page-columns { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  .ins-health .ui-page-main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-gap); align-items: start; }
+}
+
+/* Activity: conversations, what she did, and the conversation he is reading, side by side; the reader is the sheet on a narrower page
+   (TaiTranscriptHistory.tsx TRANSCRIPT_BESIDE_PX). */
+.tai-history-columns { min-width: 0; }
+.tai-history-row[aria-current="true"] { background: color-mix(in srgb, var(--text) 7%, transparent); }
+@container tai-page (min-width: 1180px) {
+  .tai-activity-columns { display: grid; grid-template-columns: minmax(330px, 1fr) minmax(0, 2.6fr); gap: var(--ui-gap); align-items: start; }
+  .tai-activity-columns:has(.tai-history-reader) { grid-template-columns: minmax(330px, 1fr) minmax(0, 1.7fr) minmax(360px, 1.1fr); }
+  .tai-activity-conversations, .tai-history-columns { display: contents; }
+  .tai-activity-columns .tai-activity-main { order: 1; }
+  .tai-history-reader { order: 2; position: sticky; top: 16px; max-height: calc(100vh - 120px); overflow-y: auto; }
+}
+[data-tai-ability-group="automations"] { container-type: inline-size; min-width: 0; }
+
+/* Today: what needs him beside what she is working on, and his day in the last column, on an ultrawide. */
+@container tai-page (min-width: 1040px) { .tai-today .ui-page-columns { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); } }
+@container tai-page (min-width: 1900px) {
+  .tai-today .ui-page-columns { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  .tai-today .ui-page-main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-gap); align-items: start; }
+}
+
+/* System & Remote: readiness and what she sees beside remote access; her senses under both, across the page. */
+.ttune-native [data-tai-readiness-check] { justify-self: start; }
+@container tai-page (min-width: 1040px) {
+  .tai-workspace .ttune-native { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); grid-template-rows: auto 1fr auto; align-items: start; }
+  .ttune-native > [data-tai-readiness-home] { grid-area: 1 / 1; }
+  .ttune-native > [data-tai-vision-preferences] { grid-area: 2 / 1; }
+  .ttune-native > [data-tai-remote-access] { grid-area: 1 / 2 / span 2 / auto; }
+  .ttune-native > [data-native-capabilities] { grid-column: 1 / -1; }
+}
+@container tai-page (min-width: 1900px) { .tai-workspace .ncl-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* Customize stood on the first card's corner on the pages with no tabs beside it: there it has a line of its own. */
+.tai-workspace:is([data-tai-workspace="native"], [data-tai-workspace="voice"]):not([data-customizing="true"]) > .tai-workspace-tools { position: static; margin: -6px 0 10px; justify-content: flex-end; }
+
+/* The side rail (Z.0.2): one line for each thing that opens, and the same left edge from top to bottom. */
+.taui-model-settings .ui-detail-pill::after, .taui-brain-settings .ui-detail-pill::after { content: "\00a0\00a0▸"; }
+.taui-param-folds { flex-direction: column; align-items: stretch; gap: 6px; margin-top: 2px; }
+.taui-param-folds .ui-detail { display: flex; align-items: center; gap: 8px; }
+[data-tai-usage-slot] { padding: 0 14px 10px; }

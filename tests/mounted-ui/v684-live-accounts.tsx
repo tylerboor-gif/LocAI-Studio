@@ -36,7 +36,7 @@ await provesAsync({claim:['v684.d04','v684.d05','v684.d06','v684.d10','v684.d12'
   assert.match(text(r.root),/Eligible Free.*unverified/);assert.match(text(r.root),/audio and content to improve/);
   // v6.8.8.10 s3 (A3), rule 19: the per-session approval switch is gone; the standing switch is the approval.
   assert.equal(r.root.findAll(n=>n.type==='button'&&n.props['data-google-live-consent'] !== undefined).length,0,'no per-session approval switch');
-  assert.match(text(r.root),/Turn on Cloud voice sessions under Abilities › Controls › Spending money/);
+  assert.match(text(r.root),/Turn on Cloud voice sessions under Abilities › Overview › Spending money/);
   await act(async()=>{saveRealtimePrefs({voices:true});});
   start=r.root.findAll(n=>n.type==='button'&&n.props['data-tai-session']==='start')[0];assert.equal(start.props.disabled,false);
   await act(async()=>start.props.onClick());assert.equal(starts.length,1);assert.equal(starts[0][0],'gemini-live-free');assert.equal(starts[0][1].profileId,'gemini-live-free');assert.equal(starts[0][1].audioEgressConsent,true);assert.equal(starts[0][1].allowUnknownExposure,undefined,'v6.8.4.1 R3 — Free carries no spend authority');assert.equal(starts[0][1].budgetMode,undefined);assert.equal(starts[0][1].budgetUsd,undefined);assert.equal(starts[0][1].tools.length,0);

@@ -22,6 +22,7 @@ import { noteReplacingCause, replySpeaking, setReplySpeakingProbe } from '../uti
 import { stopTripPreparationReads } from '../utils/tai/hands/tripPreparation';
 import { nativeExecutionPresence, subscribeNativeExecution, stopNativeExecution } from '../utils/tai/hands/nativeExecution';
 import { TaiCapabilitiesWorkspace } from './TaiCapabilitiesWorkspace';
+import { LookSourcesSettings } from './LookSourcesSettings';
 import {taiSessionPresentation, replyInProgress} from './tai/sessionPresentation';
 /* ── TaiAppHost (v6.8.5.3 Gate A) — the one persistent TAI ─────────────────────────────────────────────────────────
  * Mounted once by the app shell, outside every keep-alive page, so TAI's lifetime is LocAI's rather than Test Lab's.
@@ -72,14 +73,14 @@ import { createMemoryObserver } from '../utils/tai/memory/observer';
 import { armAmbient, getAmbient, armedPhrases, loadWakeSetup } from '../utils/tai/ambient/ambient';
 import { useAmbientLifecycle } from '../utils/tai/ambient/useAmbientLifecycle';
 import { BackgroundPresenceRetiredNotice, AmbientListeningSetting } from './TaiAlwaysOnPanel';
-import { TaiReadinessCheck, TaiReadinessReport } from './TaiReadinessCheck';   // v6.8.8.9 s9 (C1): the one button, in Settings › This Mac
+import { TaiReadinessCheck, TaiReadinessReport, READINESS_WORD } from './TaiReadinessCheck';   // v6.8.8.9 s9 (C1): the one button, in Settings › System & Remote
 import { checkTaiReadiness, type ReadinessReport } from '../utils/tai/taiReadiness';
 import { fetchPocketRoster, resolveEffectiveVoice, resolveEffectiveVoiceDetailed, composerVoices, type PocketRoster } from '../utils/tai/effectiveVoice';
 import { createKeepReady, syncKeepWarm, postKeepReadyTrace, partsNotReady, KEEP_READY_MODES, KEEP_READY_START_DELAY_MS } from '../utils/tai/keepReady';
 import { submitTypedTurn, TYPED_START_MODES } from '../utils/tai/typedTurn';
 import { startRemoteRelay } from '../utils/tai/remote/remoteRelay';
 import { resolveTaiCapabilities, loadCapabilityInputs } from '../utils/tai/capabilities/resolve';
-import { TaiRailStatus } from './TaiNativeRail';
+import { TaiRailLinks, TaiRailStatus, type TaiRailPage } from './TaiNativeRail';
 import { TaiMemoryPanel } from './TaiMemoryPanel';
 import { DetailPill } from './ui';
 import { requestLabView } from '../utils/tai/insights/labNav';
@@ -150,15 +151,19 @@ import { startTaiLibraryRetention } from '../utils/tai/library/taiLibrary';
 import { loadCloudPrefs, subscribeCloudPrefs, cloudPrefsRevision } from '../utils/tai/cloudPrefs';
 import type { MeetingMinutes } from '../utils/tai/scribe/minutes';
 import { TaiWorkingMode } from './TaiWorkingMode';
-import { TaiSetupCard } from './TaiSetupCard';
 import { accentOfCard } from '../utils/tai/brainAccent';
-import { paidChoice, selectPaidCard, subscribePaidChoice, paidChoiceRevision } from '../utils/tai/brains/paidChoice';
+import { paidChoice, paidModelOf, providerName, selectPaidCard, subscribePaidChoice, paidChoiceRevision } from '../utils/tai/brains/paidChoice';
 import { paidCardStandingNote, subscribePaidBrainAllowed, paidBrainAllowedRevision } from '../utils/tai/brains/paidBrainPrefs';   // v6.8.8.10 s5 (0.1)
 import { readLocalSeatStatus } from '../utils/tai/brains/localSeat';   // v6.8.8.10 s5 (0.2)
 import { documentWorkActive, subscribeDocumentWork, documentWorkRevision } from '../utils/tai/documents/docWorkSignal';   // v6.8.8.10 s5 (Gate C2)
 import { dockSummary, takeDockPlacements } from './tai/dockStats';
 import { emitHandsEvent, currentExecution, currentWork, subscribeExecution } from '../utils/tai/hands/events';
 import { watchSleepWork } from '../utils/tai/sleep/sleepWork';
+import { endBackground } from '../utils/tai/jobs/background';   // v6.8.8.11 s2 (Gate A)
+import { useBackgroundWork } from './useBackgroundWork';
+import { thoughtNow } from '../utils/tai/turn/thoughtNow';   // v6.8.8.11 s5 (Gate A)
+import { TaiCloudVoicePreviews } from './TaiCloudVoicePreviews';   // v6.8.8.11 s2 (Gate B)
+import { previewActive, stopPreview } from '../utils/tai/voicePreviews';
 import { noteRealtimeSession, noteRealtimeSelected, sessionSpendUsd } from '../utils/tai/brains/realtimeSpend';
 import { isRealtimeVoiceMode, realtimeVoiceFor, realtimeVoiceRoster, REALTIME_VOICE_MODES } from '../utils/tai/realtimeVoices';   // v6.8.8.10 s5 (0.8)
 /** v6.8.8 D2: how often Mini TAI's placement counts are written (a row only when there were placements). */
@@ -273,8 +278,14 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const session = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   useEffect(() => { noteRealtimeSession(session); }, [session]);
   useSyncExternalStore(subscribeDocumentWork, documentWorkRevision, documentWorkRevision);   // v6.8.8.10 s5 (Gate C2)
+  const background = useBackgroundWork();   // v6.8.8.11 s2 (Gate A): the sleep pass, a check-up and her note, while they run
+  /* A conversation ends the sleep pass at once in the launcher, and the page's next read of it is up to 20 s away: the mark ends
+     with the conversation's start, so a short one is not followed by a "Dreaming" that is over. If the pass does go on (a cloud voice
+     session), the next read says so. */
+  const conversing = session.sessionId != null && !['idle', 'stopped', 'error'].includes(session.state);
+  useEffect(() => { if (conversing) endBackground('dreaming'); }, [conversing]);
   const documentWorkNow = documentWorkActive();   // v6.8.8.9 s9 (0.8): the realtime voices' estimate on the top bar's chip
-  useSyncExternalStore(subscribePaidChoice, paidChoiceRevision, paidChoiceRevision);   // v6.8.8.7 s4 (P1): the paid card is selected or left
+  const paidRev = useSyncExternalStore(subscribePaidChoice, paidChoiceRevision, paidChoiceRevision);   // v6.8.8.7 s4 (P1): the paid card is selected or left
   useSyncExternalStore(subscribePaidBrainAllowed, paidBrainAllowedRevision, paidBrainAllowedRevision);   // v6.8.8.10 s5 (0.1): his Paid brain switch blocks or frees the card
   const [transportState, setTransportState] = useState<Partial<Record<TaiSessionMode, { available: boolean | null; reason?: string; readiness?: TaiReadiness }>>>({});
   const voiceAdapterFor = useCallback((mode: TaiSessionMode) => controller.adapterFor(mode), [controller]);
@@ -542,7 +553,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   // v6.8.6.3 Gate C: deep links open the matching Test Lab header pill.
   const openActivity = useCallback((id: string) => { setActivityFocus(id); facts.requestView?.('tai-activity'); }, [facts]);
   /* v6.8.8.3 Gate B: model health is TIA › Check-up; TIA's memory is its own page. */
-  const openModelHealth = useCallback(() => { requestLabView('overview'); }, []);
+  const openPage = useCallback((page: TaiRailPage) => { if (page === 'checkup') requestLabView('scoreboard'); else facts.requestView?.(page); }, [facts]);
   const openMemory = useCallback(() => { facts.requestView?.('tai-memory'); }, [facts]);
 
   /* v6.8.5.3 Gate B — looks work from Mini TAI on any workspace. A look is bound to the workspace it was asked on: a
@@ -601,18 +612,24 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     const a = mode === 'text' ? null : controller.adapterFor(mode);
     const d = a?.disclosure;
     a?.dispose();
+    /* v6.8.8.11 Gate Z.0. Cause: with "Apple + Paid Cloud" chosen the rail still said "No cost. No paid provider request.": the session is the
+       same one, and its own words know nothing of the paid brain in the deep seat. */
+    const paidDeep = mode === 'qwen-apple' ? paidModelOf(paidChoice()?.model ?? '') : undefined, key = paidDeep ? providerName(paidDeep.provider) : '';
     return {
       mode, label: TRANSPORT_LABEL[mode], available: transportState[mode]?.available ?? (mode === 'text' || mode === 'fixture' ? true : null), reason: transportState[mode]?.reason,
       readiness: mode === 'text' || mode === 'fixture' ? 'ready' : transportState[mode]?.readiness,
       resumeExpiresAt: a?.resumptionAvailable?.(voiceIds[mode] ?? null)?.expiresAt,
       costClass: d?.costClass, tokenRatesLabel: d?.tokenRatesLabel, profileId: d?.profileId, profileRevision: d?.profileRevision, tier: d?.tier,
-      egress: d?.egress ?? 'none', billing: d?.billing ?? 'Nothing is sent anywhere.', privacy: d?.privacy ?? 'Typed text stays in this session.',
+      egress: d?.egress ?? 'none',
+      ...(paidDeep ? { costWord: 'On your key.', billing: `Deep turns are billed to your ${key} key; quick ones, answered on this Mac, cost nothing. Each turn says its cost.`,
+        privacy: `macOS recognizes and speaks on this Mac; audio never leaves it and is not stored. A deep question goes to ${key}, with only the sources you let it see. Headphones make talking over TIA reliable.` }
+        : { billing: d?.billing ?? 'Nothing is sent anywhere.', privacy: d?.privacy ?? 'Typed text stays in this session.' }),
       ratePerMinuteUsd: d?.ratePerMinuteUsd ?? null, rateSource: d?.rateSource ?? null, rateAsOf: d?.rateAsOf ?? null, ...(d?.takes ? { takes: d.takes } : {}),
       bargeIn: a?.capabilities.bargeIn ?? 'stop-control-only',
       configId: startConfigId(mode, modelConfigValues()),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [controller, transportState, profileVersion, session.recovery, session.sessionId, voiceIds, configVersion, fixtures]);
+  }), [controller, transportState, profileVersion, session.recovery, session.sessionId, voiceIds, configVersion, fixtures, paidRev]);
 
   // Successful validation metadata is not a credential replacement.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -622,7 +639,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const startSession = async (mode: TaiSessionMode, consent?: TaiPaidConsent, o: { capture?: boolean } = {}) => {
     setSessionBusy(true); setError('');
     setStartedWith(modelConfigValues());
-    // v6.8.8.9 s9 (C1): readiness is checked by itself when a conversation starts (quiet: the status line, the side rail's report and Settings › This Mac show it; it never delays the start)
+    // v6.8.8.9 s9 (C1): readiness is checked by itself when a conversation starts (quiet: the status line, the side rail's report and Settings › System & Remote show it; it never delays the start)
     if (mode !== 'text' && mode !== 'fixture') void checkReadiness(mode, { quiet: true }).catch(() => undefined);
     try {
       if (o.capture !== false) await warmWalkDone();   // 0.1e: the microphone opens when her voice, Senses and her model are warm; typing never waits
@@ -642,7 +659,9 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     const emergencyStop = (e: KeyboardEvent) => {
       const current = controller.getSnapshot();
       if (e.repeat || !e.ctrlKey || !e.altKey || e.metaKey || !(e.code === 'Period' || e.key === '.')) return;
-      if (current.mode !== 'text' && !ENDED.includes(current.state)) { e.preventDefault(); e.stopPropagation(); ownerStop(); }
+      // v6.8.8.11 s2 (Gate B): a voice preview he is hearing is what Stop means; it never ends "Hey TIA" listening under it.
+      if (previewActive()) { e.preventDefault(); e.stopPropagation(); stopPreview(); }
+      else if (current.mode !== 'text' && !ENDED.includes(current.state)) { e.preventDefault(); e.stopPropagation(); ownerStop(); }
       else if (sayingNow()) { e.preventDefault(); e.stopPropagation(); stopSaying(); }   // v6.8.7.3 D4: a Say with no conversation open
     };
     window.addEventListener('keydown', emergencyStop, true);
@@ -790,6 +809,10 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   // longer sits in the stage's approvals slot, so it never shifts the stage or the composer.
   const termsBookings = useTermsShown(bookings, replyInProgress(session));
   const termsCard = termsBookings.length ? <TaiTermsCards bookings={termsBookings} onChanged={() => void reloadBookings()} /> : null;
+  /* v6.8.8.11 s2 (Gate B): why a cloud voice preview may not play now: its sound would go into his minutes, or into a conversation
+     that is listening. Waiting for "Hey TIA" is not a conversation (LocAI Voice drops what is not said to her). */
+  const previewBlocked = ['starting', 'scribing', 'stopping'].includes(scribe.phase) ? 'TIA is taking minutes, so voice previews wait.'
+    : live && session.mode !== 'text' && !(ambient.armed && !ambient.engaged) ? 'A voice conversation is open. End it to hear a preview.' : null;
   const composerControls = <>
     {composerHasVoice ? <VoicePill key={composerMode} compact label="Voice" mode={composerMode} value={effectiveVoiceFor(composerMode) ?? undefined} voices={isRealtimeVoiceMode(composerMode) ? voices[composerMode] ?? realtimeVoiceRoster(composerMode) : composerVoices(voices[composerMode], pocketRoster)} settling={voices[composerMode] === undefined && voiceDiscovery[composerMode]?.state !== 'error'} discovery={isRealtimeVoiceMode(composerMode) ? { state: 'ready' } : voices[composerMode] === undefined && pocketRoster && voiceDiscovery[composerMode]?.state !== 'loading' ? { state: 'ready' } : voiceDiscovery[composerMode]} qwenOnlyVoices={qwenOnlyVoices}
       onOpen={() => loadVoices(composerMode)} onRefresh={() => loadVoices(composerMode, true)} onPick={id => chooseVoice(composerMode, id)}
@@ -830,6 +853,10 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   }, [route]);
 
   if (!taiMounted) return null;
+  // v6.8.8.11 s5 (Gate B): the readiness check of the brain he has picked, and its word on the rail's pill.
+  const checkedNow = readiness?.mode === composerMode ? readiness : null, readinessNow = { report: checkedNow?.report ?? null, checking: !!checkedNow?.checking, error: checkedNow?.error,
+    hint: !checkedNow ? undefined : checkedNow.checking ? 'Checking…' : checkedNow.error ? 'Check failed' : checkedNow.report ? READINESS_WORD[checkedNow.report.overall] : undefined };
+  const thought = thoughtNow(session);   // v6.8.8.11 s5 (Gate A): the newest reply's thinking, only when its model really sent some
   const portal = (node: ReactNode, el: HTMLElement | null) => embedded ? node : el ? createPortal(node, el) : null;
   const slot = (set: (el: HTMLElement | null) => void, name: string) => <div ref={set} data-tai-host-slot={name} style={{ display: 'contents' }} />;
   const selected = labActive && facts.selected;
@@ -842,10 +869,19 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       <TaiSayingNow />
       {/* v6.8.6.4 Gate 5: the signal bars hold steady once TAI's reply has started (text or audio). */}
       {/* v6.8.8.2 E2: Mini TIA's bubble carries her action line; the drawer carries the browser task's live view. */}
-      {taiMounted && <TaiDelivery session={session} termsCard={termsCard} hands={handsProp && HANDS_LIVE.includes(handsProp.state) ? `Simulation · ${handsProp.state}` : null} liveView={<BrowserLiveView onResume={() => { void submitTyped('go ahead'); }} />} />}
+      {taiMounted && <TaiDelivery thought={thought} work={background.nodes} session={session} termsCard={termsCard} hands={handsProp && HANDS_LIVE.includes(handsProp.state) ? `Simulation · ${handsProp.state}` : null} liveView={<BrowserLiveView onResume={() => { void submitTyped('go ahead'); }} />} />}
       {taiMounted && <TaiRemoteGlyph answering={!!session.activeResponseId && session.turns.some(t => t.role === 'assistant' && t.responseId === session.activeResponseId && (t.generatedText.length > 0 || t.delivery === 'playing'))} />}
-      {/* RESUME_AFTER_G2 G2b item 4 [T]: below the settings, in Ty's order: Shortcuts, then Readiness, then TIA session usage last. */}
-      {labActive && facts.usageRailEl && createPortal(<><TaiShortcutsPanel /><TaiReadinessReport report={readiness?.mode === composerMode ? readiness.report : null} checking={readiness?.mode === composerMode && readiness.checking} error={readiness?.mode === composerMode ? readiness.error : undefined} modeLabel={TRANSPORT_LABEL[composerMode] ?? composerMode} /><TaiRailStatus onOpenDiagnostics={openModelHealth} /><div ref={setDiagnosticsEl} data-tai-diagnostics-slot /><BackgroundPresenceRetiredNotice /><TaiSessionUsage session={session} /></>, facts.usageRailEl)}
+      {/* v6.8.8.11 s5 (Gate B; Ty 12-22, locked): the end of the rail: Shortcuts, Readiness and Diagnostics as quiet pills, the
+          links to her pages, then this session's usage last. Readiness says its result on the pill's own line. */}
+      {labActive && facts.usageRailEl && createPortal(<>
+        <div className="tai-rail-folds" data-tai-rail-folds="host">
+          <DetailPill title="Shortcuts" data-tai-rail-fold="shortcuts"><TaiShortcutsPanel /></DetailPill>
+          <DetailPill title="Readiness" hint={readinessNow.hint} data-tai-rail-fold="readiness"><TaiReadinessReport report={readinessNow.report} checking={readinessNow.checking} error={readinessNow.error} modeLabel={TRANSPORT_LABEL[composerMode] ?? composerMode} /></DetailPill>
+          <div ref={setDiagnosticsEl} data-tai-diagnostics-slot />
+        </div>
+        <TaiRailStatus />
+        <TaiRailLinks onOpen={openPage} />
+        <BackgroundPresenceRetiredNotice /><TaiSessionUsage session={session} /></>, facts.usageRailEl)}
       {/* v6.8.5.3 Gate B — the one retained approval: an ambient-originated look request (fail-closed in 8 s). */}
       <TaiLookConsent />
       <TaiCompanion
@@ -853,6 +889,8 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         nativeBuilding={nativeBuilding}
         working={work}
         handsAction={handsAction}
+        background={background.look}   // v6.8.8.11 s2 (Gate A)
+        thought={thought}   // v6.8.8.11 s5 (Gate A)
         documentWork={documentWorkNow}   // v6.8.8.10 s5 (Gate C2): her Document work look while a document tool runs
         dockSpendUsd={sessionSpendUsd(session)}   // v6.8.8.10 s5 (0.7): Mini TIA's dock reads the chip's own figure, computed here
         onOpenCompanion={() => requestTestLabView('tai-companion')}
@@ -867,7 +905,6 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         stageVisible={labActive}
         renderSettings={facts.settingsRailEl && labActive ? node => createPortal(node, facts.settingsRailEl!) : undefined}
         workingMode={<TaiWorkingMode local={['apple-intelligence', 'qwen-apple', 'qwen-local', 'qwen-text'].includes(composerMode)} />}
-        setup={<TaiSetupCard session={session} local={['apple-intelligence', 'qwen-apple', 'qwen-local', 'qwen-text'].includes(composerMode)} onOpenCapabilities={() => facts.requestView?.('tai-capabilities')} />}
         imageDraft={onTaiImageDraft ? { context: radialContext, onOpenDraft: onTaiImageDraft, onReadText: readImageText, documents: TAI_DOCUMENT_ATTACH, onAskTai: text => { noteReplacingCause('replaced'); void controller.say(`Here is text read from an image I gave you:\n\n${text.slice(0, 4000)}`); },
           // v6.8.8.2 R2: "Ask TIA" about the picture itself: armed as a look (giveLook), then his typed question or next turn takes it.
           onAskImage: async (uri, name, question) => {
@@ -893,12 +930,14 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           cards: taiCards(deepBrainNow, (cardId, mode) => { const id = effectiveVoiceFor(mode); return cardVoiceLine(cardId, { voiceId: id, voiceName: id ? voices[mode]?.find(v => v.id === id)?.label ?? pocketRoster?.voices.find(v => v.id === id)?.label : null }); }),
           modelSettings: (mode, isLive) => <TaiModelSettings mode={mode} live={isLive} startedWith={isLive ? startedWith : null} />,
           modelTools: mode => <TaiModelTools mode={mode} />,
-          brainSettings: mode => mode === 'qwen-apple' ? <TaiBrainSettings /> : null,
-          wakePhrases: mode => AMBIENT_MODES.has(mode) ? <section className="taui-wake" data-tai-wake-phrases><h4 className="taui-open-head">Wake phrases</h4><AmbientListeningSetting ambient={ambient} modeLabel={TRANSPORT_LABEL[preferredMode] ?? preferredMode} canArm={canArm} error={ambientError} onArm={o => void armAmbientListening(o)} onDisarm={() => void endAmbient('owner')} /></section> : null,
+          /* v6.8.8.11 Gate Z.0 (Ty 12-22). Cause: "Apple + Paid Cloud" runs in the same session mode, so its card showed Deep brain (whose
+             choice it never uses) above its own picker. The mode alone does not say which card is chosen; the paid choice does. */
+          brainSettings: mode => mode === 'qwen-apple' && !paidChoice() ? <TaiBrainSettings /> : null,
+          wakePhrases: mode => AMBIENT_MODES.has(mode) ? <DetailPill title="Wake phrases" hint={ambient.armed ? `On · “${ambient.wakePhrases[0]}”` : undefined} data-tai-rail-fold="wake"><section className="taui-wake" data-tai-wake-phrases><AmbientListeningSetting ambient={ambient} modeLabel={TRANSPORT_LABEL[preferredMode] ?? preferredMode} canArm={canArm} error={ambientError} onArm={o => void armAmbientListening(o)} onDisarm={() => void endAmbient('owner')} /></section></DetailPill> : null,
           usagePanel: !facts.usageRailEl ? <TaiSessionUsage session={session} /> : undefined,
           // v6.8.6.3 Stage 3 U.5: the conversation library lives in TAI Activity; the companion keeps the live exchange and one link.
           diagnosticsSlot: facts.usageRailEl ? diagnosticsEl : null,
-          historyPanel: <button type="button" className="locai-pill" data-tai-history-link onClick={() => facts.requestView?.('tai-activity')}>Conversations and history · Activity</button>,
+          historyPanel: facts.usageRailEl ? undefined : <button type="button" className="locai-pill" data-tai-history-link onClick={() => facts.requestView?.('tai-activity')}>Conversations and history · Activity</button>,
           behaviorEditor: <TaiPersonalityPanel session={session} compact />,
           onVoice: chooseVoice, onLoadVoices: loadVoices, onProbe: (mode) => void probe(mode), composerOwnsControls: true,
           onStartAction: publishTaiStartAction, composerMounted: composersMounted > 0,
@@ -924,6 +963,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       {/* v6.8.5 voice closure — TAI Tuning: the same session and controller; TAI docks while this view is open. */}
       {facts.tuningView && labActive && portal(<TaiTuningWorkspace session={session} tuningSession={tuningSession} area={(facts.settingsArea ?? 'voice') as TuningArea}
         voiceEngines={<><section className="ttune-card" aria-label="Voice engines" data-tai-voice-engines-home><header className="ttune-card-head"><h3>Voice engines</h3></header><TaiVoiceEngines onChange={() => { for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true); }} /></section>
+          <TaiCloudVoicePreviews xaiApiKey={xaiApiKey || undefined} blocked={previewBlocked} />
           {/* v6.8.7.2 D9: this session's voice reliability and the rehearsal transports live with TAI's voice. */}
           <section className="ttune-card" aria-label="Voice reliability" data-tai-voice-reliability><DetailPill title="Voice reliability" hint={`Is ${seatedName()} ready, is the voice ready, and the last replies' speech receipts.`}><TaiReliabilityCard session={session} voiceId={voiceIds[preferredMode] ?? null} voiceLabel={id => Object.values(voices).flatMap(v => v ?? []).find(v => v.id === id)?.label ?? null} /></DetailPill></section>
           <section className="ttune-card" aria-label="Rehearsal sessions" data-ttune-fixtures><header className="ttune-card-head"><h3>Rehearsal sessions</h3></header><p className="tai-fine">Scripted conversations with no model, for trying TIA's screens.</p>
@@ -934,7 +974,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         voiceDelivery={<><TaiVoiceDelivery voiceId={effectiveVoiceFor(preferredMode) ?? voiceIds['qwen-apple']} /><TaiPocketVoices activeVoiceId={personaVoice() ?? effectiveVoiceFor(preferredMode)} onUse={chooseHerVoice} /></>}
         today={<TaiToday buildBrief={buildBriefNow} readAloud={text => standingHostRef.current.say(text, { id: `today-brief-${Date.now()}`, name: 'TIA' })} />}
         memory={<div className="tai-memory-page" data-tai-memory-page><TaiMemoryPanel /></div>}
-        capabilities={<TaiCapabilitiesWorkspace allowed={<TaiAllowed onOpenReaders={() => facts.requestView?.('tai-capabilities')} />} minutes={<TaiMinutesSettings cloudAvailable={cloudReady} />}
+        capabilities={<TaiCapabilitiesWorkspace allowed={<TaiAllowed onOpenReaders={() => facts.requestView?.('tai-capabilities')} />} minutes={<TaiMinutesSettings cloudAvailable={cloudReady} />} vision={<LookSourcesSettings />}
           keep={<TaiKeepSettings currentSessionId={session.sessionId} saveStatus={transcriptStatus} />} />}
         activity={<div className="tai-activity-workspace" data-tai-activity-workspace><TaiActionsWorkspace focusId={activityFocus} onOpenMemory={openMemory}
           conversations={<TaiTranscriptHistory session={session} flush={recorder.flush} current={recorder.current} />} /></div>}

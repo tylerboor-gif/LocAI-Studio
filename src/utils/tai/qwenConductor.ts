@@ -9,7 +9,7 @@ import { requestToolApproval } from '../toolApproval';
 import type { EvidenceContext } from '../governor/evidence';
 import { lookFor, lookRequest, lookClarifying } from './senses/look';
 import { lookChoiceOwnsTurn } from './senses/lookDirect';
-import { fileSearchRequest, spotlightSearch, SPOTLIGHT_TOOL_ID } from './senses/spotlight';
+import { aboutOpenDocument, fileSearchRequest, spotlightSearch, SPOTLIGHT_TOOL_ID } from './senses/spotlight';
 import { nativeConsent } from './nativeClient';
 import { dispatchCapability, type ApprovalAnswer } from './capabilities/dispatch';
 
@@ -33,7 +33,8 @@ export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceCo
   const card = (name: string, context: TaiResponderContext) => async (_c: unknown, args: Record<string, unknown>): Promise<ApprovalAnswer> => { const a = await ask(name, args, context); return { approved: a.approved, args: a.args, by: 'owner (approval card)' }; };
   return { ...base, get model() { return base.model; }, async respond(text, context) {
     // v6.8.5.1: a look turn is about the one image the owner shared; no keyword retrieval or Governor advice rides on it.
-    if (lookFor(text) || lookRequest(text) || lookClarifying() || lookChoiceOwnsTurn(text, context.sessionId)) return base.respond(text, context);
+    // v6.8.8.11 s3 (A1): an answer to the look her own tool call took is that look's, whatever its words.
+    if (context.toolLook || lookFor(text) || lookRequest(text) || lookClarifying() || lookChoiceOwnsTurn(text, context.sessionId)) return base.respond(text, context);
     const signal = context.signal ?? new AbortController().signal;
     const scope = `Test Lab / turn ${context.currentTurnId ?? context.turnIndex}`;
     let evidence = ''; const receipts: string[] = [];
@@ -44,12 +45,13 @@ export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceCo
        "which|recommend|choose|best … model|worker" or "model … hub|build" started on any turn (with "build|code|coding" for its
        task type). It is asked for where he asks for it, in Decision Lab; a conversation's question about models is answered
        as any question is. */
-    if (context.hold && fileSearchRequest(text)) await decidedFirst();
-    if (fileSearchRequest(text)) {
+    const files = context.document && aboutOpenDocument(text) ? null : fileSearchRequest(text);   // v6.8.8.11 s3 (Gate C): words about the open document look for no file
+    if (context.hold && files) await decidedFirst();
+    if (files) {
       // v6.8.5.1 (D1): Spotlight, app-directed like the routes above. It runs only on the owner's approval card, only in
       // the folders the owner armed (the launcher's consent ledger fills and enforces them) and reads names and details,
       // never contents. Off, nothing runs and TAI says how to turn it on.
-      const proposed = fileSearchRequest(text)!;
+      const proposed = files;
       /* v6.8.8.7 s3 (L2.3): the paid deep brain may not see file search results unless Ty lets it: it refuses before any
          search or approval card, so the next brain in the chart runs the one search (never two cards for one question). */
       if (opts.transport === 'paid' && !paidMaySee('spotlight')) throw Object.assign(new Error('The paid brain may not see your files.'), { code: 'withheld', withheld: paidSourceLabel('spotlight'), sources: ['spotlight'] });

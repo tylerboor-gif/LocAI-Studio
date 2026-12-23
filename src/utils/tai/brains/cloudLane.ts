@@ -327,7 +327,7 @@ export function createMacGptBrain(opts: { fallback: TaiResponder; deps?: CloudLa
       // v6.8.6.3 Gate A (A04): with Zero-egress on (or unreadable cloud settings), MacGPT is not reached; TIA says so once.
       const blocked = cloudBlockedReason((deps.prefs ?? loadCloudPrefs)());
       if (blocked) {
-        const notice = `MacGPT is off: ${blocked.replace(/ No cloud lane runs until you check them in What TIA can do\.$/, '')} I’ll answer here.`;
+        const notice = `MacGPT is off: ${blocked.replace(/ No cloud lane runs until you check them in Abilities\.$/, '')} I’ll answer here.`;
         context.onRoute?.({ answeredBy: 'none', reason: `MacGPT not used: ${blocked}` });
         context.onText?.(`${notice} `);
         return `${notice} ${await local(text, context)}`;

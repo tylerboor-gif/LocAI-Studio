@@ -328,7 +328,7 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v688-gate-a-turn-taking.ts',     // A (item 7): her reply heard back is dropped, a reopened turn is not answered half way, the decision names what else Apple's model was doing
   'tests/live-session/v688-gate-a-speech-prose.ts',    // A (item 8): numerals, markup and lists are spoken as sentences, a spoken reply stays short
   'tests/live-session/v688-gate-a-web-tables.ts',      // A (item 8 and item 2's tables): a data table reaches the model as one sentence per row, web passages are fewer and shorter
-  'tests/mounted-ui/v688-gate-a-setup-card.tsx',       // A (item 9): the "How TIA is set up" card, TIA names in the tab row, the Speed help lines
+  'tests/mounted-ui/v688-gate-a-setup-card.tsx',       // A (item 9): Speed applies to every voice, and the voice card points to it (v6.8.8.11 s5: the setup card it also proved is removed)
   'tests/live-session/v688-a2-hands-finished.ts',      // A2 (A2-8): a Hands task is just finished for ten minutes, or until dismissed or replaced
   'tests/mounted-ui/v688-a2-mic-start-line.tsx',       // A2 (A2-5): a mic start that cannot start says why in Mini TIA and TIA Activity
   'tests/live-session/v688-gate-a-analyst.ts',         // A (item 2): one look-into-it path, local model only, every answer checked in code, a finding only with evidence, clean-up and model facts
@@ -900,6 +900,59 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v68810-z0-stage-brief.ts',
   // v6.8.8.10 Gate Z0.5/Z0.6 mounted: the Companion's brief floats and the stage keeps its order; the stage corner shows foreground work, never the board's queued line
   'tests/mounted-ui/v68810-z0-stage-ui.tsx',
+  // v6.8.8.11 s2 Gate A: the Dreaming loop, the sweep and pulse, the three work neurons, labels that never cover each other, the background marks, the sleep watcher, a check-up whose launcher is gone, an old saved look, no background work in the stage's corner
+  'tests/live-session/v68811-s2-gate-a.ts',
+  // v6.8.8.11 s2 Gate A mounted: Dreaming on the stage and Mini TIA and every live state before it, the three Dreaming sliders, the previewer's Play over it, the stage's work node and popover, the scene's three looks
+  'tests/mounted-ui/v68811-s2-gate-a-ui.tsx',
+  // v6.8.8.11 s2 Gate A mounted: the Check-up page's run marked and ended however it ends, each work node's actions and the look's order, a conversation's start ending Dreaming in the real host
+  'tests/mounted-ui/v68811-s2-gate-a-host-ui.tsx',
+  // v6.8.8.11 s2 Gate B: the preview rosters and prices, a paid clip as one ledger row, which Google key, one clip playing, the Grok card's model
+  'tests/live-session/v68811-s2-gate-b.ts',
+  // v6.8.8.11 s2 Gate B mounted: the voice lists, one Preview and the saved badge, Zero-egress, a late clip that must not play, the sample text, Clear cache, the alert
+  'tests/mounted-ui/v68811-s2-gate-b-ui.tsx',
+  // v6.8.8.11 s2 Gate C: Test permission through the dispatcher and the stand-in, firstGrant only on his press, an unanswered question never uncertain, Stop ends the web errand's tab read
+  'tests/live-session/v68811-s2-gate-c.ts',
+  // v6.8.8.11 s2 Gate C mounted: the Test permission button on the Finder and browser cards only, what it says while asking and after, unmount ends it
+  'tests/mounted-ui/v68811-s2-gate-c-ui.tsx',
+  // v6.8.8.11 s3 Gate 0: the 28 Grok voices and grok-voice-3.0, the Check-up band and the work looks' own nodes, her size under reduced motion, a question beside a day
+  'tests/live-session/v68811-s3-gate-0.ts',
+  // v6.8.8.11 s3 Gate A: look_camera and look_screen (who is offered them, the one look, each brain's picture path, the teacher), and her start after a document or a look
+  'tests/live-session/v68811-s3-gate-a-look.ts',
+  'tests/live-session/v68811-s3-gate-a-prefix.ts',
+  // v6.8.8.11 s3 Gate B: one transcript, one projection per deep brain, on the body each engine is sent
+  'tests/live-session/v68811-s3-gate-b.ts',
+  // v6.8.8.11 s3 Gate C: the deep-first audit's matrix, the host's own rule through a typed turn, and each trap's turn
+  'tests/live-session/v68811-s3-deep-first-audit.ts',
+  // v6.8.8.11 s4 Gate B: the Briefing Card within its budget and at the end of each brain's system message, the same all conversation long; past conversations beside the facts; the record's basis and counts
+  'tests/live-session/v68811-s4-gate-b-card.ts',
+  // v6.8.8.11 s4 Gate C: recall_past (who is offered it, the look through the real store, what each brain may be given, the replay's seal, the bounds)
+  'tests/live-session/v68811-s4-gate-c-recall-past.ts',
+  // v6.8.8.11 s5 Gate 0: the pill of a marked neuron, the read answered with another call, his own tab, thanks for an event, a new paid contract
+  'tests/live-session/v68811-s5-gate-0.ts',
+  // v6.8.8.11 s5 Gate A: her thinking on the web (thoughtNow, the kept transcript, the neuron and its pathways); mounted: the pill, the inspector, one home
+  'tests/live-session/v68811-s5-gate-a.ts',
+  'tests/mounted-ui/v68811-s5-gate-a-ui.tsx',
+  // v6.8.8.11 s5 Gate B: the Local brain preference retired and the paid pins; mounted: the streamlined rail, More brains, the folds and links, the paid picker
+  'tests/live-session/v68811-s5-gate-b.ts',
+  'tests/mounted-ui/v68811-s5-gate-b-ui.tsx',
+  // v6.8.8.11 s5 Gate C4: every old Check-up name's view, a check and a trial never at once, silent unless Spoken, six families always
+  'tests/live-session/v68811-s5-gate-c4.ts',
+  // v6.8.8.11 s5 Gate C4 mounted: a run outlives its page and views, the strip, Spoken, the Scoreboard's cards and exports, the Lab's areas and memory settings
+  'tests/mounted-ui/v68811-s5-gate-c4-ui.tsx',
+  // v6.8.8.11 s5 and Gate Z.0: her pages on the whole canvas (headless Chrome), the clear stretch she takes, her one look after a route, and the pinned rail
+  'tests/mounted-ui/v68811-s5-layout.tsx',
+  // v6.8.8.11 s5 Gates C1 to C3: nothing lost in four rooms, every old tab name resolves, the memory list's rules, no line points at a page that is gone, the reading width
+  'tests/live-session/v68811-s5-gate-c.ts',
+  // v6.8.8.11 s5 Gates C2 and C3, mounted: the four rooms and one row per source; the memory page against the real store
+  'tests/mounted-ui/v68811-s5-gate-c-ui.tsx',
+  // v6.8.8.11 Gate Z.0, mounted: the memory page: something always open, receipts apart, Confirm only when unconfirmed, the card beside, Export on a conversation
+  'tests/mounted-ui/v68811-z0-memory-ui.tsx',
+  // v6.8.8.11 Gate Z.0, mounted on the real host: Where TIA looks in Permissions & Sources; Automations & Retention in two sides
+  'tests/mounted-ui/v68811-z0-abilities-ui.tsx',
+  // v6.8.8.11 Gate Z.0 mounted: the compact rail (Paid Cloud's own settings, the deep brain's sliders, the Apple pill, the cost line)
+  'tests/mounted-ui/v68811-z0-rail-ui.tsx',
+  // v6.8.8.11 Gate Z.0 mounted: the run card in every state, the conversation read beside the ledger on a wide page, Today's side column
+  'tests/mounted-ui/v68811-z0-pages-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
@@ -971,7 +1024,7 @@ const V6863_REGRESSIONS: readonly string[] = [
 //   milestone      only in the milestone lane (before a merge, after an escalated quick lane, or on request)
 
 /** The release this branch is developing. `npm test` (--release current) and preflight use this manifest. */
-export const DEVELOPMENT_RELEASE = '6.8.8.10';   // v6.8.8.8 s10Z (Z3); v6.8.8.9 s10 (Z10); v6.8.8.10 Gate Z (Z1): the release this branch develops
+export const DEVELOPMENT_RELEASE = '6.8.8.11';   // v6.8.8.8 s10Z (Z3); v6.8.8.9 s10 (Z10); v6.8.8.10 Gate Z (Z1); v6.8.8.11 Gate Z: the release this branch develops
 
 export type TestTier = 'always-on' | 'change-impact' | 'milestone';
 
@@ -1102,7 +1155,7 @@ export const REQUIRES_SWIFT_TESTS: readonly string[] = [
   'tests/live-session/v6873-desk-rate-swift.ts',
   'tests/live-session/v6873-desk-memory.ts',
   // Grid modernization (2026-11-17, Ty's answer 1): these compile a Swift simulation too. Without Swift they now report
-  // NOT RUN (needs macOS) instead of failing, and the sandbox's Swift-only step runs them (screen-geometry reached the grid
+  // NOT RUN (needs macOS) instead of failing, and the CI Mac's quick lane runs them all when Swift changes (screen-geometry reached the grid
   // unseen because v686-iphone-senses was not listed).
   'tests/live-session/v686-iphone-senses.ts',
   'tests/live-session/tai-voice-yield.ts',
@@ -1115,7 +1168,8 @@ export const REQUIRES_SWIFT_TESTS: readonly string[] = [
   'tests/live-session/v6886-s6b-gate-c-voice.ts',
   'tests/live-session/v6888-s8-gate-v-voice.ts',   // v6.8.8.8 s8 Gate V (V6): the barge-in simulation's V6a row
   'tests/live-session/v6888-s9a-name-fold-native.ts',   // v6.8.8.8 s9A C1, C3: Swift nameFold and libraryNear equal the JS twins
-  'tests/live-session/v6888-s9a-b11-voice.ts',   // v6.8.8.8 s9A B11: the barge-in simulation's B11a and B11b rows  'tests/live-session/v6881-shape-math.ts',   // v6.8.8.8 s10Z (Z3): compiles Shape/ShapeMath.swift with spawnSync(swiftc); NOT RUN without a toolchain, so it was missing here
+  'tests/live-session/v6888-s9a-b11-voice.ts',   // v6.8.8.8 s9A B11: the barge-in simulation's B11a and B11b rows
+  'tests/live-session/v6881-shape-math.ts',   // v6.8.8.8 s10Z (Z3): compiles Shape/ShapeMath.swift with spawnSync(swiftc); NOT RUN without a toolchain, so it was missing here
   'tests/live-session/v68810-s2-gate-a-swift.ts',   // v6.8.8.10 s2 Gate A: Senses/DesktopBridgeRules.swift equals desktop-bridge.mjs (swiftc)
 ];
 export const requiresSwift = (path: string) => REQUIRES_SWIFT_TESTS.includes(path.replace(/\\/g, '/'));
@@ -1155,6 +1209,12 @@ const DEVELOPMENT_REGRESSIONS = (): string[] => [
 ].filter(f => !isRetiredTest(f));
 
 export const RELEASE_MANIFESTS: ReleaseManifest[] = [
+  {
+    version: '6.8.8.11',
+    note: 'v6.8.8.11: the close (Gate Z). Background work and her Thought on the stage, cloud voice previews and Grok Voice 3.0, her look tools for every deep brain, one context window per brain, labels, links and the Briefing Card in her memory, her supporting pages on the whole canvas, the paid model picker, a faster CI lane. NOT RELEASED until Ty\'s acceptance and the milestone grid on the candidate.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: DEVELOPMENT_REGRESSIONS(),
+  },
   {
     version: '6.8.8.10',
     note: 'v6.8.8.10: the close (Gate Z). Everyday local assistant feel, the Desktop Bridge, Gemini Live 1 and realtime tools, live and paid vision, web errands and computer use inside LocAI Browser, the stage drawer, Gallery Timeline and Randomize, the Document work look. NOT RELEASED until Ty\'s acceptance and the milestone grid on the candidate.',

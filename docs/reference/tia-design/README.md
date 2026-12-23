@@ -8,6 +8,8 @@ Two interactive mockups that Ty approved as **the reference for TIA's page conte
 
 - `today.dc.html` (added v6.8.8.6 session 3, 12-05): TIA › Today, locked by Ty for Gate T. The header row with Check now and Make today's brief; four readouts (Next up, Needs you, TIA is doing, Since you last looked); the brief as tiles; one Needs you list (Yours, Suggestion, Idea) with chip filters; TIA is working on; Your day as a timeline; Closed this week. Built in `src/components/TaiToday.tsx` from the shared blocks.
 
+- `supporting-spaces-v68811.html` (added v6.8.8.11 Gate Z.0, 12-22): TIA's supporting pages on a full canvas, locked by Ty as a **layout, density and interaction reference, not a port**. It is plain HTML and opens in a browser: Ultrawide, Laptop 1440 and Compact 1100, light and dark. One deliberate override: the right siderail is tighter than the file's (`docs/build-contract/v6.8.8.11/SESSION_5Z.md`, Z.0.2). Its sample claims ("0 ms live prefill tax", token counts, scores) are placeholders.
+
 Ty's own live examples of good UI in LocAI, to read alongside them: **Check-up › Health** and **Hub › Global Ledger**.
 
 **Follow the practices, not the exact details.** The sample data, wording, colours and sizes are approximate. Extrapolate the practices below to every TIA page; don't copy pixels.

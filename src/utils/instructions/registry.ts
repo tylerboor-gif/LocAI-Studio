@@ -8,7 +8,7 @@
 // Edits are written to the store that actually feeds the model: persona parts → instructions/store, owner style →
 // TAI behavior prefs, Governor questions → Decision Lab preferences (with a question-revision bump). A locked entry
 // refuses every edit, and its readers ignore stored values anyway.
-import { TAI_PERSONA, PERSONA_PARTS, PERSONA_EDITABLE, PERSONA_PART_LIMIT, renderPersona, NO_MARKUP_LINE, INTERRUPT_LINE, HANDOVER_HEADER, QWEN_TURN_NOTE_HEADER } from '../tai/persona';
+import { TAI_PERSONA, PERSONA_PARTS, PERSONA_EDITABLE, PERSONA_PART_LIMIT, renderPersona, NO_MARKUP_LINE, INTERRUPT_LINE, HANDOVER_HEADER, BRIEFING_HEADER, QWEN_TURN_NOTE_HEADER } from '../tai/persona';
 import { TAI_PROFILE_STYLE } from '../tai/communicationProfile';
 import { DEFAULT_TAI_BEHAVIOR, TAI_BEHAVIOR_LIMIT } from '../tai/behaviorContract';
 import { loadTaiBehavior, saveTaiBehavior } from '../tai/behaviorPrefs';
@@ -203,6 +203,8 @@ export function instructionEntries(): InstructionEntry[] {
       version: 0, lastEdit: null, source: 'src/utils/tai/persona.ts', consumers: 'Grok Realtime, Gemini Live', layer: 'fixed' },
     { id: 'tai.persona.handover-header', title: 'TIA · handover note header (empty until TIA writes a note)', area: 'tai', template: HANDOVER_HEADER, effective: HANDOVER_HEADER, editable: false, lockedReason: 'Labels TIA\'s own note about the owner as hers, never the owner\'s words, and with no added authority. Last in the slow layer.',
       version: 0, lastEdit: null, source: 'src/utils/tai/persona.ts', consumers: 'Every TIA brain that renders the persona, when a note exists', layer: 'slow' },
+    { id: 'tai.persona.briefing-header', title: 'TIA · Briefing Card header (empty until she has notes)', area: 'tai', template: BRIEFING_HEADER, effective: BRIEFING_HEADER, editable: false, lockedReason: 'Labels the table of contents of TIA\'s own notes as background, never the current state and never to be recited. The card\'s lines come from her memories (scripts/tai-store/briefing.mjs).',
+      version: 0, lastEdit: null, source: 'src/utils/tai/persona.ts', consumers: 'Every deep brain (a paid one only while it may see her memory of Ty)', layer: 'slow' },
     { id: 'tai.qwen.turn-note', title: 'TIA · Qwen turn note header', area: 'tai', template: QWEN_TURN_NOTE_HEADER, effective: QWEN_TURN_NOTE_HEADER, editable: false, lockedReason: 'Marks LocAI\'s per-turn instructions in the final user message as LocAI\'s, not the owner\'s words, so the system message and earlier turns stay identical from turn to turn.',
       version: 0, lastEdit: null, source: 'src/utils/tai/qwenResponder.ts', consumers: 'Qwen (TIA conversation)', layer: 'per-turn' },
     ...(['casual', 'professional', 'family'] as const).map((id): InstructionEntry => ({ id: `tai.style.${id}`, title: `TIA · ${id[0].toUpperCase()}${id.slice(1)} style${id === 'casual' ? ' (the default)' : ''}`, area: 'tai', template: TAI_PROFILE_STYLE[id], effective: TAI_PROFILE_STYLE[id], editable: false, lockedReason: LOCK.profile,

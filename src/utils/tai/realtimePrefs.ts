@@ -1,7 +1,7 @@
 // ── realtimePrefs.ts (v6.8.8.10 session 3, Gates A3 and B1; session 4 Gate 0.5) — his standing switches for cloud voices ──
 // [Ty, 12-20: "move the legacy per-session egress walls into standing Controls"; and, his 12-20 ruling for session 4: no
 // model names on a switch, and no second camera switch.] Two switches, both off until he turns them on, kept locally
-// (choices only, never content), under Abilities › Controls › Spending money and Zero-egress, named for what they allow and
+// (choices only, never content), under Abilities › Overview › Spending money and Zero-egress, named for what they allow and
 // never for a model, so a realtime adapter added later inherits them without a new row:
 //  · voices ("Cloud voice sessions"): a realtime cloud voice (today Gemini Live, Free and Paid, and Grok Realtime) may
 //    connect when he starts one: his voice goes to its provider under the terms shown on its card, for at most the session
@@ -59,7 +59,7 @@ export const realtimeLookAllowed = (): boolean => realtimeToolsAllowed() && clou
 /** Why a realtime cloud voice may not connect now, in his words, or null. */
 export function realtimeVoicesBlockedReason(): string | null {
   if (loadCloudPrefs().zeroEgress) return 'Zero-egress is on, so nothing leaves this Mac: a cloud voice does not connect.';
-  if (!loadRealtimePrefs().voices) return 'Turn on Cloud voice sessions under Abilities › Controls › Spending money to start this cloud voice session.';
+  if (!loadRealtimePrefs().voices) return 'Turn on Cloud voice sessions under Abilities › Overview › Spending money to start this cloud voice session.';
   return null;
 }
 /** v6.8.8.10 s3 (Gate B), s4 (0.5): the tool names a realtime session's consent carries, as his switches say now (the adapter

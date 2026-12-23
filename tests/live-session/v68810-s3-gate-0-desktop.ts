@@ -7,7 +7,7 @@
 // DESKTOP_RULE_LINE when the list holds it, for W0, W1 and W2; liveSeatTools's rule is consistent with its tools.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { desktopContextTool, toolRuleFor, offersDesktop, DESKTOP_RULE_LINE, DESKTOP_CONTEXT_TOOL_NAME, TURN_TOOLS_RULE, type TurnTool } from '../../src/utils/tai/turn/tools';
+import { desktopContextTool, toolRuleFor, offersDesktop, DESKTOP_RULE_LINE, RECALL_RULE_LINE, DESKTOP_CONTEXT_TOOL_NAME, TURN_TOOLS_RULE, type TurnTool } from '../../src/utils/tai/turn/tools';
 import { liveSeatTools } from '../../src/utils/tai/turn/liveRequest';
 import { proves, finishEvidenceSuite } from '../support/evidence';
 
@@ -49,7 +49,7 @@ proves({ ...C, id: 'v68810.s3.0_1.liveSeatTools_rule_is_consistent_with_its_tool
   for (const w of ['W0', 'W1', 'W2'] as const) {
     const s = liveSeatTools(false, w);
     assert.equal(s.rule, toolRuleFor(w, s.tools), w); assert.equal(offersDesktop(s.tools), false, 'no Desktop Bridge switch on: not offered');
-    assert.equal(s.rule, toolRuleFor(w), 'and its rule is the old one');
+    assert.equal(s.rule, `${toolRuleFor(w)} ${RECALL_RULE_LINE}`, 'and its rule is the old one, with the line of recall_past, which is always offered (rule 19, v6.8.8.11 s4)');
   }
 });
 

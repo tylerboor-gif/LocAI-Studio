@@ -9,7 +9,8 @@
  * Plain mutable state, no React (same shape as LocAI's pointerBus/impulses).
  */
 
-export type HorizonState = 'rest' | 'listening' | 'transcribing' | 'processing' | 'deliberating' | 'speaking' | 'interrupted' | 'error' | 'ambient' | 'scribing' | /** v6.8.8.10 s5 (Gate C): a document tool is running */ 'document-edit';
+export type HorizonState = 'rest' | 'listening' | 'transcribing' | 'processing' | 'deliberating' | 'speaking' | 'interrupted' | 'error' | 'ambient' | 'scribing' | /** v6.8.8.10 s5 (Gate C): a document tool is running */ 'document-edit'
+  | /** v6.8.8.11 s2 (Gate A): her background work (backgroundLook.ts) */ 'dreaming' | 'checkup-running' | 'handover-note';
 /** v6.8.5.1 (#59) — TIA's own vision response at her photon ring: the camera lens (v6.8.5.3: TIA is the lens) or a screen frame
  *  and scan. It follows the real look lifecycle (senses/look.ts) and nothing else: no stage means no vision drawn. */
 /** v6.8.6.6 — `desk`: a camera still of the owner's desk, drawn as an amber tabletop scan (related to, but distinct from, the screen look). */
@@ -60,12 +61,21 @@ export interface HorizonSettings {
   tunnelShear: number;
   /** Directional highlights / brightness. 0..1.5 */
   tunnelGlow: number;
+  /* v6.8.8.11 s2 (Gate A, Ty 12-22): the Dreaming look's three sliders (dreaming.ts), each 100% by default. Read by her scene;
+     they are kept here because this is the look he saves (TaiAppearance). */
+  /** Shapeshift depth: how far her network changes shape while she dreams. 0..1 */
+  dreamShape: number;
+  /** Chromatophore richness: how much of the colour waves shows. 0..1 */
+  dreamChroma: number;
+  /** Camouflage fade: how far she sinks into the dark between them. 0..1 */
+  dreamFade: number;
 }
 
 export const HORIZON_DEFAULTS: Readonly<HorizonSettings> = Object.freeze({
   enabled: true, intensity: 1, opacity: 1, depth: 0.92, blackPoint: 0, speechRipples: 0, warp: 0.9, hexBreath: 0.04, restFps:60,
   bend: 1, size: 1, drag: 0.45, ring: 1,
   tunnelQuickMs: 500, tunnelAskMs: 700, tunnelDepth: 1, tunnelAccel: 1, tunnelShear: 0.6, tunnelGlow: 0.8,
+  dreamShape: 1, dreamChroma: 1, dreamFade: 1,
 });
 
 export const GEOMETRY = Object.freeze({
@@ -105,9 +115,18 @@ export const STATE_PROFILES: Readonly<Record<HorizonState, StateProfile>> = Obje
      breathes with the web's two phases (the word, then the cascade: one breath ~ one phase pair, 5.4 s), a warm steady ring
      and a gentle beam; clearly work, quieter than processing. */
   'document-edit': { lens: 1.08, size: 1.03, drag: 1.3, osc: 0.12, ring: 1.14, ringWidth: 1.15, beam: 0.42, inflow: 0.15, breathMs: 5400 },
+  /* v6.8.8.11 s2 (Gate A, Ty 12-22 locked): her background work. Dreaming: the slowest breath she has, a wide dim ring, almost
+     no pull. Check-up running: even and watchful, a steady beam in step with the sweep. Handover note: near rest, a soft
+     inward draw, as if gathering. */
+  dreaming:          { lens: 1.03, size: 1.02, drag: 0.5, osc: 0.03, ring: 0.82, ringWidth: 1.5,  beam: 0.04, inflow: 0.05, breathMs: 11200 },
+  // v6.8.8.11 s3 (Gate 0.1): both rings brighter and wider; the note's breath is its lobe's (4.2 s), and it gathers more.
+  'checkup-running': { lens: 1.06, size: 1.02, drag: 1.2, osc: 0.08, ring: 1.30, ringWidth: 1.15, beam: 0.85, inflow: 0,    breathMs: 3200 },
+  'handover-note':   { lens: 1.04, size: 1.01, drag: 0.9, osc: 0.05, ring: 1.28, ringWidth: 1.25, beam: 0.16, inflow: 0.55, breathMs: 4200 },
 });
 /** v6.8.8.10 s5 (Gate C): the Document work tint (warm parchment gold, distinct from speaking amber and scribing rose). */
 export const DOCUMENT_TINT: [number, number, number] = [1.0, 0.82, 0.52];
+/** v6.8.8.11 s2 (Gate A): the background work's tints (backgroundLook.ts BACKGROUND_COLOR; a test keeps them equal). */
+export const BACKGROUND_TINT: Readonly<Record<'dreaming' | 'checkup-running' | 'handover-note', [number, number, number]>> = Object.freeze({ dreaming: [0.62, 0.45, 1], 'checkup-running': [0.18, 0.92, 0.54], 'handover-note': [1, 0.6, 0.16] });
 /** v6.8.6.1 — the scribing tint (a soft rose, distinct from listening red, ambient teal, deliberating blue, speaking amber). */
 export const SCRIBING_TINT: [number, number, number] = [0.94, 0.58, 0.82];
 
@@ -124,7 +143,7 @@ export function ringTint(state: HorizonState, micOn: boolean): [number, number, 
   // Ambient armed with the microphone off keeps its calm teal. A HOT ambient microphone is shown by the ring itself (a
   // restrained red ring and a 12 o'clock dot, shader `u_hot`); the core stays calm (TaiCompanion), unlike live listening.
   // v6.8.6: the live microphone's red applies only to listening (and rest); every other state shows its own tint.
-  const rc: [number, number, number] = state === 'ambient' ? [0.25, 0.95, 0.72] : state === 'scribing' ? SCRIBING_TINT : state === 'document-edit' ? DOCUMENT_TINT /* s5 (Gate C) */ : micOn && (state === 'listening' || state === 'rest') ? [1, 0.04, 0.09] : state === 'speaking' ? [1, 0.72, 0.2]
+  const rc: [number, number, number] = state === 'ambient' ? [0.25, 0.95, 0.72] : state === 'scribing' ? SCRIBING_TINT : state === 'document-edit' ? DOCUMENT_TINT /* s5 (Gate C) */ : state in BACKGROUND_TINT ? BACKGROUND_TINT[state as keyof typeof BACKGROUND_TINT] /* v6.8.8.11 s2 */ : micOn && (state === 'listening' || state === 'rest') ? [1, 0.04, 0.09] : state === 'speaking' ? [1, 0.72, 0.2]
     : state === 'deliberating' ? [0.28, 0.66, 1] : state === 'processing' ? [0.75, 0.4, 1] : state === 'transcribing' ? [0.2, 1, 0.85]
     : state === 'interrupted' ? [1, 0.48, 0.15] : state === 'error' ? [0.4, 0.42, 0.48] : [0.42, 0.62, 1];
   return [0.85 + rc[0] * 0.15, 0.85 + rc[1] * 0.15, 0.85 + rc[2] * 0.15];
@@ -524,7 +543,7 @@ export function horizonFrame(now: number): HorizonFrame {
     && (rm || vk !== 'camera' || vs !== 'examining');   // the slow refocus needs frames while Qwen examines
   const settled = sim.on === onT && sim.dark === darkT && profDelta < 0.002 && speed < 5 && sim.ripples.length === 0 && !transitioning && visionSettled && sim.hot === hotT && sim.mic === micT && !tunnelOn && sim.arrival === 0 && sim.miniHold === 0;
   // R1: compare 30/60 resting draw cadence with identical continuous simulation/shader sampling. Adaptive/reduced caps stay authoritative.
-  const targetFps = !visible ? 0 : rm ? (settled ? 0 : 60) : pub.state === 'scribing' && !transitioning && !tunnelOn ? (S.restFps===30?30:60) : settled && pub.state === 'rest' && sim.level < 0.01 ? (S.restFps===30?30:60) : 60;
+  const targetFps = !visible ? 0 : rm ? (settled ? 0 : 60) : (pub.state === 'scribing' || pub.state in BACKGROUND_TINT /* v6.8.8.11 s2: hours of sleep keep his resting cadence */) && !transitioning && !tunnelOn ? (S.restFps===30?30:60) : settled && pub.state === 'rest' && sim.level < 0.01 ? (S.restFps===30?30:60) : 60;
   const pad = Math.max(wx, wy) + Math.abs(lag);
   return {
     u, active: visible, lattice: visible, targetFps,
@@ -559,7 +578,8 @@ export interface TaiAppearance { quality: TaiQualityChoice; volatility: number; 
 export const TAI_APPEARANCE_LIMITS = Object.freeze({
   volatility: [0, 1] as const,
   horizon: Object.freeze({ intensity: [0, 1.5], opacity: [0, 1], depth: [0, 1], blackPoint: [0, 1], speechRipples: [0, 1], warp: [0, 1], hexBreath: [0, 1], bend: [0, 1.6], size: [0.85, 1.3], drag: [0, 1.2], ring: [0, 1.5],
-    tunnelQuickMs: [300, 900], tunnelAskMs: [400, 1400], tunnelDepth: [0, 1.5], tunnelAccel: [0, 1.5], tunnelShear: [0, 1.5], tunnelGlow: [0, 1.5] } as const),
+    tunnelQuickMs: [300, 900], tunnelAskMs: [400, 1400], tunnelDepth: [0, 1.5], tunnelAccel: [0, 1.5], tunnelShear: [0, 1.5], tunnelGlow: [0, 1.5],
+    dreamShape: [0, 1], dreamChroma: [0, 1], dreamFade: [0, 1] } as const),
 });
 const QUALITY_CHOICES: readonly TaiQualityChoice[] = ['auto', 'high', 'balanced', 'low'];
 /** A saved look made safe to apply: known, well-typed values clamped to the controls' ranges; anything else keeps the

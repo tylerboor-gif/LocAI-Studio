@@ -112,9 +112,9 @@ export function readScoreWeek(rows, { now = Date.now(), days = READ_WEEK_DAYS } 
 export function readIdeas(week, liveKinds, said = (k) => k) {
   const out = [];
   const slipping = (liveKinds ?? []).filter((k) => (week?.byKind?.[k]?.falseStarts ?? 0) + (week?.byKind?.[k]?.wrong ?? 0) > 0);
-  if (slipping.length) out.push({ kind: 'slip', kinds: slipping, text: `On your own sentences this week, the read on this Mac slipped on ${slipping.map((k) => `${said(k)} (${week.byKind[k].falseStarts} false start${week.byKind[k].falseStarts === 1 ? '' : 's'}, ${week.byKind[k].wrong} wrong)`).join('; ')}. You can send a kind to the deep brain in Abilities › This Mac › Mac commands.` });
+  if (slipping.length) out.push({ kind: 'slip', kinds: slipping, text: `On your own sentences this week, the read on this Mac slipped on ${slipping.map((k) => `${said(k)} (${week.byKind[k].falseStarts} false start${week.byKind[k].falseStarts === 1 ? '' : 's'}, ${week.byKind[k].wrong} wrong)`).join('; ')}. You can send a kind to the deep brain in Abilities › Automations & Retention › Advanced › Mac commands.` });
   const noneOk = (week?.none?.n ?? 0) >= IDEA_MIN_NONE && (week?.none?.falseStarts ?? 0) === 0;
   const ready = READ_KINDS.filter((k) => !(liveKinds ?? []).includes(k)).filter((k) => { const b = week?.byKind?.[k]; return noneOk && b && b.right >= IDEA_MIN_RIGHT && b.wrong === 0 && b.falseStarts === 0; });
-  if (ready.length) out.push({ kind: 'ready', kinds: ready, text: `${ready.map((k) => `${said(k)}: ${week.byKind[k].right} right, none wrong`).join('; ')}, with no false start on ${week.none.n} sentences that must not act. You can read ${ready.length === 1 ? 'it' : 'them'} on this Mac in Abilities › This Mac › Mac commands.` });
+  if (ready.length) out.push({ kind: 'ready', kinds: ready, text: `${ready.map((k) => `${said(k)}: ${week.byKind[k].right} right, none wrong`).join('; ')}, with no false start on ${week.none.n} sentences that must not act. You can read ${ready.length === 1 ? 'it' : 'them'} on this Mac in Abilities › Automations & Retention › Advanced › Mac commands.` });
   return out;
 }

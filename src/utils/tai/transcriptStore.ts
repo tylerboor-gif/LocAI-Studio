@@ -65,7 +65,9 @@ export function taiTranscriptRecord(s:TaiSessionV1,at=Date.now(),evidence?:TaiSe
   const turns:TaiTurnV1[]=s.turns.map(t=>t.role==='user'?{...marks(t),
     id:t.id,role:'user',source:t.source,recognizedOn:t.recognizedOn,text:t.text,status:t.status,startedAt:t.startedAt,updatedAt:t.updatedAt,revisions:t.revisions,transcriptionReceipt:t.transcriptionReceipt,...(t.from?{from:t.from.slice(0,60)}:{}),
   }:{...marks(t),id:t.id,role:'assistant',responseId:t.responseId,source:t.source,model:t.model,speechSource:t.speechSource,generationReceipt:t.generationReceipt,
-    generatedText:t.generatedText,heardText:t.heardText,heardMs:t.heardMs,delivery:t.delivery,heardBasis:t.heardBasis,startedAt:t.startedAt,updatedAt:t.updatedAt,
+    generatedText:t.generatedText,
+    // v6.8.8.11 s5 (Gate A). Cause: this list left her thinking out, so a kept conversation never had it to show. On this Mac only, as the rest.
+    ...(t.thoughtText?.trim()?{thoughtText:t.thoughtText}:{}),heardText:t.heardText,heardMs:t.heardMs,delivery:t.delivery,heardBasis:t.heardBasis,startedAt:t.startedAt,updatedAt:t.updatedAt,
     playbackStartedAt:t.playbackStartedAt,stopLatencyMs:t.stopLatencyMs,...(t.endedBy?{endedBy:t.endedBy}:{}),...(t.route?{route:t.route}:{}),...(t.interruptions?{interruptions:t.interruptions}:{}),cancelledRemotely:t.cancelledRemotely,evidenceReceipts:t.evidenceReceipts,governorRecommendation:t.governorRecommendation});
   return structuredClone({version:1,retainedAt:at,rawAudioPersisted:false,restrictionsKept:true,session:{version:s.version,sessionId:s.sessionId,mode:s.mode,voice:s.voice,state:s.state,epoch:s.epoch,
     startedAt:s.startedAt,endedAt:s.endedAt,...(s.replay?{replay:true as const}:{}),inputFormat:s.inputFormat,outputFormat:s.outputFormat,turns,activeResponseId:s.activeResponseId,

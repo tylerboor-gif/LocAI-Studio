@@ -56,7 +56,8 @@ await provesAsync({ ...C, id: 'v6889s6.0b_1.with_each_model_seated_her_parameter
     try {
       const card = q(m.host, '[data-tai-model-settings="qwen-apple"]')!; assert.ok(card, 'the hybrid card\'s parameters');
       assert.equal(card.getAttribute('data-provider'), p.tint, `${p.key}: her parameters wear ${p.tint}, the attribute the one tint table matches`);
-      assert.ok(q(card, 'h4')!.textContent!.startsWith(`${nameOf(localModelOf(p.key)!)} + Apple`), q(card, 'h4')!.textContent!);
+      // v6.8.8.11 Gate Z.0 (rule 19): the heading names the model whose sliders are under it; the section is named for the pair.
+      assert.equal(q(card, 'h4')!.textContent, `${p.label} · parameters`); assert.ok(card.getAttribute('aria-label')!.startsWith(`${nameOf(localModelOf(p.key)!)} + Apple`), card.getAttribute('aria-label')!);
       const text = card.textContent!; for (const label of ['Temperature', 'Top-P', 'Top-K', 'Maximum output tokens']) assert.ok(text.includes(label), `${label} is a control`);
       const other = FILE.profiles.find(x => x.key !== p.key)!;
       for (const k of ['temperature', 'topP', 'topK']) { const tip = q(card, `[data-tai-control="qwen.${k}"] span[title]`)!.getAttribute('title')!; assert.ok(tip.includes(`${p.label}'s profile`), `${k}: the basis names ${p.label}: ${tip}`); assert.ok(!tip.includes(other.label), 'and not the other model'); }

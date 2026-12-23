@@ -99,7 +99,7 @@ try {
       await click(q(card(), '[data-tia-packet-ask]'));
       await act(async () => { await settle(200); });
       undo();
-      assert.match(text(q(card(), '[data-tia-packet-web-off]')), /Web pages are off in What TIA can do, so TIA read nothing/);
+      assert.match(text(q(card(), '[data-tia-packet-web-off]')), /Web pages are off in Abilities, so TIA read nothing/);
       // With pages (fakes): every fact with its page and date, or unknown after looking; the price waits for Confirm.
       // v6.8.8 close (F8): a price is kept only from the provider's own site, so the page is OpenAI's (was example.test).
       // F9: read at 01:46 UTC on the 23rd, which is the 22nd in a UTC-5 zone; the card and the summary show the same day.

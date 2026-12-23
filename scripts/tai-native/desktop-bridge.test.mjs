@@ -11,6 +11,8 @@ import { fileURLToPath } from 'node:url';
 import {
   DESKTOP_BRIDGE_OPS, DESKTOP_CONSENT_OF, DESKTOP_FINDER_MAX_ITEMS, DESKTOP_CLIPBOARD_MAX_CHARS, DESKTOP_SCRIPT_DEADLINE_MS, DESKTOP_NAME_MAX_CHARS,
   DESKTOP_BROWSERS, DESKTOP_SECRET_PATTERNS, desktopClipboardRefusal, desktopWebUrl, desktopLine,
+  DESKTOP_PAGE_DEADLINE_MS, DESKTOP_EVENT_TIMEOUT_S, DESKTOP_FIRST_GRANT_EVENT_TIMEOUT_S, DESKTOP_FIRST_GRANT_SCRIPT_DEADLINE_MS,
+  DESKTOP_FIRST_GRANT_PAGE_DEADLINE_MS, DESKTOP_FINDER_ID, desktopReadBudget, desktopConfirmedAfter,
 } from './desktop-bridge.mjs';
 import { STANDING_READS, CONSENT_CAPABILITIES, capabilityFor, createConsentLedger } from './consent.mjs';
 import { NATIVE_OPERATIONS, operationsOf } from './native-operations.mjs';
@@ -142,6 +144,11 @@ test('DesktopBridgeRules.swift holds the same constants, browsers and secret mar
   assert.equal(num('DESKTOP_CLIPBOARD_MAX_CHARS'), DESKTOP_CLIPBOARD_MAX_CHARS);
   assert.equal(num('DESKTOP_SCRIPT_DEADLINE_MS'), DESKTOP_SCRIPT_DEADLINE_MS);
   assert.equal(num('DESKTOP_NAME_MAX_CHARS'), DESKTOP_NAME_MAX_CHARS);
+  // v6.8.8.11 s2 (Gate C): the first-grant budget's
+  assert.equal(num('DESKTOP_EVENT_TIMEOUT_S'), DESKTOP_EVENT_TIMEOUT_S);
+  assert.equal(num('DESKTOP_FIRST_GRANT_EVENT_TIMEOUT_S'), DESKTOP_FIRST_GRANT_EVENT_TIMEOUT_S);
+  assert.equal(num('DESKTOP_FIRST_GRANT_SCRIPT_DEADLINE_MS'), DESKTOP_FIRST_GRANT_SCRIPT_DEADLINE_MS);
+  assert.equal(/let DESKTOP_FINDER_ID = "([^"]+)"/.exec(swift)?.[1], DESKTOP_FINDER_ID);
   const browsers = Object.fromEntries([...(/DESKTOP_BROWSERS: \[String: String\] = \[([^\]]*)\]/.exec(swift)?.[1] ?? '').matchAll(/"([^"]+)":\s*"([^"]+)"/g)].map((m) => [m[1], m[2]]));
   assert.deepEqual(browsers, { ...DESKTOP_BROWSERS });
   // each secret pattern: the JS source string, with each backslash doubled for a Swift string literal, appears in order
@@ -152,6 +159,100 @@ test('DesktopBridgeRules.swift holds the same constants, browsers and secret mar
   // the module's script reads the browsers it names
   const module = read('scripts/tai-native/Senses/DesktopBridgeModule.swift');
   for (const id of Object.keys(DESKTOP_BROWSERS)) assert.ok(module.includes(`"${id}"`) || module.includes(`application id "${id}"`), id);
+});
+
+/* ── v6.8.8.11 s2 (Gate C): the first macOS Automation question is waited for ── */
+test('the budgets: each event gives up before its script does, and the script before the page', () => {
+  assert.ok(DESKTOP_EVENT_TIMEOUT_S * 1000 < DESKTOP_SCRIPT_DEADLINE_MS);
+  assert.ok(DESKTOP_FIRST_GRANT_EVENT_TIMEOUT_S * 1000 < DESKTOP_FIRST_GRANT_SCRIPT_DEADLINE_MS);
+  assert.ok(DESKTOP_SCRIPT_DEADLINE_MS < DESKTOP_PAGE_DEADLINE_MS);
+  assert.ok(DESKTOP_FIRST_GRANT_SCRIPT_DEADLINE_MS < DESKTOP_FIRST_GRANT_PAGE_DEADLINE_MS);
+});
+
+const LIVE = { first: false, eventSeconds: 4, deadlineMs: 5000 }, FIRST = { first: true, eventSeconds: 28, deadlineMs: 30000 };
+const CHROME = 'com.google.Chrome';
+
+test('desktopReadBudget: first until the app has answered, and first when he asked to test it', () => {
+  assert.deepEqual(desktopReadBudget(DESKTOP_FINDER_ID, []), FIRST);
+  assert.deepEqual(desktopReadBudget(DESKTOP_FINDER_ID, [CHROME]), FIRST, 'another app answering says nothing of this one');
+  assert.deepEqual(desktopReadBudget(DESKTOP_FINDER_ID, [DESKTOP_FINDER_ID]), LIVE);
+  assert.deepEqual(desktopReadBudget(DESKTOP_FINDER_ID, new Set([DESKTOP_FINDER_ID])), LIVE);
+  assert.deepEqual(desktopReadBudget(DESKTOP_FINDER_ID, [DESKTOP_FINDER_ID], true), FIRST);
+  assert.deepEqual(desktopReadBudget(DESKTOP_FINDER_ID, [DESKTOP_FINDER_ID], 'true'), LIVE, 'only true itself');
+});
+
+test('desktopConfirmedAfter: an answer adds, a refusal takes out, nothing known leaves it', () => {
+  const F = DESKTOP_FINDER_ID, after = (before, what) => desktopConfirmedAfter(before, F, what);
+  assert.deepEqual(after([], { answered: true }), [F]);
+  assert.deepEqual(after([CHROME], { answered: true }), [F, CHROME].sort());
+  assert.deepEqual(after([F], { answered: true }), [F], 'never twice');
+  assert.deepEqual(after([], { errorNumber: -1728 }), [F], "the app's own error: macOS let the question through");
+  for (const errorNumber of [-1743, -1744]) assert.deepEqual(after([F, CHROME], { errorNumber }), [CHROME], String(errorNumber));
+  assert.deepEqual(after([F], { answered: true, errorNumber: -1743 }), [], 'a refusal wins');
+  for (const what of [{}, { answered: false }, { errorNumber: -1712 }, { errorNumber: -600 }, { errorNumber: 0 }, undefined]) {
+    assert.deepEqual(desktopConfirmedAfter([], F, what), [], JSON.stringify(what));
+    assert.deepEqual(desktopConfirmedAfter([F], F, what), [F], JSON.stringify(what));
+  }
+});
+
+test('DesktopBridgeModule.swift: no fixed event limit left, the confirmed apps are kept per build, a stopped read starts no script', () => {
+  const module = read('scripts/tai-native/Senses/DesktopBridgeModule.swift');
+  assert.doesNotMatch(module, /with timeout of \d/, 'every limit comes from the budget');
+  assert.equal([...module.matchAll(/with timeout of \\\(seconds\) seconds/g)].length, 4, 'test, Finder, Chrome, Safari');
+  const load = /static func loadConfirmed\(\)[\s\S]*?\n    }\n/.exec(module)?.[0] ?? '';
+  assert.match(load, /let mark = buildMark/); assert.match(load, /o\["build"\] as\? String == mark/);
+  assert.match(module, /withJSONObject: \["build": mark, "apps": next\]/);
+  const tab = module.slice(module.indexOf('private func browserTab('), module.indexOf('// ── the clipboard'));
+  const main = tab.slice(tab.indexOf('DispatchQueue.main.async'));
+  const stopped = main.indexOf('guard !call.finished else { return }'), script = main.indexOf('self.run(call');
+  assert.ok(stopped >= 0 && script > stopped, 'looked at before any script');
+});
+
+/** One stand-in kept across reads, its behaviour changed as he changes it in macOS; `last` is the script's budget. */
+const running = () => {
+  const behave = new Set(), twin = createSensesTwins({ behave }).desktopBridge;
+  const last = () => { const r = twin.automation.reads.at(-1); return r && [r.app, r.deadlineMs, r.eventSeconds]; };
+  return { behave, twin, last, ask: (op, args) => ask(twin, op, args) };
+};
+
+test('the stand-in: the first read of each app is waited for, the next is not; a refusal starts it over', () => {
+  const s = running(), F = DESKTOP_FINDER_ID;
+  assert.equal(s.ask('finderSelection')[0], 'finished'); assert.deepEqual(s.last(), [F, 30000, 28]);
+  assert.equal(s.ask('finderSelection')[0], 'finished'); assert.deepEqual(s.last(), [F, 5000, 4]);
+  s.ask('browserTab'); assert.deepEqual(s.last(), [CHROME, 30000, 28], 'Finder answering says nothing of Chrome');
+  s.ask('browserTab'); assert.deepEqual(s.last(), [CHROME, 5000, 4]);
+  s.behave.add('desktop-automation-denied');
+  assert.deepEqual(s.ask('finderSelection').slice(0, 2), ['failed', 'AUTOMATION_DENIED']);
+  assert.deepEqual(s.twin.automation.confirmed, [CHROME]);
+  s.behave.delete('desktop-automation-denied');
+  s.ask('finderSelection'); assert.deepEqual(s.last(), [F, 30000, 28], 'first again');
+});
+
+test('the stand-in: an unanswered question is AUTOMATION_PENDING and stays unconfirmed; a slow confirmed app is TIMEOUT and stays confirmed', () => {
+  const s = running(), F = DESKTOP_FINDER_ID;
+  s.behave.add('desktop-automation-pending');
+  for (let i = 0; i < 2; i++) { const r = s.ask('finderSelection'); assert.deepEqual(r.slice(0, 2), ['failed', 'AUTOMATION_PENDING']); assert.match(r[2], /Test permission/); assert.equal(r[3], 'denied'); assert.deepEqual(s.last(), [F, 30000, 28]); }
+  assert.deepEqual(s.twin.automation.confirmed, []);
+  s.behave.delete('desktop-automation-pending'); s.ask('finderSelection');
+  s.behave.add('desktop-app-slow');
+  const slow = s.ask('finderSelection'); assert.deepEqual(slow.slice(0, 2), ['failed', 'TIMEOUT']); assert.equal(slow[3], 'deadline'); assert.deepEqual(s.last(), [F, 5000, 4]);
+  assert.deepEqual(s.twin.automation.confirmed, [F]);
+});
+
+test('the stand-in, Test permission: the app and what it answered only, always the long budget; closed, never-touch and unknown browsers', () => {
+  const s = running(), F = DESKTOP_FINDER_ID;
+  s.ask('finderSelection'); s.ask('finderSelection');
+  for (const [op, args, app, bundleId] of [['finderSelection', { firstGrant: true }, 'Finder', F], ['browserTab', { firstGrant: true, browser: CHROME }, 'Google Chrome', CHROME], ['browserTab', { firstGrant: true, browser: 'com.apple.Safari' }, 'Safari', 'com.apple.Safari']]) {
+    const [kind, value] = s.ask(op, args); assert.equal(kind, 'finished');
+    const { fixture, ...said } = value; assert.equal(fixture, true); assert.deepEqual(said, { app, bundleId, automation: 'answered' }, 'no path, address or title');
+    assert.deepEqual(s.last(), [bundleId, 30000, 28], `${app}: even once confirmed`);
+  }
+  const scripts = s.twin.automation.reads.length, confirmed = [...s.twin.automation.confirmed];
+  assert.deepEqual(s.ask('browserTab', { firstGrant: true, browser: 'com.apple.Safari', neverTouch: ['com.apple.Safari'] }).slice(0, 2), ['failed', 'NEVER_TOUCH']);
+  for (const browser of ['org.mozilla.firefox', undefined, F]) assert.deepEqual(s.ask('browserTab', { firstGrant: true, browser }).slice(0, 2), ['failed', 'invalid'], String(browser));
+  s.behave.add('desktop-app-closed');
+  const shut = s.ask('finderSelection', { firstGrant: true })[1]; assert.equal(shut.automation, 'not-running');
+  assert.equal(s.twin.automation.reads.length, scripts, 'no script for a refusal or a closed app'); assert.deepEqual(s.twin.automation.confirmed, confirmed);
 });
 
 /* ── the build's pasteboard typecheck ── */

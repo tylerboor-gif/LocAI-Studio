@@ -1,24 +1,52 @@
-No Swift changed: no rebuild, no macOS permission prompts. The native apps' versions are unchanged.
+# v6.8.8.11: your final Mac check (10 minutes), then the grid and the merge
 
-# v6.8.8.10 is closed (Gate Z.0 and Gate Z): your final check, at most 10 minutes
+## Before you start
 
-0 private-cloud calls. $0, or a few cents if you try the paid card's answer in step 2.
+1. Pull `claude/beautiful-dijkstra-5j1qyg` in GitHub Desktop and restart LocAI's launcher.
+2. No Swift changed in Gate Z.0: no app is rebuilt and macOS asks nothing new.
+3. Cost: about $0.02 (one paid turn), 0 private-cloud calls.
 
-Before you pull: the closing CI run (named under Status) shows green in GitHub Actions.
+## The check
 
-1. GitHub Desktop: **Fetch origin**, **Pull**. In Terminal, in the LocAI folder: `npm install`. Quit LocAI and start it. (2 minutes)
-   - **Z0.3:** TIA › Check-up › Health › Private cloud use shows **no new "proving its window" call** from this start.
-   - **Z0.5:** if a start brief comes, it is said once; if it is shown instead, it floats over the stage's upper left with **Got it** and TIA and the composer stay where they are.
-   - **Z0.6:** the stage's upper left shows no "My note for next time · Waiting until the Mac is idle" line.
-2. **Z0.2:** Abilities › Controls › Spending money: turn **Paid brain** off. Click the **Apple + Paid Cloud** card in the side rail: it is chosen and its settings open; it says "Paid brain is off — turn it on under Abilities › Controls › Spending money to answer with this model". Type "hi": LocAI says the paid brain is off and the next brain answers. Turn Paid brain back on if you use it. (2 minutes)
-3. **Z0.1:** turn **Hub jobs, within your limits** on, with **Qwen + Apple** (Qwen 3.5 4B). Attach a `.docx` with **+** and ask her to change one line: she edits it (Document work shows while she works) and no "Correction: The Hub…" line appears; the reply's details say `deep-first`. Optional, unattended: Check-up › **Conversation replay** on Qwen 3.5 4B. (4 minutes, replay longer)
-4. **Z0.4:** Companion: hover the readout, open **Visuals**: the Visual state preview's choice and **Play** sit on one row; open the choice: its list opens over everything and closes on a pick, a click outside or Escape. (1 minute)
-
-Then, if it all holds: approve the pull request `v6.8.8.10` into `main` and merge it (one merge commit). Tell the session anything that did not hold. The archive branch is made in v6.8.8.11's first session (your ruling, 12-21).
+| Minutes | Do | Expect |
+|---|---|---|
+| 0 to 3 | **Full width.** TIA › Memory › "What TIA knows" | A memory already open, the Briefing Card beside it. A "Receipts" chip holds what LocAI verified she did (it shows only if there are any) |
+| | "Past conversations", then "Export JSON" on the open one | A file in Downloads, and a line saying whether it is the whole conversation or its summary |
+| | Abilities › "Permissions & Sources". Check-up: scroll the Scoreboard. Activity | "Where TIA looks" among the sources. The "7 days" selector stays whole. A conversation reads beside the ledger |
+| 3 to 4 | **Laptop width.** Narrow the window to under about 1500 px. Memory, then Activity and "Open" | Two columns and a "Briefing Card" button. The conversation opens as "TIA transcript" over the page. Nothing clipped |
+| 4 to 7 | **The rail.** On the Companion, set "Deep brain" to "Qwen 3.5 4B" | "Qwen 3.5 4B · parameters" close below, pills "Apple on-device ▸" and "About this pair ▸". No "(trial)" |
+| | Abilities › Overview › Spending money: "Paid brain" on. Pick "Apple + Paid Cloud" | No "Deep brain". The cost line starts "On your key." |
+| | Claude, Effort "High", one question that needs working out | A violet "Thinking…", then "Thought" |
+| 7 to 10 | **A check, started and left.** Check-up › Scoreboard: "Quick check-up", "Apple on this Mac", "Start". Go to the Companion | "Check-up running" on her stage |
+| | Watch that pill (and "Handover note", if it appears). Go back and press "Stop" | The pills hold still while pulses arrive. The run stops |
 
 ## Status and links
 
-- Candidate: the tip of `claude/focused-faraday-4ijoxk` (the close's code push `1fb6e08e` and this paperwork, skip marker). Not released. The closing CI run: 50929018204 (sandbox CI) on `1fb6e08e`, running when this was written; pull only once it shows green.
-- Pull request: [tylerboor-gif/LocAI-Studio#129](https://github.com/tylerboor-gif/LocAI-Studio/pull/129) `v6.8.8.10` into `main`, open for your approval (not merged).
-- Close report [CLOSEOUT](docs/build-contract/v6.8.8.10/CLOSEOUT.md); plan [PLAN](docs/build-contract/v6.8.8.10/PLAN.md); last report [GATE_S5](docs/build-contract/v6.8.8.10/GATE_S5.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
-- Questions for Ty: none open.
+- Branch `claude/beautiful-dijkstra-5j1qyg`. Candidate, not released, not merged.
+- CI: [51190532343](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51190532343) on `89d0951a`: green, 4 min 44 s; receipt valid, 0 failed (356 of 356 files). The lane reads ESCALATED: that is the grid's to answer.
+- Pull request: [tylerboor-gif/LocAI-Studio#130](https://github.com/tylerboor-gif/LocAI-Studio/pull/130), open
+- Close report: [CLOSEOUT](docs/build-contract/v6.8.8.11/CLOSEOUT.md); plan [PLAN](docs/build-contract/v6.8.8.11/PLAN.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
+
+## What you do next
+
+1. This check.
+2. Dispatch `milestone-full-grid.yml` once, on the candidate.
+3. Merge the pull request.
+
+## For the grid (E1, broad changes)
+
+`tests/support/evidence.ts`, `src/utils/bench/suites.ts`, `scripts/run-bundled-test.mjs`, `package.json` and its lock file (the version), and the test pages `capability-rows-layout`, `controls-layout`, `rail-layout` and `tia-pages-layout` under `tests/support/`.
+
+## Rulings still open
+
+None.
+
+## For v6.9
+
+- The first-permission timeouts for Music, TV and Spotify (`MediaModule.swift`).
+- `DesktopBridgeModule.swift` still says "Abilities › This Mac". The browser shows the new name.
+- The next build's first session makes `archive/build-contracts-to-v6.8.8.11` from the merged candidate.
+
+## Questions for Ty
+
+None.

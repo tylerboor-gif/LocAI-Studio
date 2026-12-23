@@ -13,7 +13,6 @@ import { senseStates, type SenseState } from '../utils/tai/senses/capabilities';
 import { smokeCalendarPreview, smokeCalendarRead, smokeLanguage, smokeScreen, smokeSpotlight, smokeVision, type SmokeOutcome } from '../utils/tai/senses/smoke';
 import { requestCalendarAccess } from '../utils/tai/senses/calendar';
 import { CalendarPreviewCard } from './CalendarPreviewCard';
-import { LookSourcesSettings } from './LookSourcesSettings';
 import { MICRO_BENCHES, composeVisionQuestion, type ComposeResult, type MicroBench } from '../utils/tai/senses/microbench';
 import { pccServeStatus, pccServeLine, pccRouteLine, restartPccServe, type PccServeStatus } from '../utils/tai/brains/pccServe';
 import { PrivateCloudToday } from './PrivateCloudToday';
@@ -48,7 +47,7 @@ const consentWords = (l: { armed: boolean | null; expiresAt: number | null; stan
 const readinessText = (s: SenseState) => s.readiness.startsWith('app-') ? `LocAI Senses is ${s.readiness.slice(4)}` : s.readiness === 'built-not-enabled' ? 'Built, not enabled for TIA' : s.readiness;
 
 /** `only` (v6.8.8.3 Gate C, D7): This Mac shows the senses and permissions; the model and integration tests (the private
- *  cloud's serve card, Apple's micro-bench, the compose test) are in TIA › Check-up › Health. One component, two views,
+ *  cloud's serve card, Apple's micro-bench, the compose test) are in TIA › Check-up › System & Spend. One component, two views,
  *  because the tests share this page's native status and run state. */
 export function NativeCapabilitiesLab({ only = 'senses' }: { only?: 'senses' | 'model-tests' } = {}) {
   const [states, setStates] = useState<SenseState[] | null>(null);
@@ -150,8 +149,6 @@ export function NativeCapabilitiesLab({ only = 'senses' }: { only?: 'senses' | '
             </Surface>
           );
         })}
-        {/* v6.8.6.6: the desk look's camera and the other look sources, beside the camera and screen senses. */}
-        {group === 'Vision & capture' && <LookSourcesSettings />}
       </div></section>})), {id: 'window-inspection', title: 'Selected-window inspection', span: 12, content: <HandsWindowInspection />}]} />
     </Surface>
   );

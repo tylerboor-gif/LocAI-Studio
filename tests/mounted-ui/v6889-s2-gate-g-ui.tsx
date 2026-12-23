@@ -1,5 +1,5 @@
 // v6.8.8.9 session 2, Gate G (G1) mounted, rewritten in v6.8.8.9 s9 (Gate K1, rule 19): "On this Mac only" became the run card's
-// brain "Apple on this Mac" under a check-up (and each local model its own brain). Was: the check-up's "On this Mac only" button. The real InsightsSkills and useCheckup over the REAL
+// brain "Apple on this Mac" under a check-up (and each local model its own brain). Was: the check-up's "On this Mac only" button. The real CheckRunCard and useCheckRun over the REAL
 // evals service's own list (scripts/tai-native/evals.mjs createEvalsService on its fixture engine, so the plan the button reads is the
 // one the launcher computes: house rule 22); the run it posts is captured, not run. Made-up summary, no model, no network. $0.
 // Proves: the check-up has a third button "On this Mac only" with its time, and its line (0 private-cloud calls, $0, nothing leaves
@@ -22,6 +22,7 @@ import { setPccAccountTransportForTests, resetPccAccountForTests } from '../../s
 import { createEvalsService } from '../../scripts/tai-native/evals.mjs';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
+import { checkRunner } from '../../src/utils/tai/insights/checkRunStore';
 const domWindow = document.defaultView!;
 Object.assign(globalThis, { HTMLElement: domWindow.HTMLElement, Element: domWindow.Element, Node: domWindow.Node });
 globalThis.fetch = (async () => { throw new Error('No launcher in this test'); }) as typeof fetch;
@@ -53,6 +54,7 @@ const realList = await (async () => {
 /** The insights transport: the list is the real service's; a run is captured, not started. */
 function serve({ running = false, dropPlan = false }: { running?: boolean; dropPlan?: boolean } = {}) {
   posted.length = 0;
+  checkRunner.reset();   // v6.8.8.11 s5 (Gate C4, rule 19): the run is LocAI's one store; each case starts fresh
   setPccAccountTransportForTests((async () => new Response(JSON.stringify(PLAN), { status: 200 })) as unknown as typeof fetch);
   setInsightsTransportForTests((async (url: string, init?: RequestInit) => {
     const path = String(url).replace('/launcher', ''), res = (code: number, b: unknown) => ({ ok: code < 400, status: code, json: async () => b }) as Response;
@@ -63,7 +65,7 @@ function serve({ running = false, dropPlan = false }: { running?: boolean; dropP
     return res(404, {});
   }) as typeof fetch);
 }
-const clean = () => { setPccAccountTransportForTests(null); resetPccAccountForTests(); setInsightsTransportForTests(null); };
+const clean = () => { checkRunner.reset(); setPccAccountTransportForTests(null); resetPccAccountForTests(); setInsightsTransportForTests(null); };
 const LINE = 'On this Mac only: Apple on this Mac and its routing decision: 0 private-cloud calls, $0. Nothing leaves this Mac.';
 
 function Card() { const run = useCheckRun(true, brainList()); return <CheckRunCard run={run} />; }

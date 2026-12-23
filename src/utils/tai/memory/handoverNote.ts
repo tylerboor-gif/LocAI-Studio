@@ -19,9 +19,11 @@
 //     persona, recalled memory and history, never this field.
 import { taiJobs } from '../jobs/client';
 import type { JobQueue } from '../jobs/queue';
-import { explicitOnly, EXPLICIT_ONLY_CATEGORIES } from '../../../../scripts/tai-store/explicit-screen.mjs';
+import { explicitOnly, noteEligible as eligibleRow } from '../../../../scripts/tai-store/explicit-screen.mjs';
 import type { TaiMemory } from '../contracts';
-import { handoverGet, handoverPut, memoryList, memoryNoticeStatus } from './client';
+import { briefingGet, handoverGet, handoverPut, memoryList, memoryNoticeStatus } from './client';
+import { briefingTopicsLine, renderBriefing, type BriefingCard } from './briefingCard';
+import { announceConversationNote, announceIdleNote } from './conversationNote';
 import { withPriority, RESOURCES } from '../../knowing/workPriority';
 import { nativeInvoke } from '../nativeClient';
 import { ownerWords, OWNER_FRAME } from './packer';
@@ -58,15 +60,10 @@ export const noteDay = (at: number, now?: number) => sayDate(at, { now });
 export const clockTime = (at: number) => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase();
 
 /* ── what may go in ─────────────────────────────────────────────────────────────────────────────────────────────── */
-const restrictedRef = (m: Pick<TaiMemory, 'sourceRefs'>) => (m.sourceRefs ?? []).some(r => /^(restricted:session|mail[:-]|source:mail)/.test(String(r)));
 /** A memory may feed the note: not deleted, not a verified action record, not learned from a test run, not explicit-only (by its category or its
- *  words), not Mail-derived, and not the summary of a conversation that touched a private source. */
-export function noteEligible(m: TaiMemory): boolean {
-  if (m.deletedAt || (m.kind as string) === 'handover' || m.source === 'tai-verified' || m.testRun || !tidy(m.text)) return false;   // v6.8.8.8 s2 (S1): nothing a test run taught
-  if (m.category && (EXPLICIT_ONLY_CATEGORIES as readonly string[]).includes(m.category)) return false;
-  if (explicitOnly(m.text)) return false;
-  return !restrictedRef(m);
-}
+ *  words), not Mail-derived, and not the summary of a conversation that touched a private source. v6.8.8.11 s4: the rule is
+ *  explicit-screen.mjs's, so the launcher's Briefing Card reads the very same one. */
+export const noteEligible = (m: TaiMemory): boolean => eligibleRow(m);
 export interface NoteSources { about: string[]; inProgress: string[]; lately: Array<{ at: number; text: string }> }
 /** The lines LocAI lets into the note, from the memory list (and open loops, when they exist). */
 export function noteSources(memories: readonly TaiMemory[], openLoops: readonly string[] = []): NoteSources {
@@ -168,12 +165,14 @@ export function renderNote(note: HandoverNote, max = QWEN_NOTE_CHARS, now?: numb
   }
   return out.length > 1 ? out.join('\n') : '';
 }
-/** Apple's form: pinned lines first, then About Ty, then the newest Lately line, cut at whole lines to APPLE_NOTE_CHARS. */
-export function renderCompactNote(note: HandoverNote, max = APPLE_NOTE_CHARS, now?: number): string {
+/** Apple's form: pinned lines first, then About Ty, then the newest Lately line, cut at whole lines to APPLE_NOTE_CHARS.
+ *  v6.8.8.11 s4 (B2): with the Briefing Card, its one line of topics comes right after the header, inside the same bound. */
+export function renderCompactNote(note: HandoverNote, max = APPLE_NOTE_CHARS, now?: number, card: BriefingCard | null = null): string {
   const head = compactHeader(note, now);
   const all = HANDOVER_SECTIONS.flatMap(k => note.sections[k].map(l => ({ k, l })));
   const order = [...all.filter(x => x.l.pinned), ...note.sections.about.filter(l => !l.pinned).map(l => ({ k: 'about' as const, l })), ...note.sections.lately.filter(l => !l.pinned).slice(0, 1).map(l => ({ k: 'lately' as const, l }))];
-  const out: string[] = []; let used = head.length;
+  const topics = briefingTopicsLine(card), out: string[] = topics && head.length + topics.length + 1 <= max ? [topics] : [];
+  let used = head.length + (out[0] ? out[0].length + 1 : 0);
   for (const { k, l } of order) { const line = `- ${shown(k, l)}`; if (used + line.length + 1 > max) break; out.push(line); used += line.length + 1; }
   return out.length ? [head, ...out].join('\n') : '';
 }
@@ -276,6 +275,7 @@ export function scheduleHandoverNote(deps: HandoverDeps & { idle?: (signal?: Abo
         if (signal?.aborted || idle === false) return note;   // not idle (or not known to be): nothing is written now
         say?.('Writing the note.');
         note = await writeHandoverNote({ ...deps, signal }); handoverStats.written++; handoverStats.lastBy = note.by;
+        void rereadIdle();
       }
       catch { handoverStats.failed++; note = null; }
     } while (again && !signal?.aborted);
@@ -293,13 +293,28 @@ export function scheduleHandoverNote(deps: HandoverDeps & { idle?: (signal?: Abo
 }
 
 /* ── reading it at the start of a conversation ─────────────────────────────────────────────────────────────────── */
-export interface LoadedNote { qwen: string; apple: string; by: HandoverBy; writtenAt: number; chars: number }
+export interface LoadedNote { qwen: string; apple: string; by: HandoverBy; writtenAt: number; chars: number;
+  /** v6.8.8.11 s4 (B2): the Briefing Card's text for a deep brain: the same all conversation long (briefingCard.ts). */ card?: string }
 /** v6.8.8.8 s1 (B1): while the conversation replay runs, no note is read: its conversations start with nothing of Ty's
  *  (withHandoverNote.ts, and Apple's sessions opened at warm-up, appleBrain.ts). */
-export async function loadHandoverNote(get: () => Promise<HandoverNote | null> = handoverGet, replay: () => boolean = replayRunning): Promise<LoadedNote | null> {
+export async function loadHandoverNote(get: () => Promise<HandoverNote | null> = handoverGet, replay: () => boolean = replayRunning, getCard: () => Promise<BriefingCard | null> = briefingGet): Promise<LoadedNote | null> {
   if (replay()) return null;
-  const note = await get();
-  if (!note) return null;
-  const qwen = renderNote(note), apple = renderCompactNote(note);
-  return qwen ? { qwen, apple, by: note.by, writtenAt: note.writtenAt, chars: qwen.length } : null;
+  // The card is read beside the note; an older launcher without it, or a card that cannot be read, leaves the note as it was.
+  const [note, made] = await Promise.all([get(), getCard().catch(() => null)]), card = renderBriefing(made);
+  if (!note) return card ? { qwen: '', apple: briefingTopicsLine(made), by: 'template', writtenAt: 0, chars: 0, card } : null;
+  const qwen = renderNote(note), apple = renderCompactNote(note, APPLE_NOTE_CHARS, undefined, made);
+  return qwen || card ? { qwen, apple, by: note.by, writtenAt: note.writtenAt, chars: qwen.length, ...(card ? { card } : {}) } : null;
+}
+/** v6.8.8.11 s4 (B2): the Briefing Card's text now, for the read of a local model's start before any conversation. */
+export async function loadBriefing(get: () => Promise<BriefingCard | null> = briefingGet, replay: () => boolean = replayRunning): Promise<string | undefined> {
+  return replay() ? undefined : renderBriefing(await get().catch(() => null)) || undefined;
+}
+/* v6.8.8.11 s4 (B2): a conversation that ends changes the card (its own line is on it), and the local model's kept start ends
+   with the card. It is read again now, in the same idle time the note was written in, so the next conversation finds it read
+   and no turn waits for it. */
+async function rereadIdle(): Promise<void> {
+  const n = await loadHandoverNote().catch(() => null);
+  if (!n) return;
+  announceConversationNote(n.qwen, n.card);
+  announceIdleNote();
 }

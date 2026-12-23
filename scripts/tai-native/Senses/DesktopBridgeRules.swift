@@ -7,6 +7,12 @@ let DESKTOP_FINDER_MAX_ITEMS = 20
 let DESKTOP_CLIPBOARD_MAX_CHARS = 4000
 let DESKTOP_SCRIPT_DEADLINE_MS = 5000
 let DESKTOP_NAME_MAX_CHARS = 300
+// v6.8.8.11 s2 (Gate C): an app that has not yet answered this build may be waiting on macOS's own Automation question, so its
+// script gets the first-grant budget; one that has keeps the live one (4 s an event, 5 s in all).
+let DESKTOP_EVENT_TIMEOUT_S = 4
+let DESKTOP_FIRST_GRANT_EVENT_TIMEOUT_S = 28
+let DESKTOP_FIRST_GRANT_SCRIPT_DEADLINE_MS = 30000
+let DESKTOP_FINDER_ID = "com.apple.finder"
 /// The browsers whose active tab may be read, by bundle id.
 let DESKTOP_BROWSERS: [String: String] = ["com.google.Chrome": "Google Chrome", "com.apple.Safari": "Safari"]
 /// Marks of a secret in pasted text (pattern, case-insensitive), as desktop-bridge.mjs DESKTOP_SECRET_PATTERNS.
@@ -33,6 +39,19 @@ func desktopClipboardRefusal(_ text: String) -> String? {
     if trimmed.count <= 80 && desktopMatches("\\b(?:code|otp|passcode|verification|pin)\\b", text, caseless: true) && desktopMatches("(?:^|\\D)\\d{4,8}(?:\\D|$)", text) { return "one-time-code" }
     if DESKTOP_SECRET_PATTERNS.contains(where: { desktopMatches($0.0, text, caseless: $0.1) }) { return "secret" }
     return nil
+}
+/// The budget of one script to `app`: `first` when it has not answered this build yet, or he asked to test it. Pure.
+func desktopReadBudget(_ app: String, confirmed: [String], firstGrant: Bool) -> (first: Bool, eventSeconds: Int, deadlineMs: Int) {
+    let first = firstGrant || !confirmed.contains(app)
+    return first ? (true, DESKTOP_FIRST_GRANT_EVENT_TIMEOUT_S, DESKTOP_FIRST_GRANT_SCRIPT_DEADLINE_MS) : (false, DESKTOP_EVENT_TIMEOUT_S, DESKTOP_SCRIPT_DEADLINE_MS)
+}
+/// The apps confirmed after one script. Added when the app itself answered, even with an error of its own; taken out when
+/// macOS refused (-1743, -1744); left alone when nothing is known (ended, no answer in time, not running). Pure.
+func desktopConfirmedAfter(_ confirmed: [String], app: String, answered: Bool, errorNumber: Int?) -> [String] {
+    let rest = confirmed.filter { $0 != app }.sorted()
+    if errorNumber == -1743 || errorNumber == -1744 { return rest }
+    let told = errorNumber.map { ![-1712, -600, 0].contains($0) } ?? answered
+    return told ? (rest + [app]).sorted() : confirmed.sorted()
 }
 /// The address as she may be told it: http or https only, at most 2,000 characters, else nil. Pure.
 func desktopWebUrl(_ url: String) -> String? {

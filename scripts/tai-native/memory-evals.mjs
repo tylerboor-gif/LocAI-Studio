@@ -68,7 +68,7 @@ export async function scoreRemembers(samples, noticed, session) {
     const refused = noticed.report.refused.find(r => r.turnId === s.turnId)?.reason ?? null;
     const took = refused === 'per-session-limit' ? noticed.kept.map(m => (m.sourceRefs ?? []).find(r => r.startsWith('turn:'))?.slice(5)).filter(Boolean).join(', ') : '';
     rows.push({ id: s.id, input: `${turnText(session, s.turnId)} · later: ${s.recall}`, expected: `kept (${s.kind}) and found again`,
-      actual: !kept.length ? `not kept${refused ? ` (${refused}${took ? `: kept first ${took}` : ''})` : ''}` : recalled ? `kept and found again: ${kept[0].text}` : `kept but not found again by ${basis === 'embedding' ? 'meaning' : 'keywords'}: ${kept[0].text}`,
+      actual: !kept.length ? `not kept${refused ? ` (${refused}${took ? `: kept first ${took}` : ''})` : ''}` : recalled ? `kept and found again: ${kept[0].text}` : `kept but not found again by ${basis === 'embedding' || basis === 'hybrid' ? 'meaning' : 'keywords'}: ${kept[0].text}`,
       pass, grade: pass ? 'good' : 'wrong', ms: Date.now() - t0 });
   }
   return rows;

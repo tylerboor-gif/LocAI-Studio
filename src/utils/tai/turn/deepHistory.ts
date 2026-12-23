@@ -68,7 +68,7 @@ function historyMessages(turns: readonly TaiTurnV1[], currentTurnId: string | un
  *  starts where the last trim left them (`floor`, when that turn is still here) and, when over budget, goes down to 70% of
  *  it, so the kept history is the same prefix for the next several turns. v6.8.8.8 s4 (X1): `offered` is the tools this
  *  request carries (null: none). Pure: the turn and the idle-time prime both use it. */
-export function qwenHistory(turns: readonly TaiTurnV1[], currentTurnId: string | undefined, floor: string | null, offered: ReadonlySet<string> | null = null): { messages: DeepMessage[]; ids: string[]; allIds: string[]; dropped: number; floor: string | null; trailingNote: string | null } {
+export function qwenHistory(turns: readonly TaiTurnV1[], currentTurnId: string | undefined, floor: string | null, offered: ReadonlySet<string> | null = null, /** v6.8.8.11 s3 (Gate B): this brain's history budget (context/budget.ts historyBudgetCharsFor) */ budgetChars: number = QWEN_HISTORY_BUDGET_CHARS): { messages: DeepMessage[]; ids: string[]; allIds: string[]; dropped: number; floor: string | null; trailingNote: string | null } {
   const { messages, ids, trailingNote } = historyMessages(turns, currentTurnId, offered), allIds = [...ids];
   const chars = () => messages.reduce((n, m) => n + messageChars(m), 0);
   const keepFirst = () => ids[0] === 'assist-summary' && ids.length > 1 ? 1 : 0;
@@ -79,13 +79,15 @@ export function qwenHistory(turns: readonly TaiTurnV1[], currentTurnId: string |
     while (ids.length > keepFirst() && messages[at] && messages[at]!.role !== 'user') { messages.splice(at, 1); ids.splice(at, 1); dropped++; }
   };
   if (floor && ids.includes(floor)) while (ids.length > keepFirst() && ids[keepFirst()] !== floor) dropOldest();
-  if (chars() > QWEN_HISTORY_BUDGET_CHARS) {
-    while (ids.length > 0 && chars() > QWEN_HISTORY_BUDGET_CHARS * QWEN_HISTORY_TRIM_TO) dropOldest();
+  if (chars() > budgetChars) {
+    while (ids.length > 0 && chars() > budgetChars * QWEN_HISTORY_TRIM_TO) dropOldest();
     floor = ids[keepFirst()] ?? null;
   }
   return { messages, ids, allIds, dropped, floor, trailingNote };
 }
 
+/** v6.8.8.11 s3 (Gate B): the characters of a conversation's own words, as the compaction counts them. Pure. */
+export const conversationChars = (turns: readonly TaiTurnV1[]): number => turns.reduce((n, t) => n + ((t.role === 'user' ? t.text : t.generatedText) ?? '').length, 0);
 /** A message's size: its text and its calls' names and arguments. Pure. */
 export const messageChars = (m: DeepMessage): number => m.content.length + (m.tool_calls ? JSON.stringify(m.tool_calls).length : 0);
 /** The names of the tools a request carries (OpenAI's function format), or null for none. Pure. */

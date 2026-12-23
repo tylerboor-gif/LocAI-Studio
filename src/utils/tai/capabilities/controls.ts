@@ -1,4 +1,4 @@
-// ── capabilities/controls.ts (v6.8.8.9 session 9, the contract (b)) — Abilities › Controls: the masters over the switches that exist ──
+// ── capabilities/controls.ts (v6.8.8.9 session 9, the contract (b)) — Abilities › Overview: the masters over the switches that exist ──
 // [Ty, 12-18: "a few master controls; each one switches the abilities under it, the way Zero-egress does; switch one back on
 // and what was on before comes back."] One function reads and writes each master over the switches the app already has
 // (no new switch, no copy of one: a pill on Controls is the same state as the switch on its ability's card). A master is on
@@ -56,20 +56,20 @@ const BROWSER_USE: ControlSwitch = { id: 'browser:computer-use', label: 'Browser
 const sight = (x: typeof PAID_SEEABLE[number]): ControlSwitch => ({ id: `see:${x.source}`, label: x.label, byDefault: false, on: () => (loadPaidSight() as Record<string, boolean>)[x.source] === true, set: on => { setPaidMaySee(x.source, on); } });
 
 export const CONTROL_MASTERS: readonly ControlMaster[] = Object.freeze([
-  { id: 'zero-egress', title: 'Zero-egress', inverted: true, says: 'Nothing she does leaves this Mac. Switching it on turns off every way out, listed here. Switch it off and the ones that were on come back.', changes: 'Brains & Hub, Web.',
+  { id: 'zero-egress', title: 'Zero-egress', inverted: true, says: 'Nothing she does leaves this Mac. Switching it on turns off every way out, listed here. Switch it off and the ones that were on come back.', changes: 'Permissions & Sources, and the brain cards in her side rail.',
     switches: [cloudPref('appleCloud', 'Apple private cloud', true), cloudPref('autoEscalate', 'Cloud Pro', false), cloudPref('macgptShare', 'MacGPT', false),
       PAID_BRAIN,
       cap('web.search', 'Web search and pages', true, 'browser-read'), cap('retrieval.weather', 'Weather'), REALTIME_VOICES, REALTIME_TOOLS, BROWSER_USE] },
-  { id: 'spending', title: 'Spending money', says: 'What may cost money. Every use is recorded with its cost, and paying for something always asks you first.', changes: 'Brains & Hub.',
+  { id: 'spending', title: 'Spending money', says: 'What may cost money. Every use is recorded with its cost, and paying for something always asks you first.', changes: 'Automations & Retention (Hub jobs), and the brain cards in her side rail.',
     switches: [cap('hub.escalate', 'Hub jobs, within your limits', false), PAID_BRAIN, REALTIME_VOICES, REALTIME_TOOLS, BROWSER_USE] },
-  { id: 'files', title: 'Writing and editing files', says: 'Where she may save or change a file. She writes a new copy beside the original and never over it.', changes: 'This Mac, Accounts.',
+  { id: 'files', title: 'Writing and editing files', says: 'Where she may save or change a file. She writes a new copy beside the original and never over it.', changes: 'Permissions & Sources › Mac & files.',
     switches: [cap('files.save-folder', 'Your save folder', true, 'save-folder'), cap('files.documents', 'Word, decks and sheets', true, 'documents-write'), cap('minutes.notes-send', 'Apple Notes'), cap('scribe.start', 'Minutes')] },
-  { id: 'outside', title: 'Outside contact', says: 'Reaching anyone or anything outside LocAI. A send always shows you its own card first.', changes: 'Web, Accounts.',
+  { id: 'outside', title: 'Outside contact', says: 'Reaching anyone or anything outside LocAI. A send always shows you its own card first.', changes: 'Permissions & Sources › Web & browser.',
     switches: [cap('browser.act', 'Type and press on a web page'), cap('browser.open', 'Open a web page', true, 'browser-read'), cap('web.fetch', 'Read web pages', true, 'browser-read'), cap('mac.browser.open', 'Open a page or a search')] },
   { id: 'own', title: 'Acts on her own', says: 'Off: she asks before everything. On: the ones lit here run without a card, and she tells you what she did. The rest still ask first.', changes: 'every ability’s Asks first / On her own.',
     switches: [free('mac.app.open', 'Open an app'), free('mac.media.control', 'Play and pause'), free('mac.media.play', 'Play music'), free('mac.browser.open', 'Open a page'), free('sense.calendar.create', 'Add an event', false), free('sense.reminders.create', 'Make a reminder', false),
       { id: 'pref:letTaiDecide', label: 'Read on her own', byDefault: true, on: letTaiDecide, set: setLetTaiDecide }] },
-  { id: 'hands', title: 'Her hands in your apps', says: 'Typing and pressing in apps on this Mac, through Accessibility only. Your own typing or mouse stops her at once.', changes: 'This Mac. Never-touch list: kept.',
+  { id: 'hands', title: 'Her hands in your apps', says: 'Typing and pressing in apps on this Mac, through Accessibility only. Your own typing or mouse stops her at once.', changes: 'Hands & Guardrails. Never-touch list: kept.',
     switches: [{ id: 'hands:typing', label: 'Type in an app', byDefault: false, on: () => typingChoice() === 'free', set: on => setTypingChoice(on ? 'free' : 'ask') },
       { id: 'hands:pressing', label: 'Press a control', byDefault: false, on: () => pressingChoice() === 'free', set: on => setPressingChoice(on ? 'free' : 'ask') },
       /* v6.8.8.10 s1 (Gate B): his pills for a press that sends and one that deletes; the master off holds them on "Ask first" and back on restores them. */
@@ -78,13 +78,13 @@ export const CONTROL_MASTERS: readonly ControlMaster[] = Object.freeze([
   { id: 'microphone', title: 'Microphone always on', says: 'She listens while LocAI is open and wakes on “Hey TIA”, so you never start a mic session. Audio is not stored.', changes: 'Voice.',
     // its one switch is what turning the master on means (nothing remembered: Hey TIA on)
     switches: [{ id: 'mic:hey-tia', label: 'Wake on “Hey TIA”', byDefault: true, ledger: 'hey-tia', on: heyTiaOn, set: on => setHeyTia(on) }] },
-  { id: 'camera', title: 'Camera and screen', says: 'What she may look at. Pick one camera and she checks it first. Pick more than one and she asks which, as she does today. Your Finder selection, the tab in front and your clipboard are read only when you ask.', changes: 'This Mac.',
+  { id: 'camera', title: 'Camera and screen', says: 'What she may look at. Pick one camera and she checks it first. Pick more than one and she asks which, as she does today. Your Finder selection, the tab in front and your clipboard are read only when you ask.', changes: 'Permissions & Sources.',
     switches: [cap('sense.look', 'Your screen and cameras'), { id: 'desk:see', label: 'Desk view', byDefault: false, on: deskSeeAllowed, set: on => setDeskSeeAllowed(on) },
       // v6.8.8.10 s2 (Gate A): the Desktop Bridge, off until he turns each on; on only when its switch is set and its standing
       // consent is armed (senses/desktopBridge.ts desktopKindsOn), so a row never reads on while the launcher would refuse it.
       ...DESKTOP_KINDS.map((k): ControlSwitch => { const d = DESKTOP_KIND_OF[k], c = cap(d.capability, DESKTOP_CONTROL_LABEL[k], true, d.ledger);
         return { ...c, byDefault: false, on: () => desktopKindsOn().includes(k) }; })] },
-  { id: 'cloud-see', title: 'What they may see', says: 'Your private sources handed to a cloud brain with a turn. Apple’s private cloud reads them all; a paid brain sees only what is on here.', changes: 'the “paid brain may see” row on each ability.',
+  { id: 'cloud-see', title: 'What cloud brains may see', says: 'Your private sources handed to a cloud brain with a turn. Apple’s private cloud reads them all; a paid brain sees only what is on here.', changes: 'Cloud may see, on each row of Permissions & Sources.',
     switches: PAID_SEEABLE.map(sight) },
 ] as ControlMaster[]);
 

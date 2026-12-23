@@ -28,7 +28,7 @@ const PAGES = ['tia-companion', 'tia-today', 'tia-activity', 'tia-memory', 'tia-
 
 provesStatic({ claim: ['v6863.c_test_lab_nav'], id: 'v6883.b.nine_pages_and_every_old_id_lands_on_one', sourceRef: 'utils/tai/hostBridge TIA_PAGES / tiaPageForView / resolveTestLabView; nav.ts TIA_NAV; globalNavigation' }, () => {
   assert.deepEqual(TIA_PAGES.map(p => p.page), PAGES);
-  assert.deepEqual(TIA_PAGES.map(p => p.label), ['Companion', 'Today', 'Activity', 'Memory', 'Abilities', 'Voice', 'This Mac', 'Desk Lab', 'Check-up']);
+  assert.deepEqual(TIA_PAGES.map(p => p.label), ['Companion', 'Today', 'Activity', 'Memory', 'Abilities', 'Voice', 'System & Remote', 'Desk Lab', 'Check-up']);
   assert.deepEqual(TIA_NAV.flatMap(g => g.items.map(i => i.page)), PAGES, 'the sidebar lists the nine pages in order');
   assert.deepEqual(TIA_NAV.map(g => g.label), ['TIA', 'Settings', 'Labs']);
   assert.equal(GLOBAL_DESTINATIONS[0]!.id, 'tia', 'TIA is first in the top-bar row');
@@ -64,7 +64,7 @@ await provesAsync({ claim: ['v6863.c_test_lab_nav'], id: 'v6883.b.sidebar_lists_
   const r = await mountSide('tia-today', nav);
   try {
     const items = r.root.findAll(n => typeof n.type === 'string' && String(n.props.className ?? '').split(' ').includes('nav-item'));
-    assert.deepEqual(items.map(i => txt(i).replace(/^[^A-Za-z]+/, '').trim()), ['Companion', 'Today', 'Activity', 'Memory', 'Abilities', 'Voice', 'This Mac', 'Desk Lab', 'Check-up']);
+    assert.deepEqual(items.map(i => txt(i).replace(/^[^A-Za-z]+/, '').trim()), ['Companion', 'Today', 'Activity', 'Memory', 'Abilities', 'Voice', 'System & Remote', 'Desk Lab', 'Check-up']);
     assert.deepEqual(items.filter(i => i.props['aria-current'] === 'page').map(i => txt(i).replace(/^[^A-Za-z]+/, '').trim()), ['Today'], 'the open page is marked, and only it');
     assert.deepEqual(r.root.findAll(n => typeof n.type === 'string' && String(n.props.className ?? '').split(' ').includes('sidebar-label')).map(txt), ['TIA', 'Settings', 'Labs']);
     for (const it of items) await act(async () => it.props.onClick({ currentTarget: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 1, height: 1 }) }, clientX: 0, clientY: 0 }));

@@ -1,6 +1,8 @@
 // ── InsightsHealth (v6.8.7.2 D4) — "Is the Mac coping?" ──
-// Main column: the four meters now, speed per model, memory and heat over time with model turns marked, and the
-// check-ups saved on this Mac. Side column: what LocAI itself is running, Apple Intelligence, the native apps and Senses.
+// Main column: the four meters now, every brain family side by side (v6.8.8.11 s5, BrainFamilies.tsx), the speed of the models on
+// this Mac, memory and heat over time with model turns marked, and the check-ups saved on this Mac. Side column: what LocAI itself is
+// running, her sleep and Teach her, Apple Intelligence, every brain's use and spend, the native apps and Senses. The page is
+// Check-up › System & Spend. Mac acceptance, stalls and the model tests are in the Lab.
 // Live values refresh once a second ONLY while this tab is visible: the timer is cleared the moment it is hidden or
 // unmounted. Everything else is read once when the tab becomes visible. Nothing here starts work without Ty's click.
 import { seatedName, localNameOfKey, localModelOf } from '../../utils/tai/localModels';   // v6.8.8.9 s5 (0.3)
@@ -9,7 +11,6 @@ import { SleepHealth } from '../SleepHealth';
 import { useWhatsRunning } from './WhatsRunning';
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { PccQuotaLine } from '../PccQuotaLine';
-import { NativeCapabilitiesLab } from '../NativeCapabilitiesLab';
 import { PrivateCloudToday } from '../PrivateCloudToday';
 import { PrivateCloudUse } from '../PrivateCloudUse';
 import { MacReadScoreLine } from '../MacReadScore';
@@ -19,14 +20,14 @@ import { liveHealth, type HardwareSample, type InsightsSummary, type ModelKey, t
 import { contextFlags, macNowView, MODEL_NAMES, speedView } from '../../utils/tai/insights/view';
 import { nativeStatus, type NativeStatus } from '../../utils/tai/nativeClient';
 import { requestTestLabView } from '../../utils/tai/hostBridge';
-import { AcceptancePanel, NativeAppsPanel, StallPanel } from '../TaiNativeRail';
+import { NativeAppsPanel } from '../TaiNativeRail';
 import { TaiPerfPanel } from '../TaiPerfPanel';
-import { recentStalls } from './InsightsOverview';
+import { recentStalls } from './brainScores';
+import { BrainFamilies } from './BrainFamilies';   // v6.8.8.11 s5 (Gate C4)
 import { Gap, VerdictLine, VerdictMeter, WhatThisMeans, ago } from './parts';
 import type { InsightsTabProps, ModelChoice } from './types';
 import { TeachHer } from './TeachHer';
-import { BrainRows, ALL_BRAINS } from './BrainRows';
-import { brainList } from '../../utils/tai/brains/brainList';
+import { ALL_BRAINS } from './BrainRows';
 
 export const LIVE_EVERY_MS = 1000;
 
@@ -57,7 +58,7 @@ const sum = (xs: number[], unit: string, noun: string) => {
 };
 
 /** Content mounted only after it is first opened, so reading starts when Ty opens it. */
-function LazyDisclosure({ title, hint, children, ...rest }: { title: string; hint?: string; children: ReactNode; 'data-ins-acceptance'?: boolean; 'data-ins-speed-pass'?: boolean }) {
+function LazyDisclosure({ title, hint, children, ...rest }: { title: string; hint?: string; children: ReactNode; 'data-ins-speed-pass'?: boolean }) {
   return <DetailPill title={title} hint={hint} {...rest}>{children}</DetailPill>;
 }
 
@@ -139,8 +140,7 @@ export function OverTime({ summary, models }: { summary: InsightsSummary; models
 }
 
 // ── the tab ──
-export function InsightsHealth({ summary, error, model, range, visible, context, brains: given, brain = ALL_BRAINS, checkRun }: InsightsTabProps) {
-  const brains = useMemo(() => given ?? brainList(), [given]);
+export function InsightsHealth({ summary, error, model, range, visible, context, brain = ALL_BRAINS, checkRun, records = [] }: InsightsTabProps) {
   // v6.8.8.9 s9 (B1): a local model picked on the Check-up shows its own speed alone; a brain with no speed record (the
   // private cloud, Cloud Pro, a paid brain, a realtime voice) is a row with its turns, or its name alone.
   const pickedLocal = brain.startsWith('local:') ? brain.slice(6) : null;
@@ -212,12 +212,14 @@ export function InsightsHealth({ summary, error, model, range, visible, context,
         </div>
       </Surface>
 
+      <BrainFamilies records={records} since={summary.since} />
+
       <FeelsFastCard visible={visible} />
 
       {whats.card}
 
-      <Surface data-ins-health-speed>
-        <SurfaceHead title="Speed, per model" help="From your own turns in this period" />
+      {shown.length > 0 && <Surface data-ins-health-speed>
+        <SurfaceHead title="Speed on this Mac, in detail" help="The models that run here, from your own turns in this period" />
         {shown.flatMap(m => m === 'qwen' && localSeries?.length ? localSeries.filter(l => !pickedLocal || l.key === pickedLocal).map(l => ({ m, key: l.key, name: l.name, tint: l.tint, sv: l.speed, mm: l.agg })) : [{ m, key: m as string, name: MODEL_NAMES[m], tint: m as string, sv: speeds[m], mm: summary.models[m] }]).map(({ m, key, name, tint, sv, mm }) => {
           const words = mm.wordsPerSecond.filter(p => p.at >= summary.since).sort((a, b) => a.at - b.at).map(p => p.value);
           return (
@@ -243,14 +245,7 @@ export function InsightsHealth({ summary, error, model, range, visible, context,
             </div>
           );
         })}
-        <BrainRows brains={brains.filter(b => b.kind !== 'on-device' && b.kind !== 'local')} pick={brain} label="The other brains in this period" empty="Nothing in this period." />
-      </Surface>
-
-      {/* v6.8.8.9 s9 (K4): "Teach her" is its own card here (it sat in the check-up row). */}
-      <Surface data-ins-health-teach>
-        <SurfaceHead title="Teach her" help="A lesson you start: a paid brain answers a few of her hard cases, and she learns from them at her next sleep pass." />
-        <TeachHer disabled={checkRun?.running === true} />
-      </Surface>
+      </Surface>}
 
       <Surface data-ins-health-over-time>
         <SurfaceHead title="Over time" help={range === 'today' ? 'Today' : range === '7d' ? 'The last 7 days' : 'The last 30 days'} />
@@ -277,12 +272,10 @@ export function InsightsHealth({ summary, error, model, range, visible, context,
               })}
             </ul>
           )}
-        <LazyDisclosure title="Mac acceptance checks" data-ins-acceptance><AcceptancePanel /></LazyDisclosure>
       </Surface>
 
       <Surface data-ins-health-details>
         <SurfaceHead title="More detail" />
-        <DetailPill title="Stall details" data-ins-stalls><StallPanel /></DetailPill>
         <LazyDisclosure title="Speed pass" data-ins-speed-pass><TaiPerfPanel /></LazyDisclosure>
       </Surface>
     </>
@@ -306,10 +299,14 @@ export function InsightsHealth({ summary, error, model, range, visible, context,
         {sample && <p className="ins-fine" data-ins-everything-else>{sample.otherBytes == null ? `Everything else on this Mac: not measured${sample.notMeasured?.otherBytes ? `. ${sample.notMeasured.otherBytes}` : ''}.` : `Everything else on this Mac: about ${gb(sample.otherBytes)}.`}</p>}
       </Surface>
 
+      {/* v6.8.8.11 s5 (Gate C4): what she did by herself, then what he can teach her, together. */}
       <SleepHealth />
 
-      {/* v6.8.8.3 Gate C (D7): the model and integration tests, moved here from This Mac. */}
-      <Surface data-ins-health-model-tests><NativeCapabilitiesLab only="model-tests" /></Surface>
+      {/* v6.8.8.9 s9 (K4): "Teach her" is its own card here (it sat in the check-up row). */}
+      <Surface data-ins-health-teach>
+        <SurfaceHead title="Teach her" help="A lesson you start: a paid brain answers a few of her hard cases, and she learns from them at her next sleep pass." />
+        <TeachHer disabled={checkRun?.running === true} />
+      </Surface>
 
       <Surface data-ins-health-apple>
         <SurfaceHead title="Apple Intelligence" />
@@ -339,12 +336,12 @@ export function InsightsHealth({ summary, error, model, range, visible, context,
         <SurfaceHead title="Senses" />
         <p className="ins-line-meaning" data-ins-senses-line>
           {sensesApp ? `LocAI Senses is ${sensesApp.state === 'ready' ? 'running' : 'not running'}${sensesApp.manifest ? `, ${sensesApp.manifest.filter(m => m.readiness === 'ready').length} of ${sensesApp.manifest.length} abilities ready` : ''}.` : 'LocAI Senses has not been read yet.'}
-          {' '}Smoke results for each sense are kept on the This Mac page, not here.
+          {' '}Smoke results for each sense are kept on the System &amp; Remote page, not here.
         </p>
         <ButtonRow>
-          <Button variant="secondary" size="sm" data-ins-open-senses onClick={() => { requestTestLabView('tai-native'); setOpenedSenses(true); }}>Open This Mac</Button>
+          <Button variant="secondary" size="sm" data-ins-open-senses onClick={() => { requestTestLabView('tai-native'); setOpenedSenses(true); }}>Open System &amp; Remote</Button>
         </ButtonRow>
-        {openedSenses && <p className="ins-fine" role="status" data-ins-senses-note>Opening This Mac.</p>}
+        {openedSenses && <p className="ins-fine" role="status" data-ins-senses-note>Opening System &amp; Remote.</p>}
       </Surface>
     </>
   );

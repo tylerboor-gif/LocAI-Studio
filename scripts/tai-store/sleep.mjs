@@ -89,14 +89,17 @@ export function hostTextsOf(turns) {
   return [...out];
 }
 const refsOf = (m, prefix) => (m.sourceRefs ?? []).filter(r => typeof r === 'string' && r.startsWith(prefix)).map(r => r.slice(prefix.length));
-const better = (a, b) => (TIER_RANK[a.tier] ?? 0) - (TIER_RANK[b.tier] ?? 0) || (a.reinforcedCount ?? 0) - (b.reinforcedCount ?? 0) || b.createdAt - a.createdAt;   // > 0: a is the one to keep
+/* v6.8.8.11 s4 (Gate A2): what Ty pinned to the Briefing Card is his word that it matters and is right: sleep never retires,
+   demotes or rewords it. Of two memories that say the same, the pinned one stays; when both are pinned, both do. A newer
+   memory on a pinned one's subject leaves both standing: he decides. */
+const better = (a, b) => (a.pinnedToBriefing ? 1 : 0) - (b.pinnedToBriefing ? 1 : 0) || (TIER_RANK[a.tier] ?? 0) - (TIER_RANK[b.tier] ?? 0) || (a.reinforcedCount ?? 0) - (b.reinforcedCount ?? 0) || b.createdAt - a.createdAt;   // > 0: a is the one to keep
 
 /** D3: the consolidation steps for the memories as they are now. Pure; each memory is in at most one step. */
 export function planConsolidation({ memories, turns = [], scriptedWindows = [], hostTexts = null }) {
   const live = (memories ?? []).filter(m => !m.deletedAt && m.kind !== 'handover' && m.source !== 'tai-verified');
   const host = hostTexts ?? hostTextsOf(turns);
-  const taken = new Set(), steps = [];
-  const add = (step, ids) => { if (ids.some(id => taken.has(id))) return; ids.forEach(id => taken.add(id)); steps.push({ id: `${step.kind}:${ids.join('+')}`, ...step }); };
+  const taken = new Set(), steps = [], pinned = new Set(live.filter(m => m.pinnedToBriefing).map(m => m.id));
+  const add = (step, ids) => { if (pinned.has(step.memoryId) || pinned.has(step.otherId)) return; if (ids.some(id => taken.has(id))) return; ids.forEach(id => taken.add(id)); steps.push({ id: `${step.kind}:${ids.join('+')}`, ...step }); };
   // 1. Anything TIA picked up during a scripted run (Gate M's windows) is not Ty's.
   for (const m of live) {
     if (!LEARNED_SOURCES.has(m.source)) continue;
@@ -152,7 +155,7 @@ export function planConsolidation({ memories, turns = [], scriptedWindows = [], 
   const pairs = [];
   for (let i = 0; i < facts.length && pairs.length < SCREEN_PAIRS_PER_PASS; i++) for (let j = i + 1; j < facts.length && pairs.length < SCREEN_PAIRS_PER_PASS; j++) {
     const a = facts[i], b = facts[j];
-    if ((a.category ?? null) !== (b.category ?? null) || taken.has(a.id) || taken.has(b.id)) continue;
+    if ((a.category ?? null) !== (b.category ?? null) || taken.has(a.id) || taken.has(b.id) || pinned.has(a.id) || pinned.has(b.id)) continue;
     const sim = wordSimilarity(a.text, b.text);
     if (sim >= SCREEN_BAND.min && sim < SCREEN_BAND.max) pairs.push([a, b]);
   }
@@ -268,7 +271,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
   const writeLessons = (lessons) => { const next = { rev: readLessons().rev + 1, lessons }; mkdirSync(dir, { recursive: true }); const tmp = `${lessonsFile}.tmp`; writeFileSync(tmp, JSON.stringify(next), { mode: 0o600 }); renameSync(tmp, lessonsFile); return next; };
   const readState = () => { try { return { paused: false, noteDue: false, seenUpTo: 0, lastConversationAt: null, ...JSON.parse(readFileSync(stateFile, 'utf8')) }; } catch { return { paused: false, noteDue: false, seenUpTo: 0, lastConversationAt: null }; } };
   const writeState = (patch) => { const next = { ...readState(), ...patch }; mkdirSync(dir, { recursive: true }); const tmp = `${stateFile}.tmp`; writeFileSync(tmp, JSON.stringify(next), { mode: 0o600 }); renameSync(tmp, stateFile); return next; };
-  let running = null, ctl = null, lastYield = null, ticker = null;
+  let running = null, runningSince = null, ctl = null, lastYield = null, ticker = null;
   /** S2b: the replay's "before" results per schema shape, for the pass in hand (keyed inside by the live lessons slice). */
   const baselines = new Map();
   // v6.8.8.6 session 4 (Gate E): the lesson library and the Hub's job lessons the page shares (sleepHeavy.mjs).
@@ -837,6 +840,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
        originals (grounding, invented specifics), then judged by Apple on device (the same fact as each). Kept only when
        both pass; otherwise the stronger memory's own words stay, as before. */
     const mergeBoth = async (keep, drop, reasonKind) => {
+      if (keep.pinnedToBriefing) return retire(drop.id, reasonFor(reasonKind), keep.id);   // s4: his pinned words stay as they are
       const asked = await pccAsk(passId, 'merge', mergeMessages(keep.text, drop.text), signal);
       if (asked.text != null) {
         const c = checkMerged(asked.text, keep.text, drop.text);
@@ -919,6 +923,10 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
       case 'read-score': return scoreReads(passId, step.id, signal);   // v6.8.8.8 s8 (Gate R2)
       case 'practice': return practiceSleep(passId, step.id, signal);
       case 'watch': { step.watched = watch(); return []; }
+      /* v6.8.8.11 s4 (Gate A2): her labels and links put in order (memory.mjs sleepTidy: bounded, the same twice, never what Ty
+         chose), after the memories themselves are. The Briefing Card is made from them as it is read, so it is in order too.
+         No memory's words change, so there is nothing to undo: the journal keeps the counts. */
+      case 'tidy': { const t = store.sleepTidy?.({ signal }); if (t) journal.append({ type: 'tidy', passId, at: now(), stepId: step.id, ...t }); return []; }
       default: return [];
     }
   }
@@ -971,7 +979,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
         ...(local && teacherRows().some(r => r.student === 'local' && (!r.free || !Object.prototype.hasOwnProperty.call(st.teacherLabels ?? {}, `local|${r.askedTurnId}`))) ? [{ id: 'teacher-local', kind: 'teacher-local' }] : []),
         ...(commandReader ? [{ id: 'read-score', kind: 'read-score' }] : []),   // v6.8.8.8 s8 (Gate R2): on this Mac only
         ...(practice ? [{ id: 'practice', kind: 'practice' }] : []),   // Gate F: practice runs every pass (proposals only when the private cloud may write)
-        { id: 'watch', kind: 'watch' }, { id: 'note', kind: 'note' });
+        { id: 'watch', kind: 'watch' }, { id: 'tidy', kind: 'tidy' }, { id: 'note', kind: 'note' });
       const looked = { turns: mined.turns, memories: mems.filter(m => !m.deletedAt && m.kind !== 'handover').length };
       if (!quiet) writeState({ minedUpTo: now(), lastMined: { turns: mined.turns, candidates: mined.candidates.length, at: now(), windowDays: MINE_WINDOW_DAYS, signals: mined.signals, seen: mined.seen, skipped: mined.skipped } });
       plan = journal.append({ type: 'plan', passId: `sleep-${dayKey(now())}-${randomBytes(3).toString('hex')}`, at: now(), steps, by: startedBy, ...(launcherCommit ? { launcherSha: launcherCommit } : {}),
@@ -1019,7 +1027,8 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
     if (running) return running;
     const g = gate(scheduled);
     if (!g.ok) return { ran: false, why: g.why };
-    running = pass({ scheduled, heavy }).finally(() => { running = null; ctl = null; });
+    runningSince = now();   // v6.8.8.11 s2 (Gate A): when this run began (a resumed pass keeps an older plan row)
+    running = pass({ scheduled, heavy }).finally(() => { running = null; runningSince = null; ctl = null; });
     return running;
   }
 
@@ -1204,7 +1213,7 @@ export function createSleepService({ dir, memory, turns = () => [], decide = nul
         return ['pcc', ...(local ? ['local'] : [])].map(st => ({ student: st, ...(st === 'local' ? { key: (() => { try { return local.key(); } catch { return null; } })(), label: (() => { try { return local.label(); } catch { return null; } })() } : {}),
           examples: examplesCount(rows, st), askedLastNight: sums.filter(r => (r.student ?? 'pcc') === st).reduce((n, r) => n + (r.free ?? 0), 0),
           habitsProven: habits.filter(h => h.source === 'reference' && (h.student === 'local') === (st === 'local')).length })); })(),
-      state: running ? 'running' : st.paused ? 'paused' : idleWork() === false ? 'off' : js.open ? 'resumable' : 'idle',
+      state: running ? 'running' : st.paused ? 'paused' : idleWork() === false ? 'off' : js.open ? 'resumable' : 'idle', runningSince: running ? runningSince : null,
       paused: !!st.paused, idleWork: idleWork() !== false, mayRunNow: g.ok, why: g.why,
       lastRunAt: js.rows.filter(r => r.type === 'plan').at(-1)?.at ?? null, lastFinishedAt: last?.at ?? null,
       lastPass: last ? { passId: last.passId, steps: last.steps, changes: last.changes, undone: lastPassChanges.filter(c => c.undoneAt).length,

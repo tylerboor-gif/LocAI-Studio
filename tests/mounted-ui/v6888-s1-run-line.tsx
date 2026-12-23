@@ -24,6 +24,7 @@ import { setPaidChoice, paidModelOf } from '../../src/utils/tai/brains/paidChoic
 import { CSV_COLUMNS } from '../../scripts/probe/probes/replay-lib.mjs';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 import { resetCommandKindsForTests } from '../../src/utils/tai/router/commandRead';
+import { checkRunner } from '../../src/utils/tai/insights/checkRunStore';
 const domWindow = document.defaultView!;
 Object.assign(globalThis, { HTMLElement: domWindow.HTMLElement, Element: domWindow.Element, Node: domWindow.Node });
 globalThis.fetch = (async () => { throw new Error('No launcher in this test'); }) as typeof fetch;
@@ -33,6 +34,7 @@ const q = (h: ParentNode, sel: string) => h.querySelector(sel) as HTMLElement | 
 const qa = (h: ParentNode, sel: string) => [...h.querySelectorAll(sel)] as HTMLElement[];
 const click = async (el: Element | null) => { assert.ok(el, 'the element to click exists'); await act(async () => { (el as HTMLElement).click(); await settle(); }); };
 const mount = async (node: React.ReactNode) => {
+  checkRunner.reset();   // v6.8.8.11 s5 (Gate C4): the run and the trial are LocAI's one store; each case starts fresh
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
   await act(async () => { root.render(node); await settle(60); });
   return { host, unmount: async () => { await act(async () => root.unmount()); host.remove(); } };
@@ -153,4 +155,5 @@ await provesAsync({ ...C, id: 'v6888.s1.b4.the_result_and_the_export_carry_the_l
   } finally { clean(); }
 });
 
+checkRunner.reset();
 finishEvidenceSuite('v6888-s1-run-line');

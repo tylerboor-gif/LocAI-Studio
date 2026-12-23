@@ -3,6 +3,7 @@
 // no-op or prose repair can neither satisfy an owed file nor mint a revision.
 import { scriptedEngine, role, until, type ToolCall } from '../support/fixtures';
 import { strict as assert } from 'node:assert';
+import { startVirtualClock } from '../support/virtualClock';
 import {
   ensureJobsLoaded, setJobs, getJobs, newJob, runJob, approvePlanRevision, isJobBusy, deriveJobPhase,
   unsatisfiedArtifactExpectations, jobArtifactRecords, type HubTask,
@@ -15,6 +16,9 @@ import { RUNTIME_FIXTURE_FILES } from '../../src/data/artifactRuntimeFixture';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 await ensureJobsLoaded(); await ensureProjectsLoaded(); setProjects([]); setJobs([]);
+/* The web job waits out the runtime check's 8 s self-test twice (no page can load here), and every job the scheduler's 400 ms polls. On the virtual clock
+   they keep their length and take no real time (support/virtualClock.ts). */
+const realClock = startVirtualClock();
 const J = (id: string) => getJobs().find(j => j.id === id)!;
 const DOC = '# Notes\n\nStandard tuning. Phrase one climbs to the fifth fret.';
 const NEEDS = JSON.stringify({ outcome: 'needs-repair', summary: 'Add the tempo line.', defects: ['notes.md has no tempo line'], checks: ['notes.md states the tempo'] });
@@ -95,4 +99,5 @@ await provesAsync({ claim: 'repair.bookkeeping', id: 'v6664r.r.noop_web_repair_n
   assert.deepEqual(J(j.id).tasks.find(x => x.id === 'fix')!.producedFiles ?? [], []);
 });
 
+realClock();
 finishEvidenceSuite('v6.6.6.4 reissue — repair artifact bookkeeping');

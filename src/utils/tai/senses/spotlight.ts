@@ -45,6 +45,9 @@ const STOP = new Set(['find', 'search', 'look', 'looking', 'for', 'locate', 'whe
   'my', 'the', 'a', 'an', 'that', 'this', 'some', 'any', 'all', 'of', 'in', 'on', 'from', 'with', 'about', 'please', 'can', 'you', 'could', 'tai', 'hey', 'to', 'it', 'its', 'our', 'your',
   'yesterday', 'today', 'recent', 'recently', 'last', 'latest', 'new', 'old', 'week', 'month', 'year', 'mac', 'computer', 'drive', 'disk', 'spotlight']);
 /** A file-finding turn and the name fragment to search for, or null. */
+/** v6.8.8.11 s3 (Gate C): words about the file already open with her ("find the typo in this document"), not a file to look for
+ *  ("find the file called Budget"). Read only on a turn with a document in play. Pure. */
+export const aboutOpenDocument = (text: string): boolean => /\b(?:this|that|the)\s+(?:document|doc|file|pdf|spreadsheet|sheet|deck|presentation)\b(?!\s+(?:named|called|titled)\b)/i.test(text);
 export function fileSearchRequest(text: string): { query: string } | null {
   if (!FILE_NOUN.test(text) || !FIND_VERB.test(text)) return null;
   const quoted = /["“'‘]([^"”'’]{2,60})["”'’]/.exec(text)?.[1];

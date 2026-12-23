@@ -48,7 +48,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/locai-py"
-          "$RUNNER_TEMP/locai-py/bin/python" -m pip install --quiet 'Pillow==11.3.0'
+          "$RUNNER_TEMP/locai-py/bin/python" -m pip install --quiet -r scripts/ci-python-requirements.txt
           echo "$RUNNER_TEMP/locai-py/bin" >> "$GITHUB_PATH"
       - name: Typecheck
         run: npm run typecheck

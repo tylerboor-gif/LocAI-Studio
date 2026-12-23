@@ -127,6 +127,8 @@ await provesAsync({ claim: "v683.composer.leaving_ends_session", id: "v683.c.lea
   await act(async () => { r = TestRenderer.create(el()); });
   await settle(80);
   await act(async () => setFixtureTransports(true)); await settle(10);   // v6.8.5.3 Gate E: fixtures are a diagnostics switch
+  // v6.8.8.11 s5 (Gate B, rule 19): the rehearsal transports wait under "More brains".
+  if (!r.root.findAll(n => typeof n.type === "string" && n.props["data-tai-mode-option"] === "fixture").length) { await act(async () => r.root.find(n => typeof n.type === "string" && n.props["data-tai-more-brains"] !== undefined).props.onClick()); await settle(10); }
   await act(async () => byData("data-tai-mode-option", "fixture").props.onClick()); await settle(10);
   await act(async () => byData("data-tai-session", "start").props.onClick()); await settle(60);
   assert.ok(stopControl());

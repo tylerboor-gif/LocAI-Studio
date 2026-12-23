@@ -50,7 +50,7 @@ export function prepareConversation(sessionId: string, mode: TaiSessionMode | st
   conversations.set(sessionId, c);
   if (conversations.size > MAX) conversations.delete(conversations.keys().next().value!);
   const conv = c;
-  const note = (deps.loadNote ?? (() => loadHandoverNote()))().catch(() => null).then(n => { if (!conv.frozen) { conv.note = n; if (THREAD_INTO_MODES.has(mode)) announceConversationNote(n?.qwen); } });   // K3: Qwen re-warms with this note
+  const note = (deps.loadNote ?? (() => loadHandoverNote()))().catch(() => null).then(n => { if (!conv.frozen) { conv.note = n; if (THREAD_INTO_MODES.has(mode)) announceConversationNote(n?.qwen, n?.card); } });   // K3: Qwen re-warms with this note
   const thread = (THREAD_INTO_MODES.has(mode) ? resolveThread(sessionId, deps) : Promise.resolve({ thread: null, prior: null }))
     .catch(() => ({ thread: null, prior: null }))
     .then(({ thread: t, prior }) => {
@@ -120,7 +120,7 @@ export function withHandoverNote<T extends TaiResponder>(responder: T, opts: { m
       c.recorded = true;
       const n = c.note, now = (deps.now ?? Date.now)();
       noteTurnContinuity(context.currentTurnId, { thread: carry ? 'continued' : 'fresh', ...(c.gapMinutes != null ? { gapMinutes: c.gapMinutes } : {}),
-        ...(carry ? { carriedTurns: c.thread!.carriedTurns } : {}), ...(n ? { noteChars: n.chars, noteBy: n.by, noteAgeMinutes: Math.max(0, Math.round((now - n.writtenAt) / 60_000)) } : { noteChars: 0 }) });
+        ...(carry ? { carriedTurns: c.thread!.carriedTurns } : {}), ...(n?.qwen ? { noteChars: n.chars, noteBy: n.by, noteAgeMinutes: Math.max(0, Math.round((now - n.writtenAt) / 60_000)) } : { noteChars: 0 }), ...(n?.card ? { cardChars: n.card.length } : {}) });
     }
     // D4: the note's lines that fit this turn (its sentence and topic line), said on the route.
     const about = `${text} ${topicLine(context.history, { turnId: context.currentTurnId, text }) ?? ''}`;
@@ -130,7 +130,7 @@ export function withHandoverNote<T extends TaiResponder>(responder: T, opts: { m
       context = { ...context, onRoute: (r: TaiTurnRoute) => { route?.(said ? r : { ...r, noteFit: { lines: q.lines, kept: q.kept } } as TaiTurnRoute); said = true; } };
     }
     const next: TaiResponderContext = { ...context,
-      ...(c.note ? { handoverNote: q.note, handoverNoteCompact: a.note } : {}),
+      ...(c.note ? { handoverNote: q.note, handoverNoteCompact: a.note, ...(c.note.card ? { briefing: c.note.card } : {}) } : {}),   // s4 (B2): the card whole, on every turn, so the start it ends stays put
       ...(carry ? { history: [...c.thread!.turns, ...(context.history ?? [])] } : {}) };
     return responder.respond(text, next);
   };

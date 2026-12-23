@@ -24,7 +24,10 @@
 import { withDocumentWork, type DocumentWorkOp } from '../documents/docWorkSignal';   // v6.8.8.10 s5 (Gate C2)
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiTurnRoute } from '../sessionProtocol';
-import { TOOL_ACT, documentCallChanges, documentArgKeys, DESKTOP_CONTEXT_TOOL_NAME } from './tools';
+import { TOOL_ACT, documentCallChanges, documentArgKeys, RECALL_PAST_TOOL_NAME, DESKTOP_CONTEXT_TOOL_NAME, isLookTool, LOOK_CAMERA_TOOL_NAME } from './tools';
+import { directLook } from '../senses/lookDirect';   // v6.8.8.11 s3 (A1)
+import { discardCapture } from '../senses/look';
+import { noteLookOnTurn } from '../capabilities/actionState';
 import { DESKTOP_KINDS, desktopKindsOn, readDesktop, type DesktopKind } from '../senses/desktopBridge';   // v6.8.8.10 s2 (Gate A)
 import { lookUp, freshQuery } from '../browser/webLookup';
 import { rangeOfDays, hostReadCalendarDays, answerFromHostRead, HOST_READ_FAILED } from '../senses/hostFirst';
@@ -37,9 +40,10 @@ import { runMacCommands, runMacSteps, sayMacSteps, askHerFor, sayHersOrLocai, cu
 import { timerLength, timerLabel, playWhat, engineName, absentValue, wholeBrowserCommands, PLAY_KINDS, BROWSER_ACTIONS, type BrowserAction, type PlayKind } from '../mac/macCommand';
 import { browserNamesNow } from '../mac/browsers';
 import { calculate } from './calculate';
+import { recallPast, RECALL_FOUND_NOTE, RECALL_EMPTY_NOTE, RECALL_EMPTY_SAID, RECALL_OFF_NOTE, RECALL_OFF_SAID, RECALL_FAILED_NOTE, RECALL_FAILED_SAID, RECALL_READ_SAID, type RecallLane } from '../memory/recallPast';   // v6.8.8.11 s4 (Gate C)
 import { readWindow, screenInstruction, screenData } from '../hands/appHands';
 import { teacherSeat } from '../teacher/seat';
-import { docCall, readDocumentPage, documentDoneLine, documentSaidLine, cannotChange, cannotChangeLine, PDF_OFFER_LINE, pdfPartsEdited, pdfCopyDoneLine, type DocumentResult } from '../documents/inPlay';   // v6.8.8.9 s3 (D3)
+import { docCall, readDocumentPage, documentDoneLine, documentSaidLine, cannotChange, cannotChangeLine, PDF_OFFER_LINE, pdfPartsEdited, pdfCopyDoneLine, documentDrafted, type DocumentResult } from '../documents/inPlay';   // v6.8.8.9 s3 (D3)
 import { askDocumentsFolder, documentsFolderFor, askNewWordCopy, askPdfCopy } from '../documents/writeAsk';   // v6.8.8.9 s4 (D2); s8 (0.5)
 import { whileWorking } from '../hands/events';   // v6.8.8.9 s4 (D5)
 import { replayRunning } from '../telemetry/replayGate';   // v6.8.8.9 s8 (0.3)
@@ -60,12 +64,17 @@ export interface DeepToolDeps {
    *  from it when the paid brain may not see his screen (default teacher/seat.ts teacherSeat().pcc). */ readWindow?: typeof readWindow; privateSeat?: () => TaiResponder | null;
   /** v6.8.8.9 s3 (D3): the launcher's document service and a page of parts (defaults documents/inPlay.ts). */ docCall?: typeof docCall; readPage?: typeof readDocumentPage;
   /** v6.8.8.9 s4 (D2): the folder the card offers, and the card that approves it (defaults documents/writeAsk.ts). */ folderFor?: typeof documentsFolderFor; askFolder?: typeof askDocumentsFolder;
+  /** v6.8.8.11 s4 (Gate C): the look into her memory (default memory/recallPast.ts). */ recallPast?: typeof recallPast;
   /** v6.8.8.9 s8 (0.3): is a conversation replay running (telemetry/replayGate.ts): a document is never written during one. */ replay?: () => boolean;
   /** v6.8.8.9 s8 (0.5): the card offering a new Word file for a file LocAI cannot change (default documents/writeAsk.ts askNewWordCopy). */ askNewCopy?: typeof askNewWordCopy;
+  /** v6.8.8.11 s3 (A1): the one direct look, and letting its single-use picture go (defaults senses/lookDirect.ts, senses/look.ts). */ directLook?: typeof directLook; discardLook?: typeof discardCapture;
   /** v6.8.8.9 s9 (0.5): the card offering a Word copy and a new PDF for a PDF edit (default documents/writeAsk.ts askPdfCopy). */ askPdfCopy?: typeof askPdfCopy;
 }
 /** s8 (0.3): LocAI's line for a document write during a replay (nothing written, no card). */
 export const replayDocumentLine = (op: 'edit' | 'create' | 'export') => `Nothing is written on this Mac during a replay. This would have ${op === 'create' ? 'made a new file' : op === 'export' ? 'written a PDF copy' : 'written a changed copy of the file'}.`;
+/** v6.8.8.11 s3 (A1): LocAI's lines for a look her tool asked for: during a replay, and when it was taken and she said nothing of it. */
+export const REPLAY_LOOK_LINE = 'Nothing is captured during a replay.';
+export const LOOKED_NO_ANSWER_LINE = "I took the picture, but I couldn't make an answer from it. Ask me again?";
 /** v6.8.8.9 s4 (D1): after LocAI said what it did to the file, she may add one sentence of her own: what she is told. */
 export const documentAddLine = (said: string) => `LocAI has just told Ty: "${said}" You may add one short sentence of your own, or nothing. Do not repeat it, and do not say anything was done to the file beyond it.`;
 /** D1: her one sentence (the first; at most 200 characters). Pure. */
@@ -106,9 +115,12 @@ const str = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/\s+/g
 export const docWhy = (error: unknown): { why?: string } => { const w = typeof error === 'string' ? error.replace(/\s+/g, ' ').trim().slice(0, 160) : ''; return w ? { why: w } : {}; };
 /** v6.8.8.10 s2 (Gate A): what the seat is told when she asked for a Desktop Bridge read he has not switched on, and
  *  LocAI's own lines when she says nothing after a read. */
-export const DESKTOP_OFF_NOTE = 'LocAI did not read that: he has not switched it on (Abilities › This Mac). Say so plainly and do not guess what it is.';
-export const DESKTOP_OFF_SAID = "I can't see that yet: turn it on in Abilities › This Mac and ask me again.";
+export const DESKTOP_OFF_NOTE = 'LocAI did not read that: he has not switched it on (Abilities › Permissions & Sources). Say so plainly and do not guess what it is.';
+export const DESKTOP_OFF_SAID = "I can't see that yet: turn it on in Abilities › Permissions & Sources and ask me again.";
 export const DESKTOP_READ_SAID = "I looked, but I don't have anything to add. Ask me again in other words?";
+/** v6.8.8.11 s5 (Gate 0.2): beside what a read gave her, and again when she only called the read a second time. */
+export const DESKTOP_ANSWER_LINE = 'LocAI read this for this turn, just now: answer him from it in your own words. Do not call desktop_context again.';
+export const READ_AGAIN_LINE = 'You already have what you asked LocAI to read: it is above. Answer him from it now, in words.';
 export const DESKTOP_NOT_READ_SAID = "I couldn't read that on your Mac just now.";
 /* v6.8.8.9 s8 (0.3), moved here in v6.8.8.10 s1 (0.3): LocAI's own line when a turn would end with no words (brains/deepSeat.ts re-exports it). */
 export const NO_WORDS_LINE = "I don't have an answer for that. Say it another way and I'll try again.";
@@ -121,6 +133,8 @@ export const firstKnownCall = (calls: readonly DeepToolCall[]): DeepToolCall | n
  * said (with tools off: the second call never calls a tool).
  */
 export async function runDeepTool(o: { text: string; words: string; calls: readonly DeepToolCall[]; context: TaiResponderContext; seat: TaiResponder; deps?: DeepToolDeps;
+  /** v6.8.8.11 s4 (Gate C): which brain called: a paid one (a realtime voice counts as one) is given her memory only while it may see
+   *  it, and never the private parts of it. Default: the model on this Mac. */ lane?: RecallLane;
   /** v6.8.8.9 s3 (A3): the seat is asked again with the same tools in its prompt (the local seat); a call it makes there is not run. */ keepTools?: boolean }): Promise<string> {
   const { text, words, context } = o, d = o.deps ?? {};
   const call = firstKnownCall(o.calls);
@@ -147,6 +161,17 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
      The private cloud's and the paid brain's answers after a call are asked with no tools, as before. */
   const afterCalls: string[] = [];
   const keptTools = o.keepTools && context.turnTools ? { ...context.turnTools, onCall: (c: DeepToolCall) => { afterCalls.push(c.name.slice(0, 40)); } } : undefined;
+  /* v6.8.8.11 s5 (Gate 0.2). Cause (Ty's 12-22 Qwen turn: desktop_context read his tab, then "I looked, but I don't have anything
+     to add"): the answer after a read is asked with the same tools (above), and she called the read again and said nothing; that
+     call is not run, so the turn ended with no answer to data LocAI had. The seat that answers from what LocAI read is
+     `reading`: when all it gives is another call, it is asked once more with no tools, the same data, and told it has it. */
+  const reading: TaiResponder = Object.create(seat);
+  reading.respond = async (t: string, c: TaiResponderContext) => {
+    const n = afterCalls.length, out = await seat.respond(t, c);
+    if (out.trim() || afterCalls.length === n || !c.turnTools || context.signal?.aborted) return out;
+    route({ afterToolAgain: true });
+    return seat.respond(t, { ...c, turnTools: undefined, hostRead: [c.hostRead, READ_AGAIN_LINE].filter(Boolean).join('\n') });
+  };
   const args = toolArgs(call.arguments), again: TaiResponderContext = { ...context, turnTools: keptTools, cloudAuto: undefined, afterTool: true, ...(words.trim() ? { saidThisTurn: words.trim().slice(0, 600) } : {}), ...(filtered ? { onText: filtered } : {}) };   // v6.8.8.9 s1 Gate C: `afterTool` marks the answer after a call
   const said = (rest: string) => { const r = withoutRepeats(words, rest); return words && r ? `${words} ${r}` : words || r; };
   /* v6.8.8.9 s2 (C2). Cause (Ty's replay of 12-14 under Qwen, a4: remember ran and the reply was empty): when the seat was
@@ -294,6 +319,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       return fail(r.code, r.error, 'Her document call failed: LocAI said so, and she was not asked again (D1).');
     }
     const line = documentDoneLine(r, op);
+    documentDrafted(conversation);   // v6.8.8.11 s3 (A2): its draft is open for his next turn, and her start is read for it
     route({ deepTool: { called, ran: name, outcome: 'done' }, document: { op, ok: true, name: r.name, path: r.path, partsChanged: r.partsChanged, ...(r.document ? { versions: r.document.versions } : {}), line, ...(asked ? { asked } : {}) } } as Partial<TaiTurnRoute>);
     // D1: she may add one sentence, asked only when she said nothing before her call (and nothing was said for the card).
     if (!words.trim() && !spoken) {
@@ -320,7 +346,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       context.onText?.(words ? ` ${r.line}` : r.line);
       return said(r.line);
     }
-    const answerer = privately ? (d.privateSeat ?? (() => teacherSeat()?.pcc ?? null))() : seat;
+    const answerer = privately ? (d.privateSeat ?? (() => teacherSeat()?.pcc ?? null))() : reading;
     const lead = privately ? 'The paid brain may not see your screen, so your private cloud read it.' : '';
     if (!answerer) { const line = "The paid brain may not see your screen, and your private cloud isn't available to read it."; context.onText?.(line); return said(line); }
     if (lead) { context.onRoute?.({ host: { kind: 'status', tailChars: 0 }, deepBrain: 'pcc', reason: 'The paid brain may not see his screen: the private cloud read the window and answered.' } as TaiTurnRoute); context.onText?.(`${lead} `); }
@@ -359,11 +385,34 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     context.onText?.(words ? ` ${line}` : line);
     return words ? `${words} ${line}` : line;
   }
+  /* v6.8.8.11 s3 (Gate A1): she asked to look. One still through the one direct look (senses/lookDirect.ts): an ambient turn's
+     8-second confirmation, the camera he means, the warmed second frame, the hash of the frame shown, a single-use slot and
+     nothing kept, as a look he asks for in words. `brain` is the one that will be shown the picture, fixed at the capture:
+     this seat, or Apple on this Mac when the seat takes no pictures (qwenResponder.ts lookBrain). When LocAI took none (a
+     question which camera, a refusal, no camera), its own line is the reply and she is not asked again, so she never answers
+     about a picture she did not see. A replay never opens a camera. */
+  if (isLookTool(call.name)) {
+    const mine = (line: string, reason: string) => {
+      context.onRoute?.({ answeredBy: 'none', tier: 'rules', host: { kind: 'status', ...(words ? { tailChars: line.length + 1 } : { whole: true }) }, reason } as TaiTurnRoute);
+      context.onText?.(words ? ` ${line}` : line);
+      return words ? `${words} ${line}` : line;
+    };
+    const did = (outcome: string) => route({ deepTool: { called, ran: call.name, outcome, ...(notRun.length ? { notRun, notRunWhy } : {}) } });
+    if ((d.replay ?? replayRunning)()) { did('replay-not-run'); return mine(REPLAY_LOOK_LINE, 'Her look tool was called during a replay: nothing was captured.'); }
+    noteLookOnTurn(context.currentTurnId);   // the claim check reads that a look was attempted on this turn
+    const source = call.name === LOOK_CAMERA_TOOL_NAME ? 'camera' as const : 'screen' as const, brain = o.seat.pictureBrain?.();
+    const r = await (d.directLook ?? directLook)({ source, question: str(args.what, 200) || text, origin: context.origin, heard: text, ...(context.signal ? { signal: context.signal } : {}), ...(context.sessionId ? { sessionId: context.sessionId } : {}), ...(brain ? { brain } : {}) });
+    if (context.signal?.aborted) { if (r.kind === 'look') void (d.discardLook ?? discardCapture)(r.look.capture.imageRef).catch(() => undefined); throw new DOMException('Look cancelled', 'AbortError'); }
+    if (r.kind === 'reply') { did('not-looked'); return mine(r.text, r.reason); }
+    did('looked');
+    try { return said(await orLine(seat.respond(text, { ...again, toolLook: r.look, ...(brain === 'cloud' ? { readFrom: [...new Set([...(again.readFrom ?? []), 'look' as const])] } : {}) }), LOOKED_NO_ANSWER_LINE, 'Her look was taken and no answer came from it.')); }
+    finally { void (d.discardLook ?? discardCapture)(r.look.capture.imageRef).catch(() => undefined); }   // single use: whatever became of the answer, the slot is let go
+  }
   switch (call.name) {
     case 'look_up': {
       // The model's own query (bounded); his sentence only when it gave none.
       const query = str(args.query, 300) || freshQuery(text);
-      const r = await (d.lookUp ?? lookUp)(seat, text, query, again, { answerUnread: true });
+      const r = await (d.lookUp ?? lookUp)(reading, text, query, again, { answerUnread: true });
       // v6.8.8.8 s1 (B2): the look-up's outcome joins the record of what was called and run (it replaced it before).
       route({ deepTool: { called, ran: call.name, outcome: r.outcome, ...(notRun.length ? { notRun } : {}) } });
       /* v6.8.8.8 s3 (A1). Cause (the private cloud's replay of 12-10, b3: "couldn't read those pages" and no answer): a
@@ -377,7 +426,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     case 'read_calendar': {
       const range = rangeOfDays(str(args.from, 10), str(args.to, 10), (d.now ?? (() => new Date()))());
       const hr = await (d.readCalendar ?? hostReadCalendarDays)(range, d.senses, context.signal);
-      if (hr.kind === 'read') return said(await (d.answerFromRead ?? answerFromHostRead)(seat, text, again, hr.read, { answeredBy: 'qwen' }));
+      if (hr.kind === 'read') return said(await (d.answerFromRead ?? answerFromHostRead)(reading, text, again, hr.read, { answeredBy: 'qwen' }));
       if (hr.kind === 'blocked') { route({ host: { kind: 'status', whole: !words } }); context.onText?.(hr.sentence); return said(hr.sentence); }
       return said(await seat.respond(text, { ...again, hostRead: HOST_READ_FAILED }));
     }
@@ -437,7 +486,20 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       }
       const r = await (d.readDesktop ?? readDesktop)(kind, { ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}), ...(context.sessionId ? { sessionId: context.sessionId } : {}), ...(context.signal ? { signal: context.signal } : {}), why: `What he has open: ${kind}` });
       route({ deepTool: { called, ran: call.name, outcome: r.ok ? 'read' : `not-read-${r.status}`.slice(0, 40) }, desktopRead: { kind, ok: r.ok, status: r.status, ...(r.chars != null ? { chars: r.chars } : {}), ...(r.count != null ? { count: r.count } : {}) } } as Partial<TaiTurnRoute>);
-      return said(await orLine(seat.respond(text, { ...again, readFrom: [...new Set([...(again.readFrom ?? []), 'desktop' as const])], hostRead: r.text }), r.ok ? DESKTOP_READ_SAID : DESKTOP_NOT_READ_SAID, 'Her desktop_context read ran and she said nothing.'));
+      return said(await orLine(reading.respond(text, { ...again, readFrom: [...new Set([...(again.readFrom ?? []), 'desktop' as const])], hostRead: r.ok ? `${r.text}\n${DESKTOP_ANSWER_LINE}` : r.text }), r.ok ? DESKTOP_READ_SAID : DESKTOP_NOT_READ_SAID, 'Her desktop_context read ran and she said nothing.'));
+    }
+    /* v6.8.8.11 s4 (Gate C): she looked something up in her own memory (memory/recallPast.ts): what was found is handed back as
+       data with one line saying what it is, as a window's text is, and she answers from it. In a replay only what the replay
+       itself kept is searched. The route keeps the outcome and a count, never a word of it. */
+    case RECALL_PAST_TOOL_NAME: {
+      const r = await (d.recallPast ?? recallPast)({ query: str(args.query, 300), label: str(args.label, 40), scope: str(args.scope, 20) }, { said: text, lane: o.lane ?? 'local', replay: (d.replay ?? replayRunning)(), ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}), ...(context.signal ? { signal: context.signal } : {}) });
+      route({ deepTool: { called, ran: call.name, outcome: r.outcome, count: r.count, ...(notRun.length ? { notRun, notRunWhy } : {}) } });
+      if (r.outcome !== 'found') {
+        const [note, line] = r.outcome === 'refused-off' ? [RECALL_OFF_NOTE, RECALL_OFF_SAID] : r.outcome === 'failed' ? [RECALL_FAILED_NOTE, RECALL_FAILED_SAID] : [RECALL_EMPTY_NOTE, RECALL_EMPTY_SAID];
+        return said(await orLine(seat.respond(text, { ...again, tried: note }), line, `Her recall_past call came back ${r.outcome} and she said nothing.`));
+      }
+      return said(await orLine(reading.respond(text, { ...again, readFrom: [...new Set([...(again.readFrom ?? []), 'memory' as const])], hostRead: RECALL_FOUND_NOTE,
+        hostData: { text: r.text, items: [...(again.hostData?.items ?? []), { id: 'recall-past', kind: 'memory', revision: 'unknown', chars: r.text.length, extent: 'full' }] } }), RECALL_READ_SAID, 'Her recall_past look found something and she said nothing.'));
     }
     case 'calculate': {
       // D3: the sum is LocAI's: worked out exactly here, handed back to the seat to say. Words she said beside the call

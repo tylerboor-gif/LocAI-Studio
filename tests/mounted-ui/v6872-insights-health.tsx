@@ -162,7 +162,7 @@ await provesAsync({ ...C, id: 'v6872.g4.health_over_time', sourceRef: 'InsightsH
   assert.match(laneSummary([], { id: 'memory', label: 'Memory', levels: {}, words: ['a', 'b', 'c'] } as never), /not measured/);
 });
 
-await provesAsync({ ...C, id: 'v6872.g4.health_checkups', sourceRef: 'InsightsHealth → /tai/insights/receipts (read only) → plain verdict and failing check names; acceptance checks open on a click' }, async () => {
+await provesAsync({ ...C, id: 'v6872.g4.health_checkups', sourceRef: 'InsightsHealth → /tai/insights/receipts (read only) → plain verdict and failing check names' }, async () => {
   receiptReply = { receipts: (receiptReply as { receipts: unknown[] }).receipts }; receiptStatus = 200;
   const m = await mount(props(summary()));
   try {
@@ -170,10 +170,8 @@ await provesAsync({ ...C, id: 'v6872.g4.health_checkups', sourceRef: 'InsightsHe
     assert.match(first.textContent!, /2 failed/); assert.match(first.textContent!, /Native apps launch, answer and restart/); assert.match(first.textContent!, /LocAI Browser opens its own window/);
     assert.match(q(m.host, '[data-ins-receipt="foundations"]')!.textContent!, /All passed/);
     assert.deepEqual(qa(m.host, '[data-ins-receipt]').map(e => e.dataset.insReceipt), ['native-apps', 'foundations'], 'newest first');
-    assert.equal(q(m.host, '[data-acceptance]'), null, 'acceptance checks are not mounted until opened');
-    await click(q(m.host, '[data-ins-acceptance] .ui-detail-pill')); assert.ok(q(document, '[data-acceptance]'), 'opening shows the Mac acceptance checks (a pill\'s popover, v6.8.8.3 G2b)');
-    assert.equal(q(document, '[data-acceptance] select'), null, 'no native select');
-    await click(q(document, '.ui-detail-popover button[aria-label="Close"]')); assert.equal(q(document, '[data-acceptance]'), null, 'closing unmounts it');
+    // v6.8.8.11 s5 (Gate C4, rule 19): the acceptance checks are Check-up › Lab's (v68811-s5-gate-c4-ui).
+    assert.equal(q(m.host, '[data-ins-acceptance]'), null, 'no acceptance checks on System & Spend');
     const n = count('/tai/insights/receipts'); await click(q(m.host, '[data-ins-receipts-refresh]')); assert.equal(count('/tai/insights/receipts'), n + 1, 'Read again reads again');
   } finally { await m.unmount(); }
   assert.deepEqual([receiptWords({ pass: 3, fail: 0, notRun: 0, valid: true }).label, receiptWords({ pass: 3, fail: 1, notRun: 0, valid: true }).label, receiptWords({ pass: 3, fail: 0, notRun: 2, valid: true }).label], ['All passed', '1 failed', '2 not run']);

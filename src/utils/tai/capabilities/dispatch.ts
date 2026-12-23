@@ -220,7 +220,7 @@ const briefArgs = (args: Record<string, unknown>) => Object.entries(args).filter
 const newActivityId = (at: number) => `act-${at.toString(36)}-${(seq++).toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
 function refusalFor(c: TaiCapability, req: DispatchRequest, letTaiDecide: boolean): string | null {
-  if (!c.enabled) return `${c.title} is switched off in What TIA can do.`;
+  if (!c.enabled) return `${c.title} is switched off in Abilities.`;
   // v6.8.6.3 Gate D: senses that look at the Mac are off for remote turns unless the owner turned them on for remote use.
   if (req.origin?.startsWith('remote:') && LOOK_SENSE_IDS.has(c.id) && !req.remoteLookAllowed) return `${c.title} is off for requests from your phone. Turn on "Let remote requests look at this Mac" in Native capabilities → Remote access.`;
   // Nothing spends, with one exception (v6.8.7.5 Gate 8): the Hub, switched on above, and only while the owner has set
@@ -256,7 +256,9 @@ function refusalFor(c: TaiCapability, req: DispatchRequest, letTaiDecide: boolea
    A read the dispatcher refuses or that waits for approval never runs, so it never shows. */
 const READ_WORK: Readonly<Record<string, string>> = Object.freeze({
   'sense.mail.read': 'Reading Mail', 'sense.mail.message': 'Reading Mail', 'sense.reminders.read': 'Reading Reminders',
-  'sense.contacts.read': 'Reading Contacts', 'sense.calendar.read': 'Reading the calendar' });
+  'sense.contacts.read': 'Reading Contacts', 'sense.calendar.read': 'Reading the calendar',
+  // v6.8.8.11 s2 (Gate C): the first of these may wait on macOS's question, so she shows what she is doing
+  'sense.desktop.finder': 'Reading your Finder selection', 'sense.desktop.browser': 'Reading your browser tab' });
 let readSeq = 0;
 export async function dispatchCapability<T = unknown>(request: DispatchRequest): Promise<DispatchOutcome<T>> {
   const t0 = performance.now(), at = Date.now(), activityId = newActivityId(at);
@@ -469,7 +471,7 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
     };
     const unrecorded = (r: { outcomeRecorded?: boolean }, text: string) => r.outcomeRecorded === false ? `${text} I couldn't record the outcome, so it shows as uncertain in TIA Activity.` : text;
     try {
-      const capability = c, caption = READ_WORK[c.id];
+      const capability = c, caption = READ_WORK[c.id] && (request.args as { firstGrant?: unknown } | undefined)?.firstGrant === true ? 'Asking macOS for permission' : READ_WORK[c.id];   // v6.8.8.11 s2: his Test permission reads nothing
       const run = () => exec(args, { capability, request: req, signal: req.signal });
       const result = await (caption ? whileWorking(`read:${c.id}:${++readSeq}`, caption, run) : run()) as ExecResult<T>;
       execMs = performance.now() - e0;
