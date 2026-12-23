@@ -63,6 +63,8 @@ const row = (name: string) => all('.hub-jobs .hub-job').find(r => r.querySelecto
 const open = async (name: string) => { await click(row(name), `the rail row ${name}`); };
 const openName = () => $('[data-job-sticky-header]') ? $('.hub-jobs .hub-job.active .hub-job-name')?.textContent ?? '' : '';
 
+/* The page moves on as the draft leaves the list, not when its files are gone (the CI Mac deletes them more slowly than here:
+   run 51380400566), so each check below follows the deletion directly. */
 /* ── 0.1 ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
 const DISCARDS: Array<[string, () => Promise<void>]> = [
   ['strip', async () => { await open('Hand'); await waitFor(() => $('[data-discard-draft]'), 'the strip offers it'); await click($('[data-discard-draft]'), 'strip'); }],
@@ -70,7 +72,7 @@ const DISCARDS: Array<[string, () => Promise<void>]> = [
 ];
 const left = async (h: Awaited<ReturnType<typeof hub>>, check: () => void, label: string) => {
   check(); await h.render(false); await h.render(true); await tick(); check();
-  assert.equal($('[data-draft-compose]'), null, `${label}: no hand set-up after coming back`);
+  assert.ok(!$('[data-draft-compose]'), `${label}: no hand set-up after coming back`);
 };
 
 for (const [name, discard] of DISCARDS) {
@@ -79,7 +81,7 @@ for (const [name, discard] of DISCARDS) {
     const h = await hub();
     try {
       await discard(); await waitFor(() => !getJobs().some(j => j.name === 'Hand'), 'deleted'); await tick();
-      await left(h, () => { assert.equal($('[data-draft-compose]'), null, 'not the hand set-up'); assert.equal($('[data-brief-box]'), null, 'not the box'); assert.match(openName(), /Waiting plan/, 'the active job comes before the recent one'); }, name);
+      await left(h, () => { assert.ok(!$('[data-draft-compose]'), 'not the hand set-up'); assert.ok(!$('[data-brief-box]'), 'not the box'); assert.match(openName(), /Waiting plan/, 'the active job comes before the recent one'); }, name);
     } finally { await h.close(); }
   });
   await provesAsync({ ...C, id: `v68812.s2a.discard.from_the_${name}_with_only_hand_drafts_left_shows_the_box`, sourceRef: 'HubWorkspace afterDiscard → setBriefing' }, async () => {
@@ -87,7 +89,7 @@ for (const [name, discard] of DISCARDS) {
     const h = await hub();
     try {
       await discard(); await waitFor(() => !getJobs().some(j => j.name === 'Hand'), 'deleted'); await tick();
-      await left(h, () => { assert.ok($('[data-brief-box]'), '"What do you want?"'); assert.equal($('[data-draft-compose]'), null); }, name);
+      await left(h, () => { assert.ok($('[data-brief-box]'), '"What do you want?"'); assert.ok(!$('[data-draft-compose]')); }, name);
     } finally { await h.close(); }
   });
 }

@@ -107,8 +107,10 @@ try {
       assert.equal(facts(rows[0]).model, 'claude-sonnet-5-5'); assert.equal(facts(rows[1]).model, 'gpt-6-sol');
       for (const r of rows) assert.match(facts(r).text, /Tools & access/);
       /* None of the old code-workspace and lane controls. */
-      for (const sel of ['.hub-code-panel', '[data-repo-source-selector]', '[data-make-code-job]', '[data-dependency-readiness]', '[data-dependency-approval]', '[data-qualification-summary]', '[data-advanced-scripts]', '[data-pack-list]', '[data-build-agree]', '[data-build-provider]', 'input[type="file"]', '[role="switch"]'])
-        assert.equal(sheet().querySelector(sel), null, `${sel} is not in a code job's Team sheet`);
+      for (const sel of ['.hub-code-panel', '[data-repo-source-selector]', '[data-make-code-job]', '[data-dependency-readiness]', '[data-dependency-approval]', '[data-qualification-summary]', '[data-advanced-scripts]', '[data-pack-list]', '[data-build-agree]', '[data-build-provider]', 'input[type="file"]'])
+        assert.ok(!sheet().querySelector(sel), `${sel} is not in a code job's Team sheet`);
+      /* v6.8.8.12 s2A (rule 19): a seat's own Fast mode switch is part of the crew; the old lane and approval switches are not. */
+      assert.deepEqual([...sheet().querySelectorAll('[role="switch"]')].filter(x => !x.closest('[data-fast-mode]')).map(x => x.getAttribute('aria-label')), [], 'no other switch');
       assert.doesNotMatch(sheet().textContent ?? '', /Code workspace|Restage copy|Stage copy|Upload ZIP|Dependency readiness|Target version|Approve profile|Publishing/);
       /* Close it, then a crew row in the side panel opens it on that member. */
       await click(sheet().querySelector('.hub-sheet-x'));

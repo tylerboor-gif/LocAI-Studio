@@ -437,7 +437,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
       case 'start-over': if (done(commands.startOver(job.id))) { setPreRunStage('draft'); setDraftId(job.id); setComposing(true); } break;
       case 'discard-draft':
         if (!window.confirm(`Discard draft “${job.name}”? It has never run. The draft, its workspace and any pending handoff are deleted.`)) return;
-        void commands.discardDraft(job.id).then(r => { if (r.ok) afterDiscard(job.id); else window.alert(r.reason); });
+        discard(job.id, () => commands.discardDraft(job.id));
         break;
       case 'chain': setSheet({ kind: 'follow-up', mode: 'chain' }); break;
       case 'lead-review': setSheet({ kind: 'lead-review' }); break;
@@ -525,6 +525,13 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
     const next = selectionAfterDiscard(getJobs(), id, shouldResumeHubDraft);
     applySelection(next ?? { ...NEW_JOB_SELECTION, composing: false });
     setBriefing(!next);
+  };
+  /* The draft leaves the list at once and its files a moment later. The page moves on with the first: waiting for the second left
+     the empty form on screen for as long as this Mac took to delete them. */
+  const discard = (id: string, clear: () => Promise<{ ok: boolean; reason?: string }>, leave: () => void = () => afterDiscard(id)) => {
+    const done = clear(), gone = !getJobs().some(j => j.id === id);
+    if (gone) leave();
+    void done.then(r => { if (r.ok) { if (!gone) leave(); } else window.alert(r.reason); });
   };
   const selectJob = (id: string) => {
     setBriefing(false);
@@ -671,7 +678,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
         onDiscard={() => {
           if (!window.confirm('Discard draft? Nothing has run. The draft and any pending handoff are deleted.')) return;
           const finish = () => { clearPendingHubSeed(); onSeedConsumed?.(); setComposerNonce(n => n + 1); afterDiscard(draftId); };
-          if (draftId) void clearDraft(draftId).then(r => { if (r.ok) finish(); else window.alert(r.reason); });
+          if (draftId) discard(draftId, () => clearDraft(draftId), finish);
           else finish();
         }} />
     </div>
@@ -910,7 +917,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                     e.stopPropagation();
                     if (!window.confirm(`Discard draft “${j.name}”? It has never run. The draft, its workspace and any pending handoff are deleted.`)) return;
                     const wasActive = j.id === activeId;
-                    void clearDraft(j.id).then(r => { if (r.ok && wasActive) afterDiscard(j.id); });
+                    discard(j.id, () => clearDraft(j.id), () => { if (wasActive) afterDiscard(j.id); });
                   }}>✕</button>
                 )}
                 {executed && canArchiveJob(j) && (
