@@ -58,7 +58,9 @@ New: 14 files (Gate 0: 4, Gate A: 4, Gate B: 6), and additions to two launcher t
 - Run on the final code: the 14 new files, the changed ones, and 172 more that directly read what changed. All pass. The push check listed 463 files; the kickoff asked for no sweep that size, so the rest are the CI Mac's.
 - `npx tsc -b`, `check:design`, `check-no-artifacts`, `preflight --runs-ci`: pass. Boot check: 63 views, 0 problems, run before the last fixes. No design-rule exception added; two dropped.
 - In headless Chromium, the real app with made-up jobs and models: New models at 820, 1440 and 3440 px, Mission Control at 1440 and 1720 px, light and dark. Selecting a card takes 1 to 4 ms of script. Google was a stand-in.
-- CI: run [51380400566](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51380400566) on `f77241a0`: still running when this was written.
+- CI: run [51380400566](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51380400566) on `f77241a0` was red on 2 of 943 test files, both fixed. The fix has its own run, [51385278016](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51385278016) on `e33b4425`: green, 2 min 2 s. Together they cover every change here.
+- What was red: `v6875-gate7-tabs` said a code job's Team sheet has no switch at all, and a seat now has Fast mode; it says "no other switch" now. `v68812-s2a-mission` failed because the page moved on only after a draft's files were deleted, slower on that Mac; for that moment Ty would have seen the empty form. The page now moves on with the draft. All 62 test files that read the Hub page passed after the fix.
+- One file, `source-production-contract`, failed beside others and passed alone. Its cause was not looked for.
 
 ## Not done, not proven
 

@@ -36,7 +36,7 @@ Either is ready:
 
 ## Status and links
 
-- CI: run [51380400566](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51380400566) on `f77241a0`: still running when this was written.
+- CI: run [51380400566](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51380400566) on `f77241a0` was red on 2 of 943 test files, both fixed. The fix has its own run, [51385278016](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51385278016) on `e33b4425`: green, 2 min 2 s. Together they cover every change here.
 - Report: [GATE_S2A](docs/build-contract/v6.8.8.12/GATE_S2A.md); gate by gate [BUILD_STATE](BUILD_STATE.md). Nothing here has been checked on your Mac.
 
 ## Questions for Ty
