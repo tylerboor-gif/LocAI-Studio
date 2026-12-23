@@ -384,6 +384,8 @@ export interface PacketFact {
   sourceUrl?: string; sourceTitle?: string; fetchedAt?: number;
   /** the value as the page states it ("$2.00 per 1M input tokens"), when `value` is the number taken from it */
   stated?: string;
+  /** v6.8.8.12 s2A (B2): the passage of the page the value was read from, as read: what the Decision check looks at */
+  passage?: string;
   /** every page read for this fact, kept for "unknown after looking" */
   pagesRead?: string[];
   /** when TIA looked (epoch ms) */
@@ -391,7 +393,7 @@ export interface PacketFact {
   /** a price TIA found: kept here, NOT as the value, until Ty confirms it (status stays 'unknown' until then) */
   candidate?: { stated: string; amount?: number; sourceUrl: string; sourceTitle: string; fetchedAt: number;
     /** v6.8.8.5 session 3 (Gate C1): the provider's address that redirected to sourceUrl */
-    requestedUrl?: string };
+    requestedUrl?: string; /** v6.8.8.12 s2A (B2): the passage it was read from */ passage?: string };
   /** when Ty confirmed a price TIA found (epoch ms) */
   confirmedAt?: number;
   /** v6.8.8.5 session 3 (Gate C1): why TIA left it unknown, in words ("the search was refused: …", "two prices were read

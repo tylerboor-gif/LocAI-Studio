@@ -38,7 +38,7 @@ export function boundedTextRequestUsd(provider: string, model: string, body: Rec
   /* The byte bound is measured on the body ACTUALLY TRANSMITTED (hosted-tool schemas are billable input even though their
      execution is accounted separately), never on the tool-stripped copy used to price base inference. */
   const input = hostedInput + (retainedTokens ?? 0) + textTokenEstimate(transmittedBody ?? body).bound;
-  const resolved=canonicalTextRates(provider,model,input,{fast:body.speed==='fast'});
+  const resolved=canonicalTextRates(provider,model,input,{fast:body.speed==='fast'||body.service_tier==='fast'||body.service_tier==='priority'});
   if(!resolved)return null;
   const r=resolved.rates;
   const writes=Math.max(r.input,('cacheWrite' in r?r.cacheWrite:0)??0,('cacheWrite1h' in r?r.cacheWrite1h:0)??0);

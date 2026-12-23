@@ -370,7 +370,7 @@ export function NeedsYouPill({ items, onOpen, except }: { items: NeedItem[]; onO
   const close = () => { setOpen(false); pill.current?.focus?.(); };
   return (
     <>
-      <button ref={pill} type="button" className="ui-detail-pill hub-needs-pill" data-needs-you-pill={groups.length} aria-haspopup="dialog" aria-expanded={open} title={`${groups.length === 1 ? 'One job waits' : `${groups.length} jobs wait`} for you. Shows which, and why.`} onClick={() => setOpen(true)}>Needs you ({groups.length}) <span aria-hidden>▸</span></button>
+      <button ref={pill} type="button" className="ui-detail-pill hub-needs-pill" data-needs-you-pill={groups.length} aria-haspopup="dialog" aria-expanded={open} title={`${groups.length === 1 ? 'One job waits' : `${groups.length} jobs wait`} for you. Shows which, and why.`} onClick={() => setOpen(true)}><span>Needs you ({groups.length})</span><span aria-hidden>▸</span></button>
       {open && onShell(
         <Popover title="Needs you" label="Jobs that need you" meta={groups.length === 1 ? '1 job' : `${groups.length} jobs`} onClose={close} className="hub-needs-popover" data-needs-you-list>
           <ul className="hub-needs-list">

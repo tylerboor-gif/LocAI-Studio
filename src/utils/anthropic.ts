@@ -8,7 +8,8 @@ import { stableToolDefinitions } from './promptCache';
 import { selectableModels } from './hubRoster';
 import {
   temperatureFor, thinkingFor, effortWire, effortAllowedWithoutThinking, type Effort, resolveClaudeToolChoice } from './modelCapabilities';
-import { exactRates, exactCostUsd } from './exactPricing';
+import { canonicalTextRates, exactRates, exactCostUsd } from './exactPricing';
+import { fastModeRequest } from './fastMode';
 import { exactContractFor, contractPriceTable, contractsMissingFrom } from '../data/exactModelContracts';
 import { boundedTextRequestUsd } from './billingEnvelope';
 import { fetchWithGatewayRetry, proxyDropFinal } from './retryGateway';
@@ -292,9 +293,7 @@ export async function fetchClaudeCatalog(key: string, signal?: AbortSignal): Pro
  * price Fast Mode AND declare its request shape never gets `speed` sent.
  */
 export function claudeFastModeRequest(model: string, speed: 'fast' | undefined): { body: Record<string, unknown>; betaHeader?: string } | null {
-  if (speed !== 'fast') return null;
-  const f = exactContractFor('anthropic', model)?.pricing.fastMode;
-  return f && f.status === 'priced' && f.request ? { body: { ...f.request.body }, betaHeader: f.request.betaHeader } : null;
+  return fastModeRequest('anthropic', model, speed);
 }
 
 /* ── Sonnet 5.5 · "between_tools" and the per-conversation effort lock (v6.7) ────────────────────
@@ -365,6 +364,10 @@ export function claudeCost(
   }
   if (extra?.speed === 'fast' && claudeFastModeRequest(model, 'fast')) {
     const fast = exactRates('anthropic', model, inputTokens, { fast: true });
+    /* v6.8.8.12 s2A (A2): a model without a full record (Opus 5) at its documented fast rate; cached input keeps the multiple this
+       file already settles the model with, since cache multipliers apply on top of the fast price. */
+    const other = fast ? null : canonicalTextRates('anthropic', model, inputTokens, { fast: true })?.rates;
+    if (other) return { cost: exactCostUsd({ ...other, tier: 'standard', mode: 'fast', cachedInput: other.input * claudeCacheReadMultiplier(model) }, { inputTokens, outputTokens, cachedInputTokens: extra.cacheRead, cacheWriteTokens: extra.cacheCreation, cacheWrite1hTokens: extra.cacheCreation1h }), estimated: extra.cacheRead == null && extra.cacheCreation == null };
     if (fast?.ok) {
       const cost = exactCostUsd(fast.rates, { inputTokens, outputTokens, cachedInputTokens: extra.cacheRead, cacheWriteTokens: extra.cacheCreation, cacheWrite1hTokens: extra.cacheCreation1h });
       return { cost, estimated: extra.cacheRead == null && extra.cacheCreation == null };
@@ -565,7 +568,7 @@ export async function sendClaudeMessage(
     if (opts.effort && !defaultContract.efforts.includes(effortWire(opts.effort))) throw new Error('Unqualified Haiku 5.5 effort.');
     if (opts.thinkingMode === 'off' && opts.effort && !effortAllowedWithoutThinking(opts.effort)) throw new Error('Haiku 5.5 thinking Off is valid only at low, medium or high effort.');
     if (opts.thinkingMode === 'budget' || (opts.thinkingBudget ?? 0) > 0) throw new Error('Haiku 5.5 does not support manual thinking budgets.');
-    if (opts.mcpServers?.length || opts.speed || opts.computerUse || opts.browserUse) throw new Error('Haiku 5.5 MCP roster binding/Fast Mode/computer/browser toolsets are not qualified in this transport; blocked before network or spend.');
+    if (opts.mcpServers?.length || opts.computerUse || opts.browserUse) throw new Error('Haiku 5.5 MCP roster binding/computer/browser toolsets are not qualified in this transport; blocked before network or spend.');
   }
   if (!opts.trace?.actionId) {
     opts = { ...opts, trace: { ...opts.trace, actionId: newActionId(opts.trace?.surface ?? 'anthropic') } };
@@ -690,6 +693,10 @@ export async function sendClaudeMessage(
   const convo: Array<Record<string, unknown>> = converted.map(m => ({ ...m }));
   const maxRounds = Math.max(1, opts.maxToolRounds ?? 6);
   let inputTokens = 0;
+  /* v6.8.8.12 s2A (A2): what ran, as Anthropic's `usage.speed` says it; until it does, what was sent. A turn that ran at
+     standard speed is never billed as fast. */
+  let reportedSpeed: string | undefined;
+  const ranFast = (): 'fast' | undefined => (claudeFastModeRequest(opts.model, opts.speed) && (reportedSpeed ?? 'fast') === 'fast' ? 'fast' : undefined);
   let outputTokens = 0;
   let cacheReadTokens = 0;
   let cacheCreationTokens = 0;
@@ -883,7 +890,8 @@ export async function sendClaudeMessage(
     const wireBody = cachePlan.body;
     let attempt = 0;
     const endpoint = `${ANTHROPIC_API_BASE}/v1/messages`;
-    const rate = rateOrNull('anthropic', opts.model);
+    const fastRate = fast ? canonicalTextRates('anthropic', opts.model, 0, { fast: true })?.rates : null;
+    const rate: [number, number] | null = fastRate ? [fastRate.input, fastRate.output] : rateOrNull('anthropic', opts.model);
     const textEstimate = verifiedAdaptiveDefault ? boundedTextRequestUsd('anthropic', opts.model, wireBody) : estimateTextRequestUsd({
       inputChars: JSON.stringify(wireBody).length, maxOutputTokens: opts.maxTokens, rate,
     });
@@ -1020,6 +1028,7 @@ export async function sendClaudeMessage(
           };
           content_block?: { type?: string; name?: string; id?: string; input?: unknown; data?: string; tool_use_id?: string; content?: unknown; is_error?: boolean };
           message?: { usage?: {
+            speed?: string;
             input_tokens?: number; output_tokens?: number;
             cache_read_input_tokens?: number;
             cache_creation_input_tokens?: number;
@@ -1027,6 +1036,7 @@ export async function sendClaudeMessage(
             server_tool_use?: { web_search_requests?: number; web_fetch_requests?: number; code_execution_requests?: number };
           } };
           usage?: {
+            speed?: string;
             input_tokens?: number; output_tokens?: number;
             cache_read_input_tokens?: number;
             cache_creation_input_tokens?: number;
@@ -1039,6 +1049,7 @@ export async function sendClaudeMessage(
           case 'message_start':
             const haikuSplit = evt.message?.usage?.cache_creation;
             const haikuCreationReported = evt.message?.usage?.cache_creation_input_tokens ?? (verifiedAdaptiveDefault ? (haikuSplit?.ephemeral_5m_input_tokens ?? 0) + (haikuSplit?.ephemeral_1h_input_tokens ?? 0) : 0);
+            reportedSpeed = evt.message?.usage?.speed ?? reportedSpeed;
             // Input usage arrives here and only here. ACCUMULATED across rounds:
             // every round is a separate billed request, and reporting only the
             // last would under-count a tool-using turn.
@@ -1140,6 +1151,7 @@ export async function sendClaudeMessage(
               if(verifiedAdaptiveDefault&&(!Number.isInteger(count)||count<0))searchUsageInvalid=true;
               else{searchUsageObserved=true;roundWebSearchRequests=Math.max(roundWebSearchRequests,count);}
             }
+            reportedSpeed = evt.usage?.speed ?? reportedSpeed;
             if (evt.delta?.stop_reason) {
               stopReason = evt.delta.stop_reason;
               lastStopReason = stopReason;
@@ -1161,7 +1173,7 @@ export async function sendClaudeMessage(
     const roundCost = verifiedAdaptiveDefault && (!roundInputObserved || !roundOutputObserved || !roundCacheTtlKnown)
       ? { cost: 0, estimated: true, unknown: true as const }
       : claudeCost(opts.model, verifiedAdaptiveDefault ? totalPromptTokens : roundInputTokens, roundOutput, roundSawCacheFields
-        ? { cacheRead: roundCacheRead, cacheCreation: verifiedAdaptiveDefault ? roundCacheCreation - roundCacheCreation1h : roundCacheCreation, ...(verifiedAdaptiveDefault ? { cacheCreation1h: roundCacheCreation1h } : {}), speed: opts.speed } : { speed: opts.speed });
+        ? { cacheRead: roundCacheRead, cacheCreation: verifiedAdaptiveDefault ? roundCacheCreation - roundCacheCreation1h : roundCacheCreation, ...(verifiedAdaptiveDefault ? { cacheCreation1h: roundCacheCreation1h } : {}), speed: ranFast() } : { speed: ranFast() });
     if (roundWebSearchRequests > 0 && !observedSearchResult) opts.onToolEvent?.({id:`anthropic-search-${crypto.randomUUID()}`,tool:'web_search',status:'executed',title:'Search executed · no citations returned'});
     webSearchRequests += roundWebSearchRequests;
     const webSearchUsd = serviceCost('anthropic.web_search', roundWebSearchRequests)!; // $10 / 1,000 successful searches
@@ -1172,6 +1184,7 @@ export async function sendClaudeMessage(
     const receipt: UsageReceipt = {
       inputTokens: roundInputTokens + roundCacheRead + roundCacheCreation, cachedInputTokens: roundCacheRead, cacheWriteTokens: roundCacheCreation, outputTokens: roundOutput,
       ...(verifiedAdaptiveDefault ? { cacheWriteTokens: roundCacheCreation - roundCacheCreation1h, cacheWrite1hTokens: roundCacheCreation1h } : {}),
+      ...(claudeFastModeRequest(opts.model, opts.speed) ? { serviceTier: ranFast() ?? 'standard' } : {}),
       serviceUnits: roundWebSearchRequests ? { web_search_requests: roundWebSearchRequests } : undefined,
       usd: aggregateUnknown ? undefined : roundUsd, confidence: aggregateUnknown ? 'unknown' : roundCost.estimated ? 'estimated' : 'derived',
       source: searchUnresolved ? 'Provider search usage count missing/invalid; known token subtotal retained, aggregate fee unknown.' : runtimeUnresolved ? 'Standalone code runtime usage/allowance unverified; known token/search subtotal retained, aggregate cost unknown.' : roundCost.unknown
@@ -1259,8 +1272,8 @@ export async function sendClaudeMessage(
     return;
   }
   const { cost, estimated, unknown } = claudeCost(opts.model, inputTokens, outputTokens, sawCacheFields
-    ? { cacheRead: cacheReadTokens, cacheCreation: cacheCreationTokens, speed: opts.speed }
-    : { speed: opts.speed });
+    ? { cacheRead: cacheReadTokens, cacheCreation: cacheCreationTokens, speed: ranFast() }
+    : { speed: ranFast() });
   onDone({ inputTokens, outputTokens, cost: cost + serviceCost('anthropic.web_search', webSearchRequests)!, estimated, ...(unknown ? { missing: true } : {}), receipt: combineBillingReceipts(receipts) });
   if (lastStopReason) opts.onFinishReason?.(lastStopReason);
 }

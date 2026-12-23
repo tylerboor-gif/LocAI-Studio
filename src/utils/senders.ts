@@ -1,4 +1,5 @@
 import { ROUNDTABLE_OUTPUT_ALLOWANCE } from './roundtable';
+import { admittedSpeed } from './fastMode';
 import {qwenUsesResponses} from './alibaba';
 import { inferenceFetch, settleInferenceResponse } from './inferenceBroker';
 import { canonicalTextRates, deepSeekSettlementPrice } from './exactPricing';
@@ -131,6 +132,7 @@ export function makeGeminiSender(deps: GeminiSenderDeps): typeof sendChatMessage
       contents: contents as never,
       temperature: opts.temperature,
       thinkingLevel: cfg.thinkingLevel,
+      speed: admittedSpeed('gemini', opts.model, cfg.fast ? 'fast' : undefined),
       maxOutputTokens: opts.maxTokens,
       systemInstruction: opts.systemPrompt,
       identity: { conversationKey: opts.conversationKey, turnIds: kept.map(x => x.id), newTurnId: opts.newTurnId, newUserText: opts.newUserText },
@@ -243,6 +245,7 @@ export function makeClaudeSender(deps: ClaudeSenderDeps): typeof sendChatMessage
            know. */
         effort: opts.reasoningEffort === 'none' ? undefined : opts.reasoningEffort,
         thinkingMode: opts.thinkingMode,
+        speed: admittedSpeed('anthropic', opts.model, opts.speed),
         conversationKey: opts.conversationKey,
         thinkingBudget: (() => {
           const req = productionWire('anthropic', { model: opts.model, maxTokens: opts.maxTokens, effort: opts.reasoningEffort, thinkingMode: opts.thinkingMode }, 'interact');
@@ -623,6 +626,7 @@ async (a: SpeakerRunArgs) => {
       /* v6.7 — a Roundtable seat / Hub role may carry a thinking level the owner chose; the transport gate keeps
          it only where Google lists it for THIS exact model. Streams over Interactions; onChunk is incremental. */
       thinkingLevel: a.effort,
+      speed: admittedSpeed('gemini', a.model, a.speed),
       // Roundtable and resumable Hub workers pass stable local continuation identities.
       identity: a.identity ?? (a.trace?.surface?.startsWith('hub') ? { singleShot: true } : undefined),
       stream: true,
@@ -708,6 +712,7 @@ async (a: SpeakerRunArgs) => {
          SEAT_DEFAULTS, which is the same value arriving from a place the user
          can see and change. */
       reasoningEffort: a.effort,
+      speed: admittedSpeed(providerKey, a.model, a.speed),
       supportsReasoning: a.speaker === 'kimi' || !!a.effort,
       /* v5.0.8 — same values as before (xAI 0.8, everyone else 1), now
          routed through the registry so a model constraint like K3's can
@@ -827,6 +832,7 @@ async (a: SpeakerRunArgs) => {
           a.speaker === 'xai' ? 0.8 : 1,
         ),
         maxTokens: req.maxTokens,
+        speed: admittedSpeed(providerKey, a.model, a.speed),
         apiBase: base,
         planResponseFormat: a.planningJson && a.trace?.kind === 'planning' && providerKey === 'xai' ? xaiPlanResponseFormat(a.model) : undefined,
         // Hosted tools stay OFF on continuations: the model already has the

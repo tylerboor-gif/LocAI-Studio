@@ -160,7 +160,7 @@ export async function paidGenerate(body: { requestId: string; messages: Message[
         try {
           if (m.provider === 'gemini') {
             const r = await (engines.gemini ?? geminiTurn)({ key, model: m.id, credentialTier: loadGeminiKeyTier(), contents: turns.map((x, i) => ({ role: x.role === 'assistant' ? 'model' as const : 'user' as const, parts: [...(picture && i === lastUser ? [{ inlineData: { mimeType: picture.mimeType, data: picture.data } }] : []), { text: x.content }] })),
-              ...(system ? { systemInstruction: system } : {}), thinkingLevel: c.level as never, maxOutputTokens: c.maxOutput, stream: true, onChunk, signal: own.signal, identity: { singleShot: true }, trace,
+              ...(system ? { systemInstruction: system } : {}), thinkingLevel: c.level as never, ...(c.fast ? { speed: 'fast' as const } : {}), maxOutputTokens: c.maxOutput, stream: true, onChunk, signal: own.signal, identity: { singleShot: true }, trace,
               ...Object.fromEntries(hosted.map(t => [t, true])), ...(fns.length ? { functionDeclarations: fns, onFunctionCall: (n: string, a: Record<string, unknown>) => onCall(n, a) } : {}) });
             if (r.thoughts?.length) onThinking(r.thoughts.join('\n\n'));   // A3: Gemini's summaries come with its steps
             if (!r.streamed && r.text) onChunk(r.text);
@@ -172,7 +172,7 @@ export async function paidGenerate(body: { requestId: string; messages: Message[
           } else {
             type ClaudeUsage = { inputTokens: number; outputTokens: number; cost: number; estimated?: boolean; missing?: boolean };
             const got: { usage: ClaudeUsage | null } = { usage: null };
-            await (engines.claude ?? sendClaudeMessage)(key, withClaudePicture(claudeTurns(rest), picture), { model: m.id, systemPrompt: system, maxTokens: c.maxOutput, temperature: 1, effort: claudeEffort(c.level), thinkingMode: 'adaptive', trace, onThinking,
+            await (engines.claude ?? sendClaudeMessage)(key, withClaudePicture(claudeTurns(rest), picture), { model: m.id, systemPrompt: system, maxTokens: c.maxOutput, temperature: 1, effort: claudeEffort(c.level), thinkingMode: 'adaptive', ...(c.fast ? { speed: 'fast' as const } : {}), trace, onThinking,
               ...Object.fromEntries(hosted.map(t => [t, true])), ...(fns.length ? { clientTools: fns, onClientTool: (n: string, a: Record<string, unknown>) => onCall(n, a), maxToolRounds: 2 } : {}),
               onToolEvent: (ev: { tool: string; title?: string }) => { if (ev.tool !== 'function_call') use(ev.tool === 'web_search' ? 'webSearch' : ev.tool === 'code_interpreter' ? 'codeInterpreter' : ev.tool); } },
               onChunk, () => undefined, (u) => { got.usage = u; }, own.signal);

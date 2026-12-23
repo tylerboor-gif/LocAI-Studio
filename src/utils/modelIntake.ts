@@ -494,7 +494,7 @@ export function intakeStage(m: IntakeModel): IntakeStage {
 export type PrimaryActionId = 'gather' | 'ready' | 'integrate' | 'test';
 export function primaryAction(stage: IntakeStage): { id: PrimaryActionId; label: string } | null {
   switch (stage) {
-    case 1: return { id: 'gather', label: 'Gather facts' };
+    case 1: return { id: 'gather', label: 'Ask TIA to gather facts (free)' };
     case 2: return { id: 'ready', label: 'Mark ready' };
     case 3: return { id: 'integrate', label: 'Integrate with the Hub' };   // v6.8.8.4 Gate D2; the brief stays a secondary download
     case 4: return { id: 'test', label: 'Send a test message' };

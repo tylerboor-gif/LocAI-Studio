@@ -1,9 +1,17 @@
 /* ── NewModelsSpace (v6.8.7.2 Gate 6, D12) — Hub › Squad › New models ──────────────────────────────────────────────────────
    The home of the new-model intake. Every model card shows the same five steps; the step is READ from the registries
    (modelIntake.ts), never declared. One primary button per step; the other routes sit under "More ways to do this".
-   Nothing here wires a model in: that changes LocAI's source, so it is handed to a builder. */
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { Button, ButtonRow, Disclosure, Field, Segmented, Select, Surface, SurfaceHead, TextArea, Toggle } from './ui';
+   Nothing here wires a model in: that changes LocAI's source, so it is handed to a builder.
+   v6.8.8.12 session 2A (B3). The cards stand in columns by the page's own width (one, two, three; container `nm`). The first
+   step's one button asks TIA to gather the facts, for free: before, a blue "Gather facts" beside it threw Ty into Interact › GPT
+   with a research draft; that draft is under "More ways to do this". Picking a card is a light button, and a card is drawn
+   again only when it or its facts change: before, one switch drew every card and read every fact again. What to do with the
+   picked ones is a bar at the foot of the page, in the page's own flow, opaque and full width. */
+import { memo, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { Button, ButtonRow, Disclosure, Field, Segmented, Select, Surface, SurfaceHead, TextArea } from './ui';
+import { DecisionCheckRows } from './DecisionCheckRows';
+import { decisionCheckReady } from '../utils/decisionCheck';
+import { checkModel, modelCheckOf, modelCheckPlan, modelCheckRunning, modelChecksRevision, subscribeModelChecks } from '../utils/modelDecisionCheck';
 import { candidateProblem,
   discoveries, pendingDiscoveries, setDiscoveryState, learnAndIntegrate, updatePacketFact,
   packetFor, confirmPacketPrices, unconfirmedPrices, fitsPacketField, localDay, PACKET_FIELDS, PACKET_FIELD_KIND,
@@ -48,6 +56,8 @@ export interface NewModelsSpaceProps {
   /** v6.8.8.4 Gate D2: open the Hub's one box with the integration job for this model (modelIntake integrationJob).
    *  v6.8.8.5 session 2 (Gate B, B1): also for the picked models together ("Integrate N with the Hub"), the same path. */
   onIntegrate?: (req: import('../utils/hubBrief').BriefJobRequest) => void;
+  /** v6.8.8.12 s2A (B2): what a Decision check cost, for the provider's running total (its ledger row is already written). */
+  onCheckSpend?: (usd: number, provider: string) => void;
 }
 
 /** Hands the brief to the builder: saved as a file and copied. Either can fail (no clipboard, no downloads); the text stays on screen. */
@@ -77,24 +87,22 @@ function PacketFactLine({ field, fact, offered, problem }: { field: PacketField;
   const why = problem ?? fact.why;
   return <li data-tia-fact={field} data-state="unknown-after-looking" className="is-unknown">{label}: unknown after looking{why ? <span data-tia-fact-why> · {why}</span> : null}{pages.length ? <> · pages read: {pages.map((u, i) => <span key={u}>{i ? ', ' : ''}<a href={u} target="_blank" rel="noreferrer">{hostOf(u)}</a></span>)}</> : ' · no page loaded'}</li>;
 }
-function TiaPacket({ model }: { model: Pick<DiscoveredModel, 'provider' | 'model' | 'firstSeenAt' | 'account' | 'facts'> }) {
+type AskTarget = Pick<DiscoveredModel, 'provider' | 'model' | 'firstSeenAt' | 'account' | 'facts'>;
+/** Asking TIA to look a model's facts up, and where that stands. TIA's host runs it (analyst/runs.ts): the Hub never imports the runner. */
+function useTiaPacket(model: AskTarget) {
   useSyncExternalStore(subscribePacketRuns, packetRunsRevision, packetRunsRevision);
-  const run = packetRunFor(intakeKey(model));
-  const packet = packetFor(model.provider, model.model);
+  const run = packetRunFor(intakeKey(model)), packet = packetFor(model.provider, model.model);
+  const [error, setError] = useState('');
+  const ask = async () => { setError(''); try { await requestPacketRun(model as never); } catch (e) { setError(`It didn’t start: ${(e as Error).message}`); } };
+  return { run, packet, error, ask: () => void ask(), looked: !!packet && PACKET_FIELDS.some(f => packet.facts[f]?.by === 'tia') };
+}
+function TiaPacket({ tiaRun }: { tiaRun: ReturnType<typeof useTiaPacket> }) {
+  const { run, packet, error } = tiaRun;
   const tia = packet ? PACKET_FIELDS.filter(f => packet.facts[f]?.by === 'tia') : [];
   const prices = unconfirmedPrices(packet);
-  const [error, setError] = useState('');
-  const ask = async () => {
-    setError('');
-    try { await requestPacketRun(model as never); }   // TIA's host runs it (analyst/runs.ts): the Hub never imports the runner
-    catch (e) { setError(`It didn’t start: ${(e as Error).message}`); }
-  };
   const running = run?.state === 'running';
+  if (!run && !error && !tia.length) return null;
   return <div className="ui-stack" data-tia-packet>
-    <ButtonRow>
-      <Button variant="secondary" size="sm" data-tia-packet-ask disabled={running} onClick={() => void ask()}>{tia.length ? 'Ask TIA to look again' : 'Ask TIA to gather the facts'}</Button>
-    </ButtonRow>
-    <p className="nm-sentence" data-tia-packet-how>TIA looks each fact up on the web in LocAI Browser, for free, and keeps a fact only when its page says it for this model. Prices wait for you to confirm.</p>
     {running && <p className="nm-status" role="status" data-tia-packet-progress>TIA is looking up the facts: {run!.step}{run!.total ? ` (${run!.done} of ${run!.total} facts)` : ''}.</p>}
     {/* v6.8.8.5 session 3 (Gate C1): what she is doing this moment: the words she searches for, or the pages she reads. */}
     {running && (run!.reading?.length || run!.searching) && <p className="nm-status" data-tia-packet-now>
@@ -115,12 +123,30 @@ function TiaPacket({ model }: { model: Pick<DiscoveredModel, 'provider' | 'model
   </div>;
 }
 
-function ModelEntry({ model, label, selectable, selected, onSelect, props }: {
-  model: IntakeModel & Partial<Pick<DiscoveredModel, 'account'>>; label?: string; selectable?: boolean; selected?: boolean; onSelect?: (next: boolean) => void; props: NewModelsSpaceProps;
+/** v6.8.8.12 s2A (B2): one small paid look at the passages the card's facts were read from, by a model that only judges. */
+function ModelCheck({ model, onSpend }: { model: IntakeModel; onSpend?: NewModelsSpaceProps['onCheckSpend'] }) {
+  useSyncExternalStore(subscribeModelChecks, modelChecksRevision, modelChecksRevision);
+  const plan = modelCheckPlan(model), running = modelCheckRunning(model), result = modelCheckOf(model, plan), ready = decisionCheckReady();
+  if (!plan.items.length && !plan.byHand.length) return null;
+  const off = !plan.items.length ? 'Nothing to check against: these facts were entered by hand or read before LocAI kept the page’s passage. Ask TIA to look again first.' : ready.ready ? '' : ready.reason;
+  return <div className="nm-check" data-nm-check>
+    <ButtonRow><Button size="sm" variant="secondary" data-nm-check-run disabled={!!off || running} title={off || (ready.ready ? `${ready.label} reads the passages these facts came from and says whether they really say so. Under a tenth of a cent.` : '')} onClick={() => void checkModel(model, { onSpend })}>{running ? 'Checking…' : result ? 'Check again' : 'Decision check'}</Button>
+      <span className="ui-note">{off || (ready.ready ? `${ready.label} · does each page really say it? · under $0.001` : '')}</span></ButtonRow>
+    {result && <DecisionCheckRows result={result} />}
+    {result && plan.byHand.length > 0 && <p className="ui-note" data-nm-check-by-hand>Not checked, no passage kept: {plan.byHand.join(', ').toLowerCase()}.</p>}
+  </div>;
+}
+
+type CardModel = IntakeModel & Partial<Pick<DiscoveredModel, 'account'>>;
+const ModelEntry = memo(function ModelEntry({ model, label, selectable, selected, onSelect, props, version }: {
+  model: CardModel; label?: string; selectable?: boolean; selected?: boolean; onSelect?: (key: string, next: boolean) => void; props: NewModelsSpaceProps; /** changes when any fact, mark or proof does */ version: number;
 }) {
   const key = intakeKey(model);
-  const stage = intakeStage(model);
-  const missing = readinessMissing(model);
+  /* Read once per change of the facts, never per click: each of these walks the registries for this model. */
+  const { stage, missing, checklist, params, groups, sentence, updates } = useMemo(() => { const at = intakeStage(model);
+    return { stage: at, missing: readinessMissing(model), checklist: factsChecklist(model), params: parameterRows(model), groups: fieldGroupsFor(model), sentence: stageSentence(model, at), updates: at >= 4 ? recordUpdates(model).length : 0 };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` is the registries' own change counter
+  }, [model, version]);
   const action = primaryAction(stage);
   const [handed, setHanded] = useState<string | null>(null);
   const [field, setField] = useState<IntakeField>(() => (generativeKind(model) ? 'gen.price' : 'pricing.input'));
@@ -128,10 +154,11 @@ function ModelEntry({ model, label, selectable, selected, onSelect, props }: {
   const [source, setSource] = useState('');
   const asDiscovered = model as DiscoveredModel;
   const packetOf = () => learnAndIntegrate({ provider: asDiscovered.provider as DiscoveredModel['provider'], model: model.model, firstSeenAt: model.firstSeenAt ?? Date.now(), account: asDiscovered.account });
+  const tiaRun = useTiaPacket({ provider: asDiscovered.provider, model: model.model, firstSeenAt: model.firstSeenAt ?? 0, account: asDiscovered.account, facts: asDiscovered.facts }), gathering = tiaRun.run?.state === 'running';
   const route = (surface: PacketSurface) => { const packet = packetOf(); props.onRoute?.(surface, packet); };
   const run = () => {
     if (!action) return;
-    if (action.id === 'gather') route('interact');
+    if (action.id === 'gather') tiaRun.ask();
     else if (action.id === 'ready') markReady(model);
     else if (action.id === 'integrate') props.onIntegrate?.(integrationJob({ ...model, label }));
     else props.onSendTest?.(model);
@@ -146,8 +173,6 @@ function ModelEntry({ model, label, selectable, selected, onSelect, props }: {
     updatePacketFact(packetOf().id, field, fact);
     setValue(''); setSource('');
   };
-  const checklist = factsChecklist(model);
-  const params = parameterRows(model);
   const idPrefix = `nm-${key.replace(/[^\w-]/g, '_')}`;
   return (
     <Surface as="article" level={1} className="nm-entry" data-discovery={key} data-stage={stage} aria-labelledby={`${idPrefix}-name`}>
@@ -156,7 +181,7 @@ function ModelEntry({ model, label, selectable, selected, onSelect, props }: {
           <h4 id={`${idPrefix}-name`} className="nm-entry-name">{label ?? model.model}</h4>
           <p className="nm-entry-meta">{label ? `${model.model} · ` : ''}{providerName(model.provider)}{model.firstSeenAt ? ` · spotted ${ago(model.firstSeenAt)}` : ''}{intakeKind(model) !== 'chat' ? ` · ${intakeKind(model)}` : ''}</p>
         </div>
-        {selectable && <Toggle checked={!!selected} onChange={v => onSelect?.(v)} label="Pick this model" showLabel aria-label={`Pick ${label ?? model.model} for a batch action`} data-nm-select={key} />}
+        {selectable && <button type="button" className={`nm-pick${selected ? ' is-on' : ''}`} aria-pressed={!!selected} aria-label={`Select ${label ?? model.model} for a batch`} data-nm-select={key} onClick={() => onSelect?.(key, !selected)}>{selected ? 'Selected ✓' : 'Select for batch'}</button>}
       </div>
       <ol className="nm-steps" aria-label={`Where ${label ?? model.model} is on its way in`}>
         {STAGES.map(n => {
@@ -166,16 +191,29 @@ function ModelEntry({ model, label, selectable, selected, onSelect, props }: {
           </li>;
         })}
       </ol>
-      <p className="nm-sentence" id={`${idPrefix}-sentence`} data-nm-sentence>{stageSentence(model, stage)}</p>
-      {stage <= 2 && <p className="nm-sentence" data-nm-facts-how>Facts are read from what the provider&rsquo;s model list reported and from LocAI&rsquo;s own price and limit tables, plus anything you add by hand below. This screen makes no model call and no paid request; &ldquo;Gather facts&rdquo; only opens a research draft, which is sent only if you send it.</p>}
-      {selectable && !label && stage < 4 && <TiaPacket model={asDiscovered} />}
+      <p className="nm-sentence" id={`${idPrefix}-sentence`} data-nm-sentence>{sentence}</p>
+      <ButtonRow>
+        {action
+          ? <Button variant="primary" data-primary={action.id} disabled={(action.id === 'gather' && gathering) || (action.id === 'ready' && missing.length > 0) || (action.id === 'integrate' && !props.onIntegrate)} aria-describedby={`${idPrefix}-sentence`}
+              title={action.id === 'gather' ? 'TIA looks each fact up on the web in LocAI Browser, for free, and keeps a fact only when its page says it for this model. Prices wait for you to confirm.' : action.id === 'integrate' ? 'Opens the Hub with a job on LocAI\'s own code for this model: its gaps as the acceptance lines and its facts as a file. You see the crew and the estimate; nothing is spent until you press Start. Start is offered only when the crew can finish the job; if it cannot, the box says why before anything is spent.' : undefined} onClick={run}>{action.id === 'gather' && gathering ? 'TIA is gathering…' : action.label}</Button>
+          : <span className="nm-sentence">Nothing more to do.</span>}
+        {stage > 1 && stage < 4 && <Button variant="secondary" data-tia-packet-ask disabled={gathering} title="Free: TIA looks each fact up on the web again, in LocAI Browser." onClick={tiaRun.ask}>{gathering ? 'TIA is gathering…' : tiaRun.looked ? 'Ask TIA to look again' : 'Ask TIA to gather facts'}</Button>}
+        {/* v6.8.8.4 Gate D2: the brief download stays, as the secondary action. */}
+        {/* v6.8.8.5 session 5 (X6): a wired-in model's record takes the price modes entered on the card, through the Hub. */}
+        {stage >= 4 && props.onIntegrate && updates > 0 && <Button variant="secondary" data-nm-update-record
+          title="Opens the Hub with a job on LocAI's own code that writes the facts entered here into this model's record, each with its source. You see the crew and the estimate; nothing is spent until you press Start."
+          onClick={() => { const job = recordUpdateJob({ ...model, label }); if (job) props.onIntegrate?.(job); }}>Update its record with the Hub ({updates})</Button>}
+        {action?.id === 'integrate' && <Button variant="quiet" data-nm-brief onClick={() => { const text = integrationBrief({ ...model, label }); deliverBrief(text, `wire-in-${model.model}.md`); setHanded(text); }}>Download the brief</Button>}
+      </ButtonRow>
+      {stage < 4 && <TiaPacket tiaRun={tiaRun} />}
+      {stage < 4 && <ModelCheck model={model} onSpend={props.onCheckSpend} />}
       <ul className="nm-facts-list" aria-label="What is known" data-nm-facts>
         {checklist.map(f => <li key={f.id} className={f.known ? '' : 'is-unknown'} data-fact={f.id}>{f.label}: {f.known ? `known (${f.detail})` : 'not known yet'}</li>)}
       </ul>
       {/* v6.8.8.5 session 2 (Gate B, B5): every parameter, grouped, none behind a caret. "Sent" marks what LocAI's request
           builder for this provider puts on the wire: those must be known before Mark ready. */}
       <div className="nm-params" data-nm-params aria-label="Every parameter LocAI records for it">
-        {fieldGroupsFor(model).map(g => <section key={g.id} className="nm-param-group" data-param-group={g.id}>
+        {groups.map(g => <section key={g.id} className="nm-param-group" data-param-group={g.id}>
           <h5 className="nm-param-group-title">{g.label}</h5>
           <ul className="nm-facts-list">
             {params.filter(r => r.group === g.label).map(r => <li key={r.field} className={r.state === 'known' ? '' : 'is-unknown'} data-param={r.field} data-state={r.state} data-sent={r.sent.length ? 'yes' : undefined}>
@@ -185,18 +223,6 @@ function ModelEntry({ model, label, selectable, selected, onSelect, props }: {
           </ul>
         </section>)}
       </div>
-      <ButtonRow>
-        {action
-          ? <Button variant="primary" data-primary={action.id} disabled={(action.id === 'ready' && missing.length > 0) || (action.id === 'integrate' && !props.onIntegrate)} aria-describedby={`${idPrefix}-sentence`}
-              title={action.id === 'integrate' ? 'Opens the Hub with a job on LocAI\'s own code for this model: its gaps as the acceptance lines and its facts as a file. You see the crew and the estimate; nothing is spent until you press Start. Start is offered only when the crew can finish the job; if it cannot, the box says why before anything is spent.' : undefined} onClick={run}>{action.label}</Button>
-          : <span className="nm-sentence">Nothing more to do.</span>}
-        {/* v6.8.8.4 Gate D2: the brief download stays, as the secondary action. */}
-        {/* v6.8.8.5 session 5 (X6): a wired-in model's record takes the price modes entered on the card, through the Hub. */}
-        {stage >= 4 && props.onIntegrate && recordUpdates(model).length > 0 && <Button variant="secondary" data-nm-update-record
-          title="Opens the Hub with a job on LocAI's own code that writes the facts entered here into this model's record, each with its source. You see the crew and the estimate; nothing is spent until you press Start."
-          onClick={() => { const job = recordUpdateJob({ ...model, label }); if (job) props.onIntegrate?.(job); }}>Update its record with the Hub ({recordUpdates(model).length})</Button>}
-        {action?.id === 'integrate' && <Button variant="quiet" data-nm-brief onClick={() => { const text = integrationBrief({ ...model, label }); deliverBrief(text, `wire-in-${model.model}.md`); setHanded(text); }}>Download the brief</Button>}
-      </ButtonRow>
       {handed !== null && <>
         <p className="nm-status" role="status" data-nm-handed>Saved as wire-in-{model.model}.md and copied. Wiring a model in changes LocAI&rsquo;s own code, so a builder has to do it; this app can&rsquo;t.</p>
         <Disclosure title="The brief" defaultOpen><TextArea readOnly width="full" rows={10} className="nm-brief-text" value={handed} aria-label={`Brief for ${label ?? model.model}`} onFocus={e => e.currentTarget.select()} /></Disclosure>
@@ -204,7 +230,7 @@ function ModelEntry({ model, label, selectable, selected, onSelect, props }: {
       {/* v6.8.8.5 session 5 (X6): also once wired in, so a price mode or a correction can be entered for its record. */}
       {stage >= 1 && <Disclosure title="Add what you found" data-nm-record>
         <div className="nm-fact-form">
-          <Select<IntakeField> label="Which fact" value={field} options={factFields(model)} onChange={setField} width="lg" />
+          <Select<IntakeField> label="Which fact" value={field} options={factFields(model)} onChange={setField} width="lg" portal />
           <Field aria-label="What you found" placeholder="The value" width="sm" value={value} onChange={e => setValue(e.target.value)} />
           <Field aria-label="Where you found it" placeholder="Where (page or name)" width="md" value={source} onChange={e => setSource(e.target.value)} />
           <Button size="sm" onClick={() => saveFact(true)} disabled={!value.trim()}>Save</Button>
@@ -213,15 +239,16 @@ function ModelEntry({ model, label, selectable, selected, onSelect, props }: {
       </Disclosure>}
       <Disclosure title="More ways to do this" data-nm-more>
         <ButtonRow aria-label="Other ways to work on this model">
+          <span className="ui-note">Opens a research draft there; nothing is sent until you send it.</span>
           {ROUTES.map(r => <Button key={r.id} variant="secondary" size="sm" data-route={r.id} onClick={() => route(r.id)}>{r.label}</Button>)}
         </ButtonRow>
       </Disclosure>
     </Surface>
   );
-}
+});
 
 export function NewModelsSpace(props: NewModelsSpaceProps) {
-  const [, setVersion] = useState(0);
+  const [version, setVersion] = useState(0);
   const [provider, setProvider] = useState<string>('all');
   const [kind, setKind] = useState<IntakeKind | 'all'>('all');
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
@@ -229,8 +256,11 @@ export function NewModelsSpace(props: NewModelsSpaceProps) {
   const [batchError, setBatchError] = useState('');
   useEffect(() => subscribeIntake(() => setVersion(v => v + 1)), []);
 
-  const all = pendingDiscoveries();
-  const dismissed = discoveries({ includeDismissed: true }).filter(d => d.dismissed && d.lifecycle === 'new');
+  // Read when something changed, not on every click: the same records keep their cards from being drawn again.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` is the stores' own change counter
+  const { all, dismissed, stages } = useMemo(() => { const all = pendingDiscoveries(); return { all, dismissed: discoveries({ includeDismissed: true }).filter(d => d.dismissed && d.lifecycle === 'new'),
+    stages: new Map<string, IntakeStage>([...all, ...RECENTLY_ADDED].map(m => [intakeKey(m), intakeStage(m)])) }; }, [version]);
+  const stageOf = (m: Pick<IntakeModel, 'provider' | 'model'>) => stages.get(intakeKey(m)) ?? 1;
   const providers = useMemo(() => [...new Set(all.map(d => d.provider))].sort(), [all.map(d => d.provider).join(',')]);
   const shown = all.filter(d => (provider === 'all' || d.provider === provider) && (kind === 'all' || intakeKind(d) === kind));
   const chat = shown.filter(d => intakeKind(d) === 'chat');
@@ -240,16 +270,15 @@ export function NewModelsSpace(props: NewModelsSpaceProps) {
   const countLabel = `${shown.length} of ${all.length} · ${scope}${kind === 'all' && other.length ? ` (${chat.length} chat shown here, ${other.length} other kinds in the folded group below)` : ''}`;
   /* v6.8.8.5 session 2 (Gate B, B1): a model under "Recently added" that is not wired in yet can be picked too (Carbon and
      Hydrogen on 12-03). */
-  const recentOpen = RECENTLY_ADDED.filter(m => intakeStage(m) < 4);
+  const recentOpen = RECENTLY_ADDED.filter(m => stageOf(m) < 4);
   const chosen: Array<IntakeModel & { label?: string }> = [...all.filter(d => selected.has(intakeKey(d))), ...recentOpen.filter(m => selected.has(intakeKey(m)))];
   /* "Integrate N with the Hub" takes the picked models that are ready to wire in (step 3), the same as one card's button.
      v6.8.8.5 session 4 (Gate G): image and video models too, since they go through the same intake; audio and other kinds
      have no record shape yet. */
   const chosenWireable = chosen.filter(d => ['chat', 'image', 'video'].includes(intakeKind(d)));
-  const ready = chosenWireable.filter(m => intakeStage(m) === 3);
-  const notReady = chosenWireable.filter(m => intakeStage(m) !== 3).map(m => m.label ?? m.model);
-  const toggleModel = (m: Pick<IntakeModel, 'provider' | 'model'>, on: boolean) => setSelected(prev => { const next = new Set(prev); if (on) next.add(intakeKey(m)); else next.delete(intakeKey(m)); return next; });
-  const toggle = (d: DiscoveredModel, on: boolean) => setSelected(prev => { const next = new Set(prev); if (on) next.add(intakeKey(d)); else next.delete(intakeKey(d)); return next; });
+  const ready = chosenWireable.filter(m => stageOf(m) === 3);
+  const notReady = chosenWireable.filter(m => stageOf(m) !== 3).map(m => m.label ?? m.model);
+  const pick = useCallback((key: string, on: boolean) => setSelected(prev => { const next = new Set(prev); if (on) next.add(key); else next.delete(key); return next; }), []);
 
   const notForLocai = () => {
     const chosen = all.filter(d => selected.has(intakeKey(d)));
@@ -265,10 +294,10 @@ export function NewModelsSpace(props: NewModelsSpaceProps) {
     try { const req = integrationJob(ready); setSelected(new Set()); props.onIntegrate?.(req); }
     catch (error) { setBatchError(error instanceof Error ? error.message : String(error)); }
   };
-  const list = (items: DiscoveredModel[]) => items.map(d => <ModelEntry key={intakeKey(d)} model={d} selectable selected={selected.has(intakeKey(d))} onSelect={on => toggle(d, on)} props={props} />);
+  const list = (items: DiscoveredModel[]) => items.map(d => <ModelEntry key={intakeKey(d)} model={d} selectable selected={selected.has(intakeKey(d))} onSelect={pick} props={props} version={version} />);
 
   return (
-    <div className="nm-space" data-new-models-space>
+    <div className="nm-page"><div className="nm-space" data-new-models-space data-batch={chosen.length ? '' : undefined}>
       <Surface level={1}>
         <SurfaceHead level={3} title="New models" help="Models a provider lists that LocAI doesn't use yet. Each one moves through five steps, and a builder does the wiring." />
         <div className="nm-filters" role="group" aria-label="Filter new models">
@@ -277,30 +306,20 @@ export function NewModelsSpace(props: NewModelsSpaceProps) {
           <Segmented<IntakeKind | 'all'> label="Kind of model" tabs={KIND_TABS} value={kind} onChange={setKind} />
           <span className="nm-shown" data-nm-shown aria-live="polite">{countLabel}</span>
         </div>
-        <p className="nm-sentence" data-nm-pick-help>The switch on each card picks it. Picked models that are ready to wire in can be integrated with the Hub together, in one job; picked new models can be marked not for LocAI. Picking changes nothing by itself.</p>
+        <p className="nm-sentence" data-nm-pick-help>&ldquo;Ask TIA to gather facts&rdquo; looks them up on the web for free and calls no paid model. &ldquo;Select for batch&rdquo; picks a card: picked models that are ready go to the Hub together, in one job, and picked new ones can be marked not for LocAI. Selecting changes nothing by itself.</p>
       </Surface>
 
       {undo.length > 0 && <p className="nm-status" role="status" data-nm-undo>Marked {undo.length} {undo.length === 1 ? 'model' : 'models'} as not for LocAI. <Button size="sm" variant="quiet" onClick={undoDismiss}>Undo</Button></p>}
       {batchError && <p className="ui-alert" role="alert">{batchError}</p>}
 
-      {chat.length > 0 && <><h3 className="nm-group-title">Chat models · {chat.length}</h3>{list(chat)}</>}
+      {chat.length > 0 && <><h3 className="nm-group-title">Chat models · {chat.length}</h3><div className="nm-grid">{list(chat)}</div></>}
       {other.length > 0 && (
         <Disclosure key={kind} title={`Image, video, audio and other models · ${other.length}`} hint="Not Squad models" defaultOpen={kind !== 'all' && kind !== 'chat'} data-nm-nonchat>
-          <div className="ui-stack">{list(other)}</div>
+          <div className="nm-grid">{list(other)}</div>
         </Disclosure>
       )}
       {!shown.length && <Surface level={1}><p className="nm-sentence" data-nm-empty>{all.length ? 'Nothing matches these filters.' : 'No new models right now. When a provider lists one LocAI has not seen, it shows up here.'}</p></Surface>}
 
-      {chosen.length > 0 && (
-        <Surface level={2} className="nm-selectbar" role="group" aria-label="What to do with the models you picked" data-nm-selectbar>
-          <span className="nm-selectbar-count">{chosen.length} picked</span>
-          <Button variant="quiet" size="sm" onClick={() => { setSelected(new Set()); setBatchError(''); }}>Clear</Button>
-          {props.onIntegrate && <Button variant="primary" size="sm" data-integrate-picked disabled={!ready.length} onClick={integratePicked}
-            title={`Opens the Hub's box with one job on LocAI's own code that wires in ${ready.length === 1 ? 'this model' : `these ${ready.length} models`}: one branch, one CI run per push, one draft, each model its own outcome. You see the crew and the estimate; nothing is spent until you press Start.${notReady.length ? ` Not ready to wire in yet: ${notReady.join(', ')}.` : ''}`}>Integrate {ready.length} with the Hub</Button>}
-          {notReady.length > 0 && <span className="nm-sentence" data-integrate-not-ready>Not ready to wire in yet: {notReady.join(', ')}.</span>}
-          {chosen.some(m => all.some(d => intakeKey(d) === intakeKey(m))) && <Button variant="danger" size="sm" data-not-for-locai onClick={notForLocai}>Not for LocAI</Button>}
-        </Surface>
-      )}
 
       {dismissed.length > 0 && (
         <Disclosure title={`Marked not for LocAI · ${dismissed.length}`} data-nm-dismissed>
@@ -311,9 +330,9 @@ export function NewModelsSpace(props: NewModelsSpaceProps) {
         </Disclosure>
       )}
 
-      <section className="nm-space" aria-labelledby="nm-recent" data-nm-recent>
+      <section className="nm-section" aria-labelledby="nm-recent" data-nm-recent>
         <h3 id="nm-recent" className="nm-group-title">Recently added</h3>
-        {RECENTLY_ADDED.map(m => { const open = intakeStage(m) < 4; return <ModelEntry key={intakeKey(m)} model={m} label={m.label} props={props} selectable={open} selected={open && selected.has(intakeKey(m))} onSelect={on => toggleModel(m, on)} />; })}
+        <div className="nm-grid">{RECENTLY_ADDED.map(m => { const open = stageOf(m) < 4; return <ModelEntry key={intakeKey(m)} model={m} label={m.label} props={props} selectable={open} selected={open && selected.has(intakeKey(m))} onSelect={pick} version={version} />; })}</div>
       </section>
 
       <Disclosure title="What counts as wired in" data-nm-rules>
@@ -323,6 +342,18 @@ export function NewModelsSpace(props: NewModelsSpaceProps) {
         <p>Wiring a model in changes LocAI&rsquo;s own code, so a builder does it. Nothing switches to a new model on its own.</p>
         <p>Proven means two things: its request tests are in, and you have sent it one real message.</p>
       </Disclosure>
-    </div>
+
+      {/* The foot of the page, after everything on it: full width and opaque, so a card is either above it or not shown. */}
+      {chosen.length > 0 && (
+        <div className="nm-selectbar" role="group" aria-label="What to do with the models you picked" data-nm-selectbar>
+          <span className="nm-selectbar-count">{chosen.length} picked</span>
+          <Button variant="quiet" size="sm" onClick={() => { setSelected(new Set()); setBatchError(''); }}>Clear</Button>
+          {props.onIntegrate && <Button variant="primary" size="sm" data-integrate-picked disabled={!ready.length} onClick={integratePicked}
+            title={`Opens the Hub's box with one job on LocAI's own code that wires in ${ready.length === 1 ? 'this model' : `these ${ready.length} models`}: one branch, one CI run per push, one draft, each model its own outcome. You see the crew and the estimate; nothing is spent until you press Start.${notReady.length ? ` Not ready to wire in yet: ${notReady.join(', ')}.` : ''}`}>Integrate {ready.length} with the Hub</Button>}
+          {notReady.length > 0 && <span className="nm-sentence" data-integrate-not-ready>Not ready to wire in yet: {notReady.join(', ')}.</span>}
+          {chosen.some(m => all.some(d => intakeKey(d) === intakeKey(m))) && <Button variant="danger" size="sm" data-not-for-locai onClick={notForLocai}>Not for LocAI</Button>}
+        </div>
+      )}
+    </div></div>
   );
 }

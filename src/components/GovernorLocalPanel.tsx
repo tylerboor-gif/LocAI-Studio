@@ -6,7 +6,7 @@
  *                      values side by side, disagreements, coverage and grades by decision class.
  *                      No single "win rate": classes are reported separately.
  */
-import { LAYA, LUNA, type AuditionResult, type AuditionRun, type Evaluation, type Judgment, type GovernorCandidate } from "../utils/governor/protocol";
+import { GEMINI_DECISION, LAYA, LUNA, type AuditionResult, type AuditionRun, type Evaluation, type Judgment, type GovernorCandidate } from "../utils/governor/protocol";
 
 
 /* ── paired comparison ───────────────────────────────────────────────────── */
@@ -59,12 +59,14 @@ function stats(values: number[]) {
   return { n: values.length, median: at(0.5), p95: at(0.95) };
 }
 
+const charged = (run: AuditionRun) => (run.results.some((r) => r.usage?.usd == null) ? "Includes Unknown" : `$${run.results.reduce((n, r) => n + (r.usage?.usd ?? 0), 0).toFixed(6)} derived from usage receipts`);
+const comparisonKind = (c: GovernorCandidate) => (c.id === LAYA.id ? "historical comparison" : c.location === "cloud" ? "head to head" : "local audition");
 export function PairedComparison({ runs, evaluations, localCandidate = LAYA }: { runs: AuditionRun[]; evaluations: Evaluation[]; localCandidate?: GovernorCandidate }) {
   const { laya, luna, rows, parity, matchedCases } = pairRuns(runs, localCandidate.id);
   if (!laya || !luna) return (
     <section className="dl-surface" aria-label="Paired comparison">
-      <h2>{localCandidate.label} ↔ Luna · {localCandidate.id === LAYA.id ? "historical comparison" : "local audition"}</h2>
-      <p>{localCandidate.id === LAYA.id ? "Laya is retired; no new Laya auditions run. " : "Qwen judgments are generated advice, not native probabilities. "}{laya ? "" : "No settled local audition is retained. "}{luna ? "" : "No settled Luna audition yet (paid; requires your approval). "}</p>
+      <h2>{localCandidate.label} ↔ Luna · {comparisonKind(localCandidate)}</h2>
+      <p>{localCandidate.id === LAYA.id ? "Laya is retired; no new Laya auditions run. " : localCandidate.id === GEMINI_DECISION.id ? "Two cloud judges on the same cases. " : "Qwen judgments are generated advice, not native probabilities. "}{laya ? "" : localCandidate.id === GEMINI_DECISION.id ? "No settled Gemini Decision 2 audition yet (paid; requires your approval). " : "No settled local audition is retained. "}{luna ? "" : "No settled Luna audition yet (paid; requires your approval). "}</p>
     </section>
   );
   const local = laya.results.map((r) => r.local).filter(Boolean) as NonNullable<AuditionResult["local"]>[];
@@ -77,7 +79,7 @@ export function PairedComparison({ runs, evaluations, localCandidate = LAYA }: {
   const classes = [...new Set(rows.map((r) => r.questionId))];
   return (
     <section className="dl-surface dl-compare" aria-label="Paired comparison">
-      <h2>{localCandidate.label} ↔ Luna · {localCandidate.id === LAYA.id ? "historical comparison" : "local audition"}</h2>
+      <h2>{localCandidate.label} ↔ Luna · {comparisonKind(localCandidate)}</h2>
       <p>{matchedCases} matched case{matchedCases === 1 ? "" : "s"} · {localCandidate.label} run {laya.id.slice(-8)} vs Luna run {luna.id.slice(-8)}. Agreement is not correctness — your grades are.</p>
       <ul className="dl-parity">{parity.map((p) => <li key={p.caseId} data-parity={p.sameSnapshotFacts ? "matched" : "unmatched"}>{p.caseId}: {p.note}</li>)}</ul>
       <div className="dl-table-scroll">
@@ -109,10 +111,11 @@ export function PairedComparison({ runs, evaluations, localCandidate = LAYA }: {
         </div>
       </details>
       <dl className="dl-local-metrics">
-        <dt>{localCandidate.label} first decision</dt><dd>{first?.inferenceMs != null ? `${first.inferenceMs} ms inference (first after load)` : "—"}</dd>
+        {localCandidate.location === "local" && <><dt>{localCandidate.label} first decision</dt><dd>{first?.inferenceMs != null ? `${first.inferenceMs} ms inference (first after load)` : "—"}</dd>
         <dt>{localCandidate.label} warm</dt><dd>{warm ? `median ${warm.median} ms · P95 ${warm.p95} ms · n=${warm.n}` : "Not enough warm decisions yet"}</dd>
-        <dt>{localCandidate.label} provider charge</dt><dd>$0 — no provider request (local compute not metered)</dd>
-        <dt>Luna provider charge</dt><dd>{luna.results.some((r) => r.usage?.usd == null) ? "Includes Unknown" : `$${luna.results.reduce((n, r) => n + (r.usage?.usd ?? 0), 0).toFixed(6)} derived from usage receipts`}</dd>
+        <dt>{localCandidate.label} provider charge</dt><dd>$0 — no provider request (local compute not metered)</dd></>}
+        {localCandidate.location === "cloud" && <><dt>{localCandidate.label} provider charge</dt><dd>{charged(laya)}</dd></>}
+        <dt>Luna provider charge</dt><dd>{charged(luna)}</dd>
       </dl>
     </section>
   );

@@ -978,6 +978,12 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/hub-execution/v68812-s2a-branches.tsx',
   // v6.8.8.12 s2A Gate 0 (0.5): mounting the Thought pill reads no layout in its commit
   'tests/mounted-ui/v68812-s2a-thought-mount.tsx',
+  // v6.8.8.12 s2A Gate A1: Grok's effort on the request body, from the record or registry; none for 4.20 and undocumented ids
+  'tests/provider-wire/v68812-s2a-grok-effort.ts',
+  // v6.8.8.12 s2A Gate A2: fast mode per exact model on the request body, billed by what the provider says ran; its rates; its switch
+  'tests/provider-wire/v68812-s2a-fast-mode-wire.ts',
+  'tests/pricing/v68812-s2a-fast-mode-pricing.ts',
+  'tests/mounted-ui/v68812-s2a-fast-mode-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

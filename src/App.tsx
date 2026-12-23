@@ -948,6 +948,8 @@ export default function App() {
       return next;
     });
   }, []);
+  /** v6.8.8.12 s2A (B2): a Decision check's cost on its provider's running total; the check writes its own ledger row. */
+  const decisionCheckSpend = (usd: number, provider: string) => (provider === 'gemini' ? addGeminiSpend : addGptSpend)(usd, { ledger: false });
   // ChatModelInfo shape: the panes read `label`, `description` and the per-M
   // prices. v2.9.6 mapped to `name`, so the empty state rendered blank and the
   // price line showed literal "$/M in".
@@ -4407,6 +4409,7 @@ export default function App() {
             catalogs={hubCatalogs}
             connections={providerConnections}
                       onNavigate={(p: string) => setPage(p as Page)}
+            onCheckSpend={decisionCheckSpend}
           />
         </KeepAlive>
         <KeepAlive show={page === 'hub-queue'} where="hub-queue" fill>
@@ -4436,9 +4439,9 @@ export default function App() {
         </KeepAlive>
         <KeepAlive show={page === 'hub-decision-lab'} where="hub-decision-lab" fill>
           <Suspense fallback={<div className="hub-fine">Loading Decision Lab…</div>}>
-            <DecisionLabPage active={page === 'hub-decision-lab'} apiKey={openaiKey}
+            <DecisionLabPage active={page === 'hub-decision-lab'} apiKey={openaiKey} geminiKey={geminiKey}
               context={{catalogs:{openai:[...hubCatalogs.gpt,...gptModels.image],xai:[...hubCatalogs.xai,...IMAGE_MODELS,...VIDEO_MODELS],gemini:[...hubCatalogs.gemini,...(geminiModels.image.length?geminiModels.image:FALLBACK_IMAGE)],kimi:hubCatalogs.kimi,anthropic:hubCatalogs.anthropic,deepseek:hubCatalogs.deepseek,zai:hubCatalogs.zai,alibaba:hubCatalogs.alibaba},connections:providerConnections}}
-              onSpend={usd => addGptSpend(usd,{ledger:false})} onOpenTestLabView={view => { requestTestLabView(view); }} />
+              onSpend={(usd, provider) => (provider === 'gemini' ? addGeminiSpend : addGptSpend)(usd,{ledger:false})} onOpenTestLabView={view => { requestTestLabView(view); }} />
           </Suspense>
         </KeepAlive>
         <KeepAlive show={page === 'hub-bench'} where="hub-bench" fill>
@@ -4457,7 +4460,7 @@ export default function App() {
           <HubAccountPage
             active={page === 'hub-account'}
             viewRequest={squadViewRequest}
-            newModels={{ onRoute: routeQualificationPacket, onSendTest: sendTestMessage, onIntegrate: req => { requestBriefJob(req); runSpaceTransition('hub', 'hub'); } }}
+            newModels={{ onCheckSpend: decisionCheckSpend, onRoute: routeQualificationPacket, onSendTest: sendTestMessage, onIntegrate: req => { requestBriefJob(req); runSpaceTransition('hub', 'hub'); } }}
             settingsRailEl={projectSettingsRailEl}
             connections={providerConnections}
             catalogs={hubCatalogs}

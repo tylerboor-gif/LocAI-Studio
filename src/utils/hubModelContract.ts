@@ -21,6 +21,7 @@
 // never offered as a working one. Unknown is never "free", never "not exposed",
 // never "unsupported", and never inherited from the provider family.
 
+import { fastModeOf } from './fastMode';
 import { resolveModelContract, resolveProductionRequest, type ThinkingMode } from './modelContract';
 import {
   effortFor, effortAllowedWithoutThinking, temperatureFor, thinkingFor,
@@ -289,9 +290,9 @@ export function resolveHubRequest(provider: Provider, model: string, requested: 
     } else admitted.temperature = req.temperature;
   }
   if (req.speed !== undefined) {
-    const f = exactContractFor(provider, model)?.pricing.fastMode;
-    if (req.speed === 'fast' && provider === 'anthropic' && f?.status === 'priced' && f.request) admitted.speed = 'fast';
-    else dropped.push({ field: 'speed', value: req.speed, reason: f && f.status !== 'priced' ? `Fast Mode is ${f.status} for this model: ${f.reason}` : f && !f.request ? 'Fast Mode is priced for this model but LocAI\'s Hub transport has no request shape for it.' : 'No exact contract prices Fast Mode for this model.' });
+    // v6.8.8.12 s2A (A2): the one per-model answer (fastMode.ts), for Anthropic, OpenAI and Google alike.
+    const f = fastModeOf(provider, model);
+    if (f.offered) admitted.speed = 'fast'; else dropped.push({ field: 'speed', value: req.speed, reason: f.reason });
   }
   let maxTokens:number|undefined;
   const cap=classOutputCap(shape?.taskClass,shape?.requiredOutputTokens);

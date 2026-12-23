@@ -1,6 +1,7 @@
 import { qwenPreview, qwenForecast, qwenAnswerable, sendQwen } from "./qwen";
-import { LUNA, LAYA, QWEN, type GovernorCandidate, type EvidenceSnapshot, type QuestionSet, type CandidateEvidenceProjection } from "./protocol";
+import { LUNA, GEMINI_DECISION, LAYA, QWEN, type GovernorCandidate, type EvidenceSnapshot, type QuestionSet, type CandidateEvidenceProjection } from "./protocol";
 import { decisionsBody, auditionForecast, sendLuna } from "./luna";
+import { geminiAnswerable, geminiDecisionForecast, geminiDecisionPreview, sendGeminiDecision } from "./geminiDecision";
 import { layaPreview, layaForecast, layaReadiness, type LayaLocalReceipt } from "./laya";
 import type { BudgetRef } from "../inferenceBroker";
 import { APPLE, APPLE_MODEL_PREFIX, applePreview, appleForecast, appleAnswerable, sendApple } from "./apple";
@@ -46,6 +47,10 @@ export function adapterFor(candidate: GovernorCandidate): GovernorAdapter {
   )
     return { preview: decisionsBody, forecast: auditionForecast, decide: (o) => sendLuna({ ...o, apiKey: o.apiKey ?? "" }), requiresApiKey: true,
       answerable: (_e, set) => ({ answerable: set.questions.filter((q) => q.kind !== "unsupported").map((q) => q.id), unsupported: Object.fromEntries(set.questions.filter((q) => q.kind === "unsupported").map((q) => [q.id, (q as { reason: string }).reason])), note: null }) };
+  /* v6.8.8.12 s2A (B1) — Google's Gemini Decision 2, beside Luna: the same envelope, evidence and approval. */
+  if (candidate.adapter === GEMINI_DECISION.adapter && candidate.adapterVersion === GEMINI_DECISION.adapterVersion
+      && candidate.model === GEMINI_DECISION.model && candidate.provider === GEMINI_DECISION.provider)
+    return { preview: geminiDecisionPreview, forecast: geminiDecisionForecast, decide: (o) => sendGeminiDecision({ ...o, apiKey: o.apiKey ?? "" }), requiresApiKey: true, answerable: geminiAnswerable };
   if (candidate.adapter === QWEN.adapter && candidate.adapterVersion === QWEN.adapterVersion
       && candidate.model === QWEN.model && candidate.provider === QWEN.provider && candidate.location === "local")
     return { preview: qwenPreview, forecast: qwenForecast, requiresApiKey: false, answerable: qwenAnswerable,

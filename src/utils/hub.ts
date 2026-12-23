@@ -1,4 +1,5 @@
 import { openHubTurn, askOwnerOffer } from './hubThread';
+import { fastModeOf } from './fastMode';
 import { noChangeTask } from './hubCiLane';
 import { earlierTaskNotes } from './hubCarry';
 import { priorRepairCostUsd } from './hubRepairLimit';
@@ -787,6 +788,8 @@ export interface HubJob {
   followUpKind?: 'chain' | 'revision';
   /** v6.6.3 — contained code job (fixed repository copy, verification profile, code-change candidate). */
   codeJob?: CodeJobState;
+  /** v6.8.8.12 session 2A (B2): the Decision check of a plan, with the plan it was about (hubPlanDecision.ts). Advice only. */
+  decisionCheck?: import('./hubPlanDecision').PlanDecision;
   /** v6.6.3 — where supplied source files came from (e.g. a Roundtable BUILD_PLAN.md revision). */
   sourceProvenance?: Array<import('./sourceCapture').SourceCapture & { roundtableName?: string }>;
 }
@@ -1771,7 +1774,7 @@ const SPEAKER_BASE: Record<Speaker, string | undefined> = {
   deepseek: '/deepseek', zai: '/zai', alibaba: undefined,
 };
 
-function projectFor(job: HubJob): ChatProject | null {
+export function projectFor(job: HubJob): ChatProject | null {
   return getProjects().find(p => p.id === job.projectId) ?? null;
 }
 /** v6.6.4.2 — exported so the New Job regression can assert the bytes a worker would actually get. */
@@ -1864,6 +1867,8 @@ export function audioAssignmentBrief(job: HubJob): string {
    spends and the estimate assumed away at 1,200. Estimates are now a RANGE and
    the button shows the top of it, because a number that reads low is worse than
    no number at all. */
+/** v6.8.8.12 s2A (A2): what a seat's own calls cost against the standard price: its model's fast multiple while fast mode is on for it. */
+const seatFactor = (r: Pick<HubRole, 'provider' | 'model' | 'requestedModelConfig'>): number => { const f = r.requestedModelConfig?.speed === 'fast' ? fastModeOf(registryKeyFor(r.provider), r.model) : null; return f?.offered ? f.offer.multiplier : 1; };
 export function planRange(job: HubJob): { low: number; high: number } {
   const lead = job.roles.find(r => r.kind === 'lead') ?? (job.roles.length===1?job.roles[0]:undefined);
   if (!lead?.model) return { low: 0, high: 0 };
@@ -1880,14 +1885,16 @@ export function planRange(job: HubJob): { low: number; high: number } {
   const readable = Math.min(120_000, files.reduce((n, f) => n + f.bytes, 0));
   const high = estimateTurn(lead.provider, lead.model, chars * 3 + readable, Math.round(3000 * think));
   const verifier = estimateTurn(lead.provider,lead.model,2000+job.goal.length,Math.round(1600*think));
-  return { low, high: Math.max(high, low)+verifier };
+  const f = seatFactor(lead);
+  return { low: low*f, high: (Math.max(high, low)+verifier)*f };
 }
 /** The planning figure of a repository job: what the button shows and what planJob checks. */
 export function repoPlanFigure(job: HubJob, lead: HubRole): { low: number; high: number; inputTokens: number; outputCap: number; requestChars: number; verifierUsd: number } {
   const req = planRequestFor(job, lead), requestChars = req.system.length + req.planPrompt.length;
   const fig = planCallFigure({ provider: lead.provider, model: lead.model, requestChars });
   const verifierUsd = estimateTurn(lead.provider, lead.model, 2000 + job.goal.length, Math.round(1600 * reasoningFactor(lead.provider, lead.model)));
-  return { low: fig.low, high: fig.high + verifierUsd, inputTokens: fig.inputTokens, outputCap: fig.outputCap, requestChars, verifierUsd };
+  const f = seatFactor(lead);
+  return { low: fig.low * f, high: (fig.high + verifierUsd) * f, inputTokens: fig.inputTokens, outputCap: fig.outputCap, requestChars, verifierUsd: verifierUsd * f };
 }
 /** The stored single figure stays the pessimistic one. */
 export function estimatePlan(job: HubJob): number { return planRange(job).high; }
@@ -1916,10 +1923,11 @@ export function estimateJob(job: HubJob): { total: number; byTask: Record<string
         ? Math.max(0, job.settings.audioSource.endSeconds - job.settings.audioSource.startSeconds)
         : undefined,
     });
-    byTask[t.id] = est; total += est;
+    const priced = est * seatFactor(role);
+    byTask[t.id] = priced; total += priced;
   }
   const lead = job.roles.find(r => r.kind === 'lead');
-  if (lead?.model && job.tasks.length) total += estimateTurn(lead.provider, lead.model, 2000 + job.tasks.length * 1500, 800);
+  if (lead?.model && job.tasks.length) total += estimateTurn(lead.provider, lead.model, 2000 + job.tasks.length * 1500, 800) * seatFactor(lead);
   return { total, byTask };
 }
 
@@ -7586,7 +7594,7 @@ export async function ownerAcceptWithReview(deps: HubEngineDeps, jobId: string):
 export function finalReviewEstimate(job: HubJob): { usd: number | null; model?: string } {
   const lead = job.roles.find(r => r.kind === 'lead');
   if (!lead?.model) return { usd: null };
-  const est = estimateTurn(lead.provider, lead.model, 2000 + job.tasks.length * 1500 + 8000, 800);
+  const est = estimateTurn(lead.provider, lead.model, 2000 + job.tasks.length * 1500 + 8000, 800) * seatFactor(lead);
   return { usd: Number.isFinite(est) ? est : null, model: lead.model };
 }
 

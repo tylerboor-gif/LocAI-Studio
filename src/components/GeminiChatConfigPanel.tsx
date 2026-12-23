@@ -18,6 +18,7 @@ import { SavedPromptControl } from './SavedPromptControl';
 // The tools rail below is the LIVE one. The audit that found this initially
 // listed it as part of the dead page; it is not, and deleting it would have
 // taken the Gemini rail with it.
+import { FastModeControl } from './FastModeControl';
 import { useEffect } from 'react';
 import { type GeminiModel } from '../utils/gemini';
 import { APP_TOOLS, supportsTools } from '../utils/appTools';
@@ -53,6 +54,8 @@ export interface GeminiChatConfig { mapsGrounding?: boolean; computerUse?: boole
   /** v6.7 — a thinking level the owner CHOSE. `undefined` = the provider default (never a
    *  translation of the old `temperature`). Sent only where Google lists it for this model. */
   thinkingLevel?: Effort;
+  /** v6.8.8.12 s2A (A2): Google's Priority tier for this chat, off until he turns it on. */
+  fast?: boolean;
   /** v4.0.1 Path B */
   googleSearch?: boolean;
   codeExecution?: boolean;
@@ -216,6 +219,7 @@ export function GeminiChatConfigPanel({
               ) : pol.reason ? (
                 <div style={{ marginBottom: 10, fontSize: 9.5, color: 'var(--text-dimmer)', lineHeight: 1.5 }}>🧠 {pol.reason}</div>
               ) : null}
+              <FastModeControl provider="gemini" model={config.model} on={!!config.fast} onChange={fast => onChange({ fast })} />
               <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 6 }}>
                 Temperature — {tp.supported ? config.temperature.toFixed(1) : 'Provider default'}
               </div>

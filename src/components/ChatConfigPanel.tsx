@@ -1,5 +1,6 @@
 import { CapabilitySwitch } from './CapabilitySwitch';
 export { CapabilitySwitch } from './CapabilitySwitch';
+import { FastModeControl } from './FastModeControl';
 import {normalSurfacePriceGate} from '../utils/normalSurfacePricing';
 import {activeAlibabaProfile} from '../utils/providerConnections';
 import { ProviderStoreTool } from './ProviderStoreTool';
@@ -57,6 +58,8 @@ export interface ChatConfig {
   vectorStoreIds?: string;
   fileSearchStore?: string;
   reasoningEffort: import('../utils/modelCapabilities').Effort;
+  /** v6.8.8.12 s2A (A2): fast mode for this chat, off until he turns it on; sent only for a model that has it (utils/fastMode.ts). */
+  fast?: boolean;
   /** v5.1.5 — Anthropic only, and SEPARATE from effort. Defaults to thinking
    *  on, which is what the 5-series does anyway. */
   thinkingMode?: 'adaptive' | 'off';
@@ -649,6 +652,8 @@ export function ChatConfigPanel({
               </div>
             );
           })()}
+
+          <FastModeControl provider={provider} model={config.model} on={!!config.fast} onChange={fast => onChange({ fast })} />
 
           {/* v5.1.3 — the separate "this model has no effort control" card that
               used to sit here is gone. The registry block above already renders

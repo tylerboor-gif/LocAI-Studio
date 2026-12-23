@@ -21,6 +21,7 @@ import { requestReplay } from '../utils/artifactReplay';
 import { proofSummary, uncalledModelsLine } from '../utils/hubProof';
 import { JobSettingsSheet } from './HubJobSettings';
 import { jobShell, needsYou, type MoreId, type NeedItem } from '../utils/hubShell';
+import { PlanDecisionCheck, usePlanCheck } from './PlanDecisionCheck';
 import { hubCommands, type OwnerDecision } from '../utils/hubCommands';
 import { Select, type SelectOption } from './ui';
 import { pendingCards, reviewCardOf } from '../utils/hubReviewCard';
@@ -232,11 +233,13 @@ export interface HubWorkspaceProps {
   onSeedConsumed?: () => void;
   /** §2.6 — explicit app navigation. Replaces the DOM text search. */
   onNavigate?: (page: string) => void;
+  /** v6.8.8.12 s2A (B2): what a Decision check cost, for the provider's running total (its ledger row is already written). */
+  onCheckSpend?: (usd: number, provider: string) => void;
 }
 
 export function HubSpendApproval({value,onChange}:{value:boolean;onChange:(value:boolean)=>void}) {return <CapabilitySwitch glyph="!" label="Allow Hub run with Unknown spend" blurb="Owner approval; known ceilings still apply" hint="Unknown stays unpriced. Execution environment approval is separate." on={value} onToggle={onChange}/>;}
 
-export function HubWorkspace({ engine, catalogs, connections, active = true, settingsRailEl, seed, onSeedConsumed, onNavigate }: HubWorkspaceProps) {
+export function HubWorkspace({ engine, catalogs, connections, active = true, settingsRailEl, seed, onSeedConsumed, onNavigate, onCheckSpend }: HubWorkspaceProps) {
   const [jobs, jobsReady] = useJobs();
   const presets = usePresets();
   /* v6.8.6.2 Gate I — approved Model Integration batches run here, where the engine lives. */
@@ -328,6 +331,8 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   /* v6.8.7.5 Gate 3 — the shell: one primary action, the More sheet, the status sentence and settings summary. */
   const commands = useMemo(() => hubCommands(engine), [engine]);
   const shell = job ? jobShell(job, project, actions, { running, planning, phase, openArtifactId, contextArtifactId }) : null;
+  const planWaits = shell?.primary?.kind === 'go';
+  usePlanCheck(job, planWaits, onCheckSpend);
   const needs = needsYou(jobs, j => deriveJobPhase(j, { running: isJobRunning(j.id), planning: isJobPlanning(j.id) }));
   /* v6.8.7.5 Gate 3b — the single next thing to click (it pulses), and the right rail's Job panel rows. */
   const nextUp = job && shell && !composing ? nextStep(job, shell.primary) : null;
@@ -1336,9 +1341,10 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
               /* v6.8.7.5 Gate 4 — Team is a sheet, opened in place under the sticky row (the crew line's “change”, More › Team). */
               <TeamSheet jobName={job.name} onClose={() => setSheet(null)}><Team job={job} catalogs={catalogs} presets={presets.roles} connections={connections} focusRole={crewFocus} /></TeamSheet>
             ) : <>
+            {planWaits && (view === 'board' || (view === 'job' && jobSize(job) === 'large')) && <PlanDecisionCheck job={job} onSpend={onCheckSpend} />}
             {view === 'job' && <HubThreadView job={job} engine={engine} size="job" title="Conversation" secondOpinionChoices={secondOpinionChoices({ catalogs: catalogs as never, connections, crew: job.roles })} onOpenPrompt={id => openTaskPrompt(job, id)} onOpenArtifact={openStage} onWatchCheck={watchCheck}
               renderPlan={jobSize(job) === 'large' ? undefined : () => <PlanReply job={job} size={jobSize(job)} check={planCheck(job)} commands={commands} canGo={shell?.primary?.kind === 'go'} goEnabled={!!shell?.primary?.enabled} goReason={shell?.primary?.reason}
-                estimate={jobEstShort(job)} onChangeCrew={() => setSheet({ kind: 'team' })} onOpenBoard={() => { setOpenArtifactId(null); setView('board'); }} />} />}
+                estimate={jobEstShort(job)} onChangeCrew={() => setSheet({ kind: 'team' })} onOpenBoard={() => { setOpenArtifactId(null); setView('board'); }} onCheckSpend={onCheckSpend} />} />}
             {view === 'board' && <Board catalogs={catalogs} connections={connections} job={job} engine={engine} project={project} running={running || planning} requestedTaskId={requestedTaskId} onTaskOpened={() => setRequestedTaskId(null)} onOpenArtifact={openStage} artifactInspectorOpen={!!inspector} onTaskInspectorOpen={()=>setInspector(null)} />}
             </>}
             {/* v6.8.3.1 HU-15 — standalone jobs inspect too (the old `&& project` made these actions dead). */}

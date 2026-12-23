@@ -1,3 +1,5 @@
+import { GEMINI_DECISION_RECORD, geminiExact } from '../data/geminiArgonContract';
+import { fastOnlyRecordFor } from '../data/fastModeRecords';
 import { deepSeekPricingFor, resolveTimeTier, tierFor } from './modelProfile';
 import {alibabaExactTextRate,alibabaPricingScope} from '../data/alibabaContracts';
 // ── exactPricing.ts (v6.6.6.6 Gates E5/F) — ONE AUTHORITY FOR EXACT-MODEL RATES ──
@@ -283,6 +285,13 @@ export function canonicalTextRates(provider: string, model: string, inputTokens=
   const alias=pricingAlias(p,model);const id=alias?.basis==='fixed'&&alias.target?alias.target:model;
   const exact=exactRates(p,id,inputTokens,mode);
   if(exact) return exact.ok?{provider:p,model:id,rates:exact.rates,authority:'exact-contract'}:null;
+  /* v6.8.8.12 s2A (A2): a fast request of a model without a full record (Claude Opus 5, Mythos 5.2), and Gemini's Priority. */
+  if(mode.fast&&!mode.batch&&!mode.flex){
+    const f=fastOnlyRecordFor(p,id);
+    if(f)return{provider:p,model:id,rates:{input:f.input,output:f.output,cacheWrite:f.input*1.25,cacheWrite1h:f.input*2,tier:'standard' as const,mode:'fast' as const},authority:'exact-contract'};
+    const m=p==='gemini'?geminiExact(id)?.priority?.multiplier:undefined,base=m?exactTextPrice(p,id,{inputTokens}):null;
+    if(m&&base)return{provider:p,model:id,rates:{input:mult(base.input,m)!,output:mult(base.output,m)!,cachedInput:mult(m,base.cachedInput),tier:'standard' as const,mode:'fast' as const},authority:base.source};
+  }
   if(mode.fast||mode.batch||mode.flex)return null;
   const plain=exactTextPrice(p,id,{inputTokens});
   return plain?{provider:p,model:id,rates:{...plain,tier:p==='gemini' ? (exactGeminiTextRates(id,new Date().toISOString().slice(0,10),inputTokens)?.tier ?? 'standard') : 'standard',mode:'standard' as const},authority:plain.source}:null;
@@ -306,6 +315,12 @@ export interface EndpointRates {
   source: string; asOf: string; note: string;
 }
 export function canonicalEndpointRates(provider: string, model: string, service: import('../data/exactModelContracts').EndpointServiceId, inputTokens = 0): EndpointRates | null {
+  /* v6.8.8.12 s2A (B1): Google's Decisions model has a record of its own (one flat rate). */
+  if (provider === 'gemini' && model === GEMINI_DECISION_RECORD.id && service === 'decisions') {
+    const g = GEMINI_DECISION_RECORD.decisions;
+    return { provider, model, service, endpoint: g.endpoint, label: g.label, rates: { input: g.input, output: g.output, cachedInput: g.cachedInput, cacheWrite: g.cacheWrite, tier: 'standard', mode: 'standard' },
+      billable: g.billable, longContextInputMultiplier: 1, regionalAdjustmentsMayApply: g.regionalAdjustmentsMayApply, authority: 'exact-contract:endpoint', source: g.source, asOf: g.effectiveDate, note: g.note };
+  }
   const c = exactContractFor(provider, model);
   const e = c?.endpointPricing?.[service];
   if (!c || !e) return null;

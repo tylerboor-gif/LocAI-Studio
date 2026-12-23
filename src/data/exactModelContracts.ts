@@ -107,6 +107,9 @@ export interface EndpointPricing {
 /** The wire shape a priced Fast Mode requires. */
 export interface FastModeRequest { body: Record<string, unknown>; betaHeader?: string }
 
+/** v6.8.8.12 s2A (A2): how OpenAI is asked, on Responses. A record carries it only where its own facts price the tier. */
+const OPENAI_FAST: FastModeRequest = { body: { service_tier: 'fast' } };
+
 /* Owner-frozen build inputs (v6.6.6.6 plan §E), prices verified 2026-09-23. */
 export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
   /* Claude Fable 5.2 — owner facts verified 2026-11-12. LocAI never replays thinking blocks across turns:
@@ -121,16 +124,17 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
     params: { temperature: 'unsupported' }, functionCalling: 'supported', structuredOutput: 'unknown', hostedTools: ['webSearch', 'urlContext', 'codeInterpreter', 'toolSearch', 'computerUse', 'mcp'],
     pricing: { input: 8, output: 40, cachedInput: 0.20, cacheWrite: 10, cacheWrite1h: 16,
       batch: { status: 'unknown', reason: "Not in the owner's 2026-11-12 facts." },
-      // Priced for the record only: no `request`, so LocAI does not expose Fast mode (Fable 5.1 has no exposed Fast mode).
-      fastMode: { status: 'priced', input: 16, output: 80, access: 'research-preview', stacksWith: [] },
-      combinations: { fastBatch: 'not-documented', fastLongContext: 'not-documented' } },
+      /* v6.8.8.12 s2A (A2): Anthropic's fast-mode page, read 2026-12-23: available on the Claude API for this id, $16/$80, across
+         the whole context window; cache multipliers apply on top; not with the Batch API. No beta header is asked for it. */
+      fastMode: { status: 'priced', input: 16, output: 80, access: 'general', request: { body: { speed: 'fast' } }, stacksWith: ['prompt-cache'] },
+      combinations: { fastBatch: 'unsupported', fastLongContext: 'supported' } },
     restrictions: [
       'Thinking is always on and cannot be turned off; there is no manual budget_tokens.',
       'Omit temperature, top_p and top_k.',
       'Never send a forced tool_choice (any or a named tool): it returns a 400; LocAI sends auto only.',
       'Thinking blocks are tied to the conversation prefix they came from: when LocAI edits or packs earlier history, changes the system prompt or tools, or the user switches models, they are dropped, never replayed, and never handed to an older Claude model.',
       'Anthropic requires 30-day data retention for this model.',
-      'Fast mode ($16 in / $80 out per 1M) is priced but not exposed in LocAI.',
+      'Fast mode ($16 in / $80 out per 1M) is sent only when it is switched on for a turn; a fast and a standard request do not share a cached prefix.',
       'Published Batch discount (half base input/output) is pricing evidence only; Batch execution is not enabled for this model.',
     ],
     sources: ['https://platform.claude.com/docs/en/about-claude/models/overview', 'https://platform.claude.com/docs/en/about-claude/pricing'],
@@ -165,7 +169,7 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
     params: { temperature: 'unsupported' }, functionCalling: 'supported', structuredOutput: 'unknown', hostedTools: ['webSearch', 'urlContext', 'codeInterpreter', 'toolSearch', 'computerUse', 'mcp'],
     pricing: { input: 4, output: 20, cachedInput: 0.20, cacheWrite: 5, cacheWrite1h: 8,
       batch: { status: 'priced', multiplier: 0.5, appliesTo: ['input', 'output'] },
-      fastMode: { status: 'priced', input: 8, output: 40, access: 'research-preview',
+      fastMode: { status: 'priced', input: 8, output: 40, access: 'general',
         request: { body: { speed: 'fast' }, betaHeader: 'fast-mode-2026-02-01' },
         stacksWith: ['prompt-cache', 'data-residency'] },
       /* v6.8.8.5 session 4 (Gate P): Anthropic's fast-mode page (platform.claude.com/docs/en/build-with-claude/fast-mode,
@@ -179,10 +183,10 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
       'The computer_20251124 computer-use tool is not accepted on the Claude API.',
       'Thinking blocks are tied to the model and the conversation.',
       'Batch API max output 300K only with the output-300k-2026-03-24 beta header.',
-      'Fast Mode is a Claude API research preview: requires speed:"fast" and the fast-mode-2026-02-01 beta header; account access is not guaranteed.',
+      'Fast mode is available on the Claude API (read 2026-12-23): speed:"fast"; the fast-mode-2026-02-01 beta header it needed as a preview is still sent.',
     ],
     sources: ['https://platform.claude.com/docs/en/models/opus-5-5/overview', 'https://platform.claude.com/docs/en/build-with-claude/fast-mode', 'https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview'],
-    verifiedOn: '2026-09-23', unknowns: ['Whether this account has Fast Mode research-preview access (owner canary)', 'Fast Mode combined with Batch (not documented)'],
+    verifiedOn: '2026-09-23', unknowns: ['Fast mode on this account (a live call proves it)'],
   },
   {
     provider: 'anthropic', model: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', released: '2026-09-28', retirement: 'not before 2027-09-28', lifecycle: 'active',
@@ -217,7 +221,7 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
     pricing: { input: 2, output: 10, cachedInput: .10, cacheWrite: 2.50,
       longContext: { aboveInputTokens: 272_000, input: 4, output: 15, cachedInput: .20, cacheWrite: 5 },
       batch: { status: 'priced', multiplier: .5, appliesTo: ['input', 'output', 'cachedInput', 'cacheWrite'], flex: true },
-      fastMode: { status: 'priced', multiplier: 2, access: 'general' },
+      fastMode: { status: 'priced', multiplier: 2, access: 'general', request: OPENAI_FAST },
       combinations: { fastBatch: 'not-documented', fastLongContext: 'supported' } },
     restrictions: ['Responses API required for tool calling.', 'No none/minimal effort; no temperature, top_p, top_logprobs or logprobs.', 'Long-context rates apply to the entire request above 272,000 input tokens.', 'Regional processing adds 10% only when the deployment authoritatively requires it.', 'Prompt caching: 1,024-token reusable prefix; modern TTL 30m. Fast/Flex/Batch recorded, not exposed as LocAI controls.'],
     sources: ['https://developers.openai.com/api/docs/models/gpt-6.1-sol', 'https://developers.openai.com/api/docs/pricing', 'https://developers.openai.com/api/docs/guides/prompt-caching'],
@@ -318,7 +322,7 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
     pricing: { input: 2, output: 10, cachedInput: 0.20, cacheWrite: 2.50,
       longContext: { aboveInputTokens: 272_000, input: 4, output: 15, cachedInput: 0.40, cacheWrite: 5 },
       batch: { status: 'priced', multiplier: 0.5, appliesTo: ['input', 'output', 'cachedInput', 'cacheWrite'], flex: true },
-      fastMode: { status: 'priced', multiplier: 2, access: 'general' },
+      fastMode: { status: 'priced', multiplier: 2, access: 'general', request: OPENAI_FAST },
       combinations: { fastBatch: 'not-documented', fastLongContext: 'supported' } },
     restrictions: ['Long-context rate applies to the whole request above 272K input tokens.', 'Fast = 2× the applicable (standard or long-context) rate.'],
     sources: ['https://developers.openai.com/api/docs/models/gpt-6-sol', 'https://developers.openai.com/api/docs/pricing'],
@@ -332,7 +336,7 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
     pricing: { input: 0.10, output: 0.50, cachedInput: 0.01, cacheWrite: 0.125,
       longContext: { aboveInputTokens: 272_000, input: 0.20, output: 0.75, cachedInput: 0.02, cacheWrite: 0.25 },
       batch: { status: 'priced', multiplier: 0.5, appliesTo: ['input', 'output', 'cachedInput', 'cacheWrite'], flex: true },
-      fastMode: { status: 'priced', multiplier: 2, access: 'general' },
+      fastMode: { status: 'priced', multiplier: 2, access: 'general', request: OPENAI_FAST },
       combinations: { fastBatch: 'not-documented', fastLongContext: 'supported' } },
     restrictions: ['Long-context rate applies to the whole request above 272K input tokens.', 'Fast = 2× the applicable (standard or long-context) rate.'],
     sources: ['https://developers.openai.com/api/docs/models/gpt-6-luna', 'https://developers.openai.com/api/docs/pricing'],

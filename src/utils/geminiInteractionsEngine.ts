@@ -34,6 +34,7 @@ import {
 } from './geminiTransport';
 import { exactTextPrice } from './exactPricing';
 import { settleGeminiTokens } from './geminiSettlement';
+import { fastModeRequest } from './fastMode';
 import { geminiSchema } from './appTools';
 import { interactionsContent } from './geminiContent';
 import { textRequestEstimate, reservationUsd, isPreDispatchDenial, type RateSnapshot } from './costEstimate';
@@ -114,6 +115,8 @@ export interface InteractionsRequest {
   /** Already resolved by the model-capability authority; the engine still guards (see sanitize). */
   generation?: { thinkingLevel?: ThinkingLevel; temperature?: number; topP?: number; topK?: number; maxOutputTokens?: number; thinkingSummaries?: boolean };
   credentialTier?: 'free' | 'paid' | 'unknown';
+  /** v6.8.8.12 s2A (A2): Priority asked for; sent only for a model whose record lists it. */
+  speed?: 'fast';
   background?: boolean;
   explicitCache?: string;
   tools?: {
@@ -145,6 +148,8 @@ export interface NormalizedUsage {
   /** Output as Google BILLS it: output + thinking. */
   billedOutputTokens: number;
   inputByModality: Record<string, number>; outputByModality: Record<string, number>;
+  /** The tier Google says it ran on (`priority`, `standard`); absent when it did not say. */
+  serviceTier?: string;
   searchQueries: number; mapsQueries?: number;
 }
 
@@ -298,6 +303,8 @@ export function buildInteractionsBody(req: InteractionsRequest, decision: Gemini
   if (typeof g.maxOutputTokens === 'number') cfg.max_output_tokens = g.maxOutputTokens;
   else if (geminiExact(req.model)) cfg.max_output_tokens = geminiExact(req.model)!.synchronousOutput;
   if (Object.keys(cfg).length) body.generation_config = cfg;
+  /* A fallback model is asked again by its own id: one without Priority runs as standard. */
+  Object.assign(body, fastModeRequest('gemini', req.model, req.speed)?.body);
   if (decision.streaming) body.stream = true;
   return body;
 }
@@ -412,7 +419,7 @@ export function parseInteraction(data: Json): ParsedInteraction {
   return {
     id: data?.id, status: data?.status, model: data?.model, steps, text: texts.join(''),
     functionCalls, searchQueries, searchSuggestions, grounding, codeExecution, images, thoughtSummaries,
-    usage: normalizeUsage(data?.usage, steps),
+    usage: { ...normalizeUsage(data?.usage, steps), ...(typeof (data?.service_tier ?? data?.usage?.service_tier) === 'string' ? { serviceTier: String(data.service_tier ?? data.usage.service_tier) } : {}) },
     incomplete: data?.status === 'incomplete',
   };
 }
@@ -450,7 +457,7 @@ const TOOL_LABEL: Record<string, string> = {
 export class InteractionStreamAssembler {
   private steps: Json[] = [];
   private argBuf = new Map<number, string>();
-  id?: string; status?: string; model?: string; usage?: Json; error?: { message?: string; code?: string };
+  id?: string; status?: string; model?: string; usage?: Json; serviceTier?: string; error?: { message?: string; code?: string };
   /** step indices whose streamed function arguments were not valid JSON (kept out of the step itself). */
   argumentParseErrors: number[] = [];
   /** how many non-text deltas each step received — >1 on a result step is worth recording. */
@@ -533,7 +540,7 @@ export class InteractionStreamAssembler {
         break;
       }
       case 'interaction.completed':
-        this.id = evt.interaction?.id ?? this.id; this.status = evt.interaction?.status ?? this.status; this.usage = evt.interaction?.usage ?? this.usage;
+        this.id = evt.interaction?.id ?? this.id; this.status = evt.interaction?.status ?? this.status; this.usage = evt.interaction?.usage ?? this.usage; this.serviceTier = evt.interaction?.service_tier ?? this.serviceTier;
         this.model = evt.interaction?.model ?? this.model;
         break;
       case 'error':
@@ -544,7 +551,7 @@ export class InteractionStreamAssembler {
   }
 
   toInteraction(): Json {
-    return { id: this.id, status: this.status, model: this.model, usage: this.usage, steps: this.steps.filter(Boolean) };
+    return { id: this.id, status: this.status, model: this.model, usage: this.usage, ...(this.serviceTier ? { service_tier: this.serviceTier } : {}), steps: this.steps.filter(Boolean) };
   }
 }
 
@@ -575,15 +582,15 @@ async function readSse(res: Response, asm: InteractionStreamAssembler, idleMs = 
 export function settleUsage(model: string, u: NormalizedUsage, opts: { date?: string } = {}): UsageReceipt {
   return settleGeminiTokens(model, {
     inputTokens: u.inputTokens, cachedInputTokens: u.cachedInputTokens, billedOutputTokens: u.billedOutputTokens,
-    thoughtTokens: u.thoughtTokens, toolUseTokens: u.toolUseTokens, searchQueries: u.searchQueries,
+    thoughtTokens: u.thoughtTokens, toolUseTokens: u.toolUseTokens, searchQueries: u.searchQueries, serviceTier: u.serviceTier,
   }, opts);
 }
 
 /* ── request estimate for the budget gate ────────────────────────────────────── */
 
-export function estimateInteractionsUsd(model: string, input: Json[], maxOutputTokens: number): ReturnType<typeof textRequestEstimate> {
-  const price = exactTextPrice('gemini', model);
-  const rate: RateSnapshot | null = price ? { input: price.input, output: price.output, audioInput: price.audioInput, source: price.source } : null;
+export function estimateInteractionsUsd(model: string, input: Json[], maxOutputTokens: number, /** the tier asked for: Priority is reserved at its own price */ serviceTier?: string): ReturnType<typeof textRequestEstimate> {
+  const price = exactTextPrice('gemini', model), m = serviceTier === 'priority' ? geminiExact(model)?.priority?.multiplier ?? 1 : 1;
+  const rate: RateSnapshot | null = price ? { input: price.input * m, output: price.output * m, audioInput: price.audioInput === undefined ? undefined : price.audioInput * m, source: price.source } : null;
   let chars = 0;
   const media: Record<string, number> = {};
   const walkContent = (blocks: unknown) => {
@@ -669,7 +676,7 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
         d = { ...x, streaming, path: interactionsPath(x.apiVersion, { stream: streaming }) };
       }
       const body = buildInteractionsBody({ ...req, model }, d, pendingInput, roundsLeft, previousId);
-      const estimate = req.tools?.googleSearch || model === GEMINI_ARGON.id && req.tools?.mapsGrounding ? null : reservationUsd(estimateInteractionsUsd(model, body.input, geminiExact(model) ? body.generation_config.max_output_tokens : req.generation?.maxOutputTokens ?? 8192));
+      const estimate = req.tools?.googleSearch || model === GEMINI_ARGON.id && req.tools?.mapsGrounding ? null : reservationUsd(estimateInteractionsUsd(model, body.input, geminiExact(model) ? body.generation_config.max_output_tokens : req.generation?.maxOutputTokens ?? 8192, body.service_tier));
       r = { d, body, estimate }; routed.set(model, r); return r;
     };
     const routable = (model: string) => { try { routeFor(model); return true; } catch { return false; } };
@@ -767,7 +774,12 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
     }
     const settlementModel = parsed.model && (geminiExact(activeModel) || exactTextPrice('gemini', parsed.model)) ? parsed.model : activeModel;
     if (settlementModel !== req.model) servedBy = settlementModel;
-    const receipt = settleUsage(settlementModel, parsed.usage);
+    /* v6.8.8.12 s2A (A2): the tier that ran is Google's to say. An overflow comes back `standard` and is priced so; when nothing is
+       said after Priority was asked for, it is priced as Priority (never as the cheaper tier) and the receipt says so. */
+    const askedTier = routeFor(activeModel).body.service_tier as string | undefined;
+    const receipt = settleUsage(settlementModel, askedTier && !parsed.usage.serviceTier ? { ...parsed.usage, serviceTier: askedTier } : parsed.usage);
+    if (askedTier && !parsed.usage.serviceTier) receipt.source = `${receipt.source ?? ''} · Google did not say which tier ran; priced as Priority, as asked`;
+    if (askedTier && parsed.usage.serviceTier && parsed.usage.serviceTier !== askedTier) req.onActivity?.({ kind: 'status', name: 'Priority was full', detail: 'Google ran this turn as standard, at the standard price.' });
     if (req.tools?.mapsGrounding) {
       const fee = parsed.usage.mapsQueries == null ? null : serviceCost('gemini.google_maps',parsed.usage.mapsQueries);
       receipt.billing = {...receipt.billing, toolUsd: fee ?? undefined, services:[...(receipt.billing?.services??[]),{authorityId:'gemini.google_maps',quantity:parsed.usage.mapsQueries??0,usd:fee,effectiveDate:'2026-10-01'}]};

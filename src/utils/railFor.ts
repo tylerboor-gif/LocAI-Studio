@@ -37,6 +37,7 @@ export interface RailSnapshot { attachmentSearch?: boolean; mapsGrounding?: bool
   reasoningEffort: Effort;
   thinkingMode?: 'adaptive' | 'off';
   temperature: number;
+  /** v6.8.8.12 s2A (A2) */ fast?: boolean;
   webSearch?: boolean;
   webSearchPro?: boolean;
   xSearch?: boolean;
@@ -101,6 +102,9 @@ export function snapRail(
   if (!thinking.canDisable && config.thinkingMode === 'off') {
     patch.thinkingMode = 'adaptive';
   }
+
+  // Fast mode costs more, so it never carries over to another model by itself: he turns it on for the one he means.
+  if (config.fast && model !== config.model) patch.fast = false;
 
   if (!temp.supported && typeof temp.fixed === 'number') {
     patch.temperature = temp.fixed;

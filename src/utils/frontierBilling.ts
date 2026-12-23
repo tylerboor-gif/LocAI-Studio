@@ -5,7 +5,8 @@ import { exactContractFor } from '../data/exactModelContracts';
 /** A service-tier receipt is pricing authority, never a request to switch tiers. */
 export function processingMode(tier?: string): PricingMode | null {
   if (!tier || tier === 'default' || tier === 'standard') return {};
-  if (tier === 'fast') return { fast: true };
+  // OpenAI's "priority" is the older name of the same tier; Google's Priority is its own. Either is the model's fast rate.
+  if (tier === 'fast' || tier === 'priority') return { fast: true };
   if (tier === 'batch') return { batch: true };
   if (tier === 'flex') return { flex: true };
   return null;

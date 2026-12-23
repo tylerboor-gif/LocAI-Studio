@@ -900,6 +900,7 @@ interface PendingBatch {
              above from apiBase. */
           // v5.1.5 — Anthropic only; every other transport ignores it.
           thinkingMode: config.thinkingMode,
+          ...(config.fast ? { speed: 'fast' as const } : {}),
           // v5.2.2 — likewise Anthropic-only, and likewise carried on the shared
           // options object so this page stays provider-neutral.
           // v5.2.7.1 — undefined means ON. See the note on ChatConfig.memory.
@@ -1426,6 +1427,7 @@ interface PendingBatch {
              above from apiBase. */
           // v5.1.5 — Anthropic only; every other transport ignores it.
           thinkingMode: config.thinkingMode,
+          ...(config.fast ? { speed: 'fast' as const } : {}),
           // v5.2.2 — likewise Anthropic-only, and likewise carried on the shared
           // options object so this page stays provider-neutral.
           // v5.2.7.1 — undefined means ON. See the note on ChatConfig.memory.

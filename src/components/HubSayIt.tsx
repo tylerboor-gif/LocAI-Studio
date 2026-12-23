@@ -25,6 +25,7 @@ import { liveProofOffer, type LiveProofOffer } from '../utils/hubProof';
 import { buildConsentNeeded, opensSheetFirst, SHEET_FIRST_LABEL, SHEET_FIRST_TITLE } from '../utils/hubBuild';
 import { showBuildSheet } from './HubBuildSheet';
 import { Button, ButtonRow, Disclosure, Surface, SurfaceHead, TextArea } from './ui';
+import { PlanDecisionCheck } from './PlanDecisionCheck';
 import { BranchSelect, useRepositoryBranches } from './BranchSelect';
 import { branchFor } from '../utils/repositoryBranches';
 import { AttachFiles, useFileDrop, usePendingFiles } from './HubAttach';
@@ -163,7 +164,8 @@ function LiveProofAsk({ offer, onAnswer, onBack }: { offer: LiveProofOffer; onAn
   );
 }
 
-export function PlanReply({ job, size, check, commands, canGo, goEnabled, goReason, estimate, onChangeCrew, onOpenBoard }: {
+export function PlanReply({ job, size, check, commands, canGo, goEnabled, goReason, estimate, onChangeCrew, onOpenBoard, onCheckSpend }: {
+  onCheckSpend?: (usd: number, provider: string) => void;
   job: HubJob; size: JobSize; check: PlanCheck | null; commands: HubCommands;
   /** The plan is waiting for Go (not yet approved). */
   canGo: boolean; goEnabled: boolean; goReason?: string;
@@ -195,6 +197,8 @@ export function PlanReply({ job, size, check, commands, canGo, goEnabled, goReas
       <p className="hub-plan-facts"><span data-plan-cost>Cost: {estimate}</span></p>
       <p className="hub-plan-crew" data-crew-line>{crewLine(job)} · <Button variant="quiet" size="sm" data-crew-change title="Open the Team editor: who does what, on which model, with what ceiling and tools." onClick={onChangeCrew}>change</Button></p>
       {check && <CheckLines check={check} />}
+      {/* v6.8.8.12 s2A (B2): a second look by a model that only judges; Go never waits for it. */}
+      {canGo && <PlanDecisionCheck job={job} onSpend={onCheckSpend} />}
       {canGo && asking && offer ? <LiveProofAsk offer={offer} onAnswer={go} onBack={() => setAsking(false)} /> : (
         <ButtonRow>
           {canGo && <Button variant="primary" size="sm" data-plan-go disabled={!goEnabled || (!!check && !check.ok)} title={check && !check.ok ? 'The plan check found a problem. Ask the Lead to fix it first.' : goReason ?? (opensSheetFirst(job) ? SHEET_FIRST_TITLE : 'Approve this plan and run it.')}

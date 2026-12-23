@@ -579,9 +579,9 @@ h4.ui-surface-title { font-size: 13.5px; }
 .ui-modal p { margin: 0 0 10px; line-height: 1.5; }
 
 /* ══════════════════════════════════════════════════════════════════════════
-   v6.8.7.2 Gate 6 — Hub › Squad › New models (one column, built from the blocks above)
+   v6.8.7.2 Gate 6 — Hub › Squad › New models (built from the blocks above; its columns and foot bar are in 100-v68812-mission.css)
    ══════════════════════════════════════════════════════════════════════════ */
-.nm-space { display: grid; gap: var(--ui-gap); min-width: 0; max-width: 56rem; width: 100%; }
+.nm-space { display: grid; gap: var(--ui-gap); min-width: 0; width: 100%; }
 .nm-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
 .nm-shown { font-size: 12.5px; color: var(--text-dim); }
 .nm-entry { display: grid; gap: 12px; min-width: 0; }
@@ -604,9 +604,6 @@ h4.ui-surface-title { font-size: 13.5px; }
 .nm-facts-list li.is-unknown { color: var(--text-dim); }
 .nm-fact-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding-top: 6px; }
 .nm-brief-text { width: 100%; font-family: var(--mono, ui-monospace, monospace); font-size: 12px; }
-/* v6.8.8.5 session 5 (X6): above every card, the focused one included (a card whose switch was just pressed has focus and rises to 3). */
-.nm-selectbar { position: sticky; bottom: 8px; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.nm-selectbar-count { font-size: 13px; font-weight: 600; margin-right: auto; }
 .nm-status { margin: 0; font-size: 13px; color: var(--text-dim); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .nm-group-title { margin: 6px 0 0; font-size: 13px; font-weight: 650; color: var(--text-dim); text-transform: none; }
 .nm-popover-row { display: grid; gap: 2px; padding: 8px 0; border-top: 1px solid var(--ui-glass-border); }

@@ -32,6 +32,7 @@ import type { ProviderKey } from '../types';
 import { SPEAKER_META, type Speaker } from '../utils/roundtable';
 import { AudioClipSource } from './AudioClipSource';
 import { ExecutionControl } from './ExecutionControl';
+import { PlanCheckSwitch } from './PlanDecisionCheck';
 import { useFileDrop } from './HubAttach';
 import { RoundtableSourcePicker, type PickedSourceFile } from './HubCodeJobUI';
 import { SourceIntakeCard } from './SourceIntakeCard';
@@ -585,6 +586,8 @@ export function Composer({ projects, presets, rolePresets, catalogs, connections
               <SwitchRow label="Provider’s own workspace" checked={!!settings.execution} data-provider-workspace help="approved copies only; the provider’s charges still apply"
                 onChange={on => setSettings(s => ({ ...s, execution: on ? { ...s.execution, environmentId: 'auto', allowance: executionAllowance(s.execution?.allowance) } : undefined }))} />
               {settings.execution && <DetailPill title="What it may use" data-provider-limits><ExecutionControl detail value={settings.execution} surface="hub" hideUnknownCost onChange={execution => setSettings(s => ({ ...s, execution }))} /></DetailPill>}
+              {/* v6.8.8.12 s2A (B2): kept for the next jobs too, off until he turns it on. */}
+              <PlanCheckSwitch />
             </div>
           </Surface>
 

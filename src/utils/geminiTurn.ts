@@ -52,6 +52,8 @@ export interface GeminiTurnOptions {
   key: string;
   model: string;
   credentialTier?: 'free' | 'paid' | 'unknown';
+  /** v6.8.8.12 s2A (A2): Google's Priority tier, where this exact model has it (fastMode.ts). Interactions only. */
+  speed?: 'fast';
   background?: boolean;
   explicitCache?: string;
   /** Gemini-shaped history, exactly as the senders already build it. */
@@ -279,7 +281,7 @@ export async function geminiTurn(o: GeminiTurnOptions): Promise<GeminiTurnResult
   let prefix = '';
   const streaming = !!o.stream && !!o.onChunk;
   const result = await runInteractions({
-    key: o.key, model: o.model, history, systemInstruction: o.systemInstruction, credentialTier:o.credentialTier,background:o.background,explicitCache:o.explicitCache,
+    key: o.key, model: o.model, history, systemInstruction: o.systemInstruction, ...(o.speed ? { speed: o.speed } : {}), credentialTier:o.credentialTier,background:o.background,explicitCache:o.explicitCache,
     generation: { thinkingLevel: o.thinkingLevel as GeminiThinkingLevel | undefined, temperature: o.temperature, maxOutputTokens: o.maxOutputTokens },
     tools: {
       mapsGrounding: o.mapsGrounding, computerUse: o.computerUse, googleSearch: o.googleSearch, imageSearch: o.imageSearch, codeExecution: o.codeExecution, urlContext: o.urlContext, fileSearchStore: o.fileSearchStore,

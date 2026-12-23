@@ -5,6 +5,7 @@
 // TaiPaidModelPicker.tsx); Hydrogen for Gemini and Sonnet 5.5 for Claude to start with; the
 // model's thinking or effort levels and output from its record; its own tools from its record, as toggles, all off.
 // The choice is for this run of LocAI only (brains/paidChoice.ts). Pills and toggles; no dropdown.
+import { FastModeControl } from './FastModeControl';
 import { useState, useSyncExternalStore } from 'react';
 import { Segmented, Toggle } from './ui';
 import { paidModels, paidModelOf, paidChoice, paidDraft, draftFor, setPaidChoice, spokenLevel, subscribePaidChoice, paidChoiceRevision, paidToolOffers, providerName, type PaidChoice, type PaidProvider } from '../utils/tai/brains/paidChoice';
@@ -53,6 +54,7 @@ export function TaiPaidCloudSettings() {
       <div className="locai-pill-group" role="radiogroup" aria-label="Output">{outputSteps(m.maxOutput).map(n =>
         <button key={n} type="button" role="radio" aria-checked={n === current.maxOutput} className={`locai-pill${n === current.maxOutput ? ' on' : ''}`} onClick={() => apply({ ...current, maxOutput: n })}>{n >= 1024 ? `${n / 1024}K` : n}</button>)}</div>
     </div>
+    <div className="taui-control" data-tai-paid-fast><FastModeControl provider={provider} model={m.id} on={!!current.fast} onChange={fast => apply({ ...current, fast })} /></div>
     {/* P7 (L3.1): the model's own tools, from its record, all off. Each one's cost shows on the turn's receipt. */}
     {offers.length > 0 && <div className="taui-control" data-tai-paid-tools>
       <div className="taui-control-head"><span>{m.label}'s own tools</span></div>
