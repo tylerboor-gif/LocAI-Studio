@@ -8,6 +8,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createGitHubService, GitHubFault, API_ROOT, ACTIONS_READ, ACTIONS_WRITE, RUN_STATUSES, projectRun, projectRunJob, REPOSITORY } from '../../scripts/github/service.mjs';
+import { BLOCKED_REASON } from '../../scripts/github/workflows.mjs';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
@@ -198,6 +199,21 @@ await provesAsync({ ...C, id: 'v68812.s2b.actions.the_failure_tail_ends_at_the_f
   assert.deepEqual(lines, ['step line 56', 'step line 57', 'step line 58', 'step line 59', 'Process completed with exit code 1.']);
   assert.equal((await tail(log).jobLogTail('7', { lines: 3 })).at(-1), 'Cleaning up orphan processes', 'without failure, the end of the log, as before');
   assert.equal((await tail('a\nb\nc').jobLogTail('7', { failure: true, lines: 2 })).join(), 'b,c', 'with no error line, its end');
+});
+
+/* v6.8.8.12 s3 (0.3): checked in the service, whatever a page offers. */
+writeFileSync(join(dir, 'ship.yml'), 'name: Ship\non:\n  workflow_dispatch:\n    inputs:\n      sha:\n        required: true\njobs:\n  a:\n    steps:\n      - run: |\n          gh release \\\n            create v1\n');
+writeFileSync(join(dir, 'historical-archive.yml'), 'name: Archive\non: workflow_dispatch\n');
+await provesAsync({ ...C, id: 'v68812.s3.actions.a_release_workflow_is_refused_and_nothing_is_sent', sourceRef: 'service.mjs actionsDispatch (file.blocked)' }, async () => {
+  const { service, seen } = rig(() => ({ status: 204 }));
+  for (const body of [{ workflow: 'ship.yml', ref: 'main', inputs: { sha: 'abc' } }, { workflow: 'ship.yml', ref: 'a b' }, { workflow: 'historical-archive.yml', ref: 'main' }, { workflow: 'historical-archive.yml', ref: 'main', inputs: {} }]) {
+    await assert.rejects(() => service.actionsDispatch(body as never), (e: unknown) => {
+      fault('blocked')(e); assert.equal((e as GitHubFault & { status: number }).status, 403); assert.equal((e as Error).message, BLOCKED_REASON); return true;
+    }, JSON.stringify(body));
+  }
+  assert.equal(seen.length, 0, 'GitHub was asked nothing');
+  const listed = await service.actionsWorkflows();
+  assert.deepEqual(listed.filter(w => w.blocked).map(w => [w.file, w.blockedReason]).sort(), [['historical-archive.yml', BLOCKED_REASON], ['ship.yml', BLOCKED_REASON]]);
 });
 
 rmSync(dir, { recursive: true, force: true });

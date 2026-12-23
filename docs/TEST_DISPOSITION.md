@@ -1829,3 +1829,13 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `tests/mounted-ui/v68812-s2b-actions-layout.tsx` (with `tests/support/actions-layout/`) | Keep (new) | In headless Chrome: two columns from 1440 px, nothing wider than the page, light and dark. |
 | `tests/work-queue/v6884-gate-c-publisher.ts` | Rewrite (one allowlist check), security | Exactly the new reads and the two writes are allowed; every other refusal is as it was. |
 | `tests/mounted-ui/v68812-s2a-new-models.tsx` | Rewrite (one wait) | The Decision check's rows are awaited, no longer read after a fixed time; it failed once beside others on the CI Mac. |
+
+## v6.8.8.12 session 3, Gate 0
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/live-session/v68812-s3-notices.ts` | Keep (new) | What already waits at the first read or when the watcher starts is never announced; one notice per job for all its reasons; a new reason on an old job notifies and its click opens it; a Save sheet's focus loss is not leaving LocAI. |
+| `tests/mounted-ui/v68812-s3-hub-session-chip.tsx` | Keep (new) | The Hub total is the sum of its parts; a sub-cent cost is never $0.00; unpriced calls are counted; the chip's title, popover and Escape; a real Decision check reaches it. |
+| `scripts/github/workflows.test.mjs` | Keep, extended | Blocked by file name and by each release command or action, continued lines too; reading a release is not; this checkout's three blocked files. |
+| `tests/provider-wire/v68812-s2b-actions-service.ts` | Keep, extended, security | A blocked workflow is refused (403, its reason) and nothing is sent. |
+| `tests/mounted-ui/v68812-s2b-actions-runner.tsx` | Keep, extended | Blocked ones are absent by default, listed off with the reason when all are shown, and never the chosen one. |

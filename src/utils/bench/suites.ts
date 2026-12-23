@@ -1019,6 +1019,10 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v68812-s2b-actions-runner.tsx',
   // v6.8.8.12 s2B Gate B layout (headless Chrome): two columns from 1440, nothing wider than the page, light and dark
   'tests/mounted-ui/v68812-s2b-actions-layout.tsx',
+  // v6.8.8.12 s3 Gate 0 (0.1): one notice per Hub job; none for what already waited, or while a Save dialog has the keyboard
+  'tests/live-session/v68812-s3-notices.ts',
+  // v6.8.8.12 s3 Gate 0 (0.2): the "Hub session" chip: its parts, sub-cent figures, a real Decision check's cost
+  'tests/mounted-ui/v68812-s3-hub-session-chip.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

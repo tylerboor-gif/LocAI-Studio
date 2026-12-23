@@ -27,6 +27,9 @@ const dir = mkdtempSync(join(tmpdir(), 'locai-actions-ui-'));
 writeFileSync(join(dir, 'sandbox-ci.yml'), 'name: Sandbox CI (self-hosted, NOT release)\non:\n  workflow_dispatch:\n    inputs:\n      focus:\n        required: false\n  push:\n');
 writeFileSync(join(dir, 'grid.yml'), 'name: Full grid\non:\n  workflow_dispatch:\n    inputs:\n      sha:\n        required: true\n      authorization:\n        required: true\n      runner:\n        type: choice\n        default: ubuntu-24.04\n        options: [ubuntu-24.04, locai-sandbox]\n');
 writeFileSync(join(dir, 'auto.yml'), 'name: Automatic\non:\n  push:\n');
+/* s3 (0.3): these publish a release, so LocAI never starts them. By name they sort first, where a page's fallback would land. */
+writeFileSync(join(dir, 'historical-archive.yml'), 'name: Archive\non:\n  workflow_dispatch:\n');
+writeFileSync(join(dir, 'publish.yml'), 'name: Publish\non:\n  push:\njobs:\n  a:\n    steps:\n      - uses: softprops/action-gh-release@v2\n');
 
 /* ── the stand-in GitHub ── */
 const sha = (c: string) => c.repeat(40);
@@ -110,7 +113,12 @@ await provesAsync({ ...C, id: 'v68812.s2b.actions_ui.workflow_and_branch_menus_a
   assert.match(selectButton('Branch').getAttribute('aria-label')!, /^Branch: claude\/work · aaaaaaa$/, 'the checked-out branch');
   assert.deepEqual(await options('Branch'), [{ value: 'claude/work', disabled: false }, { value: 'main', disabled: false }, { value: 'mine-only', disabled: true }]);
   await click(q('[role="switch"][aria-label="Show the ones that start by themselves"]'));
-  assert.deepEqual((await options('Workflow')).map(o => o.value), ['auto.yml', 'grid.yml', 'sandbox-ci.yml']);
+  assert.deepEqual((await options('Workflow')).map(o => [o.value, o.disabled]), [['historical-archive.yml', true], ['auto.yml', false], ['grid.yml', false], ['publish.yml', true], ['sandbox-ci.yml', false]], 'the blocked ones are listed, and off');
+  await click(selectButton('Workflow'));
+  for (const file of ['historical-archive.yml', 'publish.yml']) assert.match(q(`[role="option"][data-value="${file}"]`)!.textContent!, /Publishes or archives releases — run on GitHub only\./, file);
+  await click(q('[role="option"][data-value="historical-archive.yml"]'));
+  assert.equal(q('[data-actions-workflow]')!.getAttribute('data-actions-workflow'), 'sandbox-ci.yml', 'a blocked one cannot be picked');
+  if (qa('[role="option"]').length) await click(selectButton('Workflow'));
   await choose('Workflow', 'auto.yml');
   assert.equal(run().disabled, true); assert.match(q('[data-actions-why]')!.textContent!, /starts by itself/);
   await choose('Workflow', 'sandbox-ci.yml');
@@ -119,6 +127,22 @@ await provesAsync({ ...C, id: 'v68812.s2b.actions_ui.workflow_and_branch_menus_a
   assert.match(q('[data-actions-why]')!.textContent!, /mine-only is not on GitHub yet\. Publish it first\./);
   await click(run()); assert.equal(gh.posts.length, 0);
   branches = { ...branches, current: 'claude/work' }; await remount();
+});
+
+await provesAsync({ ...C, id: 'v68812.s3.actions_ui.a_blocked_workflow_is_never_the_chosen_one', sourceRef: 'components/ActionsRunner LaunchBar (can)' }, async () => {
+  /* the page's own default, sandbox-ci.yml, turned into one that publishes: it must not stay chosen */
+  const file = join(dir, 'sandbox-ci.yml'), was = 'name: Sandbox CI (self-hosted, NOT release)\non:\n  workflow_dispatch:\n    inputs:\n      focus:\n        required: false\n  push:\n';
+  writeFileSync(file, `${was}jobs:\n  a:\n    steps:\n      - run: gh release create v1\n`);
+  try {
+    await remount();
+    const chosen = () => q('[data-actions-workflow]')!.getAttribute('data-actions-workflow');
+    assert.equal(chosen(), 'grid.yml');
+    assert.deepEqual((await options('Workflow')).map(o => o.value), ['grid.yml']);
+    await click(q('[role="switch"][aria-label="Show the ones that start by themselves"]'));
+    assert.equal(chosen(), 'auto.yml', 'the first that is not blocked, though the archive sorts before it');
+    assert.equal(gh.posts.length, 0);
+  } finally { writeFileSync(file, was); }
+  await remount();
 });
 
 await provesAsync({ ...C, id: 'v68812.s2b.actions_ui.run_posts_exactly_the_chosen_inputs_once_and_says_so', sourceRef: 'components/ActionsRunner start → githubClient.startActionsWorkflow → routes → service' }, async () => {

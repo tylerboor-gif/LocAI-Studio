@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, 
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { WORKFLOW_FILE, parseWorkflow, listWorkflows, checkInputs } from './workflows.mjs';
+import { WORKFLOW_FILE, BLOCKED_REASON, parseWorkflow, listWorkflows, publishesRelease, checkInputs } from './workflows.mjs';
 
 const REAL = fileURLToPath(new URL('../../.github/workflows', import.meta.url));
 const parse = text => parseWorkflow(text, 'f.yml');
@@ -71,6 +71,39 @@ test('an unreadable or oversized file is listed by name and cannot be started; a
     assert.equal(existsSync(mark), false);
     assert.deepEqual(listWorkflows(join(dir, 'gone')), []);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+/* v6.8.8.12 s3 (0.3; Ty 12-23): a workflow that publishes or archives a release is never started from LocAI. */
+const step = run => `name: x\non: workflow_dispatch\njobs:\n  a:\n    steps:\n      - run: ${run}\n`;
+
+test('blocked by its file name, whatever it says', () => {
+  for (const file of ['historical-archive.yml', 'historical-archive-2.yml', 'Historical-Archive.YAML', 'historical-archive-old.yaml']) {
+    const w = parseWorkflow('name: a\non: workflow_dispatch\n', file);
+    assert.deepEqual([w.blocked, w.blockedReason], [true, BLOCKED_REASON], file);
+  }
+  for (const file of ['archive.yml', 'my-historical-archive.yml', 'historical.yml']) assert.equal('blocked' in parseWorkflow('name: a\n', file), false, file);
+  const dir = mkdtempSync(join(tmpdir(), 'wf-'));
+  try {
+    writeFileSync(join(dir, 'historical-archive.yml'), `#${'x'.repeat(600 * 1024)}\n`);
+    assert.equal(listWorkflows(dir)[0].blocked, true, 'also when the file cannot be read');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('blocked by what it does to a release, also over a continued line; reading one is not', () => {
+  const blocked = ['gh release create v1', 'gh release edit v1', 'gh release upload v1 a.zip', 'gh release delete v1', 'gh release delete-asset v1 a',
+    'gh  release   create v1', 'gh release \\\n          create v1', 'gh \\\r\n          release upload v1 a', 'gh api repos/o/r/releases -f tag_name=v1',
+    'gh api \\\n          -X POST repos/o/r/releases'];
+  for (const run of blocked) assert.equal(parse(step(run)).blocked, true, JSON.stringify(run));
+  for (const uses of ['softprops/action-gh-release@v2', 'actions/create-release@v1', 'actions/upload-release-asset@v1']) assert.equal(parse(`on: workflow_dispatch\njobs:\n  a:\n    steps:\n      - uses: ${uses}\n`).blocked, true, uses);
+  for (const run of ['gh release download v1', 'gh release view v1', 'gh release list', 'gh run view 1', 'npm run release:check', 'gh api repos/o/r/actions/runs']) {
+    assert.equal('blocked' in parse(step(run)), false, run);
+    assert.equal(publishesRelease(step(run), 'f.yml'), false, run);
+  }
+});
+
+test('of this repository exactly the two archives and the modernization workflow are blocked', () => {
+  assert.deepEqual(listWorkflows(REAL).filter(w => w.blocked).map(w => w.file).sort(), ['historical-archive-2.yml', 'historical-archive.yml', 'repository-modernization.yml']);
+  assert.equal(listWorkflows(REAL).find(w => w.file === 'sandbox-ci.yml').blocked, undefined);
 });
 
 test('checkInputs: only declared names, a choice from its list, required ones filled, no control characters', () => {
