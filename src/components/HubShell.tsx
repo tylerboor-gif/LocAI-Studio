@@ -5,7 +5,7 @@
 // view say so through their callback. The words and the choice of next step come from utils/hubShell.ts.
 
 import { showBuildSheet } from './HubBuildSheet';
-import { Children, isValidElement, useState, type ReactElement, type ReactNode } from 'react';
+import { Children, isValidElement, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import type { HubJob } from '../utils/hub';
 import type { HubCommands } from '../utils/hubCommands';
 import type { MoreId, MoreItem, NeedItem, PrimaryAction } from '../utils/hubShell';
@@ -13,7 +13,7 @@ import type { VerificationDecision } from '../utils/hubNextStep';
 import { fmtUsd } from '../utils/hubCost';
 import { HubSheet } from './HubMissionControlUI';
 import { MissionActionButton, ContextChip } from './MissionHeader';
-import { TextArea } from './ui';
+import { Popover, TextArea, onShell } from './ui';
 import { useEscape } from '../utils/hubUiHelpers';
 import { ownerStops } from '../utils/hubStops';
 import { opensSheetFirst, SHEET_FIRST_LABEL, SHEET_FIRST_TITLE } from '../utils/hubBuild';
@@ -346,6 +346,43 @@ const NEED_WORDS: Record<NeedItem['kind'], (n: number) => string> = {
   result: n => `${n === 1 ? 'result' : `${n} results`} waiting for your judgement`,
 };
 
+/** One group per job, in needsYou's order (the most pressing first). */
+const needsByJob = (items: readonly NeedItem[]): NeedItem[][] => {
+  const groups: NeedItem[][] = [];
+  for (const item of items) { const g = groups.find(x => x[0].jobId === item.jobId); if (g) g.push(item); else groups.push([item]); }
+  return groups;
+};
+/** A job's reasons, said together: "1 question waiting and checks failed · your call". */
+const saidOf = (group: readonly NeedItem[]): string => {
+  const reasons = group.map(i => NEED_WORDS[i.kind](i.count));
+  return reasons.length > 1 ? `${reasons.slice(0, -1).join(', ')} and ${reasons[reasons.length - 1]}` : reasons[0];
+};
+
+/**
+ * v6.8.8.12 session 2A (0.2) — every OTHER job that needs Ty, as one pill in Mission Control's bar: "Needs you (8) ▸", its list
+ * on demand. Cause of the wall it replaces: with no job open the strip below wrote one long pill per job across the page, so
+ * eight waiting jobs stood over the draft he was writing. The open job (`except`) keeps its own pill on its sticky row.
+ */
+export function NeedsYouPill({ items, onOpen, except }: { items: NeedItem[]; onOpen: (item: NeedItem) => void; except?: string }) {
+  const [open, setOpen] = useState(false), pill = useRef<HTMLButtonElement | null>(null);
+  const groups = needsByJob(items.filter(i => i.jobId !== except));
+  if (!groups.length) return null;
+  const close = () => { setOpen(false); pill.current?.focus?.(); };
+  return (
+    <>
+      <button ref={pill} type="button" className="ui-detail-pill hub-needs-pill" data-needs-you-pill={groups.length} aria-haspopup="dialog" aria-expanded={open} title={`${groups.length === 1 ? 'One job waits' : `${groups.length} jobs wait`} for you. Shows which, and why.`} onClick={() => setOpen(true)}>Needs you ({groups.length}) <span aria-hidden>▸</span></button>
+      {open && onShell(
+        <Popover title="Needs you" label="Jobs that need you" meta={groups.length === 1 ? '1 job' : `${groups.length} jobs`} onClose={close} className="hub-needs-popover" data-needs-you-list>
+          <ul className="hub-needs-list">
+            {groups.map(g => <li key={g[0].jobId}>
+              <button type="button" className="hub-needs-row" data-need={g[0].kind} data-need-job={g[0].jobId} onClick={() => { setOpen(false); onOpen(g[0]); }}><strong>{g[0].jobName}</strong><span>{saidOf(g)}</span></button>
+            </li>)}
+          </ul>
+        </Popover>)}
+    </>
+  );
+}
+
 /**
  * Gate 4 — the "Needs you" pills sit ON the sticky row (the one that matches the next step pulses).
  * v6.8.8 Gate 0 (issue 31): on an open job's sticky row only that job's items show; other jobs that need Ty are marked
@@ -357,14 +394,10 @@ export function NeedsYouStrip({ items, onOpen, pulse, jobId, sentences = [] }: {
   sentences?: string[] }) {
   const ordered = jobId ? items.filter(i => i.jobId === jobId) : items;
   if (!ordered.length) return null;
+  const groups = needsByJob(ordered);
   /* v6.8.8 Gate 0b (item 2): ONE pill per job, its reasons said together ("1 question waiting and checks failed ·
      your call"). needsYou() gives one item per reason; before this each reason was its own pill, so one open job showed
      two. The pill's own kind is the one the next step pulses, else the most pressing (needsYou's order). */
-  const groups: NeedItem[][] = [];
-  for (const item of ordered) {
-    const g = groups.find(x => x[0].jobId === item.jobId);
-    if (g) g.push(item); else groups.push([item]);
-  }
   return (
     <nav className="hub-needs-you" aria-label="Needs you" data-needs-you={groups.length}>
       <span className="hub-needs-you-h">Needs you</span>
@@ -372,8 +405,7 @@ export function NeedsYouStrip({ items, onOpen, pulse, jobId, sentences = [] }: {
         const job = g[0].jobId;
         const lead = (pulse && pulse.jobId === job && g.find(i => i.kind === pulse.kind)) || g[0];
         const next = !!pulse && pulse.jobId === job && lead.kind === pulse.kind;
-        const reasons = g.map(i => NEED_WORDS[i.kind](i.count));
-        const said = reasons.length > 1 ? `${reasons.slice(0, -1).join(', ')} and ${reasons[reasons.length - 1]}` : reasons[0];
+        const said = saidOf(g);
         const attrs = { 'data-need': lead.kind, 'data-need-kinds': g.map(i => i.kind).join(' '), 'data-need-mine': job === jobId ? '' : undefined, 'data-need-next': next ? '' : undefined, 'data-need-job': job };
         if (job === jobId && sentences.length) return (
           <span key={job} className={`hub-need-pop k-${lead.kind}${next ? ' is-next' : ''}`} data-need-popover={job}>

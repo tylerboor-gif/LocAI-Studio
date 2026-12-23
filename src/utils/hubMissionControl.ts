@@ -37,17 +37,15 @@ export const NEW_JOB_SELECTION: MissionControlSelection = {
 };
 
 /**
- * Delete a never-run draft and decide what Mission Control shows next. Deleting
- * the ACTIVE draft atomically enters New Job mode — no historical job is
- * auto-selected, no stale stage/artifact/inspector survives. Deleting another
- * draft leaves the current selection alone.
+ * v6.8.8.12 session 2A (0.1) — what Mission Control shows after the open draft is discarded: the first job of the list that is
+ * not itself a draft being set up by hand, or null, which means the "What do you want?" box. Before, all three Discard buttons
+ * entered New Job mode, so discarding a draft left an empty "New job, set up by hand" open, and it was still there when Ty
+ * came back to the Hub. Another draft is not opened: that would be the same form again.
  */
-export function deleteDraftAndSelect(jobId: string, sel: MissionControlSelection): { deleted: boolean; next: MissionControlSelection } {
-  const job = getJobs().find(j => j.id === jobId);
-  if (!job || jobHasExecuted(job) || isJobBusy(jobId)) return { deleted: false, next: sel };
-  setJobs(prev => prev.filter(j => j.id !== jobId));
-  const wasActive = sel.activeId === jobId || sel.draftId === jobId;
-  return { deleted: true, next: wasActive ? { ...NEW_JOB_SELECTION } : sel };
+export function selectionAfterDiscard(jobs: HubJob[], discardedId: string | null, isHandDraft: (job: HubJob) => boolean): MissionControlSelection | null {
+  const rail = groupJobsForRail(jobs.filter(j => j.id !== discardedId));
+  const next = [...rail.active, ...rail.recent].find(j => !isHandDraft(j));
+  return next ? { ...NEW_JOB_SELECTION, activeId: next.id, composing: false, newJobMode: false } : null;
 }
 
 /** Initial hydration may select the most recent ACTIVE job, never after an explicit New Job. */

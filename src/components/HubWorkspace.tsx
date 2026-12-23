@@ -12,7 +12,7 @@ import { HubThreadView, WaitingMark } from './HubThreadView';
 import { secondOpinionChoices } from '../utils/hubSecondOpinion';
 import { takeBriefJobRequest, subscribeBriefJobRequests } from '../utils/hubBrief';
 import { repairLimitOf } from '../utils/hubRepairLimit';
-import { JobHeadline, JobPrimary, rowSentences, MoreButton, MoreSheet, LeadReviewSheet, SendBackSheet, NeedsYouStrip, JobStatePill, StateSection } from './HubShell';
+import { JobHeadline, JobPrimary, rowSentences, MoreButton, MoreSheet, LeadReviewSheet, SendBackSheet, NeedsYouPill, NeedsYouStrip, JobStatePill, StateSection } from './HubShell';
 import { BriefBox, PlanReply, TeamSheet } from './HubSayIt';
 import { pickCrew } from '../utils/hubBrief';
 import { planCheck } from '../utils/hubPlanCheck';
@@ -21,8 +21,9 @@ import { requestReplay } from '../utils/artifactReplay';
 import { proofSummary, uncalledModelsLine } from '../utils/hubProof';
 import { JobSettingsSheet } from './HubJobSettings';
 import { jobShell, needsYou, type MoreId, type NeedItem } from '../utils/hubShell';
-import { hubCommands } from '../utils/hubCommands';
-import { reviewCardOf } from '../utils/hubReviewCard';
+import { hubCommands, type OwnerDecision } from '../utils/hubCommands';
+import { Select, type SelectOption } from './ui';
+import { pendingCards, reviewCardOf } from '../utils/hubReviewCard';
 import { talkRow, probeRowWriter, HUB_TALK_SUITE, type TalkRow, buildRow, HUB_BUILD_SUITE, type BuildRow } from '../utils/hubProbeRows';
 import { openWorst, launcherWaitWorst } from '../utils/launcherPool';
 import { waitingOnOwner, midTurnRoleIds } from '../utils/hubThread';
@@ -76,7 +77,7 @@ import {
   executionRoleForTask, saveDraftFields, artifactLineageSpend, jobHasExecuted,
   
   bindJobToProject, emitHubEvent, runDeferredClosingReview, acceptWithoutClosingReview,
-  artifactPreviewAllowed, ownerAccept, ownerAcceptWithReview, ownerReject, ownerRevise, finalReviewEstimate, type FailureAttribution, JOB_CALL_LABEL,
+  artifactPreviewAllowed, getJobs, finalReviewEstimate, type FailureAttribution, JOB_CALL_LABEL,
   type HubJob, type HubRole, type HubTask, type TaskStatus, type HubEngineDeps, type JobPreset, type JobSettings, type JobPhase,
 } from '../utils/hub';
 import { listJobFiles, putJobFile, appendJobMemory } from '../utils/jobFiles';
@@ -109,7 +110,7 @@ import { acceptanceApprovalProblems } from '../utils/artifactAcceptance';
 import { diagnoseHubState } from '../utils/hubDiagnostics';
 import { normalizeTaskExecutionIntent } from '../utils/executionEnvironment';
 import {
-  NEW_JOB_SELECTION, hydrationSelection, groupJobsForRail, archiveJob, canArchiveJob, savePlanEdits, planProblems, followUpsOf, isHistoricalJob, type MissionControlSelection,
+  NEW_JOB_SELECTION, hydrationSelection, selectionAfterDiscard, groupJobsForRail, archiveJob, canArchiveJob, savePlanEdits, planProblems, followUpsOf, isHistoricalJob, type MissionControlSelection,
 } from '../utils/hubMissionControl';
 import {
   DiagnosticsSheet, FollowUpSheet, RegenerateSheet, ArtifactInspector, PlanFlow, CapabilityChips, HubSheet, type InspectorTab,
@@ -335,7 +336,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   /* v6.8.7.5 Gate 4 — the crew picks itself (Squad order and your own cost history); Start creates the job and begins planning. */
   const pickedCrew = useMemo(() => pickCrew({ presets: presets.roles, catalogs: catalogs as never, connections }), [presets.roles, catalogs, connections]);
   const [boxPrefill, setBoxPrefill] = useState<import('./HubSayIt').BriefPrefill | null>(null);
-  const startFromBrief = (ask: string, acceptance: string, files: import('../utils/hubJobFiles').AttachedFile[] = [], target: 'job' | 'locai' = 'job', roles: HubRole[] = pickedCrew.roles) => {
+  const startFromBrief = (ask: string, acceptance: string, files: import('../utils/hubJobFiles').AttachedFile[] = [], target: 'job' | 'locai' = 'job', roles: HubRole[] = pickedCrew.roles, branch?: string) => {
     if (seed) onSeedConsumed?.();
     const boxDraft = boxDraftId ? jobs.find(j => j.id === boxDraftId) : undefined;
     // v6.8.8.4 Gate C (C6): "LocAI's code" on: the same start, with the registered root of LocAI itself.
@@ -344,7 +345,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
     /* v6.8.8.5 session 5 (X6): a job the box was opened for keeps the request's name (an integration job is named for its
        models: "Integrate 2 models: GPT-6.2 Sol and GPT-6.2 Astra"), not the first line of its ask cut short. */
     const name = integrates && boxPrefill?.name ? boxPrefill.name : undefined;
-    const r = commands.start({ ...(name ? { name } : {}), ask, acceptance, roles, ...(files.length ? { files } : {}), ...(target === 'locai' ? { repository: { rootId: 'self' } } : {}), ...(integrates ? { integrates } : {}), ...(boxDraft ? { draftId: boxDraft.id } : { settings: boxDefaultSettings() }) });
+    const r = commands.start({ ...(name ? { name } : {}), ask, acceptance, roles, ...(files.length ? { files } : {}), ...(target === 'locai' ? { repository: { rootId: 'self', ...(branch ? { branch } : {}) } } : {}), ...(integrates ? { integrates } : {}), ...(boxDraft ? { draftId: boxDraft.id } : { settings: boxDefaultSettings() }) });
     if (!r.ok || !r.jobId) return r.reason ?? 'The job could not be started.';
     setBoxDraftId(null); setBoxSettingsOpen(false);
     setBriefing(false); setNewJobMode(false); setComposing(false); setDraftId(null); setOpenArtifactId(null); setInspector(null); setSheet(null); setActiveId(r.jobId); setView('job');
@@ -431,7 +432,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
       case 'start-over': if (done(commands.startOver(job.id))) { setPreRunStage('draft'); setDraftId(job.id); setComposing(true); } break;
       case 'discard-draft':
         if (!window.confirm(`Discard draft “${job.name}”? It has never run. The draft, its workspace and any pending handoff are deleted.`)) return;
-        void commands.discardDraft(job.id).then(r => { if (r.ok) applySelection({ ...NEW_JOB_SELECTION }); else window.alert(r.reason); });
+        void commands.discardDraft(job.id).then(r => { if (r.ok) afterDiscard(job.id); else window.alert(r.reason); });
         break;
       case 'chain': setSheet({ kind: 'follow-up', mode: 'chain' }); break;
       case 'lead-review': setSheet({ kind: 'lead-review' }); break;
@@ -513,6 +514,12 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
     setActiveId(next.activeId); setDraftId(next.draftId); setComposing(next.composing); setNewJobMode(next.newJobMode);
     setPreRunStage(next.preRunStage as Stage | null); setRequestedTaskId(next.requestedTaskId); setOpenArtifactId(next.openArtifactId);
     setInspector(null); setSheet(null); setPlanNotice([]); setStageTab('artifact'); setView('job');
+  };
+  /* v6.8.8.12 s2A (0.1): every Discard draft leaves the hand set-up: the next job of the list, else the box. */
+  const afterDiscard = (id: string | null) => {
+    const next = selectionAfterDiscard(getJobs(), id, shouldResumeHubDraft);
+    applySelection(next ?? { ...NEW_JOB_SELECTION, composing: false });
+    setBriefing(!next);
   };
   const selectJob = (id: string) => {
     setBriefing(false);
@@ -641,7 +648,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
         </span>
         {benchmarkForJob(job) && <span className="hub-status hub-benchmark-chip" data-benchmark={benchmarkForJob(job)!.id} title={`Benchmark: ${benchmarkForJob(job)!.topology.shape}. Crew ${benchmarkForJob(job)!.crewSelection.replace('-', ' ')}.`}>Benchmark</span>}
         {/* v6.6.6.4 reissue — order: Job title → Standalone/Project → current state. */}
-        <div className="mc-status-cluster"><MissionStateChip state={missionState(job, phase, planning, activity)} /></div>
+        <div className="mc-status-cluster"><MissionStateChip state={missionState(job, phase, planning, activity)} /><NeedsYouPill items={needs} except={job.id} onOpen={openNeed} /></div>
         {/* Gate 3b — the stage strip only for a code job or more than two tasks (Gate 4 replaces this with real sizes). */}
         {showStageStrip(job) && <div className="mc-stages" data-job-progress><StageStrip compact stage={stage} composing={false} reversible={neverRun} onSelect={selectStage} /></div>}
       </div>
@@ -654,11 +661,11 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
        v6.6.6.6 Gate I1 — Discard draft from the INITIAL page onward: a saved never-run draft is deleted (rail, workspace,
        pending handoff); an unsaved one is reset and its pending handoff dropped. */
     <div className="mc-compose" data-mission-compose data-draft-compose>
-      <DraftStrip fallbackName={(composing && job?.name) || 'Untitled job'} discardScope={draftId ? 'saved-draft' : 'composer'}
+      <DraftStrip fallbackName={(composing && job?.name) || 'Untitled job'} discardScope={draftId ? 'saved-draft' : 'composer'} needsYou={<NeedsYouPill items={needs} onOpen={openNeed} />}
         stages={<StageStrip compact stage={stage} composing={noJobs || newJobMode || !job} reversible={neverRun} onSelect={selectStage} />}
         onDiscard={() => {
           if (!window.confirm('Discard draft? Nothing has run. The draft and any pending handoff are deleted.')) return;
-          const finish = () => { clearPendingHubSeed(); onSeedConsumed?.(); setComposerNonce(n => n + 1); applySelection({ ...NEW_JOB_SELECTION }); };
+          const finish = () => { clearPendingHubSeed(); onSeedConsumed?.(); setComposerNonce(n => n + 1); afterDiscard(draftId); };
           if (draftId) void clearDraft(draftId).then(r => { if (r.ok) finish(); else window.alert(r.reason); });
           else finish();
         }} />
@@ -736,7 +743,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
         mode: 'fix',
         source: source.kind === 'prepared'
           /* §3 — the real root id, never the display label. */
-          ? { kind: 'root', rootId: source.rootId ?? source.label }
+          ? { kind: 'root', rootId: source.rootId ?? source.label, ...(source.branch ? { branch: source.branch } : {}) }
           : { kind: 'zip', name: source.label },
         staged: source.fingerprint
           ? { at: Date.now(), baseFingerprint: source.fingerprint, files: source.files, label: source.label }
@@ -896,7 +903,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                     e.stopPropagation();
                     if (!window.confirm(`Discard draft “${j.name}”? It has never run. The draft, its workspace and any pending handoff are deleted.`)) return;
                     const wasActive = j.id === activeId;
-                    void clearDraft(j.id).then(r => { if (r.ok && wasActive) applySelection({ ...NEW_JOB_SELECTION }); });
+                    void clearDraft(j.id).then(r => { if (r.ok && wasActive) afterDiscard(j.id); });
                   }}>✕</button>
                 )}
                 {executed && canArchiveJob(j) && (
@@ -929,10 +936,9 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
 
       <section className="hub-main" data-workspace-scroll>
         {/* v6.6.6.5 Gate H — the legacy full-width draft strip is gone; drafts use the compact header-row lifecycle (banner). */}
-        {/* v6.8.7.5 Gate 4 — nothing sits above a selected job's sticky row: the "Needs you" pills are ON it, and the batch
-            cards and local notices follow it. With no job selected there is no row, so the pills lead the page. */}
-        {/* Gate 6a — while the box is open nothing that belongs to another job shows above it. */}
-        {!hubLoading && !boxOpen && (composing || noJobs || !job) && <NeedsYouStrip items={needs} onOpen={openNeed} />}
+        {/* v6.8.7.5 Gate 4 — nothing sits above a selected job's sticky row: this job's "Needs you" pill is ON it, and the batch
+            cards and local notices follow it. Gate 6a — while the box is open nothing that belongs to another job shows above it.
+            v6.8.8.12 s2A (0.2): the other jobs that need Ty are one pill in the bar above (NeedsYouPill), never a wall here. */}
         {hubLoading ? (
           <div className="hub-loading" role="status" aria-live="polite" data-hub-loading>Loading your jobs…</div>
         ) : boxOpen ? (
@@ -974,7 +980,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                 {/* v6.6.6.9 final recovery A3 — "Needs review" is ACTIONABLE: the owner decides before any Lead review. */}
                 {phase === 'needs-review' && job.finalReview && (
                   <StateSection id="owner-decision" size="form" tone="review" label="Needs your review" defaultOpen>
-                    <OwnerDecisionPanel hideOpenAction job={job} engine={engine} artifactOpen={!!openArtifactId} onOpenArtifact={id => setOpenArtifactId(id)} />
+                    <OwnerDecisionPanel key={job.id} hideOpenAction job={job} engine={engine} artifactOpen={!!openArtifactId} onOpenArtifact={id => setOpenArtifactId(id)} />
                   </StateSection>
                 )}
                 {/* v6.8.3.3 #6 — the locked-review explanation lives in the Blocked pill (same panel, same facts) instead of a
@@ -2750,24 +2756,38 @@ export function WorkerReportBody({ text, onOpenLarge }: { text: string; onOpenLa
   );
 }
 
+const CAUSES: SelectOption<FailureAttribution>[] = [
+  { value: 'model', label: 'The model' }, { value: 'planning', label: 'Planning' }, { value: 'locai-platform', label: 'LocAI itself (platform)' },
+  { value: 'source-input', label: 'The source / input' }, { value: 'user-abandoned', label: 'I abandoned it' }, { value: 'unknown', label: 'Unknown' },
+];
 export function OwnerDecisionPanel({ job, engine, onOpenArtifact, artifactOpen = false, hideOpenAction = false }: { hideOpenAction?: boolean; job: HubJob; engine: HubEngineDeps; onOpenArtifact: (id: string) => void; artifactOpen?: boolean }) {
   const [mode, setMode] = useState<'idle' | 'reject' | 'revise' | 'accept-note'>('idle');
   const [text, setText] = useState('');
   const [acceptMenu, setAcceptMenu] = useState(false);
   const [contributors, setContributors] = useState<FailureAttribution[]>([]);
   const [attr, setAttr] = useState<FailureAttribution>('model');
+  /* v6.8.8.12 s2A (0.3): the results this answer is about, as they stood when the panel was opened or last refused. Every button
+     goes through hubCommands.decide, which refuses the answer when one of them has moved on since (house rule 2). */
+  const commands = useMemo(() => hubCommands(engine), [engine]);
+  const [seen, setSeen] = useState(() => pendingCards(job)), [problem, setProblem] = useState('');
+  const answer = async (d: OwnerDecision) => {
+    const r = await commands.decide(job.id, d, seen);
+    setProblem(r.ok ? '' : r.reason ?? 'That was not recorded.');
+    if (r.ok) { setMode('idle'); setText(''); } else { const now = getJobs().find(j => j.id === job.id); if (now) setSeen(pendingCards(now)); }
+  };
   const est = finalReviewEstimate(job);
   const first = job.finalReview?.artifactIds[0];
   return (
     <div className="mc-pop-body owner-decision" data-owner-decision>
-      <p className="hub-fine">Open the artifact, try it, then decide. LocAI spends nothing on a Lead review unless you ask for one.</p>
+      <p className="hub-fine">Open the artifact, try it, then decide{seen.length ? <> on <span data-owner-seen>{seen.map(c => `${c.title} r${c.revision}`).join(', ')}</span></> : null}. LocAI spends nothing on a Lead review unless you ask for one.</p>
+      {problem && <p className="hub-thread-problem" role="alert" data-owner-decision-problem>{problem}</p>}
       <div className="wq-actions">
         {first && !artifactOpen && !hideOpenAction && <button type="button" className="btn btn-ghost btn-sm" data-owner-action="open" onClick={() => onOpenArtifact(first)}>Preview</button>}
         <button type="button" className="btn btn-primary btn-sm" data-owner-action="accept-menu" aria-expanded={acceptMenu} onClick={() => setAcceptMenu(v => !v)}>Accept ▾</button>
         {acceptMenu && <div className="owner-accept-menu" role="group" aria-label="Accept options">
-          <button type="button" className="btn btn-ghost btn-sm" data-owner-action="accept" onClick={() => ownerAccept(job.id)}>Accept</button>
+          <button type="button" className="btn btn-ghost btn-sm" data-owner-action="accept" onClick={() => void answer({ kind: 'accept' })}>Accept</button>
           <button type="button" className="btn btn-ghost btn-sm" data-owner-action="accept-note" onClick={() => { setMode('accept-note'); setAcceptMenu(false); }}>Accept with owner note</button>
-          <button type="button" className="btn btn-ghost btn-sm" data-owner-action="accept-review" onClick={() => void ownerAcceptWithReview(engine, job.id)} title="One optional paid Lead review">Accept + Lead Review{est.usd != null ? ` · ~${fmtUsd(est.usd)}` : ' · estimate unknown'}</button>
+          <button type="button" className="btn btn-ghost btn-sm" data-owner-action="accept-review" onClick={() => void answer({ kind: 'accept-review' })} title="One optional paid Lead review">Accept + Lead Review{est.usd != null ? ` · ~${fmtUsd(est.usd)}` : ' · estimate unknown'}</button>
         </div>}
         <button type="button" className="btn btn-ghost btn-sm" data-owner-action="reject" onClick={() => setMode('reject')}>Reject</button>
         <button type="button" className="btn btn-ghost btn-sm" data-owner-action="revise" onClick={() => setMode('revise')} title="Neither pass nor fail: keep everything and produce another revision.">Revise</button>
@@ -2775,16 +2795,13 @@ export function OwnerDecisionPanel({ job, engine, onOpenArtifact, artifactOpen =
       {mode !== 'idle' && (
         <div className="owner-decision-form">
           {mode === 'reject' && (
-            <label className="hub-field"><span>Primary cause (only "the model" affects model rankings)</span>
-              <select value={attr} onChange={e => setAttr(e.target.value as FailureAttribution)} data-owner-attribution>
-                <option value="model">The model</option><option value="planning">Planning</option><option value="locai-platform">LocAI itself (platform)</option>
-                <option value="source-input">The source / input</option><option value="user-abandoned">I abandoned it</option><option value="unknown">Unknown</option>
-              </select></label>
+            <div className="hub-field"><span>Primary cause (only "the model" affects model rankings)</span>
+              <Select label="Primary cause" portal value={attr} options={CAUSES} onChange={setAttr} data-owner-attribution /></div>
           )}
           {mode === 'reject' && <fieldset className="owner-contributors"><legend>Contributing factors (optional)</legend>{(['model', 'planning', 'locai-platform', 'source-input', 'user-abandoned', 'unknown'] as FailureAttribution[]).filter(c => c !== attr).map(c => <label key={c}><input type="checkbox" checked={contributors.includes(c)} onChange={e => setContributors(prev => e.target.checked ? [...prev, c] : prev.filter(x => x !== c))} /> {c}</label>)}</fieldset>}
           <label className="hub-field"><span>{mode === 'reject' ? 'Reason' : mode === 'accept-note' ? 'Owner note' : 'What should change?'}</span><textarea rows={2} value={text} onChange={e => setText(e.target.value)} data-owner-note /></label>
           <div className="wq-actions">
-            <button type="button" className="btn btn-primary btn-sm" data-owner-confirm={mode} onClick={() => { if (mode === 'reject') ownerReject(job.id, attr, text, contributors); else if (mode === 'accept-note') ownerAccept(job.id, text); else ownerRevise(job.id, text); setMode('idle'); setText(''); }}>{mode === 'reject' ? 'Reject result' : mode === 'accept-note' ? 'Accept with note' : 'Request revision'}</button>
+            <button type="button" className="btn btn-primary btn-sm" data-owner-confirm={mode} onClick={() => void answer(mode === 'reject' ? { kind: 'reject', attribution: attr, contributors, note: text } : { kind: mode === 'accept-note' ? 'accept' : 'revise', note: text })}>{mode === 'reject' ? 'Reject result' : mode === 'accept-note' ? 'Accept with note' : 'Request revision'}</button>
             <button type="button" className="hub-linkbtn" onClick={() => setMode('idle')}>Cancel</button>
           </div>
         </div>

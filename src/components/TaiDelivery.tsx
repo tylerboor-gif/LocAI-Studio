@@ -318,10 +318,17 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
       const box = document.querySelector<HTMLElement>('[data-tai-stage] [data-composer], .tai-stage .tl-composer')?.getBoundingClientRect(), t = document.querySelector<HTMLElement>('[data-tai-countdowns="stage"]');
       stageEdges.current = { floor: box && box.height > 0 ? box.top - 8 : undefined, timers: t ? { w: t.offsetWidth, h: t.offsetHeight } : null };
     };
-    read();
-    if (!shownKinds.replace(/\|/g, '')) return;
-    const t = setInterval(read, 500);
-    return () => clearInterval(t);
+    /* v6.8.8.12 s2A (0.5). Cause of the frame dropped when "Thought" first lit: this ran in the commit that had just added the
+       pill, so reading its size laid the whole page out there and then, in the middle of the frame that also draws her. The
+       browser reports sizes after its own layout (ResizeObserver), where a read costs nothing; the first report comes in the
+       pill's first frame, before it is painted. Without one, the read waits for the next frame. */
+    const shown = !!shownKinds.replace(/\|/g, '');
+    let raf = 0;
+    const sizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(read);
+    if (sizes && shown) for (const kind of NODE_KINDS) { const el = nodeEls.current[kind]?.querySelector<HTMLElement>('.tai-open-node-label'); if (el) sizes.observe(el); }
+    else raf = requestAnimationFrame(read);
+    const t = shown ? setInterval(read, 500) : undefined;
+    return () => { sizes?.disconnect(); cancelAnimationFrame(raf); clearInterval(t); };
   }, [shownKinds, anchor?.mini]);
   // v6.8.8.11 s2 (Gate A): each kind of background work lights its neuron while it runs; how far it is only makes it grow. Its
   // popover closes when the work ends (Escape's focus goes back to nothing that is gone).
@@ -360,12 +367,15 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   if (typeof document === 'undefined' || !anchor) return null;
   const style = { ['--tai-ring' as string]: ring };
   const vw = window.innerWidth, vh = window.innerHeight;
-  const composerTop = !anchor.mini ? (document.querySelector<HTMLElement>('[data-tai-stage] [data-composer], .tai-stage .tl-composer')?.getBoundingClientRect().top ?? null) : null;
+  /* v6.8.8.12 s2A (0.5): where a popover may open is read only when one is open. It was read on every render, so each piece of
+     her thinking (and the one that mounts the pill) laid the page out again for a popover nobody had opened. */
+  const opens = !anchor.mini && (!!open || !!termsCard);
+  const composerTop = opens ? (document.querySelector<HTMLElement>('[data-tai-stage] [data-composer], .tai-stage .tl-composer')?.getBoundingClientRect().top ?? null) : null;
   /* v6.8.8.11 s5 (Gate A): a pinned side rail stands over the right of the window, so what opens beside her ends before it (her
      ideas, changes and terms opened half under it too). */
-  const railBox = !anchor.mini ? document.querySelector<HTMLElement>('.srail-zone .srail')?.getBoundingClientRect() : undefined, right = railBox && railBox.width > 0 && railBox.left > vw / 2 && railBox.left < vw ? railBox.left : vw;
-  const pop = !anchor.mini ? stagePopover(anchor.ring, { w: termsCard ? 380 : 340, vw: right, vh, composerTop }) : null;
-  const drawerStyle = anchor.mini ? (({ x, y }) => ({ left: x, top: y }))(miniDrawer(anchor.orb, { vw, hard: hardAtOpen })) : { left: pop!.x, top: pop!.y, ['--tai-drawer-max' as string]: `${pop!.maxH}px` };
+  const railBox = opens ? document.querySelector<HTMLElement>('.srail-zone .srail')?.getBoundingClientRect() : undefined, right = railBox && railBox.width > 0 && railBox.left > vw / 2 && railBox.left < vw ? railBox.left : vw;
+  const pop = opens && !anchor.mini ? stagePopover(anchor.ring, { w: termsCard ? 380 : 340, vw: right, vh, composerTop }) : null;
+  const drawerStyle = anchor.mini ? (({ x, y }) => ({ left: x, top: y }))(miniDrawer(anchor.orb, { vw, hard: hardAtOpen })) : pop ? { left: pop.x, top: pop.y, ['--tai-drawer-max' as string]: `${pop.maxH}px` } : undefined;
   const where = anchor.mini ? 'mini' : 'ring';
   const showChanges = open === 'all' || open === 'changes', showIdeas = open === 'all' || open === 'ideas';
   const workOpen = !anchor.mini ? work.find(w => w.kind === open) ?? null : null;

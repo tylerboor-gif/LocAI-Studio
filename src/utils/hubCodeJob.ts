@@ -17,7 +17,7 @@ import type { HubJob, HubTask, HubRole } from './hub';
 import type { ArtifactAcceptance, ArtifactCheckState } from './interactiveArtifact';
 import { healDiff, healExport, healTool, healVerify, type DiffTotals, type RunResult } from './healClient';
 
-export interface CodeJobSource { kind: 'root'; rootId: string; label?: string }
+export interface CodeJobSource { kind: 'root'; rootId: string; label?: string; /** v6.8.8.12 session 2A (0.4): the branch Ty chose, when it is not the one checked out */ branch?: string }
 export interface CodeJobZipSource { kind: 'zip'; name: string }
 
 export interface CodeChangeCheck { script: string; ok: boolean; exitCode: number | null; required: boolean; pass: string; ms?: number; timedOut?: boolean; blocked?: boolean; outputTail: string }

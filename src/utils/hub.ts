@@ -493,7 +493,9 @@ export interface JobSettings {
    */
   containedSource?: { kind: 'zip' | 'folder' | 'prepared'; label: string; files: number; bytes: number; fingerprint?: string;
     /** §3 (audit) — the registered repository root id (`self` for LocAI itself). */
-    rootId?: string };
+    rootId?: string;
+    /** v6.8.8.12 session 2A (0.4) — a branch Ty chose that is not the one checked out: the copy is that branch's commit. */
+    branch?: string };
   /**
    * v6.6.6.1 §7 — BUILD FROM PLAN. The frozen build plan this job builds, with
    * its SHA, its parsed claim manifest and the parser version. Presence of this

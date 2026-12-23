@@ -53,6 +53,9 @@ export interface BuildEvent { at: number; kind: BuildEventKind; text: string; ga
 export interface HubBuildRecord {
   ticket: BuildTicketRef;
   rootId: string;
+  /** v6.8.8.12 session 2A (0.4): the branch Ty chose for this job: its copy is that branch's commit and its draft targets it.
+   *  Absent: the branch the folder has checked out when the copy is staged. */
+  branch?: string;
   /** Gate 7 corrective — the branch the job's source folder was on when its copy was staged, and that HEAD. The draft PR
    *  targets this branch; the grant's base is this commit. `branch` is null for a detached HEAD. */
   base?: { at: number; branch: string | null; head: string };

@@ -21,6 +21,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Select } from './ui';
+import { BranchSelect, useRepositoryBranches } from './BranchSelect';
 import {
   intakeZip, intakePrepared, listPreparedRepositories,
   describeSnapshot, CONTAINMENT_NOTE, PREVIEW_LIMIT,
@@ -45,6 +46,10 @@ export function SourceIntakeCard({ workspaceId, snapshot, onSnapshot, onClear, d
   const [selection, setSelection] = useState('');
   const zipInput = useRef<HTMLInputElement>(null);
   const autoStaged = useRef('');
+  /* v6.8.8.12 session 2A (0.4): the branch the copy is made from. The checked-out one is the folder as it stands, as before;
+     any other is that branch's own commit, copied out with nothing switched in Ty's folder. */
+  const rootId = snapshot?.kind === 'prepared' ? snapshot.rootId ?? null : null;
+  const branches = useRepositoryBranches(rootId);
 
   useEffect(() => { void listPreparedRepositories().then(setPrepared).catch(() => setPrepared([])); }, []);
 
@@ -120,6 +125,13 @@ export function SourceIntakeCard({ workspaceId, snapshot, onSnapshot, onClear, d
         </div>
       )}
       {error && <div className="src-intake-error" role="alert">{error}</div>}
+
+      {rootId && snapshot && <BranchSelect list={branches.list} loading={branches.loading} chosen={snapshot.branch ?? null} draft={false} disabled={disabled || !!busy}
+        onChange={b => {
+          if (b.name === (snapshot.branch ?? branches.list.current)) return;
+          const root = prepared.find(p => p.id === rootId) ?? { id: rootId, label: snapshot.label };
+          void take('prepared', () => intakePrepared(workspaceId, root, b.name === branches.list.current ? {} : { branch: b.name }));
+        }} />}
 
       {snapshot && (
         /* §4 — enough inspection truth to decide, without a repository browser. */

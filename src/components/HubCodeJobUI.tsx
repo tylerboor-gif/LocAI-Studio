@@ -145,7 +145,7 @@ export function CodeWorkspacePanel({ job, readOnly }: { job: HubJob; readOnly: b
           </select>
         </label>
         <button className="btn btn-primary" disabled={locked || !!busy || bridgeDown || code.source?.kind !== 'root'} onClick={() => void act('stage', async () => {
-          const r = await healStageRoot(job.id, code.source?.kind === 'root' ? code.source.rootId : 'self', !!status?.staged && window.confirm('Restage from the source? Changes in the current copy are discarded.'));
+          const r = await healStageRoot(job.id, code.source?.kind === 'root' ? code.source.rootId : 'self', !!status?.staged && window.confirm('Restage from the source? Changes in the current copy are discarded.'), false, code.source?.kind === 'root' ? code.source.branch : undefined);
           return r.ok ? `Staged ${String(r.files)} files as a fixed copy.` : `Not staged: ${String(r.error)}`;
         })}>{status?.staged ? 'Restage copy' : 'Stage copy'}</button>
         <label className={`btn btn-ghost ${locked ? 'disabled' : ''}`} title="Upload a source ZIP (traversal, links and oversize entries are refused)">

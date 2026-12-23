@@ -55,6 +55,7 @@ export function repositorySnapshotForDraft(job?: HubJob | null): SourceSnapshot 
   return {
     kind: source?.kind ?? (job.codeJob.source?.kind === 'zip' ? 'zip' : 'prepared'),
     rootId: source?.rootId ?? (job.codeJob.source?.kind === 'root' ? job.codeJob.source.rootId : undefined),
+    ...(source?.branch ? { branch: source.branch } : {}),
     label: staged?.label ?? source?.label ?? (job.codeJob.source?.kind === 'root' ? job.codeJob.source.rootId : job.codeJob.source?.name) ?? 'Repository source',
     fileCount: staged?.files ?? source?.files ?? 0,
     totalBytes: source?.bytes ?? 0,
@@ -85,19 +86,20 @@ export function DraftHeaderActions({ onDiscard, discardScope }: { onDiscard: () 
   return (
     <div className="hnj-strip-actions" role="group" aria-label="Draft actions" data-draft-actions>
       {a && <Badge tone={a.canCreate ? 'good' : 'warn'} role="status" data-draft-ready={a.canCreate ? 'ready' : 'blocked'} title={a.summary}>{a.canCreate ? 'Ready to create' : `Needs you: ${a.needs ?? 'finish the setup'}`}</Badge>}
-      <Button data-discard-draft data-discard-scope={discardScope} title="Nothing has run. Returns to a clean new job; the draft does not come back." onClick={onDiscard}>Discard draft</Button>
+      <Button data-discard-draft data-discard-scope={discardScope} title="Nothing has run. The draft is deleted and does not come back; your other jobs, or the empty box, show next." onClick={onDiscard}>Discard draft</Button>
       {a && <Button data-draft-action="save-preset" disabled={!a.canCreate} onClick={a.save} title="Save this goal, crew and settings as a job preset (yours, editable on the Squad page).">Save as preset</Button>}
       {a && <Button variant="primary" data-draft-action="create" disabled={!a.canCreate} onClick={a.create} title={a.canCreate ? `Free: nothing runs until you approve the plan. ${a.summary}` : `First ${a.needs ?? 'finish the setup'}.`}>Create job</Button>}
     </div>
   );
 }
-export function DraftStrip({ fallbackName, stages, onDiscard, discardScope }: { fallbackName: string; stages: ReactNode; onDiscard: () => void; discardScope: 'saved-draft' | 'composer' }) {
+export function DraftStrip({ fallbackName, stages, onDiscard, discardScope, needsYou }: { fallbackName: string; stages: ReactNode; /** v6.8.8.12 s2A (0.2): the other jobs that need Ty, as one pill */ needsYou?: ReactNode; onDiscard: () => void; discardScope: 'saved-draft' | 'composer' }) {
   const a = useComposerActions(), name = a?.name ?? fallbackName;
   return (
     <Surface as="div" className="hnj-strip" data-job-title-status>
       <div className="hnj-strip-id" data-zone="identity">
         {a ? <input className="hnj-title" value={a.name} aria-label="Job name" title="Rename the job" placeholder="Untitled job" size={Math.max(9, Math.min(30, (name || 'Untitled job').length))} onChange={e => a.rename(e.target.value)} /> : <span className="hnj-title">{name || 'Untitled job'}</span>}
         <Badge className="hnj-stage" data-draft-pill title="Not planned yet. Nothing has run.">Draft</Badge>
+        {needsYou}
       </div>
       <div className="hnj-strip-life" data-zone="progress" data-job-progress>{stages}</div>
       <div data-zone="actions"><DraftHeaderActions onDiscard={onDiscard} discardScope={discardScope} /></div>
@@ -501,7 +503,7 @@ export function Composer({ projects, presets, rolePresets, catalogs, connections
                 onSnapshot={next => {
                   setSourceSnapshot(next);
                   /* The job's source scope IS the contained copy once one exists, so the count and the execution scope stay one set. */
-                  setSettings(s => ({ ...s, containedSource: next ? { kind: next.kind, label: next.label, files: next.fileCount, bytes: next.totalBytes, fingerprint: next.fingerprint, rootId: next.rootId } : undefined }));
+                  setSettings(s => ({ ...s, containedSource: next ? { kind: next.kind, label: next.label, files: next.fileCount, bytes: next.totalBytes, fingerprint: next.fingerprint, rootId: next.rootId, ...(next.branch ? { branch: next.branch } : {}) } : undefined }));
                 }} />}
               {/* §14/§15 — the clip is cut to REAL bytes in the job's own workspace, with clip and source hashes. The tablature
                   policy applies when the goal is a tablature task, and is enforced again in preflight before any fetch (§16). */}

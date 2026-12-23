@@ -25,6 +25,8 @@ import { liveProofOffer, type LiveProofOffer } from '../utils/hubProof';
 import { buildConsentNeeded, opensSheetFirst, SHEET_FIRST_LABEL, SHEET_FIRST_TITLE } from '../utils/hubBuild';
 import { showBuildSheet } from './HubBuildSheet';
 import { Button, ButtonRow, Disclosure, Surface, SurfaceHead, TextArea } from './ui';
+import { BranchSelect, useRepositoryBranches } from './BranchSelect';
+import { branchFor } from '../utils/repositoryBranches';
 import { AttachFiles, useFileDrop, usePendingFiles } from './HubAttach';
 import { ProceduresLine } from './HubProcedures';
 import type { AttachedFile } from '../utils/hubJobFiles';
@@ -49,7 +51,7 @@ export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChange
   onChangeDefaults?: () => void;
   /** Starts the job; returns a reason when it could not. Gate 9 — with the files attached in the box (held until Go).
    *  v6.8.8.4 Gate C (C6): `locai` when the "LocAI's code" pill is on: a repository job on LocAI itself. */
-  onStart: (ask: string, acceptance: string, files: AttachedFile[], target?: 'job' | 'locai', roles?: HubRole[]) => string | undefined;
+  onStart: (ask: string, acceptance: string, files: AttachedFile[], target?: 'job' | 'locai', roles?: HubRole[], /** v6.8.8.12 s2A (0.4): the branch a LocAI's-code job is made from and its draft targets */ branch?: string) => string | undefined;
   onByHand: () => void;
   onCancel?: () => void;
 }) {
@@ -60,6 +62,10 @@ export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChange
   const attached = usePendingFiles([], prefill?.files);
   const drop = useFileDrop(list => void attached.add(list));
   const [locai, setLocai] = useState(prefill?.locai ?? false);
+  /* v6.8.8.12 session 2A (0.4): the branch, said and chosen here, before planning is paid for. The one checked out until Ty
+     picks another; either way the job is started with it by name. */
+  const branches = useRepositoryBranches(locai ? 'self' : null), [chosenBranch, setChosenBranch] = useState<string | null>(null);
+  const branch = locai ? branchFor(branches.list, chosenBranch)?.name : undefined;
   /* v6.8.8.4 Gate D3 [T] ("I should be able to make crew selections here before starting a job"). The crew that picked
      itself is shown seat by seat and each seat changes in place with the Team editor's own chooser, so the plan is made by
      the Lead chosen here. A new pick (a provider connected meanwhile) replaces it only while nothing was changed. */
@@ -73,7 +79,7 @@ export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChange
   const seatOf = (r: HubRole) => crew.seats?.find(x => x.roleId === r.id)?.seat ?? (r.kind === 'lead' ? 'leads' : r.canWrite ? 'builds' : 'checks');
   const lead = seated.find(r => r.kind === 'lead') ?? seated[0];
   const accent = lead ? providerAccent(lead.provider) : undefined;
-  const start = () => notReady ? undefined : setProblem(onStart(ask, acceptance, attached.files, locai ? 'locai' : 'job', seated));
+  const start = () => notReady ? undefined : setProblem(onStart(ask, acceptance, attached.files, locai ? 'locai' : 'job', seated, branch));
   const line = crewLine({ roles: seated }, { repository: locai });
   /* v6.8.8.5 Gate A (A6): a LocAI's-code job is offered only when its crew can finish it (hubCiLane repositoryReadiness). */
   const readiness = locai && seated.length ? repositoryReadiness(seated) : { ready: true as const };
@@ -96,6 +102,7 @@ export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChange
         </button>
       </div>
       {locai && <p className="hub-brief-crew" data-brief-target-line>A change to LocAI's own code, made from its last commit and checked on your CI Mac. You read the sheet before anything is sent or pushed.</p>}
+      {locai && <BranchSelect list={branches.list} loading={branches.loading} chosen={chosenBranch} draft onChange={b => setChosenBranch(b.name)} />}
       <p className="hub-brief-crew" data-brief-crew>{crew.problem ?? `${line}.`}</p>
       {!crew.problem && seated.length > 0 && (
         <ul className="hub-brief-seats" data-brief-seats aria-label="The crew">

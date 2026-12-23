@@ -20,7 +20,7 @@ import {
   acceptTask, rejectTask, acceptDespiteWarning, verifySavedOutput, recheckSavedOutput, returnJobToDraft, returnJobToPlan, resetScratchJobToDraft, clearDraft,
   type HubEngineDeps, type HubJob, type HubRole, type JobSettings,
   patchJob, logJob, updateJobLimit, releaseOwnerStop, closeAsNothingToChange, acceptWrittenTask, handTaskOver,
-  requestPlanning, dropPlanRequest,
+  requestPlanning, dropPlanRequest, ownerAccept, ownerAcceptWithReview, ownerReject, ownerRevise, type FailureAttribution,
 } from './hub';
 import { jobActions, sayAction, type JobActions, type JobActionState, type JobRuntime } from './hubJobActions';
 import { addThreadMessage, answerQuestion, midTurnRoleIds, waitingOnOwner, type SayMode } from './hubThread';
@@ -43,9 +43,11 @@ import { runSecondOpinion, secondOpinionEstimate, stopSecondOpinion, type Opinio
 
 import { stopOf, type StopChoiceId } from './hubStops';
 import { remainingItems } from './hubJobLimits';
-import { cardIsStale, taskOfCard, type CardExpectation } from './hubReviewCard';
+import { cardIsStale, pendingCards, taskOfCard, type CardExpectation, type ReviewCard } from './hubReviewCard';
 
 export interface CommandResult { ok: boolean; reason?: string }
+/** v6.8.8.12 session 2A (0.3): Ty's answer to the whole job's result, from Mission Control's state pill. */
+export type OwnerDecision = { kind: 'accept' | 'revise'; note?: string } | { kind: 'accept-review' } | { kind: 'reject'; attribution: FailureAttribution; contributors?: FailureAttribution[]; note?: string };
 /** A job starts from one box. `ask` (with optional plain `acceptance` lines) is the brief; `goal` is the older hand-written form. */
 export interface StartBrief { ask?: string; acceptance?: string | readonly string[]; goal?: string; name?: string; projectId?: string; settings?: Partial<JobSettings>; roles?: HubRole[];
   /** v6.8.7.5 Gate 6a — the never-run draft whose settings the box's "change" edited; it becomes this job. */
@@ -55,7 +57,7 @@ export interface StartBrief { ask?: string; acceptance?: string | readonly strin
   /** v6.8.8.4 Gate C (C6) — one start for a repository job, whoever asks (a Work Queue ticket, the one box with "LocAI's
    *  code" on, a New models card, TIA later): the registered root and, when there is one, the ticket. `ticket` above is the
    *  same thing said the old way. */
-  repository?: { rootId: string; ticketId?: string };
+  repository?: { rootId: string; ticketId?: string; /** v6.8.8.12 s2A (0.4): the branch Ty chose; absent: the folder's own */ branch?: string };
   /** v6.8.8.4 Gate E (E3): the model a repository job wires in ("Integrate with the Hub"). */
   integrates?: import('./hubBuildThread').IntegrationTarget[];
   /** v6.8.7.5 Gate 8 — TAI started it from your words: the job is marked, so it also shows on Today as a TAI job. */
@@ -163,7 +165,7 @@ export function hubCommands(deps: HubEngineDeps) {
       if (ticket) job.ticketIds = [ticket.id];
       job.codeJob = { mode: 'fix', source: { kind: 'root', rootId: repo.rootId }, staging: { startedAt: Date.now() } };
       job.settings = { ...job.settings, output: 'job', maxRepairs: repairLimitOf(job.settings) };
-      job.build = { ...newBuildRecord(ticket ?? null, repo.rootId, name), ...(input.integrates?.length ? { integrates: input.integrates.map(t => ({ provider: t.provider, model: t.model })) } : {}) };
+      job.build = { ...newBuildRecord(ticket ?? null, repo.rootId, name, input.repository?.branch), ...(input.integrates?.length ? { integrates: input.integrates.map(t => ({ provider: t.provider, model: t.model })) } : {}) };
     }
     if (files?.accepted.length) job.attachments = files.accepted.map(f => recordOf(f, brief.filesFrom ?? 'box', job.createdAt));
     setJobs(prev => draft ? prev.map(j => j.id === job.id ? job : j) : [...prev, job]);
@@ -389,6 +391,20 @@ export function hubCommands(deps: HubEngineDeps) {
     if (taskId) return acceptOne(jobId, taskId);
     const r = acceptArtifact(jobId, artifactId, { despiteWarning: opts.despiteWarning });
     return r.ok ? { ok: true } : refuse(r.reasons.join(' ') || 'That result cannot be accepted yet.');
+  }
+
+  /* v6.8.8.12 session 2A (0.3). Cause: the state pill's Accept, Reject and Revise called the Hub's own functions directly, so an
+     answer given to revision 2 was recorded on revision 3 when the result had moved on; only the result card checked. The
+     answer names every result it was shown (`seen`), and one that changed, went away or is new since refuses it with the reason. */
+  async function decide(jobId: string, d: OwnerDecision, seen: ReadonlyArray<Pick<ReviewCard, 'artifactId' | 'title'> & CardExpectation>): Promise<CommandResult> {
+    const job = jobOf(jobId); if (!job) return refuse(GONE);
+    if (isJobBusy(jobId)) return refuse('The job is still working.');
+    for (const c of seen) { const stale = cardIsStale(job, c.artifactId, c); if (stale) return refuse(stale); }
+    const unseen = pendingCards(job).find(c => !seen.some(x => x.artifactId === c.artifactId));
+    if (unseen) return refuse(`${unseen.title} is a new result you have not seen. Look at it first.`);
+    if (d.kind === 'accept' || d.kind === 'accept-review') { const r = d.kind === 'accept' ? ownerAccept(jobId, d.note) : await ownerAcceptWithReview(deps, jobId); return r.ok ? { ok: true } : refuse(r.reasons.join(' ') || 'That result cannot be accepted yet.'); }
+    if (d.kind === 'reject') return ownerReject(jobId, d.attribution, d.note ?? '', d.contributors) ? { ok: true } : refuse('That result cannot be rejected right now.');
+    return ownerRevise(jobId, d.note ?? '') ? { ok: true } : refuse('That result cannot be sent back right now.');
   }
 
   /** Send the result back with what should change. Consent stands, so approved work continues at once. */
@@ -626,7 +642,7 @@ export function hubCommands(deps: HubEngineDeps) {
     if (old.carriedTo && carrierLive(jobOf(old.carriedTo.jobId))) return refuse(`This change is already being carried by the job "${old.carriedTo.name}".`);
     const brief = carryBrief(old);
     const rootId = (old.codeJob!.source as { rootId: string }).rootId;
-    const r = start({ name: brief.name, ask: brief.ask, acceptance: brief.acceptance, repository: { rootId }, roles: old.roles,
+    const r = start({ name: brief.name, ask: brief.ask, acceptance: brief.acceptance, repository: { rootId, ...(old.build?.branch ? { branch: old.build.branch } : {}) }, roles: old.roles,
       settings: { jobCeilingUsd: old.settings.jobCeilingUsd }, files: [{ name: brief.file.name, text: brief.file.text, bytes: brief.file.bytes, kind: 'text' }],
       ...(old.build?.integrates ? { integrates: ([] as import('./hubBuildThread').IntegrationTarget[]).concat(old.build.integrates) } : {}) });
     if (!r.ok || !r.jobId) return r;
@@ -637,7 +653,7 @@ export function hubCommands(deps: HubEngineDeps) {
     return r;
   }
 
-  return { state, start, go, carryOntoNewTip, carryEstimate, resolveStop, renewGrant: (jobId: string) => renewAndContinue(jobId), closeNoChange, revise, reviseEstimate, say, askEstimate, answer, stop, reopen, accept, sendBack,
+  return { state, start, go, carryOntoNewTip, carryEstimate, resolveStop, renewGrant: (jobId: string) => renewAndContinue(jobId), closeNoChange, revise, reviseEstimate, say, askEstimate, answer, stop, reopen, accept, decide, sendBack,
     plan, savePlan, acceptOne, verifySaved, repairAgain, allowOneMoreRepair, acceptAnyway, recheck, fixPlan, approveBuild, openDraftPr, recover, continueBuild, reviseSetup, revisePlan, startOver, discardDraft, archive, unarchive,
     attach, removeAttachment, secondOpinionCost, secondOpinion, draftProcedure, keepProcedure, discardProcedure };
 }

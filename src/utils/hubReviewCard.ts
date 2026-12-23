@@ -148,6 +148,9 @@ export function reviewCards(job: HubJob, rt: CardRuntime = {}): ReviewCard[] {
   return card ? [card] : [];
 }
 
+/** The results waiting for Ty's word now (what Accept, Reject or Revise on the whole job answers). v6.8.8.12 session 2A (0.3). */
+export const pendingCards = (job: HubJob): ReviewCard[] => jobReviewRecords(job).filter(r => r.acceptance !== 'accepted' && r.acceptance !== 'rejected').map(r => cardOfRecord(job, r, {}));
+
 /** What an answer to a card must still find: the same revision with the same content. */
 export type CardExpectation = Pick<ReviewCard, 'revision' | 'contentHash'>;
 /** Why an answer no longer applies to the result it was given for, or null when it does. */

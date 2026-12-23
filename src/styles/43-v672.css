@@ -28,5 +28,7 @@
 .execution-control { position:relative; margin-block:6px; padding:7px 9px; border:1px solid var(--border); border-radius:var(--radius); background:var(--bg3); font-size:11px; min-width:0; }
 .execution-control > summary { cursor:pointer; font-weight:600; }
 .execution-control label { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-block:7px; min-width:0; }
-.execution-control select,.execution-control input { min-width:0; max-width:100%; }
+.execution-choice { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; margin-block:7px; min-width:0; }
+.execution-choice > span { min-width:9.5em; }
+.execution-control input { min-width:0; max-width:100%; }
 .execution-control p { color:var(--text-dim); line-height:1.5; overflow-wrap:anywhere; }
