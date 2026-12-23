@@ -1,0 +1,32 @@
+/* v6.8.8.12 session 2B. */
+
+/* 0.2: an open job's spend strip. Each figure and its words on one line; the seats' lanes under them, beside them when there is room. */
+.app-shell[data-page="hub"] .mc-compose .hub-scorestrip--hero { grid-template-columns: minmax(0, 1fr); gap: 4px 22px; padding: 6px 14px; }
+.app-shell[data-page="hub"] .mc-compose .hub-scorestrip--hero .hub-score-main { flex-wrap: wrap; align-items: baseline; gap: 2px 20px; }
+.mc-compose .hub-scorestrip--hero .hub-score-main > div { flex-direction: row; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; }
+.app-shell[data-page="hub"] .mc-compose .hub-scorestrip--hero .hub-score-total { font-size: 19px; }
+.app-shell[data-page="hub"] .mc-compose .hub-scorestrip--hero .hub-score-est { font-size: 14px; }
+.app-shell[data-page="hub"] .mc-compose .hub-scorestrip--hero .hub-score-lbl { margin: 0; }
+.mc-compose .hub-scorestrip .hub-score-roles { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); min-width: 0; }
+.mc-compose .hub-scorestrip .hub-score-role { grid-template-columns: minmax(0, auto) minmax(48px, 1fr) auto; }
+.mc-compose .hub-scorestrip .hub-score-role > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@container hub-banner (min-width: 1500px) {
+  .app-shell[data-page="hub"] .mc-compose .hub-scorestrip--hero { grid-template-columns: auto minmax(0, 1fr); }
+}
+
+/* 0.2: Decision check and who judges, on one line. */
+.dchk-switch-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
+
+/* 0.3: New models: the button under a list that shows more of it. */
+.nm-more { justify-content: center; }
+
+/* 0.3: Mini TIA while she looks a new model up (tai/ResearchPill.tsx): a pill, and a ring round her. */
+.tai-research { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 7px; max-width: 230px; padding: 5px 11px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); border-radius: 14px; background: var(--bg-panel); color: var(--text); font-size: 11.5px; font-weight: 600; line-height: 1.35; text-align: center; }
+.tai-research-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: tai-research-dot 1.4s ease-in-out infinite; }
+.tai-research-count { color: var(--text-dim); font-weight: 500; font-variant-numeric: tabular-nums; }
+.tai-research-note { flex-basis: 100%; color: var(--text-dim); font-size: 11px; font-weight: 400; }
+.tai-dock:not(:hover, :focus-within, [data-tai-whisper-open="true"]) .tai-research-note { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.tai-dock:has([data-tai-research]) .tai-dock-orb::after { content: ""; position: absolute; inset: 4%; border: 2px solid var(--accent); border-radius: 50%; pointer-events: none; animation: tai-research-ring 2.2s ease-out infinite; }
+@keyframes tai-research-dot { 50% { opacity: .35; transform: scale(.8); } }
+@keyframes tai-research-ring { 0% { opacity: .75; transform: scale(.86); } 80%, 100% { opacity: 0; transform: scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { .tai-research-dot, .tai-dock:has([data-tai-research]) .tai-dock-orb::after { animation: none; opacity: .7; } }

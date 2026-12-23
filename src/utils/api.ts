@@ -1293,10 +1293,14 @@ export function serializeClientToolsForChat(
   return stableToolDefinitions(provider === 'alibaba' ? qwenFunctionTools(tools) : tools);
 }
 
+/** The tier a finished turn is priced at. xAI bills Priority only when its reply says `priority` (its pricing page), so silence there is
+ *  the standard price. Elsewhere: asked for fast and told nothing back is priced as asked, never as the cheaper tier. */
+const tierBilled = (provider: string, said: string | undefined, body: Record<string, unknown>): string | undefined => said ?? (provider === 'xai' ? undefined : body.service_tier as string | undefined);
+
 function requestEstimate(opts: ChatOptions, body: unknown): number | null {
   const provider = compatProvider(opts.apiBase);
   /* v6.8.8.12 s2A (A2): a fast request is estimated at its fast price (the long-context multiple still applies on top). */
-  const fast = (body as { service_tier?: string } | null)?.service_tier === 'fast' ? fastModeOf(provider, opts.model) : null;
+  const fast = ['fast', 'priority'].includes((body as { service_tier?: string } | null)?.service_tier ?? '') ? fastModeOf(provider, opts.model) : null;
   const rate = fast?.offered ? [fast.offer.input, fast.offer.output] as [number, number] : opts.costPer1M === undefined
     ? rateOrNull(provider === 'openai' ? 'gpt' : provider, opts.model)
     : opts.costPer1M;
@@ -1605,6 +1609,8 @@ async function sendChatViaResponses(
   if (continuing) body.previous_response_id = opts.previousResponseId;
   /* v6.8.8.12 s2A (A2): OpenAI's fast tier, only for a model whose record prices it; the reply's own `service_tier` is what is billed. */
   if (isOpenAi) Object.assign(body, fastModeRequest('openai', opts.model, opts.speed)?.body);
+  /* s2B (0.1): xAI's Priority, the same way. */
+  if (compatProvider(opts.apiBase) === 'xai') Object.assign(body, fastModeRequest('xai', opts.model, opts.speed)?.body);
 
   /* v5.2.8.1 — effort on the Responses body. The resolver routes here
      specifically so function tools AND effort can coexist; omitting the field
@@ -2034,7 +2040,7 @@ async function sendChatViaResponses(
     const outTok = sawUsage && usage.output_tokens ? usage.output_tokens : Math.ceil(streamedChars / 4);
     const cachedInputTokens = usage.input_tokens_details?.cached_tokens ?? usage.cached_tokens ?? 0;
     const cacheWriteTokens = usage.cache_write_tokens ?? usage.input_tokens_details?.cache_write_tokens ?? 0;
-    const frontier = frontierUsageCost(provider, opts.model, { inputTokens: inTok, outputTokens: outTok, cachedInputTokens, cacheWriteTokens, serviceTier: usage.service_tier ?? body.service_tier as string | undefined });
+    const frontier = frontierUsageCost(provider, opts.model, { inputTokens: inTok, outputTokens: outTok, cachedInputTokens, cacheWriteTokens, serviceTier: tierBilled(provider, usage.service_tier, body) });
     const usd = frontier !== undefined ? frontier : rate ? (inTok / 1e6) * rate[0] + (outTok / 1e6) * rate[1] : null;
     const interruptedReceipt: UsageReceipt = {
       inputTokens: inTok, outputTokens: outTok, cachedInputTokens, cacheWriteTokens, serviceTier: usage.service_tier,
@@ -2098,8 +2104,7 @@ async function sendChatViaResponses(
   const cached = usage.input_tokens_details?.cached_tokens ?? usage.cached_tokens ?? 0;
   const reasoningTokens = usage.output_tokens_details?.reasoning_tokens ?? 0;
   const cacheWriteTokens = usage.cache_write_tokens ?? usage.input_tokens_details?.cache_write_tokens ?? 0;
-  /* Asked for fast and told nothing back: priced as asked, never as the cheaper tier. */
-  const serviceTier = usage.service_tier ?? body.service_tier as string | undefined;
+  const serviceTier = tierBilled(compatProvider(opts.apiBase), usage.service_tier, body);
   if (sawUsage) rememberBilledContinuation(compatProvider(opts.apiBase), opts.model, billingResponseId, inputTokens, outputTokens);
   const missing = !sawUsage || (inputTokens === 0 && outputTokens === 0 && gotText);
   const provider = compatProvider(opts.apiBase);
@@ -2451,6 +2456,8 @@ export async function sendChatMessage(
      An estimate that reads zero is worse than no estimate: the per-turn dollar
      ceiling is built on it. */
   body.stream_options = { include_usage: true };
+  /* v6.8.8.12 s2B (0.1): xAI takes Priority on Chat Completions too; billed by the tier its reply names. */
+  if (compat === 'xai') Object.assign(body, fastModeRequest('xai', opts.model, opts.speed)?.body);
 
   // Omitted entirely for 'none': sending it explicitly can itself trigger validation errors on some reasoning endpoints.
   /* v6.8.8.12 s2A (A1). Cause: xAI's models were a list kept here ('grok-4.3', 'grok-4.5', 'grok-4.6'), so Grok 4.7's effort was
@@ -2551,6 +2558,7 @@ export async function sendChatMessage(
      violation, and is raised as a typed provider-response failure below. */
   let sseFrames = 0, malformedFrames = 0, choiceFrames = 0, excessiveToolCalls = false;
   let choiceLevelUsage = false;
+  /** xAI says on the reply itself, not inside usage, which tier it ran at. */ let xaiTier: string | undefined;
   const nativeEvidenceSeen = new Set<string>();
   const nativeEvidenceId = `native-search-${crypto.randomUUID()}`;
   try {
@@ -2595,6 +2603,7 @@ export async function sendChatMessage(
              (`choice.usage`, totals only). The top-level chunk wins; the per-choice totals are a documented fallback so a
              missing final chunk is not mistaken for unreported usage. Totals without a cache breakdown price every input
              token as fresh (never cheaper than the truth). */
+          if (compat === 'xai' && typeof (parsed as { service_tier?: unknown }).service_tier === 'string') xaiTier = (parsed as { service_tier?: string }).service_tier;
           if (parsed.usage) finalUsage = parsed.usage;
           else if (!finalUsage && (parsed.choices?.[0] as { usage?: typeof finalUsage } | undefined)?.usage) { finalUsage = (parsed.choices![0] as { usage?: typeof finalUsage }).usage!; choiceLevelUsage = true; }
 
@@ -2675,7 +2684,7 @@ export async function sendChatMessage(
   const outputTokens = finalUsage?.completion_tokens ?? 0;
   const cached = finalUsage?.prompt_tokens_details?.cached_tokens ?? 0;
   const cacheWriteTokens = finalUsage?.cache_write_tokens ?? finalUsage?.prompt_tokens_details?.cache_write_tokens ?? 0;
-  const serviceTier = finalUsage?.service_tier;
+  const serviceTier = xaiTier ?? finalUsage?.service_tier;
   const audioInputTokens = finalUsage?.prompt_tokens_details?.audio_tokens ?? 0;
   const audioOutputTokens = finalUsage?.completion_tokens_details?.audio_tokens ?? 0;
   const reasoningTokens = finalUsage?.completion_tokens_details?.reasoning_tokens ?? 0;

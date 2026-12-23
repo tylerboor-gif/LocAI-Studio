@@ -4,7 +4,7 @@ import { HubBatchWork } from './HubBatchWork';
 import { newDefaultPosture, DEFAULT_HUB_TARGET_USD } from '../utils/spendPosture';
 import { boxDefaultSettings, boxDefaultsLine } from '../utils/hubBoxDefaults';
 import {capabilityState} from '../utils/modelProfile';
-import {jobSpendTruth,spendTruthLabel,rowSpendEvidence,attemptSpendTruth} from '../utils/hubSpendTruth';
+import {jobSpendTruth,spendTruthLabel,spendTruthParts,rowSpendEvidence,attemptSpendTruth} from '../utils/hubSpendTruth';
 import {HubAttemptEvidence} from './HubAttemptEvidence';
 import {HubSpendStatus} from './HubSpendStatus';
 import {WorkerInspector} from './HubWorkerInspector';
@@ -29,7 +29,7 @@ import { talkRow, probeRowWriter, HUB_TALK_SUITE, type TalkRow, buildRow, HUB_BU
 import { openWorst, launcherWaitWorst } from '../utils/launcherPool';
 import { waitingOnOwner, midTurnRoleIds } from '../utils/hubThread';
 import { HubJobPanel, type SettingsSection } from './HubJobPanel';
-import { nextStep, jobPanel, showStageStrip } from '../utils/hubNextStep';
+import { nextStep, jobPanel, onlyRepeatsPrimary, showStageStrip } from '../utils/hubNextStep';
 import {executionEnvironments,environmentChoiceLabel,environmentChoiceDetail} from '../utils/executionEnvironment';
 import {retryCompletedImport} from '../utils/providerExecution';
 import { ProviderStoreTool } from './ProviderStoreTool';
@@ -252,6 +252,8 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   const [view, setViewOnly] = useState<'job' | 'board' | 'crew' | 'ledger'>('job');
   /* v6.8.7.5 Gate 4 — ＋ New job opens one box, "What do you want?". The older composer is "Set it up by hand". */
   const [briefing, setBriefing] = useState(false);
+  /** v6.8.8.12 s2B (0.2): the draft "Quick box" was pressed on: "Set it up by hand" goes back to it, not to a fresh one. */
+  const [quickFrom, setQuickFrom] = useState<string | null>(null);
   /* v6.8.7.5 Gate 6a — the box's settings: a never-run draft made only when you press "change"; Start makes it the job. */
   const [boxDraftId, setBoxDraftId] = useState<string | null>(null);
   const [boxSettingsOpen, setBoxSettingsOpen] = useState(false);
@@ -416,6 +418,11 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
     const readiness = artifactReviewReadiness(job, rec, { running: false });
     return readiness.canAcceptDespiteWarning && !readiness.ready ? { artifactId: rec.id, reasons: readiness.reasons } : null;
   })();
+  /* v6.8.8.12 s2B (0.2): an open job's one notice is its status chip and Next step. The headline under the title (Next step's own
+     sentence) stands only while nothing waits on Ty; the strip and the "result ready" section only while they say more. */
+  const mine = job ? needs.filter(n => n.jobId === job.id) : [];
+  const rowSays = job && shell ? rowSentences(job, shell.primary, shell.decision, acceptWarning) : [];
+  const repeated = onlyRepeatsPrimary(mine, nextUp, rowSays);
   const writeTalk = useMemo(() => probeRowWriter<TalkRow>(HUB_TALK_SUITE), []);
   /* The hub-1 probe's row: only for a job you have talked to (a note or an Ask now), so merely opening a job writes nothing. */
   useEffect(() => { if (active && job?.thread?.length) writeTalk(talkRow(job)); }, [active, job, writeTalk]);
@@ -665,7 +672,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
         {showStageStrip(job) && <div className="mc-stages" data-job-progress><StageStrip compact stage={stage} composing={false} reversible={neverRun} onSelect={selectStage} /></div>}
       </div>
       {/* v6.8.8.5 session 3 (Gate U): not while the Lead plans; the state chip beside the title already says so. */}
-      {shell && !planning && <JobHeadline sentence={shell.sentence} />}
+      {shell && !planning && !mine.length && <JobHeadline sentence={shell.sentence} />}
       <Scoreboard job={job} running={running} />
     </div>
   ) : (composing || noJobs || !job) ? (
@@ -673,7 +680,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
        v6.6.6.6 Gate I1 — Discard draft from the INITIAL page onward: a saved never-run draft is deleted (rail, workspace,
        pending handoff); an unsaved one is reset and its pending handoff dropped. */
     <div className="mc-compose" data-mission-compose data-draft-compose>
-      <DraftStrip fallbackName={(composing && job?.name) || 'Untitled job'} discardScope={draftId ? 'saved-draft' : 'composer'} needsYou={<NeedsYouPill items={needs} onOpen={openNeed} />}
+      <DraftStrip fallbackName={(composing && job?.name) || 'Untitled job'} discardScope={draftId ? 'saved-draft' : 'composer'} onQuickBox={draftId ? () => { setQuickFrom(draftId); setBriefing(true); } : undefined} needsYou={<NeedsYouPill items={needs} onOpen={openNeed} />}
         stages={<StageStrip compact stage={stage} composing={noJobs || newJobMode || !job} reversible={neverRun} onSelect={selectStage} />}
         onDiscard={() => {
           if (!window.confirm('Discard draft? Nothing has run. The draft and any pending handoff are deleted.')) return;
@@ -898,7 +905,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   return (
     <div className={`hub ${active ? '' : 'hub-inactive'}`} data-workspace-root="hub">
       <aside className="hub-jobs">
-        <button className="btn btn-primary" style={{ width: '100%', marginBottom: 8 }} onClick={() => { setOpenArtifactId(null); setInspector(null); setSheet(null); setBriefing(true); }} title="Say what you want in one box. The crew, the plan and its cost come back as one reply.">＋ New job</button>
+        <button className="btn btn-primary" style={{ width: '100%', marginBottom: 8 }} onClick={() => { setOpenArtifactId(null); setInspector(null); setSheet(null); setQuickFrom(null); setBriefing(true); }} title="Say what you want in one box. The crew, the plan and its cost come back as one reply.">＋ New job</button>
         <div className="hub-kicker">Jobs <Tip text="A job is one goal, one project, one crew. Never-run drafts can be deleted; executed jobs are archived, never deleted, so their artifacts, spend and evidence stay inspectable." /></div>
         {(() => {
           const groups = groupJobsForRail(jobs);
@@ -957,7 +964,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
           <div className="hub-loading" role="status" aria-live="polite" data-hub-loading>Loading your jobs…</div>
         ) : boxOpen ? (
           <>
-          <BriefBox key={boxPrefill?.key ?? 'box'} prefill={boxPrefill ?? undefined} crew={pickedCrew} catalogs={catalogs} connections={connections} onStart={startFromBrief} estimate={(ask, acceptance, roles = pickedCrew.roles) => `est ${fmtUsd(planRange({ ...newJobForProject('estimate', null, briefGoal(makeBrief(ask, acceptance)), boxDefaultSettings()), roles: [...roles] }).high)}`} onByHand={() => { closeBox(); beginDraft(); }} onCancel={jobs.some(j => j.id !== boxDraftId) ? closeBox : undefined}
+          <BriefBox key={boxPrefill?.key ?? 'box'} prefill={boxPrefill ?? undefined} crew={pickedCrew} catalogs={catalogs} connections={connections} onStart={startFromBrief} estimate={(ask, acceptance, roles = pickedCrew.roles) => `est ${fmtUsd(planRange({ ...newJobForProject('estimate', null, briefGoal(makeBrief(ask, acceptance)), boxDefaultSettings()), roles: [...roles] }).high)}`} onByHand={() => { const back = quickFrom !== null && quickFrom === draftId && jobs.some(j => j.id === quickFrom); setQuickFrom(null); closeBox(); if (!back) beginDraft(); }} onCancel={jobs.some(j => j.id !== boxDraftId) ? closeBox : undefined}
             defaults={boxDefaultsLine(boxDraftJob?.settings ?? boxDefaultSettings(), boxDraftJob?.projectId ? projects.find(p => p.id === boxDraftJob.projectId)?.name ?? null : null)}
             onChangeDefaults={openBoxSettings} />
           {boxSettingsOpen && boxDraftJob && <JobSettingsSheet job={boxDraftJob} project={projects.find(p => p.id === boxDraftJob.projectId) ?? null} allProjects={projects} engine={engine} catalogs={catalogs as unknown as Record<string, Array<{ id: string }>>} connections={connections} onClose={() => setBoxSettingsOpen(false)} />}
@@ -1171,7 +1178,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                 )}
                 {/* v6.8.3.3 #6 — one representation per fact: blocked tasks are already the Blocked pill's content, so this pill
                     lists only what Blocked does not (results ready for review, pending write/memory approvals). */}
-                {jobAttentionActive(job) && attentionTasks.length > 0 && (
+                {jobAttentionActive(job) && attentionTasks.length > 0 && !(repeated && nextUp?.need === 'result' && attentionTasks.every(t => t.status === 'review' && ![...(t.pendingWrites ?? []), ...(t.pendingMemory ?? [])].some(w => w.status === 'pending'))) && (
                   <StateSection id="attention" tone="warn" label="Needs your attention" count={attentionTasks.length > 1 ? attentionTasks.length : undefined}>
             {<div className="mc-pop-body hub-attention-list" role="status">
               <strong>Needs your attention</strong>
@@ -1181,8 +1188,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                 )}
                               </JobStatePill>
               </div>
-              <NeedsYouStrip items={needs} onOpen={openNeed} jobId={job.id} pulse={nextUp?.need ? { jobId: job.id, kind: nextUp.need } : null}
-                sentences={shell ? rowSentences(job, shell.primary, shell.decision, acceptWarning) : []} />
+              {!repeated && <NeedsYouStrip items={needs} onOpen={openNeed} jobId={job.id} pulse={nextUp?.need ? { jobId: job.id, kind: nextUp.need } : null} sentences={rowSays} />}
               <div className="hub-head-r" data-mission-actions data-primary-row>
                 {/* v6.8.7.5 Gate 3 — ONE primary action, the single next step; everything else is in More. Both call hubCommands.
                     v6.8.8.5 session 3 (Gate U): onRow — its sentences are in the Needs-you popover, so the row stays one line. */}
@@ -1733,7 +1739,7 @@ function Scoreboard({ job, running }: { job: HubJob; running: boolean }) {
   return (
     <div className="hub-scorestrip hub-scorestrip--hero" data-live-requests={activity.live.length} title="Spent so far, plan estimate, provider-request activity, historical average rate, and every role against its own ceiling. Only an active request is labeled live.">
       <div className="hub-score-main">
-        <div><span className="hub-score-total">{spendTruthLabel(jobSpendTruth(job))}</span><span className="hub-score-lbl">{truth.unresolved?'total unresolved':truth.kind==='provider-actual'?'provider actual':'settled subtotal'}</span></div>
+        <div><span className="hub-score-total">{spendTruthParts(truth).figure}</span><span className="hub-score-lbl">{spendTruthParts(truth).basis}</span></div>
         <div><span className="hub-score-est" title={job.estimate.detail?.label}>{est ? (job.estimate.detail?.kind === 'partial' ? `≥ ${fmtUsd(est)}` : fmtUsd(est)) : '—'}</span><span className="hub-score-lbl">est. plan</span></div>
         <div><span className="hub-score-est">{ratio == null ? '—' : `${Math.round(ratio * 100)}%`}</span><span className="hub-score-lbl">settled / est.</span></div>
         <div data-live-burn={burn.kind} title={burn.tip}><span className={`hub-score-est ${burn.kind !== 'idle' ? 'is-live' : ''}`}>{burn.value}</span><span className="hub-score-lbl">{burn.label}</span></div>
@@ -1756,7 +1762,7 @@ function Scoreboard({ job, running }: { job: HubJob; running: boolean }) {
             <div key={r.id} className="hub-score-role" title={`${r.name} (${(r.resource === 'ollama' ? 'Retired local' : labelOf(r.provider))} ${r.model || 'no model'}): ${spendTruthLabel(jobSpendTruth(job,{roleId:r.id}))}${r.ceilingUsd ? ` of ${fmtUsd(r.ceilingUsd)} ceiling` : ''}`}>
               <span style={{ color: tintOf(r.provider) }}>{r.icon} {r.name}</span>
               <div className="hub-bar"><div className="hub-bar-fill" style={{ width: `${(spent / max) * 100}%`, background: tintOf(r.provider) }} />{r.ceilingUsd > 0 && <div className="hub-bar-ceiling" style={{ left: `${(r.ceilingUsd / max) * 100}%` }} />}</div>
-              <span className="hub-bar-val">{spendTruthLabel(jobSpendTruth(job,{roleId:r.id}))}</span>
+              <span className="hub-bar-val">{spendTruthParts(jobSpendTruth(job,{roleId:r.id})).figure}</span>
             </div>
           );
         })}

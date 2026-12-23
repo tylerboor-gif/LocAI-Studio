@@ -3,13 +3,19 @@ import type { PacketResult } from './packet';
 
 export interface PacketRun { key: string; state: 'running' | 'done' | 'web-off' | 'failed' | 'stopped'; step: string; done: number; total: number; at: number; text?: string; result?: PacketResult;
   /** v6.8.8.5 session 3 (Gate C1): what TIA is searching for now, or the pages she is reading now */
-  searching?: string; reading?: string[] }
+  searching?: string; reading?: string[];
+  /** v6.8.8.12 s2B (0.3): the brain reading the pages, by name ("Gemma 4 31B") */ reader?: string;
+  /** the model's name as its provider writes it, for Mini TIA's pill */ name?: string }
 const runs = new Map<string, PacketRun>();
 const listeners = new Set<() => void>();
 let revision = 0;
 export const subscribePacketRuns = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 export const packetRunsRevision = () => revision;
+/** v6.8.8.12 s2B (0.3): told only when this model's run changes. `packetRunFor(key)` is its snapshot: a new object per change. */
+export const subscribePacketRun = (key: string, f: () => void) => { let last = runs.get(key); return subscribePacketRuns(() => { const now = runs.get(key); if (now !== last) { last = now; f(); } }); };
 export const packetRunFor = (key: string): PacketRun | null => runs.get(key) ?? null;
+/** The newest look-up still going, for Mini TIA; null when none is. The same object until it moves on. */
+export const packetRunningNow = (): PacketRun | null => { let n: PacketRun | null = null; for (const r of runs.values()) if (r.state === 'running' && (!n || r.at >= n.at)) n = r; return n; };
 export function setPacketRun(r: PacketRun): void { runs.set(r.key, r); revision++; for (const f of [...listeners]) { try { f(); } catch { /* a reader never breaks the run */ } } }
 export function resetPacketRunsForTests(): void { runs.clear(); revision++; }
 export const WEB_OFF_TEXT = 'Web pages are off in Abilities, so TIA read nothing. Turn them on there and ask again.';
@@ -21,8 +27,22 @@ export const WEB_OFF_TEXT = 'Web pages are off in Abilities, so TIA read nothing
 export interface PacketRequestTarget { provider: string; model: string; firstSeenAt: number; account?: unknown; facts?: unknown }
 type PacketRunner = (target: PacketRequestTarget) => Promise<unknown>;
 let runner: PacketRunner | null = null;
-/** TIA's host registers what runs a packet; returns its undo. */
-export function setPacketRunner(f: PacketRunner): () => void { runner = f; return () => { if (runner === f) runner = null; }; }
+/** Which brain would read the pages now, as her settings stand, and whether his own key pays for it. */
+export interface PacketReader { label: string; paid: boolean }
+/** What says who would read, and when that may have changed (his Deep brain, paid card or cloud settings). */
+export interface PacketReaderSource { now: () => PacketReader | null; subscribe: (f: () => void) => () => void }
+let readers: PacketReaderSource | null = null;
+const readerListeners = new Set<() => void>(), tellReaders = () => { for (const f of [...readerListeners]) f(); };
+/** TIA's host registers what runs a packet, and what says who would read; returns its undo. */
+export function setPacketRunner(f: PacketRunner, source: PacketReaderSource | null = null): () => void {
+  runner = f; readers = source; const off = source?.subscribe(tellReaders); tellReaders();
+  return () => { off?.(); if (runner === f) { runner = null; readers = null; tellReaders(); } };
+}
+/** Null: Apple's on-device model, or TIA's host is not here. */
+export const packetReaderNow = (): PacketReader | null => { try { return readers?.now() ?? null; } catch { return null; } };
+export const subscribePacketReader = (f: () => void) => { readerListeners.add(f); return () => { readerListeners.delete(f); }; };
+/** The same as one text, for a page's snapshot. */
+export const packetReaderKey = (): string => { const r = packetReaderNow(); return r ? `${r.paid ? 'paid' : 'free'}:${r.label}` : ''; };
 /** Ask TIA to gather a model's facts. Throws when TIA's host is not mounted (nothing was started). */
 export async function requestPacketRun(target: PacketRequestTarget): Promise<void> {
   if (!runner) throw new Error('TIA is not ready in this window yet. Try again in a moment.');

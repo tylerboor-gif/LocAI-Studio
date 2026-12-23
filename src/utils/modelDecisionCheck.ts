@@ -42,11 +42,14 @@ export function modelCheckPlan(m: Pick<IntakeModel, 'provider' | 'model'>): Mode
 const KEY = 'locai:new-models:decision-check:v1', KEEP = 30;
 type Kept = DecisionCheckResult & { evidence: string };
 let kept: Record<string, Kept> | null = null, revision = 0;
+const checkRevisions = new Map<string, number>();
 const running = new Set<string>(), listeners = new Set<() => void>();
-const changed = () => { revision++; for (const f of [...listeners]) f(); };
+const changed = (key?: string) => { revision++; if (key) checkRevisions.set(key, (checkRevisions.get(key) ?? 0) + 1); for (const f of [...listeners]) f(); };
 const load = (): Record<string, Kept> => { if (!kept) { try { kept = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, Kept>; } catch { kept = {}; } } return kept ?? {}; };
 export const subscribeModelChecks = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 export const modelChecksRevision = (): number => revision;
+/** v6.8.8.12 s2B (0.3): changes only when THIS model's check does, so another model's check draws no other card. */
+export const modelCheckRevision = (key: string): number => checkRevisions.get(key) ?? 0;
 export const modelCheckRunning = (m: Pick<IntakeModel, 'provider' | 'model'>): boolean => running.has(intakeKey(m));
 const evidenceOf = (p: ModelCheckPlan) => contentKey({ input: p.input, asked: p.items.map(i => [i.label, (i.question as { instructions: string }).instructions]) });
 /** The check of the card as it stands, or null: facts that changed since are not vouched for by an older answer. */
@@ -57,12 +60,12 @@ export function modelCheckOf(m: Pick<IntakeModel, 'provider' | 'model'>, plan: M
 export async function checkModel(m: Pick<IntakeModel, 'provider' | 'model'>, o: { ready?: CheckReady; onSpend?: (usd: number, provider: string) => void } = {}): Promise<void> {
   const key = intakeKey(m), plan = modelCheckPlan(m);
   if (running.has(key) || !plan.items.length) return;
-  running.add(key); changed();
+  running.add(key); changed(key);
   try {
     const r = await runDecisionCheck({ items: plan.items, input: plan.input, purpose: { space: 'new-models', operation: 'model-decision-check', reason: 'Owner pressed Decision check on a new model', contextRef: key }, ...(o.ready ? { ready: o.ready } : {}), onSpend: o.onSpend });
     const all = { ...load(), [key]: { ...r, evidence: evidenceOf(plan) } };
     kept = Object.fromEntries(Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, KEEP));
     try { localStorage.setItem(KEY, JSON.stringify(kept)); } catch { /* shown for this run only */ }
-  } finally { running.delete(key); changed(); }
+  } finally { running.delete(key); changed(key); }
 }
 export function resetModelChecksForTests(): void { kept = null; running.clear(); changed(); }

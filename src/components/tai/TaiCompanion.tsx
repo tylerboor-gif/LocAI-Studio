@@ -5,6 +5,7 @@ import { CapabilitySwitch } from '../CapabilitySwitch';
 import { Card, DetailPill, IconButton, Segmented, Select, SettingRow, Surface } from '../ui';
 import { StageReadoutDrawer } from './StageReadoutDrawer';   // v6.8.8.10 s5 (Gate A)
 import { VISUAL_PREVIEW_STATES, previewLook, chooseVisualPreview, playVisualPreview, stopVisualPreview, previewYieldsTo, visualPreviewPlaying, visualPreviewChosen, subscribeVisualPreview, visualPreviewRevision, type VisualPreviewId } from './visualPreview';   // v6.8.8.10 s5 (A4)
+import { ResearchPill } from './ResearchPill';   // v6.8.8.12 s2B (0.3)
 import { BACKGROUND_LABEL, isBackgroundLook, type BackgroundLook } from './backgroundLook';   // v6.8.8.11 s2 (Gate A)
 import { deskPresence, deskPresenceStage } from '../../utils/tai/senses/deskPresence';
 /**
@@ -977,6 +978,7 @@ export function TaiCompanion({ thought = null, dockBadge, hands, doing, browserS
           {stateWord && !vpLook && !(conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && conversation.session.mode !== 'text') && (
             <span className="tai-dock-live" role="status" data-tai-dock-live data-tai-dock-background={bgNow ?? undefined}>{stateWord}</span>
           )}
+          <ResearchPill />
           {startLine && <span className="tai-dock-status" role="alert" data-tai-dock-start-error title={startLine}>{startLine}</span>}
           {nativeBuilding && !startLine && <span className="tai-dock-status" role="status" data-tai-native-building>{nativeBuilding}</span>}
           {handsStop}

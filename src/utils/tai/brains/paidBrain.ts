@@ -216,18 +216,18 @@ export function resetPaidBrainForTests(): void { resetPaidChoiceForTests(); rese
 
 /** F6/L1: a short one-text ask of the paid brain (the query writer's one line), metered like any paid turn. Throws when it
  *  cannot answer; the caller hands on to the next writer. */
-export async function paidAsk(system: string, prompt: string, signal: AbortSignal, engines: PaidEngines = {}, conversation?: string): Promise<string> {
+export async function paidAsk(system: string, prompt: string, signal: AbortSignal, engines: PaidEngines = {}, conversation?: string, /** v6.8.8.12 s2B (0.3): a longer answer (reading pages for a model's facts), under its own name */ o: { maxTokens?: number; surface?: string } = {}): Promise<string> {
   const ready = paidReadiness();
   if (!ready.ready) throw new Error(ready.reason);
-  const m = ready.model, key = keyOf(m.provider), trace = { actionId: newActionId('tia-paid-query'), surface: 'tia-query-writer', kind: 'initial' as const, budget: paidBudget() };
+  const m = ready.model, key = keyOf(m.provider), trace = { actionId: newActionId('tia-paid-query'), surface: o.surface ?? 'tia-query-writer', kind: 'initial' as const, budget: paidBudget() };
   const low = m.levels.includes('low') ? 'low' : m.defaultLevel;
   if (m.provider === 'gemini') {
-    const r = await (engines.gemini ?? geminiTurn)({ key, model: m.id, credentialTier: loadGeminiKeyTier(), contents: [{ role: 'user', parts: [{ text: prompt }] }], systemInstruction: system, thinkingLevel: low as never, maxOutputTokens: 1024, signal, identity: { singleShot: true }, trace });
+    const r = await (engines.gemini ?? geminiTurn)({ key, model: m.id, credentialTier: loadGeminiKeyTier(), contents: [{ role: 'user', parts: [{ text: prompt }] }], systemInstruction: system, thinkingLevel: low as never, maxOutputTokens: o.maxTokens ?? 1024, signal, identity: { singleShot: true }, trace });
     noteSpend(r.costUsd ?? null, { conversation: conversation ?? null, model: m.id, what: 'query' });
     return r.text;
   }
   let text = '', cost: number | null = null;
-  await (engines.claude ?? sendClaudeMessage)(key, [{ role: 'user', content: prompt }], { model: m.id, systemPrompt: system, maxTokens: 1024, temperature: 0, effort: claudeEffort(low), thinkingMode: 'adaptive', trace },
+  await (engines.claude ?? sendClaudeMessage)(key, [{ role: 'user', content: prompt }], { model: m.id, systemPrompt: system, maxTokens: o.maxTokens ?? 1024, temperature: 0, effort: claudeEffort(low), thinkingMode: 'adaptive', trace },
     t => { text += t; }, () => undefined, u => { cost = u.missing ? null : u.cost; }, signal);
   noteSpend(cost, { conversation: conversation ?? null, model: m.id, what: 'query' });
   return text;

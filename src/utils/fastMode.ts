@@ -8,7 +8,9 @@
 //   · Anthropic: `speed: "fast"`; the reply's `usage.speed` says what ran, and the cost follows it.
 //   · OpenAI: `service_tier: "fast"` on Responses; the reply's `service_tier` says what ran (`default` when it was not fast).
 //   · Google: `service_tier: "priority"` on Interactions (preview); an overflow runs as standard, is billed as standard, and says so.
-//   · Everyone else: not offered. "Grok 4.7 Fast" is Grok Build's, not the public API's.
+//   · xAI: `service_tier: "priority"` on Responses and Chat Completions (s2B); billed at the higher price only when the reply says
+//     `priority`. "Grok 4.7 Fast" is something else: Grok Build's, not the public API's, and never asked for here.
+//   · Everyone else: not offered.
 import { exactContractFor, type FastModeRequest } from '../data/exactModelContracts';
 import { fastOnlyRecordFor } from '../data/fastModeRecords';
 import { geminiExact } from '../data/geminiArgonContract';
@@ -24,14 +26,13 @@ export interface FastModeOffer {
 export type FastModeAnswer = { offered: true; offer: FastModeOffer; line: string } | { offered: false; reason: string };
 
 const NONE: Readonly<Record<string, string>> = {
-  xai: 'Grok 4.7 Fast is in Grok Build only, not on xAI’s public API.',
   kimi: 'Moonshot’s API has no fast mode LocAI holds a record of.', deepseek: 'DeepSeek’s API has no fast mode LocAI holds a record of.',
   zai: 'Z.ai’s API has no fast mode LocAI holds a record of.', alibaba: 'Alibaba’s API has no fast mode LocAI holds a record of.',
 };
 const keyOf = (provider: string) => (provider === 'gpt' ? 'openai' : provider === 'claude' ? 'anthropic' : provider === 'glm' ? 'zai' : provider);
 const money = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
-const offered = (offer: FastModeOffer): FastModeAnswer => ({ offered: true, offer,
-  line: `Costs ${offer.multiplier}× the standard price: ${money(offer.input)} in, ${money(offer.output)} out per 1M tokens.${offer.name === 'Priority' ? ' When Google is busy it runs as standard and is billed as standard.' : ''}${offer.preview ? ' Preview.' : ''}` });
+const offered = (offer: FastModeOffer, who = 'Google'): FastModeAnswer => ({ offered: true, offer,
+  line: `Costs ${offer.multiplier}× the standard price: ${money(offer.input)} in, ${money(offer.output)} out per 1M tokens.${offer.name === 'Priority' ? ` When ${who} is busy it runs as standard and is billed as standard.` : ''}${offer.preview ? ' Preview.' : ''}` });
 
 export function fastModeOf(provider: string, model: string): FastModeAnswer {
   const p = keyOf(provider);
@@ -41,7 +42,7 @@ export function fastModeOf(provider: string, model: string): FastModeAnswer {
     const m = c.priority.multiplier;
     return offered({ name: 'Priority', multiplier: m, input: round(price.input * m), output: round(price.output * m), preview: true, request: { body: { service_tier: 'priority' } } });
   }
-  if (p !== 'anthropic' && p !== 'openai') return { offered: false, reason: NONE[p] ?? 'LocAI holds no record of a fast mode for this model.' };
+  if (p !== 'anthropic' && p !== 'openai' && p !== 'xai') return { offered: false, reason: NONE[p] ?? 'LocAI holds no record of a fast mode for this model.' };
   const extra = fastOnlyRecordFor(p, model);
   if (extra) return offered({ name: 'Fast mode', multiplier: extra.multiplier, input: extra.input, output: extra.output, preview: extra.access === 'research-preview', request: extra.request });
   const c = exactContractFor(p, model), f = c?.pricing.fastMode;
@@ -50,7 +51,7 @@ export function fastModeOf(provider: string, model: string): FastModeAnswer {
   if (!f.request) return { offered: false, reason: `${c.label} has a fast price, but its record does not say how to ask for it.` };
   const r = exactRates(p, model, 0, { fast: true });
   if (!r?.ok) return { offered: false, reason: r ? r.reason : 'Its fast price is not known.' };
-  return offered({ name: 'Fast mode', multiplier: round(r.rates.input / c.pricing.input), input: r.rates.input, output: r.rates.output, preview: f.access === 'research-preview', request: f.request });
+  return offered({ name: p === 'xai' ? 'Priority' : 'Fast mode', multiplier: round(r.rates.input / c.pricing.input), input: r.rates.input, output: r.rates.output, preview: f.access === 'research-preview', request: f.request }, 'xAI');
 }
 const round = (n: number) => Math.round(n * 1e6) / 1e6;
 

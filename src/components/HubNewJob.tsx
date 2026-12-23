@@ -11,7 +11,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExtern
 import type { HubWorkspaceProps } from './HubWorkspace';
 import {
   bindJobToProject, buildCrewOf, chainedGoal, composerScopeFromState, defaultProjectScope, effectiveFailover, hubThreadStore, isStandaloneJob, jobHasExecuted, newJob, patchJob,
-  planRange, projectFileInventory, removeRepositoryFromJob, roleFromPreset, saveJobPreset, scopeForSelectedFiles, setBuildCrewPreference, workerFitness, type usePresets,
+  planRange, projectFileInventory, removeRepositoryFromJob, roleFromPreset, saveDraftFields, saveJobPreset, scopeForSelectedFiles, setBuildCrewPreference, workerFitness, type usePresets,
   type HubJob, type JobPreset, type JobSettings,
 } from '../utils/hub';
 import { crewFigure, draftNeeds, estimateFigure, goalFigure, goalWithAttached, goalWithoutAttached, sourcesFigure, type Figure } from '../utils/hubNewJob';
@@ -74,6 +74,8 @@ export interface ComposerActions {
   name: string; rename: (name: string) => void;
   /** The one thing that still needs Ty ("write the goal"), or null. */
   needs: string | null;
+  /** v6.8.8.12 s2B (0.2): writes what is typed here onto the saved draft, before the page is left for the quick box. */
+  keep?: () => void;
 }
 let composerActions: ComposerActions | null = null;
 const composerActionListeners = new Set<() => void>();
@@ -93,7 +95,7 @@ export function DraftHeaderActions({ onDiscard, discardScope }: { onDiscard: () 
     </div>
   );
 }
-export function DraftStrip({ fallbackName, stages, onDiscard, discardScope, needsYou }: { fallbackName: string; stages: ReactNode; /** v6.8.8.12 s2A (0.2): the other jobs that need Ty, as one pill */ needsYou?: ReactNode; onDiscard: () => void; discardScope: 'saved-draft' | 'composer' }) {
+export function DraftStrip({ fallbackName, stages, onDiscard, discardScope, needsYou, onQuickBox }: { fallbackName: string; stages: ReactNode; /** v6.8.8.12 s2B (0.2): back to the "What do you want?" box; the draft is kept */ onQuickBox?: () => void; /** v6.8.8.12 s2A (0.2): the other jobs that need Ty, as one pill */ needsYou?: ReactNode; onDiscard: () => void; discardScope: 'saved-draft' | 'composer' }) {
   const a = useComposerActions(), name = a?.name ?? fallbackName;
   return (
     <Surface as="div" className="hnj-strip" data-job-title-status>
@@ -103,7 +105,7 @@ export function DraftStrip({ fallbackName, stages, onDiscard, discardScope, need
         {needsYou}
       </div>
       <div className="hnj-strip-life" data-zone="progress" data-job-progress>{stages}</div>
-      <div data-zone="actions"><DraftHeaderActions onDiscard={onDiscard} discardScope={discardScope} /></div>
+      <div className="hnj-strip-actions" data-zone="actions">{onQuickBox && <Button variant="quiet" size="sm" data-quick-box title="Back to the “What do you want?” box. This draft is kept in the job list." onClick={() => { a?.keep?.(); onQuickBox(); }}>Quick box</Button>}<DraftHeaderActions onDiscard={onDiscard} discardScope={discardScope} /></div>
     </Surface>
   );
 }
@@ -181,7 +183,7 @@ export function Composer({ projects, presets, rolePresets, catalogs, connections
   const [replaceTeam, setReplaceTeam] = useState(false);
   const connectedPreset = (r: (typeof rolePresets)[number]) => {const c=connections.find(c=>c.id===providerIdForSpeaker(r.provider));const model=r.model || defaultTextModel(r.provider,catalogs[r.provider]);return !!c?.credentialPresent && c.configComplete!==false && !!model && !!catalogs[r.provider]?.some(m=>m.id===model) && workerFitness(roleFromPreset(r,model),{audio:false,textOnly:true,write:r.canWrite,tools:[],structuredOutput:r.kind==='lead'}).fit==='proven';};
   const suggestedCrew = [rolePresets.find(r=>r.kind==='lead'&&connectedPreset(r)),rolePresets.find(r=>r.kind!=='lead'&&r.canWrite&&connectedPreset(r))].filter((r):r is (typeof rolePresets)[number]=>!!r).map(r=>r.name);
-  const [crew, setCrew] = useState<string[]>(draft?.roles.length ? draft.roles.map(r => r.name) : seeded?.crew ?? (suggestedCrew.length===2?suggestedCrew:['Lead','Implementer']));
+  const [crew, setCrew] = useState<string[]>(draft?.roles.length ? draft.roles.map(r => r.name) : draft?.draftCrew ?? seeded?.crew ?? (suggestedCrew.length===2?suggestedCrew:['Lead','Implementer']));
   /* v6.6.4.2 — bind to the selected Project's durable files (all, unless a
      seed/draft already named a subset or explicit none). */
   const seedFileNames = Array.isArray(seed?.files) ? seed!.files.map(f => typeof f === 'string' ? f : f.name) : [];
@@ -428,7 +430,7 @@ export function Composer({ projects, presets, rolePresets, catalogs, connections
   /* v6.6.6.9 reissue (owner) — publish what the strip shows (effect, not render). */
   const draftSummary = `Crew: ${seats} roles · Files: ${inScope.length + rtFiles.length + attached.length} · Planning projection: ${planningPriceKnown ? `${fmtUsd(planEst.low)} – ${fmtUsd(planEst.high)}` : 'Unknown'} · Build Crew: ${buildCrew.enabled ? 'On' : 'Off'}${buildCrew.enabled ? ` · ${effectiveFailover(settings)}` : ''}`;
   useEffect(() => {
-    publishComposerActions({ canCreate, summary: draftSummary, name, rename: setName, needs, save: () => saveJobPreset({ name: name || 'Untitled preset', hint: goal.slice(0, 80), goal, crew, settings }),
+    publishComposerActions({ canCreate, summary: draftSummary, name, rename: setName, needs, ...(draft ? { keep: () => { saveDraftFields(draft.id, { name, goal, projectId, settings, afterJobId: afterJobId || undefined }); patchJob(draft.id, { draftCrew: crew, ...(preset ? { presetName: preset.name } : {}) }); } } : {}), save: () => saveJobPreset({ name: name || 'Untitled preset', hint: goal.slice(0, 80), goal, crew, settings }),
       create: () => onCreate({ name, goal: goalWithAttached(afterJobId ? chainedGoal(jobs.find(j => j.id === afterJobId)!, goal) : goal, draft ? attachedOf(draft.attachments ?? []) : briefAttached(pendingFiles)), projectId, preset, crew, settings, afterJobId: afterJobId || undefined, replaceTeam, sourceFiles: rtFiles, workspaceId: sourceSnapshot ? sourceWorkspaceId : undefined, ...(pendingFiles.length ? { files: pendingFiles } : {}) }) });
   });
   useEffect(() => () => publishComposerActions(null), []);

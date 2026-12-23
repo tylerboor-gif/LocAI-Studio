@@ -4,10 +4,10 @@
 import { Toggle } from './ui';
 import { fastModeOf } from '../utils/fastMode';
 
-const HAS_ONE: ReadonlySet<string> = new Set(['anthropic', 'claude', 'openai', 'gpt', 'gemini']);
+const HAS_ONE: ReadonlySet<string> = new Set(['anthropic', 'claude', 'openai', 'gpt', 'gemini', 'xai']);
 export function FastModeControl({ provider, model, on, onChange, disabled, row = false }: { provider: string; model: string; on: boolean; onChange: (on: boolean) => void; disabled?: boolean; /** a Hub seat's row: its label in the first column */ row?: boolean }) {
   if (!HAS_ONE.has(provider) || !model) return null;
-  const a = fastModeOf(provider, model), name = a.offered ? a.offer.name : provider === 'gemini' ? 'Priority' : 'Fast mode';
+  const a = fastModeOf(provider, model), name = a.offered ? a.offer.name : provider === 'gemini' || provider === 'xai' ? 'Priority' : 'Fast mode';
   const note = a.offered ? a.line : a.reason;
   if (row) return (
     <div className="hub-ctl-row" data-fast-mode={a.offered ? (on ? 'on' : 'off') : 'none'}>

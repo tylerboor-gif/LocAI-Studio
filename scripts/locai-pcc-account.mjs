@@ -34,7 +34,7 @@ export const reserveFor = (limitValue) => Math.ceil(Math.max(0, Math.floor(Numbe
 export const CHECK_BUDGET = 40, SLEEP_CAP = 15;
 export const LIMIT_WAIT_FIRST_MS = 30 * 60_000, LIMIT_WAIT_MAX_MS = 4 * 3_600_000;
 
-const CHECK_PURPOSES = new Set(['checkup', 'probe', 'test']);
+const CHECK_PURPOSES = new Set(['checkup', 'probe', 'test', /* v6.8.8.12 s2B: a new model's pages read for its facts */ 'facts']);
 /** What a call was for, as the account groups it: conversation (a turn, an escalation, or a row from before purposes were
  *  kept), sleep, or checks (check-ups, probes, tests). v6.8.8.7 s3 (F5): `prove`, the launcher's own call that proves a
  *  route answers at start, is its own kind (`proving`), never budgeted and never held back by the reserve. */

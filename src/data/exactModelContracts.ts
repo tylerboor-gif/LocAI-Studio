@@ -109,6 +109,8 @@ export interface FastModeRequest { body: Record<string, unknown>; betaHeader?: s
 
 /** v6.8.8.12 s2A (A2): how OpenAI is asked, on Responses. A record carries it only where its own facts price the tier. */
 const OPENAI_FAST: FastModeRequest = { body: { service_tier: 'fast' } };
+/** v6.8.8.12 s2B (0.1): xAI's Priority tier, on Responses and Chat Completions. */
+const XAI_PRIORITY: FastModeRequest = { body: { service_tier: 'priority' } };
 
 /* Owner-frozen build inputs (v6.6.6.6 plan §E), prices verified 2026-09-23. */
 export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
@@ -258,7 +260,8 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
     hostedTools: ['webSearch', 'fileSearch', 'imageGeneration', 'codeInterpreter', 'hostedShell', 'applyPatch', 'skills', 'computerUse', 'mcp', 'toolSearch'],
     pricing: { input: 2, output: 10, cachedInput: 0.10,
       batch: { status: 'unknown', reason: 'Not in the confirmed facts (wire-in-2-models.md, 2026-12-04).' },
-      fastMode: { status: 'unknown', reason: 'Not in the confirmed facts (wire-in-2-models.md, 2026-12-04).' },
+      /* v6.8.8.12 s2B (0.1): confirmed by Ty (owner), 2026-12-23: OpenAI's Fast tier at 2x, $4 / $20. */
+      fastMode: { status: 'priced', multiplier: 2, access: 'general', request: OPENAI_FAST },
       combinations: { fastBatch: 'not-documented', fastLongContext: 'not-documented' } },
     restrictions: [
       'Temperature is not supported: LocAI never sends temperature for this model.',
@@ -268,6 +271,7 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
     sources: [
       'https://developers.openai.com/api/docs/models/gpt-6.2-sol (read 2026-12-04: limits, modalities, thinking, temperature, tools, cached input $0.10)',
       'Ty (owner), 2026-12-04: $2 input / $10 output per 1M tokens',
+      'Ty (owner), 2026-12-23: Fast tier (service_tier "fast") at 2x',
       'https://developers.openai.com/api/docs/deprecations (read 2026-12-04)',
       'OpenAI model list, 2026-11-18 (id gpt-6.2-sol listed)',
     ],
@@ -276,7 +280,7 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
       'Release date not in the confirmed facts.',
       'Retirement: the Deprecations page (read 2026-12-04) was recorded as "Jun 11, 2026", a date before the id was listed (2026-11-18); not applied until the owner confirms it.',
       'Tool prices: unknown (a Business Pricing figure awaits owner confirmation).',
-      'Long-context tier, cache-write, Batch/Flex and Fast Mode pricing are not in the confirmed facts.',
+      'Long-context tier, cache-write, and Batch/Flex pricing are not in the confirmed facts.',
       'Calling restrictions (API-only, streaming, batch) were not stated concretely.',
     ],
     requestShapeTest: 'tests/provider-wire/v6886-gpt-6-2-sol.ts',
@@ -291,7 +295,8 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
     hostedTools: ['webSearch', 'fileSearch', 'imageGeneration', 'codeInterpreter', 'hostedShell', 'applyPatch', 'skills', 'computerUse', 'mcp', 'toolSearch'],
     pricing: { input: 8, output: 40, cachedInput: 0.40,
       batch: { status: 'unknown', reason: 'Not in the confirmed facts (wire-in-2-models.md, Astra section, 2026-12-04).' },
-      fastMode: { status: 'unknown', reason: 'Not in the confirmed facts (wire-in-2-models.md, Astra section, 2026-12-04).' },
+      /* v6.8.8.12 s2B (0.1): confirmed by Ty (owner), 2026-12-23: OpenAI's Fast tier at 2x, $16 / $80. */
+      fastMode: { status: 'priced', multiplier: 2, access: 'general', request: OPENAI_FAST },
       combinations: { fastBatch: 'not-documented', fastLongContext: 'not-documented' } },
     restrictions: [
       'Temperature is not supported: LocAI never sends temperature for this model.',
@@ -304,13 +309,14 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
       'https://developers.openai.com/api/docs/models/gpt-6.2-astra (read 2026-11-24: built-in tools, text+image in, text out, fine-tuning not supported, other names gpt-6.2-astra)',
       'https://developers.openai.com/api/docs/guides/function-calling?api-mode=responses (read 2026-11-24: function calling, structured output)',
       'OpenAI model list, 2026-11-18 (id gpt-6.2-astra listed)',
+      'Ty (owner), 2026-12-23: Fast tier (service_tier "fast") at 2x',
     ],
     verifiedOn: '2026-12-04',
     unknowns: [
       'Release date not in the confirmed facts.',
       'Retirement date: not found (looked 2026-11-24, 3 pages read; the value read was not for this model).',
       'Tool prices: unknown (a Pricing | OpenAI API figure awaits owner confirmation).',
-      'Long-context tier, cache-write, Batch/Flex and Fast Mode pricing are not in the confirmed facts.',
+      'Long-context tier, cache-write, and Batch/Flex pricing are not in the confirmed facts.',
     ],
     requestShapeTest: 'tests/provider-wire/v6886-gpt-6-2-astra.ts',
   },
@@ -364,10 +370,14 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
          Session 5 (X6): settled by Ty's screenshot of docs.grok.com/docs/models/grok-4.7 with "Show batch API pricing" switched on (2026-12-04):
          batch input $1.60, output $4.80, cached input $0.40 per 1M. The 20% covers cached input too, so a cached token in a batch is $0.40. */
       batch: { status: 'priced', multiplier: 0.8, appliesTo: ['input', 'output', 'cachedInput'] },
-      fastMode: { status: 'unsupported', reason: 'Grok 4.7 Fast is documented for Cursor and Grok Build only, not as a public API model.' },
-      combinations: { fastBatch: 'unsupported', fastLongContext: 'unsupported' } },
-    restrictions: ['US regional endpoint is priced at a 10% premium.', 'Long-context rate applies to the whole request above 200K input tokens.'],
-    sources: ['https://docs.x.ai/developers/grok-4-7', 'https://docs.x.ai/developers/models/grok-4.7', 'https://docs.grok.com/docs/models/grok-4.7'],
+      /* v6.8.8.12 s2B (0.1): Priority Processing, read 2026-12-23 on xAI's pricing page: 2x the standard rates for input, output, cached
+         and reasoning tokens, cache discount first; Chat Completions and Responses only, never Batch; billed at 2x only when the
+         reply says `service_tier: "priority"`. The page doubles "standard rates" and names no exception for long context, so a long
+         priority request is reserved at twice the long-context rates. "Grok 4.7 Fast" is another thing: Grok Build only. */
+      fastMode: { status: 'priced', multiplier: 2, access: 'general', request: XAI_PRIORITY },
+      combinations: { fastBatch: 'unsupported', fastLongContext: 'supported' } },
+    restrictions: ['Priority (service_tier "priority") costs 2x and is billed only when the reply confirms it. Grok 4.7 Fast is Grok Build only, not on the public API.', 'US regional endpoint is priced at a 10% premium.', 'Long-context rate applies to the whole request above 200K input tokens.'],
+    sources: ['https://docs.x.ai/developers/grok-4-7', 'https://docs.x.ai/developers/models/grok-4.7', 'https://docs.grok.com/docs/models/grok-4.7', 'https://docs.x.ai/developers/advanced-api-usage/priority-processing', 'https://docs.x.ai/developers/pricing'],
     /* Re-read 2026-12-04 (docs.x.ai now redirects to docs.grok.com): $2 / $0.50 cached / $6; above 200K input $4 / $1 / $12. */
     verifiedOn: '2026-12-04',
     unknowns: ['Whether a caller temperature is accepted'],

@@ -63,6 +63,12 @@ export function spendTruthLabel(truth: SpendTruth): string {
   /* v6.8.8.5 session 4 (Gate P): a derived figure says how it was derived (costBasis.ts). */
   return `${fmtUsd(truth.knownUsd)}${truth.kind==='provider-actual'?' actual':truth.kind==='derived'?` · ${DERIVED_WORDS}`:''}`;
 }
+/** v6.8.8.12 s2B (0.2): the same label in two parts, for a figure with its basis under it. Cause: the whole sentence ("$0.23 · derived
+ *  from token counts") stood in the figure's own narrow column, so it wrapped into a tall stack beside empty space. */
+export function spendTruthParts(truth: SpendTruth): { figure: string; basis: string } {
+  if (truth.unresolved) return truth.knownUsd>0?{figure:`≥ ${fmtUsd(truth.knownUsd)}`,basis:'known · total unresolved'}:{figure:'Unknown',basis:'total unresolved'};
+  return {figure:fmtUsd(truth.knownUsd),basis:truth.kind==='provider-actual'?'provider actual':truth.kind==='derived'?DERIVED_WORDS:'settled subtotal'};
+}
 export function attemptSpendTruth(jobId:string,attempt:import('./buildLedger').WorkerAttempt):SpendTruth {
   const rows=getLedger().filter(r=>r.jobId===jobId&&r.attemptId===attempt.id);
   const evidence=rows.map(rowSpendEvidence);

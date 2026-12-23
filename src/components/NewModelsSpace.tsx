@@ -6,21 +6,25 @@
    step's one button asks TIA to gather the facts, for free: before, a blue "Gather facts" beside it threw Ty into Interact › GPT
    with a research draft; that draft is under "More ways to do this". Picking a card is a light button, and a card is drawn
    again only when it or its facts change: before, one switch drew every card and read every fact again. What to do with the
-   picked ones is a bar at the foot of the page, in the page's own flow, opaque and full width. */
+   picked ones is a bar at the foot of the page, in the page's own flow, opaque and full width.
+   v6.8.8.12 session 2B (0.3). Each card listens for its own model only (its facts, its look-up, its check), so TIA filling in one
+   model draws one card, never the other 78. The page opens on the 12 newest or in progress; an untouched model's parameters are
+   one line until opened. */
 import { memo, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Button, ButtonRow, Disclosure, Field, Segmented, Select, Surface, SurfaceHead, TextArea } from './ui';
 import { DecisionCheckRows } from './DecisionCheckRows';
 import { decisionCheckReady } from '../utils/decisionCheck';
-import { checkModel, modelCheckOf, modelCheckPlan, modelCheckRunning, modelChecksRevision, subscribeModelChecks } from '../utils/modelDecisionCheck';
+import { JudgeSelect, useJudge } from './PlanDecisionCheck';
+import { checkModel, modelCheckOf, modelCheckPlan, modelCheckRevision, modelCheckRunning, subscribeModelChecks } from '../utils/modelDecisionCheck';
 import { candidateProblem,
   discoveries, pendingDiscoveries, setDiscoveryState, learnAndIntegrate, updatePacketFact,
   packetFor, confirmPacketPrices, unconfirmedPrices, fitsPacketField, localDay, PACKET_FIELDS, PACKET_FIELD_KIND,
-  type DiscoveredModel, type PacketFact, type PacketField, type PacketSurface, type QualificationPacket,
+  type DiscoveredModel, type ModelChange, type PacketFact, type PacketField, type PacketSurface, type QualificationPacket,
 } from '../utils/modelDiscovery';
-import { packetRunFor, packetRunsRevision, requestPacketRun, subscribePacketRuns } from '../utils/tai/analyst/runs';
+import { packetReaderKey, packetReaderNow, packetRunFor, requestPacketRun, subscribePacketReader, subscribePacketRun } from '../utils/tai/analyst/runs';
 import {
   RECENTLY_ADDED, STAGES, STAGE_NAMES, readinessMissing, factsChecklist, parameterRows, fieldGroupsFor, FIELD_LABEL, intakeKey, intakeKind, intakeStage, integrationBrief, integrationJob,
-  markReady, primaryAction, recordUpdates, recordUpdateJob, shortDate, stageSentence, subscribeIntake, generativeKind, type IntakeField, type IntakeKind, type IntakeModel, type IntakeStage,
+  markReady, primaryAction, recordUpdates, recordUpdateJob, shortDate, stageSentence, subscribeIntake, subscribeIntakeOf, intakeRevision, generativeKind, type IntakeField, type IntakeKind, type IntakeModel, type IntakeStage,
 } from '../utils/modelIntake';
 import { providerName } from '../utils/providerNames';
 
@@ -90,8 +94,8 @@ function PacketFactLine({ field, fact, offered, problem }: { field: PacketField;
 type AskTarget = Pick<DiscoveredModel, 'provider' | 'model' | 'firstSeenAt' | 'account' | 'facts'>;
 /** Asking TIA to look a model's facts up, and where that stands. TIA's host runs it (analyst/runs.ts): the Hub never imports the runner. */
 function useTiaPacket(model: AskTarget) {
-  useSyncExternalStore(subscribePacketRuns, packetRunsRevision, packetRunsRevision);
-  const run = packetRunFor(intakeKey(model)), packet = packetFor(model.provider, model.model);
+  const key = intakeKey(model), now = () => packetRunFor(key);
+  const run = useSyncExternalStore(useCallback(f => subscribePacketRun(key, f), [key]), now, now), packet = packetFor(model.provider, model.model);
   const [error, setError] = useState('');
   const ask = async () => { setError(''); try { await requestPacketRun(model as never); } catch (e) { setError(`It didn’t start: ${(e as Error).message}`); } };
   return { run, packet, error, ask: () => void ask(), looked: !!packet && PACKET_FIELDS.some(f => packet.facts[f]?.by === 'tia') };
@@ -103,7 +107,7 @@ function TiaPacket({ tiaRun }: { tiaRun: ReturnType<typeof useTiaPacket> }) {
   const running = run?.state === 'running';
   if (!run && !error && !tia.length) return null;
   return <div className="ui-stack" data-tia-packet>
-    {running && <p className="nm-status" role="status" data-tia-packet-progress>TIA is looking up the facts: {run!.step}{run!.total ? ` (${run!.done} of ${run!.total} facts)` : ''}.</p>}
+    {running && <p className="nm-status" role="status" data-tia-packet-progress>TIA is looking up the facts{run!.reader ? ` with ${run!.reader}` : ''}: {run!.step}{run!.total ? ` (${run!.done} of ${run!.total} facts)` : ''}.</p>}
     {/* v6.8.8.5 session 3 (Gate C1): what she is doing this moment: the words she searches for, or the pages she reads. */}
     {running && (run!.reading?.length || run!.searching) && <p className="nm-status" data-tia-packet-now>
       {run!.reading?.length ? <>Reading {run!.reading.map((u, i) => <span key={u}>{i ? ', ' : ''}<a href={u} target="_blank" rel="noreferrer">{hostOf(u)}</a></span>)}</> : <>Searching for “{run!.searching}”</>}
@@ -125,28 +129,49 @@ function TiaPacket({ tiaRun }: { tiaRun: ReturnType<typeof useTiaPacket> }) {
 
 /** v6.8.8.12 s2A (B2): one small paid look at the passages the card's facts were read from, by a model that only judges. */
 function ModelCheck({ model, onSpend }: { model: IntakeModel; onSpend?: NewModelsSpaceProps['onCheckSpend'] }) {
-  useSyncExternalStore(subscribeModelChecks, modelChecksRevision, modelChecksRevision);
+  const key = intakeKey(model), revision = () => modelCheckRevision(key);
+  useSyncExternalStore(subscribeModelChecks, revision, revision); useJudge();
   const plan = modelCheckPlan(model), running = modelCheckRunning(model), result = modelCheckOf(model, plan), ready = decisionCheckReady();
   if (!plan.items.length && !plan.byHand.length) return null;
   const off = !plan.items.length ? 'Nothing to check against: these facts were entered by hand or read before LocAI kept the page’s passage. Ask TIA to look again first.' : ready.ready ? '' : ready.reason;
   return <div className="nm-check" data-nm-check>
     <ButtonRow><Button size="sm" variant="secondary" data-nm-check-run disabled={!!off || running} title={off || (ready.ready ? `${ready.label} reads the passages these facts came from and says whether they really say so. Under a tenth of a cent.` : '')} onClick={() => void checkModel(model, { onSpend })}>{running ? 'Checking…' : result ? 'Check again' : 'Decision check'}</Button>
-      <span className="ui-note">{off || (ready.ready ? `${ready.label} · does each page really say it? · under $0.001` : '')}</span></ButtonRow>
+      {!off && <JudgeSelect disabled={running} />}<span className="ui-note">{off || (ready.ready ? `${ready.label} · does each page really say it? · under $0.001` : '')}</span></ButtonRow>
     {result && <DecisionCheckRows result={result} />}
     {result && plan.byHand.length > 0 && <p className="ui-note" data-nm-check-by-hand>Not checked, no passage kept: {plan.byHand.join(', ').toLowerCase()}.</p>}
   </div>;
 }
 
 type CardModel = IntakeModel & Partial<Pick<DiscoveredModel, 'account'>>;
-const ModelEntry = memo(function ModelEntry({ model, label, selectable, selected, onSelect, props, version }: {
-  model: CardModel; label?: string; selectable?: boolean; selected?: boolean; onSelect?: (key: string, next: boolean) => void; props: NewModelsSpaceProps; /** changes when any fact, mark or proof does */ version: number;
+/** Every parameter LocAI records for a model, grouped. Read only while it is shown: it walks every registry. */
+function ParameterRows({ model, groups, revision }: { model: CardModel; groups: ReturnType<typeof fieldGroupsFor>; revision: number }) {
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `revision` is this model's own change counter
+  const params = useMemo(() => parameterRows(model), [model, revision]);
+  return <div className="nm-params" data-nm-params aria-label="Every parameter LocAI records for it">
+    {groups.map(g => <section key={g.id} className="nm-param-group" data-param-group={g.id}>
+      <h5 className="nm-param-group-title">{g.label}</h5>
+      <ul className="nm-facts-list">
+        {params.filter(r => r.group === g.label).map(r => <li key={r.field} className={r.state === 'known' ? '' : 'is-unknown'} data-param={r.field} data-state={r.state} data-sent={r.sent.length ? 'yes' : undefined}>
+          {r.label}: {r.state === 'known' ? `${r.value} · ${r.source}` : r.state === 'unknown' ? `unknown (${r.reason})` : 'not known yet'}
+          {r.sent.length > 0 && <span className="nm-param-sent" title={`LocAI sends it as ${r.sent.join('; ')}`}> · sent with each request{r.state === 'known' ? '' : ', so it must be known before Mark ready'}</span>}
+        </li>)}
+      </ul>
+    </section>)}
+  </div>;
+}
+const ModelEntry = memo(function ModelEntry({ model, label, selectable, selected, onSelect, props }: {
+  model: CardModel; label?: string; selectable?: boolean; selected?: boolean; onSelect?: (key: string, next: boolean) => void; props: NewModelsSpaceProps;
 }) {
   const key = intakeKey(model);
-  /* Read once per change of the facts, never per click: each of these walks the registries for this model. */
-  const { stage, missing, checklist, params, groups, sentence, updates } = useMemo(() => { const at = intakeStage(model);
-    return { stage: at, missing: readinessMissing(model), checklist: factsChecklist(model), params: parameterRows(model), groups: fieldGroupsFor(model), sentence: stageSentence(model, at), updates: at >= 4 ? recordUpdates(model).length : 0 };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` is the registries' own change counter
-  }, [model, version]);
+  const now = () => intakeRevision(key), revision = useSyncExternalStore(useCallback(f => subscribeIntakeOf(key, f), [key]), now, now);
+  /* Read once per change of this model, never per click: each of these walks the registries for it. */
+  const { stage, missing, checklist, groups, sentence, updates, touched } = useMemo(() => { const at = intakeStage(model);
+    return { stage: at, missing: readinessMissing(model), checklist: factsChecklist(model), groups: fieldGroupsFor(model), sentence: stageSentence(model, at), updates: at >= 4 ? recordUpdates(model).length : 0,
+      touched: Object.values(packetFor(model.provider === 'gpt' ? 'openai' : model.provider, model.model)?.facts ?? {}).some(f => !!f.by) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `revision` is this model's own change counter
+  }, [model, revision]);
+  /* Who would read the pages: his own key may pay for it, and then the button says so. */
+  const readerKey = useSyncExternalStore(subscribePacketReader, packetReaderKey, packetReaderKey), reader = readerKey ? packetReaderNow() : null;
   const action = primaryAction(stage);
   const [handed, setHanded] = useState<string | null>(null);
   const [field, setField] = useState<IntakeField>(() => (generativeKind(model) ? 'gen.price' : 'pricing.input'));
@@ -155,6 +180,7 @@ const ModelEntry = memo(function ModelEntry({ model, label, selectable, selected
   const asDiscovered = model as DiscoveredModel;
   const packetOf = () => learnAndIntegrate({ provider: asDiscovered.provider as DiscoveredModel['provider'], model: model.model, firstSeenAt: model.firstSeenAt ?? Date.now(), account: asDiscovered.account });
   const tiaRun = useTiaPacket({ provider: asDiscovered.provider, model: model.model, firstSeenAt: model.firstSeenAt ?? 0, account: asDiscovered.account, facts: asDiscovered.facts }), gathering = tiaRun.run?.state === 'running';
+  const [paramsOpen, setParamsOpen] = useState<boolean | null>(null);
   const route = (surface: PacketSurface) => { const packet = packetOf(); props.onRoute?.(surface, packet); };
   const run = () => {
     if (!action) return;
@@ -195,9 +221,9 @@ const ModelEntry = memo(function ModelEntry({ model, label, selectable, selected
       <ButtonRow>
         {action
           ? <Button variant="primary" data-primary={action.id} disabled={(action.id === 'gather' && gathering) || (action.id === 'ready' && missing.length > 0) || (action.id === 'integrate' && !props.onIntegrate)} aria-describedby={`${idPrefix}-sentence`}
-              title={action.id === 'gather' ? 'TIA looks each fact up on the web in LocAI Browser, for free, and keeps a fact only when its page says it for this model. Prices wait for you to confirm.' : action.id === 'integrate' ? 'Opens the Hub with a job on LocAI\'s own code for this model: its gaps as the acceptance lines and its facts as a file. You see the crew and the estimate; nothing is spent until you press Start. Start is offered only when the crew can finish the job; if it cannot, the box says why before anything is spent.' : undefined} onClick={run}>{action.id === 'gather' && gathering ? 'TIA is gathering…' : action.label}</Button>
+              title={action.id === 'gather' ? `TIA looks each fact up on the web in LocAI Browser, for free${reader ? `, and ${reader.label} reads the pages${reader.paid ? ' on your own key, in about five short calls' : ''}` : ''}. She keeps a fact only when its page says it for this model. Prices wait for you to confirm.` : action.id === 'integrate' ? 'Opens the Hub with a job on LocAI\'s own code for this model: its gaps as the acceptance lines and its facts as a file. You see the crew and the estimate; nothing is spent until you press Start. Start is offered only when the crew can finish the job; if it cannot, the box says why before anything is spent.' : undefined} onClick={run}>{action.id === 'gather' && gathering ? 'TIA is gathering…' : action.id === 'gather' && reader?.paid ? `Ask TIA to gather facts (${reader.label}, your key)` : action.label}</Button>
           : <span className="nm-sentence">Nothing more to do.</span>}
-        {stage > 1 && stage < 4 && <Button variant="secondary" data-tia-packet-ask disabled={gathering} title="Free: TIA looks each fact up on the web again, in LocAI Browser." onClick={tiaRun.ask}>{gathering ? 'TIA is gathering…' : tiaRun.looked ? 'Ask TIA to look again' : 'Ask TIA to gather facts'}</Button>}
+        {stage > 1 && stage < 4 && <Button variant="secondary" data-tia-packet-ask disabled={gathering} title={reader?.paid ? `TIA looks each fact up on the web again, in LocAI Browser; ${reader.label} reads the pages on your own key.` : 'Free: TIA looks each fact up on the web again, in LocAI Browser.'} onClick={tiaRun.ask}>{gathering ? 'TIA is gathering…' : `${tiaRun.looked ? 'Ask TIA to look again' : 'Ask TIA to gather facts'}${reader?.paid ? ` (${reader.label}, your key)` : ''}`}</Button>}
         {/* v6.8.8.4 Gate D2: the brief download stays, as the secondary action. */}
         {/* v6.8.8.5 session 5 (X6): a wired-in model's record takes the price modes entered on the card, through the Hub. */}
         {stage >= 4 && props.onIntegrate && updates > 0 && <Button variant="secondary" data-nm-update-record
@@ -210,19 +236,11 @@ const ModelEntry = memo(function ModelEntry({ model, label, selectable, selected
       <ul className="nm-facts-list" aria-label="What is known" data-nm-facts>
         {checklist.map(f => <li key={f.id} className={f.known ? '' : 'is-unknown'} data-fact={f.id}>{f.label}: {f.known ? `known (${f.detail})` : 'not known yet'}</li>)}
       </ul>
-      {/* v6.8.8.5 session 2 (Gate B, B5): every parameter, grouped, none behind a caret. "Sent" marks what LocAI's request
-          builder for this provider puts on the wire: those must be known before Mark ready. */}
-      <div className="nm-params" data-nm-params aria-label="Every parameter LocAI records for it">
-        {groups.map(g => <section key={g.id} className="nm-param-group" data-param-group={g.id}>
-          <h5 className="nm-param-group-title">{g.label}</h5>
-          <ul className="nm-facts-list">
-            {params.filter(r => r.group === g.label).map(r => <li key={r.field} className={r.state === 'known' ? '' : 'is-unknown'} data-param={r.field} data-state={r.state} data-sent={r.sent.length ? 'yes' : undefined}>
-              {r.label}: {r.state === 'known' ? `${r.value} · ${r.source}` : r.state === 'unknown' ? `unknown (${r.reason})` : 'not known yet'}
-              {r.sent.length > 0 && <span className="nm-param-sent" title={`LocAI sends it as ${r.sent.join('; ')}`}> · sent with each request{r.state === 'known' ? '' : ', so it must be known before Mark ready'}</span>}
-            </li>)}
-          </ul>
-        </section>)}
-      </div>
+      {/* Gate B, B5: every parameter, grouped. "Sent" marks what LocAI's request builder for this provider puts on the wire: those
+          must be known before Mark ready. s2B (0.3): one line on a model nobody has looked at yet, open from "Facts gathered" on. */}
+      <Disclosure lazy title={`Parameters (${groups.reduce((n, g) => n + g.fields.length, 0)})`} data-nm-params-fold open={paramsOpen ?? (stage >= 2 || (touched && !gathering))} onOpenChange={setParamsOpen}>
+        <ParameterRows model={model} groups={groups} revision={revision} />
+      </Disclosure>
       {handed !== null && <>
         <p className="nm-status" role="status" data-nm-handed>Saved as wire-in-{model.model}.md and copied. Wiring a model in changes LocAI&rsquo;s own code, so a builder has to do it; this app can&rsquo;t.</p>
         <Disclosure title="The brief" defaultOpen><TextArea readOnly width="full" rows={10} className="nm-brief-text" value={handed} aria-label={`Brief for ${label ?? model.model}`} onFocus={e => e.currentTarget.select()} /></Disclosure>
@@ -247,27 +265,55 @@ const ModelEntry = memo(function ModelEntry({ model, label, selectable, selected
   );
 });
 
+/** How many cards a list opens with; the rest are one press away. */
+export const CARDS_SHOWN = 12;
+interface PageData { all: DiscoveredModel[]; dismissed: DiscoveredModel[]; stages: ReadonlyMap<string, IntakeStage> }
+/** What the page itself reads. A change that names one model re-reads that model alone; the same object back means nothing the page
+ *  shows outside that model's own card changed. */
+function readPage(prev?: PageData, change?: ModelChange): PageData {
+  const recent = RECENTLY_ADDED.find(m => intakeKey(m) === change?.key), one = prev && change ? prev.all.find(m => intakeKey(m) === change.key) ?? recent : undefined;
+  if (prev && change && !change.list) {
+    if (!one) return prev;
+    const at = intakeStage(one);
+    return prev.stages.get(change.key) === at ? prev : { ...prev, stages: new Map(prev.stages).set(change.key, at) };
+  }
+  const all = pendingDiscoveries(), kept = change ? prev?.stages : undefined;
+  return { all, dismissed: discoveries({ includeDismissed: true }).filter(d => d.dismissed && d.lifecycle === 'new'),
+    stages: new Map<string, IntakeStage>([...all, ...RECENTLY_ADDED].map(m => { const k = intakeKey(m); return [k, (k !== change?.key ? kept?.get(k) : undefined) ?? intakeStage(m)]; })) };
+}
+/** One group of cards: the newest, with those on their way in always among them, and the rest on demand. In the list's own order,
+ *  so a card does not move while its facts come in. */
+function CardList({ items, stageOf, children }: { items: DiscoveredModel[]; stageOf: (m: DiscoveredModel) => IntakeStage; children: (d: DiscoveredModel) => React.ReactNode }) {
+  const [all, setAll] = useState(false), more = items.length > CARDS_SHOWN;
+  const going = (d: DiscoveredModel) => stageOf(d) > 1 || packetRunFor(intakeKey(d))?.state === 'running';
+  const first = new Set([...items.filter(going), ...items.filter(d => !going(d))].slice(0, CARDS_SHOWN));
+  return <>
+    <div className="nm-grid" data-nm-list>{(all || !more ? items : items.filter(d => first.has(d))).map(children)}</div>
+    {more && <ButtonRow className="nm-more"><Button variant="secondary" data-nm-show-all aria-expanded={all} onClick={() => setAll(v => !v)}>{all ? `Show the newest ${CARDS_SHOWN}` : `Show all (${items.length})`}</Button></ButtonRow>}
+  </>;
+}
+
 export function NewModelsSpace(props: NewModelsSpaceProps) {
-  const [version, setVersion] = useState(0);
+  const [page, setPage] = useState<PageData>(readPage);
   const [provider, setProvider] = useState<string>('all');
   const [kind, setKind] = useState<IntakeKind | 'all'>('all');
+  const [find, setFind] = useState('');
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [undo, setUndo] = useState<string[]>([]);
   const [batchError, setBatchError] = useState('');
-  useEffect(() => subscribeIntake(() => setVersion(v => v + 1)), []);
-
-  // Read when something changed, not on every click: the same records keep their cards from being drawn again.
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` is the stores' own change counter
-  const { all, dismissed, stages } = useMemo(() => { const all = pendingDiscoveries(); return { all, dismissed: discoveries({ includeDismissed: true }).filter(d => d.dismissed && d.lifecycle === 'new'),
-    stages: new Map<string, IntakeStage>([...all, ...RECENTLY_ADDED].map(m => [intakeKey(m), intakeStage(m)])) }; }, [version]);
+  // A change of one model's facts draws its own card; the page is drawn again only when its lists or a stage changed.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- one subscription for the page's life; `now` follows every change
+  useEffect(() => { let now = page; return subscribeIntake(change => { const next = readPage(now, change); if (next !== now) { now = next; setPage(next); } }); }, []);
+  const { all, dismissed, stages } = page;
   const stageOf = (m: Pick<IntakeModel, 'provider' | 'model'>) => stages.get(intakeKey(m)) ?? 1;
   const providers = useMemo(() => [...new Set(all.map(d => d.provider))].sort(), [all.map(d => d.provider).join(',')]);
-  const shown = all.filter(d => (provider === 'all' || d.provider === provider) && (kind === 'all' || intakeKind(d) === kind));
+  const words = find.trim().toLowerCase();
+  const shown = all.filter(d => (provider === 'all' || d.provider === provider) && (kind === 'all' || intakeKind(d) === kind) && (!words || `${d.model} ${d.facts?.displayName ?? ''} ${providerName(d.provider)}`.toLowerCase().includes(words)));
   const chat = shown.filter(d => intakeKind(d) === 'chat');
   const other = shown.filter(d => intakeKind(d) !== 'chat');
   // The count says exactly what the current filters list. With all kinds, only the chat models are open; the rest sit in the folded group.
   const scope = [kind === 'all' ? 'all kinds' : `${kind} only`, provider === 'all' ? '' : providerName(provider)].filter(Boolean).join(' · ');
-  const countLabel = `${shown.length} of ${all.length} · ${scope}${kind === 'all' && other.length ? ` (${chat.length} chat shown here, ${other.length} other kinds in the folded group below)` : ''}`;
+  const countLabel = `${shown.length} of ${all.length} · ${scope}${kind === 'all' && other.length ? ` (${chat.length} chat, ${other.length} other kinds in the folded group below)` : ''}`;
   /* v6.8.8.5 session 2 (Gate B, B1): a model under "Recently added" that is not wired in yet can be picked too (Carbon and
      Hydrogen on 12-03). */
   const recentOpen = RECENTLY_ADDED.filter(m => stageOf(m) < 4);
@@ -294,7 +340,8 @@ export function NewModelsSpace(props: NewModelsSpaceProps) {
     try { const req = integrationJob(ready); setSelected(new Set()); props.onIntegrate?.(req); }
     catch (error) { setBatchError(error instanceof Error ? error.message : String(error)); }
   };
-  const list = (items: DiscoveredModel[]) => items.map(d => <ModelEntry key={intakeKey(d)} model={d} selectable selected={selected.has(intakeKey(d))} onSelect={pick} props={props} version={version} />);
+  const card = (d: DiscoveredModel) => <ModelEntry key={intakeKey(d)} model={d} selectable selected={selected.has(intakeKey(d))} onSelect={pick} props={props} />;
+  const listKey = `${provider}:${kind}:${words}`;
 
   return (
     <div className="nm-page"><div className="nm-space" data-new-models-space data-batch={chosen.length ? '' : undefined}>
@@ -303,19 +350,20 @@ export function NewModelsSpace(props: NewModelsSpaceProps) {
         <div className="nm-filters" role="group" aria-label="Filter new models">
           <Select<string> label="Provider" value={provider} width="sm" onChange={setProvider}
             options={[{ value: 'all', label: 'All providers' }, ...providers.map(p => ({ value: p, label: providerName(p) }))]} />
+          <Field aria-label="Find a model" placeholder="Find a model" width="sm" type="search" value={find} data-nm-find onChange={e => setFind(e.target.value)} />
           <Segmented<IntakeKind | 'all'> label="Kind of model" tabs={KIND_TABS} value={kind} onChange={setKind} />
           <span className="nm-shown" data-nm-shown aria-live="polite">{countLabel}</span>
         </div>
-        <p className="nm-sentence" data-nm-pick-help>&ldquo;Ask TIA to gather facts&rdquo; looks them up on the web for free and calls no paid model. &ldquo;Select for batch&rdquo; picks a card: picked models that are ready go to the Hub together, in one job, and picked new ones can be marked not for LocAI. Selecting changes nothing by itself.</p>
+        <p className="nm-sentence" data-nm-pick-help>&ldquo;Ask TIA to gather facts&rdquo; looks them up on the web for free. Her own deep brain reads the pages; when that is a paid model, the button says so. &ldquo;Select for batch&rdquo; picks a card: picked models that are ready go to the Hub together, in one job, and picked new ones can be marked not for LocAI. Selecting changes nothing by itself.</p>
       </Surface>
 
       {undo.length > 0 && <p className="nm-status" role="status" data-nm-undo>Marked {undo.length} {undo.length === 1 ? 'model' : 'models'} as not for LocAI. <Button size="sm" variant="quiet" onClick={undoDismiss}>Undo</Button></p>}
       {batchError && <p className="ui-alert" role="alert">{batchError}</p>}
 
-      {chat.length > 0 && <><h3 className="nm-group-title">Chat models · {chat.length}</h3><div className="nm-grid">{list(chat)}</div></>}
+      {chat.length > 0 && <><h3 className="nm-group-title">Chat models · {chat.length}</h3><CardList key={listKey} items={chat} stageOf={stageOf}>{card}</CardList></>}
       {other.length > 0 && (
-        <Disclosure key={kind} title={`Image, video, audio and other models · ${other.length}`} hint="Not Squad models" defaultOpen={kind !== 'all' && kind !== 'chat'} data-nm-nonchat>
-          <div className="nm-grid">{list(other)}</div>
+        <Disclosure lazy key={kind} title={`Image, video, audio and other models · ${other.length}`} hint="Not Squad models" defaultOpen={kind !== 'all' && kind !== 'chat'} data-nm-nonchat>
+          <CardList key={listKey} items={other} stageOf={stageOf}>{card}</CardList>
         </Disclosure>
       )}
       {!shown.length && <Surface level={1}><p className="nm-sentence" data-nm-empty>{all.length ? 'Nothing matches these filters.' : 'No new models right now. When a provider lists one LocAI has not seen, it shows up here.'}</p></Surface>}
@@ -332,7 +380,7 @@ export function NewModelsSpace(props: NewModelsSpaceProps) {
 
       <section className="nm-section" aria-labelledby="nm-recent" data-nm-recent>
         <h3 id="nm-recent" className="nm-group-title">Recently added</h3>
-        <div className="nm-grid">{RECENTLY_ADDED.map(m => { const open = stageOf(m) < 4; return <ModelEntry key={intakeKey(m)} model={m} label={m.label} props={props} selectable={open} selected={open && selected.has(intakeKey(m))} onSelect={pick} version={version} />; })}</div>
+        <div className="nm-grid">{RECENTLY_ADDED.map(m => { const open = stageOf(m) < 4; return <ModelEntry key={intakeKey(m)} model={m} label={m.label} props={props} selectable={open} selected={open && selected.has(intakeKey(m))} onSelect={pick} />; })}</div>
       </section>
 
       <Disclosure title="What counts as wired in" data-nm-rules>

@@ -15,7 +15,7 @@
 // (`exactModelContracts`, `geminiArgonContract`, the price tables). Family rules are never evidence for a new id.
 
 import {
-  PACKET_FIELDS, pricingAuthorityFor, reconcileRawId, packetFor, isHubCandidate, subscribeDiscoveries, fitsPacketField, localDay, modelClassFor, PRICE_MODE_FIELDS, isPriceModeField,
+  PACKET_FIELDS, pricingAuthorityFor, reconcileRawId, packetFor, isHubCandidate, subscribeDiscoveries, modelRevision, type ModelChange, type ModelListener, fitsPacketField, localDay, modelClassFor, PRICE_MODE_FIELDS, isPriceModeField,
   type PacketField, type PacketFact, type PriceModeField, type RawModelFacts,
 } from './modelDiscovery';
 import { modelSelectable, type ModelSurface } from './hubRoster';
@@ -72,11 +72,17 @@ export const RECENTLY_ADDED: ReadonlyArray<IntakeModel & { label: string }> = [
 // ── Two small owner flags (this Mac only): "Mark ready" and "sent one real message" ───────────────────────────────────────
 const PROVEN_KEY = 'locai:model-intake:proven-message:v1';
 const READY_KEY = 'locai:model-intake:ready:v1';
-const listeners = new Set<() => void>();
+const listeners = new Set<ModelListener>(), flagRevisions = new Map<string, number>();
+let everyFlag = 0;
+function tell(key?: string): void { if (key) flagRevisions.set(key, (flagRevisions.get(key) ?? 0) + 1); else everyFlag++; const change: ModelChange | undefined = key ? { key, list: false } : undefined; listeners.forEach(fn => fn(change)); }
 const readMap = (key: string): Record<string, number> => { try { const v = JSON.parse(localStorage.getItem(key) ?? '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };
-const writeMap = (key: string, value: Record<string, number>) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage unavailable: the flag simply does not stick */ } listeners.forEach(fn => fn()); };
-/** Re-render when an intake flag changes, a discovery changes, or the roster changes. */
-export function subscribeIntake(fn: () => void): () => void { listeners.add(fn); const off = subscribeDiscoveries(fn); return () => { listeners.delete(fn); off(); }; }
+const writeMap = (key: string, value: Record<string, number>, model: string) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage unavailable: the flag simply does not stick */ } tell(model); };
+/** Told when an intake flag, a discovery, a model's facts or the roster changes; with the one model it is about when it is one. */
+export function subscribeIntake(fn: ModelListener): () => void { listeners.add(fn); const off = subscribeDiscoveries(fn); return () => { listeners.delete(fn); off(); }; }
+/** v6.8.8.12 s2B (0.3): told only when THIS model changed (or anything may have): one card, never the other 78. */
+export const subscribeIntakeOf = (key: string, fn: () => void): (() => void) => subscribeIntake(change => { if (!change || change.key === key) fn(); });
+/** Changes when anything shown about this model may have. */
+export const intakeRevision = (key: string): number => modelRevision(key) + everyFlag + (flagRevisions.get(key) ?? 0);
 
 /* v6.8.8.5 session 2 (Gate B, B2): the proof is tied to the build it was sent on. Before, it was written once per model and
    never updated, so a message sent before a model was wired in (or re-wired) went on counting for every later build. Now it
@@ -92,7 +98,7 @@ export function recordProvenMessage(provider: Provider | 'gpt', model: string, n
   const map = readMap(PROVEN_KEY), revs = readRevs();
   if (map[key] && revs[key] === commit) return;
   try { localStorage.setItem(PROVEN_REV_KEY, JSON.stringify({ ...revs, [key]: commit })); } catch { /* the time still sticks */ }
-  writeMap(PROVEN_KEY, { ...map, [key]: now });
+  writeMap(PROVEN_KEY, { ...map, [key]: now }, key);
 }
 export const hasProvenMessage = (m: Pick<IntakeModel, 'provider' | 'model'>): boolean => !!readMap(PROVEN_KEY)[intakeKey(m)];
 /** When the proof was sent and on which build (commit), or undefined. `commit` is absent for a proof saved before session 2. */
@@ -104,9 +110,9 @@ export function provenMessage(m: Pick<IntakeModel, 'provider' | 'model'>): { at:
 }
 /** The proof was sent on this build (or the build is not known here, as in tests). */
 export const provenOnThisBuild = (m: Pick<IntakeModel, 'provider' | 'model'>, commit = buildCommit()): boolean => { const p = provenMessage(m); return !!p && (commit === 'unknown' || p.commit === commit); };
-export function markReady(m: Pick<IntakeModel, 'provider' | 'model'>, now = Date.now()): void { writeMap(READY_KEY, { ...readMap(READY_KEY), [intakeKey(m)]: now }); }
+export function markReady(m: Pick<IntakeModel, 'provider' | 'model'>, now = Date.now()): void { writeMap(READY_KEY, { ...readMap(READY_KEY), [intakeKey(m)]: now }, intakeKey(m)); }
 export const isMarkedReady = (m: Pick<IntakeModel, 'provider' | 'model'>): boolean => !!readMap(READY_KEY)[intakeKey(m)];
-export function __resetIntakeForTests(): void { try { localStorage.removeItem(PROVEN_KEY); localStorage.removeItem(PROVEN_REV_KEY); localStorage.removeItem(READY_KEY); } catch { /* */ } listeners.forEach(fn => fn()); }
+export function __resetIntakeForTests(): void { try { localStorage.removeItem(PROVEN_KEY); localStorage.removeItem(PROVEN_REV_KEY); localStorage.removeItem(READY_KEY); } catch { /* */ } tell(); }
 
 // ── Plain-words formatting ────────────────────────────────────────────────────────────────────────────────────────────────
 export const sourceName = (p: Provider | 'gpt'): string => providerCompanyName(norm(p));   // v6.8.8.5 session 4 (Gate D): one table, in providerNames.ts

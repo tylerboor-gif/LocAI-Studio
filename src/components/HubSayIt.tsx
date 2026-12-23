@@ -25,7 +25,7 @@ import { liveProofOffer, type LiveProofOffer } from '../utils/hubProof';
 import { buildConsentNeeded, opensSheetFirst, SHEET_FIRST_LABEL, SHEET_FIRST_TITLE } from '../utils/hubBuild';
 import { showBuildSheet } from './HubBuildSheet';
 import { Button, ButtonRow, Disclosure, Surface, SurfaceHead, TextArea } from './ui';
-import { PlanDecisionCheck } from './PlanDecisionCheck';
+import { PlanCheckSwitch, PlanDecisionCheck } from './PlanDecisionCheck';
 import { BranchSelect, useRepositoryBranches } from './BranchSelect';
 import { branchFor } from '../utils/repositoryBranches';
 import { AttachFiles, useFileDrop, usePendingFiles } from './HubAttach';
@@ -123,6 +123,8 @@ export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChange
       )}
       {notReady && <p className="hub-brief-problem" role="status" data-brief-not-ready>Not ready to start: {notReady}</p>}
       {defaults && <p className="hub-brief-crew" data-brief-defaults>{defaults}{onChangeDefaults && <> · <Button variant="quiet" size="sm" data-brief-defaults-change title="Open the job settings: where the files live, how many tasks run at once, and spending." onClick={onChangeDefaults}>change</Button></>}</p>}
+      {/* v6.8.8.12 s2B (0.2): the same switch as on the hand set-up and the plan; one preference on this Mac. */}
+      <PlanCheckSwitch />
       <ButtonRow>
         {/* v6.8.8.4 Gate D3 [T]: Start wears the Lead's provider accent (--provider-accent); its estimate is for this crew. */}
         <Button variant="primary" className="hub-brief-start" data-brief-start data-provider-accent={accent ? lead?.provider : undefined} style={accent ? { '--provider-accent': accent } as CSSProperties : undefined}

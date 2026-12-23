@@ -2,18 +2,26 @@
 // On the plan's own card (HubSayIt PlanReply), above the Board, and the same switch under "How should it run?" on a new job. The
 // switch is one preference on this Mac, off until Ty turns it on. Go never waits for the check.
 import { useEffect, useSyncExternalStore } from 'react';
-import { Button, Toggle } from './ui';
+import { Button, Select, Toggle } from './ui';
 import { DecisionCheckRows } from './DecisionCheckRows';
-import { decisionCheckReady } from '../utils/decisionCheck';
+import { chooseJudge, chosenJudge, decisionCheckReady, judgesConnected, subscribeJudge, type JudgeId } from '../utils/decisionCheck';
 import { checkPlan, planCheckKey, planCheckOn, planCheckRunning, planDecisionOf, setPlanCheckOn, subscribePlanCheck } from '../utils/hubPlanDecision';
 import type { HubJob } from '../utils/hub';
 
 export const usePlanCheckOn = (): boolean => useSyncExternalStore(subscribePlanCheck, planCheckOn, planCheckOn);
+export const useJudge = (): JudgeId => useSyncExternalStore(subscribeJudge, chosenJudge, chosenJudge);
+/** v6.8.8.12 s2B (0.2): which cloud judge a Decision check asks. Only a choice while both keys are connected; else nothing. */
+export function JudgeSelect({ disabled = false }: { disabled?: boolean }) {
+  const judge = useJudge(), can = judgesConnected();
+  if (can.length < 2) return null;
+  return <Select<JudgeId> label="Who judges" width="sm" portal disabled={disabled} value={judge} options={can.map(j => ({ value: j.id, label: j.judge.candidate.label }))} onChange={chooseJudge} data-decision-judge={judge} />;
+}
 export function PlanCheckSwitch() {
+  useJudge();
   const on = usePlanCheckOn(), ready = decisionCheckReady();
   return (
     <div className="dchk-switch" data-plan-check-switch={on ? 'on' : 'off'}>
-      <Toggle label="Decision check" showLabel checked={on} disabled={!on && !ready.ready} onChange={setPlanCheckOn} />
+      <div className="dchk-switch-line"><Toggle label="Decision check" showLabel checked={on} disabled={!on && !ready.ready} onChange={setPlanCheckOn} /><JudgeSelect /></div>
       <p className="ui-note">{ready.ready ? `Before you press Go, ${ready.label} reads the plan and flags a task its seat cannot do, work you did not ask for, and lines nobody took. It is sent the plan’s words, no file contents. Under a tenth of a cent for most plans.` : ready.reason}</p>
     </div>
   );

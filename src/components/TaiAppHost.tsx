@@ -12,6 +12,7 @@ import { registerDeepChoiceHost } from '../utils/tai/brains/deepChoice';
 import { taiPrefGet, taiPrefSet } from '../utils/tai/prefsStore';
 import { observeVoiceStartFailure } from '../utils/tai/voiceStartFailure';   // v6.8.8 Gate A2 (A2-5): a voice start that could not start is in TIA Activity
 import { setPacketRunner } from '../utils/tai/analyst/runs';
+import { deepReaderSource } from '../utils/tai/analyst/deepAsk';
 import { registerSpeedScriptHost } from '../utils/tai/telemetry/speedScript';
 import { taiJobs, registerJobRerun } from '../utils/tai/jobs/client';
 import { startStanding, sayWhenQuiet, countSaid, registerSuggestionHost, type StandingHost } from '../utils/tai/standing/live';
@@ -254,7 +255,8 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   /* v6.8.8.3 Gate B: TIA is always there. Before, an archived Test Lab experiment record switched her off; Test Lab is
      gone from the UI, so nothing could switch her back on. The saved records are untouched. */
   // v6.8.8 Gate A (item 2): the New models card asks TIA for a model's facts; her host runs it (never the Hub itself).
-  useEffect(() => setPacketRunner(async target => { const { preparePacketFor } = await import('../utils/tai/analyst/live'); await preparePacketFor(target as never, { requestedBy: 'owner-intent' }); }), []);
+  // v6.8.8.12 s2B (0.3): and says which of her brains would read the pages, so the card can say when his own key pays.
+  useEffect(() => setPacketRunner(async target => { const { preparePacketFor } = await import('../utils/tai/analyst/live'); await preparePacketFor(target as never, { requestedBy: 'owner-intent' }); }, deepReaderSource), []);
   const taiMounted = true;
 
   const [error, setError] = useState('');

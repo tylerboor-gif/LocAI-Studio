@@ -1,7 +1,9 @@
 // ── analyst/live.ts (v6.8.8 Gate A, item 2) — the real reads and the local model behind "look into it" ──
 //
 //   · The local model: Apple's on-device model, as a typed read (senses › appleModel › decide, temperature 0), the same
-//     call the routing decision and the pointing question use. Nothing leaves this Mac. No cloud or paid model is wired.
+//     call the routing decision and the pointing question use. Nothing leaves this Mac. Clean-up has no other.
+//   · v6.8.8.12 s2B (0.3): a new model's facts are read by her active deep brain first (deepAsk.ts, under his settings), and by
+//     Apple's on-device model when none is ready.
 //   · Clean-up reads: open GitHub issues (githubClient, read only), the last commits (the launcher's `git log` on its own
 //     clone), and Hub job history (ids, names, states, dates; handed over by the app, controls/seam.ts). Read only, all of it.
 //   · Packet reads: LocAI Browser's free web search and page reader, through the one dispatcher (web.search, web.fetch;
@@ -19,7 +21,7 @@ import { PRICE_SOURCES } from '../../pricingProvenance';
 import { heavyIdleAllowed, idleCheck } from '../standing/client';
 import type { BeatReason } from '../standing/heartbeat';
 import { listGitHubIssues, listRecentCommits } from '../../githubClient';
-import { learnAndIntegrate, onSites, packetFor, pendingDiscoveries, providerSites, updatePacketFact, type DiscoveredModel } from '../../modelDiscovery';
+import { docHosts, learnAndIntegrate, onSites, packetFor, pendingDiscoveries, providerSites, updatePacketFact, type DiscoveredModel } from '../../modelDiscovery';
 import { intakeKey } from '../../modelIntake';
 import { resolveModelName } from '../../modelNames';
 import { cleanupStore, loadAnalyst, setLastCleanupAt, writeFinding } from './store';
@@ -27,6 +29,7 @@ import { lookInto } from './lookInto';
 import { cleanupInDowntime, type DowntimeOutcome } from './downtime';
 import type { CleanupReads, JobRead } from './cleanup';
 import type { PacketProgress, PacketWeb, RankedPassage, WebPage } from './packet';
+import { createDeepAsk } from './deepAsk';
 import type { LocalAsk } from './verify';
 import { hubHistory } from '../controls/seam';
 import { packetRunFor, setPacketRun as setRun, WEB_OFF_TEXT, type PacketRun } from './runs';
@@ -87,7 +90,7 @@ const readerText = (d: WebDoc) => d.method === 'text-form' ? markdownToReaderTex
  *  provider's (`first`) are read before any result. TIA's working state says what she searches for and which pages she is
  *  reading, as it happens (Mini TIA's pill, publishExecution; the card, `seen`). A read that finds nothing for a reason
  *  other than "no results" throws that reason in words. */
-export function liveWeb(requestedBy: RequestedBy, sites: readonly string[] = []): PacketWeb {
+export function liveWeb(requestedBy: RequestedBy, sites: readonly string[] = [], /** s2B (0.3): the hosts of the API documentation, asked first */ docSites: readonly string[] = []): PacketWeb {
   return {
     pagesOn: () => webPagesOn(),
     async read(query, signal, seen, first = []) {
@@ -100,7 +103,7 @@ export function liveWeb(requestedBy: RequestedBy, sites: readonly string[] = [])
       };
       const results: Array<{ url: string }> = first.map(url => ({ url }));
       let miss = '';
-      for (const site of sites.slice(0, 2)) {
+      for (const site of [...docSites.slice(0, 2), ...sites.slice(0, 2)]) {
         if (signal?.aborted || results.filter(r => onSites(r.url, sites)).length >= 3) break;
         const s = await search(`${query} site:${site}`);
         if (s.status === 'ran' && s.result?.value.ok) results.push(...(s.result.value.results ?? []));
@@ -114,7 +117,8 @@ export function liveWeb(requestedBy: RequestedBy, sites: readonly string[] = [])
       if (signal?.aborted) { settleExecution(taskId); return []; }
       if (!unique.length) { publishExecution({ taskId, state: 'stopped', caption: 'No page found.' }); if (miss) throw new Error(miss); return []; }
       /* v6.8.8 close (F6, F8): the provider's own pages win, so its results are read first (the top three are read). */
-      const ordered = [...unique.filter(r => onSites(r.url, sites)), ...unique.filter(r => !onSites(r.url, sites))].slice(0, 3);
+      const rank = (r: { url: string }) => (onSites(r.url, docSites) ? 0 : onSites(r.url, sites) ? 1 : 2);
+      const ordered = [...unique].sort((a, b) => rank(a) - rank(b)).slice(0, 3);
       seen?.({ reading: ordered.map(r => ({ url: r.url })) });
       publishExecution({ taskId, step: 2, caption: `Reading ${ordered.map(r => hostOfUrl(r.url)).join(', ')}`, state: 'working' });
       const f = await dispatchCapability<{ docs: Array<WebDoc | { url: string; code: string }> }>({ id: 'web.fetch', args: { urls: ordered.map(r => r.url), taskId }, requestedBy, why, ...(signal ? { signal } : {}) });
@@ -157,26 +161,27 @@ export { packetRunFor, subscribePacketRuns, packetRunsRevision, WEB_OFF_TEXT, ty
 
 export type PacketTarget = Pick<DiscoveredModel, 'provider' | 'model' | 'firstSeenAt' | 'account' | 'facts'>;
 /** Prepare one detected model's packet (the card's button, or TIA's ask). One run per model at a time. */
-export async function preparePacketFor(d: PacketTarget, o: { requestedBy?: RequestedBy; ask?: LocalAsk; web?: PacketWeb; signal?: AbortSignal } = {}): Promise<PacketRun> {
+export async function preparePacketFor(d: PacketTarget, o: { requestedBy?: RequestedBy; ask?: LocalAsk; /** her deep brain; a caller's own `ask` alone asks no other */ deep?: { ask: LocalAsk; reader: () => string }; web?: PacketWeb; signal?: AbortSignal } = {}): Promise<PacketRun> {
   const key = intakeKey(d);
   const cur = packetRunFor(key);
   if (cur?.state === 'running') return cur;
-  setRun({ key, state: 'running', step: 'Starting', done: 0, total: 0, at: Date.now() });
+  const deep = o.deep ?? (o.ask ? undefined : createDeepAsk()), name = d.facts?.displayName || d.model;
+  setRun({ key, name, state: 'running', step: 'Starting', done: 0, total: 0, at: Date.now(), ...(deep ? { reader: deep.reader() } : {}) });
   /* v6.8.8.6 V1 (Ty, 12-05: "Ask TIA to gather the facts" showed nothing of her working): the whole run is working,
      from Starting to its end however it ends. */
-  const name = d.facts?.displayName || d.model, workId = `packet:${key}`;
+  const workId = `packet:${key}`;
   beginWork(workId, `Gathering the facts on ${name}`);
   try {
     await loadAnalyst();
     const packet = learnAndIntegrate({ provider: d.provider, model: d.model, firstSeenAt: d.firstSeenAt, account: d.account });
-    const sites = providerSites(d.provider, d.model);   // the model came from this provider's list: its sites are known
+    const sites = providerSites(d.provider, d.model), docs = docHosts(d.provider);   // the model came from this provider's list: its sites are known
     const result = await lookInto({ subject: 'model-packet', modelKey: key }, {
-      model: { key, provider: d.provider, model: d.model, providerSites: sites, pricePages: providerPricePages(d.provider), ...(d.facts?.displayName ? { displayName: d.facts.displayName } : {}) },
-      web: o.web ?? liveWeb(o.requestedBy ?? 'owner-intent', sites), ask: o.ask ?? appleAsk, now: () => Date.now(),
+      model: { key, provider: d.provider, model: d.model, providerSites: sites, docHosts: docs, pricePages: providerPricePages(d.provider), ...(d.facts?.displayName ? { displayName: d.facts.displayName } : {}) },
+      web: o.web ?? liveWeb(o.requestedBy ?? 'owner-intent', sites, docs), ask: o.ask ?? appleAsk, ...(deep ? { deep: deep.ask } : {}), now: () => Date.now(),
       facts: () => packetFor(d.provider, d.model)?.facts ?? packet.facts,
       writeFact: (field, fact) => updatePacketFact(packet.id, field, fact),
       writeFinding, signal: o.signal,
-      onProgress: (p: PacketProgress) => setRun({ key, state: 'running', step: p.step, done: p.done, total: p.total, at: Date.now(), ...(p.searching ? { searching: p.searching } : {}), ...(p.reading ? { reading: p.reading.map(r => r.url) } : {}) }),
+      onProgress: (p: PacketProgress) => setRun({ key, name, state: 'running', step: p.step, done: p.done, total: p.total, at: Date.now(), ...(deep ? { reader: deep.reader() } : {}), ...(p.searching ? { searching: p.searching } : {}), ...(p.reading ? { reading: p.reading.map(r => r.url) } : {}) }),
     });
     const r: PacketRun = result.webOff ? { key, state: 'web-off', step: 'Web pages are off', done: 0, total: 0, at: Date.now(), text: WEB_OFF_TEXT, result }
       : { key, state: result.stopped ? 'stopped' : 'done', step: result.stopped ? 'Stopped' : 'Done', done: result.fields.filter(f => f.state !== 'already-known').length, total: result.fields.filter(f => f.state !== 'already-known').length, at: Date.now(), result };

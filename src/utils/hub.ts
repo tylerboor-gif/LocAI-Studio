@@ -753,6 +753,8 @@ export interface HubJob {
   afterJobId?: string;
   compactedTo?: string;
   presetName?: string;
+  /** v6.8.8.12 s2B (0.2): the seats ticked on a never-run draft, kept when its page is left for the quick box. */
+  draftCrew?: string[];
   /** v6.6.6.6 Gate C — the Benchmark this job runs, stamped at creation. */
   benchmarkId?: string;
   ticketIds?: string[];
