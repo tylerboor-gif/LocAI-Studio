@@ -55,6 +55,7 @@ New: 9 files (Gate 0: 2, Gate A: 4, Gate B: 3), listed with what each protects i
 
 ## Not done, not proven
 
+- The "What it may use" popover on the New job page still shows the browser's own dropdowns (`src/components/ExecutionControl.tsx`, shared with Roundtable and Projects), not LocAI's.
 - Mission Control's owner-decision panel ("Accept", "Revise" in the state pill) does not check the review card's revision and hash; the result card does. Left as it is because Hub jobs on LocAI's own code use that panel and Ty's intake smoke comes next.
 - On Ty's Mac: a real thinking summary from Opus 5.5. On Opus 5.6 Anthropic sends each summary when its thinking block ends, so the neuron lights late there, not as it thinks.
 - A real notice for a Hub job, its click, and quiet hours holding it.
