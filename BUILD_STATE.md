@@ -1,3 +1,16 @@
+# v6.8.8.12 session 2A: Mission Control polish, the Branch menu, fast mode per model, Gemini Decision 2, Decision check, New models in columns (NOT RELEASED; `claude/friendly-clarke-zbn6z5`, from `b799985f`)
+
+Kickoff: [SESSION_2A](docs/build-contract/v6.8.8.12/SESSION_2A.md). Report: [GATE_S2A](docs/build-contract/v6.8.8.12/GATE_S2A.md). Run [51380400566](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51380400566) on `f77241a0`: still running when this was written. No Swift changed. No provider was called; $0.
+
+| Gate | State |
+|---|---|
+| The kickoff | `db9f6d77` (skip marker) |
+| Gate 0: Discard draft leaves the form, one Needs-you pill, the status pill's answer checks what was seen, LocAI's menus in "What it may use", the Branch menu, no layout read when Thought lights | `5fb33245`, its tests and fixes `4c90e04c` (skip marker) |
+| Gate A: Grok 4.7's effort sent; fast mode per exact model on the wire, in the price and on screen. Gate B code: Gemini Decision 2, Decision check, New models | `5d83ca21` (skip marker) |
+| Gate B: its tests and fixes, the report | `f77241a0`, the CI push |
+
+Not done and not claimed: owner-Mac acceptance; a real Gemini Decision 2 answer; a real fast turn; the frame rate when Thought lights on a Mac; the live intake of Opus 5.6; the version bump, CLOSEOUT, pull request, milestone grid and merge.
+
 # v6.8.8.12 session 1: the New job page, the `.11` follow-ups, her mind without the Hub engine, the review card, "Needs Ty", the intake pre-flight (NOT RELEASED; `claude/friendly-clarke-zbn6z5`, from `main` `a6b29b47`)
 
 Kickoff: [SESSION_1](docs/build-contract/v6.8.8.12/SESSION_1.md). Report: [GATE_S1](docs/build-contract/v6.8.8.12/GATE_S1.md). CI run [51275104420](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51275104420) on `75d31655`: red on one of 860 test files, 10 min 54 s. `v6863-launcher-boundary` reads the newest build folder's plan, and a build's first session has none (the archive trim left v6.8.8.12's folder the newest with a kickoff and a report). It reads whichever committed document is there now. The fix's run [51277293445](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51277293445) on `dce8d2ef`: green, 1 min 21 s; receipt valid, 9 passed, 0 failed. No Swift changed. No provider was called; $0. `package.json` stays 6.8.8.11.

@@ -50,3 +50,20 @@ The provider pages were read on 2026-12-23. Anthropic's, Google's and xAI's were
 5. A card showed in a 24 px strip under the New models bar.
 6. A Decision check could run while TIA's cloud settings were damaged; now it counts as Zero-egress.
 
+## Tests
+
+New: 14 files (Gate 0: 4, Gate A: 4, Gate B: 6), and additions to two launcher tests. Changed: 14 older tests, each for a reason named in [TEST_DISPOSITION](../../TEST_DISPOSITION.md); none deleted.
+
+- **One Governor boundary test was changed.** "No production code may use the Governor's judges" now lets exactly one file through, `src/utils/decisionCheck.ts`, because the kickoff asks for it. It also proves that nothing which commands, runs or settles a job knows of the check.
+- Run on the final code: the 14 new files, the changed ones, and 172 more that directly read what changed. All pass. The push check listed 463 files; the kickoff asked for no sweep that size, so the rest are the CI Mac's.
+- `npx tsc -b`, `check:design`, `check-no-artifacts`, `preflight --runs-ci`: pass. Boot check: 63 views, 0 problems, run before the last fixes. No design-rule exception added; two dropped.
+- In headless Chromium, the real app with made-up jobs and models: New models at 820, 1440 and 3440 px, Mission Control at 1440 and 1720 px, light and dark. Selecting a card takes 1 to 4 ms of script. Google was a stand-in.
+- CI: run [51380400566](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51380400566) on `f77241a0`: still running when this was written.
+
+## Not done, not proven
+
+- On a Mac: the frame when Thought first lights. The layout reads in that frame are gone; whether they were the whole cause is not measured. If a dip remains, the next suspect is the pill's glass blur, drawn over the moving scene.
+- A real answer from Gemini Decision 2, a real fast turn on any provider, and Google's own word that a Priority turn was downgraded.
+- "Fix with the Hub" from the Work Queue has no Branch menu.
+- Claude Mythos 5.2 has a fast price in LocAI and no standard one, so a Mythos turn that ran as standard shows its cost as unknown.
+- A repository job set up by hand ends without a draft pull request, as before; there the Branch menu chooses the copy only.

@@ -1,45 +1,46 @@
-# v6.8.8.12 session 1: your morning check (10 minutes), then the model intake
+# v6.8.8.12 session 2A: your check (10 minutes)
 
 ## Before you start
 
-1. Pull `claude/friendly-clarke-zbn6z5` in GitHub Desktop and restart LocAI's launcher.
-2. No Swift changed: no app is rebuilt and macOS asks nothing new.
-3. Cost: about $0.25: one Claude turn, and one small Hub plan at the end. The New job page itself is free.
+1. Pull `claude/friendly-clarke-zbn6z5` in GitHub Desktop.
+2. **Restart LocAI's launcher.** The Branch menu needs it.
+3. No Swift changed: no app is rebuilt and macOS asks nothing new.
+4. Cost: under one cent. Everything else is free.
 
 ## The check
 
 | Minutes | Do | Expect |
 |---|---|---|
-| 0 to 2 | **Hub › Mission Control › New job › Set it up by hand** | Your locked layout. "Needs you: write the goal" in amber, "Create job" grey |
-| | Write a goal, press "+ V&V / QA" | The chip turns green. "3 seats", "Claude leads, GPT builds, Gemini checks" |
-| 2 to 5 | Drop a song on "Drop a file here". Drag the two handles, "Preview selection", "Cut the clip" | The part you hear is green. "Clip ready", and "1 clip" with its length at the top |
-| | Drop a folder of notes | Its files are listed, each "on this Mac until you approve" |
-| | Change "Target $" and press "Hard stop" | "Planning estimate" follows |
-| 5 to 6 | Switch macOS to Dark, then narrow the window | Same page. Two columns at laptop width, one when very narrow |
-| | "Create job" | The Team sheet. Creating is free |
-| 6 to 8 | TIA › Companion, "Apple + Paid Cloud", Claude Opus 5.5, Effort "High". One question that needs working out | The violet "Thought" neuron lights while it thinks |
-| 8 to 9 | Ask her what is open on your desktop | No flash of text in the stage's upper left. The readout at the right does not shift |
-| 9 to 10 | Start a small Hub job and go to another app until its plan is ready | One notice naming the job. A click opens that job, not Today. (Not before 8 am: quiet hours hold it) |
+| 0 to 1 | **Hub › Mission Control › New job › Set it up by hand** | One "Needs you (N) ▸" pill beside "Draft", no wall of pills. It opens a list; a click opens that job |
+| 1 to 2 | Press "Discard draft", go to another space, come back | Your next job, or the "What do you want?" box. The empty form stays gone |
+| 2 to 3 | New job, then "LocAI's code" | A **Branch** menu on the branch you have checked out, with its commit. Pick `main`, then pick yours again. GitHub Desktop does not change branch |
+| 3 to 4 | Set it up by hand › turn on "Provider's own workspace" › "What it may use" | LocAI's own menus, opening above the sheet |
+| 4 to 6 | **Hub › Squad › New models** | Two columns, three on the wide screen. One blue button per card. "Select for batch" answers at once, and the bar sits flush at the bottom |
+| | On `claude-opus-5-6`: "Ask TIA to gather facts (free)" | She looks them up. Go on while she works |
+| 6 to 8 | **Hub › Decision Lab** › Candidate "Gemini Decision 2". Turn on "Approve unknown output exposure". Pick one seed case, preview, approve | An answer with probabilities, for a tiny fraction of a cent. Run the same case with GPT-6 Luna, and "Compare" shows both |
+| 8 to 9 | Back to `claude-opus-5-6` › "Decision check" | Amber rows to look at, the rest under "look right", with how sure it is and the cost |
+| 9 to 10 | TIA › Companion, "Apple + Paid Cloud", Claude Opus 5.5, Effort "High", one hard question | The Thought neuron lights with no dip. Leave "Fast mode" off: it costs double |
 
-## Go: the model intake
+## Go
 
-The path is ready for **Claude Opus 5.6** and **GPT-6.3 Astra**. It was rehearsed with both, and four faults it would have hit are fixed ([GATE_S1](docs/build-contract/v6.8.8.12/GATE_S1.md), A4).
+Either is ready:
 
-- Hub › Squad › New models: confirm each one's facts, mark it ready, then "Integrate with the Hub". One job can take both.
-- Afterwards Opus 5.6 is first in TIA's paid picker by itself.
-- On Opus 5.6 the "Thought" neuron lights when a stretch of thinking ends, not during it. Anthropic sends it that way.
+- **The Opus 5.6 intake.** Confirm its prices on the card, press "Mark ready", then "Integrate with the Hub". The box now shows the branch it will be made from.
+- **Session 2B**: the Squad party builder and the Test Bench runner.
 
 ## Know before you spend
 
-"High" on Opus 5.5 used to run at medium: LocAI left it out of the request. It is sent now, so a Hub seat you set to High on Opus 5.5 thinks longer and costs more than before. Seats on their default are unchanged.
+- **Fast mode is new on screen** and off by default, on a Hub seat, in Interact and under TIA's paid brain. It is 2× on Claude and GPT, 1.8× on Gemini. Opus 5.6 has none yet.
+- **Decision check on plans** is a switch on the plan and under "How should it run?". Off until you turn it on; then it stays on for later jobs. It sends the plan's words to Google, never file contents.
+- Facts TIA gathered before today have no passage to check against. Ask her to look again first.
 
 ## Status and links
 
-- CI: run [51275104420](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51275104420) on `75d31655` was red on one of 860 test files, a test about where build documents live, fixed. The fix's run [51277293445](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51277293445) on `dce8d2ef` is green, 0 failed. Together they cover every change here.
-- Report: [GATE_S1](docs/build-contract/v6.8.8.12/GATE_S1.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
-- v6.8.8.11 is merged. Its build folders are on `archive/build-contracts-to-v6.8.8.11`.
+- CI: run [51380400566](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51380400566) on `f77241a0`: still running when this was written.
+- Report: [GATE_S2A](docs/build-contract/v6.8.8.12/GATE_S2A.md); gate by gate [BUILD_STATE](BUILD_STATE.md). Nothing here has been checked on your Mac.
 
 ## Questions for Ty
 
-1. Accept in Mission Control's state pill does not yet check that the result is the one you looked at; the result card does. It was left alone because jobs on LocAI's own code use it and your intake comes next. Add it in session 2?
-2. The Squad has no Researcher or Designer seat, so the page offers V&V / QA, Reviewer and UI / UX Design. Do you want those two added to the Squad?
+1. **GPT-6.2 Sol and Astra: fast mode?** It is off for both. I could not open OpenAI's pages from here, and LocAI's record says "unknown". Search results say 2×. If you confirm it from OpenAI's pricing page, it is a small change.
+2. **Grok's priority tier?** Your kickoff says xAI has no public speed option. Its docs do list a priority tier at 2× for Grok 4.7. Leave it out, or add it?
+3. From session 1: the Squad has no Researcher or Designer seat. Add those two?
