@@ -1828,3 +1828,4 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `tests/mounted-ui/v68812-s2b-actions-runner.tsx` | Keep (new) | The page on the real routes and service: menus, inputs, one start, runs, steps, the log only on ask, polling only while something runs and the page is seen. Bundles Test Bench for the browser: no `node:*` import and nothing from `scripts/github/`. |
 | `tests/mounted-ui/v68812-s2b-actions-layout.tsx` (with `tests/support/actions-layout/`) | Keep (new) | In headless Chrome: two columns from 1440 px, nothing wider than the page, light and dark. |
 | `tests/work-queue/v6884-gate-c-publisher.ts` | Rewrite (one allowlist check), security | Exactly the new reads and the two writes are allowed; every other refusal is as it was. |
+| `tests/mounted-ui/v68812-s2a-new-models.tsx` | Rewrite (one wait) | The Decision check's rows are awaited, no longer read after a fixed time; it failed once beside others on the CI Mac. |

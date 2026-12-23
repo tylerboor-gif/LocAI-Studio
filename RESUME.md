@@ -35,7 +35,7 @@ After this check, run the live **Claude Opus 5.6 New Model Intake**: confirm its
 
 ## Status and links
 
-- CI: run [51406388672](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51406388672) on `bc113463` is still going; its result is not known yet.
+- CI: run [51406388672](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51406388672) on `bc113463`: green, 12 min. 959 test files ran on your CI Mac, 0 failed; one failed beside others and passed alone. Three test files were corrected after it, no app code; they have no CI run of their own.
 - Report: [GATE_S2B](docs/build-contract/v6.8.8.12/GATE_S2B.md); gate by gate [BUILD_STATE](BUILD_STATE.md). Nothing here has been checked on your Mac.
 
 ## Questions for Ty

@@ -5,6 +5,7 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { proves, notRun, finishEvidenceSuite } from '../support/evidence';
 
@@ -12,6 +13,9 @@ type M = { overflow: number; beside: boolean; logs: number; pills: number; polli
 type Result = { notRun?: string; failed?: string; errors?: string[] } & Record<string, unknown>;
 const LAYOUT = { claim: undefined as never, evidence: ['production-mount', 'production-behavior'] as Array<'production-mount' | 'production-behavior'>, id: 'v68812.s2b.actions_layout.fits_the_page_and_reads_as_two_columns', sourceRef: 'styles/101-v68812-s2b.css .gha-* on components/ActionsRunner; headless Chrome, light and dark' };
 
+/** What the browser opens; run.mjs beside it bundles and measures it. */
+const OPENED = 'tests/support/actions-layout/entry.tsx';
+assert.ok(existsSync(join(process.cwd(), OPENED)), `${OPENED} is the page this test measures`);
 const run = spawnSync(process.execPath, [join(process.cwd(), 'tests/support/actions-layout/run.mjs')], { encoding: 'utf8', timeout: 180_000, maxBuffer: 1 << 24 });
 const line = run.stdout.trim().split('\n').filter(l => l.startsWith('{')).at(-1);
 let r: Result = {};

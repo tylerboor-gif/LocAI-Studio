@@ -6,6 +6,7 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { proves, notRun, finishEvidenceSuite } from '../support/evidence';
 
@@ -16,6 +17,9 @@ const BROWSER = { claim: undefined as never, evidence: ['production-mount', 'pro
 const PAGE = { ...BROWSER, id: 'v68812.s2b.squad_layout.party_on_top_and_nothing_wider_than_the_page', sourceRef: 'styles/101-v68812-s2b.css .sq-slots / .sq-bench on HubAccountPage; headless Chrome, light and dark' };
 const SKILLS = { ...BROWSER, id: 'v68812.s2b.squad_layout.the_four_skill_states_differ_and_read', sourceRef: 'styles/101-v68812-s2b.css .sq-skill.is-*' };
 
+/** What the browser opens; run.mjs beside it bundles and measures it. */
+const OPENED = 'tests/support/squad-layout/entry.tsx';
+assert.ok(existsSync(join(process.cwd(), OPENED)), `${OPENED} is the page this test measures`);
 const run = spawnSync(process.execPath, [join(process.cwd(), 'tests/support/squad-layout/run.mjs')], { encoding: 'utf8', timeout: 180_000, maxBuffer: 1 << 24 });
 const line = run.stdout.trim().split('\n').filter(l => l.startsWith('{')).at(-1);
 let r: Result = {};

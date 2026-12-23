@@ -64,7 +64,10 @@ New: 14 files (Gate 0: 5, Gate A: 4, Gate B: 5). Changed: 24 older ones, each fo
 - Run on the final code: every new and changed file, all pass. The push check lists several hundred more; the kickoff asked for no sweep that size, so those are the CI Mac's.
 - `npx tsc -b`, `check:design`, `check-no-artifacts`, `preflight --runs-ci`: pass. Boot check: 63 views, 0 problems. No design-rule exception added; one dropped.
 - `v6853-dock-placement` once missed its 4 ms budget by 0.6 ms beside other tests, and passed alone.
-- CI: run [51406388672](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51406388672) on `bc113463` is still going; its result is not known yet.
+- CI: run [51406388672](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51406388672) on `bc113463`: green, 12 min 0 s. Receipt valid, 8 passed, 0 failed, 1 "not run". 959 test files.
+- **The "not run" one is the quick lane's own verdict, UNCOVERED.** It could not see that two test pages (`squad-layout/entry.tsx`, `actions-layout/entry.tsx`) belong to their layout tests. Both tests ran on that Mac and passed. They name their page now, and the plan has nothing uncovered.
+- **One test failed beside others and passed alone:** `v68812-s2a-new-models` read the Decision check's rows after a fixed wait. It waits for the answer now: 4 of 24 failed under load here before, 0 of 36 after.
+- Those three corrections are tests only and went up with the skip marker, because the kickoff asks for one CI run. The next run covers them.
 
 ## Not done, not proven
 

@@ -30,6 +30,8 @@ globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
 type N = TestRenderer.ReactTestInstance; type R = TestRenderer.ReactTestRenderer;
 const textOf = (n: N | string): string => (typeof n === 'string' ? n : n.children.map(textOf).join(''));
 const settle = () => act(async () => { await new Promise(res => setTimeout(res, 30)); });
+/** Waits for what the page shows, however busy the machine is; a bound, so a page that never shows it fails by name. */
+const until = async (ok: () => boolean, label: string) => { for (let i = 0; i < 300 && !ok(); i++) await settle(); assert.ok(ok(), label); };
 const host = (r: R | N, pred: (n: N) => boolean) => ('root' in r ? r.root : r).findAll(n => typeof n.type === 'string' && pred(n));
 const attr = (r: R | N, a: string, v?: string) => host(r, n => n.props[a] !== undefined && (v === undefined || n.props[a] === v));
 const card = (r: R, key: string) => host(r, n => n.type === 'article' && n.props['data-discovery'] === key)[0]!;
@@ -143,7 +145,7 @@ await provesAsync({ ...C, id: 'v68812.s2a.nm.decision_check_rows_and_cost_on_the
   try {
     assert.equal(run().props.disabled, false);
     assert.equal(sent.length, 0, 'nothing is sent until he presses');
-    await click(run()); await settle();
+    await click(run()); await until(() => textOf(run()) === 'Check again', 'the check answered and its rows are drawn');
     assert.equal(sent.length, 1); assert.equal(sent[0]!.url, '/gemini/v1beta/decisions');
     assert.match(sent[0]!.body.input, /passage about limits\.context of gpt-9-gathered/);
     const check = attr(card(r, 'openai:gpt-9-gathered'), 'data-nm-check')[0]!;

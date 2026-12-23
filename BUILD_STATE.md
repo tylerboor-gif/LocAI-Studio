@@ -1,6 +1,6 @@
 # v6.8.8.12 session 2B: speed tiers, New models without the lag, facts read by her deep brain, Squad's party, Test Bench › GitHub Actions (NOT RELEASED; `claude/friendly-clarke-zbn6z5`, from `1d949061`)
 
-Kickoff: [SESSION_2B](docs/build-contract/v6.8.8.12/SESSION_2B.md). Report: [GATE_S2B](docs/build-contract/v6.8.8.12/GATE_S2B.md). CI run [51406388672](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51406388672) on `bc113463` is still going; its result is not known yet. No Swift changed. No provider was called; $0. `package.json` stays 6.8.8.11.
+Kickoff: [SESSION_2B](docs/build-contract/v6.8.8.12/SESSION_2B.md). Report: [GATE_S2B](docs/build-contract/v6.8.8.12/GATE_S2B.md). CI run [51406388672](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51406388672) on `bc113463`: green, 12 min. 959 test files ran on your CI Mac, 0 failed; one failed beside others and passed alone. The lane's own verdict was "not a full pass" (UNCOVERED) for two test pages it could not link to their tests; both tests ran and passed. Corrected after the run, tests only, not run on the CI Mac since. No Swift changed. No provider was called; $0. `package.json` stays 6.8.8.11.
 
 | Gate | State |
 |---|---|
@@ -8,6 +8,7 @@ Kickoff: [SESSION_2B](docs/build-contract/v6.8.8.12/SESSION_2B.md). Report: [GAT
 | Gate 0: Fast mode on GPT-6.2 Sol and Astra, Priority on Grok 4.7; Quick box; Decision check in the box, with a choice of judge; one notice on an open job; New models draws one card per change; facts read by her deep brain; Mini TIA's look-up pill | `8263426a` (skip marker) |
 | Gate A: Designer and Researcher; Squad's party with a model per seat, crews for job presets, today's models first, real figures and skills. Gate 0's tests | `fbf85544` (skip marker) |
 | Gate B: GitHub Actions in the launcher and on Test Bench; the tests of Gates A and B | `bc113463`, the CI push |
+| Three test files corrected after the run: one waits for its answer, two name the page they measure | the commit after it (skip marker) |
 
 Not done and not claimed: owner-Mac acceptance; a real Fast or Priority turn; a real answer from either judge; a workflow started or cancelled on GitHub; the live intake of Opus 5.6; the version bump, CLOSEOUT, pull request, milestone grid and merge.
 
