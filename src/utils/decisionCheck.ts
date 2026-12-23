@@ -7,19 +7,23 @@
 //     Zero-egress on, it says why it cannot run and nothing is sent.
 //   · Money: each call has its own ceiling (CHECK_CEILING_USD), is bounded before it is sent, metered by the broker and written
 //     to the Global Ledger like every other call. What it cost is shown with its answer.
+//   · This is the one file outside the Governor that may use its judges (tests/storage-integrity/governor-evidence-integrity.tsx).
 //   · A probability is the model's own; "sure" and "not sure" are only its size (SURE).
 import { sendCloudDecision, type CloudDecisions } from './governor/cloudDecision';
 import { GEMINI_DECISIONS, geminiUnsupported } from './governor/geminiDecision';
 import { LUNA_DECISIONS } from './governor/luna';
-import type { Judgment, Question } from './governor/protocol';
+import { governorFingerprint, type Judgment, type Question } from './governor/protocol';
 import { getGeminiKey } from './gemini';
-import { loadCloudPrefs } from './tai/cloudPrefs';
+import { cloudBlockedReason } from './tai/cloudPrefs';
 
 /** The most one check may cost. A full plan or a full card is a few thousand tokens: about a tenth of a cent. */
 export const CHECK_CEILING_USD = 0.02;
 /** At or above this the model is sure; between it and its opposite it is not. */
 export const SURE = 0.7;
 const pct = (p: number) => `${Math.round(p * 100)}%`;
+
+/** A stable name for exactly this content: an answer belongs to the evidence it was about. */
+export const contentKey = governorFingerprint;
 
 export type CheckState = 'pass' | 'warn' | 'unsure';
 export interface CheckRow { id: string; label: string; state: CheckState; /** what it says, in one line */ words: string; /** the model's own probability for what `words` says */ probability?: number }
@@ -39,8 +43,8 @@ export function yesNo(id: string, label: string, instructions: string, expect: b
 export interface CheckKeys { gemini: string; openai: string }
 export const storedCheckKeys = (): CheckKeys => { let openai = ''; try { openai = localStorage.getItem('grok-studio-openai-key') ?? ''; } catch { /* no storage: no key */ } return { gemini: (getGeminiKey() ?? '').trim(), openai: openai.trim() }; };
 export type CheckReady = { ready: true; judge: CloudDecisions; key: string; label: string } | { ready: false; reason: string };
-export function decisionCheckReady(keys: CheckKeys = storedCheckKeys(), zeroEgress: boolean = loadCloudPrefs().zeroEgress): CheckReady {
-  if (zeroEgress) return { ready: false, reason: 'Zero-egress is on, so nothing is sent to a cloud model.' };
+export function decisionCheckReady(keys: CheckKeys = storedCheckKeys(), blocked: string | null = cloudBlockedReason()): CheckReady {
+  if (blocked) return { ready: false, reason: blocked };
   const judge = keys.gemini ? GEMINI_DECISIONS : keys.openai ? LUNA_DECISIONS : null;
   return judge ? { ready: true, judge, key: judge === GEMINI_DECISIONS ? keys.gemini : keys.openai, label: judge.candidate.label } : { ready: false, reason: 'Connect a Gemini key (or an OpenAI key) in Accounts first.' };
 }

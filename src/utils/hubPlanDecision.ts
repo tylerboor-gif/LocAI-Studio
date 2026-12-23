@@ -10,8 +10,7 @@ import { effectiveSourceNames, getJobs, patchJob, planFingerprint, projectFor, t
 import { hubModelContract } from './hubModelContract';
 import { registryKeyFor } from './providerNames';
 import { briefLines } from './hubBrief';
-import { governorFingerprint } from './governor/protocol';
-import { runDecisionCheck, SURE, yesNo, type CheckItem, type CheckReady, type DecisionCheckResult } from './decisionCheck';
+import { contentKey, runDecisionCheck, SURE, yesNo, type CheckItem, type CheckReady, type DecisionCheckResult } from './decisionCheck';
 
 const KEY = 'locai:hub:decision-check:v1';
 const listeners = new Set<() => void>();
@@ -20,7 +19,7 @@ export function setPlanCheckOn(on: boolean): void { try { if (on) localStorage.s
 export const subscribePlanCheck = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 
 /** The plan's own identity: a check belongs to exactly this plan. */
-export const planCheckKey = (job: HubJob): string => governorFingerprint(planFingerprint(job));
+export const planCheckKey = (job: HubJob): string => contentKey(planFingerprint(job));
 export interface PlanDecision extends DecisionCheckResult { plan: string }
 /** The check of the plan as it is now, or null (none yet, or it was about an earlier plan). */
 export const planDecisionOf = (job: HubJob): PlanDecision | null => (job.decisionCheck?.plan === planCheckKey(job) ? job.decisionCheck : null);

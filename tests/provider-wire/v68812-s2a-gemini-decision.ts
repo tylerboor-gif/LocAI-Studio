@@ -12,7 +12,7 @@ import { projectEvidenceForCandidate } from '../../src/utils/governor/projection
 import { questionsFor, newId, LUNA, GEMINI_DECISION, type QuestionSet, type Question } from '../../src/utils/governor/protocol';
 import { adapterFor } from '../../src/utils/governor/adapter';
 import { geminiDecisionBody, geminiAnswerable, geminiDecisionFailure, geminiDecisionUsage, parseGeminiDecisions, sendGeminiDecision, GEMINI_DECISIONS } from '../../src/utils/governor/geminiDecision';
-import { sendCloudDecision, ZERO_EGRESS_REFUSAL } from '../../src/utils/governor/cloudDecision';
+import { sendCloudDecision } from '../../src/utils/governor/cloudDecision';
 import { sendLuna, decisionsBody } from '../../src/utils/governor/luna';
 import { saveCloudPrefs } from '../../src/utils/tai/cloudPrefs';
 import { getLedger } from '../../src/utils/ledger';
@@ -155,7 +155,7 @@ await provesAsync({ ...C, id: 'v68812.s2a.gemini.refusals_before_any_request', s
   sent.length = 0; const before = getLedger().length;
   saveCloudPrefs({ zeroEgress: true });
   try {
-    await assert.rejects(call(), new RegExp(ZERO_EGRESS_REFUSAL.slice(0, 30)));
+    await assert.rejects(call(), /Zero-egress is on, so nothing leaves this Mac/);
     await assert.rejects(sendLuna({ apiKey: 'oa-fixture', snapshot, evidence, questions: set, runId: newId('run'), budget: approved() }), /Zero-egress is on/);
   } finally { saveCloudPrefs({ zeroEgress: false }); }
   const local = structuredClone(snapshot); local.policy.localOnly = true;

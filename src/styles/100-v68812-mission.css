@@ -28,8 +28,10 @@
 .dchk-mark { font-weight: 700; text-align: center; color: var(--amber, #c98a1b); }
 .dchk-row.is-pass .dchk-mark { color: var(--green, #2f9e5b); }
 .dchk-text { min-width: 0; overflow-wrap: anywhere; }
+.dchk-text > strong { display: block; font-weight: 600; }
 .dchk-text > span, .dchk-sure { color: var(--text-dim); }
 .dchk-sure { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dchk-plan > .ui-button { justify-self: start; }
 .dchk-switch { display: grid; gap: 4px; min-width: 0; }
 .dchk-switch > .ui-note { margin: 0; }
 
@@ -46,9 +48,11 @@
 .nm-pick:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
 .nm-pick:focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 2px; }
 .nm-pick.is-on { border-color: var(--text); background: var(--text); color: var(--bg); }
-/* The bar for the picked ones: the last thing on the page, flush with the window's foot while the page scrolls above it. The
-   pane keeps 24 px under it and 48 px beside it; the same colour is drawn over those (shadows add no width to scroll). */
-.nm-selectbar { --nm-bar: var(--bg); position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 0; background: var(--nm-bar);
-  box-shadow: -48px 0 0 var(--nm-bar), 48px 0 0 var(--nm-bar), 0 40px 0 var(--nm-bar), -48px 40px 0 var(--nm-bar), 48px 40px 0 var(--nm-bar), 0 -1px 0 var(--border), -48px -1px 0 var(--border), 48px -1px 0 var(--border); }
+/* The bar for the picked ones: the last thing on the page, flush with the window's foot while the page scrolls above it. While
+   it is shown the pane keeps no room under it (a card showed in that strip); the 48 px beside it are drawn in its own colour
+   (a shadow adds no width to scroll). */
+.app-shell[data-page="hub-account"] .main-content:has(.nm-selectbar), .hub-global:has(.nm-selectbar) { padding-bottom: 0; }
+.nm-selectbar { --nm-bar: var(--bg); position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 0 14px; background: var(--nm-bar);
+  box-shadow: -48px 0 0 var(--nm-bar), 48px 0 0 var(--nm-bar), 0 -1px 0 var(--border), -48px -1px 0 var(--border), 48px -1px 0 var(--border); }
 .nm-selectbar-count { margin-right: auto; font-size: 13px; font-weight: 600; }
 .nm-space[data-batch] .nm-entry { scroll-margin-bottom: 80px; }

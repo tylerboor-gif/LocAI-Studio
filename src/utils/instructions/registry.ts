@@ -65,6 +65,8 @@ const personaEntry = (key: keyof typeof PERSONA_PARTS, title: string, lockedReas
 export const INSTRUCTION_INVENTORY: ReadonlyArray<{ source: string; what: string; layer?: InstructionLayer }> = Object.freeze([
   { source: 'src/App.tsx', what: 'Chat surface: passes the Chat & Code system prompt (editable above, under Core system prompts) to each provider.' },
   { source: 'src/components/ProjectWorkspace.tsx', what: 'Projects: composes the project instruction plus attached-file context per turn (edited in the project).' },
+  { source: 'src/utils/hubPlanDecision.ts', what: 'Decision check of a plan (off until you turn it on): asks a Decisions model what each task needs to take in, whether it does more than you asked, whether it names files out of scope, and whether each line of the brief is somebody’s task.' },
+  { source: 'src/utils/modelDecisionCheck.ts', what: 'Decision check of a new model: asks a Decisions model whether the passages TIA read really state each fact on the card, and what they say of fast mode, audio input and thinking.' },
   { source: 'src/components/QuickAsk.tsx', what: 'Quick Ask: "Answer briefly and directly. If you searched, cite. If you did not, do not pretend to."' },
   { source: 'src/components/RoundtableWorkspace.tsx', what: 'Roundtable: seats receive the roundtable prompt or the selected stance, plus roster facts per turn.' },
   { source: 'src/hooks/useStorage.ts', what: 'Saved prompt library: stores your saved system prompts in this browser.' },

@@ -4,8 +4,7 @@
 // and the card says how many were left out. Public pages only: nothing of Ty's is in the request.
 import { packetFor, PACKET_FIELDS, type PacketFact } from './modelDiscovery';
 import { FIELD_LABEL, intakeKey, type IntakeField, type IntakeModel } from './modelIntake';
-import { runDecisionCheck, SURE, yesNo, type CheckItem, type CheckReady, type DecisionCheckResult } from './decisionCheck';
-import { governorFingerprint } from './governor/protocol';
+import { contentKey, runDecisionCheck, SURE, yesNo, type CheckItem, type CheckReady, type DecisionCheckResult } from './decisionCheck';
 import { providerName } from './providerNames';
 
 interface Stated { field: IntakeField; label: string; value: string; passage: string; url: string }
@@ -32,7 +31,7 @@ export function modelCheckPlan(m: Pick<IntakeModel, 'provider' | 'model'>): Mode
   const audio = /audio/i.test(card('modalities.input') ?? '');
   items.push(yesNo('audio', 'Audio input', `Do the passages say that ${name} accepts audio as input?`, audio, audio ? { good: 'The page confirms audio input.', bad: 'The card says it takes audio; the page does not confirm it.' } : { good: 'No audio input is stated, and the card has none.', bad: 'The page speaks of audio input; the card does not list it.' }));
   const WAYS = { always_on: 'always on', adaptive: 'adaptive: it decides how much', can_be_turned_off: 'on, and can be turned off', no_thinking: 'none', not_stated: '' } as const;
-  items.push({ label: 'How it thinks', question: { id: 'thinking', kind: 'categorical', choices: Object.keys(WAYS), instructions: `According to the passages, how does thinking (reasoning) work on ${name}? always_on: it always thinks and this cannot be turned off. adaptive: it decides for itself how much to think. can_be_turned_off: a setting turns thinking off. no_thinking: it does not think. not_stated: the passages do not say.` },
+  items.push({ label: 'How it thinks', question: { id: 'how_it_thinks', kind: 'categorical', choices: Object.keys(WAYS), instructions: `According to the passages, how does thinking (reasoning) work on ${name}? always_on: it always thinks and this cannot be turned off. adaptive: it decides for itself how much to think. can_be_turned_off: a setting turns thinking off. no_thinking: it does not think. not_stated: the passages do not say.` },
     read: a => { const said = WAYS[String(a.value) as keyof typeof WAYS] ?? '', p = a.distribution?.find(d => d.value === a.value)?.probability ?? a.confidence, on = card('thinking');
       return said ? { state: (p ?? 0) >= SURE ? 'pass' : 'unsure', words: `The page says: ${said}.${on ? ` The card says: ${on}.` : ''}`, probability: p } : { state: 'warn', words: `The page does not say how it thinks.${on ? ` The card says: ${on}.` : ''}`, probability: p }; } });
   const input = JSON.stringify({ model: m.model, provider: providerName(m.provider), passages: checked.map(s => ({ read_for: s.label, page: s.url, text: s.passage })) });
@@ -49,7 +48,7 @@ const load = (): Record<string, Kept> => { if (!kept) { try { kept = JSON.parse(
 export const subscribeModelChecks = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 export const modelChecksRevision = (): number => revision;
 export const modelCheckRunning = (m: Pick<IntakeModel, 'provider' | 'model'>): boolean => running.has(intakeKey(m));
-const evidenceOf = (p: ModelCheckPlan) => governorFingerprint({ input: p.input, asked: p.items.map(i => [i.label, (i.question as { instructions: string }).instructions]) });
+const evidenceOf = (p: ModelCheckPlan) => contentKey({ input: p.input, asked: p.items.map(i => [i.label, (i.question as { instructions: string }).instructions]) });
 /** The check of the card as it stands, or null: facts that changed since are not vouched for by an older answer. */
 export function modelCheckOf(m: Pick<IntakeModel, 'provider' | 'model'>, plan: ModelCheckPlan = modelCheckPlan(m)): DecisionCheckResult | null {
   const k = load()[intakeKey(m)];

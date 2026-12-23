@@ -7,7 +7,7 @@ import { flushBudgetWrites } from "../durableBudget";
 import { recordLedger } from "../ledger";
 import { getRequestTrace, type UsageReceipt } from "../requestTrace";
 import type { EndpointRates } from "../exactPricing";
-import { loadCloudPrefs } from "../tai/cloudPrefs";
+import { cloudBlockedReason } from "../tai/cloudPrefs";
 import type { GovernorCandidate, Judgment, QuestionSet } from "./protocol";
 
 export interface CloudDecisions {
@@ -21,7 +21,6 @@ export interface CloudDecisions {
   rates: (inputTokens?: number) => EndpointRates | null;
   /** Why a refused request was refused, in the provider's own words when it gave any. */ failure?: (status: number, raw: unknown) => string | null;
 }
-export const ZERO_EGRESS_REFUSAL = "Zero-egress is on, so nothing is sent to a cloud model. Turn it off under TIA › Abilities first.";
 export interface CloudDecisionCall {
   apiKey: string;
   input: string;
@@ -37,8 +36,9 @@ export interface CloudDecisionCall {
   onSpend?: (usd: number) => void;
 }
 export async function sendCloudDecision(d: CloudDecisions, opts: CloudDecisionCall) {
-  /* Zero-egress is Ty's promise that nothing leaves this Mac: it holds here whoever asks. */
-  if (loadCloudPrefs().zeroEgress) throw new Error(ZERO_EGRESS_REFUSAL);
+  /* Zero-egress is Ty's promise that nothing leaves this Mac: it holds here whoever asks. Settings that cannot be read count as on. */
+  const blocked = cloudBlockedReason();
+  if (blocked) throw new Error(blocked);
   if (opts.budget.ceilingUsd <= 0 || !Number.isFinite(opts.budget.ceilingUsd))
     throw new Error("An audition requires a finite positive admission ceiling");
   if (opts.forecastUsd != null && opts.forecastUsd > opts.budget.ceilingUsd)

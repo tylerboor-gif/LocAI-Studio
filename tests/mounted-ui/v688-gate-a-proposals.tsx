@@ -90,13 +90,15 @@ try {
     const m = await mount(<NewModelsSpace />);
     try {
       const card = () => q(m.host, '[data-discovery="openai:gpt-9.9-astra-fixture"]')!;
-      assert.equal(text(q(card(), '[data-tia-packet-ask]')), 'Ask TIA to gather the facts');
+      /* v6.8.8.12 session 2A (B3): on a new card the ask is the step's one primary button. */
+      const ask = () => q(card(), '[data-primary="gather"]');
+      assert.equal(text(ask()), 'Ask TIA to gather facts (free)');
       assert.ok(!/packet/i.test(text(card())), 'plain words on the card');
       // The real button, on a Mac where web pages are off (the launcher does not answer here): it says so and reads nothing.
       // The card is a Hub surface and only asks (analyst/runs.ts requestPacketRun); TIA's host runs it. Here the runner is
       // registered exactly as TaiAppHost registers it (the TIA-only Shortcuts boundary: the Hub never imports the runner).
       const undo = setPacketRunner(async target => { await preparePacketFor(target as never, { requestedBy: 'owner-intent' }); });
-      await click(q(card(), '[data-tia-packet-ask]'));
+      await click(ask());
       await act(async () => { await settle(200); });
       undo();
       assert.match(text(q(card(), '[data-tia-packet-web-off]')), /Web pages are off in Abilities, so TIA read nothing/);

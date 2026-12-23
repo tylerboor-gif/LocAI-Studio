@@ -14,6 +14,7 @@ import {
   PACKET_FIELD_KIND, type QualificationPacket, type PacketSurface, type PacketField,
 } from '../../src/utils/modelDiscovery';
 import { registerLiveModels } from '../../src/utils/hubRoster';
+import { setPacketRunner } from '../../src/utils/tai/analyst/runs';
 import {
   intakeStage, wiring, factsChecklistLines, primaryAction, integrationBrief, integrationJob, registriesToTouch, recordProvenMessage, markReady, parameterRows, readinessMissing, __resetIntakeForTests, RECENTLY_ADDED, STAGE_NAMES,
 } from '../../src/utils/modelIntake';
@@ -145,7 +146,7 @@ proves({ claim: 'models.new_models_space', id: 'v6872.g6.facts_checklist_wording
   assert.ok(lines.includes('Context window: known (400,000 tokens in · reported by OpenAI, 13 Nov)'));
   assert.ok(lines.includes('Longest reply: known (64,000 tokens · reported by OpenAI, 13 Nov)'));
   assert.ok(lines.includes('Price: not known yet'), 'a provider that reports limits has not told us a price');
-  assert.deepEqual([1, 2, 3, 4].map(s => primaryAction(s as 1 | 2 | 3 | 4)!.label), ['Gather facts', 'Mark ready', 'Integrate with the Hub', 'Send a test message']);
+  assert.deepEqual([1, 2, 3, 4].map(s => primaryAction(s as 1 | 2 | 3 | 4)!.label), ['Ask TIA to gather facts (free)', 'Mark ready', 'Integrate with the Hub', 'Send a test message']);
   assert.equal(primaryAction(3)!.id, 'integrate', 'the id the card dispatches on (was builder)');
   assert.equal(primaryAction(5), null);
 });
@@ -203,7 +204,8 @@ proves({ claim: 'models.new_models_space', id: 'v6884.d2.integration_job_is_a_re
 await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.stepper_one_primary_more_ways', evidence: 'production-mount', sourceRef: 'NewModelsSpace ModelEntry (stepper, one primary Button, "More ways to do this")' }, async () => {
   reset();
   recordRawCatalog('openai', ['gpt-9-listed-only']);
-  const routed: string[] = [];
+  const routed: string[] = [], asked: string[] = [];
+  const offRunner = setPacketRunner(async t => { asked.push(t.model); });
   const r = await mount(<NewModelsSpace onRoute={(s: PacketSurface, p: QualificationPacket) => routed.push(`${s}:${p.model}`)} />);
   const card = entries(r).find(n => n.props['data-discovery'] === 'openai:gpt-9-listed-only')!;
   assert.ok(card, 'the listed model has a card');
@@ -212,14 +214,18 @@ await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.stepper_one_
   assert.deepEqual(steps.map(s => textOf(s.findAll(x => x.type === 'span')[0])), ['1. Spotted', '2. Facts gathered', '3. Ready to wire in', '4. Wired in', '5. Proven']);
   assert.equal(host(card, n => n.props['aria-current'] === 'step').length, 1, 'one current step, for screen readers too');
   assert.equal(host(card, n => n.type === 'button' && /ui-button--primary/.test(String(n.props.className))).length, 1, 'one primary button');
-  assert.equal(textOf(host(card, n => n.props['data-primary'] !== undefined)[0]), 'Gather facts');
+  assert.equal(textOf(host(card, n => n.props['data-primary'] !== undefined)[0]), 'Ask TIA to gather facts (free)');
   const more = attr(card, 'data-nm-more')[0];
   assert.deepEqual(host(more, n => n.props['data-route'] !== undefined).map(n => n.props['data-route']), ['interact', 'projects', 'roundtable'], 'the other routes sit under More ways to do this');
   assert.equal(host(more, n => n.type === 'button' && n.props['aria-expanded'] === false).length, 1, 'collapsed by default');
   assert.ok(host(card, n => n.props['data-fact'] === 'price').map(textOf)[0] === 'Price: not known yet');
   assert.ok(!/packet|routed|facts Unknown/i.test(textOf(card)), 'no builder jargon on the card');
   await click(host(card, n => n.props['data-primary'] === 'gather')[0]);
-  assert.deepEqual(routed, ['interact:gpt-9-listed-only'], 'Gather facts hands the model to research');
+  /* v6.8.8.12 session 2A (B3): the primary asks TIA; the research draft is reached from "More ways to do this" alone. */
+  assert.deepEqual([asked, routed], [['gpt-9-listed-only'], []], 'the first step asks TIA and opens no draft');
+  await click(host(card, n => n.props['data-route'] === 'interact')[0]);
+  assert.deepEqual(routed, ['interact:gpt-9-listed-only'], 'the draft hands the model to research');
+  offRunner();
   assert.ok(packetFor('openai', 'gpt-9-listed-only'));
   assert.equal(host(card, n => n.props['data-route'] === 'hub' || n.props['data-route'] === 'hub-alt').length, 0, 'v6.8.8.5 Gate B (B4): the Hub preset route is gone, the Hub job is the one way');
   /* Mark ready is not offered until the essentials are in; the reason is on the card. */
@@ -285,7 +291,7 @@ await provesAsync({ claim: 'models.new_models_space', id: 'v6884.d2.integrate_wi
   await act(async () => { r2.unmount(); });
 });
 
-await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.not_for_locai_and_undo', evidence: 'production-mount', sourceRef: 'NewModelsSpace multi-select (Toggle) → setDiscoveryState dismissed, Undo' }, async () => {
+await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.not_for_locai_and_undo', evidence: 'production-mount', sourceRef: 'NewModelsSpace multi-select (Select for batch) → setDiscoveryState dismissed, Undo' }, async () => {
   reset();
   recordRawCatalog('openai', ['gpt-9-a', 'gpt-9-b', 'gpt-9-c']);
   const r = await mount(<NewModelsSpace />);
@@ -293,7 +299,7 @@ await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.not_for_loca
   /* v6.8.8.5 Gate B (B1): the not-yet-wired "Recently added" models can be picked too; this proof is about the three discoveries */
   const toggles = () => attr(r, 'data-nm-select').filter(t => /^openai:gpt-9-/.test(t.props['data-nm-select']));
   assert.equal(toggles().length, 3);
-  assert.ok(toggles().every(t => t.props.role === 'switch' && t.props['aria-checked'] === false), 'accessible switches');
+  assert.ok(toggles().every(t => t.type === 'button' && t.props['aria-pressed'] === false), 'accessible toggle buttons');
   assert.equal(attr(r, 'data-nm-selectbar').length, 0, 'no action bar until something is picked');
   await click(toggles().find(t => t.props['data-nm-select'] === 'openai:gpt-9-a')!);
   await click(toggles().find(t => t.props['data-nm-select'] === 'openai:gpt-9-b')!);
@@ -389,18 +395,16 @@ await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.count_matche
   await act(async () => { r.unmount(); });
 });
 
-await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.facts_how_and_pick_toggle_explained', evidence: 'production-mount', sourceRef: 'NewModelsSpace Facts step sentence; per-card pick switch' }, async () => {
+await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.facts_how_and_pick_toggle_explained', evidence: 'production-mount', sourceRef: 'NewModelsSpace [data-nm-pick-help]; per-card Select for batch button' }, async () => {
   reset(); recordRawCatalog('openai', ['gpt-9-a']);
   const r = await mount(<NewModelsSpace />);
   const card = entries(r).find(n => n.props['data-discovery'] === 'openai:gpt-9-a')!;
-  const how = textOf(attr(card, 'data-nm-facts-how')[0]);
-  assert.match(how, /provider.s model list/); assert.match(how, /price and limit tables/); assert.match(how, /by hand/); assert.match(how, /no model call and no paid request/);
+  /* v6.8.8.12 session 2A (B3, rule 19): the per-card "facts are read from…" sentence went with the draft-opening "Gather facts" it
+     described. What the page says about gathering is now one line above the cards: free, and no paid model. */
   const pick = attr(card, 'data-nm-select')[0];
-  assert.match(textOf(pick), /Pick this model/, 'the switch carries visible words');
-  assert.match(textOf(attr(r, 'data-nm-pick-help')[0]), /integrated with the Hub/); assert.match(textOf(attr(r, 'data-nm-pick-help')[0]), /not for LocAI/);
-  // a model that is past the facts step no longer repeats the sentence
-  const wired = entries(r).find(n => n.props.stage !== undefined && n.props['data-stage'] >= 3 && /terra/.test(n.props['data-discovery']));
-  if (wired) assert.equal(attr(wired, 'data-nm-facts-how').length, 0);
+  assert.match(textOf(pick), /Select for batch/, 'the button carries visible words');
+  assert.match(textOf(attr(r, 'data-nm-pick-help')[0]), /free and calls no paid model/);
+  assert.match(textOf(attr(r, 'data-nm-pick-help')[0]), /go to the Hub together/); assert.match(textOf(attr(r, 'data-nm-pick-help')[0]), /not for LocAI/);
   await act(async () => { r.unmount(); });
 });
 
