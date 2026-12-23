@@ -2,9 +2,14 @@
 // Six slots, one per core role, each with the model equipped in it. Swapping a model equips that seat everywhere from then on: the
 // crew that picks itself, New job, and any job preset that gives the seat no model of its own (hub.ts equipSeat). "Send party to a
 // new job" opens the Hub's one box with the seats that are in; it is a shortcut, never a step a job needs, and it spends nothing.
+// v6.8.8.12 session 3 (B1): his own roles are seats of the party too, made and changed here ("New role", the pencil); and a click on a
+// card picks that seat for equipping: the next model clicked on the bench below goes into it (HubAccount.tsx keeps which seat).
 // Under it, a job preset's own crew and models (hub.ts savePresetCrew). Shared blocks only; what a model can do is modelSheet.ts.
 import { useMemo, useState, type CSSProperties } from 'react';
-import { equipSeat, rolePresetNamed, roleFromPreset, savePresetCrew, withSeat, type HubRole, type JobPreset, type RolePreset, type SeatChoice } from '../utils/hub';
+import { PresetEditor, needsOf, newPreset, newRole, presetToEdit, roleToEdit } from './SquadEditors';
+import { explicitReviewPolicy, REVIEW_POLICY_LABEL } from '../utils/hubLifecycle';
+import { benchmarkById } from '../data/benchmarks';
+import { equipSeat, rolePresetNamed, roleFromPreset, savePresetCrew, getPresets, withSeat, type HubRole, type JobPreset, type RolePreset, type SeatChoice } from '../utils/hub';
 import type { BriefJobRequest } from '../utils/hubBrief';
 import { tokensShort, usdShort, type ModelSheet } from '../utils/modelSheet';
 import { fmtUsd } from '../utils/hubCost';
@@ -28,28 +33,33 @@ function seatOptions(models: readonly SeatModel[]): SelectOption<string>[] {
 }
 const effortWord = (s: ModelSheet) => (s.defaultEffort ? `Effort ${s.defaultEffort}` : s.efforts.length ? 'Effort: its own default' : 'No effort setting');
 
-export function PartyBuilder({ roles, models, defaultModel, onSend }: {
+export function PartyBuilder({ roles, models, defaultModel, onSend, onEditRole, equipping = null, onEquipping, fresh = null }: {
   roles: readonly RolePreset[]; models: readonly SeatModel[];
   /** The model a seat takes when none is equipped (the provider's default). */ defaultModel: (speaker: Speaker) => string;
   /** Opens the Hub's one box with these seats. */ onSend?: (req: BriefJobRequest) => void;
+  /** Opens the role editor (SquadEditors.tsx). */ onEditRole?: (role: RolePreset) => void;
+  /** The seat a model picked on the bench goes into, by role id. */ equipping?: string | null; onEquipping?: (roleId: string | null) => void;
+  /** The seat a model just went into. */ fresh?: string | null;
 }) {
   const [inParty, setInParty] = useState(readIn);
   const options = useMemo(() => seatOptions(models), [models]);
-  const slots = PARTY_ROLES.flatMap(id => { const role = roles.find(r => r.id === id); if (!role) return []; const model = role.model || defaultModel(role.provider); return [{ role, model, info: models.find(m => m.speaker === role.provider && m.model === model) }]; });
+  const own = roles.filter(r => !r.builtIn).map(r => r.id);
+  const slots = [...PARTY_ROLES, ...own].flatMap(id => { const role = roles.find(r => r.id === id); if (!role) return []; const model = role.model || defaultModel(role.provider); return [{ role, model, info: models.find(m => m.speaker === role.provider && m.model === model) }]; });
   const put = (id: string, on: boolean) => setInParty(prev => { const next = new Set(prev); if (on) next.add(id); else next.delete(id); try { localStorage.setItem(IN_KEY, JSON.stringify([...next])); } catch { /* kept for this visit */ } return next; });
   const going = slots.filter(s => inParty.has(s.role.id)), stuck = going.filter(s => !s.info?.eligible);
   const send = () => onSend?.({ ask: '', acceptance: [], open: [], files: [], review: true, crew: going.map(s => roleFromPreset(s.role, s.model)) as HubRole[] });
   return (
     <Surface className="sq-party" data-squad-party>
-      <SurfaceHead level={2} title="Your party" help="The seats of a crew and the model in each. Swapping a model equips that seat for every job from now on."
-        actions={<ButtonRow><Button variant="primary" data-send-party disabled={!onSend || !going.length || stuck.length > 0} title="Opens the “What do you want?” box with exactly these seats. Nothing is spent until you press Start there; any job can also be started without it." onClick={send}>Send party to a new job</Button></ButtonRow>} />
+      <SurfaceHead level={2} title="Your party" help="Click a seat, then a model below, to equip it. It counts for every job from now on."
+        actions={<ButtonRow>{onEditRole && <Button data-new-role onClick={() => onEditRole(newRole())}>＋ New role</Button>}<Button variant="primary" data-send-party disabled={!onSend || !going.length || stuck.length > 0} title="Opens the “What do you want?” box with exactly these seats. Nothing is spent until you press Start there; any job can also be started without it." onClick={send}>Send party to a new job</Button></ButtonRow>} />
       <div className="sq-slots" role="list" aria-label="Party">
         {slots.map(({ role, model, info }) => {
-          const on = inParty.has(role.id);
+          const on = inParty.has(role.id), aimed = equipping === role.id;
           return (
-            <Surface key={role.id} level={2} as="article" role="listitem" className={`sq-slot${on ? ' is-in' : ''}`} data-party-slot={role.id} data-in-party={on ? 'yes' : 'no'} style={{ '--sq-tint': info?.accent ?? 'var(--text-dim)' } as CSSProperties}>
-              <div className="sq-slot-head"><span className="sq-slot-role"><span aria-hidden>{role.icon}</span> {role.name}</span><Toggle label={`${role.name} in the party`} checked={on} showState={false} onChange={v => put(role.id, v)} data-party-toggle={role.id} /></div>
-              <div className="sq-slot-model"><strong data-slot-model={model}>{info?.label ?? (model || 'No model')}</strong><span>{info?.provider ?? role.provider}</span></div>
+            <Surface key={role.id} level={2} as="article" role="listitem" className={`sq-slot${on ? ' is-in' : ''}${aimed ? ' is-aimed' : ''}${fresh === role.id ? ' is-fresh' : ''}`} data-party-slot={role.id} data-in-party={on ? 'yes' : 'no'} data-equipping={aimed ? '' : undefined} style={{ '--sq-tint': info?.accent ?? 'var(--text-dim)' } as CSSProperties}>
+              <div className="sq-slot-head"><span className="sq-slot-crest" aria-hidden>{role.icon}</span><span className="sq-slot-role">{role.name}</span>{onEditRole && <IconButton icon="edit" className="sq-slot-edit" label={role.builtIn ? `Copy ${role.name} to make your own` : `Edit ${role.name}`} data-edit-role={role.id} onClick={() => onEditRole(roleToEdit(role))} />}<Toggle label={`${role.name} in the party`} checked={on} showState={false} onChange={v => put(role.id, v)} data-party-toggle={role.id} /></div>
+              {/* the whole card is this button (its ::after covers the card); the switch, the pencil and the menu sit above it */}
+              <button type="button" className="sq-slot-model" data-equip-slot={role.id} aria-pressed={aimed} disabled={!onEquipping} title={aimed ? 'Done equipping this seat' : `Equip ${role.name}: then click a model below`} onClick={() => onEquipping?.(aimed ? null : role.id)}><strong data-slot-model={model}>{info?.label ?? (model || 'No model')}</strong><span>{info?.provider ?? role.provider}<span className="nm-sr"> in {role.name}: equip another model</span></span></button>
               <div className="sq-slot-tags">
                 {info && !info.eligible && <Badge tone="warn" title={info.why}>Not available now</Badge>}
                 {!info && <Badge tone="warn">Pick a model</Badge>}
@@ -77,18 +87,24 @@ export function PartyBuilder({ roles, models, defaultModel, onSend }: {
 
 /** A job preset's crew, and the model each of its seats takes when it is not the party's. */
 export function PresetSlots({ presets, roles, models, defaultModel }: { presets: readonly JobPreset[]; roles: readonly RolePreset[]; models: readonly SeatModel[]; defaultModel: (speaker: Speaker) => string }) {
-  const [picked, setPicked] = useState(presets[0]?.id ?? '');
+  const [picked, setPicked] = useState(presets[0]?.id ?? ''), [editing, setEditing] = useState<JobPreset | null>(null);
   const options = useMemo(() => seatOptions(models), [models]);
   const preset = presets.find(p => p.id === picked) ?? presets[0];
   if (!preset) return null;
   const seats = preset.crew.flatMap(n => { const r = rolePresetNamed(roles, n); return r ? [r] : []; }), save = (crew: string[], own: Record<string, SeatChoice>) => savePresetCrew(preset.id, { crew, seats: own }), own = preset.seats ?? {}, names = seats.map(r => r.name);
   const labelOf = (r: RolePreset) => { const model = r.model || defaultModel(r.provider), m = models.find(x => x.speaker === r.provider && x.model === model); return { label: m?.label ?? model, provider: m?.provider ?? r.provider, accent: m?.accent ?? 'var(--text-dim)' }; };
   const add = roles.filter(r => !names.includes(r.name));
+  const review = explicitReviewPolicy(preset.settings), needs = needsOf(preset), bench = preset.benchmark ? benchmarkById(preset.benchmark) : undefined;
+  const facts = [preset.hint, preset.settings?.output === 'job' ? 'works in the job’s own workspace' : 'works on the project’s files', review ? `review: ${REVIEW_POLICY_LABEL[review]}` : '', needs.length ? `needs: ${needs.join(', ')}` : ''].filter(Boolean);
   return (
     <Surface className="sq-presets" data-preset-slots={preset.id}>
       <SurfaceHead level={2} title="Job presets" help="The crew a preset brings, and the model of each seat. A seat follows your party until you give it a model here."
         actions={<ButtonRow><Select label="Job preset" value={preset.id} portal options={presets.map(p => ({ value: p.id, label: p.name, hint: p.hint }))} onChange={setPicked} data-preset-pick />
-          {preset.builtIn && (preset.seats !== undefined) && <Button variant="quiet" data-preset-reset title="This preset's own crew again, each seat on your party's model." onClick={() => savePresetCrew(preset.id, null)}>Reset</Button>}</ButtonRow>} />
+          {preset.builtIn && (preset.seats !== undefined) && <Button variant="quiet" data-preset-reset title="This preset's own crew again, each seat on your party's model." onClick={() => savePresetCrew(preset.id, null)}>Reset</Button>}
+          <Button data-edit-preset title={preset.builtIn ? 'A built-in stays as LocAI wrote it: this starts your own copy.' : 'Its goal, crew, output and review'} onClick={() => setEditing(presetToEdit(preset))}>{preset.builtIn ? 'Copy and edit' : 'Edit preset'}</Button>
+          <Button data-new-preset onClick={() => setEditing(newPreset())}>＋ New preset</Button></ButtonRow>} />
+      <p className="ui-note sq-preset-facts" data-preset-facts>{bench && <Badge data-benchmark={preset.benchmark} data-crew-selection={bench.crewSelection}>Benchmark · {bench.crewSelection.replace('-', ' ')} crew</Badge>} {facts.join(' · ')}{preset.migrationNotes?.map(n => <span key={n}> · {n}</span>)}</p>
+      {editing && <PresetEditor start={editing} roles={roles} onClose={() => setEditing(null)} onSaved={name => setPicked(getPresets().jobs.find(j => j.name === name && !j.builtIn)?.id ?? preset.id)} />}
       <ul className="sq-seats">
         {seats.map(r => { const mine = own[r.name], shown = labelOf(mine ? withSeat(r, mine) : r); return (
           <li key={r.id} className="sq-seat" data-preset-seat={r.name} style={{ '--sq-tint': shown.accent } as CSSProperties}>

@@ -3,6 +3,8 @@
 // both; the API documentation is searched and read first; a structured fact takes the shape of its answer. Request bodies are
 // taken at each brain's own seam (house rule 22): the paid engines' fetch, /launcher/tai/pcc/chat with purpose `facts`,
 // /launcher/tai/local/generate on the seated profile. No network, no Mac, no model, no dates that depend on today. $0.
+// v6.8.8.12 s3 (A1, rule 19): the deep ask is free only. TIA's paid card no longer reads a model's pages, whatever its settings; who
+// reads for money is his choice on the New models page (tests/provider-wire/v68812-s3-fact-reader.ts).
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createDeepAsk, deepReaderNow, APPLE_READER } from '../../src/utils/tai/analyst/deepAsk';
@@ -163,13 +165,11 @@ try {
   });
 
   /* ── who reads ── */
-  proves({ ...C, id: 'v68812.s2b.facts.who_would_read_by_his_settings', sourceRef: 'analyst/deepAsk.deepReaderNow' }, () => {
+  proves({ ...C, id: 'v68812.s2b.facts.who_would_read_by_his_settings', sourceRef: 'analyst/deepAsk.deepReaderNow (free brains only)' }, () => {
     reset();
-    assert.deepEqual(deepReaderNow(), { kind: 'pcc', label: 'Apple’s private cloud', paid: false });
-    choosePaid(); assert.deepEqual(deepReaderNow(), { kind: 'paid', label: paidModelOf(PAID_DEFAULT_MODEL)!.label, paid: true });
-    setPaidBrainAllowed(false); assert.equal(deepReaderNow()!.kind, 'pcc', 'Paid brain off: the card may stay chosen, it does not read');
-    choosePaid(PAID_DEFAULT_MODEL, ''); assert.equal(deepReaderNow()!.kind, 'pcc', 'no key');
-    choosePaid(); setCloudPrefsIsolation({ prefs: { zeroEgress: true } }); assert.equal(deepReaderNow(), null, 'Zero-egress: neither the card nor the cloud');
+    assert.deepEqual(deepReaderNow(), { kind: 'pcc', label: 'Apple’s private cloud' });
+    choosePaid(); assert.deepEqual(deepReaderNow(), { kind: 'pcc', label: 'Apple’s private cloud' }, 'his paid card, chosen and allowed, does not read');
+    setCloudPrefsIsolation({ prefs: { zeroEgress: true } }); assert.equal(deepReaderNow(), null, 'Zero-egress: not the cloud either');
     saveDeepBrain('qwen'); assert.equal(deepReaderNow()!.kind, 'local', 'the model on this Mac may still read');
     setCloudPrefsIsolation({ raw: '{not json' }); assert.equal(deepReaderNow()!.kind, 'local', 'unreadable cloud settings keep it on this Mac');
     saveDeepBrain('pcc'); setCloudPrefsIsolation({ raw: '{not json' }); assert.equal(deepReaderNow(), null, 'on the private cloud\'s seat, unreadable settings leave no deep brain');
@@ -178,7 +178,7 @@ try {
 
   await provesAsync({ ...C, id: 'v68812.s2b.facts.private_cloud_call_is_counted_as_facts', sourceRef: 'analyst/deepAsk → browser/queryWriter.pccAskText → /launcher/tai/pcc/chat' }, async () => {
     reset(); replies = () => ANSWER;
-    const d = createDeepAsk({ mayPay: true });
+    const d = createDeepAsk();
     assert.deepEqual(await d.ask(Q), { a: '400,000', a_source: 'W1' });
     assert.equal(pccCalls().length, 1);
     const b = pccCalls()[0]!.body;
@@ -193,7 +193,7 @@ try {
     const key = seatedLocalModel().key;
     let asked = 0;
     localStatus = () => ({ state: 'ready', configured: { profile: ++asked > 2 ? key : 'another-local-model', pythonExists: true, modelExists: true, profiles: [{ key, pythonExists: true, modelExists: true }] } });
-    const d = createDeepAsk({ mayPay: true });
+    const d = createDeepAsk();
     assert.deepEqual(await d.ask(Q), { a: '400,000', a_source: 'W1' });
     assert.deepEqual(launches().map(c => c.body), [{ profile: key }], 'the launcher held another model: the seated one is loaded');
     const b = localCalls()[0]!.body;
@@ -201,59 +201,51 @@ try {
     assert.equal(d.reader(), seatedLocalModel().label); assert.equal(pccCalls().length, 0); assert.equal(paidCalls().length, 0);
   });
 
-  await provesAsync({ ...C, id: 'v68812.s2b.facts.paid_card_call_is_on_his_key_at_its_lowest_level', evidence: ['wire-request', 'production-behavior'], sourceRef: 'analyst/deepAsk → brains/paidBrain.paidAsk → geminiTurn / sendClaudeMessage' }, async () => {
-    reset(); choosePaid(); replies = () => ANSWER;
-    assert.deepEqual(await createDeepAsk({ mayPay: true }).ask(Q), { a: '400,000', a_source: 'W1' });
-    assert.equal(paidCalls().length, 1); const g = paidCalls()[0]!.body;
-    assert.equal(g.model, PAID_DEFAULT_MODEL); assert.equal(g.generation_config.max_output_tokens, 4000); assert.equal(g.generation_config.thinking_level, 'low');
-    assert.match(JSON.stringify(g.system_instruction), /Read the passages/); assert.match(JSON.stringify(g.input), /400,000 tokens/);
-    assert.equal(pccCalls().length, 0);
-    reset(); const claude = paidModels().find(m => m.provider === 'anthropic')!; choosePaid(claude.id); replies = () => ANSWER;
-    assert.deepEqual(await createDeepAsk({ mayPay: true }).ask(Q), { a: '400,000', a_source: 'W1' });
-    const c = paidCalls()[0]!.body; assert.equal(c.model, claude.id); assert.equal(c.max_tokens, 4000);
+  await provesAsync({ ...C, id: 'v68812.s2b.facts.her_paid_card_never_reads_a_models_pages', sourceRef: 'analyst/deepAsk.readyReader (free only)' }, async () => {
+    for (const model of [PAID_DEFAULT_MODEL, paidModels().find(m => m.provider === 'anthropic')!.id]) {
+      reset(); choosePaid(model); replies = () => ANSWER;
+      assert.deepEqual(await createDeepAsk().ask(Q), { a: '400,000', a_source: 'W1' });
+      assert.equal(paidCalls().length, 0, `${model}: no paid call`); assert.equal(pccCalls().length, 1);
+    }
   });
 
-  await provesAsync({ ...C, id: 'v68812.s2b.facts.nothing_leaves_this_mac_when_his_settings_say_so', sourceRef: 'analyst/deepAsk.readyReader (Zero-egress, Paid brain off, no key)' }, async () => {
+  await provesAsync({ ...C, id: 'v68812.s2b.facts.nothing_leaves_this_mac_when_his_settings_say_so', sourceRef: 'analyst/deepAsk.readyReader (Zero-egress, unreadable settings)' }, async () => {
     for (const [name, set] of [
       ['Zero-egress with a paid card chosen', () => { choosePaid(); setCloudPrefsIsolation({ prefs: { zeroEgress: true } }); }],
       ['unreadable cloud settings', () => { choosePaid(); setCloudPrefsIsolation({ raw: '{not json' }); }],
     ] as const) {
       reset(); set();
-      const d = createDeepAsk({ mayPay: true });
+      const d = createDeepAsk();
       await assert.rejects(d.ask(Q), /no deep brain is ready/, name);
       assert.equal(paidCalls().length + pccCalls().length, 0, `${name}: nothing sent`); assert.equal(d.reader(), APPLE_READER);
     }
-    reset(); choosePaid(); setPaidBrainAllowed(false); replies = () => ANSWER;
-    await createDeepAsk({ mayPay: true }).ask(Q); assert.equal(paidCalls().length, 0, 'Paid brain off: no paid call'); assert.equal(pccCalls().length, 1);
-    reset(); choosePaid(PAID_DEFAULT_MODEL, ''); replies = () => ANSWER;
-    await createDeepAsk({ mayPay: true }).ask(Q); assert.equal(paidCalls().length, 0, 'no key: no paid call'); assert.equal(pccCalls().length, 1);
     reset(); choosePaid(); setCloudPrefsIsolation({ prefs: { zeroEgress: true } }); saveDeepBrain('qwen'); replies = () => ANSWER;
-    await createDeepAsk({ mayPay: true }).ask(Q); assert.equal(paidCalls().length + pccCalls().length, 0); assert.equal(localCalls().length, 1, 'the model on this Mac reads');
+    await createDeepAsk().ask(Q); assert.equal(paidCalls().length + pccCalls().length, 0); assert.equal(localCalls().length, 1, 'the model on this Mac reads');
     setCloudPrefsIsolation(null);
   });
 
   await provesAsync({ ...C, id: 'v68812.s2b.facts.apple_answers_when_no_deep_brain_is_ready', sourceRef: 'analyst/deepAsk.readyReader' }, async () => {
     for (const [name, set] of [['private cloud at its limit', () => { pccLimited = true; }], ['the account unreadable', () => { pccDown = true; }]] as const) {
       reset(); set();
-      const d = createDeepAsk({ mayPay: true }); await assert.rejects(d.ask(Q), /no deep brain is ready/, name);
+      const d = createDeepAsk(); await assert.rejects(d.ask(Q), /no deep brain is ready/, name);
       assert.equal(pccCalls().length, 0); assert.equal(localCalls().length, 0, `${name}: the model on this Mac is used only where he chose that`); assert.equal(d.reader(), APPLE_READER);
     }
     reset(); pccLimited = true; saveDeepFallback('cloud-pro-qwen'); replies = () => ANSWER;
-    await createDeepAsk({ mayPay: true }).ask(Q); assert.equal(localCalls().length, 1, 'he chose "then the model on this Mac"');
+    await createDeepAsk().ask(Q); assert.equal(localCalls().length, 1, 'he chose "then the model on this Mac"');
     reset(); saveDeepBrain('qwen'); localStatus = () => ({ state: 'failed', configured: { profile: seatedLocalModel().key, pythonExists: false, modelExists: false } });
-    await assert.rejects(createDeepAsk({ mayPay: true }).ask(Q), /no deep brain is ready/); assert.equal(localCalls().length, 0);
+    await assert.rejects(createDeepAsk().ask(Q), /no deep brain is ready/); assert.equal(localCalls().length, 0);
   });
 
   await provesAsync({ ...C, id: 'v68812.s2b.facts.two_failures_in_a_row_end_the_deep_brain_for_the_run', sourceRef: 'analyst/deepAsk.createDeepAsk (failed >= 2)' }, async () => {
-    reset(); choosePaid(); replies = () => 'I could not find that.';
-    const d = createDeepAsk({ mayPay: true });
+    reset(); replies = () => 'I could not find that.';
+    const d = createDeepAsk();
     await assert.rejects(d.ask(Q), /not in the asked shape/); await assert.rejects(d.ask(Q), /not in the asked shape/);
     await assert.rejects(d.ask(Q), /did not answer/);
-    assert.equal(paidCalls().length, 2, 'a paid call that fails is not paid for again and again'); assert.equal(d.reader(), APPLE_READER);
-    reset(); choosePaid(); let n = 0; replies = () => (n++ % 2 ? ANSWER : 'no');
-    const e = createDeepAsk({ mayPay: true });
+    assert.equal(pccCalls().length, 2, 'a brain that fails twice is not asked again'); assert.equal(d.reader(), APPLE_READER);
+    reset(); let n = 0; replies = () => (n++ % 2 ? ANSWER : 'no');
+    const e = createDeepAsk();
     for (let i = 0; i < 3; i++) { await assert.rejects(e.ask(Q)); await e.ask(Q); }
-    assert.equal(paidCalls().length, 6, 'a good answer between two bad ones starts the count again');
+    assert.equal(pccCalls().length, 6, 'a good answer between two bad ones starts the count again');
   });
 
   /* ── the whole run ── */
@@ -278,7 +270,7 @@ try {
 
   await provesAsync({ ...C, id: 'v68812.s2b.facts.apple_answers_each_fact_when_the_group_fails', sourceRef: 'packet.preparePacket: askSafely(deep) null → ask per field' }, async () => {
     reset(); replies = () => 'Here is what I think.';
-    const apple = appleNothing(), deep = createDeepAsk({ mayPay: true });
+    const apple = appleNothing(), deep = createDeepAsk();
     const run = await preparePacketFor(fresh(), { web: webOf([DOC]), deep, ask: apple.ask });
     assert.equal(run.state, 'done', run.text);
     assert.equal(pccCalls().length, 2, 'two answers not in the asked shape, then no more calls');
@@ -292,7 +284,7 @@ try {
     replies = answerWith({ 'limits.context': ['999,000 tokens', 'W1'], 'limits.maxOutput': ['128,000 tokens', 'W9'], 'modalities.output': ['producing 3D models, simulations and more', 'W1'],
       'pricing.input': ['$3.00', 'W1'], 'pricing.output': ['$77.00', 'W1'] });
     let apple = appleNothing();
-    let run = await preparePacketFor(fresh(), { web: webOf([DOC, THIRD]), ask: apple.ask, deep: createDeepAsk({ mayPay: true }) });
+    let run = await preparePacketFor(fresh(), { web: webOf([DOC, THIRD]), ask: apple.ask, deep: createDeepAsk() });
     let f = factsOf();
     assert.equal(apple.asked.length, 0, 'the group answered');
     assert.equal(f['limits.context'].status, 'unknown', 'an invented number is not kept');
@@ -306,7 +298,7 @@ try {
        the third-party page is offered and its price is refused. */
     reset(); replies = answerWith({ 'pricing.input': ['$1.00', 'W1'] });
     apple = appleNothing();
-    run = await preparePacketFor(fresh(), { web: webOf([THIRD]), ask: apple.ask, deep: createDeepAsk({ mayPay: true }) });
+    run = await preparePacketFor(fresh(), { web: webOf([THIRD]), ask: apple.ask, deep: createDeepAsk() });
     f = factsOf();
     assert.equal(f['pricing.input'].candidate, undefined); assert.equal(f['pricing.input'].status, 'unknown');
     assert.ok((run.result!.dropped['not-provider-page'] ?? 0) >= 1, JSON.stringify(run.result!.dropped));
@@ -319,7 +311,7 @@ try {
     localGenerate = async (_c, signal) => (localCalls().length === 1
       ? new Response(new ReadableStream({ start(ctl) { signal.addEventListener('abort', () => { stopped++; ctl.error(new DOMException('a', 'AbortError')); }); } }))
       : localText(ANSWER));
-    const d = createDeepAsk({ mayPay: true });
+    const d = createDeepAsk();
     let answer: unknown = null; const work = d.ask(Q).then(v => { answer = v; });
     await until(() => localCalls().length === 1, 'she is reading on the local model');
     const release = beginLocalTurn();

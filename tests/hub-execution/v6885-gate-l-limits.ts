@@ -15,7 +15,7 @@ import { jobActions } from '../../src/utils/hubJobActions';
 import { primaryAction, needsYou, type PrimaryContext } from '../../src/utils/hubShell';
 import { StreamStallError } from '../../src/utils/streamWatchdog';
 import { newDefaultPosture } from '../../src/utils/spendPosture';
-import { ESSENTIALS, essentialsMissing, factsChecklist } from '../../src/utils/modelIntake';
+import { ESSENTIALS, integrationBrief, essentialsMissing, factsChecklist } from '../../src/utils/modelIntake';
 import { role } from '../support/fixtures';
 import { proves, finishEvidenceSuite } from '../support/evidence';
 
@@ -208,11 +208,15 @@ proves({ claim, id: ID('shell_needs_you_and_primary'), evidence: 'production-beh
   assert.equal(needsYou([asked], x => deriveJobPhase(x))[0]?.kind, 'question', 'a real question stays a question');
 });
 
-proves({ claim, id: ID('intake_tools_essential'), evidence: 'production-behavior', sourceRef: 'modelIntake.ESSENTIALS, essentialsMissing' }, () => {
-  assert.ok((ESSENTIALS as readonly string[]).includes('tools'));
+/* v6.8.8.12 s3 (A2, rule 19): "Mark ready" no longer waits for tools (no provider page need state them); the fact is still shown as
+   not known and still goes to the builder, so it is not dropped. */
+proves({ claim, id: ID('intake_tools_shown_and_briefed_not_essential'), evidence: 'production-behavior', sourceRef: 'modelIntake.ESSENTIALS, essentialsMissing, factsChecklistLines' }, () => {
+  assert.equal((ESSENTIALS as readonly string[]).includes('tools'), false);
   const m = { provider: 'openai' as const, model: 'gpt-zz-unlisted-9' };
   assert.equal(factsChecklist(m).find(f => f.id === 'tools')?.known, false);
-  assert.ok(essentialsMissing(m).includes('Tools'), 'a model whose tools are not known is not ready');
+  assert.equal(essentialsMissing(m).includes('Tools'), false, 'not knowing its tools holds nothing back');
+  for (const label of ['Price', 'Context window', 'Longest reply', 'Thinking controls']) assert.ok(essentialsMissing(m).includes(label), `${label} still does`);
+  assert.match(integrationBrief(m), /- Tools: NOT KNOWN YET/, 'the builder is still told to find it');
 });
 
 finishEvidenceSuite('v6885-gate-l-limits');

@@ -1839,3 +1839,15 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `scripts/github/workflows.test.mjs` | Keep, extended | Blocked by file name and by each release command or action, continued lines too; reading a release is not; this checkout's three blocked files. |
 | `tests/provider-wire/v68812-s2b-actions-service.ts` | Keep, extended, security | A blocked workflow is refused (403, its reason) and nothing is sent. |
 | `tests/mounted-ui/v68812-s2b-actions-runner.tsx` | Keep, extended | Blocked ones are absent by default, listed off with the reason when all are shown, and never the chosen one. |
+
+## v6.8.8.12 session 3, Gate B
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/mounted-ui/v68812-s3-squad.tsx` | Keep (new) | Three tabs, a saved "presets" link opens Squad; a role and a job preset made, copied, changed and deleted on Squad with every field; Repositories & Backups; "Use for role"; a click on a seat then a model equips exactly that seat. |
+| `tests/mounted-ui/v68812-s3-ci-monitor.tsx` | Keep (new) | Step names (no pinned commit) and GitHub's own steps folded; 20 s idle, 5 s live, nothing behind another page or tab; the run's hero, "Running now", logs only when asked, the first failed job's opened by itself. |
+| `tests/mounted-ui/v68812-s2b-actions-runner.tsx` | Rewrite (polling, rows), rule 19 | Idle is a slow watch, no longer silence; steps are rows and the run's bar is in its head; a failed job's log opens by itself, and no other is read. |
+| `tests/mounted-ui/v68812-s2b-actions-layout.tsx` (with `tests/support/actions-layout/`) | Rewrite (measures), rule 19 | The real step names; the run's bar (80% going, 90% failed), "Running now", nothing wider than its card. |
+| `tests/mounted-ui/v68812-s2b-squad-layout.tsx` (with `tests/support/squad-layout/`) | Keep, extended | Click-to-equip in the browser: the whole card picks the seat, the banner stays in sight, nothing gets wider. |
+| `tests/mounted-ui/product-truth.tsx`, `tests/mounted-ui/ledger-visuals.tsx`, `tests/mounted-ui/v6872-new-models.tsx` | Rewrite (tabs), rule 19 | "Presets & Repository" is retired: three Squad tabs; the views are still exclusive and the header still follows the choice. |
+

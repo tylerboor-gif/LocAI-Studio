@@ -154,32 +154,32 @@ type N = TestRenderer.ReactTestInstance;
 const attr = (r: TestRenderer.ReactTestRenderer | N, a: string, v?: string) => ('root' in r ? r.root : r).findAll(n => typeof n.type === 'string' && n.props[a] !== undefined && (v === undefined || n.props[a] === v));
 const textOf = (n: N | string): string => typeof n === 'string' ? n : n.children.map(textOf).join('');
 const settle = () => act(async () => { await new Promise(res => setTimeout(res, 30)); });
-await provesAsync({ claim, id: ID('the_new_models_card_has_a_price_modes_group_and_shows_a_mode_that_was_entered'), evidence: ['production-mount', 'production-behavior'], sourceRef: 'NewModelsSpace ModelEntry (data-param-group price-modes, data-param, data-state)' }, async () => {
+/* v6.8.8.12 s3 (A3, rule 19): one table of facts; the price modes are rows of "Price & Limits", folded with the other optional facts
+   until he opens them. */
+await provesAsync({ claim, id: ID('the_new_models_card_holds_the_price_modes_and_shows_a_mode_that_was_entered'), evidence: ['production-mount', 'production-behavior'], sourceRef: 'NewModelsSpace FactTable (data-fact-group price-limits, li[data-fact], data-state, data-nm-optional) ← modelIntake.factTable' }, async () => {
   reset();
   recordRawCatalog('openai', [MADE_UP.model]);
   const mount = async () => { let r!: TestRenderer.ReactTestRenderer; await act(async () => { r = TestRenderer.create(h(NewModelsSpace, { connections: [], catalogs: {} } as never)); }); await settle(); return r; };
   let r = await mount();
   try {
     const card = () => attr(r, 'data-discovery').find(n => n.type === 'article' && n.props['data-discovery'] === `openai:${MADE_UP.model}`) ?? assert.fail('the made-up model\'s card is mounted');
-    const group = () => attr(attr(card(), 'data-param-group', 'price-modes')[0] ?? assert.fail('the card has a price-modes group'), 'data-param');
-    /* v6.8.8.12 s2B (0.3): an untouched model's parameters are one line until opened. */
-    const openParams = async () => { await act(async () => { attr(card(), 'data-nm-params-fold')[0]!.find(n => n.type === 'button' && n.props.className === 'ui-disclosure-button').props.onClick(); }); await settle(); };
-    if (!attr(card(), 'data-param-group').length) await openParams();
-    assert.deepEqual(group().map(n => n.props['data-param']), MODES, 'the four modes, in order, in their group');
-    assert.ok(group().every(n => n.props['data-state'] === 'not-yet' && n.props['data-sent'] !== 'yes'), 'none entered, none sent');
-    const ready = attr(card(), 'data-primary').find(n => n.props['data-primary'] === 'ready');
-    const readyBefore = ready?.props.disabled;
+    const open = async () => { const b = attr(card(), 'data-nm-optional').find(n => n.type === 'button' && !n.props['aria-expanded']); if (b) await act(async () => { b.props.onClick(); }); await settle(); };
+    const modes = () => attr(attr(card(), 'data-fact-group', 'price-limits')[0] ?? assert.fail('the card has its price group'), 'data-fact').filter(n => (MODES as string[]).includes(n.props['data-fact']));
+    await open();
+    assert.deepEqual(modes().map(n => n.props['data-fact']), MODES, 'the four modes, in order, with the prices');
+    assert.ok(modes().every(n => n.props['data-state'] === 'optional'), 'none entered, none waited for');
+    const ready = () => attr(card(), 'data-nm-ready').find(n => n.type === 'button')!;
+    const readyBefore = ready().props.disabled;
     /* Ty enters Batch with its source: the row shows it, and Mark ready is no more or less available for it */
     await act(async () => { r.unmount(); });
     const packet = learnAndIntegrate({ provider: 'openai', model: MADE_UP.model, firstSeenAt: 1 } as never, 1796328000000);
     updatePacketFact(packet.id, 'pricing.batch', { value: '50% of standard on input and output', status: 'known', by: 'ty', source: SRC } as never);
     r = await mount();
-    if (!attr(card(), 'data-param-group').length) await openParams();
-    const batch = group().find(n => n.props['data-param'] === 'pricing.batch')!;
-    assert.equal(batch.props['data-state'], 'known'); assert.match(textOf(batch), /Batch: 50% of standard on input and output · .*OpenAI pricing page/);
-    assert.equal(group().filter(n => n.props['data-state'] === 'known').length, 1, 'only the one entered');
-    const readyAfter = attr(card(), 'data-primary').find(n => n.props['data-primary'] === 'ready');
-    assert.equal(readyAfter?.props.disabled, readyBefore, 'entering a mode does not change whether Mark ready is available');
+    await open();
+    const batch = modes().find(n => n.props['data-fact'] === 'pricing.batch')!;
+    assert.equal(batch.props['data-state'], 'confirmed'); assert.match(textOf(batch), /Batch50% of standard on input and output.*OpenAI pricing page/);
+    assert.equal(modes().filter(n => n.props['data-state'] === 'confirmed').length, 1, 'only the one entered');
+    assert.equal(ready().props.disabled, readyBefore, 'entering a mode does not change whether Mark ready is available');
   } finally { await act(async () => { r.unmount(); }); }
 });
 

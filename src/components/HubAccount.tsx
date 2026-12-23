@@ -1,17 +1,14 @@
 import {CapabilityLens} from './CapabilityLens';
 import { DERIVED_WORDS, DERIVED_TITLE } from '../utils/costBasis';
-import { RoleIconPicker, sanitizeRoleIcon } from './RoleIconPicker';
 import { recommendationBasis } from '../utils/roleProvenance';
-import { benchmarkById } from '../data/benchmarks';
-import { reviewPolicyOf, withReviewPolicy, explicitReviewPolicy, REVIEW_POLICY_LABEL, type ReviewPolicy } from '../utils/hubLifecycle';
 /* ── Hub Account / Models & Roles (v6.4.2 §21–§22) ──────────────────────────
    Static provider evidence, LocAI-observed evidence and user preferences stay
    visibly separate. Recommendations are deterministic and never execute work. */
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  usePresets, ensurePresetsLoaded, saveRolePreset, deleteRolePreset, saveJobPreset, deleteJobPreset,
-  useJobs, ensureJobsLoaded, repoStatus, type RolePreset, type JobPreset,
+  usePresets, ensurePresetsLoaded, equipSeat,
+  useJobs, ensureJobsLoaded, repoStatus, type RolePreset,
 } from '../utils/hub';
 import { fmtUsd } from '../utils/hubCost';
 import { SPEAKER_META, type Speaker } from '../utils/roundtable';
@@ -26,7 +23,8 @@ import {
   type ModelPreference, type ModelProfile, type ToolSupport,
 } from '../utils/modelProfile';
 import { seedProviderProfiles, V642_PROFILES } from '../utils/providerProfiles';
-import { resolveRoster, rosterLabel } from '../utils/rosters';
+import { resolveRoster } from '../utils/rosters';
+import { RoleEditor } from './SquadEditors';
 import {
   aggregateLessons, canonicalExecutionIdentity, ensureTelemetryLoaded, getTelemetrySnapshot, subscribeTelemetry,
 } from '../utils/telemetry';
@@ -35,9 +33,9 @@ import {
 } from '../utils/recommendations';
 import type { CloudProviderId } from '../globalNavigation';
 import { NewModelsSpace, type NewModelsSpaceProps } from './NewModelsSpace';
-import { Button, DetailPill, Field, Select, SettingRow, Stat, StatStrip, Surface, SurfaceHead, Toggle } from './ui';
+import { Button, DetailPill, Field, Select, Stat, StatStrip, Surface, SurfaceHead, onShell, Popover } from './ui';
 import { PartyBuilder, PresetSlots, type SeatModel } from './SquadParty';
-import { CharacterSheet, SkillKey, SquadBench, type BenchRow } from './SquadBench';
+import { CharacterSheet, EquipBanner, SkillKey, SquadBench, type BenchRow } from './SquadBench';
 import { benchOf, modelSheet, skillProofs } from '../utils/modelSheet';
 import { defaultTextModel } from '../utils/modelDefaults';
 import { loadLedger, peekLedger } from '../utils/buildLedger';
@@ -52,12 +50,15 @@ const TOOL_LABEL: Record<keyof ToolSupport, string> = {
   contextCache: 'Context cache', hostedWebSearch: 'Hosted web search',
 };
 
-export type SquadView = 'models' | 'presets' | 'capabilities' | 'new-models';
+/* v6.8.8.12 s3 (B1; Ty 12-23): three pages. "Presets & Repository" is retired: its roles and job presets are made and changed where they are
+   used (SquadEditors.tsx), its files and backups open from the header. A link saved for it opens Squad. */
+export type SquadView = 'models' | 'capabilities' | 'new-models';
+export const squadViewOf = (view: string | undefined): SquadView => (view === 'capabilities' || view === 'new-models' ? view : 'models');
 interface Props {
   /** Open on this Squad page (for example the top bar's "Open New models"). */
-  initialView?: SquadView;
+  initialView?: SquadView | 'presets';
   /** Ask an already-mounted Squad page to switch; a new `nonce` re-applies the same view. */
-  viewRequest?: { view: SquadView; nonce: number };
+  viewRequest?: { view: SquadView | 'presets'; nonce: number };
   /** The New models page's routes into the rest of LocAI (research surfaces, batch, a test message). */
   newModels?: NewModelsSpaceProps;
   /** v6.8.8.12 s2B (A2): opens the Hub's one box with a request (the party sent from here). */
@@ -88,10 +89,15 @@ export function HubAccountPage({ active = true, settingsRailEl, connections, cat
   const presets = usePresets();
   const [jobs] = useJobs();
   const [repo, setRepo] = useState<{ ok: boolean; root?: string; error?: string } | null>(null);
-  const [view, setView] = useState<SquadView>(viewRequest?.view ?? initialView ?? 'models');
-  useEffect(() => { if (viewRequest) setView(viewRequest.view); }, [viewRequest?.nonce]);
+  const [view, setView] = useState<SquadView>(squadViewOf(viewRequest?.view ?? initialView));
+  useEffect(() => { if (viewRequest) setView(squadViewOf(viewRequest.view)); }, [viewRequest?.nonce]);
   const [editRole, setEditRole] = useState<RolePreset | null>(null);
-  const [editJob, setEditJob] = useState<JobPreset | null>(null);
+  const [files, setFiles] = useState(false);
+  /* The seat being equipped: a model picked on the bench goes into it. `fresh` is the seat a model just went into, for its glow. */
+  const [equipping, setEquipping] = useState<string | null>(null), [fresh, setFresh] = useState<{ role: string; at: number } | null>(null);
+  const seat = equipping ? presets.roles.find(r => r.id === equipping) ?? null : null;
+  useEffect(() => { if (!equipping) return; const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) setEquipping(null); }; document.addEventListener('keydown', esc); return () => document.removeEventListener('keydown', esc); }, [equipping]);
+  useEffect(() => { if (!fresh) return; const t = setTimeout(() => setFresh(null), 1800); return () => clearTimeout(t); }, [fresh]);
   const [search, setSearch] = useState('');
   const [providerFilter, setProviderFilter] = useState<CloudProviderId | 'all'>('all');
   const [outputFilter, setOutputFilter] = useState<'all' | 'text' | 'image' | 'video'>('all');
@@ -207,32 +213,32 @@ export function HubAccountPage({ active = true, settingsRailEl, connections, cat
       ...recommendationBasis(rec),
       ceilingUsd: 1, canWrite: false, tools: {}, brief: '',
     });
-    setView('presets');
   };
-  const roleRoster = editRole ? resolveRoster(
-    providerIdForSpeaker(editRole.provider), catalogs[editRole.provider] ?? [],
-    connections.find(c => c.id === providerIdForSpeaker(editRole.provider)),
-  ) : [];
   const seatModels = useMemo<SeatModel[]>(() => bench.crew.map(r => ({ speaker: speakerFor(r.row.provider), model: r.model, label: r.label, provider: r.providerLabel, accent: r.accent, eligible: r.eligible, why: r.detail, legacy: r.legacy, sheet: r.sheet })), [bench]);
   const defaultOf = (speaker: Speaker) => defaultTextModel(speaker, catalogs[speaker]);
+  const equippedKey = seat ? preferenceKey(providerIdForSpeaker(seat.provider), seat.model || defaultOf(seat.provider)) : '';
+  /** A model of the bench goes into the seat being equipped, for every job from now on (hub.ts equipSeat). */
+  const take = (key: string) => { const r = bench.crew.find(x => x.key === key); if (!seat || !r?.eligible) return; setSelectedKey(key); equipSeat(seat.id, { provider: speakerFor(r.row.provider), model: r.model }); setFresh({ role: seat.id, at: Date.now() }); };
   const observedOf = (key: string) => observed.find(x => x.key === key);
 
   return (
     <div className="hub-global mr-root">
-      <LocalSurfaceHeader title="Squad" label="Squad views" surface="squad" active={active}>
-        <button role="tab" aria-selected={view === 'models'} className={view === 'models' ? 'on' : ''} onClick={() => setView('models')}>Models & Roles</button>
-        <button role="tab" aria-selected={view === 'presets'} className={view === 'presets' ? 'on' : ''} onClick={() => setView('presets')}>Presets & Repository</button>
-        <button role="tab" aria-selected={view === 'capabilities'} className={view === 'capabilities' ? 'on' : ''} onClick={()=>setView('capabilities')}>Capabilities</button>
+      <LocalSurfaceHeader title="Squad" label="Squad views" surface="squad" active={active} readout={<Button size="sm" variant="quiet" className="sq-files" data-squad-files onClick={() => setFiles(true)}>Repositories &amp; Backups</Button>}>
+        <button role="tab" aria-selected={view === 'models'} className={view === 'models' ? 'on' : ''} data-squad-tab="models" onClick={() => setView('models')}>Squad</button>
+        <button role="tab" aria-selected={view === 'capabilities'} className={view === 'capabilities' ? 'on' : ''} data-squad-tab="capabilities" onClick={()=>setView('capabilities')}>Capabilities</button>
         <button role="tab" aria-selected={view === 'new-models'} className={view === 'new-models' ? 'on' : ''} data-squad-tab="new-models" onClick={() => setView('new-models')}>New models</button>
       </LocalSurfaceHeader>
       {view==='capabilities'&&<CapabilityLens candidates={rows.map(r=>({provider:r.provider,id:r.model,label:r.label}))} connections={connections} onClose={()=>setView('models')}/>}
       {view==='new-models'&&<NewModelsSpace {...newModels} />}
-      {(view==='models'||view==='presets')&&<>
-      {view === 'models' ? <>
-        <PartyBuilder roles={presets.roles} models={seatModels} defaultModel={defaultOf} onSend={onStartJob} />
-        <PresetSlots presets={presets.jobs} roles={presets.roles} models={seatModels} defaultModel={defaultOf} />
+      {files && onShell(<Popover title="Repositories & Backups" label="Repositories and backups" onClose={() => setFiles(false)} className="sq-files-popover" data-squad-files-open><RepoBrowser /></Popover>)}
+      {editRole && <RoleEditor start={editRole} roles={presets.roles} catalogs={catalogs} connections={connections} onClose={() => setEditRole(null)} />}
+      {view === 'models' && <>
+        <PartyBuilder roles={presets.roles} models={seatModels} defaultModel={defaultOf} onSend={onStartJob} onEditRole={setEditRole} equipping={equipping} onEquipping={setEquipping} fresh={fresh?.role ?? null} />
+        {seat && <EquipBanner role={seat} model={bench.crew.find(r => r.key === equippedKey)?.label} onDone={() => setEquipping(null)} />}
+        {/* while a seat is being equipped the bench stands right under the party */}
+        <div hidden={!!seat}><PresetSlots presets={presets.jobs} roles={presets.roles} models={seatModels} defaultModel={defaultOf} /></div>
         <Surface className="sq-models" data-squad-bench>
-          <SurfaceHead level={2} title="Models" help="Each provider’s newest first. Pick one to read its sheet." actions={<span className="ui-note" data-squad-count aria-live="polite">{filtering ? `${crewShown.length + creativeShown.length} of ${all.length} match` : `${front.length} of ${all.length} shown`}</span>} />
+          <SurfaceHead level={2} title="Models" help={seat ? `Click a model to equip ${seat.name} with it.` : 'Each provider’s newest first. Pick one to read its sheet, or click a seat above to equip it.'} actions={<span className="ui-note" data-squad-count aria-live="polite">{filtering ? `${crewShown.length + creativeShown.length} of ${all.length} match` : `${front.length} of ${all.length} shown`}</span>} />
           <div className="sq-filters" role="group" aria-label="Filter models">
             <Field type="search" width="md" value={search} onChange={e => setSearch(e.target.value)} placeholder="Find a model or provider" aria-label="Find model" />
             <Select<CloudProviderId | 'all'> label="Provider" width="sm" portal value={providerFilter} onChange={setProviderFilter} options={[{ value: 'all', label: 'All providers' }, ...connections.map(c => ({ value: c.id as CloudProviderId, label: providerName(c.id) }))]} />
@@ -242,7 +248,7 @@ export function HubAccountPage({ active = true, settingsRailEl, connections, cat
             {filtering && <Button variant="quiet" onClick={() => { setSearch(''); setProviderFilter('all'); setOutputFilter('all'); setTaskFilter('all'); setToolFilter('none'); }}>Clear</Button>}
           </div>
           <SkillKey />
-          <SquadBench crew={{ front, legacy }} creative={creativeShown} filtering={filtering} selectedKey={selected?.key} onSelect={setSelectedKey} observedOf={observedOf} preferences={preferences} />
+          <SquadBench crew={{ front, legacy }} creative={creativeShown} filtering={filtering} selectedKey={selected?.key} onSelect={setSelectedKey} observedOf={observedOf} preferences={preferences} equip={seat ? { role: seat.name, equippedKey, take } : null} />
         </Surface>
         <section className="mr-recommend recommendation-engine">
           <div className="hub-kicker">Recommendation engine <Tip text="Deterministic ranking only. Connection and hard capability gates run first; provider statements, observed outcomes, price and your preferences then order the survivors. Nothing executes here." /></div>
@@ -261,51 +267,6 @@ export function HubAccountPage({ active = true, settingsRailEl, connections, cat
           <Stat label="LocAI’s launcher" value={repo === null ? '…' : repo.ok ? 'Connected' : 'Not running'} hint={repo && !repo.ok ? repo.error : undefined} />
         </StatStrip>
         <DetailPill title="Provider status"><section aria-label="Provider ops">{connections.map(c => { const snap = providerOpsSnapshot(c); return <p key={c.id} className="ui-note">{c.name}: {snap.health}{snap.region ? ` · ${snap.region}` : ''}{snap.workspace ? ` · ${snap.workspace}` : ''}</p>; })}</section></DetailPill>
-      </> : <>
-        <div className="hub-fine">The Hub has no key of its own. Each role spends through its provider connection. Recommendations may prefill a model, but never overwrite one you chose.</div>
-        <RepoBrowser />
-        <div>
-          <div className="hub-kicker">Role presets <Tip text="A built-in’s name and brief are LocAI’s; its model is yours to swap under Models & Roles. Copies and your own presets are yours to edit; a seat whose provider is not connected stays listed." /></div>
-          <div className="hub-roles">
-            {editRole && <div className="hub-preset-card editing">
-            <div className="hub-kicker">{editRole.id ? 'Edit role preset' : 'New role preset'}</div>
-            <div className="hub-role-editor">
-              <div className="hub-role-row" data-row="identity">
-                <label className="hub-field"><span>Name</span><input value={editRole.name} onChange={e => setEditRole({ ...editRole, name: e.target.value })} /></label>
-                <div className="hub-field"><span>Icon</span><RoleIconPicker value={editRole.icon} used={presets.roles.map(r => r.icon)} onChange={icon => setEditRole({ ...editRole, icon })} /></div>
-              </div>
-              <div className="hub-role-row" data-row="model">
-                <div className="hub-field"><span>Provider</span><Select<Speaker> label="Provider" portal value={editRole.provider} onChange={provider => setEditRole({ ...editRole, provider, model: '', userOverrode: !!editRole.recommendedModel, selectionBasis: 'owner-selection', selectionDetail: undefined })} options={SPEAKERS.map(s => ({ value: s.id, label: s.label }))} /></div>
-                <div className="hub-field"><span>Model</span><Select label="Model" portal value={editRole.model ?? ''} onChange={model => setEditRole({ ...editRole, model, userOverrode: !!editRole.recommendedModel && model !== editRole.recommendedModel, selectionBasis: 'owner-selection', selectionDetail: undefined })} options={[{ value: '', label: 'Use current default' }, ...roleRoster.map(m => ({ value: m.id, label: rosterLabel(m), hint: m.eligible ? undefined : 'not available now', disabled: !m.eligible && m.id !== editRole.model }))]} /></div>
-                <div className="hub-field"><span>Kind</span><Select<RolePreset['kind']> label="Kind" width="sm" portal value={editRole.kind} onChange={kind => setEditRole({ ...editRole, kind })} options={[{ value: 'worker', label: 'worker' }, { value: 'lead', label: 'lead' }]} /></div>
-                <label className="hub-field"><span>Ceiling $</span><input type="number" min={0} step={0.25} value={editRole.ceilingUsd} onChange={e => setEditRole({ ...editRole, ceilingUsd: Math.max(0, Number(e.target.value) || 0) })} /></label>
-              </div>
-              <div className="hub-role-row" data-row="permissions">
-                <SettingRow label="May write" help="Lets this role change files in the project." control={<Toggle checked={editRole.canWrite} onChange={canWrite => setEditRole({ ...editRole, canWrite })} label="May write" />} />
-              </div>
-              {editRole.recommendationId && <div className="hub-fine">Recommendation evidence: {editRole.recommendationId}{editRole.userOverrode ? ' · overridden by you' : ' · selected'}</div>}
-              <div className="hub-role-row" data-row="brief">
-                <label className="hub-field hub-brief"><span>Brief</span><textarea rows={4} value={editRole.brief} onChange={e => setEditRole({ ...editRole, brief: e.target.value })} /></label>
-              </div>
-              <div className="hub-role-row" data-row="footer"><button className="btn btn-ghost" onClick={() => setEditRole(null)}>Cancel</button><button className="btn btn-primary" disabled={!editRole.name.trim()} onClick={() => { saveRolePreset({ ...editRole, id: editRole.id || undefined, icon: sanitizeRoleIcon(editRole.icon) || '●' }); setEditRole(null); }}>Save preset</button></div>
-            </div>
-            </div>}
-            {presets.roles.map(p => <div key={p.id} className="hub-preset-card">
-            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}><strong>{p.icon} {p.name}</strong>{p.builtIn && <span className="hub-status">built-in</span>}<span style={{ flex: 1 }} /><button className="btn btn-ghost" onClick={() => setEditRole({ ...p, id: p.builtIn ? '' : p.id, name: p.builtIn ? `${p.name} (copy)` : p.name, builtIn: false })}>{p.builtIn ? 'Copy' : 'Edit'}</button>{!p.builtIn && <button className="btn btn-ghost" onClick={() => { if (window.confirm(`Delete preset “${p.name}”?`)) deleteRolePreset(p.id); }}>✕</button>}</div>
-            <div className="hub-fine">{SPEAKER_META[p.provider].label}{p.model ? ` · ${p.model}` : ''} · ceiling {fmtUsd(p.ceilingUsd)} · {p.canWrite ? 'may write' : 'read-only'}{p.kind === 'lead' ? ' · Lead' : ''}</div>
-            <div style={{ fontSize: 11.5, color: 'var(--text-dim)' }}>{p.brief}</div>
-          </div>)}
-          </div>
-          <button className="btn btn-ghost" style={{ marginTop: 8 }} onClick={() => setEditRole({ id: '', name: '', icon: '●', kind: 'worker', provider: 'kimi', model: '', ceilingUsd: 1, canWrite: false, tools: {}, brief: '' })}>＋ New role preset</button>
-        </div>
-        <div>
-          <div className="hub-kicker">Job presets <Tip text="A saved goal, crew and settings. Built-ins are protected; copy to edit." /></div>
-          <div className="hub-roles">{presets.jobs.map(p => <div key={p.id} className="hub-preset-card"><div style={{ display: 'flex', gap: 6, alignItems: 'center' }}><strong>{p.name}</strong>{p.benchmark && <span className="hub-status hub-benchmark-chip" data-benchmark={p.benchmark} data-crew-selection={benchmarkById(p.benchmark)?.crewSelection} title={`Initial crew: ${benchmarkById(p.benchmark)?.crewSelection.replace('-', ' ')}`}>Benchmark · {benchmarkById(p.benchmark)?.crewSelection.replace('-', ' ')} crew</span>}{p.builtIn && <span className="hub-status">built-in</span>}<span style={{ flex: 1 }} /><button className="btn btn-ghost" onClick={() => setEditJob({ ...p, id: p.builtIn ? '' : p.id, name: p.builtIn ? `${p.name} (copy)` : p.name, builtIn: false })}>{p.builtIn ? 'Copy' : 'Edit'}</button>{!p.builtIn && <button className="btn btn-ghost" onClick={() => { if (window.confirm(`Delete preset “${p.name}”?`)) deleteJobPreset(p.id); }}>✕</button>}</div><div className="hub-fine">{p.hint}</div><div className="hub-fine">crew: {p.crew.join(', ')} · output: {p.settings?.output ?? 'project'}{explicitReviewPolicy(p.settings) ? ` · review: ${REVIEW_POLICY_LABEL[explicitReviewPolicy(p.settings)!]}` : ''}</div>{p.requirements && <div className="hub-fine">requires: {Object.entries(p.requirements).filter(([, value]) => !!value).map(([key]) => key.replace(/^requires/, '')).join(', ') || 'none'}</div>}{p.migrationNotes?.map(note => <div key={note} className="hub-fine">Migration: {note}</div>)}</div>)}</div>
-          {editJob && <div className="hub-preset-card" style={{ marginTop: 10, borderColor: 'var(--accent)' }}><div className="hub-kicker">{editJob.id ? 'Edit job preset' : 'New job preset'}</div><div className="hub-composer-grid"><label className="hub-field"><span>Name</span><input value={editJob.name} onChange={e => setEditJob({ ...editJob, name: e.target.value })} /></label><label className="hub-field"><span>Hint</span><input value={editJob.hint} onChange={e => setEditJob({ ...editJob, hint: e.target.value })} /></label><div className="hub-field"><span>Output</span><Select<'project' | 'job'> label="Output" portal value={editJob.settings?.output === 'job' ? 'job' : 'project'} onChange={output => setEditJob({ ...editJob, settings: { ...(editJob.settings ?? {}), output } })} options={[{ value: 'project', label: 'project files' }, { value: 'job', label: 'job workspace' }]} /></div><div className="hub-field"><span>Review</span><Select<ReviewPolicy> label="Review" portal value={reviewPolicyOf(editJob.settings?.reviewPolicy || editJob.settings?.reviewGate !== undefined ? editJob.settings : { reviewPolicy: 'final-output' })} onChange={policy => setEditJob({ ...editJob, settings: { ...(editJob.settings ?? {}), ...withReviewPolicy(policy) } })} options={(['final-output', 'every-task', 'off'] as const).map(p => ({ value: p, label: REVIEW_POLICY_LABEL[p] }))} /></div></div><div className="hub-field hub-brief"><span>Workflow requirements</span><div className="hub-chips">{([['requiresRepository', 'Repository'], ['requiresBuildPlan', 'Build Plan'], ['requiresTicketBundle', 'Ticket bundle'], ['requiresAudio', 'Audio'], ['qualificationRequired', 'Qualification']] as const).map(([key, label]) => <button key={key} type="button" className={`hub-chip ${editJob.requirements?.[key] ? 'on' : ''}`} onClick={() => setEditJob({ ...editJob, requirements: { ...(editJob.requirements ?? {}), [key]: !editJob.requirements?.[key] } })}>{label}</button>)}</div></div><label className="hub-field hub-brief"><span>Goal</span><textarea rows={4} value={editJob.goal} onChange={e => setEditJob({ ...editJob, goal: e.target.value })} /></label><div className="hub-field hub-brief"><span>Crew</span><div className="hub-chips">{presets.roles.map(r => { const on = editJob.crew.includes(r.name); return <button key={r.id} type="button" className={`hub-chip ${on ? 'on' : ''}`} onClick={() => setEditJob({ ...editJob, crew: on ? editJob.crew.filter(c => c !== r.name) : [...editJob.crew, r.name] })}>{r.icon} {r.name}</button>; })}</div></div><div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}><button className="btn btn-ghost" onClick={() => setEditJob(null)}>Cancel</button><button className="btn btn-primary" disabled={!editJob.name.trim() || !editJob.goal.trim()} onClick={() => { saveJobPreset({ ...editJob, id: editJob.id || undefined }); setEditJob(null); }}>Save preset</button></div></div>}
-          <button className="btn btn-ghost" style={{ marginTop: 8 }} onClick={() => setEditJob({ id: '', name: '', hint: '', goal: '', crew: ['Lead', 'Implementer', 'Scribe'] })}>＋ New job preset</button>
-        </div>
-      </>}
-
       </>}
 
       {view === 'models' && selected && active && settingsRailEl && createPortal(

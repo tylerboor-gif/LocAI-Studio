@@ -82,6 +82,7 @@ try {
       page.on('console', m => { if (m.type() === 'error') console.error(m.text().slice(0, 400)); }); page.on('pageerror', e => { out.errors.push(String(e?.message ?? e).slice(0, 200)); if (process.env.ACTIONS_LAYOUT_LOUD) console.error(e?.stack); });
       await page.goto(url);
       out[v.key] = JSON.parse(await page.evaluate(READY(v.form)));
+      if (process.env.ACTIONS_LAYOUT_SHOTS) { await page.goto(`${url}?stay`); await page.evaluate(READY(v.form)); await page.screenshot({ path: join(process.env.ACTIONS_LAYOUT_SHOTS, `actions-${v.key}-going.png`), fullPage: true }); await page.goto(url); await page.evaluate(READY(v.form)); }
       if (process.env.ACTIONS_LAYOUT_SHOTS) await page.screenshot({ path: join(process.env.ACTIONS_LAYOUT_SHOTS, `actions-${v.key}.png`), fullPage: true });
       await page.close();
     }

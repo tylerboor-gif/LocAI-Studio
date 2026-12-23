@@ -2,6 +2,8 @@
 // model's card (renders are counted per card, commit by commit), and the page itself only when a stage changed; the page opens on
 // 12 cards with the rest one press away; a search field filters all of them; an untouched model's parameters are a closed line
 // that mounts nothing; the gather button names the brain that would be paid. Real stores, stubbed TIA and network. $0.
+// v6.8.8.12 s3 (A1, A3, rule 19): one table of facts, the unfound optional ones folded; the reader is his choice (utils/factReader),
+// and the button says what a paid one costs.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act, Profiler } from 'react';
@@ -12,6 +14,7 @@ import { intakeKey, intakeStage, markReady, parameterRows, __resetIntakeForTests
 import { setPacketRunner, setPacketRun, resetPacketRunsForTests, type PacketReader } from '../../src/utils/tai/analyst/runs';
 import { checkModel, resetModelChecksForTests } from '../../src/utils/modelDecisionCheck';
 import { setGeminiKey } from '../../src/utils/gemini';
+import { chooseFactReader } from '../../src/utils/factReader';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
@@ -136,7 +139,7 @@ await provesAsync({ ...C, id: 'v68812.s2b.nm.one_models_change_draws_one_card_of
     zero();
     await act(async () => { fact(m, 'limits.context', 123_456); });
     onlyK('a fact write'); assert.ok(drawn()[k]! <= 2);
-    assert.match(textOf(attr(card(r, k), 'data-nm-facts')[0]!), /123,456/);
+    assert.match(textOf(attr(card(r, k), 'data-nm-facts')[0]!), /123,?456/);
     /* the facts that change its stage draw the page too, and still no other card */
     zero();
     for (const [f, v] of ESSENTIALS) await act(async () => { fact(m, f, v); });
@@ -171,39 +174,38 @@ await provesAsync({ ...C, id: 'v68812.s2b.nm.a_decision_check_draws_its_own_card
     await settle();
     assert.ok(attr(card(r, k), 'data-decision-check-rows').length + attr(card(r, k), 'data-nm-check').length >= 1);
     assert.equal(textOf(attr(card(r, k), 'data-nm-check-run')[0]!), 'Check again', 'the check ran');
-    assert.deepEqual(drawn(), {}, 'no card is drawn again: the check block of one card listens for its own check'); assert.equal(page.renders, 0);
+    /* v6.8.8.12 s3 (A3, rule 19): the check's button and rows are the card's own now, so its card may be drawn, and no other. */
+    assert.deepEqual(Object.keys(drawn()).filter(x => x !== k), [], 'no other card is drawn'); assert.equal(page.renders, 0);
     assert.equal(neighbour(), before, 'the other card\'s check block was not drawn');
   } finally { setGeminiKey(''); await act(async () => r.unmount()); }
 });
 
-await provesAsync({ ...C, id: 'v68812.s2b.nm.parameters_are_a_closed_line_until_there_is_something_to_read', sourceRef: 'NewModelsSpace ModelEntry Disclosure lazy [data-nm-params-fold]' }, async () => {
-  seed(); recordRawCatalog('openai', ['gpt-9-touched', 'gpt-9-gathered']);
+await provesAsync({ ...C, id: 'v68812.s2b.nm.parameters_are_a_closed_line_until_there_is_something_to_read', sourceRef: 'NewModelsSpace FactTable [data-nm-optional]: unfound optional facts are one line' }, async () => {
+  seed(); recordRawCatalog('openai', ['gpt-9-touched']);
   fact('gpt-9-touched', 'limits.context', 100_000, { by: 'tia' });
-  for (const [f, v] of ESSENTIALS) fact('gpt-9-gathered', f, v);
   const { r } = await mountCounting();
   try {
     await click(showAll(r)!);
-    const spotted = keyOf('gpt-9-m00');
-    const fold = (k: string) => attr(card(r, k), 'data-nm-params-fold')[0]!;
-    const button = (k: string) => host(fold(k), n => n.type === 'button')[0]!;
-    const mounted = (k: string) => attr(card(r, k), 'data-nm-params').length;
-    assert.equal(button(spotted).props['aria-expanded'], false); assert.equal(mounted(spotted), 0, 'nothing mounted while closed');
-    assert.equal(attr(card(r, spotted), 'data-param').length, 0);
-    const n = Number(/^Parameters \((\d+)\)$/.exec(textOf(button(spotted)))![1]);
-    await click(button(spotted));
-    assert.equal(button(spotted).props['aria-expanded'], true); assert.equal(attr(card(r, spotted), 'data-param').length, n, 'every parameter the line counted');
-    await click(button(spotted)); assert.equal(button(spotted).props['aria-expanded'], false);
-    for (const model of ['gpt-9-gathered', 'gpt-9-touched']) {
-      assert.equal(button(keyOf(model)).props['aria-expanded'], true, `${model} is open`); assert.equal(mounted(keyOf(model)), 1);
-    }
-    await click(button(keyOf('gpt-9-gathered')));
-    await act(async () => { fact('gpt-9-gathered', 'limits.context', 200_000); });
-    assert.equal(button(keyOf('gpt-9-gathered')).props['aria-expanded'], false, 'what he closed stays closed');
+    const k = keyOf('gpt-9-m00');
+    const button = (key: string) => attr(card(r, key), 'data-nm-optional').find(n => n.type === 'button')!;
+    const rows = (key: string) => attr(card(r, key), 'data-fact').map(n => String(n.props['data-fact']));
+    const n = Number(button(k).props['data-nm-optional']);
+    assert.ok(n > 10, `most of an untouched model's facts are folded: ${n}`);
+    assert.equal(button(k).props['aria-expanded'], false); assert.match(textOf(button(k)), new RegExp(`^${n} optional facts not found yet`));
+    const shut = rows(k);
+    assert.deepEqual([...shut].sort(), ['limits.context', 'limits.maxOutput', 'pricing.input', 'pricing.output', 'thinking'], 'only what Mark ready waits for is mounted');
+    await click(button(k));
+    assert.equal(button(k).props['aria-expanded'], true); assert.equal(rows(k).length, shut.length + n, 'every fact the line counted');
+    await click(button(k)); assert.equal(rows(k).length, shut.length);
+    await click(button(k));
+    await act(async () => { fact('gpt-9-m00', 'limits.context', 200_000); });
+    assert.equal(button(k).props['aria-expanded'], true, 'what he opened stays open');
+    assert.equal(button(keyOf('gpt-9-touched')).props['aria-expanded'], false, 'another card\'s fold is its own');
   } finally { await act(async () => r.unmount()); }
 });
 
-await provesAsync({ ...C, id: 'v68812.s2b.nm.the_button_names_a_brain_his_key_pays_for', sourceRef: 'NewModelsSpace ← analyst/runs.packetReaderNow (setPacketRunner source)' }, async () => {
-  seed();
+await provesAsync({ ...C, id: 'v68812.s2b.nm.the_button_names_a_brain_his_key_pays_for', sourceRef: 'NewModelsSpace ← factReader.factReaderNow (his choice) and analyst/runs.packetReaderKey (her free brain)' }, async () => {
+  seed(); localStorage.removeItem('locai-anthropic-key'); chooseFactReader('local');
   let reader: PacketReader | null = null; const listeners = new Set<() => void>();
   const off = setPacketRunner(async () => {}, { now: () => reader, subscribe: f => { listeners.add(f); return () => { listeners.delete(f); }; } });
   const { r } = await mountCounting();
@@ -211,14 +213,15 @@ await provesAsync({ ...C, id: 'v68812.s2b.nm.the_button_names_a_brain_his_key_pa
   const button = () => attr(card(r, k), 'data-primary', 'gather')[0]!;
   const tell = async (next: PacketReader | null) => { reader = next; await act(async () => { for (const f of [...listeners]) f(); }); };
   try {
-    assert.equal(textOf(button()), 'Ask TIA to gather facts (free)');
-    await tell({ label: 'Gemma 4 31B', paid: false });
-    assert.equal(textOf(button()), 'Ask TIA to gather facts (free)'); assert.match(button().props.title, /Gemma 4 31B reads the pages/); assert.doesNotMatch(button().props.title, /your own key/);
-    await tell({ label: 'Gemini 4 Hydrogen', paid: true });
-    assert.equal(textOf(button()), 'Ask TIA to gather facts (Gemini 4 Hydrogen, your key)'); assert.match(button().props.title, /on your own key/);
-    await act(async () => { setPacketRun({ key: k, state: 'running', step: 'Looking up limits', done: 1, total: 14, at: 1, reader: 'Gemini 4 Hydrogen' }); });
-    assert.match(textOf(attr(card(r, k), 'data-tia-packet-progress')[0]!), /with Gemini 4 Hydrogen: Looking up limits \(1 of 14 facts\)/);
-  } finally { off(); await act(async () => r.unmount()); }
+    assert.equal(textOf(button()), 'Gather facts'); assert.match(button().props.title, /^Free:/);
+    await tell({ label: 'Gemma 4 31B' });
+    assert.equal(textOf(button()), 'Gather facts'); assert.match(button().props.title, /Gemma 4 31B reads them/); assert.doesNotMatch(button().props.title, /your key/);
+    localStorage.setItem('locai-anthropic-key', 'made-up');
+    await act(async () => { chooseFactReader('claude'); }); await settle();
+    assert.match(textOf(button()), /^Gather facts \(about \$\d\.\d\d\)$/, 'a paid reader says what it costs on the button'); assert.match(button().props.title, /on your key/);
+    await act(async () => { setPacketRun({ key: k, state: 'running', step: 'Reading 2 pages whole', done: 0, total: 14, at: 1, reader: 'Claude Sonnet 5.5' }); });
+    assert.match(textOf(attr(card(r, k), 'data-tia-packet-progress')[0]!), /Claude Sonnet 5\.5: Reading 2 pages whole \(0 of 14 facts\)/);
+  } finally { off(); chooseFactReader('local'); localStorage.removeItem('locai-anthropic-key'); await act(async () => r.unmount()); }
 });
 
 await provesAsync({ ...C, evidence: 'production-behavior', id: 'v68812.s2b.nm.packets_are_parsed_once_per_stored_text', sourceRef: 'modelDiscovery.loadPackets cache' }, async () => {

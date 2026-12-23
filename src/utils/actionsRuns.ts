@@ -42,5 +42,27 @@ export const progressOf = (j: Pick<ActionsJob, 'steps' | 'status' | 'conclusion'
 export const startingInputs = (w: ActionsWorkflow | undefined, sha: string | null): Record<string, string> => Object.fromEntries((w?.inputs ?? []).map(i => [i.name, i.default || (/^(?:commit_?)?sha$/i.test(i.name) && i.required ? sha ?? '' : '')]));
 /** The first required input still empty, or null. */
 export const missingInput = (w: ActionsWorkflow | undefined, values: Record<string, string>): string | null => w?.inputs.find(i => i.required && !(values[i.name] ?? '').trim())?.name ?? null;
+/** "58s", "12m 02s", "1h 03m 12s": a clock that holds its width while it ticks. */
+export function clockWord(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), two = (n: number) => String(n).padStart(2, '0');
+  return h ? `${h}h ${two(m)}m ${two(s % 60)}s` : m ? `${m}m ${two(s % 60)}s` : `${s}s`;
+}
+/* v6.8.8.12 s3 (B2): GitHub's own steps around a workflow's: "Set up job", "Post Run actions/checkout@…", "Complete job". */
+const AROUND = /^(?:set up job|complete job|initialize containers|stop containers|post run .+)$/i;
+/** A job's own steps, and GitHub's around them. One of GitHub's that failed stands with the job's own: it is what went wrong. */
+export function stageSteps(steps: readonly ActionsStep[]): { real: ActionsStep[]; around: ActionsStep[] } {
+  /* "Post <a step's own name>" is GitHub tidying after that step; a workflow's own step may begin with the word too ("Post the receipt") */
+  const named = new Set(steps.map(s => s.name.trim())), isAround = (s: ActionsStep) => (AROUND.test(s.name.trim()) || (/^Post /.test(s.name) && named.has(s.name.trim().slice(5)))) && lookOf(s) !== 'failed';
+  return { real: steps.filter(s => !isAround(s)), around: steps.filter(isAround) };
+}
+const ACTION_WORDS: Readonly<Record<string, string>> = { 'actions/checkout': 'Check out the code', 'actions/setup-node': 'Set up Node', 'actions/setup-python': 'Set up Python', 'actions/upload-artifact': 'Upload the files it made', 'actions/download-artifact': 'Fetch files made earlier', 'actions/cache': 'Kept files' };
+/** A step's name for a row: a pinned action by what it does or its own name, never its commit; no note in brackets. The whole name is the row's tooltip. */
+export function stepTitle(name: string): string {
+  const plain = name.trim().replace(/@(?:[0-9a-f]{7,40}|v?\d[\w.-]*)\b/gi, ''), post = /^post\s+/i.test(plain), action = /^(?:post\s+)?(?:run\s+)?([\w.-]+\/[\w./-]+)$/i.exec(plain)?.[1];
+  if (action) return `${post ? 'After: ' : ''}${ACTION_WORDS[action.toLowerCase()] ?? action}`;
+  return shortTitle(plain.replace(/^post\s+(?=run\b)/i, 'After: '));
+}
+/** How far a whole run is: its jobs' own steps done, of all of them. */
+export const runProgress = (jobs: readonly ActionsJob[]): { done: number; total: number } => jobs.reduce((n, j) => { const p = progressOf({ ...j, steps: stageSteps(j.steps).real }); return { done: n.done + p.done, total: n.total + p.total }; }, { done: 0, total: 0 });
 /** A workflow's title without its warning in brackets, for a row; the whole title is its tooltip. */
 export const shortTitle = (t: string): string => t.replace(/\s*\([^)]*\)\s*$/, '') || t;

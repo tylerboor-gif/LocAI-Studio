@@ -6,6 +6,7 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { proves, notRun, finishEvidenceSuite } from '../support/evidence';
@@ -17,6 +18,9 @@ const BROWSER = { claim: undefined as never, evidence: ['production-mount', 'pro
 const PAGE = { ...BROWSER, id: 'v68812.b.layout.the_new_job_page_fits_at_every_width', sourceRef: 'styles/99-v68812-new-job.css (container hnj) on HubNewJob; headless Chrome, light and dark' };
 const HUD = { ...BROWSER, id: 'v68812.b.layout.the_readout_pill_keeps_one_width', sourceRef: 'styles/97-v68810-stage-drawer.css [data-hud] minimum widths' };
 
+/** What the browser opens; run.mjs beside it bundles and measures it. */
+const OPENED = 'tests/support/new-job-layout/entry.tsx';
+assert.ok(existsSync(join(process.cwd(), OPENED)), `${OPENED} is the page this test measures`);
 const run = spawnSync(process.execPath, [join(process.cwd(), 'tests/support/new-job-layout/run.mjs')], { encoding: 'utf8', timeout: 180_000, maxBuffer: 1 << 24 });
 const line = run.stdout.trim().split('\n').filter(l => l.startsWith('{')).at(-1);
 let r: Result = {};

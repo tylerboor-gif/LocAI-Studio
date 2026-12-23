@@ -1,6 +1,7 @@
 // ── SquadBench.tsx (v6.8.8.12 session 2B, A2; Ty 12-23) — Squad's models: today's first, older ones in a fold; one model's sheet ──
 // A tile holds figures and skills only, each from the model's own record (utils/modelSheet.ts): no sentence that every model shares.
 // A skill's colour is how LocAI knows it: green, its own runs show it; amber, only written down; dim and struck through, not offered;
+// v6.8.8.12 session 3 (B1): while a seat is being equipped, a click on a model he can use puts it in that seat.
 // a dashed outline, nobody has checked. With a search or a filter on, every match shows, older ones marked.
 import type { CSSProperties } from 'react';
 import { SKILL_STATE_WORD, usdShort, type ModelSheet, type Skill } from '../utils/modelSheet';
@@ -24,10 +25,16 @@ export function SkillKey() {
   return <p className="sq-key" data-skill-key><span className="sq-skill is-proven">Proven</span> LocAI’s own runs used it <span className="sq-skill is-documented">Documented</span> written down, not seen here yet <span className="sq-skill is-unsupported">Unsupported</span> not offered <span className="sq-skill is-unknown">Not verified</span> nobody has checked</p>;
 }
 
-function Tile({ row, observed, preference, selected, onSelect }: { row: BenchRow; observed: Observed; preference?: ModelPreference; selected: boolean; onSelect: () => void }) {
-  const s = row.sheet;
+/** The seat being equipped, the model it has, and what puts another in it. */
+export interface EquipTarget { role: string; equippedKey: string; take: (key: string) => void }
+/** Which seat takes the next model, always in sight while he looks through the bench. */
+export function EquipBanner({ role, model, onDone }: { role: { name: string; icon: string }; model?: string; onDone: () => void }) {
+  return <div className="sq-equip-banner" role="status" data-equip-banner><span className="sq-slot-crest" aria-hidden>{role.icon}</span><span className="sq-equip-words"><strong>Equipping {role.name}</strong> <span>{model ? `· now ${model} ` : ''}· click any available model below to slot it</span></span><Button size="sm" variant="primary" data-equip-done onClick={onDone}>Done</Button></div>;
+}
+function Tile({ row, observed, preference, selected, onSelect, equip }: { row: BenchRow; observed: Observed; preference?: ModelPreference; selected: boolean; onSelect: () => void; equip?: EquipTarget | null }) {
+  const s = row.sheet, worn = equip?.equippedKey === row.key, can = !!equip && row.eligible && !worn;
   return (
-    <button type="button" className={`sq-model${selected ? ' is-selected' : ''}`} aria-pressed={selected} data-squad-model={row.key} data-legacy={row.legacy ? '' : undefined} onClick={onSelect} style={{ '--sq-tint': row.accent } as CSSProperties}>
+    <button type="button" className={`sq-model${selected ? ' is-selected' : ''}${can ? ' can-equip' : ''}${worn ? ' is-worn' : ''}${equip && !row.eligible ? ' is-out' : ''}`} aria-pressed={selected} data-equip={worn ? 'worn' : can ? 'can' : undefined} data-squad-model={row.key} data-legacy={row.legacy ? '' : undefined} onClick={() => (can ? equip!.take(row.key) : onSelect())} style={{ '--sq-tint': row.accent } as CSSProperties}>
       <span className="sq-model-head"><strong>{row.label}</strong><span className="sq-model-tags">{s.speed && <Badge data-model-speed>{s.speed.name}</Badge>}{preference?.pinned && <Badge>Preferred</Badge>}{preference?.disabled && <Badge>Off</Badge>}{row.legacy && <Badge>Older</Badge>}{!row.eligible && <Badge tone="warn" title={row.detail}>Not available</Badge>}</span></span>
       <span className="sq-model-provider">{row.providerLabel}</span>
       <span className="sq-figures">
@@ -36,22 +43,22 @@ function Tile({ row, observed, preference, selected, onSelect }: { row: BenchRow
         <span><small>Effort</small><b data-figure="effort">{effortRange(s)}</b></span>
       </span>
       <SkillChips skills={s.skills} />
-      <span className="sq-record" data-figure="record">{recordWord(observed)}</span>
+      {equip && (can || worn) ? <span className="sq-equip">{worn ? `In ${equip.role} now` : `Click to equip → ${equip.role}`}</span> : <span className="sq-record" data-figure="record">{recordWord(observed)}</span>}
     </button>
   );
 }
 
-export function SquadBench({ crew, creative, filtering, selectedKey, onSelect, observedOf, preferences }: {
+export function SquadBench({ crew, creative, filtering, selectedKey, onSelect, observedOf, preferences, equip = null }: {
   crew: { front: BenchRow[]; legacy: BenchRow[] }; creative: BenchRow[]; /** a search or a filter is on: show every match */ filtering: boolean;
-  selectedKey?: string; onSelect: (key: string) => void; observedOf: (key: string) => Observed; preferences: Record<string, ModelPreference>;
+  selectedKey?: string; onSelect: (key: string) => void; observedOf: (key: string) => Observed; preferences: Record<string, ModelPreference>; /** a seat is being equipped (crew models only) */ equip?: EquipTarget | null;
 }) {
-  const grid = (rows: readonly BenchRow[]) => <div className="sq-bench">{rows.map(r => <Tile key={r.key} row={r} observed={observedOf(r.key)} preference={preferences[r.key]} selected={r.key === selectedKey} onSelect={() => onSelect(r.key)} />)}</div>;
+  const grid = (rows: readonly BenchRow[], seat = equip) => <div className="sq-bench">{rows.map(r => <Tile key={r.key} row={r} observed={observedOf(r.key)} preference={preferences[r.key]} selected={r.key === selectedKey} onSelect={() => onSelect(r.key)} equip={seat} />)}</div>;
   const shown = filtering ? [...crew.front, ...crew.legacy] : crew.front;
   return <>
     {shown.length > 0 && <section aria-label="Crew models" data-squad-front={shown.length}>{grid(shown)}</section>}
     {!filtering && crew.legacy.length > 0 && <Disclosure lazy title={`Legacy & older generations (${crew.legacy.length})`} hint="Still yours to use; search finds them too" data-squad-legacy>{grid(crew.legacy)}</Disclosure>}
-    {creative.length > 0 && (filtering ? <section aria-label="Creative services" data-squad-creative={creative.length}>{grid(creative)}</section>
-      : <Disclosure lazy title={`Creative services (${creative.length})`} hint="Image and video models, not crew seats" data-squad-creative={creative.length}>{grid(creative)}</Disclosure>)}
+    {creative.length > 0 && (filtering ? <section aria-label="Creative services" data-squad-creative={creative.length}>{grid(creative, null)}</section>
+      : <Disclosure lazy title={`Creative services (${creative.length})`} hint="Image and video models, not crew seats" data-squad-creative={creative.length}>{grid(creative, null)}</Disclosure>)}
     {!shown.length && !creative.length && <p className="hub-empty small">No models match these filters.</p>}
   </>;
 }

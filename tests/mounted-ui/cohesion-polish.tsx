@@ -17,7 +17,7 @@ const textOf = (n: N | string): string => typeof n === 'string' ? n : n.children
 const byAttr = (r: R | N, attr: string, v?: string) => ('root' in r ? r.root : r).findAll(n => typeof n.type === 'string' && !!n.props && n.props[attr] !== undefined && (v === undefined || n.props[attr] === v));
 const settle = () => act(async () => { await new Promise(res => setTimeout(res, 30)); });
 
-await provesAsync({ claim: 'ui.new_models_containment', id: 'v6668.nm.card_regions_bounded', evidence: 'production-mount', sourceRef: 'NewModelsSpace model card regions (head → steps → sentence → facts → actions)' }, async () => {
+await provesAsync({ claim: 'ui.new_models_containment', id: 'v6668.nm.card_regions_bounded', evidence: 'production-mount', sourceRef: 'NewModelsSpace model card regions (head → steps → actions → sentence → facts)' }, async () => {
   __resetDiscoveriesForTests();
   const ugly = 'gemini-9.9-ultra-experimental-preview-long-context-multimodal-native-audio-thinking-2026-12-31-rc2';
   assert.ok(ugly.length > 80);
@@ -34,7 +34,7 @@ await provesAsync({ claim: 'ui.new_models_containment', id: 'v6668.nm.card_regio
     assert.match(textOf(name), /^(gemini-9\.9-ultra|veo-9\.9)/, 'the full exact id is the card name, wrapped rather than cut');
     assert.equal(name.props.className, 'nm-entry-name');
     assert.equal(c.findAll(n => n.type === 'ol' && n.props.className === 'nm-steps').length, 1, 'one stepper');
-    assert.equal(c.findAll(n => n.type === 'ul' && n.props['data-nm-facts'] !== undefined).length, 1, 'one facts list');
+    assert.equal(c.findAll(n => typeof n.type === 'string' && n.props['data-nm-facts'] !== undefined).length, 1, 'one facts table');
     assert.equal(c.findAll(n => n.type === 'button' && /ui-button--primary/.test(String(n.props.className))).length, 1, 'one primary action stays in its own row');
   }
   assert.match(String(cards[0].props.className), /ui-surface/);

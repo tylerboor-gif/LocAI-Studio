@@ -223,13 +223,15 @@ export function resetPaidBrainForTests(): void { resetPaidChoiceForTests(); rese
 export async function paidRead(m: PaidModel, system: string, prompt: string, o: { signal?: AbortSignal; search?: boolean; maxTokens?: number; contextRef?: string; onSpend?: (usd: number | null, provider: PaidProvider) => void; engines?: PaidEngines }): Promise<string> {
   const key = keyOf(m.provider);
   if (!key) throw new Error(`${m.label} needs a ${providerName(m.provider)} key in Accounts › ${providerName(m.provider)}`);
-  const at = Date.now(), actionId = newActionId('new-model-facts'), trace = { actionId, surface: 'new-models', kind: 'initial' as const, budget: { id: `new-model-facts:${RUN_STAMP}`, ceilingUsd: 1, mode: 'advisory' as const } };
+  const at = Date.now(), actionId = newActionId('new-model-facts'), trace = { actionId, surface: 'new-models', kind: 'initial' as const,     /* Google does not say in its reply whether a search was free under his quota, so the broker leaves such a tool out unless it is
+       asked for outright. It is asked for here only for the one reading whose page LocAI could not open, and counted at its full price. */
+    budget: { id: `new-model-facts:${RUN_STAMP}`, ceilingUsd: 1, mode: 'advisory' as const, ...(o.search ? { allowUnresolvedHostedTools: true } : {}) } };
   const level = m.levels.includes('low') ? 'low' : m.defaultLevel, maxTokens = Math.min(o.maxTokens ?? 8000, m.maxOutput);
   let text = '', usd: number | null = null, sent = false, tokens: { inputTokens?: number; outputTokens?: number } = {};
   try {
     if (m.provider === 'gemini') {
       const r = await (o.engines?.gemini ?? geminiTurn)({ key, model: m.id, credentialTier: loadGeminiKeyTier(), contents: [{ role: 'user', parts: [{ text: prompt }] }], systemInstruction: system, thinkingLevel: level as never, maxOutputTokens: maxTokens, ...(o.search ? { googleSearch: true } : {}), signal: o.signal, identity: { singleShot: true }, trace });
-      sent = true; text = r.text; usd = r.costUsd ?? null; tokens = { inputTokens: r.usage?.inputTokens, outputTokens: r.usage?.outputTokens };
+      sent = true; text = r.text; usd = typeof r.costUsd === 'number' ? r.costUsd + (r.usage?.possibleSearchUsd ?? 0) : null; tokens = { inputTokens: r.usage?.inputTokens, outputTokens: r.usage?.outputTokens };
     } else {
       await (o.engines?.claude ?? sendClaudeMessage)(key, [{ role: 'user', content: prompt }], { model: m.id, systemPrompt: system, maxTokens, temperature: 0, effort: claudeEffort(level), thinkingMode: 'adaptive', ...(o.search ? { webSearch: true, webSearchMaxUses: 3 } : {}), trace },
         t => { text += t; }, () => undefined, u => { sent = true; usd = u.missing ? null : u.cost; tokens = { inputTokens: u.inputTokens, outputTokens: u.outputTokens }; }, o.signal);

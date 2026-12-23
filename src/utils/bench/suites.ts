@@ -1023,6 +1023,16 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v68812-s3-notices.ts',
   // v6.8.8.12 s3 Gate 0 (0.2): the "Hub session" chip: its parts, sub-cent figures, a real Decision check's cost
   'tests/mounted-ui/v68812-s3-hub-session-chip.tsx',
+  // v6.8.8.12 s3 Gate A (A1): a new model's own pages read whole and held against their words; the free path reads them first
+  'tests/live-session/v68812-s3-whole-read.ts',
+  // v6.8.8.12 s3 Gate A (A1): the reader of a new model's pages on the request body; one paid call on his choice, never on a free run
+  'tests/provider-wire/v68812-s3-fact-reader.ts',
+  // v6.8.8.12 s3 Gate A (A3): a New models card is one strip and one table; two presses and no typing to ready
+  'tests/mounted-ui/v68812-s3-new-models-card.tsx',
+  // v6.8.8.12 s3 Gate B (B1): Squad in three pages; roles and job presets made where they are used; click a seat, then a model
+  'tests/mounted-ui/v68812-s3-squad.tsx',
+  // v6.8.8.12 s3 Gate B (B2): Test Bench's live CI monitor: 20 s idle, 5 s live, nothing behind another page; step names and folds; logs
+  'tests/mounted-ui/v68812-s3-ci-monitor.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

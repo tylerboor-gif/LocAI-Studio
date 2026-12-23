@@ -1,7 +1,8 @@
 // v6.8.8.12 session 2B (Gate B): Test Bench › GitHub Actions on the real mounted TestBench. Protects: the other three views stay and
 // ask GitHub nothing; a start is exactly the chosen workflow, branch and inputs, sent once; a branch not on GitHub cannot be started;
-// a token that cannot start says why while the runs stay; no run of unknown outcome reads as passed; a log is read only when asked;
-// it polls only while something is going and the page is in front; an answer for a run left behind is dropped; and nothing under
+// a token that cannot start says why while the runs stay; no run of unknown outcome reads as passed; a log is read only when asked,
+// except the failed job's of the run he is on (v6.8.8.12 s3, B2); it asks every five seconds while something is going, every twenty
+// while nothing is (v68812-s3-ci-monitor.tsx), and not at all behind another page or tab; an answer for a run left behind is dropped; and nothing under
 // scripts/ or node:* is reachable from the page. The launcher is its own routes and service (house rule 22) over a stand-in GitHub,
 // the clock is driven. $0, no network.
 import '../support/setup';
@@ -15,7 +16,7 @@ import { createRequire } from 'node:module';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TestBench } from '../../src/pages/TestBench';
-import { POLL_MS, STARTED_WAIT_MS } from '../../src/components/ActionsRunner';
+import { IDLE_POLL_MS, POLL_MS, STARTED_WAIT_MS } from '../../src/components/ActionsRunner';
 import { setGitHubTransportForTests } from '../../src/utils/githubClient';
 import { createGitHubService, API_ROOT, REPOSITORY } from '../../scripts/github/service.mjs';
 import { createGitHubRoutes } from '../../scripts/github/routes.mjs';
@@ -162,7 +163,7 @@ await provesAsync({ ...C, id: 'v68812.s2b.actions_ui.run_posts_exactly_the_chose
   assert.equal(said()!.getAttribute('data-actions-said'), 'started');
   assert.equal(said()!.textContent, 'Asked GitHub to run Full grid on main. It shows below in a few seconds.');
   /* Nothing is going, so only the awaited start keeps it asking; the run is opened once GitHub lists it. */
-  assert.equal(polling(), 'yes');
+  assert.equal(polling(), 'live');
   const before = reads(); await tick(POLL_MS); assert.equal(reads(), before + 1);
   gh.runs = [rawRun(2, 'completed', 'success'), rawRun(3, 'queued', null, { path: '.github/workflows/grid.yml', event: 'workflow_dispatch', created_at: iso(0) })];
   await tick(POLL_MS);
@@ -170,10 +171,10 @@ await provesAsync({ ...C, id: 'v68812.s2b.actions_ui.run_posts_exactly_the_chose
   gh.runs = []; await remount();
   await choose('Workflow', 'sandbox-ci.yml'); await click(run());
   assert.deepEqual(gh.posts.at(-1)!.body, { ref: 'claude/work', inputs: {} });
-  assert.equal(polling(), 'yes');
+  assert.equal(polling(), 'live');
   await tick(STARTED_WAIT_MS + POLL_MS); await tick(POLL_MS);
-  assert.equal(polling(), 'no', 'a start that never shows is not looked for for ever');
-  const after = reads(); await tick(POLL_MS * 4); assert.equal(reads(), after);
+  assert.equal(polling(), 'idle', 'a start that never shows is not looked for for ever');
+  const after = reads(); await tick(IDLE_POLL_MS); assert.equal(reads(), after + 1, 'only the slow watch now: one look in twenty seconds, not four');
 });
 
 await provesAsync({ ...C, id: 'v68812.s2b.actions_ui.a_token_that_cannot_start_says_why_and_the_runs_stay', sourceRef: 'components/ActionsRunner refused start' }, async () => {
@@ -182,10 +183,10 @@ await provesAsync({ ...C, id: 'v68812.s2b.actions_ui.a_token_that_cannot_start_s
   assert.equal(said()!.getAttribute('data-actions-said'), 'refused'); assert.equal(said()!.getAttribute('role'), 'alert');
   assert.match(said()!.textContent!, /“workflow” scope/); assert.match(said()!.textContent!, /Actions: Read and write/);
   assert.ok(row(1));
-  assert.equal(polling(), 'no', 'nothing was started, so nothing is awaited');
+  assert.equal(polling(), 'idle', 'nothing was started, so nothing is awaited');
 });
 
-await provesAsync({ ...C, id: 'v68812.s2b.actions_ui.run_rows_boards_steps_and_a_log_only_when_asked', sourceRef: 'components/ActionsRunner rows, JobBoard, LogTail' }, async () => {
+await provesAsync({ ...C, id: 'v68812.s2b.actions_ui.run_rows_boards_steps_and_only_the_open_failed_jobs_log', sourceRef: 'components/ActionsRunner rows, JobBoard, LogTail' }, async () => {
   reset();
   gh.runs = [rawRun(11, 'completed', 'failure'), rawRun(12, 'completed', 'success'), rawRun(13, 'completed', 'brand_new_word'), rawRun(14, 'mystery', null), rawRun(15, 'completed', 'cancelled'), rawRun(16, 'completed', null), rawRun(17, 'completed', 'action_required')];
   gh.jobs.set(11, [rawJob(70, 'completed', 'failure', [step(1, 'Set up', 'completed', 'success'), step(2, 'Test', 'completed', 'failure'), step(3, 'Upload', 'completed', 'skipped')])]);
@@ -195,30 +196,28 @@ await provesAsync({ ...C, id: 'v68812.s2b.actions_ui.run_rows_boards_steps_and_a
   const job = q('[data-actions-job="70"]')!;
   assert.equal(job.getAttribute('data-look'), 'failed');
   assert.match(job.textContent!, /2 of 3 steps/);
-  assert.equal(q('[role="progressbar"]', job)!.getAttribute('aria-valuenow'), '2');
-  assert.deepEqual(qa('.gha-step', job).map(s => s.getAttribute('data-step-look')), ['passed', 'failed', 'stopped']);
+  assert.equal(q('[role="progressbar"]', q('[data-actions-hero]')!)!.getAttribute('aria-valuenow'), '2');
+  assert.deepEqual(qa('[data-step-look]', job).map(s => s.getAttribute('data-step-look')), ['passed', 'failed', 'stopped']);
   assert.equal(q('[data-actions-cancel]'), null, 'a finished run cannot be cancelled');
-  assert.ok(!sent.some(s => s.includes('/tail')), 'no log until asked');
-  await click(q('button', q('[data-actions-tail]', job)!));
-  assert.equal(sent.filter(s => s.includes('/tail')).length, 1);
+  assert.deepEqual(sent.filter(s => s.includes('/tail')), ['GET actions/jobs/70/tail'], 'the failed job’s log opens by itself, and no other is read');
   assert.equal(q('[data-log-tail]')!.textContent, 'before\nthe step said why');
 });
 
-await provesAsync({ ...C, id: 'v68812.s2b.actions_ui.it_asks_every_poll_only_while_something_goes_and_the_page_is_in_front', sourceRef: 'components/ActionsRunner polling; Cancel' }, async () => {
+await provesAsync({ ...C, id: 'v68812.s2b.actions_ui.it_asks_every_poll_while_something_goes_slowly_otherwise_and_never_out_of_front', sourceRef: 'components/ActionsRunner polling; Cancel' }, async () => {
   reset();
   gh.runs = [rawRun(21, 'in_progress', null)];
   gh.jobs.set(21, [rawJob(80, 'in_progress', null, [step(1, 'Set up', 'completed', 'success'), step(2, 'Test', 'in_progress', null)])]);
   await remount();
-  assert.equal(polling(), 'yes');
+  assert.equal(polling(), 'live');
   const n = reads(); await tick(POLL_MS - 1); assert.equal(reads(), n, 'not before the time');
   await tick(1); assert.equal(reads(), n + 2, 'the runs and the open run’s jobs');
   await tick(POLL_MS); assert.equal(reads(), n + 4);
   await setHidden(true);
   assert.equal(polling(), 'no'); const h = reads(); await tick(POLL_MS * 5); assert.equal(reads(), h, 'hidden');
-  await setHidden(false); assert.ok(reads() > h, 'read again on return'); assert.equal(polling(), 'yes');
+  await setHidden(false); assert.ok(reads() > h, 'read again on return'); assert.equal(polling(), 'live');
   await show(false);
   assert.equal(polling(), 'no'); const a = reads(); await tick(POLL_MS * 5); assert.equal(reads(), a, 'the page not in front');
-  await show(true); assert.equal(polling(), 'yes');
+  await show(true); assert.equal(polling(), 'live');
   await click(tab('New run')); const l = reads(); await tick(POLL_MS * 5); assert.equal(reads(), l, 'left the view');
   await click(tab('GitHub Actions'));
   await click(q('[data-actions-cancel]'));
@@ -227,7 +226,7 @@ await provesAsync({ ...C, id: 'v68812.s2b.actions_ui.it_asks_every_poll_only_whi
   await tick(POLL_MS);
   assert.equal(row(21).getAttribute('data-look'), 'stopped');
   assert.equal(q('[data-actions-cancel]'), null);
-  assert.equal(polling(), 'no'); const e = reads(); await tick(POLL_MS * 5); assert.equal(reads(), e, 'nothing is going');
+  assert.equal(polling(), 'idle'); const e = reads(); await tick(IDLE_POLL_MS - 1); assert.equal(reads(), e, 'nothing is going'); await tick(1); assert.equal(reads(), e + 1, 'it still looks for new runs');
 });
 
 await provesAsync({ ...C, id: 'v68812.s2b.actions_ui.an_answer_for_a_run_he_left_is_dropped', sourceRef: 'components/ActionsRunner readJobs / wanted' }, async () => {

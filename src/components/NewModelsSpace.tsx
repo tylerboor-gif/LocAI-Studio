@@ -87,6 +87,8 @@ function deliverBrief(text: string, name: string): void {
 export const PACKET_FIELD_LABEL: Readonly<Record<PacketField, string>> = FIELD_LABEL;
 /* v6.8.8 close (F9): every date on the card comes from one formatter, in Ty's own zone. */
 const readOn = (t?: number) => localDay(t);
+/** The same day without its year, for a row; the whole date is the link's tooltip. */
+const dayOf = (t: number) => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' });
 const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u.slice(0, 40); } };
 type AskTarget = Pick<DiscoveredModel, 'provider' | 'model' | 'firstSeenAt' | 'account' | 'facts'>;
 /** Asking for a model's facts, and where that stands. TIA's host runs it (analyst/runs.ts): the Hub never imports the runner. */
@@ -137,7 +139,7 @@ function FactEditor({ row, onSave, onClose }: { row: FactRow; onSave: SaveFact; 
   </div>;
 }
 function FactLine({ row, editing, onEdit, onSave }: { row: FactRow; editing: boolean; onEdit: (f: IntakeField | null) => void; onSave: SaveFact }) {
-  const pill = STATE_PILL[row.state], when = row.confirmedAt ? `confirmed by you ${shortDate(row.confirmedAt)}` : row.readAt ? shortDate(row.readAt) : '';
+  const pill = STATE_PILL[row.state], when = row.confirmedAt ? `confirmed by you ${dayOf(row.confirmedAt)}` : row.readAt ? dayOf(row.readAt) : '';
   /* a page's own name, without its site's ("Claude Opus 5.6 - Claude Platform Docs") */
   const page = row.url ? (row.source === row.url ? hostOf(row.url) : row.source?.split(/\s+[-|·–—]\s+/)[0] || hostOf(row.url)) : '';
   return <li className={`nm-fact is-${row.state}`} data-fact={row.field} data-state={row.state}>
@@ -203,7 +205,7 @@ const ModelEntry = memo(function ModelEntry({ model, label, selectable, selected
   const next = stage >= 4 ? 'test' : stage === 3 ? 'integrate' : gathering ? '' : prices.length ? 'confirm' : !missing.length ? 'ready' : 'gather';
   const as = (id: string) => ({ variant: next === id ? 'primary' as const : 'secondary' as const, ...(next === id ? { 'data-primary': id } : {}) });
   const gatherTitle = !reader.ready ? reader.reason : reader.id === 'local' ? `Free: TIA opens the model’s own page and its provider’s prices in LocAI Browser, and ${freeReader || 'Apple’s on-device model'} reads them.`
-    : `${reader.label} reads the model’s own page and its provider’s prices whole, once, on your key: ${reader.about}. LocAI checks every fact against the page’s own words. Prices wait for you to confirm.`;
+    : `${reader.label} reads the model’s own page and its provider’s prices whole, once, on your key: ${reader.about}. LocAI checks every fact against the page’s own words. Prices wait for you to confirm. If the model’s page does not open, it may search the web for it, which costs a few cents more.`;
   return (
     <Surface as="article" level={1} className="nm-entry" data-discovery={key} data-stage={stage} aria-labelledby={`${idPrefix}-name`}>
       <div className="nm-entry-head">
@@ -244,7 +246,7 @@ const ModelEntry = memo(function ModelEntry({ model, label, selectable, selected
           title="Opens the Hub with a job on LocAI's own code that writes the facts entered here into this model's record, each with its source. You see the crew and the estimate; nothing is spent until you press Start."
           onClick={() => { const job = recordUpdateJob({ ...model, label }); if (job) props.onIntegrate?.(job); }}>Update its record with the Hub ({updates})</Button>}
       </div>
-      <p className="nm-sentence" id={`${idPrefix}-sentence`} data-nm-sentence>{sentence}{stage < 4 && !reader.ready ? ` ${reader.label} cannot read now: ${reader.reason}` : ''}</p>
+      <p className="nm-sentence" id={`${idPrefix}-sentence`} data-nm-sentence>{sentence}{stage < 4 && !reader.ready ? ` ${reader.label} cannot read now: ${reader.reason}` : ''}{canCheck && !judge.ready ? ` Decision check is off: ${judge.reason}` : ''}</p>
       {stage < 4 && <RunLine tiaRun={tiaRun} />}
       {stage < 4 && checked && <div className="nm-check"><DecisionCheckRows result={checked} />
         {plan.byHand.length > 0 && <p className="ui-note" data-nm-check-by-hand>Not checked, no passage kept: {plan.byHand.join(', ').toLowerCase()}.</p>}</div>}

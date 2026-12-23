@@ -70,7 +70,15 @@ async function run() {
     });
   }
   $('[data-discovery="anthropic:claude-opus-5-6"]')!.scrollIntoView(); await frame();   // a picture is taken of the gathered card
-  return { page: Math.round(page.getBoundingClientRect().width), columns, bare, overflow: overflow(), scrollable: max, padBottom: getComputedStyle(main).paddingBottom, at,
+  /* v6.8.8.12 s3 (A3): the gathered card: its one strip and one table, and nothing of either past the card's edges. */
+  const g = $('[data-discovery="anthropic:claude-opus-5-6"]')!, edge = g.getBoundingClientRect();
+  const parts = Array.from(g.querySelectorAll<HTMLElement>('[data-nm-strip] button, li[data-fact], li[data-fact] > *'));
+  const card = {
+    strips: g.querySelectorAll('[data-nm-strip]').length, tables: g.querySelectorAll('[data-nm-facts]').length, rows: g.querySelectorAll('li[data-fact]').length,
+    stripAboveFacts: g.querySelector('[data-nm-strip]')!.getBoundingClientRect().bottom <= g.querySelector('[data-nm-facts]')!.getBoundingClientRect().top + 1,
+    outside: parts.filter(n => { const r = n.getBoundingClientRect(); return r.width > 0 && (r.right > edge.right + 1 || r.left < edge.left - 1); }).length,
+  };
+  return { card, page: Math.round(page.getBoundingClientRect().width), columns, bare, overflow: overflow(), scrollable: max, padBottom: getComputedStyle(main).paddingBottom, at,
     scheme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', ink: getComputedStyle(page).color };
 }
 (window as unknown as { nmLayout: unknown }).nmLayout = { run };

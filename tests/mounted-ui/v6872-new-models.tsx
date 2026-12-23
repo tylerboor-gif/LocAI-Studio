@@ -49,12 +49,12 @@ await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.squad_pill_r
   const r = await mount(<><StudioPageHeader space="Hub" page="Squad" /><HubAccountPage active connections={[]} catalogs={{}} /></>);
   const nav = attr(r, 'data-page-header-nav', 'squad')[0];
   const tabs = host(nav, n => n.type === 'button').map(textOf);
-  assert.deepEqual(tabs, ['Models & Roles', 'Presets & Repository', 'Capabilities', 'New models'], 'a fourth pill, after Capabilities');
+  assert.deepEqual(tabs, ['Squad', 'Capabilities', 'New models'], 'its own pill, after Capabilities');
   assert.equal(attr(r, 'data-new-models-space').length, 0, 'not shown until chosen');
   await click(host(nav, n => n.type === 'button' && textOf(n) === 'New models')[0]);
   assert.equal(attr(r, 'data-new-models-space').length, 1, 'the pill renders the space');
   assert.deepEqual(host(r, n => n.props['aria-selected'] === true).map(textOf), ['New models'], 'selected state follows');
-  assert.equal(attr(r, 'data-squad-tab').length, 1);
+  assert.deepEqual(attr(r, 'data-squad-tab').map(n => n.props['data-squad-tab']), ['models', 'capabilities', 'new-models']);
   assert.equal(host(r, n => n.props.className === 'hub-cards').length, 0, 'the space is one column of its own: the other Squad pages\' rows are not mixed in');
   await act(async () => { r.unmount(); });
   const direct = await mount(<><StudioPageHeader space="Hub" page="Squad" /><HubAccountPage active initialView="new-models" connections={[]} catalogs={{}} /></>);
@@ -111,15 +111,13 @@ proves({ claim: 'models.new_models_space', id: 'v6872.g6.facts_then_ready_steps'
   fill('pricing.input', 1); fill('pricing.output', 5); fill('limits.context', 1_050_000); fill('limits.maxOutput', 128_000);
   assert.equal(intakeStage(m), 1, 'thinking controls are still not known');
   assert.deepEqual(factsChecklistLines(m).filter(l => /not known/.test(l)), ['Thinking controls: not known yet', 'Tools: not known yet']);
-  assert.equal(intakeStage(m), 1, 'tools are an essential fact (v6.8.8.5 Gate L): not known yet');
-  fill('reasoning.effortLevels', 'low, medium, high'); fill('tools.functionCalling', 'yes');
+  /* v6.8.8.12 s3 (A2, rule 19): tools are shown and briefed but no longer essential, and a sent field nobody published holds nothing back. */
+  assert.equal(intakeStage(m), 1, 'thinking controls are still not known');
+  fill('reasoning.effortLevels', 'low, medium, high');
+  assert.deepEqual(readinessMissing(m), [], 'what it cannot be wired without is known: price, both limits and how it thinks');
   assert.equal(intakeStage(m), 2, 'every essential is known with its source: Facts gathered');
+  assert.ok(parameterRows(m).some(r => r.sent.length && r.state !== 'known'), 'some sent fields are still not known, and stay rows');
   markReady(m);
-  assert.equal(intakeStage(m), 2, 'v6.8.8.5 Gate B (B5): the essentials are not enough, every field the transport sends must be known too');
-  const sentOpen = parameterRows(m).filter(r => r.sent.length && r.state !== 'known').map(r => r.label);
-  assert.ok(sentOpen.length > 0 && sentOpen.every(l => readinessMissing(m).includes(l)), 'readinessMissing names each sent field that is not known');
-  makeReady(m);
-  assert.deepEqual(readinessMissing(m), []);
   assert.equal(intakeStage(m), 3, 'marked ready: Ready to wire in');
   assert.equal(wiring(m).wired, false, 'and still not Wired in until a build ships the contract and price');
   /* "marked unknown after looking" also counts as gathered; blank does not. */
@@ -149,7 +147,7 @@ proves({ claim: 'models.new_models_space', id: 'v6872.g6.facts_checklist_wording
   assert.ok(lines.includes('Context window: known (400,000 tokens in · reported by OpenAI, 13 Nov)'));
   assert.ok(lines.includes('Longest reply: known (64,000 tokens · reported by OpenAI, 13 Nov)'));
   assert.ok(lines.includes('Price: not known yet'), 'a provider that reports limits has not told us a price');
-  assert.deepEqual([1, 2, 3, 4].map(s => primaryAction(s as 1 | 2 | 3 | 4)!.label), ['Ask TIA to gather facts (free)', 'Mark ready', 'Integrate with the Hub', 'Send a test message']);
+  assert.deepEqual([1, 2, 3, 4].map(s => primaryAction(s as 1 | 2 | 3 | 4)!.label), ['Gather facts', 'Mark ready', 'Integrate with the Hub', 'Send a test message']);
   assert.equal(primaryAction(3)!.id, 'integrate', 'the id the card dispatches on (was builder)');
   assert.equal(primaryAction(5), null);
 });
@@ -217,11 +215,15 @@ await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.stepper_one_
   assert.deepEqual(steps.map(s => textOf(s.findAll(x => x.type === 'span')[0])), ['1. Spotted', '2. Facts gathered', '3. Ready to wire in', '4. Wired in', '5. Proven']);
   assert.equal(host(card, n => n.props['aria-current'] === 'step').length, 1, 'one current step, for screen readers too');
   assert.equal(host(card, n => n.type === 'button' && /ui-button--primary/.test(String(n.props.className))).length, 1, 'one primary button');
-  assert.equal(textOf(host(card, n => n.props['data-primary'] !== undefined)[0]), 'Ask TIA to gather facts (free)');
+  assert.equal(textOf(host(card, n => n.props['data-primary'] !== undefined)[0]), 'Gather facts');
+  /* v6.8.8.12 s3 (A3, rule 19): the two folds at the foot mount their insides when opened. */
+  const moreButton = () => host(attr(card, 'data-nm-more')[0], n => n.type === 'button' && n.props['aria-expanded'] !== undefined)[0]!;
+  assert.equal(moreButton().props['aria-expanded'], false, 'collapsed by default');
+  assert.equal(attr(card, 'data-route').length, 0);
+  await click(moreButton());
   const more = attr(card, 'data-nm-more')[0];
   assert.deepEqual(host(more, n => n.props['data-route'] !== undefined).map(n => n.props['data-route']), ['interact', 'projects', 'roundtable'], 'the other routes sit under More ways to do this');
-  assert.equal(host(more, n => n.type === 'button' && n.props['aria-expanded'] === false).length, 1, 'collapsed by default');
-  assert.ok(host(card, n => n.props['data-fact'] === 'price').map(textOf)[0] === 'Price: not known yet');
+  for (const f of ['pricing.input', 'pricing.output']) assert.match(textOf(attr(card, 'data-fact', f)[0]), /price.*not known.*Missing/i, 'v6.8.8.12 s3 (A3): one table of facts');
   assert.ok(!/packet|routed|facts Unknown/i.test(textOf(card)), 'no builder jargon on the card');
   await click(host(card, n => n.props['data-primary'] === 'gather')[0]);
   /* v6.8.8.12 session 2A (B3): the primary asks TIA; the research draft is reached from "More ways to do this" alone. */
@@ -411,12 +413,11 @@ await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.facts_how_an
   const r = await mount(<NewModelsSpace />);
   const card = entries(r).find(n => n.props['data-discovery'] === 'openai:gpt-9-a')!;
   /* v6.8.8.12 session 2A (B3, rule 19): the per-card "facts are read from…" sentence went with the draft-opening "Gather facts" it
-     described. What the page says about gathering is now one line above the cards: free, and no paid model. */
+     described. What the page says about gathering is now one line above the cards. */
   const pick = attr(card, 'data-nm-select')[0];
   assert.match(textOf(pick), /Select for batch/, 'the button carries visible words');
-  /* v6.8.8.12 s2B (0.3, rule 19): her deep brain reads the pages, which may be a paid model; the line says the button names it. */
-  assert.match(textOf(attr(r, 'data-nm-pick-help')[0]), /looks them up on the web for free/);
-  assert.match(textOf(attr(r, 'data-nm-pick-help')[0]), /when that is a paid model, the button says so/);
+  /* v6.8.8.12 s3 (A1, rule 19): who reads the pages is his choice; the line says which cost money and which is free. */
+  assert.match(textOf(attr(r, 'data-nm-pick-help')[0]), /Claude or Gemini on your key, or Local for free/);
   assert.match(textOf(attr(r, 'data-nm-pick-help')[0]), /go to the Hub together/); assert.match(textOf(attr(r, 'data-nm-pick-help')[0]), /not for LocAI/);
   await act(async () => { r.unmount(); });
 });
@@ -431,7 +432,8 @@ await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.recently_add
   assert.deepEqual(cards.map(c => c.props['data-stage'] >= 4), [true, true, true, true], 'computed: all four are wired in (zero gaps; Carbon and Hydrogen\'s profile now comes from their record)');
   assert.deepEqual(cards.slice(0, 2).map(c => c.props['data-stage']), [4, 4], 'wired in, waiting for Ty\'s real message');
   for (const c of cards.slice(0, 2)) {
-    assert.ok(host(c, n => n.props['data-fact'] !== undefined).every(n => /: known \(/.test(textOf(n)) || n.props['data-fact'] === 'tools'), 'the path is filled in');
+    for (const f of ['pricing.input', 'pricing.output', 'limits.context', 'limits.maxOutput']) assert.equal(attr(c, 'data-fact', f)[0]?.props['data-state'], 'confirmed', `${c.props['data-discovery']} ${f}: the path is filled in`);
+    assert.equal(attr(c, 'data-fact').some(n => n.props['data-state'] === 'missing'), false, 'nothing it waits for');
     assert.equal(textOf(host(c, n => n.props['data-primary'] !== undefined)[0]), 'Send a test message');
   }
   for (const c of cards.slice(2)) assert.equal(textOf(host(c, n => n.props['data-primary'] !== undefined)[0]), 'Send a test message', 'Carbon and Hydrogen have no gap, so they are offered the test message');

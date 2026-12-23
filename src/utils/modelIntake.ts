@@ -450,7 +450,7 @@ export function factTable(m: IntakeModel): FactGroup[] {
     if (!r) return null;
     if (r.state === 'known') {
       const read = fact?.by === 'tia' && fact.sourceUrl && r.source === sourceOf(fact) ? { url: fact.sourceUrl, source: fact.sourceTitle || fact.sourceUrl, readAt: fact.fetchedAt, ...(fact.confirmedAt ? { confirmedAt: fact.confirmedAt } : {}) } : { source: r.source };
-      return { ...base, state: 'confirmed', value: r.value, ...read };
+      return { ...base, state: 'confirmed', value: /^\d{4,}$/.test(r.value ?? '') ? count(Number(r.value)) : r.value, ...read };
     }
     if (c && confirm.has(field)) return { ...base, state: 'needs-confirm', value: c.stated, url: c.sourceUrl, source: c.sourceTitle || c.sourceUrl, readAt: c.fetchedAt };
     const refused = packet && isPacketField(field) ? candidateProblem(packet, field) : null, looked = fact?.by === 'tia' && !!fact.lookedAt;

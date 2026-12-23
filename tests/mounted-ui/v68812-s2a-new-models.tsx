@@ -62,7 +62,7 @@ const C = { claim: 'models.new_models_space' as const, evidence: 'production-mou
 await provesAsync({ ...C, id: 'v68812.s2a.nm.one_primary_and_what_it_does', sourceRef: 'NewModelsSpace ModelEntry primary [data-primary] / [data-tia-packet-ask] / [data-route]' }, async () => {
   seed();
   const asked: string[] = [], routed: string[] = [], jobs: unknown[] = [];
-  const off = setPacketRunner(async t => { asked.push(t.model); });
+  const off = setPacketRunner(async (t, o) => { assert.equal(o.reader, 'local', 'the free reader until he chooses another'); asked.push(t.model); });
   const r = await mount(<NewModelsSpace onRoute={(s: PacketSurface, p: QualificationPacket) => routed.push(`${s}:${p.model}`)} onIntegrate={j => { jobs.push(j); }} />);
   try {
     for (const c of host(r, n => n.type === 'article' && n.props['data-discovery'] !== undefined)) {
@@ -72,8 +72,8 @@ await provesAsync({ ...C, id: 'v68812.s2a.nm.one_primary_and_what_it_does', sour
     const spotted = card(r, 'openai:gpt-9-spotted');
     assert.equal(host(spotted, PRIMARY).length, 1, 'no second blue button on a new card');
     const gather = attr(spotted, 'data-primary', 'gather')[0]!;
-    assert.equal(textOf(gather), 'Ask TIA to gather facts (free)');
-    assert.equal(attr(spotted, 'data-tia-packet-ask').length, 0, 'the same ask is not offered twice on step 1');
+    assert.equal(textOf(gather), 'Gather facts');
+    assert.equal(attr(spotted, 'data-tia-packet-ask').length, 1, 'the same ask is not offered twice on step 1');
     await click(gather);
     assert.deepEqual(asked, ['gpt-9-spotted']); assert.deepEqual(routed, [], 'nothing is handed to a research surface');
     for (const model of ['gpt-9-gathered', 'gpt-9-ready']) {
@@ -85,10 +85,12 @@ await provesAsync({ ...C, id: 'v68812.s2a.nm.one_primary_and_what_it_does', sour
     assert.deepEqual(asked, ['gpt-9-spotted', 'gpt-9-gathered', 'gpt-9-ready']);
     await click(attr(card(r, 'openai:gpt-9-ready'), 'data-primary', 'integrate')[0]!);
     assert.equal(jobs.length, 1); assert.deepEqual(routed, []);
-    /* The research drafts: under "More ways to do this" and nowhere else. */
-    const more = attr(card(r, 'openai:gpt-9-spotted'), 'data-nm-more')[0]!;
-    assert.equal(attr(card(r, 'openai:gpt-9-spotted'), 'data-route').length, attr(more, 'data-route').length, 'every route button is inside it');
-    for (const surface of ['interact', 'projects', 'roundtable']) await click(attr(more, 'data-route', surface)[0]!);
+    /* The research drafts: under "More ways to do this" and nowhere else (v6.8.8.12 s3: mounted when it is opened). */
+    const more = () => attr(card(r, 'openai:gpt-9-spotted'), 'data-nm-more')[0]!;
+    assert.equal(attr(card(r, 'openai:gpt-9-spotted'), 'data-route').length, 0, 'closed: no route button anywhere on the card');
+    await click(host(more(), n => n.type === 'button' && n.props['aria-expanded'] === false)[0]!);
+    assert.equal(attr(card(r, 'openai:gpt-9-spotted'), 'data-route').length, attr(more(), 'data-route').length, 'every route button is inside it');
+    for (const surface of ['interact', 'projects', 'roundtable']) await click(attr(more(), 'data-route', surface)[0]!);
     assert.deepEqual(routed, ['interact:gpt-9-spotted', 'projects:gpt-9-spotted', 'roundtable:gpt-9-spotted']);
     assert.equal(asked.length, 3, 'a draft asks TIA nothing');
   } finally { off(); await act(async () => r.unmount()); }
@@ -138,7 +140,7 @@ await provesAsync({ ...C, id: 'v68812.s2a.nm.decision_check_rows_and_cost_on_the
   let r = await mount(<NewModelsSpace />);
   const run = () => attr(card(r, 'openai:gpt-9-gathered'), 'data-nm-check-run')[0]!;
   assert.equal(textOf(run()), 'Decision check'); assert.equal(run().props.disabled, true, 'no key: it cannot run');
-  assert.match(textOf(attr(card(r, 'openai:gpt-9-gathered'), 'data-nm-check')[0]!), /Connect a Gemini key/);
+  assert.match(String(run().props.title), /Connect a Gemini key/, 'and the button says why');
   await act(async () => r.unmount());
   setGeminiKey('gm-fixture');
   r = await mount(<NewModelsSpace onCheckSpend={(usd, p) => spent.push([usd, p])} />);
@@ -148,7 +150,7 @@ await provesAsync({ ...C, id: 'v68812.s2a.nm.decision_check_rows_and_cost_on_the
     await click(run()); await until(() => textOf(run()) === 'Check again', 'the check answered and its rows are drawn');
     assert.equal(sent.length, 1); assert.equal(sent[0]!.url, '/gemini/v1beta/decisions');
     assert.match(sent[0]!.body.input, /passage about limits\.context of gpt-9-gathered/);
-    const check = attr(card(r, 'openai:gpt-9-gathered'), 'data-nm-check')[0]!;
+    const check = card(r, 'openai:gpt-9-gathered');   // v6.8.8.12 s3 (A3): the button is in the strip, the rows stand below it
     const rows = host(check, n => n.props['data-check-row'] !== undefined);
     const flagged = rows.find(n => n.props['data-check-row'] === 'limits_context')!;
     assert.equal(flagged.props['data-check-state'], 'warn');

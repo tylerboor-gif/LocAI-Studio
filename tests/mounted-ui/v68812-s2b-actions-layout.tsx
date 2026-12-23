@@ -1,6 +1,7 @@
 // v6.8.8.12 session 2B (Gate B): Test Bench › GitHub Actions in headless Chrome, light and dark. Protects: nothing wider than the
-// page, the runs and the board side by side from a 1440 px window, the job's bar showing its steps done (61% of the going job, 67%
-// at the failed one's), no log before it is opened, and a page that throws nothing. Real: TestBench, every stylesheet, this
+// page, the runs and the board side by side from a 1440 px window, the run's own bar showing its real steps done (80% of the going
+// run; GitHub's setting up and tidying are not counted), the step going right now shown, no log for a run that has not failed and the
+// failed job's opened by itself, and a page that throws nothing (v6.8.8.12 s3, B2: the live monitor). Real: TestBench, every stylesheet, this
 // checkout's workflow files. Stand-ins: made-up runs (tests/support/actions-layout/). $0.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
@@ -9,9 +10,9 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { proves, notRun, finishEvidenceSuite } from '../support/evidence';
 
-type M = { overflow: number; beside: boolean; logs: number; pills: number; polling: string; barPercent: number; looks: string[]; scheme: string };
+type M = { overflow: number; inside: string[]; beside: boolean; logs: number; rows: number; running: string[]; watch: string; polling: string; barPercent: number; looks: string[]; scheme: string };
 type Result = { notRun?: string; failed?: string; errors?: string[] } & Record<string, unknown>;
-const LAYOUT = { claim: undefined as never, evidence: ['production-mount', 'production-behavior'] as Array<'production-mount' | 'production-behavior'>, id: 'v68812.s2b.actions_layout.fits_the_page_and_reads_as_two_columns', sourceRef: 'styles/101-v68812-s2b.css .gha-* on components/ActionsRunner; headless Chrome, light and dark' };
+const LAYOUT = { claim: undefined as never, evidence: ['production-mount', 'production-behavior'] as Array<'production-mount' | 'production-behavior'>, id: 'v68812.s2b.actions_layout.fits_the_page_and_reads_as_two_columns_with_the_live_monitor', sourceRef: 'styles/101-v68812-s2b.css .gha-* on components/ActionsRunner; headless Chrome, light and dark' };
 
 /** What the browser opens; run.mjs beside it bundles and measures it. */
 const OPENED = 'tests/support/actions-layout/entry.tsx';
@@ -34,11 +35,15 @@ else proves(LAYOUT, () => {
       assert.ok(m.overflow <= 1, `${at}: wider than the page by ${m.overflow}`);
       if (width >= 1440) assert.equal(m.beside, true, `${at}: two columns`);
       else assert.equal(m.beside, false, `${at}: one column`);
-      assert.ok(m.pills >= 18, `${at}: step pills`);
+      assert.deepEqual(m.inside, [], `${at}: something wider than its card`);
+      assert.ok(m.rows >= 10, `${at}: the real steps are rows (${m.rows})`);
     }
-    assert.equal(s.going.barPercent, 61, `${width} ${scheme}: 11 of 18 done`);
-    assert.equal(s.failed.barPercent, 67, `${width} ${scheme}: stopped where it failed`);
-    assert.equal(s.going.polling, 'yes', 'something is going');
+    assert.equal(s.going.barPercent, 80, `${width} ${scheme}: 8 of 10 real steps done`);
+    assert.equal(s.failed.barPercent, 90, `${width} ${scheme}: stopped where it failed`);
+    assert.deepEqual(s.going.running, ['Probe stage sandbox-ci'], `${width} ${scheme}: Running now`);
+    assert.deepEqual(s.failed.running, []);
+    assert.equal(s.going.polling, 'live', 'something is going');
+    assert.equal(s.going.watch, 'Watching · 5 s live');
     assert.equal(s.going.logs, 0, 'no log before it is opened');
     assert.equal(s.failed.logs, 1);
   }

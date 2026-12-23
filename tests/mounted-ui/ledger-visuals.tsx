@@ -70,10 +70,10 @@ await provesAsync({ claim: 'ui.page_header_nav', id: 'v6668.ui.squad_nav_in_head
   const nav = headerRow(r).findAll(n => typeof n.type === 'string' && n.props['data-page-header-nav'] === 'squad');
   assert.equal(nav.length, 1, 'Squad nav is in the header row');
   const tabs = nav[0].findAll(n => n.type === 'button');
-  assert.deepEqual(tabs.map(textOf), ['Models & Roles', 'Presets & Repository', 'Capabilities', 'New models']);
+  assert.deepEqual(tabs.map(textOf), ['Squad', 'Capabilities', 'New models']);
   assert.equal(r.root.findAll(n => typeof n.type === 'string' && n.props.role === 'tablist').length, 1, 'no body nav');
   await act(async () => { tabs[1].props.onClick(); }); await settle();
-  assert.deepEqual(headerRow(r).findAll(n => n.type === 'button' && n.props['aria-selected'] === true).map(textOf), ['Presets & Repository']);
+  assert.deepEqual(headerRow(r).findAll(n => n.type === 'button' && n.props['aria-selected'] === true).map(textOf), ['Capabilities']);
   r.unmount();
   // An inactive (hidden KeepAlive) page publishes nothing.
   const hidden = await withHeader('Mission Control', <HubAccountPage active={false} connections={[]} catalogs={{}} />);
