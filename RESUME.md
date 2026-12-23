@@ -1,46 +1,43 @@
-# v6.8.8.12 session 2A: your check (10 minutes)
+# v6.8.8.12 session 2B: your check (10 minutes)
 
 ## Before you start
 
 1. Pull `claude/friendly-clarke-zbn6z5` in GitHub Desktop.
-2. **Restart LocAI's launcher.** The Branch menu needs it.
+2. **Restart LocAI's launcher.** The GitHub Actions page needs it.
 3. No Swift changed: no app is rebuilt and macOS asks nothing new.
-4. Cost: under one cent. Everything else is free.
+4. Cost: under two cents, for the Decision check. If TIA's deep brain is a paid one, gathering facts costs too, and the button says so.
 
 ## The check
 
 | Minutes | Do | Expect |
 |---|---|---|
-| 0 to 1 | **Hub › Mission Control › New job › Set it up by hand** | One "Needs you (N) ▸" pill beside "Draft", no wall of pills. It opens a list; a click opens that job |
-| 1 to 2 | Press "Discard draft", go to another space, come back | Your next job, or the "What do you want?" box. The empty form stays gone |
-| 2 to 3 | New job, then "LocAI's code" | A **Branch** menu on the branch you have checked out, with its commit. Pick `main`, then pick yours again. GitHub Desktop does not change branch |
-| 3 to 4 | Set it up by hand › turn on "Provider's own workspace" › "What it may use" | LocAI's own menus, opening above the sheet |
-| 4 to 6 | **Hub › Squad › New models** | Two columns, three on the wide screen. One blue button per card. "Select for batch" answers at once, and the bar sits flush at the bottom |
-| | On `claude-opus-5-6`: "Ask TIA to gather facts (free)" | She looks them up. Go on while she works |
-| 6 to 8 | **Hub › Decision Lab** › Candidate "Gemini Decision 2". Turn on "Approve unknown output exposure". Pick one seed case, preview, approve | An answer with probabilities, for a tiny fraction of a cent. Run the same case with GPT-6 Luna, and "Compare" shows both |
-| 8 to 9 | Back to `claude-opus-5-6` › "Decision check" | Amber rows to look at, the rest under "look right", with how sure it is and the cost |
-| 9 to 10 | TIA › Companion, "Apple + Paid Cloud", Claude Opus 5.5, Effort "High", one hard question | The Thought neuron lights with no dip. Leave "Fast mode" off: it costs double |
+| 0 to 2 | **Hub › Squad** | Six party cards. Swap the model on one; it stays after you leave and come back. "Reset" undoes it |
+| 2 to 3 | Turn one card off, press "Send party to a new job" | The "What do you want?" box opens with that crew. Nothing starts |
+| 3 to 4 | Back in Squad: click **Claude Sonnet 5.5** | Its real context window and prices, and coloured skills. Then open "Legacy & older generations" |
+| 4 to 6 | **Hub › Squad › New models** | It opens at once, with 12 cards and "Show all" |
+| | On `claude-opus-5-6`: "Ask TIA to gather facts (free)" | Mini TIA pulses with a pill like "Looking up Opus 5.6…". The page stays smooth, and you can talk to her meanwhile |
+| 6 to 7 | When she is done, read the facts, then "Decision check" with Gemini Decision 2 | Plain figures and lists, no marketing sentences. Amber rows are the ones to look at |
+| 7 to 9 | **Hub › Test Bench › GitHub Actions** | Your recent runs. Click one: a bar and step pills for each job. On a red one, "Show failed log tail" |
+| | Workflow "LocAI sandbox CI", this branch, `focus` = `tests/provider-wire/v68812-s2b-speed-tiers.ts`, "Run workflow" | A short run (typecheck and one test) on your CI Mac. Or a clear message that your token needs the `workflow` scope |
+| 9 to 10 | **Mission Control › New job › Set it up by hand**, then "Quick box" | Back in the box, your draft kept. "Decision check" is in the box too |
+
+Please don't start the "historical archive" workflows: one of them publishes a release.
 
 ## Go
 
-Either is ready:
-
-- **The Opus 5.6 intake.** Confirm its prices on the card, press "Mark ready", then "Integrate with the Hub". The box now shows the branch it will be made from.
-- **Session 2B**: the Squad party builder and the Test Bench runner.
+After this check, run the live **Claude Opus 5.6 New Model Intake**: confirm its prices on the card, "Mark ready", then "Integrate with the Hub".
 
 ## Know before you spend
 
-- **Fast mode is new on screen** and off by default, on a Hub seat, in Interact and under TIA's paid brain. It is 2× on Claude and GPT, 1.8× on Gemini. Opus 5.6 has none yet.
-- **Decision check on plans** is a switch on the plan and under "How should it run?". Off until you turn it on; then it stays on for later jobs. It sends the plan's words to Google, never file contents.
-- Facts TIA gathered before today have no passage to check against. Ask her to look again first.
+- Fast mode is now on GPT-6.2 Sol and Astra, and Grok 4.7 has "Priority". Both cost 2× and are off until you turn them on.
+- A model you swap on a Squad card is used by every later job, not just the next one.
+- The Researcher seat uses its provider's paid web search.
 
 ## Status and links
 
-- CI: run [51380400566](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51380400566) on `f77241a0` was red on 2 of 943 test files, both fixed. The fix has its own run, [51385278016](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51385278016) on `e33b4425`: green, 2 min 2 s. Together they cover every change here.
-- Report: [GATE_S2A](docs/build-contract/v6.8.8.12/GATE_S2A.md); gate by gate [BUILD_STATE](BUILD_STATE.md). Nothing here has been checked on your Mac.
+- CI: run [51406388672](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51406388672) on `bc113463` is still going; its result is not known yet.
+- Report: [GATE_S2B](docs/build-contract/v6.8.8.12/GATE_S2B.md); gate by gate [BUILD_STATE](BUILD_STATE.md). Nothing here has been checked on your Mac.
 
 ## Questions for Ty
 
-1. **GPT-6.2 Sol and Astra: fast mode?** It is off for both. I could not open OpenAI's pages from here, and LocAI's record says "unknown". Search results say 2×. If you confirm it from OpenAI's pricing page, it is a small change.
-2. **Grok's priority tier?** Your kickoff says xAI has no public speed option. Its docs do list a priority tier at 2× for Grok 4.7. Leave it out, or add it?
-3. From session 1: the Squad has no Researcher or Designer seat. Add those two?
+1. **Front of the bench:** 23 models, the newest of each line from 8 providers. You said 14 to 18. Keep it, or name the lines to move under Legacy?

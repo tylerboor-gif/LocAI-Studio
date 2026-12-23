@@ -1793,3 +1793,38 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `tests/storage-integrity/governor-evidence-integrity.tsx` | Rewrite (one entry, stricter), Governor invariant | Ty's kickoff has the Decision check use the cloud judges: exactly `decisionCheck.ts` may. Added: the new judge counts as decision authority, and nothing that commands, runs or settles a job may know of the check. |
 | `tests/mounted-ui/v6872-new-models.tsx`, `tests/mounted-ui/v688-gate-a-proposals.tsx` | Rewrite (first step, picking), rule 19 | The first step's button asks TIA and routes nothing; the research route is proven from "More ways"; the switch is a button. The card's long "how facts are read" sentence is gone. |
 | `tests/live-session/v684-qwen-governor-tools.ts`, `tests/mounted-ui/v6885-s5-sol-astra-items.tsx` | Rewrite (list, sheet), rule 19 | A new lab's candidates include Gemini Decision 2; the bar's layer is read from the sheet that holds it now. |
+
+## v6.8.8.12 session 2B, Gate 0
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/provider-wire/v68812-s2b-speed-tiers.ts` | Keep (new) | On the request body: GPT-6.2 Sol and Astra Fast, Grok 4.7 Priority on both endpoints, only when asked; reserved at double, billed by the tier the reply names or xAI's own cost; Grok 4.7 Fast never offered. |
+| `tests/mounted-ui/v68812-s2b-mission.tsx` | Keep (new) | "Quick box" keeps the draft; Decision check in the box shares the one preference; the judge menu; an open job says its next step once; the spend line's parts. |
+| `tests/mounted-ui/v68812-s2b-new-models.tsx` | Keep (new) | A fact for one model redraws one card; twelve cards first, "Show all" and search reach the rest; untouched parameter tables are folded. |
+| `tests/live-session/v68812-s2b-deep-facts.ts` | Keep (new) | Which brain reads the facts; Zero-egress and spending switches honoured; a look-up she starts herself never spends on his key; API pages before marketing; prose refused in structured fields. |
+| `tests/mounted-ui/v68812-s2b-research-pill.tsx` | Keep (new) | Mini TIA's pill and ring show while she looks something up and go when it ends, however it ends. |
+| `tests/provider-wire/v68812-s2a-fast-mode-wire.ts`, `tests/pricing/v68812-s2a-fast-mode-pricing.ts`, `tests/mounted-ui/v68812-s2a-fast-mode-ui.tsx`, `tests/provider-wire/opus-fast-mode.ts`, `tests/pricing/frontier-pricing.ts`, `tests/provider-wire/economics-optimization-off.ts`, `tests/provider-wire/v6886-gpt-6-2-astra.ts`, `tests/exact-models/v6885-s5-price-modes.tsx` | Rewrite (three models), rule 19 | GPT-6.2 Sol, Astra and Grok 4.7 have a speed tier now; every other model is as it was. |
+| `tests/mounted-ui/v6875-hub-next-step.tsx`, `tests/mounted-ui/v6875-hub-shell.tsx`, `tests/mounted-ui/v688-gate0.tsx`, `tests/mounted-ui/v6885-s3-gate-u.tsx`, `tests/mounted-ui/v68812-s2a-mission.tsx`, `tests/mounted-ui/cohesion-polish.tsx`, `tests/model-discovery/lifecycle-registry.tsx` | Rewrite (one notice, the pulse's scope), rule 19 | An open job no longer says the same thing three times; the pulse belongs to the next-step buttons only. |
+| `tests/live-session/v688-gate-a-analyst.ts` | Rewrite (one entry), privacy | Only `deepAsk.ts` may reach a paid or private cloud, only for the model packet; clean-up proposals stay on Apple's on-device model. |
+| `tests/mounted-ui/v6872-new-models.tsx`, `tests/hub-execution/v6885-gate-b-wire-fields.ts`, `tests/mounted-ui/tai-companion.tsx`, `scripts/locai-pcc-account.test.mjs`, `scripts/locai-pcc-service.test.mjs` | Rewrite (folds, purpose), rule 19 | Parameters open from their fold; the private cloud knows the purpose `facts`, counted as a check. |
+
+## v6.8.8.12 session 2B, Gate A
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/hub-execution/v68812-s2b-seats.tsx` | Keep (new) | Designer and Researcher; Researcher never writes; jobs and presets saved with "UI / UX Design" still resolve; his own preset of the same name is kept as "(yours)"; a swapped seat and a preset's crew reach the created job. |
+| `tests/mounted-ui/v68812-s2b-squad.tsx` | Keep (new) | Six party cards, swap and reset, in and out of the party, "Send party to a new job", crews for job presets, the Legacy fold and search. |
+| `tests/exact-models/v68812-s2b-model-sheet.ts` | Keep (new) | Figures from the exact record first; Proven only from LocAI's own runs, never from a document; the newest of each line in front. |
+| `tests/mounted-ui/v68812-s2b-squad-layout.tsx` (with `tests/support/squad-layout/`) | Keep (new) | In headless Chrome at three widths, light and dark: nothing overflows, skill chips readable. |
+| `tests/benchmark-canaries/runtime-verifier-truth.tsx` | Rewrite (a name), rule 19 | The seat is called Designer; the claim is the same. |
+
+## v6.8.8.12 session 2B, Gate B
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/provider-wire/v68812-s2b-actions-service.ts` | Keep (new), security | Which Actions addresses the launcher may call; a start needs a workflow that is in this checkout, a usable branch and declared inputs, or nothing is sent; the named faults, the token message included; the token is in no reply. |
+| `scripts/github/workflows.test.mjs` | Keep (new) | Every real workflow file and its inputs are read, none is run; unreadable files are not startable. |
+| `tests/work-queue/v68812-s2b-actions-routes.ts` | Keep (new), security | Client header and loopback on reads; capability and origin on start and cancel. |
+| `tests/mounted-ui/v68812-s2b-actions-runner.tsx` | Keep (new) | The page on the real routes and service: menus, inputs, one start, runs, steps, the log only on ask, polling only while something runs and the page is seen. Bundles Test Bench for the browser: no `node:*` import and nothing from `scripts/github/`. |
+| `tests/mounted-ui/v68812-s2b-actions-layout.tsx` (with `tests/support/actions-layout/`) | Keep (new) | In headless Chrome: two columns from 1440 px, nothing wider than the page, light and dark. |
+| `tests/work-queue/v6884-gate-c-publisher.ts` | Rewrite (one allowlist check), security | Exactly the new reads and the two writes are allowed; every other refusal is as it was. |
