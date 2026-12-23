@@ -1,3 +1,16 @@
+# v6.8.8.12 session 3: a model's own pages read whole, one New models card, the Hub session chip, Squad's party, the live CI monitor (NOT RELEASED; `claude/friendly-clarke-zbn6z5`, from `ec11092f`)
+
+Kickoff: [SESSION_3](docs/build-contract/v6.8.8.12/SESSION_3.md). Report: [GATE_S3](docs/build-contract/v6.8.8.12/GATE_S3.md). CI run [51434619204](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51434619204) on `0358db15`: going when this was written. No Swift changed. No provider was called; $0. `package.json` stays 6.8.8.11.
+
+| Gate | State |
+|---|---|
+| The kickoff | `afeb61b0` (skip marker) |
+| Gate 0: one notice per Hub job and none for what already waited; the Hub session chip counts facts, Decision checks and the Decision Lab; workflows that publish releases are never started from LocAI | `9c577b22` (skip marker), its tests with Gate A |
+| Gate A: a model's own page and price page opened first; Claude or Gemini reads them whole on Ty's choice; Mark ready asks only for what wiring needs; one strip and one table per card | `2bfbf527` (skip marker) |
+| Gate B: Squad in three tabs, roles and presets made where they are used, click to equip; Test Bench watches by itself, with a live monitor; the tests of Gates A and B | `0358db15`, the CI push |
+
+Not done and not claimed: owner-Mac acceptance; a real reading by Claude or Gemini; a workflow started or cancelled on GitHub from LocAI; the live intake of Opus 5.6; the version bump, CLOSEOUT, pull request, milestone grid and merge.
+
 # v6.8.8.12 session 2B: speed tiers, New models without the lag, facts read by her deep brain, Squad's party, Test Bench › GitHub Actions (NOT RELEASED; `claude/friendly-clarke-zbn6z5`, from `1d949061`)
 
 Kickoff: [SESSION_2B](docs/build-contract/v6.8.8.12/SESSION_2B.md). Report: [GATE_S2B](docs/build-contract/v6.8.8.12/GATE_S2B.md). CI run [51406388672](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51406388672) on `bc113463`: green, 12 min. 959 test files ran on your CI Mac, 0 failed; one failed beside others and passed alone. The lane's own verdict was "not a full pass" (UNCOVERED) for two test pages it could not link to their tests; both tests ran and passed. Corrected after the run, tests only, not run on the CI Mac since. No Swift changed. No provider was called; $0. `package.json` stays 6.8.8.11.

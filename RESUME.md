@@ -1,43 +1,43 @@
-# v6.8.8.12 session 2B: your check (10 minutes)
+# v6.8.8.12 session 3: your check (10 minutes), then the Opus 5.6 intake
 
 ## Before you start
 
 1. Pull `claude/friendly-clarke-zbn6z5` in GitHub Desktop.
-2. **Restart LocAI's launcher.** The GitHub Actions page needs it.
+2. **Restart LocAI's launcher.** The workflow blocklist lives there.
 3. No Swift changed: no app is rebuilt and macOS asks nothing new.
-4. Cost: under two cents, for the Decision check. If TIA's deep brain is a paid one, gathering facts costs too, and the button says so.
+4. Cost: about $0.05, for one reading of the Opus 5.6 pages by Claude. The Decision check adds under a tenth of a cent.
 
 ## The check
 
 | Minutes | Do | Expect |
 |---|---|---|
-| 0 to 2 | **Hub › Squad** | Six party cards. Swap the model on one; it stays after you leave and come back. "Reset" undoes it |
-| 2 to 3 | Turn one card off, press "Send party to a new job" | The "What do you want?" box opens with that crew. Nothing starts |
-| 3 to 4 | Back in Squad: click **Claude Sonnet 5.5** | Its real context window and prices, and coloured skills. Then open "Legacy & older generations" |
-| 4 to 6 | **Hub › Squad › New models** | It opens at once, with 12 cards and "Show all" |
-| | On `claude-opus-5-6`: "Ask TIA to gather facts (free)" | Mini TIA pulses with a pill like "Looking up Opus 5.6…". The page stays smooth, and you can talk to her meanwhile |
-| 6 to 7 | When she is done, read the facts, then "Decision check" with Gemini Decision 2 | Plain figures and lists, no marketing sentences. Amber rows are the ones to look at |
-| 7 to 9 | **Hub › Test Bench › GitHub Actions** | Your recent runs. Click one: a bar and step pills for each job. On a red one, "Show failed log tail" |
-| | Workflow "LocAI sandbox CI", this branch, `focus` = `tests/provider-wire/v68812-s2b-speed-tiers.ts`, "Run workflow" | A short run (typecheck and one test) on your CI Mac. Or a clear message that your token needs the `workflow` scope |
-| 9 to 10 | **Mission Control › New job › Set it up by hand**, then "Quick box" | Back in the box, your draft kept. "Decision check" is in the box too |
-
-Please don't start the "historical archive" workflows: one of them publishes a release.
+| 0 to 1 | With old jobs waiting in the Hub, click the **⬇** export at the top and leave the Save dialog open a few seconds | No notification at all |
+| 1 to 4 | **Hub › Squad › New models**, card `claude-opus-5-6`: pick **Claude Sonnet 5.5** beside "Gather facts", then press it | The button shows its cost first. One table fills in: $4 and $20, 1M context, 128K longest reply, "Adaptive (always on)" |
+| | Click a price's source, compare, press **Confirm prices** | **Mark ready** turns green. You typed nothing |
+| | **Decision check** | Its rows stand under the buttons |
+| 4 to 5 | Look at **Hub session** at the top, then click it | The real spend, split into Jobs, Fact gathering, Decision checks |
+| 5 to 7 | **Squad** tab | Three tabs. Your own roles are cards in the party |
+| | Click the Implementer card, then a model below, then **Done** | The card takes that model and glows. "Reset" undoes it |
+| | **＋ New role**, **＋ New preset**, **Repositories & Backups** | Each opens over the page. Cancel changes nothing |
+| 7 to 10 | **Hub › Test Bench › GitHub Actions** | "Watching · 20 s". No "historical archive" in the list |
+| | Workflow "LocAI sandbox CI", this branch, `focus` = `tests/provider-wire/v68812-s2b-speed-tiers.ts`, **Run workflow** | It shows by itself, "Watching · 5 s live": a big clock, a moving bar, "Running now" |
 
 ## Go
 
-After this check, run the live **Claude Opus 5.6 New Model Intake**: confirm its prices on the card, "Mark ready", then "Integrate with the Hub".
+If Mark ready is green, run the live **Claude Opus 5.6 New Model Intake**: "Mark ready", then "Integrate with the Hub". After it, `.12` goes to its Gate Z closeout.
 
 ## Know before you spend
 
-- Fast mode is now on GPT-6.2 Sol and Astra, and Grok 4.7 has "Priority". Both cost 2× and are off until you turn them on.
-- A model you swap on a Squad card is used by every later job, not just the next one.
-- The Researcher seat uses its provider's paid web search.
+- The reader is remembered for every card, and starts on Local (free). Local never uses your key now, even with a paid Companion card chosen.
+- If Claude does not answer, the card stays as it was and says what the try cost.
+- A model you equip on a seat is used by every later job.
 
 ## Status and links
 
-- CI: run [51406388672](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51406388672) on `bc113463`: green, 12 min. 959 test files ran on your CI Mac, 0 failed; one failed beside others and passed alone. Three test files were corrected after it, no app code; they have no CI run of their own.
-- Report: [GATE_S2B](docs/build-contract/v6.8.8.12/GATE_S2B.md); gate by gate [BUILD_STATE](BUILD_STATE.md). Nothing here has been checked on your Mac.
+- CI: run [51434619204](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51434619204) on `0358db15` was still going when this was written. Look at it in Test Bench › GitHub Actions; wait for green before the intake.
+- Report: [GATE_S3](docs/build-contract/v6.8.8.12/GATE_S3.md); gate by gate [BUILD_STATE](BUILD_STATE.md). Nothing here has been checked on your Mac.
 
 ## Questions for Ty
 
-1. **Front of the bench:** 23 models, the newest of each line from 8 providers. You said 14 to 18. Keep it, or name the lines to move under Legacy?
+1. **`repository-modernization.yml` is blocked too.** It uploads files to a published release. Keep it blocked, or allow it?
+2. **A second notice for the same job** comes only after you answered the first. Is that quiet enough?
