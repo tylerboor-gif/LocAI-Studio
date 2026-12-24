@@ -1928,3 +1928,21 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `tests/surface-parity/gemini-defaults.ts`, `tests/provider-wire/gemini-planning-json.ts` | Rewrite (the stand-in), rule 19 | Google's stand-in streams a reply with an ending; one without is a dropped reply now. |
 | `tests/mounted-ui/v68813-s2-archived-chats.tsx` | Keep (new) | Archived chats are counted, read without being written to, restored and deleted. |
 | `tests/mounted-ui/v6821-roundtable-conversation.tsx`, `tests/mounted-ui/v6822-roundtable-continuity.tsx`, `tests/mounted-ui/conversation-navigation.tsx` | Rewrite (one value each), rule 19 | The Claude seat's cap is 32,768 at high; its request is a little longer with its cache markers; the page leaves Claude's cap to the sender. |
+
+## v6.8.8.13 session 3
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/live-session/v68813-s3-tia-web-errand-tools.ts` | Keep (new), money | On the request body Claude's and Gemini's fetch is handed: a web errand carries its browser tool and Run code its code tool, and no dollar cap takes either out; under a Hub or Roundtable budget the broker still does. |
+| `tests/live-session/v68813-s3-tia-spend-tracked.ts` | Keep (new), money | Each paid call of TIA's is booked once, also when it is stopped or breaks off, never as $0; the same row reaches the Global Ledger once. |
+| `tests/mounted-ui/v68813-s3-thought-close.tsx` | Keep (new) | Close on Thought closes the card; the neuron stays and opens again until the next reply. |
+| `tests/live-session/v68813-s3-desktop-why.ts` | Keep (new), privacy | A tab read's record says why in codes; an address or a title never gets into it. |
+| `scripts/tai-home/home.test.mjs`, `scripts/tai-home/service.test.mjs` | Keep (new) | The real launcher and the real TIA Home, no browser: a typed turn, one mind at a time, the lock, Zero-egress, the first heartbeat, a clean end; who has TIA, by an injected clock. |
+| `tests/storage-integrity/v68813-s3-mac-stores.ts` | Keep (new), his data | Findings, minutes and five choices are copied to the Mac once and verified; two writers, an absent launcher or a failed copy lose nothing. |
+| `tests/live-session/v68813-s3-no-window.ts`, `tests/mounted-ui/v68813-s3-home-card.tsx` | Keep (new), security | With no window: the launcher's own address only, Zero-egress at that door, a card nobody can answer is refused as that, a Project is not claimed as saved; the card's words, and a window's claim on TIA. |
+| `scripts/locai-vault-service.test.mjs`, `scripts/tai-native/vault-proof.test.mjs` | Keep (new), security | LocAI Vault's routes: a key goes in and never comes out, each to its own provider only, streams as they come, Zero-egress first; the rebuild proof leaves nothing behind. |
+| `tests/storage-integrity/v68813-s3-vault-migration.ts`, `tests/provider-wire/v68813-s3-vault-door.ts`, `tests/mounted-ui/v68813-s3-vault-keys-ui.tsx` (with `tests/support/vaultLauncher.ts`) | Keep (new), security, money | A browser copy goes only once the Keychain has confirmed that key; calls through LocAI Vault stream, stop and are booked as before; after the move no key is in the browser, and a new one never gets there. |
+| `tests/mounted-ui/v68811-s5-gate-a-ui.tsx` | Rewrite (one case), rule 19 | Close used to put the Thought neuron away; now it closes the card only. |
+| `tests/live-session/v688-gate-a-analyst.ts` | Rewrite (one list), rule 19 | Findings are kept in the launcher's store, so that module is one the analyst may import; it has no cloud path. |
+| `tests/mounted-ui/product-truth.tsx` | Rewrite (its stand-in page), rule 19 | The Connections page now asks which keys this browser holds, and the stand-in page had no cookie string to read. |
+| `scripts/tai-native/vault.test.mjs`, `scripts/locai-paid-account.test.mjs` | Rewrite (one list each), rule 19 | xAI's account-page key is a provider of its own; a web errand is a kind of its own in TIA's spend. |

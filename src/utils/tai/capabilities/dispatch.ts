@@ -35,6 +35,7 @@ import { setConsentChangeListener } from '../nativeClient';
 import { LOOK_SENSE_IDS } from '../remote/remoteContext';
 import { setActionState, type TaiActionState } from './actionState';
 import { whileWorking } from '../hands/events';
+import { approvalsCanBeAsked, NO_WINDOW_TO_ASK } from '../../toolApproval';
 import { resolveOrigin, nonLocalInFlight, originLabel, type TurnOrigin } from '../origin/turnOrigin';
 import { ActionIntentError, DuplicateActionError, beginAction, existingActionSentence, findAction, finishAction, isUncertainError, paramsDigest, type ActionRecord } from './actionRecords';
 import { actionClaimTransport, claimAsRecord, claimSentence } from './actionClaims';
@@ -397,6 +398,8 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
       if (!answer.approved) return done('declined', `You declined ${c.title}.`, c, {}, { policy: c.approval.policy, by: answer.by === 'no answer' ? 'no answer (remote)' : by, at: Date.now() });
       approvalValidate = answer.validate;
       approval = { policy: c.approval.policy, by, at: Date.now() };
+    } else if (!approvalsCanBeAsked()) {   // v6.8.8.13 s3 (Gate A2): TIA Home
+      return done('refused', `${c.title} needs your yes, and ${NO_WINDOW_TO_ASK}`, c);
     } else if (req.approve) {
       const w = performance.now();
       let answer: ApprovalAnswer;

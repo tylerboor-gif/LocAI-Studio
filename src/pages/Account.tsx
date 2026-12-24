@@ -7,6 +7,8 @@ import {BalancePresentation} from '../components/ProviderBalance';
 import type React from 'react';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import type { HistoryEntry } from '../types';
+import { keychainWords, subscribeVault, vaultInUse, vaultKeyFor } from '../utils/vaultClient';
+import { forgetKey, keepInKeychain } from '../utils/vaultMigration';
 import { getMgmtKey, saveMgmtKey, getTeamId, saveTeamId, clearMgmtCredentials, MGMT_CLEARED_EVENT } from '../hooks/useStorage';
 import { WidgetBoard } from '../components/WidgetBoard';
 import { WorkLogCard } from '../components/WorkLogPanel';
@@ -241,18 +243,25 @@ export function AccountPage({
     setMgmtLoading(true); setMgmtError('');
     try {
       const { teamId: tid, name } = await validateMgmtKey(mgmtKeyInput.trim());
-      saveMgmtKey(mgmtKeyInput.trim());
+      if (vaultInUse() || vaultKeyFor('xai-mgmt')) await keepInKeychain('xai-mgmt', mgmtKeyInput.trim()); else saveMgmtKey(mgmtKeyInput.trim());
       saveTeamId(tid);
-      setMgmtKeyState(mgmtKeyInput.trim());
+      setMgmtKeyState(getMgmtKey());
       setTeamIdState(tid);
       setTeamName(name);
       setMgmtKeyInput('');
-      await loadMgmtData(mgmtKeyInput.trim(), tid);
+      await loadMgmtData(getMgmtKey(), tid);
     } catch (e) {
       setMgmtError(e instanceof Error ? e.message : 'Connection failed');
     } finally { setMgmtLoading(false); }
   }
 
+  /* v6.8.8.13 s3 (Gate B2): the account-page key has a place of its own in the Keychain (`xai-mgmt`); moved there or removed from it, this
+     page reads which it is. */
+  useEffect(() => subscribeVault(() => setMgmtKeyState(getMgmtKey())), []);
+  const disconnectMgmt = () => {
+    if (!vaultKeyFor('xai-mgmt')) { clearMgmtCredentials(); return; }
+    void forgetKey('xai-mgmt').then(clearMgmtCredentials, e => setMgmtError(`The key is still in your Mac’s Keychain: ${String((e as Error)?.message ?? e)}`));
+  };
   // The key can be removed here or by "Log out" in the top bar: this page forgets it, and what it read with it, either way.
   useEffect(() => {
     const forget = () => {
@@ -334,13 +343,13 @@ export function AccountPage({
           <div className="account-status-head">
             <div>
               <div className="account-title">✓ Connected{teamName ? ` · ${teamName}` : ''}</div>
-              <div className="account-meta">Team ID: {teamId}</div>
+              <div className="account-meta">Team ID: {teamId}{keychainWords('xai-mgmt') ? ` · ${keychainWords('xai-mgmt')}` : ''}</div>
             </div>
             <div className="account-actions">
               <button className="btn btn-ghost account-compact-action" onClick={() => loadMgmtData(mgmtKey, teamId)} disabled={mgmtLoading}>
                 {mgmtLoading ? 'Refreshing…' : '↺ Refresh'}
               </button>
-              <button className="btn btn-ghost account-compact-action" onClick={clearMgmtCredentials}>Disconnect</button>
+              <button className="btn btn-ghost account-compact-action" onClick={disconnectMgmt}>Disconnect</button>
             </div>
           </div>
         )}

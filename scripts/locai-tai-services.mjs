@@ -314,7 +314,9 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   let browserStore = null;
   const browserStoreDir = () => envValue('LOCAI_TAI_STORE_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-store-')) : browserStoreDirFor(selfRoot));
   /* v6.8.8.13 s1 (Gate 0.3): turned on, her own browser is closed too: a page it has open goes on asking its site by itself. */
+  const prefWatchers = new Set();   // v6.8.8.13 s3 (Gate A2): TIA Home follows a choice made in a window at once
   const taiStore = () => (browserStore ??= createBrowserStore({ dir: browserStoreDir(), now, onPref: (key) => {
+    for (const f of prefWatchers) { try { f(key, taiStore().prefs()[key] ?? null); } catch { /* it is saved */ } }
     if (key === CLOUD_PREFS_KEY && egressWhy() && native.supervisor?.status?.()?.apps?.browser?.state === 'ready') void native.supervisor.stop('browser').catch(() => {});
   } }));
   /* v6.8.7.3 D8 — objects Ty keeps from the Desk Lab (cut-out, other side, name, TAI's notes, date), on the Mac only. */
@@ -1466,5 +1468,5 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     json(404, { error: 'unknown TAI route' }); return true;
   }
 
-  return { egressWhy, handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, tts, pocket, pcc, memory: () => memoryStore(), activity: () => activityStore(), shutdown: () => { tts.shutdown(); pocket.shutdown(); pcc.shutdown(); sleep?.shutdown(); if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); void native.shutdown(); telemetry?.close(); memory?.close(); activity?.close(); }, faults: () => faults.slice() };
+  return { egressWhy, prefs: () => taiStore().prefs(), setPref: (key, value) => taiStore().setPref(key, value), onPrefChange: (f) => { prefWatchers.add(f); }, handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, tts, pocket, pcc, memory: () => memoryStore(), activity: () => activityStore(), shutdown: () => { tts.shutdown(); pocket.shutdown(); pcc.shutdown(); sleep?.shutdown(); if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); void native.shutdown(); telemetry?.close(); memory?.close(); activity?.close(); }, faults: () => faults.slice() };
 }

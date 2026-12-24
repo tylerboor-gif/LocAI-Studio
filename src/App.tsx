@@ -197,7 +197,9 @@ import { HistoryPanel } from './components/HistoryPanel';
 import { PromptLibrary } from './components/PromptLibrary';
 // v4.1 Studio chrome. Additive: Ty Mode still renders every original element.
 import { StudioTopBar, SeatSpend } from './components/StudioTopBar';
-import { clearOtherSavedKeys, signOutQuestion } from './utils/providerSignOut';
+import { browserHasKeys, clearBrowserKeys, clearKeychain, inKeychain, keychainQuestion, signOutQuestion } from './utils/providerSignOut';
+import { subscribeVault, vaultInUse, vaultKeyFor } from './utils/vaultClient';   // v6.8.8.13 s3 (Gate B2)
+import { forgetKey, keepInKeychain } from './utils/vaultMigration';
 import { StudioSidebar } from './components/StudioSidebar';
 import { buildProviderConnections, storedAuxiliaryCredentials, readStoredConfigs, writeStoredConfig, PROVIDER_CONNECTIONS, alibabaDeployment, initializeAlibabaProfiles, activeAlibabaProfile, ALIBABA_PROFILE_EVENT } from './utils/providerConnections';
 import { V642_ROSTERS } from './utils/providerProfiles';
@@ -828,7 +830,7 @@ export default function App() {
     return () => window.removeEventListener('locai-source-dims', on);
   }, []);
 
-  const [openaiKey, setOpenaiKey] = useState<string>(() => localStorage.getItem('grok-studio-openai-key') ?? '');
+  const [openaiKey, setOpenaiKey] = useState<string>(() => storedAuxiliaryCredentials().openai ?? '');
   const [geminiKey, setGeminiKeyState] = useState<string>(() => getGeminiKey() ?? '');
   const [geminiModels, setGeminiModels] = useState<{ chat: GeminiModel[]; image: GeminiModel[] }>({ chat: FALLBACK_CHAT, image: FALLBACK_IMAGE });
   // Only the setter is used — the flag is read by Account's own catalog test.
@@ -972,9 +974,7 @@ export default function App() {
    * reports is real money that a subscription does not cover. That is stated
    * on the Account tab rather than assumed to be understood.
    */
-  const [claudeKey, setClaudeKeyState] = useState(() => {
-    try { return localStorage.getItem(ANTHROPIC_KEY_STORAGE) || ''; } catch { return ''; }
-  });
+  const [claudeKey, setClaudeKeyState] = useState(() => storedAuxiliaryCredentials().anthropic ?? '');
   const setClaudeKey = React.useCallback((k: string) => {
     setClaudeKeyState(k);
     try {
@@ -1197,6 +1197,7 @@ export default function App() {
     return () => window.removeEventListener(ALIBABA_PROFILE_EVENT, changed);
   }, []);
   const availabilityRevision = React.useSyncExternalStore(subscribeAvailability, getAvailabilityRevision, getAvailabilityRevision);
+  const [keyNotes, setKeyNotes] = React.useState<Partial<Record<CloudProviderId, string>>>({});   // why a key was not saved or removed, on its card
   const providerConnections = React.useMemo(() => {
     const stored = storedAuxiliaryCredentials();
     return buildProviderConnections({
@@ -1206,8 +1207,8 @@ export default function App() {
       gemini: geminiKey,
       anthropic: claudeKey,
       kimi: kimiKey,
-    }, readStoredConfigs());
-  }, [apiKey, openaiKey, geminiKey, claudeKey, kimiKey, connectionRevision, availabilityRevision]);
+    }, readStoredConfigs(), keyNotes);
+  }, [apiKey, openaiKey, geminiKey, claudeKey, kimiKey, connectionRevision, availabilityRevision, keyNotes]);
   React.useEffect(() => {
     const credentials = { ...storedAuxiliaryCredentials(), xai: apiKey, openai: openaiKey, gemini: geminiKey, anthropic: claudeKey, kimi: kimiKey };
     const configs = readStoredConfigs();
@@ -1267,8 +1268,25 @@ export default function App() {
     setAlibabaPriceRegion(deployment?.region ?? null);
   }, [providerConnections]);
 
+  /* v6.8.8.13 s3 (Gate B2): a key that went into the Mac's Keychain, or left it, wherever that was done: every place that holds one here reads
+     again (LocAI Vault's mark, this browser's own key, or nothing). */
+  const readKeys = React.useCallback(() => {
+    const stored = storedAuxiliaryCredentials();
+    setApiKeyState(getApiKey()); setOpenaiKey(stored.openai ?? ''); setGeminiKeyState(stored.gemini ?? ''); setClaudeKeyState(stored.anthropic ?? ''); setKimiKeyState(stored.kimi ?? '');
+    setConnectionRevision(n => n + 1);
+  }, []);
+  React.useEffect(() => subscribeVault(readKeys), [readKeys]);
+  const noteKey = React.useCallback((provider: CloudProviderId, line: string | null) => setKeyNotes(n => { const { [provider]: _was, ...rest } = n; return line ? { ...rest, [provider]: line } : rest; }), []);
+
   const connectProvider = React.useCallback((provider: CloudProviderId, credential: string, config?: Record<string, string>) => {
-    clearConnectionAvailability(provider);
+    clearConnectionAvailability(provider); noteKey(provider, null);
+    /* With his keys in the Keychain a new one goes there too, and never into this browser, not even when it could not be saved. */
+    if (vaultInUse() || vaultKeyFor(provider)) {
+      if (config) writeStoredConfig(provider, config);
+      void keepInKeychain(provider, credential).then(() => { if (provider === 'openai') gptModelsLoadedRef.current = false; readKeys(); },
+        e => noteKey(provider, `The key was not saved in your Mac’s Keychain: ${String((e as Error)?.message ?? e)} It was not kept anywhere else either.`));
+      return;
+    }
     if (provider === 'xai') { setApiKey(credential); setApiKeyState(credential); }
     else if (provider === 'openai') { localStorage.setItem('grok-studio-openai-key', credential); setOpenaiKey(credential); gptModelsLoadedRef.current = false; }
     else if (provider === 'gemini') { setGeminiKey(credential); setGeminiKeyState(credential); }
@@ -1282,9 +1300,14 @@ export default function App() {
     // v6.4.2 (§11) — provider-specific config, persisted as declared fields.
     if (config) writeStoredConfig(provider, config);
     setConnectionRevision(n => n + 1);
-  }, [setClaudeKey]);
+  }, [setClaudeKey, noteKey, readKeys]);
 
   const disconnectProvider = React.useCallback((provider: CloudProviderId) => {
+    noteKey(provider, null);
+    if (vaultKeyFor(provider)) {
+      void forgetKey(provider).then(readKeys, e => noteKey(provider, `The key is still in your Mac’s Keychain: ${String((e as Error)?.message ?? e)}`));
+      return;
+    }
     if (provider === 'xai') { clearApiKey(); setApiKeyState(''); }
     else if (provider === 'openai') { localStorage.removeItem('grok-studio-openai-key'); setOpenaiKey(''); }
     else if (provider === 'gemini') { clearGeminiKey(); setGeminiKeyState(''); }
@@ -1296,7 +1319,7 @@ export default function App() {
       if (keyRef) localStorage.removeItem(keyRef);
     }
     setConnectionRevision(n => n + 1);
-  }, [setClaudeKey]);
+  }, [setClaudeKey, noteKey, readKeys]);
   const [kimiModels, setKimiModels] = useState<KimiModel[]>(FALLBACK_KIMI_CHAT);
   const [kimiSpend, setKimiSpend] = useState<number>(() => {
     try { return parseFloat(localStorage.getItem(KIMI_SPEND_KEY) || '0') || 0; } catch { return 0; }
@@ -2479,10 +2502,13 @@ export default function App() {
 
   /** Every provider's key saved in this browser, not only xAI's: each connection as Accounts › Connections removes it, then the rest. */
   function handleLogout() {
-    if (!window.confirm(signOutQuestion(providerConnections.filter(c => c.credentialPresent).map(c => c.name)))) return;
-    for (const c of PROVIDER_CONNECTIONS) disconnectProvider(c.id);
-    clearOtherSavedKeys();
-    setConnectionRevision(n => n + 1);
+    /* v6.8.8.13 s3 (Gate B2): what is in this browser, then, as a question of its own, what is in the Mac's Keychain. */
+    const kept = inKeychain();
+    if (!kept.length || browserHasKeys()) {
+      if (!window.confirm(signOutQuestion(providerConnections.filter(c => c.source === 'browser').map(c => c.name), kept))) return;
+      clearBrowserKeys(); readKeys();
+    }
+    if (kept.length && window.confirm(keychainQuestion(kept))) void clearKeychain(kept).then(left => { readKeys(); if (left) window.alert(left); });
   }
 
   const addEntryAndTrack = React.useCallback((entry: HistoryEntry) => {
@@ -3752,6 +3778,7 @@ export default function App() {
             onFocusConsumed={() => setConnectionFocus(null)}
             onConnect={connectProvider}
             onDisconnect={disconnectProvider}
+            onKeysMoved={readKeys}
             globalWidgets={[
               {id:'global-spend',title:'Global provider spend',defaultSpan:12,node:(<SpendLedger
               title="Spend — every provider"
@@ -4034,8 +4061,8 @@ export default function App() {
         <KeepAlive show={page === 'gpt-account'} where='gpt-account' fill>
           <GptAccountPage onOpenConnections={()=>navigate('connections')}
             apiKey={openaiKey}
-            onChangeKey={(k) => { localStorage.setItem('grok-studio-openai-key', k); setOpenaiKey(k); gptModelsLoadedRef.current = false; }}
-            onClearKey={() => { localStorage.removeItem('grok-studio-openai-key'); setOpenaiKey(''); }}
+            onChangeKey={(k) => connectProvider('openai', k)}
+            onClearKey={() => disconnectProvider('openai')}
             totalSpend={gptSessionSpend}
             lifetimeSpend={gptSpendTotal}
             onResetLifetime={() => { localStorage.removeItem('grok-studio-gpt-spend'); setGptSpendTotal(0); }}
@@ -4047,7 +4074,7 @@ export default function App() {
             onSetSpend={v => setLifetimeSpend('gemini', v)}
             apiKey={geminiKey}
             onKeyChange={(k) => {
-              setGeminiKeyState(k);
+              if (k) connectProvider('gemini', k); else disconnectProvider('gemini');
               if (k) void fetchGeminiCatalog(k).then(applyGeminiCatalog);
             }}
             onCatalog={applyGeminiCatalog}
@@ -4513,7 +4540,7 @@ export default function App() {
           <ClaudeAccountPage onOpenConnections={()=>navigate('connections')}
             onSetSpend={v => setLifetimeSpend('claude', v)}
             apiKey={claudeKey}
-            onKeyChange={setClaudeKey}
+            onKeyChange={k => (k ? connectProvider('anthropic', k) : disconnectProvider('anthropic'))}
             spend={claudeSpend}
             sessionSpend={claudeSessionSpend}
             models={claudeModels}
@@ -4530,7 +4557,7 @@ export default function App() {
         <KeepAlive show={page === 'kimi-account'} where='kimi-account' fill>
           <KimiAccountPage onOpenConnections={()=>navigate('connections')}
             onSetSpend={v => setLifetimeSpend('kimi', v)}
-            onKeyChange={(k) => setKimiKeyState(k)}
+            onKeyChange={k => (k ? connectProvider('kimi', k) : disconnectProvider('kimi'))}
             onCatalog={(cat) => setKimiModels(cat.models)}
             spendTotal={kimiSpend}
             sessionSpend={kimiSessionSpend}
@@ -5119,7 +5146,7 @@ export default function App() {
               type="password"
               value={keyDraft}
               onChange={e => setKeyDraft(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter' && keyDraft.trim().startsWith('sk-')) { localStorage.setItem('grok-studio-openai-key', keyDraft.trim()); setOpenaiKey(keyDraft.trim()); setKeyDraft(''); setShowKeyModal(false); runSpaceTransition('gpt'); } }}
+              onKeyDown={e => { if (e.key === 'Enter' && keyDraft.trim().startsWith('sk-')) { connectProvider('openai', keyDraft.trim()); setKeyDraft(''); setShowKeyModal(false); runSpaceTransition('gpt'); } }}
               placeholder="sk-…"
               autoFocus
               style={{ width: '100%', fontSize: 13, fontFamily: 'var(--font-mono)', padding: '9px 12px', marginBottom: 12 }}
@@ -5130,8 +5157,7 @@ export default function App() {
                 disabled={!keyDraft.trim().startsWith('sk-')}
                 onClick={() => {
                   const k = keyDraft.trim();
-                  localStorage.setItem('grok-studio-openai-key', k);
-                  setOpenaiKey(k);
+                  connectProvider('openai', k);
                   setKeyDraft('');
                   setShowKeyModal(false);
                   runSpaceTransition('gpt');

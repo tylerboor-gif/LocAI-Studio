@@ -1,3 +1,4 @@
+import { vaultKeyFor } from './vaultClient';
 import { serviceCost } from './servicePricing';
 import { selectableModels } from './hubRoster';
 // ── Kimi / Moonshot (v3.8) ───────────────────────────────────────────────────
@@ -55,6 +56,7 @@ export interface KimiBalance {
 // ── Key storage ──────────────────────────────────────────────────────────────
 
 export function getKimiKey(): string {
+  const kept = vaultKeyFor('kimi'); if (kept) return kept;   // v6.8.8.13 s3 (Gate B2)
   try { return localStorage.getItem(KEY_STORAGE) || ''; } catch { return ''; }
 }
 export function setKimiKey(key: string) {

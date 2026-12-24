@@ -51,7 +51,7 @@ export const KNOWN_CREDENTIAL_STORAGE_NAMES: readonly string[] = [
   'locai-provider-deepseek-key', 'locai-provider-zai-key', 'locai-provider-alibaba-key',
 ];
 export function isSecretKeyName(k: string): boolean {
-  if (KNOWN_CREDENTIAL_STORAGE_NAMES.includes(k)) return true;
+  if (KNOWN_CREDENTIAL_STORAGE_NAMES.includes(k) || k.startsWith('locai:vault:')) return true;   // v6.8.8.13 s3: what this Mac's Keychain has says nothing on another
   if (/(^|[-_.:])(api[-_]?)?key$/i.test(k) || /[a-z0-9](Api)?Key$/.test(k)) return true;
   return /(^|[-_.:]|[a-z0-9](?=[A-Z]))(token|secret|password|passwd|credentials?|bearer)$/i.test(k) || /-auth$/i.test(k);
 }

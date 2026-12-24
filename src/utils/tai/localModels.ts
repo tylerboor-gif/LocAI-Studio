@@ -3,6 +3,7 @@
 // no second copy. The page accepts a worker's identity only when it equals a profile: its id, runtime, runtime version and
 // context, with a config hash of the worker's form (the SHA-256 of the model folder's config.json).
 import localModels from '../../../scripts/local-models.json';
+import { taiPrefGet, taiPrefSet } from './prefsStore';
 
 export type LocalModelProfile = {
   key: string; id: string; label: string; /** v6.8.8.9 s5 (0.3): the short name the seat shows and says ("Qwen", "Gemma") */ name?: string; modelFolder: string; python: string; runtime: string; runtimeVersion: string;
@@ -31,13 +32,13 @@ export const LOCAL_MODEL_KEY = 'locai:tai:local-model:v1';
 /** The value stored before profiles had keys. */
 export const LEGACY_LOCAL_VALUE = 'qwen';
 export const LEGACY_LOCAL_KEY = 'qwen3.5-4b';
-const store = (): Storage | null => { try { return globalThis.localStorage ?? null; } catch { return null; } };
+// v6.8.8.13 s3 (Gate A1): through prefsStore.ts, so TIA Home reads the choice he made in a window (localStorage was the browser's alone).
 /** A stored Deep brain value as a local profile's key, or null when it names none. Pure. */
 export const localKeyOfStored = (v: string | null | undefined): string | null => (v === LEGACY_LOCAL_VALUE ? (localModelOf(LEGACY_LOCAL_KEY) ? LEGACY_LOCAL_KEY : DEFAULT_LOCAL_MODEL.key) : localModelOf(v) ? v! : null);
 /** The local model his setting names now (else the last he chose, else the default). */
 export function localModelKeyNow(): string {
   let v: string | null = null, last: string | null = null;
-  try { v = store()?.getItem(DEEP_BRAIN_KEY) ?? null; last = store()?.getItem(LOCAL_MODEL_KEY) ?? null; } catch { /* the default */ }
+  try { v = taiPrefGet(DEEP_BRAIN_KEY); last = taiPrefGet(LOCAL_MODEL_KEY); } catch { /* the default */ }
   return localKeyOfStored(v) ?? localKeyOfStored(last) ?? DEFAULT_LOCAL_MODEL.key;
 }
 /** The profile of the local model in (or for) the seat. */
@@ -49,7 +50,7 @@ export const seatedName = (): string => nameOf(seatedLocalModel());
 /** A stored turn's local model by its key (a record with none is Qwen's: only Qwen existed). */
 export const localNameOfKey = (key: string | null | undefined): string => { const p = localModelOf(key) ?? (key == null || key === LEGACY_LOCAL_VALUE ? localModelOf(LEGACY_LOCAL_KEY) : null); return p ? nameOf(p) : String(key); };
 /** Remember his local choice (deepSeat.ts saveDeepBrain writes the setting itself). */
-export function rememberLocalModel(key: string): void { try { if (localModelOf(key)) store()?.setItem(LOCAL_MODEL_KEY, key); } catch { /* the earlier one stands */ } }
+export function rememberLocalModel(key: string): void { try { if (localModelOf(key)) taiPrefSet(LOCAL_MODEL_KEY, key); } catch { /* the earlier one stands */ } }
 /** A stored turn's model name for a local model: its profile's label (a turn stored as `qwen` reads as Qwen's). Pure. */
 export const localLabelOf = (idOrKey: string | null | undefined): string | null => {
   const p = LOCAL_MODEL_PROFILES.find(x => x.id === idOrKey || x.key === idOrKey) ?? (idOrKey === LEGACY_LOCAL_VALUE ? localModelOf(LEGACY_LOCAL_KEY) : null);

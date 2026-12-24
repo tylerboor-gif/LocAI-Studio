@@ -50,6 +50,8 @@ import { cachedAppearance, cacheAppearance, saveAppearance, type SavedAppearance
 import { TaiAppearancePanel } from './TaiAppearancePanel';
 import { NativeCapabilitiesLab } from './NativeCapabilitiesLab';
 import { TaiRemoteAccessPanel } from './TaiRemoteAccessPanel';
+import { VaultKeysCard } from './VaultKeysCard';   // v6.8.8.13 s3 (Gate B2)
+import { TaiHomeCard } from './TaiHomeCard';   // v6.8.8.13 s3 (Gate A2)
 import { APP_VERSION } from '../types';
 import { TaiSessionUsage } from './TaiSessionUsage';
 import { TaiTranscriptHistory } from './TaiTranscriptHistory';
@@ -982,7 +984,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         activity={<div className="tai-activity-workspace" data-tai-activity-workspace><TaiActionsWorkspace focusId={activityFocus} onOpenMemory={openMemory}
           conversations={<TaiTranscriptHistory session={session} flush={recorder.flush} current={recorder.current} />} /></div>}
         onInterruptionPolicy={() => void (controller.currentAdapter as { setInterruptionPolicy?: () => Promise<void> } | null)?.setInterruptionPolicy?.().catch(() => undefined)}
-        native={<><TaiReadinessCheck mode={composerMode} modeLabel={TRANSPORT_LABEL[composerMode] ?? composerMode} voiceId={effectiveVoiceFor(composerMode)} check={o => checkReadiness(o.mode)} /><TaiRemoteAccessPanel /><NativeCapabilitiesLab />{<section className="ttune-card" aria-label="Vision preferences" data-tai-vision-preferences><DetailPill title="Vision" hint="What TIA looks at, and the evidence for each look."><div className="ttune-diag-groups" data-ttune-diag-groups><TaiVisionEvidence diagnostics session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} /></div></DetailPill></section>}</>}
+        native={<><TaiReadinessCheck mode={composerMode} modeLabel={TRANSPORT_LABEL[composerMode] ?? composerMode} voiceId={effectiveVoiceFor(composerMode)} check={o => checkReadiness(o.mode)} /><TaiHomeCard /><VaultKeysCard /><TaiRemoteAccessPanel /><NativeCapabilitiesLab />{<section className="ttune-card" aria-label="Vision preferences" data-tai-vision-preferences><DetailPill title="Vision" hint="What TIA looks at, and the evidence for each look."><div className="ttune-diag-groups" data-ttune-diag-groups><TaiVisionEvidence diagnostics session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} /></div></DetailPill></section>}</>}
         deskLab={<DeskLab tai={deskTai} {...KEPT_OBJECT_SLOTS} />} />, facts.tuningEl)}
     </>
   );

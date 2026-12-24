@@ -4,14 +4,16 @@
  *   home     a LocAI Project (default "Meetings", created if missing through the existing project path). The minutes are
  *            one Markdown project file written through the single project writer (projectStore.setProjects), so they
  *            reach the project's context exactly like any other project file. The owner can move them per meeting.
- *   record   the structured minutes for the card, in LocAI's IndexedDB KV store. Minutes NEVER expire; only the raw
+ *   record   the structured minutes for the card, on this Mac beside her transcripts (macStore.ts; the browser's own store
+ *            until v6.8.8.13 s3, and still when no launcher answers). Minutes NEVER expire; only the raw
  *            transcript in TAI's storage does (taiLibrary.ts).
  *   Notes    a COPY, through the owner's "TAI Save to Notes" shortcut: a reserved lane like "TAI Cloud", never offered
  *            among general approvals, run only on the owner's tap, explicit request, or the owner's auto-send setting.
  *   .md      Copy and Export use the same Markdown.
  */
 import { useSyncExternalStore } from 'react';
-import { idbAtomicUpdate, idbGetStrict, type IdbValue } from '../../idb';
+import type { IdbValue } from '../../idb';
+import { onMacStoreAttached, taiStoreAtomicUpdate, taiStoreGetStrict } from '../macStore';
 import { ensureProjectsLoaded, flushProjects, getProjects, setProjects } from '../../projectStore';
 import { newProject, type ProjectFile } from '../../projectChat';
 import { NOTES_SHORTCUT, listTaiShortcuts, runShortcut, ShortcutRunError } from '../senses/shortcuts';
@@ -43,12 +45,13 @@ function changed() { for (const f of [...listeners]) { try { f(); } catch { /* k
 export const subscribeMinutes = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 export const minutesRecords = () => records;
 export const useMinutesRecords = () => useSyncExternalStore(subscribeMinutes, minutesRecords, minutesRecords);
-export async function loadMinutesIndex(): Promise<MinutesRecord[]> { records = decode(await idbGetStrict(MINUTES_INDEX)).records; loaded = true; changed(); return records; }
+export async function loadMinutesIndex(): Promise<MinutesRecord[]> { records = decode(await taiStoreGetStrict(MINUTES_INDEX)).records; loaded = true; changed(); return records; }
+onMacStoreAttached(() => { if (loaded) void loadMinutesIndex().catch(() => undefined); });   // v6.8.8.13 s3: read again from the Mac
 export function resetMinutesDeliveryForTests() { records = []; loaded = false; notesCache = null; changed(); }
-export async function loadMinutes(id: string): Promise<MeetingMinutes | null> { const raw = await idbGetStrict(minutesKey(id)); return typeof raw === 'string' ? JSON.parse(raw) as MeetingMinutes : null; }
+export async function loadMinutes(id: string): Promise<MeetingMinutes | null> { const raw = await taiStoreGetStrict(minutesKey(id)); return typeof raw === 'string' ? JSON.parse(raw) as MeetingMinutes : null; }
 
 async function putRecord(r: MinutesRecord, minutes?: MeetingMinutes) {
-  await idbAtomicUpdate([MINUTES_INDEX], v => {
+  await taiStoreAtomicUpdate([MINUTES_INDEX], v => {
     const index = decode(v[MINUTES_INDEX]);
     index.records = [r, ...index.records.filter(x => x.id !== r.id)];
     return { [MINUTES_INDEX]: JSON.stringify(index), ...(minutes ? { [minutesKey(r.id)]: JSON.stringify(minutes) } : {}) };
@@ -68,6 +71,9 @@ export async function saveMinutesToProject(m: MeetingMinutes, projectName: strin
 /** v6.8.8.2 E3: minutes' project save, generalised to any document (a conversation, notes, a plan, a write-up): one
  *  Markdown file in a LocAI Project (created if missing). Returns where it went. */
 export async function saveMarkdownToProject(projectName: string, fileName: string, text: string, previous?: { projectId: string | null; fileId: string | null }): Promise<{ projectId: string; projectName: string; fileId: string }> {
+  /* v6.8.8.13 s3 (Gate A): Projects are kept in LocAI's window. TIA Home has none open, so nothing is "saved" into a list that is not
+     there: it says so, and the words are still in the conversation. */
+  if (typeof indexedDB === 'undefined') throw new Error('Your Projects open with LocAI’s window. Open LocAI and ask me again.');
   await ensureProjectsLoaded();
   const want = projectName.trim() || 'TIA';
   let project = getProjects().find(p => p.name.trim().toLowerCase() === want.toLowerCase());

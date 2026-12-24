@@ -9,6 +9,7 @@
 //     to the Global Ledger like every other call. What it cost is shown with its answer.
 //   · This is the one file outside the Governor that may use its judges (tests/storage-integrity/governor-evidence-integrity.tsx).
 //   · A probability is the model's own; "sure" and "not sure" are only its size (SURE).
+import { storedAuxiliaryCredentials } from './providerConnections';
 import { sendCloudDecision, type CloudDecisions } from './governor/cloudDecision';
 import { GEMINI_DECISIONS, geminiUnsupported } from './governor/geminiDecision';
 import { LUNA_DECISIONS } from './governor/luna';
@@ -41,7 +42,7 @@ export function yesNo(id: string, label: string, instructions: string, expect: b
 }
 
 export interface CheckKeys { gemini: string; openai: string }
-export const storedCheckKeys = (): CheckKeys => { let openai = ''; try { openai = localStorage.getItem('grok-studio-openai-key') ?? ''; } catch { /* no storage: no key */ } return { gemini: (getGeminiKey() ?? '').trim(), openai: openai.trim() }; };
+export const storedCheckKeys = (): CheckKeys => { const openai = storedAuxiliaryCredentials().openai ?? ''; return { gemini: (getGeminiKey() ?? '').trim(), openai: openai.trim() }; };
 /** The two judges he can choose between, in the order they are offered. */
 export type JudgeId = 'gemini' | 'luna';
 export const JUDGES: ReadonlyArray<{ id: JudgeId; judge: CloudDecisions; key: keyof CheckKeys }> = [{ id: 'gemini', judge: GEMINI_DECISIONS, key: 'gemini' }, { id: 'luna', judge: LUNA_DECISIONS, key: 'openai' }];

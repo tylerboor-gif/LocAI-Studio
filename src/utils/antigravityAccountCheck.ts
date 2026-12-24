@@ -13,19 +13,22 @@
 // key and its length: an identity for this browser's cache, not a security hash; the key itself never leaves storage
 // except in the request header).
 
+import { getGeminiKey } from './gemini';
+import { keychainWords, vaultMarkOf } from './vaultClient';
+
 /** The Antigravity agent LocAI runs (providerExecution sends it as `agent`; no model is sent, so the agent does the work). */
 export const ANTIGRAVITY_AGENT = 'antigravity-preview-09-2026';
-const GEMINI_KEY_STORAGE = 'grok-studio-gemini-key';   // the Gemini connection's credentialKey (providerConnections.ts)
 const CHECK_KEY = 'locai.execution.antigravityCheck.v1';
 
 export interface AntigravityAccountCheck { fingerprint: string; at: number; listed: boolean; status: number }
 
 export function keyFingerprint(key: string): string {
+  const kept = vaultMarkOf(key); if (kept) key = `${key}${keychainWords(kept) ?? ''}`;   // v6.8.8.13 s3: a mark is the same for every key; its last four are not
   let h = 0x811c9dc5;
   for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
   return `${h.toString(16).padStart(8, '0')}:${key.length}`;
 }
-const storedGeminiKey = (): string => { try { return localStorage.getItem(GEMINI_KEY_STORAGE) ?? ''; } catch { return ''; } };
+const storedGeminiKey = (): string => getGeminiKey() ?? '';
 function readChecks(): Record<string, AntigravityAccountCheck> {
   try { const v = JSON.parse(localStorage.getItem(CHECK_KEY) ?? '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; }
 }

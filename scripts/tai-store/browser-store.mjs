@@ -9,6 +9,10 @@
 //   prefs.json TAI's `locai:tai:*` / `locai.tai.*` preferences: choices only, never content.
 //   import.json the one-time copy from the browser: counts, verified; the browser copy is left untouched.
 //
+// v6.8.8.13 session 3 (Gate A1): TIA Home runs without a browser, so what was still in one came here too: her findings
+// (`tai:analyst:`), meeting minutes (`tai:minutes:`) and five of his choices that the page read from localStorage itself. The first
+// copy was made in v6.8.7.3, so each later kind is a copy of its own (`sets` in import.json), taken once and verified the same way.
+//
 // Only TAI's own keys are accepted. Nothing here leaves the Mac; files are 0600 in a 0700 folder.
 import { mkdirSync, chmodSync, copyFileSync, readFileSync, writeFileSync, renameSync, rmSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,7 +20,9 @@ import { createHash } from 'node:crypto';
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
 import { CLOUD_PREFS_KEY, DAMAGED_RECORD } from '../zero-egress.mjs';
 
-export const KV_PREFIXES = Object.freeze(['tai:transcript', 'tai:media:']);
+export const KV_PREFIXES = Object.freeze(['tai:transcript', 'tai:media:', 'tai:minutes:', 'tai:analyst:']);
+/** The one-time copies that came after the first, by name. */
+export const IMPORT_SETS = Object.freeze(['minutes', 'analyst', 'choices']);
 export const PREF_KEY = /^locai(?:[:.]tai[:.]|:test-lab:tai:)[\w:./-]{1,120}$/;   // TAI's preferences (the behaviour text keeps its older name)
 const MAX_VALUE_BYTES = 12 * 1024 * 1024, MAX_PREF_BYTES = 256 * 1024, MAX_KEYS = 20000;
 const validKey = (k) => typeof k === 'string' && k.length <= 300 && /^[\w:.-]+$/.test(k) && KV_PREFIXES.some(p => k.startsWith(p));
@@ -87,9 +93,13 @@ export function createBrowserStore({ dir, now = () => Date.now(), onPref = () =>
     try { onPref(key); } catch { /* it is saved */ }
     return { ok: true };
   }
+  const setDone = (set) => readJson(importPath, null)?.sets?.[set]?.verified === true;
   /** The one-time copy from the browser. Never overwrites what the Mac already holds; reports what it took. */
-  function importFromBrowser({ prefs: p = null, kv = null, finish = null } = {}) {
+  function importFromBrowser({ prefs: p = null, kv = null, finish = null, set = null } = {}) {
+    if (set !== null && !IMPORT_SETS.includes(set)) throw invalid('Not one of the copies TIA’s store takes.');
     let prefCount = 0, kvCount = 0;
+    /* His choices: until now the browser's copy was the one read, so it wins here over anything older the first copy brought. */
+    if (set === 'choices' && !setDone('choices') && p && typeof p === 'object') for (const k of Object.keys(p)) if (PREF_KEY.test(k) && typeof p[k] === 'string' && p[k] !== prefs[k]) delete prefs[k];
     if (p && typeof p === 'object') for (const [k, v] of Object.entries(p)) { if (!PREF_KEY.test(k) || typeof v !== 'string' || v.length > MAX_PREF_BYTES || k in prefs) continue; prefs[k] = v; prefCount++; }
     if (prefCount) writeJson(prefsPath, prefs);
     if (kv && typeof kv === 'object') for (const [k, v] of Object.entries(kv)) { if (!validKey(k) || index[k]) continue; update({}, { [k]: v }); kvCount++; }
@@ -98,7 +108,8 @@ export function createBrowserStore({ dir, now = () => Date.now(), onPref = () =>
       const prefKeys = (Array.isArray(finish.prefKeys) ? finish.prefKeys : []).filter(k => PREF_KEY.test(String(k))), recordKeys = (Array.isArray(finish.recordKeys) ? finish.recordKeys : []).filter(validKey);
       const have = { prefs: prefKeys.filter(k => k in prefs).length, records: recordKeys.filter(k => index[k]).length }, expected = { prefs: prefKeys.length, records: recordKeys.length };
       const verified = have.prefs === expected.prefs && have.records === expected.records;
-      if (verified) writeJson(importPath, { at: now(), prefs: expected.prefs, records: expected.records, verified: true });
+      const done = { at: now(), prefs: expected.prefs, records: expected.records, verified: true };
+      if (verified) { const was = readJson(importPath, null); writeJson(importPath, set === null ? { ...done, ...(was?.sets ? { sets: was.sets } : {}) } : { ...(was ?? {}), sets: { ...(was?.sets ?? {}), [set]: done } }); }
       return { imported: { prefs: prefCount, records: kvCount }, verified, have, expected };
     }
     return { imported: { prefs: prefCount, records: kvCount } };

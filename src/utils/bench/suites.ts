@@ -1083,6 +1083,22 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v68813-s2-topbar-layout.tsx',
   'tests/mounted-ui/v68813-s2-by-hand-carries-text.tsx',
   'tests/mounted-ui/v68813-s2-logout-clears-keys.tsx',
+  // v6.8.8.13 s3 Gate 0.2 (wire): TIA's web errand really sends Claude's browser toolset, and Run code its code tool; a Gemini model without computer use is not sent an errand
+  'tests/live-session/v68813-s3-tia-web-errand-tools.ts',
+  // v6.8.8.13 s3 Gate 0.2: every paid call of TIA's is booked once, stopped or broken off too, on the chip and in the Global Ledger
+  'tests/live-session/v68813-s3-tia-spend-tracked.ts',
+  // v6.8.8.13 s3 Gate 0.3, 0.4: Close on Thought closes the card only; a tab read's record says why in codes, never an address or a title
+  'tests/mounted-ui/v68813-s3-thought-close.tsx',
+  'tests/live-session/v68813-s3-desktop-why.ts',
+  // v6.8.8.13 s3 A1: findings, minutes and five choices copied to the Mac once and verified; two writers lose nothing (TIA Home itself: scripts/tai-home/*.test.mjs)
+  'tests/storage-integrity/v68813-s3-mac-stores.ts',
+  // v6.8.8.13 s3 A2: with no window: the launcher's address, Zero-egress at that door, a card nobody can answer, a Project that is not there; the card and a window's claim
+  'tests/live-session/v68813-s3-no-window.ts',
+  'tests/mounted-ui/v68813-s3-home-card.tsx',
+  // v6.8.8.13 s3 Gate B: his keys into the Mac's Keychain, each browser copy removed only once confirmed; calls through LocAI Vault, streamed, stopped and booked as before (the launcher's half: scripts/locai-vault-service.test.mjs)
+  'tests/storage-integrity/v68813-s3-vault-migration.ts',
+  'tests/provider-wire/v68813-s3-vault-door.ts',
+  'tests/mounted-ui/v68813-s3-vault-keys-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

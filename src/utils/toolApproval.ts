@@ -64,6 +64,16 @@ export function getPendingApprovals(): ApprovalRequest[] {
   return pending;
 }
 
+/* v6.8.8.13 s3 (Gate A2): TIA Home runs with no LocAI window, so there is nowhere to put a card. An ask there is answered "no" at once and
+   counted, never left waiting for a click nobody can make, and never told as his own "no" (capabilities/dispatch.ts says a window is
+   needed). */
+let surface = true, unasked = 0;
+export function setApprovalSurface(there: boolean): void { surface = there; }
+export const approvalsCanBeAsked = (): boolean => surface;
+/** How many asks could not be put to him in this process. */
+export const unaskedApprovals = (): number => unasked;
+export const NO_WINDOW_TO_ASK = 'no LocAI window is open to ask you. Open LocAI and ask me again.';
+
 /**
  * Ask the user. Resolves when they answer — never rejects, because a refusal is
  * an ANSWER the model should hear ("I could not do that"), not an exception
@@ -76,6 +86,7 @@ export function requestToolApproval(req: {
   provider?: string;
   signal?: AbortSignal;
 }): Promise<ApprovalOutcome> {
+  if (!surface) { unasked++; return Promise.resolve({ approved: false, args: req.args }); }
   const id = `ap-${Date.now().toString(36)}-${(seq++).toString(36)}`;
   const entry: ApprovalRequest = { ...req, id, at: Date.now() };
   return new Promise<ApprovalOutcome>(resolve => {

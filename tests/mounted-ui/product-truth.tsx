@@ -1,5 +1,7 @@
 import {IDBObjectStore as FixtureObjectStore} from 'fake-indexeddb';
 import '../support/setup';
+/* v6.8.8.13 s3: Connections asks which keys this browser holds, and a browser's cookie is always a string; this DOM stand-in has none. */
+document.cookie='';
 import {strict as assert} from 'node:assert';
 import {act,useState} from 'react';
 import {createRoot} from 'react-dom/client';

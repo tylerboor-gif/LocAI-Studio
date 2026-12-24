@@ -1,4 +1,5 @@
 import type { CloudProviderId } from '../globalNavigation';
+import { keychainWords, vaultKeyFor, vaultMarkOf } from './vaultClient';   // v6.8.8.13 s3 (Gate B2)
 
 /* ── v6.4.2 (§11/§12) — PROVIDER-SPECIFIC CONNECTION CONFIG ──────────────────
    v6.4.1 modelled every provider as `key + optional single dropdown`
@@ -50,6 +51,10 @@ export interface ProviderConnection extends ProviderConnectionDescriptor {
   connected: boolean;
   locked: boolean;
   credentialPresent: boolean;
+  /** v6.8.8.13 s3: where the key is: the Mac's Keychain (LocAI Vault) or this browser; null without one. */
+  source: 'vault' | 'browser' | null;
+  /** "Keychain · ••••1234" for one in the Keychain. */
+  keychain?: string;
   /** Parsed per-field values. Empty object when unconfigured. */
   configValues: Record<string, string>;
   /** Every required field has a value. */
@@ -164,7 +169,7 @@ export function buildProviderConnections(
   validations: Partial<Record<CloudProviderId, ProviderValidation>> = {},
 ): ProviderConnection[] {
   return PROVIDER_CONNECTIONS.map(d => {
-    const credentialPresent = !!credentials[d.id]?.trim();
+    const credential = credentials[d.id]?.trim() ?? '', credentialPresent = !!credential, inVault = vaultMarkOf(credential) === d.id;
     const configValues = parseConfigValues(d, configs[d.id] ?? '');
     const required = (d.configFields ?? []).filter(f => f.required);
     /* v6.4.3 (§4) — "complete" must mean USABLE, not merely non-empty. Alibaba
@@ -177,6 +182,8 @@ export function buildProviderConnections(
     return {
       ...d,
       credentialPresent,
+      source: inVault ? 'vault' : credentialPresent ? 'browser' : null,
+      ...(inVault ? { keychain: keychainWords(d.id) ?? 'Keychain' } : {}),
       /* §11 — CONNECTED means "could actually be called". A key with no
          workspace is not a working Alibaba connection, and reporting it as
          connected is how a roster ends up offering a model that 400s. */
@@ -191,14 +198,22 @@ export function buildProviderConnections(
   });
 }
 
+/** v6.8.8.13 s3: which Alibaba region's key the Keychain has (LocAI Vault keeps one a provider): the name it had in this browser. */
+export const ALIBABA_VAULT_REF_KEY = 'locai:vault:alibaba-ref:v1';
+/** Every provider's key as a sender uses it: LocAI Vault's mark when the Mac's Keychain has it, else this browser's own. */
 export function storedAuxiliaryCredentials(): Partial<Record<CloudProviderId, string>> {
   const out: Partial<Record<CloudProviderId, string>> = {};
   for (const d of PROVIDER_CONNECTIONS) {
     if (!d.credentialKey) continue;
-    try { out[d.id] = localStorage.getItem(d.credentialKey) ?? ''; } catch { out[d.id] = ''; }
+    try { out[d.id] = vaultKeyFor(d.id) || (globalThis.localStorage?.getItem(d.credentialKey) ?? ''); } catch { out[d.id] = ''; }
   }
-  const active=activeAlibabaProfile();if(active)out.alibaba=localStorage.getItem(active.keyRef)??'';
+  const active=activeAlibabaProfile();
+  if(active)out.alibaba=alibabaKeyOf(active);
   return out;
+}
+/** One Alibaba region profile's key: the Keychain's when it is that profile's, else this browser's own ('' when none). */
+export function alibabaKeyOf(profile: Pick<AlibabaProfile,'keyRef'|'active'>): string {
+  try { const kept=vaultKeyFor('alibaba'),of=localStorage.getItem(ALIBABA_VAULT_REF_KEY); return kept&&(of?of===profile.keyRef:profile.active)?kept:localStorage.getItem(profile.keyRef)??''; } catch { return ''; }
 }
 
 /* ── §12 — ENDPOINT DERIVATION, FROM DECLARED VALUES ONLY ──────────────────── */

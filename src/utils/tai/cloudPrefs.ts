@@ -12,7 +12,7 @@
  *  the reading is one rule for the page and the launcher (scripts/zero-egress.mjs), and it is kept at the network itself
  *  (egressDoor.ts here, each outbound route in the launcher), under every check made earlier. Cause: a damaged record used
  *  to read as Zero-egress OFF here, so every reader that asked for the switch alone let requests out. */
-import { subscribeTaiPrefs, taiPrefGet, taiPrefSet } from './prefsStore';
+import { macPrefsAttached, subscribeTaiPrefs, taiPrefGet, taiPrefSet } from './prefsStore';
 import { CLOUD_PREFS_KEY, ZERO_EGRESS_ON, readCloudRecord, zeroEgressLine, ZERO_EGRESS_UNREADABLE } from '../../../scripts/zero-egress.mjs';
 export interface CloudPrefs { appleCloud: boolean; autoEscalate: boolean; macgptShare: boolean; zeroEgress: boolean }
 export interface CloudPrefsRead extends CloudPrefs {
@@ -42,7 +42,7 @@ export function loadCloudPrefs(): CloudPrefsRead {
 }
 function readStored(): CloudPrefsRead {
   let raw: string | null;
-  try { raw = isolation && 'raw' in isolation ? isolation.raw ?? null : globalThis.localStorage ? taiPrefGet(KEY) : null; }
+  try { raw = isolation && 'raw' in isolation ? isolation.raw ?? null : macPrefsAttached() || globalThis.localStorage ? taiPrefGet(KEY) : null; }
   catch (e) { return { ...FAIL_CLOSED, unreadable: `LocAI could not read TIA’s cloud settings (${String((e as Error)?.message ?? e).slice(0, 80)}).` }; }
   const r = readCloudRecord(raw);
   if (r.state === 'missing') return { ...CLOUD_PREF_DEFAULTS };

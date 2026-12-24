@@ -1,5 +1,6 @@
 import { idbGet, idbPut, idbKeys, idbDelete } from './idb';
-import { ANTHROPIC_API_BASE, ANTHROPIC_KEY_STORAGE, ANTHROPIC_VERSION } from './anthropic';
+import { ANTHROPIC_API_BASE, ANTHROPIC_VERSION } from './anthropic';
+import { storedAuxiliaryCredentials } from './providerConnections';
 import { SPACES, SPACE_ORDER } from '../spaces';
 import { navFor } from '../nav';
 import { toolsFor, wireToolsFor, toolAllowedOnModel } from './toolCapabilities';
@@ -982,9 +983,8 @@ function checkFileCompleteness(): CheckResult {
 async function checkProviderTransports(): Promise<CheckResult> {
   const targets: Array<{ label: string; url: string; headers: Record<string, string>; key: string }> = [];
 
-  const read = (k: string) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
-
-  const anthropicKey = read(ANTHROPIC_KEY_STORAGE);
+  const stored = storedAuxiliaryCredentials();   // v6.8.8.13 s3: the Keychain's by its mark, else this browser's
+  const anthropicKey = stored.anthropic ?? '';
   if (anthropicKey) {
     targets.push({
       label: 'Claude', key: anthropicKey,

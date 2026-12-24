@@ -3,6 +3,7 @@ import type { SavedSystemPrompt } from '../types';
 import type { HistoryEntry, SavedPrompt, GenerationMode } from '../types';
 import { idbPut, idbGet, idbDelete, idbKeys, makeThumbnail, idbKeyOut, idbKeyIn } from '../utils/idb';
 import { HISTORY_KEY, beginFiling, fileRecentList, fileRecord, isRemoved, removeGalleryItems, subscribeGalleryRemovals } from '../utils/galleryRecords';
+import { vaultKeyFor } from '../utils/vaultClient';   // v6.8.8.13 s3 (Gate B2)
 
 const API_KEY_COOKIE = 'xai_api_key';
 const SYSTEM_PROMPTS_KEY = 'grok_studio_system_prompts';
@@ -13,7 +14,10 @@ export const VIDEO_MODES_GLOBAL = ['image-to-video', 'text-to-video', 'video-edi
 
 // ── API key in cookie ─────────────────────────────────────────────────────────
 
-export function getApiKey(): string {
+/** xAI's key: LocAI Vault's mark when the Mac's Keychain has it (utils/vaultClient.ts), else this browser's cookie. */
+export function getApiKey(): string { return vaultKeyFor('xai') || readApiKeyCookie(); }
+/** The key this browser itself holds, whatever the Keychain has. */
+export function readApiKeyCookie(): string {
   const match = document.cookie.match(new RegExp(`${API_KEY_COOKIE}=([^;]+)`));
   return match ? decodeURIComponent(match[1]) : '';
 }
@@ -640,11 +644,13 @@ export function parseImportData(json: string): {
 
 // ── Management API key + team ID ─────────────────────────────────────────────
 
+export const MGMT_KEY_STORAGE = 'grok_mgmt_key';
+/** xAI's account-page key: LocAI Vault's mark when the Keychain has it (a slot of its own, `xai-mgmt`), else this browser's. */
 export function getMgmtKey(): string {
-  return localStorage.getItem('grok_mgmt_key') ?? '';
+  return vaultKeyFor('xai-mgmt') || (localStorage.getItem(MGMT_KEY_STORAGE) ?? '');
 }
 export function saveMgmtKey(key: string) {
-  localStorage.setItem('grok_mgmt_key', key);
+  localStorage.setItem(MGMT_KEY_STORAGE, key);
 }
 export function getTeamId(): string {
   return localStorage.getItem('grok_team_id') ?? '';
@@ -655,7 +661,7 @@ export function saveTeamId(id: string) {
 /** Fired when the management key is removed, wherever that was asked: the Account page stays mounted and holds what it read with it. */
 export const MGMT_CLEARED_EVENT = 'locai:xai-management-cleared';
 export function clearMgmtCredentials() {
-  localStorage.removeItem('grok_mgmt_key');
+  localStorage.removeItem(MGMT_KEY_STORAGE);
   localStorage.removeItem('grok_team_id');
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(MGMT_CLEARED_EVENT));
 }

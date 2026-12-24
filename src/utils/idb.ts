@@ -16,6 +16,7 @@ let dbPromise: Promise<IDBDatabase | null> | null = null;
 
 function openDb(): Promise<IDBDatabase | null> {
   if (dbPromise) return dbPromise;
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);   // v6.8.8.13 s3: TIA Home is not a page; what she keeps is the launcher's (tai/macStore.ts)
   dbPromise = new Promise(resolve => {
     try {
       const req = indexedDB.open(DB_NAME, DB_VERSION);

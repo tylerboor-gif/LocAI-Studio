@@ -6,6 +6,7 @@
 // Python and model folder are there). A cloud block never applies to a model on this Mac.
 
 import { LEGACY_LOCAL_KEY, seatedLocalModel, type LocalModelProfile } from '../localModels';   // v6.8.8.9 s4 (G3)
+import { taiPrefGet, taiPrefSet } from '../prefsStore';
 export const QWEN_TOOLS_KEY = 'locai:tai:qwen-tools:v1';
 /* v6.8.8.9 s4 (Gates G3, S2): the switch belongs to the local model in the seat: each profile has its own, off until he turns
    it on (Qwen's keeps its stored key, so his "on" stands). Its label and line name the model. */
@@ -13,15 +14,15 @@ export const toolsKeyOf = (key: string): string => (key === LEGACY_LOCAL_KEY ? Q
 export const localToolsLabel = (p: LocalModelProfile = seatedLocalModel()): string => `${p.label} uses her tools`;
 export const localToolsLine = (p: LocalModelProfile = seatedLocalModel()): string => `${p.label} can look things up, read your calendar, do sums and work this Mac. LocAI checks and runs each call.`;
 
-const store = (): Storage | null => { try { return globalThis.localStorage ?? null; } catch { return null; } };
+// v6.8.8.13 s3 (Gate A1): through prefsStore.ts, so TIA Home reads the choice he made in a window (localStorage was the browser's alone).
 const listeners = new Set<(on: boolean) => void>();
 
 /** His switch for the local model in the seat (or `key`'s); anything but a saved "on" reads off. */
 export function qwenToolsOn(key: string = seatedLocalModel().key): boolean {
-  try { return store()?.getItem(toolsKeyOf(key)) === 'on'; } catch { return false; }
+  try { return taiPrefGet(toolsKeyOf(key)) === 'on'; } catch { return false; }
 }
 export function setQwenTools(on: boolean, key: string = seatedLocalModel().key): void {
-  try { if (on) store()?.setItem(toolsKeyOf(key), 'on'); else store()?.removeItem(toolsKeyOf(key)); } catch { /* storage refused: stays off */ }
+  try { taiPrefSet(toolsKeyOf(key), on ? 'on' : null); } catch { /* storage refused: stays off */ }
   for (const l of [...listeners]) l(on);
 }
 export function onQwenTools(l: (on: boolean) => void): () => void { listeners.add(l); return () => { listeners.delete(l); }; }

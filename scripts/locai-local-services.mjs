@@ -4,6 +4,8 @@
  * One narrow module, imported by the launcher, owning:
  *   /governor/{status,launch,stop,decide}   supervised Laya-MLX worker (Gate A)
  *   /tai/...                                Apple speech helper + xAI ephemeral secret broker (Gate B)
+ *   /vault/...                              LocAI Vault: his provider keys in the Mac's Keychain (v6.8.8.13 s3, locai-vault-service.mjs)
+ *   /tai/home/...                           TIA Home: TIA with no window (v6.8.8.13 s3, scripts/tai-home/service.mjs)
  *
  * Request guard (every route here; the legacy launcher routes are unchanged):
  *   · Host must be a loopback name (defeats DNS rebinding);
@@ -24,6 +26,8 @@ import { join, isAbsolute } from 'node:path';
 import { createConnection } from 'node:net';
 import { createQwenService } from './locai-qwen-service.mjs';
 import { createGeminiLiveBroker } from './locai-gemini-live-broker.mjs';
+import { createHomeService } from './tai-home/service.mjs';
+import { createVaultService } from './locai-vault-service.mjs';
 import { ZERO_EGRESS_UNREADABLE } from './zero-egress.mjs';
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
@@ -166,18 +170,27 @@ export function createLocalServices(opts) {
   const governor = createGovernorService(opts);
   const qwen = createQwenService(opts);
   // v6.8.8.13 s1 (Gate 0.3): his setting is TIA's store's (locai-tai-services.mjs egressWhy); until that is loaded, nothing leaves.
-  const geminiLive = createGeminiLiveBroker({ ...opts, egress: async () => { const t = tai ?? await taiReady.catch(() => null); return t ? t.egressWhy() : ZERO_EGRESS_UNREADABLE; } });
+  const egress = async () => { const t = tai ?? await taiReady.catch(() => null); return t ? t.egressWhy() : ZERO_EGRESS_UNREADABLE; };
+  /* v6.8.8.13 s3 (Gate B1): LocAI Vault, and the launcher's own provider calls through it when the page has only its mark for a key. */
+  const vault = createVaultService({ ...opts, egress, guardRequest, readBoundedJson, ...(opts.vault ?? {}) });
+  const viaVault = { ...opts, fetchImpl: vault.wrap(opts.fetchImpl ?? ((...a) => fetch(...a))) };
+  const geminiLive = createGeminiLiveBroker({ ...viaVault, egress });
   const extra = [];
   /* v6.8.3 Gate B — TAI speech helper + xAI secret broker (lazy import keeps Gate A tests independent). */
   let tai = null;
-  const taiReady = import('./locai-tai-services.mjs').then((m) => { tai = m.createTaiServices({ ...opts, qwen }); extra.push(tai.handle); return tai; });
+  const taiReady = import('./locai-tai-services.mjs').then((m) => { tai = m.createTaiServices({ ...viaVault, qwen }); extra.push(tai.handle); tai.onPrefChange((key, value) => home.prefChanged(key, value)); return tai; });
+  /* v6.8.8.13 s3 (Gate A2): his switch and his settings are TIA's store's, as Zero-egress is; the launcher's own address is what she is given. */
+  const home = createHomeService({ ...opts, guardRequest, readBoundedJson, launcherUrl: () => `http://127.0.0.1:${opts.port ?? 8890}`, prefs: async () => (tai ?? await taiReady).prefs(), setPref: async (key, value) => { (tai ?? await taiReady).setPref(key, value); }, ...(opts.home ?? {}) });
   return {
     governor,
     qwen,
     taiReady,
+    home,
+    vault,
     /** Gate B mounts TAI routes here without touching the launcher again. */
     use(handler) { extra.push(handler); },
     async handle(url, req, json, res) {
+      if (await vault.handle(url, req, json, res)) return true;
       if (await geminiLive.handle(url, req, json)) return true;
       if (await qwen.handle(url, req, json, res)) return true;
       if (url.pathname.startsWith('/governor/')) {
@@ -194,11 +207,12 @@ export function createLocalServices(opts) {
         }
         json(404, { error: 'unknown governor route' }); return true;
       }
+      if (await home.handle(url, req, json)) return true;
       if (url.pathname.startsWith('/tai/')) await taiReady;
       for (const h of extra) if (await h(url, req, json, res)) return true;
       return false;
     },
     get tai() { return tai; },
-    shutdown() { governor.shutdown(); tai?.shutdown(); qwen.shutdown(); },
+    shutdown() { home.shutdown(); vault.shutdown(); governor.shutdown(); tai?.shutdown(); qwen.shutdown(); },
   };
 }

@@ -72,6 +72,16 @@ export function attachMacPrefs(values: Record<string, string>, write: (key: stri
   for (const f of listeners) f('*');
 }
 export const macPrefsAttached = () => mac != null;
+/** v6.8.8.13 s3 (Gate A1): the Mac's copy changed somewhere else (a LocAI window, while TIA Home runs): this copy follows, and its
+ *  readers hear of it as of a change made in another window. Nothing is sent back. */
+export function taiPrefChangedElsewhere(key: string, value: string | null): void {
+  if (!mac || (mac.get(key) ?? null) === value) return;
+  if (value == null) mac.delete(key); else mac.set(key, value);
+  for (const f of listeners) f(key, true);
+}
+/** His choices that the page read from localStorage itself until v6.8.8.13 s3 (Deep brain, the local model, its tools and hearing,
+ *  which Mac commands are read here). They are preferences like the rest; macStore.ts brings the browser's copy over once. */
+export const LATE_CHOICE = /^(?:locai:tai:(?:deep-brain|local-model|qwen-tools|local-tools:[\w.-]+|local-listens:[\w.-]+):v1|locai\.tai\.commandRead(?:Kinds|OnThisMac))$/;
 /** Every `locai:tai:*` and `locai.tai.*` preference the browser holds (for the one-time import). */
 export function browserTaiPrefs(): Record<string, string> {
   const out: Record<string, string> = {};

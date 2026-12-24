@@ -1,6 +1,7 @@
 import { reasoningWithinCap } from './modelContract';
 import { announceModelReply } from './modelReplies';
 import { refuseEgress } from './egressDoor';
+import { vaultFetch } from './vaultClient';   // v6.8.8.13 s3 (Gate B2)
 import {BudgetExceededError,UnknownPricingBudgetError} from './budgetErrors';
 export {BudgetExceededError,UnknownPricingBudgetError} from './budgetErrors';
 import {economicSnapshot,hydrateBudgets,admitBudgetRequest,markBudgetDispatched,annotateBudgetRequest,reconcileBudgetRequest,resetTurnBudget,flushBudgetWrites,type BudgetAdmission,type EconomicExposure,type DurableBudgetRef,type EconomicProvenance} from './durableBudget';
@@ -357,7 +358,7 @@ export async function inferenceFetch(meta: InferenceRequestMeta, input: RequestI
     /* v6.8.6.5 Gate 4b: "what the model saw", once per text-model call, at the last step before it leaves. Metadata only;
        never blocks or fails the call. Packers that itemize (Projects) register detail by action id (noteSupplied). */
     if (/responses|chat\/completions|\/messages|interactions|generateContent|\/api\/chat/i.test(meta.endpoint ?? String(input)) && !/embed/i.test(meta.endpoint ?? String(input))) void recordBrokerSaw(meta, init?.body, { traceId: row.id, economicRequestId: reservations.admission.request.id });
-    const res = await fetch(input, init);
+    const res = await vaultFetch(input, init);   // a key in the Mac's Keychain: LocAI Vault makes the call; any other is sent as before
     responseTrace.set(res, { id: row.id, meta, reservations });
     const providerRequestId=res.headers.get('x-request-id')??res.headers.get('request-id')??res.headers.get('x-goog-request-id');
     if(providerRequestId)await annotateBudgetRequest(reservations.admission,{providerRequestId:providerRequestId.slice(0,200)});
@@ -386,6 +387,12 @@ export async function inferenceFetch(meta: InferenceRequestMeta, input: RequestI
     if(meta.withheldHostedTools?.length)Object.defineProperty(res,'locaiWithheldHostedTools',{value:[...meta.withheldHostedTools]});
     return res;
   } catch (e) {
+    /* v6.8.8.13 s3 (Gate B2): refused on this Mac (LocAI Vault has no key, the launcher is away): it never left, so it is no charge. */
+    if ((e as { requestSent?: boolean } | null)?.requestSent === false) {
+      release(meta, reservations); await flushBudgetWrites();
+      finishRequestTrace(row.id, 'failed', { confidence: 'unknown', source: 'Refused on this Mac; no provider request sent' }, { error: e instanceof Error ? e.message : String(e) });
+      throw e;
+    }
     // A dropped socket is not proof of free usage. Preserve unresolved exposure,
     // separate from known spend and new active reservations.
     reconcile(meta, reservations, {
