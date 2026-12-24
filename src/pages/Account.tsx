@@ -7,7 +7,7 @@ import {BalancePresentation} from '../components/ProviderBalance';
 import type React from 'react';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import type { HistoryEntry } from '../types';
-import { getMgmtKey, saveMgmtKey, getTeamId, saveTeamId, clearMgmtCredentials } from '../hooks/useStorage';
+import { getMgmtKey, saveMgmtKey, getTeamId, saveTeamId, clearMgmtCredentials, MGMT_CLEARED_EVENT } from '../hooks/useStorage';
 import { WidgetBoard } from '../components/WidgetBoard';
 import { WorkLogCard } from '../components/WorkLogPanel';
 import {
@@ -253,13 +253,17 @@ export function AccountPage({
     } finally { setMgmtLoading(false); }
   }
 
-  function disconnectMgmt() {
-    clearMgmtCredentials();
-    setMgmtKeyState(''); setTeamIdState(''); setTeamName('');
-    setBalance(null); setApiKeys([]); setModels([]); setEndpoints([]);
-    setLimits(null); setUsage(null); setInvoice(null);
-    onCreditBalanceChange?.(null);
-  }
+  // The key can be removed here or by "Log out" in the top bar: this page forgets it, and what it read with it, either way.
+  useEffect(() => {
+    const forget = () => {
+      setMgmtKeyState(''); setTeamIdState(''); setTeamName('');
+      setBalance(null); setApiKeys([]); setModels([]); setEndpoints([]);
+      setLimits(null); setUsage(null); setInvoice(null);
+      onCreditBalanceChange?.(null);
+    };
+    window.addEventListener(MGMT_CLEARED_EVENT, forget);
+    return () => window.removeEventListener(MGMT_CLEARED_EVENT, forget);
+  }, [onCreditBalanceChange]);
 
   async function handleSetLimit() {
     if (!newLimit || !mgmtKey || !teamId) return;
@@ -336,7 +340,7 @@ export function AccountPage({
               <button className="btn btn-ghost account-compact-action" onClick={() => loadMgmtData(mgmtKey, teamId)} disabled={mgmtLoading}>
                 {mgmtLoading ? 'Refreshing…' : '↺ Refresh'}
               </button>
-              <button className="btn btn-ghost account-compact-action" onClick={disconnectMgmt}>Disconnect</button>
+              <button className="btn btn-ghost account-compact-action" onClick={clearMgmtCredentials}>Disconnect</button>
             </div>
           </div>
         )}

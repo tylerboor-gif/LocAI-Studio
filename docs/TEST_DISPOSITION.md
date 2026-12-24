@@ -1890,3 +1890,39 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `tests/live-session/v68811-s2-gate-c.ts`, `tests/live-session/v68811-s5-gate-0.ts`, `tests/live-session/v68811-s5-gate-c.ts` | Rewrite, rule 19 | The read names LocAI's port; LocAI's own tab is said in today's words; the patch over the old page name is gone, because LocAI Senses says the new one. |
 | `tests/live-session/v6888-s10z-gate-f-hands.ts`, `tests/live-session/v6888-s6-gate-t.ts` | Rewrite, rule 19 | The media scripts are given their seconds. |
 | `tests/live-session/v6888-s4-gate-w.ts`, `tests/live-session/tai-native-build-stall.ts`, `tests/live-session/tai-native-launcher.ts`, `tests/live-session/v686-macos27-readiness.ts`, `scripts/tai-native/build-skip-checks.test.mjs`, `scripts/probe/ci-stage.test.mjs` | Rewrite, rule 19 | Five apps, five native steps; LocAI Vault is rebuilt only for its own sources; a page reaches neither the keys nor her ears. |
+
+## v6.8.8.13 session 2, Gate 0
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/live-session/v68813-s2-automation-web-pages.ts` | Keep (new), privacy, Governor | An automation that must stay on this Mac, or Zero-egress, opens no outside page or search; localhost still opens; an address edited on its card, or the switch turned off while it waits, is checked again. |
+| `tests/mounted-ui/v6873-automation-builder.tsx`, `scripts/native-preflight.test.mjs`, `scripts/zero-egress.test.mjs` | Keep, extended | The builder asks for the permission before it saves such a page; the preflight line names LocAI Vault and every app in the build list; the launcher's rule is read from its new shared place. |
+| `tests/live-session/v6887-s4-paid-brain.ts`, `tests/live-session/v6888-s5-gate-h.ts`, `tests/mounted-ui/v6887-s4-paid-card.tsx`, `tests/mounted-ui/v6887-s5-spoken-level.tsx`, `tests/mounted-ui/v68812-s3-new-models-card.tsx` | Rewrite (the default), rule 19 | TIA's Claude default is Sonnet 5.6 (Ty's ruling); a saved choice is kept. |
+
+## v6.8.8.13 session 2, Gate A (Compare retired)
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/mounted-ui/v68813-s2-compare-retired.tsx` | Keep (new) | No Compare in the top bar, the spaces, the intents or what TIA can open; a saved Compare page opens the Roundtable; the Roundtable's stored conversations and its Account page are as they were; five active surfaces. |
+| `tests/mounted-ui/v6885-s4-compare-video-clock.tsx` | Delete | It held only the Compare video pane's clock; the pane is gone. |
+| `tests/mounted-ui/app-root.tsx`, `tests/mounted-ui/about-locai.tsx`, `tests/mounted-ui/v6853-d2-navigation.tsx`, `tests/mounted-ui/tai-companion.tsx`, `tests/mounted-ui/test-lab.tsx`, `tests/mounted-ui/v6863-test-lab-nav.tsx`, `tests/mounted-ui/v6872-new-models.tsx`, `tests/mounted-ui/v6853-dock-placement.tsx`, `tests/mounted-ui/workspace-recovery.tsx`, `tests/live-session/v686-shortcuts-boundary.ts`, `tests/storage-integrity/governor-evidence-integrity.tsx`, `tests/hub-execution/v6885-s4-gate-g-rehearsal.ts` | Rewrite, rule 19 | They counted or opened Compare; they now state the retirement, or make the same check on the Roundtable. |
+| `tests/exact-models/v6884-integration-gaps.ts`, `tests/exact-models/v6885-s4-gate-m.ts`, `tests/exact-models/frontier-contracts.ts`, `tests/exact-models/model-census.ts`, `tests/support/claude56Contract.ts`, `tests/provider-wire/v6886-gemini-neon.ts`, `tests/provider-wire/gemini-estimate-budget.ts`, `tests/model-discovery/v67-discovery-truth.tsx`, `tests/surface-parity/v6834-model-intake.tsx`, `tests/surface-parity/gemini-creative-closure.tsx`, `tests/surface-parity/gemini-argon-surfaces.tsx`, `tests/surface-parity/gemini-image-ui.tsx`, `tests/surface-parity/gemini-search-widget.tsx`, `tests/surface-parity/moonshot-surface-integration.tsx` | Rewrite, rule 19 | Five chat surfaces, not six; what was proven through Compare's sender is proven through the Roundtable's, Interact's or Projects'. |
+
+## v6.8.8.13 session 2, Gates B and C
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/surface-parity/v68813-s2-visible-switches-sent.ts` | Keep (new) | For five flagship models: each switch and each effort level Interact, Projects and the Roundtable show, turned on alone, is in the request body the provider's fetch is handed; off, it is not. The switches come from the registry, so a new one is covered. |
+| `tests/mounted-ui/v68813-s2-image-off.tsx` | Keep (new), money | The composer's image control starts at Off; an ordinary GPT message carries no picture tool. |
+| `tests/provider-wire/v68813-s2-stop-is-booked-wire.ts`, `tests/provider-wire/v68813-s2-stop-is-booked.tsx` | Keep (new), money | A request stopped after it left is settled, priced as far as the provider had counted, and booked once in Interact, the Roundtable and Projects; one stopped before it left costs nothing. |
+| `tests/provider-wire/v68813-s2-claude-chats.ts` | Keep (new), money | Claude's output cap by effort, fitted to a strict budget; the notice when it is reached; the prompt cache on by default and off with the optimizer; a cached turn priced on the whole prompt; computer use answered by a card. |
+| `tests/storage-integrity/v68813-s2-gallery-deletes-stay.tsx`, `tests/mounted-ui/v68813-s2-gallery-notes-ui.tsx` | Keep (new), his data | What he deletes or wipes stays gone after a reload, and nothing else is lost; a saved note opens and downloads whole. |
+| `tests/storage-integrity/v6865-restore-integrity.ts` | Keep, extended | Restoring a backup brings a deleted item back on purpose. |
+| `tests/provider-wire/v68813-s2-broken-replies.tsx` | Keep (new), money | A reply the network or the provider cut off is unresolved, never a finished $0; Claude's running totals (Anthropic's own web-search numbers); its last tool round, a page it read, a pause, a browser action's card; a seat whose continuation the budget refused keeps its answer. |
+| `tests/provider-wire/v68813-s2-openai-tool-answers.ts` | Keep (new) | OpenAI's computer, file-edit, shell, skills and tool-search calls and answers in OpenAI's published shapes; no request in which every tool is deferred; a tool the dollar ceiling takes out is named; Grok's picture tool is Grok's. |
+| `tests/mounted-ui/v68813-s2-topbar-layout.tsx` (with `tests/support/topbar-layout/`) | Keep (new) | In a real browser, 1100 to 1920 px, light and dark: no control of the top bar covers another or is cut off, and every one can be clicked. |
+| `tests/mounted-ui/v68813-s2-by-hand-carries-text.tsx` | Keep (new), his data | The Hub box's words and files go to the hand set-up and back; a goal he wrote is never lost; nothing is sent. |
+| `tests/mounted-ui/v68813-s2-logout-clears-keys.tsx` (with `tests/support/viteGlob.ts`) | Keep (new), security | Log out asks, then removes every saved provider key; Cancel removes none; chats, projects and prompts stay. |
+| `tests/surface-parity/gemini-defaults.ts`, `tests/provider-wire/gemini-planning-json.ts` | Rewrite (the stand-in), rule 19 | Google's stand-in streams a reply with an ending; one without is a dropped reply now. |
+| `tests/mounted-ui/v68813-s2-archived-chats.tsx` | Keep (new) | Archived chats are counted, read without being written to, restored and deleted. |
+| `tests/mounted-ui/v6821-roundtable-conversation.tsx`, `tests/mounted-ui/v6822-roundtable-continuity.tsx`, `tests/mounted-ui/conversation-navigation.tsx` | Rewrite (one value each), rule 19 | The Claude seat's cap is 32,768 at high; its request is a little longer with its cache markers; the page leaves Claude's cap to the sender. |

@@ -262,6 +262,8 @@ export const ALIBABA_PROFILE_EVENT='locai-alibaba-profile-change';
 /** Selectors never persist or notify. Migration and edits are explicit mutations. */
 export function readAlibabaProfiles():AlibabaProfile[]{try{const value=JSON.parse(localStorage.getItem(ALIBABA_PROFILES_KEY)??'[]');return Array.isArray(value)?value.filter((p:AlibabaProfile)=>p&&typeof p.profileId==='string'&&typeof p.keyRef==='string'&&alibabaDeployment({region:p.region,workspaceId:p.workspaceId})):[];}catch{return [];}}
 export function activeAlibabaProfile():AlibabaProfile|undefined{return readAlibabaProfiles().find(p=>p.active);}
+/** Where every Alibaba key is saved: the connection's own, and one for each region profile (one whose region is no longer listed too). */
+export function alibabaKeyRefs():string[]{const own=PROVIDER_CONNECTIONS.find(d=>d.id==='alibaba')!.credentialKey!;try{return Array.from({length:localStorage.length},(_,i)=>localStorage.key(i)??'').filter(k=>k===own||k.startsWith(`${own}-`));}catch{return [];}}
 function persistAlibabaProfiles(profiles:AlibabaProfile[]){localStorage.setItem(ALIBABA_PROFILES_KEY,JSON.stringify(profiles));if(typeof window!=='undefined')window.dispatchEvent(new Event(ALIBABA_PROFILE_EVENT));}
 export function initializeAlibabaProfiles():boolean {
  if(readAlibabaProfiles().length)return false;

@@ -33,7 +33,8 @@ await provesAsync({ claim: 'gemini.defaults.pinned_stable', id: 'v67.defaults.se
   const urls: string[] = []; const old = globalThis.fetch;
   globalThis.fetch = (async (u: string, init: RequestInit) => {
     urls.push(`${u} ${String(init.body).slice(0, 80)}`);
-    return new Response(JSON.stringify({ id: 'v1_d', status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text: 'ok' }] }], usage: {} }), { status: 200 });
+    // The sender streams, so the stand-in answers as Google does: events, with an ending (v6.8.8.13 s2: a stream without one is a dropped reply).
+    return new Response(`data: ${JSON.stringify({ event_type: 'interaction.completed', interaction: { id: 'v1_d', status: 'completed', usage: {} } })}\n\n`, { status: 200, headers: { 'content-type': 'text/event-stream' } });
   }) as typeof fetch;
   try {
     const sender = makeRunRoundtableSpeaker({ geminiKey: 'k', mcpServers: [], pendingToolCalls: { current: [] }, xaiPriceFor: () => null } as never);

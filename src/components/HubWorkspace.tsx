@@ -32,7 +32,7 @@ import { HubJobPanel, type SettingsSection } from './HubJobPanel';
 import { nextStep, jobPanel, onlyRepeatsPrimary, showStageStrip } from '../utils/hubNextStep';
 import {executionEnvironments,environmentChoiceLabel,environmentChoiceDetail} from '../utils/executionEnvironment';
 import {retryCompletedImport} from '../utils/providerExecution';
-import { ProviderStoreTool } from './ProviderStoreTool';
+import { ProviderStoreTool, storeToolLabel } from './ProviderStoreTool';
 import { planFailureRetryable, type PlanAttemptFailure } from '../utils/hubPlanContract';
 import { jobArtifactPackage } from '../utils/artifactPackage';
 import { fileBytes, type ExecutionFile } from '../utils/executionFiles';
@@ -1948,7 +1948,7 @@ function Team({ job, catalogs, presets, connections, focusRole }: { job: HubJob;
               <label className="hub-field hub-check" title="May this role write? Project files land as revisions; repository writes queue for your approval."><input type="checkbox" checked={r.canWrite} onChange={e => patchRole(r.id, { canWrite: e.target.checked })} /> <span>May write</span></label>
               <div className="hub-field hub-brief" title="Hosted tools this provider offers for this model — from the registry, not a list somebody typed. Computer/browser use is left out: it is HITL and not for an unattended crew.">
                 <span>Tools &amp; access</span>
-                {capabilityRows.filter(row=>row.spec.requiresConfig).map(row=><ProviderStoreTool key={row.spec.id} provider={registryKeyFor(r.provider)} field={row.spec.requiresConfig!} value={String(r.tools[row.spec.requiresConfig as keyof SpeakerTools]??'')} enabled={!!r.tools[row.spec.id as keyof SpeakerTools]} label={row.spec.id==='attachmentSearch'?'Attachments':'Files'} disabledReason={!row.hubEnabled?row.reason:undefined} onChange={(v,next)=>patchRole(r.id,{tools:{...r.tools,[row.spec.requiresConfig!]:v,[row.spec.id]:next}})}/>)}
+                {capabilityRows.filter(row=>row.spec.requiresConfig).map(row=><ProviderStoreTool key={row.spec.id} provider={registryKeyFor(r.provider)} field={row.spec.requiresConfig!} value={String(r.tools[row.spec.requiresConfig as keyof SpeakerTools]??'')} enabled={!!r.tools[row.spec.id as keyof SpeakerTools]} label={storeToolLabel(row.spec.id)} disabledReason={!row.hubEnabled?row.reason:undefined} onChange={(v,next)=>patchRole(r.id,{tools:{...r.tools,[row.spec.requiresConfig!]:v,[row.spec.id]:next}})}/>)}
                 <CapabilityChips rows={capabilityRows.filter(row=>!row.spec.requiresConfig)} enabled={id=>!!r.tools[id as keyof SpeakerTools]} onToggle={id=>patchRole(r.id,{tools:{...r.tools,[id]:!r.tools[id as keyof SpeakerTools]}})}/>
               </div>
               <RoleModelControls jobId={job.id} role={r} readOnly={isHistoricalJob(job)} />

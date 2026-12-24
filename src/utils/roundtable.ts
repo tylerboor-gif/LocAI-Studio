@@ -3,6 +3,7 @@ import type { ProjectMessage } from './projectChat';
 import type { Effort } from './modelCapabilities';
 import { registryKeyFor } from './providerNames';
 import { resolveProductionRequest, type ThinkingMode } from './modelContract';
+import { withoutOutputLimitNotice } from './outputLimit';
 import { systemPromptFor, ROUNDTABLE_DEFAULT } from './systemPrompts';
 import { PROVIDER_TINT } from '../providerTints';
 import type { ProviderKey } from '../types';
@@ -86,6 +87,7 @@ export interface SpeakerTools { computerUse?: boolean;
   toolSearch?: boolean;     // OpenAI tool_search
   hostedShell?: boolean;    // OpenAI hosted shell
   skills?: boolean;         // OpenAI skills
+  skillIds?: string;
 }
 
 /**
@@ -666,6 +668,8 @@ function viewEntries(
   // old roundtable would be permanently unusable rather than merely odd.
   // Filtering on the way OUT repairs history we cannot rewrite.
   return sliced
+    // The output-limit notice is LocAI's, not the seat's: no model is sent it as something Claude said.
+    .map(m => (m.speaker ? { ...m, content: withoutOutputLimitNotice(m.content) } : m))
     .filter(m => m.content.trim().length > 0)
     /* v6.8.2.1 Lane A — a seat that was skipped/refused or failed contributed nothing: its placeholder stays in
        the visible transcript (attributed, with its reason) but is never forwarded to peers or replayed to itself

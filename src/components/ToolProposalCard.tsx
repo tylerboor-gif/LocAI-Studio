@@ -11,6 +11,16 @@ interface Props {
   onCancel: () => void;
 }
 
+/** The actions a model asked for on a screen, in order, in words: "left click · x 412, y 96". */
+export function askedOnScreen(args: Record<string, unknown>): string[] {
+  const { screenshot: _picture, warnings: _warnings, actions, ...one } = args;
+  const list = (Array.isArray(actions) ? actions : [one]) as Array<Record<string, unknown>>;
+  return list.map(({ action, type, ...rest }) => {
+    const facts = Object.entries(rest).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k.replace(/_/g, ' ')} ${typeof v === 'object' ? JSON.stringify(v) : String(v)}`);
+    return [String(action ?? type ?? 'screenshot').replace(/_/g, ' '), facts.join(', ')].filter(Boolean).join(' · ');
+  });
+}
+
 export function ToolProposalCard({ proposal, providerLabel, costHint, onRun, onCancel }: Props) {
   const tool = appTool(proposal.name);
   const [args, setArgs] = useState<Record<string, unknown>>(proposal.args);
@@ -52,10 +62,15 @@ export function ToolProposalCard({ proposal, providerLabel, costHint, onRun, onC
       </div>
 
       {hitl && (
-        <p className="toolcard-note">
-          LocAI does not take over your desktop. Do the action yourself if you want,
-          then attach a screenshot of the current screen — or skip and the model continues without one.
-        </p>
+        <>
+          <p className="toolcard-note">
+            LocAI does not take over your desktop. Do the action yourself if you want,
+            then attach a screenshot of the current screen — or skip and the model continues without one.
+          </p>
+          {/* v6.8.8.13 s2: what it asked for. The card named only the tool, so there was nothing to do or to refuse. */}
+          <ol className="toolcard-note" data-hitl-asks>{askedOnScreen(args).map((line, i) => <li key={i}>{line}</li>)}</ol>
+          {Array.isArray(args.warnings) && args.warnings.map((w, i) => <p key={i} className="toolcard-note" role="alert" data-hitl-warning><b>Check this first:</b> {String(w)}</p>)}
+        </>
       )}
 
       <div className="toolcard-args">

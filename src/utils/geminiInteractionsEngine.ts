@@ -26,7 +26,7 @@ import { stableToolDefinitions } from './promptCache';
 // Wire facts are from Google's Interactions / streaming / thinking / API-version
 // pages (verified 2026-09-29) — see the RESUME notes; nothing here is guessed.
 
-import { inferenceFetch, settleInferenceResponse, rememberBilledContinuation, carryInterruptedUsage, type BudgetInput } from './inferenceBroker';
+import { inferenceFetch, settleInferenceResponse, rememberBilledContinuation, carryInterruptedUsage, takeInterruptedUsage, type BudgetInput } from './inferenceBroker';
 import { chatContextManifest, newActionId, type ContextManifestItem, type RequestKind, type UsageReceipt } from './requestTrace';
 import { readWithWatchdog, StreamStallError, STREAM_IDLE_MS } from './streamWatchdog';
 import {
@@ -559,6 +559,9 @@ export class InteractionStreamAssembler {
   }
 }
 
+/** How Google says a reply is over (or waits on a tool). */
+const TERMINAL_STATUS: ReadonlySet<string> = new Set(['completed', 'incomplete', 'requires_action', 'failed', 'cancelled']);
+
 async function readSse(res: Response, asm: InteractionStreamAssembler, idleMs = STREAM_IDLE_MS): Promise<void> {
   if (!res.body) throw new Error('Gemini returned no stream body.');
   const reader = res.body.getReader();
@@ -698,6 +701,8 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
     const routable = (model: string) => { try { routeFor(model); return true; } catch { return false; } };
 
     let releaseGuard: (() => void) | undefined;
+    /* v6.8.8.13 s2 (C2): a request that left and got no answer is retried here, but it may still be billed: its receipt stays with the turn. */
+    const lost = (e: unknown) => { const receipt = takeInterruptedUsage(e); if (receipt) usageReceipts.push(receipt); };
     const send = async (model: string): Promise<Response | null> => {
       const attemptOnce = async () => {
         const guard = linkedDeadline(req.signal, geminiExact(model) ? 15 * 60_000 : STREAM_IDLE_MS);
@@ -726,11 +731,13 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
         catch (first) {
           if ((first as Error)?.name === 'AbortError' || isPreDispatchDenial(first) || first instanceof StreamStallError) throw first;
           if(req.trace?.surface==='hub')throw first;
+          lost(first);
           await new Promise(r => setTimeout(r, 350));
           return await attemptOnce();
         }
       } catch (e) {
         if ((e as Error)?.name === 'AbortError' || isPreDispatchDenial(e)) throw e;
+        lost(e);
         return null;
       }
     };
@@ -765,6 +772,8 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
       await readSse(res, asm, geminiExact(activeModel) ? 15 * 60_000 : STREAM_IDLE_MS);
       if (asm.error) throw new Error(asm.error.message || 'Gemini stream error');
       data = asm.toInteraction();
+      // Google ends every reply with its status and its counts. A stream that only stopped is a dropped connection, not a finished $0 reply.
+      if (!data.usage && !TERMINAL_STATUS.has(String(data.status))) throw new Error('The connection to Google closed before the reply ended.');
     } else {
       data = await res.json();
     }
@@ -776,7 +785,12 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
       throw error;
     } finally { releaseGuard?.(); }   // Stop stays attached until the body is fully read
     const parsed = parseInteraction(data);
-    if (parsed.status === 'failed') throw new Error(data?.error?.message || 'Gemini reported the interaction failed.');
+    if (parsed.status === 'failed') {
+      const receipt: UsageReceipt = data?.usage ? settleUsage(activeModel, parsed.usage) : { confidence: 'unknown', source: 'Google reported a failed reply and no usage: unresolved', billing: { pricingConfidence: 'unknown', reconciliationStatus: 'partial' } };
+      settleInferenceResponse(res, receipt, { status: 'failed' });
+      usageReceipts.push(receipt);
+      throw new Error(data?.error?.message || 'Gemini reported the interaction failed.');
+    }
     lastId = parsed.id ?? lastId;
     if (!streaming) {
       for (const q of parsed.searchQueries) req.onActivity?.({ kind: 'search', name: 'Google Search', detail: q });

@@ -2,7 +2,8 @@ import { ROUNDTABLE_OUTPUT_ALLOWANCE } from './roundtable';
 import { admittedSpeed } from './fastMode';
 import {qwenUsesResponses} from './alibaba';
 import { inferenceFetch, settleInferenceResponse, carryInterruptedUsage } from './inferenceBroker';
-import { hostedToolOptions, type ToolSwitches } from './modelRequestOptions';
+import { hostedToolOptions, lastRequestTools, type ToolSwitches } from './modelRequestOptions';
+import { isHitlComputer } from './appTools';
 import { canonicalTextRates, deepSeekSettlementPrice } from './exactPricing';
 import { newActionId, type UsageReceipt } from './requestTrace';
 import { combineBillingReceipts } from './billingReceipt';
@@ -235,7 +236,9 @@ export function makeClaudeSender(deps: ClaudeSenderDeps): typeof sendChatMessage
       {
         model: opts.model,
         systemPrompt: opts.systemPrompt,
-        cacheIdentity: opts.cacheIdentity, cacheConversation: true, announceOutputLimit: true, capIsDefault: opts.maxTokens == null,
+        cacheIdentity: opts.cacheIdentity, cacheConversation: true, lastMessageChanges: opts.lastMessageChanges, announceOutputLimit: true, capIsDefault: opts.maxTokens == null,
+        // v6.8.8.13 s2: the settings' "Tool rounds" (every turn stopped at 6 whatever it said), and one request more to write the answer.
+        maxToolRounds: opts.maxToolRounds == null ? undefined : opts.maxToolRounds + 1,
         maxTokens: req.maxTokens!,
         temperature: opts.temperature,
         // Extended thinking is opt-in per turn via the session's effort
@@ -416,7 +419,7 @@ export function makeOpenAiCompatSenderFactory(deps: OpenAiCompatSenderFactoryDep
       const last = round === MAX_READ_ROUNDS - 1;
       /* Every call gets an output, errors included — an error is an answer the
          model can act on, a missing one kills the turn. */
-      const answered: Array<{ callId: string; name: string; output: string }> = [];
+      const answered: Array<{ callId: string; name: string; output: string; screenshot?: string }> = [];
       for (const c of calls) {
         let parsed: Record<string, unknown> = {};
         try { parsed = JSON.parse(c.argsJson || '{}') as Record<string, unknown>; } catch { /* empty */ }
@@ -426,9 +429,9 @@ export function makeOpenAiCompatSenderFactory(deps: OpenAiCompatSenderFactoryDep
         } catch (e) {
           out = `The tool failed: ${e instanceof Error ? e.message : String(e)}`;
         }
-        if (last) out += `\n\n[Tool-round budget for this turn is used up (${MAX_READ_ROUNDS}). `
+        if (last && !out.startsWith('data:image')) out += `\n\n[Tool-round budget for this turn is used up (${MAX_READ_ROUNDS}). `
           + 'Answer with what you have; the user can raise Tool rounds in the settings rail.]';
-        answered.push({ callId: c.callId, name: c.name, output: out || '(no output)' });
+        answered.push({ callId: c.callId, name: c.name, output: out || '(no output)', ...(isHitlComputer(c.name) && out.startsWith('data:image') ? { screenshot: out } : {}) });
       }
       const continuing = !!responseId;
       await sendChatMessage(
@@ -452,7 +455,9 @@ export function makeOpenAiCompatSenderFactory(deps: OpenAiCompatSenderFactoryDep
           supportsReasoning: transportProvider === 'kimi',
           temperature: req.temperature,
           maxTokens: req.maxTokens,
-          webSearch: false,
+          /* v6.8.8.13 s2 (Gate B): the same switches as the first request, as in Interact. A continuation sends its own tools, so without
+             them a computer action could never be followed by a second one. */
+          webSearch: false, ...(last ? lastRequestTools(providerKey, tools) : tools),
           apiBase: apiBase || undefined,
           appTools: last ? undefined : (a.fileTools as never),
           onClientTool: a.onFileTool,
@@ -473,6 +478,7 @@ export function makeOpenAiCompatSenderFactory(deps: OpenAiCompatSenderFactoryDep
         a.signal,
       );
     }
+    for (const c of turnCalls.splice(0)) a.onToolEvent?.({ id: c.callId, tool: 'function_call', title: `${c.name} unavailable (tool ceiling)`, status: 'unavailable' });
   }
   );
 }
@@ -536,7 +542,7 @@ async (a: SpeakerRunArgs) => {
   const tools = hostedToolOptions(registryKeyFor(a.speaker), a.model, a.tools as ToolSwitches | undefined, a.trace?.surface === 'hub' ? 'hub' : 'roundtable');
   const executionRoute = roundtableTransportFor(a.speaker, deps, a.model);
   if (await executeBinding(a.execution, { provider: registryKeyFor(a.speaker), model: a.model, key: executionRoute.key, surface: a.trace?.surface === 'hub' ? 'hub' : 'roundtable', actionId: a.trace?.actionId ?? a.identity?.conversationKey ?? 'roundtable', budget: a.trace?.budget, system: a.system, messages: a.messages, signal: a.signal, onChunk: a.onChunk, onStatus: (a as { onNotice?: (status: string) => void }).onNotice, onReceipt: u => { a.onCost(u.usd ?? 0, u); a.onUsage?.({ inputTokens: u.inputTokens ?? 0, outputTokens: u.outputTokens ?? 0 }); } })) return;
-  const finish = (reason?: string) => { if (reason) a.onFinishReason?.(reason); };
+  const finish = (reason?: string, cap?: number) => { if (reason) a.onFinishReason?.(reason, cap); };
   /* C3 (v5.1.2) — Claude runs on its OWN transport, not the OpenAI-compatible
      sender the other three share. Anthropic does not speak that dialect (see
      utils/anthropic.ts), so routing it through `makeOpenAiCompatSender` would
@@ -919,7 +925,7 @@ async (a: SendArgs) => {
       clientTools: a.fileTools as never,
       onClientTool: a.onFileTool,
       onToolEvent: a.onToolEvent,
-      maxToolRounds: a.toolRounds,
+      maxToolRounds: a.toolRounds == null ? undefined : a.toolRounds + 1,   // the rounds he set, then the answer
       trace: projectTrace(a),
     },
     a.onChunk,

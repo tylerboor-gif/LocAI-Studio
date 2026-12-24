@@ -210,7 +210,7 @@ export interface SendArgs {
   codeExecution?: boolean;
   /* v6.8.8.13 s2 (Gate B): the rest of the registry's switches. The workspace has spread them all since v5.5.0.2; the senders
      read them through modelRequestOptions.ts `hostedToolOptions`, never by a list of their own. */
-  browserUse?: boolean; applyPatch?: boolean; hostedShell?: boolean; skills?: boolean; fileSearchStore?: string;
+  browserUse?: boolean; applyPatch?: boolean; hostedShell?: boolean; skills?: boolean; skillIds?: string; fileSearchStore?: string;
 }
 
 interface Props {
@@ -1020,7 +1020,7 @@ export function ProjectWorkspace({ provider, accent, models, onSend, onRunAppToo
       /* v6.8.8.13 s2 (C2): stopped, or dropped, after it had left: what is known of its cost is booked and shown like any turn's. */
       const ended = takeInterruptedUsage(e);
       if (ended) bookUsage({ inputTokens: ended.inputTokens ?? 0, outputTokens: ended.outputTokens ?? 0, cost: usageSpendTruth(ended).knownUsd, receipt: ended });
-      commitAssistant(acc ? `${acc}\n\n_[interrupted]_` : '', { failure: structuredConversationFailure(e), participation: { status: 'failed' }, ...usageOnMessage() });
+      commitAssistant(acc ? `${acc}\n\n_[interrupted]_` : '', { failure: structuredConversationFailure(e, /abort/i.test(msg) ? { sentToProvider: !!turnUsage.u } : {}), participation: { status: 'failed' }, ...usageOnMessage() });
       const executionIds = getExecutions().filter(ex => ex.taskId === turnId).map(ex => ex.id);
       if (executionIds.length) bridgeOutcome({ surface: 'projects', executionIds, status: /abort/i.test(msg) ? 'abandoned' : 'failed', projectId: project.id, conversationId: chat.id, taskId: turnId, failureClass: msg.slice(0, 120) });
     } finally {

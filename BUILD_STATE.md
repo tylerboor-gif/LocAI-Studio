@@ -1,3 +1,19 @@
+# v6.8.8.13 session 2: Compare retired, every shown switch sent, honest spend after Stop, Claude's caps and cache, Gallery deletes, archived chats (NOT RELEASED; `claude/stoic-wright-a45yj5`, from `main` `4a4e4ff5`)
+
+Kickoff: [SESSION_2](docs/build-contract/v6.8.8.13/SESSION_2.md). Report: [GATE_S2](docs/build-contract/v6.8.8.13/GATE_S2.md). CI is running on this session's code push; the result is recorded when it ends. **No Swift changed.** No provider was called; $0. `package.json` stays 6.8.8.12.
+
+| Gate | State |
+|---|---|
+| The kickoff | `bce8a0d8` (skip marker) |
+| Gate 0: an automation that must stay on this Mac opens no web page; TIA's Claude default is Sonnet 5.6; the preflight line. The `xai-mgmt` slot is not built: Ty's later decision was to leave that key out | `089b7962` (skip marker) and the CI push |
+| Gate A: Compare retired, its ways in open the Roundtable, five chat surfaces | the same |
+| Gate B: one list decides what a surface shows and what it sends; Off for pictures; the parity test | the same |
+| Gate C: Gallery, Stop, Claude's caps, notice and cache, archived chats, the top bar, the Hub's text carried, Log out; the reviews' findings fixed | the same |
+
+Ty's rulings: Grok 4.7 under Hard stop keeps the worst-case hold ($3.00; $4.40 above 200K); `repository-modernization.yml` stays blocked; Compare is retired for good; xAI's account-page key stays out of LocAI Vault.
+
+Not done and not claimed: owner-Mac acceptance; a real message to any provider; the version bump, CLOSEOUT, pull request, milestone grid and merge.
+
 # v6.8.8.13 session 1: the grok.com script, Zero-egress for all of LocAI, and the build's only Swift session (NOT RELEASED; `claude/stoic-wright-a45yj5`, from `main` `4a4e4ff5`)
 
 Kickoff: [SESSION_1](docs/build-contract/v6.8.8.13/SESSION_1.md). Report: [GATE_S1](docs/build-contract/v6.8.8.13/GATE_S1.md). CI run [51625025894](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51625025894) on `f674b8e2`: **green**; five Mac apps compiled, 618 of 618 quick-lane files passed, the lane's verdict ESCALATED (E1, `suites.ts`: for the milestone grid). **Swift changed:** LocAI Vault is new; LocAI Voice, LocAI Senses, LocAI Browser and the Shape helper are rebuilt. No provider was called; $0. `package.json` stays 6.8.8.12.

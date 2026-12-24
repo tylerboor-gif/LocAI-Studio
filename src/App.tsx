@@ -197,6 +197,7 @@ import { HistoryPanel } from './components/HistoryPanel';
 import { PromptLibrary } from './components/PromptLibrary';
 // v4.1 Studio chrome. Additive: Ty Mode still renders every original element.
 import { StudioTopBar, SeatSpend } from './components/StudioTopBar';
+import { clearOtherSavedKeys, signOutQuestion } from './utils/providerSignOut';
 import { StudioSidebar } from './components/StudioSidebar';
 import { buildProviderConnections, storedAuxiliaryCredentials, readStoredConfigs, writeStoredConfig, PROVIDER_CONNECTIONS, alibabaDeployment, initializeAlibabaProfiles, activeAlibabaProfile, ALIBABA_PROFILE_EVENT } from './utils/providerConnections';
 import { V642_ROSTERS } from './utils/providerProfiles';
@@ -2476,7 +2477,13 @@ export default function App() {
     saveFinanceSnapshot({provider:provider==='gpt'?'openai':provider==='claude'?'anthropic':provider,kind:'funds',amountUsd:value,source:'owner-console',note:'Owner console value, separate from historical LocAI running tally.'});
   }, []);
 
-  function handleLogout() { clearApiKey(); setApiKeyState(''); }
+  /** Every provider's key saved in this browser, not only xAI's: each connection as Accounts › Connections removes it, then the rest. */
+  function handleLogout() {
+    if (!window.confirm(signOutQuestion(providerConnections.filter(c => c.credentialPresent).map(c => c.name)))) return;
+    for (const c of PROVIDER_CONNECTIONS) disconnectProvider(c.id);
+    clearOtherSavedKeys();
+    setConnectionRevision(n => n + 1);
+  }
 
   const addEntryAndTrack = React.useCallback((entry: HistoryEntry) => {
     addEntry(entry);
@@ -3568,7 +3575,7 @@ export default function App() {
               ⛨ <span className="bar-label">{archiveWords}</span>
             </button>
           </div>
-          <button className="btn btn-ghost btn-icon" onClick={handleLogout}>Log out</button>
+          <button className="btn btn-ghost btn-icon" onClick={handleLogout} title="Remove every provider's saved key from this browser. Asks first.">Log out</button>
         </div>
       </header>
 

@@ -41,6 +41,8 @@ import {requestHubJob} from '../../src/utils/hubSeed';
 import {researchDraft,snapshotResearch,researchHubSeed} from '../../src/utils/researchTarget';
 import { HubWorkspace } from '../../src/components/HubWorkspace';
 import { RoundtableWorkspace } from '../../src/components/RoundtableWorkspace';
+import { WelcomeLauncher } from '../../src/components/WelcomeLauncher';
+import { CompareAccountPage } from '../../src/pages/CompareAccount';
 import { StudioTopBar } from '../../src/components/StudioTopBar';
 import { newProject, newChat, loadProjects, saveProjects } from '../../src/utils/projectChat';
 import { ensureJobsLoaded, newJob, setJobs } from '../../src/utils/hub';
@@ -133,7 +135,30 @@ await provesAsync({claim:'roundtable.route_state',id:'v673.roundtable.legacy_rou
  await act(async()=>{root.root.findByType(StudioTopBar).props.onSwitchDestination('roundtable');await wait(450);});assert.equal(root.root.findByType(StudioSidebar).props.page,'roundtable');await close(root);
  const reload=await mount();await act(async()=>{await wait(40);});assert.equal(reload.root.findByType(StudioSidebar).props.page,'roundtable');assert.match(JSON.stringify(reload.toJSON()),/Preserved table history/);await close(reload);
 }));
-await provesAsync({claim:['roundtable.sacred_topbar','owner.08.11','owner.08.12'],id:'v673.roundtable.topbar_structure',evidence:['production-mount','production-behavior'],sourceRef:'App → StudioTopBar destination sequence and unchanged absolute search/ticket anchor geometry classes'},()=>onFakeClock(async wait=>{
+await provesAsync({claim:'v68813.s2.compare_retired',id:'v68813.s2.saved_compare_routes_restore_to_roundtable',evidence:['production-mount','production-behavior'],sourceRef:'App route restoration, navigate, Home doors, top bar → RoundtableWorkspace ← chatproj:compare; roundtable-account'},()=>onFakeClock(async wait=>{
+ const table=newProject('Kept table');table.chats[0].messages=[{id:'kept',role:'assistant',content:'Stored roundtable answer',ts:1,speaker:'gpt'}] as never;table.lastActiveChatId=table.chats[0].id;await saveProjects('compare',[table]);
+ const atRoundtable=(root:Root,what:string)=>{assert.equal(root.root.findByType(StudioSidebar).props.page,'roundtable',`${what}: page`);assert.equal(root.root.findByType(StudioTopBar).props.activeDestination,'roundtable',`${what}: top bar`);assert.equal(root.root.findAllByType(RoundtableWorkspace).length,1,`${what}: mounted`);};
+ const titles=(n:TestRenderer.ReactTestInstance)=>n.findAll(b=>b.type==='button').map(b=>`${b.children.filter(c=>typeof c==='string').join('')} ${b.props.title??''}`);
+ for(const saved of [{page:'compare',space:'compare'},{page:'compare-account',space:'compare'},{page:'gallery',space:'compare'}]){
+  sessionStorage.setItem('locai-navigation-v1',JSON.stringify({...saved,welcome:false}));const root=await mount();await act(async()=>{await wait(60);});
+  atRoundtable(root,saved.page);assert.match(JSON.stringify(root.toJSON()),/Stored roundtable answer/,`${saved.page}: the stored session loads`);await close(root);
+ }
+ assert.deepEqual((await loadProjects('compare'))[0]!.chats,table.chats,'the stored sessions are untouched');
+ sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'roundtable',space:'roundtable',welcome:true}));const root=await mount();await act(async()=>{await wait(60);});
+ const doors=root.root.findByType(WelcomeLauncher).findAll(b=>b.type==='button').map(b=>JSON.stringify(b.findAll(n=>typeof n.type==='string').map(n=>n.children.filter(c=>typeof c==='string'))));
+ assert.ok(doors.some(d=>d.includes('Roundtable')),'Home offers the Roundtable');assert.ok(!doors.some(d=>/\bCompare\b/.test(d)),'and no Compare door');
+ assert.ok(!titles(root.root.findByType(StudioTopBar)).some(t=>/compare/i.test(t)),'no Compare in the top bar');
+ // A request for a retired page while the app is running lands on the Roundtable too.
+ for(const page of ['compare','compare-account','compare-projects']){
+  await act(async()=>{root.root.findByType(StudioSidebar).props.onNavigate('gallery');await wait(40);});
+  await act(async()=>{root.root.findByType(StudioSidebar).props.onNavigate(page);await wait(40);});atRoundtable(root,page);
+ }
+ await act(async()=>{root.root.findByType(StudioSidebar).props.onNavigate('roundtable-account');await wait(40);});
+ assert.equal(root.root.findByType(StudioSidebar).props.page,'roundtable-account');assert.equal(root.root.findByType(StudioTopBar).props.activeDestination,'roundtable');
+ assert.equal(root.root.findAllByType(CompareAccountPage).length,1,'the Roundtable Account page opens');
+ assert.ok(!titles(root.root.findByType(StudioSidebar)).some(t=>/compare/i.test(t)),'the side list names no retired space');await close(root);
+}));
+await provesAsync({claim:['roundtable.sacred_topbar','owner.08.11','owner.08.12'],id:'v673.roundtable.topbar_structure',evidence:['production-mount','production-behavior'],sourceRef:'App → StudioTopBar destination sequence and search/ticket anchor structure, in the row'},()=>onFakeClock(async wait=>{
  const root=await mount(),bar=root.root.findByType(StudioTopBar);const tabs=bar.findByProps({className:'studio-dests'}).findAll(n=>n.type==='button').map(n=>n.props.title);
  assert.deepEqual(tabs.slice(0,6),['TIA: her companion, today, activity, memory, abilities and check-up','Provider-native image and video generation','Provider-native Chat and Code','Shared Projects and conversations','Collaborative tables and conversations','Multi-model jobs']);
  await act(async()=>{bar.findByProps({className:'studio-dests'}).findAllByType('button')[5].props.onClick();await wait(450);});assert.ok(root.root.findAllByType(HubWorkspace).length);

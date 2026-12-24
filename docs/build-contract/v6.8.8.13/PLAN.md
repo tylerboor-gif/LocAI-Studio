@@ -2,12 +2,12 @@
 
 TIA's mind moves out of the Chrome tab into its own process on Ty's Mac, so closing the tab no longer stops her. v6.8.8.14 (`pocket/`, the iPhone app's link) builds on it.
 
-**Where this outline comes from.** Ty's session 1 kickoff ([SESSION_1](SESSION_1.md)) fixes session 1 whole and says what sessions 3 to 5 use. The work list is [TIA_HOME](https://github.com/tylerboor-gif/LocAI-Studio/blob/design/tia-ios-companion/docs/ios-companion/TIA_HOME.md) (measured on v6.8.8.11). The kickoffs of sessions 2 to 5 are not written yet; where this page and a kickoff disagree, the kickoff wins.
+**Where this outline comes from.** Ty's session 1 kickoff ([SESSION_1](SESSION_1.md)) fixes session 1 whole and says what sessions 3 to 5 use. The work list is [TIA_HOME](https://github.com/tylerboor-gif/LocAI-Studio/blob/design/tia-ios-companion/docs/ios-companion/TIA_HOME.md) (measured on v6.8.8.11). The kickoffs of sessions 3 to 5 are not written yet; where this page and a kickoff disagree, the kickoff wins.
 
 | Session | What | Fixed by |
 |---|---|---|
 | **1** | Security cleanup: the leftover `grok.com` script, the Zero-egress check. Then every Swift change of the build: LocAI Vault, the Desktop Bridge, Media's first permission, barge-in, one pair of ears (D56) | Session 1's kickoff |
-| **2** | Not named in session 1's kickoff. No Swift | Its own kickoff |
+| **2** | Session 1's follow-ups, Compare retired, every shown switch sent, honest spend after Stop, Claude's output cap and cache, Gallery deletes, archived chats. No Swift | [SESSION_2](SESSION_2.md) |
 | **3** | TIA Home runs. The provider keys move from Chrome into LocAI Vault, live | Session 1's kickoff (A1.3) |
 | **4** | TIA Home, continued, against LocAI Vault | Session 1's kickoff (A1.3) |
 | **5** | TIA Home, continued, against LocAI Vault; then the close (Gate Z: the version, the pull request, Ty's grid and merge) | Session 1's kickoff; house rules |

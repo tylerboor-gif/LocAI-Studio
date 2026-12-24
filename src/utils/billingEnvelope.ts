@@ -8,6 +8,12 @@ const unboundedMedia = (provider: string, model: string, serialized: string) =>
   /"(?:input_image|input_audio|inlineData|inline_data|fileData|file_data|image_url|file_id)"/.test(serialized)
   || (provider === 'anthropic' && model === 'claude-haiku-5-5' && /"type":"image"/.test(serialized));
 
+/** v6.8.8.13 s2 (Gate B): tools with no price of their own and no pictures in their answers. What they read and write is this request's
+ *  own text, so its bytes and its cap already bound them. Taken for unpriced tools, they were removed under any dollar ceiling while
+ *  their switches stayed on. (Computer and browser use answer with pictures, which have no byte bound: a ceiling still leaves them out.) */
+const pricedByItsTokens = (provider: string, type: string): boolean =>
+  (provider === 'anthropic' && type.startsWith('tool_search_tool_')) || (provider === 'openai' && (type === 'tool_search' || type === 'apply_patch'));
+
 /** v6.8.8.12 Gate Z.0: a tool loop's next call resends what the provider has already counted, plus what is new. `tokens` is the
  *  provider's own count for the call before it (its input and its billed output); `appendedBytes` is the UTF-8 size of what was
  *  added since. A token is at least one byte, so the two together are still an upper bound, and no cache hit is assumed. */
@@ -24,7 +30,7 @@ export function boundedTextRequestUsd(provider: string, model: string, body: Rec
   const tools = body.tools as Array<{ type?: string }> | undefined;
   let hostedInput = 0, hostedFees = 0;
   for (const tool of tools ?? []) {
-    if (!tool.type || tool.type === 'function') continue;
+    if (!tool.type || tool.type === 'function' || pricedByItsTokens(provider, tool.type)) continue;
     const t = tool as Record<string, unknown>;
     const uses = Number(t.max_uses);
     if (provider !== 'anthropic' || !['web_search_20260318', 'web_fetch_20260318'].includes(tool.type) || !Number.isInteger(uses) || uses < 1 || uses > 20) return null;
@@ -112,7 +118,8 @@ const GEMINI_HOSTED_KEYS = ['google_search', 'googleSearch', 'google_search_retr
 
 /** Is this tool entry a hosted (provider-executed) tool whose cost the existing envelope can bound? */
 function boundedHostedTool(provider: string, tool: Record<string, unknown>): boolean {
-  const uses = Number(tool.max_uses);
+  const uses = Number(tool.max_uses), type = String(tool.type);
+  if (pricedByItsTokens(provider, type)) return true;
   return provider === 'anthropic' && ['web_search_20260318', 'web_fetch_20260318'].includes(String(tool.type)) && Number.isInteger(uses) && uses >= 1 && uses <= 20;
 }
 
@@ -152,9 +159,14 @@ export function withoutUnboundedHostedTools(provider: string, body: Record<strin
       const stripped = Object.fromEntries(Object.entries(tool).filter(([k]) => !GEMINI_HOSTED_KEYS.includes(k)));
       if (Object.keys(stripped).length) kept.push(stripped);
     }
+    /* A tool may be deferred only while there is a search tool to find it: Anthropic refuses a request in which all of them are. */
+    const search = kept.some(t => /^tool_search/.test(String((t as { type?: unknown }).type ?? '')));
+    if (!search) kept.forEach((t, i) => { if ((t as { defer_loading?: unknown }).defer_loading) { const { defer_loading: _deferred, ...plain } = t as Record<string, unknown>; kept[i] = plain; } });
     if (kept.length) next.tools = kept; else delete next.tools;
+    // Anthropic refuses a server that no toolset names.
+    if (provider === 'anthropic' && body.mcp_servers && !kept.some(t => (t as { type?: unknown }).type === 'mcp_toolset')) delete next.mcp_servers;
     const choice = body.tool_choice as unknown;
-    if (!kept.length || (choice && typeof choice === 'object' && typeof (choice as { type?: unknown }).type === 'string' && (choice as { type: string }).type !== 'function')) delete next.tool_choice;
+    if (!kept.length || (choice && typeof choice === 'object' && typeof (choice as { type?: unknown }).type === 'string' && !['function', 'none', 'auto'].includes((choice as { type: string }).type))) delete next.tool_choice;   // only a choice that names a removed tool goes with it
   }
   if (provider === 'alibaba' && body.enable_search === true) next.enable_search = false;
   return next;

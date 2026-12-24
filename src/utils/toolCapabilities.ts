@@ -158,10 +158,11 @@ export const TOOL_CAPABILITIES: Record<ProviderKey, ToolSpec[]> = {
         + 'Closer to the code interpreter than to Computer use.',
     },
     {
-      id: 'skills', wire: 'skills', execution: 'server',
+      id: 'skills', wire: 'shell', execution: 'server',
       glyph: '◆', label: 'Skills',
       blurb: 'Lets it load reusable instruction bundles you keep on your OpenAI account.',
-      detail: 'Configured on OpenAI\'s side. Nothing is sent from this app; the model asks for a skill by name.',
+      detail: 'Needs the IDs of skills on your OpenAI account. They run in a container on OpenAI\'s side.',
+      requiresConfig: 'skillIds',
     },
   ],
 

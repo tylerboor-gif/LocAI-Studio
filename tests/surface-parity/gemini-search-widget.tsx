@@ -99,7 +99,7 @@ await provesAsync({ claim: 'search.widget.regression', id: 'v67.search.ungrounde
     let r!: TestRenderer.ReactTestRenderer;
     await act(async () => { r = TestRenderer.create(<QuickAsk geminiKey="k" models={FALLBACK_CHAT} onSpend={() => {}} />); });
     await act(async () => { r.root.findByProps({ className: 'quickask-input' }).props.onFocus(); });
-    await act(async () => { r.root.findAll(n => n.type === 'input' && n.props.type === 'checkbox')[0].props.onChange({ target: { checked: false } }); });
+    await act(async () => { r.root.findByProps({ role: 'switch', 'aria-label': 'Ground with Google Search' }).props.onClick(); });
     await act(async () => { r.root.findByProps({ className: 'quickask-input' }).props.onChange({ target: { value: 'hi' } }); });
     await act(async () => { r.root.findByProps({ className: 'quickask-pill' }).props.onSubmit({ preventDefault() {} }); await tick(); });
     assert.equal(s.sent[0].body.tools, undefined);

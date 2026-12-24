@@ -1,4 +1,6 @@
 import '../support/setup';
+import '../support/viteGlob';
+import App from '../../src/App';
 import {strict as assert} from 'node:assert';
 import React,{act} from 'react';
 import TestRenderer from 'react-test-renderer';
@@ -46,7 +48,20 @@ provesStatic({claim:'navigation.retired_forge_uncomfy',id:'v680.retirement.safe_
  for(const page of ['compare','compare-account'])assert.deepEqual(canonicalNavigation({space:'compare',page}),{space:'roundtable',page:'roundtable'});
  assert.ok(existsSync('src/pages/ComfyImage.tsx'));for(const path of ['src/pages/ForgeImage.tsx','src/utils/forge.ts','src/pages/Compare.tsx','src/pages/CompareVideo.tsx'])assert.ok(!existsSync(path),path);
 });
-provesStatic({claim:'ux.v68_light_dark_shared_primitives',id:'v680.about.shared_composition',sourceRef:'About App utility order, scope tokens and responsive stylesheet (owner aesthetics pending)'},()=>{
- const app=readFileSync('src/App.tsx','utf8'),css=readFileSync('src/styles/50-v680-about.css','utf8');assert.ok(app.indexOf('locai-pill about-utility')>0&&app.indexOf('locai-pill about-utility')<app.indexOf('⛨ {archiveStale'));assert.ok(app.indexOf('⛨ {archiveStale')<app.indexOf('onClick={handleLogout}'));assert.match(css,/\.about-utility span\{display:none\}/);assert.match(css,/var\(--text\)/);assert.match(css,/max-width:650px/);assert.match(app,/onOpenAbout=\{\(\)=>navigate\('about-locai'\)\}/);
+await provesAsync({claim:'ux.v68_light_dark_shared_primitives',id:'v680.about.shared_composition',evidence:'production-mount',sourceRef:'mounted App top bar utility order and names, scope tokens and responsive stylesheet (owner aesthetics pending)'},async()=>{
+ document.cookie='';console.warn=()=>{};sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'connections',space:'xai',welcome:false}));
+ await act(async()=>{r=TestRenderer.create(<App/>);});await settle();
+ try{
+  const header=r.root.findAll(n=>n.type==='header'&&n.props.className==='topbar')[0];
+  const buttons=header.findByProps({className:'topbar-right'}).findAll(n=>n.type==='button');
+  const about=buttons.findIndex(n=>n.props['aria-label']==='About LocAI'),archive=buttons.findIndex(n=>/^Archive /.test(n.props['aria-label']??'')),out=buttons.findIndex(n=>text(n)==='Log out');
+  assert.ok(about>=0&&about<archive&&archive<out,`About, then the backup, then Log out (${about}, ${archive}, ${out})`);
+  /* Where the bar is short of room the words are hidden (.bar-label), so each button is named without them. */
+  for(const n of [buttons[about],buttons[archive]]){const words=n.findByProps({className:'bar-label'});assert.ok(text(words).length>0&&n.props['aria-label']===text(words),text(words));}
+  await act(async()=>buttons[about].props.onClick());await settle();assert.equal(r.root.findAllByType(AboutLocai).length,1,'About opens the guide');
+ }finally{await act(async()=>r.unmount());}
+});
+provesStatic({claim:'ux.v68_light_dark_shared_primitives',id:'v680.about.scoped_tokens_and_narrow_window',sourceRef:'styles/50-v680-about.css'},()=>{
+ const css=readFileSync('src/styles/50-v680-about.css','utf8');assert.match(css,/var\(--text\)/);assert.match(css,/max-width:650px/);
 });
 finishEvidenceSuite('mounted-ui');

@@ -93,11 +93,52 @@ async function send(c: Case, surface: Surface, choice: Choice, what: string): Pr
   return bodyOf(what, () => sender('made-up', messages, opts as never, no, no, no, signal()));
 }
 
-/* A switch's wire type is the registry's `wire`. It is found in the request's tool list, except that a file attachment search
-   travels as a part of the user's turn (`input_file`), not as a tool. Both places are read; nothing else is mapped. */
-function wireTypes(body: any): string[] {
-  const parts = (Array.isArray(body.input) ? body.input : []).flatMap((m: any) => Array.isArray(m?.content) ? m.content : []);
-  return [...(body.tools ?? []), ...parts].map((t: any) => String(t?.type));
+/* The whole entry each switch must put on the wire, as the provider documents it (OpenAI: the SDK's `Tool` types, openai 7.82.1
+   responses.d.ts). Written per switch, not per type string: Skills and Hosted shell are both a `shell` tool, told apart only by
+   what its container holds. A file attachment search travels as a part of the user's turn, not as a tool. */
+const ID = 'fixture-id';
+const claude: Record<string, object> = {
+  toolSearch: { type: 'tool_search_tool_regex_20251119', name: 'tool_search_tool_regex' },
+  webSearch: { type: 'web_search_20260318', name: 'web_search', max_uses: 5 },
+  urlContext: { type: 'web_fetch_20260318', name: 'web_fetch', max_uses: 5, max_content_tokens: 6000 },
+  codeInterpreter: { type: 'code_execution_20260521', name: 'code_execution' },
+  computerUse: { type: 'computer_toolset_20260801' }, browserUse: { type: 'browser_toolset_20260801' },
+};
+const SHAPES: Record<string, Record<string, object>> = {
+  anthropic: claude,
+  openai: {
+    webSearch: { type: 'web_search' }, codeInterpreter: { type: 'code_interpreter', container: { type: 'auto' } },
+    imageGeneration: { type: 'image_generation' }, fileSearch: { type: 'file_search', vector_store_ids: [ID], max_num_results: 10 },
+    computerUse: { type: 'computer' }, applyPatch: { type: 'apply_patch' }, toolSearch: { type: 'tool_search' },
+    hostedShell: { type: 'shell', environment: { type: 'container_auto' } },
+    skills: { type: 'shell', environment: { type: 'container_auto', skills: [{ type: 'skill_reference', skill_id: ID }] } },
+  },
+  gemini: {
+    webSearch: { type: 'google_search' }, codeInterpreter: { type: 'code_execution' }, urlContext: { type: 'url_context' },
+    mapsGrounding: { type: 'google_maps' }, computerUse: { type: 'computer_use', environment: 'browser', enable_prompt_injection_detection: true },
+    fileSearch: { type: 'file_search', file_search_store_names: [ID] },
+  },
+  xai: {
+    webSearch: { type: 'web_search' }, xSearch: { type: 'x_search' }, codeInterpreter: { type: 'code_interpreter' },
+    imageGeneration: { type: 'image_generation' }, fileSearch: { type: 'file_search', vector_store_ids: [ID], max_num_results: 10 },
+    attachmentSearch: { type: 'input_file', file_id: ID },
+  },
+};
+function expected(c: Case, surface: Surface, id: string): object {
+  const shape = SHAPES[c.provider]?.[id];
+  assert.ok(shape, `${c.provider}: the registry shows a switch "${id}" whose documented wire shape this test does not state`);
+  // Gemini's Interact panel is where the store's name is typed; this test types the name a store really has.
+  return c.provider === 'gemini' && surface === 'interact' && id === 'fileSearch' ? { ...shape, file_search_store_names: ['fileSearchStores/fixture'] } : shape;
+}
+/** Every provider-tool entry of the request, whole. */
+function wireEntries(body: any): any[] {
+  const parts = (Array.isArray(body.input) ? body.input : []).flatMap((m: any) => Array.isArray(m?.content) ? m.content : []).filter((p: any) => p?.type === 'input_file');
+  return [...(body.tools ?? []), ...parts];
+}
+const sorted = (entries: object[]) => entries.map(e => JSON.stringify(e, Object.keys(flat(e)).sort())).sort();
+function flat(v: unknown, keys: Record<string, true> = {}): Record<string, true> {
+  if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { keys[k] = true; flat(x, keys); }
+  return keys;
 }
 const settingsFor = (spec: ToolSpec, extra: Record<string, unknown> = {}) => ({ ...extra, [spec.id]: true, ...(spec.requiresConfig ? { [spec.requiresConfig]: 'fixture-id' } : {}) });
 
@@ -115,14 +156,14 @@ for (const c of CASES) for (const surface of ['interact', 'projects', 'roundtabl
     const shown = toolSwitchesFor(c.provider, c.model, surface);
     assert.ok(shown.length, `${c.model} ${surface}: the registry shows no switch at all, so this check would prove nothing`);
     await attempt(failures, async () => {
-      const off = wireTypes(await send(c, surface, {}, `${c.model} ${surface} all off`));
-      for (const s of shown) assert.ok(!off.includes(s.wire), `${c.model} ${surface}: every switch is off, yet ${s.wire} (${s.label}) was sent`);
+      const off = wireEntries(await send(c, surface, {}, `${c.model} ${surface} all off`));
+      assert.deepEqual(off, [], `${c.model} ${surface}: every switch is off, yet the request carries ${JSON.stringify(off)}`);
     });
     for (const spec of shown) await attempt(failures, async () => {
       const what = `${c.model} ${surface}, only "${spec.label}" on`;
-      const got = wireTypes(await send(c, surface, { on: settingsFor(spec) }, what));
-      assert.ok(got.includes(spec.wire), `${what}: ${spec.wire} is not in the request (it carries: ${got.join(', ') || 'no tools'})`);
-      for (const other of shown) if (other.wire !== spec.wire) assert.ok(!got.includes(other.wire), `${what}: ${other.wire} (${other.label}) was sent too`);
+      const got = wireEntries(await send(c, surface, { on: settingsFor(spec) }, what));
+      assert.deepEqual(got, [expected(c, surface, spec.id)], `${what}: the request carries ${JSON.stringify(got)}`);
+      assert.equal((expected(c, surface, spec.id) as { type: string }).type, spec.wire, `${what}: the registry names a wire type the documented shape does not have`);
     });
   });
 
@@ -162,9 +203,13 @@ for (const c of CASES) {
     // Even a seat whose saved settings carry them (an older table, a copied config) sends none of them.
     const all = toolsFor(c.provider, c.model).reduce((on, s) => settingsFor(s, on), {} as Record<string, unknown>);
     await attempt(failures, async () => {
-      const got = wireTypes(await send(c, 'roundtable', { on: all }, `${c.model} roundtable all on`));
-      for (const s of withheld) assert.ok(!got.includes(s.wire), `${c.model}: a Roundtable seat sent ${s.wire} (${s.label})`);
-      for (const s of toolSwitchesFor(c.provider, c.model, 'roundtable')) assert.ok(got.includes(s.wire), `${c.model} roundtable all on: ${s.wire} (${s.label}) is missing`);
+      const got = wireEntries(await send(c, 'roundtable', { on: all }, `${c.model} roundtable all on`));
+      for (const s of withheld) assert.ok(!got.some(e => e.type === s.wire), `${c.model}: a Roundtable seat sent ${s.wire} (${s.label})`);
+      // Skills live inside the shell's container, so the two switches are one entry: the one that holds the skills.
+      const ids = toolSwitchesFor(c.provider, c.model, 'roundtable').map(t => t.id);
+      const want = ids.filter(id => !(id === 'hostedShell' && ids.includes('skills'))).map(id => expected(c, 'roundtable', id));
+      // With tool search and no function of LocAI's own at the table, nothing else is added.
+      assert.deepEqual(sorted(got), sorted(want), `${c.model} roundtable all on: the request carries ${JSON.stringify(got)}`);
     });
   });
 }

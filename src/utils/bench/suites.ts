@@ -1057,6 +1057,32 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v68813-s1-vault-sim.ts',
   // v6.8.8.13 s1 A5 (Swift sim): one pair of ears (D56): the voice-input simulation's D56 rows and parity with remote-ears.mjs (the stand-in: scripts/tai-native/native-operations.test.mjs)
   'tests/live-session/v68813-s1-one-pair-of-ears.ts',
+  // v6.8.8.13 s2 Gate 0.2: an automation that must stay on this Mac, or Zero-egress, opens no outside page or search; an address edited on its card is checked again
+  'tests/live-session/v68813-s2-automation-web-pages.ts',
+  // v6.8.8.13 s2 Gate A: Compare is retired; every way in opens the Roundtable, whose stored conversations are untouched
+  'tests/mounted-ui/v68813-s2-compare-retired.tsx',
+  // v6.8.8.13 s2 Gate B: every switch and effort level a surface shows reaches the provider's request body, read from the registry
+  'tests/surface-parity/v68813-s2-visible-switches-sent.ts',
+  // v6.8.8.13 s2 Gate B: the composer's image control starts at Off, and no picture tool is sent until he picks one
+  'tests/mounted-ui/v68813-s2-image-off.tsx',
+  // v6.8.8.13 s2 C1: what he deletes or wipes in the Gallery stays gone after a reload; saved notes download and open whole
+  'tests/storage-integrity/v68813-s2-gallery-deletes-stay.tsx',
+  'tests/mounted-ui/v68813-s2-gallery-notes-ui.tsx',
+  // v6.8.8.13 s2 C2: a request stopped after it left is settled and booked once, never as $0.00 (the wire; then Interact, Roundtable, Projects)
+  'tests/provider-wire/v68813-s2-stop-is-booked-wire.ts',
+  'tests/provider-wire/v68813-s2-stop-is-booked.tsx',
+  // v6.8.8.13 s2 C3: Claude's output cap follows effort and fits a strict budget; the cut is said; the prompt cache is on and its turns are priced whole
+  'tests/provider-wire/v68813-s2-claude-chats.ts',
+  // v6.8.8.13 s2 C2, C3: a reply that broke off is not a finished one; running totals; the last round, a page read, a pause and a card for Claude; a seat its budget cut short
+  'tests/provider-wire/v68813-s2-broken-replies.tsx',
+  // v6.8.8.13 s2 Gate B: OpenAI's computer, file edits, shell, skills and tool search, asked and answered in OpenAI's own shapes; what a dollar ceiling takes out is said
+  'tests/provider-wire/v68813-s2-openai-tool-answers.ts',
+  // v6.8.8.13 s2 C4: archived chats are listed, read without being written to, restored and deleted
+  'tests/mounted-ui/v68813-s2-archived-chats.tsx',
+  // v6.8.8.13 s2 C5: nothing in the top bar covers anything, 1100 to 1920 px (real Chrome); the Hub box's words go to the hand set-up; Log out removes every key and nothing else
+  'tests/mounted-ui/v68813-s2-topbar-layout.tsx',
+  'tests/mounted-ui/v68813-s2-by-hand-carries-text.tsx',
+  'tests/mounted-ui/v68813-s2-logout-clears-keys.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
@@ -1236,6 +1262,7 @@ export const RETIRED_CLAIMS: readonly RetiredClaim[] = [
   { claim: 'v6833.ollama.stale_seat_never_dispatched', retiredIn: '6.8.7.3', authorization: "Ty, 2026-11-14 (v6.8.7.3 Owner Checkpoint B, RESUME question 2): yes, mark the five old Ollama claims retired", reason: 'Feature removed: Ollama was taken out in v6.8.7.2 Gate 0 (no local Ollama worker, seat or install list is left to prove).' },
   { claim: 'v6833.ollama.text_capability_required', retiredIn: '6.8.7.3', authorization: "Ty, 2026-11-14 (v6.8.7.3 Owner Checkpoint B, RESUME question 2): yes, mark the five old Ollama claims retired", reason: 'Feature removed: Ollama was taken out in v6.8.7.2 Gate 0 (no local Ollama worker, seat or install list is left to prove).' },
   { claim: 'governor.evidence', file: 'tests/provider-wire/governor-decisions.ts', retiredIn: '6.8.7.3', authorization: "Ty, 2026-11-14 (v6.8.7.3 Owner Checkpoint B, RESUME question 2): yes, mark the five old Ollama claims retired", reason: "Feature removed: this file's one governor.evidence check was Ollama's text readiness (v6.8.7.2 Gate 0). tests/storage-integrity/governor-evidence.ts still makes the claim." },
+  { claim: 'gemini.surface.compare_preserved', retiredIn: '6.8.8.13', authorization: "Ty, 2026-12-24 (v6.8.8.13 session 2 kickoff, 0.2 and Gate A): the Compare space is permanently retired", reason: 'Feature removed: the Compare space and its Gemini sender are gone (v6.8.8.13 session 2, Gate A). Gemini on the Roundtable, Interact, Projects and the Hub keeps its own claims.' },
 ];
 export const isRetiredClaim = (claim: string, file?: string) => RETIRED_CLAIMS.some(r => r.claim === claim && (!r.file || r.file === file?.replace(/\\/g, '/')));
 export const isRetiredTest = (path: string) => RETIRED_TESTS.some(r => r.file === path.replace(/\\/g, '/'));

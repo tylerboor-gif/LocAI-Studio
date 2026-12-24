@@ -64,7 +64,7 @@ const countMarkers = (v: unknown): number => (JSON.stringify(v ?? null).match(/"
  * `expectedReuses` is the caller's honest expectation: ≥1 when a tool loop or a continuing conversation will resend
  * the same prefix; 0 for a one-shot request (then nothing is marked — a lone write costs more than it saves).
  */
-export function planAnthropicCache(input: { model: string; body: Record<string, unknown>; mode: EconomicsOptimizationMode; expectedReuses: number; /** false: the next request will not start with this history, so only the system prompt and tools are marked */ history?: boolean; fast?: boolean; /** the multiples the sender settles this model's cache usage with, used only when the model has no exact cache rates */ settlement?: { readMultiple: number; writeMultiple: number } }): CachePlan {
+export function planAnthropicCache(input: { model: string; body: Record<string, unknown>; mode: EconomicsOptimizationMode; expectedReuses: number; /** how far the next request will start with this history: all of it, all but the newest message, or not at all */ history?: 'newest' | 'before-newest' | 'none'; fast?: boolean; /** the multiples the sender settles this model's cache usage with, used only when the model has no exact cache rates */ settlement?: { readMultiple: number; writeMultiple: number } }): CachePlan {
   const { body } = input;
   const none = (reason: string, extra: Partial<CachePlan> = {}): CachePlan => ({ apply: false, reason, body, breakpoints: [], ...extra });
   if (input.mode !== 'apply') return none(`optimizer ${input.mode}: wire unchanged`);
@@ -78,8 +78,10 @@ export function planAnthropicCache(input: { model: string; body: Record<string, 
     const tools = Array.isArray(body.tools) ? body.tools as Array<Record<string, unknown>> : [];
     /* v6.8.8.13 s2 (C3): what a marker caches is everything before it, so the history's marker is worth setting once the whole
        request is large enough, even when the system prompt alone is not (a long chat with a short prompt was never cached). */
-    const stable = textTokenEstimate({ tools, system: body.system }).likely, history = input.history !== false;
-    const prefixTokens = history ? textTokenEstimate({ tools, system: body.system, messages: body.messages }).likely : stable;
+    const stable = textTokenEstimate({ tools, system: body.system }).likely;
+    const sent = Array.isArray(body.messages) ? body.messages as Array<Record<string, unknown>> : [];
+    const upTo = input.history === 'none' ? -1 : sent.length - (input.history === 'before-newest' ? 2 : 1);
+    const prefixTokens = upTo >= 0 ? textTokenEstimate({ tools, system: body.system, messages: sent.slice(0, upTo + 1) }).likely : stable;
     if (prefixTokens < ANTHROPIC_MIN_CACHE_PREFIX_TOKENS) return none(`stable prefix ≈${prefixTokens} tokens is below the ${ANTHROPIC_MIN_CACHE_PREFIX_TOKENS}-token cacheable floor: unchanged`, { breakEven: be, prefixTokens });
 
     const next: Record<string, unknown> = { ...body };
@@ -92,8 +94,7 @@ export function planAnthropicCache(input: { model: string; body: Record<string, 
       if (i >= 0) { next.tools = tools.map((t, j) => j === i ? { ...t, cache_control: marker } : t); breakpoints.push('last-tool'); }
     }
     /* A second marker on the newest message makes a growing tool-loop / conversation history reusable next round. */
-    const messages = Array.isArray(body.messages) ? body.messages as Array<Record<string, unknown>> : [];
-    const last = history ? messages[messages.length - 1] : undefined;
+    const last = upTo >= 0 ? sent[upTo] : undefined;
     if (last) {
       const content = last.content;
       let blocks: Array<Record<string, unknown>> | null = null;
@@ -102,7 +103,7 @@ export function planAnthropicCache(input: { model: string; body: Record<string, 
         const k = (content as Array<Record<string, unknown>>).map(b => ['text', 'tool_result', 'image', 'document'].includes(String(b.type))).lastIndexOf(true);
         if (k >= 0) blocks = (content as Array<Record<string, unknown>>).map((b, j) => j === k ? { ...b, cache_control: marker } : b);
       }
-      if (blocks) { next.messages = [...messages.slice(0, -1), { ...last, content: blocks }]; breakpoints.push('last-message'); }
+      if (blocks) { next.messages = sent.map((m, i) => (i === upTo ? { ...m, content: blocks } : m)); breakpoints.push('last-message'); }
     }
     if (!breakpoints.length) return none('no cacheable block found: unchanged', { breakEven: be, prefixTokens });
     if (countMarkers(next) > ANTHROPIC_MAX_BREAKPOINTS) return none('marker limit would be exceeded: unchanged', { breakEven: be, prefixTokens });

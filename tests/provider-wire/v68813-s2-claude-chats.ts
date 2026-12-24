@@ -7,7 +7,8 @@ import { strict as assert } from 'node:assert';
 import React, { act } from 'react';
 import TestRenderer from 'react-test-renderer';
 import { makeClaudeSender, makeClaudeProjectSender, makeRunRoundtableSpeaker } from '../../src/utils/senders';
-import { outputLimitNotice, CLAUDE_PRICING } from '../../src/utils/anthropic';
+import { CLAUDE_PRICING } from '../../src/utils/anthropic';
+import { outputLimitNotice } from '../../src/utils/outputLimit';
 import { claudeChatCap, resolveProductionRequest } from '../../src/utils/modelContract';
 import { resolveHubRequest } from '../../src/utils/hubModelContract';
 import { EXACT_MODEL_CONTRACTS } from '../../src/data/exactModelContracts';
@@ -121,9 +122,13 @@ await provesAsync({ ...C, id: 'v68813.s2.claude_hard_stop_holds_the_sent_cap', s
     assert.equal(wide.body.max_tokens, 64_000);
     assert.ok(wide.held >= 64_000 * 10 / 1e6, `${s}: the hold covers 64,000 output tokens at $10/M, got ${wide.held}`);
     await refused(wide.held - 0.01, { maxTokens: 64_000 }, 'a cap he chose is not shrunk, so a ceiling just under its bound refuses');
+    /* A default cap grows past 8,192 only while the request holds at most a quarter of what the budget has left. */
+    assert.equal((await send(wide.held * 4 + 0.01)).body.max_tokens, 64_000, `${s}: four times the bound is left, so the whole cap`);
+    const under = await send(wide.held * 4 - 0.04);
+    assert.ok(under.body.max_tokens < 64_000 && under.held <= (wide.held * 4 - 0.04) / 4 + 1e-9, `${s}: held ${under.held} must be within a quarter, sent ${under.body.max_tokens}`);
     const fitted = await send(wide.held - 0.01, {}, { stop: 'max_tokens', text: 'half' });
     assert.ok(fitted.body.max_tokens < 64_000 && fitted.body.max_tokens > 8_192, `${s}: a cap nobody chose gives way to the budget, sent ${fitted.body.max_tokens}`);
-    assert.ok(fitted.held <= wide.held - 0.01 + 1e-9, `${s}: and what is held fits under the ceiling`);
+    assert.ok(fitted.held <= (wide.held - 0.01) / 4 + 1e-9, `${s}: and what is held leaves three quarters of the ceiling for what comes after, got ${fitted.held}`);
     assert.ok(fitted.g.chunks.endsWith(outputLimitNotice(fitted.body.max_tokens)), `${s}: the notice names the fitted cap that was sent`);
     const least = boundedTextRequestUsd('anthropic', model, { ...wide.body, max_tokens: 8_192 })!;
     assert.equal((await send(least + 0.0005)).body.max_tokens <= 8_300, true, `${s}: a budget with room for little more than 8,192 still sends`);
@@ -188,6 +193,17 @@ await provesAsync({ ...C, id: 'v68813.s2.hub_and_tia_cache_as_before', sourceRef
     assert.equal(markers(bodies[n]), 0, 'TIA is not one of these conversations');
     assert.equal(bodies[n].max_tokens, 1024, 'the cap chosen for TIA is what is sent');
   } finally { resetPaidBrainForTests(); setPaidBrainAllowed(false); }
+});
+
+await provesAsync({ ...C, id: 'v68813.s2.claude_chat_cache_marks_before_text_that_will_not_come_again', sourceRef: 'ChatConfig lastMessageChanges → senders.ts → cacheWire history before-newest' }, async () => {
+  const marked = (m: any) => Array.isArray(m.content) && !!m.content.at(-1).cache_control;
+  const talk = [u('turn 1 '.repeat(800)), as('a'), u('[attached file, this turn only] turn 2')];
+  for (const lastMessageChanges of [false, true]) {
+    reply = say(); const n = bodies.length, g = got();
+    await makeClaudeSender({ runAppToolRef: { current: null } } as never)('made-up', talk as never, { model: MODEL, systemPrompt: 'Be brief.', temperature: 1, cacheIdentity: freshKey(), lastMessageChanges } as never, g.onChunk, () => {}, g.onDone as never);
+    assert.deepEqual(bodies[n].messages.map(marked), lastMessageChanges ? [false, true, false] : [false, false, true],
+      lastMessageChanges ? 'the next request will not hold the file, so the history is marked before it' : 'a plain message is marked itself');
+  }
 });
 
 /* ── (c) money ── */
@@ -256,15 +272,16 @@ await provesAsync({ ...C, id: 'v68813.s2.claude_computer_action_reaches_the_card
     { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{}' } }, { type: 'content_block_stop', index: 0 },
     { type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 10 } }, { type: 'message_stop' }] : turnEvents({ text: 'I see it.' });
   const start = bodies.length;
-  const raised: string[] = [];
+  const raised: string[] = [], seen: Array<Record<string, unknown>> = [];
   /* The card is his: he attaches a screenshot to it and sends it. */
-  const off = subscribeApprovals(() => { for (const a of getPendingApprovals()) { raised.push(a.name); queueMicrotask(() => settleApproval(a.id, { approved: true, args: { ...a.args, screenshot: `data:image/png;base64,${PNG}` } })); } });
+  const off = subscribeApprovals(() => { for (const a of getPendingApprovals()) { raised.push(a.name); seen.push(a.args); queueMicrotask(() => settleApproval(a.id, { approved: true, args: { ...a.args, screenshot: `data:image/png;base64,${PNG}` } })); } });
   const run = makeRunAppTool({ activeSpace: 'claude' } as never);
   const g = got();
   try {
     await makeClaudeSender({ runAppToolRef: { current: run } } as never)('made-up', HELLO as never, { model: MODEL, systemPrompt: '', temperature: 1, computerUse: true } as never, g.onChunk, () => {}, g.onDone as never);
   } finally { off(); }
-  assert.deepEqual([...new Set(raised)], ['screenshot'], 'the action raised the ordinary approval card');
+  assert.deepEqual([...new Set(raised)], ['computer'], 'the action raised the ordinary computer card');
+  assert.equal(seen[0]?.action, 'screenshot', 'with the action Claude asked for inside');
   assert.equal(bodies.length - start, 2, 'the turn went on with the result');
   assert.ok(bodies[start].tools.some((t: any) => t.type === 'computer_toolset_20260801'), 'the switch offered the toolset');
   const [result] = bodies[start + 1].messages.at(-1).content;

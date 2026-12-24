@@ -9,7 +9,7 @@ import { connectionGeneration, observeModelAvailability, observeModelSuccess } f
 import { boundedExecutionWire } from './executionReservation';
 import { knownTextRequestUsd, textAdmissionEnvelope, windowBoundUsd, withoutUnboundedHostedTools } from './billingEnvelope';
 import { cacheUsageDetails } from './frontierBilling';
-import { combineBillingReceipts } from './billingReceipt';
+import { combineBillingReceipts, knownUsdOf } from './billingReceipt';
 import { settlementEconomics } from './executionEconomics';
 // ── inferenceBroker.ts (v6.2) — ONE GATE FOR BILLABLE REQUESTS ──────────────
 // This is intentionally small. Provider adapters keep their native schemas;
@@ -473,9 +473,16 @@ export function carryInterruptedUsage<E>(error: E, receipts: UsageReceipt[]): E 
   if (!error || typeof error !== 'object') return error;
   const own = (error as EndedEarly).inferenceUsage;
   const all = own && !receipts.includes(own) ? [...receipts, own] : receipts;
-  if (all.length) (error as EndedEarly).inferenceUsage = all.length === 1 ? all[0] : combineBillingReceipts(all);
+  if (!all.length) return error;
+  const turn = all.length === 1 ? all[0] : combineBillingReceipts(all)!;
+  /* The rounds that did settle are still known money, also when the stopped one had counted nothing. */
+  const known = all.length > 1 && turn.usd == null ? knownUsdOf(all) : undefined;
+  if (known != null) turn.billing = { ...turn.billing, knownSubtotalUsd: known };
+  (error as EndedEarly).inferenceUsage = turn;
   return error;
 }
+/** The hosted tools a dollar ceiling took out of this request before it was sent, by wire name. */
+export const withheldTools = (res: Response): string[] => (res as Response & { locaiWithheldHostedTools?: string[] }).locaiWithheldHostedTools ?? [];
 /** The receipt an ended turn carries, taken off it: a turn is booked once. */
 export function takeInterruptedUsage(error: unknown): UsageReceipt | undefined {
   if (!error || typeof error !== 'object') return undefined;

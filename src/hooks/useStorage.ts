@@ -652,9 +652,12 @@ export function getTeamId(): string {
 export function saveTeamId(id: string) {
   localStorage.setItem('grok_team_id', id);
 }
+/** Fired when the management key is removed, wherever that was asked: the Account page stays mounted and holds what it read with it. */
+export const MGMT_CLEARED_EVENT = 'locai:xai-management-cleared';
 export function clearMgmtCredentials() {
   localStorage.removeItem('grok_mgmt_key');
   localStorage.removeItem('grok_team_id');
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(MGMT_CLEARED_EVENT));
 }
 
 // ── Last export timestamp (auto & manual) ───────────────────────────────────

@@ -10,7 +10,7 @@ import { ConversationEvidence } from '../components/ConversationEvidence';
 import { combineBillingReceipts } from '../utils/billingReceipt';
 import { takeInterruptedUsage } from '../utils/inferenceBroker';
 import { usageSpendTruth } from '../utils/hubSpendTruth';
-import { hostedToolOptions, type ToolSwitches } from '../utils/modelRequestOptions';
+import { hostedToolOptions, lastRequestTools, type ToolSwitches } from '../utils/modelRequestOptions';
 import type { UsageReceipt } from '../utils/requestTrace';
 import { createLocaiSourceAuthority, SOURCE_TOOL_NAMES, type LocaiSourceAuthority } from '../utils/locaiSourceAuthority';
 import { useRecoveredState, isRecoveryFiles } from '../hooks/useRecoveredState';
@@ -569,10 +569,11 @@ function LiveChatPage({ reading, qualificationInsertion,onQualificationInserted,
   const capFor = registryKeyFor(speaker) === 'anthropic' ? undefined : config.maxTokens;
   /* v6.8.8.13 s2 (C2): a turn that was stopped, or dropped, after its request had left. What is known of its cost is booked like
      any turn's; the rest is unresolved, on the message and in the ledger, instead of $0.00. */
+  const turnWriter = useRef(setMessages);
   const bookInterrupted = (messageId: string, receipt: UsageReceipt | undefined) => {
     if (!receipt) return;
     const known = usageSpendTruth(receipt).knownUsd;
-    setMessages(prev => prev.map(m => m.id !== messageId ? m : {
+    turnWriter.current(prev => prev.map(m => m.id !== messageId ? m : {
       ...m, receipt: combineBillingReceipts([m.receipt, receipt].filter((r): r is UsageReceipt => !!r)),
       inputTokens: (m.inputTokens ?? 0) + (receipt.inputTokens ?? 0), outputTokens: (m.outputTokens ?? 0) + (receipt.outputTokens ?? 0),
       cost: (m.cost ?? 0) + known, costEstimated: true,
@@ -756,6 +757,9 @@ interface PendingBatch {
      *  the continuation's `appTools`. */
     round = 0,
   ) {
+    /* v6.8.8.13 s2: this turn's own conversation. The page's `setMessages` follows the chat on screen, and a tool round can end
+       after he has switched to another one: its answer was then written there. */
+    const setMessages = turnWriter.current;
     // v5.0.5 — one clock per turn, started before the request goes out, so the
     // figure reported is the whole round trip rather than the tail of it.
     const turnStartedAt = performance.now();
@@ -951,7 +955,7 @@ interface PendingBatch {
           // v5.2.7.1 — undefined means ON. See the note on ChatConfig.memory.
           memory: diagnosisResolvedRef.current ? diagnosisResolvedRef.current.memory : config.memory !== false,
           parallelTools: config.parallelTools,
-          maxToolRounds: diagnosisResolvedRef.current ? diagnosisResolvedRef.current.toolRounds : config.toolRounds,
+          maxToolRounds: diagnosisResolvedRef.current?.toolRounds ?? config.toolRounds ?? DEFAULT_TOOL_ROUNDS,
           onMcpDebug: ({ phase, detail }) => logWork({
             kind: 'hosted', provider: speaker, model: config.model, tool: 'mcp',
             title: phase === 'tools' ? `Tools sent with this request — ${detail}`
@@ -970,7 +974,7 @@ interface PendingBatch {
           maxTokens: capFor,
           // v4.7 — already filtered for this provider by mcpForRequest upstream.
           mcpServers,
-          webSearch: false, ...hostedToolsOf(continuationModel),
+          webSearch: false, ...(round + 1 >= maxRounds ? lastRequestTools(registryKeyFor(speaker), hostedToolsOf(continuationModel)) : hostedToolsOf(continuationModel)),
           reasoningEffort: config.reasoningEffort,
           supportsReasoning: effortFor(providerOf(speaker), continuationModel).levels.length > 0,
           apiBase,
@@ -1412,6 +1416,7 @@ interface PendingBatch {
       timestamp: Date.now(),
     };
 
+    turnWriter.current = setMessages;
     setMessages(prev => [...prev, userMsg, assistantMsg]);
     setInput('');
     setImageDataUri('');
@@ -1474,7 +1479,8 @@ interface PendingBatch {
           // v5.2.7.1 — undefined means ON. See the note on ChatConfig.memory.
           memory: resolved ? resolved.memory : config.memory !== false,
           parallelTools: config.parallelTools,
-          maxToolRounds: resolved ? resolved.toolRounds : config.toolRounds,
+          maxToolRounds: resolved?.toolRounds ?? config.toolRounds ?? DEFAULT_TOOL_ROUNDS,   // the number the settings show
+          lastMessageChanges: !!outgoingBlock,
           onMcpDebug: ({ phase, detail }) => logWork({
             kind: 'hosted', provider: speaker, model: config.model, tool: 'mcp',
             title: phase === 'tools' ? `Tools sent with this request — ${detail}`
@@ -1761,7 +1767,8 @@ interface PendingBatch {
       }
       sealBatch(cid => { if (!stoppedRef.current) void continueAfterBatch(cid, 0); });
     } catch (e) {
-      bookInterrupted(assistantId, takeInterruptedUsage(e));
+      const left = takeInterruptedUsage(e);
+      bookInterrupted(assistantId, left);
       noteSettled(
         e instanceof Error && e.name === 'AbortError' ? 'aborted' : 'error',
         e instanceof Error ? e.message : undefined,
@@ -1785,7 +1792,7 @@ interface PendingBatch {
       setImagePartial(null);
       setMessages(prev => prev.map(m =>
         m.id === assistantId
-          ? { ...m, isStreaming: false, isSearching: false, content: m.content || `⚠ ${errText}`, failure: structuredConversationFailure(e) }
+          ? { ...m, isStreaming: false, isSearching: false, content: m.content || `⚠ ${errText}`, failure: structuredConversationFailure(e, e instanceof Error && e.name === 'AbortError' ? { sentToProvider: !!left || !!m.receipt } : {}) }
           : m
       ));
     } finally {

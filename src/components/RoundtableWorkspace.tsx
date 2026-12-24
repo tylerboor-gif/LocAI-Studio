@@ -16,7 +16,7 @@ import {useScopedError} from '../utils/scopedError';
 import { publishWorkspaceNavigation } from '../utils/workspaceNavigation';
 import { WorkspaceParentNav } from './WorkspaceParentNav';
 import { ConversationEvidence } from './ConversationEvidence';
-import { ProviderStoreTool } from './ProviderStoreTool';
+import { ProviderStoreTool, storeToolLabel } from './ProviderStoreTool';
 import { createLocaiSourceAuthority, SOURCE_TOOL_NAMES, type LocaiSourceAuthority } from '../utils/locaiSourceAuthority';
 import { fileBytes } from '../utils/executionFiles';
 import { combineBillingReceipts } from '../utils/billingReceipt';
@@ -67,7 +67,7 @@ import { encode } from 'gpt-tokenizer';
 import { toolsFor } from '../utils/toolCapabilities';
 import { snapToolFlags } from '../utils/railFor';
 import { takeInterruptedUsage } from '../utils/inferenceBroker';
-import { outputLimitNotice } from '../utils/anthropic';
+import { outputLimitNotice } from '../utils/outputLimit';
 import { toolSwitchesFor, SAVED_TOOL_ALIASES } from '../utils/modelRequestOptions';
 import { usageSpendTruth } from '../utils/hubSpendTruth';
 import { shouldRecoverSeat, applyRecoveryPolicy } from '../utils/hubRecovery';
@@ -141,7 +141,7 @@ export interface SpeakerRunArgs {
   /** v6.6.6.6 Gate E3 — Fast Mode, only ever set from an admitted Hub request. */
   speed?: 'fast';
   thinkingBudget?: number;
-  onFinishReason?: (reason: string) => void;
+  onFinishReason?: (reason: string, /** the output cap that was sent, where the sender knows it */ cap?: number) => void;
   system: string;
   messages: Array<{ role: 'user' | 'assistant'; content: string | Array<{ type: string; text?: string; input_audio?: { data: string; format: string } }> }>;
   onChunk: (d: string) => void;
@@ -649,6 +649,7 @@ export function RoundtableWorkspace({
         const nextRate = canonicalTextRates(registryKeyFor(speaker), model, model === 'claude-haiku-5-5' ? estimatedInputTokens : 0)?.rates;
         const reserveInput = nextRate && model === 'claude-haiku-5-5' ? Math.max(nextRate.input, ('cacheWrite' in nextRate ? nextRate.cacheWrite : 0) ?? 0, ('cacheWrite1h' in nextRate ? nextRate.cacheWrite1h : 0) ?? 0) : nextRate?.input;
         const outputAllowance = seatParamsFor(cfg, speaker).maxTokens ?? ROUNDTABLE_OUTPUT_ALLOWANCE;
+        let sentCap = outputAllowance;   // a strict budget may have shrunk it (anthropic.ts fittedCap)
         const projectedUpperUsd = nextRate ? (estimatedInputTokens * reserveInput! + outputAllowance * nextRate.output) / 1_000_000 : null;
         const tools: SpeakerTools = { ...(cfg.tools?.[speaker] ?? {}) };
         if (editorialActive && editorialAssignments['Launch Coach'] === speaker) {
@@ -704,7 +705,7 @@ export function RoundtableWorkspace({
             onChunk: d => { acc += d; setActiveLen(acc.length); setStreaming(acc); },
             onCost: (usd, receipt) => { cost += usd; if (receipt) receipts.push(receipt); },
             onUsage: u => { usedIn += u.inputTokens; usedOut += u.outputTokens; },
-            onFinishReason: reason => { finishReason = reason; },
+            onFinishReason: (reason, cap) => { finishReason = reason; sentCap = cap ?? sentCap; },
             onToolEvent: event => { toolEvents.push(event); },
             signal: ctrl.signal,
             trace: {
@@ -776,6 +777,7 @@ export function RoundtableWorkspace({
               : verdict.failureClass === 'empty-completion-tool-narration'
                 ? 'You used tools but did not produce a settled answer. Give the actual seat contribution now, in prose. Do not call any more tools.'
                 : 'You read the files but did not say anything. Give your answer now, in prose. Do not call any more tools.';
+            const cutBy = finishReason;
             try {
               finishReason = undefined;
               await runSpeaker({
@@ -798,15 +800,21 @@ export function RoundtableWorkspace({
                 onUsage: u => { usedIn += u.inputTokens; usedOut += u.outputTokens; },
                 signal: ctrl.signal,
                 trace: { actionId, surface: 'roundtable', kind: 'recovery', budget, requestedTranscriptMode: tMode },
-                onFinishReason: reason => { finishReason = reason; },
+                onFinishReason: (reason, cap) => { finishReason = reason; sentCap = cap ?? sentCap; },
                 maxToolRounds: 1,
                 tools: {},
               });
               seatFailed = false; turnFailure = undefined; failureReason = '';
             } catch (e) {
               bookEnded(e);
+              if (acc.trim() && refusalScopeOf(e)) {
+                /* v6.8.8.13 s2 (C3): the budget had no room left for the continuation. The answer he paid for stands, cut where it was,
+                   and says so; it was filed as a seat that was never sent, and the other seats did not hear it. */
+                finishReason = cutBy;
+              } else {
               turnFailure = structuredConversationFailure(e, { provider: speaker, model }); failureReason = turnFailure.safeMessage;
               seatFailed = true;
+              }
               // The retry is a courtesy. If it fails, the placeholder below is
               // still an honest record of what happened.
             }
@@ -818,7 +826,7 @@ export function RoundtableWorkspace({
         // showing, so it is recorded with visible text rather than dropped.
         const terminal = shouldRecoverSeat(acc, toolCalls, finishReason);
         /* v6.8.8.13 s2 (C3): still at the cap after the one continuation. Said in the answer, not only in the seat's dot. */
-        if (!seatFailed && terminal.failureClass === 'truncated') acc = `${acc.trim() ? `${acc}\n\n` : ''}${outputLimitNotice(outputAllowance)}`;
+        if (!seatFailed && terminal.failureClass === 'truncated') acc = `${acc.trim() ? `${acc}\n\n` : ''}${outputLimitNotice(sentCap)}`;
         setSeatOutcomes(prev => ({ ...prev, [speaker]: seatFailed ? 'failed' : terminal.failureClass === 'truncated' ? 'truncated' : terminal.recover ? 'unsettled' : 'success' }));
         const acc2 = acc.trim()
           ? acc
@@ -868,7 +876,7 @@ export function RoundtableWorkspace({
           ...(usedIn || usedOut ? { inputTokens: usedIn, outputTokens: usedOut } : {}),
           wallMs: Math.round(performance.now() - seatStartedAt),
         }) : undefined;
-        if (executionId) bridgeOutcome({ surface: 'roundtable', executionIds: [executionId], status: seatFailed ? 'failed' : 'succeeded', projectId: project.id, conversationId: chat.id, taskId: turnId, failureClass: seatFailed ? 'seat-failed' : undefined });
+        if (executionId) bridgeOutcome({ surface: 'roundtable', executionIds: [executionId], status: ctrl.signal.aborted ? 'abandoned' : seatFailed ? 'failed' : 'succeeded', projectId: project.id, conversationId: chat.id, taskId: turnId, failureClass: seatFailed && !ctrl.signal.aborted ? 'seat-failed' : undefined });
         /* v6.8.2.2 — Advisory: ONE loud, nonblocking notice when known ledger spend crosses the target. */
         if (!enforce && !advisoryAlerted && posture.targetUsd > 0) {
           const snap = budgetSnapshot(budget);
@@ -1536,7 +1544,7 @@ export function RoundtableWorkspace({
                             fileSearch: 'Files',
                           };
                           const label = short[key] ?? spec.label;
-                          if(spec.requiresConfig) return <ProviderStoreTool key={key} provider={registryKeyFor(sp)} field={spec.requiresConfig} value={String((tools as Record<string,unknown>)[spec.requiresConfig]??'')} enabled={onT} label={key==='attachmentSearch'?'Attachments':'Files'} onChange={(v,next)=>patchRoundtable({tools:{...cfg.tools,[sp]:{...tools,[spec.requiresConfig!]:v,[key]:next}}})}/>;
+                          if(spec.requiresConfig) return <ProviderStoreTool key={key} provider={registryKeyFor(sp)} field={spec.requiresConfig} value={String((tools as Record<string,unknown>)[spec.requiresConfig]??'')} enabled={onT} label={storeToolLabel(key)} onChange={(v,next)=>patchRoundtable({tools:{...cfg.tools,[sp]:{...tools,[spec.requiresConfig!]:v,[key]:next}}})}/>;
                           return (
                             <span key={key}><button type="button"
                               onClick={() => {

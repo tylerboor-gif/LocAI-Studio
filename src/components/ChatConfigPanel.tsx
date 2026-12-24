@@ -3,7 +3,7 @@ export { CapabilitySwitch } from './CapabilitySwitch';
 import { FastModeControl } from './FastModeControl';
 import {normalSurfacePriceGate} from '../utils/normalSurfacePricing';
 import {activeAlibabaProfile} from '../utils/providerConnections';
-import { ProviderStoreTool } from './ProviderStoreTool';
+import { ProviderStoreTool, storeToolLabel } from './ProviderStoreTool';
 import { SavedPromptControl } from './SavedPromptControl';
 import { modelConnectionIssue, subscribeAvailability, getAvailabilityRevision } from '../utils/connectionAvailability';
 import { useSyncExternalStore } from 'react';
@@ -52,6 +52,7 @@ export interface ChatConfig {
   toolSearch?: boolean;
   hostedShell?: boolean;
   skills?: boolean;
+  skillIds?: string;
   /** v5.2.8.1 — Anthropic browser_toolset. HITL. */
   browserUse?: boolean;
   /** Set by the user; file search is dropped from the request without it. */
@@ -326,7 +327,7 @@ export function ToolsSection({ provider, enabled, onToggle, hideWebSearch, confi
         const on = !!enabled[t.id];
         const blocked = !!t.requiresConfig && !configured?.[t.requiresConfig];
         const cfgField = t.requiresConfig;
-        if(cfgField && onConfigure) return <ProviderStoreTool key={t.id} provider={provider} field={cfgField} value={String(configured?.[cfgField]??'')} enabled={on} onChange={(v,next)=>onConfigure(cfgField,v,{id:t.id,enabled:next})} label={t.id==='attachmentSearch'?'Attachments':'Files'}/>;
+        if(cfgField && onConfigure) return <ProviderStoreTool key={t.id} provider={provider} field={cfgField} value={String(configured?.[cfgField]??'')} enabled={on} onChange={(v,next)=>onConfigure(cfgField,v,{id:t.id,enabled:next})} label={storeToolLabel(t.id)}/>;
         return (
           <div key={t.id}>
           <div title={t.detail} style={{
@@ -776,7 +777,7 @@ export function ChatConfigPanel({
              which flags are read. Passing the config itself means a tool added
              later cannot be missed here. */
           enabled={config as Partial<Record<ToolId, boolean>>}
-          configured={{ attachmentFileIds: config.attachmentFileIds, vectorStoreIds: config.vectorStoreIds, fileSearchStore: config.fileSearchStore }}
+          configured={{ attachmentFileIds: config.attachmentFileIds, vectorStoreIds: config.vectorStoreIds, fileSearchStore: config.fileSearchStore, skillIds: config.skillIds }}
           /* v5.3.2.2 — and somewhere to set them, so File search stops being a
              switch that can never be turned on. */
           onConfigure={(field, value, toggle) => onChange({ ...config, [field]: value, ...(toggle?{[toggle.id]:toggle.enabled}:{}) })}

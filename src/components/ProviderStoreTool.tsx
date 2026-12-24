@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ProviderKey } from '../types';
+import type { ProviderKey, ToolId } from '../types';
 import { Overlay } from './Overlay';
 
 export function providerStoreCopy(provider: ProviderKey, field: string) {
   if (field === 'attachmentFileIds') return { label:'Authorized xAI file IDs', placeholder:'file_… , file_…', detail:'Explicitly authorized files already uploaded to xAI. These are separate from LocAI workspace files.' };
+  if (field === 'skillIds') return { label:'OpenAI skill IDs', placeholder:'skill_… , skill_…', detail:'Skills you keep on your OpenAI account. The model loads the ones it needs, in a container on OpenAI’s side.' };
   if (provider === 'gemini') return { label:'Google File Search Store', placeholder:'fileSearchStores/…', detail:'A File Search Store on your Google account. LocAI workspace files are managed separately.' };
   if (provider === 'xai') return { label:'xAI Collection IDs', placeholder:'collection ID, collection ID', detail:'Collections on your xAI account, sent as vector_store_ids. These are separate from LocAI workspace files.' };
   return { label:'OpenAI vector store IDs', placeholder:'vs_… , vs_…', detail:'Vector stores on your OpenAI account. LocAI workspace files are managed separately.' };
 }
+/** What the button for a tool that needs an id is called. */
+export const storeToolLabel = (id: ToolId): string => id === 'attachmentSearch' ? 'Attachments' : id === 'skills' ? 'Skills' : 'Files';
 /** Shared anchored configuration: an unconfigured tool remains reachable. */
 export function ProviderStoreTool({ provider, field, value, enabled, onChange, label='Files', disabledReason }: {provider:ProviderKey;field:string;value:string;enabled:boolean;onChange:(value:string,enabled:boolean)=>void;label?:string;disabledReason?:string}) {
   const [open,setOpen]=useState(false),[draft,setDraft]=useState(value);
