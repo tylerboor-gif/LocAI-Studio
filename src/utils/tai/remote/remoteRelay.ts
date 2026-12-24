@@ -7,12 +7,18 @@
 //     no microphone; paid/Live options keep their own Start), waits for TIA's reply to finish, and returns its text;
 //   · Stop (its own channel, watched while a turn runs): interrupts TIA's current reply at once (the host's Stop control).
 // One item at a time. Nothing here grants authority: every action is the dispatcher's, under the capability contract.
+//
+// v6.8.8.13 session 4 (Gate C2): the part that runs one item (`createRemoteRunner`) stands by itself. TIA Link hands items to it as they
+// come, in this window (link/desktopLink.ts) and in TIA Home (home/homeMind.ts), and the long polls below rest while it does (`resting`);
+// they are what is left for a launcher without the link, or a line that is down.
 import { pollHoldMs, whileOpen, QUICK_POLL_GAP_MS } from '../../launcherPool';
 import type { TaiSessionV1 } from '../sessionProtocol';
 import type { TypedTurnOutcome } from '../typedTurn';
 import type { RemoteTurnContext } from './remoteContext';
 import { approvalSummary } from '../origin/approvalSummary';
 import { setRemotePresence } from './remotePresence';
+import { requestToolApproval } from '../../toolApproval';
+import { canonicalJson } from '../../../../scripts/remote/tia-link-protocol.mjs';
 
 type Fetch = typeof fetch;
 const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
@@ -24,19 +30,41 @@ export interface RemoteRelayDeps {
   /** A short capability summary for the phone's "What TIA can do" (no words, no data). */
   capabilities?: () => Promise<Array<{ id: string; title: string; effect: string; enabled: boolean; readiness: string }>>;
   fetchImpl?: Fetch;
+  /** v6.8.8.13 s4: TIA Link is handing this window its items, so nothing is polled for. */
+  resting?: () => boolean;
   /** Test seams. */
-  replyTimeoutMs?: number; idleRetryMs?: number;
+  replyTimeoutMs?: number; idleRetryMs?: number; approvalMs?: number;
 }
-type Item = { kind: 'turn'; id: string; text: string; deviceId: string; deviceName: string; lookSenses: boolean; via?: 'page' | 'ask' };
+export type RemoteItem = { kind: 'turn'; id: string; text: string; deviceId: string; deviceName: string; lookSenses: boolean; via?: 'page' | 'ask' | 'link' };
+type Item = RemoteItem;
+type RunnerDeps = Pick<RemoteRelayDeps, 'submit' | 'session' | 'fetchImpl' | 'replyTimeoutMs' | 'approvalMs'>;
+/** What a reply cost him: dollars, null when it was billed and nobody knows how much, undefined when nothing was billed. Pure. */
+export function spentOfReply(t: { route?: { paidSpend?: { costUsd: number | null } | null } | null; generationReceipt?: { paid?: { costUsd: number | null } | null } | null } | undefined): number | null | undefined {
+  const paid = t?.route?.paidSpend ?? t?.generationReceipt?.paid;
+  return paid ? (typeof paid.costUsd === 'number' && Number.isFinite(paid.costUsd) ? paid.costUsd : null) : undefined;
+}
 
-export function startRemoteRelay(d: RemoteRelayDeps): () => void {
+/** Runs one phone's message through TIA's normal typed path and posts what came of it. */
+export function createRemoteRunner(d: RunnerDeps) {
   const f: Fetch = d.fetchImpl ?? ((...a) => fetch(...a));
-  let stopped = false, lastSnapshot = 0;
+  let stopped = false;
+  /** The launcher's name of a message → her turn, while it is hers. */
+  const mine = new Map<string, string>();
   const post = (path: string, body: unknown) => f(`/launcher/tai/remote/${path}`, { method: 'POST', headers: HEADERS, body: JSON.stringify(body) });
   // Never keeps a process alive by itself (Node tests), and never spins: an answer that is not a real long-poll reply
   // (no `enabled` flag, or back sooner than a second with nothing in it) waits before asking again.
   const pause = (ms: number) => new Promise<void>(r => { const t = setTimeout(r, ms) as unknown as { unref?: () => void }; t.unref?.(); });
 
+  /* v6.8.8.13 s4 (A3.5): over TIA Link the ask is her own card, here, and the same one goes to his phone (link/mindSide.ts): Home writes
+     what it shows from its fields, and the first answer wins. What sends, deletes or spends can be answered only on this card. */
+  const cardFor = (deviceName: string): RemoteTurnContext['approve'] => async (capability, args) => {
+    setRemotePresence('waiting', deviceName);
+    const late = new AbortController(), timer = setTimeout(() => late.abort(), d.approvalMs ?? 5 * 60_000);
+    const a = await requestToolApproval({ name: capability.id, args: structuredClone(args ?? {}), provider: 'tai-local', providerLabel: `Asked from ${deviceName}`, effect: capability.effect, from: deviceName, elsewhere: true, signal: late.signal });
+    clearTimeout(timer); setRemotePresence('responding', deviceName);
+    if (late.signal.aborted) return { approved: false, by: 'no answer' };
+    return a.by ? { approved: a.approved && canonicalJson(a.args) === canonicalJson(args ?? {}), by: a.by } : { approved: a.approved, atMac: true, by: 'owner on this Mac', args: a.args };
+  };
   const approverFor = (deviceId: string, turnId: string): RemoteTurnContext['approve'] => async (capability, args) => {
     // F0.1: the phone shows exactly what would run, in words (a calendar event's title, day and times), plus the exact
     // arguments; it cannot edit them. The launcher binds the answer to this request id.
@@ -69,26 +97,40 @@ export function startRemoteRelay(d: RemoteRelayDeps): () => void {
     }
   }
 
+  const replyTo = (turnId: string) => { const s = d.session(), i = s.turns.findIndex(t => t.id === turnId), r = i >= 0 ? s.turns.slice(i + 1).find(t => t.role === 'assistant') : undefined; return r?.role === 'assistant' ? r : undefined; };
   const names = new Map<string, string>();
   const deviceName = (id: string) => names.get(id) ?? null;
   async function handle(item: Item) {
     names.set(item.deviceId, item.deviceName); setRemotePresence('responding', item.deviceName);   // U.4: from the real remote turn
-    const origin: RemoteTurnContext = { kind: 'remote', deviceId: item.deviceId, deviceName: item.deviceName, via: item.via === 'ask' ? 'ask' : 'page', lookSenses: item.lookSenses === true, approve: approverFor(item.deviceId, item.id), validate: async c => { const r = await post('validate', { turnId: item.id, capabilityId: c?.id }); if (!r.ok) throw new Error('That remote request was stopped, expired or revoked.'); } };
+    const origin: RemoteTurnContext = { kind: 'remote', deviceId: item.deviceId, deviceName: item.deviceName, via: item.via === 'ask' || item.via === 'link' ? item.via : 'page', lookSenses: item.lookSenses === true, approve: item.via === 'link' ? cardFor(item.deviceName) : approverFor(item.deviceId, item.id), validate: async c => { const r = await post('validate', { turnId: item.id, capabilityId: c?.id }); if (!r.ok) throw new Error('That remote request was stopped, expired or revoked.'); } };
     try {
       await origin.validate!();
       const out = await d.submit(item.text, origin);
       if (!out.accepted || !out.turnId) { await post('outbox', { id: item.id, status: 'refused', reason: out.reason ?? 'TIA did not take the message.' }); return; }
-      const reply = await replyFor(out.turnId, out.done);
-      await post('outbox', reply != null ? { id: item.id, status: 'answered', reply } : { id: item.id, status: 'failed', reason: 'TIA did not finish a reply in time.' });
+      mine.set(item.id, out.turnId); while (mine.size > 50) mine.delete(mine.keys().next().value!);
+      const reply = await replyFor(out.turnId, out.done), usd = spentOfReply(replyTo(out.turnId)), spent = usd === undefined ? {} : { spentUsd: usd };
+      await post('outbox', reply != null ? { id: item.id, status: 'answered', reply, ...spent } : { id: item.id, status: 'failed', reason: 'TIA did not finish a reply in time.', ...spent });
     } catch (e) {
       await post('outbox', { id: item.id, status: 'failed', reason: String((e as Error)?.message ?? e).slice(0, 200) }).catch(() => undefined);
     } finally { setRemotePresence('idle'); }   // U.4: cleared when the remote interaction ends
   }
 
+  return { handle, replyTo, /** her turn for a phone's message, while it is known */ turnOf: (id: string) => mine.get(id) ?? null, stop: () => { stopped = true; setRemotePresence('idle'); } };
+}
+
+export function startRemoteRelay(d: RemoteRelayDeps): () => void {
+  const f: Fetch = d.fetchImpl ?? ((...a) => fetch(...a)), runner = createRemoteRunner(d);
+  let stopped = false, lastSnapshot = 0;
+  const post = (path: string, body: unknown) => f(`/launcher/tai/remote/${path}`, { method: 'POST', headers: HEADERS, body: JSON.stringify(body) });
+  const pause = (ms: number) => new Promise<void>(r => { const t = setTimeout(r, ms) as unknown as { unref?: () => void }; t.unref?.(); });
+  /** While the link is up nothing is asked for; it is looked at again this often. */
+  const rest = async () => { let rested = false; while (!stopped && d.resting?.()) { rested = true; await pause(1000); } return rested; };
   // Stop: its own long poll, independent of the turn loop, so it interrupts the turn in progress at once.
   void (async () => {
     let seen: number | null = null;
     while (!stopped) {
+      if (await rest()) seen = null;   // what was stopped meanwhile came over the link
+      if (stopped) return;
       try {
         const hold: number = seen == null ? 0 : pollHoldMs(20000);   // R4: no held connection while a conversation or the Desk Lab holds a stream
         type StopAnswer = { seq?: number; enabled?: boolean };
@@ -103,6 +145,7 @@ export function startRemoteRelay(d: RemoteRelayDeps): () => void {
   })();
   void (async () => {
     while (!stopped) {
+      await rest(); if (stopped) return;
       try {
         const asked = Date.now();
         type InboxAnswer = { item?: Item | null; enabled?: boolean };
@@ -111,10 +154,10 @@ export function startRemoteRelay(d: RemoteRelayDeps): () => void {
         // Stage 3 (TEST-S2-01): the capability snapshot for the phone is read only once Remote access is known to be on,
         // so a LocAI with Remote access off makes no native reads for it.
         if (d.capabilities && Date.now() - lastSnapshot > 120_000) { lastSnapshot = Date.now(); void d.capabilities().then(items => post('snapshot', { items })).catch(() => undefined); }
-        if (b.item) await handle(b.item);
+        if (b.item) await runner.handle(b.item);
         else if (Date.now() - asked < 1000) await pause(1000);
       } catch { await pause(d.idleRetryMs ?? 15_000); }
     }
   })();
-  return () => { stopped = true; setRemotePresence('idle'); };
+  return () => { stopped = true; runner.stop(); };
 }

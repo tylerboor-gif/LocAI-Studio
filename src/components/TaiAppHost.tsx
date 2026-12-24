@@ -81,7 +81,8 @@ import { checkTaiReadiness, type ReadinessReport } from '../utils/tai/taiReadine
 import { fetchPocketRoster, resolveEffectiveVoice, resolveEffectiveVoiceDetailed, composerVoices, type PocketRoster } from '../utils/tai/effectiveVoice';
 import { createKeepReady, syncKeepWarm, postKeepReadyTrace, partsNotReady, KEEP_READY_MODES, KEEP_READY_START_DELAY_MS } from '../utils/tai/keepReady';
 import { submitTypedTurn, TYPED_START_MODES } from '../utils/tai/typedTurn';
-import { startRemoteRelay } from '../utils/tai/remote/remoteRelay';
+import { startDesktopLink } from '../utils/tai/link/desktopLink';   // v6.8.8.13 s4 (Gate C2): TIA Link, with the older relay behind it
+import { TaiAwayTurns } from './TaiAwayTurns';
 import { resolveTaiCapabilities, loadCapabilityInputs } from '../utils/tai/capabilities/resolve';
 import { TaiRailLinks, TaiRailStatus, type TaiRailPage } from './TaiNativeRail';
 import { TaiMemoryPanel } from './TaiMemoryPanel';
@@ -403,7 +404,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     return () => registerSpeedScriptHost(null);
   }, [taiMounted, submitTyped, controller]);
   /* v6.8.6.3 Stage 2 Gate D — Remote TAI: a paired phone's messages run here, as typed turns through the same controller
-     and governed dispatcher (src/utils/tai/remote/remoteRelay.ts). Idle unless the owner turned Remote access on. */
+     and governed dispatcher (src/utils/tai/remote/remoteRelay.ts), handed over by TIA Link (src/utils/tai/link/desktopLink.ts, below). */
   /* v6.8.6.3 Stage 3 Gate G — due trigger runs execute here, through the governed dispatcher under origin trigger:<id>.
      The on-device Apple model writes briefs and reminders with no tools; idle when no trigger is on. */
   useEffect(() => {
@@ -451,12 +452,13 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   // v6.8.8.6 session 2 (Gate A5): every action that changes something is claimed at the launcher before it runs.
   useEffect(() => { registerActionClaimTransport(launcherClaims); return () => registerActionClaimTransport(null); }, []);
   useEffect(() => (taiMounted ? startStanding({ say: (t, o) => standingHostRef.current.say(t, o), sayInConversation: t => standingHostRef.current.sayInConversation(t), conversation: () => standingHostRef.current.conversation(), lastStopAt: () => standingHostRef.current.lastStopAt(), openToday: () => standingHostRef.current.openToday(), openNeed: t => standingHostRef.current.openNeed!(t), composeBrief: p => standingHostRef.current.composeBrief!(p) }) : undefined), [taiMounted]);
-  useEffect(() => startRemoteRelay({
+  useEffect(() => startDesktopLink({
     submit: (text, origin) => submitTypedTurn(controller, text, { preferredMode: preferredModeRef.current, label: TRANSPORT_LABEL[preferredModeRef.current], starting: typedStartingRef, origin,
       start: async (mode) => { await startSessionRef.current?.(mode, undefined, { capture: false }); } }),
     session: () => controller.getSnapshot(),
     stop: async () => { taiJobs.stopAll('owner-stop'); stopSaying(); noteUnheardCause('owner-stop'); await controller.interrupt('stop-control'); },
     capabilities: async () => resolveTaiCapabilities(await loadCapabilityInputs()).entries.map(c => ({ id: c.id, title: c.title, effect: c.effect, enabled: c.enabled, readiness: c.readiness })),
+    subscribe: f => controller.subscribe(f), mode: () => { const s = controller.getSnapshot(); return s.sessionId && !ENDED.includes(s.state) ? s.mode : preferredModeRef.current; },
   }), [controller]);
   const composerHint = session.mode === 'text' ? (preferredMode === 'text' ? `Notes mode records text without a model. Select and start Local ${seatedName()} text/Apple voice, Grok or Gemini Live for replies.`
     : TYPED_START_MODES.has(preferredMode) ? `Enter starts ${TRANSPORT_LABEL[preferredMode] ?? preferredMode} for typing (the microphone stays off) and sends this to TIA.` : `Start ${TRANSPORT_LABEL[preferredMode] ?? preferredMode} first; typing does not start a paid or Live session.`) : 'Enter sends this to TIA in the current session.';
@@ -952,7 +954,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           onInterrupt: () => { taiJobs.stopAll('owner-stop'); stopSaying(); noteUnheardCause('owner-stop'); void controller.interrupt('stop-control'); },
           composer: <LabComposer m={composer} quick liveStatus={composerLiveStatus} replyActive={replyInProgress(session)} onStopReply={stopReply} controls={composerControls} feedback={composerFeedback} conversationHint={composerHint} scribeStrip={scribeStrip} />,
           renderComposer: (presentation, o) => <LabComposer m={composer} quick liveStatus={presentation==='full'?composerLiveStatus:undefined} replyActive={replyInProgress(session)} onStopReply={stopReply} controls={composerControls} feedback={composerFeedback} presentation={presentation} autoFocus={o?.autoFocus} conversationHint={composerHint} scribeStrip={scribeStrip} />,
-          afterTurns: <><TaiThreadLine session={session} /><MinutesCards sessionId={session.sessionId} onOpen={setViewingMinutes} /><ScribeStatusRow /></>,
+          afterTurns: <><TaiAwayTurns /><TaiThreadLine session={session} /><MinutesCards sessionId={session.sessionId} onOpen={setViewingMinutes} /><ScribeStatusRow /></>,
           // v6.8.6.3 Gate C: Voice engines moved from this siderail fold to the TAI Voice pill (one component, same store).
           // v6.8.8 Gate C: Listening & minutes left this rail for What TAI can do › Discover capabilities (below).
           approvals: <TaiRetrievalApprovals />, approvalWaiting: taiApprovalWaiting, termsCard, tools: <LabComposerHelp m={composer} />,

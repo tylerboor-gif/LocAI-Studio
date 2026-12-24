@@ -9,7 +9,11 @@ import { needsYou } from '../../hubShell';
 import { watchHubNeeds } from '../../hubNeeds';
 import { pickCrew, type CrewInputs } from '../../hubBrief';
 import { nativeInvoke } from '../nativeClient';
-import { hubVoice, requestOpenHubJob, setHubHistory, setHubRowActions, setHubSense } from './seam';
+import { hubVoice, requestOpenHubJob, setHubHistory, setHubLinkDesk, setHubRowActions, setHubSense, type HubLinkDesk } from './seam';
+import { cardIsStale, hasFinishedResult, reviewCardOf, reviewCards } from '../../hubReviewCard';
+import { loadArtifactSnapshot } from '../../artifactSnapshots';
+import { artifactPreviewAllowed, jobArtifactRecords } from '../../hub';
+import { composeSrcdoc } from '../../interactiveArtifact';
 import { writeTaiHubRow } from './probeRow';
 import { taiHubSense } from './turn';
 import { hubSwitchedOn, setTaiHubHost, stopHubJob, watchHubWork, type SameQuestion } from './taiHub';
@@ -41,6 +45,7 @@ export function registerTaiHub(engine: HubEngineDeps, crew: () => Pick<CrewInput
       return t.length ? t : null;
     },
   });
+  const offDesk = setHubLinkDesk(linkDesk(hubCommands(engine)));
   const offNeeds = watchHubNeeds();   // v6.8.8.12 s1 (A3): what waits for Ty in the Hub (needsTy.ts)
   // One job, two views: the row on Today, and what TAI does and says between turns. TAI's host lends its voice through
   // the seam; while it has none, the row carries the line.
@@ -50,9 +55,37 @@ export function registerTaiHub(engine: HubEngineDeps, crew: () => Pick<CrewInput
   const offSpeed = startHubSpeed(hubSwitchedOn, pokeTaiHub);
   // v6.8.8.6 Gate V (V1): a job she started shows as her working while it plans or works.
   const offWork = watchHubWork();
-  return () => { offWork(); offSpeed(); offBridge(); offNeeds(); offHistory(); offRows(); offSense(); offHost(); };
+  return () => { offWork(); offSpeed(); offBridge(); offNeeds(); offDesk(); offHistory(); offRows(); offSense(); offHost(); };
 }
 
+/** v6.8.8.13 s4 (Gate B2): the Hub on TIA Link. The cards are the ones Mission Control shows (hubReviewCard.ts), an answer is held to the
+ *  revision and content he saw, by the Hub's own commands, and what opens is that revision's pinned bytes, never a later file of the same name.
+ *  From a phone, a code change is accepted at the Mac (it can go on to a pull request), and so is a rejection (it asks who is to blame). */
+const LINK_CARDS = 20;
+export function linkDesk(commands: Pick<ReturnType<typeof hubCommands>, 'accept' | 'sendBack'>): HubLinkDesk {
+  const jobOf = (id: string) => getJobs().find(j => j.id === id);
+  return {
+    cards: () => getJobs().filter(j => !j.archivedAt && hasFinishedResult(j)).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, LINK_CARDS).flatMap(j => reviewCards(j)).slice(0, LINK_CARDS),
+    subscribe: subscribeJobs,
+    async verdict(a) {
+      const job = jobOf(a.jobId), card = job ? reviewCardOf(job, a.artifactId) : null;
+      if (!job || !card) return { ok: false, code: 'not-found', reason: 'That result is no longer in the Hub.' };
+      const stale = cardIsStale(job, a.artifactId, a); if (stale) return { ok: false, code: 'stale', reason: stale };
+      if (a.remote && (card.kind === 'code' || a.action === 'reject')) return { ok: false, code: 'mac-only', reason: card.kind === 'code' ? 'A code change is judged at your Mac.' : 'A result is rejected at your Mac, where you say why.' };
+      const expect = { revision: a.revision, contentHash: a.contentHash };
+      if (a.action === 'accept') return commands.accept(a.jobId, { artifactId: a.artifactId, expect });
+      return a.action === 'revise' ? commands.sendBack(a.jobId, a.note ?? '', { artifactId: a.artifactId, expect }) : { ok: false, code: 'mac-only', reason: 'A result is rejected in the Hub, where you say why.' };
+    },
+    async open(a) {
+      const job = jobOf(a.jobId), card = job ? reviewCardOf(job, a.artifactId) : null, rec = job ? jobArtifactRecords(job).find(r => r.id === a.artifactId) : undefined;
+      if (!job || !card || !rec || card.kind !== 'interactive-web') return { reason: 'That result is not a page that can be opened.' };
+      const stale = cardIsStale(job, a.artifactId, a); if (stale) return { reason: stale };
+      const may = artifactPreviewAllowed(job, rec.id, rec.revision); if (!may.allowed) return { reason: may.reason ?? 'It is not ready to open yet.' };
+      const files = await loadArtifactSnapshot(rec.id, rec.revision);
+      return files?.length ? { html: composeSrcdoc(files, rec.entry), title: rec.title } : { reason: 'The Hub kept no copy of that revision. Open it on your Mac.' };
+    },
+  };
+}
 /** Is a member's question the same as one Ty already answered for this job? Asked of the model on this Mac, as a typed
  *  choice: the number of the earlier question, or none. Anything unclear is none, and the question is relayed to Ty. */
 export const SAME_QUESTION_INSTRUCTIONS = 'You compare one new question with a numbered list of earlier questions. Return the number of the earlier question that asks for exactly the same fact, or none. When unsure, none. Do not answer the question.';

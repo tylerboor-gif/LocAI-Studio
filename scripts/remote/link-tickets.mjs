@@ -1,0 +1,55 @@
+// ── scripts/remote/link-tickets.mjs (v6.8.8.13 session 4, Gate A3.6) — one file, or one finished page, for one phone, for two minutes ──
+//
+// A phone's picture view, PDF view or sandboxed frame can carry no signature, so what it opens is a ticket: 256 random bits, made for one
+// paired device on its open link, good for two minutes, and from the address that link came from. It names nothing: no path is ever
+// accepted, and a file is read again through his Shelf (its folder's permission, links, exclusions) each time it is asked for.
+import { randomBytes } from 'node:crypto';
+import { LINK } from './tia-link-protocol.mjs';
+
+const TYPES = { txt: 'text/plain; charset=utf-8', text: 'text/plain; charset=utf-8', md: 'text/plain; charset=utf-8', markdown: 'text/plain; charset=utf-8', pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
+export const typeOfFile = (name) => TYPES[/\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase()] ?? 'application/octet-stream';
+/** The frame a finished page runs in: its own scripts and styles, nothing else; no network, no form that goes anywhere, no camera or
+ *  microphone. X-Frame-Options is left out for this one answer only, or the frame could not show it. */
+export const RUN_HEADERS = Object.freeze({
+  'Content-Security-Policy': "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'",
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Type': 'text/html; charset=utf-8',
+});
+const FILE_HEADERS = Object.freeze({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'SAMEORIGIN', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'self'", 'Accept-Ranges': 'bytes' });
+export const TICKET_PATH = /^\/link\/v1\/(file|run)\/([A-Za-z0-9_-]{43})$/;
+
+/** The one range a request asks for: null (all of it), {from, to}, or 'bad' (nothing of it is in the file). Several ranges: all of it. */
+export function rangeOf(header, size) {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(header ?? '').trim());
+  if (!m || (!m[1] && !m[2])) return null;
+  const from = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2])), to = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+  return from >= size || (!m[1] && Number(m[2]) === 0) ? 'bad' : from > to ? null : { from, to };
+}
+
+export function createTickets({ now = () => Date.now(), ttlMs = LINK.ticketMs, readFile, opened = () => {}, deviceOk }) {
+  const tickets = new Map();   // ticket → { kind, deviceId, address, expiresAt, … }
+  const tidy = () => { for (const [k, t] of tickets) if (now() >= t.expiresAt) tickets.delete(k); while (tickets.size > 200) tickets.delete(tickets.keys().next().value); };
+  const issue = (t) => { tidy(); const ticket = randomBytes(32).toString('base64url'), expiresAt = now() + ttlMs; tickets.set(ticket, { ...t, expiresAt, first: true }); return { ticket, url: `/link/v1/${t.kind}/${ticket}`, expiresAt }; };
+  return {
+    file: (o) => issue({ kind: 'file', ...o }), run: (o) => issue({ kind: 'run', ...o }),
+    dropDevice(deviceId) { for (const [k, t] of tickets) if (!deviceId || t.deviceId === deviceId) tickets.delete(k); },
+    size: () => tickets.size,
+    /** Answers GET /link/v1/file/<ticket> and /run/<ticket>. Whose request it is (login, remote access, Zero-egress) was asked before. */
+    async serve(req, res, kind, ticket, address) {
+      const refuse = (code, error) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(JSON.stringify({ error })); };
+      const t = tickets.get(ticket);
+      // One answer for every way it can be wrong: it says nothing about what exists.
+      if (!t || t.kind !== kind || now() >= t.expiresAt || !deviceOk(t.deviceId) || (t.address && address !== t.address)) return refuse(404, 'That link has ended. Open it again from TIA.');
+      if (kind === 'run') { const body = Buffer.from(t.html, 'utf8'); if (t.first) { t.first = false; opened(t); } res.writeHead(200, { ...RUN_HEADERS, 'Content-Length': body.length }); res.end(body); return; }
+      const got = await readFile(t.shelfId, t.rel);
+      if (got.code !== 200) return refuse(got.code === 404 ? 404 : 403, got.body?.error ?? 'That file cannot be read now.');
+      if (now() >= t.expiresAt || !deviceOk(t.deviceId)) return refuse(404, 'That link has ended. Open it again from TIA.');   // asked again after the read
+      const bytes = Buffer.from(got.body.base64, 'base64'), type = typeOfFile(t.name), range = rangeOf(req.headers.range, bytes.length);
+      if (t.first) { t.first = false; opened(t); }
+      const headers = { ...FILE_HEADERS, 'Content-Type': type, 'Content-Disposition': `${type.startsWith('text/') || type === 'application/pdf' ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(t.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}` };
+      if (range === 'bad') { res.writeHead(416, { ...headers, 'Content-Range': `bytes */${bytes.length}`, 'Content-Length': 0 }); res.end(); return; }
+      const part = range ? bytes.subarray(range.from, range.to + 1) : bytes;
+      res.writeHead(range ? 206 : 200, { ...headers, 'Content-Length': part.length, ...(range ? { 'Content-Range': `bytes ${range.from}-${range.to}/${bytes.length}` } : {}) });
+      res.end(req.method === 'HEAD' ? undefined : part);
+    },
+  };
+}

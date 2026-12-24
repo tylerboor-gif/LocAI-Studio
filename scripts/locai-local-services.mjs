@@ -187,6 +187,8 @@ export function createLocalServices(opts) {
     taiReady,
     home,
     vault,
+    /** v6.8.8.13 s4: why nothing may leave this Mac now, or null; until his settings are read, nothing does. */
+    egressWhy: () => (tai ? tai.egressWhy() : ZERO_EGRESS_UNREADABLE),
     /** Gate B mounts TAI routes here without touching the launcher again. */
     use(handler) { extra.push(handler); },
     async handle(url, req, json, res) {

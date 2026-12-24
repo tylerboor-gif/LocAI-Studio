@@ -5,8 +5,8 @@
 // the lock, packs her mind (bundle.mjs), starts it (src/utils/tai/home/homeMind.ts), and keeps the Mac awake while it runs on wall power.
 // It ends when it is told to, when the launcher goes, or when it cannot start; the lock and the wake hold go with it.
 //
-//   from the launcher: {t:'turn', id, text} · {t:'state', id} · {t:'pref', key, value} · {t:'stop', why}
-//   to the launcher:   {t:'ready', …} · {t:'refused', code, why} · {t:'answer', id, result} · {t:'log', line} · {t:'stopped'}
+//   from the launcher: {t:'turn', id, text} · {t:'state', id} · {t:'pref', key, value} · {t:'stop', why} · {t:'link', id, kind, body}
+//   to the launcher:   {t:'ready', …} · {t:'refused', code, why} · {t:'answer', id, result} · {t:'log', line} · {t:'stopped'} · {t:'link', type, body}
 import { randomUUID } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -50,6 +50,7 @@ process.on('message', (m) => {
   if (m?.t === 'stop') void leave(String(m.why ?? 'LocAI took her back'));
   else if (m?.t === 'pref') { const change = [String(m.key), m.value === null ? null : String(m.value)]; if (settled) mind?.prefChanged(...change); else early.push(change); }
   else if (m?.t === 'turn') answer(() => mind.turn(m.text));
+  else if (m?.t === 'link') answer(() => mind.link(String(m.kind), m.body ?? {}));   // v6.8.8.13 s4: a phone asks, over TIA Link
   else if (m?.t === 'state') answer(() => ({ ...mind.state(), awake: awake?.held() ?? false, memoryMb: Math.round(process.memoryUsage().rss / 1048576) }));
 });
 
@@ -64,7 +65,7 @@ else {
     bundle = await bundleHome({ selfRoot, outDir: ownDir ?? homeDirFor(selfRoot) });
     const { createHomeMind } = await import(pathToFileURL(bundle.file).href);
     if (!leaving) {
-      mind = createHomeMind({ launcher, log, standIn: process.env.LOCAI_HOME_STANDIN === '1', ...(/^\d+$/.test(process.env.LOCAI_HOME_BEAT_MS ?? '') ? { beatDelayMs: Number(process.env.LOCAI_HOME_BEAT_MS) } : {}) });   // both: tests only
+      mind = createHomeMind({ launcher, log, publish: (type, body) => void say({ t: 'link', type, body }), standIn: process.env.LOCAI_HOME_STANDIN === '1', ...(/^\d+$/.test(process.env.LOCAI_HOME_BEAT_MS ?? '') ? { beatDelayMs: Number(process.env.LOCAI_HOME_BEAT_MS) } : {}) });   // both: tests only
       const start = await mind.start();
       if (!start.running) await refuse(start.code, start.why);
       else {

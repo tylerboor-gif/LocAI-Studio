@@ -33,6 +33,10 @@ export interface ApprovalRequest {
   /** Space key, for the card's accent. */
   provider?: string;
   at: number;
+  /** v6.8.8.13 s4 (A3.5): what it does to the world, when the asker knows (`create`, `send`, `delete`, `spend`, …), and who asked, when it
+   *  was not this Mac ("Ty's iPhone"). Only what decides who may answer it, and what is said beside it. */
+  effect?: string;
+  from?: string;
 }
 
 export interface ApprovalOutcome {
@@ -40,6 +44,8 @@ export interface ApprovalOutcome {
   /** The card allows editing, so the args that RUN are not always the args that
    *  were asked for. The caller must use these, not the ones it sent in. */
   args: Record<string, unknown>;
+  /** v6.8.8.13 s4: who answered, when it was not his own click here ("owner on Ty's iPhone"). */
+  by?: string;
 }
 
 type Listener = () => void;
@@ -85,10 +91,14 @@ export function requestToolApproval(req: {
   providerLabel: string;
   provider?: string;
   signal?: AbortSignal;
+  effect?: string;
+  from?: string;
+  /** v6.8.8.13 s4: it can be answered where he is, over TIA Link, so it is asked although no window is here to show a card. */
+  elsewhere?: boolean;
 }): Promise<ApprovalOutcome> {
-  if (!surface) { unasked++; return Promise.resolve({ approved: false, args: req.args }); }
+  if (!surface && !req.elsewhere) { unasked++; return Promise.resolve({ approved: false, args: req.args }); }
   const id = `ap-${Date.now().toString(36)}-${(seq++).toString(36)}`;
-  const entry: ApprovalRequest = { ...req, id, at: Date.now() };
+  const { signal: _signal, elsewhere: _elsewhere, ...shown } = req, entry: ApprovalRequest = { ...shown, id, at: Date.now() };
   return new Promise<ApprovalOutcome>(resolve => {
     const abort = () => settleApproval(id, { approved: false, args: req.args });
     resolvers.set(id, outcome => { req.signal?.removeEventListener('abort', abort); resolve(outcome); });
@@ -105,9 +115,15 @@ export function settleApproval(id: string, outcome: ApprovalOutcome): void {
   if (!resolve) return;
   resolvers.delete(id);
   pending = pending.filter(p => p.id !== id);
+  for (const f of [...settled]) { try { f(id, outcome); } catch { /* one bad subscriber must not stop the others */ } }
   notify();
   resolve(outcome);
 }
+/** v6.8.8.13 s4: how each one ended, for whoever else is showing it (TIA Link). */
+const settled = new Set<(id: string, outcome: ApprovalOutcome) => void>();
+export function onApprovalSettled(f: (id: string, outcome: ApprovalOutcome) => void): () => void { settled.add(f); return () => { settled.delete(f); }; }
+/** Is this one still waiting for an answer? */
+export const approvalWaits = (id: string): boolean => resolvers.has(id);
 
 /**
  * Abandon everything outstanding — the user stopped the turn, or navigated away

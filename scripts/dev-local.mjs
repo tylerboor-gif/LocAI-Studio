@@ -1,9 +1,11 @@
 import {assertLocalExecutionAllowed,beginLocalExecution} from './heal/remote-lane.mjs';
 import { ingressDecision, benchInputPath } from './launcher-boundary.mjs';
 import { createRemoteTai, remoteDirFor, REMOTE_PORT } from './remote/remote-tai.mjs';
+import { createTiaLink } from './remote/tia-link.mjs';
+import { CLOUD_PREFS_KEY, readCloudRecord } from './zero-egress.mjs';
 import { createTriggers, triggersDirFor } from './tai-store/triggers.mjs';
 import { classifyVolume, createShelf, shelfDirFor } from './tai-store/shelf.mjs';
-import { readBoundedJson } from './locai-local-services.mjs';
+import { guardRequest, readBoundedJson } from './locai-local-services.mjs';
 import {createRemoteCoordinator} from './heal/remote-coordinator.mjs';
 import {createPublisher} from './github/publisher.mjs';
 import {createGitHubMutations} from './github/mutations.mjs';
@@ -43,7 +45,7 @@ function repoIndex(refresh = false) {
   if (refresh || !REPO_INDEX || Date.now() - REPO_INDEX.indexedAt > 30_000) REPO_INDEX = buildRepoIndex(process.cwd());
   return REPO_INDEX;
 }
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join, resolve, relative, dirname, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -266,6 +268,7 @@ function startVite() {
 }
 
 function shutdown() {
+  tiaLink?.shutdown();
   localServices?.shutdown();
   if (backend && !backend.killed) {
     console.log(dim('\n[backend] stopping…'));
@@ -302,6 +305,7 @@ import { nativePreflight } from './native-preflight.mjs';
 // v6.8.6.3 Gate D0: tests start the REAL launcher on another loopback port, without Vite (the security contract runs
 // against this process, not a copy). Never set in normal use; the Vite proxy targets 8890.
 const LAUNCHER_PORT = 8890;
+const PACKAGE_VERSION = (() => { try { return String(JSON.parse(readFileSync(join(SELF_ROOT, 'package.json'), 'utf8')).version); } catch { return '0'; } })();
 const LISTEN_PORT = /^\d{4,5}$/.test(process.env.LOCAI_LAUNCHER_TEST_PORT ?? '') ? Number(process.env.LOCAI_LAUNCHER_TEST_PORT) : LAUNCHER_PORT;
 
 async function startForge() {
@@ -894,7 +898,7 @@ async function repoRoute(url, req, json) {
   return json(404, { error: 'unknown repo route' });
 }
 
-let localServices = null, remoteTai = null, triggers = null, shelf = null;
+let localServices = null, remoteTai = null, triggers = null, shelf = null, tiaLink = null;
 function startLauncher() {
   const githubCredentials=createKeychainStore();
   const githubService=createGitHubService({credentialStore:githubCredentials,workflowsDir:join(SELF_ROOT,'.github','workflows')});
@@ -911,7 +915,17 @@ function startLauncher() {
   shelf = createShelf({ dir: process.env.LOCAI_TAI_SHELF_DIR_FOR_TESTS || shelfDirFor(SELF_ROOT), log: (m) => console.log(dim(m)),
     volumeCheck: (real) => classifyVolume(real, { senses: process.platform === 'darwin' ? sensesVolume : null }) });
   // v6.8.6.3 Gate D — Remote TAI: its own loopback listener (8891), only while the owner has Remote access on.
-  remoteTai = createRemoteTai({ triggers, dir: process.env.LOCAI_TAI_REMOTE_DIR_FOR_TESTS || remoteDirFor(SELF_ROOT), port: /^\d{4,5}$/.test(process.env.LOCAI_REMOTE_TEST_PORT ?? '') ? Number(process.env.LOCAI_REMOTE_TEST_PORT) : REMOTE_PORT,
+  // v6.8.8.13 s4 (Gate A) — TIA Link: the one live line to her, for this Mac's windows (here, /tai/link/v1) and paired phones (8891, /link/v1).
+  const remoteDir = process.env.LOCAI_TAI_REMOTE_DIR_FOR_TESTS || remoteDirFor(SELF_ROOT), egress = () => localServices.egressWhy();
+  tiaLink = createTiaLink({ dir: remoteDir, version: PACKAGE_VERSION, log: (m) => console.log(dim(m)), egress, home: localServices.home.link,
+    guard: (req) => { const g = ingressDecision(req, { port: LISTEN_PORT }); return g.ok ? guardRequest(req) : g; },
+    setZeroEgress: async () => { const tai = await localServices.taiReady, r = readCloudRecord(tai.prefs()[CLOUD_PREFS_KEY]); tai.setPref(CLOUD_PREFS_KEY, JSON.stringify({ ...(r.state === 'ok' ? r.value : {}), zeroEgress: true })); },
+    invokeVoice: async (op, args) => { const tai = await localServices.taiReady; await tai.native.ready('voice'); return (await tai.native.supervisor.invoke('voice', 'voice', op, args, { deadlineMs: op === 'remoteAudioStart' ? 15_000 : 5000 })).result; },
+    shelf: { folders: () => shelf.status().folders.filter((f) => f.state === 'active').map((f) => ({ id: f.id, name: f.label })), scan: (id) => shelf.scan(id), read: (id, rel) => shelf.read(id, rel) },
+    activity: async ({ kind, name, device }) => { const tai = await localServices.taiReady; tai.activity().append({ id: `act-link-${randomUUID()}`, capabilityId: `link.${kind}.open`, title: kind === 'run' ? 'Showed a finished result on your phone' : 'Opened a file on your phone', method: 'tia-link', effect: 'send', status: 'ran', reason: '', why: { origin: `remote:${device}`, requestedBy: 'owner-intent' }, inputs: name }); } });
+  localServices.home.onLink(({ type, body, ended }) => (ended ? tiaLink.homeEnded() : tiaLink.fromHome(type, body)));
+  void localServices.taiReady.then((tai) => tai.onPrefChange((key, value) => tiaLink.prefChanged(key, value))).catch(() => undefined);
+  remoteTai = createRemoteTai({ triggers, link: tiaLink, egress, dir: remoteDir, port: /^\d{4,5}$/.test(process.env.LOCAI_REMOTE_TEST_PORT ?? '') ? Number(process.env.LOCAI_REMOTE_TEST_PORT) : REMOTE_PORT,
     activity: async () => { const tai = localServices?.tai ?? await localServices?.taiReady; return tai?.activity().list({ limit: 30 }) ?? []; }, log: (m) => console.log(dim(m)) });
   // v6.8.8.2 Gate A: Apple's private cloud through macOS 27's own `fm serve`, supervised while LocAI runs (LOCAI_PCC_SERVE=off
   // leaves it alone). On a Mac without `fm` it reports "missing" and the "TAI Cloud" shortcut lane stays as it was.
@@ -931,6 +945,7 @@ function startLauncher() {
     if (url.pathname === '/status') {
       return json(200, { comfy: await pingComfyPort(), forge: await ping(), launching: !!backend, repo: true });
     }
+    if (tiaLink.handleLocal(url, req, json)) return;   // v6.8.8.13 s4: TIA Link's ticket, status and composer contract
     if (await remoteTai.handleLocal(url, req, json, readBoundedJson)) return;   // v6.8.6.3 Gate D: owner controls + the Mac relay
     if (await triggers.handleLocal(url, req, json, readBoundedJson)) return;   // v6.8.6.3 Stage 3 Gate G: triggers + their runner
     if (await shelf.handleLocal(url, req, json, readBoundedJson)) return;   // v6.8.6.5 Gate 6: the Shelf
@@ -1158,6 +1173,7 @@ function startLauncher() {
     }
     json(404, { error: 'unknown' });
   });
+  server.on('upgrade', (req, socket, head) => tiaLink.handleLocalUpgrade(req, socket, head));   // v6.8.8.13 s4: the only WebSocket here
   server.listen(LISTEN_PORT, '127.0.0.1', () => {
     console.log(dim(`[launcher] listening on 127.0.0.1:${LISTEN_PORT} — local backends are available on demand`));
     // v6.8.8.13 s3 (Gate A2): TIA Home starts here once no LocAI window has TIA. A test's own launcher starts it only when it says so.

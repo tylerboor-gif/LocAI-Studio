@@ -14,7 +14,7 @@ export type Approver = (capability: TaiCapability, args: Record<string, unknown>
 export type TurnOrigin =
   | { kind: 'local' }
   /** A paired remote device (Remote TAI page or the Ask TAI shortcut). `deviceName` is the owner's own label. */
-  | { kind: 'remote'; deviceId: string; deviceName: string; via?: 'page' | 'ask'; lookSenses: boolean; approve?: Approver; validate?: (capability?: TaiCapability, args?: Record<string, unknown>) => Promise<void> }
+  | { kind: 'remote'; deviceId: string; deviceName: string; via?: 'page' | 'ask' | /** v6.8.8.13 s4: TIA Link */ 'link'; lookSenses: boolean; approve?: Approver; validate?: (capability?: TaiCapability, args?: Record<string, unknown>) => Promise<void> }
   /** An owner-created trigger running unattended. `approve` never approves: it files a pending approval. */
   | { kind: 'trigger'; triggerId: string; name: string; allowCloud: boolean; approve?: Approver; validate?: (capability?: TaiCapability, args?: Record<string, unknown>) => Promise<void> };
 

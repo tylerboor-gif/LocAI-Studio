@@ -14,6 +14,9 @@
 //   POST /tai/home/turn     {text}: one typed turn to TIA Home; 409 while a window has her
 //   POST /tai/home/claim, /tai/home/release   {id}: a window's
 //   POST /tai/home/mode     {mode: 'auto' | 'off'}: his switch; off: she runs only while LocAI is open, as before this build
+//
+// v6.8.8.13 session 4: what happens in TIA Home is said to TIA Link (`onLink`), and what a phone asks while no window is open comes to
+// her here (`link.ask`), starting her if she is not up yet (remote/tia-link.mjs).
 import { fork } from 'node:child_process';
 import { join } from 'node:path';
 import { lockPathFor, readHomeLock } from './lock.mjs';
@@ -36,10 +39,12 @@ export function createHomeService({ selfRoot, launcherUrl, prefs = async () => (
   const ownDir = envValue('LOCAI_TAI_HOME_DIR') || null;
   const windows = new Map();   // id → when it last said it is here
   const closedWindows = new Map();   // id → when it let go: a claim it had sent just before may arrive after, and must not count
+  const linkers = new Set(); let modeNow = null;   // the last mode read: `link.available` answers at once
   let home = null, seq = 0, closed = false, dueAt = null, looked = now(), failures = 0, last = null, looker = null, readyAt = null;
 
   const forced = () => String(envValue('LOCAI_TAI_HOME') ?? '').toLowerCase();
-  async function mode() { if (forced() === 'off') return 'off'; try { return (await prefs())[HOME_MODE_KEY] === 'off' ? 'off' : 'auto'; } catch { return 'off'; } }
+  async function mode() { modeNow = await readMode(); return modeNow; }
+  async function readMode() { if (forced() === 'off') return 'off'; try { return (await prefs())[HOME_MODE_KEY] === 'off' ? 'off' : 'auto'; } catch { return 'off'; } }
   /** Her brains, voice and senses are Mac apps; elsewhere she is started only when asked for by name. */
   const starts = () => forced() === 'on' || (forced() !== 'off' && platform === 'darwin');
 
@@ -63,6 +68,7 @@ export function createHomeService({ selfRoot, launcherUrl, prefs = async () => (
         log(`[tia-home] ${last.why}`);
       }
       me.phase = 'ended'; settle(false); over();
+      for (const f of linkers) f({ ended: true });
     };
     const env = Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'USER', 'LANG', 'TZ'].filter((k) => process.env[k]).map((k) => [k, process.env[k]]));   // never the launcher's own: it may hold a provider's key
     const slow = setTimeout(() => { me.refused ??= { code: 'slow', why: 'TIA Home did not start in time.' }; try { me.child?.kill('SIGKILL'); } catch { /* gone */ } }, T.start); slow.unref?.();
@@ -76,6 +82,7 @@ export function createHomeService({ selfRoot, launcherUrl, prefs = async () => (
       if (m?.t === 'ready' && me.phase === 'starting') { me.phase = 'running'; clearTimeout(slow); readyAt = now(); last = null; me.facts = { bootMs: m.bootMs, bundleMs: m.bundleMs, awake: m.awake === true, memoryMb: m.memoryMb }; settle(true); }
       else if (m?.t === 'refused') me.refused = { code: String(m.code), why: String(m.why).slice(0, 400) };
       else if (m?.t === 'answer') { const a = me.asks.get(m.id); me.asks.delete(m.id); a?.(m); }
+      else if (m?.t === 'link') { if (me.phase !== 'ended') for (const f of linkers) f({ type: String(m.type), body: m.body }); }
       else if (m?.t === 'log') log(`[tia-home] ${String(m.line).slice(0, 400)}`);
     });
     return me;
@@ -101,6 +108,18 @@ export function createHomeService({ selfRoot, launcherUrl, prefs = async () => (
     });
   }
 
+  /** TIA Link's way to her while no window is open. `available`: she is up, or would start for this. */
+  const link = {
+    available: () => !closed && !windows.size && starts() && modeNow !== 'off' && last?.code !== 'needs-window' && last?.code !== 'locked',
+    async ask(kind, body, withinMs) {
+      const mine = () => !closed && !windows.size;   // a window that opened meanwhile was granted her
+      if (!mine() || await mode() === 'off' || !mine()) return { ok: false, code: 'tia-not-available', reason: windows.size ? 'TIA is in your open LocAI window.' : 'TIA Home is off, so she runs only while LocAI is open.' };
+      const me = home ?? begin();
+      if (!await me.ready || !mine()) return { ok: false, code: 'tia-not-available', reason: last?.why ?? 'TIA Home did not start.' };
+      const a = await ask({ t: 'link', kind, body }, withinMs);
+      return a.error ? { ok: false, code: 'failed', reason: a.error } : a.result;
+    },
+  };
   /** Every few seconds: windows that went without a word, and whether it is time for TIA Home. */
   async function look() {
     const at = now();
@@ -169,7 +188,8 @@ export function createHomeService({ selfRoot, launcherUrl, prefs = async () => (
     }
     json(404, { error: 'unknown TIA Home route' }); return true;
   }
-  return { handle, status, look,
+  void mode();
+  return { handle, status, look, link, onLink(f) { linkers.add(f); },
     /** Watches from now on: `AFTER_START_MS` for a window to say it is here, then TIA Home. */
     watch() { if (looker || closed) return; dueAt = now() + T.afterStart; looked = now(); looker = setInterval(() => void look(), T.look); looker.unref?.(); },
     /** A preference changed: TIA Home follows at once (Zero-egress above all). */

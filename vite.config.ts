@@ -73,6 +73,7 @@ const PROXY_TABLE: NonNullable<UserConfig['server']>['proxy'] = {
         target: 'http://127.0.0.1:8890',
         rewrite: (path: string) => path.replace(/^\/launcher/, ''),
         changeOrigin: true,
+        ws: true,   // v6.8.8.13 s4: TIA Link (/launcher/tai/link/v1), the launcher's one WebSocket; the page's Origin goes with it unchanged
         /* v6.6.3 — a full verification profile (typecheck → tests → build) can
            run for many minutes; each script is bounded at 10 min server-side. */
         timeout: 2_700_000,

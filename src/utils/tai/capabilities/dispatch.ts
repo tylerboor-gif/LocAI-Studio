@@ -53,7 +53,8 @@ export interface ExecContext { capability: TaiCapability; request: DispatchReque
 export interface ExecResult<T = unknown> { value: T; evidence?: Record<string, unknown> }
 export type Executor<T = unknown> = (args: Record<string, unknown>, ctx: ExecContext) => Promise<ExecResult<T>>;
 
-export interface ApprovalAnswer { approved: boolean; args?: Record<string, unknown>; by?: string; validate?: () => Promise<void> }
+export interface ApprovalAnswer { approved: boolean; args?: Record<string, unknown>; by?: string; validate?: () => Promise<void>;
+  /** v6.8.8.13 s4: a phone's request that he answered on its card here at the Mac, where he may edit it: what runs is what he approved. */ atMac?: boolean }
 export interface DispatchRequest {
   id: string;
   args?: Record<string, unknown>;
@@ -397,7 +398,8 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
       const by = (answer.by?.startsWith('owner on ') ? answer.by : `owner on ${remote.deviceName}`).slice(0, 80);
       if (!answer.approved) return done('declined', `You declined ${c.title}.`, c, {}, { policy: c.approval.policy, by: answer.by === 'no answer' ? 'no answer (remote)' : by, at: Date.now() });
       approvalValidate = answer.validate;
-      approval = { policy: c.approval.policy, by, at: Date.now() };
+      if (answer.atMac && answer.args) Object.assign(args, answer.args);
+      approval = { policy: c.approval.policy, by: answer.atMac ? 'owner' : by, at: Date.now() };
     } else if (!approvalsCanBeAsked()) {   // v6.8.8.13 s3 (Gate A2): TIA Home
       return done('refused', `${c.title} needs your yes, and ${NO_WINDOW_TO_ASK}`, c);
     } else if (req.approve) {

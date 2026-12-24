@@ -8,7 +8,11 @@
 // What needs a window says so instead of pretending: a card that asks for his yes (toolApproval.ts), a LocAI page to open, a Project.
 //
 // One mind at a time is the launcher's to keep (scripts/tai-home/service.mjs): it starts this only while no LocAI window holds her, and
-// stops it, and waits for it to have stopped, before it lets a window take her back. Session 4 makes the window a view onto this.
+// stops it, and waits for it to have stopped, before it lets a window take her back.
+//
+// v6.8.8.13 session 4: what happens here is said over TIA Link as it happens (`publish`, link/mindSide.ts), so a window that opens later and a
+// paired phone both see it, and what a phone asks while no window is open is done here (`link`). A card for a phone's own request can
+// be answered on that phone; every other still waits for a window.
 import '../capabilities/bindings';
 import { createTaiController, DEFAULT_LOCAL_MODE, TRANSPORT_LABEL } from '../host';
 import { createTaiTranscriptRecorder } from '../transcriptStore';
@@ -21,6 +25,7 @@ import { startStanding, sayWhenQuiet, countSaid, nativeNotify, lastBeat, type St
 import { startTriggerRunner } from '../triggers/runner';
 import { sayAloud, lastSayStopAt, stopSaying } from '../triggers/sayAloud';
 import { installCapabilityPhase2 } from '../capabilities/phase2';
+import { loadCapabilityInputs, resolveTaiCapabilities } from '../capabilities/resolve';
 import { launcherClaims, registerActionClaimTransport } from '../capabilities/actionClaims';
 import { createAppleBrain } from '../brains/appleBrain';
 import { activityList } from '../activity/client';
@@ -36,6 +41,9 @@ import { installLauncherBase } from '../../launcherBase';
 import { installVaultDoor, loadVault } from '../../vaultClient';
 import { setApprovalSurface, unaskedApprovals, NO_WINDOW_TO_ASK } from '../../toolApproval';
 import type { TaiSessionMode } from '../sessionProtocol';
+import { createLinkMind } from '../link/mindSide';
+import { watchComposer } from '../link/composerContract';
+import type { MindAnswer, Publish } from '../link/protocol';
 
 export const HOME_MAX_TEXT = 4000;
 /** A reply that has not come by then is answered as "still working"; it goes on, and `state` shows it. */
@@ -47,6 +55,7 @@ export const HOME_NEEDS_A_WINDOW = 'Open LocAI once in Chrome, so TIA can bring 
 
 export interface HomeMindOptions { launcher: string; log?: (line: string) => void;
   /** Tests and the self-check only: the disclosed rehearsal brain (fixtureAdapter.ts): no model, no launcher call for a turn. */ standIn?: boolean;
+  /** Tells the launcher, which tells everyone on TIA Link. */ publish?: (type: string, body: unknown) => void;
   /** Tests only. */ beatDelayMs?: number; replyTimeoutMs?: number; idleEndMs?: number }
 export type HomeStart = { running: true } | { running: false; why: string; code: 'needs-window' | 'store' };
 export interface HomeTurn { accepted: boolean; reason?: string; code?: string; turnId?: string; sessionId?: string; mode?: string; reply?: string | null; done?: boolean; /** something she wanted to do needs his yes, which only a window can ask */ needsWindow?: string }
@@ -75,19 +84,37 @@ export function createHomeMind(o: HomeMindOptions) {
   const standing: StandingHost = { say: async (t, w) => (await say(t, w)).outcome, sayInConversation: async () => false,
     conversation: () => ({ live: busy(), replyActive: busy(), ownerSpeaking: false }), lastStopAt: () => lastSayStopAt(), openToday: () => {}, composeBrief: p => written(p) };
 
+  /* One typed turn on its own: from the launcher's own route, or a phone's with who asked bound to it. */
+  const submit = async (text: string, origin?: Parameters<Parameters<typeof createLinkMind>[0]['submit']>[1]) => {
+    if (idle) clearTimeout(idle);
+    const m = mode(); if (o.standIn && ENDED.includes(controller.getSnapshot().state)) await begin(m);
+    return submitTypedTurn(controller, text, { preferredMode: m, label: TRANSPORT_LABEL[m], starting, start: begin, ...(origin ? { origin } : {}) });
+  };
+  const quietSoon = () => { if (idle) clearTimeout(idle); idle = setTimeout(() => { if (!busy()) void quietly(controller.stop('ended after a quiet stretch')); }, o.idleEndMs ?? HOME_IDLE_END_MS); idle.unref?.(); };
+  let composer: ReturnType<typeof watchComposer> | null = null, composerChanged: (() => void) | null = null;
+  const link = createLinkMind({ where: 'home', publish: ((type, body) => o.publish?.(type, body)) as Publish, session: () => controller.getSnapshot(), subscribe: f => controller.subscribe(f), submit,
+    stop: async () => { taiJobs.stopAll('owner-stop'); stopSaying(); await controller.interrupt('stop-control'); }, capabilities: async () => resolveTaiCapabilities(await loadCapabilityInputs()).entries.map(c => ({ id: c.id, title: c.title, effect: c.effect, enabled: c.enabled, readiness: c.readiness })),
+    mode: () => mode(), composer: () => composer?.now() ?? null, subscribeComposer: f => { composerChanged = f; return () => { composerChanged = null; }; } });
+  /** Something asked over TIA Link while no window is open. */
+  async function handleLink(kind: string, body: Record<string, unknown>): Promise<MindAnswer> {
+    if (!running) return { ok: false, code: 'tia-not-available', reason: 'TIA is not running here now.' };
+    try { return await link.handle(kind, body); } finally { if (kind === 'turn' || kind === 'say') quietSoon(); }
+  }
+
   async function start(): Promise<HomeStart> {
     if (running) return { running: true };
     const store = await startMacStore();
     if (store.needsWindow || store.stillInBrowser?.length) return { running: false, code: 'needs-window', why: HOME_NEEDS_A_WINDOW };
     if (!store.onMac) return { running: false, code: 'store', why: store.reason ?? 'TIA’s store on this Mac did not answer.' };
     running = true;
+    if (o.publish) { composer = watchComposer(() => composerChanged?.()); offs.push(() => composer?.stop()); link.start(); link.everything(); offs.push(() => link.stop()); }
     if (o.standIn) return { running: true };
     registerActionClaimTransport(launcherClaims); offs.push(() => registerActionClaimTransport(null));   // an action a window or she already took is not taken twice
     offs.push(installCapabilityPhase2());
     void loadVault();
     void fetchPocketRoster().then(r => { roster = r; });
     offs.push(startTriggerRunner({ compose: written, activity: () => activityList({ limit: 200 }), notify: (title, body) => { void quietly(nativeNotify(`home-${title}`, body)); return 'requested'; },
-      say: async (text, w) => { const r = await sayWhenQuiet(standing, () => say(text, w), () => ({ outcome: 'stopped' as const, heard: '' }), () => ({ outcome: 'unavailable' as const, heard: '', detail: 'TIA was taking minutes' })); void countSaid(text, r.outcome); return r; } }));
+      say: async (text, w) => { const r = await sayWhenQuiet(standing, () => say(text, w), () => ({ outcome: 'stopped' as const, heard: '' }), () => ({ outcome: 'unavailable' as const, heard: '', detail: 'TIA was taking minutes' })); void countSaid(text, r.outcome); link.notice({ id: `said-${w.id}-${Date.now().toString(36)}`, text, at: Date.now(), kind: 'said' }); return r; } }));
     offs.push(startStanding(standing, { windowless: true, ...(o.beatDelayMs !== undefined ? { startDelayMs: o.beatDelayMs } : {}) }));
     log('TIA is running here: no LocAI window has her');
     return { running: true };
@@ -109,13 +136,10 @@ export function createHomeMind(o: HomeMindOptions) {
   async function turn(text: string): Promise<HomeTurn> {
     if (!running) return { accepted: false, code: 'NOT_RUNNING', reason: 'TIA is not running here now.' };
     if (typeof text !== 'string' || !text.trim() || text.length > HOME_MAX_TEXT) return { accepted: false, code: 'NOTHING_TO_SEND', reason: `Send 1 to ${HOME_MAX_TEXT} characters.` };
-    if (idle) clearTimeout(idle);
-    const m = mode(), before = unaskedApprovals();
-    if (o.standIn && ENDED.includes(controller.getSnapshot().state)) await begin(m);
-    const out = await submitTypedTurn(controller, text, { preferredMode: m, label: TRANSPORT_LABEL[m], starting, start: begin });
+    const before = unaskedApprovals(), out = await submit(text);
     if (!out.accepted) return { accepted: false, code: out.code, reason: out.reason };
     const { reply, done } = await replyOf(out.turnId!, out.done);
-    idle = setTimeout(() => { if (!busy()) void quietly(controller.stop('ended after a quiet stretch')); }, o.idleEndMs ?? HOME_IDLE_END_MS); idle.unref?.();
+    quietSoon();
     const s = controller.getSnapshot();
     return { accepted: true, turnId: out.turnId, sessionId: s.sessionId, mode: s.mode, reply, done, ...(unaskedApprovals() > before ? { needsWindow: `Something she wanted to do needs your yes, and ${NO_WINDOW_TO_ASK}` } : {}) };
   }
@@ -135,6 +159,6 @@ export function createHomeMind(o: HomeMindOptions) {
     return { state: s.state, mode: s.mode, sessionId: s.sessionId ?? null, zeroEgress: zeroEgressBlocks() !== null, lastBeatAt: lastBeat()?.at ?? null,
       turns: s.turns.slice(-20).map(t => ({ id: t.id, role: t.role, text: (t.role === 'assistant' ? t.generatedText : t.text).slice(0, HOME_MAX_TEXT), at: (t as { startedAt?: number; at?: number }).startedAt ?? (t as { at?: number }).at ?? null })) };
   };
-  return { start, stop, turn, state, prefChanged: taiPrefChangedElsewhere, running: () => running };
+  return { start, stop, turn, state, link: handleLink, prefChanged: taiPrefChangedElsewhere, running: () => running };
 }
 export type HomeMind = ReturnType<typeof createHomeMind>;
