@@ -11,7 +11,8 @@ export type ExactModality = 'text' | 'image' | 'audio' | 'video' | 'file';
 /** v6.6.6.6 Gate E4 — "no text output limit" is a FACT, distinct from Unknown and from any number. */
 export type OutputLimit =
   | { kind: 'tokens'; value: number }
-  | { kind: 'unlimited'; statement: string }
+  /** `defaultTokens`: what the provider applies when a request names no cap (v6.8.8.12 Gate Z.0). */
+  | { kind: 'unlimited'; statement: string; defaultTokens?: number }
   | { kind: 'unknown'; reason: string };
 
 /** A tri-state capability fact with provenance. Unknown is first-class. */
@@ -43,6 +44,9 @@ export interface ExactModelContract {
   thinking: 'adaptive-always-on' | 'adaptive-default-between-tools' | 'adaptive-default' | 'reasoning-effort';
   /** 'auto-only': a forced `tool_choice` (`any` or a named `tool`) is rejected — LocAI sends `auto` (or nothing) and never forces a tool. */
   toolChoice?: 'auto-only';
+  /** v6.8.8.12 Gate Z.0: the effort is stated on every request that has one, the model's own default included. Absent: a level equal
+   *  to the default is left out. */
+  effortOnEveryRequest?: true;
   efforts: string[];
   defaultEffort: string;
   /** Caller parameters (E5). */
@@ -163,6 +167,55 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
     sources: ['https://platform.claude.com/docs/en/models/haiku-5-5/overview', 'https://platform.claude.com/docs/en/models/haiku-5-5/whats-new-haiku-5-5', 'https://platform.claude.com/docs/en/about-claude/pricing', 'https://platform.claude.com/docs/en/models/haiku-5-5/migration-guide', 'https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5', 'https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool', 'https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool', 'https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-fetch-tool', 'https://platform.claude.com/docs/en/agents-and-tools/tool-use/code-execution-tool', 'https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool', 'https://platform.claude.com/docs/en/agents-and-tools/tool-use/browser-use-tool'],
     verifiedOn: '2026-10-13', reviewInput: { commit: 'ba2e6121b1e9d4c18ccd64433e65483c5780a94f', path: 'docs/qualification/v6.8.3.4/gate-0/EXTERNAL_VENDOR_AND_ISSUE_EVIDENCE_2026-10-12.md' },
     unknowns: ['MCP roster binding, structured output and explicit cache minimum', 'Live account entitlement, generation compatibility and actual charges', 'Batch execution eligibility and beta-output support in LocAI'],
+  },
+  /* v6.8.8.12 Gate Z.0 — Claude Opus 5.6 and Claude Sonnet 5.6, from Ty's facts (Anthropic's pages, read 2026-12-23) and read again
+     on the pricing page and both migration guides 2026-12-24. Unlike Sonnet 5.5, Sonnet 5.6 rejects `between_tools`: on both,
+     thinking cannot be turned down except by effort. */
+  {
+    provider: 'anthropic', model: 'claude-opus-5-6', label: 'Claude Opus 5.6', released: '2026-12-21', retirement: 'not before 2027-12-21', lifecycle: 'active',
+    contextWindow: 1_000_000, maxOutput: 128_000, outputLimit: { kind: 'tokens', value: 128_000 }, input: ['text', 'image'], output: ['text'],
+    thinking: 'adaptive-always-on', toolChoice: 'auto-only', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: 'medium', effortOnEveryRequest: true,
+    params: { temperature: 'unsupported' }, functionCalling: 'supported', structuredOutput: 'supported', hostedTools: ['webSearch', 'urlContext', 'codeInterpreter', 'toolSearch', 'computerUse', 'mcp'],
+    pricing: { input: 4, output: 20, cachedInput: 0.20, cacheWrite: 5, cacheWrite1h: 8,
+      batch: { status: 'priced', multiplier: 0.5, appliesTo: ['input', 'output'] },
+      /* The pricing page lists $8 / $40 for it, "on Claude Models on Google Cloud (Anthropic managed)" only. */
+      fastMode: { status: 'unsupported', reason: 'Fast mode for Claude Opus 5.6 is Google Cloud only right now, not on the native Claude API.' },
+      combinations: { fastBatch: 'unsupported', fastLongContext: 'unsupported' } },
+    restrictions: [
+      'Adaptive thinking is always on: thinking.type "disabled", "between_tools" and a manual budget_tokens each return a 400. Effort sets the depth.',
+      'Omit temperature, top_p and top_k.',
+      'tool_choice is auto or none only; a forced one (any or a named tool) returns a 400.',
+      'No assistant prefill: the last message is a user turn.',
+      'Computer use is computer_toolset_20260801 only; computer_20251124 returns a 400.',
+      'Anthropic requires 30-day data retention for this model unless the organization is eligible for zero data retention.',
+      'A thinking summary arrives when its stretch of reasoning ends, not during it.',
+      'Its thinking blocks are not read by any other model; they go back unchanged, in place, in the conversation that made them.',
+    ],
+    sources: ['https://platform.claude.com/docs/en/models/opus-5-6/overview', 'https://platform.claude.com/docs/en/models/opus-5-6/migration-guide', 'https://platform.claude.com/docs/en/about-claude/pricing', 'https://platform.claude.com/docs/en/build-with-claude/effort', 'https://platform.claude.com/docs/en/build-with-claude/fast-mode'],
+    verifiedOn: '2026-12-23', unknowns: ['Live account entitlement and actual charges'],
+    requestShapeTest: 'tests/exact-models/claude-opus-5-6-contract.ts',
+  },
+  {
+    provider: 'anthropic', model: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6', released: '2026-12-21', retirement: 'not before 2027-12-21', lifecycle: 'active',
+    contextWindow: 1_000_000, maxOutput: 128_000, outputLimit: { kind: 'tokens', value: 128_000 }, input: ['text', 'image'], output: ['text'],
+    thinking: 'adaptive-always-on', toolChoice: 'auto-only', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: 'medium', effortOnEveryRequest: true,
+    params: { temperature: 'unsupported' }, functionCalling: 'supported', structuredOutput: 'supported', hostedTools: ['webSearch', 'urlContext', 'codeInterpreter', 'toolSearch', 'computerUse', 'mcp'],
+    pricing: { input: 2, output: 10, cachedInput: 0.10, cacheWrite: 2.50, cacheWrite1h: 4,
+      batch: { status: 'priced', multiplier: 0.5, appliesTo: ['input', 'output'] },
+      fastMode: { status: 'unsupported', reason: 'Claude Sonnet 5.6 does not offer Fast mode on the Claude API.' },
+      combinations: { fastBatch: 'unsupported', fastLongContext: 'unsupported' } },
+    restrictions: [
+      'Adaptive thinking is always on: thinking.type "disabled", "between_tools" (Sonnet 5.5 took it) and a manual budget_tokens each return a 400. Effort sets the depth.',
+      'Omit temperature, top_p and top_k.',
+      'tool_choice is auto or none only; a forced one (any or a named tool) returns a 400.',
+      'No assistant prefill: the last message is a user turn.',
+      'Computer use is computer_toolset_20260801 only; earlier versions return a 400.',
+      'A thinking summary arrives when its stretch of reasoning ends, not during it.',
+      'Its thinking blocks are read by one other model only, claude-opus-5-6; they go back unchanged, in place, in the conversation that made them.',
+    ],
+    sources: ['https://platform.claude.com/docs/en/models/sonnet-5-6/overview', 'https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide', 'https://platform.claude.com/docs/en/about-claude/pricing', 'https://platform.claude.com/docs/en/build-with-claude/effort', 'https://platform.claude.com/docs/en/build-with-claude/fast-mode'],
+    verifiedOn: '2026-12-23', unknowns: ['Live account entitlement and actual charges'],
+    requestShapeTest: 'tests/exact-models/claude-sonnet-5-6-contract.ts',
   },
   {
     provider: 'anthropic', model: 'claude-opus-5-5', label: 'Claude Opus 5.5', released: '2026-09-22', retirement: 'not before 2027-09-22', lifecycle: 'active',
@@ -361,7 +414,8 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
   },
   {
     provider: 'xai', model: 'grok-4.7', label: 'Grok 4.7', released: '2026-09-21', lifecycle: 'active',
-    contextWindow: 500_000, outputLimit: { kind: 'unlimited', statement: 'xAI documents no text output limit for Grok 4.7.' },
+    /* "Defaults to 128,000 when unset", visible output only: docs.grok.com API reference, read 2026-12-24. */
+    contextWindow: 500_000, outputLimit: { kind: 'unlimited', statement: 'xAI documents no text output limit for Grok 4.7.', defaultTokens: 128_000 },
     input: ['text', 'image'], output: ['text'],
     thinking: 'reasoning-effort', efforts: ['low', 'medium', 'high', 'xhigh'], defaultEffort: 'high',
     params: { temperature: 'unknown' }, functionCalling: 'supported', structuredOutput: 'supported', hostedTools: ['webSearch', 'xSearch', 'imageGeneration', 'codeInterpreter', 'attachmentSearch', 'fileSearch', 'mcp'],

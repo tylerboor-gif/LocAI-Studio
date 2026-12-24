@@ -606,6 +606,9 @@ export function integrationBrief(m: IntakeModel & { label?: string }): string {
     '',
     'This changes LocAI\'s source. Do it on a development branch. Do not call the provider live; Ty proves the first real message himself.',
     '',
+    '## How to plan it',
+    'One writing task for this model, start to finish: every registry edit and its request-shape test, by one worker in one session. No task of its own for mapping, research or listing files, and none per registry or per file.',
+    '',
     '## Facts, with where each came from',
     ...facts.map(f => `- ${f.label}: ${f.known ? f.detail : 'NOT KNOWN YET. Find it on the provider\'s own page, cite the URL, or record it as unknown with the reason.'}`),
     '',
@@ -686,6 +689,10 @@ export function recordUpdateJob(m: IntakeModel & { label?: string }): BriefJobRe
   };
 }
 
+/* v6.8.8.12 Gate Z.0. Cause (job_my0piuiv_dl2p): the Lead planned one model as six tasks in a row. Each began with nothing cached,
+   and a read-only "map the files" task cost $1.98 for files the Implementer then read again itself. One model is one record and
+   one test: one writer does it in one session. */
+export const ONE_MODEL_ONE_TASK = 'Plan this as ONE writing task: the Implementer reads what it needs, makes every registry edit and writes and registers the request-shape test, in that one task. Add at most one more task, a short check of the diff and the remaining gaps after it. No separate task to map, research or list files, and none per registry or per file.';
 /** v6.8.8.4 Gate D2: "Integrate with the Hub". A repository job on LocAI's own code, started through Gate C's one start
  *  from the Hub's one box (it opens prefilled, with the crew and the estimate shown, and nothing is spent before Start):
  *  the ask names the model; the acceptance lines are its gaps in plain words plus the completeness test; the brief (the
@@ -702,7 +709,7 @@ export function integrationJob(input: (IntakeModel & { label?: string }) | Reado
     const text = integrationBrief(m), name = `wire-in-${m.model}.md`;
     return {
       name: `Integrate ${label}`,
-      ask: `Integrate ${label} (\`${m.model}\`, ${sourceName(p)}) into LocAI so it has zero integration gaps. Its confirmed facts and where each came from are in ${name}; use only those and LocAI's existing registries, and never a neighbour's settings or price.`,
+      ask: `Integrate ${label} (\`${m.model}\`, ${sourceName(p)}) into LocAI so it has zero integration gaps. Its confirmed facts and where each came from are in ${name}; use only those and LocAI's existing registries, and never a neighbour's settings or price. ${ONE_MODEL_ONE_TASK}`,
       acceptance: acceptanceLines(integrationGaps(p, m.model), label, m.model),
       open: [],
       files: [{ name, text, bytes: new TextEncoder().encode(text).length }],

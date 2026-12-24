@@ -1,6 +1,6 @@
 // v6.8.8.12 session 3 (A3): a New models card is one strip of buttons, in the order of the work and with its next step the strong one,
 // and one table that says each fact once with its state. Protects: which button is primary in each state; the reader choice, one
-// that cannot read listed with why; that for Claude Opus 5.6, read from its real pages, two presses (Confirm prices, Mark ready)
+// that cannot read listed with why; that for a model not yet wired (Claude Opus 5.6's real pages under a made-up name), read from those pages, two presses (Confirm prices, Mark ready)
 // and no typing make it ready although no page states its tools, temperature or tool prices; the inline edit saving as his own
 // entry; the optional facts folded; what a paid read cost, on the card and to the Hub. Real: the card, the packet runner, the reading
 // and its checks, the registries. Stand-ins: the web pages (tests/support/modelPages.ts) and the provider at its fetch seam. $0.
@@ -20,7 +20,7 @@ import { setAnalystBackingForTests, loadAnalyst } from '../../src/utils/tai/anal
 import { resetModelChecksForTests } from '../../src/utils/modelDecisionCheck';
 import { saveGeminiKeyTier } from '../../src/utils/tai/brains/paidBrain';
 import { setCloudPrefsIsolation } from '../../src/utils/tai/cloudPrefs';
-import { OPUS_PAGE, CLAUDE_PRICES } from '../support/modelPages';
+import { UNWIRED_OPUS as MODEL, UNWIRED_OPUS_NAME as NAME, UNWIRED_OPUS_PAGE as OPUS_PAGE, UNWIRED_CLAUDE_PRICES as CLAUDE_PRICES } from '../support/modelPages';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const AT = Date.UTC(2026, 11, 23, 15);
@@ -53,10 +53,10 @@ const host = (r: R | N, pred: (n: N) => boolean) => ('root' in r ? r.root : r).f
 const attr = (r: R | N, a: string, v?: string) => host(r, n => n.props[a] !== undefined && (v === undefined || n.props[a] === v));
 const click = async (n: N) => { assert.ok(n, 'reachable control'); await act(async () => { n.props.onClick(); }); await settle(); };
 
-const MODEL = 'claude-opus-5-6', KEY = `anthropic:${MODEL}`;
+const KEY = `anthropic:${MODEL}`;
 const reset = () => {
   localStorage.clear(); setCloudPrefsIsolation(null); __resetDiscoveriesForTests(); __resetIntakeForTests(); resetPacketRunsForTests(); resetModelChecksForTests(); requests.length = 0;
-  recordRawCatalog('anthropic', [{ id: MODEL, displayName: 'Claude Opus 5.6' }]);
+  recordRawCatalog('anthropic', [{ id: MODEL, displayName: NAME }]);
 };
 const keys = () => { localStorage.setItem('locai-anthropic-key', 'made-up'); saveGeminiKeyTier(true); };
 const mount = async (el: JSX.Element = <NewModelsSpace />) => { let r!: R; await act(async () => { r = TestRenderer.create(el); }); await settle(); return r; };

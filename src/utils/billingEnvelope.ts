@@ -2,15 +2,24 @@ import { exactContractFor } from '../data/exactModelContracts';
 import { profileFor } from './modelProfile';
 import { serviceCost } from './servicePricing';
 import { canonicalTextRates } from './exactPricing';
-import { textTokenEstimate } from './requestUsage';
+import { textTokenEstimate, TEXT_TOKEN_SCHEMA_OVERHEAD } from './requestUsage';
 
 const unboundedMedia = (provider: string, model: string, serialized: string) =>
   /"(?:input_image|input_audio|inlineData|inline_data|fileData|file_data|image_url|file_id)"/.test(serialized)
   || (provider === 'anthropic' && model === 'claude-haiku-5-5' && /"type":"image"/.test(serialized));
 
+/** v6.8.8.12 Gate Z.0: a tool loop's next call resends what the provider has already counted, plus what is new. `tokens` is the
+ *  provider's own count for the call before it (its input and its billed output); `appendedBytes` is the UTF-8 size of what was
+ *  added since. A token is at least one byte, so the two together are still an upper bound, and no cache hit is assumed. */
+export interface MeasuredPrefix { tokens: number; appendedBytes: number }
+
+/** v6.8.8.12 Gate Z.0: the cap a provider applies itself when a request names none (xAI: 128,000). A Grok request without one was
+ *  refused as "pricing unknown", because its record says no output limit is documented. */
+const providerDefaultOutput = (provider: string, model: string): number | undefined => { const l = exactContractFor(provider, model)?.outputLimit; return l?.kind === 'unlimited' ? l.defaultTokens : undefined; };
+
 /** Hard-ceiling upper envelope. No cache hit, no unbounded hosted services,
  * no guess about media or opaque provider history. Output is the wire cap. */
-export function boundedTextRequestUsd(provider: string, model: string, body: Record<string, unknown>, knownFees = 0, retainedTokens?: number, transmittedBody?: Record<string, unknown>): number | null {
+export function boundedTextRequestUsd(provider: string, model: string, body: Record<string, unknown>, knownFees = 0, retainedTokens?: number, transmittedBody?: Record<string, unknown>, measured?: MeasuredPrefix): number | null {
   // DashScope search has no native retrieval/call cap on this existing wire.
   if (provider === 'alibaba' && body.enable_search === true) return null;
   if ((body.previous_response_id || body.previous_interaction_id) && retainedTokens == null) return null;
@@ -31,18 +40,50 @@ export function boundedTextRequestUsd(provider: string, model: string, body: Rec
     hostedFees += serviceCost(tool.type === 'web_fetch_20260318' ? 'anthropic.web_fetch' : 'anthropic.web_search', uses)!;
   }
   const gen = (body.generation_config ?? body.generationConfig) as Record<string, unknown> | undefined;
-  const output = Number(body.max_output_tokens ?? body.max_completion_tokens ?? body.max_tokens ?? gen?.max_output_tokens ?? gen?.maxOutputTokens ?? exactContractFor(provider,model)?.maxOutput ?? profileFor((provider==='gpt'?'openai':provider==='claude'?'anthropic':provider) as never,model)?.limits.maxOutput);
+  const output = Number(body.max_output_tokens ?? body.max_completion_tokens ?? body.max_tokens ?? gen?.max_output_tokens ?? gen?.maxOutputTokens ?? exactContractFor(provider,model)?.maxOutput ?? providerDefaultOutput(provider,model) ?? profileFor((provider==='gpt'?'openai':provider==='claude'?'anthropic':provider) as never,model)?.limits.maxOutput);
   if (!Number.isFinite(output) || output <= 0) return null;
   /* v6.8.2.1 Lane A — the declared hard bound (UTF-8 bytes of sent text, ≤ 1 token/byte), from the same
      estimator family the Roundtable composer displays. Was `4 × chars + 256`: bytes mistaken for tokens. */
   /* The byte bound is measured on the body ACTUALLY TRANSMITTED (hosted-tool schemas are billable input even though their
      execution is accounted separately), never on the tool-stripped copy used to price base inference. */
-  const input = hostedInput + (retainedTokens ?? 0) + textTokenEstimate(transmittedBody ?? body).bound;
+  const input = hostedInput + (retainedTokens ?? 0) + textInputBound(transmittedBody ?? body, measured);
   const resolved=canonicalTextRates(provider,model,input,{fast:body.speed==='fast'||body.service_tier==='fast'||body.service_tier==='priority'});
   if(!resolved)return null;
   const r=resolved.rates;
   const writes=Math.max(r.input,('cacheWrite' in r?r.cacheWrite:0)??0,('cacheWrite1h' in r?r.cacheWrite1h:0)??0);
   return (input*writes+Math.ceil(output)*r.output)/1e6+Math.max(0,knownFees)+hostedFees;
+}
+/** The most input tokens this body can be: its bytes, or what the provider already counted plus the bytes added since. */
+function textInputBound(body: Record<string, unknown>, measured?: MeasuredPrefix): number {
+  const bytes = textTokenEstimate(body).bound;
+  if (!measured || !Number.isFinite(measured.tokens) || measured.tokens <= 0 || !Number.isFinite(measured.appendedBytes) || measured.appendedBytes < 0) return bytes;
+  return Math.min(bytes, Math.ceil(measured.tokens + measured.appendedBytes) + TEXT_TOKEN_SCHEMA_OVERHEAD);
+}
+/**
+ * v6.8.8.12 Gate Z.0: the most a call can cost when the provider's output cap leaves reasoning out. xAI's reference says its cap
+ * "only applies to visible output tokens (i.e. does not apply to tokens used for reasoning or function calls)"
+ * (docs.grok.com/developers/rest-api-reference/inference/chat, read 2026-12-24), so cap × rate is not a maximum. What the prompt
+ * and everything the model writes do share is the context window its record states, and that is one: every token of the window at
+ * the dearest rate it can be billed at. Known only for a model whose record has a window and a price; null otherwise, and then
+ * Hard Stop refuses the request as before. Never below the ordinary bound.
+ */
+export function windowBoundUsd(provider: string, model: string, body: Record<string, unknown>, capBoundUsd: number, retainedTokens = 0): number | null {
+  const c = exactContractFor(provider, model);
+  if (!c?.contextWindow) return null;
+  const mode = { fast: body.speed === 'fast' || body.service_tier === 'fast' || body.service_tier === 'priority' };
+  const dearest = (r: { input: number; output: number; cacheWrite?: number; cacheWrite1h?: number }) => ({ input: Math.max(r.input, r.cacheWrite ?? 0, r.cacheWrite1h ?? 0), output: r.output });
+  const short = canonicalTextRates(provider, model, 0, mode);
+  if (!short) return null;
+  const s = dearest(short.rates);
+  let usd = c.contextWindow * Math.max(s.input, s.output) / 1e6;
+  const long = c.pricing.longContext, input = textInputBound(body) + retainedTokens;
+  if (long && input > long.aboveInputTokens) {
+    const l = canonicalTextRates(provider, model, long.aboveInputTokens + 1, mode);
+    if (!l) return null;
+    const r = dearest(l.rates);
+    usd = Math.max(usd, r.input >= r.output ? c.contextWindow * r.input / 1e6 : (long.aboveInputTokens * r.input + (c.contextWindow - long.aboveInputTokens) * r.output) / 1e6);
+  }
+  return Math.max(usd, capBoundUsd);
 }
 /** Report the dimension that refused a guarantee, not a generic model error. */
 export function textReservationUnknown(provider:string,model:string,body:Record<string,unknown>):string[] {
@@ -128,10 +169,10 @@ export type TextAdmission =
   | { kind: 'unknown-base'; reasons: string[] };
 
 /** §15 — one admission envelope for every provider: base inference bounded on canonical pricing, tools separate. */
-export function textAdmissionEnvelope(provider: string, model: string, body: Record<string, unknown>, retainedTokens?: number): TextAdmission {
+export function textAdmissionEnvelope(provider: string, model: string, body: Record<string, unknown>, retainedTokens?: number, measured?: MeasuredPrefix): TextAdmission {
   const potentialHostedTools = unboundedHostedTools(provider, body);
   const base = withoutUnboundedHostedTools(provider, body);
-  const baseUsd = boundedTextRequestUsd(provider, model, base, 0, retainedTokens, body);
+  const baseUsd = boundedTextRequestUsd(provider, model, base, 0, retainedTokens, body, measured);
   if (baseUsd == null) return { kind: 'unknown-base', reasons: textReservationUnknown(provider, model, base) };
   return { kind: 'bounded', baseUsd, potentialHostedTools };
 }

@@ -59,6 +59,43 @@ export function toolCallRecord(name: string, args: Record<string, unknown>, raw:
 }
 export const largestToolResultTokens = (log: readonly Pick<ToolCallRecord, 'tokens'>[] | undefined): number => (log ?? []).reduce((n, r) => Math.max(n, r.tokens ?? 0), 0);
 
+/** v6.8.8.12 Gate Z.0: the cap on a search's result, in characters (about 1,700 tokens). */
+export const SEARCH_RESULT_CAP_CHARS = 6_000;
+const SEARCH_LINES_PER_HIT = 3, SNIPPET_CHARS = 160;
+export interface SearchHit { path: string; from: number; to: number; stale?: boolean; missing?: boolean; /** lines as "  120\ttext" */ excerpt?: string }
+/**
+ * A search result, compact: one `file:line: snippet` line per match, how many places matched, and how to narrow it.
+ * Cause (job_my0piuiv_dl2p, Ty's Mac): each hit carried 17 whole lines of the file, and LocAI's own lines run to 2,000
+ * characters, so one search came back as 28 to 43 KB, was cut at 24 KB and was sent again with every later call. A hit is
+ * where to look: the file is read with workspace_read. Never over SEARCH_RESULT_CAP_CHARS. Pure.
+ */
+export function searchText(hits: readonly SearchHit[], query: string, total = hits.length): string {
+  if (!hits.length) return 'No hits.';
+  const phrase = query.toLowerCase().trim();
+  const words = [...new Set(phrase.split(/[^a-z0-9_$]+/).filter(w => w.length > 2))];
+  const snippet = (text: string) => {
+    const t = text.replace(/\s+/g, ' ').trim();
+    if (t.length <= SNIPPET_CHARS) return t;
+    const l = t.toLowerCase(), found = [l.indexOf(phrase), ...words.map(w => l.indexOf(w))].filter(i => i >= 0);
+    const from = Math.min(Math.max(0, (found[0] ?? 0) - 40), t.length - SNIPPET_CHARS);
+    return `${from > 0 ? '…' : ''}${t.slice(from, from + SNIPPET_CHARS)}${from + SNIPPET_CHARS < t.length ? '…' : ''}`;
+  };
+  const blocks = hits.map(h => {
+    const lines = (h.excerpt ?? '').split(/\r?\n/).map(l => /^\s*(\d+)\t(.*)$/.exec(l)).filter(m => !!m).map(m => ({ n: Number(m[1]), text: m[2], score: (phrase && m[2].toLowerCase().includes(phrase) ? words.length + 1 : 0) + words.filter(w => m[2].toLowerCase().includes(w)).length }));
+    const matched = lines.filter(l => l.score > 0).sort((a, b) => b.score - a.score || a.n - b.n).slice(0, SEARCH_LINES_PER_HIT).sort((a, b) => a.n - b.n);
+    const kept = matched.length ? matched : lines.filter(l => l.text.trim()).slice(0, 1);
+    const flag = h.missing ? ' [no longer in the copy]' : h.stale ? ' [changed since indexing]' : '';
+    return kept.length ? kept.map(l => `${h.path}:${l.n}:${flag} ${snippet(l.text)}`).join('\n') : `${h.path}:${h.from}:${flag}`;
+  });
+  const places = Math.max(total, hits.length);
+  const head = (shown: number) => `${places.toLocaleString('en-US')} matching place${places === 1 ? '' : 's'}${shown < places ? `, the best ${shown} shown` : ''}. Where to look, not the file: open it with workspace_read ("from" and "to") before relying on it or changing it.`;
+  const NARROW = 'To narrow it, search for a file name, a symbol or an exact phrase.';
+  const room = SEARCH_RESULT_CAP_CHARS - head(places).length - NARROW.length - 40;
+  const out: string[] = [];
+  for (let used = 0, i = 0; i < blocks.length; i++) { if (used + blocks[i].length + 1 > room) break; used += blocks[i].length + 1; out.push(blocks[i]); }
+  return [head(out.length), ...out, ...(out.length < places ? [NARROW] : [])].join('\n');
+}
+
 const bytesText = (n: number) => (n >= 1024 * 1024 ? `${(n / (1024 * 1024)).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`);
 /**
  * A file listing. A small one is every file; a large one is the folder level first: each folder directly under `dir`

@@ -156,6 +156,8 @@ export interface SpeakerRunArgs {
    *  from base64 transport size. */
   usageEstimate?: { audioInputSeconds?: number; audioInputTokens?: number; audioOutputTokens?: number };
   maxToolRounds?: number;
+  /** v6.8.8.12 Gate Z.0: the most output one step in the middle of a tool loop may use (Gemini's engine; the Hub sets it). */
+  toolStepOutputTokens?: number;
   /** v4.3.5.1: per-speaker hosted tools */
   tools?: SpeakerTools;
   /**

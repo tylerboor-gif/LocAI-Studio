@@ -12,7 +12,7 @@ import { reviewCriteria, reviewerPrompt } from './hubReviewer';
 import { checkMyWorkSchema, offersSelfCheck, selfChecker } from './hubSelfCheck';
 import {beginHubStartupMetrics,hubStartupSample,finishHubStartupMetrics} from './hubStartupMetrics';
 import { spendingAuthority, fullSendState, type FullSendAuthorization } from './fullSendAuthority';
-import {taskOutputRequirement,OutputAllowanceError,type OutputRequirement} from './hubOutputRequirement';
+import {taskOutputRequirement,toolStepOutputTokens,OutputAllowanceError,type OutputRequirement} from './hubOutputRequirement';
 import {automaticRecoveryBound,boundedRecoveryDelay,waitRecoveryBackoff} from './hubRecoveryBounds';
 import { steadyInterval, steadyWait } from './steadyTimer';
 import {acquireOwnerFinalizationLease,acquireJobLease,renewJobLease,releaseJobLease,assertJobLease,setJobStoppedIntent,flushJobStopWrites,type JobLease} from './hubOwnership';
@@ -3866,6 +3866,7 @@ async function runHubWorkerTurnInner(
     /* v6.8.7.5 Gate 1 (C5) — explicit, so the transports' own 4 and 6 stop deciding. */
     /* v6.8.8.5 Gate L (L2) — one description: the engine's bound sits ENGINE_ROUND_MARGIN above the Hub's call budget, so the
        Hub's budget (which tells the seat, and keeps what it read) always decides first. */
+    toolStepOutputTokens: toolStepOutputTokens(task ?? undefined),
     maxToolRounds: Math.max(1, options.maxToolRounds ?? (options.budget ? options.budget.perTurn + ENGINE_ROUND_MARGIN : jobLimits(job).engineRounds)),
     onFileTool: async (name, args) => {
       signal.throwIfAborted();
@@ -4909,6 +4910,7 @@ export async function runJob(deps: HubEngineDeps, jobId: string): Promise<void> 
               requestSent: false as const, at: Date.now(),
             }
           : null;
+      const notKnown = e instanceof UnknownPricingBudgetError ? e.unresolvedDimensions.join('; ') : '';
       /* v6.8.8.5 session 4 (Gate 0.4): a refusal before anything was sent is not an attempt. Cause (job_mx7mlc44_6mv6): three
          refusals while Ty raised limits counted three attempts (9 in all). Each run counts one when it starts; a run whose
          first request the spend check refused takes it back. */
@@ -4923,9 +4925,9 @@ export async function runJob(deps: HubEngineDeps, jobId: string): Promise<void> 
       if (spendPolicy) {
         const detail = spendPolicy.kind === 'ceiling-exceeded'
           ? `Estimated $${spendPolicy.estimatedUsd!.toFixed(4)}; $${Math.max(0, spendPolicy.remainingUsd).toFixed(4)} remains under ${spendPolicy.budgetId}.`
-          : `Pricing is unknown; $${Math.max(0, spendPolicy.remainingUsd).toFixed(4)} remains under ${spendPolicy.budgetId}.`;
+          : `What this request could cost is not known: ${notKnown}. Your limit is not the reason${Number.isFinite(spendPolicy.remainingUsd) ? `: $${Math.max(0, spendPolicy.remainingUsd).toFixed(4)} remains under ${spendPolicy.budgetId}` : ''}.`;
         const reason = e instanceof OutputAllowanceError?e.message:`Spend policy blocked this task before the provider request was sent. ${detail}`;
-        blockTask(jobId, task.id, reason, 'Change the applicable ceiling or choose a model with known pricing, then return the job to Plan.', 'spend-policy');
+        blockTask(jobId, task.id, reason, spendPolicy.kind === 'unknown-pricing' ? 'Give the seat another model in Team; the plan is kept and continues after your Go. A higher limit does not help.' : 'Change the applicable ceiling or choose a model with known pricing, then return the job to Plan.', 'spend-policy');
         patchJob(jobId, jj => ({ tasks: jj.tasks.map(t => t.id === task.id ? {
           ...t, status: 'blocked', blockerClass: 'spend-policy', blockedReason: reason,
           spendPolicy, activity: undefined, finalOutcome: 'failed', note: reason, finishedAt: Date.now(),

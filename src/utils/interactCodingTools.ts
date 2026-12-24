@@ -18,6 +18,7 @@
 import { conversationById } from './conversationStore';
 import { readWorkspaceFile, editWorkspaceFile } from './interactCoding';
 import { healTool } from './healClient';
+import { searchText, type SearchHit } from './hubToolResult';
 
 export interface CodingToolSchema extends Record<string, unknown> {
   type: 'function';
@@ -114,6 +115,7 @@ export function runCodingTool(
     const tool = name === 'workspace_list' ? 'workspace_list' : 'workspace_search';
     const r = await healTool(c.id, tool, args, { canWrite: false });
     if (r.ok === false) return `Refused: ${String(r.error ?? 'that call did not succeed.')}`;
+    if (name === 'workspace_search' && Array.isArray(r.hits)) return searchText(r.hits as SearchHit[], String(args.query ?? ''), Number(r.total) || undefined);
     return typeof r.text === 'string' ? r.text : JSON.stringify(r);
   })();
 }

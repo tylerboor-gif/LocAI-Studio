@@ -15,16 +15,17 @@ const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector
 const $$ = (s: string) => Array.from(document.querySelectorAll<HTMLElement>(s));
 const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 
-/** A card as it stands after a look-up: Claude Opus 5.6's own page, its prices waiting for him (v6.8.8.12 s3, A3). */
+/** A card as it stands after a look-up: Claude Opus 9.9's facts, its prices waiting for him (v6.8.8.12 s3, A3), under a made-up name:
+ *  Opus 5.6 itself is wired now (Gate Z.0.1) and has no card here; no job will ever integrate "Opus 9.9". */
 function gathered() {
-  recordRawCatalog('anthropic', [{ id: 'claude-opus-5-6', displayName: 'Claude Opus 5.6', maxInputTokens: 1_000_000, maxOutputTokens: 128_000 } as never]);
-  const id = learnAndIntegrate({ provider: 'anthropic', model: 'claude-opus-5-6', firstSeenAt: Date.now(), account: undefined } as never).id;
-  const at = { by: 'tia' as const, lookedAt: Date.now(), pagesRead: ['https://platform.claude.com/docs/en/models/opus-5-6/overview'] }, page = { sourceUrl: at.pagesRead[0], sourceTitle: 'Claude Opus 5.6 - Claude Platform Docs', fetchedAt: Date.now(), passage: 'Input $4 / MTok Output $20 / MTok' };
+  recordRawCatalog('anthropic', [{ id: 'claude-opus-9-9', displayName: 'Claude Opus 9.9', maxInputTokens: 1_000_000, maxOutputTokens: 128_000 } as never]);
+  const id = learnAndIntegrate({ provider: 'anthropic', model: 'claude-opus-9-9', firstSeenAt: Date.now(), account: undefined } as never).id;
+  const at = { by: 'tia' as const, lookedAt: Date.now(), pagesRead: ['https://platform.claude.com/docs/en/models/opus-9-9/overview'] }, page = { sourceUrl: at.pagesRead[0], sourceTitle: 'Claude Opus 9.9 - Claude Platform Docs', fetchedAt: Date.now(), passage: 'Input $4 / MTok Output $20 / MTok' };
   const known: Array<[PacketField, string]> = [['modalities.input', 'Text and images'], ['modalities.output', 'text'], ['thinking', 'Adaptive (always on)'], ['reasoning.defaultEffort', 'medium'], ['lifecycle.deprecation', 'Not sooner than December 21, 2027']];
   for (const [f, value] of known) updatePacketFact(id, f, { ...at, ...page, value, status: 'known', source: page.sourceTitle } as PacketFact);
   for (const [f, stated, amount] of [['pricing.input', '$4 / MTok', 4], ['pricing.output', '$20 / MTok', 20], ['pricing.cachedInput', '$0.20 / MTok', 0.2]] as const) updatePacketFact(id, f, { ...at, value: null, status: 'unknown', source: 'waiting', candidate: { stated, amount, ...page } } as PacketFact);
   for (const f of ['tools.functionCalling', 'tools.hosted', 'temperature', 'pricing.tools'] as const) updatePacketFact(id, f, { ...at, value: null, status: 'unknown', source: 'looked', why: 'the pages read do not state it for this model' } as PacketFact);
-  setPacketRun({ key: 'anthropic:claude-opus-5-6', state: 'done', step: 'Done', done: 18, total: 18, at: Date.now(), reader: 'Claude Sonnet 5.5', usd: 0.0213 });
+  setPacketRun({ key: 'anthropic:claude-opus-9-9', state: 'done', step: 'Done', done: 18, total: 18, at: Date.now(), reader: 'Claude Sonnet 5.5', usd: 0.0213 });
 }
 
 async function run() {
@@ -69,9 +70,9 @@ async function run() {
       coversACard: cards.some(c => c.bottom > bar.top + 1 && c.top < bar.bottom - 1),
     });
   }
-  $('[data-discovery="anthropic:claude-opus-5-6"]')!.scrollIntoView(); await frame();   // a picture is taken of the gathered card
+  $('[data-discovery="anthropic:claude-opus-9-9"]')!.scrollIntoView(); await frame();   // a picture is taken of the gathered card
   /* v6.8.8.12 s3 (A3): the gathered card: its one strip and one table, and nothing of either past the card's edges. */
-  const g = $('[data-discovery="anthropic:claude-opus-5-6"]')!, edge = g.getBoundingClientRect();
+  const g = $('[data-discovery="anthropic:claude-opus-9-9"]')!, edge = g.getBoundingClientRect();
   const parts = Array.from(g.querySelectorAll<HTMLElement>('[data-nm-strip] button, li[data-fact], li[data-fact] > *'));
   const card = {
     strips: g.querySelectorAll('[data-nm-strip]').length, tables: g.querySelectorAll('[data-nm-facts]').length, rows: g.querySelectorAll('li[data-fact]').length,

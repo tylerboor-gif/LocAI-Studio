@@ -112,6 +112,9 @@ export const CLAUDE_CACHE_WRITE_1H_MULTIPLIER = 2;
  */
 export const CLAUDE_EXACT_CACHE_RATES: Record<string, { cacheWrite: number; cacheWrite1h: number; cachedInput: number; source: string; asOf: string }> = {
   'claude-sonnet-5': { cacheWrite: 2.5, cacheWrite1h: 4, cachedInput: 0.2, source: 'https://platform.claude.com/docs/en/about-claude/pricing', asOf: '2026-11-19' },
+  /* v6.8.8.12 Gate Z.0: as their records say (exactModelContracts.ts); held equal by their contract tests. */
+  'claude-opus-5-6': { cacheWrite: 5, cacheWrite1h: 8, cachedInput: 0.2, source: 'https://platform.claude.com/docs/en/about-claude/pricing', asOf: '2026-12-23' },
+  'claude-sonnet-5-6': { cacheWrite: 2.5, cacheWrite1h: 4, cachedInput: 0.1, source: 'https://platform.claude.com/docs/en/about-claude/pricing', asOf: '2026-12-23' },
 };
 
 export function claudeCacheReadMultiplier(model: string): number {
@@ -143,12 +146,20 @@ const HAND_CLAUDE_CHAT: ClaudeModel[] = [
     blurb: 'Previous flagship. Still strong on long agentic work; cheaper than Opus 5.',
   },
   {
+    id: 'claude-opus-5-6', label: 'Claude Opus 5.6', context: 1_000_000, thinking: true,
+    blurb: 'Newest flagship. Hardest coding, research and long-running agent work. Always thinks; Effort sets how deeply. Anthropic requires 30-day data retention for this model.',
+  },
+  {
     id: 'claude-opus-5-5', label: 'Claude Opus 5.5', context: 1_000_000, thinking: true,
     blurb: 'Flagship. Hardest coding, research and long-running agent work.',
   },
   {
     id: 'claude-opus-5', label: 'Claude Opus 5', context: 1_000_000, thinking: true,
     blurb: 'Flagship. Hardest coding, research and long-running agent work.',
+  },
+  {
+    id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6', context: 1_000_000, thinking: true,
+    blurb: 'Newest balanced model — production coding, tool use, assistants. Always thinks; Effort sets how deeply.',
   },
   {
     id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', context: 1_000_000, thinking: true,
@@ -836,8 +847,9 @@ export async function sendClaudeMessage(
     }
     if (thinkingNotice && round === 0) (opts.onNotice ?? onChunk)(thinkingNotice);   // visible, in the reply — never a silent change to the request
     /* v6.8.8.12 (0.1) — the effort is left out only when it IS this model's own default. Cause: "high" was left out for
-       every model but Haiku 5.5, and Opus 5.5 defaults to medium, so High on Opus 5.5 ran at medium. */
-    if (wireEffort && wireEffort !== (defaultContract?.defaultEffort ?? 'high')) {
+       every model but Haiku 5.5, and Opus 5.5 defaults to medium, so High on Opus 5.5 ran at medium. A record may ask for it on
+       every request (Opus 5.6, Sonnet 5.6: `effortOnEveryRequest`). */
+    if (wireEffort && (defaultContract?.effortOnEveryRequest || wireEffort !== (defaultContract?.defaultEffort ?? 'high'))) {
       body.output_config = { effort: wireEffort };
     }
 

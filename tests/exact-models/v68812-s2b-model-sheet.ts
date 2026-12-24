@@ -75,8 +75,9 @@ proves({ ...C, id: 'v68812.s2b.bench.todays_models_in_front_older_ones_behind', 
   const rows = roster.map(m => ({ key: `${m.provider}::${m.model}`, provider: m.provider, model: m.model, label: m.label, lifecycle: m.lifecycle }));
   const { front, legacy } = benchOf(rows), f = new Set(front.map(r => r.model)), l = new Set(legacy.map(r => r.model));
   assert.equal(front.length + legacy.length, rows.length, 'nobody is dropped');
-  for (const m of ['claude-sonnet-5-5', 'claude-opus-5-5', 'gpt-6.2-sol', 'gpt-6.2-astra', 'grok-4.7', 'gemini-4-neon', 'kimi-k3', 'gpt-6-luna']) assert.ok(f.has(m), `${m} is in front`);
-  for (const m of ['grok-4.20', 'grok-4.6', 'gpt-6-sol', 'gpt-6.1-sol', 'gpt-5.5', 'claude-sonnet-5', 'gemini-3.8-flash', 'kimi-k2.6', 'gemini-flash-latest', 'gemini-flash-lite-latest']) assert.ok(l.has(m), `${m} is older`);
+  /* Gate Z.0.1: Claude Opus 5.6 and Sonnet 5.6 lead their lines, so the 5.5s are older now. */
+  for (const m of ['claude-sonnet-5-6', 'claude-opus-5-6', 'gpt-6.2-sol', 'gpt-6.2-astra', 'grok-4.7', 'gemini-4-neon', 'kimi-k3', 'gpt-6-luna']) assert.ok(f.has(m), `${m} is in front`);
+  for (const m of ['claude-sonnet-5-5', 'claude-opus-5-5', 'grok-4.20', 'grok-4.6', 'gpt-6-sol', 'gpt-6.1-sol', 'gpt-5.5', 'claude-sonnet-5', 'gemini-3.8-flash', 'kimi-k2.6', 'gemini-flash-latest', 'gemini-flash-lite-latest']) assert.ok(l.has(m), `${m} is older`);
   const kept = benchOf(rows, new Set(rows.filter(r => r.model === 'gpt-6-sol' || r.model === 'gemini-flash-latest').map(r => r.key)));
   assert.ok(kept.front.some(r => r.model === 'gpt-6-sol') && kept.front.some(r => r.model === 'gemini-flash-latest'), 'a preferred model is never put away');
   const made = (model: string, lifecycle?: string) => ({ key: model, provider: 'x', model, label: model, ...(lifecycle ? { lifecycle } : {}) });

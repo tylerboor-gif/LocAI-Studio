@@ -52,7 +52,18 @@ export interface BlockerInfo {
   /** v6.8.8.5 session 2 (Gate R, R1): a verification blocker on the CI lane carries what failed on the CI Mac, in CI's words
    *  (the same text the repair turn and the thread are given). */
   ciSaid?: string;
+  /** v6.8.8.12 Gate Z.0: a spend refusal because what the request could cost is not known. Raising the limit cannot resolve it. */
+  unknownCost?: true;
 }
+
+/** v6.8.8.12 Gate Z.0: what a blocker is called where Ty reads it. Cause (job_my0piuiv_dl2p): a request refused because its cost
+ *  was not known was called "Spend ceiling", with $4.84 left, and the button beside it raised the limit. */
+const BLOCKER_LABEL: Record<BlockerClass, string> = {
+  'spend-policy': 'Spend ceiling', 'source-staging': 'Source not staged', 'missing-capability': 'No eligible worker', verification: 'Verification failed',
+  'plan-stale': 'Plan not approved', 'owner-stopped': 'Stopped by you', 'worker-interrupted': 'Worker interrupted', 'provider-file-limit': 'Provider file limit', unknown: 'Blocked',
+};
+export const UNKNOWN_COST_LABEL = 'Unpriced model / unknown cost';
+export const blockerLabel = (b: Pick<BlockerInfo, 'blockerClass' | 'unknownCost'>): string => (b.unknownCost ? UNKNOWN_COST_LABEL : BLOCKER_LABEL[b.blockerClass]);
 
 /** Classification order matters: the most specific evidence wins. */
 export function classifyBlocker(task: HubTask, job: HubJob): BlockerInfo {
@@ -71,7 +82,10 @@ export function classifyBlocker(task: HubTask, job: HubJob): BlockerInfo {
     case 'provider-file-limit':
       return { ...base, blockerClass: cls, retryable: false, resolution: 'inspect' };
     case 'spend-policy':
-      return { ...base, blockerClass: cls, retryable: false, resolution: 'budget' };
+      /* The record of the refusal decides; its sentence only for a task saved without one. */
+      return (task.spendPolicy ? task.spendPolicy.kind === 'unknown-pricing' : /pric(?:e|ing) is unknown|unknown pric|cost is not known/i.test(reason))
+        ? { ...base, blockerClass: cls, unknownCost: true, retryable: false, resolution: 'team' }
+        : { ...base, blockerClass: cls, retryable: false, resolution: 'budget' };
     case 'source-staging':
       return { ...base, blockerClass: cls, retryable: false, resolution: 'source' };
     case 'missing-capability':

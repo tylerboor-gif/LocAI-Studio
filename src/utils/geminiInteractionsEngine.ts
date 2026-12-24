@@ -130,6 +130,10 @@ export interface InteractionsRequest {
    *  acknowledgement: an action Google asks Ty to confirm is the executor's to stop on. */
   onComputerUse?: (action: string, args: Record<string, unknown>) => Promise<{ text: string; url?: string; image?: { mimeType: string; data: string } }>;
   maxToolRounds?: number;
+  /** v6.8.8.12 Gate Z.0: the most output one step in the middle of a tool loop may use (thinking included). Sent on the wire as
+   *  that step's max_output_tokens, so what is reserved for it is what it can cost. A step that needs more is asked again, once,
+   *  with the turn's whole allowance. Absent: every step has the whole allowance. */
+  toolStepOutputTokens?: number;
   stream?: boolean;
   onChunk?: (text: string) => void;
   onActivity?: (a: InteractionActivity) => void;
@@ -657,15 +661,24 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
   let lastId: string | undefined;
   let finish: string | undefined;
   let wire = 0;
+  /* v6.8.8.12 Gate Z.0. Cause (job_my0piuiv_dl2p, gemini-4-neon): a mid-loop call that cost $0.06 to $0.10 reserved $1.80 to
+     $2.48, so a task was refused with $1.59 left. Half of that was the model's whole 65,536-token reply held for a step that
+     writes one tool call; the rest was the resent conversation counted at one token a byte. So: a step in the middle of the loop
+     has its own output cap, really sent; and what Google already counted (the last call's input and output) is taken as counted,
+     with only the new tool results bounded by their bytes. Nothing is assumed about cache hits. */
+  let stepAllowance = req.toolStepOutputTokens && req.toolStepOutputTokens > 0 ? Math.floor(req.toolStepOutputTokens) : undefined;
+  let measured: { model: string; tokens: number; steps: number } | undefined;
+  const hostedInput = !!(req.tools?.googleSearch || req.tools?.imageSearch || req.tools?.codeExecution || req.tools?.urlContext || req.tools?.mapsGrounding || req.tools?.fileSearchStore || req.tools?.computerUse);
 
   for (let round = 0; ; round++) {
     const roundsLeft = maxRounds - round;
+    const midLoop = round > 0 && roundsLeft > 0;
     if (round > 0 && roundsLeft <= 0) req.onActivity?.({ kind: 'status', name: 'Tool-round ceiling reached', detail: 'Tools are disabled for final synthesis from gathered evidence; the dollar ceiling still applies.' });
     const pendingInput: Json[] = stateless ? [...baseInput, ...turnSteps] : statefulNext;
     /* v6.7 — EVERY model actually called is routed through its OWN profile. A fallback request is re-resolved
        (transport, API version, sampling/thinking gate, estimate) for the fallback model; nothing from the
        requested model's body is carried across, and the receipt names the model that really ran. */
-    const routed = new Map<string, { d: GeminiTransportDecision; body: Json; estimate: number | null }>();
+    const routed = new Map<string, { d: GeminiTransportDecision; body: Json; estimate: number | null; capped: boolean }>();
     const routeFor = (model: string) => {
       let r = routed.get(model);
       if (r) return r;
@@ -675,9 +688,11 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
         if (!x.supported || x.family !== 'interactions') throw new Error(`Fallback model "${model}" cannot be routed over Interactions (${x.refusal ?? x.compatReasons[0] ?? x.family}).`);
         d = { ...x, streaming, path: interactionsPath(x.apiVersion, { stream: streaming }) };
       }
-      const body = buildInteractionsBody({ ...req, model }, d, pendingInput, roundsLeft, previousId);
+      const whole = req.generation?.maxOutputTokens ?? geminiExact(model)?.synchronousOutput;
+      const capped = midLoop && stepAllowance !== undefined && whole !== undefined && stepAllowance < whole;
+      const body = buildInteractionsBody({ ...req, model, ...(capped ? { generation: { ...req.generation, maxOutputTokens: stepAllowance } } : {}) }, d, pendingInput, roundsLeft, previousId);
       const estimate = req.tools?.googleSearch || model === GEMINI_ARGON.id && req.tools?.mapsGrounding ? null : reservationUsd(estimateInteractionsUsd(model, body.input, geminiExact(model) ? body.generation_config.max_output_tokens : req.generation?.maxOutputTokens ?? 8192, body.service_tier));
-      r = { d, body, estimate }; routed.set(model, r); return r;
+      r = { d, body, estimate, capped }; routed.set(model, r); return r;
     };
     const routable = (model: string) => { try { routeFor(model); return true; } catch { return false; } };
 
@@ -693,6 +708,7 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
           return await inferenceFetch({
             actionId, parentId: req.trace?.parentId, surface: req.trace?.surface ?? 'gemini', provider: 'gemini', model, endpoint: d.path, kind,
             attempt: wire, budget: req.trace?.budget, estimatedCostUsd: estimate, requestedTranscriptMode: req.trace?.requestedTranscriptMode,
+            ...(stateless && measured?.model === model ? { measuredPrefix: { tokens: measured.tokens, appendedBytes: new TextEncoder().encode(JSON.stringify(turnSteps.slice(measured.steps))).length } } : {}),
             ...(model !== req.model ? { requestedModel: req.model } : {}),
             finalMessageCount: body.input.length, transport: transportReceipt(d),
             context: chatContextManifest({ systemPrompt: req.systemInstruction, messages: body.input.map((s: Json) => ({ role: s.type, content: s.content ?? s.result ?? s.arguments })), tools: body.tools ?? [], extra: req.trace?.contextExtra }),
@@ -795,8 +811,19 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
     usageReceipts.push(receipt);
     total.queries += parsed.usage.searchQueries; total.possible += receipt.possibleAdditionalUsd ?? 0;
 
+    /* A capped step that ran out before it wrote anything is asked again with the whole allowance, and the rest of this turn keeps
+       it: at most one step is paid twice. One that did write is an ordinary cut-off, which the caller continues. */
+    if (parsed.incomplete && routeFor(activeModel).capped && !parsed.text) {
+      stepAllowance = undefined;
+      req.onActivity?.({ kind: 'status', name: 'Asked again with a longer reply', detail: 'The step reached its output cap before it finished.' });
+      if (req.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
+      round--; continue;
+    }
+
     // The exact steps Google returned, in order — the heart of the envelope.
     for (const s of parsed.steps) turnSteps.push(s);
+    measured = !hostedInput && Number.isFinite(data?.usage?.total_input_tokens) && Number.isFinite(data?.usage?.total_output_tokens)
+      ? { model: activeModel, tokens: parsed.usage.inputTokens + parsed.usage.billedOutputTokens, steps: turnSteps.length } : undefined;
     finish = parsed.incomplete ? 'incomplete' : parsed.status;
     previousId = parsed.id ?? previousId;
 

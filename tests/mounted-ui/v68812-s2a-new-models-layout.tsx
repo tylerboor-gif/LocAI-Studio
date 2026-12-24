@@ -3,7 +3,7 @@
 // than the page, and, with cards picked, that the bar for them is flush with the foot of the window at every scroll position,
 // spans the cards, is opaque and on top, and at the end of the page covers none. Real: the Squad page, every stylesheet, the app
 // shell's attributes. Stand-ins: made-up models (the page is tests/support/new-models-layout/entry.tsx). $0.
-// v6.8.8.12 s3 (A3): also a card after a look-up (Claude Opus 5.6): one strip above one table, nothing of either past the card.
+// v6.8.8.12 s3 (A3): also a card after a look-up (Claude Opus 9.9, a made-up unwired model): one strip above one table, nothing of either past the card.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';

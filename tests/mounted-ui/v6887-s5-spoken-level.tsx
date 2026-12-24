@@ -3,7 +3,7 @@
 // TaiPaidCloudSettings on the real paid state; keys are made up (setPaidKeysForTests); no model, no provider call, no network. $0.
 // Proves: spokenLevel is the lowest of the record's levels in the order none, minimal, low, medium, high, xhigh, max whatever order
 // the record lists them in (an unknown level sorts last; a record with none falls back to its default); every record in the
-// line-up starts at its lowest ('low' for all eight, not their defaults); Hydrogen was 'high' and Sonnet 5.5 was 'high' and both
+// line-up starts at its lowest ('low' for all of them, not their defaults); Hydrogen was 'high' and Sonnet 5.5 was 'high' and both
 // are now 'low'; paidDraft starts there and returns his last choice once he made one (setPaidChoice 'high' sticks, through the
 // card being deselected and chosen again); a provider pill and a model pill on the card start there too; the card's level row
 // says "for a spoken answer" at the start and "its default" when he picks the record's default; the note (data-tai-paid-level-note)
@@ -81,7 +81,7 @@ await provesAsync({ ...C, id: ID('the_card_starts_low_says_why_and_his_pick_hold
     assert.equal(paidChoice()!.model, 'claude-sonnet-5-5'); assert.equal(paidChoice()!.level, 'low', 'Sonnet 5.5: low');
     assert.match(note().textContent!, /^Starts at low, the quickest for a spoken answer; high is its own default\.$/, `Claude's words (${note().textContent})`);
     await click([...level().querySelectorAll('[role="radio"]')].find(b => b.textContent === 'Max')); assert.equal(paidChoice()!.level, 'max', 'his pick holds');
-    await click(q(m.host, '[data-tai-paid-model="claude-opus-5-5"]')); assert.equal(paidChoice()!.level, 'low', 'a model pill starts low again (a new model, a new start)');
+    await click(q(m.host, '[data-tai-paid-model="claude-opus-5-6"]')); assert.equal(paidChoice()!.level, 'low', 'a model pill starts low again (a new model, a new start)');
     assert.match(note().textContent!, /medium is its own default/);
   } finally { await m.unmount(); fresh(); }
 });

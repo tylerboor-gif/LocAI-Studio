@@ -648,7 +648,7 @@ async (a: SpeakerRunArgs) => {
       urlContext: !!a.tools?.urlContext,   // v6.1
       functionDeclarations: a.fileTools as never,
       onFunctionCall: a.onFileTool,
-      maxToolRounds: a.maxToolRounds,
+      maxToolRounds: a.maxToolRounds, toolStepOutputTokens: a.toolStepOutputTokens,
       trace: speakerTrace(a),
     });
     finish(finishReason);

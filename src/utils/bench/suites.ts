@@ -1033,6 +1033,17 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v68812-s3-squad.tsx',
   // v6.8.8.12 s3 Gate B (B2): Test Bench's live CI monitor: 20 s idle, 5 s live, nothing behind another page; step names and folds; logs
   'tests/mounted-ui/v68812-s3-ci-monitor.tsx',
+  // v6.8.8.12 Gate Z.0.1: Claude Opus 5.6 and Claude Sonnet 5.6: each record, its prices, and the request body its real sender puts on the wire
+  'tests/exact-models/claude-opus-5-6-contract.ts',
+  'tests/exact-models/claude-sonnet-5-6-contract.ts',
+  // v6.8.8.12 Gate Z.0.2 (1): a workspace search is at most 6,000 characters: file:line: snippet, the total and how to narrow it
+  'tests/hub-execution/v68812-z0-search.ts',
+  // v6.8.8.12 Gate Z.0.2 (2): a Gemini tool loop's middle steps send and reserve their own output cap, and count what Google already counted
+  'tests/provider-wire/v68812-z0-tool-loop-reserve.ts',
+  // v6.8.8.12 Gate Z.0.2 (4): a Grok 4.7 seat under Hard stop is reserved at its whole context window, dispatched, and settled at what it cost
+  'tests/provider-wire/v68812-z0-grok-hub-seat.ts',
+  // v6.8.8.12 Gate Z.0.2 (3, 5): one model is one writing task; an unknown cost is not a spend ceiling; another model on a blocked seat keeps the plan
+  'tests/hub-execution/v68812-z0-recovery.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

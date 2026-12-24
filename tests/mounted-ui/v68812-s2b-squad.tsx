@@ -180,7 +180,8 @@ await provesAsync({ ...M, id: 'v68812.s2b.bench.older_models_wait_in_a_fold_and_
   const front = tiles().length;
   assert.ok(front > 10 && front < 30, `today’s models: ${front}`);
   assert.equal(Number($('[data-squad-front]')!.getAttribute('data-squad-front')), all('[data-squad-front] [data-squad-model]').length);
-  assert.ok(tile(SONNET) && !tile('anthropic::claude-sonnet-5') && !tile('xai::grok-4.20'));
+  /* Gate Z.0.1: Sonnet 5.6 leads its line, so 5.5 waits in the fold with the older ones. */
+  assert.ok(tile('anthropic::claude-sonnet-5-6') && !tile(SONNET) && !tile('anthropic::claude-sonnet-5') && !tile('xai::grok-4.20'));
   assert.equal(all('[data-squad-model][data-legacy]').length, 0, 'the fold has mounted nothing');
   const title = fold().querySelector('.ui-disclosure-title')!.textContent!;
   const n = Number(/^Legacy & older generations \((\d+)\)$/.exec(title)?.[1]);
@@ -205,6 +206,7 @@ await provesAsync({ ...M, id: 'v68812.s2b.bench.older_models_wait_in_a_fold_and_
 await provesAsync({ ...M, id: 'v68812.s2b.sheet.sonnet_5_5_shows_its_records_figures_and_how_each_skill_is_known', sourceRef: 'SquadBench Tile / CharacterSheet ← modelSheet' }, async () => {
   assert.ok(peekLedger(ran.id), 'the run is on the ledger');
   const m = await squad();
+  await click(fold().querySelector('.ui-disclosure-button'), 'open the fold (Sonnet 5.5 is an older one since Gate Z.0.1)');
   await click(tile(SONNET), 'the Sonnet 5.5 tile');
   assert.equal(tile(SONNET)!.getAttribute('aria-pressed'), 'true');
   assert.equal(tile(SONNET)!.querySelector('[data-figure="context"]')!.textContent, '1M');

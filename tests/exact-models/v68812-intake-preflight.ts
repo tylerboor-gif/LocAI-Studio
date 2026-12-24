@@ -1,10 +1,10 @@
-// v6.8.8.12 session 1 (Gate A4): the New Model Intake pre-flight for Claude Opus 5.6 and GPT-6.3 Astra, before Ty
-// integrates them with the Hub. $0: no provider, no network, fixed dates.
+// v6.8.8.12 session 1 (Gate A4): the New Model Intake pre-flight for a new Claude Opus and GPT-6.3 Astra, before Ty
+// integrates them with the Hub. Gate Z.0.1 wired Claude Opus 5.6, so the Claude one is a made-up "Claude Opus 9.9" no job will integrate. $0: no provider, no network, fixed dates.
 //   W  the walk, on the real tree: both ids are detected from a provider's list, listed on New models, their facts entered
 //      or confirmed through the card's own calls, marked ready, and become the Hub job (one each, and both together).
 //   R  the records as the Hub would write them, in a COPY of src/ (nothing is added to src/data): gaps, the request body
 //      each sender puts on the wire, the paid picker, and the Claude cost tables.
-// Opus 5.6's facts are Anthropic's (1M context, 128K output, $4/$20 per 1M, cache read $0.20, thinking always on, effort
+// Opus 9.9's facts are Opus 5.6's as Anthropic states them (1M context, 128K output, $4/$20 per 1M, cache read $0.20, thinking always on, effort
 // low to max, default medium, no temperature). Every GPT-6.3 Astra number here is MADE UP fixture data, not OpenAI's.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
@@ -19,14 +19,14 @@ import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const claim = 'v68812.intake_preflight' as never;
 const ID = (s: string) => `v68812.intake_preflight.${s}`;
-const OPUS = 'claude-opus-5-6', ASTRA = 'gpt-6.3-astra';
+const OPUS = 'claude-opus-9-9', ASTRA = 'gpt-6.3-astra';
 const SEEN = Date.parse('2026-12-20T12:00:00Z'), NEW = Date.parse('2026-12-23T12:00:00Z');
 console.warn = () => {};
 
 /* ── W: detection. A first read is the baseline, so each provider's list is read once before the new id appears. ── */
 recordRawCatalog('anthropic', [{ id: 'claude-opus-5-5' }], { now: SEEN, endpoint: '/v1/models' });
 recordRawCatalog('openai', ['gpt-6.2-astra'], { now: SEEN });
-recordRawCatalog('anthropic', [{ id: 'claude-opus-5-5' }, { id: OPUS, displayName: 'Claude Opus 5.6', maxInputTokens: 1_000_000, maxOutputTokens: 128_000 }], { now: NEW, endpoint: '/v1/models' });
+recordRawCatalog('anthropic', [{ id: 'claude-opus-5-5' }, { id: OPUS, displayName: 'Claude Opus 9.9', maxInputTokens: 1_000_000, maxOutputTokens: 128_000 }], { now: NEW, endpoint: '/v1/models' });
 recordRawCatalog('openai', ['gpt-6.2-astra', ASTRA], { now: NEW });
 const found = (model: string) => pendingDiscoveries().find(d => d.model === model);
 
@@ -86,7 +86,7 @@ proves({ claim, id: ID('w3.one_job_each_and_one_for_both_name_each_models_facts_
 });
 
 await provesAsync({ claim, id: ID('w4.tia_finds_each_by_the_name_ty_says'), evidence: 'production-behavior', sourceRef: 'controls/taiIntake intakeFromWords' }, async () => {
-  for (const [words, id] of [['Ask the Hub to wire in Claude Opus 5.6', OPUS], ['Ask the Hub to wire in GPT-6.3 Astra', ASTRA], ['Ask the Hub to wire in Opus 5.6', OPUS]] as const) {
+  for (const [words, id] of [['Ask the Hub to wire in Claude Opus 9.9', OPUS], ['Ask the Hub to wire in GPT-6.3 Astra', ASTRA], ['Ask the Hub to wire in Opus 9.9', OPUS]] as const) {
     const ask = await intakeFromWords(words);
     assert.equal(ask?.kind, 'brief', `"${words}" is the intake of ${id}; got ${JSON.stringify(ask)?.slice(0, 200)}`);
     assert.equal(([(ask as { brief: { integrates?: unknown } }).brief.integrates].flat()[0] as { model: string }).model, id);
@@ -97,7 +97,7 @@ await provesAsync({ claim, id: ID('w4.tia_finds_each_by_the_name_ty_says'), evid
 const TEST_PATH = 'tests/provider-wire/not-written-yet-v68812.ts';
 const RECORDS = `
 export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [...BASE_CONTRACTS,
-  { provider: 'anthropic', model: '${OPUS}', label: 'Claude Opus 5.6', released: '2026-12-22', lifecycle: 'active',
+  { provider: 'anthropic', model: '${OPUS}', label: 'Claude Opus 9.9', released: '2026-12-22', lifecycle: 'active',
     contextWindow: 1_000_000, maxOutput: 128_000, outputLimit: { kind: 'tokens', value: 128_000 }, input: ['text', 'image'], output: ['text'],
     thinking: 'adaptive-always-on', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: 'medium',
     params: { temperature: 'unsupported' }, functionCalling: 'supported', structuredOutput: 'unknown', hostedTools: ['webSearch', 'urlContext', 'codeInterpreter', 'toolSearch'],
@@ -182,13 +182,13 @@ const TEST_GAPS = ['test-not-registered', 'no-request-shape-test'];
 const C = { claim, evidence: 'production-behavior' as const };
 const W = { claim, evidence: ['wire-request' as const, 'production-behavior' as const] };
 
-proves({ ...C, id: ID('r1.with_one_record_opus_5_6_lacks_only_its_test'), sourceRef: 'modelIntegration.integrationGaps (bundled copy)' }, () => {
+proves({ ...C, id: ID('r1.with_one_record_opus_9_9_lacks_only_its_test'), sourceRef: 'modelIntegration.integrationGaps (bundled copy)' }, () => {
   assert.deepEqual(P.gaps.opus.filter((g: string) => !TEST_GAPS.includes(g)), [], P.gaps.opus.join(', '));
 });
 proves({ ...C, id: ID('r1.with_one_record_gpt_6_3_astra_lacks_only_its_test'), sourceRef: 'modelIntegration.integrationGaps (bundled copy)' }, () => {
   assert.deepEqual(P.gaps.astra.filter((g: string) => !TEST_GAPS.includes(g)), [], P.gaps.astra.join(', '));
 });
-proves({ ...W, id: ID('r2.opus_5_6_is_asked_for_adaptive_summarized_thinking_and_no_temperature'), sourceRef: 'anthropic.sendClaudeMessage body (bundled copy)' }, () => {
+proves({ ...W, id: ID('r2.opus_9_9_is_asked_for_adaptive_summarized_thinking_and_no_temperature'), sourceRef: 'anthropic.sendClaudeMessage body (bundled copy)' }, () => {
   for (const [name, b] of Object.entries<any>(P.claude)) {
     assert.ok(b, `${name}: a body was sent`);
     assert.equal(b.model, OPUS);
@@ -211,17 +211,17 @@ proves({ ...W, id: ID('r3b.a_6_3_record_with_a_none_rung_is_sent_none_and_no_tem
   assert.deepEqual(P.noneRung.reasoning, { effort: 'none' }, 'none is stated');
   assert.equal('temperature' in P.noneRung, false, `no temperature; sent ${P.noneRung.temperature}`);
 });
-proves({ ...C, id: ID('r4.the_paid_picker_offers_opus_5_6_by_itself_and_no_gpt_model'), sourceRef: 'brains/paidChoice paidModels, PAID_LINEUP; paidPins pinnedModels (bundled copy)' }, () => {
+proves({ ...C, id: ID('r4.the_paid_picker_offers_opus_9_9_by_itself_and_no_gpt_model'), sourceRef: 'brains/paidChoice paidModels, PAID_LINEUP; paidPins pinnedModels (bundled copy)' }, () => {
   assert.ok(!P.lineup.includes(OPUS), 'the line-up was not edited');
   const claudeRows = P.paid.filter((m: any) => m.provider === 'anthropic');
   assert.equal(claudeRows[0]?.id, OPUS, 'first of Claude\'s');
   assert.equal(P.pinned[0], OPUS, 'and pinned until he pins his own');
   assert.ok(!P.paid.some((m: any) => /gpt/.test(m.id)), 'no GPT model there');
 });
-proves({ ...C, id: ID('r5.opus_5_6_cache_reads_are_priced_at_its_records_rate'), sourceRef: 'anthropic.claudeCacheReadMultiplier, claudeCost (bundled copy); tests/surface-parity/exact-contract-parity.ts asks the same' }, () => {
+proves({ ...C, id: ID('r5.opus_9_9_cache_reads_are_priced_at_its_records_rate'), sourceRef: 'anthropic.claudeCacheReadMultiplier, claudeCost (bundled copy); tests/surface-parity/exact-contract-parity.ts asks the same' }, () => {
   assert.ok(Math.abs(P.cache.multiplier * 4 - 0.20) < 1e-9, `multiplier ${P.cache.multiplier}: $${P.cache.multiplier * 4} per 1M, the record says $0.20`);
   assert.ok(Math.abs(P.cache.costOfMillionCached - 0.20) < 1e-9, `1M cached tokens cost $${P.cache.costOfMillionCached}`);
   assert.equal(P.cache.gptCached, 0.35);
 });
 
-finishEvidenceSuite('v6.8.8.12 s1 — New Model Intake pre-flight (Opus 5.6, GPT-6.3 Astra)');
+finishEvidenceSuite('v6.8.8.12 s1 — New Model Intake pre-flight (Opus 9.9, GPT-6.3 Astra)');

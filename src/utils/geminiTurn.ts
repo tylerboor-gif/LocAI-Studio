@@ -77,6 +77,8 @@ export interface GeminiTurnOptions {
   /** v6.8.8.10 s4 (B3): Computer Use answered by TIA's LocAI Browser driver (geminiInteractionsEngine.ts onComputerUse). */
   onComputerUse?: (action: string, args: Record<string, unknown>) => Promise<{ text: string; url?: string; image?: { mimeType: string; data: string } }>;
   maxToolRounds?: number;
+  /** The most output one step in the middle of a tool loop may use (geminiInteractionsEngine.ts). */
+  toolStepOutputTokens?: number;
   /** Ask for incremental text. Honoured only on the Interactions lane; the compat lane settles once. */
   stream?: boolean;
   onChunk?: (text: string) => void;
@@ -290,7 +292,7 @@ export async function geminiTurn(o: GeminiTurnOptions): Promise<GeminiTurnResult
     responseFormat: o.responseMimeType ? { mimeType: o.responseMimeType, schema: o.responseJsonSchema } : undefined,
     onFunctionCall: o.onFunctionCall ? (name, args) => o.onFunctionCall!(name, args) : undefined,
     ...(o.onComputerUse ? { onComputerUse: o.onComputerUse } : {}),
-    maxToolRounds: o.maxToolRounds, stream: streaming, onChunk: streaming ? o.onChunk : undefined, onActivity: o.onActivity,
+    maxToolRounds: o.maxToolRounds, toolStepOutputTokens: o.toolStepOutputTokens, stream: streaming, onChunk: streaming ? o.onChunk : undefined, onActivity: o.onActivity,
     // The substitution is stated IN the reply, exactly as the legacy lane always did — before any text streams.
     onServedBy: (served, requested) => { prefix = `_[${requested} was overloaded — answered by ${served}]_\n\n`; if (streaming) o.onChunk?.(prefix); },
     signal: o.signal, trace: o.trace, traceNote,

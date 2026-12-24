@@ -119,9 +119,13 @@ export function searchIndex(index, query, { limit = 10, root = index?.root } = {
       stale = fingerprint !== f.hash;
       const lines = buf.toString('utf8').split('\n');
       const lo = c.from, hi = Math.min(c.to, lines.length);
-      // Narrow to the densest matching region for the excerpt.
-      let best = lo;
-      for (let i = lo; i <= hi; i++) if (q.some(t => (lines[i - 1] ?? '').toLowerCase().includes(t)) || (raw && (lines[i - 1] ?? '').toLowerCase().includes(raw))) { best = i; break; }
+      // Narrow to the line that matches most of the question (the whole phrase above any words), the first such line. v6.8.8.12
+      // Gate Z.0: it was the first line with any one word, which a compact result cannot afford.
+      let best = lo, most = 0;
+      for (let i = lo; i <= hi; i++) {
+        const l = (lines[i - 1] ?? '').toLowerCase(), n = (raw && l.includes(raw) ? q.length + 1 : 0) + q.filter(t => l.includes(t)).length;
+        if (n > most) { most = n; best = i; }
+      }
       const from = Math.max(lo, best - 4), to = Math.min(hi, best + 12);
       excerpt = lines.slice(from - 1, to).map((l, k) => `${String(from + k).padStart(5)}\t${l}`).join('\n');
       hits.push({ path: f.path, from, to, score, fingerprint, stale, symbols: f.symbols.filter(s => s.line >= c.from && s.line <= c.to).map(s => s.name).slice(0, 8), excerpt });
@@ -129,7 +133,7 @@ export function searchIndex(index, query, { limit = 10, root = index?.root } = {
       hits.push({ path: f.path, from: c.from, to: c.to, score, fingerprint, stale: true, missing: true, symbols: [], excerpt: '' });
     }
   }
-  return { hits };
+  return { hits, total: scored.length };
 }
 
 /** Compact tree slice + scripts, for a dossier. */

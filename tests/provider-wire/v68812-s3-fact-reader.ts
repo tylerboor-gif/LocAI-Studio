@@ -23,7 +23,7 @@ import { resetPccAccountForTests } from '../../src/utils/tai/brains/pccAccount';
 import { setActivityTransportForTests } from '../../src/utils/tai/activity/client';
 import { resetDispatcherForTests, setDispatchInputsForTests } from '../../src/utils/tai/capabilities/dispatch';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
-import { OPUS_PAGE, CLAUDE_PRICES } from '../support/modelPages';
+import { UNWIRED_OPUS as MODEL, UNWIRED_OPUS_NAME as NAME, UNWIRED_OPUS_PAGE as OPUS_PAGE, UNWIRED_CLAUDE_PRICES as CLAUDE_PRICES } from '../support/modelPages';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
@@ -52,7 +52,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 const paidCalls = () => calls.filter(c => !c.url.startsWith('/launcher/'));
 const newRows = () => getLedger().filter(r => r.space === 'new-models');
 
-const MODEL = 'claude-opus-5-6', KEY = `anthropic:${MODEL}`, AT = Date.UTC(2026, 11, 23, 15);
+const KEY = `anthropic:${MODEL}`, AT = Date.UTC(2026, 11, 23, 15);
 const page = (p: { url: string; title: string; text: string }): WebPage => ({ ...p, fetchedAt: AT });
 const own = page(OPUS_PAGE), prices = page(CLAUDE_PRICES);
 const webOf = (pages: WebPage[]): PacketWeb => ({ pagesOn: async () => true, open: async urls => pages.filter(p => urls.includes(p.url)), read: async () => [], rank: async () => [] });
@@ -66,9 +66,9 @@ const reset = () => {
   calls.length = 0; reply = ANSWER('P1');
   localStorage.clear(); setCloudPrefsIsolation(null); resetPaidBrainForTests(); setPaidBrainAllowed(false); resetPccAccountForTests(); saveDeepBrain('pcc');
   localStorage.setItem('locai-anthropic-key', 'made-up-claude'); localStorage.setItem('grok-studio-gemini-key', 'made-up-gemini'); saveGeminiKeyTier(true);
-  __resetDiscoveriesForTests(); __resetIntakeForTests(); resetPacketRunsForTests(); recordRawCatalog('anthropic', [{ id: MODEL, displayName: 'Claude Opus 5.6' }]);
+  __resetDiscoveriesForTests(); __resetIntakeForTests(); resetPacketRunsForTests(); recordRawCatalog('anthropic', [{ id: MODEL, displayName: NAME }]);
 };
-const target = { provider: 'anthropic' as const, model: MODEL, firstSeenAt: AT, facts: { displayName: 'Claude Opus 5.6' } } as never;
+const target = { provider: 'anthropic' as const, model: MODEL, firstSeenAt: AT, facts: { displayName: NAME } } as never;
 const spent: Array<[number | null, string]> = [];
 const onSpend = (usd: number | null, provider: string) => { spent.push([usd, provider]); };
 const factsOf = () => packetFor('anthropic', MODEL)!.facts;
@@ -199,7 +199,7 @@ try {
       return ({ ok: false, status: 404, json: async () => ({}) }) as Response;
     }) as typeof fetch);
     const rowsBefore = newRows().length;
-    const started = await packetFromAsk('Claude Opus 5.6');
+    const started = await packetFromAsk(NAME);
     assert.equal(started.evidence.started, true, started.value);
     await until(() => packetRunFor(KEY)?.state !== 'running', 'the run ends');
     assert.equal(packetRunFor(KEY)!.state, 'done', packetRunFor(KEY)!.text);

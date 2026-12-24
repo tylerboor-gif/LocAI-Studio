@@ -156,10 +156,10 @@ await provesAsync({ ...C, id: 'v6887.s4.p4.settings_show_the_lineup_as_pills_hyd
     assert.deepEqual(toolIds(), ['webSearch', 'urlContext', 'codeInterpreter']); assert.ok([...m.host.querySelectorAll('[data-tai-paid-tool]')].every(t => switchOf(t).getAttribute('aria-checked') === 'false'));
     assert.match(q(m.host, '[data-tai-paid-key]').textContent!, /Claude key from Accounts › Claude/);
     await click(switchOf(q(m.host, '[data-tai-paid-tool="webSearch"]'))); assert.deepEqual(paidChoice()!.tools, ['webSearch']);
-    await click(q(m.host, '[data-tai-paid-model="claude-opus-5-5"]'), 'the Opus pill'); assert.equal(paidChoice()!.model, 'claude-opus-5-5'); assert.deepEqual(paidChoice()!.tools, [], 'a new model starts with its tools off');
+    await click(q(m.host, '[data-tai-paid-model="claude-opus-5-6"]'), 'the Opus pill (Gate Z.0.1: the newest Opus is the pinned one)'); assert.equal(paidChoice()!.model, 'claude-opus-5-6'); assert.deepEqual(paidChoice()!.tools, [], 'a new model starts with its tools off');
     assert.ok(paidModelOf(paidChoice()!.model)!.levels.includes(paidChoice()!.level), 'at a level its record allows');
     await click([...m.host.querySelectorAll('[data-tai-paid-provider] [data-segment]')].find(s => s.getAttribute('data-segment') === 'gemini'), 'the Gemini pill'); assert.equal(paidChoice()!.model, 'gemini-4-hydrogen', 'back to Hydrogen');
-    assert.equal(paidModels().length, 8);
+    assert.equal(paidModels().length, 10);   // Gate Z.0.1: Claude Opus 5.6 and Sonnet 5.6
     // what it may see leads to the one card
     takePaidSightRequest(); await click([...m.host.querySelectorAll('button')].find(b => b.textContent === 'What it may see'), 'the What it may see pill'); assert.equal(takePaidSightRequest(), true);
   } finally { await m.unmount(); fresh(); }

@@ -277,7 +277,7 @@ await provesAsync({ ...M, id: 'v68812.s3.squad.use_for_role_opens_the_editor_wit
 /* ── click to equip ── */
 const banner = () => $('[data-equip-banner]');
 const tile = (key: string) => $(`[data-squad-model="${key}"]`)!;
-const SONNET = 'anthropic::claude-sonnet-5-5';
+const SONNET = 'anthropic::claude-sonnet-5-6';   // Gate Z.0.1: the Sonnet in front (5.5 waits in the older fold now)
 const seatSnapshot = () => Object.fromEntries(getPresets().roles.map(r => [r.id, `${r.provider}|${r.model ?? ''}`]));
 
 await provesAsync({ ...M, id: 'v68812.s3.squad.a_click_on_a_seat_then_a_model_equips_exactly_that_seat', sourceRef: 'SquadParty data-equip-slot → SquadBench tile → hub.equipSeat' }, async () => {

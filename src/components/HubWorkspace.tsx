@@ -111,7 +111,7 @@ import { acceptanceApprovalProblems } from '../utils/artifactAcceptance';
 import { diagnoseHubState } from '../utils/hubDiagnostics';
 import { normalizeTaskExecutionIntent } from '../utils/executionEnvironment';
 import {
-  NEW_JOB_SELECTION, hydrationSelection, selectionAfterDiscard, groupJobsForRail, archiveJob, canArchiveJob, savePlanEdits, planProblems, followUpsOf, isHistoricalJob, type MissionControlSelection,
+  NEW_JOB_SELECTION, hydrationSelection, selectionAfterDiscard, groupJobsForRail, archiveJob, canArchiveJob, savePlanEdits, swapBlockedSeatModel, planProblems, followUpsOf, isHistoricalJob, type MissionControlSelection,
 } from '../utils/hubMissionControl';
 import {
   DiagnosticsSheet, FollowUpSheet, RegenerateSheet, ArtifactInspector, PlanFlow, CapabilityChips, HubSheet, type InspectorTab,
@@ -126,7 +126,7 @@ import type { SourceCapture } from '../utils/sourceCapture';
 import { publishAppContext } from '../utils/appContext';
 import { audioCapabilityOf } from '../utils/audioWorker';
 import { describeCoverage } from '../utils/hubClaimCoverage';
-import { jobActions, jobBlockers } from '../utils/hubJobActions';
+import { blockerLabel, jobActions, jobBlockers } from '../utils/hubJobActions';
 import { watchHubEdge } from '../utils/hubEdge';
 import { healExport, healPackage, healStageFromPath, healStageRoot, healDownloadUrl } from '../utils/healClient';
 import { buildFromPlanIncompleteReason } from '../utils/candidatePackage';
@@ -1042,19 +1042,13 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                  the action that actually resolves it. */
               const infos = jobBlockers(job);
               const retryable = infos.filter(b => b.retryable);
-              const label: Record<string, string> = {
-                'spend-policy': 'Spend ceiling', 'source-staging': 'Source not staged',
-                'missing-capability': 'No eligible worker', 'verification': 'Verification failed',
-                'plan-stale': 'Plan not approved', 'owner-stopped': 'Stopped by you', 'worker-interrupted': 'Worker interrupted',
-                unknown: 'Blocked',
-              };
               return (
                 <div className="mc-pop-body" data-blocked-actions>
                   <strong>{blockedTasks.length} blocked task{blockedTasks.length === 1 ? '' : 's'}.</strong>
                   <ul className="claim-coverage-list">
                     {infos.map(b => (
                       <li key={b.taskId} data-blocker={b.blockerClass}>
-                        <strong>{label[b.blockerClass]}</strong> — {b.taskTitle}
+                        <strong>{blockerLabel(b)}</strong> — {b.taskTitle}
                         <span className="hub-fine"> {b.reason}</span>
                         {b.ciSaid && <pre className="hub-fine hub-ci-said" data-ci-said>{b.ciSaid}</pre>}
                       </li>
@@ -1076,7 +1070,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
                         onClick={() => setSheet({ kind: 'spend' })}>Review spend ceiling</button>
                     )}
                     {infos.some(b => b.resolution === 'team') && (
-                      <button className="btn btn-ghost" data-blocker-action="team" onClick={() => { setComposing(false); setSheet({ kind: 'team' }); }}>Fix the crew</button>
+                      <button className="btn btn-ghost" data-blocker-action="team" title="Give the seat another model. The plan is kept: no planning turn, nothing spent until your Go." onClick={() => { setComposing(false); setSheet({ kind: 'team' }); }}>{infos.some(b => b.unknownCost) ? 'Change the seat’s model' : 'Fix the crew'}</button>
                     )}
                     {infos.some(b => b.resolution === 'source') && (
                       <button className="btn btn-ghost" data-blocker-action="source" onClick={() => { setComposing(true); setDraftId(job.id); }}>Stage the source</button>
@@ -1862,7 +1856,11 @@ function Team({ job, catalogs, presets, connections, focusRole }: { job: HubJob;
      HubSeatChooser (shared with the one box's crew), which asks utils/rosters.ts. */
   useEffect(()=>{if(focusRole){const el=document.getElementById(`hub-role-${focusRole}`);el?.scrollIntoView?.({block:'nearest'});el?.focus?.();}},[focusRole]);
   const [drag, setDrag] = useState<string | null>(null);
-  const patchRole = (id: string, patch: Partial<HubRole>) => { editJob(job.id, j => ({ roles: j.roles.map(r => r.id === id ? { ...r, ...patch } : r), ...staleAfterEdit(j) })); refreshEstimate(job.id); };
+  const patchRole = (id: string, patch: Partial<HubRole>) => {
+    /* v6.8.8.12 Gate Z.0: another model on a blocked seat keeps the plan and comes back to your Go (hubMissionControl.ts). */
+    if (patch.model && swapBlockedSeatModel(job.id, id, patch)) return;
+    editJob(job.id, j => ({ roles: j.roles.map(r => r.id === id ? { ...r, ...patch } : r), ...staleAfterEdit(j) })); refreshEstimate(job.id);
+  };
   const reorder = (from: string, to: string) => editJob(job.id, j => {
     const roles = [...j.roles]; const i = roles.findIndex(r => r.id === from); const k = roles.findIndex(r => r.id === to);
     if (i < 0 || k < 0) return {}; const [m] = roles.splice(i, 1); roles.splice(k, 0, m); return { roles, ...staleAfterEdit(j) };
