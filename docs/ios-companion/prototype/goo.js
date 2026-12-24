@@ -103,5 +103,5 @@ window.bloop = Object.assign((v = .3, kind = 'out') => {
   if (!on || !ac || ac.state !== 'running') return; try { const T = ac.currentTime + .004, os = ac.createOscillator(), g = ac.createGain(), f = 210 + v * 420; os.type = 'sine';
     if (kind === 'out') { os.frequency.setValueAtTime(f * .62, T); os.frequency.exponentialRampToValueAtTime(f * 1.55, T + .075); os.frequency.exponentialRampToValueAtTime(f * 1.2, T + .17); } else { os.frequency.setValueAtTime(f * 1.3, T); os.frequency.exponentialRampToValueAtTime(f * .5, T + .12); }
     g.gain.setValueAtTime(.0001, T); g.gain.exponentialRampToValueAtTime(kind === 'out' ? .13 : .08, T + .012); g.gain.exponentialRampToValueAtTime(.0001, T + .2); os.connect(g).connect(ac.destination); os.start(T); os.stop(T + .22); } catch { /* sound is a nicety */ }
-}, { enable(v) { on = v; }, isOn: () => on });
+}, { enable(v) { on = v; }, isOn: () => on, ctx: () => ac });
 })();

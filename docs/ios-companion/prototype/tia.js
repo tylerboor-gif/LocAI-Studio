@@ -117,7 +117,7 @@ window.createTIA = function (canvas) {
   let W = 1, H = 1, dpr = 1, t = 0, last = 0, yaw = .4, pitch = -.18, raf = 0, running = false, beat = 0;
   const S = { x: 0, y: 0, r: 100, vx: 0, vy: 0, vr: 0 }, T = { x: 0, y: 0, r: 100 };
   let state = 'rest', cur = JSON.parse(JSON.stringify(STATES.rest)), dark = 1, darkT = 1, hot = 0, hotT = 0, level = 0, levelT = 0, cam = 0, camT = 0, net = 1, netT = 1, placed = false, over = null, side = -1, sideA = 0, quiet = false;
-  const flash = new Float32Array(G.n), pulses = [], ripples = [], arcs = [], X = new Float32Array(G.n * 4);
+  const flash = new Float32Array(G.n), dye = new Float32Array(G.n * 4), pulses = [], ripples = [], arcs = [], X = new Float32Array(G.n * 4);
   const hops = src => { const d = new Int16Array(G.n).fill(-1), q = [src]; d[src] = 0; for (let h = 0; h < q.length; h++) for (const w of G.adj[q[h]]) if (d[w] < 0) { d[w] = d[q[h]] + 1; q.push(w); } return d; };
   const ease = (a, b, k) => a + (b - a) * k;
 
@@ -140,8 +140,8 @@ window.createTIA = function (canvas) {
     if (!calm) {
       beat += dt; const every = .22 / (1 + e * 4); while (beat > every) { beat -= every; if (pulses.length < MAXP) { const a = Math.random() * G.n | 0; pulses.push({ a, b: G.adj[a][Math.random() * G.adj[a].length | 0], t: 0, s: 1 + Math.random() * .9 + e, h: 5 }); } }
       if (Math.random() < dt * (.15 + 5 * Math.max(0, e - .3)) && arcs.length < 8) { let a = Math.random() * G.n | 0, b = a; for (let i = 0; i < 4; i++) b = G.adj[b][Math.random() * G.adj[b].length | 0]; if (a !== b) { arcs.push({ a, b, t: 0, l: .1 + Math.random() * .22, s: Math.random() * 99 }); flash[a] = flash[b] = 1; } }
-      for (let i = ripples.length; i--;) { const r = ripples[i]; r.t += dt; const f = r.t * 11; for (let n = 0; n < G.n; n++) { const g = Math.abs(r.d[n] - f); if (g < 1.4) flash[n] = Math.max(flash[n], (1 - g / 1.4) * .9); } if (r.t > 1.8) ripples.splice(i, 1); }
-      for (let i = 0; i < G.n; i++) flash[i] *= Math.exp(-dt * 3.2);
+      for (let i = ripples.length; i--;) { const r = ripples[i]; r.t += dt; const f = r.t * 11; for (let n = 0; n < G.n; n++) { const g = Math.abs(r.d[n] - f); if (g < 1.4) { flash[n] = Math.max(flash[n], (1 - g / 1.4) * (r.c ? 1.25 : .9)); if (r.c) { dye.set(r.c, n * 4); dye[n * 4 + 3] = 1; } } } if (r.t > 1.8) ripples.splice(i, 1); }
+      for (let i = 0; i < G.n; i++) { flash[i] *= Math.exp(-dt * 3.2); if (flash[i] < .03) dye[i * 4 + 3] = 0; }
     }
     const k = S.r / SHELL_TO_RING / RADIUS, cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch), big = Math.min(2.1, Math.max(.75, S.r / 150));
     const mixK = over ? .55 : state === 'rest' ? .30 : .74; let ln = 0, pn = 0; const vis = net * (1 - cam);
@@ -151,7 +151,7 @@ window.createTIA = function (canvas) {
     if (vis > .01) {
       const wob = 1 + (2 + 14 * Math.min(1.6, e)) * .28, px = []; const spk = 1 + (state === 'speaking' ? .035 * level : 0);
       for (let i = 0; i < G.n; i++) { const w = (Math.sin(2.3 * t + G.ph[i]) * .6 + Math.sin(5.7 * t + 1.9 * G.ph[i]) * .4) * wob / RADIUS, m = (1 + w * .6) * spk; px.push(proj(G.P[i*3] * m, G.P[i*3+1] * m, G.P[i*3+2] * m, cy, sy, cp, sp, k)); }
-      const col = i => { const c = CLUSTERS[G.cl[i]].c; return [0, 1, 2].map(q => c[q] * (1 - mixK) + tint[q] * mixK); };
+      const col = i => { const c = CLUSTERS[G.cl[i]].c; const d = dye[i * 4 + 3] * Math.min(1, flash[i] * 1.4); return [0, 1, 2].map(q => (c[q] * (1 - mixK) + tint[q] * mixK) * (1 - d) + dye[i * 4 + q] * d); };
       for (const [a, b] of G.E) { const z = (px[a][2] + px[b][2]) / 2 / RADIUS, f = Math.max(flash[a], flash[b]); addL(px[a], px[b], col(a), vis * (.10 + .20 * (z * .5 + .5) + .45 * f)); }
       for (let i = 0; i < G.n; i++) { const z = px[i][2] / RADIUS, c = col(i), f = flash[i]; addP(px[i][0], px[i][1], (5.2 + 2.4 * (z * .5 + .5) + 8 * f) * big * px[i][3], c.map(v => v + f * .5), vis * (.34 + .58 * (z * .5 + .5) + .5 * f)); }
       for (let i = pulses.length; i--;) { const p = pulses[i]; p.t += dt * p.s * 1.6; if (p.t >= 1) { flash[p.b] = Math.max(flash[p.b], .45); if (--p.h <= 0) { pulses.splice(i, 1); continue; } const nb = G.adj[p.b].filter(n => n !== p.a); const n = nb.length ? nb[Math.random() * nb.length | 0] : p.a; p.a = p.b; p.b = n; p.t = 0; } const A = px[p.a], B = px[p.b]; addP(ease(A[0], B[0], p.t), ease(A[1], B[1], p.t), 5.5 * big, [.9, .95, 1].map((v, i) => v * .5 + tint[i] * .5), vis * .9); }
@@ -180,6 +180,9 @@ window.createTIA = function (canvas) {
     calm(v) { quiet = v; },
     world(cluster, rgb) { side = cluster ?? -1; over = rgb || null; },
     ripple() { ripples.push({ d: hops(Math.random() * G.n | 0), t: 0 }); if (ripples.length > 4) ripples.shift(); },
+    /* First Light: spring open from a point, light every node at once, and send a coloured note through the net */
+    pop(x, y, r) { placed = true; S.x = x; S.y = y; S.r = 2; S.vx = S.vy = S.vr = 0; T.x = x; T.y = y; T.r = r; ripples.length = arcs.length = 0; flash.fill(1.3); },
+    splash(rgb) { ripples.push({ d: hops(Math.random() * G.n | 0), t: 0, c: rgb }); if (ripples.length > 7) ripples.shift(); },
     settle(n) { for (let i = 0; i < n; i++) draw(.033); },
   };
   return api;
