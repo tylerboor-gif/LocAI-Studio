@@ -9,7 +9,6 @@
 //     password or key in the address, and never on to another host by a redirect;
 //   · whatever credential a caller sends is dropped; the provider's own header is set from the Keychain;
 //   · what comes back is searched for the key, and every trace is cut out before it leaves LocAI Vault.
-import { ALIBABA_REGIONS } from '../alibaba-mediation.mjs';
 
 /** Each provider's hosts, and the header its key goes in. Alibaba's host is made of his workspace and a region. */
 export const VAULT_PROVIDERS = Object.freeze({
@@ -24,8 +23,9 @@ export const VAULT_PROVIDERS = Object.freeze({
 });
 export const VAULT_PROVIDER_IDS = Object.freeze(Object.keys(VAULT_PROVIDERS));
 export const VAULT_ALIBABA_SUFFIX = '.maas.aliyuncs.com';
-export const VAULT_ALIBABA_REGIONS = Object.freeze([...ALIBABA_REGIONS]);
-/** Alibaba's workspace id, as scripts/alibaba-mediation.mjs WORKSPACE_RE (a test holds the two equal). */
+/** Alibaba's regions and workspace id, as scripts/alibaba-mediation.mjs ALIBABA_REGIONS and WORKSPACE_RE (vault.test.mjs holds them
+ *  equal; this folder runs on its own, so nothing here imports from outside it). */
+export const VAULT_ALIBABA_REGIONS = Object.freeze(['ap-southeast-1', 'ap-northeast-1', 'eu-central-1', 'cn-hongkong', 'us-east-1', 'cn-beijing']);
 export const VAULT_WORKSPACE_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{1,62}$/;
 
 export const VAULT_OPERATIONS = Object.freeze(['status', 'set', 'delete', 'proxy']);

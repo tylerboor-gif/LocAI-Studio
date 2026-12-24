@@ -580,9 +580,13 @@ final class Listener: @unchecked Sendable {
     var remoteOnly = false
     /// A conversation whose microphone is closed for the phone; its analyzer, turns and chosen microphone stay as they are.
     var localResting = false
-    /// A start under way, before `running`: a second one is not made, and the ears taken meanwhile are given at its end.
-    var starting = false
+    /// Starts under way, before `running` (one stopped while it waited for a microphone may overlap the next): ears taken meanwhile are
+    /// given at the end of the start.
+    private var starts = 0
+    var starting: Bool { starts > 0 }
     var startingScribe = false
+    /// The end of the ambient capture that made way for the phone: whatever starts next waits for it.
+    var makingWay: Task<Void, Never>?
     var captureTarget: AVAudioFormat?
     /// How ambient listening was last started, to start it the same way when the ears come back.
     var ambientStart: (() async -> Void)?
@@ -622,12 +626,12 @@ final class Listener: @unchecked Sendable {
 
     func start(localeId: String, maxSeconds: Int, idleSeconds: Int = Listener.defaultIdleSeconds, ambientWake: [[String]]? = nil, inputUID: String? = nil, voiceProcessing: Bool = false, scribeMode: Bool = false, askedAt: Double? = nil) async {
         let enteredMs = nowMs(), askedAtMs = askedAt ?? enteredMs   // v6.8.8.6 session 6B (C6): the session was asked for
-        guard !running, !starting else { emit("error", ["code": "already-capturing", "message": "Microphone already captured by this helper"]); return }
+        guard !running else { emit("error", ["code": "already-capturing", "message": "Microphone already captured by this helper"]); return }
         // A5: started while the phone has her ears, a conversation listens to the phone: no microphone, and no permission for one.
         let remote = remoteEars.remoteEarsHeld
         if remote && (scribeMode || ambientWake != nil) { emit("error", ["code": "remote-ears-held", "message": REMOTE_PROBLEMS["remote-ears-held"] ?? ""]); return }
-        starting = true; startingScribe = scribeMode
-        defer { starting = false; startingScribe = false }
+        starts += 1; startingScribe = scribeMode
+        defer { starts -= 1; startingScribe = false }
         guard SpeechTranscriber.isAvailable else { emit("error", ["code": "transcriber-unavailable", "message": "SpeechTranscriber is not available on this Mac"]); return }
         if !remote { switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized: emit("permission", ["microphone": "granted"])
@@ -1066,7 +1070,7 @@ final class Listener: @unchecked Sendable {
         return facts
     }
     func restForRemote() {
-        if ambient != nil { remoteEars.macIs(.ambient); Task { @MainActor in await self.stop(reason: "remote-ears") }; return }
+        if ambient != nil { remoteEars.macIs(.ambient); makingWay = Task { @MainActor in await self.stop(reason: "remote-ears") }; return }
         guard running, scribe == nil, !remoteOnly, !localResting else { return }
         remoteEars.macIs(.conversation)
         localResting = true
@@ -1091,8 +1095,12 @@ final class Listener: @unchecked Sendable {
         case "resume": openAfterRemote(releasedAt: at, turn: remoteReturns, first: true)
         case "stop": Task { @MainActor in await self.stop(reason: "remote-ears-released") }
         case "restart-ambient":
-            let again = ambientStart
-            Task { @MainActor in if self.running { await self.stop(reason: "remote-ears-released") }; await again?() }
+            let again = ambientStart, before = makingWay
+            Task { @MainActor in
+                await before?.value
+                if self.running { await self.stop(reason: "remote-ears-released") }
+                await again?()
+            }
         default: break
         }
         return facts
@@ -1101,7 +1109,10 @@ final class Listener: @unchecked Sendable {
     /// Mac's microphone again, so it is tried for a while before the rule for a lost microphone applies.
     private func openAfterRemote(releasedAt: Double, turn: Int, first: Bool) {
         guard running, localResting, remoteReturns == turn, let target = captureTarget else { return }
-        let opened = reopenInput(target: target, why: "remote-ears-released"), epoch = captureEpoch
+        // A Mac mini whose only microphone is his iPhone has none until it is back: nothing is opened on no device.
+        let present = inputPresent(preferredUID: route.preferredUID, available: audioInputDevices().map { $0.info })
+        if !present { reopenFailure = ["code": "input-not-available", "message": "The microphone is not available, so LocAI stopped listening. Choose another microphone or System default, then start again.", "route": route.effective, "capture": diagnostics()] }
+        let opened = present && reopenInput(target: target, why: "remote-ears-released"), epoch = captureEpoch
         switch remoteReturnAction(msSinceRelease: Int(nowMs() - releasedAt), opened: opened) {
         case "listening":
             localResting = false
@@ -1497,11 +1508,13 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             // A5: listening for "Hey TIA" stops while the phone has her ears, and starts again like this when they come back.
             // It never outlives the time he allowed, nor an off of his while the phone had them ("stop" below).
             let until = Date().addingTimeInterval(Double(maxSeconds))
-            l.ambientStart = wake == nil ? nil : { [weak l] in
-                let left = Int(until.timeIntervalSinceNow)
-                if left >= 10 { await l?.start(localeId: locale, maxSeconds: left, idleSeconds: idleSeconds, ambientWake: wake, inputUID: inputUID, voiceProcessing: vp) }
+            if !l.remoteEars.remoteEarsHeld {   // a conversation the phone starts does not forget what the Mac was doing
+                l.ambientStart = wake == nil ? nil : { [weak l] in
+                    let left = Int(until.timeIntervalSinceNow)
+                    if left >= 10 { await l?.start(localeId: locale, maxSeconds: left, idleSeconds: idleSeconds, ambientWake: wake, inputUID: inputUID, voiceProcessing: vp) }
+                }
             }
-            Task { @MainActor in if let n = turnFrom, n >= 1, n <= 1_000_000 { l.turns.numberFrom(n) }; l.vocabularyAsk = vocabulary; await l.start(localeId: locale, maxSeconds: maxSeconds, idleSeconds: idleSeconds, ambientWake: wake, inputUID: inputUID, voiceProcessing: vp, askedAt: askedAt) }
+            Task { @MainActor in if let n = turnFrom, n >= 1, n <= 1_000_000 { l.turns.numberFrom(n) }; l.vocabularyAsk = vocabulary; await l.makingWay?.value; await l.start(localeId: locale, maxSeconds: maxSeconds, idleSeconds: idleSeconds, ambientWake: wake, inputUID: inputUID, voiceProcessing: vp, askedAt: askedAt) }
         case "stop":
             let l = listener
             l.ambientStart = nil; l.remoteEars.macIs(.idle)   // A5: what he stopped is not started again when the ears come back
@@ -1533,7 +1546,8 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             let locale = (cmd["locale"] as? String).flatMap { $0.count <= 20 ? $0 : nil } ?? "en-US"
             let l = listener
             Task { @MainActor in
-                if !l.running { await l.start(localeId: locale, maxSeconds: 300) }
+                await l.makingWay?.value
+                if !l.running && !l.starting { await l.start(localeId: locale, maxSeconds: 300) }
                 if let code = l.startRemoteAudio(sampleRate: rate, channels: channels) { self.refuse(call, code); return }
                 call.finish(["started": true, "sampleRate": REMOTE_AUDIO_RATE, "channels": REMOTE_AUDIO_CHANNELS, "maxChunkBytes": REMOTE_AUDIO_MAX_CHUNK_BYTES, "timeoutMs": REMOTE_EARS_TIMEOUT_MS])
             }

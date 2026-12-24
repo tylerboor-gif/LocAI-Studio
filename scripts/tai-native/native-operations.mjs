@@ -10,6 +10,7 @@
 // Before W2 each held its own list: Senses gained media.play, apps.openURL and apps.browsers in session 3, the stand-in
 // listed them, and the ledger refused them on a real Mac.
 
+import { REMOTE_OPERATIONS } from './remote-ears.mjs';
 import { VAULT_OPERATIONS } from './vault-rules.mjs';
 
 /** Every module's operations, by module id (the ids are unique across the apps; `system` is in each). */
@@ -38,7 +39,7 @@ export const NATIVE_OPERATIONS = Object.freeze({
   media: Object.freeze(['control', 'play', 'library', /** v6.8.8.9 s6 (M1b): the player now, read only */ 'state']),
   desktopBridge: Object.freeze(['finderSelection', 'browserTab', 'clipboard']),   // v6.8.8.10 s2 (Gate A): desktop-bridge.mjs DESKTOP_BRIDGE_OPS
   // LocAI Voice (Voice/VoiceModule.swift)
-  voice: Object.freeze(['hello', 'voices', 'inputs', 'start', 'stop', 'speak', 'playAudio', 'replyEnd', 'turnBoundary', 'interrupt', 'bargeIn', 'bargeInStats', 'voiceLog', 'turnTrial', 'smartTurn', 'turnScore', /** v6.8.8.9 s8 (A3) */ 'turnClips', 'turnClip', 'turnClipDrop', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'scribeStart', 'scribeStop', 'scribeCancel', 'scribeStatus', /** v6.8.8.13 s1 (A5, D56) */ 'holdForRemote', 'releaseFromRemote', 'remoteAudioStart', 'remoteAudioChunk', 'remoteAudioEnd']),
+  voice: Object.freeze(['hello', 'voices', 'inputs', 'start', 'stop', 'speak', 'playAudio', 'replyEnd', 'turnBoundary', 'interrupt', 'bargeIn', 'bargeInStats', 'voiceLog', 'turnTrial', 'smartTurn', 'turnScore', /** v6.8.8.9 s8 (A3) */ 'turnClips', 'turnClip', 'turnClipDrop', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'scribeStart', 'scribeStop', 'scribeCancel', 'scribeStatus', /** v6.8.8.13 s1 (A5, D56) */ ...REMOTE_OPERATIONS]),
   // LocAI Browser (Browser/BrowserModule.swift)
   browser: Object.freeze(['status', 'open', 'navigate', 'back', 'observe', 'stale', 'highlight', 'extract', 'results', 'act', 'snapshot', 'show', 'close', 'fetchPages']),
   // LocAI Vault (Vault/VaultModule.swift), v6.8.8.13 s1 (A1): asked by the launcher itself (vault-client.mjs), never by a page (consent.mjs)

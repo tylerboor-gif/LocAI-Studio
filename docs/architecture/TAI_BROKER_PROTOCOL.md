@@ -20,6 +20,17 @@ Both are background agents (`LSUIElement`), built with `swiftc` by `scripts/tai-
 - **Large binaries** (images, audio) never travel inline. They go through a `0700` exchange directory beside the socket and frames carry the path (used from M6).
 - **Honest limit.** Any process running as the owner can reach the socket and read the token directory. The security boundary is the owner's macOS user account, not the socket.
 
+### LocAI Vault: the same frames over pipes (v6.8.8.13 session 1)
+
+LocAI Vault.app (`local.locai.vault`, module `vault`) keeps the provider keys, so it has no socket and no port. The launcher (`scripts/tai-native/vault-client.mjs`) starts its program as a child and speaks over the three pipes made for that child (`BrokerRuntime.runPiped`):
+
+- **Token.** The launcher's first frame is `{t: "auth", token}`. The app says nothing before it, and exits if anything else comes first. `hello` gives the token back. It is never on a command line, in the environment or in a file.
+- **Framing.** As above, but a frame may be 48 MiB: a request or an answer of up to 32 MiB travels inside it, in base64.
+- **Output.** Frames go out on a private copy of standard output. Anything that prints goes to standard error, so nothing can land between two frames.
+- **End.** When the launcher's end of the pipe closes, the app exits.
+- **What it does with a key:** `scripts/tai-native/vault-rules.mjs`, and its twin `Vault/VaultRules.swift`. Pages cannot reach it: the consent ledger refuses the module.
+- **Honest limit.** Nobody can join a running LocAI Vault. A program running as the owner could start one of its own and have it make a call to a provider. It could not read a key.
+
 ## Messages
 
 Every frame has a type field `t`.

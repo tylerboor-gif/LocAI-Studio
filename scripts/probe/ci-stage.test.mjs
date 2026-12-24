@@ -293,10 +293,10 @@ test('ci-quick-lane metrics: baseLastGreen and slow1Ms..slow20Ms (slowest first,
   assert.deepEqual(receiptShapeProblems(r), []);
 });
 
-// v6.8.8.5 Gate 0: the preflight and the four native simulations as named sandbox-ci steps.
-const NATIVE_STEPS = { 'ci-native-bargein': 'bargein', 'ci-native-ambient': 'ambient', 'ci-native-voice-input': 'voice-input', 'ci-native-shortcuts': 'shortcuts' };
+// v6.8.8.5 Gate 0: the preflight and the native simulations as named sandbox-ci steps (v6.8.8.13 s1 adds LocAI Vault's: five).
+const NATIVE_STEPS = { 'ci-native-bargein': 'bargein', 'ci-native-ambient': 'ambient', 'ci-native-voice-input': 'voice-input', 'ci-native-shortcuts': 'shortcuts', 'ci-native-vault': 'vault' };
 
-test('v6.8.8.5 G0: ci and sandbox-ci both run the preflight and the four native simulations, detail on, each naming a real simulation', async () => {
+test('v6.8.8.5 G0: ci and sandbox-ci both run the preflight and the five native simulations, detail on, each naming a real simulation', async () => {
   const { NATIVE_SIMULATIONS } = await import('../preflight.mjs');
   const { list } = loadProbeList(KIT_ROOT);
   for (const stage of ['ci', 'sandbox-ci']) {
@@ -305,14 +305,14 @@ test('v6.8.8.5 G0: ci and sandbox-ci both run the preflight and the four native 
       assert.ok(ids.includes(id), `${stage} runs ${id}`);
       assert.equal(list.probes[id].detail, true, `${id} reports failure detail`);
     }
-    assert.ok(ids.indexOf('ci-native-shortcuts') < ids.indexOf('ci-quick-lane'), `${stage}: native steps come before the quick lane`);
+    assert.ok(Object.keys(NATIVE_STEPS).every(id => ids.indexOf(id) < ids.indexOf('ci-quick-lane')), `${stage}: native steps come before the quick lane`);
   }
   for (const [id, sim] of Object.entries(NATIVE_STEPS)) {
     assert.ok(Object.hasOwn(NATIVE_SIMULATIONS, list.probes[id].simulation), `${id} names a known simulation`);
     assert.equal(list.probes[id].simulation, sim);
   }
   const named = Object.entries(list.probes).filter(([, d]) => d.module === 'scripts/probe/probes/ci-native-sim.mjs').map(([, d]) => d.simulation).sort();
-  assert.deepEqual(named, ['ambient', 'bargein', 'shortcuts', 'voice-input']);
+  assert.deepEqual(named, ['ambient', 'bargein', 'shortcuts', 'vault', 'voice-input']);
   const sb = list.stages['sandbox-ci'], ci = list.stages.ci;
   assert.deepEqual(sb.filter(id => !id.startsWith('ci-browser-')), ci.filter(id => !['locai-launcher', 'capture-shield-gallery'].includes(id)));
 });

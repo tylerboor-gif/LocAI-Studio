@@ -291,6 +291,8 @@ struct RemoteEars {
         return nil
     }
 }
+/// Whether there is a microphone to open: the one he chose, or for System default any at all. Pure.
+func inputPresent(preferredUID: String?, available: [AudioInputInfo]) -> Bool { available.contains { $0.channels > 0 && (preferredUID == nil || $0.uid == preferredUID) } }
 /// After the ears came back: his microphone is open again ("listening"), tried again in a moment ("retry"), or after all gone
 /// ("input-lost", the rule for a lost microphone as ever). Pure.
 func remoteReturnAction(msSinceRelease: Int, opened: Bool) -> String { opened ? "listening" : msSinceRelease < REMOTE_RETURN_GRACE_MS ? "retry" : "input-lost" }

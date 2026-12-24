@@ -48,7 +48,7 @@ import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const NOW = new Date(2031, 0, 6, 9, 0, 0);   // a made-up fixed Monday morning (never today)
-const SWIFT_DIRS = ['Senses', 'Voice', 'Browser', 'Shared'];
+const SWIFT_DIRS = ['Senses', 'Voice', 'Browser', 'Vault', 'Shared'];   // v6.8.8.13 s1 (rule 19): LocAI Vault's manifest
 const LIST = NATIVE_OPERATIONS as Record<string, readonly string[]>;
 
 /* ── the Swift manifests, read as text: each BrokerModule class's id and its "operations": [ … ] ── */
@@ -68,11 +68,13 @@ proves({ ...C, id: 'v6888.s4.w1.apps_and_media_operations_need_nothing_from_the_
   assert.equal(capabilityFor('media', 'play'), null, 'OLD: media.play was refused on a real Mac'); assert.equal(capabilityFor('apps', 'openURL'), null, 'OLD: apps.openURL was refused'); assert.equal(capabilityFor('apps', 'browsers'), null, 'OLD: apps.browsers was refused');
   for (const op of ['quit', 'hide', 'close', 'terminate', 'kill', 'openApp', '']) assert.deepEqual(capabilityFor('apps', op), { refuse: `apps has no governed operation ${op}.` }, `apps ${op}`);
   for (const op of ['volume', 'eject', 'script', 'run', 'stop', 'Play']) assert.deepEqual(capabilityFor('media', op), { refuse: `media has no governed operation ${op}.` }, `media ${op}`);
+  // v6.8.8.13 s1 (A1): LocAI Vault's operations are in the one list and no page reaches one
+  for (const op of LIST.vault!) assert.deepEqual(capabilityFor('vault', op), { refuse: 'LocAI Vault answers the launcher only, never a page.' }, `vault ${op}`);
   assert.deepEqual(capabilityFor('toaster', 'pop'), { refuse: 'There is no native module toaster.' }, 'a module no Mac app has');
 });
 
 /* ── W2: one source ── */
-proves({ ...C, id: 'v6888.s4.w2.the_one_list_equals_the_swift_manifests_both_ways', sourceRef: 'native-operations.mjs NATIVE_OPERATIONS; scripts/tai-native/{Senses,Voice,Browser,Shared}/*.swift manifests' }, () => {
+proves({ ...C, id: 'v6888.s4.w2.the_one_list_equals_the_swift_manifests_both_ways', sourceRef: 'native-operations.mjs NATIVE_OPERATIONS; scripts/tai-native/{Senses,Voice,Browser,Vault,Shared}/*.swift manifests' }, () => {
   assert.ok(Object.keys(swift).length >= 20, 'the Swift sources were read');
   assert.deepEqual(Object.keys(swift).sort(), Object.keys(LIST).sort(), 'the module ids are the same set: a module only the Swift has, or only the list has');
   for (const [id, ops] of Object.entries(LIST)) {

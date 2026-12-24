@@ -23,6 +23,9 @@ export const REMOTE_AUDIO_MAX_CHUNK_BYTES = 64 * 1024;
 /** At the end of his sentence this much silence follows it to the recognizer, which gives its last words only once more sound comes. */
 export const REMOTE_AUDIO_TAIL_MS = 1_000;
 
+/** LocAI Voice's operations for the phone: asked by the launcher for a paired phone, never by a page (services.mjs `policy`): what comes in here
+ *  is heard as him. */
+export const REMOTE_OPERATIONS = Object.freeze(['holdForRemote', 'releaseFromRemote', 'remoteAudioStart', 'remoteAudioChunk', 'remoteAudioEnd']);
 export const REMOTE_PROBLEMS = Object.freeze({
   'not-held': 'The phone does not have her ears, so its sound is not taken.',
   'not-started': 'The phone has not started sending sound.',

@@ -401,7 +401,7 @@ const voice = {
         }
         return call.finish(tuningStateTwin());
       }
-      case 'levels': return call.finish({ levelMilli: 0, levelPeakMilli: 0, channelsMilli: capturing ? [0] : [], channelPeaksMilli: capturing ? [0] : [], channelDcMilli: capturing ? [0] : [],
+      case 'levels': return call.finish({ remoteEars: ears.facts(now()), levelMilli: 0, levelPeakMilli: 0, channelsMilli: capturing ? [0] : [], channelPeaksMilli: capturing ? [0] : [], channelDcMilli: capturing ? [0] : [],
         noiseFloorMilli: 5, thresholdMilli: voiceTuning.values.startThresholdMilli, ownerLevelMilli: 0, ownerSamples: 0, ownerLevelKnown: false, holdMs: 0, holdNeededMs: voiceTuning.values.speechHoldMs,
         playback: !!speaking, ownerSpeaking: false, turnHeld: false, energyQualifiedAgoMs: -1, capturing: capturing && !ambient, ambient: !!ambient, yieldedBuffers: capturing && !silentInput ? 50 : 0, formatChanges: 0,
         /* Owner-Mac round 4 twin of Listener's CaptureDiag (scalars only). */

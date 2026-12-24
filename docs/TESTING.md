@@ -7,7 +7,7 @@ From v6.8.6.4 on, each test file has two independent labels in [`TEST_DISPOSITIO
 | Where | What | Who starts it |
 |---|---|---|
 | **The builder's container** | `npx tsc -b`, `node scripts/preflight.mjs` and the tests being written or changed. Never the quick lane. | The builder ([Before a push](#before-a-push-house-rule-20)) |
-| **The CI Mac** (`locai-sandbox`) | The whole of stage `sandbox-ci`: typecheck, build, the four Swift apps, browser simulation, preflight, model integration, native simulations, the quick lane, design lint | A push to `claude/**` or `locai/**` without `[skip ci]` |
+| **The CI Mac** (`locai-sandbox`) | The whole of stage `sandbox-ci`: typecheck, build, the five Swift apps, browser simulation, preflight, model integration, native simulations, the quick lane, design lint | A push to `claude/**` or `locai/**` without `[skip ci]` |
 | **The CI Mac, milestone grid** | Every kept test, uncached, against one exact commit | Ty, once per build |
 | **Ty's Mac** | The probe kit | Ty |
 
@@ -97,7 +97,7 @@ It selects a test when the test itself changed, when the change touches a file t
 - **One queue.** The lane's files run on three processes, about three quarters of the Mac's cores. Each takes the next file from one queue, longest recorded time first. After a run that changed many times, `node scripts/quick-lane-timings.mjs --run <run id>` records them in `scripts/quick-lane-data.json`.
 - **Deadlines.** A process past its deadline (three times the expected time, at least 10 minutes) is ended, and only the file it was on fails.
 - **Alone.** Files in `SERIAL_TESTS` and the Swift tests run after the queue, one at a time. A file that fails beside others and passes alone is reported `BESIDE OTHERS`; put it in `SERIAL_TESTS` with its reason.
-- **Kept on the Mac between runs:** the four built Swift apps in `.locai/native`, rebuilt only when their sources, macOS, the SDK or the compiler change (`scripts/tai-native/build.mjs` decides by its stamp), and one Python with the pinned packages in `~/.locai-ci/python`, proven before each use (`scripts/ci-python.mjs`, `scripts/ci-python-requirements.txt`). Everything else is cleaned.
+- **Kept on the Mac between runs:** the five built Swift apps in `.locai/native`, rebuilt only when their sources, macOS, the SDK or the compiler change (`scripts/tai-native/build.mjs` decides by its stamp; LocAI Vault only when its own sources change), and one Python with the pinned packages in `~/.locai-ci/python`, proven before each use (`scripts/ci-python.mjs`, `scripts/ci-python-requirements.txt`). Everything else is cleaned.
 - **Compiled test bundles are not kept.** Measured on six pushes, a kept bundle would have matched 9 to 27 of the 87 to 730 files a push selects, saving 1 to 3 seconds, for about 2 GB on a Mac with 2 to 3 GB free.
 
 **Writing a test that stays fast.** Before v6.8.8.11 the slowest files mostly waited on real clocks. Wait for the event, not for a fixed time; pass a short delay through the module's own option, or drive the clock with the test runner's mock timers. To prove that something does **not** happen within a time, advance the clock past that time.
