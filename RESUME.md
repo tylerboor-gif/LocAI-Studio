@@ -4,7 +4,7 @@
 >
 > Your kickoff expected LocAI Vault to rebuild. It does not: I left out the slot for xAI's management key, because your decision of 24 December, recorded after the kickoff, was to leave it out.
 
-CI is running on this session's code push; the result is recorded when it ends.
+**CI is green:** run [51643979216](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51643979216) on `8d835e23`. You can begin.
 
 ## Before you start
 

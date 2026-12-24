@@ -1,11 +1,11 @@
 # v6.8.8.13 session 2: Compare retired, every shown switch sent, honest spend after Stop, Claude's caps and cache, Gallery deletes, archived chats (NOT RELEASED; `claude/stoic-wright-a45yj5`, from `main` `4a4e4ff5`)
 
-Kickoff: [SESSION_2](docs/build-contract/v6.8.8.13/SESSION_2.md). Report: [GATE_S2](docs/build-contract/v6.8.8.13/GATE_S2.md). CI is running on this session's code push; the result is recorded when it ends. **No Swift changed.** No provider was called; $0. `package.json` stays 6.8.8.12.
+Kickoff: [SESSION_2](docs/build-contract/v6.8.8.13/SESSION_2.md). Report: [GATE_S2](docs/build-contract/v6.8.8.13/GATE_S2.md). CI run [51641278127](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51641278127) on `e18c221b` was red on 2 of 986 test files, both fixed. The fix's run [51643979216](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51643979216) on `8d835e23`: green, 9 passed, 0 failed. Together they cover every change. **No Swift changed.** No provider was called; $0. `package.json` stays 6.8.8.12.
 
 | Gate | State |
 |---|---|
 | The kickoff | `bce8a0d8` (skip marker) |
-| Gate 0: an automation that must stay on this Mac opens no web page; TIA's Claude default is Sonnet 5.6; the preflight line. The `xai-mgmt` slot is not built: Ty's later decision was to leave that key out | `089b7962` (skip marker) and the CI push |
+| Gate 0: an automation that must stay on this Mac opens no web page; TIA's Claude default is Sonnet 5.6; the preflight line. The `xai-mgmt` slot is not built: Ty's later decision was to leave that key out | `089b7962` (skip marker) and `e18c221b`, the CI push; its fix `8d835e23` |
 | Gate A: Compare retired, its ways in open the Roundtable, five chat surfaces | the same |
 | Gate B: one list decides what a surface shows and what it sends; Off for pictures; the parity test | the same |
 | Gate C: Gallery, Stop, Claude's caps, notice and cache, archived chats, the top bar, the Hub's text carried, Log out; the reviews' findings fixed | the same |

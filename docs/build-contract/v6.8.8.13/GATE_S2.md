@@ -2,7 +2,7 @@
 
 Kickoff: [SESSION_2](SESSION_2.md). Plan: [PLAN](PLAN.md). Branch `claude/stoic-wright-a45yj5`, from session 1's tip and its one later paperwork commit (`c287278a`). `package.json` stays 6.8.8.12. No provider was called; $0. Built and checked on Linux: nothing here is owner-Mac acceptance.
 
-**CI:** running on this session's code push; the result is recorded here when it ends.
+**CI: green.** Run [51643979216](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51643979216) on `8d835e23`: 9 checks pass, 0 fail, 0 not run. It ran again what the run before it left open and what the fix changed. That run, [51641278127](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51641278127) on `e18c221b`, was red: 984 of its 986 test files passed, and both failures were tests out of step with this session (one still counted Compare; one wanted Claude's sender in the list of files that carry model instructions). The two runs together cover every change.
 
 | Item | State | Where |
 |---|---|---|
@@ -69,8 +69,8 @@ The OpenAI shapes come from OpenAI's own published types, not from a live call.
 - No real message was sent to any provider: caching, the higher caps, and OpenAI's shell, skills, file edits and computer use are proven on the request only.
 - An item you deleted on the old build may come back once, at the first start of this one: nothing had recorded that delete. Delete it again and it stays gone.
 - **TIA's web errands with Claude are sent without their browser tool.** Her $1 budget rule removes it. This is older than this session and not fixed here; I queued it as a task of its own.
-- `vault-sim.mjs` was not run here (no Swift toolchain in this container, and no Swift changed); the CI Mac runs it.
+- `vault-sim.mjs` was not run here (no Swift toolchain in this container). No Swift changed; the CI Mac's run of the Swift simulations passed.
 
 ## Tests
 
-New: 15 files. 365 test files that name the changed code were run here and pass; the rest are the CI Mac's. Boot check: 56 views, 0 problems. Every changed test is in [TEST_DISPOSITION](../../TEST_DISPOSITION.md) with its reason; one was deleted (Compare's video clock). E1 for the milestone grid: `src/utils/bench/suites.ts` (a deleted test's line).
+New: 15 files. 365 test files that name the changed code were run here and pass; the rest are the CI Mac's. Boot check: 56 views, 0 problems. Every changed test is in [TEST_DISPOSITION](../../TEST_DISPOSITION.md) with its reason; one was deleted (Compare's video clock). For the milestone grid: `src/utils/bench/suites.ts` (E1), and `scripts/dev-local-win.mjs` (one word in a comment of the Windows launcher, which no test reaches).
