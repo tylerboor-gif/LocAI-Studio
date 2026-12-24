@@ -1,3 +1,16 @@
+# v6.8.8.13 session 1: the grok.com script, Zero-egress for all of LocAI, and the build's only Swift session (NOT RELEASED; `claude/stoic-wright-a45yj5`, from `main` `4a4e4ff5`)
+
+Kickoff: [SESSION_1](docs/build-contract/v6.8.8.13/SESSION_1.md). Report: [GATE_S1](docs/build-contract/v6.8.8.13/GATE_S1.md). CI run [51625025894](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51625025894) on `f674b8e2`: still running when this was written. **Swift changed:** LocAI Vault is new; LocAI Voice, LocAI Senses, LocAI Browser and the Shape helper are rebuilt. No provider was called; $0. `package.json` stays 6.8.8.12.
+
+| Gate | State |
+|---|---|
+| Archive branch `archive/build-contracts-to-v6.8.8.12` from `4a4e4ff5`; the kickoff, the plan, the trim | `71b6c717` (skip marker) |
+| Gate 0.2: no page loads another machine's script or font | `6c974b78` (skip marker) |
+| Gate A: LocAI Vault, the Desktop Bridge, Media's first permission, barge-in, one pair of ears | `51e67797`, `aa119eb5` (skip marker) |
+| Gate 0.3: Zero-egress at the page's one door and in the launcher; the last of Gate A | `f674b8e2`, the CI push |
+
+Not done and not claimed: owner-Mac acceptance; a key in a real Keychain; a macOS permission question answered on Ty's Mac; a long spoken reply on his microphone and speakers; the phone's sound; the keys' move out of Chrome (session 3); the version bump, CLOSEOUT, pull request, milestone grid and merge.
+
 # v6.8.8.12: the close (Gate Z.0: Claude Opus 5.6 and Sonnet 5.6, five Hub fixes; then Gate Z; NOT RELEASED; candidate on `claude/friendly-clarke-zbn6z5`, continued from `6cb878fd`)
 
 Close report: [CLOSEOUT](docs/build-contract/v6.8.8.12/CLOSEOUT.md). Kickoff: [SESSION_Z](docs/build-contract/v6.8.8.12/SESSION_Z.md). Starts from session 3's tip (run 51437073961 on `c8a3c249`, green). The close's CI: green, [51475577175](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51475577175) on `9500bac6`, 5 min 49 s, receipt valid (9 passed, 0 failed). The run before it, [51473854840](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51473854840) on `73781b7d`, was red on one test file, fixed; together they cover every change here. Pull request: opened from this branch into `main` (its number is on GitHub). No Swift changed. No provider was called; $0.
