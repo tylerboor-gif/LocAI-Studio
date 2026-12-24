@@ -191,3 +191,28 @@ test('one mind: a window that claims her while a turn is being taken in does not
   const a = await turn;
   assert.deepEqual({ started: r.kids.filter((c) => !c.gone).length, code: a.body.code }, { started: 0, code: 'WINDOW_HAS_HER' });
 });
+
+/* v6.8.8.13 session 4: a phone's message over TIA Link while no window is open (scripts/remote/tia-link.mjs). */
+const answersLink = (c) => { const send = c.send; c.send = (m, cb) => { send(m, cb); if (m.t === 'link') queueMicrotask(() => c.emit('message', { t: 'answer', id: m.id, result: { ok: true, result: { kind: m.kind } } })); }; };
+test('TIA Link asks her while a page reloads: she is not woken beside the window that is coming back', async () => {
+  const r = rig({ onFork: answersLink, times: { grace: 1 } });
+  await r.claim(W1); await r.release(W1);
+  assert.equal(r.svc.link.available(), true);
+  const asked = r.svc.link.ask('turn', { id: 'made-up' }, 1000);
+  await r.pass(5000); assert.equal(r.kids.length, 0, 'nothing starts within the grace');
+  await r.claim(W2);
+  assert.deepEqual([(await asked).code, r.kids.length, r.svc.link.available()], ['tia-not-available', 0, false]);
+});
+test('TIA Link asks her and no window comes back: she starts once, after the grace, and answers', async () => {
+  const r = rig({ onFork: answersLink, times: { grace: 1 } });
+  await r.claim(W1); await r.release(W1);
+  const asked = r.svc.link.ask('stop', { responseId: 'made-up' }, 1000);
+  await r.pass(AFTER_CLOSE_MS + 1000); for (let i = 0; i < 50 && !r.kids.length; i++) await tick();
+  assert.equal(r.kids.length, 1); r.kids[0].ready();
+  assert.deepEqual(await asked, { ok: true, result: { kind: 'stop' } }); assert.equal(r.kids.length, 1);
+});
+test('switched off, she is not there for TIA Link; and with a window open she is not either', async () => {
+  const off = rig({ prefs: { [HOME_MODE_KEY]: 'off' } }); await tick();
+  assert.equal(off.svc.link.available(), false); assert.equal((await off.svc.link.ask('turn', {}, 1000)).code, 'tia-not-available'); assert.equal(off.kids.length, 0);
+  const w = rig(); await w.claim(W1); assert.equal(w.svc.link.available(), false);
+});

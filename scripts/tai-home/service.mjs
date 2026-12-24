@@ -30,12 +30,12 @@ export const AFTER_CLOSE_MS = 15_000;
 export const AFTER_START_MS = 90_000;
 /** Told to end, TIA Home has this long to write her conversation; then it is ended. */
 export const END_WITHIN_MS = 8_000;
-const LOOK_MS = 5_000, SLEPT_MS = 60_000, START_WITHIN_MS = 45_000, TURN_WITHIN_MS = 130_000, RETRY_MAX_MS = 300_000;
+const GRACE_LOOK_MS = 250, LOOK_MS = 5_000, SLEPT_MS = 60_000, START_WITHIN_MS = 45_000, TURN_WITHIN_MS = 130_000, RETRY_MAX_MS = 300_000;
 const WINDOW_ID = /^[\w-]{8,64}$/;
 
 export function createHomeService({ selfRoot, launcherUrl, prefs = async () => ({}), setPref = async () => {}, guardRequest, readBoundedJson, log = () => {}, envValue = () => undefined, platform = process.platform,
   now = () => Date.now(), forkImpl = fork, childEnv = {}, times = {} }) {
-  const T = { silent: TAB_SILENT_MS, afterClose: AFTER_CLOSE_MS, afterStart: AFTER_START_MS, end: END_WITHIN_MS, look: LOOK_MS, slept: SLEPT_MS, start: START_WITHIN_MS, turn: TURN_WITHIN_MS, ...times };
+  const T = { silent: TAB_SILENT_MS, afterClose: AFTER_CLOSE_MS, afterStart: AFTER_START_MS, end: END_WITHIN_MS, look: LOOK_MS, slept: SLEPT_MS, start: START_WITHIN_MS, turn: TURN_WITHIN_MS, grace: GRACE_LOOK_MS, ...times };
   const ownDir = envValue('LOCAI_TAI_HOME_DIR') || null;
   const windows = new Map();   // id → when it last said it is here
   const closedWindows = new Map();   // id → when it let go: a claim it had sent just before may arrive after, and must not count
@@ -113,6 +113,9 @@ export function createHomeService({ selfRoot, launcherUrl, prefs = async () => (
     available: () => !closed && !windows.size && starts() && modeNow !== 'off' && last?.code !== 'needs-window' && last?.code !== 'locked',
     async ask(kind, body, withinMs) {
       const mine = () => !closed && !windows.size;   // a window that opened meanwhile was granted her
+      /* A page that reloads, and every open window after this launcher started again, says it is here within the same grace TIA Home itself waits
+         (`dueAt`). Asked before that she is not woken beside a window that still has her; tia-link.mjs then finds that window. */
+      while (mine() && !home && dueAt !== null && now() < dueAt) await new Promise((r) => setTimeout(r, T.grace));
       if (!mine() || await mode() === 'off' || !mine()) return { ok: false, code: 'tia-not-available', reason: windows.size ? 'TIA is in your open LocAI window.' : 'TIA Home is off, so she runs only while LocAI is open.' };
       const me = home ?? begin();
       if (!await me.ready || !mine()) return { ok: false, code: 'tia-not-available', reason: last?.why ?? 'TIA Home did not start.' };

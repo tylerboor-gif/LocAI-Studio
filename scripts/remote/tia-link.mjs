@@ -37,7 +37,7 @@ const loopbackHost = (h) => /^(?:localhost|127\.0\.0\.1|\[::1\])$/i.test(h);
 export function createTiaLink({ dir, version = '0', now = () => Date.now(), random = randomBytes, log = () => {}, times = {},
   egress = () => null, setZeroEgress = async () => { throw new Error('Zero-egress cannot be set here.'); }, invokeVoice = async () => { throw Object.assign(new Error('LocAI Voice is not available.'), { code: 'unavailable' }); },
   home = null, shelf = null, activity = async () => {}, guard = () => ({ ok: true }), ring = { events: 2000, bytes: 8 * 1024 * 1024 } }) {
-  const T = { pingEvery: LINK.pingEveryMs, pongWithin: LINK.pongWithinMs, handshake: LINK.handshakeWithinMs, tabAck: LINK.tabAckWithinMs, voice: LINK.voiceTimeoutMs, egressLook: 1000, approval: undefined, answer: 60_000, ...times };
+  const T = { pingEvery: LINK.pingEveryMs, pongWithin: LINK.pongWithinMs, handshake: LINK.handshakeWithinMs, tabAck: LINK.tabAckWithinMs, voice: LINK.voiceTimeoutMs, egressLook: 1000, approval: undefined, answer: 60_000, windowBack: 5000, ...times };
   const epoch = random(9).toString('base64url');
   let seq = 0, kept = [], keptBytes = 0, asked = 0, closed = false, remote = null, watch = null;
   const conns = new Set(), localTickets = new Map(), waitingFor = new Map();
@@ -141,6 +141,8 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     if (c) return askWindow(c, kind, body, withinMs);
     if (!home?.available()) return nobodyHome();
     const r = await home.ask(kind, body, withinMs);
+    // A window took her back while this waited (a reload, a launcher that started again): it is asked, once its line is up.
+    if (r?.code === 'tia-not-available' && !home.available()) { for (const until = Date.now() + T.windowBack; !mindWindow() && Date.now() < until;) await new Promise((f) => setTimeout(f, 100)); const w = mindWindow(); if (w) return askWindow(w, kind, body, withinMs); }
     return r && typeof r.ok === 'boolean' ? r : no('failed', String(r?.error ?? 'TIA Home did not answer.').slice(0, 300));
   }
   /** Did the mind take his answer? true; false: it certainly did not; null: it began and nobody knows. */

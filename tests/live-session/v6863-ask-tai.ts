@@ -70,6 +70,9 @@ let stopRelay: (() => void) | null = null;
 try {
   const end = Date.now() + 20000;
   while (!/listening on 127\.0\.0\.1:/.test(log)) { if (Date.now() > end || child.exitCode != null) throw new Error(`launcher did not start: ${log.slice(-800)}`); await new Promise(r => setTimeout(r, 50)); }
+  // v6.8.8.13 s4: this relay stands in for an open LocAI window, and an open window says it has TIA (home/windowHold.ts). Without it, on a Mac,
+  // TIA Home is what answers a phone, as it should (run 51674316628).
+  assert.equal((await raw(LP, '/tai/home/claim', { headers: { Host: `127.0.0.1:${LP}`, 'X-LocAI-Client': 'locai-app' }, body: { id: 'window-standing-in' } })).json.granted, true);
   await local('settings', { ownerLogin: OWNER }); await local('settings', { enabled: true });
   const pair = async (name: string) => { const { code } = (await local('pair/start', {})).json; return (await remote('/remote/api/pair', { body: { code, name } })).json.token as string; };
   const page = await pair('Ty iPhone'), shortcut = await pair('Ask TAI shortcut');

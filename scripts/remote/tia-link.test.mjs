@@ -543,7 +543,8 @@ test('twelve seconds of silence give her ears back, and no sooner', async () => 
 async function shelfRig() {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'tia-shelf-'))), folder = join(home, 'Papers');
   mkdirSync(join(folder, 'sub'), { recursive: true }); writeFileSync(join(folder, 'sub', 'notes.txt'), '0123456789');
-  const real = createShelf({ dir: join(home, 'state') });
+  // The place and the drive stand in, as in the Shelf's own tests: a Mac's temp folder is a system folder.
+  const real = createShelf({ dir: join(home, 'state'), locationPolicy: () => null, volumeCheck: async () => ({ verdict: 'local', detail: 'An internal drive.' }) });
   const seen = await real.preview(folder), added = await real.add({ path: folder, previewDigest: seen.body.digest });
   assert.equal(added.code, 200, JSON.stringify(added.body));
   const shelf = { folders: () => real.status().folders.filter((f) => f.state === 'active').map((f) => ({ id: f.id, name: f.label })), scan: (id) => real.scan(id), read: (id, rel) => real.read(id, rel) };
@@ -1020,4 +1021,13 @@ test('every message type has a schema, and every message the server sent fits it
   let count = 0;
   for (const line of HEARD) for (const m of line.got) { count++; const r = readEvent(m); if (!r.ok) bad.push(`${m.type}: ${r.error}`); else assert.ok(!m.body || canonicalJson(r.message.body).length <= canonicalJson(m.body).length); }
   assert.deepEqual([...new Set(bad)], []); assert.ok(count > 100, `${count} messages`);
+});
+
+test('a page that was reloading takes the phone’s message once its line is back: it is not lost, and it is done once', async () => {
+  let there = true, asked = 0; const kept = {};
+  const R = await rig({ home: { available: () => there, ask: async () => { asked++; there = false; kept.window = await windowLine(R, { answers: { turn: () => ({ ok: true }) } }); return { ok: false, code: 'tia-not-available', reason: 'TIA is in your open LocAI window.' }; } } });
+  const d = await pair(R), line = await phone(R, d);
+  assert.equal((await line.ask('say', { text: 'made-up question' })).ok, true);
+  for (let i = 0; i < 200 && !kept.window?.asked('turn').length; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(asked, 1); assert.deepEqual(kept.window.asked('turn').map((r) => [r.body.text, r.body.via]), [['made-up question', 'link']]);
 });
