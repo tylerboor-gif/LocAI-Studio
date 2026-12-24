@@ -2,7 +2,7 @@
 
 ## START & GUARDRAILS (verify before touching any file)
 1. Confirm you are on branch `claude/friendly-clarke-zbn6z5` at tip `6cb878fd3` (Session 3 CI run `51437073961` green).
-2. Read `docs/HOUSE_RULES.md`, `docs/LocAI_CODEMAP.md`, `docs/TESTING.md`, `docs/DESIGN_RULES.md`, `docs/build-contract/v6.8.8.11/CLOSEOUT.md` (exact Gate Z closeout pattern), and `docs/build-contract/v6.8.8.12/GATE_S3.md`.
+2. Read `docs/HOUSE_RULES.md`, `docs/LocAI_CODEMAP.md`, `docs/TESTING.md`, `docs/DESIGN_RULES.md`, [`docs/build-contract/v6.8.8.11/CLOSEOUT.md`](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.12/docs/build-contract/v6.8.8.11/CLOSEOUT.md) (exact Gate Z closeout pattern), and `docs/build-contract/v6.8.8.12/GATE_S3.md`.
    - **CRITICAL:** Never read `src/utils/hub.ts` or `src/components/HubWorkspace.tsx` whole — use targeted `grep` / line-range reads only.
    - **Zero Swift changes** in this session (do NOT touch any `.swift` file or `scripts/tai-native/build.mjs`). Native app versions stay unchanged.
 3. Save this kickoff as `docs/build-contract/v6.8.8.12/SESSION_Z.md` (`[skip ci]`). Your closeout report is `docs/build-contract/v6.8.8.12/CLOSEOUT.md`.

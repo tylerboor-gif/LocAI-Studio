@@ -1,0 +1,35 @@
+# v6.8.8.13 "TIA Home": the plan, in five sessions
+
+TIA's mind moves out of the Chrome tab into its own process on Ty's Mac, so closing the tab no longer stops her. v6.8.8.14 (`pocket/`, the iPhone app's link) builds on it.
+
+**Where this outline comes from.** Ty's session 1 kickoff ([SESSION_1](SESSION_1.md)) fixes session 1 whole and says what sessions 3 to 5 use. The work list is [TIA_HOME](https://github.com/tylerboor-gif/LocAI-Studio/blob/design/tia-ios-companion/docs/ios-companion/TIA_HOME.md) (measured on v6.8.8.11). The kickoffs of sessions 2 to 5 are not written yet; where this page and a kickoff disagree, the kickoff wins.
+
+| Session | What | Fixed by |
+|---|---|---|
+| **1** | Security cleanup: the leftover `grok.com` script, the Zero-egress check. Then every Swift change of the build: LocAI Vault, the Desktop Bridge, Media's first permission, barge-in, one pair of ears (D56) | Session 1's kickoff |
+| **2** | Not named in session 1's kickoff. No Swift | Its own kickoff |
+| **3** | TIA Home runs. The provider keys move from Chrome into LocAI Vault, live | Session 1's kickoff (A1.3) |
+| **4** | TIA Home, continued, against LocAI Vault | Session 1's kickoff (A1.3) |
+| **5** | TIA Home, continued, against LocAI Vault; then the close (Gate Z: the version, the pull request, Ty's grid and merge) | Session 1's kickoff; house rules |
+
+## Rules for the whole build
+
+- **Session 1 is the only Swift session.** Ty meets macOS's permission questions at most once.
+- `package.json` stays 6.8.8.12 until Gate Z.
+- One CI run a session, on its last code push. Everything else carries the skip marker.
+- The keys stay in Chrome until session 3 moves them.
+- v6.8.8.14 needs no Swift change: session 1 builds the sound seam it will use.
+
+## The work TIA Home needs (from TIA_HOME.md)
+
+| # | Job | Session 1 does |
+|---|---|---|
+| 1 | One saved-settings store both sides read | |
+| 2 | Split `TaiAppHost.tsx` into "her" and "the window" | |
+| 3 | Provider keys into the Keychain, held by a signed Swift helper, never by Node | The helper, LocAI Vault. Not the move |
+| 4 | Analyst's ideas, minutes and Project saves into the launcher's store | |
+| 5 | Full addresses for her calls to the launcher | |
+| 6 | Tools that need LocAI's own page ask an open window | |
+| 7 | One mind at a time | |
+| 8 | Her existing tests, run against Home | |
+| 9 | Keep the Mac awake while she runs on wall power | |

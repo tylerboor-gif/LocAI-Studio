@@ -14,7 +14,7 @@ Not done and not claimed: owner-Mac acceptance; a real message to either 5.6 mod
 
 # v6.8.8.12 session 3: a model's own pages read whole, one New models card, the Hub session chip, Squad's party, the live CI monitor (NOT RELEASED; `claude/friendly-clarke-zbn6z5`, from `ec11092f`)
 
-Kickoff: [SESSION_3](docs/build-contract/v6.8.8.12/SESSION_3.md). Report: [GATE_S3](docs/build-contract/v6.8.8.12/GATE_S3.md). CI run [51434619204](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51434619204) on `0358db15` was red on 2 test files, both fixed. The fix's run [51437073961](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51437073961) on `c8a3c249`: green, 9 passed, 0 failed. Together they cover every change here. No Swift changed. No provider was called; $0. `package.json` stays 6.8.8.11.
+Kickoff: [SESSION_3](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.12/docs/build-contract/v6.8.8.12/SESSION_3.md). Report: [GATE_S3](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.12/docs/build-contract/v6.8.8.12/GATE_S3.md). CI run [51434619204](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51434619204) on `0358db15` was red on 2 test files, both fixed. The fix's run [51437073961](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51437073961) on `c8a3c249`: green, 9 passed, 0 failed. Together they cover every change here. No Swift changed. No provider was called; $0. `package.json` stays 6.8.8.11.
 
 | Gate | State |
 |---|---|
@@ -28,7 +28,7 @@ Not done and not claimed: owner-Mac acceptance; a real reading by Claude or Gemi
 
 # v6.8.8.12 session 2B: speed tiers, New models without the lag, facts read by her deep brain, Squad's party, Test Bench › GitHub Actions (NOT RELEASED; `claude/friendly-clarke-zbn6z5`, from `1d949061`)
 
-Kickoff: [SESSION_2B](docs/build-contract/v6.8.8.12/SESSION_2B.md). Report: [GATE_S2B](docs/build-contract/v6.8.8.12/GATE_S2B.md). CI run [51406388672](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51406388672) on `bc113463`: green, 12 min. 959 test files ran on your CI Mac, 0 failed; one failed beside others and passed alone. The lane's own verdict was "not a full pass" (UNCOVERED) for two test pages it could not link to their tests; both tests ran and passed. Corrected after the run, tests only, not run on the CI Mac since. No Swift changed. No provider was called; $0. `package.json` stays 6.8.8.11.
+Kickoff: [SESSION_2B](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.12/docs/build-contract/v6.8.8.12/SESSION_2B.md). Report: [GATE_S2B](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.12/docs/build-contract/v6.8.8.12/GATE_S2B.md). CI run [51406388672](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51406388672) on `bc113463`: green, 12 min. 959 test files ran on your CI Mac, 0 failed; one failed beside others and passed alone. The lane's own verdict was "not a full pass" (UNCOVERED) for two test pages it could not link to their tests; both tests ran and passed. Corrected after the run, tests only, not run on the CI Mac since. No Swift changed. No provider was called; $0. `package.json` stays 6.8.8.11.
 
 | Gate | State |
 |---|---|
@@ -42,7 +42,7 @@ Not done and not claimed: owner-Mac acceptance; a real Fast or Priority turn; a 
 
 # v6.8.8.12 session 2A: Mission Control polish, the Branch menu, fast mode per model, Gemini Decision 2, Decision check, New models in columns (NOT RELEASED; `claude/friendly-clarke-zbn6z5`, from `b799985f`)
 
-Kickoff: [SESSION_2A](docs/build-contract/v6.8.8.12/SESSION_2A.md). Report: [GATE_S2A](docs/build-contract/v6.8.8.12/GATE_S2A.md). Run [51380400566](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51380400566) on `f77241a0` was red on 2 of 943 test files, both fixed. The fix has its own run, [51385278016](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51385278016) on `e33b4425`: green, 2 min 2 s. Together they cover every change here. No Swift changed. No provider was called; $0.
+Kickoff: [SESSION_2A](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.12/docs/build-contract/v6.8.8.12/SESSION_2A.md). Report: [GATE_S2A](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.12/docs/build-contract/v6.8.8.12/GATE_S2A.md). Run [51380400566](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51380400566) on `f77241a0` was red on 2 of 943 test files, both fixed. The fix has its own run, [51385278016](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51385278016) on `e33b4425`: green, 2 min 2 s. Together they cover every change here. No Swift changed. No provider was called; $0.
 
 | Gate | State |
 |---|---|
@@ -56,7 +56,7 @@ Not done and not claimed: owner-Mac acceptance; a real Gemini Decision 2 answer;
 
 # v6.8.8.12 session 1: the New job page, the `.11` follow-ups, her mind without the Hub engine, the review card, "Needs Ty", the intake pre-flight (NOT RELEASED; `claude/friendly-clarke-zbn6z5`, from `main` `a6b29b47`)
 
-Kickoff: [SESSION_1](docs/build-contract/v6.8.8.12/SESSION_1.md). Report: [GATE_S1](docs/build-contract/v6.8.8.12/GATE_S1.md). CI run [51275104420](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51275104420) on `75d31655`: red on one of 860 test files, 10 min 54 s. `v6863-launcher-boundary` reads the newest build folder's plan, and a build's first session has none (the archive trim left v6.8.8.12's folder the newest with a kickoff and a report). It reads whichever committed document is there now. The fix's run [51277293445](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51277293445) on `dce8d2ef`: green, 1 min 21 s; receipt valid, 9 passed, 0 failed. No Swift changed. No provider was called; $0. `package.json` stays 6.8.8.11.
+Kickoff: [SESSION_1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.12/docs/build-contract/v6.8.8.12/SESSION_1.md). Report: [GATE_S1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.12/docs/build-contract/v6.8.8.12/GATE_S1.md). CI run [51275104420](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51275104420) on `75d31655`: red on one of 860 test files, 10 min 54 s. `v6863-launcher-boundary` reads the newest build folder's plan, and a build's first session has none (the archive trim left v6.8.8.12's folder the newest with a kickoff and a report). It reads whichever committed document is there now. The fix's run [51277293445](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51277293445) on `dce8d2ef`: green, 1 min 21 s; receipt valid, 9 passed, 0 failed. No Swift changed. No provider was called; $0. `package.json` stays 6.8.8.11.
 
 | Gate | State |
 |---|---|
@@ -70,7 +70,7 @@ Not done and not claimed: owner-Mac acceptance; a real thinking stream; a real n
 
 # v6.8.8.11: the close (Gate Z.0 adaptive pages and side rail, then Gate Z; NOT RELEASED; candidate on `claude/beautiful-dijkstra-5j1qyg`, continued from `06328105`)
 
-Close report: [CLOSEOUT](docs/build-contract/v6.8.8.11/CLOSEOUT.md). Instruction: [SESSION_5Z](docs/build-contract/v6.8.8.11/SESSION_5Z.md). Starts from session 5's tip (run 51155791121 on `45a2a7e3`, green). The close's CI: run 51190532343 on `89d0951a`, green. Pull request: [tylerboor-gif/LocAI-Studio#130](https://github.com/tylerboor-gif/LocAI-Studio/pull/130), open.
+Close report: [CLOSEOUT](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.12/docs/build-contract/v6.8.8.11/CLOSEOUT.md). Instruction: [SESSION_5Z](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.12/docs/build-contract/v6.8.8.11/SESSION_5Z.md). Starts from session 5's tip (run 51155791121 on `45a2a7e3`, green). The close's CI: run 51190532343 on `89d0951a`, green. Pull request: [tylerboor-gif/LocAI-Studio#130](https://github.com/tylerboor-gif/LocAI-Studio/pull/130), open.
 
 Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed in Gate Z.0; the native apps' versions unchanged.
 
@@ -91,7 +91,7 @@ Not done and not claimed: owner-Mac acceptance; the milestone grid (Ty dispatche
 
 # v6.8.8.11 session 5: the smoke fixes, her Thought on the stage, the paid model picker, her supporting pages (NOT RELEASED; `claude/beautiful-dijkstra-5j1qyg`, from `ebec3c5b`)
 
-Kickoff: [SESSION_5](docs/build-contract/v6.8.8.11/SESSION_5.md). Report: [GATE_S5](docs/build-contract/v6.8.8.11/GATE_S5.md). CI run 51155791121 on `45a2a7e3`: green, 489 s (545 files, 0 failed; the lane is ESCALATED on `suites.ts` and three test pages, for the grid). No Swift changed. No provider was called; $0. Stopped before Gate Z on Ty's instruction.
+Kickoff: [SESSION_5](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.12/docs/build-contract/v6.8.8.11/SESSION_5.md). Report: [GATE_S5](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.12/docs/build-contract/v6.8.8.11/GATE_S5.md). CI run 51155791121 on `45a2a7e3`: green, 489 s (545 files, 0 failed; the lane is ESCALATED on `suites.ts` and three test pages, for the grid). No Swift changed. No provider was called; $0. Stopped before Gate Z on Ty's instruction.
 
 | Gate | State |
 |---|---|
@@ -153,7 +153,7 @@ Not done and not claimed: owner-Mac acceptance; a real clip from Google or xAI; 
 
 # v6.8.8.11 session 1: CI and testing speed-up, and the v6.8.8.10 archive (NOT RELEASED; `claude/beautiful-dijkstra-5j1qyg`, from `8a6c6a45`)
 
-Report: [GATE_S1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.11/docs/build-contract/v6.8.8.11/GATE_S1.md). Plan: [PLAN](docs/build-contract/v6.8.8.11/PLAN.md). CI run 50960486695 on `8e554742`: green, 293 s (107 of 107 files; ESCALATED E1). No Swift changed, so the 24 Swift tests did not run. No app code, no Swift source, $0.
+Report: [GATE_S1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.11/docs/build-contract/v6.8.8.11/GATE_S1.md). Plan: [PLAN](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.12/docs/build-contract/v6.8.8.11/PLAN.md). CI run 50960486695 on `8e554742`: green, 293 s (107 of 107 files; ESCALATED E1). No Swift changed, so the 24 Swift tests did not run. No app code, no Swift source, $0.
 
 | Item | State |
 |---|---|
