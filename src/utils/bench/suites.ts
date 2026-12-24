@@ -1044,6 +1044,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/provider-wire/v68812-z0-grok-hub-seat.ts',
   // v6.8.8.12 Gate Z.0.2 (3, 5): one model is one writing task; an unknown cost is not a spend ceiling; another model on a blocked seat keeps the plan
   'tests/hub-execution/v68812-z0-recovery.tsx',
+  // v6.8.8.13 s1 Gate 0.2: no page LocAI serves or builds runs a script from another machine; the typefaces are LocAI's own
+  'tests/storage-integrity/v68813-no-external-scripts.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
