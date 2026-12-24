@@ -211,9 +211,15 @@ export function storedAuxiliaryCredentials(): Partial<Record<CloudProviderId, st
   if(active)out.alibaba=alibabaKeyOf(active);
   return out;
 }
+/** The saved region profile whose key the Keychain has; null when it has none, or one no saved profile claims (the profile in use then has it). */
+export function alibabaInKeychain(): string | null {
+  try { const of=vaultKeyFor('alibaba')&&localStorage.getItem(ALIBABA_VAULT_REF_KEY); return of&&readAlibabaProfiles().some(p=>p.keyRef===of)?of:null; } catch { return null; }
+}
+/** The Keychain's one Alibaba key is another region's: never written over and never removed for this one, whose own key stays in this browser. */
+export const alibabaElsewhereInKeychain = (keyRef: string | undefined): boolean => { const of=alibabaInKeychain(); return !!of&&of!==keyRef; };
 /** One Alibaba region profile's key: the Keychain's when it is that profile's, else this browser's own ('' when none). */
 export function alibabaKeyOf(profile: Pick<AlibabaProfile,'keyRef'|'active'>): string {
-  try { const kept=vaultKeyFor('alibaba'),of=localStorage.getItem(ALIBABA_VAULT_REF_KEY); return kept&&(of?of===profile.keyRef:profile.active)?kept:localStorage.getItem(profile.keyRef)??''; } catch { return ''; }
+  try { const kept=vaultKeyFor('alibaba'),of=alibabaInKeychain(); return kept&&(of?of===profile.keyRef:profile.active)?kept:localStorage.getItem(profile.keyRef)??''; } catch { return ''; }
 }
 
 /* ── §12 — ENDPOINT DERIVATION, FROM DECLARED VALUES ONLY ──────────────────── */

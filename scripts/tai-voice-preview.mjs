@@ -84,6 +84,7 @@ export function createVoicePreviews({ dir, now = () => Date.now(), fetchImpl = (
     try { r = await fetchImpl(url, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(timeoutMs) }); if (r.ok) answer = await read(r); }
     catch (e) { throw e?.name === 'TimeoutError' ? new Refused(504, 'TIMEOUT', `${NAME[provider]} did not answer in ${Math.round(timeoutMs / 1000)} seconds. It may still have charged for the clip.`, {}) : r?.ok ? new Refused(502, 'UNREACHABLE', `${NAME[provider]}'s answer was cut off. It may still have charged for the clip.`, {})
       : NEVER_SENT.has(e?.cause?.code) ? new Refused(502, 'UNREACHABLE', `LocAI could not reach ${NAME[provider]}. Nothing was charged.`)
+      : e?.requestSent === false ? new Refused(502, 'UNREACHABLE', `${e.message} Nothing was charged.`)   // stopped at LocAI Vault or by Zero-egress
       : new Refused(502, 'UNREACHABLE', `The connection to ${NAME[provider]} broke off. It may still have charged for the clip.`, {}); }
     if (r.ok) return answer;
     const j = await r.json().catch(() => null), said = String(j?.error?.message ?? (typeof j?.error === 'string' ? j.error : '')).replace(/\s+/g, ' ');

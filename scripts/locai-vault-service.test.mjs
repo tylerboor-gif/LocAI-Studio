@@ -5,15 +5,15 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createVaultService } from './locai-vault-service.mjs';
+import { createVaultService, vaultNeverSent } from './locai-vault-service.mjs';
 import { createLocalServices, guardRequest, readBoundedJson } from './locai-local-services.mjs';
 import { APPS, bundlePath } from './tai-native/build.mjs';
 import { vaultMark } from './tai-native/vault-mark.mjs';
-import { VAULT_PROVIDERS, VAULT_PROVIDER_IDS } from './tai-native/vault-rules.mjs';
+import { VAULT_PROBLEMS, VAULT_PROVIDERS, VAULT_PROVIDER_IDS } from './tai-native/vault-rules.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOT = join(HERE, '..');
 const keyOf = (id) => `sk-made-up-${id}-0123456789-Z${id.slice(0, 1)}9q`;
@@ -327,6 +327,152 @@ test('his switch, turned on while running, closes the proxy', async () => {
   got.length = 0;
   assert.equal((await l.call('/vault/proxy', through('openai', '/x'))).body.code, 'ZERO_EGRESS');
   assert.equal(got.length, 0);
+});
+
+/* ── sources changed under a LocAI Vault on disk ── */
+/** A service that reads the app's state from `how.now`, with the app on disk as a script that runs the stand-in. */
+async function onDisk({ now = 'fresh', waitMs = 250, egress, asked = () => {}, upstream = false } = {}) {
+  const selfRoot = tmp(), how = { now, asked: 0 };
+  const exe = join(bundlePath(selfRoot, 'vault'), 'Contents', 'MacOS', APPS.vault.exe);
+  mkdirSync(dirname(exe), { recursive: true });
+  const pids = join(selfRoot, 'pids');   // each start of the app says who it is (`exec` keeps the number)
+  writeFileSync(exe, `#!/bin/sh\necho $$ >> "${pids}"\nexec "${process.execPath}" "${join(HERE, 'tai-native', 'fixture-vault.mjs')}" --stdio${upstream ? ` --upstream ${UP}` : ''}\n`); chmodSync(exe, 0o755);
+  how.pids = () => readFileSync(pids, 'utf8').trim().split('\n').map(Number);
+  const v = await vaultOn({ env: { LOCAI_VAULT_FIXTURE: undefined }, platform: 'darwin', selfRoot, waitMs, ...(egress ? { egress } : {}), fresh: () => { how.asked++; asked(how); return how.now; } });
+  return { ...v, how };
+}
+
+test('a LocAI Vault that is running is used although the sources on disk changed since', async () => {
+  const v = await onDisk({ waitMs: 60_000 });
+  assert.equal((await v.call('/vault/set', { provider: 'openai', key: keyOf('openai') })).status, 200);
+  v.how.now = 'stale';
+  const s = (await v.call('/vault/status')).body;
+  assert.deepEqual([s.available, s.providers.openai.last4], [true, keyOf('openai').slice(-4)], 'at once, with the keys it holds');
+  assert.equal((await v.call('/vault/proxy', through('openai', '/x'))).body.code, 'network', 'the call went to it (this one has no provider server)');
+});
+
+test('the same with a client handed in: running() answers for it', async () => {
+  let running = null, asked = 0;
+  const client = { running: () => running, status: async () => ({ signingMode: 'self-signed', providers: {} }), stop: async () => {} };
+  const v = await vaultOn({ env: { LOCAI_VAULT_FIXTURE: undefined }, platform: 'darwin', client, fresh: () => { asked++; return 'stale'; }, waitMs: 60_000 });
+  assert.equal((await v.call('/vault/status')).body.code, 'not-built');
+  assert.equal(asked, 1);
+  running = { pid: 1 };
+  assert.equal((await v.call('/vault/status')).body.available, true);
+});
+
+test('one whose sources changed and that no build replaced is used after the wait, and status answers too', async () => {
+  const v = await onDisk({ now: 'stale', waitMs: 250 });
+  assert.equal((await v.call('/vault/status')).body.code, 'not-built', 'before the wait: a new one may be coming');
+  const at = Date.now();
+  assert.equal((await v.call('/vault/set', { provider: 'openai', key: keyOf('openai') })).status, 200);
+  assert.ok(Date.now() - at >= 150, 'it waited for the builder first');
+  assert.equal((await v.call('/vault/status')).body.available, true);
+  const only = await onDisk({ now: 'stale', waitMs: 100 });
+  assert.equal((await only.call('/vault/status')).body.available, false);
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal((await only.call('/vault/status')).body.available, true, 'status alone comes round, with no call in between');
+});
+
+test('an old LocAI Vault that was started for want of a new one is replaced once the new one is there, never under a call', async () => {
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  const v = await onDisk({ now: 'stale', waitMs: 100, upstream: true });
+  assert.equal((await v.call('/vault/set', { provider: 'openai', key: keyOf('openai') })).status, 200);   // on the old one, after the wait
+  hold = later();
+  const r = await fetch(`${v.base}/vault/proxy`, { method: 'POST', headers: H, body: JSON.stringify(through('openai', '/slow', { stream: true })) });
+  const reader = r.body.getReader();
+  await reader.read();
+  v.how.now = 'fresh';   // the build finished while a reply is streaming
+  assert.equal((await v.call('/vault/status')).body.providers.openai.configured, true, 'still the one the call is on (it alone has this key)');
+  assert.equal(v.how.pids().length, 1);
+  hold.resolve();
+  let rest = '';
+  for (;;) { const { done, value } = await reader.read(); if (done) break; rest += new TextDecoder().decode(value); }
+  assert.equal(rest, 'data: [DONE]\n\n', 'that call finishes on it');
+  assert.equal((await v.call('/vault/status')).body.providers.openai.configured, false, 'now the new one answers (the stand-in’s keys are its own)');
+  const [old, next, ...more] = v.how.pids();
+  assert.ok(next && !more.length, 'one new start');
+  while (alive(old)) await new Promise((done) => setTimeout(done, 20));
+  assert.ok(alive(next));
+});
+
+test('a LocAI Vault that is not there stays not built', async () => {
+  const v = await onDisk({ now: 'missing', waitMs: 100 });
+  const no = await v.call('/vault/set', { provider: 'openai', key: keyOf('openai') });
+  assert.deepEqual([no.status, no.body.code], [503, 'not-built']);
+  assert.equal((await v.call('/vault/status')).body.code, 'not-built');
+  const p = await v.call('/vault/proxy', through('openai', '/x'));
+  assert.deepEqual([p.body.code, p.body.requestSent], ['not-built', false]);
+});
+
+/* ── whether a failed call can have reached the provider ── */
+const MAYBE = ['network', 'redirect-to-another-host', 'response-too-large', 'cancelled', 'stopped', 'broker-exited', 'silent', 'bad-frame', 'frame-too-large', 'error', 'deadline'];
+const NEVER = [...Object.keys(VAULT_PROBLEMS).filter((c) => !['network', 'redirect-to-another-host', 'response-too-large'].includes(c)), 'not-built', 'busy', 'launch-timeout', 'launch-failed'];
+
+test('vaultNeverSent, and the proxy’s refusal says requestSent by it', async () => {
+  let thrown;
+  const v = await vaultOn({ client: { proxy: async () => { throw thrown; }, status: async () => ({}), stop: async () => {} } });
+  /* [code, can it have reached the provider, LocAI Vault’s receipt] */
+  const net = (number, ms) => ({ ms, diagnostics: { code: number } });
+  const cases = [...NEVER.map((c) => [c, false]), ...MAYBE.map((c) => [c, true]),
+    ...[-1003, -1004, -1006].flatMap((n) => [['network', false, net(n, 5)], ['network', false, net(n, 90_000)]]),
+    ...[-1009, -1018, -1020].flatMap((n) => [['network', false, net(n, 2999)], ['network', true, net(n, 3000)], ['network', true, { diagnostics: { code: n } }]]),
+    ['network', true, net(-1005, 5)],
+    /* an address refused with a receipt is a redirect LocAI Vault would not follow: the provider had the call */
+    ...['invalid-url', 'https-only', 'credentials-in-url', 'port-not-allowed'].map((c) => [c, true, { ms: 5 }]),
+    ['host-not-allowed', false, { ms: 5 }], ['no-key', false, { ms: 5 }]];
+  for (const [code, sent, receipt] of cases) {
+    thrown = Object.assign(new Error('x'), { code, ...(receipt ? { receipt } : {}) });
+    const what = `${code} ${JSON.stringify(receipt ?? '')}`;
+    assert.equal(vaultNeverSent(thrown), !sent, what);
+    const r = await v.call('/vault/proxy', through('openai', '/x'));
+    assert.deepEqual([r.said, r.body.code, r.body.requestSent], ['refused', code, sent], what);
+  }
+});
+
+test('wrap: what is known not to have been sent carries requestSent false, the rest does not', async () => {
+  let thrown;
+  const v = await vaultOn({ client: { proxy: async () => { throw thrown; }, status: async () => ({}), stop: async () => {} } });
+  const send = v.service.wrap(async () => { throw new Error('sent as it is'); });
+  for (const [code, sent] of [['no-key', false], ['not-built', false], ['network', true], ['broker-exited', true]]) {
+    thrown = Object.assign(new Error('x'), { code });
+    await assert.rejects(send('https://api.openai.com/v1/x', { headers: { Authorization: `Bearer ${vaultMark('openai')}` } }), (e) => e.code === code && e.requestSent === (sent ? undefined : false), code);
+  }
+  const off = await vaultOn({ egress: async () => 'Zero-egress is on.' });
+  await assert.rejects(off.service.wrap(async () => new Response())('https://api.openai.com/v1/x', { headers: { Authorization: `Bearer ${vaultMark('openai')}` } }), (e) => e.code === 'ZERO_EGRESS' && e.requestSent === false);
+});
+
+test('Zero-egress turned on while LocAI Vault is waited for: nothing is sent, by the proxy or by wrap', async () => {
+  for (const way of ['proxy', 'wrap']) {
+    let on = false;
+    const v = await onDisk({ now: 'stale', waitMs: 200, egress: async () => (on ? 'Zero-egress is on.' : null), asked: (how) => { if (how.asked === 2) on = true; } });
+    got.length = 0;
+    if (way === 'proxy') {
+      const r = await v.call('/vault/proxy', through('openai', '/x'));
+      assert.deepEqual([r.status, r.body.code, r.body.requestSent], [403, 'ZERO_EGRESS', false], 'LocAI Vault was not asked: it would have said no-key');
+    } else {
+      await assert.rejects(v.service.wrap(async () => new Response())('https://api.openai.com/v1/x', { headers: { Authorization: `Bearer ${vaultMark('openai')}` } }), (e) => e.code === 'ZERO_EGRESS' && e.requestSent === false);
+    }
+    assert.ok(on && v.how.asked >= 2 && got.length === 0, way);
+  }
+});
+
+/* ── the page’s server: an answer the launcher broke off ── */
+test('vite.config’s /launcher proxy cuts the page’s answer off when the launcher’s breaks off', async () => {
+  const { createServer: createVite, loadConfigFromFile } = await import('vite');
+  const config = (await loadConfigFromFile({ command: 'serve', mode: 'development' }, join(ROOT, 'vite.config.ts'), ROOT, 'silent')).config;
+  const entry = config.server.proxy['/launcher'];
+  const launcherLike = createServer((_req, res) => { res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write('data: {"n":1}\n\n', () => setTimeout(() => res.socket.destroy(), 20)); });
+  await new Promise((r) => launcherLike.listen(0, '127.0.0.1', r));
+  const vite = await createVite({ configFile: false, root: tmp(), logLevel: 'silent', optimizeDeps: { noDiscovery: true, include: [] },
+    server: { host: '127.0.0.1', port: 0, hmr: false, watch: null, proxy: { '/launcher': { ...entry, target: `http://127.0.0.1:${launcherLike.address().port}` } } } });
+  try {
+    await vite.listen();
+    const r = await fetch(`http://127.0.0.1:${vite.httpServer.address().port}/launcher/vault/proxy`, { signal: AbortSignal.timeout(1500) });
+    let text = '';
+    await assert.rejects(async () => { for await (const piece of r.body) text += new TextDecoder().decode(piece); }, (e) => e.name !== 'TimeoutError', 'the page’s answer is cut off, not left waiting or ended as whole');
+    assert.equal(text, 'data: {"n":1}\n\n');
+  } finally { await vite.close(); launcherLike.closeAllConnections(); await new Promise((r) => launcherLike.close(r)); }
 });
 
 test('no key in any response, header or log line of all the above', () => {

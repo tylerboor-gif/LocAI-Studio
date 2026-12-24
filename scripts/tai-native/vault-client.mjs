@@ -91,7 +91,7 @@ export function createVaultClient({ selfRoot, mode = 'native', platform = proces
       try { me.child = startChild(); } catch (e) { end(e?.code ?? 'launch-failed', e instanceof NativeError ? e.message : 'LocAI Vault could not be started.'); return; }
       const child = me.child;
       child.on('error', () => end('launch-failed', 'LocAI Vault could not be started.'));
-      child.on('exit', () => end('broker-exited', 'LocAI Vault stopped before answering.'));
+      child.on('exit', () => (me.manifest ? end('broker-exited', 'LocAI Vault stopped before answering.') : end('launch-failed', 'LocAI Vault stopped as it started.')));   // before it is up nothing was asked of it, so nothing was sent
       child.stdin.on('error', () => { /* the exit follows */ });
       child.stderr.on('data', (d) => log(`[locai-vault] ${String(d).trim().slice(0, 300)}`));
       me.send = (frame) => { if (!me.gone) child.stdin.write(`${JSON.stringify(frame)}\n`); };

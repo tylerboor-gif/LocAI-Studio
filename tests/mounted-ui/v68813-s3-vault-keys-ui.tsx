@@ -14,9 +14,9 @@ import { VaultKeysCard } from '../../src/components/VaultKeysCard';
 import { AlibabaProfileManager } from '../../src/components/AlibabaProfileManager';
 import { launcher, providers } from '../support/vaultLauncher';
 import { loadVault, resetVaultForTests, VAULT_IDS } from '../../src/utils/vaultClient';
-import { keysInBrowser } from '../../src/utils/vaultMigration';
+import { keysInBrowser, ONE_ALIBABA_KEY } from '../../src/utils/vaultMigration';
 import { setApiKey, getMgmtKey } from '../../src/hooks/useStorage';
-import { PROVIDER_CONNECTIONS, alibabaKeyOf, readAlibabaProfiles } from '../../src/utils/providerConnections';
+import { PROVIDER_CONNECTIONS, activateAlibabaProfile, alibabaKeyOf, readAlibabaProfiles } from '../../src/utils/providerConnections';
 import { geminiLiveCredential, saveGeminiLiveFreeCredential } from '../../src/utils/tai/geminiLiveProfiles';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 console.warn = () => {};
@@ -83,7 +83,7 @@ try {
     r = await mountCard(); await until(() => !!card(r), 'the card');
     assert.equal(card(r)!.props['data-vault-keys'], 'in-browser');
     assert.equal(moveButton(r)!.props.disabled, true);
-    assert.match(text(card(r)!), /not signed with “LocAI Local Code Signing”.*Your keys stay in this browser/);
+    assert.match(text(card(r)!), /not signed with “LocAI Local Code Signing”.*Put that certificate back in Keychain Access and restart LocAI’s launcher\. Your keys stay in this browser/);
     noKeyShown(r, 'ad-hoc');
     await act(async () => r.unmount());
     /* ready */
@@ -214,6 +214,17 @@ try {
       assert.equal(getMgmtKey(), ''); assert.deepEqual(alerts, []);
     });
   });
+  await provesAsync({ ...C, id: 'v68813.s3.log_out_reads_the_keychain_again_before_it_asks', sourceRef: 'App handleLogout loadVault' }, async () => {
+    await withApp(async ({ root, logOut }) => {
+      await moveAll(root);
+      for (const id of VAULT_IDS) if (id !== 'zai') await vault('delete', { provider: id });   // changed elsewhere, unseen by this page
+      answers = [false]; asked.length = 0; await logOut();
+      await until(() => asked.length === 1, 'the question');
+      assert.match(asked[0]!, /^Also remove these keys from your Mac’s Keychain: Z\.ai\?/);
+      assert.deepEqual(await inVault(), ['zai']);
+    });
+  });
+
   await provesAsync({ ...C, id: 'v68813.s3.launcher_away_a_provider_the_keychain_lacks_is_not_kept_in_the_browser', sourceRef: 'vaultClient vaultInUse -> App connectProvider' }, async () => {
     seed(); at = good.base; over = null; await emptyVault();
     localStorage.clear(); jar.clear();
@@ -273,6 +284,17 @@ try {
       const inUse = readAlibabaProfiles().find(p => p.label === 'In use')!;
       assert.equal(alibabaKeyOf(inUse), 'locai-vault-key.alibaba');
       assert.equal(alibabaKeyOf(other), OTHER);
+      /* the other region in use: its key is saved here, never over the first region's in the Keychain */
+      const SECOND = 'sk-made-up-alibaba-second-new-0DDDD';
+      await act(async () => { activateAlibabaProfile(other.profileId); });
+      const editRows = () => r.root.findAll(n => n.type === 'button' && text(n) === 'Edit');
+      await act(async () => { editRows()[readAlibabaProfiles().findIndex(p => p.profileId === other.profileId)]!.props.onClick(); });
+      await type('Profile API key', SECOND); await press('Save profile');
+      await until(() => text(r.root).includes(`Profile saved. ${ONE_ALIBABA_KEY}`), 'he is told where it is');
+      assert.equal((await vault('status')).providers.alibaba.last4, 'CCCC');
+      assert.equal(localStorage.getItem(other.keyRef), SECOND);
+      assert.equal(alibabaKeyOf({ ...inUse, active: false }), 'locai-vault-key.alibaba');
+      assert.equal(alibabaKeyOf(readAlibabaProfiles().find(p => p.profileId === other.profileId)!), SECOND);
     } finally { await act(async () => r.unmount()); }
   });
 } finally {

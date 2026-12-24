@@ -11,7 +11,7 @@
 // show his providers as gone for the seconds before the launcher answers.
 import { refuseEgress, ZeroEgressBlocked } from './egressDoor';
 import { ZERO_EGRESS_CODE } from '../../scripts/zero-egress.mjs';
-import { markedProvider, vaultMark, vaultMarkOf, type VaultProviderId } from '../../scripts/tai-native/vault-mark.mjs';
+import { markedProvider, VAULT_MAX_BODY_BYTES, vaultMark, vaultMarkOf, type VaultProviderId } from '../../scripts/tai-native/vault-mark.mjs';
 import { PROVIDER_ASSET_PREFIX, providerResultUrls } from '../../scripts/alibaba-mediation.mjs';
 
 export type { VaultProviderId };
@@ -33,10 +33,11 @@ let state: VaultState = { available: false, selfSigned: false, signingMode: null
 const listeners = new Set<() => void>();
 export const subscribeVault = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 export const vaultState = (): VaultState => state;
-function become(next: VaultState): void {
+/** `known`: LocAI Vault said so itself. Only then is the record written: it is every LocAI tab's, and a tab that got no answer knows less. */
+function become(next: VaultState, known = false): void {
   const gemini = state.held.gemini?.last4 !== next.held.gemini?.last4 || !state.held.gemini !== !next.held.gemini;
   state = next;
-  try { if (Object.keys(next.held).length) globalThis.localStorage?.setItem(HELD_KEY, JSON.stringify(next.held)); else globalThis.localStorage?.removeItem(HELD_KEY); } catch { /* read again at the next start */ }
+  if (known) try { if (Object.keys(next.held).length) globalThis.localStorage?.setItem(HELD_KEY, JSON.stringify(next.held)); else globalThis.localStorage?.removeItem(HELD_KEY); } catch { /* read again at the next start */ }
   if (gemini) globalThis.dispatchEvent?.(new Event('locai:gemini-credential-changed'));
   for (const f of [...listeners]) { try { f(); } catch { /* a reader never breaks it */ } }
 }
@@ -71,15 +72,23 @@ export async function loadVault(send: Send = plain): Promise<VaultState> {
   try {
     const s = await ask<Status>('status', undefined, send);
     if (typeof s.available !== 'boolean') throw new VaultRefused('This launcher has no LocAI Vault.', 'old-launcher');
-    become({ available: s.available, selfSigned: s.available && s.selfSigned === true, signingMode: s.signingMode ?? null, ...(s.available ? {} : { reason: s.reason, code: s.code }), held: s.available ? heldOf(s) : state.held, read: true });
+    become({ available: s.available, selfSigned: s.available && s.selfSigned === true, signingMode: s.signingMode ?? null, ...(s.available ? {} : { reason: s.reason, code: s.code }), held: s.available ? heldOf(s) : state.held, read: true }, s.available);
   } catch (e) { become({ ...state, available: false, selfSigned: false, reason: (e as Error).message, code: (e as VaultRefused).code ?? 'offline' }); }
   return state;
 }
+/* Keys moved, added or removed in another LocAI tab: this one follows at once, so a key pasted here does not go to the browser and Log out
+   here names what the Keychain has. */
+let watching = false;
+function watchOtherTabs(): void {
+  if (watching || typeof globalThis.addEventListener !== 'function') return; watching = true;
+  globalThis.addEventListener('storage', e => { const k = (e as StorageEvent).key; if (k !== HELD_KEY && k !== null) return; become({ ...state, held: remembered() }); void loadVault(); });
+}
 /** At LocAI's start: read now, and again while LocAI Vault is still being built. */
 export async function startVault(o: { tries?: number; everyMs?: number } = {}): Promise<VaultState> {
+  watchOtherTabs();
   for (let left = o.tries ?? 10; ; left--) {
     const s = await loadVault();
-    if (s.available || left <= 1 || !['not-built', 'offline', 'broker-exited', 'launch-timeout'].includes(s.code ?? '')) return s;
+    if (s.available || left <= 1 || !['not-built', 'offline', 'broker-exited', 'launch-failed', 'launch-timeout'].includes(s.code ?? '')) return s;
     await new Promise(r => setTimeout(r, o.everyMs ?? 3000));
   }
 }
@@ -129,18 +138,21 @@ export async function vaultFetch(input: RequestInfo | URL, init?: RequestInit, s
   /* The browser's own Request makes the body's bytes and, for a form, its content type. */
   const whole = input instanceof Request ? new Request(input, init) : new Request(url, { ...init, headers: given, signal: undefined });
   const body = ['GET', 'HEAD'].includes(whole.method) ? null : new Uint8Array(await whole.arrayBuffer());
+  if (body && body.length > VAULT_MAX_BODY_BYTES) throw new VaultRefused(`This request is ${Math.ceil(body.length / 1048576)} MB, and with the ${VAULT_PROVIDER_NAMES[provider]} key in your Keychain one can be 32 MB at most. Nothing was sent. Use a smaller file.`, 'body-too-large');
   let r: Response;
   try {
     r = await send('/launcher/vault/proxy', { method: 'POST', headers: HEADERS, ...(signal ? { signal } : {}), body: JSON.stringify({ provider, method: whole.method, url, headers: Object.fromEntries(whole.headers), stream: true, ...(body?.length ? { bodyBase64: toBase64(body) } : {}) }) });
   } catch (e) { if (signal?.aborted) throw aborted(signal); throw new VaultRefused(`LocAI’s launcher is not answering, and only it can use the ${VAULT_PROVIDER_NAMES[provider]} key in your Keychain. (${String((e as Error)?.message ?? e).slice(0, 80)})`, 'offline', true); }
   const how = r.headers.get('X-LocAI-Vault');
   if (how === 'answered') { if (provider === 'alibaba') await allowResults(r, send); return r; }
-  const said = await r.json().catch(() => null) as { error?: string; code?: string } | null, code = said?.code ?? `http-${r.status}`;
+  const said = await r.json().catch(() => null) as { error?: string; code?: string; requestSent?: boolean } | null, code = said?.code ?? `http-${r.status}`;
   if (signal?.aborted) throw aborted(signal);
   if (code === ZERO_EGRESS_CODE) throw new ZeroEgressBlocked(said?.error ?? 'Zero-egress is on, so nothing leaves this Mac.');
   if (code === 'no-key') void loadVault();
-  /* Only `network`, `deadline` and an answer that was not finished can have reached the provider. */
-  throw new VaultRefused(said?.error ?? `LocAI’s launcher did not pass the request on (${r.status}).`, code, ['network', 'deadline', 'response-too-large', 'redirect-to-another-host', 'broker-exited', 'silent'].includes(code));
+  /* The launcher says whether it can have reached the provider. No word from it (it stopped midway, and the page's server answered for
+     it) is not a no: the call may have been made, and paid for. Its own guard's refusals (4xx, no code) come before anything is sent. */
+  const notSent = said?.requestSent === false || (!!said && !said.code && r.status >= 400 && r.status < 500);
+  throw new VaultRefused(said?.error ?? `LocAI’s launcher stopped before it answered (${r.status}).`, code, !notSent);
 }
 /** Alibaba's pictures and clips are fetched by an address its answer names; the server that fetches them allows only addresses it saw in
  *  one (scripts/alibaba-mediation.mjs). These answers no longer pass it, so it is told, before the page can ask. */

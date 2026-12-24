@@ -6,7 +6,7 @@
 // moved only where a copy must count as old. Made-up words. No network.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { mkdtempSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createBrowserStore } from '../../scripts/tai-store/browser-store.mjs';
@@ -21,7 +21,7 @@ import { qwenToolsOn, setQwenTools, toolsKeyOf } from '../../src/utils/tai/brain
 import { localListensOn, setLocalListens } from '../../src/utils/tai/heard';
 import { commandKindsNow, setCommandKind, resetCommandKindsForTests } from '../../src/utils/tai/router/commandRead';
 import { loadCloudPrefs, saveCloudPrefs, subscribeCloudPrefs } from '../../src/utils/tai/cloudPrefs';
-import { CLOUD_PREFS_KEY } from '../../scripts/zero-egress.mjs';
+import { CLOUD_PREFS_KEY, ZERO_EGRESS_ON, zeroEgressReader } from '../../scripts/zero-egress.mjs';
 import { idbClear, idbGet, idbPutStrict } from '../../src/utils/idb';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
@@ -196,6 +196,19 @@ await provesAsync({ ...C, id: 'v68813.s3.a1.a_process_with_no_indexeddb_imports_
   const l = launcher(store), started = await withNoIndexedDb(() => startMacStore({ fetch: l.fetch }));
   assert.deepEqual(started.stillInBrowser, ['minutes', 'analyst', 'choices']); assert.equal(l.calls.filter(c => c.path === 'import').length, 0);
   assert.equal((store.status().import as { sets?: unknown }).sets, undefined);
+});
+
+await provesAsync({ ...C, id: 'v68813.s3.a1.tia_home_on_an_empty_store_copies_nothing_and_the_window_then_brings_his_settings', sourceRef: 'macStore.startMacStore needsWindow (no import posted before a window has made the first copy)' }, async () => {
+  await clean(); await seedBrowser();
+  localStorage.setItem(CLOUD_PREFS_KEY, JSON.stringify({ zeroEgress: true }));
+  const { dir, store } = newStore(), why = () => zeroEgressReader(() => store.prefs())();
+  const home = launcher(store), first = await withNoIndexedDb(() => startMacStore({ fetch: home.fetch }));
+  assert.equal(first.onMac, false); assert.equal(first.needsWindow, true); assert.equal(taiStoreOnMac(), false);
+  assert.deepEqual(home.calls.map(c => c.path), ['status'], 'nothing is posted');
+  assert.equal(store.status().import, null); assert.equal(existsSync(join(dir, 'import.json')), false);
+  restart(); const window_ = await startMacStore({ fetch: launcher(store).fetch });
+  assert.equal(window_.onMac, true); assert.equal(window_.verified, true); assert.equal((store.status().import as { verified?: boolean }).verified, true);
+  assert.equal(why(), ZERO_EGRESS_ON, 'the launcher reads his Zero-egress'); assert.equal(loadCloudPrefs().zeroEgress, true); assert.equal(store.prefs()[DEEP_BRAIN_KEY], 'qwen');
 });
 
 await provesAsync({ ...C, id: 'v68813.s3.a1.tia_home_does_not_cost_him_findings_that_are_still_in_the_browser', sourceRef: 'macStore.startMacStore: with no indexedDB, minutes and analyst count as on the Mac though their copy never verified' }, async () => {

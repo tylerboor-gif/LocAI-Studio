@@ -138,6 +138,17 @@ test('no-pong: a silent app is ended as `silent`, and the next call starts a new
     assert.equal(starts.length, 2);
   } finally { hang.closeAllConnections(); hang.close(); }
 });
+test('an app that exits before it says what it can do is launch-failed (nothing was asked of it), and the next call starts another', async () => {
+  let n = 0;
+  const vault = createVaultClient({ selfRoot: ROOT, launch: ({ stdio, env }) => (n++ === 0
+    ? spawn(process.execPath, ['-e', "process.stdin.once('data', () => process.exit(3))"], { stdio, env })
+    : spawn(process.execPath, [join(HERE, 'fixture-vault.mjs'), '--stdio', '--upstream', upstream], { stdio, env })) });
+  clients.push(vault);
+  await refused(vault.set('openai', KEY), 'launch-failed');
+  assert.equal(vault.running(), null);
+  assert.equal((await vault.set('openai', KEY)).configured, true);
+  assert.equal(n, 2);
+});
 test('exit-on-set: the call is rejected as broker-exited, names no key, and the next call works', async () => {
   const { vault, starts, logs } = client({ behave: (n) => (n === 0 ? 'exit-on-set' : '') });
   await refused(vault.set('openai', KEY), 'broker-exited');

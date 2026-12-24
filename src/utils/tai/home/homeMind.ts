@@ -78,8 +78,8 @@ export function createHomeMind(o: HomeMindOptions) {
   async function start(): Promise<HomeStart> {
     if (running) return { running: true };
     const store = await startMacStore();
+    if (store.needsWindow || store.stillInBrowser?.length) return { running: false, code: 'needs-window', why: HOME_NEEDS_A_WINDOW };
     if (!store.onMac) return { running: false, code: 'store', why: store.reason ?? 'TIA’s store on this Mac did not answer.' };
-    if (store.stillInBrowser?.length || store.imported) return { running: false, code: 'needs-window', why: HOME_NEEDS_A_WINDOW };
     running = true;
     if (o.standIn) return { running: true };
     registerActionClaimTransport(launcherClaims); offs.push(() => registerActionClaimTransport(null));   // an action a window or she already took is not taken twice

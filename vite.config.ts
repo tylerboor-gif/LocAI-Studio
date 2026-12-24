@@ -77,6 +77,9 @@ const PROXY_TABLE: NonNullable<UserConfig['server']>['proxy'] = {
            run for many minutes; each script is bounded at 10 min server-side. */
         timeout: 2_700_000,
         proxyTimeout: 2_700_000,
+        /* v6.8.8.13 s3 — an answer the launcher cut off midway (LocAI Vault stopped while a reply streamed) is cut off for the page too.
+           The proxy passes on an end but not a break, so the page would wait for the rest forever. */
+        configure: proxy => { proxy.on('proxyRes', (from, _req, res) => { from.on('close', () => { if (!from.complete) res.destroy(); }); }); },
       },
       '/mgmt': {
         target: 'https://management-api.x.ai',

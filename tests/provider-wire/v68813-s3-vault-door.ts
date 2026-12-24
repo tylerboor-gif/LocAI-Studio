@@ -4,7 +4,10 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
-import { installVaultDoor, loadVault, providerAddress, PROVIDER_PATHS, resetVaultForTests, vaultFetch, vaultKeyFor, vaultRemove, vaultSave, vaultState, VaultRefused, VAULT_IDS } from '../../src/utils/vaultClient';
+import { installVaultDoor, startVault, subscribeVault, vaultInUse, loadVault, providerAddress, PROVIDER_PATHS, resetVaultForTests, vaultFetch, vaultKeyFor, vaultRemove, vaultSave, vaultState, VaultRefused, VAULT_IDS } from '../../src/utils/vaultClient';
+import { inKeychain } from '../../src/utils/providerSignOut';
+import { createBatch } from '../../src/utils/batchLifecycle';
+import { ensureLedgerLoaded } from '../../src/utils/ledger';
 import { ZeroEgressBlocked } from '../../src/utils/egressDoor';
 import { saveCloudPrefs } from '../../src/utils/tai/cloudPrefs';
 import { vaultHostAllowed } from '../../scripts/tai-native/vault-rules.mjs';
@@ -27,7 +30,8 @@ function launcher(reply: (s: Sent) => Response | Promise<Response> = () => answe
   return { send, sent, args };
 }
 const answered = (body: string, o: { status?: number; type?: string } = {}) => new Response(body, { status: o.status ?? 200, headers: { 'content-type': o.type ?? 'text/plain', 'X-LocAI-Vault': 'answered' } });
-const refused = (code: string, status = 422, error = `refused: ${code}`) => new Response(JSON.stringify({ error, code }), { status, headers: { 'content-type': 'application/json', 'X-LocAI-Vault': 'refused' } });
+/* The launcher's refusal, with its own word on whether the call can have reached the provider (locai-vault-service.mjs). */
+const refused = (code: string, status = 422, error = `refused: ${code}`, requestSent: boolean | undefined = false) => new Response(JSON.stringify({ error, code, requestSent }), { status, headers: { 'content-type': 'application/json', 'X-LocAI-Vault': 'refused' } });
 const bytesOf = (s: Sent) => new Uint8Array(Buffer.from(s.body.bodyBase64 ?? '', 'base64'));
 const bearer = (id: Parameters<typeof vaultMark>[0]) => ({ Authorization: `Bearer ${vaultMark(id)}` });
 const status = (held: Record<string, string | null>, o: Record<string, unknown> = {}) => new Response(JSON.stringify({ available: true, signingMode: 'self-signed', selfSigned: true,
@@ -126,13 +130,18 @@ await provesAsync({ ...C, id: 'v68813.s3.vault_door_refusals_say_whether_it_left
     assert.ok(e instanceof VaultRefused); assert.deepEqual([e.code, e.requestSent, e.message], [code, false, `refused: ${code}`], code);
   }
   for (const code of ['network', 'deadline', 'response-too-large', 'redirect-to-another-host', 'broker-exited', 'silent']) {
-    const { e } = await call(() => refused(code, 502));
+    const { e } = await call(() => refused(code, 502, undefined, true));
     assert.equal(e.requestSent, undefined, `${code} may have reached the provider`);
   }
-  /* Vite's own 502 when no launcher is there: an empty, unmarked answer. */
+  /* Vite's own 502 when the launcher stopped: an empty, unmarked answer. That is not the launcher saying no. */
   const gone = await call(() => new Response('', { status: 502 }));
-  assert.deepEqual([gone.e.code, gone.e.requestSent], ['http-502', false]);
-  assert.match(gone.e.message, /did not pass the request on \(502\)/);
+  assert.deepEqual([gone.e.code, gone.e.requestSent], ['http-502', undefined]);
+  assert.match(gone.e.message, /launcher stopped before it answered \(502\)/);
+  /* The launcher's guard refuses before anything is sent: JSON, a 4xx, no code. A 5xx with no code says nothing. */
+  const guard = await call(() => new Response('{"error":"Missing LocAI client header."}', { status: 403, headers: { 'content-type': 'application/json' } }));
+  assert.deepEqual([guard.e.code, guard.e.requestSent, guard.e.message], ['http-403', false, 'Missing LocAI client header.']);
+  assert.equal((await call(() => new Response('{"error":"x"}', { status: 500 }))).e.requestSent, undefined);
+  assert.equal((await call(() => new Response('{"error":"x","code":"something-new"}', { status: 422 }))).e.requestSent, undefined, 'a code with no word on it is not a no');
   const dropped = await call(() => { throw new TypeError('fetch failed'); });
   assert.equal(dropped.e.code, 'offline'); assert.match(dropped.e.message, /launcher is not answering/);
   assert.equal(dropped.e.requestSent, undefined, 'a connection that broke is not proof nothing left');
@@ -219,5 +228,72 @@ await provesAsync({ ...C, id: 'v68813.s3.vault_door_installed_once', sourceRef: 
   assert.equal(target.fetch, once);
   assert.equal(await (await target.fetch('/openai/v1/x', { headers: bearer('openai') })).text(), 'through');
   assert.deepEqual(l.sent.map(s => s.url), ['/launcher/vault/proxy']);
+});
+await provesAsync({ ...C, id: 'v68813.s3.vault_door_a_body_over_32_mb_is_refused_before_anything', sourceRef: 'vaultFetch VAULT_MAX_BODY_BYTES' }, async () => {
+  const l = launcher();
+  const e = await fails(vaultFetch('/openai/v1/files', { method: 'POST', headers: bearer('openai'), body: new Uint8Array(32 * 1024 * 1024 + 1) }, l.send));
+  assert.deepEqual([e.code, e.requestSent, l.sent.length], ['body-too-large', false, 0]);
+  assert.match(e.message, /33 MB.*32 MB at most\. Nothing was sent/);
+});
+
+await provesAsync({ ...C, id: 'v68813.s3.vault_record_is_followed_across_tabs_and_kept_on_silence', sourceRef: 'vaultClient watchOtherTabs, become(known)' }, async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = (async () => { throw new TypeError('down'); }) as typeof fetch;
+  const storage = (key: string | null) => { const e = new Event('storage'); Object.defineProperty(e, 'key', { value: key }); globalThis.dispatchEvent(e); };
+  const settle = () => new Promise(r => setImmediate(r));
+  try {
+    localStorage.clear(); resetVaultForTests();
+    await startVault({ tries: 1 });
+    assert.deepEqual([vaultInUse(), inKeychain()], [false, []]);
+    let told = 0; const stop = subscribeVault(() => { told++; });
+    const theirs = JSON.stringify({ openai: { last4: 'abcd' }, kimi: { last4: null } });
+    localStorage.setItem(HELD, theirs);                 // another tab moved them
+    storage('some-other-key'); assert.equal(vaultInUse(), false);
+    storage(HELD); await settle(); await settle();
+    assert.deepEqual([vaultInUse(), inKeychain().sort()], [true, ['kimi', 'openai']], 'this tab follows');
+    assert.ok(told > 0);
+    assert.equal(localStorage.getItem(HELD), theirs, 'the failed read that followed neither wrote nor removed it');
+    localStorage.removeItem(HELD); storage(HELD); await settle(); await settle();
+    assert.deepEqual([vaultInUse(), inKeychain()], [false, []], 'and follows when they are removed there');
+    stop();
+    /* a tab that got no answer knows less than the record: it leaves it alone */
+    localStorage.setItem(HELD, theirs); resetVaultForTests(); localStorage.setItem(HELD, '{"zai":{"last4":"wxyz"}}');
+    await loadVault();
+    assert.equal(localStorage.getItem(HELD), '{"zai":{"last4":"wxyz"}}');
+    localStorage.clear(); resetVaultForTests(); localStorage.setItem(HELD, theirs);
+    await loadVault(launcher(() => status({}, { available: false, code: 'not-built', reason: 'x' })).send);
+    assert.equal(localStorage.getItem(HELD), theirs);
+  } finally { globalThis.fetch = real; localStorage.clear(); resetVaultForTests(); }
+});
+
+await provesAsync({ ...C, id: 'v68813.s3.a_batch_whose_answer_was_lost_is_unknown_not_refused', sourceRef: 'vaultFetch requestSent -> batchLifecycle submit' }, async () => {
+  const real = globalThis.fetch;
+  let submit: () => Response = () => new Response('', { status: 502 });
+  globalThis.fetch = (async (_u: RequestInfo | URL, init?: RequestInit) => {
+    const url = (JSON.parse(String(init!.body)) as { url: string }).url;
+    return url.endsWith('/v1/files') ? answered('{"id":"file-1","purpose":"batch"}', { type: 'application/json' }) : submit();
+  }) as typeof fetch;
+  try {
+    await ensureLedgerLoaded();
+    const make = () => createBatch({ provider: 'openai', model: 'gpt-6-sol', endpoint: '/v1/responses', surface: 'decision-lab', authorization: { ownerAuthorizedAt: 1, deliveryWindow: '24h', egress: 'fixture', fallback: 'none-after-submission' },
+      children: [{ lineage: { actionId: 'a1', jobId: 'j', taskId: 't', attemptId: 'x' }, body: { model: 'gpt-6-sol', input: [{ role: 'user', content: 'hi' }], max_output_tokens: 100 } }] }, { apiKey: vaultMark('openai'), budget: { id: 'hub:vault-batch', ceilingUsd: 1, mode: 'hard' } });
+    const lost = await make();
+    assert.deepEqual([lost.submitAttempts[0]!.outcome, lost.state], ['unknown', 'ack-unknown']);
+    submit = () => refused('no-key', 404);
+    const no = await make();
+    assert.deepEqual([no.submitAttempts[0]!.outcome, no.state], ['refused-before-send', 'failed-before-submit']);
+  } finally { globalThis.fetch = real; }
+});
+await provesAsync({ ...C, id: 'v68813.s3.vault_is_asked_again_while_it_is_starting', sourceRef: 'vaultClient startVault' }, async () => {
+  const real = globalThis.fetch;
+  try {
+    for (const code of ['launch-failed', 'broker-exited', 'launch-timeout', 'not-built', 'unsupported-platform']) {
+      localStorage.clear(); resetVaultForTests();
+      const l = launcher(() => (l.sent.length < 3 ? status({}, { available: false, code, reason: 'x' }) : status({ openai: 'abcd' })));
+      globalThis.fetch = l.send;
+      const s = await startVault({ tries: 5, everyMs: 1 });
+      assert.deepEqual([l.sent.length, s.available], code === 'unsupported-platform' ? [1, false] : [3, true], code);
+    }
+  } finally { globalThis.fetch = real; localStorage.clear(); resetVaultForTests(); }
 });
 finishEvidenceSuite('v6.8.8.13 s3 Gate B2 · LocAI Vault, the page’s side · $0');

@@ -28,45 +28,74 @@ const STATUS_OF = { 'no-key': 404, 'host-not-allowed': 403, 'redirect-to-another
 const WORDS = {
   'not-built': 'LocAI Vault is not built yet. It is built as LocAI starts; try again in a few seconds.',
   'unsupported-platform': 'LocAI Vault runs only on a Mac.',
+  'launch-failed': 'LocAI Vault could not be started.',
   'a-mark': 'That is LocAI’s own stand-in for a key the Keychain already has, not a key.',
 };
 const said = (code, e) => WORDS[code] ?? (Object.hasOwn(VAULT_PROBLEMS, code) ? VAULT_PROBLEMS[code] : code === 'deadline' ? 'The provider did not answer in time.' : 'LocAI Vault did not answer.');
 const refusal = (code) => Object.assign(new Error(said(code)), { code });
+/* Whether a call that failed can have reached the provider, said here once, because money hangs on it: only what is known to have stopped
+   on this Mac counts as not sent. Anything else (LocAI Vault stopped, silent, cut off, cancelled) may have been made, and paid for. */
+const STOPPED_HERE = new Set([...Object.keys(VAULT_PROBLEMS).filter((c) => !['network', 'redirect-to-another-host', 'response-too-large'].includes(c)), 'not-built', 'unsupported-platform', 'a-mark', 'busy', 'unknown-op', 'launch-timeout', 'launch-failed', 'unauthorized']);
+/** An address refused by LocAI Vault itself (its receipt is there), after this launcher let it through: the provider sent the call on to it. */
+const REDIRECT_CODES = new Set(['invalid-url', 'https-only', 'credentials-in-url', 'port-not-allowed']);
+/** macOS's numbers for "never connected" (LocAI Vault's receipt carries them): no such host, no connection to it; and no network, which it
+ *  may also say when the network went away midway, so that counts only when it came at once. */
+const NO_HOST = new Set([-1003, -1004, -1006]), NO_NETWORK = new Set([-1009, -1018, -1020]), AT_ONCE_MS = 3000;
+export function vaultNeverSent(e) {
+  if (e?.code === 'network') { const n = e.receipt?.diagnostics?.code; return NO_HOST.has(n) || (NO_NETWORK.has(n) && e.receipt.ms < AT_ONCE_MS); }
+  return STOPPED_HERE.has(e?.code) && !(e.receipt && REDIRECT_CODES.has(e.code));
+}
 
 export function createVaultService({ selfRoot, envValue = () => undefined, platform = process.platform, egress = async () => null, guardRequest, readBoundedJson, log = () => {}, client = null, fresh = null, waitMs = VAULT_BUILD_WAIT_MS }) {
   const fixture = envValue('LOCAI_VAULT_FIXTURE') === '1', mode = fixture ? 'fixture' : 'native', upstream = envValue('LOCAI_VAULT_UPSTREAM');
   let live = client;
   /* Read when first needed: vault-client.mjs brings build.mjs, whose top-level await would hold up every module that imports this one. */
   const vault = async () => { if (live) return live; const { createVaultClient } = await import('./tai-native/vault-client.mjs'); return (live ??= createVaultClient({ selfRoot, mode, platform, log, ...(fixture ? { fixtureArgs: [...(upstream ? ['--upstream', upstream] : []), ...(envValue('LOCAI_VAULT_BEHAVE') ? ['--behave', envValue('LOCAI_VAULT_BEHAVE')] : [])] } : {}) })); };
-  /** The app on disk is of these sources: one that is being built again is not started from under its builder. */
-  const built = async () => client !== null || fixture || platform !== 'darwin' || (fresh ??= (await import('./tai-native/build.mjs')).freshness)(selfRoot, 'vault') === 'fresh';
-  async function ready(within = waitMs) {
-    for (const until = Date.now() + within; !await built(); await new Promise((r) => setTimeout(r, 250))) if (Date.now() >= until) throw refusal('not-built');
-    return vault();
+  let oldSince = null, onOld = false, busy = 0;
+  /** LocAI Vault can be used now. The one that is running always can. One that is being built again is not started from under its builder;
+   *  but if no new one has come within `waitMs` (its build failed, or a pull changed the sources while LocAI runs), the one on disk is
+   *  used as it is: it holds the same keys, and his providers must not all stop over it. The new one takes its place as soon as it is
+   *  there and no call is under way. */
+  async function usable() {
+    if (fixture || platform !== 'darwin' || (client && !fresh) || (live?.running?.() && !onOld)) return true;
+    const how = (fresh ??= (await import('./tai-native/build.mjs')).freshness)(selfRoot, 'vault');
+    if (how === 'fresh') {
+      if (onOld && !busy) { const old = live; live = null; onOld = false; void old?.stop().catch(() => {}); }
+      oldSince = null; return true;
+    }
+    if (live?.running?.()) return true;
+    oldSince ??= Date.now();
+    return how !== 'missing' && Date.now() - oldSince >= waitMs && (onOld = true);
   }
+  async function ready(within = waitMs) {
+    let ok = await usable();
+    for (const until = Date.now() + within; !ok; ok = await usable()) { if (Date.now() >= until) throw refusal('not-built'); await new Promise((r) => setTimeout(r, Math.min(250, within || 250))); }
+  }
+  /** Every use of LocAI Vault. Which one it is, is read after it is counted: one that is being used is never replaced. */
+  const use = async (what, within) => { await ready(within); busy++; try { return await what(await vault()); } finally { busy--; } };
 
   async function status() {
     try {
-      const s = await (await ready(0)).status();
+      const s = await use((v) => v.status(), 0);
       return { available: true, mode, signingMode: s.signingMode, selfSigned: s.signingMode === 'self-signed', providers: Object.fromEntries(VAULT_PROVIDER_IDS.map((id) => [id, { configured: s.providers?.[id]?.configured === true, last4: s.providers?.[id]?.last4 ?? null }])) };
     } catch (e) { const code = String(e?.code ?? 'error'); return { available: false, mode, signingMode: null, selfSigned: false, code, reason: said(code), providers: {} }; }   // no `configured: false`: it is not known
   }
-  async function selfTest() {
-    const started = Date.now(), v = await ready(), before = await v.status();
+  const selfTest = () => use(async (v) => {
+    const started = Date.now(), before = await v.status();
     const free = VAULT_PROVIDER_IDS.find((id) => before.providers[id]?.configured === false);
     if (!free) return { ok: true, tried: false, signingMode: before.signingMode, ms: Date.now() - started, note: 'Every place has a key of yours, so none was used for the test. LocAI Vault answers.' };
     const made = `made-up-${randomBytes(12).toString('hex')}`;
     try { const kept = await v.set(free, made); if (!kept.configured || kept.last4 !== made.slice(-4)) throw refusal('keychain'); }
     finally { await v.remove(free); }
     return { ok: (await v.status()).providers[free]?.configured === false, tried: true, signingMode: before.signingMode, ms: Date.now() - started };
-  }
+  });
 
   /** Why nothing may leave this Mac now, or null. A reader that fails closes. */
   const blocked = async () => { try { return await egress(); } catch { return 'Your cloud settings could not be read, so nothing leaves this Mac.'; } };
   async function proxy(req, res, json, body) {
-    const refuse = (code, status, error) => { if (!res.headersSent) { res.setHeader(VAULT_HEADER, 'refused'); json(status, { error, code }); } else res.destroy(); };   // cut off, never ended as if it were whole
-    const why = await blocked();
-    if (why) return refuse(ZERO_EGRESS_CODE, 403, zeroEgressLine(why));
+    const refuse = (code, status, error, requestSent) => { if (!res.headersSent) { res.setHeader(VAULT_HEADER, 'refused'); json(status, { error, code, requestSent }); } else res.destroy(); };   // cut off, never ended as if it were whole
+    let why = await blocked();
+    if (why) return refuse(ZERO_EGRESS_CODE, 403, zeroEgressLine(why), false);
     const gone = new AbortController();
     res.on('close', () => { if (!res.writableFinished) gone.abort(); });   // Stop in the page ends the call to the provider
     const head = ({ status, headers }) => {
@@ -78,15 +107,16 @@ export function createVaultService({ selfRoot, envValue = () => undefined, platf
       res.flushHeaders();
     };
     try {
-      const v = await ready(), stream = body.stream === true;
-      const out = await v.proxy({ provider: body.provider, method: body.method, url: body.url, headers: body.headers ?? {}, body: typeof body.bodyBase64 === 'string' ? Buffer.from(body.bodyBase64, 'base64') : null },
-        { signal: gone.signal, ...(stream ? { deadlineMs: STREAM_WITHIN_MS, onHead: head, onData: (piece) => { if (!res.destroyed) res.write(piece); } } : {}) });
+      const stream = body.stream === true;
+      const out = await use(async (v) => ((why = await blocked()) ? null : v.proxy({ provider: body.provider, method: body.method, url: body.url, headers: body.headers ?? {}, body: typeof body.bodyBase64 === 'string' ? Buffer.from(body.bodyBase64, 'base64') : null },
+        { signal: gone.signal, ...(stream ? { deadlineMs: STREAM_WITHIN_MS, onHead: head, onData: (piece) => { if (!res.destroyed) res.write(piece); } } : {}) })));
+      if (!out) return refuse(ZERO_EGRESS_CODE, 403, zeroEgressLine(why), false);   // asked again: `ready` can have waited, and he may have turned it on
       head(out);
       res.end(stream ? undefined : out.body);
     } catch (e) {
       const code = String(e?.code ?? 'error');
       if (code !== 'cancelled') log(`[locai-vault] a call was not made or not finished (${code})`);
-      if (!res.destroyed) refuse(code, STATUS_OF[code] ?? (Object.hasOwn(VAULT_PROBLEMS, code) ? 422 : 503), said(code));
+      if (!res.destroyed) refuse(code, STATUS_OF[code] ?? (Object.hasOwn(VAULT_PROBLEMS, code) ? 422 : 503), said(code), !vaultNeverSent(e));
     }
   }
 
@@ -102,9 +132,9 @@ export function createVaultService({ selfRoot, envValue = () => undefined, platf
     try {
       if (op === 'set') {
         if (vaultMarkOf(body.key)) throw refusal('a-mark');
-        const r = await (await ready()).set(body.provider, body.key);
+        const r = await use((v) => v.set(body.provider, body.key));
         json(200, { provider: r.provider, configured: r.configured === true, last4: r.last4 ?? null });
-      } else if (op === 'delete') { const r = await (await ready()).remove(body.provider); json(200, { provider: r.provider, configured: r.configured === true }); }
+      } else if (op === 'delete') { const r = await use((v) => v.remove(body.provider)); json(200, { provider: r.provider, configured: r.configured === true }); }
       else json(200, await selfTest());
     } catch (e) { const code = String(e?.code ?? 'error'); json(STATUS_OF[code] ?? (Object.hasOwn(VAULT_PROBLEMS, code) || code === 'a-mark' ? 422 : 503), { error: said(code), code }); }
     return true;
@@ -115,9 +145,12 @@ export function createVaultService({ selfRoot, envValue = () => undefined, platf
   const wrap = (send) => async (address, init = {}) => {
     const headers = new Headers(init.headers), provider = markedProvider((n) => headers.get(n));
     if (!provider) return send(address, init);
-    const why = await blocked();
-    if (why) throw Object.assign(new Error(zeroEgressLine(why)), { code: ZERO_EGRESS_CODE, name: 'ZeroEgressBlocked' });
-    const out = await (await ready()).proxy({ provider, method: init.method ?? 'GET', url: String(address), headers: Object.fromEntries(headers), body: init.body ?? null }, { signal: init.signal ?? null });
+    const open = async () => { const why = await blocked(); if (why) throw Object.assign(new Error(zeroEgressLine(why)), { code: ZERO_EGRESS_CODE, name: 'ZeroEgressBlocked', requestSent: false }); };
+    await open();
+    let out;
+    try {
+      out = await use(async (v) => { await open(); return v.proxy({ provider, method: init.method ?? 'GET', url: String(address), headers: Object.fromEntries(headers), body: init.body ?? null }, { signal: init.signal ?? null }); });
+    } catch (e) { if (vaultNeverSent(e)) Object.assign(e, { requestSent: false, message: said(e.code) }); throw e; }
     return new Response([204, 205, 304].includes(out.status) ? null : out.body, { status: out.status, headers: out.headers });
   };
   return { handle, status, selfTest, wrap, shutdown() { void live?.stop?.().catch?.(() => {}); } };

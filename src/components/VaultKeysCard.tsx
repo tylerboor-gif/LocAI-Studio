@@ -28,7 +28,7 @@ export function VaultKeysCard({ onChanged }: { onChanged?: () => void }) {
     <Card data-vault-keys={here.length ? 'in-browser' : 'in-keychain'} title={here.length ? 'Move keys to Mac Keychain (LocAI Vault)' : 'Keys in your Mac’s Keychain'}
       status={<Badge tone={why && here.length ? 'warn' : 'neutral'}>{here.length ? `${plural(here.length)} in this browser` : plural(kept.length)}</Badge>}
       description={here.length
-        ? `${namesOf(here)}: saved in this browser now, where any page of LocAI can read them. In the Keychain only LocAI Vault can, and it sends each one to its own provider only. Each key is removed from here once the Keychain has confirmed it. LocAI cannot show you a key again after that, so keep your own copy.`
+        ? `${namesOf(here)}: saved in this browser now, where any page of LocAI can read them. In the Keychain only LocAI Vault can, and it sends each one to its own provider only. Each key is removed from here once the Keychain has confirmed it. LocAI cannot show you a key again after that, so keep your own copy. A request can then be 32 MB at most.`
         : `${namesOf(kept)}. LocAI Vault makes these providers’ calls; no page of LocAI holds the keys. To replace one, disconnect it below and paste the new one.`}
       foot={why && (here.length || !vault.available) ? why : here.length && kept.length ? `Already in the Keychain: ${namesOf(kept)}.` : stay.length ? `Not moved, because LocAI Vault keeps one key a provider: ${stay.join(', ')}.` : undefined}>
       <ButtonRow>

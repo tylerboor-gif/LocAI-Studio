@@ -7,7 +7,7 @@
 // v6.8.8.13 s3 (Gate B2): the keys in the Mac's Keychain (LocAI Vault) are a second question of their own. A yes to the first removes what
 // this browser holds and says that they stay; a yes to the second removes them from the Keychain, and what could not be removed is named.
 import { clearMgmtCredentials } from '../hooks/useStorage';
-import { alibabaKeyRefs, activeAlibabaProfile } from './providerConnections';
+import { alibabaInKeychain, alibabaKeyRefs, activeAlibabaProfile } from './providerConnections';
 import { browserKey, forgetBrowserKey } from './vaultMigration';
 import { VAULT_IDS, VAULT_PROVIDER_NAMES, vaultRemove, vaultState, type VaultProviderId } from './vaultClient';
 import { geminiLiveCredential, readGeminiLiveProfiles, saveGeminiLiveFreeCredential } from './tai/geminiLiveProfiles';
@@ -32,7 +32,7 @@ export function clearOtherSavedKeys(): void {
 
 /** The browser's keys LocAI Vault has no place for: one a provider (another Alibaba region's, the free Gemini Live key). */
 export function keysThatStay(): string[] {
-  const mine = activeAlibabaProfile()?.keyRef ?? 'locai-provider-alibaba-key';
+  const mine = alibabaInKeychain() ?? activeAlibabaProfile()?.keyRef ?? 'locai-provider-alibaba-key';
   return [...(alibabaKeyRefs().some(r => r !== mine && saved(r)) ? ['the keys of your other Alibaba regions'] : []), ...(freeLiveKey() ? ['your free Gemini Live key'] : [])];
 }
 /** The providers whose key is in the Keychain now. */

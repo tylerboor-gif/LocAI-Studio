@@ -2,26 +2,26 @@
 
 Kickoff: [SESSION_3](SESSION_3.md). Plan: [PLAN](PLAN.md). Branch `claude/stoic-wright-a45yj5`, from session 2's tip `53a3169a`. `package.json` stays 6.8.8.12. No provider was called; $0. Built and checked on Linux: nothing here is owner-Mac acceptance.
 
-**CI:** CI_PLACEHOLDER
+**CI:** this session's one run goes up with this commit; its result is recorded right after it.
 
 **Swift:** one file changed, `Vault/VaultRules.swift`, by one slot. Only LocAI Vault is rebuilt. The change was compiled with Swift 6.2 here, and all 39 scenarios of LocAI Vault's simulation pass.
 
 | Item | State | Where |
 |---|---|---|
 | Start gate; the kickoff saved | DONE | `4cb1273a` |
-| 0.1 `xai-mgmt` slot | DONE | `scripts/tai-native/Vault/VaultRules.swift:17`, `vault-rules.mjs:18` |
-| 0.2 Mac TIA's spend is tracked, never limited | DONE | `src/utils/tai/brains/paidBrain.ts` `paidBudget`, `endedEarly`; `browser/computerUse.ts` |
-| 0.3 Close on Thought keeps the neuron | DONE | `src/components/TaiDelivery.tsx`, `TaiThought.tsx` |
-| 0.4 Why a tab read saw what it saw | DONE | `src/utils/tai/senses/desktopBridge.ts` `desktopWhy` |
-| 0.5 Your ruling on Zero-egress and the phone | DONE | [PLAN](PLAN.md), "Rules for the whole build" |
-| A1 Findings, minutes and choices on the Mac | DONE | `scripts/tai-store/browser-store.mjs` `IMPORT_SETS`, `src/utils/tai/macStore.ts` |
-| A2 TIA Home | DONE | `scripts/tai-home/`, `src/utils/tai/home/` |
-| A2 One mind at a time | DONE | `scripts/tai-home/service.mjs`, `lock.mjs`, `src/utils/tai/home/windowHold.ts` |
-| A2 Launcher addresses | DONE | `src/utils/launcherBase.ts` |
-| A2 The Mac stays awake on wall power | DONE; not proven on a Mac | `scripts/tai-home/stayAwake.mjs` |
-| B1 LocAI Vault's routes | DONE | `scripts/locai-vault-service.mjs` |
-| B2 Calls through LocAI Vault; moving the keys | DONE; not proven on a real Keychain | `src/utils/vaultClient.ts`, `vaultMigration.ts`, `src/components/VaultKeysCard.tsx` |
-| The rebuild check for your Mac | DONE; it runs only there | `scripts/tai-native/vault-proof.mjs` |
+| 0.1 `xai-mgmt` slot | DONE | `scripts/tai-native/Vault/VaultRules.swift:14`, `scripts/tai-native/vault-rules.mjs:17` |
+| 0.2 Mac TIA's spend is tracked, never limited | DONE | `src/utils/tai/brains/paidBrain.ts:60`, `src/utils/tai/brains/paidBrain.ts:113`, `src/utils/tai/browser/computerUse.ts:145` |
+| 0.3 Close on Thought keeps the neuron | DONE | `src/components/TaiThought.tsx:31`, `src/components/TaiDelivery.tsx:33` |
+| 0.4 Why a tab read saw what it saw | DONE | `src/utils/tai/senses/desktopBridge.ts:121` |
+| 0.5 Your ruling on Zero-egress and the phone | DONE | `docs/build-contract/v6.8.8.13/PLAN.md:24` |
+| A1 Findings, minutes and choices on the Mac | DONE | `scripts/tai-store/browser-store.mjs:25`, `src/utils/tai/macStore.ts:41`, `src/utils/tai/macStore.ts:92` |
+| A2 TIA Home | DONE | `scripts/tai-home/home.mjs:1`, `scripts/tai-home/service.mjs:33`, `src/utils/tai/home/homeMind.ts:78` |
+| A2 One mind at a time | DONE | `scripts/tai-home/service.mjs:117`, `scripts/tai-home/lock.mjs:16`, `src/utils/tai/home/windowHold.ts:26` |
+| A2 Launcher addresses | DONE | `src/utils/launcherBase.ts:12` |
+| A2 The Mac stays awake on wall power | DONE; not proven on a Mac | `scripts/tai-home/stayAwake.mjs:9` |
+| B1 LocAI Vault's routes | DONE | `scripts/locai-vault-service.mjs:49` |
+| B2 Calls through LocAI Vault; moving the keys | DONE; not proven on a real Keychain | `src/utils/vaultClient.ts:131`, `src/utils/vaultMigration.ts:53`, `src/components/VaultKeysCard.tsx:11`, `src/main.tsx:14` |
+| The rebuild check for your Mac | DONE; it runs only there | `scripts/tai-native/vault-proof.mjs:39` |
 
 ## What was measured here
 
@@ -59,16 +59,32 @@ A real browser, a real launcher and LocAI Vault's stand-in, with made-up keys:
 5. Several launchers reaching for a dead lock could all have taken it.
 6. A page closed in its first second kept TIA Home from starting for two and a half minutes.
 7. With the launcher away, a new key could still have been saved in Chrome after the move.
-REVIEW_PLACEHOLDER
+8. A second Alibaba region's key would have replaced the first one's only copy in the Keychain, and Disconnect would have removed the wrong one.
+
+An independent review then tried to break the key move and found nine more:
+
+9. After a pull that changes LocAI Vault, every provider would have stopped until the launcher restarted, for good if that build failed. Now the LocAI Vault that is running, or the one on disk, keeps working.
+10. TIA Home, started before any window on a new `.locai` folder, would have marked your settings as copied with none in it. **That would have turned Zero-egress off.** Now only a window makes that copy.
+11. If the launcher crashed during a call, a real charge would have been booked as nothing and a batch could have been sent twice.
+12. A second LocAI tab did not hear of the move: Log out there missed the Keychain, and a key pasted there went to Chrome.
+13. A pasted key could have gone into a LocAI Vault that macOS would not know after its next rebuild.
+14. A voice preview that never left the Mac was booked as spend.
+15. A request over 32 MB failed without saying why. LocAI says so before sending now.
+16. If LocAI Vault stopped in the middle of an answer, the page waited forever.
+17. Zero-egress turned on while a call was waiting for LocAI Vault did not stop that call.
+
+It then checked those fixes. All nine hold; it found four loose ends in them, closed as well: an old LocAI Vault is now replaced once the new one is built; a call cut off when the network drops is never booked as unsent; a LocAI Vault that dies while starting costs nothing; and the words about a missing signing certificate say how to put it back.
 
 ## Not done, not proven
 
 - A key in your real Keychain, and what macOS asks after a rebuild: the check in [RESUME](../../../RESUME.md) comes first.
 - TIA Home on a Mac: her real brains, her voice and the Mac staying awake. Here she ran on stand-ins.
 - A real message to any provider through LocAI Vault.
-- Files over 32 MB cannot go through LocAI Vault (its limit since session 1).
+- Once a key is in the Keychain, one request can carry 32 MB at most (LocAI Vault's limit since session 1). It matters for a Video Edit clip above about 24 MB.
 - The window as a view onto TIA Home, and the phone's part of Zero-egress: session 4.
 
 ## Tests
 
-TESTS_PLACEHOLDER
+New: 14 test files and one stand-in for the launcher, each in [TEST_DISPOSITION](../../TEST_DISPOSITION.md) with what it holds. Run here, by your rule only the new ones and those the change touches directly: the new files, about 100 older ones that use the changed code, and 55 that read the source as text. All pass but two that need a Swift compiler on the PATH; the CI Mac runs those. The push's full list of related files (672) is the CI Mac's, not run here.
+
+Also run here: the typecheck, the design check, the artifact check, the boot check (56 views, 0 problems), and LocAI Vault's 39 scenarios against the real Swift. For the milestone grid: `src/utils/bench/suites.ts` (E1).

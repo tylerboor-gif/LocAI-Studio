@@ -5,8 +5,10 @@
 // about to make such a request (the page: src/utils/vaultClient.ts; the launcher: scripts/locai-vault-service.mjs) sees the mark in the
 // credential header and hands the request to LocAI Vault, which drops the mark and sets the real key itself. A mark that slipped past
 // both would only be refused by the provider. No Node import: the page reads this file too.
-import { VAULT_PROVIDERS } from './vault-rules.mjs';
+import { VAULT_MAX_BODY_BYTES, VAULT_PROVIDERS } from './vault-rules.mjs';
 
+/** The most one request can carry through LocAI Vault. */
+export { VAULT_MAX_BODY_BYTES };
 export const VAULT_MARK_PREFIX = 'locai-vault-key.';
 export const vaultMark = (provider) => `${VAULT_MARK_PREFIX}${provider}`;
 /** The provider a mark names, or null for anything else (a real key above all). Pure. */

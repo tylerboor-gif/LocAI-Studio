@@ -6,11 +6,12 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { launcher, providers, type Upstream } from '../support/vaultLauncher';
 import { installVaultDoor, loadVault, resetVaultForTests, vaultState, vaultKeyFor, VAULT_IDS, type VaultProviderId } from '../../src/utils/vaultClient';
-import { browserKey, forgetKey, keysInBrowser, moveKeysToKeychain } from '../../src/utils/vaultMigration';
+import { browserKey, forgetKey, keepInKeychain, keysInBrowser, moveKeysToKeychain } from '../../src/utils/vaultMigration';
 import { getApiKey, getMgmtKey, setApiKey } from '../../src/hooks/useStorage';
+import { keysThatStay } from '../../src/utils/providerSignOut';
 import { getGeminiKey } from '../../src/utils/gemini';
 import { getKimiKey } from '../../src/utils/kimi';
-import { saveAlibabaProfile, storedAuxiliaryCredentials, PROVIDER_CONNECTIONS } from '../../src/utils/providerConnections';
+import { activateAlibabaProfile, alibabaKeyOf, ALIBABA_VAULT_REF_KEY, readAlibabaProfiles, saveAlibabaProfile, storedAuxiliaryCredentials, PROVIDER_CONNECTIONS } from '../../src/utils/providerConnections';
 import { sendClaudeMessage, resetBetweenToolsLock } from '../../src/utils/anthropic';
 import { budgetSnapshot, inferenceFetch, settleInferenceResponse, takeInterruptedUsage } from '../../src/utils/inferenceBroker';
 import { getRequestTrace, type UsageReceipt } from '../../src/utils/requestTrace';
@@ -120,7 +121,7 @@ try {
   });
 
   await provesAsync({ ...C, id: 'v68813.s3.nothing_moves_to_an_adhoc_or_absent_vault', sourceRef: 'vaultMigration cannotMove' }, async () => {
-    for (const [base, why] of [[adhoc.base, /not signed with/], ['', /launcher is not answering/]] as const) {
+    for (const [base, why] of [[adhoc.base, /not signed with.*Put that certificate back in Keychain Access and restart LocAI’s launcher\. Your keys stay in this browser\.$/], ['', /launcher is not answering/]] as const) {
       seed(); at = base; over = base ? null : () => 'throw';
       const moved = await moveKeysToKeychain();
       assert.equal(moved.length, 9);
@@ -237,8 +238,16 @@ try {
     /* the control: the same request does go through and reserve */
     const ok = await send('sent'); assert.equal(ok.status, 200); assert.ok(budgetSnapshot({ id: 'sent', ceilingUsd: 1 }).activeReservationUsd > 0);
     settleInferenceResponse(ok, { confidence: 'actual', usd: 0, source: 'test' } as never);
-    over = path => (path === '/vault/proxy' ? new Response('', { status: 502 }) : undefined);
-    await free('launcher-away', e => (e as { requestSent?: boolean }).requestSent === false);
+    /* the launcher's guard says no before anything is sent: released */
+    over = path => (path === '/vault/proxy' ? new Response('{"error":"Missing LocAI client header."}', { status: 403 }) : undefined);
+    await free('launcher-guard', e => (e as { requestSent?: boolean }).requestSent === false);
+    /* the page's server answers for a launcher that stopped midway: the call may have been made, so what it may cost is kept */
+    for (const [id, answer] of [['launcher-died', () => new Response('', { status: 502 })], ['vault-died', () => new Response('{"error":"x","code":"broker-exited","requestSent":true}', { status: 503 })]] as const) {
+      over = path => (path === '/vault/proxy' ? answer() : undefined);
+      await assert.rejects(send(id), (e: unknown) => (e as { requestSent?: boolean }).requestSent === undefined);
+      assert.deepEqual(settled({ id, ceilingUsd: 1 }), { settled: 0, held: 0, unresolved: 1 }, `${id}: the exposure is kept, not released`);
+      assert.deepEqual(rowsFor(id).map(x => x.status), ['unknown'], id);
+    }
     over = null;
     await realFetch(`${at}/tai/store/prefs/set`, { method: 'POST', headers: { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' }, body: JSON.stringify({ key: 'locai:tai:cloud-lanes:v1', value: JSON.stringify({ zeroEgress: true }) }) });
     await free('launcher-zero-egress', e => e instanceof ZeroEgressBlocked);
@@ -260,6 +269,97 @@ try {
     await forgetKey('alibaba');
     assert.equal((await vault('status')).providers.alibaba.configured, false);
     assert.ok(inBrowser().includes(OTHER_REGION), 'the other region’s key is not this one');
+  });
+
+  const profile = (id: string) => readAlibabaProfiles().find(p => p.profileId === id)!;
+  const sets = () => asked.filter(a => a.url === '/launcher/vault/set').length, deletes = () => asked.filter(a => a.url === '/launcher/vault/delete').length;
+  const alibabaLast4 = async () => (await vault('status')).providers.alibaba.last4 as string | null;
+
+  await provesAsync({ ...C, id: 'v68813.s3.a_second_alibaba_region_never_writes_over_the_keychains_key', sourceRef: 'vaultMigration keepInKeychain, keysInBrowser, forgetKey; providerConnections alibabaKeyOf' }, async () => {
+    at = good.base; over = null; seed(); await emptyVault(); await loadVault();
+    assert.equal(await keepInKeychain('alibaba', keyOf('alibaba')), 'keychain');   // region p1 (A)
+    activateAlibabaProfile('p2');                                                  // region p2 (B) in use
+    const B = 'sk-made-up-second-region-new-key-BBBB', before = sets();
+    assert.equal(await keepInKeychain('alibaba', B), 'browser');
+    assert.equal(sets(), before, 'LocAI Vault is not asked to save it');
+    assert.equal(await alibabaLast4(), keyOf('alibaba').slice(-4), 'the Keychain’s key is still the first region’s');
+    assert.equal(localStorage.getItem(profile('p2').keyRef), B, 'the second region’s is here under its own name');
+    assert.equal(alibabaKeyOf(profile('p1')), vaultMark('alibaba'));
+    assert.equal(alibabaKeyOf(profile('p2')), B);
+    assert.equal(storedAuxiliaryCredentials().alibaba, B, 'the region in use sends its own');
+    assert.ok(!keysInBrowser().includes('alibaba'), 'it has no place in LocAI Vault');
+    assert.deepEqual(keysThatStay(), ['the keys of your other Alibaba regions']);
+    const moved = await moveKeysToKeychain();
+    assert.ok(!moved.some(m => m.id === 'alibaba'));
+    assert.equal(await alibabaLast4(), keyOf('alibaba').slice(-4));
+
+    const d = deletes();
+    await forgetKey('alibaba');
+    assert.equal(deletes(), d, 'removing the second region’s key never touches the Keychain');
+    assert.equal(localStorage.getItem(profile('p2').keyRef), null);
+    assert.equal(await alibabaLast4(), keyOf('alibaba').slice(-4));
+    assert.equal(alibabaKeyOf(profile('p1')), vaultMark('alibaba'));
+    activateAlibabaProfile('p1');
+    await forgetKey('alibaba');
+    assert.equal(deletes(), d + 1);
+    assert.equal(await alibabaLast4(), null); assert.equal(vaultKeyFor('alibaba'), '');
+  });
+
+  await provesAsync({ ...C, id: 'v68813.s3.a_region_switch_during_a_save_touches_only_that_regions_copy', sourceRef: 'vaultMigration keepInKeychain ref' }, async () => {
+    at = good.base; over = null; seed(); await emptyVault(); await loadVault();
+    over = path => { if (path === '/vault/set') activateAlibabaProfile('p2'); return undefined; };
+    assert.equal(await keepInKeychain('alibaba', keyOf('alibaba')), 'keychain');
+    over = null;
+    assert.equal(await alibabaLast4(), keyOf('alibaba').slice(-4));
+    assert.equal(localStorage.getItem(ALIBABA_VAULT_REF_KEY), profile('p1').keyRef, 'the Keychain’s key is the region’s it was saved for');
+    assert.equal(localStorage.getItem(profile('p1').keyRef), null);
+    assert.equal(localStorage.getItem(profile('p2').keyRef), OTHER_REGION, 'the other region’s copy is not removed');
+    assert.equal(alibabaKeyOf(profile('p1')), vaultMark('alibaba')); assert.equal(alibabaKeyOf(profile('p2')), OTHER_REGION);
+  });
+
+  await provesAsync({ ...C, id: 'v68813.s3.a_keychain_key_too_short_to_show_is_never_written_over', sourceRef: 'vaultMigration moveKeysToKeychain last4 null' }, async () => {
+    at = good.base; over = null; seed(); await emptyVault();
+    await vault('set', { provider: 'openai', key: 'short-key-01' });
+    assert.equal((await vault('status')).providers.openai.last4, null);
+    const before = asked.length;
+    const openai = (await moveKeysToKeychain()).find(m => m.id === 'openai') as { ok: boolean; why: string };
+    assert.equal(openai.ok, false); assert.match(openai.why, /already has another OpenAI key, and that is the one in use/);
+    assert.ok(!asked.slice(before).some(a => a.url === '/launcher/vault/set' && JSON.parse(a.body).provider === 'openai'));
+    assert.equal(browserKey('openai'), keyOf('openai'));
+    up.got.length = 0;
+    await realFetch(`${at}/vault/proxy`, { method: 'POST', headers: { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' }, body: JSON.stringify({ provider: 'openai', url: 'https://api.openai.com/v1/models', headers: {} }) });
+    assert.equal(up.got[0]!.key, 'short-key-01');
+  });
+
+  await provesAsync({ ...C, id: 'v68813.s3.a_recorded_region_no_profile_has_leaves_the_key_to_the_one_in_use', sourceRef: 'providerConnections alibabaInKeychain' }, async () => {
+    at = good.base; over = null; seed(); await emptyVault(); await loadVault();
+    await keepInKeychain('alibaba', keyOf('alibaba'));
+    localStorage.setItem(ALIBABA_VAULT_REF_KEY, 'locai-provider-alibaba-key-gone');
+    assert.equal(alibabaKeyOf(profile('p1')), vaultMark('alibaba'));
+    assert.equal(alibabaKeyOf(profile('p2')), OTHER_REGION);
+    assert.equal(storedAuxiliaryCredentials().alibaba, vaultMark('alibaba'));
+    await forgetKey('alibaba');
+    assert.equal(await alibabaLast4(), null);
+  });
+
+  await provesAsync({ ...C, id: 'v68813.s3.no_key_is_saved_into_a_vault_that_is_not_self_signed', sourceRef: 'vaultMigration keepInKeychain' }, async () => {
+    at = adhoc.base; over = null; seed(); await loadVault();
+    assert.deepEqual([vaultState().available, vaultState().selfSigned], [true, false]);
+    for (const id of ['openai', 'xai', 'alibaba'] as const) await assert.rejects(keepInKeychain(id, keyOf(id)), /not signed with “LocAI Local Code Signing”.*Put that certificate back in Keychain Access and restart LocAI’s launcher\.$/, id);
+    assert.equal(sets(), 0, 'no key was sent to it');
+    assert.deepEqual(keysInBrowser(), VAULT_IDS); assert.equal(events.length, 0);
+  });
+
+  await provesAsync({ ...C, id: 'v68813.s3.a_copy_changed_by_another_tab_during_the_save_is_left', sourceRef: 'vaultMigration keepInKeychain copy()' }, async () => {
+    at = good.base; over = null; seed(); await emptyVault(); await loadVault();
+    const theirs = 'sk-made-up-saved-in-another-tab-ZZZZ', place = profile('p1').keyRef;
+    for (const [id, name] of [['openai', NAME.openai!], ['alibaba', place]] as const) {
+      over = path => { if (path === '/vault/set') localStorage.setItem(name, theirs); return undefined; };
+      assert.equal(await keepInKeychain(id, keyOf(id)), 'keychain');
+      assert.equal(localStorage.getItem(name), theirs, `${id}: not thrown away unread`);
+      assert.equal((await vault('status')).providers[id].last4, keyOf(id).slice(-4));
+    }
+    over = null;
   });
 
   await provesAsync({ ...C, id: 'v68813.s3.no_key_in_any_request_after_the_move', sourceRef: 'every request of the page above, after its key moved' }, async () => {

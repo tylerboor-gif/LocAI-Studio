@@ -40,7 +40,7 @@ const VERIFIED = { verified: true, sets: { minutes: { verified: true }, analyst:
 function folders({ prefs, imported = VERIFIED } = {}) {
   const d = tmp(), store = join(d, 'store');
   mkdirSync(store, { recursive: true });
-  writeFileSync(join(store, 'import.json'), JSON.stringify(imported));
+  if (imported) writeFileSync(join(store, 'import.json'), JSON.stringify(imported));
   if (prefs) writeFileSync(join(store, 'prefs.json'), JSON.stringify(prefs));
   return { d, store, home: join(d, 'home'), lock: join(d, 'home', 'home.lock') };
 }
@@ -276,5 +276,17 @@ test('(h) what is still in the browser needs a window first: 503 NEEDS_WINDOW in
     assert.equal(a.body.error, 'Open LocAI once in Chrome, so TIA can bring her settings and notes over from it. After that she runs here.');
     await until('her to be gone', () => !existsSync(f.lock), 10_000);
     const s = (await l.call('/tai/home/status')).body; assert.equal(s.home.state, 'off'); assert.equal(s.last.code, 'needs-window'); assert.equal(s.home.startsInMs, null);
+  } finally { await l.stop(); }
+});
+
+test('(h) before any window has made the first copy she needs one too, and leaves the empty store empty', async () => {
+  const f = folders({ imported: null }), l = await launcher(f);
+  try {
+    const a = await l.call('/tai/home/turn', { text: 'made-up words' });
+    assert.equal(a.code, 503, JSON.stringify(a.body)); assert.equal(a.body.code, 'NEEDS_WINDOW');
+    await until('her to be gone', () => !existsSync(f.lock), 10_000);
+    assert.equal((await l.call('/tai/home/status')).body.last.code, 'needs-window');
+    for (const file of ['import.json', 'prefs.json', 'kv-index.json']) assert.equal(existsSync(join(f.store, file)), false, file);
+    const { body } = await l.call('/tai/store/status'); assert.deepEqual([body.import, body.prefs, body.records], [null, 0, 0]);
   } finally { await l.stop(); }
 });

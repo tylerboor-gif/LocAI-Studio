@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ALIBABA_REGIONS, ALIBABA_PROFILE_EVENT, readAlibabaProfiles, saveAlibabaProfile, activateAlibabaProfile, type AlibabaProfile } from '../utils/providerConnections';
 import { fetchAlibabaCatalog } from '../utils/alibaba';
 import { vaultInUse, vaultKeyFor } from '../utils/vaultClient';
-import { keepInKeychain } from '../utils/vaultMigration';
+import { keepInKeychain, ONE_ALIBABA_KEY } from '../utils/vaultMigration';
 import { discoveries, pendingDiscoveries, OPEN_NEW_MODELS_EVENT } from '../utils/modelDiscovery';
 
 export function AlibabaProfileManager() {
@@ -21,7 +21,7 @@ export function AlibabaProfileManager() {
     try {
       saveAlibabaProfile({profileId: edit.profileId ?? `profile-${crypto.randomUUID()}`, label: edit.label?.trim() || 'Alibaba workspace', region: edit.region ?? '', workspaceId: edit.workspaceId ?? '', active: edit.active ?? false, billingPlan: edit.billingPlan}, toKeychain ? undefined : key || undefined);
       setKey(''); setEdit({region:'ap-northeast-1'}); setStatus('Profile saved locally. Keys and workspaces are provisioned in Alibaba’s console.');
-      if (toKeychain) void keepInKeychain('alibaba', typed).then(() => setStatus('Profile saved. Its key is in your Mac’s Keychain.'), e => setStatus(`Profile saved, but its key was not saved in your Mac’s Keychain: ${String((e as Error)?.message ?? e)}`));
+      if (toKeychain) void keepInKeychain('alibaba', typed).then(where => setStatus(where === 'browser' ? `Profile saved. ${ONE_ALIBABA_KEY}` : 'Profile saved. Its key is in your Mac’s Keychain.'), e => setStatus(`Profile saved, but its key was not saved in your Mac’s Keychain: ${String((e as Error)?.message ?? e)}`));
     } catch (e) { setStatus(String(e instanceof Error ? e.message : e)); }
   };
   /* v6.8.8.5 session 4 (Gate D): the read itself is fetchAlibabaCatalog (alibaba.ts), shared with the scheduled check, so

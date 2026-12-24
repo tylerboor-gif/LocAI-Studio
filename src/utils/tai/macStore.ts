@@ -76,7 +76,7 @@ async function sendPref(key: string, value: string | null): Promise<void> {
   }
 }
 
-export interface MacStoreStart { onMac: boolean; imported?: { prefs: number; records: number }; verified?: boolean; reason?: string; /** the later kinds that are still in the browser */ stillInBrowser?: string[] }
+export interface MacStoreStart { onMac: boolean; imported?: { prefs: number; records: number }; verified?: boolean; reason?: string; /** nothing was copied: only a LocAI window has what is still to come over */ needsWindow?: true; /** the later kinds that are still in the browser */ stillInBrowser?: string[] }
 type Imported = { verified: boolean; have: { prefs: number; records: number }; expected: { prefs: number; records: number } };
 /** One later kind, copied once: the same way as the first copy, and marked by itself. True when it is on the Mac. */
 async function importLate(set: string, done: Record<string, { verified?: boolean }> | undefined): Promise<boolean> {
@@ -95,7 +95,11 @@ export async function startMacStore(opts: { fetch?: Fetch; timeoutMs?: number } 
     const timed = <T,>(p: Promise<T>) => Promise.race([p, new Promise<never>((_, j) => setTimeout(() => j(new Error('TIA’s store on the Mac did not answer in time')), opts.timeoutMs ?? 4000))]);
     const status = await timed(call<{ import: { verified?: boolean; sets?: Record<string, { verified?: boolean }> } | null }>('status'));
     let result: MacStoreStart = { onMac: true };
+    /* A process with no browser storage (TIA Home) has nothing to bring and must not say it did: a window makes these copies. Saying so
+       would end the first copy with none of his settings in it, Zero-egress among them. */
+    const inBrowser = typeof indexedDB !== 'undefined';
     if (!status.import?.verified) {
+      if (!inBrowser) return { onMac: false, needsWindow: true, reason: 'Your settings have not been copied to the Mac yet; opening LocAI does that.' };
       const prefs = browserTaiPrefs();
       const records = (await Promise.all(KV_PREFIXES.map(p => idbGetAll(p)))).flat();
       let sent = 0;
@@ -104,9 +108,8 @@ export async function startMacStore(opts: { fetch?: Fetch; timeoutMs?: number } 
       if (!done.verified) return { onMac: false, verified: false, reason: `The copy to the Mac did not verify (${done.have.records} of ${done.expected.records} conversations records, ${done.have.prefs} of ${done.expected.prefs} settings), so TIA is still using the browser copy.` };
       result = { onMac: true, imported: { prefs: Object.keys(prefs).length, records: sent }, verified: true };
     }
-    /* v6.8.8.13 s3 (Gate A1): what came later, each by itself, before the preferences are read back. A process with no browser storage
-       (TIA Home) has nothing to bring and must not say it did: a window makes these copies. */
-    const inBrowser = typeof indexedDB !== 'undefined', still: string[] = [];
+    /* v6.8.8.13 s3 (Gate A1): what came later, each by itself, before the preferences are read back. */
+    const still: string[] = [];
     for (const set of [...Object.keys(LATE_SETS), 'choices']) {
       const there = inBrowser ? await importLate(set, status.import?.sets).catch(() => false) : status.import?.sets?.[set]?.verified === true;
       if (there) lateOnMac.add(set); else still.push(set);

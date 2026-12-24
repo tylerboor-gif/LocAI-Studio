@@ -198,8 +198,8 @@ import { PromptLibrary } from './components/PromptLibrary';
 // v4.1 Studio chrome. Additive: Ty Mode still renders every original element.
 import { StudioTopBar, SeatSpend } from './components/StudioTopBar';
 import { browserHasKeys, clearBrowserKeys, clearKeychain, inKeychain, keychainQuestion, signOutQuestion } from './utils/providerSignOut';
-import { subscribeVault, vaultInUse, vaultKeyFor } from './utils/vaultClient';   // v6.8.8.13 s3 (Gate B2)
-import { forgetKey, keepInKeychain } from './utils/vaultMigration';
+import { loadVault, subscribeVault, vaultInUse, vaultKeyFor, vaultState } from './utils/vaultClient';   // v6.8.8.13 s3 (Gate B2)
+import { forgetKey, keepInKeychain, ONE_ALIBABA_KEY } from './utils/vaultMigration';
 import { StudioSidebar } from './components/StudioSidebar';
 import { buildProviderConnections, storedAuxiliaryCredentials, readStoredConfigs, writeStoredConfig, PROVIDER_CONNECTIONS, alibabaDeployment, initializeAlibabaProfiles, activeAlibabaProfile, ALIBABA_PROFILE_EVENT } from './utils/providerConnections';
 import { V642_ROSTERS } from './utils/providerProfiles';
@@ -1283,7 +1283,7 @@ export default function App() {
     /* With his keys in the Keychain a new one goes there too, and never into this browser, not even when it could not be saved. */
     if (vaultInUse() || vaultKeyFor(provider)) {
       if (config) writeStoredConfig(provider, config);
-      void keepInKeychain(provider, credential).then(() => { if (provider === 'openai') gptModelsLoadedRef.current = false; readKeys(); },
+      void keepInKeychain(provider, credential).then(where => { if (provider === 'openai') gptModelsLoadedRef.current = false; if (where === 'browser') noteKey(provider, ONE_ALIBABA_KEY); readKeys(); },
         e => noteKey(provider, `The key was not saved in your Mac’s Keychain: ${String((e as Error)?.message ?? e)} It was not kept anywhere else either.`));
       return;
     }
@@ -2501,7 +2501,9 @@ export default function App() {
   }, []);
 
   /** Every provider's key saved in this browser, not only xAI's: each connection as Accounts › Connections removes it, then the rest. */
-  function handleLogout() {
+  async function handleLogout() {
+    /* Asked again first: the keys may have been moved in another tab. No answer in 3 seconds: what this tab knows. */
+    if (vaultState().available) await Promise.race([loadVault(), new Promise(r => setTimeout(r, 3000))]);
     /* v6.8.8.13 s3 (Gate B2): what is in this browser, then, as a question of its own, what is in the Mac's Keychain. */
     const kept = inKeychain();
     if (!kept.length || browserHasKeys()) {
