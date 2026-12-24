@@ -1099,6 +1099,14 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/storage-integrity/v68813-s3-vault-migration.ts',
   'tests/provider-wire/v68813-s3-vault-door.ts',
   'tests/mounted-ui/v68813-s3-vault-keys-ui.tsx',
+  // v6.8.8.13 s4 Gate 0.1 (wire, money): a conversation with TIA on a paid Claude model is cached from its second turn; one-shot asks are not
+  'tests/provider-wire/v68813-s4-paid-tia-cache.ts',
+  // v6.8.8.13 s4 B1: the composer contract is LocAI's own registries, whole and hashed; a model added there is in it by itself
+  'tests/live-session/v68813-s4-composer-contract.ts',
+  // v6.8.8.13 s4 B2, C1, C2: LocAI's window on TIA Link against the real launcher and TIA Home: handoff, needs, approvals, one reply's Stop, the sleeping tab (the server's own: scripts/remote/tia-link.test.mjs)
+  'tests/live-session/v68813-s4-desktop-link.ts',
+  // v6.8.8.13 s4 C2: System & Remote's link status, three words and daily limit; what was said while LocAI was closed
+  'tests/mounted-ui/v68813-s4-link-panel.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

@@ -88,8 +88,10 @@ export function createTiaLinkClient(o: LinkClientOptions) {
     switch (e.type) {
       case 'challenge': {
         if (!o.sign || !helloSent) return drop('auth');
-        let signature = ''; try { signature = await o.sign(proofText(e.body.nonce, o.device, e.epoch)); } catch { return drop('auth'); }
-        if (mine === line) write('proof', { signature }); return;
+        const signature = await o.sign(proofText(e.body.nonce, o.device, e.epoch)).catch(() => null);
+        if (mine !== line) return;
+        if (signature === null) return drop('auth');
+        write('proof', { signature }); return;
       }
       case 'upgrade': o.onEvent(e); return;
       case 'welcome': {

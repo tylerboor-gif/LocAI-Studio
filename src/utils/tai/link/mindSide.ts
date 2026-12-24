@@ -69,7 +69,7 @@ async function errandsNow(): Promise<EventBodies['errand']> {
 }
 
 export function createLinkMind(d: LinkMindDeps) {
-  const runner = createRemoteRunner({ submit: d.submit, session: d.session, ...(d.fetchImpl ? { fetchImpl: d.fetchImpl } : {}) });
+  const runner = createRemoteRunner({ submit: d.submit, session: d.session, stop: d.stop, ...(d.fetchImpl ? { fetchImpl: d.fetchImpl } : {}) });
   const speaker = createTurnSpeaker(d.publish, d.where), told = new Map<string, string>(), timers = new Map<string, ReturnType<typeof setTimeout>>(), offs: Array<() => void> = [];
   let on = false;
   const soon = (key: string, ms: number, f: () => void) => { if (!on || timers.has(key)) return; const t = setTimeout(() => { timers.delete(key); if (on) f(); }, ms); (t as { unref?: () => void }).unref?.(); timers.set(key, t); };
@@ -90,16 +90,17 @@ export function createLinkMind(d: LinkMindDeps) {
       d.publish('approval.asked', { requestId: a.id, capabilityId: a.name, arguments: a.args, at: a.at, expiresAt: a.at, shown: '', tier: 'unknown', macOnly: true, ...(a.effect ? { effect: a.effect } : {}), ...(a.from ? { from: a.from } : {}) });   // Home writes `shown`, `tier` and the times itself
     }
   };
-  function everything(): void { needs(true); brains(true); controls(true); composer(true); today(true); cards(true); speaker.look(d.session()); }
+  function everything(): void { needs(true); brains(true); controls(true); composer(true); today(true); cards(true); const s = d.session(); speaker.again(s); speaker.look(s); }
 
   /* ── what Home asks ── */
   async function stop(b: Fields): Promise<MindAnswer> {
     if (b.everything === true) { await d.stop(); return { ok: true }; }
     const s = d.session(), active = s.activeResponseId;
     if (typeof b.responseId === 'string') { if (active !== b.responseId) return no('not-that-reply', 'That reply is not the one she is giving now.'); await d.stop(); return { ok: true, result: { stopped: b.responseId } }; }
-    const turn = typeof b.remoteTurn === 'string' ? runner.turnOf(b.remoteTurn) : null, reply = turn ? runner.replyTo(turn) : undefined;
-    if (!turn || (active && reply?.responseId !== active) || (!active && reply)) return no('not-that-reply', 'She is not answering that message now.');
-    await d.stop(); return { ok: true, ...(active ? { result: { stopped: active } } : {}) };
+    const id = String(b.remoteTurn ?? ''), turn = runner.turnOf(id), reply = turn ? runner.replyTo(turn) : undefined;
+    if (reply && active === reply.responseId) { await d.stop(); return { ok: true, result: { stopped: active } }; }
+    if (!reply && runner.stopAsItBegins(id)) return { ok: true, result: { stopped: 'as it begins' } };
+    return no('not-that-reply', 'She is not answering that message now.');
   }
   function answerCard(b: Fields): MindAnswer {
     const a = getPendingApprovals().find(x => x.id === b.requestId);

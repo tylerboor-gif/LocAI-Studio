@@ -90,6 +90,9 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
       if (state.has(type) && canonicalJson(state.get(type)) === canonicalJson(b)) return null;
       state.set(type, b); emit(type, b, who.conn); return null;
     }
+    { // Said again after a broken line (mindEvents.ts `again`): only what is new goes on, so nobody hears a thing twice.
+      const t = turns.get(type === 'turn.user' ? b.turnId : b.responseId ? replyId(b.responseId) : '');
+      if (t && ((type === 'turn.user' && t.text === b.text) || type === 'response.started' || (t.role === 'assistant' && t.done) || (type === 'response.delta' && b.replace && t.text === b.text) || (type === 'response.route' && t.label === b.label))) return null; }
     if (type === 'turn.user') noteTurn(b.turnId, { role: 'user', text: b.text, at: b.startedAt ?? now(), where: b.where, sessionId: b.sessionId ?? null, done: true, ...(b.from ? { from: b.from } : {}) });
     else if (type === 'response.started') noteTurn(replyId(b.responseId), { responseId: b.responseId, at: b.startedAt ?? now(), where: b.where, sessionId: b.sessionId ?? null, done: false });
     else if (type === 'response.delta') { const t = turns.get(replyId(b.responseId)); if (t) noteTurn(t.id, { text: b.replace ? b.text : t.text + b.text }); }
@@ -215,7 +218,8 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     if (type === 'voice.sound') return void voice.sound(c, body);
     if (type === 'voice.keepalive') return void voice.keepalive(c);
     const whose = c.local ? 'mac' : c.deviceId;
-    const ack = intents ? await intents.once(whose, m.message, () => act(c, m.message)) : c.local ? await act(c, m.message) : no('failed', intentsError);
+    let ack; try { ack = intents ? await intents.once(whose, m.message, () => act(c, m.message)) : c.local ? await act(c, m.message) : no('failed', intentsError); }
+    catch (e) { log(`[link] ${type} was not done: ${e?.message ?? e}`); ack = no('failed', 'Your Mac could not write down what you asked, so it was not done.'); }   // `once` writes before it acts
     const { ok, code, reason, result, again } = ack;
     if (conns.has(c)) tell(c, 'ack', { id, ok, ...(code ? { code } : {}), ...(reason ? { reason } : {}), ...(result ? { result } : {}), ...(again ? { again: true } : {}) });
   }

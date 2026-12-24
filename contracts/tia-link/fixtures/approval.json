@@ -1,0 +1,540 @@
+{
+ "about": "A card her mind raised, challenged and signed on the phone.",
+ "device": {
+  "id": "dev-fixture-approval",
+  "publicKey": "BNxvXeBQ5ooNFSBWG6KefoUI61gSQQJtUP05TBwXMKYP_R7PvDzN44u3ii1Y2ptOrdQf370psnsXVNwkdPN6IQA"
+ },
+ "messages": [
+  {
+   "from": "client",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "id": "approval-0001-client",
+    "type": "hello",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "protocol": {
+      "min": 1,
+      "max": 1
+     },
+     "app": {
+      "name": "test",
+      "version": "1"
+     },
+     "device": "mac",
+     "tz": "UTC",
+     "lastSeq": null,
+     "epoch": null,
+     "window": {
+      "id": "window-0001",
+      "mind": true,
+      "visible": true,
+      "capabilities": []
+     }
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 0,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "welcome",
+    "at": 1925380800000,
+    "body": {
+     "protocol": 1,
+     "home": {
+      "version": "1.0.0",
+      "epoch": "BCiW3BlmuKYh"
+     },
+     "features": [
+      "say",
+      "stop",
+      "approvals",
+      "needs",
+      "today",
+      "brains",
+      "controls",
+      "composer",
+      "review",
+      "voice",
+      "files",
+      "resume"
+     ],
+     "resume": "snapshot",
+     "device": "test",
+     "pingEveryMs": 600000,
+     "pongWithinMs": 5000
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 0,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "snapshot",
+    "at": 1925380800000,
+    "body": {
+     "turns": [],
+     "needs": [],
+     "approvals": [],
+     "notices": [],
+     "chrome": {
+      "awake": false,
+      "capabilities": [],
+      "at": 1925380800000,
+      "why": "LocAI tab isn’t awake on your Mac"
+     },
+     "floor": {
+      "holder": "mac"
+     },
+     "composer": null,
+     "state": {}
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "chrome.status",
+    "at": 1925380800000,
+    "body": {
+     "awake": true,
+     "capabilities": [],
+     "at": 1925380800000
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "id": "approval-0002-client",
+    "type": "hello",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "protocol": {
+      "min": 1,
+      "max": 1
+     },
+     "app": {
+      "name": "test",
+      "version": "1"
+     },
+     "device": "dev-fixture-approval",
+     "tz": "UTC",
+     "lastSeq": null,
+     "epoch": null
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "challenge",
+    "at": 1925380800000,
+    "body": {
+     "nonce": "39WSL1qpRB6V0h7Vi7nyIJoASRKhIy6J919yW9N_PUo",
+     "expiresAt": 1925380810000
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "id": "approval-0003-client",
+    "type": "proof",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "signature": "GVtuj75inBSGgeL1jdXwRHnrxrr-yF7Tm2rckM3GiSPrFdo85j39I_cCkGaLpInlCHruuizepJx-iJNihLe7dw"
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "welcome",
+    "at": 1925380800000,
+    "body": {
+     "protocol": 1,
+     "home": {
+      "version": "1.0.0",
+      "epoch": "BCiW3BlmuKYh"
+     },
+     "features": [
+      "say",
+      "stop",
+      "approvals",
+      "needs",
+      "today",
+      "brains",
+      "controls",
+      "composer",
+      "review",
+      "voice",
+      "files",
+      "resume"
+     ],
+     "resume": "snapshot",
+     "device": "iPhone",
+     "pingEveryMs": 600000,
+     "pongWithinMs": 5000
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "snapshot",
+    "at": 1925380800000,
+    "body": {
+     "turns": [],
+     "needs": [],
+     "approvals": [],
+     "notices": [],
+     "chrome": {
+      "awake": true,
+      "capabilities": [],
+      "at": 1925380800000
+     },
+     "floor": {
+      "holder": "mac"
+     },
+     "composer": null,
+     "state": {}
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "id": "approval-0004-client",
+    "type": "tab.publish",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "type": "approval.asked",
+     "body": {
+      "requestId": "req-1",
+      "capabilityId": "tai_calendar_create",
+      "arguments": {
+       "title": "Lunch",
+       "start": "2031-01-06T12:00"
+      },
+      "at": 1925380800000,
+      "expiresAt": 1925380800000,
+      "shown": "This only reads your calendar.",
+      "tier": "ordinary",
+      "macOnly": false
+     }
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 2,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "approval.asked",
+    "at": 1925380800000,
+    "body": {
+     "requestId": "req-1",
+     "capabilityId": "tai_calendar_create",
+     "arguments": {
+      "title": "Lunch",
+      "start": "2031-01-06T12:00"
+     },
+     "terms": null,
+     "page": null,
+     "control": null,
+     "shown": "Add an event to your calendar\nstart: 2031-01-06T12:00\ntitle: Lunch",
+     "tier": "ordinary",
+     "macOnly": false,
+     "at": 1925380800000,
+     "expiresAt": 1925381400000
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "id": "approval-0005-client",
+    "type": "approval.challenge",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "requestId": "req-1"
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 2,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "approval.asked",
+    "at": 1925380800000,
+    "body": {
+     "requestId": "req-1",
+     "capabilityId": "tai_calendar_create",
+     "arguments": {
+      "title": "Lunch",
+      "start": "2031-01-06T12:00"
+     },
+     "terms": null,
+     "page": null,
+     "control": null,
+     "shown": "Add an event to your calendar\nstart: 2031-01-06T12:00\ntitle: Lunch",
+     "tier": "ordinary",
+     "macOnly": false,
+     "at": 1925380800000,
+     "expiresAt": 1925381400000
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 2,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "tab.request",
+    "at": 1925380800000,
+    "body": {
+     "requestId": "ask-3",
+     "kind": "approval.check",
+     "body": {
+      "requestId": "req-1"
+     }
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "id": "approval-0006-client",
+    "type": "tab.ack",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "requestId": "ask-3"
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "id": "approval-0007-client",
+    "type": "tab.result",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "requestId": "ask-3",
+     "ok": true,
+     "result": {
+      "capabilityId": "tai_calendar_create",
+      "arguments": {
+       "title": "Lunch",
+       "start": "2031-01-06T12:00"
+      }
+     }
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 2,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "ack",
+    "at": 1925380800000,
+    "body": {
+     "id": "approval-0005-client",
+     "ok": true,
+     "result": {
+      "requestId": "req-1",
+      "capabilityId": "tai_calendar_create",
+      "arguments": {
+       "title": "Lunch",
+       "start": "2031-01-06T12:00"
+      },
+      "terms": null,
+      "page": null,
+      "control": null,
+      "shown": "Add an event to your calendar\nstart: 2031-01-06T12:00\ntitle: Lunch",
+      "tier": "ordinary",
+      "macOnly": false,
+      "at": 1925380800000,
+      "expiresAt": 1925381400000,
+      "challenge": "jAmzcSPrDZ3OxjeIFJ5XaxYU7Uga0AJRLQpHoJy_Wfw",
+      "challengeExpiresAt": 1925380920000
+     }
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "id": "approval-0008-client",
+    "type": "approve",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "requestId": "req-1",
+     "digest": "580515d57dc2bbe3a9b0f06bc1469aab48c5bb7c81455984c467f2fd2b98e2ef",
+     "challenge": "jAmzcSPrDZ3OxjeIFJ5XaxYU7Uga0AJRLQpHoJy_Wfw",
+     "signature": "1MgeyqErTs0UUQk49uGGhDVpFvHrdyGVXyasSo88COuOABIC_iQj59iVSQQMMfS5-d6YrBpZpAdzvcSCAb43oQ"
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 2,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "tab.request",
+    "at": 1925380800000,
+    "body": {
+     "requestId": "ask-4",
+     "kind": "approval.settle",
+     "body": {
+      "requestId": "req-1",
+      "approved": true,
+      "by": "owner on iPhone",
+      "capabilityId": "tai_calendar_create",
+      "arguments": {
+       "title": "Lunch",
+       "start": "2031-01-06T12:00"
+      }
+     }
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "id": "approval-0009-client",
+    "type": "tab.ack",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "requestId": "ask-4"
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "id": "approval-0010-client",
+    "type": "tab.result",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "requestId": "ask-4",
+     "ok": true
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 3,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "approval.settled",
+    "at": 1925380800000,
+    "body": {
+     "requestId": "req-1",
+     "outcome": "approved",
+     "by": "owner on iPhone"
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 3,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "ack",
+    "at": 1925380800000,
+    "body": {
+     "id": "approval-0008-client",
+     "ok": true,
+     "result": {
+      "outcome": "approved"
+     }
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 3,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "approval.settled",
+    "at": 1925380800000,
+    "body": {
+     "requestId": "req-1",
+     "outcome": "approved",
+     "by": "owner on iPhone"
+    }
+   }
+  }
+ ]
+}

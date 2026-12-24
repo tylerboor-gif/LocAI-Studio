@@ -1,0 +1,461 @@
+{
+ "about": "A phone’s line drops; it comes back with lastSeq and gets what it missed.",
+ "device": {
+  "id": "dev-fixture-resume-delta",
+  "publicKey": "BJ14l6_L11XFkoMG_5hPbmXHpm8zuF-JZ7CLffkfPV3EBrKJRMdLDWDwJSHbrlzCl0LCbYRM4POvXVYqt0_GguQ"
+ },
+ "messages": [
+  {
+   "from": "client",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "id": "resume-delta-0001-client",
+    "type": "hello",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "protocol": {
+      "min": 1,
+      "max": 1
+     },
+     "app": {
+      "name": "test",
+      "version": "1"
+     },
+     "device": "mac",
+     "tz": "UTC",
+     "lastSeq": null,
+     "epoch": null,
+     "window": {
+      "id": "window-0001",
+      "mind": true,
+      "visible": true,
+      "capabilities": []
+     }
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 0,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "welcome",
+    "at": 1925380800000,
+    "body": {
+     "protocol": 1,
+     "home": {
+      "version": "1.0.0",
+      "epoch": "BCiW3BlmuKYh"
+     },
+     "features": [
+      "say",
+      "stop",
+      "approvals",
+      "needs",
+      "today",
+      "brains",
+      "controls",
+      "composer",
+      "review",
+      "voice",
+      "files",
+      "resume"
+     ],
+     "resume": "snapshot",
+     "device": "test",
+     "pingEveryMs": 600000,
+     "pongWithinMs": 5000
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 0,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "snapshot",
+    "at": 1925380800000,
+    "body": {
+     "turns": [],
+     "needs": [],
+     "approvals": [],
+     "notices": [],
+     "chrome": {
+      "awake": false,
+      "capabilities": [],
+      "at": 1925380800000,
+      "why": "LocAI tab isn’t awake on your Mac"
+     },
+     "floor": {
+      "holder": "mac"
+     },
+     "composer": null,
+     "state": {}
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "chrome.status",
+    "at": 1925380800000,
+    "body": {
+     "awake": true,
+     "capabilities": [],
+     "at": 1925380800000
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "id": "resume-delta-0002-client",
+    "type": "hello",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "protocol": {
+      "min": 1,
+      "max": 1
+     },
+     "app": {
+      "name": "test",
+      "version": "1"
+     },
+     "device": "dev-fixture-resume-delta",
+     "tz": "UTC",
+     "lastSeq": null,
+     "epoch": null
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "challenge",
+    "at": 1925380800000,
+    "body": {
+     "nonce": "39WSL1qpRB6V0h7Vi7nyIJoASRKhIy6J919yW9N_PUo",
+     "expiresAt": 1925380810000
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "id": "resume-delta-0003-client",
+    "type": "proof",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "signature": "hr5eFk78b0fgVXiBg_pfMLSwtG58mKGsNO_HA7WnjUBowEWoi9-zpmYmpciPTg7ZeSh9qo7XAsg3spxnqYFXlw"
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "welcome",
+    "at": 1925380800000,
+    "body": {
+     "protocol": 1,
+     "home": {
+      "version": "1.0.0",
+      "epoch": "BCiW3BlmuKYh"
+     },
+     "features": [
+      "say",
+      "stop",
+      "approvals",
+      "needs",
+      "today",
+      "brains",
+      "controls",
+      "composer",
+      "review",
+      "voice",
+      "files",
+      "resume"
+     ],
+     "resume": "snapshot",
+     "device": "iPhone",
+     "pingEveryMs": 600000,
+     "pongWithinMs": 5000
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "snapshot",
+    "at": 1925380800000,
+    "body": {
+     "turns": [],
+     "needs": [],
+     "approvals": [],
+     "notices": [],
+     "chrome": {
+      "awake": true,
+      "capabilities": [],
+      "at": 1925380800000
+     },
+     "floor": {
+      "holder": "mac"
+     },
+     "composer": null,
+     "state": {}
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "id": "resume-delta-0004-client",
+    "type": "tab.publish",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "type": "notice",
+     "body": {
+      "id": "notice-1",
+      "text": "note 1",
+      "at": 1925380800000
+     }
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 2,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "notice",
+    "at": 1925380800000,
+    "body": {
+     "id": "notice-1",
+     "text": "note 1",
+     "at": 1925380800000
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "phone",
+   "drop": true
+  },
+  {
+   "from": "client",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "id": "resume-delta-0005-client",
+    "type": "tab.publish",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "type": "notice",
+     "body": {
+      "id": "notice-2",
+      "text": "note 2",
+      "at": 1925380800000
+     }
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "id": "resume-delta-0006-client",
+    "type": "tab.publish",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "type": "notice",
+     "body": {
+      "id": "notice-3",
+      "text": "note 3",
+      "at": 1925380800000
+     }
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "id": "resume-delta-0007-client",
+    "type": "ping",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {}
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 4,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "pong",
+    "at": 1925380800000,
+    "body": {}
+   }
+  },
+  {
+   "from": "client",
+   "line": "phone-again",
+   "message": {
+    "v": 1,
+    "id": "resume-delta-0008-client",
+    "type": "hello",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "protocol": {
+      "min": 1,
+      "max": 1
+     },
+     "app": {
+      "name": "test",
+      "version": "1"
+     },
+     "device": "dev-fixture-resume-delta",
+     "tz": "UTC",
+     "lastSeq": 2,
+     "epoch": "BCiW3BlmuKYh"
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone-again",
+   "message": {
+    "v": 1,
+    "seq": 4,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "challenge",
+    "at": 1925380800000,
+    "body": {
+     "nonce": "jAmzcSPrDZ3OxjeIFJ5XaxYU7Uga0AJRLQpHoJy_Wfw",
+     "expiresAt": 1925380810000
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "phone-again",
+   "message": {
+    "v": 1,
+    "id": "resume-delta-0009-client",
+    "type": "proof",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "signature": "gO2Z_njPIcberzlwmNv-u_vS28uzJWUaR4mgkzjIbPDhX_FrVSedPNPH4oaXOBSgfF0yqu-UkMRwc4aXgqowjw"
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone-again",
+   "message": {
+    "v": 1,
+    "seq": 4,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "welcome",
+    "at": 1925380800000,
+    "body": {
+     "protocol": 1,
+     "home": {
+      "version": "1.0.0",
+      "epoch": "BCiW3BlmuKYh"
+     },
+     "features": [
+      "say",
+      "stop",
+      "approvals",
+      "needs",
+      "today",
+      "brains",
+      "controls",
+      "composer",
+      "review",
+      "voice",
+      "files",
+      "resume"
+     ],
+     "resume": "delta",
+     "device": "iPhone",
+     "pingEveryMs": 600000,
+     "pongWithinMs": 5000
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone-again",
+   "message": {
+    "v": 1,
+    "seq": 3,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "notice",
+    "at": 1925380800000,
+    "body": {
+     "id": "notice-2",
+     "text": "note 2",
+     "at": 1925380800000
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone-again",
+   "message": {
+    "v": 1,
+    "seq": 4,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "notice",
+    "at": 1925380800000,
+    "body": {
+     "id": "notice-3",
+     "text": "note 3",
+     "at": 1925380800000
+    }
+   }
+  }
+ ]
+}

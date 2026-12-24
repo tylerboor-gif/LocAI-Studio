@@ -1,0 +1,286 @@
+{
+ "about": "A phone turns Zero-egress on: it is answered, then shut with 4003.",
+ "device": {
+  "id": "dev-fixture-zero-egress",
+  "publicKey": "BHwYX7jWu7nhcZP0HFwBRxl_9io5iTWzgceatZNRjNBluKeI--GJusZThjHh4fYRgFV-unHoUURTLK8l58LZJJc"
+ },
+ "messages": [
+  {
+   "from": "client",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "id": "zero-egress-0001-client",
+    "type": "hello",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "protocol": {
+      "min": 1,
+      "max": 1
+     },
+     "app": {
+      "name": "test",
+      "version": "1"
+     },
+     "device": "mac",
+     "tz": "UTC",
+     "lastSeq": null,
+     "epoch": null,
+     "window": {
+      "id": "window-0001",
+      "mind": true,
+      "visible": true,
+      "capabilities": []
+     }
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 0,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "welcome",
+    "at": 1925380800000,
+    "body": {
+     "protocol": 1,
+     "home": {
+      "version": "1.0.0",
+      "epoch": "BCiW3BlmuKYh"
+     },
+     "features": [
+      "say",
+      "stop",
+      "approvals",
+      "needs",
+      "today",
+      "brains",
+      "controls",
+      "composer",
+      "review",
+      "voice",
+      "files",
+      "resume"
+     ],
+     "resume": "snapshot",
+     "device": "test",
+     "pingEveryMs": 600000,
+     "pongWithinMs": 5000
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 0,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "snapshot",
+    "at": 1925380800000,
+    "body": {
+     "turns": [],
+     "needs": [],
+     "approvals": [],
+     "notices": [],
+     "chrome": {
+      "awake": false,
+      "capabilities": [],
+      "at": 1925380800000,
+      "why": "LocAI tab isn’t awake on your Mac"
+     },
+     "floor": {
+      "holder": "mac"
+     },
+     "composer": null,
+     "state": {}
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "chrome.status",
+    "at": 1925380800000,
+    "body": {
+     "awake": true,
+     "capabilities": [],
+     "at": 1925380800000
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "id": "zero-egress-0002-client",
+    "type": "hello",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "protocol": {
+      "min": 1,
+      "max": 1
+     },
+     "app": {
+      "name": "test",
+      "version": "1"
+     },
+     "device": "dev-fixture-zero-egress",
+     "tz": "UTC",
+     "lastSeq": null,
+     "epoch": null
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "challenge",
+    "at": 1925380800000,
+    "body": {
+     "nonce": "39WSL1qpRB6V0h7Vi7nyIJoASRKhIy6J919yW9N_PUo",
+     "expiresAt": 1925380810000
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "id": "zero-egress-0003-client",
+    "type": "proof",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "signature": "Irn5R690GV6IkTbJrhXyZyDhHlhe5GX_O3CeRarr3QtmJ7FTrL-QuHKD0LLfGVy0nmSRcTJXGz9wHTp7C3m5aw"
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "welcome",
+    "at": 1925380800000,
+    "body": {
+     "protocol": 1,
+     "home": {
+      "version": "1.0.0",
+      "epoch": "BCiW3BlmuKYh"
+     },
+     "features": [
+      "say",
+      "stop",
+      "approvals",
+      "needs",
+      "today",
+      "brains",
+      "controls",
+      "composer",
+      "review",
+      "voice",
+      "files",
+      "resume"
+     ],
+     "resume": "snapshot",
+     "device": "iPhone",
+     "pingEveryMs": 600000,
+     "pongWithinMs": 5000
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "snapshot",
+    "at": 1925380800000,
+    "body": {
+     "turns": [],
+     "needs": [],
+     "approvals": [],
+     "notices": [],
+     "chrome": {
+      "awake": true,
+      "capabilities": [],
+      "at": 1925380800000
+     },
+     "floor": {
+      "holder": "mac"
+     },
+     "composer": null,
+     "state": {}
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "id": "zero-egress-0004-client",
+    "type": "control.set",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "control": "zero-egress",
+     "value": true
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "ack",
+    "at": 1925380800000,
+    "body": {
+     "id": "zero-egress-0004-client",
+     "ok": true,
+     "result": {
+      "control": "zero-egress",
+      "value": true
+     }
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "tab.pref",
+    "at": 1925380800000,
+    "body": {
+     "key": "locai:tai:cloud-lanes:v1",
+     "value": "{\"zeroEgress\":true}"
+    }
+   }
+  }
+ ]
+}

@@ -37,7 +37,7 @@ export interface RemoteRelayDeps {
 }
 export type RemoteItem = { kind: 'turn'; id: string; text: string; deviceId: string; deviceName: string; lookSenses: boolean; via?: 'page' | 'ask' | 'link' };
 type Item = RemoteItem;
-type RunnerDeps = Pick<RemoteRelayDeps, 'submit' | 'session' | 'fetchImpl' | 'replyTimeoutMs' | 'approvalMs'>;
+type RunnerDeps = Pick<RemoteRelayDeps, 'submit' | 'session' | 'fetchImpl' | 'replyTimeoutMs' | 'approvalMs'> & Partial<Pick<RemoteRelayDeps, 'stop'>>;
 /** What a reply cost him: dollars, null when it was billed and nobody knows how much, undefined when nothing was billed. Pure. */
 export function spentOfReply(t: { route?: { paidSpend?: { costUsd: number | null } | null } | null; generationReceipt?: { paid?: { costUsd: number | null } | null } | null } | undefined): number | null | undefined {
   const paid = t?.route?.paidSpend ?? t?.generationReceipt?.paid;
@@ -50,6 +50,8 @@ export function createRemoteRunner(d: RunnerDeps) {
   let stopped = false;
   /** The launcher's name of a message → her turn, while it is hers. */
   const mine = new Map<string, string>();
+  /** Messages being run now, and those he stopped before their reply had begun: such a reply is stopped as it begins. */
+  const running = new Set<string>(), stopSoon = new Set<string>();
   const post = (path: string, body: unknown) => f(`/launcher/tai/remote/${path}`, { method: 'POST', headers: HEADERS, body: JSON.stringify(body) });
   // Never keeps a process alive by itself (Node tests), and never spins: an answer that is not a real long-poll reply
   // (no `enabled` flag, or back sooner than a second with nothing in it) waits before asking again.
@@ -66,6 +68,7 @@ export function createRemoteRunner(d: RunnerDeps) {
     return a.by ? { approved: a.approved && canonicalJson(a.args) === canonicalJson(args ?? {}), by: a.by } : { approved: a.approved, atMac: true, by: 'owner on this Mac', args: a.args };
   };
   const approverFor = (deviceId: string, turnId: string): RemoteTurnContext['approve'] => async (capability, args) => {
+    if (['send', 'delete', 'spend'].includes(capability.effect)) return cardFor(deviceName(deviceId) ?? 'your phone')!(capability, args);   // from the older page too: approved at the Mac (A3.5)
     // F0.1: the phone shows exactly what would run, in words (a calendar event's title, day and times), plus the exact
     // arguments; it cannot edit them. The launcher binds the answer to this request id.
     const { text: summary, fields } = approvalSummary(capability, args ?? {});
@@ -85,12 +88,13 @@ export function createRemoteRunner(d: RunnerDeps) {
   /* v6.8.6.4 Gate 4 (TAI05): the phone gets TIA's final text as soon as the responder has finished it (textCompletedAt),
    * or the reply ended (heard, shown, interrupted, cancelled). It no longer waits for the Mac to finish SPEAKING it:
    * `done` and activeResponseId both last until the speech ends, so they are only the fallback. */
-  async function replyFor(turnId: string, done: Promise<void> | undefined): Promise<string | null> {
+  async function replyFor(turnId: string, done: Promise<void> | undefined, itemId: string): Promise<string | null> {
     let finished = false; void done?.then(() => { finished = true; }, () => { finished = true; });
     const end = Date.now() + (d.replyTimeoutMs ?? 120_000);
     for (;;) {
       const s = d.session(), i = s.turns.findIndex(t => t.id === turnId);
       const reply = i >= 0 ? s.turns.slice(i + 1).find(t => t.role === 'assistant') : undefined;
+      if (stopSoon.has(itemId) && reply?.role === 'assistant' && reply.responseId === s.activeResponseId) { stopSoon.delete(itemId); await d.stop?.(); continue; }
       if (reply && reply.role === 'assistant' && (reply.textCompletedAt != null || ['heard', 'text-only', 'interrupted', 'cancelled'].includes(reply.delivery) || (finished && !s.activeResponseId))) return reply.generatedText || reply.heardText || '';
       if (Date.now() > end || stopped) return reply && reply.role === 'assistant' ? reply.generatedText || null : null;
       await pause(150);
@@ -101,21 +105,23 @@ export function createRemoteRunner(d: RunnerDeps) {
   const names = new Map<string, string>();
   const deviceName = (id: string) => names.get(id) ?? null;
   async function handle(item: Item) {
-    names.set(item.deviceId, item.deviceName); setRemotePresence('responding', item.deviceName);   // U.4: from the real remote turn
+    running.add(item.id); names.set(item.deviceId, item.deviceName); setRemotePresence('responding', item.deviceName);   // U.4: from the real remote turn
     const origin: RemoteTurnContext = { kind: 'remote', deviceId: item.deviceId, deviceName: item.deviceName, via: item.via === 'ask' || item.via === 'link' ? item.via : 'page', lookSenses: item.lookSenses === true, approve: item.via === 'link' ? cardFor(item.deviceName) : approverFor(item.deviceId, item.id), validate: async c => { const r = await post('validate', { turnId: item.id, capabilityId: c?.id }); if (!r.ok) throw new Error('That remote request was stopped, expired or revoked.'); } };
     try {
       await origin.validate!();
       const out = await d.submit(item.text, origin);
       if (!out.accepted || !out.turnId) { await post('outbox', { id: item.id, status: 'refused', reason: out.reason ?? 'TIA did not take the message.' }); return; }
       mine.set(item.id, out.turnId); while (mine.size > 50) mine.delete(mine.keys().next().value!);
-      const reply = await replyFor(out.turnId, out.done), usd = spentOfReply(replyTo(out.turnId)), spent = usd === undefined ? {} : { spentUsd: usd };
+      const reply = await replyFor(out.turnId, out.done, item.id), usd = spentOfReply(replyTo(out.turnId)), spent = usd === undefined ? {} : { spentUsd: usd };
       await post('outbox', reply != null ? { id: item.id, status: 'answered', reply, ...spent } : { id: item.id, status: 'failed', reason: 'TIA did not finish a reply in time.', ...spent });
     } catch (e) {
       await post('outbox', { id: item.id, status: 'failed', reason: String((e as Error)?.message ?? e).slice(0, 200) }).catch(() => undefined);
-    } finally { setRemotePresence('idle'); }   // U.4: cleared when the remote interaction ends
+    } finally { running.delete(item.id); stopSoon.delete(item.id); setRemotePresence('idle'); }   // U.4: cleared when the remote interaction ends
   }
 
-  return { handle, replyTo, /** her turn for a phone's message, while it is known */ turnOf: (id: string) => mine.get(id) ?? null, stop: () => { stopped = true; setRemotePresence('idle'); } };
+  return { handle, replyTo, /** her turn for a phone's message, while it is known */ turnOf: (id: string) => mine.get(id) ?? null,
+    /** He stopped this message before her reply began: true when it is still being run, and its reply will not go on. */
+    stopAsItBegins: (id: string) => { if (!running.has(id)) return false; stopSoon.add(id); return true; }, stop: () => { stopped = true; setRemotePresence('idle'); } };
 }
 
 export function startRemoteRelay(d: RemoteRelayDeps): () => void {

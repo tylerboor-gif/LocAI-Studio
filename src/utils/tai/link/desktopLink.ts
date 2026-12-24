@@ -107,7 +107,7 @@ export function startDesktopLink(d: DesktopLinkDeps, o: Partial<Pick<Parameters<
   globalThis.document?.addEventListener?.('visibilitychange', seen); globalThis.document?.addEventListener?.('resume', client.wake);
   offs.push(() => { globalThis.document?.removeEventListener?.('visibilitychange', seen); globalThis.document?.removeEventListener?.('resume', client.wake); });
   const locks = (globalThis.navigator as Navigator | undefined)?.locks;
-  if (locks?.request) { const let_go = new AbortController(); void locks.request(TAB_LOCK, { mode: 'shared' }, () => new Promise<void>(done => { let_go.signal.addEventListener('abort', () => done(), { once: true }); })).catch(() => undefined); offs.push(() => let_go.abort()); }
+  if (locks?.request) { const let_go = new AbortController(); void locks.request(TAB_LOCK, { mode: 'shared' }, () => new Promise<void>(done => { if (let_go.signal.aborted) return done(); let_go.signal.addEventListener('abort', () => done(), { once: true }); })).catch(() => undefined); offs.push(() => let_go.abort()); }
   offs.push(startRemoteRelay({ ...d, resting: () => client.status().state === 'ready' }));
   client.start();
   return () => { if (!on) return; on = false; mind.stop(); composer?.stop(); client.stop(); for (const g of offs) g(); show({ status: OFF, chrome: null }); };

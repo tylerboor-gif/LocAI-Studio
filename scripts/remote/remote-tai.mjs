@@ -32,7 +32,7 @@ import { join } from 'node:path';
 import { REMOTE_PAGE } from './remote-page.mjs';
 import { zeroEgressLine } from '../zero-egress.mjs';
 import { homeKey, pairingWords, publicKeyOf } from './link-identity.mjs';
-import { createPhoneSpend } from './link-rules.mjs';
+import { approvalTier, createPhoneSpend } from './link-rules.mjs';
 import { refuseUpgrade } from './ws-frame.mjs';
 import { LINK } from './tia-link-protocol.mjs';
 import { TICKET_PATH } from './link-tickets.mjs';
@@ -58,6 +58,7 @@ const sha = (s) => createHash('sha256').update(String(s)).digest('hex');
 const sameHash = (a, b) => { try { return a.length === b.length && timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex')); } catch { return false; } };
 // eslint-disable-next-line no-control-regex -- strip control characters from owner/device-supplied labels
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n);
+const MAC_ONLY = new Set(['send', 'delete', 'spend']);
 const LOGIN = /^[^\s@]{1,64}@[^\s@]{1,190}$/;
 
 export const remoteDirFor = (selfRoot) => join(selfRoot, '.locai', 'tai', 'remote');
@@ -154,7 +155,12 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
   const SECURITY_HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' };
 
   async function handleRemote(req, res) {
-    const send = (code, body, type = 'application/json') => { res.writeHead(code, { 'Content-Type': type, ...SECURITY_HEADERS, ...(type.startsWith('text/html') ? { 'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" } : {}) }); res.end(type === 'application/json' ? JSON.stringify(body) : body); };
+    const send = (code, body, type = 'application/json') => {
+      // An answer that waited (a long poll) is looked at once more as it leaves: Zero-egress may have gone on meanwhile.
+      const why = egress(); if (why && body?.reason !== 'zero-egress') { code = 503; type = 'application/json'; body = { error: zeroEgressLine(why), reason: 'zero-egress' }; }
+      res.writeHead(code, { 'Content-Type': type, ...SECURITY_HEADERS, ...(type.startsWith('text/html') ? { 'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" } : {}) });
+      res.end(type === 'application/json' ? JSON.stringify(body) : body);
+    };
     let url; try { url = new URL(req.url || '/', 'http://remote.invalid'); } catch { return send(400, { error: 'Bad request.' }); }
     const path = url.pathname.replace(/\/{2,}/g, '/'), ticket = TICKET_PATH.exec(path), route = `${req.method} ${ticket ? `/link/v1/${ticket[1]}/<ticket>` : path}`;
     if (url.pathname !== path || path.includes('..') || path.includes('%')) { audit('refused', { route: 'malformed', reason: 'path' }); return send(404, { error: 'Not part of Remote TIA.' }); }
@@ -214,13 +220,15 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
         const t = turns.get(String(url.searchParams.get('id') ?? ''));
         if (!t || !(t.deviceId === d.id || t.via === 'ask')) return send(404, { error: 'No such message.' });
         const wait = Math.min(25_000, Math.max(0, Number(url.searchParams.get('wait')) || 0)), end = now() + wait;
-        while ((t.status === 'queued' || t.status === 'running') && now() < end && state.enabled) await new Promise((r) => setTimeout(r, 200));
+        while ((t.status === 'queued' || t.status === 'running') && now() < end && state.enabled && !egress()) await new Promise((r) => setTimeout(r, 200));
         return send(200, { id: t.id, status: t.status, reply: t.reply ?? null, reason: t.reason ?? null, origin: `remote:${t.deviceName}`, via: t.via ?? 'page', ...(t.deviceId !== d.id ? { text: t.text } : {}) });
       }
       case 'GET /remote/api/approvals': return send(200, { approvals: [...approvals.values()].filter((a) => !a.decision && visibleTo(a, d) && now() < a.expiresAt).map(({ waiters, deviceId, ...a }) => ({ ...a, fromThisDevice: deviceId === d.id })) });
       case 'POST /remote/api/approve': {
         const a = approvals.get(clean(body.id, 40));
         if (!a || !visibleTo(a, d) || a.decision || now() > a.expiresAt) return send(404, { error: 'That approval is no longer waiting.' });
+        // A3.5: what sends, deletes or spends is his to approve at the Mac, whichever page asks (its card is up there: remoteRelay.ts).
+        if (body.approved === true && MAC_ONLY.has(approvalTier(a.capabilityId, a.effect))) { audit('refused', { device: d.id, reason: 'mac-only' }); return send(403, { error: 'Something that sends, deletes or spends is approved at your Mac.', reason: 'mac-only' }); }
         settleApproval(a, body.approved === true, `owner on ${d.name}`, d.id); audit(body.approved === true ? 'approved' : 'declined', { device: d.id });
         return send(200, { ok: true, decision: a.decision });
       }
@@ -258,7 +266,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
           t = queueTurn(d, text, 'ask', link?.paidNow()); if (key) nonces.set(key, { turnId: t.id, at: now() });
         }
         const end = now() + Math.min(ASK_WAIT_MS, Math.max(1000, Number(body.waitMs) || ASK_WAIT_MS));
-        while ((t.status === 'queued' || t.status === 'running') && !pendingApprovalFor(t.id) && now() < end && state.enabled) await new Promise((r) => setTimeout(r, 200));
+        while ((t.status === 'queued' || t.status === 'running') && !pendingApprovalFor(t.id) && now() < end && state.enabled && !egress()) await new Promise((r) => setTimeout(r, 200));
         const link = linkFor(req, t.id), pend = pendingApprovalFor(t.id);
         if (pend) return send(200, { status: 'waiting-approval', reply: `Waiting for your approval in TIA: ${pend.title}. Open the link to approve or decline.`, link, approval: { title: pend.title, summary: pend.summary } });
         if (t.status === 'queued' || t.status === 'running') return send(200, { status: 'working', reply: 'TIA is still working on it. Open the link for the full answer.', link });
