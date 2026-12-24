@@ -25,7 +25,7 @@ If Opus 5.6 is refused with a message about data retention, that is Anthropic's 
 
 ## Know before you spend
 
-- **Grok 4.7 under Hard stop holds $3.00 a call** while it runs ($4.40 for a very long prompt) and gives back what it did not use. xAI's output limit does not cover its thinking, so nothing less is a true maximum. With less than that left, the job stops before Grok is asked.
+- **In a Hub job under Hard stop, Grok 4.7 holds $3.00 a call** while it runs ($4.40 for a very long prompt) and gives back what it did not use. xAI's output limit does not cover its thinking, so nothing less is a true maximum. With less than that left, the job stops before Grok is asked.
 - The five Hub fixes are proven by tests, not yet by a real job of yours.
 
 ## Status and links

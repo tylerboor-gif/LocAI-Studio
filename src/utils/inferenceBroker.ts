@@ -305,9 +305,10 @@ export async function inferenceFetch(meta: InferenceRequestMeta, input: RequestI
             /* v6.8.8.12 Gate Z.0 — cause of "Pricing is unknown" on a Grok seat whose price and cap were both known
                (job_my0piuiv_dl2p): xAI's cap leaves reasoning out, so Hard Stop had no maximum to hold and refused. Where the
                model's record states its context window there is one, and Hard Stop reserves it; the unused part is released when
-               the call settles. Every other wallet is compared with the cap's cost, as before. */
+               the call settles. Every other wallet is compared with the cap's cost, as before. The Hub's requests only: a Roundtable
+               seat with an unproven cap is still skipped by name under Hard Stop. */
             else if(!admission.potentialHostedTools.length||withheld){
-              const whole=budgetRefs(meta.budget).some(b=>b.mode==='hard')?windowBoundUsd(meta.provider,meta.model,body,admission.baseUsd,retained):null;
+              const whole=meta.surface==='hub'&&budgetRefs(meta.budget).some(b=>b.mode==='hard')?windowBoundUsd(meta.provider,meta.model,body,admission.baseUsd,retained):null;
               if(whole==null)meta={...meta,strictBoundUnproven:true};
               else{meta={...meta,wireBounded:true,wireBoundUsd:whole,capBoundUsd:Math.max(admission.baseUsd,meta.estimatedCostUsd??0)};bound=whole;}
             }

@@ -118,6 +118,13 @@ await provesAsync({ claim, id: ID('g6.a_provider_with_an_unproven_cap_and_no_win
   assert.equal(sent.length, before);
 });
 
+await provesAsync({ claim, id: ID('g7.outside_the_hub_hard_stop_still_refuses_grok_by_name'), evidence: ['production-behavior', 'wire-request'], sourceRef: 'inferenceFetch strictBoundUnproven' }, async () => {
+  const before = sent.length;
+  await assert.rejects(() => inferenceFetch({ actionId: 'z0-table', surface: 'roundtable', provider: 'xai', model: 'grok-4.7', endpoint: '/chat/completions', budget: { id: 'z0-table', mode: 'hard', ceilingUsd: 50 } }, '/chat/completions', { body: JSON.stringify({ model: 'grok-4.7', messages: [{ role: 'user', content: 'hi' }], max_tokens: 1000 }) }),
+    (e: unknown) => e instanceof UnknownPricingBudgetError && /does not document a finite maximum/.test((e as UnknownPricingBudgetError).unresolvedDimensions.join(' ')));
+  assert.equal(sent.length, before);
+});
+
 proves({ claim, id: ID('b1.window_bound_is_null_for_an_unknown_model_and_priority_doubles_it'), evidence: 'production-behavior', sourceRef: 'billingEnvelope.windowBoundUsd' }, () => {
   const body = { model: 'grok-4.7', messages: [{ role: 'user', content: 'hi' }], max_tokens: 32768 };
   assert.equal(windowBoundUsd('xai', 'grok-unheard-of', body, 0.2), null);
