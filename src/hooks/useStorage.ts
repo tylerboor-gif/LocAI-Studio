@@ -16,9 +16,9 @@ export const VIDEO_MODES_GLOBAL = ['image-to-video', 'text-to-video', 'video-edi
 
 /** xAI's key: LocAI Vault's mark when the Mac's Keychain has it (utils/vaultClient.ts), else this browser's cookie. */
 export function getApiKey(): string { return vaultKeyFor('xai') || readApiKeyCookie(); }
-/** The key this browser itself holds, whatever the Keychain has. */
+/** The key this browser itself holds, whatever the Keychain has; '' where there is no browser (TIA Home). */
 export function readApiKeyCookie(): string {
-  const match = document.cookie.match(new RegExp(`${API_KEY_COOKIE}=([^;]+)`));
+  const match = (typeof document === 'undefined' ? '' : document.cookie ?? '').match(new RegExp(`${API_KEY_COOKIE}=([^;]+)`));
   return match ? decodeURIComponent(match[1]) : '';
 }
 

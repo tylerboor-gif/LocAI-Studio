@@ -9,6 +9,10 @@ import { ConversationRail } from '../../src/components/ConversationRail';
 import {ChatPage} from '../../src/pages/Chat';
 import {exportMessageFrom} from '../../src/utils/conversationExport';
 import {provesAsync, finishEvidenceSuite } from '../support/evidence';
+/* v6.8.8.13 s3: what is waited for is the page's own state, not a number of milliseconds: a fixed 80 ms lost to other lane processes on the
+   CI Mac (run 51660801347). What must be true is still asserted after it. */
+const sendButton=(root:TestRenderer.ReactTestRenderer)=>root.root.findAllByType('button').find(b=>b.props.onClick?.name==='handleSend');
+const until=async(ok:()=>unknown)=>{for(const end=Date.now()+10_000;!ok()&&Date.now()<end;)await act(async()=>{await new Promise(r=>setTimeout(r,10));});};
 await provesAsync({ claim:'interact.navigation', id:'nav.meaningful_count_and_header_actions', evidence:['production-mount','production-behavior'], sourceRef:'conversationStore → ConversationNavSiblings / ConversationRail' }, async () => {
   await __clearConversationsForTests(); await ensureConversationsLoaded();
   createConversation('gpt-chat','openai',{title:'New chat'});
@@ -67,7 +71,7 @@ await provesAsync({claim:'interact.navigation',id:'v6834.corrective.dispatch_mod
  let history:any[]=[];let selected='claude-haiku-5-5',wireModel='';let root!:TestRenderer.ReactTestRenderer;
  const sendFn=async(_key:any,_messages:any,opts:any,onChunk:any,_search:any,onDone:any)=>{wireModel=opts.model;onChunk('Fixture response');onDone({inputTokens:1,outputTokens:1,cost:0,receipt:{confidence:'derived',usd:0}});};
  function Harness(){const [messages,setMessages]=useState<any[]>([]),[input,setInput]=useState('Hello fixture');history=messages;return <ChatPage sessionKey="model-dispatch" apiKey="fixture" provider="anthropic" apiBase="/anthropic" config={{model:selected,temperature:.7,maxTokens:1000,systemPrompt:'',webSearch:false} as any} messages={messages} setMessages={setMessages} input={input} setInput={setInput} onSpend={()=>{}} costPer1M={[.1,.5]} sendFn={sendFn as any}/>;}
- await act(async()=>{root=TestRenderer.create(<Harness/>);});await act(async()=>{await new Promise(r=>setTimeout(r,80));});const send=root.root.findAllByType('button').find(b=>b.props.onClick?.name==='handleSend');assert.ok(send);assert.equal(send.props.disabled,false);await act(async()=>send.props.onClick());assert.equal(wireModel,'claude-haiku-5-5');assert.equal(history.find(m=>m.role==='assistant').effectiveModel,wireModel);
+ await act(async()=>{root=TestRenderer.create(<Harness/>);});await until(()=>sendButton(root)?.props.disabled===false);const send=root.root.findAllByType('button').find(b=>b.props.onClick?.name==='handleSend');assert.ok(send);assert.equal(send.props.disabled,false);await act(async()=>send.props.onClick());assert.equal(wireModel,'claude-haiku-5-5');assert.equal(history.find(m=>m.role==='assistant').effectiveModel,wireModel);
  selected='claude-opus-5-5';await act(async()=>root.update(<Harness/>));assert.equal(history.find(m=>m.role==='assistant').effectiveModel,'claude-haiku-5-5');await act(async()=>root.unmount());
 });
 await provesAsync({claim:'conversation.tools.shared_disclosure',id:'v6834.corrective.haiku_tools_in_own_bubble_and_reload',evidence:['production-mount','production-callsite','wire-request'],sourceRef:'ChatPage actual send → Haiku SSE / tool loop → assistant message → shared ToolDisclosure / InterleavedTurn → durable conversation reload'},async()=>{
@@ -126,9 +130,9 @@ await provesAsync({claim:'conversation.tools.shared_disclosure',id:'v6834.correc
   for(const row of rows)await act(async()=>row.findByProps({className:'tool-disclosure-head'}).props.onClick());
  }
  try{
-  await act(async()=>{root=TestRenderer.create(<Harness/>);});await act(async()=>{await new Promise(r=>setTimeout(r,80));});
+  await act(async()=>{root=TestRenderer.create(<Harness/>);});await until(()=>sendButton(root)?.props.disabled===false);
   const send=root.root.findAllByType('button').find(b=>b.props.onClick?.name==='handleSend');assert.ok(send&&!send.props.disabled);let pending!:Promise<void>;
-  await act(async()=>{pending=send.props.onClick();await new Promise(r=>setTimeout(r,30));});
+  await act(async()=>{pending=send.props.onClick();});await until(()=>round===3&&history.at(-1)?.toolEvents?.length===6);
   assert.equal(round,3);assert.equal(history.at(-1).isStreaming,true,'tool evidence visible before final prose completes');await inspectBubble(bubbles().at(-1));
   await act(async()=>{releaseFinal();await pending;});
   assert.equal(round,3);assert.equal(executed,1,'denied tool not executed');const response=history.filter(m=>m.role==='assistant').at(-1)!;

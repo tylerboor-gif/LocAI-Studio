@@ -1,11 +1,11 @@
 # v6.8.8.13 session 3: TIA Home runs with no window open, and the provider keys can move into the Mac's Keychain (NOT RELEASED; `claude/stoic-wright-a45yj5`, from `main` `4a4e4ff5`)
 
-Kickoff: [SESSION_3](docs/build-contract/v6.8.8.13/SESSION_3.md). Report: [GATE_S3](docs/build-contract/v6.8.8.13/GATE_S3.md). CI: running for this commit. **Swift:** one slot in `Vault/VaultRules.swift`; only LocAI Vault is rebuilt. No provider was called; $0. `package.json` stays 6.8.8.12.
+Kickoff: [SESSION_3](docs/build-contract/v6.8.8.13/SESSION_3.md). Report: [GATE_S3](docs/build-contract/v6.8.8.13/GATE_S3.md). CI run [51660801347](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51660801347) on `d15ac882` was red on 2 test files, both fixed; the fix's run is under way. **Swift:** one slot in `Vault/VaultRules.swift`; only LocAI Vault is rebuilt. No provider was called; $0. `package.json` stays 6.8.8.12.
 
 | Gate | State |
 |---|---|
 | Gate 0: the `xai-mgmt` slot; Mac TIA's spend tracked and never limited; Close on Thought; why a tab read saw what it saw; Ty's rulings written down | `4cb1273a` (skip marker) |
-| Gate A: findings, minutes and choices on the Mac; TIA Home (`scripts/tai-home/`), one mind at a time, the Mac kept awake on wall power | `cdeccf08` (skip marker) and the commit this is in, the CI push |
+| Gate A: findings, minutes and choices on the Mac; TIA Home (`scripts/tai-home/`), one mind at a time, the Mac kept awake on wall power | `cdeccf08` (skip marker) and `d15ac882`, the CI push; its fix is the commit after it |
 | Gate B: the launcher's `/vault/*` routes; every provider call with a kept key goes through LocAI Vault; the card that moves the keys; the rebuild check | the same |
 
 Ty's rulings (24 December, afternoon): xAI's account-page key gets a slot of its own (`xai-mgmt`), which replaces the morning's decision to leave it out. Mac TIA has no dollar limit and is tracked only; the Hub's and the Roundtable's limits and every approval stay. **Zero-egress is a switch for this Mac's desktop, where TIA Home lives, and it shuts out the paired phone;** session 4 enforces the phone's part at its door (`:8891`).
