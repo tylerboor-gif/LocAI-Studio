@@ -2,9 +2,9 @@
 
 Kickoff: [SESSION_3](SESSION_3.md). Plan: [PLAN](PLAN.md). Branch `claude/stoic-wright-a45yj5`, from session 2's tip `53a3169a`. `package.json` stays 6.8.8.12. No provider was called; $0. Built and checked on Linux: nothing here is owner-Mac acceptance.
 
-**CI:** run [51660801347](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51660801347) on `d15ac882` was red on 2 test files, both fixed: a page without a cookie stopped the new key card, and an older test expected a web errand from a Gemini model that has no computer use. The fix's run goes up with this commit; its result is recorded right after it.
+**CI:** run [51660801347](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51660801347) on `d15ac882` was red on 2 test files, both fixed: a page without a cookie stopped the new key card, and an older test expected a web errand from a Gemini model that has no computer use. The fix's run [51663689270](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51663689270) on `7c1daabf`: **green**. Together they cover every change here.
 
-**Swift:** one file changed, `Vault/VaultRules.swift`, by one slot. Only LocAI Vault is rebuilt. The change was compiled with Swift 6.2 here, and all 39 scenarios of LocAI Vault's simulation pass.
+**Swift:** one file changed, `Vault/VaultRules.swift`, by one slot. Only LocAI Vault is rebuilt. The change was compiled with Swift 6.2 here, and all 39 scenarios of LocAI Vault's simulation pass. The CI Mac built it and passed the same simulation.
 
 | Item | State | Where |
 |---|---|---|
@@ -86,5 +86,7 @@ It then checked those fixes. All nine hold; it found four loose ends in them, cl
 ## Tests
 
 New: 14 test files and one stand-in for the launcher, each in [TEST_DISPOSITION](../../TEST_DISPOSITION.md) with what it holds. Run here, by your rule only the new ones and those the change touches directly: the new files, about 100 older ones that use the changed code, and 55 that read the source as text. All pass but two that need a Swift compiler on the PATH; the CI Mac runs those. The push's full list of related files (672) is the CI Mac's, not run here.
+
+One check did not run on the CI Mac, because Chromium could not be installed there: the job lease's lock in two browser pages. It was run here on the final code and passes.
 
 Also run here: the typecheck, the design check, the artifact check, the boot check (56 views, 0 problems), and LocAI Vault's 39 scenarios against the real Swift. For the milestone grid: `src/utils/bench/suites.ts` and `vite.config.ts` (E1), and `src/utils/tai/home/homeMind.ts`, which `scripts/tai-home/home.test.mjs` runs as a process of its own, where the lane's map does not see it.

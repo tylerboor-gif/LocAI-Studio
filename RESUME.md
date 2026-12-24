@@ -2,7 +2,7 @@
 
 > **Swift: only `LocAI Vault.app` is rebuilt.** It takes about 4 seconds and holds no macOS privacy permission, so macOS asks for none. LocAI Voice, LocAI Senses, LocAI Browser and the Shape helper are not touched.
 
-**CI:** running for this commit. Wait for the green link here before you begin.
+**CI is green:** run [51663689270](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51663689270) on `7c1daabf`. You can begin.
 
 ## First, before you move a real key (2 minutes)
 
