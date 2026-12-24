@@ -20,7 +20,7 @@ export interface DowntimeGate {
   run(d: Pick<CleanupDeps, 'mayContinue'>): Promise<CleanupResult>;
   count?(name: string): void;
 }
-export type DowntimeOutcome = { ran: false; why: 'not-a-timer-beat' | 'busy-already' | 'not-due' | 'conversation-or-idle-off' | 'mac-busy' | 'github-not-connected' | 'github-unavailable' } | { ran: true; result: CleanupResult };
+export type DowntimeOutcome = { ran: false; why: 'zero-egress' | 'not-a-timer-beat' | 'busy-already' | 'not-due' | 'conversation-or-idle-off' | 'mac-busy' | 'github-not-connected' | 'github-unavailable' } | { ran: true; result: CleanupResult };
 
 let running = false;
 export async function cleanupInDowntime(reason: BeatReason, g: DowntimeGate): Promise<DowntimeOutcome> {

@@ -160,7 +160,7 @@ async function main() {
   });
 
   /* e. nothing that ships names the banner, but the one comment that says it is gone */
-  provesStatic({ claim: C.claim, id: 'v68813.s1.g02.banner-unnamed', sourceRef: 'src/, scripts/, public/, server/' }, () => {
+  provesStatic({ claim: undefined as never, id: 'v68813.s1.g02.banner-unnamed', sourceRef: 'src/, scripts/, public/, server/' }, () => {
     const named = ['src', 'scripts', 'public', 'server'].filter(d => existsSync(resolve(ROOT, d))).flatMap(walk)
       .filter(p => /\.(tsx?|mjs|js|html)$/.test(p) && !/\.test\.mjs$|fixtures|hubFixtures\.ts$/i.test(p))
       .flatMap(p => read(p).split('\n').filter(l => l.includes('grok.com/grok-app-builder')).map(() => relative(ROOT, resolve(ROOT, p))));

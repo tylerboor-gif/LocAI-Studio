@@ -233,12 +233,12 @@ function refusalFor(c: TaiCapability, req: DispatchRequest, letTaiDecide: boolea
     const missing = missingLimit();
     if (missing) return missing;
   }
-  // v6.8.6.3 Gate A (A04): Zero-egress refuses everything whose residency is not this Mac; unreadable cloud settings
-  // refuse every cloud lane. Checked here, at the one execution point, whatever asked.
-  if (c.residency !== 'this-mac' || c.method === 'cloud-lane') {
-    const prefs = loadCloudPrefs();
-    if (prefs.zeroEgress) return `${c.title} can’t run: Zero-egress is on, so nothing leaves this Mac.`;
-    if (c.method === 'cloud-lane' && prefs.unreadable) return `${c.title} can’t run: ${cloudBlockedReason(prefs)}`;
+  // v6.8.6.3 Gate A (A04): Zero-egress refuses everything whose residency is not this Mac. Checked here, at the one execution
+  // point, whatever asked. v6.8.8.13 s1: settings that cannot be read refuse the same (they refused cloud lanes only), and so
+  // does an ability that runs on this Mac and sends something out (`egress`: a page opened in his browser, his own shortcut that sends).
+  if (c.residency !== 'this-mac' || c.method === 'cloud-lane' || c.egress) {
+    const why = cloudBlockedReason(loadCloudPrefs());
+    if (why) return `${c.title} can’t run: ${why}`;
   }
   if (req.requestedBy === 'apple-tool-call') {
     if (req.exec || req.readinessCheckedByBinding || req.beforeExecute) return 'A model cannot supply an implementation or skip readiness.';

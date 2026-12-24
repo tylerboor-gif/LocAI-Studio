@@ -265,9 +265,9 @@ export function CloudSettingsBanner() {
   const p = loadCloudPrefs();
   if (!p.unreadable) return null;
   return <div className="tai-cloud-unreadable" role="alert" data-tai-cloud-unreadable>
-    <p className="tai-fine">{p.unreadable} Until you choose, no cloud lane runs: Apple Cloud and MacGPT are off and nothing escalates.</p>
+    <p className="tai-fine">{p.unreadable} Until you choose, Zero-egress is on: no cloud or paid model is asked, and nothing leaves this Mac.</p>
     <ButtonRow className="tai-cloud-unreadable-actions">
-      <Button size="sm" onClick={() => saveCloudPrefs({ appleCloud: false, autoEscalate: false, macgptShare: false, zeroEgress: false })} data-tai-cloud-resolve="off">Keep cloud off</Button>
+      <Button size="sm" onClick={() => saveCloudPrefs({ appleCloud: false, autoEscalate: false, macgptShare: false, zeroEgress: true })} data-tai-cloud-resolve="off">Keep everything on this Mac</Button>
       <Button size="sm" variant="quiet" onClick={() => saveCloudPrefs({ ...CLOUD_PREF_DEFAULTS })} data-tai-cloud-resolve="defaults">Use the defaults</Button>
     </ButtonRow>
   </div>;

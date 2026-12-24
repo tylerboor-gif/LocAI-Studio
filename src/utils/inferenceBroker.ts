@@ -1,5 +1,6 @@
 import { reasoningWithinCap } from './modelContract';
 import { announceModelReply } from './modelReplies';
+import { refuseEgress } from './egressDoor';
 import {BudgetExceededError,UnknownPricingBudgetError} from './budgetErrors';
 export {BudgetExceededError,UnknownPricingBudgetError} from './budgetErrors';
 import {economicSnapshot,hydrateBudgets,admitBudgetRequest,markBudgetDispatched,annotateBudgetRequest,reconcileBudgetRequest,resetTurnBudget,flushBudgetWrites,type BudgetAdmission,type EconomicExposure,type DurableBudgetRef,type EconomicProvenance} from './durableBudget';
@@ -251,6 +252,9 @@ async function recordBrokerSaw(meta: InferenceRequestMeta, body: unknown, trace:
 }
 
 export async function inferenceFetch(meta: InferenceRequestMeta, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  /* v6.8.8.13 s1 (Gate 0.3): Zero-egress covers every provider call, whoever asks (Interact, Projects, Roundtable, Compare, the
+     Hub, TIA). Refused here, before a dollar is reserved or a trace row begun; the page's door (egressDoor.ts) stands under it. */
+  refuseEgress(input);
   if (meta.provider === 'openai' && (/sora/i.test(meta.model ?? '') || (/\/videos/.test(meta.endpoint ?? '') && init?.method === 'POST')) && Date.now() >= Date.parse('2026-09-24T00:00:00Z')) throw new Error('Sora creation is retired (24 September 2026). Historical Gallery videos remain available.');
   await hydrateBudgets(budgetRefs(meta.budget));
   const availabilityGeneration = connectionGeneration(meta.provider);

@@ -10,6 +10,7 @@
 // does not repeat the key-change fetches App already makes at launch. Every successful list read, from any caller,
 // marks its provider checked (recordRawCatalog calls noteCatalogChecked), so "last checked" is the real last read.
 import type { Provider } from './modelCapabilities';
+import { zeroEgressBlocks } from './tai/cloudPrefs';
 
 /** How often every keyed provider's model list is read again while LocAI runs. */
 export const MODEL_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
@@ -65,7 +66,7 @@ let running = false;
  * `freshMs`. Jobs run side by side; one failing never stops another. Returns the providers it asked.
  */
 export async function runModelCheck(jobs: ModelCheckJobs, opts: { now?: () => number; freshMs?: number } = {}): Promise<Provider[]> {
-  if (running) return [];
+  if (running || zeroEgressBlocks()) return [];   // v6.8.8.13 s1 (Gate 0.3): not asked, so not a failed check; the last answer stands
   running = true;
   const now = opts.now ?? Date.now, freshMs = opts.freshMs ?? MODEL_CHECK_FRESH_MS;
   try {

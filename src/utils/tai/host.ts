@@ -10,7 +10,7 @@ import { asQwenBrain } from './brains/qwenBrain';
 import { createDeepSeat, loadDeepBrain, subscribeDeepBrain } from './brains/deepSeat';
 import { hybridLabel } from './brains/deepBrainNames';
 import { loadDeepFallback } from './brains/deepChoice';   // v6.8.8.11 s3 (Gate C)
-import { cloudBlockedReason } from './cloudPrefs';
+import { cloudBlockedReason, subscribeCloudPrefs, zeroEgressChosen } from './cloudPrefs';
 import { readPccAccount } from './brains/pccAccount';
 import { PCC_DEEP_MANIFEST } from './brains/manifests';
 import { keepTeacherAsk, keepExample } from './teacher/teacher';
@@ -177,7 +177,16 @@ async function liveCameraLook(o: { what: string; signal: AbortSignal; sessionId?
   }
 }
 /** v6.8.6.3 Gate A (A04): Zero-egress means nothing leaves this Mac, so a cloud voice session does not connect. */
-const zeroEgressBlocksSession = () => loadCloudPrefs().zeroEgress ? 'Zero-egress is on, so nothing leaves this Mac: this cloud voice session was not connected. Turn Zero-egress off in Abilities to use it.' : null;
+const zeroEgressBlocksSession = () => { const why = cloudBlockedReason(); return why ? `${why.replace(/\.$/, '')}: this cloud voice session was not connected. ${zeroEgressChosen() ? 'Turn Zero-egress off' : 'Choose again'} in Abilities to use it.` : null; };
+/* v6.8.8.13 s1 (Gate 0.3). Cause: Zero-egress was asked only as a session starts, so turning it on in the middle of a cloud voice
+   conversation left the microphone streaming to Google or xAI until the session's limit. It ends there and then; a
+   conversation held on this Mac goes on (its deep turns are refused as they are asked). */
+export function endCloudVoiceOnZeroEgress(controller: Pick<TaiSessionController, 'getSnapshot' | 'stop'>): () => void {
+  return subscribeCloudPrefs(() => {
+    const s = controller.getSnapshot(), cloudVoice = s.privacy.egress === 'google-live' || s.privacy.egress === 'xai-realtime';
+    if (cloudVoice && s.state !== 'stopped' && s.state !== 'idle' && cloudBlockedReason()) void controller.stop('Zero-egress was turned on');
+  });
+}
 export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: TaiSessionV1) => void; getXaiApiKey?: () => string | undefined; getEvidenceContext?: () => EvidenceContext; route?: TurnRouter; onHybridEvent?: (e: HybridEvent) => void; senses?: HybridSenses;
   /** v6.8.5.2 — the TAI model-card settings (defaults to the saved ones). Per-turn values are read at each turn; session-bound
    *  ones (Apple guardrails, Gemini activity detection) are read when a session's adapter is created, i.e. at Start. */
@@ -335,6 +344,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     opts.observe?.(e, s);
     if (e.type === 'error' && s.state === 'error' && endsOnError.has(s.mode)) queueMicrotask(() => void controller.stop('Adapter connection ended'));
   } });
+  endCloudVoiceOnZeroEgress(controller);
   /* v6.8.8.9 s5 (0.1e): the last step of the warm walk at LocAI's start: the local model in the seat, loaded with its stable
      start read, left loaded for his first conversation. Not seated: nothing. */
   return Object.assign(controller, { warmLocalSeat: async (signal: AbortSignal): Promise<string> => (loadDeepBrain() === 'qwen' ? (await localSeatResponder().warmStart?.(signal)) ?? 'none' : 'not-seated') });

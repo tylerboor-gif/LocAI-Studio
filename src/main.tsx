@@ -1,3 +1,4 @@
+import './utils/egressDoorInstall'   // v6.8.8.13 s1 (Gate 0.3): first, before anything can ask the network
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { CrashGuard } from './components/CrashGuard'

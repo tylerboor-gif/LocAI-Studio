@@ -24,6 +24,7 @@ import { join, isAbsolute } from 'node:path';
 import { createConnection } from 'node:net';
 import { createQwenService } from './locai-qwen-service.mjs';
 import { createGeminiLiveBroker } from './locai-gemini-live-broker.mjs';
+import { ZERO_EGRESS_UNREADABLE } from './zero-egress.mjs';
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 const MAX_JSON = 256 * 1024;
@@ -164,7 +165,8 @@ export function createGovernorService({ selfRoot, envValue, log = () => {}, spaw
 export function createLocalServices(opts) {
   const governor = createGovernorService(opts);
   const qwen = createQwenService(opts);
-  const geminiLive = createGeminiLiveBroker(opts);
+  // v6.8.8.13 s1 (Gate 0.3): his setting is TIA's store's (locai-tai-services.mjs egressWhy); until that is loaded, nothing leaves.
+  const geminiLive = createGeminiLiveBroker({ ...opts, egress: async () => { const t = tai ?? await taiReady.catch(() => null); return t ? t.egressWhy() : ZERO_EGRESS_UNREADABLE; } });
   const extra = [];
   /* v6.8.3 Gate B — TAI speech helper + xAI secret broker (lazy import keeps Gate A tests independent). */
   let tai = null;

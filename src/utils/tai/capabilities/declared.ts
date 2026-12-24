@@ -205,8 +205,11 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
   /* v6.8.8.8 s3 (Gate C2): play something he names, in Music from his library (Music's own scripting), else Music's search
      for it; Spotify: its search. She never says it is playing unless it is. (C3): a page or a search in his browser, http
      or https only. (C4, Ty 12-09: "I don't know if I need that for turning on a song or googling something"): opening an
-     app, media control, playing something named and a page or a search run On her own by default; a pill he set stands. */
-  { id: 'mac.media.play', title: 'Play something you name', description: 'Plays a song, album, artist or playlist you name from your Music library; if it is not there, or in Spotify, she opens the app\u2019s search for it and says so.', method: 'native-sense',
+     app, media control, playing something named and a page or a search run On her own by default; a pill he set stands.
+     v6.8.8.13 s1 (Gate 0.3): a page or a search in his browser sends his words out from there (`egress`), so with Zero-egress on it
+     does not run (dispatch.ts); it was declared as sending nothing. A play runs from his Music library and looks nothing up then
+     (mac/commands.ts). */
+  { id: 'mac.media.play', title: 'Play something you name', description: 'Plays a song, album, artist or playlist you name from your Music library; if it is not there, or in Spotify, she opens the app\u2019s search for it and says so. With Zero-egress on, your library only.', method: 'native-sense',
     binding: { app: 'senses', module: 'media', op: 'play', handler: 'mac.media.play' },
     inputs: { type: 'object', fields: [{ name: 'app', kind: 'enum', required: true, description: 'Which app.', choices: ['music', 'spotify'] }, { name: 'what', kind: 'string', required: true, description: 'What you named, as you said it.', maxChars: 120 }, { name: 'kind', kind: 'enum', required: true, description: 'What it is.', choices: ['artist', 'album', 'song', 'playlist', 'unsure'] }] },
     outputs: { type: 'text', maxChars: 200 }, effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
@@ -214,7 +217,7 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
   { id: 'mac.browser.open', title: 'Open a page or a search', description: 'Opens a web page or a search in your default browser, or the one you name, when you ask. Web addresses only; she does not read the page back.', method: 'native-sense',
     binding: { app: 'senses', module: 'apps', op: 'openURL', handler: 'mac.browser.open' },
     inputs: { type: 'object', fields: [{ name: 'url', kind: 'string', required: true, description: 'The http or https address to open.', maxChars: 2000 }, { name: 'browser', kind: 'string', required: false, description: 'The browser you named.', maxChars: 80 }] },
-    outputs: { type: 'text', maxChars: 200 }, effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
+    outputs: { type: 'text', maxChars: 200 }, effect: 'create', residency: 'this-mac', egress: 'The address, or your search words, go to that site in your browser.', cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'native', app: 'senses', module: 'apps' }, consentFrom: { kind: 'none-needed' }, defaultChoice: 'free', switchFrom: 'capability' },
   /* v6.8.8.7 s4 (Gate C1): his timers, held by the launcher; LocAI's own (configure: free, no Activity row). */
   { id: 'timer.set', title: 'Set a timer', description: 'Sets a timer when you ask (up to five at once); at zero she rings and says so, and a notification shows if LocAI is closed.', method: 'host-rule',

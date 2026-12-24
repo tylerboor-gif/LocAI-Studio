@@ -42,6 +42,9 @@ await provesAsync({ claim: ['v685.broker_protocol', 'v685.native_client_trace'],
     assert.equal(frames.at(-1).t, 'result'); assert.equal(frames.at(-1).receipt.consentRef, 'c-1');
     assert.equal((await call(srv.port, '/tai/native/invoke', { app: 'senses', module: 'camera', op: 'still' })).status, 403, 'a module the app does not have is refused by policy before any call');
     assert.equal((await call(srv.port, '/tai/native/invoke', { app: 'shell', module: 'system', op: 'ping' })).status, 422);
+    // v6.8.8.13 s1: a page never reaches the keys, and never puts sound in her ears (what comes in there is heard as him)
+    assert.equal((await call(srv.port, '/tai/native/invoke', { app: 'vault', module: 'vault', op: 'status' })).status, 422);
+    for (const op of ['holdForRemote', 'releaseFromRemote', 'remoteAudioStart', 'remoteAudioChunk', 'remoteAudioEnd']) { const r = await call(srv.port, '/tai/native/invoke', { app: 'voice', module: 'voice', op }); assert.equal(r.status, 403, op); assert.match(await r.text(), /Only a paired phone may take her ears/, op); }
     // Closing the request is the browser's abort path: the launcher cancels the call in the app.
     await new Promise<void>((resolve) => {
       const req = request({ host: '127.0.0.1', port: srv.port, path: '/tai/native/invoke', method: 'POST', headers: H }, (res) => { res.once('data', () => {}); setTimeout(() => { req.destroy(); resolve(); }, 20); });
@@ -102,8 +105,12 @@ await provesAsync({ claim: ['v685.broker_supervision'], id: 'v685.m1.native_chec
   const root = mkdtempSync(join(tmpdir(), 'locai-native-check-'));
   mkdirSync(join(root, 'scripts'), { recursive: true }); cpSync(join(process.cwd(), 'scripts', 'tai-native'), join(root, 'scripts', 'tai-native'), { recursive: true });
   writeFileSync(join(root, 'package.json'), JSON.stringify({ version: '6.8.5' }));
+  cpSync(join(process.cwd(), 'scripts', 'alibaba-mediation.mjs'), join(root, 'scripts', 'alibaba-mediation.mjs'));   // v6.8.8.13 s1: the stand-ins' operations list reads it (vault-rules.mjs)
   const r = await runNativeCheck({ selfRoot: root, fixture: true });
   assert.match(r.verdict, /^PASS/); assert.ok(r.restart.restartedInMs >= 0); assert.equal(r.apps.voice.identity.microphone, 'granted'); assert.equal(r.appleModel.state, 'available', 'loop B: Apple model readiness is in the report');
+  // v6.8.8.13 s1 (A1): LocAI Vault starts on its own pipes; a made-up key is saved and removed
+  assert.equal(r.apps.vault.launch.bundle, 'local.locai.vault'); assert.deepEqual(r.apps.vault.keychain, { signingMode: 'self-signed', saved: 0, tried: true });
+  assert.doesNotMatch(JSON.stringify(r), /made-up-[0-9a-f]{24}/, 'the made-up key is not in the report');
   const raw = readFileSync(join(root, '.locai', 'native', 'report.json'), 'utf8'); const saved = JSON.parse(raw);
   assert.equal(saved.schema, 'locai-native-report/1'); assert.equal(saved.locaiVersion, '6.8.5'); assert.match(saved.check.verdict, /^PASS/);
   assert.doesNotMatch(raw, /"token"|[0-9a-f]{64}/, 'no launch token in the report');

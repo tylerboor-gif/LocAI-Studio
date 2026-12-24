@@ -17,7 +17,7 @@
 // Unreadable or damaged: all off until he saves a choice (fail closed, as cloudPrefs.ts). A "camera" field saved by
 // session 3 is ignored.
 import { taiPrefGet, taiPrefSet } from './prefsStore';
-import { loadCloudPrefs } from './cloudPrefs';
+import { cloudBlockedReason, loadCloudPrefs } from './cloudPrefs';
 import { paidMaySee } from './brains/paidSight';
 import { capabilitySwitchOn } from './shortcutPrefs';
 import { browserUseAllowed } from './browser/browserUsePrefs';
@@ -58,7 +58,8 @@ export const cloudLookAllowed = (): boolean => !loadCloudPrefs().zeroEgress && c
 export const realtimeLookAllowed = (): boolean => realtimeToolsAllowed() && cloudLookAllowed();
 /** Why a realtime cloud voice may not connect now, in his words, or null. */
 export function realtimeVoicesBlockedReason(): string | null {
-  if (loadCloudPrefs().zeroEgress) return 'Zero-egress is on, so nothing leaves this Mac: a cloud voice does not connect.';
+  const why = cloudBlockedReason();
+  if (why) return `${why.replace(/\.$/, '')}: a cloud voice does not connect.`;
   if (!loadRealtimePrefs().voices) return 'Turn on Cloud voice sessions under Abilities › Overview › Spending money to start this cloud voice session.';
   return null;
 }

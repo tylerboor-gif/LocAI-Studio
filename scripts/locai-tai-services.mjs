@@ -59,7 +59,8 @@ import { createActivityStore, activityDirFor } from './tai-store/activity.mjs';
 import { createBackgroundRetiredRoute, backgroundDirFor } from './tai-native/background-retired.mjs';
 import { createCalibrationStore, calibrationDirFor } from './tai-store/calibration.mjs';
 import { createAppearanceStore, appearanceDirFor } from './tai-store/appearance.mjs';
-import { createVoicePreviews, previewDirFor, zeroEgressWhy } from './tai-voice-preview.mjs';   // v6.8.8.11 s2 (Gate B)
+import { createVoicePreviews, previewDirFor } from './tai-voice-preview.mjs';   // v6.8.8.11 s2 (Gate B)
+import { CLOUD_PREFS_KEY, ZERO_EGRESS_CODE, zeroEgressReader } from './zero-egress.mjs';   // v6.8.8.13 s1 (Gate 0.3)
 import { createGalleryPinStore, galleryPinFileFor } from './tai-store/gallery-pin.mjs';
 import { createSpeechFallbackLog } from './locai-speech-fallbacks.mjs';
 import { createSmartTurn } from './smart-turn.mjs';
@@ -208,7 +209,13 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   /* v6.8.8.2 R1: a look is gated on the brain that receives the picture (lookReadyFor); the slot stays the Qwen
      service's (its worker need not be running to hold, confirm or hand over a picture). `pcc` is read at call time. */
   const lookSink = qwen?.vision ? { ...qwen.vision, ready: (brain) => lookReadyFor(brain, { qwenReady: () => qwen.vision.ready(), pccStatus: () => pcc.status() }) } : null;
-  const native = createNativeServices({ selfRoot, envValue, log, platform, lookSink, ...(fixtureBehave ? { supervisorOptions: { fixtureArgs: ['--behave', fixtureBehave] } } : {}) });
+  /* v6.8.8.13 s1 (Gate 0.3): why nothing may leave this Mac now, or null: his saved setting, read at each ask by the one rule
+     (zero-egress.mjs), closed when it cannot be read. Every route here that sends something out asks it first: Apple's private
+     cloud (sleep, check-ups and probes too), web search and pages, his browser, realtime voice sessions, voice previews and a
+     booking on a real site. Cause: only the previews did, so the night's sleep pass sent conversations to Apple's private cloud
+     with Zero-egress on. */
+  const egressWhy = zeroEgressReader(() => taiStore().prefs());
+  const native = createNativeServices({ selfRoot, envValue, log, platform, lookSink, egress: egressWhy, ...(fixtureBehave ? { supervisorOptions: { fixtureArgs: ['--behave', fixtureBehave] } } : {}) });
   /* v6.8.5 M4 — TAI telemetry store, opened on first use (node:sqlite). */
   let telemetry = null;
   const telemetryDir = () => envValue('LOCAI_TAI_TELEMETRY_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-telemetry-')) : telemetryDirFor(selfRoot));
@@ -306,7 +313,10 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   /* v6.8.7.3 D3 — TAI's saved conversations and preferences, kept on the Mac instead of in the browser. */
   let browserStore = null;
   const browserStoreDir = () => envValue('LOCAI_TAI_STORE_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-store-')) : browserStoreDirFor(selfRoot));
-  const taiStore = () => (browserStore ??= createBrowserStore({ dir: browserStoreDir(), now }));
+  /* v6.8.8.13 s1 (Gate 0.3): turned on, her own browser is closed too: a page it has open goes on asking its site by itself. */
+  const taiStore = () => (browserStore ??= createBrowserStore({ dir: browserStoreDir(), now, onPref: (key) => {
+    if (key === CLOUD_PREFS_KEY && egressWhy() && native.supervisor?.status?.()?.apps?.browser?.state === 'ready') void native.supervisor.stop('browser').catch(() => {});
+  } }));
   /* v6.8.7.3 D8 — objects Ty keeps from the Desk Lab (cut-out, other side, name, TAI's notes, date), on the Mac only. */
   let objects = null;
   const objectsDir = () => envValue('LOCAI_TAI_OBJECTS_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-objects-')) : objectsDirFor(selfRoot));
@@ -347,7 +357,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
      removed; what remains of its service is the fallback log (locai-speech-fallbacks.mjs). */
   /* v6.8.8.2 Gate A: Apple's private cloud through macOS 27's `fm serve` (supervised; started by the launcher on macOS).
      Apple's quota state is read through LocAI Senses just after each call, for the usage log. */
-  const pcc = createPccService({ selfRoot, envValue, platform, log, ...(envValue('LOCAI_TAI_PCC_DIR') ? { dir: envValue('LOCAI_TAI_PCC_DIR') } : {}),
+  const pcc = createPccService({ selfRoot, envValue, platform, log, egress: egressWhy, ...(envValue('LOCAI_TAI_PCC_DIR') ? { dir: envValue('LOCAI_TAI_PCC_DIR') } : {}),
     takeImage: (ref, sha256) => qwen?.vision?.take?.(ref, sha256) ?? { error: 'image-expired' },   // v6.8.8.2 B6
     readQuota: async () => { await native.ready('senses'); return (await native.supervisor.invoke('senses', 'privateCloud', 'quota', {}, { deadlineMs: 4000 })).result; } });
   /* v6.8.8.9 s2 (Gate F): the paid brain's and the model on this Mac's use, kept beside the private cloud's
@@ -361,7 +371,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   /* v6.8.8.11 s2 (Gate B): cloud voice previews, kept on this Mac so each is paid for once. Zero-egress is read from the page's
      saved settings here too (the page also says it with each ask): either one saying so keeps an unsaved clip from being asked for. */
   const voicePreviews = createVoicePreviews({ dir: () => envValue('LOCAI_TAI_VOICE_PREVIEWS_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-voice-previews-')) : previewDirFor(selfRoot)),
-    now, fetchImpl, envValue, guardRequest, readBoundedJson, log, zeroEgress: () => { try { return zeroEgressWhy(taiStore().prefs()?.['locai:tai:cloud-lanes:v1']); } catch { return null; } } });
+    now, fetchImpl, envValue, guardRequest, readBoundedJson, log, zeroEgress: egressWhy });
   /* v6.8.7.4 Gates 5–6: TAI's standing layer (the Mac sense, the memory governor, quitting an app; the heartbeat's state).
      Its preferences sit beside the appearance file; in fixture mode a temporary folder. */
   const standingPids = () => { const out = [process.pid]; try { for (const a of Object.values(native.supervisor?.status?.()?.apps ?? {})) if (Number.isInteger(a?.pid)) out.push(a.pid); } catch { /* none */ }
@@ -377,6 +387,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     booking: native.mode === 'fixture' || platform !== 'darwin' ? null : (() => {
       let sitePromise = null;
       return {
+        egress: egressWhy,
         site: () => (sitePromise ??= startPracticeServer()),
         decide: (prompt, instructions, schema, signal) => noticeDecide(prompt, instructions, schema, signal),
         browser: async ({ site: siteId = 'practice', origin = '', keepSignedIn = false } = {}) => {
@@ -403,7 +414,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     routingSet: () => { try { return JSON.parse(readFileSync(join(selfRoot, 'scripts', 'tai-native', 'evals', 'datasets', 'routing-accuracy.json'), 'utf8')); } catch { return null; } },
     /* v6.8.8.2 Gate S (S3): Apple's private cloud writes while she sleeps (fm serve's own client, purpose `sleep`), when it
        is running and Apple's quota is below the limit; the sleep pass counts its calls (PCC_CALLS_PER_NIGHT). */
-    pcc: { ready: () => { const st = pcc.status(); return st?.state === 'ready' && st?.pccCheck?.available !== false; }, quota: () => pcc.readAppleQuota(),
+    pcc: { ready: () => { const st = pcc.status(); return st?.state === 'ready' && st?.pccCheck?.available !== false && !egressWhy(); }, quota: () => pcc.readAppleQuota(),
       // v6.8.8.8 s8 (Gate M): the teacher offers her turn tools; a tool call is only noted (onTool), never run.
       chat: ({ messages, signal, tools, onTool }) => pcc.chat({ messages, signal, purpose: 'sleep', maxTokens: 700, temperature: 0, ...(Array.isArray(tools) && tools.length ? { tools } : {}), ...(onTool ? { onTool } : {}) }),
       // v6.8.8.7 s2 (A4): what sleep may spend now, from the launcher's account (the limit, the budget, the reserve).
@@ -1272,6 +1283,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     return { ok: true, kind: 'broker', keySource: envKey ? 'server-env' : hasBrowserKey ? 'loopback-request' : 'none', rateLimitedForMs: Math.max(0, lastMint + 3000 - now()) };
   }
   async function mintSecret(body) {
+    const why = egressWhy(); if (why) return { code: 403, body: { kind: 'broker', code: ZERO_EGRESS_CODE, error: `${why} No Grok voice session was started.` } };
     if (now() - lastMint < 3000) return { code: 429, body: { kind: 'broker', error: 'One client secret per 3 s.' } };
     if (body?.purpose !== 'tai-live-session') return { code: 422, body: { kind: 'broker', error: 'Secrets are minted only for an owner-started TIA Live Session.' } };
     const envKey = envValue('XAI_API_KEY');
@@ -1454,5 +1466,5 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     json(404, { error: 'unknown TAI route' }); return true;
   }
 
-  return { handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, tts, pocket, pcc, memory: () => memoryStore(), activity: () => activityStore(), shutdown: () => { tts.shutdown(); pocket.shutdown(); pcc.shutdown(); sleep?.shutdown(); if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); void native.shutdown(); telemetry?.close(); memory?.close(); activity?.close(); }, faults: () => faults.slice() };
+  return { egressWhy, handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, tts, pocket, pcc, memory: () => memoryStore(), activity: () => activityStore(), shutdown: () => { tts.shutdown(); pocket.shutdown(); pcc.shutdown(); sleep?.shutdown(); if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); void native.shutdown(); telemetry?.close(); memory?.close(); activity?.close(); }, faults: () => faults.slice() };
 }

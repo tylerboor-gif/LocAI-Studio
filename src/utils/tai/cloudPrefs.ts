@@ -6,21 +6,23 @@
  *  v6.8.6.3 Gate A (audit A04) — fail closed:
  *   - never saved      → the defaults above (the owner has made no choice yet);
  *   - saved and valid  → exactly the owner's saved choices;
- *   - unreadable or corrupt (storage throws, not JSON, not an object, a field of the wrong type) → NO cloud lane runs
- *     (`unreadable` says why) until the owner saves a choice again. A plain banner says so.
- *  Zero-egress (`zeroEgress`, off by default): one switch that guarantees no cloud lane runs and nothing TIA does leaves
- *  this Mac (the dispatcher refuses every capability whose residency is not this Mac). */
-import { taiPrefGet, taiPrefSet } from './prefsStore';
+ *   - unreadable or corrupt (storage throws, not JSON, not an object, a field of the wrong type) → read as Zero-egress ON:
+ *     nothing leaves this Mac (`unreadable` says why) until the owner saves a choice again. A plain banner says so.
+ *  Zero-egress (`zeroEgress`, off by default): one switch; on, nothing LocAI does leaves this Mac. v6.8.8.13 s1 (Gate 0.3):
+ *  the reading is one rule for the page and the launcher (scripts/zero-egress.mjs), and it is kept at the network itself
+ *  (egressDoor.ts here, each outbound route in the launcher), under every check made earlier. Cause: a damaged record used
+ *  to read as Zero-egress OFF here, so every reader that asked for the switch alone let requests out. */
+import { subscribeTaiPrefs, taiPrefGet, taiPrefSet } from './prefsStore';
+import { CLOUD_PREFS_KEY, ZERO_EGRESS_ON, readCloudRecord, zeroEgressLine, ZERO_EGRESS_UNREADABLE } from '../../../scripts/zero-egress.mjs';
 export interface CloudPrefs { appleCloud: boolean; autoEscalate: boolean; macgptShare: boolean; zeroEgress: boolean }
 export interface CloudPrefsRead extends CloudPrefs {
   /** Set when the stored settings could not be read; every cloud lane is then off until the owner saves a choice. */
   unreadable?: string;
 }
 export const CLOUD_PREF_DEFAULTS: Readonly<CloudPrefs> = Object.freeze({ appleCloud: true, autoEscalate: true, macgptShare: false, zeroEgress: false });
-const FAIL_CLOSED: Readonly<CloudPrefs> = Object.freeze({ appleCloud: false, autoEscalate: false, macgptShare: false, zeroEgress: false });
+const FAIL_CLOSED: Readonly<CloudPrefs> = Object.freeze({ appleCloud: false, autoEscalate: false, macgptShare: false, zeroEgress: true });
 
-const KEY = 'locai:tai:cloud-lanes:v1';
-const FIELDS: readonly (keyof CloudPrefs)[] = ['appleCloud', 'autoEscalate', 'macgptShare', 'zeroEgress'];
+const KEY = CLOUD_PREFS_KEY;
 const listeners = new Set<() => void>();
 let revision = 0;
 
@@ -42,23 +44,28 @@ function readStored(): CloudPrefsRead {
   let raw: string | null;
   try { raw = isolation && 'raw' in isolation ? isolation.raw ?? null : globalThis.localStorage ? taiPrefGet(KEY) : null; }
   catch (e) { return { ...FAIL_CLOSED, unreadable: `LocAI could not read TIA’s cloud settings (${String((e as Error)?.message ?? e).slice(0, 80)}).` }; }
-  if (raw == null) return { ...CLOUD_PREF_DEFAULTS };
-  let v: unknown;
-  try { v = JSON.parse(raw); } catch { return { ...FAIL_CLOSED, unreadable: 'TIA’s saved cloud settings are damaged (not readable as settings).' }; }
-  if (!v || typeof v !== 'object' || Array.isArray(v)) return { ...FAIL_CLOSED, unreadable: 'TIA’s saved cloud settings are damaged (not a settings record).' };
-  const o = v as Record<string, unknown>;
-  const wrong = FIELDS.filter(k => k in o && typeof o[k] !== 'boolean');
-  if (wrong.length) return { ...FAIL_CLOSED, unreadable: `TIA’s saved cloud settings are damaged (${wrong.join(', ')}).` };
+  const r = readCloudRecord(raw);
+  if (r.state === 'missing') return { ...CLOUD_PREF_DEFAULTS };
+  if (r.state === 'damaged') return { ...FAIL_CLOSED, unreadable: `TIA’s saved cloud settings are damaged (${r.why}).` };
+  const o = r.value;
   const pick = (k: keyof CloudPrefs) => (typeof o[k] === 'boolean' ? o[k] as boolean : CLOUD_PREF_DEFAULTS[k]);
   return { appleCloud: pick('appleCloud'), autoEscalate: pick('autoEscalate'), macgptShare: pick('macgptShare'), zeroEgress: pick('zeroEgress') };
 }
 
-/** Why no cloud lane may run right now, or null. Zero-egress first (the owner's explicit guarantee). */
+/** Why nothing may leave this Mac right now, or null. Settings that cannot be read are named as that, not as his choice. */
 export function cloudBlockedReason(p: CloudPrefsRead = loadCloudPrefs()): string | null {
-  if (p.zeroEgress) return 'Zero-egress is on, so nothing leaves this Mac.';
-  if (p.unreadable) return `${p.unreadable} No cloud lane runs until you check them in Abilities.`;
+  if (p.unreadable) return `${p.unreadable} Nothing leaves this Mac until you check them in Abilities.`;
+  if (p.zeroEgress) return ZERO_EGRESS_ON;
   return null;
 }
+/** The same in one line that says where to change it, for a request stopped outside TIA (egressDoor.ts, inferenceBroker.ts). */
+export function zeroEgressBlocks(): string | null {
+  const p = loadCloudPrefs();
+  return p.unreadable ? zeroEgressLine(ZERO_EGRESS_UNREADABLE) : p.zeroEgress ? zeroEgressLine(ZERO_EGRESS_ON) : null;
+}
+/** v6.8.8.13 s1: Zero-egress is on because he turned it on: not because the settings are damaged. What follows from his choice
+ *  (paidSight.ts turning it off with a source he turns on) never follows from damage. */
+export const zeroEgressChosen = (p: CloudPrefsRead = loadCloudPrefs()): boolean => p.zeroEgress && !p.unreadable;
 
 /** Saving is the owner's choice: it also resolves an unreadable state (the saved record becomes the truth). */
 export function saveCloudPrefs(change: Partial<CloudPrefs>): CloudPrefs {
@@ -72,3 +79,5 @@ export function saveCloudPrefs(change: Partial<CloudPrefs>): CloudPrefs {
 }
 export const subscribeCloudPrefs = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 export const cloudPrefsRevision = () => revision;
+/** Changed in another LocAI window (prefsStore.ts): this one's readers hear of it as of a change made here. */
+subscribeTaiPrefs((key, elsewhere) => { if (elsewhere && key === KEY) { revision++; for (const f of [...listeners]) f(); } });

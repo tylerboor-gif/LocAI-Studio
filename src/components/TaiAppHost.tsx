@@ -149,7 +149,7 @@ import { productionMinutesBrains } from '../utils/tai/scribe/minutesBrains';
 import { deliverMinutes, loadMinutes, loadMinutesIndex } from '../utils/tai/scribe/minutesDelivery';
 import { loadMinutesPrefs } from '../utils/tai/scribe/scribePrefs';
 import { startTaiLibraryRetention } from '../utils/tai/library/taiLibrary';
-import { loadCloudPrefs, subscribeCloudPrefs, cloudPrefsRevision } from '../utils/tai/cloudPrefs';
+import { cloudBlockedReason, loadCloudPrefs, subscribeCloudPrefs, cloudPrefsRevision } from '../utils/tai/cloudPrefs';
 import type { MeetingMinutes } from '../utils/tai/scribe/minutes';
 import { TaiWorkingMode } from './TaiWorkingMode';
 import { accentOfCard } from '../utils/tai/brainAccent';
@@ -364,7 +364,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   /* The polish is offered while the owner's Apple Cloud lane is on (v6.8.6 smoke: it works from LocAI Senses). Nothing is
      probed on render; whether the lane answers is learned when the minutes are written, and a failure is said there. */
   useSyncExternalStore(subscribeCloudPrefs, cloudPrefsRevision, cloudPrefsRevision);
-  const cloudReady = loadCloudPrefs().appleCloud;
+  const cloudReady = loadCloudPrefs().appleCloud && !cloudBlockedReason();
   const cloudReadyRef = useRef(false); cloudReadyRef.current = cloudReady;
   const [viewingMinutes, setViewingMinutes] = useState<MeetingMinutes | null>(null);
   useEffect(() => {

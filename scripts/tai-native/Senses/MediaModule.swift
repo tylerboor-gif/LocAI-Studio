@@ -27,6 +27,7 @@
 //   not in his library does, and says `timedOut`. A typed search (only songs, artists or albums) that finds nothing searches
 //   the whole library once before Music's search page (an artist read as a song still matches).
 //   play → … | {played: false, searched: true, timedOut: true} (it did not start in time; Music's search was opened)
+//   v6.8.8.13 s1: play {…, search: false} → … | {played: false, searched: false, notLookedUp: true, timedOut} (his library only)
 //
 // Nothing else in those apps: no volume, no edits to his library or playlists. The scripts are written here; the only part
 // that comes from a caller is what he named to play, and it enters a script only as a quoted text literal
@@ -260,7 +261,12 @@ final class MediaModule: BrokerModule {
         let name = MEDIA_APPS[app] ?? app
         let named: [String: Any] = matchedBy.map { m -> [String: Any] in ["name": term, "matchedBy": m] } ?? [:]
         let tag: ([String: Any]) -> [String: Any] = { fields in fields.merging(named) { kept, _ in kept } }
+        // v6.8.8.13 s1 (Gate 0.3): with `search: false` (Zero-egress is on) nothing is looked up online: his library only.
+        let mayLookUp = (call.args["search"] as? Bool) != false
         let search = { (timedOut: Bool) in
+            guard mayLookUp else {
+                call.finish(tag(["played": false, "searched": false, "notLookedUp": true, "timedOut": timedOut, "app": app]), receiptExtra: ["count": 0]); return
+            }
             guard let url = playSearchURL(app: app, term: term) else { call.fail("invalid", "That could not be searched for.", .invalid); return }
             NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
                 DispatchQueue.main.async {

@@ -15,8 +15,10 @@ import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { wavFacts } from './tai-store/voices.mjs';
+import { ZERO_EGRESS_ON, zeroEgressWhy } from './zero-egress.mjs';
 import { PREVIEW_MODEL, PREVIEW_PROVIDERS, PREVIEW_TEXT_MAX, previewIdentity, previewText, previewUsd, previewVoice } from './tai-voice-preview-rules.mjs';
 
+export { zeroEgressWhy };   // v6.8.8.13 s1 (Gate 0.3): the reading is one rule for the page and the launcher (zero-egress.mjs)
 export const MAX_CLIPS = 200, MAX_BYTES = 50 * 1024 * 1024;
 /** The longest a provider may take, and the largest answer read from one. */
 export const PROVIDER_TIMEOUT_MS = 45_000, MAX_AUDIO_BYTES = 12 * 1024 * 1024;
@@ -42,15 +44,6 @@ export function wavOf(pcm, sampleRate = 24000, channels = 1) {
   return Buffer.concat([h, pcm]);
 }
 const isMp3 = (b) => b.length > 3 && (b.toString('latin1', 0, 3) === 'ID3' || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0));
-
-/** What Zero-egress says in his saved cloud settings (the page's record, as src/utils/tai/cloudPrefs.ts reads it): why nothing may
- *  leave this Mac, or null. A record that is there and cannot be read blocks, as it does on the page. Pure. */
-export function zeroEgressWhy(raw) {
-  if (raw == null) return null;
-  let v; try { v = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch { v = null; }
-  if (!v || typeof v !== 'object' || Array.isArray(v) || ('zeroEgress' in v && typeof v.zeroEgress !== 'boolean')) return 'Your cloud settings could not be read, so nothing leaves this Mac.';
-  return v.zeroEgress === true ? 'Zero-egress is on, so nothing leaves this Mac.' : null;
-}
 
 export function createVoicePreviews({ dir, now = () => Date.now(), fetchImpl = (...a) => fetch(...a), envValue = () => undefined, guardRequest, readBoundedJson, zeroEgress = () => null, log = () => {}, limits = {} }) {
   const maxClips = limits.clips ?? MAX_CLIPS, maxBytes = limits.bytes ?? MAX_BYTES, timeoutMs = limits.timeoutMs ?? PROVIDER_TIMEOUT_MS;
@@ -123,7 +116,7 @@ export function createVoicePreviews({ dir, now = () => Date.now(), fetchImpl = (
     const key = createHash('sha256').update(previewIdentity(provider, voiceId, text)).digest('hex'), hit = cached(key);
     if (hit) return { ok: true, cached: true, estimatedUsd: 0, key, model: hit.clip.model, mime: hit.clip.mime, audioBase64: hit.audio.toString('base64') };
     if (body.cachedOnly === true) throw new Refused(409, 'NOT_SAVED', 'That clip is no longer saved on this Mac. Nothing was sent.');   // the page promised $0
-    const why = body.zeroEgress === true ? 'Zero-egress is on, so nothing leaves this Mac.' : zeroEgress();
+    const why = body.zeroEgress === true ? ZERO_EGRESS_ON : zeroEgress();
     if (why) throw new Refused(403, 'ZERO_EGRESS', `${why} Clips already saved here still play.`);
     const running = flying.get(key);
     if (running) return { ...(await running), estimatedUsd: 0, joined: true, spend: undefined };   // the same clip, asked for twice: made and paid for once

@@ -1046,6 +1046,18 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/hub-execution/v68812-z0-recovery.tsx',
   // v6.8.8.13 s1 Gate 0.2: no page LocAI serves or builds runs a script from another machine; the typefaces are LocAI's own
   'tests/storage-integrity/v68813-no-external-scripts.ts',
+  // v6.8.8.13 s1 Gate 0.3: Zero-egress at the page's one door, provider calls, model lists, her abilities, both copies of the setting (the launcher's half: scripts/zero-egress.test.mjs)
+  'tests/provider-wire/v68813-zero-egress.ts',
+  // v6.8.8.13 s1 A4 (Swift sim): a silent microphone or her own recent words never stop her; his words and a voice past the gate still do; Swift and the twin answer alike
+  'tests/live-session/v68813-s1-self-echo.ts',
+  // v6.8.8.13 s1 A4 (fixture twin, no Swift): the same two refusals through the page, under both interruption settings
+  'tests/live-session/v68813-s1-self-echo-twin.ts',
+  // v6.8.8.13 s1 A2, A3: the page's side over the stand-in: the page behind LocAI's own, macOS's media question on his line, the media page deadlines
+  'tests/live-session/v68813-s1-desktop-media.ts',
+  // v6.8.8.13 s1 A1 (Swift sim): LocAI Vault's rules equal in Swift and JS; the shipped program and its stand-in keep a key and send it only to its provider
+  'tests/live-session/v68813-s1-vault-sim.ts',
+  // v6.8.8.13 s1 A5 (Swift sim): one pair of ears (D56): the voice-input simulation's D56 rows and parity with remote-ears.mjs (the stand-in: scripts/tai-native/native-operations.test.mjs)
+  'tests/live-session/v68813-s1-one-pair-of-ears.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
@@ -1264,6 +1276,9 @@ export const REQUIRES_SWIFT_TESTS: readonly string[] = [
   'tests/live-session/v6888-s9a-b11-voice.ts',   // v6.8.8.8 s9A B11: the barge-in simulation's B11a and B11b rows
   'tests/live-session/v6881-shape-math.ts',   // v6.8.8.8 s10Z (Z3): compiles Shape/ShapeMath.swift with spawnSync(swiftc); NOT RUN without a toolchain, so it was missing here
   'tests/live-session/v68810-s2-gate-a-swift.ts',   // v6.8.8.10 s2 Gate A: Senses/DesktopBridgeRules.swift equals desktop-bridge.mjs (swiftc)
+  'tests/live-session/v68813-s1-self-echo.ts',   // v6.8.8.13 s1 A4: the barge-in simulation's SE rows
+  'tests/live-session/v68813-s1-vault-sim.ts',   // v6.8.8.13 s1 A1: compiles LocAI Vault's Swift (vault-sim.mjs)
+  'tests/live-session/v68813-s1-one-pair-of-ears.ts',   // v6.8.8.13 s1 A5: the voice-input simulation's D56 rows
 ];
 export const requiresSwift = (path: string) => REQUIRES_SWIFT_TESTS.includes(path.replace(/\\/g, '/'));
 

@@ -44,6 +44,7 @@
  *   POST /tai/pcc/plan       {purpose, planned, route?}: may a check spend that many calls now, in words (A4)
  *   POST /tai/pcc/restart    the owner's restart (Native capabilities)
  */
+import { ZERO_EGRESS_CODE } from './zero-egress.mjs';
 import { spawn as nodeSpawn, execFile, execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, openSync, closeSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -391,6 +392,8 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
   exists = existsSync, readQuota = null, dir = null, log = () => {}, setTimer = setTimeout, clearTimer = clearTimeout,
   /* v6.8.8.2 B6: the confirmed picture slot (the Qwen service's single-use slot: bound to the hash Ty's preview showed) */
   takeImage = null,
+  /* v6.8.8.13 s1 (Gate 0.3): why nothing may leave this Mac now (Zero-egress), or null */
+  egress = () => null,
   /* A1b: the routes' injected edges (tests fake them all) */
   /* v6.8.8.10 s5 (Gate Z0.3): spend a proving call when fm serve becomes ready (off: the first real call proves the route) */
   proveOnStart = undefined,
@@ -726,6 +729,9 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     if (!clean) return { text: '', receipt: finish({ error: { code: 'bad-request', body: 'messages must be 1–80 {role, content} with at most 200,000 characters' } }) };
     receipt.promptChars = clean.chars;
     if (!PCC_MODELS.includes(model)) return { text: '', receipt: finish({ error: { code: 'bad-request', body: 'model must be pcc or system' } }) };
+    // Zero-egress, asked where every private-cloud call goes through: his turns, sleep, check-ups, probes, the proving call.
+    const stays = model === 'pcc' ? egress() : null;
+    if (stays) return { text: '', receipt: finish({ error: { code: 'zero-egress', body: stays } }) };
     if (state !== 'ready' || !port) return { text: '', receipt: finish({ error: { code: 'not-running', body: reason ?? `fm serve is ${state}` } }) };
     if (inFlight.size >= MAX_IN_FLIGHT) return { text: '', receipt: finish({ error: { code: 'busy', body: `At most ${MAX_IN_FLIGHT} private-cloud calls at once.` } }) };
     /* v6.8.8.7 s2 (A2, A4): a route at its limit takes nothing until its wait has passed, and then a conversation turn goes
@@ -900,6 +906,7 @@ export function createPccService({ selfRoot, envValue = () => '', platform = pro
     if (!fit) { json(413, { error: `The prompt is over the private cloud's ${PCC_PROMPT_BUDGET_CHARS.toLocaleString('en-US')}-character budget even without earlier turns.`, code: 'too-long' }); return true; }
     // 6C (K5): a call refused here never reached Apple; it is still kept as a receipt (its code, no status, 0 bytes), so a
     // check-up step or a turn that made it can say what happened.
+    const stays = egress(); if (stays) { refused(body, 'zero-egress'); json(403, { error: stays, code: ZERO_EGRESS_CODE }); return true; }   // before a picture's one use is taken
     if (state !== 'ready') { refused(body, 'not-running'); json(503, { error: reason ?? `fm serve is ${state}.`, code: 'not-running' }); return true; }
     if (pccCheck.available === false) { refused(body, 'pcc-unavailable'); json(503, { error: "Apple's private cloud is not available to fm serve here.", code: 'pcc-unavailable' }); return true; }
     /* v6.8.8.2 B6: a picture is named by the confirmed slot's reference and hash (the page never sends the bytes); the slot is

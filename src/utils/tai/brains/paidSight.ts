@@ -8,7 +8,7 @@
 //     cloudSafeHistory with this row and `paid`), and so is her memory pack while memory is off (qwenResponder.ts).
 //   · The toggles are kept on this Mac (prefsStore), never sent anywhere.
 import { taiPrefGet, taiPrefSet } from '../prefsStore';
-import { loadCloudPrefs, saveCloudPrefs } from '../cloudPrefs';
+import { saveCloudPrefs, zeroEgressChosen } from '../cloudPrefs';
 import { selectPaidCard } from './paidChoice';
 import { PAID_SEEABLE, paidSourceLabel, type PaidSeeable, type SourceCloudPermissions } from '../sourcePolicy';
 
@@ -38,14 +38,14 @@ export function setPaidMaySee(source: PaidSeeable, on: boolean): { zeroEgressOff
   if (!ALL.has(source)) return { zeroEgressOff: false };
   const next = { ...loadPaidSight(), [source]: on };
   if (!on) delete (next as Record<string, unknown>)[source];
-  const zeroEgressOff = on && loadCloudPrefs().zeroEgress;
+  const zeroEgressOff = on && zeroEgressChosen();   // v6.8.8.13 s1: his choice only; damaged settings keep everything on the Mac until he chooses
   if (zeroEgressOff) saveCloudPrefs({ zeroEgress: false });
   writeSight(next);
   return { zeroEgressOff };
 }
 /** P5: the one control at the top of the card: every source on, or every source off. */
 export function setAllPaidSight(on: boolean): { zeroEgressOff: boolean } {
-  const zeroEgressOff = on && loadCloudPrefs().zeroEgress;
+  const zeroEgressOff = on && zeroEgressChosen();
   if (zeroEgressOff) saveCloudPrefs({ zeroEgress: false });
   writeSight(on ? Object.fromEntries([...ALL].map(k => [k, true])) as SourceCloudPermissions : {});
   return { zeroEgressOff };

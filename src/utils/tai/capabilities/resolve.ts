@@ -137,7 +137,7 @@ function consentOf(d: DeclaredCapability, inp: ResolverInputs): { inPlace: boole
        or cloud settings that cannot be read. Before, the switch was read twice, and a switch that was off (the Deep brain on a
        model on this Mac) read "Needs setting up" while the private cloud still answered his sleep and his reads. */
     case 'cloud-pref': { const unreadable = !!(inp.cloud as Partial<CloudPrefsRead>).unreadable;
-      return { inPlace: !inp.cloud.zeroEgress && !unreadable, source: inp.cloud.zeroEgress ? 'Zero-egress is on' : unreadable ? 'cloud settings could not be read' : 'cloud-lane settings' }; }
+      return { inPlace: !inp.cloud.zeroEgress && !unreadable, source: unreadable ? 'cloud settings could not be read' : inp.cloud.zeroEgress ? 'Zero-egress is on' : 'cloud-lane settings' }; }
     case 'ledger': {
       const row = inp.consent?.capabilities.find(x => x.id === c.id);
       const armed = !!row && row.kind !== 'per-use' && row.armed === true && (!c.needsScopes || !!row.scopes?.length);

@@ -13,6 +13,7 @@
 // A shortcut's text output is the answer: empty output is a failed run. stderr is bounded natively and redacted here.
 import { nativeInvoke, NativeCallError, type NativeReceipt } from '../nativeClient';
 import { redactText } from '../../redact';
+import { cloudBlockedReason } from '../cloudPrefs';
 import { shortcutApproval, shortcutIdentity, shortcutRunsFreely, loadShortcutPrefs, shortcutToolCard, type ShortcutApproval } from '../shortcutPrefs';
 
 export const TAI_SHORTCUTS_FOLDER = 'TAI';
@@ -99,7 +100,9 @@ export function confirmShortcutRun(name: string, now = Date.now(), input: string
 
 /** Why this run may not happen, or null when it may. Checked at execution; the UI is not the enforcement. */
 export function runRefusal(name: string, auth: ShortcutAuthorization, now = Date.now(), input: string | null = null): string | null {
-  if (auth.kind === 'lane') return LANE_SHORTCUTS[auth.lane] === name ? null : 'A cloud lane runs only its own reserved shortcut.';
+  // v6.8.8.13 s1 (Gate 0.3): a lane's shortcut is a cloud brain, so Zero-egress stops it here, whoever asks. Cause: the minutes'
+  // polish asked for Apple Cloud with a check of its own that did not look at Zero-egress.
+  if (auth.kind === 'lane') return LANE_SHORTCUTS[auth.lane] === name ? cloudBlockedReason() : 'A cloud lane runs only its own reserved shortcut.';
   if (auth.kind === 'smoke-missing') return name === SMOKE_MISSING_SHORTCUT ? null : 'The smoke check runs only its nonexistent name.';
   if (auth.kind === 'notes') return name === NOTES_SHORTCUT ? null : 'The Notes lane runs only “TAI Save to Notes”.';
   if (auth.kind === 'read-note') return name === READ_NOTE_SHORTCUT ? null : 'The note verifier runs only “TAI Read Note”.';

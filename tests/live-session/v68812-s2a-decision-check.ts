@@ -49,7 +49,7 @@ proves({ ...C, id: 'v68812.s2a.check.who_judges', sourceRef: 'decisionCheck.deci
   const oa = decisionCheckReady({ gemini: '', openai: 'oa-fixture' }, null); assert.ok(oa.ready); assert.equal(oa.judge, LUNA_DECISIONS); assert.equal(oa.key, 'oa-fixture'); assert.equal(oa.label, 'GPT-6 Luna');
   const none = decisionCheckReady({ gemini: '', openai: '' }, null); assert.ok(!none.ready); assert.match(none.reason, /Connect a Gemini key \(or an OpenAI key\)/);
   const off = decisionCheckReady(keys, cloudBlockedReason({ ...CLOUD_PREF_DEFAULTS, zeroEgress: true })); assert.ok(!off.ready); assert.match(off.reason, /Zero-egress is on/);
-  const damaged = decisionCheckReady(keys, cloudBlockedReason({ ...CLOUD_PREF_DEFAULTS, unreadable: 'TIA’s saved cloud settings are damaged.' })); assert.ok(!damaged.ready); assert.match(damaged.reason, /damaged.*No cloud lane runs/, 'settings that cannot be read count as on');
+  const damaged = decisionCheckReady(keys, cloudBlockedReason({ ...CLOUD_PREF_DEFAULTS, unreadable: 'TIA’s saved cloud settings are damaged.' })); assert.ok(!damaged.ready); assert.match(damaged.reason, /damaged.*Nothing leaves this Mac/, 'settings that cannot be read count as on');
   /* The stored keys and switch are what it reads when nothing is passed. */
   localStorage.setItem('grok-studio-openai-key', ' oa-stored ');
   assert.deepEqual(storedCheckKeys(), { gemini: '', openai: 'oa-stored' });

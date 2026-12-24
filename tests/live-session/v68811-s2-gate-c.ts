@@ -61,8 +61,8 @@ function fresh(...on: string[]) {
   sent = []; hold = null; held = null; override = null; armed = true;
 }
 const CHROME = 'com.google.Chrome', SAFARI = 'com.apple.Safari';
-/** What was sent, without his never-touch list (checked on its own). */
-const bare = (s: Sent) => { const { neverTouch, pausedSeeds, ...args } = s.args; return [s.op, args]; };
+/** What was sent, without his never-touch list (checked on its own) and the port LocAI is open at (v6.8.8.13 s1). */
+const bare = (s: Sent) => { const { neverTouch, pausedSeeds, ownPort, ...args } = s.args; return [s.op, args]; };
 const lines = async (kind: 'finder' | 'browser_tab' | 'clipboard') => (await testDesktopBridge(kind)).map(l => [l.app, l.ok, l.line]);
 
 await provesAsync({ ...C, id: 'v68811.s2.gc.finder_is_asked_once_and_the_browser_card_asks_chrome_then_safari', sourceRef: 'senses/desktopBridge.ts testDesktopBridge and the executors' }, async () => {

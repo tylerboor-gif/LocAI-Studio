@@ -1,0 +1,11 @@
+export declare const CLOUD_PREFS_KEY: string;
+export declare const CLOUD_PREF_FIELDS: readonly string[];
+export declare const ZERO_EGRESS_ON: string;
+export declare const ZERO_EGRESS_UNREADABLE: string;
+export declare const ZERO_EGRESS_WHERE: string;
+export declare const ZERO_EGRESS_CODE: 'ZERO_EGRESS';
+export declare const DAMAGED_RECORD: string;
+export declare function readCloudRecord(raw: unknown): { state: 'missing' } | { state: 'damaged'; why: string } | { state: 'ok'; value: Record<string, unknown> };
+export declare function zeroEgressWhy(raw: unknown): string | null;
+export declare function zeroEgressReader(prefs: () => unknown): () => string | null;
+export declare function zeroEgressLine(why: string): string;

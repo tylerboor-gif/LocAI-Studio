@@ -1,8 +1,9 @@
 import { guardRequest, readBoundedJson } from './locai-local-services.mjs';
 import { geminiLiveSetup } from './gemini-live-wire.mjs';
+import { ZERO_EGRESS_CODE } from './zero-egress.mjs';
 
 /** Separate profiles, no env/default-key fallback. Long keys are used once through loopback, never returned. */
-export function createGeminiLiveBroker({ fetchImpl = fetch, now = () => Date.now() } = {}) {
+export function createGeminiLiveBroker({ fetchImpl = fetch, now = () => Date.now(), egress = () => null } = {}) {
   const lastMint = new Map();
   async function handle(url, req, json) {
     if (!url.pathname.startsWith('/tai/gemini/')) return false;
@@ -20,6 +21,7 @@ export function createGeminiLiveBroker({ fetchImpl = fetch, now = () => Date.now
       || !Number.isFinite(body.capMs) || body.capMs <= 0 || body.capMs > 5*60000) {
       json(422,{kind:'broker',error:'An explicitly approved, bounded Live session and its exact selected profile credential are required. No fallback.'}); return true;
     }
+    const why = await egress(); if (why) { json(403,{kind:'broker',code:ZERO_EGRESS_CODE,error:`${why} No Gemini voice session was started.`}); return true; }   // v6.8.8.13 s1 (Gate 0.3)
     if (now()-(lastMint.get(body.profileId)??-Infinity)<3000) { json(429,{kind:'broker',error:'One token per selected profile per 3 seconds.'}); return true; }
     let setup;
     try { setup=geminiLiveSetup({persona:body.persona,resumeHandle:body.resumeHandle??'',voiceName:body.voiceName??'',activity:body.activity??{},model:body.model??undefined,thinkingLevel:body.thinkingLevel??'',tools:body.tools??[]}); }   // v6.8.8.10 s3: the model from GEMINI_LIVE_MODELS only; thinking and tools as the wire allows them

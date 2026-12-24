@@ -948,13 +948,15 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         // v6.8.8.8 s6 (T2): as MediaModule.swift, played only when the player is playing what it found; with behave
         // media-found-not-playing, it is found and does not start (the player stopped), as a track not authorised on a Mac.
         const starts = !!hit && !behave.has('media-found-not-playing');
+        // v6.8.8.13 s1 (Gate 0.3), as MediaModule.swift: with `search: false` nothing is looked up online.
+        const lookUp = (timedOut = false) => call.finish(call.args?.search === false ? { played: false, searched: false, notLookedUp: true, timedOut, app, ...named, fixture: true } : { played: false, searched: true, ...(timedOut ? { timedOut: true } : {}), app, ...named, fixture: true });
         // v6.8.8.8 s8 (X1): with behave media-hangs, Music does not answer: as MediaModule.swift, the script is ended at the
         // same bound (media-limits.mjs) and Music's search is opened at once, said as out of time; never played late.
-        if (app === 'music' && behave.has('media-hangs')) { played.push({ app, what: asked, kind, played: false, endedAtMs: MEDIA_SCRIPT_LIMITS.deadlineMs }); return call.finish({ played: false, searched: true, timedOut: true, app, ...named, fixture: true }); }
+        if (app === 'music' && behave.has('media-hangs')) { played.push({ app, what: asked, kind, played: false, endedAtMs: MEDIA_SCRIPT_LIMITS.deadlineMs }); return lookUp(true); }
         /* s10Z (F4), as MediaModule.swift: behave music-not-running: Music is started and answered first (its own bound,
            MEDIA_LAUNCH_LIMITS), then the play runs on its own clock and plays; the answer says how long the start took.
            music-launch-hangs: Music did not answer within that bound: its search, said as out of time; never played late. */
-        if (app === 'music' && behave.has('music-launch-hangs')) { played.push({ app, what: asked, kind, played: false, launchEndedAtMs: MEDIA_LAUNCH_LIMITS.deadlineMs }); return call.finish({ played: false, searched: true, timedOut: true, app, ...named, fixture: true }); }
+        if (app === 'music' && behave.has('music-launch-hangs')) { played.push({ app, what: asked, kind, played: false, launchEndedAtMs: MEDIA_LAUNCH_LIMITS.deadlineMs }); return lookUp(true); }
         const lateStart = app === 'music' && behave.has('music-starts-late');
         const launched = app === 'music' && (behave.has('music-not-running') || lateStart) ? { launchedMs: 2400 } : {};
         /* v6.8.8.9 s6 (M1), as MediaModule.swift: the wait for "playing" (media-limits.mjs MEDIA_PLAYING_WAIT) is the usual one
@@ -970,7 +972,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         const playsNow = starts && (!lateStart || waitSeconds >= 4) && (!pausedFirst || playSent >= 2);
         played.push({ app, what: asked, kind, played: playsNow, ...launched, playingWaitSeconds: waitSeconds, playSent });
         if (hit && !playsNow) return call.finish({ played: false, found: true, app, title: hit.title, artist: hit.artist, state: pausedFirst ? 'paused' : 'stopped', ...named, ...launched, playingWaitSeconds: waitSeconds, playSent, fixture: true });
-        return hit ? call.finish({ played: true, app, title: hit.title, artist: hit.artist, state: 'playing', ...named, ...launched, playingWaitSeconds: waitSeconds, playSent, fixture: true }) : call.finish({ played: false, searched: true, app, ...named, fixture: true });
+        return hit ? call.finish({ played: true, app, title: hit.title, artist: hit.artist, state: 'playing', ...named, ...launched, playingWaitSeconds: waitSeconds, playSent, fixture: true }) : lookUp();
       }
       /* v6.8.8.9 s6 (M1b), as MediaModule.swift's `state`: the player now, read only (behave music-played-after-stop: the play
          that ended uncertain did start). */

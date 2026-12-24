@@ -8,7 +8,7 @@
 // written. The browser copy is left untouched for one build as a fallback and is no longer written. Until the Mac-side
 // store is attached (or when no launcher answers) the browser copy is used, so nothing is lost either way.
 import { idbGetStrict, idbAtomicUpdate, idbGetAll, type IdbValue } from '../idb';
-import { attachMacPrefs, browserTaiPrefs, macPrefsAttached } from './prefsStore';
+import { attachMacPrefs, browserTaiPrefs, macPrefsAttached, prefOnMac, prefsNotOnMac } from './prefsStore';
 
 type Fetch = typeof fetch;
 let fetchImpl: Fetch = (...a) => fetch(...a);
@@ -52,6 +52,18 @@ export async function taiStoreAtomicUpdate(keys: string[], update: (values: Reco
   }
 }
 
+/** One preference to the Mac. A choice kept in both copies (Zero-egress's record) is sent again until the Mac has it, or he
+ *  has changed it again; any other is as it was: sent once. */
+const PREF_RETRY_MS = 5000;
+async function sendPref(key: string, value: string | null): Promise<void> {
+  try { await call('prefs/set', { key, value }); prefOnMac(key, value); }
+  catch {
+    if (prefsNotOnMac()[key] !== value) return;
+    const again = setTimeout(() => { if (prefsNotOnMac()[key] === value) void sendPref(key, value); }, PREF_RETRY_MS);
+    (again as { unref?: () => void }).unref?.();
+  }
+}
+
 export interface MacStoreStart { onMac: boolean; imported?: { prefs: number; records: number }; verified?: boolean; reason?: string }
 const KV_PREFIXES = ['tai:transcript', 'tai:media:'];
 /** Start of the app: attach the Mac-side store, importing the browser's copy once (copy, verify counts, then read from
@@ -72,7 +84,11 @@ export async function startMacStore(opts: { fetch?: Fetch; timeoutMs?: number } 
       result = { onMac: true, imported: { prefs: Object.keys(prefs).length, records: sent }, verified: true };
     }
     const all = (await call<{ prefs: Record<string, string> }>('prefs')).prefs;
-    attachMacPrefs(all, (key, value) => { void call('prefs/set', { key, value }).catch(() => undefined); });
+    // v6.8.8.13 s1 (Gate 0.3): a Zero-egress choice the Mac never took (the launcher was away) wins over its older copy.
+    const waiting = prefsNotOnMac();
+    for (const [key, value] of Object.entries(waiting)) { if (value === null) delete all[key]; else all[key] = value; }
+    attachMacPrefs(all, (key, value) => { void sendPref(key, value); });
+    for (const [key, value] of Object.entries(waiting)) void sendPref(key, value);
     onMac = true;
     return result;
   } catch (e) { return { onMac: false, reason: `TIA’s store on the Mac is not reachable (${String((e as Error)?.message ?? e).slice(0, 120)}); using the browser copy for now.` }; }

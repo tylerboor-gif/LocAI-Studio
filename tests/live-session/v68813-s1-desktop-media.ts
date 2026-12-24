@@ -12,7 +12,7 @@ import { runMacCommands, closeUncertainPlay, resetMacCommandsForTests } from '..
 import type { MacCommand } from '../../src/utils/tai/mac/macCommand';
 import { setDispatchInputsForTests, resetDispatcherForTests } from '../../src/utils/tai/capabilities/dispatch';
 import type { ResolverInputs } from '../../src/utils/tai/capabilities/resolve';
-import { CLOUD_PREF_DEFAULTS } from '../../src/utils/tai/cloudPrefs';
+import { CLOUD_PREF_DEFAULTS, saveCloudPrefs } from '../../src/utils/tai/cloudPrefs';
 import { loadShortcutPrefs, resetShortcutPrefsForTests, setCapabilitySwitch } from '../../src/utils/tai/shortcutPrefs';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { setActivityTransportForTests } from '../../src/utils/tai/activity/client';
@@ -87,6 +87,21 @@ await provesAsync({ ...C, id: 'v68813.s1.a3.the_page_waits_as_long_as_media_limi
   await line(PLAY); await line({ kind: 'media', app: 'music', action: 'pause' });
   await closeUncertainPlay(PLAY, 'act-1', { wait: async () => {}, event: (async () => ({})) as never });
   assert.deepEqual(sent.filter(s => s.module === 'media').map(s => [s.op, s.deadlineMs]), [['play', MEDIA_PLAY_PAGE_DEADLINE_MS], ['control', MEDIA_CONTROL_PAGE_DEADLINE_MS], ['state', MEDIA_STATE_PAGE_DEADLINE_MS]]);
+});
+
+/* ── Gate 0.3: with Zero-egress on, what he names plays from his own library and is never looked up online ── */
+await provesAsync({ ...C, id: 'v68813.s1.g03.zero_egress_plays_from_his_library_and_looks_nothing_up', sourceRef: 'mac/commands.ts mac.media.play executor and doneLine; MediaModule.swift playNamed (search: false), as fixture-senses.mjs answers it' }, async () => {
+  const miss: MacCommand = { kind: 'play', app: 'music', what: 'Not In His Library', whatIs: 'song' };
+  try {
+    saveCloudPrefs({ zeroEgress: true });
+    fresh(); assert.match((await line(PLAY)).said, new RegExp(`Playing “${HIT.title}”`));
+    fresh(); assert.ok((await line(miss)).said.includes("I didn't find “Not In His Library” in your Music library, and with Zero-egress on I didn't look it up online."));
+    fresh('media-hangs'); await line({ kind: 'media', app: 'music', action: 'pause' }); twins.media.automation.confirmed = ['com.apple.Music'];
+    assert.ok((await line(PLAY)).said.includes("in time, and with Zero-egress on I didn't open Music's search."));
+    fresh(); const spotify = (await line({ ...miss, app: 'spotify' } as MacCommand)).said; assert.ok(/Zero-egress is on/.test(spotify) && /In Spotify she can only look it up online/.test(spotify), spotify); assert.deepEqual(sent, [], 'Spotify is not asked at all');
+    saveCloudPrefs({ zeroEgress: false });
+    fresh(); assert.ok((await line(miss)).said.includes("so I opened Music's search for it."), 'off: as before');
+  } finally { saveCloudPrefs({ zeroEgress: false }); }
 });
 
 setNativeTransportForTests(null); setActivityTransportForTests(null);

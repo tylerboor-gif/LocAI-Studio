@@ -1864,3 +1864,29 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `tests/exact-models/v68812-intake-preflight.ts`, `tests/provider-wire/v68812-s3-fact-reader.ts`, `tests/mounted-ui/v68812-s3-new-models-card.tsx`, `tests/mounted-ui/v68812-s2a-new-models-layout.tsx` (with `tests/support/modelPages.ts`, `tests/support/new-models-layout/`) | Rewrite (fixture), rule 19 | Opus 5.6 was their model "not wired in yet". It is a made-up Claude Opus 9.9 now, which no job will wire in; every promise is as it was. |
 | `tests/exact-models/v68812-s2b-model-sheet.ts`, `tests/mounted-ui/v68812-s2b-squad.tsx`, `tests/mounted-ui/v68812-s3-squad.tsx` | Rewrite (newest models), rule 19 | The 5.6 models are in front of Squad's bench; Opus 5.5 and Sonnet 5.5 are in the older list. |
 | `tests/mounted-ui/v6887-s4-paid-card.tsx`, `tests/mounted-ui/v6887-s5-spoken-level.tsx` | Rewrite (newest models), rule 19 | TIA's paid list has ten models and pins Opus 5.6 first; its Claude default is still Sonnet 5.5. |
+
+## v6.8.8.13 session 1, Gate 0
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/storage-integrity/v68813-no-external-scripts.ts` | Keep (new), privacy | No page LocAI serves or builds runs another machine's script or asks one for anything at load; its typefaces are its own files; the Grok builder's banner is named nowhere that ships. |
+| `scripts/grok-pwa-plugin.test.mjs` | Rewrite, rule 19 | Four tests of the removed banner script and its project id are gone; the rest hold that no script is added to a page's head. |
+| `tests/provider-wire/v68813-zero-egress.ts` | Keep (new), privacy | With Zero-egress on, or its setting damaged, the page sends nothing out: provider calls, model lists, sockets, her abilities, a live cloud voice; off, each goes through. |
+| `scripts/zero-egress.test.mjs` | Keep (new), privacy | The same for the launcher as it is wired: private cloud, voice mints, previews, web pages, his browser, Media, booking. |
+| `tests/live-session/v68812-s2a-decision-check.ts`, `tests/live-session/v688-gate-a-analyst.ts`, `tests/live-session/v6888-s3-gate-c.ts` | Rewrite, rule 19 | Damaged settings say "Nothing leaves this Mac"; the analyst may read the Zero-egress setting; opening a page or a search is declared as sending his words out. |
+
+## v6.8.8.13 session 1, Gate A
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/live-session/v68813-s1-vault-sim.ts` (with `scripts/tai-native/vault-sim.mjs`, `tests/support/vault/`) | Keep (new), security, Swift | LocAI Vault's rules answer alike in Swift and JS; its real program and its stand-in pass one list of scenarios over their pipes: a key goes to its own provider only and never comes back. |
+| `scripts/tai-native/vault.test.mjs` | Keep (new), security | The host list against its sources, the client's failures, no key in an error, a log or a command line, no page can reach it, what the bundle may not hold. |
+| `tests/live-session/v68813-s1-desktop-media.ts` | Keep (new) | The page behind LocAI's own; macOS's Media question said on his line; the page's deadlines; with Zero-egress on a play looks nothing up. |
+| `tests/live-session/v68813-s1-self-echo.ts` (with `tests/support/voice-bargein/`) | Keep (new), Swift | A silent microphone, or words she said in her last three seconds, never stop her; his words and a voice past the gate do. |
+| `tests/live-session/v68813-s1-self-echo-twin.ts` | Keep (new) | The same through the page, under both interruption settings. |
+| `tests/live-session/v68813-s1-one-pair-of-ears.ts` (with `tests/support/voice-input/`) | Keep (new), Swift | D56: the ears held, resting, given back, the 12 s watch, the pieces of sound; Swift and JS answer alike. |
+| `scripts/tai-native/native-operations.test.mjs` | Keep (new) | D56's operations through the real supervisor and the stand-in; LocAI Voice never sets the Mac's input and never writes the phone's sound. |
+| `scripts/tai-native/fixture-senses-media.test.mjs`, `scripts/tai-native/media-limits.test.mjs`, `scripts/tai-native/desktop-bridge.test.mjs`, `tests/live-session/v68810-s2-gate-a-swift.ts` (with `tests/support/desktop-bridge-rules/`) | Rewrite, rule 19 | Every script's time comes from its budget; the first ask of each app is waited for; which apps answered is kept in one place; LocAI's own tab. |
+| `tests/live-session/v68811-s2-gate-c.ts`, `tests/live-session/v68811-s5-gate-0.ts`, `tests/live-session/v68811-s5-gate-c.ts` | Rewrite, rule 19 | The read names LocAI's port; LocAI's own tab is said in today's words; the patch over the old page name is gone, because LocAI Senses says the new one. |
+| `tests/live-session/v6888-s10z-gate-f-hands.ts`, `tests/live-session/v6888-s6-gate-t.ts` | Rewrite, rule 19 | The media scripts are given their seconds. |
+| `tests/live-session/v6888-s4-gate-w.ts`, `tests/live-session/tai-native-build-stall.ts`, `tests/live-session/tai-native-launcher.ts`, `tests/live-session/v686-macos27-readiness.ts`, `scripts/tai-native/build-skip-checks.test.mjs`, `scripts/probe/ci-stage.test.mjs` | Rewrite, rule 19 | Five apps, five native steps; LocAI Vault is rebuilt only for its own sources; a page reaches neither the keys nor her ears. |

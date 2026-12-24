@@ -3,7 +3,8 @@
 // call to Apple's on-device model beside the routing decision) or the deep brain's turn tools (turn/tools.ts, run by
 // turn/deepTools.ts). Either way it runs here, through the governed dispatcher (capabilities/dispatch.ts): the ability's
 // "Asks first" or "On her own" pill decides, Activity records it, and LocAI says what it did in its own marked line (never
-// a model's words). Nothing here leaves the Mac, so it works with Zero-egress on and with the private cloud at its limit.
+// a model's words). It works with the private cloud at its limit. With Zero-egress on, a page or a search in his browser does
+// not run (it sends his words out from there: capabilities/declared.ts), and something he names plays from his Music library only.
 //   · open an app (H1): `mac.app.open`, LocAI Senses' `apps` module. She opens; she never quits, hides or closes.
 //   · play, pause, next, previous in Music, TV or Spotify (H2): `mac.media.control`, LocAI Senses' `media` module.
 //   · one of his approved shortcuts (H3): his existing Ask-first path (ownerShortcuts.ts askShortcutRun): every run is
@@ -34,7 +35,8 @@ import { typeInApp, pressInApp, typingChoice, pressingChoice, HANDS_STEPS_REVIEW
 import { handsActConsent, handsControlCategory, handsPressConsent, HANDS_CURABLE_CODES, handsCureClause } from '../../../../scripts/tai-native/hands-acts.mjs';
 import { requestToolApproval } from '../../toolApproval';
 import { musicLibraryOn } from './musicLibrary';
-import { MEDIA_PLAY_PAGE_DEADLINE_MS } from '../../../../scripts/tai-native/media-limits.mjs';
+import { cloudBlockedReason } from '../cloudPrefs';
+import { MEDIA_CONTROL_PAGE_DEADLINE_MS, MEDIA_PLAY_PAGE_DEADLINE_MS, MEDIA_STATE_PAGE_DEADLINE_MS } from '../../../../scripts/tai-native/media-limits.mjs';
 import { askHer, herOrLocai, type HerAsk, type HerOutcome } from './herWords';   // v6.8.8.9 s7 (Gate N)
 import { replayRunning } from '../telemetry/replayGate';   // v6.8.8.9 s8 (0.3)
 export { MEDIA_APPS, MEDIA_ACTIONS, cleanAppName, type MacCommand, type MediaApp, type MediaAction } from './macCommand';
@@ -83,7 +85,7 @@ registerCapabilityExecutor(APP_OPEN_CAPABILITY, async (args, { signal }) => {
 registerCapabilityExecutor(MEDIA_CAPABILITY, async (args, { signal }) => {
   const app = String(args.app ?? ''), action = String(args.action ?? '');
   if (!(MEDIA_APPS as readonly string[]).includes(app) || !(MEDIA_ACTIONS as readonly string[]).includes(action)) throw new Error('She can play, pause, skip or go back in Music, TV or Spotify only.');
-  const { result } = await nativeInvoke<{ done: boolean; state?: string }>('senses', 'media', 'control', { app, action }, { signal, deadlineMs: 15000 });
+  const { result } = await nativeInvoke<{ done: boolean; state?: string }>('senses', 'media', 'control', { app, action }, { signal, deadlineMs: MEDIA_CONTROL_PAGE_DEADLINE_MS });
   return { value: result, evidence: { done: result.done === true, app, action, ...(result.state ? { state: result.state } : {}) } };
 });
 
@@ -98,7 +100,10 @@ registerCapabilityExecutor(MEDIA_PLAY_CAPABILITY, async (args, { signal }) => {
      (by the one rule; else the one name a letter or two off, by its length; else Music's search, as before) and says which
      (`name`, `matchedBy`). Without it, as before. */
   const library = app === 'music' && args.library === true;
-  const { result } = await nativeInvoke<{ played: boolean; searched?: boolean; found?: boolean; timedOut?: boolean; title?: string; artist?: string; state?: string; cloudStatus?: string; name?: string; matchedBy?: string }>('senses', 'media', 'play', { app, what, kind, ...(library ? { library: true } : {}) }, { signal, deadlineMs: MEDIA_PLAY_PAGE_DEADLINE_MS });
+  // v6.8.8.13 s1 (Gate 0.3): with Zero-egress on, what he names is looked for in his library only; Spotify is a search and nothing else.
+  const stays = cloudBlockedReason();
+  if (stays && app === 'spotify') throw new Error(`${stays} In Spotify she can only look it up online.`);
+  const { result } = await nativeInvoke<{ played: boolean; searched?: boolean; found?: boolean; timedOut?: boolean; notLookedUp?: boolean; title?: string; artist?: string; state?: string; cloudStatus?: string; name?: string; matchedBy?: string }>('senses', 'media', 'play', { app, what, kind, ...(library ? { library: true } : {}), ...(stays ? { search: false } : {}) }, { signal, deadlineMs: MEDIA_PLAY_PAGE_DEADLINE_MS });
   return { value: result, evidence: { played: result.played === true, searched: result.searched === true, found: result.found === true, app, ...(result.timedOut ? { timedOut: true } : {}), ...(result.state ? { state: result.state } : {}), ...(typeof result.matchedBy === 'string' ? { matchedBy: result.matchedBy.slice(0, 8) } : {}) } };
 });
 /* C3: a page or a search in his browser (LocAI Senses' `apps` module, op `openURL`: his default browser, or the one he
@@ -171,6 +176,7 @@ export function doneLine(cmd: ActCommand, value: Record<string, unknown> | null)
       const reason = status && !PLAYABLE_STATUS.has(status) ? ` ${app} lists it as “${status}”; playing it in ${app} itself shows what it needs.` : '';
       return `${app} found “${title}”${by}, but it didn't start playing.${reason}`;
     }
+    if (value?.notLookedUp === true) return value.timedOut === true ? `I couldn't start “${named}” in time, and with Zero-egress on I didn't open ${app}'s search.` : `I didn't find “${named}” in your ${app} library, and with Zero-egress on I didn't look it up online.`;
     // X1: out of time (a match not on this Mac, or the app not answering): said at once, with its search opened.
     if (value?.searched === true && value.timedOut === true) return `I couldn't start “${named}” myself in time, so I opened ${app}'s search for it.`;
     return value?.searched === true ? `I couldn't start “${named}” myself, so I opened ${app}'s search for it.` : `I couldn't start “${named}” in ${app}.`;
@@ -226,7 +232,7 @@ function say(context: TaiResponderContext, line: string, steps: readonly Step[],
 export async function closeUncertainPlay(cmd: Extract<MacCommand, { kind: 'play' }>, activityId: string, deps: { invoke?: typeof nativeInvoke; event?: typeof activityEvent; wait?: (ms: number) => Promise<void> } = {}): Promise<'verified' | 'failed' | null> {
   try {
     await (deps.wait ?? (ms => new Promise<void>(r => setTimeout(r, ms))))(3000);
-    const { result } = await (deps.invoke ?? nativeInvoke)<{ running?: boolean; state?: string; title?: string; artist?: string }>('senses', 'media', 'state', { app: cmd.app }, { deadlineMs: 12000 });
+    const { result } = await (deps.invoke ?? nativeInvoke)<{ running?: boolean; state?: string; title?: string; artist?: string }>('senses', 'media', 'state', { app: cmd.app }, { deadlineMs: MEDIA_STATE_PAGE_DEADLINE_MS });
     const fold = (x: unknown) => String(x ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(), what = fold(cmd.what);
     const playing = result.running === true && result.state === 'playing' && !!what && [result.title, result.artist].some(x => fold(x).includes(what) || (!!fold(x) && what.includes(fold(x))));
     const outcome = playing ? 'verified' as const : 'failed' as const;

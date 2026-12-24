@@ -465,7 +465,7 @@ try {
       const typesOnly = new Set([...src.matchAll(/^import type [^;]*?from\s+'([^']+)'/gm)].map(m => m[1]));
       if (file === 'deepAsk.ts') { assert.deepEqual(specs.filter(s => !DEEP.includes(s)), [], 'the deep ask reaches its brains and nothing else'); continue; }
       for (const s of specs) {
-        if (!(file === 'live.ts' && (s === './deepAsk' || s === '../brains/paidBrain'))) assert.ok(!FORBIDDEN.test(s), `${file} imports ${s}: no paid or cloud path from the analyst`);
+        if (!(file === 'live.ts' && (s === './deepAsk' || s === '../brains/paidBrain' || s === '../cloudPrefs' /* v6.8.8.13 s1: the Zero-egress reading, which only refuses */))) assert.ok(!FORBIDDEN.test(s), `${file} imports ${s}: no paid or cloud path from the analyst`);
         if (CORE.has(file) && !typesOnly.has(s)) assert.ok(ALLOWED_CORE.test(s), `${file} imports ${s}: the runner's core takes its model and reads as injected deps`);
       }
     }
