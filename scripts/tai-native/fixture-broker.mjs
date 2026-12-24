@@ -9,9 +9,10 @@
 //
 // --behave (tests only): old-protocol · bad-token · no-pong · huge-frame-on-echo · exit-after-hello · slow-hello ·
 //   apple-off (Apple Intelligence turned off) · apple-slow (Apple model streams slowly) · no-camera · calendar-denied ·
+//   remote-fast (v6.8.8.13 s1 A5: the phone's 12 s, 1 s and 30 s waits run 100 times faster) ·
 //   screen-denied (M6 senses, fixture-senses.mjs) · main-busy-6s · main-stuck (v6.8.8.9 s6: the main thread held after the first
 //   invoke; pings are still answered with its lag) · silent-6s (v6.8.8.9 s7 V1: no pong for 6 s from the first ping, then pongs)
-import { addressedToTai, recognitionLed, MAX_YIELD_MS as DEFAULT_MAX_YIELD_MS } from './interruption-words.mjs';
+import { addressedToTai, recognitionLed, recentlyHers, MAX_YIELD_MS as DEFAULT_MAX_YIELD_MS } from './interruption-words.mjs';
 import { connect } from 'node:net';
 import { readFileSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -19,6 +20,7 @@ import { createSensesTwins, obeysLedger } from './fixture-senses.mjs';
 import { APPLE_TOOL_LIMITS, appleToolDeclsProblem, appleToolCallProblem } from './apple-tool-limits.mjs';
 import { decideSchemaProblem } from './apple-decide-kinds.mjs';
 import { VOICE_TUNING_DEFAULTS, VOICE_TUNING_PARAMETERS, validateVoiceTuning } from './voice-tuning.mjs';
+import { createRemoteEars, remoteReturnAction, REMOTE_AUDIO_CHANNELS, REMOTE_AUDIO_MAX_CHUNK_BYTES, REMOTE_AUDIO_RATE, REMOTE_EARS_TIMEOUT_MS, REMOTE_PROBLEMS, REMOTE_RETURN_GRACE_MS, REMOTE_RETURN_RETRY_MS } from './remote-ears.mjs';   // v6.8.8.13 s1 (A5)
 import { MAIN_TICK_MS } from './heartbeat.mjs';   // v6.8.8.9 s6 (0.1, 0.2): the one tick the Swift apps use
 
 const argv = process.argv.slice(2);
@@ -214,8 +216,41 @@ function scribeSpeech(text) {
   voiceEvent('scribeSegment', { seq: s.seq, kind: 'speech', text, audioStartSec: Math.round(start * 100) / 100, audioEndSec: Math.round(end * 100) / 100, wallStart: Math.round(s.wallStart + start * 1000), wallEnd: Math.round(s.wallStart + end * 1000), words: n });
   scribeTail('');
 }
+/* v6.8.8.13 s1 (A5, D56), as VoiceModule.swift: the phone takes her ears and gives them back. Every rule is remote-ears.mjs's (the twin of
+   InputChoice.swift RemoteEars); this only closes and opens the made-up microphone. */
+const remoteScale = behave.has('remote-fast') ? 0.01 : 1, ears = createRemoteEars({ timeoutMs: REMOTE_EARS_TIMEOUT_MS * remoteScale });
+let localResting = false, remoteOnly = false, remoteReturns = 0, remoteWatch = null, ambientStart = null;
+const earsRefuse = (call, code) => call.fail(code, REMOTE_PROBLEMS[code], code === 'recognizer-not-ready' ? 'unavailable' : 'refused');
+function restForRemote() {
+  if (ambient) { ears.macIs('ambient'); ambient = null; capturing = false; voiceEvent('micStopped', { reason: 'remote-ears', ambient: true }); return; }
+  if (!capturing || remoteOnly || localResting) return;
+  ears.macIs('conversation'); localResting = true;
+}
+function watchRemote() {
+  clearTimeout(remoteWatch);
+  const ms = ears.msUntilRelease(now()); if (ms === null) return;
+  remoteWatch = setTimeout(() => { if (ears.msUntilRelease(now()) === 0) releaseFromRemote('timeout'); else watchRemote(); }, Math.max(1, ms));
+}
+function endCapture(reason) { if (!capturing) return; const was = !!ambient; capturing = false; ambient = null; remoteOnly = false; localResting = false; ears.recognizerStopped(); if (reason !== 'remote-ears') ears.macIs('idle'); voiceEvent('micStopped', { reason, ambient: was }); }
+function openAfterRemote(releasedAt, turn, first = true) {
+  if (!capturing || !localResting || remoteReturns !== turn) return;
+  const opened = !chosenInput || !gone.has(chosenInput), next = remoteReturnAction(now() - releasedAt, opened, REMOTE_RETURN_GRACE_MS * remoteScale);
+  if (next === 'listening') { localResting = false; voiceEvent('inputRecovered', { why: 'remote-ears-released', route: captureRoute }); voiceEvent('remoteEarsReturned', { afterMs: now() - releasedAt, route: captureRoute }); return; }
+  if (next === 'retry') { if (first) voiceEvent('remoteEarsWaiting', { uid: chosenInput, forMs: REMOTE_RETURN_GRACE_MS }); setTimeout(() => openAfterRemote(releasedAt, turn, false), REMOTE_RETURN_RETRY_MS * remoteScale); return; }
+  if (chosenInput) voiceEvent('inputLost', { uid: chosenInput }); voiceEvent('deviceChanged', {}); endCapture('device-lost');
+}
+function releaseFromRemote(cause) {
+  const at = now(), facts = { ...ears.facts(at), held: false }, next = ears.release(capturing);
+  if (next === 'not-held') return { ...facts, next };
+  clearTimeout(remoteWatch); remoteReturns++;
+  voiceEvent('remoteEars', { ...facts, next, cause });
+  if (next === 'resume') openAfterRemote(at, remoteReturns);
+  if (next === 'stop') endCapture('remote-ears-released');
+  if (next === 'restart-ambient') { if (capturing) endCapture('remote-ears-released'); const again = ambientStart; if (again && again.until - now() >= 10_000) voice.invoke({ op: 'start', args: { ...again.args, maxSeconds: Math.floor((again.until - now()) / 1000) }, finish() {}, fail() {} }); }
+  return { ...facts, next, cause };
+}
 const voice = {
-  manifest: () => ({ id: 'voice', version: '1', protocol: 'locai-tai-speech/1', operations: ['hello', 'voices', 'inputs', 'start', 'stop', 'speak', 'replyEnd', 'turnBoundary', 'interrupt', 'bargeIn', 'bargeInStats', 'voiceLog', 'turnTrial', 'smartTurn', 'turnScore', /** v6.8.8.9 s8 (A3) */ 'turnClips', 'turnClip', 'turnClipDrop', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'scribeStart', 'scribeStop', 'scribeCancel', 'scribeStatus', 'playAudio', 'simulate'], readiness: 'ready', readinessReason: '', permission: { microphone: 'granted' }, osGating: { minimum: '26.0' }, fixture: true }),
+  manifest: () => ({ id: 'voice', version: '1', protocol: 'locai-tai-speech/1', operations: ['hello', 'voices', 'inputs', 'start', 'stop', 'speak', 'replyEnd', 'turnBoundary', 'interrupt', 'bargeIn', 'bargeInStats', 'voiceLog', 'turnTrial', 'smartTurn', 'turnScore', /** v6.8.8.9 s8 (A3) */ 'turnClips', 'turnClip', 'turnClipDrop', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'scribeStart', 'scribeStop', 'scribeCancel', 'scribeStatus', 'holdForRemote', 'releaseFromRemote', 'remoteAudioStart', 'remoteAudioChunk', 'remoteAudioEnd', 'playAudio', 'simulate'], readiness: 'ready', readinessReason: '', permission: { microphone: 'granted' }, osGating: { minimum: '26.0' }, fixture: true }),
   invoke(call) {
     const c = call.args;
     switch (call.op) {
@@ -226,6 +261,15 @@ const voice = {
         if (scribe) { voiceEvent('error', { code: 'already-capturing', message: 'Microphone already captured by this helper' }); break; }   // v6.8.6.1: one capture at a time
         /* v6.8.8.9 s7 (V3): as BargeIn.swift numberFrom, his turns are numbered on from the page's next number (never back). */
         if (Number.isInteger(c.turnFrom) && c.turnFrom - 1 > turn) turn = c.turnFrom - 1;
+        // A5: started while the phone has her ears, a conversation listens to the phone: no microphone opens, and none is asked for.
+        if (ears.held) {
+          if (c.ambient) { voiceEvent('error', { code: 'remote-ears-held', message: REMOTE_PROBLEMS['remote-ears-held'] }); break; }
+          if (capturing) { voiceEvent('error', { code: 'already-capturing', message: 'Microphone already captured by this helper' }); break; }
+          capturing = true; remoteOnly = true; localResting = false; chosenInput = null; captureRoute = 'remote'; voiceProcessingOn = false;
+          voiceEvent('micStarted', { sampleRate: REMOTE_AUDIO_RATE, channels: REMOTE_AUDIO_CHANNELS, analyzerSampleRate: 16000, locale: c.locale || 'en-US', input: { requested: null, uid: null, name: null, reason: 'remote', route: 'remote', error: null, systemDefault: false }, voiceProcessing: { requested: false, enabled: false }, remote: true });
+          break;
+        }
+        ambientStart = c.ambient ? { args: { ...c }, until: now() + (Number.isInteger(c.maxSeconds) ? c.maxSeconds : 300) * 1000 } : null;
         /* v6.8.6 Gate E — twin of Listener.start's input selection and echo-cancellation test (InputChoice.swift rules). */
         const inputs = fixtureInputs(), requested = typeof c.inputUID === 'string' ? c.inputUID : null;
         const found = requested ? inputs.find(i => i.uid === requested) : null;
@@ -253,7 +297,30 @@ const voice = {
         if (c.ambient) { const phrases = (c.ambient.wakePhrases ?? []).map(ambientWords).filter(p => p.length); ambient = { phrases: phrases.length ? phrases : [['hey', 'tai'], ['tai']], until: null, counters: {} }; if (ambient.phrases.some(p => p.join(' ') === 'hey ty')) ambientTotals.armedWithHeyTy = (ambientTotals.armedWithHeyTy ?? 0) + 1; voiceEvent('ambientArmed', { wakePhrases: ambient.phrases.map(p => p.join(' ')), soundGate: true }); }
         break;
       }
+      case 'holdForRemote': {
+        if (scribe) return earsRefuse(call, 'scribing');
+        const newly = !ears.held;
+        ears.hold(String(c.reason ?? '').replace(/[^\p{L}\p{N} -]/gu, '').slice(0, 60), ambient ? 'ambient' : capturing ? 'conversation' : 'idle', now());
+        if (newly) { remoteReturns++; restForRemote(); watchRemote(); voiceEvent('remoteEars', ears.facts(now())); }
+        return call.finish({ ...ears.facts(now()), fixture: true });
+      }
+      case 'releaseFromRemote': return call.finish({ ...releaseFromRemote('released'), fixture: true });
+      case 'remoteAudioStart': {
+        const why = ears.startAudio(c.sampleRate, c.channels, now()); if (why) return earsRefuse(call, why);
+        if (!capturing) voice.invoke({ op: 'start', args: { locale: c.locale }, finish() {}, fail() {} });
+        return call.finish({ started: true, sampleRate: REMOTE_AUDIO_RATE, channels: REMOTE_AUDIO_CHANNELS, maxChunkBytes: REMOTE_AUDIO_MAX_CHUNK_BYTES, timeoutMs: REMOTE_EARS_TIMEOUT_MS, fixture: true });
+      }
+      case 'remoteAudioChunk': {
+        const text = typeof c.pcmBase64 === 'string' ? c.pcmBase64 : '';
+        if (text.length > Math.ceil(REMOTE_AUDIO_MAX_CHUNK_BYTES / 3) * 4) return earsRefuse(call, 'chunk-too-large');
+        const pcm = /^[A-Za-z0-9+/]*={0,2}$/.test(text) && text.length % 4 === 0 ? Buffer.from(text, 'base64') : Buffer.alloc(0);
+        const why = !capturing ? (ears.held ? 'not-started' : 'not-held') : ears.chunk(Number.isInteger(c.seq) ? c.seq : 0, pcm.length, now()); if (why) return earsRefuse(call, why);
+        voiceEvent('remoteAudioAck', { kind: 'remoteAudioAck', seq: c.seq });
+        return call.finish({ accepted: true, seq: c.seq, fixture: true });
+      }
+      case 'remoteAudioEnd': { const why = ears.endAudio(now()); return why ? earsRefuse(call, why) : call.finish({ ended: true, fixture: true }); }
       case 'scribeStart': {
+        if (ears.held) { voiceEvent('error', { code: 'remote-ears-held', message: REMOTE_PROBLEMS['remote-ears-held'] }); break; }
         if (capturing) { voiceEvent('error', { code: 'already-capturing', message: 'Microphone already captured by this helper' }); break; }
         const inputs = fixtureInputs(), requested = typeof c.inputUID === 'string' ? c.inputUID : null, found = requested ? inputs.find(i => i.uid === requested) : null;
         if (requested && !found) voiceEvent('inputFallback', { requested, reason: 'not-available' });
@@ -274,7 +341,7 @@ const voice = {
         if (!scribe) return call.fail('not-scribing', 'LocAI Voice is not taking minutes.', 'invalid');
         scribeStop(call.op === 'scribeCancel' ? 'cancel' : 'stop'); break;
       case 'scribeStatus': return call.finish(scribe ? { scribing: true, segments: scribe.seq, words: scribe.words, elapsedSec: Math.round((now() - scribe.wallStart) / 1000), audioSec: Math.round(scribeSecOf(scribe)), cancelPending: scribe.cancelUntil != null, fixture: true } : { scribing: false, fixture: true });
-      case 'stop': if (scribe) { scribeStop('stop'); break; } if (yielding) endYield('stopped'); if (capturing) { capturing = false; const was = !!ambient; ambient = null; voiceEvent('micStopped', { reason: 'stop', ambient: was }); } break;
+      case 'stop': if (scribe) { scribeStop('stop'); break; } ambientStart = null; ears.macIs('idle'); if (yielding) endYield('stopped'); endCapture('stop'); break;   // A5: what he stopped is not started again when the ears come back
       case 'ambientStats': return call.finish({ counters: ambient ? { ...ambient.counters } : {}, sinceVoiceStarted: { ...ambientTotals }, armed: !!ambient, basis: 'scalar counts from LocAI Voice ambient listening; no words or audio', fixture: true });
       case 'speak':
         if (typeof c.utteranceId !== 'string' || typeof c.text !== 'string' || !c.text) return call.fail('bad-speak', 'speak needs utteranceId and 1–4000 characters', 'invalid');
@@ -358,6 +425,8 @@ const voice = {
       case 'simulate': {
         // v6.8.6 Gate E: the microphone in use goes away (an iPhone walking out of range).
         if (c.deviceBack === true) { gone.clear(); break; }
+        // A5 (D56), as VoiceModule.swift observeConfiguration: while the phone has her ears a microphone that goes away is resting, not lost.
+        if (c.deviceLost === true && capturing && (ears.held || localResting)) { if (chosenInput) gone.add(chosenInput); voiceEvent('remoteResting', { action: 'remote-resting', present: !chosenInput }); break; }
         if (c.deviceLost === true && capturing) { if (chosenInput) { gone.add(chosenInput); voiceEvent('inputLost', { uid: chosenInput }); } voiceEvent('deviceChanged', {}); capturing = false; voiceEvent('micStopped', { reason: 'device-lost' }); break; }
         if (!capturing) { voiceEvent('error', { code: 'not-capturing', message: 'start capture first' }); break; }
         if (scribe) { scribeUtterance(c); break; }   // v6.8.6.1: while scribing nothing becomes a turn
@@ -379,9 +448,12 @@ const voice = {
         // Gate D twin: {quiet:true} is speech the energy gate refuses (too quiet); outside playback the owner's level is counted.
         // v6.8.7.3 Checkpoint A twin of VoiceTurnEngine.recognitionLed: when the energy gate ({quiet:true}) or the two-word
         // rule refuses, the recognizer's own words may carry the interruption (a command, or four words that are not TAI's).
-        const led = (speaking || yielding) ? recognitionLed(String(c.text ?? ''), speaking ? speaking.words.join(' ') : '') : null;
+        // v6.8.8.13 s1 (A4) twin of ledRefusal: never when the microphone measured nothing ({silent:true}) or the words are hers.
+        const refused = c.silent === true ? 'silent-microphone' : speaking && recentlyHers(String(c.text ?? ''), speaking.words.map(w => w.replace(/[^a-z0-9]/gi, ''))) ? 'her-recent-words' : null;
+        const allowed = (speaking || yielding) ? recognitionLed(String(c.text ?? ''), speaking ? speaking.words.join(' ') : '') : null, led = refused ? null : allowed;
+        if (allowed && refused) bump(`recognitionLed.refused.${refused}`);
         if (led && (c.quiet === true || String(c.text ?? '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).length < 2)) { bump(`recognitionLed.${led}`); }
-        if (speaking && c.quiet === true && !led) { bump('partialsHeldDuringPlayback'); voiceEvent('partial', { turnId: id, text: words.join(' '), cumulative: true, held: true }); bump('decision.energy-not-qualified'); bump('nq.below-threshold'); bump('nq.peakMilli.15-20'); bump('nq.thresholdMilli.20-30'); bump('playbackTurnsSuppressed'); break; }   // like the engine: no turn
+        if (speaking && (c.quiet === true || c.silent === true) && !led) { bump('partialsHeldDuringPlayback'); voiceEvent('partial', { turnId: id, text: words.join(' '), cumulative: true, held: true }); bump('decision.energy-not-qualified'); bump('nq.below-threshold'); bump('nq.peakMilli.15-20'); bump('nq.thresholdMilli.20-30'); bump('playbackTurnsSuppressed'); break; }   // like the engine: no turn
         const stopWord = /^\W*(stop|stop please|please stop)\W*$/i.test(words.join(' '));
         // v6.8.7.3 D9: words are counted as LocAI Voice counts them (words() in VoiceModule.swift: letters and digits, so
         // "mm-hm" is two words and "mhm" one), not by spaces.

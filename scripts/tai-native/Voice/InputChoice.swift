@@ -165,7 +165,9 @@ let INPUT_SETTLE_MS = 4000
 /// What to do with an AVAudioEngineConfigurationChange: the chosen device really went away → "input-lost" (fall back
 /// once, as before); a change while the capture is still settling with its device present → "restart" the engine;
 /// otherwise → "device-lost" (the pre-6.8.6 behaviour: stop and let LocAI restart).
-func configurationChangeAction(chosenUID: String?, available: [AudioInputInfo], msSinceStart: Int, restartsSoFar: Int) -> String {
+/// v6.8.8.13 s1 (A5, D56): while the phone has her ears, nothing is lost and nothing is opened: "remote-resting".
+func configurationChangeAction(chosenUID: String?, available: [AudioInputInfo], msSinceStart: Int, restartsSoFar: Int, remoteEarsHeld: Bool = false) -> String {
+    if remoteEarsHeld { return INPUT_REMOTE_RESTING }
     if chosenInputLost(chosenUID: chosenUID, available: available) { return "input-lost" }
     if msSinceStart <= INPUT_SETTLE_MS && restartsSoFar < 3 { return "restart" }
     return "device-lost"
@@ -201,6 +203,97 @@ func engineStartRetryDelayMs(attempt: Int, chosenUID: String?, available: [Audio
     guard let chosenUID, available.contains(where: { $0.uid == chosenUID }), attempt < 5 else { return nil }
     return [500, 1000, 1500, 2500][min(attempt - 1, 3)]
 }
+
+/* ── v6.8.8.13 session 1 (A5): one pair of ears (D56). scripts/tai-native/remote-ears.mjs has the reasons and is this block's twin; the
+   voice-input simulation holds the two equal. While Ty talks to her in the iPhone app the phone has her ears: its sound comes in as
+   a stream of its own and the Mac's microphone rests. A resting microphone is never a lost one: opening the iPhone pauses it
+   as the Mac's own (Continuity) microphone, which LocAI read as a microphone gone, and fell back to another. */
+let REMOTE_EARS_TIMEOUT_MS = 12_000
+let REMOTE_RETURN_RETRY_MS = 1_000
+let REMOTE_RETURN_GRACE_MS = 30_000
+let REMOTE_AUDIO_RATE = 16_000
+let REMOTE_AUDIO_CHANNELS = 1
+let REMOTE_AUDIO_MAX_CHUNK_BYTES = 64 * 1024
+let REMOTE_AUDIO_TAIL_MS = 1_000
+/// What a change of the Mac's audio setup is while the phone has her ears.
+let INPUT_REMOTE_RESTING = "remote-resting"
+let REMOTE_PROBLEMS: [String: String] = [
+    "not-held": "The phone does not have her ears, so its sound is not taken.",
+    "not-started": "The phone has not started sending sound.",
+    "bad-format": "Her ears take 16 kHz sound, one channel.",
+    "bad-chunk": "That is not a piece of 16-bit sound.",
+    "chunk-too-large": "A piece of sound is at most 64 KB.",
+    "out-of-order": "That piece of sound came late or twice.",
+    "scribing": "LocAI Voice is taking minutes with the Mac's microphone, so the phone cannot have her ears now.",
+    "recognizer-not-ready": "LocAI Voice could not start listening to the phone.",
+    "remote-ears-held": "The phone has her ears.",
+]
+/// What the Mac was doing when the phone took her ears ("ambient": listening for "Hey TIA").
+enum MacListening: String { case idle, conversation, ambient }
+
+/// Who has her ears, and what the Mac goes back to. Times are the caller's clock, in ms. Pure state; it opens and closes nothing.
+struct RemoteEars {
+    private(set) var remoteEarsHeld = false
+    private(set) var reason = ""
+    private(set) var macWas: MacListening = .idle
+    private(set) var streaming = false
+    private var since: Double = 0
+    /// The last sign of life from the phone: taking the ears, a start, an accepted piece of sound, an end.
+    private var lastSign: Double = 0
+    private var lastSeq = 0, chunks = 0, missed = 0
+
+    func facts(nowMs: Double) -> [String: Any] {
+        ["held": remoteEarsHeld, "reason": reason, "heldMs": remoteEarsHeld ? Int(max(0, nowMs - since).rounded()) : 0, "streaming": streaming, "chunks": chunks, "missed": missed, "macWas": macWas.rawValue]
+    }
+    /// The phone takes her ears. Taking them again is a sign of life and changes nothing the Mac was doing.
+    mutating func hold(reason: String, macWas: MacListening, nowMs: Double) {
+        if !remoteEarsHeld { self = RemoteEars(); remoteEarsHeld = true; since = nowMs; self.macWas = macWas }
+        self.reason = reason; lastSign = nowMs
+    }
+    /// The Mac's own capture ended (or began) while the phone holds her ears: what it goes back to changes with it.
+    mutating func macIs(_ what: MacListening) { if remoteEarsHeld { macWas = what } }
+    /// The recognizer stopped: sound needs a new start.
+    mutating func recognizerStopped() { streaming = false }
+    /// How long until the ears go back by themselves; 0 is now; nil when the phone does not have them.
+    func msUntilRelease(nowMs: Double) -> Int? { remoteEarsHeld ? max(0, Int((Double(REMOTE_EARS_TIMEOUT_MS) - (nowMs - lastSign)).rounded())) : nil }
+    /// The ears go back. What the Mac does next: "resume" its conversation, "restart-ambient", "stop" a capture that was only the
+    /// phone's, or "nothing"; "not-held" when the phone did not have them.
+    mutating func release(captureRunning: Bool) -> String {
+        guard remoteEarsHeld else { return "not-held" }
+        let was = macWas
+        self = RemoteEars()
+        switch was {
+        case .ambient: return "restart-ambient"
+        case .conversation: return captureRunning ? "resume" : "nothing"
+        case .idle: return captureRunning ? "stop" : "nothing"
+        }
+    }
+    /// Each answers nil, or why not (a REMOTE_PROBLEMS code).
+    mutating func startAudio(sampleRate: Double, channels: Int, nowMs: Double) -> String? {
+        guard remoteEarsHeld else { return "not-held" }
+        guard sampleRate == Double(REMOTE_AUDIO_RATE), channels == REMOTE_AUDIO_CHANNELS else { return "bad-format" }
+        streaming = true; lastSeq = 0; lastSign = nowMs
+        return nil
+    }
+    mutating func chunk(seq: Int, bytes: Int, nowMs: Double) -> String? {
+        guard remoteEarsHeld else { return "not-held" }
+        guard streaming else { return "not-started" }
+        guard seq >= 1, bytes > 0, bytes % 2 == 0 else { return "bad-chunk" }
+        guard bytes <= REMOTE_AUDIO_MAX_CHUNK_BYTES else { return "chunk-too-large" }
+        guard seq > lastSeq else { return "out-of-order" }
+        missed += seq - lastSeq - 1; lastSeq = seq; chunks += 1; lastSign = nowMs
+        return nil
+    }
+    mutating func endAudio(nowMs: Double) -> String? {
+        guard remoteEarsHeld else { return "not-held" }
+        guard streaming else { return "not-started" }
+        streaming = false; lastSign = nowMs
+        return nil
+    }
+}
+/// After the ears came back: his microphone is open again ("listening"), tried again in a moment ("retry"), or after all gone
+/// ("input-lost", the rule for a lost microphone as ever). Pure.
+func remoteReturnAction(msSinceRelease: Int, opened: Bool) -> String { opened ? "listening" : msSinceRelease < REMOTE_RETURN_GRACE_MS ? "retry" : "input-lost" }
 
 /* ── Owner-Mac round 4 (planner corrective, 2026-10-27) ─────────────────────────────────────────────────────────────
    The iPhone microphone held the phone's mic but TAI heard nothing (level 0). A tap delivers buffers in the format it

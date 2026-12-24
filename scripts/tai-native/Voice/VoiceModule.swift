@@ -572,6 +572,22 @@ final class Listener: @unchecked Sendable {
     var clipRing: TurnTrialRecorder?
     var keptClip: (turnId: String, samples: [Int16])?
     static let clipSeconds = 30
+    /* v6.8.8.13 session 1 (A5, D56): one pair of ears. While the phone has her ears the Mac's microphone rests and the phone's sound goes
+       to the same recognizer, turn engine and words to expect (InputChoice.swift RemoteEars is every rule; this only opens and
+       closes). Main queue only, as the rest of this class. */
+    var remoteEars = RemoteEars()
+    /// This capture was started for the phone: it has no microphone of the Mac's, and none is asked for.
+    var remoteOnly = false
+    /// A conversation whose microphone is closed for the phone; its analyzer, turns and chosen microphone stay as they are.
+    var localResting = false
+    /// A start under way, before `running`: a second one is not made, and the ears taken meanwhile are given at its end.
+    var starting = false
+    var startingScribe = false
+    var captureTarget: AVAudioFormat?
+    /// How ambient listening was last started, to start it the same way when the ears come back.
+    var ambientStart: (() async -> Void)?
+    private var remoteWatch: DispatchWorkItem?
+    private var remoteReturns = 0
     lazy var turns: VoiceTurnEngine = {
         let t = VoiceTurnEngine(now: nowMs, schedule: { ms, body in MainQueueTimer(ms, body) }, emit: { type, fields in emit(type, fields) })
         t.audioClock = { micAudioClockMs?().map { Double($0) / 1000 } }   // v6.8.8.4 A6: her sound on the recognizer's clock
@@ -606,9 +622,14 @@ final class Listener: @unchecked Sendable {
 
     func start(localeId: String, maxSeconds: Int, idleSeconds: Int = Listener.defaultIdleSeconds, ambientWake: [[String]]? = nil, inputUID: String? = nil, voiceProcessing: Bool = false, scribeMode: Bool = false, askedAt: Double? = nil) async {
         let enteredMs = nowMs(), askedAtMs = askedAt ?? enteredMs   // v6.8.8.6 session 6B (C6): the session was asked for
-        guard !running else { emit("error", ["code": "already-capturing", "message": "Microphone already captured by this helper"]); return }
+        guard !running, !starting else { emit("error", ["code": "already-capturing", "message": "Microphone already captured by this helper"]); return }
+        // A5: started while the phone has her ears, a conversation listens to the phone: no microphone, and no permission for one.
+        let remote = remoteEars.remoteEarsHeld
+        if remote && (scribeMode || ambientWake != nil) { emit("error", ["code": "remote-ears-held", "message": REMOTE_PROBLEMS["remote-ears-held"] ?? ""]); return }
+        starting = true; startingScribe = scribeMode
+        defer { starting = false; startingScribe = false }
         guard SpeechTranscriber.isAvailable else { emit("error", ["code": "transcriber-unavailable", "message": "SpeechTranscriber is not available on this Mac"]); return }
-        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        if !remote { switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized: emit("permission", ["microphone": "granted"])
         case .notDetermined:
             emit("permission", ["microphone": "requested"])
@@ -619,7 +640,7 @@ final class Listener: @unchecked Sendable {
         default:
             emit("permission", ["microphone": "denied"])
             emit("error", ["code": "microphone-denied", "message": "LocAI Voice is not allowed to use the microphone. Allow it in System Settings › Privacy & Security › Microphone, then start again."]); return
-        }
+        } }
         let permissionMs = nowMs()
         guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: localeId)) else {
             emit("error", ["code": "locale-unsupported", "message": "\(localeId) is not supported by SpeechTranscriber"]); return
@@ -647,6 +668,8 @@ final class Listener: @unchecked Sendable {
         scribeLocale = locale; scribeOffsetSec = 0; scribeFrames = 0; scribeRollovers = 0; scribeRate = target.sampleRate > 0 ? target.sampleRate : 16000
         resultsTask = readResults(t, epoch: epoch, offsetSec: 0)
         if !scribeMode { giveVocabulary(to: a, epoch: epoch) }   // v6.8.8.8 s8 (Gate V5): in the background; the start waits on nothing
+        captureTarget = target; remoteOnly = remote; localResting = false
+        if remote { beginRemoteCapture(target: target, locale: locale, idleSeconds: idleSeconds, askedAtMs: askedAtMs); return }   // A5
         // Owner-Mac round 5 (final corrective): the capture ROUTE is decided before any engine exists (InputChoice.swift
         // resolveCaptureRoute). A preferred microphone that IS macOS's current default input uses the proven default path
         // with no device override; only a non-default preferred microphone is set explicitly, on a fresh engine. The
@@ -724,6 +747,7 @@ final class Listener: @unchecked Sendable {
         startedAt = Date(); settleRestarts = 0
         observeConfiguration(target: target)
         running = true
+        DispatchQueue.main.async { [weak self] in if self?.remoteEars.remoteEarsHeld == true { self?.restForRemote() } }   // A5: taken while it was starting
         let startedInput = engineInputUID(engine), engineMs = nowMs()
         withDiag { $0.noteBound("started", startedInput); $0.noteStage("engine", nowMs: engineMs) }
         // "Engine started" is not "streaming": micStreaming follows once real PCM reaches the recognizer (onBuffer).
@@ -937,6 +961,14 @@ final class Listener: @unchecked Sendable {
         if let old = configObserver { NotificationCenter.default.removeObserver(old) }
         configObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
             guard let self else { return }
+            // A5 (D56): while the phone has her ears the Mac's microphone rests: an iPhone that goes away as the Mac's microphone
+            // is not lost, and no other microphone is opened in its place. The chosen one is opened again when the ears come back.
+            if self.remoteEars.remoteEarsHeld || self.localResting {
+                let inputs = audioInputDevices().map { $0.info }
+                let action = configurationChangeAction(chosenUID: self.chosenInputUID, available: inputs, msSinceStart: 0, restartsSoFar: 0, remoteEarsHeld: true)
+                emit("remoteResting", ["action": action, "present": !chosenInputLost(chosenUID: self.chosenInputUID, available: inputs)])
+                return
+            }
             // F12: macOS stopped the engine for the new audio setup; her sentence on it cannot finish there.
             if !self.engine.isRunning { self.endPlaybackOnEngine() }
             let boundNow = engineInputUID(self.engine)
@@ -1011,7 +1043,7 @@ final class Listener: @unchecked Sendable {
     /// same preferred microphone; if that also stays silent, the plain "no audio" message. Never a loop.
     func watchForSilence(epoch: Int, target: AVAudioFormat) {
         DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(5)) { [weak self] in
-            guard let self, self.running, self.captureEpoch == epoch, self.yieldedBuffers == 0 else { return }
+            guard let self, self.running, self.captureEpoch == epoch, self.yieldedBuffers == 0, !self.localResting else { return }   // A5: a resting microphone is meant to be silent
             if silentInputAction(recoveriesUsed: self.recoveries) == "recover" {
                 self.recoveries += 1; self.withDiag { $0.recoveries += 1 }
                 if self.reopenInput(target: target, why: "silent") { self.watchForSilence(epoch: epoch, target: target); return }
@@ -1022,7 +1054,157 @@ final class Listener: @unchecked Sendable {
         }
     }
 
-    func onBuffer(_ buffer: AVAudioPCMBuffer, target: AVAudioFormat) {
+    // ── v6.8.8.13 session 1 (A5, D56): one pair of ears ──
+    /// The phone takes her ears. A conversation's microphone closes and everything else of it stays; ambient listening stops until they
+    /// come back. The Mac's own input is never touched, and which microphone he chose is kept.
+    func holdForRemote(reason: String) -> [String: Any] {
+        let newly = !remoteEars.remoteEarsHeld
+        remoteEars.hold(reason: reason, macWas: ambient != nil ? .ambient : running || starting ? .conversation : .idle, nowMs: nowMs())
+        if newly { remoteReturns += 1; restForRemote(); armRemoteWatch() }
+        let facts = remoteEars.facts(nowMs: nowMs())
+        if newly { emit("remoteEars", facts) }
+        return facts
+    }
+    func restForRemote() {
+        if ambient != nil { remoteEars.macIs(.ambient); Task { @MainActor in await self.stop(reason: "remote-ears") }; return }
+        guard running, scribe == nil, !remoteOnly, !localResting else { return }
+        remoteEars.macIs(.conversation)
+        localResting = true
+        endPlaybackOnEngine()
+        tapActive = false
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+        converter = nil; converterChannel = -1
+    }
+    /// The ears go back to the Mac, as they were: at once when asked, or after REMOTE_EARS_TIMEOUT_MS with no sign of the phone.
+    func releaseFromRemote(cause: String) -> [String: Any] {
+        let at = nowMs()
+        var facts = remoteEars.facts(nowMs: at)
+        let next = remoteEars.release(captureRunning: running)
+        facts["held"] = false; facts["next"] = next
+        guard next != "not-held" else { return facts }
+        remoteWatch?.cancel(); remoteWatch = nil
+        remoteReturns += 1
+        facts["cause"] = cause
+        emit("remoteEars", facts)
+        switch next {
+        case "resume": openAfterRemote(releasedAt: at, turn: remoteReturns, first: true)
+        case "stop": Task { @MainActor in await self.stop(reason: "remote-ears-released") }
+        case "restart-ambient":
+            let again = ambientStart
+            Task { @MainActor in if self.running { await self.stop(reason: "remote-ears-released") }; await again?() }
+        default: break
+        }
+        return facts
+    }
+    /// The conversation's own microphone again: the one he chose, on a fresh graph (reopenInput). An iPhone may take seconds to be the
+    /// Mac's microphone again, so it is tried for a while before the rule for a lost microphone applies.
+    private func openAfterRemote(releasedAt: Double, turn: Int, first: Bool) {
+        guard running, localResting, remoteReturns == turn, let target = captureTarget else { return }
+        let opened = reopenInput(target: target, why: "remote-ears-released"), epoch = captureEpoch
+        switch remoteReturnAction(msSinceRelease: Int(nowMs() - releasedAt), opened: opened) {
+        case "listening":
+            localResting = false
+            emit("remoteEarsReturned", ["afterMs": Int(nowMs() - releasedAt), "route": route.effective])
+            watchForSilence(epoch: epoch, target: target)
+        case "retry":
+            if first { emit("remoteEarsWaiting", ["uid": route.preferredUID ?? NSNull(), "forMs": REMOTE_RETURN_GRACE_MS]) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(REMOTE_RETURN_RETRY_MS)) { [weak self] in
+                guard let self, self.captureEpoch == epoch else { return }
+                self.openAfterRemote(releasedAt: releasedAt, turn: turn, first: false)
+            }
+        default:
+            localResting = false
+            if let chosen = chosenInputUID { emit("inputLost", ["uid": chosen]) }
+            if let failure = reopenFailure { emit("error", failure) }
+            emit("deviceChanged", [:])
+            Task { await self.stop(reason: "device-lost") }
+        }
+    }
+    /// The dead-line watch: it looks again when the ears could first go back, and gives them back if nothing has come since.
+    private func armRemoteWatch() {
+        remoteWatch?.cancel(); remoteWatch = nil
+        guard let ms = remoteEars.msUntilRelease(nowMs: nowMs()) else { return }
+        let w = DispatchWorkItem { [weak self] in
+            guard let self, let left = self.remoteEars.msUntilRelease(nowMs: nowMs()) else { return }
+            if left == 0 { _ = self.releaseFromRemote(cause: "timeout") } else { self.armRemoteWatch() }
+        }
+        remoteWatch = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(max(50, ms)), execute: w)
+    }
+    /// A capture that hears the phone only: the recognizer, his words to expect and the turn engine as in any conversation; no engine, no
+    /// tap and no microphone.
+    func beginRemoteCapture(target: AVAudioFormat, locale: Locale, idleSeconds: Int, askedAtMs: Double) {
+        route = CaptureRoute(preferredUID: nil, deviceToSet: nil, effective: "remote"); chosenInputUID = nil
+        recoveries = 0; reroutes = 0; voiceProcessingOn = false; tapActive = false
+        converter = nil; converterChannel = -1; streamingClaimed = false; yieldedBuffers = 0; formatChanges = 0
+        channelPicker = RecognizerChannelPicker(); channelPickerEpoch = captureEpoch
+        withDiag { d in d = CaptureDiag(); d.route = "remote"; d.askedAtMs = askedAtMs }
+        settledClaimed = false; settleCheck?.cancel(); settleCheck = nil
+        let device = InputLayout(sampleRate: Double(REMOTE_AUDIO_RATE), channels: REMOTE_AUDIO_CHANNELS, interleaved: false, sampleFormat: "int16"), heard = layout(target)
+        turns.newTurn(); turns.resetCounters()
+        deviceLayout = device; analyzerLayout = heard
+        turns.noteCapture(device: device, analyzer: heard)
+        startedAt = Date(); settleRestarts = 0
+        running = true
+        emit("micStarted", ["sampleRate": device.sampleRate, "channels": device.channels, "analyzerSampleRate": target.sampleRate, "locale": locale.identifier(.bcp47),
+                            "interleaved": device.interleaved, "sampleFormat": device.sampleFormat, "analyzerChannels": heard.channels, "analyzerSampleFormat": heard.sampleFormat,
+                            "input": ["requested": NSNull(), "uid": NSNull(), "name": NSNull(), "reason": "remote", "route": "remote", "error": NSNull(), "systemDefault": false] as [String: Any],
+                            "voiceProcessing": voiceProcessingReport(requested: false, enabled: false, notEnabledReason: nil, error: nil), "startAttempts": 1, "capture": diagnostics(), "settles": true, "remote": true])
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.remoteOnly else { return }
+            // Given back while it was starting: there is nobody to hear.
+            if !self.remoteEars.remoteEarsHeld { Task { @MainActor in await self.stop(reason: "remote-ears-released") }; return }
+            self.idleLimitSeconds = Listener.clampIdle(idleSeconds); self.noteActivity()
+        }
+    }
+    func startRemoteAudio(sampleRate: Double, channels: Int) -> String? {
+        guard running, captureTarget != nil else { return "recognizer-not-ready" }
+        return remoteEars.startAudio(sampleRate: sampleRate, channels: channels, nowMs: nowMs())
+    }
+    /// One piece of the phone's sound: 16 kHz mono 16-bit, straight into the recognizer's own path (onBuffer), a tenth of a second at a
+    /// time as a microphone gives it. In memory only, never written.
+    func remoteAudio(seq: Int, pcm: Data) -> String? {
+        guard running, let target = captureTarget else { return remoteEars.remoteEarsHeld ? "not-started" : "not-held" }
+        if let why = remoteEars.chunk(seq: seq, bytes: pcm.count, nowMs: nowMs()) { return why }
+        let step = REMOTE_AUDIO_RATE / 10 * 2
+        var at = pcm.startIndex
+        while at < pcm.endIndex {
+            let end = min(at + step, pcm.endIndex)
+            if let b = Listener.remoteBuffer(pcm.subdata(in: at..<end)) { onBuffer(b, target: target, remote: true) }
+            at = end
+        }
+        emit("remoteAudioAck", ["kind": "remoteAudioAck", "seq": seq])
+        return nil
+    }
+    func endRemoteAudio() -> String? {
+        if let why = remoteEars.endAudio(nowMs: nowMs()) { return why }
+        feedSilence(ms: REMOTE_AUDIO_TAIL_MS)
+        return nil
+    }
+    static func remoteBuffer(_ pcm: Data) -> AVAudioPCMBuffer? {
+        let frames = pcm.count / 2
+        guard frames > 0, let f = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: Double(REMOTE_AUDIO_RATE), channels: AVAudioChannelCount(REMOTE_AUDIO_CHANNELS), interleaved: false),
+              let b = AVAudioPCMBuffer(pcmFormat: f, frameCapacity: AVAudioFrameCount(frames)), let out = b.int16ChannelData?[0] else { return nil }
+        pcm.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+            for i in 0..<frames { out[i] = Int16(littleEndian: raw.loadUnaligned(fromByteOffset: i * 2, as: Int16.self)) }
+        }
+        b.frameLength = AVAudioFrameCount(frames)
+        return b
+    }
+    /// Silence straight to the recognizer, on its audio clock (never measured as his level): it gives a sentence's last words only once
+    /// more sound comes, and the phone sends none after he is done.
+    private func feedSilence(ms: Int) {
+        guard running, let target = captureTarget, target.sampleRate > 0 else { return }
+        let frames = AVAudioFrameCount(target.sampleRate * Double(ms) / 1000)
+        guard let b = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: frames) else { return }
+        b.frameLength = frames
+        for part in UnsafeMutableAudioBufferListPointer(b.mutableAudioBufferList) { if let d = part.mData { memset(d, 0, Int(part.mDataByteSize)) } }
+        input?.yield(AnalyzerInput(buffer: b))
+        liveAudioSec += Double(frames) / target.sampleRate
+    }
+
+    func onBuffer(_ buffer: AVAudioPCMBuffer, target: AVAudioFormat, remote: Bool = false) {
         // v6.8.5 voice closure: every device channel is measured (DC removed, any layout) for diagnostics only…
         let device = levels(of: buffer)
         let durationMs = buffer.format.sampleRate > 0 ? Double(buffer.frameLength) / buffer.format.sampleRate * 1000 : nil
@@ -1038,7 +1220,7 @@ final class Listener: @unchecked Sendable {
             d.noteTapChannels(rate: buffer.format.sampleRate, channels: bufferChannels, peaks: chPeaks, rms: chRms)
             d.noteRecognizerChannel(fedChannel, pick: fedPick, repicks: fedRepicks)
         }
-        guard tapActive else { return }
+        guard remote || tapActive else { return }   // A5: only the holder's sound goes further
         // Owner-Mac round 4: the converter comes from the tap's actual buffer format: built on the first buffer, and after
         // a reset (settle restart). The comparison stays only as a cheap guard. A2-4: it is rebuilt when the pick changes.
         let converter: AVAudioConverter
@@ -1168,8 +1350,15 @@ final class Listener: @unchecked Sendable {
         captureDeadline?.cancel(); settleCheck?.cancel(); settleCheck = nil; idleDeadline?.cancel(); idleDeadline = nil; idleLimitSeconds = nil; turns.reset()
         ambient?.reset(); soundGate?.stop(); soundGate = nil
         tapActive = false   // round 4: no converter is rebuilt for a capture that has ended
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
+        if !remoteOnly {   // A5: a capture of the phone's sound opened no microphone, and none is opened to close it
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
+        }
+        remoteOnly = false; localResting = false; captureTarget = nil
+        DispatchQueue.main.async { [weak self] in
+            self?.remoteEars.recognizerStopped()
+            if reason != "remote-ears" { self?.remoteEars.macIs(.idle) }   // he ended it: nothing to go back to
+        }
         NotificationCenter.default.removeObserver(self)
         if let o = configObserver { NotificationCenter.default.removeObserver(o); configObserver = nil }
         input?.finish(); input = nil; micAudioClockMs = nil
@@ -1258,11 +1447,14 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
 
     func manifest() -> [String: Any] {
         ["id": id, "version": version, "protocol": PROTOCOL,
-         "operations": ["hello", "voices", "inputs", "start", "stop", "speak", "playAudio", "replyEnd", "turnBoundary", "interrupt", "bargeIn", "bargeInStats", "voiceLog", "turnTrial", "smartTurn", "turnScore", "turnClips", "turnClip", "turnClipDrop", "ambientStats", "interruptionDiagnostics", "tuning", "levels", "interruptionPolicy", "scribeStart", "scribeStop", "scribeCancel", "scribeStatus"],
+         "operations": ["hello", "voices", "inputs", "start", "stop", "speak", "playAudio", "replyEnd", "turnBoundary", "interrupt", "bargeIn", "bargeInStats", "voiceLog", "turnTrial", "smartTurn", "turnScore", "turnClips", "turnClip", "turnClipDrop", "ambientStats", "interruptionDiagnostics", "tuning", "levels", "interruptionPolicy", "scribeStart", "scribeStop", "scribeCancel", "scribeStatus", "holdForRemote", "releaseFromRemote", "remoteAudioStart", "remoteAudioChunk", "remoteAudioEnd"],
          "readiness": SpeechTranscriber.isAvailable ? "ready" : "unavailable",
          "readinessReason": SpeechTranscriber.isAvailable ? "" : "SpeechTranscriber is not available on this Mac",
          "permission": ["microphone": microphoneState()], "osGating": ["minimum": "26.0"]]
     }
+
+    /// A5: a refusal of the phone's sound, in REMOTE_PROBLEMS' words.
+    private func refuse(_ call: BrokerCall, _ code: String) { call.fail(code, REMOTE_PROBLEMS[code] ?? "LocAI Voice refused that.", code == "recognizer-not-ready" ? .unavailable : .refused) }
 
     func invoke(_ call: BrokerCall) {
         let cmd = call.args
@@ -1302,9 +1494,17 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             let vocabulary = VocabularyAsk.from(cmd["vocabulary"])
             // v6.8.8.9 s7 (V3): the number his next turn takes (the launcher passes a whole number from 1 to 1,000,000 only).
             let turnFrom = (cmd["turnFrom"] as? Int) ?? (cmd["turnFrom"] as? Double).map { Int($0) }
+            // A5: listening for "Hey TIA" stops while the phone has her ears, and starts again like this when they come back.
+            // It never outlives the time he allowed, nor an off of his while the phone had them ("stop" below).
+            let until = Date().addingTimeInterval(Double(maxSeconds))
+            l.ambientStart = wake == nil ? nil : { [weak l] in
+                let left = Int(until.timeIntervalSinceNow)
+                if left >= 10 { await l?.start(localeId: locale, maxSeconds: left, idleSeconds: idleSeconds, ambientWake: wake, inputUID: inputUID, voiceProcessing: vp) }
+            }
             Task { @MainActor in if let n = turnFrom, n >= 1, n <= 1_000_000 { l.turns.numberFrom(n) }; l.vocabularyAsk = vocabulary; await l.start(localeId: locale, maxSeconds: maxSeconds, idleSeconds: idleSeconds, ambientWake: wake, inputUID: inputUID, voiceProcessing: vp, askedAt: askedAt) }
         case "stop":
             let l = listener
+            l.ambientStart = nil; l.remoteEars.macIs(.idle)   // A5: what he stopped is not started again when the ears come back
             Task { @MainActor in await l.stop(reason: "stop") }
         // v6.8.6.1 Gate A: scribe mode (listen-only meeting capture), the third mode of the same Listener. One capture at a
         // time: a capture already running is refused by Listener.start ("already-capturing").
@@ -1318,6 +1518,34 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             guard listener.scribe != nil else { call.fail("not-scribing", "LocAI Voice is not taking minutes.", .invalid); return }
             let l = listener, why = call.op == "scribeCancel" ? "cancel" : "stop"
             Task { @MainActor in await l.stop(reason: why) }
+        // v6.8.8.13 session 1 (A5, D56): the phone takes her ears and gives them back, and its sound (InputChoice.swift RemoteEars). The
+        // launcher asks for these on the phone's behalf; nothing here opens another microphone or changes the Mac's input.
+        case "holdForRemote":
+            guard listener.scribe == nil, !listener.startingScribe else { refuse(call, "scribing"); return }
+            let why = String(((cmd["reason"] as? String) ?? "").filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == " " }.prefix(60))
+            call.finish(listener.holdForRemote(reason: why)); return
+        case "releaseFromRemote":
+            call.finish(listener.releaseFromRemote(cause: "released")); return
+        case "remoteAudioStart":
+            let rate = (cmd["sampleRate"] as? Double) ?? (cmd["sampleRate"] as? Int).map(Double.init) ?? 0, channels = (cmd["channels"] as? Int) ?? 0
+            var trial = listener.remoteEars   // refused before a recognizer is started for it
+            if let code = trial.startAudio(sampleRate: rate, channels: channels, nowMs: nowMs()) { refuse(call, code); return }
+            let locale = (cmd["locale"] as? String).flatMap { $0.count <= 20 ? $0 : nil } ?? "en-US"
+            let l = listener
+            Task { @MainActor in
+                if !l.running { await l.start(localeId: locale, maxSeconds: 300) }
+                if let code = l.startRemoteAudio(sampleRate: rate, channels: channels) { self.refuse(call, code); return }
+                call.finish(["started": true, "sampleRate": REMOTE_AUDIO_RATE, "channels": REMOTE_AUDIO_CHANNELS, "maxChunkBytes": REMOTE_AUDIO_MAX_CHUNK_BYTES, "timeoutMs": REMOTE_EARS_TIMEOUT_MS])
+            }
+            return
+        case "remoteAudioChunk":
+            let seq = (cmd["seq"] as? Int) ?? 0, text = (cmd["pcmBase64"] as? String) ?? ""
+            guard text.utf8.count <= (REMOTE_AUDIO_MAX_CHUNK_BYTES + 2) / 3 * 4 else { refuse(call, "chunk-too-large"); return }
+            if let code = listener.remoteAudio(seq: seq, pcm: Data(base64Encoded: text) ?? Data()) { refuse(call, code); return }
+            call.finish(["accepted": true, "seq": seq]); return
+        case "remoteAudioEnd":
+            if let code = listener.endRemoteAudio() { refuse(call, code); return }
+            call.finish(["ended": true]); return
         case "scribeStatus":
             guard let s = listener.scribe else { call.finish(["scribing": false]); return }
             var out = s.status(); out["scribing"] = true; out["audioSec"] = Int(listener.scribeFrames / listener.scribeRate)
@@ -1425,6 +1653,7 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             var out = listener.turns.levels()
             out["capturing"] = listener.running && listener.ambient == nil && listener.scribe == nil
             out["scribe"] = listener.scribe != nil
+            out["remoteEars"] = listener.remoteEars.facts(nowMs: nowMs())   // A5
             out["ambient"] = listener.ambient != nil
             out["yieldedBuffers"] = listener.yieldedBuffers; out["formatChanges"] = listener.formatChanges   // owner-Mac round 3
             out["capture"] = listener.diagnostics()   // owner-Mac round 4: the whole capture record (scalars only)

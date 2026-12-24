@@ -35,20 +35,25 @@ export const APPS = Object.freeze({
   // v6.8.8.1 Gate A: SHARP's one-shot runner. Started by the launcher for one scan and gone when it is done (never
   // resident, never beside Qwen in LocAI Senses); no macOS privacy permissions and no broker connection.
   shape: { bundle: 'LocAI Shape.app', exe: 'LocAIShape', id: 'local.locai.shape', plist: 'Shape/Info.plist', sources: (_nativeDir) => ['Shape/ShapeMath.swift', 'Shape/ShapeRunner.swift', 'Shape/main.swift'] },
+  /* v6.8.8.13 session 1 (A1): LocAI Vault keeps his provider keys in the Keychain and makes the provider calls itself (vault-client.mjs
+     starts it as a child, over pipes: no socket, no port). It holds no macOS permission. `ownSourcesOnly`: macOS ties a saved key to
+     the exact build of a self-signed app, and may ask Ty for his password again after a rebuild, once a key; so LocAI Vault is built
+     again only when its own sources change, not when this script, macOS, the SDK or the compiler does. */
+  vault: { bundle: 'LocAI Vault.app', exe: 'LocAIVault', id: 'local.locai.vault', plist: 'Vault/Info.plist', ownSourcesOnly: true, sources: (nativeDir) => ['Shared/BrokerCore.swift', ...readdirSync(join(nativeDir, 'Vault')).filter(f => f.endsWith('.swift')).sort().map(f => `Vault/${f}`)] },
 });
 
 export const outDirFor = (selfRoot) => join(selfRoot, '.locai', 'native');
 export const bundlePath = (selfRoot, app) => join(outDirFor(selfRoot), APPS[app].bundle);
 const stampPath = (selfRoot, app) => join(outDirFor(selfRoot), `${app}.source-sha256`);
 
-/** Hash of everything that goes into one bundle: its sources, its Info.plist and this build script. */
+/** Hash of everything that goes into one bundle: its sources, its Info.plist and (but for `ownSourcesOnly`) this build script. */
 /* v6.8.8.9 s8 (0.6): the hash is kept with each file's size and modified time (a stat is cheap; reading and hashing about a
    megabyte of sources per app on the launcher's loop, at every status read, was not): any change to a file's size or time
    hashes again. */
 const hashMemo = new Map();
 export function sourceHash(selfRoot, app) {
   const nativeDir = nativeDirFor(selfRoot);
-  const files = [...APPS[app].sources(nativeDir), ...(APPS[app].resources?.(nativeDir) ?? []), APPS[app].plist, 'build.mjs', 'build.sh'];
+  const files = [...APPS[app].sources(nativeDir), ...(APPS[app].resources?.(nativeDir) ?? []), APPS[app].plist, ...(APPS[app].ownSourcesOnly ? [] : ['build.mjs', 'build.sh'])];
   let sig = '';
   try { sig = files.map(f => { const st = statSync(join(nativeDir, f)); return `${f}:${st.size}:${st.mtimeMs}`; }).join('|'); } catch { sig = ''; }
   const key = `${nativeDir}|${app}`, memo = hashMemo.get(key);
@@ -86,7 +91,7 @@ export function staleReason(selfRoot, app, platform = currentPlatformStamp()) {
   const st = readStamp(selfRoot, app);
   if (!st) return 'unstamped';
   if (st.sourceHash !== sourceHash(selfRoot, app)) return 'sources';
-  if (platform) {
+  if (platform && !APPS[app].ownSourcesOnly) {
     if (!st.macOSBuild) return 'os';   // built before LocAI recorded the OS
     if (st.macOSBuild !== platform.macOSBuild) return 'os';
     if (st.sdkVersion !== platform.sdkVersion) return 'sdk';

@@ -27,8 +27,8 @@ import { DeskMemory, deskHandZones, encodeClip, decodeClip } from './desk-memory
 import { fixtureClip, SCENES, FIX_W, FIX_H } from './desk-fixtures.mjs';
 import { capabilityFor } from './consent.mjs';
 import { operationsOf, NATIVE_OPERATIONS } from './native-operations.mjs';
-import { MEDIA_SCRIPT_LIMITS, MEDIA_LAUNCH_LIMITS, MEDIA_PLAYING_WAIT } from './media-limits.mjs';
-import { DESKTOP_BRIDGE_OPS, DESKTOP_BROWSERS, DESKTOP_CLIPBOARD_MAX_CHARS, DESKTOP_FINDER_ID, DESKTOP_FINDER_MAX_ITEMS, desktopClipboardRefusal, desktopConfirmedAfter, desktopLine, desktopReadBudget, desktopWebUrl } from './desktop-bridge.mjs';   // v6.8.8.10 s2 (Gate A)
+import { MEDIA_SCRIPT_LIMITS, MEDIA_LAUNCH_LIMITS, MEDIA_PLAYING_WAIT, MEDIA_APP_BUNDLES, mediaBudget, mediaPendingLine } from './media-limits.mjs';
+import { DESKTOP_BRIDGE_OPS, DESKTOP_BROWSERS, DESKTOP_CLIPBOARD_MAX_CHARS, DESKTOP_FINDER_ID, DESKTOP_FINDER_MAX_ITEMS, desktopClipboardRefusal, desktopConfirmedAfter, desktopLine, desktopReadBudget, desktopWebUrl, desktopIsOwnTab, desktopNextPage, DESKTOP_OWN_TAB_REASON } from './desktop-bridge.mjs';   // v6.8.8.10 s2 (Gate A)
 import { libraryCanonical, libraryMatch, libraryNear, LIBRARY_ANY_OF_MAX, nameFold } from './music-library.mjs';
 import { HANDS_READ_MAX_CHARS, HANDS_TYPE_STEP_MAX_CHARS, HANDS_PRESS_NAMES_MAX, HANDS_READ_CONTROLS_MAX, HANDS_PATH_SEPARATOR, handsNeverTouch, handsTypingRefusal, handsNotReadyLine, handsControlCategory, handsPressConsent, handsPlacesLine } from './hands-acts.mjs';
 
@@ -902,7 +902,18 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       return call.finish({ opened: true, app: found[0], path: `/Applications/${found[0]}.app`, running: true, fixture: true });
     },
   };
+  /* v6.8.8.13 s1 (A3), as MediaModule.swift: each script's budget and which apps have answered are the real module's rules (media-limits.mjs
+     mediaBudget; desktop-bridge.mjs desktopConfirmedAfter); `reads` lists what each script was given. behave
+     media-automation-pending: nobody answered macOS's question. */
+  const mediaApps = { confirmed: [], reads: [] };
+  const mediaScript = (app, { launch = false, denied = behave.has('media-denied'), late = false } = {}) => {
+    const budget = mediaBudget(app, mediaApps.confirmed, launch), pending = budget.first && (late || behave.has('media-automation-pending'));
+    mediaApps.reads.push({ app, launch, ...budget });
+    mediaApps.confirmed = desktopConfirmedAfter(mediaApps.confirmed, MEDIA_APP_BUNDLES[app], denied ? { errorNumber: -1743 } : pending || late ? {} : { answered: true });
+    return !denied && pending ? ['AUTOMATION_PENDING', mediaPendingLine(MEDIA_NAMES[app]), 'denied'] : null;
+  };
   const media = {
+    automation: mediaApps,
     manifest: () => ({ id: 'media', version: '1', operations: ['control', 'play', 'library', 'state'], apps: ['music', 'spotify', 'tv'], actions: ['next', 'pause', 'play', 'previous'], readiness: 'ready', readinessReason: '', permission: { automation: 'asked-on-first-use, once per app' }, osGating: { minimum: '26.0' }, writes: 'play-pause-next-previous-and-play-something-named-only', fixture: true }),
     pressed, played,
     invoke(call) {
@@ -922,7 +933,10 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       if (call.op === 'play') {
         const what = String(call.args?.what ?? '').replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim(), kind = String(call.args?.kind ?? 'unsure').toLowerCase();
         if (!['music', 'spotify'].includes(app) || !what || what.length > 120 || !['artist', 'album', 'song', 'playlist', 'unsure'].includes(kind)) return call.fail('invalid', 'She can play something you name in Music or Spotify only.', 'invalid');
+        const starting = app === 'music' && ['music-not-running', 'music-launch-hangs', 'music-starts-late'].some(b => behave.has(b));
+        const asking = app !== 'music' ? null : (starting ? mediaScript(app, { launch: true, late: behave.has('music-launch-hangs') }) : null) ?? (behave.has('music-launch-hangs') ? null : mediaScript(app, { late: behave.has('media-hangs') }));
         if (app === 'music' && behave.has('media-denied')) return call.fail('permission', 'macOS has not allowed LocAI Senses to control Music.', 'denied');
+        if (asking) return call.fail(...asking);
         // s9A (C1, C3): with `library: true`, as MediaModule.swift, Music is asked for the library's own spelling (exact by
         // the fold, else the one near name) and the answer says which.
         const names = [...new Set(FIXTURE_LIBRARY.flatMap(t => [t.title, t.artist, t.album, t.playlist]).filter(Boolean))];
@@ -963,13 +977,17 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       if (call.op === 'state') {
         if (!['music', 'spotify'].includes(app)) return call.fail('invalid', 'She can read the player of Music or Spotify only.', 'invalid');
         const last = [...played].reverse().find(p => p.app === app);
+        // A3: an app that is running is asked, on its budget; one that is not is only looked for ("0").
+        if (last) { const asking = mediaScript(app); if (behave.has('media-denied')) return call.fail('permission', `macOS has not allowed LocAI Senses to control ${MEDIA_NAMES[app]}.`, 'denied'); if (asking) return call.fail(...asking); }
         const playing = !!last && (last.played || behave.has('music-played-after-stop'));
         const hit = last ? FIXTURE_LIBRARY.find(t => [t.title, t.artist, t.album, t.playlist].some(x => x.toLowerCase().includes(String(last.what).toLowerCase()))) : null;
         return call.finish({ app, running: !!last, state: playing ? 'playing' : last ? 'stopped' : '', title: playing ? hit?.title ?? '' : '', artist: playing ? hit?.artist ?? '' : '', fixture: true });
       }
       if (call.op !== 'control') return call.fail('unknown-op', `media has no operation ${call.op}.`, 'invalid');
       if (!['music', 'tv', 'spotify'].includes(app) || !['play', 'pause', 'next', 'previous'].includes(action)) return call.fail('invalid', 'She can play, pause, skip or go back in Music, TV or Spotify only.', 'invalid');
+      const asking = mediaScript(app, { late: behave.has('media-hangs') });
       if (behave.has('media-denied')) return call.fail('permission', `macOS has not allowed LocAI Senses to control ${app}.`, 'denied');
+      if (asking) return call.fail(...asking);
       // X1: Music not answering: a play press is not done, out of time; any other press fails, as MediaModule.swift says.
       if (behave.has('media-hangs')) { if (action === 'play') return call.finish({ done: false, app, action, state: '', timedOut: true, fixture: true }); return call.fail('media-timeout', `${app} did not answer in time.`, 'error'); }
       pressed.push({ app, action });
@@ -1159,7 +1177,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     const denied = behave.has('desktop-automation-denied'), late = behave.has('desktop-app-slow') || (behave.has('desktop-automation-pending') && budget.first);
     desktopApps.confirmed = desktopConfirmedAfter(desktopApps.confirmed, app, denied ? { errorNumber: -1743 } : late ? { errorNumber: -1712 } : { answered: true });
     if (denied) return ['AUTOMATION_DENIED', `macOS has not let LocAI Senses read ${name}. Allow it in System Settings › Privacy & Security › Automation.`, 'denied'];
-    if (late) return budget.first ? ['AUTOMATION_PENDING', `macOS may be asking whether LocAI Senses may control ${name}. Choose Allow there, then ask again, or press Test permission in Abilities › This Mac.`, 'denied'] : ['TIMEOUT', `${name} did not answer in time.`, 'deadline'];
+    if (late) return budget.first ? ['AUTOMATION_PENDING', `macOS may be asking whether LocAI Senses may control ${name}. Choose Allow there, then ask again, or press Test permission in Abilities › Permissions & Sources.`, 'denied'] : ['TIMEOUT', `${name} did not answer in time.`, 'deadline'];
     return null;
   };
   const desktopTest = (call, app, name) => {
@@ -1191,7 +1209,16 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         if (behave.has('desktop-browser-never-touch') || handsNeverTouch(bundleId, added, paused)) return call.fail('NEVER_TOUCH', `${name} is on your never-touch list, so TIA does not read it.`, 'refused');
         const no = desktopScript(call, bundleId, name); if (no) return call.fail(...no);
         if (behave.has('desktop-browser-private')) return call.finish({ browser: name, bundleId, private: true, reason: 'private', fixture: true });
-        const url = desktopWebUrl(behave.has('desktop-browser-internal') ? 'chrome://settings' : 'https://example.com/tides?day=1');
+        /* v6.8.8.13 s1 (A2), as DesktopBridgeModule.swift pageBehind: behave desktop-browser-locai: LocAI's own page is the front
+           tab, a new tab and a real page are the windows behind it; desktop-browser-only-locai: nothing but LocAI is open. */
+        const front = behave.has('desktop-browser-locai') || behave.has('desktop-browser-only-locai') ? 'http://localhost:5173/' : behave.has('desktop-browser-internal') ? 'chrome://settings' : 'https://example.com/tides?day=1';
+        const url = desktopWebUrl(front);
+        const ownPort = String(call.args?.ownPort ?? '').slice(0, 5);
+        if (url && desktopIsOwnTab(url, ownPort)) {
+          const again = desktopScript(call, bundleId, name); if (again) return call.fail(...again);
+          const page = desktopNextPage([`${front}\tLocAI Studio`, ...(behave.has('desktop-browser-only-locai') ? ['http://127.0.0.1:5173/\tLocAI Studio'] : ['chrome://newtab/\tNew Tab', 'https://example.com/tides?day=1\tTide times for the week'])].join('\n'), ownPort);
+          return call.finish(page ? { browser: name, bundleId, ...page, behindLocAI: true, fixture: true } : { browser: name, bundleId, reason: DESKTOP_OWN_TAB_REASON, fixture: true });
+        }
         if (!url) return call.finish({ browser: name, bundleId, reason: 'not-a-web-page', fixture: true });
         return call.finish({ browser: name, bundleId, url, title: desktopLine('Tide times for the week'), fixture: true });
       }
@@ -1212,6 +1239,8 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
   return twins;
 }
 
+/** The media apps as he knows them (MediaModule.swift MEDIA_APPS). */
+const MEDIA_NAMES = Object.freeze({ music: 'Music', tv: 'TV', spotify: 'Spotify' });
 /** v6.8.7.3 D7 — a small synthetic cut-out for the objectLift twin: an ellipse on a transparent ground, its colour set
  *  by `n` (so two lifts differ), as PNG bytes. No owner content. */
 export function fixtureCutoutPng(w, h, n = 1) {

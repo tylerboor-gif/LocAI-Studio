@@ -13,6 +13,7 @@ import {
   DESKTOP_BROWSERS, DESKTOP_SECRET_PATTERNS, desktopClipboardRefusal, desktopWebUrl, desktopLine,
   DESKTOP_PAGE_DEADLINE_MS, DESKTOP_EVENT_TIMEOUT_S, DESKTOP_FIRST_GRANT_EVENT_TIMEOUT_S, DESKTOP_FIRST_GRANT_SCRIPT_DEADLINE_MS,
   DESKTOP_FIRST_GRANT_PAGE_DEADLINE_MS, DESKTOP_FINDER_ID, desktopReadBudget, desktopConfirmedAfter,
+  DESKTOP_WINDOWS_MAX, DESKTOP_OWN_TAB_REASON, desktopIsOwnTab, desktopNextPage,
 } from './desktop-bridge.mjs';
 import { STANDING_READS, CONSENT_CAPABILITIES, capabilityFor, createConsentLedger } from './consent.mjs';
 import { NATIVE_OPERATIONS, operationsOf } from './native-operations.mjs';
@@ -195,17 +196,66 @@ test('desktopConfirmedAfter: an answer adds, a refusal takes out, nothing known 
   }
 });
 
-test('DesktopBridgeModule.swift: no fixed event limit left, the confirmed apps are kept per build, a stopped read starts no script', () => {
+test('DesktopBridgeModule.swift: no fixed event limit left, a stopped read starts no script', () => {
   const module = read('scripts/tai-native/Senses/DesktopBridgeModule.swift');
   assert.doesNotMatch(module, /with timeout of \d/, 'every limit comes from the budget');
-  assert.equal([...module.matchAll(/with timeout of \\\(seconds\) seconds/g)].length, 4, 'test, Finder, Chrome, Safari');
-  const load = /static func loadConfirmed\(\)[\s\S]*?\n    }\n/.exec(module)?.[0] ?? '';
-  assert.match(load, /let mark = buildMark/); assert.match(load, /o\["build"\] as\? String == mark/);
-  assert.match(module, /withJSONObject: \["build": mark, "apps": next\]/);
+  assert.equal([...module.matchAll(/with timeout of \\\(seconds\) seconds/g)].length, 5, 'test, Finder, Chrome, Chrome\'s windows, Safari');
   const tab = module.slice(module.indexOf('private func browserTab('), module.indexOf('// ── the clipboard'));
   const main = tab.slice(tab.indexOf('DispatchQueue.main.async'));
   const stopped = main.indexOf('guard !call.finished else { return }'), script = main.indexOf('self.run(call');
   assert.ok(stopped >= 0 && script > stopped, 'looked at before any script');
+});
+
+test('AutomationGrants.swift keeps the answered apps per build, owner-only; the Desktop Bridge and Media both use it, each in its own file', () => {
+  const grants = read('scripts/tai-native/Senses/AutomationGrants.swift');
+  assert.match(grants, /o\["build"\] as\? String == mark/, 'another build\'s answers are not read');
+  assert.match(grants, /withJSONObject: \["build": mark, "apps": next\]/);
+  assert.match(grants, /apps\.filter \{ known\.contains\(\$0\) \}/);
+  assert.match(grants, /\.posixPermissions: 0o600/);
+  assert.match(grants, /desktopConfirmedAfter\(confirmed, app: app,/, 'the one rule');
+  const bridge = read('scripts/tai-native/Senses/DesktopBridgeModule.swift'), media = read('scripts/tai-native/Senses/MediaModule.swift');
+  assert.match(bridge, /AutomationGrants\(file: "desktop-automation\.json"/); assert.match(media, /AutomationGrants\(file: "media-automation\.json"/);
+  for (const [name, src] of [['bridge', bridge], ['media', media]]) { assert.match(src, /grants\.confirmed/, name); assert.match(src, /grants\.note\(/, name); assert.doesNotMatch(src, /loadConfirmed|"build": mark/, `${name} keeps no copy of its own`); }
+});
+
+/* ── v6.8.8.13 s1 (A2): LocAI's own page is never the answer ── */
+test('desktopIsOwnTab: this Mac by its loopback names on any port, and nothing that only looks like it', () => {
+  for (const u of ['http://localhost', 'http://localhost/', 'http://localhost:5173/tai', 'https://127.0.0.1:8443/x', 'http://[::1]:5173', 'HTTP://LOCALHOST:5173/', '  http://localhost?x=1  ', 'http://localhost#a'])
+    assert.equal(desktopIsOwnTab(u), true, u);
+  for (const u of ['http://localhost.evil.com', 'http://127.0.0.1.evil.com', 'http://evil.com/localhost', 'http://localhost@evil.com', 'https://example.com/?u=http://localhost', 'chrome://settings', 'about:blank', '', null, undefined])
+    assert.equal(desktopIsOwnTab(u), false, String(u));
+});
+
+test('desktopNextPage: the first real web page front to back, LocAI\'s own and internal pages passed over', () => {
+  assert.deepEqual(desktopNextPage('http://localhost:5173/\tLocAI\nchrome://newtab/\tNew Tab\nhttps://example.com/a\tTide\ttimes\nhttps://example.org\tSecond'), { url: 'https://example.com/a', title: 'Tide times' });
+  for (const lines of ['', null, 'http://localhost:5173/\tLocAI\nhttp://127.0.0.1:8081/\tLocAI', 'chrome://settings\tSettings\nabout:blank\t']) assert.equal(desktopNextPage(lines), null, String(lines));
+  assert.deepEqual(desktopNextPage('https://example.com'), { url: 'https://example.com', title: '' });
+});
+
+test('the own-tab rule in Swift: the same constants and pattern; the windows script skips incognito and never separates with `tab`', () => {
+  const rules = read('scripts/tai-native/Senses/DesktopBridgeRules.swift'), module = read('scripts/tai-native/Senses/DesktopBridgeModule.swift');
+  assert.equal(Number(/let DESKTOP_WINDOWS_MAX = (\d+)/.exec(rules)?.[1]), DESKTOP_WINDOWS_MAX);
+  assert.equal(/let DESKTOP_OWN_TAB_REASON = "([^"]+)"/.exec(rules)?.[1], DESKTOP_OWN_TAB_REASON);
+  // the two readings themselves are run side by side, on every port, in tests/live-session/v68810-s2-gate-a-swift.ts
+  for (const src of [rules, read('scripts/tai-native/desktop-bridge.mjs')]) assert.ok(src.includes('(?:localhost|127\\\\.0\\\\.0\\\\.1|'), 'the same loopback names');
+  const windows = /static func windowsScript[\s\S]*?""" \}/.exec(module)?.[0] ?? '';
+  assert.match(windows, /tell application id "com\.google\.Chrome"/);
+  assert.match(windows, /if mode of w is not "incognito" then/);
+  assert.ok(windows.indexOf('mode of w') < windows.indexOf('URL of t'), 'looked at before its address is read');
+  assert.match(windows, /if k > \\\(DESKTOP_WINDOWS_MAX\) then exit repeat/);
+  assert.match(windows, /\(character id 9\)/);
+  assert.doesNotMatch(windows, /&\s*tab\b|\btab\s*&/, 'in Chrome\'s own words `tab` is a browser tab');
+  assert.match(module, /if let url, desktopIsOwnTab\(url, port: port\) \{ self\.pageBehind\(/, 'the front tab is asked about first');
+  assert.match(module, /guard bundleId == "com\.google\.Chrome" else \{ call\.finish\(own\)/, 'no other window of Safari is read');
+  assert.ok(module.includes('press Test permission in Abilities › Permissions & Sources.') && !module.includes('Abilities › This Mac'));
+});
+
+test('the stand-in, LocAI in front: the page behind it is the answer (behindLocAI); only LocAI open is locai-tab with no address', () => {
+  const behind = ask(twinOf('desktop-browser-locai'), 'browserTab')[1];
+  assert.deepEqual([behind.url, behind.title, behind.behindLocAI], ['https://example.com/tides?day=1', 'Tide times for the week', true]);
+  const only = ask(twinOf('desktop-browser-only-locai'), 'browserTab')[1];
+  assert.deepEqual([only.browser, only.reason, only.url, only.title], ['Google Chrome', DESKTOP_OWN_TAB_REASON, undefined, undefined]);
+  assert.equal(ask(twinOf(), 'browserTab')[1].behindLocAI, undefined);
 });
 
 /** One stand-in kept across reads, its behaviour changed as he changes it in macOS; `last` is the script's budget. */
@@ -231,7 +281,7 @@ test('the stand-in: the first read of each app is waited for, the next is not; a
 test('the stand-in: an unanswered question is AUTOMATION_PENDING and stays unconfirmed; a slow confirmed app is TIMEOUT and stays confirmed', () => {
   const s = running(), F = DESKTOP_FINDER_ID;
   s.behave.add('desktop-automation-pending');
-  for (let i = 0; i < 2; i++) { const r = s.ask('finderSelection'); assert.deepEqual(r.slice(0, 2), ['failed', 'AUTOMATION_PENDING']); assert.match(r[2], /Test permission/); assert.equal(r[3], 'denied'); assert.deepEqual(s.last(), [F, 30000, 28]); }
+  for (let i = 0; i < 2; i++) { const r = s.ask('finderSelection'); assert.deepEqual(r.slice(0, 2), ['failed', 'AUTOMATION_PENDING']); assert.match(r[2], /Test permission in Abilities › Permissions & Sources\./); assert.equal(r[3], 'denied'); assert.deepEqual(s.last(), [F, 30000, 28]); }
   assert.deepEqual(s.twin.automation.confirmed, []);
   s.behave.delete('desktop-automation-pending'); s.ask('finderSelection');
   s.behave.add('desktop-app-slow');

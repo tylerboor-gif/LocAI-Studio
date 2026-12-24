@@ -3,10 +3,12 @@
 //   finderSelection {} → {running, items: [{path, name}], total, truncated}
 //       The front Finder window's selection: POSIX paths and display names only (never a file's contents), at most
 //       DESKTOP_FINDER_MAX_ITEMS. Finder not running, or nothing selected: an empty list.
-//   browserTab {neverTouch, pausedSeeds} → {browser, bundleId, url, title} | {browser: null, reason}
+//   browserTab {neverTouch, pausedSeeds, ownPort?} → {browser, bundleId, url, title} | {browser: null, reason}
 //       The active tab of the front supported browser (Google Chrome or Safari, the first of them in the WindowServer's
 //       front-to-back order of windows, read now). Only an http(s) address and the tab's title: never the page, never its
-//       cookies. An app on his never-touch list is refused by name; a private or incognito window is never read.
+//       cookies. An app on his never-touch list is refused by name; a private or incognito window is never read. LocAI's own page
+//       (on this Mac's loopback address) is never the answer (v6.8.8.13 s1, A2): in Chrome, the next window's page is, else
+//       {browser, bundleId, reason: "locai-tab"}.
 //   clipboard {} → {text, chars, truncated, kind: "text" | "url"} | {empty: true}
 //       The general pasteboard's plain text (or URL), only when a turn asks: never polled, never read at start. At most
 //       DESKTOP_CLIPBOARD_MAX_CHARS. Text that looks like a card number, a one-time code or a secret is refused here,
@@ -33,35 +35,8 @@ final class DesktopBridgeModule: BrokerModule {
     let version = "1"
     /// One script per app: a read of Safari never ends one of Finder whose question is still on his screen.
     private var running: [String: OsaRun] = [:]
-    private lazy var confirmed: [String] = DesktopBridgeModule.loadConfirmed()
-
-    // ── which apps have answered this build (v6.8.8.11 s2, Gate C) ──
-    static var confirmedFile: URL? {
-        guard let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
-        return base.appendingPathComponent("LocAI Senses", isDirectory: true).appendingPathComponent("desktop-automation.json")
-    }
-    /// This build of LocAI Senses: its executable's size and the moment it was written (both change with every build).
-    static var buildMark: String {
-        guard let path = Bundle.main.executablePath, let a = try? FileManager.default.attributesOfItem(atPath: path) else { return "" }
-        let at = (a[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0, size = (a[.size] as? NSNumber)?.intValue ?? 0
-        return at > 0 && size > 0 ? "\(size)-\(Int(at))" : ""
-    }
-    static func loadConfirmed() -> [String] {
-        let mark = buildMark
-        guard !mark.isEmpty, let f = confirmedFile, let data = try? Data(contentsOf: f), let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              o["build"] as? String == mark, let apps = o["apps"] as? [String] else { return [] }
-        return apps.filter { $0 == DESKTOP_FINDER_ID || DESKTOP_BROWSERS[$0] != nil }.sorted()
-    }
-    private func noteAnswer(_ app: String, _ o: OsaOutcome, asked: Bool) {
-        let finished = o.failure == nil && !o.timedOut && !o.stopped
-        let next = desktopConfirmedAfter(confirmed, app: app, answered: finished && asked, errorNumber: finished ? o.errorNumber : nil)
-        guard next != confirmed.sorted() else { return }
-        confirmed = next
-        let mark = DesktopBridgeModule.buildMark
-        guard !mark.isEmpty, let f = DesktopBridgeModule.confirmedFile, let data = try? JSONSerialization.data(withJSONObject: ["build": mark, "apps": next] as [String: Any], options: [.sortedKeys]) else { return }
-        try? FileManager.default.createDirectory(at: f.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        _ = FileManager.default.createFile(atPath: f.path, contents: data, attributes: [.posixPermissions: 0o600])
-    }
+    /// Which apps have answered this build (v6.8.8.11 s2, Gate C; AutomationGrants.swift since v6.8.8.13).
+    private let grants = AutomationGrants(file: "desktop-automation.json", apps: Set(DESKTOP_BROWSERS.keys).union([DESKTOP_FINDER_ID]))
 
     func manifest() -> [String: Any] {
         ["id": id, "version": version, "operations": ["finderSelection", "browserTab", "clipboard"], "readiness": "ready", "readinessReason": "",
@@ -84,13 +59,13 @@ final class DesktopBridgeModule: BrokerModule {
     /// first. `asked`: whether this answer came from the app itself. `done` is told whether the budget was the first-grant one.
     /// Main queue.
     private func run(_ call: BrokerCall, app: String, _ source: (Int) -> String, asked: @escaping (OsaOutcome) -> Bool = { _ in true }, _ done: @escaping (OsaOutcome, Bool) -> Void) {
-        let budget = desktopReadBudget(app, confirmed: confirmed, firstGrant: wantsTest(call))
+        let budget = desktopReadBudget(app, confirmed: grants.confirmed, firstGrant: wantsTest(call))
         running[app]?.end("stopped", graceMs: 500)
         var mine: OsaRun?
         mine = runOsaScript(source(budget.eventSeconds), deadlineMs: budget.deadlineMs, graceMs: 500) { [weak self] o in
             if let self {
                 if let m = mine, self.running[app] === m { self.running[app] = nil }
-                self.noteAnswer(app, o, asked: asked(o))
+                self.grants.note(app, o, asked: asked(o))
             }
             done(o, budget.first)
         }
@@ -100,7 +75,7 @@ final class DesktopBridgeModule: BrokerModule {
     private func failed(_ call: BrokerCall, _ o: OsaOutcome, _ app: String, first: Bool) {
         if o.automationRefused { call.fail("AUTOMATION_DENIED", "macOS has not let LocAI Senses read \(app). Allow it in System Settings › Privacy & Security › Automation.", .denied); return }
         // Nobody answered macOS's question (or the app itself is slow on its first ask): said as what he can do about it.
-        if first && (o.timedOut || o.eventTimedOut) { call.fail("AUTOMATION_PENDING", "macOS may be asking whether LocAI Senses may control \(app). Choose Allow there, then ask again, or press Test permission in Abilities › This Mac.", .denied); return }
+        if first && (o.timedOut || o.eventTimedOut) { call.fail("AUTOMATION_PENDING", "macOS may be asking whether LocAI Senses may control \(app). Choose Allow there, then ask again, or press Test permission in Abilities › Permissions & Sources.", .denied); return }
         if o.timedOut || o.eventTimedOut { call.fail("TIMEOUT", "\(app) did not answer in time.", .deadline); return }
         if o.stopped { call.fail("STOPPED", "The read was stopped.", .cancelled); return }
         call.fail("READ_FAILED", "\(app) could not be read\(o.errorNumber.map { " (\($0))" } ?? "").", .error)
@@ -198,6 +173,42 @@ final class DesktopBridgeModule: BrokerModule {
         end tell
         """
     }
+    /// v6.8.8.13 s1 (A2): every Chrome window's active tab, front to back, incognito windows left out: asked only when the tab
+    /// in front is LocAI's own. An address, a tab character and a title a line (`character id 9`: in Chrome's own words `tab`
+    /// is a browser tab).
+    static func windowsScript(seconds: Int) -> String { """
+    tell application id "com.google.Chrome"
+      with timeout of \(seconds) seconds
+        set out to {}
+        set k to 0
+        repeat with w in windows
+          set k to k + 1
+          if k > \(DESKTOP_WINDOWS_MAX) then exit repeat
+          try
+            if mode of w is not "incognito" then
+              set t to active tab of w
+              set end of out to (URL of t) & (character id 9) & (title of t)
+            end if
+          end try
+        end repeat
+        set AppleScript's text item delimiters to linefeed
+        return out as text
+      end timeout
+    end tell
+    """ }
+    /// A2: he is talking to her in LocAI, so the tab in front is LocAI's own page and never the one he means: the next real
+    /// page, front to back, or "locai-tab" when there is none. Safari cannot say which of its other windows are private, so
+    /// none of them is read.
+    private func pageBehind(_ call: BrokerCall, _ bundleId: String, _ name: String, port: String) {
+        let own: [String: Any] = ["browser": name, "bundleId": bundleId, "reason": DESKTOP_OWN_TAB_REASON]
+        guard bundleId == "com.google.Chrome" else { call.finish(own); return }
+        run(call, app: bundleId, { DesktopBridgeModule.windowsScript(seconds: $0) }) { [weak self] o, first in
+            guard let self else { return }
+            if o.failure != nil || o.errorNumber != nil || o.timedOut || o.stopped { self.failed(call, o, name, first: first); return }
+            guard let page = desktopNextPage(o.text, port: port) else { call.finish(own); return }
+            call.finish(["browser": name, "bundleId": bundleId, "url": page.url, "title": page.title, "behindLocAI": true])
+        }
+    }
     /// The front supported browser now: the first window, front to back, whose owner is Chrome or Safari.
     private func frontBrowser() -> HandsAppTarget? {
         for w in handsLiveWindows() {
@@ -228,6 +239,7 @@ final class DesktopBridgeModule: BrokerModule {
     }
     private func browserTab(_ call: BrokerCall) {
         let added = handsStrings(call.args["neverTouch"]), paused = handsStrings(call.args["pausedSeeds"])
+        let port = String((call.args["ownPort"] as? String ?? "").prefix(5))   // A2: the port LocAI is open at
         if wantsTest(call) {
             guard let id = call.args["browser"] as? String, let name = DESKTOP_BROWSERS[id] else { call.fail("invalid", "browser must be Google Chrome or Safari.", .invalid); return }
             if handsNeverTouch(bundleId: id, added: added, pausedSeeds: paused) { call.fail("NEVER_TOUCH", "\(name) is on your never-touch list, so TIA does not read it.", .refused); return }
@@ -249,6 +261,7 @@ final class DesktopBridgeModule: BrokerModule {
                     if lines.first == "private" { call.finish(["browser": name, "bundleId": target.bundleId, "private": true, "reason": "private"]); return }
                     if lines.first != "ok" { call.finish(["browser": name, "bundleId": target.bundleId, "reason": "no-window"]); return }
                     let url = lines.count > 1 ? desktopWebUrl(lines[1]) : nil
+                    if let url, desktopIsOwnTab(url, port: port) { self.pageBehind(call, target.bundleId, name, port: port); return }
                     let title = lines.count > 2 ? desktopLine(lines[2...].joined(separator: " ")) : ""
                     guard let url else { call.finish(["browser": name, "bundleId": target.bundleId, "reason": "not-a-web-page"]); return }
                     let tab: [String: Any] = ["browser": name, "bundleId": target.bundleId, "url": url, "title": title]

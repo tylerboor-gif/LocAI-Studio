@@ -135,7 +135,7 @@ export function validateNativeResult(sim, out) {
 }
 /** The native simulations and the function each module exports. v6.8.8.5 Gate 0: one list, so the grid's preflight and
  *  the sandbox CI's per-simulation steps (scripts/probe/probes/ci-native-sim.mjs) run the same thing the same way. */
-export const NATIVE_SIMULATIONS = Object.freeze({ bargein:'runSim', ambient:'runAmbientSim', 'voice-input':'runVoiceInputSim', shortcuts:'runShortcutsSim', 'screen-geometry':'runScreenGeometrySim', scribe:'runScribeSim', playback:'runPlaybackSim', 'apple-tools':'runAppleToolsSim' });
+export const NATIVE_SIMULATIONS = Object.freeze({ bargein:'runSim', ambient:'runAmbientSim', 'voice-input':'runVoiceInputSim', shortcuts:'runShortcutsSim', 'screen-geometry':'runScreenGeometrySim', scribe:'runScribeSim', playback:'runPlaybackSim', 'apple-tools':'runAppleToolsSim', vault:'runVaultSim' });
 /** Run one native simulation in its own process and judge it (validateNativeResult). Throws with the evidence when it does
  *  not pass. `root` is the repository (default: the current folder, as the grid runs it). */
 export function runNativeSimulation(sim, { root = process.cwd(), spawn = spawnSync } = {}) {

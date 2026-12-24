@@ -2,7 +2,7 @@
 //
 // The one command the owner runs at each Mac loop. It builds the native apps when their sources changed (or always
 // with --rebuild), launches both through LaunchServices, runs hello and capabilities, pings each app, checks that a
-// killed LocAI Senses is restarted by the supervisor, and asks LocAI Voice which microphone permission it holds
+// killed LocAI Senses is restarted by the supervisor, starts LocAI Vault and saves and removes a made-up key, and asks LocAI Voice which microphone permission it holds
 // under its OWN identity. It never opens the microphone, camera or calendar.
 //
 // Everything lands in .locai/native/report.json (the file the owner uploads): compiler output, versions, signing,
@@ -11,10 +11,12 @@
 //   npm run tai:native-check                 build if needed, then check
 //   npm run tai:native-check -- --rebuild    force a rebuild first (loop A: "permissions survive a rebuild")
 //   node scripts/tai-native/native-check.mjs --fixture   the same steps against the fixture broker (no Mac)
+import { randomBytes } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildNative, writeReportSection } from './build.mjs';
 import { createNativeSupervisor } from './supervisor.mjs';
+import { createVaultClient } from './vault-client.mjs';
 
 export async function runNativeCheck({ selfRoot, fixture = false, rebuild = false, platform = process.platform, log = () => {}, supervisorOptions = {} } = {}) {
   const started = Date.now();
@@ -95,6 +97,24 @@ export async function runNativeCheck({ selfRoot, fixture = false, rebuild = fals
         return { state: r.result.state, detail: r.result.detail, osBuild: r.result.osBuild ?? null, ms: r.receipt?.ms ?? null };
       });
     }
+    /* v6.8.8.13 s1 (A1): LocAI Vault starts on its own pipes, and a made-up key goes into this Mac's Keychain and out again, for a
+       provider that has none saved. No provider is called, and a key of his is never touched. */
+    const vault = createVaultClient({ selfRoot, mode: fixture ? 'fixture' : 'native', platform, log: (m) => log(`    ${m}`) });
+    try {
+      report.apps.vault = { launch: await step('vault: launch, hello and capabilities', async () => { const { hello, manifest } = await vault.start(); return { bundle: hello.build?.bundle ?? null, os: hello.os, modules: manifest.map(m => ({ id: m.id, version: m.version, readiness: m.readiness, operations: m.operations ?? [] })) }; }) };
+      if (report.apps.vault.launch) report.apps.vault.keychain = await step('vault: a made-up key saved in the Keychain and removed', async () => {
+        const { signingMode, providers } = await vault.status(), saved = Object.values(providers).filter(p => p.configured).length;
+        const free = Object.keys(providers).find(id => !providers[id].configured);
+        if (!free) return { signingMode, saved, tried: false };
+        const made = `made-up-${randomBytes(12).toString('hex')}`;
+        try {
+          const kept = await vault.set(free, made), after = (await vault.status()).providers[free];
+          if (!kept.configured || !after.configured || after.last4 !== made.slice(-4)) throw new Error('The Keychain did not keep the made-up key.');
+        } finally { await vault.remove(free); }
+        if ((await vault.status()).providers[free].configured) throw new Error('The made-up key is still in the Keychain.');
+        return { signingMode, saved, tried: true };
+      });
+    } finally { await vault.stop(); }
     report.receipts = supervisor.receipts().slice(-12).map(r => ({ app: r.app, module: r.module, op: r.op, ms: r.ms, resultClass: r.resultClass, osBuild: r.osBuild }));
   } finally {
     await supervisor.shutdown();

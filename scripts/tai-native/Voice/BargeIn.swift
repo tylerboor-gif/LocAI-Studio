@@ -166,6 +166,83 @@ final class VoiceTurnEngine {
         return w.count >= recognitionLedWords && share < 0.5 ? "speech" : nil
     }
 
+    /* v6.8.8.13 session 1 (A4): what the recognizer's words may not carry. Cause (Ty's v6.8.8.11 smoke, Claude Opus 5.5,
+       a USB microphone beside the Mac's own speaker): in long spoken replies her own voice reached the recognizer, broken
+       up across her sentences. The energy gate refused it, and its words then carried the interruption alone, on turns
+       whose every buffer measured 0 thousandths (`asrPeakMilli` 0): a fragment that opens with "no" or "actually" is a
+       command, and `echoShare` asks for 60 percent of three or more exact words. So the words alone never interrupt when
+         · the microphone measured nothing in the turn (`peakMilli` 0): words with no sound in them are not his; or
+         · they are what she has just said (`recentlyHers`): most of them are in her last seconds of speech.
+       His voice past the energy gate, and an explicit Stop with live sound, interrupt exactly as before. */
+    /// The microphone's loudest buffer of a turn, in thousandths of RMS, as the turn's final reports it (`asrPeakMilli`).
+    static func peakMilli(_ peak: Float) -> Int { peak.isFinite ? Int((peak * 1000).rounded()) : 0 }
+    /// How far back her words are kept as "just said".
+    static let recentSpeechMs: Double = 3000
+    /// How fast she may be speaking, in characters a second (her usual 14, slowed or sped up by his setting): the sentence
+    /// sounding now has no measured end yet, so its last seconds are taken between the two.
+    static let slowestCharsPerSecond: Double = 9, fastestCharsPerSecond: Double = 22
+    /// One heard word against one of hers: the same, the start of it (a word cut short), or one letter off (two in a long one).
+    static func soundsLike(_ heard: String, _ hers: String) -> Bool {
+        if heard == hers { return true }
+        let a = Array(heard), b = Array(hers)
+        if min(a.count, b.count) >= 3 && (hers.hasPrefix(heard) || heard.hasPrefix(hers)) { return true }
+        guard min(a.count, b.count) >= 4 else { return false }
+        let allowed = min(a.count, b.count) >= 7 ? 2 : 1
+        guard abs(a.count - b.count) <= allowed else { return false }
+        var row = Array(0...b.count)
+        for i in 1...a.count {
+            var diagonal = row[0]; row[0] = i
+            for j in 1...b.count {
+                let next = min(row[j] + 1, row[j - 1] + 1, diagonal + (a[i - 1] == b[j - 1] ? 0 : 1))
+                diagonal = row[j]; row[j] = next
+            }
+        }
+        return row[b.count] <= allowed
+    }
+    /// The heard words are what she has just said (`recent`: the words of her last seconds). An explicit Stop never is. Words
+    /// that open as a command are hers when the opening is hers too and half of the rest is. An opening she did not say may
+    /// still be one of her words misheard, when three quarters of what follows is hers: after a soft opening ("no", "actually",
+    /// …) any words; after a strong one ("stop", "wait", her name, "hold on", …) three or more. His own "stop …" has interrupted
+    /// by then: its first word does. Other words: half of them are hers.
+    static func recentlyHers(_ text: String, recent: [String]) -> Bool {
+        let h = words(text)
+        guard !h.isEmpty, !recent.isEmpty, !isStopCommand(text) else { return false }
+        let hers = h.map { w in recent.contains { soundsLike(w, $0) } }
+        let share: (Range<Int>) -> Double = { r in r.isEmpty ? 0 : Double(r.filter { hers[$0] }.count) / Double(r.count) }
+        guard addressed(text) else { return share(0..<h.count) >= 0.5 }
+        let named = h.prefix(3).firstIndex { addressNames.contains($0) }
+        let pair = h.count >= 2 && correctionPairs.contains("\(h[0]) \(h[1])")
+        let opening = named.map { 0...$0 } ?? (pair ? 0...1 : 0...0)
+        let rest = (opening.upperBound + 1)..<h.count
+        let openingHers = pair && named == nil ? zip(recent, recent.dropFirst()).contains { $0 == h[0] && $1 == h[1] } : recent.contains(h[opening.upperBound])
+        if openingHers { return rest.isEmpty || share(rest) >= 0.5 }
+        let strong = named != nil || pair || commandSingle.contains(h[0])
+        return rest.count >= (strong ? 3 : 1) && share(rest) >= 0.75
+    }
+    /// One sentence she has been speaking: when it began and ended on the engine's clock, and its text.
+    struct Spoken: Equatable { let id: String; let text: String; let start: Double; var end: Double? }
+    /// The words of `spoken` that may have sounded between `from` and `to`. An ended sentence is spread over the time it took;
+    /// the one sounding now runs between the slowest and the fastest she may be speaking.
+    static func wordsSpoken(_ spoken: [Spoken], from: Double, to: Double) -> [String] {
+        var out: [String] = []
+        for s in spoken where s.start <= to && (s.end ?? to) >= from {
+            let chars = Double(s.text.count)
+            let lower, upper: Double
+            if let end = s.end {
+                let took = max(1, end - s.start)
+                lower = (from - s.start) / took * chars; upper = (to - s.start) / took * chars
+            } else {
+                lower = (from - s.start) / 1000 * slowestCharsPerSecond; upper = (to - s.start) / 1000 * fastestCharsPerSecond
+            }
+            var at = 0
+            for token in s.text.split(whereSeparator: { $0.isWhitespace }) {
+                let from = Double(at), to = Double(at + token.count); at += token.count + 1
+                if to >= lower && from <= upper { out += words(String(token)) }
+            }
+        }
+        return out
+    }
+
     /// Whether a sentence of this reply must wait (TAI is yielding to speech it could not attribute).
     func shouldHold(replyId: String?) -> Bool { yieldReplyId != nil && (replyId ?? "") == yieldReplyId }
     /// The speaker is holding this sentence.
@@ -295,6 +372,29 @@ final class VoiceTurnEngine {
     // ── playback episode: one reply, possibly many sentences ────────────────────────────────────────
     private(set) var episodeId: String?
     private var episodeText = ""
+    /// A4: the sentences she spoke lately (acknowledgment lines too), for `recentWords`. Bounded. Kept across a
+    /// capture's start: she may be speaking then.
+    private var spokenLately: [Spoken] = []
+    private func spokenBegan(_ id: String, text: String) {
+        let t = now()
+        spokenLately.removeAll { s in s.end.map { t - $0 > 60_000 } ?? (s.id == id) }
+        spokenLately.append(Spoken(id: id, text: text, start: t, end: nil))
+        if spokenLately.count > 24 { spokenLately.removeFirst(spokenLately.count - 24) }
+    }
+    private func spokenStopped(_ id: String) {
+        guard let i = spokenLately.lastIndex(where: { $0.id == id && $0.end == nil }) else { return }
+        spokenLately[i].end = now()
+    }
+    /// What she said in the last three seconds; for a turn already open, from three seconds before its first words (its text
+    /// is everything heard since then, not only the newest words).
+    private func recentWords(at t: Double) -> [String] {
+        VoiceTurnEngine.wordsSpoken(spokenLately, from: min(t, turnFirstResultAt ?? t) - VoiceTurnEngine.recentSpeechMs, to: t)
+    }
+    /// Why the words alone may not interrupt here, or nil.
+    private func ledRefusal(_ text: String, at t: Double) -> String? {
+        if VoiceTurnEngine.peakMilli(turnAsrPeak) == 0 { return "silent-microphone" }
+        return VoiceTurnEngine.recentlyHers(text, recent: recentWords(at: t)) ? "her-recent-words" : nil
+    }
     private(set) var segmentId: String?          // the sentence being spoken now
     private var lastSegmentId: String?
     private var segmentEndedAt: Double?           // last sentence finished; another may follow
@@ -421,6 +521,7 @@ final class VoiceTurnEngine {
             ackText = text
             ackEndedAt = nil
             herSoundStarted(utteranceId, text: text)
+            spokenBegan(utteranceId, text: text)
             bump("ackSegments")
             return true
         }
@@ -436,6 +537,7 @@ final class VoiceTurnEngine {
         graceTimer?.cancel(); graceTimer = nil; segmentEndedAt = nil
         segmentId = utteranceId; lastSegmentId = utteranceId
         herSoundStarted(utteranceId, text: text)
+        spokenBegan(utteranceId, text: text)
         if final { episodeComplete = true }
         episodeText = String((episodeText.isEmpty ? text : episodeText + " " + text).suffix(tuning.echoReferenceMaxChars))
         bump("segments")
@@ -448,11 +550,13 @@ final class VoiceTurnEngine {
             ackSegmentId = nil
             ackEndedAt = now()
             herSoundEnded(utteranceId)
+            spokenStopped(utteranceId)
             note("segmentEnd", ["completed": completed, "ack": true])
             return
         }
         guard segmentId == utteranceId else { return }
         herSoundEnded(utteranceId)
+        spokenStopped(utteranceId)
         note("segmentEnd", ["completed": completed, "ack": VoiceTurnEngine.isAck(utteranceId)])
         segmentId = nil
         if !completed || episodeComplete { closeEpisode(); return }
@@ -621,10 +725,17 @@ final class VoiceTurnEngine {
         var basis = "energy"
         if energyRefused || decision == "too-few-words" || decision == "energy-expired" {
             if energyRefused { explainNotQualified(at: t) }
-            if !echo, turnBeganInPlayback, let led = VoiceTurnEngine.recognitionLed(text, spoken: turnPlaybackText.isEmpty ? episodeText : turnPlaybackText) {
-                basis = "recognition-\(led)"
-                bump("recognitionLed.\(led)"); bump("recognitionLed.after.\(decision)")
-                decision = keyword ? "interrupt-stop" : "interrupt-speech"
+            // A4: an explicit Stop is hers only if she has just said it, not if the word is anywhere in her reply.
+            let stop = keyword && !recentWords(at: t).contains("stop") ? "command" : nil
+            if !echo, turnBeganInPlayback, let led = VoiceTurnEngine.recognitionLed(text, spoken: turnPlaybackText.isEmpty ? episodeText : turnPlaybackText) ?? stop {
+                if let why = ledRefusal(text, at: t) {   // A4: no sound in the turn, or her own words of a moment ago
+                    basis = "refused-\(why)"
+                    bump("recognitionLed.refused.\(why)")
+                } else {
+                    basis = "recognition-\(led)"
+                    bump("recognitionLed.\(led)"); bump("recognitionLed.after.\(decision)")
+                    decision = keyword ? "interrupt-stop" : "interrupt-speech"
+                }
             }
         }
         var interrupt = decision == "interrupt-stop" || decision == "interrupt-speech"
@@ -763,10 +874,12 @@ final class VoiceTurnEngine {
     /// v6.8.8.4 A6 (item 6): the level of every buffer handed to the recognizer while this turn was open (mean and peak,
     /// per mille of RMS; numbers only, no audio): the baseline a trial of another recognizer is measured against.
     private var turnAsrSum: Float = 0, turnAsrN = 0, turnAsrPeak: Float = 0
+    /// A4: when this turn's first words arrived (the engine's clock); nil until then.
+    private var turnFirstResultAt: Double?
     /// v6.8.8.4 A6: the end of this turn's recognised speech (finals only).
     private var turnFinalAudioEnd: Double?
     private func asrLevelFields() -> [String: Any] {
-        turnAsrN > 0 ? ["asrLevelMilli": Int((turnAsrSum / Float(turnAsrN) * 1000).rounded()), "asrPeakMilli": Int((turnAsrPeak * 1000).rounded())] : [:]
+        turnAsrN > 0 ? ["asrLevelMilli": Int((turnAsrSum / Float(turnAsrN) * 1000).rounded()), "asrPeakMilli": VoiceTurnEngine.peakMilli(turnAsrPeak)] : [:]
     }
 
     private func cumulative() -> String { [finalized, volatile].filter { !$0.isEmpty }.joined(separator: " ") }
@@ -882,7 +995,7 @@ final class VoiceTurnEngine {
         turnAudioStart = nil; turnRevision = 0; turnResponseStarted = false; turnBeganInPlayback = false
         carriedPrefix = []
         turnContinues = false; turnVoicedBuffers = 0; turnVoicedOutsideHer = 0; closeFallback = nil; closeWaitSince = nil
-        turnAsrSum = 0; turnAsrN = 0; turnAsrPeak = 0; turnFinalAudioEnd = nil
+        turnAsrSum = 0; turnAsrN = 0; turnAsrPeak = 0; turnFinalAudioEnd = nil; turnFirstResultAt = nil
         if let a = scoreAsk { a.timer.cancel(); scoreAsk = nil }   // Gate C1: an ask or a hold never outlives its turn
         holding = false; turnSmart = [:]
     }
@@ -907,6 +1020,7 @@ final class VoiceTurnEngine {
         let text = withoutCarried(text)
         if finalized.isEmpty && volatile.isEmpty && !turnHeard && turnRevision == 0 { turnBeganInPlayback = playbackActive(at: t) }
         lastResultAt = t
+        if turnFirstResultAt == nil { turnFirstResultAt = t }
         if isFinal {
             /* v6.8.8.4 A2: with the close waiting while he is still voiced, a final that re-reports this turn's own audio
                can arrive while the turn is open. One that covers it from its start replaces it; one that starts inside

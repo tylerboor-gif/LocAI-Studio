@@ -983,3 +983,142 @@ b11Rows.append(herAudio("B11b-the-same-stale-audio-start-with-no-live-voice-is-s
 for row in b11Rows {
     if let data = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]), let text = String(data: data, encoding: .utf8) { print(text) }
 }
+
+// v6.8.8.13 session 1 (A4), her own voice in a long reply: the words alone never interrupt when the microphone measured nothing in
+// the turn (`peakMilli` 0) or when they are what she has just said (`recentlyHers`). His words, and any voice past the energy
+// gate, interrupt as before. Neutral words; scripted, not acoustic evidence. tests/live-session/v68813-s1-self-echo.ts asserts
+// the rows and holds the printed parity values equal to scripts/tai-native/interruption-words.mjs.
+let seAt: Double = 1000 + 2860 + 900   // during her second sentence, when the reply starts at 1000 ms
+/// The sentences of `s` as the engine would keep them, up to `t` (nothing is stopped in between).
+func seSpoken(_ s: Scenario, at t: Double) -> [VoiceTurnEngine.Spoken] {
+    s.sentences.indices.filter { sentenceStart(s, $0) <= t }.map { i in
+        let start = sentenceStart(s, i), end = start + s.sentences[i].ms
+        return VoiceTurnEngine.Spoken(id: "s\(i)", text: s.sentences[i].text, start: start, end: end <= t ? end : nil)
+    }
+}
+func seBase(_ id: String, _ summary: String, policy: String = "immediate", reply: [(text: String, ms: Double)] = tips, bargeIn: Bool, finals: Int) -> Scenario {
+    var s = Scenario(id: id, summary: summary, expectBargeIn: bargeIn, expectFinals: finals)
+    s.replyAt = 1000; s.sentences = reply; s.policy = policy; s.ambient = 0.001
+    s.endAt = sentenceStart(s, reply.count) + 4000
+    return s
+}
+/// A recognizer result and, 400 ms later, its final.
+func seSaid(_ at: Double, _ text: String) -> [Heard] { [Heard(at: at, text: text, final: false), Heard(at: at + 400, text: text, final: true)] }
+func seRow(_ s: Scenario) {
+    let target = EngineTarget()
+    let o = run(s, target)
+    let checks: [[String: Any]] = s.heard.filter { !$0.final }.map { h in
+        let spoken = seSpoken(s, at: h.at)
+        let episode = spoken.map { $0.text }.joined(separator: " ")
+        let lastOnly = VoiceTurnEngine.wordsSpoken(spoken, from: h.at - VoiceTurnEngine.recentSpeechMs, to: h.at)
+        return ["atMs": Int(h.at), "text": h.text, "led": VoiceTurnEngine.recognitionLed(h.text, spoken: episode) ?? "",
+                "hersInLastThreeSeconds": VoiceTurnEngine.recentlyHers(h.text, recent: lastOnly)]
+    }
+    let correct = (o.bargeIns > 0) == s.expectBargeIn && o.finals.count == s.expectFinals && !target.speaker.stops.isEmpty == s.expectBargeIn
+        && (s.expectBargeIn || (o.sentencesSpoken == s.sentences.count && o.yields == 0))
+    print(json(["selfEchoScenario": s.id, "summary": s.summary, "policy": s.policy, "bargeIns": o.bargeIns, "yields": o.yields, "finals": o.finals,
+                "cutOff": !target.speaker.stops.isEmpty, "firstBargeInAtMs": o.firstBargeInAt.map { Int($0) } ?? -1, "sentencesSpoken": o.sentencesSpoken,
+                "sentences": s.sentences.count, "counters": target.e.counters, "heard": checks, "correct": correct]))
+}
+
+// a. the microphone measured nothing: every buffer 0 RMS, and 0.0004 (which rounds to 0 thousandths).
+for (name, level): (String, Float) in [("zero", 0), ("rounds-to-zero", 0.0004)] {
+    var s = seBase("SE-a-silent-microphone-\(name)", "A long reply; every buffer is \(level) RMS; garbled fragments that open as commands and one of five ordinary words.", bargeIn: false, finals: 0)
+    s.ambient = level
+    s.heard = seSaid(2000, "no pick a quite") + seSaid(4600, "actually soft furniture") + seSaid(7400, "wait") + seSaid(9900, "banana window seven orange table")
+    seRow(s)
+}
+// b. live but low sound, under the gate: her own words, cut and misheard, across the end of one sentence and the start of the next.
+for policy in ["immediate", "conversational"] {
+    var s = seBase("SE-b-her-fragments-quiet-\(policy)", "Her own words, cut and misheard, across sentence boundaries, at 6 thousandths.", policy: policy, bargeIn: false, finals: 0)
+    s.echoRms = 0.006
+    s.heard = seSaid(4360, "no recordin vocals at hom firs pik") + seSaid(7220, "actually soft furnishing secon keap")
+        + seSaid(8700, "wait widt from the microphon") + seSaid(10_600, "micro phone thir use pop filtr")
+    seRow(s)
+}
+// c. the same quiet level, his words: each interrupts at the first result.
+for (id, text) in [("wait", "wait"), ("stop", "stop"), ("stop-please", "stop please"), ("wait-drums", "wait what about drums"), ("other-one", "no I meant the other one"),
+                   ("hold-on", "hold on"), ("name", "TIA"), ("four-words", "what time is lunch"), ("wait-shared-small-words", "wait is there a way to do it with no room")] {
+    var s = seBase("SE-c-his-quiet-\(id)", "He says \"\(text)\" quietly (6 thousandths) over her second sentence.", bargeIn: true, finals: 1)
+    s.echoRms = 0.004
+    s.owner = [Burst(from: seAt - 300, to: seAt + 700, rms: 0.005)]
+    s.heard = seSaid(seAt, text)
+    seRow(s)
+}
+// d. past the energy gate, words that are partly hers interrupt at once; an explicit "stop" stops her even while she says "stop".
+do {
+    var s = seBase("SE-d-loud-words-partly-hers", "A voice above the gate says words that are mostly hers: the energy path, at once.", bargeIn: true, finals: 1)
+    s.owner = [Burst(from: seAt - 500, to: seAt + 900, rms: 0.06)]
+    s.heard = seSaid(seAt, "pik a quiet room")
+    seRow(s)
+    // Quiet (recognition-led): her words only contain "stop" inside other words. Loud (the energy path): she says "stop" itself.
+    for (name, level, first): (String, Float, String) in [("quiet", 0.006, "The stopwatch sits beside the kettle."), ("loud", 0.06, "Stop the kettle when it clicks.")] {
+        var t = seBase("SE-d-explicit-stop-\(name)", "\"stop\" at \(level) RMS; her first sentence is \"\(first)\"", reply: [(first, 2800), ("Then the nonstop part begins and it stopped once.", 4000), ("After that let it rest.", 1800)], bargeIn: true, finals: 1)
+        t.owner = [Burst(from: seAt - 500, to: seAt + 900, rms: level)]
+        t.heard = seSaid(seAt, "stop")
+        seRow(t)
+    }
+}
+// e. the three second window: words she said about ten seconds ago do not make his sentence hers; the same words just said do.
+let seTrip: [(text: String, ms: Double)] = [("We packed the kettles and the lemons for the trip.", 3000), ("Then the drive north took most of the afternoon, with long quiet stretches.", 5000),
+                                            ("By evening everyone was tired and ready for a warm meal somewhere.", 5000), ("That is where the story gets interesting.", 3000)]
+for (id, at, his, hisTurn): (String, Double, String, Bool) in [("said-ten-seconds-ago", 14_300, "any kettle or lemon", true), ("just-said", 2800, "any kettle or lemon", false),
+                                                             ("two-words-ten-seconds-ago", 14_300, "no kettle", true), ("two-words-just-said", 2800, "no kettle", false)] {
+    var s = seBase("SE-e-window-\(id)", "\"\(his)\" quietly at \(Int(at)) ms; she said the kettles and lemons in her first sentence.", reply: seTrip, bargeIn: hisTurn, finals: hisTurn ? 1 : 0)
+    s.owner = [Burst(from: at - 300, to: at + 700, rms: 0.006)]
+    s.heard = seSaid(at, his)
+    seRow(s)
+}
+// g. commands about her own words, said quietly while she says those words: a strong opening she did not just say keeps them his; a
+// soft one with her words after it is her misheard fragment. A bare "stop" is hers only when she said it in the last 3 seconds.
+for (id, first, texts, his): (String, String, [String], Bool) in [
+    ("stop-the-kettle", "Then the kettle clicks and you fill the pot.", ["stop", "stop the kettle"], true),
+    ("wait-a-quiet-room", "Pick a quiet room with soft furnishings.", ["wait", "wait a quiet room"], true),
+    ("no-the-kettle", "We filled the kettles before lunch.", ["no the kettle"], false)] {
+    let whole = his ? " The recognizer gives \"\(texts[0])\" first and she stops there; the whole phrase arriving at once is refused by recognitionLed (since v6.8.7.3)." : ""
+    var s = seBase("SE-g-\(id)", "\"\(texts.last!)\" quietly while she says \"\(first)\"" + whole, reply: [(first, 3000), ("After that let it rest.", 1800)], bargeIn: his, finals: his ? 1 : 0)
+    s.owner = [Burst(from: 2000, to: 3000, rms: 0.006)]
+    s.heard = his ? [Heard(at: 2300, text: texts[0], final: false), Heard(at: 2600, text: texts[1], final: false), Heard(at: 3000, text: texts[1], final: true)] : seSaid(2300, texts[0])
+    seRow(s)
+}
+for (id, at, his): (String, Double, Bool) in [("said-ten-seconds-ago", 14_300, true), ("just-said", 2800, false)] {
+    var reply = seTrip
+    reply[0] = ("Stop at the shop before the trip.", 3000)
+    var s = seBase("SE-g-quiet-stop-\(id)", "\"stop\" quietly at \(Int(at)) ms; her first sentence says stop.", reply: reply, bargeIn: his, finals: his ? 1 : 0)
+    s.owner = [Burst(from: at - 300, to: at + 700, rms: 0.006)]
+    s.heard = seSaid(at, "stop")
+    seRow(s)
+}
+// f. one turn whose text keeps growing for more than six seconds from her echo stays refused.
+do {
+    var s = seBase("SE-f-growing-echo-turn", "One turn grows for 9 s from her own voice, cut words, at 6 thousandths.", bargeIn: false, finals: 0)
+    s.echoRms = 0.006
+    let said = ["tip recor", "vocal hom", "", "firs pic", "quie roo", "wit sof", "furnishin", "secon kee", "han", "widt fro", "microphon", "thir", "pop filt"]
+    var sofar: [String] = []
+    for (i, chunk) in said.enumerated() {
+        if !chunk.isEmpty { sofar.append(chunk) }
+        s.heard.append(Heard(at: 1900 + Double(i) * 750, text: sofar.joined(separator: " "), final: false))
+    }
+    s.heard.append(Heard(at: 1900 + Double(said.count) * 750, text: sofar.joined(separator: " "), final: true))
+    seRow(s)
+}
+// The rule's pure parts, for the JavaScript twin.
+do {
+    let her = "here are ten tips for recording vocals at home first pick a quiet room with soft furnishings stop the kettle"
+    let pairs: [(String, String)] = [
+        ("pick a quiet room", her), ("pik a quite room", her), ("recordin vocals at hom", her), ("banana window seven", her), ("stop", her), ("stop please", her),
+        ("please stop", her), ("stop the kettle", her), ("wait", her), ("wait a quiet room", her), ("wait what about drums", her), ("no quiet", her), ("no quiet room", her),
+        ("actually furnishing", her), ("no I meant the other one", her), ("hold on", her), ("hold on a quiet room", "hold on a quiet room"), ("hold on tight", "hold on tight"),
+        ("TIA", her), ("TIA pick a quiet room", her), ("um TIA stop", her), ("no pick a different chair", her), ("first pick a kettle", her), ("", her), ("quiet room", ""),
+        ("wait the kettle", "wait the kettle boils"), ("cancel room", her), ("sorry room", her),
+        ("stop the kettle", "then the kettle clicks"), ("wait a quiet room", her), ("no the kettle", "we filled the kettles"), ("TIA quiet room", her), ("hold on a quiet room", her),
+        ("wait widt from the microphon", "keep a hand width from the microphone"), ("wait the microphone", "from the microphone")]
+    let sounds: [(String, String)] = [("room", "room"), ("roo", "room"), ("ro", "room"), ("rooms", "room"), ("quite", "quiet"), ("quit", "quiet"), ("pik", "pick"), ("pic", "pick"),
+        ("keap", "keep"), ("answr", "answer"), ("furnace", "furnishings"), ("furnishngs", "furnishings"), ("microfone", "microphone"), ("vocals", "locals"), ("cat", "cot"), ("seven", "eleven")]
+    let peaks: [Double] = [0, 0.0001, 0.0004, 0.0006, 0.004, 0.0123, 0.06, 1]
+    print(json(["selfEchoParity": [
+        "recentSpeechMs": VoiceTurnEngine.recentSpeechMs,
+        "recentlyHers": pairs.map { ["text": $0.0, "recent": words($0.1), "hers": VoiceTurnEngine.recentlyHers($0.0, recent: words($0.1))] },
+        "soundsLike": sounds.map { ["heard": $0.0, "hers": $0.1, "alike": VoiceTurnEngine.soundsLike($0.0, $0.1)] },
+        "peakMilli": peaks.map { ["peak": $0, "milli": VoiceTurnEngine.peakMilli(Float($0))] }]]))
+}

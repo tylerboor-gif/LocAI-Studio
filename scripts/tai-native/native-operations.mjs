@@ -1,6 +1,6 @@
 // ── scripts/tai-native/native-operations.mjs (v6.8.8.8 session 4, W2) — what each native module may be asked, written once ──
 //
-// The operations of every module of LocAI's three Mac apps (LocAI Senses, LocAI Voice, LocAI Browser, and the `system`
+// The operations of every module of LocAI's four Mac apps (LocAI Senses, LocAI Voice, LocAI Browser, LocAI Vault, and the `system`
 // module each carries), as their Swift manifests name them. The launcher's ledger (consent.mjs `capabilityFor`) refuses an
 // operation a module does not have from this list, and the stand-ins (fixture-senses.mjs, fixture-broker.mjs,
 // fixture-browser.mjs) take their manifests from it and ask the ledger before they answer. A test
@@ -9,6 +9,8 @@
 //
 // Before W2 each held its own list: Senses gained media.play, apps.openURL and apps.browsers in session 3, the stand-in
 // listed them, and the ledger refused them on a real Mac.
+
+import { VAULT_OPERATIONS } from './vault-rules.mjs';
 
 /** Every module's operations, by module id (the ids are unique across the apps; `system` is in each). */
 export const NATIVE_OPERATIONS = Object.freeze({
@@ -36,9 +38,11 @@ export const NATIVE_OPERATIONS = Object.freeze({
   media: Object.freeze(['control', 'play', 'library', /** v6.8.8.9 s6 (M1b): the player now, read only */ 'state']),
   desktopBridge: Object.freeze(['finderSelection', 'browserTab', 'clipboard']),   // v6.8.8.10 s2 (Gate A): desktop-bridge.mjs DESKTOP_BRIDGE_OPS
   // LocAI Voice (Voice/VoiceModule.swift)
-  voice: Object.freeze(['hello', 'voices', 'inputs', 'start', 'stop', 'speak', 'playAudio', 'replyEnd', 'turnBoundary', 'interrupt', 'bargeIn', 'bargeInStats', 'voiceLog', 'turnTrial', 'smartTurn', 'turnScore', /** v6.8.8.9 s8 (A3) */ 'turnClips', 'turnClip', 'turnClipDrop', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'scribeStart', 'scribeStop', 'scribeCancel', 'scribeStatus']),
+  voice: Object.freeze(['hello', 'voices', 'inputs', 'start', 'stop', 'speak', 'playAudio', 'replyEnd', 'turnBoundary', 'interrupt', 'bargeIn', 'bargeInStats', 'voiceLog', 'turnTrial', 'smartTurn', 'turnScore', /** v6.8.8.9 s8 (A3) */ 'turnClips', 'turnClip', 'turnClipDrop', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'scribeStart', 'scribeStop', 'scribeCancel', 'scribeStatus', /** v6.8.8.13 s1 (A5, D56) */ 'holdForRemote', 'releaseFromRemote', 'remoteAudioStart', 'remoteAudioChunk', 'remoteAudioEnd']),
   // LocAI Browser (Browser/BrowserModule.swift)
   browser: Object.freeze(['status', 'open', 'navigate', 'back', 'observe', 'stale', 'highlight', 'extract', 'results', 'act', 'snapshot', 'show', 'close', 'fetchPages']),
+  // LocAI Vault (Vault/VaultModule.swift), v6.8.8.13 s1 (A1): asked by the launcher itself (vault-client.mjs), never by a page (consent.mjs)
+  vault: VAULT_OPERATIONS,
 });
 
 /** The launcher's own steps, decided by the same ledger but never sent to a Mac app under these names: a picture Ty gave

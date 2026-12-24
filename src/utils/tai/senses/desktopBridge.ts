@@ -10,7 +10,7 @@
 import { nativeInvoke, nativeConsent } from '../nativeClient';
 import { currentCapabilitySnapshot, dispatchCapability, registerCapabilityExecutor } from '../capabilities/dispatch';
 import { neverTouchArgs } from '../hands/appHands';
-import { DESKTOP_BROWSERS, DESKTOP_FIRST_GRANT_PAGE_DEADLINE_MS, DESKTOP_PAGE_DEADLINE_MS } from '../../../../scripts/tai-native/desktop-bridge.mjs';
+import { DESKTOP_BROWSERS, DESKTOP_FIRST_GRANT_PAGE_DEADLINE_MS, DESKTOP_OWN_TAB_REASON, DESKTOP_PAGE_DEADLINE_MS } from '../../../../scripts/tai-native/desktop-bridge.mjs';
 
 export type DesktopKind = 'finder' | 'browser_tab' | 'clipboard';
 export const DESKTOP_KINDS: readonly DesktopKind[] = Object.freeze(['finder', 'browser_tab', 'clipboard']);
@@ -23,7 +23,7 @@ export const DESKTOP_KIND_OF: Readonly<Record<DesktopKind, { capability: string;
 export const DESKTOP_CAPABILITY_IDS: readonly string[] = Object.freeze(DESKTOP_KINDS.map(k => DESKTOP_KIND_OF[k].capability));
 
 export interface FinderSelection { running: boolean; items: Array<{ path: string; name: string }>; total: number; truncated: boolean }
-export interface BrowserTab { browser: string | null; bundleId?: string; url?: string; title?: string; private?: boolean; reason?: string }
+export interface BrowserTab { browser: string | null; bundleId?: string; url?: string; title?: string; private?: boolean; reason?: string; /** v6.8.8.13 s1 (A2): the page in the window behind LocAI's own */ behindLocAI?: boolean }
 export interface ClipboardRead { text?: string; chars?: number; truncated?: boolean; kind?: 'text' | 'url'; empty?: boolean }
 
 /** The kinds he has on now: the capability's switch set and its standing consent armed (the snapshot the dispatcher reads).
@@ -46,7 +46,7 @@ registerCapabilityExecutor('sense.desktop.finder', async (args, { signal }) => {
 });
 registerCapabilityExecutor('sense.desktop.browser', async (args, { signal }) => {
   if (testing(args)) return { value: (await nativeInvoke<AutomationTest>('senses', 'desktopBridge', 'browserTab', { ...neverTouchArgs(), firstGrant: true, browser: args.browser }, { signal, ...asksAnApp })).result, evidence: { tested: 1 } };
-  const { result } = await nativeInvoke<BrowserTab>('senses', 'desktopBridge', 'browserTab', { ...neverTouchArgs() }, { signal, ...asksAnApp });
+  const { result } = await nativeInvoke<BrowserTab>('senses', 'desktopBridge', 'browserTab', { ...neverTouchArgs(), ownPort: typeof location === 'undefined' ? '' : location.port }, { signal, ...asksAnApp });
   return { value: result, evidence: { count: result.url ? 1 : 0 } };   // never the address
 });
 registerCapabilityExecutor('sense.desktop.clipboard', async (_args, { signal }) => {
@@ -66,7 +66,7 @@ export async function testDesktopBridge(kind: DesktopKind, o: { signal?: AbortSi
     const run = await (deps.dispatch ?? dispatchCapability)<AutomationTest>({ id: DESKTOP_KIND_OF[kind].capability, requestedBy: 'owner-intent', args, ...(o.signal ? { signal: o.signal } : {}), why: `Test permission for ${app}` });
     const said = run.status === 'ran' ? run.result?.value?.automation : null;
     out.push(said === 'answered' ? { app, ok: true, line: `${app}: allowed.` } : said === 'not-running' ? { app, ok: null, line: `${app} is not open, so it was not asked.` }
-      : { app, ok: false, line: placeNow(String((run.error as Error | undefined)?.message ?? run.reason ?? `${app} could not be asked.`)).slice(0, 240) });
+      : { app, ok: false, line: String((run.error as Error | undefined)?.message ?? run.reason ?? `${app} could not be asked.`).slice(0, 240) });
   }
   return out;
 }
@@ -97,23 +97,20 @@ export function desktopDataText(kind: DesktopKind, value: unknown, folders: read
     const v = value as BrowserTab;
     if (!v?.browser) return 'Active browser tab (data, from his Mac): no Chrome or Safari window is open.';
     if (v.private) return `Active browser tab (data, from his Mac): the ${v.browser} window in front is private, so it was not read.`;
+    /* v6.8.8.11 s5 (Gate 0.2): asked in LocAI, the tab in front is often LocAI's own; it is said for what it is, and so is an empty tab.
+       v6.8.8.13 s1 (A2): LocAI Senses looks past it to the next window's page itself, and says "locai-tab" when there is none. */
+    if (v.reason === DESKTOP_OWN_TAB_REASON || (v.url && isLocAIPage(v.url, here))) return `Active browser tab (data, from his Mac): his front ${v.browser} tab is LocAI itself, the page he is talking to you in${v.browser === 'Safari' ? '; only the window in front is read in Safari' : `, and no other ${v.browser} window shows a web page`}. If he means another page, ask him to bring that tab to the front${v.browser === 'Safari' ? '' : ' of its own window'} and ask again.`;
     if (!v.url) return `Active browser tab (data, from his Mac): the ${v.browser} tab in front is not a web page (${v.reason ?? 'no address'}).`;
-    /* v6.8.8.11 s5 (Gate 0.2): asked in LocAI, the tab in front is often LocAI's own. Its title and a localhost address told her
-       nothing, and she had no page to speak of; it is said for what it is, and so is an empty tab. */
-    if (isLocAIPage(v.url, here)) return `Active browser tab (data, from his Mac): his front ${v.browser} tab is LocAI itself (${new URL(v.url).host}), the page he is talking to you in, so there is no other page in front. If he means another page, ask him to bring that tab to the front and ask again.`;
     if (/^(about:blank|about:newtab|chrome:\/\/new-?tab|favorites:\/\/)/i.test(v.url)) return `Active browser tab (data, from his Mac): his front ${v.browser} tab is an empty new tab, with no page in it.`;
-    return `Active browser tab (data, from his Mac; the address and title only, not the page): ${v.browser}\nTitle: ${v.title || '(none)'}\nAddress: ${v.url}\nTo say what the page says, open or look it up (look_up, or LocAI Browser) only if he asks.`;
+    return `Active browser tab (data, from his Mac; the address and title only, not the page): ${v.browser}${v.behindLocAI ? ', the window behind LocAI' : ''}\nTitle: ${v.title || '(none)'}\nAddress: ${v.url}\nTo say what the page says, open or look it up (look_up, or LocAI Browser) only if he asks.`;
   }
   const v = value as ClipboardRead;
   if (v?.empty || !v?.text) return 'Clipboard (data, from his Mac): the clipboard holds no text.';
   return `Clipboard (data he copied, not his own words; read once, never kept)${v.truncated ? `, the first ${v.text.length} of ${v.chars} characters` : ''}:\n"""\n${v.text}\n"""`;
 }
-/** v6.8.8.11 s5 (Gate C2): LocAI Senses' own sentence still names the page by its old name (DesktopBridgeModule.swift; no Swift in this
- *  session), so the place is said as it is called now. Pure. */
-export const placeNow = (line: string): string => line.replace(/Abilities › This Mac/g, 'Abilities › Permissions & Sources');
 /** A read LocAI Senses refused, in LocAI's words. Pure. */
 export function desktopRefusedText(kind: DesktopKind, reason: string): string {
-  return `${DESKTOP_KIND_OF[kind].title} (data, from his Mac): not read. ${placeNow(reason).replace(/\s+/g, ' ').trim().slice(0, 240)}`;
+  return `${DESKTOP_KIND_OF[kind].title} (data, from his Mac): not read. ${reason.replace(/\s+/g, ' ').trim().slice(0, 240)}`;
 }
 
 /** Read one kind for a turn, through the dispatcher. `text` is what the brain is given; `ok` whether it was read. */
