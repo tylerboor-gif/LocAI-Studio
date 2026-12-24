@@ -51,7 +51,7 @@ function bar() {
 }
 
 /* ── one picture, open ── */
-function fit(g) { const { W } = size(), top = (A.$('.gbar')?.offsetTop || 62) + 58, bot = foot() - (g.clip ? 118 : 160), r = shape(g), h = Math.min(bot - top, (W - 24) / r), w = h * r; return { x: (W - w) / 2, y: top + (bot - top - h) / 2, w, h }; }
+function fit(g) { const { W } = size(), top = (A.$('.gbar')?.offsetTop || 62) + 58, bot = foot() - (W < 350 ? 188 : 160) + (g.clip ? 42 : 0), r = shape(g), h = Math.min(bot - top, (W - 24) / r), w = h * r; return { x: (W - w) / 2, y: top + (bot - top - h) / 2, w, h }; }
 function show(id, from) {
   const g = all.find(x => x.id === id); if (!g) return; const t = tiles.get(id), w = $('#wall'), a = from || (t?.r ? { x: t.r.x, y: t.r.y - w.scrollTop, w: t.r.w, h: t.r.h } : fit(g)), b = fit(g), big = $('#gbig'), cv = big.firstElementChild; unhold(); const was = open; open = g; cancelAnimationFrame(clip); if (was) tiles.get(was.id)?.el.classList.remove('gone'); t?.el.classList.add('gone');
   cv.width = Math.round(b.w * 1.7); cv.height = Math.round(b.h * 1.7); paintScene(cv, g.seed, g.t, g.day); big.style.transition = 'none'; big.style.width = b.w + 'px'; big.style.height = b.h + 'px'; big.style.transform = `translate(${a.x}px,${a.y}px) scale(${a.w / b.w},${a.h / b.h})`; big.classList.add('on'); void big.offsetWidth; big.style.transition = ''; big.style.transform = `translate(${b.x}px,${b.y}px)`; $('#gshade').classList.add('on'); $('.gallery').classList.add('opened');

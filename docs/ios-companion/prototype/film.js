@@ -8,7 +8,7 @@
  *   15.0  THE DROP     falls from her, hits her edge, and becomes the two buttons. Then she speaks.
  *
  * If a real step isn't finished, the film waits inside that act: more stars, or another heartbeat. If home can't be
- * reached, she arrives grey and says so. Tap to hurry her. Calm and Reduce Motion get three quiet seconds instead.
+ * reached, she arrives pale and says so. Tap to hurry her. Calm and Reduce Motion get three quiet seconds instead.
  * Everything is drawn and played here in code; no recordings, no pictures. */
 (function () {
 'use strict';

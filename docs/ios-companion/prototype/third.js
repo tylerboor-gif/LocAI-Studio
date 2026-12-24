@@ -40,7 +40,7 @@ function roll(id, o) {
   });
 }
 cv.addEventListener('pointerup', e => { e.stopPropagation(); if (on) { on.hurry = true; } });
-M.first = ['First Light', 'Seventeen seconds, and it tells the truth. The first star is your Mac. The thread is the connection. The heartbeat is her waking up. If a step is slow, the film waits there. If your Mac can’t be reached, she comes up grey and says so. Tap to hurry her.', 'three heartbeats, then nothing, then one soft thud.', async id => {
+M.first = ['First Light', 'Seventeen seconds, and it tells the truth. The first star is your Mac. The thread is the connection. The heartbeat is her waking up. If a step is slow, the film waits there. If your Mac can’t be reached, she comes up pale and says so. Tap to hurry her.', 'three heartbeats, then nothing, then one soft thud.', async id => {
   $('#extras').hidden = false; A.link = 'home'; await wait(140, id); lanes({ phone: 'Looks for your Mac', home: '' }); await roll(id, { calm: A.isCalm || still.matches }); if (A.link === 'home') { await words2('Welcome back, boss. One thing needs your yes.', id); lanes({ phone: 'Connected', home: 'She’s all here' }); } else { await words2('No signal, boss. I’m slower on my own, but I’ve got your day.', id); lanes({ phone: 'Everything, using Apple’s model on the phone. Keeps looking for home' }); } on?.snd?.end(1.6); on = null;
 }];
 
