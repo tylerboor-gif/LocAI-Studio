@@ -1,6 +1,6 @@
 # v6.8.8.12 "Hub overhaul, live CI, Claude 5.6": close
 
-**NOT RELEASED. Candidate.** Built in four sessions (1, 2A, 2B, 3), then Gate Z.0 and Gate Z, on `claude/friendly-clarke-zbn6z5`, from `main` at `a6b29b47` (v6.8.8.11 merged). The close's CI push: the run on this close's commit; its result is recorded in the commit after it. Pull request: opened from this branch into `main` once the run is green. Ty dispatches `milestone-full-grid.yml` once on the candidate and merges; nobody else does either.
+**NOT RELEASED. Candidate.** Built in four sessions (1, 2A, 2B, 3), then Gate Z.0 and Gate Z, on `claude/friendly-clarke-zbn6z5`, from `main` at `a6b29b47` (v6.8.8.11 merged). The close's CI: green, [51475577175](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51475577175) on `9500bac6`, 5 min 49 s, receipt valid (9 passed, 0 failed). The run before it, [51473854840](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51473854840) on `73781b7d`, was red on one test file, fixed; together they cover every change here. Pull request: opened from this branch into `main` (its number is on GitHub). Ty dispatches `milestone-full-grid.yml` once on the candidate and merges; nobody else does either.
 
 Built and checked on Linux. No provider was called by the builder; $0. No Swift file and no `scripts/tai-native/build.mjs` changed in the whole build: no app is rebuilt. Nothing here is owner-Mac acceptance.
 
@@ -48,7 +48,7 @@ The job's own diagnostics are not in the repository. Causes were traced in the c
 | [51434619204](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51434619204) | `0358db15` (S3) | Red; 2 test files | 9 min 17 s |
 | [51437073961](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51437073961) | `c8a3c249` (S3) | Green; 9 passed, 0 failed | 1 min 37 s |
 | [51473854840](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51473854840) | `73781b7d` (Gate Z) | Red; 1 test file, `v6822-roundtable-continuity`; receipt valid (8 passed, 1 failed) | 8 min 25 s |
-| The fix's run | the commit after it | recorded in the commit after that | |
+| [51475577175](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51475577175) | `9500bac6` (Gate Z, the fix) | Green; 290 test files, 0 failed; receipt valid (9 passed, 0 failed) | 5 min 49 s |
 
 ## Tests
 

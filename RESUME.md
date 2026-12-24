@@ -30,8 +30,8 @@ If Opus 5.6 is refused with a message about data retention, that is Anthropic's 
 
 ## Status and links
 
-- CI: the run on this close's commit; its result is recorded in the commit after it.
-- Pull request: opened from this branch into `main` once the run is green.
+- CI: green, [51475577175](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51475577175) on `9500bac6`, 5 min 49 s, receipt valid (9 passed, 0 failed). The run before it, [51473854840](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51473854840) on `73781b7d`, was red on one test file, fixed; together they cover every change here.
+- Pull request: opened from this branch into `main` (its number is on GitHub).
 - Report: [CLOSEOUT](docs/build-contract/v6.8.8.12/CLOSEOUT.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
 
 ## Questions for Ty

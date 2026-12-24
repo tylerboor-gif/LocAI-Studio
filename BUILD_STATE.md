@@ -1,13 +1,14 @@
 # v6.8.8.12: the close (Gate Z.0: Claude Opus 5.6 and Sonnet 5.6, five Hub fixes; then Gate Z; NOT RELEASED; candidate on `claude/friendly-clarke-zbn6z5`, continued from `6cb878fd`)
 
-Close report: [CLOSEOUT](docs/build-contract/v6.8.8.12/CLOSEOUT.md). Kickoff: [SESSION_Z](docs/build-contract/v6.8.8.12/SESSION_Z.md). Starts from session 3's tip (run 51437073961 on `c8a3c249`, green). The close's one CI push: the run on this close's commit; its result is recorded in the commit after it. Pull request: opened from this branch into `main` once the run is green. No Swift changed. No provider was called; $0.
+Close report: [CLOSEOUT](docs/build-contract/v6.8.8.12/CLOSEOUT.md). Kickoff: [SESSION_Z](docs/build-contract/v6.8.8.12/SESSION_Z.md). Starts from session 3's tip (run 51437073961 on `c8a3c249`, green). The close's CI: green, [51475577175](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51475577175) on `9500bac6`, 5 min 49 s, receipt valid (9 passed, 0 failed). The run before it, [51473854840](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51473854840) on `73781b7d`, was red on one test file, fixed; together they cover every change here. Pull request: opened from this branch into `main` (its number is on GitHub). No Swift changed. No provider was called; $0.
 
 | Gate | State |
 |---|---|
 | The kickoff | `6fa53a4a` (skip marker) |
 | Gate Z.0.1: both models wired in with zero integration gaps, on all six chat surfaces and in TIA's Paid Cloud | `fce97c12` (skip marker) |
 | Gate Z.0.2: compact searches; a middle step's own output cap and Google's own count in a Gemini tool loop; one writing task per new model; Grok 4.7 under Hard stop held at its context window; an unknown cost named as such, and a blocked seat's model changed without a paid plan | the same commit |
-| Gate Z: the version in five places, the release entry, the close report, the records | the close's CI push |
+| Gate Z: the version in five places, the release entry, the close report, the records | `73781b7d`, the CI push |
+| Grok's window bound kept to Hub requests | `9500bac6`, the fix's CI push |
 
 Not done and not claimed: owner-Mac acceptance; a real message to either 5.6 model; the five fixes in a real Hub job; the milestone grid and merge (Ty's).
 
@@ -69,7 +70,7 @@ Not done and not claimed: owner-Mac acceptance; a real thinking stream; a real n
 
 # v6.8.8.11: the close (Gate Z.0 adaptive pages and side rail, then Gate Z; NOT RELEASED; candidate on `claude/beautiful-dijkstra-5j1qyg`, continued from `06328105`)
 
-Close report: [CLOSEOUT](docs/build-contract/v6.8.8.11/CLOSEOUT.md). Instruction: [SESSION_5Z](docs/build-contract/v6.8.8.11/SESSION_5Z.md). Starts from session 5's tip (run 51155791121 on `45a2a7e3`, green). The close's one CI push: run 51190532343 on `89d0951a`, green. Pull request: [tylerboor-gif/LocAI-Studio#130](https://github.com/tylerboor-gif/LocAI-Studio/pull/130), open.
+Close report: [CLOSEOUT](docs/build-contract/v6.8.8.11/CLOSEOUT.md). Instruction: [SESSION_5Z](docs/build-contract/v6.8.8.11/SESSION_5Z.md). Starts from session 5's tip (run 51155791121 on `45a2a7e3`, green). The close's CI: run 51190532343 on `89d0951a`, green. Pull request: [tylerboor-gif/LocAI-Studio#130](https://github.com/tylerboor-gif/LocAI-Studio/pull/130), open.
 
 Built and checked on Linux; nothing here is owner-Mac acceptance. No Swift changed in Gate Z.0; the native apps' versions unchanged.
 
