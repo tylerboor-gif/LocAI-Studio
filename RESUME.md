@@ -2,7 +2,7 @@
 
 > **No Swift changed.** macOS asks you for nothing, and no Mac app is rebuilt.
 
-**CI is running** on this session's push. Wait for the green run's link here before you begin.
+**CI is green:** run [51676463817](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51676463817) on `83b5e066`. You can begin.
 
 ## Before you start
 

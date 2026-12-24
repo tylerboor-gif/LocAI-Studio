@@ -1,12 +1,12 @@
 # v6.8.8.13 session 4: TIA Link, one live line to TIA for the window, TIA Home and a paired phone (NOT RELEASED; `claude/stoic-wright-a45yj5`, from `main` `4a4e4ff5`)
 
-Kickoff: [SESSION_4](docs/build-contract/v6.8.8.13/SESSION_4.md). Report: [GATE_S4](docs/build-contract/v6.8.8.13/GATE_S4.md). CI: running on this session's push; recorded once it is in. **No Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` stays 6.8.8.12.
+Kickoff: [SESSION_4](docs/build-contract/v6.8.8.13/SESSION_4.md). Report: [GATE_S4](docs/build-contract/v6.8.8.13/GATE_S4.md). CI run [51674316628](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51674316628) on `df92ac28` was red on 3 test files, all fixed. The fix's run [51676463817](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51676463817) on `83b5e066`: green, 9 passed, 0 failed. Together they cover every change. **No Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` stays 6.8.8.12.
 
 | Gate | State |
 |---|---|
 | The kickoff | `ec71b6fb` (skip marker) |
 | Gate 0: a conversation with TIA on a paid Claude model is cached | `3d31c894` (skip marker) |
-| Gate A: the contract; WebSocket on `:8890` and `:8891`; device keys and pairing; tightening only; the daily phone limit; approvals; tickets | `b3cac1d4`, `801a1232` (skip marker) and the session's last code push, the CI push |
+| Gate A: the contract; WebSocket on `:8890` and `:8891`; device keys and pairing; tightening only; the daily phone limit; approvals; tickets | `b3cac1d4`, `801a1232` (skip marker) and `df92ac28`, the CI push; its fix `83b5e066` |
 | Gate B: the composer contract; needs and the Hub's cards on the link; the tab's heartbeat | the same |
 | Gate C: the shared client; the window on the link and its handoff with TIA Home; System & Remote | the same |
 

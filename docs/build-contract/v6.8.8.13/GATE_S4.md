@@ -2,7 +2,7 @@
 
 Kickoff: [SESSION_4](SESSION_4.md). Plan: [PLAN](PLAN.md). Branch `claude/stoic-wright-a45yj5`, from session 3's tip `de93e114`. `package.json` stays 6.8.8.12. **No Swift changed; no Mac app is rebuilt.** No provider was called; $0. Built and checked on Linux: nothing here is owner-Mac acceptance.
 
-**CI:** running on the push of this session; the result is recorded here once it is in.
+**CI:** run [51674316628](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51674316628) on `df92ac28` was red on 3 test files, all fixed. Each met something a Mac does and Linux does not: TIA Home starts by herself there, and its temp folder is a system folder. The fix's run [51676463817](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51676463817) on `83b5e066`: **green**. Together they cover every change here.
 
 | Item | State | Where |
 |---|---|---|
@@ -12,12 +12,12 @@ Kickoff: [SESSION_4](SESSION_4.md). Plan: [PLAN](PLAN.md). Branch `claude/stoic-
 | A1 Recorded sessions, replayed on both sides | DONE | `contracts/tia-link/fixtures/` (4) |
 | A1 Once only, for seven days | DONE | `scripts/remote/link-intents.mjs:43` |
 | A2 WebSocket with no package | DONE | `scripts/remote/ws-frame.mjs:103` |
-| A2 The phone's door, `:8891` `/link/v1` | DONE | `scripts/remote/remote-tai.mjs:466`, `scripts/remote/tia-link.mjs:369` |
-| A2 This Mac's door, `:8890` `/tai/link/v1` | DONE | `scripts/remote/tia-link.mjs:353`, `scripts/dev-local.mjs:1179` |
-| A2 Ping, pong and resume | DONE | `scripts/remote/tia-link.mjs:190`, `scripts/remote/tia-link.mjs:199` |
+| A2 The phone's door, `:8891` `/link/v1` | DONE | `scripts/remote/remote-tai.mjs:466`, `scripts/remote/tia-link.mjs:371` |
+| A2 This Mac's door, `:8890` `/tai/link/v1` | DONE | `scripts/remote/tia-link.mjs:355`, `scripts/dev-local.mjs:1179` |
+| A2 Ping, pong and resume | DONE | `scripts/remote/tia-link.mjs:192`, `scripts/remote/tia-link.mjs:201` |
 | A2 A phone's voice into her one pair of ears | DONE; not proven on a Mac | `scripts/remote/link-voice.mjs:9` |
-| A3.1 Zero-egress shuts the phone out | DONE | `scripts/remote/tia-link.mjs:159`, `scripts/remote/remote-tai.mjs:134` |
-| A3.2 Origin, Funnel, login, P-256 keys, three words | DONE | `scripts/remote/tia-link.mjs:234`, `scripts/remote/link-identity.mjs:38` |
+| A3.1 Zero-egress shuts the phone out | DONE | `scripts/remote/tia-link.mjs:161`, `scripts/remote/remote-tai.mjs:134` |
+| A3.2 Origin, Funnel, login, P-256 keys, three words | DONE | `scripts/remote/tia-link.mjs:236`, `scripts/remote/link-identity.mjs:38` |
 | A3.3 A phone tightens, never loosens | DONE | `scripts/remote/link-rules.mjs:15` |
 | A3.4 Daily limit for a phone's paid calls | DONE | `scripts/remote/link-rules.mjs:72` |
 | A3.5 Approvals rebuilt by Home, answered once | DONE | `scripts/remote/link-approvals.mjs:23`, `scripts/remote/link-rules.mjs:57` |
@@ -85,6 +85,10 @@ An independent review then tried to break the phone's door. It found nineteen mo
 21. A voice start whose answer was lost could be answered as begun when it was not.
 22. Reloading before reading "While LocAI was closed" lost it.
 
+The red CI run led to one more:
+
+23. A phone's message in the seconds after a reload, or after the launcher started again, could have woken TIA Home beside a window that still had her. It waits for the window now.
+
 Each has a test now.
 
 ## Not done, not proven
@@ -96,7 +100,7 @@ Each has a test now.
 
 ## Tests
 
-New: 5 test files, the tests' phone (`tests/support/linkClient.mjs`) and 4 recorded sessions, each in [TEST_DISPOSITION](../../TEST_DISPOSITION.md) with what it holds. TIA Link's server has 66 cases on real sockets with real keys, in about 4 seconds.
+New: 5 test files, the tests' phone (`tests/support/linkClient.mjs`) and 4 recorded sessions, each in [TEST_DISPOSITION](../../TEST_DISPOSITION.md) with what it holds. TIA Link's server has 67 cases on real sockets with real keys, in about 4 seconds.
 
 Run here, by your rule only the new ones and the older ones the change touches directly (352 files). 2 of those, and 9 others left out, need a Swift compiler; the CI Mac runs them. The full list of related files is the CI Mac's.
 
