@@ -394,8 +394,10 @@ export interface TaiWebSource { labels: string[]; site: string; title: string; u
 export interface TaiTurnRoute {
   /** v6.8.8.10 s2 (Gate A): what the Desktop Bridge read for this turn (its `desktop_context` tool): which, whether it was
    *  read, and counts only (never a path, an address or the clipboard's text). The paid brain counts it as `desktop`; the
-   *  noticer never learns from the turn (memory/observer.ts). */
-  desktopRead?: { kind: 'finder' | 'browser_tab' | 'clipboard'; ok: boolean; status?: string; chars?: number; count?: number };
+   *  noticer never learns from the turn (memory/observer.ts). v6.8.8.13 s3 (Gate 0.4): why it saw what it saw, as codes only
+   *  (senses/desktopBridge.ts `desktopWhy`): `reason` ("locai-tab", "private", "no-browser" …), `browser` by its app's name, and
+   *  whether the page was in the window behind LocAI. Never a title. */
+  desktopRead?: { kind: 'finder' | 'browser_tab' | 'clipboard'; ok: boolean; status?: string; chars?: number; count?: number; reason?: string; browser?: string | null; behindLocAI?: boolean };
   answeredBy: 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
   /** v6.8.8.2 Gate B: who sat in the deep seat for this turn (the private cloud or Qwen), and why. After Gate B (B7):
    *  'apple' is Apple's on-device model answering as the private cloud's fallback (or looking at a picture, B6). */
@@ -780,7 +782,7 @@ export function voiceSilenceOf(v: unknown): TaiVoiceSilence | null {
 }
 
 /** v6.8.8.9 s4 (0.2): LocAI Voice's helper start for a session (numbers and a code only). */
-export type TaiVoiceStart = { ms: number; tries: 1 | 2 } | { skipped: 'replay-silent' };
+export type TaiVoiceStart = { ms: number; tries: 1 | 2 } | { skipped: 'replay-silent' | 'home-text-only' };
 export interface TaiSessionV1 {
   version: typeof TAI_SESSION_VERSION;
   sessionId: string;

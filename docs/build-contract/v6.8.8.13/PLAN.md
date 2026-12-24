@@ -8,28 +8,32 @@ TIA's mind moves out of the Chrome tab into its own process on Ty's Mac, so clos
 |---|---|---|
 | **1** | Security cleanup: the leftover `grok.com` script, the Zero-egress check. Then every Swift change of the build: LocAI Vault, the Desktop Bridge, Media's first permission, barge-in, one pair of ears (D56) | Session 1's kickoff |
 | **2** | Session 1's follow-ups, Compare retired, every shown switch sent, honest spend after Stop, Claude's output cap and cache, Gallery deletes, archived chats. No Swift | [SESSION_2](SESSION_2.md) |
-| **3** | TIA Home runs. The provider keys move from Chrome into LocAI Vault, live | Session 1's kickoff (A1.3) |
-| **4** | TIA Home, continued, against LocAI Vault | Session 1's kickoff (A1.3) |
+| **3** | Ty's rulings and smoke fixes. TIA Home runs with no window. The provider keys can move into LocAI Vault, live | [SESSION_3](SESSION_3.md) |
+| **4** | TIA Link: the window becomes a view onto TIA Home. Zero-egress shuts out the paired phone too (`:8891`) | Session 1's kickoff (A1.3); Ty's ruling below |
 | **5** | TIA Home, continued, against LocAI Vault; then the close (Gate Z: the version, the pull request, Ty's grid and merge) | Session 1's kickoff; house rules |
 
 ## Rules for the whole build
 
-- **Session 1 is the only Swift session.** Ty meets macOS's permission questions at most once.
+- **Session 1 is the only Swift session,** but for one slot in `Vault/VaultRules.swift` in session 3 (Ty, 24 December, afternoon). LocAI Vault holds no macOS permission, so Ty still meets macOS's permission questions at most once.
 - `package.json` stays 6.8.8.12 until Gate Z.
 - One CI run a session, on its last code push. Everything else carries the skip marker.
-- The keys stay in Chrome until session 3 moves them. The key for xAI's account page (`management-api.x.ai`) is not moved at all (Ty, 24 December).
+- The keys stay in Chrome until Ty moves them himself, on a card session 3 adds.
+- **Ty's rulings of 24 December (afternoon):**
+  - The key for xAI's account page (`management-api.x.ai`) gets a slot of its own in LocAI Vault, `xai-mgmt`. This reverses the morning's ruling (`c287278a`). It and xAI's other key never reach each other's address.
+  - **Mac TIA's spend is tracked, never limited:** no hidden dollar cap, no shortened answers, no tool taken out for its price. Every approval gate, and the limits Ty sets in the Hub and the Roundtable, stay.
+  - **Zero-egress is a switch for this Mac's desktop,** where TIA Home lives, and it shuts out the paired phone too. Session 4 enforces the phone's part at the phone's door (`:8891`).
 - v6.8.8.14 needs no Swift change: session 1 builds the sound seam it will use.
 
 ## The work TIA Home needs (from TIA_HOME.md)
 
 | # | Job | Session 1 does |
 |---|---|---|
-| 1 | One saved-settings store both sides read | |
-| 2 | Split `TaiAppHost.tsx` into "her" and "the window" | |
-| 3 | Provider keys into the Keychain, held by a signed Swift helper, never by Node | The helper, LocAI Vault. Not the move |
-| 4 | Analyst's ideas, minutes and Project saves into the launcher's store | |
-| 5 | Full addresses for her calls to the launcher | |
+| 1 | One saved-settings store both sides read | Session 3: done |
+| 2 | Split `TaiAppHost.tsx` into "her" and "the window" | Session 3: her part runs by itself (`home/homeMind.ts`); the window still has its own until session 4 |
+| 3 | Provider keys into the Keychain, held by a signed Swift helper, never by Node | The helper, LocAI Vault. Session 3: the routes, and Ty's button to move them |
+| 4 | Analyst's ideas, minutes and Project saves into the launcher's store | Session 3: ideas and minutes. Projects stay the window's |
+| 5 | Full addresses for her calls to the launcher | Session 3: done |
 | 6 | Tools that need LocAI's own page ask an open window | |
-| 7 | One mind at a time | |
+| 7 | One mind at a time | Session 3: done |
 | 8 | Her existing tests, run against Home | |
-| 9 | Keep the Mac awake while she runs on wall power | |
+| 9 | Keep the Mac awake while she runs on wall power | Session 3: done |

@@ -30,7 +30,8 @@
 //   covers another, the composer or a countdown: the labels give way (spreadLabels), the neurons stay where they are.
 // v6.8.8.11 s5 (Gate A; Ty 12-22): her thinking has one home on the stage, its own neuron: dark until the newest reply really
 //   carries thinking (turn/thoughtNow.ts), then "Thinking…" while it arrives and "Thought" once she answers; clicking opens it
-//   (TaiThought.tsx). Closing it there puts it away for that reply. On Mini TIA her status word says it.
+//   (TaiThought.tsx). Close closes that card only: the neuron stays, to be opened again, until her next reply (v6.8.8.13 s3). On Mini
+//   TIA her status word says it.
 // Nothing here starts work on its own: Do it runs actOnProposal() (recorded in TIA Activity), Undo runs the sleep pass's
 // undo, Later snoozes until the next conversation, Dismiss runs dismissFinding() (it is not proposed again).
 import { TaiCountdowns } from './tai/TaiCountdowns';   // v6.8.8.7 s4 (C2)
@@ -270,8 +271,6 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   // E2: the typed decision's "waiting" opens this popover (only when something is open and it can be drawn).
   const labelRef = useRef<string | null>(null); labelRef.current = label;
   useEffect(() => registerWaitingOpener(() => { if (!labelRef.current) return false; setSaid(''); setOpen('all'); return true; }), []);
-  // v6.8.8.11 s5 (Gate A): the reply whose thinking he put away; a new reply's thinking shows again.
-  const [putAway, setPutAway] = useState<string | null>(null), shownThought = thought && thought.turnId !== putAway ? thought : null;
   const nodeEls = useRef<Partial<Record<NodeKind, HTMLButtonElement | null>>>({}), card = useRef<HTMLDivElement | null>(null);
   const opener = useRef<NodeKind | null>(null);
   const labelSize = useRef<Partial<Record<NodeKind, { w: number; h: number }>>>({}), stageEdges = useRef<{ floor?: number; timers: { w: number; h: number } | null }>({ timers: null });
@@ -311,7 +310,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   }, []);
   /* The labels' own sizes, the composer's top and the countdowns' box: read when what is shown changes and twice a second, never
      in the frame that moves the nodes (a read there would lay the page out on every frame). */
-  const shownKinds = [nodeLabel.ideas ?? '', nodeLabel.changes ?? '', ...work.map(w => w.kind), shownThought ? thoughtLabel(shownThought) : ''].join('|');
+  const shownKinds = [nodeLabel.ideas ?? '', nodeLabel.changes ?? '', ...work.map(w => w.kind), thought ? thoughtLabel(thought) : ''].join('|');
   useEffect(() => {
     const read = () => {
       for (const kind of NODE_KINDS) { const el = nodeEls.current[kind]?.querySelector<HTMLElement>('.tai-open-node-label'); if (el) labelSize.current[kind] = { w: el.offsetWidth, h: el.offsetHeight }; else delete labelSize.current[kind]; }
@@ -338,7 +337,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   useEffect(() => { setOpen(o => (o && (WORK_NODE_KINDS as readonly string[]).includes(o) && !running.split('|').includes(o) && !said && busy !== o ? null : o)); }, [running, said, busy]);
   useEffect(() => () => { for (const k of WORK_NODE_KINDS) { setOpenNode(k, 0, ''); setNodeLevel(k, undefined); } }, []);
   // v6.8.8.11 s5 (Gate A): her thinking lights its neuron only while there is some, and its light runs only while it arrives.
-  const thoughtId = shownThought?.turnId ?? '', thinking = !!shownThought?.active;
+  const thoughtId = thought?.turnId ?? '', thinking = !!thought?.active;
   useEffect(() => { setOpenNode('thought', thoughtId ? 1 : 0, thoughtId); setNodeBusy('thought', thinking); if (!thoughtId) setOpen(o => (o === 'thought' ? null : o)); }, [thoughtId, thinking]);
   useEffect(() => () => { setNodeBusy('thought', false); setOpenNode('thought', 0, ''); }, []);
   useEffect(() => {
@@ -380,7 +379,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   const showChanges = open === 'all' || open === 'changes', showIdeas = open === 'all' || open === 'ideas';
   const workOpen = !anchor.mini ? work.find(w => w.kind === open) ?? null : null;
   const workSaid = !anchor.mini && !workOpen && (!!said || busy === open) && (WORK_NODE_KINDS as readonly string[]).includes(open ?? '');   // its work has ended; its answer has not been read
-  const thoughtOpen = !anchor.mini && open === 'thought' ? shownThought : null;
+  const thoughtOpen = !anchor.mini && open === 'thought' ? thought : null;
   const termsOnStage = !anchor.mini && !!termsCard;   // H9: while it is open, the ideas popover gives way
   return createPortal(<>
     {/* v6.8.8.7 s4 (C2): anything counting down, beside her and on the horizon's rim, on the stage and on Mini TIA. */}
@@ -399,10 +398,10 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
       </button>
     ))}
     {/* v6.8.8.11 s5 (Gate A): her thinking, on the big stage only. Nothing at all while the newest reply has none. */}
-    {!anchor.mini && shownThought && (
-      <button ref={el => { nodeEls.current.thought = el; }} type="button" className="tai-open-node" data-tai-open-node="thought" data-tai-thinking={shownThought.active ? 'true' : 'false'} data-anchor="ring" style={style}
-        aria-expanded={open === 'thought'} aria-label={`${thoughtLabel(shownThought)} Open her thinking`} onClick={() => toggle('thought')}>
-        <span className="tai-open-node-hit" aria-hidden="true"><span className="tai-open-node-dot" /></span><span className="tai-open-node-label">{thoughtLabel(shownThought)}</span>
+    {!anchor.mini && thought && (
+      <button ref={el => { nodeEls.current.thought = el; }} type="button" className="tai-open-node" data-tai-open-node="thought" data-tai-thinking={thought.active ? 'true' : 'false'} data-anchor="ring" style={style}
+        aria-expanded={open === 'thought'} aria-label={`${thoughtLabel(thought)} Open her thinking`} onClick={() => toggle('thought')}>
+        <span className="tai-open-node-hit" aria-hidden="true"><span className="tai-open-node-dot" /></span><span className="tai-open-node-label">{thoughtLabel(thought)}</span>
       </button>
     )}
     {termsOnStage && (
@@ -414,7 +413,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
       <div ref={card} className="tai-drawer" data-tai-drawer data-tai-drawer-list={open} data-anchor={where} style={drawerStyle} role="dialog" aria-label={thoughtOpen ? 'Her thinking' : workOpen ? workOpen.label : workSaid ? BACKGROUND_LABEL[open as WorkNodeKind] : open === 'ideas' ? 'Her ideas' : open === 'changes' ? 'What changed' : 'What is waiting'}>
         <Surface level={2}>
           <section aria-label={thoughtOpen ? 'Her thinking' : workOpen || workSaid ? 'What it is doing' : 'Open items'} data-tai-drawer-items>
-            {thoughtOpen && <ThoughtInspector key={thoughtOpen.turnId} thought={thoughtOpen} onClose={() => { if (!thoughtOpen.active) setPutAway(thoughtOpen.turnId); setOpen(null); }} />}
+            {thoughtOpen && <ThoughtInspector key={thoughtOpen.turnId} thought={thoughtOpen} onClose={() => setOpen(null)} />}
             {workOpen && <WorkItem key={workOpen.kind} w={workOpen} busy={busy === workOpen.kind} onAct={(_, run) => void act(workOpen.kind, async () => run())} />}
             {!workOpen && !workSaid && !thoughtOpen && !(showChanges && (changes.length || jobs)) && !(showIdeas && ideas.length) && <p className="ui-note">Nothing is waiting.</p>}
             {showChanges && changes.map(c => { const { pitch, why } = changePitch(c); return (

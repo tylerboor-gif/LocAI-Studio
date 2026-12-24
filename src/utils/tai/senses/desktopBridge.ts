@@ -113,17 +113,29 @@ export function desktopRefusedText(kind: DesktopKind, reason: string): string {
   return `${DESKTOP_KIND_OF[kind].title} (data, from his Mac): not read. ${reason.replace(/\s+/g, ' ').trim().slice(0, 240)}`;
 }
 
+/** v6.8.8.13 s3 (Gate 0.4): why a read of his tab saw what it saw, for the turn's record: LocAI's own codes and the browser's name.
+ *  Each is held to its own short list or shape, so an address or a title can never pass through here. Pure. */
+export interface DesktopWhy { reason?: string; browser?: string | null; behindLocAI?: boolean }
+const BROWSER_NAMES: ReadonlySet<string> = new Set(Object.values(DESKTOP_BROWSERS));
+const code = (v: unknown): string | undefined => (typeof v === 'string' && /^[a-z][a-z0-9-]{0,39}$/i.test(v) ? v : undefined);
+export function desktopWhy(kind: DesktopKind, value: unknown): DesktopWhy {
+  if (kind !== 'browser_tab' || !value || typeof value !== 'object') return {};
+  const v = value as BrowserTab;
+  const reason = v.url && isLocAIPage(v.url) ? DESKTOP_OWN_TAB_REASON : code(v.reason) ?? (v.private ? 'private' : !v.browser ? 'no-browser' : undefined);
+  return { ...(reason ? { reason } : {}), browser: v.browser == null ? null : BROWSER_NAMES.has(v.browser) ? v.browser : 'other', ...(v.behindLocAI ? { behindLocAI: true } : {}) };
+}
 /** Read one kind for a turn, through the dispatcher. `text` is what the brain is given; `ok` whether it was read. */
 export async function readDesktop(kind: DesktopKind, o: { turnId?: string; sessionId?: string; signal?: AbortSignal; why?: string } = {},
-  deps: { dispatch?: typeof dispatchCapability; folders?: () => Promise<string[]> } = {}): Promise<{ ok: boolean; text: string; status: string; chars?: number; count?: number }> {
+  deps: { dispatch?: typeof dispatchCapability; folders?: () => Promise<string[]> } = {}): Promise<{ ok: boolean; text: string; status: string; chars?: number; count?: number; why?: DesktopWhy }> {
   const spec = DESKTOP_KIND_OF[kind];
   const run = await (deps.dispatch ?? dispatchCapability)<FinderSelection | BrowserTab | ClipboardRead>({ id: spec.capability, requestedBy: 'conductor', args: {},
     ...(o.turnId ? { turnId: o.turnId } : {}), ...(o.sessionId ? { sessionId: o.sessionId } : {}), ...(o.signal ? { signal: o.signal } : {}), why: o.why ?? spec.title });
   if (run.status !== 'ran' || !run.result) {
     const reason = run.error ? String((run.error as Error)?.message ?? run.error) : run.reason;
-    return { ok: false, status: run.status, text: desktopRefusedText(kind, reason || 'It is switched off.') };
+    const refused = code((run.error as { code?: unknown } | undefined)?.code);
+    return { ok: false, status: run.status, text: desktopRefusedText(kind, reason || 'It is switched off.'), ...(refused ? { why: { reason: refused } } : {}) };
   }
   const folders = kind === 'finder' ? await (deps.folders ?? approvedFolders)() : [];
   const v = run.result.value as FinderSelection & ClipboardRead;
-  return { ok: true, status: 'ran', text: desktopDataText(kind, run.result.value, folders), ...(kind === 'clipboard' ? { chars: v.chars ?? 0 } : {}), ...(kind === 'finder' ? { count: v.items?.length ?? 0 } : {}) };
+  return { ok: true, status: 'ran', text: desktopDataText(kind, run.result.value, folders), ...(kind === 'clipboard' ? { chars: v.chars ?? 0 } : {}), ...(kind === 'finder' ? { count: v.items?.length ?? 0 } : {}), ...(kind === 'browser_tab' ? { why: desktopWhy(kind, run.result.value) } : {}) };
 }

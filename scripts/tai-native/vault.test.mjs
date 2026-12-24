@@ -32,7 +32,7 @@ test('Alibaba: the regions and the workspace pattern are the mediation\'s own', 
 test('each static host list holds the host vite.config.ts proxies that provider to', () => {
   const vite = read('vite.config.ts');
   const targetOf = (path) => { const m = new RegExp(`'${path}': \\{\\s*target: '([^']+)'`).exec(vite); assert.ok(m, `PROXY_TABLE has ${path}`); return new URL(m[1]); };
-  const ROUTES = { xai: '/v1', openai: '/openai', anthropic: '/anthropic', kimi: '/kimi', deepseek: '/deepseek', zai: '/zai', gemini: '/gemini' };
+  const ROUTES = { xai: '/v1', 'xai-mgmt': '/mgmt', openai: '/openai', anthropic: '/anthropic', kimi: '/kimi', deepseek: '/deepseek', zai: '/zai', gemini: '/gemini' };
   // the China hosts Ty's own endpoint choice may name; the dev proxy has one target each
   const ALSO = { kimi: ['api.moonshot.cn'], zai: ['open.bigmodel.cn'] };
   assert.deepEqual(Object.keys(VAULT_PROVIDERS).sort(), [...Object.keys(ROUTES), 'alibaba'].sort());
@@ -42,7 +42,8 @@ test('each static host list holds the host vite.config.ts proxies that provider 
     assert.deepEqual([...VAULT_PROVIDERS[id].hosts], [to.hostname, ...(ALSO[id] ?? [])], id);
   }
   assert.deepEqual([...VAULT_PROVIDERS.alibaba.hosts], []);
-  assert.equal(vaultHostAllowed('xai', targetOf('/mgmt').hostname), false, 'the management API never gets the key');
+  assert.equal(vaultHostAllowed('xai', targetOf('/mgmt').hostname), false, 'the management API never gets the inference key');
+  assert.equal(vaultHostAllowed('xai-mgmt', targetOf('/v1').hostname), false, 'and the inference API never gets the management key');
 });
 
 /* ── the frame reader ── */
@@ -207,6 +208,25 @@ test('a caller\'s bad arguments never start the app', async () => {
   await refused(vault.proxy({ provider: 'openai', url: 'https://api.openai.com/', body: 'on a GET' }), 'invalid-body');
   assert.equal(starts.length, 0);
   assert.equal(vault.running(), null);
+});
+
+test('v6.8.8.13 s3: xAI\'s two keys are two slots, and each call carries its own key to its own host only', async () => {
+  const seen = [];
+  const both = createServer((req, res) => { seen.push([req.headers['x-vault-host'], req.headers.authorization]); req.resume(); req.on('end', () => { res.writeHead(200); res.end('{}'); }); });
+  await new Promise((r) => both.listen(0, '127.0.0.1', r));
+  const vault = createVaultClient({ selfRoot: ROOT, launch: ({ stdio, env }) => spawn(process.execPath, [join(HERE, 'fixture-vault.mjs'), '--stdio', '--upstream', `http://127.0.0.1:${both.address().port}`], { stdio, env }) });
+  clients.push(vault);
+  try {
+    const mgmt = 'xai-mgmt-made-up-0123456789MGMT';
+    await vault.set('xai', KEY);
+    await refused(vault.proxy({ provider: 'xai-mgmt', url: 'https://management-api.x.ai/auth/teams' }), 'no-key');
+    assert.deepEqual(await vault.set('xai-mgmt', mgmt), { provider: 'xai-mgmt', configured: true, last4: 'MGMT', fixture: true });
+    assert.equal((await vault.proxy({ provider: 'xai-mgmt', url: 'https://management-api.x.ai/auth/teams' })).status, 200);
+    assert.equal((await vault.proxy({ provider: 'xai', url: 'https://api.x.ai/v1/models' })).status, 200);
+    await refused(vault.proxy({ provider: 'xai-mgmt', url: 'https://api.x.ai/v1/models' }), 'host-not-allowed');
+    await refused(vault.proxy({ provider: 'xai', url: 'https://management-api.x.ai/auth/teams' }), 'host-not-allowed');
+    assert.deepEqual(seen, [['management-api.x.ai', `Bearer ${mgmt}`], ['api.x.ai', `Bearer ${KEY}`]]);
+  } finally { both.closeAllConnections(); both.close(); }
 });
 
 /* ── no page reaches it ── */

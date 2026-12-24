@@ -27,7 +27,7 @@ const at = (m, d, h = 9) => new Date(2031, m, d, h, 0, 0).getTime();
 const tmp = (p) => mkdtempSync(join(tmpdir(), p));
 
 test('constants: sixty days kept; what a paid call and a local reply were for', () => {
-  assert.equal(BRAIN_USE_KEEP_DAYS, 60); assert.deepEqual([...PAID_WHAT], ['answer', 'query', 'lesson']); assert.deepEqual([...LOCAL_WHAT], ['turn', 'probe']);
+  assert.equal(BRAIN_USE_KEEP_DAYS, 60); assert.deepEqual([...PAID_WHAT], ['answer', 'query', 'lesson', 'errand']); assert.deepEqual([...LOCAL_WHAT], ['turn', 'probe']);
 });
 
 test('cleanPaidRow: the model, dollars (null: no price), what it was for, the conversation id and the run; nothing else', () => {

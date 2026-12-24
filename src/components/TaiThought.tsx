@@ -28,7 +28,7 @@ export function ThoughtInspector({ thought, onClose }: { thought: ThoughtNow; on
     <div className="tai-thought-scroll" ref={follow.ref} onScroll={follow.onScroll} tabIndex={0} role="region" aria-label="Her thinking" data-tai-thought-body><ThoughtText text={thought.text} /></div>
     <ButtonRow>
       <Button size="sm" variant="quiet" onClick={() => void copy()} data-tai-thought-copy>Copy</Button>
-      <Button size="sm" variant="quiet" onClick={onClose} data-tai-thought-close title={thought.active ? undefined : 'Puts it away. It stays with the reply in Activity › Conversations.'}>Close</Button>
+      <Button size="sm" variant="quiet" onClick={onClose} data-tai-thought-close title={thought.active ? undefined : 'Click Thought to read it again, until her next reply. It also stays with the reply in Activity › Conversations.'}>Close</Button>
       {copied && <span className="ui-note" role="status">{copied}</span>}
     </ButtonRow>
   </article>;

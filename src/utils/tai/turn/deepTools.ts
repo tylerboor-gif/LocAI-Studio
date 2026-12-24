@@ -485,7 +485,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
         return said(await orLine(seat.respond(text, { ...again, tried: DESKTOP_OFF_NOTE }), DESKTOP_OFF_SAID, 'Her desktop_context call named a read that is off.'));
       }
       const r = await (d.readDesktop ?? readDesktop)(kind, { ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}), ...(context.sessionId ? { sessionId: context.sessionId } : {}), ...(context.signal ? { signal: context.signal } : {}), why: `What he has open: ${kind}` });
-      route({ deepTool: { called, ran: call.name, outcome: r.ok ? 'read' : `not-read-${r.status}`.slice(0, 40) }, desktopRead: { kind, ok: r.ok, status: r.status, ...(r.chars != null ? { chars: r.chars } : {}), ...(r.count != null ? { count: r.count } : {}) } } as Partial<TaiTurnRoute>);
+      route({ deepTool: { called, ran: call.name, outcome: r.ok ? 'read' : `not-read-${r.status}`.slice(0, 40) }, desktopRead: { kind, ok: r.ok, status: r.status, ...(r.chars != null ? { chars: r.chars } : {}), ...(r.count != null ? { count: r.count } : {}), ...(r.why ?? {}) } } as Partial<TaiTurnRoute>);
       return said(await orLine(reading.respond(text, { ...again, readFrom: [...new Set([...(again.readFrom ?? []), 'desktop' as const])], hostRead: r.ok ? `${r.text}\n${DESKTOP_ANSWER_LINE}` : r.text }), r.ok ? DESKTOP_READ_SAID : DESKTOP_NOT_READ_SAID, 'Her desktop_context read ran and she said nothing.'));
     }
     /* v6.8.8.11 s4 (Gate C): she looked something up in her own memory (memory/recallPast.ts): what was found is handed back as

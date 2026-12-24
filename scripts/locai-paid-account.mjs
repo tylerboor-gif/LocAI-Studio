@@ -5,7 +5,7 @@
  *  the launcher (scripts/locai-pcc-account.mjs over `.locai/tai/pcc/usage.jsonl`). Now, on the same pattern:
  *
  *  F1  The paid brain: one JSON line per paid call in `.locai/tai/paid/usage.jsonl`: when, the model, dollars (null: no
- *      price), what it was for (an answer, a query line, a lesson), the conversation's id and the page's run stamp. The
+ *      price), what it was for (an answer, a query line, a lesson, a web errand), the conversation's id and the page's run stamp. The
  *      browser's rows are moved here once (`/tai/use/paid/move`, a marker file says it was done) and then read from here.
  *  F2  The model on this Mac: one line per reply in `.locai/tai/local/usage.jsonl`: when, the model, its prompt, cached
  *      and output tokens, and whether it was a turn or a probe's ask. $0.
@@ -15,7 +15,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, ren
 import { join } from 'node:path';
 
 export const BRAIN_USE_KEEP_DAYS = 60;
-export const PAID_WHAT = Object.freeze(['answer', 'query', 'lesson']);
+export const PAID_WHAT = Object.freeze(['answer', 'query', 'lesson', 'errand']);   // v6.8.8.13 s3: a web errand was kept as an answer
 export const LOCAL_WHAT = Object.freeze(['turn', 'probe']);
 const DAY = 86_400_000;
 const localDay = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };

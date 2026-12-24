@@ -35,7 +35,7 @@ function readRows(): PaidSpendRow[] {
 /** Read the launcher's rows unless it was read in the last PAID_SYNC_RETRY_MS (where use is shown). */
 export function refreshPaidSpend(): void { if (!syncing && Date.now() - lastTry > PAID_SYNC_RETRY_MS) void syncPaidSpend(); }
 const fromLauncher = (r: Record<string, unknown>): PaidSpendRow => ({ at: Number(r.at), run: typeof r.run === 'string' ? r.run : '', conversation: typeof r.conversation === 'string' ? r.conversation : null, model: String(r.model),
-  usd: typeof r.usd === 'number' && Number.isFinite(r.usd) ? r.usd : null, what: r.what === 'query' || r.what === 'lesson' ? r.what : 'answer' });
+  usd: typeof r.usd === 'number' && Number.isFinite(r.usd) ? r.usd : null, what: r.what === 'query' || r.what === 'lesson' || r.what === 'errand' ? r.what : 'answer' });
 /** F1: read the launcher's rows (moving the browser's there first, once). True when the launcher answered. */
 export function syncPaidSpend(fetchImpl: typeof fetch = syncFetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a))): Promise<boolean> {
   syncFetch = fetchImpl; lastTry = Date.now();
@@ -52,10 +52,18 @@ export function syncPaidSpend(fetchImpl: typeof fetch = syncFetch ?? ((...a: Par
       launcherRows = (got.rows ?? []).filter(r => r && typeof r.at === 'number' && typeof r.model === 'string').map(fromLauncher);
       for (const row of pending.splice(0)) void postRow(row);   // rows noted before the launcher answered, or not taken
       spendRevision++; for (const f of [...spendListeners]) { try { f(); } catch { /* never breaks a turn */ } }
+      toLedger(launcherRows);
       return true;
     } catch { return false; } finally { syncing = null; }
   })();
   return syncing;
+}
+/** v6.8.8.13 s3 (Gate 0.2): the same rows in Hub › Global Ledger (paidLedger.ts), where this process has the Ledger's store: a window
+ *  does; TIA Home does not, and the next window writes what she spent there from the launcher's rows. Never holds up a turn. */
+function toLedger(rows: readonly PaidSpendRow[]): void {
+  if (!rows.length || typeof indexedDB === 'undefined') return;
+  const mine = [...rows];
+  void import('./paidLedger').then(m => m.writePaidLedger(mine)).catch(() => undefined);
 }
 /** Sends one row; shown at once (launcherRows when the launcher took it, `pending` until it does). */
 const postRow = async (row: PaidSpendRow): Promise<void> => {
@@ -95,6 +103,7 @@ export function noteSpend(usd: number | null | undefined, o: { conversation?: st
     try { globalThis.localStorage?.setItem(PAID_SPEND_KEY, JSON.stringify(rows)); memoryRows = null; } catch { memoryRows = rows; }
   }
   spendRevision++; for (const f of [...spendListeners]) { try { f(); } catch { /* never breaks a turn */ } }
+  toLedger([row]);
 }
 /** The chip's words: "$0.04 this session" (and how many turns had no price). Pure. */
 export const paidSpendWords = (s: PaidSpend): string => `${usdWords(s.usd)} this session${s.unpriced ? ` · ${s.unpriced} turn${s.unpriced === 1 ? '' : 's'} without a price` : ''}`;

@@ -13,6 +13,8 @@
 /** Each provider's hosts, and the header its key goes in. Alibaba's host is made of his workspace and a region. */
 export const VAULT_PROVIDERS = Object.freeze({
   xai: Object.freeze({ hosts: Object.freeze(['api.x.ai']), header: 'Authorization', scheme: 'Bearer ' }),
+  /* v6.8.8.13 session 3 (Ty, 24 December): the key of xAI's account page is a slot of its own, so neither key can reach the other's host. */
+  'xai-mgmt': Object.freeze({ hosts: Object.freeze(['management-api.x.ai']), header: 'Authorization', scheme: 'Bearer ' }),
   openai: Object.freeze({ hosts: Object.freeze(['api.openai.com']), header: 'Authorization', scheme: 'Bearer ' }),
   gemini: Object.freeze({ hosts: Object.freeze(['generativelanguage.googleapis.com']), header: 'x-goog-api-key', scheme: '' }),
   anthropic: Object.freeze({ hosts: Object.freeze(['api.anthropic.com']), header: 'x-api-key', scheme: '' }),

@@ -10,6 +10,8 @@ struct VaultProvider { let hosts: [String]; let header: String; let scheme: Stri
 /// Each provider's hosts, and the header its key goes in. Alibaba's host is made of his workspace and a region.
 let VAULT_PROVIDERS: [String: VaultProvider] = [
     "xai": VaultProvider(hosts: ["api.x.ai"], header: "Authorization", scheme: "Bearer "),
+    // v6.8.8.13 session 3 (Ty, 24 December): the key of xAI's account page is a slot of its own, so neither key can reach the other's host.
+    "xai-mgmt": VaultProvider(hosts: ["management-api.x.ai"], header: "Authorization", scheme: "Bearer "),
     "openai": VaultProvider(hosts: ["api.openai.com"], header: "Authorization", scheme: "Bearer "),
     "gemini": VaultProvider(hosts: ["generativelanguage.googleapis.com"], header: "x-goog-api-key", scheme: ""),
     "anthropic": VaultProvider(hosts: ["api.anthropic.com"], header: "x-api-key", scheme: ""),
