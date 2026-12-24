@@ -5,10 +5,11 @@
  * Interact — global navigation is untouched and no moving nav marker returns.
  */
 import { useState, useSyncExternalStore } from 'react';
+import { Toggle } from './ui';
 import { attachRepository, setWritePermission, approveVerification, runVerification } from '../utils/interactCoding';
 import {
   subscribeConversations, getConversations, activeConversationId,
-  setConversationMode, conversationById,
+  setConversationMode, conversationById, archivedView,
 } from '../utils/conversationStore';
 
 /**
@@ -26,7 +27,8 @@ export function ConversationRail({ surfaceKey, showMode = true }: {
   const active = activeId ? conversationById(activeId) : null;
   const [notice] = useState('');
 
-  if (!active || !showMode) return null;
+  /* The mode belongs to the live chat, which is not on screen while an archived one is being read. */
+  if (!active || !showMode || archivedView(surfaceKey)) return null;
   return (
     <div className="conversation-mode-context" data-surface="interact-conversations">
       {/* v6.6.5.1 §3 — the sibling LIST moved to the navigation rail
@@ -145,11 +147,8 @@ function CodingContextPanel({ conversationId }: { conversationId: string }) {
             setNotice(r.ok ? 'Profile approved. It has not been run yet.' : r.error ?? 'Could not approve that profile.');
           }}>Approve verification profile</button>
       )}
-      <label className="hub-fine" title="Write authority is per conversation. A sibling's permission is not this conversation's permission.">
-        <input type="checkbox" checked={coding.canWrite}
-          onChange={e => setWritePermission(conversationId, e.target.checked)} />
-        {' '}May write to this workspace
-      </label>
+      <Toggle checked={coding.canWrite} onChange={next => setWritePermission(conversationId, next)} label="May write to this workspace" showLabel
+        title="Write authority is per conversation. A sibling's permission is not this conversation's permission." />
       {notice && <span className="hub-fine" role="status">{notice}</span>}
     </div>
   );

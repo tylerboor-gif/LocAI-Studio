@@ -20,7 +20,7 @@ import {proves,provesAsync,finishEvidenceSuite} from '../support/evidence';
 const H='claude-haiku-5-5',L='grok-imagine-video-1.5-lite';
 seedProviderProfiles();
 proves({claim:'v6834.a.surface_parity',id:'v6834.a.exact_capabilities_rosters_and_negative_tool_claims',evidence:'production-behavior',sourceRef:'canonical profiles / hubRoster / modelContract / Interact capabilities'},()=>{
- for(const surface of ['hub','interact','projects','roundtable','compare','squad'] as const)assert.equal(modelSelectable('anthropic',H,surface),true,surface);
+ for(const surface of ['hub','interact','projects','roundtable','squad'] as const)assert.equal(modelSelectable('anthropic',H,surface),true,surface);
  assert.equal(outputCapFor('anthropic',H).max,128000);assert.equal(outputCapFor('anthropic',H).nativeDefault,8192);
  assert.deepEqual(effortFor('anthropic',H).levels,['low','medium','high','extra','max']);assert.equal(thinkingFor('anthropic',H).style,'adaptive');assert.equal(thinkingFor('anthropic',H).canDisable,true);
  assert.equal(hubModelContract('anthropic',H).controls.thinking.state,'adaptive');

@@ -9,6 +9,7 @@ import { connectionGeneration, observeModelAvailability, observeModelSuccess } f
 import { boundedExecutionWire } from './executionReservation';
 import { knownTextRequestUsd, textAdmissionEnvelope, windowBoundUsd, withoutUnboundedHostedTools } from './billingEnvelope';
 import { cacheUsageDetails } from './frontierBilling';
+import { combineBillingReceipts } from './billingReceipt';
 import { settlementEconomics } from './executionEconomics';
 // ── inferenceBroker.ts (v6.2) — ONE GATE FOR BILLABLE REQUESTS ──────────────
 // This is intentionally small. Provider adapters keep their native schemas;
@@ -252,8 +253,7 @@ async function recordBrokerSaw(meta: InferenceRequestMeta, body: unknown, trace:
 }
 
 export async function inferenceFetch(meta: InferenceRequestMeta, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  /* v6.8.8.13 s1 (Gate 0.3): Zero-egress covers every provider call, whoever asks (Interact, Projects, Roundtable, Compare, the
-     Hub, TIA). Refused here, before a dollar is reserved or a trace row begun; the page's door (egressDoor.ts) stands under it. */
+  /* v6.8.8.13 s1 (Gate 0.3): Zero-egress covers every provider call, whoever asks (Interact, Projects, Roundtable, the Hub, TIA). Refused here, before a dollar is reserved or a trace row begun; the page's door (egressDoor.ts) stands under it. */
   refuseEgress(input);
   if (meta.provider === 'openai' && (/sora/i.test(meta.model ?? '') || (/\/videos/.test(meta.endpoint ?? '') && init?.method === 'POST')) && Date.now() >= Date.parse('2026-09-24T00:00:00Z')) throw new Error('Sora creation is retired (24 September 2026). Historical Gallery videos remain available.');
   await hydrateBudgets(budgetRefs(meta.budget));
@@ -350,7 +350,7 @@ export async function inferenceFetch(meta: InferenceRequestMeta, input: RequestI
     reservedUsd,
   });
 
-  if(init?.signal?.aborted){release(meta,reservations);await flushBudgetWrites();init.signal.throwIfAborted();}
+  if(init?.signal?.aborted){release(meta,reservations);await flushBudgetWrites();finishRequestTrace(row.id,'aborted',{confidence:'unknown',source:'Stopped before dispatch; no provider request sent'});init.signal.throwIfAborted();}
   try {await markBudgetDispatched(reservations.admission);init?.signal?.throwIfAborted();}
   catch(error){release(meta,reservations);await flushBudgetWrites();finishRequestTrace(row.id,'failed',{confidence:'unknown',source:'Ownership lost before dispatch; no provider request sent'});throw error;}
   try {
@@ -461,6 +461,27 @@ export function settleInferenceResponse(res: Response | undefined, usage: UsageR
   finishRequestTrace(hit.id, extra.status ?? 'ok', usage, { ...(extra.note ? { note: extra.note } : {}), ...(extra.model ? { model: extra.model } : {}), ...(extra.requestedModel ? { requestedModel: extra.requestedModel } : {}) });
   // Retain WeakMap identity for duplicate or late provider usage. Receipt
   // ingestion assigns by request ID and cannot double-count.
+}
+
+/* ── v6.8.8.13 s2 (C2): what a turn that never finished is known to have cost ──
+   Cause of the $0.00 after Stop: a stream that is stopped (or drops) throws, and only the finished path told the surface what
+   the turn cost. The request had left and is billed. The sender settles it with what the provider had counted by then, and the
+   receipt travels on the error that ended the turn, with those of the turn's earlier requests; the surface books it once. */
+type EndedEarly = { inferenceUsage?: UsageReceipt };
+/** Puts the turn's receipts on the error that ended it (beside the one inferenceFetch may have put there) and returns it. */
+export function carryInterruptedUsage<E>(error: E, receipts: UsageReceipt[]): E {
+  if (!error || typeof error !== 'object') return error;
+  const own = (error as EndedEarly).inferenceUsage;
+  const all = own && !receipts.includes(own) ? [...receipts, own] : receipts;
+  if (all.length) (error as EndedEarly).inferenceUsage = all.length === 1 ? all[0] : combineBillingReceipts(all);
+  return error;
+}
+/** The receipt an ended turn carries, taken off it: a turn is booked once. */
+export function takeInterruptedUsage(error: unknown): UsageReceipt | undefined {
+  if (!error || typeof error !== 'object') return undefined;
+  const receipt = (error as EndedEarly).inferenceUsage;
+  if (receipt) delete (error as EndedEarly).inferenceUsage;
+  return receipt;
 }
 
 /** Settle a request that cannot preserve a Response object (rare utility path). */

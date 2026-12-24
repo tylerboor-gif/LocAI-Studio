@@ -154,6 +154,8 @@ interface StoreShape {
 let store: StoreShape = { version: 1, conversations: [], active: {}, migrated: [] };
 let loaded = false;
 let loading: Promise<void> | null = null;
+/** surfaceKey → the archived conversation being read there. Never saved, and never the active one: see `openArchivedView`. */
+let reading: Record<string, string> = {};
 const listeners = new Set<() => void>();
 
 function emit() { for (const fn of [...listeners]) { try { fn(); } catch { /* keep going */ } } }
@@ -200,6 +202,7 @@ export function ensureConversationsLoaded(): Promise<void> {
       if (typeof raw === 'string' && raw) {
         const parsed = JSON.parse(raw) as StoreShape;
         if (parsed?.version === 1 && Array.isArray(parsed.conversations)) {
+          const live = new Set(parsed.conversations.filter(c => c && !c.archived).map(c => c.id));
           store = {
             version: 1,
             conversations: parsed.conversations
@@ -215,7 +218,8 @@ export function ensureConversationsLoaded(): Promise<void> {
                 archived: !!c.archived,
                 mode: c.mode === 'coding' ? 'coding' : 'chat',
               })),
-            active: parsed.active ?? {},
+            /* Only a live conversation can be the one a surface writes to. */
+            active: Object.fromEntries(Object.entries(parsed.active ?? {}).filter(([, id]) => live.has(id))),
             migrated: parsed.migrated ?? [],
           };
         }
@@ -236,6 +240,10 @@ export function conversationsFor(surfaceKey: string, opts: { includeArchived?: b
     .filter(c => c.surfaceKey === surfaceKey && (opts.includeArchived || !c.archived))
     .sort((a, b) => b.updatedAt - a.updatedAt);
 }
+/** A surface's archived conversations, the most recently archived first. */
+export function archivedFor(surfaceKey: string): InteractConversation[] {
+  return conversationsFor(surfaceKey, { includeArchived: true }).filter(c => c.archived);
+}
 
 /**
  * Mark a surface migrated AND seal its legacy record in the same breath, so the
@@ -247,10 +255,26 @@ function markMigrated(surfaceKey: string): void {
   void sealLegacySurface(surfaceKey);
 }
 
+/** A new snapshot for every subscriber, without a save. */
+function refresh(): void {
+  store = { ...store, conversations: [...store.conversations] };
+  emit();
+}
 function mutate(fn: (s: StoreShape) => void): void {
   fn(store);
-  store = { ...store, conversations: [...store.conversations] };
-  emit(); persist();
+  refresh(); persist();
+}
+
+/** The one place a surface's active conversation is set. Choosing one also closes an archived one being read there. */
+function makeActive(s: StoreShape, surfaceKey: string, id: string): void {
+  s.active[surfaceKey] = id;
+  delete reading[surfaceKey];
+}
+/** The active conversation is gone from the list: land on the newest live sibling. With none left the surface has no
+ *  active one, and `useInteractConversation` opens a fresh one. */
+function landOnSibling(s: StoreShape, surfaceKey: string): void {
+  const next = conversationsFor(surfaceKey)[0];
+  if (next) makeActive(s, surfaceKey, next.id); else delete s.active[surfaceKey];
 }
 
 const newId = () => `conv_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
@@ -279,8 +303,7 @@ export function createConversation(surfaceKey: string, provider: ProviderKey, op
      at the call sites, because every path that could resurrect it runs through
      this function and "remember not to call it" is not a guarantee. */
   if (surfaceIsFolded(surfaceKey)) {
-    const target = surfaceRedirect(surfaceKey) ?? surfaceKey;
-    return createConversation(target, provider, { ...opts, mode: opts.mode ?? 'coding' });
+    return createConversation(homeSurface(surfaceKey), provider, { ...opts, mode: opts.mode ?? 'coding' });
   }
   const now = Date.now();
   const conversation: InteractConversation = {
@@ -297,7 +320,7 @@ export function createConversation(surfaceKey: string, provider: ProviderKey, op
     ...(opts.migratedFrom ? { migratedFrom: opts.migratedFrom } : {}),
     ...(opts.handoff ? { handoff: opts.handoff } : {}),
   };
-  mutate(s => { s.conversations = [...s.conversations, conversation]; s.active[surfaceKey] = conversation.id; });
+  mutate(s => { s.conversations = [...s.conversations, conversation]; makeActive(s, surfaceKey, conversation.id); });
   return conversation;
 }
 
@@ -324,15 +347,14 @@ export function renameConversation(id: string, title: string): void {
   });
 }
 
-/** §16 — archive is preferred over delete for durable history. */
+/** §16 — archive is preferred over delete for durable history. Restoring one also selects it. */
 export function archiveConversation(id: string, archived = true): void {
+  const surfaceKey = conversationById(id)?.surfaceKey;
+  if (!surfaceKey) return;
   mutate(s => {
     s.conversations = s.conversations.map(c => c.id === id ? { ...c, archived, updatedAt: Date.now() } : c);
-    const c = s.conversations.find(x => x.id === id);
-    if (c && archived && s.active[c.surfaceKey] === id) {
-      const next = s.conversations.find(x => x.surfaceKey === c.surfaceKey && !x.archived && x.id !== id);
-      if (next) s.active[c.surfaceKey] = next.id; else delete s.active[c.surfaceKey];
-    }
+    if (!archived) makeActive(s, surfaceKey, id);
+    else if (s.active[surfaceKey] === id) landOnSibling(s, surfaceKey);
   });
 }
 export const unarchiveConversation = (id: string) => archiveConversation(id, false);
@@ -354,10 +376,7 @@ export function deleteConversation(id: string, confirmed: boolean): { ok: boolea
        removes them. What is NOT here — Gallery bytes, collection entries, the
        canonical Work Queue ticket — is shared and survives by reference. */
     s.conversations = s.conversations.filter(c => c.id !== id);
-    if (s.active[existing.surfaceKey] === id) {
-      const next = s.conversations.find(x => x.surfaceKey === existing.surfaceKey && !x.archived);
-      if (next) s.active[existing.surfaceKey] = next.id; else delete s.active[existing.surfaceKey];
-    }
+    if (s.active[existing.surfaceKey] === id) landOnSibling(s, existing.surfaceKey);
   });
   /* And its scoped recovery keys, which held the staged image, attachments,
      sources and transcript window — everything needed to reconstruct what the
@@ -380,9 +399,36 @@ export function conversationScope(surfaceKey: string, conversationId: string | n
 export function activeConversationId(surfaceKey: string): string | null {
   return store.active[surfaceKey] ?? null;
 }
+/** An archived conversation is refused: everything that writes to a surface writes to its active one. */
 export function setActiveConversation(surfaceKey: string, id: string): void {
-  if (!conversationById(id)) return;
-  mutate(s => { s.active[surfaceKey] = id; });
+  const c = conversationById(id);
+  if (!c || c.archived) return;
+  mutate(s => { makeActive(s, surfaceKey, id); });
+}
+
+/* ── READING AN ARCHIVED CONVERSATION ────────────────────────────────────────
+   Opening one shows it in place of the live chat and changes nothing else: the
+   surface's active conversation stays the one that drafts, hand-offs, inserted
+   pictures and replies go to. That is what makes the view read-only by
+   construction rather than by a disabled button. It is not saved, so a reload
+   returns to the live chat. */
+export function openArchivedView(id: string): void {
+  const c = conversationById(id);
+  if (!c?.archived) return;
+  reading[c.surfaceKey] = id;
+  refresh();
+}
+export function closeArchivedView(surfaceKey: string): void {
+  const home = homeSurface(surfaceKey);
+  if (!reading[home]) return;
+  delete reading[home];
+  refresh();
+}
+/** The archived conversation being read on this surface, or null. A restored or deleted one is not one any more. */
+export function archivedView(surfaceKey: string): InteractConversation | null {
+  const id = reading[homeSurface(surfaceKey)];
+  const c = id ? conversationById(id) : null;
+  return c?.archived ? c : null;
 }
 
 /**
@@ -477,6 +523,8 @@ export function surfaceRedirect(surfaceKey: string): string | null {
   if (!surfaceIsFolded(surfaceKey)) return null;
   return surfaceKey === 'code' ? 'chat' : surfaceKey.replace(/-code$/, '-chat');
 }
+/** The surface whose conversations this route shows: its own, or the Chat surface a Code route was folded into. */
+export function homeSurface(surfaceKey: string): string { return surfaceRedirect(surfaceKey) ?? surfaceKey; }
 
 export function ensureActiveConversation(surfaceKey: string, provider: ProviderKey, opts: CreateOptions = {}): InteractConversation {
   const activeId = store.active[surfaceKey];
@@ -494,6 +542,7 @@ export function ensureActiveConversation(surfaceKey: string, provider: ProviderK
  */
 export function __resetConversationsForTests(): void {
   store = { version: 1, conversations: [], active: {}, migrated: [] };
+  reading = {};
   loaded = false; loading = null;
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
 }
@@ -589,7 +638,7 @@ export interface HandoffDelivery {
 export async function deliverHandoff(args: {
   surfaceKey: string;
   provider: ProviderKey;
-  /** An existing conversation, or omitted to start a new one (§21). */
+  /** An existing conversation, or omitted to start a new one (§21). An archived one takes no new work, so naming one starts a new one too. */
   destinationConversationId?: string;
   ticketIds: string[];
   packet: string;
@@ -599,7 +648,8 @@ export async function deliverHandoff(args: {
   attachmentEgress?: Array<{ id?: string; name?: string; include: boolean }>;
 }): Promise<HandoffDelivery> {
   await ensureConversationsLoaded();
-  const existing = args.destinationConversationId ? conversationById(args.destinationConversationId) : null;
+  const named = args.destinationConversationId ? conversationById(args.destinationConversationId) : null;
+  const existing = named?.archived ? null : named;
   const handoff = {
     ticketIds: args.ticketIds, packet: args.packet, at: Date.now(),
     ...(args.diagnosisPolicy ? { diagnosisPolicy: args.diagnosisPolicy } : {}),

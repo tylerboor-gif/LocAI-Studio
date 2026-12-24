@@ -56,7 +56,7 @@ provesStatic({ claim: ['v6863.c_test_lab_nav'], id: 'v6883.b.an_unknown_or_empty
 
 const mountSide = async (page: string, nav: string[]): Promise<Root> => {
   let r!: Root;
-  await act(async () => { r = TestRenderer.create(<StudioSidebar space="hub" page={page} compareMode="t2i" destination="tia" onNavigate={p => { nav.push(p); }} />); });
+  await act(async () => { r = TestRenderer.create(<StudioSidebar space="hub" page={page} destination="tia" onNavigate={p => { nav.push(p); }} />); });
   return r;
 };
 await provesAsync({ claim: ['v6863.c_test_lab_nav'], id: 'v6883.b.sidebar_lists_her_nine_pages_and_opens_them', evidence: ['production-mount', 'production-callsite'], sourceRef: 'StudioSidebar destination=tia → TIA_NAV → onNavigate(tia-…)' }, async () => {

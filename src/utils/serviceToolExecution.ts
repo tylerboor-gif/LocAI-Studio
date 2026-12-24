@@ -9,7 +9,7 @@ import type { UsageReceipt } from './requestTrace';
 export interface ServiceToolResult { content: string; receipt?: UsageReceipt; reused?: boolean; outcome: 'success'|'empty'|'failed'|'unknown'|'withheld' }
 const pending = new Map<string,Promise<ServiceToolResult>>();
 export function serviceToolSurface(surface: string): string {
-  return /hub/i.test(surface) ? 'hub' : /roundtable/i.test(surface) ? 'roundtable' : /compare/i.test(surface) ? 'compare' : 'interact';
+  return /hub/i.test(surface) ? 'hub' : /roundtable/i.test(surface) ? 'roundtable' : 'interact';
 }
 /** Read projections of canonical capability + price + existing wallet authorities.
  * v6.8.2.2 — an Advisory target never withholds an authorized known-price tool (no hidden financial veto); Hard

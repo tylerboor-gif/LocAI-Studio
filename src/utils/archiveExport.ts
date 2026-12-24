@@ -17,6 +17,7 @@
 //     pass that reads values sequentially and keeps only their byte counts.
 
 import { idbGet, idbKeys, idbPutStrict } from './idb';
+import { GALLERY_FILING_KEY, HISTORY_KEY, filingAfterRestoredList } from './galleryRecords';
 import { createZip } from './zip';
 import { APP_VERSION } from '../types';
 
@@ -64,7 +65,7 @@ const MEDIA_TIERS: Tier[] = ['thumb', 'prev', 'prev-in', 'out', 'in'];
 /** What appstate.json must never contain — written into inventory.json so a
  *  bloated part can be diagnosed by opening the zip. Same derivation as the
  *  gather in planExport. */
-const HANDLED_FOR_INVENTORY: readonly string[] = ['coll:', 'chatproj:', 'project-source:', ...TIER_PREFIXES.map(t => `${t}:`)];
+const HANDLED_FOR_INVENTORY: readonly string[] = ['coll:', 'chatproj:', 'project-source:', GALLERY_FILING_KEY, ...TIER_PREFIXES.map(t => `${t}:`)];   // what THIS browser filed and deleted is no other browser's business
 
 interface ProjectSourceAsset { key: string; bytes: number; mime: string }
 
@@ -895,8 +896,10 @@ export async function restoreInspectedPart(
       // Belt and braces: the export excludes secrets, and the import refuses
       // them too, in case an older or hand-edited zip carries one.
       if (r?.key && !isSecretKeyName(r.key) && typeof r.value === 'string' && !looksLikeSecretValue(r.value)) {
-        try { writer.setLocal(r.key, r.value); restoredSettings += 1; }
-        catch (e) { failed.push(`setting ${r.key}: ${e instanceof Error ? e.message : String(e)}`); }
+        try {
+          writer.setLocal(r.key, r.value); restoredSettings += 1;
+          if (r.key === HISTORY_KEY) await writer.put(GALLERY_FILING_KEY, filingAfterRestoredList(await idbGet(GALLERY_FILING_KEY)));
+        } catch (e) { failed.push(`setting ${r.key}: ${e instanceof Error ? e.message : String(e)}`); }
       }
     }
   });

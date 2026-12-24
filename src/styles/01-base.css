@@ -813,7 +813,7 @@ input[type="range"] {
 /* v3.3.2 B3: each space tab wears a subtle shade of its own accent when
    INACTIVE, so the row reads as five distinct spaces at a glance and the active
    tab's full accent stands out against them. GPT teal, Forge ember, UnComfy
-   purple, xAI/Compare neutral. */
+   purple, xAI neutral. */
 .space-tab[data-tab="gpt"]:not(.active) { color: #4a9d94; }
 .space-tab[data-tab="forge"]:not(.active) { color: #c2743c; }
 .space-tab[data-tab="comfy"]:not(.active) { color: #8b6fc9; }

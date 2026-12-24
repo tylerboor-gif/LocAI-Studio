@@ -41,3 +41,13 @@ export const zeroEgressReader = (prefs) => () => {
 };
 /** One sentence more: where to change it. */
 export const zeroEgressLine = (why) => `${why} ${why === ZERO_EGRESS_UNREADABLE ? 'Choose again' : 'Turn it off'} in ${ZERO_EGRESS_WHERE}.`;
+/** Whether a native call sends something off this Mac: a page loaded or worked in LocAI Browser, an address opened in his own
+ *  browser, something he named looked up by Music or Spotify. A page this Mac serves itself (LocAI's own, the practice pages)
+ *  does not. v6.8.8.13 s2 (Gate 0.2): kept here, beside the setting's reading, so that the launcher (tai-native/services.mjs)
+ *  and the page (capabilities/policy.ts, which holds an automation to it too) judge an address by one rule. Pure. */
+export function sendsOut(module, op, args) {
+  const elsewhere = (u) => { try { return !/^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])$/i.test(new URL(String(u ?? '')).hostname); } catch { return true; } };
+  if (module === 'browser') return op === 'open' || op === 'navigate' ? elsewhere(args?.url) : op === 'fetchPages' ? !Array.isArray(args?.urls) || args.urls.some(elsewhere) : op === 'act' || op === 'back';
+  if (module === 'apps') return op === 'openURL' && elsewhere(args?.url);
+  return module === 'media' && op === 'play' && !(args?.app === 'music' && args?.search === false);   // his Music library only: nothing is looked up
+}

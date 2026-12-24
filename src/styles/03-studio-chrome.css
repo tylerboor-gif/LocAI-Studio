@@ -11,8 +11,65 @@
    solid underlay, glass lid.
    ══════════════════════════════════════════════════════════════════════════ */
 
+/* ── the top bar's row ────────────────────────────────────────────────────────
+   Everything about WHERE things sit in the top bar is here. One row, in normal
+   flow: [mark · version · tabs] [New models · Ticket · Quick Ask] [spend and
+   backups · Log out]. The two sides take equal shares, so the middle is centred
+   on the bar while both fit; neither side is ever narrower than what is in it,
+   so on a smaller window the middle moves over and then narrows, and nothing is
+   drawn over a tab. utils/topBarFit.ts measures the row and sets `data-tight`
+   to the steps taken, in the order of the blocks at the end of this section. */
+.app-shell[data-ui="studio"] .topbar { justify-content: flex-start; gap: 12px; }
+.topbar-left,
+.app-shell[data-ui="studio"] .topbar-right {
+  display: flex; align-items: center; flex: 1 0 0; min-width: max-content;
+}
+.app-shell[data-ui="studio"] .topbar-right { justify-content: flex-end; }
+.topbar-right .total-spend { white-space: nowrap; }
+.bar-sep { color: var(--border); font-size: 14px; }
+.bar-note { font-size: 11px; color: var(--text-dim); }
+.seat-spend { display: flex; align-items: center; gap: 5px; }
+.seat-spend-total { display: none; }
+.topbar-search-region { flex: 0 1 auto; }
+.topbar-quick-anchor { display: grid; align-items: center; gap: 10px; }
+/* Quick Ask: up to 300px (420px while in use), down to 150px, then a button. */
+.topbar-quick-anchor:has(> .quickask) { grid-template-columns: auto minmax(150px, 300px); }
+.topbar-quick-anchor:has(> .quickask:focus-within) { grid-template-columns: auto minmax(150px, 420px); }
+.topbar-ticket-anchor { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+
+/* 1 · the notes: when the last export and the model check were (in the hover text) */
+.topbar[data-tight~="notes"] :is(.bar-note, .nm-checked) { display: none; }
+/* 2 · the words of controls that have a mark of their own, and eight seats' spend as one total */
+.topbar[data-tight~="labels"] :is(.bar-label, .bar-sep, .seat-spend) { display: none; }
+.topbar[data-tight~="labels"] .nm-pill:not(.nm-pill--quiet) .ticket-pill-label,
+.topbar[data-tight~="labels"] .topbar-ticket-anchor > .ticket-pill .ticket-pill-label { display: none; }
+.topbar[data-tight~="labels"] .ticket-pill { padding: 0 8px; }
+.topbar[data-tight~="labels"] .about-utility { padding: 7px 8px; }
+.topbar[data-tight~="labels"] .seat-spend-total { display: inline; }
+/* 3 · Quick Ask as a button; pressing it opens the field at the top of its panel */
+.topbar[data-tight~="search"] .topbar-quick-anchor { grid-template-columns: auto auto; }
+.topbar[data-tight~="search"] .quickask-open { display: inline-flex; }
+.topbar[data-tight~="search"] .quickask:not(.is-open) .quickask-pill { display: none; }
+.topbar[data-tight~="search"] .quickask.is-open .quickask-pill {
+  position: absolute; top: calc(100% + 18px); right: 12px; z-index: 71; width: calc(min(560px, 92vw) - 26px);
+}
+.topbar[data-tight~="search"] .quickask-pop { padding-top: 46px; }
+/* 4 · tabs and version closer together */
+.topbar[data-tight~="tabs"] { padding: 0 12px; gap: 8px; }
+.topbar[data-tight~="tabs"] .studio-dest { padding: 7px 8px; gap: 6px; }
+.topbar[data-tight~="tabs"] .studio-version { margin: 0 4px 0 0; padding: 3px 5px; }
+/* 5 · tabs without their colour marks, and the session's spend as its figure alone */
+.topbar[data-tight~="marks"] { gap: 6px; }
+.topbar[data-tight~="marks"] .studio-dest { padding: 7px 5px; font-size: 13px; }
+.topbar[data-tight~="marks"] :is(.studio-dest-glyph, .bar-word) { display: none; }
+.topbar[data-tight~="marks"] .topbar-quick-anchor { gap: 6px; }
+.topbar[data-tight~="marks"] .total-spend { padding: 4px 7px; }
+.app-shell[data-ui="studio"] .topbar[data-tight~="marks"] .topbar-right { gap: 6px; }
+/* 6 · too narrow even so: the row of tabs scrolls, the controls stay */
+.topbar[data-tight~="scroll"] .topbar-left { flex-shrink: 1; min-width: 0; }
+.topbar[data-tight~="scroll"] .topbar-right { flex: none; }
+
 /* ── destinations row ─────────────────────────────────────────────────────── */
-.studio-topbar { gap: 10px; }
 .studio-dests {
   display: flex; align-items: center; gap: 2px;
   overflow-x: auto; scrollbar-width: none; min-width: 0;
@@ -38,7 +95,6 @@
 .studio-dest.locked { color: rgba(255,255,255,.3); }
 .studio-dest.locked:hover { background: rgba(255,255,255,.03); color: rgba(255,255,255,.42); }
 .studio-dest-lock { font-size: 9px; opacity: .7; }
-.studio-topbar-right { margin-left: auto; }
 
 /* ── sidebar additions ────────────────────────────────────────────────────── */
 .nav-count {
@@ -364,13 +420,6 @@
   margin: 10px 0 0; font-size: 10.5px; line-height: 1.5; color: var(--text-dimmer);
 }
 
-/* Studio top bar layout: mark, destinations, version, then the existing
-   topbar-right group pushed to the far edge. The base .topbar uses
-   space-between, which would scatter four children instead of three. */
-.app-shell[data-ui="studio"] .topbar { justify-content: flex-start; gap: 0; }
-.app-shell[data-ui="studio"] .topbar-right { margin-left: auto; }
-.app-shell[data-ui="studio"] .studio-dests { min-width: 0; }
-
 /* ════════════════════════════════════════════════════════════════════════════
    v4.1.2 — layout corrections + the mockup's visual language
    ══════════════════════════════════════════════════════════════════════════ */
@@ -429,7 +478,7 @@
 .wl-box { border-radius: 20px; background: var(--bg2, #0a0a0c); }
 
 /* ════════════════════════════════════════════════════════════════════════════
-   v4.1.3 — alignment, the Compare split, and the sidebar
+   v4.1.3 — alignment, the split chips, and the sidebar
    ══════════════════════════════════════════════════════════════════════════ */
 
 /* The page header was max-width:1180 + margin:auto, so it centred itself inside
@@ -439,14 +488,14 @@
   max-width: none; margin: 0; width: auto; text-align: left;
 }
 
-/* Compare answers with several models at once and its chip has to say so. A 7px
+/* The Roundtable answers with several models at once and its chip has to say so. A 7px
    square cannot show a four-way split — this is a segmented bar. */
 .studio-dest-glyph.split {
   width: 22px; height: 7px; border-radius: 3px;
   box-shadow: inset 0 0 0 1px rgba(0,0,0,.35);
 }
 .studio-dest.active .studio-dest-glyph.split { box-shadow: 0 0 10px rgba(255,255,255,.28); }
-/* v6.1 — the Hub carries the same five tints as Compare, in reverse order. */
+/* v6.1 — the Hub carries the same five tints as the Roundtable, in reverse order. */
 .studio-dest-glyph.split.split-rev { transform: scaleX(-1); }
 
 /* ── sidebar: no dead column ──────────────────────────────────────────────── */

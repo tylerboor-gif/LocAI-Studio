@@ -207,21 +207,22 @@ await provesAsync({ claim: ['plan.35.5','v682.governor.v681_integrity_preserved'
   await act(async () => r.unmount());
 });
 
-// ── §35.6 — Compare/Roundtable need two independent participants ────────────
+// ── §35.6 — the Roundtable needs two independent participants ────────────
 proves({ claim: ['plan.35.6','v682.governor.v681_integrity_preserved'], id: "v681.gov.min_participants", evidence: "production-behavior", sourceRef: "evidence.eligibleDestinationsFor + materializeEvidence" }, () => {
   const text = seedCases(T0)[0];
   const w = (id: string, location: "cloud" | "local" = "cloud", surfaces = ["interact", "hub"]): WorkerChoice => ({ id, provider: id.split(":")[0], model: id.split(":")[1], label: id, location, rates: [1, 2], surfaces: surfaces as never, reasons: [] });
-  assert.deepEqual(eligibleDestinationsFor(text, [w("openai:a")]), ["interact", "projects", "hub"], "one model: no Compare, no Roundtable");
+  assert.deepEqual(eligibleDestinationsFor(text, [w("openai:a")]), ["interact", "projects", "hub"], "one model: no Roundtable");
   assert.deepEqual(eligibleDestinationsFor(text, [w("openai:a"), w("openai:a")]), ["interact", "projects", "hub"], "the same model twice is not two participants");
-  assert.deepEqual(eligibleDestinationsFor(text, [w("openai:a"), w("gemini:b")]), ["interact", "projects", "compare", "roundtable", "hub"]);
+  assert.deepEqual(eligibleDestinationsFor(text, [w("openai:a"), w("gemini:b")]), ["interact", "projects", "roundtable", "hub"]);
   assert.deepEqual(eligibleDestinationsFor(text, [w("openai:a"), w("local:l", "local", ["hub"])]), ["interact", "projects", "hub"], "a local Hub-only worker is not a conversational participant");
-  // End-to-end: v6.8.0 offered Compare/Roundtable with a single eligible model.
+  // End-to-end: v6.8.0 offered a multi-model destination with a single eligible model.
   const one = materializeEvidence(text, ctx([]), T0);
   assert.equal(one.eligibleModels.filter((m) => m.location === "cloud").length, 1);
-  assert.ok(!one.eligibleDestinations.includes("compare") && !one.eligibleDestinations.includes("roundtable"));
+  assert.ok(!one.eligibleDestinations.includes("roundtable"));
   const two = materializeEvidence(text, ctx([], [], { catalogs: rich.catalogs }), T0);
-  assert.ok(two.eligibleDestinations.includes("compare") && two.eligibleDestinations.includes("roundtable"));
-  assert.ok(!questionsFor(one).questions.some((q) => q.kind === "categorical" && q.id === "route" && q.choices.includes("compare")), "the route question cannot offer them either");
+  assert.ok(two.eligibleDestinations.includes("roundtable") && !(two.eligibleDestinations as string[]).includes("compare"), "the retired space is never offered");
+  assert.ok(!questionsFor(one).questions.some((q) => q.kind === "categorical" && q.id === "route" && q.choices.includes("roundtable")), "the route question cannot offer it either");
+  for (const s of seedCases(T0)) for (const route of [...(s.rubric?.acceptableRoutes ?? []), ...(s.rubric?.unacceptableRoutes ?? [])]) assert.notEqual(String(route), "compare", `${s.title}: no seed rubric names the retired space`);
 });
 
 // ── §35.7 — ordinal answers are integer levels ──────────────────────────────

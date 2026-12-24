@@ -8,12 +8,11 @@ import { createServer } from 'node:http';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CLOUD_PREFS_KEY, readCloudRecord, zeroEgressReader, zeroEgressWhy, zeroEgressLine, ZERO_EGRESS_ON, ZERO_EGRESS_UNREADABLE } from './zero-egress.mjs';
+import { CLOUD_PREFS_KEY, readCloudRecord, sendsOut, zeroEgressReader, zeroEgressWhy, zeroEgressLine, ZERO_EGRESS_ON, ZERO_EGRESS_UNREADABLE } from './zero-egress.mjs';
 import { createBrowserStore } from './tai-store/browser-store.mjs';
 import { createPccService } from './locai-pcc-service.mjs';
 import { createLocalServices } from './locai-local-services.mjs';
 import { createBookingService } from './tai-standing/booking.mjs';
-import { sendsOut } from './tai-native/services.mjs';
 
 const made = [], tmp = () => { const d = mkdtempSync(join(tmpdir(), 'locai-zero-egress-')); made.push(d); return d; };
 after(() => { for (const d of made) rmSync(d, { recursive: true, force: true }); });

@@ -72,6 +72,7 @@ await provesAsync({claim:'interact.navigation',id:'v6834.corrective.dispatch_mod
 });
 await provesAsync({claim:'conversation.tools.shared_disclosure',id:'v6834.corrective.haiku_tools_in_own_bubble_and_reload',evidence:['production-mount','production-callsite','wire-request'],sourceRef:'ChatPage actual send → Haiku SSE / tool loop → assistant message → shared ToolDisclosure / InterleavedTurn → durable conversation reload'},async()=>{
  const {sendClaudeMessage}=await import('../../src/utils/anthropic');
+ const {claudeChatCap}=await import('../../src/utils/modelContract');   // v6.8.8.13 s2: the page leaves Claude's cap to the sender this stands in for
  const {InterleavedTurn}=await import('../../src/components/TurnBody');
  const {ConversationEvidence}=await import('../../src/components/ConversationEvidence');
  const {TOOL_PREVIEW_CHARS}=await import('../../src/components/ToolDisclosure');
@@ -103,7 +104,7 @@ await provesAsync({claim:'conversation.tools.shared_disclosure',id:'v6834.correc
  }) as typeof fetch;
  // Only the resource edge is substituted: approved fixture read vs explicit
  // denied fixture. ChatPage and the real Haiku normalization/loop are mounted.
- const sendFn=async(key:any,msgs:any,opts:any,chunk:any,search:any,done:any,signal:any)=>sendClaudeMessage(key,msgs,{...opts,effort:'medium',thinkingBudget:0,maxToolRounds:4,webSearch:true,urlContext:true,codeInterpreter:true,clientTools:['fixture_read','fixture_denied'].map(name=>({name,description:'Fixture-only tool',parameters:{type:'object',properties:{}}})),onClientTool:async name=>{if(name==='fixture_denied')throw new Error('Owner denied fixture tool; nothing executed');executed++;return 'Approved local fixture result';}},chunk,search,done,signal);
+ const sendFn=async(key:any,msgs:any,opts:any,chunk:any,search:any,done:any,signal:any)=>sendClaudeMessage(key,msgs,{...opts,maxTokens:opts.maxTokens??claudeChatCap(opts.model,'medium'),effort:'medium',thinkingBudget:0,maxToolRounds:4,webSearch:true,urlContext:true,codeInterpreter:true,clientTools:['fixture_read','fixture_denied'].map(name=>({name,description:'Fixture-only tool',parameters:{type:'object',properties:{}}})),onClientTool:async name=>{if(name==='fixture_denied')throw new Error('Owner denied fixture tool; nothing executed');executed++;return 'Approved local fixture result';}},chunk,search,done,signal);
  const old={id:'prior-assistant',role:'assistant',content:'Prior reply without tools',effectiveModel:'claude-opus-5-5'};
  const config={model:'claude-haiku-5-5',temperature:.7,maxTokens:1000,systemPrompt:'Fixture system',webSearch:true,urlContext:true,codeInterpreter:true,memory:false};
  function Harness({initial=[old]}:{initial?:any[]}){const [messages,setMessages]=useState<any[]>(initial),[input,setInput]=useState('Inspect the authorized fixtures');history=messages;return <ChatPage sessionKey="haiku-tool-bubble" apiKey="fixture" provider="anthropic" apiBase="/anthropic" config={config as any} messages={messages} setMessages={setMessages} input={input} setInput={setInput} onSpend={()=>{}} costPer1M={[.1,.5]} sendFn={sendFn as any}/>;}

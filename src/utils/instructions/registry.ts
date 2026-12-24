@@ -79,7 +79,6 @@ export const INSTRUCTION_INVENTORY: ReadonlyArray<{ source: string; what: string
   { source: 'src/utils/buildCrew.ts', what: 'Hub build crew: instructions for a replacement worker resuming an interrupted task.' },
   { source: 'src/utils/cacheWire.ts', what: 'Prompt caching: measures the system prefix so cache pricing applies correctly.' },
   { source: 'src/utils/collections.ts', what: 'Matches the instruction scan only because of a built-in collection flag (`system: true`); sends nothing to a model.' },
-  { source: 'src/utils/compareGemini.ts', what: 'Compare (Gemini): maps the system prompt to Gemini systemInstruction.' },
   { source: 'src/utils/executionBinding.ts', what: 'Hosted execution binding: forwards a role\'s instructions to a provider-hosted run.' },
   { source: 'src/utils/failoverCost.ts', what: 'Failover cost preview: estimates the size of a Hub role brief (its system text) before a retry.' },
   { source: 'src/utils/gemini.ts', what: 'Gemini transport: maps the system prompt to systemInstruction.' },

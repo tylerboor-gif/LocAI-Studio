@@ -237,7 +237,7 @@ export interface HubRequestResolution {
 /**
  * Validate a role's requested config against the exact model contract, then
  * resolve it through `resolveProductionRequest` — the one resolver Projects,
- * Roundtable, Compare and Interact already use. Nothing here builds a provider
+ * Roundtable and Interact already use. Nothing here builds a provider
  * request by hand. Unknown or unsupported fields are DROPPED with a reason, so a
  * receipt can never claim a parameter was used that was not sent.
  */

@@ -138,7 +138,7 @@ export class CrashGuard extends Component<Props, State> {
  * and any inner scroller grows to its content instead of scrolling.
  *
  * That is harmless on the routes where `.main-content` scrolls, and fatal on
- * the routes that turn page scrolling off (Gallery, Compare projects): there
+ * the routes that turn page scrolling off (Gallery, Roundtable): there
  * is then no bounded ancestor anywhere and nothing can scroll. Those routes
  * pass `fill`, and the route stylesheet pins the mount as well — see
  * 05-canvas-notes.css, "THE PAGE MOUNT IS A LINK IN THE FLEX CHAIN".
@@ -154,7 +154,7 @@ function KeepAliveMount({
   where: string;
   children: ReactNode;
   asFlex?: boolean;
-  /** Roundtable / Compare-projects: fill leftover height of the main column. */
+  /** Roundtable: fill leftover height of the main column. */
   fill?: boolean;
 }) {
   const [visited,setVisited] = useState(show);

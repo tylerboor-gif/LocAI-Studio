@@ -1,6 +1,6 @@
 // ── modelCheck.ts (v6.8.7.5 Gate 10 item 1) — new models, checked everywhere ──────────────────────────────────────────────
 //
-// Before: OpenAI's model list was read only on entering the GPT space or Compare; Gemini, Kimi, Claude and xAI were read
+// Before: OpenAI's model list was read only on entering the GPT space; Gemini, Kimi, Claude and xAI were read
 // at launch (and on a key change); nothing re-checked during a long session unless Ty ran the Model Sweep by hand.
 // Now: every provider that has a key is checked shortly after launch and then every MODEL_CHECK_INTERVAL_MS (4 hours),
 // whichever space is open. Each check is the provider's own free model-list call, which records what it saw through the

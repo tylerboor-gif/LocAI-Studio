@@ -1,7 +1,7 @@
 import {AccountSection} from './AccountSection';
 /* ── Spend ledger chips ──────────────────────────────────────────────────────
  * Shared by every Account tab so the chips cannot drift in shape. What GOES IN
- * the chips is the caller's decision: xAI and Compare show every provider;
+ * the chips is the caller's decision: xAI and the Roundtable show every provider;
  * GPT / Gemini / Kimi / Claude show only themselves.
  *
  * v5.2.0 — session and all-time are TWO ROWS, not one wrapping grid. A single

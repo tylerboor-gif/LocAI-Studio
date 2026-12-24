@@ -375,7 +375,6 @@ export const SUITE_INTENT: Readonly<Record<string, readonly string[]>> = {
     "gemini.pricing.exact_visible",
     "gemini.pricing.omni_ga",
     "gemini.receipt.transport_truth",
-    "gemini.surface.compare_preserved",
     "gemini.surface.hub",
     "gemini.surface.interact",
     "gemini.surface.projects",

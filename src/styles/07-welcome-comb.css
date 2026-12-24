@@ -424,7 +424,7 @@ body.locai-welcome .app-shell .main-content { background: transparent; }
 /* Chrome above the texture, on every host. */
 .topbar { position: relative; }
 .sidebar { position: relative; }
-.topbar > *:not(.comb):not(.topbar-search-region) { z-index: 1; }
+.topbar > *:not(.comb) { z-index: 1; }
 .sidebar > *:not(.comb) { position: relative; z-index: 1; }
 .topbar::after { content: none; }
 .topbar-comb { display: none; }

@@ -2,17 +2,13 @@ import { WidgetBoard } from '../components/WidgetBoard';
 import { WorkLogCard } from '../components/WorkLogPanel';
 import { SpendLedger } from '../components/SpendLedger';
 import { PROVIDER_TINT } from '../providerTints';
+import { SPEAKER_META } from '../utils/roundtable';
+import { providerIdForSpeaker } from '../utils/providerNames';
 
-/**
- * ⚠️ v5.3.2 — EVERY PROVIDER THAT CAN ANSWER IN A COMPARE PANE OR A ROUNDTABLE SEAT.
- *
- * The work-log card below asked for `provider="xai"` — copied from the xAI
- * account page into a space that is five providers. Compare stamps each row with
- * the PANE that produced it, so four fifths of this page's own activity was
- * filtered out and it reported "Nothing yet" while the log was full.
- * One list, so a sixth provider is added in one place.
- */
-export const COMPARE_PROVIDERS = ['xai', 'openai', 'gemini', 'kimi', 'anthropic'];
+/** The Roundtable's Account page. (The file keeps its name from when the retired Compare space shared it.) */
+
+/** Every provider that can hold a Roundtable seat, as the work log names it: read from the seats, so a new one is never missing. */
+export const SEAT_PROVIDERS: string[] = Object.keys(SPEAKER_META).map(providerIdForSpeaker);
 
 interface Props {
   xai: number;
@@ -56,7 +52,7 @@ export function CompareAccountPage(props: Props) {
         { id: 'panel-1', title: 'Panel 1', defaultSpan: 6, node: (<>
             <SpendLedger
               title="Account"
-              subtitle="Every provider’s spend, side by side — the same way this space shows everything else. Session resets on restart; all-time is this browser’s running tally."
+              subtitle="Every provider’s spend, side by side. Session resets on restart; all-time is this browser’s running tally."
               session={[
                 { label: 'xAI', value: props.xai, tint: TINT.xai, hint: 'xAI → Account' },
                 { label: 'GPT', value: props.gpt, tint: TINT.gpt, hint: 'GPT → Account' },
@@ -77,7 +73,7 @@ export function CompareAccountPage(props: Props) {
           
           
         { id: 'work-log', title: 'Work log', defaultSpan: 6, node: (
-          <WorkLogCard provider={COMPARE_PROVIDERS} />
+          <WorkLogCard provider={SEAT_PROVIDERS} />
         ) },
         
           

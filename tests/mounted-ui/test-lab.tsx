@@ -80,7 +80,6 @@ await provesAsync(
     for (const command of [
       "/interact",
       "/generate",
-      "/compare",
       "/hub",
       "/gallery",
       "/accounts",

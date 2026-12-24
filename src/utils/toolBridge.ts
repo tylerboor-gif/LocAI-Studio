@@ -13,7 +13,7 @@
 //   · memory is sandboxed local state and runs without a card (rule 8b), and
 //   · everything else raises a card and waits.
 
-import { logWork, settleWork, summarise, trimResult, type TurnCursor } from './workLog';
+import { logWork, settleWork, summarise, trimResult } from './workLog';
 import { requestToolApproval } from './toolApproval';
 import { runMemoryCommand, resolveScope, peekMemoryBody, memoryBodyDigest, type MemorySurface } from './memoryTool';
 
@@ -68,13 +68,6 @@ export interface ClientToolContext {
   ) => Promise<string>;
   /** Receives each generated image so the caller can attach it to its turn. */
   onImage?: (uri: string) => void;
-  /**
-   * v5.3.0 — which STREAM this call belongs to. Single-stream surfaces omit it
-   * and keep using the work log's module cursor. Compare has four panes in
-   * flight at once and the Hub will have more; without a handle per stream the
-   * rows all claim the position of whichever reply happened to be longest.
-   */
-  cursor?: TurnCursor;
 }
 
 /**
@@ -125,7 +118,7 @@ export async function runClientTool(ctx: ClientToolContext): Promise<string> {
         providerName(provider) !== 'A model' ? providerName(provider) : providerLabel),
       { approvedDigest: shownDigest },
     );
-    logWork({ cursor: ctx.cursor, kind: 'memory', provider, model, tool: 'memory', title: outcome.title,
+    logWork({ kind: 'memory', provider, model, tool: 'memory', title: outcome.title,
       detail: `compact ${path}`, result: trimResult(outcome.text), ms: 0, ok: !outcome.isError });
     return outcome.text;
   }
@@ -139,7 +132,7 @@ export async function runClientTool(ctx: ClientToolContext): Promise<string> {
     // the registry, which knows every vocabulary this app uses.
     /* ⚠️ v5.4.0 — THE SURFACE DECIDES WHICH TIER THIS WRITE LANDS IN.
        A caller that passes no surface behaves exactly as before: root is Core,
-       which is what Chat, Code and Compare want. Projects and the Roundtable
+       which is what Chat and Code want. Projects and the Roundtable
        pass their own, and `resolveScope` turns it into a read order and one
        write target. Nothing here constructs a path. */
     const outcome = await runMemoryCommand(
@@ -150,7 +143,6 @@ export async function runClientTool(ctx: ClientToolContext): Promise<string> {
       ),
     );
     logWork({
-      cursor: ctx.cursor,
       kind: 'memory', provider, model, tool: 'memory',
       title: outcome.title,
       detail: summarise(args),
@@ -162,7 +154,6 @@ export async function runClientTool(ctx: ClientToolContext): Promise<string> {
   }
 
   const id = logWork({
-    cursor: ctx.cursor,
     kind: 'proposal', provider, model, tool: name,
     title: `${providerLabel} asked to run ${name}`,
     detail: summarise(args),
@@ -185,7 +176,7 @@ export async function runClientTool(ctx: ClientToolContext): Promise<string> {
     /* v5.3.2.1 — the raw provider KEY travels alongside the display name.
        `providerName(provider)` is "Grok", "GPT", "Claude" — a label, and the app
        tool was routing image generation on the SPACE the user was in instead,
-       which in Compare and the Roundtable is `compare` for every pane. So all
+       which in the Roundtable is the same for every seat. So all
        five borrowed xAI's engine, including xAI's own pane and GPT's, both of
        which have engines of their own. A label is not a key; this is the key. */
     const out = await ctx.run(name, finalArgs, ctx.onImage, providerName(provider), provider);

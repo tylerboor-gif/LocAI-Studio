@@ -54,7 +54,7 @@ import { createConsentLedger, smokeDirFor } from './consent.mjs';
 import { buildNative, freshness, currentPlatformStamp, APPS, outDirFor, bundlePath } from './build.mjs';
 import { openPracticeChrome, isPracticeUrl } from './practice-chrome.mjs';
 import { createCaptureShield, isScreenCapture } from './capture-shield.mjs';
-import { ZERO_EGRESS_CODE } from '../zero-egress.mjs';
+import { ZERO_EGRESS_CODE, sendsOut } from '../zero-egress.mjs';
 import { checkBrowserUrl } from './browser-policy.mjs';
 import { createBrowserShow } from './browser-show.mjs';
 import { createBrowserWeb, DEFAULT_ENGINE_ORDER, ENGINES } from './browser-web.mjs';
@@ -134,16 +134,6 @@ export async function lookReadyFor(brain, { qwenReady, pccStatus } = {}) {
   }
   if (typeof qwenReady !== 'function') return { ready: false, brain: 'qwen', reason: 'This launcher has no local vision model; nothing was captured.' };
   return { ...(await qwenReady()), brain: 'qwen' };
-}
-
-/** v6.8.8.13 s1 (Gate 0.3): whether a native call sends something off this Mac, for Zero-egress: a page loaded or worked in LocAI
- *  Browser, an address opened in his own browser, something he named looked up by Music or Spotify. A page this Mac serves
- *  itself (the practice pages) does not. Pure. */
-export function sendsOut(module, op, args) {
-  const elsewhere = (u) => { try { return !/^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])$/i.test(new URL(String(u ?? '')).hostname); } catch { return true; } };
-  if (module === 'browser') return op === 'open' || op === 'navigate' ? elsewhere(args?.url) : op === 'fetchPages' ? !Array.isArray(args?.urls) || args.urls.some(elsewhere) : op === 'act' || op === 'back';
-  if (module === 'apps') return op === 'openURL' && elsewhere(args?.url);
-  return module === 'media' && op === 'play' && !(args?.app === 'music' && args?.search === false);   // his Music library only: nothing is looked up
 }
 
 export function createNativeServices({ selfRoot, envValue = () => '', log = () => {}, platform = process.platform, supervisorOptions = {}, lookSink = null, egress = () => null } = {}) {

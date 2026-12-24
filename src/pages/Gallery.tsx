@@ -3,7 +3,8 @@ import React, { useState, useEffect, useCallback, useRef, Component } from 'reac
 import { useArchiveThumb } from '../utils/archiveThumb';
 import { createPortal } from 'react-dom';
 import type { GenerationMode, HistoryEntry } from '../types';
-import { idbGet, idbGetAll, idbKeys, idbDelete, idbPut, subscribeArchive } from '../utils/idb'
+import { idbGet, idbGetAll, idbKeys, idbAtomicUpdate, idbPut, subscribeArchive } from '../utils/idb'
+import { removeGalleryItems, wipeGallery } from '../utils/galleryRecords';
 import { toggleFavorite, setStarred, listStarredIds, FAVORITES_COLL_ID, favoriteMembership } from '../utils/stars';
 import { MediaLightbox } from '../components/MediaLightbox';
 import { GalleryLockGate } from '../components/GalleryLock';
@@ -20,7 +21,7 @@ import {
   isReference, referenceSummary, subscribeCollections,
 } from '../utils/collections';
 import { VideoRepair } from './VideoRepair';
-import { downloadDataUri, generationFilename } from '../utils/download';
+import { downloadDataUri, downloadMarkdown, generationFilename } from '../utils/download';
 import { captureVideoFrame } from '../utils/videoFrame';
 import { ensureEmbeddings, semanticRank, getEmbedBackend, invalidateEmbedding } from '../utils/embeddings';
 import { ArchiveBackup } from '../components/ArchiveBackup';
@@ -29,7 +30,8 @@ import { MessageContent } from '../components/MessageContent';
 import { idbGet as idbGetRaw, idbPut as idbPutRaw } from '../utils/idb';
 import { galleryView, subscribeGalleryView, galleryViewRevision, randomized, reshuffleGallery, setGalleryView } from '../utils/galleryShuffle';   // v6.8.8.10 s5 (Gate B)
 import { useCardShootout } from '../components/GalleryShootout';   // v6.8.8.10 s5 (B5)
-import { Toggle } from '../components/ui';
+import { scopeLabel } from '../utils/promptScope';
+import { Popover, Toggle, onShell } from '../components/ui';
 
 // ── Gallery ───────────────────────────────────────────────────────────────────
 // Browses the PERMANENT archive: every generation's prompt + settings + a small
@@ -205,6 +207,25 @@ function fmtDate(ts: number): string {
 }
 
 
+/** What a saved text is called, on its card and over its reader. */
+const noteKind = (rec: ArchiveRecord): string => (rec.settings ?? '').includes('Roundtable') ? 'Saved roundtable'
+  : (rec.settings ?? '').includes('Project') ? 'Saved conversation' : 'Saved response';
+
+/** A saved text, as its entry and its reader show it. `stored` is '' when only the excerpt on the record exists (saved
+ *  before v5.2.3, or the full text's own write failed). */
+function NoteText({ rec, stored }: { rec: ArchiveRecord; stored: string }) {
+  return (
+    <div className="gal-doc">
+      <MessageContent text={stored || rec.prompt} />
+      {stored === '' && rec.prompt.length >= 700 && (
+        <p className="gal-doc-legacy">
+          Only the start of this text was stored. The rest was never kept.
+        </p>
+      )}
+    </div>
+  );
+}
+
 // Card image that upgrades itself: renders the small archive thumbnail instantly,
 // then swaps in the 640px preview (prev:<id>) the first time it scrolls into
 // view. Off-screen cards never load the heavier tier, keeping the wall light
@@ -303,9 +324,7 @@ function GalleryThumb({ rec }: { rec: ArchiveRecord }) {
         <span style={{
           fontFamily: 'var(--font-mono)', fontSize: 8.5, letterSpacing: '.12em',
           textTransform: 'uppercase', color: 'var(--text-dimmer)', flex: 'none',
-        }}>{(rec.settings ?? '').includes('Roundtable') ? 'Saved roundtable'
-          : (rec.settings ?? '').includes('Project') ? 'Saved conversation'
-            : 'Saved response'}</span>
+        }}>{noteKind(rec)}</span>
         <span style={{
           fontSize: 10.5, lineHeight: 1.45, color: 'var(--text-dim)',
           display: '-webkit-box', WebkitLineClamp: 8, WebkitBoxOrient: 'vertical', overflow: 'hidden',
@@ -855,8 +874,11 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
     void loadDocument(detail.id).then(t => { if (!cancelled) setDocText(t); });
     return () => { cancelled = true; };
   }, [detail]);
-  const [fullView, setFullView] = useState<{ src: string; isVideo: boolean } | null>(null);
+  /** Full size: a picture or clip, or a saved text (which has neither). */
+  const [fullView, setFullView] = useState<{ src: string; isVideo: boolean } | { text: string } | null>(null);
   const [confirmWipe, setConfirmWipe] = useState(false);
+  /** Why the last button did nothing: on the open entry (its id), or on the Gallery itself. Gone with the next action. */
+  const [notice, setNotice] = useState<{ on: string; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [editingPrompt, setEditingPrompt] = useState(false);
   const [promptDraft, setPromptDraft] = useState('');
@@ -1035,37 +1057,29 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
   }
 
   async function handleDelete(rec: ArchiveRecord) {
-    await idbDelete([
-      `meta:${rec.id}`, `thumb:${rec.id}`, `prev:${rec.id}`, `prev-in:${rec.id}`, `out:${rec.id}`, `in:${rec.id}`,
-      ...Array.from({ length: rec.inputCount ?? 3 }, (_, i) => [`in:${rec.id}:${i}`, `prev-in:${rec.id}:${i}`]).flat(),
-    ]);
+    setNotice(null);
+    try { await removeGalleryItems([rec.id]); }
+    catch (e) {
+      console.warn('[gallery] delete failed:', e);
+      setNotice({ on: rec.id, text: 'This could not be deleted, because the browser would not open the Gallery\'s storage. It is still here. Reload LocAI and try again.' });
+      return;
+    }
     setRecords(prev => prev.filter(r => r.id !== rec.id));
     setDetail(null);
   }
 
   async function handleWipe() {
-    /* ⚠️ v5.5.0.2 — WIPE MEANS WIPE, OR RE-IMPORTING LEAVES ORPHANS.
-       This deleted meta / thumb / prev / prev-in / coll and left `out:` and
-       `in:` — the full-size outputs and inputs, which are the LARGEST tier —
-       plus reference builds. So "wipe then restore" left the biggest files from
-       the old archive behind, keyed to records that no longer existed: storage
-       that cannot be reached and cannot be freed except by clearing site data.
-       Ty is about to do exactly that sequence to migrate to Chrome, so this has
-       to be right the first time.
-       Inverted: everything the archive owns goes, and the list of what it owns
-       is the list of tiers rather than the ones somebody remembered. Memory,
-       projects and settings are deliberately NOT touched — this is the gallery's
-       button, not a factory reset. */
-    /* v5.5.0.3 — `ref:` was a phantom (nothing writes it); `emb:`, `star:`
-       and `doc:` were missing, so a wipe-then-restore left orphaned embeddings
-       and stars behind. The list is the archive's tiers plus the two globals
-       that hang off entries. archiveExport.ts TIER_PREFIXES is the same set. */
-    const ARCHIVE_PREFIXES = [
-      'meta:', 'thumb:', 'prev:', 'prev-in:', 'out:', 'in:', 'emb:', 'star:', 'doc:', 'coll:',
-    ];
-    const keys = await idbKeys('');
-    const archiveKeys = keys.filter(k => ARCHIVE_PREFIXES.some(p => k.startsWith(p)));
-    if (archiveKeys.length) await idbDelete(archiveKeys);
+    /* ⚠️ v5.5.0.2 — WIPE MEANS WIPE: every tier the archive owns goes (the list is in utils/galleryRecords.ts), or a wipe
+       then a restore leaves files behind that nothing can reach. Memory, projects and settings are deliberately NOT
+       touched: this is the gallery's button, not a factory reset. */
+    setNotice(null);
+    try { await wipeGallery(); }
+    catch (e) {
+      console.warn('[gallery] wipe failed:', e);
+      setConfirmWipe(false);
+      setNotice({ on: '', text: 'Nothing was wiped, because the browser would not open the Gallery\'s storage. Reload LocAI and try again.' });
+      return;
+    }
     setRecords([]);
     setConfirmWipe(false);
   }
@@ -1106,6 +1120,12 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
   });
 
   async function handleViewFull(rec: ArchiveRecord) {
+    setNotice(null);
+    if (rec.mode === 'note') {
+      setFullViewNote('');
+      setFullView({ text: await loadDocument(rec.id) });
+      return;
+    }
     const isVideo = VIDEO_MODES.includes(rec.mode);
     const stub = { id: rec.id, mode: rec.mode, outputUrl: '', inputImageUrl: '' } as HistoryEntry;
 
@@ -1122,7 +1142,7 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
       if (still) {
         setFullViewNote('clip not stored locally — showing the archived frame. Gallery → Repair videos can re-attach it.');
         setFullView({ src: still, isVideo: false });
-      }
+      } else nothingToShow(rec);
       return;
     }
 
@@ -1136,7 +1156,12 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
     } else if (rec.thumb) {
       setFullViewNote('archived preview — full resolution no longer stored');
       setFullView({ src: rec.thumb, isVideo: false });
-    }
+    } else nothingToShow(rec);
+  }
+  /** Back to the entry with a word on why: never the previous entry's picture under this one's name. */
+  function nothingToShow(rec: ArchiveRecord) {
+    setFullView(null);
+    setNotice({ on: rec.id, text: 'No copy of this one is stored on this Mac any more, only its details.' });
   }
 
   // Reconstruct a HistoryEntry stub from an archive record. inputImageUrls is
@@ -1717,7 +1742,14 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
           this is not a blur. */}
       <div className="gal-aurora" aria-hidden="true"><i /><i /></div>
     <div className="gallery-col-main" style={{ flex: 1, minWidth: 0 }}>{/* v2.7: uncapped — the wall claims every column the window allows */}
-      {fullView && (
+      {notice?.on === '' && <p className="gal-notice" role="alert">{notice.text}</p>}
+      {fullView && 'text' in fullView && detail && onShell(
+        <Popover className="gal-reader" label={noteKind(detail)} title={noteKind(detail)} meta={fmtDate(galleryDisplayTimestamp(detail))}
+          onClose={() => setFullView(null)} data-gallery-reader>
+          <NoteText rec={detail} stored={fullView.text} />
+        </Popover>
+      )}
+      {fullView && 'src' in fullView && (
         <MediaLightbox src={fullView.src} isVideo={fullView.isVideo}
           caption={fullViewNote ? `${detail?.prompt ?? ''} · ${fullViewNote}` : detail?.prompt}
           onClose={() => setFullView(null)} />
@@ -2210,10 +2242,22 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
                         const parsedTs = dateDraft ? new Date(dateDraft).getTime() : galleryDisplayTimestamp(detail);
                         const newTs = Number.isFinite(parsedTs) && parsedTs > 1e12 ? parsedTs : detail.timestamp;
                         const updated = { ...detail, prompt: promptDraft.trim(), displayTimestamp: newTs };
-                        const raw = await idbGet(`meta:${detail.id}`);
-                        let metaObj: Record<string, unknown> = {};
-                        if (typeof raw === 'string' && raw) { try { metaObj = JSON.parse(raw); } catch { /* rebuild */ } }
-                        await idbPut(`meta:${detail.id}`, JSON.stringify({ ...metaObj, ...updated, thumb: undefined }));
+                        // Only onto a record that is still there: saving a prompt must not bring back an entry deleted in another tab.
+                        const key = `meta:${detail.id}`;
+                        setNotice(null);
+                        try {
+                          await idbAtomicUpdate([key], (values): Record<string, string> => {
+                            const raw = values[key];
+                            if (typeof raw !== 'string' || !raw) return {};
+                            let metaObj: Record<string, unknown> = {};
+                            try { metaObj = JSON.parse(raw); } catch { /* rebuild */ }
+                            return { [key]: JSON.stringify({ ...metaObj, ...updated, thumb: undefined }) };
+                          });
+                        } catch (e) {
+                          console.warn('[gallery] prompt not saved:', e);
+                          setNotice({ on: detail.id, text: 'Your change was not saved, because the browser would not open the Gallery\'s storage. Copy it, reload LocAI and try again.' });
+                          return;
+                        }
                         // v6.8.6.5 E02: a changed prompt's vectors describe the old text; a date-only edit keeps them.
                         if ((detail.prompt ?? '').trim() !== promptDraft.trim()) await invalidateEmbedding(detail.id);
                         setRecords(prev => prev
@@ -2235,15 +2279,7 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
                    itself and scrolls. The text comes from `doc:<id>`, falling
                    back to the entry's excerpt for records written before that
                    key existed. */
-                <div className="gal-doc">
-                  <MessageContent text={docText || detail.prompt} />
-                  {docText === '' && detail.prompt.length >= 700 && (
-                    <p className="gal-doc-legacy">
-                      Saved before v5.2.3, when only the first 2,000 characters were written.
-                      The rest was never stored.
-                    </p>
-                  )}
-                </div>
+                <NoteText rec={detail} stored={docText} />
               ) : (
                 <div style={{
                   fontSize: 13, color: 'var(--text)', lineHeight: 1.55, marginBottom: 14,
@@ -2299,7 +2335,7 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
                 </div>
               )}
               {(detail.originSurface || detail.providerRecipe || detail.referenceSets || detail.referenceGuidance) && <div style={{fontSize:12,whiteSpace:'pre-wrap',padding:10}}>
-                Surface: {detail.originSurface ?? 'Legacy record'}<br />
+                Surface: {detail.originSurface ? scopeLabel(detail.originSurface) : 'Legacy record'}<br />
                 {detail.providerRecipe && <>Recipe: {JSON.stringify(detail.providerRecipe)}<br /></>}
                 {detail.referenceSets?.map(set=><div key={set.id}>Reference Set: {set.name} ({set.id}) · {set.members.map(m=>m.role).join(', ')}</div>)}
                 Provider helper guidance: {detail.referenceGuidance ?? 'none'}
@@ -2453,18 +2489,24 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
                         <span style={{ fontSize: 9.5, color: 'var(--text-dimmer)' }}>Local Gallery recipe. No xAI upload is triggered.</span>
                       </div>
                     )}
+              {notice?.on === detail.id && <p className="gal-notice" role="alert">{notice.text}</p>}
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button className="btn btn-primary" style={{ fontSize: 12 }}
                   onClick={() => onUsePrompt(detail)}>↩ Use prompt</button>
                 <button className="btn btn-ghost" style={{ fontSize: 12 }}
-                  onClick={() => copyPrompt(detail.prompt)}>{copied ? '✓ Copied' : '⎘ Copy prompt'}</button>
+                  onClick={() => copyPrompt(docText || detail.prompt)}>{copied ? '✓ Copied' : '⎘ Copy prompt'}</button>
                 <button className="btn btn-ghost" style={{ fontSize: 12 }}
                   onClick={() => handleViewFull(detail)}>⛶ View full</button>
                 <button className="btn btn-ghost" style={{ fontSize: 12 }}
                   title="Download the best surviving copy (full-res if still stored)"
                   onClick={async () => {
+                    setNotice(null);
+                    if (detail.mode === 'note') {
+                      downloadMarkdown(await loadDocument(detail.id, detail.prompt), generationFilename('locai-note', { at: detail.timestamp }));
+                      return;
+                    }
                     const src = await loadFull(stubFromRecord(detail), 'output');
-                    if (!src) return;
+                    if (!src) { nothingToShow(detail); return; }
                     const isVid = VIDEO_MODES.includes(detail.mode) && !src.startsWith('data:image');
                     try {
                       if (src.startsWith('data:')) {

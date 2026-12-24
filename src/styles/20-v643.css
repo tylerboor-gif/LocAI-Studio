@@ -134,27 +134,6 @@
 .src-progressive-add:hover { color: var(--text); border-color: var(--accent); }
 .src-progressive-add:disabled { opacity: .5; cursor: default; }
 
-/* ── §15 · GEMINI TOPBAR SEARCH, TRULY CENTRED ───────────────────────────────
-   The search region sat in normal flow between the destination chips and the
-   right-hand status controls, so its centre moved whenever either side changed
-   width — which they do, as providers connect and attention badges appear.
-   Centring it against the BAR rather than against its neighbours makes it
-   independent of both. */
-.topbar-search-region {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 2;
-  max-width: min(420px, 38vw);
-  width: 100%;
-  pointer-events: none;
-}
-.topbar-search-region > * { pointer-events: auto; }
-@media (max-width: 1100px) {
-  /* Below this the absolute centre would collide with the chips, so it returns
-     to flow rather than overlapping them. */
-  .topbar-search-region { position: static; transform: none; max-width: none; }
-}
 .src-progressive-hint {
   font-size: 10px;
   line-height: 1.45;

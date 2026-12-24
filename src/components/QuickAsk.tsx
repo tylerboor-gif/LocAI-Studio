@@ -15,6 +15,7 @@ import { type GeminiModel, type GeminiGroundingSource } from '../utils/gemini';
 import { geminiTurn } from '../utils/geminiTurn';
 import { MessageContent } from './MessageContent';
 import { newActionId } from '../utils/requestTrace';
+import { Toggle } from './ui';
 
 export interface QuickAskProps {
   geminiKey: string;
@@ -74,6 +75,9 @@ export function QuickAsk({ geminiKey, models, onSpend }: QuickAskProps) {
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
+  // Opened from the button: the field was not on screen until now.
+  useEffect(() => { if (open && document.activeElement !== inputRef.current) inputRef.current?.focus(); }, [open]);
+
   async function ask(model: string | null) {
     const question = q.trim();
     if (!question || !model || !geminiKey) return;
@@ -100,7 +104,12 @@ export function QuickAsk({ geminiKey, models, onSpend }: QuickAskProps) {
 
   if (!geminiKey) return null;
   return (
-    <div className="quickask" ref={rootRef}>
+    <div className={`quickask${open ? ' is-open' : ''}`} ref={rootRef}>
+      {/* Shown in the pill's place when the top bar is short of room; the pill then opens at the top of the panel. */}
+      <button type="button" className="quickask-open" aria-haspopup="dialog" aria-expanded={open} title="Quick Ask — a one-shot Gemini lookup on your key, from any space."
+        onClick={() => setOpen(o => !o)}>
+        <span className="studio-dest-glyph" style={{ background: '#3b82f6', flex: 'none' }} aria-hidden /> Ask
+      </button>
       {/* v6.0 — the input IS the topbar control (Ty, feedback 3). Focus drops
           the tray; a click anywhere outside collapses it. */}
       <form className="quickask-pill" onSubmit={e => { e.preventDefault(); setOpen(true); void ask(lite ?? flash); }}>
@@ -115,10 +124,8 @@ export function QuickAsk({ geminiKey, models, onSpend }: QuickAskProps) {
       {open && (
         <div className="quickask-pop" role="dialog" aria-label="Quick Ask">
           <div className="quickask-foot">
-            <label style={{ display: 'inline-flex', gap: 5, alignItems: 'center', cursor: 'pointer' }}
-              title="On: the answer may use Google Search and will cite. Off: the model answers from training and the label says so.">
-              <input type="checkbox" checked={ground} onChange={e => setGround(e.target.checked)} /> Ground with Google Search
-            </label>
+            <Toggle checked={ground} onChange={setGround} label="Ground with Google Search" showLabel
+              title="On: the answer may use Google Search and will cite. Off: the model answers from training and the label says so." />
             <span title="Quick Ask’s cheap/fast lane: a pinned Flash-Lite from your live Gemini catalog (never a -latest alias)">· {lite ?? flash ?? 'no Flash model on this key'}</span>
             <span style={{ flex: 1 }} />
             <button type="button" className="btn btn-ghost" style={{ fontSize: 10 }} onClick={() => setOpen(false)} title="Collapse (Esc)">×</button>

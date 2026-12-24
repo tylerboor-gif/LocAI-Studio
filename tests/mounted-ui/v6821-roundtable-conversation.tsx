@@ -10,6 +10,7 @@ import { RoundtableWorkspace } from '../../src/components/RoundtableWorkspace';
 import { makeRunRoundtableSpeaker } from '../../src/utils/senders';
 import { newProject, saveProjects, loadProjects } from '../../src/utils/projectChat';
 import { canonicalTextRates } from '../../src/utils/exactPricing';
+import { claudeChatCap } from '../../src/utils/modelContract';
 import { boundedTextRequestUsd } from '../../src/utils/billingEnvelope';
 import { getRequestTrace } from '../../src/utils/requestTrace';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -90,14 +91,19 @@ await provesAsync({ claim: ['v6821.roundtable.end_to_end_bench', 'v6821.roundtab
   assert.ok(JSON.stringify(gem).includes(REPLY.anthropic), 'Gemini also hears Claude');
   // 5. Real output caps on every sent wire, in each provider's own field; reservation = bound of the TRANSMITTED body.
   const capOf = (c: Call) => c.body.max_completion_tokens ?? c.body.max_tokens ?? c.body.max_output_tokens ?? c.body.generation_config?.max_output_tokens;
-  for (const c of calls) assert.equal(capOf(c), 8192, `${c.url}: provider-valid cap transmitted`);
+  /* v6.8.8.13 s2 (C3): the Claude seat's unchosen cap follows its effort (high here: 32,768), since thinking counts toward it. */
+  const claudeCap = claudeChatCap(models.anthropic, 'high');
+  assert.equal(claudeCap, 32_768, 'Claude at high effort');
+  for (const c of calls) assert.equal(capOf(c), /anthropic/.test(c.url) ? claudeCap : 8192, `${c.url}: provider-valid cap transmitted`);
   assert.ok('max_completion_tokens' in calls.find(c => /openai/.test(c.url))!.body && 'max_completion_tokens' in calls.find(c => /kimi/.test(c.url))!.body, 'contract field names per provider');
   const trace = getRequestTrace();
   for (const [s, re, prov] of [['gpt', /openai/, 'openai'], ['xai', /^\/v1\//, 'xai'], ['anthropic', /anthropic/, 'anthropic'], ['gemini', /gemini/, 'gemini']] as const) {
     const sent = calls.find(c => re.test(c.url))!.body;
     const row = trace.filter(r => r.provider === prov && r.model === models[s]).at(-1)!;
     assert.ok(Math.abs((row.reservedUsd ?? -1) - boundedTextRequestUsd(prov, models[s], sent)!) < 1e-9, `${s}: reserved against the transmitted body and cap`);
-    assert.ok(row.reservedUsd! < 0.25, `${s}: a credible reservation, not a $1+ false positive (${row.reservedUsd})`);
+    /* The Claude seat's larger cap is held at its output rate; the rest of the hold is as credible as every other seat's. */
+    const largerCapUsd = s === 'anthropic' ? (claudeCap - 8192) * canonicalTextRates(prov, models[s])!.rates.output / 1e6 : 0;
+    assert.ok(row.reservedUsd! < 0.25 + largerCapUsd, `${s}: a credible reservation, not a $1+ false positive (${row.reservedUsd})`);
   }
   // 6. Accurate receipts: one charge per completed seat, canonical rate × reported usage; none for blocked/failed seats.
   assert.deepEqual(charges.map(c => c.speaker).sort(), ['anthropic', 'gemini', 'gpt', 'xai']);

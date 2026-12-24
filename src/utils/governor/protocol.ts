@@ -3,7 +3,7 @@ export { GOVERNOR_QUESTION_INSTRUCTIONS };
 /** Governor v1 is an audition contract, never execution permission or provider wire. */
 import { TASK_TYPES, type TaskType } from "../taskTypes";
 export { TASK_TYPES, type TaskType } from "../taskTypes";
-export type Destination = "interact" | "projects" | "compare" | "roundtable" | "hub" | "generate";
+export type Destination = "interact" | "projects" | "roundtable" | "hub" | "generate";
 export interface GovernorCandidate {
   id: string;
   label: string;

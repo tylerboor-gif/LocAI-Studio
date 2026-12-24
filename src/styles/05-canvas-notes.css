@@ -257,8 +257,7 @@
   flex: 1 1 auto; min-height: 0; min-width: 0;
 }
 /* And the header holds its size, so the wall takes the remainder rather than
-   the two of them shrinking against each other (same rule compare-projects
-   already carries in 06-workspace.css). */
+   the two of them shrinking against each other. */
 .app-shell[data-page="gallery"] .main-content > .studio-pagehead { flex: none; }
 
 /* ════════════════════════════════════════════════════════════════════════════
@@ -426,13 +425,7 @@
 
 
 /* ── v4.3.6: Roundtable — page does not scroll; transcript does ───────────── */
-.app-shell[data-page="compare-projects"] .main-content {
-  overflow: hidden;
-  padding-bottom: 12px;
-}
-/* legacy aliases if any route id changes */
-.app-shell[data-page="roundtable"] .main-content,
-.app-shell[data-page="compare-roundtable"] .main-content {
+.app-shell[data-page="roundtable"] .main-content {
   overflow: hidden;
   padding-bottom: 12px;
 }

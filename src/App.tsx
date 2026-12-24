@@ -30,7 +30,7 @@ import { IMAGE_MODELS, VIDEO_MODELS, CHAT_MODELS, CLAUDE_PRESETS, SYSTEM_PRESETS
 import { getApiKey, setApiKey, clearApiKey, useHistory, useSavedPrompts, useSavedSystemPrompts, exportAllData, parseImportData, getLastExportAt, setLastExportAt, getLastArchiveExportAt, isArchiveExportStale, ARCHIVE_STALE_DAYS , useProjects } from './hooks/useStorage';
 import { useInteractConversation } from './hooks/useInteractConversation';
 import { ConversationRail } from './components/ConversationRail';
-import { conversationScope, activeConversationId, deliverHandoff, conversationById, patchConversation } from './utils/conversationStore';
+import { conversationScope, activeConversationId, deliverHandoff, conversationById, patchConversation, archivedView } from './utils/conversationStore';
 import { presetsForConversation } from './utils/interactPresets';
 import { registryKeyFor } from './utils/providerNames';
 /* v5.5.1 — THE SEAM. Senders and the app-tool executor are factories with typed
@@ -64,9 +64,7 @@ import { HandoffBanner, type LinkedTickets } from './components/HandoffBanner';
 import { registerHandoffHandler, setPendingHandoff, attachReplyAsDiagnosis } from './utils/workHandoff';
 import { publishAppContext } from './utils/appContext';
 import { recordLedger, getLedger, subscribeLedger, ensureLedgerLoaded } from './utils/ledger';
-import { formatCost, estimateCost } from './utils/costs';
-import { inferenceFetch, settleInferenceResponse } from './utils/inferenceBroker';
-import { newActionId } from './utils/requestTrace';
+import { formatCost } from './utils/costs';
 import { TextToImagePage } from './pages/TextToImage';
 import { ImageToImagePage } from './pages/ImageToImage';
 import { MultiImageEditPage } from './pages/MultiImageEdit';
@@ -149,11 +147,9 @@ import { GeminiImagePage } from './pages/GeminiImage';
 import { GeminiChatConfigPanel, type GeminiChatConfig } from './components/GeminiChatConfigPanel';
 
 import { GeminiVideoPage } from './pages/GeminiVideo';
-import { getGeminiKey, setGeminiKey, clearGeminiKey, fetchGeminiCatalog, veoGenerate, veoPricePerSecond, GEMINI_SPEND_KEY, type GeminiModel, type CatalogResult, FALLBACK_CHAT, FALLBACK_IMAGE } from './utils/gemini';
-import { generateTextToVideo, generateVideo } from './utils/api';
+import { getGeminiKey, setGeminiKey, clearGeminiKey, fetchGeminiCatalog, GEMINI_SPEND_KEY, type GeminiModel, type CatalogResult, FALLBACK_CHAT, FALLBACK_IMAGE } from './utils/gemini';
 import { GptAccountPage } from './pages/GptAccount';
 import { GptVideoPage } from './pages/GptVideo';
-import { ComparePage } from './pages/Compare';
 import { ComfyImagePage } from './pages/ComfyImage';
 import { ComfyBackendPage } from './pages/ComfyBackend';
 import { ComfySandboxPage } from './pages/ComfySandbox';
@@ -161,6 +157,7 @@ import { CollectionProvider } from './components/CollectionSlot';
 import { ComfySettings } from './components/ComfySettings';
 import { APP_VERSION, LOCAL_PROMPT_MODE } from './types';
 import { idbGet, idbGetAll } from './utils/idb';
+import { isRemoved, subscribeGalleryRemovals } from './utils/galleryRecords';
 import type { McpServer } from './utils/mcp';
 import { mcpForRequest } from './utils/mcp';
 
@@ -186,9 +183,8 @@ const NEW_PROVIDER_PAGES = {
   'alibaba-chat': 'alibaba', 'alibaba-code': 'alibaba',
 } as const;
 const ledgerExtra = (o?: SpendOpts) => ({ ...billingReceiptFields(o?.receipt), ...(o?.projectId ? { projectId: o.projectId } : {}), ...(o?.model ? { model: o.model } : {}), ...(o?.taskId ? { taskId: o.taskId } : {}), ...(o?.taskClass ? { taskClass: o.taskClass } : {}) });
-import { SPACES, spaceConfig, type SpaceId, SPACE_TINT } from './spaces';
+import { SPACES, spaceConfig, spaceToOpen, isRetiredComparePage, type SpaceId, SPACE_TINT } from './spaces';
 import { RoundtableWorkspace } from './components/RoundtableWorkspace';
-import { CompareVideoPage, type VideoRunArgs } from './pages/CompareVideo';
 import { ComfySeedLabPage } from './pages/ComfySeedLab';
 import { KimiAccountPage } from './pages/KimiAccount';
 import { ConnectionsPage } from './pages/Connections';
@@ -200,7 +196,7 @@ import { ChatConfigPanel } from './components/ChatConfigPanel';
 import { HistoryPanel } from './components/HistoryPanel';
 import { PromptLibrary } from './components/PromptLibrary';
 // v4.1 Studio chrome. Additive: Ty Mode still renders every original element.
-import { StudioTopBar } from './components/StudioTopBar';
+import { StudioTopBar, SeatSpend } from './components/StudioTopBar';
 import { StudioSidebar } from './components/StudioSidebar';
 import { buildProviderConnections, storedAuxiliaryCredentials, readStoredConfigs, writeStoredConfig, PROVIDER_CONNECTIONS, alibabaDeployment, initializeAlibabaProfiles, activeAlibabaProfile, ALIBABA_PROFILE_EVENT } from './utils/providerConnections';
 import { V642_ROSTERS } from './utils/providerProfiles';
@@ -234,8 +230,8 @@ import { PromptDrawerProvider, ControlsSlotProvider } from './components/PromptD
 import { StickyNote, StickyWidget } from './components/StickyNote';
 import { loadNotes, saveNotes, putNote, excerpt, entryScope, type NoteMap, type Note } from './utils/notes';
 import { WelcomeLauncher } from './components/WelcomeLauncher';
-import { navFor, type CompareMode as NavCompareMode } from './nav';
-import { promptScopeKey, promptInScope, scopeLabel, entryOnTab, type ScopeBreadth } from './utils/promptScope';
+import { navFor } from './nav';
+import { promptInScope, scopeLabel, entryOnTab, type ScopeBreadth } from './utils/promptScope';
 import { PROVIDER_TINT, PROVIDER_GLYPH } from './providerTints';
 import { presetsFor } from './utils/systemPrompts';
 import { historyTarget, historyTargetSpace } from './utils/historyRouting';
@@ -290,8 +286,6 @@ type Page = 'gemini-omni'
   | 'alibaba-account'
   | 'roundtable'
   | 'roundtable-account'
-  | 'compare-projects'
-  | 'compare-account'
   | 'hub'
   | 'hub-ledger'
   | 'hub-decision-lab'
@@ -319,7 +313,6 @@ type Page = 'gemini-omni'
   | 'comfy-inpaint'
   | 'comfy-sandbox'
   | 'comfy-backend'
-  | 'compare'
   | 'gemini-chat'
   | 'gemini-code'
   | 'gemini-image'
@@ -374,8 +367,6 @@ const PANEL_TITLES: Record<Page, string> = {
   'claude-account':   'Claude Account',
   'roundtable': 'Roundtable',
   'roundtable-account': 'Roundtable Account',
-  'compare-projects': 'Roundtable',
-  'compare-account':  'Compare Account',
   'hub':              'Mission Control',
   'hub-queue':        'Work Queue',
   'hub-ledger':       'Global Ledger',
@@ -393,7 +384,6 @@ const PANEL_TITLES: Record<Page, string> = {
   'gpt-edit':         'GPT generations',
   'gpt-video':        'GPT generations',
   'gpt-code':         'GPT Code',
-  'compare':          'All generations',
   'forge-txt2img':    'Settings',
   'forge-img2img':    'Settings',
   'forge-inpaint':    'Settings',
@@ -837,9 +827,6 @@ export default function App() {
     return () => window.removeEventListener('locai-source-dims', on);
   }, []);
 
-  /* v5.4.1 — Compare opens on Chat. It defaulted to Text → Image, which is not
-     what the space is for and is not what the nav lists first. */
-  const [compareMode, setCompareMode] = useState<'t2i' | 'i2i' | 'chat' | 't2v' | 'i2v'>('chat');
   const [openaiKey, setOpenaiKey] = useState<string>(() => localStorage.getItem('grok-studio-openai-key') ?? '');
   const [geminiKey, setGeminiKeyState] = useState<string>(() => getGeminiKey() ?? '');
   const [geminiModels, setGeminiModels] = useState<{ chat: GeminiModel[]; image: GeminiModel[] }>({ chat: FALLBACK_CHAT, image: FALLBACK_IMAGE });
@@ -891,7 +878,6 @@ export default function App() {
     }
   };
   const [showKeyModal, setShowKeyModal] = useState(false);
-  const [pendingSpace, setPendingSpace] = useState<'gpt' | 'compare'>('gpt');
   const [keyDraft, setKeyDraft] = useState('');
   const [gptModels, setGptModels] = useState<{ chat: OpenAIModelInfo[]; image: OpenAIModelInfo[]; code: OpenAIModelInfo[] }>({ chat: OPENAI_CHAT_FALLBACK, image: OPENAI_IMAGE_FALLBACK, code: OPENAI_CODE_FALLBACK });
   const gptModelsLoadedRef = React.useRef(false);
@@ -1440,96 +1426,6 @@ export default function App() {
   }), [apiKey, claudeKey, geminiKey, kimiKey, mcpServers, openaiKey, xaiPriceFor,
     deepseekKey, zaiKey, alibabaKey, alibabaApiBase]);
 
-  /** v3.11: one Compare video pane's render. Reuses the existing per-provider
-   *  paths (generateTextToVideo / generateVideo for xAI, the Sora create-and-poll
-   *  and Veo long-running operation) rather than writing a fourth. */
-  const runCompareVideo = React.useCallback(async (a: VideoRunArgs) => {
-    if (a.provider === 'xai') {
-      let billedCost = estimateCost(a.sourceUri ? 'image-to-video' : 'text-to-video', a.seconds, '720p', 1, 'grok-imagine-video-1.5').high;
-      const onReceipt = (receipt: import('./utils/requestTrace').UsageReceipt) => {
-        const usd = receipt.usd ?? (receipt.confidence === 'estimated' ? receipt.estimatedUsd : undefined);
-        if (usd != null && Number.isFinite(usd)) billedCost = usd;
-      };
-      const url = a.sourceUri
-        ? await generateVideo(
-          apiKey, a.prompt,
-          new File([await (await fetch(a.sourceUri)).blob()], 'source.png', { type: 'image/png' }),
-          a.seconds, '720p' as never, undefined, (m: string) => a.onProgress(m), a.signal, undefined, onReceipt)
-        : await generateTextToVideo(
-          apiKey, a.prompt, a.seconds, '720p' as never, a.aspect, undefined,
-          (m: string) => a.onProgress(m), a.signal, undefined, onReceipt);
-      return { videoUrl: url, model: 'grok-imagine-video-1.5', costUsd: billedCost };
-    }
-
-    if (a.provider === 'gemini') {
-      a.onProgress('Veo is rendering…');
-      const { blob } = await veoGenerate({
-        key: geminiKey,
-        model: 'veo-3.1-generate-preview',
-        prompt: a.prompt,
-        aspectRatio: a.aspect,
-        imageDataUri: a.sourceUri,
-        signal: a.signal,
-        onStatus: (m: string) => a.onProgress(m),
-      });
-      const perSecond = veoPricePerSecond('veo-3.1-generate-preview', '720p');
-      return { videoUrl: URL.createObjectURL(blob), model: 'veo-3.1-generate-preview', costUsd: perSecond == null ? undefined : perSecond * 8 };
-    }
-
-    // Sora. Create, then poll — the same shape the GPT Video tab uses.
-    a.onProgress('Submitting to Sora…');
-    const body: Record<string, unknown> = {
-      model: 'sora-2', prompt: a.prompt, seconds: String(a.seconds),
-      size: a.aspect === '9:16' ? '720x1280' : '1280x720',
-    };
-    if (a.sourceUri) body.input_reference = a.sourceUri;
-    const soraEstimate = 0.10 * a.seconds;
-    const created = await inferenceFetch({
-      actionId: newActionId('compare-sora-video'), surface: 'Compare Video · Sora', provider: 'openai', model: 'sora-2',
-      endpoint: '/openai/v1/videos', kind: 'video', estimatedCostUsd: soraEstimate,
-      context: [{ source: 'Prompt', chars: a.prompt.trim().length }, ...(a.sourceUri ? [{ source: 'Input images', items: 1 }] : [])],
-      note: `${a.seconds}s · ${body.size as string}`,
-    }, '/openai/v1/videos', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${openaiKey}` },
-      body: JSON.stringify(body),
-      signal: a.signal,
-    });
-    if (!created.ok) throw new Error(`Sora ${created.status}: ${(await created.text()).slice(0, 160)}`);
-    const job = await created.json() as { id?: string };
-    if (!job.id) throw new Error('Sora returned no job id');
-
-    const settleSoraUnknown = (note: string, status: 'unknown' | 'aborted' = 'unknown') =>
-      settleInferenceResponse(created, { estimatedUsd: soraEstimate, confidence: 'unknown', source: 'Sora job ended without a final provider billing receipt', pricingAsOf: '2026-09-08' }, { status, note });
-    for (let i = 0; ; i++) {
-      if (a.signal.aborted) { settleSoraUnknown('Compare polling cancelled before final state', 'aborted'); throw new Error('aborted'); }
-      await new Promise(r => setTimeout(r, 8000));
-      let st: Response;
-      try {
-        st = await fetch(`/openai/v1/videos/${job.id}`, { headers: { Authorization: `Bearer ${openaiKey}` }, signal: a.signal });
-      } catch (e) { settleSoraUnknown('Compare polling network outcome unknown', a.signal.aborted ? 'aborted' : 'unknown'); throw e; }
-      const s = await st.json() as { status?: string; error?: { message?: string } };
-      a.onProgress(`Sora: ${s.status ?? 'working'} · ${i * 8}s`);
-      if (s.status === 'completed') break;
-      if (s.status === 'failed') { settleSoraUnknown('Sora reported generation failed'); throw new Error(s.error?.message ?? 'Sora job failed'); }
-      if (i > 60) { settleSoraUnknown('Compare polling timed out'); throw new Error('Sora timed out after 8 minutes'); }
-    }
-    let content: Response;
-    try {
-      content = await fetch(`/openai/v1/videos/${job.id}/content`, { headers: { Authorization: `Bearer ${openaiKey}` }, signal: a.signal });
-    } catch (e) { settleSoraUnknown('Sora content download failed after generation completed'); throw e; }
-    if (!content.ok) {
-      settleInferenceResponse(created, { estimatedUsd: soraEstimate, confidence: 'unknown', source: 'Sora job completed but content retrieval failed; billing assumed possible', pricingAsOf: '2026-09-08' }, { status: 'unknown' });
-      throw new Error(`Sora content ${content.status}`);
-    }
-    settleInferenceResponse(created, { usd: soraEstimate, confidence: 'derived', source: 'OpenAI Sora 2 per-second list price', pricingAsOf: '2026-09-08', estimatedUsd: soraEstimate, serviceUnits: { video_seconds: a.seconds } });
-    return {
-      videoUrl: URL.createObjectURL(await content.blob()),
-      model: 'sora-2',
-      costUsd: soraEstimate,
-    };
-  }, [apiKey, openaiKey, geminiKey]);
-
   const kimiProjectSender = React.useCallback(
     (a: SendArgs) => makeOpenAiCompatSender(kimiKey, KIMI_API_BASE)(a),
     [kimiKey, makeOpenAiCompatSender]);
@@ -1544,7 +1440,7 @@ export default function App() {
     }, []);
   /* v6.4.8 — session floats for the three new providers, same shape as
      Claude/Kimi. Projects still writes space:'projects' via projectSpendFor;
-     these writers cover Interact + Compare/Roundtable session chips. */
+     these writers cover Interact + Roundtable session chips. */
   const [deepseekSessionSpend, setDeepseekSessionSpend] = useState(0);
   const [zaiSessionSpend, setZaiSessionSpend] = useState(0);
   const [alibabaSessionSpend, setAlibabaSessionSpend] = useState(0);
@@ -1616,6 +1512,8 @@ export default function App() {
     if (main && typeof main.animate === 'function') main.animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: 120, easing: 'ease-out' });
   }
   function runSpaceTransition(target: SpaceId, landing?: Page) {
+    const opens = spaceToOpen(target);   // a retired space whose work moved (Compare) opens its replacement
+    if (opens !== target) { runSpaceTransition(opens); return; }
     if (SPACES[target].retired) { setActiveSpace('hub'); navigate('retired-local'); return; }
     /* ── ⚠️ v6.4.4 (§6.2) — THE VEIL BELONGS TO CHANGING PROVIDER, NOT PAGE ───
        Every navigation ran the full space transition, so moving from a
@@ -1672,7 +1570,7 @@ export default function App() {
         if (!comfyProbedRef.current) { comfyProbedRef.current = true; void checkComfy(); }
       } else if (target === 'gemini') {
         if (geminiKey) void fetchGeminiCatalog(geminiKey).then(applyGeminiCatalog);
-      } else if (target === 'gpt' || target === 'compare') {
+      } else if (target === 'gpt') {
         /* v5.3.2.2 — re-check on entry if the catalog is older than ten minutes.
            It was fetched once per session, so a model that became available
            mid-session stayed greyed until a reload. The grey lifting IS the
@@ -1739,7 +1637,6 @@ export default function App() {
     // accounts. Only the cloud providers gate behind one.
     if (target === 'gpt') {
       if (!openaiKey) {
-        setPendingSpace(target as 'gpt' | 'compare');
         setShowKeyModal(true);
         return;
       }
@@ -1859,7 +1756,6 @@ export default function App() {
   function switchGlobalDestination(target: GlobalDestinationId) {
     if (target === 'projects') { runSpaceTransition('projects', 'projects'); return; }
     if (target === 'roundtable') { runSpaceTransition('roundtable', 'roundtable'); return; }
-    if (target === 'compare') { runSpaceTransition('compare','compare'); return; }
     if (target === 'tia') { const to = lastTiaPage.current ?? tiaPageForView(loadTestLabView()); if (activeSpace === 'hub') navigate(to); else runSpaceTransition('hub', to); return; }
     if (target === 'hub') { runSpaceTransition('hub', 'hub'); return; }
     if (target === 'gallery') { navigate('gallery'); return; }
@@ -1891,6 +1787,7 @@ export default function App() {
   const [wantBackupPanel, setWantBackupPanel] = React.useState(false);
   const [veoInject, setVeoInject] = React.useState<{ uri: string; slot: string; at: number } | null>(null);
   const archiveStale = isArchiveExportStale(lastArchiveAt);
+  const archiveWords = !archiveStale ? 'Archive backed up' : lastArchiveAt ? 'Archive backup out of date' : 'Archive never backed up';
   const { systemPrompts, saveSystemPrompt, deleteSystemPrompt } = useSavedSystemPrompts();
   const [railPinned, setRailPinned] = React.useState<boolean>(
     () => localStorage.getItem('locai-rail-pinned') === '1');
@@ -2135,6 +2032,8 @@ export default function App() {
     })();
     return () => { cancelled = true; };
   }, [studioWelcome, archiveRecents.length]);
+  // Read once per run, so what the owner deletes in the Gallery has to leave this strip as well.
+  React.useEffect(() => subscribeGalleryRemovals(r => setArchiveRecents(prev => prev.filter(e => !isRemoved(r, e.id)))), []);
   const [promptBreadth, setPromptBreadth] = React.useState<ScopeBreadth>('page');
   /** Rail mount node for the mirrored composer controls (image/video only). */
   const [railControlsSlot, setRailControlsSlot] = React.useState<HTMLDivElement | null>(null);
@@ -2179,11 +2078,11 @@ export default function App() {
   }, [addSpend, refreshCredit]);
 
   /* ── v6.1.1 — ONE WRITER PER PROVIDER, FROM ONE TABLE ──────────────────────
-     Compare and the Roundtable each dispatched spend by hand, and each list was
-     different: Compare's video handler knew about gpt and gemini and sent Kimi
-     and Claude's money to xAI's counter. Both also bumped the GPT and Claude
-     session floats themselves, which now that the add* functions do it would
-     count every dollar twice. A Record, not an if-chain with a fallback — the
+     Surfaces that seat several providers used to dispatch spend by hand, and each
+     list was different: one knew about gpt and gemini and sent Kimi and Claude's
+     money to xAI's counter. They also bumped the GPT and Claude session floats
+     themselves, which now that the add* functions do it would count every dollar
+     twice. A Record, not an if-chain with a fallback — the
      rule this project wrote after the fifth provider went missing from a chain.
      An unknown key is LOUD and still lands on the ledger rather than being
      quietly charged to whoever the fallback names. */
@@ -2212,7 +2111,7 @@ export default function App() {
     inputTokens?: number; outputTokens?: number; wallMs?: number; receipt?: import('./utils/requestTrace').UsageReceipt;
   }) => {
     const execution = recordLedger({
-      space: 'compare',
+      space: 'compare',   // the Roundtable's stored ledger name since v6.1; kept so its history adds up
       provider: providerIdForSpeaker(charge.speaker),
       usd: charge.usd,
       projectId: charge.projectId,
@@ -2310,7 +2209,7 @@ export default function App() {
     () => (localStorage.getItem('locai-projects-arm') as ProjectArmId) || 'xai',
   );
   /* The picker hands back a ProviderId (the store's type); only executable
-     project arms are accepted, so Compare remains deliberately separate. */
+     project arms are accepted. */
   const pickProjectsArm = React.useCallback((id: string) => {
     if (id in PROJECT_ARMS) setProjectsProvider(id as ProjectArmId);
   }, [PROJECT_ARMS]);
@@ -2792,7 +2691,7 @@ export default function App() {
     if (/^(forge|comfy)-/.test(p)) { p = 'retired-local'; setActiveSpace('hub'); }
     if (p === 'hub-test-lab') p = tiaPageForView(peekRequestedTestLabView() ?? loadTestLabView());   // the retired Test Lab page
     if (isTiaPage(p)) { setActiveSpace('hub'); lastTiaPage.current = p; }
-    if (p === 'compare-projects') p = 'roundtable';
+    if (isRetiredComparePage(p)) p = 'roundtable';
     if (p === 'roundtable' || p === 'roundtable-account') setActiveSpace('roundtable');
     // Prevent bleed across tabs: clear ALL pending injections before switching.
     // Send-to handlers set these AFTER calling navigate(), so their values reach
@@ -3089,10 +2988,10 @@ export default function App() {
   // never lock you out of a working one.
   const gpuHolder: 'forge' | 'comfy' | null =
     comfyConnected ? 'comfy' : null;
-  /** The exact tab key prompts save under — one definition, was a 12-branch ternary. */
   /* v5.4.1.1 — the four preset lists this build actually has, handed to one
      resolver so no mount picks a provider's prompts by hand again. */
-  const scopeKey = promptScopeKey(page, compareMode as NavCompareMode);
+  /** The exact tab key prompts save under: the page id. */
+  const scopeKey: string = page;
   /**
    * ⚠️ v5.4.1.1 — ONE NOTE KEY, DERIVED ONCE, USED BY WRITER AND READER.
    *
@@ -3135,14 +3034,11 @@ export default function App() {
     if (tia) return { label: tia.label, hint: tia.page === TIA_HOME ? undefined : tia.hint as string | undefined };
     for (const g of navFor(activeSpace)) {
       for (const it of g.items) {
-        const hit = it.compareMode
-          ? page === 'compare' && compareMode === it.compareMode
-          : page === it.page;
-        if (hit) return { label: it.label, hint: it.hint };
+        if (page === it.page) return { label: it.label, hint: it.hint };
       }
     }
     return { label: PANEL_TITLES[page] ?? '', hint: undefined as string | undefined };
-  }, [activeSpace, page, compareMode]);
+  }, [activeSpace, page]);
   /** Per-space spend, shown in the rail where the space's context surrounds it. */
   const studioSpend = React.useMemo(() => {
     const money = (n: number) => formatCost(n);
@@ -3152,8 +3048,8 @@ export default function App() {
     }
     /* ⚠️ v5.2.7.1 — A TABLE. This was an if-chain naming gpt, gemini and xai,
        then a fallback that rendered `money(0)` — so Claude and Kimi, which have
-       had real session accumulators since 5.2.4, reported $0.00 forever, and
-       Compare listed three of five. Not a missing feature: a fallback standing
+       had real session accumulators since 5.2.4, reported $0.00 forever.
+       Not a missing feature: a fallback standing
        in for a lookup, which is the same shape as `onSelect`, `speaker` and the
        Kimi-gated tool path in this very build.
        Written as data so a sixth space cannot be forgotten — an unknown space
@@ -3170,8 +3066,8 @@ export default function App() {
     };
     const one = chip[activeSpace];
     if (one) return [{ label: one.label, value: money(one.value) }];
-    /* Compare and the Roundtable seat every provider you hold a key for. */
-    if ((activeSpace === 'compare' || activeSpace === 'roundtable')) {
+    /* The Roundtable seats every provider you hold a key for. */
+    if (activeSpace === 'roundtable') {
       const seated = [
         chip.xai, chip.gpt, chip.gemini,
         ...(kimiKey ? [chip.kimi] : []),
@@ -3221,25 +3117,8 @@ export default function App() {
     [activeSpace, addEntryFiled, apiKey, geminiKey, noteScopeKey, notes, openaiKey, patchNote, savePrompt, scopeKey, addSpendFor]);
   // See `runAppToolRef` above: pointed at the live function now that it exists.
   runAppToolRef.current = runAppTool;
-  /** Speakers Compare will use — four for chat, three where Kimi has no endpoint. */
-  /* C2 (v5.1.2) — Claude joins the chat and roundtable seats. It is absent from
-     the generate list because Anthropic has no image endpoint, which is the same
-     reason Kimi is absent there. The multi-colour Ask all / Render button builds
-     its stripe from THIS array via `compareSplit`, so the count follows the real
-     responder list rather than a hardcoded four (C4: do not restyle away). */
-  /* ⚠️ v5.1.3 — THE TAB ICON AND A REQUEST ARE DIFFERENT QUESTIONS.
-     There used to be a `compareResponders` list here answering "who will answer
-     THIS request", so it was mode-dependent — and the topbar painted the
-     Compare tab from it. Off the Compare page that list collapsed to the three
-     generate engines, which is why Kimi and Claude vanished from the icon
-     whenever the tab was not active. One variable, two meanings, and the wrong
-     meaning won three quarters of the time.
-     It is DELETED rather than kept alongside this one: Compare computes its own
-     engine list internally, so nothing else consumed it, and a dead variable
-     with an explanation attached is still dead code.
-     The icon asks who Compare REPRESENTS — the full roster, gated only by which
-     keys exist, never by which tab is open. */
-  const compareRoster = React.useMemo<Array<'xai' | 'gpt' | 'gemini' | 'kimi' | 'anthropic'>>(() => ([
+  /** Who the Roundtable and Hub tabs stand for in the top bar: every provider with a key, whichever tab is open. */
+  const seatRoster = React.useMemo<Array<'xai' | 'gpt' | 'gemini' | 'kimi' | 'anthropic'>>(() => ([
     ...(apiKey ? ['xai' as const] : []),
     ...(openaiKey ? ['gpt' as const] : []),
     ...(geminiKey ? ['gemini' as const] : []),
@@ -3256,9 +3135,6 @@ export default function App() {
     ...(providerSelectable(providerConnections.find(c => c.id === 'deepseek')).ok ? {} : { deepseek: providerSelectable(providerConnections.find(c => c.id === 'deepseek')).detail }),
     ...(providerSelectable(providerConnections.find(c => c.id === 'zai')).ok ? {} : { zai: providerSelectable(providerConnections.find(c => c.id === 'zai')).detail }),
     ...(providerSelectable(providerConnections.find(c => c.id === 'alibaba')).ok ? {} : { alibaba: providerSelectable(providerConnections.find(c => c.id === 'alibaba')).detail }),
-    ...((apiKey || openaiKey || geminiKey || kimiKey || claudeKey)
-      ? {}
-      : { compare: 'connect at least one cloud responder first.' }),
     ...(comfyConnected ? {} : { comfy: 'the ComfyUI backend is not answering.' }),
   }), [apiKey, openaiKey, geminiKey, kimiKey, claudeKey, providerConnections, comfyConnected]);
 
@@ -3298,7 +3174,7 @@ export default function App() {
      Anything still genuinely blocked will raise it again on the next tick. */
   React.useEffect(() => { clearAttention(activeSpace); }, [activeSpace]);
 
-  const accountSurface = page === 'connections' || page === 'account' || ['gpt-account','gemini-account','claude-account','kimi-account','deepseek-account','zai-account','alibaba-account','compare-account','roundtable-account','projects-account'].includes(page);
+  const accountSurface = page === 'connections' || page === 'account' || ['gpt-account','gemini-account','claude-account','kimi-account','deepseek-account','zai-account','alibaba-account','roundtable-account','projects-account'].includes(page);
   const tiaStagePage = isTiaPage(page) && page !== 'tia-checkup';
   const showRail = page !== 'hub-decision-lab' && page !== 'tia-checkup' && page !== 'about-locai' && page !== 'retired-local' && (accountSurface || tiaStagePage || (spaceConfig(activeSpace).hasRail || page === 'kimi-chat'
     || page === 'gallery' || page === 'reference-builder' || page === 'roundtable'));
@@ -3363,11 +3239,9 @@ export default function App() {
   // and neither earns 272px on a space whose value is long context. Chat keeps
   // its config panel — that is a different component in the same slot.
   // v3.10.1: the conversation surfaces produce no generations, so a generations
-  // rail beside them is 272px of nothing. Applies to the Roundtable and to
-  // Compare's chat mode alike.
+  // rail beside them is 272px of nothing. Applies to the Roundtable.
   // v4.6.1 — column reservation asks "is there a rail", not "is it a history
-  // rail". Compare answers no to the second and yes to the first.
-  // v4.8.3.1: compare chat settings live in StudioRail (portal) — rail must show.
+  // rail". The Roundtable answers no to the second and yes to the first.
   // v4.9 — the Gallery reaches every space's nav, and as of this build it owns
   // a rail of its own (maintenance, collections, backup). Pinning it to the
   // page rather than the space means it cannot be switched off by whichever
@@ -3480,8 +3354,7 @@ export default function App() {
           onSendToTab={(text, dest) => {
             // Cross-space destinations need the space switched, not just the page.
             const space = dest.startsWith('comfy-') ? 'comfy'
-              : dest.startsWith('gpt-') ? 'gpt'
-              : dest === 'compare' ? 'compare' : 'xai';
+              : dest.startsWith('gpt-') ? 'gpt' : 'xai';
             if (space !== activeSpace) { runSpaceTransition(space, dest as Page); }
             else { navigate(dest as Page); }
             setInjectedPrompt(text);
@@ -3491,7 +3364,6 @@ export default function App() {
             { id: 'image-to-image', label: 'xAI · Image→Image' },
             { id: 'gpt-image', label: 'GPT · Image' },
             { id: 'gpt-edit', label: 'GPT · Edit' },
-            { id: 'compare', label: 'Compare' },
             { id: 'comfy-txt2img', label: 'unComfy · Text→Image' },
             { id: 'comfy-img2img', label: 'unComfy · Image→Image' },
             { id: 'comfy-inpaint', label: 'unComfy · Inpaint' },
@@ -3505,7 +3377,7 @@ export default function App() {
     <GeminiTierNotice />
     {/* v5.3.1 — outermost of the slot providers so both the page header and
         every keep-alive page mount sit inside it. See components/TipsSlot.tsx. */}
-    <ControlsSlotProvider slot={dualControlPage ? railControlsSlot : null} pageKey={`${page}:${compareMode}`}>
+    <ControlsSlotProvider slot={dualControlPage ? railControlsSlot : null} pageKey={page}>
     <PromptDrawerProvider value={{
       count: promptCounts[scopeKey] ?? 0,
       shelf: promptShelf,
@@ -3552,9 +3424,7 @@ export default function App() {
             onGoWelcome={() => setStudioWelcome(true)}
             onSwitchDestination={(id) => { setStudioWelcome(false); switchGlobalDestination(id); }}
             gpuHolder={gpuHolder}
-            // The ICON takes the roster; the Ask-all button inside Compare still
-          // takes the responders, because that one really is per-request.
-          compareResponders={compareRoster}
+            seatRoster={seatRoster}
             attention={attention}
             quickAsk={<QuickAsk geminiKey={geminiKey} models={geminiModels.chat} onSpend={addGeminiSpend} />}
             ticketTrigger={<><NewModelsIndicator onOpen={openNewModels} /><TicketPill providers={intakeProviders} /></>}
@@ -3611,7 +3481,7 @@ export default function App() {
                 else if (activeSpace === 'deepseek') setDeepseekSessionSpend(0);
                 else if (activeSpace === 'zai') setZaiSessionSpend(0);
                 else if (activeSpace === 'alibaba') setAlibabaSessionSpend(0);
-                else if ((activeSpace === 'compare' || activeSpace === 'roundtable')) {
+                else if (activeSpace === 'roundtable') {
                   resetSpend(); setGptSessionSpend(0); setGeminiSessionSpend(0);
                   setClaudeSessionSpend(0); setKimiSessionSpend(0);
                   setDeepseekSessionSpend(0); setZaiSessionSpend(0); setAlibabaSessionSpend(0);
@@ -3627,46 +3497,19 @@ export default function App() {
                 fontFamily: 'var(--font-sans)', lineHeight: 1,
               }}
             >↺</button>
-            {/* Each space keeps its own running total; Compare shows every
+            {/* Each space keeps its own running total; the Roundtable shows every
                 eligible seat, including DeepSeek / GLM / Qwen. */}
-            {(activeSpace === 'compare' || activeSpace === 'roundtable') ? (
-              <span style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-                <span title="xAI session spend">{PROVIDER_GLYPH.xai} <strong>{formatCost(sessionSpend)}</strong></span>
-                <span style={{ color: 'var(--border)' }}>·</span>
-                <span title="GPT session spend" style={{ color: PROVIDER_TINT.gpt }}>{PROVIDER_GLYPH.gpt} <strong>{formatCost(gptSessionSpend)}</strong></span>
-                <span style={{ color: 'var(--border)' }}>·</span>
-                <span title="Gemini session spend" style={{ color: PROVIDER_TINT.gemini }}>{PROVIDER_GLYPH.gemini} <strong>{formatCost(geminiSessionSpend)}</strong></span>
-                {kimiKey && (
-                  <>
-                    <span style={{ color: 'var(--border)' }}>·</span>
-                    <span title="Kimi session spend" style={{ color: PROVIDER_TINT.kimi }}>{PROVIDER_GLYPH.kimi} <strong>{formatCost(kimiSessionSpend)}</strong></span>
-                  </>
-                )}
-                {claudeKey && (
-                  <>
-                    <span style={{ color: 'var(--border)' }}>·</span>
-                    <span title="Claude session spend" style={{ color: PROVIDER_TINT.anthropic }}>{PROVIDER_GLYPH.anthropic} <strong>{formatCost(claudeSessionSpend)}</strong></span>
-                  </>
-                )}
-                {deepseekKey && (
-                  <>
-                    <span style={{ color: 'var(--border)' }}>·</span>
-                    <span title="DeepSeek session spend" style={{ color: PROVIDER_TINT.deepseek }}>{PROVIDER_GLYPH.deepseek} <strong>{formatCost(deepseekSessionSpend)}</strong></span>
-                  </>
-                )}
-                {zaiKey && (
-                  <>
-                    <span style={{ color: 'var(--border)' }}>·</span>
-                    <span title="GLM session spend" style={{ color: PROVIDER_TINT.zai }}>{PROVIDER_GLYPH.zai} <strong>{formatCost(zaiSessionSpend)}</strong></span>
-                  </>
-                )}
-                {alibabaKey && (
-                  <>
-                    <span style={{ color: 'var(--border)' }}>·</span>
-                    <span title="Qwen session spend" style={{ color: PROVIDER_TINT.alibaba }}>{PROVIDER_GLYPH.alibaba} <strong>{formatCost(alibabaSessionSpend)}</strong></span>
-                  </>
-                )}
-              </span>
+            {activeSpace === 'roundtable' ? (
+              <SeatSpend seats={[
+                { label: 'xAI', glyph: PROVIDER_GLYPH.xai, usd: sessionSpend },
+                { label: 'GPT', glyph: PROVIDER_GLYPH.gpt, usd: gptSessionSpend, tint: PROVIDER_TINT.gpt },
+                { label: 'Gemini', glyph: PROVIDER_GLYPH.gemini, usd: geminiSessionSpend, tint: PROVIDER_TINT.gemini },
+                ...(kimiKey ? [{ label: 'Kimi', glyph: PROVIDER_GLYPH.kimi, usd: kimiSessionSpend, tint: PROVIDER_TINT.kimi }] : []),
+                ...(claudeKey ? [{ label: 'Claude', glyph: PROVIDER_GLYPH.anthropic, usd: claudeSessionSpend, tint: PROVIDER_TINT.anthropic }] : []),
+                ...(deepseekKey ? [{ label: 'DeepSeek', glyph: PROVIDER_GLYPH.deepseek, usd: deepseekSessionSpend, tint: PROVIDER_TINT.deepseek }] : []),
+                ...(zaiKey ? [{ label: 'GLM', glyph: PROVIDER_GLYPH.zai, usd: zaiSessionSpend, tint: PROVIDER_TINT.zai }] : []),
+                ...(alibabaKey ? [{ label: 'Qwen', glyph: PROVIDER_GLYPH.alibaba, usd: alibabaSessionSpend, tint: PROVIDER_TINT.alibaba }] : []),
+              ]} />
             ) : (
               /* v5.1.1 — two fixes in one line. The figure fell through to
                  xAI's spend for any space it did not name, so the Claude tab
@@ -3674,7 +3517,7 @@ export default function App() {
                  every other spend readout carries its provider's tint. It now
                  names Claude and Kimi, and takes the space tint so the chrome
                  agrees with the space you are in. */
-              activeDestination === 'tia' ? <TiaQuotaChip /> : activeDestination === 'hub' ? <HubSessionChip tint={SPACE_TINT[activeSpace]} /> : <>Session: <strong style={{ color: SPACE_TINT[activeSpace] }} data-session-spend={activeSpace}>{formatCost(
+              activeDestination === 'tia' ? <TiaQuotaChip /> : activeDestination === 'hub' ? <HubSessionChip tint={SPACE_TINT[activeSpace]} /> : <><span className="bar-word">Session: </span><strong style={{ color: SPACE_TINT[activeSpace] }} data-session-spend={activeSpace}>{formatCost(
                 activeSpace === 'gpt' ? gptSessionSpend
                 : activeSpace === 'gemini' ? geminiSessionSpend
                 : activeSpace === 'kimi' ? kimiSessionSpend
@@ -3685,8 +3528,8 @@ export default function App() {
                 : sessionSpend
               )}</strong></>
             )}
-            <span style={{ color: 'var(--border)', fontSize: 14 }}>·</span>
-            <span style={{ fontSize: 11, color: 'var(--text-dim)' }} title={lastExportAt ? `Full timestamp: ${new Date(lastExportAt).toLocaleString()}` : 'No exports yet — auto-exports every 10 generations'}>
+            <span className="bar-sep" aria-hidden>·</span>
+            <span className="bar-note" title={lastExportAt ? `Full timestamp: ${new Date(lastExportAt).toLocaleString()}` : 'No exports yet'}>
               {/* v5.1.1 — was `--accent-text`, which is a STATE colour and
                   near-black in the light theme, so this read as plain bold text
                   in every space. The space tint is the atmosphere colour. */}
@@ -3696,7 +3539,7 @@ export default function App() {
             </span>
             <button
               onClick={handleManualExport}
-              title="Export a JSON backup now (history + saved prompts)"
+              title={`Export a JSON backup now (history + saved prompts). Last export: ${formatExportTime(lastExportAt)}`}
               style={{
                 background: 'none', border: 'none', cursor: 'pointer',
                 color: 'var(--text-dimmer)', fontSize: 12, padding: '0 2px', lineHeight: 1,
@@ -3705,9 +3548,9 @@ export default function App() {
             {/* v3.6: archive-backup staleness. The JSON export above covers settings
                 and prompts; THIS one covers the library, and its loss is the only
                 unrecoverable one — so it gets a visible clock of its own. */}
-            <span style={{ color: 'var(--border)', fontSize: 14 }}>·</span>
-            {/* v6.8.2 Lane A §4.4 — a navigation utility in the LocAI nav-pill grammar (not a square ghost button). */}<button className={`locai-pill about-utility${page==='about-locai'?' on':''}`} aria-label="About LocAI" aria-current={page==='about-locai'?'page':undefined} title="How LocAI Works" onClick={()=>navigate('about-locai')}>ⓘ <span>About LocAI</span></button>
-            <button
+            <span className="bar-sep" aria-hidden>·</span>
+            {/* v6.8.2 Lane A §4.4 — a navigation utility in the LocAI nav-pill grammar (not a square ghost button). */}<button className={`locai-pill about-utility${page==='about-locai'?' on':''}`} aria-label="About LocAI" aria-current={page==='about-locai'?'page':undefined} title="How LocAI Works" onClick={()=>navigate('about-locai')}>ⓘ <span className="bar-label">About LocAI</span></button>
+            <button aria-label={archiveWords}
               onClick={() => { setWantBackupPanel(true); navigate('gallery'); }}
               title={lastArchiveAt
                 ? `Full archive backup taken ${new Date(lastArchiveAt).toLocaleString()} — anything older than ${ARCHIVE_STALE_DAYS} days is worth refreshing`
@@ -3722,9 +3565,7 @@ export default function App() {
                 display: 'flex', alignItems: 'center', gap: 5,
               }}
             >
-              ⛨ {archiveStale
-                ? (lastArchiveAt ? 'Archive backup out of date' : 'Archive never backed up')
-                : 'Archive backed up'}
+              ⛨ <span className="bar-label">{archiveWords}</span>
             </button>
           </div>
           <button className="btn btn-ghost btn-icon" onClick={handleLogout}>Log out</button>
@@ -3739,18 +3580,15 @@ export default function App() {
             page={page}
             destination={activeDestination}
             providerConnected={providerConnected}
-            compareMode={compareMode as NavCompareMode}
-            onNavigate={(p, cm) => {
+            onNavigate={(p) => {
               setStudioWelcome(false);
-              if (cm) setCompareMode(cm);
               navigate(p as Page);
             }}
-            onProviderNavigate={(provider, p, cm) => {
+            onProviderNavigate={(provider, p) => {
               const providerSpace = spaceForProvider(provider);
               if (!providerConnected[provider] || !providerSpace) {
                 setConnectionFocus(provider); navigate('connections'); return;
               }
-              if (cm) setCompareMode(cm);
               runSpaceTransition(providerSpace, p as Page);
             }}
             onLockedProvider={(provider) => { setConnectionFocus(provider); navigate('connections'); }}
@@ -3789,14 +3627,14 @@ export default function App() {
       {/* v6.8.2 Lane A — Decision Lab, Test Lab and About use the canonical page header like every other page. */}
       {!studioWelcome && page !== 'retired-local' && pageMeta.label && (
         <StudioPageHeader
-          space={isTiaPage(page) ? 'TIA' : `${spaceConfig(activeSpace).label} · ${page === 'compare' ? 'Side by side' : 'Studio'}`}
+          space={isTiaPage(page) ? 'TIA' : `${spaceConfig(activeSpace).label} · Studio`}
           page={pageMeta.label}
           surfaceKey={page}
           hint={pageMeta.hint}
         />
       )}
       {qualificationRouteError&&qualificationRequested&&<div className="research-route-notice" role="alert"><ResearchTargetPill draft={{packet:qualificationRequested.packet,originalBrief:packetBrief(qualificationRequested.packet)}}/><span>{qualificationRouteError}</span><button type="button" onClick={()=>routeQualificationPacket(qualificationRequested.surface,qualificationRequested.packet)}>Retry research handoff</button></div>}
-      {interactLinks[page] && (() => {
+      {interactLinks[page] && !archivedView(page) && (() => {
         const link = interactLinks[page];
         const entry = interactTable[link.space];
         const replies = (entry?.messages ?? []).slice(link.sinceIndex ?? 0).filter(m => m.role === 'assistant' && m.content.trim());
@@ -3880,10 +3718,9 @@ export default function App() {
               else void handleRedo(entry);
             })();
           }}
-          onLaunch={(space, target, cm, text) => {
+          onLaunch={(space, target, text) => {
             setStudioWelcome(false);
             if (space !== activeSpace) switchSpace(space);
-            if (cm) setCompareMode(cm);
             navigate(target as Page);
             // Hand the prompt over through the same injection path the prompt
             // library already uses, so every page consumes it the way it
@@ -3940,7 +3777,7 @@ export default function App() {
             ]}
           />
         </KeepAlive>
-        <KeepAlive show={page === 'compare-account' || page === 'roundtable-account'} where="compare-account" fill>
+        <KeepAlive show={page === 'roundtable-account'} where="roundtable-account" fill>
           <CompareAccountPage
             onSetLife={setLifetimeSpend}
             xai={sessionSpend}
@@ -4151,48 +3988,6 @@ export default function App() {
             refreshing={comfyRefreshing}
           />
         </KeepAlive>
-        <KeepAlive show={page === 'compare' && (compareMode === 't2v' || compareMode === 'i2v')} where="compare-video">
-          <CompareVideoPage
-            settingsRailEl={projectSettingsRailEl}
-            active={page === 'compare' && (compareMode === 't2v' || compareMode === 'i2v')}
-            mode={compareMode === 'i2v' ? 'i2v' : 't2v'}
-            hasKey={{ xai: !!apiKey, gpt: !!openaiKey, gemini: !!geminiKey }}
-            runVideo={runCompareVideo}
-            onGenerated={entry => addEntryFiled({ ...entry, originSurface: entry.originSurface || 'compare-video' })}
-            onSavePrompt={(text) => savePrompt(text, `compare-${compareMode}` as never)}
-            onSpend={(usd, provider) => addSpendFor(provider, usd)}
-          />
-        </KeepAlive>
-
-        <KeepAlive show={page === 'compare' && compareMode !== 't2v' && compareMode !== 'i2v'} where="compare">
-          <ComparePage
-            onRunAppTool={runAppTool}
-            apiKey={apiKey}
-            openaiKey={openaiKey}
-            geminiKey={geminiKey}
-            onGenerated={entry => addEntryFiled({ ...entry, originSurface: entry.originSurface || 'compare' })}
-            onSavePrompt={(text) => savePrompt(text, `compare-${compareMode}` as never)}
-            mode={compareMode === 't2v' || compareMode === 'i2v' ? 't2i' : compareMode}
-            onModeChange={setCompareMode}
-            // v4.8.4 B2 — this page stays MOUNTED behind the video tabs, and a
-            // mounted portal still writes to the shared rail host. Without this
-            // gate the hidden image-compare settings won the node and Text →
-            // Video offered you Imagine Image 2.0 at 1024x1024.
-            active={page === 'compare' && compareMode !== 't2v' && compareMode !== 'i2v'}
-            gptChatModels={gptModels.chat}
-            geminiChatModels={geminiModels.chat.length ? geminiModels.chat : FALLBACK_CHAT}
-            kimiKey={kimiKey}
-            kimiModels={kimiModels.map(m => ({ id: m.id, label: m.label }))}
-            claudeKey={claudeKey}
-            claudeChatModels={claudeModels.map(m => ({ id: m.id, label: m.label }))}
-            settingsRailEl={projectSettingsRailEl}
-            onSpend={(amount, provider) => addSpendFor(provider, amount)}
-            injectedPrompt={page === 'compare' ? injectedPrompt : ''}
-            onPromptConsumed={() => setInjectedPrompt('')}
-            mcpServers={mcpServers}
-            onMcpChange={setMcpServers}
-          />
-        </KeepAlive>
         <KeepAlive show={page === 'gpt-code'} where='gpt-code'>
           <ConversationRail surfaceKey="gpt-code" showMode={false} />
           <ChatPage qualificationInsertion={qualificationInsertion?.surface==='interact'?qualificationInsertion:null} onQualificationInserted={error=>qualificationInsertion?.resolve(error)} sessionKey="gpt-code" scopeKey={gptCodeScope} provider="gpt"
@@ -4374,7 +4169,7 @@ export default function App() {
             column. Roundtable owns its own scrolling, so the mount must hand it
             the leftover height after the page header rather than letting it
             guess with viewport math. Still display-toggled only (5.3). */}
-        <KeepAlive show={page === 'roundtable'} where="compare-projects" fill>
+        <KeepAlive show={page === 'roundtable'} where="roundtable" fill>
           <RoundtableWorkspace
             qualificationInsertion={qualificationInsertion?.surface==='roundtable'?qualificationInsertion:null}
             onQualificationInserted={error=>qualificationInsertion?.resolve(error)}
@@ -5083,7 +4878,10 @@ export default function App() {
         ) : undefined}
         emptyNote={"This page's own controls sit in the bar at the bottom of the canvas."}
       >
-      {page === 'chat' ? (
+      {/* The panels below change the live chat (its model, Clear chat): not while an archived one is on the page. */}
+      {archivedView(page) ? (
+        <p className="srail-empty">This chat is archived. Its settings come back when you restore it.</p>
+      ) : page === 'chat' ? (
         <ChatConfigPanel
           /* v5.2.4.1 — WAS OMITTED, so this rail rendered `provider`'s
              default. It happened to be 'xai' and these ARE the xAI mounts, so
@@ -5285,10 +5083,8 @@ export default function App() {
           // something to silently discard.
           onAppendPrompt={(t) => setCodeInput((codeInput.trim() ? codeInput.trimEnd() + '\n\n' : '') + t)}
         />
-      ) : (page === 'projects' || page === 'gpt-projects' || page === 'gemini-projects' || page === 'kimi-projects' || page === 'claude-projects' || page === 'compare' || page === 'gallery' || page === 'reference-builder' || page === 'roundtable' || page === 'hub' || page === 'hub-queue' || page === 'hub-ledger' || page === 'hub-account' || page === 'projects-account' || tiaStagePage) ? (
+      ) : (page === 'projects' || page === 'gpt-projects' || page === 'gemini-projects' || page === 'kimi-projects' || page === 'claude-projects' || page === 'gallery' || page === 'reference-builder' || page === 'roundtable' || page === 'hub' || page === 'hub-queue' || page === 'hub-ledger' || page === 'hub-account' || page === 'projects-account' || tiaStagePage) ? (
         /* v4.3.4.2: ProjectWorkspace portals model+tools into this node.
-           v4.8.3.2: Compare chat/generate also portal settings here so StudioRail
-           hasPanel is true (empty note was showing because studio mode fell through to null).
            v4.10: Gallery and Reference Builder portal their own rail content here too. */
         <div ref={setProjectSettingsRailEl} className="project-settings-rail-host" />
       ) : (
@@ -5316,7 +5112,7 @@ export default function App() {
               type="password"
               value={keyDraft}
               onChange={e => setKeyDraft(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter' && keyDraft.trim().startsWith('sk-')) { localStorage.setItem('grok-studio-openai-key', keyDraft.trim()); setOpenaiKey(keyDraft.trim()); setKeyDraft(''); setShowKeyModal(false); runSpaceTransition(pendingSpace); } }}
+              onKeyDown={e => { if (e.key === 'Enter' && keyDraft.trim().startsWith('sk-')) { localStorage.setItem('grok-studio-openai-key', keyDraft.trim()); setOpenaiKey(keyDraft.trim()); setKeyDraft(''); setShowKeyModal(false); runSpaceTransition('gpt'); } }}
               placeholder="sk-…"
               autoFocus
               style={{ width: '100%', fontSize: 13, fontFamily: 'var(--font-mono)', padding: '9px 12px', marginBottom: 12 }}
@@ -5331,7 +5127,7 @@ export default function App() {
                   setOpenaiKey(k);
                   setKeyDraft('');
                   setShowKeyModal(false);
-                  runSpaceTransition(pendingSpace);
+                  runSpaceTransition('gpt');
                 }}>Enter →</button>
             </div>
           </div>

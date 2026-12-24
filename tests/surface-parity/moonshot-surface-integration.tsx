@@ -3,9 +3,7 @@ import { connections, role } from '../support/fixtures';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import TestRenderer from 'react-test-renderer';
-import { createRoot } from 'react-dom/client';
 import { ToolsSection } from '../../src/components/ChatConfigPanel';
-import { ComparePage } from '../../src/pages/Compare';
 import { makeOpenAiCompatSenderFactory, makeRunRoundtableSpeaker } from '../../src/utils/senders';
 import { ensureJobsLoaded, newJob, setJobs, runHubWorkerTurn } from '../../src/utils/hub';
 import { ensureProjectsLoaded, setProjects } from '../../src/utils/projectStore';
@@ -17,7 +15,7 @@ const original=globalThis.fetch;
 const deps={apiKey:'',deepseekKey:'',zaiKey:'',alibabaKey:'',alibabaApiBase:'',claudeKey:'',geminiKey:'',kimiKey:'fixture',mcpServers:[],openaiKey:'',pendingToolCalls:{current:[]},xaiPriceFor:()=>null};
 const sent:any[]=[];
 const response=(delta:unknown,finish_reason:string)=>new Response(`data: ${JSON.stringify({choices:[{delta,finish_reason}],usage:{prompt_tokens:20,completion_tokens:4}})}\n\ndata: [DONE]\n\n`);
-const proof=(id:string,run:()=>Promise<void>)=>provesAsync({claim:['tools.kimi_native_search','v6821.roundtable.unknown_spend_separation'],id:`v6821c3.${id}`,evidence:['production-mount','production-callsite','wire-request','production-behavior'],sourceRef:'canonical capability query + ToolsSection + ComparePage + Projects sender + runHubWorkerTurn → shared service broker'},run);
+const proof=(id:string,run:()=>Promise<void>)=>provesAsync({claim:['tools.kimi_native_search','v6821.roundtable.unknown_spend_separation'],id:`v6821c3.${id}`,evidence:['production-mount','production-callsite','wire-request','production-behavior'],sourceRef:'canonical capability query + ToolsSection + Projects sender + runHubWorkerTurn → shared service broker'},run);
 globalThis.fetch=async(url,init)=>{
  const body=JSON.parse(String(init?.body));sent.push({url:String(url),body});
  if(String(url).includes('/tools/'))return Response.json(String(url).endsWith('fetch')?{url:'https://example.com',markdown:'Verified source',title:'Source'}:{search_results:[{title:'Verified result',snippet:'Answer 42'}]});
@@ -46,16 +44,5 @@ await proof('projects_and_hub_real_senders',async()=>{
  await runHubWorkerTurn({runTurn:makeRunRoundtableSpeaker(deps),onSpend:()=>{},getConnections:()=>connections},job,worker,task,'Answer with evidence.','Find 42',new AbortController().signal);
  const row=getRequestTrace().findLast(r=>r.surface==='hub'&&/tools\//.test(r.endpoint??''))!;assert.equal(row.usage?.billing?.services?.[0].authorityId,'kimi.search_pro');assert.equal(row.budgets?.length,2,'job and role holds');assert.equal(row.usage?.provenance?.jobId,job.id);assert.equal(row.usage?.provenance?.logicalRoleId,worker.id);
 });
-await proof('compare_real_mount_search_accounting_and_busy_lifecycle',async()=>{
- const host=document.createElement('div'),rail=document.createElement('div');document.body.append(host,rail);const root=createRoot(host);const charges:number[]=[];
- try {
-  await act(async()=>{root.render(<ComparePage apiKey="" openaiKey="" kimiKey="fixture" mode="chat" injectedPrompt="Search for 42" onPromptConsumed={()=>{}} settingsRailEl={rail} onGenerated={()=>{}} onSavePrompt={()=>{}} onSpend={(usd)=>charges.push(usd)}/>);await new Promise(r=>setTimeout(r,30));});
-  const toggle=Array.from(rail.querySelectorAll('button')).find(n=>String(n.getAttribute('aria-label')).startsWith('Search Basic:'))!;assert.ok(toggle,'Kimi tool choice is in the real settings rail');await act(async()=>toggle.click());
-  const button=Array.from(host.querySelectorAll('button')).find(n=>String(n.title).startsWith('Send this prompt to all'))!;assert.ok(button);assert.equal(button.disabled,false,'Kimi-only Compare can execute');
-  await act(async()=>{button.click();await new Promise(r=>setTimeout(r,150));});
-  assert.match(host.textContent??'',/Web used: Search Basic · \$0.002/);assert.match(host.textContent??'',/answer 42/);assert.equal(charges.length,3,'both inference hops plus service');assert.equal(charges[1],.002);
- }finally{await act(async()=>root.unmount());host.remove();rail.remove();}
-});
-
 } finally {globalThis.fetch=original;}
-finishEvidenceSuite('Moonshot discovery, controls, Compare, Projects and approved Hub execution · $0');
+finishEvidenceSuite('Moonshot discovery, controls, Projects and approved Hub execution · $0');

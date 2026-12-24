@@ -90,14 +90,12 @@ async (
          all — that is a fact about those APIs, not a gap here. */
       /* ⚠️ v5.3.2.1 — THE ENGINE FOLLOWS THE MODEL THAT ASKED, NOT THE TAB.
          This keyed on `activeSpace`, which is the same thing as the asker in a
-         single-provider space and is why it looked right from v5.2.7.3. In
-         Compare and the Roundtable `activeSpace` is 'compare' for every pane
-         and every seat, so all five fell through to xAI: Grok borrowed from
-         itself, GPT borrowed from a competitor, and the Gallery recorded xAI
-         for requests four other models made.
-         `borrowed` was wrong in the other direction for the same reason — it
-         compared against the tab, so xAI's own pane inside Compare reported
-         itself as borrowing. Borrowed means the ASKER has no engine. */
+         single-provider space and is why it looked right from v5.2.7.3. In the
+         Roundtable `activeSpace` is the same for every seat, so all of them fell
+         through to xAI: GPT borrowed from a competitor, and the Gallery recorded
+         xAI for requests other models made.
+         `borrowed` was wrong for the same reason: it compared against the tab.
+         Borrowed means the ASKER has no engine. */
       const asker = askedBy === 'openai' ? 'gpt' : (askedBy || activeSpace);
       const imageSpace: 'gemini' | 'gpt' | 'xai' =
         asker === 'gemini' ? 'gemini'

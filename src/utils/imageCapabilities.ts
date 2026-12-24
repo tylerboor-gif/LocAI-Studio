@@ -1,6 +1,5 @@
 // ── Image capability registry (v4.2) ─────────────────────────────────────────
-// The companion to videoCapabilities.ts. Same decision, same shape: one curated
-// registry describing what each model actually does, rather than a bare list of
+// One curated registry describing what each model actually does, rather than a bare list of
 // IDs in a <select> that tells you nothing about which to pick.
 //
 // PROVENANCE — this matters more than the contents. Every id below was read out
@@ -159,8 +158,7 @@ export function imageModel(modelId: string): ImageModel | null {
 
 /**
  * Pre-flight estimate for a run. Returns null when the model is unpriced, so
- * callers can print "unpriced" instead of a confident and wrong $0.00 —
- * the same contract videoCapabilities.estimateRun uses.
+ * callers can print "unpriced" instead of a confident and wrong $0.00.
  */
 /**
  * ⚠️ v5.3.0 — THE READER THIS FILE HAD BEEN WAITING FOR.

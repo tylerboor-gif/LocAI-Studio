@@ -1,8 +1,9 @@
-import { buildNative } from './tai-native/build.mjs';
+import { APPS, buildNative } from './tai-native/build.mjs';
 
-const NAMES = { voice: 'LocAI Voice', senses: 'LocAI Senses', browser: 'LocAI Browser', shape: 'LocAI Shape' };
 const WHY = { sources: 'its sources changed', os: 'macOS changed', sdk: 'the SDK changed', compiler: 'the compiler changed', 'sdk-features': 'the SDK features changed' };
-const nameOf = (app) => NAMES[app] ?? app;
+/** An app's name as it is on the Mac, from the build's own list. v6.8.8.13 s2 (Gate 0.1): a second list here did not know LocAI
+ *  Vault, so the line said "vault". */
+const nameOf = (app) => APPS[app]?.bundle.replace(/\.app$/, '') ?? app;
 
 /** v6.8.8.6 session 2 Gate H: the line says what this run built and what it reused, from the build report itself. */
 export function readyLine(report) {

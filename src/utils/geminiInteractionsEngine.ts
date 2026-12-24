@@ -10,7 +10,7 @@ import { stableToolDefinitions } from './promptCache';
 // The v6.6.6.9 `geminiInteractions.ts` helper was a creative-media shim: it POSTed
 // image/video bodies and hunted outputs recursively. It could not carry a chat
 // turn. This module is the real transport for Interact / Projects / Roundtable /
-// Hub / Compare: input serialization, a TYPED step parser, SSE streaming, the
+// Hub: input serialization, a TYPED step parser, SSE streaming, the
 // function-call loop, usage settlement — and the piece that makes `store:false`
 // honest: the PROVIDER CONTINUATION ENVELOPE.
 //
@@ -26,7 +26,7 @@ import { stableToolDefinitions } from './promptCache';
 // Wire facts are from Google's Interactions / streaming / thinking / API-version
 // pages (verified 2026-09-29) — see the RESUME notes; nothing here is guessed.
 
-import { inferenceFetch, settleInferenceResponse, rememberBilledContinuation, type BudgetInput } from './inferenceBroker';
+import { inferenceFetch, settleInferenceResponse, rememberBilledContinuation, carryInterruptedUsage, type BudgetInput } from './inferenceBroker';
 import { chatContextManifest, newActionId, type ContextManifestItem, type RequestKind, type UsageReceipt } from './requestTrace';
 import { readWithWatchdog, StreamStallError, STREAM_IDLE_MS } from './streamWatchdog';
 import {
@@ -670,6 +670,7 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
   let measured: { model: string; tokens: number; steps: number } | undefined;
   const hostedInput = !!(req.tools?.googleSearch || req.tools?.imageSearch || req.tools?.codeExecution || req.tools?.urlContext || req.tools?.mapsGrounding || req.tools?.fileSearchStore || req.tools?.computerUse);
 
+  try {
   for (let round = 0; ; round++) {
     const roundsLeft = maxRounds - round;
     const midLoop = round > 0 && roundsLeft > 0;
@@ -767,6 +768,12 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
     } else {
       data = await res.json();
     }
+    } catch (error) {
+      /* v6.8.8.13 s2 (C2): stopped or dropped inside the reply. Google counts at the end, so this request is unresolved, not free. */
+      const receipt: UsageReceipt = { confidence: 'unknown', source: 'Stopped before Google reported any usage: unresolved', billing: { pricingConfidence: 'unknown', reconciliationStatus: 'partial' } };
+      settleInferenceResponse(res, receipt, { status: req.signal?.aborted ? 'aborted' : 'unknown' });
+      usageReceipts.push(receipt);
+      throw error;
     } finally { releaseGuard?.(); }   // Stop stays attached until the body is fully read
     const parsed = parseInteraction(data);
     if (parsed.status === 'failed') throw new Error(data?.error?.message || 'Gemini reported the interaction failed.');
@@ -854,6 +861,7 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
     statefulNext = answered;
     if (req.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
   }
+  } catch (error) { throw carryInterruptedUsage(error, usageReceipts); }   // v6.8.8.13 s2 (C2): what the turn had cost goes with the error
 
   const steps = turnSteps;
   return {

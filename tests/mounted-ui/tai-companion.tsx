@@ -66,7 +66,7 @@ proves({ claim: 'plan.35.18', id: "v681.tai.model_deterministic", evidence: "pro
   assert.ok(Array.from(d).every((x) => x >= 0), "the network is connected, so ripples reach every node");
   for (const tier of ["high", "balanced", "low"] as const) assert.equal(buildTaiGraph(TAI_QUALITY[tier].nodes).n, TAI_QUALITY[tier].nodes);
   assert.equal(clusterForDestination("generate"), "generate");
-  assert.equal(clusterForDestination("compare"), "collaborate");
+  assert.equal(clusterForDestination("compare"), null, "the retired Compare space is no lobe");
   assert.equal(clusterForDestination("roundtable"), "collaborate");
   assert.equal(clusterForDestination("gallery"), null, "Gallery and Accounts are not routing lobes");
 });

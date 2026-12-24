@@ -14,16 +14,11 @@
 import type { SpaceId } from './spaces';
 import { TIA_PAGES } from './utils/tai/hostBridge';
 
-/** Compare renders one page and switches sub-mode, unlike every other space. */
-export type CompareMode = 't2i' | 'i2i' | 'chat' | 't2v' | 'i2v';
-
 export interface NavItem {
   /** Page id, matching App's Page union. Kept as string so nav.ts stays free of App. */
   page: string;
   icon: string;
   label: string;
-  /** Compare only: the sub-mode this item selects on the single `compare` page. */
-  compareMode?: CompareMode;
   /** Longer explanation, surfaced as a title attribute. */
   hint?: string;
 }
@@ -201,35 +196,8 @@ export const SPACE_NAV: Record<SpaceId, NavGroup[]> = {
       { page: 'releases', icon: '≡', label: 'Release Notes' },
     ] },
   ],
-  compare: [
-    // v4.8.1: Align with every other space — Interact group for conversation
-    // surfaces. Roundtable + side-by-side Chat live here. Generate modes stay
-    // in their own group so the sidebar stays scannable.
-    { label: 'Interact', items: [
-      { page: 'compare', icon: '◫', label: 'Chat', compareMode: 'chat',
-        // v5.3.1 — was "four independent answers". Compare chat has FIVE panes,
-        // and only three of them are unconditional: Claude and Kimi appear with
-        // their keys. So a fixed number is wrong in both directions depending on
-        // whose keys are in. It no longer counts. (The 2i and 2v hints below are
-        // correct as written — those tabs really do have three panes.)
-        hint: 'One prompt, every model answers independently — no cross-talk' },
-    ] },
-    { label: 'Generate', items: [
-      { page: 'compare', icon: '✦', label: 'Text → Image', compareMode: 't2i' },
-      { page: 'compare', icon: '◨', label: 'Image → Image', compareMode: 'i2i' },
-      { page: 'compare', icon: '▶', label: 'Text → Video', compareMode: 't2v' },
-      { page: 'compare', icon: '◼▶', label: 'Image → Video', compareMode: 'i2v' },
-    ] },
-    { label: 'Archive', items: [
-      // v5.0.2 — Compare had no route to an account page at all, so the only
-      // way to check spend from here was to leave the space. It deliberately
-      // does NOT reuse a provider's account tab: those are four different
-      // pages with four different key forms, and picking one would imply
-      // Compare belongs to that provider. This is a Compare-shaped view —
-      // every provider's running spend at once, plus diagnostics.
-      { page: 'compare-account', icon: '◐', label: 'Account' },
-    ] },
-  ],
+  // Retired. It has no pages of its own: every old route opens the Roundtable (spaces.ts `replacedBy`).
+  compare: [],
   forge: [
     { label: 'Generate', items: [
       { page: 'forge-txt2img', icon: '✦', label: 'Text → Image' },
@@ -292,27 +260,24 @@ export const INTENTS: Array<{ id: Intent; icon: string; label: string; blurb: st
 ];
 
 /** Landing page for an intent within a space, or null if the space cannot do it. */
-const INTENT_ROUTE: Record<Intent, Partial<Record<SpaceId, { page: string; compareMode?: CompareMode }>>> = {
+const INTENT_ROUTE: Record<Intent, Partial<Record<SpaceId, { page: string }>>> = {
   image: {
     xai: { page: 'text-to-image' },
     gpt: { page: 'gpt-image' },
     gemini: { page: 'gemini-image' },
     forge: { page: 'forge-txt2img' },
     comfy: { page: 'comfy-txt2img' },
-    compare: { page: 'compare', compareMode: 't2i' },
   },
   video: {
     xai: { page: 'text-to-video' },
     gpt: { page: 'gpt-video' },
     gemini: { page: 'gemini-video' },
-    compare: { page: 'compare', compareMode: 't2v' },
   },
   chat: {
     xai: { page: 'chat' },
     gpt: { page: 'gpt-chat' },
     gemini: { page: 'gemini-chat' },
     kimi: { page: 'kimi-chat' },
-    compare: { page: 'compare', compareMode: 'chat' },
   },
   /* v6.6.5 §19 — Code is a mode, so the Code intent lands on the provider's
      conversation surface, where the owner picks or starts a Coding
@@ -326,7 +291,7 @@ const INTENT_ROUTE: Record<Intent, Partial<Record<SpaceId, { page: string; compa
     alibaba: { page: 'alibaba-chat' },
   },
   roundtable: {
-    compare: { page: 'compare-projects' },
+    roundtable: { page: 'roundtable' },
   },
 };
 
@@ -337,7 +302,7 @@ export function spacesForIntent(intent: Intent, order: SpaceId[]): SpaceId[] {
   return order.filter(id => table[id]);
 }
 
-export function routeForIntent(intent: Intent, space: SpaceId): { page: string; compareMode?: CompareMode } | null {
+export function routeForIntent(intent: Intent, space: SpaceId): { page: string } | null {
   return INTENT_ROUTE[intent][space] ?? null;
 }
 

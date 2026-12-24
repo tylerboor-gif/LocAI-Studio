@@ -66,6 +66,10 @@ import { ExportButton } from './ExportButton';
 import { encode } from 'gpt-tokenizer';
 import { toolsFor } from '../utils/toolCapabilities';
 import { snapToolFlags } from '../utils/railFor';
+import { takeInterruptedUsage } from '../utils/inferenceBroker';
+import { outputLimitNotice } from '../utils/anthropic';
+import { toolSwitchesFor, SAVED_TOOL_ALIASES } from '../utils/modelRequestOptions';
+import { usageSpendTruth } from '../utils/hubSpendTruth';
 import { shouldRecoverSeat, applyRecoveryPolicy } from '../utils/hubRecovery';
 import { createPortal } from 'react-dom';
 import type { Effort } from '../utils/modelCapabilities';
@@ -79,7 +83,7 @@ import { resolveRoster, rosterLabel } from '../utils/rosters';
 import type { ProviderConnection } from '../utils/providerConnections';
 import { ApprovalHost } from './ApprovalHost';
 import { WorkLogPanel } from './WorkLogPanel';
-import { COMPARE_PROVIDERS } from '../pages/CompareAccount';
+import { SEAT_PROVIDERS } from '../pages/CompareAccount';
 import { HandoffBanner, type LinkedTickets } from './HandoffBanner';
 import { attachReplyAsDiagnosis, dossierMarkdown, ticketBlock, subscribeHandoffs, takePendingHandoff, type WorkHandoffRequest } from '../utils/workHandoff';
 import { roomFindings } from '../utils/roundtableFindings';
@@ -104,13 +108,9 @@ function focusComposer(e: React.MouseEvent<HTMLDivElement>) {
 
 
 // ── Roundtable workspace (v3.10) ─────────────────────────────────────────────
-// Compare's Projects tab. Four providers in ONE conversation rather than four
-// parallel panes — they hear each other and answer in turn.
-//
-// Laid out like a normal chat tab, NOT like the Compare chat tab: a single
-// transcript, speaker-attributed bubbles, config in the sidebar. Compare's
-// side-by-side columns answer "who says it better"; this answers "what do they
-// work out together", and those want different shapes.
+// Several providers in ONE conversation: they hear each other and answer in
+// turn. Laid out like a normal chat tab: a single transcript, speaker-attributed
+// bubbles, config in the sidebar.
 
 export interface SpeakerRunArgs {
   execution?: import('../utils/executionBinding').ExecutionBinding;
@@ -134,6 +134,8 @@ export interface SpeakerRunArgs {
    *  so a caller that sends nothing gets the pre-5.2.2 constants. */
   temperature?: number;
   maxTokens?: number;
+  /** Nobody chose `maxTokens`: under a strict budget it may shrink to fit (v6.8.8.13 s2). */
+  capIsDefault?: boolean;
   effort?: Effort;
   thinkingMode?: 'adaptive' | 'budget' | 'off';
   /** v6.6.6.6 Gate E3 — Fast Mode, only ever set from an admitted Hub request. */
@@ -201,7 +203,7 @@ interface Props {
   onStartHubJob?: (req: import('../utils/hubBrief').BriefJobRequest) => void;
   /**
    * v6.4.8 — project.spend stays the room total. This is the shared
-   * ledger/telemetry/session-float seam so Compare chips and Global Ledger
+   * ledger/telemetry/session-float seam so the session chips and Global Ledger
    * see the same seat charge. Absent = project total only (tests).
    */
   onSeatSpend?: (charge: {
@@ -234,6 +236,7 @@ interface Props {
   onRunAppTool?: (name: string, args: Record<string, unknown>, onImage?: (uri: string) => void, by?: string, askedBy?: string) => Promise<string>;
 }
 
+/** The store key the tables have always been saved under (it predates the Roundtable's own tab). Never rename it. */
 const PROVIDER = 'compare' as const;
 /** v6.6.3.1 — BUILD_PLAN.md preselected when present, else every durable file. */
 function defaultHubPick(files: ChatProject['files']): string[] {
@@ -672,6 +675,13 @@ export function RoundtableWorkspace({
         let seatFailed = false; let failureReason=''; let completedWarning='';
         let turnFailure: import('./ConversationFailure').StructuredConversationFailure | undefined;
         const produced: import('../types').ProducedFile[] = [];
+        /* v6.8.8.13 s2 (C2): a seat that was stopped, or failed, after its request had left still cost something. */
+        const bookEnded = (e: unknown) => {
+          const receipt = takeInterruptedUsage(e);
+          if (!receipt) return;
+          receipts.push(receipt); cost += usageSpendTruth(receipt).knownUsd;
+          usedIn += receipt.inputTokens ?? 0; usedOut += receipt.outputTokens ?? 0;
+        };
         const countedTool = runSeatTool(speaker, model, turnId, f => produced.push(f));
         const onFileTool = async (name: string, args: Record<string, unknown>) => {
           toolCalls += 1;
@@ -719,14 +729,19 @@ export function RoundtableWorkspace({
           });
         } catch (e) {
           seatFailed = true;
-          if (ctrl.signal.aborted) break;
-          turnFailure = structuredConversationFailure(e, { provider: speaker, model });
+          bookEnded(e);
+          /* Stopped before anything left: nothing was said and nothing is owed. Otherwise what he saw and what it cost are kept
+             (they were both thrown away, and the seat's spend read $0.00). */
+          if (ctrl.signal.aborted && !receipts.length && !acc.trim()) break;
+          turnFailure = structuredConversationFailure(e, { provider: speaker, model, ...(ctrl.signal.aborted ? { sentToProvider: true } : {}) });
           const failure = turnFailure.safeMessage; failureReason=failure;
           /* v6.8.2.2 Lane B — a spend refusal is recorded ON THIS SEAT in one compact line (never a cloned banner).
              `request` scope: this seat alone; the next seat is still evaluated. `operation` scope: stop new dispatch and
              summarize once after the loop. Provider/network/tool failures are reported as themselves, never as budget. */
-          const scope = refusalScopeOf(e);
-          if (scope) {
+          const scope = ctrl.signal.aborted ? undefined : refusalScopeOf(e);
+          if (ctrl.signal.aborted) {
+            acc = acc.trim() ? `${acc}\n\n_[Stopped.]_` : `_[Stopped before ${SPEAKER_META[speaker].label} answered.]_`;
+          } else if (scope) {
             const line = spendRefusalLine(e, { speaker: SPEAKER_META[speaker].label, model, posture, projectedUpperUsd, outputAllowance, estimatedInputTokens, rate: nextRate ?? null });
             failureReason = line; turnFailure = { ...turnFailure, safeMessage: line };
             if (scope === 'operation') operationStop = { line, resolution: posture.mode === 'hard' ? 'Switch to Advisory to continue, or send another message to start a new continuation. The unresolved charge stays on the ledger either way.' : 'Send another message to start a new continuation.' };
@@ -789,6 +804,7 @@ export function RoundtableWorkspace({
               });
               seatFailed = false; turnFailure = undefined; failureReason = '';
             } catch (e) {
+              bookEnded(e);
               turnFailure = structuredConversationFailure(e, { provider: speaker, model }); failureReason = turnFailure.safeMessage;
               seatFailed = true;
               // The retry is a courtesy. If it fails, the placeholder below is
@@ -801,6 +817,8 @@ export function RoundtableWorkspace({
         // emit only a tool call and no prose. That is a real event and worth
         // showing, so it is recorded with visible text rather than dropped.
         const terminal = shouldRecoverSeat(acc, toolCalls, finishReason);
+        /* v6.8.8.13 s2 (C3): still at the cap after the one continuation. Said in the answer, not only in the seat's dot. */
+        if (!seatFailed && terminal.failureClass === 'truncated') acc = `${acc.trim() ? `${acc}\n\n` : ''}${outputLimitNotice(outputAllowance)}`;
         setSeatOutcomes(prev => ({ ...prev, [speaker]: seatFailed ? 'failed' : terminal.failureClass === 'truncated' ? 'truncated' : terminal.recover ? 'unsettled' : 'success' }));
         const acc2 = acc.trim()
           ? acc
@@ -858,6 +876,7 @@ export function RoundtableWorkspace({
         }
         setActiveTurn(undefined);
         setStreaming('');
+        if (ctrl.signal.aborted) break;
       }
     } finally {
       if(live.slice(lastHumanIndex(live)+1).some(m=>m.participation?.status==='completed')&&live.slice(lastHumanIndex(live)+1).some(m=>m.participation?.status==='skipped'))setError('');
@@ -1181,7 +1200,7 @@ export function RoundtableWorkspace({
           );
         })() : null}
         <div hidden={view==='home'} className="pane-glass rt-transcript" data-transcript-clearance={composerH} ref={scrollRef} style={{
-          // v5.0.2 — glass, matching Compare's side-by-side panes.
+          // v5.0.2 — glass.
           flex: 1, minHeight: 0, overflowY: 'auto', borderRadius: 14,
           // v4.8.1: only reserve the Continue banner height when it is actually
           // present. Permanent +56 left a dead band under the last bubble and
@@ -1280,7 +1299,7 @@ export function RoundtableWorkspace({
                 borderLeft: `2px solid ${SPEAKER_META[nowSpeaking].tint}`,
               }}>{streaming ? <InterleavedTurn turn={`rt-${nowSpeaking}`} content={streaming} /> : '…'}
                 {seatImages.map((uri, i) => (
-                  <img key={i} src={uri} alt="" className="cmp-pane-img" />
+                  <img key={i} src={uri} alt="" className="seat-img" />
                 ))}
                 <TurnPulse speaker={nowSpeaking} live label="Working…" />
               </div>
@@ -1290,8 +1309,7 @@ export function RoundtableWorkspace({
           {/* v5.3.1 — one host per seat, in the transcript where the turn is.
               A roundtable runs its speakers in sequence, so at most one is ever
               waiting; scoping per seat anyway means the card names who asked,
-              and it is the shape the Hub's parallel roles will need. Same
-              reasoning as Compare, which really does have five at once. */}
+              and it is the shape the Hub's parallel roles will need. */}
           {available.map(sp => (
             <ApprovalHost key={sp} scope={approvalScopeFor(sp)} layout="compact" />
           ))}
@@ -1500,7 +1518,7 @@ export function RoundtableWorkspace({
                       {(() => {
                         const providerKey: ProviderKey = registryKeyFor(sp);
                         const seatModel = cfg.models[sp] ?? models[sp]?.[0]?.id ?? '';
-                        const specs = toolsFor(providerKey, seatModel);
+                        const specs = toolSwitchesFor(providerKey, seatModel, 'roundtable');
                         const webTruth = sp === 'alibaba' ? capabilityState('alibaba', seatModel, 'hostedWebSearch') : null;
                         if (specs.length === 0) {
                           return <span style={{ fontSize: 10, color: 'var(--text-dimmer)' }}>{webTruth?.state === 'unknown' ? 'Web availability unknown · account/region not qualified' : 'No hosted tools'}</span>;
@@ -1508,7 +1526,8 @@ export function RoundtableWorkspace({
                         return specs.map(spec => {
                           const key = spec.id;
                           const tools = cfg.tools?.[sp] ?? {};
-                          const onT = !!(tools as Record<string, boolean>)[key];
+                          const saved = SAVED_TOOL_ALIASES[key];   // an older table saved Gemini's search and code under other names
+                          const onT = !!(tools as Record<string, boolean>)[key] || !!(saved && tools[saved]);
                           // Short labels for the compact speaker chips
                           const short: Record<string, string> = {
                             webSearch: 'Web', webSearchPro: 'Pro', codeInterpreter: 'Code', xSearch: 'X',
@@ -1522,7 +1541,7 @@ export function RoundtableWorkspace({
                             <span key={key}><button type="button"
                               onClick={() => {
                                 const prev = cfg.tools ?? {};
-                                const cur = { ...(prev[sp] ?? {}), [key]: !onT };
+                                const cur = { ...(prev[sp] ?? {}), [key]: !onT, ...(saved ? { [saved]: false } : {}) };
                                 patchRoundtable({ tools: { ...prev, [sp]: cur } });
                               }}
                               style={{
@@ -1896,9 +1915,8 @@ export function RoundtableWorkspace({
             onMcpChange={onMcpChange}
           />
           {/* v5.3.2 — seats can run this app's tools since 5.3.1, so the rail
-              needs the log that shows what they ran. Scoped to every seat rather
-              than one provider, for the same reason Compare's is. */}
-          <WorkLogPanel provider={COMPARE_PROVIDERS} startOpen />
+              needs the log that shows what they ran, scoped to every seat. */}
+          <WorkLogPanel provider={SEAT_PROVIDERS} startOpen />
         </>,
         settingsRailEl,
       )}

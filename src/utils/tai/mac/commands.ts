@@ -35,7 +35,6 @@ import { typeInApp, pressInApp, typingChoice, pressingChoice, HANDS_STEPS_REVIEW
 import { handsActConsent, handsControlCategory, handsPressConsent, HANDS_CURABLE_CODES, handsCureClause } from '../../../../scripts/tai-native/hands-acts.mjs';
 import { requestToolApproval } from '../../toolApproval';
 import { musicLibraryOn } from './musicLibrary';
-import { cloudBlockedReason } from '../cloudPrefs';
 import { MEDIA_CONTROL_PAGE_DEADLINE_MS, MEDIA_PLAY_PAGE_DEADLINE_MS, MEDIA_STATE_PAGE_DEADLINE_MS } from '../../../../scripts/tai-native/media-limits.mjs';
 import { askHer, herOrLocai, type HerAsk, type HerOutcome } from './herWords';   // v6.8.8.9 s7 (Gate N)
 import { replayRunning } from '../telemetry/replayGate';   // v6.8.8.9 s8 (0.3)
@@ -91,7 +90,7 @@ registerCapabilityExecutor(MEDIA_CAPABILITY, async (args, { signal }) => {
 
 /* C2: something he named to play. Music plays it from his library by its own scripting (LocAI Senses' `media` module, op
    `play`); when it is not there, Senses opens Music's search for it. Spotify: its search. TV is not offered. */
-registerCapabilityExecutor(MEDIA_PLAY_CAPABILITY, async (args, { signal }) => {
+registerCapabilityExecutor(MEDIA_PLAY_CAPABILITY, async (args, { signal, stays }) => {
   const app = String(args.app ?? ''), what = playWhat(args.what), kind = String(args.kind ?? 'unsure');
   if (!(PLAY_APPS as readonly string[]).includes(app) || !what || !(PLAY_KINDS as readonly string[]).includes(kind)) throw new Error('She can play something you name in Music or Spotify only.');
   // v6.8.8.8 s8 (X1): LocAI Senses ends Music's script at its own bound (media-limits.mjs), well inside this deadline, and
@@ -100,8 +99,8 @@ registerCapabilityExecutor(MEDIA_PLAY_CAPABILITY, async (args, { signal }) => {
      (by the one rule; else the one name a letter or two off, by its length; else Music's search, as before) and says which
      (`name`, `matchedBy`). Without it, as before. */
   const library = app === 'music' && args.library === true;
-  // v6.8.8.13 s1 (Gate 0.3): with Zero-egress on, what he names is looked for in his library only; Spotify is a search and nothing else.
-  const stays = cloudBlockedReason();
+  // v6.8.8.13 s1 (Gate 0.3): when nothing may leave this Mac (`stays`: Zero-egress on, or an automation he keeps on this Mac), what he
+  // names is looked for in his library only; Spotify is a search and nothing else.
   if (stays && app === 'spotify') throw new Error(`${stays} In Spotify she can only look it up online.`);
   const { result } = await nativeInvoke<{ played: boolean; searched?: boolean; found?: boolean; timedOut?: boolean; notLookedUp?: boolean; title?: string; artist?: string; state?: string; cloudStatus?: string; name?: string; matchedBy?: string }>('senses', 'media', 'play', { app, what, kind, ...(library ? { library: true } : {}), ...(stays ? { search: false } : {}) }, { signal, deadlineMs: MEDIA_PLAY_PAGE_DEADLINE_MS });
   return { value: result, evidence: { played: result.played === true, searched: result.searched === true, found: result.found === true, app, ...(result.timedOut ? { timedOut: true } : {}), ...(result.state ? { state: result.state } : {}), ...(typeof result.matchedBy === 'string' ? { matchedBy: result.matchedBy.slice(0, 8) } : {}) } };

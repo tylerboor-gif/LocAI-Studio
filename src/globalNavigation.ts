@@ -1,6 +1,6 @@
-import type { SpaceId } from './spaces';
+import { isRetiredComparePage, spaceForPage, type SpaceId } from './spaces';
 
-export type GlobalDestinationId = 'tia' | 'generate' | 'interact' | 'projects' | 'compare' | 'roundtable' | 'hub' | 'gallery' | 'accounts' | 'forge' | 'comfy';
+export type GlobalDestinationId = 'tia' | 'generate' | 'interact' | 'projects' | 'roundtable' | 'hub' | 'gallery' | 'accounts' | 'forge' | 'comfy';
 export type CloudProviderId = 'xai' | 'openai' | 'gemini' | 'anthropic' | 'kimi' | 'deepseek' | 'zai' | 'alibaba';
 
 export const GLOBAL_DESTINATIONS: Array<{ id: GlobalDestinationId; label: string; title: string }> = [
@@ -9,7 +9,6 @@ export const GLOBAL_DESTINATIONS: Array<{ id: GlobalDestinationId; label: string
   { id: 'generate', label: 'Generate', title: 'Provider-native image and video generation' },
   { id: 'interact', label: 'Interact', title: 'Provider-native Chat and Code' },
   { id: 'projects', label: 'Projects', title: 'Shared Projects and conversations' },
-  { id: 'compare', label: 'Compare', title: 'Compare configured providers' },
   { id: 'roundtable', label: 'Roundtable', title: 'Collaborative tables and conversations' },
   { id: 'hub', label: 'Hub', title: 'Multi-model jobs' },
   { id: 'gallery', label: 'Gallery', title: 'All generated assets, independent of provider' },
@@ -38,8 +37,7 @@ export function destinationFor(page: string, space: SpaceId): GlobalDestinationI
   if (ACCOUNTS.has(page)) return 'accounts';
   if (page === 'gallery') return 'gallery';
   if (page === 'projects' || page === 'projects-account') return 'projects';
-  if (page === 'roundtable' || page === 'roundtable-account' || page === 'compare-projects') return 'roundtable';
-  if (page === 'compare' || page === 'compare-account') return 'compare';
+  if (spaceForPage(page) === 'roundtable') return 'roundtable';
   if (page.startsWith('tia-')) return 'tia';
   if (page === 'hub' || page.startsWith('hub-')) return 'hub';
   if (space === 'forge') return 'forge';
@@ -61,11 +59,11 @@ export function spaceForProvider(provider: CloudProviderId): SpaceId | null {
     || provider === 'deepseek' || provider === 'zai' || provider === 'alibaba' ? provider : null;
 }
 
-/** Legacy route compatibility changes navigation only; table storage stays compare. */
+/** Legacy route compatibility changes navigation only; the Roundtable's stored tables keep their `compare` key. */
 export function canonicalNavigation<T extends {page?: string; space?: string}>(saved:T):T {
   if (saved.space === 'forge' || saved.space === 'comfy' || /^(forge|comfy)-/.test(saved.page ?? '')) return {...saved,page:'retired-local',space:'hub'};
   // The per-provider Welcome pages are gone; a saved one opens that provider's chat.
   const home = /^(gpt|gemini|kimi)-home$/.exec(saved.page ?? '');
   if (home) return {...saved,page:`${home[1]}-chat`};
-  return saved.page === 'compare-projects' ? {...saved,page:'roundtable',space:'roundtable'} : saved;
+  return isRetiredComparePage(saved.page) || saved.space === 'compare' ? {...saved,page:'roundtable',space:'roundtable'} : saved;
 }

@@ -9,3 +9,4 @@ export declare function readCloudRecord(raw: unknown): { state: 'missing' } | { 
 export declare function zeroEgressWhy(raw: unknown): string | null;
 export declare function zeroEgressReader(prefs: () => unknown): () => string | null;
 export declare function zeroEgressLine(why: string): string;
+export declare function sendsOut(module: string | undefined, op: string | undefined, args?: Record<string, unknown> | null): boolean;

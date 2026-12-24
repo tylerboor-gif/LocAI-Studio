@@ -41,7 +41,7 @@ interface Props {
   apiKey: string;
   settingsRailEl?: HTMLElement | null;
   /** v4.10 — keep-alive page; only the visible instance may write to the
-   *  shared rail host (C3). Gallery and Compare gate the same way. */
+   *  shared rail host (C3). Gallery gates the same way. */
   active?: boolean;
   focusCollectionId?: string;
   onFocusConsumed?: () => void;

@@ -1,32 +1,28 @@
-import type React from 'react';
-import type { ReactNode } from 'react';
+import React, { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { SPACE_TINT } from '../spaces';
 import { PROVIDER_CONNECTIONS } from '../utils/providerConnections';
 import { GLOBAL_DESTINATIONS, spaceForProvider, type CloudProviderId, type GlobalDestinationId } from '../globalNavigation';
 import type { AttentionItem } from '../utils/attention';
 import { PROVIDER_TINT } from '../providerTints';
 import type { DestinationProviderMap } from '../utils/destinationMemory';
+import { formatCost } from '../utils/costs';
+import { watchTopBar } from '../utils/topBarFit';
 
 /** Accent per space, mirroring the [data-space] blocks in index.css. */
 // v4.5: tints now come from spaces.ts — see SPACE_TINT there for why.
 
 /**
- * Compare answers with several models at once, so its chip carries a split of
- * every speaker's tint rather than one colour. Four for the chat modes, three
- * for generate — Kimi has no image or video endpoint and does not appear.
- * Tints come from SPEAKER_META in utils/roundtable.ts.
+ * The Roundtable and the Hub answer with several models at once, so their chips
+ * carry a split of every speaker's tint (SPEAKER_META in utils/roundtable.ts)
+ * rather than one colour. Claude uses the DEEPER clay here, not the topbar tab
+ * tint: this colour sits next to Kimi's coral in the stripe and in the
+ * roundtable chips.
  */
-/* C2 (v5.1.2) — Claude added. The multi-colour Ask all / Render buttons build
-   their stripe from this map via `compareSplit`, so a fifth provider changes
-   the stripe count automatically — C4 says do not restyle those away, and the
-   count is meant to track the live provider list rather than a fixed four.
-   Claude uses the DEEPER clay here, not the topbar tab tint: this colour sits
-   next to Kimi's coral in the stripe and in the roundtable chips. */
 export const SPEAKER_TINTS = { xai: '#6b7280', gpt: '#0e9384', gemini: '#3b82f6', kimi: PROVIDER_TINT.kimi, anthropic: '#a8482a' };
 
-export function compareSplit(responders: Array<keyof typeof SPEAKER_TINTS>): string {
+export function seatSplit(responders: Array<keyof typeof SPEAKER_TINTS>): string {
   const n = responders.length;
-  if (n === 0) return SPACE_TINT.compare;
+  if (n === 0) return SPACE_TINT.roundtable;
   const stops = responders.map((id, i) => {
     const from = (i / n) * 100;
     const to = ((i + 1) / n) * 100;
@@ -67,8 +63,8 @@ interface Props {
   onSwitchDestination: (id: GlobalDestinationId) => void;
   /** Which local backend currently holds the GPU, or null when neither is connected. */
   gpuHolder: 'forge' | 'comfy' | null;
-  /** Speakers Compare will actually use, for the split chip. */
-  compareResponders: Array<keyof typeof SPEAKER_TINTS>;
+  /** Every speaker with a key, for the split chips. */
+  seatRoster: Array<keyof typeof SPEAKER_TINTS>;
   /** v5.2.8.2 — a space waiting on you (approval card). Same bus as Ty-mode. */
   attention?: AttentionItem[];
   /** v6.4 (C) — the Projects chip stays multi-provider; its ring follows who answers. */
@@ -81,10 +77,14 @@ export function StudioTopBar({
   mark, version, onOpenReleases, activeDestination, activeProvider,
   destinationProviders,
   onWelcome, onGoWelcome, onSwitchDestination,
-  gpuHolder, compareResponders, attention = [], quickAsk, ticketTrigger, projectsResponderTint,
+  gpuHolder, seatRoster, attention = [], quickAsk, ticketTrigger, projectsResponderTint,
 }: Props) {
+  const left = useRef<HTMLDivElement>(null);
+  /* The header is App's; this component owns the row's layout, so it is what keeps the row fitted. */
+  useLayoutEffect(() => { const bar = left.current?.closest<HTMLElement>('.topbar'); return bar ? watchTopBar(bar) : undefined; }, []);
   return (
     <>
+      <div className="topbar-left" ref={left}>
       <button
         className="studio-mark"
         onClick={onGoWelcome}
@@ -112,11 +112,11 @@ export function StudioTopBar({
             : (chipProvider ? PROVIDER_CONNECTIONS.find(d => d.id === chipProvider)?.accent ?? SPACE_TINT.xai : SPACE_TINT.xai);
           /* v6.4.2 (§5) — the fixed five-provider barcode is retired. Projects is
              multi-provider as a SPACE, but its indicator answers "who answers the
-             next turn", which is one provider. Compare and Hub keep a composite,
+             next turn", which is one provider. Roundtable and Hub keep a composite,
              built from their ACTUAL participants rather than every provider LocAI
              knows about. */
           const tint = id === 'tia' ? TIA_TINT
-            : id === 'compare' || id === 'roundtable' || id === 'hub' ? compareSplit(compareResponders)
+            : id === 'roundtable' || id === 'hub' ? seatSplit(seatRoster)
             : id === 'gallery' ? gallerySplit()
             : id === 'projects' ? (projectsResponderTint ?? flatTint)
               : id === 'forge' ? SPACE_TINT.forge : id === 'comfy' ? SPACE_TINT.comfy
@@ -128,7 +128,7 @@ export function StudioTopBar({
               role="tab"
               aria-selected={active}
               className={`studio-dest ${active ? 'active' : ''} ${locked ? 'locked' : ''}${waiting ? ' needs-you' : ''}`}
-              style={{ ['--dest-tint' as string]: id === 'tia' ? '#8f7bff' : id === 'compare' || id === 'roundtable' || id === 'gallery' ? '#8b8f98' : id === 'projects' && projectsResponderTint ? projectsResponderTint : flatTint }}
+              style={{ ['--dest-tint' as string]: id === 'tia' ? '#8f7bff' : id === 'roundtable' || id === 'gallery' ? '#8b8f98' : id === 'projects' && projectsResponderTint ? projectsResponderTint : flatTint }}
               onClick={() => onSwitchDestination(id)}
               aria-label={waiting ? `${cfg.label} — ${waiting.note}` : undefined}
               title={locked
@@ -136,7 +136,7 @@ export function StudioTopBar({
                 : waiting ? waiting.note : cfg.title}
             >
               <span
-                className={`studio-dest-glyph ${id === 'compare' || id === 'roundtable' ? 'split' : id === 'hub' ? 'split split-rev' : id === 'gallery' ? 'split split-gallery' : ''}`}
+                className={`studio-dest-glyph ${id === 'roundtable' ? 'split' : id === 'hub' ? 'split split-rev' : id === 'gallery' ? 'split split-gallery' : ''}`}
                 style={{ background: tint }}
               />
               {cfg.label}
@@ -146,21 +146,34 @@ export function StudioTopBar({
           );
         })}
       </div>
-      {/* v6.4.3 (§15) — the search widget is centred against the BAR, not
-          against whichever chips happen to sit either side of it. Its own
-          wrapper so the centring rule has something stable to target. */}
-      {/* v6.6.3 (§3.1) — the Ticket trigger is anchored to Quick Ask's LEFT EDGE
-          by absolute positioning inside a shrink-wrapping anchor, so it takes no
-          layout space: Quick Ask stays centred against the bar and the trigger
-          follows it outward when Quick Ask expands on focus. */}
-      {quickAsk ? (
+      </div>
+      {/* In the row, never over it: centred on the bar while both sides leave room, and beside the tabs when they do not. The
+          New models and Ticket pills sit at Quick Ask's left edge. */}
+      {(quickAsk || ticketTrigger) && (
         <div className="topbar-search-region">
           <div className="topbar-quick-anchor">
             {ticketTrigger ? <div className="topbar-ticket-anchor">{ticketTrigger}</div> : null}
             {quickAsk}
           </div>
         </div>
-      ) : ticketTrigger ? <div className="topbar-ticket-fallback">{ticketTrigger}</div> : null}
+      )}
+    </>
+  );
+}
+
+/** What each seat has spent this session, side by side; one total (each seat's part in its hover text) where the bar is short of room. */
+export function SeatSpend({ seats }: { seats: Array<{ label: string; glyph: ReactNode; usd: number; tint?: string }> }) {
+  return (
+    <>
+      <span className="seat-spend">
+        {seats.map((seat, i) => (
+          <React.Fragment key={seat.label}>
+            {i > 0 && <span className="bar-sep" aria-hidden>·</span>}
+            <span title={`${seat.label} session spend`} style={seat.tint ? { color: seat.tint } : undefined}>{seat.glyph} <strong>{formatCost(seat.usd)}</strong></span>
+          </React.Fragment>
+        ))}
+      </span>
+      <span className="seat-spend-total" title={seats.map(seat => `${seat.label} ${formatCost(seat.usd)}`).join(' · ')}><span className="bar-word">Session: </span><strong>{formatCost(seats.reduce((sum, seat) => sum + seat.usd, 0))}</strong></span>
     </>
   );
 }

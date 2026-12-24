@@ -2,7 +2,7 @@ import {hubFirstUsefulFrame} from '../utils/hubStartupMetrics';
 import type { ChatProject } from '../utils/projectChat';
 import { HubBatchWork } from './HubBatchWork';
 import { newDefaultPosture, DEFAULT_HUB_TARGET_USD } from '../utils/spendPosture';
-import { boxDefaultSettings, boxDefaultsLine } from '../utils/hubBoxDefaults';
+import { boxChoices, boxDefaultSettings, boxDefaultsLine } from '../utils/hubBoxDefaults';
 import {capabilityState} from '../utils/modelProfile';
 import {jobSpendTruth,spendTruthLabel,spendTruthParts,rowSpendEvidence,attemptSpendTruth} from '../utils/hubSpendTruth';
 import {HubAttemptEvidence} from './HubAttemptEvidence';
@@ -39,7 +39,8 @@ import { fileBytes, type ExecutionFile } from '../utils/executionFiles';
 import { CapabilitySwitch } from './ChatConfigPanel';
 import { ExecutionControl } from './ExecutionControl';
 import { Composer, DraftStrip } from './HubNewJob';
-import type { AttachedFile } from '../utils/hubJobFiles';
+import { attachToJob, heldFiles, removeHeldFile, type AttachedFile } from '../utils/hubJobFiles';
+import { boxOfGoal, goalFromBox } from '../utils/hubNewJob';
 import { setPreviewScope } from '../utils/preview';
 import { roleSelectionBasis } from '../utils/roleProvenance';
 import { clearPendingHubSeed } from '../utils/hubSeed';
@@ -78,7 +79,7 @@ import {
   executionRoleForTask, saveDraftFields, artifactLineageSpend, jobHasExecuted,
   
   bindJobToProject, emitHubEvent, runDeferredClosingReview, acceptWithoutClosingReview,
-  artifactPreviewAllowed, getJobs, finalReviewEstimate, type FailureAttribution, JOB_CALL_LABEL,
+  artifactPreviewAllowed, getJobs, hubThreadStore, finalReviewEstimate, type FailureAttribution, JOB_CALL_LABEL,
   type HubJob, type HubRole, type HubTask, type TaskStatus, type HubEngineDeps, type JobPreset, type JobSettings, type JobPhase,
 } from '../utils/hub';
 import { listJobFiles, putJobFile, appendJobMemory } from '../utils/jobFiles';
@@ -254,12 +255,15 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   const [briefing, setBriefing] = useState(false);
   /** v6.8.8.12 s2B (0.2): the draft "Quick box" was pressed on: "Set it up by hand" goes back to it, not to a fresh one. */
   const [quickFrom, setQuickFrom] = useState<string | null>(null);
+  /** v6.8.8.13: the goal the box itself last wrote on a draft, by draft id. While the draft still says that, the box may reword it. */
+  const boxWrote = useRef(new Map<string, string>());
   /* v6.8.7.5 Gate 6a — the box's settings: a never-run draft made only when you press "change"; Start makes it the job. */
   const [boxDraftId, setBoxDraftId] = useState<string | null>(null);
   const [boxSettingsOpen, setBoxSettingsOpen] = useState(false);
   const [composing, setComposing] = useState(false);
   const [newJobMode, setNewJobMode] = useState(false);
   const [draftId, setDraftId] = useState<string | null>(null);
+  const draftNow = useRef(draftId); draftNow.current = draftId;
   /* v6.6.6.6 Gate I1 — bumping this remounts a clean composer after Discard draft. */
   const [composerNonce, setComposerNonce] = useState(0);
   const [preRunStage, setPreRunStage] = useState<Stage | null>(null);
@@ -297,7 +301,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   useEffect(() => { if (seed && projectsReady) { setDraftId(null); setNewJobMode(true); setComposing(true); setComposerNonce(n=>n+1); } }, [seed, projectsReady]);
 
   /* Fresh New job is Standalone. Only an explicit Project selection binds sources. */
-  const beginDraft = useCallback(() => {
+  const beginDraft = useCallback((): string | null => {
     /* v6.6.6.4 Gate K — an explicit ＋ New job is a request for a FRESH job. An
        unsubmitted handoff (Self-Heal bundle, repository / Self-Build intent) is
        discarded here, so it cannot leak into the next unrelated job. */
@@ -313,12 +317,11 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
        failure path, whatever the count. An account with zero Projects therefore
        still creates a draft here — a genuinely Standalone one, because
        `projects[0]` is legitimately undefined rather than not-yet-known. */
-    if (!projectsReady) return;
+    if (!projectsReady) return null;
     const draft = newJobForProject('Untitled job', null, '', { maxParallel: 1, reviewPolicy: 'final-output', jobCeilingUsd: DEFAULT_HUB_TARGET_USD, spendPosture: newDefaultPosture(DEFAULT_HUB_TARGET_USD) });
     setJobs(prev => [...prev, draft]);
-    setNewJobMode(false); setOpenArtifactId(null); setInspector(null); setRequestedTaskId(null);
-    setActiveId(draft.id); setDraftId(draft.id); setComposing(true);
-  }, [projects, projectsReady, seed, onSeedConsumed]);
+    return draft.id;
+  }, [projectsReady, seed, onSeedConsumed]);
 
   const job = jobs.find(j => j.id === activeId) ?? null;
   const project = job ? projects.find(p => p.id === job.projectId) ?? null : null;
@@ -354,7 +357,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
     const name = integrates && boxPrefill?.name ? boxPrefill.name : undefined;
     const r = commands.start({ ...(name ? { name } : {}), ask, acceptance, roles, ...(files.length ? { files } : {}), ...(target === 'locai' ? { repository: { rootId: 'self', ...(branch ? { branch } : {}) } } : {}), ...(integrates ? { integrates } : {}), ...(boxDraft ? { draftId: boxDraft.id } : { settings: boxDefaultSettings() }) });
     if (!r.ok || !r.jobId) return r.reason ?? 'The job could not be started.';
-    setBoxDraftId(null); setBoxSettingsOpen(false);
+    setBoxDraftId(null); setBoxSettingsOpen(false); setBoxPrefill(null); setQuickFrom(null);
     setBriefing(false); setNewJobMode(false); setComposing(false); setDraftId(null); setOpenArtifactId(null); setInspector(null); setSheet(null); setActiveId(r.jobId); setView('job');
     return undefined;
   };
@@ -516,6 +519,36 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
       setBoxDraftId(draft.id);
     }
     setNewJobMode(true); setBriefing(true); setBoxSettingsOpen(true);
+  };
+  /* v6.8.8.13 — the box and the hand set-up are two ways to write one draft, and the draft holds what was written: the goal, the
+     files (on this Mac, until Go), the Project, the settings. Before, "Set it up by hand" threw the box away and opened an empty
+     page. Nothing is sent by either button. */
+  const setUpByHand = (box: { ask: string; acceptance: string; files: AttachedFile[] }) => {
+    const own = boxDraftJob, back = quickFrom !== null && quickFrom === draftId ? jobs.find(j => j.id === quickFrom) : undefined;
+    /* The draft "Quick box" was pressed on; or the one the box's own settings were chosen on; or a fresh one. */
+    const id = back?.id ?? own?.id ?? beginDraft();
+    const draft = getJobs().find(j => j.id === id);
+    if (!id || !draft) return;   // the Projects are still being read: the box stays open with everything in it
+    const opened = back && boxPrefill ? boxPrefill : undefined, carried = boxWrote.current.get(id);
+    const goal = goalFromBox(draft.goal, box, { opened, carried });
+    if (goal !== draft.goal) { if (!draft.goal.trim() || draft.goal === carried) boxWrote.current.set(id, goal); else boxWrote.current.delete(id); }
+    patchJob(id, { goal, ...(own?.id === id ? { name: 'Untitled job' } : {}), ...(back && own ? boxChoices(own, draft) : {}) });
+    if (own && own.id !== id) void clearDraft(own.id);
+    const were = opened?.files ?? [], added = box.files.filter(f => !were.includes(f)), removed = were.filter(f => !box.files.some(x => x.name === f.name));
+    if (added.length || removed.length) void (async () => {
+      for (const f of removed) await removeHeldFile(hubThreadStore, id, f.name);
+      const r = added.length ? await attachToJob(hubThreadStore, id, added, 'box') : null;
+      if (r && (!r.ok || r.problems.length)) window.alert([...new Set([r.reason, ...r.problems].filter(Boolean))].join(' '));
+    })();
+    setBoxDraftId(null); setBoxSettingsOpen(false); setBoxPrefill(null); setQuickFrom(null); setBriefing(false);
+    setNewJobMode(false); setOpenArtifactId(null); setInspector(null); setRequestedTaskId(null);
+    setActiveId(id); setDraftId(id); setComposing(true);
+  };
+  const openQuickBox = async (id: string) => {
+    const draft = getJobs().find(j => j.id === id); if (!draft) return;
+    const files = draft.attachments?.length ? await heldFiles(draft) : [];
+    if (draftNow.current !== id) return;   // another job was opened while the files were read
+    setBoxPrefill({ key: Date.now(), ...boxOfGoal(draft.goal), locai: false, files }); setQuickFrom(id); setBriefing(true);
   };
   const blockedTasks = job?.tasks.filter(t => t.status === 'blocked') ?? [];
   /* v6.8.3.3 #6 — status pills derive from ONE place so a fact is shown once (presentation only; semantics unchanged). */
@@ -680,7 +713,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
        v6.6.6.6 Gate I1 — Discard draft from the INITIAL page onward: a saved never-run draft is deleted (rail, workspace,
        pending handoff); an unsaved one is reset and its pending handoff dropped. */
     <div className="mc-compose" data-mission-compose data-draft-compose>
-      <DraftStrip fallbackName={(composing && job?.name) || 'Untitled job'} discardScope={draftId ? 'saved-draft' : 'composer'} onQuickBox={draftId ? () => { setQuickFrom(draftId); setBriefing(true); } : undefined} needsYou={<NeedsYouPill items={needs} onOpen={openNeed} />}
+      <DraftStrip fallbackName={(composing && job?.name) || 'Untitled job'} discardScope={draftId ? 'saved-draft' : 'composer'} onQuickBox={draftId ? () => void openQuickBox(draftId) : undefined} needsYou={<NeedsYouPill items={needs} onOpen={openNeed} />}
         stages={<StageStrip compact stage={stage} composing={noJobs || newJobMode || !job} reversible={neverRun} onSelect={selectStage} />}
         onDiscard={() => {
           if (!window.confirm('Discard draft? Nothing has run. The draft and any pending handoff are deleted.')) return;
@@ -905,7 +938,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
   return (
     <div className={`hub ${active ? '' : 'hub-inactive'}`} data-workspace-root="hub">
       <aside className="hub-jobs">
-        <button className="btn btn-primary" style={{ width: '100%', marginBottom: 8 }} onClick={() => { setOpenArtifactId(null); setInspector(null); setSheet(null); setQuickFrom(null); setBriefing(true); }} title="Say what you want in one box. The crew, the plan and its cost come back as one reply.">＋ New job</button>
+        <button className="btn btn-primary" style={{ width: '100%', marginBottom: 8 }} onClick={() => { setOpenArtifactId(null); setInspector(null); setSheet(null); if (quickFrom) { setQuickFrom(null); setBoxPrefill(null); } setBriefing(true); }} title="Say what you want in one box. The crew, the plan and its cost come back as one reply.">＋ New job</button>
         <div className="hub-kicker">Jobs <Tip text="A job is one goal, one project, one crew. Never-run drafts can be deleted; executed jobs are archived, never deleted, so their artifacts, spend and evidence stay inspectable." /></div>
         {(() => {
           const groups = groupJobsForRail(jobs);
@@ -964,7 +997,7 @@ export function HubWorkspace({ engine, catalogs, connections, active = true, set
           <div className="hub-loading" role="status" aria-live="polite" data-hub-loading>Loading your jobs…</div>
         ) : boxOpen ? (
           <>
-          <BriefBox key={boxPrefill?.key ?? 'box'} prefill={boxPrefill ?? undefined} crew={boxPrefill?.crew ?? pickedCrew} catalogs={catalogs} connections={connections} onStart={startFromBrief} estimate={(ask, acceptance, roles = pickedCrew.roles) => `est ${fmtUsd(planRange({ ...newJobForProject('estimate', null, briefGoal(makeBrief(ask, acceptance)), boxDefaultSettings()), roles: [...roles] }).high)}`} onByHand={() => { const back = quickFrom !== null && quickFrom === draftId && jobs.some(j => j.id === quickFrom); setQuickFrom(null); closeBox(); if (!back) beginDraft(); }} onCancel={jobs.some(j => j.id !== boxDraftId) ? closeBox : undefined}
+          <BriefBox key={boxPrefill?.key ?? 'box'} prefill={boxPrefill ?? undefined} crew={boxPrefill?.crew ?? pickedCrew} catalogs={catalogs} connections={connections} onStart={startFromBrief} estimate={(ask, acceptance, roles = pickedCrew.roles) => `est ${fmtUsd(planRange({ ...newJobForProject('estimate', null, briefGoal(makeBrief(ask, acceptance)), boxDefaultSettings()), roles: [...roles] }).high)}`} onByHand={setUpByHand} onCancel={jobs.some(j => j.id !== boxDraftId) ? closeBox : undefined}
             defaults={boxDefaultsLine(boxDraftJob?.settings ?? boxDefaultSettings(), boxDraftJob?.projectId ? projects.find(p => p.id === boxDraftJob.projectId)?.name ?? null : null)}
             onChangeDefaults={openBoxSettings} />
           {boxSettingsOpen && boxDraftJob && <JobSettingsSheet job={boxDraftJob} project={projects.find(p => p.id === boxDraftJob.projectId) ?? null} allProjects={projects} engine={engine} catalogs={catalogs as unknown as Record<string, Array<{ id: string }>>} connections={connections} onClose={() => setBoxSettingsOpen(false)} />}

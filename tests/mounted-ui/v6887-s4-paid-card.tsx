@@ -5,7 +5,7 @@
 // choice (onSelectMode gets {sessionOnly:true}, the saved next-session card stays) while another card clears it and is saved;
 // its settings show only while it is selected and Brains settings no longer carry a paid block; (v6.8.8.11 s5: the pills are the provider's
 // three pins, every other model is in "All models": v68811-s5-gate-b-ui.tsx) the card is never blocked (v6.8.8.10
-// s5 Z0.2: with Zero-egress on or Paid brain off it is still chosen and carries a note); P4/P7 the settings are the line-up as pills (Hydrogen, then Sonnet 5.5 on switching to Claude), levels and
+// s5 Z0.2: with Zero-egress on or Paid brain off it is still chosen and carries a note); P4/P7 the settings are the line-up as pills (Hydrogen, then Sonnet 5.6 on switching to Claude), levels and
 // output from the record, the record's own tools as toggles, all off, none for computer use; P3 the chip leads with Apple's
 // mark and the provider's glyph, never the words "Private cloud:"; P6 turning a source on with Zero-egress on says Zero-egress is
 // off now; P9 the usage line and the use page tell what a paid conversation cost.
@@ -148,10 +148,10 @@ await provesAsync({ ...C, id: 'v6887.s4.p4.settings_show_the_lineup_as_pills_hyd
     assert.deepEqual(paidChoice()!.tools, ['googleSearch'], 'the toggle sets the choice\'s tools'); assert.equal(switchOf(q(m.host, '[data-tai-paid-tool="googleSearch"]')).getAttribute('aria-checked'), 'true');
     assert.equal(switchOf(q(m.host, '[data-tai-paid-tool="urlContext"]')).getAttribute('aria-checked'), 'false', 'no other tool moved');
     await click(switchOf(q(m.host, '[data-tai-paid-tool="googleSearch"]'))); assert.deepEqual(paidChoice()!.tools, [], 'off again');
-    // Claude: Sonnet 5.5, its record's tools
+    // Claude: Sonnet 5.6 (v6.8.8.13 s2, Ty's ruling, rule 19; was 5.5), its record's tools
     await click([...m.host.querySelectorAll('[data-tai-paid-provider] [data-segment]')].find(s => s.getAttribute('data-segment') === 'anthropic'), 'the Claude pill');
-    assert.equal(paidChoice()!.model, 'claude-sonnet-5-5', 'switching provider to Claude picks Sonnet 5.5');
-    assert.deepEqual(ids(), pinnedModels('anthropic').map(x => x.id), 'Claude\'s three pins, and none of Gemini\'s'); assert.equal(ids().length, 3); assert.ok(ids().includes('claude-sonnet-5-5')); assert.deepEqual(pillsOn(), ['claude-sonnet-5-5']);
+    assert.equal(paidChoice()!.model, 'claude-sonnet-5-6', 'switching provider to Claude picks Sonnet 5.6');
+    assert.deepEqual(ids(), pinnedModels('anthropic').map(x => x.id), 'Claude\'s three pins, and none of Gemini\'s'); assert.equal(ids().length, 3); assert.ok(ids().includes('claude-sonnet-5-6')); assert.deepEqual(pillsOn(), ['claude-sonnet-5-6']);
     assert.equal(q(m.host, '[data-tai-paid-settings]').getAttribute('data-provider'), 'claude'); assert.match(q(m.host, '[data-tai-paid-level]').textContent!, /Effort/);
     assert.deepEqual(toolIds(), ['webSearch', 'urlContext', 'codeInterpreter']); assert.ok([...m.host.querySelectorAll('[data-tai-paid-tool]')].every(t => switchOf(t).getAttribute('aria-checked') === 'false'));
     assert.match(q(m.host, '[data-tai-paid-key]').textContent!, /Claude key from Accounts › Claude/);

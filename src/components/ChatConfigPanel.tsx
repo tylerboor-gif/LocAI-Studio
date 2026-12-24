@@ -419,21 +419,7 @@ export function ChatConfigPanel({
      restoring an older session). Snap once whenever the pair changes; snapRail
      is a no-op when the store is already legal, so this cannot loop. */
   useEffect(() => {
-    const patch = snapRail(provider, config.model, {
-      model: config.model,
-      reasoningEffort: config.reasoningEffort,
-      thinkingMode: config.thinkingMode,
-      temperature: config.temperature,
-      webSearch: config.webSearch,
-      webSearchPro: config.webSearchPro,
-      xSearch: config.xSearch,
-      codeInterpreter: config.codeInterpreter,
-      imageGeneration: config.imageGeneration,
-      fileSearch: config.fileSearch, attachmentSearch: config.attachmentSearch, mapsGrounding: config.mapsGrounding,
-      urlContext: config.urlContext,
-      computerUse: config.computerUse,
-      browserUse: config.browserUse,
-    });
+    const patch = snapRail(provider, config.model, config);   // the whole config: a list of its flags here had missed four of them
     const needed: Partial<ChatConfig> = {};
     for (const [k, v] of Object.entries(patch)) {
       if (k === 'model') continue;
@@ -842,8 +828,7 @@ export function ChatConfigPanel({
               provider={provider}
               servers={mcpServers ?? []}
               onChange={onMcpChange}
-              enabledTools={(['webSearch', 'webSearchPro', 'xSearch', 'codeInterpreter', 'imageGeneration', 'fileSearch', 'urlContext', 'computerUse', 'browserUse'] as ToolId[])
-                .filter(id => config[id])}
+              enabledTools={toolsFor(provider, config.model).map(t => t.id).filter(id => (config as Partial<Record<ToolId, boolean>>)[id])}
             />
           </>
         )}

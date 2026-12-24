@@ -11,12 +11,21 @@ import {
 
 export const MAX_IMAGE_REFERENCES = 4;
 
-export function ConversationImagePanel({ conversationId, onConfigure, exposed }: {
+/** v6.8.8.13 s2 (Gate B, gap 8): Off is a choice, and the first one. Cause: the panel had none, so every OpenAI chat turn carried
+ *  the image tool as "Auto", with its instructions billed, whether a picture was wanted or not. */
+type ImageChoice = 'off' | ImageAction;
+const CHOICES: ReadonlyArray<{ value: ImageChoice; label: string }> = [{ value: 'off', label: 'Off' }, { value: 'auto', label: 'Auto' }, { value: 'generate', label: 'New' }, { value: 'edit', label: 'Edit' }];
+
+export function ConversationImagePanel({ conversationId, onConfigure, exposed, railOn = false }: {
   conversationId: string;
-  onConfigure: (tool: ImageGenerationToolConfig, referenceUrls: string[]) => void;
+  /** "Image generation" in the settings: on there means Auto here until he picks something else. */
+  railOn?: boolean;
+  /** null: no image tool goes with the next message. */
+  onConfigure: (tool: ImageGenerationToolConfig | null, referenceUrls: string[]) => void;
   exposed: { generation: boolean; editing: boolean; partials: boolean };
 }) {
-  const [action, setAction] = useState<ImageAction>('auto');
+  const [chosen, setChoice] = useState<ImageChoice | null>(null);
+  const choice: ImageChoice = chosen ?? (railOn ? 'auto' : 'off');
   const [partials, setPartials] = useState(0);
   const [open, setOpen] = useState(false);
   const [masking, setMasking] = useState(false);
@@ -31,21 +40,24 @@ export function ConversationImagePanel({ conversationId, onConfigure, exposed }:
   const images = conversationImages(conversationId);
   const latest = latestImage(conversationId);
   const canEdit = exposed.editing && !!latest;
-  const refs = picked.length ? picked : (latest && (action === 'edit' || !!alphaMask) ? [latest.url] : []);
+  const refs = choice === 'off' ? [] : picked.length ? picked : (latest && (choice === 'edit' || !!alphaMask) ? [latest.url] : []);
 
   useEffect(() => {
     if (!exposed.generation) return;
-    onConfigure(buildImageTool({
-      action: alphaMask ? 'edit' : action,
+    onConfigure(choice === 'off' ? null : buildImageTool({
+      action: alphaMask ? 'edit' : choice,
       partialImages: partials,
       maskUrl: alphaMask || undefined,
     }), refs);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [exposed.generation, action, partials, alphaMask, picked.join('|'), latest?.url, conversationId]);
+  }, [exposed.generation, choice, partials, alphaMask, picked.join('|'), latest?.url, conversationId]);
 
   if (!exposed.generation) return null;
 
+  /** Picking a picture or painting a mask asks for an edit, so it switches Off to Edit. */
+  const editing = () => { if (choice === 'off') setChoice('edit'); };
   const toggleRef = (url: string) => {
+    editing();
     setPicked(prev => {
       if (prev.includes(url)) return prev.filter(u => u !== url);
       if (prev.length >= MAX_IMAGE_REFERENCES) {
@@ -62,16 +74,17 @@ export function ConversationImagePanel({ conversationId, onConfigure, exposed }:
     const converted = await toAlphaMask(maskUrl, latest.url);
     if (!converted) { setNotice('Paint the area you want changed — the mask is empty.'); return; }
     setAlphaMask(converted.dataUri);
+    editing();
     setNotice('Masked region attached to the next message.');
   };
 
-  const extras = [
-    action === 'auto' ? null : (action === 'generate' ? 'New' : 'Edit'),
+  const extras = choice === 'off' ? [] : [
+    choice === 'auto' ? null : (choice === 'generate' ? 'New' : 'Edit'),
     refs.length ? `${refs.length} refs` : null,
     partials ? `Partials ${partials}` : null,
     alphaMask ? 'Mask' : null,
   ].filter(Boolean);
-  const summary = extras.length ? `Image: ${extras.join(' · ')} ▾` : 'Image: Auto ▾';
+  const summary = extras.length ? `Image: ${extras.join(' · ')} ▾` : `Image: ${choice === 'off' ? 'Off' : 'Auto'} ▾`;
 
   return (
     <div className="conv-image-wrap" data-panel="conversation-imaging">
@@ -84,12 +97,12 @@ export function ConversationImagePanel({ conversationId, onConfigure, exposed }:
         <div className="conv-image-drawer conv-image" data-image-drawer>
           <div className="conv-image-row">
             <span className="conv-mode-row" role="radiogroup" aria-label="Image action">
-              {(['auto', 'generate', 'edit'] as const).map(a => (
-                <button key={a} type="button" role="radio" aria-checked={action === a}
-                  className={`conv-mode-btn ${action === a ? 'on' : ''}`}
-                  disabled={a === 'edit' && !canEdit}
-                  onClick={() => setAction(a)}>
-                  {a === 'auto' ? 'Auto' : a === 'generate' ? 'New' : 'Edit'}
+              {CHOICES.map(({ value, label }) => (
+                <button key={value} type="button" role="radio" aria-checked={choice === value}
+                  className={`conv-mode-btn ${choice === value ? 'on' : ''}`}
+                  disabled={value === 'edit' && !canEdit}
+                  onClick={() => setChoice(value)}>
+                  {label}
                 </button>
               ))}
             </span>

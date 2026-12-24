@@ -172,7 +172,7 @@ provesStatic({ claim: undefined as never, id: 'v6853.p2.one_layer_rule_and_tagge
   const css = readFileSync('src/styles/71-v6852-void.css', 'utf8');
   assert.match(css, /\.tai-dock \{ z-index: var\(--tai-dock-layer\); \}/); assert.match(css, /\[data-tai-avoid\] \{ z-index: var\(--tai-composer-layer\); \}/);
   assert.match(css, /--tai-dock-layer: 48; --tai-composer-layer: 58;/, 'below fixed command bars (50), composers and dialogs');
-  for (const f of ['src/pages/Chat.tsx', 'src/pages/Compare.tsx', 'src/components/ProjectWorkspace.tsx', 'src/components/RoundtableWorkspace.tsx', 'src/components/FloatingCommandBar.tsx', 'src/components/HubNewJob.tsx', 'src/components/LabComposer.tsx'])
+  for (const f of ['src/pages/Chat.tsx', 'src/components/ProjectWorkspace.tsx', 'src/components/RoundtableWorkspace.tsx', 'src/components/FloatingCommandBar.tsx', 'src/components/HubNewJob.tsx', 'src/components/LabComposer.tsx'])
     assert.match(readFileSync(f, 'utf8'), /data-tai-avoid/, `${f} tags its composer`);
 });
 

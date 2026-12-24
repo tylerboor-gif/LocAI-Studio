@@ -101,8 +101,10 @@ await provesAsync({ claim: ['v6822.spend.hard_admission_truth', 'v6822.roundtabl
 });
 
 /* ── 6. Hard: the strict target is genuinely exhausted → no new dispatch, ONE summary, accurate unsent count. ── */
+/* v6.8.8.13 s2: $0.041, not $0.040. A Roundtable seat's Claude request now carries its cache markers, and the hard bound counts the
+   request's bytes, so the same seat's maximum is a hair over $0.040. */
 await provesAsync({ claim: ['v6822.spend.hard_admission_truth', 'v6822.roundtable.no_error_spam', 'v6822.roundtable.global_total'], id: 'v6822.rt.hard_exhausted_single_summary', evidence: ['production-mount', 'production-callsite', 'wire-request', 'production-behavior'], sourceRef: 'hard $0.04 · Claude reports 4,000 output tokens (provider actual beyond estimate) → ledger exhausted' }, async () => {
-  const r = await replaySession3({ shape: 'documented-both', hops: 'sequential', kimiSearch: false, claudeOutputTokens: 4000, order: ['anthropic', 'kimi', 'gpt'], spend: { ...hard(0.04), params: { anthropic: { maxTokens: 256, outputOverrideModel: 'claude-sonnet-5-5', thinkingMode: 'off' } } } });
+  const r = await replaySession3({ shape: 'documented-both', hops: 'sequential', kimiSearch: false, claudeOutputTokens: 4000, order: ['anthropic', 'kimi', 'gpt'], spend: { ...hard(0.041), params: { anthropic: { maxTokens: 256, outputOverrideModel: 'claude-sonnet-5-5', thinkingMode: 'off' } } } });
   capture(r); const st = status(r);
   assert.equal(st.anthropic, 'completed');
   assert.equal(st.kimi, 'skipped'); assert.equal(st.gpt, 'skipped');

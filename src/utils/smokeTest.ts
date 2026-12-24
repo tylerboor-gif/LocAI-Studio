@@ -138,10 +138,11 @@ function checkSpaceRegistry(): CheckResult {
     if (!cfg) { problems.push(`${id}: in SPACE_ORDER but not in SPACES`); continue; }
     if (!cfg.landing) problems.push(`${id}: no landing page`);
     if (!cfg.label) problems.push(`${id}: no label`);
-    if (!cfg.logo?.name && !cfg.logo?.parts) problems.push(`${id}: no wordmark`);
+    if (!cfg.logo?.name) problems.push(`${id}: no wordmark`);
   }
   for (const id of Object.keys(SPACES)) {
-    if (!SPACE_ORDER.includes(id as never)) problems.push(`${id}: in SPACES but missing from SPACE_ORDER — no tab will render`);
+    // A retired space (Forge, unComfy, Compare) keeps its entry for saved routes and has no tab on purpose.
+    if (!SPACES[id as keyof typeof SPACES].retired && !SPACE_ORDER.includes(id as never)) problems.push(`${id}: in SPACES but missing from SPACE_ORDER — no tab will render`);
   }
   return problems.length
     ? fail('space-registry', 'Space registry', `${problems.length} registration problem(s).`, { problems })

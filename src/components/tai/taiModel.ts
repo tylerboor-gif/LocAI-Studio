@@ -25,12 +25,12 @@ export interface TaiCluster {
   seed: readonly [number, number, number];
 }
 
-/** The five TAI clusters. Compare and Roundtable share one "collaborate" lobe. */
+/** The five TAI clusters. The Roundtable is the "collaborate" lobe. */
 export const TAI_CLUSTERS: readonly TaiCluster[] = [
   { id: 'interact', label: 'Interact', color: [0.3, 0.95, 0.85], roles: ['chat', 'tools', 'search'], seed: [1, 0.3, 0] },
   { id: 'generate', label: 'Generate', color: [1, 0.4, 0.72], roles: ['image', 'video', 'edit'], seed: [-0.3, 0.8, 0.5] },
   { id: 'projects', label: 'Projects', color: [0.35, 0.62, 1], roles: ['sources', 'memory', 'files'], seed: [-0.8, -0.2, 0.6] },
-  { id: 'collaborate', label: 'Compare & Roundtable', color: [0.68, 0.52, 1], roles: ['panelist', 'judge', 'reconciler'], seed: [0.1, -0.8, -0.6] },
+  { id: 'collaborate', label: 'Roundtable', color: [0.68, 0.52, 1], roles: ['panelist', 'judge', 'reconciler'], seed: [0.1, -0.8, -0.6] },
   { id: 'hub', label: 'Hub', color: [1, 0.72, 0.12], roles: ['lead', 'implementer', 'reviewer'], seed: [0.5, 0.1, -0.9] },
 ];
 export const TAI_BASE_COLOR: readonly [number, number, number] = [0.42, 0.62, 1];
@@ -83,7 +83,7 @@ export function clusterForDestination(destination: string | undefined): TaiClust
     case 'interact': return 'interact';
     case 'generate': return 'generate';
     case 'projects': return 'projects';
-    case 'compare': case 'roundtable': return 'collaborate';
+    case 'roundtable': return 'collaborate';
     case 'hub': return 'hub';
     default: return null;
   }

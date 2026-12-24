@@ -163,7 +163,7 @@ function StaticNet({ size = 260 }: { size?: number }) {
   const s = size / 320, o = size / 2;
   const col = (c: readonly number[], a: number) => `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${a})`;
   return (
-    <svg className="tai-static" viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Static TIA network: five coloured clusters for Interact, Generate, Projects, Compare & Roundtable, and Hub">
+    <svg className="tai-static" viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Static TIA network: five coloured clusters for Interact, Generate, Projects, Roundtable and Hub">
       {Array.from({ length: shape.g.edges.length / 2 }, (_, k) => {
         const a = shape.pts[shape.g.edges[k * 2]], b = shape.pts[shape.g.edges[k * 2 + 1]];
         return <line key={k} x1={o + a.x * s} y1={o - a.y * s} x2={o + b.x * s} y2={o - b.y * s} stroke={col(TAI_CLUSTERS[a.c].color, 0.12 + 0.18 * ((a.z + 140) / 280))} strokeWidth={0.7} />;

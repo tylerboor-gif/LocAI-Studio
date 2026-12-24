@@ -214,6 +214,12 @@ export async function releaseHeldFiles(store: ThreadStore, jobId: string): Promi
   return released;
 }
 
+/** The files still held for Go, contents and all: what the "What do you want?" box shows when a draft goes back to it. */
+export async function heldFiles(job: Pick<HubJob, 'id' | 'attachments'>): Promise<AttachedFile[]> {
+  const waiting = new Set(liveAttachments(job).filter(a => a.state === 'held').map(a => a.name));
+  return waiting.size ? (await readHeld(job.id)).filter(f => waiting.has(f.name)) : [];
+}
+
 /** Are any files held for Go? */
 export const hasHeldFiles = (job: Pick<HubJob, 'attachments'> | undefined): boolean => liveAttachments(job).some(a => a.state === 'held');
 

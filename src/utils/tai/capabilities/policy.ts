@@ -16,7 +16,8 @@
 //   unknown  a legacy shortcut without a tool card: treated as send (asks every time) until the owner completes the card
 //
 // An owner approval can only make a policy STRICTER than this table, never looser.
-import type { ApprovalPolicy, CapabilityEffect } from '../contracts';
+import type { ApprovalPolicy, CapabilityEffect, TaiCapability } from '../contracts';
+import { sendsOut } from '../../../../scripts/zero-egress.mjs';
 
 export const SPEND_REFUSAL = 'Spending arrives in a later build.';
 
@@ -100,3 +101,14 @@ export const recordsActivity = (effect: CapabilityEffect | 'unknown'): boolean =
 /** Does this policy, at execution, need the owner's yes for this run? */
 export const policyNeedsAsk = (p: ApprovalPolicy) => p === 'ask' || p === 'always-ask';
 export const policyRuns = (p: ApprovalPolicy) => p !== 'refused';
+
+/** v6.8.8.13 s2 (Gate 0.2): does running this ability, with these arguments, send something off this Mac? One answer for
+ *  Zero-egress, for an automation he keeps on this Mac, for the launcher's check of that automation and for its builder.
+ *  Cause: each asked in its own words, and the automation's looked at where an ability runs only, so a page opened in his
+ *  browser (an ability that runs here and sends the address out: `egress`) went ahead. An address is judged by the launcher's
+ *  own rule (scripts/zero-egress.mjs), so a page this Mac serves is not "out"; an address not given counts as out. Pure. */
+export function leavesMac(c: Pick<TaiCapability, 'residency' | 'method' | 'egress' | 'binding'>, args?: Record<string, unknown>): boolean {
+  if (c.residency !== 'this-mac' || c.method === 'cloud-lane') return true;
+  const { module, op } = c.binding;
+  return module === 'apps' && op === 'openURL' ? sendsOut(module, op, args) : !!c.egress;
+}

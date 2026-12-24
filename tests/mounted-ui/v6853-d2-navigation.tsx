@@ -80,7 +80,7 @@ await provesAsync({ claim: undefined as never, id: 'v6853.d2.route_commit_opens_
     assert.equal(failed!.text, "I couldn't open Roundtable. You're still where you were.");
     assert.equal(horizon.tunnelActive, false, 'a navigation that never committed plays nothing');
     // Rapid navigation: each commit replaces the running passage (one run, never stacked); only the latest arrives.
-    await go('hub'); await go('compare'); await go('projects');
+    await go('hub'); await go('roundtable'); await go('projects');
     assert.equal(horizon.tunnelActive, true); const r2 = runOut(); assert.ok(r2.ringAtEnd > 0);
     // Reduced motion and lost graphics: no tunnel (the shell's ~120 ms crossfade stands in).
     horizon.publish({ reduced: true }); assert.equal(taiPassageAvailable(), false); await go('gallery'); assert.equal(horizon.tunnelActive, false, 'reduced motion: no tunnel');
@@ -91,7 +91,7 @@ await provesAsync({ claim: undefined as never, id: 'v6853.d2.route_commit_opens_
 });
 
 proves({ claim: undefined as never, id: 'v6853.d2.conversational_navigation_is_host_routed', evidence: 'production-behavior', sourceRef: 'navIntent.navigationRequest / withNavigation' }, () => {
-  for (const [text, dest] of [['take me to Projects', 'projects'], ['Hey TAI, open the gallery.', 'gallery'], ['go to roundtable please', 'roundtable'], ['can you take me to the hub?', 'hub'], ['switch to compare', 'compare'], ['show me my projects', 'projects']] as const)
+  for (const [text, dest] of [['take me to Projects', 'projects'], ['Hey TAI, open the gallery.', 'gallery'], ['go to roundtable please', 'roundtable'], ['can you take me to the hub?', 'hub'], ['switch to compare', 'roundtable'], ['show me my projects', 'projects']] as const)
     assert.deepEqual(navigationRequest(text), { kind: 'go', destination: dest, label: dest === 'hub' ? 'Hub' : dest[0].toUpperCase() + dest.slice(1) }, text);
   for (const text of ['how do I open projects?', 'I said "take me to projects" yesterday', 'open my camera', 'look at my screen', 'tell me about the gallery', 'take me to the moon and back again tonight'])
     assert.equal(navigationRequest(text), null, `not a navigation request: ${text}`);

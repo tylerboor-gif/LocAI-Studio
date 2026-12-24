@@ -8,7 +8,7 @@ import { providerName, subscribePaidChoice, paidChoiceRevision, type PaidModel, 
 import { modelsOf, pinnedModels, togglePaidPin, paidPinsRevision, subscribePaidPins } from '../utils/tai/brains/paidPins';
 import { rateOrNull } from '../utils/pricing';
 
-/** A pill's short name: "Hydrogen", "Sonnet 5.5". Pure. */
+/** A pill's short name: "Hydrogen", "Sonnet 5.6". Pure. */
 export const pillName = (label: string) => label.replace(/^(Gemini 4|Claude) /, '');
 const usd = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
 const kilo = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}K` : String(n));

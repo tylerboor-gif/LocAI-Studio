@@ -5,5 +5,4 @@
 .about-locai fieldset{border:0;padding:0;display:grid;gap:14px}.about-locai label{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:13px}.about-locai select,.about-locai input[type=number]{background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:8px;color:var(--text);font:inherit}.about-locai input[type=number]{width:120px}
 .about-locai[data-detail=compact] .about-extra{display:none}.about-utility{white-space:nowrap;flex-shrink:0}.retired-local{padding:24px;margin:20px;border-radius:18px}.about-locai :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .app-shell[data-page=about-locai] .main-content{display:flex;flex-direction:column;min-height:0;overflow:hidden}.app-shell[data-page=about-locai] [data-page-mount=about-locai]{min-height:0;overflow:hidden}
-@media(max-width:1100px){.about-utility span{display:none}}
 @media(max-width:650px){.about-spaces,.about-providers{grid-template-columns:1fr}.about-locai{padding:14px}.about-locai section{padding:14px}}

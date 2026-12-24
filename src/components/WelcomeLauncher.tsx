@@ -1,5 +1,5 @@
 // ── Welcome launcher (v5.2.0) ────────────────────────────────────────────────
-// A door, not a generator. Provider destination cards (cloud + Compare + the
+// A door, not a generator. Destination cards (top bar order + the
 // local backend that is actually live), a branding banner separate from the
 // hero, and sixteen random stills from the archive. The prompt box, intent
 // chips and Make-it button left with the idea that Welcome should generate.
@@ -18,13 +18,12 @@ import { APP_VERSION } from '../types';
 import { rippleAt, rippleFromEvent } from '../surface/useImpulse';
 import { getTier } from '../surface/tier';
 import { spaceConfig, SPACE_TINT } from '../spaces';
-import type { CompareMode } from '../nav';
 import type { GlobalDestinationId } from '../globalNavigation';
-import { compareSplit, SPEAKER_TINTS } from './StudioTopBar';
+import { seatSplit, SPEAKER_TINTS } from './StudioTopBar';
 
 import { EYEBROW_LINES } from '../utils/welcomeLines';
 
-const COMPARE_SPEAKERS: Array<keyof typeof SPEAKER_TINTS> = [
+const ROUNDTABLE_SPEAKERS: Array<keyof typeof SPEAKER_TINTS> = [
   'xai', 'gpt', 'gemini', 'kimi', 'anthropic',
 ];
 
@@ -38,7 +37,7 @@ const DOOR_BLURB: Record<SpaceId, string> = {
   zai: 'Z.ai · GLM',
   alibaba: 'Alibaba · Qwen',
   projects: 'Files, memory, any model',
-  compare: 'All at once',
+  compare: 'Retired: opens the Roundtable',
   roundtable: 'Collaborative tables',
   hub: 'A crew, one goal',
   forge: 'Local GPU',
@@ -66,14 +65,14 @@ const GLOBAL_DOORS: WelcomeDoor[] = [
   { kind: 'destination', id: 'generate', label: 'Generate', blurb: 'Images, video, references', tint: SPACE_TINT.xai },
   { kind: 'destination', id: 'interact', label: 'Interact', blurb: 'Chat & code, any provider', tint: SPACE_TINT.gpt },
   { kind: 'destination', id: 'projects', label: 'Projects', blurb: 'Durable work with sources', tint: SPACE_TINT.projects },
-  { kind: 'destination', id: 'compare', label: 'Compare', blurb: 'Ask several at once', tint: '#6366f1' },
+  { kind: 'destination', id: 'roundtable', label: 'Roundtable', blurb: 'Several models, one conversation', tint: '#6366f1' },
   { kind: 'destination', id: 'hub', label: 'Hub', blurb: 'Run a crew on a job', tint: SPACE_TINT.hub },
   { kind: 'destination', id: 'accounts', label: 'Accounts', blurb: 'Keys, spend, connections', tint: '#8b8f98' },
 ];
 
 interface Props {
   onOpenAbout?: () => void;
-  onLaunch: (space: SpaceId, page: string, compareMode: CompareMode | undefined, prompt: string) => void;
+  onLaunch: (space: SpaceId, page: string, prompt: string) => void;
   /** v6.4.3 (§12) — routes through the app's own destination switcher. */
   onOpenDestination: (id: GlobalDestinationId) => void;
   unavailable: Partial<Record<SpaceId, string>>;
@@ -309,7 +308,7 @@ export function WelcomeLauncher({ onLaunch, onOpenDestination, unavailable, onEx
   }, [paused, recents.length]);
 
   const bloom = hoverSpace
-    ? (hoverSpace === 'compare' ? '#6366f1' : SPACE_TINT[hoverSpace])
+    ? SPACE_TINT[hoverSpace]
     : 'var(--accent)';
 
   useEffect(() => {
@@ -360,9 +359,7 @@ export function WelcomeLauncher({ onLaunch, onOpenDestination, unavailable, onEx
 
   function openDoor(door: WelcomeDoor) {
     if (door.kind === 'space') {
-      const cfg = spaceConfig(door.id);
-      const compareMode: CompareMode | undefined = door.id === 'compare' ? 'chat' : undefined;
-      onLaunch(door.id, cfg.landing, compareMode, '');
+      onLaunch(door.id, spaceConfig(door.id).landing, '');
       return;
     }
     /* A destination resolves through the app's own switcher, so Welcome cannot
@@ -385,7 +382,7 @@ export function WelcomeLauncher({ onLaunch, onOpenDestination, unavailable, onEx
         <div className="wl-banner-brand">
           <span className="wl-banner-mark">LocAI Studio</span>
           <button type="button" className="btn btn-ghost" onClick={onOpenAbout}>ⓘ How LocAI Works</button>
-          <button type="button" className="wl-banner-ver btn btn-ghost" title="Release Notes" onClick={() => onLaunch('xai', 'releases', undefined, '')}>v{APP_VERSION}</button>
+          <button type="button" className="wl-banner-ver btn btn-ghost" title="Release Notes" onClick={() => onLaunch('xai', 'releases', '')}>v{APP_VERSION}</button>
         </div>
         <button className="wl-exit" onClick={onExit} title="Skip the launcher and go straight to the workspace">
           Open workspace <span aria-hidden>→</span>
@@ -405,9 +402,9 @@ export function WelcomeLauncher({ onLaunch, onOpenDestination, unavailable, onEx
           const id = door.kind === 'space' ? door.id : null;
           const why = id ? unavailable[id] : undefined;
           const key = door.kind === 'space' ? door.id : door.id;
-          const tint = door.kind === 'destination' ? door.tint : (door.id === 'compare' ? '#6366f1' : SPACE_TINT[door.id]);
-          const stripe = door.kind === 'destination' && door.id === 'compare'
-            ? compareSplit(COMPARE_SPEAKERS)
+          const tint = door.kind === 'destination' ? door.tint : SPACE_TINT[door.id];
+          const stripe = door.kind === 'destination' && door.id === 'roundtable'
+            ? seatSplit(ROUNDTABLE_SPEAKERS)
             : tint;
           const label = door.kind === 'destination' ? door.label : spaceConfig(door.id).label;
           const blurb = door.kind === 'destination' ? door.blurb : DOOR_BLURB[door.id];

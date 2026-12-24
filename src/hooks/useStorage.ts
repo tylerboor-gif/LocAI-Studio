@@ -2,9 +2,9 @@ import React, { useState, useEffect } from 'react';
 import type { SavedSystemPrompt } from '../types';
 import type { HistoryEntry, SavedPrompt, GenerationMode } from '../types';
 import { idbPut, idbGet, idbDelete, idbKeys, makeThumbnail, idbKeyOut, idbKeyIn } from '../utils/idb';
+import { HISTORY_KEY, beginFiling, fileRecentList, fileRecord, isRemoved, removeGalleryItems, subscribeGalleryRemovals } from '../utils/galleryRecords';
 
 const API_KEY_COOKIE = 'xai_api_key';
-const HISTORY_KEY = 'grok_studio_history';
 const SYSTEM_PROMPTS_KEY = 'grok_studio_system_prompts';
 const PROMPTS_KEY = 'grok_studio_prompts';
 const MAX_HISTORY = 50;
@@ -28,15 +28,59 @@ export function clearApiKey() {
 
 // ── History (persistent across sessions, per-mode filterable) ─────────────────
 
-function loadHistory(): HistoryEntry[] {
+/** `readable: false` is not an empty list: nothing may be filed from it, taken for filed, or saved over it. */
+function loadHistory(): { entries: HistoryEntry[]; readable: boolean } {
   try {
     const raw = localStorage.getItem(HISTORY_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch { return []; }
+    const list: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? { entries: list as HistoryEntry[], readable: true } : { entries: [], readable: false };
+  } catch { return { entries: [], readable: false }; }
 }
 
+/** The Gallery's record of an entry.
+ *  v3.9.1: THIS OBJECT IS A WHITELIST. A field that is not named here does not reach the archive, however carefully the
+ *  generating page set it, and lives only until the next reload. That dropped negativePrompt and settings for four
+ *  versions (a prompt without its parameters is a note, not a recipe), then the seed lab's grid fields. Keep it in
+ *  lock-step with HistoryEntry. v6.8.8.13: the one list for a new item, an import and the old Recent list. */
+function archiveMeta(e: HistoryEntry, stored = { video: !!e.inputVideoUrl, audio: !!e.inputAudioUrl }) {
+  return {
+    id: e.id, mode: e.mode, prompt: e.prompt,
+    model: e.model, aspectRatio: e.aspectRatio,
+    imageResolution: e.imageResolution, count: e.count,
+    duration: e.duration, resolution: e.resolution,
+    timestamp: e.timestamp, estimatedCost: e.estimatedCost,
+    inputCount: (e.inputImageUrls?.length ?? (e.inputImageUrl ? 1 : 0)),
+    provider: e.provider ?? 'xai', // provider-neutral posture: every record declares its origin
+    negativePrompt: e.negativePrompt, settings: e.settings,
+    // Pre-designated at generation time, so a themed run files itself.
+    collections: e.collections?.length ? e.collections : undefined,
+    gridId: e.gridId, gridCoordinate: e.gridCoordinate,
+    compareId: e.compareId, compareRole: e.compareRole,
+    resultSetId: e.resultSetId, resultSetIndex: e.resultSetIndex, resultSetCount: e.resultSetCount,
+    originSurface: e.originSurface, referenceSets: e.referenceSets,
+    providerRecipe: e.providerRecipe,
+    editSessionId: e.editSessionId, editParentId: e.editParentId, editSequence: e.editSequence,
+    editSessionTitle: e.editSessionTitle, editReferenceCollectionId: e.editReferenceCollectionId,
+    referenceCollectionId: e.referenceCollectionId, referenceGuidance: e.referenceGuidance,
+    voiceIds: e.voiceIds, imageQuality: e.imageQuality,
+    videoComposition: e.videoComposition, videoInputRoles: e.videoInputRoles,
+    generateAudio: e.generateAudio, videoContinuationOf: e.videoContinuationOf,
+    hasInputVideo: stored.video || undefined,
+    hasInputAudio: stored.audio || undefined,
+  };
+}
+const archiveRow = (e: HistoryEntry) => ({
+  id: e.id, meta: JSON.stringify(archiveMeta(e)),
+  ...(e.thumbnailUrl?.startsWith('data:') ? { thumb: e.thumbnailUrl } : {}),
+});
+
 export function useHistory() {
-  const [history, setHistory] = useState<HistoryEntry[]>(() => loadHistory());
+  const [boot] = useState(loadHistory);
+  const [history, setHistory] = useState<HistoryEntry[]>(boot.entries);
+  /** The entries this start found on the list, with any small picture stored inside it, until the Gallery has them all.
+   *  While an id is here the list may be its only copy: it is neither cut off at the cap nor saved without its picture. */
+  const unfiled = React.useRef<Map<string, string> | null>(null);
+  unfiled.current ??= new Map(boot.entries.filter(e => e?.id).map(e => [e.id, e.thumbnailUrl?.startsWith('data:') ? e.thumbnailUrl : '']));
 
   // Persist METADATA ONLY to localStorage (~1KB/entry — quota failure is
   // effectively impossible). All image data lives in IndexedDB: thumbnails at
@@ -46,22 +90,29 @@ export function useHistory() {
   // whole history key — which is why the sidebar "de-populated" after the next
   // reload. Data-URI fields are stripped; small remote URLs are kept.
   useEffect(() => {
+    if (!boot.readable && history === boot.entries) return;   // nothing new yet: never save an empty list over one that would not read
     const stripDataUri = (v?: string) => (v && v.startsWith('data:') ? '' : (v ?? ''));
-    const slim = history.map(entry => ({
+    const slim = (pictures: Map<string, string>) => JSON.stringify(history.map(entry => ({
       ...entry,
       outputUrl: stripDataUri(entry.outputUrl),
       inputImageUrl: '',
       inputImageUrls: entry.inputImageUrls ? entry.inputImageUrls.map(() => '') : undefined,
-      thumbnailUrl: '',
+      thumbnailUrl: pictures.get(entry.id) ?? '',
       lastFrameUrl: '',
-    }));
+    })));
     try {
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(slim));
+      try { localStorage.setItem(HISTORY_KEY, slim(unfiled.current!)); }
+      catch { localStorage.setItem(HISTORY_KEY, slim(new Map())); }   // no room for the old pictures too: the entries come first
     } catch (e) {
       // Never delete the key — a failed save just means the last snapshot stays.
       console.warn('[history] localStorage save failed (metadata only!):', e);
     }
-  }, [history]);
+  }, [history, boot]);
+
+  // What the owner deletes or wipes in the Gallery, here or in another tab, leaves this list too. The list is saved on
+  // every change, so an entry kept here would be written back over the delete.
+  useEffect(() => subscribeGalleryRemovals(r =>
+    setHistory(prev => prev.some(e => isRemoved(r, e.id)) ? prev.filter(e => !isRemoved(r, e.id)) : prev)), []);
 
   // On startup, re-attach thumbnails from IndexedDB (thumb:<id>) to the metadata
   // loaded above. This also heals histories whose thumbnails were stripped by the
@@ -89,6 +140,7 @@ export function useHistory() {
   // in-memory copy down to a small thumbnail. This keeps the JS heap small (the
   // main crash cause) while full images remain available on demand via loadFull().
   async function offloadEntry(entry: HistoryEntry) {
+    const begun = beginFiling(entry.id).catch(() => { /* the store is unavailable: filing below says so */ });
     // v3.2.4: was strictly 'data:image'. A backend that serves a PNG as
     // application/octet-stream produced a data URI that matched NOTHING — so
     // out:, prev: and thumb: were all skipped and the Gallery card came up
@@ -224,67 +276,14 @@ export function useHistory() {
       // Gallery archive: prompt + settings + a small thumbnail are kept PERMANENTLY
       // (a few KB per generation) even after the entry ages out of the 50-entry
       // full-resolution cap. This is what the Gallery tab reads.
-      const meta = {
-        id: entry.id, mode: entry.mode, prompt: entry.prompt,
-        model: entry.model, aspectRatio: entry.aspectRatio,
-        imageResolution: entry.imageResolution, count: entry.count,
-        duration: entry.duration, resolution: entry.resolution,
-        timestamp: entry.timestamp, estimatedCost: entry.estimatedCost,
-        inputCount: (entry.inputImageUrls?.length ?? (entry.inputImageUrl ? 1 : 0)),
-        provider: entry.provider ?? 'xai', // provider-neutral posture: every record declares its origin
-        // v3.2.4: these two were MISSING, and the omission is the archive's most
-        // consequential bug to date. The Gallery record type has always declared
-        // negativePrompt and settings, and the detail panel has always rendered
-        // them — but this object never wrote them, so every local generation
-        // since v3.0 archived its prompt and threw away the recipe that produced
-        // it. The A1111 infotext that describeSettings() builds, and the whole
-        // parameter set behind it, stopped at this boundary. Reproducibility is
-        // the point of the archive; a prompt without its parameters is a note.
-        negativePrompt: entry.negativePrompt,
-        settings: entry.settings,
-        // Pre-designated at generation time, so a themed run files itself.
-        collections: entry.collections?.length ? entry.collections : undefined,
-        // v3.9.1: seed lab grid identity. THIS OBJECT IS A WHITELIST — a field
-        // that is not named here does not reach the archive, however carefully
-        // the generating page set it. That is what dropped negativePrompt and
-        // settings for four versions (see above) and it is what dropped these
-        // two in v3.9. Anything a page adds to HistoryEntry must be added here
-        // as well, or it exists only until the next reload.
-        gridId: entry.gridId,
-        gridCoordinate: entry.gridCoordinate,
-        // v3.11 — third time a field has been added here. See the note above:
-        // this object is a WHITELIST and has silently eaten new fields twice.
-        compareId: entry.compareId,
-        compareRole: entry.compareRole,
-        // v6.3 — relationship/provenance fields. Still a whitelist: anything
-        // absent here dies at reload, so keep this in lock-step with HistoryEntry.
-        resultSetId: entry.resultSetId,
-        originSurface: entry.originSurface, referenceSets: entry.referenceSets,
-        providerRecipe: entry.providerRecipe,
-        resultSetIndex: entry.resultSetIndex,
-        resultSetCount: entry.resultSetCount,
-        editSessionId: entry.editSessionId,
-        editParentId: entry.editParentId,
-        editSequence: entry.editSequence,
-        editSessionTitle: entry.editSessionTitle,
-        editReferenceCollectionId: entry.editReferenceCollectionId,
-        referenceCollectionId: entry.referenceCollectionId,
-        referenceGuidance: entry.referenceGuidance,
-        voiceIds: entry.voiceIds,
-        imageQuality: entry.imageQuality,
-        videoComposition: entry.videoComposition,
-        videoInputRoles: entry.videoInputRoles,
-        generateAudio: entry.generateAudio,
-        videoContinuationOf: entry.videoContinuationOf,
-        hasInputVideo: isVideoInput || undefined,
-        hasInputAudio: isAudioInput || undefined,
-      };
-      void idbPut(`meta:${entry.id}`, JSON.stringify(meta));
-      if (thumb) void idbPut(`thumb:${entry.id}`, thumb);
+      await begun;
+      const filed = await fileRecord({ id: entry.id, meta: JSON.stringify(archiveMeta(entry, { video: isVideoInput, audio: isAudioInput })), thumb });
+      if (!filed) { await removeGalleryItems([entry.id]); return; }   // deleted while it was being saved: take back what was just stored
 
       // Slim the in-memory entry: drop full base64 (kept in IDB), keep video URLs.
       setHistory(prev => prev.map(e => e.id === entry.id ? {
         ...e,
+        archivePending: undefined,
         outputUrl: isImageOutput ? '' : e.outputUrl,
         inputImageUrl: '',
         inputImageUrls: e.inputImageUrls ? e.inputImageUrls.map(() => '') : e.inputImageUrls,
@@ -369,38 +368,15 @@ export function useHistory() {
     return entry.inputAudioUrl ?? '';
   };
 
-  // Write archive records (meta:/thumb:) for entries that don't have one yet.
-  // Covers two gaps: entries persisted BEFORE the archive existed (pre-v1.9.6
-  // sessions), and imported entries that were skipped as duplicates because they
-  // were already in the sidebar. Thumbnails come from the entry's existing thumb.
+  // Write archive records (meta:/thumb:) for imported entries that have none. The owner chose the file, so an entry he
+  // had deleted comes back: this never asks what was removed.
   const ensureArchived = async (entries: HistoryEntry[]): Promise<void> => {
     const archiveOne = async (e: HistoryEntry) => {
       try {
-        const existing = await idbGet(`meta:${e.id}`);
-        if (existing) return;
-        const meta = {
-          id: e.id, mode: e.mode, prompt: e.prompt,
-          model: e.model, aspectRatio: e.aspectRatio,
-          imageResolution: e.imageResolution, count: e.count,
-          duration: e.duration, resolution: e.resolution,
-          timestamp: e.timestamp, estimatedCost: e.estimatedCost,
-          inputCount: (e.inputImageUrls?.length ?? (e.inputImageUrl ? 1 : 0)),
-          provider: e.provider ?? 'xai',
-          negativePrompt: e.negativePrompt, settings: e.settings, collections: e.collections,
-          gridId: e.gridId, gridCoordinate: e.gridCoordinate, compareId: e.compareId, compareRole: e.compareRole,
-          resultSetId: e.resultSetId, resultSetIndex: e.resultSetIndex, resultSetCount: e.resultSetCount,
-          originSurface: e.originSurface, referenceSets: e.referenceSets,
-          providerRecipe: e.providerRecipe,
-          editSessionId: e.editSessionId, editParentId: e.editParentId, editSequence: e.editSequence,
-          editSessionTitle: e.editSessionTitle, editReferenceCollectionId: e.editReferenceCollectionId,
-          referenceCollectionId: e.referenceCollectionId, referenceGuidance: e.referenceGuidance, voiceIds: e.voiceIds, imageQuality: e.imageQuality,
-          videoComposition: e.videoComposition, videoInputRoles: e.videoInputRoles, generateAudio: e.generateAudio,
-          videoContinuationOf: e.videoContinuationOf, hasInputVideo: !!e.inputVideoUrl || undefined,
-          hasInputAudio: !!e.inputAudioUrl || undefined,
-        };
-        await idbPut(`meta:${e.id}`, JSON.stringify(meta));
-        const thumb = e.thumbnailUrl && e.thumbnailUrl.startsWith('data:') ? e.thumbnailUrl : '';
-        if (thumb) await idbPut(`thumb:${e.id}`, thumb);
+        if (await idbGet(`meta:${e.id}`)) return;
+        const row = archiveRow(e);
+        await idbPut(`meta:${e.id}`, row.meta);
+        if (row.thumb) await idbPut(`thumb:${e.id}`, row.thumb);
       } catch { /* fail-soft per entry */ }
     };
     // Chunks of 20 keep large imports fast without hammering IDB all at once.
@@ -409,18 +385,25 @@ export function useHistory() {
     }
   };
 
-  // One-time backfill: archive whatever loaded from localStorage on startup.
+  // Once per start: give the Gallery what this list still owes it. The list from before the Gallery is filed a single
+  // time, ever; after that only an entry whose saving was cut short. A failure changes nothing and the next start retries.
   const backfilledRef = React.useRef(false);
   React.useEffect(() => {
-    if (backfilledRef.current) return;
+    if (backfilledRef.current || !boot.readable) return;
     backfilledRef.current = true;
-    if (history.length) void ensureArchived(history);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    const owed = boot.entries.filter(e => typeof e?.id === 'string' && e.id);
+    void fileRecentList(owed.map(e => ({ id: e.id, pending: !!e.archivePending, row: () => archiveRow(e) }))).then(deleted => {
+      const tidy = deleted.size > 0 || owed.some(e => e.archivePending || e.thumbnailUrl);
+      const known = new Set(unfiled.current!.keys());
+      unfiled.current!.clear();
+      if (tidy) setHistory(prev => prev.filter(e => !deleted.has(e.id)).map(e => e.archivePending && known.has(e.id) ? { ...e, archivePending: undefined } : e));
+    }, err => console.warn('[history] the Gallery could not be updated from the Recent list; the next start tries again:', err));
+  }, [boot]);
 
   const addEntry = (entry: HistoryEntry) => {
     setHistory(prev => {
-      const next = [entry, ...prev].slice(0, MAX_HISTORY);
+      // An entry the Gallery has no record of stays past the cap: dropping it here would lose it.
+      const next = [{ ...entry, archivePending: true as const }, ...prev].filter((e, i) => i < MAX_HISTORY || e.archivePending || unfiled.current!.has(e.id));
       // Entries that aged out of the cap: delete their IDB images so storage
       // doesn't grow without bound over long sessions.
       const keep = new Set(next.map(e => e.id));

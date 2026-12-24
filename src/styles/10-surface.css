@@ -116,10 +116,10 @@
     --sf-cell: 34px;
   }
 }
-/* Compare carries four provider colours at once; the lattice would read as
+/* The Hub and Projects carry every provider's colour at once; the lattice would read as
    mud at full strength across all of them, so it runs slightly quieter and
    slightly larger to let each colour hold its own region. */
-.app-shell[data-space="compare"], .app-shell[data-space="hub"], .app-shell[data-space="projects"] { --sf-strength: 0.82; --sf-cell: 38px; }
+.app-shell[data-space="hub"], .app-shell[data-space="projects"] { --sf-strength: 0.82; --sf-cell: 38px; }
 
 /* ── Tier hooks ────────────────────────────────────────────────────────────
    `surface/tier.ts` writes `data-surface` on <html>, so CSS can stand down

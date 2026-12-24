@@ -50,7 +50,7 @@ proves({ claim, id: ID('one_job_one_brief_carries_each_models_own_instruction'),
   /* the chat model: ONE record, in its provider's chat record file, and the chat surfaces */
   assert.match(chat, /Write the model ONCE, as one record in `src\/data\/geminiArgonContract\.ts`/);
   assert.ok(!chat.includes('generativeModelContracts'), 'the chat model is never told to write a generative record');
-  assert.match(chat, /Squad roster entry wired through the same contracts/); assert.match(chat, /Interact, Projects, Roundtable, the Hub, Squad and Compare/);
+  assert.match(chat, /Squad roster entry wired through the same contracts/); assert.match(chat, /Interact, Projects, Roundtable, the Hub and Squad/);
   assert.match(chat, /Context window: NOT KNOWN YET/);
   /* the video model: ONE record, in the generative record file, and Generate */
   assert.match(video, /Write the model ONCE, as one record in `src\/data\/generativeModelContracts\.ts`/);

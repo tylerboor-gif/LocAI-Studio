@@ -38,7 +38,7 @@ import { xaiLongPromptMultiplier, estimateCost } from './costs';
 import { openaiCachedInputRate, openaiLongPromptMultiplier, openaiImageUsageReceipt, type OpenAIImageUsageLike } from './openai';
 import { rateOrNull } from './pricing';
 import { kimiCachedInputRate } from './kimi';
-import { inferenceFetch, settleInferenceResponse, type BudgetInput } from './inferenceBroker';
+import { inferenceFetch, settleInferenceResponse, carryInterruptedUsage, type BudgetInput } from './inferenceBroker';
 import { chatContextManifest, newActionId, type ContextManifestItem, type RequestKind, type UsageReceipt } from './requestTrace';
 import {
   estimateNormalizedUsage, normalizedReportedUsage, requestPricingSnapshot, semanticTextCharacters,
@@ -2044,13 +2044,13 @@ async function sendChatViaResponses(
     const usd = frontier !== undefined ? frontier : rate ? (inTok / 1e6) * rate[0] + (outTok / 1e6) * rate[1] : null;
     const interruptedReceipt: UsageReceipt = {
       inputTokens: inTok, outputTokens: outTok, cachedInputTokens, cacheWriteTokens, serviceTier: usage.service_tier,
-      ...(usd != null ? { estimatedUsd: usd } : {}),
-      confidence: sawUsage && !Object.keys(hostedEvidence.counts).length ? 'derived' as const : 'unknown' as const,
+      ...(usd != null ? { estimatedUsd: usd, ...(sawUsage && !Object.keys(hostedEvidence.counts).length ? { usd } : {}) } : {}),
+      confidence: sawUsage && usd != null && !Object.keys(hostedEvidence.counts).length ? 'derived' as const : 'unknown' as const,
       serviceUnits: { ...hostedEvidence.counts },
       source: sawUsage ? 'request interrupted after provider usage was reported' : 'request interrupted before provider usage arrived — estimated from request size + streamed output',
       pricingAsOf: '2026-09-08',
     };
-    settleInferenceResponse(res, interruptedReceipt);
+    settleInferenceResponse(res, interruptedReceipt, { status: signal?.aborted ? 'aborted' : 'unknown' });
     onDone({ inputTokens: inTok, outputTokens: outTok, cost: usd ?? 0, missing: !sawUsage, estimated: true, receipt: interruptedReceipt } as Parameters<typeof onDone>[0]);
     throw err;
   } finally {
@@ -2660,8 +2660,16 @@ export async function sendChatMessage(
       if(done)break;
     }
   } catch(error) {
-    settleInferenceResponse(res,{confidence:'unknown',source:'Completion stream interrupted; admitted bounded exposure retained'},{status:'unknown'});
-    throw error;
+    /* v6.8.8.13 s2 (C2): what the provider had counted by then is priced; the rest is named as unresolved, never as $0. */
+    const provider = compatProvider(opts.apiBase), seen = finalUsage;
+    const counted = seen ? { inputTokens: seen.prompt_tokens ?? 0, outputTokens: seen.completion_tokens ?? 0, cachedInputTokens: seen.prompt_tokens_details?.cached_tokens ?? 0 } : null;
+    const rate = opts.costPer1M === undefined ? rateOrNull(provider === 'openai' ? 'gpt' : provider, opts.model) : opts.costPer1M;
+    const known = !seen ? null : provider === 'xai' && Number.isFinite(seen.cost_in_usd_ticks) ? Number(seen.cost_in_usd_ticks) / 10_000_000_000
+      : frontierUsageCost(provider, opts.model, { ...counted!, cacheWriteTokens: seen.cache_write_tokens ?? 0, serviceTier: tierBilled(provider, xaiTier ?? seen.service_tier, body) }) ?? (rate ? (counted!.inputTokens / 1e6) * rate[0] + (counted!.outputTokens / 1e6) * rate[1] : null);
+    const interrupted: UsageReceipt = { ...counted, confidence: 'unknown', source: known != null ? 'Stopped before the reply ended: what the provider had counted is priced, the rest is unresolved' : 'Stopped before the provider reported any usage: unresolved',
+      billing: { pricingConfidence: 'unknown', reconciliationStatus: 'partial', ...(known != null ? { knownSubtotalUsd: known, modelUsd: known } : {}) } };
+    settleInferenceResponse(res, interrupted, { status: signal?.aborted ? 'aborted' : 'unknown' });
+    throw carryInterruptedUsage(error, [interrupted]);
   } finally {
     reader.releaseLock();
   }

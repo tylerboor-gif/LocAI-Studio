@@ -14,6 +14,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import * as api from '../utils/tai/triggers/client';
 import { triggerChoices } from '../utils/tai/triggers/runner';
 import { declaredCapability } from '../utils/tai/capabilities/declared';
+import { leavesMac } from '../utils/tai/capabilities/policy';
 import { approvalSummary } from '../utils/tai/origin/approvalSummary';
 import { decideTriggerPending } from '../utils/tai/triggers/approvals';
 import { Button, ButtonRow, DetailPill, Field, Segmented, Select, SettingRow, Surface, SurfaceHead, Toggle } from './ui';
@@ -50,6 +51,7 @@ export function missingParts(d: Draft): string[] {
   if (d.actionKind === 'say' && !d.text.trim()) out.push('the words TIA should say');
   if (d.actionKind === 'instruction' && !d.text.trim()) out.push('the reminder');
   if (d.actionKind === 'capability' && (!capability || fields.some(f => f.required && (d.args[f.name] == null || d.args[f.name] === '')))) out.push('a capability and its required details');
+  else if (d.actionKind === 'capability' && capability && !d.allowEgress && leavesMac(capability, d.args)) out.push('your permission for this to leave this Mac (under If)');   // v6.8.8.13 s2: without it the run is refused each time (capabilities/dispatch.ts)
   if (d.actionKind === 'brief' && d.weather && (d.lat === '' || d.lon === '' || !Number.isFinite(Number(d.lat)) || !Number.isFinite(Number(d.lon)) || Math.abs(Number(d.lat)) > 90 || Math.abs(Number(d.lon)) > 180)) out.push('a valid place for the weather');
   if (d.actionKind === 'brief' && d.weather && !d.allowEgress) out.push('your permission for the weather to leave this Mac (under If)');
   if (!autoName(d) && !((d.actionKind === 'say' || d.actionKind === 'instruction') && !d.text.trim())) out.push('a name');   // the words name it
@@ -176,7 +178,7 @@ export function AutomationEditor({ initial, busy, onCancel, onSave }: { initial:
       <SettingRow label="Not during my quiet time" help="In your quiet time it doesn’t run. A Say waits for your next conversation instead." control={<Toggle label="Not during my quiet time" checked={d.quiet} onChange={quiet => update(quiet && standingQuiet ? { quiet, quietStart: standingQuiet.start, quietEnd: standingQuiet.end } : { quiet })} />} />
       {/* v6.8.8.3 Gate C (D2): quiet hours have one home (Abilities › Automations & Retention). An automation reads them when this is switched on. */}
       {d.quiet && <p className="ui-note" data-trigger-quiet-note>{standingQuiet ? `Uses your quiet hours, ${d.quietStart} to ${d.quietEnd}. Change them in Abilities.` : `Your quiet hours are off in Abilities, so this uses ${d.quietStart} to ${d.quietEnd}.`}</p>}
-      <SettingRow label="May use things that leave this Mac" help="Off by default. This never approves sends, deletes, paid models or new capabilities." control={<Toggle label="May use things that leave this Mac" checked={d.allowEgress} onChange={allowEgress => update({ allowEgress })} />} />
+      <SettingRow label="May use things that leave this Mac" help="Off by default: no web pages and no cloud. This never approves sends, deletes, paid models or new capabilities." control={<Toggle label="May use things that leave this Mac" checked={d.allowEgress} onChange={allowEgress => update({ allowEgress })} />} />
     </Surface>
 
     <Surface level={2} as="section" aria-labelledby={`${id}-do`} data-trigger-section="do">

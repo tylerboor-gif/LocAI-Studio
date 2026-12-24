@@ -3,7 +3,7 @@
 // engines. The paid brain (paidBrain.ts) re-exports all of it; nothing here sends anything.
 //   · P1: choosing the "Apple + Paid Cloud" card is the choice (setPaidChoice); another card clears it. It lives in this
 //     module's memory only: never written anywhere, so after a restart the card she had before is selected.
-//   · P4: the latest line-up as pills, each with the settings its record allows; Hydrogen for Gemini and Sonnet 5.5 for Claude.
+//   · P4: the latest line-up as pills, each with the settings its record allows; Hydrogen for Gemini and Sonnet 5.6 for Claude.
 //   · P7: the record's own tools as toggles, all off.
 import { GEMINI_EXACT_CONTRACTS } from '../../../data/geminiArgonContract';
 import { contractsOf } from '../../../data/exactModelContracts';
@@ -18,8 +18,9 @@ export interface PaidModel {
 }
 /** [default] The model pre-selected inside the card (the seat's default stays the private cloud). */
 export const PAID_DEFAULT_MODEL = 'gemini-4-hydrogen';
-/** [default] v6.8.8.7 s4 (P4): the model each provider's pill starts on: Hydrogen for Gemini, Sonnet 5.5 for Claude. */
-export const PAID_DEFAULT_OF: Readonly<Record<PaidProvider, string>> = Object.freeze({ gemini: 'gemini-4-hydrogen', anthropic: 'claude-sonnet-5-5' });
+/** [default] v6.8.8.7 s4 (P4): the model each provider's pill starts on: Hydrogen for Gemini, Sonnet 5.6 for Claude (v6.8.8.13 s2,
+ *  Ty's ruling; it was 5.5, at the same price). Where he starts, never what he chose: a model he picked stays picked. */
+export const PAID_DEFAULT_OF: Readonly<Record<PaidProvider, string>> = Object.freeze({ gemini: 'gemini-4-hydrogen', anthropic: 'claude-sonnet-5-6' });
 /** v6.8.8.7 s5 (U5, the planner's proposal): the level the card starts on: the lowest thinking or effort level the model's
  *  record allows, quickest for a spoken answer (Hydrogen's first sound came 9 to 11 s after his words at its default, high).
  *  His own choice this run still wins. Pure. */

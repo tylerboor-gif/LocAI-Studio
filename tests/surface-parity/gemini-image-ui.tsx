@@ -70,7 +70,7 @@ await provesAsync({ claim: 'gemini.pricing.current_authority', id: 'v67.imageui.
   await act(async () => r.unmount());
 });
 
-await provesAsync({ claim: ['gemini.image.interactions_route', 'gemini.image.local_state_default'], id: 'v67.imageui.geminiImage_helper_is_resolver_routed', evidence: ['wire-request', 'production-callsite', 'production-behavior'], sourceRef: 'utils/gemini.geminiImage (shared by Image page and Compare)' }, async () => {
+await provesAsync({ claim: ['gemini.image.interactions_route', 'gemini.image.local_state_default'], id: 'v67.imageui.geminiImage_helper_is_resolver_routed', evidence: ['wire-request', 'production-callsite', 'production-behavior'], sourceRef: 'utils/gemini.geminiImage (shared by the Image pages)' }, async () => {
   const s = script();
   try {
     const out = await geminiImage({ key: 'k', model: 'gemini-3.1-flash-image', prompt: 'two refs', sources: [new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }), new Blob([new Uint8Array([4])], { type: 'image/jpeg' })], aspectRatio: '16:9', imageSize: '2K' });
