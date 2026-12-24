@@ -83,7 +83,7 @@ It's in the middle of the same question. Tap it, tap who you want in, and they m
 
 - **Touch a bead** and that person's settings grow. Everyone else shrinks to a dot.
 - **Leave a setting open and touch the next bead.** The same setting moves across, so you can walk "thinking" round the whole table.
-- **Everyone** copies it to all of them, and tells you who can't take it.
+- **Copy to all** (or "Copy to 4") gives everyone else the same value. It's only there when someone else can take it, it turns into "Copied", and it names anyone who can't.
 - **The ring of dots** is the room: how they behave, turns each, the spend target, who the Producer is.
 - **When they talk,** whoever has the floor is open and the rest fold to two lines. After that: Sum it up, Another turn, or Send to Hub.
 - **Pin a table** and it comes back in one tap. Or say the whole thing out loud and she sets it.
