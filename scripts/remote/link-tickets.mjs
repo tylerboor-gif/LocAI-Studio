@@ -25,6 +25,16 @@ export function rangeOf(header, size) {
   return from >= size || (!m[1] && Number(m[2]) === 0) ? 'bad' : from > to ? null : { from, to };
 }
 
+const SLICE = 128 * 1024;
+/** Sends in pieces and asks before each whether it still may, so a download that has begun ends with the permission for it. */
+async function pour(res, bytes, may) {
+  for (let i = 0; i < bytes.length; i += SLICE) {
+    if (!may()) { const s = res.socket; if (s?.resetAndDestroy) s.resetAndDestroy(); else res.destroy(); return; }
+    if (!res.write(bytes.subarray(i, i + SLICE))) await new Promise((r) => { const on = () => { clearInterval(look); res.off('drain', on); res.off('close', on); r(); }, look = setInterval(() => { if (!may()) on(); }, 250); look.unref?.(); res.on('drain', on); res.on('close', on); });
+    if (res.destroyed) return;
+  }
+  res.end();
+}
 export function createTickets({ now = () => Date.now(), ttlMs = LINK.ticketMs, readFile, opened = () => {}, deviceOk }) {
   const tickets = new Map();   // ticket → { kind, deviceId, address, expiresAt, … }
   const tidy = () => { for (const [k, t] of tickets) if (now() >= t.expiresAt) tickets.delete(k); while (tickets.size > 200) tickets.delete(tickets.keys().next().value); };
@@ -39,7 +49,7 @@ export function createTickets({ now = () => Date.now(), ttlMs = LINK.ticketMs, r
       const t = tickets.get(ticket);
       // One answer for every way it can be wrong: it says nothing about what exists.
       if (!t || t.kind !== kind || now() >= t.expiresAt || !deviceOk(t.deviceId) || (t.address && address !== t.address)) return refuse(404, 'That link has ended. Open it again from TIA.');
-      if (kind === 'run') { const body = Buffer.from(t.html, 'utf8'); if (t.first) { t.first = false; opened(t); } res.writeHead(200, { ...RUN_HEADERS, 'Content-Length': body.length }); res.end(body); return; }
+      if (kind === 'run') { const body = Buffer.from(t.html, 'utf8'); if (t.first) { t.first = false; opened(t); } res.writeHead(200, { ...RUN_HEADERS, 'Content-Length': body.length }); return pour(res, body, () => deviceOk(t.deviceId)); }
       const got = await readFile(t.shelfId, t.rel);
       if (got.code !== 200) return refuse(got.code === 404 ? 404 : 403, got.body?.error ?? 'That file cannot be read now.');
       if (now() >= t.expiresAt || !deviceOk(t.deviceId)) return refuse(404, 'That link has ended. Open it again from TIA.');   // asked again after the read
@@ -49,7 +59,7 @@ export function createTickets({ now = () => Date.now(), ttlMs = LINK.ticketMs, r
       if (range === 'bad') { res.writeHead(416, { ...headers, 'Content-Range': `bytes */${bytes.length}`, 'Content-Length': 0 }); res.end(); return; }
       const part = range ? bytes.subarray(range.from, range.to + 1) : bytes;
       res.writeHead(range ? 206 : 200, { ...headers, 'Content-Length': part.length, ...(range ? { 'Content-Range': `bytes ${range.from}-${range.to}/${bytes.length}` } : {}) });
-      res.end(req.method === 'HEAD' ? undefined : part);
+      return pour(res, part, () => deviceOk(t.deviceId));
     },
   };
 }

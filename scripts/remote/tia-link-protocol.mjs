@@ -83,7 +83,10 @@ export const proofText = (nonce, device, epoch) => `${LINK.signing.proof}\n${dev
 export const approveText = (digest, device) => `${LINK.signing.approve}\n${device}\n${digest}`;
 /** What an approval's digest is taken of (SHA-256 over its canonical JSON). `shown` is Home's own text (approvals.mjs `shownText`). */
 export const approvalRecord = (a, shown, challenge) => ({ requestId: a.requestId, capabilityId: a.capabilityId, arguments: a.arguments ?? {}, terms: a.terms ?? null, page: a.page ?? null, control: a.control ?? null, shown, challenge });
-/** What the three words are made from: the code he typed and both public keys (base64url of each key's 65 raw bytes). */
-export const pairText = (code, homeKey, deviceKey) => `${LINK.signing.pair}\n${code}\n${homeKey}\n${deviceKey}`;
+/** What the three words are the SHA-256 of: the code he typed, both public keys (base64url of each key's 65 raw bytes) and a fresh
+ *  number from each side. */
+export const pairText = (p) => `${LINK.signing.pair}\n${p.code}\n${p.homeKey}\n${p.deviceKey}\n${p.homeNonce}\n${p.deviceNonce}`;
+/** What the device seals before it has seen anything of Home's (link-identity.mjs says why). */
+export const pairSealText = (deviceKey, deviceNonce) => `${LINK.signing.seal}\n${deviceKey}\n${deviceNonce}`;
 /** Three words from the first three bytes. */
 export const wordsOf = (bytes) => [bytes[0], bytes[1], bytes[2]].map((b) => PAIR_WORDS[b]);

@@ -9,14 +9,18 @@ import { canonicalJson } from './tia-link-protocol.mjs';
    says what tighter means for it. */
 export const SWITCH_KINDS = Object.freeze(['cap', 'own', 'cloud', 'realtime', 'paid', 'browser', 'see', 'hands', 'pref', 'mic', 'desk', 'master']);
 const SWITCH = new RegExp(`^(${SWITCH_KINDS.join('|')}):[A-Za-z0-9_.-]{1,100}$`);
+const wholeCents = (n) => Math.round(n * 100) / 100;
 const LOOSER = Object.freeze({ ok: false, code: 'mac-only-loosen', reason: 'That would let more happen, so it is done at your Mac.' });
 /** May a phone make this change, and who does it? `capUsd`: the daily limit now (0: none). Pure. */
 export function classifyControl(control, value, { capUsd = 0 } = {}) {
   const no = (code, reason) => ({ ok: false, code, reason });
   if (control === 'phone-spend-cap') {
     if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return no('invalid', 'A limit is an amount in dollars.');
-    if (value === capUsd) return { ok: true, by: 'launcher', control, value };
-    return value > 0 && (capUsd === 0 || value < capUsd) ? { ok: true, by: 'launcher', control, value } : LOOSER;
+    // Judged as the amount that will be kept: a hair above nothing would round to 0, and 0 is no limit at all.
+    const usd = wholeCents(value);
+    if (value > 0 && usd === 0) return no('invalid', 'A limit is at least one cent.');
+    if (usd === capUsd) return { ok: true, by: 'launcher', control, value: usd };
+    return usd > 0 && (capUsd === 0 || usd < capUsd) ? { ok: true, by: 'launcher', control, value: usd } : LOOSER;
   }
   if (typeof value !== 'boolean') return no('invalid', 'A switch is on or off.');
   if (control === 'zero-egress') return value ? { ok: true, by: 'launcher', control, value } : LOOSER;
@@ -41,13 +45,18 @@ export function approvalTier(capabilityId, effect) {
   if (Object.hasOwn(ORDINARY, capabilityId)) return 'ordinary';
   return DELETES.test(capabilityId) ? 'delete' : SENDS.test(capabilityId) ? 'send' : SPENDS.test(capabilityId) ? 'spend' : 'unknown';
 }
-const say = (v) => (typeof v === 'string' ? v : canonicalJson(v));
-const lines = (o) => Object.keys(o ?? {}).filter((k) => o[k] !== undefined && o[k] !== null && o[k] !== '').sort().map((k) => `${k}: ${say(o[k])}`);
+/* A value stays on its own line and reads as it is: a line break in it cannot pass for another field, and a character that turns text
+   around or cannot be seen is written out. */
+// eslint-disable-next-line no-control-regex -- these are the characters it writes out
+const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g;
+const plain = (s) => s.replace(/\r\n|[\n\r\u2028\u2029]/g, ' ⏎ ').replace(HIDDEN, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+const say = (v) => plain(typeof v === 'string' ? v : canonicalJson(v));
+const lines = (o) => Object.keys(o ?? {}).filter((k) => o[k] !== undefined && o[k] !== null && o[k] !== '').sort().map((k) => `${plain(k)}: ${say(o[k])}`);
 /** The words an approval shows, made by Home from the stored fields alone. Words that came with the ask (a model's or a page's own
  *  sentence) are not in it. The same fields always give the same text. Pure. */
 export function shownText(a) {
   const part = (title, o) => { const l = lines(o); return l.length ? [`${title}:`, ...l.map((x) => `  ${x}`)] : []; };
-  return [Object.hasOwn(ORDINARY, a.capabilityId) ? ORDINARY[a.capabilityId] : `Do “${a.capabilityId}”`, ...lines(a.arguments), ...part('Terms', a.terms), ...part('Page', a.page), ...part('Control', a.control)].join('\n');
+  return [Object.hasOwn(ORDINARY, a.capabilityId) ? ORDINARY[a.capabilityId] : `Do “${plain(a.capabilityId)}”`, ...lines(a.arguments), ...part('Terms', a.terms), ...part('Page', a.page), ...part('Control', a.control)].join('\n');
 }
 
 /* ── A3.4: a daily limit on what a phone's own paid calls may cost ──
@@ -66,7 +75,7 @@ export function createPhoneSpend({ load, save, now = () => Date.now() }) {
     const s = read(), left = Object.keys(s.open).length; if (left) save({ ...s, usd: cents(s.usd + left * PHONE_HOLD_USD), open: {} }); }
   const view = () => { const s = read(); return { capUsd: s.capUsd, spentUsd: s.usd, heldUsd: cents(Object.keys(s.open).length * PHONE_HOLD_USD), day: s.day }; };
   return { view,
-    setCap(usd) { if (!Number.isFinite(usd) || usd < 0 || usd > PHONE_CAP_MAX_USD) return false; save({ ...read(), capUsd: cents(usd) }); return true; },
+    setCap(usd) { if (!Number.isFinite(usd) || usd < 0 || usd > PHONE_CAP_MAX_USD || (usd > 0 && wholeCents(usd) === 0)) return false; save({ ...read(), capUsd: wholeCents(usd) }); return true; },
     /** Before a paid call for a phone: null and it is held, or why not. */
     admit(id) {
       const s = read(), held = Object.keys(s.open).length * PHONE_HOLD_USD;
@@ -74,7 +83,8 @@ export function createPhoneSpend({ load, save, now = () => Date.now() }) {
       if (s.capUsd > 0 && cents(s.usd + held + Math.min(PHONE_HOLD_USD, s.capUsd)) > s.capUsd) return `Your phone has used $${s.usd.toFixed(2)} of its $${s.capUsd.toFixed(2)} for today. Raise the limit on your Mac, in TIA › Settings › System & Remote.`;
       save({ ...s, open: { ...s.open, [id]: now() } }); return null;
     },
-    /** `usd`: what it cost; null: it was sent and nobody knows; undefined: nothing was billed. */
-    settle(id, usd) { const s = read(); if (!s.open[id]) return; const { [id]: _gone, ...open } = s.open; save({ ...s, open, usd: cents(s.usd + (usd === undefined ? 0 : usd === null || !Number.isFinite(usd) || usd < 0 ? PHONE_HOLD_USD : usd)) }); },
+    /** `usd`: what it cost; null: it was sent and nobody knows; undefined: nothing was billed. A cost is counted whether or not the call was
+     *  held: a brain can change between the ask and the answer. */
+    settle(id, usd) { const s = read(), held = !!s.open[id]; if (!held && usd === undefined) return; const { [id]: _gone, ...open } = s.open; save({ ...s, open, usd: cents(s.usd + (usd === undefined ? 0 : usd === null || !Number.isFinite(usd) || usd < 0 ? PHONE_HOLD_USD : usd)) }); },
   };
 }

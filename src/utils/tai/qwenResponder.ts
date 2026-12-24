@@ -869,7 +869,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
             if (typeof m?.finishReason === 'string') receipt.finishReason = m.finishReason;
             // L1.4: a paid turn's model, tokens and cost go on its receipt and its route (the turn's own record).
             if (paid && e.type === 'metrics' && e.paid && typeof e.paid === 'object') {
-              const p = e.paid as PaidReceipt, rec = { provider: p.provider, model: p.model, inputTokens: p.inputTokens, outputTokens: p.outputTokens, costUsd: p.costUsd, ...(p.tools ? { tools: p.tools } : {}) };
+              const p = e.paid as PaidReceipt, rec = { provider: p.provider, model: p.model, inputTokens: p.inputTokens, ...(p.cachedTokens ? { cachedTokens: p.cachedTokens } : {}), outputTokens: p.outputTokens, costUsd: p.costUsd, ...(p.tools ? { tools: p.tools } : {}) };
               receipt = { ...receipt, paid: rec }; context.onRoute?.({ answeredBy: 'qwen', paidSpend: rec });
             }
             /* v6.8.8.9 s10 (Z3): the model that answered, as the worker itself says (its own profile), on the turn's route: a

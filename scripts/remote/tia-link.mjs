@@ -27,6 +27,8 @@ const PUBLISHED = new Set(LINK.published), STATE = new Set(LINK.state), LOCAL_ON
 const FEATURES = Object.freeze(['say', 'stop', 'approvals', 'needs', 'today', 'brains', 'controls', 'composer', 'review', 'voice', 'files', 'resume']);
 /** In the contract for v6.8.8.14's phone and answered honestly until then: nothing is started for them. */
 export const NOT_YET = Object.freeze(['look', 'voice.token', 'voice.tool', 'handover']);
+/** A hello and a proof are small; nothing larger is read from someone who has not said who they are. */
+const FIRST_BYTES = 8192;
 const TAB_ASLEEP = 'LocAI tab isn’t awake on your Mac';
 const no = (code, reason) => ({ ok: false, code, reason });
 export const sha256 = (s) => createHash('sha256').update(s).digest('hex');
@@ -54,8 +56,9 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     if ([...conns].some((c) => c.ready && isRemote(c)) && !remoteAllowed()) enforceRemote();   // asked before anything goes out, not after
     for (const c of conns) if (c.ready && c !== from) c.ws.send(text);
   }
-  /** Said to one client only: it carries the number of the last event and takes none of its own. */
-  const tell = (c, type, body) => c.ws.send(JSON.stringify(wrap(type, body)));
+  /** Said to one client only: it carries the number of the last event and takes none of its own. A phone is told nothing it may not hear
+   *  now, however long the answer took; `last`: the one answer that says Zero-egress is on. */
+  const tell = (c, type, body, { last = false } = {}) => { if (isRemote(c) && !last && !remoteAllowed()) { enforceRemote(); return false; } return c.ws.send(JSON.stringify(wrap(type, body))); };
 
   const approvals = createLinkApprovals({ now, random, emit: (t, b) => emit(t, b), clearNeed: (id) => { for (const k of ['window', 'home']) needsOf[k] = needsOf[k].filter((n) => n.id !== id); tellNeeds(); }, ...(T.approval ? { ttlMs: T.approval } : {}) });
   const voice = createLinkVoice({ invoke: invokeVoice, timeoutMs: T.voice, log, floor: (holder, device) => { floor = { holder, ...(device ? { device } : {}) }; emit('floor', floor); } });
@@ -117,17 +120,18 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     chrome = { awake, capabilities, at: now(), ...(awake ? {} : { why: why ?? TAB_ASLEEP }) };
     emit('chrome.status', chrome);
   }
-  /** Asks a window to do something. It says it heard within 3 s, or it counts as asleep (Chrome froze it) and he is told, not left waiting. */
+  /** Asks a window to do something. It says it heard within 3 s, or it counts as asleep (Chrome froze it) and he is told, not left waiting.
+   *  `until`: a window that wakes later than that does not begin (desktopLink.ts), so what he was told did not happen does not happen. */
   function askWindow(c, kind, body, withinMs = T.answer) {
     if (!c) return Promise.resolve(no('tab-not-awake', TAB_ASLEEP));
     return new Promise((resolve) => {
       const requestId = `ask-${++asked}`; let ackTimer = null, endTimer = null;
       const done = (r) => { clearTimeout(ackTimer); clearTimeout(endTimer); waitingFor.delete(requestId); resolve(r); };
-      waitingFor.set(requestId, { c, heard: () => { clearTimeout(ackTimer); }, done });
+      const w = { c, begun: false, heard: () => { w.begun = true; clearTimeout(ackTimer); }, done }; waitingFor.set(requestId, w);
       ackTimer = setTimeout(() => { done(no('tab-not-awake', TAB_ASLEEP)); if (!c.asleep) { c.asleep = true; chromeIs(); } }, T.tabAck);
       endTimer = setTimeout(() => done(no('failed', 'LocAI did not finish that in time.')), withinMs);
       ackTimer.unref?.(); endTimer.unref?.();
-      if (!tell(c, 'tab.request', { requestId, kind, body })) done(no('tab-not-awake', TAB_ASLEEP));
+      if (!tell(c, 'tab.request', { requestId, kind, body, until: Date.now() + Math.max(0, T.tabAck - Math.min(500, T.tabAck / 4)) })) done(no('tab-not-awake', TAB_ASLEEP));
     });
   }
   /** Why there is nobody to hand it to: a tab Chrome put to sleep still holds her, or she is not running at all. */
@@ -139,30 +143,32 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     const r = await home.ask(kind, body, withinMs);
     return r && typeof r.ok === 'boolean' ? r : no('failed', String(r?.error ?? 'TIA Home did not answer.').slice(0, 300));
   }
+  /** Did the mind take his answer? true; false: it certainly did not; null: it began and nobody knows. */
+  const took = (r) => (r?.ok === true ? true : r?.code === 'failed' || !r ? null : false);
   const windowMind = (c) => ({ id: c.key, conn: c, primary: () => mindWindow() === c,
     live: async (requestId) => { const r = await askWindow(c, 'approval.check', { requestId }, 5000); return r.ok ? r.result : null; },
-    settle: async (requestId, approved, fields, by) => (await askWindow(c, 'approval.settle', { requestId, approved, by, ...fields }, 10_000)).ok });
+    settle: async (requestId, approved, fields, by) => took(await askWindow(c, 'approval.settle', { requestId, approved, by, ...fields }, 10_000)) });
   const homeMind = { id: 'home', conn: null, primary: () => !mindWindow(),
     live: async (requestId) => { const r = await home.ask('approval.check', { requestId }, 5000); return r?.ok ? r.result : null; },
-    settle: async (requestId, approved, fields, by) => (await home.ask('approval.settle', { requestId, approved, by, ...fields }, 10_000))?.ok === true };
+    settle: async (requestId, approved, fields, by) => took(await home.ask('approval.settle', { requestId, approved, by, ...fields }, 10_000)) };
 
   /* ── who may be here ── */
   const remoteAllowed = () => !!remote && !intentsError && remote.enabled() && egress() === null;
   const liveDevice = (id) => { const d = remote?.device(id); return d && !d.revokedAt && d.publicKey && !d.unconfirmed ? d : null; };
   /** Ends every phone's line the moment it may not be there. Zero-egress on, or settings that cannot be read, are the same. */
   function enforceRemote() {
-    const phones = [...conns].filter(isRemote);
-    if (!phones.length) return;
-    const code = egress() !== null ? CLOSE.zeroEgress : !remote?.enabled() ? CLOSE.off : null;
+    const phones = [...conns].filter(isRemote), code = egress() !== null ? CLOSE.zeroEgress : !remote?.enabled() ? CLOSE.off : null;
     for (const c of phones) { const why = code ?? (c.ready && !liveDevice(c.deviceId) ? CLOSE.revoked : null); if (why) shut(c, why); }
-    if (code) tickets.dropDevice(null);
+    if (code) { tickets.dropDevice(null); remote?.cut(); }
   }
-  function shut(c, code) { c.ready = false; c.ws.close(code, WHY[code] ?? ''); gone(c); }
+  /** `cut`: what is still waiting to go out to it does not go (Zero-egress, a removed phone, access turned off). */
+  const CUT = new Set([CLOSE.zeroEgress, CLOSE.revoked, CLOSE.off]);
+  function shut(c, code) { c.ready = false; if (CUT.has(code)) c.ws.cut(code, WHY[code] ?? ''); else c.ws.close(code, WHY[code] ?? ''); gone(c); }
   function gone(c) {
     if (!conns.delete(c)) return;
     for (const t of [c.pingTimer, c.pongTimer, c.helloTimer]) clearTimeout(t);
     void voice.release(c, 'its line ended');
-    for (const w of [...waitingFor.values()]) if (w.c === c) w.done(no('tab-not-awake', TAB_ASLEEP));
+    for (const w of [...waitingFor.values()]) if (w.c === c) w.done(w.begun ? no('failed', 'LocAI’s window closed before it said how that ended.') : no('tab-not-awake', TAB_ASLEEP));
     if (c.local && c.window) { if (c.window.mind) approvals.dropMind(c.key); chromeIs(); if (mindWindow()) askNextToSay(); else tellNeeds(); }
     if (isRemote(c)) { approvals.dropDevice(c.deviceId); for (const [k, f] of files) if (f.deviceId === c.deviceId) files.delete(k); }
   }
@@ -191,7 +197,7 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     }, T.pingEvery); c.pingTimer.unref?.();
   }
   function welcome(c, hello) {
-    clearTimeout(c.helloTimer); c.ready = true;
+    clearTimeout(c.helloTimer); c.ready = true; c.ws.trust();
     const first = kept.length ? kept[0].seq : seq + 1, delta = hello.epoch === epoch && hello.lastSeq !== null && hello.lastSeq <= seq && hello.lastSeq >= first - 1;
     tell(c, 'welcome', { protocol: LINK.version, home: { version, epoch }, features: [...FEATURES], resume: delta ? 'delta' : 'snapshot', device: c.name, pingEveryMs: T.pingEvery, pongWithinMs: T.pongWithin });
     if (delta) { for (const e of kept) if (e.seq > hello.lastSeq) c.ws.send(e.text); } else tell(c, 'snapshot', snapshot());
@@ -221,7 +227,8 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     let ack; try { ack = intents ? await intents.once(whose, m.message, () => act(c, m.message)) : c.local ? await act(c, m.message) : no('failed', intentsError); }
     catch (e) { log(`[link] ${type} was not done: ${e?.message ?? e}`); ack = no('failed', 'Your Mac could not write down what you asked, so it was not done.'); }   // `once` writes before it acts
     const { ok, code, reason, result, again } = ack;
-    if (conns.has(c)) tell(c, 'ack', { id, ok, ...(code ? { code } : {}), ...(reason ? { reason } : {}), ...(result ? { result } : {}), ...(again ? { again: true } : {}) });
+    const itsLast = type === 'control.set' && body.control === 'zero-egress' && ok;
+    if (conns.has(c)) tell(c, 'ack', { id, ok, ...(code ? { code } : {}), ...(reason ? { reason } : {}), ...(result ? { result } : {}), ...(again ? { again: true } : {}) }, { last: itsLast });
   }
 
   async function handshake(c, { type, body }) {
@@ -301,8 +308,9 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     if (!r.ok) { remote.refused(`control:${r.code}`); return no(r.code, r.reason); }
     if (r.by === 'mind') return askMind('control', { control: name, value });
     if (name === 'zero-egress') { await setZeroEgress(); return { ok: true, result: { control: name, value: true } }; }   // `prefChanged` then ends every phone's line
-    if (name === 'phone-spend-cap') { if (!remote.spend.setCap(value)) return no('invalid', 'That limit cannot be set.'); return { ok: true, result: { control: name, value } }; }
+    if (name === 'phone-spend-cap') { if (!remote.spend.setCap(r.value)) return no('invalid', 'That limit cannot be set.'); return { ok: true, result: { control: name, value: r.value } }; }
     if (name === 'remote-look') remote.stopLooking();
+    else if (name.startsWith('device:') && !remote.device(name.slice('device:'.length))) return no('not-found', 'That phone is not paired.');
     // After the answer has gone out: these end the line it goes out on.
     else setImmediate(() => { if (name === 'remote-access') void remote.kill(); else remote.revoke(name.slice('device:'.length), c.deviceId); });
     return { ok: true, result: { control: name, value } };
@@ -344,18 +352,18 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
    *  and that no other site's page can make), and shows it here once. Host, Origin and forwarding are judged as for every request. */
   function handleLocalUpgrade(req, socket, head) {
     socket.on('error', () => socket.destroy());
-    const path = new URL(req.url || '/', 'http://127.0.0.1').pathname;
+    let path = ''; try { path = new URL(req.url || '/', 'http://127.0.0.1').pathname; } catch { /* no such address */ }
     if (closed || path !== LINK.path.local) return refuseUpgrade(socket, 404, { error: 'unknown' });
-    const offered = subprotocols(req), ticket = offered.find((x) => x.startsWith(LINK.ticketPrefix))?.slice(LINK.ticketPrefix.length), until = ticket ? localTickets.get(ticket) : undefined;
+    const offered = subprotocols(req), ticket = offered.find((x) => x.startsWith(LINK.ticketPrefix))?.slice(LINK.ticketPrefix.length), held = ticket ? localTickets.get(ticket) : undefined;
     if (ticket) localTickets.delete(ticket);
-    const good = until !== undefined && now() < until;
+    const good = !!held && now() < held.until && (held.origin === null || held.origin === String(req.headers.origin));   // used from the page it was given to
     const g = guard({ method: req.method, headers: { ...req.headers, ...(good ? { 'x-locai-client': 'locai-app' } : { 'x-locai-client': undefined }) } });
     if (!g.ok) return refuseUpgrade(socket, g.code ?? 403, { error: g.error });
     let origin = null; try { origin = new URL(String(req.headers.origin)); } catch { /* none, or not one */ }
     if (!origin || !loopbackHost(origin.hostname)) return refuseUpgrade(socket, 403, { error: 'A LocAI page opens this.', boundary: 'origin' });
     const wrong = upgradeProblem(req); if (wrong) return refuseUpgrade(socket, wrong.code, { error: wrong.why });
     if (!offered.includes(LINK.subprotocol)) return refuseUpgrade(socket, 400, { error: 'Speak TIA Link.' });
-    open(acceptUpgrade(req, socket, head, { subprotocol: LINK.subprotocol, maxMessageBytes: LINK.maxLocalMessageBytes }), { local: true });
+    open(acceptUpgrade(req, socket, head, { subprotocol: LINK.subprotocol, maxMessageBytes: LINK.maxLocalMessageBytes, firstMessageBytes: FIRST_BYTES }), { local: true });
   }
   /** 127.0.0.1:8891, what Tailscale Serve forwards. `authorize` (remote-tai.mjs) has judged login, funnel, Zero-egress and that access is on. */
   function handleRemoteUpgrade(req, socket, head, address) {
@@ -363,13 +371,16 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     if (intentsError) return refuseUpgrade(socket, 503, { error: intentsError });
     if ([...conns].filter(isRemote).length >= 16) return refuseUpgrade(socket, 429, { error: 'Too many lines are open.' });
     if (!subprotocols(req).includes(LINK.subprotocol)) return refuseUpgrade(socket, 400, { error: 'Speak TIA Link.' });
-    open(acceptUpgrade(req, socket, head, { subprotocol: LINK.subprotocol, maxMessageBytes: LINK.maxRemoteMessageBytes }), { local: false, address });
+    open(acceptUpgrade(req, socket, head, { subprotocol: LINK.subprotocol, maxMessageBytes: LINK.maxRemoteMessageBytes, firstMessageBytes: FIRST_BYTES }), { local: false, address });
   }
   function handleLocal(url, req, json) {
     if (!url.pathname.startsWith('/tai/link/')) return false;
     const g = guard(req); if (!g.ok) { json(g.code ?? 403, { error: g.error }); return true; }
     const op = url.pathname.slice('/tai/link/'.length);
-    if (op === 'ticket' && req.method === 'POST') { for (const [k, until] of localTickets) if (now() >= until) localTickets.delete(k); while (localTickets.size > 50) localTickets.delete(localTickets.keys().next().value); const ticket = random(32).toString('base64url'); localTickets.set(ticket, now() + 30_000); json(200, { ticket, subprotocol: LINK.subprotocol }); return true; }
+    if (op === 'ticket' && req.method === 'POST') {
+      // A page LocAI did not serve is refused even if it could make this request: a browser says itself where one comes from.
+      const site = req.headers['sec-fetch-site']; if (site !== undefined && site !== 'same-origin' && site !== 'none') { json(403, { error: 'Only LocAI’s own page opens this.', boundary: 'site' }); return true; }
+      for (const [k, t] of localTickets) if (now() >= t.until) localTickets.delete(k); while (localTickets.size > 50) localTickets.delete(localTickets.keys().next().value); const ticket = random(32).toString('base64url'); localTickets.set(ticket, { until: now() + 30_000, origin: req.headers.origin === undefined ? null : String(req.headers.origin) }); json(200, { ticket, subprotocol: LINK.subprotocol }); return true; }
     if (op === 'composer' && req.method === 'GET') { const c = state.get('composer'); json(c ? 200 : 503, c ?? { error: 'Open LocAI, or let TIA Home start: neither has said yet which models are here.' }); return true; }
     if (op === 'status' && req.method === 'GET') { json(200, view()); return true; }
     json(op === 'v1' ? 426 : 404, { error: op === 'v1' ? 'This is a WebSocket.' : 'unknown TIA Link route' }); return true;

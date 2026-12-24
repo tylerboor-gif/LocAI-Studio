@@ -934,10 +934,10 @@ function startLauncher() {
     .then(tai => nativePreflight({ selfRoot: SELF_ROOT, build: () => tai.native.build(), log: m => console.log(dim(m)) }))
     .catch(e => console.error('Native startup build failed:', e.message));
   else console.log(dim('Native macOS compilation unsupported here; not executed.'));
-  const server = createServer(async (req, res) => {
+  const answer = async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
-    const url = new URL(req.url || '/', 'http://127.0.0.1');
     const json = (code, body) => { res.statusCode = code; res.end(JSON.stringify(body)); };
+    let url; try { url = new URL(req.url || '/', 'http://127.0.0.1'); } catch { return json(400, { error: 'Bad request.' }); }
     // v6.8.6.3 Stage 2 Gate D0 (audit A02): one ingress boundary before EVERY route (scripts/launcher-boundary.mjs).
     const gate = ingressDecision(req, { port: LISTEN_PORT });
     if (!gate.ok) return json(gate.code, { error: gate.error, boundary: gate.reason });
@@ -1172,8 +1172,11 @@ function startLauncher() {
       return json(200, { ok: true });
     }
     json(404, { error: 'unknown' });
-  });
-  server.on('upgrade', (req, socket, head) => tiaLink.handleLocalUpgrade(req, socket, head));   // v6.8.8.13 s4: the only WebSocket here
+  };
+  /* v6.8.8.13 s4. Cause: a request whose address cannot be read (`GET //`) threw before any check of who asked, and one unanswered throw ends the
+     launcher, so an image tag on any web page could end it. One request that goes wrong is answered as that, and only that. */
+  const server = createServer((req, res) => { answer(req, res).catch((e) => { console.error('[launcher] a request failed:', e?.message ?? e); try { if (!res.headersSent) res.statusCode = 500; res.end(JSON.stringify({ error: 'The launcher could not do that.' })); } catch { /* gone */ } }); });
+  server.on('upgrade', (req, socket, head) => { try { tiaLink.handleLocalUpgrade(req, socket, head); } catch (e) { console.error('TIA Link opening failed:', e?.message ?? e); socket.destroy(); } });   // v6.8.8.13 s4: the only WebSocket here
   server.listen(LISTEN_PORT, '127.0.0.1', () => {
     console.log(dim(`[launcher] listening on 127.0.0.1:${LISTEN_PORT} — local backends are available on demand`));
     // v6.8.8.13 s3 (Gate A2): TIA Home starts here once no LocAI window has TIA. A test's own launcher starts it only when it says so.

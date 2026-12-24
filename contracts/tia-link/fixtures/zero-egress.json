@@ -2,7 +2,7 @@
  "about": "A phone turns Zero-egress on: it is answered, then shut with 4003.",
  "device": {
   "id": "dev-fixture-zero-egress",
-  "publicKey": "BHwYX7jWu7nhcZP0HFwBRxl_9io5iTWzgceatZNRjNBluKeI--GJusZThjHh4fYRgFV-unHoUURTLK8l58LZJJc"
+  "publicKey": "BNrxqEVEZ8yCWrJV8gDjLEqpwBalZn4XPY1Cgx7oWvtNVmBil89RJp9IvIw5Y3UCfL9En82_LWB-l0purey0ZTg"
  },
  "messages": [
   {
@@ -166,7 +166,7 @@
     "at": 1925380800000,
     "tz": "UTC",
     "body": {
-     "signature": "Irn5R690GV6IkTbJrhXyZyDhHlhe5GX_O3CeRarr3QtmJ7FTrL-QuHKD0LLfGVy0nmSRcTJXGz9wHTp7C3m5aw"
+     "signature": "yUeFLepfhhwA3mjeR0EIODTXtgjLtHEUB5mVnxYrA8l9LBEWJ69hREh55QLxGbMDQ9ayX3dMKqbtrk0wR2Kymw"
     }
    }
   },

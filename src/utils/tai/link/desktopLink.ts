@@ -36,8 +36,12 @@ export const desktopLink = (): DesktopLinkView => view;
 export const subscribeDesktopLink = (f: () => void): (() => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 const show = (next: Partial<DesktopLinkView>) => { view = { ...view, ...next }; for (const f of [...listeners]) { try { f(); } catch { /* one reader never stops the others */ } } };
 const store = { get: (k: string) => { try { return globalThis.localStorage?.getItem(k) ?? null; } catch { return null; } }, set: (k: string, v: string) => { try { globalThis.localStorage?.setItem(k, v); } catch { /* the whole picture next time */ } } };
+/** The place on the line is kept for the next page only once what came before it has been read: a reload before that asks for it again. */
+let place: string | null = null;
+const unread = () => view.away.length > 0 || view.awayNotices.length > 0;
+const keepPlace = (v: string | null = place) => { place = v; if (v && !unread()) store.set(PLACE_KEY, v); };
 /** He has seen what happened while LocAI was closed. */
-export function dismissAway(): void { const last = Math.max(0, ...view.away.map(t => t.at), ...view.awayNotices.map(n => n.at)); if (last) store.set(SEEN_KEY, String(last)); show({ away: [], awayNotices: [] }); }
+export function dismissAway(): void { const last = Math.max(0, ...view.away.map(t => t.at), ...view.awayNotices.map(n => n.at)); if (last) store.set(SEEN_KEY, String(last)); show({ away: [], awayNotices: [] }); keepPlace(); }
 
 /** What happened in TIA Home, gathered from events as they come. A turn from this or another window is not news here. Pure over its map. */
 export function gatherAway(turns: Map<string, LinkTurn>, e: LinkEvent, seenAt: number): boolean {
@@ -88,7 +92,9 @@ export function startDesktopLink(d: DesktopLinkDeps, o: Partial<Pick<Parameters<
   const seenAt = () => Number(store.get(SEEN_KEY)) || 0;
   function heard(e: LinkEvent) {
     if (e.type === 'tab.request') {
-      const { requestId, kind, body } = e.body; client.tell('tab.ack', { requestId });
+      const { requestId, kind, body, until } = e.body;
+      if (until !== undefined && Date.now() > until) return;   // he was told already that this did not happen
+      client.tell('tab.ack', { requestId });
       void mind.handle(kind, body).then(r => { client.tell('tab.result', { requestId, ok: r.ok, ...(r.code ? { code: r.code } : {}), ...(r.reason ? { reason: r.reason.slice(0, 400) } : {}), ...(r.result ? { result: r.result } : {}) }); });
       if (kind === 'state') tellCards(true);
       return;
@@ -97,10 +103,11 @@ export function startDesktopLink(d: DesktopLinkDeps, o: Partial<Pick<Parameters<
     if (e.type === 'snapshot') show({ chrome: e.body.chrome, awayNotices: (e.body.notices ?? []).filter(n => n.at > seenAt()) });
     else if (e.type === 'chrome.status') show({ chrome: e.body });
     else if (e.type === 'notice' && e.body.at > seenAt()) show({ awayNotices: [...view.awayNotices.filter(n => n.id !== e.body.id), e.body].slice(-20) });
-    if (gatherAway(away, e, seenAt())) show({ away: [...away.values()].sort((a, b) => a.at - b.at) });
+    if (gatherAway(away, e, seenAt())) { for (const [id, t] of away) if (t.at <= seenAt()) away.delete(id); show({ away: [...away.values()].sort((a, b) => a.at - b.at) }); }
   }
+  place = null;
   const client = createTiaLinkClient({ where, app: { name: 'LocAI', version: APP_VERSION }, device: 'mac', window: () => ({ id: windowId, mind: true, visible: visible(), capabilities: [...TAB_CAPABILITIES] }),
-    kept: { get: () => store.get(PLACE_KEY), set: v => store.set(PLACE_KEY, v) }, composer: () => composer?.now()?.contract ?? null, onEvent: heard,
+    kept: { get: () => store.get(PLACE_KEY), set: keepPlace }, composer: () => composer?.now()?.contract ?? null, onEvent: heard,
     onStatus: s => { const was = view.status.state; show({ status: s }); if (s.state === 'ready' && was !== 'ready') { mind.start(); mind.everything(); watchDesk(); tellCards(true); } }, ...(o.WebSocketImpl ? { WebSocketImpl: o.WebSocketImpl } : {}), ...(o.times ? { times: o.times } : {}) });
 
   const seen = () => { client.tell('tab.visible', { visible: visible() }); };

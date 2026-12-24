@@ -18,6 +18,7 @@ import type { RemoteTurnContext } from './remoteContext';
 import { approvalSummary } from '../origin/approvalSummary';
 import { setRemotePresence } from './remotePresence';
 import { requestToolApproval } from '../../toolApproval';
+import { paidSpendRows } from '../brains/paidSpend';
 import { canonicalJson } from '../../../../scripts/remote/tia-link-protocol.mjs';
 
 type Fetch = typeof fetch;
@@ -38,11 +39,26 @@ export interface RemoteRelayDeps {
 export type RemoteItem = { kind: 'turn'; id: string; text: string; deviceId: string; deviceName: string; lookSenses: boolean; via?: 'page' | 'ask' | 'link' };
 type Item = RemoteItem;
 type RunnerDeps = Pick<RemoteRelayDeps, 'submit' | 'session' | 'fetchImpl' | 'replyTimeoutMs' | 'approvalMs'> & Partial<Pick<RemoteRelayDeps, 'stop'>>;
+/** A live cloud voice is billed by the minute, with no figure for one reply. */
+const BY_THE_MINUTE: ReadonlySet<string> = new Set(['xai-realtime', 'gemini-live-paid']);
 /** What a reply cost him: dollars, null when it was billed and nobody knows how much, undefined when nothing was billed. Pure. */
-export function spentOfReply(t: { route?: { paidSpend?: { costUsd: number | null } | null } | null; generationReceipt?: { paid?: { costUsd: number | null } | null } | null } | undefined): number | null | undefined {
+export function spentOfReply(t: { route?: { paidSpend?: { costUsd: number | null } | null } | null; generationReceipt?: { paid?: { costUsd: number | null } | null } | null } | undefined, mode?: string): number | null | undefined {
   const paid = t?.route?.paidSpend ?? t?.generationReceipt?.paid;
+  if (!paid && mode && BY_THE_MINUTE.has(mode)) return null;
   return paid ? (typeof paid.costUsd === 'number' && Number.isFinite(paid.costUsd) ? paid.costUsd : null) : undefined;
 }
+
+/** Everything a phone's message was billed for: her answer, and what she looked up for it (its rows in her spend, by its conversation). */
+function spentSince(from: number, conversation: string | null, reply: number | null | undefined): { spentUsd?: number | null; unpriced?: number } {
+  const rows = conversation ? paidSpendRows().filter(r => r.at >= from && r.conversation === conversation) : [];
+  if (!rows.length) return reply === undefined ? {} : { spentUsd: reply };
+  const known = rows.filter(r => typeof r.usd === 'number' && Number.isFinite(r.usd));
+  return { spentUsd: known.reduce((n, r) => n + r.usd!, 0), unpriced: rows.length - known.length };
+}
+/* The number of the last Stop that came over TIA Link. Cause: the long poll forgot what it had seen while it rested, so a Stop sent in the
+   second after the line broke was taken for an old one and stopped nothing. */
+let stopSeen = 0;
+export const noteStopSeen = (seq: unknown): void => { if (typeof seq === 'number' && seq > stopSeen) stopSeen = seq; };
 
 /** Runs one phone's message through TIA's normal typed path and posts what came of it. */
 export function createRemoteRunner(d: RunnerDeps) {
@@ -106,13 +122,14 @@ export function createRemoteRunner(d: RunnerDeps) {
   const deviceName = (id: string) => names.get(id) ?? null;
   async function handle(item: Item) {
     running.add(item.id); names.set(item.deviceId, item.deviceName); setRemotePresence('responding', item.deviceName);   // U.4: from the real remote turn
-    const origin: RemoteTurnContext = { kind: 'remote', deviceId: item.deviceId, deviceName: item.deviceName, via: item.via === 'ask' || item.via === 'link' ? item.via : 'page', lookSenses: item.lookSenses === true, approve: item.via === 'link' ? cardFor(item.deviceName) : approverFor(item.deviceId, item.id), validate: async c => { const r = await post('validate', { turnId: item.id, capabilityId: c?.id }); if (!r.ok) throw new Error('That remote request was stopped, expired or revoked.'); } };
+    const origin: RemoteTurnContext = { kind: 'remote', deviceId: item.deviceId, deviceName: item.deviceName, via: item.via === 'ask' || item.via === 'link' ? item.via : 'page', lookSenses: item.lookSenses === true, approve: item.via === 'link' ? cardFor(item.deviceName) : approverFor(item.deviceId, item.id), validate: async c => { const r = await post('validate', { turnId: item.id, capabilityId: c?.id }); if (!r.ok) { const why = await r.json().catch(() => null) as { code?: string; error?: string } | null; throw new Error(why?.code === 'spend-cap' && why.error ? why.error : 'That remote request was stopped, expired or revoked.'); } } };
+    const from = Date.now();
     try {
       await origin.validate!();
       const out = await d.submit(item.text, origin);
       if (!out.accepted || !out.turnId) { await post('outbox', { id: item.id, status: 'refused', reason: out.reason ?? 'TIA did not take the message.' }); return; }
       mine.set(item.id, out.turnId); while (mine.size > 50) mine.delete(mine.keys().next().value!);
-      const reply = await replyFor(out.turnId, out.done, item.id), usd = spentOfReply(replyTo(out.turnId)), spent = usd === undefined ? {} : { spentUsd: usd };
+      const reply = await replyFor(out.turnId, out.done, item.id), now = d.session(), spent = spentSince(from, now.sessionId ?? null, spentOfReply(replyTo(out.turnId), now.mode));
       await post('outbox', reply != null ? { id: item.id, status: 'answered', reply, ...spent } : { id: item.id, status: 'failed', reason: 'TIA did not finish a reply in time.', ...spent });
     } catch (e) {
       await post('outbox', { id: item.id, status: 'failed', reason: String((e as Error)?.message ?? e).slice(0, 200) }).catch(() => undefined);
@@ -135,14 +152,17 @@ export function startRemoteRelay(d: RemoteRelayDeps): () => void {
   void (async () => {
     let seen: number | null = null;
     while (!stopped) {
-      if (await rest()) seen = null;   // what was stopped meanwhile came over the link
+      await rest();
       if (stopped) return;
       try {
         const hold: number = seen == null ? 0 : pollHoldMs(20000);   // R4: no held connection while a conversation or the Desk Lab holds a stream
         type StopAnswer = { seq?: number; enabled?: boolean };
         const { r, b } = await whileOpen('poll', async (): Promise<{ r: Response; b: StopAnswer }> => { const r = await f(`/launcher/tai/remote/stop?after=${seen ?? 0}&wait=${hold}`, { headers: HEADERS }); return { r, b: await r.json().catch(() => ({})) as StopAnswer }; });
         if (!r.ok || typeof b.seq !== 'number' || typeof b.enabled !== 'boolean') { await pause(d.idleRetryMs ?? 15_000); continue; }
-        if (seen != null && b.seq > seen) await d.stop();
+        if (stopped) return;   // this window's relay ended while the poll was held: another one has it
+        // Once, whichever way it came: over the link meanwhile, or by this poll. A second one could cut off another reply.
+        if (seen != null && b.seq > Math.max(seen, stopSeen)) { noteStopSeen(b.seq); await d.stop(); }
+        if (b.seq < stopSeen) stopSeen = b.seq;   // the launcher started again, and counts from the beginning
         seen = b.seq;
         if (b.enabled === false) await pause(d.idleRetryMs ?? 15_000);
         else if (seen != null && b.seq === seen) await pause(hold ? 250 : Math.min(400, QUICK_POLL_GAP_MS));   // a phone's Stop is still seen within half a second   // a long poll that returned early with nothing new

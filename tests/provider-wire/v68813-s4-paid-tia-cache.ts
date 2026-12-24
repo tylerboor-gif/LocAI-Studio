@@ -14,10 +14,11 @@ const MODEL = 'claude-sonnet-5-6';
 
 /* ── the one stand-in ── */
 const bodies: any[] = [];
+let cacheUsage: Record<string, number> = {};
 globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
   assert.match(String(url), /\/v1\/messages/, `only Claude's Messages endpoint may be reached, got ${url}`);
   bodies.push(JSON.parse(String(init?.body)));
-  const events = [{ type: 'message_start', message: { usage: { input_tokens: 100 } } },
+  const events = [{ type: 'message_start', message: { usage: { input_tokens: 100, ...cacheUsage } } },
     { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'ok' } }, { type: 'content_block_stop', index: 0 },
     { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 5 } }, { type: 'message_stop' }];
   return new Response(events.map(e => `data: ${JSON.stringify(e)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } });
@@ -119,6 +120,13 @@ await provesAsync({ ...C, id: 'v68813.s4.a_gemini_turn_is_unaffected', sourceRef
   assert.equal(seen.length, 1); assert.equal(bodies.length, n);
   for (const key of ['cacheConversation', 'cacheIdentity', 'lastMessageChanges']) assert.ok(!(key in seen[0]), `Gemini is not handed ${key}`);
   assert.equal(markers(seen[0].contents), 0);
+});
+
+await provesAsync({ ...C, id: 'v68813.s4.what_claude_read_from_the_cache_is_on_the_turns_receipt', sourceRef: 'paidBrain.ts PaidReceipt cachedTokens → qwenResponder.ts → TaiSessionUsage.tsx' }, async () => {
+  const receiptOf = async (usage: Record<string, number>) => { let r: any; cacheUsage = usage; try { await (await paidGenerate({ requestId: `s4-${++k}`, conversation: fresh(), messages: talk(2) } as never, undefined, {}, x => { r = x; })).text(); } finally { cacheUsage = {}; } return r; };
+  const read = await receiptOf({ cache_read_input_tokens: 9000, cache_creation_input_tokens: 0 });
+  assert.equal(read.cachedTokens, 9000, 'the tokens Claude says it read from its cache'); assert.equal(read.inputTokens, 9100, 'the whole prompt, cached part included');
+  assert.ok(!(await receiptOf({})).cachedTokens, 'nothing cached: nothing said');
 });
 
 resetPaidBrainForTests(); setPaidBrainAllowed(false);

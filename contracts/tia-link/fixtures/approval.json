@@ -2,7 +2,7 @@
  "about": "A card her mind raised, challenged and signed on the phone.",
  "device": {
   "id": "dev-fixture-approval",
-  "publicKey": "BNxvXeBQ5ooNFSBWG6KefoUI61gSQQJtUP05TBwXMKYP_R7PvDzN44u3ii1Y2ptOrdQf370psnsXVNwkdPN6IQA"
+  "publicKey": "BJbONDTzS3M4qQUnXKnzwciyAIdJvPhRRRQZpz8XArcMCZQei5SuvPKGS0Amo5pqE9IZ603MtgI7CBBZSi9PuNc"
  },
  "messages": [
   {
@@ -166,7 +166,7 @@
     "at": 1925380800000,
     "tz": "UTC",
     "body": {
-     "signature": "GVtuj75inBSGgeL1jdXwRHnrxrr-yF7Tm2rckM3GiSPrFdo85j39I_cCkGaLpInlCHruuizepJx-iJNihLe7dw"
+     "signature": "hjocmSjF7cl_q9IBy36ndEYSlzKa25ctcYg_UOh-hJxWFW2himc7Rb81k6lGQ3gS_sfnWLxSs0TUV2BdLLaSpw"
     }
    }
   },
@@ -342,7 +342,8 @@
      "kind": "approval.check",
      "body": {
       "requestId": "req-1"
-     }
+     },
+     "until": 1925380800000
     }
    }
   },
@@ -428,7 +429,7 @@
      "requestId": "req-1",
      "digest": "580515d57dc2bbe3a9b0f06bc1469aab48c5bb7c81455984c467f2fd2b98e2ef",
      "challenge": "jAmzcSPrDZ3OxjeIFJ5XaxYU7Uga0AJRLQpHoJy_Wfw",
-     "signature": "1MgeyqErTs0UUQk49uGGhDVpFvHrdyGVXyasSo88COuOABIC_iQj59iVSQQMMfS5-d6YrBpZpAdzvcSCAb43oQ"
+     "signature": "PteLhErSGUl1IjKfi-gJ3RoLxfyl-NJ8FZC8aj2O6_g0TH1HRcqxx5Z2yAAg4Jis2NpT-p5gH9wViCtpeopjGQ"
     }
    }
   },
@@ -453,7 +454,8 @@
        "title": "Lunch",
        "start": "2031-01-06T12:00"
       }
-     }
+     },
+     "until": 1925380800000
     }
    }
   },

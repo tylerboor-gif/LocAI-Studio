@@ -35,19 +35,21 @@ export function createLinkApprovals({ now = () => Date.now(), emit = () => {}, c
   const elsewhere = (a, outcome, by) => { if (a.state === 'claimed') a.other = { outcome, by }; else end(a, outcome, by); };
   /** Ends a claimed one by what came back: it took this answer, or it had another first, or it is gone. */
   const finish = (a, took, outcome, by) => {
+    // The mind began and did not say how it ended: nothing is claimed either way. The mind's own word ends it when it comes; a mind that is gone has none to give.
+    if (took === null && (!a.other || a.other.outcome === 'gone')) { if (a.other) end(a, 'gone', null); else a.state = 'unsure'; return no('failed', 'Your Mac did not say whether it took that. Look at it there.'); }
     if (took) { end(a, outcome, by); return { ok: true, result: { outcome } }; }
     const o = a.other ?? { outcome: 'gone', by: null }; end(a, o.outcome, o.by);
     return o.outcome === 'gone' ? no('gone', GONE) : no('already-settled', SETTLED);
   };
   const waiting = (id) => { const a = all.get(id); if (a && a.state === 'waiting' && now() >= a.expiresAt) end(a, 'expired', null); return a; };
-  function tidy() { for (const a of all.values()) { waiting(a.requestId); if (a.state === 'settled' && now() - a.at > 2 * ttlMs) all.delete(a.requestId); } for (const [k, c] of challenges) if (now() >= c.expiresAt) challenges.delete(k); }
+  function tidy() { for (const a of all.values()) { waiting(a.requestId); if (a.state !== 'waiting' && a.state !== 'claimed' && now() - a.at > 2 * ttlMs) all.delete(a.requestId); } for (const [k, c] of challenges) if (now() >= c.expiresAt) challenges.delete(k); }
   /** The key an answer to this must be signed with: the device's own, or its consent key for what is the Mac's; null when it has none. */
   const keyFor = (a, d) => (a.tier === 'ordinary' ? d.publicKey : d.consentKey) ?? null;
   const MAC_ONLY = (a) => no('mac-only', `${{ send: 'Something that sends', delete: 'Something that deletes', spend: 'Something that spends money' }[a.tier] ?? 'This'} is answered at your Mac.`);
 
   return {
     tidy, pending: () => { tidy(); return [...all.values()].filter((a) => a.state === 'waiting').map(view); },
-    /** A mind raises one. `mind`: {id, live(requestId), settle(requestId, approved, fields, by)}. Said again with the same fields: once. */
+    /** A mind raises one. `mind`: {id, live(requestId), settle(requestId, approved, fields, by)}; `settle` says true, false (it did not) or null (nobody knows). Said again with the same fields: once. */
     ask(a, mind) {
       const had = all.get(a.requestId);
       // One whose mind's line only broke for a moment is raised again when it is back; an answered one never is.
@@ -85,8 +87,8 @@ export function createLinkApprovals({ now = () => Date.now(), emit = () => {}, c
       if (!signedBy(key, approveText(digest, d.id), signature)) return no('bad-signature', 'Your phone’s signature did not match.');
       a.state = 'claimed';   // before anything is waited for: a second yes from here on finds it taken
       const by = `owner on ${d.name}`.slice(0, 80);
-      let took; try { took = await a.mind.settle(requestId, true, { capabilityId: a.capabilityId, arguments: a.arguments }, by); } catch { took = false; }
-      return finish(a, took === true, 'approved', by);
+      let took; try { took = await a.mind.settle(requestId, true, { capabilityId: a.capabilityId, arguments: a.arguments }, by); } catch { took = null; }
+      return finish(a, took, 'approved', by);
     },
     /** A no needs no signature: it stops something. */
     async decline(who, requestId) {
@@ -95,8 +97,8 @@ export function createLinkApprovals({ now = () => Date.now(), emit = () => {}, c
       if (a.state !== 'waiting') return no('already-settled', SETTLED);
       a.state = 'claimed';
       const by = `owner on ${who.name}`.slice(0, 80);
-      let took; try { took = await a.mind.settle(requestId, false, { capabilityId: a.capabilityId, arguments: a.arguments }, by); } catch { took = false; }
-      return finish(a, took === true, 'declined', by);
+      let took; try { took = await a.mind.settle(requestId, false, { capabilityId: a.capabilityId, arguments: a.arguments }, by); } catch { took = null; }
+      return finish(a, took, 'declined', by);
     },
   };
 }

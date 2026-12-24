@@ -87,7 +87,7 @@ export function claudeTurns(messages: readonly Message[]): ClaudeTurn[] {
   return out;
 }
 /** What one paid turn cost and used, for the turn's record (L1.4; P7: the hosted tools it had on and what they did). */
-export interface PaidReceipt { provider: PaidProvider; model: string; inputTokens: number | null; outputTokens: number | null; costUsd: number | null; streamed: boolean; /** v6.8.8.10 s3 (Gate C2): the frame sent with the turn: counts and hash, never bytes */ image?: { mimeType: string; bytes: number; width: number; height: number; sha256: string };
+export interface PaidReceipt { provider: PaidProvider; model: string; inputTokens: number | null; /** v6.8.8.13 s4: how many of them Claude read from its prompt cache */ cachedTokens?: number; outputTokens: number | null; costUsd: number | null; streamed: boolean; /** v6.8.8.10 s3 (Gate C2): the frame sent with the turn: counts and hash, never bytes */ image?: { mimeType: string; bytes: number; width: number; height: number; sha256: string };
   /** P7: his hosted tools on for this turn, the uses the provider reported, and their share of the cost when it is known. */
   tools?: { on: string[]; used: Array<{ tool: string; count: number }>; usd: number | null } }
 export interface PaidEngines { gemini?: typeof geminiTurn; claude?: typeof sendClaudeMessage }
@@ -197,14 +197,14 @@ export async function paidGenerate(body: { requestId: string; messages: Message[
             receipt = { provider: 'gemini', model: m.id, inputTokens: r.usage?.inputTokens ?? null, outputTokens: r.usage?.outputTokens ?? null, costUsd: r.costUsd ?? null, streamed: r.streamed,
               ...(hosted.length ? { tools: { on: hosted, used: [...used].map(([tool, count]) => ({ tool, count })), usd: typeof possible === 'number' ? possible : used.size ? null : 0 } } : {}) };
           } else {
-            type ClaudeUsage = { inputTokens: number; outputTokens: number; cost: number; estimated?: boolean; missing?: boolean };
+            type ClaudeUsage = { inputTokens: number; outputTokens: number; cost: number; estimated?: boolean; missing?: boolean; receipt?: { cachedInputTokens?: number } };
             const got: { usage: ClaudeUsage | null } = { usage: null };
             await (engines.claude ?? sendClaudeMessage)(key, withClaudePicture(claudeTurns(rest), picture), { model: m.id, systemPrompt: system, maxTokens: c.maxOutput, temperature: 1, effort: claudeEffort(c.level), thinkingMode: 'adaptive', ...(c.fast ? { speed: 'fast' as const } : {}), trace, onThinking, ...claudeCacheOf(body, m.id, fns),
               ...Object.fromEntries(hosted.map(t => [t, true])), ...(fns.length ? { clientTools: fns, onClientTool: (n: string, a: Record<string, unknown>) => onCall(n, a), maxToolRounds: 2 } : {}),
               onToolEvent: (ev: { tool: string; title?: string }) => { if (ev.tool !== 'function_call') use(ev.tool === 'web_search' ? 'webSearch' : ev.tool === 'code_interpreter' ? 'codeInterpreter' : ev.tool); } },
               onChunk, () => undefined, (u) => { got.usage = u; }, own.signal);
             const u = got.usage;
-            receipt = { provider: 'anthropic', model: m.id, inputTokens: u?.inputTokens ?? null, outputTokens: u?.outputTokens ?? null, costUsd: u && !u.missing ? u.cost : null, streamed: true,
+            receipt = { provider: 'anthropic', model: m.id, inputTokens: u?.inputTokens ?? null, ...(typeof u?.receipt?.cachedInputTokens === 'number' ? { cachedTokens: u.receipt.cachedInputTokens } : {}), outputTokens: u?.outputTokens ?? null, costUsd: u && !u.missing ? u.cost : null, streamed: true,
               ...(hosted.length ? { tools: { on: hosted, used: [...used].map(([tool, count]) => ({ tool, count })), usd: used.has('webSearch') ? serviceCost('anthropic.web_search', used.get('webSearch')!) ?? null : used.size ? null : 0 } } : {}) };
           }
         } catch (e) {

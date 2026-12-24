@@ -1,70 +1,45 @@
-# v6.8.8.13 session 3 is built: do the Keychain check first
+# v6.8.8.13 session 4 is built: an 8-minute check
 
-> **Swift: only `LocAI Vault.app` is rebuilt.** It takes about 4 seconds and holds no macOS privacy permission, so macOS asks for none. LocAI Voice, LocAI Senses, LocAI Browser and the Shape helper are not touched.
+> **No Swift changed.** macOS asks you for nothing, and no Mac app is rebuilt.
 
-**CI is green:** run [51663689270](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51663689270) on `7c1daabf`. You can begin.
+**CI is running** on this session's push. Wait for the green run's link here before you begin.
 
-## First, before you move a real key (2 minutes)
-
-This shows whether LocAI Vault can still use your keys after it is rebuilt.
+## Before you start
 
 1. Pull `claude/stoic-wright-a45yj5` in GitHub Desktop.
-2. Quit LocAI's launcher.
-3. In Terminal, in LocAI's folder, run this one line:
+2. Restart LocAI's launcher and reload the page. The launcher and Vite both changed, so a reload alone is not enough.
 
-```bash
-node scripts/tai-native/vault-proof.mjs
-```
+Cost: a few cents, for two short Claude replies.
 
-It saves a **made-up** key, rebuilds LocAI Vault, lets the new build use that key once, then removes it and puts everything back. It tells you in words what happened. It makes one call to a provider with the made-up key, which is refused; it costs nothing.
-
-- **macOS asks for your login password:** type it and press **Always Allow**. Expect the same question once for each key after an update that changes LocAI Vault.
-- **It says the new build could not use the key:** do not move your keys. Send me what it printed.
-
-## The check (10 minutes, about 10 cents)
-
-Start the launcher and open LocAI in Chrome.
+## The check
 
 | Minutes | Do | Expect |
 |---|---|---|
-| 0 to 1 | Accounts › Connections › "Move keys to Mac Keychain (LocAI Vault)": press **Check LocAI Vault** | "A made-up key was saved and removed. LocAI Vault works." |
-| 1 to 4 | Keep your own copy of each key: LocAI cannot show one again. Press **Move** | Each provider reads "Keychain · ••••1234". "Not moved" says why, and that key keeps working from Chrome |
-| 4 to 5 | Look for keys left in Chrome, with the line below | `[]`. A second Alibaba region's key or the free Gemini Live key, if you have one, is still named: see below |
-| 5 to 6 | Send one short message each to Claude, Grok and Gemini. Open Accounts | All three answer. xAI's balance shows |
-| 6 to 8 | TIA › Settings › System & Remote: "Keep going when LocAI is closed" is on. Close every LocAI tab, wait 30 seconds, and run the two lines below | `"holder":"home"`, then an answer from TIA, with no tab open |
-| 8 to 9 | Open LocAI again. Click TIA's neuron, then **Close** on the Thought | Only the card closes. The neuron stays and opens it again |
-| 9 to 10 | TIA with Claude as her paid model: "On example.com, find the More information link and tell me where it goes." | She asks first, then her browser window opens and she reads the page |
+| 0 to 1 | TIA › Settings › System & Remote, scroll to Remote access | "This window's link: Connected". The daily limit for your phone reads 5 |
+| 1 to 3 | Turn **Remote access** on (it needs your Tailscale login first). Then turn **Zero-egress** on (TIA › Abilities › Overview) and come back | "Your phone's link" goes from Ready to **Blocked**. "This window's link" stays **Connected** |
+| 3 to 4 | Turn Zero-egress off again | "Your phone's link" is Ready |
+| 4 to 6 | Close every LocAI tab, wait 30 seconds, and run the line below. Then open LocAI again and go to TIA › Companion | Her answer in Terminal. Then "While LocAI was closed", your question and her answer, in the conversation. **Got it** puts them away |
+| 6 to 8 | TIA with **Claude Sonnet 5.6** as her paid model (Apple + Paid Cloud). Ask a real question, then a second one that follows it. Look at **TIA session usage** in her side rail | After the second reply: "… tokens in (… **read from the cache**)". A quick question Apple answers on this Mac shows no such line: ask one that needs thought |
 
-For minute 4, paste this in Chrome's Console (View › Developer › JavaScript Console). `[]` means no key is left:
-
-```js
-[...Object.entries(localStorage), ...document.cookie.split('; ').map(c => c.split('='))].filter(([, v]) => /\b(sk-|xai-|AIza|AQ\.)[\w-]{20,}|\b[0-9a-f]{32}\.\w{16}\b/.test(v)).map(([name]) => name)
-```
-
-For minute 6, run these in Terminal. The first says who has her (`"holder":"home"`); the second is a message to her:
-
-```bash
-curl -s http://127.0.0.1:8890/tai/home/status -H 'X-LocAI-Client: locai-app'
-```
+For minute 4, in Terminal:
 
 ```bash
 curl -s http://127.0.0.1:8890/tai/home/turn -H 'X-LocAI-Client: locai-app' -H 'Content-Type: application/json' -d '{"text":"What time is it?"}'
 ```
 
+If "This window's link" says "Not connected" for more than a few seconds, the launcher or Vite is still the old one: restart it.
+
 ## Know before you go on
 
-- **TIA's spending is counted, never limited,** in Mac TIA. Her paid calls are now in the Hub's Global Ledger too, past ones included, so its totals go up.
-- **To undo the move:** disconnect the provider and paste its key again.
-- **LocAI Vault keeps one key a provider.** A second Alibaba region's key and the free Gemini Live key stay in Chrome.
-- **Once a key is in the Keychain,** one request can carry 32 MB at most: a Video Edit clip of about 24 MB. LocAI says so before sending.
-- **With LocAI closed,** TIA answers in text, opens no microphone, and does nothing that needs your yes on a card. Your paid model and Projects are used only from an open window. Your phone still needs LocAI open, until session 4.
-- **Web errands with Gemini** need Argon or Neon. She now says so with the other two.
+- **Your phone now reaches TIA with LocAI closed.** The page at `/remote/` works as before, with one change: it can no longer approve something that sends, deletes or spends. That card comes up on this Mac.
+- **There is no new phone screen yet.** v6.8.8.14 is the first to use the link from an iPhone. Pairing with three words is ready for it.
+- **An older bug is fixed:** any web page could have crashed the launcher with one image address.
 
 ## Status and links
 
-- Report: [GATE_S3](docs/build-contract/v6.8.8.13/GATE_S3.md). Earlier: [GATE_S2](docs/build-contract/v6.8.8.13/GATE_S2.md), [GATE_S1](docs/build-contract/v6.8.8.13/GATE_S1.md). Plan: [PLAN](docs/build-contract/v6.8.8.13/PLAN.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
-- Next: session 4's kickoff (the window as a view onto TIA Home; the phone's part of Zero-egress).
+- Report: [GATE_S4](docs/build-contract/v6.8.8.13/GATE_S4.md). Earlier: [GATE_S3](docs/build-contract/v6.8.8.13/GATE_S3.md), [GATE_S2](docs/build-contract/v6.8.8.13/GATE_S2.md), [GATE_S1](docs/build-contract/v6.8.8.13/GATE_S1.md). Plan: [PLAN](docs/build-contract/v6.8.8.13/PLAN.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
+- Next: session 5's kickoff (TIA Home continued, then the close).
 
 ## Questions for Ty
 
-None open. Your two answers of 24 December are built (xAI's account-page key) and written into the plan (Zero-egress and the phone).
+1. **May your phone choose a paid brain when none is chosen?** I built no: it may swap one paid brain for another or go back to a free one. The choice is hers for your turns at the Mac too, and those have no limit. If you want it, I would let a phone's choice count for the phone's own messages only.

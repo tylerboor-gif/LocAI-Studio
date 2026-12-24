@@ -10,7 +10,7 @@
     "pingEveryMs": 15000, "pongWithinMs": 5000, "handshakeWithinMs": 10000, "tabAckWithinMs": 3000,
     "voiceTimeoutMs": 12000, "approvalChallengeMs": 120000, "ticketMs": 120000, "intentKeepMs": 604800000, "pairingMs": 300000,
     "maxRemoteMessageBytes": 262144, "maxLocalMessageBytes": 12582912, "maxText": 4000,
-    "signing": { "algorithm": "ECDSA P-256 with SHA-256", "signature": "base64url of the 64 raw bytes r||s", "proof": "tia-link/v1/proof", "approve": "tia-link/v1/approve", "pair": "tia-link/v1/pair", "pairIterations": 200000 },
+    "signing": { "algorithm": "ECDSA P-256 with SHA-256", "signature": "base64url of the 64 raw bytes r||s", "proof": "tia-link/v1/proof", "approve": "tia-link/v1/approve", "pair": "tia-link/v1/pair", "seal": "tia-link/v1/seal" },
     "close": { "protocol": 4000, "auth": 4001, "handshake": 4002, "zeroEgress": 4003, "revoked": 4004, "off": 4005, "silent": 4006, "rate": 4007, "replaced": 4008, "closing": 1001 },
     "closeReasons": { "4000": "protocol", "4001": "auth", "4002": "handshake", "4003": "zero-egress", "4004": "revoked", "4005": "off", "4006": "silent", "4007": "rate", "4008": "replaced", "1001": "closing" },
     "ackCodes": ["mac-only-loosen", "unknown-control", "mac-only", "spend-cap", "zero-egress", "tab-not-awake", "tia-not-available", "busy", "not-in-this-build", "not-that-reply", "already-settled", "gone", "stale", "bad-signature", "bad-challenge", "interrupted", "invalid", "not-found", "rate", "refused", "failed"],
@@ -93,7 +93,7 @@
       "ack": { "type": "object", "required": ["id", "ok"], "properties": { "id": { "$ref": "#/$defs/intentId" }, "ok": { "type": "boolean" }, "code": { "type": "string", "maxLength": 40 }, "reason": { "$ref": "#/$defs/short" }, "result": { "type": "object", "additionalProperties": true }, "again": { "type": "boolean" } } },
       "ping": { "type": "object", "properties": {} },
       "pong": { "type": "object", "properties": {} },
-      "tab.request": { "type": "object", "required": ["requestId", "kind", "body"], "properties": { "requestId": { "$ref": "#/$defs/id" }, "kind": { "$ref": "#/$defs/short" }, "body": { "type": "object", "additionalProperties": true } } },
+      "tab.request": { "type": "object", "required": ["requestId", "kind", "body"], "properties": { "until": { "type": "number" }, "requestId": { "$ref": "#/$defs/id" }, "kind": { "$ref": "#/$defs/short" }, "body": { "type": "object", "additionalProperties": true } } },
       "tab.pref": { "type": "object", "required": ["key", "value"], "properties": { "key": { "type": "string", "maxLength": 200 }, "value": { "type": ["string", "null"] } } }
     },
     "intent": {

@@ -9,6 +9,10 @@ const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 export const OP = Object.freeze({ continuation: 0, text: 1, binary: 2, close: 8, ping: 9, pong: 10 });
 /** What a slow reader may leave unread before the connection is ended: its phone catches up by `lastSeq` when it is back. */
 export const MAX_UNSENT_BYTES = 24 * 1024 * 1024;
+/** Before a client has proved itself nothing of its may pile up here, read or unread. */
+export const MAX_UNSENT_UNPROVEN = 64 * 1024;
+/** A message in more pieces than this, or more pings than this in ten seconds, is not a client that wants to talk. */
+export const MAX_FRAGMENTS = 4096, MAX_PINGS = 100;
 export const acceptKey = (key) => createHash('sha1').update(`${key}${GUID}`).digest('base64');
 
 /** One frame. `mask`: four bytes (a client's frames; tests), else unmasked (a server's). */
@@ -32,14 +36,21 @@ const validCloseCode = (c) => (c >= 1000 && c <= 1003) || (c >= 1007 && c <= 101
 /** Reads frames from bytes as they come. `push(bytes)` returns what is whole: {type:'text'|'ping'|'pong'|'close', …}. Throws an error
  *  with `closeCode` when the other side broke the protocol. */
 export function createFrameReader({ masked = true, maxMessageBytes = 262_144 } = {}) {
-  let left = Buffer.alloc(0), parts = [], partBytes = 0, open = null;
+  let left = Buffer.alloc(0), parts = [], partBytes = 0, pieces = 0, open = null, max = maxMessageBytes;
+  // What came is joined only once there may be enough of it for the frame being read: bytes sent one at a time cost one copy, not one each.
+  let came = [], cameBytes = 0, wanted = 2;
   const utf8 = new TextDecoder('utf-8', { fatal: true });
   const words = (b) => { try { return utf8.decode(b); } catch { throw wrong(1007, 'text is not UTF-8'); } };
   return {
+    /** The largest message taken from now on. */
+    limit(bytes) { max = bytes; },
     push(bytes) {
-      left = left.length ? Buffer.concat([left, bytes]) : bytes;
+      came.push(bytes); cameBytes += bytes.length;
       const out = [];
+      if (left.length + cameBytes < wanted) return out;
+      left = left.length || came.length > 1 ? Buffer.concat([left, ...came]) : bytes; came = []; cameBytes = 0;
       for (;;) {
+        wanted = 2;
         if (left.length < 2) return out;
         const fin = !!(left[0] & 0x80), op = left[0] & 0x0f, isMasked = !!(left[1] & 0x80);
         let n = left[1] & 0x7f, at = 2;
@@ -47,11 +58,11 @@ export function createFrameReader({ masked = true, maxMessageBytes = 262_144 } =
         if (isMasked !== masked) throw wrong(1002, masked ? 'a client’s frame must be masked' : 'a server’s frame must not be masked');
         if (op >= 8) { if (!fin || n > 125) throw wrong(1002, 'a control frame is whole and short'); if (op > OP.pong) throw wrong(1002, 'unknown opcode'); }
         else if (op > OP.binary) throw wrong(1002, 'unknown opcode');
-        if (n === 126) { if (left.length < 4) return out; n = left.readUInt16BE(2); at = 4; }
-        else if (n === 127) { if (left.length < 10) return out; const big = left.readBigUInt64BE(2); if (big > BigInt(maxMessageBytes)) throw wrong(1009, 'the message is too large'); n = Number(big); at = 10; }
-        if (op < 8 && partBytes + n > maxMessageBytes) throw wrong(1009, 'the message is too large');   // before its bytes are waited for
+        if (n === 126) { if (left.length < 4) { wanted = 4; return out; } n = left.readUInt16BE(2); at = 4; }
+        else if (n === 127) { if (left.length < 10) { wanted = 10; return out; } const big = left.readBigUInt64BE(2); if (big > BigInt(max)) throw wrong(1009, 'the message is too large'); n = Number(big); at = 10; }
+        if (op < 8 && partBytes + n > max) throw wrong(1009, 'the message is too large');   // before its bytes are waited for
         const need = at + (isMasked ? 4 : 0) + n;
-        if (left.length < need) return out;
+        if (left.length < need) { wanted = need; return out; }
         const data = Buffer.from(left.subarray(need - n, need));
         if (isMasked) { const m = left.subarray(at, at + 4); for (let i = 0; i < n; i++) data[i] ^= m[i & 3]; }
         left = left.subarray(need);
@@ -64,8 +75,8 @@ export function createFrameReader({ masked = true, maxMessageBytes = 262_144 } =
         }
         if (op === OP.binary) throw wrong(1003, 'TIA Link is text only');
         if (op === OP.text ? open !== null : open === null) throw wrong(1002, 'a message was not continued in order');
-        open = OP.text; parts.push(data); partBytes += n;
-        if (fin) { const whole = parts.length === 1 ? parts[0] : Buffer.concat(parts); parts = []; partBytes = 0; open = null; out.push({ type: 'text', text: words(whole) }); }
+        open = OP.text; if (++pieces > MAX_FRAGMENTS) throw wrong(1008, 'a message in too many pieces'); if (n) parts.push(data); partBytes += n;
+        if (fin) { const whole = parts.length === 1 ? parts[0] : Buffer.concat(parts); parts = []; partBytes = 0; pieces = 0; open = null; out.push({ type: 'text', text: words(whole) }); }
       }
     },
   };
@@ -87,18 +98,20 @@ export function refuseUpgrade(socket, code, body) {
   try { socket.end(`HTTP/1.1 ${code} ${STATUS[code] ?? 'Refused'}\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nContent-Length: ${Buffer.byteLength(text)}\r\n${code === 426 ? 'Sec-WebSocket-Version: 13\r\n' : ''}Connection: close\r\n\r\n${text}`); } catch { /* already gone */ }
 }
 
-/** Accepts an opening (upgradeProblem already said null) and gives the connection: `send(text)`, `ping()`, `close(code, reason)`,
+/** Accepts an opening (upgradeProblem already said null; `firstMessageBytes` holds until `trust`) and gives the connection: `send(text)`, `ping()`, `close(code, reason)`,
  *  `onText`, `onPong`, `onClose(code, reason)` (once, however it ended). */
-export function acceptUpgrade(req, socket, head, { subprotocol = null, maxMessageBytes, closeWithinMs = 2000, maxUnsentBytes = MAX_UNSENT_BYTES } = {}) {
+export function acceptUpgrade(req, socket, head, { subprotocol = null, maxMessageBytes, firstMessageBytes = maxMessageBytes, closeWithinMs = 2000, maxUnsentBytes = MAX_UNSENT_BYTES } = {}) {
   socket.setNoDelay?.(true); socket.setTimeout?.(0);
   socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${acceptKey(String(req.headers['sec-websocket-key']))}\r\n${subprotocol ? `Sec-WebSocket-Protocol: ${subprotocol}\r\n` : ''}\r\n`);
-  const reader = createFrameReader({ masked: true, maxMessageBytes });
-  let state = 'open', ended = false, why = { code: 1006, reason: '' }, timer = null;
+  const reader = createFrameReader({ masked: true, maxMessageBytes: firstMessageBytes });
+  let state = 'open', ended = false, why = { code: 1006, reason: '' }, timer = null, unsent = Math.min(maxUnsentBytes, MAX_UNSENT_UNPROVEN), pings = 0, pingsFrom = 0;
   const ws = { onText: null, onPong: null, onClose: null,
     get open() { return state === 'open'; },
+    /** The other side is known now: it may send its full size. */
+    trust() { reader.limit(maxMessageBytes); unsent = maxUnsentBytes; },
     send(text) {
       if (state !== 'open') return false;
-      if (socket.writableLength > maxUnsentBytes) { why = { code: 1006, reason: 'too slow' }; socket.destroy(); return false; }
+      if (socket.writableLength > unsent) { why = { code: 1006, reason: 'too slow' }; socket.destroy(); return false; }
       socket.write(encodeFrame(OP.text, text)); return true;
     },
     ping() { if (state === 'open') socket.write(encodeFrame(OP.ping)); },
@@ -108,6 +121,8 @@ export function acceptUpgrade(req, socket, head, { subprotocol = null, maxMessag
       try { socket.write(encodeClose(code, reason)); } catch { /* gone */ }
       timer = setTimeout(() => socket.destroy(), closeWithinMs); timer.unref?.();
     },
+    /** Ends it so that nothing still waiting to go out goes: said why when nothing waits, cut off when something does. */
+    cut(code, reason = '') { if (state !== 'open') return void socket.destroy(); if (!socket.writableLength) return ws.close(code, reason); state = 'closing'; why = { code, reason }; if (socket.resetAndDestroy) socket.resetAndDestroy(); else socket.destroy(); },
     terminate() { socket.destroy(); },
   };
   const end = () => { if (ended) return; ended = true; state = 'closed'; clearTimeout(timer); ws.onClose?.(why.code, why.reason); };
@@ -120,7 +135,11 @@ export function acceptUpgrade(req, socket, head, { subprotocol = null, maxMessag
         socket.end(); return;
       }
       if (state !== 'open') continue;   // nothing that comes after a goodbye is acted on
-      if (m.type === 'ping') socket.write(encodeFrame(OP.pong, m.data));
+      if (m.type === 'ping') {
+        const at = Date.now(); if (at - pingsFrom > 10_000) { pingsFrom = at; pings = 0; }
+        if (++pings > MAX_PINGS || socket.writableLength > unsent) { why = { code: 1008, reason: 'too many pings' }; socket.destroy(); return; }
+        socket.write(encodeFrame(OP.pong, m.data));
+      }
       else if (m.type === 'pong') ws.onPong?.();
       else ws.onText?.(m.text);
     }

@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { provesAsync, provesStatic, finishEvidenceSuite } from '../support/evidence';
-import { makeDevice, phoneHeaders, phoneLine, OWNER } from '../support/linkClient.mjs';
+import { makeDevice, pairDevice, phoneHeaders, phoneLine, OWNER } from '../support/linkClient.mjs';
 import { dismissAway, desktopLink, startDesktopLink, TAB_CAPABILITIES, TAB_LOCK, type DesktopLinkDeps } from '../../src/utils/tai/link/desktopLink';
 import { createTiaLinkClient, type LinkStatus } from '../../src/utils/tai/link/client';
 import { canonicalJson, eventOf, intentOf, EVENTS, INTENTS, LINK, type LinkEvent, type LinkTurn } from '../../src/utils/tai/link/protocol';
@@ -22,6 +22,12 @@ import { installLauncherBase } from '../../src/utils/launcherBase';
 import { bindTurnOrigin, closeTurnOrigin } from '../../src/utils/tai/origin/turnOrigin';
 import { getPendingApprovals, requestToolApproval, settleApproval } from '../../src/utils/toolApproval';
 import { clearNeed, emitNeed } from '../../src/utils/needsTy';
+import { createLinkMind } from '../../src/utils/tai/link/mindSide';
+import { createRemoteRunner } from '../../src/utils/tai/remote/remoteRelay';
+import { noteSpend } from '../../src/utils/tai/brains/paidSpend';
+import { paidChoice, paidModels, paidToolOffers, setPaidChoice } from '../../src/utils/tai/brains/paidChoice';
+import { paidBrainAllowed, setPaidBrainAllowed } from '../../src/utils/tai/brains/paidBrainPrefs';
+import { paidBrainId, PCC_ID } from '../../src/utils/tai/brains/brainList';
 import { CLOUD_PREFS_KEY } from '../../scripts/zero-egress.mjs';
 import type { RemoteTurnContext } from '../../src/utils/tai/remote/remoteContext';
 import type { TaiSessionV1 } from '../../src/utils/tai/sessionProtocol';
@@ -31,8 +37,7 @@ async function until<T>(what: string, f: () => T | Promise<T>, ms = 8000): Promi
   for (const end = Date.now() + ms; ;) { const v = await f(); if (v) return v as NonNullable<T>; assert.ok(Date.now() < end, `waited ${ms} ms for ${what}`); await sleep(15); }
 }
 const freePort = () => new Promise<number>(r => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address() as { port: number }; s.close(() => r(port)); }); });
-const CLAIM = 'v68813.s4_tia_link';
-const proof = (id: string, sourceRef: string, check: () => Promise<void>) => provesAsync({ claim: CLAIM, id: `v68813.s4.link_${id}`, evidence: ['production-callsite', 'production-behavior'], sourceRef }, check);
+const proof = (id: string, sourceRef: string, check: () => Promise<void>) => provesAsync({ claim: undefined as never, id: `v68813.s4.link_${id}`, evidence: ['production-callsite', 'production-behavior'], sourceRef }, check);
 // Read before any check runs: a check's evidence is what it does, not this file list.
 const FIXTURES = 'contracts/tia-link/fixtures';
 const fixtures = (existsSync(FIXTURES) ? readdirSync(FIXTURES) : []).map(name => ({ name, text: readFileSync(join(FIXTURES, name), 'utf8') }));
@@ -72,6 +77,8 @@ const submit = async (text: string, origin: RemoteTurnContext) => {
   return { accepted: true as const, turnId, done };
 };
 const stop = async () => { stops++; asked.find(a => a.responseId === active)?.cut(); };
+/** Each window's own count: a long poll an earlier window of this process left open answers to that one. */
+const windowStops: number[] = [];
 
 let cut = false; const polls = { inbox: 0, stop: 0 };
 const windowFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -99,7 +106,8 @@ let WINDOW_ID = '', windows = 0;
 async function openWindow() {
   WINDOW_ID = `window-desktop-link-${++windows}`;   // one that let go is done with its name (windowHold.ts)
   assert.equal((await call('/tai/home/claim', { id: WINDOW_ID })).body.granted, true);
-  endWindow = startDesktopLink(deps, { WebSocketImpl: PageSocket as never, times: { pingEvery: 200, backFirst: 50, backMost: 200 } });
+  const k = windows - 1; windowStops[k] = 0;
+  endWindow = startDesktopLink({ ...deps, stop: async () => { windowStops[k]!++; await stop(); } }, { WebSocketImpl: PageSocket as never, times: { pingEvery: 200, backFirst: 50, backMost: 200 } });
   await until('the window to be on the line', () => desktopLink().status.state === 'ready');
 }
 /** As a page closing does: the line ends and the claim is let go. */
@@ -108,8 +116,8 @@ const closeWindow = async () => { if (!endWindow) return; endWindow(); endWindow
 /* ── the phone ── */
 const phone = makeDevice('iPhone');
 let line: any = null;
-const post = (path: string, body: unknown) => new Promise<{ status: number; body: any }>((resolve, reject) => {
-  const text = JSON.stringify(body), r = request({ host: '127.0.0.1', port: REMOTE, path, method: 'POST', headers: { ...phoneHeaders(), 'Content-Type': 'application/json', 'Content-Length': String(Buffer.byteLength(text)) }, timeout: 10_000 }, res => {
+const post = (path: string, body: unknown, more: Record<string, string> = {}) => new Promise<{ status: number; body: any }>((resolve, reject) => {
+  const text = JSON.stringify(body), r = request({ host: '127.0.0.1', port: REMOTE, path, method: 'POST', headers: { ...phoneHeaders(more), 'Content-Type': 'application/json', 'Content-Length': String(Buffer.byteLength(text)) }, timeout: 10_000 }, res => {
     let b = ''; res.on('data', c => { b += c; }); res.on('end', () => resolve({ status: res.statusCode ?? 0, body: JSON.parse(b || 'null') }));
   });
   r.on('error', reject); r.end(text);
@@ -140,8 +148,7 @@ try {
   await proof('needs_reach_the_phone', 'mindSide.ts needs; tia-link.mjs tellNeeds', async () => {
     assert.equal((await call('/tai/remote/settings', { ownerLogin: OWNER, enabled: true })).code, 200);
     const start = await call('/tai/remote/pair/start', {}); assert.equal(start.code, 200);
-    const p = await post('/link/v1/pair', { code: start.body.code, name: phone.name, publicKey: phone.jwk }); assert.equal(p.status, 200, JSON.stringify(p.body));
-    phone.id = p.body.id;
+    const p = await pairDevice(async (path: string, body: unknown) => (await post(path, body)).body, phone, start.body.code); assert.ok(p.id, JSON.stringify(p));
     assert.equal((await call('/tai/remote/pair/confirm', { id: phone.id, match: true })).code, 200);
     line = await phoneLine(REMOTE, phone); assert.equal(line.status, 101);
     emitNeed({ id: 'test:kettle', kind: 'approval', urgency: 'now', line: 'A made-up kettle waits for you.', target: { space: 'tia', view: 'today', id: 'kettle' } });
@@ -208,6 +215,16 @@ try {
     await got('response.cancelled', b => b.responseId === q.responseId);
   });
 
+  await proof('stop_sent_before_her_reply_began_stops_it_as_it_begins', 'tia-link.mjs act stop {say}; mindSide.ts stop; remoteRelay.ts stopAsItBegins/replyFor', async () => {
+    const at = asked.length, was = stops, said = line.send('say', { text: 'a made-up thing he takes back' });
+    await got('ack', b => b.id === said, 'the say answered');
+    const q = await until('the window to submit it', () => asked[at]);
+    const r = await line.ask('stop', { say: said }); assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(stops, was, 'nothing of hers to stop yet');
+    q.begin();
+    await got('response.cancelled', b => b.responseId === q.responseId, 'it stopped as it began', 3000);
+    assert.equal(stops, was + 1);
+  });
+
   await proof('long_polls_rest_while_the_line_is_up_and_return_when_it_is_cut', 'desktopLink.ts startRemoteRelay resting; remoteRelay.ts rest', async () => {
     const pings = () => sockets.at(-1)!.sent.filter(t => t === 'ping').length;
     const p0 = pings(); await until('the line to have pinged a while', () => pings() >= p0 + 3);
@@ -221,8 +238,9 @@ try {
   });
 
   await proof('a_reply_finished_while_the_line_was_down_reaches_the_phone', 'desktopLink.ts publish (client.tell); mindEvents.ts createTurnSpeaker', async () => {
+    const at = asked.length;
     assert.equal((await line.ask('say', { text: 'one more made-up thing' })).ok, true);
-    const q = await until('the window to submit it', () => asked[2]);
+    const q = await until('the window to submit it', () => asked[at]);
     q.begin(); q.say('Half'); await got('response.delta', b => b.responseId === q.responseId);
     cut = true; sockets.at(-1)!.ws.close();
     await until('the line to be down', () => desktopLink().status.state !== 'ready');
@@ -232,6 +250,33 @@ try {
     await until('the line to come back', () => desktopLink().status.state === 'ready');
     const done = (await got('response.completed', b => b.responseId === q.responseId, 'the reply finished while the line was down', 3000)).body;
     assert.equal(done.text, 'Half and the rest.');
+  });
+  cut = false;
+
+  let older = '';
+  const olderStop = async () => assert.equal((await post('/remote/api/stop', {}, { Authorization: `Bearer ${older}` })).status, 202);
+  const freshWindow = async () => { await closeWindow(); const n0 = polls.stop; await openWindow(); await until('its first Stop look', () => polls.stop > n0);
+    const pings = () => sockets.at(-1)!.sent.filter(t => t === 'ping').length;
+    await until('its long polls to be resting (they are 400 ms after that look)', () => pings() >= 4); return windows - 1; };
+  await proof('a_stop_that_came_over_the_link_is_not_done_again_by_the_polls', 'remote-tai.mjs signalStop seq; mindSide.ts stop everything; remoteRelay.ts noteStopSeen', async () => {
+    const start = await call('/tai/remote/pair/start', {}), p = await post('/remote/api/pair', { code: start.body.code, name: 'Older page' });
+    assert.equal(p.status, 200, JSON.stringify(p.body)); older = p.body.token;
+    const k = await freshWindow();
+    await olderStop(); await until('the Stop over the link', () => windowStops[k] === 1);
+    const n0 = polls.stop; cut = true; sockets.at(-1)!.ws.close();
+    await until('the polls to return', () => polls.stop > n0);
+    await sleep(500);   // a poll that took it for a new one would be answered at once
+    assert.equal(windowStops[k], 1);
+    cut = false;
+  });
+  await proof('a_stop_just_after_the_line_broke_still_stops_her', 'remoteRelay.ts startRemoteRelay seen/rest; remote-tai.mjs POST /remote/api/stop', async () => {
+    cut = false; const k = await freshWindow();
+    cut = true; sockets.at(-1)!.ws.close();
+    await until('Home to have lost the window', async () => (await linkStatus()).windows === 0);
+    await olderStop();
+    await until('the Stop by the older poll', () => windowStops[k] === 1, 4000);
+    cut = false;
+    await until('the line to come back', () => desktopLink().status.state === 'ready');
   });
   cut = false;
 
@@ -275,10 +320,18 @@ try {
     await until('what happened while closed', () => desktopLink().away.length >= 4 && desktopLink().away.every(t => t.done));
     assert.deepEqual(texts(desktopLink().away), expected, 'delta');
 
+    // A reload before "Got it": the place kept is still the one from before, so it all comes again, once each.
+    let shown = desktopLink().away;
+    await closeWindow(); await openWindow();
+    assert.equal(desktopLink().status.resumed, 'delta');
+    await until('it all again', () => desktopLink().away !== shown && desktopLink().away.length >= 4 && desktopLink().away.every(t => t.done));
+    assert.deepEqual(texts(desktopLink().away), expected, 'reload before "Got it"');
+
+    shown = desktopLink().away;
     await closeWindow(); localStorage.removeItem('locai:tia-link:place:v1');
     await openWindow();
     assert.equal(desktopLink().status.resumed, 'snapshot');
-    await until('the snapshot', () => desktopLink().away.length >= 4);
+    await until('the snapshot', () => desktopLink().away !== shown && desktopLink().away.length >= 4);
     assert.deepEqual(texts(desktopLink().away), expected, 'snapshot');
 
     dismissAway(); assert.deepEqual(desktopLink().away, []);
@@ -361,6 +414,112 @@ await proof('client_last_seq_never_goes_back', 'client.ts take/keep', async () =
   } finally { t.client.stop(); }
 });
 
+await proof('client_replaced_waits_until_he_looks', 'client.ts YIELDED/again', async () => {
+  const t = scripted({ ...FAST, pingEvery: 10_000 });
+  try {
+    t.client.start(); await t.ready();
+    t.lines[0].end(4008);
+    assert.equal(t.client.status().state, 'refused'); assert.equal(t.client.status().why, LINK.closeReasons['4008']);
+    await sleep(400); assert.equal(t.lines.length, 1, 'twice the longest pause, and it did not come back by itself');
+    page.visibilityState = 'visible'; page.dispatchEvent(new Event('visibilitychange'));
+    await until('a new line when he looks', () => t.lines.length === 2, 1000); await t.ready();
+  } finally { t.client.stop(); }
+});
+
+await proof('client_voice_start_on_a_broken_line_is_gone_and_a_say_is_sent_again', 'client.ts again NOT_QUEUED', async () => {
+  const t = scripted({ ...FAST, pingEvery: 10_000 });
+  try {
+    t.client.start(); await t.ready();
+    const voice = t.client.send('voice.start', { sampleRate: 16000, channels: 1 }), say = t.client.send('say', { text: 'made-up' }, 'intent-0000000000002');
+    t.lines[0].end(1006);
+    const v = await voice; assert.equal(v.ok, false); assert.equal(v.code, 'gone');
+    await until('a new line', () => t.lines.length === 2); await t.ready();
+    await until('the say sent again', () => t.lines[1].sent.some((m: any) => m.id === 'intent-0000000000002'));
+    assert.equal(t.lines[1].sent.some((m: any) => m.type === 'voice.start'), false);
+    t.lines[1].say('ack', { id: 'intent-0000000000002', ok: true }, 2); assert.equal((await say).ok, true);
+  } finally { t.client.stop(); }
+});
+
+/* A window over a scripted socket. */
+async function scriptedWindow(check: (w: { say(type: string, body: unknown): void; sent: any[]; submitted: string[] }) => Promise<void>) {
+  const lines: any[] = [], submitted: string[] = []; let seq = 0;
+  class Fake {
+    readyState = 0; sent: any[] = []; onopen: any = null; onmessage: any = null; onclose: any = null; onerror: any = null;
+    constructor() { lines.push(this); queueMicrotask(() => { this.readyState = 1; this.onopen?.({}); }); }
+    send(text: string) { const m = JSON.parse(text); this.sent.push(m); if (m.type === 'hello') queueMicrotask(() => this.say('welcome', { protocol: LINK.version, home: { version: 't', epoch: 'e-window' }, features: [], resume: 'delta' })); }
+    say(type: string, body: unknown) { this.onmessage?.({ data: JSON.stringify({ v: LINK.version, seq: ++seq, epoch: 'e-window', type, at: 1, body }) }); }
+    close() { this.readyState = 3; }
+  }
+  const end = startDesktopLink({ session, subscribe: () => () => {}, stop: async () => {}, idleRetryMs: 60_000, fetchImpl: (async () => new Response('{}', { status: 503 })) as typeof fetch,
+    submit: async (text: string) => { submitted.push(text); return { accepted: false as const, code: 'NO', reason: 'made-up refusal' } as never; } },
+    { where: async () => ({ url: 'ws://x', protocols: [] }), WebSocketImpl: Fake as never, composer: false, times: { pingEvery: 10_000 } });
+  try {
+    await until('ready', () => desktopLink().status.state === 'ready');
+    await check({ say: (type, body) => lines[0].say(type, body), sent: lines[0].sent, submitted });
+  } finally { end(); }
+}
+
+await proof('a_tab_request_past_its_time_is_neither_acknowledged_nor_done', 'desktopLink.ts heard tab.request until', () => scriptedWindow(async w => {
+  w.say('tab.request', { requestId: 'ask-late', kind: 'say', body: { text: 'too late' }, until: Date.now() - 1 });
+  w.say('tab.request', { requestId: 'ask-now', kind: 'say', body: { text: 'in time' }, until: Date.now() + 60_000 });
+  await until('the one in time answered', () => w.sent.some(m => m.type === 'tab.result' && m.body.requestId === 'ask-now'));
+  assert.deepEqual(w.sent.filter(m => m.type === 'tab.ack').map(m => m.body.requestId), ['ask-now']);
+  assert.equal(w.sent.some(m => m.body?.requestId === 'ask-late'), false);
+  assert.deepEqual(w.submitted, ['in time']);
+}));
+
+await proof('a_dismissed_away_turn_does_not_come_back_on_a_later_event', 'desktopLink.ts dismissAway/heard/gatherAway', () => scriptedWindow(async w => {
+  dismissAway(); const at = Date.now() + 1;
+  w.say('turn.user', { turnId: 'h1', text: 'made-up, while closed', where: 'home', startedAt: at });
+  w.say('response.started', { responseId: 'hr1', where: 'home', startedAt: at });
+  await until('two away turns', () => desktopLink().away.length === 2);
+  dismissAway(); assert.deepEqual(desktopLink().away, []);
+  w.say('response.completed', { responseId: 'hr1', text: 'late words' });
+  assert.deepEqual(desktopLink().away, []);
+  w.say('turn.user', { turnId: 'h2', text: 'a newer made-up one', where: 'home', startedAt: at + 1000 });
+  await until('the newer one', () => desktopLink().away.length > 0);
+  assert.deepEqual(desktopLink().away.map(t => t.id), ['h2']);
+  dismissAway();
+}));
+
+await proof('a_phone_never_starts_paying_nor_adds_a_tool_or_fast', 'mindSide.ts pickBrain', async () => {
+  const mind = createLinkMind({ where: 'window', publish: () => {}, session, subscribe: () => () => {}, submit, stop });
+  const pick = (brain: string, settings: object = {}) => mind.handle('brain.pick', { brain, settings, remote: true });
+  const models = paidModels(), tooled = models.find(m => paidToolOffers(m).length > 0)!, other = models.find(m => m.id !== tooled.id)!, tool = paidToolOffers(tooled)[0]!.id;
+  const allowedWas = paidBrainAllowed();
+  setPaidBrainAllowed(true); setPaidChoice(null);
+  try {
+    assert.equal((await pick(PCC_ID)).ok, true);
+    const first = await pick(paidBrainId(other.id)); assert.equal(first.code, 'mac-only-loosen', JSON.stringify(first)); assert.equal(paidChoice(), null);
+    setPaidChoice({ model: other.id, level: other.defaultLevel, maxOutput: 1024, tools: [] });   // chosen at the Mac
+    const swap = await pick(paidBrainId(tooled.id)); assert.equal(swap.ok, true, JSON.stringify(swap)); assert.equal(paidChoice()?.model, tooled.id);
+    assert.equal((await pick(paidBrainId(tooled.id), { tools: [tool] })).code, 'mac-only-loosen'); assert.deepEqual(paidChoice()?.tools, []);
+    assert.equal((await pick(paidBrainId(tooled.id), { fast: true })).code, 'mac-only-loosen'); assert.ok(!paidChoice()?.fast);
+    setPaidChoice({ ...paidChoice()!, tools: [tool] });
+    const kept = await pick(paidBrainId(tooled.id), { tools: [tool] }); assert.equal(kept.ok, true, `a tool already on may stay: ${JSON.stringify(kept)}`);
+    assert.equal((await pick(PCC_ID)).ok, true); assert.equal(paidChoice(), null);
+  } finally { setPaidChoice(null); setPaidBrainAllowed(allowedWas); mind.stop(); }
+});
+
+await proof('a_phones_turn_posts_what_it_was_billed', 'remoteRelay.ts spentOfReply/spentSince/handle', async () => {
+  const run = async (conversation: string, mode: string, route: object | undefined, rows: Array<[number | null, string?]>) => {
+    let list: any[] = []; const posted: any[] = [];
+    const runner = createRemoteRunner({ session: () => ({ sessionId: conversation, mode, activeResponseId: null, turns: list }) as unknown as TaiSessionV1,
+      fetchImpl: (async (input: RequestInfo | URL, init?: RequestInit) => { if (String(input).endsWith('/outbox')) posted.push(JSON.parse(String(init?.body))); return new Response('{}'); }) as typeof fetch,
+      submit: async () => {
+        for (const [usd, where] of rows) noteSpend(usd, { conversation: where ?? conversation, model: 'made-up-model', what: 'answer' });
+        list = [{ id: 'u', role: 'user', text: 'x' }, { id: 'a', role: 'assistant', responseId: 'r', generatedText: 'made-up reply', heardText: '', delivery: 'text-only', textCompletedAt: 1, ...(route ? { route } : {}) }];
+        return { accepted: true as const, turnId: 'u', done: Promise.resolve() };
+      } });
+    await runner.handle({ kind: 'turn', id: `rt-${conversation}`, text: 'x', deviceId: 'd', deviceName: 'iPhone', lookSenses: false, via: 'link' });
+    runner.stop(); assert.equal(posted.length, 1); assert.equal(posted[0].status, 'answered', JSON.stringify(posted[0])); return posted[0];
+  };
+  const voice = await run('c-voice', 'xai-realtime', undefined, []); assert.ok('spentUsd' in voice); assert.equal(voice.spentUsd, null);
+  const paid = await run('c-paid', 'apple-intelligence', { paidSpend: { costUsd: 0.02 } }, [[0.02], [0.005], [9, 'another conversation']]);
+  assert.ok(Math.abs(paid.spentUsd - 0.025) < 1e-9, `posted ${paid.spentUsd}`); assert.equal(paid.unpriced, 0);
+  const free = await run('c-free', 'apple-intelligence', undefined, []); assert.equal('spentUsd' in free, false);
+});
+
 /* The recorded fixtures: every message in them is one the contract knows, and the client takes what Home says without an error. */
 if (!fixtures.length) console.log('SKIP v68813.s4.link_fixtures_are_taken_by_the_client — no fixture is recorded yet');
 else await proof('fixtures_are_taken_by_the_client', 'contracts/tia-link/fixtures; client.ts take; protocol.ts eventOf/intentOf', async () => {
@@ -388,7 +547,7 @@ else await proof('fixtures_are_taken_by_the_client', 'contracts/tia-link/fixture
 (globalThis as any).document = realDocument;
 
 /* protocol.ts's two lists against the contract's, read with the compiler's own parser. */
-provesStatic({ claim: CLAIM, id: 'v68813.s4.link_types_name_exactly_the_contract', sourceRef: 'link/protocol.ts EventBodies/IntentBodies; contracts/tia-link/schema.json' }, () => {
+provesStatic({ claim: undefined as never, id: 'v68813.s4.link_types_name_exactly_the_contract', sourceRef: 'link/protocol.ts EventBodies/IntentBodies; contracts/tia-link/schema.json' }, () => {
   const ts = createRequire(join(process.cwd(), 'package.json'))('typescript') as typeof import('typescript');
   const src = ts.createSourceFile('protocol.ts', readFileSync('src/utils/tai/link/protocol.ts', 'utf8'), ts.ScriptTarget.Latest, true);
   const names = (iface: string) => { let out: string[] = []; src.forEachChild(n => { if (ts.isInterfaceDeclaration(n) && n.name.text === iface) out = n.members.map(m => (m.name as import('typescript').Identifier | import('typescript').StringLiteral).text); }); return out.sort(); };

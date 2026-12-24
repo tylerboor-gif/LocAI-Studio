@@ -34,6 +34,8 @@ export interface LinkClientOptions {
 const TIMES = { pingEvery: LINK.pingEveryMs, pongWithin: LINK.pongWithinMs, openWithin: LINK.handshakeWithinMs, backFirst: 500, backMost: 30_000, answer: 90_000 };
 /** Closed for a reason that trying again at once cannot change: it is tried seldom, and at once when he comes back to the page. */
 const SETTLED: ReadonlySet<number> = new Set([LINK.close.auth, LINK.close.zeroEgress, LINK.close.revoked, LINK.close.off, LINK.close.protocol]);
+/** Another page of this device took the line: this one waits until he comes back to it, or the two would take it from each other for ever. */
+const YIELDED = LINK.close.replaced;
 const NOT_QUEUED: ReadonlySet<string> = new Set(['hello', 'proof', 'ping', 'pong', 'voice.start', 'voice.sound', 'voice.keepalive', 'voice.end', 'heard', 'tab.publish', 'tab.ack', 'tab.result', 'tab.visible']);
 export const newIntentId = (): string => (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`).padEnd(16, '0').slice(0, 64);
 
@@ -45,7 +47,7 @@ export function createTiaLinkClient(o: LinkClientOptions) {
   let pingTimer: ReturnType<typeof setTimeout> | undefined, pongTimer: ReturnType<typeof setTimeout> | undefined, backTimer: ReturnType<typeof setTimeout> | undefined, openTimer: ReturnType<typeof setTimeout> | undefined;
   let place: { epoch: string; lastSeq: number } | null = null;
   try { const v = JSON.parse(o.kept?.get() ?? 'null') as { epoch?: unknown; lastSeq?: unknown } | null; if (typeof v?.epoch === 'string' && Number.isInteger(v.lastSeq)) place = { epoch: v.epoch, lastSeq: v.lastSeq as number }; } catch { /* the whole picture then */ }
-  const waiting = new Map<string, { text: string; done: (a: Ack) => void; timer: ReturnType<typeof setTimeout> }>();
+  const waiting = new Map<string, { text: string; type: string; done: (a: Ack) => void; timer: ReturnType<typeof setTimeout> }>();
 
   const set = (state: LinkState, more: Partial<LinkStatus> = {}) => { status = { ...status, why: null, ...more, state, since: state === status.state ? status.since : now() }; o.onStatus?.(status); };
   const put = (text: string) => { try { if (ws && ws.readyState === 1) { ws.send(text); return true; } } catch { /* it is closing */ } return false; };
@@ -59,7 +61,10 @@ export function createTiaLinkClient(o: LinkClientOptions) {
   /** This line is over, whatever the socket still thinks. */
   function drop(why: string) { const old = ws; if (!old) return; ws = null; line++; quiet(); old.onopen = old.onmessage = old.onclose = old.onerror = null; try { old.close(); } catch { /* gone */ } again(why); }
   function again(why: string | null, code = 0) {
-    quiet(); if (!wanted) { set('off'); return; }
+    quiet();
+    for (const [id, w] of waiting) if (NOT_QUEUED.has(w.type)) { clearTimeout(w.timer); waiting.delete(id); w.done({ id, ok: false, code: 'gone', reason: 'The line broke before your Mac answered.' }); }   // it held for that line only
+    if (!wanted) { set('off'); return; }
+    if (code === YIELDED) { set('refused', { why }); return; }
     const settled = SETTLED.has(code);
     set(settled ? 'refused' : 'waiting', { why });
     clearTimeout(backTimer);
@@ -131,7 +136,7 @@ export function createTiaLinkClient(o: LinkClientOptions) {
         const text = JSON.stringify(envelopeOf(id, type, body, now(), tz())), ready = status.state === 'ready';
         if (NOT_QUEUED.has(type) && !ready) return resolve({ id, ok: false, code: 'gone', reason: 'The line is not open.' });
         const timer = setTimeout(() => { waiting.delete(id); resolve({ id, ok: false, code: 'failed', reason: 'Your Mac did not answer.' }); }, T.answer);
-        waiting.set(id, { text, done: resolve, timer });
+        waiting.set(id, { text, type, done: resolve, timer });
         if (ready) put(text);
       });
     },

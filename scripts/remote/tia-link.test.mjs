@@ -5,15 +5,19 @@
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, request } from 'node:http';
+import { connect } from 'node:net';
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, rmSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createTiaLink } from './tia-link.mjs';
 import { createRemoteTai } from './remote-tai.mjs';
 import { createLinkVoice } from './link-voice.mjs';
-import { publicKeyOf, signedBy } from './link-identity.mjs';
-import { SWITCH_KINDS, shownText, PHONE_CAP_DEFAULT_USD } from './link-rules.mjs';
+import { createIntentTable, MAX_EACH } from './link-intents.mjs';
+import { pairingSeal, pairingWords, publicKeyOf, signedBy } from './link-identity.mjs';
+import { SWITCH_KINDS, shownText, createPhoneSpend, PHONE_CAP_DEFAULT_USD } from './link-rules.mjs';
 import { LINK, LINK_SCHEMA, EVENTS, INTENTS, approveText, canonicalJson, proofText, readEvent, readIntent } from './tia-link-protocol.mjs';
 import { OP, acceptKey, createFrameReader, encodeFrame } from './ws-frame.mjs';
 import { ingressDecision } from '../launcher-boundary.mjs';
@@ -21,7 +25,7 @@ import { guardRequest } from '../locai-local-services.mjs';
 import { CLOUD_PREFS_KEY, zeroEgressReader } from '../zero-egress.mjs';
 import { REMOTE_EARS_TIMEOUT_MS, REMOTE_PROBLEMS, createRemoteEars } from '../tai-native/remote-ears.mjs';
 import { createShelf } from '../tai-store/shelf.mjs';
-import { OWNER, helloBody, makeDevice, openLine, phoneHeaders, phoneLine } from '../../tests/support/linkClient.mjs';
+import { OWNER, helloBody, makeDevice, openLine, pairDevice, phoneHeaders, phoneLine } from '../../tests/support/linkClient.mjs';
 
 const START = Date.UTC(2031, 0, 5, 12), PAGE = 'http://localhost:5173';
 const FIXTURES = join(import.meta.dirname, '../../contracts/tia-link/fixtures');
@@ -83,15 +87,21 @@ async function startPair(R, d, route = '/link/v1/pair') {
   const code = (await R.mac('pair/start', {})).body.code;
   return http(R.port, route, { method: 'POST', headers: phoneHeaders(), body: { code, name: d.name, ...(d.jwk ? { publicKey: d.jwk } : {}) } });
 }
+const poster = (R) => (path, body) => http(R.port, path, { method: 'POST', headers: phoneHeaders(), body }).then((r) => ({ ...r.json, status: r.status }));
+const pairStart = async (R) => (await R.mac('pair/start', {})).body.code;
 async function pair(R, name = 'iPhone') {
-  const d = makeDevice(name), r = await startPair(R, d);
-  assert.equal(r.status, 200, r.text); d.id = r.json.id;
+  const d = makeDevice(name), r = await pairDevice(poster(R), d, await pairStart(R));
+  assert.ok(r.id, JSON.stringify(r));
   assert.equal((await R.mac('pair/confirm', { id: d.id, match: true })).code, 200);
   return d;
 }
 const phone = async (R, d, o = {}) => keep(R, await phoneLine(R.port, d, o));
 const ticketFor = async (R) => (await http(R.localPort, '/tai/link/ticket', { method: 'POST', headers: { Origin: PAGE, 'x-locai-client': 'locai-app' } })).json.ticket;
 const localOpen = async (R, { ticket, headers = {} } = {}) => keep(R, await openLine({ port: R.localPort, path: LINK.path.local, protocols: [LINK.subprotocol, `${LINK.ticketPrefix}${ticket ?? await ticketFor(R)}`], headers: { Host: `127.0.0.1:${R.localPort}`, Origin: PAGE, ...headers } }));
+const fresh = async (line, type, body, id) => { const n = line.of('ack').length; line.send(type, body, id); await line.until(() => line.of('ack').length > n, `a new answer to ${type}`); return line.of('ack').at(-1).body; };
+const newDir = () => mkdtempSync(join(tmpdir(), 'tia-link-'));
+/** Waits without any timer, for while the test holds them. */
+const spin = async (f, what) => { for (let i = 0; i < 200_000; i++) { if (f()) return; await new Promise((r) => setImmediate(r)); } throw new Error(`never: ${what}`); };
 /** Waits until Home has read everything this line sent. */
 async function sync(line) { const n = line.of('pong').length; line.send('ping'); await line.until(() => line.of('pong').length > n, 'pong'); }
 /** A LocAI window: holds her, answers what Home asks of it. `answers[kind](body)`: its result, or a promise of one. */
@@ -165,7 +175,7 @@ test('every proof that does not fit is refused the same way (4001)', async () =>
   const wrongKey = await attempt(d.id, as(other, d.id));
   const replay = await attempt(d.id, () => d.proof(wrongKey.ch));
   const unknown = await attempt('dev-nobody', as(d, 'dev-nobody'));
-  const unconfirmed = makeDevice('Waiting'); unconfirmed.id = (await startPair(R, unconfirmed)).json.id;
+  const unconfirmed = makeDevice('Waiting'); await pairDevice(poster(R), unconfirmed, await pairStart(R));
   const waiting = await attempt(unconfirmed.id, as(unconfirmed, unconfirmed.id));
   await R.mac('devices/revoke', { id: other.id });
   const revoked = await attempt(other.id, as(other, other.id));
@@ -626,12 +636,283 @@ test('Stop from the link stops one reply or one message of its own, never everyt
   const bearer = await startPair(R, { name: 'Shortcut' }, '/remote/api/pair');
   assert.equal((await http(R.port, '/remote/api/stop', { method: 'POST', headers: phoneHeaders({ Authorization: `Bearer ${bearer.json.token}` }), body: {} })).status, 202);
   await until(() => w.asked('stop').length === 4, 'the older Stop');
-  assert.deepEqual(w.asked('stop')[3].body, { everything: true });
+  assert.equal(w.asked('stop')[3].body.everything, true);
+});
+
+/* ── pairing ── */
+const pairsAtMac = async (R) => (await R.mac('state')).body.pairs;
+test('pairing is sealed: the same words on both sides, shown only after the device shows what it sealed', async () => {
+  const R = await rig(), d = makeDevice(), post = poster(R), code = await pairStart(R), key = publicKeyOf(d.jwk), nonce = randomBytes(32).toString('base64url');
+  const first = await post('/link/v1/pair', { code, name: d.name, commit: pairingSeal(key, nonce) });
+  assert.ok(first.id && first.homeNonce && first.homePublicKey); assert.equal(first.words, undefined);
+  assert.deepEqual(await pairsAtMac(R), []);
+  assert.equal((await R.mac('pair/confirm', { id: first.id, match: true })).code, 409, 'nothing to say yes to yet');
+  const second = await post('/link/v1/pair', { id: first.id, publicKey: d.jwk, nonce });
+  assert.equal(second.ok, true); assert.equal(second.words, undefined, 'the words are not sent');
+  assert.deepEqual((await pairsAtMac(R))[0].words, pairingWords({ code, homeKey: first.homePublicKey, deviceKey: key, homeNonce: first.homeNonce, deviceNonce: nonce }));
+});
+test('another key or number than the sealed one is refused and that pairing is over', async () => {
+  const R = await rig(), post = poster(R), d = makeDevice(), key = publicKeyOf(d.jwk), nonce = randomBytes(32).toString('base64url');
+  for (const wrong of [{ publicKey: makeDevice().jwk, nonce }, { publicKey: d.jwk, nonce: randomBytes(32).toString('base64url') }]) {
+    const first = await post('/link/v1/pair', { code: await pairStart(R), name: 'x', commit: pairingSeal(key, nonce) });
+    assert.equal((await post('/link/v1/pair', { id: first.id, ...wrong })).status, 403);
+    assert.equal((await post('/link/v1/pair', { id: first.id, publicKey: d.jwk, nonce })).status, 409);
+    assert.deepEqual(await pairsAtMac(R), []);
+  }
+});
+test('a key without a seal is refused; the older pairing with a credential is as it was; every input changes the words', async () => {
+  const R = await rig(), post = poster(R);
+  assert.equal((await post('/link/v1/pair', { code: await pairStart(R), name: 'x', publicKey: makeDevice().jwk })).status, 422);
+  const old = await post('/remote/api/pair', { code: await pairStart(R), name: 'Shortcut' });
+  assert.ok(old.status === 200 && old.token && old.device.id);
+  const base = { code: 'ABCDEFGH', homeKey: 'h', deviceKey: 'd', homeNonce: 'm', deviceNonce: 'n' }, words = (p) => pairingWords(p).join(' ');
+  for (const k of Object.keys(base)) assert.notEqual(words({ ...base, [k]: `${base[k]}x` }), words(base), k);
+});
+test('eight pairings that ran out do not block a ninth', async () => {
+  const R = await rig();
+  for (let i = 0; i < 8; i++) { R.t += 600_001; const r = await poster(R)('/link/v1/pair', { code: await pairStart(R), name: `p${i}`, commit: pairingSeal('k', `${i}`) }); assert.equal(r.status, 200, `pairing ${i}`); }
+  R.t += 600_001;
+  await pair(R, 'Ninth');
+});
+
+/* ── after the security review ── */
+test('a phone cannot set a limit that rounds to none; a limit is kept in whole cents', async () => {
+  const R = await rig(), d = await pair(R), line = await phone(R, d);
+  for (const value of [1e-7, 0.004]) assert.equal((await line.ask('control.set', { control: 'phone-spend-cap', value })).ok, false, `${value}`);
+  assert.equal((await spent(R)).capUsd, 5);
+  assert.equal((await line.ask('control.set', { control: 'phone-spend-cap', value: 1.239 })).ok, true);
+  assert.equal((await spent(R)).capUsd, 1.24);
+  let kept = {}; const s = createPhoneSpend({ load: () => kept, save: (x) => { kept = x; } });
+  assert.equal(s.setCap(1e-7), false); assert.equal(s.view().capUsd, 5);
+});
+test('what an answer cost is counted even when the turn began as free, once; an unpriced call counts as a hold', async () => {
+  const R = await rig(), d = await pair(R), w = await windowLine(R), line = await phone(R, d);
+  const say = async () => { const n = w.asked('turn').length; assert.equal((await line.ask('say', { text: 'x' })).ok, true); await until(() => w.asked('turn').length > n, 'the turn'); return w.asked('turn').at(-1).body.id; };
+  const out = (id, more) => R.mac('outbox', { id, status: 'answered', reply: 'ok', ...more });
+  await w.publish('brains', brains(false));
+  const free = await say();
+  assert.equal((await out(free, { spentUsd: 1.5 })).code, 200);
+  assert.equal((await out(free, { spentUsd: 1.5 })).code, 409);
+  assert.equal((await spent(R)).spentUsd, 1.5);
+  assert.equal((await out(await say(), { spentUsd: 0, unpriced: 2 })).code, 200);
+  assert.equal((await spent(R)).spentUsd, 2);
+  // Free when asked, paid by the time it begins, and the limit is spent.
+  const late = await say();
+  await R.mac('settings', { remoteDailySpendCapUsd: 2 });
+  await w.publish('brains', brains(true));
+  const no = await R.mac('validate', { turnId: late });
+  assert.deepEqual([no.code, no.body.code], [409, 'spend-cap']);
+  assert.equal((await out(late, { status: 'refused' })).code, 200);
+  await w.publish('brains', brains(false));
+  await say();
+  await R.mac('devices/revoke', { id: d.id });
+  R.t += 600_001;
+  assert.deepEqual([(await spent(R)).spentUsd, (await spent(R)).heldUsd], [2, 0]);
+});
+test('turns whose answer never comes stop blocking after ten minutes, and their holds are settled', async () => {
+  const R = await rig(), d = await pair(R), w = await windowLine(R), line = await phone(R, d);
+  await w.publish('brains', brains(true));
+  for (let i = 0; i < 3; i++) assert.equal((await line.ask('say', { text: `${i}` })).ok, true);
+  assert.equal((await line.ask('say', { text: 'four' })).code, 'busy');
+  R.t += 600_001;
+  assert.equal((await line.ask('say', { text: 'five' })).ok, true);
+  assert.deepEqual([(await spent(R)).spentUsd, (await spent(R)).heldUsd], [0.75, 0.25]);
+});
+
+/** A phone that stops reading while much is waiting for it. */
+for (const [what, lose] of [['Zero-egress goes on', (R) => { R.zero(true); R.link.prefChanged(CLOUD_PREFS_KEY, R.prefs[CLOUD_PREFS_KEY]); }], ['the phone is removed', (R, d) => R.mac('devices/revoke', { id: d.id })]]) {
+  test(`when ${what}, what still waits for a slow phone is cut, not sent`, async () => {
+    const R = await rig({ times: { egressLook: 600_000 } }), d = await pair(R), w = await windowLine(R), line = keep(R, await phoneLine(R.port, d));
+    HEARD.splice(HEARD.indexOf(line), 1);
+    line.socket.pause();
+    const big = 'x'.repeat(190_000);
+    for (let i = 0; i < 90; i++) w.send('tab.publish', { type: 'response.delta', body: { responseId: 'r', text: big } });
+    await sync(w);
+    await lose(R, d);
+    await new Promise((r) => setImmediate(r));
+    line.socket.resume();
+    const end = await line.closed;
+    assert.equal(end.code, 1006, 'the socket was reset: no goodbye behind a drained queue');
+    assert.ok(line.of('response.delta').length < 90, `${line.of('response.delta').length} of 90 arrived`);
+  });
+  test(`when ${what}, a download already begun is cut off before its end`, async () => {
+    const s = await shelfRig(), size = 20 * 1024 * 1024;
+    writeFileSync(join(s.home, 'Papers', 'big.txt'), Buffer.alloc(size, 'a'));
+    const R = await rig({ shelf: s.shelf }), d = await pair(R), line = await phone(R, d);
+    const id = (await line.ask('file.find', { query: 'big' })).result.files[0].fileId, { url } = (await line.ask('file.open', { fileId: id })).result;
+    const res = await new Promise((ok, no) => { const q = request({ host: '127.0.0.1', port: R.port, path: url, headers: phoneHeaders({ Origin: null }) }, ok); q.on('error', no); q.end(); });
+    let got = 0; res.on('data', (c) => { got += c.length; }); res.pause();
+    const over = new Promise((r) => { res.on('error', () => {}); res.on('close', r); });
+    await lose(R, d);
+    await new Promise((r) => setImmediate(r));
+    res.resume(); await over;
+    assert.ok(got < size && !res.complete, `${got} of ${size} arrived`);
+  });
+}
+test('an answer that finishes after the settings became unreadable is not sent', async () => {
+  const s = await shelfRig(); let release, scanning = false;
+  const shelf = { ...s.shelf, scan: async (id) => { scanning = true; await new Promise((r) => { release = r; }); return s.shelf.scan(id); } };
+  const R = await rig({ shelf, times: { egressLook: 600_000 } }), d = await pair(R), line = await phone(R, d);
+  const id = line.send('file.find', { query: 'notes' });
+  await until(() => scanning, 'the scan');
+  R.broken = true; release();
+  assert.equal((await gone(line)).code, 4003);
+  assert.ok(!line.got.some((m) => m.type === 'ack' && m.body.id === id));
+});
+
+test('before proof: empty pieces, too many pieces, a ping flood and a large first message each end the line', async () => {
+  const R = await rig();
+  const stranger = async () => keep(R, await openLine({ port: R.port, headers: phoneHeaders() }));
+  const flood = (first, next, n) => Buffer.concat([first, ...Array(n).fill(next)]);
+  for (const piece of ['', 'x']) {
+    const line = await stranger();
+    line.bytes(flood(frame(OP.text, piece, { fin: false }), frame(OP.continuation, piece, { fin: false }), 4096));
+    assert.equal((await line.closed).code, 1008, `pieces of ${piece.length}`);
+  }
+  const pinger = await stranger(); pinger.socket.pause();
+  pinger.bytes(flood(frame(OP.ping, 'p'), frame(OP.ping, 'p'), 200));
+  await until(() => { pinger.socket.resume(); return !!pinger.ended; }, 'the ping flood to end the line');
+  const loud = await stranger(); loud.raw('x'.repeat(8193));
+  assert.equal((await loud.closed).code, 1009);
+  const d = await pair(R), known = await phone(R, d);
+  known.raw(JSON.stringify({ v: 1, id: 'a-large-ping-000001', type: 'ping', at: START, tz: 'UTC', body: { pad: 'x'.repeat(20_000) } }));
+  await known.until((m) => m.type === 'pong', 'a proved device may send more');
+});
+
+test('the real launcher answers an address it cannot read, and goes on', { timeout: 40_000 }, async () => {
+  const dir = newDir(), port = await freePort();
+  mkdirSync(join(dir, 'store'));
+  const env = { ...process.env, LOCAI_LAUNCHER_TEST_PORT: String(port), LOCAI_REMOTE_TEST_PORT: String(await freePort()), LOCAI_LAUNCHER_ONLY: '1', LOCAI_TAI_SPEECH_FIXTURE: '1', LOCAI_VAULT_FIXTURE: '1', LOCAI_VAULT_UPSTREAM: 'http://127.0.0.1:9',
+    LOCAI_TAI_STORE_DIR: join(dir, 'store'), LOCAI_TAI_HOME_DIR: join(dir, 'home'), LOCAI_TAI_REMOTE_DIR_FOR_TESTS: join(dir, 'remote'), LOCAI_TAI_SHELF_DIR_FOR_TESTS: join(dir, 'shelf'), LOCAI_TAI_TRIGGERS_DIR_FOR_TESTS: join(dir, 'triggers') };
+  const child = spawn(process.execPath, ['scripts/dev-local.mjs'], { cwd: join(import.meta.dirname, '../..'), env, stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    let log = '';
+    await new Promise((ok, no) => { const read = (c) => { log += c; if (/listening on/.test(log)) ok(); }; child.stdout.on('data', read); child.stderr.on('data', read); child.once('exit', (code) => no(new Error(`the launcher stopped (${code}): ${log.slice(-600)}`))); });
+    const raw = (headers) => new Promise((ok, no) => { let got = ''; const s = connect(port, '127.0.0.1', () => s.write(`GET // HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\n${headers}\r\n`)); s.on('data', (c) => { got += c; s.end(); }); s.on('close', () => ok(got.split('\r\n')[0])); s.on('error', no); });
+    assert.match(await raw('Connection: close\r\n'), / 400 /);
+    assert.match(await raw(`Connection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ${randomBytes(16).toString('base64')}\r\n`), / 40\d /);
+    assert.equal((await http(port, '/tai/link/status', { headers: { 'x-locai-client': 'locai-app' } })).status, 200);
+    assert.equal(child.exitCode, null);
+  } finally {
+    if (child.exitCode === null) { const over = new Promise((r) => child.once('exit', r)); child.kill('SIGTERM'); await over; }
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a ticket is refused to another site’s page and works only from the page it was given to', async () => {
+  const R = await rig();
+  const ask = (more) => http(R.localPort, '/tai/link/ticket', { method: 'POST', headers: { Origin: PAGE, 'x-locai-client': 'locai-app', ...more } });
+  for (const site of ['same-site', 'cross-site']) assert.equal((await ask({ 'Sec-Fetch-Site': site })).status, 403, site);
+  const ticket = (await ask({ 'Sec-Fetch-Site': 'same-origin' })).json.ticket;
+  assert.equal((await localOpen(R, { ticket, headers: { Origin: 'http://localhost:3000' } })).status, 403);
+  assert.equal((await localOpen(R)).status, 101);
+});
+test('Vite gives a page on another port no leave to call the launcher', { timeout: 40_000 }, async () => {
+  const { createServer: vite } = await import('vite'), root = join(import.meta.dirname, '../..');
+  const server = await vite({ root, configFile: join(root, 'vite.config.ts'), logLevel: 'silent', server: { host: '127.0.0.1', port: 0, strictPort: false, hmr: false }, optimizeDeps: { noDiscovery: true, include: [] } });
+  try {
+    assert.equal(server.config.server.cors, false); assert.equal(server.config.preview.cors, false);
+    await server.listen();
+    const r = await http(server.httpServer.address().port, '/launcher/tai/link/ticket', { method: 'OPTIONS', headers: { Origin: 'http://localhost:3000', 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'x-locai-client' } });
+    assert.equal(r.headers['access-control-allow-origin'], undefined);
+  } finally { await server.close(); }
+});
+
+/** A card being answered when the window gives no word of how it ended. */
+async function unsure(t, lose) {
+  const R = await rig(), d = await pair(R);
+  const w = await windowLine(R, { answers: { 'approval.check': () => ({ ok: true, result: { capabilityId: card('x').capabilityId, arguments: card('x').arguments } }), 'approval.settle': () => new Promise(() => {}) } });
+  const line = await phone(R, d);
+  await w.publish('approval.asked', card('req-1'));
+  const yes = d.yes((await line.ask('approval.challenge', { requestId: 'req-1' })).result);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const answered = line.of('ack').length;
+  line.send('approve', yes);
+  await spin(() => w.asked('approval.settle').length === 1, 'the settle');
+  const pongs = w.of('pong').length; w.send('ping'); await spin(() => w.of('pong').length > pongs, 'the window’s ack read');
+  await lose(t, w);
+  await spin(() => line.of('ack').length > answered, 'the answer to the yes');
+  t.mock.timers.reset();
+  return { R, w, line, yes, asked: w.asked('approval.settle')[0], ack: line.of('ack').at(-1).body };
+}
+test('a settle the window began and never finished is “did not say”, not gone; its later word still reaches the phone', async (t) => {
+  const { w, line, yes, ack } = await unsure(t, (t2) => t2.mock.timers.tick(10_000));
+  assert.deepEqual([ack.ok, ack.code], [false, 'failed']); assert.match(ack.reason, /did not say/);
+  assert.equal(line.of('approval.settled').length, 0);
+  assert.equal((await line.ask('approve', yes)).code, 'already-settled');
+  await w.publish('approval.settled', { requestId: 'req-1', outcome: 'approved', by: 'owner on this Mac' });
+  assert.equal((await line.until((m) => m.type === 'approval.settled', 'how it ended')).body.outcome, 'approved');
+  const asked = w.got.find((m) => m.type === 'tab.request');
+  assert.equal(typeof asked.body.until, 'number');
+});
+test('a window whose line drops after it began a settle: the phone is told nobody knows, not that it is gone', async (t) => {
+  const { ack } = await unsure(t, (_t, w) => w.cut());
+  assert.deepEqual([ack.ok, ack.code], [false, 'failed'], ack.reason);
+});
+
+test('a value cannot pass for another field, or hide or turn text, in what an approval shows', () => {
+  const a = { capabilityId: 'tai_calendar_create', arguments: { title: 'Lunch\nstart: 2031-01-01\r\nx\u2028y', note: 'a\u202eb\u200bc\u0000d\u001be' } };
+  const shown = shownText(a);
+  assert.equal(shown.split('\n').length, 3);
+  for (const code of ['202e', '200b', '0000', '001b']) assert.ok(shown.includes(`\\u${code}`), code);
+  // eslint-disable-next-line no-control-regex -- these are what must not be in it
+  assert.ok(!/[\u0000-\u0009\u000b-\u001f\u200b\u202e\u2028]/.test(shown));
+  assert.equal(shownText(structuredClone(a)), shown);
+});
+
+test('with nothing able to be written down, stopping and tightening still happen; saying, approving and making do not', async () => {
+  const R = await rig(), d = await pair(R), c = composer();
+  const w = await windowLine(R, { capabilities: ['generate'], answers: { 'approval.check': () => ({ ok: true, result: { capabilityId: card('x').capabilityId, arguments: card('x').arguments } }) } });
+  await w.publish('composer', c);
+  const line = await phone(R, d);
+  await w.publish('approval.asked', card('req-1')); await w.publish('approval.asked', card('req-2'));
+  const yes = d.yes((await line.ask('approval.challenge', { requestId: 'req-1' })).result);
+  mkdirSync(join(R.dir, 'link-intents.jsonl'));
+  for (const [type, body] of [['say', { text: 'x' }], ['approve', yes], ['make', { contract: c.contract, request: {} }]]) assert.equal((await line.ask(type, body)).code, 'failed', type);
+  assert.deepEqual(w.requests.filter((r) => ['turn', 'approval.settle', 'make'].includes(r.kind)), []);
+  for (const [type, body] of [['stop', { responseId: 'r' }], ['decline', { requestId: 'req-2' }], ['control.set', { control: 'cap:thing', value: false }], ['floor.take', {}]]) assert.equal((await line.ask(type, body)).ok, true, type);
+  assert.deepEqual(w.requests.filter((r) => r.kind !== 'approval.check').map((r) => r.kind), ['stop', 'approval.settle', 'control']);
+});
+test('removing a phone and turning Remote access off hold although the state cannot be written', async () => {
+  const R = await rig(), d = await pair(R), other = await pair(R, 'Other'), line = await phone(R, d), second = await phone(R, other);
+  rmSync(join(R.dir, 'state.json')); mkdirSync(join(R.dir, 'state.json'));
+  assert.equal((await R.mac('devices/revoke', { id: d.id })).code, 200);
+  assert.equal((await gone(line)).code, 4004);
+  const again = keep(R, await openLine({ port: R.port, headers: phoneHeaders() }));
+  again.send('hello', helloBody({ device: d.id }));
+  again.send('proof', { signature: d.proof(await again.until((m) => m.type === 'challenge', 'challenge')) });
+  assert.equal((await gone(again)).code, 4001);
+  assert.equal((await R.mac('settings', { enabled: false })).code, 200);
+  assert.equal((await gone(second)).code, 4005);
+  await assert.rejects(openLine({ port: R.port, headers: phoneHeaders() }), /ECONNREFUSED/);
+});
+
+test('the same id for something else is invalid and not done; for the same thing it is answered again', async () => {
+  const R = await rig(), d = await pair(R), w = await windowLine(R), line = await phone(R, d), id = 'one-id-000000000001';
+  assert.equal((await line.ask('memory.remove', { memoryId: 'm1' }, id)).ok, true);
+  for (const [type, body] of [['memory.remove', { memoryId: 'm2' }], ['errand.close', { errandId: 'm1' }]]) assert.equal((await fresh(line, type, body, id)).code, 'invalid', type);
+  assert.equal((await fresh(line, 'memory.remove', { memoryId: 'm1' }, id)).again, true);
+  assert.equal(w.requests.filter((r) => r.kind !== 'state').length, 1);
+});
+test('one device’s many ids push out only its own oldest', async () => {
+  const table = createIntentTable({ file: join(newDir(), 'intents.jsonl'), now: () => START });
+  let ran = 0; const ask = (whose, i) => table.once(whose, { id: `id-${i}`, type: 'say', body: {} }, async () => { ran++; return { ok: true }; });
+  await ask('other', 0); await ask('mac', 0);
+  for (let i = 0; i <= MAX_EACH; i++) await ask('dev', i);
+  ran = 0;
+  assert.equal((await ask('other', 0)).again, true); assert.equal((await ask('mac', 0)).again, true);
+  assert.equal((await ask('dev', MAX_EACH)).again, true);
+  assert.equal(ran, 0);
+  assert.equal((await ask('dev', 0)).again, undefined);
+});
+test('removing a phone that is not paired is not found', async () => {
+  const R = await rig(), d = await pair(R), line = await phone(R, d);
+  assert.equal((await line.ask('control.set', { control: 'device:dev-nobody', value: false })).code, 'not-found');
 });
 
 /* ── fixtures: recorded sessions, replayed against the real server ── */
 const counter = () => { let n = 0; return (size) => { const out = []; for (let have = 0; have < size; have += 32) out.push(createHash('sha256').update(`fixture-${++n}`).digest()); return Buffer.concat(out).subarray(0, size); }; };
-const plain = (m) => JSON.parse(JSON.stringify(m).replace(/rt-[0-9a-f]{12}/g, 'rt-000000000000'));
+const plain = (m) => JSON.parse(JSON.stringify(m).replace(/rt-[0-9a-f]{12}/g, 'rt-000000000000').replace(/"until":\d+/g, `"until":${START}`));
 /** A rig with one phone already paired (its public key only), a fixed clock and fixed randomness. */
 async function fixtureRig(device) {
   const dir = mkdtempSync(join(tmpdir(), 'tia-link-'));

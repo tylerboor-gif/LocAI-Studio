@@ -111,6 +111,8 @@ await provesAsync({ ...C, id: 'v6887.s3.l1.a_paid_reply_shows_its_cost_on_his_ow
     assert.equal(q(m.host, '[data-tai-usage-paid]').textContent, 'Gemini 4 Hydrogen · on your own key · $0.04');
     assert.match(t, /1200 tokens in, 340 out for the last reply\. Paid deep brain: \$0\.00 this session\./, 'the receipt, and the session total (nothing noted in this test)');
     assert.doesNotMatch(t, /zero external inference API charge|\$0 to LocAI/, 'a paid reply is never called free');
+    await m.rerender(<TaiSessionUsage session={sessionWith({ answeredBy: 'qwen', deepBrain: 'paid', paidModel: 'Claude Sonnet 5.6' }, { paid: { ...rec, cachedTokens: 900 } })} />);
+    assert.match(m.host.textContent!, /1200 tokens in \(900 read from the cache\), 340 out for the last reply\./, 'v6.8.8.13 s4: what was read from the cache is said');
     await m.rerender(<TaiSessionUsage session={sessionWith({ answeredBy: 'qwen', deepBrain: 'paid', paidModel: 'Gemini 4 Hydrogen' }, { paid: { ...rec, costUsd: null } })} />);
     assert.equal(q(m.host, '[data-tai-usage-paid]').textContent, 'Gemini 4 Hydrogen · on your own key · Unknown', 'no price from the provider: Unknown, never $0');
     await m.rerender(<TaiSessionUsage session={sessionWith({ answeredBy: 'qwen', deepBrain: 'paid', paidModel: 'Gemini 4 Hydrogen' })} />);

@@ -233,6 +233,9 @@ export default defineConfig({
     // empty if this moves. Do not pin 8080 here. The hosted preview binds
     // 0.0.0.0:8080 via `npm run dev:sandbox` CLI flags, which override this.
     port: 5173,
+    /* v6.8.8.13 s4. Cause: Vite answers a page on any other localhost port by default, so whatever else runs on this Mac's ports could call
+       the launcher through /launcher as if it were LocAI. LocAI's own page needs none of that: it is served from here. */
+    cors: false,
     /* v6.8.6.4 Gate 4 (DEP02 canaries): the dev server serves any file under the project root unless denied, and the
        provider keys with-app-env.mjs merges live in `.grok/app-env.json`, TAI's stores (memory, telemetry, probe
        outbox) in `.locai/`. Setting `deny` replaces Vite's defaults, so they are repeated first. Checked by
@@ -249,6 +252,7 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 8081,
     strictPort: true,
+    cors: false,
     /* v6.1.2 — THE SAME PROXY TABLE, OR PREVIEW IS A DEAD APP.
        `server.proxy` is dev only. `vite preview` serves the built bundle with
        no proxy at all, so every provider call and the launcher 404'd and the

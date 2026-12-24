@@ -4,6 +4,7 @@
 import { request } from 'node:http';
 import { generateKeyPairSync, randomBytes, sign, createHash } from 'node:crypto';
 import { encodeFrame, encodeClose, createFrameReader, acceptKey, OP } from '../../scripts/remote/ws-frame.mjs';
+import { pairingSeal, pairingWords, publicKeyOf } from '../../scripts/remote/link-identity.mjs';
 import { LINK, approvalRecord, approveText, canonicalJson, proofText } from '../../scripts/remote/tia-link-protocol.mjs';
 
 export const PHONE_HOST = 'mac.tailnet-1234.ts.net', OWNER = 'owner@example.com';
@@ -56,4 +57,15 @@ export async function phoneLine(port, device, { hello = {}, headers = {} } = {})
   line.send('hello', helloBody({ device: device.id, ...hello }));
   line.send('proof', { signature: device.proof(await line.until((m) => m.type === 'challenge', 'the challenge')) });
   line.welcome = await line.until((m) => m.type === 'welcome', 'the welcome'); return line;
+}
+/** Pairs a device the way a phone does: it seals its key, gets Home's key and number, then shows what it sealed. `post(path, body)` sends to the
+ *  phone's door and gives the parsed JSON. Resolves { id, words } with the words the PHONE makes; the Mac still has to say they match. */
+export async function pairDevice(post, device, code, { path = LINK.path.remote + '/pair' } = {}) {
+  const nonce = randomBytes(32).toString('base64url'), key = publicKeyOf(device.jwk);
+  const first = await post(path, { code, name: device.name, commit: pairingSeal(key, nonce) });
+  if (!first?.id) return { ...first, id: null, words: null };
+  const second = await post(LINK.path.remote + '/pair', { id: first.id, publicKey: device.jwk, nonce });
+  if (!second?.ok) return { ...second, id: null, words: null };
+  device.id = first.id;
+  return { id: first.id, home: first, words: pairingWords({ code, homeKey: first.homePublicKey, deviceKey: key, homeNonce: first.homeNonce, deviceNonce: nonce }) };
 }

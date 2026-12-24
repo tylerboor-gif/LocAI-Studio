@@ -63,7 +63,7 @@ export interface EventBodies {
   ping: Record<never, never>;
   pong: Record<never, never>;
   /** This Mac's own window only. */
-  'tab.request': { requestId: string; kind: string; body: Fields };
+  'tab.request': { requestId: string; kind: string; body: Fields; /** not begun after this */ until?: number };
   'tab.pref': { key: string; value: string | null };
 }
 export interface IntentBodies {

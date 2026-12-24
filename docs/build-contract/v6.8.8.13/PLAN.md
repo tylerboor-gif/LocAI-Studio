@@ -9,7 +9,7 @@ TIA's mind moves out of the Chrome tab into its own process on Ty's Mac, so clos
 | **1** | Security cleanup: the leftover `grok.com` script, the Zero-egress check. Then every Swift change of the build: LocAI Vault, the Desktop Bridge, Media's first permission, barge-in, one pair of ears (D56) | Session 1's kickoff |
 | **2** | Session 1's follow-ups, Compare retired, every shown switch sent, honest spend after Stop, Claude's output cap and cache, Gallery deletes, archived chats. No Swift | [SESSION_2](SESSION_2.md) |
 | **3** | Ty's rulings and smoke fixes. TIA Home runs with no window. The provider keys can move into LocAI Vault, live | [SESSION_3](SESSION_3.md) |
-| **4** | TIA Link: the window becomes a view onto TIA Home. Zero-egress shuts out the paired phone too (`:8891`) | Session 1's kickoff (A1.3); Ty's ruling below |
+| **4** | TIA Link: one live line to TIA for the window, TIA Home and a paired phone. Zero-egress shuts out the paired phone too (`:8891`) | [SESSION_4](SESSION_4.md) |
 | **5** | TIA Home, continued, against LocAI Vault; then the close (Gate Z: the version, the pull request, Ty's grid and merge) | Session 1's kickoff; house rules |
 
 ## Rules for the whole build
@@ -29,11 +29,11 @@ TIA's mind moves out of the Chrome tab into its own process on Ty's Mac, so clos
 | # | Job | Session 1 does |
 |---|---|---|
 | 1 | One saved-settings store both sides read | Session 3: done |
-| 2 | Split `TaiAppHost.tsx` into "her" and "the window" | Session 3: her part runs by itself (`home/homeMind.ts`); the window still has its own until session 4 |
+| 2 | Split `TaiAppHost.tsx` into "her" and "the window" | Session 3: her part runs by itself (`home/homeMind.ts`). Session 4: the window, TIA Home and a phone are on one line, and what happens in one is seen in the others. The window still runs her while it is open |
 | 3 | Provider keys into the Keychain, held by a signed Swift helper, never by Node | The helper, LocAI Vault. Session 3: the routes, and Ty's button to move them |
 | 4 | Analyst's ideas, minutes and Project saves into the launcher's store | Session 3: ideas and minutes. Projects stay the window's |
 | 5 | Full addresses for her calls to the launcher | Session 3: done |
-| 6 | Tools that need LocAI's own page ask an open window | |
+| 6 | Tools that need LocAI's own page ask an open window | Session 4: the way there (`tab.request`, with the tab's heartbeat); the Hub's cards use it |
 | 7 | One mind at a time | Session 3: done |
 | 8 | Her existing tests, run against Home | |
 | 9 | Keep the Mac awake while she runs on wall power | Session 3: done |

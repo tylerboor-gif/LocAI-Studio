@@ -1,3 +1,17 @@
+# v6.8.8.13 session 4: TIA Link, one live line to TIA for the window, TIA Home and a paired phone (NOT RELEASED; `claude/stoic-wright-a45yj5`, from `main` `4a4e4ff5`)
+
+Kickoff: [SESSION_4](docs/build-contract/v6.8.8.13/SESSION_4.md). Report: [GATE_S4](docs/build-contract/v6.8.8.13/GATE_S4.md). CI: running on this session's push; recorded once it is in. **No Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` stays 6.8.8.12.
+
+| Gate | State |
+|---|---|
+| The kickoff | `ec71b6fb` (skip marker) |
+| Gate 0: a conversation with TIA on a paid Claude model is cached | `3d31c894` (skip marker) |
+| Gate A: the contract; WebSocket on `:8890` and `:8891`; device keys and pairing; tightening only; the daily phone limit; approvals; tickets | `b3cac1d4`, `801a1232` (skip marker) and the session's last code push, the CI push |
+| Gate B: the composer contract; needs and the Hub's cards on the link; the tab's heartbeat | the same |
+| Gate C: the shared client; the window on the link and its handoff with TIA Home; System & Remote | the same |
+
+Not done and not claimed: owner-Mac acceptance; anything on a real iPhone or over Tailscale; LocAI Voice taking a phone's sound; making or asking from a phone (v6.8.8.14); a real message to Claude to see the cache on a bill; the version bump, CLOSEOUT, pull request, milestone grid and merge.
+
 # v6.8.8.13 session 3: TIA Home runs with no window open, and the provider keys can move into the Mac's Keychain (NOT RELEASED; `claude/stoic-wright-a45yj5`, from `main` `4a4e4ff5`)
 
 Kickoff: [SESSION_3](docs/build-contract/v6.8.8.13/SESSION_3.md). Report: [GATE_S3](docs/build-contract/v6.8.8.13/GATE_S3.md). CI run [51660801347](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51660801347) on `d15ac882` was red on 2 test files, both fixed. The fix's run [51663689270](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51663689270) on `7c1daabf`: green. Together they cover every change. **Swift:** one slot in `Vault/VaultRules.swift`; only LocAI Vault is rebuilt. No provider was called; $0. `package.json` stays 6.8.8.12.

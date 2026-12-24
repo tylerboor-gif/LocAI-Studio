@@ -183,7 +183,7 @@ export interface TaiLocalGenerationReceipt {
   /** v6.8.8.6 session 6C (K5): a private-cloud deep turn whose call did not answer: what came back. */
   pccCall?: PccCallFacts;
   /** v6.8.8.7 s3 (L1.4): a paid deep turn: its model, tokens and cost (null when the provider gave no price). */
-  paid?: { provider: 'gemini' | 'anthropic'; model: string; inputTokens: number | null; outputTokens: number | null; costUsd: number | null; tools?: { on: string[]; used: Array<{ tool: string; count: number }>; usd: number | null };
+  paid?: { provider: 'gemini' | 'anthropic'; model: string; inputTokens: number | null; cachedTokens?: number; outputTokens: number | null; costUsd: number | null; tools?: { on: string[]; used: Array<{ tool: string; count: number }>; usd: number | null };
     /** v6.8.8.10 s3 (Gate C2): the picture the paid brain was sent (senses/cloudPicture.ts pictureFacts): counts and hash, never pixels */ image?: { mimeType?: string; bytes?: number; width?: number; height?: number; sha256?: string } };
   /** v6.8.5.1 — present only on a look turn: scalar facts about the one image Qwen received, never its pixels. */
   image?: TaiImageReceipt;
@@ -430,7 +430,7 @@ export interface TaiTurnRoute {
   repeatedDeed?: string;
   /** v6.8.8.7 s4 (P10): this turn wanted the web and the web did not answer it, so her reply may offer to look (hybridBrain.ts). */
   webWanted?: boolean;
-  paidSpend?: { provider: 'gemini' | 'anthropic'; model: string; inputTokens: number | null; outputTokens: number | null; costUsd: number | null; tools?: { on: string[]; used: Array<{ tool: string; count: number }>; usd: number | null } };
+  paidSpend?: { provider: 'gemini' | 'anthropic'; model: string; inputTokens: number | null; cachedTokens?: number; outputTokens: number | null; costUsd: number | null; tools?: { on: string[]; used: Array<{ tool: string; count: number }>; usd: number | null } };
   /** v6.8.8.2 B7: Qwen was loaded for this turn (she said "Loading Qwen."). */
   qwenLoaded?: true;
   /** v6.8.8.2 B6: who looked at this turn's picture. */

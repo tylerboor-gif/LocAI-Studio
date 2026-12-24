@@ -9,7 +9,7 @@ import { activeNeeds, subscribeNeeds } from '../../needsTy';
 import { approvalWaits, getPendingApprovals, onApprovalSettled, settleApproval, subscribeApprovals } from '../../toolApproval';
 import { canonicalJson, LINK, type EventBodies, type LinkBrains, type LinkControls, type LinkToday, type MindAnswer, type Publish, type Where } from './protocol';
 import { createTurnSpeaker } from './mindEvents';
-import { createRemoteRunner, type RemoteItem, type RemoteRelayDeps } from '../remote/remoteRelay';
+import { createRemoteRunner, noteStopSeen, type RemoteItem, type RemoteRelayDeps } from '../remote/remoteRelay';
 import { CONTROL_MASTERS, masterOf, masterOn, setMaster, subscribeControls, type ControlSwitch, type MasterId } from '../capabilities/controls';
 import { loadCloudPrefs, zeroEgressBlocks } from '../cloudPrefs';
 import { brainList, brainName, paidBrainId, localBrainId, GROK_ID, GEMINI_LIVE_ID, APPLE_ID, PCC_ID, CLOUD_PRO_ID } from '../brains/brainList';
@@ -94,7 +94,7 @@ export function createLinkMind(d: LinkMindDeps) {
 
   /* ── what Home asks ── */
   async function stop(b: Fields): Promise<MindAnswer> {
-    if (b.everything === true) { await d.stop(); return { ok: true }; }
+    if (b.everything === true) { noteStopSeen(b.seq); await d.stop(); return { ok: true }; }
     const s = d.session(), active = s.activeResponseId;
     if (typeof b.responseId === 'string') { if (active !== b.responseId) return no('not-that-reply', 'That reply is not the one she is giving now.'); await d.stop(); return { ok: true, result: { stopped: b.responseId } }; }
     const id = String(b.remoteTurn ?? ''), turn = runner.turnOf(id), reply = turn ? runner.replyTo(turn) : undefined;
@@ -132,6 +132,10 @@ export function createLinkMind(d: LinkMindDeps) {
         if (d.where === 'home') return no('refused', 'A paid model is chosen while LocAI is open on your Mac.');
         // His own switch says whether a paid brain may be used at all; choosing one from a phone never turns it on.
         if (!paidBrainAllowed() || zeroEgressBlocks()) return no('mac-only-loosen', 'Paid brains are off. Turn them on at your Mac.');
+        /* The choice is hers for every turn, his at the Mac too, and those have no limit. So a phone may change one paid brain for another, or
+           go back to a free one, but not start paying; and it adds no tool and no faster price that is not on already (A3.3). */
+        const now = paidChoice(), more = (Array.isArray(settings.tools) ? settings.tools.map(String) : []).filter(t => !now?.tools?.includes(t));
+        if (b.remote === true && (!now || more.length || (settings.fast === true && !now.fast))) return no('mac-only-loosen', now ? 'A tool or a faster price is turned on at your Mac.' : 'A paid brain is first chosen at your Mac.');
         setPaidChoice({ model: m.id, level: typeof settings.level === 'string' ? settings.level : spokenLevel(m), maxOutput: typeof settings.maxOutput === 'number' ? settings.maxOutput : Math.min(PAID_DEFAULT_OUTPUT, m.maxOutput), ...(settings.fast === true ? { fast: true } : {}), tools: Array.isArray(settings.tools) ? settings.tools.map(String) : [] });
       } else {
         const v = id === PCC_ID ? 'pcc' as const : id === CLOUD_PRO_ID ? 'cloud-pro' as const : id.startsWith('local:') ? localModelOf(id.slice('local:'.length))?.key : undefined;

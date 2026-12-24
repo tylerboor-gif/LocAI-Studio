@@ -4,16 +4,17 @@
 // browser, or a native app's Secure Enclave key. LocAI keeps the public half. Tailscale's login header says whose network a request came
 // from; it is never enough alone.
 //
-// Pairing shows three words on both screens, made from the code he typed and both public keys. Someone in the middle would have
-// to put their own key in, and the words would differ. They are made slowly on purpose (PBKDF2), so nobody can try keys
-// until the words match while the code is still good.
-import { createPrivateKey, createPublicKey, generateKeyPairSync, pbkdf2, verify } from 'node:crypto';
+// Pairing shows three words on both screens, made from the code he typed, both public keys and a fresh number from each side. Someone
+// in the middle would have to put keys of their own in, and the words would differ. Three words are few enough to try keys until
+// they match, so neither side can: the device first sends only a seal over its key and number (`commit`), Home answers with its own,
+// and only then does the device show what it had sealed. Whoever stands between has fixed their keys before any word is known, and has
+// one guess in sixteen million.
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, verify } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
-import { LINK, pairText, wordsOf } from './tia-link-protocol.mjs';
+import { pairSealText, pairText, wordsOf } from './tia-link-protocol.mjs';
 
-const slow = promisify(pbkdf2);
+const sha = (text) => createHash('sha256').update(text, 'utf8').digest();
 const b64 = (v) => Buffer.from(String(v), 'base64url');
 const rawOf = (key) => { const j = key.export({ format: 'jwk' }); return Buffer.concat([Buffer.from([4]), b64(j.x), b64(j.y)]).toString('base64url'); };
 const keyOf = (raw) => { const b = b64(raw); return createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: b.subarray(1, 33).toString('base64url'), y: b.subarray(33).toString('base64url') }, format: 'jwk' }); };
@@ -33,9 +34,10 @@ export function publicKeyOf(input) {
 export function signedBy(publicKey, text, signature) {
   try { const s = b64(signature); return !!publicKey && s.length === 64 && verify('sha256', Buffer.from(text, 'utf8'), { key: keyOf(publicKey), dsaEncoding: 'ieee-p1363' }, s); } catch { return false; }
 }
-export async function pairingWords(code, homeKey, deviceKey) {
-  return wordsOf(await slow(pairText(code, homeKey, deviceKey), LINK.signing.pair, LINK.signing.pairIterations, 32, 'sha256'));
-}
+/** `p`: { code, homeKey, deviceKey, homeNonce, deviceNonce }. */
+export const pairingWords = (p) => wordsOf(sha(pairText(p)));
+/** The device's seal: SHA-256 of its key and its number, base64url. */
+export const pairingSeal = (deviceKey, deviceNonce) => sha(pairSealText(deviceKey, deviceNonce)).toString('base64url');
 /** This Mac's own key for pairing, made once and kept beside the paired devices (mode 600). Only its public half is ever sent. */
 export function homeKey(dir) {
   const file = join(dir, 'home-key.json');

@@ -197,7 +197,8 @@ provesStatic({ claim: 'v6863.d_remote_tai', id: 'v6863.d.loopback_only_no_funnel
   const src = readFileSync('scripts/remote/remote-tai.mjs', 'utf8');
   assert.match(src, /server\.listen\(port, '127\.0\.0\.1'/); assert.doesNotMatch(src, /0\.0\.0\.0|listen\(port\)/, 'binds loopback only'); assert.doesNotMatch(src, /child_process|execFile|spawn\(/, 'never runs Tailscale (or anything else)');
   assert.doesNotMatch(REMOTE_PAGE, /<script[^>]+src=|<link[^>]+href=|https?:\/\/(?!<)/, 'the page loads nothing from elsewhere');
-  assert.ok(REMOTE_ROUTES.every(r => /^(GET|POST) \/remote(\/|$)/.test(r)), 'every remote route is under /remote');
+  // v6.8.8.13 s4: TIA Link's own routes are on this door too (scripts/remote/tia-link.test.mjs holds what each needs).
+  assert.ok(REMOTE_ROUTES.every(r => /^(GET|POST) (\/remote|\/link\/v1)(\/|$)/.test(r)), 'every remote route is under /remote or /link/v1');
   assert.doesNotMatch(readFileSync('src/components/TaiRemoteAccessPanel.tsx', 'utf8'), /funnel\s+--|tailscale funnel [^(]/i);
 });
 

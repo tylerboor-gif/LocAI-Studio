@@ -55,7 +55,7 @@ export function createTurnSpeaker(publish: Publish, where: Where) {
         if (t.generatedText !== said.text) { publish('response.delta', { responseId: id, ...grown(said.text, t.generatedText) }); said.text = t.generatedText; }
         const over = s.activeResponseId !== id;
         if (CUT.has(t.delivery) && !wholeText(t)) { said.ended = true; publish('response.cancelled', { responseId: id, text: t.generatedText, ...(t.endedBy ? { reason: t.endedBy } : {}) }); }
-        else if (wholeText(t) || (over && (CUT.has(t.delivery) || ['idle', 'stopped', 'error'].includes(s.state)))) { said.ended = true; const usd = spentOfReply(t); publish('response.completed', { responseId: id, text: t.generatedText, ...(usd === undefined ? {} : { spentUsd: usd }) }); }
+        else if (wholeText(t) || (over && (CUT.has(t.delivery) || ['idle', 'stopped', 'error'].includes(s.state)))) { said.ended = true; const usd = spentOfReply(t, s.mode); publish('response.completed', { responseId: id, text: t.generatedText, ...(usd === undefined ? {} : { spentUsd: usd }) }); }
       }
       forget();
     },
