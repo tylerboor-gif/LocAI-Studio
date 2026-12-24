@@ -2,7 +2,7 @@
 
 Plain English, for Ty and anyone he asks for a second opinion. Tap through the design first: https://claude.ai/artifact/GxuFgyN4MgyogWHD7egG86 (private to Ty until he shares it).
 
-**Status: a design, round two.** There is no app yet. The prototype is a web page that has been tried on an iPhone 16 Pro Max.
+**Status: a design, round three.** There is no app yet. The prototype is a web page that has been tried on an iPhone 16 Pro Max.
 
 ## The idea in one paragraph
 

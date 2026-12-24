@@ -162,3 +162,8 @@ Both devices' private-cloud use counts against one iCloud allowance, so the phon
 7. The free Home Screen app first, or straight to Swift? I chose free first (D33).
 8. Does the living composer stay a pleasure on the hundredth use? What should calm down once he knows it?
 9. Is `sandbox` plus a closed content policy enough for running a model-written web app on his phone?
+
+Round three, in particular:
+- Is the rim the right answer for eight seats, or does it hide too much? Where would you lose track of what's set?
+- The five-second rule that returns her ears to the Mac (D56): too quick on a bad connection?
+- Lifting `runDebate` out of its screen: is there a reason it should stay in the page?
