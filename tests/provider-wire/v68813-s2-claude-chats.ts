@@ -190,7 +190,7 @@ await provesAsync({ ...C, id: 'v68813.s2.hub_and_tia_cache_as_before', sourceRef
     reply = say(); const n = bodies.length;
     await (await paidGenerate({ requestId: 's2-tia', messages: [{ role: 'user', content: `Why is my mix muddy? ${LONG}` }] })).text();
     assert.equal(bodies.length, n + 1);
-    assert.equal(markers(bodies[n]), 0, 'TIA is not one of these conversations');
+    assert.equal(markers(bodies[n]), 0, 'a TIA call that names no conversation is one request and is not marked');
     assert.equal(bodies[n].max_tokens, 1024, 'the cap chosen for TIA is what is sent');
   } finally { resetPaidBrainForTests(); setPaidBrainAllowed(false); }
 });

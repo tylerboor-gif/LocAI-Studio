@@ -95,6 +95,16 @@ export interface PaidEngines { gemini?: typeof geminiTurn; claude?: typeof sendC
 export type PaidTurnTool = { type: 'function'; function: { name: string; description: string; parameters: unknown } };
 const refusal = (status: number, code: string, error: string) => new Response(JSON.stringify({ error, code }), { status, headers: { 'Content-Type': 'application/json' } });
 const claudeEffort = (level: string): Effort => (level === 'xhigh' ? 'extra' : level) as Effort;
+/** v6.8.8.13 s4 (Gate 0.1): a conversation with her on Claude is cached as any chat with Claude is (anthropic.ts `cacheConversation`; Hub ›
+ *  Global Ledger › Optimization "Off" turns it off). Cause: this door never said that a turn belongs to a conversation, so her system
+ *  message and everything said before were paid in full on every turn. His newest message carries the turn's own note (the time, what
+ *  LocAI read), which the next request leaves out, so the cache is marked before it. The tools come first in Claude's prompt, so an ask
+ *  with other tools (her answer after a tool carries none) is a start of its own. No conversation (a lesson, `paidAsk`,
+ *  `paidRead`): one request, nothing to read again, not marked. Pure. */
+export function claudeCacheOf(body: { conversation?: string; spendAs?: 'lesson' }, model: string, tools: ReadonlyArray<{ name: string }>): { cacheConversation?: true; cacheIdentity?: string; lastMessageChanges?: true } {
+  if (!body.conversation || body.spendAs === 'lesson') return {};
+  return { cacheConversation: true, cacheIdentity: `tia:${body.conversation}:${model}:${tools.map(t => t.name).join(',')}`, lastMessageChanges: true };
+}
 /** P8: what the paid turn cost when it ended at her tool call: the settled rows the broker traced for this turn. */
 /** v6.8.8.7 s5 (U2): a turn that ended at her tool call: its tokens, from the broker's settled rows (as its cost is). */
 function tracedTokens(actionId: string): { inputTokens: number | null; outputTokens: number | null } {
@@ -189,7 +199,7 @@ export async function paidGenerate(body: { requestId: string; messages: Message[
           } else {
             type ClaudeUsage = { inputTokens: number; outputTokens: number; cost: number; estimated?: boolean; missing?: boolean };
             const got: { usage: ClaudeUsage | null } = { usage: null };
-            await (engines.claude ?? sendClaudeMessage)(key, withClaudePicture(claudeTurns(rest), picture), { model: m.id, systemPrompt: system, maxTokens: c.maxOutput, temperature: 1, effort: claudeEffort(c.level), thinkingMode: 'adaptive', ...(c.fast ? { speed: 'fast' as const } : {}), trace, onThinking,
+            await (engines.claude ?? sendClaudeMessage)(key, withClaudePicture(claudeTurns(rest), picture), { model: m.id, systemPrompt: system, maxTokens: c.maxOutput, temperature: 1, effort: claudeEffort(c.level), thinkingMode: 'adaptive', ...(c.fast ? { speed: 'fast' as const } : {}), trace, onThinking, ...claudeCacheOf(body, m.id, fns),
               ...Object.fromEntries(hosted.map(t => [t, true])), ...(fns.length ? { clientTools: fns, onClientTool: (n: string, a: Record<string, unknown>) => onCall(n, a), maxToolRounds: 2 } : {}),
               onToolEvent: (ev: { tool: string; title?: string }) => { if (ev.tool !== 'function_call') use(ev.tool === 'web_search' ? 'webSearch' : ev.tool === 'code_interpreter' ? 'codeInterpreter' : ev.tool); } },
               onChunk, () => undefined, (u) => { got.usage = u; }, own.signal);

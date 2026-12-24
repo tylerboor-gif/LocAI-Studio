@@ -415,16 +415,19 @@ export function claudeCost(
 /* v6.8.8.13 s2 (C3): what a conversation's next request will start with again. A cache write costs 1.25× and pays only if the next
    request begins the same way. A chat's window drops its oldest turn once it is full, and a project's instructions can change with
    each message; from then on every request would be written to the cache and never read. So the start of each conversation's last
-   request is kept (as a digest of its length and ends), and only what stayed the same is marked. A first request is marked. */
-const CONVERSATION_START = new Map<string, { system: string; first: string }>();
+   request is kept (as a digest of its length and ends), and only what stayed the same is marked. A first request is marked.
+   v6.8.8.13 s4 (0.1): `first` is null when the only message carries text for its own turn (`lastMessageChanges`): the next request
+   holds it without that text, so it says nothing about whether the window has moved. Cause: TIA's first message carries her turn's
+   note, so her second request always looked like a window that had moved, and its history was not marked. */
+const CONVERSATION_START = new Map<string, { system: string; first: string | null }>();
 const digestOf = (v: unknown): string => { const t = JSON.stringify(v ?? null); return t.length > 400 ? `${t.length}:${t.slice(0, 200)}${t.slice(-200)}` : t; };
 function startsTheSame(identity: string | undefined, system: unknown, first: unknown): { system: boolean; history: boolean } {
   if (!identity) return { system: true, history: true };
-  const before = CONVERSATION_START.get(identity), now = { system: digestOf(system), first: digestOf(first) };
+  const before = CONVERSATION_START.get(identity), now = { system: digestOf(system), first: first === null ? null : digestOf(first) };
   CONVERSATION_START.delete(identity); CONVERSATION_START.set(identity, now);
   if (CONVERSATION_START.size > 200) CONVERSATION_START.delete(CONVERSATION_START.keys().next().value!);
   const same = !before || before.system === now.system;
-  return { system: same, history: same && (!before || before.first === now.first) };
+  return { system: same, history: same && (!before || before.first === null || before.first === now.first) };
 }
 
 /* v6.8.8.13 s2 (C3): a strict budget holds what a request could cost at its cap, so the larger default caps would have had a seat
@@ -765,7 +768,7 @@ export async function sendClaudeMessage(
   /** The request being read, and what it is known to have cost so far (settled here if the turn ends inside it). */
   const reading: { now: { res: Response; soFar: () => UsageReceipt } | null } = { now: null };
   let pauses = 0, container: string | undefined;
-  const steady = startsTheSame(opts.cacheConversation ? opts.cacheIdentity : undefined, system, converted[0]);
+  const steady = startsTheSame(opts.cacheConversation ? opts.cacheIdentity : undefined, system, opts.lastMessageChanges && converted.length === 1 ? null : converted[0] ?? null);
 
   try {
   for (let round = 0; round < maxRounds; round++) {
