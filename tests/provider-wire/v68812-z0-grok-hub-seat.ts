@@ -89,13 +89,13 @@ await provesAsync({ claim, id: ID('g4.advisory_is_sent_and_reserves_the_caps_cos
   assert.ok(reserved > 32768 * 6 / 1e6 && reserved < 0.3, `the cap's cost, not the window: $${reserved}`);
 });
 
-/* xAI's reference: a request without a cap "Defaults to 128,000 when unset". Its record says no limit is documented, so such a
-   request had no bound at all and was refused as unknown pricing in every posture. */
-await provesAsync({ claim, id: ID('g4b.a_request_that_names_no_cap_is_priced_at_xais_own_default_and_sent'), evidence: ['production-behavior', 'wire-request'], sourceRef: 'billingEnvelope.providerDefaultOutput' }, async () => {
+/* xAI's reference: a request without a cap "Defaults to 128,000 when unset". Its record says no limit is documented, so a job that
+   declares no need sent no cap, had no bound, and was refused as unknown pricing in every posture. The Hub sends the default. */
+await provesAsync({ claim, id: ID('g4b.a_task_that_declares_no_need_is_sent_xais_own_default_as_its_cap'), evidence: ['production-behavior', 'wire-request'], sourceRef: 'hubModelContract.resolveHubRequest' }, async () => {
   const id = job({ mode: 'advisory', noNeed: true }), before = sent.length;
   await runJob(engine, id);
   assert.equal(sent.length, before + 1, task().blockedReason);
-  assert.equal(sent.at(-1)!.body.max_output_tokens, undefined, 'nothing is capped that was not');
+  assert.equal(sent.at(-1)!.body.max_output_tokens, 128_000);
   assert.equal(task().status, 'done', task().blockedReason);
   const [reserved] = held(id);
   assert.ok(reserved >= 0.768 && reserved < 0.9, `128,000 x $6/M = $0.768 and the prompt, got $${reserved}`);

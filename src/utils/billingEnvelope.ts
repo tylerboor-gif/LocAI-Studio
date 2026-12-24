@@ -13,10 +13,6 @@ const unboundedMedia = (provider: string, model: string, serialized: string) =>
  *  added since. A token is at least one byte, so the two together are still an upper bound, and no cache hit is assumed. */
 export interface MeasuredPrefix { tokens: number; appendedBytes: number }
 
-/** v6.8.8.12 Gate Z.0: the cap a provider applies itself when a request names none (xAI: 128,000). A Grok request without one was
- *  refused as "pricing unknown", because its record says no output limit is documented. */
-const providerDefaultOutput = (provider: string, model: string): number | undefined => { const l = exactContractFor(provider, model)?.outputLimit; return l?.kind === 'unlimited' ? l.defaultTokens : undefined; };
-
 /** Hard-ceiling upper envelope. No cache hit, no unbounded hosted services,
  * no guess about media or opaque provider history. Output is the wire cap. */
 export function boundedTextRequestUsd(provider: string, model: string, body: Record<string, unknown>, knownFees = 0, retainedTokens?: number, transmittedBody?: Record<string, unknown>, measured?: MeasuredPrefix): number | null {
@@ -40,7 +36,7 @@ export function boundedTextRequestUsd(provider: string, model: string, body: Rec
     hostedFees += serviceCost(tool.type === 'web_fetch_20260318' ? 'anthropic.web_fetch' : 'anthropic.web_search', uses)!;
   }
   const gen = (body.generation_config ?? body.generationConfig) as Record<string, unknown> | undefined;
-  const output = Number(body.max_output_tokens ?? body.max_completion_tokens ?? body.max_tokens ?? gen?.max_output_tokens ?? gen?.maxOutputTokens ?? exactContractFor(provider,model)?.maxOutput ?? providerDefaultOutput(provider,model) ?? profileFor((provider==='gpt'?'openai':provider==='claude'?'anthropic':provider) as never,model)?.limits.maxOutput);
+  const output = Number(body.max_output_tokens ?? body.max_completion_tokens ?? body.max_tokens ?? gen?.max_output_tokens ?? gen?.maxOutputTokens ?? exactContractFor(provider,model)?.maxOutput ?? profileFor((provider==='gpt'?'openai':provider==='claude'?'anthropic':provider) as never,model)?.limits.maxOutput);
   if (!Number.isFinite(output) || output <= 0) return null;
   /* v6.8.2.1 Lane A — the declared hard bound (UTF-8 bytes of sent text, ≤ 1 token/byte), from the same
      estimator family the Roundtable composer displays. Was `4 × chars + 256`: bytes mistaken for tokens. */

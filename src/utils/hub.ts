@@ -3751,7 +3751,7 @@ async function runHubWorkerTurnInner(
   const taskClass:HubTaskClass=traceKind==='review'?'review':traceKind==='planning'?(/verif|script/i.test(String((options as {operation?:{stage?:string}}).operation?.stage??''))?'check-script':'planning'):job.codeJob?'code-edit':'generation';
   const classConfig=taskClass==='check-script'||taskClass==='review'?{...role.requestedModelConfig,effort:'low' as const}:role.requestedModelConfig;
   const request=resolveHubRequest(registryKeyFor(role.provider),role.model,classConfig,
-    budgetRefs.length?{remainingUsd:remaining,inputTokenUpperBound}:undefined,{taskClass,requiredOutputTokens:task?.outputRequirement?.minimumTokens});
+    budgetRefs.length?{remainingUsd:remaining,inputTokenUpperBound}:undefined,{taskClass,requiredOutputTokens:task?.outputRequirement?.minimumTokens,mustBeBounded:!spendingAuthority(job).generalUnknownApproved});
   const outputRequirement=task&&traceKind==='worker'?taskOutputRequirement(job,role,task):undefined;
   if(outputRequirement?.channel==='response'){
     const ref=budgetRefs.find(b=>budgetSnapshot(b).remainingUsd===remaining)??budgetRefs[0];

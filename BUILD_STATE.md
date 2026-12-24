@@ -1,3 +1,16 @@
+# v6.8.8.12: the close (Gate Z.0: Claude Opus 5.6 and Sonnet 5.6, five Hub fixes; then Gate Z; NOT RELEASED; candidate on `claude/friendly-clarke-zbn6z5`, continued from `6cb878fd`)
+
+Close report: [CLOSEOUT](docs/build-contract/v6.8.8.12/CLOSEOUT.md). Kickoff: [SESSION_Z](docs/build-contract/v6.8.8.12/SESSION_Z.md). Starts from session 3's tip (run 51437073961 on `c8a3c249`, green). The close's one CI push: the run on this close's commit; its result is recorded in the commit after it. Pull request: opened from this branch into `main` once the run is green. No Swift changed. No provider was called; $0.
+
+| Gate | State |
+|---|---|
+| The kickoff | `6fa53a4a` (skip marker) |
+| Gate Z.0.1: both models wired in with zero integration gaps, on all six chat surfaces and in TIA's Paid Cloud | `fce97c12` (skip marker) |
+| Gate Z.0.2: compact searches; a middle step's own output cap and Google's own count in a Gemini tool loop; one writing task per new model; Grok 4.7 under Hard stop held at its context window; an unknown cost named as such, and a blocked seat's model changed without a paid plan | the same commit |
+| Gate Z: the version in five places, the release entry, the close report, the records | the close's CI push |
+
+Not done and not claimed: owner-Mac acceptance; a real message to either 5.6 model; the five fixes in a real Hub job; the milestone grid and merge (Ty's).
+
 # v6.8.8.12 session 3: a model's own pages read whole, one New models card, the Hub session chip, Squad's party, the live CI monitor (NOT RELEASED; `claude/friendly-clarke-zbn6z5`, from `ec11092f`)
 
 Kickoff: [SESSION_3](docs/build-contract/v6.8.8.12/SESSION_3.md). Report: [GATE_S3](docs/build-contract/v6.8.8.12/GATE_S3.md). CI run [51434619204](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51434619204) on `0358db15` was red on 2 test files, both fixed. The fix's run [51437073961](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51437073961) on `c8a3c249`: green, 9 passed, 0 failed. Together they cover every change here. No Swift changed. No provider was called; $0. `package.json` stays 6.8.8.11.

@@ -252,7 +252,7 @@ export function classOutputCap(taskClass: HubTaskClass | undefined, requiredOutp
   if (requiredOutputTokens != null && Number.isFinite(requiredOutputTokens) && requiredOutputTokens > 0) return Math.ceil(requiredOutputTokens);
   return taskClass ? OUTPUT_CAP_BY_CLASS[taskClass] : Number.POSITIVE_INFINITY;
 }
-export function resolveHubRequest(provider: Provider, model: string, requested: HubRequestedConfig | undefined, allowance?: {remainingUsd:number;inputTokenUpperBound:number}, shape?: { taskClass?: HubTaskClass; requiredOutputTokens?: number }): HubRequestResolution {
+export function resolveHubRequest(provider: Provider, model: string, requested: HubRequestedConfig | undefined, allowance?: {remainingUsd:number;inputTokenUpperBound:number}, shape?: { taskClass?: HubTaskClass; requiredOutputTokens?: number; /** the job has not approved unknown spend: a request may not go out without a bound */ mustBeBounded?: boolean }): HubRequestResolution {
   const c = hubModelContract(provider, model);
   const req = requested ?? {};
   const admitted: HubRequestedConfig = {};
@@ -309,6 +309,11 @@ export function resolveHubRequest(provider: Provider, model: string, requested: 
       maxTokens=Math.min(derived,native??Infinity,cap);
     }
   }
+  /* v6.8.8.12 Gate Z.0: Grok 4.7 documents no output limit, only a default (128,000). A task that asked for no cap sent none, so its
+     request had no bound and the broker refused a priced model as "pricing unknown". Where unknown spend is not approved the
+     provider's own default is sent as a real cap; where it is, nothing is capped, as before. */
+  const limit=exactContractFor(provider,model)?.outputLimit;
+  if(maxTokens===undefined&&shape?.mustBeBounded&&limit?.kind==='unlimited'&&limit.defaultTokens&&resolveProductionRequest(provider,model,admitted,'hub').maxTokens==null)maxTokens=Math.max(limit.defaultTokens,shape.requiredOutputTokens??0);
   const production=resolveProductionRequest(provider,model,maxTokens===undefined?admitted:{...admitted,maxTokens},'hub');
   // A provider-required minimum/thinking budget cannot silently exceed a wallet.
   // The caller rejects it before dispatch; the broker independently checks the wire.

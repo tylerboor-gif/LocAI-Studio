@@ -299,6 +299,7 @@ export const SUITE_INTENT: Readonly<Record<string, readonly string[]>> = {
     "models.frontier_exact",
     "pricing.every_consumer_shared_authority",
     "smoke.frontier_model.sonnet_5_5",
+    "v68812.z01.claude56",
     "v687.fable52.contract",
     "v687.terra.contract",
     "v6872.models.tools_on_every_model"
