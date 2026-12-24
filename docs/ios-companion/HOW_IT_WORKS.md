@@ -77,6 +77,33 @@ When the bounce stops being fun, turn on Calm. Same design, no overshoot, no sou
 
 The phone keeps no list of models. Your Mac sends it, so a model you add to LocAI is on your phone the same minute.
 
+## The Roundtable
+
+It's in the middle of the same question. Tap it, tap who you want in, and they melt into the table. Sit down, and everyone is a bead on the composer's edge.
+
+- **Touch a bead** and that person's settings grow. Everyone else shrinks to a dot.
+- **Leave a setting open and touch the next bead.** The same setting moves across, so you can walk "thinking" round the whole table.
+- **Everyone** copies it to all of them, and tells you who can't take it.
+- **The ring of dots** is the room: how they behave, turns each, the spend target, who the Producer is.
+- **When they talk,** whoever has the floor is open and the rest fold to two lines. After that: Sum it up, Another turn, or Send to Hub.
+- **Pin a table** and it comes back in one tap. Or say the whole thing out loud and she sets it.
+
+## The Gallery
+
+Tap the little picture beside "Generate". It opens on the timeline, with the time spine on the right: pull the bead to fly back. Randomize shuffles on every press. Open a picture and there's one button, Redo, which puts it back on the Generate stage with its words, model and shape. Or hold a picture on the wall and Redo buds out of it. Want something specific? Ask her.
+
+## Her brains' settings
+
+Pick a brain and its own settings bud at the bottom of the same screen. A pair of brains gets a bead each. Only what LocAI really offers for that brain is there; Grok Realtime has none, and it says so.
+
+## First Light
+
+Seventeen seconds from one far star to her on your screen. The star is your Mac, the thread is the connection, the heartbeat is her waking. A slow step makes the film wait; no Mac, and she says so instead of pretending. Tap to hurry her.
+
+## Your iPhone as the Mac's microphone
+
+Nothing here touches that. The phone app opens its microphone only while you're talking in it, and asks first if your Mac is already listening through this iPhone. One thing is Apple's doing, not ours: unlocking the phone and swiping up pauses it as the Mac's microphone, and locking it again brings it back. Never tap Disconnect on the phone, because then it takes a cable to pair them again.
+
 ## The one big thing to fix first: her mind lives in a browser tab
 
 Today her entire mind runs inside the open LocAI tab in Chrome. Close the tab and there is no TIA, on any device. The Mac's background service keeps her memory and sleep, but it can't think.
@@ -166,10 +193,9 @@ Her words are in a serif typeface and the app's words are in Apple's standard on
 
 | Step | What you'd get | Cost |
 |---|---|---|
-| v6.8.8.11 | Built and closed (PR #130), ready for your walkthrough | |
-| The Hub build | Plus three small things that help the phone later: review cards, one "needs you" notification, and a cut that slims her mind | |
-| TIA Home | She keeps going with Chrome closed. The live link to the phone comes with it | |
-| The free pocket app | TIA, Generate, Interact, files and Hub review on your Home Screen | $0 |
+| v6.8.8.12, the Hub | Closing now. The three things that help the phone are in it | |
+| v6.8.8.13, TIA Home | She keeps going with Chrome closed. The live link to the phone comes with it | |
+| The free pocket app | TIA first, with Chrome closed or open. Generate, Interact, the Gallery and Hub review while LocAI is open. Then the Roundtable, once its run is lifted out of its screen | $0 |
 | v6.9 | As planned | |
 | The $99 app | Locked-screen talking, "Hey TIA", her voice on the phone, the Watch, working without the Mac | $99 a year |
 

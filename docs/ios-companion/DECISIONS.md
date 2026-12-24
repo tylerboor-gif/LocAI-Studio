@@ -252,6 +252,58 @@ Three facts shape it. [W: Apple] Opening the iPhone and swiping up already pause
 6. She speaks where she's listening, so she never talks into her own ear. The Mac ignores "Hey TIA" while the phone has her, except for "stop".
 *Check on his hardware [U]:* six cases, listed in `LINK_PROTOCOL.md`.
 
+**D57. The Roundtable is the middle drop. [S, from T18]** He guessed right: it's the Interact page with more people in it, not a second place. The provider question becomes three by three, with Roundtable in the centre and the eight around it. Tap the centre and the eight form a ring; the ones he taps slide in and melt into it. A chat with one person grows a "+ Someone" bud that leads to the same ring.
+*New work:* Interact can't hand a chat to a Roundtable today. Projects can (`ProjectWorkspace.tsx`, "Send to Roundtable").
+
+**D58. The rim: one bead each, one open at a time. [S]** A table of eight has over sixty settings. Listing them is what makes the desktop hard to shrink. So whoever has settings of their own is a bead on the composer's edge: each seat, and the room. Touch a bead and its controls grow; every other bead shrinks to a dot. Touch it again and they go back in.
+Two shortcuts carry most of the work. Leave a setting open and touch another bead, and that same setting moves across to the next person. "Everyone" copies a value to every seat that can take it, and names the ones that can't.
+
+**D59. The room asks for what it needs. [S]** LocAI's rule is that a preset may state what it needs but never arrange it (`src/utils/roundtable.ts`, `StancePreset`). So "Editorial review + launch" grows an amber bud, "Needs a Producer", and it goes away once he's picked one. All eight presets, with LocAI's names and descriptions.
+*On the phone:* model, thinking, temperature, tools and core memories per seat; behaviour, turns each, spend target with Advisory or Hard Stop, Producer, history, files, table brief, tool continuations, LocAI Source, propose edits and unknown prices for the room. *Left on the Mac:* writing your own preset, editorial lens assignments, code-execution destinations, MCP servers, the file log, and freezing a self-build contract.
+
+**D60. Reading a table on a phone. [S]** Eight long answers is the harder half of this. Whoever has the floor is open; when they finish, they fold to two lines. Tap to open one again. When the floor comes back there are three buds: Sum it up (she reads the whole table and says it in a breath), Another turn, and Send to Hub, which shows LocAI's own brief (what you want, how you'll know, what's still open).
+A table can be pinned like a quick seat: everyone, their settings and the room, back in one tap. Or he says it: "Get Claude, GPT and Gemini round the table. Devil's advocate, two turns each, hard stop at a dollar."
+
+**D61. The Gallery opens on time. [T19, P]** Days, newest first, and the time spine down the right edge, under the thumb. Its bead stretches to show the date while he pulls it. Randomize behaves exactly as v6.8.8.10 built it (`src/utils/galleryShuffle.ts`): a new shuffle on every press, and pictures made since the last one wait at the top. It sits behind Generate: the last picture he made is a small button beside the title, like the camera app's.
+
+**D62. Redo is the only button. [T19, S]** It's on the open picture. Holding a picture on the wall buds the same button straight out of it, so the wall isn't covered in buttons. The picture lands on the Generate stage with its prompt, model and shape, as if he'd just made it. Nothing is sent. Change something, press send to make it again, or tap the picture for Make it move and Change it, so everything else is one step on. Pictures only for now; clips play and say so.
+*If the model has since been retired:* Home answers with the closest one it still has and says which. The phone never guesses.
+
+**D63. No filters. She's the filter. [S]** LocAI's Gallery has search, dates, providers, modes, collections and stars. On the phone he says "just the boats" and the rest of the wall steps aside. LocAI already searches pictures by meaning on the Mac.
+*The lock carries over:* if the Gallery has its PIN on the Mac, the phone asks for his face, and Home sends nothing before that.
+
+**D64. A brain's settings grow from the brain. [T20, P]** They were missing. I'd drawn the cards and not what's inside them. Each card now grows what LocAI really offers for it, with its names, ranges and defaults (`src/utils/tai/modelConfig.ts`, `src/utils/tai/brains/paidChoice.ts`). A pair of brains gets a bead each, deep one first. Changes are the Mac's own saved settings, and each says when it takes effect: her next reply, or her next session.
+
+| Brain | Settings |
+|---|---|
+| Apple on-device | Temperature, maximum response tokens, content guardrails |
+| Qwen 3.5 4B, Gemma 4 E4B | Temperature, Top-P, Top-K, maximum output tokens. Each keeps its own |
+| Apple + Private Cloud | Apple's on-device ones. Apple sets its cloud's own |
+| Apple + Paid Cloud | Claude or Gemini, model, effort or thinking, output, that model's own tools, Fast mode where it exists |
+| Gemini Live | Model, thinking level (Live 1 only), when speech starts and ends, silence, padding |
+| Grok Realtime, MacGPT, Notes only | None. LocAI offers none for them |
+
+Her own tools aren't a brain's setting. They're the same whoever's thinking, and live in Abilities. Every brain has a "Her tools" bud that goes there.
+
+**D65. First Light on the phone is hers, and it's true. [T21, S]** The desktop film is a tour of LocAI's worlds. The phone doesn't have those worlds, so it tells the one story it does have: she comes from home to your hand. Seventeen and a half seconds, drawn and played in code, ending in her real body (`tia.js`), at her real place on the resting screen.
+
+| Seconds | What you see | What's really happening |
+|---|---|---|
+| 0 to 3 | One star, then the sky switches on around it | Looking for the Mac |
+| 3 to 6 | A line of light leaves it and reaches you, and you ride it in | The Mac answered, the phone proves it's his |
+| 6 to 10 | A molten heart. Three beats. Every star is dragged into orbit | Her mind says hello, his day arrives |
+| 10 to 12 | A horizon closes past you, down to a point. Silence | |
+| 12.3 | One flash, and she springs open. Five notes run through her net in five colours | |
+| 15 | A drop falls from her and becomes the two buttons. "Welcome back, boss." | |
+
+If a step is slow the film waits inside that act: more stars, another heartbeat. If the Mac can't be reached, no fanfare: she comes up pale and says so. It keeps the desktop film's rules: code only, no stand-in voice, and the drop waits 2.7 seconds for the last chord.
+*Not in it yet:* her voice. The line is shown, not spoken, until his recording of her is added.
+
+**D66. When it plays. [S, for Ty]** I expect the connection to take a second or two, not seventeen, though that's unmeasured until .13. A film on every open would be in his way within days. Default: the first open of the day, and after pairing. Other opens go straight to her. A tap hurries it to about four seconds. Calm and Reduce Motion get three quiet seconds with no flash.
+
+**D67. What works the day v6.8.8.13 lands. [P]** TIA Home moves her mind out of Chrome. It doesn't move LocAI's worlds. So talking, typing, memory, approvals, Today, her brains and their settings can work with Chrome closed. Generate, Interact, the Roundtable and the Gallery work while LocAI is open in Chrome, because their work and storage live in that page (`src/utils/idb.ts`; the Roundtable's entire run is one function inside its screen, `RoundtableWorkspace.tsx:546`). Home passes the request to the page. He keeps LocAI open all day (T10), so that's fine to start with, and the phone says so plainly when it isn't open.
+*The one real piece of LocAI work:* lift the Roundtable's run out of its screen into its own runner. The phone, TIA and the packaged app all need that. My default: after .13, before the phone's Roundtable.
+
 ## Asks for the Hub build [T13: yes to all three]
 
 Three things there pay for themselves twice, on the Mac now and the phone later:
@@ -263,7 +315,9 @@ Three things there pay for themselves twice, on the Mac now and the phone later:
 
 ## Open for Ty
 
-1. **Tauri, Electron or something else?** My default: decide after TIA Home, when it's cheap to change.
+1. **First Light:** once a day and after pairing (D66), or every open?
+2. **Her voice in First Light:** attach `tia-welcome.wav` and it goes in.
+3. **Tauri, Electron or something else?** My default: decide after TIA Home, when it's cheap to change.
 
 ## Log
 
@@ -274,3 +328,5 @@ Three things there pay for themselves twice, on the Mac now and the phone later:
 - 12-22, evening: Ty's eleven rulings recorded. Her mind packed and started outside a browser (`TIA_HOME.md`). Generate and Interact designed and built into the prototype, with eight new moments; the settings now use v6.8.8.11's names, read from its branch at `06328105`.
 - 12-22, evening, tests: every model and control in both worlds checked at four screen sizes (41 models, 131 open panels), plus every new flow and every first-round flow, by real taps, holds and swipes in Chrome. Scripts in `tests/`. Not checked by me: Safari, a real iPhone, the sound, or how it feels in the hand. **Stopped for Ty's review.**
 - 12-22, night: Ty found a broken panel ("Bring something in"): a style meant for the Hub screen had leaked into it, and my tests had never opened that panel. Fixed, and `tests/third_round.py` now opens every screen and panel at four sizes and looks for anything that collides, spills or is cut off (247 each). Putting the bug back makes it fail. v6.8.8.11 closed the same evening (PR #130); its last sessions moved Vision Preferences into Permissions, and the prototype follows.
+- 12-23, evening: Ty's rulings T16 to T22 recorded. Read the v6.8.8.12 branch at `6cb878fd`; all three asks for the Hub build are in it. Built the Roundtable, the Gallery, her brains' settings, First Light and the microphone rule into the prototype: seven new moments, twenty-six in all.
+- 12-23, evening, tests: `tests/fourth_round.py`, 30 of 30: 190 looks at the new screens and panels at each of four sizes, and 26 flows by taps, holds and drags. The three older suites pass again after two of them were brought up to date (a folded section, the moment count). The new checks found and I fixed: panels taller than their room on small phones, a price touching a button, Grok's dot vanishing in daylight. Not checked by me: Safari, a real iPhone, any of the sound, or First Light at full speed (the test machine has no graphics chip). **Stopped for Ty's review.**

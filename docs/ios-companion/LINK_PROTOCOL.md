@@ -120,6 +120,27 @@ The phone knows no models. Home sends this on connect and whenever a table chang
 - Every `make` or `ask` names the contract it was drawn from. If the table has changed, Home sends the new one and the phone regrows.
 - The phone's price is for show. Home's is the one that counts.
 
+## The Roundtable
+
+The composer contract also carries the room: LocAI's presets with what each needs, the settings that belong to everybody, and per seat what that model takes. The phone sends one `table.start` with the seats, their settings, the room, the question and the price he was shown. Home checks all of it against today's contract.
+
+| Home sends | When |
+|---|---|
+| `table.turn {seat, state}` | Someone starts thinking, or takes the floor |
+| `table.words` | Their words, in order |
+| `table.spent` | After each turn, from the same ledger the Mac uses |
+| `table.floor {verdicts, ready}` | It's his turn. `ready` when the room says it's ready for the Hub |
+
+A phone that drops off doesn't stop a table. It asks for what it missed by turn number, like every other stream.
+
+## The Gallery
+
+`gallery.days` gives the days, counts and shapes, so the wall and the spine are laid out before any picture arrives. `gallery.thumbs` sends small copies for what's on screen. `gallery.open` sends one full picture. `gallery.redo {id}` returns a ready composer state (provider, model, values, prompt, and a note if anything had to change) and sends nothing to a provider. `gallery.find {words}` returns ids. If the Gallery is locked on the Mac, all of these wait for his face.
+
+## First Light
+
+The film needs three facts, and they are ordinary link events: the socket opened, the key was accepted, and `hello` arrived with his day. There's no message made for the film.
+
 ## Files
 
 `file.open` returns `{ ticket, name, type, bytes, pages, preview }`. The preview is a small picture of page one, sent with the answer. The bytes come from `GET /link/v1/file/<ticket>` in ranges: one device, one file, ten minutes. Never a path. Home checks the folder's permission again when the ticket is used, and writes one Activity line.

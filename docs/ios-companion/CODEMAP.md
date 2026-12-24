@@ -91,6 +91,22 @@ It replaces today's text page, `scripts/remote/remote-page.mjs`.
 | `art.js` | Nothing. It only paints the sample pictures |
 | `style.css` colour variables | `Style/Colour`, night and day |
 
+## Round three: where each piece comes from
+
+| On the phone | LocAI today (v6.8.8.12 branch, `6cb878fd`) | Prototype |
+|---|---|---|
+| Table, seats, room | `src/utils/roundtable.ts` (`RoundtableConfig`, `SeatParams`, `STANCE_PRESETS`), `src/components/RoundtableRail.tsx`, `RoundtableWorkspace.tsx` | `rim.js` |
+| The run itself | `RoundtableWorkspace.tsx:546` `runDebate`. **Has to move into its own runner** | `rim.js` `discuss` |
+| Spend target | `src/utils/spendPosture.ts`, `roundtableAdmission.ts` | `rim.js` `roomCtls` |
+| Brief for the Hub | `src/components/RoundtableBrief.tsx`, `briefFromRoundtable` | `rim.js` `panel` |
+| Gallery, shuffle, spine | `src/pages/Gallery.tsx`, `src/utils/galleryShuffle.ts`, `galleryIndex.ts` `spineModel`, `galleryLock.ts` | `gallery.js` |
+| Redo | `Gallery.tsx` `onRedo`, `App.tsx` `handleRedo` | `studio.js` `redo` |
+| Brain settings | `src/utils/tai/modelConfig.ts` `controlsFor`, `src/utils/tai/brains/paidChoice.ts`, `src/components/TaiModelSettings.tsx` | `rim.js` `brainCtls` |
+| One pair of ears | `scripts/tai-native/Voice/InputChoice.swift:168`, `VoiceModule.swift:1109` | `third.js` `ears` |
+| First Light | New. Uses her real body | `film.js`, `third.js` |
+
+In the native app the rim is one more view on `ComposerModel`; First Light is a Metal view that hands over to `TIABody`.
+
 ## The Mac side (LocAI changes)
 
 | New or changed | Why | Touches |
