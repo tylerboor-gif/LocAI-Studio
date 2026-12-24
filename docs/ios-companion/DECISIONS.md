@@ -253,9 +253,9 @@ Three facts shape it. [W: Apple] Opening the iPhone and swiping up already pause
 *Check on his hardware [U]:* six cases, listed in `LINK_PROTOCOL.md`.
 
 **D57. The Roundtable is the middle drop. [S, from T18]** He guessed right: it's the Interact page with more people in it, not a second place. The provider question becomes three by three, with Roundtable in the centre and the eight around it. Tap the centre and the eight form a ring; the ones he taps slide in and melt into it. A chat with one person grows a "+ Someone" bud that leads to the same ring.
-*New work:* Interact can't hand a chat to a Roundtable today. Projects can (`ProjectWorkspace.tsx`, "Send to Roundtable").
+*New work:* I found no way to hand an Interact chat to a Roundtable today. Projects have one (`ProjectWorkspace.tsx`, "Send to Roundtable").
 
-**D58. The rim: one bead each, one open at a time. [S]** A table of eight has over sixty settings. Listing them is what makes the desktop hard to shrink. So whoever has settings of their own is a bead on the composer's edge: each seat, and the room. Touch a bead and its controls grow; every other bead shrinks to a dot. Touch it again and they go back in.
+**D58. The rim: one bead each, one open at a time. [S]** Counted from LocAI's own tables, a table of eight has 46 settings and 27 tool switches. Listing them is what makes the desktop hard to shrink. So whoever has settings of their own is a bead on the composer's edge: each seat, and the room. Touch a bead and its controls grow; every other bead shrinks to a dot. Touch it again and they go back in.
 Two shortcuts carry most of the work. Leave a setting open and touch another bead, and that same setting moves across to the next person. "Everyone" copies a value to every seat that can take it, and names the ones that can't.
 
 **D59. The room asks for what it needs. [S]** LocAI's rule is that a preset may state what it needs but never arrange it (`src/utils/roundtable.ts`, `StancePreset`). So "Editorial review + launch" grows an amber bud, "Needs a Producer", and it goes away once he's picked one. All eight presets, with LocAI's names and descriptions.
@@ -269,7 +269,7 @@ A table can be pinned like a quick seat: everyone, their settings and the room, 
 **D62. Redo is the only button. [T19, S]** It's on the open picture. Holding a picture on the wall buds the same button straight out of it, so the wall isn't covered in buttons. The picture lands on the Generate stage with its prompt, model and shape, as if he'd just made it. Nothing is sent. Change something, press send to make it again, or tap the picture for Make it move and Change it, so everything else is one step on. Pictures only for now; clips play and say so.
 *If the model has since been retired:* Home answers with the closest one it still has and says which. The phone never guesses.
 
-**D63. No filters. She's the filter. [S]** LocAI's Gallery has search, dates, providers, modes, collections and stars. On the phone he says "just the boats" and the rest of the wall steps aside. LocAI already searches pictures by meaning on the Mac.
+**D63. No filters. She's the filter. [S]** LocAI's Gallery has search, dates, providers, modes, collections and stars. On the phone he says "just the boats" and the rest of the wall steps aside. LocAI's own search already matches the words of a prompt by meaning, with a small model on the Mac (`src/utils/embeddings.ts`, local by default). It knows what he asked for, not what's in the picture; looking at the pictures themselves would be new.
 *The lock carries over:* if the Gallery has its PIN on the Mac, the phone asks for his face, and Home sends nothing before that.
 
 **D64. A brain's settings grow from the brain. [T20, P]** They were missing. I'd drawn the cards and not what's inside them. Each card now grows what LocAI really offers for it, with its names, ranges and defaults (`src/utils/tai/modelConfig.ts`, `src/utils/tai/brains/paidChoice.ts`). A pair of brains gets a bead each, deep one first. Changes are the Mac's own saved settings, and each says when it takes effect: her next reply, or her next session.
@@ -281,7 +281,8 @@ A table can be pinned like a quick seat: everyone, their settings and the room, 
 | Apple + Private Cloud | Apple's on-device ones. Apple sets its cloud's own |
 | Apple + Paid Cloud | Claude or Gemini, model, effort or thinking, output, that model's own tools, Fast mode where it exists |
 | Gemini Live | Model, thinking level (Live 1 only), when speech starts and ends, silence, padding |
-| Grok Realtime, MacGPT, Notes only | None. LocAI offers none for them |
+| Grok Realtime, Notes only | None. LocAI offers none for them |
+| MacGPT | One sharing switch, in LocAI's own card. Not drawn yet |
 
 Her own tools aren't a brain's setting. They're the same whoever's thinking, and live in Abilities. Every brain has a "Her tools" bud that goes there.
 
@@ -299,7 +300,7 @@ Her own tools aren't a brain's setting. They're the same whoever's thinking, and
 If a step is slow the film waits inside that act: more stars, another heartbeat. If the Mac can't be reached, no fanfare: she comes up pale and says so. It keeps the desktop film's rules: code only, no stand-in voice, and the drop waits 2.7 seconds for the last chord.
 *Not in it yet:* her voice. The line is shown, not spoken, until his recording of her is added.
 
-**D66. When it plays. [S, for Ty]** I expect the connection to take a second or two, not seventeen, though that's unmeasured until .13. A film on every open would be in his way within days. Default: the first open of the day, and after pairing. Other opens go straight to her. A tap hurries it to about four seconds. Calm and Reduce Motion get three quiet seconds with no flash.
+**D66. When it plays. [S, for Ty]** I expect the connection to take a second or two, not seventeen, though that's unmeasured until .13. A film on every open would be in his way within days. Default: the first open of the day, and after pairing. Other opens go straight to her. A tap hurries it: she's on screen about four seconds later. Calm and Reduce Motion get three quiet seconds with no flash.
 
 **D67. What works the day v6.8.8.13 lands. [P]** TIA Home moves her mind out of Chrome. It doesn't move LocAI's worlds. So talking, typing, memory, approvals, Today, her brains and their settings can work with Chrome closed. Generate, Interact, the Roundtable and the Gallery work while LocAI is open in Chrome, because their work and storage live in that page (`src/utils/idb.ts`; the Roundtable's entire run is one function inside its screen, `RoundtableWorkspace.tsx:546`). Home passes the request to the page. He keeps LocAI open all day (T10), so that's fine to start with, and the phone says so plainly when it isn't open.
 *The one real piece of LocAI work:* lift the Roundtable's run out of its screen into its own runner. The phone, TIA and the packaged app all need that. My default: after .13, before the phone's Roundtable.

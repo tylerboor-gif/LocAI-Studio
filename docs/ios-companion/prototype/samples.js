@@ -26,7 +26,7 @@ const L = [
   [15, 4, 'Birch trees, first snow', X, I, '2:3'], [15, 0, 'A keeper’s lamp in a storm', X, I, '1:1'], [15, 1, 'One boat, no wind', G, N, '4:3'], [15, 3, 'Tower lights in low cloud', O, S, '1024x1536'],
   [22, 5, 'Lanterns under the ice', X, I, '16:9'], [22, 2, 'Canyon at noon, heat haze', G, N, '3:2', 0, 1], [22, 4, 'Fog rolling down a hillside of firs', O, F, '1536x1024'],
   [31, 0, 'The lighthouse, from very far away', X, I, '16:9'], [31, 3, 'A quiet arcade after closing', X, I, '3:4'], [31, 1, 'Harbour, flat calm, pink', G, P, '16:9', 0, 1], [31, 5, 'Deep water, one light', Q, W, '1664*928'], [31, 2, 'Mesa and two moons', X, I, '1:1'],
-  [40, 4, 'The trees lean in', X, V, '9:16', 6], [40, 1, 'Late again', X, I, '3:2'], [40, 0, 'A moon with a ring, like a coin on edge', G, N, '1:1'],
+  [40, 4, 'The trees lean in', X, V, '9:16', 6], [40, 1, 'Late again, white sail', X, I, '3:2'], [40, 0, 'A moon with a ring, like a coin on edge', G, N, '1:1'],
   [52, 3, 'Night market from a drone', O, F, '1536x1024'], [52, 2, 'Red planet postcard', X, I, '4:3'], [52, 5, 'A glass whale', X, I, '16:9'], [52, 4, 'Moss, macro, wet', G, N, '1:1'],
   [63, 0, 'Lighthouse study, four of four', X, I, '9:16'], [63, 1, 'Sail study in grey', O, S, '1024x1536'], [63, 3, 'City seen through a rainy window', X, I, '3:4'], [63, 2, 'A dry sea', G, P, '16:9'],
   [75, 5, 'Bioluminescence', X, I, '1:1'], [75, 4, 'Cabin light between trees', X, I, '3:2'], [75, 0, 'First try at the moon', X, 'grok-imagine-image', '1:1'],
