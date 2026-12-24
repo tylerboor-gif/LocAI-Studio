@@ -38,7 +38,7 @@ If she still stops herself, tell me the time. Her record of the conversation now
 ## Know before you go on
 
 - **Zero-egress now covers all of LocAI,** not only TIA: Interact, Projects, Roundtable, the Hub and the model lists too. A Hub job that is running when you switch it on is refused its next call.
-- **Your keys are still in Chrome.** LocAI Vault is ready, but nothing uses it before session 3.
+- **Your keys are still in Chrome.** LocAI Vault is ready, but nothing uses it before session 3. The key for xAI's account page (balance, API keys) stays in Chrome after that too: you decided on 24 December to leave it out.
 - **Your other `localhost` pages** are still read as pages. Only LocAI's own port is skipped.
 
 ## Status and links
@@ -48,7 +48,6 @@ If she still stops herself, tell me the time. Her record of the conversation now
 
 ## Questions for Ty
 
-1. **xAI's account page** (balance, API keys) uses `management-api.x.ai` with a key of its own. Your list for LocAI Vault leaves it out, so that key would stay in Chrome. Add it? It is one line of Swift, so it is best decided before you rebuild.
-2. **Automations.** One may still open a web page when its "allow cloud" is off, as before. Refuse that too?
-3. **Your paired phone.** With Zero-egress on, may TIA's replies still reach it? Today they do. It matters for v6.8.8.14.
-4. From before: Grok 4.7 under Hard stop holds $3.00 a call. Keep that, or hold a likely cost? And should TIA's Claude start on Sonnet 5.6 (same price)?
+1. **Automations.** One may still open a web page when its "allow cloud" is off, as before. Refuse that too?
+2. **Your paired phone.** With Zero-egress on, may TIA's replies still reach it? Today they do. It matters for v6.8.8.14.
+3. From before: Grok 4.7 under Hard stop holds $3.00 a call. Keep that, or hold a likely cost? And should TIA's Claude start on Sonnet 5.6 (same price)?

@@ -17,7 +17,7 @@ TIA's mind moves out of the Chrome tab into its own process on Ty's Mac, so clos
 - **Session 1 is the only Swift session.** Ty meets macOS's permission questions at most once.
 - `package.json` stays 6.8.8.12 until Gate Z.
 - One CI run a session, on its last code push. Everything else carries the skip marker.
-- The keys stay in Chrome until session 3 moves them.
+- The keys stay in Chrome until session 3 moves them. The key for xAI's account page (`management-api.x.ai`) is not moved at all (Ty, 24 December).
 - v6.8.8.14 needs no Swift change: session 1 builds the sound seam it will use.
 
 ## The work TIA Home needs (from TIA_HOME.md)

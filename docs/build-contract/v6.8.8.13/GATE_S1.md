@@ -57,7 +57,7 @@ Not covered: a picture or clip LocAI's Gallery shows from its web address, a lin
 - If a provider's answer repeats the key, the key is cut out.
 - No page can reach it, and no other program can join a running one. A program running as you could start its own copy and make a provider call with it, though it could not read a key.
 - A request or an answer is at most 32 MB; a streamed answer has no limit.
-- **xAI's account page is left out.** It uses `management-api.x.ai` and a key of its own, which are not on your list. Moving that key later needs one more Swift change.
+- **xAI's account page is left out.** It uses `management-api.x.ai` and a key of its own, which are not on your list. **Ty, 24 December: leave it out.** Session 3 must not move that key: it stays in Chrome, and the account page keeps calling xAI from there.
 
 ## One pair of ears
 
