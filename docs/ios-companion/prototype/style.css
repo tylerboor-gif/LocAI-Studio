@@ -226,3 +226,4 @@ input:checked+.sw,.sw.on{background:#4b83ff}input:checked+.sw::after,.sw.on::aft
 .mics{display:grid;gap:12px}.mics .act{align-self:stretch}
 .panel .mods{min-height:0}.panel .in>*{flex-shrink:0}.panel .in>.mods{flex-shrink:1}
 @media (max-width:350px){.gbar .gsp{width:34px}.panel header{gap:6px;padding-left:2px}.ev{padding:0 9px;font-size:13px}}
+.lobe.bead{padding:0 7px;gap:6px}.lobe.bead.dotb{padding:0}.seat{flex:0 1 auto}.cost{flex:none}

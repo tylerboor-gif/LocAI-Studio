@@ -41,6 +41,6 @@ with sync_playwright() as p:
     swipe(90,330); a=pg.evaluate("[P.APP.view,P.studio.world]"); swipe(330,90,300); c=pg.evaluate("P.APP.view"); swipe(330,90); d=pg.evaluate("P.studio.world"); ck('swipe right to Generate, back, then left to Interact',a==['world','generate'] and c=='now' and d=='interact',[a,c,d])
     pg.evaluate("P.play('make')"); pg.wait_for_timeout(500); bx=pg.locator('#tellher').bounding_box(); pg.mouse.move(bx['x']+bx['width']/2,bx['y']+20); pg.mouse.down(); pg.wait_for_timeout(900); pg.mouse.up(); pg.wait_for_timeout(2500); r=pg.evaluate("P.studio.S&&P.studio.S.prov"); ck('holding her edge starts telling her',r=='xai',r)
     pg.evaluate("P.play('yes')"); pg.wait_for_timeout(600); bx=pg.locator('#hold').bounding_box(); pg.mouse.move(bx['x']+60,bx['y']+30); pg.mouse.down(); pg.wait_for_timeout(300); pg.mouse.up(); pg.wait_for_timeout(500); r=pg.evaluate("document.querySelector('#hold span').textContent"); ck('a short press still approves nothing',r.strip()=='Hold to book for $92.00',r)
-    n=pg.evaluate("document.querySelectorAll('#moments button').length"); ck('twenty moments',n==20,n)
+    n=pg.evaluate("document.querySelectorAll('#moments button').length"); ck('twenty-six moments',n==26,n)
     ck('no page errors',not errs,errs[:5]); b.close()
 print(sum(1 for r in res if r[1]),'of',len(res))
