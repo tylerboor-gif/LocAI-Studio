@@ -2,7 +2,12 @@
 
 Kickoff: [SESSION_1](SESSION_1.md). Plan: [PLAN](PLAN.md). Branch `claude/stoic-wright-a45yj5`, from `main` at `4a4e4ff5`. `package.json` stays 6.8.8.12. No provider was called; $0. Built and checked on Linux and, by CI, on the sandbox Mac: nothing here is owner-Mac acceptance.
 
-**CI:** run [51625025894](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51625025894) on `f674b8e2`: still running when this was written.
+**CI: green.** Run [51625025894](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51625025894) on `f674b8e2`, first try, 13 minutes: 13 checks pass, 0 fail, 1 not run (the quick lane's own verdict, below).
+
+- **All five Mac apps compiled and were signed on the CI Mac.** It had no LocAI Vault before this run. The signature there is ad-hoc; yours is LocAI Local Code Signing.
+- **Quick lane: 618 of 618 test files passed.** Its verdict is still ESCALATED (E1), which is neither pass nor fail: two lists in `src/utils/bench/suites.ts` changed, and 7 more files wait for the milestone grid, which is yours to start.
+- **Simulations on that Mac:** barge-in 149 scenarios (2 known limits), LocAI Vault 41, voice input 49, ambient 44, shortcuts 22, LocAI Browser 32 of 32.
+- LocAIEvals was not compiled: it needs the full Xcode.
 
 | Item | State | Where |
 |---|---|---|
@@ -71,7 +76,7 @@ Loud speech works as before. When your voice is under the energy gate, the words
 New: 10 files. Changed: 19 older ones, each with its reason in [TEST_DISPOSITION](../../TEST_DISPOSITION.md). None deleted.
 
 - All 29 pass here, as do the three simulations. LocAI Vault's runs the real program on Linux, against a server on the same machine.
-- LocAI Voice's and LocAI Senses' changed code was also type-checked here against stand-ins for Apple's frameworks. That is not a compile; the CI Mac's is.
+- LocAI Voice's and LocAI Senses' changed code was also type-checked here against stand-ins for Apple's frameworks. The CI Mac then compiled them for real.
 - Zero-egress: 352 older files that name the changed code were run by the agent that built it. Boot check: 63 views, 0 problems.
 - The push check lists 446 files. The kickoff asked for no sweep that size, so the rest are the CI Mac's.
 - **What the tests and reviews caught in this session's code, all fixed:** a redirected request lost its body; "wait" misheard from her own words still cut her off; a quick stop and start would have been refused; giving the ears back on a Mac with no microphone could have crashed LocAI Voice; one import made a test hang for ever.
@@ -84,3 +89,4 @@ New: 10 files. Changed: 19 older ones, each with its reason in [TEST_DISPOSITION
 - The phone's sound with a phone: that is v6.8.8.14. The six D56 checks on your hardware wait for it.
 - No key has moved. Chrome still holds them until session 3.
 - `public/__grok/` keeps the old builder's icons and install page. They load nothing from outside.
+- One label for session 2: the launcher's "Native components ready" line says `vault`, not LocAI Vault (`scripts/native-preflight.mjs:3`). Found after the push; it changes nothing else.

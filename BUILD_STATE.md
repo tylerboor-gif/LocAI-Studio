@@ -1,6 +1,6 @@
 # v6.8.8.13 session 1: the grok.com script, Zero-egress for all of LocAI, and the build's only Swift session (NOT RELEASED; `claude/stoic-wright-a45yj5`, from `main` `4a4e4ff5`)
 
-Kickoff: [SESSION_1](docs/build-contract/v6.8.8.13/SESSION_1.md). Report: [GATE_S1](docs/build-contract/v6.8.8.13/GATE_S1.md). CI run [51625025894](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51625025894) on `f674b8e2`: still running when this was written. **Swift changed:** LocAI Vault is new; LocAI Voice, LocAI Senses, LocAI Browser and the Shape helper are rebuilt. No provider was called; $0. `package.json` stays 6.8.8.12.
+Kickoff: [SESSION_1](docs/build-contract/v6.8.8.13/SESSION_1.md). Report: [GATE_S1](docs/build-contract/v6.8.8.13/GATE_S1.md). CI run [51625025894](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51625025894) on `f674b8e2`: **green**; five Mac apps compiled, 618 of 618 quick-lane files passed, the lane's verdict ESCALATED (E1, `suites.ts`: for the milestone grid). **Swift changed:** LocAI Vault is new; LocAI Voice, LocAI Senses, LocAI Browser and the Shape helper are rebuilt. No provider was called; $0. `package.json` stays 6.8.8.12.
 
 | Gate | State |
 |---|---|

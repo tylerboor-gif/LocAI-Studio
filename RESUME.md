@@ -6,7 +6,7 @@
 > - macOS may ask once more for the **microphone** (LocAI Voice) and for **Automation** (LocAI Senses: Chrome, Finder, Music). Choose Allow.
 > - The build must say `Signing: LocAI Local Code Signing`. If it says `ad-hoc`, stop and tell me: macOS would ask again after every build.
 
-**CI:** run [51625025894](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51625025894) on `f674b8e2` is still going. Wait for it to be green before you start.
+**CI is green:** run [51625025894](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51625025894) on `f674b8e2`. All five Mac apps compiled there and all 618 test files it ran passed. 7 more files wait for the milestone grid (yours to start, not now). You can begin.
 
 ## Before you start
 
