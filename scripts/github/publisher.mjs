@@ -7,7 +7,7 @@ import { buildManifest, manifestFingerprintEntries } from '../heal/manifest.mjs'
 import { sha256, isExcludedRel, SECRET_FILE, EXCLUDED_DIRS } from '../heal/common.mjs';
 import { GitHubFault, REPOSITORY, issueNumber } from './service.mjs';
 import { payloadHash, receiptShapeProblems } from '../probe/receipt.mjs';
-import { git, checkoutCommit, dropCheckout, executablePaths, leftOut } from './gitCopy.mjs';
+import { branchCommit, git, checkoutCommit, dropCheckout, executablePaths, leftOut, usableBranch } from './gitCopy.mjs';
 /** v6.8.8.4 Gate C (C1): `reason` names the refusal (service.mjs REFUSAL_REASONS); the page says what Ty can do about it. */
 const fail = (code = 'invalid', reason = null) => {
   throw new GitHubFault(code, code === 'conflict' ? 409 : 400, null, null, reason);
@@ -692,25 +692,28 @@ export function createPublisher({
     otherwise the PR would carry commits that are not this job's. Writes nothing; needs no grant and no lane. */
   async function baseBranch(input) {
     const ws = workspace(input.jobId);
-    const head = oid(git(ws.root, ['rev-parse', 'HEAD']));
     /* v6.8.8.4 Gate C (C2): the commit the copy was made from, as staging recorded it, and counts of what in the folder is
        not part of it (never names). The sheet and the Plan button say both before anything is spent or latched. */
     let recorded = null;
     try {
       const src = JSON.parse(readFileSync(ws.source, 'utf8'));
-      recorded = { sha: typeof src.baseSHA === 'string' ? src.baseSHA : null, branch: typeof src.branch === 'string' ? src.branch : null, copyOf: src.copyOf ?? 'folder' };
+      recorded = { sha: typeof src.baseSHA === 'string' ? src.baseSHA : null, branch: typeof src.branch === 'string' ? src.branch : null, copyOf: src.copyOf ?? 'folder', ...(src.chosen === true && usableBranch(src.branch) ? { chosen: true } : {}) };
     } catch {
       recorded = null;
     }
+    /* v6.8.8.12 session 2A (0.4): a job made from a branch Ty chose is about that branch, whatever his folder has checked out
+       now; one with no choice is about the folder's own branch, as before. */
+    const chosen = recorded?.chosen ? recorded.branch : null;
+    const head = chosen ? (branchCommit(ws.root, chosen) ?? oid(recorded.sha)) : oid(git(ws.root, ['rev-parse', 'HEAD']));
     const facts = { recorded, leftOut: leftOut(ws.root) };
-    let branch = '';
-    try {
+    let branch = chosen ?? '';
+    if (!chosen) try {
       branch = git(ws.root, ['symbolic-ref', '--short', '-q', 'HEAD']);
     } catch {
       branch = '';
     }
     if (!branch) return { branch: null, detached: true, head, remoteTip: null, relation: 'detached', ...facts };
-    if (!/^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/.test(branch) || branch.includes('..') || branch.startsWith('locai/'))
+    if (!usableBranch(branch))
       return { branch, detached: false, head, remoteTip: null, relation: 'unusable', ...facts };
     const tip = await remoteTip(branch);
     let relation = tip === head ? 'same' : tip === null ? 'not-on-github' : 'differs';

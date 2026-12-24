@@ -1,6 +1,4 @@
 /* v6.7.6 composition: shared tokens, bounded drawers, no inferred authority. */
-.nj-split.hub-composer-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:12px}
-.hub-composer-main>.nj-column{display:flex;flex-direction:column;gap:12px;min-width:0;align-self:start}
 .workspace-parent-pill{border-radius:999px;font-size:11px;padding:5px 10px;min-height:28px}
 .workspace-model-spend{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-left:auto;flex-wrap:wrap}
 .roundtable-home-grid .ph-card{min-width:0}.roundtable-home-grid .ph-card>p{line-height:1.5}
@@ -13,7 +11,7 @@
 .hub-worker-inspector header{display:flex;align-items:center;justify-content:space-between}.hub-worker-inspector h2{font-size:16px;margin:8px 0}.hub-worker-inspector h3{font-size:11px;color:var(--text-dim);margin:8px 0}.hub-worker-inspector p,.hub-worker-inspector label{font-size:11px;line-height:1.5}.hub-worker-inspector section{padding:6px 0;border-top:1px solid var(--border)}.hub-worker-inspector select{max-width:100%}.hub-worker-inspector dl>div{display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:10px}.hub-worker-inspector dd{margin:0}
 .hub-lifecycle-revise{justify-content:flex-end;gap:6px;margin:4px 0 10px}
 @media(max-width:1100px){.has-worker-inspector .hub-task-inspector{display:none}.hub-worker-inspector{position:absolute;left:0;top:0;z-index:12;max-height:85%;width:min(320px,90vw)}.has-worker-inspector{position:relative}}
-@media(max-width:760px){.nj-split.hub-composer-main{grid-template-columns:minmax(0,1fr)}.hub-composer-main>[data-section="sources"],.hub-composer-main [data-section="run"],.hub-composer-main [data-section="build-from-plan"],.hub-composer-main [data-section="resilience"]{grid-column:1;grid-row:auto}.workspace-model-spend{width:100%;justify-content:flex-end}}
+@media(max-width:760px){.workspace-model-spend{width:100%;justify-content:flex-end}}
 @media(prefers-reduced-motion:reduce){.hub-worker-inspector{scroll-behavior:auto}}
 
 /* v6.7.7: compact hierarchy; secondary revision actions share the primary toolbar. */
@@ -152,8 +150,6 @@
 .rt-transcript > :last-child { margin-bottom:12px; }
 @media(prefers-color-scheme:dark) { .account-widget-board { --account-pane-tint:72%; } }
 @media(max-width:760px) {
- .nj-split.hub-composer-main { grid-template-columns:minmax(0,1fr);grid-template-rows:auto; }
- .hub-composer-main [data-section] { grid-column:1;grid-row:auto; }
  .alibaba-profile-row { align-items:flex-start;flex-direction:column; }
  .alibaba-profile-form, .mc-status-cluster { gap:4px; }
 }

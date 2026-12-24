@@ -65,7 +65,7 @@ export function GovernorPreferences({ disabled = false }: { disabled?: boolean }
       </Card>
       <Card title="How strongly should it prefer local/private work?" why="Keeps work on this machine when that is good enough, or always.">
         <PolicySwitch title="Prefer local when quality is close" aria="Prefer local when quality is close" consequence="When eligible local and cloud options are similarly capable, bias toward local/free work." checked={!!policy.preferLocalWhenClose} onChange={v => patch({ preferLocalWhenClose: v })} />
-        <PolicySwitch title="Local only" aria="Keep client/project files local" consequence="Removes cloud candidates from Governor evidence. Live Luna auditions are unavailable while this is on." checked={!!policy.localOnly} onChange={v => patch({ localOnly: v })} />
+        <PolicySwitch title="Local only" aria="Keep client/project files local" consequence="Removes cloud candidates from Governor evidence. Live auditions of Luna and Gemini Decision 2 are unavailable while this is on." checked={!!policy.localOnly} onChange={v => patch({ localOnly: v })} />
       </Card>
       <Card title="Which providers may it recommend?" why="Blocked providers are never recommended; preferred providers win ties. Neither grants a capability.">
         <div className="gp-providers">{CLOUD_PROVIDER_ORDER.map(provider => { const blocked = policy.blockedProviders?.includes(provider) ?? false, preferred = policy.preferredProviders?.includes(provider) ?? false; return (
@@ -91,12 +91,14 @@ export function GovernorPreferences({ disabled = false }: { disabled?: boolean }
           ['apple-on-device', 'Apple on-device', promotion.stage === 'default-first-pass' ? "Apple's on-device model answers first; fast and free." : 'Available after Apple is promoted to default first pass (below).'],
           ['qwen', 'Qwen', 'Local Qwen answers first (the default).'],
           ['luna', 'Luna', 'Prefers GPT-6 Luna; each paid run needs its own approval in Decision Lab, so TIA will not run it for you.'],
+          ['gemini-decision', 'Gemini Decision 2', 'Prefers Google’s Decisions model; each paid run needs its own approval in Decision Lab, so TIA will not run it for you.'],
           ['rules-only', 'Rules only', 'No model judges; TIA only describes the eligible options.'],
         ] as const} />
         <Segments label="When the first pass is unsure" value={first.whenUnsure} onPick={v => patch({ whenUnsure: v })} options={[
           ['ask', 'Ask me', 'TIA says what was uncertain and waits for you (the default).'],
           ['escalate-qwen', 'Escalate to Qwen', 'Qwen decides next, after you approve sending it the evidence.'],
           ['escalate-luna', 'Escalate to Luna', 'Points you to a Luna audition in Decision Lab; paid runs always need your approval.'],
+          ['escalate-gemini-decision', 'Escalate to Gemini Decision 2', 'Points you to its audition in Decision Lab; paid runs always need your approval.'],
         ] as const} />
         <p className="gp-fact" data-gp-fresh>Fresh information: TIA's existing tools and approval cards only. No new automatic sources.</p>
       </Card>

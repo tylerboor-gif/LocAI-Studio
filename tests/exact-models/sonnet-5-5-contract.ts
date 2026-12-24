@@ -13,6 +13,7 @@ import { PRICE_CHANGES } from '../../src/data/priceChangeLog';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const S55 = 'claude-sonnet-5-5';
+const SHOWN = { type: 'adaptive', display: 'summarized' };   // v6.8.8.12: adaptive asks for its summary
 const SRC = 'data/exactModelContracts + utils/modelCapabilities + utils/anthropic';
 
 proves({ claim: ['anthropic.sonnet_5_5.profile', 'anthropic.sonnet_5_5.pricing', 'anthropic.sonnet_5_5.exact_contract'], id: 'v67.sonnet55.exact_contract_facts', evidence: ['production-behavior', 'production-callsite'], sourceRef: SRC }, () => {
@@ -93,10 +94,10 @@ await provesAsync({ claim: ['anthropic.sonnet_5_5.thinking_contract', 'anthropic
   assert.equal(off.notice, '', 'no notice when nothing changed');
   // default (adaptive) turn on the same model
   const adaptive = await wire(S55, { thinkingMode: 'adaptive', effort: 'high', conversationKey: 'c-adaptive' });
-  assert.deepEqual(adaptive.body.thinking, { type: 'adaptive' });
+  assert.deepEqual(adaptive.body.thinking, SHOWN);
   // xhigh / max cannot pair with between_tools ⇒ adaptive, stated
   const big = await wire(S55, { thinkingMode: 'off', effort: 'extra', conversationKey: 'c-big' });
-  assert.deepEqual(big.body.thinking, { type: 'adaptive' });
+  assert.deepEqual(big.body.thinking, SHOWN);
   assert.equal(big.body.output_config.effort, 'xhigh', 'the effort the owner chose is honoured');
   assert.match(big.notice, /stays adaptive: .*not available at xhigh or max/);
 });
@@ -108,10 +109,10 @@ await provesAsync({ claim: 'anthropic.sonnet_5_5.effort_lock', id: 'v67.sonnet55
   const t2 = await wire(S55, { thinkingMode: 'off', effort: 'low', conversationKey: 'lock-1' }, CONT);
   assert.deepEqual(t2.body.thinking, { type: 'between_tools' }, 'same effort ⇒ stays locked in');
   const t3 = await wire(S55, { thinkingMode: 'off', effort: 'high', conversationKey: 'lock-1' }, CONT);
-  assert.deepEqual(t3.body.thinking, { type: 'adaptive' }, 'a changed effort never produces an invalid between_tools request');
+  assert.deepEqual(t3.body.thinking, SHOWN, 'a changed effort never produces an invalid between_tools request');
   assert.match(t3.notice, /Effort changed mid-conversation \(low → high\).*now uses adaptive thinking/, 'and the change is stated in the reply, not made silently');
   const t4 = await wire(S55, { thinkingMode: 'off', effort: 'high', conversationKey: 'lock-1' }, CONT);
-  assert.deepEqual(t4.body.thinking, { type: 'adaptive' });
+  assert.deepEqual(t4.body.thinking, SHOWN);
   assert.equal(t4.notice, '', 'told once, not on every later turn');
   // another conversation is independent
   assert.deepEqual((await wire(S55, { thinkingMode: 'off', effort: 'high', conversationKey: 'lock-2' })).body.thinking, { type: 'between_tools' });
@@ -123,9 +124,9 @@ await provesAsync({ claim: 'anthropic.family_rules.exact_precedence', id: 'v67.s
   const s5 = await wire('claude-sonnet-5', { thinkingMode: 'off', effort: 'medium', conversationKey: 'x' });
   assert.deepEqual(s5.body.thinking, { type: 'disabled' }, 'Sonnet 5 keeps its own contract');
   const o55 = await wire('claude-opus-5-5', { thinkingMode: 'off', effort: 'medium', conversationKey: 'x' });
-  assert.equal(o55.body.thinking, undefined, 'Opus 5.5: adaptive always on — no thinking field');
+  assert.deepEqual(o55.body.thinking, SHOWN, 'Opus 5.5: adaptive always on — never `disabled`; adaptive is sent for its summary alone');
   const f = await wire('claude-fable-5-1', { thinkingMode: 'off', effort: 'medium', conversationKey: 'x' });
-  assert.equal(f.body.thinking, undefined);
+  assert.deepEqual(f.body.thinking, SHOWN);
 });
 
 await provesAsync({ claim: 'anthropic.family_rules.exact_precedence', id: 'v67.sonnet55.catalog_prefix_match_removed', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'anthropic.fetchClaudeCatalog' }, async () => {
@@ -155,7 +156,7 @@ await provesAsync({ claim: 'anthropic.sonnet_5_5.effort_lock', id: 'v67.sonnet55
   assert.deepEqual(sameEffort.body.thinking, { type: 'between_tools' }, 'the continuation keeps the lock');
   // the owner edits the role's effort between the truncated request and its continuation
   const edited = await wire(S55, { thinkingMode: 'off', effort: 'high', conversationKey: HUB_KEY }, cont);
-  assert.deepEqual(edited.body.thinking, { type: 'adaptive' }, 'a continuation with a changed effort never sends an invalid between_tools request');
+  assert.deepEqual(edited.body.thinking, SHOWN, 'a continuation with a changed effort never sends an invalid between_tools request');
   assert.match(edited.notice, /Effort changed mid-conversation \(low → high\)/);
   // …but a FRESH request (no assistant history) starts a new conversation: the stale lock for that key is cleared
   const fresh = await wire(S55, { thinkingMode: 'off', effort: 'high', conversationKey: HUB_KEY });
@@ -174,7 +175,7 @@ await provesAsync({ claim: 'anthropic.sonnet_5_5.effort_lock', id: 'v67.sonnet55
   try { await sendClaudeMessage('k', CONT, { model: S55, systemPrompt: '', maxTokens: 512, temperature: 0.7, thinkingMode: 'off', effort: 'high', conversationKey: 'hub:j:r:t', onNotice: (n: string) => notices.push(n) } as never, t => chunks.push(t), () => {}, () => {}, new AbortController().signal).catch(() => {}); } finally { globalThis.fetch = old; }
   assert.equal(chunks.join(''), '', 'the worker output text is untouched');
   assert.match(notices.join(''), /now uses adaptive thinking/, 'the notice went to the job log channel');
-  assert.deepEqual(body.thinking, { type: 'adaptive' });
+  assert.deepEqual(body.thinking, SHOWN);
 });
 
 /* ── §13.6 tool contract: forced tool_choice, signed thinking blocks in a tool loop, new stop reasons ─────────────── */

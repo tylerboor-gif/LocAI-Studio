@@ -24,6 +24,15 @@ test('a click with no page open opens LocAI at Today, once, and keeps nothing fo
   assert.match(r.logs.join('\n'), /cal:e1 clicked; opened LocAI at Today/);
 });
 
+test('with no page open, a click on a need notice is kept for the page that opens; any other is not', async () => {
+  const r = rig();
+  assert.equal(await r.c.clicked('need-hub:job_1:plan'), 'opened');
+  assert.deepEqual(r.opened, [['open', 'http://localhost:5173/?open=tia-today']]);
+  assert.equal(await r.c.clicked('cal:e1'), 'opened');
+  assert.deepEqual(r.c.poll(['Safari']).clicks, [{ id: 'need-hub:job_1:plan', at: T0 }], 'the new page collects it and opens that thing');
+  assert.deepEqual(r.c.poll(['Safari']).clicks, [], 'once');
+});
+
 test('a page that asked recently and named a browser: that browser comes forward, the page turns to Today, each click once', async () => {
   const r = rig();
   r.c.poll(['Safari', 'Safari Technology Preview']); r.advance(5000);

@@ -12,6 +12,7 @@ import { registerDeepChoiceHost } from '../utils/tai/brains/deepChoice';
 import { taiPrefGet, taiPrefSet } from '../utils/tai/prefsStore';
 import { observeVoiceStartFailure } from '../utils/tai/voiceStartFailure';   // v6.8.8 Gate A2 (A2-5): a voice start that could not start is in TIA Activity
 import { setPacketRunner } from '../utils/tai/analyst/runs';
+import { deepReaderSource } from '../utils/tai/analyst/deepAsk';
 import { registerSpeedScriptHost } from '../utils/tai/telemetry/speedScript';
 import { taiJobs, registerJobRerun } from '../utils/tai/jobs/client';
 import { startStanding, sayWhenQuiet, countSaid, registerSuggestionHost, type StandingHost } from '../utils/tai/standing/live';
@@ -121,7 +122,7 @@ import { TaiReliabilityCard } from './TaiReliabilityCard';
 import { TaiTuningWorkspace, type TuningArea } from './TaiTuningWorkspace';
 import { TaiToday } from './TaiToday';
 import { TaiAllowed } from './TaiAllowed';
-import { setHubVoice } from '../utils/tai/controls/seam';
+import { hubRowActions, setHubVoice } from '../utils/tai/controls/seam';
 import { buildMorningBrief, type MorningBrief } from '../utils/tai/triggers/brief';
 import { dispatchCapability } from '../utils/tai/capabilities/dispatch';
 import { createTuningSession } from '../utils/tai/tuning/tuningSession';
@@ -254,7 +255,8 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   /* v6.8.8.3 Gate B: TIA is always there. Before, an archived Test Lab experiment record switched her off; Test Lab is
      gone from the UI, so nothing could switch her back on. The saved records are untouched. */
   // v6.8.8 Gate A (item 2): the New models card asks TIA for a model's facts; her host runs it (never the Hub itself).
-  useEffect(() => setPacketRunner(async target => { const { preparePacketFor } = await import('../utils/tai/analyst/live'); await preparePacketFor(target as never, { requestedBy: 'owner-intent' }); }), []);
+  // v6.8.8.12 s2B (0.3): and says which of her brains would read the pages, so the card can say when his own key pays.
+  useEffect(() => setPacketRunner(async (target, o) => { const { preparePacketFor } = await import('../utils/tai/analyst/live'); await preparePacketFor(target as never, { requestedBy: 'owner-intent', ...o }); }, deepReaderSource), []);
   const taiMounted = true;
 
   const [error, setError] = useState('');
@@ -429,6 +431,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     conversation: () => { const s = controller.getSnapshot(), last = s.turns.at(-1); return { live: !!s.sessionId && !ENDED.includes(s.state), replyActive: replyInProgress(s), ownerSpeaking: !!last && last.role === 'user' && last.status !== 'final' }; },
     lastStopAt: () => lastSayStopAt(),
     openToday: () => facts.requestView?.('tai-today'),
+    openNeed: t => { const hub = t.view === 'hub' ? hubRowActions() : null; if (hub) hub.open(t.id); else facts.requestView?.(t.view === 'hub' ? 'tai-today' : t.view as never); },   // v6.8.8.12 s1 (A3)
     // v6.8.8.7 s4 (D1): the start brief is written on this Mac (Apple on device, no tools), as Today's brief is.
     composeBrief: async prompt => { briefBrain.current ??= createAppleBrain({ sessionPrefix: 'trigger', tools: false, refusalAsReply: false }); return briefBrain.current.respond(prompt, { turnIndex: 0, history: [] } as never); },
   };
@@ -445,7 +448,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   }, []);
   // v6.8.8.6 session 2 (Gate A5): every action that changes something is claimed at the launcher before it runs.
   useEffect(() => { registerActionClaimTransport(launcherClaims); return () => registerActionClaimTransport(null); }, []);
-  useEffect(() => (taiMounted ? startStanding({ say: (t, o) => standingHostRef.current.say(t, o), sayInConversation: t => standingHostRef.current.sayInConversation(t), conversation: () => standingHostRef.current.conversation(), lastStopAt: () => standingHostRef.current.lastStopAt(), openToday: () => standingHostRef.current.openToday(), composeBrief: p => standingHostRef.current.composeBrief!(p) }) : undefined), [taiMounted]);
+  useEffect(() => (taiMounted ? startStanding({ say: (t, o) => standingHostRef.current.say(t, o), sayInConversation: t => standingHostRef.current.sayInConversation(t), conversation: () => standingHostRef.current.conversation(), lastStopAt: () => standingHostRef.current.lastStopAt(), openToday: () => standingHostRef.current.openToday(), openNeed: t => standingHostRef.current.openNeed!(t), composeBrief: p => standingHostRef.current.composeBrief!(p) }) : undefined), [taiMounted]);
   useEffect(() => startRemoteRelay({
     submit: (text, origin) => submitTypedTurn(controller, text, { preferredMode: preferredModeRef.current, label: TRANSPORT_LABEL[preferredModeRef.current], starting: typedStartingRef, origin,
       start: async (mode) => { await startSessionRef.current?.(mode, undefined, { capture: false }); } }),

@@ -72,7 +72,7 @@ await provesAsync({ claim: 'hub.discard_draft', id: 'v6666.i.saved_draft_no_resu
 await provesAsync({ claim: 'hub.standalone_sources', id: 'v6666.i.standalone_no_project_selected', evidence: 'production-mount', sourceRef: 'HubWorkspace Composer Sources & context (no Project)' }, async () => {
   setJobs([]); setProjects([]);
   const r = await mount(); await byHand(r);
-  const tab = byAttr(r, 'data-source-tab').find(n => n.props['data-source-tab'] === 'project')!;
+  const tab = byAttr(r, 'data-tab').find(n => n.props['data-tab'] === 'project')!;
   assert.equal(textOf(tab), 'Project files · none', 'the Project tab says there is nothing');
   assert.equal(byAttr(r, 'data-no-project').length, 1, 'an explicit Standalone / no-Project state, not a "project has no files" message');
   assert.ok(!r.root.findAll(n => typeof n.type === 'string' && n.props['data-inventory'] === 'project-files').length, 'no Project file chips can look selected');
@@ -81,7 +81,7 @@ await provesAsync({ claim: 'hub.standalone_sources', id: 'v6666.i.standalone_no_
   const p = newProject('Real project'); p.files = [{ name: 'notes.md', text: 'x' } as never]; setProjects([p]); setJobs([]);
   /* Gate 6a: the unsaved composer with a Project available is the one a handoff opens (the box is first with no jobs). */
   const r2 = await mount({ name: 'Handoff', goal: '' });
-  assert.equal(textOf(byAttr(r2, 'data-source-tab').find(n => n.props['data-source-tab'] === 'project')!), 'Project files');
+  assert.equal(textOf(byAttr(r2, 'data-tab').find(n => n.props['data-tab'] === 'project')!), 'Project files · 1');
   assert.equal(byAttr(r2, 'data-no-project').length, 0);
   r2.unmount();
 });

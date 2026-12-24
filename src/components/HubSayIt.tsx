@@ -18,13 +18,16 @@ import { providerIdForSpeaker } from '../utils/providerNames';
 import type { Speaker } from '../utils/roundtable';
 import { SeatChooser } from './HubSeatChooser';
 import type { HubCommands } from '../utils/hubCommands';
-import { crewLine, type PickedCrew } from '../utils/hubBrief';
+import { crewLine, seatKind, type PickedCrew, type Seat } from '../utils/hubBrief';
 import type { PlanCheck } from '../utils/hubPlanCheck';
 import type { JobSize } from '../utils/hubSize';
 import { liveProofOffer, type LiveProofOffer } from '../utils/hubProof';
 import { buildConsentNeeded, opensSheetFirst, SHEET_FIRST_LABEL, SHEET_FIRST_TITLE } from '../utils/hubBuild';
 import { showBuildSheet } from './HubBuildSheet';
 import { Button, ButtonRow, Disclosure, Surface, SurfaceHead, TextArea } from './ui';
+import { PlanCheckSwitch, PlanDecisionCheck } from './PlanDecisionCheck';
+import { BranchSelect, useRepositoryBranches } from './BranchSelect';
+import { branchFor } from '../utils/repositoryBranches';
 import { AttachFiles, useFileDrop, usePendingFiles } from './HubAttach';
 import { ProceduresLine } from './HubProcedures';
 import type { AttachedFile } from '../utils/hubJobFiles';
@@ -32,8 +35,8 @@ import type { AttachedFile } from '../utils/hubJobFiles';
 /** v6.8.8.4 Gate D3: a provider's accent (Settings › Providers), for the Start button's tint. */
 export const providerAccent = (provider: string): string | undefined => PROVIDER_CONNECTIONS.find(d => d.id === providerIdForSpeaker(provider as Speaker))?.accent;
 /** v6.8.8.4 Gate D2: what the box opens with when another screen hands it a job (a New models card's integration). */
-export interface BriefPrefill { key: number; ask: string; acceptance: string; locai: boolean; files: AttachedFile[]; /** v6.8.8.4 Gate E (E3) */ integrates?: import('../utils/hubBuildThread').IntegrationTarget[]; /** v6.8.8.5 session 5: the job's name from the request (an integration job is named for its models) */ name?: string }
-const SEAT_WORD: Record<'leads' | 'builds' | 'checks', string> = { leads: 'Leads', builds: 'Builds', checks: 'Checks' };
+export interface BriefPrefill { key: number; ask: string; acceptance: string; locai: boolean; files: AttachedFile[]; /** v6.8.8.4 Gate E (E3) */ integrates?: import('../utils/hubBuildThread').IntegrationTarget[]; /** v6.8.8.5 session 5: the job's name from the request (an integration job is named for its models) */ name?: string; /** v6.8.8.12 s2B (A2): the party he sent from Squad, in place of the crew that picks itself */ crew?: PickedCrew }
+const SEAT_WORD: Record<Seat, string> = { leads: 'Leads', builds: 'Builds', checks: 'Checks', researches: 'Researches' };
 
 export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChangeDefaults, estimate, catalogs, connections, prefill }: {
   prefill?: BriefPrefill;
@@ -49,7 +52,7 @@ export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChange
   onChangeDefaults?: () => void;
   /** Starts the job; returns a reason when it could not. Gate 9 — with the files attached in the box (held until Go).
    *  v6.8.8.4 Gate C (C6): `locai` when the "LocAI's code" pill is on: a repository job on LocAI itself. */
-  onStart: (ask: string, acceptance: string, files: AttachedFile[], target?: 'job' | 'locai', roles?: HubRole[]) => string | undefined;
+  onStart: (ask: string, acceptance: string, files: AttachedFile[], target?: 'job' | 'locai', roles?: HubRole[], /** v6.8.8.12 s2A (0.4): the branch a LocAI's-code job is made from and its draft targets */ branch?: string) => string | undefined;
   onByHand: () => void;
   onCancel?: () => void;
 }) {
@@ -60,6 +63,10 @@ export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChange
   const attached = usePendingFiles([], prefill?.files);
   const drop = useFileDrop(list => void attached.add(list));
   const [locai, setLocai] = useState(prefill?.locai ?? false);
+  /* v6.8.8.12 session 2A (0.4): the branch, said and chosen here, before planning is paid for. The one checked out until Ty
+     picks another; either way the job is started with it by name. */
+  const branches = useRepositoryBranches(locai ? 'self' : null), [chosenBranch, setChosenBranch] = useState<string | null>(null);
+  const branch = locai ? branchFor(branches.list, chosenBranch)?.name : undefined;
   /* v6.8.8.4 Gate D3 [T] ("I should be able to make crew selections here before starting a job"). The crew that picked
      itself is shown seat by seat and each seat changes in place with the Team editor's own chooser, so the plan is made by
      the Lead chosen here. A new pick (a provider connected meanwhile) replaces it only while nothing was changed. */
@@ -70,10 +77,10 @@ export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChange
   const patchSeat = (id: string, patch: Partial<HubRole>) => { setEdited(e => new Set(e).add(id)); setRoles(rs => rs.map(r => (r.id === id ? { ...r, ...patch } : r))); };
   /* A LocAI's-code job seats the Lead and the members that write (hubCiLane repositoryCrew), so that is what is shown. */
   const seated = locai ? repositoryCrew(roles) : roles;
-  const seatOf = (r: HubRole) => crew.seats?.find(x => x.roleId === r.id)?.seat ?? (r.kind === 'lead' ? 'leads' : r.canWrite ? 'builds' : 'checks');
+  const seatOf = (r: HubRole) => crew.seats?.find(x => x.roleId === r.id)?.seat ?? seatKind(r);
   const lead = seated.find(r => r.kind === 'lead') ?? seated[0];
   const accent = lead ? providerAccent(lead.provider) : undefined;
-  const start = () => notReady ? undefined : setProblem(onStart(ask, acceptance, attached.files, locai ? 'locai' : 'job', seated));
+  const start = () => notReady ? undefined : setProblem(onStart(ask, acceptance, attached.files, locai ? 'locai' : 'job', seated, branch));
   const line = crewLine({ roles: seated }, { repository: locai });
   /* v6.8.8.5 Gate A (A6): a LocAI's-code job is offered only when its crew can finish it (hubCiLane repositoryReadiness). */
   const readiness = locai && seated.length ? repositoryReadiness(seated) : { ready: true as const };
@@ -96,6 +103,7 @@ export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChange
         </button>
       </div>
       {locai && <p className="hub-brief-crew" data-brief-target-line>A change to LocAI's own code, made from its last commit and checked on your CI Mac. You read the sheet before anything is sent or pushed.</p>}
+      {locai && <BranchSelect list={branches.list} loading={branches.loading} chosen={chosenBranch} draft onChange={b => setChosenBranch(b.name)} />}
       <p className="hub-brief-crew" data-brief-crew>{crew.problem ?? `${line}.`}</p>
       {!crew.problem && seated.length > 0 && (
         <ul className="hub-brief-seats" data-brief-seats aria-label="The crew">
@@ -115,6 +123,8 @@ export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChange
       )}
       {notReady && <p className="hub-brief-problem" role="status" data-brief-not-ready>Not ready to start: {notReady}</p>}
       {defaults && <p className="hub-brief-crew" data-brief-defaults>{defaults}{onChangeDefaults && <> · <Button variant="quiet" size="sm" data-brief-defaults-change title="Open the job settings: where the files live, how many tasks run at once, and spending." onClick={onChangeDefaults}>change</Button></>}</p>}
+      {/* v6.8.8.12 s2B (0.2): the same switch as on the hand set-up and the plan; one preference on this Mac. */}
+      <PlanCheckSwitch />
       <ButtonRow>
         {/* v6.8.8.4 Gate D3 [T]: Start wears the Lead's provider accent (--provider-accent); its estimate is for this crew. */}
         <Button variant="primary" className="hub-brief-start" data-brief-start data-provider-accent={accent ? lead?.provider : undefined} style={accent ? { '--provider-accent': accent } as CSSProperties : undefined}
@@ -156,7 +166,8 @@ function LiveProofAsk({ offer, onAnswer, onBack }: { offer: LiveProofOffer; onAn
   );
 }
 
-export function PlanReply({ job, size, check, commands, canGo, goEnabled, goReason, estimate, onChangeCrew, onOpenBoard }: {
+export function PlanReply({ job, size, check, commands, canGo, goEnabled, goReason, estimate, onChangeCrew, onOpenBoard, onCheckSpend }: {
+  onCheckSpend?: (usd: number, provider: string) => void;
   job: HubJob; size: JobSize; check: PlanCheck | null; commands: HubCommands;
   /** The plan is waiting for Go (not yet approved). */
   canGo: boolean; goEnabled: boolean; goReason?: string;
@@ -188,6 +199,8 @@ export function PlanReply({ job, size, check, commands, canGo, goEnabled, goReas
       <p className="hub-plan-facts"><span data-plan-cost>Cost: {estimate}</span></p>
       <p className="hub-plan-crew" data-crew-line>{crewLine(job)} · <Button variant="quiet" size="sm" data-crew-change title="Open the Team editor: who does what, on which model, with what ceiling and tools." onClick={onChangeCrew}>change</Button></p>
       {check && <CheckLines check={check} />}
+      {/* v6.8.8.12 s2A (B2): a second look by a model that only judges; Go never waits for it. */}
+      {canGo && <PlanDecisionCheck job={job} onSpend={onCheckSpend} />}
       {canGo && asking && offer ? <LiveProofAsk offer={offer} onAnswer={go} onBack={() => setAsking(false)} /> : (
         <ButtonRow>
           {canGo && <Button variant="primary" size="sm" data-plan-go disabled={!goEnabled || (!!check && !check.ok)} title={check && !check.ok ? 'The plan check found a problem. Ask the Lead to fix it first.' : goReason ?? (opensSheetFirst(job) ? SHEET_FIRST_TITLE : 'Approve this plan and run it.')}

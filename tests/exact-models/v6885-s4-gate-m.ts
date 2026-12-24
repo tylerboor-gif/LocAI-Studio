@@ -21,8 +21,8 @@ import { CLAUDE_PRICING, claudeCost } from '../../src/utils/anthropic';
 import { OPENAI_CHAT_PRICING, OPENAI_CACHED_INPUT_PRICING } from '../../src/utils/openai';
 import { CHAT_MODELS } from '../../src/types';
 import { GEMINI_TEXT_PRICING } from '../../src/data/geminiPricing';
-import { registriesToTouch, integrationBrief, readinessMissing, essentialsMissing, intakeStage, stageSentence, markReady, __resetIntakeForTests } from '../../src/utils/modelIntake';
-import { PACKET_FIELDS, learnAndIntegrate, updatePacketFact, __resetDiscoveriesForTests } from '../../src/utils/modelDiscovery';
+import { registriesToTouch, integrationBrief, readinessMissing, essentialsMissing, intakeStage, stageSentence, markReady, __resetIntakeForTests, factTable } from '../../src/utils/modelIntake';
+import { PACKET_FIELDS, learnAndIntegrate, updatePacketFact, __resetDiscoveriesForTests, type PacketField } from '../../src/utils/modelDiscovery';
 import { sentFields } from '../../src/utils/wireFields';
 import { ciFailureText, type CiFailures, type ModelOutcome } from '../../src/utils/hubCiLane';
 import { ciRepairEvidence, type CodeChangeRecord } from '../../src/utils/hubCodeJob';
@@ -256,25 +256,27 @@ proves({ claim, id: ID('m2.every_price_that_moved_to_a_record_returns_the_same_n
   const hy = canonicalTextRates('gemini', 'gemini-4-hydrogen')!.rates; assert.deepEqual([hy.input, hy.output], [1.5, 7.5], 'canonicalTextRates gemini-4-hydrogen (a flat price: no date)');
 });
 
-/* ── M3 · a model missing a field its wire sends cannot be marked ready ─────────────────────────────────────────────────────────────── */
-proves({ claim, id: ID('m3.a_model_missing_a_sent_field_cannot_be_marked_ready'), evidence: 'production-behavior', sourceRef: 'modelIntake.readinessMissing / markReady / intakeStage / stageSentence ← updatePacketFact (wireFields.sentFields)' }, () => {
+/* ── M3 · what holds "Mark ready" back ─────────────────────────────────────────────────────────────────────────────────────────── */
+/* v6.8.8.12 s3 (A2, rule 19): a chat model is marked ready once what it cannot be wired without is known. A field its wire sends that
+   nobody published (structured output) no longer holds it back; it stays on the card as optional and the brief asks the builder. */
+proves({ claim, id: ID('m3.only_what_wiring_needs_holds_mark_ready_back'), evidence: 'production-behavior', sourceRef: 'modelIntake.readinessMissing / markReady / intakeStage / stageSentence / factTable ← updatePacketFact' }, () => {
   __resetDiscoveriesForTests(); __resetIntakeForTests();
   const m = { provider: 'gemini', model: 'gemini-4-madeup-ready' } as const;
   const packet = learnAndIntegrate({ provider: 'gemini', model: m.model, firstSeenAt: 1 } as never);
-  const sent = sentFields('gemini').map(x => x.field);
-  assert.ok(sent.includes('tools.structuredOutput' as never), 'the Gemini Interactions wire sends response_format, so structured output is a sent field');
+  assert.ok(sentFields('gemini').some(x => x.field === ('tools.structuredOutput' as never)), 'the Gemini Interactions wire sends response_format, so structured output is a sent field');
   const NUMBERS: Partial<Record<string, number>> = { 'pricing.input': 1, 'pricing.output': 5, 'pricing.cachedInput': 0.1, 'limits.context': 1_000_000, 'limits.maxOutput': 64_000 };
-  for (const f of PACKET_FIELDS) if (f !== 'tools.structuredOutput') updatePacketFact(packet.id, f, { value: NUMBERS[f] ?? true, status: 'known', by: 'ty', source: 'ai.google.dev, 3 Dec' } as never);
-  assert.deepEqual(essentialsMissing(m), [], 'every essential is known');
-  assert.deepEqual(readinessMissing(m), ['Structured output'], 'one sent field is not known, and it is named');
+  const set = (f: PacketField) => updatePacketFact(packet.id, f, { value: NUMBERS[f] ?? true, status: 'known', by: 'ty', source: 'ai.google.dev, 3 Dec' } as never);
+  for (const f of PACKET_FIELDS) if (f !== 'tools.structuredOutput' && f !== 'limits.context') set(f);
+  assert.deepEqual(readinessMissing(m), ['Context window'], 'an essential is named');
   markReady(m);
-  assert.notEqual(intakeStage(m), 3, 'marked ready, but not Ready to wire in while a sent field is unknown');
-  assert.match(stageSentence(m), /Still not known: structured output\. It can't be marked ready until those are filled in\./);
-  /* "looked, not published" is shown but still not known: ready needs the fact */
-  updatePacketFact(packet.id, 'tools.structuredOutput', { value: null, status: 'unknown', source: 'looked, not published, 3 Dec' } as never);
-  assert.deepEqual(readinessMissing(m), ['Structured output']); assert.notEqual(intakeStage(m), 3);
-  updatePacketFact(packet.id, 'tools.structuredOutput', { value: true, status: 'known', by: 'ty', source: 'ai.google.dev, 3 Dec' } as never);
-  assert.deepEqual(readinessMissing(m), []); assert.equal(intakeStage(m), 3, 'known and marked: Ready to wire in');
+  assert.notEqual(intakeStage(m), 3, 'marked ready, but not Ready to wire in while an essential is unknown');
+  assert.match(stageSentence(m), /Still needed before Mark ready: context window\./);
+  set('limits.context');
+  assert.deepEqual(essentialsMissing(m), []); assert.deepEqual(readinessMissing(m), [], 'the unpublished sent field holds nothing back');
+  assert.equal(intakeStage(m), 3, 'known and marked: Ready to wire in');
+  const row = factTable(m).flatMap(g => g.rows).find(r => r.field === 'tools.structuredOutput')!;
+  assert.equal(row.state, 'optional', 'still on the card to fill in');
+  assert.match(integrationBrief(m), /- Structured output: NOT KNOWN YET · sent as response_format/, 'and the builder is asked for it');
   __resetIntakeForTests(); assert.notEqual(intakeStage(m), 3, 'known but not marked ready: not stage 3');
   __resetDiscoveriesForTests(); __resetIntakeForTests();
 });

@@ -9,6 +9,7 @@ import { markTurn, timedWait } from './telemetry/turnTimings';
 import { workingProfileFrom, workingStateOf, workingGuidance, noteWorkingState } from './workingMode';
 import { recordModelSaw, requestDigest } from '../knowing/modelSaw';
 import type { TaiResponder, TaiResponderContext } from './responder';
+import { beginLocalTurn } from './brains/localTurns';
 import { splitCapabilityFacts, QWEN_TURN_NOTE_HEADER, spokenStyleLine, HANDOVER_HEADER, briefingLayer } from './persona';
 import { loadBriefing } from './memory/handoverNote';   // v6.8.8.11 s4 (B2)
 import { ABOUT_TY_TURN_LINE, CONTINUED_TURN_LINE, NO_LATER_LINE, QWEN_CURRENT_FACTS_LINE } from './router/conversation';
@@ -748,6 +749,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const withImage = () => { if (image) receipt = { ...receipt, image: { ...image } }; };
       const cancel = () => { void call('cancel', { requestId, cause: 'browser' }).catch(() => undefined); };
       const supersedes = inFlight; inFlight = requestId;
+      const releaseTurn = pcc ? null : beginLocalTurn();   // v6.8.8.12 s2B (0.3): her own work on this model gives way now
       const releaseOpen = holdOpen('reply');   // R4: the reply's stream holds one of the page's connections until it ends
       signal.addEventListener('abort', cancel, { once: true });
       let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
@@ -957,7 +959,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         signal.removeEventListener('abort', cancel);
         await reader?.cancel().catch(() => undefined);
         if (!finished) cancel();
-        releaseOpen();
+        releaseOpen(); releaseTurn?.();
         if (inFlight === requestId) inFlight = null;
         // v6.8.7.4 D2: this request read its own system prefix, so that is warm now; a slow-layer change that came during
         // the reply is primed now that no reply runs.

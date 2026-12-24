@@ -75,6 +75,7 @@ export async function runGovernorAdvice(i: { task: string; kind?: string; contex
   const pass = g.governorFirstPass(lab.preferences.policy), stage = g.applePromotionOf(lab).stage, chosen = g.firstPassCandidate(lab.preferences.policy, stage);
   if (chosen === 'rules-only') return { ran: false, note: 'Ty set the Governor to rules only: describe the eligible options from LocAI\'s evidence without recommending one.' };
   if (chosen === 'luna') return { ran: false, note: 'Ty prefers Luna for the first pass. A Luna audition is paid and needs its own approval in Decision Lab; say so and do not recommend a model.' };
+  if (chosen === 'gemini-decision') return { ran: false, note: 'Ty prefers Gemini Decision 2 for the first pass. Its audition is paid and needs its own approval in Decision Lab; say so and do not recommend a model.' };
   if (stage !== 'advisory') await g.syncAppleCandidate(await g.currentAppleBuild()).catch(() => false);   // Apple previews name the build that runs them
   const preview = g.previewAudition([labCase], i.getEvidenceContext(), chosen);
   const params = { scope, previewId: preview.id, eligibleModels: preview.results[0]!.snapshot.eligibleModels.map(m => m.id), evidence: preview.results[0]!.projection?.payload };
@@ -89,7 +90,7 @@ export async function runGovernorAdvice(i: { task: string; kind?: string; contex
         if (pass.whenUnsure !== 'escalate-qwen') {
           const unsure = r.status !== 'completed' ? (r.error ?? 'it could not answer') : `it abstained on ${r.answers.filter(a => a.refused).map(a => a.questionId).join(', ')}`;
           context.onEvidence?.([`${scope} · Governor ${r.snapshot.id} · Apple first pass unsure · $0 provider charge`], r);
-          return { value: `Apple Intelligence (first pass) was not sure: ${unsure}. ${pass.whenUnsure === 'escalate-luna' ? 'A Luna audition is paid and needs its own approval in Decision Lab.' : 'Ask me to try Qwen, or open Decision Lab to audition another candidate.'} Advisory only; nothing was started.` };
+          return { value: `Apple Intelligence (first pass) was not sure: ${unsure}. ${pass.whenUnsure === 'escalate-luna' || pass.whenUnsure === 'escalate-gemini-decision' ? `A ${pass.whenUnsure === 'escalate-luna' ? 'Luna' : 'Gemini Decision 2'} audition is paid and needs its own approval in Decision Lab.` : 'Ask me to try Qwen, or open Decision Lab to audition another candidate.'} Advisory only; nothing was started.` };
         }
         const escalation = g.previewAudition([labCase], i.getEvidenceContext(), g.QWEN.id);
         const ok = await ask({ scope, previewId: escalation.id, eligibleModels: escalation.results[0]!.snapshot.eligibleModels.map(m => m.id), evidence: escalation.results[0]!.projection?.payload });

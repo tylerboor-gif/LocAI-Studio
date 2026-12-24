@@ -92,8 +92,9 @@ proves({ ...C, id: 'v6887.s4.p2.the_rails_accent_is_the_paid_models_providers_wh
 /* ── P4: the line-up and its defaults ── */
 proves({ ...C, id: 'v6887.s4.p4.the_lineup_is_in_ty_s_order_and_each_provider_pill_picks_its_default', sourceRef: 'brains/paidChoice.ts PAID_LINEUP, PAID_DEFAULT_OF, paidModels, draftFor' }, () => {
   clean();
-  assert.deepEqual(paidModels().map(m => m.label), ['Gemini 4 Argon', 'Gemini 4 Carbon', 'Gemini 4 Hydrogen', 'Gemini 4 Neon', 'Claude Sonnet 5.5', 'Claude Opus 5.5', 'Claude Haiku 5.5', 'Claude Fable 5.2'], 'in order');
-  assert.deepEqual(paidModels().map(m => m.id), [...PAID_LINEUP]);
+  const lineup = paidModels().filter(m => PAID_LINEUP.includes(m.id));   // v6.8.8.12 s1 (A4): a model wired in later is listed too
+  assert.deepEqual(lineup.map(m => m.label), ['Gemini 4 Argon', 'Gemini 4 Carbon', 'Gemini 4 Hydrogen', 'Gemini 4 Neon', 'Claude Sonnet 5.5', 'Claude Opus 5.5', 'Claude Haiku 5.5', 'Claude Fable 5.2'], 'in order');
+  assert.deepEqual(lineup.map(m => m.id), [...PAID_LINEUP]);
   assert.deepEqual({ ...PAID_DEFAULT_OF }, { gemini: 'gemini-4-hydrogen', anthropic: 'claude-sonnet-5-5' });
   const g = draftFor('gemini'), a = draftFor('anthropic');
   assert.equal(g.model, 'gemini-4-hydrogen'); assert.equal(a.model, 'claude-sonnet-5-5', 'switching provider to Claude picks Sonnet 5.5');

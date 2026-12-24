@@ -15,6 +15,7 @@ import {
   deriveJobPhase, isJobRunning, isJobPlanning, jobArtifactRecords, isHistoricalJob, classifyPlanDelta, planSemanticBasis,
   type HubJob, type HubTask, type JobSettings,
 } from './hub';
+import { clearAttention } from './attention';
 import { isRepairHelper, isVerifierTask, repairRootOf } from './hubLifecycle';
 import { normalizeTaskExecutionIntent } from './executionEnvironment';
 
@@ -37,17 +38,15 @@ export const NEW_JOB_SELECTION: MissionControlSelection = {
 };
 
 /**
- * Delete a never-run draft and decide what Mission Control shows next. Deleting
- * the ACTIVE draft atomically enters New Job mode — no historical job is
- * auto-selected, no stale stage/artifact/inspector survives. Deleting another
- * draft leaves the current selection alone.
+ * v6.8.8.12 session 2A (0.1) — what Mission Control shows after the open draft is discarded: the first job of the list that is
+ * not itself a draft being set up by hand, or null, which means the "What do you want?" box. Before, all three Discard buttons
+ * entered New Job mode, so discarding a draft left an empty "New job, set up by hand" open, and it was still there when Ty
+ * came back to the Hub. Another draft is not opened: that would be the same form again.
  */
-export function deleteDraftAndSelect(jobId: string, sel: MissionControlSelection): { deleted: boolean; next: MissionControlSelection } {
-  const job = getJobs().find(j => j.id === jobId);
-  if (!job || jobHasExecuted(job) || isJobBusy(jobId)) return { deleted: false, next: sel };
-  setJobs(prev => prev.filter(j => j.id !== jobId));
-  const wasActive = sel.activeId === jobId || sel.draftId === jobId;
-  return { deleted: true, next: wasActive ? { ...NEW_JOB_SELECTION } : sel };
+export function selectionAfterDiscard(jobs: HubJob[], discardedId: string | null, isHandDraft: (job: HubJob) => boolean): MissionControlSelection | null {
+  const rail = groupJobsForRail(jobs.filter(j => j.id !== discardedId));
+  const next = [...rail.active, ...rail.recent].find(j => !isHandDraft(j));
+  return next ? { ...NEW_JOB_SELECTION, activeId: next.id, composing: false, newJobMode: false } : null;
 }
 
 /** Initial hydration may select the most recent ACTIVE job, never after an explicit New Job. */
@@ -188,6 +187,34 @@ export function savePlanEdits(jobId: string, options?: { executionCorrectionTask
   emitHubEvent(jobId, 'plan.saved', { reason: before === after ? 'unchanged' : 'edited' });
   logJob(jobId, { kind: 'info', text: 'Plan saved exactly as you edited it (no Lead call). Approve it to run.' });
   return { ok: true, problems: [] };
+}
+
+/**
+ * v6.8.8.12 Gate Z.0 — another model on a seat whose work was refused before anything was sent (its spend check, or no eligible
+ * worker). The task list is untouched, so nobody is paid to plan again: the seat's refused tasks go back to To do with what they
+ * had read, the plan is saved as it stands (free), and the next step is Ty's Go. Go is still asked: his approval named the old
+ * model. Cause (job_my0piuiv_dl2p): the swap left the task blocked, so the saved plan read as "Blocked", not as waiting for
+ * approval, and the one step offered was "Plan · est $0.50".
+ * False when this is not that case (the seat has no such task, the plan already has unsaved edits, the job is busy or history):
+ * the caller edits as before.
+ */
+export function swapBlockedSeatModel(jobId: string, roleId: string, patch: Partial<HubJob['roles'][number]>): boolean {
+  const job = getJobs().find(j => j.id === jobId), role = job?.roles.find(r => r.id === roleId);
+  if (!job || !role || !patch.model || (patch.model === role.model && (patch.provider ?? role.provider) === role.provider)) return false;
+  if (job.planStale || isJobBusy(jobId) || isHistoricalJob(job)) return false;
+  const refused = job.tasks.filter(t => t.roleId === roleId && t.status === 'blocked' && (t.blockerClass === 'spend-policy' || t.blockerClass === 'missing-capability'));
+  if (!refused.length) return false;
+  const ids = new Set(refused.map(t => t.id));
+  patchJob(jobId, j => ({
+    roles: j.roles.map(r => r.id === roleId ? { ...r, ...patch } : r),
+    tasks: j.tasks.map(t => ids.has(t.id) ? { ...t, status: 'todo' as const, blockerClass: undefined, blockedReason: undefined, spendPolicy: undefined, finalOutcome: undefined, finishedAt: undefined, note: `Seat changed to ${patch.model}; it continues from what it kept.` } : t),
+    planStale: true, consentAt: undefined, status: 'draft' as const,
+  }));
+  clearAttention('hub', 'blocked');
+  logJob(jobId, { kind: 'info', roleId, text: `${role.name} changed from ${role.model} to ${patch.model}. The plan is kept; ${refused.length} task${refused.length === 1 ? '' : 's'} wait${refused.length === 1 ? 's' : ''} for your Go.` });
+  savePlanEdits(jobId);   // free; when it cannot be saved the plan stays "edited" and Save Plan says why
+  refreshEstimate(jobId);
+  return true;
 }
 
 // ── Follow-ups: Create revision / Chain a job ────────────────────────────────

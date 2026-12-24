@@ -8,7 +8,8 @@ import { stableToolDefinitions } from './promptCache';
 import { selectableModels } from './hubRoster';
 import {
   temperatureFor, thinkingFor, effortWire, effortAllowedWithoutThinking, type Effort, resolveClaudeToolChoice } from './modelCapabilities';
-import { exactRates, exactCostUsd } from './exactPricing';
+import { canonicalTextRates, exactRates, exactCostUsd } from './exactPricing';
+import { fastModeRequest } from './fastMode';
 import { exactContractFor, contractPriceTable, contractsMissingFrom } from '../data/exactModelContracts';
 import { boundedTextRequestUsd } from './billingEnvelope';
 import { fetchWithGatewayRetry, proxyDropFinal } from './retryGateway';
@@ -111,16 +112,17 @@ export const CLAUDE_CACHE_WRITE_1H_MULTIPLIER = 2;
  */
 export const CLAUDE_EXACT_CACHE_RATES: Record<string, { cacheWrite: number; cacheWrite1h: number; cachedInput: number; source: string; asOf: string }> = {
   'claude-sonnet-5': { cacheWrite: 2.5, cacheWrite1h: 4, cachedInput: 0.2, source: 'https://platform.claude.com/docs/en/about-claude/pricing', asOf: '2026-11-19' },
+  /* v6.8.8.12 Gate Z.0: as their records say (exactModelContracts.ts); held equal by their contract tests. */
+  'claude-opus-5-6': { cacheWrite: 5, cacheWrite1h: 8, cachedInput: 0.2, source: 'https://platform.claude.com/docs/en/about-claude/pricing', asOf: '2026-12-23' },
+  'claude-sonnet-5-6': { cacheWrite: 2.5, cacheWrite1h: 4, cachedInput: 0.1, source: 'https://platform.claude.com/docs/en/about-claude/pricing', asOf: '2026-12-23' },
 };
 
 export function claudeCacheReadMultiplier(model: string): number {
-  /* v6.6.6.5 — Opus 5.5 cache read $0.20 on $4 input = 0.05×. */
-  if (/opus-5-5/i.test(model)) return 0.05;
-  /* v6.8.8 Gate 0 (issue 52) — Sonnet 5.5 cache read $0.10 on $2 input = 0.05× (it fell to the 0.1× default, $0.20).
-     https://platform.claude.com/docs/en/about-claude/pricing, read 2026-11-19. Sonnet 5 stays 0.1× ($0.20 on $2). */
-  if (/sonnet-5-5/i.test(model)) return 0.05;
-  /* Fable 5.2 cache read $0.20 on $8 input = 0.025×. */
-  if (/fable-5-2/i.test(model)) return 0.025;
+  /* v6.8.8.12 s1 (A4) — a model with a record is priced from it. Cause: each new model's rate was a line added here by hand
+     (Opus 5.5, Sonnet 5.5, Fable 5.2), so one wired in by its record alone, as the Hub does it, was charged the 0.1× default:
+     Opus 5.6 at $0.40 per million cached tokens where its price is $0.20. */
+  const p = exactContractFor('anthropic', model)?.pricing;
+  if (p?.cachedInput != null && p.input > 0) return p.cachedInput / p.input;
   return /fable-5-1|mythos-5-1/i.test(model) ? 0.025 : CLAUDE_CACHE_READ_MULTIPLIER;
 }
 
@@ -144,12 +146,20 @@ const HAND_CLAUDE_CHAT: ClaudeModel[] = [
     blurb: 'Previous flagship. Still strong on long agentic work; cheaper than Opus 5.',
   },
   {
+    id: 'claude-opus-5-6', label: 'Claude Opus 5.6', context: 1_000_000, thinking: true,
+    blurb: 'Newest flagship. Hardest coding, research and long-running agent work. Always thinks; Effort sets how deeply. Anthropic requires 30-day data retention for this model.',
+  },
+  {
     id: 'claude-opus-5-5', label: 'Claude Opus 5.5', context: 1_000_000, thinking: true,
     blurb: 'Flagship. Hardest coding, research and long-running agent work.',
   },
   {
     id: 'claude-opus-5', label: 'Claude Opus 5', context: 1_000_000, thinking: true,
     blurb: 'Flagship. Hardest coding, research and long-running agent work.',
+  },
+  {
+    id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6', context: 1_000_000, thinking: true,
+    blurb: 'Newest balanced model — production coding, tool use, assistants. Always thinks; Effort sets how deeply.',
   },
   {
     id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', context: 1_000_000, thinking: true,
@@ -294,9 +304,7 @@ export async function fetchClaudeCatalog(key: string, signal?: AbortSignal): Pro
  * price Fast Mode AND declare its request shape never gets `speed` sent.
  */
 export function claudeFastModeRequest(model: string, speed: 'fast' | undefined): { body: Record<string, unknown>; betaHeader?: string } | null {
-  if (speed !== 'fast') return null;
-  const f = exactContractFor('anthropic', model)?.pricing.fastMode;
-  return f && f.status === 'priced' && f.request ? { body: { ...f.request.body }, betaHeader: f.request.betaHeader } : null;
+  return fastModeRequest('anthropic', model, speed);
 }
 
 /* ── Sonnet 5.5 · "between_tools" and the per-conversation effort lock (v6.7) ────────────────────
@@ -337,6 +345,15 @@ export function betweenToolsDecision(conversationKey: string | undefined, effort
   return { mode: 'adaptive', notice: `_[Effort changed mid-conversation (${locked} → ${effort}). Sonnet 5.5’s lowest thinking setting locks effort for a conversation, so this conversation now uses adaptive thinking. Start a new chat to return to it.]_\n\n` };
 }
 
+/**
+ * v6.8.8.12 (0.1) — adaptive thinking, with its summary asked for. Cause: from Opus 4.7 on, Anthropic's default
+ * `display` is "omitted": the thinking blocks arrive signed and EMPTY, so `onThinking` never fired and TIA's Thought
+ * neuron stayed dark while Opus 5.5 billed about 290 thinking tokens. "summarized" costs the same (display decides what
+ * is shown, not how much is thought). Every model that takes the adaptive form takes `display`; `between_tools`,
+ * `disabled` and a fixed budget don't get it. The signed block is still replayed unchanged in a tool loop.
+ */
+export const ADAPTIVE_THINKING = { type: 'adaptive', display: 'summarized' } as const;
+
 export function claudeCost(
   model: string,
   inputTokens: number,
@@ -358,6 +375,10 @@ export function claudeCost(
   }
   if (extra?.speed === 'fast' && claudeFastModeRequest(model, 'fast')) {
     const fast = exactRates('anthropic', model, inputTokens, { fast: true });
+    /* v6.8.8.12 s2A (A2): a model without a full record (Opus 5) at its documented fast rate; cached input keeps the multiple this
+       file already settles the model with, since cache multipliers apply on top of the fast price. */
+    const other = fast ? null : canonicalTextRates('anthropic', model, inputTokens, { fast: true })?.rates;
+    if (other) return { cost: exactCostUsd({ ...other, tier: 'standard', mode: 'fast', cachedInput: other.input * claudeCacheReadMultiplier(model) }, { inputTokens, outputTokens, cachedInputTokens: extra.cacheRead, cacheWriteTokens: extra.cacheCreation, cacheWrite1hTokens: extra.cacheCreation1h }), estimated: extra.cacheRead == null && extra.cacheCreation == null };
     if (fast?.ok) {
       const cost = exactCostUsd(fast.rates, { inputTokens, outputTokens, cachedInputTokens: extra.cacheRead, cacheWriteTokens: extra.cacheCreation, cacheWrite1hTokens: extra.cacheCreation1h });
       return { cost, estimated: extra.cacheRead == null && extra.cacheCreation == null };
@@ -558,7 +579,7 @@ export async function sendClaudeMessage(
     if (opts.effort && !defaultContract.efforts.includes(effortWire(opts.effort))) throw new Error('Unqualified Haiku 5.5 effort.');
     if (opts.thinkingMode === 'off' && opts.effort && !effortAllowedWithoutThinking(opts.effort)) throw new Error('Haiku 5.5 thinking Off is valid only at low, medium or high effort.');
     if (opts.thinkingMode === 'budget' || (opts.thinkingBudget ?? 0) > 0) throw new Error('Haiku 5.5 does not support manual thinking budgets.');
-    if (opts.mcpServers?.length || opts.speed || opts.computerUse || opts.browserUse) throw new Error('Haiku 5.5 MCP roster binding/Fast Mode/computer/browser toolsets are not qualified in this transport; blocked before network or spend.');
+    if (opts.mcpServers?.length || opts.computerUse || opts.browserUse) throw new Error('Haiku 5.5 MCP roster binding/computer/browser toolsets are not qualified in this transport; blocked before network or spend.');
   }
   if (!opts.trace?.actionId) {
     opts = { ...opts, trace: { ...opts.trace, actionId: newActionId(opts.trace?.surface ?? 'anthropic') } };
@@ -683,6 +704,10 @@ export async function sendClaudeMessage(
   const convo: Array<Record<string, unknown>> = converted.map(m => ({ ...m }));
   const maxRounds = Math.max(1, opts.maxToolRounds ?? 6);
   let inputTokens = 0;
+  /* v6.8.8.12 s2A (A2): what ran, as Anthropic's `usage.speed` says it; until it does, what was sent. A turn that ran at
+     standard speed is never billed as fast. */
+  let reportedSpeed: string | undefined;
+  const ranFast = (): 'fast' | undefined => (claudeFastModeRequest(opts.model, opts.speed) && (reportedSpeed ?? 'fast') === 'fast' ? 'fast' : undefined);
   let outputTokens = 0;
   let cacheReadTokens = 0;
   let cacheCreationTokens = 0;
@@ -763,8 +788,10 @@ export async function sendClaudeMessage(
        Ty noticed the desktop app offers no Thinking toggle on Opus 5, Fable 5
        or Fable 5.1 and asked what the API actually supports. The rules are not
        uniform and every one of them returns a 400 rather than being ignored:
-         · Fable / Mythos — thinking is ALWAYS ON. They reject `disabled` AND
-           `enabled`. The correct request OMITS the field entirely.
+         · Fable / Mythos / Opus 5.5 — thinking is ALWAYS ON. They reject
+           `disabled` AND `enabled`; `{type:'adaptive'}` is accepted and asks
+           for nothing they don't already do (see ADAPTIVE_THINKING for why it
+           is sent).
          · Opus 5 — accepts `disabled` only at effort high or below; pairing it
            with xhigh or max is a 400.
          · Opus 4.7+ and all 5-series — reject `enabled` with budget_tokens;
@@ -772,15 +799,16 @@ export async function sendClaudeMessage(
        So this is now a decision per model rather than per mode, and where a
        mode cannot be honoured the field is omitted rather than sent to fail —
        omission is the documented way to get these models' default behaviour. */
-    const alwaysThinks = /(fable|mythos)/i.test(opts.model);
+    // Always-on by its contract or its family (`thinkingFor`): Fable, Mythos, Opus 5.5 and any model whose record says so.
+    const alwaysThinks = !thinkPolicy.supported && thinkPolicy.style === 'adaptive';
     const rejectsBudget = /(opus|sonnet|fable|mythos)-5|opus-4-[78]/i.test(opts.model);
     const disableNeedsLowEffort = /opus-5/i.test(opts.model);
     const bigEffort = wireEffort === 'xhigh' || wireEffort === 'max';
 
     let thinkingNotice: string | undefined;
     if (alwaysThinks) {
-      // Nothing to send: these models think without configuration, and any
-      // thinking field at all is rejected.
+      // They think without being asked; the field is here for `display` only.
+      body.thinking = { ...ADAPTIVE_THINKING };
     } else if (mode === 'off' && thinkPolicy.lowest === 'between_tools') {
       /* Sonnet 5.5 rejects `disabled` (400). "Off" is its LOWEST setting — `between_tools` — valid only at low/medium/high effort
          and carrying no other thinking field. xhigh/max cannot pair with it, so those stay adaptive (and say so). Effort is LOCKED
@@ -792,10 +820,10 @@ export async function sendClaudeMessage(
       const lockKey = opts.conversationKey ? `${opts.conversationKey}|${opts.model}` : undefined;
       if (lockKey && round === 0 && !converted.some(m => m.role === 'assistant')) resetBetweenToolsLock(lockKey);
       const d = betweenToolsDecision(lockKey, wireEffort || 'high');
-      body.thinking = d.mode === 'between_tools' ? { type: 'between_tools' } : { type: 'adaptive' };
+      body.thinking = d.mode === 'between_tools' ? { type: 'between_tools' } : { ...ADAPTIVE_THINKING };
       thinkingNotice = d.notice;
     } else if (mode === 'adaptive') {
-      body.thinking = { type: 'adaptive' };
+      body.thinking = { ...ADAPTIVE_THINKING };
     } else if (mode === 'off') {
       if (disableNeedsLowEffort && bigEffort) {
         // Asked to switch thinking off at an effort that forbids it. Honour the
@@ -815,10 +843,13 @@ export async function sendClaudeMessage(
       body.thinking = { type: 'enabled', budget_tokens: budget };
     } else if (mode === 'budget' && thinking) {
       // The budget form is gone on these; adaptive plus effort is its successor.
-      body.thinking = { type: 'adaptive' };
+      body.thinking = { ...ADAPTIVE_THINKING };
     }
     if (thinkingNotice && round === 0) (opts.onNotice ?? onChunk)(thinkingNotice);   // visible, in the reply — never a silent change to the request
-    if (wireEffort && wireEffort !== (verifiedAdaptiveDefault ? 'medium' : 'high')) {
+    /* v6.8.8.12 (0.1) — the effort is left out only when it IS this model's own default. Cause: "high" was left out for
+       every model but Haiku 5.5, and Opus 5.5 defaults to medium, so High on Opus 5.5 ran at medium. A record may ask for it on
+       every request (Opus 5.6, Sonnet 5.6: `effortOnEveryRequest`). */
+    if (wireEffort && (defaultContract?.effortOnEveryRequest || wireEffort !== (defaultContract?.defaultEffort ?? 'high'))) {
       body.output_config = { effort: wireEffort };
     }
 
@@ -871,7 +902,8 @@ export async function sendClaudeMessage(
     const wireBody = cachePlan.body;
     let attempt = 0;
     const endpoint = `${ANTHROPIC_API_BASE}/v1/messages`;
-    const rate = rateOrNull('anthropic', opts.model);
+    const fastRate = fast ? canonicalTextRates('anthropic', opts.model, 0, { fast: true })?.rates : null;
+    const rate: [number, number] | null = fastRate ? [fastRate.input, fastRate.output] : rateOrNull('anthropic', opts.model);
     const textEstimate = verifiedAdaptiveDefault ? boundedTextRequestUsd('anthropic', opts.model, wireBody) : estimateTextRequestUsd({
       inputChars: JSON.stringify(wireBody).length, maxOutputTokens: opts.maxTokens, rate,
     });
@@ -1008,6 +1040,7 @@ export async function sendClaudeMessage(
           };
           content_block?: { type?: string; name?: string; id?: string; input?: unknown; data?: string; tool_use_id?: string; content?: unknown; is_error?: boolean };
           message?: { usage?: {
+            speed?: string;
             input_tokens?: number; output_tokens?: number;
             cache_read_input_tokens?: number;
             cache_creation_input_tokens?: number;
@@ -1015,6 +1048,7 @@ export async function sendClaudeMessage(
             server_tool_use?: { web_search_requests?: number; web_fetch_requests?: number; code_execution_requests?: number };
           } };
           usage?: {
+            speed?: string;
             input_tokens?: number; output_tokens?: number;
             cache_read_input_tokens?: number;
             cache_creation_input_tokens?: number;
@@ -1027,6 +1061,7 @@ export async function sendClaudeMessage(
           case 'message_start':
             const haikuSplit = evt.message?.usage?.cache_creation;
             const haikuCreationReported = evt.message?.usage?.cache_creation_input_tokens ?? (verifiedAdaptiveDefault ? (haikuSplit?.ephemeral_5m_input_tokens ?? 0) + (haikuSplit?.ephemeral_1h_input_tokens ?? 0) : 0);
+            reportedSpeed = evt.message?.usage?.speed ?? reportedSpeed;
             // Input usage arrives here and only here. ACCUMULATED across rounds:
             // every round is a separate billed request, and reporting only the
             // last would under-count a tool-using turn.
@@ -1128,6 +1163,7 @@ export async function sendClaudeMessage(
               if(verifiedAdaptiveDefault&&(!Number.isInteger(count)||count<0))searchUsageInvalid=true;
               else{searchUsageObserved=true;roundWebSearchRequests=Math.max(roundWebSearchRequests,count);}
             }
+            reportedSpeed = evt.usage?.speed ?? reportedSpeed;
             if (evt.delta?.stop_reason) {
               stopReason = evt.delta.stop_reason;
               lastStopReason = stopReason;
@@ -1149,7 +1185,7 @@ export async function sendClaudeMessage(
     const roundCost = verifiedAdaptiveDefault && (!roundInputObserved || !roundOutputObserved || !roundCacheTtlKnown)
       ? { cost: 0, estimated: true, unknown: true as const }
       : claudeCost(opts.model, verifiedAdaptiveDefault ? totalPromptTokens : roundInputTokens, roundOutput, roundSawCacheFields
-        ? { cacheRead: roundCacheRead, cacheCreation: verifiedAdaptiveDefault ? roundCacheCreation - roundCacheCreation1h : roundCacheCreation, ...(verifiedAdaptiveDefault ? { cacheCreation1h: roundCacheCreation1h } : {}), speed: opts.speed } : { speed: opts.speed });
+        ? { cacheRead: roundCacheRead, cacheCreation: verifiedAdaptiveDefault ? roundCacheCreation - roundCacheCreation1h : roundCacheCreation, ...(verifiedAdaptiveDefault ? { cacheCreation1h: roundCacheCreation1h } : {}), speed: ranFast() } : { speed: ranFast() });
     if (roundWebSearchRequests > 0 && !observedSearchResult) opts.onToolEvent?.({id:`anthropic-search-${crypto.randomUUID()}`,tool:'web_search',status:'executed',title:'Search executed · no citations returned'});
     webSearchRequests += roundWebSearchRequests;
     const webSearchUsd = serviceCost('anthropic.web_search', roundWebSearchRequests)!; // $10 / 1,000 successful searches
@@ -1160,6 +1196,7 @@ export async function sendClaudeMessage(
     const receipt: UsageReceipt = {
       inputTokens: roundInputTokens + roundCacheRead + roundCacheCreation, cachedInputTokens: roundCacheRead, cacheWriteTokens: roundCacheCreation, outputTokens: roundOutput,
       ...(verifiedAdaptiveDefault ? { cacheWriteTokens: roundCacheCreation - roundCacheCreation1h, cacheWrite1hTokens: roundCacheCreation1h } : {}),
+      ...(claudeFastModeRequest(opts.model, opts.speed) ? { serviceTier: ranFast() ?? 'standard' } : {}),
       serviceUnits: roundWebSearchRequests ? { web_search_requests: roundWebSearchRequests } : undefined,
       usd: aggregateUnknown ? undefined : roundUsd, confidence: aggregateUnknown ? 'unknown' : roundCost.estimated ? 'estimated' : 'derived',
       source: searchUnresolved ? 'Provider search usage count missing/invalid; known token subtotal retained, aggregate fee unknown.' : runtimeUnresolved ? 'Standalone code runtime usage/allowance unverified; known token/search subtotal retained, aggregate cost unknown.' : roundCost.unknown
@@ -1247,8 +1284,8 @@ export async function sendClaudeMessage(
     return;
   }
   const { cost, estimated, unknown } = claudeCost(opts.model, inputTokens, outputTokens, sawCacheFields
-    ? { cacheRead: cacheReadTokens, cacheCreation: cacheCreationTokens, speed: opts.speed }
-    : { speed: opts.speed });
+    ? { cacheRead: cacheReadTokens, cacheCreation: cacheCreationTokens, speed: ranFast() }
+    : { speed: ranFast() });
   onDone({ inputTokens, outputTokens, cost: cost + serviceCost('anthropic.web_search', webSearchRequests)!, estimated, ...(unknown ? { missing: true } : {}), receipt: combineBillingReceipts(receipts) });
   if (lastStopReason) opts.onFinishReason?.(lastStopReason);
 }

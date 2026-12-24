@@ -63,11 +63,11 @@ await provesAsync({ claim: 'v6875.gate9.files_on_a_job', id: 'v6875.gate9.attach
   try {
     await click([...m.host.querySelectorAll('button')].find(b => b.textContent === '＋ New job'));
     const box = m.host.querySelector('[data-brief-box]')!;
-    assert.match(box.querySelector('[data-attach-limits]')!.textContent!, /Text files .* up to 256 KB each; PDF and Word \(\.docx\) files up to 10\.0 MB and 300 pages each\. 8 files and 20\.0 MB in all\./, 'the limits are stated');
+    assert.match(box.querySelector('[data-attach-limits]')!.textContent!, /Text files .* up to 256 KB each; PDF and Word \(\.docx\) files up to 10\.0 MB and 300 pages each; pictures \(png, jpg, webp, gif\) up to 10\.0 MB each\. 8 files and 20\.0 MB in all\./, 'the limits are stated');
     assert.match(box.querySelector('[data-procedures-line]')!.textContent!, /Saved procedures: none yet · Manage/);
-    await pick(box.querySelector('[data-attach-input="box"]'), [new File(['dish,price\nsoup,12\n'], 'menu.csv'), new File(['x'], 'photo.png')]);
+    await pick(box.querySelector('[data-attach-input="box"]'), [new File(['dish,price\nsoup,12\n'], 'menu.csv'), new File(['x'], 'photo.bmp')]);
     assert.deepEqual([...box.querySelectorAll('[data-attach-file]')].map(e => e.getAttribute('data-attach-file')), ['menu.csv'], 'the picked text file is listed');
-    assert.match(box.querySelector('[data-attach-problem]')!.textContent!, /photo\.png is not a file the crew can read/, 'a refused file is named with why');
+    assert.match(box.querySelector('[data-attach-problem]')!.textContent!, /photo\.bmp is not a file the crew can read/, 'a refused file is named with why');
     await drop(box, [new File(['# Notes'], 'notes.md')]);
     assert.deepEqual([...box.querySelectorAll('[data-attach-file]')].map(e => e.getAttribute('data-attach-file')), ['menu.csv', 'notes.md'], 'a dropped file joins them');
     assert.match(box.querySelector('[data-attach-note]')!.textContent!, /The Lead sees their names when it plans; their contents stay on this Mac until you press Go/);

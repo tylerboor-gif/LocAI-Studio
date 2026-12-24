@@ -35,6 +35,9 @@ const crew = () => [role('lead', 'kimi', 'kimi-k3', { kind: 'lead', name: 'Lead'
 const criterion = (id: string, covers: number[]) => ({ id, statement: `The note says ${id}.`, evidenceKind: 'content', verification: 'Read the note.', required: true, mechanism: 'reviewer', covers });
 const settings = { output: 'job', maxParallel: 1, jobCeilingUsd: 0, reviewPolicy: 'off', reviewGate: false, compactAtEnd: false, maxRepairs: 0, allowUnknownSpend: true } as never;
 const planned = (id: string) => until(() => J(id).status === 'planned' || !!J(id).planFailure, 'the plan landed');
+/* v6.8.8.12 s1: a task is done before its run is: the run still closes the job. Taking the job away then crashed the run (`runJob`
+   reading a job that is gone; 4 of 8 with four copies at once, on v6.8.8.11 too). The job list is replaced only when no run is left. */
+const runsEnded = () => until(() => getJobs().every(j => !isJobRunning(j.id)), 'every earlier run ended');
 const PLAN = (extra: Record<string, unknown> = {}, detail = 'Write a short note from the attached file.') => ({ tasks: [{ title: 'Write the note', detail, role: 'writer', dependsOn: [] }], acceptanceCriteria: [criterion('c1', [1])], ...extra });
 
 /** Planning replies scripted in order; a second opinion answers with concerns (or waits on `hold`); workers answer plainly. */
@@ -96,7 +99,7 @@ await provesAsync({ claim: 'v6875.gate9.files_on_a_job', id: 'v6875.gate9.box_fi
 });
 
 proves({ claim: 'v6875.gate9.files_on_a_job', id: 'v6875.gate9.size_and_type_limits', evidence: 'production-behavior', sourceRef: 'hubJobFiles.attachProblem / mergeWithinLimits / readAttachments' }, () => {
-  assert.match(attachProblem('photo.png', 10)!, /photo\.png is not a file the crew can read\. Text files .* PDF and Word \(\.docx\) files up to 10\.0 MB and 300 pages each\. 8 files and 20\.0 MB in all\./);
+  assert.match(attachProblem('photo.bmp', 10)!, /photo\.bmp is not a file the crew can read\. Text files .* PDF and Word \(\.docx\) files up to 10\.0 MB and 300 pages each; pictures \(png, jpg, webp, gif\) up to 10\.0 MB each\. 8 files and 20\.0 MB in all\./);
   assert.match(attachProblem('big.txt', ATTACH_LIMITS.textBytes + 1)!, /the limit for a text file is 256 KB/);
   assert.match(attachProblem('big.pdf', ATTACH_LIMITS.documentBytes + 1)!, /the limit for a PDF is 10\.0 MB/);
   assert.match(attachProblem('cv.doc', 10)!, /older Word file \(\.doc\).*Save it as \.docx or PDF/);
@@ -129,7 +132,7 @@ await provesAsync({ claim: 'v6875.gate9.files_on_a_job', id: 'v6875.gate9.thread
   const after = await cmd.attach(id, [{ name: 'b.md', text: 'beta', bytes: 4 }]);
   assert.equal(after.held, false, 'after Go the press lets the crew read it at once');
   assert.deepEqual((await listJobFiles(id)).filter(f => f.role === 'input').map(f => f.name).sort(), ['a.md', 'b.md']);
-  assert.equal((await cmd.attach(id, [{ name: 'c.png', text: 'x', bytes: 1 }])).ok, false, 'limits hold in the thread too');
+  assert.equal((await cmd.attach(id, [{ name: 'c.bmp', text: 'x', bytes: 1 }])).ok, false, 'limits hold in the thread too');
 });
 
 await provesAsync({ claim: 'v6875.gate9.files_on_a_job', id: 'v6875.gate9.stop_during_go_handover_starts_nothing', evidence: 'production-behavior', sourceRef: 'hubCommands.go (preparing) / hubCommands.stop' }, async () => {
@@ -246,6 +249,7 @@ await provesAsync({ claim: 'v6875.gate9.saved_procedures', id: 'v6875.gate9.save
   /* Ty, 2026-11-19: a ticket job ends in a draft pull request reviewed in GitHub; once it exists, how it was done can be saved. */
   const ticket: HubJob = { ...base, id: 'ticket-job', name: 'Fix the video words', events: [], tasks: [task({})],
     build: { ticket: { id: 't1', number: 7, title: 'Video words' }, rootId: 'self', receipts: [], events: [{ at: 1, kind: 'receipt', ok: false, gate: 'test', text: 'npm test failed in video.ts' }], pr: { at: 2, number: 12, url: 'https://example.invalid/pr/12', draft: true, target: 'main', branch: 'locai/issue-7' } } as never };
+  await runsEnded();
   setJobs([accepted, notYet, ticket]);
   const cmd = hubCommands(engine([]).deps);
   assert.equal(cmd.draftProcedure('not-yet').ok, false, 'only after you accept the job');

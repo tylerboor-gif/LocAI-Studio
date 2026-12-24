@@ -1723,3 +1723,144 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `tests/mounted-ui/v6889-s6-gate-0b-ui.tsx` | Rewrite (heading), rule 19 | With a local deep brain the parameters are headed by that model's label. |
 | `tests/mounted-ui/v6887-s5-spoken-level.tsx` | Rewrite (words), rule 19 | The level note is one short line; where it starts, why, the record's default and his pick holding are still proven. |
 | `tests/live-session/v6889-s4-gate-g.ts`, `tests/mounted-ui/v6889-s1-gate-c-ui.tsx` | Rewrite (label and line), rule 19 | "uses her tools", no longer "(trial)", with its shorter line. |
+
+## v6.8.8.12 session 1, Gate 0
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/provider-wire/v68812-thinking-display.ts` | Keep (new) | On the request body: every adaptive request carries `display: "summarized"`, the always-thinking models included (Opus 5.5 and Fable were sent no thinking field); `between_tools`, `disabled` and a fixed budget carry none; the effort is left out only when it is the model's own default (High on Opus 5.5 is sent); TIA's paid turn streams `thought` frames; a signed block is replayed unchanged. |
+| `tests/mounted-ui/v68812-stage-line.tsx` | Keep (new) | A read under 350 ms never shows on the stage and leaves no timer, a shown line goes to the next without blinking, Mini TIA's line is immediate, the readout's figures are named for their widths. |
+| `tests/provider-wire/anthropic-cache-wire.ts` and its golden | Rewrite (one field), rule 19 | The wire is still compared byte for byte; the golden's five `thinking` objects gained `display`, nothing else. |
+| `tests/provider-wire/v687-fable52-terra.ts`, `tests/exact-models/sonnet-5-5-contract.ts` | Rewrite (one field), rule 19 | "No thinking field" is now exactly adaptive with its summary; everything else about both contracts is as it was. |
+| `tests/live-session/v68810-z0-stage-brief.ts`, `tests/live-session/v68811-s2-gate-a.ts` | Rewrite (delay), rule 19 | Which work reaches the stage is checked with no delay, so a missing line is never the delay's doing. |
+| `tests/ui-honesty/approval-resolvers.tsx` | Rewrite (waiting) | Waits for the page's state (at most 5 s) instead of 30 ms; 18 of 18 with six copies at once. |
+
+## v6.8.8.12 session 1, Gate A
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/live-session/v68812-a1-mind-without-hub.ts` | Keep (new) | From `tai/host.ts`, static and dynamic imports followed: `hub.ts` and the Hub's pages are unreachable, and the chain is named if they ever are; `modelNames.ts` imports nothing and finds a model by its full or short name; the clean-up look reads job history through the seam, and none without the Hub. |
+| `tests/hub-execution/v68812-a2-review-card.ts` | Keep (new) | A review card for a web result, a code change, files and an answer: revision, content hash, checks, workers, spend and actions from the job's own record; Accept and Revise refused with the reason when the revision or content moved, from the commands and from the mounted result card. |
+| `tests/live-session/v68812-a3-needs.ts` | Keep (new) | The needs list (once per thing, now before soon, one source never clears another's); the Hub's, the approval card's, the bookings' and the automations' needs, each cleared by its answer; the notice under the speak-up setting and quiet hours, never for a job TIA started; a click opens the exact job, also after a reload. |
+| `scripts/tai-standing/notifyClicks.test.mjs` | Keep (one added) | With no page open, a click on a notice about one thing waits for the page that opens; any other does not. |
+| `tests/exact-models/v68812-intake-preflight.ts` | Keep (new) | Opus 5.6 and GPT-6.3 Astra (made-up figures for Astra) from detected to one Hub job; with one record each: no gap but the request-shape test, the right request bodies, cache reads priced from the record, TIA's paid picker lists Opus 5.6 with no edit. |
+| `tests/live-session/v688-gate-a-analyst.ts` | Rewrite (allow-list), rule 19 | The analyst's core may import `modelNames.ts` (a leaf); a type import is not an import. What it must never import is unchanged. |
+| `tests/live-session/v6881-gate-b.ts` | Rewrite (path), rule 19 | The name match is read from `modelNames.ts`. |
+| `tests/live-session/v68811-s5-gate-0.ts`, `tests/live-session/v6887-s3-paid-brain.ts`, `tests/live-session/v6887-s4-paid-brain.ts`, `tests/mounted-ui/v6887-s4-paid-card.tsx` | Rewrite (line-up), rule 19 | Ty's line-up is checked in its order among what is offered: a model the Hub wires in is listed too, and no longer turns them red. |
+
+## v6.8.8.12 session 1, Gate B
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/hub-execution/v68812-b-new-job.ts` | Keep (new) | The four figures (goal, crew, sources, planning estimate) and the one thing that still needs Ty; the goal's sentence about attached files, once and in step with them; pictures kept as bytes and never read as words; a discarded draft's held bytes go with it. |
+| `tests/mounted-ui/v68812-b-new-job-ui.tsx` | Keep (new) | The New job page on the real Hub: every choice reaches the created job; Full Send armed only after its confirm; files, pictures, a folder and one audio file, each held on this Mac or refused by name; a build plan; a draft's own team kept; a seeded page's files carried over. |
+| `tests/mounted-ui/v68812-b-layout.tsx` | Keep (new) | In headless Chrome: two columns down to 720 px of page and one below, nothing wider than the page and no control clipped, light and dark; the stage's readout keeps its width as its figures change. |
+| `tests/mounted-ui/draft-header-pill.tsx`, `tests/mounted-ui/hub-product-truth.tsx`, `tests/mounted-ui/mission-control-composition.tsx`, `tests/mounted-ui/product-truth.tsx`, `tests/mounted-ui/stabilization-controls.tsx`, `tests/mounted-ui/v6821-guided-draft.tsx`, `tests/recovery-review/discard-draft.tsx`, `tests/mounted-ui/v6834-inspector-ownership.tsx`, `tests/mounted-ui/v6853-dock-placement.tsx` | Rewrite (the page's markup), rule 19 | The New job page moved and was rebuilt; what each protects (the durable draft as the one authority on Project and sources, a kept team, legacy spend authority, choices kept while recovery is off, discard clearing everything) is proven on the new page. `draft-header-pill` no longer proves a centred progress track and a blurred action cluster: the locked strip has neither. |
+| `tests/mounted-ui/v6821-spending-posture.tsx` | Rewrite (switches), rule 19 | Full Send's two confirmations are switches, no longer checkboxes; nothing is armed without them, as before. |
+| `tests/hub-execution/v6875-gate9.ts`, `tests/mounted-ui/v6875-gate9.tsx` | Rewrite (file types), rule 19 | Pictures can be attached now; the refusal is proven on a type that still can't be. The first also waits for every earlier run to end before it replaces the job list (it crashed 4 of 8 times under load, on v6.8.8.11 too; 12 of 12 now). |
+
+## v6.8.8.12 session 2A, Gate 0
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/hub-execution/v68812-s2a-decide.ts` | Keep (new) | The state pill's answer (`hubCommands.decide`) is recorded on the results that were shown, and refused with the reason, nothing recorded, when one moved, went or is new. |
+| `tests/mounted-ui/v68812-s2a-mission.tsx` | Keep (new) | Every Discard draft leaves the hand set-up; one "Needs you" pill, each job once; the decision panel checks what was seen; ExecutionControl's LocAI menus, usable from their popovers. |
+| `tests/mounted-ui/v68812-s2a-thought-mount.tsx` | Keep (new) | No layout read in the commit that mounts the Thought pill, none for a popover nobody opened; an opened one is still placed. |
+| `tests/hub-execution/v68812-s2a-branches.tsx` | Keep (new) | The chosen branch from the box and the Repository source, through the stage request, to the publisher's `base` and `baseCheck`; no choice behaves as before. |
+| `scripts/github/gitCopy.test.mjs`, `scripts/heal/session.test.mjs` | Keep (added) | Which branches are offered and which commit each means; a copy made from a chosen branch leaves the folder's HEAD, branch and uncommitted files untouched; an unknown branch is refused. |
+| `tests/recovery-review/owner-decision.tsx`, `tests/surface-parity/control-coherence.tsx`, `tests/mounted-ui/workspace-recovery.tsx`, `tests/mounted-ui/v68812-b-new-job-ui.tsx` | Rewrite (menus), rule 19 | The browser's own dropdowns became LocAI's `Select`; what each choice does is proven as before. |
+
+## v6.8.8.12 session 2A, Gate A
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/provider-wire/v68812-s2a-grok-effort.ts` | Keep (new) | On the request body, both endpoints: Grok 4.7 sends low, medium, high and xhigh; 4.3, 4.5 and 4.6 as before; 4.20 and undocumented ids send none and keep their temperature. |
+| `tests/provider-wire/v68812-s2a-fast-mode-wire.ts` | Keep (new) | On the request body, three providers: fast mode only for the exact models that have it (Opus 5.5 on, Opus 5.6 off), kept through a tool continuation, billed by what the provider says ran. |
+| `tests/pricing/v68812-s2a-fast-mode-pricing.ts` | Keep (new) | The fast rate of every offered model, with cache and long context; none for any other; reserved at the fast price. |
+| `tests/mounted-ui/v68812-s2a-fast-mode-ui.tsx` | Keep (new) | The switch on a Hub seat, in both Interact rails and under TIA's paid brain; a fast seat's estimate doubles. |
+| `tests/exact-models/v687-fable52-terra-contracts.ts`, `tests/provider-wire/v687-fable52-terra.ts` | Rewrite (fast mode), rule 19 | Fable 5.2's fast mode is offered now ($16/$80) and never sent unasked; every other promise of both contracts is as it was. |
+| `tests/provider-wire/opus-fast-mode.ts`, `tests/provider-wire/v6834-haiku55.ts`, `tests/provider-wire/economics-optimization-off.ts` | Rewrite (one case each), rule 19 | The model without fast mode is Opus 5.6; a speed asked of Haiku is dropped, not refused; a receipt that says `priority` is priced (2×) instead of unknown. |
+
+## v6.8.8.12 session 2A, Gate B
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/provider-wire/v68812-s2a-gemini-decision.ts` | Keep (new) | Gemini Decision 2 on the wire: body, header, address, every malformed reply refused, both safety forms, cost, ledger and ceiling; nothing sent with Zero-egress on, local-only, a blocked provider or no key; GPT-6 Luna's own call unchanged. |
+| `tests/live-session/v68812-s2a-decision-lab.tsx` | Keep (new) | The new candidate in a new and in an old lab; each judge is given its own key and never the other's; an audition end to end; Compare against Luna; the preferences. |
+| `tests/live-session/v68812-s2a-decision-check.ts` | Keep (new) | Who judges and when it cannot (damaged cloud settings count as Zero-egress); how sure reads; bounded before it is sent; only the pages' passages are sent; an old answer never vouches for changed facts. |
+| `tests/hub-execution/v68812-s2a-plan-check.tsx` | Keep (new) | Off by default; once per plan; an audio task on a text-only seat is flagged from LocAI's own record; no file contents; Go never waits; one preference in both places. |
+| `tests/mounted-ui/v68812-s2a-new-models.tsx`, `tests/mounted-ui/v68812-s2a-new-models-layout.tsx` (with `tests/support/new-models-layout/`) | Keep (new) | One primary per card, the first asks TIA; research drafts only under "More ways"; picking redraws one card; one, two and three columns and a foot bar with nothing under it, light and dark, in headless Chrome. |
+| `tests/storage-integrity/governor-evidence-integrity.tsx` | Rewrite (one entry, stricter), Governor invariant | Ty's kickoff has the Decision check use the cloud judges: exactly `decisionCheck.ts` may. Added: the new judge counts as decision authority, and nothing that commands, runs or settles a job may know of the check. |
+| `tests/mounted-ui/v6872-new-models.tsx`, `tests/mounted-ui/v688-gate-a-proposals.tsx` | Rewrite (first step, picking), rule 19 | The first step's button asks TIA and routes nothing; the research route is proven from "More ways"; the switch is a button. The card's long "how facts are read" sentence is gone. |
+| `tests/live-session/v684-qwen-governor-tools.ts`, `tests/mounted-ui/v6885-s5-sol-astra-items.tsx` | Rewrite (list, sheet), rule 19 | A new lab's candidates include Gemini Decision 2; the bar's layer is read from the sheet that holds it now. |
+
+## v6.8.8.12 session 2B, Gate 0
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/provider-wire/v68812-s2b-speed-tiers.ts` | Keep (new) | On the request body: GPT-6.2 Sol and Astra Fast, Grok 4.7 Priority on both endpoints, only when asked; reserved at double, billed by the tier the reply names or xAI's own cost; Grok 4.7 Fast never offered. |
+| `tests/mounted-ui/v68812-s2b-mission.tsx` | Keep (new) | "Quick box" keeps the draft; Decision check in the box shares the one preference; the judge menu; an open job says its next step once; the spend line's parts. |
+| `tests/mounted-ui/v68812-s2b-new-models.tsx` | Keep (new) | A fact for one model redraws one card; twelve cards first, "Show all" and search reach the rest; untouched parameter tables are folded. |
+| `tests/live-session/v68812-s2b-deep-facts.ts` | Keep (new) | Which brain reads the facts; Zero-egress and spending switches honoured; a look-up she starts herself never spends on his key; API pages before marketing; prose refused in structured fields. |
+| `tests/mounted-ui/v68812-s2b-research-pill.tsx` | Keep (new) | Mini TIA's pill and ring show while she looks something up and go when it ends, however it ends. |
+| `tests/provider-wire/v68812-s2a-fast-mode-wire.ts`, `tests/pricing/v68812-s2a-fast-mode-pricing.ts`, `tests/mounted-ui/v68812-s2a-fast-mode-ui.tsx`, `tests/provider-wire/opus-fast-mode.ts`, `tests/pricing/frontier-pricing.ts`, `tests/provider-wire/economics-optimization-off.ts`, `tests/provider-wire/v6886-gpt-6-2-astra.ts`, `tests/exact-models/v6885-s5-price-modes.tsx` | Rewrite (three models), rule 19 | GPT-6.2 Sol, Astra and Grok 4.7 have a speed tier now; every other model is as it was. |
+| `tests/mounted-ui/v6875-hub-next-step.tsx`, `tests/mounted-ui/v6875-hub-shell.tsx`, `tests/mounted-ui/v688-gate0.tsx`, `tests/mounted-ui/v6885-s3-gate-u.tsx`, `tests/mounted-ui/v68812-s2a-mission.tsx`, `tests/mounted-ui/cohesion-polish.tsx`, `tests/model-discovery/lifecycle-registry.tsx` | Rewrite (one notice, the pulse's scope), rule 19 | An open job no longer says the same thing three times; the pulse belongs to the next-step buttons only. |
+| `tests/live-session/v688-gate-a-analyst.ts` | Rewrite (one entry), privacy | Only `deepAsk.ts` may reach a paid or private cloud, only for the model packet; clean-up proposals stay on Apple's on-device model. |
+| `tests/mounted-ui/v6872-new-models.tsx`, `tests/hub-execution/v6885-gate-b-wire-fields.ts`, `tests/mounted-ui/tai-companion.tsx`, `scripts/locai-pcc-account.test.mjs`, `scripts/locai-pcc-service.test.mjs` | Rewrite (folds, purpose), rule 19 | Parameters open from their fold; the private cloud knows the purpose `facts`, counted as a check. |
+
+## v6.8.8.12 session 2B, Gate A
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/hub-execution/v68812-s2b-seats.tsx` | Keep (new) | Designer and Researcher; Researcher never writes; jobs and presets saved with "UI / UX Design" still resolve; his own preset of the same name is kept as "(yours)"; a swapped seat and a preset's crew reach the created job. |
+| `tests/mounted-ui/v68812-s2b-squad.tsx` | Keep (new) | Six party cards, swap and reset, in and out of the party, "Send party to a new job", crews for job presets, the Legacy fold and search. |
+| `tests/exact-models/v68812-s2b-model-sheet.ts` | Keep (new) | Figures from the exact record first; Proven only from LocAI's own runs, never from a document; the newest of each line in front. |
+| `tests/mounted-ui/v68812-s2b-squad-layout.tsx` (with `tests/support/squad-layout/`) | Keep (new) | In headless Chrome at three widths, light and dark: nothing overflows, skill chips readable. |
+| `tests/benchmark-canaries/runtime-verifier-truth.tsx` | Rewrite (a name), rule 19 | The seat is called Designer; the claim is the same. |
+
+## v6.8.8.12 session 2B, Gate B
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/provider-wire/v68812-s2b-actions-service.ts` | Keep (new), security | Which Actions addresses the launcher may call; a start needs a workflow that is in this checkout, a usable branch and declared inputs, or nothing is sent; the named faults, the token message included; the token is in no reply. |
+| `scripts/github/workflows.test.mjs` | Keep (new) | Every real workflow file and its inputs are read, none is run; unreadable files are not startable. |
+| `tests/work-queue/v68812-s2b-actions-routes.ts` | Keep (new), security | Client header and loopback on reads; capability and origin on start and cancel. |
+| `tests/mounted-ui/v68812-s2b-actions-runner.tsx` | Keep (new) | The page on the real routes and service: menus, inputs, one start, runs, steps, the log only on ask, polling only while something runs and the page is seen. Bundles Test Bench for the browser: no `node:*` import and nothing from `scripts/github/`. |
+| `tests/mounted-ui/v68812-s2b-actions-layout.tsx` (with `tests/support/actions-layout/`) | Keep (new) | In headless Chrome: two columns from 1440 px, nothing wider than the page, light and dark. |
+| `tests/work-queue/v6884-gate-c-publisher.ts` | Rewrite (one allowlist check), security | Exactly the new reads and the two writes are allowed; every other refusal is as it was. |
+| `tests/mounted-ui/v68812-s2a-new-models.tsx` | Rewrite (one wait) | The Decision check's rows are awaited, no longer read after a fixed time; it failed once beside others on the CI Mac. |
+
+## v6.8.8.12 session 3, Gate 0
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/live-session/v68812-s3-notices.ts` | Keep (new) | What already waits at the first read or when the watcher starts is never announced; one notice per job for all its reasons; a new reason on an old job notifies and its click opens it; a Save sheet's focus loss is not leaving LocAI. |
+| `tests/mounted-ui/v68812-s3-hub-session-chip.tsx` | Keep (new) | The Hub total is the sum of its parts; a sub-cent cost is never $0.00; unpriced calls are counted; the chip's title, popover and Escape; a real Decision check reaches it. |
+| `scripts/github/workflows.test.mjs` | Keep, extended | Blocked by file name and by each release command or action, continued lines too; reading a release is not; this checkout's three blocked files. |
+| `tests/provider-wire/v68812-s2b-actions-service.ts` | Keep, extended, security | A blocked workflow is refused (403, its reason) and nothing is sent. |
+| `tests/mounted-ui/v68812-s2b-actions-runner.tsx` | Keep, extended | Blocked ones are absent by default, listed off with the reason when all are shown, and never the chosen one. |
+
+## v6.8.8.12 session 3, Gate B
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/mounted-ui/v68812-s3-squad.tsx` | Keep (new) | Three tabs, a saved "presets" link opens Squad; a role and a job preset made, copied, changed and deleted on Squad with every field; Repositories & Backups; "Use for role"; a click on a seat then a model equips exactly that seat. |
+| `tests/mounted-ui/v68812-s3-ci-monitor.tsx` | Keep (new) | Step names (no pinned commit) and GitHub's own steps folded; 20 s idle, 5 s live, nothing behind another page or tab; the run's hero, "Running now", logs only when asked, the first failed job's opened by itself. |
+| `tests/mounted-ui/v68812-s2b-actions-runner.tsx` | Rewrite (polling, rows), rule 19 | Idle is a slow watch, no longer silence; steps are rows and the run's bar is in its head; a failed job's log opens by itself, and no other is read. |
+| `tests/mounted-ui/v68812-s2b-actions-layout.tsx` (with `tests/support/actions-layout/`) | Rewrite (measures), rule 19 | The real step names; the run's bar (80% going, 90% failed), "Running now", nothing wider than its card. |
+| `tests/mounted-ui/v68812-s2b-squad-layout.tsx` (with `tests/support/squad-layout/`) | Keep, extended | Click-to-equip in the browser: the whole card picks the seat, the banner stays in sight, nothing gets wider. |
+| `tests/mounted-ui/product-truth.tsx`, `tests/mounted-ui/ledger-visuals.tsx`, `tests/mounted-ui/v6872-new-models.tsx` | Rewrite (tabs), rule 19 | "Presets & Repository" is retired: three Squad tabs; the views are still exclusive and the header still follows the choice. |
+
+
+## v6.8.8.12 Gate Z.0
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/exact-models/claude-opus-5-6-contract.ts`, `tests/exact-models/claude-sonnet-5-6-contract.ts` (with `tests/support/claude56Contract.ts`) | Keep (new) | Each model's facts and prices in every table; zero integration gaps, all six chat surfaces, TIA's paid list; on the wire, for every thinking setting and effort: adaptive with its summary and the effort stated, never disabled, between_tools, a budget, a temperature or speed; the computer toolset; no forced tool; signed thinking replayed unchanged. |
+| `tests/hub-execution/v68812-z0-search.ts` | Keep (new) | A workspace search is `file:line: snippet`, at most 6,000 characters, with the total and how to narrow it; the Hub and Interact are handed that text from a real index; Windows line ends. |
+| `tests/provider-wire/v68812-z0-tool-loop-reserve.ts` | Keep (new), money | A Gemini tool loop's middle steps send and reserve their own cap on what Google counted; refused before sending when that does not fit; the byte bound when usage is missing; one re-ask of an empty cut-off. |
+| `tests/provider-wire/v68812-z0-grok-hub-seat.ts` | Keep (new), money | Grok 4.7 under Hard stop: held at its whole window ($3.00, $4.40 long), sent once, settled at cost; refused with $2 left; another provider's unproven cap still refused; a task that declares no need is sent xAI's own default as its cap. |
+| `tests/hub-execution/v68812-z0-recovery.tsx` | Keep (new) | One model is one writing task; an unknown cost is not called a spend ceiling; another model on a blocked seat keeps the plan and offers Go, with no planning call. |
+| `tests/exact-models/v68812-intake-preflight.ts`, `tests/provider-wire/v68812-s3-fact-reader.ts`, `tests/mounted-ui/v68812-s3-new-models-card.tsx`, `tests/mounted-ui/v68812-s2a-new-models-layout.tsx` (with `tests/support/modelPages.ts`, `tests/support/new-models-layout/`) | Rewrite (fixture), rule 19 | Opus 5.6 was their model "not wired in yet". It is a made-up Claude Opus 9.9 now, which no job will wire in; every promise is as it was. |
+| `tests/exact-models/v68812-s2b-model-sheet.ts`, `tests/mounted-ui/v68812-s2b-squad.tsx`, `tests/mounted-ui/v68812-s3-squad.tsx` | Rewrite (newest models), rule 19 | The 5.6 models are in front of Squad's bench; Opus 5.5 and Sonnet 5.5 are in the older list. |
+| `tests/mounted-ui/v6887-s4-paid-card.tsx`, `tests/mounted-ui/v6887-s5-spoken-level.tsx` | Rewrite (newest models), rule 19 | TIA's paid list has ten models and pins Opus 5.6 first; its Claude default is still Sonnet 5.5. |

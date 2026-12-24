@@ -56,7 +56,6 @@
 .hub-stages li.future > button { cursor: not-allowed; opacity: .55; }
 .hub-recovery { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 11px; margin-bottom: 9px; border: 1px solid color-mix(in srgb, var(--amber) 48%, var(--border)); border-radius: 11px; background: color-mix(in srgb, var(--amber) 9%, var(--bg2)); color: var(--text-dim); font-size: 11.5px; }
 .hub-recovery .btn { font-size: 10.5px; padding: 3px 9px; }
-.hub-composer { background: color-mix(in srgb, var(--accent) 5%, var(--glass, var(--bg2))); border-radius: 18px; box-shadow: 0 14px 36px rgba(0,0,0,.11); }
 .hub-jobs > .btn-primary { border-radius: 999px; background: color-mix(in srgb, var(--accent) 82%, var(--bg2)); box-shadow: 0 7px 20px color-mix(in srgb, var(--accent) 18%, transparent); }
 
 /* Account content participates in the page scroller rather than creating a

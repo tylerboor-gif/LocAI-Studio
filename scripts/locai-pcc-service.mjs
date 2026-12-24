@@ -106,7 +106,7 @@ export function fitMessages(messages, budget = PCC_PROMPT_BUDGET_CHARS) {
   return size(out) > budget ? null : { messages: out, dropped, chars: size(out) };
 }
 /** Purposes a call may name (they label receipts and the usage log; nothing else). */
-const PURPOSES = new Set(['turn', 'escalation', 'probe', 'checkup', 'sleep', 'test', /* v6.8.8.7 s3 (F5): the launcher's own proving call at start */ 'prove']);
+const PURPOSES = new Set(['turn', 'escalation', 'probe', 'checkup', 'sleep', 'test', 'facts', /* v6.8.8.7 s3 (F5): the launcher's own proving call at start */ 'prove']);
 /** v6.8.8.7 s3 (F4): a conversation's id as the usage log keeps it (an id, never text). Pure. */
 export const conversationIdOf = (v) => (typeof v === 'string' && /^[\w.:-]{1,64}$/.test(v) ? v : null);
 
@@ -172,7 +172,7 @@ export const backoffFor = (attempt) => RESTART_BACKOFF_MS[Math.min(Math.max(0, a
 export const dayOf = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const median = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2); };
 
-const CHECK_PURPOSES = new Set(['checkup', 'probe', 'test']);
+const CHECK_PURPOSES = new Set(['checkup', 'probe', 'test', /* v6.8.8.12 s2B: a new model's pages read for its facts */ 'facts']);
 /** "Private cloud today" from the log's rows: calls today, Apple's last state and when it last changed. Pure. */
 export function todayOf(rows, now) {
   const today = dayOf(now), mine = rows.filter(r => dayOf(r.at) === today);

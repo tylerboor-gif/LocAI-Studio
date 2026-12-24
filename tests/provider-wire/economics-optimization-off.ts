@@ -61,6 +61,18 @@ await provesAsync({ claim: ['eco.hub_operates_regardless', 'eco.standard_path_pr
     const gb = (got.rates as Array<{ m: string; mode: Record<string, boolean>; r: { ok: boolean; rates?: { input: number; output: number } } }>).find(x => x.m === 'grok-4.7' && x.mode.batch && !x.mode.fast)!;
     assert.ok(gb.r.ok && Math.abs(gb.r.rates!.input - 1.6) < 1e-9 && Math.abs(gb.r.rates!.output - 4.8) < 1e-9, 'grok-4.7 batch is priced 1.6 / 4.8');
     Object.assign(gb, (golden.rates as typeof got.rates as Array<{ m: string; mode: Record<string, boolean> }>).find(x => x.m === 'grok-4.7' && x.mode.batch && !x.mode.fast));
+    /* v6.8.8.12 s2B: xAI's Priority gave Grok 4.7 a fast price (2x); the golden has both fast rows refused. Checked here, then compared as the golden. */
+    type Row = { m: string; mode: Record<string, boolean>; r: { ok: boolean; rates?: { input: number; output: number; cachedInput?: number } } };
+    for (const batch of [false, true]) {
+      const at = (rows: Row[]) => rows.find(x => x.m === 'grok-4.7' && !!x.mode.fast && !!x.mode.batch === batch)!;
+      const row = at(got.rates);
+      if (batch) assert.equal(row.r.ok, false, 'grok-4.7 Priority with Batch is still refused');
+      else assert.deepEqual([row.r.ok, row.r.rates?.input, row.r.rates?.output, row.r.rates?.cachedInput], [true, 4, 12, 1], 'grok-4.7 Priority is twice standard');
+      Object.assign(row, at(golden.rates as Row[]));
+    }
+    /* v6.8.8.12 s2A: a reply that says `priority` is OpenAI's older name of the fast tier and costs 2x; the golden has it as unknown (null). */
+    assert.ok(Math.abs(got.frontier[3] - 0.05) < 1e-9, 'gpt-6-sol on the priority tier is priced at twice standard');
+    got.frontier[3] = golden.frontier[3];
     const d = diff(JSON.parse(JSON.stringify(got).split('Fast Mode + Batch is unsupported for Claude Opus 5.5').join('Fast Mode + Batch is not documented for Claude Opus 5.5')), golden);
     assert.equal(d, null, `optimizer state "${name}" diverged from the v6.8.3.1 standard path: ${d}`);
   }
@@ -162,7 +174,10 @@ proves({ claim: ['eco.receipt_projection'], id: 'v6832.b.settlement_waterfall_tr
   assert.equal(read.savingsConfidence, 'derived'); assert.ok(read.cacheReadDeltaUsd! < 0); assert.equal(read.modePriceDeltaUsd, 0); assert.equal(read.processingModeConfirmed, 'not reported');
   const flex = settlementEconomics('openai', 'gpt-6-sol', { inputTokens: 10_000, outputTokens: 500, serviceTier: 'flex', confidence: 'derived' });
   assert.ok(flex.modePriceDeltaUsd! < 0, 'mode delta separate from cache'); assert.equal(flex.cacheReadDeltaUsd, 0, 'no cache counted twice');
-  const unknownTier = settlementEconomics('openai', 'gpt-6-sol', { inputTokens: 10, outputTokens: 5, serviceTier: 'priority', confidence: 'derived' });
+  /* v6.8.8.12 s2B: `priority` is a recognized tier (xAI's name, and OpenAI's older one): the fast price, not unknown. */
+  const priority = settlementEconomics('openai', 'gpt-6-sol', { inputTokens: 10, outputTokens: 5, serviceTier: 'priority', confidence: 'derived' });
+  assert.equal(priority.savingsConfidence, 'derived'); assert.ok(priority.modePriceDeltaUsd! > 0, 'Priority costs more than standard, never less');
+  const unknownTier = settlementEconomics('openai', 'gpt-6-sol', { inputTokens: 10, outputTokens: 5, serviceTier: 'something-new', confidence: 'derived' });
   assert.equal(unknownTier.savingsConfidence, 'unknown'); assert.equal(unknownTier.optimizedDerivedUsd, undefined, 'unrecognized tier → unknown, no invented price');
   const noUsage = settlementEconomics('kimi', 'kimi-k3', { usd: 0.01, confidence: 'actual' });
   assert.equal(noUsage.savingsConfidence, 'unknown'); assert.ok(noUsage.unknownCostDimensions.includes('token usage not reported'));

@@ -5,9 +5,10 @@
 // to its builder: the real builder builds a request (a stubbed fetch captures the body, as tests/provider-wire/opus-fast-mode.ts does) and every `wire`
 // parameter a row names is found in the body some reasonable option set produced. A row whose parameter no option set reaches is a wrong row.
 // Then: sentFields, parameterRows (an exact-contract model; gemini-4-hydrogen with its default thinking level), readinessMissing and the stage it holds
-// back, the brief (all 18 fields), and the New models card mounted (22 rows in 9 groups: the 18 packet fields and the four price modes of session 5; the hand-entry select offers all 22). $0: no provider, no network.
+// back, the brief (all 18 fields), and the New models card mounted (every one of the 22 fields once in its table, the hand-entry select offering all 22; v6.8.8.12 s3). $0: no provider, no network.
 // Rewritten in v6.8.8.5 session 5 (X6, house rule 19): the card gained a "Price modes" group (cache write, long-context tier, Batch, Fast mode), optional and never sent,
-// so the group and row counts are 9 and 22; the 18 packet fields, what is sent and what blocks ready are unchanged. The modes' own proofs are tests/exact-models/v6885-s5-price-modes.tsx.
+// so the group and row counts are 9 and 22.
+// Rewritten in v6.8.8.12 session 3 (A2, A3, rule 19): a chat model's unpublished sent field no longer blocks "Mark ready", and the card has one table of facts. The modes' own proofs are tests/exact-models/v6885-s5-price-modes.tsx.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createElement as h, act } from 'react';
@@ -158,37 +159,31 @@ proves({ claim, id: ID('gemini_hydrogen_default_thinking_level_is_high_and_known
 });
 
 /* ── ready means every sent field is known ─────────────────────────────────────────────────────────────────────────────────── */
-proves({ claim, id: ID('a_sent_field_that_is_not_known_blocks_ready_and_stage_3_until_it_is_filled_in'), evidence: 'production-behavior', sourceRef: 'modelIntake.readinessMissing / intakeStage / stageSentence ← updatePacketFact' }, () => {
+/* v6.8.8.12 s3 (A2, rule 19): a chat model's "Mark ready" waits only for what it cannot be wired without. A field its wire sends that
+   nobody published stays on the card, said to be unknown, and goes to the builder; it no longer holds the model back. */
+proves({ claim, id: ID('only_an_essential_blocks_ready_and_an_unknown_sent_field_stays_on_the_card'), evidence: 'production-behavior', sourceRef: 'modelIntake.readinessMissing / intakeStage / stageSentence ← updatePacketFact' }, () => {
   __resetDiscoveriesForTests(); __resetIntakeForTests();
   /* v6.8.8.5 session 4 (Gate M): Hydrogen is wired in now (zero gaps), so a model that is not wired in stands in: a Gemini id with no record
-     whose packet records every fact but structured output (Interactions sends response_format). */
+     (Interactions sends response_format). */
   const m = { provider: 'gemini', model: 'gemini-4-unwired-ready-fixture' } as const;
   const NUMBERS: Partial<Record<string, number>> = { 'pricing.input': 1, 'pricing.output': 5, 'pricing.cachedInput': 0.1, 'limits.context': 1_000_000, 'limits.maxOutput': 64_000 };
-  const fill = (id: string) => { for (const f of PACKET_FIELDS) if (f !== 'tools.structuredOutput') updatePacketFact(id, f, { value: NUMBERS[f] ?? true, status: 'known', by: 'ty', source: 'ai.google.dev, 3 Dec' } as never); };
   const packet = learnAndIntegrate({ provider: 'gemini', model: m.model, firstSeenAt: 1 } as never);
-  fill(packet.id);
-  assert.deepEqual(essentialsMissing(m), [], 'the essentials are all known');
-  assert.deepEqual(readinessMissing(m), ['Structured output'], 'a sent field that is not known is named');
-  assert.ok(isSentField('gemini', 'tools.structuredOutput'));
+  for (const f of PACKET_FIELDS) if (f !== 'tools.structuredOutput' && f !== 'pricing.output') updatePacketFact(packet.id, f, { value: NUMBERS[f] ?? true, status: 'known', by: 'ty', source: 'ai.google.dev, 3 Dec' } as never);
+  assert.deepEqual(readinessMissing(m), ['Price'], 'an essential that is not known is named');
   markReady(m);
-  assert.notEqual(intakeStage(m), 3, 'marked ready, but not at stage 3 while a sent field is unknown');
-  assert.equal(intakeStage(m), 2);
-  assert.match(stageSentence(m), /Still not known: structured output\./, 'stage 2 says which');
-  /* once it is recorded, the stage moves */
-  updatePacketFact(packet.id, 'tools.structuredOutput', { value: true, status: 'known', by: 'ty', source: 'ai.google.dev, 3 Dec' } as never);
-  assert.deepEqual(readinessMissing(m), []); assert.equal(intakeStage(m), 3, 'every sent field known and marked ready: Ready to wire in');
-  assert.equal(parameterRows(m).find(r => r.field === 'tools.structuredOutput')!.state, 'known');
-  /* "looked, not published" also counts as accounted for (someone looked) */
-  __resetDiscoveriesForTests(); __resetIntakeForTests(); markReady(m);
-  const p2 = learnAndIntegrate({ provider: 'gemini', model: m.model, firstSeenAt: 1 } as never);
-  fill(p2.id);
-  updatePacketFact(p2.id, 'tools.structuredOutput', { value: null, status: 'unknown', source: 'looked, not published, 3 Dec' } as never);
+  assert.notEqual(intakeStage(m), 3, 'marked ready, but not at stage 3 without it');
+  assert.match(stageSentence(m), /Confirm its prices|Still needed before Mark ready: price\./, 'stage 2 says which');
+  updatePacketFact(packet.id, 'pricing.output', { value: 5, status: 'known', by: 'ty', source: 'ai.google.dev, 3 Dec' } as never);
+  assert.ok(isSentField('gemini', 'tools.structuredOutput'));
+  assert.deepEqual(readinessMissing(m), []); assert.equal(intakeStage(m), 3, 'the unpublished sent field holds nothing back');
+  updatePacketFact(packet.id, 'tools.structuredOutput', { value: null, status: 'unknown', source: 'looked, not published, 3 Dec' } as never);
   const row = parameterRows(m).find(r => r.field === 'tools.structuredOutput')!;
-  assert.equal(row.state, 'unknown'); assert.match(row.reason ?? '', /not published/);
-  assert.deepEqual(readinessMissing(m), ['Structured output'], 'an unknown answer is shown, but a sent field still has to be known before ready');
-  /* a model nobody has looked at: every sent field is missing, nothing is hidden */
+  assert.equal(row.state, 'unknown'); assert.match(row.reason ?? '', /not published/, 'it is still shown as unknown, with why');
+  assert.equal(intakeStage(m), 3);
+  /* a model nobody has looked at: what it cannot be wired without is missing, and every sent field is still a row */
   const bare = { provider: 'gemini', model: 'gemini-4-unlisted-fixture' } as const;
-  for (const f of sentFields('gemini').map(x => FIELD_LABEL[x.field])) assert.ok(readinessMissing(bare).includes(f), `${f} blocks ready for a model nobody has looked at`);
+  assert.deepEqual(readinessMissing(bare), ['Price', 'Context window', 'Longest reply', 'Thinking controls']);
+  for (const x of sentFields('gemini')) assert.equal(parameterRows(bare).find(r => r.field === x.field)!.state, 'not-yet', `${x.field} is still asked for`);
 });
 
 /* ── the brief ───────────────────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -201,7 +196,8 @@ proves({ claim, id: ID('the_brief_carries_every_field_grouped_the_18_and_the_pri
     for (const f of ALL) assert.ok(section.includes(`- ${FIELD_LABEL[f]}: `), `${m.model}: the brief has a line for ${f} ("${FIELD_LABEL[f]}")`);
     assert.equal(section.split('\n').filter(l => l.startsWith('- ')).length, 22, `${m.model}: 22 lines, one a field (the 18 and the four price modes)`);
     assert.equal(section.split('\n').filter(l => l.startsWith('### ')).length, 9, 'in 9 groups');
-    assert.equal(section.split('\n').filter(l => / · sent as /.test(l)).length, sentFields(m.provider).length, `${m.model}: a line says "sent as" for each field its transport sends`);
+    /* v6.8.8.12 s3 (A2): a temperature no page states is written as "not stated (omit on wire)", and still says how LocAI can send it. */
+    assert.equal(section.split('\n').filter(l => / · sent as |LocAI can send it as /.test(l)).length, sentFields(m.provider).length, `${m.model}: a line says "sent as" for each field its transport sends`);
   }
   const hyd = integrationBrief({ provider: 'gemini', model: 'gemini-4-hydrogen' });
   assert.match(hyd, /- Default thinking level: high · /, 'Hydrogen\'s default thinking level is in the brief as high, not unknown');
@@ -219,33 +215,38 @@ const host = (r: TestRenderer.ReactTestRenderer | N, pred: (n: N) => boolean) =>
 const attr = (r: TestRenderer.ReactTestRenderer | N, a: string, v?: string) => host(r, n => n.props[a] !== undefined && (v === undefined || n.props[a] === v));
 const textOf = (n: N | string): string => typeof n === 'string' ? n : n.children.map(textOf).join('');
 const settle = () => act(async () => { await new Promise(res => setTimeout(res, 30)); });
-await provesAsync({ claim, id: ID('the_new_models_card_shows_all_22_rows_grouped_and_the_hand_entry_select_offers_all_22'), evidence: ['production-mount', 'production-behavior'], sourceRef: 'NewModelsSpace ModelEntry (data-nm-params / data-param-group / data-param; FACT_FIELDS in "Which fact")' }, async () => {
+/* v6.8.8.12 s3 (A3, rule 19): the card has one table of facts, each field once, in four groups; what nobody knows and nothing waits for
+   is folded into one line until opened. */
+await provesAsync({ claim, id: ID('the_new_models_card_shows_every_field_once_and_the_hand_entry_select_offers_all_22'), evidence: ['production-mount', 'production-behavior'], sourceRef: 'NewModelsSpace FactTable (data-nm-facts / li[data-fact] / data-nm-optional) ← modelIntake.factTable; "Which fact"' }, async () => {
   __resetDiscoveriesForTests(); __resetIntakeForTests();
   recordRawCatalog('gemini', ['gemini-4-hydrogen', 'gemini-4-unlisted-fixture']);
   let r!: TestRenderer.ReactTestRenderer;
   await act(async () => { r = TestRenderer.create(h(NewModelsSpace, { connections: [], catalogs: {} } as never)); }); await settle();
-  const cards = attr(r, 'data-discovery').filter(n => n.type === 'article');
-  const card = cards.find(c => c.props['data-discovery'] === 'gemini:gemini-4-unlisted-fixture') ?? assert.fail(`the unlisted model's card is mounted: ${cards.map(c => c.props['data-discovery'])}`);
-  const params = attr(card, 'data-nm-params'); assert.equal(params.length, 1, 'one params block in the card');
-  const groups = attr(params[0], 'data-param-group').map(n => n.props['data-param-group']);
-  assert.deepEqual(groups, FIELD_GROUPS.map(g => g.id), 'nine groups, in order, none behind a caret');
-  const rows = attr(params[0], 'data-param'); assert.equal(rows.length, 22, `22 parameter rows: ${rows.length}`);
-  assert.deepEqual(rows.map(n => n.props['data-param']), ALL, 'every field, each in its group');
-  for (const g of FIELD_GROUPS) assert.deepEqual(attr(attr(params[0], 'data-param-group', g.id)[0], 'data-param').map(n => n.props['data-param']), [...g.fields], `group ${g.label} holds its fields`);
-  assert.ok(rows.every(n => ['known', 'unknown', 'not-yet'].includes(n.props['data-state'])), 'each row says its state');
-  const sentRows = rows.filter(n => n.props['data-sent'] === 'yes').map(n => n.props['data-param']).sort();
-  assert.deepEqual(sentRows, sentFields('gemini').map(x => x.field).sort(), 'the rows the Interactions builder sends are marked');
+  const cards = () => attr(r, 'data-discovery').filter(n => n.type === 'article');
+  const card = () => cards().find(c => c.props['data-discovery'] === 'gemini:gemini-4-unlisted-fixture') ?? assert.fail(`the unlisted model's card is mounted: ${cards().map(c => c.props['data-discovery'])}`);
+  const open = async (c: N) => { for (const b of attr(c, 'data-nm-optional').filter(n => n.type === 'button' && !n.props['aria-expanded'])) await act(async () => { b.props.onClick(); }); await settle(); };
+  assert.equal(attr(card(), 'data-nm-facts').length, 1, 'one table');
+  const shut = attr(card(), 'data-fact').length;
+  assert.ok(shut < 22, `the optional facts nobody has found are folded: ${shut} shown`);
+  await open(card());
+  const rows = attr(card(), 'data-fact');
+  assert.deepEqual(rows.map(n => n.props['data-fact']).sort(), [...ALL].sort(), 'every field, once');
+  assert.ok(rows.every(n => ['confirmed', 'needs-confirm', 'missing', 'optional'].includes(n.props['data-state'])), 'each row says its state');
+  assert.deepEqual(rows.filter(n => n.props['data-state'] === 'missing').map(n => n.props['data-fact']).sort(), ['limits.context', 'limits.maxOutput', 'pricing.input', 'pricing.output', 'thinking']);
   /* the hand-entry select offers all 22 */
-  const sel = r.root.findAllByType(Select).find(s => s.props.label === 'Which fact') ?? assert.fail('the "Which fact" select is mounted');
+  const sel = r.root.findAllByType(Select).find(s => s.props.label === 'Which fact') ?? await (async () => {
+    await act(async () => { host(attr(card(), 'data-nm-record')[0] ?? card(), n => n.type === 'button' && n.props['aria-expanded'] !== undefined && /Add what you found/.test(textOf(n)))[0]!.props.onClick(); }); await settle();
+    return r.root.findAllByType(Select).find(s => s.props.label === 'Which fact') ?? assert.fail('the "Which fact" select is mounted');
+  })();
   assert.deepEqual((sel.props.options as Array<{ value: string }>).map(o => o.value), ALL, 'the select offers all 22 fields');
   assert.ok((sel.props.options as Array<{ label: string }>).every(o => /^[A-Z][A-Za-z ]+ · /.test(o.label)), 'each option names its group first');
   /* the card of a model whose contract knows a field shows its value */
-  const hyd = cards.find(c => c.props['data-discovery'] === 'gemini:gemini-4-hydrogen')!;
-  const def = attr(hyd, 'data-param', 'reasoning.defaultEffort')[0];
-  assert.equal(def.props['data-state'], 'known'); assert.match(textOf(def), /Default thinking level: high · Google/);
-  /* Mark ready is disabled while a sent field is not known */
-  const ready = attr(card, 'data-primary').find(n => n.props['data-primary'] === 'ready');
-  if (ready) assert.equal(ready.props.disabled, true, 'Mark ready is disabled while sent fields are unknown');
+  const hyd = () => cards().find(c => c.props['data-discovery'] === 'gemini:gemini-4-hydrogen') ?? attr(r, 'data-discovery', 'gemini:gemini-4-hydrogen')[0]!;
+  const def = attr(hyd(), 'data-fact', 'reasoning.defaultEffort')[0]!;
+  assert.equal(def.props['data-state'], 'confirmed'); assert.match(textOf(def), /Default thinking level.*high.*Google/);
+  /* Mark ready is disabled while an essential is not known */
+  const ready = attr(card(), 'data-nm-ready').find(n => n.type === 'button')!;
+  assert.equal(ready.props.disabled, true);
   await act(async () => { r.unmount(); });
 });
 

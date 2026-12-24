@@ -398,10 +398,12 @@ export function effortFor(provider: Provider, model: string): EffortPolicy {
     // The old regex (`reasoning|grok-4.20`) inverted this: flagships got no
     // rungs and 4.20 got three. CHAT_MODELS.supportsReasoningEffort already
     // said the truth; the rail was not reading it.
-    /* v6.6.6.5 Gate B — exact: Grok 4.7 low…xhigh, default high (docs.x.ai, 2026-09-23). */
-    if (/grok-4\.7/.test(id)) {
-      return by('documented', { levels: ['low', 'medium', 'high', 'extra'] as Effort[], fallback: 'high' as Effort });
-    }
+    /* v6.8.8.12 s2A (A1): a Grok with a record takes what its record documents, so a new one needs no line here (Grok 4.7:
+       low…xhigh, default high; docs.x.ai, 2026-09-23). The older ones without a record keep their rows. */
+    const exact = exactContractFor('xai', id);
+    if (exact) return exact.thinking === 'reasoning-effort' && exact.efforts.length
+      ? by('documented', { levels: exact.efforts.map(e => e === 'xhigh' ? 'extra' : e) as Effort[], fallback: (exact.defaultEffort === 'xhigh' ? 'extra' : exact.defaultEffort) as Effort })
+      : { ...NO_EFFORT, basis: 'documented', reason: `${exact.label} takes no effort control.` };
     if (/grok-4\.6/.test(id)) {
       return by('documented', { levels: ['low', 'medium', 'high', 'extra'] as Effort[], fallback: 'high' as Effort });
     }
@@ -568,7 +570,7 @@ export function thinkingFor(provider: Provider, model: string): ThinkingPolicy {
      desktop app and reasonably asked about.
      Reported as unsupported-with-a-reason rather than hidden (C5.6): a control
      that is absent without explanation reads as a missing feature. */
-  /* v6.7 — exact contract first. Adaptive-always-on models take no thinking field at all; Sonnet 5.5 rejects `disabled` (400) and its
+  /* v6.7 — exact contract first. Adaptive-always-on models have no thinking control (the wire sends adaptive for its display alone); Sonnet 5.5 rejects `disabled` (400) and its
      lowest setting is `between_tools`. Neither ever falls through to the generic 5-series rule (which would send `disabled`). */
   const exactT = exactContractFor('anthropic', id);
   if (exactT?.thinking === 'adaptive-always-on') {

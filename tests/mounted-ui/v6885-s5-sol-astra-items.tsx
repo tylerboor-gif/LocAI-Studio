@@ -249,8 +249,9 @@ await provesAsync({ claim, id: 'v6885.s5.sol_astra.a_fact_ty_typed_in_reads_as_h
 });
 
 // ── the picked bar ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-await provesAsync({ claim, id: 'v6885.s5.sol_astra.the_picked_bar_sits_above_a_focused_card', evidence: ['production-behavior'] as never, sourceRef: 'src/styles/78-ui-blocks.css .nm-selectbar vs .nm-entry:focus-within' }, async () => {
-  const css = readFileSync(join(process.cwd(), 'src/styles/78-ui-blocks.css'), 'utf8');
+await provesAsync({ claim, id: 'v6885.s5.sol_astra.the_picked_bar_sits_above_a_focused_card', evidence: ['production-behavior'] as never, sourceRef: 'src/styles/100-v68812-mission.css .nm-selectbar vs src/styles/78-ui-blocks.css .nm-entry:focus-within' }, async () => {
+  /* v6.8.8.12 session 2A (B3): the bar's rule moved to the newer sheet; the card's stayed. Read both, in import order. */
+  const css = ['78-ui-blocks', '100-v68812-mission'].map(f => readFileSync(join(process.cwd(), `src/styles/${f}.css`), 'utf8')).join('\n');
   const z = (selector: string) => { const m = new RegExp(`${selector.replace(/[.:()-]/g, '\\$&')}\\s*\\{[^}]*z-index:\\s*(\\d+)`).exec(css); assert.ok(m, `${selector} has a z-index`); return Number(m[1]); };
   assert.ok(z('.nm-selectbar') > z('.nm-entry:focus-within'), `the bar (${z('.nm-selectbar')}) is above a focused card (${z('.nm-entry:focus-within')})`);
 });

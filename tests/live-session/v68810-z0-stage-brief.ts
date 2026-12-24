@@ -118,12 +118,12 @@ await provesAsync({ ...C, id: ID('the_stage_corner_takes_foreground_work_only_ne
   assert.deepEqual(foregroundJobs(q.jobs()), []);
   assert.ok(doingNow(q.jobs()), 'Mini TIA\'s line still has something to say');
   assert.ok(await spanText(React.createElement(TaiDoingLine, { queue: q })), 'the normal line shows the board');
-  assert.equal(await spanText(React.createElement(TaiDoingLine, { queue: q, foreground: true })), null, 'nothing on the stage');
+  assert.equal(await spanText(React.createElement(TaiDoingLine, { queue: q, foreground: true, afterMs: 0 })), null, 'nothing on the stage');
   let release!: () => void;
   const look = q.submit({ kind: 'web-lookup', title: 'Looking up the weather', origin: 'conversation', heavy: true, inTurn: true }, () => new Promise<void>(r => { release = r; }));
   await sleep(20);
   assert.deepEqual(foregroundJobs(q.jobs()).map(j => j.title), ['Looking up the weather']);
-  const shown = await spanText(React.createElement(TaiDoingLine, { queue: q, foreground: true }));
+  const shown = await spanText(React.createElement(TaiDoingLine, { queue: q, foreground: true, afterMs: 0 }));
   assert.ok(shown?.startsWith('Looking up the weather'), `the turn's own lookup is on the stage: ${shown}`);
   assert.ok(!shown!.includes('more'), 'and it counts no background work');
   release(); await look.done;

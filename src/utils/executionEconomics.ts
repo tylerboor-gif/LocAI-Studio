@@ -291,6 +291,7 @@ function confirmedMode(tier?: string): { label: string; mode: PricingMode | null
   if (!tier) return { label: 'not reported', mode: {} };
   if (tier === 'default' || tier === 'standard' || tier === 'auto') return { label: 'standard', mode: {} };
   if (tier === 'batch' || tier === 'flex' || tier === 'fast') return { label: tier, mode: { [tier]: true } as PricingMode };
+  if (tier === 'priority') return { label: tier, mode: { fast: true } };
   return { label: tier, mode: null };
 }
 

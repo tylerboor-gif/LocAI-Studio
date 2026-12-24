@@ -19,6 +19,13 @@ export function createGitHubRoutes({service,credentialStore,now=Date.now,mutatio
    else if(/^issues\/\d+$/.test(path)&&req.method==='GET')value=await service.detail(path.split('/')[1]);
    else if(path==='metadata'&&req.method==='GET')value=await service.metadata();
    else if(path==='commits'&&req.method==='GET'&&commits)value=await commits.recent();   // v6.8.8 Gate A: read only, this Mac's clone
+   // v6.8.8.12 s2B (Gate B): GitHub Actions for Test Bench. The two POSTs passed the capability guard above, as every other mutation.
+   else if(path==='actions/workflows'&&req.method==='GET')value=await service.actionsWorkflows();
+   else if(path==='actions/runs'&&req.method==='GET')value=await service.actionsRuns({branch:url.searchParams.get('branch'),workflow:url.searchParams.get('workflow'),status:url.searchParams.get('status'),perPage:url.searchParams.get('per_page')??20});
+   else if(/^actions\/runs\/\d{1,20}\/jobs$/.test(path)&&req.method==='GET')value=await service.actionsRunJobs(path.split('/')[2]);
+   else if(/^actions\/jobs\/\d{1,20}\/tail$/.test(path)&&req.method==='GET')value={lines:await service.jobLogTail(path.split('/')[2],{failure:true})};
+   else if(path==='actions/dispatch'&&req.method==='POST')value=await service.actionsDispatch(await readGithubBody(req));
+   else if(/^actions\/runs\/\d{1,20}\/cancel$/.test(path)&&req.method==='POST'){await readGithubBody(req);value=await service.actionsCancel(path.split('/')[2]);}
    else if(path==='mutations'&&req.method==='POST'&&mutations)value=await mutations.handle(await readGithubBody(req));
    else if(path==='remote'&&req.method==='POST'&&remote)value=await remote.handle(await readGithubBody(req,45*1024*1024));
    else if(path==='publisher'&&req.method==='POST'&&publisher)value=await publisher.handle(await readGithubBody(req));

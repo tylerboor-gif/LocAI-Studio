@@ -37,9 +37,10 @@ export function boundedExecutionWire(provider: string, model: string, body: Reco
   const unknown: string[] = [];
   const turns = Number(body.max_turns), output = Number(body.max_output_tokens);
   const context = hubModelContract(provider as ProviderKey, model).limits.contextWindow;
-  const rates=canonicalTextRates(provider,model,context)?.rates;
+  /* v6.8.8.12 s2B (0.1): a Priority request is reserved at its Priority price; whether xAI granted it is known only from the reply. */
+  const rates=canonicalTextRates(provider,model,context,{fast:body.service_tier==='priority'})?.rates;
   const tools = Array.isArray(body.tools) ? body.tools as Array<Record<string, unknown>> : [];
-  if (provider !== 'xai' || !Number.isInteger(turns) || turns < 1 || !Number.isFinite(output) || output < 1 || !context || !rates || (body.service_tier && !['default','standard'].includes(String(body.service_tier)))) return { reservedUsd:null, knownReserveUsd:0, unknown:['No enforceable all-in execution envelope on this wire'] };
+  if (provider !== 'xai' || !Number.isInteger(turns) || turns < 1 || !Number.isFinite(output) || output < 1 || !context || !rates || (body.service_tier && !['default','standard','priority'].includes(String(body.service_tier)))) return { reservedUsd:null, knownReserveUsd:0, unknown:['No enforceable all-in execution envelope on this wire'] };
   if(body.parallel_tool_calls!==false)unknown.push('Parallel hosted calls are not bounded by max_turns');
   let toolUsd = 0;
   for (const tool of tools) {

@@ -34,7 +34,7 @@ export function ButtonRow({ children, className, ...rest }: HTMLAttributes<HTMLD
 
 /* ── Icon button (v6.8.7.1) ──────────────────────────────────────────────────────────────────────────────────────── */
 /** A small square action with an icon. `label` is both the accessible name and the tooltip, so meaning is never icon-only. */
-export type IconName = 'move' | 'restore' | 'close' | 'lock' | 'eye' | 'eye-off' | 'pause' | 'play' | 'stop' | 'hand' | 'star' | 'star-filled';
+export type IconName = 'move' | 'restore' | 'close' | 'lock' | 'eye' | 'eye-off' | 'pause' | 'play' | 'stop' | 'hand' | 'star' | 'star-filled' | 'edit';
 const STAR_PATH = 'M8 1.8l1.9 4 4.3.5-3.2 3 .9 4.3L8 11.4l-3.9 2.2.9-4.3-3.2-3 4.3-.5z';
 const ICON_PATHS: Record<IconName, string> = {
   move: 'M8 1.5v13M1.5 8h13M8 1.5 6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2',
@@ -47,6 +47,7 @@ const ICON_PATHS: Record<IconName, string> = {
   play: 'M5 3.5v9l7.5-4.5z',
   stop: 'M4 4h8v8H4z',
   star: STAR_PATH,
+  edit: 'M10.8 2.7l2.5 2.5-7.6 7.6-3.2.7.7-3.2zM9.2 4.3l2.5 2.5',
   'star-filled': STAR_PATH,
   hand: 'M5 8V3.5a1 1 0 0 1 2 0V7M7 7V2.5a1 1 0 0 1 2 0V7M9 7V3.5a1 1 0 0 1 2 0V9c0 3-1.5 5-4 5S3.5 12.5 3 11L2 8.5a1 1 0 0 1 1.8-.8L5 9.5',
 };
@@ -76,17 +77,23 @@ export function Toggle({ checked, onChange, label, disabled, className, showStat
 export type SelectOption<T extends string> = { value: T; label: string; hint?: string; disabled?: boolean };
 /** A styled menu in place of a native <select>: a button that opens a listbox. Keyboard: Up/Down/Home/End move,
  *  Enter/Space choose, Escape closes, typing a letter jumps. Clicking outside closes it. */
-export function Select<T extends string>({ value, options, onChange, label, disabled, className, width = 'md', portal = false, ...rest }: { value: T; options: ReadonlyArray<SelectOption<T>>; onChange: (v: T) => void; label: string; disabled?: boolean; className?: string; width?: 'sm' | 'md' | 'lg' | 'full';
+export function Select<T extends string>({ value, options, onChange, label, disabled, className, width = 'md', portal = false, action, ...rest }: { value: T; options: ReadonlyArray<SelectOption<T>>; onChange: (v: T) => void; label: string; disabled?: boolean; className?: string; width?: 'sm' | 'md' | 'lg' | 'full';
+  /** v6.8.8.12 s1 (Gate B): the button says what it does ("Change", "Choose") where the current choice is already written
+   *  beside it; it is still the same menu, and its spoken name still carries the choice. */ action?: string;
   /** v6.8.8.10 s5 (Gate Z0.4): the open list is placed on the app shell, fixed under its button, above any scrolling or
    *  clipping box around the Select (a drawer, a popover). Closes on a pick, a click outside it and its button, and Escape. */ portal?: boolean } & Omit<HTMLAttributes<HTMLDivElement>, 'onChange'>) {
   const [open, setOpen] = useState(false), [active, setActive] = useState(0);
   const id = useId(), root = useRef<HTMLDivElement | null>(null), list = useRef<HTMLUListElement | null>(null);
   const current = options.find(o => o.value === value);
-  const [at, setAt] = useState<{ left: number; top: number; width: number; maxH: number } | null>(null);
+  const [at, setAt] = useState<{ left: number; top?: number; bottom?: number; width: number; maxH: number; maxW: number } | null>(null);
   useLayoutEffect(() => {
     if (!open || !portal) { setAt(null); return; }
-    const place = () => { const b = root.current?.getBoundingClientRect(); if (!b) return; const vh = Number.isFinite(window.innerHeight) ? window.innerHeight : 800;
-      setAt({ left: Math.round(b.left), top: Math.round(b.bottom + 6), width: Math.round(b.width), maxH: Math.max(120, Math.min(280, Math.round(vh - b.bottom - 18))) }); };
+    /* v6.8.8.12 s1: the list stays in the window. With little room under the button and more above, it opens upward; it is at most
+       420 px wide and moves left when the button stands near the right edge. */
+    const place = () => { const b = root.current?.getBoundingClientRect(); if (!b) return; const vh = Number.isFinite(window.innerHeight) ? window.innerHeight : 800, vw = Number.isFinite(window.innerWidth) ? window.innerWidth : 1280;
+      const below = Math.round(vh - b.bottom - 18), above = Math.round(b.top - 18), up = below < 200 && above > below, maxW = Math.min(Math.max(420, Math.round(b.width)), vw - 24);
+      const w = Math.min(maxW, list.current?.offsetWidth || Math.round(b.width));
+      setAt({ left: Math.max(12, Math.min(Math.round(b.left), vw - 12 - w)), ...(up ? { bottom: Math.round(vh - b.top + 6) } : { top: Math.round(b.bottom + 6) }), width: Math.min(Math.round(b.width), maxW), maxH: Math.max(120, Math.min(280, up ? above : below)), maxW }); };
     place(); window.addEventListener('resize', place); window.addEventListener('scroll', place, true);
     return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); };
   }, [open, portal]);
@@ -105,19 +112,21 @@ export function Select<T extends string>({ value, options, onChange, label, disa
     else if (e.key === 'Home') { e.preventDefault(); setActive(0); }
     else if (e.key === 'End') { e.preventDefault(); setActive(options.length - 1); }
     else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(active); }
-    else if (e.key === 'Escape' || e.key === 'Tab') setOpen(false);
+    /* Escape closes the list alone, never the popover it was opened from. */
+    else if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); (root.current?.querySelector('button') as HTMLButtonElement | null)?.focus(); }
+    else if (e.key === 'Tab') setOpen(false);
     else if (e.key.length === 1) { const i = options.findIndex(o => o.label.toLowerCase().startsWith(e.key.toLowerCase())); if (i >= 0) setActive(i); }
   };
   return (
-    <div ref={root} className={cx('ui-select', `ui-field--${width}`, open && 'is-open', className)} {...rest}>
+    <div ref={root} className={cx('ui-select', action ? 'is-action' : `ui-field--${width}`, open && 'is-open', className)} {...rest}>
       <button type="button" className="ui-select-button" aria-haspopup="listbox" aria-expanded={open} aria-controls={`${id}-list`} aria-label={`${label}: ${current?.label ?? 'not chosen'}`} disabled={disabled}
         onClick={() => (open ? setOpen(false) : openAt())} onKeyDown={e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); openAt(); } }}>
-        <span className="ui-select-value">{current?.label ?? 'Choose…'}</span>
-        <svg className="ui-select-chevron" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        <span className="ui-select-value">{action ?? current?.label ?? 'Choose…'}</span>
+        {!action && <svg className="ui-select-chevron" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>}
       </button>
       {open && (portal ? (x: ReactNode) => onShell(x) : (x: ReactNode) => x)(
         <ul ref={list} id={`${id}-list`} role="listbox" tabIndex={-1} aria-label={label} className={cx('ui-select-menu', portal && 'is-portaled')} aria-activedescendant={`${id}-o${active}`} onKeyDown={key}
-          {...(portal ? { 'data-select-portal': '', style: at ? { left: at.left, top: at.top, minWidth: at.width, maxHeight: at.maxH } : { visibility: 'hidden' as const } } : {})}>
+          {...(portal ? { 'data-select-portal': '', style: at ? { left: at.left, ...(at.bottom != null ? { bottom: at.bottom, top: 'auto' } : { top: at.top }), minWidth: at.width, maxWidth: at.maxW, maxHeight: at.maxH } : { visibility: 'hidden' as const } } : {})}>
           {options.map((o, i) => (
             <li key={o.value} id={`${id}-o${i}`} role="option" aria-selected={o.value === value} aria-disabled={o.disabled || undefined} data-value={o.value}
               className={cx('ui-select-option', i === active && 'is-active', o.value === value && 'is-selected', o.disabled && 'is-disabled')}

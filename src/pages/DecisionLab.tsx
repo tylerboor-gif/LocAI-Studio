@@ -9,7 +9,7 @@ import { Disclosure, Select, Toggle } from "../components/ui";
 import { loadLabView, peekPendingLabView, saveLabView, subscribeLabView, takePendingLabView } from "../utils/tai/insights/labNav";
 import { LocalSurfaceHeader } from "../components/LocalSurfaceHeader";
 import {
-  LUNA, QWEN,
+  LUNA, GEMINI_DECISION, QWEN,
   activeCandidates,
   candidateRetirement,
   TASK_TYPES,
@@ -43,7 +43,10 @@ import {
   getTelemetrySnapshot,
   eraseRequestClassification,
 } from "../utils/telemetry";
-import { decisionsRates } from "../utils/governor/luna";
+import { LUNA_DECISIONS } from "../utils/governor/luna";
+import { GEMINI_DECISIONS } from "../utils/governor/geminiDecision";
+/** v6.8.8.12 s2A (B1): the cloud judge behind a candidate: whose key it takes, where, and its price. */
+const cloudOf = (id: string) => (id === GEMINI_DECISION.id ? GEMINI_DECISIONS : LUNA_DECISIONS);
 import { APPLE } from "../utils/governor/protocol";
 import { currentAppleBuild } from "../utils/tai/appleBuild";
 const MODES = [
@@ -96,6 +99,7 @@ function Download({ run }: { run: AuditionRun }) {
 function GovernorLab({
   active,
   apiKey,
+  geminiKey = "",
   context,
   onSpend,
   lens,
@@ -108,8 +112,10 @@ function GovernorLab({
   initialMode?: string;
   onMode?: (mode: string) => void;
   apiKey: string;
+  /** v6.8.8.12 s2A (B1): Ty's Gemini key, for Gemini Decision 2; each candidate is given its own provider's key and no other. */
+  geminiKey?: string;
   context: EvidenceContext;
-  onSpend?: (usd: number) => void;
+  onSpend?: (usd: number, provider: string) => void;
   /** Opens a Test Lab view (Native capabilities, TAI's senses). */
   onOpenTestLabView?: (view: string) => void;
 }) {
@@ -231,13 +237,14 @@ function GovernorLab({
       setError(String(e));
     }
   };
+  const keyFor = (id: string) => (id === GEMINI_DECISION.id ? geminiKey : apiKey);
   const dispatch = async () => {
     if (!preview || busy) return;
     setBusy(true);
     setError("");
     abort.current = new AbortController();
     try {
-      const run = await runAudition(preview, { apiKey, onSpend, signal: abort.current.signal });
+      const run = await runAudition(preview, { apiKey: keyFor(preview.candidate.id), onSpend: (usd) => onSpend?.(usd, preview.candidate.provider), signal: abort.current.signal });
       setSpendReceipt(run);
       setRunId(run.id);
       setMode("Results");
@@ -261,7 +268,7 @@ function GovernorLab({
     }),
     { input: 0, output: 0, unknownInput: 0, unknownOutput: 0, usd: 0, unknown: 0, latency: 0 },
   );
-  const decisionsPrice = decisionsRates();
+  const cloud = cloudOf(candidate.id), decisionsPrice = cloud.rates(), candidateKey = keyFor(candidate.id);
   const toggleCase = (id: string) => {
     setPreview(null);
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
@@ -352,19 +359,19 @@ function GovernorLab({
                 <h3>
                   {candidate.label} <span className="dl-beta">Beta</span>
                 </h3>
-                <p>{candidate.location === "local" ? `${candidate.mode} · text only · this Mac` : "OpenAI Decisions · text only · cloud"}</p>
+                <p>{candidate.location === "local" ? `${candidate.mode} · text only · this Mac` : `${cloud.providerName === "Gemini" ? "Google" : cloud.providerName} Decisions · text only · cloud`}</p>
                 <dl>
                   <dt>Judgments</dt>
                   <dd>Boolean · categorical · ordinal</dd>
                   <dt>Evidence</dt>
-                  <dd>{candidate.location === "local" ? "Generated judgments · explicit abstention · no native confidence/probabilities" : "Native confidence / probabilities · refusals"}</dd>
+                  <dd>{candidate.location === "local" ? "Generated judgments · explicit abstention · no native confidence/probabilities" : candidate.capabilities.refusal ? "Native confidence / probabilities · refusals" : "Native confidence / probabilities · a safety block refuses the whole case"}</dd>
                   <dt>Connection</dt>
                   <dd>
                     {candidate.location === "local"
                       ? "Local worker — see readiness below; no key used"
-                      : apiKey
+                      : candidateKey
                         ? "Key configured; live readiness unverified"
-                        : "Connect OpenAI in Account"}
+                        : `Connect ${cloud.providerName} in Account`}
                   </dd>
                   <dt>Decisions pricing</dt>
                   <dd title={decisionsPrice?.note}>{candidate.location === "local" ? "$0 provider charge — local compute, not metered" : decisionsPrice ? `${decisionsPrice.endpoint} · input $${decisionsPrice.rates.input.toFixed(2)}/MTok · output, cache read & write not billed · as of ${decisionsPrice.asOf}` : "Unknown"}</dd>
@@ -648,7 +655,7 @@ function GovernorLab({
                   ? "The exact request below goes only to Apple’s on-device model through LocAI Senses on your approval. Nothing leaves the machine; no provider is billed."
                   : preview?.candidate.location === "local"
                   ? "The exact request below goes only to the local Governor worker on this Mac on your approval. Nothing leaves the machine; no provider is billed."
-                  : "The exact request below goes to OpenAI on your explicit approval. It contains compact local facts, not full files, raw conversation history, credentials or owner grades."}
+                  : `The exact request below goes to ${preview && cloudOf(preview.candidate.id).providerName === "Gemini" ? "Google" : "OpenAI"} on your explicit approval. It contains compact local facts, not full files, raw conversation history, credentials or owner grades.`}
               </p>
               {preview?.candidate.id === APPLE.id ? <AppleGovernorReadinessCard /> : preview?.candidate.location === "local" && <QwenReadinessCard />}
               {preview?.candidate.id === APPLE.id && excluded.length > 0 && (
@@ -694,7 +701,7 @@ function GovernorLab({
                     className="dl-primary"
                     disabled={
                       busy ||
-                      (adapterFor(preview.candidate).requiresApiKey && !apiKey) ||
+                      (adapterFor(preview.candidate).requiresApiKey && !keyFor(preview.candidate.id)) ||
                       (preview.candidate.location === "cloud" && !preview.allowUnknownExposure) ||
                       preview.results.some(
                         (r) =>
@@ -708,12 +715,12 @@ function GovernorLab({
                   </button>
                   {/* v6.8.3.2 Gate C — the shared Batch offer (not a Decision Lab subsystem): it determines eligibility for
                       this candidate's exact endpoint from the one lane matrix and never replaces the standard Run. */}
-                  {preview.candidate.location === "cloud" && (
+                  {preview.candidate.id === LUNA.id && (
                     <BatchOffer surface="decision-lab" provider={preview.candidate.provider} model={preview.candidate.model}
                       endpoint={preview.candidate.adapter === "openai-decisions" ? "/v1/decisions" : "/v1/responses"}
                       children={[]} interactive={false} deps={apiKey ? { apiKey } : undefined} />
                   )}
-                  {adapterFor(preview.candidate).requiresApiKey && !apiKey && <p>Connect OpenAI in its Account page before running.</p>}
+                  {adapterFor(preview.candidate).requiresApiKey && !keyFor(preview.candidate.id) && <p>Connect {cloudOf(preview.candidate.id).providerName} in its Account page before running.</p>}
                   {preview.results.some(
                     (r) =>
                       (r.snapshot.policy.localOnly && preview.candidate.location === "cloud") ||
@@ -743,14 +750,14 @@ function GovernorLab({
             </section>
           )}
           {mode === "Results" && <section className="dl-surface"><div className="dl-section-heading"><h2>Audition results</h2>{current && <Download run={current}/>}</div>{current ? <><p>{current.candidate.label} · adapter v{current.candidate.adapterVersion} · protocol v{current.protocolVersion} · {current.status}</p>{current.status === "running" && !busy && <p>Unfinished saved audition. Reload never dispatches remaining cases; create a new preview.</p>}<AuditionFairness run={current} evaluations={lab.evaluations}/>{current.results.map((result,index)=><ResultCase key={result.snapshot.id} run={current} result={result} index={index} evaluations={lab.evaluations} onError={setError}/>)}</> : <p>No auditions yet. Preview evidence from Cases to begin.</p>}</section>}
-          {mode === "Compare" && <><PairedComparison runs={lab.runs} evaluations={lab.evaluations} localCandidate={QWEN}/><PairedComparison runs={lab.runs} evaluations={lab.evaluations}/></>}
+          {mode === "Compare" && <><PairedComparison runs={lab.runs} evaluations={lab.evaluations} localCandidate={GEMINI_DECISION}/><PairedComparison runs={lab.runs} evaluations={lab.evaluations} localCandidate={QWEN}/><PairedComparison runs={lab.runs} evaluations={lab.evaluations}/></>}
           {mode === "Evaluations" && <EvaluationDashboard runs={lab.runs} evaluations={lab.evaluations} cases={allCases}/>}
           {mode === "Candidates" && (
             <section className="dl-surface">
               <h2>Governor candidates</h2>
               <p>
                 The protocol supports cloud/local candidates without granting execution authority.
-                Active: Luna (cloud, paid), Qwen3.5-4B (local, generated structured judgments) and Apple Intelligence (on-device, typed choices with “unknown”; promotion needs your acceptance at each step). Laya remains retired (NOT QUALIFIED); historical auditions stay readable. Local model quality is judged by owner auditions, never inferred from schema compatibility.
+                Active: Luna and Gemini Decision 2 (cloud, paid), Qwen3.5-4B (local, generated structured judgments) and Apple Intelligence (on-device, typed choices with “unknown”; promotion needs your acceptance at each step). Laya remains retired (NOT QUALIFIED); historical auditions stay readable. Local model quality is judged by owner auditions, never inferred from schema compatibility.
               </p>
               {candidates.map((c) => { const retired = candidateRetirement(c); return (
                 <article className="gp-card dl-candidate-card" key={c.id} data-candidate-status={retired ? "retired" : "active"}>
@@ -1114,8 +1121,10 @@ function EvaluationDashboard({runs,evaluations,cases}:{runs:AuditionRun[];evalua
 export function DecisionLab(props: {
   active: boolean;
   apiKey: string;
+  /** v6.8.8.12 s2A (B1): Ty's Gemini key, for Gemini Decision 2; each candidate is given its own provider's key and no other. */
+  geminiKey?: string;
   context: EvidenceContext;
-  onSpend?: (usd: number) => void;
+  onSpend?: (usd: number, provider: string) => void;
   /** Opens one of TIA's pages (This Mac, her senses). */
   onOpenTestLabView?: (view: string) => void;
 }) {

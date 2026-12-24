@@ -9,7 +9,7 @@ import { promisesAction } from '../../src/utils/tai/capabilities/actionState';
 import { dispatchCapability, dispatchLog, resetDispatcherForTests, registerCapabilityExecutor } from '../../src/utils/tai/capabilities/dispatch';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { createTypedRouter, type Decide } from '../../src/utils/tai/router/router';
-import { detectedModelIn } from '../../src/utils/tai/analyst/live';
+import { modelNamedIn as detectedModelIn } from '../../src/utils/modelNames';
 import { withWebLookup } from '../../src/utils/tai/browser/webLookup';
 import { recordRawCatalog, pendingDiscoveries, __resetDiscoveriesForTests } from '../../src/utils/modelDiscovery';
 import { setNativeTransportForTests, nativeConsentArm } from '../../src/utils/tai/nativeClient';
@@ -155,7 +155,7 @@ await provesAsync({ ...C, id: 'v6881.b6.a_proper_first_answer_stands_and_apple_i
 const ASTRA = { provider: 'openai', model: 'gpt-9.9-astra-fixture', firstSeenAt: 1, facts: { displayName: 'GPT-9.9 Astra Fixture', observedAvailability: 'listed' as const, fetchedAt: 1 } };
 const SOL = { provider: 'openai', model: 'gpt-9.9-sol-fixture', firstSeenAt: 1 };
 const SHORT = { provider: 'openai', model: 'a-b', firstSeenAt: 1, facts: { displayName: 'ab', observedAvailability: 'listed' as const, fetchedAt: 1 } };
-proves({ ...C, id: 'v6881.b7.detectedModelIn_names_exactly_one_detected_model', sourceRef: 'analyst/live.ts detectedModelIn' }, () => {
+proves({ ...C, id: 'v6881.b7.detectedModelIn_names_exactly_one_detected_model', sourceRef: 'modelNames.ts modelNamedIn' }, () => {
   const list = [ASTRA, SOL] as never[];
   assert.equal(detectedModelIn("Can you look up GPT-9.9 Astra Fixture's facts?", list)?.model, 'gpt-9.9-astra-fixture', 'by display name');
   assert.equal(detectedModelIn('look up gpt-9.9-sol-fixture please', list)?.model, 'gpt-9.9-sol-fixture', 'by id');

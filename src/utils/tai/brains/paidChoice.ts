@@ -7,6 +7,7 @@
 //   · P7: the record's own tools as toggles, all off.
 import { GEMINI_EXACT_CONTRACTS } from '../../../data/geminiArgonContract';
 import { contractsOf } from '../../../data/exactModelContracts';
+import { admittedSpeed } from '../../fastMode';
 
 export type PaidProvider = 'gemini' | 'anthropic';
 export interface PaidModel {
@@ -59,7 +60,7 @@ export const paidToolOffers = (m: PaidModel): Array<{ id: string; label: string 
 export const paidToolWord = (id: string) => TOOL_WORDS[id] ?? id;
 
 /* ── the choice: this run of LocAI only (L1.2) ── */
-export interface PaidChoice { model: string; level: string; maxOutput: number; /** P7: his hosted tools on (ids from paidToolOffers); none by default */ tools?: string[] }
+export interface PaidChoice { model: string; level: string; maxOutput: number; /** P7: his hosted tools on (ids from paidToolOffers); none by default */ tools?: string[]; /** v6.8.8.12 s2A (A2): fast mode for this model, off until he turns it on; another model starts without it */ fast?: boolean }
 let choice: PaidChoice | null = null, revision = 0;
 const listeners = new Set<() => void>();
 export const notePaidChoiceChanged = () => { revision++; for (const f of [...listeners]) { try { f(); } catch { /* a reader never breaks the choice */ } } };
@@ -76,7 +77,7 @@ export function setPaidChoice(c: PaidChoice | null): void {
     const offered = paidToolOffers(m).map(t => t.id), wrong = (c.tools ?? []).filter(t => !offered.includes(t));
     if (wrong.length) throw new Error(`${m.label} does not offer ${wrong.map(paidToolWord).join(', ')} here.`);
   }
-  choice = c ? { ...c, tools: [...new Set(c.tools ?? [])] } : null;
+  choice = c ? { ...c, tools: [...new Set(c.tools ?? [])], ...(c.fast ? { fast: admittedSpeed(paidModelOf(c.model)!.provider, c.model, 'fast') === 'fast' } : {}) } : null;
   if (choice) lastChosen = { ...choice };
   notePaidChoiceChanged();
 }

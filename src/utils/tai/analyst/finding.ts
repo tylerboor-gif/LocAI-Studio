@@ -90,7 +90,7 @@ export const shortSha = (sha: string) => sha.slice(0, 7);
 /** A title compared for duplicates: lower case, words only. */
 export const normaliseTitle = (t: string) => String(t ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 /** A model name compared across page text and ids: letters and digits only ("GPT-6.2 Astra" = "gpt-6.2-astra"). */
-export const squash = (t: string) => String(t ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+export { squash } from '../../modelNames';
 
 /** A finding may be written only with at least one piece of evidence, each with a ref. Pure. */
 export function hasEvidence(f: Pick<Finding, 'evidence'>): boolean {

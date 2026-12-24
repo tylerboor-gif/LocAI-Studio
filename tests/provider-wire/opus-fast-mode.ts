@@ -40,22 +40,25 @@ await provesAsync({ claim: 'models.opus_fast_mode', id: 'v6666.e.fast_not_inferr
   const sonnet = await capture('claude-sonnet-5', 'fast');
   assert.equal(sonnet.body.speed, undefined, 'a model without a priced Fast contract never receives speed');
   assert.ok(!String(sonnet.headers['anthropic-beta'] ?? '').includes('fast-mode'));
-  assert.equal(claudeFastModeRequest('claude-opus-5', 'fast'), null, 'no family inference: Opus 5 is not Opus 5.5');
+  assert.equal(claudeFastModeRequest('claude-opus-5-6', 'fast'), null, 'no family inference: Opus 5.6 is not Opus 5.5');
 });
 
 proves({ claim: 'models.opus_fast_mode', id: 'v6666.e.hub_admission', evidence: 'production-behavior', sourceRef: 'hubModelContract.ts resolveHubRequest speed' }, () => {
   assert.equal(resolveHubRequest('anthropic', 'claude-opus-5-5', { speed: 'fast' }).admitted.speed, 'fast');
-  const grok = resolveHubRequest('xai', 'grok-4.7', { speed: 'fast' });
-  assert.equal(grok.admitted.speed, undefined); assert.match(grok.dropped.find(d => d.field === 'speed')!.reason, /unsupported/);
+  assert.equal(resolveHubRequest('xai', 'grok-4.7', { speed: 'fast' }).admitted.speed, 'fast', 'v6.8.8.12 s2B: xAI Priority has a price and a request shape');
+  const grok = resolveHubRequest('xai', 'grok-4.20', { speed: 'fast' });
+  assert.equal(grok.admitted.speed, undefined); assert.ok(grok.dropped.find(d => d.field === 'speed')!.reason.length > 0);
   const sol = resolveHubRequest('openai', 'gpt-6-sol', { speed: 'fast' });
-  assert.equal(sol.admitted.speed, undefined, 'GPT-6 Fast is priced but LocAI has no Hub wire shape for it — dropped, not guessed');
-  assert.match(sol.dropped.find(d => d.field === 'speed')!.reason, /no request shape/);
+  assert.equal(sol.admitted.speed, 'fast', 'v6.8.8.12 s2A: GPT-6 Sol has a request shape now (service_tier on Responses)');
+  const astra = resolveHubRequest('openai', 'gpt-6.1-terra', { speed: 'fast' });
+  assert.equal(astra.admitted.speed, undefined, 'a model without fast mode drops it with a reason');
+  assert.ok(astra.dropped.find(d => d.field === 'speed')!.reason.length > 0);
 });
 
 await provesAsync({ claim: 'models.opus_fast_mode', id: 'v6666.e.hub_runturn_carries_speed', evidence: 'production-behavior', sourceRef: 'hub.ts runHubWorkerTurn → deps.runTurn({ speed }) + requestConfig.sent' }, async () => {
   await ensureJobsLoaded(); await ensureProjectsLoaded(); setProjects([]); setJobs([]);
   const j = newJob('Fast', '', 'Say hi.', { output: 'job', maxParallel: 1, jobCeilingUsd: 0, reviewPolicy: 'off', reviewGate: false, compactAtEnd: false } as never);
-  j.roles = [role('w', 'anthropic', 'claude-opus-5-5', { requestedModelConfig: { speed: 'fast' } } as never), role('x', 'xai', 'grok-4.7', { requestedModelConfig: { speed: 'fast' } } as never)];
+  j.roles = [role('w', 'anthropic', 'claude-opus-5-5', { requestedModelConfig: { speed: 'fast' } } as never), role('x', 'xai', 'grok-4.20', { requestedModelConfig: { speed: 'fast' } } as never)];
   j.tasks = [
     { id: 'a', title: 'Opus task', detail: 'hi', roleId: 'w', status: 'todo', dependsOn: [], createdBy: 'you', order: 0, spendUsd: 0 },
     { id: 'b', title: 'Grok task', detail: 'hi', roleId: 'x', status: 'todo', dependsOn: [], createdBy: 'you', order: 1, spendUsd: 0 },

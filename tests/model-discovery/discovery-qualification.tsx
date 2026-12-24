@@ -72,6 +72,9 @@ proves({ claim: 'models.qualification_packet', id: 'v6665.e.packet_portable', ev
   assert.ok(preset && /Never infer from the model family/.test(preset.goal) && /exact-contract\.json/.test(preset.goal));
 });
 
+/* v6.8.8.12 s3 (A3, rule 19): the research routes mount when "More ways to do this" is opened. */
+const openMore = (card: TestRenderer.ReactTestInstance) => act(async () => { card.findAll(n => typeof n.type === 'string' && n.props['data-nm-more'] !== undefined)[0].findAll(n => n.type === 'button' && n.props['aria-expanded'] === false)[0].props.onClick(); });
+
 await provesAsync({ claim: 'models.new_model_indicator', id: 'v6665.d.indicator_mount', evidence: 'production-mount', sourceRef: 'src/components/NewModelsIndicator.tsx → Hub › Squad › New models (NewModelsSpace)' }, async () => {
   let opened = 0;
   let r!: TestRenderer.ReactTestRenderer;
@@ -88,6 +91,7 @@ await provesAsync({ claim: 'models.new_model_indicator', id: 'v6665.d.indicator_
   const routed: Array<[string, string]> = [];
   await act(async () => { r = TestRenderer.create(<NewModelsSpace onRoute={(s, p) => routed.push([s, p.model])} />); });
   const card = r.root.findAll(n => n.type === 'article' && n.props['data-discovery'] === key)[0];
+  await openMore(card);
   await act(async () => { card.findAll(n => n.type === 'button' && n.props['data-route'] === 'interact')[0].props.onClick(); });
   assert.deepEqual(routed, [['interact', 'grok-9.9-fixture']]);
   assert.ok(packetFor('xai', 'grok-9.9-fixture'), 'a packet was created for the routed model');
@@ -104,6 +108,7 @@ await provesAsync({ claim: 'models.new_model_indicator', id: 'v6667.reissue.popo
   assert.ok(item, 'long exact model id is retained and visible');
   assert.equal(item.findAll(n => n.type === 'h4')[0].children.join(''), model, 'the full id is the card\'s name');
   assert.ok(item.findAll(n => n.type === 'button' && n.props['data-primary'] === 'gather').length, 'the one primary action stays on the card');
+  await openMore(item);
   assert.ok(item.findAll(n => n.type === 'button' && n.props['data-route'] === 'interact').length, 'destination actions remain inside this card');
   r.unmount();
 });

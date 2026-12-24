@@ -20,6 +20,8 @@
  * ZIP path is unavailable, because ZIP is what unblocks the owner smoke.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Select } from './ui';
+import { BranchSelect, useRepositoryBranches } from './BranchSelect';
 import {
   intakeZip, intakePrepared, listPreparedRepositories,
   describeSnapshot, CONTAINMENT_NOTE, PREVIEW_LIMIT,
@@ -44,6 +46,10 @@ export function SourceIntakeCard({ workspaceId, snapshot, onSnapshot, onClear, d
   const [selection, setSelection] = useState('');
   const zipInput = useRef<HTMLInputElement>(null);
   const autoStaged = useRef('');
+  /* v6.8.8.12 session 2A (0.4): the branch the copy is made from. The checked-out one is the folder as it stands, as before;
+     any other is that branch's own commit, copied out with nothing switched in Ty's folder. */
+  const rootId = snapshot?.kind === 'prepared' ? snapshot.rootId ?? null : null;
+  const branches = useRepositoryBranches(rootId);
 
   useEffect(() => { void listPreparedRepositories().then(setPrepared).catch(() => setPrepared([])); }, []);
 
@@ -100,22 +106,17 @@ export function SourceIntakeCard({ workspaceId, snapshot, onSnapshot, onClear, d
           ▤ Choose folder
         </button>
 
-        <label className="hub-field src-intake-prepared" title="Reuse a repository LocAI has already prepared and indexed.">
+        <div className="hub-field src-intake-prepared" title="Reuse a repository LocAI has already prepared and indexed.">
           <span className="hub-fine">Prepared repository</span>
-          <select disabled={disabled || !!busy || !prepared.length} value={snapshot?.kind === 'prepared' ? (snapshot.rootId ?? '') : selection}
-            onChange={e => {
-              const root = prepared.find(p => p.id === e.target.value);
+          <Select label="Prepared repository" portal disabled={disabled || !!busy || !prepared.length} value={snapshot?.kind === 'prepared' ? (snapshot.rootId ?? '') : selection}
+            data-prepared-repository
+            onChange={id => {
+              const root = prepared.find(p => p.id === id);
               setSelection(root?.id ?? '');
               if (root) void take('prepared', () => intakePrepared(workspaceId, root));
-            }}>
-            <option value="">{prepared.length ? 'Choose…' : 'None prepared'}</option>
-            {prepared.map(p => (
-              <option key={p.id} value={p.id}>
-                {p.label}{p.writable === false ? ' · read-only' : ''}{p.stale ? ' · stale' : ''}
-              </option>
-            ))}
-          </select>
-        </label>
+            }}
+            options={[{ value: '', label: prepared.length ? 'Choose…' : 'None prepared' }, ...prepared.map(p => ({ value: p.id, label: `${p.label}${p.writable === false ? ' · read-only' : ''}${p.stale ? ' · stale' : ''}` }))]} />
+        </div>
       </div>
 
       {busy && (
@@ -124,6 +125,13 @@ export function SourceIntakeCard({ workspaceId, snapshot, onSnapshot, onClear, d
         </div>
       )}
       {error && <div className="src-intake-error" role="alert">{error}</div>}
+
+      {rootId && snapshot && <BranchSelect list={branches.list} loading={branches.loading} chosen={snapshot.branch ?? null} draft={false} disabled={disabled || !!busy}
+        onChange={b => {
+          if (b.name === (snapshot.branch ?? branches.list.current)) return;
+          const root = prepared.find(p => p.id === rootId) ?? { id: rootId, label: snapshot.label };
+          void take('prepared', () => intakePrepared(workspaceId, root, b.name === branches.list.current ? {} : { branch: b.name }));
+        }} />}
 
       {snapshot && (
         /* §4 — enough inspection truth to decide, without a repository browser. */

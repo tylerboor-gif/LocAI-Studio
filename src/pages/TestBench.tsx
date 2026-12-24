@@ -4,6 +4,8 @@
  *   Mission Control manufactures.  V&V inspects the artifact.
  *   Test Bench qualifies the factory.
  *
+ * v6.8.8.12 session 2B: a fourth, GitHub Actions (components/ActionsRunner.tsx): it starts and watches the workflows on GitHub through the
+ * launcher, and has nothing to do with the three below, which qualify a release from local lanes.
  * Three views, deliberately (§10): New Run · Runs · Report. No dashboard, no
  * build-history wall, no second Mission Control. The report is the feature; the
  * rest exists to produce one.
@@ -28,11 +30,13 @@ import {
 } from '../utils/bench';
 import { BENCH_PROFILES } from '../utils/bench/profiles';
 import { PERMANENT_SUITES, releaseManifest } from '../utils/bench/suites';
+import { ActionsRunner } from '../components/ActionsRunner';
 import { WorkQueueDevUtilities } from '../components/WorkQueueDevUtilities';
 import { hasFixableFailures, canNominateBaseline, type BaselineCandidate } from '../utils/benchHandoff';
 import type { BenchVerdict } from '../utils/bench';
 
-type View = 'new' | 'runs' | 'report';
+type View = 'new' | 'runs' | 'report' | 'actions';
+const VIEW_TITLE: Record<View, string> = { new: 'Configure and start a deterministic qualification run.', runs: 'Every immutable run record, newest first.', report: 'What the most recent run actually proved about this candidate.', actions: 'Start and watch the workflows that run on GitHub and on your CI Mac.' };
 
 const VERDICT_TONE: Record<BenchVerdict, string> = {
   PROVEN: 'ok', SUPPORTED: 'ok', CONTRADICTED: 'bad', UNPROVEN: 'warn',
@@ -177,12 +181,12 @@ export function TestBench({ runs, onRun, onStage, busy, live, onDismissLive, onS
         </div>
         {/* audit §2 — a compact floating cluster, not a page-width slab. */}
         <nav className="bench-views" role="tablist" aria-label="Test Bench views" data-bench-actions>
-          {(['new', 'runs', 'report'] as const).map(v => (
+          {(['new', 'runs', 'report', 'actions'] as const).map(v => (
             <button key={v} type="button" role="tab" aria-selected={view === v}
               className={`bench-view-btn ${view === v ? 'on' : ''}`}
               onClick={() => setView(v)}
-              title={v === 'new' ? 'Configure and start a deterministic qualification run.' : v === 'runs' ? 'Every immutable run record, newest first.' : 'What the most recent run actually proved about this candidate.'}>
-              {v === 'new' ? 'New run' : v === 'runs' ? `Runs${runs.length ? ` (${runs.length})` : ''}` : 'Report'}
+              title={VIEW_TITLE[v]}>
+              {v === 'new' ? 'New run' : v === 'runs' ? `Runs${runs.length ? ` (${runs.length})` : ''}` : v === 'actions' ? 'GitHub Actions' : 'Report'}
             </button>
           ))}
         </nav>
@@ -211,6 +215,8 @@ export function TestBench({ runs, onRun, onStage, busy, live, onDismissLive, onS
       {/* v6.6.6.9 G1 — each view has ONE deliberate scroll owner (the page no
           longer hides overflow and leaves New run / Runs unreachable). */}
       <div className="bench-scroll" data-scroll-owner={view} tabIndex={-1}>
+      {view === 'actions' && <ActionsRunner active={active} />}
+
       {view === 'new' && (
         <section className="bench-card">
           {/* v6.6.6.8 TB-03 — what this page is for, in the owner's terms. */}

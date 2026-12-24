@@ -19,6 +19,7 @@ import {
   decodeToPcm, materializeClip, waveformPeaks, bytesToBase64, base64ToBytes,
   AudioDecodeError, type DecodedPcm,
 } from '../utils/audioMaterialize';
+import { Badge, Button, ButtonRow, DetailPill, Field, Surface } from './ui';
 import { materializeWorkspaceAudio } from '../utils/jobWorkspace';
 import { audioFallbackPlan, noFallbackReason, acquireAudioFallback, materializeViaCda, type AudioFallbackPlan } from '../utils/audioCdaFallback';
 
@@ -69,7 +70,7 @@ export function AudioClipSource({ source, jobId, policy = DEFAULT_CLIP_POLICY, t
       .catch(e => { if (live) setDecodeProblem(e instanceof AudioDecodeError ? `${e.message} (missing: ${e.capability})` : String(e)); });
     return () => { live = false; };
   }, [a.originalBase64, a.format]);
-  const peaks = useMemo(() => (pcm ? waveformPeaks(pcm, 240) : []), [pcm]);
+  const peaks = useMemo(() => (pcm ? waveformPeaks(pcm, 112) : []), [pcm]);
 
   /* ── playback ──────────────────────────────────────────────────────────── */
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -201,115 +202,98 @@ export function AudioClipSource({ source, jobId, policy = DEFAULT_CLIP_POLICY, t
     } finally { setBusy(false); }
   };
 
-  const W = 600, H = 96;
+  /* v6.8.8.12 s1 (Gate B): the trimmer as Ty locked it: what is selected on one line, the waveform with the selection in green, one
+     row to listen and set the seconds, one row of actions; hashes and paths open from Details. Nothing about decoding,
+     cutting or what is sent changed. */
+  const W = 1200, H = 100;
   const x = (t: number) => (a.durationSeconds ? (t / a.durationSeconds) * W : 0);
   const selLen = a.endSeconds - a.startSeconds;
   const ready = a.materialized && (isWhole || !!a.clipSha256);
+  const step = effectivePolicy.stepSeconds;
+  const setStart = (want: number) => setRange(Math.max(0, Math.min(want, a.endSeconds - step)), a.endSeconds);
+  const setStop = (want: number) => setRange(a.startSeconds, Math.min(a.durationSeconds, Math.max(want, a.startSeconds + step)));
+  const arrows = (edge: 'start' | 'end') => (e: React.KeyboardEvent) => { if (e.key === 'ArrowLeft') { e.preventDefault(); nudge(edge, -step); } if (e.key === 'ArrowRight') { e.preventDefault(); nudge(edge, step); } };
 
   return (
-    <div className="audio-source-card" data-audio-source data-audio-ready={ready ? 'true' : 'false'}>
+    <div className="clip-trim" data-audio-source data-audio-ready={ready ? 'true' : 'false'}>
       <audio ref={audioRef} src={url} preload="metadata" onTimeUpdate={onTime} onEnded={() => setPlaying(false)} onPause={() => setPlaying(false)} />
 
-      {/* §14.5 — compact selected state, always visible. */}
-      <div className="audio-source-summary" data-audio-summary>
-        <strong>🎵 {a.name}</strong>
-        <span><code>{formatTimecode(a.startSeconds)}–{formatTimecode(a.endSeconds)}</code> · {Math.round(selLen)} sec</span>
-        <span className={`nj-pill ${ready ? 'on' : ''}`}>{ready ? (isWhole ? 'whole file' : 'clip ready') : 'range needs materialization'}</span>
-        {a.clipSha256
-          ? <span className="hub-fine">clip {a.clipSha256.slice(0, 12)} · source {a.sourceSha256?.slice(0, 12)}{a.containedPath ? ` · ${a.containedPath}` : ''}</span>
-          : isWhole && <span className="hub-fine">whole file sent as attached · no contained derivative</span>}
+      {/* §14.5 — what is selected, always visible. */}
+      <div className="clip-trim-head" data-audio-summary>
+        <strong className="clip-trim-name">{a.name}</strong>
+        <span className="clip-trim-range">{isWhole ? `${formatTimecode(selLen)} · the whole file` : `${formatTimecode(a.startSeconds)} to ${formatTimecode(a.endSeconds)} · ${Math.round(selLen)} sec`}</span>
+        <Badge tone={ready ? 'good' : 'warn'} data-clip-state={ready ? (isWhole ? 'whole' : 'ready') : 'not-cut'}>{ready ? (isWhole ? 'Whole file' : 'Clip ready') : 'Not cut yet'}</Badge>
+        <DetailPill className="clip-trim-details" title="Details" hint={undefined}>
+          <dl className="clip-trim-facts" data-audio-facts>
+            <div><dt>What is sent</dt><dd>{isWhole ? 'The whole file, as attached. There is no separate clip.' : a.clipSha256 ? 'Only the clip, cut to a WAV in this job’s own workspace.' : 'Nothing yet: cut the clip first.'}</dd></div>
+            {a.clipSha256 && <div><dt>Clip</dt><dd><code>{a.clipSha256.slice(0, 12)}</code>{a.containedPath ? <> · <code>{a.containedPath}</code></> : null}</dd></div>}
+            {a.sourceSha256 && <div><dt>Source</dt><dd><code>{a.sourceSha256.slice(0, 12)}</code></dd></div>}
+            <div><dt>File</dt><dd>{a.mimeType || a.format} · {formatTimecode(a.durationSeconds)} · {Math.round(a.originalBytes / 1024).toLocaleString()} KB, kept on this Mac</dd></div>
+            {tablature && <div><dt>Tablature</dt><dd>{formatTimecode(policy.minSeconds)} to {formatTimecode(policy.maxSeconds)}, checked again before the job runs.</dd></div>}
+            {a.materializer === 'cda' && a.cdaReceipt && (
+              <div data-audio-cda-receipt><dt>Cut by</dt><dd>Approved tool {a.cdaReceipt.name}{a.cdaReceipt.resolvedVersion ? `@${a.cdaReceipt.resolvedVersion}` : ''} · request {a.cdaReceipt.requestId}</dd></div>
+            )}
+          </dl>
+        </DetailPill>
       </div>
 
-      {/* §14.1 — waveform, cursor, selected-range overlay, handles. */}
+      {/* §14.1 — waveform, cursor, the selected range and its two handles. */}
       <svg ref={svgRef} className="audio-wave" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Waveform with selected range"
         onPointerMove={onPointerMove} onPointerUp={endDrag} onPointerLeave={endDrag}
         onPointerDown={e => { if ((e.target as Element).getAttribute('data-handle')) return; dragging.current = 'scrub'; seek(timeAt(e.clientX)); }}>
         <rect x={0} y={0} width={W} height={H} className="audio-wave-bg" />
-        {peaks.length
-          ? peaks.map((p, i) => { const bw = W / peaks.length; const h = Math.max(1, p * (H - 6)); return <rect key={i} x={i * bw} y={(H - h) / 2} width={Math.max(1, bw - 1)} height={h} className={waveBarSelected(i, peaks.length, W, x(a.startSeconds), x(a.endSeconds)) ? 'audio-wave-bar is-in' : 'audio-wave-bar'} />; })
-          : <text x={W / 2} y={H / 2} textAnchor="middle" className="audio-wave-empty">{decodeProblem ? 'local decode unavailable' : 'decoding…'}</text>}
+        {peaks.length > 0 && peaks.map((p, i) => { const bw = W / peaks.length, h = Math.max(3, p * (H - 12)); return <rect key={i} x={i * bw + bw * 0.12} y={(H - h) / 2} width={bw * 0.76} height={h} rx={bw * 0.2} className={`audio-wave-bar${waveBarSelected(i, peaks.length, W, x(a.startSeconds), x(a.endSeconds)) ? ' is-in' : ''}`} />; })}
         <rect x={x(a.startSeconds)} y={0} width={Math.max(0, x(a.endSeconds) - x(a.startSeconds))} height={H} className="audio-wave-sel" data-selection />
         <line x1={x(time)} x2={x(time)} y1={0} y2={H} className="audio-wave-cursor" data-cursor />
-        <rect data-handle="start" x={x(a.startSeconds) - 4} y={0} width={8} height={H} className="audio-wave-handle" onPointerDown={e => { e.stopPropagation(); dragging.current = 'start'; (e.target as Element).setPointerCapture?.(e.pointerId); }} />
-        <rect data-handle="end" x={x(a.endSeconds) - 4} y={0} width={8} height={H} className="audio-wave-handle" onPointerDown={e => { e.stopPropagation(); dragging.current = 'end'; (e.target as Element).setPointerCapture?.(e.pointerId); }} />
+        <rect data-handle="start" x={x(a.startSeconds) - 7} y={0} width={14} height={H} className="audio-wave-handle" onPointerDown={e => { e.stopPropagation(); dragging.current = 'start'; (e.target as Element).setPointerCapture?.(e.pointerId); }} />
+        <rect data-handle="end" x={x(a.endSeconds) - 7} y={0} width={14} height={H} className="audio-wave-handle" onPointerDown={e => { e.stopPropagation(); dragging.current = 'end'; (e.target as Element).setPointerCapture?.(e.pointerId); }} />
       </svg>
-      {decodeProblem && <p className="hub-fine" data-decode-problem>{decodeProblem}</p>}
+      {!peaks.length && !decodeProblem && <p className="ui-note" role="status">Reading the waveform…</p>}
+      {decodeProblem && <p className="ui-note" data-decode-problem>{decodeProblem}</p>}
 
-      {/* §14.1/§14.3 — transport. */}
-      <div className="audio-transport hub-plan-failure-actions">
-        <button type="button" className="btn btn-ghost" data-play onClick={() => (playing ? pause() : play())}>{playing ? '❚❚ Pause' : '▶ Play'}</button>
-        <button type="button" className="btn btn-ghost" data-play-selection onClick={() => play(a.startSeconds, a.endSeconds)} title="Plays only the selected region: seeks to Start, plays, stops at Stop. Nothing outside the selection is played.">▶ Preview Selection</button>
-        <span className="hub-fine" data-current-time>{formatTimecode(time)} / {formatTimecode(a.durationSeconds)}</span>
+      {/* §14.1 to §14.3 — listen, and set the seconds. §6 (audit): Start and Stop cannot cross; the handles drag the same range. */}
+      <div className="clip-trim-row">
+        <Button data-play onClick={() => (playing ? pause() : play())}>{playing ? 'Pause' : 'Play'}</Button>
+        <Button data-play-selection title="Plays only the selected part: from Start, and stops at Stop." onClick={() => play(a.startSeconds, a.endSeconds)}>Preview selection</Button>
+        <span className="clip-trim-time" data-current-time>{formatTimecode(time)} / {formatTimecode(a.durationSeconds)}</span>
+        <span className="clip-trim-range-fields" data-audio-range>
+          <label>Start (s) <Field type="number" width="sm" aria-label="Audio clip start" data-audio-start min={0} max={Math.max(0, a.endSeconds - step)} step={step} value={Math.round(a.startSeconds)}
+            onChange={e => { const want = Number(e.target.value); if (Number.isFinite(want)) setStart(want); }} onKeyDown={arrows('start')} /></label>
+          <label>Stop (s) <Field type="number" width="sm" aria-label="Audio clip stop" data-audio-stop min={Math.min(a.durationSeconds, a.startSeconds + step)} max={Math.round(a.durationSeconds)} step={step} value={Math.round(a.endSeconds)}
+            onChange={e => { const want = Number(e.target.value); if (Number.isFinite(want)) setStop(want); }} onKeyDown={arrows('end')} /></label>
+          <span className="clip-trim-selected">Selected <strong data-selected-duration>{formatTimecode(selLen)}</strong></span>
+        </span>
       </div>
+      {!validation.ok && <p className="ui-note is-bad" role="alert" data-range-problem>{validation.problem}{validation.corrected ? ` Suggested: ${formatTimecode(validation.corrected.startSeconds)} to ${formatTimecode(validation.corrected.endSeconds)}.` : ''}</p>}
 
-      {/* §14.2 — direct time controls and keyboard alternatives. */}
-      {/* §6 (audit) — Start and Stop say the whole contract, so the two
-          full-width range sliders are gone. The waveform above still shows the
-          selection and its handles still drag it; these fields are the precise
-          way to say the same thing, clamped so they cannot cross. */}
-      <div className="audio-range-grid" data-audio-range>
-        <label className="hub-field"><span>Start (seconds)</span>
-          <input type="number" aria-label="Audio clip start" data-audio-start
-            min={0} max={Math.max(0, a.endSeconds - effectivePolicy.stepSeconds)} step={effectivePolicy.stepSeconds}
-            value={Math.round(a.startSeconds)}
-            onChange={e => {
-              const want = Number(e.target.value);
-              if (!Number.isFinite(want)) return;
-              setRange(Math.max(0, Math.min(want, a.endSeconds - effectivePolicy.stepSeconds)), a.endSeconds);
-            }}
-            onKeyDown={e => { if (e.key === 'ArrowLeft') { e.preventDefault(); nudge('start', -effectivePolicy.stepSeconds); } if (e.key === 'ArrowRight') { e.preventDefault(); nudge('start', effectivePolicy.stepSeconds); } }} />
-        </label>
-        <label className="hub-field"><span>Stop (seconds)</span>
-          <input type="number" aria-label="Audio clip stop" data-audio-stop
-            min={Math.min(a.durationSeconds, a.startSeconds + effectivePolicy.stepSeconds)} max={Math.round(a.durationSeconds)} step={effectivePolicy.stepSeconds}
-            value={Math.round(a.endSeconds)}
-            onChange={e => {
-              const want = Number(e.target.value);
-              if (!Number.isFinite(want)) return;
-              setRange(a.startSeconds, Math.min(a.durationSeconds, Math.max(want, a.startSeconds + effectivePolicy.stepSeconds)));
-            }}
-            onKeyDown={e => { if (e.key === 'ArrowLeft') { e.preventDefault(); nudge('end', -effectivePolicy.stepSeconds); } if (e.key === 'ArrowRight') { e.preventDefault(); nudge('end', effectivePolicy.stepSeconds); } }} />
-        </label>
-        <div className="hub-field"><span>Selected</span><strong data-selected-duration>{formatTimecode(selLen)}</strong></div>
+      <div className="clip-trim-row" data-clip-actions>
+        <Button variant="primary" data-use-clip disabled={busy || isWhole || !validation.ok}
+          title={isWhole ? 'Select a part of the file first, with the handles or the seconds.' : 'Cuts exactly the selected part to a WAV in this job’s own workspace. Only those bytes are sent.'}
+          onClick={() => void materialize()}>{busy ? 'Cutting…' : a.clipSha256 ? 'Re-cut the clip' : 'Cut the clip'}</Button>
+        <Button data-use-full disabled={isWhole} onClick={() => setRange(0, a.durationSeconds)}>Use the full file</Button>
+        <Button data-reset disabled={isWhole && time === 0} title="The whole file again, from its start." onClick={() => { pause(); seek(0); if (!isWhole) setRange(0, a.durationSeconds); }}>Reset</Button>
+        <Button variant="danger" data-audio-remove onClick={onRemove}>Remove</Button>
       </div>
-      {!validation.ok && <p className="bench-stage-error" role="alert" data-range-problem>{validation.problem}{validation.corrected ? ` Suggested: ${formatTimecode(validation.corrected.startSeconds)}–${formatTimecode(validation.corrected.endSeconds)}.` : ''}</p>}
-      {tablature && <p className="hub-fine">Tablature policy: {formatTimecode(policy.minSeconds)}–{formatTimecode(policy.maxSeconds)}. Enforced before Run, not merely shown.</p>}
-
-      <div className="audio-source-actions hub-plan-failure-actions">
-        <button type="button" className="btn btn-ghost" data-reset disabled={isWhole} onClick={() => setRange(0, a.durationSeconds)}>Reset</button>
-        <button type="button" className="btn btn-ghost" data-use-full disabled={isWhole} onClick={() => setRange(0, a.durationSeconds)}>Use Full File</button>
-        <button type="button" className="btn btn-primary" data-use-clip disabled={busy || isWhole || !validation.ok}
-          title="Cuts exactly the selected region to a WAV in this job's contained workspace. Only those bytes are sent."
-          onClick={() => void materialize()}>
-          {busy ? 'Materializing…' : a.clipSha256 ? '✓ Clip materialized · Re-cut' : 'Use Clip'}
-        </button>
-        <button type="button" className="hub-linkbtn" onClick={onRemove}>Remove</button>
-      </div>
-      {problem && <p className="bench-stage-error" role="alert" data-materialize-problem>{problem}</p>}
+      {problem && <p className="ui-note is-bad" role="alert" data-materialize-problem>{problem}</p>}
 
       {/* §3.2 — the approval the owner actually reads before anything is fetched. */}
       {fallback && (
-        <div className="hub-recovery audio-cda" data-audio-cda>
+        <Surface level={2} as="div" data-audio-cda>
           <strong>This browser cannot decode {a.format}. LocAI can obtain one approved tool to do it.</strong>
           <ul>{fallback.summary.map(line => <li key={line}>{line}</li>)}</ul>
-          <span className="hub-fine">
-            Nothing is downloaded until you approve. Only this package, only from the approved registry, only into this job's
-            contained workspace — and the clip is cut there, not in the browser.
-          </span>
-          <div className="hub-plan-failure-actions">
-            <button type="button" className="btn btn-primary" data-audio-cda-approve disabled={busy || !jobId} onClick={() => void runFallback()}>
+          <p className="ui-note">
+            Nothing is downloaded until you approve. Only this package, only from the approved registry, only into this job’s
+            contained workspace, and the clip is cut there, not in the browser.
+          </p>
+          <ButtonRow>
+            <Button variant="primary" data-audio-cda-approve disabled={busy || !jobId} onClick={() => void runFallback()}>
               {busy ? 'Acquiring…' : `Approve ${fallback.request.name}@${fallback.request.version} and cut the clip`}
-            </button>
-            <button type="button" className="hub-linkbtn" onClick={() => setFallback(null)}>Not now</button>
-          </div>
-        </div>
+            </Button>
+            <Button variant="quiet" onClick={() => setFallback(null)}>Not now</Button>
+          </ButtonRow>
+        </Surface>
       )}
-      {fallbackBlocked && <p className="hub-fine" data-audio-cda-blocked>{fallbackBlocked}</p>}
-      {a.materializer === 'cda' && a.cdaReceipt && (
-        <span className="hub-fine" data-audio-cda-receipt>
-          Cut by approved tool {a.cdaReceipt.name}{a.cdaReceipt.resolvedVersion ? `@${a.cdaReceipt.resolvedVersion}` : ''} · request {a.cdaReceipt.requestId}
-        </span>
-      )}
+      {fallbackBlocked && <p className="ui-note" data-audio-cda-blocked>{fallbackBlocked}</p>}
     </div>
   );
 }

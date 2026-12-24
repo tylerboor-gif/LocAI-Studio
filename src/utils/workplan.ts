@@ -1,4 +1,4 @@
-import { newJob, roleFromPreset, type HubJob, type HubTask, type JobSettings, type RolePreset } from './hub';
+import { newJob, roleFromPreset, rolePresetNamed, type HubJob, type HubTask, type JobSettings, type RolePreset } from './hub';
 import { linkTicketToJob, type Ticket } from './tickets';
 
 export interface Workplan {
@@ -30,7 +30,7 @@ export function buildWorkplanFromTickets(
   job.workspaceKind = opts.projectId ? 'project' : 'standalone';
   job.ticketIds = tickets.map(t => t.id);
   job.workplanId = workplanId;
-  const pick = (name: string) => opts.roles.find(r => r.name === name) ?? opts.roles[0];
+  const pick = (name: string) => rolePresetNamed(opts.roles, name) ?? opts.roles[0];
   const lead = pick('Lead');
   const implementer = pick('Implementer');
   const scribe = pick('Scribe');

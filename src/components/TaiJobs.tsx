@@ -3,7 +3,7 @@
 // progress line while it runs, its result when it is done. Ty can cancel one that is queued or running, run an offered
 // one again (LocAI restarted before it finished; nothing re-runs by itself) or dismiss it. Reads the page's one queue;
 // starts nothing by itself. Built from the shared blocks.
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Badge, Button, ButtonRow, DetailPill, Surface, SurfaceHead } from './ui';
 import { canRerun, dismissJob, loadOpenJobs, rerunJob, taiJobs, unseenJobs } from '../utils/tai/jobs/client';
 import type { Job, JobQueue, JobState } from '../utils/tai/jobs/queue';
@@ -114,9 +114,27 @@ export function doingNow(jobs: readonly Job[]): { job: Job; kind: DoingKind; lin
    background job ranks there. `foreground`: only a job running inside the turn he is in, or her current work (a read, a
    look, minutes); background and queued jobs stay on Mini TIA's line and in Activity. */
 export const foregroundJobs = (jobs: readonly Job[]): Job[] => jobs.filter(j => j.state === 'running' && j.inTurn);
-export function TaiDoingLine({ queue = taiJobs, foreground = false }: { queue?: JobQueue; foreground?: boolean }) {
+/** v6.8.8.12 (0.2): how long a foreground read has to last before the stage says it. Cause of the flicker Ty saw in the
+ *  corner: a tool read inside a turn (what is open on the desktop, a memory, a page already held) is over in well under a
+ *  third of a second, and its line was mounted and gone again. Mini TIA's own line is not held back. */
+export const STAGE_LINE_AFTER_MS = 350;
+/** True once `id` has been there for `ms`; one that ends sooner is never said (its timer is cleared). A line already shown
+ *  goes straight to what follows it, so two reads in a row don't blink. */
+function useLasting(id: string | null, ms: number): boolean {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (id === null) { setShown(false); return; }
+    if (shown || ms <= 0) return;
+    const t = setTimeout(() => setShown(true), ms);
+    return () => clearTimeout(t);
+  }, [id, ms, shown]);
+  return id !== null && (ms <= 0 || shown);
+}
+export function TaiDoingLine({ queue = taiJobs, foreground = false, afterMs = STAGE_LINE_AFTER_MS }: { queue?: JobQueue; foreground?: boolean; afterMs?: number }) {
   const all = useJobs(queue), d = doingNow(foreground ? foregroundJobs(all) : all);
   const work = useSyncExternalStore(subscribeExecution, foreground ? foregroundWork : currentWork, foreground ? foregroundWork : currentWork);   // v6.8.8.11 s2: the corner leaves out a Hub job's and a model's facts
+  const said = d ? `job:${d.job.id}` : work?.caption ? `work:${work.id}` : null;
+  if (!useLasting(said, foreground ? afterMs : 0)) return null;
   if (!d && work?.caption) return <span className="ui-note tai-doing" role="status" data-tai-doing="work" data-tai-doing-work={work.id} title={work.caption}>{work.caption}</span>;
   if (!d) return null;
   return <span className="ui-note tai-doing" role="status" data-tai-doing={d.kind} data-tai-doing-job={d.job.id} data-state={d.job.state} title={d.line}>{d.line}</span>;

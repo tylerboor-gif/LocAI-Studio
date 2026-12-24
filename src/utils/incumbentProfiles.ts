@@ -28,7 +28,6 @@ import { supportedCatalogIds } from './hubRoster';
 import { priceFor, type PriceProvider } from './pricing';
 import { TOOL_CAPABILITIES } from './toolCapabilities';
 import { STRUCTURED_SUPPORT } from './structuredOutput';
-import { MCP_SUPPORT } from './mcp';
 import { supportsTools } from './appTools';
 import { profileFor, registerProfile, type ModelProfile, type Tri, type PricingTier } from './modelProfile';
 import type { CloudProviderId } from '../globalNavigation';
@@ -105,11 +104,8 @@ export function composeIncumbentProfile(cat: IncumbentCatalog, m: ChatModelInfo)
     limits: {},
     pricing,
     providerPositioning: m.description,
-    notes: [
-      m.supportsReasoningEffort ? 'Exposes a reasoning-effort control.' : '',
-      MCP_SUPPORT[cat.toolKey] ? 'Accepts remote MCP servers.' : '',
-      'Profile composed from this app\'s own catalog, pricing and capability registries.',
-    ].filter(Boolean),
+    // v6.8.8.12 s2B (A2): no notes. The three every model shared (an effort control, remote MCP, where the profile came from) said nothing of it.
+    notes: [],
   };
 }
 

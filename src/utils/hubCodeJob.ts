@@ -12,12 +12,12 @@
 // as interactive artifacts.
 
 import { jobWorkspace } from './hubJobWorkspace';
-import { listingText } from './hubToolResult';
+import { listingText, searchText, type SearchHit } from './hubToolResult';
 import type { HubJob, HubTask, HubRole } from './hub';
 import type { ArtifactAcceptance, ArtifactCheckState } from './interactiveArtifact';
 import { healDiff, healExport, healTool, healVerify, type DiffTotals, type RunResult } from './healClient';
 
-export interface CodeJobSource { kind: 'root'; rootId: string; label?: string }
+export interface CodeJobSource { kind: 'root'; rootId: string; label?: string; /** v6.8.8.12 session 2A (0.4): the branch Ty chose, when it is not the one checked out */ branch?: string }
 export interface CodeJobZipSource { kind: 'zip'; name: string }
 
 export interface CodeChangeCheck { script: string; ok: boolean; exitCode: number | null; required: boolean; pass: string; ms?: number; timedOut?: boolean; blocked?: boolean; outputTail: string }
@@ -118,7 +118,7 @@ const str = (description: string) => ({ type: 'string', description });
 
 export const WORKSPACE_READ_TOOLS = [
   { name: 'workspace_list', description: 'List files in the contained repository copy (dependencies, VCS, build output and credential files are excluded).', parameters: obj({ dir: str('Optional folder, e.g. "src".') }, []) },
-  { name: 'workspace_search', description: 'Ranked search of the prepared index of the contained copy. Hits are NAVIGATION ONLY: read the file with workspace_read before relying on or changing it.', parameters: obj({ query: str('Symbols, words or an error message.'), limit: { type: 'number' } }, ['query']) },
+  { name: 'workspace_search', description: 'Ranked search of the prepared index of the contained copy: "file:line: snippet" for the best matches, and how many places matched. Hits are NAVIGATION ONLY: read the file with workspace_read before relying on or changing it.', parameters: obj({ query: str('Symbols, words or an error message.'), limit: { type: 'number' } }, ['query']) },
   { name: 'workspace_read', description: 'Read a text file from the contained copy (current bytes + fingerprint). Required before changing an existing file.', parameters: obj({ path: str('Repo-relative path.'), from: { type: 'number' }, to: { type: 'number' } }, ['path']) },
   { name: 'workspace_diff', description: 'Show the current change against the frozen base snapshot (added/edited/deleted files with unified diffs).', parameters: obj({}, []) },
 ];
@@ -156,10 +156,8 @@ export async function runWorkspaceToolForTask(job: HubJob, role: HubRole, task: 
       /* Gate 7 corrective 2 — a large tree is listed at the folder level first (hubToolResult.ts). */
       return { ok: true, text: listingText(files, String(args.dir ?? ''), r.truncated === true) };
     }
-    case 'workspace_search': {
-      const hits = (r.hits as Array<{ path: string; from: number; to: number; fingerprint: string; stale?: boolean; excerpt: string }>) ?? [];
-      return { ok: true, text: hits.length ? hits.map(h => `### ${h.path}:${h.from}-${h.to} (sha256 ${h.fingerprint.slice(0, 12)}${h.stale ? ', CHANGED since indexing' : ''}) — navigation only; workspace_read before editing\n${h.excerpt}`).join('\n\n') : 'No hits.' };
-    }
+    case 'workspace_search':
+      return { ok: true, text: searchText((r.hits as SearchHit[]) ?? [], String(args.query ?? ''), Number(r.total) || undefined) };
     case 'workspace_read':
       return { ok: true, text: `${r.path} · fingerprint ${String(r.fingerprint)} · lines ${r.from}-${r.to} of ${r.lines}\n${String(r.text ?? '')}` };
     case 'workspace_diff': {

@@ -147,6 +147,9 @@ export function primaryAction(job: HubJob, actions: JobActions, c: PrimaryContex
   /* v6.8.8.5 session 3 (Gate 0.3): a job with an approved plan never offers "Plan" (a new paid plan); if nothing above
      applies, the step says why it cannot continue. */
   if (job.consentAt && job.tasks.length) return { kind: 'run-blocked', enabled: false, reason: actions.run.reason ?? 'Nothing is waiting to run.' };
+  /* v6.8.8.12 Gate Z.0: a job that has a plan waits for Go on that plan, whatever else its phase says (blocked, stopped). It used
+     to fall through to "Plan", a new paid plan in place of the one it has; planning again is in "More". */
+  if (job.tasks.length) return { kind: 'go', enabled: actions.go.enabled && !c.approvalBlocked, reason: c.approvalBlocked ?? actions.go.reason };
   return { kind: 'plan', enabled: !c.planBlocked, reason: c.planBlocked };
 }
 

@@ -36,8 +36,8 @@ await provesAsync({claim:'v6834.d.inspector',id:'v6834.corrective.same_job_stage
  const draft=newJob('Saved unfinished job',null as never,'Preserved goal');setJobs([draft]);const originalId=draft.id;let root!:TestRenderer.ReactTestRenderer;
  const props={active:true,engine:{runTurn:async()=>{throw new Error('No planning authorized');}} as any,catalogs:{},connections:[]};
  await act(async()=>{root=TestRenderer.create(<HubWorkspace {...props}/>);});await act(async()=>{await new Promise(r=>setTimeout(r,80));});
- assert.ok(text(root.toJSON()).includes('Job identity'));assert.equal(getJobs()[0].id,originalId);assert.equal(getJobs().length,1);
- await act(async()=>root.update(<HubWorkspace {...props} active={false}/>));await act(async()=>root.update(<HubWorkspace {...props}/>));assert.ok(text(root.toJSON()).includes('Job identity'));assert.equal(getJobs()[0].goal,'Preserved goal');
+ assert.ok(text(root.toJSON()).includes('What are we building?'));assert.equal(getJobs()[0].id,originalId);assert.equal(getJobs().length,1);
+ await act(async()=>root.update(<HubWorkspace {...props} active={false}/>));await act(async()=>root.update(<HubWorkspace {...props}/>));assert.ok(text(root.toJSON()).includes('What are we building?'));assert.equal(getJobs()[0].goal,'Preserved goal');
  assert.equal(shouldResumeHubDraft({...draft,status:'planned'}),false);assert.equal(shouldResumeHubDraft({...draft,status:'done'}),false);await act(async()=>root.unmount());
 });
 finishEvidenceSuite('v6.8.3.4 bounded inspector ownership / unchanged artifact and spend authority · $0');

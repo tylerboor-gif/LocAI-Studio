@@ -28,8 +28,8 @@ proves({ claim: 'v687.fable52.contract', id: 'v687.fable52.contract_and_admissio
   assert.equal(c.params.temperature, 'unsupported');
   assert.deepEqual([c.pricing.input, c.pricing.output, c.pricing.cachedInput, c.pricing.cacheWrite, c.pricing.cacheWrite1h], [8, 40, .2, 10, 16]);
   assert.equal(c.pricing.batch.status, 'unknown');
-  assert.deepEqual(c.pricing.fastMode, { status: 'priced', input: 16, output: 80, access: 'research-preview', stacksWith: [] });
-  assert.ok(!('request' in (c.pricing.fastMode as object)), 'Fast mode is recorded, not exposed (Fable 5.1 exposes none)');
+  // v6.8.8.12 s2A: offered since Anthropic's fast-mode page (read 2026-12-23) lists this id: speed:"fast", no beta header, cache multiples on top.
+  assert.deepEqual(c.pricing.fastMode, { status: 'priced', input: 16, output: 80, access: 'general', request: { body: { speed: 'fast' } }, stacksWith: ['prompt-cache'] });
   assert.ok(c.restrictions.some(r => /30-day data retention/.test(r)));
   assert.equal(c.verifiedOn, '2026-11-12');
   // shared authorities

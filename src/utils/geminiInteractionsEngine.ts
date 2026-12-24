@@ -34,6 +34,7 @@ import {
 } from './geminiTransport';
 import { exactTextPrice } from './exactPricing';
 import { settleGeminiTokens } from './geminiSettlement';
+import { fastModeRequest } from './fastMode';
 import { geminiSchema } from './appTools';
 import { interactionsContent } from './geminiContent';
 import { textRequestEstimate, reservationUsd, isPreDispatchDenial, type RateSnapshot } from './costEstimate';
@@ -114,6 +115,8 @@ export interface InteractionsRequest {
   /** Already resolved by the model-capability authority; the engine still guards (see sanitize). */
   generation?: { thinkingLevel?: ThinkingLevel; temperature?: number; topP?: number; topK?: number; maxOutputTokens?: number; thinkingSummaries?: boolean };
   credentialTier?: 'free' | 'paid' | 'unknown';
+  /** v6.8.8.12 s2A (A2): Priority asked for; sent only for a model whose record lists it. */
+  speed?: 'fast';
   background?: boolean;
   explicitCache?: string;
   tools?: {
@@ -127,6 +130,10 @@ export interface InteractionsRequest {
    *  acknowledgement: an action Google asks Ty to confirm is the executor's to stop on. */
   onComputerUse?: (action: string, args: Record<string, unknown>) => Promise<{ text: string; url?: string; image?: { mimeType: string; data: string } }>;
   maxToolRounds?: number;
+  /** v6.8.8.12 Gate Z.0: the most output one step in the middle of a tool loop may use (thinking included). Sent on the wire as
+   *  that step's max_output_tokens, so what is reserved for it is what it can cost. A step that needs more is asked again, once,
+   *  with the turn's whole allowance. Absent: every step has the whole allowance. */
+  toolStepOutputTokens?: number;
   stream?: boolean;
   onChunk?: (text: string) => void;
   onActivity?: (a: InteractionActivity) => void;
@@ -145,6 +152,8 @@ export interface NormalizedUsage {
   /** Output as Google BILLS it: output + thinking. */
   billedOutputTokens: number;
   inputByModality: Record<string, number>; outputByModality: Record<string, number>;
+  /** The tier Google says it ran on (`priority`, `standard`); absent when it did not say. */
+  serviceTier?: string;
   searchQueries: number; mapsQueries?: number;
 }
 
@@ -298,6 +307,8 @@ export function buildInteractionsBody(req: InteractionsRequest, decision: Gemini
   if (typeof g.maxOutputTokens === 'number') cfg.max_output_tokens = g.maxOutputTokens;
   else if (geminiExact(req.model)) cfg.max_output_tokens = geminiExact(req.model)!.synchronousOutput;
   if (Object.keys(cfg).length) body.generation_config = cfg;
+  /* A fallback model is asked again by its own id: one without Priority runs as standard. */
+  Object.assign(body, fastModeRequest('gemini', req.model, req.speed)?.body);
   if (decision.streaming) body.stream = true;
   return body;
 }
@@ -412,7 +423,7 @@ export function parseInteraction(data: Json): ParsedInteraction {
   return {
     id: data?.id, status: data?.status, model: data?.model, steps, text: texts.join(''),
     functionCalls, searchQueries, searchSuggestions, grounding, codeExecution, images, thoughtSummaries,
-    usage: normalizeUsage(data?.usage, steps),
+    usage: { ...normalizeUsage(data?.usage, steps), ...(typeof (data?.service_tier ?? data?.usage?.service_tier) === 'string' ? { serviceTier: String(data.service_tier ?? data.usage.service_tier) } : {}) },
     incomplete: data?.status === 'incomplete',
   };
 }
@@ -450,7 +461,7 @@ const TOOL_LABEL: Record<string, string> = {
 export class InteractionStreamAssembler {
   private steps: Json[] = [];
   private argBuf = new Map<number, string>();
-  id?: string; status?: string; model?: string; usage?: Json; error?: { message?: string; code?: string };
+  id?: string; status?: string; model?: string; usage?: Json; serviceTier?: string; error?: { message?: string; code?: string };
   /** step indices whose streamed function arguments were not valid JSON (kept out of the step itself). */
   argumentParseErrors: number[] = [];
   /** how many non-text deltas each step received — >1 on a result step is worth recording. */
@@ -533,7 +544,7 @@ export class InteractionStreamAssembler {
         break;
       }
       case 'interaction.completed':
-        this.id = evt.interaction?.id ?? this.id; this.status = evt.interaction?.status ?? this.status; this.usage = evt.interaction?.usage ?? this.usage;
+        this.id = evt.interaction?.id ?? this.id; this.status = evt.interaction?.status ?? this.status; this.usage = evt.interaction?.usage ?? this.usage; this.serviceTier = evt.interaction?.service_tier ?? this.serviceTier;
         this.model = evt.interaction?.model ?? this.model;
         break;
       case 'error':
@@ -544,7 +555,7 @@ export class InteractionStreamAssembler {
   }
 
   toInteraction(): Json {
-    return { id: this.id, status: this.status, model: this.model, usage: this.usage, steps: this.steps.filter(Boolean) };
+    return { id: this.id, status: this.status, model: this.model, usage: this.usage, ...(this.serviceTier ? { service_tier: this.serviceTier } : {}), steps: this.steps.filter(Boolean) };
   }
 }
 
@@ -575,15 +586,15 @@ async function readSse(res: Response, asm: InteractionStreamAssembler, idleMs = 
 export function settleUsage(model: string, u: NormalizedUsage, opts: { date?: string } = {}): UsageReceipt {
   return settleGeminiTokens(model, {
     inputTokens: u.inputTokens, cachedInputTokens: u.cachedInputTokens, billedOutputTokens: u.billedOutputTokens,
-    thoughtTokens: u.thoughtTokens, toolUseTokens: u.toolUseTokens, searchQueries: u.searchQueries,
+    thoughtTokens: u.thoughtTokens, toolUseTokens: u.toolUseTokens, searchQueries: u.searchQueries, serviceTier: u.serviceTier,
   }, opts);
 }
 
 /* ── request estimate for the budget gate ────────────────────────────────────── */
 
-export function estimateInteractionsUsd(model: string, input: Json[], maxOutputTokens: number): ReturnType<typeof textRequestEstimate> {
-  const price = exactTextPrice('gemini', model);
-  const rate: RateSnapshot | null = price ? { input: price.input, output: price.output, audioInput: price.audioInput, source: price.source } : null;
+export function estimateInteractionsUsd(model: string, input: Json[], maxOutputTokens: number, /** the tier asked for: Priority is reserved at its own price */ serviceTier?: string): ReturnType<typeof textRequestEstimate> {
+  const price = exactTextPrice('gemini', model), m = serviceTier === 'priority' ? geminiExact(model)?.priority?.multiplier ?? 1 : 1;
+  const rate: RateSnapshot | null = price ? { input: price.input * m, output: price.output * m, audioInput: price.audioInput === undefined ? undefined : price.audioInput * m, source: price.source } : null;
   let chars = 0;
   const media: Record<string, number> = {};
   const walkContent = (blocks: unknown) => {
@@ -650,15 +661,24 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
   let lastId: string | undefined;
   let finish: string | undefined;
   let wire = 0;
+  /* v6.8.8.12 Gate Z.0. Cause (job_my0piuiv_dl2p, gemini-4-neon): a mid-loop call that cost $0.06 to $0.10 reserved $1.80 to
+     $2.48, so a task was refused with $1.59 left. Half of that was the model's whole 65,536-token reply held for a step that
+     writes one tool call; the rest was the resent conversation counted at one token a byte. So: a step in the middle of the loop
+     has its own output cap, really sent; and what Google already counted (the last call's input and output) is taken as counted,
+     with only the new tool results bounded by their bytes. Nothing is assumed about cache hits. */
+  let stepAllowance = req.toolStepOutputTokens && req.toolStepOutputTokens > 0 ? Math.floor(req.toolStepOutputTokens) : undefined;
+  let measured: { model: string; tokens: number; steps: number } | undefined;
+  const hostedInput = !!(req.tools?.googleSearch || req.tools?.imageSearch || req.tools?.codeExecution || req.tools?.urlContext || req.tools?.mapsGrounding || req.tools?.fileSearchStore || req.tools?.computerUse);
 
   for (let round = 0; ; round++) {
     const roundsLeft = maxRounds - round;
+    const midLoop = round > 0 && roundsLeft > 0;
     if (round > 0 && roundsLeft <= 0) req.onActivity?.({ kind: 'status', name: 'Tool-round ceiling reached', detail: 'Tools are disabled for final synthesis from gathered evidence; the dollar ceiling still applies.' });
     const pendingInput: Json[] = stateless ? [...baseInput, ...turnSteps] : statefulNext;
     /* v6.7 — EVERY model actually called is routed through its OWN profile. A fallback request is re-resolved
        (transport, API version, sampling/thinking gate, estimate) for the fallback model; nothing from the
        requested model's body is carried across, and the receipt names the model that really ran. */
-    const routed = new Map<string, { d: GeminiTransportDecision; body: Json; estimate: number | null }>();
+    const routed = new Map<string, { d: GeminiTransportDecision; body: Json; estimate: number | null; capped: boolean }>();
     const routeFor = (model: string) => {
       let r = routed.get(model);
       if (r) return r;
@@ -668,9 +688,11 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
         if (!x.supported || x.family !== 'interactions') throw new Error(`Fallback model "${model}" cannot be routed over Interactions (${x.refusal ?? x.compatReasons[0] ?? x.family}).`);
         d = { ...x, streaming, path: interactionsPath(x.apiVersion, { stream: streaming }) };
       }
-      const body = buildInteractionsBody({ ...req, model }, d, pendingInput, roundsLeft, previousId);
-      const estimate = req.tools?.googleSearch || model === GEMINI_ARGON.id && req.tools?.mapsGrounding ? null : reservationUsd(estimateInteractionsUsd(model, body.input, geminiExact(model) ? body.generation_config.max_output_tokens : req.generation?.maxOutputTokens ?? 8192));
-      r = { d, body, estimate }; routed.set(model, r); return r;
+      const whole = req.generation?.maxOutputTokens ?? geminiExact(model)?.synchronousOutput;
+      const capped = midLoop && stepAllowance !== undefined && whole !== undefined && stepAllowance < whole;
+      const body = buildInteractionsBody({ ...req, model, ...(capped ? { generation: { ...req.generation, maxOutputTokens: stepAllowance } } : {}) }, d, pendingInput, roundsLeft, previousId);
+      const estimate = req.tools?.googleSearch || model === GEMINI_ARGON.id && req.tools?.mapsGrounding ? null : reservationUsd(estimateInteractionsUsd(model, body.input, geminiExact(model) ? body.generation_config.max_output_tokens : req.generation?.maxOutputTokens ?? 8192, body.service_tier));
+      r = { d, body, estimate, capped }; routed.set(model, r); return r;
     };
     const routable = (model: string) => { try { routeFor(model); return true; } catch { return false; } };
 
@@ -686,6 +708,7 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
           return await inferenceFetch({
             actionId, parentId: req.trace?.parentId, surface: req.trace?.surface ?? 'gemini', provider: 'gemini', model, endpoint: d.path, kind,
             attempt: wire, budget: req.trace?.budget, estimatedCostUsd: estimate, requestedTranscriptMode: req.trace?.requestedTranscriptMode,
+            ...(stateless && measured?.model === model ? { measuredPrefix: { tokens: measured.tokens, appendedBytes: new TextEncoder().encode(JSON.stringify(turnSteps.slice(measured.steps))).length } } : {}),
             ...(model !== req.model ? { requestedModel: req.model } : {}),
             finalMessageCount: body.input.length, transport: transportReceipt(d),
             context: chatContextManifest({ systemPrompt: req.systemInstruction, messages: body.input.map((s: Json) => ({ role: s.type, content: s.content ?? s.result ?? s.arguments })), tools: body.tools ?? [], extra: req.trace?.contextExtra }),
@@ -767,7 +790,12 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
     }
     const settlementModel = parsed.model && (geminiExact(activeModel) || exactTextPrice('gemini', parsed.model)) ? parsed.model : activeModel;
     if (settlementModel !== req.model) servedBy = settlementModel;
-    const receipt = settleUsage(settlementModel, parsed.usage);
+    /* v6.8.8.12 s2A (A2): the tier that ran is Google's to say. An overflow comes back `standard` and is priced so; when nothing is
+       said after Priority was asked for, it is priced as Priority (never as the cheaper tier) and the receipt says so. */
+    const askedTier = routeFor(activeModel).body.service_tier as string | undefined;
+    const receipt = settleUsage(settlementModel, askedTier && !parsed.usage.serviceTier ? { ...parsed.usage, serviceTier: askedTier } : parsed.usage);
+    if (askedTier && !parsed.usage.serviceTier) receipt.source = `${receipt.source ?? ''} · Google did not say which tier ran; priced as Priority, as asked`;
+    if (askedTier && parsed.usage.serviceTier && parsed.usage.serviceTier !== askedTier) req.onActivity?.({ kind: 'status', name: 'Priority was full', detail: 'Google ran this turn as standard, at the standard price.' });
     if (req.tools?.mapsGrounding) {
       const fee = parsed.usage.mapsQueries == null ? null : serviceCost('gemini.google_maps',parsed.usage.mapsQueries);
       receipt.billing = {...receipt.billing, toolUsd: fee ?? undefined, services:[...(receipt.billing?.services??[]),{authorityId:'gemini.google_maps',quantity:parsed.usage.mapsQueries??0,usd:fee,effectiveDate:'2026-10-01'}]};
@@ -783,8 +811,19 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
     usageReceipts.push(receipt);
     total.queries += parsed.usage.searchQueries; total.possible += receipt.possibleAdditionalUsd ?? 0;
 
+    /* A capped step that ran out before it wrote anything is asked again with the whole allowance, and the rest of this turn keeps
+       it: at most one step is paid twice. One that did write is an ordinary cut-off, which the caller continues. */
+    if (parsed.incomplete && routeFor(activeModel).capped && !parsed.text) {
+      stepAllowance = undefined;
+      req.onActivity?.({ kind: 'status', name: 'Asked again with a longer reply', detail: 'The step reached its output cap before it finished.' });
+      if (req.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
+      round--; continue;
+    }
+
     // The exact steps Google returned, in order — the heart of the envelope.
     for (const s of parsed.steps) turnSteps.push(s);
+    measured = !hostedInput && Number.isFinite(data?.usage?.total_input_tokens) && Number.isFinite(data?.usage?.total_output_tokens)
+      ? { model: activeModel, tokens: parsed.usage.inputTokens + parsed.usage.billedOutputTokens, steps: turnSteps.length } : undefined;
     finish = parsed.incomplete ? 'incomplete' : parsed.status;
     previousId = parsed.id ?? previousId;
 

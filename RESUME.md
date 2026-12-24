@@ -1,52 +1,41 @@
-# v6.8.8.11: your final Mac check (10 minutes), then the grid and the merge
+# v6.8.8.12: your final check (5 minutes), then the grid and the merge
 
 ## Before you start
 
-1. Pull `claude/beautiful-dijkstra-5j1qyg` in GitHub Desktop and restart LocAI's launcher.
-2. No Swift changed in Gate Z.0: no app is rebuilt and macOS asks nothing new.
-3. Cost: about $0.02 (one paid turn), 0 private-cloud calls.
+1. Pull `claude/friendly-clarke-zbn6z5` in GitHub Desktop.
+2. **Restart LocAI's launcher.** The new file search lives there.
+3. No Swift changed: no app is rebuilt and macOS asks nothing new.
+4. Cost: about $0.05, for two short messages and one TIA answer.
 
 ## The check
 
 | Minutes | Do | Expect |
 |---|---|---|
-| 0 to 3 | **Full width.** TIA › Memory › "What TIA knows" | A memory already open, the Briefing Card beside it. A "Receipts" chip holds what LocAI verified she did (it shows only if there are any) |
-| | "Past conversations", then "Export JSON" on the open one | A file in Downloads, and a line saying whether it is the whole conversation or its summary |
-| | Abilities › "Permissions & Sources". Check-up: scroll the Scoreboard. Activity | "Where TIA looks" among the sources. The "7 days" selector stays whole. A conversation reads beside the ledger |
-| 3 to 4 | **Laptop width.** Narrow the window to under about 1500 px. Memory, then Activity and "Open" | Two columns and a "Briefing Card" button. The conversation opens as "TIA transcript" over the page. Nothing clipped |
-| 4 to 7 | **The rail.** On the Companion, set "Deep brain" to "Qwen 3.5 4B" | "Qwen 3.5 4B · parameters" close below, pills "Apple on-device ▸" and "About this pair ▸". No "(trial)" |
-| | Abilities › Overview › Spending money: "Paid brain" on. Pick "Apple + Paid Cloud" | No "Deep brain". The cost line starts "On your key." |
-| | Claude, Effort "High", one question that needs working out | A violet "Thinking…", then "Thought" |
-| 7 to 10 | **A check, started and left.** Check-up › Scoreboard: "Quick check-up", "Apple on this Mac", "Start". Go to the Companion | "Check-up running" on her stage |
-| | Watch that pill (and "Handover note", if it appears). Go back and press "Stop" | The pills hold still while pulses arrive. The run stops |
+| 0 to 1 | **Claude › Interact**: pick **Claude Opus 5.6**, say hello. Then **Claude Sonnet 5.6** | Both answer. No "Off" for thinking, no temperature, no Fast mode; Effort starts at Medium |
+| 1 to 2 | **Hub › Squad**: click the Implementer card | Both 5.6 models are in front. Opus 5.5 and Sonnet 5.5 are under "Legacy & older generations" |
+| 2 to 3 | **Hub › Mission Control › New job**: open a seat's Model menu | Both are there |
+| 3 to 5 | **TIA › Companion › Apple + Paid Cloud**: pick Opus 5.6 and ask one question that needs working out | She answers. The violet Thought may light late: Claude sends it when a stretch of thinking ends |
+
+If Opus 5.6 is refused with a message about data retention, that is Anthropic's 30-day rule for this model. Sonnet 5.6 has no such rule in its guide.
+
+## Then
+
+1. **The grid.** On GitHub: Actions › "LocAI milestone full grid (manual only, NOT release)" › Run workflow, on `locai-sandbox`. Give it the candidate's full SHA (the pull request's last commit) and `AUTHORIZE_FULL_GRID`. The CI Mac must be on.
+2. **Merge** the pull request when the grid is green. Only you do either.
+
+## Know before you spend
+
+- **In a Hub job under Hard stop, Grok 4.7 holds $3.00 a call** while it runs ($4.40 for a very long prompt) and gives back what it did not use. xAI's output limit does not cover its thinking, so nothing less is a true maximum. With less than that left, the job stops before Grok is asked.
+- The five Hub fixes are proven by tests, not yet by a real job of yours.
 
 ## Status and links
 
-- Branch `claude/beautiful-dijkstra-5j1qyg`. Candidate, not released, not merged.
-- CI: [51190532343](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51190532343) on `89d0951a`: green, 4 min 44 s; receipt valid, 0 failed (356 of 356 files). The lane reads ESCALATED: that is the grid's to answer.
-- Pull request: [tylerboor-gif/LocAI-Studio#130](https://github.com/tylerboor-gif/LocAI-Studio/pull/130), open
-- Close report: [CLOSEOUT](docs/build-contract/v6.8.8.11/CLOSEOUT.md); plan [PLAN](docs/build-contract/v6.8.8.11/PLAN.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
-
-## What you do next
-
-1. This check.
-2. Dispatch `milestone-full-grid.yml` once, on the candidate.
-3. Merge the pull request.
-
-## For the grid (E1, broad changes)
-
-`tests/support/evidence.ts`, `src/utils/bench/suites.ts`, `scripts/run-bundled-test.mjs`, `package.json` and its lock file (the version), and the test pages `capability-rows-layout`, `controls-layout`, `rail-layout` and `tia-pages-layout` under `tests/support/`.
-
-## Rulings still open
-
-None.
-
-## For v6.9
-
-- The first-permission timeouts for Music, TV and Spotify (`MediaModule.swift`).
-- `DesktopBridgeModule.swift` still says "Abilities › This Mac". The browser shows the new name.
-- The next build's first session makes `archive/build-contracts-to-v6.8.8.11` from the merged candidate.
+- CI: green, [51475577175](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51475577175) on `9500bac6`, 5 min 49 s, receipt valid (9 passed, 0 failed). The run before it, [51473854840](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51473854840) on `73781b7d`, was red on one test file, fixed; together they cover every change here.
+- Pull request: opened from this branch into `main` (its number is on GitHub).
+- Report: [CLOSEOUT](docs/build-contract/v6.8.8.12/CLOSEOUT.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
 
 ## Questions for Ty
 
-None.
+1. **Grok and Hard stop.** Keep the true maximum ($3.00 held a call), or let Hard stop hold a likely cost for Grok, knowing one call could then pass your limit?
+2. **TIA's Claude** still starts on Sonnet 5.5. Move it to Sonnet 5.6? Same price.
+3. **`repository-modernization.yml`** cannot be started from Test Bench, because it uploads files to a published release. Keep it blocked?

@@ -56,6 +56,7 @@ import {
   writeWorkspaceBinaryFile, deleteWorkspaceFile, moveWorkspaceFile, runWorkspaceScript,
 } from './job-workspace.mjs';
 import * as heal from './heal/session.mjs';
+import { listBranches } from './github/gitCopy.mjs';
 import { refreshIndex, loadIndex, saveIndex, searchIndex, indexSummary } from './heal/repoIndex.mjs';
 import { acquireApprovedDependency, acquireNpmPackage } from './dependency-acquire.mjs';
 
@@ -620,7 +621,7 @@ async function healRoute(url, req, res, json) {
       // Copy the WHOLE buildable tree (minus VCS, deps, build output, caches and
       // credential files). Model visibility inside the copy is the workspace
       // tools' job; the source root itself is never written.
-      return json(200, heal.stage(ws, { kind: 'root', path: root.path, rootId: root.id, label: root.label }, { replace: !!body.replace, repository: body.repository === true }));   // v6.8.8.4 C2: a repository job's copy is its commit
+      return json(200, heal.stage(ws, { kind: 'root', path: root.path, rootId: root.id, label: root.label }, { replace: !!body.replace, repository: body.repository === true, branch: typeof body.branch === 'string' && body.branch ? body.branch : null }));   // v6.8.8.12 s2A: `branch` is the one Ty chose; v6.8.8.4 C2: a repository job's copy is its commit
     }
     if (src.kind === 'zip') {
       if (typeof src.base64 !== 'string' || !src.base64) return json(400, { error: 'A ZIP payload is required.' });
@@ -728,6 +729,8 @@ async function repoRoute(url, req, json) {
 
   if (!root) return json(404, { error: 'no such root — reopen the Repository panel' });
 
+  /* v6.8.8.12 session 2A (0.4) — the branches a job can be made from. Read only: nothing is fetched, nothing is switched. */
+  if (sub === 'branches') return req.method === 'GET' ? json(200, listBranches(root.path)) : json(405, { error: 'GET only' });
   if (sub === 'list') {
     const dir = url.searchParams.get('dir') || '';
     const rel = dir ? repoRel(root, dir) : '';
@@ -894,7 +897,7 @@ async function repoRoute(url, req, json) {
 let localServices = null, remoteTai = null, triggers = null, shelf = null;
 function startLauncher() {
   const githubCredentials=createKeychainStore();
-  const githubService=createGitHubService({credentialStore:githubCredentials});
+  const githubService=createGitHubService({credentialStore:githubCredentials,workflowsDir:join(SELF_ROOT,'.github','workflows')});
   const githubMutations=createGitHubMutations({service:githubService,ownerPresence:review=>githubCredentials.approve(review),journal:fileJournal(join(SELF_ROOT,'.locai','github','issue-actions.json'))});
   githubPublisher=createPublisher({service:githubService,ownerPresence:review=>githubCredentials.approvePublish(review),localExecutionActive:()=>heal.localExecutionActive(),laneOf(jobId){const ws=heal.codeWorkspace(CODE_WS_DIR,jobId);const lane=ws&&heal.remoteLaneOf(ws.dir);return lane?.lane==='remote-verified'||lane?.lane==='ci-verified'?lane.lane:null;},journal:fileJournal(join(SELF_ROOT,'.locai','github','publisher.json')),scratchRoot:join(SELF_ROOT,'.locai','github','scratch'),resolveJob(jobId){const ws=heal.codeWorkspace(CODE_WS_DIR,jobId);if(!ws||!existsSync(ws.source))return null;const source=JSON.parse(readFileSync(ws.source,'utf8'));const root=source.rootId?rootById(source.rootId):null;return root?{...ws,root:root.path}:null;}});
   const githubRemote=createRemoteCoordinator({publisher:githubPublisher,resolveJob:jobId=>heal.codeWorkspace(CODE_WS_DIR,jobId)});

@@ -12,7 +12,7 @@ import { exactCreativePrice } from './exactPricing';
 import { publishedTextPrices, PRICE_SOURCES } from './pricingProvenance';
 import { PROVIDER_CONSOLES } from './providerConsole';
 import { numbersIn } from './tai/browser/webTables';
-import { exactContractFor } from '../data/exactModelContracts';
+import { contractsOf, exactContractFor } from '../data/exactModelContracts';
 import { hubModelContract } from './hubModelContract';
 import type { Provider } from './modelCapabilities';
 import { authoritativeLifecycle } from './modelLifecycle';
@@ -93,7 +93,21 @@ function noteBaselineRead(provider: Provider, at: number): void {
   const reads = baselineReads(); if (reads[provider]) return;
   try { localStorage.setItem(BASELINE_KEY, JSON.stringify({ ...reads, [provider]: at })); } catch { /* storage unavailable */ }
 }
-const listeners = new Set<() => void>();
+/* v6.8.8.12 s2B (0.3). Cause (Ty 12-23, 79 cards on New models): every fact TIA wrote told every reader "something changed", so
+   each write re-read the registries for all 79 cards. A change now says which model it is about, and whether the list itself can have
+   changed (`list`) or only that model's facts and flags; no `change` means anything may have. */
+export interface ModelChange { key: string; list: boolean }
+export type ModelListener = (change?: ModelChange) => void;
+const keyOfModel = (provider: string, model: string) => `${provider === 'gpt' ? 'openai' : provider}:${model}`;
+const listeners = new Set<ModelListener>();
+const modelRevisions = new Map<string, number>();
+let everyRevision = 0, offRoster: (() => void) | null = null;
+/** Changes when this model's record, facts or drafts do, or when anything may have. */
+export const modelRevision = (key: string): number => everyRevision + (modelRevisions.get(key) ?? 0);
+function notify(change?: ModelChange): void {
+  if (change) modelRevisions.set(change.key, (modelRevisions.get(change.key) ?? 0) + 1); else everyRevision++;
+  listeners.forEach(fn => fn(change));
+}
 let cache: DiscoveredModel[] | null = null;
 function load(): DiscoveredModel[] {
   if (cache) return cache;
@@ -110,7 +124,7 @@ function load(): DiscoveredModel[] {
   if (migrated.changed) save(cache);
   return cache;
 }
-function save(list: DiscoveredModel[]) {
+function save(list: DiscoveredModel[], change?: ModelChange) {
   const serialized = JSON.stringify(list.slice(-2000));
   try {
     if (localStorage.getItem(KEY) === serialized) { cache = list; return; }
@@ -119,13 +133,13 @@ function save(list: DiscoveredModel[]) {
   }
   cache = list;
   try { localStorage.setItem(KEY, serialized); } catch { /* storage unavailable */ }
-  listeners.forEach(fn => fn());
+  notify(change);
 }
-export function subscribeDiscoveries(fn: () => void): () => void {
+export function subscribeDiscoveries(fn: ModelListener): () => void {
   /* Roster changes (a model integrated / registered) re-notify, so New → Supported shows without rediscovery. */
-  const offRoster = subscribeRoster(fn);
+  if (!listeners.size) offRoster = subscribeRoster(() => notify());
   listeners.add(fn);
-  return () => { listeners.delete(fn); offRoster(); };
+  return () => { listeners.delete(fn); if (!listeners.size) { offRoster?.(); offRoster = null; } };
 }
 
 // ── D4 — durable tombstones ────────────────────────────────────────────────
@@ -138,7 +152,7 @@ export function tombstoneModel(provider: string, model: string, info: Omit<Tombs
   const list = loadTombstones();
   if (list.some(t => t.provider === provider && t.model === model)) return;
   try { localStorage.setItem(TOMBSTONES_KEY, JSON.stringify([...list, { provider, model, at: now, ...info }])); } catch { /* */ }
-  listeners.forEach(fn => fn());   // readers re-reconcile: Supported → Retired with no rediscovery
+  notify();   // readers re-reconcile: Supported → Retired with no rediscovery
 }
 export function tombstones(): Tombstone[] { return loadTombstones(); }
 
@@ -349,7 +363,7 @@ const ACK_KEY = 'locai.discovery.ackAt.v1';
 export function lastDiscoveryAck(): number { try { return Number(localStorage.getItem(ACK_KEY) ?? 0) || 0; } catch { return 0; } }
 export function acknowledgeDiscoveries(at = Date.now()): void {
   try { localStorage.setItem(ACK_KEY, String(at)); } catch { /* storage unavailable */ }
-  listeners.forEach(fn => fn());
+  notify({ key: '', list: false });   // his look at the list: no model changed
 }
 /* v6.8.8.5 session 4 (Gate D): a baseline id (the provider's first list) is backlog, never fresh; see BASELINE_KEY. */
 export function freshDiscoveries(): DiscoveredModel[] { const ack = lastDiscoveryAck(); return pendingDiscoveries().filter(d => !d.baseline && d.firstSeenAt > ack); }
@@ -367,7 +381,7 @@ export function lifecycleSummary(provider?: Provider): Record<LifecycleState, nu
   return out;
 }
 export function setDiscoveryState(provider: Provider, model: string, patch: Partial<Pick<DiscoveredModel, 'state' | 'dismissed'>>): void {
-  save(load().map(d => d.provider === provider && d.model === model ? { ...d, ...patch } : d));
+  save(load().map(d => d.provider === provider && d.model === model ? { ...d, ...patch } : d), { key: keyOfModel(provider, model), list: true });
 }
 /** Drop the in-memory cache so the next read reloads (and re-reconciles) storage. */
 export function __reloadDiscoveriesForTests(): void { cache = null; }
@@ -384,6 +398,8 @@ export interface PacketFact {
   sourceUrl?: string; sourceTitle?: string; fetchedAt?: number;
   /** the value as the page states it ("$2.00 per 1M input tokens"), when `value` is the number taken from it */
   stated?: string;
+  /** v6.8.8.12 s2A (B2): the passage of the page the value was read from, as read: what the Decision check looks at */
+  passage?: string;
   /** every page read for this fact, kept for "unknown after looking" */
   pagesRead?: string[];
   /** when TIA looked (epoch ms) */
@@ -391,7 +407,7 @@ export interface PacketFact {
   /** a price TIA found: kept here, NOT as the value, until Ty confirms it (status stays 'unknown' until then) */
   candidate?: { stated: string; amount?: number; sourceUrl: string; sourceTitle: string; fetchedAt: number;
     /** v6.8.8.5 session 3 (Gate C1): the provider's address that redirected to sourceUrl */
-    requestedUrl?: string };
+    requestedUrl?: string; /** v6.8.8.12 s2A (B2): the passage it was read from */ passage?: string };
   /** when Ty confirmed a price TIA found (epoch ms) */
   confirmedAt?: number;
   /** v6.8.8.5 session 3 (Gate C1): why TIA left it unknown, in words ("the search was refused: …", "two prices were read
@@ -432,8 +448,20 @@ export interface QualificationPacket {
   createdAt: number;
   updatedAt: number;
 }
-function loadPackets(): QualificationPacket[] { try { return JSON.parse(localStorage.getItem(PACKETS_KEY) ?? '[]') as QualificationPacket[]; } catch { return []; } }
-function savePackets(p: QualificationPacket[]) { try { localStorage.setItem(PACKETS_KEY, JSON.stringify(p.slice(-100))); } catch { /* */ } listeners.forEach(fn => fn()); }
+/* v6.8.8.12 s2B (0.3): the parsed packets are kept for as long as storage holds the same text. Before, every read parsed the whole
+   store again (each packet carries the passages of its pages), many times per card. Readers never change what they are given. */
+let packetText: string | null = null, packetList: QualificationPacket[] = [];
+function loadPackets(): QualificationPacket[] {
+  try {
+    const raw = localStorage.getItem(PACKETS_KEY);
+    if (raw === null) return [];
+    if (raw !== packetText) { packetList = JSON.parse(raw) as QualificationPacket[]; packetText = raw; }
+    return packetList;
+  } catch { return []; }
+}
+/** `id`: the one packet this write is about. */
+function packetChanged(p: readonly QualificationPacket[], id?: string): void { const one = id ? p.find(x => x.id === id) : undefined; notify(one && { key: keyOfModel(one.provider, one.model), list: false }); }
+function savePackets(p: QualificationPacket[], id?: string) { try { localStorage.setItem(PACKETS_KEY, JSON.stringify(p.slice(-100))); } catch { /* */ } packetChanged(p, id); }
 export function packets(): QualificationPacket[] { return loadPackets(); }
 export function packetFor(provider: Provider, model: string): QualificationPacket | undefined { return loadPackets().find(p => p.provider === provider && p.model === model); }
 
@@ -472,19 +500,19 @@ export function learnAndIntegrate(d: Pick<DiscoveredModel, 'provider' | 'model' 
     recommendedCanary: 'Only if deterministic qualification leaves a provider-runtime question (e.g. an undocumented parameter).',
     routedTo: [], createdAt: now, updatedAt: now,
   };
-  savePackets([...loadPackets(), p]);
+  savePackets([...loadPackets(), p], p.id);
   setDiscoveryState(d.provider, d.model, { state: 'unqualified' });
   return p;
 }
 export function routePacket(packetId: string, surface: PacketSurface, now = Date.now()): QualificationPacket | undefined {
   let out: QualificationPacket | undefined;
-  savePackets(loadPackets().map(p => p.id !== packetId ? p : (out = { ...p, routedTo: [...p.routedTo, { surface, at: now }], updatedAt: now })));
+  savePackets(loadPackets().map(p => p.id !== packetId ? p : (out = { ...p, routedTo: [...p.routedTo, { surface, at: now }], updatedAt: now })), packetId);
   return out;
 }
 export function updatePacketFact(packetId: string, field: PacketField | GenerativeField | PriceModeField, fact: PacketFact): void {
   savePackets(loadPackets().map(p => p.id !== packetId ? p : { ...p, facts: { ...p.facts, [field]: fact }, updatedAt: Date.now(),
     /* Session 5 (X6): only the packet's own fields decide "researched"; an optional price mode never holds it back. */
-    state: PACKET_FIELDS.every(f => ({ ...p.facts, [field]: fact } as Record<string, PacketFact>)[f]?.status === 'known') ? 'researched' : p.state }));
+    state: PACKET_FIELDS.every(f => ({ ...p.facts, [field]: fact } as Record<string, PacketFact>)[f]?.status === 'known') ? 'researched' : p.state }), packetId);
 }
 /** v6.8.8 Gate A — Ty confirms prices TIA found (Confirm on the New models card). Each named price field that holds a
  *  candidate becomes known, with its page and the date he confirmed it. A field without a candidate is left as it is.
@@ -502,7 +530,7 @@ export function confirmPacketPrices(packetId: string, fields: readonly PacketFie
       source: `${c.sourceTitle || c.sourceUrl} (${c.sourceUrl}), read ${read}; confirmed by Ty ${when}` };
     done.push(f);
   }
-  if (done.length) savePackets(loadPackets().map(x => x.id !== packetId ? x : { ...x, facts, updatedAt: now, state: Object.values(facts).every(f => f.status === 'known') ? 'researched' : x.state }));
+  if (done.length) savePackets(loadPackets().map(x => x.id !== packetId ? x : { ...x, facts, updatedAt: now, state: Object.values(facts).every(f => f.status === 'known') ? 'researched' : x.state }), packetId);
   return done;
 }
 /** Prices TIA found that are waiting for Ty to confirm. */
@@ -537,12 +565,76 @@ export const PACKET_FIELD_KIND: Readonly<Record<PacketField, PacketFieldKind>> =
 const moneyAmounts = (s: string) => [...s.matchAll(/[$€£]\s?\d/g)].length;
 /** v6.8.8.5 session 3 (Gate C1): the money amounts in a text, as written ("$3.00", "€0.5"), in order. */
 export const moneyIn = (s: string): string[] => [...String(s ?? '').matchAll(/[$€£]\s?\d[\d,]*(?:\.\d+)?/g)].map(m => m[0]);
+/* v6.8.8.12 s2B (0.3). Cause (Ty 12-23, Opus 5.6): "text" took any words, so a sentence from an announcement stood as "Output kinds"
+   and "1M context window" as the longest reply. A structured field takes the shape of its answer: kinds of content, one amount of
+   tokens said of the right limit, effort levels, a date or a state; never a sentence about something else. */
+const KIND = /^(?:text|images?|pictures?|photos?|vision|audio|speech|voice|video|pdfs?(?: files?)?|documents?|files?|code|embeddings?|music|json)$/i;
+const LEVEL = /\b(?:none|off|minimal|low|medium|high|x-?high|extra[- ]high|max(?:imum)?|adaptive|between[_ ]tools)\b/i;
+const NOT_OFFERED = /^(?:not (?:supported|available|applicable|offered)|unsupported|n\/a|no(?:ne)?)\.?$/i;
+const wordsIn = (s: string) => s.split(/\s+/).filter(Boolean).length;
+/** The largest amount written ("1M", "128K", "1.05 million", "64,000"), or null. */
+const amountOf = (s: string): number | null => { const all = [...s.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(k|m|thousand|million)?\b/gi)].map(x => Number(x[1].replace(/,/g, '')) * (/^m/i.test(x[2] ?? '') ? 1e6 : /^[kt]/i.test(x[2] ?? '') ? 1e3 : 1)).filter(Number.isFinite); return all.length ? Math.max(...all) : null; };
+function statesField(field: PacketField, v: string): boolean {
+  if (/[.!?]\s+[A-Z]/.test(v)) return !/^(?:modalities|limits|reasoning)\.|^lifecycle\.deprecation$/.test(field);
+  switch (field) {
+    case 'modalities.input': case 'modalities.output': {
+      const kinds = v.replace(/\([^)]*\)/g, ' ').split(/[,;/|+&•\n]|\band\b|\bor\b|\bto\b/i).map(x => x.replace(/\b(?:inputs?|outputs?|only|modalit(?:y|ies)|generation|understanding)\b|[:.]/gi, ' ').trim()).filter(Boolean);
+      return kinds.length > 0 && kinds.every(k => KIND.test(k));
+    }
+    case 'limits.context': case 'limits.maxOutput': {
+      const reply = /\b(?:output|reply|replies|response|completion|generat\w*)\b/i.test(v), window = /\b(?:context|window|input|prompt)\b/i.test(v), n = amountOf(v);
+      return n !== null && n >= 256 && wordsIn(v) <= 12 && (field === 'limits.context' ? !reply || window : !window || reply);
+    }
+    case 'reasoning.effortLevels': return NOT_OFFERED.test(v) || (LEVEL.test(v) && wordsIn(v) <= 18);
+    case 'reasoning.defaultEffort': return NOT_OFFERED.test(v) || (LEVEL.test(v) && wordsIn(v) <= 6);
+    case 'lifecycle.deprecation': return wordsIn(v) <= 16 && (NOT_OFFERED.test(v) || /\b(?:deprecat\w*|retir\w*|sunset\w*|shut ?down|discontinu\w*|end[- ]of[- ]life|legacy|active|current|not before|no (?:earlier|sooner) than|none announced)\b/i.test(v) || /\b(?:\d{4}-\d{2}(?:-\d{2})?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? (?:\d{1,2},? )?\d{4}|q[1-4] \d{4})\b/i.test(v));
+    default: return true;
+  }
+}
+/* v6.8.8.12 s3 (A1): what each fact is, in words: what a reader is asked, and (below) what a reader may not hand back as an answer. */
+export const PACKET_FIELD_QUESTION: Readonly<Record<PacketField, string>> = Object.freeze({
+  'modalities.input': 'what kinds of input it accepts (text, images, audio, video, files)',
+  'modalities.output': 'what kinds of output it produces (text, images, audio)',
+  'limits.context': 'its context window: the most tokens it accepts in one request',
+  'limits.maxOutput': 'the most output tokens it can write in one reply',
+  'reasoning.effortLevels': 'the reasoning or thinking effort levels it offers',
+  'reasoning.defaultEffort': 'its default reasoning effort level',
+  thinking: 'whether it has a thinking or reasoning mode, and how it is turned on',
+  temperature: 'whether the temperature setting is supported, and its range',
+  'tools.functionCalling': 'whether it supports function calling (tool calls)',
+  'tools.structuredOutput': 'whether it supports structured output (JSON schema)',
+  'tools.hosted': 'which built-in tools the provider runs for it (web search, code interpreter, file search)',
+  'transport.restrictions': 'any restriction on how it is called (only one API, no streaming, batch only)',
+  'pricing.input': 'its price for input tokens, in dollars per million tokens',
+  'pricing.output': 'its price for output tokens, in dollars per million tokens',
+  'pricing.cachedInput': 'its price for cached input tokens, in dollars per million tokens',
+  'pricing.tools': 'what its built-in tools cost, per call or per thousand calls',
+  'lifecycle.aliases': 'its other names or aliases (a dated snapshot id, a "latest" alias)',
+  'lifecycle.deprecation': 'its deprecation or shutdown date, if one is announced',
+});
+const plainWords = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/** Is this "answer" the question handed back? Cause (Ty 12-23): the free reader put "Which built-in tools the provider runs…" under
+ *  Built-in tools. It is one when it opens as the question does, or repeats four or more words of it in a row. Pure. */
+export function echoesQuestion(field: PacketField, value: string): boolean {
+  const v = plainWords(value), asked = plainWords(PACKET_FIELD_QUESTION[field].replace(/\([^)]*\)/g, ' ')), words = v.split(' '), open = asked.split(' ').slice(0, 4).join(' ');
+  return v.startsWith(open) || (words.length >= 4 && asked.includes(v)) || /^(?:which|whether|what kinds?)\b/.test(v);
+}
+/** The examples a question names in brackets ("web search, code interpreter, file search"): an answer with just these words is
+ *  believed only when the page says them (analyst/packet.ts). */
+export const questionExamples = (field: PacketField): string => plainWords(/\(([^)]*)\)/.exec(PACKET_FIELD_QUESTION[field])?.[1] ?? '');
+/** v6.8.8.12 s3 (A1). A page that writes a model's kinds in one line ("Text and images → text"; Anthropic's row reads "Input → output
+ *  Text and images → text") says both: the left of the arrow is what it takes, the right what it gives. Any other value is itself. */
+export function fieldValueOf(field: PacketField, value: string): string {
+  if (field !== 'modalities.input' && field !== 'modalities.output') return value;
+  const sides = value.replace(/^\s*inputs?\s*(?:→|->|=>)\s*outputs?\s*:?\s*/i, '').split(/\s*(?:→|->|=>)\s*/);
+  return sides.length === 2 && sides[0].trim() && sides[1].trim() ? sides[field === 'modalities.input' ? 0 : 1].trim() : value;
+}
 /** Does a value fit its field's type? Pure. yes-no: "yes" or "no". count: holds a number. price: one price (one amount
  *  with a currency sign, or, with no sign, one number). names: words, no number. text: not empty. */
 export function fitsPacketField(field: PacketField, value: string | number | null | undefined): boolean {
   if (value === null || value === undefined) return false;
-  const v = String(value).trim();
-  if (!v) return false;
+  const v = fieldValueOf(field, String(value).trim());
+  if (!v || echoesQuestion(field, v) || !statesField(field, v)) return false;
   switch (PACKET_FIELD_KIND[field]) {
     case 'yes-no': return /^(?:yes|no)$/i.test(v);
     case 'count': return numbersIn(v).length > 0;
@@ -565,12 +657,37 @@ export function siteOf(urlOrHost: string): string | null {
   if (labels.length < 2 || labels.every(l => /^\d+$/.test(l)) || !/^[a-z]/.test(labels[labels.length - 1])) return null;
   return labels.slice(-2).join('.');
 }
+/* v6.8.8.12 s2B (0.3). Cause (Ty 12-23, Opus 5.6): the provider's own site also holds its announcements, and a sentence from one
+   ("… producing 3D models …") was kept as a fact. The API documentation is asked first, and its passages are read first. */
+/** The hosts of the provider's API documentation, from the pages LocAI's own records cite (its price pages, its models' records). */
+export function docHosts(provider: Provider): string[] {
+  const cited = [...PRICE_SOURCES.filter(s => s.provider === (provider === 'openai' ? 'gpt' : provider)).map(s => s.sourceUrl),
+    ...(provider === 'openai' || provider === 'anthropic' || provider === 'xai' ? contractsOf(provider).flatMap(c => c.sources) : [])];
+  const hosts = cited.flatMap(s => { const u = /https?:\/\/[^\s)]+/.exec(s)?.[0]; try { return u ? [new URL(u).hostname.toLowerCase()] : []; } catch { return []; } });
+  return [...new Set(hosts)].filter(h => /^(?:docs|api-docs|developers?|platform|ai)\./.test(h));
+}
+/* v6.8.8.12 s3 (A1; Ty 12-23, Opus 5.6). Cause: the facts were looked for with a web search of the provider's site, which gave its
+   documentation's front page, never the model's own page. Each of these providers gives every model a page at a known address, and
+   keeps its prices on another: both are opened first, and a search is made only for what they did not say. */
+const DOC_PAGES: Partial<Record<Provider, { model: (id: string) => string; pricing: string }>> = {
+  anthropic: { model: id => `https://platform.claude.com/docs/en/models/${id.replace(/^claude-/, '').replace(/-(?:\d{8}|latest)$/, '')}/overview`, pricing: 'https://platform.claude.com/docs/en/about-claude/pricing' },
+  openai: { model: id => `https://developers.openai.com/api/docs/models/${id}`, pricing: 'https://developers.openai.com/api/docs/pricing' },
+  gemini: { model: id => `https://aistudio.google.com/docs/models/${id}`, pricing: 'https://aistudio.google.com/docs/pricing' },
+  xai: { model: id => `https://docs.grok.com/docs/models/${id}`, pricing: 'https://docs.grok.com/docs/pricing' },
+};
+/** The model's own page, then its provider's price page. None for a provider without such addresses, or an id that is not a plain name. */
+export function directModelDocUrls(provider: Provider | 'gpt', model: string): string[] {
+  const at = DOC_PAGES[provider === 'gpt' ? 'openai' : provider], id = model.trim().toLowerCase().replace(/^models\//, '');
+  return at && /^[a-z0-9][a-z0-9._-]*$/.test(id) ? [at.model(id), at.pricing] : [];
+}
 /** The provider's own sites, from LocAI's records of that provider (and the model's list endpoint, when it was recorded). */
 export function providerSites(provider: Provider, model?: string): string[] {
   const priceKey = provider === 'openai' ? 'gpt' : provider;
   const endpoint = model ? discoveries({ includeDismissed: true }).find(d => d.provider === provider && d.model === model)?.facts?.sourceEndpoint : undefined;
-  const from = [PROVIDER_CONSOLES[provider]?.label, ...PRICE_SOURCES.filter(s => s.provider === priceKey).map(s => s.sourceUrl), endpoint];
-  return [...new Set(from.filter((x): x is string => !!x).map(siteOf).filter((x): x is string => !!x))];
+  const from = [PROVIDER_CONSOLES[provider]?.label, ...PRICE_SOURCES.filter(s => s.provider === priceKey).map(s => s.sourceUrl), endpoint, ...docHosts(provider)];
+  /* s3 (A1): and the hosts of its documentation pages above, as hosts: aistudio.google.com is Google's Gemini documentation, google.com is not. */
+  const docs = directModelDocUrls(provider, 'x').map(u => new URL(u).hostname);
+  return [...new Set([...from.filter((x): x is string => !!x).map(siteOf).filter((x): x is string => !!x), ...docs])];
 }
 /** Is this page on one of these sites (the site itself or a host under it)? */
 export function onSites(url: string, sites: readonly string[]): boolean {
@@ -598,20 +715,20 @@ export function openPacketDraft(packetId:string,surface:PacketSurface,now=Date.n
   const list=loadPackets(),p=list.find(p=>p.id===packetId);if(!p)throw new Error('Qualification packet is unavailable. Retry from discovery.');
   const previous=p.drafts?.[surface];
   const out={...p,routedTo:[...p.routedTo,{surface,at:now}],updatedAt:now,drafts:{...p.drafts,[surface]:{text:previous?.text??packetBrief(p),openedAt:now,updatedAt:previous?.updatedAt??now,visible:true}}};
-  writePacketDraftList(list.map(p=>p.id===packetId?out:p));return out;
+  writePacketDraftList(list.map(p=>p.id===packetId?out:p),packetId);return out;
 }
-function writePacketDraftList(list:QualificationPacket[]):void {
+function writePacketDraftList(list:QualificationPacket[],id:string):void {
   const raw=JSON.stringify(list.slice(-100));
   localStorage.setItem(PACKETS_KEY,raw);
   if(localStorage.getItem(PACKETS_KEY)!==raw)throw new Error('Qualification draft could not be saved. Copy it explicitly and retry.');
-  listeners.forEach(fn=>fn());
+  packetChanged(list,id);
 }
 export function editPacketDraft(packetId:string,surface:PacketSurface,text:string):void {
   const list=loadPackets(),p=list.find(p=>p.id===packetId),draft=p?.drafts?.[surface];if(!p||!draft)throw new Error('Qualification draft is unavailable. Reopen from discovery.');
-  writePacketDraftList(list.map(p=>p.id!==packetId?p:{...p,drafts:{...p.drafts,[surface]:{...draft,text,updatedAt:Date.now()}}}));
+  writePacketDraftList(list.map(p=>p.id!==packetId?p:{...p,drafts:{...p.drafts,[surface]:{...draft,text,updatedAt:Date.now()}}}),packetId);
 }
 export function hidePacketDraft(packetId:string,surface:PacketSurface):void {
-  writePacketDraftList(loadPackets().map(p=>p.id!==packetId||!p.drafts?.[surface]?p:{...p,drafts:{...p.drafts,[surface]:{...p.drafts[surface]!,visible:false}}}));
+  writePacketDraftList(loadPackets().map(p=>p.id!==packetId||!p.drafts?.[surface]?p:{...p,drafts:{...p.drafts,[surface]:{...p.drafts[surface]!,visible:false}}}),packetId);
 }
 
 /** The research brief any surface receives. Only Unknown fields are asked for; known facts are carried, not re-researched. */

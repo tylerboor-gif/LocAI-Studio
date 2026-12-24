@@ -125,11 +125,11 @@ export const appleQueryAsk: QueryAsk = async (prompt, signal) => {
     { prompt, instructions: QUERY_INSTRUCTIONS, schema: QUERY_SCHEMA, temperature: 0 }, { signal, deadlineMs: QUERY_WRITER_MS + 500, trace: false });
   return result.values;
 };
-/** The private cloud: one short chat through the launcher; the line is read by the host. */
-export const pccQueryAsk: QueryAsk = async (prompt, signal, conversation) => {
+/** The private cloud: one short chat through the launcher, its whole text. `purpose`: what the account counts it as. */
+export async function pccAskText(system: string, prompt: string, o: { purpose: 'turn' | 'facts'; maxTokens: number; conversation?: string }, signal: AbortSignal): Promise<string> {
   const r = await fetch('/launcher/tai/pcc/chat', { method: 'POST', signal, headers: { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ requestId: `query-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, purpose: 'turn', temperature: 0, maxTokens: 40, ...(conversation ? { conversation } : {}),
-      messages: [{ role: 'system', content: `${QUERY_INSTRUCTIONS} ${QUERY_PCC_FORMAT}` }, { role: 'user', content: prompt }] }) });
+    body: JSON.stringify({ requestId: `${o.purpose === 'turn' ? 'query' : o.purpose}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, purpose: o.purpose, temperature: 0, maxTokens: o.maxTokens, ...(o.conversation ? { conversation: o.conversation } : {}),
+      messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }] }) });
   if (!r.ok) throw new QueryCallFailed({ code: `http-${r.status}`, httpStatus: r.status, finishReason: null, bytes: 0, ms: null }, `private cloud ${r.status}`);
   let text = '', failed = '', call: PccCallFacts | undefined;
   for (const line of (await r.text()).split('\n')) {
@@ -138,8 +138,10 @@ export const pccQueryAsk: QueryAsk = async (prompt, signal, conversation) => {
     if (e.type === 'text') text += e.text ?? ''; else if (e.type === 'error') { failed = e.code ?? 'error'; call = pccCallFactsOf(e.call); }
   }
   if (failed) throw new QueryCallFailed(call, failed);
-  return pccLineValues(text);
-};
+  return text;
+}
+/** Its one line for the query writer, read by the host. */
+export const pccQueryAsk: QueryAsk = async (prompt, signal, conversation) => pccLineValues(await pccAskText(`${QUERY_INSTRUCTIONS} ${QUERY_PCC_FORMAT}`, prompt, { purpose: 'turn', maxTokens: 40, conversation }, signal));
 /** v6.8.8.7 s3 (F6): Cloud Pro: the same one-line ask through its shortcut (brains/cloudPro.ts), counted on its own route. */
 export const cloudProQueryAsk: QueryAsk = async (prompt, signal, conversation) => {
   const { cloudProAsk } = await import('../brains/cloudPro');

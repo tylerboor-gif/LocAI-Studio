@@ -197,7 +197,11 @@ export interface CrewInputs {
   catalogs: Partial<Record<string, ReadonlyArray<{ id: string }>>>;
   connections: ReadonlyArray<{ id: string; credentialPresent?: boolean; configComplete?: boolean; connected?: boolean }>;
 }
-export type Seat = 'leads' | 'builds' | 'checks';
+export type Seat = 'leads' | 'builds' | 'checks' | 'researches';
+/** A Researcher only finds things out; it is never the seat that checks somebody's work. */
+const researches = (r: Pick<HubRole, 'preset' | 'canWrite'>) => r.preset === 'Researcher' && !r.canWrite;
+/** What a seat does on a job, from the role itself. Pure. */
+export const seatKind = (r: Pick<HubRole, 'kind' | 'canWrite' | 'preset'>): Seat => (r.kind === 'lead' ? 'leads' : researches(r) ? 'researches' : r.canWrite ? 'builds' : 'checks');
 export interface PickedCrew { roles: HubRole[]; seats: Array<{ seat: Seat; roleId: string; why: string }>; problem?: string }
 
 function seatedRole(p: RolePreset, inputs: CrewInputs): HubRole | null {
@@ -231,7 +235,7 @@ export function pickCrew(inputs: CrewInputs): PickedCrew {
   const lead = choose(seated.filter(r => r.kind === 'lead'), 'leads');
   const builder = choose(seated.filter(r => r.kind !== 'lead' && r.canWrite), 'builds');
   if (!builder) return { roles: [], seats: [], problem: 'No connected crew member can write. Connect a provider in Settings, or set the crew up by hand.' };
-  const readers = seated.filter(r => r.kind !== 'lead' && !r.canWrite && r.id !== builder.role.id);
+  const readers = seated.filter(r => r.kind !== 'lead' && !r.canWrite && !researches(r) && r.id !== builder.role.id);
   const checker = lead ? choose([...readers.filter(r => r.provider !== builder.role.provider), ...readers.filter(r => r.provider === builder.role.provider)], 'checks') : null;
   const picked = [...(lead ? [{ seat: 'leads' as const, ...lead }] : []), { seat: 'builds' as const, ...builder }, ...(checker ? [{ seat: 'checks' as const, ...checker }] : [])];
   return {
@@ -239,6 +243,9 @@ export function pickCrew(inputs: CrewInputs): PickedCrew {
     seats: picked.map(p => ({ seat: p.seat, roleId: p.role.id, why: p.why })),
   };
 }
+
+/** v6.8.8.12 s2B (A2): the crew he put together on Squad, for the one box. Pure. */
+export const crewOf = (roles: readonly HubRole[]): PickedCrew => ({ roles: [...roles], seats: roles.map(r => ({ seat: seatKind(r), roleId: r.id, why: 'You sent this party from Squad.' })) });
 
 /** "Claude leads, GPT builds, Gemini checks" — from the crew as it stands on the job.
  *  v6.8.8.4 Gate D: a repository job (`build` on the job, or `repository` on a draft) says who checks it: the CI Mac checks
@@ -260,11 +267,11 @@ export function crewLine(job: Pick<HubJob, 'roles'> & { build?: unknown; codeJob
   }
   const lead = job.roles.find(r => r.kind === 'lead');
   const workers = job.roles.filter(r => r !== lead);
-  const builders = workers.filter(r => r.canWrite), checkers = workers.filter(r => !r.canWrite);
+  const builders = workers.filter(r => r.canWrite), checkers = workers.filter(r => !r.canWrite && !researches(r)), readers = workers.filter(researches);
   const names = (rs: HubRole[]) => [...new Set(rs.map(label))].join(' and ');
   if (!job.roles.length) return 'No crew yet';
   if (job.roles.length === 1) return `${label(job.roles[0])} plans and builds`;
-  return [lead ? `${label(lead)} leads` : '', builders.length ? `${names(builders)} ${builders.length > 1 && new Set(builders.map(label)).size > 1 ? 'build' : 'builds'}` : '', checkers.length ? `${names(checkers)} ${checkers.length > 1 && new Set(checkers.map(label)).size > 1 ? 'check' : 'checks'}` : '']
+  return [lead ? `${label(lead)} leads` : '', builders.length ? `${names(builders)} ${builders.length > 1 && new Set(builders.map(label)).size > 1 ? 'build' : 'builds'}` : '', checkers.length ? `${names(checkers)} ${checkers.length > 1 && new Set(checkers.map(label)).size > 1 ? 'check' : 'checks'}` : '', readers.length ? `${names(readers)} researches` : '']
     .filter(Boolean).join(', ');
 }
 
@@ -276,6 +283,8 @@ export interface BriefJobRequest { name?: string; ask: string; acceptance: strin
   target?: 'locai';
   /** v6.8.8.4 Gate D2: open the one box with it (crew, estimate, Start) instead of starting at once. */
   review?: boolean;
+  /** v6.8.8.12 s2B (A2): with `review`: the crew the box opens with (Squad's "Send party to a new job"). */
+  crew?: HubRole[];
   /** v6.8.8.4 Gate E (E3): the model an integration job wires in, recorded on the job so its evidence names it. */
   integrates?: import('./hubBuildThread').IntegrationTarget[];
   /** The room's structured hand-off: the real source evidence behind its latest answers (never the transcript). */

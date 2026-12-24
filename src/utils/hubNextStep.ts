@@ -163,6 +163,11 @@ export function nextStep(job: HubJob, primary: PrimaryAction | null): NextStep |
   return m ? { kind: m.kind, target: 'primary', ...(need ? { need } : {}) } : null;
 }
 
+/** v6.8.8.12 s2B (0.2; Ty 12-23: one notice, said three times). Everything this job needs from Ty is the very step its primary button
+ *  takes, and there is no more to say about it: the status chip and Next step already carry it, so nothing else repeats it. */
+export const onlyRepeatsPrimary = (mine: ReadonlyArray<{ kind: NeedKind }>, next: NextStep | null, sentences: readonly string[] = []): boolean =>
+  mine.length > 0 && next?.target === 'primary' && !!next.need && mine.every(n => n.kind === next.need) && sentences.length === 0;
+
 // ── The reply box ────────────────────────────────────────────────────────────
 /** The member who is mid-turn, else the Lead (else the only member). */
 export function defaultRecipient(job: Pick<HubJob, 'roles'>, midTurn: readonly string[]): string | undefined {

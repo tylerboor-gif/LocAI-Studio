@@ -67,8 +67,9 @@ const body = (text = 'Why does my mix sound muddy?') => ({ requestId: 'req-1', m
 /* ── the models ── */
 // v6.8.8.7 s4 (P4, rewritten from "every record"): paidModels is the line-up only, in Ty's order, each with its own record's settings.
 proves({ ...C, id: 'v6887.s3.l1.the_models_are_the_lineup_in_its_order_with_their_records_settings', sourceRef: 'brains/paidChoice.ts paidModels, PAID_LINEUP' }, () => {
-  const all = paidModels();
-  assert.deepEqual(all.map(m => m.id), [...PAID_LINEUP], 'the line-up, in its order, nothing else');
+  /* v6.8.8.12 s1 (A4): his line-up is checked among what is offered; a model wired in later by its record is listed too. */
+  const all = paidModels().filter(m => PAID_LINEUP.includes(m.id));
+  assert.deepEqual(all.map(m => m.id), [...PAID_LINEUP], 'the line-up, in its order');
   assert.deepEqual(all.map(m => m.id), ['gemini-4-argon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5', 'claude-fable-5-2']);
   const claudeIds = contractsOf('anthropic').filter(c => c.lifecycle !== 'retired').map(c => c.model);
   assert.ok(all.filter(m => m.provider === 'anthropic').every(m => claudeIds.includes(m.id)), 'every Claude one has a live record');

@@ -40,6 +40,9 @@ export interface SourceFilePreview {
 export interface SourceSnapshot {
   /** §3 — the registered repository root this came from, when it came from one. */
   rootId?: string;
+  /** v6.8.8.12 session 2A (0.4): the branch the copy was made from, and whether Ty chose one that is not checked out. */
+  branch?: string;
+  commit?: string;
   kind: SourceKind;
   /** Display name: the ZIP filename, folder name, or repository label. */
   label: string;
@@ -164,16 +167,16 @@ export async function intakeFolder(
 export async function intakePrepared(
   workspaceId: string,
   root: { id: string; label: string },
-  opts: { replace?: boolean } = {},
+  opts: { replace?: boolean; /** another branch than the one checked out: the copy is its commit */ branch?: string } = {},
 ): Promise<IntakeResult> {
   try {
-    const staged = await healStageRoot(workspaceId, root.id, opts.replace ?? true);
+    const staged = await healStageRoot(workspaceId, root.id, opts.replace ?? true, false, opts.branch);
     if (staged.ok === false) return { ok: false, error: String(staged.error ?? 'The repository could not be staged.') };
     /* §3 (audit) — the ROOT ID travels, not just the display label. `self` is
        the identity `LocAI (This Repo)` resolves to; a snapshot that kept only
        the label could not be restaged, re-indexed or recorded on a Build Input
        Receipt without someone re-deriving it from a human string. */
-    return { ok: true, snapshot: { ...snapshotFromStage('prepared', root.label, staged), rootId: root.id } };
+    return { ok: true, snapshot: { ...snapshotFromStage('prepared', root.label, staged), rootId: root.id, ...(opts.branch ? { branch: opts.branch, commit: String((staged.source as { baseSHA?: string } | undefined)?.baseSHA ?? '') } : {}) } };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }

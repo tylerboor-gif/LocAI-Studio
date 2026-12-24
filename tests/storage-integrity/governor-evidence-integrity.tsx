@@ -268,7 +268,7 @@ proves({ claim: ['governor.production_authority.none', 'plan.35.9'], id: "v681.g
   const importsOf = (f: string) => [...readFileSync(f, "utf8").matchAll(/(?:from\s+|import\s*\()\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
   const governorImport = (spec: string) => /(^|\/)governor\//.test(spec);
   /* v6.8.3 — laya decides too, so it joins the decision-authority set (stricter, not looser). */
-  const decisionAuthority = (spec: string) => /governor\/(adapter|luna|laya|qwen|apple|audition)(\.ts)?$/.test(spec);   // v6.8.5 M8: apple decides too
+  const decisionAuthority = (spec: string) => /governor\/(adapter|luna|laya|qwen|apple|audition|geminiDecision|cloudDecision|cloudAudition)(\.ts)?$/.test(spec);   // v6.8.5 M8: apple decides too; v6.8.8.12 s2A: Google's judge and the shared cloud call
   const offenders: string[] = [];
   for (const f of files) {
     if (f.startsWith("src/utils/governor/")) continue;
@@ -283,6 +283,8 @@ proves({ claim: ['governor.production_authority.none', 'plan.35.9'], id: "v681.g
       if (f === "src/utils/instructions/registry.ts" && ["../governor/instructions", "../governor/store"].includes(spec)) continue;
       if (f === "src/components/InstructionRegistry.tsx" && spec === "../utils/governor/store") continue; // v6.8.3 Decision Lab-only: worker lifecycle + read-only comparison
       // v6.8.4 explicitly authorizes advisory Qwen auditions in TAI Test Lab, never production dispatch.
+      // v6.8.8.12 session 2A (B2, Ty's kickoff): the Decision check asks the cloud judges. This one file may; what it answers is advice (proven below).
+      if (f === "src/utils/decisionCheck.ts" && ["./governor/cloudDecision", "./governor/geminiDecision", "./governor/luna", "./governor/protocol"].includes(spec)) continue;
       const taiAdvisoryImports: Record<string, string[]> = {
         "src/utils/tai/qwenConductor.ts": ["../governor/store", "../governor/audition", "../governor/protocol", "../governor/evidence"],
         "src/utils/tai/host.ts": ["../governor/evidence"], // type-only host context
@@ -299,6 +301,12 @@ proves({ claim: ['governor.production_authority.none', 'plan.35.9'], id: "v681.g
     }
   }
   assert.deepEqual(offenders, [], "production routing/execution code cannot import Governor modules");
+  // The Decision check decides nothing: only what draws it (and the job's own record type) knows of it, never a command, a lifecycle rule or dispatch.
+  const knowers = (name: string) => files.filter(f => importsOf(f).some(s => new RegExp(`(?:^|/)${name}(?:\\.tsx?)?$`).test(s))).sort();
+  assert.deepEqual(knowers("decisionCheck"), ["src/components/DecisionCheckRows.tsx", "src/components/NewModelsSpace.tsx", "src/components/PlanDecisionCheck.tsx", "src/utils/hubPlanDecision.ts", "src/utils/modelDecisionCheck.ts"]);
+  assert.deepEqual(knowers("hubPlanDecision"), ["src/components/PlanDecisionCheck.tsx", "src/utils/hub.ts"]);
+  assert.match(readFileSync("src/utils/hub.ts", "utf8"), /decisionCheck\?: import\('\.\/hubPlanDecision'\)\.PlanDecision;/);
+  assert.equal([...readFileSync("src/utils/hub.ts", "utf8").matchAll(/hubPlanDecision/g)].length, 2, "hub.ts names it in the job's record type and its comment only");
   assert.deepEqual(importsOf("src/utils/governor/fairness.ts"), ["./protocol"], "read-only interpretation cannot acquire adapter/store/dispatch dependencies");
   assert.deepEqual(files.filter(f => importsOf(f).some(s => /(?:^|\/)AuditionFairness(?:\.tsx)?$/.test(s))), ["src/pages/DecisionLab.tsx"], "audition report remains Decision Lab-only");
   // And the Governor cannot reach production routing, dispatch or navigation.

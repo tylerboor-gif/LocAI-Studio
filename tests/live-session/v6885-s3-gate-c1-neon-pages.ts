@@ -28,7 +28,7 @@ import { resetPacketRunsForTests } from '../../src/utils/tai/analyst/runs';
 import { loadAnalyst, setAnalystBackingForTests } from '../../src/utils/tai/analyst/store';
 import type { LocalAsk, TypedQuestion } from '../../src/utils/tai/analyst/verify';
 import { NewModelsSpace } from '../../src/components/NewModelsSpace';
-import { PACKET_FIELDS, __resetDiscoveriesForTests, candidateProblem, packetFor, pendingDiscoveries, providerSites, recordRawCatalog, unconfirmedPrices, type PacketField, type PacketFact } from '../../src/utils/modelDiscovery';
+import { PACKET_FIELDS, __resetDiscoveriesForTests, directModelDocUrls, candidateProblem, packetFor, pendingDiscoveries, providerSites, recordRawCatalog, unconfirmedPrices, type PacketField, type PacketFact } from '../../src/utils/modelDiscovery';
 import { __resetIntakeForTests } from '../../src/utils/modelIntake';
 import { PACKET_FIELD_QUESTION, packetFieldWords } from '../../src/utils/researchFindings';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -51,6 +51,7 @@ type Seg = keyof typeof PAGES;
 const markdown = (seg: Seg) => readFileSync(`${FIXTURES}${PAGES[seg]}.md`, 'utf8');
 const asked = (seg: string) => `https://ai.google.dev/gemini-api/docs/${seg}`;
 const landed = (seg: string) => `https://aistudio.google.com/docs/${seg}`;
+const moved = (url: string) => url.replace('aistudio.google.com', 'moved.example.test');
 const segOf = (url: string) => /\/docs\/(.+)$/.exec(url)?.[1] as Seg | undefined;
 /** What the search engine answers for each lookup group (Google's own pages, at the addresses its docs are known by). */
 const RESULTS: Array<{ words: RegExp; segs: Seg[] }> = [
@@ -161,7 +162,11 @@ try {
     assert.equal(run.state, 'done', run.text);
 
     // the reader (0 characters) was asked, the text form was asked at Google's own address, and the pages are the markdown
-    assert.ok(main.readerAsks.length >= 5, 'every group read its pages'); assert.ok(main.textAsks.length >= 5 && main.textAsks.every(u => u.startsWith('https://ai.google.dev/gemini-api/docs/')), `the text form is asked at the address asked: ${main.textAsks.join(' ')}`);
+    /* v6.8.8.12 s3 (A1, rule 19): the model's own page and the price page at their known addresses are opened first (not served here,
+       as recorded), then each group searches as before; the text form is asked at whatever address was asked. */
+    const direct = directModelDocUrls('gemini', MODEL), searched = main.textAsks.filter(u => !direct.includes(u));
+    assert.deepEqual(main.readerAsks[0], direct, 'its own page and the price page first');
+    assert.ok(main.readerAsks.length >= 6, 'every group read its pages'); assert.ok(searched.length >= 5 && searched.every(u => u.startsWith('https://ai.google.dev/gemini-api/docs/')), `the text form is asked at the address asked: ${main.textAsks.join(' ')}`);
     // provider-site searches first, then (only if the sites gave fewer than three pages) the open web
     const groups = [/context window/, /reasoning effort/, /function calling/, /API pricing/, /aliases/];
     for (const g of groups) {
@@ -300,20 +305,24 @@ try {
 
   // ── (b) the provider's redirect ─────────────────────────────────────────────────────────────────────────────────────────
   await provesAsync({ ...C, id: 'v6885.s3.c1.b_a_price_on_aistudio_needs_the_address_that_led_there', evidence: 'production-behavior', sourceRef: 'packet.providerPage + preparePacket (not-provider-page) + modelDiscovery.candidateProblem' }, async () => {
-    assert.equal(providerPage({ url: landed('pricing') }, SITES), false, 'aistudio.google.com is not on a site LocAI holds for Gemini (the old rule)');
-    assert.equal(providerPage({ url: landed('pricing'), requestedUrl: asked('pricing') }, SITES), true, 'reached from ai.google.dev: the provider said where its page is');
+    /* v6.8.8.12 s3 (A1, rule 19): aistudio.google.com is now held as Google's documentation host (modelDiscovery.directModelDocUrls), so
+       the redirect rule is proved with a page that moved to a host LocAI does not hold; google.com as a whole is still not Google's own. */
+    assert.equal(providerPage({ url: landed('pricing') }, SITES), true, 'its documentation host');
+    assert.equal(providerPage({ url: 'https://www.google.com/x' }, SITES), false, 'google.com is not');
+    assert.equal(providerPage({ url: moved(landed('pricing')) }, SITES), false, 'a host LocAI does not hold for Gemini');
+    assert.equal(providerPage({ url: moved(landed('pricing')), requestedUrl: asked('pricing') }, SITES), true, 'reached from ai.google.dev: the provider said where its page is');
     assert.equal(providerPage({ url: 'https://example.test/x', requestedUrl: 'https://example.test/y' }, SITES), false, 'a redirect from anywhere else is no proof');
     const ask = careful();
 
     await freshStore(); const dOld = neon();
-    const old = await preparePacketFor(dOld, { ask: ask.ask, web: onlyPricing([pageOf('pricing', false)]) });
+    const old = await preparePacketFor(dOld, { ask: ask.ask, web: onlyPricing([{ ...pageOf('pricing', false), url: moved(landed('pricing')) }]) });
     const fo = factsOf();
     assert.equal(fo['pricing.cachedInput'].candidate, undefined, 'without requestedUrl: dropped'); assert.equal(old.result!.dropped['not-provider-page'], 1, 'cached input only: input and output are in LocAI\'s table (Gate N) and are not read');
-    assert.match(fo['pricing.cachedInput'].why!, /\$0\.15 was read on aistudio\.google\.com, which is not the provider’s own site/);
+    assert.match(fo['pricing.cachedInput'].why!, /\$0\.15 was read on moved\.example\.test, which is not the provider’s own site/);
     assert.deepEqual(unconfirmedPrices(packetFor('gemini', MODEL)!), []);
 
     await freshStore(); const dNew = neon();
-    const kept = await preparePacketFor(dNew, { ask: ask.ask, web: onlyPricing([pageOf('pricing', true)]) });
+    const kept = await preparePacketFor(dNew, { ask: ask.ask, web: onlyPricing([{ ...pageOf('pricing', true), url: moved(landed('pricing')) }]) });
     const fk = factsOf();
     assert.equal(fk['pricing.cachedInput'].candidate?.stated, '$0.15');
     assert.equal(kept.result!.dropped['not-provider-page'], undefined);
@@ -370,7 +379,7 @@ try {
   });
 
   // ── (d) the card says why ───────────────────────────────────────────────────────────────────────────────────────────────
-  await provesAsync({ ...C, id: 'v6885.s3.c1.d_the_card_shows_why_a_fact_is_unknown', evidence: 'production-mount', sourceRef: 'NewModelsSpace PacketFactLine (data-tia-fact-why) ← packet.preparePacket why + candidateProblem' }, async () => {
+  await provesAsync({ ...C, id: 'v6885.s3.c1.d_the_card_shows_why_a_fact_is_unknown', evidence: 'production-mount', sourceRef: 'NewModelsSpace FactLine (li[data-fact] [data-fact-why]) ← modelIntake.factTable ← packet.preparePacket why + candidateProblem' }, async () => {
     __resetDiscoveriesForTests(); __resetIntakeForTests(); resetPacketRunsForTests(); await freshStore();
     recordRawCatalog('gemini', ['gemini-4-unwired-fixture']);   // a permanent unwired fixture id: the real Neon is a job's, not a card's
     const id = 'gemini-4-unwired-fixture';
@@ -381,18 +390,19 @@ try {
       const card = () => host.querySelector(`[data-discovery="gemini:${id}"]`) as HTMLElement;
       assert.ok(card(), 'the card');
       // the group that could not be read says why; the group that was read but did not have it says that
-      const priced: WebPage = { url: landed('pricing'), title: 'Pricing', fetchedAt: FETCHED_AT, text: `${id}, Standard: input price $3.00.` };   // read on aistudio.google.com, no address that led there
+      const priced: WebPage = { url: moved(landed('pricing')), title: 'Pricing', fetchedAt: FETCHED_AT, text: `${id}, Standard: input price $3.00.` };   // read on a host that is not Google's, no address that led there
       const web = fakeWeb(q => /context window/.test(q) ? new Error('none of the 3 pages loaded (aistudio.google.com read empty)') : /API pricing/.test(q) ? [priced] : []);
       const ask: LocalAsk = async q => fieldOf(q) === 'pricing.input' ? { value: '$3.00', source: 'W1' } : { value: '', source: 'not_found' };
       await act(async () => { await preparePacketFor(target, { web, ask }); await settle(60); });
-      const line = (f: string) => card().querySelector(`[data-tia-fact="${f}"]`) as HTMLElement;
-      const why = (f: string) => line(f).querySelector('[data-tia-fact-why]')?.textContent ?? '';
-      assert.equal(line('limits.context').getAttribute('data-state'), 'unknown-after-looking');
-      assert.match(line('limits.context').textContent!, /Context window: unknown after looking · none of the 3 pages loaded \(aistudio\.google\.com read empty\) · no page loaded/);
+      /* v6.8.8.12 s3 (A3, rule 19): one table; a fact somebody looked for and did not find is Missing, with why. */
+      const line = (f: string) => card().querySelector(`[data-fact="${f}"]`) as HTMLElement;
+      const why = (f: string) => line(f).querySelector('[data-fact-why]')?.textContent ?? '';
+      assert.equal(line('limits.context').getAttribute('data-state'), 'missing');
+      assert.match(line('limits.context').textContent!, /Context windownot known.*none of the 3 pages loaded \(aistudio\.google\.com read empty\).*Missing/);
       assert.match(why('limits.maxOutput'), /none of the 3 pages loaded/);
-      // a price that was read and failed a check (here: the redirect's address was not kept) shows it was FOUND and why it is not offered
-      assert.equal(line('pricing.input').getAttribute('data-state'), 'unknown-after-looking');
-      assert.match(why('pricing.input'), /\$3\.00 was read on aistudio\.google\.com, which is not the provider’s own site/);
+      // a price that was read and failed a check (here: a host that is not Google's) shows it was FOUND and why it is not offered
+      assert.equal(line('pricing.input').getAttribute('data-state'), 'missing');
+      assert.match(why('pricing.input'), /\$3\.00 was read on moved\.example\.test, which is not the provider’s own site/);
       assert.match(why('pricing.output'), /the pages read do not state it for this model/);
       // the stored fact holds the same words
       assert.match(packetFor('gemini', id)!.facts['limits.context'].why!, /none of the 3 pages loaded/);

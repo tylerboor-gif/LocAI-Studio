@@ -106,8 +106,16 @@ try {
     const planned = job('Plan ready', { status: 'planned', tasks: [task('A', { estimateUsd: 0.05 })], estimate: { plan: 0, job: 0.05 } });
     const m1 = await mount([planned]);
     try {
-      assert.equal(text(m1.host.querySelector('[data-job-headline] [data-job-status-sentence]')), 'Plan ready · waiting for your Go', 'a job that is not planning has its headline');
+      /* v6.8.8.12 s2B (0.2): a job that waits on Ty says it in the rail's Next step, not a second time under the title. */
+      assert.equal(text(m1.rail.querySelector('[data-hub-job-panel] .hub-jp-sentence')), 'Plan ready · waiting for your Go');
+      assert.ok(!m1.host.querySelector('[data-job-headline]'), 'no headline while it waits on Ty');
     } finally { await m1.close(); }
+    const m0 = await mount([job('Finished job', { status: 'done', consentAt: 1, startedAt: 1, finishedAt: 2, tasks: [task('A', { status: 'done', startedAt: 1, finishedAt: 2 })] })]);
+    try {
+      const said = text(m0.host.querySelector('[data-job-headline] [data-job-status-sentence]'));
+      assert.ok(said.length > 0, 'a job that neither plans nor waits on Ty has its headline');
+      assert.equal(said, text(m0.rail.querySelector('[data-hub-job-panel] .hub-jp-sentence')));
+    } finally { await m0.close(); }
     const draft = job('Planning now', { status: 'draft', tasks: [] });
     const eng = heldEngine();
     const m2 = await mount([draft], eng.deps);

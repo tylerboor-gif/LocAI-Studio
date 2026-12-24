@@ -40,7 +40,7 @@ import type { BuildSheet, BuildReceipt, BuildEventKind, BuildEvent, HubBuildReco
 // GitHub's tip of that branch is that same commit.
 export interface BaseRead { branch: string | null; detached: boolean; head: string; remoteTip: string | null; relation: 'same' | 'detached' | 'unusable' | 'not-on-github' | 'local-ahead' | 'github-has-more';
   /** v6.8.8.4 Gate C (C2): the commit and branch the job's copy was made from (source.json), and counts of what in the folder is not part of it. */
-  recorded?: { sha: string | null; branch: string | null; copyOf?: string }; leftOut?: { uncommitted: number; untracked: number; ignored: number } | null;
+  recorded?: { sha: string | null; branch: string | null; copyOf?: string; /** v6.8.8.12 s2A: Ty chose this branch; the folder may have another checked out */ chosen?: true }; leftOut?: { uncommitted: number; untracked: number; ignored: number } | null;
   /** v6.8.8.5 session 4 (Gate F1): GitHub's tip of the branch against the commit the copy was staged from, read in the folder's
    *  own git: 'descendant' (the branch moved forward, `commits` since), 'same', 'not-descendant' (rewound or rewritten past
    *  it), or 'unknown' (the folder does not have GitHub's tip yet). */
@@ -60,6 +60,10 @@ export function baseCheck(recorded: HubBuildRecord['base'], now: BaseRead | null
   if (!now) return { ok: false, branch: recorded?.branch ?? null, head: recorded?.head ?? '', ...(problem?.reason ? { reason: problem.reason } : {}),
     line: problem ? `LocAI could not read this job's branch or GitHub${problem.reason ? ` (${problem.reason})` : ''}: ${problem.sentence.replace(/\.?$/, '.')}${problem.reason ? '' : ' Check the connection and press Go again.'}` : `LocAI could not read this job's branch or GitHub (no answer). Check the connection and press Go again.` };
   const no = (line: string): BaseCheck => ({ ok: false, branch: now.branch, head: now.head, line });
+  /* v6.8.8.12 session 2A (0.4): a branch Ty chose is not always the one his folder has open, so what to do names the branch. */
+  const chosen = now.recorded?.chosen === true;
+  if (chosen && recorded && recorded.head !== now.head) return no(`${now.branch} has moved on this Mac since this job was made from it (it was at ${short(recorded.head)}, it is at ${short(now.head)}). Start a new job so its copy matches.`);
+  if (chosen && now.relation === 'github-has-more') return no(`GitHub has commits on ${now.branch} that this Mac has not read (GitHub Desktop › Fetch origin; Pull origin if it is the branch you have open). Then start a new job so its copy matches.`);
   if (recorded && recorded.head !== now.head) return no(`The folder this job was staged from has moved since (it was at ${short(recorded.head)}, it is at ${short(now.head)}). Start a new job so its copy matches.`);
   if (recorded?.branch && now.branch && recorded.branch !== now.branch) return no(`The folder this job was staged from is now on ${now.branch}; the copy was made on ${recorded.branch}. Switch back to ${recorded.branch}, or start a new job.`);
   if (now.detached || !now.branch) return no('The folder this job was staged from is not on a branch (detached HEAD), so there is no branch a pull request could target. Switch to a branch in GitHub Desktop, then press Go again.');
@@ -222,8 +226,8 @@ export function fixWithHubOffer(tickets: readonly Pick<Ticket, 'id' | 'github' |
 /** v6.8.8.4 Gate C (C6): a job with no ticket has ticket number 0 (no issue): its branch is `locai/job-<id>`. */
 /** The job's own branch, the one its publishing grant names (scripts/github/publisher.mjs jobBranch). */
 export const jobBranchFor = (jobId: string, issue: number | null | undefined): string => (issue ? `locai/issue-${issue}-job-${jobId}` : `locai/job-${jobId}`);
-export function newBuildRecord(ticket: Pick<Ticket, 'id' | 'title' | 'github'> | null, rootId: string, title = ''): HubBuildRecord {
-  return { ticket: ticket ? { id: ticket.id, number: ticket.github?.number ?? 0, title: ticket.title } : { id: '', number: 0, title }, rootId, receipts: [], events: [] };
+export function newBuildRecord(ticket: Pick<Ticket, 'id' | 'title' | 'github'> | null, rootId: string, title = '', branch?: string): HubBuildRecord {
+  return { ticket: ticket ? { id: ticket.id, number: ticket.github?.number ?? 0, title: ticket.title } : { id: '', number: 0, title }, rootId, ...(branch ? { branch } : {}), receipts: [], events: [] };
 }
 
 /** Stage the fixed copy of the ticket's repository as part of starting. The original is never written. */
@@ -231,7 +235,7 @@ export async function stageBuildCopy(jobId: string): Promise<{ ok: boolean; reas
   const job = jobOf(jobId);
   if (!job?.build || !job.codeJob) return { ok: false, reason: 'This is not a repository job (it has no repository copy or ticket).' };
   let r: Record<string, unknown>;
-  try { r = await healStageRoot(jobId, job.build.rootId, true, true); } catch (e) { r = { ok: false, error: message(e) }; }
+  try { r = await healStageRoot(jobId, job.build.rootId, true, true, job.build.branch); } catch (e) { r = { ok: false, error: message(e) }; }
   if (r.ok === false) {
     const reason = `The repository copy could not be staged: ${String(r.error ?? 'no answer from the launcher')}.`;
     patchJob(jobId, j => ({ codeJob: { ...j.codeJob!, staging: { startedAt: j.codeJob?.staging?.startedAt ?? Date.now(), error: reason } } }));

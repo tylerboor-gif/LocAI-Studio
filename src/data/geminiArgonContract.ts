@@ -7,6 +7,7 @@
  * files (job_mx7mlc44_6mv6). The resolver is still utils/exactPricing.ts; this file stays data only (no imports).
  * Evidence: docs/qualification/v6.8.4.1/gate-0/sources (fetched 2026-10-15).
  */
+import type { EndpointPricing } from './exactModelContracts';
 /** A record's text price: dated periods per 1M tokens, as the price table holds them (geminiPricing GeminiTextPricing). */
 export interface GeminiRecordPrice {
   /* Gate N: `cache` and `storagePerMTokHour` ABSENT = not published (Unknown), never filled from a neighbour (the Hub's rule
@@ -50,6 +51,9 @@ export interface GeminiExactContract {
   limits: string; entitlement: string; unknowns: readonly string[];
   /** Gate M: the price, written once (none = no published price: the model stays price-unresolved). */
   pricing?: GeminiRecordPrice;
+  /** v6.8.8.12 s2A (A2): Google's Priority tier (`service_tier: "priority"`, preview) for this exact id: how many times the
+   *  standard rate. ABSENT = Google's page does not list the model. */
+  priority?: { multiplier: number; source: string; verifiedOn: string };
   /** Gate M: the roster line, written once (the picker text is built from it and the facts above). */
   positioning?: string; badge?: string;
   /** Gate N: the roster line as the record's author wrote it, when it is not built from the facts (geminiRosterLine). */
@@ -66,6 +70,9 @@ const CORE_NEEDS = ['text', 'system-instruction', 'thinking', 'streaming', 'prov
 const GEMINI4_TOOL_NEEDS = ['function-calling', 'google-search', 'code-execution', 'url-context', 'file-search', 'google-maps'] as const;
 const ARGON_TOOLS = ['mapsGrounding', 'computerUse', 'googleSearch', 'codeExecution', 'urlContext', 'fileSearchStore', 'functions'] as const;
 const GEMINI4_TOOLS = ARGON_TOOLS.filter(t => t !== 'computerUse');
+/* Google's Priority page and price table, read 2026-12-23: Carbon $7.20/$36, Neon $5.40/$27, Hydrogen $2.70/$13.50 (each 1.8×).
+   Argon is not on the list. */
+const PRIORITY = { multiplier: 1.8, source: 'https://ai.google.dev/gemini-api/docs/priority-inference', verifiedOn: '2026-12-23' } as const;
 export const GEMINI_CARBON: GeminiExactContract = {
   id: 'gemini-4-carbon', label: 'Gemini 4 Carbon', verifiedOn: '2026-11-12',
   contextWindow: 1_048_576, synchronousOutput: 65_536,
@@ -84,6 +91,7 @@ export const GEMINI_CARBON: GeminiExactContract = {
     { until: '2026-11-30', rates: { input: 2, output: 10, cache: 0.10, storagePerMTokHour: 0 } },
     { from: '2026-12-01', rates: { input: 4, output: 20, cache: 0.20, storagePerMTokHour: 0 } },
   ] },
+  priority: PRIORITY,
   positioning: 'Frontier reasoning', badge: 'PAID',
   requestShapeTest: 'tests/provider-wire/v6872-gemini-carbon-hydrogen.ts',
 };
@@ -100,6 +108,7 @@ export const GEMINI_HYDROGEN: GeminiExactContract = {
   entitlement: 'Free and paid API tiers. On the free tier Google may use submitted content to improve its products; the paid tier says it does not.',
   unknowns: ['Exact context and output limits', 'xhigh confirmed by a live call (sent as thinking_level "xhigh")', 'Tool support confirmed by a live call (offered on the owner\'s direction)', 'Search and Maps grounding charges'],
   pricing: { source: 'https://ai.google.dev/gemini-api/docs/pricing', periods: [{ rates: { input: 1.50, output: 7.50, cache: 0.075, storagePerMTokHour: 0 } }] },
+  priority: PRIORITY,
   positioning: 'Reasoning',
   requestShapeTest: 'tests/provider-wire/v6872-gemini-carbon-hydrogen.ts',
 };
@@ -136,6 +145,7 @@ export const GEMINI_NEON: GeminiExactContract = {
      (aistudio.google.com/docs/pricing: "Context caching price $0.15 · Implicit caching only (explicit caching is not
      supported)"); the Hub had not found it. Cache storage stays Unknown. */
   pricing: { source: 'https://vercel.com/ai-gateway/models/google/gemini-4-neon', verifiedOn: '2026-12-02', periods: [{ rates: { input: 3, output: 15, cache: 0.15 } }] },
+  priority: PRIORITY,
   positioning: 'Reasoning', badge: 'PAID',
   rosterLine: 'Reasoning · thinking always on: Low/Medium/High/xhigh (High default) · context 1,048,576 · output ≤65,536 · no temperature',
   /* Only wire-in-gemini-4-neon.md: function calling and structured output (apidog.com, 2026-12-03) and Google Search grounding
@@ -158,6 +168,22 @@ export const GEMINI_EXACT_CONTRACTS: readonly GeminiExactContract[] = [
     positioning: 'Frontier reasoning', badge: 'PAID', requestShapeTest: 'tests/provider-wire/gemini-argon-contract.ts' },
   GEMINI_CARBON, GEMINI_HYDROGEN, GEMINI_NEON,
 ];
+/* ── v6.8.8.12 session 2A (B1): Gemini Decision 2 ── A model that answers questions with probabilities and writes nothing, so it has
+ * no place in the chat rosters above: its record is its own. Google's Decisions guide and model page, read 2026-12-23: input text
+ * up to 262,144 tokens with the questions, 1 to 1,000 questions, $0.10 per 1M input tokens, no output tokens; no caching, Batch,
+ * Flex or Priority. The API is in beta. */
+export const GEMINI_DECISION_RECORD = {
+  id: 'gemini-decision-2', label: 'Gemini Decision 2', verifiedOn: '2026-12-23', contextWindow: 262_144, maxQuestions: 1_000,
+  /** Options of one `choice` or `score` question. */ minOptions: 2, maxOptions: 255, maxOptionKeyChars: 128, questionKey: /^[A-Za-z0-9_-]{1,64}$/,
+  sources: ['https://ai.google.dev/gemini-api/docs/decisions', 'https://ai.google.dev/gemini-api/docs/models/gemini-decision-2'],
+  decisions: {
+    endpoint: '/v1beta/decisions', label: 'Google Decisions · Gemini Decision 2',
+    input: 0.10, cachedInput: 0, cacheWrite: 0, output: 0, billable: ['input'],
+    longContextInputApplies: false, regionalAdjustmentsMayApply: false, effectiveDate: '2026-12-23',
+    source: 'https://ai.google.dev/gemini-api/docs/models/gemini-decision-2',
+    note: 'Input tokens only, one flat rate. No caching, Batch, Flex or Priority.',
+  } satisfies EndpointPricing,
+} as const;
 export const geminiExact = (model: string | undefined): GeminiExactContract | undefined => GEMINI_EXACT_CONTRACTS.find(c => c.id === model);
 
 /** Gate M: the picker line for a record, from its facts (was hand-written in gemini.ts, and went stale: Carbon and Hydrogen

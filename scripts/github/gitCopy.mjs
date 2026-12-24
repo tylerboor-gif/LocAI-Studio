@@ -83,6 +83,63 @@ export function headOf(root) {
   return { sha, branch };
 }
 
+/* v6.8.8.12 session 2A (0.4). Cause: a repository job could be made only from whatever branch the folder had checked out, and
+   the page never said which until the consent sheet. The branches are read here, in the one place LocAI runs git on Ty's
+   folder: read only, no fetch, no checkout. A job staged from another branch copies that branch's commit out (checkoutCommit),
+   so the folder Ty works in is never switched. */
+/** A branch a draft pull request may target: a plain name, never one of LocAI's own job branches (the publisher's rule). */
+export const usableBranch = name => typeof name === 'string' && /^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/.test(name) && !name.includes('..') && !name.startsWith('locai/') && !name.endsWith('/') && !name.endsWith('.lock');
+const refSha = (root, ref) => {
+  try {
+    const h = git(root, ['rev-parse', '--verify', '-q', ref + '^{commit}']);
+    return OID.test(h) ? h : null;
+  } catch {
+    return null;
+  }
+};
+/** The commit a job made from `branch` builds on: the checked-out branch at its own commit (what Ty sees); any other branch at
+ *  the newer of this Mac's copy and what this Mac last read from GitHub (a branch he does not work on is often behind). Null
+ *  when this Mac has neither. */
+export function branchCommit(root, branch) {
+  if (!usableBranch(branch)) return null;
+  const mine = refSha(root, 'refs/heads/' + branch),
+    github = refSha(root, 'refs/remotes/origin/' + branch);
+  if (!mine || !github || mine === github || headOf(root).branch === branch) return mine ?? github;
+  try {
+    git(root, ['merge-base', '--is-ancestor', mine, github]);
+    return github;
+  } catch {
+    return mine;
+  }
+}
+export const BRANCH_LIMIT = 200;
+/** The branches of the folder at `root`, newest commit first, the checked-out one leading: name, the commit a job would build
+ *  on, and where it is (`local`, `github` as this Mac last read it, or both). Names LocAI cannot target are left out. */
+export function listBranches(root) {
+  const head = headOf(root),
+    found = new Map();
+  let out = '';
+  try {
+    out = git(root, ['for-each-ref', '--sort=-committerdate', '--count=1000', '--format=%(refname)%09%(objectname)%09%(committerdate:unix)', 'refs/heads', 'refs/remotes/origin']);
+  } catch {
+    return { ok: false, current: null, detached: false, branches: [] };
+  }
+  for (const line of out ? out.split('\n') : []) {
+    const [ref, sha, at] = line.split('\t'),
+      local = ref.startsWith('refs/heads/'),
+      name = ref.replace(/^refs\/(heads|remotes\/origin)\//, '');
+    if (name === 'HEAD' || !usableBranch(name) || !OID.test(sha)) continue;
+    const b = found.get(name) ?? { name, sha, local: false, github: false, at: Number(at) * 1000 || 0 };
+    b[local ? 'local' : 'github'] = true;
+    b.sha = b.sha === sha ? sha : null; // the two differ: read below which one a job would use
+    b.at = Math.max(b.at, Number(at) * 1000 || 0);
+    found.set(name, b);
+  }
+  const all = [...found.values()].sort((a, b) => Number(b.name === head.branch) - Number(a.name === head.branch) || b.at - a.at);
+  const branches = all.slice(0, BRANCH_LIMIT).map(b => ({ ...b, sha: b.sha ?? branchCommit(root, b.name) }));
+  return { ok: !!head.sha, current: head.branch, head: head.sha, detached: !!head.sha && !head.branch, branches, more: Math.max(0, all.length - branches.length) };
+}
+
 /** Counts only: what is in Ty's folder that is NOT part of its HEAD commit (and so never in the job's copy): files with
  *  uncommitted changes (staged or not), untracked files, and ignored files. Null when git cannot say. */
 export function leftOut(root) {

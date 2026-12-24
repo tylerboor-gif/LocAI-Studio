@@ -20,6 +20,7 @@ import { geminiTurn } from '../../geminiTurn';
 import { sendClaudeMessage } from '../../anthropic';
 import { newActionId, getRequestTrace } from '../../requestTrace';
 import { serviceCost } from '../../servicePricing';
+import { recordLedger } from '../../ledger';
 import { storedAuxiliaryCredentials } from '../../providerConnections';
 import type { BudgetRef } from '../../inferenceBroker';
 import type { Effort } from '../../modelCapabilities';
@@ -160,7 +161,7 @@ export async function paidGenerate(body: { requestId: string; messages: Message[
         try {
           if (m.provider === 'gemini') {
             const r = await (engines.gemini ?? geminiTurn)({ key, model: m.id, credentialTier: loadGeminiKeyTier(), contents: turns.map((x, i) => ({ role: x.role === 'assistant' ? 'model' as const : 'user' as const, parts: [...(picture && i === lastUser ? [{ inlineData: { mimeType: picture.mimeType, data: picture.data } }] : []), { text: x.content }] })),
-              ...(system ? { systemInstruction: system } : {}), thinkingLevel: c.level as never, maxOutputTokens: c.maxOutput, stream: true, onChunk, signal: own.signal, identity: { singleShot: true }, trace,
+              ...(system ? { systemInstruction: system } : {}), thinkingLevel: c.level as never, ...(c.fast ? { speed: 'fast' as const } : {}), maxOutputTokens: c.maxOutput, stream: true, onChunk, signal: own.signal, identity: { singleShot: true }, trace,
               ...Object.fromEntries(hosted.map(t => [t, true])), ...(fns.length ? { functionDeclarations: fns, onFunctionCall: (n: string, a: Record<string, unknown>) => onCall(n, a) } : {}) });
             if (r.thoughts?.length) onThinking(r.thoughts.join('\n\n'));   // A3: Gemini's summaries come with its steps
             if (!r.streamed && r.text) onChunk(r.text);
@@ -172,7 +173,7 @@ export async function paidGenerate(body: { requestId: string; messages: Message[
           } else {
             type ClaudeUsage = { inputTokens: number; outputTokens: number; cost: number; estimated?: boolean; missing?: boolean };
             const got: { usage: ClaudeUsage | null } = { usage: null };
-            await (engines.claude ?? sendClaudeMessage)(key, withClaudePicture(claudeTurns(rest), picture), { model: m.id, systemPrompt: system, maxTokens: c.maxOutput, temperature: 1, effort: claudeEffort(c.level), thinkingMode: 'adaptive', trace, onThinking,
+            await (engines.claude ?? sendClaudeMessage)(key, withClaudePicture(claudeTurns(rest), picture), { model: m.id, systemPrompt: system, maxTokens: c.maxOutput, temperature: 1, effort: claudeEffort(c.level), thinkingMode: 'adaptive', ...(c.fast ? { speed: 'fast' as const } : {}), trace, onThinking,
               ...Object.fromEntries(hosted.map(t => [t, true])), ...(fns.length ? { clientTools: fns, onClientTool: (n: string, a: Record<string, unknown>) => onCall(n, a), maxToolRounds: 2 } : {}),
               onToolEvent: (ev: { tool: string; title?: string }) => { if (ev.tool !== 'function_call') use(ev.tool === 'web_search' ? 'webSearch' : ev.tool === 'code_interpreter' ? 'codeInterpreter' : ev.tool); } },
               onChunk, () => undefined, (u) => { got.usage = u; }, own.signal);
@@ -213,6 +214,38 @@ export function withClaudePicture<T extends { role: string; content: unknown }>(
   return turns.map((x, i) => (i === at ? { ...x, content: [{ type: 'image_url', image_url: { url: `data:${picture.mimeType};base64,${picture.data}` } }, ...text] } : x));
 }
 export function resetPaidBrainForTests(): void { resetPaidChoiceForTests(); resetPaidSpendForTests(); setPaidKeysForTests(null); }
+
+/* ── v6.8.8.12 s3 (A1): one reading of a model's documentation pages, for Hub › Squad › New models ──
+   It is not TIA's paid brain: he names the reader on that page and presses the button, so neither her Companion card nor its switch
+   has a say (as with a Decision check). Zero-egress is asked by whoever offers it (utils/factReader.ts). It is billed to the Hub, not
+   to her: it writes its own ledger row, `onSpend` gets its cost (null: a call was sent and no cost is known), and it is in none of
+   her figures (paidSpend.ts). */
+export async function paidRead(m: PaidModel, system: string, prompt: string, o: { signal?: AbortSignal; search?: boolean; maxTokens?: number; contextRef?: string; onSpend?: (usd: number | null, provider: PaidProvider) => void; engines?: PaidEngines }): Promise<string> {
+  const key = keyOf(m.provider);
+  if (!key) throw new Error(`${m.label} needs a ${providerName(m.provider)} key in Accounts › ${providerName(m.provider)}`);
+  const at = Date.now(), actionId = newActionId('new-model-facts'), trace = { actionId, surface: 'new-models', kind: 'initial' as const,     /* Google does not say in its reply whether a search was free under his quota, so the broker leaves such a tool out unless it is
+       asked for outright. It is asked for here only for the one reading whose page LocAI could not open, and counted at its full price. */
+    budget: { id: `new-model-facts:${RUN_STAMP}`, ceilingUsd: 1, mode: 'advisory' as const, ...(o.search ? { allowUnresolvedHostedTools: true } : {}) } };
+  const level = m.levels.includes('low') ? 'low' : m.defaultLevel, maxTokens = Math.min(o.maxTokens ?? 8000, m.maxOutput);
+  let text = '', usd: number | null = null, sent = false, tokens: { inputTokens?: number; outputTokens?: number } = {};
+  try {
+    if (m.provider === 'gemini') {
+      const r = await (o.engines?.gemini ?? geminiTurn)({ key, model: m.id, credentialTier: loadGeminiKeyTier(), contents: [{ role: 'user', parts: [{ text: prompt }] }], systemInstruction: system, thinkingLevel: level as never, maxOutputTokens: maxTokens, ...(o.search ? { googleSearch: true } : {}), signal: o.signal, identity: { singleShot: true }, trace });
+      sent = true; text = r.text; usd = typeof r.costUsd === 'number' ? r.costUsd + (r.usage?.possibleSearchUsd ?? 0) : null; tokens = { inputTokens: r.usage?.inputTokens, outputTokens: r.usage?.outputTokens };
+    } else {
+      await (o.engines?.claude ?? sendClaudeMessage)(key, [{ role: 'user', content: prompt }], { model: m.id, systemPrompt: system, maxTokens, temperature: 0, effort: claudeEffort(level), thinkingMode: 'adaptive', ...(o.search ? { webSearch: true, webSearchMaxUses: 3 } : {}), trace },
+        t => { text += t; }, () => undefined, u => { sent = true; usd = u.missing ? null : u.cost; tokens = { inputTokens: u.inputTokens, outputTokens: u.outputTokens }; }, o.signal);
+    }
+    return text;
+  } finally {
+    /* A call that failed after it was sent may still have cost something: what the broker settled for it, or unknown. */
+    if (!sent && getRequestTrace().some(r => r.actionId === actionId)) { sent = true; usd = tracedUsd(actionId); }
+    if (sent) {
+      recordLedger({ space: 'new-models', provider: m.provider, model: m.id, usd: usd ?? 0, spendClassification: usd === null ? 'unknown' : 'derived', ...tokens, runId: actionId, operation: 'model-facts', wallMs: Date.now() - at, ...(o.contextRef ? { contextManifestRef: o.contextRef } : {}) } as Parameters<typeof recordLedger>[0]);
+      o.onSpend?.(usd, m.provider);
+    }
+  }
+}
 
 /** F6/L1: a short one-text ask of the paid brain (the query writer's one line), metered like any paid turn. Throws when it
  *  cannot answer; the caller hands on to the next writer. */

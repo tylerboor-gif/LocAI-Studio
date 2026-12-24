@@ -6,7 +6,7 @@ import {economicSnapshot,hydrateBudgets,admitBudgetRequest,markBudgetDispatched,
 export {flushBudgetWrites} from './durableBudget';
 import { connectionGeneration, observeModelAvailability, observeModelSuccess } from './connectionAvailability';
 import { boundedExecutionWire } from './executionReservation';
-import { knownTextRequestUsd, textAdmissionEnvelope, withoutUnboundedHostedTools } from './billingEnvelope';
+import { knownTextRequestUsd, textAdmissionEnvelope, windowBoundUsd, withoutUnboundedHostedTools } from './billingEnvelope';
 import { cacheUsageDetails } from './frontierBilling';
 import { settlementEconomics } from './executionEconomics';
 // ── inferenceBroker.ts (v6.2) — ONE GATE FOR BILLABLE REQUESTS ──────────────
@@ -97,6 +97,11 @@ export interface InferenceRequestMeta {
   /** v6.8.2.2 Lane A — a text wire admitted on its cap whose provider does NOT document that the cap bounds reasoning.
    *  Posture-Hard refuses it before dispatch (its maximum is not proven); Advisory sends and records the uncertainty. */
   strictBoundUnproven?: boolean;
+  /** v6.8.8.12 Gate Z.0 — set when the reservation is the model's whole context window (its cap leaves reasoning out): what the
+   *  request costs at its cap. A wallet that is not a Hard Stop is compared with this, as before. */
+  capBoundUsd?: number;
+  /** v6.8.8.12 Gate Z.0 — what the provider already counted of this tool loop, and the bytes added since (billingEnvelope.ts). */
+  measuredPrefix?: import('./billingEnvelope').MeasuredPrefix;
   /** v6.8.1 corrective §15.3 — unpriceable hosted tools withheld from this request under a strict ceiling. */
   withheldHostedTools?: string[];
   allowUnknownExecution?: boolean;
@@ -182,8 +187,9 @@ async function reserve(meta: InferenceRequestMeta): Promise<Reservations> {
       const blockingRequests=snapshot.requests.filter(r=>r.exposure&&r.exposure.amountUsd==null&&!r.unknownAuthorized).map(r=>({requestId:r.id,provider:r.provider,model:r.model,stage:r.stage}));
       throw new UnknownPricingBudgetError(ref.ceilingUsd,ref.id,snapshot.remainingUsd,bounded&&snapshot.blockingUnresolvedCount>0?['earlier unreported billing on this budget is unbounded']:meta.unresolvedDimensions??['provider billing remains unresolved'],{activeReservationUsd:snapshot.activeReservationUsd,priorUnresolved:snapshot.blockingUnresolvedCount,scope:operationWide?'operation':'request',blockingRequests,resolution:!bounded&&meta.unknownBase?'Allow Unknown Price Seats for this table, or pick a seat model with a known price.':bounded?(ref.mode==='hard'?'Switch this operation to Advisory to continue, or start a new continuation; the unresolved charge stays on the ledger either way.':'Allow Unknown spend for this action, or start a new turn after the earlier request settles.'):undefined});
     }
-    if(ref.ceilingUsd>0 && requested>snapshot.remainingUsd+1e-9)
-      throw new BudgetExceededError(snapshot.remainingUsd,requested,ref.ceilingUsd,ref.id);
+    const need=ref.mode==='hard'?requested:meta.capBoundUsd??requested;
+    if(ref.ceilingUsd>0 && need>snapshot.remainingUsd+1e-9)
+      throw new BudgetExceededError(snapshot.remainingUsd,need,ref.ceilingUsd,ref.id);
   });
   const reservations=new Map(refs.map(ref=>[ref.id,requested])) as Reservations;
   reservations.admission=admission;
@@ -267,7 +273,7 @@ export async function inferenceFetch(meta: InferenceRequestMeta, input: RequestI
         else {
           /* v6.8.1 corrective §15 — one wire-neutral admission envelope. Known base inference is admitted under its
              known reservation; unpriceable hosted tools are potential exposure, never base cost. */
-          const admission=textAdmissionEnvelope(meta.provider,meta.model,body,retained);let withheld=false;
+          const admission=textAdmissionEnvelope(meta.provider,meta.model,body,retained,meta.measuredPrefix);let withheld=false;
           if(admission.kind==='unknown-base'){bound=null;knownReserve=knownTextRequestUsd(meta.provider,meta.model,body,retained);meta={...meta,unknownBase:true,unresolvedDimensions:admission.reasons};}
           else{
             bound=admission.baseUsd;knownReserve=admission.baseUsd;
@@ -296,7 +302,16 @@ export async function inferenceFetch(meta: InferenceRequestMeta, input: RequestI
             if((!admission.potentialHostedTools.length||withheld)&&reasoningWithinCap(meta.provider,meta.model,String(input))==='documented')meta={...meta,wireBounded:true,wireBoundUsd:admission.baseUsd};
             /* v6.8.2.2 Lane A — known price, finite cap, but the provider does not document that the cap bounds
                reasoning: the request's maximum is unproven. Posture-Hard refuses it pre-dispatch; Advisory records it. */
-            else if(!admission.potentialHostedTools.length||withheld)meta={...meta,strictBoundUnproven:true};
+            /* v6.8.8.12 Gate Z.0 — cause of "Pricing is unknown" on a Grok seat whose price and cap were both known
+               (job_my0piuiv_dl2p): xAI's cap leaves reasoning out, so Hard Stop had no maximum to hold and refused. Where the
+               model's record states its context window there is one, and Hard Stop reserves it; the unused part is released when
+               the call settles. Every other wallet is compared with the cap's cost, as before. The Hub's requests only: a Roundtable
+               seat with an unproven cap is still skipped by name under Hard Stop. */
+            else if(!admission.potentialHostedTools.length||withheld){
+              const whole=meta.surface==='hub'&&budgetRefs(meta.budget).some(b=>b.mode==='hard')?windowBoundUsd(meta.provider,meta.model,body,admission.baseUsd,retained):null;
+              if(whole==null)meta={...meta,strictBoundUnproven:true};
+              else{meta={...meta,wireBounded:true,wireBoundUsd:whole,capBoundUsd:Math.max(admission.baseUsd,meta.estimatedCostUsd??0)};bound=whole;}
+            }
           }
         }
       }

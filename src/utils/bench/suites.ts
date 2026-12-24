@@ -953,6 +953,97 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v68811-z0-rail-ui.tsx',
   // v6.8.8.11 Gate Z.0 mounted: the run card in every state, the conversation read beside the ledger on a wide page, Today's side column
   'tests/mounted-ui/v68811-z0-pages-ui.tsx',
+  // v6.8.8.12 s1 Gate 0: adaptive thinking asks for its summary on every model that takes it, the effort left out only at the model's own default, her Thought from a real stream
+  'tests/provider-wire/v68812-thinking-display.ts',
+  // v6.8.8.12 s1 Gate 0 mounted: a read shorter than 350 ms never shows on the stage, two in a row don't blink, Mini TIA's line at once, the readout's named figures
+  'tests/mounted-ui/v68812-stage-line.tsx',
+  // v6.8.8.12 s1 Gate A1: her mind's bundle reaches no Hub engine, model names matched by a leaf (short names too), job history through the seam
+  'tests/live-session/v68812-a1-mind-without-hub.ts',
+  // v6.8.8.12 s1 Gate A2: one review card per finished result, from the job's own record; an answer to a result that moved on is refused
+  'tests/hub-execution/v68812-a2-review-card.ts',
+  // v6.8.8.12 s1 Gate A3: the "Needs Ty" list and each of its sources, the notice, and a click that opens the exact job
+  'tests/live-session/v68812-a3-needs.ts',
+  // v6.8.8.12 s1 Gate A4: Opus 5.6 and GPT-6.3 Astra walked from detected to one Hub job, their records rehearsed in a copy of src/
+  'tests/exact-models/v68812-intake-preflight.ts',
+  // v6.8.8.12 s1 Gate B: the New job page's four figures and what still needs Ty; pictures and held files, the goal's sentence about them
+  'tests/hub-execution/v68812-b-new-job.ts',
+  // v6.8.8.12 s1 Gate B mounted: the New job page on the real Hub and stores: strip, seats, how it runs, Full Send, files, audio, a plan, a kept team, a seed
+  'tests/mounted-ui/v68812-b-new-job-ui.tsx',
+  // v6.8.8.12 s1 Gate B layout (headless Chrome): two columns and one, nothing clipped, light and dark; the stage's readout never changes width
+  'tests/mounted-ui/v68812-b-layout.tsx',
+  // v6.8.8.12 s2A Gate 0 (0.1-0.3): every Discard draft leaves the hand set-up; one Needs-you pill; the state pill's answer is refused when the result moved; LocAI's menus inside popovers
+  'tests/hub-execution/v68812-s2a-decide.ts',
+  'tests/mounted-ui/v68812-s2a-mission.tsx',
+  // v6.8.8.12 s2A Gate 0 (0.4): the branch a repository job is made from: publisher base and baseCheck, the stage body, the box's and the Repository source's Branch control
+  'tests/hub-execution/v68812-s2a-branches.tsx',
+  // v6.8.8.12 s2A Gate 0 (0.5): mounting the Thought pill reads no layout in its commit
+  'tests/mounted-ui/v68812-s2a-thought-mount.tsx',
+  // v6.8.8.12 s2A Gate A1: Grok's effort on the request body, from the record or registry; none for 4.20 and undocumented ids
+  'tests/provider-wire/v68812-s2a-grok-effort.ts',
+  // v6.8.8.12 s2A Gate A2: fast mode per exact model on the request body, billed by what the provider says ran; its rates; its switch
+  'tests/provider-wire/v68812-s2a-fast-mode-wire.ts',
+  'tests/pricing/v68812-s2a-fast-mode-pricing.ts',
+  'tests/mounted-ui/v68812-s2a-fast-mode-ui.tsx',
+  // v6.8.8.12 s2A Gate B1: Gemini Decision 2 on the wire and in the Lab, beside GPT-6 Luna, whose own call is unchanged
+  'tests/provider-wire/v68812-s2a-gemini-decision.ts',
+  'tests/live-session/v68812-s2a-decision-lab.tsx',
+  // v6.8.8.12 s2A Gate B2: the Decision check of a new model's card and of a plan before Go
+  'tests/live-session/v68812-s2a-decision-check.ts',
+  'tests/hub-execution/v68812-s2a-plan-check.tsx',
+  // v6.8.8.12 s2A Gate B3: New models: one primary per card, picking redraws one card; columns and the foot bar in headless Chrome
+  'tests/mounted-ui/v68812-s2a-new-models.tsx',
+  'tests/mounted-ui/v68812-s2a-new-models-layout.tsx',
+  // v6.8.8.12 s2B Gate 0 (0.1): GPT-6.2 fast and Grok 4.7 Priority on the request body and the bill, Priority only when the reply says so; reserved at its price
+  'tests/provider-wire/v68812-s2b-speed-tiers.ts',
+  // v6.8.8.12 s2B Gate 0 mounted (0.2): Quick box keeps the draft; the Decision check switch and its judge in the box; one notice on an open job
+  'tests/mounted-ui/v68812-s2b-mission.tsx',
+  // v6.8.8.12 s2B Gate 0 (0.3): New models draws one card per change (79 models, renders counted), opens on 12, filters all, keeps untouched parameters closed
+  'tests/mounted-ui/v68812-s2b-new-models.tsx',
+  // v6.8.8.12 s2B Gate 0 (0.3): a model's pages are read by her active deep brain (bodies at each brain's seam), under his settings; documentation first; fields take their answer's shape
+  'tests/live-session/v68812-s2b-deep-facts.ts',
+  // v6.8.8.12 s2B Gate 0 (0.3): Mini TIA says which model she is looking up, how far it is, and stops saying it when the run ends
+  'tests/mounted-ui/v68812-s2b-research-pill.tsx',
+  // v6.8.8.12 s2B Gate A (A1, A2): Designer and Researcher, older names, seats and preset crews kept, the party in the one box
+  'tests/hub-execution/v68812-s2b-seats.tsx',
+  // v6.8.8.12 s2B Gate A (A2): Squad's party, a job preset's seats, today's models first, a model's sheet
+  'tests/mounted-ui/v68812-s2b-squad.tsx',
+  // v6.8.8.12 s2B Gate A (A2): a model's figures and skills from its record, "Proven" from LocAI's own runs, the bench split
+  'tests/exact-models/v68812-s2b-model-sheet.ts',
+  // v6.8.8.12 s2B Gate A (A2): Squad in headless Chrome: party on top, nothing too wide, four skill states that read
+  'tests/mounted-ui/v68812-s2b-squad-layout.tsx',
+  // v6.8.8.12 s2B Gate B: GitHub Actions for Test Bench: the service's path allowlist, starts and cancels, named faults, projections, the failure tail
+  'tests/provider-wire/v68812-s2b-actions-service.ts',
+  // v6.8.8.12 s2B Gate B: the /github/actions routes (client header, loopback, capability) and githubClient's wrappers
+  'tests/work-queue/v68812-s2b-actions-routes.ts',
+  // v6.8.8.12 s2B Gate B mounted: Test Bench › GitHub Actions: menus, inputs, one start, looks, logs on ask, polling; nothing under node:* reachable
+  'tests/mounted-ui/v68812-s2b-actions-runner.tsx',
+  // v6.8.8.12 s2B Gate B layout (headless Chrome): two columns from 1440, nothing wider than the page, light and dark
+  'tests/mounted-ui/v68812-s2b-actions-layout.tsx',
+  // v6.8.8.12 s3 Gate 0 (0.1): one notice per Hub job; none for what already waited, or while a Save dialog has the keyboard
+  'tests/live-session/v68812-s3-notices.ts',
+  // v6.8.8.12 s3 Gate 0 (0.2): the "Hub session" chip: its parts, sub-cent figures, a real Decision check's cost
+  'tests/mounted-ui/v68812-s3-hub-session-chip.tsx',
+  // v6.8.8.12 s3 Gate A (A1): a new model's own pages read whole and held against their words; the free path reads them first
+  'tests/live-session/v68812-s3-whole-read.ts',
+  // v6.8.8.12 s3 Gate A (A1): the reader of a new model's pages on the request body; one paid call on his choice, never on a free run
+  'tests/provider-wire/v68812-s3-fact-reader.ts',
+  // v6.8.8.12 s3 Gate A (A3): a New models card is one strip and one table; two presses and no typing to ready
+  'tests/mounted-ui/v68812-s3-new-models-card.tsx',
+  // v6.8.8.12 s3 Gate B (B1): Squad in three pages; roles and job presets made where they are used; click a seat, then a model
+  'tests/mounted-ui/v68812-s3-squad.tsx',
+  // v6.8.8.12 s3 Gate B (B2): Test Bench's live CI monitor: 20 s idle, 5 s live, nothing behind another page; step names and folds; logs
+  'tests/mounted-ui/v68812-s3-ci-monitor.tsx',
+  // v6.8.8.12 Gate Z.0.1: Claude Opus 5.6 and Claude Sonnet 5.6: each record, its prices, and the request body its real sender puts on the wire
+  'tests/exact-models/claude-opus-5-6-contract.ts',
+  'tests/exact-models/claude-sonnet-5-6-contract.ts',
+  // v6.8.8.12 Gate Z.0.2 (1): a workspace search is at most 6,000 characters: file:line: snippet, the total and how to narrow it
+  'tests/hub-execution/v68812-z0-search.ts',
+  // v6.8.8.12 Gate Z.0.2 (2): a Gemini tool loop's middle steps send and reserve their own output cap, and count what Google already counted
+  'tests/provider-wire/v68812-z0-tool-loop-reserve.ts',
+  // v6.8.8.12 Gate Z.0.2 (4): a Grok 4.7 seat under Hard stop is reserved at its whole context window, dispatched, and settled at what it cost
+  'tests/provider-wire/v68812-z0-grok-hub-seat.ts',
+  // v6.8.8.12 Gate Z.0.2 (3, 5): one model is one writing task; an unknown cost is not a spend ceiling; another model on a blocked seat keeps the plan
+  'tests/hub-execution/v68812-z0-recovery.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
@@ -1024,7 +1115,7 @@ const V6863_REGRESSIONS: readonly string[] = [
 //   milestone      only in the milestone lane (before a merge, after an escalated quick lane, or on request)
 
 /** The release this branch is developing. `npm test` (--release current) and preflight use this manifest. */
-export const DEVELOPMENT_RELEASE = '6.8.8.11';   // v6.8.8.8 s10Z (Z3); v6.8.8.9 s10 (Z10); v6.8.8.10 Gate Z (Z1); v6.8.8.11 Gate Z: the release this branch develops
+export const DEVELOPMENT_RELEASE = '6.8.8.12';   // v6.8.8.8 s10Z (Z3); v6.8.8.9 s10 (Z10); v6.8.8.10 Gate Z (Z1); v6.8.8.11 Gate Z; v6.8.8.12 Gate Z: the release this branch develops
 
 export type TestTier = 'always-on' | 'change-impact' | 'milestone';
 
@@ -1209,6 +1300,12 @@ const DEVELOPMENT_REGRESSIONS = (): string[] => [
 ].filter(f => !isRetiredTest(f));
 
 export const RELEASE_MANIFESTS: ReleaseManifest[] = [
+  {
+    version: '6.8.8.12',
+    note: 'v6.8.8.12: the close (Gate Z). The New job page, Squad as a party, the Decision check with Gemini Decision 2 beside GPT-6 Luna, fast mode per exact model, a new model\'s own pages read whole, Test Bench GitHub Actions with a live monitor, Claude Opus 5.6 and Sonnet 5.6, and five Hub cost and recovery fixes. NOT RELEASED until Ty\'s acceptance and the milestone grid on the candidate.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: DEVELOPMENT_REGRESSIONS(),
+  },
   {
     version: '6.8.8.11',
     note: 'v6.8.8.11: the close (Gate Z). Background work and her Thought on the stage, cloud voice previews and Grok Voice 3.0, her look tools for every deep brain, one context window per brain, labels, links and the Briefing Card in her memory, her supporting pages on the whole canvas, the paid model picker, a faster CI lane. NOT RELEASED until Ty\'s acceptance and the milestone grid on the candidate.',

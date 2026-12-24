@@ -44,6 +44,13 @@ export const LUNA: GovernorCandidate = {
     images: false,
   },
 };
+/** v6.8.8.12 session 2A (B1) — Google's Decisions model: native probabilities for yes/no, a choice or a level, input billed only.
+ *  It has no refusal answer of its own; a safety block refuses the whole request (governor/geminiDecision.ts). */
+export const GEMINI_DECISION: GovernorCandidate = {
+  id: "gemini-decision-2", label: "Gemini Decision 2", provider: "gemini", model: "gemini-decision-2", mode: "Decisions",
+  location: "cloud", adapter: "gemini-decisions", adapterVersion: "1",
+  capabilities: { boolean: true, categorical: true, ordinal: true, nativeConfidence: true, nativeProbabilities: true, refusal: false, text: true, images: false },
+};
 /** Local generated judgments, not native probability heads; advisory only. */
 export const QWEN: GovernorCandidate = {
   id: "local-qwen35-governor", label: "Qwen3.5-4B (local)", provider: "local-qwen",
@@ -188,9 +195,9 @@ export interface GovernorPolicy {
   spendCeilingUsd: number;
   objective: "balanced" | "quality" | "cost" | "latency";
   /** v6.8.5 M8 — who answers the Governor's questions first (Apple only after its promotion reaches default first pass). */
-  firstPass?: "apple-on-device" | "qwen" | "luna" | "rules-only";
+  firstPass?: "apple-on-device" | "qwen" | "luna" | "gemini-decision" | "rules-only";
   /** v6.8.5 M8 — when the first pass abstains, fails or cannot answer. */
-  whenUnsure?: "escalate-qwen" | "escalate-luna" | "ask";
+  whenUnsure?: "escalate-qwen" | "escalate-luna" | "escalate-gemini-decision" | "ask";
   /** v6.8.5 M8 — fresh information comes only through TIA's existing tools and approval cards. */
   freshInformationSource?: "existing-tools";
   /** v6.8.5 M8 — which personal sources Apple's Governor candidate may receive as evidence. */
@@ -201,9 +208,9 @@ export const GOVERNOR_FIRST_PASS_DEFAULTS = Object.freeze({ firstPass: "qwen" as
 export const governorFirstPass = (p: Partial<GovernorPolicy>) => ({ firstPass: p.firstPass ?? GOVERNOR_FIRST_PASS_DEFAULTS.firstPass, whenUnsure: p.whenUnsure ?? GOVERNOR_FIRST_PASS_DEFAULTS.whenUnsure,
   freshInformationSource: "existing-tools" as const, appleDataAccess: { ...GOVERNOR_FIRST_PASS_DEFAULTS.appleDataAccess, ...(p.appleDataAccess ?? {}) } });
 /** v6.8.5 M8 — who takes the first pass for a live Governor request. Apple only once promoted to default first pass. */
-export function firstPassCandidate(p: Partial<GovernorPolicy>, appleStage: "advisory" | "shadow" | "default-first-pass"): string | "rules-only" | "luna" {
+export function firstPassCandidate(p: Partial<GovernorPolicy>, appleStage: "advisory" | "shadow" | "default-first-pass"): string | "rules-only" | "luna" | "gemini-decision" {
   const f = governorFirstPass(p).firstPass;
-  if (f === "rules-only" || f === "luna") return f;
+  if (f === "rules-only" || f === "luna" || f === "gemini-decision") return f;
   return f === "apple-on-device" && appleStage === "default-first-pass" ? APPLE_CANDIDATE_ID : QWEN.id;
 }
 export const DEFAULT_POLICY: GovernorPolicy = {

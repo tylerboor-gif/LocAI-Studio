@@ -22,7 +22,7 @@ import { wsDelete, wsEdit, wsList, wsMove, wsRead, wsWrite } from './tools.mjs';
 import { candidateName, exportCandidate, safeZipName } from './exportZip.mjs';
 import { sha256 } from './common.mjs';
 import { remoteLaneOf, dependencyPlan, latchRepositoryJob } from './remote-lane.mjs';
-import { checkoutCommit, dropCheckout, headOf, leftOut } from '../github/gitCopy.mjs';
+import { branchCommit, checkoutCommit, dropCheckout, headOf, leftOut } from '../github/gitCopy.mjs';
 export { packView, savePackChoice } from './remote-lane.mjs';
 import { planMap } from './codeMap.mjs';
 /** v6.8.7.5 Gate 7 corrective 2 — the planning map of a job's staged copy (codeMap.mjs planMap). */
@@ -55,7 +55,10 @@ export function codeWorkspace(baseDir, jobId) {
    detached checkout of the folder's HEAD commit (github/gitCopy.mjs, the same checkout the publisher compares it with),
    never from the working folder; source.json records that commit (`baseSHA`), the branch, and counts of what in the folder
    is not part of it (`leftOut`). The job is latched before anything else (remote-lane.mjs latchRepositoryJob): nothing
-   model-written runs on this Mac from then on. A folder that is not a git checkout is refused for a repository job. */
+   model-written runs on this Mac from then on. A folder that is not a git checkout is refused for a repository job.
+   v6.8.8.12 session 2A (0.4). `branch`: the branch Ty chose. The copy is that branch's commit, whatever the folder has checked
+   out (the folder is never switched), and source.json says so (`chosen`), so the publisher targets that branch and no other.
+   On a job with its own checks on this Mac (no `repository`) it is not latched: only where the bytes come from changes. */
 /** Why reading the commit failed, in a few words: the step (`git` clone/checkout, or the `copy` out of the checkout), the
  *  error's code, git's exit status or signal, and the first line git printed with every path removed. Bounded. */
 export function stageFault(e, step) {
@@ -67,7 +70,7 @@ export function stageFault(e, step) {
   const clean = said.replace(/(['"]?)(\/|[A-Za-z]:\\)[^\s'"]*\1/g, '[path]').replace(/\s+/g, ' ').slice(0, 160);
   return [where, e?.code && typeof e.code === 'string' ? e.code : null, Number.isInteger(e?.status) ? `exit ${e.status}` : null, e?.signal ? String(e.signal) : null, clean || null].filter(Boolean).join('; ');
 }
-export function stage(ws, source, { replace = false, readable, repository = false } = {}) {
+export function stage(ws, source, { replace = false, readable, repository = false, branch = null } = {}) {
   if (existsSync(ws.manifest) && !replace) {
     const d = diffWorkspace(readJson(ws.manifest), ws.base, ws.repo);
     if (d.totals.files) return { ok: false, error: `This job's workspace already has ${d.totals.files} changed file(s). Restaging would discard them.` };
@@ -76,10 +79,11 @@ export function stage(ws, source, { replace = false, readable, repository = fals
   mkdirSync(ws.dir, { recursive: true });
   let r;
   let identity;
-  if (source.kind === 'root' && repository) {
-    const head = headOf(source.path);
+  if (source.kind === 'root' && (repository || branch)) {
+    const here = headOf(source.path), head = branch ? { sha: branchCommit(source.path, branch), branch } : here;
+    if (branch && here.sha && !head.sha) { rmSync(ws.dir, { recursive: true, force: true }); return { ok: false, error: `This folder has no branch named ${String(branch).slice(0, 100)} that a job can be made from. Choose another branch.`, code: 'NO_SUCH_BRANCH' }; }
     if (!head.sha) { rmSync(ws.dir, { recursive: true, force: true }); return { ok: false, error: 'This folder is not a git checkout with a commit, so a repository job cannot be made from it.', code: 'NOT_A_COMMIT' }; }
-    latchRepositoryJob(ws);
+    if (repository) latchRepositoryJob(ws);
     let checkout = null;
     try {
       checkout = checkoutCommit(join(dirname(ws.dir), '.commit-checkouts'), source.path, head.sha);
@@ -89,7 +93,7 @@ export function stage(ws, source, { replace = false, readable, repository = fals
          first line it printed, with paths removed), so a refusal on Ty's Mac or the CI VM can be diagnosed. */
       r = { ok: false, error: `LocAI could not read the commit out of this folder (${stageFault(e, checkout ? 'copy' : 'git')}).`, code: 'STAGE_FAILED' };
     } finally { if (checkout) dropCheckout(checkout); }
-    identity = { kind: 'root', rootId: source.rootId, label: source.label, copyOf: 'commit', baseSHA: head.sha, branch: head.branch, leftOut: leftOut(source.path) };
+    identity = { kind: 'root', rootId: source.rootId, label: source.label, copyOf: 'commit', baseSHA: head.sha, branch: head.branch, ...(branch ? { chosen: true } : {}), leftOut: leftOut(source.path) };
   } else if (source.kind === 'root') {
     r = copyRoot(source.path, ws.base, { readable });
     identity = { kind: 'root', rootId: source.rootId, label: source.label };

@@ -25,17 +25,18 @@ export async function appleRollingNote(prompt: string, signal: AbortSignal): Pro
   return { keyPoints: String(v.key_points ?? ''), decisions: String(v.decisions ?? ''), actionItems: String(v.action_items ?? ''), openQuestions: String(v.open_questions ?? '') };
 }
 
-export function createQwenCompletion(fetchImpl: typeof fetch = (...a) => fetch(...a), readyTimeoutMs = 120_000) {
+export function createQwenCompletion(fetchImpl: typeof fetch = (...a) => fetch(...a), readyTimeoutMs = 120_000, /** v6.8.8.12 s2B (0.3): the local model that must answer (its profile's key); absent, whichever the launcher holds */ profile?: string) {
   const call = (path: string, body?: unknown, signal?: AbortSignal) => fetchImpl(`/launcher/tai/local/${path}`, { headers: HEADERS, method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal });
   async function ready(signal: AbortSignal) {
     const s = await (await call('status', undefined, signal)).json().catch(() => ({}));
-    if (s.state === 'ready') return;
-    const r = await call('launch', {}, signal);
+    const here = (st: { state?: string; configured?: { profile?: string } }) => st.state === 'ready' && (!profile || !st.configured?.profile || st.configured.profile === profile);
+    if (here(s)) return;
+    const r = await call('launch', profile ? { profile } : {}, signal);
     if (!r.ok) throw new Error(`Qwen could not start (HTTP ${r.status}).`);
     for (const end = Date.now() + readyTimeoutMs; Date.now() < end;) {
       if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
       const st = await (await call('status', undefined, signal)).json().catch(() => ({}));
-      if (st.state === 'ready') return;
+      if (here(st)) return;
       if (st.state === 'failed') throw new Error('Qwen failed its readiness check.');
       await new Promise(r2 => setTimeout(r2, 300));
     }

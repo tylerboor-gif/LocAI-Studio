@@ -1,4 +1,5 @@
 import { openHubTurn, askOwnerOffer } from './hubThread';
+import { fastModeOf } from './fastMode';
 import { noChangeTask } from './hubCiLane';
 import { earlierTaskNotes } from './hubCarry';
 import { priorRepairCostUsd } from './hubRepairLimit';
@@ -11,7 +12,7 @@ import { reviewCriteria, reviewerPrompt } from './hubReviewer';
 import { checkMyWorkSchema, offersSelfCheck, selfChecker } from './hubSelfCheck';
 import {beginHubStartupMetrics,hubStartupSample,finishHubStartupMetrics} from './hubStartupMetrics';
 import { spendingAuthority, fullSendState, type FullSendAuthorization } from './fullSendAuthority';
-import {taskOutputRequirement,OutputAllowanceError,type OutputRequirement} from './hubOutputRequirement';
+import {taskOutputRequirement,toolStepOutputTokens,OutputAllowanceError,type OutputRequirement} from './hubOutputRequirement';
 import {automaticRecoveryBound,boundedRecoveryDelay,waitRecoveryBackoff} from './hubRecoveryBounds';
 import { steadyInterval, steadyWait } from './steadyTimer';
 import {acquireOwnerFinalizationLease,acquireJobLease,renewJobLease,releaseJobLease,assertJobLease,setJobStoppedIntent,flushJobStopWrites,type JobLease} from './hubOwnership';
@@ -98,6 +99,7 @@ import { requestAttention, clearAttention } from './attention';
 import { compactRunTier, setMemoryAuthority, promoteEntryManually, runMemoryCommand, resolveScope, USER_AUTHORITIES, type MemoryAuthority } from './memoryTool';
 import { resolveHubRequest, hubModelContract, type HubRequestedConfig, type HubTaskClass } from './hubModelContract';
 import { registryKeyFor } from './providerNames';
+import { toolsFor } from './toolCapabilities';
 import { estimateTurn, estimateTask, estimateTaskTyped, reasoningFactor, formatUsd } from './hubCost';
 import { BudgetExceededError, UnknownPricingBudgetError } from './inferenceBroker';
 import type { SpeakerRunArgs } from '../components/RoundtableWorkspace';
@@ -493,7 +495,9 @@ export interface JobSettings {
    */
   containedSource?: { kind: 'zip' | 'folder' | 'prepared'; label: string; files: number; bytes: number; fingerprint?: string;
     /** §3 (audit) — the registered repository root id (`self` for LocAI itself). */
-    rootId?: string };
+    rootId?: string;
+    /** v6.8.8.12 session 2A (0.4) — a branch Ty chose that is not the one checked out: the copy is that branch's commit. */
+    branch?: string };
   /**
    * v6.6.6.1 §7 — BUILD FROM PLAN. The frozen build plan this job builds, with
    * its SHA, its parsed claim manifest and the parser version. Presence of this
@@ -750,6 +754,8 @@ export interface HubJob {
   afterJobId?: string;
   compactedTo?: string;
   presetName?: string;
+  /** v6.8.8.12 s2B (0.2): the seats ticked on a never-run draft, kept when its page is left for the quick box. */
+  draftCrew?: string[];
   /** v6.6.6.6 Gate C — the Benchmark this job runs, stamped at creation. */
   benchmarkId?: string;
   ticketIds?: string[];
@@ -785,6 +791,8 @@ export interface HubJob {
   followUpKind?: 'chain' | 'revision';
   /** v6.6.3 — contained code job (fixed repository copy, verification profile, code-change candidate). */
   codeJob?: CodeJobState;
+  /** v6.8.8.12 session 2A (B2): the Decision check of a plan, with the plan it was about (hubPlanDecision.ts). Advice only. */
+  decisionCheck?: import('./hubPlanDecision').PlanDecision;
   /** v6.6.3 — where supplied source files came from (e.g. a Roundtable BUILD_PLAN.md revision). */
   sourceProvenance?: Array<import('./sourceCapture').SourceCapture & { roundtableName?: string }>;
 }
@@ -1312,6 +1320,9 @@ export interface RolePreset {
   builtIn?: boolean;
 }
 
+/** v6.8.8.12 s2B (A2): a model he equipped a seat with on Squad. */
+export interface SeatChoice { provider: Speaker; model: string }
+
 export interface JobPreset {
   id: string;
   name: string;
@@ -1319,6 +1330,8 @@ export interface JobPreset {
   goal: string;
   /** Role preset names, in lane order. */
   crew: string[];
+  /** v6.8.8.12 s2B (A2): the model a seat of this preset takes, by role name; a seat not named here takes the party's. */
+  seats?: Record<string, SeatChoice>;
   settings?: Partial<JobSettings>;
   builtIn?: boolean;
   /** v6.6.3 — read-only audit over a staged FIXED COPY of a repository (never live writes). */
@@ -1389,12 +1402,15 @@ export const BUILT_IN_ROLE_PRESETS: RolePreset[] = [
     brief: 'You do the work: read the files you need, make the change, and report exactly what you changed and why. Small diffs. Never rewrite a file you could patch.' },
   { id: 'engineer', name: 'Engineer / Architect', icon: '⌂', kind: 'worker', provider: 'anthropic', ceilingUsd: 3, canWrite: true, tools: {}, builtIn: true,
     brief: 'You own the shape of the code: module boundaries, one place for each fact, registries over branches, no silent fallbacks. Before changing anything, read the working implementation nearby. Say what your change touches and what it must not break.' },
-  { id: 'uiux', name: 'UI / UX Design', icon: '◐', kind: 'worker', provider: 'gpt', ceilingUsd: 2, canWrite: true, tools: {}, builtIn: true,
-    brief: 'You design the experience: layout, hierarchy, copy, states, motion, accessibility. Tokens, never colour literals. Every control labelled; every paid action says so. Propose the smallest change that makes the screen clearer, then implement it in the existing patterns.' },
+  /* v6.8.8.12 s2B (A1, Ty 12-23): was "UI / UX Design", a name that pulled the model into web screens on jobs with none. */
+  { id: 'designer', name: 'Designer', icon: '◐', kind: 'worker', provider: 'gpt', ceilingUsd: 2, canWrite: true, tools: {}, builtIn: true,
+    brief: 'You design whatever the job makes: a picture or a page, a document or a deck, a sound or a story, a system or a screen. Start from who it is for and what it must do, then settle structure, hierarchy, words, look and states. Propose the smallest change that makes it clearer, then make it in the patterns already there. When the job has a user interface, that is one of your crafts: layout, copy, motion, accessibility, design tokens and never colour literals, every control labelled, every paid action saying so. When it has none, do not invent one.' },
   { id: 'qa', name: 'V&V / QA', icon: '☑', kind: 'worker', provider: 'gemini', ceilingUsd: 1.5, canWrite: false, tools: {}, builtIn: true,
     brief: 'You verify and validate. For each change: what is the observable pass condition, what would fail it, what else could it break. Write smoke tests a non-coder can run and fail closed. Report defects with file, line and mechanism. Preflight the observability and property types of each acceptance criterion before approval. After build categorize each finding as ARTIFACT_DEFECT, TEST_CONTRACT_DEFECT, ENVIRONMENT_LIMIT, UNVERIFIED or PASS with source/receipt links and artifact revision/hash. Model advice cannot supersede deterministic checks. Do not change requirements or approve your findings. You do not write product files.' },
   { id: 'reviewer', name: 'Reviewer', icon: '◎', kind: 'worker', provider: 'gemini', ceilingUsd: 1, canWrite: false, tools: {}, builtIn: true,
     brief: 'You check. Read what another role produced and try to find what is wrong, missing, or risky. Be specific: file, line, why. You do not write files.' },
+  { id: 'researcher', name: 'Researcher', icon: '◉', kind: 'worker', provider: 'xai', ceilingUsd: 1, canWrite: false, tools: { webSearch: true }, builtIn: true,
+    brief: 'You find things out. Look in the job\'s own files, the documentation and the web for what the job needs to know, and read the source itself, not a summary of it. Give each finding with where it is from (the page or file, and its date), say how sure you are, and name what you looked for and did not find. Prefer the primary source; when two disagree, show both. You report; you do not write files or decide.' },
   { id: 'scribe', name: 'Scribe', icon: '✎', kind: 'worker', provider: 'kimi', ceilingUsd: 1, canWrite: true, tools: {}, builtIn: true,
     brief: 'You document: changelogs, digests, summaries, handoffs, notes for the record. Plain language, no padding. Write to the files you are told to; append rather than replace.' },
 ];
@@ -1405,7 +1421,7 @@ export const BUILT_IN_JOB_PRESETS: JobPreset[] = [
      (hubCommands.start). A draft saved under either name still loads; it no longer matches a preset. */
   { id: 'debug', name: 'Debug this', hint: 'Give the crew a symptom; the Lead plans the hunt.', crew: ['Lead', 'Engineer / Architect', 'Implementer', 'V&V / QA', 'Scribe'], builtIn: true,
     goal: 'Symptom: (describe it). Reproduce from the code, isolate the mechanism, propose the smallest root-cause fix as a patch, have V&V write the failing-then-passing smoke test, and have the Scribe write the changelog entry.' },
-  { id: 'buildplan', name: 'Build plan', hint: 'From a roadmap or audit to a gated plan for the next version.', crew: ['Lead', 'Engineer / Architect', 'UI / UX Design', 'V&V / QA', 'Scribe'], builtIn: true,
+  { id: 'buildplan', name: 'Build plan', hint: 'From a roadmap or audit to a gated plan for the next version.', crew: ['Lead', 'Engineer / Architect', 'Designer', 'V&V / QA', 'Scribe'], builtIn: true,
     goal: 'From the roadmap, audit and handoff files in this project, produce a build plan for the next version: numbered gates in dependency order, each with scope, files touched, risk, and a fail-closed smoke test. The Scribe writes it to BUILD_PLAN.md.' },
   /* v6.6.6.5 Gate E — consumes a Model Qualification Packet (seeded by Learn &
      Integrate). Produces a SOURCE-CITED exact contract; nothing is guessed. */
@@ -1427,9 +1443,30 @@ export const BUILT_IN_JOB_PRESETS: JobPreset[] = [
      costs one run and nothing else. */
 ];
 
+/* v6.8.8.12 s2B (A1): a seat's older name still finds it: in a saved job preset's crew, a draft, or a job made before the change.
+   Jobs keep the name they ran under. */
+const RENAMED_ROLES: Readonly<Record<string, string>> = { 'UI / UX Design': 'Designer' };
+export const currentRoleName = (name: string): string => RENAMED_ROLES[name] ?? name;
+export const rolePresetNamed = (roles: readonly RolePreset[], name: string): RolePreset | undefined => roles.find(r => r.name === name) ?? roles.find(r => r.name === currentRoleName(name));
+/** A role with the model he chose for its seat. A Researcher keeps its web search where the model has one. */
+export function withSeat(r: RolePreset, c: SeatChoice): RolePreset {
+  const tools = r.id === 'researcher' ? (toolsFor(registryKeyFor(c.provider), c.model).some(t => t.id === 'webSearch') ? { webSearch: true } : {}) : c.provider === r.provider ? r.tools : {};
+  return { ...r, provider: c.provider, model: c.model, tools, selectionBasis: 'owner-selection', selectionDetail: 'You equipped this seat on Squad.' };
+}
+/** The roles a crew's names stand for, each with the model this job preset gives its seat (else the party's). */
+export function crewPresets(names: readonly string[], roles: readonly RolePreset[], preset?: Pick<JobPreset, 'seats'> | null): RolePreset[] {
+  return names.flatMap(n => { const r = rolePresetNamed(roles, n), c = r && (preset?.seats?.[r.name] ?? preset?.seats?.[n]); return r ? [c ? withSeat(r, c) : r] : []; });
+}
+
 const PRESETS_KEY = 'hub:presets';
-interface PresetStore { roles: RolePreset[]; jobs: JobPreset[] }
-let presets: PresetStore = { roles: [...BUILT_IN_ROLE_PRESETS], jobs: [...BUILT_IN_JOB_PRESETS] };
+/** What he changed about a built-in job preset's crew. */
+export interface PresetCrew { crew: string[]; seats?: Record<string, SeatChoice> }
+interface PresetStore { roles: RolePreset[]; jobs: JobPreset[]; /** the models he equipped the built-in seats with, by role id */ seats: Record<string, SeatChoice>; presetCrews: Record<string, PresetCrew> }
+const builtInRoles = (seats: PresetStore['seats']) => BUILT_IN_ROLE_PRESETS.map(r => (seats[r.id] ? withSeat(r, seats[r.id]) : r));
+const builtInJobs = (crews: PresetStore['presetCrews']) => BUILT_IN_JOB_PRESETS.map(j => (crews[j.id] ? { ...j, ...crews[j.id] } : j));
+let presets: PresetStore = { roles: [...BUILT_IN_ROLE_PRESETS], jobs: [...BUILT_IN_JOB_PRESETS], seats: {}, presetCrews: {} };
+const isSeat = (c: unknown): c is SeatChoice => !!c && typeof c === 'object' && typeof (c as SeatChoice).model === 'string' && !!(c as SeatChoice).model && (c as SeatChoice).provider in SPEAKER_LABEL;
+const keepSeats = (o: unknown): Record<string, SeatChoice> => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o as Record<string, unknown> : {}).filter((e): e is [string, SeatChoice] => isSeat(e[1])));
 let presetsLoaded = false;
 const presetListeners = new Set<() => void>();
 function emitPresets() { for (const fn of [...presetListeners]) { try { fn(); } catch { /* keep going */ } } }
@@ -1439,11 +1476,17 @@ export function ensurePresetsLoaded(): Promise<void> {
     try {
       const raw = await idbGet(PRESETS_KEY);
       if (typeof raw === 'string' && raw) {
-        const saved = JSON.parse(raw) as { roles?: RolePreset[]; jobs?: JobPreset[] };
+        const saved = JSON.parse(raw) as { roles?: RolePreset[]; jobs?: JobPreset[]; seats?: unknown; presetCrews?: Record<string, PresetCrew> };
+        /* s2B (A1): his own role that already bore a new built-in's name keeps its brief under "… (yours)", and his job presets
+           go on meaning that one. A preset written before says so by having no `seats` field in the store. */
+        const taken = new Set(BUILT_IN_ROLE_PRESETS.map(r => r.name)), own = (saved.roles ?? []).filter(r => !r.builtIn), clash = new Set(saved.seats === undefined ? own.filter(r => taken.has(r.name)).map(r => r.name) : []);
+        const named = (n: string) => (clash.has(n) ? `${n} (yours)` : currentRoleName(n));
+        const seats = keepSeats(saved.seats), presetCrews = Object.fromEntries(Object.entries(saved.presetCrews ?? {}).filter(([, c]) => Array.isArray(c?.crew)).map(([id, c]) => [id, { crew: c.crew.map(currentRoleName), seats: keepSeats(c.seats) }]));
         // Built-ins always come from code (a build may update them); user copies persist.
         presets = {
-          roles: [...BUILT_IN_ROLE_PRESETS, ...(saved.roles ?? []).filter(r => !r.builtIn)],
-          jobs: [...BUILT_IN_JOB_PRESETS, ...(saved.jobs ?? []).filter(j => !j.builtIn).map(normalizeJobPreset)],
+          roles: [...builtInRoles(seats), ...own.map(r => ({ ...r, name: clash.has(r.name) ? named(r.name) : r.name }))],
+          jobs: [...builtInJobs(presetCrews), ...(saved.jobs ?? []).filter(j => !j.builtIn).map(j => normalizeJobPreset({ ...j, crew: j.crew.map(named) }))],
+          seats, presetCrews,
         };
       }
     } catch { /* keep defaults */ }
@@ -1451,7 +1494,7 @@ export function ensurePresetsLoaded(): Promise<void> {
   })();
 }
 function persistPresets() {
-  void idbPut(PRESETS_KEY, JSON.stringify({ roles: presets.roles.filter(r => !r.builtIn), jobs: presets.jobs.filter(j => !j.builtIn) }))
+  void idbPut(PRESETS_KEY, JSON.stringify({ roles: presets.roles.filter(r => !r.builtIn), jobs: presets.jobs.filter(j => !j.builtIn), seats: presets.seats, presetCrews: presets.presetCrews }))
     .catch(e => console.warn('[hub] presets save failed', e));
 }
 export function getPresets(): PresetStore { return presets; }
@@ -1460,6 +1503,27 @@ export function usePresets(): PresetStore { return useSyncExternalStore(subscrib
 export function saveRolePreset(p: Omit<RolePreset, 'id' | 'builtIn'> & { id?: string }): void {
   const id = p.id && !presets.roles.find(r => r.id === p.id)?.builtIn ? p.id : `rp_${Date.now().toString(36)}`;
   presets = { ...presets, roles: [...presets.roles.filter(r => r.id !== id), { ...p, id, builtIn: false }] };
+  emitPresets(); persistPresets();
+}
+/** v6.8.8.12 s2B (A2): equip a seat with a model, everywhere it is seated from now on; null: the seat's own default again. */
+export function equipSeat(roleId: string, choice: SeatChoice | null): void {
+  const role = presets.roles.find(r => r.id === roleId);
+  if (!role || (choice && !isSeat(choice))) return;
+  if (!role.builtIn) { presets = { ...presets, roles: presets.roles.map(r => (r.id === roleId ? choice ? withSeat(r, choice) : { ...r, model: undefined, selectionBasis: undefined, selectionDetail: undefined } : r)) }; emitPresets(); persistPresets(); return; }
+  const seats = { ...presets.seats };
+  if (choice) seats[roleId] = choice; else delete seats[roleId];
+  presets = { ...presets, seats, roles: [...builtInRoles(seats), ...presets.roles.filter(r => !r.builtIn)] };
+  emitPresets(); persistPresets();
+}
+/** v6.8.8.12 s2B (A2): a job preset's crew and the model of each seat; null: a built-in's own crew again. */
+export function savePresetCrew(presetId: string, crew: PresetCrew | null): void {
+  const job = presets.jobs.find(j => j.id === presetId);
+  if (!job) return;
+  const next = crew && { crew: [...new Set(crew.crew)], seats: Object.fromEntries(Object.entries(keepSeats(crew.seats)).filter(([name]) => crew.crew.includes(name))) };
+  if (!job.builtIn) { presets = { ...presets, jobs: presets.jobs.map(j => (j.id === presetId && next ? { ...j, ...next } : j)) }; emitPresets(); persistPresets(); return; }
+  const presetCrews = { ...presets.presetCrews };
+  if (next) presetCrews[presetId] = next; else delete presetCrews[presetId];
+  presets = { ...presets, presetCrews, jobs: [...builtInJobs(presetCrews), ...presets.jobs.filter(j => !j.builtIn)] };
   emitPresets(); persistPresets();
 }
 export function deleteRolePreset(id: string): void {
@@ -1694,6 +1758,8 @@ export function ensureJobsLoaded(): Promise<void> {
   return loading;
 }
 export function getJobs(): HubJob[] { return jobs; }
+/** v6.8.8.12 s3 (0.1): whether the saved jobs have been read yet (they are read when something first asks for them). */
+export const jobsReady = (): boolean => loaded;
 export function subscribeJobs(fn: () => void): () => void { listeners.add(fn); return () => { listeners.delete(fn); }; }
 export function setJobs(next: HubJob[] | ((prev: HubJob[]) => HubJob[])): void {
   if (!loaded) return;
@@ -1769,7 +1835,7 @@ const SPEAKER_BASE: Record<Speaker, string | undefined> = {
   deepseek: '/deepseek', zai: '/zai', alibaba: undefined,
 };
 
-function projectFor(job: HubJob): ChatProject | null {
+export function projectFor(job: HubJob): ChatProject | null {
   return getProjects().find(p => p.id === job.projectId) ?? null;
 }
 /** v6.6.4.2 — exported so the New Job regression can assert the bytes a worker would actually get. */
@@ -1862,6 +1928,8 @@ export function audioAssignmentBrief(job: HubJob): string {
    spends and the estimate assumed away at 1,200. Estimates are now a RANGE and
    the button shows the top of it, because a number that reads low is worse than
    no number at all. */
+/** v6.8.8.12 s2A (A2): what a seat's own calls cost against the standard price: its model's fast multiple while fast mode is on for it. */
+const seatFactor = (r: Pick<HubRole, 'provider' | 'model' | 'requestedModelConfig'>): number => { const f = r.requestedModelConfig?.speed === 'fast' ? fastModeOf(registryKeyFor(r.provider), r.model) : null; return f?.offered ? f.offer.multiplier : 1; };
 export function planRange(job: HubJob): { low: number; high: number } {
   const lead = job.roles.find(r => r.kind === 'lead') ?? (job.roles.length===1?job.roles[0]:undefined);
   if (!lead?.model) return { low: 0, high: 0 };
@@ -1878,14 +1946,16 @@ export function planRange(job: HubJob): { low: number; high: number } {
   const readable = Math.min(120_000, files.reduce((n, f) => n + f.bytes, 0));
   const high = estimateTurn(lead.provider, lead.model, chars * 3 + readable, Math.round(3000 * think));
   const verifier = estimateTurn(lead.provider,lead.model,2000+job.goal.length,Math.round(1600*think));
-  return { low, high: Math.max(high, low)+verifier };
+  const f = seatFactor(lead);
+  return { low: low*f, high: (Math.max(high, low)+verifier)*f };
 }
 /** The planning figure of a repository job: what the button shows and what planJob checks. */
 export function repoPlanFigure(job: HubJob, lead: HubRole): { low: number; high: number; inputTokens: number; outputCap: number; requestChars: number; verifierUsd: number } {
   const req = planRequestFor(job, lead), requestChars = req.system.length + req.planPrompt.length;
   const fig = planCallFigure({ provider: lead.provider, model: lead.model, requestChars });
   const verifierUsd = estimateTurn(lead.provider, lead.model, 2000 + job.goal.length, Math.round(1600 * reasoningFactor(lead.provider, lead.model)));
-  return { low: fig.low, high: fig.high + verifierUsd, inputTokens: fig.inputTokens, outputCap: fig.outputCap, requestChars, verifierUsd };
+  const f = seatFactor(lead);
+  return { low: fig.low * f, high: (fig.high + verifierUsd) * f, inputTokens: fig.inputTokens, outputCap: fig.outputCap, requestChars, verifierUsd: verifierUsd * f };
 }
 /** The stored single figure stays the pessimistic one. */
 export function estimatePlan(job: HubJob): number { return planRange(job).high; }
@@ -1914,10 +1984,11 @@ export function estimateJob(job: HubJob): { total: number; byTask: Record<string
         ? Math.max(0, job.settings.audioSource.endSeconds - job.settings.audioSource.startSeconds)
         : undefined,
     });
-    byTask[t.id] = est; total += est;
+    const priced = est * seatFactor(role);
+    byTask[t.id] = priced; total += priced;
   }
   const lead = job.roles.find(r => r.kind === 'lead');
-  if (lead?.model && job.tasks.length) total += estimateTurn(lead.provider, lead.model, 2000 + job.tasks.length * 1500, 800);
+  if (lead?.model && job.tasks.length) total += estimateTurn(lead.provider, lead.model, 2000 + job.tasks.length * 1500, 800) * seatFactor(lead);
   return { total, byTask };
 }
 
@@ -2403,7 +2474,7 @@ export async function clearDraft(jobId: string): Promise<{ ok: boolean; reason?:
   setJobs(prev => prev.filter(j => j.id !== jobId));
   /* v6.6.6.6 Gate I1 — no resurrection: the draft's ledger goes with it. */
   try { discardJobLedger(jobId); } catch { /* no ledger yet */ }
-  try { const { deleteJobFiles } = await import('./jobFiles'); await deleteJobFiles(jobId); } catch { /* files are the draft's own; a failed delete leaves orphan bytes, not wrong state */ }
+  try { const { deleteJobFiles } = await import('./jobFiles'); await deleteJobFiles(jobId); await (await import('./hubJobFiles')).dropHeldFiles(jobId); } catch { /* files are the draft's own; a failed delete leaves orphan bytes, not wrong state */ }
   try { const { clearPendingHubSeed } = await import('./hubSeed'); clearPendingHubSeed(); } catch { /* no seed store */ }
   clearAttention('hub', 'plan-approval');
   return { ok: true };
@@ -3680,7 +3751,7 @@ async function runHubWorkerTurnInner(
   const taskClass:HubTaskClass=traceKind==='review'?'review':traceKind==='planning'?(/verif|script/i.test(String((options as {operation?:{stage?:string}}).operation?.stage??''))?'check-script':'planning'):job.codeJob?'code-edit':'generation';
   const classConfig=taskClass==='check-script'||taskClass==='review'?{...role.requestedModelConfig,effort:'low' as const}:role.requestedModelConfig;
   const request=resolveHubRequest(registryKeyFor(role.provider),role.model,classConfig,
-    budgetRefs.length?{remainingUsd:remaining,inputTokenUpperBound}:undefined,{taskClass,requiredOutputTokens:task?.outputRequirement?.minimumTokens});
+    budgetRefs.length?{remainingUsd:remaining,inputTokenUpperBound}:undefined,{taskClass,requiredOutputTokens:task?.outputRequirement?.minimumTokens,mustBeBounded:!spendingAuthority(job).generalUnknownApproved});
   const outputRequirement=task&&traceKind==='worker'?taskOutputRequirement(job,role,task):undefined;
   if(outputRequirement?.channel==='response'){
     const ref=budgetRefs.find(b=>budgetSnapshot(b).remainingUsd===remaining)??budgetRefs[0];
@@ -3795,6 +3866,7 @@ async function runHubWorkerTurnInner(
     /* v6.8.7.5 Gate 1 (C5) — explicit, so the transports' own 4 and 6 stop deciding. */
     /* v6.8.8.5 Gate L (L2) — one description: the engine's bound sits ENGINE_ROUND_MARGIN above the Hub's call budget, so the
        Hub's budget (which tells the seat, and keeps what it read) always decides first. */
+    toolStepOutputTokens: toolStepOutputTokens(task ?? undefined),
     maxToolRounds: Math.max(1, options.maxToolRounds ?? (options.budget ? options.budget.perTurn + ENGINE_ROUND_MARGIN : jobLimits(job).engineRounds)),
     onFileTool: async (name, args) => {
       signal.throwIfAborted();
@@ -4838,6 +4910,7 @@ export async function runJob(deps: HubEngineDeps, jobId: string): Promise<void> 
               requestSent: false as const, at: Date.now(),
             }
           : null;
+      const notKnown = e instanceof UnknownPricingBudgetError ? e.unresolvedDimensions.join('; ') : '';
       /* v6.8.8.5 session 4 (Gate 0.4): a refusal before anything was sent is not an attempt. Cause (job_mx7mlc44_6mv6): three
          refusals while Ty raised limits counted three attempts (9 in all). Each run counts one when it starts; a run whose
          first request the spend check refused takes it back. */
@@ -4852,9 +4925,9 @@ export async function runJob(deps: HubEngineDeps, jobId: string): Promise<void> 
       if (spendPolicy) {
         const detail = spendPolicy.kind === 'ceiling-exceeded'
           ? `Estimated $${spendPolicy.estimatedUsd!.toFixed(4)}; $${Math.max(0, spendPolicy.remainingUsd).toFixed(4)} remains under ${spendPolicy.budgetId}.`
-          : `Pricing is unknown; $${Math.max(0, spendPolicy.remainingUsd).toFixed(4)} remains under ${spendPolicy.budgetId}.`;
+          : `What this request could cost is not known: ${notKnown}. Your limit is not the reason${Number.isFinite(spendPolicy.remainingUsd) ? `: $${Math.max(0, spendPolicy.remainingUsd).toFixed(4)} remains under ${spendPolicy.budgetId}` : ''}.`;
         const reason = e instanceof OutputAllowanceError?e.message:`Spend policy blocked this task before the provider request was sent. ${detail}`;
-        blockTask(jobId, task.id, reason, 'Change the applicable ceiling or choose a model with known pricing, then return the job to Plan.', 'spend-policy');
+        blockTask(jobId, task.id, reason, spendPolicy.kind === 'unknown-pricing' ? 'Give the seat another model in Team; the plan is kept and continues after your Go. A higher limit does not help.' : 'Change the applicable ceiling or choose a model with known pricing, then return the job to Plan.', 'spend-policy');
         patchJob(jobId, jj => ({ tasks: jj.tasks.map(t => t.id === task.id ? {
           ...t, status: 'blocked', blockerClass: 'spend-policy', blockedReason: reason,
           spendPolicy, activity: undefined, finalOutcome: 'failed', note: reason, finishedAt: Date.now(),
@@ -7584,7 +7657,7 @@ export async function ownerAcceptWithReview(deps: HubEngineDeps, jobId: string):
 export function finalReviewEstimate(job: HubJob): { usd: number | null; model?: string } {
   const lead = job.roles.find(r => r.kind === 'lead');
   if (!lead?.model) return { usd: null };
-  const est = estimateTurn(lead.provider, lead.model, 2000 + job.tasks.length * 1500 + 8000, 800);
+  const est = estimateTurn(lead.provider, lead.model, 2000 + job.tasks.length * 1500 + 8000, 800) * seatFactor(lead);
   return { usd: Number.isFinite(est) ? est : null, model: lead.model };
 }
 

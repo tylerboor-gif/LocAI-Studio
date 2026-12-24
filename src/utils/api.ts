@@ -9,7 +9,8 @@ import { executionReceipt } from './executionReceipt';
 import { cachePreservingReasoning } from './openaiConfiguration';
 import { serviceCost, xaiToolUsage } from './servicePricing';
 import { exactContractFor } from '../data/exactModelContracts';
-import { modelConfiguration } from './modelCapabilities';
+import { fastModeOf, fastModeRequest } from './fastMode';
+import { effortFor, modelConfiguration } from './modelCapabilities';
 import { stableToolDefinitions, openaiCacheOptions } from './promptCache';
 import { rememberBilledContinuation } from './inferenceBroker';
 import { frontierUsageCost, cacheUsageDetails } from './frontierBilling';
@@ -1129,6 +1130,8 @@ export interface ChatOptions {
   serviceNotices?: Set<string>;
   clientToolCalls?: number;
   reasoningEffort?: import('./modelCapabilities').Effort;
+  /** v6.8.8.12 s2A (A2): asked for; sent only where fastMode.ts says this exact model has it. */
+  speed?: 'fast';
   /** v6.7 — local identity of THIS conversation and turn, for transports that keep provider continuation state
    *  (Gemini Interactions). `turnIds` is aligned 1:1 with the `messages` array passed alongside these options. */
   conversationKey?: string;
@@ -1290,9 +1293,15 @@ export function serializeClientToolsForChat(
   return stableToolDefinitions(provider === 'alibaba' ? qwenFunctionTools(tools) : tools);
 }
 
+/** The tier a finished turn is priced at. xAI bills Priority only when its reply says `priority` (its pricing page), so silence there is
+ *  the standard price. Elsewhere: asked for fast and told nothing back is priced as asked, never as the cheaper tier. */
+const tierBilled = (provider: string, said: string | undefined, body: Record<string, unknown>): string | undefined => said ?? (provider === 'xai' ? undefined : body.service_tier as string | undefined);
+
 function requestEstimate(opts: ChatOptions, body: unknown): number | null {
   const provider = compatProvider(opts.apiBase);
-  const rate = opts.costPer1M === undefined
+  /* v6.8.8.12 s2A (A2): a fast request is estimated at its fast price (the long-context multiple still applies on top). */
+  const fast = ['fast', 'priority'].includes((body as { service_tier?: string } | null)?.service_tier ?? '') ? fastModeOf(provider, opts.model) : null;
+  const rate = fast?.offered ? [fast.offer.input, fast.offer.output] as [number, number] : opts.costPer1M === undefined
     ? rateOrNull(provider === 'openai' ? 'gpt' : provider, opts.model)
     : opts.costPer1M;
   const textChars = semanticTextCharacters(body);
@@ -1359,6 +1368,17 @@ export function calculateChatCost(
 // 'web_search'}]`, and returns an `output` array. We run it non-streaming so the
 // response is parsed from a single well-formed JSON body rather than an event
 // stream with a different shape than chat-completions.
+
+/** v6.8.8.12 s2A (A1): the effort xAI is sent for this exact model, or null when it takes none (Grok 4.20 always reasons; an id
+ *  with no documented ladder is not guessed at) or none was chosen. A rung the model does not have becomes its nearest. */
+export function xaiEffort(model: string, chosen: ChatOptions['reasoningEffort']): 'low' | 'medium' | 'high' | 'xhigh' | 'max' | null {
+  if (!chosen || chosen === 'none') return null;
+  const levels = effortFor('xai', model).levels.filter(l => l !== 'none');
+  if (!levels.length) return null;
+  const RUNGS = ['minimal', 'low', 'medium', 'high', 'extra', 'max'], at = RUNGS.indexOf(chosen);
+  const sent = levels.includes(chosen) ? chosen : [...levels].sort((a, b) => Math.abs(RUNGS.indexOf(a) - at) - Math.abs(RUNGS.indexOf(b) - at))[0]!;
+  return (sent === 'extra' ? 'xhigh' : sent) as 'low';
+}
 
 export function resolveResponsesImageTool(opts: Pick<ChatOptions, 'imageTool' | 'imageGeneration'>, isOpenAi: boolean): Record<string, unknown> | null {
   const detailed = opts.imageTool && typeof opts.imageTool === 'object'
@@ -1587,6 +1607,10 @@ async function sendChatViaResponses(
     body.max_output_tokens = opts.maxTokens;
   }
   if (continuing) body.previous_response_id = opts.previousResponseId;
+  /* v6.8.8.12 s2A (A2): OpenAI's fast tier, only for a model whose record prices it; the reply's own `service_tier` is what is billed. */
+  if (isOpenAi) Object.assign(body, fastModeRequest('openai', opts.model, opts.speed)?.body);
+  /* s2B (0.1): xAI's Priority, the same way. */
+  if (compatProvider(opts.apiBase) === 'xai') Object.assign(body, fastModeRequest('xai', opts.model, opts.speed)?.body);
 
   /* v5.2.8.1 — effort on the Responses body. The resolver routes here
      specifically so function tools AND effort can coexist; omitting the field
@@ -1600,21 +1624,23 @@ async function sendChatViaResponses(
      'reasoning.effort'." Completions still uses the flat field; do not
      "unify" them. */
   const isKimiResponses = !!opts.apiBase && /kimi/i.test(opts.apiBase);
-  if (opts.reasoningEffort && opts.reasoningEffort !== 'none') {
+  const forXai = compatProvider(opts.apiBase) === 'xai', xaiReasoning = forXai ? xaiEffort(opts.model, opts.reasoningEffort) : null;
+  if (forXai ? xaiReasoning : opts.reasoningEffort && opts.reasoningEffort !== 'none') {
     const effort = isKimiResponses || /^kimi-/.test(opts.model)
       ? ({ low: 'low', medium: 'high', high: 'high', extra: 'max', max: 'max' } as const)[
         opts.reasoningEffort as 'low' | 'medium' | 'high' | 'extra' | 'max'] ?? 'high'
-      : opts.reasoningEffort === 'extra' ? 'xhigh' : opts.reasoningEffort;
+      : xaiReasoning ?? (opts.reasoningEffort === 'extra' ? 'xhigh' : opts.reasoningEffort!);
     const preserved = isOpenAi ? cachePreservingReasoning(opts.model,opts.cacheIdentity,body.input as Array<Record<string,unknown>>,effort,continuing || replaying) : {input:body.input,effort};
     body.input = preserved.input;
     body.reasoning = { effort: preserved.effort };
   }
   /* v6.8.7 — GPT-6.1 exact contracts that list a `none` rung (Terra) state it explicitly: omitting `reasoning` would silently
      fall back to the model's default (medium) when the user chose none. Their temperature is not confirmed, so none is sent. */
-  /* v6.8.8.6 — GPT-6.2 records (Sol, Astra) say temperature is not supported: the same rule leaves it out with no effort chosen. */
-  const exact61 = isOpenAi && /^gpt-6\.[12]-/.test(opts.model) ? exactContractFor('openai', opts.model) : undefined;
+  /* v6.8.8.6 — GPT-6.2 records (Sol, Astra) say temperature is not supported: the same rule leaves it out with no effort chosen.
+     v6.8.8.12 s1 (A4) — every GPT-6 point release with a record follows it, so a new one needs no line here. */
+  const exact61 = isOpenAi && /^gpt-6\.\d+-/.test(opts.model) ? exactContractFor('openai', opts.model) : undefined;
   if (exact61?.efforts.includes('none') && opts.reasoningEffort === 'none') body.reasoning = { effort: 'none' };
-  if (!isKimiResponses && !(opts.reasoningEffort && opts.reasoningEffort !== 'none') && !(exact61 && exact61.params.temperature !== 'supported')) {
+  if (!isKimiResponses && !(forXai ? xaiReasoning : opts.reasoningEffort && opts.reasoningEffort !== 'none') && !(exact61 && exact61.params.temperature !== 'supported')) {
     body.temperature = opts.temperature;
   }
 
@@ -2014,7 +2040,7 @@ async function sendChatViaResponses(
     const outTok = sawUsage && usage.output_tokens ? usage.output_tokens : Math.ceil(streamedChars / 4);
     const cachedInputTokens = usage.input_tokens_details?.cached_tokens ?? usage.cached_tokens ?? 0;
     const cacheWriteTokens = usage.cache_write_tokens ?? usage.input_tokens_details?.cache_write_tokens ?? 0;
-    const frontier = frontierUsageCost(provider, opts.model, { inputTokens: inTok, outputTokens: outTok, cachedInputTokens, cacheWriteTokens, serviceTier: usage.service_tier });
+    const frontier = frontierUsageCost(provider, opts.model, { inputTokens: inTok, outputTokens: outTok, cachedInputTokens, cacheWriteTokens, serviceTier: tierBilled(provider, usage.service_tier, body) });
     const usd = frontier !== undefined ? frontier : rate ? (inTok / 1e6) * rate[0] + (outTok / 1e6) * rate[1] : null;
     const interruptedReceipt: UsageReceipt = {
       inputTokens: inTok, outputTokens: outTok, cachedInputTokens, cacheWriteTokens, serviceTier: usage.service_tier,
@@ -2078,7 +2104,7 @@ async function sendChatViaResponses(
   const cached = usage.input_tokens_details?.cached_tokens ?? usage.cached_tokens ?? 0;
   const reasoningTokens = usage.output_tokens_details?.reasoning_tokens ?? 0;
   const cacheWriteTokens = usage.cache_write_tokens ?? usage.input_tokens_details?.cache_write_tokens ?? 0;
-  const serviceTier = usage.service_tier;
+  const serviceTier = tierBilled(compatProvider(opts.apiBase), usage.service_tier, body);
   if (sawUsage) rememberBilledContinuation(compatProvider(opts.apiBase), opts.model, billingResponseId, inputTokens, outputTokens);
   const missing = !sawUsage || (inputTokens === 0 && outputTokens === 0 && gotText);
   const provider = compatProvider(opts.apiBase);
@@ -2245,6 +2271,9 @@ export async function sendChatMessage(
     }
     if (wantsHostedTools && !isKimiBase) {
       useResponses = true; reasons.push('hosted tools run there');
+    }
+    if (isOpenAiBase && fastModeRequest('openai', opts.model, opts.speed)) {
+      useResponses = true; reasons.push('fast mode is asked for there');
     }
     if (wantsMcp) {
       useResponses = true; reasons.push('remote MCP is a Responses tool block');
@@ -2427,16 +2456,16 @@ export async function sendChatMessage(
      An estimate that reads zero is worse than no estimate: the per-turn dollar
      ceiling is built on it. */
   body.stream_options = { include_usage: true };
+  /* v6.8.8.12 s2B (0.1): xAI takes Priority on Chat Completions too; billed by the tier its reply names. */
+  if (compat === 'xai') Object.assign(body, fastModeRequest('xai', opts.model, opts.speed)?.body);
 
-  // reasoning_effort only supported on grok-4.3 (not grok-4.20 which always reasons at max)
-  // Valid values: none | low | medium | high. Omit entirely for 'none' — sending it explicitly
-  // can itself trigger validation errors on some reasoning-model endpoints.
-  // grok-4.5 supports configurable reasoning effort (low/medium/high, default high)
-  const SUPPORTS_REASONING = new Set(['grok-4.3', 'grok-4.5', 'grok-4.6']);
-  const reasoningActive = !!opts.reasoningEffort
+  // Omitted entirely for 'none': sending it explicitly can itself trigger validation errors on some reasoning endpoints.
+  /* v6.8.8.12 s2A (A1). Cause: xAI's models were a list kept here ('grok-4.3', 'grok-4.5', 'grok-4.6'), so Grok 4.7's effort was
+     shown and chosen but never sent. What xAI takes is the capability registry's answer now (xaiEffort), as on Responses. */
+  const forXai = compat === 'xai';
+  const reasoningActive = forXai ? xaiEffort(opts.model, opts.reasoningEffort) !== null : !!opts.reasoningEffort
     && opts.reasoningEffort !== 'none'
     && (opts.supportsReasoning
-      || SUPPORTS_REASONING.has(opts.model)
       || (!!opts.apiBase && /^(gpt-5|o\d)/.test(opts.model))
       // v3.8: every current Kimi model takes reasoning_effort, and K3 cannot be
       // told to stop reasoning at all — 'none' is simply not in its vocabulary.
@@ -2454,7 +2483,8 @@ export async function sendChatMessage(
     const effort = isKimiModel
       ? ({ low: 'low', medium: 'high', high: 'high', extra: 'max', max: 'max' } as const)[
         opts.reasoningEffort as 'low' | 'medium' | 'high' | 'extra' | 'max'] ?? 'high'
-      : opts.reasoningEffort === 'extra' ? 'xhigh' : opts.reasoningEffort;
+      : forXai ? xaiEffort(opts.model, opts.reasoningEffort)
+        : opts.reasoningEffort === 'extra' ? 'xhigh' : opts.reasoningEffort;
     body.reasoning_effort = effort;
   }
 
@@ -2528,6 +2558,7 @@ export async function sendChatMessage(
      violation, and is raised as a typed provider-response failure below. */
   let sseFrames = 0, malformedFrames = 0, choiceFrames = 0, excessiveToolCalls = false;
   let choiceLevelUsage = false;
+  /** xAI says on the reply itself, not inside usage, which tier it ran at. */ let xaiTier: string | undefined;
   const nativeEvidenceSeen = new Set<string>();
   const nativeEvidenceId = `native-search-${crypto.randomUUID()}`;
   try {
@@ -2572,6 +2603,7 @@ export async function sendChatMessage(
              (`choice.usage`, totals only). The top-level chunk wins; the per-choice totals are a documented fallback so a
              missing final chunk is not mistaken for unreported usage. Totals without a cache breakdown price every input
              token as fresh (never cheaper than the truth). */
+          if (compat === 'xai' && typeof (parsed as { service_tier?: unknown }).service_tier === 'string') xaiTier = (parsed as { service_tier?: string }).service_tier;
           if (parsed.usage) finalUsage = parsed.usage;
           else if (!finalUsage && (parsed.choices?.[0] as { usage?: typeof finalUsage } | undefined)?.usage) { finalUsage = (parsed.choices![0] as { usage?: typeof finalUsage }).usage!; choiceLevelUsage = true; }
 
@@ -2652,7 +2684,7 @@ export async function sendChatMessage(
   const outputTokens = finalUsage?.completion_tokens ?? 0;
   const cached = finalUsage?.prompt_tokens_details?.cached_tokens ?? 0;
   const cacheWriteTokens = finalUsage?.cache_write_tokens ?? finalUsage?.prompt_tokens_details?.cache_write_tokens ?? 0;
-  const serviceTier = finalUsage?.service_tier;
+  const serviceTier = xaiTier ?? finalUsage?.service_tier;
   const audioInputTokens = finalUsage?.prompt_tokens_details?.audio_tokens ?? 0;
   const audioOutputTokens = finalUsage?.completion_tokens_details?.audio_tokens ?? 0;
   const reasoningTokens = finalUsage?.completion_tokens_details?.reasoning_tokens ?? 0;

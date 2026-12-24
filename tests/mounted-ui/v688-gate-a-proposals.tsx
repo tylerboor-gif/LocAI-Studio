@@ -83,20 +83,22 @@ try {
     } finally { await m.unmount(); document.querySelectorAll('.ui-detail-popover').forEach(e => e.remove()); }
   });
 
-  await provesAsync({ ...C, id: 'v688.a.new_models_card_packet', sourceRef: 'NewModelsSpace TiaPacket ← analyst/live.preparePacketFor; Confirm → confirmPacketPrices' }, async () => {
+  await provesAsync({ ...C, id: 'v688.a.new_models_card_packet', sourceRef: 'NewModelsSpace FactTable ← analyst/live.preparePacketFor; Confirm → confirmPacketPrices' }, async () => {
     __resetDiscoveriesForTests(); __resetIntakeForTests(); resetPacketRunsForTests();
     recordRawCatalog('openai', [{ id: 'gpt-9.9-astra-fixture', displayName: 'GPT-9.9 Astra Fixture' }]);
     const tzWas = process.env.TZ; process.env.TZ = 'America/New_York';   // v6.8.8 close (F9): Ty's zone, UTC-5 in November
     const m = await mount(<NewModelsSpace />);
     try {
       const card = () => q(m.host, '[data-discovery="openai:gpt-9.9-astra-fixture"]')!;
-      assert.equal(text(q(card(), '[data-tia-packet-ask]')), 'Ask TIA to gather the facts');
+      /* v6.8.8.12 session 2A (B3): on a new card the ask is the step's one primary button. */
+      const ask = () => q(card(), '[data-primary="gather"]');
+      assert.equal(text(ask()), 'Gather facts');
       assert.ok(!/packet/i.test(text(card())), 'plain words on the card');
       // The real button, on a Mac where web pages are off (the launcher does not answer here): it says so and reads nothing.
       // The card is a Hub surface and only asks (analyst/runs.ts requestPacketRun); TIA's host runs it. Here the runner is
       // registered exactly as TaiAppHost registers it (the TIA-only Shortcuts boundary: the Hub never imports the runner).
       const undo = setPacketRunner(async target => { await preparePacketFor(target as never, { requestedBy: 'owner-intent' }); });
-      await click(q(card(), '[data-tia-packet-ask]'));
+      await click(ask());
       await act(async () => { await settle(200); });
       undo();
       assert.match(text(q(card(), '[data-tia-packet-web-off]')), /Web pages are off in Abilities, so TIA read nothing/);
@@ -107,20 +109,24 @@ try {
       const web: PacketWeb = { pagesOn: async () => true, read: async () => [page], rank: async () => [{ label: 'W1', text: page.text, page }] };
       const d = pendingDiscoveries().find(x => x.model === 'gpt-9.9-astra-fixture')!;
       await act(async () => { await preparePacketFor(d, { web, ask: async qq => /context window/.test(qq.prompt) ? { value: '400,000 tokens', source: 'W1' } : /input tokens/.test(qq.prompt) ? { value: '$2.50', source: 'W1' } : { value: '', source: 'not_found' } }); await settle(60); });
-      const facts = qa(card(), '[data-tia-fact]');
-      assert.equal(facts.length, 18, 'every packet field is listed');
-      const ctx = facts.find(f => f.getAttribute('data-tia-fact') === 'limits.context')!;
-      assert.equal(ctx.getAttribute('data-state'), 'found'); assert.equal(q(ctx, 'a')!.getAttribute('href'), page.url); assert.match(text(ctx), /400,000 tokens · GPT-9\.9 Astra Fixture, read Nov 22, 2026/);
-      const summary = text(q(card(), '[data-nm-facts] [data-fact="context"]'));
-      assert.ok(summary.includes('read Nov 22, 2026') && !summary.includes('2026-11-23'), `the summary under it shows the same day: ${summary}`);
-      const dep = facts.find(f => f.getAttribute('data-tia-fact') === 'lifecycle.deprecation')!;
-      assert.equal(dep.getAttribute('data-state'), 'unknown-after-looking'); assert.match(text(dep), /unknown after looking · the pages read do not state it for this model · pages read: developers\.openai\.com/); assert.match(text(q(dep, '[data-tia-fact-why]')), /do not state it for this model/, 'Gate C1: the card says why');
-      const price = facts.find(f => f.getAttribute('data-tia-fact') === 'pricing.input')!;
-      assert.equal(price.getAttribute('data-state'), 'price-unresolved'); assert.match(text(price), /\$2\.50 .* not confirmed yet/);
+      /* v6.8.8.12 s3 (A3, rule 19): one table of facts, each once, with its state; optional ones nobody found are folded until opened. */
+      if (q(card(), '[data-nm-optional][aria-expanded="false"]')) await click(q(card(), '[data-nm-optional]'));
+      const fact = (f: string) => q(card(), `[data-fact="${f}"]`)!;
+      assert.equal(qa(card(), '[data-nm-facts]').length, 1);
+      const listed = qa(card(), '[data-fact]').map(n => n.getAttribute('data-fact'));
+      assert.equal(new Set(listed).size, listed.length, 'no fact twice'); assert.equal(listed.length, 22, 'every packet field and the four price modes');
+      const ctx = fact('limits.context');
+      assert.equal(ctx.getAttribute('data-state'), 'confirmed'); assert.equal(q(ctx, 'a')!.getAttribute('href'), page.url); assert.match(text(ctx), /400,000 tokens.*GPT-9\.9 Astra Fixture.*(?:Nov 22|22 Nov)/);
+      assert.ok(/Nov 22|22 Nov/.test(text(ctx)) && !/Nov 23|23 Nov/.test(text(ctx)), `Ty's own day: ${text(ctx)}`);
+      assert.match(q(ctx, 'a')!.getAttribute('title')!, /Nov 22, 2026/);
+      const dep = fact('lifecycle.deprecation');
+      assert.equal(dep.getAttribute('data-state'), 'optional'); assert.match(text(q(dep, '[data-fact-why]')), /do not state it for this model.*developers\.openai\.com/, 'Gate C1: the card says why');
+      const price = fact('pricing.input');
+      assert.equal(price.getAttribute('data-state'), 'needs-confirm'); assert.match(text(price), /\$2\.50.*Needs confirm/);
       assert.equal(packetFor('openai', 'gpt-9.9-astra-fixture')!.facts['pricing.input'].status, 'unknown', 'not resolved before Confirm');
       await click(q(card(), '[data-tia-packet-confirm]'));
       assert.equal(packetFor('openai', 'gpt-9.9-astra-fixture')!.facts['pricing.input'].status, 'known');
-      assert.equal(qa(card(), '[data-tia-fact="pricing.input"]')[0].getAttribute('data-state'), 'found'); assert.match(text(qa(card(), '[data-tia-fact="pricing.input"]')[0]), /confirmed by you/);
+      assert.equal(fact('pricing.input').getAttribute('data-state'), 'confirmed'); assert.match(text(fact('pricing.input')), /confirmed by you/);
       assert.equal(q(card(), '[data-tia-packet-confirm]'), null, 'nothing left to confirm');
       assert.equal(qa(card(), 'input[type="checkbox"], select, details').length, 0);
     } finally { await m.unmount(); if (tzWas === undefined) delete process.env.TZ; else process.env.TZ = tzWas; }

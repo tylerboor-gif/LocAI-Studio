@@ -1,7 +1,7 @@
 // v6.8.8.4 Gate C, the launcher side: a repository job's copy is the commit (the dirty-folder case the old fixture could not
 // reach, because it staged before it dirtied the folder), every refusal carries a named reason, the CI lane (latched at staging,
 // a work-in-progress checkpoint on `locai/job-<id>`, the draft pull request only on a green run for that exact commit) and the
-// service's read-only /actions boundary. Real publisher, real session.stage and real remote-lane over scratch git repositories
+// service's /actions boundary. Real publisher, real session.stage and real remote-lane over scratch git repositories
 // and a stand-in GitHub that is a bare repository plus a runs table. $0, no network.
 import '../support/setup';
 import {strict as assert} from 'node:assert';
@@ -321,20 +321,24 @@ await provesAsync({...C,id:'v6884.a6.a_log_redirect_to_another_host_or_scheme_is
  const red=await f.call({action:'ci-run'});assert.equal(red.state,'red');assert.deepEqual(red.failed,['Unit tests']);assert.ok(!('logTail' in red),'a redirect to another host is refused');
  assert.equal(f.actions.logRequests.length,0,'the other host was never contacted');
 });
-// ── service.mjs · the read-only /actions boundary ──────────────────────────────────────────────────────────────
-await provesAsync({...C,id:'v6884.c4.the_service_allows_two_actions_reads_and_the_job_branch_and_nothing_else',sourceRef:'service.mjs request(): actionsPath, gitPath'},async()=>{
+// ── service.mjs · the /actions boundary ──────────────────────────────────────────────────────────────
+await provesAsync({...C,id:'v6884.c4.the_service_allows_the_named_actions_reads_and_writes_and_the_job_branch_and_nothing_else',sourceRef:'service.mjs request(): actionsPath, gitPath'},async()=>{
  const seen:string[]=[];const svc=createGitHubService({credentialStore:{read:async()=> 'tok'},fetchImpl:(async(url:string,init:RequestInit)=>{seen.push((init.method??'GET')+' '+url.replace('https://api.github.com/repos/tylerboor-gif/LocAI-Studio',''));return new Response('{}',{status:200});}) as never});
  const sha='a'.repeat(40);
  await svc.request('GET',`/actions/workflows/sandbox-ci.yml/runs?head_sha=${sha}`);await svc.request('GET','/actions/runs/123/jobs');
  await svc.request('GET','/git/ref/heads/locai/job-abc-1');await svc.request('GET','/git/ref/heads/locai/issue-27-job-abc-1');
  assert.equal(seen.length,4);
+ /* v6.8.8.12 s2B (Gate B), rule 19: Test Bench reads the workflows and runs, starts a workflow and cancels a run; those, and no other write. */
+ for(const p of ['/actions/workflows','/actions/runs','/actions/workflows/other.yml/runs','/actions/workflows/sandbox-ci.yml/runs?head_sha='+sha+'&per_page=100'])await svc.request('GET',p);
+ await svc.request('POST','/actions/workflows/sandbox-ci.yml/dispatches');await svc.request('POST','/actions/runs/123/cancel');
+ assert.equal(seen.length,10);
  const before=seen.length;
- const refused=[['GET','/actions/runs'],['GET','/actions/runs/123'],['GET','/actions/runs/123/logs'],['GET','/actions/runs/123/artifacts'],['GET','/actions/workflows/other.yml/runs?head_sha='+sha],['GET','/actions/workflows/sandbox-ci.yml/runs'],
-  ['GET','/actions/workflows/sandbox-ci.yml/runs?head_sha=main'],['GET','/actions/workflows/sandbox-ci.yml/runs?head_sha='+sha+'&per_page=100'],['GET','/actions/secrets'],['GET','/actions/runs/abc/jobs'],['GET','/actions/runs/123/jobs/../logs'],
-  ['POST','/actions/runs/123/rerun'],['POST','/actions/runs/123/cancel'],['POST','/actions/runs/123/jobs'],['PATCH','/actions/runs/123/jobs'],['DELETE','/actions/runs/123'],['POST',`/actions/workflows/sandbox-ci.yml/runs?head_sha=${sha}`],['POST','/actions/workflows/sandbox-ci.yml/dispatches'],
+ const refused=[['GET','/actions/runs/123'],['GET','/actions/runs/123/logs'],['GET','/actions/runs/123/artifacts'],['GET','/actions/workflows/123/runs'],['GET','/actions/runners'],
+  ['GET','/actions/workflows/sandbox-ci.yml/runs?head_sha=main'],['GET','/actions/runs?actor=x'],['GET','/actions/secrets'],['GET','/actions/runs/abc/jobs'],['GET','/actions/runs/123/jobs/../logs'],
+  ['POST','/actions/runs/123/rerun'],['GET','/actions/runs/123/cancel'],['POST','/actions/runs/123/jobs'],['PATCH','/actions/runs/123/jobs'],['DELETE','/actions/runs/123'],['POST',`/actions/workflows/sandbox-ci.yml/runs?head_sha=${sha}`],['GET','/actions/workflows/sandbox-ci.yml/dispatches'],
   ['GET','/git/refs/heads/locai/../main'],['PATCH','/git/refs/heads/main'],['GET','/git/ref/heads/..']] as const;
  for(const [m,p] of refused)await assert.rejects(()=>svc.request(m,p),(e:unknown)=>e instanceof GitHubFault&&e.code==='invalid',m+' '+p);
  assert.equal(seen.length,before,'a refused request never reached the network');
 });
 } finally {for(const d of [...fixtures,...scratch])rmSync(d,{recursive:true,force:true});}
-finishEvidenceSuite('v6.8.8.4 Gate C launcher: the copy is the commit, named refusals, the CI lane, the read-only actions boundary');
+finishEvidenceSuite('v6.8.8.4 Gate C launcher: the copy is the commit, named refusals, the CI lane, the actions boundary');

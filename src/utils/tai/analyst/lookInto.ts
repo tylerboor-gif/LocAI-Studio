@@ -8,6 +8,7 @@
 import type { Finding } from './finding';
 import { runCleanup, type CleanupDeps, type CleanupResult } from './cleanup';
 import { preparePacket, type PacketDeps, type PacketResult } from './packet';
+import { readWhole } from './wholeRead';
 
 export type LookSubject = { subject: 'cleanup' } | { subject: 'model-packet'; modelKey: string };
 export type LookDeps<S extends LookSubject> = S extends { subject: 'cleanup' } ? CleanupDeps : PacketDeps;
@@ -17,7 +18,7 @@ export async function lookInto<S extends LookSubject>(subject: S, deps: LookDeps
   if (subject.subject === 'cleanup') return runCleanup(deps as CleanupDeps) as Promise<LookResult<S>>;
   const d = deps as PacketDeps;
   if (d.model.key !== (subject as { modelKey: string }).modelKey) throw new Error('lookInto: the packet deps are for a different model.');
-  return preparePacket(d) as Promise<LookResult<S>>;
+  return (d.whole ? readWhole(d) : preparePacket(d)) as Promise<LookResult<S>>;
 }
 
 /** The findings a run wrote (both subjects). */

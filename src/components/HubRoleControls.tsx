@@ -9,6 +9,7 @@
 // computed by `resolveHubRequest` — the same resolver the production sender
 // calls — so what you see is what goes on the wire.
 
+import { FastModeControl } from './FastModeControl';
 import { hubModelContract, resolveHubRequest, type HubRequestedConfig } from '../utils/hubModelContract';
 import { setRoleModelConfig, type HubRole } from '../utils/hub';
 import { registryKeyFor } from '../utils/providerNames';
@@ -48,6 +49,7 @@ export function RoleModelControls({ jobId, role, readOnly }: { jobId: string; ro
   const thinkingFixesTemp = provider === 'anthropic' && th.state === 'budget' && !thinkingOff;
   const deepseekReasoning = provider === 'deepseek' && (res.admitted.effort ?? e.fallback) !== 'none';
   const sends = [
+    res.admitted.speed ? 'fast' : null,
     res.production.effort ? `effort ${EFFORT_LABEL[res.production.effort]}` : null,
     res.production.thinkingMode ? `thinking ${res.production.thinkingMode}${res.production.thinkingBudget ? ` (${res.production.thinkingBudget.toLocaleString()} tok)` : ''}` : null,
     t.state === 'adjustable' && !thinkingFixesTemp && !deepseekReasoning ? `temperature ${res.production.temperature}` : null,
@@ -106,6 +108,8 @@ export function RoleModelControls({ jobId, role, readOnly }: { jobId: string; ro
           : t.state === 'fixed' ? <StatePill tone="fixed" title={t.reason}>Fixed {t.fixed}</StatePill>
           : <StatePill tone="off" title={t.reason}>Not accepted</StatePill>}
       </div>
+
+      <FastModeControl provider={provider} model={role.model} on={cfg.speed === 'fast'} onChange={on => set({ speed: on ? 'fast' : undefined })} disabled={readOnly} row />
 
       {res.dropped.length > 0 && (
         <ul className="hub-ctl-dropped" data-dropped>

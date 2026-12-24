@@ -9,6 +9,7 @@
 // files): one path, whoever asks. A model that is not ready to wire in is not started: she says what is left, in the
 // card's own words (modelIntake.readinessMissing), and, when its facts were never gathered, starts gathering them.
 import type { BriefJobRequest } from '../../hubBrief';
+import { modelNamedIn } from '../../modelNames';
 
 export type IntakeAsk =
   | { kind: 'brief'; brief: BriefJobRequest; label: string }
@@ -18,11 +19,10 @@ export type IntakeAsk =
 /** What a Hub start's words mean for a detected model: its intake brief, a sentence (not ready, already wired, not a
  *  Squad model), or null when the words name no detected model. */
 export async function intakeFromWords(words: string): Promise<IntakeAsk> {
-  const { detectedModelIn } = await import('../analyst/live');
-  const d = detectedModelIn(words);
+  const { packetFor, pendingDiscoveries } = await import('../../modelDiscovery');
+  const d = modelNamedIn(words, pendingDiscoveries());
   if (!d) return null;
   const intake = await import('../../modelIntake');
-  const { packetFor } = await import('../../modelDiscovery');
   const { requestPacketRun } = await import('../analyst/runs');
   const label = d.facts?.displayName || d.model;
   const m = { provider: d.provider, model: d.model, firstSeenAt: d.firstSeenAt, ...(d.facts ? { facts: d.facts } : {}) };

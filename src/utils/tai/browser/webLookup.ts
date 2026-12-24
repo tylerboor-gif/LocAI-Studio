@@ -39,6 +39,7 @@ import { noteTurnDoing } from '../floor/turnFloor';
 import { startsSearch, writeQuery, type SearchExchange, type WrittenQuery } from './queryWriter';
 import { lastSearchOf, noteSearched } from './searchedNow';
 import { deliveredText } from '../brains/appleBrain';
+import { modelNamedIn } from '../../modelNames';
 
 // v6.8.8.1 B1 (F5): the reply text no longer starts "Looking that up." The floor says that line when the answer is not
 // ready (floor/acknowledgment.ts, row 'looking-up', set by noteTurnDoing below), so the text saying it too was heard twice.
@@ -407,7 +408,7 @@ const SUMMARY_LANE = 'tai-page-notes';
  *  the same run Apple's tool and the button start) through the dispatcher and say its own line; otherwise null. The
  *  names are the Hub's detected models, not a list of phrases. */
 async function modelFactsRun(text: string, context: Turn, why: string): Promise<string | null> {
-  const named = (await import('../analyst/live')).detectedModelIn(text);
+  const named = modelNamedIn(text, (await import('../../modelDiscovery')).pendingDiscoveries());
   if (!named) return null;
   const r = await dispatchCapability<string>({ id: 'prepare.model-packet', args: { model: named.model }, requestedBy: 'owner-intent', why: `Look up the facts for ${named.model}`,
     ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}), ...(context.sessionId ? { sessionId: context.sessionId } : {}), ...(context.signal ? { signal: context.signal } : {}) });

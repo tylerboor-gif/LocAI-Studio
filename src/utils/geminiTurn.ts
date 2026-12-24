@@ -52,6 +52,8 @@ export interface GeminiTurnOptions {
   key: string;
   model: string;
   credentialTier?: 'free' | 'paid' | 'unknown';
+  /** v6.8.8.12 s2A (A2): Google's Priority tier, where this exact model has it (fastMode.ts). Interactions only. */
+  speed?: 'fast';
   background?: boolean;
   explicitCache?: string;
   /** Gemini-shaped history, exactly as the senders already build it. */
@@ -75,6 +77,8 @@ export interface GeminiTurnOptions {
   /** v6.8.8.10 s4 (B3): Computer Use answered by TIA's LocAI Browser driver (geminiInteractionsEngine.ts onComputerUse). */
   onComputerUse?: (action: string, args: Record<string, unknown>) => Promise<{ text: string; url?: string; image?: { mimeType: string; data: string } }>;
   maxToolRounds?: number;
+  /** The most output one step in the middle of a tool loop may use (geminiInteractionsEngine.ts). */
+  toolStepOutputTokens?: number;
   /** Ask for incremental text. Honoured only on the Interactions lane; the compat lane settles once. */
   stream?: boolean;
   onChunk?: (text: string) => void;
@@ -279,7 +283,7 @@ export async function geminiTurn(o: GeminiTurnOptions): Promise<GeminiTurnResult
   let prefix = '';
   const streaming = !!o.stream && !!o.onChunk;
   const result = await runInteractions({
-    key: o.key, model: o.model, history, systemInstruction: o.systemInstruction, credentialTier:o.credentialTier,background:o.background,explicitCache:o.explicitCache,
+    key: o.key, model: o.model, history, systemInstruction: o.systemInstruction, ...(o.speed ? { speed: o.speed } : {}), credentialTier:o.credentialTier,background:o.background,explicitCache:o.explicitCache,
     generation: { thinkingLevel: o.thinkingLevel as GeminiThinkingLevel | undefined, temperature: o.temperature, maxOutputTokens: o.maxOutputTokens },
     tools: {
       mapsGrounding: o.mapsGrounding, computerUse: o.computerUse, googleSearch: o.googleSearch, imageSearch: o.imageSearch, codeExecution: o.codeExecution, urlContext: o.urlContext, fileSearchStore: o.fileSearchStore,
@@ -288,7 +292,7 @@ export async function geminiTurn(o: GeminiTurnOptions): Promise<GeminiTurnResult
     responseFormat: o.responseMimeType ? { mimeType: o.responseMimeType, schema: o.responseJsonSchema } : undefined,
     onFunctionCall: o.onFunctionCall ? (name, args) => o.onFunctionCall!(name, args) : undefined,
     ...(o.onComputerUse ? { onComputerUse: o.onComputerUse } : {}),
-    maxToolRounds: o.maxToolRounds, stream: streaming, onChunk: streaming ? o.onChunk : undefined, onActivity: o.onActivity,
+    maxToolRounds: o.maxToolRounds, toolStepOutputTokens: o.toolStepOutputTokens, stream: streaming, onChunk: streaming ? o.onChunk : undefined, onActivity: o.onActivity,
     // The substitution is stated IN the reply, exactly as the legacy lane always did — before any text streams.
     onServedBy: (served, requested) => { prefix = `_[${requested} was overloaded — answered by ${served}]_\n\n`; if (streaming) o.onChunk?.(prefix); },
     signal: o.signal, trace: o.trace, traceNote,

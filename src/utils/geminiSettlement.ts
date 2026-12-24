@@ -9,6 +9,7 @@
 // monthly allowance (5,000 free requests shared across Gemini 3.x, then $14 / 1,000) is not visible to LocAI, so the
 // surcharge is reported as QUOTA-DEPENDENT (`possibleAdditionalUsd`), never as a certain amount and never as zero.
 
+import { geminiExact } from '../data/geminiArgonContract';
 import { serviceCost } from './servicePricing';
 import { exactTextPrice, todayIso } from './exactPricing';
 import type { UsageReceipt } from './requestTrace';
@@ -23,11 +24,16 @@ export interface GeminiSettleInput {
   thoughtTokens?: number;
   toolUseTokens?: number;
   searchQueries?: number;
+  /** v6.8.8.12 s2A: the tier Google says it ran on (Interactions). */
+  serviceTier?: string;
 }
 
 export function settleGeminiTokens(model: string, u: GeminiSettleInput, opts: { date?: string } = {}): UsageReceipt {
   const date = opts.date ?? todayIso();
-  const price = exactTextPrice('gemini', model, { date, inputTokens: u.inputTokens });
+  const standard = exactTextPrice('gemini', model, { date, inputTokens: u.inputTokens });
+  /* v6.8.8.12 s2A (A2): a turn Google ran as Priority costs the model's own multiple of its dated rate; Unknown where no record has one. */
+  const m = u.serviceTier === 'priority' ? geminiExact(model)?.priority?.multiplier : 1;
+  const price = standard && m ? { ...standard, input: standard.input * m, output: standard.output * m, ...(standard.cachedInput !== undefined ? { cachedInput: standard.cachedInput * m } : {}) } : null;
   const cached = u.cachedInputTokens ?? 0;
   const queries = u.searchQueries ?? 0;
   const serviceUnits: Record<string, number> = {};
@@ -36,7 +42,7 @@ export function settleGeminiTokens(model: string, u: GeminiSettleInput, opts: { 
   const base: UsageReceipt = {
     inputTokens: u.inputTokens, cachedInputTokens: cached || undefined, outputTokens: u.billedOutputTokens,
     reasoningTokens: u.thoughtTokens || undefined, serviceUnits: Object.keys(serviceUnits).length ? serviceUnits : undefined,
-    possibleAdditionalUsd: queries ? queries * SEARCH_USD_PER_QUERY : undefined, confidence: 'unknown',
+    ...(u.serviceTier ? { serviceTier: u.serviceTier } : {}), possibleAdditionalUsd: queries ? queries * SEARCH_USD_PER_QUERY : undefined, confidence: 'unknown',
   };
   if (!price) return { ...base, source: `No exact published rate for "${model}" — cost left unknown rather than borrowed from a neighbouring model.` };
   const fresh = Math.max(0, u.inputTokens - cached);
