@@ -456,7 +456,7 @@ proves({ claim: undefined as never, id: 'v6884.gate_e.the_build_row_counts_a_ci_
   /* An integration job reports its model's state, never its id. */
   const integ = ciJob([receipt()]); integ.build!.integrates = [{ provider: 'gemini', model: 'gemini-4-unwired-fixture' }];
   const ir = buildRow(integ, null, null);
-  assert.deepEqual([ir.integratesModel, ir.modelGaps, ir.modelProven], [true, 15, false], 'the fixture model has its fifteen gaps and is not proven');
+  assert.deepEqual([ir.integratesModel, ir.modelGaps, ir.modelProven], [true, 14, false], 'the fixture model has its fourteen gaps (five chat surfaces since v6.8.8.13 s2, not six) and is not proven');
 });
 
 proves({ claim: undefined as never, id: 'v6884.gate_e.start_with_integrates_records_the_model_on_the_job', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'hubCommands.start({integrates}) → job.build.integrates' }, () => {

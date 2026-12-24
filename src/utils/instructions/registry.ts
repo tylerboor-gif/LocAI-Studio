@@ -74,6 +74,7 @@ export const INSTRUCTION_INVENTORY: ReadonlyArray<{ source: string; what: string
   { source: 'src/pages/Compare.tsx', what: 'Compare: sends the same system prompt to each compared model.' },
   { source: 'src/types.ts', what: 'Built-in prompt presets you can pick (advisor, research assistant, software engineer and others).' },
   { source: 'src/utils/alibaba.ts', what: 'Alibaba transport: message types that carry the system prompt.' },
+  { source: 'src/utils/anthropic.ts', what: 'Claude transport: sends your system prompt as Anthropic\'s own top-level field, and keeps a digest of it to know whether the next request starts the same (prompt cache).' },
   { source: 'src/utils/api.ts', what: 'xAI transport: sends your system prompt, or "You are a helpful assistant." when none is set.' },
   { source: 'src/utils/artifactRuntimeHost.ts', what: 'Artifact runtime: system messages for model calls made by interactive artifacts.' },
   { source: 'src/utils/buildCrew.ts', what: 'Hub build crew: instructions for a replacement worker resuming an interrupted task.' },
