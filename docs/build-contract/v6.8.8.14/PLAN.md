@@ -7,7 +7,7 @@ Design reference: branch `design/tia-ios-companion` (`docs/ios-companion/DECISIO
 | Session | What | Kickoff |
 |---|---|---|
 | **1** | The archive of .13. `pocket/`: its build and serving on `:8891`, the install guide, the phone's own P-256 key, three-word pairing. Her body, Now, Thread, Talk (one pair of ears, D56), Today, Brains, Abilities, This iPhone. Five checks of what a Home Screen app may do on a real iPhone 16 Pro Max | [SESSION_1](SESSION_1.md) |
-| **2** | The worlds: Generate, Interact, the Roundtable and the Gallery on the composer contract (`make`, `ask`), Hub Review with the sealed preview, files from the Mac. What Session 1's five results say goes first | not written yet |
+| **2** | The worlds: Generate, Interact, the Roundtable and the Gallery on the composer contract (`make`, `ask`), the phone's camera. What Session 1's five results said went first: the sealed preview, the pills, the signal bars. Hub Review and the Mac's files on the phone, and asking a whole Roundtable from it, did not fit and wait | [SESSION_2](SESSION_2.md), report [GATE_S2](GATE_S2.md) |
 | **3** | Reaching him when the app is closed: Web Push with sealed alerts, answering a need from a notice, First Light, what the checks leave open (a passkey for what sends, deletes or spends, if check 2 proves it); then Gate Z, the version and the close | not written yet |
 
 ## Rules for this build

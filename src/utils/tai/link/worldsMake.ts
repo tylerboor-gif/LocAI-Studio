@@ -26,7 +26,7 @@ export interface MakeJob { provider: string; model: string; video: boolean; prom
 /** One charge, for the app's own books: as its page would book it. `usd` null: billed, and nobody knows how much. */
 export interface MakeCharge { usd: number | null; meta?: CreativeSpendMeta; images?: number; seconds?: number }
 export interface Made { entries: HistoryEntry[]; charges: MakeCharge[] }
-export interface MakeWatch { signal: AbortSignal; step: (line: string, percent?: number) => void; /** told as soon as it is known, so a make that fails later is still booked */ charged: (c: MakeCharge) => void }
+export interface MakeWatch { signal: AbortSignal; step: (line: string, percent?: number) => void; /** told as soon as it is known, so a make that fails later is still booked */ charged: (c: MakeCharge) => void; /** the maker has taken it: from here on it may be billed, whatever becomes of it */ accepted: () => void }
 
 const str = (v: unknown) => (typeof v === 'string' ? v : ''), num = (v: unknown, or: number) => (typeof v === 'number' && Number.isFinite(v) ? v : or);
 export async function fileOf(uri: string, i = 0): Promise<File> { const b = await (await fetch(uri)).blob(); return new File([b], `from-iphone-${i + 1}.${b.type === 'image/png' ? 'png' : 'jpg'}`, { type: b.type || 'image/jpeg' }); }
@@ -42,7 +42,7 @@ async function xai(j: MakeJob, k: MakeKeys, w: MakeWatch): Promise<HistoryEntry[
   const v = j.values, surface = `${j.video ? (j.sources.length ? 'image-to-video' : 'text-to-video') : j.sources.length > 1 ? 'multi-image-edit' : j.sources.length ? 'image-to-image' : 'text-to-image'}`;
   let cost: number | null = null; const onReceipt = (r: UsageReceipt) => { cost = usdOf(r); w.charged({ usd: cost, meta: creativeMeta(j.model, surface, r, j.video ? 'video' : 'image') }); };
   if (j.video) {
-    const res = str(v.resolution) as VideoResolution, d = num(v.duration, 6), status = (m: string, p?: number) => w.step(m, p !== undefined && p >= 0 ? p : undefined);
+    const res = str(v.resolution) as VideoResolution, d = num(v.duration, 6), status = (m: string, p?: number) => { if (!/^(?:Reading|Submitting)/.test(m)) w.accepted(); w.step(m, p !== undefined && p >= 0 ? p : undefined); };
     const url = j.sources.length ? await generateVideo(k.xai, j.prompt, await fileOf(j.sources[0]!), d, res, j.model, status, w.signal, undefined, onReceipt) : await generateTextToVideo(k.xai, j.prompt, d, res, str(v.shape) || '16:9', j.model, status, w.signal, undefined, onReceipt);
     return records(j, [url], { duration: d, resolution: res, ...(str(v.shape) ? { aspectRatio: str(v.shape) } : {}) } as Partial<HistoryEntry>, cost);
   }
@@ -54,7 +54,7 @@ async function gemini(j: MakeJob, k: MakeKeys, w: MakeWatch): Promise<HistoryEnt
   const v = j.values;
   if (j.video) {
     const res = str(v.resolution) || '720p', d = num(v.duration, 8); validateVeo(j.model, res, false, 0, d); let cost: number | null = null;
-    const out = await veoGenerate({ key: k.gemini, model: j.model, prompt: j.prompt, aspectRatio: str(v.shape) || '16:9', resolution: res, negativePrompt: str(v.negative), imageDataUri: j.sources[0], durationSeconds: d, signal: w.signal, onStatus: s => w.step(s), onReceipt: r => { cost = usdOf(r); w.charged({ usd: cost, meta: creativeMeta(j.model, 'gemini-video', r, 'video') }); } });
+    const out = await veoGenerate({ key: k.gemini, model: j.model, prompt: j.prompt, aspectRatio: str(v.shape) || '16:9', resolution: res, negativePrompt: str(v.negative), imageDataUri: j.sources[0], durationSeconds: d, signal: w.signal, onStatus: s => { if (!s.startsWith('Submitting')) w.accepted(); w.step(s); }, onReceipt: r => { cost = usdOf(r); w.charged({ usd: cost, meta: creativeMeta(j.model, 'gemini-video', r, 'video') }); } });
     return records(j, [await uriOf(out.blob)], { duration: d, resolution: res, aspectRatio: str(v.shape), ...(str(v.negative) ? { negativePrompt: str(v.negative) } : {}) } as Partial<HistoryEntry>, cost);
   }
   const size = str(v.resolution) || '1K', aspect = str(v.shape) || '1:1', web = v.webSearch === true, img = v.imageSearch === true, thinking = (str(v.thinking) || undefined) as never, surface = j.sources.length ? 'gemini-image-edit' : 'gemini-image', estimate = geminiImageEstimate(j.model, size);
@@ -81,7 +81,7 @@ async function openai(j: MakeJob, k: MakeKeys, w: MakeWatch): Promise<HistoryEnt
   if (edit) { const form = new FormData(); for (const [key, x] of Object.entries(request)) form.append(key, String(x)); const files = await Promise.all(j.sources.map(fileOf)); for (const f of files) form.append(files.length > 1 ? 'image[]' : 'image', f, f.name); init = { method: 'POST', headers: { Authorization: `Bearer ${k.openai}` }, body: form, signal: w.signal }; }
   const res = await inferenceFetch(trace, url, init);
   if (!res.ok) { const b = await res.json().catch(() => null) as { error?: { message?: string } } | null; throw new Error(b?.error?.message ?? `OpenAI answered ${res.status}.`); }
-  const data = await res.json() as { data?: Array<{ b64_json?: string }>; usage?: OpenAIImageUsageLike }, receipt = openaiImageUsageReceipt(j.model, data.usage, edit); settleInferenceResponse(res, receipt);
+  w.accepted(); const data = await res.json() as { data?: Array<{ b64_json?: string }>; usage?: OpenAIImageUsageLike }, receipt = openaiImageUsageReceipt(j.model, data.usage, edit); settleInferenceResponse(res, receipt);
   const uris = (data.data ?? []).filter(d => d.b64_json).map(d => `data:image/${format};base64,${d.b64_json}`); w.charged({ usd: usdOf(receipt), meta: creativeMeta(j.model, edit ? 'gpt-image-edit' : 'gpt-image', receipt, 'image', uris.length, 'tokens') });
   if (!uris.length) throw new Error('OpenAI returned no image data.');
   return records(j, uris, { imageResolution: size } as Partial<HistoryEntry>, usdOf(receipt));
@@ -90,12 +90,12 @@ async function alibaba(j: MakeJob, k: MakeKeys, w: MakeWatch): Promise<HistoryEn
   const ctx = k.alibaba!, v = j.values, region = ctx.deployment.region;
   if (j.video) {
     const c = wanContract(j.model), res = str(v.resolution) as '1080P', d = num(v.duration, 5), ratio = str(v.shape) || 'adaptive', frame = j.sources[0] ? [{ type: 'first_frame' as const, url: j.sources[0] }] : undefined;
-    const out = await runWanVideo(ctx, { model: j.model, prompt: j.prompt || undefined, media: frame, resolution: res, ratio: (c.modern ? (c.kind === 'text' && ratio !== 'adaptive' ? ratio : undefined) : ratio) as 'adaptive', duration: d, audio: c.modern ? undefined : v.audio !== false, negativePrompt: c.modern ? str(v.negative) || undefined : undefined, promptExtend: true, watermark: false }, { signal: w.signal, onProgress: p => w.step(`${p.status === 'PENDING' ? 'Queued' : 'Generating'} · ${Math.round(p.elapsedMs / 1000)} s`) });
+    const out = await runWanVideo(ctx, { model: j.model, prompt: j.prompt || undefined, media: frame, resolution: res, ratio: (c.modern ? (c.kind === 'text' && ratio !== 'adaptive' ? ratio : undefined) : ratio) as 'adaptive', duration: d, audio: c.modern ? undefined : v.audio !== false, negativePrompt: c.modern ? str(v.negative) || undefined : undefined, promptExtend: true, watermark: false }, { signal: w.signal, onProgress: p => { w.accepted(); w.step(`${p.status === 'PENDING' ? 'Queued' : 'Generating'} · ${Math.round(p.elapsedMs / 1000)} s`); } });
     const q = out.seconds != null ? videoQuote('alibaba', j.model, res, out.seconds, c.maxDuration, 0, region) : null, usd = q && q.minUsd === q.maxUsd ? q.minUsd : null; w.charged({ usd, seconds: out.seconds ?? undefined });
     return records(j, [await archiveAlibabaResultAsset(out.url, w.signal)], { duration: out.seconds ?? d, resolution: res, originSurface: 'alibaba-video' } as Partial<HistoryEntry>, usd);
   }
   const size = str(v.shape), wan = j.model === 'wan2.7-image';
-  const out = await runQwenImage(ctx, { model: j.model, prompt: j.prompt, images: j.sources.length ? j.sources : undefined, size: size === 'auto' ? undefined : size, negativePrompt: wan ? undefined : str(v.negative) || undefined, promptExtend: wan ? undefined : v.promptExtend !== false, ...(j.model === 'qwen-image-2.1-pro' ? { promptExtendMode: 'direct' as const, enableThinking: false } : {}), n: num(v.count, 1), watermark: v.watermark === true }, { signal: w.signal, onProgress: p => w.step(p.phase === 'queued' ? 'Queued' : 'Generating') });
+  const out = await runQwenImage(ctx, { model: j.model, prompt: j.prompt, images: j.sources.length ? j.sources : undefined, size: size === 'auto' ? undefined : size, negativePrompt: wan ? undefined : str(v.negative) || undefined, promptExtend: wan ? undefined : v.promptExtend !== false, ...(j.model === 'qwen-image-2.1-pro' ? { promptExtendMode: 'direct' as const, enableThinking: false } : {}), n: num(v.count, 1), watermark: v.watermark === true }, { signal: w.signal, onProgress: p => { if (p.phase === 'retrieving') w.accepted(); w.step(p.phase === 'queued' ? 'Queued' : 'Generating'); } });
   const q = imageQuote('alibaba', j.model, size, j.sources.length, out.urls.length, region), usd = q && q.minUsd === q.maxUsd ? q.minUsd : null; w.charged({ usd, images: out.urls.length });
   return records(j, await Promise.all(out.urls.map(u => archiveAlibabaResultAsset(u, w.signal))), { ...(size !== 'auto' ? { resolution: size } : {}), originSurface: j.sources.length ? 'alibaba-image-edit' : 'alibaba-image' } as Partial<HistoryEntry>, usd);
 }

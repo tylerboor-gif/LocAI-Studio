@@ -12,7 +12,7 @@ export interface PocketTurn extends LinkTurn { thought?: string; /** this phone'
 export interface Sending { id: string; text: string; at: number; state: 'sending' | 'sent' | 'failed'; asked?: string; why?: string }
 export interface SleepChangeLine { id: string; at: number; kind: string; text: string; reason: string; undoneAt?: number }
 /** v6.8.8.14 s2: something he had made or asked, by the id it was sent with. `lost`: Home started again meanwhile, so nobody will say how it ended. */
-export interface Work { id: string; line?: string; percent?: number; text: string; done: boolean; ok?: boolean; stopped?: boolean; lost?: boolean; label?: string; spentUsd?: number | null; pictures?: LinkPicture[]; conversation?: string }
+export interface Work { id: string; /** Home has not answered yet */ asking?: boolean; /** Home never answered: it may have begun or not, until it says so */ unsure?: boolean; line?: string; percent?: number; text: string; done: boolean; ok?: boolean; stopped?: boolean; lost?: boolean; label?: string; spentUsd?: number | null; pictures?: LinkPicture[]; conversation?: string }
 export interface PocketState {
   /** v6.8.8.14 s2 (D37): what can be made and asked, as the Mac says it now; nothing of it is kept on the phone */ composer: ComposerContract | null; works: Record<string, Work>;
   epoch: string | null; seq: number; /** events Home numbered that never came (0 unless something is wrong) */ missed: number;
@@ -52,16 +52,24 @@ function stateOf(s: PocketState, type: string, b: unknown): PocketState {
     default: return s;
   }
 }
+/** He asked for something: it stands here from then on (link.ts `begin`). `patch` null: it was refused, and never was. */
+export const asked = (s: PocketState, id: string, patch: Partial<Work> | null): PocketState => { if (patch) return work(s, id, () => patch); if (s.works[id]?.done) return s; const { [id]: _never, ...works } = s.works; return { ...s, works }; };
 export function reduce(s: PocketState, e: LinkEvent): PocketState {
   const next = step(s, e);
   if (e.type === 'welcome' || e.type === 'snapshot' || e.type === 'upgrade') return next;
   // Home numbers what it tells everyone. A number passed over is something this phone was never told.
   return e.epoch === s.epoch && e.seq > s.seq ? { ...next, seq: e.seq, missed: s.missed + (s.seq > 0 ? e.seq - s.seq - 1 : 0) } : next;
 }
-/** One part of a work; the newest thirty are remembered. */
-function work(s: PocketState, id: string, patch: (w: Work) => Partial<Work>): PocketState { const was = s.works[id] ?? { id, text: '', done: false }, next = { ...s.works, [id]: { ...was, ...patch(was) } }, ids = Object.keys(next); if (ids.length > 30) delete next[ids[0]!]; return { ...s, works: next }; }
+/** One part of a work. The newest sixty are remembered; one that is not over is never forgotten. */
+function work(s: PocketState, id: string, patch: (w: Work) => Partial<Work>): PocketState { const was = s.works[id] ?? { id, text: '', done: false }, next = { ...s.works, [id]: { ...was, ...patch(was) } }, old = Object.keys(next).length > 60 ? Object.keys(next).find(k => next[k]!.done && k !== id) : undefined; if (old) delete next[old]; return { ...s, works: next }; }
+/** What Home says became of the works this phone named. One it does not know never began, or is lost to it. */
+const reconciled = (s: PocketState, list: NonNullable<EventBodies['welcome']['works']>): PocketState => list.reduce((x, w) => {
+  const had = x.works[w.id]; if (!had || had.done) return x; if (w.state === 'running') return had.unsure ? work(x, w.id, () => ({ unsure: false, line: undefined })) : x;
+  if (w.state === 'ended' && w.type && w.body) return step(x, { type: w.type, body: w.body } as unknown as LinkEvent);
+  return work(x, w.id, () => ({ done: true, ok: false, lost: true, line: had.unsure ? 'It did not reach your Mac. Nothing was sent.' : 'Your Mac lost sight of this one. Look there: it may be done, and it may be billed.' }));
+}, s);
 /** Home is another one now: what was under way there will never be told here. */
-const abandoned = (w: PocketState['works']): PocketState['works'] => Object.fromEntries(Object.entries(w).map(([k, v]) => [k, v.done ? v : { ...v, done: true, ok: false, lost: true, line: 'LocAI on your Mac started again before this was finished. Look there: it may be done, and it may be billed.' }]));
+const abandoned = (w: PocketState['works']): PocketState['works'] => Object.fromEntries(Object.entries(w).map(([k, v]) => [k, v.done || v.asking ? v : { ...v, done: true, ok: false, lost: true, line: 'LocAI on your Mac started again before this was finished. Look there: it may be done, and it may be billed.' }]));
 function step(s: PocketState, e: LinkEvent): PocketState {
   switch (e.type) {
     case 'make.progress': return work(s, e.body.makeId, () => ({ ...(e.body.line ? { line: e.body.line } : {}), ...(e.body.percent !== undefined ? { percent: e.body.percent } : {}) }));
@@ -69,7 +77,7 @@ function step(s: PocketState, e: LinkEvent): PocketState {
     case 'ask.delta': return work(s, e.body.askId, w => ({ text: grow(w.text, e.body.text, e.body.replace) }));
     case 'ask.done': return work(s, e.body.askId, () => ({ done: true, ok: e.body.ok, text: e.body.text, line: e.body.line, label: e.body.label, stopped: e.body.stopped, spentUsd: e.body.spentUsd, conversation: e.body.conversation }));
     case 'upgrade': return { ...s, upgrade: e.body.who };
-    case 'welcome': return { ...s, upgrade: null, device: e.body.device ?? s.device, home: e.body.home.version, features: e.body.features, ...(e.body.resume === 'snapshot' || s.epoch !== e.epoch ? { epoch: e.epoch, seq: e.seq } : {}), ...(s.epoch && s.epoch !== e.epoch ? { works: abandoned(s.works) } : {}) };
+    case 'welcome': return reconciled({ ...s, upgrade: null, device: e.body.device ?? s.device, home: e.body.home.version, features: e.body.features, ...(e.body.resume === 'snapshot' || s.epoch !== e.epoch ? { epoch: e.epoch, seq: e.seq } : {}), ...(s.epoch && s.epoch !== e.epoch ? { works: abandoned(s.works) } : {}) }, e.body.works ?? []);
     case 'snapshot': {
       const b = e.body, had = new Map(s.turns.map(t => [t.id, t]));
       const base: PocketState = { ...s, epoch: e.epoch, seq: e.seq, turns: b.turns.map(t => ({ ...(had.get(t.id)?.asked ? { asked: had.get(t.id)!.asked } : {}), ...t })), needs: b.needs, approvals: b.approvals, notices: b.notices ?? [], chrome: b.chrome, floor: b.floor, brains: null, controls: null, today: [], errands: [], sleep: null, memory: null };

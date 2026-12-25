@@ -36,6 +36,9 @@ import { idbClear, idbGet, idbGetAll, idbPut } from '../../src/utils/idb';
 import { conversationById, flushConversations } from '../../src/utils/conversationStore';
 import { derivePinHash, galleryLockState, loadGalleryLock, lockGallery, resetGalleryLockForTests } from '../../src/utils/galleryLock';
 import { saveCloudPrefs } from '../../src/utils/tai/cloudPrefs';
+import { phoneBrain } from '../../scripts/remote/link-rules.mjs';
+import { brainsNow } from '../../src/utils/tai/link/mindSide';
+import { setPaidBrainAllowed } from '../../src/utils/tai/brains/paidBrainPrefs';
 import { lookFor } from '../../src/utils/tai/senses/look';
 import { bindTurnOrigin, closeTurnOrigin } from '../../src/utils/tai/origin/turnOrigin';
 import type { TaiSessionV1 } from '../../src/utils/tai/sessionProtocol';
@@ -60,6 +63,13 @@ g.FileReader = class { result: unknown = null; onload: any = null; onerror: any 
 
 /* ── the provider, and the launcher's PIN and look routes ── */
 const given: any[] = [], confirmed: any[] = [];
+/** A proof's own provider, asked first. */
+let route: ((url: string, init: any) => Response | Promise<Response> | null) | null = null;
+/** How many times a PIN was looked at, and a gate those looks wait at. */
+let looked = 0, lookGate: Promise<void> | null = null;
+const subtle = globalThis.crypto.subtle, plainDerive = subtle.deriveBits.bind(subtle);
+(subtle as any).deriveBits = async (...a: any[]) => { looked++; await lookGate; return (plainDerive as any)(...a); };
+const answerOf = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
 const MADE = picture(1.3, 64, 36), PIN = '2468';
 const provider = { calls: [] as Array<{ url: string; body: any }>, mode: 'ok' as 'ok' | 'hang', ticks: 3e8 };
 const stray: string[] = [];
@@ -69,6 +79,7 @@ let pinSet = false;
 g.fetch = (async (input: any, init?: any) => {
   const url = String(input);
   if (url.startsWith('data:')) return nativeFetch(input, init);
+  const own = route?.(url, init); if (own) return own;
   if (url === '/launcher/tai/preferences/gallery-pin') return new Response(JSON.stringify(pinSet ? pinRecord : { configured: false }));
   if (url === '/v1/images/generations' || url === '/v1/images/edits') {
     provider.calls.push({ url, body: typeof init?.body === 'string' ? JSON.parse(init.body) : null });
@@ -91,13 +102,17 @@ await act(async () => root.render(React.createElement(Probe)));
 
 /* ── the desk LocAI's page registers ── */
 const spoken: any[] = [];
-let speakHow: 'ok' | 'hang' | 'hang-known' = 'ok';
+let speakHow: 'ok' | 'hang' | 'hang-known' | 'unknown-cost' | 'no-receipt' = 'ok';
+const NO_KEYS = { xai: 'made-up-key', openai: 'made-up-key', gemini: '', zai: '', alibaba: null as any };
+let makeKeys = NO_KEYS;
 const books: Array<{ provider: string; model: string; usd: number | null }> = [], askedBooks: number[] = [];
 const deskDeps: DeskDeps = {
-  keys: () => ({ xai: 'made-up-key', openai: 'made-up-key', gemini: '', zai: '', alibaba: null }), openaiKey: () => '', hasKeyFor: s => s === 'xai' || s === 'gemini',
+  keys: () => makeKeys, openaiKey: () => '', hasKeyFor: s => s === 'xai' || s === 'gemini',
   speak: async a => {
     spoken.push(a);
     a.onChunk('A made-up ');
+    if (speakHow === 'unknown-cost') { a.onCost?.(0, { confidence: 'unknown', source: 'made-up' } as never); return; }
+    if (speakHow === 'no-receipt') { a.onCost?.(0); return; }
     if (speakHow !== 'ok') {
       await new Promise<void>(r => (a.signal.aborted ? r() : a.signal.addEventListener('abort', () => r(), { once: true })));
       const e = new DOMException('Aborted', 'AbortError') as any;
@@ -116,12 +131,12 @@ const freshDesk = () => { desk.close(); desk = createWorldsDesk(deskDeps); setWo
 const START = Date.UTC(2031, 0, 5, 12), PAGE = 'http://localhost:5173';
 const closers: Array<() => Promise<void> | void> = [], dirs: string[] = [];
 const freePort = () => new Promise<number>(r => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address() as { port: number }; s.close(() => r(port)); }); });
-async function rig({ tabAck = 1500 } = {}) {
+async function rig({ tabAck = 1500, windowBack = 5000 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'pocket-worlds-')); dirs.push(dir);
   const R: any = { dir, t: START, prefs: {} as Record<string, string>, lines: [] as any[] };
   const now = () => R.t, egress = zeroEgressReader(() => R.prefs);
   let localPort = 0;
-  R.link = createTiaLink({ dir, version: '1.0.0', now, egress, times: { pingEvery: 60_000, egressLook: 15, tabAck, settle: 5, lastWords: 100 } as any,
+  R.link = createTiaLink({ dir, version: '1.0.0', now, egress, times: { pingEvery: 60_000, egressLook: 15, tabAck, settle: 5, lastWords: 100, windowBack } as any,
     guard: (req: any) => { const gate = ingressDecision(req, { port: localPort }); return gate.ok ? guardRequest(req) : gate; },
     setZeroEgress: async () => { R.zero(true); R.link.prefChanged(CLOUD_PREFS_KEY, R.prefs[CLOUD_PREFS_KEY]); } } as any);
   R.zero = (on: boolean) => { R.prefs[CLOUD_PREFS_KEY] = JSON.stringify({ zeroEgress: on }); };
@@ -154,21 +169,21 @@ const fetchFor = (R: any): typeof fetch => ((input: any, init: any = {}) => (asy
   const r = await door(R, String(input), { method: init.method ?? 'GET', body, headers: { ...(typeof body === 'string' ? { 'Content-Type': 'application/json' } : {}), ...(init.headers ?? {}) } });
   return new Response(new Uint8Array(r.bytes), { status: r.status });
 })()) as typeof fetch;
-interface Net { sent: any[]; got: any[]; incoming: ((m: any) => any) | null }
+interface Net { sent: any[]; got: any[]; incoming: ((m: any) => any) | null; /** false: what he sends is lost on the way */ outgoing?: (m: any) => boolean; lines?: any[] }
 function socketFor(R: any, net: Net) {
   return class {
     readyState = 0; onopen: any = null; onmessage: any = null; onclose: any = null; onerror: any = null; private line: any = null; private gone = false;
     constructor(_url: string, protocols: string[]) {
       void openLine({ port: R.port, protocols, headers: phoneHeaders() }).then((line: any) => {
         if (line.status !== 101 || this.gone) { line.cut?.(); this.readyState = 3; this.onclose?.({ code: 1006, reason: '' }); return; }
-        this.line = line; R.lines.push(line);
+        this.line = line; R.lines.push(line); (net.lines ??= []).push(line);
         const push = line.got.push.bind(line.got);
         line.got.push = (m: any) => { const n = push(m); const out = net.incoming ? net.incoming(structuredClone(m)) : m; if (out) { net.got.push(out); this.onmessage?.({ data: JSON.stringify(out) }); } return n; };
         void line.closed.then(({ code, reason }: any) => { this.readyState = 3; this.onclose?.({ code, reason }); });
         this.readyState = 1; this.onopen?.({});
       }, () => { this.readyState = 3; this.onclose?.({ code: 1006, reason: '' }); });
     }
-    send(s: string) { net.sent.push(JSON.parse(s)); this.line.raw(s); }
+    send(s: string) { const m = JSON.parse(s); if (net.outgoing && !net.outgoing(m)) return; net.sent.push(m); this.line.raw(s); }
     close(code = 1000) { this.gone = true; this.readyState = 3; if (this.line) void this.line.close(code); }
   };
 }
@@ -179,13 +194,13 @@ async function pairPhone(R: any, name = 'iPhone'): Promise<PocketDevice> {
   return finishPairing(pending, { f, every: 5 });
 }
 /** A paired phone on a line of its own, opened by hand. */
-async function handLine(R: any, device: PocketDevice) {
+async function handLine(R: any, device: PocketDevice, hello: Record<string, unknown> = {}) {
   const line: any = await openLine({ port: R.port, headers: phoneHeaders() });
   assert.equal(line.status, 101); R.lines.push(line);
-  line.send('hello', helloBody({ device: device.id }));
+  line.send('hello', helloBody({ device: device.id, ...hello }));
   const challenge = await line.until((m: any) => m.type === 'challenge', 'the challenge');
   line.send('proof', { signature: await signText(device.keys, proofText(challenge.body.nonce, device.id, challenge.epoch)) });
-  await line.until((m: any) => m.type === 'welcome', 'the welcome');
+  line.welcome = await line.until((m: any) => m.type === 'welcome', 'the welcome');
   return line;
 }
 
@@ -194,6 +209,9 @@ let turns: any[] = [], mode = 'qwen-apple', n = 0;
 const subs = new Set<() => void>(), changed = () => { for (const f of [...subs]) f(); };
 const submitted: Array<{ text: string; origin: any }> = [];
 let endWindow: (() => void) | null = null, windows = 0;
+const windowSockets: any[] = [];
+/** While set, the window's line does not come back. */
+let windowGate: Promise<void> | null = null;
 async function openWindow(R: any) {
   const deps: DesktopLinkDeps = {
     session: () => ({ sessionId: 'window-session', state: 'idle', mode, activeResponseId: null, turns: turns.map(t => ({ ...t })) }) as unknown as TaiSessionV1,
@@ -208,8 +226,8 @@ async function openWindow(R: any) {
     idleRetryMs: 200,
   };
   const Native = globalThis.WebSocket as any;
-  function PageSocket(url: string, protocols: string[]) { return new Native(url, { protocols, headers: { Origin: PAGE } }); }
-  endWindow = startDesktopLink(deps, { WebSocketImpl: PageSocket as never, times: { backFirst: 20, backMost: 80 }, where: async () => ({ url: `ws://127.0.0.1:${R.localPort}${LINK.path.local}`, protocols: [LINK.subprotocol, `${LINK.ticketPrefix}${await R.ticket()}`] }) });
+  function PageSocket(url: string, protocols: string[]) { const ws = new Native(url, { protocols, headers: { Origin: PAGE } }); windowSockets.push(ws); return ws; }
+  endWindow = startDesktopLink(deps, { WebSocketImpl: PageSocket as never, times: { backFirst: 20, backMost: 80 }, where: async () => (await windowGate, { url: `ws://127.0.0.1:${R.localPort}${LINK.path.local}`, protocols: [LINK.subprotocol, `${LINK.ticketPrefix}${await R.ticket()}`] }) });
   windows++;
   await until(() => desktopLink().status.state === 'ready' && R.link.view().composer && R.link.view().windows === 1, `the window on the line (${desktopLink().status.why})`);
 }
@@ -634,6 +652,253 @@ await proof('without_notes_cuts_exif_iptc_and_comments_and_keeps_the_picture', '
   assert.ok(out.equals(Buffer.concat([soi, app0, app2, dqt, scan])), out.toString('hex'));
   const png = new Uint8Array(bytesOf(OLD)); assert.ok(Buffer.from(withoutNotes(png)).equals(Buffer.from(png)), 'not a JPEG: as it was');
 });
+
+/* ── after the review of 625ff978 ── */
+/** A paired phone whose answers are given up on soon, and whose way back can be held. */
+async function phoneOn(R: any, name = 'iPhone') {
+  const device = await pairPhone(R, name), net: Net = { sent: [], got: [], incoming: null }, back = { gate: null as Promise<void> | null }, plain = fetchFor(R);
+  const f = (async (i: any, o: any) => { if (String(i) === LINK.path.remote) await back.gate; return plain(i, o); }) as typeof fetch;
+  const link = createPocketLink({ device, version: '1.0.0', host: 'mac.tailnet-1234.ts.net', secure: false, f, client: { WebSocketImpl: socketFor(R, net) as any, times: { backFirst: 20, backMost: 60, answer: 250 } } });
+  closers.unshift(() => link.stop()); link.start();
+  await until(() => link.view().line.state === 'ready' && link.view().spend, 'a phone on the line');
+  const away = async () => { let open!: () => void; back.gate = new Promise<void>(r => { open = r; }); await net.lines!.at(-1).cut(); await until(() => link.view().line.state !== 'ready', 'the line to drop'); return async () => { back.gate = null; open(); await until(() => link.view().line.state === 'ready', 'the line back'); }; };
+  return { device, link, net, away, contract: () => link.view().composer!.contract };
+}
+/** A window written here: it answers what it is told to, and says what it is told to. */
+async function scripted(R: any, answers: Record<string, unknown>, id = 'window-scripted-0001') {
+  const line: any = await openLine({ port: R.localPort, path: LINK.path.local, protocols: [LINK.subprotocol, `${LINK.ticketPrefix}${await R.ticket()}`], headers: { Host: `127.0.0.1:${R.localPort}`, Origin: PAGE } });
+  R.lines.push(line);
+  let at = 0;
+  line.socket.on('data', () => queueMicrotask(() => { while (at < line.got.length) { const m = line.got[at++]; if (m.type !== 'tab.request') continue; const { requestId, kind } = m.body; if (!answers[kind]) continue; line.send('tab.ack', { requestId }); line.send('tab.result', { requestId, ...(answers[kind] as object) }); } }));
+  line.send('hello', helloBody({ window: { id, mind: true, visible: true, capabilities: [...TAB_CAPABILITIES] } }));
+  await line.until((m: any) => m.type === 'welcome', 'welcome');
+  line.publish = async (type: string, body: unknown) => { const k = line.of('pong').length; line.send('tab.publish', { type, body }); line.send('ping'); await line.until(() => line.of('pong').length > k, 'pong'); };
+  return line;
+}
+const holdProvider = () => { let open!: () => void; const gate = new Promise<void>(r => { open = r; }); route = (url, init) => (url === '/v1/images/generations' ? gate.then(() => { route = null; return g.fetch(url, init); }) : null); return () => open(); };
+
+const N = await rig();
+await openWindow(N);
+const A = await phoneOn(N, 'iPhone'), B = await phoneOn(N, 'Other iPhone');
+const watcher = await handLine(N, await pairPhone(N, 'Watcher'));
+const endedAtMac = (id: string) => watcher.until((m: any) => /\.done$/.test(m.type) && (m.body.makeId ?? m.body.askId) === id, `the Mac to end ${id}`);
+
+await proof('a_lost_answer_is_unsure_until_home_says_and_is_never_a_second_charge', 'pocket/link.ts begin; state.ts asked/reconciled; client.ts works; tia-link.mjs worksOf', async () => {
+  const P = A;
+  // (a) Home took it; its answer was lost.
+  let release = holdProvider(), id = newId();
+  P.net.incoming = m => (m.type === 'ack' && m.body.id === id ? null : m);
+  const calls = provider.calls.length;
+  const a = await P.link.begin('make', makeBody(P.contract()), id);
+  assert.equal(a.code, 'failed'); let w = P.link.view().works[id]!; assert.deepEqual([w.done, w.unsure, w.asking], [false, true, false]);
+  let back = await P.away(); await back();
+  assert.equal(P.net.got.filter(m => m.type === 'welcome').at(-1).body.works.find((x: any) => x.id === id).state, 'running');
+  await until(() => !P.link.view().works[id]!.unsure, 'it to be known as running'); assert.equal(P.link.view().works[id]!.done, false);
+  release(); w = await done(P.link, id); assert.equal(w.ok, true, w.line);
+  // (b) It ended while he was away: the welcome alone ends it, with its pictures.
+  release = holdProvider(); id = newId();
+  P.net.incoming = m => (m.type === 'make.done' || (m.type === 'ack' && m.body.id === id) ? null : m);
+  await P.link.begin('make', makeBody(P.contract()), id);
+  back = await P.away(); release(); await endedAtMac(id); await back();
+  w = await done(P.link, id); assert.equal(w.ok, true, w.line); assert.equal(w.pictures!.length, 1); assert.match(w.pictures![0]!.thumb!, /^data:image\//);
+  assert.equal(provider.calls.length, calls + 2, 'each was made once');
+  // (d) Another of his phones naming the same id learns nothing of it.
+  const other = await handLine(N, await pairPhone(N, 'Third'), { works: [id] });
+  assert.deepEqual(other.welcome.body.works, [{ id, state: 'unknown' }]); other.cut();
+  // (c) It never got there.
+  P.net.incoming = null; id = newId();
+  P.net.outgoing = m => m.type !== 'make';
+  const before = await untouched();
+  assert.equal((await P.link.begin('make', makeBody(P.contract()), id)).code, 'failed'); assert.equal(P.link.view().works[id]!.unsure, true);
+  back = await P.away(); P.net.outgoing = undefined; await back();
+  w = await done(P.link, id); assert.deepEqual([w.ok, w.line], [false, 'It did not reach your Mac. Nothing was sent.']);
+  assert.equal(provider.calls.length, before.calls);
+});
+
+await proof('stop_before_it_began_means_it_never_begins', 'tia-link.mjs stop/halted; pocket/link.ts halt', async () => {
+  let open!: () => void, priced = 0; const gate = new Promise<void>(r => { open = r; });
+  setWorldsDesk({ ...desk, quote: async b => { priced++; await gate; return desk.quote(b); } });
+  try {
+    const before = await untouched(), id = newId();
+    const asking = A.link.send('make', makeBody(A.contract()), id);
+    await until(() => priced, 'the quote to be asked');
+    const s = await A.link.halt(id);
+    assert.equal(s.ok, true, JSON.stringify(s)); assert.equal(s.result!.stopped, 'before it began');
+    open(); const a = await asking;
+    assert.deepEqual([a.ok, a.reason], [false, 'Stopped. Nothing was sent.']);
+    assert.deepEqual(await untouched(), before);
+  } finally { open(); setWorldsDesk(desk); }
+  // One Home never began, while nobody knows whether it did: Stop ends it here.
+  const id = newId(); A.net.outgoing = m => m.type !== 'make';
+  await A.link.begin('make', makeBody(A.contract()), id); A.net.outgoing = undefined;
+  assert.equal(A.link.view().works[id]!.unsure, true);
+  assert.equal((await A.link.halt(id)).ok, true);
+  const w = A.link.view().works[id]!; assert.deepEqual([w.done, w.stopped, w.line], [true, true, 'Stopped. Nothing was sent.']);
+});
+
+await proof('a_maker_that_had_it_and_failed_is_never_nothing', 'worldsMake.ts accepted (veo, wan); worldsDesk.ts make lost/booked', async () => {
+  const veo = now.generate.models.find(m => m.provider === 'gemini' && m.model === 'veo-3.1-lite-generate-preview')!, wan = now.generate.models.find(m => m.model === 'wan2.7-t2v')!;
+  makeKeys = { ...NO_KEYS, gemini: 'made-up-key', alibaba: { apiKey: 'made-up-key', config: {}, deployment: { region: 'ap-northeast-1', workspaceId: 'made-up', baseUrl: 'https://made-up.invalid' } } };
+  const realTimeout = g.setTimeout; g.setTimeout = (f: any, ms?: number, ...a: any[]) => realTimeout(f, ms === 5000 ? 1 : ms, ...a);   // Veo's own pause between looks
+  try {
+    for (const m of [veo, wan]) for (const taken of [true, false]) {
+      route = (url, init) => {
+        const submit = /predictLongRunning|video-synthesis/.test(url);
+        if (submit) return taken ? answerOf({ name: 'operations/made-up', output: { task_id: 'made-up-task' } }) : answerOf({ error: { message: 'made-up refusal' }, message: 'made-up refusal' }, 400);
+        if (url.includes('/tasks/')) return answerOf({ message: 'made-up poll failure' }, 403);
+        if (url.includes('operations/made-up')) return Promise.reject(new Error('made-up poll failure'));
+        return null;
+      };
+      const booked = books.length, before = await spendNow(A.link), id = newId(), what = `${m.model}, ${taken ? 'taken' : 'refused at the door'}`;
+      const a = await A.link.send('make', { contract: A.contract(), request: { provider: m.provider, model: m.model, prompt: 'a made-up clip', values: {} as never, sources: [] } }, id);
+      assert.equal(a.ok, true, `${what}: ${JSON.stringify(a)}`);
+      const w = await done(A.link, id), after = await spendNow(A.link);
+      assert.equal(w.ok, false, what); near(after.heldUsd, 0, what);
+      if (taken) {
+        assert.equal(w.spentUsd, null, what);
+        near(after.spentUsd - before.spentUsd, (a.result!.usd as number | undefined) ?? 0.25, `${what}: what was held`);
+        assert.deepEqual(books.slice(booked), [{ provider: m.provider, model: m.model, usd: null }], what);
+      } else { assert.equal(w.spentUsd, 0, what); near(after.spentUsd, before.spentUsd, what); assert.equal(books.length, booked, what); }
+    }
+  } finally { g.setTimeout = realTimeout; route = null; makeKeys = NO_KEYS; }
+});
+
+await proof('an_answer_nobody_can_price_settles_at_the_hold', 'worldsDesk.ts ask spend/known', async () => {
+  try {
+    for (const how of ['unknown-cost', 'no-receipt', 'ok'] as const) {
+      speakHow = how;
+      const before = await spendNow(A.link), id = newId(), a = await A.link.send('ask', askBody(A.contract()), id);
+      assert.equal(a.ok, true, JSON.stringify(a));
+      const w = await done(A.link, id), after = await spendNow(A.link); near(after.heldUsd, 0, how);
+      if (how === 'ok') { near(w.spentUsd!, 0.0021, how); near(after.spentUsd - before.spentUsd, 0.0021, how); }
+      else { assert.equal(w.spentUsd, null, how); near(after.spentUsd - before.spentUsd, a.result!.usd as number, `${how}: the hold, not 0`); }
+    }
+  } finally { speakHow = 'ok'; }
+});
+
+await proof('a_pin_is_counted_as_sent_opens_one_phone_and_pictures_go_to_one_phone', 'worldsGallery.ts phone/judging; tia-link.mjs asToldTo make.done', async () => {
+  pinSet = true; resetGalleryLockForTests(); await loadGalleryLock(); freshDesk();
+  let open!: () => void, reached = 0; lookGate = new Promise<void>(r => { open = r; }); looked = 0;
+  const real = desk.gallery; setWorldsDesk({ ...desk, gallery: (k, b) => { if (k === 'unlock') reached++; return real(k, b); } });
+  try {
+    const all = Array.from({ length: 60 }, (_, i) => A.link.send('gallery.unlock', { pin: i === 30 ? PIN : String(1000 + i) }, newId()));
+    await until(() => reached === 60, 'all sixty to reach the window');
+    assert.ok(looked <= 5, `${looked} of 60 were looked at`);
+    open(); const answers = await Promise.all(all);
+    assert.equal(answers.filter(a => a.ok).length, 0, 'none opened it');
+    assert.equal((await A.link.send('gallery.days', {})).code, 'locked');
+  } finally { open(); lookGate = null; setWorldsDesk(desk); }
+  freshDesk();
+  assert.equal((await A.link.send('gallery.unlock', { pin: PIN })).ok, true);
+  assert.equal((await A.link.send('gallery.days', {})).ok, true);
+  assert.equal((await B.link.send('gallery.days', {})).code, 'locked', 'the other phone');
+  assert.equal((await B.link.send('gallery.open', { id: 'old-1' })).code, 'locked');
+  pinSet = false; resetGalleryLockForTests(); freshDesk();
+  // What was made goes to the phone that asked: live, and when the other comes back for what it missed.
+  for (const how of ['live', 'resumed'] as const) {
+    const back = how === 'resumed' ? await B.away() : null, id = newId(), mark = B.net.got.length;
+    await A.link.send('make', makeBody(A.contract()), id);
+    assert.equal((await done(A.link, id)).pictures!.length, 1);
+    await back?.();
+    await until(() => B.net.got.slice(mark).some(m => m.type === 'make.done' && m.body.makeId === id), `the other phone to hear, ${how}`);
+    if (back) assert.equal(B.link.view().line.resumed, 'delta');
+    for (const m of B.net.got.slice(mark).filter(m => m.type === 'make.done' && m.body.makeId === id)) assert.deepEqual(m.body.pictures, [], how);
+    assert.ok(!JSON.stringify(B.net.got.slice(mark)).includes('data:image/'), how);
+  }
+});
+
+await proof('a_window_whose_line_breaks_keeps_its_work_and_the_end_counts_once', 'tia-link.mjs gone/welcome/noteEnd; desktopLink.ts ends', async () => {
+  const drop = async () => { let open!: () => void; windowGate = new Promise<void>(r => { open = r; }); windowSockets.at(-1).close(); await until(() => N.link.view().windows === 0, 'the window’s line to drop'); return () => { windowGate = null; open(); }; };
+  const release = holdProvider(), id = newId(), before = await spendNow(A.link), mark = A.net.got.length;
+  const a = await A.link.send('make', makeBody(A.contract()), id); assert.equal(a.ok, true, JSON.stringify(a));
+  const come = await drop();
+  near((await spendNow(A.link)).heldUsd, PRICE, 'the hold stays'); assert.equal(A.link.view().works[id]?.done ?? false, false);
+  const booked = books.length; release(); await until(() => books.length > booked, 'it to be made while the line is down');
+  await idbGetAll('meta:'); await new Promise(r => setTimeout(r, 40));   // said while nobody hears
+  near((await spendNow(A.link)).heldUsd, PRICE, 'still held');
+  come(); await until(() => N.link.view().windows === 1, 'the window back');
+  const w = await done(A.link, id); assert.equal(w.ok, true, w.line); near(w.spentUsd!, 0.03, 'the real cost');
+  const again = await drop(); again(); await until(() => N.link.view().windows === 1 && desktopLink().status.state === 'ready', 'back once more');
+  await A.link.send('spend', {});
+  const after = await spendNow(A.link); near(after.heldUsd, 0, 'nothing held'); near(after.spentUsd - before.spentUsd, 0.03, 'once');
+  assert.equal(A.net.got.slice(mark).filter(m => m.type === 'make.done' && m.body.makeId === id).length, 1, 'told once');
+});
+
+await proof('a_window_that_does_not_come_back_is_lost_after_the_wait', 'tia-link.mjs gone windowBack/workLost', async () => {
+  const R = await rig({ windowBack: 400 }), rest = { schema: 'composer/1' }, c = createHash('sha256').update(canonicalJson(rest)).digest('hex');
+  const w = await scripted(R, { 'work.quote': { ok: true, result: { usd: 0.2 } }, make: { ok: true } });
+  await w.publish('composer', { contract: c, ...rest });
+  const p = await phoneOn(R), id = newId();
+  assert.equal((await p.link.send('make', makeBody(c), id)).ok, true);
+  w.cut(); await until(() => R.link.view().windows === 0, 'the line to drop');
+  near((await spendNow(p.link)).heldUsd, 0.2, 'waited for');
+  const x = await done(p.link, id); assert.deepEqual([x.ok, x.spentUsd], [false, null]);
+  const s = await spendNow(p.link); near(s.heldUsd, 0, 'nothing held'); near(s.spentUsd, 0.2, 'counted as held');
+});
+
+await proof('a_phones_own_brain_sees_as_the_macs_list_says_now', 'link-rules.mjs phoneBrain/brainsFor; mindSide.ts brainsNow', async () => {
+  const id = 'paid:claude-made-up', old = { to: 'Made-up paid', ready: true }, moved = { to: 'nobody now', ready: false, why: 'Made-up reason.' };
+  const raw = { id, name: 'Made-up paid', choice: { model: 'claude-made-up', level: 'high', maxOutput: 100 }, sees: old };
+  assert.equal((phoneBrain(raw) as any).sees, undefined);
+  const R = await rig();
+  const list = (sees: unknown) => ({ chosen: { id: 'local', name: 'Local', paid: false }, sees: { to: 'Local', ready: true }, list: [{ id, name: 'Made-up paid', paid: true, sees }] });
+  const w = await scripted(R, { 'brain.pick': { ok: true, result: { phone: raw } } });
+  await w.publish('brains', list(old));
+  const p = await phoneOn(R);
+  const a = await p.link.send('brain.pick', { brain: id }); assert.equal(a.ok, true, JSON.stringify(a));
+  await until(() => p.link.view().brains?.chosen.yours, 'its own brain'); assert.deepEqual(p.link.view().brains!.sees, old);
+  await w.publish('brains', list(moved));
+  await until(() => p.link.view().brains!.sees?.ready === false, `what the Mac says now: ${JSON.stringify(p.link.view().brains!.sees)}`);
+  assert.deepEqual(p.link.view().brains!.sees, moved);
+  setPaidBrainAllowed(true);
+  const paid = brainsNow('qwen-apple').list.filter(b => b.paid);
+  assert.ok(paid.length); assert.ok(paid.every(b => b.sees && typeof b.sees.to === 'string'), 'the mind says where each paid one would look');
+});
+
+await proof('sixteen_pictures_for_a_composer_48_mb_in_all_and_she_takes_one', 'link-look.mjs EACH/LOOK_HELD_BYTES; tia-link.mjs spending looks.take', async () => {
+  const at = (bytes: Buffer, to: 'her' | 'composer', size = bytes.length) => A.link.send('look', { source: 'phone', for: to, sha256: hashOf(bytes), bytes: size, type: 'image/jpeg', width: 4, height: 3 });
+  const send = (url: string, b: Buffer) => door(N, url, { method: 'POST', body: b, headers: { 'Content-Type': 'image/jpeg' } });
+  const one = jpegBytes([], 'for-her-1'), two = jpegBytes([], 'for-her-2');
+  const h1 = await at(one, 'her'), h2 = await at(two, 'her'); assert.equal(h1.ok && h2.ok, true);
+  assert.equal((await send(h1.result!.url as string, one)).status, 404, 'she takes one');
+  const pics = Array.from({ length: 16 }, (_, i) => jpegBytes([], `source-${i}`)), urls: string[] = [];
+  for (const p of pics) { const a = await at(p, 'composer'); assert.equal(a.ok, true, JSON.stringify(a)); urls.push(a.result!.url as string); }
+  const ids: string[] = [];
+  for (let i = 0; i < 16; i++) { const r = await send(urls[i]!, pics[i]!); assert.equal(r.status, 202, `picture ${i}: ${JSON.stringify(r.json)}`); ids.push(r.json.picture); }
+  const many = now.generate.models.find(m => m.controls && m.provider === 'openai' && m.sources!.max >= 16)!;
+  let parts = 0;
+  route = (url, init) => (url === '/openai/v1/images/edits' ? (parts = (init.body as FormData).getAll('image[]').length, answerOf({ data: [{ b64_json: MADE.split(',')[1] }] })) : null);
+  try {
+    const id = newId(), a = await A.link.send('make', { contract: A.contract(), request: { provider: many.provider, model: many.model, prompt: 'made-up', values: {} as never, sources: ids.map(picture => ({ picture })) } }, id);
+    assert.equal(a.ok, true, JSON.stringify(a)); const w = await done(A.link, id); assert.equal(w.ok, true, w.line); assert.equal(parts, 16);
+  } finally { route = null; }
+  const big = 6 * 1024 * 1024;
+  for (let i = 0; i < 8; i++) assert.equal((await B.link.send('look', { source: 'phone', for: 'composer', sha256: hashOf(pics[i]!), bytes: big, type: 'image/jpeg', width: 4, height: 3 })).ok, true, `${i + 1} of 6 MB`);
+  const over = await B.link.send('look', { source: 'phone', for: 'composer', sha256: hashOf(pics[8]!), bytes: big, type: 'image/jpeg', width: 4, height: 3 });
+  assert.equal(over.ok, false); assert.match(over.reason!, /too large together/);
+});
+
+/* Last: an original over the line's size. */
+const HUGE = `data:image/png;base64,${bytesOf(OLD).toString('base64')}${'A'.repeat(LINK.maxLocalMessageBytes)}`;
+await idbPut('meta:huge', JSON.stringify(rec('huge', T0 + DAY))); await idbPut('thumb:huge', OLD); await idbPut('out:huge', HUGE);
+await proof('an_original_too_large_for_the_line_goes_smaller_and_says_so', 'worldsGallery.ts open large', async () => {
+  await until(async () => ((await A.link.send('gallery.redo', { id: 'huge' })).ok), 'the record');
+  const small = picture(2, 48, 32), plain = document.createElement;
+  document.createElement = ((tag: string, o?: any) => (tag === 'canvas' ? { width: 0, height: 0, getContext: () => ({ drawImage() {} }), toDataURL: () => small } : plain(tag, o))) as typeof document.createElement;
+  try {
+    const a = await A.link.send('gallery.open', { id: 'huge', full: true });
+    assert.equal(a.ok, true, JSON.stringify(a)); assert.equal(a.result!.whole, false);
+    assert.ok((await door(N, a.result!.url as string)).bytes.equals(bytesOf(small)));
+  } finally { document.createElement = plain; }
+});
+await proof('an_original_too_large_with_no_canvas_is_refused_in_words', 'worldsGallery.ts open large; idb.ts makeThumbnail fallback', async () => {
+  let closed: number | null = null; windowSockets.at(-1).addEventListener('close', (e: any) => { closed = e.code; });
+  const a = await A.link.send('gallery.open', { id: 'huge', full: true });
+  await new Promise(r => setTimeout(r, 30));
+  assert.equal(closed, null, `the window’s line was closed (${closed}) by a message too large for it; the phone heard ${a.code}`);
+  assert.equal(a.ok, false); assert.equal(a.code, 'refused', `${a.code}: ${a.reason}`); assert.match(a.reason!, /too large/);
+});
+watcher.cut();
 
 assert.deepEqual(stray.filter(u => !u.startsWith('/launcher/')), [], `no other request left: ${stray}`);
 for (const c of closers) await c();

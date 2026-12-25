@@ -69,8 +69,8 @@ export function picturesGoTo(mode: string | undefined, paid: string | null): Non
 export function brainsNow(mode?: string): LinkBrains {
   const live = mode ? REALTIME[mode] : undefined, paid = paidChoice(), deep = loadDeepBrainChoice();
   const id = live ? live.id : paid ? paidBrainId(paid.model) : mode === 'apple-intelligence' || mode === 'apple-local' ? APPLE_ID : deep === 'pcc' ? PCC_ID : deep === 'cloud-pro' ? CLOUD_PRO_ID : localModelOf(deep) ? localBrainId(deep) : PCC_ID;
-  const list: LinkBrains['list'] = brainList({ cloudPro: true }).map(({ id, name, kind, tint }) => ({ id, name, kind, tint, paid: kind === 'paid' }));
-  if (paidBrainAllowed()) for (const m of paidModels()) if (!list.some(b => b.id === paidBrainId(m.id))) list.push({ id: paidBrainId(m.id), name: m.label, kind: 'paid', tint: m.provider === 'anthropic' ? 'claude' : 'gemini', paid: true });
+  const list: LinkBrains['list'] = brainList({ cloudPro: true }).map(({ id, name, kind, tint }) => ({ id, name, kind, tint, paid: kind === 'paid', ...(kind === 'paid' ? { sees: picturesGoTo(mode, id.replace(/^paid:/, '')) } : {}) }));
+  if (paidBrainAllowed()) for (const m of paidModels()) if (!list.some(b => b.id === paidBrainId(m.id))) list.push({ id: paidBrainId(m.id), name: m.label, kind: 'paid', tint: m.provider === 'anthropic' ? 'claude' : 'gemini', paid: true, sees: picturesGoTo(mode, m.id) });
   return { chosen: { id, name: brainName(id) ?? id, paid: live ? live.paid : !!paid, ...(paid && !live ? { settings: { level: paid.level, maxOutput: paid.maxOutput, ...(paid.fast ? { fast: true } : {}), ...(paid.tools?.length ? { tools: paid.tools } : {}) } } : {}) }, ...(mode !== undefined && mode !== 'qwen-apple' ? { fixed: true } : {}), sees: picturesGoTo(mode, live ? null : paid?.model ?? null), list };
 }
 /** Today, in one line a thing: what is owed and what she noted. */
@@ -168,7 +168,7 @@ let roster: PocketRoster | null = null, asking = false;
           if (c.tools!.some(t => !now?.tools?.includes(t)) || (c.fast && !now?.fast)) return no('mac-only-loosen', 'A tool or a faster price is turned on at your Mac.');
           const admitted = admitPaidChoice(c), ready = paidReadinessOf(admitted);
           if (!ready.ready) return no('refused', ready.reason);
-          return { ok: true, result: { brain: id, phone: { id, name: m.label, choice: admitted, sees: picturesGoTo(mode, m.id) } } };
+          return { ok: true, result: { brain: id, phone: { id, name: m.label, choice: admitted } } };
         }
         if (d.where === 'home') return no('refused', 'A paid model is chosen while LocAI is open on your Mac.');
         setPaidChoice(c);

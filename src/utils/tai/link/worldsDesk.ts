@@ -82,19 +82,20 @@ export function createWorldsDesk(d: DeskDeps): WorldsDesk & { close(): void } {
   async function make(id: string, b: Fields, tell: TellWorld): Promise<MindAnswer> {
     const a = admitMake(b); if (!('job' in a)) return a;
     const sources = (obj(b.request).sources as Array<{ dataUri?: string; gallery?: string }> | undefined) ?? [], uris: string[] = [];
-    for (const s of sources) { let u = String(s.dataUri ?? ''); if (s.gallery) { const got = await gallery.gallery('open', { id: s.gallery, full: true }); if (!got.ok) return got; u = String(got.result?.dataUri ?? ''); } if (!/^data:image\/(?:jpeg|png|webp);base64,/.test(u)) return no('invalid', 'One of your pictures could not be read.'); uris.push(u); }
-    const stop = new AbortController(), charges: MakeCharge[] = []; running.set(id, stop); let last = 0;
+    for (const s of sources) { let u = String(s.dataUri ?? ''); if (s.gallery) { const got = await gallery.gallery('open', { id: s.gallery, full: true, device: b.device }); if (!got.ok) return got; u = String(got.result?.dataUri ?? ''); } if (!/^data:image\/(?:jpeg|png|webp);base64,/.test(u)) return no('invalid', 'One of your pictures could not be read.'); uris.push(u); }
+    const stop = new AbortController(), charges: MakeCharge[] = []; running.set(id, stop); let last = 0, taken = false;
     const job = { ...a.job, sources: uris }, step = (line: string, percent?: number) => { if (percent === undefined && Date.now() - last < 400) return; last = Date.now(); tell('make.progress', { makeId: id, line: line.slice(0, 200), ...(percent !== undefined ? { percent: Math.min(100, Math.max(0, percent)) } : {}) }); };
     void (async () => {
       step(job.video ? 'Filming' : 'Making it');
       try {
-        const entries = await (d.make ?? runMake)(job, d.keys(), { signal: stop.signal, step, charged: c => { charges.push(c); d.booked(job.provider, job.model, c); } }, a.usd);
+        const entries = await (d.make ?? runMake)(job, d.keys(), { signal: stop.signal, step, charged: c => { charges.push(c); d.booked(job.provider, job.model, c); }, accepted: () => { taken = true; } }, a.usd);
         const kept = await Promise.all(entries.map(e => small(e, job.video))); for (const k of kept) d.file({ ...k.entry, originSurface: k.entry.originSurface ?? 'iphone' });
         const whole = await filed(entries.map(e => e.id));
         tell('make.done', { makeId: id, ok: true, spentUsd: charges.length ? total(charges) : null, pictures: kept.map(k => k.picture), line: whole ? 'In your Gallery on your Mac' : 'Made. Your Gallery on your Mac has not filed it yet' });
       } catch (e) {
-        const stopped = stop.signal.aborted, lost = stopped || e instanceof TypeError;   // it had left, and nobody said what it cost
-        tell('make.done', { makeId: id, ok: false, ...(stopped ? { stopped: true } : {}), line: stopped ? 'Stopped. What the maker had begun may still be billed.' : String((e as Error)?.message ?? e).slice(0, 380), ...(charges.length ? { spentUsd: total(charges) } : lost ? { spentUsd: null } : { spentUsd: 0 }) });
+        const stopped = stop.signal.aborted, lost = !charges.length && (taken || stopped || e instanceof TypeError);   // the maker had it, or it had left, and nobody said what it cost: never told as nothing
+        if (lost) d.booked(job.provider, job.model, { usd: null });
+        tell('make.done', { makeId: id, ok: false, ...(stopped ? { stopped: true } : {}), line: stopped ? 'Stopped. What the maker had begun may still be billed.' : `${String((e as Error)?.message ?? e).slice(0, 330)}${lost && taken ? ' The maker had begun, so it may still be billed.' : ''}`, ...(charges.length ? { spentUsd: total(charges) } : lost ? { spentUsd: null } : { spentUsd: 0 }) });
       } finally { running.delete(id); }
     })();
     return { ok: true, result: { makeId: id, ...(a.usd !== null ? { usd: a.usd } : {}) } };
@@ -108,7 +109,9 @@ export function createWorldsDesk(d: DeskDeps): WorldsDesk & { close(): void } {
     const earlier = (conversationById(conversation)?.messages ?? [mine]).filter(x => (x.role === 'user' || x.role === 'assistant') && x.content.trim()).slice(-HISTORY - 1);
     running.set(id, stop); let text = '', sent = 0, timer: ReturnType<typeof setTimeout> | null = null, cost = 0, unknown = false, tokens = { inputTokens: 0, outputTokens: 0 }, receipt: UsageReceipt | undefined;
     const flush = () => { if (timer) clearTimeout(timer); timer = null; if (text.length > sent) { tell('ask.delta', { askId: id, text: text.slice(sent) }); sent = text.length; } };
-    const spend = (usd: number, r?: UsageReceipt) => { cost += usd; if (r) receipt = r; d.asked(provider, m.model, usd, { taskId: id, receipt: r }); };
+    const spend = (usd: number, r?: UsageReceipt) => { cost += usd; unknown ||= r ? usageSpendTruth(r).unresolved : !(usd > 0); if (r) receipt = r; d.asked(provider, m.model, usd, { taskId: id, receipt: r }); };
+    /** Null: part of it nobody could price, and what was held for it is the larger. */
+    const known = () => (unknown && cost <= (a.usd ?? 0.25) ? null : cost);
     const settle = (more: Partial<ChatMessage>) => patchConversation(conversation!, c => ({ messages: [...c.messages, { id: `a-${id}`, role: 'assistant', content: text, timestamp: Date.now(), requestedModel: m.model, effectiveModel: m.model, responseProvider: provider, elapsedMs: Date.now() - at, cost, ...tokens, ...(receipt ? { receipt } : {}), ...more } as ChatMessage] }));
     const limits = limitsOf(obj(b.request)), label = [m.label, v.effort ? String(v.effort) : ''].filter(Boolean).join(' · ');
     void (async () => {
@@ -118,11 +121,11 @@ export function createWorldsDesk(d: DeskDeps): WorldsDesk & { close(): void } {
           ...(typeof v.temperature === 'number' ? { temperature: v.temperature } : {}), ...(v.effort ? { effort: v.effort as never } : {}), ...(v.thinking === false ? { thinkingMode: 'off' as const } : {}), ...(v.fast === true ? { speed: 'fast' as const } : {}), capIsDefault: true,
           tools: Object.fromEntries((v.tools as string[]).map(t => [t, true])) as never, identity: { conversationKey: conversation!, turnIds: earlier.map(x => x.id), newTurnId: `a-${id}`, newUserText: a.text } as never,
           trace: { actionId: id, surface: 'interact', kind: 'initial', ...(limits.hardStopUsd !== null ? { budget: { id, ceilingUsd: limits.hardStopUsd, allowUnknownPricing: limits.unknownOk } as never } : {}) } });
-        flush(); settle({}); tell('ask.done', { askId: id, ok: true, text, label, spentUsd: cost, conversation: conversation! });
+        flush(); settle({}); tell('ask.done', { askId: id, ok: true, text, label, spentUsd: known(), conversation: conversation! });
       } catch (e) {
-        const left = takeInterruptedUsage(e), stopped = stop.signal.aborted || (e as Error)?.name === 'AbortError'; if (left) { const t = usageSpendTruth(left); unknown = t.unresolved; spend(t.knownUsd, left); }
+        const left = takeInterruptedUsage(e), stopped = stop.signal.aborted || (e as Error)?.name === 'AbortError'; if (left) spend(usageSpendTruth(left).knownUsd, left);
         flush(); if (text.trim()) settle({ costEstimated: true } as Partial<ChatMessage>);
-        tell('ask.done', { askId: id, ok: false, text, label, ...(stopped ? { stopped: true, line: 'Stopped' } : { line: String((e as Error)?.message ?? e).slice(0, 380) }), spentUsd: unknown ? null : cost, conversation: conversation! });
+        tell('ask.done', { askId: id, ok: false, text, label, ...(stopped ? { stopped: true, line: 'Stopped' } : { line: String((e as Error)?.message ?? e).slice(0, 380) }), spentUsd: known(), conversation: conversation! });
       } finally { running.delete(id); }
     })();
     return { ok: true, result: { askId: id, conversation, ...(a.usd !== null ? { usd: a.usd } : {}) } };

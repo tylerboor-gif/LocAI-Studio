@@ -7,7 +7,7 @@ import { createTiaLinkClient, newIntentId, type Ack, type LinkClientOptions, typ
 import { LINK, approvalRecord, approveText, canonicalJson, type EventBodies, type IntentBodies, type IntentType, type LinkApproval, type LinkEvent } from '../utils/tai/link/protocol';
 import { shownText } from '../../scripts/remote/link-rules.mjs';
 import { hex, sha256, signProof, signText, type PocketDevice } from './deviceKey';
-import { EMPTY, reduce, type PocketState, type Sending } from './state';
+import { asked, EMPTY, reduce, type PocketState, type Sending } from './state';
 
 /** Why Home's door is shut, asked over plain HTTPS: a browser does not tell a page why its WebSocket was refused. */
 export type Door = 'open' | 'zero-egress' | 'off' | 'identity' | 'unreachable' | 'other';
@@ -36,7 +36,7 @@ export function createPocketLink(o: PocketLinkOptions) {
     return to === 'open' ? { url: `${secure ? 'wss' : 'ws'}://${host}${LINK.path.remote}`, protocols: [LINK.subprotocol] } : null;
   }
   const client = createTiaLinkClient({
-    where, composer: () => state.composer?.contract ?? null, app: { name: 'TIA for iPhone', version: o.version }, device: o.device.id, sign: text => signText(o.device.keys, text),
+    where, composer: () => state.composer?.contract ?? null, works: () => Object.values(state.works).filter(w => !w.done && !w.asking).map(w => w.id), app: { name: 'TIA for iPhone', version: o.version }, device: o.device.id, sign: text => signText(o.device.keys, text),
     onEvent: e => { if (VOICE.has(e.type)) { o.onVoice?.(e as never); return; } state = reduce(state, e); if ((e.type === 'response.completed' || e.type === 'make.done' || e.type === 'ask.done') && e.body.spentUsd !== undefined) void lookSpend(); o.onEvent?.(e); tell(); },
     onStatus: s => { if (s.state === 'ready') void lookSpend(); if (s.why === 'zero-egress' || s.why === 'off') door = s.why; tell(); },
     ...o.client,
@@ -50,6 +50,16 @@ export function createPocketLink(o: PocketLinkOptions) {
     start: () => client.start(), stop: () => client.stop(), wake: () => client.wake(), lastSeq: () => client.lastSeq(),
     view: () => view, subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
     send: <T extends IntentType>(type: T, body: IntentBodies[T], id?: string): Promise<Ack> => client.send(type, body, id), tell: <T extends IntentType>(type: T, body: IntentBodies[T]) => client.tell(type, body), lookSpend,
+    /** A make or an ask. It stands among his works from the moment he asks, and it is over only when Home says so: an answer that never came is not a no, or he would pay
+     *  for it twice. */
+    async begin<T extends 'make' | 'ask'>(type: T, body: IntentBodies[T], id: string): Promise<Ack> {
+      const note = (p: Parameters<typeof asked>[2]) => { state = asked(state, id, p); tell(); }; note({ asking: true });
+      const a = await client.send(type, body, id), over = state.works[id]?.done;
+      if (a.ok) note({ asking: false }); else if (a.code === 'failed') note(over ? { asking: false } : { asking: false, unsure: true, line: 'Your Mac has not said whether it began' }); else if (a.code === 'interrupted') note({ asking: false, done: true, ok: false, lost: true, line: a.reason ?? 'LocAI on your Mac started again meanwhile. Look there: it may be done, and it may be billed.' }); else note(null);
+      return a;
+    },
+    /** Stops one of them. Home may never have begun it: then it is over here and now. */
+    async halt(id: string): Promise<Ack> { const a = await client.send('stop', { make: id }), w = state.works[id]; if (a.ok && a.result?.stopped === 'before it began' && w && !w.done && !w.asking) { state = asked(state, id, { done: true, ok: false, stopped: true, line: 'Stopped. Nothing was sent.' }); tell(); } return a; },
     /** A typed message. It stands in the conversation at once, and says what became of it. */
     async say(text: string): Promise<Ack> {
       const said = text.trim().slice(0, LINK.maxText), id = newIntentId();

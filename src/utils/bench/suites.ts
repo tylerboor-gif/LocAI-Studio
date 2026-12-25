@@ -1133,6 +1133,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v68814-s2-activity-and-mobile-state.tsx',
   // v6.8.8.14 s2 Gate B: make, ask, the Gallery and the camera from his iPhone, over the real TIA Link and LocAI's real desk: contract, limits, Zero-egress, one picture once
   'tests/live-session/v68814-s2-pocket-worlds.ts',
+  // v6.8.8.14 s2 Gate A: Generate, Interact, a table's rim, the Gallery and the camera on the phone, in a real browser at iPhone sizes, drawn from the real composer contract
+  'tests/mounted-ui/v68814-s2-pocket-composer.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

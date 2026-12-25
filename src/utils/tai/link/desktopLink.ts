@@ -75,8 +75,10 @@ export function startDesktopLink(d: DesktopLinkDeps, o: Partial<Pick<Parameters<
     const desk = hubLinkDesk();
     if (kind === 'verdict') return desk ? desk.verdict(b as never) as Promise<MindAnswer> : null;
     if (kind === 'run') return desk ? desk.open(b as never).then((r): MindAnswer => ('html' in r ? { ok: true, result: { html: r.html, title: r.title } } : { ok: false, code: 'refused', reason: r.reason })) : null;
-    return askWorlds(kind, b, (type, body) => publish(type, body));   // v6.8.8.14 s2 (Gate B1): a make, an ask, the Gallery
+    return askWorlds(kind, b, (type, body) => { if (/\.done$/.test(type)) { ends.push({ type, body, at: Date.now() }); if (ends.length > 12) ends.shift(); } publish(type, body); });   // v6.8.8.14 s2 (Gate B1): a make, an ask, the Gallery
   };
+  /** How the last ones ended, said again after the line broke: Home takes each once. */
+  const ends: Array<{ type: EventType; body: unknown; at: number }> = [];
   const composer = o.composer === false ? null : watchComposer(() => composerChanged?.());
   let composerChanged: (() => void) | null = null;
   const publish = <T extends EventType>(type: T, body: unknown) => { client.tell('tab.publish', { type, body: body as Record<string, unknown> }); };
@@ -109,7 +111,7 @@ export function startDesktopLink(d: DesktopLinkDeps, o: Partial<Pick<Parameters<
   place = null;
   const client = createTiaLinkClient({ where, app: { name: 'LocAI', version: APP_VERSION }, device: 'mac', window: () => ({ id: windowId, mind: true, visible: visible(), capabilities: [...TAB_CAPABILITIES] }),
     kept: { get: () => store.get(PLACE_KEY), set: keepPlace }, composer: () => composer?.now()?.contract ?? null, onEvent: heard,
-    onStatus: s => { const was = view.status.state; show({ status: s }); if (s.state === 'ready' && was !== 'ready') { mind.start(); mind.everything(); watchDesk(); tellCards(true); } }, ...(o.WebSocketImpl ? { WebSocketImpl: o.WebSocketImpl } : {}), ...(o.times ? { times: o.times } : {}) });
+    onStatus: s => { const was = view.status.state; show({ status: s }); if (s.state === 'ready' && was !== 'ready') { mind.start(); mind.everything(); watchDesk(); tellCards(true); for (const e of ends) if (Date.now() - e.at < 120_000) publish(e.type, e.body); } }, ...(o.WebSocketImpl ? { WebSocketImpl: o.WebSocketImpl } : {}), ...(o.times ? { times: o.times } : {}) });
 
   const seen = () => { client.tell('tab.visible', { visible: visible() }); };
   globalThis.document?.addEventListener?.('visibilitychange', seen); globalThis.document?.addEventListener?.('resume', client.wake);

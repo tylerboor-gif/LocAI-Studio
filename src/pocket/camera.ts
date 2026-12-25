@@ -38,7 +38,7 @@ export const letGo = (r: Ready | null | undefined): void => { if (r) URL.revokeO
 /** The camera on the back of the phone, for as long as the screen that shows it is open. */
 export async function openCamera(video: HTMLVideoElement, media: Pick<MediaDevices, 'getUserMedia'> | undefined = navigator.mediaDevices): Promise<() => void> {
   if (!media?.getUserMedia) throw Object.assign(new Error('This page has no camera of its own here.'), { name: 'NotFoundError' });
-  const s = await media.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false }), stop = () => { for (const t of s.getTracks()) t.stop(); video.srcObject = null; };
+  const s = await media.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false }), stop = () => { for (const t of s.getTracks()) t.stop(); if (video.srcObject === s) video.srcObject = null; };
   try { video.srcObject = s; video.muted = true; video.playsInline = true; await video.play(); } catch (e) { stop(); throw e; }
   return stop;
 }

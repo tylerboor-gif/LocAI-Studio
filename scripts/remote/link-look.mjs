@@ -11,8 +11,9 @@ import { LINK } from './tia-link-protocol.mjs';
 
 export const LOOK_MAX_BYTES = 6 * 1024 * 1024;
 export const LOOK_PATH = /^\/link\/v1\/look\/([A-Za-z0-9_-]{43})$/;
-/** How many pictures one phone may have here at once: a composer takes a few, she takes one. */
-const EACH = Object.freeze({ her: 1, composer: 8 });
+/** How many pictures one phone may have here at once: she takes one, a composer as many as the model that takes the most; and how many bytes in all. */
+const EACH = Object.freeze({ her: 1, composer: 16 });
+export const LOOK_HELD_BYTES = 48 * 1024 * 1024;
 const no = (code, status, reason) => ({ ok: false, code, status, reason });
 /** What a picture is, from its first bytes: its name says nothing. */
 export const kindOfBytes = (b) => (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? 'image/jpeg' : b.length > 8 && b.subarray(0, 8).toString('latin1') === '\x89PNG\r\n\x1a\n' ? 'image/png' : null);
@@ -35,6 +36,7 @@ export function createLookSlots({ now = () => Date.now(), ttlMs = LINK.ticketMs,
       if (!Number.isInteger(bytes) || bytes < 1 || bytes > LOOK_MAX_BYTES) return no('invalid', 413, 'That picture is too large to show her (6 MB at most).');
       if (type !== 'image/jpeg' && type !== 'image/png') return no('invalid', 415, 'Only a JPEG or PNG picture can be shown to her.');
       tidy(); const mine = [...slots].filter(([, s]) => s.deviceId === deviceId && s.to === to); for (const [k] of mine.slice(0, Math.max(0, mine.length - EACH[to] + 1))) forget(k);
+      if ([...slots.values()].reduce((n, s) => n + (s.deviceId === deviceId ? s.bytes : 0), bytes) > LOOK_HELD_BYTES) return no('busy', 429, 'Those pictures are too large together. Use fewer.');
       const id = random(32).toString('base64url'), expiresAt = now() + ttlMs;
       slots.set(id, { deviceId, address, to, sha256, bytes, type, width, height, text, expiresAt, data: null });
       return { ok: true, id, url: `/link/v1/look/${id}`, expiresAt };

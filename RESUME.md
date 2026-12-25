@@ -1,47 +1,47 @@
-# v6.8.8.14 session 1: TIA on your iPhone (10 minutes), then tell Claude the five results
+# v6.8.8.14 session 2: make, ask, look and browse from your iPhone (10 minutes)
 
-> **No Swift changed.** No Mac app is rebuilt, and macOS asks you for nothing. $0.
+> **Zero Swift changed.** No Mac app is rebuilt, and macOS asks you for nothing. Only the Generate, Interact and Show steps below cost money: about 10 cents.
 
 ## Before you start
 
-1. Pull `claude/zealous-tesla-023iat` in GitHub Desktop, restart LocAI's launcher and reload the page.
-2. In TIA › Settings › System & Remote: your Tailscale login is there and **Remote access** is on. Zero-egress is off.
-3. Tailscale is on, on the Mac and on the iPhone. If you have not run this on the Mac before, run it once:
+1. Pull `claude/zealous-tesla-023iat` in GitHub Desktop, restart LocAI's launcher, and reload LocAI in Chrome. Leave that tab open: it does the making.
+2. Open **TIA** on the iPhone. If it still looks like last time, close it in the app switcher and open it again.
 
-```bash
-tailscale serve --bg --https=443 http://127.0.0.1:8891
-```
-
-## The walk (iPhone 16 Pro Max)
+## The walk (iPhone 16 Pro Max and your Mac)
 
 | Minutes | Do | Expect |
 |---|---|---|
-| 0 to 2 | In **Safari**, open `https://<your mac>.<your tailnet>.ts.net/remote/` | Three steps, and nothing that offers to pair there |
-| | Share › **Add to Home Screen**, **Open as Web App** on, Add. Open **TIA** from the Home Screen | "Let's find home." |
-| 2 to 3 | On the Mac press **Pair a phone**. Type the code on the phone | The same three words on both. Press **They match** on the Mac. She rises on the edge of the screen: "Home · " and her brain |
-| 3 to 4 | The keyboard button: type "What's on today?" | It says "From this iPhone", and the answer grows as she writes. The Mac shows it too and stays silent |
-| 4 to 6 | **Tap to talk**, allow the microphone, ask something | Your words, then hers, in her own voice from the phone. Tap her to cut in. **Mute** puts out the orange dot at the top of the iPhone |
-| 6 to 10 | The brain button › This iPhone › **Phone checks**. Run all five, then **Copy the results** | Five verdicts. Paste the text to Claude |
-
-For check 3, turn Wi-Fi off in Control Centre, wait for the line to come back, and turn it on again. For check 2, Safari may ask for a second press.
-
-**The five results decide session 2.** Please send them before it starts, whatever they say.
+| 0 to 1 | Brain button › This iPhone › Phone checks › **Check 4** | **PASS**, with every way out closed, WebRTC too |
+| 1 to 3 | **Check 3**. Do what the line above the button says: Wi-Fi off in Control Centre, wait, Wi-Fi on | It says "caught up where it left off". Then **Copy the results** and paste them to Claude |
+| 3 to 5 | **Generate** (left shoulder) › Grok or Gemini › say something › send | The price stands by the send button. Frames, then your picture. It is in LocAI's Gallery too |
+| 5 to 6 | **Interact** (right shoulder) › Claude or GPT › ask something | It writes as it thinks. The chat is in Interact on the Mac |
+| | While it writes, or while you talk to her, look at the Mac | Her web becomes four rising signal bars, then herself again |
+| 6 to 8 | Generate › **Gallery**. Pull the bead on the right edge. Open one, swipe, press **Redo** | It lands back in Generate with its words, maker and shape. Nothing is sent |
+| 8 to 9 | The camera button › read where it goes › press the shutter | She says what she sees |
+| 9 to 10 | Close LocAI's tab on the Mac. Open Generate on the phone. Open the tab again | "LocAI tab isn't awake on your Mac", and it goes away by itself |
+| | On the Mac: TIA › Activity, click anywhere on a row | The preview opens at the right, and Mini stays clear of its title |
 
 ## Know before you go on
 
-- **The sealed preview is not fully sealed.** In Chromium a page inside it can still try a direct connection (WebRTC); the header has no working way to forbid it there. Nothing of yours is shown in it yet. Check 4 says whether your iPhone has the same hole; session 2 closes it before any result opens on the phone.
-- **Her voice reaches the phone only if it is a Kyutai Pocket voice** (Paul and the others). One of Apple's voices can only be played by the Mac; the phone then shows her words and says why.
-- **A free brain picked on the phone changes the Mac's too,** as before. A paid one is the phone's own.
-- **Sending, deleting and spending** are still answered at the Mac.
-- Your **Ask TAI Shortcut** works as it did. Its page moved to `/remote/legacy`; the links in its answers still lead to it.
+- **A whole Roundtable is not sent from the phone yet.** You can seat it, set every seat and read the receipt; the phone says that asking it arrives in v6.9.
+- **Hard Stop starts at $1.00 for one send.** Tap the price to change it. GPT's image models have no price before they are made, so the phone asks you first.
+- **Keep** opens iOS's share sheet: choose Save Image. It says Kept only once iOS has taken it.
+- If your Gallery is locked on the Mac, the phone asks for the same PIN. There is no Face ID yet.
+- "Ask her for one" is typed, or spoken with the keyboard's own microphone.
 
 ## Status and links
 
-- CI: green on the first try, [51816025590](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51816025590) on `4a1aa8f4`; 208 of 208 test files. Report: [GATE_S1](docs/build-contract/v6.8.8.14/GATE_S1.md).
-- Plan: [PLAN](docs/build-contract/v6.8.8.14/PLAN.md). Kickoff: [SESSION_1](docs/build-contract/v6.8.8.14/SESSION_1.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
-- `package.json` stays 6.8.8.13 until this build's close.
+- CI: running; see GATE_S2
+- Report: [GATE_S2](docs/build-contract/v6.8.8.14/GATE_S2.md). Kickoff: [SESSION_2](docs/build-contract/v6.8.8.14/SESSION_2.md). Plan: [PLAN](docs/build-contract/v6.8.8.14/PLAN.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
+- `package.json` stays 6.8.8.13 until this build's close. Not merged; the milestone grid was not started.
+
+## Continue here (session 3)
+
+1. Ty's results: Check 4 first. If it does not pass on the iPhone, close that before anything else.
+2. Web Push with sealed alerts, answering a need from a notice, First Light; then Hub Review and the Mac's files on the phone, which did not fit here.
+3. Then Gate Z: the version, the close report, the pull request and the grid.
 
 ## Questions for Ty
 
-1. **The five results** of Phone checks, as copied text.
-2. **A message from your phone is no longer read aloud by the Mac,** typed or spoken: she answers where you asked (your D15 and D56). If you want typed ones spoken at the Mac as before, say so.
+1. **The results of checks 3 and 4**, as copied text.
+2. Does the composer feel right in the hand: the springs, the drops of water, the size of the beads at a full table?

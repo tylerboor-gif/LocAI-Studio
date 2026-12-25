@@ -21,7 +21,7 @@ export interface LinkApproval { requestId: string; capabilityId: string; argumen
 export interface ChromeStatus { awake: boolean; capabilities: TabCapability[]; at?: number; why?: string }
 export interface Floor { holder: 'mac' | 'phone'; device?: string }
 export interface LinkNotice { id: string; text: string; at: number; kind?: string; needId?: string }
-export interface LinkBrains { chosen: { id: string; name: string; paid: boolean; settings?: Fields; /** v6.8.8.13 s5: this phone's own choice, for its own messages only */ yours?: boolean }; /** v6.8.8.14 s1: beside a phone's own choice, who answers at the Mac */ mac?: { id: string; name: string; paid: boolean }; /** v6.8.8.13 s5: her card on the Mac has no deep brain to change (Apple alone, a cloud voice), so no phone's choice applies */ fixed?: boolean; /** v6.8.8.14 s2 (B2): where a picture he shows her goes now, in words, and whether it can */ sees?: { to: string; ready: boolean; why?: string; model?: string }; list: Array<{ id: string; name: string; kind?: string; tint?: string; paid?: boolean }> }
+export interface LinkBrains { chosen: { id: string; name: string; paid: boolean; settings?: Fields; /** v6.8.8.13 s5: this phone's own choice, for its own messages only */ yours?: boolean }; /** v6.8.8.14 s1: beside a phone's own choice, who answers at the Mac */ mac?: { id: string; name: string; paid: boolean }; /** v6.8.8.13 s5: her card on the Mac has no deep brain to change (Apple alone, a cloud voice), so no phone's choice applies */ fixed?: boolean; /** v6.8.8.14 s2 (B2): where a picture he shows her goes now, in words, and whether it can */ sees?: { to: string; ready: boolean; why?: string; model?: string }; list: Array<{ id: string; name: string; kind?: string; tint?: string; paid?: boolean; /** where a picture would go if this one answered */ sees?: { to: string; ready: boolean; why?: string; model?: string } }> }
 export interface LinkControls { zeroEgress: boolean; switches: Array<{ id: string; label: string; on: boolean; group?: string }> }
 export interface LinkToday { items: Array<{ id: string; kind: string; line: string; at?: number }> }
 
@@ -30,7 +30,7 @@ export interface LinkPicture { id: string; thumb?: string; /** width over height
 
 export interface EventBodies {
   challenge: { nonce: string; expiresAt: number };
-  welcome: { protocol: number; home: { version: string; epoch: string }; features: string[]; resume: 'delta' | 'snapshot'; device?: string; pingEveryMs?: number; pongWithinMs?: number };
+  welcome: { protocol: number; home: { version: string; epoch: string }; features: string[]; resume: 'delta' | 'snapshot'; device?: string; pingEveryMs?: number; pongWithinMs?: number; /** v6.8.8.14 s2: what became of the makes and asks this phone named in its hello */ works?: Array<{ id: string; state: 'running' | 'ended' | 'unknown'; type?: 'make.done' | 'ask.done'; body?: Fields }> };
   upgrade: { who: 'client' | 'home'; losing: string[]; min?: number; max?: number };
   snapshot: { turns: LinkTurn[]; needs: Need[]; approvals: LinkApproval[]; notices?: LinkNotice[]; chrome: ChromeStatus; floor: Floor; composer?: string | null; state: Fields };
   visual: { state: string; activity?: string | null };
@@ -81,7 +81,7 @@ export interface EventBodies {
   'tab.pref': { key: string; value: string | null };
 }
 export interface IntentBodies {
-  hello: { protocol: { min: number; max: number }; app: { name: string; version: string }; device: string; tz: string; lastSeq: number | null; epoch: string | null; composer?: string | null; window?: { id: string; mind: boolean; visible: boolean; capabilities: TabCapability[] } };
+  hello: { protocol: { min: number; max: number }; app: { name: string; version: string }; device: string; tz: string; lastSeq: number | null; epoch: string | null; composer?: string | null; /** v6.8.8.14 s2: makes and asks of this phone it has not heard the end of */ works?: string[]; window?: { id: string; mind: boolean; visible: boolean; capabilities: TabCapability[] } };
   proof: { signature: string };
   say: { text: string };
   heard: { responseId: string; ms: number; chars?: number };

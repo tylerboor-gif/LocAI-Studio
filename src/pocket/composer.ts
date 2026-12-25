@@ -26,10 +26,10 @@ export interface Source { key: string; ready?: Ready; gallery?: string; url: str
 interface Turn { me?: string; work?: string; text?: string; meta?: string }
 export interface ComposerState {
   phase: 'choose' | 'ring' | 'seat'; seat: Seat | null; model: Record<string, string>; values: Record<string, Values>; open: string | null; sources: Source[]; text: string; negative: boolean; only: 'video' | null;
-  /** what is under way or was made last, by its id */ work: string | null; /** a picture that is on the stage and was not made just now (Redo) */ given: LinkPicture[] | null; /** its controls are out, not what can be done with it */ tweak: boolean; sending: string | null; sel: number; /** why it was not sent */ why: { line: string; by?: string } | null; unknownOk: boolean;
-  /** 'getting': the Mac is sending it; 'ready': here, and iOS wants one more tap; 'kept': iOS took it */ keep: 'getting' | 'ready' | 'kept' | null; table: Table | null; focus: string | null; chat: Record<string, { conversation?: string; turns: Turn[] }>; note: string | null;
+  /** what is under way or was made last, by its id */ work: string | null; /** a picture that is on the stage and was not made just now (Redo) */ given: LinkPicture[] | null; /** its controls are out, not what can be done with it */ tweak: boolean; sending: string | null; /** what is on its way: its id, whether Home was asked yet, and whether he pressed Stop */ out: { id: string; asked: boolean; halt: boolean } | null; /** his words, while nobody has said whether they arrived */ held: string | null; sel: number; /** why it was not sent */ why: { line: string; by?: string } | null; unknownOk: boolean;
+  /** 'getting': the Mac is sending it; 'ready': here, and iOS wants one more tap; 'kept': iOS took it */ keep: 'getting' | 'ready' | 'kept' | null; /** of which picture that is said */ keepOf: string | null; table: Table | null; focus: string | null; chat: Record<string, { conversation?: string; turns: Turn[] }>; note: string | null;
 }
-export const freshState = (): ComposerState => ({ phase: 'choose', seat: null, model: {}, values: {}, open: null, sources: [], text: '', negative: false, only: null, work: null, given: null, tweak: false, sending: null, sel: -1, why: null, unknownOk: false, keep: null, table: null, focus: null, chat: {}, note: null });
+export const freshState = (): ComposerState => ({ phase: 'choose', seat: null, model: {}, values: {}, open: null, sources: [], text: '', negative: false, only: null, work: null, given: null, tweak: false, sending: null, out: null, held: null, sel: -1, why: null, unknownOk: false, keep: null, keepOf: null, table: null, focus: null, chat: {}, note: null });
 /** Each world is as he left it for as long as the app is open. */
 const memory: Record<World, ComposerState> = { generate: freshState(), interact: freshState() };
 export const resetComposers = (): void => { for (const w of ['generate', 'interact'] as const) { for (const s of memory[w].sources) letGo(s.ready); memory[w] = freshState(); } };
@@ -45,6 +45,7 @@ export interface ComposerDeps {
   world: World; host: HTMLElement; link: PocketLink; view: () => PocketView; body: () => TiaBody | null; say: (line: string) => void; calm: () => boolean; day: () => boolean;
   hardStop: () => number | null | undefined; setHardStop: (usd: number | null) => void; /** to the Gallery, with this picture open */ gallery: (id: string) => void; /** the line under the world's name */ caption: (line: string) => void; /** LocAI is not awake on the Mac: its own banner says so */ asleep: (line: string) => void; share?: (f: File) => Promise<void>;
 }
+const LOST: Work = { id: '', text: '', done: true, ok: false, lost: true, line: 'This phone no longer knows how that ended. Look in LocAI on your Mac.' };
 const ASK = { generate: 'Who’s making it, boss?', interact: 'Who are we asking, boss?', ring: 'Who’s at the table, boss?' };
 let sourceKey = 0;
 
@@ -63,10 +64,10 @@ export function createComposer(d: ComposerDeps) {
   const spoken = () => { const c = S().seat && S().chat[S().seat!.provider]; return (c?.turns ?? []).slice(-36).reduce((n, t) => n + (t.me ?? t.text ?? '').length, 0); };
   const estimate = (): number | null => (T() ? (rim.cost().unpriced.length && !S().unknownOk ? null : rim.cost().usd) : facts() ? quoteMake(facts()!, fitted(), S().sources.length) : Q() ? quoteAsk(Q()!, fitted(), S().text.length + spoken()) : null);
   const limit = () => C()?.limits.hardStopUsd ?? { start: 1, min: .05, max: 5, step: .05 }, hardStop = (): number | null => { const v = d.hardStop(); return v === undefined ? limit().start : v; };
-  const work = (): Work | null => { const id = S().work; return id ? d.view().works[id] ?? { id, text: '', done: false } : null; };
-  const busy = () => !!S().sending || (!!S().work && !work()!.done), pics = (): LinkPicture[] => (W !== 'generate' || busy() ? [] : S().work ? (work()?.ok ? work()!.pictures ?? [] : []) : S().given ?? []), done = () => pics().length > 0;
+  const work = (): Work | null => { const id = S().work; return id ? d.view().works[id] ?? LOST : null; };
+  const busy = () => !!S().sending || (!!S().work && !work()!.done), pics = (): LinkPicture[] => (W !== 'generate' || busy() ? [] : S().given ?? []), done = () => pics().length > 0;
   /** The stage as it is before anything is made. */
-  const wipe = () => { const s = S(); if (!busy()) s.work = null; s.given = null; s.tweak = false; s.sel = -1; s.keep = null; keepFile = null; };
+  const wipe = () => { const s = S(); if (!busy()) s.work = null; s.given = null; s.tweak = false; s.sel = -1; unkeep(); }, unkeep = () => { const s = S(); s.keep = s.keepOf = null; keepFile = null; };
   let keepFile: File | null = null;
   const accent = (): RGB => (T() ? rim.tint() : S().seat && S().phase === 'seat' ? hueOf(S().seat!.provider) : W === 'generate' ? PINK : TEAL);
   const kinds = () => M()?.kinds ?? [], video = () => !!M() && isVideo(M()!);
@@ -166,7 +167,7 @@ export function createComposer(d: ComposerDeps) {
     if (id === 'seat' && !T()) { const o = offers().find(x => x.provider === s.seat!.provider), im = o?.models.filter(m => !m.video) ?? [], vi = o?.models.filter(m => m.video) ?? [], one = (m: Offer['models'][number]) => pick(`model:${m.id}`, m.id === s.seat!.model, m.label, m.line); kids = [head(o?.name ?? ''), h('div', { class: 'mods' }, ...(W === 'generate' && im.length && vi.length ? [h('h4', { text: 'Pictures' }), ...im.map(one), h('h4', { text: 'Video' }), ...vi.map(one)] : (o?.models ?? []).map(one))), h('div', { class: 'swaprow' }, h('button', { class: 'swap', 'data-st': 'swap', text: 'Someone else' }), pinned())]; }
     else if (id === 'plus') { const m = M()?.sources?.max ?? 0; kids = [head('Bring a picture in'), h('div', { class: 'grid two' }, h('button', { class: 'opt', 'data-st': 'shoot' }, icon('cam'), h('b', { text: 'Take a picture' })), h('button', { class: 'opt', 'data-st': 'library' }, icon('photo'), h('b', { text: 'Photo library' }))), note(m ? `${M()!.label} takes ${m === 1 ? 'one' : `up to ${m}`}. Where it was taken is left out before it leaves this phone.` : `${M()?.label ?? 'This one'} takes no picture. Choose another model to use one.`)]; }
     else if (id === 'cost') kids = limits();
-    else if (id === 'why') { const y = s.why; if (!y) return null; kids = [head('Not sent'), h('p', { class: 'pn big', role: 'alert', text: y.line }), ...(y.by === 'no-price' ? [h('button', { class: 'swap wide', 'data-st': 'unknown', text: 'Allow it without a price' })] : y.by === 'hard-stop' ? [h('button', { class: 'swap wide', 'data-st': 'cost', text: 'Change my Hard Stop' })] : y.by === 'retired' || y.by === 'no-key' ? [h('button', { class: 'swap wide', 'data-st': 'swap', text: 'Someone else' })] : [])]; }
+    else if (id === 'why') { const y = s.why; if (!y) return null; kids = [head(y.by === 'stopped' ? 'Stopped' : y.by === 'failed' ? 'Not finished' : 'Not sent'), h('p', { class: 'pn big', role: 'alert', text: y.line }), ...(y.by === 'no-price' ? [h('button', { class: 'swap wide', 'data-st': 'unknown', text: 'Allow it without a price' })] : y.by === 'hard-stop' ? [h('button', { class: 'swap wide', 'data-st': 'cost', text: 'Change my Hard Stop' })] : y.by === 'retired' || y.by === 'no-key' ? [h('button', { class: 'swap wide', 'data-st': 'swap', text: 'Someone else' })] : [])]; }
     else kids = c ? control(c, v, w) : T() ? rim.panel(id, head, pick, note) : null;
     if (!kids) return null;
     const e = rides('panel', 'panel', () => put('div', 'panel', h('div', { class: 'in' }))), inn = e.firstElementChild as HTMLElement; e.style.width = `${w}px`; e.setAttribute('role', 'group'); e.setAttribute('aria-label', kids[0] instanceof HTMLElement ? kids[0].querySelector('b')?.textContent ?? '' : '');
@@ -199,57 +200,73 @@ export function createComposer(d: ComposerDeps) {
     }
     if (clip) { const el = rides('time', 'time', () => put('div', 'time')); el.textContent = `${clip} s`; goo.set('time', { g: 1, x: w / 2, y: y0 + ch + 22, w: Math.max(74, Math.min(fw, best.cw) * Math.min(1, .3 + clip / 20)), h: 26, r: 13, el, from: goo.has('time') ? null : { x: w / 2, y: y0 + ch - 10, w: 6, h: 6 }, after: .15, stiff: 170, damp: 15 }); } else if (goo.has('time')) goo.drop('time', 'c0');
   }
+  const endOf = (w: Work) => [w.label, w.stopped ? 'Stopped' : w.ok === false ? w.line : '', w.spentUsd === null ? 'cost not known' : w.spentUsd ? cash(w.spentUsd) : ''].filter(Boolean).join(' · ');
+  /** What is over comes out of the works into the stage or the conversation, where it stays. */
+  function settle() {
+    const s = S(), works = d.view().works;
+    if (W === 'interact') for (const c of Object.values(s.chat)) for (const t of c.turns) { const w = t.work ? works[t.work] : undefined; if (w?.done && t.text === undefined) { t.text = w.text; t.meta = endOf(w); if (w.conversation) c.conversation ??= w.conversation; } }
+    const w = work(); if (!s.work || !w?.done) return; s.work = null;
+    if (W === 'interact') { if (s.held !== null && w.ok && s.text.trim() === s.held) s.text = ''; s.held = null; return; }
+    if (w.ok && w.pictures?.length) { s.given = w.pictures; s.tweak = false; s.sel = -1; drip(.6); d.body()?.ripple(); } else refuse(w.line ?? 'It was not made.', w.stopped ? 'stopped' : 'failed');
+  }
   function drawChat() {
-    const s = S(), p = T() ? null : s.seat?.provider, c = p ? s.chat[p] : null, view = d.view(), mark = JSON.stringify([p, T()?.seats, c?.turns.map(t => [t.me, t.text, t.meta, t.work && [view.works[t.work]?.text.length, view.works[t.work]?.done]])]); if (mark === drawnChat) return; drawnChat = mark;
+    const s = S(), p = T() ? null : s.seat?.provider, c = p ? s.chat[p] : null, view = d.view(), mark = JSON.stringify([p, T()?.seats, c?.turns.map(t => [t.me, t.text, t.meta, t.work && [view.works[t.work]?.text.length, view.works[t.work]?.done, view.works[t.work]?.unsure]])]); if (mark === drawnChat) return; drawnChat = mark;
     const stuck = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 80, para = (t: string) => t.split(/\n{2,}/).map(x => h('p', { text: x }));
-    chat.replaceChildren(...(c?.turns.length ? c.turns.map(t => { if (t.me !== undefined) return h('div', { class: 'me', text: t.me }); const w = t.work ? view.works[t.work] : undefined, text = w?.text || t.text || '', meta = t.meta ?? (w?.done ? [w.label, w.stopped ? 'Stopped' : w.ok === false ? w.line : '', w.spentUsd === null ? 'cost not known' : w.spentUsd ? cash(w.spentUsd) : ''].filter(Boolean).join(' · ') : ''); return h('div', { class: `them${w && !w.done ? ' writing' : ''}` }, ...(text ? para(text) : [h('p', { class: 'soft', text: w?.done ? '' : '…' })]), meta ? h('span', { class: 'meta', text: meta }) : null); }) : [h('p', { class: 'none', text: T() ? rim.empty() : `Nothing asked here yet. What you ask is kept in Interact on your Mac.` })]));
+    chat.replaceChildren(...(c?.turns.length ? c.turns.map(t => { if (t.me !== undefined) return h('div', { class: 'me', text: t.me }); const w = t.work && t.text === undefined ? view.works[t.work] ?? LOST : undefined, text = w?.text || t.text || '', meta = t.meta ?? (w?.done ? endOf(w) : w?.unsure ? w.line : ''); return h('div', { class: `them${w && !w.done ? ' writing' : ''}` }, ...(text ? para(text) : [h('p', { class: 'soft', text: w?.done ? '' : '…' })]), meta ? h('span', { class: 'meta', text: meta }) : null); }) : [h('p', { class: 'none', text: T() ? rim.empty() : `Nothing asked here yet. What you ask is kept in Interact on your Mac.` })]));
     if (stuck) chat.scrollTop = chat.scrollHeight;
   }
 
   /* ── sending ── */
   async function send(): Promise<void> {
-    const s = S(), text = s.text.trim(); if (busy() || s.phase !== 'seat' || !text || d.view().line.state !== 'ready') return; unlockBloops(); clearTimeout(shutTimer); s.open = null; s.why = null; s.keep = null; keepFile = null; s.sel = -1;
+    const s = S(), text = s.text.trim(); if (busy() || s.phase !== 'seat' || !text || d.view().line.state !== 'ready') return; unlockBloops(); clearTimeout(shutTimer); s.open = null; s.why = null; unkeep(); s.sel = -1;
     const contract = C()!, usd = estimate(), held = withinLimits(usd, { hardStopUsd: T() ? rim.hardStop() : hardStop(), unknownOk: s.unknownOk, day: d.view().spend }); if (!held.ok) return refuse(held.reason, held.by);
     if (M()?.sources?.needs && !s.sources.length) return refuse(`${M()!.label} starts from a picture. Add one with the plus.`);
     if (!d.view().chrome.awake) return refuse(d.view().chrome.why ?? 'LocAI tab isn’t awake on your Mac', 'tab-not-awake');
-    const id = newIntentId(), base = { hardStopUsd: T() ? rim.hardStop() ?? undefined : hardStop() ?? undefined, ...(s.unknownOk ? { unknownOk: true } : {}) }; (document.activeElement as HTMLElement | null)?.blur?.(); s.sending = W === 'generate' ? (s.sources.some(x => x.ready) ? 'Sending your picture' : 'Asking your Mac') : 'Asking your Mac'; layout(); d.body()?.ripple();
+    const id = newIntentId(), base = { hardStopUsd: T() ? rim.hardStop() ?? undefined : hardStop() ?? undefined, ...(s.unknownOk ? { unknownOk: true } : {}) }, out: NonNullable<ComposerState['out']> = { id, asked: false, halt: false }; s.out = out; s.unknownOk = false;   // his yes to a thing without a price was for this one
+    (document.activeElement as HTMLElement | null)?.blur?.(); s.sending = W === 'generate' ? (s.sources.some(x => x.ready) ? 'Sending your picture' : 'Asking your Mac') : 'Asking your Mac'; layout(); d.body()?.ripple();
     const b = goo.get('body'); if (b) goo.poke(b.x + b.w / 2 - 31, b.y + b.h / 2 - 31, .8); drip(.7);
     let a: { ok: boolean; code?: string; reason?: string; result?: Record<string, unknown> };
     if (W === 'interact') {
       const seat = s.seat!, c = T() ? null : s.chat[seat.provider] ??= { turns: [] }; if (c) c.turns.push({ me: text }, { work: id });
-      a = await d.link.send('ask', T() ? { surface: 'roundtable', contract: contract.contract, request: { text, ...rim.request(), ...base } } : { surface: 'interact', contract: contract.contract, request: { ...seat, text, values: fitted() as never, ...(c!.conversation ? { conversation: c!.conversation } : {}), ...base } }, id);
-      if (!a.ok && c) c.turns.splice(-2); else if (c && typeof a.result?.conversation === 'string') c.conversation = a.result.conversation;
+      out.asked = true; a = await d.link.begin('ask', T() ? { surface: 'roundtable', contract: contract.contract, request: { text, ...rim.request(), ...base } } : { surface: 'interact', contract: contract.contract, request: { ...seat, text, values: fitted() as never, ...(c!.conversation ? { conversation: c!.conversation } : {}), ...base } }, id);
+      if (!a.ok && c && !unsure(a.code)) c.turns = c.turns.filter(t => t.work !== id).slice(0, -1); else if (c && typeof a.result?.conversation === 'string') c.conversation = a.result.conversation;
     } else {
-      const sources: Array<Record<string, string>> = []; for (const x of s.sources) { if (x.gallery) { sources.push({ gallery: x.gallery }); continue; } const g = await d.link.give(x.ready!, 'composer'); if (!g.ok) { s.sending = null; return refuse(g.reason, g.code); } sources.push({ picture: g.picture! }); }
-      a = await d.link.send('make', { contract: contract.contract, request: { ...s.seat!, prompt: text, values: fitted() as never, sources, ...base } }, id);
+      const sources: Array<Record<string, string>> = []; for (const x of s.sources) { if (x.gallery) { sources.push({ gallery: x.gallery }); continue; } const g = await d.link.give(x.ready!, 'composer'); if (out.halt) return refuse('Nothing was sent.', 'stopped'); if (!g.ok) return refuse(g.reason, g.code); sources.push({ picture: g.picture! }); }
+      out.asked = true; a = await d.link.begin('make', { contract: contract.contract, request: { ...s.seat!, prompt: text, values: fitted() as never, sources, ...base } }, id);
     }
-    s.sending = null; if (!a.ok) return refuse(a.reason ?? 'Your Mac did not take it.', a.code);
-    remember(); s.work = id; s.given = null; s.tweak = false; if (W === 'interact') s.text = ''; layout();
+    s.sending = null; s.out = null; if (S() !== s) return; if (!a.ok && !unsure(a.code)) return refuse(a.reason ?? 'Your Mac did not take it.', out.halt ? 'stopped' : a.code);
+    // Nobody said whether it began: then it stands as under way until Home says what became of it, and nothing is sent a second time.
+    if (a.ok) remember(); s.work = id; s.given = null; s.tweak = false; if (W === 'interact') { if (a.ok) s.text = ''; else s.held = text; } settle(); layout();
   }
+  const unsure = (code?: string) => code === 'failed' || code === 'interrupted';
   /** Not sent: the words why, where he can do something about it. Nothing he wrote is lost. */
-  function refuse(line: string, by?: string) { const s = S(); s.sending = null; if (by === 'tab-not-awake') { d.asleep(line); return layout(); } s.why = { line: by === 'stale' ? 'Your Mac’s models or prices changed, so the controls grew again from what it has now. Look, then press send.' : line, by }; openFrom = null; s.open = 'why'; drip(.2); layout(); }
-  async function stop() { const s = S(), w = work(); if (!s.work || !w || w.done) return; const a = await d.link.send('stop', { make: s.work }); if (!a.ok) d.say(a.reason ?? 'That could not be stopped.'); }
+  function refuse(line: string, by?: string) { const s = S(); s.sending = null; s.out = null; if (by === 'tab-not-awake') { d.asleep(line); return layout(); } s.why = { line: by === 'stale' ? 'Your Mac’s models or prices changed, so the controls grew again from what it has now. Look, then press send.' : line, by }; openFrom = null; s.open = 'why'; drip(.2); layout(); }
+  async function stop() {
+    const s = S(), w = work(); if (s.out) { if (s.out.halt) return; s.out.halt = true; s.sending = 'Stopping'; layout(); if (s.out.asked) await d.link.halt(s.out.id); return; }   // on its way: `send` sees it before the next step, and Home before it begins
+    if (!s.work || !w || w.done) return; const a = await d.link.halt(s.work); if (!a.ok) d.say(a.reason ?? 'That could not be stopped.');
+  }
   /** The original, from the Mac to iOS. "Kept" only once iOS has said that it took it. */
   async function keep() {
-    const s = S(), p = pics()[Math.max(0, s.sel)]; if (!p || s.keep === 'getting' || s.keep === 'kept') return;
+    const s = S(), p = pics()[Math.max(0, s.sel)]; if (!p || (s.keepOf === p.id && (s.keep === 'getting' || s.keep === 'kept'))) return; const mine = p.id, still = () => S() === s && s.keepOf === mine;
     try {
-      if (keepFile) { await (d.share ?? shareFile)(keepFile); s.keep = 'kept'; keepFile = null; return layout(); } s.keep = 'getting'; layout();
+      if (keepFile && still()) { await (d.share ?? shareFile)(keepFile); if (still()) { s.keep = 'kept'; keepFile = null; } return layout(); } keepFile = null; s.keepOf = mine; s.keep = 'getting'; layout();
       const a = await d.link.send('gallery.open', { id: p.id, full: true }); if (!a.ok || typeof a.result?.url !== 'string') throw new Error(a.reason ?? 'Your Mac did not give it.');
-      const r = await fetch(a.result.url, { cache: 'no-store' }); if (!r.ok) throw new Error('The picture did not come over.'); const b = await r.blob(), f = new File([b], String(a.result.name ?? 'picture.png'), { type: b.type });
-      keepFile = f; await (d.share ?? shareFile)(f); s.keep = 'kept'; keepFile = null; if (a.result.whole === false) d.say('Kept as the smaller copy your Mac still has.');
+      if (!still()) return; const r = await fetch(a.result.url, { cache: 'no-store' }); if (!r.ok) throw new Error('The picture did not come over.'); const b = await r.blob(), f = new File([b], String(a.result.name ?? 'picture.png'), { type: b.type });
+      if (!still()) return;   // he went on to another picture
+      keepFile = f; await (d.share ?? shareFile)(f); if (!still()) return; s.keep = 'kept'; keepFile = null; if (a.result.whole === false) d.say('Kept, as a smaller copy.');
     } catch (e) {
       // iOS opens its sheet only right after a tap. It took longer than that: the picture is here, and one more tap opens it.
-      if (keepFile && (e as Error)?.name === 'NotAllowedError') { s.keep = 'ready'; return layout(); } s.keep = null; keepFile = null; if ((e as Error)?.name !== 'AbortError') d.say(String((e as Error)?.message ?? e)); } layout();
+      if (!still()) return; if (keepFile && (e as Error)?.name === 'NotAllowedError') { s.keep = 'ready'; return layout(); } unkeep(); if ((e as Error)?.name !== 'AbortError') d.say(String((e as Error)?.message ?? e)); } layout();
   }
 
   /* ── choosing ── */
-  const put1 = (id: string, v: Values[string]) => { if (T()) rim.put(id, v); else { values()[id] = v; if (done()) wipe(); } S().why = null; };
+  const put1 = (id: string, v: Values[string]) => { if (T()) rim.put(id, v); else { values()[id] = v; if (done()) wipe(); } S().why = null; S().unknownOk = false; };
   const soon = () => { if (!pending) pending = requestAnimationFrame(() => { pending = 0; layout(); }); };
   const shut = (ms = 0) => { clearTimeout(shutTimer); shutTimer = setTimeout(() => { if (on && S().open) { S().open = null; drip(.2); layout(); } }, ms); };
   function open(id: string, from?: string) { clearTimeout(shutTimer); const s = S(); if (s.open === id) { s.open = null; return layout(); } const g = from ? goo.get(from) : undefined; openFrom = s.open && goo.has('panel') ? null : g ? { x: g.x, y: g.y } : null; s.open = id; drip(.45); if (openFrom) goo.poke(openFrom.x, openFrom.y, .6); layout(); }
   function sit(p: string) {
     const s = S(), o = offers().find(x => x.provider === p); if (!o) return; const g = goo.get(`p:${p}`), was = s.model[p], m = s.only === 'video' ? o.models.find(x => x.video) : o.models.find(x => x.id === was) ?? o.models.find(x => x.id === o.start) ?? o.models[0]; if (!m) return;
-    s.seat = { provider: p, model: m.id }; s.model[p] = m.id; s.phase = 'seat'; s.only = null; s.note = null; s.open = null; s.table = null; if (g) goo.poke(g.x, g.y, 1.2); drip(.6); for (const id of goo.ids()) if (/^[pq]:/.test(id)) goo.drop(id, 'body', id === `p:${p}` ? .12 : .04); goo.accent(hueOf(p)); d.body()?.ripple(); layout({ delay: .34 });
+    s.unknownOk = false; s.seat = { provider: p, model: m.id }; s.model[p] = m.id; s.phase = 'seat'; s.only = null; s.note = null; s.open = null; s.table = null; if (g) goo.poke(g.x, g.y, 1.2); drip(.6); for (const id of goo.ids()) if (/^[pq]:/.test(id)) goo.drop(id, 'body', id === `p:${p}` ? .12 : .04); goo.accent(hueOf(p)); d.body()?.ripple(); layout({ delay: .34 });
   }
   function choose(only: 'video' | null = null) { const s = S(); s.phase = 'choose'; s.open = null; s.table = null; s.focus = null; s.only = only; wipe(); for (const id of goo.ids()) if (/^c\d|^time/.test(id)) goo.drop(id, 'body'); drip(.3); goo.accent(W === 'generate' ? PINK : TEAL); layout(); }
   function quick(k: number) { const q = fitQuick(C(), W, quickSeats(C(), W, loadSeats(W))[k]?.seat ?? null); if (!q) return; if (q.table) return rim.recall(q.table); const s = S(); s.model[q.provider!] = q.model!; s.values[`${q.provider}:${q.model}`] = { ...q.values }; sit(q.provider!); }
@@ -264,7 +281,7 @@ export function createComposer(d: ComposerDeps) {
     switch (k) {
       case 'p': return a === 'table' ? rim.open() : sit(a); case 'q': return quick(Number(a)); case 'ring': return rim.open(s.seat?.provider);
       case 'seat': return busy() ? undefined : open('seat', 'body'); case 'plus': return busy() ? undefined : open('plus', 'body'); case 'cost': return open('cost', 'body'); case 'close': return shut(); case 'send': return send(); case 'stop': return stop();
-      case 'model': { s.seat = { provider: s.seat!.provider, model: a }; s.model[s.seat.provider] = a; s.open = null; wipe(); s.why = null; const max = M()?.sources?.max ?? 0; if (W === 'generate' && s.sources.length > max) { for (const x of s.sources.splice(max)) letGo(x.ready); d.say(max ? `It takes ${max === 1 ? 'one picture' : `${max} pictures`}, so the rest were left out.` : 'It takes no picture, so yours was left out.'); } drip(.5); return layout({ delay: .12 }); }
+      case 'model': { s.seat = { provider: s.seat!.provider, model: a }; s.model[s.seat.provider] = a; s.open = null; wipe(); s.why = null; s.unknownOk = false; const max = M()?.sources?.max ?? 0; if (W === 'generate' && s.sources.length > max) { for (const x of s.sources.splice(max)) letGo(x.ready); d.say(max ? `It takes ${max === 1 ? 'one picture' : `${max} pictures`}, so the rest were left out.` : 'It takes no picture, so yours was left out.'); } drip(.5); return layout({ delay: .12 }); }
       case 'swap': return choose(); case 'pin': { const q = nowSeat(), x = loadSeats(W); saveSeats(W, { ...x, pin: sameSeat(x.pin, q) ? null : q }); drip(.5); return layout(); }
       case 'ctl': { const c = controls().find(x => x.id === a); if (!c) return; if (c.kind === 'switch') { put1(a, !(fitted()[a] as boolean)); drip(.55); return layout(); } if (c.kind === 'text') { s.negative = !s.negative; layout(); if (s.negative) bodyEl().querySelector<HTMLElement>('.neg')!.focus(); return; } return open(a, `l:${a}`); }
       case 'set': { const [id, ...v] = a.split(':'), raw = v.join(':'), c = (T() ? rim.controls() : controls()).find(x => x.id === id), o = c?.options.find(x => String(x.value) === raw); if (!o) return; put1(id!, o.value); drip(.55); layout(); if (!T()) shut(c!.kind === 'shape' ? 1100 : 500); return; }
@@ -273,23 +290,23 @@ export function createComposer(d: ComposerDeps) {
       case 'none': { const c = (T() ? rim.controls() : controls()).find(x => x.id === a), v = (T() ? rim.values() : fitted())[a]; put1(a, v === null ? Math.round(((c!.min! + c!.max!) / 2) * 20) / 20 : null); return layout(); }
       case 'nostop': d.setHardStop(hardStop() === null ? limit().start : null); return layout(); case 'unknown': s.unknownOk = true; s.why = null; s.open = null; return layout();
       case 'shoot': shot.value = ''; return shot.click(); case 'library': files.value = ''; return files.click(); case 'un': { const [x] = s.sources.splice(Number(a), 1); letGo(x?.ready); drip(.3); return layout(); }
-      case 'cell': if (!done()) return; if (s.tweak) { s.tweak = false; drip(.5); return layout(); } if (pics().length > 1) { s.sel = s.sel === Number(a) ? -1 : Number(a); s.keep = null; keepFile = null; drip(.5); return layout(); } return d.gallery(pics()[0]!.id);
-      case 'all': s.sel = -1; s.keep = null; keepFile = null; return layout(); case 'move': case 'edit': return lift(k); case 'keep': return keep(); case 'open': return d.gallery(pics()[Math.max(0, s.sel)]!.id); case 'again': wipe(); return layout();
+      case 'cell': if (!done()) return; if (s.tweak) { s.tweak = false; drip(.5); return layout(); } if (pics().length > 1) { s.sel = s.sel === Number(a) ? -1 : Number(a); unkeep(); drip(.5); return layout(); } return d.gallery(pics()[0]!.id);
+      case 'all': s.sel = -1; unkeep(); return layout(); case 'move': case 'edit': return lift(k); case 'keep': return keep(); case 'open': return d.gallery(pics()[Math.max(0, s.sel)]!.id); case 'again': wipe(); return layout();
     } void el;
   }
   const onClick = (e: Event) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-st]'); if (b && skin.contains(b)) { e.stopPropagation(); void click(b.dataset.st!, b); } };
   skin.addEventListener('click', onClick); shot.addEventListener('change', () => void add(shot.files)); files.addEventListener('change', () => void add(files.files));
   const resized = () => { goo.resize(); layout(); }, ro = new ResizeObserver(resized); ro.observe(d.host); const vv = globalThis.visualViewport; vv?.addEventListener('resize', soon);
 
-  const rim: Rim = createRim({ goo, state: S, contract: C, layout, drip, open, rides, put, chars: () => S().text.length, choose, sit, pinned, hardStop, changed: () => { S().why = null; } });
+  const rim: Rim = createRim({ goo, state: S, contract: C, layout, drip, open, rides, put, chars: () => S().text.length, choose, sit, pinned, hardStop, changed: () => { S().why = null; S().unknownOk = false; } });
   goo.calm(d.calm()); goo.day(d.day()); goo.accent(accent(), true); goo.start(); seenContract = C()?.contract ?? ''; layout({ delay: .1 });
   return {
     goo, layout, state: S, click: (st: string) => click(st, skin),
     /** The Mac said something: a work went on, or what can be used changed. */
     update() {
-      const s = S(), c = C()?.contract ?? '', w = work(), mark = JSON.stringify([d.view().line.state, d.view().spend, w && [w.line, w.done, w.pictures?.length], d.view().chrome.awake]);
+      settle(); const s = S(), c = C()?.contract ?? '', w = work(), mark = JSON.stringify([d.view().line.state, d.view().spend, w && [w.line, w.done], s.given?.length, d.view().chrome.awake]);
       if (c !== seenContract) { const first = !seenContract; seenContract = c; if (!first && s.phase === 'seat' && !T() && !M() && !Q()) { s.note = 'That one isn’t on your Mac any more. Who else, boss?'; choose(); return; } if (T()) rim.refit(); layout(); return; }
-      if (mark !== drawnWork) { const was = drawnWork; drawnWork = mark; if (was && w?.done && w.ok && W === 'generate') { drip(.6); d.body()?.ripple(); } if (w?.done && w.ok === false && W === 'generate' && !s.why && s.work) { s.work = null; refuse(w.line ?? 'It was not made.', w.stopped ? 'stopped' : 'failed'); return; } layout(); } else if (W === 'interact') drawChat();
+      if (mark !== drawnWork) { drawnWork = mark; layout(); } else if (W === 'interact') drawChat();
     },
     look() { goo.calm(d.calm()); goo.day(d.day()); layout(); },
     /** A new conversation with whoever is here. The old one stays in Interact on the Mac. */

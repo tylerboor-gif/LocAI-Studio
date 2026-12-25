@@ -31,24 +31,29 @@ export function redoOf(r: Rec, makers: readonly ComposerMaker[]): MindAnswer {
 export interface GalleryDeps { makers: () => readonly ComposerMaker[]; openaiKey: () => string; now?: () => number }
 export function createWorldsGallery(d: GalleryDeps) {
   const now = d.now ?? (() => Date.now());
-  let list: Rec[] | null = null, tries = 0, restUntil = 0, openUntil = 0;
-  const offs = [subscribeArchive(() => { list = null; }), subscribeGalleryLock(() => { if (galleryLockState().locked) openUntil = 0; })];   // locked again at the Mac: here too
+  let list: Rec[] | null = null, judging = false; const phones = new Map<string, { tries: number; restUntil: number; openUntil: number }>();
+  /** Each phone by itself: a PIN typed on one opens the Gallery there only. */
+  const phone = (id: unknown) => { const k = String(id ?? 'one'); let p = phones.get(k); if (!p) phones.set(k, p = { tries: 0, restUntil: 0, openUntil: 0 }); return p; };
+ 
+  const offs = [subscribeArchive(() => { list = null; }), subscribeGalleryLock(() => { if (galleryLockState().locked) for (const p of phones.values()) p.openUntil = 0; })];   // locked again at the Mac: here too
   async function records(): Promise<Rec[]> {
     if (list) return list;
     const seen = new Set<string>(), out: Rec[] = [];
     for (const { value } of await idbGetAll('meta:')) { if (typeof value !== 'string' || !value) continue; try { const r = JSON.parse(value) as Rec; if (r.id && !seen.has(r.id)) { seen.add(r.id); out.push(r); } } catch { /* not a record */ } }
     return list = out.sort((a, b) => galleryDisplayTimestamp(b) - galleryDisplayTimestamp(a));
   }
-  async function locked(): Promise<MindAnswer | null> {
+  async function locked(id: unknown): Promise<MindAnswer | null> {
     let s = galleryLockState(); if (!s.loaded) s = await loadGalleryLock().catch(() => s);
-    if (!s.locked || now() < openUntil) return null;
+    if (!s.locked || now() < phone(id).openUntil) return null;
     return s.configured ? no('locked', 'Your Gallery is locked on your Mac.', { pin: true }) : no('locked', 'Your Mac hides its Gallery while its screen is being captured.', { pin: false });
   }
   const line = (r: Rec) => ({ id: r.id, at: galleryDisplayTimestamp(r), prompt: (r.prompt ?? '').slice(0, 1200), label: d.makers().find(m => m.model === r.model)?.label ?? r.model ?? '', provider: r.provider ?? 'xai', ratio: ratioOfRecord(r), ...(isClip(r) ? { seconds: Number(r.duration) || 0 } : {}) });
-  async function unlock(pin: string): Promise<MindAnswer> {
-    if (now() < restUntil) return no('locked', `Too many tries. Wait ${Math.ceil((restUntil - now()) / 60_000)} min, or unlock it on your Mac.`, { pin: false });
-    if (await checkGalleryPin(pin)) { tries = 0; openUntil = now() + OPEN_FOR_MS; return { ok: true }; }
-    if (++tries >= PIN_TRIES) { tries = 0; restUntil = now() + PIN_REST_MS; return no('locked', 'Too many tries. It stays shut here for five minutes.', { pin: false }); }
+  async function unlock(pin: string, id: unknown): Promise<MindAnswer> {
+    const p = phone(id); if (now() < p.restUntil) return no('locked', `Too many tries. Wait ${Math.ceil((p.restUntil - now()) / 60_000)} min, or unlock it on your Mac.`, { pin: false });
+    if (judging) return no('locked', 'One at a time.', { pin: true });
+    judging = true; p.tries++;   // counted before it is looked at: a hundred sent at once are a hundred tries
+    try { if (await checkGalleryPin(pin)) { p.tries = 0; p.openUntil = now() + OPEN_FOR_MS; return { ok: true }; } } finally { judging = false; }
+    if (p.tries >= PIN_TRIES) { p.tries = 0; p.restUntil = now() + PIN_REST_MS; return no('locked', 'Too many tries. It stays shut here for five minutes.', { pin: false }); }
     return no('locked', 'That is not the PIN.', { pin: true });
   }
   async function find(query: string): Promise<MindAnswer> {
@@ -75,12 +80,14 @@ export function createWorldsGallery(d: GalleryDeps) {
     }
     const original = typeof whole === 'string' ? whole : await uri(whole), kept = original || String(await idbGet(`prev:${id}`) || await idbGet(`thumb:${id}`) || '');
     if (!kept) return no('not-found', 'Only its record is kept now, not the picture.');
-    const shown = full ? kept : await makeThumbnail(kept, 1600, 0.86) || kept, type = /^data:image\/([a-z0-9]+)/.exec(shown)?.[1] ?? 'jpeg';
-    return { ok: true, result: { ...line(r), dataUri: shown, name: `${id}.${type === 'jpeg' ? 'jpg' : type}`, whole: full && !!original } };
+    // One message to the launcher holds about 9 MB of picture. A larger original goes as a smaller copy, and is said to be one.
+    const most = CLIP_MAX * 4 / 3, large = kept.length > most, shown = full && !large ? kept : await makeThumbnail(kept, full ? 3072 : 1600, full ? 0.92 : 0.86) || kept; if (shown.length > most) return no('refused', 'That picture is too large for the line. Open it on your Mac.');
+    const type = /^data:image\/([a-z0-9]+)/.exec(shown)?.[1] ?? 'jpeg';
+    return { ok: true, result: { ...line(r), dataUri: shown, name: `${id}.${type === 'jpeg' ? 'jpg' : type}`, whole: full && !!original && !large } };
   }
   async function gallery(kind: string, b: Record<string, unknown>): Promise<MindAnswer> {
-    if (kind === 'unlock') return unlock(String(b.pin ?? ''));
-    const shut = await locked(); if (shut) return shut;
+    if (kind === 'unlock') return unlock(String(b.pin ?? ''), b.device);
+    const shut = await locked(b.device); if (shut) return shut;
     switch (kind) {
       case 'days': {
         const all = await records(), days: Array<{ day: string; items: Array<[string, number, number?]> }> = [];

@@ -37,7 +37,7 @@ export function phoneBrain(raw) {
   const word = (v, n) => typeof v === 'string' && /^[A-Za-z0-9_.:-]+$/.test(v) && v.length <= n;
   if (!word(o.id, 120) || !o.id.startsWith('paid:') || typeof o.name !== 'string' || !o.name.trim() || !word(c.model, 100) || !word(c.level, 20) || !Number.isInteger(c.maxOutput) || c.maxOutput < 1) return null;
   const tools = Array.isArray(c.tools) ? c.tools.filter((t) => word(t, 40)).slice(0, 10) : [];
-  return { id: o.id, name: plain(o.name).trim().slice(0, 80), choice: { model: c.model, level: c.level, maxOutput: c.maxOutput, tools, ...(c.fast === true ? { fast: true } : {}) }, ...(o.sees && typeof o.sees === 'object' && typeof o.sees.to === 'string' ? { sees: { to: plain(o.sees.to).slice(0, 120), ready: o.sees.ready === true, ...(typeof o.sees.why === 'string' ? { why: plain(o.sees.why).slice(0, 300) } : {}) } } : {}) };
+  return { id: o.id, name: plain(o.name).trim().slice(0, 80), choice: { model: c.model, level: c.level, maxOutput: c.maxOutput, tools, ...(c.fast === true ? { fast: true } : {}) } };
 }
 /** Does a phone's choice answer its messages now? Not while paid brains are off (they are on the Mac's list only while they are on), nor while
  *  her card on the Mac has no deep brain to change. Nobody has said yet: it counts, and is held for. Pure. */
@@ -48,7 +48,9 @@ export function brainsFor(brains, pick) {
   if (!brains || !pickApplies(brains, pick)) return brains;
   const { model: _model, fast, tools, ...rest } = pick.choice, mac = brains.chosen?.paid ? brains.chosen.settings ?? {} : {};
   const settings = { ...rest, tools: (tools ?? []).filter((t) => mac.tools?.includes(t)), ...(fast && mac.fast ? { fast: true } : {}) };
-  return { ...brains, chosen: { id: pick.id, name: pick.name, paid: true, settings, yours: true }, ...(pick.sees ? { sees: pick.sees } : {}), ...(brains.chosen ? { mac: { id: brains.chosen.id, name: brains.chosen.name, paid: brains.chosen.paid === true } } : {}) };
+  // Where a picture goes with this brain is what the Mac says of it now, never what it said when it was picked: his switch there may have moved since.
+  const { sees: _his, ...others } = brains, sees = brains.list?.find((b) => b.id === pick.id)?.sees;
+  return { ...others, chosen: { id: pick.id, name: pick.name, paid: true, settings, yours: true }, ...(sees ? { sees } : {}), ...(brains.chosen ? { mac: { id: brains.chosen.id, name: brains.chosen.name, paid: brains.chosen.paid === true } } : {}) };
 }
 
 /* ── A3.5: what an approval is for, in Home's own words ── */

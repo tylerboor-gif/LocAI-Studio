@@ -1,3 +1,16 @@
+# v6.8.8.14 session 2: Generate, Interact, the Gallery and the camera on his iPhone (NOT RELEASED; `claude/zealous-tesla-023iat`)
+
+Kickoff: [SESSION_2](docs/build-contract/v6.8.8.14/SESSION_2.md). Report: [GATE_S2](docs/build-contract/v6.8.8.14/GATE_S2.md). CI: pending: this commit is the session's one push that runs CI. **Zero Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` stays 6.8.8.13.
+
+| Gate | State |
+|---|---|
+| Gate 0: the sealed preview shut to WebRTC and every other way out found; the phone's pills, shoulders and camera button; a whole Activity row opens; four signal bars while an iPhone is answered; the milestone grid's Python step | `b2f5a633` (skip marker) |
+| Gate A: `src/pocket/` Generate, Interact, the rim and the Gallery, drawn only from the composer contract | `625ff978` (skip marker), and the CI push with what the review found |
+| Gate B: `make`, `ask`, `gallery.*` and `look` over TIA Link, done by LocAI's open window; the hold is the real estimate | the same |
+| Tests, paperwork | the same, and the CI push |
+
+Not done and not claimed: anything on a real iPhone, in Safari, over Tailscale or on a Mac; a real provider call from the phone; asking a whole Roundtable from the phone (v6.9); Interact with attachments from the phone; Hub Review and the Mac's files on the phone; Web Push (session 3); the version bump, CLOSEOUT, pull request, milestone grid and merge.
+
 # v6.8.8.14 session 1: TIA on his iPhone, a free Home Screen app (NOT RELEASED; `claude/zealous-tesla-023iat`, from `main` `1cbf1dfd`)
 
 Kickoff: [SESSION_1](docs/build-contract/v6.8.8.14/SESSION_1.md). Plan: [PLAN](docs/build-contract/v6.8.8.14/PLAN.md). Report: [GATE_S1](docs/build-contract/v6.8.8.14/GATE_S1.md). CI: green on the first try, [51816025590](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51816025590) on `4a1aa8f4`, 208 of 208 test files. v6.8.8.13 is merged (PR #132, merge `1cbf1dfd`). **No Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` stays 6.8.8.13.
