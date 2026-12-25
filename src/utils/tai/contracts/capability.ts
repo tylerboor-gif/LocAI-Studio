@@ -129,3 +129,8 @@ export interface TaiCapability {
     /** v6.8.6.3 Gate B: a read sense may stay on until the owner turns it off (`standing`); since when, last used. */
     canStand?: boolean; localSince?: number | null; lastUsedAt?: number | null };
 }
+
+/** What came of asking him. Here, not in the dispatcher (which gives it on), so that who asked (origin/turnOrigin.ts) and the paid brain's choice can name
+ *  it without reaching what runs a capability: the Hub's and the tools' files read that choice, and may never reach his Shortcuts. */
+export interface ApprovalAnswer { approved: boolean; args?: Record<string, unknown>; by?: string; validate?: () => Promise<void>;
+  /** v6.8.8.13 s4: a phone's request that he answered on its card here at the Mac, where he may edit it: what runs is what he approved. */ atMac?: boolean }

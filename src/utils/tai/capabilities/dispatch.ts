@@ -24,7 +24,7 @@
 // capabilities that are model-callable, read-class, ready, switched on, auto-approved and while "Let TIA decide" is on —
 // whatever the model names.
 import { clearNeed, emitNeed } from '../../needsTy';
-import type { TaiCapability } from '../contracts';
+import type { ApprovalAnswer, TaiCapability } from '../contracts';
 import { resolveTaiCapabilities, loadCapabilityInputs, navigatorAvailable, OWN_CHOICE_CARD_IDS, type CapabilitySnapshot, type ResolverInputs } from './resolve';
 import { declaredCapability, HUB_CAPABILITY_ID } from './declared';
 import { missingLimit } from '../controls/limits';
@@ -53,8 +53,7 @@ export interface ExecContext { capability: TaiCapability; request: DispatchReque
 export interface ExecResult<T = unknown> { value: T; evidence?: Record<string, unknown> }
 export type Executor<T = unknown> = (args: Record<string, unknown>, ctx: ExecContext) => Promise<ExecResult<T>>;
 
-export interface ApprovalAnswer { approved: boolean; args?: Record<string, unknown>; by?: string; validate?: () => Promise<void>;
-  /** v6.8.8.13 s4: a phone's request that he answered on its card here at the Mac, where he may edit it: what runs is what he approved. */ atMac?: boolean }
+export type { ApprovalAnswer };
 export interface DispatchRequest {
   id: string;
   args?: Record<string, unknown>;

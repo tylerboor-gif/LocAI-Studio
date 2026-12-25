@@ -40,7 +40,8 @@ await provesAsync({ claim: 'v6863.r3_check_readiness', id: 'v6863.r3.one_check_r
   // v6.8.8.9 s9 Gate C (C1, rule 19) [Ty, 12-13, 12-18]: the button left the composer; its one place is Settings › This Mac
   // (the host's `native` tab), and readiness is checked by itself when a conversation starts. Still one button.
   assert.equal((host.match(/<TaiReadinessCheck\b/g) ?? []).length, 1, 'one Check Readiness button');
-  assert.match(host, /native=\{<><TaiReadinessCheck [^>]*check=\{o => checkReadiness\(o\.mode\)\}/, 'it is in Settings › This Mac and runs the readiness coordinator');
+  // v6.8.8.13 s5 (rule 19): System & Remote's short cards share one column, and the button's card is first in it.
+  assert.match(host, /native=\{<><div className="ttune-native-side" data-tai-native-side><TaiReadinessCheck [^>]*check=\{o => checkReadiness\(o\.mode\)\}/, 'it is in Settings › System & Remote, first in the short cards’ column, and runs the readiness coordinator');
   assert.ok(!/<ComposerReadiness\b/.test(host) && !/<ErrandPill where="composer"/.test(host), 'the composer has neither Check Readiness nor Start an errand');
   assert.match(host, /if \(mode !== 'text' && mode !== 'fixture'\) void checkReadiness\(mode, \{ quiet: true \}\)/, 'a conversation starting checks readiness by itself, quietly');
   // v6.8.8.11 s5 (rule 19): the rail's report opens from its Readiness pill, fed by that same check of the picked brain.

@@ -171,6 +171,7 @@ export const INSTRUCTION_INVENTORY: ReadonlyArray<{ source: string; what: string
   { source: 'src/utils/governor/apple.ts', what: 'Apple Governor adapter: sends the locked Apple decision contract (Governor entry above), the question instructions and a runtime schema to Apple\'s on-device model.' },
   { source: 'src/utils/tai/senses/microbench.ts', what: 'Native capabilities compose test: one fixed instruction asking Apple\'s model a typed yes/no question about text Vision read.' },
   { source: 'src/utils/tai/memory/packer.ts', what: 'TIA memory: the header line that introduces recalled memories to each brain.' },
+  { source: 'scripts/locai-openai-live-broker.test.mjs', what: 'v6.8.8.13 s5 test: a made-up persona line given to a stand-in OpenAI to check what the launcher\'s GPT Live route sends. Never sent to a model.' },
   { source: 'scripts/openai-live-wire.mjs', what: 'GPT Live setup (v6.8.8.13 s5): the rendered TIA persona plus one line on her tools, and what the second model that works them is told (entries above).' },
   { source: 'src/utils/tai/openaiLiveAdapter.ts', what: 'GPT Live (v6.8.8.13 s5): the short lines sent while a conversation runs: a typed message as context with "Answer what he just typed, aloud, now.", Stop\'s "Stop speaking now", and that a task could not be done.' },
   { source: 'scripts/gemini-live-wire.mjs', what: 'Gemini Live setup: the rendered TIA persona plus the launcher boundary line (entries above).' },

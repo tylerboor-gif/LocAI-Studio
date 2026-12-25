@@ -7,8 +7,7 @@
 // `signal` only. A dispatch that names neither is "unbound": it is local, except that while any remote or trigger turn
 // is in flight an unbound request that needs approval or looks at the Mac is refused (fail closed: LocAI cannot tell
 // which conversation asked). Plain module state, bounded, no React.
-import type { ApprovalAnswer } from '../capabilities/dispatch';
-import type { TaiCapability } from '../contracts';
+import type { ApprovalAnswer, TaiCapability } from '../contracts/capability';   // the file itself: ../contracts reaches the responders
 
 export type Approver = (capability: TaiCapability, args: Record<string, unknown>) => Promise<ApprovalAnswer>;
 export type TurnOrigin =

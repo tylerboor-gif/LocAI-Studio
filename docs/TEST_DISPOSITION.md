@@ -1993,3 +1993,5 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `tests/live-session/v6888-s1-errand-carry.ts` | Rewrite (one case), rule 19, privacy | The waiting line carries both kinds of mark: restricted, and what only a paid brain is held from. |
 | `tests/model-discovery/supported-catalog-reconciliation.ts` | Extended | The voice models TIA's cards speak with are not offered as new, each at its own company only, and an older stored record corrects itself. |
 | `tests/support/launcherSpeechStandIn.ts` | Extended (stand-in) | It can keep her speaking until something stops her, for a message that waits for her voice. |
+| `tests/mounted-ui/v6886-s2-today.tsx` | Rewrite (its clock) | The page reads the test's own clock, a fixed local afternoon that moves forward. Early in the morning, loops closed hours earlier fell on the day before and three proofs failed. Every claim is as before. |
+| `tests/live-session/v6863-r3-corrections.tsx` | Rewrite (one markup check), rule 19 | System & Remote's short cards share one column. There is still one Check Readiness button, first in that column, running the readiness coordinator. |

@@ -209,7 +209,7 @@ const STRIP_BOXES = 'button, a[href], input, select, textarea, [role="button"], 
 /** Where an element's words really are (a heading's box runs to the end of its line's room). */
 function wordsOf(el: Element): Rect | null {
   const box = visible(el);
-  if (typeof document.createRange === 'function' && (box || getComputedStyle(el).display === 'contents')) {
+  if (typeof document.createRange === 'function' && (box || (typeof getComputedStyle === 'function' && getComputedStyle(el).display === 'contents'))) {
     const range = document.createRange(); range.selectNodeContents(el);
     const r = typeof range.getBoundingClientRect === 'function' ? range.getBoundingClientRect() : null;
     if (r && r.width > 0) return rectOf(r);
