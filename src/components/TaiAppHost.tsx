@@ -83,6 +83,7 @@ import { createKeepReady, syncKeepWarm, postKeepReadyTrace, partsNotReady, KEEP_
 import { submitTypedTurn, TYPED_START_MODES } from '../utils/tai/typedTurn';
 import { subscribeVault, vaultState } from '../utils/vaultClient';   // v6.8.8.13 Gate Z.0.3
 import { storedAuxiliaryCredentials } from '../utils/providerConnections';
+import { watchSpeechLost } from '../utils/tai/speechLost';
 import { startDesktopLink } from '../utils/tai/link/desktopLink';   // v6.8.8.13 s4 (Gate C2): TIA Link, with the older relay behind it
 import { resolveTaiCapabilities, loadCapabilityInputs } from '../utils/tai/capabilities/resolve';
 import { TaiRailLinks, TaiRailStatus, type TaiRailPage } from './TaiNativeRail';
@@ -459,8 +460,10 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     session: () => controller.getSnapshot(),
     stop: async () => { taiJobs.stopAll('owner-stop'); stopSaying(); noteUnheardCause('owner-stop'); await controller.interrupt('stop-control'); },
     capabilities: async () => resolveTaiCapabilities(await loadCapabilityInputs()).entries.map(c => ({ id: c.id, title: c.title, effect: c.effect, enabled: c.enabled, readiness: c.readiness })),
+    end: reason => controller.stop(reason),   // v6.8.8.14 s3 (0.2): a conversation only his iPhone began
     subscribe: f => controller.subscribe(f), mode: () => { const s = controller.getSnapshot(); return s.sessionId && !ENDED.includes(s.state) ? s.mode : preferredModeRef.current; },
   }), [controller]);
+  useEffect(() => watchSpeechLost(controller), [controller]);   // v6.8.8.14 s3 (0.2)
   const composerHint = session.mode === 'text' ? (preferredMode === 'text' ? `Notes mode records text without a model. Select and start Local ${seatedName()} text/Apple voice, Grok, Gemini Live or GPT Live for replies.`
     : TYPED_START_MODES.has(preferredMode) ? `Enter starts ${TRANSPORT_LABEL[preferredMode] ?? preferredMode} for typing (the microphone stays off) and sends this to TIA.` : `Start ${TRANSPORT_LABEL[preferredMode] ?? preferredMode} first; typing does not start a paid or Live session.`) : 'Enter sends this to TIA in the current session.';
 

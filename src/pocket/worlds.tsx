@@ -8,6 +8,7 @@ import { createComposer, landRedo, type Composer } from './composer';
 import { createGallery, type Wall, type WallState } from './gallery';
 import { Hers, Icon } from './parts';
 import type { World } from './offer';
+import { onSwipe } from './swipe';
 
 /** What stands between him and this screen now: the line, or LocAI's own window on the Mac, which makes, asks and keeps the Gallery. Null: nothing. */
 export function shut(p: Pick<Pocket, 'view'>, said?: string | null, /** this one is done by LocAI's window */ tab = true): { title: string; line: string; tone: 'wait' | 'shut' } | null {
@@ -27,9 +28,11 @@ function Composing({ world }: { world: World }) {
     const c = createComposer({ world, host: host.current!, link: now.current.link, view: () => now.current.link.view(), body: () => now.current.body, say: l => now.current.say(l), calm: () => now.current.prefs.calm, day: () => now.current.day, hardStop: () => now.current.prefs.hardStop, setHardStop: hardStop => { now.current.prefs = { ...now.current.prefs, hardStop }; now.current.setPrefs({ hardStop }); }, gallery: id => { pointed.gallery = id; now.current.go('gallery'); }, caption: setUnder, asleep: setAsleep });
     at.current = c; return () => { at.current = null; c.destroy(); };
   }, [world]);
+  // v6.8.8.14 s3 (0.1): the way he came, the other way round. On Now a swipe to the right opens Generate, and one to the left Interact.
+  const whole = useRef<HTMLElement>(null); useEffect(() => onSwipe(whole.current!, world === 'generate' ? 'left' : 'right', () => now.current.go('now')), [world]);
   const awake = p.view.chrome.awake, blocked = !!shut(p, asleep); useEffect(() => { if (awake) setAsleep(null); }, [awake]);
   useEffect(() => { at.current?.update(); }, [p.view]); useEffect(() => { at.current?.look(); }, [p.prefs.calm, p.day, p.prefs.hardStop, blocked]);
-  return <section className="view world" data-view={world}><Head name={world === 'generate' ? 'Generate' : 'Interact'} under={under} back={p.back} said={asleep} end={world === 'generate' ? <button type="button" className="pill" onClick={() => p.go('gallery')}><Icon name="photo" />Gallery</button> : <button type="button" className="pill" onClick={() => { at.current?.anew(); }} aria-label="Start a new conversation"><Icon name="pen" />New</button>} />
+  return <section className="view world" data-view={world} ref={whole}><Head name={world === 'generate' ? 'Generate' : 'Interact'} under={under} back={p.back} said={asleep} end={world === 'generate' ? <button type="button" className="pill" onClick={() => p.go('gallery')}><Icon name="photo" />Gallery</button> : <button type="button" className="pill" onClick={() => { at.current?.anew(); }} aria-label="Start a new conversation"><Icon name="pen" />New</button>} />
     <div className="stagehost" ref={host} /></section>;
 }
 export const Generate = () => <Composing world="generate" />;

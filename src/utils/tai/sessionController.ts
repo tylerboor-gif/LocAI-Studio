@@ -123,6 +123,8 @@ export class TaiSessionController {
     this.session = { ...this.session, behaviorHash: prefs.hash, behaviorPendingHash: undefined };
     this.listeners.forEach(fn => fn()); return 'next-turn';
   }
+  /** v6.8.8.14 s3 (0.2): the thing an ended conversation's error was about works again: the line goes, the conversation stays ended. */
+  clearError(errorAt: number): boolean { return this.dispatch({ type: 'error.cleared', epoch: this.session.epoch, at: this.now(), errorAt }); }
   subscribe = (fn: () => void): (() => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   get currentAdapter(): TaiVoiceAdapter | null { return this.adapter; }
   modes(): TaiSessionMode[] { return Object.keys(this.opts.adapters) as TaiSessionMode[]; }

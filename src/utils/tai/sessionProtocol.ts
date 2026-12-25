@@ -896,6 +896,8 @@ export type TaiSessionEvent =
   | { type:'provider.usage'; epoch:number; at:number; responseId:string|null; raw:Record<string,unknown>; estimatedUsd:number|null; provenance:string }
   | { type:'session.recovery'; epoch:number; at:number; canResume:boolean; reason:string }
   | { type: 'spend.updated'; epoch: number; at: number; spend: TaiSpendBasisV1 }
+  /** v6.8.8.14 s3 (0.2): what an ended conversation's error was about is over (`errorAt`: that one, no later one). */
+  | { type: 'error.cleared'; epoch: number; at: number; errorAt: number }
   | { type: 'error'; epoch: number; at: number; reason: string; retryable: boolean; hint?: string; /** v6.8.8.9 s4 (0.2) */ code?: string; /** v6.8.8.9 s5 (0.1) */ exit?: TaiVoiceExit; /** 0.2 */ localStart?: TaiSessionErrorV1['localStart'] }
   | { type: 'recovering'; epoch: number; at: number; attempt: number }
   | { type: 'session.stopped'; epoch: number; at: number; reason: string; /** R1: why it ended, shown on the stage */ ended?: TaiSessionEnded };
@@ -937,6 +939,10 @@ function assistant(s: TaiSessionV1, responseId: string): TaiAssistantTurnV1 | un
 const bounded = (turns: TaiTurnV1[]) => (turns.length > MAX_TURNS ? turns.slice(-MAX_TURNS) : turns);
 
 /** Is this event from the current connection? Stale epochs never mutate a session. */
+/** v6.8.8.14 s1: why a reply was not said here: his iPhone asked, and has it (`speechPlayback.held`, `textOnlyReason`). */
+export const ON_HIS_PHONE = 'on-his-phone';
+/** v6.8.8.14 s3 (0.2): the stream of what LocAI Voice says broke (the launcher started again, the Mac slept): over by itself (speechLost.ts). */
+export const SPEECH_EVENTS_LOST = 'speech-events-lost';
 /** v6.8.8.10 s1 (A3): the most of her thinking one reply keeps (the worker sends at most this much too). */
 export const THOUGHT_MAX_CHARS = 4000;
 export const isCurrentEpoch = (s: TaiSessionV1, e: TaiSessionEvent) => e.epoch === s.epoch;
@@ -947,6 +953,7 @@ export const isCurrentEpoch = (s: TaiSessionV1, e: TaiSessionEvent) => e.epoch =
  */
 export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessionV1 {
   if (!isCurrentEpoch(s, e)) return s;
+  if (e.type === 'error.cleared') return s.error?.at === e.errorAt && TERMINAL.includes(s.state) ? { ...s, error: undefined } : s;   // an ended conversation stays ended; only its bubble goes
   if (TERMINAL.includes(s.state)) return s;
   if(s.state==='error' && !['error','session.stopped','playback.ended','response.cancelled','response.text-only','spend.updated','session.recovery','session.economic','provider.usage'].includes(e.type))return s;
   switch (e.type) {
@@ -1260,7 +1267,7 @@ function transcriptRows(s: TaiSessionV1): TranscriptLine[] {
   return s.turns.map(t => t.role === 'user'
     ? { id: t.id, who: 'You' as const, label: t.from ? `You · ${t.from}` : 'You', text: t.text, note: `${t.source === 'typed' ? 'typed' : t.recognizedOn === 'on-device' ? 'heard on this Mac' : t.source === 'gemini-transcribed' ? 'transcribed by Google' : t.source === 'openai-transcribed' ? 'transcribed by OpenAI' : 'transcribed by xAI'}${t.status === 'partial' ? s.state === 'stopped' || s.state === 'error' ? ' · partial recognition, not confirmed' : ' · listening…' : ''}` }
     : { id: t.id, who: 'TAI' as const, label: 'TIA', text: t.delivery === 'interrupted' || t.delivery === 'cancelled' ? t.heardText : t.heardText || t.generatedText,
-        note: `${t.delivery === 'interrupted' ? `${ENDED_BY_LABEL[t.endedBy ?? 'unknown']} · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? (t.textOnlyReason ? 'shown · text only, voice not ready' : 'shown') : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'openai-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'GPT Live'} · OpenAI native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ` · ${localLabelOf(t.model?.requested) ?? seatedLocalModel().label} on this Mac · ${t.speechSource==='none'?'text only':speechLabel(t)}` : t.route?.answeredBy === 'cloud' && t.route.cloud?.state === 'answered' ? ` · ${speechLabel(t)}` : t.source === 'apple-intelligence' ? ` · Apple Intelligence on this Mac · ${speechLabel(t)}` : t.source === 'qwen-apple' ? (readOnThisMac(t.route) ? ` · ${speechLabel(t)}` : (m => ` · ${m.name}${m.onThisMac ? ' on this Mac' : ''} · ${speechLabel(t)}`)(turnModeName(t, s))) : t.source === 'macgpt' ? ` · ${speechLabel(t)}` : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}${routeChip(t.route) ? ` · ${routeChip(t.route)}` : ''}${interruptionChip(t.interruptions)}` });
+        note: `${t.delivery === 'interrupted' ? `${ENDED_BY_LABEL[t.endedBy ?? 'unknown']} · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? (t.textOnlyReason === ON_HIS_PHONE ? 'shown · answered on iPhone' : t.textOnlyReason ? 'shown · text only, voice not ready' : 'shown') : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'openai-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'GPT Live'} · OpenAI native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ` · ${localLabelOf(t.model?.requested) ?? seatedLocalModel().label} on this Mac · ${t.speechSource==='none'?'text only':speechLabel(t)}` : t.route?.answeredBy === 'cloud' && t.route.cloud?.state === 'answered' ? ` · ${speechLabel(t)}` : t.source === 'apple-intelligence' ? ` · Apple Intelligence on this Mac · ${speechLabel(t)}` : t.source === 'qwen-apple' ? (readOnThisMac(t.route) ? ` · ${speechLabel(t)}` : (m => ` · ${m.name}${m.onThisMac ? ' on this Mac' : ''} · ${speechLabel(t)}`)(turnModeName(t, s))) : t.source === 'macgpt' ? ` · ${speechLabel(t)}` : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}${routeChip(t.route) ? ` · ${routeChip(t.route)}` : ''}${interruptionChip(t.interruptions)}` });
 }
 
 /** v6.8.5.2 Gate D — one short note for what other speech did to a reply (nothing when none happened). */

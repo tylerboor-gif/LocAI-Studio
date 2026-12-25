@@ -44,7 +44,8 @@ export function smartCloseUnfinished(v: unknown): boolean | null {
 export const FIRST_BREAK_MIN_CHARS = 24;
 import { loadInterruptionPolicy, type LocalInterruptionPolicy } from './interruptionPolicy';
 import type { TaiInterruptionMark, TaiVoiceTiming, TaiVoiceUnsure } from './sessionProtocol';
-import { quietEndLine, replyTurnIdOf, voiceSilenceOf } from './sessionProtocol';
+import { ON_HIS_PHONE, SPEECH_EVENTS_LOST, quietEndLine, replyTurnIdOf, voiceSilenceOf } from './sessionProtocol';
+export { ON_HIS_PHONE };
 import { voiceExitLine, voiceExitOf } from './voiceStartFailure';   // v6.8.8.9 s5 (0.1)
 import { lookState } from './senses/look';
 import { replaySilent, REPLAY_SILENT } from './telemetry/replayGate';
@@ -387,8 +388,6 @@ const BUILD_TIMEOUT_MS = 240_000;
 
 /** v6.8.8.13 s3 (Gate A2): why a reply TIA Home made was not spoken: it was typed to her with no LocAI window open. */
 export const HOME_TEXT_ONLY = 'home-text-only';
-/** v6.8.8.14 s1 (D15, D56): he asked on his phone, so that phone has her answer; the Mac shows it. */
-export const ON_HIS_PHONE = 'on-his-phone';
 export function createAppleSpeechAdapter(opts: { /** v6.8.8.13 s3: her replies are shown and never spoken, and LocAI Voice is not started (TIA Home) */ textOnly?: boolean; interruptionPolicy?: () => LocalInterruptionPolicy; bridge?: SpeechBridge; responder?: TaiResponder; mode?: Extract<TaiSessionMode, 'apple-local' | 'qwen-local' | 'apple-intelligence' | 'qwen-apple' | 'macgpt'>; allowFixtureSpeech?: boolean; locale?: string; maxCaptureSeconds?: number; /** R1: the quiet stretch that ends listening (s) */ idleSeconds?: number; now?: () => number; buildPollMs?: number; speechTimeoutMs?: number;
   /** v6.8.8 Gate A item 7 (A): where an echo-dropped record goes (default: the decision records). */ recordDecision?: (d: Record<string, unknown>) => void } = {}): TaiVoiceAdapter & { readonly helperRuntime: string | null; setInterruptionPolicy(): Promise<void> } {
   const bridge = opts.bridge ?? launcherSpeechBridge();
@@ -1736,7 +1735,7 @@ export function createAppleSpeechAdapter(opts: { /** v6.8.8.13 s3: her replies a
     if (!launched.ok) throw new Error(String(launched.body.error ?? `Speech helper could not start (HTTP ${launched.status})`));
     stream = new AbortController();
     const s = stream;
-    void bridge.events(e => { if (stream === s && !s.signal.aborted) onHelper(e); }, s.signal).catch((err) => { if (!s.signal.aborted) emit({ type: 'error', at: now(), reason: `Speech events lost: ${String(err?.message ?? err)}`, retryable: true }); });
+    void bridge.events(e => { if (stream === s && !s.signal.aborted) onHelper(e); }, s.signal).catch((err) => { if (!s.signal.aborted) emit({ type: 'error', at: now(), reason: `Speech events lost: ${String(err?.message ?? err)}`, retryable: true, code: SPEECH_EVENTS_LOST }); });
     /* v6.8.8.9 s4 (0.2). Cause (Ty's replay of 12-14: "Speech helper did not answer (ready) within 8 s" on its second
        conversation; under memory pressure one start took 15.3 s, others 2.3 to 3.2 s): a start that misses "ready" is asked
        once more (hello again, the same bound) before it fails, and the failure says her voice was slow to start. */
