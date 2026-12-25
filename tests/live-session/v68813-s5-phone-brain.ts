@@ -23,7 +23,7 @@ import { bindSignalToTurn, bindTurnOrigin, resetTurnOriginsForTests } from '../.
 import { invalidatePccAccount } from '../../src/utils/tai/brains/pccAccount';
 import { resetShortcutPrefsForTests } from '../../src/utils/tai/shortcutPrefs';
 import { createRemoteRunner } from '../../src/utils/tai/remote/remoteRelay';
-import { paidSpendRows, resetPaidSpendForTests } from '../../src/utils/tai/brains/paidSpend';
+import { paidSpendRows, resetPaidSpendForTests, syncPaidSpend } from '../../src/utils/tai/brains/paidSpend';
 import { currentDeepOffer, resetDeepChoiceForTests } from '../../src/utils/tai/brains/deepChoice';
 import { setPaidQueryAsk, writeQuery } from '../../src/utils/tai/browser/queryWriter';
 import { paidAsk } from '../../src/utils/tai/brains/paidBrain';
@@ -31,6 +31,7 @@ import { runWebErrand } from '../../src/utils/tai/browser/computerUse';
 import { setBrowserUse } from '../../src/utils/tai/browser/browserUsePrefs';
 import { paidOnlyFromPhone, taiSessionPresentation } from '../../src/components/tai/sessionPresentation';
 import { phoneBrain } from '../../scripts/remote/link-rules.mjs';
+import { cleanPaidRow } from '../../scripts/locai-paid-account.mjs';
 import { CLOUD_PREFS_KEY } from '../../scripts/zero-egress.mjs';
 import type { RemoteItem } from '../../src/utils/tai/remote/remoteRelay';
 import type { RemoteTurnContext } from '../../src/utils/tai/remote/remoteContext';
@@ -49,6 +50,8 @@ const voice = speechStandIn();
 const launch = { pcc: [] as any[], local: [] as any[], claude: [] as Claude[], outbox: [] as any[], calls: [] as Array<{ name: string; input: unknown }> };
 /** What goes wrong, when a proof asks for it: a provider that refuses, or one that does not answer until it is let go. */
 const trouble: { claudeFails?: boolean; pccFails?: boolean; hold?: (who: 'claude' | 'pcc', nth: number) => Promise<void> | undefined; partial?: { said: string; end: Promise<void> } } = {};
+/** The launcher's own log of paid rows, as its cleaner keeps one (no turn). */
+const usage: unknown[] = [];
 const sse = (events: unknown[]) => events.map(e => `data: ${JSON.stringify(e)}\n\n`).join('');
 /** Claude that says some of its answer and then says no more until it is let go. */
 const partly = ({ said, end }: { said: string; end: Promise<void> }) => new Response(new ReadableStream<Uint8Array>({ async start(c) {
@@ -83,6 +86,8 @@ const launcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (path === '/tai/pcc/status') return Response.json({ state: 'ready', pccCheck: { available: true } });
   if (path === '/tai/pcc/account') return Response.json({ routes: { pcc: {}, 'cloud-pro': {} } });
   if (path === '/tai/pcc/generate') { const b = JSON.parse(String(init!.body)); launch.pcc.push(b); await trouble.hold?.('pcc', launch.pcc.length); if (trouble.pccFails) return new Response('{}', { status: 500 }); return ndjson(b.requestId, PCC_IDENTITY); }
+  if (path === '/tai/use/paid/rows') return Response.json({ rows: usage, moved: true });
+  if (path === '/tai/use/paid') { const row = cleanPaidRow(JSON.parse(String(init!.body)).row, Date.now()); usage.push(row); return Response.json({ row }); }
   if (path === '/tai/remote/validate') return Response.json({ ok: true });
   if (path === '/tai/remote/outbox') { launch.outbox.push(JSON.parse(String(init!.body))); return Response.json({ ok: true }); }
   return new Response('{}', { status: 404 });
@@ -94,6 +99,7 @@ const fresh = () => {
   setPaidKeysForTests(() => 'made-up-key'); setPaidBrainAllowed(true); saveDeepBrain('pcc');
   resetPaidSpendForTests(); resetDeepChoiceForTests(); for (const k of Object.keys(trouble) as Array<keyof typeof trouble>) delete trouble[k];
   for (const k of ['pcc', 'local', 'claude', 'outbox', 'calls'] as const) launch[k].length = 0;
+  usage.length = 0; voice.lasting = false;
 };
 const chooseAtMac = (model: string, more: object = {}) => setPaidChoice({ model, level: levelOf(model), maxOutput: 4096, ...more });
 const zeroEgress = () => localStorage.setItem(CLOUD_PREFS_KEY, JSON.stringify({ zeroEgress: true }));
@@ -337,9 +343,10 @@ async function quickLooks<T>(run: () => Promise<T>): Promise<T> {
 }
 const until = async (f: () => unknown, what: string) => { for (let i = 0; i < 2000 && !f(); i++) await new Promise(r => setTimeout(r, 2)); assert.ok(f(), what); };
 /** The runner over a real conversation, as the launcher's long poll hands it items. */
-const runnerOn = (controller: ReturnType<typeof createTaiController>, replyTimeoutMs: number, after: () => Promise<unknown> | void = () => {}, /** as this message is being taken */ taking: () => void = () => {}) => {
+const runnerOn = (controller: ReturnType<typeof createTaiController>, replyTimeoutMs: number, after: () => Promise<unknown> | void = () => {}, /** as this message is being taken */ taking: () => void = () => {},
+  /** as the runner reads the conversation */ reading: () => void = () => {}) => {
   const starting = { current: false }, done: Array<Promise<void> | undefined> = [];
-  const runner = createRemoteRunner({ session: () => controller.getSnapshot(), fetchImpl: launcher, replyTimeoutMs, submit: async (text: string, origin: RemoteTurnContext) => {
+  const runner = createRemoteRunner({ session: () => { reading(); return controller.getSnapshot(); }, fetchImpl: launcher, replyTimeoutMs, submit: async (text: string, origin: RemoteTurnContext) => {
     const taken = submitTypedTurn(controller, text, { preferredMode: 'qwen-apple' as TaiSessionMode, start: async m => { await controller.start(m, { capture: false }); }, starting, origin });
     taking();
     const out = await taken;
@@ -414,6 +421,67 @@ await proof('a_retry_after_a_slow_paid_reply_is_charged_only_for_its_own_rows', 
   } finally { a.runner.stop(); b.runner.stop(); await controller.stop(); }
 }));
 
+await proof('a_read_of_the_spend_rows_while_a_retry_is_written_keeps_each_rows_turn', 'paidSpend.ts syncPaidSpend (turnOf); remoteRelay.ts spentOn', () => quickLooks(async () => {
+  fresh(); await syncPaidSpend(launcher);   // the rows are the launcher's from here, and it keeps no turn
+  const controller = createTaiController({}), slow = gate(), first = gate(), writing = gate(), go = gate();
+  trouble.hold = (w, n) => (w !== 'claude' ? undefined : n === 1 ? (first.open(), slow.p) : n === 2 ? (writing.open(), go.p) : undefined);
+  const a = runnerOn(controller, -1, () => first.p), b = runnerOn(controller, 120_000, () => {}, slow.open);
+  try {
+    await controller.start('qwen-apple', { capture: false });
+    await a.send('rt-one', Q[0]!, choiceOf(PHONE));
+    const retry = b.send('rt-two', Q[1]!, choiceOf(PHONE));
+    await writing.p; await until(() => usage.length === 1, 'the launcher has the first call’s row');
+    assert.equal(await syncPaidSpend(launcher), true);   // the top bar's chip reads them again while she writes
+    go.open(); await retry;
+    const costs = (id: string) => launch.outbox.filter(x => x.id === id && 'spentUsd' in x);
+    await until(() => paidSpendRows().length === 2 && costs('rt-two').length > 0 && costs('rt-one').length > 0, 'both are costed');
+    const rows = paidSpendRows();
+    assert.ok(rows[0]!.turn && rows[1]!.turn && rows[0]!.turn !== rows[1]!.turn, `each row keeps its turn: ${JSON.stringify(rows)}`);
+    assert.ok(rows[1]!.usd! > 0);
+    assert.deepEqual(costs('rt-two').map(o => [o.spentUsd, o.unpriced]), [[rows[1]!.usd, 0]], 'the retry is charged for its own row only');
+    assert.deepEqual(costs('rt-one').map(o => [o.spentUsd, o.unpriced]), [[rows[0]!.usd, 0]]);
+  } finally { a.runner.stop(); b.runner.stop(); await controller.stop(); }
+}));
+
+await proof('a_message_dropped_while_it_waits_for_her_voice_gives_its_hold_back_and_costs_nothing', 'remoteRelay.ts handle (ended, over); sessionController.ts sendTyped', () => quickLooks(async () => {
+  fresh(); voice.lasting = true;   // her answer is written, and the Mac goes on saying it aloud
+  const controller = createTaiController({});
+  const a = runnerOn(controller, 120_000), b = runnerOn(controller, -1);
+  try {
+    await controller.start('qwen-apple', { capture: false });
+    await a.send('rt-one', Q[0]!, choiceOf(PHONE));
+    await until(() => controller.getSnapshot().state === 'speaking', 'she is still speaking');
+    await b.send('rt-two', Q[1]!, choiceOf(PHONE));
+    const two = () => launch.outbox.filter(x => x.id === 'rt-two');
+    assert.deepEqual(two().map(x => [x.status, x.open, 'spentUsd' in x]), [['failed', true, false]], 'held while it waits');
+    await controller.interrupt('stop-control');   // Stop: the waiting message is dropped
+    await until(() => two().length > 1, 'the hold is given back');
+    assert.deepEqual(two().slice(1), [{ id: 'rt-two', cost: true }], 'nothing was billed');
+    assert.equal(launch.claude.length, 1); assert.equal(paidSpendRows().length, 1);
+    assert.equal(controller.getSnapshot().turns.filter(t => t.role === 'user').length, 1, 'it never began');
+  } finally { a.runner.stop(); b.runner.stop(); await controller.stop(); }
+}));
+
+await proof('the_macs_paid_brain_put_away_while_a_phones_slow_reply_is_written_is_still_counted_once', 'remoteRelay.ts handle (paid asked as it is taken)', () => quickLooks(async () => {
+  fresh(); chooseAtMac(MAC);
+  const controller = createTaiController({}), at = gate(), go = gate();
+  trouble.hold = (w, n) => (w === 'claude' && n === 1 ? (at.open(), go.p) : undefined);
+  let taken = false, putAway = false;
+  /* put away as the runner first looks for the reply: the message is taken and its request is out */
+  const r = runnerOn(controller, -1, async () => { await at.p; taken = true; }, () => {}, () => { if (taken && !putAway) { putAway = true; setPaidChoice(null); } });
+  try {
+    await controller.start('qwen-apple', { capture: false });
+    await r.send('rt-slow', Q[0]!, null);   // the phone chose nothing: the Mac's paid brain answers it
+    assert.ok(putAway); assert.equal(paidChoice(), null);
+    assert.deepEqual(launch.outbox.map(x => [x.status, x.open, 'spentUsd' in x]), [['failed', true, false]], JSON.stringify(launch.outbox));
+    go.open(); await r.done[0];
+    await until(() => launch.outbox.length > 1, 'what it cost is sent when the reply is over');
+    await new Promise(res => setTimeout(res, 20));
+    const rows = paidSpendRows(); assert.equal(rows.length, 1); assert.ok(rows[0]!.usd! > 0); assert.equal(rows[0]!.model, MAC);
+    assert.deepEqual(launch.outbox.slice(1), [{ id: 'rt-slow', cost: true, spentUsd: rows[0]!.usd, unpriced: 0 }]);
+  } finally { r.runner.stop(); await controller.stop(); }
+}));
+
 await proof('the_offer_after_a_phones_paid_brain_fails_names_the_macs_own_paid_brain_or_none', 'deepSeat.ts whenPccCannot (offer)', async () => {
   for (const atMac of [null, MAC]) {
     fresh(); if (atMac) chooseAtMac(atMac);
@@ -462,6 +530,9 @@ await proof('the_line_says_a_phones_messages_go_to_the_paid_brain_when_only_a_ph
     const out = await submitTypedTurn(controller, Q[1]!, { preferredMode: 'qwen-apple' as TaiSessionMode, start: async () => {}, starting, origin: { kind: 'remote', deviceId: 'd', deviceName: 'Made-up phone', lookSenses: false, paid: choiceOf(PHONE), approve: async () => ({ approved: false }), validate: async () => {} } as never });
     await out.done; await mac(Q[2]!);
     assert.equal(launch.claude.length, 1); assert.match(line(), /audio stays on this Mac · a phone’s messages go to Anthropic \(Claude\)/); assert.doesNotMatch(line(), /deep turns go/);
+    chooseAtMac('gemini-4-hydrogen');
+    assert.match(line(), /deep turns go to Google \(Gemini\)/, 'the Mac’s paid brain is another provider’s than the one that answered the phone');
+    assert.doesNotMatch(line(), /Anthropic|a phone’s messages/);
     chooseAtMac(MAC);
     assert.match(line(), /deep turns go to Anthropic \(Claude\)/, 'a paid brain chosen here: his next words go to it, before any reply of its own');
     assert.doesNotMatch(line(), /a phone’s messages/);

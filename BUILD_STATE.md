@@ -10,6 +10,7 @@ Kickoff: [SESSION_5](docs/build-contract/v6.8.8.13/SESSION_5.md). Report: [GATE_
 | Gate C: five page fixes | `a115898d`; tests in `4e81fb05` |
 | Gate A: `locai_code`, off by default; two holes in the launcher's reads closed | `a115898d`, `4e81fb05` (skip marker) |
 | Gate B2: GPT Live 1.2 as a cloud voice | `4e81fb05` |
+| The review: 31 faults, then 25 in the fixes, each with a test | `1b05ed99`, `da540813`, `8aa1d2b1` (skip marker) and the CI push |
 | The CI push | `CI_PUSH_SHA` |
 
 Your ruling (24 December): a paired phone may choose a paid brain while the Mac is on a free one, for the phone's own messages only, under the phone's daily limit.

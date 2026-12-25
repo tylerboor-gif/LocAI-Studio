@@ -4,7 +4,7 @@ Kickoff: [SESSION_5](SESSION_5.md). Plan: [PLAN](PLAN.md). Branch `claude/stoic-
 
 **CI:** CI_RUN_LINK
 
-**Commits:** the kickoff `f351b595`; Gates 0, B1 and C `a115898d`; Gates A and B2 `4e81fb05`; the review's fixes `1b05ed99` and `da540813` (all with the skip marker); the CI push `CI_PUSH_SHA`.
+**Commits:** the kickoff `f351b595`; Gates 0, B1 and C `a115898d`; Gates A and B2 `4e81fb05`; the review's fixes `1b05ed99`, `da540813` and `8aa1d2b1` (all with the skip marker); the CI push `CI_PUSH_SHA`.
 
 ## Your ruling (Gate 0, 24 December)
 
@@ -13,16 +13,16 @@ A paired phone may choose a paid brain while the Mac is on a free one. It is for
 | Item | State | Where |
 |---|---|---|
 | Start gate; the kickoff saved | DONE | `f351b595` |
-| 0 A phone's own paid brain | DONE | `src/utils/tai/link/mindSide.ts:140`, `scripts/remote/tia-link.mjs:312`, `scripts/remote/remote-tai.mjs:100`, `src/utils/tai/brains/paidChoice.ts:95` |
-| 0 The daily limit, held for each call in flight | DONE | `scripts/remote/remote-tai.mjs:305`, `scripts/remote/link-rules.mjs:88` |
+| 0 A phone's own paid brain | DONE | `src/utils/tai/link/mindSide.ts:140`, `scripts/remote/tia-link.mjs:314`, `scripts/remote/remote-tai.mjs:100`, `src/utils/tai/brains/paidChoice.ts:95` |
+| 0 The daily limit, held for each call in flight | DONE | `scripts/remote/remote-tai.mjs:305`, `scripts/remote/link-rules.mjs:90` |
 | 0 System & Remote says which brain a phone uses | DONE | `src/components/TaiRemoteAccessPanel.tsx:108` |
 | A Capability and switches, off by default | DONE | `src/utils/tai/capabilities/declared.ts:256`, `src/utils/tai/sourcePolicy.ts:35` |
-| A The tool and its reads | DONE | `src/utils/tai/turn/tools.ts:227`, `src/utils/tai/senses/locaiCode.ts:31`, `src/utils/tai/turn/deepTools.ts:520` |
+| A The tool and its reads | DONE | `src/utils/tai/turn/tools.ts:229`, `src/utils/tai/senses/locaiCode.ts:31`, `src/utils/tai/turn/deepTools.ts:528` |
 | A Offered to brains and cloud voices | DONE | `src/utils/tai/host.ts:248`, `src/utils/tai/brains/realtimeTools.ts:78` |
 | A The launcher's rules for these reads | DONE | `scripts/repo-reads.mjs:28`, `scripts/dev-local.mjs:746` |
 | B1 GPT-6.3 Astra | DONE | `src/data/exactModelContracts.ts:345`, `src/utils/openai.ts:120`, `src/utils/hubModelContract.ts:161` |
-| B2 The launcher makes the session | DONE; never spoken to OpenAI | `scripts/locai-openai-live-broker.mjs:18`, `scripts/openai-live-wire.mjs:47`, `scripts/locai-local-services.mjs:179` |
-| B2 The voice, its card and its cost | DONE; never spoken to OpenAI | `src/utils/tai/openaiLiveAdapter.ts:95`, `src/utils/tai/modelConfig.ts:170`, `src/utils/servicePricing.ts:56` |
+| B2 The launcher makes the session | DONE; never spoken to OpenAI | `scripts/locai-openai-live-broker.mjs:19`, `scripts/openai-live-wire.mjs:60`, `scripts/locai-local-services.mjs:179` |
+| B2 The voice, its card and its cost | DONE; never spoken to OpenAI | `src/utils/tai/openaiLiveAdapter.ts:97`, `src/utils/tai/modelConfig.ts:170`, `src/utils/servicePricing.ts:56` |
 | B2 Zero-egress | DONE | `src/utils/egressDoor.ts:57`, `src/utils/tai/host.ts:194` |
 | C1 System & Remote in two independent columns | DONE | `src/components/TaiAppHost.tsx:989`, `src/styles/98-v68811-tia-pages.css:142` |
 | C2 Apple Intelligence under "More brains" | DONE | `src/components/tai/TaiConversation.tsx:570` |
@@ -34,7 +34,7 @@ A paired phone may choose a paid brain while the Mac is on a free one. It is for
 
 **A phone's brain.** A phone may pick a paid brain for its own messages, also when the Mac is on a free one. The Mac's choice is never changed by a phone's paid pick, also when the Mac is itself on a paid brain. Each of the phone's paid calls is held against its daily limit, at $0.25 while it is in flight. The pick is kept in the launcher's memory for this run only. A free pick, removing the phone or turning access off ends it. The older `/remote` page and the Ask shortcut use the Mac's brain. Web search and the fast price are on for a phone only while they are on at the Mac. A slow answer keeps its $0.25 held until it ends, and then its real cost is counted.
 
-**She reads LocAI's own code.** `locai_code` searches, outlines and reads lines. It is off until you turn on "Read LocAI's source code" (Abilities › Permissions & Sources › Mac & files). A paid brain or a cloud voice needs "Cloud may see" on as well. She gets up to 4 reads a turn, each at most 160 lines and 6,000 characters, 16,000 in all. A paid brain that may not see LocAI's source answers without it. An answer made from the source keeps its mark in the next conversation and in her memory of this one, so a paid brain is not given it later either.
+**She reads LocAI's own code.** `locai_code` searches, outlines and reads lines. It is off until you turn on "Read LocAI's source code" (Abilities › Permissions & Sources › Mac & files). A paid brain or a cloud voice needs "Cloud may see" on as well. She gets up to 4 reads a turn, each at most 160 lines and 6,000 characters, 16,000 in all. A paid brain that may not see LocAI's source answers without it. An answer made from the source keeps its mark in this conversation and in the next one, so a paid brain that may not see the source is not sent it. Her memory keeps only that she answered from the source, never what the code said: code goes stale, and she can read it again.
 
 **GPT-6.3 Astra** is listed everywhere models are. It has no Pro mode, no Ultrafast and no temperature. Fast costs 2 times as much. Above 272,000 input tokens the long-context price applies. It is not in the grandfather list, and `tests/exact-models/v6884-integration-gaps.ts` passes unchanged. The Hub's audio input for it is "unknown" (there is no proven route), and Batch is left unknown.
 
@@ -52,7 +52,7 @@ Mini-TIA was measured in a real browser on 6 pages at 1440 and 1920 wide against
 
 ## What the review found
 
-Ten reviewers and skeptics attacked the finished code, then five more attacked the fixes. **31 faults were confirmed by running the code, then 12 more in the fixes themselves.** All are fixed and each has a test that fails on the code before it. The ones that mattered most:
+Reviewers attacked the finished code, then the fixes, then the fixes of the fixes. **31 faults were confirmed by running the code, then 25 more in the fixes themselves.** All are fixed but one, which is a rule and not a fault (below). The ones that mattered most:
 
 - **System & Remote said your messages at the Mac do not reach the phone's brain.** They can: a phone's message goes with the conversation before it. The sentence is true now. See question 2.
 - **A paid brain could be sent LocAI's source with the switch off,** through the older ability's card.
@@ -60,6 +60,9 @@ Ten reviewers and skeptics attacked the finished code, then five more attacked t
 - **A "Yes" said right after her question was thrown away,** and a session OpenAI had made could leave no row in your ledger.
 - **A phone's slow paid answer was not counted against its daily limit.**
 - **Mini-TIA stayed on a page's title** when the title changed under her.
+- **My first fix made a paid brain refuse any question that mentions LocAI.** It answers now, without the source.
+
+The rule: what she says from memory follows "her memory of you", as it does for your calendar and notes. So if she once explained her code and later repeats it from memory, a paid brain that may see her memory of you can be told it.
 
 ## Where the kickoff and the facts differed
 
@@ -92,4 +95,4 @@ Ten reviewers and skeptics attacked the finished code, then five more attacked t
 
 New: 8 test files. Rewritten or extended: the older ones the change touches. Each is in [TEST_DISPOSITION](../../TEST_DISPOSITION.md).
 
-Run here: the new and directly touched tests, plus about 450 related files found by search during the gates. By the kickoff, no 500-file sweep was made; the push list is 634 files and the CI Mac is the lane. Files that cannot run on Linux say "Swift toolchain missing". Also run: `npx tsc -b`, `npm run check:design` (no new allowlist entry), `node scripts/check-no-artifacts.mjs`, `node scripts/boot-check.mjs` (56 views, 0 failed) and preflight.
+Run here: the new and directly touched tests, plus several hundred related files found by search during the gates and the review. By the kickoff, no 500-file sweep was made; the push list is 634 files and the CI Mac is the lane. Files that cannot run on Linux say "Swift toolchain missing". Also run: `npx tsc -b`, `npm run check:design` (no new allowlist entry), `node scripts/check-no-artifacts.mjs`, `node scripts/boot-check.mjs` (56 views, 0 failed) and preflight.

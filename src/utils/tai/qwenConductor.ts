@@ -26,7 +26,9 @@ import { offersLocaiCode, LOCAI_CODE_ITEM } from './turn/tools';   // v6.8.8.13 
    source (`retrieval.locai-source`). Each keeps its existing approval card as the dispatcher's approval flow (the card
    asks even where the policy alone would not: stricter only, for behavior parity). Evidence, receipts, declines and
    failure wording are unchanged. A capability Ty switched off is not run, and the evidence says so. */
-const HER_CODE = /\b(?:your|LocAI(?:['’]s)?)\b[^.?!]*\b(?:code|source|source files?)\b|\bin LocAI\b/i;
+/** A sentence that says whose code it means: "your code", "your own wake word code", "LocAI's source files", "your repo", "the file where LocAI ...". Not
+ *  "my tax code document", nor something he keeps "in LocAI". */
+const HER_CODE = /\b(?:your|LocAI(?:['’]s)?)\s+(?:own\s+)?(?:[\w-]+\s+){0,2}(?:code(?:base)?|source(?:\s+(?:code|files?))?|repo(?:sitory)?)\b|\bfile\s+(?:in\s+LocAI\s+(?:that|where|which)|where\s+LocAI)\b/i;
 const offEvidence = (reason: string) => `${reason} Nothing was retrieved; do not invent it.`;
 
 export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceContext; /** v6.8.8.2 Gate B; v6.8.8.7 s2 D1: cloud-pro */ transport?: 'qwen-local' | 'pcc' | 'cloud-pro' | /** v6.8.8.7 s3 (L1) */ 'paid'; /** v6.8.8.2 B6 */ pictureToCloud?: () => boolean; fetchImpl?: typeof fetch; brain?: import('./contracts').BrainManifest; getSampling?: () => import('./qwenResponder').QwenSampling; capabilityFacts?: () => readonly import('./contracts').CapabilityFact[]; /** v6.8.8.9 s2 (A1) */ seatTools?: () => readonly unknown[] | null; /** v6.8.8.9 s3 (A2) */ seatRule?: () => string | null; /** v6.8.8.9 s3 (A1) */ keepWorker?: () => boolean }): TaiResponder & { primeNext(o: import('./qwenResponder').PrimeNextInput): void } {
