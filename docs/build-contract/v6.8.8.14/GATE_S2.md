@@ -2,7 +2,7 @@
 
 Kickoff: [SESSION_2](SESSION_2.md). Plan: [PLAN](PLAN.md). Branch `claude/zealous-tesla-023iat`. `package.json` stays 6.8.8.13. **Zero Swift changed; all five Mac apps are untouched.** No provider was called; $0. Built and checked on Linux in Chromium: **nothing here ran on an iPhone, in Safari, over Tailscale or on a Mac.**
 
-**CI:** pending: this commit is the session's one push that runs CI.
+**CI:** first push red, [51833536553](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51833536553) on `18ff9127`: one test, `tai-persona-registry`. The phone's Interact sends LocAI's Chat & Code prompt from a new file, and that file was not in LocAI's register of what reaches a model. It is now. The fix's run is the one that counts: pending.
 
 ## Gate 0
 
